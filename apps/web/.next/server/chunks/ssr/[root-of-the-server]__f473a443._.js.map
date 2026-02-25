@@ -1,1 +1,0 @@
-{"version":3,"sources":["../../../../../../apps/web/src/app/page.tsx"],"sourcesContent":["import { redirect } from 'next/navigation'\n\nexport default function Home() {\n  redirect('/inbox')\n}\n"],"names":[],"mappings":"oUAAA,EAAA,CAAA,CAAA,OAAA,IAAA,EAAA,EAAA,CAAA,CAAA,OAEe,SAAS,IACtB,CAAA,EAAA,EAAA,QAAA,AAAQ,EAAC,SACX"}
