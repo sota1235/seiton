@@ -1,0 +1,101 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## プロジェクト概要
+
+**seiton** は Non-Human Identity (NHI)（APIキー・サービスアカウント等）のライフサイクルを管理するプラットフォーム。GitHub / AWS / GCP をスキャンし、発見した NHI を半自動で棚卸し・リスク評価する。
+
+## 現在の状況
+
+- **Phase 0 未着手**（ドキュメント整備完了）
+- 実装計画は `docs/IMPLEMENTATION_PLAN.md` で管理。フェーズ完了時に「現在地・引き継ぎメモ」セクションを更新すること。
+
+## アーキテクチャ
+
+pnpm workspaces モノレポ構成：
+
+```
+seiton/
+├── apps/
+│   ├── web/          # Next.js 16 (App Router) + Tailwind CSS + shadcn/ui
+│   └── slack-app/    # Slack Bolt for Node.js (HTTP モード)
+├── packages/
+│   ├── db/           # Drizzle ORM スキーマ・クエリ（全サービス共通）
+│   └── shared/       # 共通型定義・ユーティリティ
+└── jobs/
+    ├── scanner/       # GitHub/AWS/GCP スキャン（Cloud Run Jobs）
+    ├── risk-assessment/ # リスク判定バッチ
+    └── migration/     # DB マイグレーション実行
+```
+
+### サービス間の責務
+
+| サービス | 役割 |
+|---|---|
+| `web` | Web UI + Internal API の提供 |
+| `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
+| `scanner-job` | 外部サービス（GitHub/AWS/GCP）を横断スキャンし `identity_locations` に保存 |
+| `risk-assessment-job` | ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
+
+### Pub/Sub トピック
+
+| トピック | 発行者 → 購読者 |
+|---|---|
+| `nhi-detected` | scanner-job → risk-assessment-job |
+| `risk-flagged` | risk-assessment-job → slack-app |
+| `enrichment-completed` | slack-app → risk-assessment-job |
+
+## 技術スタック
+
+- **フレームワーク**: Next.js 16 (App Router)
+- **言語**: TypeScript
+- **UI**: Tailwind CSS + shadcn/ui
+- **ORM**: Drizzle ORM（スキーマ定義は `packages/db/schema/`）
+- **DB**: PostgreSQL 16（ローカルは Docker）
+- **認証**: Auth.js (NextAuth v5) + Google OAuth / GitHub OAuth
+- **バリデーション**: Zod
+- **Slack**: Slack Bolt for Node.js（Socket Mode 不使用・HTTP モード）
+- **パッケージマネージャ**: pnpm workspaces
+
+## 開発コマンド（Phase 0 セットアップ後）
+
+```bash
+# ローカル DB 起動
+docker compose up -d
+
+# DB マイグレーション
+pnpm db:migrate
+
+# DB シード（ベースラインポリシー登録）
+pnpm db:seed
+
+# 全サービス開発サーバー起動
+pnpm dev
+
+# ビルド
+pnpm build
+
+# Lint
+pnpm lint
+```
+
+## 重要な設計ルール
+
+- **NHI の値は DB に保存しない** — `identifier_hint`（末尾4文字等）のみ保存
+- **マルチテナント** — 全クエリに `organization_id` を付与して論理分離
+- **Slack App は HTTP モード** — Socket Mode は使用しない（Cloud Run スケールアウト対応のため）
+- **サービス間認証** — slack-app → web は Google-signed ID Token で認証
+- **スキーマ** — 詳細は `docs/spec-database.md` を参照
+
+## ドキュメント
+
+| ファイル | 内容 |
+|---|---|
+| `docs/SPEC.md` | プロダクト概要・データモデル・主要機能 |
+| `docs/TECH_SPEC.md` | 技術スタック・アーキテクチャ・リポジトリ構成 |
+| `docs/spec-database.md` | DB スキーマ詳細（全テーブル定義・インデックス） |
+| `docs/spec-web.md` | Web アプリ仕様（画面・API） |
+| `docs/spec-slack-app.md` | Slack App 仕様（イベント・インタラクション） |
+| `docs/spec-jobs.md` | Cloud Run Jobs 仕様 |
+| `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
