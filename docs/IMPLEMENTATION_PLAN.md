@@ -1,0 +1,472 @@
+# 実装計画
+
+## 方針
+
+- フェーズごとに **動作確認できる状態** を必ず作る
+- 前フェーズが完了してから次フェーズに着手する
+- 各タスクは `[ ]` チェックボックスで進捗管理する
+- 作業を引き継ぐ際は「現在地」と「次にやること」をこのドキュメントに更新してから渡す
+
+---
+
+## フェーズ概要
+
+| フェーズ | 内容 | フェーズ完了時に確認できること |
+| --- | --- | --- |
+| **Phase 0** | リポジトリ基盤・DB 環境 | ローカルで DB が起動しマイグレーションが通る |
+| **Phase 1** | Web 基盤・認証 | Google ログインができ、Organization が自動作成される |
+| **Phase 2** | インテグレーション管理・GitHub スキャン | GitHub App を接続してスキャンすると Location が DB に入る |
+| **Phase 3** | Inbox・リスク評価（基本） | 未紐付け NHI・リスクが Inbox に一覧表示される |
+| **Phase 4** | インベントリ・アイデンティティ詳細 | Location 一覧と詳細が見られ、手動 Enrichment ができる |
+| **Phase 5** | Slack App・JIT Enrichment | Slack DM から Enrichment を完了できる |
+| **Phase 6** | Slack リスク通知 | リスク検知時に Slack に通知が届き、Slack から対応できる |
+| **Phase 7** | GCP / AWS スキャン | GCP・AWS の Secret が自動スキャンされる |
+| **Phase 8** | ポリシー管理画面 | カスタムポリシーを UI で作成でき、リスク評価に反映される |
+| **Phase 9** | ローテーション監視 | 期限切れキーの Inbox アイテムが自動生成される |
+| **Phase 10** | CI/CD・クラウドデプロイ | Cloud Run 上で本番相当の環境が動作する |
+
+---
+
+## Phase 0: リポジトリ基盤・DB 環境
+
+### 目的
+モノレポ構成を整え、ローカルで PostgreSQL が動き、全テーブルが作成できる状態にする。
+
+### タスク
+
+#### リポジトリ構成
+- [ ] `pnpm-workspace.yaml` を作成し、`apps/*` / `packages/*` / `jobs/*` を workspace に登録
+- [ ] ルートの `package.json` に共通スクリプト（`dev`, `build`, `lint`）を定義
+- [ ] `tsconfig.base.json` をルートに配置し、各パッケージから extends する
+
+#### packages/db
+- [ ] `packages/db` を作成し `package.json` / `tsconfig.json` を設定
+- [ ] Drizzle ORM と `drizzle-kit` をインストール
+- [ ] `packages/db/schema/` に全テーブルのスキーマを定義（`spec-database.md` 準拠）
+  - [ ] `organizations.ts`
+  - [ ] `users.ts`
+  - [ ] `integrations.ts`
+  - [ ] `identity-locations.ts`
+  - [ ] `identity-substances.ts`
+  - [ ] `nhi-links.ts`
+  - [ ] `risks.ts`
+  - [ ] `inbox-items.ts`
+  - [ ] `policies.ts`
+  - [ ] `audit-logs.ts`
+  - [ ] `scan-logs.ts`
+  - [ ] `index.ts`（全スキーマの re-export）
+- [ ] `drizzle.config.ts` を作成
+- [ ] `pnpm migrate` でマイグレーションファイルを生成
+
+#### packages/shared
+- [ ] `packages/shared` を作成
+- [ ] 共通の型定義（`InboxItemType`, `RiskSeverity`, `IntegrationType` 等の enum / const）を定義
+
+#### ローカル開発環境
+- [ ] `docker-compose.yml` を作成（PostgreSQL 16）
+- [ ] `.env.example` を作成（必要な環境変数の一覧）
+- [ ] `pnpm db:migrate` でローカル DB にテーブルが作成されることを確認
+
+### ✅ フェーズ完了の確認
+- `docker compose up` でローカル DB が起動する
+- `pnpm db:migrate` を実行するとすべてのテーブルとインデックスが作成される
+
+---
+
+## Phase 1: Web アプリ基盤・認証
+
+### 目的
+Next.js アプリが起動し、Google OAuth でサインインできる。初回ログイン時に Organization と User が DB に作成される。
+
+### タスク
+
+#### apps/web セットアップ
+- [ ] `apps/web` に Next.js 16 プロジェクトを作成（TypeScript + App Router + Tailwind CSS）
+- [ ] shadcn/ui をセットアップ
+- [ ] `packages/db` を依存に追加
+- [ ] `Dockerfile` を作成
+
+#### 認証
+- [ ] Auth.js (NextAuth v5) をインストール・設定
+- [ ] Google OAuth Provider を設定
+- [ ] `signIn` / `signOut` の Route Handler を設定（`/api/auth/[...nextauth]`）
+- [ ] セッション取得ヘルパー（`getSession`, `requireSession`）を `src/lib/auth.ts` に実装
+
+#### ログイン画面
+- [ ] `/login` ページを作成
+- [ ] "Google でサインイン" ボタンを実装
+- [ ] 未認証時のリダイレクト（`/` → `/login`）を middleware で実装
+
+#### Organization 自動作成
+- [ ] Auth.js の `signIn` コールバックで初回ログイン時の処理を実装
+  - Google アカウントのドメインで `organizations` を upsert
+  - `users` を upsert（`organization_id` を紐付け）
+- [ ] 認証後は `/inbox` にリダイレクト
+
+#### 共通レイアウト
+- [ ] 認証後のレイアウトコンポーネントを作成（サイドナビ・ヘッダー）
+- [ ] サイドナビのリンク: Inbox / Inventory / Policies / Integrations
+
+### ✅ フェーズ完了の確認
+- `http://localhost:3000` にアクセスすると `/login` にリダイレクトされる
+- Google でサインインすると `organizations` / `users` テーブルにレコードが作成される
+- サインイン後は `/inbox`（空のページ）が表示される
+
+---
+
+## Phase 2: インテグレーション管理・GitHub スキャン
+
+### 目的
+GitHub App を接続し、スキャンを実行すると GitHub Actions Secrets が `identity_locations` に保存される。
+
+### タスク
+
+#### Internal API 基盤
+- [ ] API Route の認証ミドルウェアを実装（`src/lib/api-auth.ts`）
+  - セッション Cookie 検証
+  - `organization_id` のコンテキスト注入
+
+#### /integrations 画面 + API
+- [ ] `GET /api/integrations` を実装
+- [ ] `POST /api/integrations` を実装（GitHub App 接続）
+- [ ] `DELETE /api/integrations/:id` を実装
+- [ ] `/integrations` ページを作成（一覧表示）
+- [ ] GitHub App 接続ボタン（GitHub App インストール画面へリダイレクト）
+- [ ] GitHub App インストール後の Callback 処理（`/api/integrations/github/callback`）
+
+#### scanner-job（GitHub のみ）
+- [ ] `jobs/scanner` を作成し `package.json` / `tsconfig.json` を設定
+- [ ] `packages/db` を依存に追加
+- [ ] GitHub App Installation Token 取得ロジックを実装
+- [ ] GitHub API クライアント（`@octokit/rest` または `@octokit/app`）をセットアップ
+- [ ] Organization Secrets のスキャンを実装
+- [ ] Repository Secrets のスキャンを実装
+- [ ] `identity_locations` への差分 upsert（新規・更新・soft delete）を実装
+- [ ] `scan_logs` への記録を実装
+- [ ] `Dockerfile.scanner` を作成
+- [ ] ローカルで `node jobs/scanner/src/index.ts` として実行できるようにする
+
+#### スキャン手動実行 API
+- [ ] `POST /api/integrations/:id/scan` を実装（ローカルでは直接 Job 関数を呼び出す形で）
+
+### ✅ フェーズ完了の確認
+- `/integrations` で GitHub App を接続できる
+- 「スキャン実行」ボタンを押すと `identity_locations` にレコードが追加される
+- `scan_logs` にスキャン結果が記録される
+
+---
+
+## Phase 3: Inbox・リスク評価（基本）
+
+### 目的
+スキャン結果に基づいてリスクが評価され、Inbox にアイテムが表示される。基本的なアクション（対応済み・スヌーズ・dismiss）が動作する。
+
+### タスク
+
+#### ベースラインポリシーのシード
+- [ ] `packages/db/seeds/baseline-policies.ts` を作成
+- [ ] 4つのベースラインルールを `policies` テーブルに INSERT するシードスクリプトを実装
+  - Owner権限禁止 / Admin権限禁止 / 90日ローテーション未実施 / 未紐付けNHI
+- [ ] `pnpm db:seed` コマンドを追加
+
+#### risk-assessment-job（基本）
+- [ ] `jobs/risk-assessment` を作成
+- [ ] ポリシー評価エンジンの中核ロジックを実装（`condition` の評価）
+- [ ] `risks` テーブルへの UPSERT を実装
+- [ ] `inbox_items` への INSERT を実装（type: `unlinked`, `risk`）
+- [ ] 既存リスクが解消された場合の status 更新を実装
+- [ ] scanner-job 完了後に risk-assessment-job を連続実行できるようにする（ローカル）
+
+#### Inbox API
+- [ ] `GET /api/inbox` を実装（フィルタ: type / status / severity）
+- [ ] `PATCH /api/inbox/:id` を実装（status 更新）
+- [ ] `POST /api/inbox/:id/snooze` を実装
+- [ ] `POST /api/inbox/:id/dismiss` を実装
+
+#### /inbox 画面
+- [ ] アイテム一覧を表示するページを作成
+- [ ] 種別アイコン・重要度バッジを表示
+- [ ] 種別・インテグレーション・重要度のフィルタ UI
+- [ ] 各アイテムのアクションボタンを実装
+  - `unlinked`: 「手動で入力する」（詳細画面へ） / 「無視する」
+  - `risk`: 「対応済みにする」 / 「スヌーズ」
+
+### ✅ フェーズ完了の確認
+- `pnpm db:seed` でベースラインポリシーが登録される
+- スキャン → risk-assessment 実行後、未紐付け Location の Inbox アイテムが表示される
+- 「対応済みにする」「スヌーズ」「無視する」が正しくステータスを更新する
+
+---
+
+## Phase 4: インベントリ・アイデンティティ詳細
+
+### 目的
+全 NHI の一覧が見られ、詳細画面から手動で Substance を登録できる（Slack なしでも Enrichment が完結する）。
+
+### タスク
+
+#### インベントリ API
+- [ ] `GET /api/inventory/locations` を実装（フィルタ・ソート対応）
+- [ ] `GET /api/inventory/substances` を実装
+- [ ] `GET /api/inventory/:nhiId` を実装（Location + Substance + リスク + 履歴）
+- [ ] `PATCH /api/inventory/:nhiId` を実装（メタデータ更新）
+- [ ] `GET /api/inventory/:nhiId/history` を実装
+
+#### /inventory 画面（Location タブ）
+- [ ] Location タブ・Substance タブのレイアウトを作成
+- [ ] Location 一覧テーブルを実装（カラム: Secret 名 / インテグレーション / パス / 紐付け状態 / リスク / 最終スキャン）
+- [ ] フリーワード検索・フィルタ・ソートを実装
+
+#### /inventory 画面（Substance タブ）
+- [ ] Substance 一覧テーブルを実装（カラム: サービス名 / 種別 / 設置場所数 / オーナー / 最終ローテーション / リスク）
+
+#### /inventory/:nhiId（アイデンティティ詳細）
+- [ ] Location 情報セクションを実装
+- [ ] Substance 情報セクション（未紐付けの場合は「登録する」フォームを表示）を実装
+- [ ] 手動 Enrichment フォームを実装
+  - サービス名・キー種別・用途・権限・オーナー・機密性レベル・ローテーション周期
+  - 送信 → `PATCH /api/inventory/:nhiId`
+- [ ] メタデータのインライン編集を実装
+- [ ] リスク一覧セクションを実装
+- [ ] 設置場所（Locations）一覧を実装
+- [ ] アクション履歴（audit_logs）を実装
+
+#### audit_logs への記録
+- [ ] NHI メタデータ更新時に `audit_logs` へ記録するユーティリティを実装
+
+### ✅ フェーズ完了の確認
+- `/inventory` で Location/Substance タブが切り替わり、一覧が表示される
+- `/inventory/:nhiId` で詳細情報が確認できる
+- 手動 Enrichment フォームで Substance を登録すると `nhi_links` が作成され、Inbox の `unlinked` アイテムが `resolved` になる
+
+---
+
+## Phase 5: Slack App・JIT Enrichment
+
+### 目的
+Slack DM 経由で Enrichment が完了できる。未紐付け NHI の Inbox アイテムから「Slack で確認を送る」が機能する。
+
+### タスク
+
+#### apps/slack-app セットアップ
+- [ ] `apps/slack-app` を作成し `package.json` / `tsconfig.json` を設定
+- [ ] `@slack/bolt` をインストール
+- [ ] Express アダプタで HTTP モードのサーバーをセットアップ
+- [ ] `/slack/events` エンドポイントを設定
+- [ ] `/health` エンドポイントを実装
+- [ ] `Dockerfile` を作成
+
+#### web Internal API の追加
+- [ ] `GET /api/internal/locations/:locationId` を実装
+- [ ] `POST /api/internal/enrichment` を実装
+  - Substance 作成
+  - 同一 identifier の未紐付け Location を全検索
+  - `nhi_links` に一括 INSERT
+  - Inbox `unlinked` アイテムを `resolved` に更新
+  - `enrichment-completed` イベントの発行（ローカルでは直接 risk-assessment を呼び出し）
+- [ ] `POST /api/internal/inbox` を実装（slack-app が Inbox アイテムを作成）
+- [ ] Internal API の認証ミドルウェアを実装（開発環境では簡易認証、本番は ID Token）
+
+#### web Internal API クライアント（slack-app 側）
+- [ ] `apps/slack-app/src/client/web-api.ts` を実装（web Internal API を呼び出すクライアント）
+
+#### JIT Enrichment DM 送信
+- [ ] 送信先 Slack User ID 特定ロジックを実装（`setter_email` → `users.lookupByEmail`）
+- [ ] DM 送信関数を実装（Block Kit メッセージフォーマット）
+- [ ] Inbox アイテムの `slack_dm_sent_at` / `slack_dm_target_user_id` を更新
+
+#### Enrichment インタラクション
+- [ ] `enrichment_open_modal` ボタンハンドラを実装（モーダルを開く）
+- [ ] Enrichment モーダルのビュー定義を実装（Block Kit）
+  - 同一 identifier の未紐付け Location が複数ある場合の追加チェックリストを含む
+- [ ] `enrichment_submit` モーダル送信ハンドラを実装
+  - `POST /api/internal/enrichment` を呼び出す
+  - DM に完了メッセージを送信
+
+#### 担当者変更フロー
+- [ ] `enrichment_not_owner` ボタンハンドラを実装
+- [ ] `reassign_owner_submit` ハンドラを実装（転送・最大2回制限）
+
+#### Web UI からのトリガー
+- [ ] Inbox の `unlinked` アイテムの「Slack で確認を送る」ボタンを実装
+  - `POST /api/internal/inbox` → slack-app が DM 送信
+
+### ✅ フェーズ完了の確認
+- Inbox の「Slack で確認を送る」を押すと対象ユーザーに DM が届く
+- DM の「入力して回答する」からモーダルを開いて送信すると Substance が登録される
+- 複数 Location がある場合、チェックした Location すべてに紐付けられる
+- Enrichment 完了後、Inbox の `unlinked` アイテムが `resolved` になる
+
+---
+
+## Phase 6: Slack リスク通知
+
+### 目的
+リスク検知時に Slack 通知が届き、Slack 上から対応できる。
+
+### タスク
+
+#### Pub/Sub のローカル環境
+- [ ] `docker-compose.yml` に Google Cloud Pub/Sub エミュレータを追加
+- [ ] `nhi-detected` / `risk-flagged` / `enrichment-completed` トピックをセットアップ
+- [ ] risk-assessment-job から `risk-flagged` を発行するよう更新
+- [ ] scanner-job から `nhi-detected` を発行し、risk-assessment-job が購読するよう更新
+
+#### slack-app の Pub/Sub 購読
+- [ ] `apps/slack-app/src/pubsub/` に `risk-flagged` サブスクライバを実装
+- [ ] `risk-flagged` 受信 → リスク通知 DM 送信ロジックを実装
+  - NHI のオーナーチームが未登録の場合はスキップ
+- [ ] リスク通知 Block Kit メッセージを実装
+
+#### Slack からのアクション
+- [ ] `risk_resolved` ボタンハンドラを実装（`PATCH /api/inbox/:id`）
+- [ ] `risk_snooze` ボタンハンドラを実装（`POST /api/inbox/:id/snooze`）
+
+### ✅ フェーズ完了の確認
+- リスクが検知されると（オーナー登録済みの NHI の場合）Slack DM が届く
+- Slack の「対応済みにする」ボタンで Inbox アイテムが `resolved` になる
+- Slack の「スヌーズ」ボタンでアイテムがスヌーズされる
+
+---
+
+## Phase 7: GCP / AWS スキャン
+
+### 目的
+GitHub 以外のインテグレーションもスキャンできる。
+
+### タスク
+
+#### GCP スキャン
+- [ ] `/integrations` 画面に GCP 接続フローを追加（プロジェクト ID + SA JSON アップロード）
+- [ ] `POST /api/integrations` に GCP type を対応
+- [ ] scanner-job に GCP Secret Manager スキャンを実装（`@google-cloud/secret-manager`）
+- [ ] scanner-job に GCP Service Account Keys スキャンを実装
+- [ ] GCP の setter 特定ロジックを実装（Secret の labels から）
+
+#### AWS スキャン
+- [ ] `/integrations` 画面に AWS 接続フローを追加（IAM Role ARN 入力）
+- [ ] `POST /api/integrations` に AWS type を対応
+- [ ] scanner-job に AWS IAM Access Keys スキャンを実装（`@aws-sdk/client-iam`）
+- [ ] scanner-job に AWS Secrets Manager スキャンを実装（`@aws-sdk/client-secrets-manager`）
+
+### ✅ フェーズ完了の確認
+- GCP プロジェクトを接続してスキャンすると Secret Manager の Secret が Location として登録される
+- AWS を接続してスキャンすると IAM Access Keys が Location として登録される
+
+---
+
+## Phase 8: ポリシー管理画面
+
+### 目的
+カスタムポリシーを UI で作成・編集でき、リスク評価に即時反映される。
+
+### タスク
+
+#### ポリシー API
+- [ ] `GET /api/policies` を実装
+- [ ] `POST /api/policies` を実装（カスタムポリシー作成）
+- [ ] `PUT /api/policies/:id` を実装
+- [ ] `DELETE /api/policies/:id` を実装
+- [ ] `PATCH /api/policies/:id/toggle` を実装（enabled 切り替え）
+
+#### /policies 画面
+- [ ] ベースラインポリシーの一覧表示（有効/無効トグル）
+- [ ] カスタムポリシーの一覧表示
+- [ ] カスタムポリシー作成フォームを実装
+  - 条件ビルダー（field / operator / value の選択 UI）
+- [ ] カスタムポリシー編集・削除
+
+### ✅ フェーズ完了の確認
+- カスタムポリシーを作成すると次回のリスク評価で反映される
+- ベースラインポリシーを無効にするとそのルールでリスクが生成されなくなる
+
+---
+
+## Phase 9: ローテーション監視
+
+### 目的
+NHI ごとにローテーション期限を設定でき、期限切れ・近接時に自動で Inbox アイテムが生成される。
+
+### タスク
+
+#### risk-assessment-job の定期バッチ拡張
+- [ ] Cloud Scheduler トリガー（ローカルは cron 相当の手動実行）を追加
+- [ ] 全 Substance のローテーション期限チェックロジックを実装（`spec-jobs.md §3.4` 準拠）
+- [ ] `rotation_due` 型の Inbox アイテム生成を実装（重複作成防止）
+- [ ] `risk-flagged` Pub/Sub を発行
+
+#### Web UI の対応
+- [ ] Identity 詳細画面の「ローテーション済みにする」ボタンを実装
+  - `last_rotated_at` を現在日時で更新
+  - 関連する `rotation_due` Inbox アイテムを `resolved` に更新
+- [ ] Inbox の `rotation_due` アイテムの「ローテーション済みにする」「スヌーズ」を実装
+
+### ✅ フェーズ完了の確認
+- `rotation_period_days` を設定した Substance に対してバッチを実行すると、期限切れの場合 `rotation_due` Inbox アイテムが作成される
+- 「ローテーション済みにする」を押すと `last_rotated_at` が更新されアイテムが resolved になる
+
+---
+
+## Phase 10: CI/CD・クラウドデプロイ
+
+### 目的
+Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロイできる。
+
+### タスク
+
+#### Google Cloud セットアップ
+- [ ] Google Cloud プロジェクトを作成
+- [ ] 必要な API を有効化（Cloud Run / Cloud SQL / Pub/Sub / Secret Manager / Artifact Registry）
+- [ ] Cloud SQL for PostgreSQL 16 インスタンスを作成
+- [ ] Pub/Sub トピック・サブスクリプションを作成
+- [ ] サービスアカウントを作成し適切な権限を付与（web / slack-app / jobs それぞれ）
+- [ ] Secret Manager にシークレットを登録
+
+#### Cloud Run デプロイ
+- [ ] `apps/web` の Cloud Run サービスを作成
+- [ ] `apps/slack-app` の Cloud Run サービスを作成
+- [ ] Cloud SQL Auth Proxy の設定（サービスアカウントに `Cloud SQL Client` 権限）
+- [ ] Cloud Run サービス間認証の設定（slack-app → web）
+
+#### Cloud Run Jobs
+- [ ] scanner-job の Cloud Run Job を作成
+- [ ] risk-assessment-job の Cloud Run Job を作成
+- [ ] migration-job の Cloud Run Job を作成
+- [ ] Cloud Scheduler のスケジュールを設定
+  - scanner-job: 毎日 2:00 JST
+  - risk-assessment-job（定期バッチ）: 毎日 3:00 JST
+
+#### GitHub Actions
+- [ ] `apps/web` の build / push / deploy ワークフローを作成
+- [ ] `apps/slack-app` の build / push / deploy ワークフローを作成
+- [ ] `jobs/` の build / push ワークフローを作成
+- [ ] migration-job の実行ステップを deploy ワークフローに組み込む
+- [ ] 変更差分検知（変更のあったアプリのみビルド）を設定
+- [ ] staging（main ブランチ）と production（`v*.*.*` タグ）の環境を設定
+
+### ✅ フェーズ完了の確認
+- `main` への push で staging 環境に自動デプロイされる
+- Cloud Run 上で Google ログインができ、スキャン・Inbox・Enrichment の基本フローが動作する
+- Cloud Scheduler により自動スキャン・リスク評価が実行される
+
+---
+
+## 現在地・引き継ぎメモ
+
+> **このセクションは作業のたびに更新すること**
+
+### 現在のステータス
+- 現在フェーズ: ドキュメント整備完了、**Phase 0 未着手**
+- 最終更新: 2026-02-25
+
+### 次にやること
+1. Phase 0 から着手する
+2. まず `pnpm-workspace.yaml` とルート `package.json` を作成する
+
+### 未解決の決定事項
+- なし（現時点）
+
+### 既知の注意点
+- Next.js は v16（最新版）を使用すること
+- Slack App は HTTP モード（Socket Mode 不使用）で実装すること
+- NHI の値そのものは DB に保存しない（`identifier_hint` のみ）
