@@ -1,0 +1,160 @@
+# Cloud Run Jobs 詳細仕様
+
+## 1. Job 一覧
+
+| Job 名 | トリガー | 概要 |
+| --- | --- | --- |
+| `scanner-job` | Cloud Scheduler（定期）/ Pub/Sub（手動トリガー） | 外部インテグレーションを横断してNHIの所在をスキャン |
+| `risk-assessment-job` | Pub/Sub `nhi-detected` / `enrichment-completed` | 検知・更新されたNHIにポリシーを適用しリスクを評価 |
+| `migration-job` | デプロイ時（CI/CD） | Drizzleマイグレーションの実行 |
+
+---
+
+## 2. scanner-job
+
+### 2.1 概要
+
+組織に接続されているすべてのインテグレーションに対して NHI の所在（Location）をスキャンし、新規・変更・削除を検知する。
+
+### 2.2 実行スケジュール
+
+- デフォルト: 毎日 1 回（Cloud Scheduler: `0 2 * * *` JST）
+- 手動実行: Web UI の「スキャン実行」ボタン → `POST /api/integrations/:id/scan` → Pub/Sub にメッセージをパブリッシュして Job をトリガー
+
+### 2.3 スキャン対象と取得情報
+
+#### GitHub
+
+| 対象 | 取得情報 |
+| --- | --- |
+| Organization Secrets | Secret 名、作成日、更新日、最終更新者 |
+| Repository Secrets | Secret 名、リポジトリ名、作成日、更新日、最終更新者 |
+| Environment Secrets | Secret 名、環境名、リポジトリ名、作成日、更新日 |
+
+- 使用 API: GitHub Apps REST API（`/orgs/{org}/actions/secrets`, `/repos/{owner}/{repo}/actions/secrets`）
+- 認証: GitHub App Installation Token（インテグレーションごとの Installation ID から取得）
+
+#### GCP
+
+| 対象 | 取得情報 |
+| --- | --- |
+| Secret Manager | Secret 名、プロジェクト ID、作成日、更新日、最終更新者（labels から取得） |
+| Service Account Keys | SA メールアドレス、キー ID、作成日、有効期限 |
+
+- 使用 SDK: `@google-cloud/secret-manager`, Google Admin SDK
+- 認証: サービスアカウント JSON（閲覧専用）
+
+#### AWS
+
+| 対象 | 取得情報 |
+| --- | --- |
+| IAM Access Keys | ユーザー名、アクセスキー ID、作成日、最終使用日、ステータス |
+| Secrets Manager | Secret 名、作成日、最終更新日、タグ情報 |
+
+- 使用 SDK: AWS SDK v3（`@aws-sdk/client-iam`, `@aws-sdk/client-secrets-manager`）
+- 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）
+
+### 2.4 処理フロー
+
+```
+1. organizations テーブルから全テナントを取得
+2. 各テナントの integrations を取得
+3. インテグレーションごとに並列スキャン実行
+4. 取得した Location を identity_locations テーブルと差分比較
+   a. 新規: INSERT → Pub/Sub `nhi-detected` を発行
+   b. 更新（更新日時変化）: UPDATE → Pub/Sub `nhi-detected` を発行
+   c. 削除（前回あったが今回なし）: soft delete（deleted_at を設定）
+5. スキャン結果をログに記録（scan_logs テーブル）
+```
+
+### 2.5 エラーハンドリング
+
+- インテグレーションごとに独立して実行。1 つのインテグレーションが失敗しても他は継続。
+- 連続 3 回失敗でインテグレーションのステータスを `error` に更新し、Inbox アイテムを作成。
+- レート制限: GitHub API は 5,000 req/hour の制限を考慮し、リクエスト間に適切なインターバルを設ける。
+
+---
+
+## 3. risk-assessment-job
+
+### 3.1 概要
+
+対象の NHI に対して、登録されているすべてのポリシールールを評価し、違反があれば `risks` テーブルへ記録し、Inbox アイテムと Pub/Sub 通知を発行する。
+
+### 3.2 トリガー
+
+| トリガー | モード | 評価対象 |
+| --- | --- | --- |
+| Pub/Sub `nhi-detected` | イベント駆動 | メッセージに含まれる `locationId` に紐づく NHI |
+| Pub/Sub `enrichment-completed` | イベント駆動 | Enrichment で更新された NHI（Substance が追加されたため再評価） |
+| Cloud Scheduler（毎日 3:00 JST） | 定期バッチ | 全テナントの全 NHI（ローテーション期限チェック用） |
+
+### 3.3 評価ロジック
+
+```
+1. 対象 NHI の Location + Substance + メタデータを取得
+2. organizations の policies（enabled=true のもの）を取得
+3. 各ポリシールールを評価:
+   - condition.field に対応する NHI の属性値を取得
+   - operator に従い condition.value と比較
+   - 違反あり → risks テーブルに UPSERT（同一 nhi + policy の重複作成を防ぐ）
+4. 新規リスクが生成された場合:
+   a. inbox_items に type=risk のアイテムを INSERT
+   b. Pub/Sub `risk-flagged` を発行（slack-app が購読）
+5. 既存リスクが解消されていた場合（再評価で条件不成立）:
+   - risks テーブルの status を resolved に更新
+   - inbox_items の status を resolved に更新
+```
+
+### 3.4 ローテーション期限チェック（定期バッチ）
+
+Cloud Scheduler トリガー時は、**ポリシー評価とは独立して** 全 NHI のローテーション期限を確認し、`rotation_due` 型の Inbox アイテムを生成する。
+
+```
+1. substance.rotation_period_days が設定されている全 Substance を取得
+2. 各 Substance に対して判定:
+   - days_until_due = (last_rotated_at + rotation_period_days) - today
+   - days_until_due <= 0  → 期限超過: severity=high
+   - days_until_due <= 7  → 期限近接: severity=medium
+   - days_until_due > 7   → スキップ
+3. 該当する Substance に対して:
+   a. 既存の open/snoozed な rotation_due アイテムがあればスキップ（重複作成しない）
+   b. なければ inbox_items に type=rotation_due で INSERT
+   c. Pub/Sub `risk-flagged` を発行（slack-app が通知）
+```
+
+**ローテーション周期の設定箇所**
+- NHI 単位: `identity_substances.rotation_period_days`（Identity Detail 画面でインライン編集）
+- 組織デフォルト: ポリシーのベースラインルール `days_since_rotation >= 90` が fallback として機能
+
+### 3.5 ポリシー条件フィールドと評価方法
+
+| field | 対象データ | 評価例 |
+| --- | --- | --- |
+| `permission` | substance.permissions（文字列） | `contains "roles/owner"` |
+| `days_since_rotation` | `today - substance.last_rotated_at` | `greater_than 90` |
+| `sensitivity_level` | substance.sensitivity_level | `equals "critical"` |
+| `substance_linked` | nhi_links の存在有無 | `equals false` |
+| `key_status` | substance.status（active/inactive） | `equals "inactive"` |
+
+---
+
+## 4. migration-job
+
+### 4.1 概要
+
+Drizzle ORM のマイグレーションを実行する。デプロイパイプラインでアプリケーションの更新前に実行する。
+
+### 4.2 実行コマンド
+
+```bash
+pnpm drizzle-kit migrate
+```
+
+### 4.3 実行タイミング
+
+CI/CD パイプラインの中で、Cloud Run へのデプロイ後に実行する。
+
+```
+Deploy to Cloud Run → Run migration-job → (完了を待機) → ヘルスチェック
+```

@@ -1,0 +1,348 @@
+# Web アプリ詳細仕様（apps/web）
+
+## 1. 画面一覧
+
+| パス | 画面名 | 概要 |
+| --- | --- | --- |
+| `/` | ルート | 未ログイン時はログイン画面へリダイレクト |
+| `/login` | ログイン | Google OAuth によるサインイン |
+| `/inbox` | インボックス | 未対応アイテムの一覧・処理 |
+| `/inventory` | インベントリ | 全 NHI の台帳（Location/Substance タブ切り替え） |
+| `/inventory/:nhiId` | アイデンティティ詳細 | 個別 NHI の詳細・履歴 |
+| `/policies` | ポリシー設定 | ガバナンスルールの管理 |
+| `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
+
+---
+
+## 2. 各画面の詳細仕様
+
+### 2.1 ログイン画面（`/login`）
+
+**概要**
+MVP では Google OAuth のみでサインイン。初回ログイン時は organization を自動作成（Google ドメイン単位）。
+
+**UI 要素**
+- ロゴ・キャッチコピー
+- "Google でサインイン" ボタン
+
+**ロジック**
+1. Google OAuth 認証成功後、`users` テーブルに upsert（初回のみ `organization` を作成）
+2. 組織の判定: Google アカウントのドメイン（`@example.com`）を `organization.domain` として登録
+3. 認証後は `/inbox` にリダイレクト
+
+---
+
+### 2.2 インボックス（`/inbox`）
+
+**概要**
+対応が必要なアイテムを一覧表示し、その場でアクションを実行する「初動」の画面。
+
+**アイテム種別**
+
+| 種別 | トリガー | アイコン |
+| --- | --- | --- |
+| `unlinked` | スキャンで Location を検知したが Substance が未登録 | 🔗 未紐付け |
+| `risk` | ポリシー違反（過剰権限・長期未更新など）を検知 | ⚠️ リスク |
+| `rotation_due` | ローテーション期限切れ / 期限近接（7日前・当日・超過） | 🔄 ローテーション |
+| `audit` | 定期棚卸しの確認依頼 | 📋 棚卸し |
+
+**画面レイアウト**
+
+```
+┌─────────────────────────────────────────────────────┐
+│ Inbox                              [フィルタ▼] [既読] │
+├─────────────────────────────────────────────────────┤
+│ ┌─────────────────────────────────────────────────┐ │
+│ │ ⚠️ リスク          2時間前                      │ │
+│ │ GitHub Actions Secret: STRIPE_KEY (repo-A)      │ │
+│ │ roles/owner 相当の過剰権限が検知されました        │ │
+│ │                     [詳細を見る] [対応済みにする] │ │
+│ └─────────────────────────────────────────────────┘ │
+│ ┌─────────────────────────────────────────────────┐ │
+│ │ 🔗 未紐付け        5時間前                      │ │
+│ │ GCP Secret Manager: db-password (my-project)    │ │
+│ │ このシークレットの実態が未登録です                │ │
+│ │             [Slack で確認を送る] [手動で入力する] │ │
+│ └─────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────┘
+```
+
+**フィルタ**
+- 種別（unlinked / risk / rotation_due / audit）
+- インテグレーション（GitHub / GCP / AWS）
+- リスクレベル（Critical / High / Medium / Low）
+
+**各アイテムのアクション**
+
+| 種別 | アクション |
+| --- | --- |
+| `unlinked` | `Slack で確認を送る`（JIT Enrichment 開始）/ `手動で入力する`（詳細画面へ）/ `無視する`（dismiss） |
+| `risk` | `対応済みにする`（手動解消マーク）/ `詳細を見る`（詳細画面へ）/ `スヌーズ`（7日後に再通知） |
+| `rotation_due` | `ローテーション済みにする` / `スヌーズ`（7日後に再通知） |
+| `audit` | `問題なし（継続）` / `削除済みにする` / `オーナー変更` |
+
+**ステータス遷移**
+
+```
+open → in_progress → resolved
+              ↓
+           snoozed（期限後に open に戻る）
+open → dismissed（無視。アイテムから非表示になるが記録は残る）
+```
+
+---
+
+### 2.3 インベントリ（`/inventory`）
+
+**概要**
+全社の NHI を俯瞰・検索できる台帳。Location ビューと Substance ビューをタブで切り替え。
+
+#### Location ビュー（どこにあるか）
+
+インテグレーション > プロジェクト/リポジトリ > Secret 名 の階層で表示。
+
+| カラム | 内容 |
+| --- | --- |
+| Secret 名 | GitHub Actions Secret 名、GCP Secret Manager 名、など |
+| インテグレーション | GitHub / GCP / AWS |
+| プロジェクト/リポジトリ | 所属するリポジトリ名、GCP プロジェクト名など |
+| 紐付け状態 | 紐付け済み / 未紐付け |
+| リスクレベル | Critical / High / Medium / Low / None |
+| 最終スキャン | 最後にスキャンで確認された日時 |
+
+#### Substance ビュー（何のキーか）
+
+キーの種類ごとにグルーピング。
+
+| カラム | 内容 |
+| --- | --- |
+| サービス名 | Stripe / AWS IAM / GCP Service Account など |
+| 種別 | API Key / IAM Access Key / SA Key など |
+| 権限スコープ | 付与されているロール・スコープの概要 |
+| 設置場所数 | 何箇所の Location にデプロイされているか |
+| オーナー / チーム | 管理者 |
+| 最終ローテーション | 最後にローテーションされた日時 |
+| リスクレベル | Critical / High / Medium / Low / None |
+
+**共通機能**
+- フリーワード検索（Secret 名・サービス名・リポジトリ名）
+- フィルタ: リスクレベル / インテグレーション / 紐付け状態
+- ソート: 最終スキャン日時 / リスクレベル / 名前
+
+---
+
+### 2.4 アイデンティティ詳細（`/inventory/:nhiId`）
+
+**概要**
+1 件の NHI（Location + Substance のペア、または未紐付けの Location 単体）に関するすべての情報を集約した画面。
+
+**レイアウト**
+
+```
+┌───────────────────────────────────────────────────────┐
+│ ← インベントリ                                         │
+│ GitHub Actions Secret: STRIPE_KEY                     │
+│ ⚠️ High Risk                         [対応済みにする]  │
+├──────────────────┬────────────────────────────────────┤
+│ Location         │ repo-A / GitHub Actions             │
+│ Substance        │ Stripe API Key (sk_live_xxxx••••)   │
+│ 用途             │ 本番決済処理                         │
+│ オーナー         │ @payment-team                       │
+│ 機密性レベル     │ Critical                            │
+│ 対象データ・権限 │ 全決済データの読み書き・払い戻し     │
+│ 最終ローテーション│ 2024-08-01（180日超過）            │
+│ ローテーション周期│ 90日                               │
+├──────────────────┴────────────────────────────────────┤
+│ リスク                                                 │
+│  ⚠️ ローテーション期限超過（180日）                    │
+│  ℹ️ 本番環境キー                                      │
+├───────────────────────────────────────────────────────┤
+│ 設置場所 (Locations)                                   │
+│  ・repo-A / GitHub Actions                            │
+│  ・repo-B / GitHub Actions                            │
+├───────────────────────────────────────────────────────┤
+│ アクション履歴                                         │
+│  2025-01-10 10:00  スキャン検知                       │
+│  2025-01-10 10:05  Slack Enrichment 送信              │
+│  2025-01-10 14:30  @taro が Enrichment 完了           │
+└───────────────────────────────────────────────────────┘
+```
+
+**メタデータ編集**
+- 用途・目的、オーナー、機密性レベル、ローテーション周期はインライン編集可能
+- 編集は audit_log に記録
+
+**ローテーション周期の設定**
+- `rotation_period_days` を NHI ごとに設定する。未設定の場合はポリシーのベースラインルール（デフォルト 90 日）が適用される
+- 設定すると risk-assessment-job の定期バッチが期限を監視し、期限切れ・近接時に `rotation_due` Inbox アイテムを自動生成する
+- 「ローテーション済みにする」ボタンを押すと `last_rotated_at` を現在日時で更新し、関連する `rotation_due` アイテムを `resolved` にする
+
+---
+
+### 2.5 ポリシー設定（`/policies`）
+
+**概要**
+組織のガバナンスルールを定義する。ベースライン（標準）ルールと組織独自のカスタムルールを管理。
+
+**ルールの構造**
+
+```typescript
+type PolicyRule = {
+  id: string
+  name: string           // ルール名
+  type: 'baseline' | 'custom'
+  enabled: boolean
+  severity: 'critical' | 'high' | 'medium' | 'low'
+  condition: PolicyCondition
+  description: string
+}
+
+type PolicyCondition = {
+  field: string          // 例: 'permission', 'days_since_rotation', 'sensitivity'
+  operator: 'equals' | 'contains' | 'greater_than' | 'less_than' | 'includes'
+  value: string | number
+}
+```
+
+**ベースライン・ルール（編集不可、有効/無効のみ切り替え可）**
+
+| ルール名 | 条件 | デフォルト severity |
+| --- | --- | --- |
+| Owner権限禁止 | permission contains `roles/owner` | critical |
+| Admin権限禁止 | permission contains `admin` | high |
+| 90日以上ローテーション未実施 | days_since_rotation >= 90 | medium |
+| 未紐付け NHI | substance_linked = false | low |
+
+**カスタムルール**
+- 条件フィールド: `permission` / `days_since_rotation` / `sensitivity_level` / `service_type`
+- 演算子: `equals` / `contains` / `greater_than` / `less_than`
+- アクション: Inbox へ追加 + Slack 通知（将来: 自動 Revoke）
+
+---
+
+### 2.6 インテグレーション管理（`/integrations`）
+
+**概要**
+外部サービスとの接続設定を管理する。各インテグレーションの接続状態・最終スキャン状況を表示。
+
+**表示項目**
+
+| インテグレーション | ステータス | 最終スキャン | アクション |
+| --- | --- | --- | --- |
+| GitHub App | ✅ 接続済み | 2025-01-10 | [スキャン実行] [設定] [切断] |
+| AWS | ✅ 接続済み | 2025-01-10 | [スキャン実行] [設定] [切断] |
+| GCP | ❌ 未接続 | - | [接続する] |
+
+**GitHub App 接続フロー**
+1. [接続する] をクリック → GitHub App インストール画面へリダイレクト
+2. GitHub Org/Repo を選択してインストール → Webhook が seiton に届く
+3. 接続成功後、初回スキャンをトリガー
+
+**AWS 接続フロー**
+1. IAM ロール ARN を入力（読み取り専用ポリシーをアタッチ済みのロール）
+2. 接続テストを実行し、成功したら保存
+
+**GCP 接続フロー**
+1. GCP プロジェクト ID を入力
+2. サービスアカウント JSON キーをアップロード（閲覧専用権限）
+3. 接続テストを実行し、成功したら保存
+
+---
+
+## 3. Internal API 設計
+
+Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用に加え、slack-app からの内部呼び出しにも対応する。
+
+### 認証・認可
+
+- **Web UI → API**: Auth.js のセッション Cookie
+- **slack-app → API**: Google-signed ID Token（`Authorization: Bearer <token>` ヘッダー）
+
+### 3.1 認証
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/auth/session` | 現在のセッション情報 |
+
+### 3.2 Inbox
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/inbox` | アイテム一覧取得（クエリ: type/status/integration/risk_level） |
+| `PATCH` | `/api/inbox/:id` | アイテムのステータス更新 |
+| `POST` | `/api/inbox/:id/snooze` | スヌーズ設定（body: `{ days: number }`） |
+| `POST` | `/api/inbox/:id/dismiss` | 無視（dismiss） |
+
+**GET /api/inbox レスポンス例**
+```json
+{
+  "items": [
+    {
+      "id": "inbox_xxx",
+      "type": "risk",
+      "status": "open",
+      "severity": "high",
+      "title": "過剰権限の検知",
+      "description": "roles/owner が付与されています",
+      "locationId": "loc_xxx",
+      "nhiId": "nhi_xxx",
+      "createdAt": "2025-01-10T10:00:00Z"
+    }
+  ],
+  "total": 42,
+  "page": 1
+}
+```
+
+### 3.3 インベントリ
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/inventory/locations` | Location 一覧（クエリ: integration/status/risk_level） |
+| `GET` | `/api/inventory/substances` | Substance 一覧（クエリ: service_type/risk_level） |
+| `GET` | `/api/inventory/:nhiId` | NHI 詳細（Location + Substance + リスク + 履歴） |
+| `PATCH` | `/api/inventory/:nhiId` | NHI メタデータ更新（用途・オーナー・機密性等） |
+| `GET` | `/api/inventory/:nhiId/history` | アクション履歴一覧 |
+
+### 3.4 ポリシー
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/policies` | ポリシー一覧（baseline + custom） |
+| `POST` | `/api/policies` | カスタムポリシー作成 |
+| `PUT` | `/api/policies/:id` | カスタムポリシー更新 |
+| `DELETE` | `/api/policies/:id` | カスタムポリシー削除 |
+| `PATCH` | `/api/policies/:id/toggle` | enabled フラグの切り替え（baseline を含む） |
+
+### 3.5 インテグレーション
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/integrations` | 接続済みインテグレーション一覧 |
+| `POST` | `/api/integrations` | インテグレーション接続（body: type/credentials） |
+| `DELETE` | `/api/integrations/:id` | インテグレーション切断 |
+| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動） |
+
+### 3.6 Internal（slack-app からの呼び出し専用）
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/internal/locations/:locationId` | Enrichment 用の Location 情報取得 |
+| `POST` | `/api/internal/enrichment` | Slack での Enrichment 完了データを受け取り NHI を更新 |
+| `POST` | `/api/internal/inbox` | slack-app が Inbox アイテムを作成する |
+
+**POST /api/internal/enrichment リクエスト例**
+```json
+{
+  "locationId": "loc_xxx",
+  "slackUserId": "U12345",
+  "substance": {
+    "serviceName": "Stripe",
+    "keyType": "API Key",
+    "purpose": "本番決済処理",
+    "permissions": "全決済データの読み書き・払い戻し",
+    "teamId": "team_xxx",
+    "sensitivityLevel": "critical"
+  }
+}
+```
