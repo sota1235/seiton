@@ -1,0 +1,20 @@
+{
+  "node": {
+    "009ca396f4a3e4439049a63cde313bcc923e7e6a53": {
+      "workers": {
+        "app/(dashboard)/inbox/page": {
+          "moduleId": 99309,
+          "async": false,
+          "exportedName": "$$RSC_SERVER_ACTION_0",
+          "filename": "apps/web/src/app/(dashboard)/layout.tsx"
+        }
+      },
+      "layer": {
+        "app/(dashboard)/inbox/page": "rsc"
+      },
+      "exportedName": "$$RSC_SERVER_ACTION_0",
+      "filename": "apps/web/src/app/(dashboard)/layout.tsx"
+    }
+  },
+  "edge": {}
+}

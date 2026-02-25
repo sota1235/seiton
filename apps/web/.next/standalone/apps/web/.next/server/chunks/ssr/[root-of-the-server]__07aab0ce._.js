@@ -1,0 +1,3 @@
+module.exports=[93695,(a,b,c)=>{b.exports=a.x("next/dist/shared/lib/no-fallback-error.external.js",()=>require("next/dist/shared/lib/no-fallback-error.external.js"))},34005,a=>{a.n(a.i(77930))},43604,a=>{a.n(a.i(46899))},7907,a=>{a.n(a.i(66478))},45019,a=>{a.n(a.i(25284))},42523,a=>{a.n(a.i(43199))},90022,a=>{a.n(a.i(62735))},28964,a=>{"use strict";var b=a.i(81332);function c(){return(0,b.jsxs)("div",{className:"p-8",children:[(0,b.jsx)("h2",{className:"text-2xl font-bold",children:"Policies"}),(0,b.jsx)("p",{className:"mt-2 text-muted-foreground",children:"ポリシーはまだ設定されていません。"})]})}a.s(["default",()=>c])}];
+
+//# sourceMappingURL=%5Broot-of-the-server%5D__07aab0ce._.js.map

@@ -1,0 +1,82 @@
+import NextAuth from 'next-auth'
+import Google from 'next-auth/providers/google'
+import { createId } from '@paralleldrive/cuid2'
+import { eq } from 'drizzle-orm'
+import { db, organizations, users } from '@seiton/db'
+
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  secret: process.env['AUTH_SECRET'] ?? process.env['NEXTAUTH_SECRET'],
+  providers: [
+    Google({
+      clientId: process.env['GOOGLE_CLIENT_ID']!,
+      clientSecret: process.env['GOOGLE_CLIENT_SECRET']!,
+    }),
+  ],
+  pages: {
+    signIn: '/login',
+  },
+  callbacks: {
+    async signIn({ user, account }) {
+      if (account?.provider !== 'google' || !user.email) return false
+
+      const domain = user.email.split('@')[1]
+      if (!domain) return false
+
+      // Upsert organization by Google domain
+      let org = await db.query.organizations.findFirst({
+        where: eq(organizations.domain, domain),
+      })
+
+      if (!org) {
+        const inserted = await db
+          .insert(organizations)
+          .values({ id: createId(), name: domain, domain })
+          .returning()
+        org = inserted[0]
+        if (!org) return false
+      }
+
+      // Upsert user
+      const existing = await db.query.users.findFirst({
+        where: eq(users.email, user.email),
+      })
+
+      if (!existing) {
+        await db.insert(users).values({
+          id: createId(),
+          organizationId: org.id,
+          email: user.email,
+          name: user.name ?? user.email,
+          role: 'member',
+        })
+      }
+
+      return true
+    },
+    async jwt({ token, user }) {
+      // user is only populated on first sign-in
+      if (user?.email) {
+        const dbUser = await db.query.users.findFirst({
+          where: eq(users.email, user.email),
+        })
+        if (dbUser) {
+          token.userId = dbUser.id
+          token.organizationId = dbUser.organizationId
+          token.role = dbUser.role
+        }
+      }
+      return token
+    },
+    async session({ session, token }) {
+      session.user.id = (token.userId as string) ?? ''
+      session.user.organizationId = (token.organizationId as string) ?? ''
+      session.user.role = (token.role as string) ?? 'member'
+      return session
+    },
+  },
+})
+
+export async function requireAuth() {
+  const session = await auth()
+  return session
+}

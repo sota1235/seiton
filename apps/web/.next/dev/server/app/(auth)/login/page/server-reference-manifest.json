@@ -1,0 +1,20 @@
+{
+  "node": {
+    "0031115b0d7b3beb20d9e1aafefd7195f9769fc7fe": {
+      "workers": {
+        "app/(auth)/login/page": {
+          "moduleId": "[project]/apps/web/.next-internal/server/app/(auth)/login/page/actions.js { ACTIONS_MODULE0 => \"[project]/apps/web/src/app/(auth)/login/page.tsx [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false,
+          "exportedName": "$$RSC_SERVER_ACTION_0",
+          "filename": "apps/web/src/app/(auth)/login/page.tsx"
+        }
+      },
+      "layer": {
+        "app/(auth)/login/page": "rsc"
+      },
+      "exportedName": "$$RSC_SERVER_ACTION_0",
+      "filename": "apps/web/src/app/(auth)/login/page.tsx"
+    }
+  },
+  "edge": {}
+}

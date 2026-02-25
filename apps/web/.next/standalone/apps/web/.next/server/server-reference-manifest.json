@@ -1,0 +1,57 @@
+{
+  "node": {
+    "00c1786cfe8f982951e41effafe29e5e3dce1cc21c": {
+      "workers": {
+        "app/(auth)/login/page": {
+          "moduleId": 2173,
+          "async": false,
+          "exportedName": "$$RSC_SERVER_ACTION_0",
+          "filename": "apps/web/src/app/(auth)/login/page.tsx"
+        }
+      },
+      "layer": {
+        "app/(auth)/login/page": "rsc"
+      },
+      "filename": "apps/web/src/app/(auth)/login/page.tsx",
+      "exportedName": "$$RSC_SERVER_ACTION_0"
+    },
+    "009ca396f4a3e4439049a63cde313bcc923e7e6a53": {
+      "workers": {
+        "app/(dashboard)/inbox/page": {
+          "moduleId": 99309,
+          "async": false,
+          "exportedName": "$$RSC_SERVER_ACTION_0",
+          "filename": "apps/web/src/app/(dashboard)/layout.tsx"
+        },
+        "app/(dashboard)/integrations/page": {
+          "moduleId": 46533,
+          "async": false,
+          "exportedName": "$$RSC_SERVER_ACTION_0",
+          "filename": "apps/web/src/app/(dashboard)/layout.tsx"
+        },
+        "app/(dashboard)/inventory/page": {
+          "moduleId": 38408,
+          "async": false,
+          "exportedName": "$$RSC_SERVER_ACTION_0",
+          "filename": "apps/web/src/app/(dashboard)/layout.tsx"
+        },
+        "app/(dashboard)/policies/page": {
+          "moduleId": 17167,
+          "async": false,
+          "exportedName": "$$RSC_SERVER_ACTION_0",
+          "filename": "apps/web/src/app/(dashboard)/layout.tsx"
+        }
+      },
+      "layer": {
+        "app/(dashboard)/inbox/page": "rsc",
+        "app/(dashboard)/integrations/page": "rsc",
+        "app/(dashboard)/inventory/page": "rsc",
+        "app/(dashboard)/policies/page": "rsc"
+      },
+      "filename": "apps/web/src/app/(dashboard)/layout.tsx",
+      "exportedName": "$$RSC_SERVER_ACTION_0"
+    }
+  },
+  "edge": {},
+  "encryptionKey": "CKk/3dBDyve1zCAul36Z/SbWCB+CUND3Ql3rfb4KS4M="
+}
