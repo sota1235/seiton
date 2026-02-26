@@ -5,6 +5,7 @@
     "dev": "pnpm --parallel -r run dev",
     "build": "pnpm -r run build",
     "lint": "pnpm -r run lint",
+    "typecheck": "pnpm -r run typecheck",
     "db:generate": "pnpm --filter @seiton/db run generate",
     "db:migrate": "pnpm --filter @seiton/db run migrate",
     "db:seed": "pnpm --filter @seiton/db run seed"
