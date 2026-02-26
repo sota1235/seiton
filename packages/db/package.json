@@ -6,7 +6,8 @@
   "scripts": {
     "generate": "drizzle-kit generate",
     "migrate": "drizzle-kit migrate",
-    "seed": "tsx src/seeds/index.ts"
+    "seed": "tsx src/seeds/index.ts",
+    "lint": "oxlint src/"
   },
   "dependencies": {
     "drizzle-orm": "^0.36.0",

@@ -6,7 +6,7 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "oxlint src/"
   },
   "dependencies": {
     "@paralleldrive/cuid2": "^2.2.2",
