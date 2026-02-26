@@ -1,0 +1,110 @@
+import { createId } from '@paralleldrive/cuid2'
+import { and, eq } from 'drizzle-orm'
+import { db, integrations, scanLogs } from '@seiton/db'
+import { scanGitHubIntegration } from './github'
+
+/**
+ * スキャンを実行し scan_logs に結果を記録する。
+ *
+ * @param integrationId  スキャン対象のインテグレーション ID
+ * @param organizationId 所属する Organization ID
+ */
+export async function runScan(integrationId: string, organizationId: string): Promise<void> {
+  const startedAt = new Date()
+  const logId = createId()
+
+  // Create a pending scan log
+  await db.insert(scanLogs).values({
+    id: logId,
+    organizationId,
+    integrationId,
+    status: 'running',
+    locationsFound: 0,
+    locationsNew: 0,
+    locationsUpdated: 0,
+    locationsDeleted: 0,
+    startedAt,
+  })
+
+  try {
+    const integration = await db.query.integrations.findFirst({
+      where: and(
+        eq(integrations.id, integrationId),
+        eq(integrations.organizationId, organizationId),
+      ),
+    })
+
+    if (!integration) {
+      throw new Error(`Integration ${integrationId} not found`)
+    }
+
+    let result: { found: number; created: number; updated: number; deleted: number }
+
+    if (integration.type === 'github') {
+      result = await scanGitHubIntegration(integrationId, organizationId)
+    } else {
+      throw new Error(`Unsupported integration type: ${integration.type}`)
+    }
+
+    const finishedAt = new Date()
+
+    // Update scan log with success
+    await db
+      .update(scanLogs)
+      .set({
+        status: 'success',
+        locationsFound: result.found,
+        locationsNew: result.created,
+        locationsUpdated: result.updated,
+        locationsDeleted: result.deleted,
+        finishedAt,
+      })
+      .where(eq(scanLogs.id, logId))
+
+    // Update integration lastScannedAt
+    await db
+      .update(integrations)
+      .set({ lastScannedAt: finishedAt, updatedAt: finishedAt })
+      .where(eq(integrations.id, integrationId))
+
+    console.log(
+      `[scanner] Scan complete — found: ${result.found}, new: ${result.created}, updated: ${result.updated}, deleted: ${result.deleted}`,
+    )
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : String(err)
+    console.error(`[scanner] Scan failed:`, err)
+
+    await db
+      .update(scanLogs)
+      .set({
+        status: 'failed',
+        errorMessage,
+        finishedAt: new Date(),
+      })
+      .where(eq(scanLogs.id, logId))
+
+    // Update integration error count
+    await db
+      .update(integrations)
+      .set({
+        errorCount: (await db.query.integrations.findFirst({
+          where: eq(integrations.id, integrationId),
+        }))!.errorCount + 1,
+        lastError: errorMessage,
+        updatedAt: new Date(),
+      })
+      .where(eq(integrations.id, integrationId))
+
+    throw err
+  }
+}
+
+// CLI エントリーポイント: INTEGRATION_ID と ORGANIZATION_ID を環境変数から取得
+if (process.env['INTEGRATION_ID'] && process.env['ORGANIZATION_ID']) {
+  const integrationId = process.env['INTEGRATION_ID']
+  const organizationId = process.env['ORGANIZATION_ID']
+
+  runScan(integrationId, organizationId)
+    .then(() => process.exit(0))
+    .catch(() => process.exit(1))
+}
