@@ -129,83 +129,85 @@ export async function scanGitHubIntegration(
   const app = createOctokit()
 
   console.log(`[scanner] Scanning GitHub integration: ${integration.displayName}`)
+  // GitHub API 呼び出しはトランザクション外で実行（外部 I/O をトランザクション内に含めない）
   const discovered = await discoverSecrets(app, config.installationId, config.orgName)
   console.log(`[scanner] Discovered ${discovered.length} secrets`)
 
-  const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0 }
+  // DB 書き込みをトランザクションで一括コミット（途中失敗で中途半端な状態を残さない）
+  return db.transaction(async (tx) => {
+    const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0 }
+    const seenIdentifiers: string[] = []
 
-  // Upsert each discovered secret
-  const seenIdentifiers: string[] = []
+    for (const secret of discovered) {
+      const identifier = `${secret.locationType}:${secret.path}:${secret.name}`
+      seenIdentifiers.push(identifier)
 
-  for (const secret of discovered) {
-    const identifier = `${secret.locationType}:${secret.path}:${secret.name}`
-    seenIdentifiers.push(identifier)
-
-    const existing = await db.query.identityLocations.findFirst({
-      where: and(
-        eq(identityLocations.integrationId, integrationId),
-        eq(identityLocations.locationType, secret.locationType),
-        eq(identityLocations.identifier, identifier),
-      ),
-    })
-
-    if (!existing) {
-      await db.insert(identityLocations).values({
-        id: createId(),
-        organizationId,
-        integrationId,
-        integrationType: 'github',
-        locationType: secret.locationType,
-        identifier,
-        path: secret.path,
-        rawMetadata: secret.rawMetadata,
-        firstDetectedAt: new Date(),
-        lastSeenAt: new Date(),
+      const existing = await tx.query.identityLocations.findFirst({
+        where: and(
+          eq(identityLocations.integrationId, integrationId),
+          eq(identityLocations.locationType, secret.locationType),
+          eq(identityLocations.identifier, identifier),
+        ),
       })
-      result.created++
-    } else {
-      // Restore soft-deleted entries and update lastSeenAt
-      await db
-        .update(identityLocations)
-        .set({
-          lastSeenAt: new Date(),
+
+      if (!existing) {
+        await tx.insert(identityLocations).values({
+          id: createId(),
+          organizationId,
+          integrationId,
+          integrationType: 'github',
+          locationType: secret.locationType,
+          identifier,
+          path: secret.path,
           rawMetadata: secret.rawMetadata,
-          deletedAt: null,
-          updatedAt: new Date(),
+          firstDetectedAt: new Date(),
+          lastSeenAt: new Date(),
         })
-        .where(eq(identityLocations.id, existing.id))
-      result.updated++
+        result.created++
+      } else {
+        // Restore soft-deleted entries and update lastSeenAt
+        await tx
+          .update(identityLocations)
+          .set({
+            lastSeenAt: new Date(),
+            rawMetadata: secret.rawMetadata,
+            deletedAt: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(identityLocations.id, existing.id))
+        result.updated++
+      }
     }
-  }
 
-  // Soft-delete locations no longer present
-  if (seenIdentifiers.length > 0) {
-    const deleted = await db
-      .update(identityLocations)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(
-        and(
-          eq(identityLocations.integrationId, integrationId),
-          isNull(identityLocations.deletedAt),
-          notInArray(identityLocations.identifier, seenIdentifiers),
-        ),
-      )
-      .returning()
-    result.deleted = deleted.length
-  } else {
-    // No secrets found: soft-delete all existing non-deleted locations
-    const deleted = await db
-      .update(identityLocations)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(
-        and(
-          eq(identityLocations.integrationId, integrationId),
-          isNull(identityLocations.deletedAt),
-        ),
-      )
-      .returning()
-    result.deleted = deleted.length
-  }
+    // Soft-delete locations no longer present
+    if (seenIdentifiers.length > 0) {
+      const deleted = await tx
+        .update(identityLocations)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(identityLocations.integrationId, integrationId),
+            isNull(identityLocations.deletedAt),
+            notInArray(identityLocations.identifier, seenIdentifiers),
+          ),
+        )
+        .returning()
+      result.deleted = deleted.length
+    } else {
+      // No secrets found: soft-delete all existing non-deleted locations
+      const deleted = await tx
+        .update(identityLocations)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(identityLocations.integrationId, integrationId),
+            isNull(identityLocations.deletedAt),
+          ),
+        )
+        .returning()
+      result.deleted = deleted.length
+    }
 
-  return result
+    return result
+  })
 }
