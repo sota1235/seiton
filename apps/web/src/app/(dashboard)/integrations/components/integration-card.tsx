@@ -10,6 +10,8 @@ type Integration = InferSelectModel<typeof integrations>
 export function IntegrationCard({ integration }: { integration: Integration }) {
   const router = useRouter()
   const [isDeleting, setIsDeleting] = useState(false)
+  const [isScanning, setIsScanning] = useState(false)
+  const [scanError, setScanError] = useState<string | null>(null)
 
   async function handleDisconnect() {
     if (!confirm(`「${integration.displayName}」の接続を切断しますか？`)) return
@@ -19,28 +21,52 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
     setIsDeleting(false)
   }
 
+  async function handleScan() {
+    setIsScanning(true)
+    setScanError(null)
+    const res = await fetch(`/api/integrations/${integration.id}/scan`, { method: 'POST' })
+    if (!res.ok) {
+      const data = await res.json() as { error?: string }
+      setScanError(data.error ?? 'スキャンに失敗しました')
+    }
+    router.refresh()
+    setIsScanning(false)
+  }
+
   return (
-    <div className="flex items-center justify-between p-4 border rounded-lg bg-white">
-      <div className="flex items-center gap-3">
-        <StatusBadge status={integration.status} />
-        <div>
-          <p className="text-sm font-medium">{integration.displayName}</p>
-          <p className="text-xs text-muted-foreground">
-            {integration.lastScannedAt
-              ? `最終スキャン: ${new Date(integration.lastScannedAt).toLocaleString('ja-JP')}`
-              : '未スキャン'}
-          </p>
+    <div className="p-4 border rounded-lg bg-white space-y-2">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <StatusBadge status={integration.status} />
+          <div>
+            <p className="text-sm font-medium">{integration.displayName}</p>
+            <p className="text-xs text-muted-foreground">
+              {integration.lastScannedAt
+                ? `最終スキャン: ${new Date(integration.lastScannedAt).toLocaleString('ja-JP')}`
+                : '未スキャン'}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleScan}
+            disabled={isScanning || isDeleting}
+            className="px-3 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
+          >
+            {isScanning ? 'スキャン中...' : 'スキャン実行'}
+          </button>
+          <button
+            onClick={handleDisconnect}
+            disabled={isDeleting || isScanning}
+            className="px-3 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+          >
+            {isDeleting ? '切断中...' : '切断'}
+          </button>
         </div>
       </div>
-      <div className="flex items-center gap-2">
-        <button
-          onClick={handleDisconnect}
-          disabled={isDeleting}
-          className="px-3 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
-        >
-          {isDeleting ? '切断中...' : '切断'}
-        </button>
-      </div>
+      {scanError && (
+        <p className="text-xs text-red-600">{scanError}</p>
+      )}
     </div>
   )
 }
