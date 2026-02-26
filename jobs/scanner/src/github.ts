@@ -11,7 +11,7 @@ type GitHubIntegrationConfig = {
 type DiscoveredSecret = {
   name: string
   path: string
-  locationType: 'github_org_secret' | 'github_repo_secret'
+  locationType: 'github_org_secret' | 'github_repo_secret' | 'github_env_secret'
   rawMetadata: Record<string, unknown>
 }
 
@@ -96,6 +96,41 @@ async function discoverSecrets(
         }
       } catch {
         // repo might not allow reading secrets — skip
+      }
+
+      // Environment Secrets
+      try {
+        const { data: envsData } = await octokit.request(
+          'GET /repos/{owner}/{repo}/environments',
+          { owner: orgName, repo: repo.name },
+        )
+        for (const env of envsData.environments ?? []) {
+          try {
+            const { data: envSecrets } = await octokit.request(
+              'GET /repos/{owner}/{repo}/environments/{environment_name}/secrets',
+              { owner: orgName, repo: repo.name, environment_name: env.name, per_page: 100 },
+            )
+            for (const secret of envSecrets.secrets) {
+              discovered.push({
+                name: secret.name,
+                path: `${orgName}/${repo.name}/${env.name}`,
+                locationType: 'github_env_secret',
+                rawMetadata: {
+                  name: secret.name,
+                  repo: repo.name,
+                  repo_full_name: repo.full_name,
+                  environment: env.name,
+                  created_at: secret.created_at,
+                  updated_at: secret.updated_at,
+                },
+              })
+            }
+          } catch {
+            // environment might not allow reading secrets — skip
+          }
+        }
+      } catch {
+        // repo might not have environments — skip
       }
     }
   } catch (err) {
