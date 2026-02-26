@@ -22,6 +22,10 @@ type ScanResult = {
   deleted: number
 }
 
+type InstallationOctokit = Awaited<ReturnType<App['getInstallationOctokit']>>
+
+type RepoInfo = { name: string; full_name: string }
+
 function createOctokit() {
   const appId = process.env['GITHUB_APP_ID']
   const privateKey = process.env['GITHUB_APP_PRIVATE_KEY']
@@ -36,108 +40,135 @@ function createOctokit() {
   })
 }
 
+async function fetchOrgSecrets(
+  octokit: InstallationOctokit,
+  orgName: string,
+): Promise<DiscoveredSecret[]> {
+  try {
+    const { data } = await octokit.request(
+      'GET /orgs/{org}/actions/secrets',
+      { org: orgName, per_page: 100 },
+    )
+    return data.secrets.map((secret) => ({
+      name: secret.name,
+      path: orgName,
+      locationType: 'github_org_secret' as const,
+      rawMetadata: {
+        name: secret.name,
+        visibility: secret.visibility,
+        created_at: secret.created_at,
+        updated_at: secret.updated_at,
+        selected_repositories_url: secret.selected_repositories_url,
+      },
+    }))
+  } catch (err) {
+    console.warn(`[scanner] Failed to fetch org secrets for ${orgName}:`, err)
+    return []
+  }
+}
+
+async function fetchRepoSecrets(
+  octokit: InstallationOctokit,
+  orgName: string,
+  repo: RepoInfo,
+): Promise<DiscoveredSecret[]> {
+  try {
+    const { data } = await octokit.request(
+      'GET /repos/{owner}/{repo}/actions/secrets',
+      { owner: orgName, repo: repo.name, per_page: 100 },
+    )
+    return data.secrets.map((secret) => ({
+      name: secret.name,
+      path: `${orgName}/${repo.name}`,
+      locationType: 'github_repo_secret' as const,
+      rawMetadata: {
+        name: secret.name,
+        repo: repo.name,
+        repo_full_name: repo.full_name,
+        created_at: secret.created_at,
+        updated_at: secret.updated_at,
+      },
+    }))
+  } catch (err) {
+    console.warn(`[scanner] Failed to fetch repo secrets for ${orgName}/${repo.name}:`, err)
+    return []
+  }
+}
+
+async function fetchEnvSecrets(
+  octokit: InstallationOctokit,
+  orgName: string,
+  repo: RepoInfo,
+): Promise<DiscoveredSecret[]> {
+  let environments: { name: string }[]
+  try {
+    const { data } = await octokit.request(
+      'GET /repos/{owner}/{repo}/environments',
+      { owner: orgName, repo: repo.name },
+    )
+    environments = data.environments ?? []
+  } catch (err) {
+    console.warn(`[scanner] Failed to fetch environments for ${orgName}/${repo.name}:`, err)
+    return []
+  }
+
+  const secrets: DiscoveredSecret[] = []
+  for (const env of environments) {
+    try {
+      const { data } = await octokit.request(
+        'GET /repos/{owner}/{repo}/environments/{environment_name}/secrets',
+        { owner: orgName, repo: repo.name, environment_name: env.name, per_page: 100 },
+      )
+      for (const secret of data.secrets) {
+        secrets.push({
+          name: secret.name,
+          path: `${orgName}/${repo.name}/${env.name}`,
+          locationType: 'github_env_secret' as const,
+          rawMetadata: {
+            name: secret.name,
+            repo: repo.name,
+            repo_full_name: repo.full_name,
+            environment: env.name,
+            created_at: secret.created_at,
+            updated_at: secret.updated_at,
+          },
+        })
+      }
+    } catch (err) {
+      console.warn(`[scanner] Failed to fetch env secrets for ${orgName}/${repo.name}/${env.name}:`, err)
+    }
+  }
+  return secrets
+}
+
 async function discoverSecrets(
   app: App,
   installationId: number,
   orgName: string,
 ): Promise<DiscoveredSecret[]> {
   const octokit = await app.getInstallationOctokit(installationId)
-  const discovered: DiscoveredSecret[] = []
 
-  // Organization Secrets
-  try {
-    const { data: orgSecrets } = await octokit.request(
-      'GET /orgs/{org}/actions/secrets',
-      { org: orgName, per_page: 100 },
-    )
-    for (const secret of orgSecrets.secrets) {
-      discovered.push({
-        name: secret.name,
-        path: `${orgName}`,
-        locationType: 'github_org_secret',
-        rawMetadata: {
-          name: secret.name,
-          visibility: secret.visibility,
-          created_at: secret.created_at,
-          updated_at: secret.updated_at,
-          selected_repositories_url: secret.selected_repositories_url,
-        },
-      })
-    }
-  } catch (err) {
-    console.warn(`[scanner] Failed to fetch org secrets for ${orgName}:`, err)
-  }
+  const orgSecrets = await fetchOrgSecrets(octokit, orgName)
 
-  // Repository Secrets: list accessible repos for this installation
+  let repos: RepoInfo[] = []
   try {
-    const { data: reposData } = await octokit.request(
+    const { data } = await octokit.request(
       'GET /installation/repositories',
       { per_page: 100 },
     )
-    for (const repo of reposData.repositories) {
-      try {
-        const { data: repoSecrets } = await octokit.request(
-          'GET /repos/{owner}/{repo}/actions/secrets',
-          { owner: orgName, repo: repo.name, per_page: 100 },
-        )
-        for (const secret of repoSecrets.secrets) {
-          discovered.push({
-            name: secret.name,
-            path: `${orgName}/${repo.name}`,
-            locationType: 'github_repo_secret',
-            rawMetadata: {
-              name: secret.name,
-              repo: repo.name,
-              repo_full_name: repo.full_name,
-              created_at: secret.created_at,
-              updated_at: secret.updated_at,
-            },
-          })
-        }
-      } catch (err) {
-        console.warn(`[scanner] Failed to fetch repo secrets for ${orgName}/${repo.name}:`, err)
-      }
-
-      // Environment Secrets
-      try {
-        const { data: envsData } = await octokit.request(
-          'GET /repos/{owner}/{repo}/environments',
-          { owner: orgName, repo: repo.name },
-        )
-        for (const env of envsData.environments ?? []) {
-          try {
-            const { data: envSecrets } = await octokit.request(
-              'GET /repos/{owner}/{repo}/environments/{environment_name}/secrets',
-              { owner: orgName, repo: repo.name, environment_name: env.name, per_page: 100 },
-            )
-            for (const secret of envSecrets.secrets) {
-              discovered.push({
-                name: secret.name,
-                path: `${orgName}/${repo.name}/${env.name}`,
-                locationType: 'github_env_secret',
-                rawMetadata: {
-                  name: secret.name,
-                  repo: repo.name,
-                  repo_full_name: repo.full_name,
-                  environment: env.name,
-                  created_at: secret.created_at,
-                  updated_at: secret.updated_at,
-                },
-              })
-            }
-          } catch (err) {
-            console.warn(`[scanner] Failed to fetch env secrets for ${orgName}/${repo.name}/${env.name}:`, err)
-          }
-        }
-      } catch (err) {
-        console.warn(`[scanner] Failed to fetch environments for ${orgName}/${repo.name}:`, err)
-      }
-    }
+    repos = data.repositories
   } catch (err) {
     console.warn(`[scanner] Failed to fetch installation repositories:`, err)
   }
 
-  return discovered
+  const perRepoSecrets = await Promise.all(
+    repos.flatMap((repo) => [
+      fetchRepoSecrets(octokit, orgName, repo),
+      fetchEnvSecrets(octokit, orgName, repo),
+    ]),
+  )
+
+  return [...orgSecrets, ...perRepoSecrets.flat()]
 }
 
 export async function scanGitHubIntegration(
