@@ -94,8 +94,8 @@ async function discoverSecrets(
             },
           })
         }
-      } catch {
-        // repo might not allow reading secrets — skip
+      } catch (err) {
+        console.warn(`[scanner] Failed to fetch repo secrets for ${orgName}/${repo.name}:`, err)
       }
 
       // Environment Secrets
@@ -125,12 +125,12 @@ async function discoverSecrets(
                 },
               })
             }
-          } catch {
-            // environment might not allow reading secrets — skip
+          } catch (err) {
+            console.warn(`[scanner] Failed to fetch env secrets for ${orgName}/${repo.name}/${env.name}:`, err)
           }
         }
-      } catch {
-        // repo might not have environments — skip
+      } catch (err) {
+        console.warn(`[scanner] Failed to fetch environments for ${orgName}/${repo.name}:`, err)
       }
     }
   } catch (err) {
