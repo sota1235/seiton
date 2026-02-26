@@ -1,0 +1,57 @@
+'use client'
+
+import { useRouter } from 'next/navigation'
+import { useState } from 'react'
+import type { InferSelectModel } from 'drizzle-orm'
+import type { integrations } from '@seiton/db'
+
+type Integration = InferSelectModel<typeof integrations>
+
+export function IntegrationCard({ integration }: { integration: Integration }) {
+  const router = useRouter()
+  const [isDeleting, setIsDeleting] = useState(false)
+
+  async function handleDisconnect() {
+    if (!confirm(`「${integration.displayName}」の接続を切断しますか？`)) return
+    setIsDeleting(true)
+    await fetch(`/api/integrations/${integration.id}`, { method: 'DELETE' })
+    router.refresh()
+    setIsDeleting(false)
+  }
+
+  return (
+    <div className="flex items-center justify-between p-4 border rounded-lg bg-white">
+      <div className="flex items-center gap-3">
+        <StatusBadge status={integration.status} />
+        <div>
+          <p className="text-sm font-medium">{integration.displayName}</p>
+          <p className="text-xs text-muted-foreground">
+            {integration.lastScannedAt
+              ? `最終スキャン: ${new Date(integration.lastScannedAt).toLocaleString('ja-JP')}`
+              : '未スキャン'}
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={handleDisconnect}
+          disabled={isDeleting}
+          className="px-3 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+        >
+          {isDeleting ? '切断中...' : '切断'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const colors: Record<string, string> = {
+    active: 'bg-green-500',
+    error: 'bg-red-500',
+    disconnected: 'bg-gray-400',
+  }
+  return (
+    <span className={`inline-block w-2 h-2 rounded-full ${colors[status] ?? 'bg-gray-400'}`} />
+  )
+}
