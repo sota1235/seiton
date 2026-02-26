@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
+const paramsSchema = z.object({ id: z.string().min(1) })
+
 export const DELETE = withAuth(async (_req, ctx, { organizationId }) => {
-  const { id } = await ctx.params
-  if (!id) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
+  const parsed = paramsSchema.safeParse(await ctx.params)
+  if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
+  const { id } = parsed.data
 
   const [deleted] = await db
     .delete(integrations)

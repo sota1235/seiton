@@ -1,8 +1,15 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
+import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+
+const createIntegrationSchema = z.object({
+  type: z.string().min(1),
+  displayName: z.string().min(1),
+  config: z.record(z.unknown()),
+})
 
 export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
   const items = await db.query.integrations.findMany({
@@ -13,20 +20,21 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
 })
 
 export const POST = withAuth(async (req: NextRequest, _ctx, { organizationId }) => {
-  const body = await req.json() as { type: string; displayName: string; config: Record<string, unknown> }
-
-  if (!body.type || !body.displayName || !body.config) {
-    return NextResponse.json({ error: 'type, displayName, config are required' }, { status: 400 })
+  const parsed = createIntegrationSchema.safeParse(await req.json())
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
+
+  const { type, displayName, config } = parsed.data
 
   const [created] = await db
     .insert(integrations)
     .values({
       id: createId(),
       organizationId,
-      type: body.type,
-      displayName: body.displayName,
-      config: body.config,
+      type,
+      displayName,
+      config,
       status: 'active',
     })
     .returning()
