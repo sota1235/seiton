@@ -1,0 +1,35 @@
+import { NextResponse } from 'next/server'
+import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
+import { db, integrations } from '@seiton/db'
+import { withAuth } from '@/lib/api-auth'
+import { runScan } from '@seiton/scanner'
+
+const paramsSchema = z.object({ id: z.string().min(1) })
+
+export const POST = withAuth(async (_req, ctx, { organizationId }) => {
+  const parsed = paramsSchema.safeParse(await ctx.params)
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
+  }
+  const { id } = parsed.data
+
+  const integration = await db.query.integrations.findFirst({
+    where: and(
+      eq(integrations.id, id),
+      eq(integrations.organizationId, organizationId),
+    ),
+  })
+
+  if (!integration) {
+    return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+  }
+
+  try {
+    await runScan(id, organizationId)
+    return NextResponse.json({ ok: true })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Scan failed'
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+})

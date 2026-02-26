@@ -22,33 +22,39 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const domain = user.email.split('@')[1]
       if (!domain) return false
 
-      // Upsert organization by Google domain
-      let org = await db.query.organizations.findFirst({
-        where: eq(organizations.domain, domain),
-      })
+      try {
+        await db.transaction(async (tx) => {
+          // Upsert organization by Google domain
+          let org = await tx.query.organizations.findFirst({
+            where: eq(organizations.domain, domain),
+          })
 
-      if (!org) {
-        const inserted = await db
-          .insert(organizations)
-          .values({ id: createId(), name: domain, domain })
-          .returning()
-        org = inserted[0]
-        if (!org) return false
-      }
+          if (!org) {
+            const [inserted] = await tx
+              .insert(organizations)
+              .values({ id: createId(), name: domain, domain })
+              .returning()
+            if (!inserted) throw new Error('Failed to create organization')
+            org = inserted
+          }
 
-      // Upsert user
-      const existing = await db.query.users.findFirst({
-        where: eq(users.email, user.email),
-      })
+          // Upsert user
+          const existing = await tx.query.users.findFirst({
+            where: eq(users.email, user.email!),
+          })
 
-      if (!existing) {
-        await db.insert(users).values({
-          id: createId(),
-          organizationId: org.id,
-          email: user.email,
-          name: user.name ?? user.email,
-          role: 'member',
+          if (!existing) {
+            await tx.insert(users).values({
+              id: createId(),
+              organizationId: org.id,
+              email: user.email!,
+              name: user.name ?? user.email!,
+              role: 'member',
+            })
+          }
         })
+      } catch {
+        return false
       }
 
       return true

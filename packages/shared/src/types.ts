@@ -8,8 +8,9 @@ export type IntegrationType = 'github' | 'gcp' | 'aws'
 export type IntegrationStatus = 'active' | 'error' | 'disconnected'
 
 export type LocationType =
-  | 'github_actions_secret'
   | 'github_org_secret'
+  | 'github_repo_secret'
+  | 'github_env_secret'
   | 'gcp_secret_manager'
   | 'gcp_sa_key'
   | 'aws_iam_key'
