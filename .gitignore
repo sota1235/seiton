@@ -32,5 +32,8 @@ pnpm-debug.log*
 .vscode/
 .idea/
 
+# Storybook
+storybook-static/
+
 # Docker volumes
 postgres_data/
