@@ -88,6 +88,24 @@ pnpm lint
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証
 - **スキーマ** — 詳細は `docs/spec-database.md` を参照
 
+## テスト方針
+
+- **新しいロジックを実装する際は、必ず単体テストも同時に実装すること**
+- テストフレームワーク: **Vitest**（`vitest.config.ts` は各パッケージに配置）
+- テストファイルの配置: 実装ファイルと同じディレクトリに `*.test.ts` として配置
+- テスト実行コマンド:
+  ```bash
+  # 全パッケージのテストを実行
+  pnpm test
+
+  # 特定パッケージのみ実行
+  pnpm --filter @seiton/scanner run test
+  ```
+- モックのポイント（ESM + Vitest 環境）:
+  - `vi.mock()` はホイストされるため、モック変数は `vi.hoisted()` で定義すること
+  - 同一モジュール内の関数呼び出しを `vi.spyOn` でインターセプトすることはできない（ESM の制約）
+  - クラスのモックは arrow function ではなく通常の function コンストラクタを使うこと
+
 ## ドキュメント
 
 | ファイル | 内容 |
