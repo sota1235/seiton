@@ -1,0 +1,196 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+// vi.hoisted でモック変数をホイスト前に定義
+const mocks = vi.hoisted(() => {
+  const request = vi.fn()
+  const getInstallationOctokit = vi.fn().mockResolvedValue({ request })
+
+  // DB transaction 内部のモック（_mocks プロパティ不要で直接参照可能）
+  const txFindFirstMock = vi.fn()
+  const txReturningMock = vi.fn().mockResolvedValue([])
+  const txWhereMock = vi.fn(() => ({ returning: txReturningMock }))
+  const txSetMock = vi.fn((_: unknown) => ({ where: txWhereMock }))
+  const txValuesMock = vi.fn().mockResolvedValue(undefined)
+  const txInsertMock = vi.fn(() => ({ values: txValuesMock }))
+  const txUpdateMock = vi.fn(() => ({ set: txSetMock }))
+
+  // DB top-level モック
+  const integrationsFindFirstMock = vi.fn()
+  const transactionMock = vi.fn()
+
+  return {
+    request,
+    getInstallationOctokit,
+    txFindFirstMock,
+    txReturningMock,
+    txWhereMock,
+    txSetMock,
+    txValuesMock,
+    txInsertMock,
+    txUpdateMock,
+    integrationsFindFirstMock,
+    transactionMock,
+  }
+})
+
+// @octokit/app モック — prototype に設定することで new App() が動作する
+vi.mock('@octokit/app', () => {
+  function App(this: Record<string, unknown>) {
+    this.getInstallationOctokit = mocks.getInstallationOctokit
+  }
+  return { App }
+})
+
+// DB モック
+vi.mock('@seiton/db', () => {
+  const mockTx = {
+    query: { identityLocations: { findFirst: mocks.txFindFirstMock } },
+    insert: mocks.txInsertMock,
+    update: mocks.txUpdateMock,
+  }
+  mocks.transactionMock.mockImplementation(
+    async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx),
+  )
+
+  return {
+    db: {
+      query: { integrations: { findFirst: mocks.integrationsFindFirstMock } },
+      insert: vi.fn(() => ({ values: vi.fn().mockResolvedValue(undefined) })),
+      update: vi.fn(() => ({ set: vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) })) })),
+      transaction: mocks.transactionMock,
+    },
+    integrations: {},
+    identityLocations: {},
+  }
+})
+
+import { discoverSecrets, scanGitHubIntegration } from './github'
+import { App } from '@octokit/app'
+
+describe('discoverSecrets', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('org・repo・env のシークレットを結合して返す', async () => {
+    mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
+    mocks.request
+      .mockResolvedValueOnce({ data: { secrets: [{ name: 'ORG_S', visibility: 'all', created_at: '', updated_at: '', selected_repositories_url: null }] } })
+      .mockResolvedValueOnce({ data: { repositories: [{ name: 'repo1', full_name: 'org/repo1' }] } })
+      .mockResolvedValueOnce({ data: { secrets: [{ name: 'REPO_S', created_at: '', updated_at: '' }] } })
+      .mockResolvedValueOnce({ data: { environments: [] } })
+
+    const app = new App({ appId: 'x', privateKey: 'x' }) as any
+    const result = await discoverSecrets(app, 123, 'my-org')
+
+    expect(result).toHaveLength(2)
+    expect(result.map((s) => s.name)).toEqual(expect.arrayContaining(['ORG_S', 'REPO_S']))
+  })
+
+  it('リポジトリ取得エラー時は org secrets のみ返す', async () => {
+    mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
+    mocks.request
+      .mockResolvedValueOnce({ data: { secrets: [{ name: 'ORG_S', visibility: 'all', created_at: '', updated_at: '', selected_repositories_url: null }] } })
+      .mockRejectedValueOnce(new Error('403'))
+
+    const app = new App({ appId: 'x', privateKey: 'x' }) as any
+    const result = await discoverSecrets(app, 123, 'my-org')
+
+    expect(result).toHaveLength(1)
+    expect(result[0]?.name).toBe('ORG_S')
+  })
+})
+
+describe('scanGitHubIntegration', () => {
+  const mockIntegration = {
+    id: 'integration-1',
+    organizationId: 'org-1',
+    type: 'github' as const,
+    config: { installationId: 123, orgName: 'test-org' },
+    displayName: 'Test GitHub',
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubEnv('GITHUB_APP_ID', 'test-app-id')
+    vi.stubEnv('GITHUB_APP_PRIVATE_KEY', 'test-private-key')
+    mocks.getInstallationOctokit.mockResolvedValue({ request: mocks.request })
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  function setupRequestsForSecrets(secrets: Array<{ name: string }>) {
+    mocks.request
+      .mockResolvedValueOnce({
+        data: {
+          secrets: secrets.map((s) => ({ name: s.name, visibility: 'all', created_at: '', updated_at: '', selected_repositories_url: null })),
+        },
+      })
+      .mockResolvedValueOnce({ data: { repositories: [] } })
+  }
+
+  it('インテグレーションが存在しない場合エラーをスローする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await expect(scanGitHubIntegration('unknown-id', 'org-1')).rejects.toThrow('not found')
+  })
+
+  it('GitHub 以外のインテグレーションタイプはエラーをスローする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      ...mockIntegration,
+      type: 'gcp',
+    })
+
+    await expect(scanGitHubIntegration('integration-1', 'org-1')).rejects.toThrow(
+      'not a GitHub integration',
+    )
+  })
+
+  it('新規シークレットを identity_location として INSERT する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupRequestsForSecrets([{ name: 'NEW_SECRET' }])
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined) // 既存なし
+
+    const result = await scanGitHubIntegration('integration-1', 'org-1')
+
+    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0 })
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('既存シークレットを UPDATE（lastSeenAt・rawMetadata 更新）する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupRequestsForSecrets([{ name: 'EXISTING' }])
+    mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1' }) // 既存あり
+
+    const result = await scanGitHubIntegration('integration-1', 'org-1')
+
+    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0 })
+    expect(mocks.txInsertMock).not.toHaveBeenCalled()
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({ deletedAt: null })
+  })
+
+  it('スキャンで検出されなくなったシークレットを soft-delete する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupRequestsForSecrets([{ name: 'CURRENT' }])
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined) // CURRENT は新規
+    mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-old' }]) // OLD_SECRET が soft-delete
+
+    const result = await scanGitHubIntegration('integration-1', 'org-1')
+
+    expect(result.deleted).toBe(1)
+    // soft-delete の UPDATE で deletedAt がセットされていることを確認
+    const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
+    expect(softDeleteSetCall).toMatchObject({ deletedAt: expect.any(Date) })
+  })
+
+  it('シークレットが 0 件の場合、既存のすべての location を soft-delete する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupRequestsForSecrets([]) // 空
+    mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-1' }, { id: 'loc-2' }])
+
+    const result = await scanGitHubIntegration('integration-1', 'org-1')
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2 })
+  })
+})

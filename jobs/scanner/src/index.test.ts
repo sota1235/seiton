@@ -1,0 +1,150 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// vi.hoisted でモック変数をホイスト前に定義（_mocks / _mockTx プロパティ不要）
+const mocks = vi.hoisted(() => {
+  const txWhereMock = vi.fn().mockResolvedValue(undefined)
+  const txSetMock = vi.fn((_: unknown) => ({ where: txWhereMock }))
+  const txUpdateMock = vi.fn(() => ({ set: txSetMock }))
+
+  const insertValuesMock = vi.fn().mockResolvedValue(undefined)
+  const integrationsFindFirstMock = vi.fn()
+  const transactionMock = vi.fn()
+
+  return { txWhereMock, txSetMock, txUpdateMock, insertValuesMock, integrationsFindFirstMock, transactionMock }
+})
+
+vi.mock('@seiton/db', () => {
+  const mockTx = {
+    update: mocks.txUpdateMock,
+  }
+  mocks.transactionMock.mockImplementation(
+    async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx),
+  )
+
+  return {
+    db: {
+      query: {
+        integrations: { findFirst: mocks.integrationsFindFirstMock },
+      },
+      insert: vi.fn(() => ({ values: mocks.insertValuesMock })),
+      transaction: mocks.transactionMock,
+    },
+    integrations: {},
+    scanLogs: {},
+  }
+})
+
+vi.mock('./github', () => ({
+  scanGitHubIntegration: vi.fn(),
+}))
+
+import { scanGitHubIntegration } from './github'
+import { runScan } from './index'
+
+describe('runScan', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('スキャン開始時に scan_logs へ running ステータスで INSERT する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 0,
+      created: 0,
+      updated: 0,
+      deleted: 0,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(mocks.insertValuesMock).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'running', integrationId: 'int-1' }),
+    )
+  })
+
+  it('GitHub インテグレーションの場合 scanGitHubIntegration を呼び出す', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 3,
+      created: 1,
+      updated: 2,
+      deleted: 0,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(scanGitHubIntegration).toHaveBeenCalledWith('int-1', 'org-1')
+  })
+
+  it('スキャン成功後に scan_logs を success ステータスで更新する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 5,
+      created: 2,
+      updated: 3,
+      deleted: 0,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({
+      status: 'success',
+      locationsFound: 5,
+      locationsNew: 2,
+      locationsUpdated: 3,
+      locationsDeleted: 0,
+    })
+  })
+
+  it('インテグレーションが存在しない場合 scan_logs を failed で更新してエラーを再スローする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await expect(runScan('unknown', 'org-1')).rejects.toThrow('not found')
+
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({
+      status: 'failed',
+      errorMessage: expect.stringContaining('not found'),
+    })
+  })
+
+  it('未対応のインテグレーションタイプはエラーを再スローする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'gcp',
+      organizationId: 'org-1',
+    })
+
+    await expect(runScan('int-1', 'org-1')).rejects.toThrow('Unsupported integration type')
+
+    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({ status: 'failed' })
+  })
+
+  it('スキャン失敗時に integrations.errorCount をインクリメントする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await expect(runScan('unknown', 'org-1')).rejects.toThrow()
+
+    // scan_logs.failed 更新（1回目）と integrations.errorCount 更新（2回目）の2回呼ばれる
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(2)
+    // 2回目の set 呼び出しで errorCount と lastError がセットされていることを確認
+    const errorCountSetCall = mocks.txSetMock.mock.calls[1]?.[0]
+    expect(errorCountSetCall).toMatchObject({
+      errorCount: expect.anything(), // sql`errorCount + 1` の Drizzle SQL 式
+      lastError: expect.stringContaining('not found'),
+    })
+  })
+})
