@@ -6,12 +6,15 @@
     "build": "pnpm -r run build",
     "lint": "pnpm -r run lint",
     "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
     "db:generate": "pnpm --filter @seiton/db run generate",
     "db:migrate": "pnpm --filter @seiton/db run migrate",
     "db:seed": "pnpm --filter @seiton/db run seed"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "^4.0.18",
     "oxlint": "^1.48.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^4.0.18"
   }
 }
