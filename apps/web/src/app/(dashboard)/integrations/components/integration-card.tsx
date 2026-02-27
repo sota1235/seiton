@@ -4,10 +4,17 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
+import type { GitHubAppInfo } from '../page'
 
 type Integration = InferSelectModel<typeof integrations>
 
-export function IntegrationCard({ integration }: { integration: Integration }) {
+export function IntegrationCard({
+  integration,
+  gitHubAppInfo,
+}: {
+  integration: Integration
+  gitHubAppInfo?: GitHubAppInfo | null
+}) {
   const router = useRouter()
   const [isDeleting, setIsDeleting] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
@@ -68,6 +75,32 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
           )}
         </div>
       </div>
+      {isGitHub && gitHubAppInfo && (
+        <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
+          <span>
+            Organization:{' '}
+            <a
+              href={`https://github.com/${gitHubAppInfo.orgName}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 hover:underline"
+            >
+              {gitHubAppInfo.orgName}
+            </a>
+          </span>
+          <span>
+            App:{' '}
+            <a
+              href={`https://github.com/apps/${gitHubAppInfo.appSlug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 hover:underline"
+            >
+              {gitHubAppInfo.appName}
+            </a>
+          </span>
+        </div>
+      )}
       {scanError && (
         <p className="text-xs text-red-600">{scanError}</p>
       )}
