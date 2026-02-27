@@ -118,7 +118,7 @@
 
 | シークレット | 参照サービス |
 | --- | --- |
-| GitHub App Private Key / Webhook Secret | scanner-job |
+| GitHub App Private Key | scanner-job / web |
 | Slack Bot Token / Signing Secret | slack-app |
 | AWS Access Key（スキャン用） | scanner-job |
 | Database 接続文字列 | web・slack-app・Jobs |
@@ -159,7 +159,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 
 | 対象 | 手段 | 担当サービス | 用途 |
 | --- | --- | --- | --- |
-| GitHub | GitHub App | scanner-job | Secrets・Actions Secrets のスキャン、Webhook による変更検知 |
+| GitHub | GitHub App（環境変数ベース） | scanner-job / web | Secrets・Actions Secrets のスキャン |
 | AWS | AWS SDK v3（IAM 読み取り専用ロール） | scanner-job | IAM ユーザー・アクセスキーのスキャン |
 | GCP | Google Cloud SDK（閲覧専用 SA） | scanner-job | Secret Manager・SA キーのスキャン |
 | Slack | Slack Bolt for Node.js | slack-app | イベント受信・インタラクション処理・通知送信 |

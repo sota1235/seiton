@@ -127,12 +127,14 @@ GitHub App を接続し、スキャンを実行すると GitHub Actions Secrets 
   - `organization_id` のコンテキスト注入
 
 #### /integrations 画面 + API
-- [ ] `GET /api/integrations` を実装
-- [ ] `POST /api/integrations` を実装（GitHub App 接続）
-- [ ] `DELETE /api/integrations/:id` を実装
-- [ ] `/integrations` ページを作成（一覧表示）
-- [ ] GitHub App 接続ボタン（GitHub App インストール画面へリダイレクト）
-- [ ] GitHub App インストール後の Callback 処理（`/api/integrations/github/callback`）
+- [x] `GET /api/integrations` を実装
+- [x] `DELETE /api/integrations/:id` を実装
+- [x] `/integrations` ページを作成（一覧表示）
+- [x] GitHub 連携を環境変数ベースに移行（`GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID`）
+- [x] `packages/shared/src/github-config.ts` — GitHub 設定ユーティリティ
+- [x] `packages/db/src/sync-github-integration.ts` — 起動時の integrations レコード自動同期
+- [x] `GET /api/integrations/github/app-info` — GitHub App 情報取得 API
+- [x] GitHub Integration カードに Organization 名・App 名をリンク付きで表示
 
 #### scanner-job（GitHub のみ）
 - [ ] `jobs/scanner` を作成し `package.json` / `tsconfig.json` を設定
@@ -150,7 +152,7 @@ GitHub App を接続し、スキャンを実行すると GitHub Actions Secrets 
 - [ ] `POST /api/integrations/:id/scan` を実装（ローカルでは直接 Job 関数を呼び出す形で）
 
 ### ✅ フェーズ完了の確認
-- `/integrations` で GitHub App を接続できる
+- 環境変数を設定した状態で `/integrations` に GitHub integration が表示される
 - 「スキャン実行」ボタンを押すと `identity_locations` にレコードが追加される
 - `scan_logs` にスキャン結果が記録される
 
@@ -464,15 +466,15 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - Phase 1: Next.js Web アプリ・Google OAuth 認証
 - Phase 2（PR #1 `feature/phase2-integrations`）: Internal API 認証基盤 + `/integrations` 画面 + GitHub App コールバック
 - Phase 2（PR #2 `feature/phase2-scanner`）: `jobs/scanner` パッケージ + `POST /api/integrations/:id/scan`
+- Phase 2（PR #8 `feat-change-github-integration-sepc`）: GitHub 連携を環境変数ベースに移行
 
 ### オープン PR
 | PR | ブランチ | 内容 |
 |---|---|---|
-| #1 | `feature/phase2-integrations` | Internal API 認証 / integrations CRUD / GitHub App callback |
-| #2 | `feature/phase2-scanner` | scanner-job (Org/Repo/Env secrets) / スキャン実行 API |
+| #8 | `feat-change-github-integration-sepc` | GitHub 連携を環境変数ベースに移行・App 情報表示 |
 
 ### 次にやること
-1. PR #1 / #2 をマージする
+1. PR #8 をマージする
 2. Phase 3（Inbox・リスク評価）に着手する
    - `packages/db/seeds/baseline-policies.ts` の作成
    - `jobs/risk-assessment` パッケージの新規作成

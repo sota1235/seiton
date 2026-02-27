@@ -229,14 +229,16 @@ type PolicyCondition = {
 
 | インテグレーション | ステータス | 最終スキャン | アクション |
 | --- | --- | --- | --- |
-| GitHub App | ✅ 接続済み | 2025-01-10 | [スキャン実行] [設定] [切断] |
+| GitHub App | ✅ 接続済み | 2025-01-10 | [スキャン実行] |
 | AWS | ✅ 接続済み | 2025-01-10 | [スキャン実行] [設定] [切断] |
 | GCP | ❌ 未接続 | - | [接続する] |
 
 **GitHub App 接続フロー**
-1. [接続する] をクリック → GitHub App インストール画面へリダイレクト
-2. GitHub Org/Repo を選択してインストール → Webhook が seiton に届く
-3. 接続成功後、初回スキャンをトリガー
+- GitHub 連携は環境変数ベースで管理する（UI からの接続・切断は行わない）
+- 必要な環境変数: `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID`
+- 環境変数が設定されている場合、アプリ起動時に `integrations` テーブルへ自動同期される
+- 接続済みの場合、GitHub API（`GET /app`, `GET /app/installations/{id}`）から Organization 名・App 名を取得してカードに表示
+- GitHub integration は環境変数で管理するため、UI の「切断」ボタンは表示しない
 
 **AWS 接続フロー**
 1. IAM ロール ARN を入力（読み取り専用ポリシーをアタッチ済みのロール）
