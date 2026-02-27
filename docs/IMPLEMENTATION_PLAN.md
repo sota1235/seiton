@@ -458,8 +458,8 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 > **このセクションは作業のたびに更新すること**
 
 ### 現在のステータス
-- 現在フェーズ: **Phase 2 実装中**（PR レビュー待ち）
-- 最終更新: 2026-02-26
+- 現在フェーズ: **Phase 3 実装完了**（未マージ）
+- 最終更新: 2026-02-27
 
 ### 完了済み
 - Phase 0: モノレポ基盤・DB 環境（pnpm workspaces、Drizzle スキーマ、Docker Compose）
@@ -467,19 +467,18 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - Phase 2（PR #1 `feature/phase2-integrations`）: Internal API 認証基盤 + `/integrations` 画面 + GitHub App コールバック
 - Phase 2（PR #2 `feature/phase2-scanner`）: `jobs/scanner` パッケージ + `POST /api/integrations/:id/scan`
 - Phase 2（PR #8 `feat-change-github-integration-sepc`）: GitHub 連携を環境変数ベースに移行
+- Phase 3（main ブランチ）: ベースラインポリシーシード + `jobs/risk-assessment` + Inbox API + `/inbox` 画面
 
 ### オープン PR
-| PR | ブランチ | 内容 |
-|---|---|---|
-| #8 | `feat-change-github-integration-sepc` | GitHub 連携を環境変数ベースに移行・App 情報表示 |
+なし（現在 main ブランチで作業中）
 
 ### 次にやること
-1. PR #8 をマージする
-2. Phase 3（Inbox・リスク評価）に着手する
-   - `packages/db/seeds/baseline-policies.ts` の作成
-   - `jobs/risk-assessment` パッケージの新規作成
-   - `GET|PATCH /api/inbox` の実装
-   - `/inbox` 画面の実装
+Phase 4（インベントリ・アイデンティティ詳細）に着手する：
+1. `GET /api/inventory/locations` の実装
+2. `GET /api/inventory/substances` の実装
+3. `GET /api/inventory/:nhiId` の実装（Location + Substance + リスク）
+4. `/inventory` 画面（Location/Substance タブ）の実装
+5. `/inventory/:nhiId` 詳細画面の実装（手動 Enrichment フォーム）
 
 ### 既知の注意点
 - Next.js は v16（最新版）を使用すること
@@ -487,3 +486,4 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - NHI の値そのものは DB に保存しない（`identifier_hint` のみ）
 - `apps/web` の tsconfig は `exactOptionalPropertyTypes: false`（NextAuth v5 互換のため）
 - `jobs/scanner` の Dockerfile はリポジトリルートをビルドコンテキストとして使用すること
+- `vitest.config.ts` に `@/` エイリアスを追加済み（`apps/web/vitest.config.ts`）
