@@ -23,6 +23,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@octokit/app':
+        specifier: ^15.1.0
+        version: 15.1.6
       '@paralleldrive/cuid2':
         specifier: ^2.2.2
         version: 2.3.1
@@ -111,6 +114,9 @@ importers:
       '@seiton/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@seiton/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       drizzle-orm:
         specifier: ^0.36.0
         version: 0.36.4(@types/react@19.2.14)(postgres@3.4.8)(react@19.2.4)
@@ -130,6 +136,9 @@ importers:
       '@paralleldrive/cuid2':
         specifier: ^2.2.2
         version: 2.3.1
+      '@seiton/shared':
+        specifier: workspace:*
+        version: link:../shared
       drizzle-orm:
         specifier: ^0.36.0
         version: 0.36.4(@types/react@19.2.14)(postgres@3.4.8)(react@19.2.4)
@@ -149,12 +158,21 @@ importers:
       typescript:
         specifier: ^5.0.0
         version: 5.9.3
+      vitest:
+        specifier: ^4.0.0
+        version: 4.0.18(@types/node@20.19.33)(jiti@1.21.7)(tsx@4.21.0)
 
   packages/shared:
     devDependencies:
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.33
       typescript:
         specifier: ^5.0.0
         version: 5.9.3
+      vitest:
+        specifier: ^4.0.0
+        version: 4.0.18(@types/node@20.19.33)(jiti@1.21.7)(tsx@4.21.0)
 
 packages:
 

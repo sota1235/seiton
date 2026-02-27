@@ -1,26 +1,68 @@
 import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
-import { db, integrations } from '@seiton/db'
+import { App } from '@octokit/app'
+import { db, integrations, syncGitHubIntegration } from '@seiton/db'
+import { getGitHubConfig, isGitHubIntegrationConfigured } from '@seiton/shared'
 import { auth } from '@/lib/auth'
 import { IntegrationCard } from './components/integration-card'
 import { ConnectGitHub } from './components/connect-github'
 
-export default async function IntegrationsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ connected?: string; error?: string }>
-}) {
+export type GitHubAppInfo = {
+  appName: string
+  appSlug: string
+  orgName: string
+}
+
+async function fetchGitHubAppInfo(): Promise<GitHubAppInfo | null> {
+  const config = getGitHubConfig()
+  if (!config) return null
+
+  try {
+    const app = new App({
+      appId: config.appId,
+      privateKey: config.privateKey.replace(/\\n/g, '\n'),
+    })
+
+    const octokit = await app.getInstallationOctokit(config.installationId)
+
+    const [appResponse, installationResponse] = await Promise.all([
+      app.octokit.request('GET /app'),
+      octokit.request('GET /app/installations/{installation_id}', {
+        installation_id: config.installationId,
+      }),
+    ])
+
+    const appData = appResponse.data
+    const account = installationResponse.data.account as { login?: string } | null
+
+    return {
+      appName: appData?.name ?? 'Unknown',
+      appSlug: appData?.slug ?? '',
+      orgName: account?.login ?? '',
+    }
+  } catch (err) {
+    console.error('[integrations] Failed to fetch GitHub App info:', err)
+    return null
+  }
+}
+
+export default async function IntegrationsPage() {
   const session = await auth()
   if (!session?.user?.organizationId) redirect('/login')
 
-  const { connected, error } = await searchParams
+  // 環境変数の設定状態をDBに同期
+  await syncGitHubIntegration(session.user.organizationId)
 
   const items = await db.query.integrations.findMany({
     where: eq(integrations.organizationId, session.user.organizationId),
     orderBy: (t, { desc }) => [desc(t.createdAt)],
   })
 
+  const gitHubConfigured = isGitHubIntegrationConfigured()
   const hasGitHub = items.some((i) => i.type === 'github')
+
+  // GitHub が接続済みの場合は App 情報を取得
+  const gitHubAppInfo = gitHubConfigured ? await fetchGitHubAppInfo() : null
 
   return (
     <div className="p-8 max-w-3xl">
@@ -33,30 +75,23 @@ export default async function IntegrationsPage({
         </div>
       </div>
 
-      {connected === 'github' && (
-        <div className="mb-6 px-4 py-3 rounded-md bg-green-50 text-green-800 text-sm border border-green-200">
-          GitHub App を接続しました。
-        </div>
-      )}
-      {error === 'invalid_callback' && (
-        <div className="mb-6 px-4 py-3 rounded-md bg-red-50 text-red-800 text-sm border border-red-200">
-          接続に失敗しました。もう一度お試しください。
-        </div>
-      )}
-
       <div className="space-y-4">
-        {items.length === 0 && (
+        {items.length === 0 && !gitHubConfigured && (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
         )}
         {items.map((item) => (
-          <IntegrationCard key={item.id} integration={item} />
+          <IntegrationCard
+            key={item.id}
+            integration={item}
+            gitHubAppInfo={item.type === 'github' ? gitHubAppInfo : null}
+          />
         ))}
       </div>
 
       {!hasGitHub && (
         <div className="mt-8">
           <h3 className="text-sm font-semibold text-gray-700 mb-3">利用可能なインテグレーション</h3>
-          <ConnectGitHub />
+          <ConnectGitHub configured={gitHubConfigured} />
         </div>
       )}
     </div>

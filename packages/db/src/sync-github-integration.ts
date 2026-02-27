@@ -1,0 +1,57 @@
+import { eq, and } from 'drizzle-orm'
+import { getGitHubConfig } from '@seiton/shared'
+import { db } from './index'
+import { integrations } from './schema/index'
+
+function buildIntegrationId(installationId: number): string {
+  return `github-${installationId}`
+}
+
+export async function syncGitHubIntegration(organizationId: string): Promise<void> {
+  const config = getGitHubConfig()
+
+  if (!config) {
+    // 環境変数が未設定の場合、既存の GitHub integration を disconnected にする
+    const existing = await db.query.integrations.findFirst({
+      where: and(
+        eq(integrations.organizationId, organizationId),
+        eq(integrations.type, 'github'),
+      ),
+    })
+
+    if (existing && existing.status !== 'disconnected') {
+      await db
+        .update(integrations)
+        .set({ status: 'disconnected', updatedAt: new Date() })
+        .where(eq(integrations.id, existing.id))
+    }
+    return
+  }
+
+  const integrationId = buildIntegrationId(config.installationId)
+  const integrationConfig = { installationId: config.installationId }
+
+  const existing = await db.query.integrations.findFirst({
+    where: eq(integrations.id, integrationId),
+  })
+
+  if (existing) {
+    await db
+      .update(integrations)
+      .set({
+        config: integrationConfig,
+        status: 'active',
+        updatedAt: new Date(),
+      })
+      .where(eq(integrations.id, integrationId))
+  } else {
+    await db.insert(integrations).values({
+      id: integrationId,
+      organizationId,
+      type: 'github',
+      displayName: 'GitHub',
+      config: integrationConfig,
+      status: 'active',
+    })
+  }
+}

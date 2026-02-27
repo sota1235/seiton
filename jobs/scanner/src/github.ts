@@ -2,6 +2,7 @@ import { App } from '@octokit/app'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, integrations } from '@seiton/db'
+import { getGitHubConfig } from '@seiton/shared'
 import {
   type DiscoveredSecret,
   type RepoInfo,
@@ -9,11 +10,6 @@ import {
   fetchRepoSecrets,
   fetchEnvSecrets,
 } from './github-fetch'
-
-type GitHubIntegrationConfig = {
-  installationId: number
-  orgName: string
-}
 
 type ScanResult = {
   found: number
@@ -23,17 +19,25 @@ type ScanResult = {
 }
 
 export function createOctokit() {
-  const appId = process.env['GITHUB_APP_ID']
-  const privateKey = process.env['GITHUB_APP_PRIVATE_KEY']
+  const config = getGitHubConfig()
 
-  if (!appId || !privateKey) {
-    throw new Error('GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY must be set')
+  if (!config) {
+    throw new Error('GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY, and GITHUB_APP_INSTALLATION_ID must be set')
   }
 
   return new App({
-    appId,
-    privateKey: privateKey.replace(/\\n/g, '\n'),
+    appId: config.appId,
+    privateKey: config.privateKey.replace(/\\n/g, '\n'),
   })
+}
+
+export async function fetchOrgName(app: App, installationId: number): Promise<string> {
+  const octokit = await app.getInstallationOctokit(installationId)
+  const { data } = await octokit.request('GET /app/installations/{installation_id}', {
+    installation_id: installationId,
+  })
+  const account = data.account as { login?: string } | null
+  return account?.login ?? `installation-${installationId}`
 }
 
 export async function discoverSecrets(
@@ -70,7 +74,11 @@ export async function scanGitHubIntegration(
   integrationId: string,
   organizationId: string,
 ): Promise<ScanResult> {
-  // Load integration config
+  const config = getGitHubConfig()
+  if (!config) {
+    throw new Error('GitHub integration is not configured')
+  }
+
   const integration = await db.query.integrations.findFirst({
     where: and(
       eq(integrations.id, integrationId),
@@ -86,15 +94,13 @@ export async function scanGitHubIntegration(
     throw new Error(`Integration ${integrationId} is not a GitHub integration`)
   }
 
-  const config = integration.config as GitHubIntegrationConfig
   const app = createOctokit()
+  const orgName = await fetchOrgName(app, config.installationId)
 
-  console.log(`[scanner] Scanning GitHub integration: ${integration.displayName}`)
-  // GitHub API 呼び出しはトランザクション外で実行（外部 I/O をトランザクション内に含めない）
-  const discovered = await discoverSecrets(app, config.installationId, config.orgName)
+  console.log(`[scanner] Scanning GitHub integration: ${integration.displayName} (org: ${orgName})`)
+  const discovered = await discoverSecrets(app, config.installationId, orgName)
   console.log(`[scanner] Discovered ${discovered.length} secrets`)
 
-  // DB 書き込みをトランザクションで一括コミット（途中失敗で中途半端な状態を残さない）
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0 }
     const seenIdentifiers: string[] = []
@@ -126,7 +132,6 @@ export async function scanGitHubIntegration(
         })
         result.created++
       } else {
-        // Restore soft-deleted entries and update lastSeenAt
         await tx
           .update(identityLocations)
           .set({
@@ -140,7 +145,6 @@ export async function scanGitHubIntegration(
       }
     }
 
-    // Soft-delete locations no longer present
     if (seenIdentifiers.length > 0) {
       const deleted = await tx
         .update(identityLocations)
@@ -155,7 +159,6 @@ export async function scanGitHubIntegration(
         .returning()
       result.deleted = deleted.length
     } else {
-      // No secrets found: soft-delete all existing non-deleted locations
       const deleted = await tx
         .update(identityLocations)
         .set({ deletedAt: new Date(), updatedAt: new Date() })

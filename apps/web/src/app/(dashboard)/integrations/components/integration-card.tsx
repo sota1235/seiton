@@ -4,14 +4,23 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
+import type { GitHubAppInfo } from '../page'
 
 type Integration = InferSelectModel<typeof integrations>
 
-export function IntegrationCard({ integration }: { integration: Integration }) {
+export function IntegrationCard({
+  integration,
+  gitHubAppInfo,
+}: {
+  integration: Integration
+  gitHubAppInfo?: GitHubAppInfo | null
+}) {
   const router = useRouter()
   const [isDeleting, setIsDeleting] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
+
+  const isGitHub = integration.type === 'github'
 
   async function handleDisconnect() {
     if (!confirm(`「${integration.displayName}」の接続を切断しますか？`)) return
@@ -55,15 +64,43 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
           >
             {isScanning ? 'スキャン中...' : 'スキャン実行'}
           </button>
-          <button
-            onClick={handleDisconnect}
-            disabled={isDeleting || isScanning}
-            className="px-3 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
-          >
-            {isDeleting ? '切断中...' : '切断'}
-          </button>
+          {!isGitHub && (
+            <button
+              onClick={handleDisconnect}
+              disabled={isDeleting || isScanning}
+              className="px-3 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+            >
+              {isDeleting ? '切断中...' : '切断'}
+            </button>
+          )}
         </div>
       </div>
+      {isGitHub && gitHubAppInfo && (
+        <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
+          <span>
+            Organization:{' '}
+            <a
+              href={`https://github.com/${gitHubAppInfo.orgName}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 hover:underline"
+            >
+              {gitHubAppInfo.orgName}
+            </a>
+          </span>
+          <span>
+            App:{' '}
+            <a
+              href={`https://github.com/apps/${gitHubAppInfo.appSlug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 hover:underline"
+            >
+              {gitHubAppInfo.appName}
+            </a>
+          </span>
+        </div>
+      )}
       {scanError && (
         <p className="text-xs text-red-600">{scanError}</p>
       )}
