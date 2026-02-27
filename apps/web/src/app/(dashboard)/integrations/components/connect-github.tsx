@@ -2,7 +2,16 @@
 
 export function ConnectGitHub() {
   const appName = process.env['NEXT_PUBLIC_GITHUB_APP_NAME'] ?? ''
-  const installUrl = `https://github.com/apps/${appName}/installations/new`
+
+  const action = appName
+    ? {
+        href: `https://github.com/apps/${appName}/installations/new`,
+        label: '接続する',
+      }
+    : {
+        href: '/api/integrations/github/setup',
+        label: 'GitHub App をセットアップ',
+      }
 
   return (
     <div className="flex items-center justify-between p-4 border rounded-lg bg-white">
@@ -11,13 +20,18 @@ export function ConnectGitHub() {
         <div>
           <p className="text-sm font-medium">GitHub</p>
           <p className="text-xs text-muted-foreground">Actions Secrets / Organization Secrets をスキャン</p>
+          {!appName && (
+            <p className="text-xs text-amber-600 mt-0.5">
+              GitHub App が未設定です。セットアップが必要です。
+            </p>
+          )}
         </div>
       </div>
       <a
-        href={installUrl}
+        href={action.href}
         className="px-3 py-1.5 text-sm font-medium rounded-md bg-gray-900 text-white hover:bg-gray-700 transition-colors"
       >
-        接続する
+        {action.label}
       </a>
     </div>
   )
