@@ -78,6 +78,12 @@ pnpm build
 
 # Lint
 pnpm lint
+
+# Storybook 開発サーバー起動
+pnpm storybook
+
+# Storybook 静的ビルド
+pnpm storybook:build
 ```
 
 ## 重要な設計ルール
@@ -87,6 +93,14 @@ pnpm lint
 - **Slack App は HTTP モード** — Socket Mode は使用しない（Cloud Run スケールアウト対応のため）
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証
 - **スキーマ** — 詳細は `docs/spec-database.md` を参照
+
+## Storybook 規約
+
+- **配置**: コンポーネントと同じディレクトリに `*.stories.tsx` として配置
+- **フォーマット**: CSF3 + `tags: ['autodocs']`
+- **title 命名**: ページ階層に対応（例: `Dashboard/Integrations/ComponentName`）
+- **対象**: クライアントコンポーネント（`'use client'`）を優先。サーバーコンポーネントは presentational 部分を切り出した上でストーリー化
+- 詳細は `docs/STORYBOOK.md` を参照
 
 ## Push 前チェック
 
@@ -134,3 +148,4 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-slack-app.md` | Slack App 仕様（イベント・インタラクション） |
 | `docs/spec-jobs.md` | Cloud Run Jobs 仕様 |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
+| `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |
