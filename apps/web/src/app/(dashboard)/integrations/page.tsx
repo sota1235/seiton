@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
-import { db, integrations } from '@seiton/db'
+import { db, integrations, syncGitHubIntegration } from '@seiton/db'
 import { isGitHubIntegrationConfigured } from '@seiton/shared'
 import { auth } from '@/lib/auth'
 import { IntegrationCard } from './components/integration-card'
@@ -9,6 +9,9 @@ import { ConnectGitHub } from './components/connect-github'
 export default async function IntegrationsPage() {
   const session = await auth()
   if (!session?.user?.organizationId) redirect('/login')
+
+  // 環境変数の設定状態をDBに同期
+  await syncGitHubIntegration(session.user.organizationId)
 
   const items = await db.query.integrations.findMany({
     where: eq(integrations.organizationId, session.user.organizationId),
