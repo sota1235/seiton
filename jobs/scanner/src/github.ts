@@ -26,7 +26,7 @@ type InstallationOctokit = Awaited<ReturnType<App['getInstallationOctokit']>>
 
 type RepoInfo = { name: string; full_name: string }
 
-function createOctokit() {
+export function createOctokit() {
   const appId = process.env['GITHUB_APP_ID']
   const privateKey = process.env['GITHUB_APP_PRIVATE_KEY']
 
@@ -40,7 +40,7 @@ function createOctokit() {
   })
 }
 
-async function fetchOrgSecrets(
+export async function fetchOrgSecrets(
   octokit: InstallationOctokit,
   orgName: string,
 ): Promise<DiscoveredSecret[]> {
@@ -67,7 +67,7 @@ async function fetchOrgSecrets(
   }
 }
 
-async function fetchRepoSecrets(
+export async function fetchRepoSecrets(
   octokit: InstallationOctokit,
   orgName: string,
   repo: RepoInfo,
@@ -95,7 +95,7 @@ async function fetchRepoSecrets(
   }
 }
 
-async function fetchEnvSecrets(
+export async function fetchEnvSecrets(
   octokit: InstallationOctokit,
   orgName: string,
   repo: RepoInfo,
@@ -141,7 +141,7 @@ async function fetchEnvSecrets(
   return secrets
 }
 
-async function discoverSecrets(
+export async function discoverSecrets(
   app: App,
   installationId: number,
   orgName: string,
