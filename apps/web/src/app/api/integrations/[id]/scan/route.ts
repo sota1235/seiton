@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { runScan } from '@seiton/scanner'
+import { runRiskAssessment } from '@seiton/risk-assessment'
 
 const paramsSchema = z.object({ id: z.string().min(1) })
 
@@ -27,6 +28,7 @@ export const POST = withAuth(async (_req, ctx, { organizationId }) => {
 
   try {
     await runScan(id, organizationId)
+    await runRiskAssessment(organizationId)
     return NextResponse.json({ ok: true })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Scan failed'
