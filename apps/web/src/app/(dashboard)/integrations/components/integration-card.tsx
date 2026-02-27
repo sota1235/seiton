@@ -13,6 +13,8 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
   const [isScanning, setIsScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
 
+  const isGitHub = integration.type === 'github'
+
   async function handleDisconnect() {
     if (!confirm(`「${integration.displayName}」の接続を切断しますか？`)) return
     setIsDeleting(true)
@@ -55,13 +57,15 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
           >
             {isScanning ? 'スキャン中...' : 'スキャン実行'}
           </button>
-          <button
-            onClick={handleDisconnect}
-            disabled={isDeleting || isScanning}
-            className="px-3 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
-          >
-            {isDeleting ? '切断中...' : '切断'}
-          </button>
+          {!isGitHub && (
+            <button
+              onClick={handleDisconnect}
+              disabled={isDeleting || isScanning}
+              className="px-3 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+            >
+              {isDeleting ? '切断中...' : '切断'}
+            </button>
+          )}
         </div>
       </div>
       {scanError && (

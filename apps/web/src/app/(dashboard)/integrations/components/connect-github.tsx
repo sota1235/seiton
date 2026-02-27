@@ -1,8 +1,9 @@
 'use client'
 
-export function ConnectGitHub() {
-  const appName = process.env['NEXT_PUBLIC_GITHUB_APP_NAME'] ?? ''
-  const installUrl = `https://github.com/apps/${appName}/installations/new`
+export function ConnectGitHub({ configured }: { configured: boolean }) {
+  if (configured) {
+    return null
+  }
 
   return (
     <div className="flex items-center justify-between p-4 border rounded-lg bg-white">
@@ -13,12 +14,9 @@ export function ConnectGitHub() {
           <p className="text-xs text-muted-foreground">Actions Secrets / Organization Secrets をスキャン</p>
         </div>
       </div>
-      <a
-        href={installUrl}
-        className="px-3 py-1.5 text-sm font-medium rounded-md bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-      >
-        接続する
-      </a>
+      <span className="px-3 py-1.5 text-xs text-muted-foreground">
+        環境変数が未設定です
+      </span>
     </div>
   )
 }

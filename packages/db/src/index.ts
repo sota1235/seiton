@@ -10,3 +10,4 @@ if (!connectionString) {
 const client = postgres(connectionString)
 export const db = drizzle(client, { schema })
 export * from './schema/index'
+export { syncGitHubIntegration } from './sync-github-integration'

@@ -1,25 +1,21 @@
 import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
 import { db, integrations } from '@seiton/db'
+import { isGitHubIntegrationConfigured } from '@seiton/shared'
 import { auth } from '@/lib/auth'
 import { IntegrationCard } from './components/integration-card'
 import { ConnectGitHub } from './components/connect-github'
 
-export default async function IntegrationsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ connected?: string; error?: string }>
-}) {
+export default async function IntegrationsPage() {
   const session = await auth()
   if (!session?.user?.organizationId) redirect('/login')
-
-  const { connected, error } = await searchParams
 
   const items = await db.query.integrations.findMany({
     where: eq(integrations.organizationId, session.user.organizationId),
     orderBy: (t, { desc }) => [desc(t.createdAt)],
   })
 
+  const gitHubConfigured = isGitHubIntegrationConfigured()
   const hasGitHub = items.some((i) => i.type === 'github')
 
   return (
@@ -33,19 +29,8 @@ export default async function IntegrationsPage({
         </div>
       </div>
 
-      {connected === 'github' && (
-        <div className="mb-6 px-4 py-3 rounded-md bg-green-50 text-green-800 text-sm border border-green-200">
-          GitHub App を接続しました。
-        </div>
-      )}
-      {error === 'invalid_callback' && (
-        <div className="mb-6 px-4 py-3 rounded-md bg-red-50 text-red-800 text-sm border border-red-200">
-          接続に失敗しました。もう一度お試しください。
-        </div>
-      )}
-
       <div className="space-y-4">
-        {items.length === 0 && (
+        {items.length === 0 && !gitHubConfigured && (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
         )}
         {items.map((item) => (
@@ -56,7 +41,7 @@ export default async function IntegrationsPage({
       {!hasGitHub && (
         <div className="mt-8">
           <h3 className="text-sm font-semibold text-gray-700 mb-3">利用可能なインテグレーション</h3>
-          <ConnectGitHub />
+          <ConnectGitHub configured={gitHubConfigured} />
         </div>
       )}
     </div>
