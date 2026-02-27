@@ -88,6 +88,23 @@ pnpm lint
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証
 - **スキーマ** — 詳細は `docs/spec-database.md` を参照
 
+## Push 前チェック
+
+**コードを push する前に、必ず以下のコマンドをすべてローカルで実行して通過することを確認すること：**
+
+```bash
+# Lint チェック
+pnpm lint
+
+# 型チェック
+pnpm typecheck
+
+# 単体テスト
+pnpm test
+```
+
+CI で初めて気づくのではなく、ローカルで事前に解決することで手戻りを最小化する。
+
 ## テスト方針
 
 - **新しいロジックを実装する際は、必ず単体テストも同時に実装すること**

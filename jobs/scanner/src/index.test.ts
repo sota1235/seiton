@@ -33,20 +33,20 @@ import { scanGitHubIntegration } from './github'
 import { runScan } from './index'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyMock = ReturnType<typeof vi.fn> & { _mockTx?: any }
+type AnyMock = any
 
 function getIntegrationsMock() {
-  return vi.mocked((db as AnyMock).query.integrations.findFirst)
+  return vi.mocked((db as unknown as AnyMock).query.integrations.findFirst)
 }
 
 describe('runScan', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     // db.insert は scanLogs の初期 INSERT に使われる
-    ;(db as AnyMock).insert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) })
+    ;(db as unknown as AnyMock).insert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) })
     // transaction はデフォルトで tx を渡してコールバックを実行
-    const tx = (db as AnyMock)._mockTx
-    ;(db as AnyMock).transaction.mockImplementation(
+    const tx = (db as unknown as AnyMock)._mockTx
+    ;(db as unknown as AnyMock).transaction.mockImplementation(
       async (cb: (tx: unknown) => Promise<unknown>) => cb(tx),
     )
   })
@@ -66,8 +66,8 @@ describe('runScan', () => {
 
     await runScan('int-1', 'org-1')
 
-    expect((db as AnyMock).insert).toHaveBeenCalledTimes(1)
-    const valuesCall = (db as AnyMock).insert.mock.results[0]?.value.values
+    expect((db as unknown as AnyMock).insert).toHaveBeenCalledTimes(1)
+    const valuesCall = (db as unknown as AnyMock).insert.mock.results[0]?.value.values
     expect(valuesCall).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'running', integrationId: 'int-1' }),
     )
@@ -106,7 +106,7 @@ describe('runScan', () => {
 
     await runScan('int-1', 'org-1')
 
-    const tx = (db as AnyMock)._mockTx
+    const tx = (db as unknown as AnyMock)._mockTx
     const setCall = tx._mocks.txSetMock.mock.calls[0][0]
     expect(setCall).toMatchObject({
       status: 'success',
@@ -122,7 +122,7 @@ describe('runScan', () => {
 
     await expect(runScan('unknown', 'org-1')).rejects.toThrow('not found')
 
-    const tx = (db as AnyMock)._mockTx
+    const tx = (db as unknown as AnyMock)._mockTx
     const setCall = tx._mocks.txSetMock.mock.calls[0][0]
     expect(setCall).toMatchObject({
       status: 'failed',
@@ -139,7 +139,7 @@ describe('runScan', () => {
 
     await expect(runScan('int-1', 'org-1')).rejects.toThrow('Unsupported integration type')
 
-    const tx = (db as AnyMock)._mockTx
+    const tx = (db as unknown as AnyMock)._mockTx
     const setCall = tx._mocks.txSetMock.mock.calls[0][0]
     expect(setCall.status).toBe('failed')
   })
@@ -149,7 +149,7 @@ describe('runScan', () => {
 
     await expect(runScan('unknown', 'org-1')).rejects.toThrow()
 
-    const tx = (db as AnyMock)._mockTx
+    const tx = (db as unknown as AnyMock)._mockTx
     // 2 回目の update 呼び出しが integrations.errorCount の更新
     expect(tx._mocks.txUpdateMock).toHaveBeenCalledTimes(2)
   })
