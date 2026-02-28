@@ -86,6 +86,10 @@ pnpm storybook
 pnpm storybook:build
 ```
 
+## ER 図の管理
+
+- DB スキーマ（`packages/db/src/schema/`）を変更した場合は、`pnpm db:erd` を実行して `docs/erd.svg` を再生成し、同じコミットまたは PR に含めること
+
 ## 重要な設計ルール
 
 - **NHI の値は DB に保存しない** — `identifier_hint`（末尾4文字等）のみ保存
