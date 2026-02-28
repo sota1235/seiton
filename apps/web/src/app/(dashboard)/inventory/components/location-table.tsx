@@ -48,21 +48,24 @@ export function LocationTable({ items }: LocationTableProps) {
   }
 
   return (
-    <div className="border rounded-lg overflow-hidden">
-      <table className="w-full text-sm">
+    <div className="border rounded-lg overflow-x-auto">
+      <table className="min-w-[800px] w-full text-sm">
         <thead className="bg-gray-50 border-b">
           <tr>
+            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap w-28">紐付け</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">識別子</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">インテグレーション</th>
+            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap">インテグレーション</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">パス</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">紐付け</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">リスク</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">最終スキャン</th>
+            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap w-24">リスク</th>
+            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap w-28">最終スキャン</th>
           </tr>
         </thead>
         <tbody className="divide-y">
           {items.map((item) => (
             <tr key={item.id} className="hover:bg-gray-50 transition-colors">
+              <td className="px-4 py-3 whitespace-nowrap">
+                <LinkStatusBadge isLinked={item.isLinked} />
+              </td>
               <td className="px-4 py-3">
                 <NextLink
                   href={`/inventory/${item.id}`}
@@ -71,7 +74,7 @@ export function LocationTable({ items }: LocationTableProps) {
                   {item.identifier}
                 </NextLink>
               </td>
-              <td className="px-4 py-3 text-gray-600">
+              <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
                 <span className="inline-flex items-center gap-1.5">
                   {INTEGRATION_LABELS[item.integrationType] ?? item.integrationType}
                   {item.integrationName && (
@@ -82,16 +85,13 @@ export function LocationTable({ items }: LocationTableProps) {
               <td className="px-4 py-3 text-gray-600 font-mono text-xs max-w-xs truncate">
                 {item.path}
               </td>
-              <td className="px-4 py-3">
-                <LinkStatusBadge isLinked={item.isLinked} />
-              </td>
-              <td className="px-4 py-3">
+              <td className="px-4 py-3 whitespace-nowrap">
                 <SeverityBadge severity={item.highestRiskSeverity as SeverityLevel | null} />
                 {item.riskCount > 0 && (
                   <span className="ml-1 text-xs text-gray-400">({item.riskCount})</span>
                 )}
               </td>
-              <td className="px-4 py-3 text-gray-500 text-xs">
+              <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">
                 {formatDate(item.lastSeenAt)}
               </td>
             </tr>
