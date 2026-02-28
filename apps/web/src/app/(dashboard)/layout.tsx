@@ -1,6 +1,8 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import { getPermissions } from '@seiton/shared'
 import { auth, signOut } from '@/lib/auth'
+import { PermissionProvider } from '@/components/auth/permission-provider'
 import { Inbox, Package, ShieldCheck, Plug, LogOut } from 'lucide-react'
 
 const navItems = [
@@ -18,7 +20,11 @@ export default async function DashboardLayout({
   const session = await auth()
   if (!session?.user) redirect('/login')
 
+  const role = session.user.role ?? 'member'
+  const permissions = getPermissions(role)
+
   return (
+    <PermissionProvider role={role} permissions={permissions}>
     <div className="flex h-screen bg-background">
       <aside className="w-56 flex flex-col border-r bg-gray-50 shrink-0">
         <div className="px-6 py-5 border-b">
@@ -61,5 +67,6 @@ export default async function DashboardLayout({
 
       <main className="flex-1 overflow-auto">{children}</main>
     </div>
+    </PermissionProvider>
   )
 }

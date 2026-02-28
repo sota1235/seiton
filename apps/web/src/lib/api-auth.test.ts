@@ -56,9 +56,9 @@ describe('withAuth', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
-  it('認証済みの場合はハンドラを organizationId / userId 付きで呼び出す', async () => {
+  it('認証済みの場合はハンドラを organizationId / userId / role 付きで呼び出す', async () => {
     mockAuth.mockResolvedValue({
-      user: { id: 'user-1', organizationId: 'org-1' },
+      user: { id: 'user-1', organizationId: 'org-1', role: 'admin' },
     } as any)
 
     const handler = vi.fn().mockResolvedValue(new Response('ok', { status: 200 }))
@@ -69,6 +69,7 @@ describe('withAuth', () => {
     expect(handler).toHaveBeenCalledWith(req, mockCtx, {
       organizationId: 'org-1',
       userId: 'user-1',
+      role: 'admin',
     } satisfies AuthContext)
   })
 

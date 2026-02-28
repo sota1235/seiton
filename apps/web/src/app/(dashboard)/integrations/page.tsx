@@ -2,7 +2,8 @@ import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
 import { App } from '@octokit/app'
 import { db, integrations, syncGitHubIntegration } from '@seiton/db'
-import { getGitHubConfig, isGitHubIntegrationConfigured } from '@seiton/shared'
+import { getGitHubConfig, isGitHubIntegrationConfigured, hasPermission } from '@seiton/shared'
+import type { UserRole } from '@seiton/shared'
 import { auth } from '@/lib/auth'
 import { IntegrationCard } from './components/integration-card'
 import { ConnectGitHub } from './components/connect-github'
@@ -58,6 +59,9 @@ export default async function IntegrationsPage() {
     orderBy: (t, { desc }) => [desc(t.createdAt)],
   })
 
+  const role = (session.user.role ?? 'member') as UserRole
+  const canCreate = hasPermission(role, 'integration:create')
+
   const gitHubConfigured = isGitHubIntegrationConfigured()
   const hasGitHub = items.some((i) => i.type === 'github')
 
@@ -88,7 +92,7 @@ export default async function IntegrationsPage() {
         ))}
       </div>
 
-      {!hasGitHub && (
+      {canCreate && !hasGitHub && (
         <div className="mt-8">
           <h3 className="text-sm font-semibold text-gray-700 mb-3">利用可能なインテグレーション</h3>
           <ConnectGitHub configured={gitHubConfigured} />

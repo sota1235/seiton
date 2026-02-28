@@ -29,6 +29,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             where: eq(organizations.domain, domain),
           })
 
+          let isNewOrg = false
           if (!org) {
             const [inserted] = await tx
               .insert(organizations)
@@ -36,6 +37,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               .returning()
             if (!inserted) throw new Error('Failed to create organization')
             org = inserted
+            isNewOrg = true
           }
 
           // Upsert user
@@ -49,7 +51,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               organizationId: org.id,
               email: user.email!,
               name: user.name ?? user.email!,
-              role: 'member',
+              role: isNewOrg ? 'admin' : 'member',
             })
           }
         })
@@ -76,7 +78,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       session.user.id = (token.userId as string) ?? ''
       session.user.organizationId = (token.organizationId as string) ?? ''
-      session.user.role = (token.role as string) ?? 'member'
+      session.user.role = (token.role as typeof session.user.role) ?? 'member'
       return session
     },
   },

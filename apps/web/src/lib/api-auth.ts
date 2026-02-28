@@ -1,9 +1,11 @@
 import { type NextRequest, NextResponse } from 'next/server'
+import type { UserRole } from '@seiton/shared'
 import { auth } from './auth'
 
 export type AuthContext = {
   organizationId: string
   userId: string
+  role: UserRole
 }
 
 type RouteContext = { params: Promise<Record<string, string>> }
@@ -11,7 +13,7 @@ type AuthedHandler = (req: NextRequest, ctx: RouteContext, authCtx: AuthContext)
 
 /**
  * API Route を認証で保護するラッパー。
- * セッション Cookie を検証し、organization_id / user_id をコンテキストとして注入する。
+ * セッション Cookie を検証し、organization_id / user_id / role をコンテキストとして注入する。
  */
 export function withAuth(handler: AuthedHandler) {
   return async (req: NextRequest, ctx: RouteContext) => {
@@ -24,6 +26,7 @@ export function withAuth(handler: AuthedHandler) {
     return handler(req, ctx, {
       organizationId: session.user.organizationId,
       userId: session.user.id,
+      role: session.user.role ?? 'member',
     })
   }
 }

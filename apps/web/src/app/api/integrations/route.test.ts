@@ -1,0 +1,103 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { type NextRequest } from 'next/server'
+
+const mocks = vi.hoisted(() => ({
+  auth: vi.fn(),
+  findMany: vi.fn(),
+  insert: vi.fn(),
+}))
+
+vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
+vi.mock('@seiton/db', () => ({
+  db: {
+    query: {
+      integrations: { findMany: mocks.findMany },
+    },
+    insert: mocks.insert,
+  },
+  integrations: {},
+}))
+vi.mock('@paralleldrive/cuid2', () => ({ createId: () => 'test-id' }))
+
+import { GET, POST } from './route'
+
+const ADMIN_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
+const MEMBER_SESSION = { user: { id: 'user-2', organizationId: 'org-1', role: 'member' } }
+
+function makeRequest(url: string, init?: RequestInit): NextRequest {
+  return new Request(url, init) as unknown as NextRequest
+}
+
+const mockCtx = { params: Promise.resolve({}) }
+
+describe('GET /api/integrations', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.auth.mockResolvedValue(ADMIN_SESSION)
+    mocks.findMany.mockResolvedValue([])
+  })
+
+  it('セッションがない場合 401 を返す', async () => {
+    mocks.auth.mockResolvedValue(null)
+    const res = await GET(makeRequest('http://localhost/api/integrations'), mockCtx)
+    expect(res.status).toBe(401)
+  })
+
+  it('admin はインテグレーション一覧を取得できる', async () => {
+    const items = [{ id: 'int-1', type: 'github' }]
+    mocks.findMany.mockResolvedValue(items)
+
+    const res = await GET(makeRequest('http://localhost/api/integrations'), mockCtx)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body).toEqual({ integrations: items })
+  })
+
+  it('member もインテグレーション一覧を取得できる', async () => {
+    mocks.auth.mockResolvedValue(MEMBER_SESSION)
+    mocks.findMany.mockResolvedValue([])
+
+    const res = await GET(makeRequest('http://localhost/api/integrations'), mockCtx)
+    expect(res.status).toBe(200)
+  })
+})
+
+describe('POST /api/integrations', () => {
+  const validBody = { type: 'github', displayName: 'GitHub (org)', config: {} }
+  const returning = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.auth.mockResolvedValue(ADMIN_SESSION)
+    returning.mockResolvedValue([{ id: 'test-id', ...validBody }])
+    mocks.insert.mockReturnValue({
+      values: () => ({ returning }),
+    })
+  })
+
+  it('admin はインテグレーションを作成できる', async () => {
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify(validBody),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(201)
+  })
+
+  it('member はインテグレーションを作成できない（403）', async () => {
+    mocks.auth.mockResolvedValue(MEMBER_SESSION)
+
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify(validBody),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(403)
+  })
+})
