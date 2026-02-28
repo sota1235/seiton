@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import { db, users, performEnrichment, EnrichmentError } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
+import { publishEnrichmentCompleted } from '@/lib/pubsub'
 
 const bodySchema = z.object({
   locationId: z.string().min(1),
@@ -42,6 +43,16 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
       actorType: 'slack_user',
       actorId: user?.id ?? null,
     })
+
+    try {
+      await publishEnrichmentCompleted({
+        organizationId,
+        substanceId: result.substance.id,
+        locationIds: [locationId],
+      })
+    } catch (err) {
+      console.error('[enrichment] Failed to publish enrichment-completed:', err)
+    }
 
     return NextResponse.json(result)
   } catch (err) {

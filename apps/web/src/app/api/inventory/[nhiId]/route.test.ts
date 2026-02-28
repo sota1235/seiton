@@ -25,6 +25,9 @@ mocks.insert.mockReturnValue({ values: mocks.insertValues })
 mocks.update.mockReturnValue({ set: mocks.updateSet })
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
+vi.mock('@/lib/pubsub', () => ({
+  publishEnrichmentCompleted: vi.fn().mockResolvedValue(undefined),
+}))
 vi.mock('@seiton/db', () => ({
   db: {
     query: {

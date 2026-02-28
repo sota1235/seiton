@@ -47,6 +47,33 @@ export type SendDmRequest = {
   targetSlackUserId: string
 }
 
+export type InboxItemDetail = {
+  id: string
+  type: string
+  status: string
+  severity: string
+  title: string
+  description: string | null
+  location: {
+    id: string
+    identifier: string
+    path: string
+    integrationType: string
+    integrationName: string | null
+  } | null
+  risk: {
+    id: string
+    severity: string
+    policyName: string
+    policyDescription: string | null
+  } | null
+  substance: {
+    id: string
+    ownerTeamName: string | null
+    ownerSlackUserId: string | null
+  } | null
+}
+
 export class WebApiClient {
   constructor(
     private baseUrl: string,
@@ -90,6 +117,26 @@ export class WebApiClient {
       method: 'POST',
       headers: { 'x-organization-id': organizationId },
       body: JSON.stringify(data),
+    })
+  }
+
+  async getInboxItem(id: string, organizationId: string): Promise<InboxItemDetail> {
+    return this.request(`/api/internal/inbox/${id}`, {
+      headers: { 'x-organization-id': organizationId },
+    })
+  }
+
+  async resolveInboxItem(id: string, organizationId: string): Promise<void> {
+    await this.request(`/api/internal/inbox/${id}/resolve`, {
+      method: 'POST',
+      headers: { 'x-organization-id': organizationId },
+    })
+  }
+
+  async snoozeInboxItem(id: string, organizationId: string): Promise<void> {
+    await this.request(`/api/internal/inbox/${id}/snooze`, {
+      method: 'POST',
+      headers: { 'x-organization-id': organizationId },
     })
   }
 }

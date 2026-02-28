@@ -104,4 +104,78 @@ describe('WebApiClient', () => {
       )
     })
   })
+
+  describe('getInboxItem', () => {
+    it('正しいリクエストを送信し結果を返す', async () => {
+      const mockResponse = {
+        id: 'inbox-1',
+        type: 'risk',
+        status: 'open',
+        severity: 'high',
+        title: 'Test',
+        description: null,
+        location: null,
+        risk: null,
+        substance: null,
+      }
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(mockResponse),
+      })
+
+      const result = await client.getInboxItem('inbox-1', 'org-1')
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3000/api/internal/inbox/inbox-1',
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'x-organization-id': 'org-1',
+          }),
+        }),
+      )
+      expect(result.id).toBe('inbox-1')
+    })
+  })
+
+  describe('resolveInboxItem', () => {
+    it('正しいリクエストを送信する', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ item: { id: 'inbox-1', status: 'resolved' } }),
+      })
+
+      await client.resolveInboxItem('inbox-1', 'org-1')
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3000/api/internal/inbox/inbox-1/resolve',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            'x-organization-id': 'org-1',
+          }),
+        }),
+      )
+    })
+  })
+
+  describe('snoozeInboxItem', () => {
+    it('正しいリクエストを送信する', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ item: { id: 'inbox-1', status: 'snoozed' } }),
+      })
+
+      await client.snoozeInboxItem('inbox-1', 'org-1')
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3000/api/internal/inbox/inbox-1/snooze',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            'x-organization-id': 'org-1',
+          }),
+        }),
+      )
+    })
+  })
 })

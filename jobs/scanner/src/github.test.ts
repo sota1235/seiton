@@ -182,7 +182,7 @@ describe('scanGitHubIntegration', () => {
 
     const result = await scanGitHubIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0 })
+    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, createdLocationIds: [expect.any(String)] })
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
   })
 
@@ -194,7 +194,7 @@ describe('scanGitHubIntegration', () => {
 
     const result = await scanGitHubIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0 })
+    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, createdLocationIds: [] })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
@@ -222,6 +222,6 @@ describe('scanGitHubIntegration', () => {
 
     const result = await scanGitHubIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2 })
+    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, createdLocationIds: [] })
   })
 })

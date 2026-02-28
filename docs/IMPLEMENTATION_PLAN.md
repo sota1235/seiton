@@ -314,20 +314,26 @@ Slack DM 経由で Enrichment が完了できる。未紐付け NHI の Inbox �
 ### タスク
 
 #### Pub/Sub のローカル環境
-- [ ] `docker-compose.yml` に Google Cloud Pub/Sub エミュレータを追加
-- [ ] `nhi-detected` / `risk-flagged` / `enrichment-completed` トピックをセットアップ
-- [ ] risk-assessment-job から `risk-flagged` を発行するよう更新
-- [ ] scanner-job から `nhi-detected` を発行し、risk-assessment-job が購読するよう更新
+- [x] `docker-compose.yml` に Google Cloud Pub/Sub エミュレータを追加
+- [x] `nhi-detected` / `risk-flagged` / `enrichment-completed` トピックをセットアップ
+- [x] risk-assessment-job から `risk-flagged` を発行するよう更新
+- [x] scanner-job から `nhi-detected` を発行するよう更新
+- [x] enrichment 完了時に `enrichment-completed` を発行するよう更新
 
 #### slack-app の Pub/Sub 購読
-- [ ] `apps/slack-app/src/pubsub/` に `risk-flagged` サブスクライバを実装
-- [ ] `risk-flagged` 受信 → リスク通知 DM 送信ロジックを実装
+- [x] `apps/slack-app/src/pubsub/` に `risk-flagged` サブスクライバを実装
+- [x] `risk-flagged` 受信 → リスク通知 DM 送信ロジックを実装
   - NHI のオーナーチームが未登録の場合はスキップ
-- [ ] リスク通知 Block Kit メッセージを実装
+- [x] リスク通知 Block Kit メッセージを実装
 
 #### Slack からのアクション
-- [ ] `risk_resolved` ボタンハンドラを実装（`PATCH /api/inbox/:id`）
-- [ ] `risk_snooze` ボタンハンドラを実装（`POST /api/inbox/:id/snooze`）
+- [x] `risk_resolved` ボタンハンドラを実装（Internal API 経由）
+- [x] `risk_snooze` ボタンハンドラを実装（Internal API 経由）
+
+#### Internal API（inbox 操作）
+- [x] `GET /api/internal/inbox/:id` を実装
+- [x] `POST /api/internal/inbox/:id/resolve` を実装
+- [x] `POST /api/internal/inbox/:id/snooze` を実装
 
 ### ✅ フェーズ完了の確認
 - リスクが検知されると（オーナー登録済みの NHI の場合）Slack DM が届く
@@ -463,7 +469,7 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 > **このセクションは作業のたびに更新すること**
 
 ### 現在のステータス
-- 現在フェーズ: **Phase 5 完了**
+- 現在フェーズ: **Phase 6 完了**
 - 最終更新: 2026-02-28
 
 ### 完了済み
@@ -475,17 +481,17 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - Phase 3（main ブランチ）: ベースラインポリシーシード + `jobs/risk-assessment` + Inbox API + `/inbox` 画面
 - Phase 4（PR #11、マージ済み）: Inventory API + `/inventory` 画面 + 詳細画面 + 手動 Enrichment + Inbox 導線接続
 - Phase 5: Slack App・JIT Enrichment（enrichment サービス共通化、Internal API、Slack DM 送信、Bolt ハンドラ、Web UI ボタン）
+- Phase 6: Pub/Sub + Slack リスク通知（Pub/Sub エミュレータ、risk-flagged/nhi-detected/enrichment-completed 発行、リスク通知 DM、resolve/snooze ハンドラ、Internal API inbox 操作）
 
 ### オープン PR
 なし
 
 ### 次にやること
-Phase 6（Slack リスク通知）に着手する：
-1. `docker-compose.yml` に Google Cloud Pub/Sub エミュレータを追加
-2. `nhi-detected` / `risk-flagged` / `enrichment-completed` トピックをセットアップ
-3. risk-assessment-job から `risk-flagged` を発行するよう更新
-4. slack-app の `risk-flagged` サブスクライバを実装
-5. リスク通知 Block Kit メッセージと Slack アクションハンドラの実装
+Phase 7（GCP / AWS スキャン）に着手する：
+1. GCP Secret Manager スキャンの実装
+2. GCP Service Account Keys スキャンの実装
+3. AWS IAM Access Keys スキャンの実装
+4. AWS Secrets Manager スキャンの実装
 
 ### 既知の注意点
 - Next.js は v16（最新版）を使用すること
@@ -497,4 +503,5 @@ Phase 6（Slack リスク通知）に着手する：
 - `apps/slack-app` は `@seiton/db` に依存しない（全て Web Internal API 経由）
 - DM 送信は Web 側（`@slack/web-api`）で行い、slack-app はインタラクションのみ処理する
 - Internal API 認証は開発環境で Bearer トークン（`INTERNAL_API_SECRET`）、本番は Google-signed ID Token（Phase 10 で対応）
-- `enrichment-completed` Pub/Sub 発行は Phase 6 で対応
+- Pub/Sub はローカルでは `PUBSUB_EMULATOR_HOST=localhost:8085` でエミュレータに接続する
+- publish 失敗は非致命的（try-catch でログのみ）。リスク評価・スキャンの結果は DB に永続化済み

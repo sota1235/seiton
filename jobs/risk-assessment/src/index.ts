@@ -9,6 +9,7 @@ import {
   risks,
 } from '@seiton/db'
 import { type PolicyCondition, evaluateCondition } from './engine'
+import { publishRiskFlagged } from './pubsub'
 
 export type RiskAssessmentResult = {
   risksCreated: number
@@ -94,8 +95,9 @@ export async function runRiskAssessment(
           const inboxType = condition.field === 'substance_linked' ? 'unlinked' : 'risk'
           const title = buildInboxTitle(policy.name, location)
 
+          const inboxItemId = createId()
           await db.insert(inboxItems).values({
-            id: createId(),
+            id: inboxItemId,
             organizationId,
             type: inboxType,
             status: 'open',
@@ -107,6 +109,21 @@ export async function runRiskAssessment(
             riskId,
           })
           result.inboxItemsCreated++
+
+          try {
+            await publishRiskFlagged({
+              organizationId,
+              riskId,
+              inboxItemId,
+              locationId: location.id,
+              substanceId: linkedSubstance?.id ?? null,
+              policyName: policy.name,
+              policyDescription: policy.description ?? null,
+              severity: policy.severity as 'critical' | 'high' | 'medium' | 'low',
+            })
+          } catch (err) {
+            console.error('[risk-assessment] Failed to publish risk-flagged:', err)
+          }
 
           console.log(
             `[risk-assessment] New risk: policy="${policy.name}" location="${location.identifier}"`,

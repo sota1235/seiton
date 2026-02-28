@@ -25,4 +25,10 @@ export const config = {
   get DEFAULT_ORGANIZATION_ID() {
     return requireEnv('DEFAULT_ORGANIZATION_ID')
   },
+  get PUBSUB_PROJECT_ID() {
+    return process.env['PUBSUB_PROJECT_ID'] ?? 'seiton-local'
+  },
+  get PUBSUB_SUBSCRIPTION_RISK_FLAGGED() {
+    return process.env['PUBSUB_SUBSCRIPTION_RISK_FLAGGED'] ?? 'risk-flagged-slack-app'
+  },
 }

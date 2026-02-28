@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@google-cloud/pubsub": "^4.9.0",
     "@octokit/app": "^15.1.0",
     "@octokit/rest": "^21.0.0",
     "@paralleldrive/cuid2": "^2.2.2",
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@types/node": "^20.0.0",
     "tsx": "^4.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^4.0.0"
   }
 }

@@ -1,7 +1,8 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, sql } from 'drizzle-orm'
 import { db, integrations, scanLogs } from '@seiton/db'
-import { scanGitHubIntegration } from './github'
+import { scanGitHubIntegration, type ScanResult } from './github'
+import { publishNhiDetected } from './pubsub'
 
 /**
  * スキャンを実行し scan_logs に結果を記録する。
@@ -38,7 +39,7 @@ export async function runScan(integrationId: string, organizationId: string): Pr
       throw new Error(`Integration ${integrationId} not found`)
     }
 
-    let result: { found: number; created: number; updated: number; deleted: number }
+    let result: ScanResult
 
     if (integration.type === 'github') {
       result = await scanGitHubIntegration(integrationId, organizationId)
@@ -71,6 +72,19 @@ export async function runScan(integrationId: string, organizationId: string): Pr
     console.log(
       `[scanner] Scan complete — found: ${result.found}, new: ${result.created}, updated: ${result.updated}, deleted: ${result.deleted}`,
     )
+
+    if (result.createdLocationIds.length > 0) {
+      try {
+        await publishNhiDetected({
+          organizationId,
+          integrationId,
+          locationIds: result.createdLocationIds,
+          action: 'scan_completed',
+        })
+      } catch (err) {
+        console.error('[scanner] Failed to publish nhi-detected:', err)
+      }
+    }
   } catch (err) {
     const errorMessage = err instanceof Error ? err.message : String(err)
     console.error(`[scanner] Scan failed:`, err)

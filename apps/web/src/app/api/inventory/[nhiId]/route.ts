@@ -11,6 +11,7 @@ import {
   EnrichmentError,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { publishEnrichmentCompleted } from '@/lib/pubsub'
 
 const paramsSchema = z.object({ nhiId: z.string().min(1) })
 
@@ -178,6 +179,16 @@ export const PATCH = withAuth(async (req, ctx, { organizationId, userId }) => {
         actorType: 'user',
         actorId: userId,
       })
+
+      try {
+        await publishEnrichmentCompleted({
+          organizationId,
+          substanceId: result.substance.id,
+          locationIds: [nhiId],
+        })
+      } catch (err) {
+        console.error('[inventory] Failed to publish enrichment-completed:', err)
+      }
 
       return NextResponse.json({
         substance: result.substance,

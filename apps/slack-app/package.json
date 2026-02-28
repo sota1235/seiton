@@ -13,6 +13,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@google-cloud/pubsub": "^4.9.0",
+    "@seiton/shared": "workspace:*",
     "@slack/bolt": "^4.1.0",
     "@slack/web-api": "^7.0.0"
   },

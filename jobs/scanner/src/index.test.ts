@@ -38,6 +38,10 @@ vi.mock('./github', () => ({
   scanGitHubIntegration: vi.fn(),
 }))
 
+vi.mock('./pubsub', () => ({
+  publishNhiDetected: vi.fn().mockResolvedValue(undefined),
+}))
+
 import { scanGitHubIntegration } from './github'
 import { runScan } from './index'
 
@@ -57,6 +61,7 @@ describe('runScan', () => {
       created: 0,
       updated: 0,
       deleted: 0,
+      createdLocationIds: [],
     })
 
     await runScan('int-1', 'org-1')
@@ -77,6 +82,7 @@ describe('runScan', () => {
       created: 1,
       updated: 2,
       deleted: 0,
+      createdLocationIds: ['loc-new-1'],
     })
 
     await runScan('int-1', 'org-1')
@@ -95,6 +101,7 @@ describe('runScan', () => {
       created: 2,
       updated: 3,
       deleted: 0,
+      createdLocationIds: ['loc-new-1', 'loc-new-2'],
     })
 
     await runScan('int-1', 'org-1')

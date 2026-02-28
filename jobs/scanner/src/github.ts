@@ -11,11 +11,12 @@ import {
   fetchEnvSecrets,
 } from './github-fetch'
 
-type ScanResult = {
+export type ScanResult = {
   found: number
   created: number
   updated: number
   deleted: number
+  createdLocationIds: string[]
 }
 
 export function createOctokit() {
@@ -102,7 +103,7 @@ export async function scanGitHubIntegration(
   console.log(`[scanner] Discovered ${discovered.length} secrets`)
 
   return db.transaction(async (tx) => {
-    const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0 }
+    const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0, createdLocationIds: [] }
     const seenIdentifiers: string[] = []
 
     for (const secret of discovered) {
@@ -118,8 +119,9 @@ export async function scanGitHubIntegration(
       })
 
       if (!existing) {
+        const locationId = createId()
         await tx.insert(identityLocations).values({
-          id: createId(),
+          id: locationId,
           organizationId,
           integrationId,
           integrationType: 'github',
@@ -131,6 +133,7 @@ export async function scanGitHubIntegration(
           lastSeenAt: new Date(),
         })
         result.created++
+        result.createdLocationIds.push(locationId)
       } else {
         await tx
           .update(identityLocations)

@@ -28,6 +28,10 @@ vi.mock('@seiton/db', () => ({
   EnrichmentError: mocks.EnrichmentError,
 }))
 
+vi.mock('@/lib/pubsub', () => ({
+  publishEnrichmentCompleted: vi.fn().mockResolvedValue(undefined),
+}))
+
 import { POST } from './route'
 
 function makeRequest(body: unknown): NextRequest {

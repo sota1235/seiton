@@ -5,6 +5,8 @@ import { registerEnrichmentOpenModal } from './handlers/enrichment-open-modal'
 import { registerEnrichmentSubmit } from './handlers/enrichment-submit'
 import { registerEnrichmentNotOwner } from './handlers/enrichment-not-owner'
 import { registerReassignOwnerSubmit } from './handlers/reassign-owner-submit'
+import { registerRiskResolved } from './handlers/risk-resolved'
+import { registerRiskSnooze } from './handlers/risk-snooze'
 
 export function createApp() {
   const receiver = new ExpressReceiver({
@@ -28,6 +30,8 @@ export function createApp() {
   registerEnrichmentSubmit(app, webApiClient)
   registerEnrichmentNotOwner(app, webApiClient)
   registerReassignOwnerSubmit(app, webApiClient)
+  registerRiskResolved(app, webApiClient)
+  registerRiskSnooze(app, webApiClient)
 
-  return { app, receiver }
+  return { app, receiver, webApiClient }
 }
