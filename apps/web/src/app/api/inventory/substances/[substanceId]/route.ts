@@ -1,0 +1,158 @@
+import { NextResponse } from 'next/server'
+import { and, eq, desc } from 'drizzle-orm'
+import { z } from 'zod'
+import {
+  db,
+  identitySubstances,
+  auditLogs,
+  updateSubstance,
+  revokeSubstance,
+  SubstanceServiceError,
+} from '@seiton/db'
+import { withAuth } from '@/lib/api-auth'
+
+const paramsSchema = z.object({ substanceId: z.string().min(1) })
+
+const patchSchema = z.object({
+  serviceName: z.string().min(1).optional(),
+  keyType: z.string().min(1).optional(),
+  purpose: z.string().optional(),
+  permissions: z.string().optional(),
+  ownerTeamName: z.string().optional(),
+  sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+  rotationPeriodDays: z.number().int().positive().optional(),
+})
+
+export const GET = withAuth(async (_req, ctx, { organizationId }) => {
+  const parsedParams = paramsSchema.safeParse(await ctx.params)
+  if (!parsedParams.success) {
+    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
+  }
+  const { substanceId } = parsedParams.data
+
+  const substance = await db.query.identitySubstances.findFirst({
+    where: and(
+      eq(identitySubstances.id, substanceId),
+      eq(identitySubstances.organizationId, organizationId),
+    ),
+    with: {
+      risks: {
+        with: {
+          policy: true,
+        },
+      },
+      nhiLinks: {
+        with: {
+          location: true,
+        },
+      },
+    },
+  })
+
+  if (!substance) {
+    return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+  }
+
+  const linkedLocations = substance.nhiLinks
+    .filter((link) => link.location)
+    .map((link) => ({
+      id: link.location.id,
+      identifier: link.location.identifier,
+      integrationType: link.location.integrationType,
+      path: link.location.path,
+      lastSeenAt: link.location.lastSeenAt,
+    }))
+
+  const logs = await db.query.auditLogs.findMany({
+    where: and(
+      eq(auditLogs.organizationId, organizationId),
+      eq(auditLogs.resourceType, 'identity_substance'),
+      eq(auditLogs.resourceId, substanceId),
+    ),
+    orderBy: [desc(auditLogs.createdAt)],
+  })
+
+  return NextResponse.json({
+    substance: {
+      id: substance.id,
+      serviceName: substance.serviceName,
+      keyType: substance.keyType,
+      purpose: substance.purpose,
+      permissions: substance.permissions,
+      sensitivityLevel: substance.sensitivityLevel,
+      ownerTeamName: substance.ownerTeamName,
+      identifierHint: substance.identifierHint,
+      lastRotatedAt: substance.lastRotatedAt,
+      rotationPeriodDays: substance.rotationPeriodDays,
+      status: substance.status,
+      enrichedAt: substance.enrichedAt,
+      enrichmentSource: substance.enrichmentSource,
+      createdAt: substance.createdAt,
+    },
+    risks: substance.risks.map((risk) => ({
+      id: risk.id,
+      severity: risk.severity,
+      status: risk.status,
+      policyName: risk.policy?.name ?? null,
+      detectedAt: risk.detectedAt,
+      resolvedAt: risk.resolvedAt,
+    })),
+    linkedLocations,
+    logs,
+  })
+})
+
+export const PATCH = withAuth(async (req, ctx, { organizationId, userId }) => {
+  const parsedParams = paramsSchema.safeParse(await ctx.params)
+  if (!parsedParams.success) {
+    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
+  }
+  const { substanceId } = parsedParams.data
+
+  const body = await req.json()
+  const parsed = patchSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+  }
+
+  try {
+    const updated = await updateSubstance({
+      substanceId,
+      organizationId,
+      updates: parsed.data,
+      actorType: 'user',
+      actorId: userId,
+    })
+
+    return NextResponse.json({ substance: updated })
+  } catch (err) {
+    if (err instanceof SubstanceServiceError && err.code === 'NOT_FOUND') {
+      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+    }
+    throw err
+  }
+})
+
+export const DELETE = withAuth(async (_req, ctx, { organizationId, userId }) => {
+  const parsedParams = paramsSchema.safeParse(await ctx.params)
+  if (!parsedParams.success) {
+    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
+  }
+  const { substanceId } = parsedParams.data
+
+  try {
+    await revokeSubstance({
+      substanceId,
+      organizationId,
+      actorType: 'user',
+      actorId: userId,
+    })
+
+    return NextResponse.json({ success: true })
+  } catch (err) {
+    if (err instanceof SubstanceServiceError && err.code === 'NOT_FOUND') {
+      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+    }
+    throw err
+  }
+})
