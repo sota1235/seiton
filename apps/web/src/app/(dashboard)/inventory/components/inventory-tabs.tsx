@@ -5,11 +5,9 @@ export type InventoryTab = 'locations' | 'substances'
 export type InventoryTabsProps = {
   activeTab: InventoryTab
   onTabChange: (tab: InventoryTab) => void
-  locationCount?: number
-  substanceCount?: number
 }
 
-export function InventoryTabs({ activeTab, onTabChange, locationCount, substanceCount }: InventoryTabsProps) {
+export function InventoryTabs({ activeTab, onTabChange }: InventoryTabsProps) {
   return (
     <div className="flex border-b">
       <button
@@ -21,9 +19,6 @@ export function InventoryTabs({ activeTab, onTabChange, locationCount, substance
         }`}
       >
         Location
-        {locationCount !== undefined && (
-          <span className="ml-1.5 text-xs text-gray-400">({locationCount})</span>
-        )}
       </button>
       <button
         onClick={() => onTabChange('substances')}
@@ -34,9 +29,6 @@ export function InventoryTabs({ activeTab, onTabChange, locationCount, substance
         }`}
       >
         Substance
-        {substanceCount !== undefined && (
-          <span className="ml-1.5 text-xs text-gray-400">({substanceCount})</span>
-        )}
       </button>
     </div>
   )

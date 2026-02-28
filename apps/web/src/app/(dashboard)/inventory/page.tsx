@@ -85,8 +85,6 @@ export default function InventoryPage() {
       <InventoryTabs
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        locationCount={locationItems.length}
-        substanceCount={substanceItems.length}
       />
 
       <div className="mt-4 mb-4">
