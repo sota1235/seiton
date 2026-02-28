@@ -43,6 +43,15 @@ export const WithoutSetter: Story = {
   },
 }
 
+export const LongIdentifier: Story = {
+  args: {
+    location: {
+      ...baseLocation,
+      identifier: 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+    },
+  },
+}
+
 export const AWS: Story = {
   args: {
     location: {
