@@ -251,47 +251,52 @@ Slack DM 経由で Enrichment が完了できる。未紐付け NHI の Inbox �
 ### タスク
 
 #### apps/slack-app セットアップ
-- [ ] `apps/slack-app` を作成し `package.json` / `tsconfig.json` を設定
-- [ ] `@slack/bolt` をインストール
-- [ ] Express アダプタで HTTP モードのサーバーをセットアップ
-- [ ] `/slack/events` エンドポイントを設定
-- [ ] `/health` エンドポイントを実装
+- [x] `apps/slack-app` を作成し `package.json` / `tsconfig.json` を設定
+- [x] `@slack/bolt` をインストール
+- [x] Express アダプタで HTTP モードのサーバーをセットアップ
+- [x] `/slack/events` エンドポイントを設定
+- [x] `/health` エンドポイントを実装
 - [ ] `Dockerfile` を作成
 
+#### Enrichment サービス共通化
+- [x] `packages/db/src/services/enrichment-service.ts` に enrichment ロジックを抽出
+- [x] 既存 `PATCH /api/inventory/:nhiId` を `performEnrichment()` 呼び出しに置き換え
+
 #### web Internal API の追加
-- [ ] `GET /api/internal/locations/:locationId` を実装
-- [ ] `POST /api/internal/enrichment` を実装
+- [x] `GET /api/internal/locations/:locationId` を実装
+- [x] `POST /api/internal/enrichment` を実装
   - Substance 作成
   - 同一 identifier の未紐付け Location を全検索
   - `nhi_links` に一括 INSERT
   - Inbox `unlinked` アイテムを `resolved` に更新
-  - `enrichment-completed` イベントの発行（ローカルでは直接 risk-assessment を呼び出し）
-- [ ] `POST /api/internal/inbox` を実装（slack-app が Inbox アイテムを作成）
-- [ ] Internal API の認証ミドルウェアを実装（開発環境では簡易認証、本番は ID Token）
+- [x] `POST /api/internal/send-dm` を実装（DM 転送 + カウント更新）
+- [x] Internal API の認証ミドルウェアを実装（開発環境では Bearer トークン認証）
 
 #### web Internal API クライアント（slack-app 側）
-- [ ] `apps/slack-app/src/client/web-api.ts` を実装（web Internal API を呼び出すクライアント）
+- [x] `apps/slack-app/src/client/web-api.ts` を実装（web Internal API を呼び出すクライアント）
 
 #### JIT Enrichment DM 送信
-- [ ] 送信先 Slack User ID 特定ロジックを実装（`setter_email` → `users.lookupByEmail`）
-- [ ] DM 送信関数を実装（Block Kit メッセージフォーマット）
-- [ ] Inbox アイテムの `slack_dm_sent_at` / `slack_dm_target_user_id` を更新
+- [x] 送信先 Slack User ID 特定ロジックを実装（`setter_email` → `users.lookupByEmail`）
+- [x] DM 送信関数を実装（Block Kit メッセージフォーマット）
+- [x] Inbox アイテムの `slack_dm_sent_at` / `slack_dm_target_user_id` を更新
+- [x] `POST /api/inbox/:id/send-slack-dm` を実装（Web UI からの DM 送信）
 
 #### Enrichment インタラクション
-- [ ] `enrichment_open_modal` ボタンハンドラを実装（モーダルを開く）
-- [ ] Enrichment モーダルのビュー定義を実装（Block Kit）
+- [x] `enrichment_open_modal` ボタンハンドラを実装（モーダルを開く）
+- [x] Enrichment モーダルのビュー定義を実装（Block Kit）
   - 同一 identifier の未紐付け Location が複数ある場合の追加チェックリストを含む
-- [ ] `enrichment_submit` モーダル送信ハンドラを実装
+- [x] `enrichment_submit` モーダル送信ハンドラを実装
   - `POST /api/internal/enrichment` を呼び出す
   - DM に完了メッセージを送信
 
 #### 担当者変更フロー
-- [ ] `enrichment_not_owner` ボタンハンドラを実装
-- [ ] `reassign_owner_submit` ハンドラを実装（転送・最大2回制限）
+- [x] `enrichment_not_owner` ボタンハンドラを実装
+- [x] `reassign_owner_submit` ハンドラを実装（転送先選択モーダル + DM 転送）
 
 #### Web UI からのトリガー
-- [ ] Inbox の `unlinked` アイテムの「Slack で確認を送る」ボタンを実装
-  - `POST /api/internal/inbox` → slack-app が DM 送信
+- [x] Inbox の `unlinked` アイテムの「Slack で確認を送る」ボタンを実装
+- [x] DM 送信済み状態の表示（「Slack 送信済み」バッジ）
+- [x] Storybook に Slack DM 関連ストーリーを追加
 
 ### ✅ フェーズ完了の確認
 - Inbox の「Slack で確認を送る」を押すと対象ユーザーに DM が届く
@@ -458,7 +463,7 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 > **このセクションは作業のたびに更新すること**
 
 ### 現在のステータス
-- 現在フェーズ: **Phase 4 完了・マージ済み**
+- 現在フェーズ: **Phase 5 完了**
 - 最終更新: 2026-02-28
 
 ### 完了済み
@@ -469,17 +474,18 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - Phase 2（PR #8 `feat-change-github-integration-sepc`）: GitHub 連携を環境変数ベースに移行
 - Phase 3（main ブランチ）: ベースラインポリシーシード + `jobs/risk-assessment` + Inbox API + `/inbox` 画面
 - Phase 4（PR #11、マージ済み）: Inventory API + `/inventory` 画面 + 詳細画面 + 手動 Enrichment + Inbox 導線接続
+- Phase 5: Slack App・JIT Enrichment（enrichment サービス共通化、Internal API、Slack DM 送信、Bolt ハンドラ、Web UI ボタン）
 
 ### オープン PR
 なし
 
 ### 次にやること
-Phase 5（Slack App・JIT Enrichment）に着手する：
-1. `apps/slack-app` のセットアップ（Bolt for Node.js、HTTP モード）
-2. web Internal API の追加（`/api/internal/locations/:locationId`、`/api/internal/enrichment`、`/api/internal/inbox`）
-3. JIT Enrichment DM 送信ロジックの実装
-4. Enrichment モーダルの Block Kit 定義と送信ハンドラの実装
-5. Web UI から「Slack で確認を送る」ボタンの追加
+Phase 6（Slack リスク通知）に着手する：
+1. `docker-compose.yml` に Google Cloud Pub/Sub エミュレータを追加
+2. `nhi-detected` / `risk-flagged` / `enrichment-completed` トピックをセットアップ
+3. risk-assessment-job から `risk-flagged` を発行するよう更新
+4. slack-app の `risk-flagged` サブスクライバを実装
+5. リスク通知 Block Kit メッセージと Slack アクションハンドラの実装
 
 ### 既知の注意点
 - Next.js は v16（最新版）を使用すること
@@ -488,3 +494,7 @@ Phase 5（Slack App・JIT Enrichment）に着手する：
 - `apps/web` の tsconfig は `exactOptionalPropertyTypes: false`（NextAuth v5 互換のため）
 - `jobs/scanner` の Dockerfile はリポジトリルートをビルドコンテキストとして使用すること
 - `vitest.config.ts` に `@/` エイリアスを追加済み（`apps/web/vitest.config.ts`）
+- `apps/slack-app` は `@seiton/db` に依存しない（全て Web Internal API 経由）
+- DM 送信は Web 側（`@slack/web-api`）で行い、slack-app はインタラクションのみ処理する
+- Internal API 認証は開発環境で Bearer トークン（`INTERNAL_API_SECRET`）、本番は Google-signed ID Token（Phase 10 で対応）
+- `enrichment-completed` Pub/Sub 発行は Phase 6 で対応

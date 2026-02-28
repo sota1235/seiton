@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { createId } from '@paralleldrive/cuid2'
 import {
   db,
   identityLocations,
   identitySubstances,
   nhiLinks,
-  inboxItems,
   createAuditLog,
+  performEnrichment,
+  EnrichmentError,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
@@ -169,96 +169,29 @@ export const PATCH = withAuth(async (req, ctx, { organizationId, userId }) => {
   }
 
   if ('enrichment' in parsedBody.data) {
-    if (location.nhiLinks.length > 0) {
-      return NextResponse.json(
-        { error: 'この Location は既に Substance に紐付けられています' },
-        { status: 400 },
-      )
-    }
-
-    const { enrichment } = parsedBody.data
-    const now = new Date()
-    const substanceId = createId()
-
-    const [newSubstance] = await db
-      .insert(identitySubstances)
-      .values({
-        id: substanceId,
+    try {
+      const result = await performEnrichment({
+        locationId: nhiId,
         organizationId,
-        serviceName: enrichment.serviceName,
-        keyType: enrichment.keyType,
-        purpose: enrichment.purpose ?? null,
-        permissions: enrichment.permissions ?? null,
-        ownerTeamName: enrichment.ownerTeamName ?? null,
-        sensitivityLevel: enrichment.sensitivityLevel ?? 'medium',
-        rotationPeriodDays: enrichment.rotationPeriodDays ?? null,
-        identifierHint: enrichment.identifierHint ?? null,
-        enrichedBy: userId,
-        enrichedAt: now,
+        enrichment: parsedBody.data.enrichment,
         enrichmentSource: 'web',
-      })
-      .returning()
-
-    // 同一 identifier の未リンク Location を検索してリンク
-    const sameIdentifierLocations = await db.query.identityLocations.findMany({
-      where: and(
-        eq(identityLocations.organizationId, organizationId),
-        eq(identityLocations.identifier, location.identifier),
-        isNull(identityLocations.deletedAt),
-      ),
-      with: {
-        nhiLinks: true,
-      },
-    })
-
-    const unlinkedLocations = sameIdentifierLocations.filter(
-      (loc) => loc.nhiLinks.length === 0,
-    )
-
-    for (const loc of unlinkedLocations) {
-      await db.insert(nhiLinks).values({
-        id: createId(),
-        locationId: loc.id,
-        substanceId,
+        actorType: 'user',
+        actorId: userId,
       })
 
-      // unlinked タイプの inbox_items を resolved に
-      await db
-        .update(inboxItems)
-        .set({
-          status: 'resolved',
-          resolvedAt: now,
-          resolvedBy: userId,
-          updatedAt: now,
-        })
-        .where(
-          and(
-            eq(inboxItems.organizationId, organizationId),
-            eq(inboxItems.locationId, loc.id),
-            eq(inboxItems.type, 'unlinked'),
-            eq(inboxItems.status, 'open'),
-          ),
-        )
+      return NextResponse.json({
+        substance: result.substance,
+        linkedCount: result.linkedLocationCount,
+      })
+    } catch (err) {
+      if (err instanceof EnrichmentError) {
+        if (err.code === 'NOT_FOUND') {
+          return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+        }
+        return NextResponse.json({ error: err.message }, { status: 400 })
+      }
+      throw err
     }
-
-    await createAuditLog({
-      organizationId,
-      actorType: 'user',
-      actorId: userId,
-      action: 'enrichment.create',
-      resourceType: 'identity_substance',
-      resourceId: substanceId,
-      after: {
-        serviceName: enrichment.serviceName,
-        keyType: enrichment.keyType,
-        linkedLocationCount: unlinkedLocations.length,
-      },
-    })
-
-    return NextResponse.json({
-      substance: newSubstance,
-      linkedCount: unlinkedLocations.length,
-    })
   }
 
   // metadata mode

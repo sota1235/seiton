@@ -19,6 +19,7 @@
     "@seiton/risk-assessment": "workspace:*",
     "@seiton/scanner": "workspace:*",
     "@seiton/shared": "workspace:*",
+    "@slack/web-api": "^7.14.1",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
     "drizzle-orm": "^0.36.0",
