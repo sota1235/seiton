@@ -11,7 +11,8 @@
     "db:migrate": "pnpm --filter @seiton/db run migrate",
     "db:seed": "pnpm --filter @seiton/db run seed",
     "storybook": "pnpm --filter @seiton/web run storybook",
-    "storybook:build": "pnpm --filter @seiton/web run storybook:build"
+    "storybook:build": "pnpm --filter @seiton/web run storybook:build",
+    "db:erd": "drizzle-erd --in packages/db/src/schema/index.ts --out docs/erd.svg"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^4.0.18",
+    "drizzle-erd": "0.0.1-alpha.11",
     "oxlint": "^1.48.0",
     "typescript": "^5.0.0",
     "vitest": "^4.0.18"
