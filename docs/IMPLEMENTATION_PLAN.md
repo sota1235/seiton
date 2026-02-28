@@ -458,8 +458,8 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 > **このセクションは作業のたびに更新すること**
 
 ### 現在のステータス
-- 現在フェーズ: **Phase 3 実装完了**（未マージ）
-- 最終更新: 2026-02-27
+- 現在フェーズ: **Phase 4 実装完了**（未マージ）
+- 最終更新: 2026-02-28
 
 ### 完了済み
 - Phase 0: モノレポ基盤・DB 環境（pnpm workspaces、Drizzle スキーマ、Docker Compose）
@@ -468,17 +468,18 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - Phase 2（PR #2 `feature/phase2-scanner`）: `jobs/scanner` パッケージ + `POST /api/integrations/:id/scan`
 - Phase 2（PR #8 `feat-change-github-integration-sepc`）: GitHub 連携を環境変数ベースに移行
 - Phase 3（main ブランチ）: ベースラインポリシーシード + `jobs/risk-assessment` + Inbox API + `/inbox` 画面
+- Phase 4（`feature/phase3-inbox-risk-assessment` ブランチ）: Inventory API + `/inventory` 画面 + 詳細画面 + 手動 Enrichment + Inbox 導線接続
 
 ### オープン PR
-なし（現在 main ブランチで作業中）
+なし（現在 `feature/phase3-inbox-risk-assessment` ブランチで作業中）
 
 ### 次にやること
-Phase 4（インベントリ・アイデンティティ詳細）に着手する：
-1. `GET /api/inventory/locations` の実装
-2. `GET /api/inventory/substances` の実装
-3. `GET /api/inventory/:nhiId` の実装（Location + Substance + リスク）
-4. `/inventory` 画面（Location/Substance タブ）の実装
-5. `/inventory/:nhiId` 詳細画面の実装（手動 Enrichment フォーム）
+Phase 5（Slack App・JIT Enrichment）に着手する：
+1. `apps/slack-app` のセットアップ（Bolt for Node.js、HTTP モード）
+2. web Internal API の追加（`/api/internal/locations/:locationId`、`/api/internal/enrichment`、`/api/internal/inbox`）
+3. JIT Enrichment DM 送信ロジックの実装
+4. Enrichment モーダルの Block Kit 定義と送信ハンドラの実装
+5. Web UI から「Slack で確認を送る」ボタンの追加
 
 ### 既知の注意点
 - Next.js は v16（最新版）を使用すること

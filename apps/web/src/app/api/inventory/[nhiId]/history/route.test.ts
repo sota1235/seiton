@@ -1,0 +1,84 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { type NextRequest } from 'next/server'
+
+const mocks = vi.hoisted(() => ({
+  auth: vi.fn(),
+  findFirst: vi.fn(),
+  findMany: vi.fn(),
+}))
+
+vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
+vi.mock('@seiton/db', () => ({
+  db: {
+    query: {
+      identityLocations: { findFirst: mocks.findFirst },
+      nhiLinks: { findMany: mocks.findMany },
+      auditLogs: { findMany: mocks.findMany },
+    },
+  },
+  identityLocations: {},
+  auditLogs: {
+    organizationId: 'organizationId',
+    resourceType: 'resourceType',
+    resourceId: 'resourceId',
+    createdAt: 'createdAt',
+  },
+  nhiLinks: {},
+}))
+
+import { GET } from './route'
+
+const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1' } }
+
+function makeRequest(): NextRequest {
+  return new Request('http://localhost/api/inventory/loc-1/history') as unknown as NextRequest
+}
+
+const mockCtx = { params: Promise.resolve({ nhiId: 'loc-1' }) }
+
+describe('GET /api/inventory/:nhiId/history', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.auth.mockResolvedValue(AUTHED_SESSION)
+  })
+
+  it('セッションがない場合 401 を返す', async () => {
+    mocks.auth.mockResolvedValue(null)
+
+    const res = await GET(makeRequest(), mockCtx)
+
+    expect(res.status).toBe(401)
+  })
+
+  it('存在しない Location の場合 404 を返す', async () => {
+    mocks.findFirst.mockResolvedValue(undefined)
+
+    const res = await GET(makeRequest(), mockCtx)
+
+    expect(res.status).toBe(404)
+  })
+
+  it('履歴一覧を返す', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'loc-1' })
+    // nhiLinks.findMany → substanceIds
+    // auditLogs.findMany → logs
+    mocks.findMany
+      .mockResolvedValueOnce([{ substanceId: 'sub-1' }])
+      .mockResolvedValueOnce([
+        {
+          id: 'log-1',
+          action: 'enrichment.create',
+          resourceType: 'identity_substance',
+          resourceId: 'sub-1',
+          createdAt: '2024-01-01T00:00:00Z',
+        },
+      ])
+
+    const res = await GET(makeRequest(), mockCtx)
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.logs).toHaveLength(1)
+    expect(body.logs[0].action).toBe('enrichment.create')
+  })
+})

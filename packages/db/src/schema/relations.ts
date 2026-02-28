@@ -2,13 +2,22 @@ import { relations } from 'drizzle-orm'
 import { identityLocations } from './identity-locations'
 import { identitySubstances } from './identity-substances'
 import { nhiLinks } from './nhi-links'
+import { integrations } from './integrations'
+import { risks } from './risks'
+import { policies } from './policies'
 
-export const identityLocationsRelations = relations(identityLocations, ({ many }) => ({
+export const identityLocationsRelations = relations(identityLocations, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
+  risks: many(risks),
+  integration: one(integrations, {
+    fields: [identityLocations.integrationId],
+    references: [integrations.id],
+  }),
 }))
 
 export const identitySubstancesRelations = relations(identitySubstances, ({ many }) => ({
   nhiLinks: many(nhiLinks),
+  risks: many(risks),
 }))
 
 export const nhiLinksRelations = relations(nhiLinks, ({ one }) => ({
@@ -18,6 +27,25 @@ export const nhiLinksRelations = relations(nhiLinks, ({ one }) => ({
   }),
   substance: one(identitySubstances, {
     fields: [nhiLinks.substanceId],
+    references: [identitySubstances.id],
+  }),
+}))
+
+export const integrationsRelations = relations(integrations, ({ many }) => ({
+  identityLocations: many(identityLocations),
+}))
+
+export const risksRelations = relations(risks, ({ one }) => ({
+  policy: one(policies, {
+    fields: [risks.policyId],
+    references: [policies.id],
+  }),
+  location: one(identityLocations, {
+    fields: [risks.locationId],
+    references: [identityLocations.id],
+  }),
+  substance: one(identitySubstances, {
+    fields: [risks.substanceId],
     references: [identitySubstances.id],
   }),
 }))

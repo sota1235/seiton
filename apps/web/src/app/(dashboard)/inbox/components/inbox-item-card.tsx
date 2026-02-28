@@ -1,3 +1,4 @@
+import NextLink from 'next/link'
 import { Link, AlertTriangle, RotateCcw, ClipboardList, Loader2 } from 'lucide-react'
 
 export type InboxItemType = 'unlinked' | 'risk' | 'rotation_due' | 'audit'
@@ -100,6 +101,14 @@ export function InboxItemCard({ item, onResolve, onSnooze, onDismiss, isLoading 
           <>
             {item.type === 'unlinked' && (
               <>
+                {item.locationId && (
+                  <NextLink
+                    href={`/inventory/${item.locationId}`}
+                    className="text-xs px-3 py-1.5 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
+                  >
+                    手動で入力する
+                  </NextLink>
+                )}
                 <button
                   onClick={() => onDismiss(item.id)}
                   className="text-xs px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
