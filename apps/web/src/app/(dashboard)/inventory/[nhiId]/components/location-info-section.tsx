@@ -38,9 +38,9 @@ export function LocationInfoSection({ location }: LocationInfoSectionProps) {
     <section className="border rounded-lg p-5 bg-white">
       <h3 className="text-sm font-semibold text-gray-900 mb-4">Location 情報</h3>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-        <div>
+        <div className="min-w-0">
           <dt className="text-gray-500">識別子</dt>
-          <dd className="font-mono text-gray-900 mt-0.5">{location.identifier}</dd>
+          <dd className="font-mono text-gray-900 mt-0.5 break-all">{location.identifier}</dd>
         </div>
         <div>
           <dt className="text-gray-500">インテグレーション</dt>
