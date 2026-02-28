@@ -15,6 +15,7 @@ export type InboxItem = {
   locationId: string | null
   substanceId: string | null
   riskId: string | null
+  slackDmSentAt: string | null
   createdAt: string
 }
 
@@ -65,10 +66,11 @@ export type InboxItemCardProps = {
   onResolve: (id: string) => void
   onSnooze: (id: string) => void
   onDismiss: (id: string) => void
+  onSendSlackDm?: (id: string) => void
   isLoading: boolean
 }
 
-export function InboxItemCard({ item, onResolve, onSnooze, onDismiss, isLoading }: InboxItemCardProps) {
+export function InboxItemCard({ item, onResolve, onSnooze, onDismiss, onSendSlackDm, isLoading }: InboxItemCardProps) {
   return (
     <div className="border rounded-lg p-4 bg-white shadow-sm hover:shadow-md transition-shadow">
       <div className="flex items-start justify-between gap-4">
@@ -101,6 +103,20 @@ export function InboxItemCard({ item, onResolve, onSnooze, onDismiss, isLoading 
           <>
             {item.type === 'unlinked' && (
               <>
+                {item.locationId && onSendSlackDm && (
+                  item.slackDmSentAt ? (
+                    <span className="text-xs px-3 py-1.5 rounded border border-green-200 text-green-700 bg-green-50">
+                      Slack 送信済み
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => onSendSlackDm(item.id)}
+                      className="text-xs px-3 py-1.5 rounded border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-colors"
+                    >
+                      Slack で確認を送る
+                    </button>
+                  )
+                )}
                 {item.locationId && (
                   <NextLink
                     href={`/inventory/${item.locationId}`}

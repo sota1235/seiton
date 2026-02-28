@@ -11,6 +11,7 @@ const meta = {
     onResolve: fn(),
     onSnooze: fn(),
     onDismiss: fn(),
+    onSendSlackDm: fn(),
     isLoading: false,
   },
   decorators: [
@@ -37,6 +38,7 @@ const baseItem: InboxItem = {
   locationId: 'loc_001',
   substanceId: 'sub_001',
   riskId: 'risk_001',
+  slackDmSentAt: null,
   createdAt: new Date(now.getTime() - 30 * 60000).toISOString(),
 }
 
@@ -128,6 +130,39 @@ export const SeverityLow: Story = {
       severity: 'low',
       title: '使用頻度の低い GitHub Deploy Key が検出されました',
       description: '過去30日間にアクセスがありません。不要であれば削除を検討してください。',
+    },
+  },
+}
+
+export const UnlinkedWithSlackAction: Story = {
+  args: {
+    item: {
+      ...baseItem,
+      id: 'inbox_008',
+      type: 'unlinked',
+      severity: 'medium',
+      title: '未紐付けの GitHub PAT が検出されました',
+      description: 'ghp_****abcd がリポジトリ my-org/api-server で使用されていますが、所有者が特定できません。',
+      riskId: null,
+      slackDmSentAt: null,
+      createdAt: new Date(now.getTime() - 2 * 3600000).toISOString(),
+    },
+  },
+}
+
+export const UnlinkedSlackDmSent: Story = {
+  args: {
+    item: {
+      ...baseItem,
+      id: 'inbox_009',
+      type: 'unlinked',
+      status: 'in_progress',
+      severity: 'medium',
+      title: '未紐付けの GitHub PAT が検出されました',
+      description: 'ghp_****abcd がリポジトリ my-org/api-server で使用されていますが、所有者が特定できません。',
+      riskId: null,
+      slackDmSentAt: new Date(now.getTime() - 30 * 60000).toISOString(),
+      createdAt: new Date(now.getTime() - 2 * 3600000).toISOString(),
     },
   },
 }

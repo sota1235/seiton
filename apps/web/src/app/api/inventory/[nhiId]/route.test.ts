@@ -10,7 +10,15 @@ const mocks = vi.hoisted(() => ({
   updateSet: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([{}]) }) }),
   update: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
-  createId: vi.fn().mockReturnValue('new-id'),
+  performEnrichment: vi.fn(),
+  EnrichmentError: class EnrichmentError extends Error {
+    code: string
+    constructor(message: string, code: string) {
+      super(message)
+      this.name = 'EnrichmentError'
+      this.code = code
+    }
+  },
 }))
 
 mocks.insert.mockReturnValue({ values: mocks.insertValues })
@@ -32,10 +40,8 @@ vi.mock('@seiton/db', () => ({
   nhiLinks: {},
   inboxItems: {},
   createAuditLog: mocks.createAuditLog,
-}))
-
-vi.mock('@paralleldrive/cuid2', () => ({
-  createId: mocks.createId,
+  performEnrichment: mocks.performEnrichment,
+  EnrichmentError: mocks.EnrichmentError,
 }))
 
 import { GET, PATCH } from './route'
@@ -141,8 +147,9 @@ describe('PATCH /api/inventory/:nhiId', () => {
     expect(res.status).toBe(400)
   })
 
-  it('存在しない Location の場合 404 を返す', async () => {
+  it('enrichment: NOT_FOUND の場合 404 を返す', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
+    mocks.performEnrichment.mockRejectedValue(new mocks.EnrichmentError('Location not found', 'NOT_FOUND'))
 
     const res = await PATCH(
       makePatchRequest({ enrichment: { serviceName: 'Test', keyType: 'pat' } }),
@@ -153,10 +160,10 @@ describe('PATCH /api/inventory/:nhiId', () => {
   })
 
   it('enrichment: 既にリンク済みの場合 400 を返す', async () => {
-    mocks.findFirst.mockResolvedValue({
-      id: 'loc-1',
-      nhiLinks: [{ substanceId: 'sub-1' }],
-    })
+    mocks.findFirst.mockResolvedValue({ id: 'loc-1', nhiLinks: [{ substanceId: 'sub-1' }] })
+    mocks.performEnrichment.mockRejectedValue(
+      new mocks.EnrichmentError('この Location は既に Substance に紐付けられています', 'ALREADY_LINKED'),
+    )
 
     const res = await PATCH(
       makePatchRequest({ enrichment: { serviceName: 'Test', keyType: 'pat' } }),
@@ -166,18 +173,18 @@ describe('PATCH /api/inventory/:nhiId', () => {
     expect(res.status).toBe(400)
   })
 
-  it('enrichment: Substance を作成し audit_log を記録する', async () => {
+  it('enrichment: Substance を作成する', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'loc-1',
       identifier: 'ghp_****abcd',
       organizationId: 'org-1',
       nhiLinks: [],
     })
-    mocks.findMany.mockResolvedValue([
-      { id: 'loc-1', identifier: 'ghp_****abcd', nhiLinks: [] },
-    ])
-    const returningMock = vi.fn().mockResolvedValue([{ id: 'new-id', serviceName: 'Test' }])
-    mocks.insertValues.mockReturnValue({ returning: returningMock })
+    mocks.performEnrichment.mockResolvedValue({
+      substance: { id: 'new-id', serviceName: 'Test' },
+      linkedLocationCount: 1,
+      resolvedInboxCount: 1,
+    })
 
     const res = await PATCH(
       makePatchRequest({
@@ -187,10 +194,16 @@ describe('PATCH /api/inventory/:nhiId', () => {
     )
 
     expect(res.status).toBe(200)
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+    const body = await res.json()
+    expect(body.substance.id).toBe('new-id')
+    expect(body.linkedCount).toBe(1)
+    expect(mocks.performEnrichment).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'enrichment.create',
-        resourceType: 'identity_substance',
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        enrichmentSource: 'web',
+        actorType: 'user',
+        actorId: 'user-1',
       }),
     )
   })

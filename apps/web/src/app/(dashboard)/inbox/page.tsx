@@ -72,6 +72,16 @@ export default function InboxPage() {
     }
   }
 
+  async function handleSendSlackDm(id: string) {
+    setActionLoading(id)
+    try {
+      const res = await fetch(`/api/inbox/${id}/send-slack-dm`, { method: 'POST' })
+      if (res.ok) await fetchItems()
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
   return (
     <div className="p-8 max-w-4xl">
       <div className="flex items-center justify-between mb-6">
@@ -120,6 +130,7 @@ export default function InboxPage() {
               onResolve={handleResolve}
               onSnooze={handleSnooze}
               onDismiss={handleDismiss}
+              onSendSlackDm={handleSendSlackDm}
               isLoading={actionLoading === item.id}
             />
           ))}

@@ -1,0 +1,70 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  getLocation: vi.fn(),
+  viewsOpen: vi.fn().mockResolvedValue({ ok: true }),
+}))
+
+vi.mock('../views/enrichment-modal', () => ({
+  buildEnrichmentModal: vi.fn().mockReturnValue({ type: 'modal', callback_id: 'enrichment_submit' }),
+}))
+
+vi.mock('../config', () => ({
+  config: {
+    DEFAULT_ORGANIZATION_ID: 'org-1',
+  },
+}))
+
+import { registerEnrichmentOpenModal } from './enrichment-open-modal'
+import type { WebApiClient } from '../client/web-api'
+
+describe('enrichment_open_modal handler', () => {
+  let handler: (args: Record<string, unknown>) => Promise<void>
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+
+    const mockApp = {
+      action: vi.fn((actionId: string, fn: (args: Record<string, unknown>) => Promise<void>) => {
+        handler = fn
+      }),
+    }
+
+    const mockWebApiClient = {
+      getLocation: mocks.getLocation,
+    } as unknown as WebApiClient
+
+    registerEnrichmentOpenModal(mockApp as never, mockWebApiClient)
+  })
+
+  it('Location 情報を取得してモーダルを開く', async () => {
+    mocks.getLocation.mockResolvedValue({
+      location: { id: 'loc-1', identifier: 'ghp_****abcd' },
+      substance: null,
+      unlinkedLocations: [],
+    })
+
+    const ack = vi.fn().mockResolvedValue(undefined)
+
+    await handler({
+      ack,
+      body: {
+        type: 'block_actions',
+        trigger_id: 'trigger-123',
+        actions: [{
+          type: 'button',
+          value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
+        }],
+      },
+      client: { views: { open: mocks.viewsOpen } },
+    })
+
+    expect(ack).toHaveBeenCalled()
+    expect(mocks.getLocation).toHaveBeenCalledWith('loc-1', 'org-1')
+    expect(mocks.viewsOpen).toHaveBeenCalledWith(
+      expect.objectContaining({
+        trigger_id: 'trigger-123',
+      }),
+    )
+  })
+})
