@@ -82,3 +82,32 @@ export const SingleItem: Story = {
     items: sampleItems.slice(0, 1),
   },
 }
+
+export const NarrowViewport: Story = {
+  args: {
+    items: sampleItems,
+  },
+  decorators: [
+    (Story) => (
+      <div className="max-w-md">
+        <Story />
+      </div>
+    ),
+  ],
+}
+
+export const LongPaths: Story = {
+  args: {
+    items: [
+      {
+        ...sampleItems[0] as LocationItem,
+        path: 'my-very-long-organization/my-very-long-repository-name/.github/workflows/deploy-production-environment.yml',
+      },
+      {
+        ...sampleItems[1] as LocationItem,
+        identifier: 'AKIA_VERY_LONG_ACCESS_KEY_IDENTIFIER_WXYZ',
+        path: 'iam/users/very-long-deploy-user-name-for-production/access-keys',
+      },
+    ],
+  },
+}
