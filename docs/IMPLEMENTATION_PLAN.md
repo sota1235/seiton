@@ -458,7 +458,7 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 > **このセクションは作業のたびに更新すること**
 
 ### 現在のステータス
-- 現在フェーズ: **Phase 4 実装完了**（未マージ）
+- 現在フェーズ: **Phase 4 完了・マージ済み**
 - 最終更新: 2026-02-28
 
 ### 完了済み
@@ -468,10 +468,10 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - Phase 2（PR #2 `feature/phase2-scanner`）: `jobs/scanner` パッケージ + `POST /api/integrations/:id/scan`
 - Phase 2（PR #8 `feat-change-github-integration-sepc`）: GitHub 連携を環境変数ベースに移行
 - Phase 3（main ブランチ）: ベースラインポリシーシード + `jobs/risk-assessment` + Inbox API + `/inbox` 画面
-- Phase 4（`feature/phase3-inbox-risk-assessment` ブランチ）: Inventory API + `/inventory` 画面 + 詳細画面 + 手動 Enrichment + Inbox 導線接続
+- Phase 4（PR #11、マージ済み）: Inventory API + `/inventory` 画面 + 詳細画面 + 手動 Enrichment + Inbox 導線接続
 
 ### オープン PR
-なし（現在 `feature/phase3-inbox-risk-assessment` ブランチで作業中）
+なし
 
 ### 次にやること
 Phase 5（Slack App・JIT Enrichment）に着手する：
