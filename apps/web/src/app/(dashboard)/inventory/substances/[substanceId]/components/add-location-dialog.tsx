@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Loader2, X, Search } from 'lucide-react'
 
 const INTEGRATION_LABELS: Record<string, string> = {
@@ -41,8 +41,11 @@ export function AddLocationDialog({ open, onClose, substanceId, onLinked }: AddL
   const [integrationType, setIntegrationType] = useState('github')
   const [note, setNote] = useState('')
 
-  const fetchUnlinkedLocations = useCallback(async (search: string) => {
-    setLoadingLocations(true)
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isInitialLoad = useRef(true)
+
+  const fetchUnlinkedLocations = useCallback(async (search: string, showLoading = true) => {
+    if (showLoading) setLoadingLocations(true)
     try {
       const params = new URLSearchParams({ linkStatus: 'unlinked' })
       if (search) params.set('search', search)
@@ -58,11 +61,33 @@ export function AddLocationDialog({ open, onClose, substanceId, onLinked }: AddL
     }
   }, [])
 
+  // ダイアログが開いたとき・タブが切り替わったときは即座にフェッチ
   useEffect(() => {
     if (open && tab === 'existing') {
+      isInitialLoad.current = true
       fetchUnlinkedLocations(searchQuery)
     }
-  }, [open, tab, fetchUnlinkedLocations, searchQuery])
+    // searchQuery の変更はデバウンスで処理するため依存に含めない
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, tab, fetchUnlinkedLocations])
+
+  // searchQuery の変更はデバウンスして fetch（初回ロードはスキップ）
+  useEffect(() => {
+    if (isInitialLoad.current) {
+      isInitialLoad.current = false
+      return
+    }
+    if (!open || tab !== 'existing') return
+
+    if (debounceTimer.current) clearTimeout(debounceTimer.current)
+    debounceTimer.current = setTimeout(() => {
+      fetchUnlinkedLocations(searchQuery, false)
+    }, 300)
+
+    return () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current)
+    }
+  }, [searchQuery, open, tab, fetchUnlinkedLocations])
 
   function resetState() {
     setTab('existing')
