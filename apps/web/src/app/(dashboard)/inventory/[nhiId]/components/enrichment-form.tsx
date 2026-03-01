@@ -56,17 +56,23 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
     identifierHint: '',
   })
   const [teams, setTeams] = useState<TeamOption[]>([])
+  const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
 
   useEffect(() => {
     async function fetchTeams() {
       try {
         const res = await fetch('/api/teams')
-        if (res.ok) {
-          const data = await res.json()
-          setTeams(data.items)
+        if (!res.ok) {
+          setTeams([])
+          setTeamsFetchError('チーム一覧の取得に失敗しました')
+          return
         }
-      } catch {
-        // ignore fetch errors
+        const data = await res.json()
+        setTeams(data.items)
+        setTeamsFetchError(null)
+      } catch (err) {
+        setTeams([])
+        setTeamsFetchError(`チーム一覧の取得に失敗しました: ${err instanceof Error ? err.message : '不明なエラー'}`)
       }
     }
     fetchTeams()
@@ -156,6 +162,9 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
               </option>
             ))}
           </select>
+          {teamsFetchError && (
+            <p className="text-xs text-red-500 mt-1">{teamsFetchError}</p>
+          )}
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">機密レベル</label>

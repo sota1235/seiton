@@ -1,11 +1,11 @@
-import { pgTable, text, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, text, varchar, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 
 export const teams = pgTable('teams', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').notNull().references(() => organizations.id),
-  name: text('name').notNull(),
-  description: text('description'),
+  name: varchar('name', { length: 50 }).notNull(),
+  description: varchar('description', { length: 500 }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({

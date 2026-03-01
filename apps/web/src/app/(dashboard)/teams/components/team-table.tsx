@@ -6,7 +6,6 @@ export type TeamItem = {
   id: string
   name: string
   description: string | null
-  memberCount: number
   createdAt: string
 }
 
@@ -38,7 +37,6 @@ export function TeamTable({ items }: TeamTableProps) {
           <tr>
             <th className="text-left px-4 py-3 font-medium text-gray-600">チーム名</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">説明</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">メンバー数</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">作成日</th>
           </tr>
         </thead>
@@ -55,10 +53,6 @@ export function TeamTable({ items }: TeamTableProps) {
               </td>
               <td className="px-4 py-3 text-gray-600">
                 {item.description ?? <span className="text-gray-400">--</span>}
-              </td>
-              <td className="px-4 py-3 text-gray-600">
-                {item.memberCount}
-                <span className="text-xs text-gray-400 ml-0.5">人</span>
               </td>
               <td className="px-4 py-3 text-gray-500 text-xs">
                 {formatDate(item.createdAt)}

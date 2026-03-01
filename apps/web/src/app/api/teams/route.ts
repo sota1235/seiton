@@ -5,16 +5,13 @@ import { db, teams, createTeam, TeamServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
 const createTeamSchema = z.object({
-  name: z.string().min(1).max(100),
+  name: z.string().min(1).max(50),
   description: z.string().max(500).optional(),
 })
 
 export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
   const teamList = await db.query.teams.findMany({
     where: eq(teams.organizationId, organizationId),
-    with: {
-      teamMembers: true,
-    },
     orderBy: (teams, { asc }) => [asc(teams.name)],
   })
 
@@ -22,7 +19,6 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
     id: team.id,
     name: team.name,
     description: team.description,
-    memberCount: team.teamMembers.length,
     createdAt: team.createdAt,
     updatedAt: team.updatedAt,
   }))

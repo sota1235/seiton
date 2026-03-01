@@ -2,15 +2,16 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { addTeamMember, removeTeamMember, TeamServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { userIdSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ teamId: z.string().min(1) })
 
 const addMemberSchema = z.object({
-  userId: z.string().min(1),
+  userId: userIdSchema,
 })
 
 const removeMemberSchema = z.object({
-  userId: z.string().min(1),
+  userId: userIdSchema,
 })
 
 export const POST = withAuth(async (req, ctx, { organizationId, userId }) => {

@@ -56,13 +56,12 @@ describe('GET /api/teams', () => {
     expect(res.status).toBe(401)
   })
 
-  it('チーム一覧をメンバー数付きで返す', async () => {
+  it('チーム一覧を返す', async () => {
     mocks.findMany.mockResolvedValue([
       {
         id: 'team-1',
         name: 'Platform',
         description: 'Platform team',
-        teamMembers: [{ id: 'm1' }, { id: 'm2' }],
         createdAt: '2024-01-01T00:00:00Z',
         updatedAt: '2024-01-01T00:00:00Z',
       },
@@ -73,7 +72,7 @@ describe('GET /api/teams', () => {
     const body = await res.json()
     expect(body.items).toHaveLength(1)
     expect(body.items[0].name).toBe('Platform')
-    expect(body.items[0].memberCount).toBe(2)
+    expect(body.items[0].memberCount).toBeUndefined()
   })
 })
 

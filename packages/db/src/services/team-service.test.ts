@@ -22,6 +22,13 @@ vi.mock('../index', () => ({
     insert: mocks.insert,
     update: mocks.update,
     delete: mocks.deleteFn,
+    transaction: async (fn: (tx: unknown) => Promise<void>) => {
+      const tx = {
+        update: mocks.update,
+        delete: mocks.deleteFn,
+      }
+      await fn(tx)
+    },
   },
 }))
 

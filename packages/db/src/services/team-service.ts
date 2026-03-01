@@ -174,30 +174,32 @@ export async function deleteTeam(params: DeleteTeamParams) {
     throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
   }
 
-  // Clear ownerTeamId on substances that reference this team
-  await db
-    .update(identitySubstances)
-    .set({ ownerTeamId: null, updatedAt: new Date() })
-    .where(eq(identitySubstances.ownerTeamId, teamId))
+  await db.transaction(async (tx) => {
+    // Clear ownerTeamId on substances that reference this team
+    await tx
+      .update(identitySubstances)
+      .set({ ownerTeamId: null, updatedAt: new Date() })
+      .where(eq(identitySubstances.ownerTeamId, teamId))
 
-  // Remove all team members
-  await db
-    .delete(teamMembers)
-    .where(eq(teamMembers.teamId, teamId))
+    // Remove all team members
+    await tx
+      .delete(teamMembers)
+      .where(eq(teamMembers.teamId, teamId))
 
-  // Delete the team
-  await db
-    .delete(teams)
-    .where(eq(teams.id, teamId))
+    // Delete the team
+    await tx
+      .delete(teams)
+      .where(eq(teams.id, teamId))
 
-  await createAuditLog({
-    organizationId,
-    actorType,
-    actorId,
-    action: 'team.delete',
-    resourceType: 'team',
-    resourceId: teamId,
-    before: { name: existing.name },
+    await createAuditLog({
+      organizationId,
+      actorType,
+      actorId,
+      action: 'team.delete',
+      resourceType: 'team',
+      resourceId: teamId,
+      before: { name: existing.name },
+    })
   })
 }
 

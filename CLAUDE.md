@@ -98,6 +98,11 @@ pnpm storybook:build
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証
 - **スキーマ** — 詳細は `docs/spec-database.md` を参照
 
+## DB 処理の指針
+
+- **複数テーブルへの書き込みはトランザクションで囲む** — 削除・更新が複数テーブルに跨る場合は `db.transaction()` を使用し、途中で失敗してもデータ不整合が発生しないようにすること
+- **サービス層（`packages/db/src/services/`）に DB 操作を集約** — Route Handler では直接 INSERT/UPDATE/DELETE を行わず、サービス関数を通じて実行する。監査ログの記録もサービス層で行う
+
 ## Storybook 規約
 
 - **配置**: コンポーネントと同じディレクトリに `*.stories.tsx` として配置

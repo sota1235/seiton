@@ -25,21 +25,18 @@ const sampleItems: TeamItem[] = [
     id: 'team-1',
     name: 'Platform',
     description: 'プラットフォームチーム',
-    memberCount: 5,
     createdAt: new Date(now.getTime() - 120 * 86400000).toISOString(),
   },
   {
     id: 'team-2',
     name: 'SRE',
     description: 'Site Reliability Engineering',
-    memberCount: 3,
     createdAt: new Date(now.getTime() - 90 * 86400000).toISOString(),
   },
   {
     id: 'team-3',
     name: 'Backend',
     description: null,
-    memberCount: 8,
     createdAt: new Date(now.getTime() - 60 * 86400000).toISOString(),
   },
 ]
