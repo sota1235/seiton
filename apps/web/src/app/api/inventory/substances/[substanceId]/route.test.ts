@@ -130,6 +130,34 @@ describe('GET /api/inventory/substances/[substanceId]', () => {
     expect(body.risks).toHaveLength(1)
     expect(body.linkedLocations).toHaveLength(1)
     expect(body.linkedLocations[0].id).toBe('loc-1')
+    expect(body.totalLogCount).toBe(0)
+  })
+
+  it('ログが6件以上ある場合プレビューは5件に制限される', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      serviceName: 'Deploy Bot',
+      keyType: 'pat',
+      status: 'active',
+      risks: [],
+      nhiLinks: [],
+    })
+    const logs = Array.from({ length: 8 }, (_, i) => ({
+      id: `log-${i}`,
+      action: 'substance.update',
+      createdAt: new Date(2024, 0, 8 - i).toISOString(),
+    }))
+    mocks.findMany.mockResolvedValue(logs)
+
+    const res = await GET(
+      makeRequest('http://localhost/api/inventory/substances/sub-1'),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+
+    const body = await res.json()
+    expect(body.logs).toHaveLength(5)
+    expect(body.totalLogCount).toBe(8)
   })
 })
 

@@ -23,6 +23,7 @@ type SubstanceDetailData = {
   risks: RiskItem[]
   linkedLocations: LinkedLocation[]
   logs: AuditLogEntry[]
+  totalLogCount: number
 }
 
 const SEVERITY_ORDER: Record<string, number> = {
@@ -173,6 +174,17 @@ export default function SubstanceDetailPage() {
         <LinkedLocationsSection locations={data.linkedLocations} />
 
         <AuditHistorySection logs={data.logs} />
+
+        {data.totalLogCount > data.logs.length && (
+          <div className="text-center">
+            <NextLink
+              href={`/inventory/substances/${substanceId}/history`}
+              className="text-sm text-blue-600 hover:underline"
+            >
+              もっと見る（全 {data.totalLogCount} 件）
+            </NextLink>
+          </div>
+        )}
       </div>
 
       {showDeleteDialog && (

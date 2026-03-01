@@ -14,13 +14,13 @@ import { withAuth } from '@/lib/api-auth'
 const paramsSchema = z.object({ substanceId: z.string().min(1) })
 
 const patchSchema = z.object({
-  serviceName: z.string().min(1).optional(),
+  serviceName: z.string().min(1).max(50).optional(),
   keyType: z.string().min(1).optional(),
-  purpose: z.string().optional(),
-  permissions: z.string().optional(),
-  ownerTeamName: z.string().optional(),
+  purpose: z.string().max(500).optional(),
+  permissions: z.string().max(100).optional(),
+  ownerTeamName: z.string().max(100).optional(),
   sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-  rotationPeriodDays: z.number().int().positive().optional(),
+  rotationPeriodDays: z.number().int().positive().max(1000).optional(),
 })
 
 export const GET = withAuth(async (_req, ctx, { organizationId }) => {
@@ -63,7 +63,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       lastSeenAt: link.location.lastSeenAt,
     }))
 
-  const logs = await db.query.auditLogs.findMany({
+  const allLogs = await db.query.auditLogs.findMany({
     where: and(
       eq(auditLogs.organizationId, organizationId),
       eq(auditLogs.resourceType, 'identity_substance'),
@@ -71,6 +71,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     ),
     orderBy: [desc(auditLogs.createdAt)],
   })
+
+  const HISTORY_PREVIEW_LIMIT = 5
 
   return NextResponse.json({
     substance: {
@@ -98,7 +100,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       resolvedAt: risk.resolvedAt,
     })),
     linkedLocations,
-    logs,
+    logs: allLogs.slice(0, HISTORY_PREVIEW_LIMIT),
+    totalLogCount: allLogs.length,
   })
 })
 
