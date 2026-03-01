@@ -34,7 +34,7 @@ export function AddLocationDialog({ open, onClose, substanceId, onLinked }: AddL
   // Existing tab state
   const [locations, setLocations] = useState<UnlinkedLocation[]>([])
   const [searchQuery, setSearchQuery] = useState('')
-  const [loadingLocations, setLoadingLocations] = useState(false)
+  const [loadingLocations, setLoadingLocations] = useState(true)
 
   // Manual tab state
   const [identifier, setIdentifier] = useState('')
@@ -61,15 +61,15 @@ export function AddLocationDialog({ open, onClose, substanceId, onLinked }: AddL
     }
   }, [])
 
-  // ダイアログが開いたとき・タブが切り替わったときは即座にフェッチ
+  // ダイアログが開いたときのみフェッチ（タブ切替時は再フェッチしない）
   useEffect(() => {
-    if (open && tab === 'existing') {
+    if (open) {
       isInitialLoad.current = true
       fetchUnlinkedLocations(searchQuery)
     }
     // searchQuery の変更はデバウンスで処理するため依存に含めない
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, tab, fetchUnlinkedLocations])
+  }, [open, fetchUnlinkedLocations])
 
   // searchQuery の変更はデバウンスして fetch（初回ロードはスキップ）
   useEffect(() => {
@@ -97,6 +97,7 @@ export function AddLocationDialog({ open, onClose, substanceId, onLinked }: AddL
     setIntegrationType('github')
     setNote('')
     setIsSubmitting(false)
+    setLoadingLocations(true)
   }
 
   function handleClose() {
@@ -160,7 +161,7 @@ export function AddLocationDialog({ open, onClose, substanceId, onLinked }: AddL
         {/* Tab switcher */}
         <div className="flex border-b">
           <button
-            onClick={() => setTab('existing')}
+            onClick={() => { if (tab !== 'existing') setTab('existing') }}
             className={`flex-1 text-sm py-2.5 text-center transition-colors ${
               tab === 'existing'
                 ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
