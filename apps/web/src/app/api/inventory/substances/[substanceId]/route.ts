@@ -64,16 +64,20 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       lastSeenAt: link.location.lastSeenAt,
     }))
 
-  const allLogs = await db.query.auditLogs.findMany({
+  const HISTORY_PREVIEW_LIMIT = 5
+  // LIMIT+1 件取得し、超過分があれば「もっと見る」を表示する判定に使う
+  const fetchedLogs = await db.query.auditLogs.findMany({
     where: and(
       eq(auditLogs.organizationId, organizationId),
       eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_SUBSTANCE),
       eq(auditLogs.resourceId, substanceId),
     ),
     orderBy: [desc(auditLogs.createdAt)],
+    limit: HISTORY_PREVIEW_LIMIT + 1,
   })
 
-  const HISTORY_PREVIEW_LIMIT = 5
+  const hasMore = fetchedLogs.length > HISTORY_PREVIEW_LIMIT
+  const logs = hasMore ? fetchedLogs.slice(0, HISTORY_PREVIEW_LIMIT) : fetchedLogs
 
   return NextResponse.json({
     substance: {
@@ -101,8 +105,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       resolvedAt: risk.resolvedAt,
     })),
     linkedLocations,
-    logs: allLogs.slice(0, HISTORY_PREVIEW_LIMIT),
-    totalLogCount: allLogs.length,
+    logs,
+    hasMore,
   })
 })
 
