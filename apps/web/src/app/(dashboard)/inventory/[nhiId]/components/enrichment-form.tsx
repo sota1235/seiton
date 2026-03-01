@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
+import { KEY_TYPE_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
 
 export type EnrichmentFormData = {
   serviceName: string
@@ -25,23 +26,6 @@ export type EnrichmentFormProps = {
   onCancel: () => void
   isSubmitting: boolean
 }
-
-const KEY_TYPE_OPTIONS = [
-  { value: 'pat', label: 'PAT' },
-  { value: 'access_key', label: 'アクセスキー' },
-  { value: 'service_account', label: 'サービスアカウント' },
-  { value: 'api_key', label: 'APIキー' },
-  { value: 'deploy_key', label: 'デプロイキー' },
-  { value: 'oauth_token', label: 'OAuthトークン' },
-  { value: 'ssh_key', label: 'SSHキー' },
-]
-
-const SENSITIVITY_OPTIONS = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'critical', label: 'Critical' },
-]
 
 export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentFormProps) {
   const [form, setForm] = useState<EnrichmentFormData>({
