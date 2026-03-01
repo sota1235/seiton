@@ -254,6 +254,60 @@ export async function linkLocationToSubstance(params: LinkLocationToSubstancePar
   })
 }
 
+export type UnlinkLocationFromSubstanceParams = {
+  substanceId: string
+  locationId: string
+  organizationId: string
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+export async function unlinkLocationFromSubstance(params: UnlinkLocationFromSubstanceParams) {
+  // Substance が存在し、同一 org に属すこと
+  const substance = await db.query.identitySubstances.findFirst({
+    where: and(
+      eq(identitySubstances.id, params.substanceId),
+      eq(identitySubstances.organizationId, params.organizationId),
+    ),
+  })
+  if (!substance) {
+    throw new SubstanceServiceError('Substance not found', 'NOT_FOUND')
+  }
+
+  // 該当の nhiLink が存在すること
+  const existingLink = await db.query.nhiLinks.findFirst({
+    where: and(
+      eq(nhiLinks.substanceId, params.substanceId),
+      eq(nhiLinks.locationId, params.locationId),
+    ),
+  })
+  if (!existingLink) {
+    throw new SubstanceServiceError('Link not found', 'NOT_FOUND')
+  }
+
+  await db
+    .delete(nhiLinks)
+    .where(
+      and(
+        eq(nhiLinks.substanceId, params.substanceId),
+        eq(nhiLinks.locationId, params.locationId),
+      ),
+    )
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+    resourceType: RESOURCE_TYPES.NHI_LINK,
+    resourceId: existingLink.id,
+    before: {
+      substanceId: params.substanceId,
+      locationId: params.locationId,
+    },
+  })
+}
+
 export type CreateManualLocationParams = {
   organizationId: string
   identifier: string

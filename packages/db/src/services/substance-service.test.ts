@@ -38,7 +38,7 @@ vi.mock('../schema/risks', () => ({ risks: {} }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
-import { createSubstance, updateSubstance, revokeSubstance, linkLocationToSubstance, createManualLocation, SubstanceServiceError } from './substance-service'
+import { createSubstance, updateSubstance, revokeSubstance, linkLocationToSubstance, unlinkLocationFromSubstance, createManualLocation, SubstanceServiceError } from './substance-service'
 
 describe('createSubstance', () => {
   beforeEach(() => {
@@ -243,6 +243,70 @@ describe('linkLocationToSubstance', () => {
         action: AUDIT_ACTIONS.NHI_LINK_CREATE,
         resourceType: RESOURCE_TYPES.NHI_LINK,
         after: {
+          substanceId: 'sub-1',
+          locationId: 'loc-1',
+        },
+      }),
+    )
+  })
+})
+
+describe('unlinkLocationFromSubstance', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.deleteWhere.mockResolvedValue(undefined)
+    mocks.deleteFn.mockReturnValue({ where: mocks.deleteWhere })
+  })
+
+  it('Substance が見つからない場合 NOT_FOUND エラーを投げる', async () => {
+    mocks.findFirst.mockResolvedValue(undefined)
+
+    await expect(
+      unlinkLocationFromSubstance({
+        substanceId: 'sub-1',
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(SubstanceServiceError)
+  })
+
+  it('nhiLink が見つからない場合 NOT_FOUND エラーを投げる', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'sub-1', organizationId: 'org-1' })
+    mocks.findFirstNhiLinks.mockResolvedValue(undefined)
+
+    await expect(
+      unlinkLocationFromSubstance({
+        substanceId: 'sub-1',
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(SubstanceServiceError)
+  })
+
+  it('nhiLink を削除して audit log を記録する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'sub-1', organizationId: 'org-1' })
+    mocks.findFirstNhiLinks.mockResolvedValue({ id: 'link-1' })
+
+    await unlinkLocationFromSubstance({
+      substanceId: 'sub-1',
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+        resourceType: RESOURCE_TYPES.NHI_LINK,
+        resourceId: 'link-1',
+        before: {
           substanceId: 'sub-1',
           locationId: 'loc-1',
         },

@@ -15,6 +15,7 @@ export const AUDIT_ACTIONS = {
   SUBSTANCE_REVOKE: 'substance.revoke',
   ENRICHMENT_CREATE: 'enrichment.create',
   NHI_LINK_CREATE: 'nhi_link.create',
+  NHI_LINK_DELETE: 'nhi_link.delete',
   RISK_DETECT: 'risk.detect',
   RISK_RESOLVE: 'risk.resolve',
   TEAM_CREATE: 'team.create',
