@@ -7,11 +7,14 @@ import { risks } from './risks'
 import { policies } from './policies'
 import { teams } from './teams'
 import { teamMembers } from './team-members'
+import { substanceAdmins } from './substance-admins'
+import { locationAdmins } from './location-admins'
 import { users } from './users'
 
 export const identityLocationsRelations = relations(identityLocations, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
   risks: many(risks),
+  admins: many(locationAdmins),
   integration: one(integrations, {
     fields: [identityLocations.integrationId],
     references: [integrations.id],
@@ -21,6 +24,7 @@ export const identityLocationsRelations = relations(identityLocations, ({ many, 
 export const identitySubstancesRelations = relations(identitySubstances, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
   risks: many(risks),
+  admins: many(substanceAdmins),
   ownerTeam: one(teams, {
     fields: [identitySubstances.ownerTeamId],
     references: [teams.id],
@@ -74,4 +78,28 @@ export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
 
 export const usersRelations = relations(users, ({ many }) => ({
   teamMembers: many(teamMembers),
+  substanceAdmins: many(substanceAdmins),
+  locationAdmins: many(locationAdmins),
+}))
+
+export const substanceAdminsRelations = relations(substanceAdmins, ({ one }) => ({
+  substance: one(identitySubstances, {
+    fields: [substanceAdmins.substanceId],
+    references: [identitySubstances.id],
+  }),
+  user: one(users, {
+    fields: [substanceAdmins.userId],
+    references: [users.id],
+  }),
+}))
+
+export const locationAdminsRelations = relations(locationAdmins, ({ one }) => ({
+  location: one(identityLocations, {
+    fields: [locationAdmins.locationId],
+    references: [identityLocations.id],
+  }),
+  user: one(users, {
+    fields: [locationAdmins.userId],
+    references: [users.id],
+  }),
 }))

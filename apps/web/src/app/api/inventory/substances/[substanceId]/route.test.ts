@@ -118,6 +118,13 @@ describe('GET /api/inventory/substances/[substanceId]', () => {
           },
         },
       ],
+      admins: [
+        {
+          id: 'admin-1',
+          user: { id: 'user-2', name: 'Admin User', email: 'admin@example.com' },
+          createdAt: '2024-01-01T00:00:00Z',
+        },
+      ],
     })
     mocks.findMany.mockResolvedValue([])
 
@@ -144,6 +151,7 @@ describe('GET /api/inventory/substances/[substanceId]', () => {
       status: 'active',
       risks: [],
       nhiLinks: [],
+      admins: [],
     })
     // limit: 6 で取得されるので、6件返すと hasMore=true
     const logs = Array.from({ length: 6 }, (_, i) => ({

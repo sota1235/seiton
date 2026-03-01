@@ -47,6 +47,11 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           location: true,
         },
       },
+      admins: {
+        with: {
+          user: true,
+        },
+      },
     },
   })
 
@@ -103,6 +108,13 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       policyName: risk.policy?.name ?? null,
       detectedAt: risk.detectedAt,
       resolvedAt: risk.resolvedAt,
+    })),
+    admins: substance.admins.map((admin) => ({
+      id: admin.id,
+      userId: admin.user.id,
+      name: admin.user.name,
+      email: admin.user.email,
+      createdAt: admin.createdAt,
     })),
     linkedLocations,
     logs,

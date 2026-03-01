@@ -13,6 +13,10 @@ import { RelatedLocationsSection } from './components/related-locations-section'
 import { AuditHistorySection } from './components/audit-history-section'
 import { EnrichmentForm } from './components/enrichment-form'
 import { EditableField } from './components/editable-field'
+import { AdminListSection } from '../components/admin-list-section'
+import { AddAdminDialog } from '../components/add-admin-dialog'
+import type { Admin } from '../components/admin-list-section'
+import type { OrganizationUser } from '../components/add-admin-dialog'
 import type { EnrichmentFormData } from './components/enrichment-form'
 import type { SeverityLevel } from '../components/severity-badge'
 import type { LocationInfo } from './components/location-info-section'
@@ -24,6 +28,7 @@ import type { AuditLogEntry } from './components/audit-history-section'
 type DetailData = {
   location: LocationInfo
   substance: SubstanceInfo | null
+  admins: Admin[]
   risks: RiskItem[]
   relatedLocations: RelatedLocation[]
 }
@@ -37,6 +42,10 @@ export default function InventoryDetailPage() {
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
   const [showEnrichForm, setShowEnrichForm] = useState(false)
   const [enrichSubmitting, setEnrichSubmitting] = useState(false)
+  const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
+  const [adminSubmitting, setAdminSubmitting] = useState(false)
+  const [adminRemoving, setAdminRemoving] = useState(false)
+  const [users, setUsers] = useState<OrganizationUser[]>([])
 
   const fetchDetail = useCallback(async () => {
     setLoading(true)
@@ -60,9 +69,21 @@ export default function InventoryDetailPage() {
     }
   }, [nhiId])
 
+  const fetchUsers = useCallback(async () => {
+    try {
+      const res = await fetch('/api/users')
+      if (!res.ok) throw new Error('Failed to fetch users')
+      const usersData = await res.json()
+      setUsers(usersData.users)
+    } catch (err) {
+      console.error(err)
+    }
+  }, [])
+
   useEffect(() => {
     fetchDetail()
-  }, [fetchDetail])
+    fetchUsers()
+  }, [fetchDetail, fetchUsers])
 
   async function handleEnrichSubmit(formData: EnrichmentFormData) {
     setEnrichSubmitting(true)
@@ -90,6 +111,39 @@ export default function InventoryDetailPage() {
       }
     } finally {
       setEnrichSubmitting(false)
+    }
+  }
+
+  async function handleAddAdmin(userId: string) {
+    setAdminSubmitting(true)
+    try {
+      const res = await fetch(`/api/inventory/${nhiId}/admins`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId }),
+      })
+      if (res.ok) {
+        setShowAddAdminDialog(false)
+        await fetchDetail()
+      }
+    } finally {
+      setAdminSubmitting(false)
+    }
+  }
+
+  async function handleRemoveAdmin(userId: string) {
+    setAdminRemoving(true)
+    try {
+      const res = await fetch(`/api/inventory/${nhiId}/admins`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId }),
+      })
+      if (res.ok) {
+        await fetchDetail()
+      }
+    } finally {
+      setAdminRemoving(false)
     }
   }
 
@@ -170,6 +224,13 @@ export default function InventoryDetailPage() {
           />
         )}
 
+        <AdminListSection
+          admins={data.admins}
+          onRemove={handleRemoveAdmin}
+          onAddClick={() => setShowAddAdminDialog(true)}
+          isRemoving={adminRemoving}
+        />
+
         <RisksSection risks={data.risks} />
 
         {data.substance && (
@@ -178,6 +239,15 @@ export default function InventoryDetailPage() {
 
         <AuditHistorySection logs={logs} />
       </div>
+
+      <AddAdminDialog
+        open={showAddAdminDialog}
+        onClose={() => setShowAddAdminDialog(false)}
+        onSubmit={handleAddAdmin}
+        isSubmitting={adminSubmitting}
+        existingAdminIds={data.admins.map((a) => a.userId)}
+        users={users}
+      />
     </div>
   )
 }

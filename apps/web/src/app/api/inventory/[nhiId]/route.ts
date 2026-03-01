@@ -69,6 +69,11 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           substance: true,
         },
       },
+      admins: {
+        with: {
+          user: true,
+        },
+      },
     },
   })
 
@@ -134,6 +139,13 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           enrichmentSource: substance.enrichmentSource,
         }
       : null,
+    admins: location.admins.map((admin) => ({
+      id: admin.id,
+      userId: admin.user.id,
+      name: admin.user.name,
+      email: admin.user.email,
+      createdAt: admin.createdAt,
+    })),
     risks: location.risks.map((risk) => ({
       id: risk.id,
       severity: risk.severity,
