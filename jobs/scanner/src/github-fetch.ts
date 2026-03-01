@@ -3,7 +3,7 @@ import type { App } from '@octokit/app'
 export type DiscoveredSecret = {
   name: string
   path: string
-  locationType: 'github_org_secret' | 'github_repo_secret' | 'github_env_secret'
+  locationType: 'github_org_secret' | 'github_repo_secret' | 'github_env_secret' | 'github_deploy_key'
   rawMetadata: Record<string, unknown>
 }
 
@@ -110,4 +110,32 @@ export async function fetchEnvSecrets(
     }
   }
   return secrets
+}
+
+export async function fetchDeployKeys(
+  octokit: InstallationOctokit,
+  orgName: string,
+  repo: RepoInfo,
+): Promise<DiscoveredSecret[]> {
+  try {
+    const { data } = await octokit.request(
+      'GET /repos/{owner}/{repo}/keys',
+      { owner: orgName, repo: repo.name, per_page: 100 },
+    )
+    return data.map((key) => ({
+      name: key.title,
+      path: `${orgName}/${repo.name}`,
+      locationType: 'github_deploy_key' as const,
+      rawMetadata: {
+        id: key.id,
+        title: key.title,
+        read_only: key.read_only,
+        created_at: key.created_at,
+        verified: key.verified,
+      },
+    }))
+  } catch (err) {
+    console.warn(`[scanner] Failed to fetch deploy keys for ${orgName}/${repo.name}:`, err)
+    return []
+  }
 }

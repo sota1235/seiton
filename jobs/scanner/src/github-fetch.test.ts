@@ -3,6 +3,7 @@ import {
   fetchOrgSecrets,
   fetchRepoSecrets,
   fetchEnvSecrets,
+  fetchDeployKeys,
   type InstallationOctokit,
 } from './github-fetch'
 
@@ -117,5 +118,41 @@ describe('fetchEnvSecrets', () => {
 
     expect(result).toHaveLength(1)
     expect(result[0]?.name).toBe('PROD_SECRET')
+  })
+})
+
+describe('fetchDeployKeys', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('deploy key を DiscoveredSecret 形式に変換して返す', async () => {
+    requestMock.mockResolvedValueOnce({
+      data: [
+        { id: 101, title: 'CI Deploy Key', read_only: true, created_at: '2024-01-01', verified: true },
+      ],
+    })
+
+    const repo = { name: 'my-repo', full_name: 'my-org/my-repo' }
+    const result = await fetchDeployKeys(makeMockOctokit(), 'my-org', repo)
+
+    expect(result).toHaveLength(1)
+    expect(result[0]).toMatchObject({
+      name: 'CI Deploy Key',
+      path: 'my-org/my-repo',
+      locationType: 'github_deploy_key',
+      rawMetadata: expect.objectContaining({
+        id: 101,
+        title: 'CI Deploy Key',
+        read_only: true,
+        created_at: '2024-01-01',
+        verified: true,
+      }),
+    })
+  })
+
+  it('API エラー時は空配列を返す', async () => {
+    requestMock.mockRejectedValueOnce(new Error('404 Not Found'))
+
+    const result = await fetchDeployKeys(makeMockOctokit(), 'my-org', { name: 'r', full_name: 'o/r' })
+    expect(result).toEqual([])
   })
 })
