@@ -1,7 +1,7 @@
 'use client'
 
 import NextLink from 'next/link'
-import { Plus } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 
 const INTEGRATION_LABELS: Record<string, string> = {
   github: 'GitHub',
@@ -21,6 +21,7 @@ export type LinkedLocation = {
 export type LinkedLocationsSectionProps = {
   locations: LinkedLocation[]
   onAddLocation?: () => void
+  onUnlink?: (locationId: string) => void
 }
 
 function formatDate(dateStr: string): string {
@@ -31,7 +32,7 @@ function formatDate(dateStr: string): string {
   })
 }
 
-export function LinkedLocationsSection({ locations, onAddLocation }: LinkedLocationsSectionProps) {
+export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: LinkedLocationsSectionProps) {
   return (
     <section className="border rounded-lg p-5 bg-white">
       <div className="flex items-center justify-between mb-4">
@@ -72,7 +73,18 @@ export function LinkedLocationsSection({ locations, onAddLocation }: LinkedLocat
                 </NextLink>
                 <span className="text-xs text-gray-400 font-mono truncate max-w-xs">{loc.path}</span>
               </div>
-              <span className="text-xs text-gray-400 shrink-0">{formatDate(loc.lastSeenAt)}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs text-gray-400">{formatDate(loc.lastSeenAt)}</span>
+                {onUnlink && (
+                  <button
+                    onClick={() => onUnlink(loc.id)}
+                    className="text-gray-400 hover:text-red-500 transition-colors"
+                    title="紐付けを解除"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>

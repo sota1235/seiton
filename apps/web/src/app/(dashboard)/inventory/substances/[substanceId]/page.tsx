@@ -10,6 +10,7 @@ import { RisksSection } from '../../[nhiId]/components/risks-section'
 import { LinkedLocationsSection } from './components/linked-locations-section'
 import { AuditHistorySection } from '../../[nhiId]/components/audit-history-section'
 import { DeleteConfirmDialog } from './components/delete-confirm-dialog'
+import { UnlinkConfirmDialog } from './components/unlink-confirm-dialog'
 import { AddLocationDialog } from './components/add-location-dialog'
 import { SubstanceEditForm } from './components/substance-edit-form'
 import type { SubstanceInfo } from '../../[nhiId]/components/substance-info-section'
@@ -46,9 +47,10 @@ export default function SubstanceDetailPage() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [showAddLocationDialog, setShowAddLocationDialog] = useState(false)
+  const [unlinkTarget, setUnlinkTarget] = useState<{ id: string; identifier: string } | null>(null)
+  const [isUnlinking, setIsUnlinking] = useState(false)
 
   const fetchDetail = useCallback(async () => {
-    setLoading(true)
     try {
       const res = await fetch(`/api/inventory/substances/${substanceId}`)
       if (!res.ok) throw new Error('Failed to fetch detail')
@@ -89,6 +91,33 @@ export default function SubstanceDetailPage() {
       }
     } finally {
       setEditSubmitting(false)
+    }
+  }
+
+  function handleUnlinkRequest(locationId: string) {
+    const location = data?.linkedLocations.find((loc) => loc.id === locationId)
+    if (location) {
+      setUnlinkTarget({ id: location.id, identifier: location.identifier })
+    }
+  }
+
+  async function handleUnlinkConfirm() {
+    if (!unlinkTarget) return
+    setIsUnlinking(true)
+    try {
+      const res = await fetch(`/api/inventory/substances/${substanceId}/links`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locationId: unlinkTarget.id }),
+      })
+      if (res.ok) {
+        setUnlinkTarget(null)
+        await fetchDetail()
+      }
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setIsUnlinking(false)
     }
   }
 
@@ -176,6 +205,7 @@ export default function SubstanceDetailPage() {
         <LinkedLocationsSection
           locations={data.linkedLocations}
           onAddLocation={() => setShowAddLocationDialog(true)}
+          onUnlink={handleUnlinkRequest}
         />
 
         <AuditHistorySection logs={data.logs} />
@@ -198,6 +228,15 @@ export default function SubstanceDetailPage() {
         substanceId={substanceId}
         onLinked={() => fetchDetail()}
       />
+
+      {unlinkTarget && (
+        <UnlinkConfirmDialog
+          locationIdentifier={unlinkTarget.identifier}
+          isUnlinking={isUnlinking}
+          onConfirm={handleUnlinkConfirm}
+          onCancel={() => setUnlinkTarget(null)}
+        />
+      )}
 
       {showDeleteDialog && (
         <DeleteConfirmDialog
