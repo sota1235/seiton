@@ -17,8 +17,8 @@ export { RESOURCE_TYPES, AUDIT_ACTIONS } from './audit-log-constants'
 export type { ResourceType, AuditAction } from './audit-log-constants'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
-export { createSubstance, updateSubstance, revokeSubstance, SubstanceServiceError } from './services/substance-service'
-export type { CreateSubstanceParams, UpdateSubstanceParams, RevokeSubstanceParams } from './services/substance-service'
+export { createSubstance, updateSubstance, revokeSubstance, linkLocationToSubstance, createManualLocation, SubstanceServiceError } from './services/substance-service'
+export type { CreateSubstanceParams, UpdateSubstanceParams, RevokeSubstanceParams, LinkLocationToSubstanceParams, CreateManualLocationParams } from './services/substance-service'
 export {
   createTeam,
   updateTeam,

@@ -12,6 +12,7 @@ export const identityLocations = pgTable('identity_locations', {
   path: text('path').notNull(),
   rawMetadata: jsonb('raw_metadata'),
   setterEmail: text('setter_email'),
+  note: text('note'),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   firstDetectedAt: timestamp('first_detected_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
