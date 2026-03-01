@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db'
 import { AuditHistorySection } from './audit-history-section'
 import type { AuditLogEntry } from './audit-history-section'
 
@@ -25,8 +26,8 @@ const sampleLogs: AuditLogEntry[] = [
     id: 'log-1',
     actorType: 'user',
     actorId: 'user-1',
-    action: 'substance.update',
-    resourceType: 'identity_substance',
+    action: AUDIT_ACTIONS.SUBSTANCE_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
     resourceId: 'sub-1',
     before: { purpose: '旧用途' },
     after: { purpose: 'CI/CD デプロイ用' },
@@ -36,8 +37,8 @@ const sampleLogs: AuditLogEntry[] = [
     id: 'log-2',
     actorType: 'user',
     actorId: 'user-1',
-    action: 'enrichment.create',
-    resourceType: 'identity_substance',
+    action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
     resourceId: 'sub-1',
     before: null,
     after: { serviceName: 'Deploy Bot', keyType: 'pat', linkedLocationCount: 3 },
@@ -47,8 +48,8 @@ const sampleLogs: AuditLogEntry[] = [
     id: 'log-3',
     actorType: 'system',
     actorId: null,
-    action: 'risk.detect',
-    resourceType: 'identity_location',
+    action: AUDIT_ACTIONS.RISK_DETECT,
+    resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
     resourceId: 'loc-1',
     before: null,
     after: { severity: 'high', policyName: '過剰権限' },

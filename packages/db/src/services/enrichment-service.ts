@@ -6,6 +6,7 @@ import { identitySubstances } from '../schema/identity-substances'
 import { nhiLinks } from '../schema/nhi-links'
 import { inboxItems } from '../schema/inbox-items'
 import { createAuditLog } from '../audit-log-helper'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 export type EnrichmentParams = {
   locationId: string
@@ -125,8 +126,8 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
     organizationId,
     actorType,
     actorId,
-    action: 'enrichment.create',
-    resourceType: 'identity_substance',
+    action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
     resourceId: substanceId,
     after: {
       serviceName: enrichment.serviceName,
