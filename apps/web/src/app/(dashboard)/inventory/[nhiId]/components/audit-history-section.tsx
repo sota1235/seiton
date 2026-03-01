@@ -1,5 +1,6 @@
 'use client'
 
+import { AUDIT_ACTIONS } from '@seiton/db'
 import { Clock } from 'lucide-react'
 
 export type AuditLogEntry = {
@@ -19,11 +20,13 @@ export type AuditHistorySectionProps = {
 }
 
 const ACTION_LABELS: Record<string, string> = {
-  'enrichment.create': 'Substance を登録',
-  'substance.update': 'Substance を更新',
-  'nhi_link.create': 'Location を紐付け',
-  'risk.detect': 'リスクを検出',
-  'risk.resolve': 'リスクを解決',
+  [AUDIT_ACTIONS.SUBSTANCE_CREATE]: 'Substance を作成',
+  [AUDIT_ACTIONS.ENRICHMENT_CREATE]: 'Substance を登録',
+  [AUDIT_ACTIONS.SUBSTANCE_UPDATE]: 'Substance を更新',
+  [AUDIT_ACTIONS.SUBSTANCE_REVOKE]: 'Substance を無効化',
+  [AUDIT_ACTIONS.NHI_LINK_CREATE]: 'Location を紐付け',
+  [AUDIT_ACTIONS.RISK_DETECT]: 'リスクを検出',
+  [AUDIT_ACTIONS.RISK_RESOLVE]: 'リスクを解決',
 }
 
 const ACTOR_TYPE_LABELS: Record<string, string> = {

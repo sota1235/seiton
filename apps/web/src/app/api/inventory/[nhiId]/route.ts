@@ -9,6 +9,8 @@ import {
   createAuditLog,
   performEnrichment,
   EnrichmentError,
+  AUDIT_ACTIONS,
+  RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
@@ -237,8 +239,8 @@ export const PATCH = withAuth(async (req, ctx, { organizationId, userId }) => {
     organizationId,
     actorType: 'user',
     actorId: userId,
-    action: 'substance.update',
-    resourceType: 'identity_substance',
+    action: AUDIT_ACTIONS.SUBSTANCE_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
     resourceId: existingSubstance.id,
     before,
     after,
