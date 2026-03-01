@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { and, eq, or, desc } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations, auditLogs, nhiLinks } from '@seiton/db'
+import { db, identityLocations, auditLogs, nhiLinks, RESOURCE_TYPES } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
 const paramsSchema = z.object({ nhiId: z.string().min(1) })
@@ -33,12 +33,12 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
   // locationId または substanceId で audit_logs を検索
   const resourceConditions = [
     and(
-      eq(auditLogs.resourceType, 'identity_location'),
+      eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_LOCATION),
       eq(auditLogs.resourceId, nhiId),
     ),
     ...substanceIds.map((sid) =>
       and(
-        eq(auditLogs.resourceType, 'identity_substance'),
+        eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_SUBSTANCE),
         eq(auditLogs.resourceId, sid),
       ),
     ),

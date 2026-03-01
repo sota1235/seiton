@@ -13,6 +13,8 @@ export * from './schema/index'
 export { syncGitHubIntegration } from './sync-github-integration'
 export { createAuditLog } from './audit-log-helper'
 export type { CreateAuditLogParams } from './audit-log-helper'
+export { RESOURCE_TYPES, AUDIT_ACTIONS } from './audit-log-constants'
+export type { ResourceType, AuditAction } from './audit-log-constants'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
 export {
