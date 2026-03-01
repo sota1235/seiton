@@ -2,9 +2,9 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { addSubstanceAdmin, removeSubstanceAdmin, AdminServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { userIdSchema } from '@/lib/schemas'
+import { idSchema, userIdSchema } from '@/lib/schemas'
 
-const paramsSchema = z.object({ substanceId: z.string().min(1) })
+const paramsSchema = z.object({ substanceId: idSchema })
 
 const addAdminSchema = z.object({
   userId: userIdSchema,

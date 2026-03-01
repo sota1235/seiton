@@ -1,11 +1,11 @@
-import { pgTable, text, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, varchar, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { identityLocations } from './identity-locations'
 import { users } from './users'
 
 export const locationAdmins = pgTable('location_admins', {
-  id: text('id').primaryKey(),
-  locationId: text('location_id').notNull().references(() => identityLocations.id),
-  userId: text('user_id').notNull().references(() => users.id),
+  id: varchar('id', { length: 36 }).primaryKey(),
+  locationId: varchar('location_id', { length: 36 }).notNull().references(() => identityLocations.id),
+  userId: varchar('user_id', { length: 36 }).notNull().references(() => users.id),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   locationIdx: index('idx_location_admins_location').on(table.locationId),

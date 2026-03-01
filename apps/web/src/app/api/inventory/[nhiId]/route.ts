@@ -13,33 +13,44 @@ import {
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import {
+  idSchema,
+  serviceNameSchema,
+  keyTypeSchema,
+  purposeSchema,
+  permissionsSchema,
+  ownerTeamNameSchema,
+  sensitivityLevelSchema,
+  rotationPeriodDaysSchema,
+  identifierHintSchema,
+} from '@/lib/schemas'
 
-const paramsSchema = z.object({ nhiId: z.string().min(1) })
+const paramsSchema = z.object({ nhiId: idSchema })
 
 const enrichmentSchema = z.object({
   enrichment: z.object({
-    serviceName: z.string().min(1).max(50),
-    keyType: z.string().min(1),
-    purpose: z.string().max(500).optional(),
-    permissions: z.string().max(100).optional(),
-    ownerTeamName: z.string().max(100).optional(),
-    ownerTeamId: z.string().optional(),
-    sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-    rotationPeriodDays: z.number().int().positive().max(1000).optional(),
-    identifierHint: z.string().optional(),
+    serviceName: serviceNameSchema,
+    keyType: keyTypeSchema,
+    purpose: purposeSchema.optional(),
+    permissions: permissionsSchema.optional(),
+    ownerTeamName: ownerTeamNameSchema.optional(),
+    ownerTeamId: idSchema.optional(),
+    sensitivityLevel: sensitivityLevelSchema.optional(),
+    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
+    identifierHint: identifierHintSchema.optional(),
   }),
 })
 
 const metadataSchema = z.object({
   metadata: z.object({
-    serviceName: z.string().min(1).max(50).optional(),
-    keyType: z.string().min(1).optional(),
-    purpose: z.string().max(500).optional(),
-    permissions: z.string().max(100).optional(),
-    ownerTeamName: z.string().max(100).optional(),
-    ownerTeamId: z.string().nullable().optional(),
-    sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-    rotationPeriodDays: z.number().int().positive().max(1000).optional(),
+    serviceName: serviceNameSchema.optional(),
+    keyType: keyTypeSchema.optional(),
+    purpose: purposeSchema.optional(),
+    permissions: permissionsSchema.optional(),
+    ownerTeamName: ownerTeamNameSchema.optional(),
+    ownerTeamId: idSchema.nullable().optional(),
+    sensitivityLevel: sensitivityLevelSchema.optional(),
+    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
   }),
 })
 

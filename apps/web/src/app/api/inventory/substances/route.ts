@@ -3,24 +3,34 @@ import { and, eq, like, desc, asc, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identitySubstances, createSubstance } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import {
+  serviceNameSchema,
+  keyTypeSchema,
+  purposeSchema,
+  permissionsSchema,
+  ownerTeamNameSchema,
+  sensitivityLevelSchema,
+  rotationPeriodDaysSchema,
+  identifierHintSchema,
+} from '@/lib/schemas'
 
 const querySchema = z.object({
-  search: z.string().optional(),
-  riskLevel: z.string().optional(),
+  search: z.string().max(200).optional(),
+  riskLevel: z.string().max(50).optional(),
   status: z.enum(['active', 'revoked', 'all']).optional(),
   sort: z.enum(['serviceName', 'createdAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
 })
 
 const postSchema = z.object({
-  serviceName: z.string().min(1).max(50),
-  keyType: z.string().min(1),
-  purpose: z.string().max(500).optional(),
-  permissions: z.string().max(100).optional(),
-  ownerTeamName: z.string().max(100).optional(),
-  sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-  rotationPeriodDays: z.number().int().positive().max(1000).optional(),
-  identifierHint: z.string().optional(),
+  serviceName: serviceNameSchema,
+  keyType: keyTypeSchema,
+  purpose: purposeSchema.optional(),
+  permissions: permissionsSchema.optional(),
+  ownerTeamName: ownerTeamNameSchema.optional(),
+  sensitivityLevel: sensitivityLevelSchema.optional(),
+  rotationPeriodDays: rotationPeriodDaysSchema.optional(),
+  identifierHint: identifierHintSchema.optional(),
 })
 
 const SEVERITY_ORDER: Record<string, number> = {

@@ -2,9 +2,9 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { addTeamMember, removeTeamMember, TeamServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { userIdSchema } from '@/lib/schemas'
+import { idSchema, userIdSchema } from '@/lib/schemas'
 
-const paramsSchema = z.object({ teamId: z.string().min(1) })
+const paramsSchema = z.object({ teamId: idSchema })
 
 const addMemberSchema = z.object({
   userId: userIdSchema,
