@@ -20,7 +20,7 @@ export function UnlinkConfirmDialog({
       <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
       <div className="relative bg-white rounded-lg shadow-lg p-6 max-w-md w-full mx-4">
         <h3 className="text-lg font-semibold text-gray-900 mb-2">紐付けを解除しますか？</h3>
-        <p className="text-sm text-gray-600 mb-6">
+        <p className="text-sm text-gray-600 mb-6 break-all">
           <span className="font-medium">{locationIdentifier}</span> との紐付けを解除します。
         </p>
         <div className="flex items-center gap-2 justify-end">
