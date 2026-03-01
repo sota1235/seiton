@@ -1,8 +1,5 @@
 'use client'
 
-import { SeverityBadge } from '../../../components/severity-badge'
-import type { SeverityLevel } from '../../../components/severity-badge'
-
 const KEY_TYPE_LABELS: Record<string, string> = {
   pat: 'PAT',
   access_key: 'アクセスキー',
@@ -27,7 +24,6 @@ export type SubstanceDetailHeaderProps = {
   serviceName: string
   keyType: string
   status: string
-  highestRiskSeverity: SeverityLevel | null
   onEdit: () => void
   onDelete: () => void
 }
@@ -36,7 +32,6 @@ export function SubstanceDetailHeader({
   serviceName,
   keyType,
   status,
-  highestRiskSeverity,
   onEdit,
   onDelete,
 }: SubstanceDetailHeaderProps) {
@@ -52,7 +47,6 @@ export function SubstanceDetailHeader({
         >
           {STATUS_LABELS[status] ?? status}
         </span>
-        <SeverityBadge severity={highestRiskSeverity} />
       </div>
       <div className="flex items-center gap-2">
         <button

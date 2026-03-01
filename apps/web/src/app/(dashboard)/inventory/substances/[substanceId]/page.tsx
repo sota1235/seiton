@@ -17,7 +17,6 @@ import type { SubstanceInfo } from '../../[nhiId]/components/substance-info-sect
 import type { RiskItem } from '../../[nhiId]/components/risks-section'
 import type { LinkedLocation } from './components/linked-locations-section'
 import type { AuditLogEntry } from '../../[nhiId]/components/audit-history-section'
-import type { SeverityLevel } from '../../components/severity-badge'
 import type { SubstanceEditFormData } from './components/substance-edit-form'
 
 type SubstanceDetailData = {
@@ -26,13 +25,6 @@ type SubstanceDetailData = {
   linkedLocations: LinkedLocation[]
   logs: AuditLogEntry[]
   hasMore: boolean
-}
-
-const SEVERITY_ORDER: Record<string, number> = {
-  critical: 4,
-  high: 3,
-  medium: 2,
-  low: 1,
 }
 
 export default function SubstanceDetailPage() {
@@ -157,11 +149,6 @@ export default function SubstanceDetailPage() {
     )
   }
 
-  const highestRisk = data.risks.reduce<string | null>((max, risk) => {
-    if (!max) return risk.severity
-    return (SEVERITY_ORDER[risk.severity] ?? 0) > (SEVERITY_ORDER[max] ?? 0) ? risk.severity : max
-  }, null)
-
   const editInitialData: SubstanceEditFormData = {
     serviceName: data.substance.serviceName,
     keyType: data.substance.keyType,
@@ -183,7 +170,6 @@ export default function SubstanceDetailPage() {
         serviceName={data.substance.serviceName}
         keyType={data.substance.keyType}
         status={data.substance.status}
-        highestRiskSeverity={highestRisk as SeverityLevel | null}
         onEdit={() => setShowEditForm(!showEditForm)}
         onDelete={() => setShowDeleteDialog(true)}
       />
