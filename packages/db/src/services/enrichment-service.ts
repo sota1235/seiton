@@ -17,6 +17,7 @@ export type EnrichmentParams = {
     purpose?: string
     permissions?: string
     ownerTeamName?: string
+    ownerTeamId?: string
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     rotationPeriodDays?: number
     identifierHint?: string
@@ -66,6 +67,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       purpose: enrichment.purpose ?? null,
       permissions: enrichment.permissions ?? null,
       ownerTeamName: enrichment.ownerTeamName ?? null,
+      ownerTeamId: enrichment.ownerTeamId ?? null,
       sensitivityLevel: enrichment.sensitivityLevel ?? 'medium',
       rotationPeriodDays: enrichment.rotationPeriodDays ?? null,
       identifierHint: enrichment.identifierHint ?? null,

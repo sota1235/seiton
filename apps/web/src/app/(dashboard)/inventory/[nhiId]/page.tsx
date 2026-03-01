@@ -73,6 +73,7 @@ export default function InventoryDetailPage() {
       }
       if (formData.purpose) body.purpose = formData.purpose
       if (formData.permissions) body.permissions = formData.permissions
+      if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
       if (formData.ownerTeamName) body.ownerTeamName = formData.ownerTeamName
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
       if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
