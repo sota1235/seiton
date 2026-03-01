@@ -1,11 +1,13 @@
 'use client'
 
 import NextLink from 'next/link'
+import { Plus } from 'lucide-react'
 
 const INTEGRATION_LABELS: Record<string, string> = {
   github: 'GitHub',
   aws: 'AWS',
   gcp: 'GCP',
+  other: 'Other',
 }
 
 export type LinkedLocation = {
@@ -18,6 +20,7 @@ export type LinkedLocation = {
 
 export type LinkedLocationsSectionProps = {
   locations: LinkedLocation[]
+  onAddLocation?: () => void
 }
 
 function formatDate(dateStr: string): string {
@@ -28,15 +31,26 @@ function formatDate(dateStr: string): string {
   })
 }
 
-export function LinkedLocationsSection({ locations }: LinkedLocationsSectionProps) {
+export function LinkedLocationsSection({ locations, onAddLocation }: LinkedLocationsSectionProps) {
   return (
     <section className="border rounded-lg p-5 bg-white">
-      <h3 className="text-sm font-semibold text-gray-900 mb-4">
-        紐付けされた Location
-        {locations.length > 0 && (
-          <span className="ml-1.5 text-xs text-gray-400 font-normal">({locations.length})</span>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-sm font-semibold text-gray-900">
+          紐付けされた Location
+          {locations.length > 0 && (
+            <span className="ml-1.5 text-xs text-gray-400 font-normal">({locations.length})</span>
+          )}
+        </h3>
+        {onAddLocation && (
+          <button
+            onClick={onAddLocation}
+            className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Location を追加
+          </button>
         )}
-      </h3>
+      </div>
       {locations.length === 0 ? (
         <p className="text-sm text-gray-500">紐付けされた Location はありません。</p>
       ) : (

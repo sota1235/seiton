@@ -10,6 +10,7 @@ import { RisksSection } from '../../[nhiId]/components/risks-section'
 import { LinkedLocationsSection } from './components/linked-locations-section'
 import { AuditHistorySection } from '../../[nhiId]/components/audit-history-section'
 import { DeleteConfirmDialog } from './components/delete-confirm-dialog'
+import { AddLocationDialog } from './components/add-location-dialog'
 import { SubstanceEditForm } from './components/substance-edit-form'
 import type { SubstanceInfo } from '../../[nhiId]/components/substance-info-section'
 import type { RiskItem } from '../../[nhiId]/components/risks-section'
@@ -44,6 +45,7 @@ export default function SubstanceDetailPage() {
   const [editSubmitting, setEditSubmitting] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [showAddLocationDialog, setShowAddLocationDialog] = useState(false)
 
   const fetchDetail = useCallback(async () => {
     setLoading(true)
@@ -171,7 +173,10 @@ export default function SubstanceDetailPage() {
 
         <RisksSection risks={data.risks} />
 
-        <LinkedLocationsSection locations={data.linkedLocations} />
+        <LinkedLocationsSection
+          locations={data.linkedLocations}
+          onAddLocation={() => setShowAddLocationDialog(true)}
+        />
 
         <AuditHistorySection logs={data.logs} />
 
@@ -186,6 +191,13 @@ export default function SubstanceDetailPage() {
           </div>
         )}
       </div>
+
+      <AddLocationDialog
+        open={showAddLocationDialog}
+        onClose={() => setShowAddLocationDialog(false)}
+        substanceId={substanceId}
+        onLinked={() => fetchDetail()}
+      />
 
       {showDeleteDialog && (
         <DeleteConfirmDialog
