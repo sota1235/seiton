@@ -149,6 +149,27 @@ describe('fetchDeployKeys', () => {
     })
   })
 
+  it('複数ページにまたがる deploy key を全件取得する', async () => {
+    const page1 = Array.from({ length: 100 }, (_, i) => ({
+      id: i, title: `key-${i}`, read_only: true, created_at: '2024-01-01', verified: true,
+    }))
+    const page2 = [
+      { id: 100, title: 'key-100', read_only: false, created_at: '2024-02-01', verified: true },
+    ]
+
+    requestMock
+      .mockResolvedValueOnce({ data: page1 })
+      .mockResolvedValueOnce({ data: page2 })
+
+    const repo = { name: 'my-repo', full_name: 'my-org/my-repo' }
+    const result = await fetchDeployKeys(makeMockOctokit(), 'my-org', repo)
+
+    expect(result).toHaveLength(101)
+    expect(result[0]?.name).toBe('key-0')
+    expect(result[100]?.name).toBe('key-100')
+    expect(requestMock).toHaveBeenCalledTimes(2)
+  })
+
   it('API エラー時は空配列を返す', async () => {
     requestMock.mockRejectedValueOnce(new Error('404 Not Found'))
 

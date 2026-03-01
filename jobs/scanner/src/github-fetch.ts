@@ -118,22 +118,35 @@ export async function fetchDeployKeys(
   repo: RepoInfo,
 ): Promise<DiscoveredSecret[]> {
   try {
-    const { data } = await octokit.request(
-      'GET /repos/{owner}/{repo}/keys',
-      { owner: orgName, repo: repo.name, per_page: 100 },
-    )
-    return data.map((key) => ({
-      name: key.title,
-      path: `${orgName}/${repo.name}`,
-      locationType: 'github_deploy_key' as const,
-      rawMetadata: {
-        id: key.id,
-        title: key.title,
-        read_only: key.read_only,
-        created_at: key.created_at,
-        verified: key.verified,
-      },
-    }))
+    const results: DiscoveredSecret[] = []
+    let page = 1
+
+    while (true) {
+      const { data } = await octokit.request(
+        'GET /repos/{owner}/{repo}/keys',
+        { owner: orgName, repo: repo.name, per_page: 100, page },
+      )
+
+      for (const key of data) {
+        results.push({
+          name: key.title,
+          path: `${orgName}/${repo.name}`,
+          locationType: 'github_deploy_key' as const,
+          rawMetadata: {
+            id: key.id,
+            title: key.title,
+            read_only: key.read_only,
+            created_at: key.created_at,
+            verified: key.verified,
+          },
+        })
+      }
+
+      if (data.length < 100) break
+      page++
+    }
+
+    return results
   } catch (err) {
     console.warn(`[scanner] Failed to fetch deploy keys for ${orgName}/${repo.name}:`, err)
     return []
