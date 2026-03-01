@@ -1,4 +1,8 @@
-import { App, ExpressReceiver } from '@slack/bolt'
+// Node.js v24 ESM: CJS named exports not detected via static import
+// Default import resolves to module.exports at runtime
+import bolt from '@slack/bolt'
+type SlackBolt = typeof import('@slack/bolt')
+const { App, ExpressReceiver } = bolt as unknown as SlackBolt
 import { config } from './config'
 import { WebApiClient } from './client/web-api'
 import { registerEnrichmentOpenModal } from './handlers/enrichment-open-modal'
