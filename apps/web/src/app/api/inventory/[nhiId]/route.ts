@@ -9,6 +9,8 @@ import {
   createAuditLog,
   performEnrichment,
   EnrichmentError,
+  AUDIT_ACTIONS,
+  RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
@@ -21,6 +23,7 @@ const enrichmentSchema = z.object({
     purpose: z.string().max(500).optional(),
     permissions: z.string().max(100).optional(),
     ownerTeamName: z.string().max(100).optional(),
+    ownerTeamId: z.string().optional(),
     sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
     rotationPeriodDays: z.number().int().positive().max(1000).optional(),
     identifierHint: z.string().optional(),
@@ -34,6 +37,7 @@ const metadataSchema = z.object({
     purpose: z.string().max(500).optional(),
     permissions: z.string().max(100).optional(),
     ownerTeamName: z.string().max(100).optional(),
+    ownerTeamId: z.string().nullable().optional(),
     sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
     rotationPeriodDays: z.number().int().positive().max(1000).optional(),
   }),
@@ -121,6 +125,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           permissions: substance.permissions,
           sensitivityLevel: substance.sensitivityLevel,
           ownerTeamName: substance.ownerTeamName,
+          ownerTeamId: substance.ownerTeamId,
           identifierHint: substance.identifierHint,
           lastRotatedAt: substance.lastRotatedAt,
           rotationPeriodDays: substance.rotationPeriodDays,
@@ -237,8 +242,8 @@ export const PATCH = withAuth(async (req, ctx, { organizationId, userId }) => {
     organizationId,
     actorType: 'user',
     actorId: userId,
-    action: 'substance.update',
-    resourceType: 'identity_substance',
+    action: AUDIT_ACTIONS.SUBSTANCE_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
     resourceId: existingSubstance.id,
     before,
     after,

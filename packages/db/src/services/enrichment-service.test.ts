@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
@@ -113,8 +114,8 @@ describe('performEnrichment', () => {
         organizationId: 'org-1',
         actorType: 'user',
         actorId: 'user-1',
-        action: 'enrichment.create',
-        resourceType: 'identity_substance',
+        action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
+        resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
         resourceId: 'generated-id',
       }),
     )

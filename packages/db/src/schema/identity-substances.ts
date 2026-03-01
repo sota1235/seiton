@@ -1,6 +1,7 @@
 import { pgTable, text, timestamp, integer } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 import { users } from './users'
+import { teams } from './teams'
 
 export const identitySubstances = pgTable('identity_substances', {
   id: text('id').primaryKey(),
@@ -12,6 +13,7 @@ export const identitySubstances = pgTable('identity_substances', {
   sensitivityLevel: text('sensitivity_level').notNull().default('medium'),
   ownerUserId: text('owner_user_id').references(() => users.id),
   ownerTeamName: text('owner_team_name'),
+  ownerTeamId: text('owner_team_id').references(() => teams.id),
   identifierHint: text('identifier_hint'),
   lastRotatedAt: timestamp('last_rotated_at', { withTimezone: true }),
   rotationPeriodDays: integer('rotation_period_days'),

@@ -25,6 +25,9 @@ vi.mock('@seiton/db', () => ({
     resourceId: 'resourceId',
     createdAt: 'createdAt',
   },
+  RESOURCE_TYPES: {
+    IDENTITY_SUBSTANCE: 'identity_substance',
+  },
 }))
 
 import { GET } from './route'

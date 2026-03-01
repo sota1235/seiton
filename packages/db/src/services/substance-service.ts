@@ -5,6 +5,7 @@ import { identitySubstances } from '../schema/identity-substances'
 import { nhiLinks } from '../schema/nhi-links'
 import { risks } from '../schema/risks'
 import { createAuditLog } from '../audit-log-helper'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 export type CreateSubstanceParams = {
   organizationId: string
@@ -80,8 +81,8 @@ export async function createSubstance(params: CreateSubstanceParams) {
     organizationId: params.organizationId,
     actorType: params.actorType,
     actorId: params.actorId,
-    action: 'substance.create',
-    resourceType: 'identity_substance',
+    action: AUDIT_ACTIONS.SUBSTANCE_CREATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
     resourceId: id,
     after: {
       serviceName: params.serviceName,
@@ -129,8 +130,8 @@ export async function updateSubstance(params: UpdateSubstanceParams) {
     organizationId: params.organizationId,
     actorType: params.actorType,
     actorId: params.actorId,
-    action: 'substance.update',
-    resourceType: 'identity_substance',
+    action: AUDIT_ACTIONS.SUBSTANCE_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
     resourceId: params.substanceId,
     before,
     after,
@@ -179,8 +180,8 @@ export async function revokeSubstance(params: RevokeSubstanceParams) {
     organizationId: params.organizationId,
     actorType: params.actorType,
     actorId: params.actorId,
-    action: 'substance.revoke',
-    resourceType: 'identity_substance',
+    action: AUDIT_ACTIONS.SUBSTANCE_REVOKE,
+    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
     resourceId: params.substanceId,
     before: { status: existing.status },
     after: { status: 'revoked' },

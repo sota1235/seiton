@@ -10,6 +10,7 @@ export type SubstanceItem = {
   keyType: string
   purpose: string | null
   ownerTeamName: string | null
+  ownerTeamId: string | null
   sensitivityLevel: string
   lastRotatedAt: string | null
   rotationPeriodDays: number | null

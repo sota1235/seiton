@@ -71,6 +71,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
         },
       },
       risks: true,
+      ownerTeam: true,
     },
   })
 
@@ -90,7 +91,8 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
         serviceName: sub.serviceName,
         keyType: sub.keyType,
         purpose: sub.purpose,
-        ownerTeamName: sub.ownerTeamName,
+        ownerTeamName: sub.ownerTeam?.name ?? sub.ownerTeamName,
+        ownerTeamId: sub.ownerTeamId,
         sensitivityLevel: sub.sensitivityLevel,
         lastRotatedAt: sub.lastRotatedAt,
         rotationPeriodDays: sub.rotationPeriodDays,

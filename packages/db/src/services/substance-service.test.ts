@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
@@ -53,8 +54,8 @@ describe('createSubstance', () => {
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
-        action: 'substance.create',
-        resourceType: 'identity_substance',
+        action: AUDIT_ACTIONS.SUBSTANCE_CREATE,
+        resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
         resourceId: 'generated-id',
       }),
     )
@@ -103,7 +104,7 @@ describe('updateSubstance', () => {
     expect(mocks.update).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'substance.update',
+        action: AUDIT_ACTIONS.SUBSTANCE_UPDATE,
         before: { serviceName: 'Old' },
         after: { serviceName: 'Updated' },
       }),
@@ -154,7 +155,7 @@ describe('revokeSubstance', () => {
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'substance.revoke',
+        action: AUDIT_ACTIONS.SUBSTANCE_REVOKE,
         before: { status: 'active' },
         after: { status: 'revoked' },
       }),

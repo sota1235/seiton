@@ -8,6 +8,7 @@ import {
   updateSubstance,
   revokeSubstance,
   SubstanceServiceError,
+  RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
@@ -66,7 +67,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
   const allLogs = await db.query.auditLogs.findMany({
     where: and(
       eq(auditLogs.organizationId, organizationId),
-      eq(auditLogs.resourceType, 'identity_substance'),
+      eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_SUBSTANCE),
       eq(auditLogs.resourceId, substanceId),
     ),
     orderBy: [desc(auditLogs.createdAt)],

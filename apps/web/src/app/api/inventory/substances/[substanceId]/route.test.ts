@@ -38,6 +38,9 @@ vi.mock('@seiton/db', () => {
     updateSubstance: mocks.updateSubstance,
     revokeSubstance: mocks.revokeSubstance,
     SubstanceServiceError,
+    RESOURCE_TYPES: {
+      IDENTITY_SUBSTANCE: 'identity_substance',
+    },
   }
 })
 
