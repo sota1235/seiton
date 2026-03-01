@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 
 export type EnrichmentFormData = {
@@ -9,9 +9,15 @@ export type EnrichmentFormData = {
   purpose: string
   permissions: string
   ownerTeamName: string
+  ownerTeamId: string
   sensitivityLevel: string
   rotationPeriodDays: string
   identifierHint: string
+}
+
+type TeamOption = {
+  id: string
+  name: string
 }
 
 export type EnrichmentFormProps = {
@@ -44,10 +50,27 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
     purpose: '',
     permissions: '',
     ownerTeamName: '',
+    ownerTeamId: '',
     sensitivityLevel: 'medium',
     rotationPeriodDays: '',
     identifierHint: '',
   })
+  const [teams, setTeams] = useState<TeamOption[]>([])
+
+  useEffect(() => {
+    async function fetchTeams() {
+      try {
+        const res = await fetch('/api/teams')
+        if (res.ok) {
+          const data = await res.json()
+          setTeams(data.items)
+        }
+      } catch {
+        // ignore fetch errors
+      }
+    }
+    fetchTeams()
+  }, [])
 
   function handleChange(field: keyof EnrichmentFormData, value: string) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -114,13 +137,25 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">オーナーチーム</label>
-          <input
-            type="text"
-            value={form.ownerTeamName}
-            onChange={(e) => handleChange('ownerTeamName', e.target.value)}
+          <select
+            value={form.ownerTeamId}
+            onChange={(e) => {
+              const selectedTeam = teams.find((t) => t.id === e.target.value)
+              setForm((f) => ({
+                ...f,
+                ownerTeamId: e.target.value,
+                ownerTeamName: selectedTeam?.name ?? '',
+              }))
+            }}
             className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            placeholder="例: Platform"
-          />
+          >
+            <option value="">選択してください</option>
+            {teams.map((team) => (
+              <option key={team.id} value={team.id}>
+                {team.name}
+              </option>
+            ))}
+          </select>
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">機密レベル</label>

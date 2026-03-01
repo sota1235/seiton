@@ -25,6 +25,7 @@ export type SubstanceInfo = {
   permissions: string | null
   sensitivityLevel: string
   ownerTeamName: string | null
+  ownerTeamId: string | null
   identifierHint: string | null
   lastRotatedAt: string | null
   rotationPeriodDays: number | null

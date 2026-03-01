@@ -1,0 +1,296 @@
+import { and, eq } from 'drizzle-orm'
+import { createId } from '@paralleldrive/cuid2'
+import { db } from '../index'
+import { teams } from '../schema/teams'
+import { teamMembers } from '../schema/team-members'
+import { identitySubstances } from '../schema/identity-substances'
+import { createAuditLog } from '../audit-log-helper'
+
+export class TeamServiceError extends Error {
+  constructor(
+    message: string,
+    public readonly code: 'NOT_FOUND' | 'DUPLICATE_NAME' | 'ALREADY_MEMBER',
+  ) {
+    super(message)
+    this.name = 'TeamServiceError'
+  }
+}
+
+export type CreateTeamParams = {
+  organizationId: string
+  name: string
+  description?: string | null
+  actorType: 'user' | 'system' | 'slack_user'
+  actorId: string | null
+}
+
+export type UpdateTeamParams = {
+  teamId: string
+  organizationId: string
+  updates: {
+    name?: string
+    description?: string | null
+  }
+  actorType: 'user' | 'system' | 'slack_user'
+  actorId: string | null
+}
+
+export type DeleteTeamParams = {
+  teamId: string
+  organizationId: string
+  actorType: 'user' | 'system' | 'slack_user'
+  actorId: string | null
+}
+
+export type AddTeamMemberParams = {
+  teamId: string
+  userId: string
+  organizationId: string
+  actorType: 'user' | 'system' | 'slack_user'
+  actorId: string | null
+}
+
+export type RemoveTeamMemberParams = {
+  teamId: string
+  userId: string
+  organizationId: string
+  actorType: 'user' | 'system' | 'slack_user'
+  actorId: string | null
+}
+
+export async function createTeam(params: CreateTeamParams) {
+  const { organizationId, name, description, actorType, actorId } = params
+
+  // Check for duplicate name within organization
+  const existing = await db.query.teams.findFirst({
+    where: and(
+      eq(teams.organizationId, organizationId),
+      eq(teams.name, name),
+    ),
+  })
+
+  if (existing) {
+    throw new TeamServiceError('同じ名前のチームが既に存在します', 'DUPLICATE_NAME')
+  }
+
+  const teamId = createId()
+  const [newTeam] = await db
+    .insert(teams)
+    .values({
+      id: teamId,
+      organizationId,
+      name,
+      description: description ?? null,
+    })
+    .returning()
+
+  await createAuditLog({
+    organizationId,
+    actorType,
+    actorId,
+    action: 'team.create',
+    resourceType: 'team',
+    resourceId: teamId,
+    after: { name, description: description ?? null },
+  })
+
+  return newTeam!
+}
+
+export async function updateTeam(params: UpdateTeamParams) {
+  const { teamId, organizationId, updates, actorType, actorId } = params
+
+  const existing = await db.query.teams.findFirst({
+    where: and(
+      eq(teams.id, teamId),
+      eq(teams.organizationId, organizationId),
+    ),
+  })
+
+  if (!existing) {
+    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
+  }
+
+  // Check for duplicate name if name is being updated
+  if (updates.name && updates.name !== existing.name) {
+    const duplicate = await db.query.teams.findFirst({
+      where: and(
+        eq(teams.organizationId, organizationId),
+        eq(teams.name, updates.name),
+      ),
+    })
+
+    if (duplicate) {
+      throw new TeamServiceError('同じ名前のチームが既に存在します', 'DUPLICATE_NAME')
+    }
+  }
+
+  const before: Record<string, unknown> = {}
+  const after: Record<string, unknown> = {}
+
+  if (updates.name !== undefined) {
+    before.name = existing.name
+    after.name = updates.name
+  }
+  if (updates.description !== undefined) {
+    before.description = existing.description
+    after.description = updates.description
+  }
+
+  const [updated] = await db
+    .update(teams)
+    .set({
+      ...updates,
+      updatedAt: new Date(),
+    })
+    .where(eq(teams.id, teamId))
+    .returning()
+
+  await createAuditLog({
+    organizationId,
+    actorType,
+    actorId,
+    action: 'team.update',
+    resourceType: 'team',
+    resourceId: teamId,
+    before,
+    after,
+  })
+
+  return updated!
+}
+
+export async function deleteTeam(params: DeleteTeamParams) {
+  const { teamId, organizationId, actorType, actorId } = params
+
+  const existing = await db.query.teams.findFirst({
+    where: and(
+      eq(teams.id, teamId),
+      eq(teams.organizationId, organizationId),
+    ),
+  })
+
+  if (!existing) {
+    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
+  }
+
+  // Clear ownerTeamId on substances that reference this team
+  await db
+    .update(identitySubstances)
+    .set({ ownerTeamId: null, updatedAt: new Date() })
+    .where(eq(identitySubstances.ownerTeamId, teamId))
+
+  // Remove all team members
+  await db
+    .delete(teamMembers)
+    .where(eq(teamMembers.teamId, teamId))
+
+  // Delete the team
+  await db
+    .delete(teams)
+    .where(eq(teams.id, teamId))
+
+  await createAuditLog({
+    organizationId,
+    actorType,
+    actorId,
+    action: 'team.delete',
+    resourceType: 'team',
+    resourceId: teamId,
+    before: { name: existing.name },
+  })
+}
+
+export async function addTeamMember(params: AddTeamMemberParams) {
+  const { teamId, userId, organizationId, actorType, actorId } = params
+
+  const team = await db.query.teams.findFirst({
+    where: and(
+      eq(teams.id, teamId),
+      eq(teams.organizationId, organizationId),
+    ),
+  })
+
+  if (!team) {
+    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
+  }
+
+  // Check if user is already a member
+  const existingMember = await db.query.teamMembers.findFirst({
+    where: and(
+      eq(teamMembers.teamId, teamId),
+      eq(teamMembers.userId, userId),
+    ),
+  })
+
+  if (existingMember) {
+    throw new TeamServiceError('このユーザーは既にチームメンバーです', 'ALREADY_MEMBER')
+  }
+
+  const memberId = createId()
+  const [newMember] = await db
+    .insert(teamMembers)
+    .values({
+      id: memberId,
+      teamId,
+      userId,
+    })
+    .returning()
+
+  await createAuditLog({
+    organizationId,
+    actorType,
+    actorId,
+    action: 'team_member.add',
+    resourceType: 'team',
+    resourceId: teamId,
+    after: { userId },
+  })
+
+  return newMember!
+}
+
+export async function removeTeamMember(params: RemoveTeamMemberParams) {
+  const { teamId, userId, organizationId, actorType, actorId } = params
+
+  const team = await db.query.teams.findFirst({
+    where: and(
+      eq(teams.id, teamId),
+      eq(teams.organizationId, organizationId),
+    ),
+  })
+
+  if (!team) {
+    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
+  }
+
+  const existingMember = await db.query.teamMembers.findFirst({
+    where: and(
+      eq(teamMembers.teamId, teamId),
+      eq(teamMembers.userId, userId),
+    ),
+  })
+
+  if (!existingMember) {
+    throw new TeamServiceError('チームメンバーが見つかりません', 'NOT_FOUND')
+  }
+
+  await db
+    .delete(teamMembers)
+    .where(
+      and(
+        eq(teamMembers.teamId, teamId),
+        eq(teamMembers.userId, userId),
+      ),
+    )
+
+  await createAuditLog({
+    organizationId,
+    actorType,
+    actorId,
+    action: 'team_member.remove',
+    resourceType: 'team',
+    resourceId: teamId,
+    before: { userId },
+  })
+}

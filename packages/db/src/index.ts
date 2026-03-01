@@ -15,3 +15,18 @@ export { createAuditLog } from './audit-log-helper'
 export type { CreateAuditLogParams } from './audit-log-helper'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
+export {
+  createTeam,
+  updateTeam,
+  deleteTeam,
+  addTeamMember,
+  removeTeamMember,
+  TeamServiceError,
+} from './services/team-service'
+export type {
+  CreateTeamParams,
+  UpdateTeamParams,
+  DeleteTeamParams,
+  AddTeamMemberParams,
+  RemoveTeamMemberParams,
+} from './services/team-service'
