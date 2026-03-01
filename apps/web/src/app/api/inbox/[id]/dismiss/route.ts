@@ -3,8 +3,9 @@ import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, inboxItems } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { idSchema } from '@/lib/schemas'
 
-const paramsSchema = z.object({ id: z.string().min(1).max(36) })
+const paramsSchema = z.object({ id: idSchema })
 
 export const POST = withAuth(async (_req, ctx, { organizationId, userId }) => {
   const parsedParams = paramsSchema.safeParse(await ctx.params)

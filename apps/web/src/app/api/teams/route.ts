@@ -3,10 +3,11 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, teams, createTeam, TeamServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { teamNameSchema, teamDescriptionSchema } from '@/lib/schemas'
 
 const createTeamSchema = z.object({
-  name: z.string().min(1).max(50),
-  description: z.string().max(500).optional(),
+  name: teamNameSchema,
+  description: teamDescriptionSchema.optional(),
 })
 
 export const GET = withAuth(async (_req, _ctx, { organizationId }) => {

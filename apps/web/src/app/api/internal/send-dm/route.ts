@@ -3,12 +3,13 @@ import { z } from 'zod'
 import { and, eq, sql } from 'drizzle-orm'
 import { db, inboxItems, identityLocations } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
+import { idSchema, slackUserIdSchema } from '@/lib/schemas'
 import { getSlackClient } from '@/lib/slack'
 import { buildEnrichmentDmBlocks } from '@/lib/slack-messages'
 
 const bodySchema = z.object({
-  inboxItemId: z.string().min(1).max(36),
-  targetSlackUserId: z.string().min(1).max(50),
+  inboxItemId: idSchema,
+  targetSlackUserId: slackUserIdSchema,
 })
 
 export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {

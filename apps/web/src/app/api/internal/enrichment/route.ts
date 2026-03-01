@@ -3,19 +3,31 @@ import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import { db, users, performEnrichment, EnrichmentError } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
+import {
+  idSchema,
+  slackUserIdSchema,
+  serviceNameSchema,
+  keyTypeSchema,
+  purposeSchema,
+  permissionsSchema,
+  ownerTeamNameSchema,
+  sensitivityLevelSchema,
+  rotationPeriodDaysSchema,
+  identifierHintSchema,
+} from '@/lib/schemas'
 
 const bodySchema = z.object({
-  locationId: z.string().min(1).max(36),
-  slackUserId: z.string().min(1).max(50),
+  locationId: idSchema,
+  slackUserId: slackUserIdSchema,
   substance: z.object({
-    serviceName: z.string().min(1).max(200),
-    keyType: z.string().min(1).max(50),
-    purpose: z.string().max(500).optional(),
-    permissions: z.string().max(2000).optional(),
-    ownerTeamName: z.string().max(100).optional(),
-    sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-    rotationPeriodDays: z.number().int().positive().optional(),
-    identifierHint: z.string().max(20).optional(),
+    serviceName: serviceNameSchema,
+    keyType: keyTypeSchema,
+    purpose: purposeSchema.optional(),
+    permissions: permissionsSchema.optional(),
+    ownerTeamName: ownerTeamNameSchema.optional(),
+    sensitivityLevel: sensitivityLevelSchema.optional(),
+    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
+    identifierHint: identifierHintSchema.optional(),
   }),
 })
 
