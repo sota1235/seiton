@@ -46,6 +46,7 @@ import {
   removeTeamMember,
   TeamServiceError,
 } from './team-service'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 const baseActorParams = {
   organizationId: 'org-1',
@@ -75,8 +76,8 @@ describe('createTeam', () => {
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
-        action: 'team.create',
-        resourceType: 'team',
+        action: AUDIT_ACTIONS.TEAM_CREATE,
+        resourceType: RESOURCE_TYPES.TEAM,
         resourceId: 'generated-id',
       }),
     )
@@ -121,8 +122,8 @@ describe('updateTeam', () => {
     expect(result).toEqual({ id: 'team-1', name: 'Updated Team' })
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'team.update',
-        resourceType: 'team',
+        action: AUDIT_ACTIONS.TEAM_UPDATE,
+        resourceType: RESOURCE_TYPES.TEAM,
         resourceId: 'team-1',
       }),
     )
@@ -174,8 +175,8 @@ describe('deleteTeam', () => {
     expect(mocks.deleteFn).toHaveBeenCalledTimes(2)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'team.delete',
-        resourceType: 'team',
+        action: AUDIT_ACTIONS.TEAM_DELETE,
+        resourceType: RESOURCE_TYPES.TEAM,
         resourceId: 'team-1',
         before: { name: 'Dev Team' },
       }),
@@ -213,8 +214,8 @@ describe('addTeamMember', () => {
     expect(result).toEqual({ id: 'generated-id', teamId: 'team-1', userId: 'user-2' })
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'team_member.add',
-        resourceType: 'team',
+        action: AUDIT_ACTIONS.TEAM_MEMBER_ADD,
+        resourceType: RESOURCE_TYPES.TEAM,
         resourceId: 'team-1',
         after: { userId: 'user-2' },
       }),
@@ -263,8 +264,8 @@ describe('removeTeamMember', () => {
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'team_member.remove',
-        resourceType: 'team',
+        action: AUDIT_ACTIONS.TEAM_MEMBER_REMOVE,
+        resourceType: RESOURCE_TYPES.TEAM,
         resourceId: 'team-1',
         before: { userId: 'user-2' },
       }),

@@ -5,6 +5,7 @@ import { teams } from '../schema/teams'
 import { teamMembers } from '../schema/team-members'
 import { identitySubstances } from '../schema/identity-substances'
 import { createAuditLog } from '../audit-log-helper'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 export class TeamServiceError extends Error {
   constructor(
@@ -88,8 +89,8 @@ export async function createTeam(params: CreateTeamParams) {
     organizationId,
     actorType,
     actorId,
-    action: 'team.create',
-    resourceType: 'team',
+    action: AUDIT_ACTIONS.TEAM_CREATE,
+    resourceType: RESOURCE_TYPES.TEAM,
     resourceId: teamId,
     after: { name, description: description ?? null },
   })
@@ -150,8 +151,8 @@ export async function updateTeam(params: UpdateTeamParams) {
     organizationId,
     actorType,
     actorId,
-    action: 'team.update',
-    resourceType: 'team',
+    action: AUDIT_ACTIONS.TEAM_UPDATE,
+    resourceType: RESOURCE_TYPES.TEAM,
     resourceId: teamId,
     before,
     after,
@@ -195,8 +196,8 @@ export async function deleteTeam(params: DeleteTeamParams) {
       organizationId,
       actorType,
       actorId,
-      action: 'team.delete',
-      resourceType: 'team',
+      action: AUDIT_ACTIONS.TEAM_DELETE,
+      resourceType: RESOURCE_TYPES.TEAM,
       resourceId: teamId,
       before: { name: existing.name },
     })
@@ -243,8 +244,8 @@ export async function addTeamMember(params: AddTeamMemberParams) {
     organizationId,
     actorType,
     actorId,
-    action: 'team_member.add',
-    resourceType: 'team',
+    action: AUDIT_ACTIONS.TEAM_MEMBER_ADD,
+    resourceType: RESOURCE_TYPES.TEAM,
     resourceId: teamId,
     after: { userId },
   })
@@ -290,8 +291,8 @@ export async function removeTeamMember(params: RemoveTeamMemberParams) {
     organizationId,
     actorType,
     actorId,
-    action: 'team_member.remove',
-    resourceType: 'team',
+    action: AUDIT_ACTIONS.TEAM_MEMBER_REMOVE,
+    resourceType: RESOURCE_TYPES.TEAM,
     resourceId: teamId,
     before: { userId },
   })
