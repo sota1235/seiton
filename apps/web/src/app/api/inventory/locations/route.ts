@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { and, eq, isNull, like, desc, asc } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations } from '@seiton/db'
+import { db, identityLocations, createManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
 const querySchema = z.object({
@@ -94,4 +94,29 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     })
 
   return NextResponse.json({ items })
+})
+
+const postSchema = z.object({
+  identifier: z.string().min(1).max(500),
+  integrationType: z.enum(['github', 'aws', 'gcp', 'other']),
+  note: z.string().max(1000).optional(),
+})
+
+export const POST = withAuth(async (req, _ctx, { organizationId, userId }) => {
+  const body = await req.json()
+  const parsed = postSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+  }
+
+  const location = await createManualLocation({
+    organizationId,
+    identifier: parsed.data.identifier,
+    integrationType: parsed.data.integrationType,
+    note: parsed.data.note,
+    actorType: 'user',
+    actorId: userId,
+  })
+
+  return NextResponse.json({ location }, { status: 201 })
 })

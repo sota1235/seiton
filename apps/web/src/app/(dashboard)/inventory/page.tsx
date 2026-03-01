@@ -7,6 +7,7 @@ import { InventoryFilters } from './components/inventory-filters'
 import { LocationTable } from './components/location-table'
 import { SubstanceTable } from './components/substance-table'
 import { CreateSubstanceDialog } from './components/create-substance-dialog'
+import { CreateLocationDialog } from './components/create-location-dialog'
 import type { InventoryTab } from './components/inventory-tabs'
 import type { LocationFilters, SubstanceFilters } from './components/inventory-filters'
 import type { LocationItem } from './components/location-table'
@@ -28,6 +29,7 @@ export default function InventoryPage() {
     riskLevel: '',
   })
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
+  const [createLocationDialogOpen, setCreateLocationDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const fetchLocations = useCallback(async () => {
@@ -105,6 +107,32 @@ export default function InventoryPage() {
     }
   }
 
+  async function handleCreateLocation(data: {
+    identifier: string
+    integrationType: string
+    note: string
+  }) {
+    setIsSubmitting(true)
+    try {
+      const res = await fetch('/api/inventory/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: data.identifier,
+          integrationType: data.integrationType,
+          note: data.note || undefined,
+        }),
+      })
+      if (!res.ok) throw new Error('Failed to create location')
+      setCreateLocationDialogOpen(false)
+      fetchLocations()
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   useEffect(() => {
     if (activeTab === 'locations') {
       fetchLocations()
@@ -122,6 +150,15 @@ export default function InventoryPage() {
             スキャンで検出された NHI の一覧
           </p>
         </div>
+        {activeTab === 'locations' && (
+          <button
+            onClick={() => setCreateLocationDialogOpen(true)}
+            className="flex items-center gap-1.5 text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Location を追加
+          </button>
+        )}
         {activeTab === 'substances' && (
           <button
             onClick={() => setCreateDialogOpen(true)}
@@ -163,6 +200,13 @@ export default function InventoryPage() {
         open={createDialogOpen}
         onClose={() => setCreateDialogOpen(false)}
         onSubmit={handleCreateSubstance}
+        isSubmitting={isSubmitting}
+      />
+
+      <CreateLocationDialog
+        open={createLocationDialogOpen}
+        onClose={() => setCreateLocationDialogOpen(false)}
+        onSubmit={handleCreateLocation}
         isSubmitting={isSubmitting}
       />
     </div>

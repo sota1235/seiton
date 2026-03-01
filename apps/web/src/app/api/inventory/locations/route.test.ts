@@ -4,6 +4,7 @@ import { type NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   findMany: vi.fn(),
+  createManualLocation: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -21,14 +22,15 @@ vi.mock('@seiton/db', () => ({
     lastSeenAt: 'lastSeenAt',
     firstDetectedAt: 'firstDetectedAt',
   },
+  createManualLocation: mocks.createManualLocation,
 }))
 
-import { GET } from './route'
+import { GET, POST } from './route'
 
 const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1' } }
 
-function makeRequest(url: string): NextRequest {
-  return new Request(url) as unknown as NextRequest
+function makeRequest(url: string, options?: RequestInit): NextRequest {
+  return new Request(url, options) as unknown as NextRequest
 }
 
 const mockCtx = { params: Promise.resolve({}) }
@@ -173,5 +175,64 @@ describe('GET /api/inventory/locations', () => {
     const body = await res.json()
     expect(body.items).toHaveLength(1)
     expect(body.items[0].id).toBe('loc-2')
+  })
+})
+
+describe('POST /api/inventory/locations', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.auth.mockResolvedValue(AUTHED_SESSION)
+  })
+
+  it('セッションがない場合 401 を返す', async () => {
+    mocks.auth.mockResolvedValue(null)
+
+    const res = await POST(
+      makeRequest('http://localhost/api/inventory/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: 'key-1', integrationType: 'github' }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(401)
+  })
+
+  it('バリデーションエラーで 400 を返す', async () => {
+    const res = await POST(
+      makeRequest('http://localhost/api/inventory/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: '', integrationType: 'invalid' }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('Location を作成して 201 を返す', async () => {
+    const createdLocation = { id: 'loc-new', identifier: 'key-1', integrationType: 'github' }
+    mocks.createManualLocation.mockResolvedValue(createdLocation)
+
+    const res = await POST(
+      makeRequest('http://localhost/api/inventory/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: 'key-1', integrationType: 'github', note: 'テスト' }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(201)
+
+    const body = await res.json()
+    expect(body.location.id).toBe('loc-new')
+    expect(mocks.createManualLocation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        identifier: 'key-1',
+        integrationType: 'github',
+        note: 'テスト',
+      }),
+    )
   })
 })
