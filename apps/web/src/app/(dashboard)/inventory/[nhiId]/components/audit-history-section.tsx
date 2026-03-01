@@ -1,6 +1,6 @@
 'use client'
 
-import { AUDIT_ACTIONS } from '@seiton/db'
+import { AUDIT_ACTIONS } from '@seiton/db/constants'
 import { Clock } from 'lucide-react'
 
 export type AuditLogEntry = {

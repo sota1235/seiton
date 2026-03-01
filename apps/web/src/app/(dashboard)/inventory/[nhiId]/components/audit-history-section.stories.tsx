@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db/constants'
 import { AuditHistorySection } from './audit-history-section'
 import type { AuditLogEntry } from './audit-history-section'
 
