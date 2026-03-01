@@ -34,12 +34,15 @@ vi.mock('@seiton/db', () => {
       resourceType: 'resourceType',
       resourceId: 'resourceId',
       createdAt: 'createdAt',
+      before: 'before',
+      after: 'after',
     },
     updateSubstance: mocks.updateSubstance,
     revokeSubstance: mocks.revokeSubstance,
     SubstanceServiceError,
     RESOURCE_TYPES: {
       IDENTITY_SUBSTANCE: 'identity_substance',
+      NHI_LINK: 'nhi_link',
     },
   }
 })

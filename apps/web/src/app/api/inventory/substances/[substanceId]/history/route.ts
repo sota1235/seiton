@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { and, eq, desc } from 'drizzle-orm'
+import { and, eq, or, desc, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identitySubstances, auditLogs, RESOURCE_TYPES } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -43,8 +43,19 @@ export const GET = withAuth(async (req, ctx, { organizationId }) => {
   const allLogs = await db.query.auditLogs.findMany({
     where: and(
       eq(auditLogs.organizationId, organizationId),
-      eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_SUBSTANCE),
-      eq(auditLogs.resourceId, substanceId),
+      or(
+        and(
+          eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_SUBSTANCE),
+          eq(auditLogs.resourceId, substanceId),
+        ),
+        and(
+          eq(auditLogs.resourceType, RESOURCE_TYPES.NHI_LINK),
+          or(
+            sql`${auditLogs.before}->>'substanceId' = ${substanceId}`,
+            sql`${auditLogs.after}->>'substanceId' = ${substanceId}`,
+          ),
+        ),
+      ),
     ),
     orderBy: [desc(auditLogs.createdAt)],
   })
