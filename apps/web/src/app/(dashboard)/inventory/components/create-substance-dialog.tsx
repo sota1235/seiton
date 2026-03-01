@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { Loader2, X } from 'lucide-react'
+import { KEY_TYPE_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
 
 type CreateSubstanceFormData = {
   serviceName: string
@@ -26,23 +27,6 @@ export type CreateSubstanceDialogProps = {
   onSubmit: (data: CreateSubstanceFormData) => Promise<void>
   isSubmitting: boolean
 }
-
-const KEY_TYPE_OPTIONS = [
-  { value: 'pat', label: 'PAT' },
-  { value: 'access_key', label: 'アクセスキー' },
-  { value: 'service_account', label: 'サービスアカウント' },
-  { value: 'api_key', label: 'APIキー' },
-  { value: 'deploy_key', label: 'デプロイキー' },
-  { value: 'oauth_token', label: 'OAuthトークン' },
-  { value: 'ssh_key', label: 'SSHキー' },
-]
-
-const SENSITIVITY_OPTIONS = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'critical', label: 'Critical' },
-]
 
 export function CreateSubstanceDialog({ open, onClose, onSubmit, isSubmitting }: CreateSubstanceDialogProps) {
   const [form, setForm] = useState<CreateSubstanceFormData>({
