@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import { InventoryTabs } from './components/inventory-tabs'
 import { InventoryFilters } from './components/inventory-filters'
 import { LocationTable } from './components/location-table'
 import { SubstanceTable } from './components/substance-table'
+import { CreateSubstanceDialog } from './components/create-substance-dialog'
 import type { InventoryTab } from './components/inventory-tabs'
 import type { LocationFilters, SubstanceFilters } from './components/inventory-filters'
 import type { LocationItem } from './components/location-table'
@@ -26,6 +27,8 @@ export default function InventoryPage() {
     search: '',
     riskLevel: '',
   })
+  const [createDialogOpen, setCreateDialogOpen] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const fetchLocations = useCallback(async () => {
     setLoading(true)
@@ -65,6 +68,43 @@ export default function InventoryPage() {
     }
   }, [substanceFilters])
 
+  async function handleCreateSubstance(data: {
+    serviceName: string
+    keyType: string
+    purpose: string
+    permissions: string
+    ownerTeamId: string
+    ownerTeamName: string
+    sensitivityLevel: string
+    rotationPeriodDays: string
+    identifierHint: string
+  }) {
+    setIsSubmitting(true)
+    try {
+      const res = await fetch('/api/inventory/substances', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          serviceName: data.serviceName,
+          keyType: data.keyType,
+          purpose: data.purpose || undefined,
+          permissions: data.permissions || undefined,
+          ownerTeamName: data.ownerTeamName || undefined,
+          sensitivityLevel: data.sensitivityLevel || undefined,
+          rotationPeriodDays: data.rotationPeriodDays ? Number(data.rotationPeriodDays) : undefined,
+          identifierHint: data.identifierHint || undefined,
+        }),
+      })
+      if (!res.ok) throw new Error('Failed to create substance')
+      setCreateDialogOpen(false)
+      fetchSubstances()
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   useEffect(() => {
     if (activeTab === 'locations') {
       fetchLocations()
@@ -75,11 +115,22 @@ export default function InventoryPage() {
 
   return (
     <div className="p-8 max-w-6xl">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold">Inventory</h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          スキャンで検出された NHI の一覧
-        </p>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-2xl font-bold">Inventory</h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            スキャンで検出された NHI の一覧
+          </p>
+        </div>
+        {activeTab === 'substances' && (
+          <button
+            onClick={() => setCreateDialogOpen(true)}
+            className="flex items-center gap-1.5 text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Substance を追加
+          </button>
+        )}
       </div>
 
       <InventoryTabs
@@ -107,6 +158,13 @@ export default function InventoryPage() {
       ) : (
         <SubstanceTable items={substanceItems} />
       )}
+
+      <CreateSubstanceDialog
+        open={createDialogOpen}
+        onClose={() => setCreateDialogOpen(false)}
+        onSubmit={handleCreateSubstance}
+        isSubmitting={isSubmitting}
+      />
     </div>
   )
 }
