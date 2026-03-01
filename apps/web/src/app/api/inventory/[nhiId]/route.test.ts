@@ -107,6 +107,7 @@ describe('GET /api/inventory/:nhiId', () => {
           policy: { name: '過剰権限' },
         },
       ],
+      admins: [],
     })
 
     const res = await GET(makeGetRequest(), mockCtx)
