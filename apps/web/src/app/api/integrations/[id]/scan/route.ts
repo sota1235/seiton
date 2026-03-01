@@ -6,7 +6,7 @@ import { withAuth } from '@/lib/api-auth'
 import { runScan } from '@seiton/scanner'
 import { runRiskAssessment } from '@seiton/risk-assessment'
 
-const paramsSchema = z.object({ id: z.string().min(1) })
+const paramsSchema = z.object({ id: z.string().min(1).max(36) })
 
 export const POST = withAuth(async (_req, ctx, { organizationId }) => {
   const parsed = paramsSchema.safeParse(await ctx.params)

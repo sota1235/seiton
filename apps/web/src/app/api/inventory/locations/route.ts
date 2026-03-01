@@ -5,10 +5,10 @@ import { db, identityLocations } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
 const querySchema = z.object({
-  integrationType: z.string().optional(),
+  integrationType: z.string().max(50).optional(),
   linkStatus: z.enum(['linked', 'unlinked']).optional(),
-  riskLevel: z.string().optional(),
-  search: z.string().optional(),
+  riskLevel: z.string().max(50).optional(),
+  search: z.string().max(200).optional(),
   sort: z.enum(['identifier', 'lastSeenAt', 'firstDetectedAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
 })

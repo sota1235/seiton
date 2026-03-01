@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { db, identityLocations, auditLogs, nhiLinks, RESOURCE_TYPES } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
-const paramsSchema = z.object({ nhiId: z.string().min(1) })
+const paramsSchema = z.object({ nhiId: z.string().min(1).max(36) })
 
 export const GET = withAuth(async (_req, ctx, { organizationId }) => {
   const parsedParams = paramsSchema.safeParse(await ctx.params)

@@ -7,8 +7,8 @@ import { getSlackClient } from '@/lib/slack'
 import { buildEnrichmentDmBlocks } from '@/lib/slack-messages'
 
 const bodySchema = z.object({
-  inboxItemId: z.string().min(1),
-  targetSlackUserId: z.string().min(1),
+  inboxItemId: z.string().min(1).max(36),
+  targetSlackUserId: z.string().min(1).max(50),
 })
 
 export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {

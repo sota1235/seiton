@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { db, teams, updateTeam, deleteTeam, TeamServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
-const paramsSchema = z.object({ teamId: z.string().min(1) })
+const paramsSchema = z.object({ teamId: z.string().min(1).max(36) })
 
 const updateTeamSchema = z.object({
   name: z.string().min(1).max(50).optional(),

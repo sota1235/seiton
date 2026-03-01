@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { db, identitySubstances, auditLogs, RESOURCE_TYPES } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
-const paramsSchema = z.object({ substanceId: z.string().min(1) })
+const paramsSchema = z.object({ substanceId: z.string().min(1).max(36) })
 
 const querySchema = z.object({
   page: z.coerce.number().int().positive().optional(),

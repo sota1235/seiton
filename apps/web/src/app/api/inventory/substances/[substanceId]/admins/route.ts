@@ -4,7 +4,7 @@ import { addSubstanceAdmin, removeSubstanceAdmin, AdminServiceError } from '@sei
 import { withAuth } from '@/lib/api-auth'
 import { userIdSchema } from '@/lib/schemas'
 
-const paramsSchema = z.object({ substanceId: z.string().min(1) })
+const paramsSchema = z.object({ substanceId: z.string().min(1).max(36) })
 
 const addAdminSchema = z.object({
   userId: userIdSchema,

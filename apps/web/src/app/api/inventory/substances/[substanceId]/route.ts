@@ -12,13 +12,13 @@ import {
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
-const paramsSchema = z.object({ substanceId: z.string().min(1) })
+const paramsSchema = z.object({ substanceId: z.string().min(1).max(36) })
 
 const patchSchema = z.object({
-  serviceName: z.string().min(1).max(50).optional(),
-  keyType: z.string().min(1).optional(),
+  serviceName: z.string().min(1).max(200).optional(),
+  keyType: z.string().min(1).max(50).optional(),
   purpose: z.string().max(500).optional(),
-  permissions: z.string().max(100).optional(),
+  permissions: z.string().max(2000).optional(),
   ownerTeamName: z.string().max(100).optional(),
   sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
   rotationPeriodDays: z.number().int().positive().max(1000).optional(),

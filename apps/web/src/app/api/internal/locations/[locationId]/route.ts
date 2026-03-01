@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { db, identityLocations, nhiLinks } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
 
-const paramsSchema = z.object({ locationId: z.string().min(1) })
+const paramsSchema = z.object({ locationId: z.string().min(1).max(36) })
 
 export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
   const parsedParams = paramsSchema.safeParse(await ctx.params)

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { db, inboxItems } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
-const paramsSchema = z.object({ id: z.string().min(1) })
+const paramsSchema = z.object({ id: z.string().min(1).max(36) })
 
 const SNOOZE_DAYS = 7
 
