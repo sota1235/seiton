@@ -1,5 +1,6 @@
 'use client'
 
+import NextLink from 'next/link'
 import { SeverityBadge } from './severity-badge'
 import type { SeverityLevel } from './severity-badge'
 
@@ -67,7 +68,14 @@ export function SubstanceTable({ items }: SubstanceTableProps) {
         <tbody className="divide-y">
           {items.map((item) => (
             <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-              <td className="px-4 py-3 font-medium text-gray-900">{item.serviceName}</td>
+              <td className="px-4 py-3 font-medium">
+                <NextLink
+                  href={`/inventory/substances/${item.id}`}
+                  className="text-blue-600 hover:underline"
+                >
+                  {item.serviceName}
+                </NextLink>
+              </td>
               <td className="px-4 py-3 text-gray-600">
                 {KEY_TYPE_LABELS[item.keyType] ?? item.keyType}
               </td>

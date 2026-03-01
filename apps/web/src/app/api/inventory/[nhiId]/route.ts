@@ -18,28 +18,28 @@ const paramsSchema = z.object({ nhiId: z.string().min(1) })
 
 const enrichmentSchema = z.object({
   enrichment: z.object({
-    serviceName: z.string().min(1),
+    serviceName: z.string().min(1).max(50),
     keyType: z.string().min(1),
-    purpose: z.string().optional(),
-    permissions: z.string().optional(),
-    ownerTeamName: z.string().optional(),
+    purpose: z.string().max(500).optional(),
+    permissions: z.string().max(100).optional(),
+    ownerTeamName: z.string().max(100).optional(),
     ownerTeamId: z.string().optional(),
     sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-    rotationPeriodDays: z.number().int().positive().optional(),
+    rotationPeriodDays: z.number().int().positive().max(1000).optional(),
     identifierHint: z.string().optional(),
   }),
 })
 
 const metadataSchema = z.object({
   metadata: z.object({
-    serviceName: z.string().min(1).optional(),
+    serviceName: z.string().min(1).max(50).optional(),
     keyType: z.string().min(1).optional(),
-    purpose: z.string().optional(),
-    permissions: z.string().optional(),
-    ownerTeamName: z.string().optional(),
+    purpose: z.string().max(500).optional(),
+    permissions: z.string().max(100).optional(),
+    ownerTeamName: z.string().max(100).optional(),
     ownerTeamId: z.string().nullable().optional(),
     sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-    rotationPeriodDays: z.number().int().positive().optional(),
+    rotationPeriodDays: z.number().int().positive().max(1000).optional(),
   }),
 })
 

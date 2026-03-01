@@ -1,14 +1,26 @@
 import { NextResponse } from 'next/server'
-import { and, eq, like, desc, asc } from 'drizzle-orm'
+import { and, eq, like, desc, asc, ne } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identitySubstances } from '@seiton/db'
+import { db, identitySubstances, createSubstance } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
 const querySchema = z.object({
   search: z.string().optional(),
   riskLevel: z.string().optional(),
+  status: z.enum(['active', 'revoked', 'all']).optional(),
   sort: z.enum(['serviceName', 'createdAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
+})
+
+const postSchema = z.object({
+  serviceName: z.string().min(1).max(50),
+  keyType: z.string().min(1),
+  purpose: z.string().max(500).optional(),
+  permissions: z.string().max(100).optional(),
+  ownerTeamName: z.string().max(100).optional(),
+  sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+  rotationPeriodDays: z.number().int().positive().max(1000).optional(),
+  identifierHint: z.string().optional(),
 })
 
 const SEVERITY_ORDER: Record<string, number> = {
@@ -25,9 +37,16 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { search, riskLevel, sort, order } = parsed.data
+  const { search, riskLevel, status, sort, order } = parsed.data
 
   const conditions = [eq(identitySubstances.organizationId, organizationId)]
+
+  // デフォルトは active のみ表示
+  if (status === 'revoked') {
+    conditions.push(eq(identitySubstances.status, 'revoked'))
+  } else if (status !== 'all') {
+    conditions.push(ne(identitySubstances.status, 'revoked'))
+  }
 
   if (search) {
     conditions.push(like(identitySubstances.serviceName, `%${search}%`))
@@ -90,4 +109,21 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     })
 
   return NextResponse.json({ items })
+})
+
+export const POST = withAuth(async (req, _ctx, { organizationId, userId }) => {
+  const body = await req.json()
+  const parsed = postSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+  }
+
+  const substance = await createSubstance({
+    organizationId,
+    ...parsed.data,
+    actorType: 'user',
+    actorId: userId,
+  })
+
+  return NextResponse.json({ substance }, { status: 201 })
 })
