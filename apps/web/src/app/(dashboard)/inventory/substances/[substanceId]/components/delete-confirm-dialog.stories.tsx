@@ -12,6 +12,7 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   args: {
+    open: true,
     serviceName: 'Deploy Bot',
     isDeleting: false,
     onConfirm: () => {},
@@ -21,6 +22,7 @@ export const Default: Story = {
 
 export const Deleting: Story = {
   args: {
+    open: true,
     serviceName: 'Deploy Bot',
     isDeleting: true,
     onConfirm: () => {},
