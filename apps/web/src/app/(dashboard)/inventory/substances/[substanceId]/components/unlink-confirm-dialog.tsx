@@ -1,8 +1,10 @@
 'use client'
 
+import { useEffect, useRef, useCallback } from 'react'
 import { Loader2 } from 'lucide-react'
 
 export type UnlinkConfirmDialogProps = {
+  open: boolean
   locationIdentifier: string
   isUnlinking: boolean
   onConfirm: () => void
@@ -10,15 +12,41 @@ export type UnlinkConfirmDialogProps = {
 }
 
 export function UnlinkConfirmDialog({
+  open,
   locationIdentifier,
   isUnlinking,
   onConfirm,
   onCancel,
 }: UnlinkConfirmDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+
+    if (open) {
+      if (!dialog.open) dialog.showModal()
+    } else {
+      if (dialog.open) dialog.close()
+    }
+  }, [open])
+
+  const handleCancel = useCallback((e: Event) => {
+    e.preventDefault()
+    onCancel()
+  }, [onCancel])
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+
+    dialog.addEventListener('cancel', handleCancel)
+    return () => dialog.removeEventListener('cancel', handleCancel)
+  }, [handleCancel])
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
-      <div className="relative bg-white rounded-lg shadow-lg p-6 max-w-md w-full mx-4">
+    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-lg max-w-md w-full">
+      <div className="p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-2">紐付けを解除しますか？</h3>
         <p className="text-sm text-gray-600 mb-6 break-all">
           <span className="font-medium">{locationIdentifier}</span> との紐付けを解除します。
@@ -49,6 +77,6 @@ export function UnlinkConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }

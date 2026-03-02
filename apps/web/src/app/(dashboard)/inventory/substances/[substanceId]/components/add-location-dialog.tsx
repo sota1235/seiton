@@ -28,6 +28,7 @@ export type AddLocationDialogProps = {
 }
 
 export function AddLocationDialog({ open, onClose, substanceId, onLinked }: AddLocationDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState<Tab>('existing')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -43,6 +44,31 @@ export function AddLocationDialog({ open, onClose, substanceId, onLinked }: AddL
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isInitialLoad = useRef(true)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+
+    if (open) {
+      if (!dialog.open) dialog.showModal()
+    } else {
+      if (dialog.open) dialog.close()
+    }
+  }, [open])
+
+  const handleCancel = useCallback((e: Event) => {
+    e.preventDefault()
+    handleClose()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose])
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+
+    dialog.addEventListener('cancel', handleCancel)
+    return () => dialog.removeEventListener('cancel', handleCancel)
+  }, [handleCancel])
 
   const fetchUnlinkedLocations = useCallback(async (search: string, showLoading = true) => {
     if (showLoading) setLoadingLocations(true)
@@ -143,163 +169,159 @@ export function AddLocationDialog({ open, onClose, substanceId, onLinked }: AddL
     }
   }
 
-  if (!open) return null
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4">
-        <div className="flex items-center justify-between px-5 py-4 border-b">
-          <h3 className="text-sm font-semibold text-gray-900">Location を追加</h3>
-          <button
-            onClick={handleClose}
-            className="text-gray-400 hover:text-gray-600 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Tab switcher */}
-        <div className="flex border-b">
-          <button
-            onClick={() => { if (tab !== 'existing') setTab('existing') }}
-            className={`flex-1 text-sm py-2.5 text-center transition-colors ${
-              tab === 'existing'
-                ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            既存の Location を選択
-          </button>
-          <button
-            onClick={() => setTab('manual')}
-            className={`flex-1 text-sm py-2.5 text-center transition-colors ${
-              tab === 'manual'
-                ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            手動で追加
-          </button>
-        </div>
-
-        {tab === 'existing' ? (
-          <div className="p-5">
-            <div className="relative mb-3">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
-                placeholder="識別子で検索..."
-              />
-            </div>
-
-            <div className="max-h-64 overflow-y-auto space-y-1">
-              {loadingLocations ? (
-                <div className="flex items-center justify-center py-8 text-gray-400">
-                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                  <span className="text-sm">読み込み中...</span>
-                </div>
-              ) : locations.length === 0 ? (
-                <p className="text-sm text-gray-500 py-4 text-center">
-                  未リンクの Location がありません。
-                </p>
-              ) : (
-                locations.map((loc) => (
-                  <button
-                    key={loc.id}
-                    onClick={() => handleLinkExisting(loc.id)}
-                    disabled={isSubmitting}
-                    className="w-full text-left p-3 border rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-gray-400">
-                        {INTEGRATION_LABELS[loc.integrationType] ?? loc.integrationType}
-                      </span>
-                      <span className="text-sm text-gray-900">{loc.identifier}</span>
-                    </div>
-                    {loc.path && (
-                      <span className="text-xs text-gray-400 font-mono truncate block mt-0.5">
-                        {loc.path}
-                      </span>
-                    )}
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleManualSubmit} className="p-5 space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">
-                識別子 <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={500}
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-                placeholder="例: ghp_****abcd"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">
-                インテグレーション <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={integrationType}
-                onChange={(e) => setIntegrationType(e.target.value)}
-                className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-              >
-                <option value="github">GitHub</option>
-                <option value="aws">AWS</option>
-                <option value="gcp">GCP</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Note</label>
-              <textarea
-                maxLength={1000}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"
-                rows={3}
-                placeholder="メモ（任意）"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 justify-end pt-2">
-              <button
-                type="button"
-                onClick={handleClose}
-                className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-              >
-                キャンセル
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting || !identifier.trim()}
-                className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                {isSubmitting ? (
-                  <span className="flex items-center gap-1.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    追加中...
-                  </span>
-                ) : (
-                  '追加する'
-                )}
-              </button>
-            </div>
-          </form>
-        )}
+    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
+      <div className="flex items-center justify-between px-5 py-4 border-b">
+        <h3 className="text-sm font-semibold text-gray-900">Location を追加</h3>
+        <button
+          onClick={handleClose}
+          className="text-gray-400 hover:text-gray-600 transition-colors"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
-    </div>
+
+      {/* Tab switcher */}
+      <div className="flex border-b">
+        <button
+          onClick={() => { if (tab !== 'existing') setTab('existing') }}
+          className={`flex-1 text-sm py-2.5 text-center transition-colors ${
+            tab === 'existing'
+              ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
+              : 'text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          既存の Location を選択
+        </button>
+        <button
+          onClick={() => setTab('manual')}
+          className={`flex-1 text-sm py-2.5 text-center transition-colors ${
+            tab === 'manual'
+              ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
+              : 'text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          手動で追加
+        </button>
+      </div>
+
+      {tab === 'existing' ? (
+        <div className="p-5">
+          <div className="relative mb-3">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
+              placeholder="識別子で検索..."
+            />
+          </div>
+
+          <div className="max-h-64 overflow-y-auto space-y-1">
+            {loadingLocations ? (
+              <div className="flex items-center justify-center py-8 text-gray-400">
+                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                <span className="text-sm">読み込み中...</span>
+              </div>
+            ) : locations.length === 0 ? (
+              <p className="text-sm text-gray-500 py-4 text-center">
+                未リンクの Location がありません。
+              </p>
+            ) : (
+              locations.map((loc) => (
+                <button
+                  key={loc.id}
+                  onClick={() => handleLinkExisting(loc.id)}
+                  disabled={isSubmitting}
+                  className="w-full text-left p-3 border rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-400">
+                      {INTEGRATION_LABELS[loc.integrationType] ?? loc.integrationType}
+                    </span>
+                    <span className="text-sm text-gray-900">{loc.identifier}</span>
+                  </div>
+                  {loc.path && (
+                    <span className="text-xs text-gray-400 font-mono truncate block mt-0.5">
+                      {loc.path}
+                    </span>
+                  )}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={handleManualSubmit} className="p-5 space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">
+              識別子 <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={500}
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+              placeholder="例: ghp_****abcd"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">
+              インテグレーション <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={integrationType}
+              onChange={(e) => setIntegrationType(e.target.value)}
+              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+            >
+              <option value="github">GitHub</option>
+              <option value="aws">AWS</option>
+              <option value="gcp">GCP</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Note</label>
+            <textarea
+              maxLength={1000}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"
+              rows={3}
+              placeholder="メモ（任意）"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 justify-end pt-2">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+            >
+              キャンセル
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting || !identifier.trim()}
+              className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
+            >
+              {isSubmitting ? (
+                <span className="flex items-center gap-1.5">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  追加中...
+                </span>
+              ) : (
+                '追加する'
+              )}
+            </button>
+          </div>
+        </form>
+      )}
+    </dialog>
   )
 }

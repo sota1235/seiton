@@ -277,14 +277,13 @@ export default function SubstanceDetailPage() {
         onLinked={() => fetchDetail()}
       />
 
-      {unlinkTarget && (
-        <UnlinkConfirmDialog
-          locationIdentifier={unlinkTarget.identifier}
-          isUnlinking={isUnlinking}
-          onConfirm={handleUnlinkConfirm}
-          onCancel={() => setUnlinkTarget(null)}
-        />
-      )}
+      <UnlinkConfirmDialog
+        open={unlinkTarget !== null}
+        locationIdentifier={unlinkTarget?.identifier ?? ''}
+        isUnlinking={isUnlinking}
+        onConfirm={handleUnlinkConfirm}
+        onCancel={() => setUnlinkTarget(null)}
+      />
 
       <DeleteConfirmDialog
         open={showDeleteDialog}
