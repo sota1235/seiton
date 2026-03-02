@@ -74,7 +74,7 @@ export default function InventoryDetailPage() {
       const res = await fetch('/api/users')
       if (!res.ok) throw new Error('Failed to fetch users')
       const usersData = await res.json()
-      setUsers(usersData.users)
+      setUsers(usersData.items)
     } catch (err) {
       console.error(err)
     }
