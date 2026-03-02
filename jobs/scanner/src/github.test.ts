@@ -111,6 +111,39 @@ describe('discoverSecrets', () => {
     expect(result.deployKeys[0]?.keyTitle).toBe('deploy-key-1')
   })
 
+  it('100件超のリポジトリをページネーションで全件取得する', async () => {
+    mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
+
+    // org secrets（空）
+    mocks.request.mockResolvedValueOnce({ data: { secrets: [] } })
+
+    // リポジトリ一覧: 100件 + 1件
+    const page1Repos = Array.from({ length: 100 }, (_, i) => ({
+      name: `repo-${i}`, full_name: `my-org/repo-${i}`,
+    }))
+    const page2Repos = [{ name: 'repo-100', full_name: 'my-org/repo-100' }]
+    mocks.request
+      .mockResolvedValueOnce({ data: { repositories: page1Repos } })
+      .mockResolvedValueOnce({ data: { repositories: page2Repos } })
+
+    // 各リポジトリの repo secrets, env secrets, deploy keys（すべて空）
+    for (let i = 0; i < 101; i++) {
+      mocks.request
+        .mockResolvedValueOnce({ data: { secrets: [] } })    // repo secrets
+        .mockResolvedValueOnce({ data: { environments: [] } }) // env secrets
+        .mockResolvedValueOnce({ data: [] })                   // deploy keys
+    }
+
+    const app = new App({ appId: 'x', privateKey: 'x' }) as any
+    const result = await discoverSecrets(app, 123, 'my-org')
+
+    // シークレットはすべて空なので 0 件
+    expect(result.secrets).toHaveLength(0)
+    expect(result.deployKeys).toHaveLength(0)
+    // org secrets(1) + repos page1(1) + repos page2(1) + per-repo(101 * 3) = 306
+    expect(mocks.request).toHaveBeenCalledTimes(306)
+  })
+
   it('リポジトリ取得エラー時は org secrets のみ返す', async () => {
     mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
     mocks.request

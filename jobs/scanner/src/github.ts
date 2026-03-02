@@ -1,4 +1,6 @@
 import { App } from '@octokit/app'
+import { Octokit } from '@octokit/core'
+import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identitySubstances, nhiLinks, integrations } from '@seiton/db'
@@ -11,7 +13,10 @@ import {
   fetchRepoSecrets,
   fetchEnvSecrets,
   fetchDeployKeys,
+  logScannerError,
 } from './github-fetch'
+
+const ThrottledOctokit = Octokit.plugin(throttling)
 
 type DiscoveryResult = {
   secrets: DiscoveredSecret[]
@@ -36,6 +41,22 @@ export function createOctokit() {
   return new App({
     appId: config.appId,
     privateKey: config.privateKey.replace(/\\n/g, '\n'),
+    Octokit: ThrottledOctokit.defaults({
+      throttle: {
+        onRateLimit: (retryAfter, options, _octokit, retryCount) => {
+          console.warn(
+            `[scanner] Rate limit hit for ${options.method} ${options.url}, retrying after ${retryAfter}s (attempt ${retryCount + 1})`,
+          )
+          return retryCount < 2
+        },
+        onSecondaryRateLimit: (retryAfter, options, _octokit, retryCount) => {
+          console.warn(
+            `[scanner] Secondary rate limit hit for ${options.method} ${options.url}, retrying after ${retryAfter}s`,
+          )
+          return retryCount < 1
+        },
+      },
+    }),
   })
 }
 
@@ -57,15 +78,25 @@ export async function discoverSecrets(
 
   const orgSecrets = await fetchOrgSecrets(octokit, orgName)
 
-  let repos: RepoInfo[] = []
+  const repos: RepoInfo[] = []
   try {
-    const { data } = await octokit.request(
-      'GET /installation/repositories',
-      { per_page: 100 },
-    )
-    repos = data.repositories
+    let page = 1
+
+    while (true) {
+      const { data } = await octokit.request(
+        'GET /installation/repositories',
+        { per_page: 100, page },
+      )
+
+      for (const repo of data.repositories) {
+        repos.push(repo)
+      }
+
+      if (data.repositories.length < 100) break
+      page++
+    }
   } catch (err) {
-    console.warn(`[scanner] Failed to fetch installation repositories:`, err)
+    logScannerError('fetching installation repositories', err)
   }
 
   const perRepoResults = await Promise.all(
