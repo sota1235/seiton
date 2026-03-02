@@ -196,7 +196,7 @@ export default function InventoryDetailPage() {
       </NextLink>
 
       <div className="flex items-center gap-3 mb-6">
-        <h2 className="text-xl font-bold font-mono">{data.location.identifier}</h2>
+        <h2 className="text-xl font-bold font-mono min-w-0 truncate">{data.location.identifier}</h2>
         <LinkStatusBadge isLinked={data.substance !== null} />
         <SeverityBadge severity={highestRisk as SeverityLevel | null} />
       </div>
