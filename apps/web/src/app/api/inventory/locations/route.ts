@@ -3,6 +3,7 @@ import { and, eq, isNull, like, desc, asc } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityLocations, createManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { locationIdentifierSchema, integrationTypeSchema, noteSchema } from '@/lib/schemas'
 
 const querySchema = z.object({
   integrationType: z.string().max(50).optional(),
@@ -97,9 +98,9 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
 })
 
 const postSchema = z.object({
-  identifier: z.string().min(1).max(500),
-  integrationType: z.enum(['github', 'aws', 'gcp', 'other']),
-  note: z.string().max(1000).optional(),
+  identifier: locationIdentifierSchema,
+  integrationType: integrationTypeSchema,
+  note: noteSchema.optional(),
 })
 
 export const POST = withAuth(async (req, _ctx, { organizationId, userId }) => {

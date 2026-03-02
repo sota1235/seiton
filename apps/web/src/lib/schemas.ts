@@ -33,6 +33,15 @@ export const rotationPeriodDaysSchema = z.number().int().positive().max(1000)
 /** 識別子ヒントスキーマ */
 export const identifierHintSchema = z.string().max(20)
 
+/** Location 識別子スキーマ */
+export const locationIdentifierSchema = z.string().min(1).max(500)
+
+/** インテグレーションタイプスキーマ */
+export const integrationTypeSchema = z.enum(['github', 'aws', 'gcp', 'other'])
+
+/** Note スキーマ */
+export const noteSchema = z.string().max(1000)
+
 /** チーム名スキーマ */
 export const teamNameSchema = z.string().min(1).max(50)
 

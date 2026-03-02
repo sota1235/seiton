@@ -2,13 +2,14 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createManualLocation, linkLocationToSubstance, SubstanceServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { idSchema, locationIdentifierSchema, integrationTypeSchema, noteSchema } from '@/lib/schemas'
 
-const paramsSchema = z.object({ substanceId: z.string().min(1) })
+const paramsSchema = z.object({ substanceId: idSchema })
 
 const postSchema = z.object({
-  identifier: z.string().min(1).max(500),
-  integrationType: z.enum(['github', 'aws', 'gcp', 'other']),
-  note: z.string().max(1000).optional(),
+  identifier: locationIdentifierSchema,
+  integrationType: integrationTypeSchema,
+  note: noteSchema.optional(),
 })
 
 export const POST = withAuth(async (req, ctx, { organizationId, userId }) => {
