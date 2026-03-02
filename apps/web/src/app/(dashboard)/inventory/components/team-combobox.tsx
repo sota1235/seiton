@@ -65,7 +65,7 @@ export function TeamCombobox({ teams, selectedTeamId, onSelect, error }: TeamCom
             }}
             onFocus={() => setDropdownOpen(true)}
             className="flex-1 text-sm px-3 py-1.5 bg-transparent outline-none text-gray-700 placeholder-gray-400"
-            placeholder={selectedTeam ? selectedTeam.name : 'チームを検索...'}
+            placeholder={selectedTeam && !dropdownOpen ? '' : (selectedTeam ? selectedTeam.name : 'チームを検索...')}
           />
           <button
             type="button"

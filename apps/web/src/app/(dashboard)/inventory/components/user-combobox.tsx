@@ -104,7 +104,7 @@ export function UserCombobox(props: UserComboboxProps) {
             }}
             onFocus={() => setDropdownOpen(true)}
             className="flex-1 text-sm px-3 py-1.5 bg-transparent outline-none text-gray-700 placeholder-gray-400"
-            placeholder={selectedUser ? `${selectedUser.name} (${selectedUser.email})` : 'ユーザーを検索...'}
+            placeholder={selectedUser && !dropdownOpen ? '' : (selectedUser ? `${selectedUser.name} (${selectedUser.email})` : 'ユーザーを検索...')}
           />
           <button
             type="button"
