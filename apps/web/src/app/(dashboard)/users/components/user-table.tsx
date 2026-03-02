@@ -1,5 +1,7 @@
 'use client'
 
+import { formatDate } from '@/lib/utils'
+
 export type UserTeam = {
   id: string
   name: string
@@ -16,14 +18,6 @@ export type UserItem = {
 
 export type UserTableProps = {
   items: UserItem[]
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 function RoleBadge({ role }: { role: string }) {

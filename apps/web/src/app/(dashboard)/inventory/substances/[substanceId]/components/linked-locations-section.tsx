@@ -2,6 +2,7 @@
 
 import NextLink from 'next/link'
 import { Plus, X } from 'lucide-react'
+import { formatDate } from '@/lib/utils'
 
 const INTEGRATION_LABELS: Record<string, string> = {
   github: 'GitHub',
@@ -22,14 +23,6 @@ export type LinkedLocationsSectionProps = {
   locations: LinkedLocation[]
   onAddLocation?: () => void
   onUnlink?: (locationId: string) => void
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: LinkedLocationsSectionProps) {

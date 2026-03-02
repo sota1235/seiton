@@ -1,6 +1,7 @@
 'use client'
 
 import { Trash2 } from 'lucide-react'
+import { formatDate } from '@/lib/utils'
 
 export type TeamMember = {
   id: string
@@ -14,14 +15,6 @@ export type TeamMemberListProps = {
   members: TeamMember[]
   onRemove: (userId: string) => void
   isRemoving: boolean
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 export function TeamMemberList({ members, onRemove, isRemoving }: TeamMemberListProps) {

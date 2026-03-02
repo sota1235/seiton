@@ -1,6 +1,7 @@
 'use client'
 
 import { Plus, Trash2 } from 'lucide-react'
+import { formatDate } from '@/lib/utils'
 
 export type Admin = {
   id: string
@@ -15,14 +16,6 @@ export type AdminListSectionProps = {
   onRemove: (userId: string) => void
   onAddClick: () => void
   isRemoving: boolean
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 export function AdminListSection({ admins, onRemove, onAddClick, isRemoving }: AdminListSectionProps) {

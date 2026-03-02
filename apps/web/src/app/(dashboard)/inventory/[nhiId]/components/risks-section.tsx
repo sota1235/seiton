@@ -2,6 +2,7 @@
 
 import { SeverityBadge } from '../../components/severity-badge'
 import type { SeverityLevel } from '../../components/severity-badge'
+import { formatDate } from '@/lib/utils'
 
 export type RiskItem = {
   id: string
@@ -19,14 +20,6 @@ export type RisksSectionProps = {
 const STATUS_LABELS: Record<string, string> = {
   open: '未対応',
   resolved: '解決済み',
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 export function RisksSection({ risks }: RisksSectionProps) {
