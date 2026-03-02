@@ -1,6 +1,6 @@
 'use client'
 
-import { Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 
 export type Admin = {
   id: string
@@ -27,52 +27,49 @@ function formatDate(dateStr: string): string {
 
 export function AdminListSection({ admins, onRemove, onAddClick, isRemoving }: AdminListSectionProps) {
   return (
-    <section>
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold text-gray-700">管理者</h3>
+    <section className="border rounded-lg p-5 bg-white">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-sm font-semibold text-gray-900">
+          管理者
+          {admins.length > 0 && (
+            <span className="ml-1.5 text-xs text-gray-400 font-normal">({admins.length})</span>
+          )}
+        </h3>
         <button
           onClick={onAddClick}
-          className="text-xs px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+          className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 transition-colors"
         >
-          + 管理者を追加
+          <Plus className="w-3.5 h-3.5" />
+          管理者を追加
         </button>
       </div>
 
       {admins.length === 0 ? (
-        <div className="text-center py-8 text-muted-foreground">
-          <p>管理者がいません。</p>
-        </div>
+        <p className="text-sm text-gray-500">管理者がいません。</p>
       ) : (
-        <div className="border rounded-lg overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">名前</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">メールアドレス</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">追加日</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">操作</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {admins.map((admin) => (
-                <tr key={admin.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-4 py-3 font-medium text-gray-900">{admin.name}</td>
-                  <td className="px-4 py-3 text-gray-600">{admin.email}</td>
-                  <td className="px-4 py-3 text-gray-500 text-xs">{formatDate(admin.createdAt)}</td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => onRemove(admin.userId)}
-                      disabled={isRemoving}
-                      className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-                      title="管理者を削除"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-2">
+          {admins.map((admin) => (
+            <div
+              key={admin.id}
+              className="flex items-center justify-between p-3 border rounded-md bg-gray-50"
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-sm font-medium text-gray-900">{admin.name}</span>
+                <span className="text-sm text-gray-500">{admin.email}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs text-gray-400">{formatDate(admin.createdAt)}</span>
+                <button
+                  onClick={() => onRemove(admin.userId)}
+                  disabled={isRemoving}
+                  className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+                  title="管理者を削除"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </section>
