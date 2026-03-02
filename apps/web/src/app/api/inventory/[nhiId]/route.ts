@@ -38,6 +38,7 @@ const enrichmentSchema = z.object({
     sensitivityLevel: sensitivityLevelSchema.optional(),
     rotationPeriodDays: rotationPeriodDaysSchema.optional(),
     identifierHint: identifierHintSchema.optional(),
+    adminUserIds: z.array(idSchema).optional(),
   }),
 })
 
@@ -198,10 +199,12 @@ export const PATCH = withAuth(async (req, ctx, { organizationId, userId }) => {
 
   if ('enrichment' in parsedBody.data) {
     try {
+      const { adminUserIds, ...enrichmentData } = parsedBody.data.enrichment
       const result = await performEnrichment({
         locationId: nhiId,
         organizationId,
-        enrichment: parsedBody.data.enrichment,
+        enrichment: enrichmentData,
+        adminUserIds,
         enrichmentSource: 'web',
         actorType: 'user',
         actorId: userId,

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Loader2, X } from 'lucide-react'
+import { UserCombobox } from './user-combobox'
 
 export type OrganizationUser = {
   id: string
@@ -16,6 +17,7 @@ export type AddAdminDialogProps = {
   isSubmitting: boolean
   existingAdminIds: string[]
   users: OrganizationUser[]
+  currentUserId?: string | null
 }
 
 export function AddAdminDialog({
@@ -25,6 +27,7 @@ export function AddAdminDialog({
   isSubmitting,
   existingAdminIds,
   users,
+  currentUserId,
 }: AddAdminDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [selectedUserId, setSelectedUserId] = useState('')
@@ -36,8 +39,6 @@ export function AddAdminDialog({
       setSelectedUserId('')
     }
   }
-
-  const availableUsers = (users ?? []).filter((u) => !existingAdminIds.includes(u.id))
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -86,23 +87,13 @@ export function AddAdminDialog({
           <label className="block text-xs font-medium text-gray-600 mb-1">
             ユーザー <span className="text-red-500">*</span>
           </label>
-          {availableUsers.length === 0 ? (
-            <p className="text-sm text-gray-500">追加可能なユーザーがいません。</p>
-          ) : (
-            <select
-              required
-              value={selectedUserId}
-              onChange={(e) => setSelectedUserId(e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            >
-              <option value="">ユーザーを選択してください</option>
-              {availableUsers.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.name} ({user.email})
-                </option>
-              ))}
-            </select>
-          )}
+          <UserCombobox
+            users={users}
+            currentUserId={currentUserId}
+            excludeUserIds={existingAdminIds}
+            selectedUserId={selectedUserId}
+            onSelect={setSelectedUserId}
+          />
         </div>
 
         <div className="flex items-center gap-2 justify-end pt-2">
@@ -115,7 +106,7 @@ export function AddAdminDialog({
           </button>
           <button
             type="submit"
-            disabled={isSubmitting || !selectedUserId || availableUsers.length === 0}
+            disabled={isSubmitting || !selectedUserId}
             className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
           >
             {isSubmitting ? (

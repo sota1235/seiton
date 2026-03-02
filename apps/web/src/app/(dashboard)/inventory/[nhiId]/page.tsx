@@ -46,6 +46,7 @@ export default function InventoryDetailPage() {
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
   const [users, setUsers] = useState<OrganizationUser[]>([])
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
 
   const fetchDetail = useCallback(async () => {
     setLoading(true)
@@ -75,6 +76,7 @@ export default function InventoryDetailPage() {
       if (!res.ok) throw new Error('Failed to fetch users')
       const usersData = await res.json()
       setUsers(usersData.items)
+      setCurrentUserId(usersData.currentUserId)
     } catch (err) {
       console.error(err)
     }
@@ -99,6 +101,7 @@ export default function InventoryDetailPage() {
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
       if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
       if (formData.identifierHint) body.identifierHint = formData.identifierHint
+      if (formData.adminUserIds.length > 0) body.adminUserIds = formData.adminUserIds
 
       const res = await fetch(`/api/inventory/${nhiId}`, {
         method: 'PATCH',
@@ -221,6 +224,8 @@ export default function InventoryDetailPage() {
             onSubmit={handleEnrichSubmit}
             onCancel={() => setShowEnrichForm(false)}
             isSubmitting={enrichSubmitting}
+            users={users}
+            currentUserId={currentUserId}
           />
         )}
 
@@ -247,6 +252,7 @@ export default function InventoryDetailPage() {
         isSubmitting={adminSubmitting}
         existingAdminIds={data.admins.map((a) => a.userId)}
         users={users}
+        currentUserId={currentUserId}
       />
     </div>
   )

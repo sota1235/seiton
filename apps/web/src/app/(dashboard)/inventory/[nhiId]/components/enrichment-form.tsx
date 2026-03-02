@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import { KEY_TYPE_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { TeamCombobox } from '../../components/team-combobox'
+import { UserCombobox } from '../../components/user-combobox'
 
 export type EnrichmentFormData = {
   serviceName: string
@@ -14,6 +16,7 @@ export type EnrichmentFormData = {
   sensitivityLevel: string
   rotationPeriodDays: string
   identifierHint: string
+  adminUserIds: string[]
 }
 
 type TeamOption = {
@@ -21,13 +24,21 @@ type TeamOption = {
   name: string
 }
 
+type UserOption = {
+  id: string
+  name: string
+  email: string
+}
+
 export type EnrichmentFormProps = {
   onSubmit: (data: EnrichmentFormData) => Promise<void>
   onCancel: () => void
   isSubmitting: boolean
+  users: UserOption[]
+  currentUserId: string | null
 }
 
-export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentFormProps) {
+export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, currentUserId }: EnrichmentFormProps) {
   const [form, setForm] = useState<EnrichmentFormData>({
     serviceName: '',
     keyType: 'pat',
@@ -38,6 +49,7 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
     sensitivityLevel: 'medium',
     rotationPeriodDays: '',
     identifierHint: '',
+    adminUserIds: [],
   })
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
@@ -127,28 +139,14 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">オーナーチーム</label>
-          <select
-            value={form.ownerTeamId}
-            onChange={(e) => {
-              const selectedTeam = teams.find((t) => t.id === e.target.value)
-              setForm((f) => ({
-                ...f,
-                ownerTeamId: e.target.value,
-                ownerTeamName: selectedTeam?.name ?? '',
-              }))
+          <TeamCombobox
+            teams={teams}
+            selectedTeamId={form.ownerTeamId}
+            onSelect={(teamId, teamName) => {
+              setForm((f) => ({ ...f, ownerTeamId: teamId, ownerTeamName: teamName }))
             }}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          >
-            <option value="">選択してください</option>
-            {teams.map((team) => (
-              <option key={team.id} value={team.id}>
-                {team.name}
-              </option>
-            ))}
-          </select>
-          {teamsFetchError && (
-            <p className="text-xs text-red-500 mt-1">{teamsFetchError}</p>
-          )}
+            error={teamsFetchError}
+          />
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">機密レベル</label>
@@ -187,6 +185,17 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
             placeholder="例: abcd（末尾4文字）"
           />
         </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-gray-600 mb-1">管理者（任意）</label>
+        <UserCombobox
+          multiple
+          users={users}
+          currentUserId={currentUserId}
+          selectedUserIds={form.adminUserIds}
+          onChange={(ids) => setForm((f) => ({ ...f, adminUserIds: ids }))}
+        />
       </div>
 
       <div className="flex items-center gap-2 justify-end pt-2">
