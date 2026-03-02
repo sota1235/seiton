@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Loader2, X, ChevronDown } from 'lucide-react'
 import { KEY_TYPE_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { TeamCombobox } from '../../components/team-combobox'
 
 export type EnrichmentFormData = {
   serviceName: string
@@ -274,28 +275,14 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">オーナーチーム</label>
-          <select
-            value={form.ownerTeamId}
-            onChange={(e) => {
-              const selectedTeam = teams.find((t) => t.id === e.target.value)
-              setForm((f) => ({
-                ...f,
-                ownerTeamId: e.target.value,
-                ownerTeamName: selectedTeam?.name ?? '',
-              }))
+          <TeamCombobox
+            teams={teams}
+            selectedTeamId={form.ownerTeamId}
+            onSelect={(teamId, teamName) => {
+              setForm((f) => ({ ...f, ownerTeamId: teamId, ownerTeamName: teamName }))
             }}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          >
-            <option value="">選択してください</option>
-            {teams.map((team) => (
-              <option key={team.id} value={team.id}>
-                {team.name}
-              </option>
-            ))}
-          </select>
-          {teamsFetchError && (
-            <p className="text-xs text-red-500 mt-1">{teamsFetchError}</p>
-          )}
+            error={teamsFetchError}
+          />
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">機密レベル</label>

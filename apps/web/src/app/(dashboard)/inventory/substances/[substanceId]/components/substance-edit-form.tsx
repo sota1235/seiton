@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import { KEY_TYPE_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { TeamCombobox } from '../../../components/team-combobox'
 
 export type SubstanceEditFormData = {
   serviceName: string
@@ -21,8 +22,38 @@ export type SubstanceEditFormProps = {
   isSubmitting: boolean
 }
 
+type TeamOption = {
+  id: string
+  name: string
+}
+
 export function SubstanceEditForm({ initialData, onSubmit, onCancel, isSubmitting }: SubstanceEditFormProps) {
   const [form, setForm] = useState<SubstanceEditFormData>(initialData)
+  const [teams, setTeams] = useState<TeamOption[]>([])
+  const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
+  const [selectedTeamId, setSelectedTeamId] = useState('')
+
+  useEffect(() => {
+    async function fetchTeams() {
+      try {
+        const res = await fetch('/api/teams')
+        if (!res.ok) {
+          setTeams([])
+          setTeamsFetchError('チーム一覧の取得に失敗しました')
+          return
+        }
+        const data = await res.json()
+        setTeams(data.items)
+        setTeamsFetchError(null)
+        const matched = (data.items as TeamOption[]).find((t) => t.name === initialData.ownerTeamName)
+        if (matched) setSelectedTeamId(matched.id)
+      } catch (err) {
+        setTeams([])
+        setTeamsFetchError(`チーム一覧の取得に失敗しました: ${err instanceof Error ? err.message : '不明なエラー'}`)
+      }
+    }
+    fetchTeams()
+  }, [initialData.ownerTeamName])
 
   function handleChange(field: keyof SubstanceEditFormData, value: string) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -89,12 +120,14 @@ export function SubstanceEditForm({ initialData, onSubmit, onCancel, isSubmittin
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">オーナーチーム</label>
-          <input
-            type="text"
-            value={form.ownerTeamName}
-            onChange={(e) => handleChange('ownerTeamName', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            placeholder="例: Platform"
+          <TeamCombobox
+            teams={teams}
+            selectedTeamId={selectedTeamId}
+            onSelect={(teamId, teamName) => {
+              setSelectedTeamId(teamId)
+              setForm((f) => ({ ...f, ownerTeamName: teamName }))
+            }}
+            error={teamsFetchError}
           />
         </div>
         <div>
