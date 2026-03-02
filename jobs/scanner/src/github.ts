@@ -1,4 +1,6 @@
 import { App } from '@octokit/app'
+import { Octokit } from '@octokit/core'
+import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, integrations } from '@seiton/db'
@@ -12,6 +14,8 @@ import {
   fetchDeployKeys,
   logScannerError,
 } from './github-fetch'
+
+const ThrottledOctokit = Octokit.plugin(throttling)
 
 type ScanResult = {
   found: number
@@ -30,6 +34,22 @@ export function createOctokit() {
   return new App({
     appId: config.appId,
     privateKey: config.privateKey.replace(/\\n/g, '\n'),
+    Octokit: ThrottledOctokit.defaults({
+      throttle: {
+        onRateLimit: (retryAfter, options, _octokit, retryCount) => {
+          console.warn(
+            `[scanner] Rate limit hit for ${options.method} ${options.url}, retrying after ${retryAfter}s (attempt ${retryCount + 1})`,
+          )
+          return retryCount < 2
+        },
+        onSecondaryRateLimit: (retryAfter, options, _octokit, retryCount) => {
+          console.warn(
+            `[scanner] Secondary rate limit hit for ${options.method} ${options.url}, retrying after ${retryAfter}s`,
+          )
+          return retryCount < 1
+        },
+      },
+    }),
   })
 }
 
