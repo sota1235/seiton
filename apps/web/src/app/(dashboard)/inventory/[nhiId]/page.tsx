@@ -9,13 +9,12 @@ import { LocationInfoSection } from './components/location-info-section'
 import { SubstanceInfoSection } from './components/substance-info-section'
 import { RelatedLocationsSection } from './components/related-locations-section'
 import { AuditHistorySection } from './components/audit-history-section'
-import { EnrichmentForm } from './components/enrichment-form'
+import { AddSubstanceDialog } from './components/add-substance-dialog'
 import { EditableField } from './components/editable-field'
 import { AdminListSection } from '../components/admin-list-section'
 import { AddAdminDialog } from '../components/add-admin-dialog'
 import type { Admin } from '../components/admin-list-section'
 import type { OrganizationUser } from '../components/add-admin-dialog'
-import type { EnrichmentFormData } from './components/enrichment-form'
 import type { LocationInfo } from './components/location-info-section'
 import type { SubstanceInfo } from './components/substance-info-section'
 import type { RelatedLocation } from './components/related-locations-section'
@@ -35,8 +34,7 @@ export default function InventoryDetailPage() {
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<DetailData | null>(null)
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
-  const [showEnrichForm, setShowEnrichForm] = useState(false)
-  const [enrichSubmitting, setEnrichSubmitting] = useState(false)
+  const [showSubstanceDialog, setShowSubstanceDialog] = useState(false)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
@@ -81,36 +79,6 @@ export default function InventoryDetailPage() {
     fetchDetail()
     fetchUsers()
   }, [fetchDetail, fetchUsers])
-
-  async function handleEnrichSubmit(formData: EnrichmentFormData) {
-    setEnrichSubmitting(true)
-    try {
-      const body: Record<string, unknown> = {
-        serviceName: formData.serviceName,
-        keyType: formData.keyType,
-      }
-      if (formData.purpose) body.purpose = formData.purpose
-      if (formData.permissions) body.permissions = formData.permissions
-      if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
-      if (formData.ownerTeamName) body.ownerTeamName = formData.ownerTeamName
-      if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
-      if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
-      if (formData.identifierHint) body.identifierHint = formData.identifierHint
-      if (formData.adminUserIds.length > 0) body.adminUserIds = formData.adminUserIds
-
-      const res = await fetch(`/api/inventory/${nhiId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enrichment: body }),
-      })
-      if (res.ok) {
-        setShowEnrichForm(false)
-        await fetchDetail()
-      }
-    } finally {
-      setEnrichSubmitting(false)
-    }
-  }
 
   async function handleAddAdmin(userId: string) {
     setAdminSubmitting(true)
@@ -194,7 +162,7 @@ export default function InventoryDetailPage() {
 
         <SubstanceInfoSection
           substance={data.substance}
-          onEnrichClick={() => setShowEnrichForm(!showEnrichForm)}
+          onEnrichClick={() => setShowSubstanceDialog(true)}
           renderEditableField={
             data.substance
               ? (field, value) => (
@@ -206,16 +174,6 @@ export default function InventoryDetailPage() {
               : undefined
           }
         />
-
-        {showEnrichForm && !data.substance && (
-          <EnrichmentForm
-            onSubmit={handleEnrichSubmit}
-            onCancel={() => setShowEnrichForm(false)}
-            isSubmitting={enrichSubmitting}
-            users={users}
-            currentUserId={currentUserId}
-          />
-        )}
 
         <AdminListSection
           admins={data.admins}
@@ -240,6 +198,18 @@ export default function InventoryDetailPage() {
         users={users}
         currentUserId={currentUserId}
       />
+
+      {!data.substance && (
+        <AddSubstanceDialog
+          open={showSubstanceDialog}
+          onClose={() => setShowSubstanceDialog(false)}
+          locationId={data.location.id}
+          nhiId={nhiId}
+          onLinked={async () => { await fetchDetail() }}
+          users={users}
+          currentUserId={currentUserId}
+        />
+      )}
     </div>
   )
 }
