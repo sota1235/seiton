@@ -252,6 +252,7 @@ export default function InventoryDetailPage() {
         isSubmitting={adminSubmitting}
         existingAdminIds={data.admins.map((a) => a.userId)}
         users={users}
+        currentUserId={currentUserId}
       />
     </div>
   )

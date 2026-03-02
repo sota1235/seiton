@@ -50,7 +50,7 @@ export default function SubstanceDetailPage() {
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
   const [users, setUsers] = useState<OrganizationUser[]>([])
-
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
 
   const fetchDetail = useCallback(async () => {
     try {
@@ -71,6 +71,7 @@ export default function SubstanceDetailPage() {
       if (!res.ok) throw new Error('Failed to fetch users')
       const usersData = await res.json()
       setUsers(usersData.items)
+      setCurrentUserId(usersData.currentUserId)
     } catch (err) {
       console.error(err)
     }
@@ -300,6 +301,7 @@ export default function SubstanceDetailPage() {
         isSubmitting={adminSubmitting}
         existingAdminIds={data.admins.map((a) => a.userId)}
         users={users}
+        currentUserId={currentUserId}
       />
     </div>
   )
