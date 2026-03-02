@@ -57,6 +57,7 @@ describe('runScan', () => {
       created: 0,
       updated: 0,
       deleted: 0,
+      deployKeysCreated: 0,
     })
 
     await runScan('int-1', 'org-1')
@@ -77,6 +78,7 @@ describe('runScan', () => {
       created: 1,
       updated: 2,
       deleted: 0,
+      deployKeysCreated: 0,
     })
 
     await runScan('int-1', 'org-1')
@@ -95,6 +97,7 @@ describe('runScan', () => {
       created: 2,
       updated: 3,
       deleted: 0,
+      deployKeysCreated: 0,
     })
 
     await runScan('int-1', 'org-1')
