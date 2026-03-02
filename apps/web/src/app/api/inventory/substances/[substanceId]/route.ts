@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { and, eq, or, desc, sql } from 'drizzle-orm'
+import { and, eq, desc, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   db,
@@ -81,26 +81,30 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
 
   const HISTORY_PREVIEW_LIMIT = 5
   // LIMIT+1 件取得し、超過分があれば「もっと見る」を表示する判定に使う
-  const fetchedLogs = await db.query.auditLogs.findMany({
-    where: and(
-      eq(auditLogs.organizationId, organizationId),
-      or(
-        and(
-          eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_SUBSTANCE),
-          eq(auditLogs.resourceId, substanceId),
-        ),
-        and(
-          eq(auditLogs.resourceType, RESOURCE_TYPES.NHI_LINK),
-          or(
-            sql`${auditLogs.before}->>'substanceId' = ${substanceId}`,
-            sql`${auditLogs.after}->>'substanceId' = ${substanceId}`,
-          ),
-        ),
+  // OR句を避けるため、2つのクエリに分けて結合する
+  const [substanceLogs, linkLogs] = await Promise.all([
+    db.query.auditLogs.findMany({
+      where: and(
+        eq(auditLogs.organizationId, organizationId),
+        eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_SUBSTANCE),
+        eq(auditLogs.resourceId, substanceId),
       ),
-    ),
-    orderBy: [desc(auditLogs.createdAt)],
-    limit: HISTORY_PREVIEW_LIMIT + 1,
-  })
+      orderBy: [desc(auditLogs.createdAt)],
+      limit: HISTORY_PREVIEW_LIMIT + 1,
+    }),
+    db.query.auditLogs.findMany({
+      where: and(
+        eq(auditLogs.organizationId, organizationId),
+        eq(auditLogs.resourceType, RESOURCE_TYPES.NHI_LINK),
+        sql`(${auditLogs.before}->>'substanceId' = ${substanceId} OR ${auditLogs.after}->>'substanceId' = ${substanceId})`,
+      ),
+      orderBy: [desc(auditLogs.createdAt)],
+      limit: HISTORY_PREVIEW_LIMIT + 1,
+    }),
+  ])
+  const fetchedLogs = [...substanceLogs, ...linkLogs]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, HISTORY_PREVIEW_LIMIT + 1)
 
   const hasMore = fetchedLogs.length > HISTORY_PREVIEW_LIMIT
   const logs = hasMore ? fetchedLogs.slice(0, HISTORY_PREVIEW_LIMIT) : fetchedLogs
