@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Loader2, X } from 'lucide-react'
 import { KEY_TYPE_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
 
 export type EnrichmentFormData = {
@@ -14,6 +14,7 @@ export type EnrichmentFormData = {
   sensitivityLevel: string
   rotationPeriodDays: string
   identifierHint: string
+  adminUserIds: string[]
 }
 
 type TeamOption = {
@@ -21,13 +22,21 @@ type TeamOption = {
   name: string
 }
 
+type UserOption = {
+  id: string
+  name: string
+  email: string
+}
+
 export type EnrichmentFormProps = {
   onSubmit: (data: EnrichmentFormData) => Promise<void>
   onCancel: () => void
   isSubmitting: boolean
+  users: UserOption[]
+  currentUserId: string | null
 }
 
-export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentFormProps) {
+export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, currentUserId }: EnrichmentFormProps) {
   const [form, setForm] = useState<EnrichmentFormData>({
     serviceName: '',
     keyType: 'pat',
@@ -38,6 +47,7 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
     sensitivityLevel: 'medium',
     rotationPeriodDays: '',
     identifierHint: '',
+    adminUserIds: [],
   })
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
@@ -187,6 +197,67 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
             placeholder="例: abcd（末尾4文字）"
           />
         </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-gray-600 mb-1">管理者（任意）</label>
+        {(() => {
+          const availableUsers = users
+            .filter((u) => !form.adminUserIds.includes(u.id))
+            .sort((a, b) => {
+              if (a.id === currentUserId) return -1
+              if (b.id === currentUserId) return 1
+              return 0
+            })
+          return (
+            <select
+              value=""
+              onChange={(e) => {
+                if (!e.target.value) return
+                setForm((f) => ({
+                  ...f,
+                  adminUserIds: [...f.adminUserIds, e.target.value],
+                }))
+              }}
+              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+            >
+              <option value="">ユーザーを選択してください</option>
+              {availableUsers.map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.name} ({user.email}){user.id === currentUserId ? ' - 自分' : ''}
+                </option>
+              ))}
+            </select>
+          )
+        })()}
+        {form.adminUserIds.length > 0 && (
+          <div className="flex flex-wrap gap-2 mt-2">
+            {form.adminUserIds.map((uid) => {
+              const user = users.find((u) => u.id === uid)
+              if (!user) return null
+              return (
+                <span
+                  key={uid}
+                  className="inline-flex items-center gap-1 text-xs bg-gray-100 text-gray-700 rounded-full px-2.5 py-1"
+                >
+                  {user.name}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        adminUserIds: f.adminUserIds.filter((id) => id !== uid),
+                      }))
+                    }
+                    className="text-gray-400 hover:text-gray-600 transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-2 justify-end pt-2">

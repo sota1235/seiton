@@ -10,6 +10,12 @@ const meta = {
     onSubmit: fn(),
     onCancel: fn(),
     isSubmitting: false,
+    users: [
+      { id: 'user-1', name: '田中太郎', email: 'tanaka@example.com' },
+      { id: 'user-2', name: '鈴木花子', email: 'suzuki@example.com' },
+      { id: 'user-3', name: '佐藤次郎', email: 'sato@example.com' },
+    ],
+    currentUserId: 'user-2',
   },
   decorators: [
     (Story) => (
@@ -28,5 +34,12 @@ export const Default: Story = {}
 export const Submitting: Story = {
   args: {
     isSubmitting: true,
+  },
+}
+
+export const NoUsers: Story = {
+  args: {
+    users: [],
+    currentUserId: null,
   },
 }
