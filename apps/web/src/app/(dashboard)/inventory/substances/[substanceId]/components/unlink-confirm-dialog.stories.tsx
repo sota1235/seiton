@@ -12,6 +12,7 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   args: {
+    open: true,
     locationIdentifier: 'ghp_****abcd',
     isUnlinking: false,
     onConfirm: () => {},
@@ -21,6 +22,7 @@ export const Default: Story = {
 
 export const Unlinking: Story = {
   args: {
+    open: true,
     locationIdentifier: 'ghp_****abcd',
     isUnlinking: true,
     onConfirm: () => {},
@@ -30,6 +32,7 @@ export const Unlinking: Story = {
 
 export const LongIdentifier: Story = {
   args: {
+    open: true,
     locationIdentifier:
       'arn:aws:iam::123456789012:role/very-long-role-name-for-production-deployment-service-account-with-extra-description',
     isUnlinking: false,
