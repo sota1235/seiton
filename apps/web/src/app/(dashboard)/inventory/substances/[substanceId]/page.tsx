@@ -248,14 +248,13 @@ export default function SubstanceDetailPage() {
         )}
       </div>
 
-      {showDeleteDialog && (
-        <DeleteConfirmDialog
-          serviceName={data.substance.serviceName}
-          isDeleting={isDeleting}
-          onConfirm={handleDelete}
-          onCancel={() => setShowDeleteDialog(false)}
-        />
-      )}
+      <DeleteConfirmDialog
+        open={showDeleteDialog}
+        serviceName={data.substance.serviceName}
+        isDeleting={isDeleting}
+        onConfirm={handleDelete}
+        onCancel={() => setShowDeleteDialog(false)}
+      />
 
       <AddAdminDialog
         open={showAddAdminDialog}
