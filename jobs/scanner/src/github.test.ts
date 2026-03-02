@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => {
   const request = vi.fn()
   const getInstallationOctokit = vi.fn().mockResolvedValue({ request })
 
-  // DB transaction 内部のモック
+  // DB transaction 内部のモック（identityLocations 用）
   const txFindFirstMock = vi.fn()
   const txReturningMock = vi.fn().mockResolvedValue([])
   const txWhereMock = vi.fn(() => ({ returning: txReturningMock }))
@@ -13,6 +13,12 @@ const mocks = vi.hoisted(() => {
   const txValuesMock = vi.fn().mockResolvedValue(undefined)
   const txInsertMock = vi.fn(() => ({ values: txValuesMock }))
   const txUpdateMock = vi.fn(() => ({ set: txSetMock }))
+
+  // DB transaction 内部のモック（identitySubstances 用）
+  const txSubstanceFindFirstMock = vi.fn()
+
+  // DB transaction 内部のモック（nhiLinks 用）
+  const txNhiLinksFindFirstMock = vi.fn()
 
   // DB top-level モック
   const integrationsFindFirstMock = vi.fn()
@@ -31,6 +37,8 @@ const mocks = vi.hoisted(() => {
     txValuesMock,
     txInsertMock,
     txUpdateMock,
+    txSubstanceFindFirstMock,
+    txNhiLinksFindFirstMock,
     integrationsFindFirstMock,
     transactionMock,
     getGitHubConfigMock,
@@ -53,7 +61,11 @@ vi.mock('@seiton/shared', () => ({
 // DB モック
 vi.mock('@seiton/db', () => {
   const mockTx = {
-    query: { identityLocations: { findFirst: mocks.txFindFirstMock } },
+    query: {
+      identityLocations: { findFirst: mocks.txFindFirstMock },
+      identitySubstances: { findFirst: mocks.txSubstanceFindFirstMock },
+      nhiLinks: { findFirst: mocks.txNhiLinksFindFirstMock },
+    },
     insert: mocks.txInsertMock,
     update: mocks.txUpdateMock,
   }
@@ -70,6 +82,8 @@ vi.mock('@seiton/db', () => {
     },
     integrations: {},
     identityLocations: {},
+    identitySubstances: {},
+    nhiLinks: {},
   }
 })
 
@@ -79,7 +93,7 @@ import { App } from '@octokit/app'
 describe('discoverSecrets', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('org・repo・env・deploy key のシークレットを結合して返す', async () => {
+  it('org・repo・env のシークレットと deploy key を分離して返す', async () => {
     mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
     mocks.request
       .mockResolvedValueOnce({ data: { secrets: [{ name: 'ORG_S', visibility: 'all', created_at: '', updated_at: '', selected_repositories_url: null }] } })
@@ -91,8 +105,10 @@ describe('discoverSecrets', () => {
     const app = new App({ appId: 'x', privateKey: 'x' }) as any
     const result = await discoverSecrets(app, 123, 'my-org')
 
-    expect(result).toHaveLength(3)
-    expect(result.map((s) => s.name)).toEqual(expect.arrayContaining(['ORG_S', 'REPO_S', 'deploy-key-1']))
+    expect(result.secrets).toHaveLength(2)
+    expect(result.secrets.map((s) => s.name)).toEqual(expect.arrayContaining(['ORG_S', 'REPO_S']))
+    expect(result.deployKeys).toHaveLength(1)
+    expect(result.deployKeys[0]?.keyTitle).toBe('deploy-key-1')
   })
 
   it('100件超のリポジトリをページネーションで全件取得する', async () => {
@@ -122,7 +138,8 @@ describe('discoverSecrets', () => {
     const result = await discoverSecrets(app, 123, 'my-org')
 
     // シークレットはすべて空なので 0 件
-    expect(result).toHaveLength(0)
+    expect(result.secrets).toHaveLength(0)
+    expect(result.deployKeys).toHaveLength(0)
     // org secrets(1) + repos page1(1) + repos page2(1) + per-repo(101 * 3) = 306
     expect(mocks.request).toHaveBeenCalledTimes(306)
   })
@@ -136,8 +153,9 @@ describe('discoverSecrets', () => {
     const app = new App({ appId: 'x', privateKey: 'x' }) as any
     const result = await discoverSecrets(app, 123, 'my-org')
 
-    expect(result).toHaveLength(1)
-    expect(result[0]?.name).toBe('ORG_S')
+    expect(result.secrets).toHaveLength(1)
+    expect(result.secrets[0]?.name).toBe('ORG_S')
+    expect(result.deployKeys).toHaveLength(0)
   })
 })
 
@@ -215,7 +233,7 @@ describe('scanGitHubIntegration', () => {
 
     const result = await scanGitHubIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0 })
+    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, deployKeysCreated: 0 })
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
   })
 
@@ -227,7 +245,7 @@ describe('scanGitHubIntegration', () => {
 
     const result = await scanGitHubIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0 })
+    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, deployKeysCreated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
@@ -255,6 +273,86 @@ describe('scanGitHubIntegration', () => {
 
     const result = await scanGitHubIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2 })
+    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, deployKeysCreated: 0 })
+  })
+
+  it('deploy key 検出時に github_repo Location + Substance + Link が作成される', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupFetchOrgName()
+
+    // org secrets: なし、repos: 1つ（deploy key あり）
+    mocks.request
+      .mockResolvedValueOnce({ data: { secrets: [] } }) // org secrets
+      .mockResolvedValueOnce({ data: { repositories: [{ name: 'repo1', full_name: 'test-org/repo1' }] } }) // repos
+      .mockResolvedValueOnce({ data: { secrets: [] } }) // repo secrets
+      .mockResolvedValueOnce({ data: { environments: [] } }) // env secrets
+      .mockResolvedValueOnce({ data: [{ id: 42, title: 'CI Key', read_only: true, created_at: '2024-01-01', verified: true }] }) // deploy keys
+
+    // Location findFirst → 存在しない
+    mocks.txFindFirstMock.mockResolvedValue(undefined)
+    // Substance findFirst → 存在しない
+    mocks.txSubstanceFindFirstMock.mockResolvedValue(undefined)
+    // NHI Link findFirst → 存在しない
+    mocks.txNhiLinksFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanGitHubIntegration('integration-1', 'org-1')
+
+    expect(result.deployKeysCreated).toBe(1)
+    // Location (github_repo) + Substance + Link = 3 inserts
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('同じ deploy key の2回目のスキャンでは substance/link が重複作成されない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupFetchOrgName()
+
+    mocks.request
+      .mockResolvedValueOnce({ data: { secrets: [] } })
+      .mockResolvedValueOnce({ data: { repositories: [{ name: 'repo1', full_name: 'test-org/repo1' }] } })
+      .mockResolvedValueOnce({ data: { secrets: [] } })
+      .mockResolvedValueOnce({ data: { environments: [] } })
+      .mockResolvedValueOnce({ data: [{ id: 42, title: 'CI Key', read_only: true, created_at: '2024-01-01', verified: true }] })
+
+    // Location findFirst → 既存
+    mocks.txFindFirstMock.mockResolvedValue({ id: 'loc-existing' })
+    // Substance findFirst → 既存
+    mocks.txSubstanceFindFirstMock.mockResolvedValue({ id: 'sub-existing' })
+    // NHI Link findFirst → 既存
+    mocks.txNhiLinksFindFirstMock.mockResolvedValue({ id: 'link-existing' })
+
+    const result = await scanGitHubIntegration('integration-1', 'org-1')
+
+    expect(result.deployKeysCreated).toBe(0)
+    // Location update のみ、substance/link の insert は無し
+    // txInsertMock は deploy key 処理では呼ばれない
+    expect(mocks.txInsertMock).not.toHaveBeenCalled()
+  })
+
+  it('複数の deploy key が同じリポジトリに紐づく場合、github_repo Location は1つだけ作成される', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupFetchOrgName()
+
+    mocks.request
+      .mockResolvedValueOnce({ data: { secrets: [] } })
+      .mockResolvedValueOnce({ data: { repositories: [{ name: 'repo1', full_name: 'test-org/repo1' }] } })
+      .mockResolvedValueOnce({ data: { secrets: [] } })
+      .mockResolvedValueOnce({ data: { environments: [] } })
+      .mockResolvedValueOnce({ data: [
+        { id: 42, title: 'CI Key', read_only: true, created_at: '2024-01-01', verified: true },
+        { id: 43, title: 'CD Key', read_only: false, created_at: '2024-01-02', verified: true },
+      ] })
+
+    // Location findFirst → 存在しない（1回目のみ、2回目はキャッシュ済み）
+    mocks.txFindFirstMock.mockResolvedValue(undefined)
+    // Substance findFirst → 存在しない
+    mocks.txSubstanceFindFirstMock.mockResolvedValue(undefined)
+    // NHI Link findFirst → 存在しない
+    mocks.txNhiLinksFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanGitHubIntegration('integration-1', 'org-1')
+
+    expect(result.deployKeysCreated).toBe(2)
+    // Location 1 + Substance 2 + Link 2 = 5 inserts
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(5)
   })
 })

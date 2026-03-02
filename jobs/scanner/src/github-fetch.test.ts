@@ -208,7 +208,7 @@ describe('fetchEnvSecrets', () => {
 describe('fetchDeployKeys', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('deploy key を DiscoveredSecret 形式に変換して返す', async () => {
+  it('deploy key を DiscoveredDeployKey 形式に変換して返す', async () => {
     requestMock.mockResolvedValueOnce({
       data: [
         { id: 101, title: 'CI Deploy Key', read_only: true, created_at: '2024-01-01', verified: true },
@@ -220,9 +220,8 @@ describe('fetchDeployKeys', () => {
 
     expect(result).toHaveLength(1)
     expect(result[0]).toMatchObject({
-      name: 'CI Deploy Key',
-      path: 'my-org/my-repo',
-      locationType: 'github_deploy_key',
+      keyTitle: 'CI Deploy Key',
+      repoPath: 'my-org/my-repo',
       rawMetadata: expect.objectContaining({
         id: 101,
         title: 'CI Deploy Key',
@@ -249,8 +248,8 @@ describe('fetchDeployKeys', () => {
     const result = await fetchDeployKeys(makeMockOctokit(), 'my-org', repo)
 
     expect(result).toHaveLength(101)
-    expect(result[0]?.name).toBe('key-0')
-    expect(result[100]?.name).toBe('key-100')
+    expect(result[0]?.keyTitle).toBe('key-0')
+    expect(result[100]?.keyTitle).toBe('key-100')
     expect(requestMock).toHaveBeenCalledTimes(2)
   })
 

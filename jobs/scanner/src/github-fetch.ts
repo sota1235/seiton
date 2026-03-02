@@ -24,7 +24,13 @@ export function logScannerError(context: string, err: unknown): void {
 export type DiscoveredSecret = {
   name: string
   path: string
-  locationType: 'github_org_secret' | 'github_repo_secret' | 'github_env_secret' | 'github_deploy_key'
+  locationType: 'github_org_secret' | 'github_repo_secret' | 'github_env_secret'
+  rawMetadata: Record<string, unknown>
+}
+
+export type DiscoveredDeployKey = {
+  keyTitle: string
+  repoPath: string
   rawMetadata: Record<string, unknown>
 }
 
@@ -181,9 +187,9 @@ export async function fetchDeployKeys(
   octokit: InstallationOctokit,
   orgName: string,
   repo: RepoInfo,
-): Promise<DiscoveredSecret[]> {
+): Promise<DiscoveredDeployKey[]> {
   try {
-    const results: DiscoveredSecret[] = []
+    const results: DiscoveredDeployKey[] = []
     let page = 1
 
     while (true) {
@@ -194,9 +200,8 @@ export async function fetchDeployKeys(
 
       for (const key of data) {
         results.push({
-          name: key.title,
-          path: `${orgName}/${repo.name}`,
-          locationType: 'github_deploy_key' as const,
+          keyTitle: key.title,
+          repoPath: `${orgName}/${repo.name}`,
           rawMetadata: {
             id: key.id,
             title: key.title,

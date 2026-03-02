@@ -11,6 +11,7 @@ export type LocationType =
   | 'github_org_secret'
   | 'github_repo_secret'
   | 'github_env_secret'
+  | 'github_repo'
   | 'gcp_secret_manager'
   | 'gcp_sa_key'
   | 'aws_iam_key'
@@ -30,9 +31,10 @@ export type KeyType =
   | 'sa_key'
   | 'webhook_secret'
   | 'oauth_token'
+  | 'deploy_key'
   | 'other'
 
-export type EnrichmentSource = 'slack' | 'manual'
+export type EnrichmentSource = 'slack' | 'manual' | 'scanner'
 
 export type SubstanceStatus = 'active' | 'inactive' | 'revoked'
 
