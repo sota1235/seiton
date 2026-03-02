@@ -51,3 +51,24 @@ export const WithLocations: Story = {
 export const NoLocations: Story = {
   args: { locations: [] },
 }
+
+const longIdentifierLocations: LinkedLocation[] = [
+  {
+    id: 'loc-long-1',
+    identifier: 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop',
+    integrationType: 'github',
+    path: 'my-org/very-long-repository-name/.github/workflows/super-long-workflow-name.yml',
+    lastSeenAt: new Date(now.getTime() - 3 * 3600000).toISOString(),
+  },
+  {
+    id: 'loc-long-2',
+    identifier: 'AKIAIOSFODNN7EXAMPLE_VERY_LONG_ACCESS_KEY_IDENTIFIER_THAT_OVERFLOWS',
+    integrationType: 'aws',
+    path: 'my-org/infra/terraform/environments/production/us-east-1/main.tf',
+    lastSeenAt: new Date(now.getTime() - 12 * 3600000).toISOString(),
+  },
+]
+
+export const LongIdentifiers: Story = {
+  args: { locations: longIdentifierLocations },
+}
