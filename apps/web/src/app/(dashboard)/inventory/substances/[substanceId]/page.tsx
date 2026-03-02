@@ -13,6 +13,10 @@ import { DeleteConfirmDialog } from './components/delete-confirm-dialog'
 import { UnlinkConfirmDialog } from './components/unlink-confirm-dialog'
 import { AddLocationDialog } from './components/add-location-dialog'
 import { SubstanceEditForm } from './components/substance-edit-form'
+import { AdminListSection } from '../../components/admin-list-section'
+import { AddAdminDialog } from '../../components/add-admin-dialog'
+import type { Admin } from '../../components/admin-list-section'
+import type { OrganizationUser } from '../../components/add-admin-dialog'
 import type { SubstanceInfo } from '../../[nhiId]/components/substance-info-section'
 import type { RiskItem } from '../../[nhiId]/components/risks-section'
 import type { LinkedLocation } from './components/linked-locations-section'
@@ -21,6 +25,7 @@ import type { SubstanceEditFormData } from './components/substance-edit-form'
 
 type SubstanceDetailData = {
   substance: SubstanceInfo & { createdAt: string }
+  admins: Admin[]
   risks: RiskItem[]
   linkedLocations: LinkedLocation[]
   logs: AuditLogEntry[]
@@ -41,6 +46,11 @@ export default function SubstanceDetailPage() {
   const [showAddLocationDialog, setShowAddLocationDialog] = useState(false)
   const [unlinkTarget, setUnlinkTarget] = useState<{ id: string; identifier: string } | null>(null)
   const [isUnlinking, setIsUnlinking] = useState(false)
+  const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
+  const [adminSubmitting, setAdminSubmitting] = useState(false)
+  const [adminRemoving, setAdminRemoving] = useState(false)
+  const [users, setUsers] = useState<OrganizationUser[]>([])
+
 
   const fetchDetail = useCallback(async () => {
     try {
@@ -55,9 +65,21 @@ export default function SubstanceDetailPage() {
     }
   }, [substanceId])
 
+  const fetchUsers = useCallback(async () => {
+    try {
+      const res = await fetch('/api/users')
+      if (!res.ok) throw new Error('Failed to fetch users')
+      const usersData = await res.json()
+      setUsers(usersData.users)
+    } catch (err) {
+      console.error(err)
+    }
+  }, [])
+
   useEffect(() => {
     fetchDetail()
-  }, [fetchDetail])
+    fetchUsers()
+  }, [fetchDetail, fetchUsers])
 
   async function handleEditSubmit(formData: SubstanceEditFormData) {
     setEditSubmitting(true)
@@ -110,6 +132,39 @@ export default function SubstanceDetailPage() {
       console.error(err)
     } finally {
       setIsUnlinking(false)
+    }
+  }
+
+  async function handleAddAdmin(userId: string) {
+    setAdminSubmitting(true)
+    try {
+      const res = await fetch(`/api/inventory/substances/${substanceId}/admins`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId }),
+      })
+      if (res.ok) {
+        setShowAddAdminDialog(false)
+        await fetchDetail()
+      }
+    } finally {
+      setAdminSubmitting(false)
+    }
+  }
+
+  async function handleRemoveAdmin(userId: string) {
+    setAdminRemoving(true)
+    try {
+      const res = await fetch(`/api/inventory/substances/${substanceId}/admins`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId }),
+      })
+      if (res.ok) {
+        await fetchDetail()
+      }
+    } finally {
+      setAdminRemoving(false)
     }
   }
 
@@ -186,6 +241,13 @@ export default function SubstanceDetailPage() {
           <SubstanceInfoSection substance={data.substance} />
         )}
 
+        <AdminListSection
+          admins={data.admins}
+          onRemove={handleRemoveAdmin}
+          onAddClick={() => setShowAddAdminDialog(true)}
+          isRemoving={adminRemoving}
+        />
+
         <RisksSection risks={data.risks} />
 
         <LinkedLocationsSection
@@ -224,14 +286,22 @@ export default function SubstanceDetailPage() {
         />
       )}
 
-      {showDeleteDialog && (
-        <DeleteConfirmDialog
-          serviceName={data.substance.serviceName}
-          isDeleting={isDeleting}
-          onConfirm={handleDelete}
-          onCancel={() => setShowDeleteDialog(false)}
-        />
-      )}
+      <DeleteConfirmDialog
+        open={showDeleteDialog}
+        serviceName={data.substance.serviceName}
+        isDeleting={isDeleting}
+        onConfirm={handleDelete}
+        onCancel={() => setShowDeleteDialog(false)}
+      />
+
+      <AddAdminDialog
+        open={showAddAdminDialog}
+        onClose={() => setShowAddAdminDialog(false)}
+        onSubmit={handleAddAdmin}
+        isSubmitting={adminSubmitting}
+        existingAdminIds={data.admins.map((a) => a.userId)}
+        users={users}
+      />
     </div>
   )
 }

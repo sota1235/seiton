@@ -3,8 +3,9 @@ import { and, eq, or, desc, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identitySubstances, auditLogs, RESOURCE_TYPES } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { idSchema } from '@/lib/schemas'
 
-const paramsSchema = z.object({ substanceId: z.string().min(1) })
+const paramsSchema = z.object({ substanceId: idSchema })
 
 const querySchema = z.object({
   page: z.coerce.number().int().positive().optional(),

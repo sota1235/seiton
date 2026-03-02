@@ -1,1 +1,0 @@
-ALTER TABLE "identity_locations" ADD COLUMN "note" text;

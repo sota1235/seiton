@@ -79,19 +79,20 @@ import { App } from '@octokit/app'
 describe('discoverSecrets', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('org・repo・env のシークレットを結合して返す', async () => {
+  it('org・repo・env・deploy key のシークレットを結合して返す', async () => {
     mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
     mocks.request
       .mockResolvedValueOnce({ data: { secrets: [{ name: 'ORG_S', visibility: 'all', created_at: '', updated_at: '', selected_repositories_url: null }] } })
       .mockResolvedValueOnce({ data: { repositories: [{ name: 'repo1', full_name: 'org/repo1' }] } })
       .mockResolvedValueOnce({ data: { secrets: [{ name: 'REPO_S', created_at: '', updated_at: '' }] } })
       .mockResolvedValueOnce({ data: { environments: [] } })
+      .mockResolvedValueOnce({ data: [{ id: 1, title: 'deploy-key-1', read_only: true, created_at: '2024-01-01', verified: true }] })
 
     const app = new App({ appId: 'x', privateKey: 'x' }) as any
     const result = await discoverSecrets(app, 123, 'my-org')
 
-    expect(result).toHaveLength(2)
-    expect(result.map((s) => s.name)).toEqual(expect.arrayContaining(['ORG_S', 'REPO_S']))
+    expect(result).toHaveLength(3)
+    expect(result.map((s) => s.name)).toEqual(expect.arrayContaining(['ORG_S', 'REPO_S', 'deploy-key-1']))
   })
 
   it('リポジトリ取得エラー時は org secrets のみ返す', async () => {

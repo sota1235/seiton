@@ -5,9 +5,9 @@ import { db, inboxItems } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
 const querySchema = z.object({
-  type: z.string().optional(),
-  status: z.string().optional(),
-  severity: z.string().optional(),
+  type: z.string().max(50).optional(),
+  status: z.string().max(50).optional(),
+  severity: z.string().max(50).optional(),
 })
 
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {

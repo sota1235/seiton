@@ -1,4 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
+import { eq } from 'drizzle-orm'
+import { db, organizations } from '@seiton/db'
 import { auth } from './auth'
 
 export type AuthContext = {
@@ -12,6 +14,8 @@ type AuthedHandler = (req: NextRequest, ctx: RouteContext, authCtx: AuthContext)
 /**
  * API Route を認証で保護するラッパー。
  * セッション Cookie を検証し、organization_id / user_id をコンテキストとして注入する。
+ * セッションに保持された organizationId が DB 上に存在しない場合（DB リセット等）は
+ * 再ログインを促す 401 を返す。
  */
 export function withAuth(handler: AuthedHandler) {
   return async (req: NextRequest, ctx: RouteContext) => {
@@ -19,6 +23,18 @@ export function withAuth(handler: AuthedHandler) {
 
     if (!session?.user?.organizationId || !session.user.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const org = await db.query.organizations.findFirst({
+      where: eq(organizations.id, session.user.organizationId),
+      columns: { id: true },
+    })
+
+    if (!org) {
+      return NextResponse.json(
+        { error: 'Organization not found. Please sign out and sign in again.' },
+        { status: 401 },
+      )
     }
 
     return handler(req, ctx, {

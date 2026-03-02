@@ -34,3 +34,16 @@ export type {
   AddTeamMemberParams,
   RemoveTeamMemberParams,
 } from './services/team-service'
+export {
+  addSubstanceAdmin,
+  removeSubstanceAdmin,
+  addLocationAdmin,
+  removeLocationAdmin,
+  AdminServiceError,
+} from './services/admin-service'
+export type {
+  AddSubstanceAdminParams,
+  RemoveSubstanceAdminParams,
+  AddLocationAdminParams,
+  RemoveLocationAdminParams,
+} from './services/admin-service'

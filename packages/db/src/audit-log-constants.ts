@@ -24,6 +24,10 @@ export const AUDIT_ACTIONS = {
   TEAM_MEMBER_ADD: 'team_member.add',
   TEAM_MEMBER_REMOVE: 'team_member.remove',
   LOCATION_CREATE: 'location.create',
+  SUBSTANCE_ADMIN_ADD: 'substance_admin.add',
+  SUBSTANCE_ADMIN_REMOVE: 'substance_admin.remove',
+  LOCATION_ADMIN_ADD: 'location_admin.add',
+  LOCATION_ADMIN_REMOVE: 'location_admin.remove',
 } as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]

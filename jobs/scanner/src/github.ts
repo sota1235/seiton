@@ -9,6 +9,7 @@ import {
   fetchOrgSecrets,
   fetchRepoSecrets,
   fetchEnvSecrets,
+  fetchDeployKeys,
 } from './github-fetch'
 
 type ScanResult = {
@@ -64,6 +65,7 @@ export async function discoverSecrets(
     repos.flatMap((repo) => [
       fetchRepoSecrets(octokit, orgName, repo),
       fetchEnvSecrets(octokit, orgName, repo),
+      fetchDeployKeys(octokit, orgName, repo),
     ]),
   )
 

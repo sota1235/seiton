@@ -31,10 +31,12 @@ vi.mock('@seiton/db', () => ({
       identityLocations: { findFirst: mocks.findFirst, findMany: mocks.findMany },
       identitySubstances: { findFirst: vi.fn() },
       nhiLinks: { findMany: mocks.findMany },
+      organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
     },
     insert: mocks.insert,
     update: mocks.update,
   },
+  organizations: { id: 'id' },
   identityLocations: {},
   identitySubstances: {},
   nhiLinks: {},
@@ -107,6 +109,7 @@ describe('GET /api/inventory/:nhiId', () => {
           policy: { name: '過剰権限' },
         },
       ],
+      admins: [],
     })
 
     const res = await GET(makeGetRequest(), mockCtx)

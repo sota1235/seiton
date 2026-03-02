@@ -11,17 +11,27 @@ import {
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import {
+  idSchema,
+  serviceNameSchema,
+  keyTypeSchema,
+  purposeSchema,
+  permissionsSchema,
+  ownerTeamNameSchema,
+  sensitivityLevelSchema,
+  rotationPeriodDaysSchema,
+} from '@/lib/schemas'
 
-const paramsSchema = z.object({ substanceId: z.string().min(1) })
+const paramsSchema = z.object({ substanceId: idSchema })
 
 const patchSchema = z.object({
-  serviceName: z.string().min(1).max(50).optional(),
-  keyType: z.string().min(1).optional(),
-  purpose: z.string().max(500).optional(),
-  permissions: z.string().max(100).optional(),
-  ownerTeamName: z.string().max(100).optional(),
-  sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-  rotationPeriodDays: z.number().int().positive().max(1000).optional(),
+  serviceName: serviceNameSchema.optional(),
+  keyType: keyTypeSchema.optional(),
+  purpose: purposeSchema.optional(),
+  permissions: permissionsSchema.optional(),
+  ownerTeamName: ownerTeamNameSchema.optional(),
+  sensitivityLevel: sensitivityLevelSchema.optional(),
+  rotationPeriodDays: rotationPeriodDaysSchema.optional(),
 })
 
 export const GET = withAuth(async (_req, ctx, { organizationId }) => {
@@ -45,6 +55,11 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       nhiLinks: {
         with: {
           location: true,
+        },
+      },
+      admins: {
+        with: {
+          user: true,
         },
       },
     },
@@ -114,6 +129,13 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       policyName: risk.policy?.name ?? null,
       detectedAt: risk.detectedAt,
       resolvedAt: risk.resolvedAt,
+    })),
+    admins: substance.admins.map((admin) => ({
+      id: admin.id,
+      userId: admin.user.id,
+      name: admin.user.name,
+      email: admin.user.email,
+      createdAt: admin.createdAt,
     })),
     linkedLocations,
     logs,

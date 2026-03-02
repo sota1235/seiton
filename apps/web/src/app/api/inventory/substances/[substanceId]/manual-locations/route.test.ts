@@ -16,6 +16,13 @@ vi.mock('@seiton/db', () => {
     }
   }
   return {
+    db: {
+      query: {
+        organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+      },
+    },
+    organizations: { id: 'id' },
+    eq: vi.fn(),
     createManualLocation: mocks.createManualLocation,
     linkLocationToSubstance: mocks.linkLocationToSubstance,
     SubstanceServiceError,
