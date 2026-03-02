@@ -1,0 +1,81 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  select: vi.fn(),
+  from: vi.fn(),
+  leftJoin: vi.fn(),
+  where: vi.fn(),
+  auth: vi.fn(),
+  findFirst: vi.fn(),
+}))
+
+vi.mock('@seiton/db', () => ({
+  db: {
+    select: mocks.select,
+    query: {
+      organizations: { findFirst: mocks.findFirst },
+    },
+  },
+  identityLocations: { id: 'id', organizationId: 'org_id', deletedAt: 'deleted_at', identifier: 'identifier', integrationType: 'integration_type', locationType: 'location_type', path: 'path', firstDetectedAt: 'first_detected_at' },
+  identitySubstances: { id: 'id', organizationId: 'org_id', status: 'status', rotationPeriodDays: 'rotation_period_days', serviceName: 'service_name', keyType: 'key_type', lastRotatedAt: 'last_rotated_at', createdAt: 'created_at' },
+  nhiLinks: { id: 'id', locationId: 'location_id' },
+  organizations: {},
+}))
+
+vi.mock('@/lib/auth', () => ({
+  auth: mocks.auth,
+}))
+
+const { GET } = await import('./route')
+
+function createRequest(url: string) {
+  return new Request(url) as unknown as import('next/server').NextRequest
+}
+
+describe('GET /api/tasks', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.auth.mockResolvedValue({
+      user: { id: 'user-1', organizationId: 'org-1' },
+    })
+    mocks.findFirst.mockResolvedValue({ id: 'org-1' })
+    // Default mock chain for select().from().leftJoin().where()
+    const whereResult = vi.fn().mockResolvedValue([])
+    const leftJoinResult = { where: whereResult }
+    const fromResult = { leftJoin: vi.fn().mockReturnValue(leftJoinResult), where: whereResult }
+    mocks.from.mockReturnValue(fromResult)
+    mocks.select.mockReturnValue({ from: mocks.from })
+  })
+
+  it('認証されていない場合 401 を返す', async () => {
+    mocks.auth.mockResolvedValue(null)
+
+    const res = await GET(
+      createRequest('http://localhost/api/tasks'),
+      { params: Promise.resolve({}) },
+    )
+
+    expect(res.status).toBe(401)
+  })
+
+  it('デフォルトで type=all として空のタスクリストを返す', async () => {
+    const res = await GET(
+      createRequest('http://localhost/api/tasks'),
+      { params: Promise.resolve({}) },
+    )
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.tasks).toEqual([])
+    expect(body.counts).toEqual({ all: 0, unlinked: 0, rotation_due: 0 })
+  })
+
+  it('不正な type パラメータの場合 400 を返す', async () => {
+    const res = await GET(
+      createRequest('http://localhost/api/tasks?type=invalid'),
+      { params: Promise.resolve({}) },
+    )
+
+    expect(res.status).toBe(400)
+  })
+})

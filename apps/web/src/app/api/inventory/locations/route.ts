@@ -8,18 +8,10 @@ import { locationIdentifierSchema, integrationTypeSchema, noteSchema } from '@/l
 const querySchema = z.object({
   integrationType: z.string().max(50).optional(),
   linkStatus: z.enum(['linked', 'unlinked']).optional(),
-  riskLevel: z.string().max(50).optional(),
   search: z.string().max(200).optional(),
   sort: z.enum(['identifier', 'lastSeenAt', 'firstDetectedAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
 })
-
-const SEVERITY_ORDER: Record<string, number> = {
-  critical: 4,
-  high: 3,
-  medium: 2,
-  low: 1,
-}
 
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   const { searchParams } = new URL(req.url)
@@ -28,7 +20,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { integrationType, linkStatus, riskLevel, search, sort, order } = parsed.data
+  const { integrationType, linkStatus, search, sort, order } = parsed.data
 
   const conditions = [
     eq(identityLocations.organizationId, organizationId),
@@ -60,17 +52,12 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
         },
       },
       integration: true,
-      risks: true,
     },
   })
 
   const items = locations
     .map((loc) => {
       const isLinked = loc.nhiLinks.length > 0
-      const highestRiskSeverity = loc.risks.reduce<string | null>((max, risk) => {
-        if (!max) return risk.severity
-        return (SEVERITY_ORDER[risk.severity] ?? 0) > (SEVERITY_ORDER[max] ?? 0) ? risk.severity : max
-      }, null)
 
       return {
         id: loc.id,
@@ -81,8 +68,6 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
         integrationName: loc.integration?.displayName ?? null,
         isLinked,
         substanceName: isLinked ? loc.nhiLinks[0]?.substance?.serviceName ?? null : null,
-        highestRiskSeverity,
-        riskCount: loc.risks.length,
         lastSeenAt: loc.lastSeenAt,
         firstDetectedAt: loc.firstDetectedAt,
       }
@@ -90,7 +75,6 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     .filter((item) => {
       if (linkStatus === 'linked' && !item.isLinked) return false
       if (linkStatus === 'unlinked' && item.isLinked) return false
-      if (riskLevel && item.highestRiskSeverity !== riskLevel) return false
       return true
     })
 

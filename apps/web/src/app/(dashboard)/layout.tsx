@@ -1,14 +1,13 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { auth, signOut } from '@/lib/auth'
-import { Inbox, Package, ShieldCheck, Plug, LogOut, Users, UserRound } from 'lucide-react'
+import { Inbox, Package, Plug, LogOut, Users, UserRound } from 'lucide-react'
 
 const navItems = [
-  { href: '/inbox', label: 'Inbox', icon: Inbox },
+  { href: '/inbox', label: 'タスク', icon: Inbox },
   { href: '/inventory', label: 'Inventory', icon: Package },
   { href: '/teams', label: 'Teams', icon: Users },
   { href: '/users', label: 'Users', icon: UserRound },
-  { href: '/policies', label: 'Policies', icon: ShieldCheck },
   { href: '/integrations', label: 'Integrations', icon: Plug },
 ]
 

@@ -5,7 +5,6 @@ import { identitySubstances } from '../schema/identity-substances'
 import { identityLocations } from '../schema/identity-locations'
 import { integrations } from '../schema/integrations'
 import { nhiLinks } from '../schema/nhi-links'
-import { risks } from '../schema/risks'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
@@ -166,17 +165,6 @@ export async function revokeSubstance(params: RevokeSubstanceParams) {
   await db
     .delete(nhiLinks)
     .where(eq(nhiLinks.substanceId, params.substanceId))
-
-  // open な risks を resolved に更新
-  await db
-    .update(risks)
-    .set({ status: 'resolved', resolvedAt: now, resolvedBy: params.actorId, updatedAt: now })
-    .where(
-      and(
-        eq(risks.substanceId, params.substanceId),
-        eq(risks.status, 'open'),
-      ),
-    )
 
   await createAuditLog({
     organizationId: params.organizationId,

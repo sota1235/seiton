@@ -16,7 +16,6 @@
     "@octokit/app": "^15.1.0",
     "@paralleldrive/cuid2": "^2.2.2",
     "@seiton/db": "workspace:*",
-    "@seiton/risk-assessment": "workspace:*",
     "@seiton/scanner": "workspace:*",
     "@seiton/shared": "workspace:*",
     "@slack/web-api": "^7.14.1",

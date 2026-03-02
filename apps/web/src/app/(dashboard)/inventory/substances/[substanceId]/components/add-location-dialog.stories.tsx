@@ -12,8 +12,6 @@ const mockUnlinkedLocations = [
     locationType: 'secret',
     integrationName: 'GitHub',
     substanceName: null,
-    highestRiskSeverity: null,
-    riskCount: 0,
     firstDetectedAt: new Date().toISOString(),
   },
   {
@@ -26,8 +24,6 @@ const mockUnlinkedLocations = [
     locationType: 'secret',
     integrationName: 'AWS',
     substanceName: null,
-    highestRiskSeverity: null,
-    riskCount: 0,
     firstDetectedAt: new Date().toISOString(),
   },
   {
@@ -40,8 +36,6 @@ const mockUnlinkedLocations = [
     locationType: 'secret',
     integrationName: 'GCP',
     substanceName: null,
-    highestRiskSeverity: null,
-    riskCount: 0,
     firstDetectedAt: new Date().toISOString(),
   },
 ]

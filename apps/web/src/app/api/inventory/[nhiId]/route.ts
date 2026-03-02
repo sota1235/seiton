@@ -71,11 +71,6 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     ),
     with: {
       integration: true,
-      risks: {
-        with: {
-          policy: true,
-        },
-      },
       nhiLinks: {
         with: {
           substance: true,
@@ -157,14 +152,6 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       name: admin.user.name,
       email: admin.user.email,
       createdAt: admin.createdAt,
-    })),
-    risks: location.risks.map((risk) => ({
-      id: risk.id,
-      severity: risk.severity,
-      status: risk.status,
-      policyName: risk.policy?.name ?? null,
-      detectedAt: risk.detectedAt,
-      resolvedAt: risk.resolvedAt,
     })),
     relatedLocations,
   })

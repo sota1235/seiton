@@ -78,7 +78,6 @@ describe('POST /api/internal/enrichment', () => {
     mocks.performEnrichment.mockResolvedValue({
       substance: { id: 'sub-1', serviceName: 'My Service' },
       linkedLocationCount: 2,
-      resolvedInboxCount: 1,
     })
 
     const res = await POST(

@@ -47,11 +47,6 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       eq(identitySubstances.organizationId, organizationId),
     ),
     with: {
-      risks: {
-        with: {
-          policy: true,
-        },
-      },
       nhiLinks: {
         with: {
           location: true,
@@ -126,14 +121,6 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       enrichmentSource: substance.enrichmentSource,
       createdAt: substance.createdAt,
     },
-    risks: substance.risks.map((risk) => ({
-      id: risk.id,
-      severity: risk.severity,
-      status: risk.status,
-      policyName: risk.policy?.name ?? null,
-      detectedAt: risk.detectedAt,
-      resolvedAt: risk.resolvedAt,
-    })),
     admins: substance.admins.map((admin) => ({
       id: admin.id,
       userId: admin.user.id,

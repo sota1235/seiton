@@ -16,7 +16,6 @@ import {
 
 const querySchema = z.object({
   search: z.string().max(200).optional(),
-  riskLevel: z.string().max(50).optional(),
   status: z.enum(['active', 'revoked', 'all']).optional(),
   sort: z.enum(['serviceName', 'createdAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
@@ -33,13 +32,6 @@ const postSchema = z.object({
   identifierHint: identifierHintSchema.optional(),
 })
 
-const SEVERITY_ORDER: Record<string, number> = {
-  critical: 4,
-  high: 3,
-  medium: 2,
-  low: 1,
-}
-
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   const { searchParams } = new URL(req.url)
   const parsed = querySchema.safeParse(Object.fromEntries(searchParams))
@@ -47,7 +39,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { search, riskLevel, status, sort, order } = parsed.data
+  const { search, status, sort, order } = parsed.data
 
   const conditions = [eq(identitySubstances.organizationId, organizationId)]
 
@@ -71,52 +63,25 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     where: and(...conditions),
     orderBy: [orderFn(sortColumn)],
     with: {
-      nhiLinks: {
-        with: {
-          location: {
-            with: {
-              risks: true,
-            },
-          },
-        },
-      },
-      risks: true,
+      nhiLinks: true,
       ownerTeam: true,
     },
   })
 
-  const items = substances
-    .map((sub) => {
-      const allRisks = [
-        ...sub.risks,
-        ...sub.nhiLinks.flatMap((link) => link.location?.risks ?? []),
-      ]
-      const highestRiskSeverity = allRisks.reduce<string | null>((max, risk) => {
-        if (!max) return risk.severity
-        return (SEVERITY_ORDER[risk.severity] ?? 0) > (SEVERITY_ORDER[max] ?? 0) ? risk.severity : max
-      }, null)
-
-      return {
-        id: sub.id,
-        serviceName: sub.serviceName,
-        keyType: sub.keyType,
-        purpose: sub.purpose,
-        ownerTeamName: sub.ownerTeam?.name ?? sub.ownerTeamName,
-        ownerTeamId: sub.ownerTeamId,
-        sensitivityLevel: sub.sensitivityLevel,
-        lastRotatedAt: sub.lastRotatedAt,
-        rotationPeriodDays: sub.rotationPeriodDays,
-        status: sub.status,
-        locationCount: sub.nhiLinks.length,
-        highestRiskSeverity,
-        riskCount: allRisks.length,
-        createdAt: sub.createdAt,
-      }
-    })
-    .filter((item) => {
-      if (riskLevel && item.highestRiskSeverity !== riskLevel) return false
-      return true
-    })
+  const items = substances.map((sub) => ({
+    id: sub.id,
+    serviceName: sub.serviceName,
+    keyType: sub.keyType,
+    purpose: sub.purpose,
+    ownerTeamName: sub.ownerTeam?.name ?? sub.ownerTeamName,
+    ownerTeamId: sub.ownerTeamId,
+    sensitivityLevel: sub.sensitivityLevel,
+    lastRotatedAt: sub.lastRotatedAt,
+    rotationPeriodDays: sub.rotationPeriodDays,
+    status: sub.status,
+    locationCount: sub.nhiLinks.length,
+    createdAt: sub.createdAt,
+  }))
 
   return NextResponse.json({ items })
 })
