@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { formatDate } from '@/lib/utils'
 
 const KEY_TYPE_LABELS: Record<string, string> = {
@@ -67,7 +68,15 @@ export function SubstanceInfoSection({ substance, onEnrichClick, renderEditableF
   return (
     <section className="border rounded-lg p-5 bg-white">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-gray-900">Substance 情報</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-gray-900">Substance 情報</h3>
+          <Link
+            href={`/inventory/substances/${substance.id}`}
+            className="text-xs text-blue-600 hover:text-blue-800 hover:underline"
+          >
+            詳細を見る →
+          </Link>
+        </div>
         {substance.enrichedAt && (
           <span className="text-xs text-gray-400">
             登録: {formatDate(substance.enrichedAt)}
