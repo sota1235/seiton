@@ -22,7 +22,6 @@ export const Active: Story = {
     serviceName: 'Deploy Bot',
     keyType: 'pat',
     status: 'active',
-    highestRiskSeverity: 'high',
     onEdit: () => {},
     onDelete: () => {},
   },
@@ -33,18 +32,6 @@ export const Revoked: Story = {
     serviceName: 'Legacy CI Token',
     keyType: 'api_key',
     status: 'revoked',
-    highestRiskSeverity: null,
-    onEdit: () => {},
-    onDelete: () => {},
-  },
-}
-
-export const NoRisk: Story = {
-  args: {
-    serviceName: 'Monitoring Service',
-    keyType: 'service_account',
-    status: 'active',
-    highestRiskSeverity: null,
     onEdit: () => {},
     onDelete: () => {},
   },

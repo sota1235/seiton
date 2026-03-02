@@ -3,6 +3,9 @@ import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
+  findFirstLocations: vi.fn(),
+  findFirstIntegrations: vi.fn(),
+  findFirstNhiLinks: vi.fn(),
   insertValues: vi.fn(),
   insert: vi.fn(),
   updateSet: vi.fn(),
@@ -17,6 +20,9 @@ vi.mock('../index', () => ({
   db: {
     query: {
       identitySubstances: { findFirst: mocks.findFirst },
+      identityLocations: { findFirst: mocks.findFirstLocations },
+      integrations: { findFirst: mocks.findFirstIntegrations },
+      nhiLinks: { findFirst: mocks.findFirstNhiLinks },
     },
     insert: mocks.insert,
     update: mocks.update,
@@ -25,12 +31,14 @@ vi.mock('../index', () => ({
 }))
 
 vi.mock('../schema/identity-substances', () => ({ identitySubstances: {} }))
+vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
+vi.mock('../schema/integrations', () => ({ integrations: {} }))
 vi.mock('../schema/nhi-links', () => ({ nhiLinks: {} }))
 vi.mock('../schema/risks', () => ({ risks: {} }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
-import { createSubstance, updateSubstance, revokeSubstance, SubstanceServiceError } from './substance-service'
+import { createSubstance, updateSubstance, revokeSubstance, linkLocationToSubstance, unlinkLocationFromSubstance, createManualLocation, SubstanceServiceError } from './substance-service'
 
 describe('createSubstance', () => {
   beforeEach(() => {
@@ -158,6 +166,208 @@ describe('revokeSubstance', () => {
         action: AUDIT_ACTIONS.SUBSTANCE_REVOKE,
         before: { status: 'active' },
         after: { status: 'revoked' },
+      }),
+    )
+  })
+})
+
+describe('linkLocationToSubstance', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.insertValues.mockReturnValue({ returning: vi.fn().mockResolvedValue([]) })
+    mocks.insert.mockReturnValue({ values: mocks.insertValues })
+  })
+
+  it('Substance が見つからない場合 NOT_FOUND エラーを投げる', async () => {
+    mocks.findFirst.mockResolvedValue(undefined)
+
+    await expect(
+      linkLocationToSubstance({
+        substanceId: 'sub-1',
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(SubstanceServiceError)
+  })
+
+  it('Location が見つからない場合 NOT_FOUND エラーを投げる', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'sub-1', organizationId: 'org-1' })
+    mocks.findFirstLocations.mockResolvedValue(undefined)
+
+    await expect(
+      linkLocationToSubstance({
+        substanceId: 'sub-1',
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(SubstanceServiceError)
+  })
+
+  it('既にリンク済みの場合 ALREADY_LINKED エラーを投げる', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'sub-1', organizationId: 'org-1' })
+    mocks.findFirstLocations.mockResolvedValue({ id: 'loc-1', organizationId: 'org-1' })
+    mocks.findFirstNhiLinks.mockResolvedValue({ id: 'link-1' })
+
+    await expect(
+      linkLocationToSubstance({
+        substanceId: 'sub-1',
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(SubstanceServiceError)
+  })
+
+  it('nhiLink を作成して audit log を記録する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'sub-1', organizationId: 'org-1' })
+    mocks.findFirstLocations.mockResolvedValue({ id: 'loc-1', organizationId: 'org-1' })
+    mocks.findFirstNhiLinks.mockResolvedValue(undefined)
+
+    await linkLocationToSubstance({
+      substanceId: 'sub-1',
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.insert).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        action: AUDIT_ACTIONS.NHI_LINK_CREATE,
+        resourceType: RESOURCE_TYPES.NHI_LINK,
+        after: {
+          substanceId: 'sub-1',
+          locationId: 'loc-1',
+        },
+      }),
+    )
+  })
+})
+
+describe('unlinkLocationFromSubstance', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.deleteWhere.mockResolvedValue(undefined)
+    mocks.deleteFn.mockReturnValue({ where: mocks.deleteWhere })
+  })
+
+  it('Substance が見つからない場合 NOT_FOUND エラーを投げる', async () => {
+    mocks.findFirst.mockResolvedValue(undefined)
+
+    await expect(
+      unlinkLocationFromSubstance({
+        substanceId: 'sub-1',
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(SubstanceServiceError)
+  })
+
+  it('nhiLink が見つからない場合 NOT_FOUND エラーを投げる', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'sub-1', organizationId: 'org-1' })
+    mocks.findFirstNhiLinks.mockResolvedValue(undefined)
+
+    await expect(
+      unlinkLocationFromSubstance({
+        substanceId: 'sub-1',
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(SubstanceServiceError)
+  })
+
+  it('nhiLink を削除して audit log を記録する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'sub-1', organizationId: 'org-1' })
+    mocks.findFirstNhiLinks.mockResolvedValue({ id: 'link-1' })
+
+    await unlinkLocationFromSubstance({
+      substanceId: 'sub-1',
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+        resourceType: RESOURCE_TYPES.NHI_LINK,
+        resourceId: 'link-1',
+        before: {
+          substanceId: 'sub-1',
+          locationId: 'loc-1',
+        },
+      }),
+    )
+  })
+})
+
+describe('createManualLocation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', identifier: 'test-key' }])
+    mocks.insertValues.mockReturnValue({ returning: returningMock })
+    mocks.insert.mockReturnValue({ values: mocks.insertValues })
+  })
+
+  it('manual インテグレーションが存在しない場合、作成してから Location を作成する', async () => {
+    mocks.findFirstIntegrations.mockResolvedValue(undefined)
+
+    const result = await createManualLocation({
+      organizationId: 'org-1',
+      identifier: 'test-key',
+      integrationType: 'github',
+      note: 'テスト用',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(result).toEqual({ id: 'generated-id', identifier: 'test-key' })
+    // insert: 1 (integration) + 1 (location)
+    expect(mocks.insert).toHaveBeenCalledTimes(2)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        action: AUDIT_ACTIONS.LOCATION_CREATE,
+        resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+        after: {
+          identifier: 'test-key',
+          integrationType: 'github',
+        },
+      }),
+    )
+  })
+
+  it('manual インテグレーションが存在する場合、既存を使って Location を作成する', async () => {
+    mocks.findFirstIntegrations.mockResolvedValue({ id: 'int-1', type: 'manual' })
+
+    const result = await createManualLocation({
+      organizationId: 'org-1',
+      identifier: 'aws-key',
+      integrationType: 'aws',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(result).toEqual({ id: 'generated-id', identifier: 'test-key' })
+    // insert: 1 (location only, no integration creation)
+    expect(mocks.insert).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.LOCATION_CREATE,
       }),
     )
   })

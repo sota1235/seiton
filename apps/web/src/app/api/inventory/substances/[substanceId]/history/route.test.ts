@@ -26,9 +26,12 @@ vi.mock('@seiton/db', () => ({
     resourceType: 'resourceType',
     resourceId: 'resourceId',
     createdAt: 'createdAt',
+    before: 'before',
+    after: 'after',
   },
   RESOURCE_TYPES: {
     IDENTITY_SUBSTANCE: 'identity_substance',
+    NHI_LINK: 'nhi_link',
   },
 }))
 
@@ -60,12 +63,19 @@ describe('GET /api/inventory/substances/[substanceId]/history', () => {
 
   it('ページネーション付きで履歴を返す', async () => {
     mocks.findFirst.mockResolvedValue({ id: 'sub-1' })
-    const logs = Array.from({ length: 25 }, (_, i) => ({
+    const substanceLogs = Array.from({ length: 20 }, (_, i) => ({
       id: `log-${i}`,
       action: 'substance.update',
       createdAt: new Date(2024, 0, 25 - i).toISOString(),
     }))
-    mocks.findMany.mockResolvedValue(logs)
+    const linkLogs = Array.from({ length: 5 }, (_, i) => ({
+      id: `link-log-${i}`,
+      action: 'nhi_link.create',
+      createdAt: new Date(2024, 0, 10 - i).toISOString(),
+    }))
+    mocks.findMany
+      .mockResolvedValueOnce(substanceLogs)
+      .mockResolvedValueOnce(linkLogs)
 
     const res = await GET(
       makeRequest('http://localhost/api/inventory/substances/sub-1/history?page=1&limit=10'),
@@ -85,7 +95,9 @@ describe('GET /api/inventory/substances/[substanceId]/history', () => {
 
   it('デフォルトページサイズで返す', async () => {
     mocks.findFirst.mockResolvedValue({ id: 'sub-1' })
-    mocks.findMany.mockResolvedValue([{ id: 'log-1' }])
+    mocks.findMany
+      .mockResolvedValueOnce([{ id: 'log-1', createdAt: new Date().toISOString() }])
+      .mockResolvedValueOnce([])
 
     const res = await GET(
       makeRequest('http://localhost/api/inventory/substances/sub-1/history'),

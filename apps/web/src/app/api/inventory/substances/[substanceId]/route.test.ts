@@ -36,12 +36,15 @@ vi.mock('@seiton/db', () => {
       resourceType: 'resourceType',
       resourceId: 'resourceId',
       createdAt: 'createdAt',
+      before: 'before',
+      after: 'after',
     },
     updateSubstance: mocks.updateSubstance,
     revokeSubstance: mocks.revokeSubstance,
     SubstanceServiceError,
     RESOURCE_TYPES: {
       IDENTITY_SUBSTANCE: 'identity_substance',
+      NHI_LINK: 'nhi_link',
     },
   }
 })
@@ -60,7 +63,7 @@ describe('GET /api/inventory/substances/[substanceId]', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
-    mocks.findMany.mockResolvedValue([])
+    mocks.findMany.mockResolvedValue([]).mockResolvedValue([])
   })
 
   it('セッションがない場合 401 を返す', async () => {
@@ -156,12 +159,14 @@ describe('GET /api/inventory/substances/[substanceId]', () => {
       admins: [],
     })
     // limit: 6 で取得されるので、6件返すと hasMore=true
-    const logs = Array.from({ length: 6 }, (_, i) => ({
+    const substanceLogs = Array.from({ length: 6 }, (_, i) => ({
       id: `log-${i}`,
       action: 'substance.update',
       createdAt: new Date(2024, 0, 6 - i).toISOString(),
     }))
-    mocks.findMany.mockResolvedValue(logs)
+    mocks.findMany
+      .mockResolvedValueOnce(substanceLogs)
+      .mockResolvedValueOnce([])
 
     const res = await GET(
       makeRequest('http://localhost/api/inventory/substances/sub-1'),

@@ -10,6 +10,8 @@ import { RisksSection } from '../../[nhiId]/components/risks-section'
 import { LinkedLocationsSection } from './components/linked-locations-section'
 import { AuditHistorySection } from '../../[nhiId]/components/audit-history-section'
 import { DeleteConfirmDialog } from './components/delete-confirm-dialog'
+import { UnlinkConfirmDialog } from './components/unlink-confirm-dialog'
+import { AddLocationDialog } from './components/add-location-dialog'
 import { SubstanceEditForm } from './components/substance-edit-form'
 import { AdminListSection } from '../../components/admin-list-section'
 import { AddAdminDialog } from '../../components/add-admin-dialog'
@@ -19,7 +21,6 @@ import type { SubstanceInfo } from '../../[nhiId]/components/substance-info-sect
 import type { RiskItem } from '../../[nhiId]/components/risks-section'
 import type { LinkedLocation } from './components/linked-locations-section'
 import type { AuditLogEntry } from '../../[nhiId]/components/audit-history-section'
-import type { SeverityLevel } from '../../components/severity-badge'
 import type { SubstanceEditFormData } from './components/substance-edit-form'
 
 type SubstanceDetailData = {
@@ -29,13 +30,6 @@ type SubstanceDetailData = {
   linkedLocations: LinkedLocation[]
   logs: AuditLogEntry[]
   hasMore: boolean
-}
-
-const SEVERITY_ORDER: Record<string, number> = {
-  critical: 4,
-  high: 3,
-  medium: 2,
-  low: 1,
 }
 
 export default function SubstanceDetailPage() {
@@ -49,13 +43,16 @@ export default function SubstanceDetailPage() {
   const [editSubmitting, setEditSubmitting] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [showAddLocationDialog, setShowAddLocationDialog] = useState(false)
+  const [unlinkTarget, setUnlinkTarget] = useState<{ id: string; identifier: string } | null>(null)
+  const [isUnlinking, setIsUnlinking] = useState(false)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
   const [users, setUsers] = useState<OrganizationUser[]>([])
 
+
   const fetchDetail = useCallback(async () => {
-    setLoading(true)
     try {
       const res = await fetch(`/api/inventory/substances/${substanceId}`)
       if (!res.ok) throw new Error('Failed to fetch detail')
@@ -108,6 +105,33 @@ export default function SubstanceDetailPage() {
       }
     } finally {
       setEditSubmitting(false)
+    }
+  }
+
+  function handleUnlinkRequest(locationId: string) {
+    const location = data?.linkedLocations.find((loc) => loc.id === locationId)
+    if (location) {
+      setUnlinkTarget({ id: location.id, identifier: location.identifier })
+    }
+  }
+
+  async function handleUnlinkConfirm() {
+    if (!unlinkTarget) return
+    setIsUnlinking(true)
+    try {
+      const res = await fetch(`/api/inventory/substances/${substanceId}/links`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locationId: unlinkTarget.id }),
+      })
+      if (res.ok) {
+        setUnlinkTarget(null)
+        await fetchDetail()
+      }
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setIsUnlinking(false)
     }
   }
 
@@ -180,11 +204,6 @@ export default function SubstanceDetailPage() {
     )
   }
 
-  const highestRisk = data.risks.reduce<string | null>((max, risk) => {
-    if (!max) return risk.severity
-    return (SEVERITY_ORDER[risk.severity] ?? 0) > (SEVERITY_ORDER[max] ?? 0) ? risk.severity : max
-  }, null)
-
   const editInitialData: SubstanceEditFormData = {
     serviceName: data.substance.serviceName,
     keyType: data.substance.keyType,
@@ -206,7 +225,6 @@ export default function SubstanceDetailPage() {
         serviceName={data.substance.serviceName}
         keyType={data.substance.keyType}
         status={data.substance.status}
-        highestRiskSeverity={highestRisk as SeverityLevel | null}
         onEdit={() => setShowEditForm(!showEditForm)}
         onDelete={() => setShowDeleteDialog(true)}
       />
@@ -232,7 +250,11 @@ export default function SubstanceDetailPage() {
 
         <RisksSection risks={data.risks} />
 
-        <LinkedLocationsSection locations={data.linkedLocations} />
+        <LinkedLocationsSection
+          locations={data.linkedLocations}
+          onAddLocation={() => setShowAddLocationDialog(true)}
+          onUnlink={handleUnlinkRequest}
+        />
 
         <AuditHistorySection logs={data.logs} />
 
@@ -247,6 +269,21 @@ export default function SubstanceDetailPage() {
           </div>
         )}
       </div>
+
+      <AddLocationDialog
+        open={showAddLocationDialog}
+        onClose={() => setShowAddLocationDialog(false)}
+        substanceId={substanceId}
+        onLinked={() => fetchDetail()}
+      />
+
+      <UnlinkConfirmDialog
+        open={unlinkTarget !== null}
+        locationIdentifier={unlinkTarget?.identifier ?? ''}
+        isUnlinking={isUnlinking}
+        onConfirm={handleUnlinkConfirm}
+        onCancel={() => setUnlinkTarget(null)}
+      />
 
       <DeleteConfirmDialog
         open={showDeleteDialog}
