@@ -9,7 +9,6 @@ import {
   createAuditLog,
   performEnrichment,
   EnrichmentError,
-  addSubstanceAdmin,
   AUDIT_ACTIONS,
   RESOURCE_TYPES,
 } from '@seiton/db'
@@ -205,22 +204,11 @@ export const PATCH = withAuth(async (req, ctx, { organizationId, userId }) => {
         locationId: nhiId,
         organizationId,
         enrichment: enrichmentData,
+        adminUserIds,
         enrichmentSource: 'web',
         actorType: 'user',
         actorId: userId,
       })
-
-      if (adminUserIds && adminUserIds.length > 0) {
-        for (const adminUserId of adminUserIds) {
-          await addSubstanceAdmin({
-            substanceId: result.substance.id,
-            userId: adminUserId,
-            organizationId,
-            actorType: 'user',
-            actorId: userId,
-          })
-        }
-      }
 
       return NextResponse.json({
         substance: result.substance,
