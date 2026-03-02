@@ -1,6 +1,7 @@
 'use client'
 
 import NextLink from 'next/link'
+import { formatDate } from '@/lib/utils'
 
 const INTEGRATION_LABELS: Record<string, string> = {
   github: 'GitHub',
@@ -18,14 +19,6 @@ export type RelatedLocation = {
 
 export type RelatedLocationsSectionProps = {
   locations: RelatedLocation[]
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 export function RelatedLocationsSection({ locations }: RelatedLocationsSectionProps) {

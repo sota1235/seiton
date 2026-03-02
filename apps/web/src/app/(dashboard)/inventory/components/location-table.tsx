@@ -4,6 +4,7 @@ import NextLink from 'next/link'
 import { SeverityBadge } from './severity-badge'
 import { LinkStatusBadge } from './link-status-badge'
 import type { SeverityLevel } from './severity-badge'
+import { formatDate } from '@/lib/utils'
 
 export type LocationItem = {
   id: string
@@ -28,14 +29,6 @@ const INTEGRATION_LABELS: Record<string, string> = {
   github: 'GitHub',
   aws: 'AWS',
   gcp: 'GCP',
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 export function LocationTable({ items }: LocationTableProps) {

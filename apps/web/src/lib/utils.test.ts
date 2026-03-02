@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cn } from './utils'
+import { cn, formatDate } from './utils'
 
 describe('cn', () => {
   it('単一のクラス名をそのまま返す', () => {
@@ -24,5 +24,22 @@ describe('cn', () => {
 
   it('テキストカラーの競合を解決する', () => {
     expect(cn('text-red-500', 'text-blue-500')).toBe('text-blue-500')
+  })
+})
+
+describe('formatDate', () => {
+  it('ISO 8601 文字列を ja-JP 形式にフォーマットする', () => {
+    const result = formatDate('2025-03-15T10:30:00.000Z')
+    expect(result).toBe('2025/03/15')
+  })
+
+  it('日付のみの文字列をフォーマットする', () => {
+    const result = formatDate('2024-01-01')
+    expect(result).toBe('2024/01/01')
+  })
+
+  it('時刻部分は出力に含めない', () => {
+    const result = formatDate('2025-12-31T23:59:59.999Z')
+    expect(result).toMatch(/^\d{4}\/\d{2}\/\d{2}$/)
   })
 })

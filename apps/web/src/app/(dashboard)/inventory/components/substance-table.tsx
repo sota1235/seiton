@@ -3,6 +3,7 @@
 import NextLink from 'next/link'
 import { SeverityBadge } from './severity-badge'
 import type { SeverityLevel } from './severity-badge'
+import { formatDate } from '@/lib/utils'
 
 export type SubstanceItem = {
   id: string
@@ -33,14 +34,6 @@ const KEY_TYPE_LABELS: Record<string, string> = {
   deploy_key: 'デプロイキー',
   oauth_token: 'OAuthトークン',
   ssh_key: 'SSHキー',
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 export function SubstanceTable({ items }: SubstanceTableProps) {

@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { formatDate } from '@/lib/utils'
 
 export type TeamItem = {
   id: string
@@ -11,14 +12,6 @@ export type TeamItem = {
 
 export type TeamTableProps = {
   items: TeamItem[]
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 export function TeamTable({ items }: TeamTableProps) {

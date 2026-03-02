@@ -1,5 +1,7 @@
 'use client'
 
+import { formatDate } from '@/lib/utils'
+
 const KEY_TYPE_LABELS: Record<string, string> = {
   pat: 'PAT',
   access_key: 'アクセスキー',
@@ -38,14 +40,6 @@ export type SubstanceInfoSectionProps = {
   substance: SubstanceInfo | null
   onEnrichClick?: () => void
   renderEditableField?: (field: string, value: string | null, label: string) => React.ReactNode
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 export function SubstanceInfoSection({ substance, onEnrichClick, renderEditableField }: SubstanceInfoSectionProps) {

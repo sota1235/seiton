@@ -7,12 +7,25 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
   const userList = await db.query.users.findMany({
     where: eq(users.organizationId, organizationId),
     orderBy: (users, { asc }) => [asc(users.name)],
+    with: {
+      teamMembers: {
+        with: {
+          team: true,
+        },
+      },
+    },
   })
 
   const items = userList.map((user) => ({
     id: user.id,
     name: user.name,
     email: user.email,
+    role: user.role,
+    createdAt: user.createdAt,
+    teams: user.teamMembers.map((tm) => ({
+      id: tm.team.id,
+      name: tm.team.name,
+    })),
   }))
 
   return NextResponse.json({ items })
