@@ -11,8 +11,10 @@ vi.mock('@seiton/db', () => ({
   db: {
     query: {
       inboxItems: { findMany: mocks.findMany },
+      organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
     },
   },
+  organizations: { id: 'id' },
   inboxItems: {},
 }))
 
