@@ -10,6 +10,7 @@ import {
   fetchRepoSecrets,
   fetchEnvSecrets,
   fetchDeployKeys,
+  logScannerError,
 } from './github-fetch'
 
 type ScanResult = {
@@ -50,15 +51,25 @@ export async function discoverSecrets(
 
   const orgSecrets = await fetchOrgSecrets(octokit, orgName)
 
-  let repos: RepoInfo[] = []
+  const repos: RepoInfo[] = []
   try {
-    const { data } = await octokit.request(
-      'GET /installation/repositories',
-      { per_page: 100 },
-    )
-    repos = data.repositories
+    let page = 1
+
+    while (true) {
+      const { data } = await octokit.request(
+        'GET /installation/repositories',
+        { per_page: 100, page },
+      )
+
+      for (const repo of data.repositories) {
+        repos.push(repo)
+      }
+
+      if (data.repositories.length < 100) break
+      page++
+    }
   } catch (err) {
-    console.warn(`[scanner] Failed to fetch installation repositories:`, err)
+    logScannerError('fetching installation repositories', err)
   }
 
   const perRepoSecrets = await Promise.all(
