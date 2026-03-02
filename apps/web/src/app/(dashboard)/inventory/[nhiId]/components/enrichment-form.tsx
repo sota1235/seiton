@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
-import { Loader2, X, ChevronDown } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Loader2 } from 'lucide-react'
 import { KEY_TYPE_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { TeamCombobox } from '../../components/team-combobox'
+import { UserCombobox } from '../../components/user-combobox'
 
 export type EnrichmentFormData = {
   serviceName: string
@@ -35,143 +36,6 @@ export type EnrichmentFormProps = {
   isSubmitting: boolean
   users: UserOption[]
   currentUserId: string | null
-}
-
-function AdminUserSelect({
-  users,
-  currentUserId,
-  selectedUserIds,
-  onChange,
-}: {
-  users: UserOption[]
-  currentUserId: string | null
-  selectedUserIds: string[]
-  onChange: (ids: string[]) => void
-}) {
-  const [search, setSearch] = useState('')
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
-  const filteredUsers = users
-    .filter((u) => !selectedUserIds.includes(u.id))
-    .filter((u) => {
-      if (!search) return true
-      const q = search.toLowerCase()
-      return u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
-    })
-    .sort((a, b) => {
-      if (a.id === currentUserId) return -1
-      if (b.id === currentUserId) return 1
-      return 0
-    })
-
-  function handleSelect(userId: string) {
-    onChange([...selectedUserIds, userId])
-    setSearch('')
-    setOpen(false)
-  }
-
-  function handleRemove(userId: string) {
-    onChange(selectedUserIds.filter((id) => id !== userId))
-  }
-
-  return (
-    <div>
-      <label className="block text-xs font-medium text-gray-600 mb-1">管理者（任意）</label>
-      <div ref={containerRef} className="relative">
-        <div
-          className="flex items-center border rounded-md bg-white cursor-text"
-          onClick={() => {
-            setOpen(true)
-            inputRef.current?.focus()
-          }}
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setOpen(true)
-            }}
-            onFocus={() => setOpen(true)}
-            className="flex-1 text-sm px-3 py-1.5 bg-transparent outline-none text-gray-700 placeholder-gray-400"
-            placeholder="ユーザーを検索..."
-          />
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              setOpen(!open)
-              if (!open) inputRef.current?.focus()
-            }}
-            className="px-2 py-1.5 text-gray-400 hover:text-gray-600 transition-colors"
-          >
-            <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
-          </button>
-        </div>
-        {open && (
-          <ul className="absolute z-10 mt-1 w-full bg-white border rounded-md shadow-lg max-h-48 overflow-y-auto">
-            {filteredUsers.length === 0 ? (
-              <li className="px-3 py-2 text-sm text-gray-500">
-                {search ? '該当するユーザーがいません' : '選択可能なユーザーがいません'}
-              </li>
-            ) : (
-              filteredUsers.map((user) => (
-                <li key={user.id}>
-                  <button
-                    type="button"
-                    onClick={() => handleSelect(user.id)}
-                    className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
-                  >
-                    <span>{user.name}</span>
-                    <span className="text-gray-400 text-xs ml-1">({user.email})</span>
-                    {user.id === currentUserId && (
-                      <span className="text-blue-500 text-xs ml-1">- 自分</span>
-                    )}
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
-        )}
-      </div>
-      {selectedUserIds.length > 0 && (
-        <div className="flex flex-wrap gap-2 mt-2">
-          {selectedUserIds.map((uid) => {
-            const user = users.find((u) => u.id === uid)
-            if (!user) return null
-            return (
-              <span
-                key={uid}
-                className="inline-flex items-center gap-1 text-xs bg-gray-100 text-gray-700 rounded-full px-2.5 py-1"
-              >
-                {user.name}
-                <button
-                  type="button"
-                  onClick={() => handleRemove(uid)}
-                  className="text-gray-400 hover:text-gray-600 transition-colors"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
 }
 
 export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, currentUserId }: EnrichmentFormProps) {
@@ -323,12 +187,16 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
         </div>
       </div>
 
-      <AdminUserSelect
-        users={users}
-        currentUserId={currentUserId}
-        selectedUserIds={form.adminUserIds}
-        onChange={(ids) => setForm((f) => ({ ...f, adminUserIds: ids }))}
-      />
+      <div>
+        <label className="block text-xs font-medium text-gray-600 mb-1">管理者（任意）</label>
+        <UserCombobox
+          multiple
+          users={users}
+          currentUserId={currentUserId}
+          selectedUserIds={form.adminUserIds}
+          onChange={(ids) => setForm((f) => ({ ...f, adminUserIds: ids }))}
+        />
+      </div>
 
       <div className="flex items-center gap-2 justify-end pt-2">
         <button
