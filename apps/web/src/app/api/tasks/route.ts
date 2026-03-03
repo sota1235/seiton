@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { and, eq, isNull, sql, lte, inArray } from 'drizzle-orm'
+import { and, eq, isNull, sql, lte, inArray, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityLocations, identitySubstances, nhiLinks, locationAdmins, substanceAdmins, teamMembers } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -94,7 +94,10 @@ async function getRotationDueTasks(organizationId: string, userId?: string): Pro
       .where(eq(teamMembers.userId, userId))
 
     conditions.push(
-      sql`(${inArray(identitySubstances.id, mySubstanceIds)} OR ${inArray(identitySubstances.ownerTeamId, myTeamIds)})`,
+      or(
+        inArray(identitySubstances.id, mySubstanceIds),
+        inArray(identitySubstances.ownerTeamId, myTeamIds),
+      )!,
     )
   }
 
