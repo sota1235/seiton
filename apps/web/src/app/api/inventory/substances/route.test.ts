@@ -72,7 +72,7 @@ describe('GET /api/inventory/substances', () => {
         serviceName: 'Deploy Bot',
         keyType: 'pat',
         purpose: 'CI/CD',
-        ownerTeamName: 'Platform',
+        ownerTeamId: 'team-1',
         sensitivityLevel: 'high',
         lastRotatedAt: '2024-01-01T00:00:00Z',
         rotationPeriodDays: 90,

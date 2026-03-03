@@ -21,9 +21,6 @@ export const purposeSchema = z.string().max(500)
 /** 権限スキーマ */
 export const permissionsSchema = z.string().max(2000)
 
-/** 管理チーム名スキーマ */
-export const ownerTeamNameSchema = z.string().max(100)
-
 /** 機密レベルスキーマ */
 export const sensitivityLevelSchema = z.enum(['critical', 'high', 'medium', 'low'])
 

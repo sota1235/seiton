@@ -14,7 +14,7 @@ export type CreateSubstanceParams = {
   keyType: string
   purpose?: string
   permissions?: string
-  ownerTeamName?: string
+  ownerTeamId?: string
   sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
   rotationPeriodDays?: number
   identifierHint?: string
@@ -30,7 +30,7 @@ export type UpdateSubstanceParams = {
     keyType?: string
     purpose?: string
     permissions?: string
-    ownerTeamName?: string
+    ownerTeamId?: string | null
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     rotationPeriodDays?: number
     lastRotatedAt?: Date | null
@@ -69,7 +69,7 @@ export async function createSubstance(params: CreateSubstanceParams) {
       keyType: params.keyType,
       purpose: params.purpose ?? null,
       permissions: params.permissions ?? null,
-      ownerTeamName: params.ownerTeamName ?? null,
+      ownerTeamId: params.ownerTeamId ?? null,
       sensitivityLevel: params.sensitivityLevel ?? 'medium',
       rotationPeriodDays: params.rotationPeriodDays ?? null,
       identifierHint: params.identifierHint ?? null,

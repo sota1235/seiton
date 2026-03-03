@@ -12,7 +12,6 @@ export const identitySubstances = pgTable('identity_substances', {
   permissions: varchar('permissions', { length: 2000 }),
   sensitivityLevel: varchar('sensitivity_level', { length: 50 }).notNull().default('medium'),
   ownerUserId: varchar('owner_user_id', { length: 36 }).references(() => users.id),
-  ownerTeamName: varchar('owner_team_name', { length: 100 }),
   ownerTeamId: varchar('owner_team_id', { length: 36 }).references(() => teams.id),
   identifierHint: varchar('identifier_hint', { length: 20 }),
   lastRotatedAt: timestamp('last_rotated_at', { withTimezone: true }),

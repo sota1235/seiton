@@ -18,13 +18,16 @@ export function registerEnrichmentOpenModal(app: App, webApiClient: WebApiClient
     }
 
     const organizationId = config.DEFAULT_ORGANIZATION_ID
-    const locationDetail = await webApiClient.getLocation(locationId, organizationId)
+    const [locationDetail, teamsResponse] = await Promise.all([
+      webApiClient.getLocation(locationId, organizationId),
+      webApiClient.getTeams(organizationId),
+    ])
 
     const privateMetadata = JSON.stringify({ locationId, inboxItemId, organizationId })
 
     await client.views.open({
       trigger_id: (body as { trigger_id: string }).trigger_id,
-      view: buildEnrichmentModal(locationDetail, privateMetadata),
+      view: buildEnrichmentModal(locationDetail, privateMetadata, teamsResponse.items),
     })
   })
 }

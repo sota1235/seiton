@@ -10,7 +10,7 @@ export type SubstanceEditFormData = {
   keyType: string
   purpose: string
   permissions: string
-  ownerTeamName: string
+  ownerTeamId: string
   sensitivityLevel: string
   rotationPeriodDays: string
   lastRotatedAt: string
@@ -46,15 +46,14 @@ export function SubstanceEditForm({ initialData, onSubmit, onCancel, isSubmittin
         const data = await res.json()
         setTeams(data.items)
         setTeamsFetchError(null)
-        const matched = (data.items as TeamOption[]).find((t) => t.name === initialData.ownerTeamName)
-        if (matched) setSelectedTeamId(matched.id)
+        if (initialData.ownerTeamId) setSelectedTeamId(initialData.ownerTeamId)
       } catch (err) {
         setTeams([])
         setTeamsFetchError(`チーム一覧の取得に失敗しました: ${err instanceof Error ? err.message : '不明なエラー'}`)
       }
     }
     fetchTeams()
-  }, [initialData.ownerTeamName])
+  }, [initialData.ownerTeamId])
 
   function handleChange(field: keyof SubstanceEditFormData, value: string) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -124,9 +123,9 @@ export function SubstanceEditForm({ initialData, onSubmit, onCancel, isSubmittin
           <TeamCombobox
             teams={teams}
             selectedTeamId={selectedTeamId}
-            onSelect={(teamId, teamName) => {
+            onSelect={(teamId) => {
               setSelectedTeamId(teamId)
-              setForm((f) => ({ ...f, ownerTeamName: teamName }))
+              setForm((f) => ({ ...f, ownerTeamId: teamId }))
             }}
             error={teamsFetchError}
           />

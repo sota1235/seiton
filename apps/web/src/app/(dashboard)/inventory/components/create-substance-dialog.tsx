@@ -11,7 +11,6 @@ type CreateSubstanceFormData = {
   purpose: string
   permissions: string
   ownerTeamId: string
-  ownerTeamName: string
   sensitivityLevel: string
   rotationPeriodDays: string
   identifierHint: string
@@ -37,7 +36,6 @@ export function CreateSubstanceDialog({ open, onClose, onSubmit, isSubmitting }:
     purpose: '',
     permissions: '',
     ownerTeamId: '',
-    ownerTeamName: '',
     sensitivityLevel: 'medium',
     rotationPeriodDays: '',
     identifierHint: '',
@@ -167,8 +165,8 @@ export function CreateSubstanceDialog({ open, onClose, onSubmit, isSubmitting }:
             <TeamCombobox
               teams={teams}
               selectedTeamId={form.ownerTeamId}
-              onSelect={(teamId, teamName) => {
-                setForm((f) => ({ ...f, ownerTeamId: teamId, ownerTeamName: teamName }))
+              onSelect={(teamId) => {
+                setForm((f) => ({ ...f, ownerTeamId: teamId }))
               }}
               error={teamsFetchError}
             />
