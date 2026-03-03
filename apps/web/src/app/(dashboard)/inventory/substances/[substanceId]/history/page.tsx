@@ -4,8 +4,8 @@ import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
 import { ArrowLeft, Loader2, ChevronLeft, ChevronRight } from 'lucide-react'
-import { AuditHistorySection } from '../../../[nhiId]/components/audit-history-section'
-import type { AuditLogEntry } from '../../../[nhiId]/components/audit-history-section'
+import { AuditHistorySection } from '../../../components/audit-history-section'
+import type { AuditLogEntry } from '../../../components/audit-history-section'
 
 type Pagination = {
   page: number

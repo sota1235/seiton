@@ -80,9 +80,11 @@ describe('GET /api/inventory/:nhiId/history', () => {
   it('履歴一覧を返す', async () => {
     mocks.findFirst.mockResolvedValue({ id: 'loc-1' })
     // nhiLinks.findMany → substanceIds
-    // auditLogs.findMany → logs
+    // auditLogs.findMany (location logs) → []
+    // auditLogs.findMany (substance logs) → [log]
     mocks.findMany
       .mockResolvedValueOnce([{ substanceId: 'sub-1' }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
         {
           id: 'log-1',
@@ -99,5 +101,12 @@ describe('GET /api/inventory/:nhiId/history', () => {
     const body = await res.json()
     expect(body.logs).toHaveLength(1)
     expect(body.logs[0].action).toBe(AUDIT_ACTIONS.ENRICHMENT_CREATE)
+    expect(body.hasMore).toBe(false)
+    expect(body.pagination).toEqual({
+      page: 1,
+      limit: 20,
+      totalCount: 1,
+      totalPages: 1,
+    })
   })
 })
