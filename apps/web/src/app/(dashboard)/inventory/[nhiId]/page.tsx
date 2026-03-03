@@ -8,7 +8,7 @@ import { LinkStatusBadge } from '../components/link-status-badge'
 import { LocationInfoSection } from './components/location-info-section'
 import { SubstanceInfoSection } from './components/substance-info-section'
 import { RelatedLocationsSection } from './components/related-locations-section'
-import { AuditHistorySection } from './components/audit-history-section'
+import { AuditHistorySection } from '../components/audit-history-section'
 import { AddSubstanceDialog } from './components/add-substance-dialog'
 import { EditableField } from './components/editable-field'
 import { AdminListSection } from '../components/admin-list-section'
@@ -18,7 +18,7 @@ import type { OrganizationUser } from '../components/add-admin-dialog'
 import type { LocationInfo } from './components/location-info-section'
 import type { SubstanceInfo } from './components/substance-info-section'
 import type { RelatedLocation } from './components/related-locations-section'
-import type { AuditLogEntry } from './components/audit-history-section'
+import type { AuditLogEntry } from '../components/audit-history-section'
 
 type DetailData = {
   location: LocationInfo
@@ -34,6 +34,7 @@ export default function InventoryDetailPage() {
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<DetailData | null>(null)
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
+  const [hasMoreLogs, setHasMoreLogs] = useState(false)
   const [showSubstanceDialog, setShowSubstanceDialog] = useState(false)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
@@ -44,9 +45,10 @@ export default function InventoryDetailPage() {
   const fetchDetail = useCallback(async () => {
     setLoading(true)
     try {
+      const HISTORY_PREVIEW_LIMIT = 5
       const [detailRes, historyRes] = await Promise.all([
         fetch(`/api/inventory/${nhiId}`),
-        fetch(`/api/inventory/${nhiId}/history`),
+        fetch(`/api/inventory/${nhiId}/history?limit=${HISTORY_PREVIEW_LIMIT}`),
       ])
       if (!detailRes.ok) throw new Error('Failed to fetch detail')
       if (!historyRes.ok) throw new Error('Failed to fetch history')
@@ -56,6 +58,7 @@ export default function InventoryDetailPage() {
 
       setData(detailData)
       setLogs(historyData.logs)
+      setHasMoreLogs(historyData.hasMore ?? false)
     } catch (err) {
       console.error(err)
     } finally {
@@ -187,6 +190,17 @@ export default function InventoryDetailPage() {
         )}
 
         <AuditHistorySection logs={logs} />
+
+        {hasMoreLogs && (
+          <div className="text-center">
+            <NextLink
+              href={`/inventory/${nhiId}/history`}
+              className="text-sm text-blue-600 hover:underline"
+            >
+              もっと見る
+            </NextLink>
+          </div>
+        )}
       </div>
 
       <AddAdminDialog

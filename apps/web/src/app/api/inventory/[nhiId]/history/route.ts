@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { and, eq, or, desc } from 'drizzle-orm'
+import { and, eq, desc, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityLocations, auditLogs, nhiLinks, RESOURCE_TYPES } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -7,12 +7,28 @@ import { idSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ nhiId: idSchema })
 
-export const GET = withAuth(async (_req, ctx, { organizationId }) => {
+const querySchema = z.object({
+  page: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+})
+
+const DEFAULT_PAGE_SIZE = 20
+
+export const GET = withAuth(async (req, ctx, { organizationId }) => {
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   }
   const { nhiId } = parsedParams.data
+
+  const { searchParams } = new URL(req.url)
+  const parsedQuery = querySchema.safeParse(Object.fromEntries(searchParams))
+  if (!parsedQuery.success) {
+    return NextResponse.json({ error: parsedQuery.error.flatten() }, { status: 400 })
+  }
+
+  const page = parsedQuery.data.page ?? 1
+  const limit = parsedQuery.data.limit ?? DEFAULT_PAGE_SIZE
 
   const location = await db.query.identityLocations.findFirst({
     where: and(
@@ -31,27 +47,54 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
   })
   const substanceIds = links.map((l) => l.substanceId)
 
-  // locationId または substanceId で audit_logs を検索
-  const resourceConditions = [
-    and(
-      eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_LOCATION),
-      eq(auditLogs.resourceId, nhiId),
-    ),
-    ...substanceIds.map((sid) =>
-      and(
-        eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_SUBSTANCE),
-        eq(auditLogs.resourceId, sid),
+  // OR句を避けるため、リソースタイプごとに個別クエリを実行して結合する
+  const baseWhere = eq(auditLogs.organizationId, organizationId)
+
+  const queries: Promise<(typeof auditLogs.$inferSelect)[]>[] = [
+    // Location 自体の監査ログ
+    db.query.auditLogs.findMany({
+      where: and(
+        baseWhere,
+        eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_LOCATION),
+        eq(auditLogs.resourceId, nhiId),
       ),
-    ),
+      orderBy: [desc(auditLogs.createdAt)],
+    }),
   ]
 
-  const logs = await db.query.auditLogs.findMany({
-    where: and(
-      eq(auditLogs.organizationId, organizationId),
-      or(...resourceConditions),
-    ),
-    orderBy: [desc(auditLogs.createdAt)],
-  })
+  // 紐付く Substance の監査ログ
+  if (substanceIds.length > 0) {
+    queries.push(
+      db.query.auditLogs.findMany({
+        where: and(
+          baseWhere,
+          eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_SUBSTANCE),
+          inArray(auditLogs.resourceId, substanceIds),
+        ),
+        orderBy: [desc(auditLogs.createdAt)],
+      }),
+    )
+  }
 
-  return NextResponse.json({ logs })
+  const results = await Promise.all(queries)
+  const allLogs = results
+    .flat()
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+
+  const totalCount = allLogs.length
+  const totalPages = Math.ceil(totalCount / limit)
+  const offset = (page - 1) * limit
+  const logs = allLogs.slice(offset, offset + limit)
+  const hasMore = offset + limit < totalCount
+
+  return NextResponse.json({
+    logs,
+    hasMore,
+    pagination: {
+      page,
+      limit,
+      totalCount,
+      totalPages,
+    },
+  })
 })
