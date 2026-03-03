@@ -2,6 +2,7 @@
 
 import NextLink from 'next/link'
 import { formatDate } from '@/lib/utils'
+import { LinkStatusBadge } from './link-status-badge'
 
 export type SubstanceItem = {
   id: string
@@ -46,6 +47,7 @@ export function SubstanceTable({ items }: SubstanceTableProps) {
       <table className="w-full text-sm">
         <thead className="bg-gray-50 border-b">
           <tr>
+            <th className="text-left px-4 py-3 font-medium text-gray-600">ステータス</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">サービス名</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">種別</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">設置場所</th>
@@ -56,6 +58,9 @@ export function SubstanceTable({ items }: SubstanceTableProps) {
         <tbody className="divide-y">
           {items.map((item) => (
             <tr key={item.id} className="hover:bg-gray-50 transition-colors">
+              <td className="px-4 py-3">
+                <LinkStatusBadge isLinked={item.locationCount > 0} />
+              </td>
               <td className="px-4 py-3 font-medium">
                 <NextLink
                   href={`/inventory/substances/${item.id}`}
