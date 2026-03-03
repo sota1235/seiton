@@ -52,22 +52,22 @@ export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: L
           {locations.map((loc) => (
             <div
               key={loc.id}
-              className="flex items-center justify-between p-3 border rounded-md bg-gray-50"
+              className="flex items-start justify-between gap-3 p-3 border rounded-md bg-gray-50"
             >
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-gray-400">
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="text-xs text-gray-400 shrink-0">
                   {INTEGRATION_LABELS[loc.integrationType] ?? loc.integrationType}
                 </span>
                 <NextLink
                   href={`/inventory/${loc.id}`}
-                  className="text-sm text-blue-600 hover:underline"
+                  className="text-sm text-blue-600 hover:underline break-all"
                 >
                   {loc.identifier}
                 </NextLink>
-                <span className="text-xs text-gray-400 font-mono truncate max-w-xs">{loc.path}</span>
+                <span className="text-xs text-gray-400 font-mono truncate max-w-xs shrink-0">{loc.path}</span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs text-gray-400">{formatDate(loc.lastSeenAt)}</span>
+                <span className="text-xs text-gray-400 whitespace-nowrap">{formatDate(loc.lastSeenAt)}</span>
                 {onUnlink && (
                   <button
                     onClick={() => onUnlink(loc.id)}
