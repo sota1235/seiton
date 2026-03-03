@@ -202,6 +202,51 @@ describe('PATCH /api/inventory/substances/[substanceId]', () => {
     const body = await res.json()
     expect(body.substance.serviceName).toBe('Updated')
   })
+
+  it('lastRotatedAt を更新する', async () => {
+    const isoDate = '2025-06-15T00:00:00.000Z'
+    mocks.updateSubstance.mockResolvedValue({ id: 'sub-1', lastRotatedAt: isoDate })
+
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/substances/sub-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lastRotatedAt: isoDate }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+
+    expect(mocks.updateSubstance).toHaveBeenCalledWith(
+      expect.objectContaining({
+        updates: expect.objectContaining({
+          lastRotatedAt: new Date(isoDate),
+        }),
+      }),
+    )
+  })
+
+  it('lastRotatedAt を null にクリアする', async () => {
+    mocks.updateSubstance.mockResolvedValue({ id: 'sub-1', lastRotatedAt: null })
+
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/substances/sub-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lastRotatedAt: null }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+
+    expect(mocks.updateSubstance).toHaveBeenCalledWith(
+      expect.objectContaining({
+        updates: expect.objectContaining({
+          lastRotatedAt: null,
+        }),
+      }),
+    )
+  })
 })
 
 describe('DELETE /api/inventory/substances/[substanceId]', () => {

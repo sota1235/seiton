@@ -33,6 +33,7 @@ export type UpdateSubstanceParams = {
     ownerTeamName?: string
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     rotationPeriodDays?: number
+    lastRotatedAt?: Date | null
   }
   actorType: 'user' | 'slack_user'
   actorId: string | null

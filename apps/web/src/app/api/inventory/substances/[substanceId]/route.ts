@@ -20,6 +20,7 @@ import {
   ownerTeamNameSchema,
   sensitivityLevelSchema,
   rotationPeriodDaysSchema,
+  lastRotatedAtSchema,
 } from '@/lib/schemas'
 
 const paramsSchema = z.object({ substanceId: idSchema })
@@ -32,6 +33,7 @@ const patchSchema = z.object({
   ownerTeamName: ownerTeamNameSchema.optional(),
   sensitivityLevel: sensitivityLevelSchema.optional(),
   rotationPeriodDays: rotationPeriodDaysSchema.optional(),
+  lastRotatedAt: lastRotatedAtSchema.nullable().optional(),
 })
 
 export const GET = withAuth(async (_req, ctx, { organizationId }) => {
