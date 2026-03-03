@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import { useSearchParams, useRouter } from 'next/navigation'
 import { Loader2, Plus } from 'lucide-react'
 import { InventoryTabs } from './components/inventory-tabs'
 import { InventoryFilters } from './components/inventory-filters'
@@ -13,8 +14,19 @@ import type { LocationFilters, SubstanceFilters } from './components/inventory-f
 import type { LocationItem } from './components/location-table'
 import type { SubstanceItem } from './components/substance-table'
 
+const validTabs: InventoryTab[] = ['locations', 'substances']
+
+function parseTab(value: string | null): InventoryTab {
+  if (value && validTabs.includes(value as InventoryTab)) {
+    return value as InventoryTab
+  }
+  return 'locations'
+}
+
 export default function InventoryPage() {
-  const [activeTab, setActiveTab] = useState<InventoryTab>('locations')
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const [activeTab, setActiveTab] = useState<InventoryTab>(() => parseTab(searchParams.get('tab')))
   const [loading, setLoading] = useState(true)
   const [locationItems, setLocationItems] = useState<LocationItem[]>([])
   const [substanceItems, setSubstanceItems] = useState<SubstanceItem[]>([])
@@ -26,6 +38,13 @@ export default function InventoryPage() {
   const [substanceFilters, setSubstanceFilters] = useState<SubstanceFilters>({
     search: '',
   })
+  const handleTabChange = useCallback((tab: InventoryTab) => {
+    setActiveTab(tab)
+    const params = new URLSearchParams(searchParams.toString())
+    params.set('tab', tab)
+    router.replace(`?${params.toString()}`)
+  }, [searchParams, router])
+
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [createLocationDialogOpen, setCreateLocationDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -168,7 +187,7 @@ export default function InventoryPage() {
 
       <InventoryTabs
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
       />
 
       <div className="mt-4 mb-4">
