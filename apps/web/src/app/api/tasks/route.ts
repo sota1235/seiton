@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { and, eq, isNull, sql, lte } from 'drizzle-orm'
+import { and, eq, isNull, sql, lte, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations, identitySubstances, nhiLinks } from '@seiton/db'
+import { db, identityLocations, identitySubstances, nhiLinks, locationAdmins, substanceAdmins, teamMembers } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
 const querySchema = z.object({
   type: z.enum(['all', 'unlinked', 'rotation_due']).default('all'),
+  myTask: z.enum(['true', 'false']).optional(),
 })
 
 type UnlinkedTask = {
@@ -30,8 +31,8 @@ type RotationDueTask = {
 
 type TaskItem = UnlinkedTask | RotationDueTask
 
-async function getUnlinkedTasks(organizationId: string): Promise<UnlinkedTask[]> {
-  const rows = await db
+async function getUnlinkedTasks(organizationId: string, userId?: string): Promise<UnlinkedTask[]> {
+  const query = db
     .select({
       locationId: identityLocations.id,
       identifier: identityLocations.identifier,
@@ -42,13 +43,22 @@ async function getUnlinkedTasks(organizationId: string): Promise<UnlinkedTask[]>
     })
     .from(identityLocations)
     .leftJoin(nhiLinks, eq(identityLocations.id, nhiLinks.locationId))
-    .where(
-      and(
-        eq(identityLocations.organizationId, organizationId),
-        isNull(identityLocations.deletedAt),
-        isNull(nhiLinks.id),
-      ),
-    )
+
+  const conditions = [
+    eq(identityLocations.organizationId, organizationId),
+    isNull(identityLocations.deletedAt),
+    isNull(nhiLinks.id),
+  ]
+
+  if (userId) {
+    const myLocationIds = db
+      .select({ locationId: locationAdmins.locationId })
+      .from(locationAdmins)
+      .where(eq(locationAdmins.userId, userId))
+    conditions.push(inArray(identityLocations.id, myLocationIds))
+  }
+
+  const rows = await query.where(and(...conditions))
 
   return rows.map((row) => ({
     taskType: 'unlinked' as const,
@@ -61,7 +71,33 @@ async function getUnlinkedTasks(organizationId: string): Promise<UnlinkedTask[]>
   }))
 }
 
-async function getRotationDueTasks(organizationId: string): Promise<RotationDueTask[]> {
+async function getRotationDueTasks(organizationId: string, userId?: string): Promise<RotationDueTask[]> {
+  const conditions = [
+    eq(identitySubstances.organizationId, organizationId),
+    eq(identitySubstances.status, 'active'),
+    sql`${identitySubstances.rotationPeriodDays} IS NOT NULL`,
+    lte(
+      sql`COALESCE(${identitySubstances.lastRotatedAt}, ${identitySubstances.createdAt}) + (${identitySubstances.rotationPeriodDays} || ' days')::interval`,
+      sql`NOW()`,
+    ),
+  ]
+
+  if (userId) {
+    const mySubstanceIds = db
+      .select({ substanceId: substanceAdmins.substanceId })
+      .from(substanceAdmins)
+      .where(eq(substanceAdmins.userId, userId))
+
+    const myTeamIds = db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(eq(teamMembers.userId, userId))
+
+    conditions.push(
+      sql`(${inArray(identitySubstances.id, mySubstanceIds)} OR ${inArray(identitySubstances.ownerTeamId, myTeamIds)})`,
+    )
+  }
+
   const rows = await db
     .select({
       substanceId: identitySubstances.id,
@@ -72,17 +108,7 @@ async function getRotationDueTasks(organizationId: string): Promise<RotationDueT
       createdAt: identitySubstances.createdAt,
     })
     .from(identitySubstances)
-    .where(
-      and(
-        eq(identitySubstances.organizationId, organizationId),
-        eq(identitySubstances.status, 'active'),
-        sql`${identitySubstances.rotationPeriodDays} IS NOT NULL`,
-        lte(
-          sql`COALESCE(${identitySubstances.lastRotatedAt}, ${identitySubstances.createdAt}) + (${identitySubstances.rotationPeriodDays} || ' days')::interval`,
-          sql`NOW()`,
-        ),
-      ),
-    )
+    .where(and(...conditions))
 
   return rows.map((row) => ({
     taskType: 'rotation_due' as const,
@@ -95,20 +121,22 @@ async function getRotationDueTasks(organizationId: string): Promise<RotationDueT
   }))
 }
 
-export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId }) => {
+export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, userId }) => {
   const url = new URL(req.url)
   const parsed = querySchema.safeParse({
     type: url.searchParams.get('type') ?? undefined,
+    myTask: url.searchParams.get('myTask') ?? undefined,
   })
   if (!parsed.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   }
-  const { type } = parsed.data
+  const { type, myTask } = parsed.data
+  const filterUserId = myTask === 'true' ? userId : undefined
 
   // 常に全タイプを取得（counts 用）
   const [allUnlinked, allRotationDue] = await Promise.all([
-    getUnlinkedTasks(organizationId),
-    getRotationDueTasks(organizationId),
+    getUnlinkedTasks(organizationId, filterUserId),
+    getRotationDueTasks(organizationId, filterUserId),
   ])
 
   let tasks: TaskItem[]
