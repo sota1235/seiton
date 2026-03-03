@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { and, eq, isNull, sql, lte, inArray, or } from 'drizzle-orm'
+import { and, eq, isNull, sql, lte, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityLocations, identitySubstances, nhiLinks, locationAdmins, substanceAdmins, teamMembers } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -71,8 +71,17 @@ async function getUnlinkedTasks(organizationId: string, userId?: string): Promis
   }))
 }
 
-async function getRotationDueTasks(organizationId: string, userId?: string): Promise<RotationDueTask[]> {
-  const conditions = [
+const rotationDueSelectFields = {
+  substanceId: identitySubstances.id,
+  serviceName: identitySubstances.serviceName,
+  keyType: identitySubstances.keyType,
+  lastRotatedAt: identitySubstances.lastRotatedAt,
+  rotationPeriodDays: identitySubstances.rotationPeriodDays,
+  createdAt: identitySubstances.createdAt,
+}
+
+function rotationDueBaseConditions(organizationId: string) {
+  return [
     eq(identitySubstances.organizationId, organizationId),
     eq(identitySubstances.status, 'active'),
     sql`${identitySubstances.rotationPeriodDays} IS NOT NULL`,
@@ -81,39 +90,17 @@ async function getRotationDueTasks(organizationId: string, userId?: string): Pro
       sql`NOW()`,
     ),
   ]
+}
 
-  if (userId) {
-    const mySubstanceIds = db
-      .select({ substanceId: substanceAdmins.substanceId })
-      .from(substanceAdmins)
-      .where(eq(substanceAdmins.userId, userId))
-
-    const myTeamIds = db
-      .select({ teamId: teamMembers.teamId })
-      .from(teamMembers)
-      .where(eq(teamMembers.userId, userId))
-
-    conditions.push(
-      or(
-        inArray(identitySubstances.id, mySubstanceIds),
-        inArray(identitySubstances.ownerTeamId, myTeamIds),
-      )!,
-    )
-  }
-
-  const rows = await db
-    .select({
-      substanceId: identitySubstances.id,
-      serviceName: identitySubstances.serviceName,
-      keyType: identitySubstances.keyType,
-      lastRotatedAt: identitySubstances.lastRotatedAt,
-      rotationPeriodDays: identitySubstances.rotationPeriodDays,
-      createdAt: identitySubstances.createdAt,
-    })
-    .from(identitySubstances)
-    .where(and(...conditions))
-
-  return rows.map((row) => ({
+function toRotationDueTask(row: {
+  substanceId: string
+  serviceName: string
+  keyType: string
+  lastRotatedAt: Date | null
+  rotationPeriodDays: number | null
+  createdAt: Date
+}): RotationDueTask {
+  return {
     taskType: 'rotation_due' as const,
     substanceId: row.substanceId,
     serviceName: row.serviceName,
@@ -121,7 +108,58 @@ async function getRotationDueTasks(organizationId: string, userId?: string): Pro
     lastRotatedAt: row.lastRotatedAt,
     rotationPeriodDays: row.rotationPeriodDays!,
     createdAt: row.createdAt,
-  }))
+  }
+}
+
+async function getRotationDueTasks(organizationId: string, userId?: string): Promise<RotationDueTask[]> {
+  if (!userId) {
+    const rows = await db
+      .select(rotationDueSelectFields)
+      .from(identitySubstances)
+      .where(and(...rotationDueBaseConditions(organizationId)))
+    return rows.map(toRotationDueTask)
+  }
+
+  // OR を避けるため、管理者フィルタとチームフィルタを個別クエリで実行し結合
+  const [byAdmin, byTeam] = await Promise.all([
+    // 管理者フィルタ: substance_admins に自分がいる
+    db
+      .select(rotationDueSelectFields)
+      .from(identitySubstances)
+      .where(and(
+        ...rotationDueBaseConditions(organizationId),
+        inArray(
+          identitySubstances.id,
+          db.select({ substanceId: substanceAdmins.substanceId })
+            .from(substanceAdmins)
+            .where(eq(substanceAdmins.userId, userId)),
+        ),
+      )),
+    // チームフィルタ: 自分のチームがオーナーチーム
+    db
+      .select(rotationDueSelectFields)
+      .from(identitySubstances)
+      .where(and(
+        ...rotationDueBaseConditions(organizationId),
+        inArray(
+          identitySubstances.ownerTeamId,
+          db.select({ teamId: teamMembers.teamId })
+            .from(teamMembers)
+            .where(eq(teamMembers.userId, userId)),
+        ),
+      )),
+  ])
+
+  // substanceId で重複排除して結合
+  const seen = new Set<string>()
+  const merged: RotationDueTask[] = []
+  for (const row of [...byAdmin, ...byTeam]) {
+    if (!seen.has(row.substanceId)) {
+      seen.add(row.substanceId)
+      merged.push(toRotationDueTask(row))
+    }
+  }
+  return merged
 }
 
 export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, userId }) => {
