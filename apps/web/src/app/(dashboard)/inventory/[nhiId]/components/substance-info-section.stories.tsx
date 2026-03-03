@@ -49,6 +49,28 @@ export const WithoutSubstance: Story = {
   },
 }
 
+export const RotationDue: Story = {
+  args: {
+    substance: {
+      ...baseSubstance,
+      lastRotatedAt: new Date(now.getTime() - 120 * 86400000).toISOString(),
+      rotationPeriodDays: 90,
+      createdAt: new Date(now.getTime() - 200 * 86400000).toISOString(),
+    },
+  },
+}
+
+export const RotationDueNeverRotated: Story = {
+  args: {
+    substance: {
+      ...baseSubstance,
+      lastRotatedAt: null,
+      rotationPeriodDays: 90,
+      createdAt: new Date(now.getTime() - 120 * 86400000).toISOString(),
+    },
+  },
+}
+
 export const MinimalSubstance: Story = {
   args: {
     substance: {

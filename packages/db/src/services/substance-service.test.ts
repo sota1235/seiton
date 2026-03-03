@@ -117,6 +117,61 @@ describe('updateSubstance', () => {
       }),
     )
   })
+
+  it('lastRotatedAt を更新して audit log を記録する', async () => {
+    const oldDate = new Date('2024-01-01T00:00:00Z')
+    const newDate = new Date('2025-06-15T00:00:00Z')
+    mocks.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      serviceName: 'My Service',
+      lastRotatedAt: oldDate,
+    })
+
+    const result = await updateSubstance({
+      substanceId: 'sub-1',
+      organizationId: 'org-1',
+      updates: { lastRotatedAt: newDate },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(result).toEqual({ id: 'sub-1', serviceName: 'Updated' })
+    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.SUBSTANCE_UPDATE,
+        before: { lastRotatedAt: oldDate },
+        after: { lastRotatedAt: newDate },
+      }),
+    )
+  })
+
+  it('lastRotatedAt を null にクリアして audit log を記録する', async () => {
+    const oldDate = new Date('2024-01-01T00:00:00Z')
+    mocks.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      serviceName: 'My Service',
+      lastRotatedAt: oldDate,
+    })
+
+    const result = await updateSubstance({
+      substanceId: 'sub-1',
+      organizationId: 'org-1',
+      updates: { lastRotatedAt: null },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(result).toEqual({ id: 'sub-1', serviceName: 'Updated' })
+    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.SUBSTANCE_UPDATE,
+        before: { lastRotatedAt: oldDate },
+        after: { lastRotatedAt: null },
+      }),
+    )
+  })
 })
 
 describe('revokeSubstance', () => {

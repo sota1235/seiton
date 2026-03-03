@@ -30,6 +30,9 @@ export const sensitivityLevelSchema = z.enum(['critical', 'high', 'medium', 'low
 /** ローテーション期間（日数）スキーマ */
 export const rotationPeriodDaysSchema = z.number().int().positive().max(1000)
 
+/** 最終ローテーション日スキーマ（ISO 8601 文字列 → Date に変換） */
+export const lastRotatedAtSchema = z.string().datetime().pipe(z.coerce.date())
+
 /** 識別子ヒントスキーマ */
 export const identifierHintSchema = z.string().max(20)
 

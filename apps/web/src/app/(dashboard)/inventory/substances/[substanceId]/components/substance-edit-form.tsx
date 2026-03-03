@@ -13,6 +13,7 @@ export type SubstanceEditFormData = {
   ownerTeamName: string
   sensitivityLevel: string
   rotationPeriodDays: string
+  lastRotatedAt: string
 }
 
 export type SubstanceEditFormProps = {
@@ -155,6 +156,15 @@ export function SubstanceEditForm({ initialData, onSubmit, onCancel, isSubmittin
             onChange={(e) => handleChange('rotationPeriodDays', e.target.value)}
             className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: 90"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">最終ローテーション日</label>
+          <input
+            type="date"
+            value={form.lastRotatedAt}
+            onChange={(e) => handleChange('lastRotatedAt', e.target.value)}
+            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
           />
         </div>
       </div>

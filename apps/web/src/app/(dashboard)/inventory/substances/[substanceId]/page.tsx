@@ -91,6 +91,9 @@ export default function SubstanceDetailPage() {
       if (formData.ownerTeamName) body.ownerTeamName = formData.ownerTeamName
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
       if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
+      body.lastRotatedAt = formData.lastRotatedAt
+        ? new Date(formData.lastRotatedAt).toISOString()
+        : null
 
       const res = await fetch(`/api/inventory/substances/${substanceId}`, {
         method: 'PATCH',
@@ -210,6 +213,7 @@ export default function SubstanceDetailPage() {
     ownerTeamName: data.substance.ownerTeamName ?? '',
     sensitivityLevel: data.substance.sensitivityLevel,
     rotationPeriodDays: data.substance.rotationPeriodDays?.toString() ?? '',
+    lastRotatedAt: data.substance.lastRotatedAt ? data.substance.lastRotatedAt.split('T')[0] ?? '' : '',
   }
 
   return (
