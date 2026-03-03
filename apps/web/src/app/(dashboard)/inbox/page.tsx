@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import { useSearchParams, useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { TaskCard } from './components/task-card'
 import type { TaskItem } from './components/task-card'
@@ -19,11 +20,29 @@ const TABS: { value: TabType; label: string }[] = [
   { value: 'rotation_due', label: 'ローテーション' },
 ]
 
+const validTabs: TabType[] = ['all', 'unlinked', 'rotation_due']
+
+function parseTab(value: string | null): TabType {
+  if (value && validTabs.includes(value as TabType)) {
+    return value as TabType
+  }
+  return 'all'
+}
+
 export default function InboxPage() {
+  const searchParams = useSearchParams()
+  const router = useRouter()
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [counts, setCounts] = useState<Counts>({ all: 0, unlinked: 0, rotation_due: 0 })
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<TabType>('all')
+  const [activeTab, setActiveTab] = useState<TabType>(() => parseTab(searchParams.get('tab')))
+
+  const handleTabChange = useCallback((tab: TabType) => {
+    setActiveTab(tab)
+    const params = new URLSearchParams(searchParams.toString())
+    params.set('tab', tab)
+    router.replace(`?${params.toString()}`)
+  }, [searchParams, router])
 
   const fetchTasks = useCallback(async () => {
     setLoading(true)
@@ -52,7 +71,7 @@ export default function InboxPage() {
         {TABS.map((tab) => (
           <button
             key={tab.value}
-            onClick={() => setActiveTab(tab.value)}
+            onClick={() => handleTabChange(tab.value)}
             className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
               activeTab === tab.value
                 ? 'border-gray-900 text-gray-900'
