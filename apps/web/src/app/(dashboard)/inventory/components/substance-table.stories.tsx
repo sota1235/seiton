@@ -82,3 +82,16 @@ export const SingleItem: Story = {
     items: sampleItems.slice(0, 1),
   },
 }
+
+export const WithUnlinkedItems: Story = {
+  args: {
+    items: [
+      sampleItems[0]!,
+      {
+        ...sampleItems[1]!,
+        locationCount: 0,
+      },
+      sampleItems[2]!,
+    ],
+  },
+}
