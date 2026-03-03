@@ -35,6 +35,16 @@ export type SubstanceInfo = {
   status: string
   enrichedAt: string | null
   enrichmentSource: string | null
+  createdAt?: string | null
+}
+
+function isRotationDue(substance: SubstanceInfo): boolean {
+  if (!substance.rotationPeriodDays) return false
+  const baseDate = substance.lastRotatedAt ?? substance.createdAt
+  if (!baseDate) return false
+  const dueDate = new Date(baseDate)
+  dueDate.setDate(dueDate.getDate() + substance.rotationPeriodDays)
+  return dueDate <= new Date()
 }
 
 export type SubstanceInfoSectionProps = {
@@ -44,6 +54,7 @@ export type SubstanceInfoSectionProps = {
 }
 
 export function SubstanceInfoSection({ substance, onEnrichClick, renderEditableField }: SubstanceInfoSectionProps) {
+  const rotationDue = substance ? isRotationDue(substance) : false
   if (!substance) {
     return (
       <section className="border rounded-lg p-5 bg-white">
@@ -137,8 +148,13 @@ export function SubstanceInfoSection({ substance, onEnrichClick, renderEditableF
         )}
         <div>
           <dt className="text-gray-500">最終ローテーション</dt>
-          <dd className="text-gray-900 mt-0.5">
+          <dd className={`mt-0.5 ${rotationDue ? 'text-red-600 font-medium' : 'text-gray-900'}`}>
             {substance.lastRotatedAt ? formatDate(substance.lastRotatedAt) : '—'}
+            {rotationDue && (
+              <span className="ml-2 inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/10">
+                要ローテーション
+              </span>
+            )}
           </dd>
         </div>
         {substance.rotationPeriodDays && (
