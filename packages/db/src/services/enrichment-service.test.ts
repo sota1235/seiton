@@ -6,8 +6,6 @@ const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
   insertValues: vi.fn(),
   insert: vi.fn(),
-  updateSet: vi.fn(),
-  update: vi.fn(),
   transaction: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
@@ -19,7 +17,6 @@ vi.mock('../index', () => ({
       identityLocations: { findFirst: mocks.findFirst, findMany: mocks.findMany },
     },
     insert: mocks.insert,
-    update: mocks.update,
     transaction: mocks.transaction,
   },
 }))
@@ -27,7 +24,6 @@ vi.mock('../index', () => ({
 vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
 vi.mock('../schema/identity-substances', () => ({ identitySubstances: {} }))
 vi.mock('../schema/nhi-links', () => ({ nhiLinks: {} }))
-vi.mock('../schema/inbox-items', () => ({ inboxItems: {} }))
 vi.mock('../schema/substance-admins', () => ({ substanceAdmins: {} }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
@@ -52,16 +48,11 @@ describe('performEnrichment', () => {
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceName: 'My Service' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
-    const updateReturningMock = vi.fn().mockResolvedValue([])
-    const updateWhereMock = vi.fn().mockReturnValue({ returning: updateReturningMock })
-    mocks.updateSet.mockReturnValue({ where: updateWhereMock })
-    mocks.update.mockReturnValue({ set: mocks.updateSet })
 
     // トランザクションモック: コールバックに tx を渡して実行
     mocks.transaction.mockImplementation(async (fn: Function) => {
       const tx = {
         insert: mocks.insert,
-        update: mocks.update,
       }
       return fn(tx)
     })
@@ -104,8 +95,6 @@ describe('performEnrichment', () => {
     expect(result.linkedLocationCount).toBe(2)
     // insert: 1 (substance) + 2 (nhiLinks for loc-1 and loc-2)
     expect(mocks.insert).toHaveBeenCalledTimes(3)
-    // update: 2 (inbox_items for loc-1 and loc-2)
-    expect(mocks.update).toHaveBeenCalledTimes(2)
   })
 
   it('トランザクション内で書き込み処理が実行される', async () => {
@@ -229,25 +218,5 @@ describe('performEnrichment', () => {
         actorId: 'slack-user-1',
       }),
     )
-  })
-
-  it('resolvedInboxCount が正しく返される', async () => {
-    mocks.findFirst.mockResolvedValue({
-      id: 'loc-1',
-      identifier: 'ghp_****abcd',
-      organizationId: 'org-1',
-      nhiLinks: [],
-    })
-    mocks.findMany.mockResolvedValue([
-      { id: 'loc-1', identifier: 'ghp_****abcd', nhiLinks: [] },
-    ])
-    // inbox_items の update が1件返すようにする
-    const updateReturningMock = vi.fn().mockResolvedValue([{ id: 'inbox-1' }])
-    const updateWhereMock = vi.fn().mockReturnValue({ returning: updateReturningMock })
-    mocks.updateSet.mockReturnValue({ where: updateWhereMock })
-
-    const result = await performEnrichment(baseParams)
-
-    expect(result.resolvedInboxCount).toBe(1)
   })
 })

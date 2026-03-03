@@ -4,7 +4,6 @@ import { db } from '../index'
 import { identityLocations } from '../schema/identity-locations'
 import { identitySubstances } from '../schema/identity-substances'
 import { nhiLinks } from '../schema/nhi-links'
-import { inboxItems } from '../schema/inbox-items'
 import { substanceAdmins } from '../schema/substance-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
@@ -32,7 +31,6 @@ export type EnrichmentParams = {
 export type EnrichmentResult = {
   substance: { id: string; serviceName: string }
   linkedLocationCount: number
-  resolvedInboxCount: number
 }
 
 export async function performEnrichment(params: EnrichmentParams): Promise<EnrichmentResult> {
@@ -97,35 +95,12 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       })
       .returning()
 
-    let resolvedInboxCount = 0
-
     for (const loc of unlinkedLocations) {
       await tx.insert(nhiLinks).values({
         id: createId(),
         locationId: loc.id,
         substanceId,
       })
-
-      // unlinked タイプの inbox_items を resolved に
-      const result = await tx
-        .update(inboxItems)
-        .set({
-          status: 'resolved',
-          resolvedAt: now,
-          resolvedBy: actorId,
-          updatedAt: now,
-        })
-        .where(
-          and(
-            eq(inboxItems.organizationId, organizationId),
-            eq(inboxItems.locationId, loc.id),
-            eq(inboxItems.type, 'unlinked'),
-            eq(inboxItems.status, 'open'),
-          ),
-        )
-        .returning()
-
-      resolvedInboxCount += result.length
     }
 
     // 管理者を追加
@@ -172,7 +147,6 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
     return {
       substance: { id: newSubstance!.id, serviceName: newSubstance!.serviceName },
       linkedLocationCount: unlinkedLocations.length,
-      resolvedInboxCount,
     }
   })
 }

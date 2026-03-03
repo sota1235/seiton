@@ -1,8 +1,6 @@
 'use client'
 
 import NextLink from 'next/link'
-import { SeverityBadge } from './severity-badge'
-import type { SeverityLevel } from './severity-badge'
 import { formatDate } from '@/lib/utils'
 
 export type SubstanceItem = {
@@ -17,8 +15,6 @@ export type SubstanceItem = {
   rotationPeriodDays: number | null
   status: string
   locationCount: number
-  highestRiskSeverity: string | null
-  riskCount: number
   createdAt: string
 }
 
@@ -55,7 +51,6 @@ export function SubstanceTable({ items }: SubstanceTableProps) {
             <th className="text-left px-4 py-3 font-medium text-gray-600">設置場所</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">オーナー</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">最終ローテーション</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">リスク</th>
           </tr>
         </thead>
         <tbody className="divide-y">
@@ -81,12 +76,6 @@ export function SubstanceTable({ items }: SubstanceTableProps) {
               </td>
               <td className="px-4 py-3 text-gray-500 text-xs">
                 {item.lastRotatedAt ? formatDate(item.lastRotatedAt) : '—'}
-              </td>
-              <td className="px-4 py-3">
-                <SeverityBadge severity={item.highestRiskSeverity as SeverityLevel | null} />
-                {item.riskCount > 0 && (
-                  <span className="ml-1 text-xs text-gray-400">({item.riskCount})</span>
-                )}
               </td>
             </tr>
           ))}

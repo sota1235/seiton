@@ -5,9 +5,8 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
   app.view('enrichment_submit', async ({ ack, view, body, client }) => {
     await ack()
 
-    const { locationId, inboxItemId, organizationId } = JSON.parse(view.private_metadata) as {
+    const { locationId, organizationId } = JSON.parse(view.private_metadata) as {
       locationId: string
-      inboxItemId: string
       organizationId: string
     }
 

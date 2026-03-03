@@ -102,16 +102,6 @@ describe('GET /api/inventory/substances/[substanceId]', () => {
       enrichedAt: '2024-01-01T00:00:00Z',
       enrichmentSource: 'web',
       createdAt: '2024-01-01T00:00:00Z',
-      risks: [
-        {
-          id: 'risk-1',
-          severity: 'high',
-          status: 'open',
-          policy: { name: 'No rotation' },
-          detectedAt: '2024-01-01T00:00:00Z',
-          resolvedAt: null,
-        },
-      ],
       nhiLinks: [
         {
           location: {
@@ -142,7 +132,6 @@ describe('GET /api/inventory/substances/[substanceId]', () => {
     const body = await res.json()
     expect(body.substance.id).toBe('sub-1')
     expect(body.substance.serviceName).toBe('Deploy Bot')
-    expect(body.risks).toHaveLength(1)
     expect(body.linkedLocations).toHaveLength(1)
     expect(body.linkedLocations[0].id).toBe('loc-1')
     expect(body.hasMore).toBe(false)
@@ -154,7 +143,6 @@ describe('GET /api/inventory/substances/[substanceId]', () => {
       serviceName: 'Deploy Bot',
       keyType: 'pat',
       status: 'active',
-      risks: [],
       nhiLinks: [],
       admins: [],
     })

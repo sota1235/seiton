@@ -78,19 +78,8 @@ describe('GET /api/inventory/substances', () => {
         rotationPeriodDays: 90,
         status: 'active',
         createdAt: '2024-01-01T00:00:00Z',
-        nhiLinks: [
-          {
-            location: {
-              risks: [{ severity: 'high' }, { severity: 'medium' }],
-            },
-          },
-          {
-            location: {
-              risks: [],
-            },
-          },
-        ],
-        risks: [],
+        nhiLinks: [{}, {}],
+        ownerTeam: { name: 'Platform' },
       },
     ])
 
@@ -100,8 +89,6 @@ describe('GET /api/inventory/substances', () => {
     const body = await res.json()
     expect(body.items).toHaveLength(1)
     expect(body.items[0].locationCount).toBe(2)
-    expect(body.items[0].highestRiskSeverity).toBe('high')
-    expect(body.items[0].riskCount).toBe(2)
   })
 
   it('status=all で全件取得する', async () => {

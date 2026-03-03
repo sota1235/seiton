@@ -6,7 +6,6 @@ import NextLink from 'next/link'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { SubstanceDetailHeader } from './components/substance-detail-header'
 import { SubstanceInfoSection } from '../../[nhiId]/components/substance-info-section'
-import { RisksSection } from '../../[nhiId]/components/risks-section'
 import { LinkedLocationsSection } from './components/linked-locations-section'
 import { AuditHistorySection } from '../../[nhiId]/components/audit-history-section'
 import { DeleteConfirmDialog } from './components/delete-confirm-dialog'
@@ -18,7 +17,6 @@ import { AddAdminDialog } from '../../components/add-admin-dialog'
 import type { Admin } from '../../components/admin-list-section'
 import type { OrganizationUser } from '../../components/add-admin-dialog'
 import type { SubstanceInfo } from '../../[nhiId]/components/substance-info-section'
-import type { RiskItem } from '../../[nhiId]/components/risks-section'
 import type { LinkedLocation } from './components/linked-locations-section'
 import type { AuditLogEntry } from '../../[nhiId]/components/audit-history-section'
 import type { SubstanceEditFormData } from './components/substance-edit-form'
@@ -26,7 +24,6 @@ import type { SubstanceEditFormData } from './components/substance-edit-form'
 type SubstanceDetailData = {
   substance: SubstanceInfo & { createdAt: string }
   admins: Admin[]
-  risks: RiskItem[]
   linkedLocations: LinkedLocation[]
   logs: AuditLogEntry[]
   hasMore: boolean
@@ -248,8 +245,6 @@ export default function SubstanceDetailPage() {
           onAddClick={() => setShowAddAdminDialog(true)}
           isRemoving={adminRemoving}
         />
-
-        <RisksSection risks={data.risks} />
 
         <LinkedLocationsSection
           locations={data.linkedLocations}

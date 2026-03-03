@@ -1,9 +1,7 @@
 'use client'
 
 import NextLink from 'next/link'
-import { SeverityBadge } from './severity-badge'
 import { LinkStatusBadge } from './link-status-badge'
-import type { SeverityLevel } from './severity-badge'
 import { formatDate } from '@/lib/utils'
 
 export type LocationItem = {
@@ -15,8 +13,6 @@ export type LocationItem = {
   integrationName: string | null
   isLinked: boolean
   substanceName: string | null
-  highestRiskSeverity: string | null
-  riskCount: number
   lastSeenAt: string
   firstDetectedAt: string
 }
@@ -49,7 +45,6 @@ export function LocationTable({ items }: LocationTableProps) {
             <th className="text-left px-4 py-3 font-medium text-gray-600">識別子</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap">インテグレーション</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">パス</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap w-24">リスク</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap w-28">最終スキャン</th>
           </tr>
         </thead>
@@ -77,12 +72,6 @@ export function LocationTable({ items }: LocationTableProps) {
               </td>
               <td className="px-4 py-3 text-gray-600 font-mono text-xs max-w-xs truncate">
                 {item.path}
-              </td>
-              <td className="px-4 py-3 whitespace-nowrap">
-                <SeverityBadge severity={item.highestRiskSeverity as SeverityLevel | null} />
-                {item.riskCount > 0 && (
-                  <span className="ml-1 text-xs text-gray-400">({item.riskCount})</span>
-                )}
               </td>
               <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">
                 {formatDate(item.lastSeenAt)}

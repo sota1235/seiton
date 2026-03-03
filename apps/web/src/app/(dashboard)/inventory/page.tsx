@@ -22,11 +22,9 @@ export default function InventoryPage() {
     search: '',
     integrationType: '',
     linkStatus: '',
-    riskLevel: '',
   })
   const [substanceFilters, setSubstanceFilters] = useState<SubstanceFilters>({
     search: '',
-    riskLevel: '',
   })
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [createLocationDialogOpen, setCreateLocationDialogOpen] = useState(false)
@@ -39,7 +37,6 @@ export default function InventoryPage() {
       if (locationFilters.search) params.set('search', locationFilters.search)
       if (locationFilters.integrationType) params.set('integrationType', locationFilters.integrationType)
       if (locationFilters.linkStatus) params.set('linkStatus', locationFilters.linkStatus)
-      if (locationFilters.riskLevel) params.set('riskLevel', locationFilters.riskLevel)
 
       const res = await fetch(`/api/inventory/locations?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')
@@ -57,7 +54,6 @@ export default function InventoryPage() {
     try {
       const params = new URLSearchParams()
       if (substanceFilters.search) params.set('search', substanceFilters.search)
-      if (substanceFilters.riskLevel) params.set('riskLevel', substanceFilters.riskLevel)
 
       const res = await fetch(`/api/inventory/substances?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')

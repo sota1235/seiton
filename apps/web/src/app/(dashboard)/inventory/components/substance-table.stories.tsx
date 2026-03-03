@@ -33,8 +33,6 @@ const sampleItems: SubstanceItem[] = [
     rotationPeriodDays: 90,
     status: 'active',
     locationCount: 3,
-    highestRiskSeverity: 'high',
-    riskCount: 2,
     createdAt: new Date(now.getTime() - 120 * 86400000).toISOString(),
   },
   {
@@ -49,8 +47,6 @@ const sampleItems: SubstanceItem[] = [
     rotationPeriodDays: null,
     status: 'active',
     locationCount: 1,
-    highestRiskSeverity: null,
-    riskCount: 0,
     createdAt: new Date(now.getTime() - 60 * 86400000).toISOString(),
   },
   {
@@ -65,8 +61,6 @@ const sampleItems: SubstanceItem[] = [
     rotationPeriodDays: 90,
     status: 'active',
     locationCount: 5,
-    highestRiskSeverity: 'critical',
-    riskCount: 3,
     createdAt: new Date(now.getTime() - 365 * 86400000).toISOString(),
   },
 ]

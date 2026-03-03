@@ -34,7 +34,6 @@ vi.mock('../schema/identity-substances', () => ({ identitySubstances: {} }))
 vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
 vi.mock('../schema/integrations', () => ({ integrations: {} }))
 vi.mock('../schema/nhi-links', () => ({ nhiLinks: {} }))
-vi.mock('../schema/risks', () => ({ risks: {} }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
@@ -144,7 +143,7 @@ describe('revokeSubstance', () => {
     ).rejects.toThrow(SubstanceServiceError)
   })
 
-  it('Substance を revoke し、nhiLinks 削除、risks 解決、audit log 記録する', async () => {
+  it('Substance を revoke し、nhiLinks 削除、audit log 記録する', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'sub-1',
       status: 'active',
@@ -157,8 +156,8 @@ describe('revokeSubstance', () => {
       actorId: 'user-1',
     })
 
-    // update: 1 (substance status) + 1 (risks resolved)
-    expect(mocks.update).toHaveBeenCalledTimes(2)
+    // update: 1 (substance status)
+    expect(mocks.update).toHaveBeenCalledTimes(1)
     // delete: 1 (nhiLinks)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(

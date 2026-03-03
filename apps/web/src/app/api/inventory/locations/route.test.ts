@@ -74,7 +74,6 @@ describe('GET /api/inventory/locations', () => {
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub App' },
         nhiLinks: [{ substance: { serviceName: 'Deploy Key' } }],
-        risks: [{ severity: 'high' }],
       },
       {
         id: 'loc-2',
@@ -86,7 +85,6 @@ describe('GET /api/inventory/locations', () => {
         firstDetectedAt: '2024-01-02T00:00:00Z',
         integration: { displayName: 'AWS Prod' },
         nhiLinks: [],
-        risks: [],
       },
     ])
 
@@ -97,10 +95,8 @@ describe('GET /api/inventory/locations', () => {
     expect(body.items).toHaveLength(2)
     expect(body.items[0].isLinked).toBe(true)
     expect(body.items[0].substanceName).toBe('Deploy Key')
-    expect(body.items[0].highestRiskSeverity).toBe('high')
     expect(body.items[1].isLinked).toBe(false)
     expect(body.items[1].substanceName).toBe(null)
-    expect(body.items[1].highestRiskSeverity).toBe(null)
   })
 
   it('linkStatus=linked でフィルタできる', async () => {
@@ -115,7 +111,6 @@ describe('GET /api/inventory/locations', () => {
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub' },
         nhiLinks: [{ substance: { serviceName: 'Key' } }],
-        risks: [],
       },
       {
         id: 'loc-2',
@@ -127,7 +122,6 @@ describe('GET /api/inventory/locations', () => {
         firstDetectedAt: '2024-01-02T00:00:00Z',
         integration: { displayName: 'AWS' },
         nhiLinks: [],
-        risks: [],
       },
     ])
 
@@ -153,7 +147,6 @@ describe('GET /api/inventory/locations', () => {
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub' },
         nhiLinks: [{ substance: { serviceName: 'Key' } }],
-        risks: [],
       },
       {
         id: 'loc-2',
@@ -165,7 +158,6 @@ describe('GET /api/inventory/locations', () => {
         firstDetectedAt: '2024-01-02T00:00:00Z',
         integration: { displayName: 'AWS' },
         nhiLinks: [],
-        risks: [],
       },
     ])
 

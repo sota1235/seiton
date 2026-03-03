@@ -4,11 +4,9 @@ import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
 import { ArrowLeft, Loader2 } from 'lucide-react'
-import { SeverityBadge } from '../components/severity-badge'
 import { LinkStatusBadge } from '../components/link-status-badge'
 import { LocationInfoSection } from './components/location-info-section'
 import { SubstanceInfoSection } from './components/substance-info-section'
-import { RisksSection } from './components/risks-section'
 import { RelatedLocationsSection } from './components/related-locations-section'
 import { AuditHistorySection } from './components/audit-history-section'
 import { EnrichmentForm } from './components/enrichment-form'
@@ -18,10 +16,8 @@ import { AddAdminDialog } from '../components/add-admin-dialog'
 import type { Admin } from '../components/admin-list-section'
 import type { OrganizationUser } from '../components/add-admin-dialog'
 import type { EnrichmentFormData } from './components/enrichment-form'
-import type { SeverityLevel } from '../components/severity-badge'
 import type { LocationInfo } from './components/location-info-section'
 import type { SubstanceInfo } from './components/substance-info-section'
-import type { RiskItem } from './components/risks-section'
 import type { RelatedLocation } from './components/related-locations-section'
 import type { AuditLogEntry } from './components/audit-history-section'
 
@@ -29,7 +25,6 @@ type DetailData = {
   location: LocationInfo
   substance: SubstanceInfo | null
   admins: Admin[]
-  risks: RiskItem[]
   relatedLocations: RelatedLocation[]
 }
 
@@ -182,12 +177,6 @@ export default function InventoryDetailPage() {
     )
   }
 
-  const highestRisk = data.risks.reduce<string | null>((max, risk) => {
-    const order: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 }
-    if (!max) return risk.severity
-    return (order[risk.severity] ?? 0) > (order[max] ?? 0) ? risk.severity : max
-  }, null)
-
   return (
     <div className="p-8 max-w-4xl">
       <NextLink href="/inventory" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
@@ -198,7 +187,6 @@ export default function InventoryDetailPage() {
       <div className="flex items-center gap-3 mb-6">
         <h2 className="text-xl font-bold font-mono min-w-0 truncate">{data.location.identifier}</h2>
         <LinkStatusBadge isLinked={data.substance !== null} />
-        <SeverityBadge severity={highestRisk as SeverityLevel | null} />
       </div>
 
       <div className="space-y-6">
@@ -235,8 +223,6 @@ export default function InventoryDetailPage() {
           onAddClick={() => setShowAddAdminDialog(true)}
           isRemoving={adminRemoving}
         />
-
-        <RisksSection risks={data.risks} />
 
         {data.substance && (
           <RelatedLocationsSection locations={data.relatedLocations} />
