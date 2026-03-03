@@ -91,7 +91,6 @@ export default function InventoryPage() {
     purpose: string
     permissions: string
     ownerTeamId: string
-    ownerTeamName: string
     sensitivityLevel: string
     rotationPeriodDays: string
     identifierHint: string
@@ -106,7 +105,7 @@ export default function InventoryPage() {
           keyType: data.keyType,
           purpose: data.purpose || undefined,
           permissions: data.permissions || undefined,
-          ownerTeamName: data.ownerTeamName || undefined,
+          ownerTeamId: data.ownerTeamId || undefined,
           sensitivityLevel: data.sensitivityLevel || undefined,
           rotationPeriodDays: data.rotationPeriodDays ? Number(data.rotationPeriodDays) : undefined,
           identifierHint: data.identifierHint || undefined,

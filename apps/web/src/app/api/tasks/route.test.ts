@@ -17,8 +17,11 @@ vi.mock('@seiton/db', () => ({
     },
   },
   identityLocations: { id: 'id', organizationId: 'org_id', deletedAt: 'deleted_at', identifier: 'identifier', integrationType: 'integration_type', locationType: 'location_type', path: 'path', firstDetectedAt: 'first_detected_at' },
-  identitySubstances: { id: 'id', organizationId: 'org_id', status: 'status', rotationPeriodDays: 'rotation_period_days', serviceName: 'service_name', keyType: 'key_type', lastRotatedAt: 'last_rotated_at', createdAt: 'created_at' },
+  identitySubstances: { id: 'id', organizationId: 'org_id', status: 'status', rotationPeriodDays: 'rotation_period_days', serviceName: 'service_name', keyType: 'key_type', lastRotatedAt: 'last_rotated_at', createdAt: 'created_at', ownerTeamId: 'owner_team_id' },
   nhiLinks: { id: 'id', locationId: 'location_id' },
+  locationAdmins: { locationId: 'location_id', userId: 'user_id' },
+  substanceAdmins: { substanceId: 'substance_id', userId: 'user_id' },
+  teamMembers: { teamId: 'team_id', userId: 'user_id' },
   organizations: {},
 }))
 
@@ -77,5 +80,39 @@ describe('GET /api/tasks', () => {
     )
 
     expect(res.status).toBe(400)
+  })
+
+  it('myTask=true のリクエストが正常に処理される', async () => {
+    const res = await GET(
+      createRequest('http://localhost/api/tasks?myTask=true'),
+      { params: Promise.resolve({}) },
+    )
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.tasks).toEqual([])
+    expect(body.counts).toEqual({ all: 0, unlinked: 0, rotation_due: 0 })
+  })
+
+  it('myTask=true&type=unlinked のリクエストが正常に処理される', async () => {
+    const res = await GET(
+      createRequest('http://localhost/api/tasks?type=unlinked&myTask=true'),
+      { params: Promise.resolve({}) },
+    )
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.tasks).toEqual([])
+  })
+
+  it('myTask=false の場合は通常のフィルタリングと同じ', async () => {
+    const res = await GET(
+      createRequest('http://localhost/api/tasks?myTask=false'),
+      { params: Promise.resolve({}) },
+    )
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.tasks).toEqual([])
   })
 })

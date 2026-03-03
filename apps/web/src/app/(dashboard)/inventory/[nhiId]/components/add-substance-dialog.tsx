@@ -22,6 +22,7 @@ type SubstanceSearchResult = {
   serviceName: string
   keyType: string
   ownerTeamName: string | null
+  ownerTeamId: string | null
   locationCount: number
 }
 
@@ -174,7 +175,6 @@ export function AddSubstanceDialog({
       if (formData.purpose) body.purpose = formData.purpose
       if (formData.permissions) body.permissions = formData.permissions
       if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
-      if (formData.ownerTeamName) body.ownerTeamName = formData.ownerTeamName
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
       if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
       if (formData.identifierHint) body.identifierHint = formData.identifierHint

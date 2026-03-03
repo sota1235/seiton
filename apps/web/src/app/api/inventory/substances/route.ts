@@ -4,11 +4,11 @@ import { z } from 'zod'
 import { db, identitySubstances, createSubstance } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import {
+  idSchema,
   serviceNameSchema,
   keyTypeSchema,
   purposeSchema,
   permissionsSchema,
-  ownerTeamNameSchema,
   sensitivityLevelSchema,
   rotationPeriodDaysSchema,
   identifierHintSchema,
@@ -26,7 +26,7 @@ const postSchema = z.object({
   keyType: keyTypeSchema,
   purpose: purposeSchema.optional(),
   permissions: permissionsSchema.optional(),
-  ownerTeamName: ownerTeamNameSchema.optional(),
+  ownerTeamId: idSchema.optional(),
   sensitivityLevel: sensitivityLevelSchema.optional(),
   rotationPeriodDays: rotationPeriodDaysSchema.optional(),
   identifierHint: identifierHintSchema.optional(),
@@ -73,7 +73,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     serviceName: sub.serviceName,
     keyType: sub.keyType,
     purpose: sub.purpose,
-    ownerTeamName: sub.ownerTeam?.name ?? sub.ownerTeamName,
+    ownerTeamName: sub.ownerTeam?.name ?? null,
     ownerTeamId: sub.ownerTeamId,
     sensitivityLevel: sub.sensitivityLevel,
     lastRotatedAt: sub.lastRotatedAt,

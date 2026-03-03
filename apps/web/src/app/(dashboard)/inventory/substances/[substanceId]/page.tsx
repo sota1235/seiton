@@ -88,7 +88,7 @@ export default function SubstanceDetailPage() {
       }
       if (formData.purpose) body.purpose = formData.purpose
       if (formData.permissions) body.permissions = formData.permissions
-      if (formData.ownerTeamName) body.ownerTeamName = formData.ownerTeamName
+      if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
       if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
       body.lastRotatedAt = formData.lastRotatedAt
@@ -210,7 +210,7 @@ export default function SubstanceDetailPage() {
     keyType: data.substance.keyType,
     purpose: data.substance.purpose ?? '',
     permissions: data.substance.permissions ?? '',
-    ownerTeamName: data.substance.ownerTeamName ?? '',
+    ownerTeamId: data.substance.ownerTeamId ?? '',
     sensitivityLevel: data.substance.sensitivityLevel,
     rotationPeriodDays: data.substance.rotationPeriodDays?.toString() ?? '',
     lastRotatedAt: data.substance.lastRotatedAt ? data.substance.lastRotatedAt.split('T')[0] ?? '' : '',

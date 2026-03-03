@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { Loader2, User } from 'lucide-react'
 import { TaskCard } from './components/task-card'
 import type { TaskItem } from './components/task-card'
 
@@ -29,6 +29,10 @@ function parseTab(value: string | null): TabType {
   return 'all'
 }
 
+function parseMyTask(value: string | null): boolean {
+  return value === 'true'
+}
+
 export default function InboxPage() {
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -36,18 +40,39 @@ export default function InboxPage() {
   const [counts, setCounts] = useState<Counts>({ all: 0, unlinked: 0, rotation_due: 0 })
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<TabType>(() => parseTab(searchParams.get('tab')))
+  const [myTask, setMyTask] = useState(() => parseMyTask(searchParams.get('myTask')))
+
+  const updateSearchParams = useCallback((updates: Record<string, string>) => {
+    const params = new URLSearchParams(searchParams.toString())
+    for (const [key, value] of Object.entries(updates)) {
+      if (value) {
+        params.set(key, value)
+      } else {
+        params.delete(key)
+      }
+    }
+    router.replace(`?${params.toString()}`)
+  }, [searchParams, router])
 
   const handleTabChange = useCallback((tab: TabType) => {
     setActiveTab(tab)
-    const params = new URLSearchParams(searchParams.toString())
-    params.set('tab', tab)
-    router.replace(`?${params.toString()}`)
-  }, [searchParams, router])
+    updateSearchParams({ tab })
+  }, [updateSearchParams])
+
+  const handleMyTaskToggle = useCallback(() => {
+    const next = !myTask
+    setMyTask(next)
+    updateSearchParams({ myTask: next ? 'true' : '' })
+  }, [myTask, updateSearchParams])
 
   const fetchTasks = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/tasks?type=${activeTab}`)
+      const params = new URLSearchParams({ type: activeTab })
+      if (myTask) {
+        params.set('myTask', 'true')
+      }
+      const res = await fetch(`/api/tasks?${params.toString()}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       setTasks(data.tasks)
@@ -57,7 +82,7 @@ export default function InboxPage() {
     } finally {
       setLoading(false)
     }
-  }, [activeTab])
+  }, [activeTab, myTask])
 
   useEffect(() => {
     fetchTasks()
@@ -65,7 +90,20 @@ export default function InboxPage() {
 
   return (
     <div className="p-8 max-w-4xl">
-      <h2 className="text-2xl font-bold mb-6">タスク</h2>
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-2xl font-bold">タスク</h2>
+        <button
+          onClick={handleMyTaskToggle}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
+            myTask
+              ? 'bg-gray-900 text-white'
+              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+          }`}
+        >
+          <User className="h-3.5 w-3.5" />
+          My Task
+        </button>
+      </div>
 
       <div className="flex gap-1 mb-6 border-b">
         {TABS.map((tab) => (

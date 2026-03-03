@@ -19,7 +19,6 @@ import {
   keyTypeSchema,
   purposeSchema,
   permissionsSchema,
-  ownerTeamNameSchema,
   sensitivityLevelSchema,
   rotationPeriodDaysSchema,
   identifierHintSchema,
@@ -33,7 +32,6 @@ const enrichmentSchema = z.object({
     keyType: keyTypeSchema,
     purpose: purposeSchema.optional(),
     permissions: permissionsSchema.optional(),
-    ownerTeamName: ownerTeamNameSchema.optional(),
     ownerTeamId: idSchema.optional(),
     sensitivityLevel: sensitivityLevelSchema.optional(),
     rotationPeriodDays: rotationPeriodDaysSchema.optional(),
@@ -48,7 +46,6 @@ const metadataSchema = z.object({
     keyType: keyTypeSchema.optional(),
     purpose: purposeSchema.optional(),
     permissions: permissionsSchema.optional(),
-    ownerTeamName: ownerTeamNameSchema.optional(),
     ownerTeamId: idSchema.nullable().optional(),
     sensitivityLevel: sensitivityLevelSchema.optional(),
     rotationPeriodDays: rotationPeriodDaysSchema.optional(),
@@ -73,7 +70,11 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       integration: true,
       nhiLinks: {
         with: {
-          substance: true,
+          substance: {
+            with: {
+              ownerTeam: true,
+            },
+          },
         },
       },
       admins: {
@@ -136,7 +137,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           purpose: substance.purpose,
           permissions: substance.permissions,
           sensitivityLevel: substance.sensitivityLevel,
-          ownerTeamName: substance.ownerTeamName,
+          ownerTeamName: substance.ownerTeam?.name ?? null,
           ownerTeamId: substance.ownerTeamId,
           identifierHint: substance.identifierHint,
           lastRotatedAt: substance.lastRotatedAt,

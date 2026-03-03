@@ -11,7 +11,6 @@ export type EnrichmentFormData = {
   keyType: string
   purpose: string
   permissions: string
-  ownerTeamName: string
   ownerTeamId: string
   sensitivityLevel: string
   rotationPeriodDays: string
@@ -45,7 +44,6 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
     keyType: 'pat',
     purpose: '',
     permissions: '',
-    ownerTeamName: '',
     ownerTeamId: '',
     sensitivityLevel: 'medium',
     rotationPeriodDays: '',
@@ -143,8 +141,8 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
           <TeamCombobox
             teams={teams}
             selectedTeamId={form.ownerTeamId}
-            onSelect={(teamId, teamName) => {
-              setForm((f) => ({ ...f, ownerTeamId: teamId, ownerTeamName: teamName }))
+            onSelect={(teamId) => {
+              setForm((f) => ({ ...f, ownerTeamId: teamId }))
             }}
             error={teamsFetchError}
           />

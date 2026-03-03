@@ -1,5 +1,5 @@
 import type { View, KnownBlock } from '@slack/web-api'
-import type { LocationDetail } from '../client/web-api'
+import type { LocationDetail, TeamItem } from '../client/web-api'
 
 const KEY_TYPE_OPTIONS = [
   { text: 'API Key', value: 'api_key' },
@@ -19,6 +19,7 @@ const SENSITIVITY_OPTIONS = [
 export function buildEnrichmentModal(
   locationDetail: LocationDetail,
   privateMetadata: string,
+  teams: TeamItem[],
 ): View {
   const blocks: KnownBlock[] = [
     {
@@ -98,23 +99,31 @@ export function buildEnrichmentModal(
       },
       optional: true,
     },
-    {
-      type: 'input',
-      block_id: 'owner_team',
-      label: {
-        type: 'plain_text',
-        text: '管理チーム / オーナー',
-      },
-      element: {
-        type: 'plain_text_input',
-        action_id: 'owner_team_input',
-        placeholder: {
-          type: 'plain_text',
-          text: '例: Platform Team',
-        },
-      },
-      optional: true,
-    },
+    ...(teams.length > 0
+      ? [
+          {
+            type: 'input' as const,
+            block_id: 'owner_team',
+            label: {
+              type: 'plain_text' as const,
+              text: '管理チーム / オーナー',
+            },
+            element: {
+              type: 'static_select' as const,
+              action_id: 'owner_team_select',
+              placeholder: {
+                type: 'plain_text' as const,
+                text: 'チームを選択',
+              },
+              options: teams.map((team) => ({
+                text: { type: 'plain_text' as const, text: team.name },
+                value: team.id,
+              })),
+            },
+            optional: true,
+          },
+        ]
+      : []),
     {
       type: 'input',
       block_id: 'sensitivity',
