@@ -36,9 +36,10 @@ export type EnrichmentFormProps = {
   isSubmitting: boolean
   users: UserOption[]
   currentUserId: string | null
+  embedded?: boolean
 }
 
-export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, currentUserId }: EnrichmentFormProps) {
+export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, currentUserId, embedded }: EnrichmentFormProps) {
   const [form, setForm] = useState<EnrichmentFormData>({
     serviceName: '',
     keyType: 'pat',
@@ -84,8 +85,8 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
   }
 
   return (
-    <form onSubmit={handleSubmit} className="border rounded-lg p-5 bg-white space-y-4">
-      <h3 className="text-sm font-semibold text-gray-900">Substance 登録</h3>
+    <form onSubmit={handleSubmit} className={embedded ? 'space-y-4' : 'border rounded-lg p-5 bg-white space-y-4'}>
+      {!embedded && <h3 className="text-sm font-semibold text-gray-900">Substance 登録</h3>}
 
       <div className="grid grid-cols-2 gap-4">
         <div>
