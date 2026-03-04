@@ -27,13 +27,12 @@ const sampleItems: SubstanceItem[] = [
     keyType: 'pat',
     purpose: 'CI/CD デプロイ用',
     ownerTeamName: 'Platform',
+    ownerTeamId: 'team-1',
     sensitivityLevel: 'high',
     lastRotatedAt: new Date(now.getTime() - 45 * 86400000).toISOString(),
     rotationPeriodDays: 90,
     status: 'active',
     locationCount: 3,
-    highestRiskSeverity: 'high',
-    riskCount: 2,
     createdAt: new Date(now.getTime() - 120 * 86400000).toISOString(),
   },
   {
@@ -42,13 +41,12 @@ const sampleItems: SubstanceItem[] = [
     keyType: 'service_account',
     purpose: 'メトリクス収集',
     ownerTeamName: 'SRE',
+    ownerTeamId: 'team-2',
     sensitivityLevel: 'medium',
     lastRotatedAt: null,
     rotationPeriodDays: null,
     status: 'active',
     locationCount: 1,
-    highestRiskSeverity: null,
-    riskCount: 0,
     createdAt: new Date(now.getTime() - 60 * 86400000).toISOString(),
   },
   {
@@ -57,13 +55,12 @@ const sampleItems: SubstanceItem[] = [
     keyType: 'api_key',
     purpose: null,
     ownerTeamName: null,
+    ownerTeamId: null,
     sensitivityLevel: 'critical',
     lastRotatedAt: new Date(now.getTime() - 200 * 86400000).toISOString(),
     rotationPeriodDays: 90,
     status: 'active',
     locationCount: 5,
-    highestRiskSeverity: 'critical',
-    riskCount: 3,
     createdAt: new Date(now.getTime() - 365 * 86400000).toISOString(),
   },
 ]
@@ -83,5 +80,18 @@ export const Empty: Story = {
 export const SingleItem: Story = {
   args: {
     items: sampleItems.slice(0, 1),
+  },
+}
+
+export const WithUnlinkedItems: Story = {
+  args: {
+    items: [
+      sampleItems[0]!,
+      {
+        ...sampleItems[1]!,
+        locationCount: 0,
+      },
+      sampleItems[2]!,
+    ],
   },
 }

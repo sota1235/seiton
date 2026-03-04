@@ -31,14 +31,15 @@ vi.mock('@seiton/db', () => ({
       identityLocations: { findFirst: mocks.findFirst, findMany: mocks.findMany },
       identitySubstances: { findFirst: vi.fn() },
       nhiLinks: { findMany: mocks.findMany },
+      organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
     },
     insert: mocks.insert,
     update: mocks.update,
   },
+  organizations: { id: 'id' },
   identityLocations: {},
   identitySubstances: {},
   nhiLinks: {},
-  inboxItems: {},
   createAuditLog: mocks.createAuditLog,
   performEnrichment: mocks.performEnrichment,
   EnrichmentError: mocks.EnrichmentError,
@@ -97,16 +98,7 @@ describe('GET /api/inventory/:nhiId', () => {
       lastSeenAt: '2024-01-01T00:00:00Z',
       integration: { displayName: 'GitHub App' },
       nhiLinks: [],
-      risks: [
-        {
-          id: 'risk-1',
-          severity: 'high',
-          status: 'open',
-          detectedAt: '2024-01-01T00:00:00Z',
-          resolvedAt: null,
-          policy: { name: '過剰権限' },
-        },
-      ],
+      admins: [],
     })
 
     const res = await GET(makeGetRequest(), mockCtx)
@@ -115,8 +107,6 @@ describe('GET /api/inventory/:nhiId', () => {
     const body = await res.json()
     expect(body.location.identifier).toBe('ghp_****abcd')
     expect(body.substance).toBe(null)
-    expect(body.risks).toHaveLength(1)
-    expect(body.risks[0].policyName).toBe('過剰権限')
   })
 })
 
@@ -183,7 +173,6 @@ describe('PATCH /api/inventory/:nhiId', () => {
     mocks.performEnrichment.mockResolvedValue({
       substance: { id: 'new-id', serviceName: 'Test' },
       linkedLocationCount: 1,
-      resolvedInboxCount: 1,
     })
 
     const res = await PATCH(

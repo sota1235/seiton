@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from './audit-log-constants'
 
 const mocks = vi.hoisted(() => ({
   insertValues: vi.fn().mockResolvedValue(undefined),
@@ -35,8 +36,8 @@ describe('createAuditLog', () => {
       organizationId: 'org-1',
       actorType: 'user',
       actorId: 'user-1',
-      action: 'enrichment.create',
-      resourceType: 'identity_substance',
+      action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
       resourceId: 'sub-1',
       after: { serviceName: 'My Service' },
     })
@@ -47,8 +48,8 @@ describe('createAuditLog', () => {
       organizationId: 'org-1',
       actorType: 'user',
       actorId: 'user-1',
-      action: 'enrichment.create',
-      resourceType: 'identity_substance',
+      action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
       resourceId: 'sub-1',
       before: null,
       after: { serviceName: 'My Service' },
@@ -60,8 +61,8 @@ describe('createAuditLog', () => {
       organizationId: 'org-1',
       actorType: 'system',
       actorId: null,
-      action: 'nhi_link.create',
-      resourceType: 'nhi_link',
+      action: AUDIT_ACTIONS.NHI_LINK_CREATE,
+      resourceType: RESOURCE_TYPES.NHI_LINK,
       resourceId: 'link-1',
     })
 
@@ -78,8 +79,8 @@ describe('createAuditLog', () => {
       organizationId: 'org-1',
       actorType: 'user',
       actorId: 'user-1',
-      action: 'substance.update',
-      resourceType: 'identity_substance',
+      action: AUDIT_ACTIONS.SUBSTANCE_UPDATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
       resourceId: 'sub-1',
       before: { purpose: 'old purpose' },
       after: { purpose: 'new purpose' },

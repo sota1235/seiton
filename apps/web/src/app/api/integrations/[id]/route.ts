@@ -4,8 +4,9 @@ import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { idSchema } from '@/lib/schemas'
 
-const paramsSchema = z.object({ id: z.string().min(1) })
+const paramsSchema = z.object({ id: idSchema })
 
 export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration:delete')

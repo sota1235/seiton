@@ -29,7 +29,7 @@ export type EnrichmentRequest = {
     keyType: string
     purpose?: string
     permissions?: string
-    ownerTeamName?: string
+    ownerTeamId?: string
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     rotationPeriodDays?: number
     identifierHint?: string
@@ -40,6 +40,11 @@ export type EnrichmentResponse = {
   substance: { id: string; serviceName: string }
   linkedLocationCount: number
   resolvedInboxCount: number
+}
+
+export type TeamItem = {
+  id: string
+  name: string
 }
 
 export type SendDmRequest = {
@@ -82,6 +87,12 @@ export class WebApiClient {
       method: 'POST',
       headers: { 'x-organization-id': organizationId },
       body: JSON.stringify(data),
+    })
+  }
+
+  async getTeams(organizationId: string): Promise<{ items: TeamItem[] }> {
+    return this.request('/api/internal/teams', {
+      headers: { 'x-organization-id': organizationId },
     })
   }
 

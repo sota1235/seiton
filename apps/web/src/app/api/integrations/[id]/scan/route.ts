@@ -4,10 +4,10 @@ import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { idSchema } from '@/lib/schemas'
 import { runScan } from '@seiton/scanner'
-import { runRiskAssessment } from '@seiton/risk-assessment'
 
-const paramsSchema = z.object({ id: z.string().min(1) })
+const paramsSchema = z.object({ id: idSchema })
 
 export const POST = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration:trigger_scan')
@@ -33,7 +33,6 @@ export const POST = withAuth(async (_req, ctx, authCtx) => {
 
   try {
     await runScan(id, organizationId)
-    await runRiskAssessment(organizationId)
     return NextResponse.json({ ok: true })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Scan failed'

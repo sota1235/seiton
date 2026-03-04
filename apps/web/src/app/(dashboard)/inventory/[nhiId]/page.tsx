@@ -4,27 +4,26 @@ import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
 import { ArrowLeft, Loader2 } from 'lucide-react'
-import { SeverityBadge } from '../components/severity-badge'
 import { LinkStatusBadge } from '../components/link-status-badge'
 import { LocationInfoSection } from './components/location-info-section'
 import { SubstanceInfoSection } from './components/substance-info-section'
-import { RisksSection } from './components/risks-section'
 import { RelatedLocationsSection } from './components/related-locations-section'
-import { AuditHistorySection } from './components/audit-history-section'
-import { EnrichmentForm } from './components/enrichment-form'
+import { AuditHistorySection } from '../components/audit-history-section'
+import { AddSubstanceDialog } from './components/add-substance-dialog'
 import { EditableField } from './components/editable-field'
-import type { EnrichmentFormData } from './components/enrichment-form'
-import type { SeverityLevel } from '../components/severity-badge'
+import { AdminListSection } from '../components/admin-list-section'
+import { AddAdminDialog } from '../components/add-admin-dialog'
+import type { Admin } from '../components/admin-list-section'
+import type { OrganizationUser } from '../components/add-admin-dialog'
 import type { LocationInfo } from './components/location-info-section'
 import type { SubstanceInfo } from './components/substance-info-section'
-import type { RiskItem } from './components/risks-section'
 import type { RelatedLocation } from './components/related-locations-section'
-import type { AuditLogEntry } from './components/audit-history-section'
+import type { AuditLogEntry } from '../components/audit-history-section'
 
 type DetailData = {
   location: LocationInfo
   substance: SubstanceInfo | null
-  risks: RiskItem[]
+  admins: Admin[]
   relatedLocations: RelatedLocation[]
 }
 
@@ -35,15 +34,21 @@ export default function InventoryDetailPage() {
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<DetailData | null>(null)
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
-  const [showEnrichForm, setShowEnrichForm] = useState(false)
-  const [enrichSubmitting, setEnrichSubmitting] = useState(false)
+  const [hasMoreLogs, setHasMoreLogs] = useState(false)
+  const [showSubstanceDialog, setShowSubstanceDialog] = useState(false)
+  const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
+  const [adminSubmitting, setAdminSubmitting] = useState(false)
+  const [adminRemoving, setAdminRemoving] = useState(false)
+  const [users, setUsers] = useState<OrganizationUser[]>([])
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
 
   const fetchDetail = useCallback(async () => {
     setLoading(true)
     try {
+      const HISTORY_PREVIEW_LIMIT = 5
       const [detailRes, historyRes] = await Promise.all([
         fetch(`/api/inventory/${nhiId}`),
-        fetch(`/api/inventory/${nhiId}/history`),
+        fetch(`/api/inventory/${nhiId}/history?limit=${HISTORY_PREVIEW_LIMIT}`),
       ])
       if (!detailRes.ok) throw new Error('Failed to fetch detail')
       if (!historyRes.ok) throw new Error('Failed to fetch history')
@@ -53,6 +58,7 @@ export default function InventoryDetailPage() {
 
       setData(detailData)
       setLogs(historyData.logs)
+      setHasMoreLogs(historyData.hasMore ?? false)
     } catch (err) {
       console.error(err)
     } finally {
@@ -60,35 +66,53 @@ export default function InventoryDetailPage() {
     }
   }, [nhiId])
 
+  const fetchUsers = useCallback(async () => {
+    try {
+      const res = await fetch('/api/users')
+      if (!res.ok) throw new Error('Failed to fetch users')
+      const usersData = await res.json()
+      setUsers(usersData.items)
+      setCurrentUserId(usersData.currentUserId)
+    } catch (err) {
+      console.error(err)
+    }
+  }, [])
+
   useEffect(() => {
     fetchDetail()
-  }, [fetchDetail])
+    fetchUsers()
+  }, [fetchDetail, fetchUsers])
 
-  async function handleEnrichSubmit(formData: EnrichmentFormData) {
-    setEnrichSubmitting(true)
+  async function handleAddAdmin(userId: string) {
+    setAdminSubmitting(true)
     try {
-      const body: Record<string, unknown> = {
-        serviceName: formData.serviceName,
-        keyType: formData.keyType,
-      }
-      if (formData.purpose) body.purpose = formData.purpose
-      if (formData.permissions) body.permissions = formData.permissions
-      if (formData.ownerTeamName) body.ownerTeamName = formData.ownerTeamName
-      if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
-      if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
-      if (formData.identifierHint) body.identifierHint = formData.identifierHint
-
-      const res = await fetch(`/api/inventory/${nhiId}`, {
-        method: 'PATCH',
+      const res = await fetch(`/api/inventory/${nhiId}/admins`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enrichment: body }),
+        body: JSON.stringify({ userId }),
       })
       if (res.ok) {
-        setShowEnrichForm(false)
+        setShowAddAdminDialog(false)
         await fetchDetail()
       }
     } finally {
-      setEnrichSubmitting(false)
+      setAdminSubmitting(false)
+    }
+  }
+
+  async function handleRemoveAdmin(userId: string) {
+    setAdminRemoving(true)
+    try {
+      const res = await fetch(`/api/inventory/${nhiId}/admins`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId }),
+      })
+      if (res.ok) {
+        await fetchDetail()
+      }
+    } finally {
+      setAdminRemoving(false)
     }
   }
 
@@ -124,12 +148,6 @@ export default function InventoryDetailPage() {
     )
   }
 
-  const highestRisk = data.risks.reduce<string | null>((max, risk) => {
-    const order: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 }
-    if (!max) return risk.severity
-    return (order[risk.severity] ?? 0) > (order[max] ?? 0) ? risk.severity : max
-  }, null)
-
   return (
     <div className="p-8 max-w-4xl">
       <NextLink href="/inventory" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
@@ -138,9 +156,8 @@ export default function InventoryDetailPage() {
       </NextLink>
 
       <div className="flex items-center gap-3 mb-6">
-        <h2 className="text-xl font-bold font-mono">{data.location.identifier}</h2>
+        <h2 className="text-xl font-bold font-mono min-w-0 truncate">{data.location.identifier}</h2>
         <LinkStatusBadge isLinked={data.substance !== null} />
-        <SeverityBadge severity={highestRisk as SeverityLevel | null} />
       </div>
 
       <div className="space-y-6">
@@ -148,7 +165,7 @@ export default function InventoryDetailPage() {
 
         <SubstanceInfoSection
           substance={data.substance}
-          onEnrichClick={() => setShowEnrichForm(!showEnrichForm)}
+          onEnrichClick={() => setShowSubstanceDialog(true)}
           renderEditableField={
             data.substance
               ? (field, value) => (
@@ -161,22 +178,52 @@ export default function InventoryDetailPage() {
           }
         />
 
-        {showEnrichForm && !data.substance && (
-          <EnrichmentForm
-            onSubmit={handleEnrichSubmit}
-            onCancel={() => setShowEnrichForm(false)}
-            isSubmitting={enrichSubmitting}
-          />
-        )}
-
-        <RisksSection risks={data.risks} />
+        <AdminListSection
+          admins={data.admins}
+          onRemove={handleRemoveAdmin}
+          onAddClick={() => setShowAddAdminDialog(true)}
+          isRemoving={adminRemoving}
+        />
 
         {data.substance && (
           <RelatedLocationsSection locations={data.relatedLocations} />
         )}
 
         <AuditHistorySection logs={logs} />
+
+        {hasMoreLogs && (
+          <div className="text-center">
+            <NextLink
+              href={`/inventory/${nhiId}/history`}
+              className="text-sm text-blue-600 hover:underline"
+            >
+              もっと見る
+            </NextLink>
+          </div>
+        )}
       </div>
+
+      <AddAdminDialog
+        open={showAddAdminDialog}
+        onClose={() => setShowAddAdminDialog(false)}
+        onSubmit={handleAddAdmin}
+        isSubmitting={adminSubmitting}
+        existingAdminIds={data.admins.map((a) => a.userId)}
+        users={users}
+        currentUserId={currentUserId}
+      />
+
+      {!data.substance && (
+        <AddSubstanceDialog
+          open={showSubstanceDialog}
+          onClose={() => setShowSubstanceDialog(false)}
+          locationId={data.location.id}
+          nhiId={nhiId}
+          onLinked={async () => { await fetchDetail() }}
+          users={users}
+          currentUserId={currentUserId}
+        />
+      )}
     </div>
   )
 }

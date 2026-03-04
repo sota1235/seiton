@@ -1,21 +1,34 @@
 import { App } from '@octokit/app'
+import { Octokit } from '@octokit/core'
+import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, integrations } from '@seiton/db'
+import { db, identityLocations, identitySubstances, nhiLinks, integrations } from '@seiton/db'
 import { getGitHubConfig } from '@seiton/shared'
 import {
   type DiscoveredSecret,
+  type DiscoveredDeployKey,
   type RepoInfo,
   fetchOrgSecrets,
   fetchRepoSecrets,
   fetchEnvSecrets,
+  fetchDeployKeys,
+  logScannerError,
 } from './github-fetch'
+
+const ThrottledOctokit = Octokit.plugin(throttling)
+
+type DiscoveryResult = {
+  secrets: DiscoveredSecret[]
+  deployKeys: DiscoveredDeployKey[]
+}
 
 type ScanResult = {
   found: number
   created: number
   updated: number
   deleted: number
+  deployKeysCreated: number
 }
 
 export function createOctokit() {
@@ -28,6 +41,22 @@ export function createOctokit() {
   return new App({
     appId: config.appId,
     privateKey: config.privateKey.replace(/\\n/g, '\n'),
+    Octokit: ThrottledOctokit.defaults({
+      throttle: {
+        onRateLimit: (retryAfter, options, _octokit, retryCount) => {
+          console.warn(
+            `[scanner] Rate limit hit for ${options.method} ${options.url}, retrying after ${retryAfter}s (attempt ${retryCount + 1})`,
+          )
+          return retryCount < 2
+        },
+        onSecondaryRateLimit: (retryAfter, options, _octokit, retryCount) => {
+          console.warn(
+            `[scanner] Secondary rate limit hit for ${options.method} ${options.url}, retrying after ${retryAfter}s`,
+          )
+          return retryCount < 1
+        },
+      },
+    }),
   })
 }
 
@@ -44,30 +73,56 @@ export async function discoverSecrets(
   app: App,
   installationId: number,
   orgName: string,
-): Promise<DiscoveredSecret[]> {
+): Promise<DiscoveryResult> {
   const octokit = await app.getInstallationOctokit(installationId)
 
   const orgSecrets = await fetchOrgSecrets(octokit, orgName)
 
-  let repos: RepoInfo[] = []
+  const repos: RepoInfo[] = []
   try {
-    const { data } = await octokit.request(
-      'GET /installation/repositories',
-      { per_page: 100 },
-    )
-    repos = data.repositories
+    let page = 1
+
+    while (true) {
+      const { data } = await octokit.request(
+        'GET /installation/repositories',
+        { per_page: 100, page },
+      )
+
+      for (const repo of data.repositories) {
+        repos.push(repo)
+      }
+
+      if (data.repositories.length < 100) break
+      page++
+    }
   } catch (err) {
-    console.warn(`[scanner] Failed to fetch installation repositories:`, err)
+    logScannerError('fetching installation repositories', err)
   }
 
-  const perRepoSecrets = await Promise.all(
+  const perRepoResults = await Promise.all(
     repos.flatMap((repo) => [
       fetchRepoSecrets(octokit, orgName, repo),
       fetchEnvSecrets(octokit, orgName, repo),
+      fetchDeployKeys(octokit, orgName, repo),
     ]),
   )
 
-  return [...orgSecrets, ...perRepoSecrets.flat()]
+  const secrets: DiscoveredSecret[] = [...orgSecrets]
+  const deployKeys: DiscoveredDeployKey[] = []
+
+  for (const result of perRepoResults) {
+    if (Array.isArray(result)) {
+      for (const item of result) {
+        if ('keyTitle' in item) {
+          deployKeys.push(item as DiscoveredDeployKey)
+        } else {
+          secrets.push(item as DiscoveredSecret)
+        }
+      }
+    }
+  }
+
+  return { secrets, deployKeys }
 }
 
 export async function scanGitHubIntegration(
@@ -98,11 +153,11 @@ export async function scanGitHubIntegration(
   const orgName = await fetchOrgName(app, config.installationId)
 
   console.log(`[scanner] Scanning GitHub integration: ${integration.displayName} (org: ${orgName})`)
-  const discovered = await discoverSecrets(app, config.installationId, orgName)
-  console.log(`[scanner] Discovered ${discovered.length} secrets`)
+  const { secrets: discovered, deployKeys } = await discoverSecrets(app, config.installationId, orgName)
+  console.log(`[scanner] Discovered ${discovered.length} secrets, ${deployKeys.length} deploy keys`)
 
   return db.transaction(async (tx) => {
-    const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0 }
+    const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0, deployKeysCreated: 0 }
     const seenIdentifiers: string[] = []
 
     for (const secret of discovered) {
@@ -142,6 +197,101 @@ export async function scanGitHubIntegration(
           })
           .where(eq(identityLocations.id, existing.id))
         result.updated++
+      }
+    }
+
+    // Deploy key 処理: Location (github_repo) + Substance + Link を生成
+    const repoLocationCache = new Map<string, string>() // repoPath -> locationId
+
+    for (const dk of deployKeys) {
+      // 1. github_repo Location を find or create
+      let locationId = repoLocationCache.get(dk.repoPath)
+      if (!locationId) {
+        const repoIdentifier = `github_repo:${dk.repoPath}`
+        seenIdentifiers.push(repoIdentifier)
+
+        const existingLocation = await tx.query.identityLocations.findFirst({
+          where: and(
+            eq(identityLocations.integrationId, integrationId),
+            eq(identityLocations.locationType, 'github_repo'),
+            eq(identityLocations.identifier, repoIdentifier),
+          ),
+        })
+
+        if (existingLocation) {
+          await tx
+            .update(identityLocations)
+            .set({
+              lastSeenAt: new Date(),
+              rawMetadata: { repoName: dk.repoPath },
+              deletedAt: null,
+              updatedAt: new Date(),
+            })
+            .where(eq(identityLocations.id, existingLocation.id))
+          locationId = existingLocation.id
+        } else {
+          locationId = createId()
+          await tx.insert(identityLocations).values({
+            id: locationId,
+            organizationId,
+            integrationId,
+            integrationType: 'github',
+            locationType: 'github_repo',
+            identifier: repoIdentifier,
+            path: dk.repoPath,
+            rawMetadata: { repoName: dk.repoPath },
+            firstDetectedAt: new Date(),
+            lastSeenAt: new Date(),
+          })
+        }
+        repoLocationCache.set(dk.repoPath, locationId)
+      }
+
+      // 2. Substance を find or create
+      const deployKeyId = String(dk.rawMetadata['id'])
+      const existingSubstance = await tx.query.identitySubstances.findFirst({
+        where: and(
+          eq(identitySubstances.organizationId, organizationId),
+          eq(identitySubstances.keyType, 'deploy_key'),
+          eq(identitySubstances.identifierHint, deployKeyId),
+        ),
+      })
+
+      let substanceId: string
+      if (existingSubstance) {
+        substanceId = existingSubstance.id
+      } else {
+        substanceId = createId()
+        const readOnly = dk.rawMetadata['read_only'] === true
+        await tx.insert(identitySubstances).values({
+          id: substanceId,
+          organizationId,
+          serviceName: dk.keyTitle,
+          keyType: 'deploy_key',
+          purpose: `GitHub Deploy Key for ${dk.repoPath}`,
+          permissions: readOnly ? 'read-only' : 'read-write',
+          sensitivityLevel: 'medium',
+          identifierHint: deployKeyId,
+          enrichmentSource: 'scanner',
+          enrichedBy: null,
+        })
+        result.deployKeysCreated++
+      }
+
+      // 3. nhi_links を find or create
+      const existingLink = await tx.query.nhiLinks.findFirst({
+        where: and(
+          eq(nhiLinks.locationId, locationId),
+          eq(nhiLinks.substanceId, substanceId),
+        ),
+      })
+
+      if (!existingLink) {
+        await tx.insert(nhiLinks).values({
+          id: createId(),
+          locationId,
+          substanceId,
+        })
       }
     }
 

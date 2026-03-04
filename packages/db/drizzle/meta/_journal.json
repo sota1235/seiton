@@ -8,6 +8,48 @@
       "when": 1772003568997,
       "tag": "0000_tiresome_baron_zemo",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1772355939997,
+      "tag": "0001_illegal_mac_gargan",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1772371495763,
+      "tag": "0002_powerful_wolfpack",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1772374577585,
+      "tag": "0003_true_manta",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1772411748953,
+      "tag": "0004_white_skaar",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1772461619646,
+      "tag": "0005_dry_smiling_tiger",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1772526818013,
+      "tag": "0006_early_arachne",
+      "breakpoints": true
     }
   ]
 }

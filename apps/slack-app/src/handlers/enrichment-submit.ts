@@ -5,9 +5,8 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
   app.view('enrichment_submit', async ({ ack, view, body, client }) => {
     await ack()
 
-    const { locationId, inboxItemId, organizationId } = JSON.parse(view.private_metadata) as {
+    const { locationId, organizationId } = JSON.parse(view.private_metadata) as {
       locationId: string
-      inboxItemId: string
       organizationId: string
     }
 
@@ -17,7 +16,7 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
     const keyType = values['key_type']?.['key_type_select']?.selected_option?.value ?? ''
     const purpose = values['purpose']?.['purpose_input']?.value ?? undefined
     const permissions = values['permissions']?.['permissions_input']?.value ?? undefined
-    const ownerTeamName = values['owner_team']?.['owner_team_input']?.value ?? undefined
+    const ownerTeamId = values['owner_team']?.['owner_team_select']?.selected_option?.value ?? undefined
     const sensitivityLevel = values['sensitivity']?.['sensitivity_select']?.selected_option?.value as
       | 'critical' | 'high' | 'medium' | 'low'
       | undefined
@@ -29,12 +28,12 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
       keyType: string
       purpose?: string
       permissions?: string
-      ownerTeamName?: string
+      ownerTeamId?: string
       sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     } = { serviceName, keyType }
     if (purpose) substance.purpose = purpose
     if (permissions) substance.permissions = permissions
-    if (ownerTeamName) substance.ownerTeamName = ownerTeamName
+    if (ownerTeamId) substance.ownerTeamId = ownerTeamId
     if (sensitivityLevel) substance.sensitivityLevel = sensitivityLevel
 
     await webApiClient.submitEnrichment(

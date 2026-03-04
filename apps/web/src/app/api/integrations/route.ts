@@ -7,8 +7,8 @@ import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 
 const createIntegrationSchema = z.object({
-  type: z.string().min(1),
-  displayName: z.string().min(1),
+  type: z.string().min(1).max(50),
+  displayName: z.string().min(1).max(200),
   config: z.record(z.unknown()),
 })
 

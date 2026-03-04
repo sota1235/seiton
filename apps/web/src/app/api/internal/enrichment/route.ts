@@ -3,19 +3,30 @@ import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import { db, users, performEnrichment, EnrichmentError } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
+import {
+  idSchema,
+  slackUserIdSchema,
+  serviceNameSchema,
+  keyTypeSchema,
+  purposeSchema,
+  permissionsSchema,
+  sensitivityLevelSchema,
+  rotationPeriodDaysSchema,
+  identifierHintSchema,
+} from '@/lib/schemas'
 
 const bodySchema = z.object({
-  locationId: z.string().min(1),
-  slackUserId: z.string().min(1),
+  locationId: idSchema,
+  slackUserId: slackUserIdSchema,
   substance: z.object({
-    serviceName: z.string().min(1),
-    keyType: z.string().min(1),
-    purpose: z.string().optional(),
-    permissions: z.string().optional(),
-    ownerTeamName: z.string().optional(),
-    sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-    rotationPeriodDays: z.number().int().positive().optional(),
-    identifierHint: z.string().optional(),
+    serviceName: serviceNameSchema,
+    keyType: keyTypeSchema,
+    purpose: purposeSchema.optional(),
+    permissions: permissionsSchema.optional(),
+    ownerTeamId: idSchema.optional(),
+    sensitivityLevel: sensitivityLevelSchema.optional(),
+    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
+    identifierHint: identifierHintSchema.optional(),
   }),
 })
 

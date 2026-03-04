@@ -1,10 +1,25 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { type NextRequest } from 'next/server'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db'
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   findFirst: vi.fn(),
   findMany: vi.fn(),
+  RESOURCE_TYPES: {
+    IDENTITY_SUBSTANCE: 'identity_substance',
+    IDENTITY_LOCATION: 'identity_location',
+    NHI_LINK: 'nhi_link',
+  } as const,
+  AUDIT_ACTIONS: {
+    SUBSTANCE_CREATE: 'substance.create',
+    SUBSTANCE_UPDATE: 'substance.update',
+    SUBSTANCE_REVOKE: 'substance.revoke',
+    ENRICHMENT_CREATE: 'enrichment.create',
+    NHI_LINK_CREATE: 'nhi_link.create',
+    RISK_DETECT: 'risk.detect',
+    RISK_RESOLVE: 'risk.resolve',
+  } as const,
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -14,8 +29,10 @@ vi.mock('@seiton/db', () => ({
       identityLocations: { findFirst: mocks.findFirst },
       nhiLinks: { findMany: mocks.findMany },
       auditLogs: { findMany: mocks.findMany },
+      organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
     },
   },
+  organizations: { id: 'id' },
   identityLocations: {},
   auditLogs: {
     organizationId: 'organizationId',
@@ -24,6 +41,8 @@ vi.mock('@seiton/db', () => ({
     createdAt: 'createdAt',
   },
   nhiLinks: {},
+  RESOURCE_TYPES: mocks.RESOURCE_TYPES,
+  AUDIT_ACTIONS: mocks.AUDIT_ACTIONS,
 }))
 
 import { GET } from './route'
@@ -61,14 +80,16 @@ describe('GET /api/inventory/:nhiId/history', () => {
   it('履歴一覧を返す', async () => {
     mocks.findFirst.mockResolvedValue({ id: 'loc-1' })
     // nhiLinks.findMany → substanceIds
-    // auditLogs.findMany → logs
+    // auditLogs.findMany (location logs) → []
+    // auditLogs.findMany (substance logs) → [log]
     mocks.findMany
       .mockResolvedValueOnce([{ substanceId: 'sub-1' }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
         {
           id: 'log-1',
-          action: 'enrichment.create',
-          resourceType: 'identity_substance',
+          action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
+          resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
           resourceId: 'sub-1',
           createdAt: '2024-01-01T00:00:00Z',
         },
@@ -79,6 +100,13 @@ describe('GET /api/inventory/:nhiId/history', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.logs).toHaveLength(1)
-    expect(body.logs[0].action).toBe('enrichment.create')
+    expect(body.logs[0].action).toBe(AUDIT_ACTIONS.ENRICHMENT_CREATE)
+    expect(body.hasMore).toBe(false)
+    expect(body.pagination).toEqual({
+      page: 1,
+      limit: 20,
+      totalCount: 1,
+      totalPages: 1,
+    })
   })
 })

@@ -4,14 +4,38 @@ export type Permission =
   | 'integration:create'
   | 'integration:delete'
   | 'integration:trigger_scan'
+  | 'team:create'
+  | 'team:update'
+  | 'team:delete'
+  | 'team:manage_members'
+  | 'inventory:create'
+  | 'inventory:update'
+  | 'inventory:delete'
+  | 'inventory:manage_links'
+  | 'inventory:manage_admins'
 
 const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
   admin: new Set<Permission>([
     'integration:create',
     'integration:delete',
     'integration:trigger_scan',
+    'team:create',
+    'team:update',
+    'team:delete',
+    'team:manage_members',
+    'inventory:create',
+    'inventory:update',
+    'inventory:delete',
+    'inventory:manage_links',
+    'inventory:manage_admins',
   ]),
-  member: new Set<Permission>([]),
+  member: new Set<Permission>([
+    'inventory:create',
+    'inventory:update',
+    'inventory:delete',
+    'inventory:manage_links',
+    'inventory:manage_admins',
+  ]),
 }
 
 export function hasPermission(role: UserRole, permission: Permission): boolean {

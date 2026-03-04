@@ -1,53 +1,77 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
+import { KEY_TYPE_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { TeamCombobox } from '../../components/team-combobox'
+import { UserCombobox } from '../../components/user-combobox'
 
 export type EnrichmentFormData = {
   serviceName: string
   keyType: string
   purpose: string
   permissions: string
-  ownerTeamName: string
+  ownerTeamId: string
   sensitivityLevel: string
   rotationPeriodDays: string
   identifierHint: string
+  adminUserIds: string[]
+}
+
+type TeamOption = {
+  id: string
+  name: string
+}
+
+type UserOption = {
+  id: string
+  name: string
+  email: string
 }
 
 export type EnrichmentFormProps = {
   onSubmit: (data: EnrichmentFormData) => Promise<void>
   onCancel: () => void
   isSubmitting: boolean
+  users: UserOption[]
+  currentUserId: string | null
+  embedded?: boolean
 }
 
-const KEY_TYPE_OPTIONS = [
-  { value: 'pat', label: 'PAT' },
-  { value: 'access_key', label: 'アクセスキー' },
-  { value: 'service_account', label: 'サービスアカウント' },
-  { value: 'api_key', label: 'APIキー' },
-  { value: 'deploy_key', label: 'デプロイキー' },
-  { value: 'oauth_token', label: 'OAuthトークン' },
-  { value: 'ssh_key', label: 'SSHキー' },
-]
-
-const SENSITIVITY_OPTIONS = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'critical', label: 'Critical' },
-]
-
-export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentFormProps) {
+export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, currentUserId, embedded }: EnrichmentFormProps) {
   const [form, setForm] = useState<EnrichmentFormData>({
     serviceName: '',
     keyType: 'pat',
     purpose: '',
     permissions: '',
-    ownerTeamName: '',
+    ownerTeamId: '',
     sensitivityLevel: 'medium',
     rotationPeriodDays: '',
     identifierHint: '',
+    adminUserIds: [],
   })
+  const [teams, setTeams] = useState<TeamOption[]>([])
+  const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
+
+  useEffect(() => {
+    async function fetchTeams() {
+      try {
+        const res = await fetch('/api/teams')
+        if (!res.ok) {
+          setTeams([])
+          setTeamsFetchError('チーム一覧の取得に失敗しました')
+          return
+        }
+        const data = await res.json()
+        setTeams(data.items)
+        setTeamsFetchError(null)
+      } catch (err) {
+        setTeams([])
+        setTeamsFetchError(`チーム一覧の取得に失敗しました: ${err instanceof Error ? err.message : '不明なエラー'}`)
+      }
+    }
+    fetchTeams()
+  }, [])
 
   function handleChange(field: keyof EnrichmentFormData, value: string) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -59,8 +83,8 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
   }
 
   return (
-    <form onSubmit={handleSubmit} className="border rounded-lg p-5 bg-white space-y-4">
-      <h3 className="text-sm font-semibold text-gray-900">Substance 登録</h3>
+    <form onSubmit={handleSubmit} className={embedded ? 'space-y-4' : 'border rounded-lg p-5 bg-white space-y-4'}>
+      {!embedded && <h3 className="text-sm font-semibold text-gray-900">Substance 登録</h3>}
 
       <div className="grid grid-cols-2 gap-4">
         <div>
@@ -114,12 +138,13 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">オーナーチーム</label>
-          <input
-            type="text"
-            value={form.ownerTeamName}
-            onChange={(e) => handleChange('ownerTeamName', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            placeholder="例: Platform"
+          <TeamCombobox
+            teams={teams}
+            selectedTeamId={form.ownerTeamId}
+            onSelect={(teamId) => {
+              setForm((f) => ({ ...f, ownerTeamId: teamId }))
+            }}
+            error={teamsFetchError}
           />
         </div>
         <div>
@@ -159,6 +184,17 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting }: EnrichmentF
             placeholder="例: abcd（末尾4文字）"
           />
         </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-gray-600 mb-1">管理者（任意）</label>
+        <UserCombobox
+          multiple
+          users={users}
+          currentUserId={currentUserId}
+          selectedUserIds={form.adminUserIds}
+          onChange={(ids) => setForm((f) => ({ ...f, adminUserIds: ids }))}
+        />
       </div>
 
       <div className="flex items-center gap-2 justify-end pt-2">

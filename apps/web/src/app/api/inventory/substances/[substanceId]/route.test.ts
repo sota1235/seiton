@@ -1,0 +1,277 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { type NextRequest } from 'next/server'
+
+const mocks = vi.hoisted(() => ({
+  auth: vi.fn(),
+  findFirst: vi.fn(),
+  findMany: vi.fn(),
+  updateSubstance: vi.fn(),
+  revokeSubstance: vi.fn(),
+}))
+
+vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
+vi.mock('@seiton/db', () => {
+  class SubstanceServiceError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'SubstanceServiceError'
+    }
+  }
+  return {
+    db: {
+      query: {
+        identitySubstances: { findFirst: mocks.findFirst },
+        auditLogs: { findMany: mocks.findMany },
+        organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+      },
+    },
+    organizations: { id: 'id' },
+    identitySubstances: {
+      id: 'id',
+      organizationId: 'organizationId',
+    },
+    nhiLinks: {},
+    auditLogs: {
+      organizationId: 'organizationId',
+      resourceType: 'resourceType',
+      resourceId: 'resourceId',
+      createdAt: 'createdAt',
+      before: 'before',
+      after: 'after',
+    },
+    updateSubstance: mocks.updateSubstance,
+    revokeSubstance: mocks.revokeSubstance,
+    SubstanceServiceError,
+    RESOURCE_TYPES: {
+      IDENTITY_SUBSTANCE: 'identity_substance',
+      NHI_LINK: 'nhi_link',
+    },
+  }
+})
+
+import { GET, PATCH, DELETE } from './route'
+
+const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1' } }
+
+function makeRequest(url: string, options?: RequestInit): NextRequest {
+  return new Request(url, options) as unknown as NextRequest
+}
+
+const mockCtx = { params: Promise.resolve({ substanceId: 'sub-1' }) }
+
+describe('GET /api/inventory/substances/[substanceId]', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.auth.mockResolvedValue(AUTHED_SESSION)
+    mocks.findMany.mockResolvedValue([]).mockResolvedValue([])
+  })
+
+  it('セッションがない場合 401 を返す', async () => {
+    mocks.auth.mockResolvedValue(null)
+
+    const res = await GET(
+      makeRequest('http://localhost/api/inventory/substances/sub-1'),
+      mockCtx,
+    )
+    expect(res.status).toBe(401)
+  })
+
+  it('Substance が見つからない場合 404 を返す', async () => {
+    mocks.findFirst.mockResolvedValue(undefined)
+
+    const res = await GET(
+      makeRequest('http://localhost/api/inventory/substances/sub-1'),
+      mockCtx,
+    )
+    expect(res.status).toBe(404)
+  })
+
+  it('Substance 詳細を返す', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      serviceName: 'Deploy Bot',
+      keyType: 'pat',
+      purpose: 'CI/CD',
+      permissions: 'repo',
+      sensitivityLevel: 'high',
+      ownerTeamId: 'team-1',
+      ownerTeam: { id: 'team-1', name: 'Platform' },
+      identifierHint: 'abcd',
+      lastRotatedAt: null,
+      rotationPeriodDays: 90,
+      status: 'active',
+      enrichedAt: '2024-01-01T00:00:00Z',
+      enrichmentSource: 'web',
+      createdAt: '2024-01-01T00:00:00Z',
+      nhiLinks: [
+        {
+          location: {
+            id: 'loc-1',
+            identifier: 'ghp_****abcd',
+            integrationType: 'github',
+            path: 'my-org/repo/.github/workflows/ci.yml',
+            lastSeenAt: '2024-01-01T00:00:00Z',
+          },
+        },
+      ],
+      admins: [
+        {
+          id: 'admin-1',
+          user: { id: 'user-2', name: 'Admin User', email: 'admin@example.com' },
+          createdAt: '2024-01-01T00:00:00Z',
+        },
+      ],
+    })
+    mocks.findMany.mockResolvedValue([])
+
+    const res = await GET(
+      makeRequest('http://localhost/api/inventory/substances/sub-1'),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+
+    const body = await res.json()
+    expect(body.substance.id).toBe('sub-1')
+    expect(body.substance.serviceName).toBe('Deploy Bot')
+    expect(body.linkedLocations).toHaveLength(1)
+    expect(body.linkedLocations[0].id).toBe('loc-1')
+    expect(body.hasMore).toBe(false)
+  })
+
+  it('ログが6件以上ある場合プレビューは5件に制限され hasMore が true になる', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      serviceName: 'Deploy Bot',
+      keyType: 'pat',
+      status: 'active',
+      nhiLinks: [],
+      admins: [],
+    })
+    // limit: 6 で取得されるので、6件返すと hasMore=true
+    const substanceLogs = Array.from({ length: 6 }, (_, i) => ({
+      id: `log-${i}`,
+      action: 'substance.update',
+      createdAt: new Date(2024, 0, 6 - i).toISOString(),
+    }))
+    mocks.findMany
+      .mockResolvedValueOnce(substanceLogs)
+      .mockResolvedValueOnce([])
+
+    const res = await GET(
+      makeRequest('http://localhost/api/inventory/substances/sub-1'),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+
+    const body = await res.json()
+    expect(body.logs).toHaveLength(5)
+    expect(body.hasMore).toBe(true)
+  })
+})
+
+describe('PATCH /api/inventory/substances/[substanceId]', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.auth.mockResolvedValue(AUTHED_SESSION)
+  })
+
+  it('バリデーションエラーで 400 を返す', async () => {
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/substances/sub-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sensitivityLevel: 'invalid' }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('Substance を更新する', async () => {
+    mocks.updateSubstance.mockResolvedValue({ id: 'sub-1', serviceName: 'Updated' })
+
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/substances/sub-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ serviceName: 'Updated' }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+
+    const body = await res.json()
+    expect(body.substance.serviceName).toBe('Updated')
+  })
+
+  it('lastRotatedAt を更新する', async () => {
+    const isoDate = '2025-06-15T00:00:00.000Z'
+    mocks.updateSubstance.mockResolvedValue({ id: 'sub-1', lastRotatedAt: isoDate })
+
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/substances/sub-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lastRotatedAt: isoDate }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+
+    expect(mocks.updateSubstance).toHaveBeenCalledWith(
+      expect.objectContaining({
+        updates: expect.objectContaining({
+          lastRotatedAt: new Date(isoDate),
+        }),
+      }),
+    )
+  })
+
+  it('lastRotatedAt を null にクリアする', async () => {
+    mocks.updateSubstance.mockResolvedValue({ id: 'sub-1', lastRotatedAt: null })
+
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/substances/sub-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lastRotatedAt: null }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+
+    expect(mocks.updateSubstance).toHaveBeenCalledWith(
+      expect.objectContaining({
+        updates: expect.objectContaining({
+          lastRotatedAt: null,
+        }),
+      }),
+    )
+  })
+})
+
+describe('DELETE /api/inventory/substances/[substanceId]', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.auth.mockResolvedValue(AUTHED_SESSION)
+  })
+
+  it('Substance を論理削除する', async () => {
+    mocks.revokeSubstance.mockResolvedValue(undefined)
+
+    const res = await DELETE(
+      makeRequest('http://localhost/api/inventory/substances/sub-1', { method: 'DELETE' }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(mocks.revokeSubstance).toHaveBeenCalledWith(
+      expect.objectContaining({
+        substanceId: 'sub-1',
+        organizationId: 'org-1',
+      }),
+    )
+  })
+})

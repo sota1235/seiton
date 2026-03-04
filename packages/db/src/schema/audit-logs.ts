@@ -1,14 +1,14 @@
-import { pgTable, text, timestamp, jsonb, index } from 'drizzle-orm/pg-core'
+import { pgTable, varchar, timestamp, jsonb, index } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 
 export const auditLogs = pgTable('audit_logs', {
-  id: text('id').primaryKey(),
-  organizationId: text('organization_id').notNull().references(() => organizations.id),
-  actorType: text('actor_type').notNull(),
-  actorId: text('actor_id'),
-  action: text('action').notNull(),
-  resourceType: text('resource_type').notNull(),
-  resourceId: text('resource_id').notNull(),
+  id: varchar('id', { length: 36 }).primaryKey(),
+  organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
+  actorType: varchar('actor_type', { length: 50 }).notNull(),
+  actorId: varchar('actor_id', { length: 36 }),
+  action: varchar('action', { length: 100 }).notNull(),
+  resourceType: varchar('resource_type', { length: 50 }).notNull(),
+  resourceId: varchar('resource_id', { length: 36 }).notNull(),
   before: jsonb('before'),
   after: jsonb('after'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

@@ -1,0 +1,33 @@
+// resourceType constants
+export const RESOURCE_TYPES = {
+  IDENTITY_SUBSTANCE: 'identity_substance',
+  IDENTITY_LOCATION: 'identity_location',
+  NHI_LINK: 'nhi_link',
+  TEAM: 'team',
+} as const
+
+export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
+
+// action constants
+export const AUDIT_ACTIONS = {
+  SUBSTANCE_CREATE: 'substance.create',
+  SUBSTANCE_UPDATE: 'substance.update',
+  SUBSTANCE_REVOKE: 'substance.revoke',
+  ENRICHMENT_CREATE: 'enrichment.create',
+  NHI_LINK_CREATE: 'nhi_link.create',
+  NHI_LINK_DELETE: 'nhi_link.delete',
+  RISK_DETECT: 'risk.detect',
+  RISK_RESOLVE: 'risk.resolve',
+  TEAM_CREATE: 'team.create',
+  TEAM_UPDATE: 'team.update',
+  TEAM_DELETE: 'team.delete',
+  TEAM_MEMBER_ADD: 'team_member.add',
+  TEAM_MEMBER_REMOVE: 'team_member.remove',
+  LOCATION_CREATE: 'location.create',
+  SUBSTANCE_ADMIN_ADD: 'substance_admin.add',
+  SUBSTANCE_ADMIN_REMOVE: 'substance_admin.remove',
+  LOCATION_ADMIN_ADD: 'location_admin.add',
+  LOCATION_ADMIN_REMOVE: 'location_admin.remove',
+} as const
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]

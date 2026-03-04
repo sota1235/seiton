@@ -29,6 +29,7 @@ const baseSubstance: SubstanceInfo = {
   permissions: 'repo, admin:org',
   sensitivityLevel: 'high',
   ownerTeamName: 'Platform',
+  ownerTeamId: 'team-1',
   identifierHint: 'abcd',
   lastRotatedAt: new Date(now.getTime() - 45 * 86400000).toISOString(),
   rotationPeriodDays: 90,
@@ -48,6 +49,28 @@ export const WithoutSubstance: Story = {
   },
 }
 
+export const RotationDue: Story = {
+  args: {
+    substance: {
+      ...baseSubstance,
+      lastRotatedAt: new Date(now.getTime() - 120 * 86400000).toISOString(),
+      rotationPeriodDays: 90,
+      createdAt: new Date(now.getTime() - 200 * 86400000).toISOString(),
+    },
+  },
+}
+
+export const RotationDueNeverRotated: Story = {
+  args: {
+    substance: {
+      ...baseSubstance,
+      lastRotatedAt: null,
+      rotationPeriodDays: 90,
+      createdAt: new Date(now.getTime() - 120 * 86400000).toISOString(),
+    },
+  },
+}
+
 export const MinimalSubstance: Story = {
   args: {
     substance: {
@@ -55,6 +78,7 @@ export const MinimalSubstance: Story = {
       purpose: null,
       permissions: null,
       ownerTeamName: null,
+      ownerTeamId: null,
       identifierHint: null,
       lastRotatedAt: null,
       rotationPeriodDays: null,

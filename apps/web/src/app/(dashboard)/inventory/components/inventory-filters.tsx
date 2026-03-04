@@ -7,12 +7,10 @@ export type LocationFilters = {
   search: string
   integrationType: string
   linkStatus: string
-  riskLevel: string
 }
 
 export type SubstanceFilters = {
   search: string
-  riskLevel: string
 }
 
 type InventoryFiltersProps = {
@@ -68,19 +66,6 @@ export function InventoryFilters({
           <option value="linked">紐付け済み</option>
           <option value="unlinked">未紐付け</option>
         </select>
-        <select
-          value={locationFilters.riskLevel}
-          onChange={(e) =>
-            onLocationFilterChange({ ...locationFilters, riskLevel: e.target.value })
-          }
-          className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-        >
-          <option value="">すべてのリスク</option>
-          <option value="critical">Critical</option>
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
-        </select>
       </div>
     )
   }
@@ -99,19 +84,6 @@ export function InventoryFilters({
           className="text-sm border rounded-md pl-8 pr-3 py-1.5 bg-white text-gray-700 w-48"
         />
       </div>
-      <select
-        value={substanceFilters.riskLevel}
-        onChange={(e) =>
-          onSubstanceFilterChange({ ...substanceFilters, riskLevel: e.target.value })
-        }
-        className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-      >
-        <option value="">すべてのリスク</option>
-        <option value="critical">Critical</option>
-        <option value="high">High</option>
-        <option value="medium">Medium</option>
-        <option value="low">Low</option>
-      </select>
     </div>
   )
 }

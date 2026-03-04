@@ -1,24 +1,18 @@
 import { NextResponse } from 'next/server'
 import { and, eq, isNull, like, desc, asc } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations } from '@seiton/db'
+import { db, identityLocations, createManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { requirePermission } from '@/lib/api-authz'
+import { locationIdentifierSchema, integrationTypeSchema, noteSchema } from '@/lib/schemas'
 
 const querySchema = z.object({
-  integrationType: z.string().optional(),
+  integrationType: z.string().max(50).optional(),
   linkStatus: z.enum(['linked', 'unlinked']).optional(),
-  riskLevel: z.string().optional(),
-  search: z.string().optional(),
+  search: z.string().max(200).optional(),
   sort: z.enum(['identifier', 'lastSeenAt', 'firstDetectedAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
 })
-
-const SEVERITY_ORDER: Record<string, number> = {
-  critical: 4,
-  high: 3,
-  medium: 2,
-  low: 1,
-}
 
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   const { searchParams } = new URL(req.url)
@@ -27,7 +21,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { integrationType, linkStatus, riskLevel, search, sort, order } = parsed.data
+  const { integrationType, linkStatus, search, sort, order } = parsed.data
 
   const conditions = [
     eq(identityLocations.organizationId, organizationId),
@@ -59,17 +53,12 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
         },
       },
       integration: true,
-      risks: true,
     },
   })
 
   const items = locations
     .map((loc) => {
       const isLinked = loc.nhiLinks.length > 0
-      const highestRiskSeverity = loc.risks.reduce<string | null>((max, risk) => {
-        if (!max) return risk.severity
-        return (SEVERITY_ORDER[risk.severity] ?? 0) > (SEVERITY_ORDER[max] ?? 0) ? risk.severity : max
-      }, null)
 
       return {
         id: loc.id,
@@ -80,8 +69,6 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
         integrationName: loc.integration?.displayName ?? null,
         isLinked,
         substanceName: isLinked ? loc.nhiLinks[0]?.substance?.serviceName ?? null : null,
-        highestRiskSeverity,
-        riskCount: loc.risks.length,
         lastSeenAt: loc.lastSeenAt,
         firstDetectedAt: loc.firstDetectedAt,
       }
@@ -89,9 +76,37 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     .filter((item) => {
       if (linkStatus === 'linked' && !item.isLinked) return false
       if (linkStatus === 'unlinked' && item.isLinked) return false
-      if (riskLevel && item.highestRiskSeverity !== riskLevel) return false
       return true
     })
 
   return NextResponse.json({ items })
+})
+
+const postSchema = z.object({
+  identifier: locationIdentifierSchema,
+  integrationType: integrationTypeSchema,
+  note: noteSchema.optional(),
+})
+
+export const POST = withAuth(async (req, _ctx, authCtx) => {
+  const forbidden = requirePermission(authCtx, 'inventory:create')
+  if (forbidden) return forbidden
+
+  const { organizationId, userId } = authCtx
+  const body = await req.json()
+  const parsed = postSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+  }
+
+  const location = await createManualLocation({
+    organizationId,
+    identifier: parsed.data.identifier,
+    integrationType: parsed.data.integrationType,
+    note: parsed.data.note,
+    actorType: 'user',
+    actorId: userId,
+  })
+
+  return NextResponse.json({ location }, { status: 201 })
 })

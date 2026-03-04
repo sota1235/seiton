@@ -9,33 +9,47 @@ import {
   createAuditLog,
   performEnrichment,
   EnrichmentError,
+  AUDIT_ACTIONS,
+  RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { requirePermission } from '@/lib/api-authz'
+import {
+  idSchema,
+  serviceNameSchema,
+  keyTypeSchema,
+  purposeSchema,
+  permissionsSchema,
+  sensitivityLevelSchema,
+  rotationPeriodDaysSchema,
+  identifierHintSchema,
+} from '@/lib/schemas'
 
-const paramsSchema = z.object({ nhiId: z.string().min(1) })
+const paramsSchema = z.object({ nhiId: idSchema })
 
 const enrichmentSchema = z.object({
   enrichment: z.object({
-    serviceName: z.string().min(1),
-    keyType: z.string().min(1),
-    purpose: z.string().optional(),
-    permissions: z.string().optional(),
-    ownerTeamName: z.string().optional(),
-    sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-    rotationPeriodDays: z.number().int().positive().optional(),
-    identifierHint: z.string().optional(),
+    serviceName: serviceNameSchema,
+    keyType: keyTypeSchema,
+    purpose: purposeSchema.optional(),
+    permissions: permissionsSchema.optional(),
+    ownerTeamId: idSchema.optional(),
+    sensitivityLevel: sensitivityLevelSchema.optional(),
+    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
+    identifierHint: identifierHintSchema.optional(),
+    adminUserIds: z.array(idSchema).optional(),
   }),
 })
 
 const metadataSchema = z.object({
   metadata: z.object({
-    serviceName: z.string().min(1).optional(),
-    keyType: z.string().min(1).optional(),
-    purpose: z.string().optional(),
-    permissions: z.string().optional(),
-    ownerTeamName: z.string().optional(),
-    sensitivityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
-    rotationPeriodDays: z.number().int().positive().optional(),
+    serviceName: serviceNameSchema.optional(),
+    keyType: keyTypeSchema.optional(),
+    purpose: purposeSchema.optional(),
+    permissions: permissionsSchema.optional(),
+    ownerTeamId: idSchema.nullable().optional(),
+    sensitivityLevel: sensitivityLevelSchema.optional(),
+    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
   }),
 })
 
@@ -55,14 +69,18 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     ),
     with: {
       integration: true,
-      risks: {
-        with: {
-          policy: true,
-        },
-      },
       nhiLinks: {
         with: {
-          substance: true,
+          substance: {
+            with: {
+              ownerTeam: true,
+            },
+          },
+        },
+      },
+      admins: {
+        with: {
+          user: true,
         },
       },
     },
@@ -120,7 +138,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           purpose: substance.purpose,
           permissions: substance.permissions,
           sensitivityLevel: substance.sensitivityLevel,
-          ownerTeamName: substance.ownerTeamName,
+          ownerTeamName: substance.ownerTeam?.name ?? null,
+          ownerTeamId: substance.ownerTeamId,
           identifierHint: substance.identifierHint,
           lastRotatedAt: substance.lastRotatedAt,
           rotationPeriodDays: substance.rotationPeriodDays,
@@ -129,19 +148,22 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           enrichmentSource: substance.enrichmentSource,
         }
       : null,
-    risks: location.risks.map((risk) => ({
-      id: risk.id,
-      severity: risk.severity,
-      status: risk.status,
-      policyName: risk.policy?.name ?? null,
-      detectedAt: risk.detectedAt,
-      resolvedAt: risk.resolvedAt,
+    admins: location.admins.map((admin) => ({
+      id: admin.id,
+      userId: admin.user.id,
+      name: admin.user.name,
+      email: admin.user.email,
+      createdAt: admin.createdAt,
     })),
     relatedLocations,
   })
 })
 
-export const PATCH = withAuth(async (req, ctx, { organizationId, userId }) => {
+export const PATCH = withAuth(async (req, ctx, authCtx) => {
+  const forbidden = requirePermission(authCtx, 'inventory:update')
+  if (forbidden) return forbidden
+
+  const { organizationId, userId } = authCtx
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
@@ -170,10 +192,12 @@ export const PATCH = withAuth(async (req, ctx, { organizationId, userId }) => {
 
   if ('enrichment' in parsedBody.data) {
     try {
+      const { adminUserIds, ...enrichmentData } = parsedBody.data.enrichment
       const result = await performEnrichment({
         locationId: nhiId,
         organizationId,
-        enrichment: parsedBody.data.enrichment,
+        enrichment: enrichmentData,
+        adminUserIds,
         enrichmentSource: 'web',
         actorType: 'user',
         actorId: userId,
@@ -237,8 +261,8 @@ export const PATCH = withAuth(async (req, ctx, { organizationId, userId }) => {
     organizationId,
     actorType: 'user',
     actorId: userId,
-    action: 'substance.update',
-    resourceType: 'identity_substance',
+    action: AUDIT_ACTIONS.SUBSTANCE_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
     resourceId: existingSubstance.id,
     before,
     after,

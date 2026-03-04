@@ -1,5 +1,8 @@
 'use client'
 
+import Link from 'next/link'
+import { formatDate } from '@/lib/utils'
+
 const KEY_TYPE_LABELS: Record<string, string> = {
   pat: 'PAT',
   access_key: 'アクセスキー',
@@ -25,12 +28,23 @@ export type SubstanceInfo = {
   permissions: string | null
   sensitivityLevel: string
   ownerTeamName: string | null
+  ownerTeamId: string | null
   identifierHint: string | null
   lastRotatedAt: string | null
   rotationPeriodDays: number | null
   status: string
   enrichedAt: string | null
   enrichmentSource: string | null
+  createdAt?: string | null
+}
+
+function isRotationDue(substance: SubstanceInfo): boolean {
+  if (!substance.rotationPeriodDays) return false
+  const baseDate = substance.lastRotatedAt ?? substance.createdAt
+  if (!baseDate) return false
+  const dueDate = new Date(baseDate)
+  dueDate.setDate(dueDate.getDate() + substance.rotationPeriodDays)
+  return dueDate <= new Date()
 }
 
 export type SubstanceInfoSectionProps = {
@@ -39,15 +53,8 @@ export type SubstanceInfoSectionProps = {
   renderEditableField?: (field: string, value: string | null, label: string) => React.ReactNode
 }
 
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
-}
-
 export function SubstanceInfoSection({ substance, onEnrichClick, renderEditableField }: SubstanceInfoSectionProps) {
+  const rotationDue = substance ? isRotationDue(substance) : false
   if (!substance) {
     return (
       <section className="border rounded-lg p-5 bg-white">
@@ -72,7 +79,15 @@ export function SubstanceInfoSection({ substance, onEnrichClick, renderEditableF
   return (
     <section className="border rounded-lg p-5 bg-white">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-gray-900">Substance 情報</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-gray-900">Substance 情報</h3>
+          <Link
+            href={`/inventory/substances/${substance.id}`}
+            className="text-xs text-blue-600 hover:text-blue-800 hover:underline"
+          >
+            詳細を見る →
+          </Link>
+        </div>
         {substance.enrichedAt && (
           <span className="text-xs text-gray-400">
             登録: {formatDate(substance.enrichedAt)}
@@ -133,8 +148,13 @@ export function SubstanceInfoSection({ substance, onEnrichClick, renderEditableF
         )}
         <div>
           <dt className="text-gray-500">最終ローテーション</dt>
-          <dd className="text-gray-900 mt-0.5">
+          <dd className={`mt-0.5 ${rotationDue ? 'text-red-600 font-medium' : 'text-gray-900'}`}>
             {substance.lastRotatedAt ? formatDate(substance.lastRotatedAt) : '—'}
+            {rotationDue && (
+              <span className="ml-2 inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/10">
+                要ローテーション
+              </span>
+            )}
           </dd>
         </div>
         {substance.rotationPeriodDays && (
