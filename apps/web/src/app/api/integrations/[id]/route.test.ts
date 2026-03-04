@@ -8,7 +8,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
 vi.mock('@seiton/db', () => ({
-  db: { delete: mocks.dbDelete },
+  db: {
+    delete: mocks.dbDelete,
+    query: {
+      organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+    },
+  },
+  organizations: { id: 'id' },
   integrations: {},
 }))
 vi.mock('drizzle-orm', () => ({

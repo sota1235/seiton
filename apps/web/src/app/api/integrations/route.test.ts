@@ -12,9 +12,11 @@ vi.mock('@seiton/db', () => ({
   db: {
     query: {
       integrations: { findMany: mocks.findMany },
+      organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
     },
     insert: mocks.insert,
   },
+  organizations: { id: 'id' },
   integrations: {},
 }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: () => 'test-id' }))

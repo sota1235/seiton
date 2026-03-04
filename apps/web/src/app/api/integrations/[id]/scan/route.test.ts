@@ -13,8 +13,10 @@ vi.mock('@seiton/db', () => ({
   db: {
     query: {
       integrations: { findFirst: mocks.findFirst },
+      organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
     },
   },
+  organizations: { id: 'id' },
   integrations: {},
 }))
 vi.mock('drizzle-orm', () => ({
