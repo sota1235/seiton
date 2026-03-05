@@ -4,7 +4,7 @@ import { auth, signOut } from '@/lib/auth'
 import { Inbox, Package, Plug, LogOut, Users, UserRound } from 'lucide-react'
 
 const navItems = [
-  { href: '/inbox', label: 'タスク', icon: Inbox },
+  { href: '/inbox', label: 'Task', icon: Inbox },
   { href: '/inventory', label: 'Inventory', icon: Package },
   { href: '/teams', label: 'Teams', icon: Users },
   { href: '/users', label: 'Users', icon: UserRound },
