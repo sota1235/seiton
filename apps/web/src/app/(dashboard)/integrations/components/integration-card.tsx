@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
+import { usePermission } from '@/components/auth/permission-provider'
 import type { GitHubAppInfo } from '../page'
 
 type Integration = InferSelectModel<typeof integrations>
@@ -16,11 +17,14 @@ export function IntegrationCard({
   gitHubAppInfo?: GitHubAppInfo | null
 }) {
   const router = useRouter()
+  const { can } = usePermission()
   const [isDeleting, setIsDeleting] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
 
   const isGitHub = integration.type === 'github'
+  const canScan = can('integration', 'trigger_scan')
+  const canDelete = can('integration', 'delete')
 
   async function handleDisconnect() {
     if (!confirm(`「${integration.displayName}」の接続を切断しますか？`)) return
@@ -57,14 +61,16 @@ export function IntegrationCard({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={handleScan}
-            disabled={isScanning || isDeleting}
-            className="px-3 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
-          >
-            {isScanning ? 'スキャン中...' : 'スキャン実行'}
-          </button>
-          {!isGitHub && (
+          {canScan && (
+            <button
+              onClick={handleScan}
+              disabled={isScanning || isDeleting}
+              className="px-3 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
+            >
+              {isScanning ? 'スキャン中...' : 'スキャン実行'}
+            </button>
+          )}
+          {canDelete && !isGitHub && (
             <button
               onClick={handleDisconnect}
               disabled={isDeleting || isScanning}

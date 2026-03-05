@@ -4,6 +4,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { requirePermission } from '@/lib/api-authz'
 
 const createIntegrationSchema = z.object({
   type: z.string().min(1).max(50),
@@ -19,7 +20,11 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
   return NextResponse.json({ integrations: items })
 })
 
-export const POST = withAuth(async (req: NextRequest, _ctx, { organizationId }) => {
+export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
+  const forbidden = requirePermission(authCtx, 'integration', 'create')
+  if (forbidden) return forbidden
+
+  const { organizationId } = authCtx
   const parsed = createIntegrationSchema.safeParse(await req.json())
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   findMany: vi.fn(),
   createTeam: vi.fn(),
+  userFindFirst: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -13,9 +14,11 @@ vi.mock('@seiton/db', () => ({
     query: {
       teams: { findMany: mocks.findMany },
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+      users: { findFirst: mocks.userFindFirst },
     },
   },
   organizations: { id: 'id' },
+  users: { id: 'id' },
   teams: {
     organizationId: 'organizationId',
     name: 'name',
@@ -31,7 +34,8 @@ vi.mock('@seiton/db', () => ({
 
 import { GET, POST } from './route'
 
-const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1' } }
+const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
+const MEMBER_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'member' } }
 const mockCtx = { params: Promise.resolve({}) }
 
 function makeGetRequest(): NextRequest {
@@ -49,6 +53,7 @@ function makePostRequest(body: unknown): NextRequest {
 describe('GET /api/teams', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
@@ -81,6 +86,7 @@ describe('GET /api/teams', () => {
 describe('POST /api/teams', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
@@ -115,5 +121,12 @@ describe('POST /api/teams', () => {
 
     const res = await POST(makePostRequest({ name: 'Existing' }), mockCtx)
     expect(res.status).toBe(409)
+  })
+
+  it('member ロールの場合 403 を返す', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+    mocks.auth.mockResolvedValue(MEMBER_SESSION)
+    const res = await POST(makePostRequest({ name: 'New Team' }), mockCtx)
+    expect(res.status).toBe(403)
   })
 })

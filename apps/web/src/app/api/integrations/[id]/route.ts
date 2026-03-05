@@ -3,11 +3,16 @@ import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ id: idSchema })
 
-export const DELETE = withAuth(async (_req, ctx, { organizationId }) => {
+export const DELETE = withAuth(async (_req, ctx, authCtx) => {
+  const forbidden = requirePermission(authCtx, 'integration', 'delete')
+  if (forbidden) return forbidden
+
+  const { organizationId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   const { id } = parsed.data

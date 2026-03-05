@@ -1,11 +1,27 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import type { ReactNode } from 'react'
+import { getPermissions } from '@seiton/shared'
+import { PermissionProvider } from '@/components/auth/permission-provider'
 import { IntegrationCard } from './integration-card'
 import type { GitHubAppInfo } from '../page'
+
+const adminDecorator = (Story: () => ReactNode) => (
+  <PermissionProvider role="admin" permissions={getPermissions('admin')}>
+    <Story />
+  </PermissionProvider>
+)
+
+const memberDecorator = (Story: () => ReactNode) => (
+  <PermissionProvider role="member" permissions={getPermissions('member')}>
+    <Story />
+  </PermissionProvider>
+)
 
 const meta = {
   title: 'Dashboard/Integrations/IntegrationCard',
   component: IntegrationCard,
   tags: ['autodocs'],
+  decorators: [adminDecorator],
   beforeEach: () => {
     const originalFetch = globalThis.fetch
     globalThis.fetch = async () =>
@@ -92,6 +108,27 @@ export const Disconnected: Story = {
       status: 'disconnected',
       displayName: 'GCP (staging)',
       lastScannedAt: null,
+    },
+    gitHubAppInfo: null,
+  },
+}
+
+export const MemberView: Story = {
+  decorators: [memberDecorator],
+  args: {
+    integration: { ...baseIntegration },
+    gitHubAppInfo,
+  },
+}
+
+export const MemberViewNonGitHub: Story = {
+  decorators: [memberDecorator],
+  args: {
+    integration: {
+      ...baseIntegration,
+      id: 'int_test002',
+      type: 'aws',
+      displayName: 'AWS (production)',
     },
     gitHubAppInfo: null,
   },

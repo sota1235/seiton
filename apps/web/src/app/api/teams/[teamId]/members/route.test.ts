@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   addTeamMember: vi.fn(),
   removeTeamMember: vi.fn(),
+  userFindFirst: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -12,9 +13,11 @@ vi.mock('@seiton/db', () => ({
   db: {
     query: {
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+      users: { findFirst: mocks.userFindFirst },
     },
   },
   organizations: { id: 'id' },
+  users: { id: 'id' },
   addTeamMember: mocks.addTeamMember,
   removeTeamMember: mocks.removeTeamMember,
   TeamServiceError: class TeamServiceError extends Error {
@@ -27,7 +30,8 @@ vi.mock('@seiton/db', () => ({
 
 import { POST, DELETE } from './route'
 
-const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1' } }
+const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
+const MEMBER_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'member' } }
 const mockCtx = { params: Promise.resolve({ teamId: 'team-1' }) }
 
 function makeRequest(method: string, body: unknown): NextRequest {
@@ -41,6 +45,7 @@ function makeRequest(method: string, body: unknown): NextRequest {
 describe('POST /api/teams/:teamId/members', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
@@ -74,11 +79,19 @@ describe('POST /api/teams/:teamId/members', () => {
     const res = await POST(makeRequest('POST', { userId: 'user-2' }), mockCtx)
     expect(res.status).toBe(404)
   })
+
+  it('member ロールの場合 403 を返す', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+    mocks.auth.mockResolvedValue(MEMBER_SESSION)
+    const res = await POST(makeRequest('POST', { userId: 'user-2' }), mockCtx)
+    expect(res.status).toBe(403)
+  })
 })
 
 describe('DELETE /api/teams/:teamId/members', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
@@ -103,5 +116,12 @@ describe('DELETE /api/teams/:teamId/members', () => {
 
     const res = await DELETE(makeRequest('DELETE', { userId: 'user-2' }), mockCtx)
     expect(res.status).toBe(404)
+  })
+
+  it('member ロールの場合 403 を返す', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+    mocks.auth.mockResolvedValue(MEMBER_SESSION)
+    const res = await DELETE(makeRequest('DELETE', { userId: 'user-2' }), mockCtx)
+    expect(res.status).toBe(403)
   })
 })

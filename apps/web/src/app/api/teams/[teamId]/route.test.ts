@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   updateTeam: vi.fn(),
   deleteTeam: vi.fn(),
+  userFindFirst: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -14,9 +15,11 @@ vi.mock('@seiton/db', () => ({
     query: {
       teams: { findFirst: mocks.findFirst },
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+      users: { findFirst: mocks.userFindFirst },
     },
   },
   organizations: { id: 'id' },
+  users: { id: 'id' },
   teams: {
     id: 'id',
     organizationId: 'organizationId',
@@ -33,7 +36,8 @@ vi.mock('@seiton/db', () => ({
 
 import { GET, PATCH, DELETE } from './route'
 
-const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1' } }
+const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
+const MEMBER_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'member' } }
 
 function makeRequest(method = 'GET', body?: unknown): NextRequest {
   const opts: RequestInit = { method }
@@ -49,6 +53,7 @@ const mockCtx = { params: Promise.resolve({ teamId: 'team-1' }) }
 describe('GET /api/teams/:teamId', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
@@ -92,6 +97,7 @@ describe('GET /api/teams/:teamId', () => {
 describe('PATCH /api/teams/:teamId', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
@@ -111,11 +117,19 @@ describe('PATCH /api/teams/:teamId', () => {
     const res = await PATCH(makeRequest('PATCH', { name: 'Updated' }), mockCtx)
     expect(res.status).toBe(404)
   })
+
+  it('member ロールの場合 403 を返す', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+    mocks.auth.mockResolvedValue(MEMBER_SESSION)
+    const res = await PATCH(makeRequest('PATCH', { name: 'Updated' }), mockCtx)
+    expect(res.status).toBe(403)
+  })
 })
 
 describe('DELETE /api/teams/:teamId', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
@@ -134,5 +148,12 @@ describe('DELETE /api/teams/:teamId', () => {
 
     const res = await DELETE(makeRequest('DELETE'), mockCtx)
     expect(res.status).toBe(404)
+  })
+
+  it('member ロールの場合 403 を返す', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+    mocks.auth.mockResolvedValue(MEMBER_SESSION)
+    const res = await DELETE(makeRequest('DELETE'), mockCtx)
+    expect(res.status).toBe(403)
   })
 })

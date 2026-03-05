@@ -3,6 +3,7 @@ import { and, eq, like, desc, asc, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identitySubstances, createSubstance } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { requirePermission } from '@/lib/api-authz'
 import {
   idSchema,
   serviceNameSchema,
@@ -86,7 +87,11 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   return NextResponse.json({ items })
 })
 
-export const POST = withAuth(async (req, _ctx, { organizationId, userId }) => {
+export const POST = withAuth(async (req, _ctx, authCtx) => {
+  const forbidden = requirePermission(authCtx, 'inventory', 'create')
+  if (forbidden) return forbidden
+
+  const { organizationId, userId } = authCtx
   const body = await req.json()
   const parsed = postSchema.safeParse(body)
   if (!parsed.success) {

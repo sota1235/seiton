@@ -1,0 +1,78 @@
+import { describe, it, expect } from 'vitest'
+import type { UserRole } from './types'
+import type { Resource, Action } from './authorization'
+import { hasPermission, getPermissions } from './authorization'
+
+type PermissionEntry = { resource: Resource; action: Action }
+
+const ALL_PERMISSIONS: PermissionEntry[] = [
+  { resource: 'integration', action: 'create' },
+  { resource: 'integration', action: 'delete' },
+  { resource: 'integration', action: 'trigger_scan' },
+  { resource: 'team', action: 'create' },
+  { resource: 'team', action: 'update' },
+  { resource: 'team', action: 'delete' },
+  { resource: 'team', action: 'manage_members' },
+  { resource: 'inventory', action: 'create' },
+  { resource: 'inventory', action: 'update' },
+  { resource: 'inventory', action: 'delete' },
+  { resource: 'inventory', action: 'manage_links' },
+  { resource: 'inventory', action: 'manage_admins' },
+]
+
+const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
+  { resource: 'integration', action: 'create' },
+  { resource: 'integration', action: 'delete' },
+  { resource: 'integration', action: 'trigger_scan' },
+  { resource: 'team', action: 'create' },
+  { resource: 'team', action: 'update' },
+  { resource: 'team', action: 'delete' },
+  { resource: 'team', action: 'manage_members' },
+]
+
+const MEMBER_PERMISSIONS: PermissionEntry[] = [
+  { resource: 'inventory', action: 'create' },
+  { resource: 'inventory', action: 'update' },
+  { resource: 'inventory', action: 'delete' },
+  { resource: 'inventory', action: 'manage_links' },
+  { resource: 'inventory', action: 'manage_admins' },
+]
+
+describe('hasPermission', () => {
+  it.each(ALL_PERMISSIONS)('admin は $resource:$action 権限を持つ', ({ resource, action }) => {
+    expect(hasPermission('admin', resource, action)).toBe(true)
+  })
+
+  it.each(ADMIN_ONLY_PERMISSIONS)('member は $resource:$action 権限を持たない', ({ resource, action }) => {
+    expect(hasPermission('member', resource, action)).toBe(false)
+  })
+
+  it.each(MEMBER_PERMISSIONS)('member は $resource:$action 権限を持つ', ({ resource, action }) => {
+    expect(hasPermission('member', resource, action)).toBe(true)
+  })
+})
+
+describe('getPermissions', () => {
+  it('admin の権限一覧を返す', () => {
+    const permissions = getPermissions('admin')
+    expect(permissions).toEqual(
+      expect.arrayContaining(ALL_PERMISSIONS),
+    )
+    expect(permissions).toHaveLength(ALL_PERMISSIONS.length)
+  })
+
+  it('member の権限一覧を返す', () => {
+    const permissions = getPermissions('member')
+    expect(permissions).toEqual(
+      expect.arrayContaining(MEMBER_PERMISSIONS),
+    )
+    expect(permissions).toHaveLength(MEMBER_PERMISSIONS.length)
+  })
+
+  it('全 UserRole に対して ROLE_PERMISSIONS が定義されている', () => {
+    const roles: UserRole[] = ['admin', 'member']
+    for (const role of roles) {
+      expect(() => getPermissions(role)).not.toThrow()
+    }
+  })
+})
