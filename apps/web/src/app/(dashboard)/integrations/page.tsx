@@ -60,7 +60,7 @@ export default async function IntegrationsPage() {
   })
 
   const role = (session.user.role ?? 'member') as UserRole
-  const canCreate = hasPermission(role, 'integration:create')
+  const canCreate = hasPermission(role, 'integration', 'create')
 
   const gitHubConfigured = isGitHubIntegrationConfigured()
   const hasGitHub = items.some((i) => i.type === 'github')

@@ -9,7 +9,7 @@ import { idSchema } from '@/lib/schemas'
 const paramsSchema = z.object({ id: idSchema })
 
 export const DELETE = withAuth(async (_req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'integration:delete')
+  const forbidden = requirePermission(authCtx, 'integration', 'delete')
   if (forbidden) return forbidden
 
   const { organizationId } = authCtx

@@ -23,9 +23,11 @@ vi.mock('@seiton/db', () => {
         identitySubstances: { findFirst: mocks.findFirst },
         auditLogs: { findMany: mocks.findMany },
         organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+        users: { findFirst: vi.fn().mockResolvedValue({ role: 'admin' }) },
       },
     },
     organizations: { id: 'id' },
+    users: { id: 'id' },
     identitySubstances: {
       id: 'id',
       organizationId: 'organizationId',

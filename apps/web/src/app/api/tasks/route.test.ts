@@ -14,6 +14,7 @@ vi.mock('@seiton/db', () => ({
     select: mocks.select,
     query: {
       organizations: { findFirst: mocks.findFirst },
+      users: { findFirst: vi.fn().mockResolvedValue({ role: 'admin' }) },
     },
   },
   identityLocations: { id: 'id', organizationId: 'org_id', deletedAt: 'deleted_at', identifier: 'identifier', integrationType: 'integration_type', locationType: 'location_type', path: 'path', firstDetectedAt: 'first_detected_at' },
@@ -23,6 +24,7 @@ vi.mock('@seiton/db', () => ({
   substanceAdmins: { substanceId: 'substance_id', userId: 'user_id' },
   teamMembers: { teamId: 'team_id', userId: 'user_id' },
   organizations: {},
+  users: { id: 'id' },
 }))
 
 vi.mock('@/lib/auth', () => ({

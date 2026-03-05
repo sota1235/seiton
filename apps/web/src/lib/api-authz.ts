@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { hasPermission, type Permission } from '@seiton/shared'
+import { hasPermission, type Resource, type Action } from '@seiton/shared'
 import type { AuthContext } from './api-auth'
 
 /**
@@ -8,9 +8,10 @@ import type { AuthContext } from './api-auth'
  */
 export function requirePermission(
   authCtx: AuthContext,
-  permission: Permission,
+  resource: Resource,
+  action: Action,
 ): NextResponse | null {
-  if (hasPermission(authCtx.role, permission)) {
+  if (hasPermission(authCtx.role, resource, action)) {
     return null
   }
   return NextResponse.json({ error: 'Forbidden' }, { status: 403 })

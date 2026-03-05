@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import type { UserRole } from '@seiton/shared'
 import { eq } from 'drizzle-orm'
-import { db, organizations } from '@seiton/db'
+import { db, organizations, users } from '@seiton/db'
 import { auth } from './auth'
 
 export type AuthContext = {
@@ -18,6 +18,7 @@ type AuthedHandler = (req: NextRequest, ctx: RouteContext, authCtx: AuthContext)
  * セッション Cookie を検証し、organization_id / user_id / role をコンテキストとして注入する。
  * セッションに保持された organizationId が DB 上に存在しない場合（DB リセット等）は
  * 再ログインを促す 401 を返す。
+ * role は DB から毎リクエスト取得し、ログイン後の role 変更を即時反映する。
  */
 export function withAuth(handler: AuthedHandler) {
   return async (req: NextRequest, ctx: RouteContext) => {
@@ -39,10 +40,22 @@ export function withAuth(handler: AuthedHandler) {
       )
     }
 
+    const dbUser = await db.query.users.findFirst({
+      where: eq(users.id, session.user.id),
+      columns: { role: true },
+    })
+
+    if (!dbUser) {
+      return NextResponse.json(
+        { error: 'User not found. Please sign out and sign in again.' },
+        { status: 401 },
+      )
+    }
+
     return handler(req, ctx, {
       organizationId: session.user.organizationId,
       userId: session.user.id,
-      role: session.user.role ?? 'member',
+      role: dbUser.role as UserRole,
     })
   }
 }

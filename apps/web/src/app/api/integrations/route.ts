@@ -21,7 +21,7 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
 })
 
 export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'integration:create')
+  const forbidden = requirePermission(authCtx, 'integration', 'create')
   if (forbidden) return forbidden
 
   const { organizationId } = authCtx

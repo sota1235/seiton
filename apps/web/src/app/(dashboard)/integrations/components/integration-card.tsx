@@ -23,8 +23,8 @@ export function IntegrationCard({
   const [scanError, setScanError] = useState<string | null>(null)
 
   const isGitHub = integration.type === 'github'
-  const canScan = can('integration:trigger_scan')
-  const canDelete = can('integration:delete')
+  const canScan = can('integration', 'trigger_scan')
+  const canDelete = can('integration', 'delete')
 
   async function handleDisconnect() {
     if (!confirm(`「${integration.displayName}」の接続を切断しますか？`)) return

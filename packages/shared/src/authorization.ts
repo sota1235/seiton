@@ -1,21 +1,20 @@
 import type { UserRole } from './types'
 
-export type Permission =
-  | 'integration:create'
-  | 'integration:delete'
-  | 'integration:trigger_scan'
-  | 'team:create'
-  | 'team:update'
-  | 'team:delete'
-  | 'team:manage_members'
-  | 'inventory:create'
-  | 'inventory:update'
-  | 'inventory:delete'
-  | 'inventory:manage_links'
-  | 'inventory:manage_admins'
+export type Resource = 'integration' | 'team' | 'inventory'
 
-const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
-  admin: new Set<Permission>([
+export type Action =
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'trigger_scan'
+  | 'manage_members'
+  | 'manage_links'
+  | 'manage_admins'
+
+type PermissionKey = `${Resource}:${Action}`
+
+const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
+  admin: new Set<PermissionKey>([
     'integration:create',
     'integration:delete',
     'integration:trigger_scan',
@@ -29,7 +28,7 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
     'inventory:manage_links',
     'inventory:manage_admins',
   ]),
-  member: new Set<Permission>([
+  member: new Set<PermissionKey>([
     'inventory:create',
     'inventory:update',
     'inventory:delete',
@@ -38,10 +37,14 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
   ]),
 }
 
-export function hasPermission(role: UserRole, permission: Permission): boolean {
-  return ROLE_PERMISSIONS[role].has(permission)
+export function hasPermission(role: UserRole, resource: Resource, action: Action): boolean {
+  const key: PermissionKey = `${resource}:${action}`
+  return ROLE_PERMISSIONS[role].has(key)
 }
 
-export function getPermissions(role: UserRole): Permission[] {
-  return [...ROLE_PERMISSIONS[role]]
+export function getPermissions(role: UserRole): { resource: Resource; action: Action }[] {
+  return [...ROLE_PERMISSIONS[role]].map((key) => {
+    const [resource, action] = key.split(':') as [Resource, Action]
+    return { resource, action }
+  })
 }

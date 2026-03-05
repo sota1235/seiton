@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   runScan: vi.fn(),
   runRiskAssessment: vi.fn(),
+  userFindFirst: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -14,9 +15,11 @@ vi.mock('@seiton/db', () => ({
     query: {
       integrations: { findFirst: mocks.findFirst },
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+      users: { findFirst: mocks.userFindFirst },
     },
   },
   organizations: { id: 'id' },
+  users: { id: 'id' },
   integrations: {},
 }))
 vi.mock('drizzle-orm', () => ({
@@ -40,6 +43,7 @@ const mockCtx = { params: Promise.resolve({ id: 'int-1' }) }
 describe('POST /api/integrations/[id]/scan', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.findFirst.mockResolvedValue({ id: 'int-1', organizationId: 'org-1' })
     mocks.runScan.mockResolvedValue(undefined)
@@ -54,6 +58,7 @@ describe('POST /api/integrations/[id]/scan', () => {
   })
 
   it('member はスキャンを実行できない（403）', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)
     const res = await POST(makeRequest('http://localhost/api/integrations/int-1/scan'), mockCtx)
     expect(res.status).toBe(403)

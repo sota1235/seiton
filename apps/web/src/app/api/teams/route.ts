@@ -29,7 +29,7 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
 })
 
 export const POST = withAuth(async (req, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'team:create')
+  const forbidden = requirePermission(authCtx, 'team', 'create')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx

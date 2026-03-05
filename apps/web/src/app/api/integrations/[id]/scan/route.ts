@@ -10,7 +10,7 @@ import { runScan } from '@seiton/scanner'
 const paramsSchema = z.object({ id: idSchema })
 
 export const POST = withAuth(async (_req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'integration:trigger_scan')
+  const forbidden = requirePermission(authCtx, 'integration', 'trigger_scan')
   if (forbidden) return forbidden
 
   const { organizationId } = authCtx

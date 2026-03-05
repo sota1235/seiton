@@ -15,7 +15,7 @@ const deleteSchema = z.object({
 })
 
 export const POST = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory:manage_links')
+  const forbidden = requirePermission(authCtx, 'inventory', 'manage_links')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx
@@ -55,7 +55,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
 })
 
 export const DELETE = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory:manage_links')
+  const forbidden = requirePermission(authCtx, 'inventory', 'manage_links')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx

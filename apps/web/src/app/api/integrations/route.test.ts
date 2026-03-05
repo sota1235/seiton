@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   findMany: vi.fn(),
   insert: vi.fn(),
+  userFindFirst: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -13,10 +14,12 @@ vi.mock('@seiton/db', () => ({
     query: {
       integrations: { findMany: mocks.findMany },
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+      users: { findFirst: mocks.userFindFirst },
     },
     insert: mocks.insert,
   },
   organizations: { id: 'id' },
+  users: { id: 'id' },
   integrations: {},
 }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: () => 'test-id' }))
@@ -35,6 +38,7 @@ const mockCtx = { params: Promise.resolve({}) }
 describe('GET /api/integrations', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.findMany.mockResolvedValue([])
   })
@@ -56,6 +60,7 @@ describe('GET /api/integrations', () => {
   })
 
   it('member もインテグレーション一覧を取得できる', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)
     mocks.findMany.mockResolvedValue([])
 
@@ -70,6 +75,7 @@ describe('POST /api/integrations', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     returning.mockResolvedValue([{ id: 'test-id', ...validBody }])
     mocks.insert.mockReturnValue({
@@ -90,6 +96,7 @@ describe('POST /api/integrations', () => {
   })
 
   it('member はインテグレーションを作成できない（403）', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)
 
     const res = await POST(

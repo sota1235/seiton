@@ -4,6 +4,7 @@ import { type NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   dbDelete: vi.fn(),
+  userFindFirst: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -12,9 +13,11 @@ vi.mock('@seiton/db', () => ({
     delete: mocks.dbDelete,
     query: {
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+      users: { findFirst: mocks.userFindFirst },
     },
   },
   organizations: { id: 'id' },
+  users: { id: 'id' },
   integrations: {},
 }))
 vi.mock('drizzle-orm', () => ({
@@ -38,6 +41,7 @@ describe('DELETE /api/integrations/[id]', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     returning.mockResolvedValue([{ id: 'int-1' }])
     mocks.dbDelete.mockReturnValue({
@@ -51,6 +55,7 @@ describe('DELETE /api/integrations/[id]', () => {
   })
 
   it('member はインテグレーションを削除できない（403）', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)
     const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
     expect(res.status).toBe(403)

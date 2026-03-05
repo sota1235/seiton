@@ -16,7 +16,7 @@ const removeMemberSchema = z.object({
 })
 
 export const POST = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'team:manage_members')
+  const forbidden = requirePermission(authCtx, 'team', 'manage_members')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx
@@ -55,7 +55,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
 })
 
 export const DELETE = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'team:manage_members')
+  const forbidden = requirePermission(authCtx, 'team', 'manage_members')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx

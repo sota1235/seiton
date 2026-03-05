@@ -1,52 +1,54 @@
 import { describe, it, expect } from 'vitest'
 import type { UserRole } from './types'
-import type { Permission } from './authorization'
+import type { Resource, Action } from './authorization'
 import { hasPermission, getPermissions } from './authorization'
 
-const ALL_PERMISSIONS: Permission[] = [
-  'integration:create',
-  'integration:delete',
-  'integration:trigger_scan',
-  'team:create',
-  'team:update',
-  'team:delete',
-  'team:manage_members',
-  'inventory:create',
-  'inventory:update',
-  'inventory:delete',
-  'inventory:manage_links',
-  'inventory:manage_admins',
+type PermissionEntry = { resource: Resource; action: Action }
+
+const ALL_PERMISSIONS: PermissionEntry[] = [
+  { resource: 'integration', action: 'create' },
+  { resource: 'integration', action: 'delete' },
+  { resource: 'integration', action: 'trigger_scan' },
+  { resource: 'team', action: 'create' },
+  { resource: 'team', action: 'update' },
+  { resource: 'team', action: 'delete' },
+  { resource: 'team', action: 'manage_members' },
+  { resource: 'inventory', action: 'create' },
+  { resource: 'inventory', action: 'update' },
+  { resource: 'inventory', action: 'delete' },
+  { resource: 'inventory', action: 'manage_links' },
+  { resource: 'inventory', action: 'manage_admins' },
 ]
 
-const ADMIN_ONLY_PERMISSIONS: Permission[] = [
-  'integration:create',
-  'integration:delete',
-  'integration:trigger_scan',
-  'team:create',
-  'team:update',
-  'team:delete',
-  'team:manage_members',
+const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
+  { resource: 'integration', action: 'create' },
+  { resource: 'integration', action: 'delete' },
+  { resource: 'integration', action: 'trigger_scan' },
+  { resource: 'team', action: 'create' },
+  { resource: 'team', action: 'update' },
+  { resource: 'team', action: 'delete' },
+  { resource: 'team', action: 'manage_members' },
 ]
 
-const MEMBER_PERMISSIONS: Permission[] = [
-  'inventory:create',
-  'inventory:update',
-  'inventory:delete',
-  'inventory:manage_links',
-  'inventory:manage_admins',
+const MEMBER_PERMISSIONS: PermissionEntry[] = [
+  { resource: 'inventory', action: 'create' },
+  { resource: 'inventory', action: 'update' },
+  { resource: 'inventory', action: 'delete' },
+  { resource: 'inventory', action: 'manage_links' },
+  { resource: 'inventory', action: 'manage_admins' },
 ]
 
 describe('hasPermission', () => {
-  it.each(ALL_PERMISSIONS)('admin は %s 権限を持つ', (permission) => {
-    expect(hasPermission('admin', permission)).toBe(true)
+  it.each(ALL_PERMISSIONS)('admin は $resource:$action 権限を持つ', ({ resource, action }) => {
+    expect(hasPermission('admin', resource, action)).toBe(true)
   })
 
-  it.each(ADMIN_ONLY_PERMISSIONS)('member は %s 権限を持たない', (permission) => {
-    expect(hasPermission('member', permission)).toBe(false)
+  it.each(ADMIN_ONLY_PERMISSIONS)('member は $resource:$action 権限を持たない', ({ resource, action }) => {
+    expect(hasPermission('member', resource, action)).toBe(false)
   })
 
-  it.each(MEMBER_PERMISSIONS)('member は %s 権限を持つ', (permission) => {
-    expect(hasPermission('member', permission)).toBe(true)
+  it.each(MEMBER_PERMISSIONS)('member は $resource:$action 権限を持つ', ({ resource, action }) => {
+    expect(hasPermission('member', resource, action)).toBe(true)
   })
 })
 

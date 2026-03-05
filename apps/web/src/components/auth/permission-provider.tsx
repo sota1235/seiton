@@ -1,12 +1,14 @@
 'use client'
 
 import { createContext, useContext, useMemo } from 'react'
-import type { UserRole, Permission } from '@seiton/shared'
+import type { UserRole, Resource, Action } from '@seiton/shared'
+
+type PermissionEntry = { resource: Resource; action: Action }
 
 type PermissionContextValue = {
   role: UserRole
-  permissions: Permission[]
-  can: (permission: Permission) => boolean
+  permissions: PermissionEntry[]
+  can: (resource: Resource, action: Action) => boolean
 }
 
 const PermissionContext = createContext<PermissionContextValue | null>(null)
@@ -17,15 +19,15 @@ export function PermissionProvider({
   children,
 }: {
   role: UserRole
-  permissions: Permission[]
+  permissions: PermissionEntry[]
   children: React.ReactNode
 }) {
   const value = useMemo(() => {
-    const permSet = new Set(permissions)
+    const permSet = new Set(permissions.map((p) => `${p.resource}:${p.action}`))
     return {
       role,
       permissions,
-      can: (p: Permission) => permSet.has(p),
+      can: (resource: Resource, action: Action) => permSet.has(`${resource}:${action}`),
     }
   }, [role, permissions])
 

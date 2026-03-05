@@ -19,9 +19,11 @@ vi.mock('@seiton/db', () => {
     db: {
       query: {
         organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+        users: { findFirst: vi.fn().mockResolvedValue({ role: 'admin' }) },
       },
     },
     organizations: { id: 'id' },
+    users: { id: 'id' },
     eq: vi.fn(),
     createManualLocation: mocks.createManualLocation,
     linkLocationToSubstance: mocks.linkLocationToSubstance,

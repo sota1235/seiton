@@ -56,7 +56,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
 })
 
 export const PATCH = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'team:update')
+  const forbidden = requirePermission(authCtx, 'team', 'update')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx
@@ -95,7 +95,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
 })
 
 export const DELETE = withAuth(async (_req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'team:delete')
+  const forbidden = requirePermission(authCtx, 'team', 'delete')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx

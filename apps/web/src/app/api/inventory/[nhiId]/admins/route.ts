@@ -16,7 +16,7 @@ const removeAdminSchema = z.object({
 })
 
 export const POST = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory:manage_admins')
+  const forbidden = requirePermission(authCtx, 'inventory', 'manage_admins')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx
@@ -55,7 +55,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
 })
 
 export const DELETE = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory:manage_admins')
+  const forbidden = requirePermission(authCtx, 'inventory', 'manage_admins')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx
