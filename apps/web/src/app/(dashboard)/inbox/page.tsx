@@ -91,7 +91,7 @@ export default function InboxPage() {
   return (
     <div className="p-8 max-w-4xl">
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold">タスク</h2>
+        <h2 className="text-2xl font-bold">Task</h2>
         <button
           onClick={handleMyTaskToggle}
           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
@@ -133,7 +133,7 @@ export default function InboxPage() {
         </div>
       ) : tasks.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground">
-          <p>未対応のタスクはありません。</p>
+          <p>No open tasks.</p>
         </div>
       ) : (
         <div className="space-y-3">
