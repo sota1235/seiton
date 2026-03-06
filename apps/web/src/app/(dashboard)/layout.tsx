@@ -21,7 +21,7 @@ export default async function DashboardLayout({
   const session = await auth()
   if (!session?.user) redirect('/login')
 
-  const role = session.user.role ?? 'member'
+  const role = session.user.role ?? ('member' as const)
   const permissions = getPermissions(role)
 
   return (
