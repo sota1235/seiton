@@ -55,25 +55,27 @@ export async function updateUserRole(params: UpdateUserRoleParams) {
     }
   }
 
-  const [updated] = await db
-    .update(users)
-    .set({
-      role: newRole,
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, targetUserId))
-    .returning()
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(users)
+      .set({
+        role: newRole,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, targetUserId))
+      .returning()
 
-  await createAuditLog({
-    organizationId,
-    actorType: 'user',
-    actorId,
-    action: AUDIT_ACTIONS.USER_ROLE_UPDATE,
-    resourceType: RESOURCE_TYPES.USER,
-    resourceId: targetUserId,
-    before: { role: existing.role },
-    after: { role: newRole },
+    await createAuditLog({
+      organizationId,
+      actorType: 'user',
+      actorId,
+      action: AUDIT_ACTIONS.USER_ROLE_UPDATE,
+      resourceType: RESOURCE_TYPES.USER,
+      resourceId: targetUserId,
+      before: { role: existing.role },
+      after: { role: newRole },
+    }, tx)
+
+    return updated!
   })
-
-  return updated!
 }

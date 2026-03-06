@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
   updateSet: vi.fn(),
   update: vi.fn(),
+  transaction: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
 }))
 
@@ -14,6 +15,7 @@ vi.mock('../index', () => ({
       users: { findFirst: mocks.findFirst, findMany: mocks.findMany },
     },
     update: mocks.update,
+    transaction: mocks.transaction,
   },
 }))
 
@@ -35,6 +37,11 @@ describe('updateUserRole', () => {
     const whereMock = vi.fn().mockReturnValue({ returning: returningMock })
     mocks.updateSet.mockReturnValue({ where: whereMock })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
+
+    const txUpdate = vi.fn().mockReturnValue({ set: mocks.updateSet })
+    mocks.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+      return fn({ update: txUpdate })
+    })
   })
 
   it('ユーザーのロールを更新して audit log を記録する', async () => {
@@ -47,7 +54,7 @@ describe('updateUserRole', () => {
     })
 
     expect(result).toEqual({ id: 'user-2', role: 'admin' })
-    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(mocks.transaction).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
@@ -59,6 +66,7 @@ describe('updateUserRole', () => {
         before: { role: 'member' },
         after: { role: 'admin' },
       }),
+      expect.anything(),
     )
   })
 
