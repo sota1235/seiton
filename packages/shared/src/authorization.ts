@@ -1,6 +1,6 @@
 import type { UserRole } from './types'
 
-export type Resource = 'integration' | 'team' | 'inventory'
+export type Resource = 'integration' | 'team' | 'inventory' | 'user'
 
 export type Action =
   | 'create'
@@ -10,6 +10,7 @@ export type Action =
   | 'manage_members'
   | 'manage_links'
   | 'manage_admins'
+  | 'manage_roles'
 
 type PermissionKey = `${Resource}:${Action}`
 
@@ -27,6 +28,7 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'inventory:delete',
     'inventory:manage_links',
     'inventory:manage_admins',
+    'user:manage_roles',
   ]),
   member: new Set<PermissionKey>([
     'inventory:create',
@@ -38,12 +40,16 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
 }
 
 export function hasPermission(role: UserRole, resource: Resource, action: Action): boolean {
+  const perms = ROLE_PERMISSIONS[role]
+  if (!perms) return false
   const key: PermissionKey = `${resource}:${action}`
-  return ROLE_PERMISSIONS[role].has(key)
+  return perms.has(key)
 }
 
 export function getPermissions(role: UserRole): { resource: Resource; action: Action }[] {
-  return [...ROLE_PERMISSIONS[role]].map((key) => {
+  const perms = ROLE_PERMISSIONS[role]
+  if (!perms) return []
+  return [...perms].map((key) => {
     const [resource, action] = key.split(':') as [Resource, Action]
     return { resource, action }
   })

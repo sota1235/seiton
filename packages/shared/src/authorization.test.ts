@@ -18,6 +18,7 @@ const ALL_PERMISSIONS: PermissionEntry[] = [
   { resource: 'inventory', action: 'delete' },
   { resource: 'inventory', action: 'manage_links' },
   { resource: 'inventory', action: 'manage_admins' },
+  { resource: 'user', action: 'manage_roles' },
 ]
 
 const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
@@ -28,6 +29,7 @@ const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
   { resource: 'team', action: 'update' },
   { resource: 'team', action: 'delete' },
   { resource: 'team', action: 'manage_members' },
+  { resource: 'user', action: 'manage_roles' },
 ]
 
 const MEMBER_PERMISSIONS: PermissionEntry[] = [
@@ -49,6 +51,10 @@ describe('hasPermission', () => {
 
   it.each(MEMBER_PERMISSIONS)('member は $resource:$action 権限を持つ', ({ resource, action }) => {
     expect(hasPermission('member', resource, action)).toBe(true)
+  })
+
+  it('未知のロールは全拒否する', () => {
+    expect(hasPermission('unknown' as UserRole, 'user', 'manage_roles')).toBe(false)
   })
 })
 
@@ -74,5 +80,9 @@ describe('getPermissions', () => {
     for (const role of roles) {
       expect(() => getPermissions(role)).not.toThrow()
     }
+  })
+
+  it('未知のロールは空配列を返す', () => {
+    expect(getPermissions('unknown' as UserRole)).toEqual([])
   })
 })

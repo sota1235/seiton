@@ -3,6 +3,8 @@ import { db } from './index'
 import { auditLogs } from './schema/audit-logs'
 import type { ResourceType, AuditAction } from './audit-log-constants'
 
+type DbExecutor = { insert: typeof db.insert }
+
 export type CreateAuditLogParams = {
   organizationId: string
   actorType: 'user' | 'system' | 'slack_user'
@@ -14,8 +16,9 @@ export type CreateAuditLogParams = {
   after?: Record<string, unknown> | null
 }
 
-export async function createAuditLog(params: CreateAuditLogParams): Promise<void> {
-  await db.insert(auditLogs).values({
+export async function createAuditLog(params: CreateAuditLogParams, tx?: DbExecutor): Promise<void> {
+  const executor = tx ?? db
+  await executor.insert(auditLogs).values({
     id: createId(),
     organizationId: params.organizationId,
     actorType: params.actorType,

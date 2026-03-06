@@ -91,8 +91,7 @@ export default function InventoryDetailPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId }),
       })
-      if (res.ok) {
-        setShowAddAdminDialog(false)
+      if (res.ok) { setShowAddAdminDialog(false)
         await fetchDetail()
       }
     } finally {

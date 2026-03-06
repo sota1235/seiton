@@ -24,6 +24,7 @@ describe('requirePermission', () => {
     { resource: 'inventory', action: 'delete' },
     { resource: 'inventory', action: 'manage_links' },
     { resource: 'inventory', action: 'manage_admins' },
+    { resource: 'user', action: 'manage_roles' },
   ] satisfies PermEntry[])('admin が $resource:$action を持つ場合 null を返す', ({ resource, action }) => {
     expect(requirePermission(makeAuthCtx('admin'), resource, action)).toBeNull()
   })
@@ -37,6 +38,7 @@ describe('requirePermission', () => {
     { resource: 'team', action: 'update' },
     { resource: 'team', action: 'delete' },
     { resource: 'team', action: 'manage_members' },
+    { resource: 'user', action: 'manage_roles' },
   ] satisfies PermEntry[])('member が $resource:$action を持たない場合 403 を返す', async ({ resource, action }) => {
     const res = requirePermission(makeAuthCtx('member'), resource, action)
     expect(res).not.toBeNull()

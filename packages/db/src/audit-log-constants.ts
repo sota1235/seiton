@@ -4,6 +4,7 @@ export const RESOURCE_TYPES = {
   IDENTITY_LOCATION: 'identity_location',
   NHI_LINK: 'nhi_link',
   TEAM: 'team',
+  USER: 'user',
 } as const
 
 export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
@@ -28,6 +29,7 @@ export const AUDIT_ACTIONS = {
   SUBSTANCE_ADMIN_REMOVE: 'substance_admin.remove',
   LOCATION_ADMIN_ADD: 'location_admin.add',
   LOCATION_ADMIN_REMOVE: 'location_admin.remove',
+  USER_ROLE_UPDATE: 'user.role_update',
 } as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]
