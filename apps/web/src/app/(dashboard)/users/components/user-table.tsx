@@ -75,6 +75,7 @@ function ChangeRoleDialog({
   const router = useRouter()
   const [selectedRole, setSelectedRole] = useState('')
   const [updating, setUpdating] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -90,6 +91,7 @@ function ChangeRoleDialog({
   useEffect(() => {
     if (user) {
       setSelectedRole(user.role)
+      setErrorMessage('')
     }
   }, [user])
 
@@ -111,6 +113,7 @@ function ChangeRoleDialog({
     if (!user || selectedRole === user.role) return
 
     setUpdating(true)
+    setErrorMessage('')
     try {
       const res = await fetch(`/api/users/${user.id}`, {
         method: 'PATCH',
@@ -119,14 +122,14 @@ function ChangeRoleDialog({
       })
       if (!res.ok) {
         const body = await res.json()
-        alert(body.error || 'ロールの変更に失敗しました')
+        setErrorMessage(body.error || 'ロールの変更に失敗しました')
         return
       }
       onRoleChange?.()
       router.refresh()
       onClose()
     } catch {
-      alert('ロールの変更に失敗しました')
+      setErrorMessage('ロールの変更に失敗しました')
     } finally {
       setUpdating(false)
     }
@@ -145,6 +148,11 @@ function ChangeRoleDialog({
       </div>
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        {errorMessage && (
+          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+            {errorMessage}
+          </div>
+        )}
         <div>
           <p className="text-sm text-gray-600 mb-3">
             <span className="font-medium text-gray-900">{user?.name}</span> のロールを変更します。
