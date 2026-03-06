@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm'
+import type { UserRole } from '@seiton/shared'
 import { db } from '../index'
 import { users } from '../schema/users'
 import { createAuditLog } from '../audit-log-helper'
@@ -17,7 +18,7 @@ export class UserServiceError extends Error {
 export type UpdateUserRoleParams = {
   targetUserId: string
   organizationId: string
-  newRole: string
+  newRole: UserRole
   actorId: string
 }
 
