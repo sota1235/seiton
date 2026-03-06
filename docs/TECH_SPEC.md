@@ -146,12 +146,40 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 
 ---
 
-## 5. 認証・マルチテナント
+## 5. 認証・認可・マルチテナント
 
 - **認証:** Auth.js (NextAuth v5) + Google OAuth / GitHub OAuth（web のみ）
 - **マルチテナント:** `organizations` テーブルによる論理分離。全クエリに `organization_id` を付与
 - **サービス間認証:** slack-app → web の API 呼び出しには Google-signed ID Token を使用（Cloud Run サービス間認証）
-- **権限管理:** ロールベース（Admin / Member）。初期実装はシンプルな2ロール構成
+- **認可:** Subject-Action-Resource パターンによる RBAC。`packages/shared/src/authorization.ts` に一元定義
+
+### 認可モデル（RBAC）
+
+ロールベースの認可を Subject-Action-Resource パターンで実装。
+
+**ロール:**
+
+| ロール | 概要 |
+| --- | --- |
+| `admin` | 組織の全リソースに対するフルアクセス |
+| `member` | Inventory 関連操作のみ許可 |
+
+**リソースとアクション:**
+
+| リソース | アクション | admin | member |
+| --- | --- | --- | --- |
+| `integration` | `create`, `delete`, `trigger_scan` | ✅ | ❌ |
+| `team` | `create`, `update`, `delete`, `manage_members` | ✅ | ❌ |
+| `inventory` | `create`, `update`, `delete`, `manage_links`, `manage_admins` | ✅ | ✅ |
+| `user` | `manage_roles` | ✅ | ❌ |
+
+**実装レイヤー:**
+
+| レイヤー | ファイル | 役割 |
+| --- | --- | --- |
+| 共通定義 | `packages/shared/src/authorization.ts` | `hasPermission()`, `getPermissions()` |
+| API 認可 | `apps/web/src/lib/api-authz.ts` | `requirePermission()` — 403 レスポンスを返す early return ヘルパー |
+| クライアント | `apps/web/src/components/auth/permission-provider.tsx` | `PermissionProvider` + `usePermission()` フック |
 
 ---
 
@@ -193,11 +221,14 @@ seiton/
 │   │   │   │   ├── (dashboard)/
 │   │   │   │   │   ├── inbox/
 │   │   │   │   │   ├── inventory/
+│   │   │   │   │   ├── users/
+│   │   │   │   │   ├── teams/
 │   │   │   │   │   ├── policies/
 │   │   │   │   │   └── integrations/
 │   │   │   │   ├── api/       # Internal API Routes
 │   │   │   │   └── auth/
 │   │   │   ├── components/
+│   │   │   │   └── auth/      # PermissionProvider 等
 │   │   │   └── lib/
 │   │   └── Dockerfile
 │   │
@@ -215,7 +246,7 @@ seiton/
 │   │   ├── schema/
 │   │   ├── queries/
 │   │   └── drizzle.config.ts
-│   └── shared/                # 共通型定義・ユーティリティ
+│   └── shared/                # 共通型定義・ユーティリティ・認可ロジック
 │
 ├── jobs/                      # Cloud Run Jobs
 │   ├── scanner/

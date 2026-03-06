@@ -9,6 +9,8 @@
 | `/inbox` | インボックス | 未対応アイテムの一覧・処理 |
 | `/inventory` | インベントリ | 全 NHI の台帳（Location/Substance タブ切り替え） |
 | `/inventory/:nhiId` | アイデンティティ詳細 | 個別 NHI の詳細・履歴 |
+| `/teams` | チーム管理 | チームの作成・メンバー管理 |
+| `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
 | `/policies` | ポリシー設定 | ガバナンスルールの管理 |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
 
@@ -251,6 +253,34 @@ type PolicyCondition = {
 
 ---
 
+### 2.7 ユーザー管理（`/users`）
+
+**概要**
+組織内の全ユーザーを一覧表示し、管理者がロール（管理者 / メンバー）を変更できる画面。
+
+**表示項目**
+
+| カラム | 内容 |
+| --- | --- |
+| 名前 | ユーザーの表示名 |
+| メールアドレス | ログイン用のメールアドレス |
+| ロール | 管理者 / メンバー（バッジ表示） |
+| 所属チーム | 所属するチーム一覧（バッジ） |
+| 作成日 | アカウント作成日 |
+| 操作 | "…" メニュー（ロール変更） |
+
+**ロール変更フロー**
+1. 管理者（admin）が他ユーザーの行の "…" ボタンをクリック
+2. ドロップダウンメニューから「ロールを変更する」を選択
+3. ロール選択 Dialog が開く（管理者 / メンバーの `<select>`）
+4. 「変更する」ボタンで `PATCH /api/users/:userId` を呼び出し
+
+**制約**
+- 自分自身のロールは変更できない（"…" メニューが非表示）
+- member ロールのユーザーにはロール変更 UI が表示されない
+
+---
+
 ## 3. Internal API 設計
 
 Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用に加え、slack-app からの内部呼び出しにも対応する。
@@ -259,6 +289,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 - **Web UI → API**: Auth.js のセッション Cookie
 - **slack-app → API**: Google-signed ID Token（`Authorization: Bearer <token>` ヘッダー）
+- **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。`requirePermission(authCtx, resource, action)` による early return パターンで、権限不足時は 403 を返す
 
 ### 3.1 認証
 
@@ -316,7 +347,26 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `DELETE` | `/api/policies/:id` | カスタムポリシー削除 |
 | `PATCH` | `/api/policies/:id/toggle` | enabled フラグの切り替え（baseline を含む） |
 
-### 3.5 インテグレーション
+### 3.5 ユーザー
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/users` | 組織内ユーザー一覧（currentUserId, currentUserRole を含む） |
+| `PATCH` | `/api/users/:userId` | ユーザーのロール変更（admin のみ。自分自身は変更不可） |
+
+**PATCH /api/users/:userId リクエスト例**
+```json
+{
+  "role": "admin"
+}
+```
+
+**エラーケース**
+- `403 Forbidden`: `user:manage_roles` 権限がない（member ロール）
+- `400 Bad Request`: 自分自身のロールを変更しようとした / 不正なロール値
+- `404 Not Found`: 対象ユーザーが組織内に存在しない
+
+### 3.6 インテグレーション
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
@@ -325,7 +375,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `DELETE` | `/api/integrations/:id` | インテグレーション切断 |
 | `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動） |
 
-### 3.6 Internal（slack-app からの呼び出し専用）
+### 3.7 Internal（slack-app からの呼び出し専用）
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |

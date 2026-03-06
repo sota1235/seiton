@@ -463,8 +463,8 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 > **このセクションは作業のたびに更新すること**
 
 ### 現在のステータス
-- 現在フェーズ: **Phase 5 完了**
-- 最終更新: 2026-02-28
+- 現在フェーズ: **Phase 5 完了 + 認可基盤（RBAC）実装済み**
+- 最終更新: 2026-03-06
 
 ### 完了済み
 - Phase 0: モノレポ基盤・DB 環境（pnpm workspaces、Drizzle スキーマ、Docker Compose）
@@ -475,9 +475,17 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - Phase 3（main ブランチ）: ベースラインポリシーシード + `jobs/risk-assessment` + Inbox API + `/inbox` 画面
 - Phase 4（PR #11、マージ済み）: Inventory API + `/inventory` 画面 + 詳細画面 + 手動 Enrichment + Inbox 導線接続
 - Phase 5: Slack App・JIT Enrichment（enrichment サービス共通化、Internal API、Slack DM 送信、Bolt ハンドラ、Web UI ボタン）
+- 認可基盤（PR #60 `worktree-authz`）:
+  - Subject-Action-Resource パターンによる RBAC を `packages/shared/src/authorization.ts` に実装
+  - 全 API ルートに `requirePermission()` による認可チェックを追加
+  - クライアント側 `PermissionProvider` + `usePermission()` フックを実装
+  - `/users` 画面を追加（ユーザー一覧・ロール変更）
+  - `PATCH /api/users/:userId` エンドポイントを追加（ロール変更 API）
+  - `packages/db/src/services/user-service.ts` にユーザーサービス層を追加
+  - サイドナビに Teams / Users リンクを追加
 
 ### オープン PR
-なし
+- PR #60 `worktree-authz`: 認可基盤（RBAC）とユーザーロール管理機能
 
 ### 次にやること
 Phase 6（Slack リスク通知）に着手する：
@@ -498,3 +506,5 @@ Phase 6（Slack リスク通知）に着手する：
 - DM 送信は Web 側（`@slack/web-api`）で行い、slack-app はインタラクションのみ処理する
 - Internal API 認証は開発環境で Bearer トークン（`INTERNAL_API_SECRET`）、本番は Google-signed ID Token（Phase 10 で対応）
 - `enrichment-completed` Pub/Sub 発行は Phase 6 で対応
+- 認可モデルは `packages/shared/src/authorization.ts` に一元定義。新しいリソースやアクションを追加する場合はここを更新すること
+- ユーザーのロール情報は Auth.js セッション（`session.user.role`）に含まれ、`next-auth.d.ts` で型拡張済み
