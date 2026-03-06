@@ -52,6 +52,10 @@ describe('hasPermission', () => {
   it.each(MEMBER_PERMISSIONS)('member は $resource:$action 権限を持つ', ({ resource, action }) => {
     expect(hasPermission('member', resource, action)).toBe(true)
   })
+
+  it('未知のロールは全拒否する', () => {
+    expect(hasPermission('unknown' as UserRole, 'user', 'manage_roles')).toBe(false)
+  })
 })
 
 describe('getPermissions', () => {
@@ -76,5 +80,9 @@ describe('getPermissions', () => {
     for (const role of roles) {
       expect(() => getPermissions(role)).not.toThrow()
     }
+  })
+
+  it('未知のロールは空配列を返す', () => {
+    expect(getPermissions('unknown' as UserRole)).toEqual([])
   })
 })
