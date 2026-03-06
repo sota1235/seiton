@@ -68,6 +68,15 @@ export const SingleItem: Story = {
   },
 }
 
+export const WithRoleManagement: Story = {
+  args: {
+    items: sampleItems,
+    currentUserId: 'user-1',
+    canManageRoles: true,
+    onRoleChange: () => console.log('role changed'),
+  },
+}
+
 export const ManyTeams: Story = {
   args: {
     items: [
