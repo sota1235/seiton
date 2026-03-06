@@ -1,5 +1,7 @@
 'use client'
 
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { formatDate } from '@/lib/utils'
 
 export type UserTeam = {
@@ -18,6 +20,9 @@ export type UserItem = {
 
 export type UserTableProps = {
   items: UserItem[]
+  currentUserId?: string
+  canManageRoles?: boolean
+  onRoleChange?: () => void
 }
 
 function RoleBadge({ role }: { role: string }) {
@@ -32,6 +37,48 @@ function RoleBadge({ role }: { role: string }) {
     >
       {isAdmin ? '管理者' : 'メンバー'}
     </span>
+  )
+}
+
+function RoleSelect({ userId, currentRole, onRoleChange }: { userId: string; currentRole: string; onRoleChange?: () => void }) {
+  const router = useRouter()
+  const [updating, setUpdating] = useState(false)
+
+  const handleChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newRole = e.target.value
+    if (newRole === currentRole) return
+
+    setUpdating(true)
+    try {
+      const res = await fetch(`/api/users/${userId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: newRole }),
+      })
+      if (!res.ok) {
+        const body = await res.json()
+        alert(body.error || 'ロールの変更に失敗しました')
+        return
+      }
+      onRoleChange?.()
+      router.refresh()
+    } catch {
+      alert('ロールの変更に失敗しました')
+    } finally {
+      setUpdating(false)
+    }
+  }
+
+  return (
+    <select
+      value={currentRole}
+      onChange={handleChange}
+      disabled={updating}
+      className="border rounded px-2 py-1 text-xs bg-white disabled:opacity-50"
+    >
+      <option value="admin">管理者</option>
+      <option value="member">メンバー</option>
+    </select>
   )
 }
 
@@ -54,7 +101,7 @@ function TeamBadges({ teams }: { teams: UserTeam[] }) {
   )
 }
 
-export function UserTable({ items }: UserTableProps) {
+export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }: UserTableProps) {
   if (items.length === 0) {
     return (
       <div className="text-center py-12 text-muted-foreground">
@@ -85,7 +132,11 @@ export function UserTable({ items }: UserTableProps) {
                 {item.email}
               </td>
               <td className="px-4 py-3">
-                <RoleBadge role={item.role} />
+                {canManageRoles && item.id !== currentUserId ? (
+                  <RoleSelect userId={item.id} currentRole={item.role} onRoleChange={onRoleChange} />
+                ) : (
+                  <RoleBadge role={item.role} />
+                )}
               </td>
               <td className="px-4 py-3">
                 <TeamBadges teams={item.teams} />

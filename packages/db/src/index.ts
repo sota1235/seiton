@@ -47,3 +47,10 @@ export type {
   AddLocationAdminParams,
   RemoveLocationAdminParams,
 } from './services/admin-service'
+export {
+  updateUserRole,
+  UserServiceError,
+} from './services/user-service'
+export type {
+  UpdateUserRoleParams,
+} from './services/user-service'

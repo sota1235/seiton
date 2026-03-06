@@ -1,0 +1,63 @@
+import { and, eq } from 'drizzle-orm'
+import { db } from '../index'
+import { users } from '../schema/users'
+import { createAuditLog } from '../audit-log-helper'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+
+export class UserServiceError extends Error {
+  constructor(
+    message: string,
+    public readonly code: 'NOT_FOUND' | 'SELF_ROLE_CHANGE',
+  ) {
+    super(message)
+    this.name = 'UserServiceError'
+  }
+}
+
+export type UpdateUserRoleParams = {
+  targetUserId: string
+  organizationId: string
+  newRole: string
+  actorId: string
+}
+
+export async function updateUserRole(params: UpdateUserRoleParams) {
+  const { targetUserId, organizationId, newRole, actorId } = params
+
+  if (actorId === targetUserId) {
+    throw new UserServiceError('自分自身のロールは変更できません', 'SELF_ROLE_CHANGE')
+  }
+
+  const existing = await db.query.users.findFirst({
+    where: and(
+      eq(users.id, targetUserId),
+      eq(users.organizationId, organizationId),
+    ),
+  })
+
+  if (!existing) {
+    throw new UserServiceError('ユーザーが見つかりません', 'NOT_FOUND')
+  }
+
+  const [updated] = await db
+    .update(users)
+    .set({
+      role: newRole,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, targetUserId))
+    .returning()
+
+  await createAuditLog({
+    organizationId,
+    actorType: 'user',
+    actorId,
+    action: AUDIT_ACTIONS.USER_ROLE_UPDATE,
+    resourceType: RESOURCE_TYPES.USER,
+    resourceId: targetUserId,
+    before: { role: existing.role },
+    after: { role: newRole },
+  })
+
+  return updated!
+}

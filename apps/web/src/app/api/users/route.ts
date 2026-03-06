@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { db, users } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
-export const GET = withAuth(async (_req, _ctx, { organizationId, userId }) => {
+export const GET = withAuth(async (_req, _ctx, { organizationId, userId, role }) => {
   const userList = await db.query.users.findMany({
     where: eq(users.organizationId, organizationId),
     orderBy: (users, { asc }) => [asc(users.name)],
@@ -28,5 +28,5 @@ export const GET = withAuth(async (_req, _ctx, { organizationId, userId }) => {
     })),
   }))
 
-  return NextResponse.json({ items, currentUserId: userId })
+  return NextResponse.json({ items, currentUserId: userId, currentUserRole: role })
 })

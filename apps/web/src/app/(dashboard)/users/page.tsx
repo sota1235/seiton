@@ -2,12 +2,16 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { Loader2 } from 'lucide-react'
+import { hasPermission } from '@seiton/shared'
+import type { UserRole } from '@seiton/shared'
 import { UserTable } from './components/user-table'
 import type { UserItem } from './components/user-table'
 
 export default function UsersPage() {
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<UserItem[]>([])
+  const [currentUserId, setCurrentUserId] = useState<string>()
+  const [canManageRoles, setCanManageRoles] = useState(false)
 
   const fetchUsers = useCallback(async () => {
     setLoading(true)
@@ -16,6 +20,10 @@ export default function UsersPage() {
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       setItems(data.items)
+      setCurrentUserId(data.currentUserId)
+      setCanManageRoles(
+        hasPermission(data.currentUserRole as UserRole, 'user', 'manage_roles'),
+      )
     } catch (err) {
       console.error(err)
     } finally {
@@ -44,7 +52,12 @@ export default function UsersPage() {
           <span>読み込み中...</span>
         </div>
       ) : (
-        <UserTable items={items} />
+        <UserTable
+          items={items}
+          currentUserId={currentUserId}
+          canManageRoles={canManageRoles}
+          onRoleChange={fetchUsers}
+        />
       )}
     </div>
   )
