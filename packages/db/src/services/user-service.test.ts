@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
+  findMany: vi.fn(),
   updateSet: vi.fn(),
   update: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
@@ -10,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../index', () => ({
   db: {
     query: {
-      users: { findFirst: mocks.findFirst },
+      users: { findFirst: mocks.findFirst, findMany: mocks.findMany },
     },
     update: mocks.update,
   },
@@ -73,6 +74,30 @@ describe('updateUserRole', () => {
       targetUserId: 'user-1',
       newRole: 'member',
     })).rejects.toMatchObject({ code: 'SELF_ROLE_CHANGE' })
+  })
+
+  it('最後の admin を降格しようとすると LAST_ADMIN エラーを投げる', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'user-2', role: 'admin', organizationId: 'org-1' })
+    mocks.findMany.mockResolvedValue([{ id: 'user-2' }])
+
+    await expect(updateUserRole({
+      ...baseParams,
+      targetUserId: 'user-2',
+      newRole: 'member',
+    })).rejects.toMatchObject({ code: 'LAST_ADMIN' })
+  })
+
+  it('admin が複数いる場合は降格できる', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'user-2', role: 'admin', organizationId: 'org-1' })
+    mocks.findMany.mockResolvedValue([{ id: 'user-1' }, { id: 'user-2' }])
+
+    const result = await updateUserRole({
+      ...baseParams,
+      targetUserId: 'user-2',
+      newRole: 'member',
+    })
+
+    expect(result).toEqual({ id: 'user-2', role: 'admin' })
   })
 
   it('ユーザーが見つからない場合 NOT_FOUND エラーを投げる', async () => {

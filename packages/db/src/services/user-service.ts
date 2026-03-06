@@ -7,7 +7,7 @@ import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 export class UserServiceError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND' | 'SELF_ROLE_CHANGE',
+    public readonly code: 'NOT_FOUND' | 'SELF_ROLE_CHANGE' | 'LAST_ADMIN',
   ) {
     super(message)
     this.name = 'UserServiceError'
@@ -37,6 +37,22 @@ export async function updateUserRole(params: UpdateUserRoleParams) {
 
   if (!existing) {
     throw new UserServiceError('ユーザーが見つかりません', 'NOT_FOUND')
+  }
+
+  if (existing.role === 'admin' && newRole !== 'admin') {
+    const admins = await db.query.users.findMany({
+      where: and(
+        eq(users.organizationId, organizationId),
+        eq(users.role, 'admin'),
+      ),
+      columns: { id: true },
+    })
+    if (admins.length <= 1) {
+      throw new UserServiceError(
+        '組織に最低1人の管理者が必要です',
+        'LAST_ADMIN',
+      )
+    }
   }
 
   const [updated] = await db
