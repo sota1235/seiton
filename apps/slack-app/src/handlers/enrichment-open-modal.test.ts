@@ -42,7 +42,7 @@ describe('enrichment_open_modal handler', () => {
   it('Location 情報を取得してモーダルを開く', async () => {
     mocks.getLocation.mockResolvedValue({
       location: { id: 'loc-1', identifier: 'ghp_****abcd' },
-      substance: null,
+      credential: null,
       unlinkedLocations: [],
     })
     mocks.getTeams.mockResolvedValue({

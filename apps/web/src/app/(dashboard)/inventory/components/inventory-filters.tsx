@@ -9,24 +9,24 @@ export type LocationFilters = {
   linkStatus: string
 }
 
-export type SubstanceFilters = {
+export type CredentialFilters = {
   search: string
 }
 
 type InventoryFiltersProps = {
   tab: InventoryTab
   locationFilters: LocationFilters
-  substanceFilters: SubstanceFilters
+  credentialFilters: CredentialFilters
   onLocationFilterChange: (filters: LocationFilters) => void
-  onSubstanceFilterChange: (filters: SubstanceFilters) => void
+  onCredentialFilterChange: (filters: CredentialFilters) => void
 }
 
 export function InventoryFilters({
   tab,
   locationFilters,
-  substanceFilters,
+  credentialFilters,
   onLocationFilterChange,
-  onSubstanceFilterChange,
+  onCredentialFilterChange,
 }: InventoryFiltersProps) {
   if (tab === 'locations') {
     return (
@@ -77,9 +77,9 @@ export function InventoryFilters({
         <input
           type="text"
           placeholder="サービス名で検索..."
-          value={substanceFilters.search}
+          value={credentialFilters.search}
           onChange={(e) =>
-            onSubstanceFilterChange({ ...substanceFilters, search: e.target.value })
+            onCredentialFilterChange({ ...credentialFilters, search: e.target.value })
           }
           className="text-sm border rounded-md pl-8 pr-3 py-1.5 bg-white text-gray-700 w-48"
         />

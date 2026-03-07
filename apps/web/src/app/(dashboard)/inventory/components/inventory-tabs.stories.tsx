@@ -27,8 +27,8 @@ export const LocationActive: Story = {
   },
 }
 
-export const SubstanceActive: Story = {
+export const CredentialActive: Story = {
   args: {
-    activeTab: 'substances',
+    activeTab: 'credentials',
   },
 }

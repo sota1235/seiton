@@ -1,0 +1,58 @@
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { createManualLocation, linkLocationToCredential, CredentialServiceError } from '@seiton/db'
+import { withAuth } from '@/lib/api-auth'
+import { requirePermission } from '@/lib/api-authz'
+import { idSchema, locationIdentifierSchema, integrationTypeSchema, noteSchema } from '@/lib/schemas'
+
+const paramsSchema = z.object({ credentialId: idSchema })
+
+const postSchema = z.object({
+  identifier: locationIdentifierSchema,
+  integrationType: integrationTypeSchema,
+  note: noteSchema.optional(),
+})
+
+export const POST = withAuth(async (req, ctx, authCtx) => {
+  const forbidden = requirePermission(authCtx, 'inventory', 'create')
+  if (forbidden) return forbidden
+
+  const { organizationId, userId } = authCtx
+  const parsedParams = paramsSchema.safeParse(await ctx.params)
+  if (!parsedParams.success) {
+    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
+  }
+  const { credentialId } = parsedParams.data
+
+  const body = await req.json()
+  const parsed = postSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+  }
+
+  try {
+    const location = await createManualLocation({
+      organizationId,
+      identifier: parsed.data.identifier,
+      integrationType: parsed.data.integrationType,
+      note: parsed.data.note,
+      actorType: 'user',
+      actorId: userId,
+    })
+
+    await linkLocationToCredential({
+      credentialId,
+      locationId: location.id,
+      organizationId,
+      actorType: 'user',
+      actorId: userId,
+    })
+
+    return NextResponse.json({ location }, { status: 201 })
+  } catch (err) {
+    if (err instanceof CredentialServiceError && err.code === 'NOT_FOUND') {
+      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+    }
+    throw err
+  }
+})

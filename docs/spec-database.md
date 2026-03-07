@@ -13,8 +13,8 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `users` | ユーザー情報 |
 | `integrations` | 外部サービスとの接続設定 |
 | `identity_locations` | NHI の所在 |
-| `identity_substances` | NHI の実態 |
-| `nhi_links` | Location と Substance の紐付け |
+| `identity_credentials` | NHI の実態 |
+| `nhi_links` | Location と Credential の紐付け |
 | `risks` | 検知されたリスク情報 |
 | `inbox_items` | Inbox アイテム |
 | `policies` | ポリシールール |
@@ -105,12 +105,12 @@ CREATE TABLE identity_locations (
 
 ---
 
-### identity_substances
+### identity_credentials
 
 NHI が「何であるか」を表す。Enrichment によって人間が入力する情報。
 
 ```sql
-CREATE TABLE identity_substances (
+CREATE TABLE identity_credentials (
   id               TEXT PRIMARY KEY,
   organization_id  TEXT NOT NULL REFERENCES organizations(id),
   service_name     TEXT NOT NULL,          -- 例: 'Stripe', 'AWS', 'GCP', 'GitHub'
@@ -136,15 +136,15 @@ CREATE TABLE identity_substances (
 
 ### nhi_links
 
-Location と Substance を紐付けるリレーションテーブル。1つの Substance は複数の Location に設置される場合がある。
+Location と Credential を紐付けるリレーションテーブル。1つの Credential は複数の Location に設置される場合がある。
 
 ```sql
 CREATE TABLE nhi_links (
   id           TEXT PRIMARY KEY,
   location_id  TEXT NOT NULL REFERENCES identity_locations(id),
-  substance_id TEXT NOT NULL REFERENCES identity_substances(id),
+  credential_id TEXT NOT NULL REFERENCES identity_credentials(id),
   created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (location_id, substance_id)
+  UNIQUE (location_id, credential_id)
 );
 ```
 
@@ -159,7 +159,7 @@ CREATE TABLE risks (
   id              TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id),
   location_id     TEXT REFERENCES identity_locations(id),
-  substance_id    TEXT REFERENCES identity_substances(id),
+  credential_id    TEXT REFERENCES identity_credentials(id),
   policy_id       TEXT NOT NULL REFERENCES policies(id),
   severity        TEXT NOT NULL,           -- 'critical' | 'high' | 'medium' | 'low'
   status          TEXT NOT NULL DEFAULT 'open', -- 'open' | 'resolved'
@@ -188,7 +188,7 @@ CREATE TABLE inbox_items (
   title           TEXT NOT NULL,
   description     TEXT,
   location_id     TEXT REFERENCES identity_locations(id),
-  substance_id    TEXT REFERENCES identity_substances(id),
+  credential_id    TEXT REFERENCES identity_credentials(id),
   risk_id         TEXT REFERENCES risks(id),
   snoozed_until   TIMESTAMPTZ,
   resolved_at     TIMESTAMPTZ,
@@ -283,7 +283,7 @@ CREATE INDEX idx_identity_locations_integration ON identity_locations(integratio
 CREATE INDEX idx_identity_locations_deleted ON identity_locations(deleted_at) WHERE deleted_at IS NULL;
 
 CREATE INDEX idx_nhi_links_location ON nhi_links(location_id);
-CREATE INDEX idx_nhi_links_substance ON nhi_links(substance_id);
+CREATE INDEX idx_nhi_links_credential ON nhi_links(credential_id);
 
 CREATE INDEX idx_inbox_items_org_status ON inbox_items(organization_id, status);
 CREATE INDEX idx_inbox_items_snoozed ON inbox_items(snoozed_until) WHERE status = 'snoozed';

@@ -34,7 +34,7 @@ vi.mock('../index', () => ({
 
 vi.mock('../schema/teams', () => ({ teams: {} }))
 vi.mock('../schema/team-members', () => ({ teamMembers: {} }))
-vi.mock('../schema/identity-substances', () => ({ identitySubstances: {} }))
+vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
@@ -170,7 +170,7 @@ describe('deleteTeam', () => {
       teamId: 'team-1',
     })
 
-    // update substances, delete members, delete team
+    // update credentials, delete members, delete team
     expect(mocks.update).toHaveBeenCalledTimes(1)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(2)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(

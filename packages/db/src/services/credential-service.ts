@@ -1,0 +1,363 @@
+import { and, eq, isNull } from 'drizzle-orm'
+import { createId } from '@paralleldrive/cuid2'
+import { db } from '../index'
+import { identityCredentials } from '../schema/identity-credentials'
+import { identityLocations } from '../schema/identity-locations'
+import { integrations } from '../schema/integrations'
+import { nhiLinks } from '../schema/nhi-links'
+import { createAuditLog } from '../audit-log-helper'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+
+export type CreateCredentialParams = {
+  organizationId: string
+  serviceName: string
+  keyType: string
+  purpose?: string
+  permissions?: string
+  ownerTeamId?: string
+  sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
+  rotationPeriodDays?: number
+  identifierHint?: string
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+export type UpdateCredentialParams = {
+  credentialId: string
+  organizationId: string
+  updates: {
+    serviceName?: string
+    keyType?: string
+    purpose?: string
+    permissions?: string
+    ownerTeamId?: string | null
+    sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
+    rotationPeriodDays?: number
+    lastRotatedAt?: Date | null
+  }
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+export type RevokeCredentialParams = {
+  credentialId: string
+  organizationId: string
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+export class CredentialServiceError extends Error {
+  constructor(
+    message: string,
+    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED',
+  ) {
+    super(message)
+    this.name = 'CredentialServiceError'
+  }
+}
+
+export async function createCredential(params: CreateCredentialParams) {
+  const id = createId()
+  const now = new Date()
+
+  const [credential] = await db
+    .insert(identityCredentials)
+    .values({
+      id,
+      organizationId: params.organizationId,
+      serviceName: params.serviceName,
+      keyType: params.keyType,
+      purpose: params.purpose ?? null,
+      permissions: params.permissions ?? null,
+      ownerTeamId: params.ownerTeamId ?? null,
+      sensitivityLevel: params.sensitivityLevel ?? 'medium',
+      rotationPeriodDays: params.rotationPeriodDays ?? null,
+      identifierHint: params.identifierHint ?? null,
+      enrichedBy: params.actorId,
+      enrichedAt: now,
+      enrichmentSource: 'web',
+    })
+    .returning()
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+    resourceId: id,
+    after: {
+      serviceName: params.serviceName,
+      keyType: params.keyType,
+    },
+  })
+
+  return credential!
+}
+
+export async function updateCredential(params: UpdateCredentialParams) {
+  const existing = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, params.credentialId),
+      eq(identityCredentials.organizationId, params.organizationId),
+    ),
+  })
+
+  if (!existing) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  const before: Record<string, unknown> = {}
+  const after: Record<string, unknown> = {}
+  const updates: Partial<typeof identityCredentials.$inferInsert> = {
+    updatedAt: new Date(),
+  }
+
+  for (const [key, value] of Object.entries(params.updates)) {
+    if (value !== undefined) {
+      const existingValue = existing[key as keyof typeof existing]
+      before[key] = existingValue
+      after[key] = value
+      ;(updates as Record<string, unknown>)[key] = value
+    }
+  }
+
+  const [updated] = await db
+    .update(identityCredentials)
+    .set(updates)
+    .where(eq(identityCredentials.id, params.credentialId))
+    .returning()
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+    resourceId: params.credentialId,
+    before,
+    after,
+  })
+
+  return updated!
+}
+
+export async function revokeCredential(params: RevokeCredentialParams) {
+  const existing = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, params.credentialId),
+      eq(identityCredentials.organizationId, params.organizationId),
+    ),
+  })
+
+  if (!existing) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  const now = new Date()
+
+  // status を revoked に更新
+  await db
+    .update(identityCredentials)
+    .set({ status: 'revoked', updatedAt: now })
+    .where(eq(identityCredentials.id, params.credentialId))
+
+  // nhiLinks を削除
+  await db
+    .delete(nhiLinks)
+    .where(eq(nhiLinks.credentialId, params.credentialId))
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.CREDENTIAL_REVOKE,
+    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+    resourceId: params.credentialId,
+    before: { status: existing.status },
+    after: { status: 'revoked' },
+  })
+}
+
+export type LinkLocationToCredentialParams = {
+  credentialId: string
+  locationId: string
+  organizationId: string
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+export async function linkLocationToCredential(params: LinkLocationToCredentialParams) {
+  // Credential が存在し、同一 org に属すこと
+  const credential = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, params.credentialId),
+      eq(identityCredentials.organizationId, params.organizationId),
+    ),
+  })
+  if (!credential) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  // Location が存在し、同一 org に属し、削除済みでないこと
+  const location = await db.query.identityLocations.findFirst({
+    where: and(
+      eq(identityLocations.id, params.locationId),
+      eq(identityLocations.organizationId, params.organizationId),
+      isNull(identityLocations.deletedAt),
+    ),
+  })
+  if (!location) {
+    throw new CredentialServiceError('Location not found', 'NOT_FOUND')
+  }
+
+  // 同じ組み合わせの nhiLink が既に存在しないこと
+  const existingLink = await db.query.nhiLinks.findFirst({
+    where: and(
+      eq(nhiLinks.credentialId, params.credentialId),
+      eq(nhiLinks.locationId, params.locationId),
+    ),
+  })
+  if (existingLink) {
+    throw new CredentialServiceError('Location is already linked to this credential', 'ALREADY_LINKED')
+  }
+
+  const linkId = createId()
+  await db.insert(nhiLinks).values({
+    id: linkId,
+    locationId: params.locationId,
+    credentialId: params.credentialId,
+  })
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.NHI_LINK_CREATE,
+    resourceType: RESOURCE_TYPES.NHI_LINK,
+    resourceId: linkId,
+    after: {
+      credentialId: params.credentialId,
+      locationId: params.locationId,
+    },
+  })
+}
+
+export type UnlinkLocationFromCredentialParams = {
+  credentialId: string
+  locationId: string
+  organizationId: string
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+export async function unlinkLocationFromCredential(params: UnlinkLocationFromCredentialParams) {
+  // Credential が存在し、同一 org に属すこと
+  const credential = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, params.credentialId),
+      eq(identityCredentials.organizationId, params.organizationId),
+    ),
+  })
+  if (!credential) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  // 該当の nhiLink が存在すること
+  const existingLink = await db.query.nhiLinks.findFirst({
+    where: and(
+      eq(nhiLinks.credentialId, params.credentialId),
+      eq(nhiLinks.locationId, params.locationId),
+    ),
+  })
+  if (!existingLink) {
+    throw new CredentialServiceError('Link not found', 'NOT_FOUND')
+  }
+
+  await db
+    .delete(nhiLinks)
+    .where(
+      and(
+        eq(nhiLinks.credentialId, params.credentialId),
+        eq(nhiLinks.locationId, params.locationId),
+      ),
+    )
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+    resourceType: RESOURCE_TYPES.NHI_LINK,
+    resourceId: existingLink.id,
+    before: {
+      credentialId: params.credentialId,
+      locationId: params.locationId,
+    },
+  })
+}
+
+export type CreateManualLocationParams = {
+  organizationId: string
+  identifier: string
+  integrationType: string
+  note?: string
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+export async function createManualLocation(params: CreateManualLocationParams) {
+  // 組織の "manual" インテグレーションを取得 or 作成
+  let manualIntegration = await db.query.integrations.findFirst({
+    where: and(
+      eq(integrations.type, 'manual'),
+      eq(integrations.organizationId, params.organizationId),
+    ),
+  })
+
+  if (!manualIntegration) {
+    const integrationId = createId()
+    const [created] = await db
+      .insert(integrations)
+      .values({
+        id: integrationId,
+        organizationId: params.organizationId,
+        type: 'manual',
+        status: 'active',
+        displayName: 'Manual',
+        config: {},
+      })
+      .returning()
+    manualIntegration = created!
+  }
+
+  const locationId = createId()
+  const [location] = await db
+    .insert(identityLocations)
+    .values({
+      id: locationId,
+      organizationId: params.organizationId,
+      integrationId: manualIntegration.id,
+      integrationType: params.integrationType,
+      locationType: 'manual',
+      identifier: params.identifier,
+      path: '',
+      note: params.note ?? null,
+    })
+    .returning()
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.LOCATION_CREATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+    resourceId: locationId,
+    after: {
+      identifier: params.identifier,
+      integrationType: params.integrationType,
+    },
+  })
+
+  return location!
+}

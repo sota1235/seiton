@@ -25,7 +25,7 @@ export function RelatedLocationsSection({ locations }: RelatedLocationsSectionPr
   return (
     <section className="border rounded-lg p-5 bg-white">
       <h3 className="text-sm font-semibold text-gray-900 mb-4">
-        同一 Substance の他の Location
+        同一 Credential の他の Location
         {locations.length > 0 && (
           <span className="ml-1.5 text-xs text-gray-400 font-normal">({locations.length})</span>
         )}

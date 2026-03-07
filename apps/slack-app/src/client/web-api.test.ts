@@ -16,7 +16,7 @@ describe('WebApiClient', () => {
     it('正しいリクエストを送信し結果を返す', async () => {
       const mockResponse = {
         location: { id: 'loc-1', identifier: 'ghp_****abcd' },
-        substance: null,
+        credential: null,
         unlinkedLocations: [],
       }
       mockFetch.mockResolvedValue({
@@ -52,7 +52,7 @@ describe('WebApiClient', () => {
   describe('submitEnrichment', () => {
     it('正しいリクエストを送信し結果を返す', async () => {
       const mockResponse = {
-        substance: { id: 'sub-1', serviceName: 'My Service' },
+        credential: { id: 'sub-1', serviceName: 'My Service' },
         linkedLocationCount: 1,
         resolvedInboxCount: 1,
       }
@@ -65,7 +65,7 @@ describe('WebApiClient', () => {
         {
           locationId: 'loc-1',
           slackUserId: 'U12345',
-          substance: { serviceName: 'My Service', keyType: 'pat' },
+          credential: { serviceName: 'My Service', keyType: 'pat' },
         },
         'org-1',
       )
@@ -77,7 +77,7 @@ describe('WebApiClient', () => {
           body: expect.any(String),
         }),
       )
-      expect(result.substance.id).toBe('sub-1')
+      expect(result.credential.id).toBe('sub-1')
     })
   })
 

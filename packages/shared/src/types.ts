@@ -36,6 +36,6 @@ export type KeyType =
 
 export type EnrichmentSource = 'slack' | 'manual' | 'scanner'
 
-export type SubstanceStatus = 'active' | 'inactive' | 'revoked'
+export type CredentialStatus = 'active' | 'inactive' | 'revoked'
 
 export type ScanStatus = 'success' | 'partial' | 'failed'

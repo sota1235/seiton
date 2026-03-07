@@ -7,7 +7,7 @@
 | `/` | ルート | 未ログイン時はログイン画面へリダイレクト |
 | `/login` | ログイン | Google OAuth によるサインイン |
 | `/inbox` | インボックス | 未対応アイテムの一覧・処理 |
-| `/inventory` | インベントリ | 全 NHI の台帳（Location/Substance タブ切り替え） |
+| `/inventory` | インベントリ | 全 NHI の台帳（Location/Credential タブ切り替え） |
 | `/inventory/:nhiId` | アイデンティティ詳細 | 個別 NHI の詳細・履歴 |
 | `/teams` | チーム管理 | チームの作成・メンバー管理 |
 | `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
@@ -43,7 +43,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 
 | 種別 | トリガー | アイコン |
 | --- | --- | --- |
-| `unlinked` | スキャンで Location を検知したが Substance が未登録 | 🔗 未紐付け |
+| `unlinked` | スキャンで Location を検知したが Credential が未登録 | 🔗 未紐付け |
 | `risk` | ポリシー違反（過剰権限・長期未更新など）を検知 | ⚠️ リスク |
 | `rotation_due` | ローテーション期限切れ / 期限近接（7日前・当日・超過） | 🔄 ローテーション |
 | `audit` | 定期棚卸しの確認依頼 | 📋 棚卸し |
@@ -97,7 +97,7 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 ### 2.3 インベントリ（`/inventory`）
 
 **概要**
-全社の NHI を俯瞰・検索できる台帳。Location ビューと Substance ビューをタブで切り替え。
+全社の NHI を俯瞰・検索できる台帳。Location ビューと Credential ビューをタブで切り替え。
 
 #### Location ビュー（どこにあるか）
 
@@ -112,7 +112,7 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 | リスクレベル | Critical / High / Medium / Low / None |
 | 最終スキャン | 最後にスキャンで確認された日時 |
 
-#### Substance ビュー（何のキーか）
+#### Credential ビュー（何のキーか）
 
 キーの種類ごとにグルーピング。
 
@@ -136,7 +136,7 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 ### 2.4 アイデンティティ詳細（`/inventory/:nhiId`）
 
 **概要**
-1 件の NHI（Location + Substance のペア、または未紐付けの Location 単体）に関するすべての情報を集約した画面。
+1 件の NHI（Location + Credential のペア、または未紐付けの Location 単体）に関するすべての情報を集約した画面。
 
 **レイアウト**
 
@@ -147,7 +147,7 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 │ ⚠️ High Risk                         [対応済みにする]  │
 ├──────────────────┬────────────────────────────────────┤
 │ Location         │ repo-A / GitHub Actions             │
-│ Substance        │ Stripe API Key (sk_live_xxxx••••)   │
+│ Credential       │ Stripe API Key (sk_live_xxxx••••)   │
 │ 用途             │ 本番決済処理                         │
 │ オーナー         │ @payment-team                       │
 │ 機密性レベル     │ Critical                            │
@@ -213,7 +213,7 @@ type PolicyCondition = {
 | Owner権限禁止 | permission contains `roles/owner` | critical |
 | Admin権限禁止 | permission contains `admin` | high |
 | 90日以上ローテーション未実施 | days_since_rotation >= 90 | medium |
-| 未紐付け NHI | substance_linked = false | low |
+| 未紐付け NHI | credential_linked = false | low |
 
 **カスタムルール**
 - 条件フィールド: `permission` / `days_since_rotation` / `sensitivity_level` / `service_type`
@@ -332,8 +332,8 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | メソッド | パス | 概要 |
 | --- | --- | --- |
 | `GET` | `/api/inventory/locations` | Location 一覧（クエリ: integration/status/risk_level） |
-| `GET` | `/api/inventory/substances` | Substance 一覧（クエリ: service_type/risk_level） |
-| `GET` | `/api/inventory/:nhiId` | NHI 詳細（Location + Substance + リスク + 履歴） |
+| `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: service_type/risk_level） |
+| `GET` | `/api/inventory/:nhiId` | NHI 詳細（Location + Credential + リスク + 履歴） |
 | `PATCH` | `/api/inventory/:nhiId` | NHI メタデータ更新（用途・オーナー・機密性等） |
 | `GET` | `/api/inventory/:nhiId/history` | アクション履歴一覧 |
 
@@ -388,7 +388,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 {
   "locationId": "loc_xxx",
   "slackUserId": "U12345",
-  "substance": {
+  "credential": {
     "serviceName": "Stripe",
     "keyType": "API Key",
     "purpose": "本番決済処理",

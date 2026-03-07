@@ -18,7 +18,7 @@ import {
 const bodySchema = z.object({
   locationId: idSchema,
   slackUserId: slackUserIdSchema,
-  substance: z.object({
+  credential: z.object({
     serviceName: serviceNameSchema,
     keyType: keyTypeSchema,
     purpose: purposeSchema.optional(),
@@ -37,7 +37,7 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { locationId, slackUserId, substance } = parsed.data
+  const { locationId, slackUserId, credential } = parsed.data
 
   // slackUserId → users テーブルから users.id を検索
   const user = await db.query.users.findFirst({
@@ -48,7 +48,7 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
     const result = await performEnrichment({
       locationId,
       organizationId,
-      enrichment: substance,
+      enrichment: credential,
       enrichmentSource: 'slack',
       actorType: 'slack_user',
       actorId: user?.id ?? null,

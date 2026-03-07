@@ -137,8 +137,8 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 | `users` | ユーザー情報（Auth.js 連携） |
 | `integrations` | 外部サービスとの接続設定（GitHub・AWS・GCP 等） |
 | `identity_locations` | NHI の所在（Secret が存在する場所） |
-| `identity_substances` | NHI の実態（何のキーか、権限など） |
-| `nhi_links` | Location と Substance の紐付け |
+| `identity_credentials` | NHI の実態（何のキーか、権限など） |
+| `nhi_links` | Location と Credential の紐付け |
 | `risks` | 検知されたリスク情報 |
 | `inbox_items` | Inbox に表示する未対応タスク |
 | `policies` | 組織のガバナンスルール |

@@ -20,10 +20,10 @@ export type AuditHistorySectionProps = {
 }
 
 const ACTION_LABELS: Record<string, string> = {
-  [AUDIT_ACTIONS.SUBSTANCE_CREATE]: 'Substance を作成',
-  [AUDIT_ACTIONS.ENRICHMENT_CREATE]: 'Substance を登録',
-  [AUDIT_ACTIONS.SUBSTANCE_UPDATE]: 'Substance を更新',
-  [AUDIT_ACTIONS.SUBSTANCE_REVOKE]: 'Substance を無効化',
+  [AUDIT_ACTIONS.CREDENTIAL_CREATE]: 'Credential を作成',
+  [AUDIT_ACTIONS.ENRICHMENT_CREATE]: 'Credential を登録',
+  [AUDIT_ACTIONS.CREDENTIAL_UPDATE]: 'Credential を更新',
+  [AUDIT_ACTIONS.CREDENTIAL_REVOKE]: 'Credential を無効化',
   [AUDIT_ACTIONS.NHI_LINK_CREATE]: 'Location を紐付け',
   [AUDIT_ACTIONS.RISK_DETECT]: 'リスクを検出',
   [AUDIT_ACTIONS.RISK_RESOLVE]: 'リスクを解決',

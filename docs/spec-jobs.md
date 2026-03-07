@@ -87,13 +87,13 @@
 | トリガー | モード | 評価対象 |
 | --- | --- | --- |
 | Pub/Sub `nhi-detected` | イベント駆動 | メッセージに含まれる `locationId` に紐づく NHI |
-| Pub/Sub `enrichment-completed` | イベント駆動 | Enrichment で更新された NHI（Substance が追加されたため再評価） |
+| Pub/Sub `enrichment-completed` | イベント駆動 | Enrichment で更新された NHI（Credential が追加されたため再評価） |
 | Cloud Scheduler（毎日 3:00 JST） | 定期バッチ | 全テナントの全 NHI（ローテーション期限チェック用） |
 
 ### 3.3 評価ロジック
 
 ```
-1. 対象 NHI の Location + Substance + メタデータを取得
+1. 対象 NHI の Location + Credential + メタデータを取得
 2. organizations の policies（enabled=true のもの）を取得
 3. 各ポリシールールを評価:
    - condition.field に対応する NHI の属性値を取得
@@ -112,31 +112,31 @@
 Cloud Scheduler トリガー時は、**ポリシー評価とは独立して** 全 NHI のローテーション期限を確認し、`rotation_due` 型の Inbox アイテムを生成する。
 
 ```
-1. substance.rotation_period_days が設定されている全 Substance を取得
-2. 各 Substance に対して判定:
+1. credential.rotation_period_days が設定されている全 Credential を取得
+2. 各 Credential に対して判定:
    - days_until_due = (last_rotated_at + rotation_period_days) - today
    - days_until_due <= 0  → 期限超過: severity=high
    - days_until_due <= 7  → 期限近接: severity=medium
    - days_until_due > 7   → スキップ
-3. 該当する Substance に対して:
+3. 該当する Credential に対して:
    a. 既存の open/snoozed な rotation_due アイテムがあればスキップ（重複作成しない）
    b. なければ inbox_items に type=rotation_due で INSERT
    c. Pub/Sub `risk-flagged` を発行（slack-app が通知）
 ```
 
 **ローテーション周期の設定箇所**
-- NHI 単位: `identity_substances.rotation_period_days`（Identity Detail 画面でインライン編集）
+- NHI 単位: `identity_credentials.rotation_period_days`（Identity Detail 画面でインライン編集）
 - 組織デフォルト: ポリシーのベースラインルール `days_since_rotation >= 90` が fallback として機能
 
 ### 3.5 ポリシー条件フィールドと評価方法
 
 | field | 対象データ | 評価例 |
 | --- | --- | --- |
-| `permission` | substance.permissions（文字列） | `contains "roles/owner"` |
-| `days_since_rotation` | `today - substance.last_rotated_at` | `greater_than 90` |
-| `sensitivity_level` | substance.sensitivity_level | `equals "critical"` |
-| `substance_linked` | nhi_links の存在有無 | `equals false` |
-| `key_status` | substance.status（active/inactive） | `equals "inactive"` |
+| `permission` | credential.permissions（文字列） | `contains "roles/owner"` |
+| `days_since_rotation` | `today - credential.last_rotated_at` | `greater_than 90` |
+| `sensitivity_level` | credential.sensitivity_level | `equals "critical"` |
+| `credential_linked` | nhi_links の存在有無 | `equals false` |
+| `key_status` | credential.status（active/inactive） | `equals "inactive"` |
 
 ---
 

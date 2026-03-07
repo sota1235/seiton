@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
-import { identitySubstances } from '../schema/identity-substances'
+import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
-import { substanceAdmins } from '../schema/substance-admins'
+import { credentialAdmins } from '../schema/credential-admins'
 import { locationAdmins } from '../schema/location-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
@@ -18,16 +18,16 @@ export class AdminServiceError extends Error {
   }
 }
 
-export type AddSubstanceAdminParams = {
-  substanceId: string
+export type AddCredentialAdminParams = {
+  credentialId: string
   userId: string
   organizationId: string
   actorType: 'user' | 'system' | 'slack_user'
   actorId: string | null
 }
 
-export type RemoveSubstanceAdminParams = {
-  substanceId: string
+export type RemoveCredentialAdminParams = {
+  credentialId: string
   userId: string
   organizationId: string
   actorType: 'user' | 'system' | 'slack_user'
@@ -50,24 +50,24 @@ export type RemoveLocationAdminParams = {
   actorId: string | null
 }
 
-export async function addSubstanceAdmin(params: AddSubstanceAdminParams) {
-  const { substanceId, userId, organizationId, actorType, actorId } = params
+export async function addCredentialAdmin(params: AddCredentialAdminParams) {
+  const { credentialId, userId, organizationId, actorType, actorId } = params
 
-  const substance = await db.query.identitySubstances.findFirst({
+  const credential = await db.query.identityCredentials.findFirst({
     where: and(
-      eq(identitySubstances.id, substanceId),
-      eq(identitySubstances.organizationId, organizationId),
+      eq(identityCredentials.id, credentialId),
+      eq(identityCredentials.organizationId, organizationId),
     ),
   })
 
-  if (!substance) {
-    throw new AdminServiceError('Substance が見つかりません', 'NOT_FOUND')
+  if (!credential) {
+    throw new AdminServiceError('Credential が見つかりません', 'NOT_FOUND')
   }
 
-  const existing = await db.query.substanceAdmins.findFirst({
+  const existing = await db.query.credentialAdmins.findFirst({
     where: and(
-      eq(substanceAdmins.substanceId, substanceId),
-      eq(substanceAdmins.userId, userId),
+      eq(credentialAdmins.credentialId, credentialId),
+      eq(credentialAdmins.userId, userId),
     ),
   })
 
@@ -77,10 +77,10 @@ export async function addSubstanceAdmin(params: AddSubstanceAdminParams) {
 
   const adminId = createId()
   const [newAdmin] = await db
-    .insert(substanceAdmins)
+    .insert(credentialAdmins)
     .values({
       id: adminId,
-      substanceId,
+      credentialId,
       userId,
     })
     .returning()
@@ -89,33 +89,33 @@ export async function addSubstanceAdmin(params: AddSubstanceAdminParams) {
     organizationId,
     actorType,
     actorId,
-    action: AUDIT_ACTIONS.SUBSTANCE_ADMIN_ADD,
-    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
-    resourceId: substanceId,
+    action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
+    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+    resourceId: credentialId,
     after: { userId },
   })
 
   return newAdmin!
 }
 
-export async function removeSubstanceAdmin(params: RemoveSubstanceAdminParams) {
-  const { substanceId, userId, organizationId, actorType, actorId } = params
+export async function removeCredentialAdmin(params: RemoveCredentialAdminParams) {
+  const { credentialId, userId, organizationId, actorType, actorId } = params
 
-  const substance = await db.query.identitySubstances.findFirst({
+  const credential = await db.query.identityCredentials.findFirst({
     where: and(
-      eq(identitySubstances.id, substanceId),
-      eq(identitySubstances.organizationId, organizationId),
+      eq(identityCredentials.id, credentialId),
+      eq(identityCredentials.organizationId, organizationId),
     ),
   })
 
-  if (!substance) {
-    throw new AdminServiceError('Substance が見つかりません', 'NOT_FOUND')
+  if (!credential) {
+    throw new AdminServiceError('Credential が見つかりません', 'NOT_FOUND')
   }
 
-  const existing = await db.query.substanceAdmins.findFirst({
+  const existing = await db.query.credentialAdmins.findFirst({
     where: and(
-      eq(substanceAdmins.substanceId, substanceId),
-      eq(substanceAdmins.userId, userId),
+      eq(credentialAdmins.credentialId, credentialId),
+      eq(credentialAdmins.userId, userId),
     ),
   })
 
@@ -124,11 +124,11 @@ export async function removeSubstanceAdmin(params: RemoveSubstanceAdminParams) {
   }
 
   await db
-    .delete(substanceAdmins)
+    .delete(credentialAdmins)
     .where(
       and(
-        eq(substanceAdmins.substanceId, substanceId),
-        eq(substanceAdmins.userId, userId),
+        eq(credentialAdmins.credentialId, credentialId),
+        eq(credentialAdmins.userId, userId),
       ),
     )
 
@@ -136,9 +136,9 @@ export async function removeSubstanceAdmin(params: RemoveSubstanceAdminParams) {
     organizationId,
     actorType,
     actorId,
-    action: AUDIT_ACTIONS.SUBSTANCE_ADMIN_REMOVE,
-    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
-    resourceId: substanceId,
+    action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_REMOVE,
+    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+    resourceId: credentialId,
     before: { userId },
   })
 }

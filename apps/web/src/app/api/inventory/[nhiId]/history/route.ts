@@ -41,11 +41,11 @@ export const GET = withAuth(async (req, ctx, { organizationId }) => {
     return NextResponse.json({ error: 'Not Found' }, { status: 404 })
   }
 
-  // 紐付く substanceId を取得
+  // 紐付く credentialId を取得
   const links = await db.query.nhiLinks.findMany({
     where: eq(nhiLinks.locationId, nhiId),
   })
-  const substanceIds = links.map((l) => l.substanceId)
+  const credentialIds = links.map((l) => l.credentialId)
 
   // OR句を避けるため、リソースタイプごとに個別クエリを実行して結合する
   const baseWhere = eq(auditLogs.organizationId, organizationId)
@@ -62,14 +62,14 @@ export const GET = withAuth(async (req, ctx, { organizationId }) => {
     }),
   ]
 
-  // 紐付く Substance の監査ログ
-  if (substanceIds.length > 0) {
+  // 紐付く Credential の監査ログ
+  if (credentialIds.length > 0) {
     queries.push(
       db.query.auditLogs.findMany({
         where: and(
           baseWhere,
-          eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_SUBSTANCE),
-          inArray(auditLogs.resourceId, substanceIds),
+          eq(auditLogs.resourceType, RESOURCE_TYPES.IDENTITY_CREDENTIAL),
+          inArray(auditLogs.resourceId, credentialIds),
         ),
         orderBy: [desc(auditLogs.createdAt)],
       }),

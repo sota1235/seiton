@@ -75,7 +75,7 @@ describe('GET /api/inventory/locations', () => {
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub App' },
-        nhiLinks: [{ substance: { serviceName: 'Deploy Key' } }],
+        nhiLinks: [{ credential: { serviceName: 'Deploy Key' } }],
       },
       {
         id: 'loc-2',
@@ -96,9 +96,9 @@ describe('GET /api/inventory/locations', () => {
     const body = await res.json()
     expect(body.items).toHaveLength(2)
     expect(body.items[0].isLinked).toBe(true)
-    expect(body.items[0].substanceName).toBe('Deploy Key')
+    expect(body.items[0].credentialName).toBe('Deploy Key')
     expect(body.items[1].isLinked).toBe(false)
-    expect(body.items[1].substanceName).toBe(null)
+    expect(body.items[1].credentialName).toBe(null)
   })
 
   it('linkStatus=linked でフィルタできる', async () => {
@@ -112,7 +112,7 @@ describe('GET /api/inventory/locations', () => {
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub' },
-        nhiLinks: [{ substance: { serviceName: 'Key' } }],
+        nhiLinks: [{ credential: { serviceName: 'Key' } }],
       },
       {
         id: 'loc-2',
@@ -148,7 +148,7 @@ describe('GET /api/inventory/locations', () => {
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub' },
-        nhiLinks: [{ substance: { serviceName: 'Key' } }],
+        nhiLinks: [{ credential: { serviceName: 'Key' } }],
       },
       {
         id: 'loc-2',

@@ -24,7 +24,7 @@ APIキーやサービスアカウントといった **Non-Human Identity (NHI)**
 * **どこにあるか:** SaaSの設定画面、Google Cloud Secret Manager、GitHub Actions Secretなど。
 * **識別子:** Secret名、環境変数名、ARNなど。
 
-### 3.2 Identity Substance (実態・中身)
+### 3.2 Identity Credential (実態・中身)
 
 * **何であるか:** StripeのAPI Key、AWSのIAMユーザー等。
 * **権限:** 付与されているロール、パーミッション、スコープ。

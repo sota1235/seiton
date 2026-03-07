@@ -12,7 +12,7 @@ export type LocationItem = {
   path: string
   integrationName: string | null
   isLinked: boolean
-  substanceName: string | null
+  credentialName: string | null
   lastSeenAt: string
   firstDetectedAt: string
 }
