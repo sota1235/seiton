@@ -62,14 +62,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return true
     },
     async jwt({ token, user }) {
-      // user is only populated on first sign-in
       if (user?.email) {
+        // 初回サインイン時: メールアドレスでDBからユーザー情報を取得
         const dbUser = await db.query.users.findFirst({
           where: eq(users.email, user.email),
         })
         if (dbUser) {
           token.userId = dbUser.id
           token.organizationId = dbUser.organizationId
+          token.role = dbUser.role
+        }
+      } else if (token.userId) {
+        // トークン更新時: DBから最新のロールを反映
+        const dbUser = await db.query.users.findFirst({
+          where: eq(users.id, token.userId as string),
+        })
+        if (dbUser) {
           token.role = dbUser.role
         }
       }
