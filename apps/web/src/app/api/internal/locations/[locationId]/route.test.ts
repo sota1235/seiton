@@ -89,7 +89,7 @@ describe('GET /api/internal/locations/:locationId', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.location.identifier).toBe('ghp_****abcd')
-    expect(body.substance).toBe(null)
+    expect(body.credential).toBe(null)
     expect(body.unlinkedLocations).toHaveLength(1)
     expect(body.unlinkedLocations[0].id).toBe('loc-2')
   })

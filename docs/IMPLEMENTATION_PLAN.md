@@ -47,7 +47,7 @@
   - [ ] `users.ts`
   - [ ] `integrations.ts`
   - [ ] `identity-locations.ts`
-  - [ ] `identity-substances.ts`
+  - [ ] `identity-credentials.ts`
   - [ ] `nhi-links.ts`
   - [ ] `risks.ts`
   - [ ] `inbox-items.ts`
@@ -203,28 +203,28 @@ GitHub App を接続し、スキャンを実行すると GitHub Actions Secrets 
 ## Phase 4: インベントリ・アイデンティティ詳細
 
 ### 目的
-全 NHI の一覧が見られ、詳細画面から手動で Substance を登録できる（Slack なしでも Enrichment が完結する）。
+全 NHI の一覧が見られ、詳細画面から手動で Credential を登録できる（Slack なしでも Enrichment が完結する）。
 
 ### タスク
 
 #### インベントリ API
 - [ ] `GET /api/inventory/locations` を実装（フィルタ・ソート対応）
-- [ ] `GET /api/inventory/substances` を実装
-- [ ] `GET /api/inventory/:nhiId` を実装（Location + Substance + リスク + 履歴）
+- [ ] `GET /api/inventory/credentials` を実装
+- [ ] `GET /api/inventory/:nhiId` を実装（Location + Credential + リスク + 履歴）
 - [ ] `PATCH /api/inventory/:nhiId` を実装（メタデータ更新）
 - [ ] `GET /api/inventory/:nhiId/history` を実装
 
 #### /inventory 画面（Location タブ）
-- [ ] Location タブ・Substance タブのレイアウトを作成
+- [ ] Location タブ・Credential タブのレイアウトを作成
 - [ ] Location 一覧テーブルを実装（カラム: Secret 名 / インテグレーション / パス / 紐付け状態 / リスク / 最終スキャン）
 - [ ] フリーワード検索・フィルタ・ソートを実装
 
-#### /inventory 画面（Substance タブ）
-- [ ] Substance 一覧テーブルを実装（カラム: サービス名 / 種別 / 設置場所数 / オーナー / 最終ローテーション / リスク）
+#### /inventory 画面（Credential タブ）
+- [ ] Credential 一覧テーブルを実装（カラム: サービス名 / 種別 / 設置場所数 / オーナー / 最終ローテーション / リスク）
 
 #### /inventory/:nhiId（アイデンティティ詳細）
 - [ ] Location 情報セクションを実装
-- [ ] Substance 情報セクション（未紐付けの場合は「登録する」フォームを表示）を実装
+- [ ] Credential 情報セクション（未紐付けの場合は「登録する」フォームを表示）を実装
 - [ ] 手動 Enrichment フォームを実装
   - サービス名・キー種別・用途・権限・オーナー・機密性レベル・ローテーション周期
   - 送信 → `PATCH /api/inventory/:nhiId`
@@ -237,9 +237,9 @@ GitHub App を接続し、スキャンを実行すると GitHub Actions Secrets 
 - [ ] NHI メタデータ更新時に `audit_logs` へ記録するユーティリティを実装
 
 ### ✅ フェーズ完了の確認
-- `/inventory` で Location/Substance タブが切り替わり、一覧が表示される
+- `/inventory` で Location/Credential タブが切り替わり、一覧が表示される
 - `/inventory/:nhiId` で詳細情報が確認できる
-- 手動 Enrichment フォームで Substance を登録すると `nhi_links` が作成され、Inbox の `unlinked` アイテムが `resolved` になる
+- 手動 Enrichment フォームで Credential を登録すると `nhi_links` が作成され、Inbox の `unlinked` アイテムが `resolved` になる
 
 ---
 
@@ -265,7 +265,7 @@ Slack DM 経由で Enrichment が完了できる。未紐付け NHI の Inbox �
 #### web Internal API の追加
 - [x] `GET /api/internal/locations/:locationId` を実装
 - [x] `POST /api/internal/enrichment` を実装
-  - Substance 作成
+  - Credential 作成
   - 同一 identifier の未紐付け Location を全検索
   - `nhi_links` に一括 INSERT
   - Inbox `unlinked` アイテムを `resolved` に更新
@@ -300,7 +300,7 @@ Slack DM 経由で Enrichment が完了できる。未紐付け NHI の Inbox �
 
 ### ✅ フェーズ完了の確認
 - Inbox の「Slack で確認を送る」を押すと対象ユーザーに DM が届く
-- DM の「入力して回答する」からモーダルを開いて送信すると Substance が登録される
+- DM の「入力して回答する」からモーダルを開いて送信すると Credential が登録される
 - 複数 Location がある場合、チェックした Location すべてに紐付けられる
 - Enrichment 完了後、Inbox の `unlinked` アイテムが `resolved` になる
 
@@ -398,7 +398,7 @@ NHI ごとにローテーション期限を設定でき、期限切れ・近接�
 
 #### risk-assessment-job の定期バッチ拡張
 - [ ] Cloud Scheduler トリガー（ローカルは cron 相当の手動実行）を追加
-- [ ] 全 Substance のローテーション期限チェックロジックを実装（`spec-jobs.md §3.4` 準拠）
+- [ ] 全 Credential のローテーション期限チェックロジックを実装（`spec-jobs.md §3.4` 準拠）
 - [ ] `rotation_due` 型の Inbox アイテム生成を実装（重複作成防止）
 - [ ] `risk-flagged` Pub/Sub を発行
 
@@ -409,7 +409,7 @@ NHI ごとにローテーション期限を設定でき、期限切れ・近接�
 - [ ] Inbox の `rotation_due` アイテムの「ローテーション済みにする」「スヌーズ」を実装
 
 ### ✅ フェーズ完了の確認
-- `rotation_period_days` を設定した Substance に対してバッチを実行すると、期限切れの場合 `rotation_due` Inbox アイテムが作成される
+- `rotation_period_days` を設定した Credential に対してバッチを実行すると、期限切れの場合 `rotation_due` Inbox アイテムが作成される
 - 「ローテーション済みにする」を押すと `last_rotated_at` が更新されアイテムが resolved になる
 
 ---

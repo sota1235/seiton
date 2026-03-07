@@ -1,0 +1,156 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { type NextRequest } from 'next/server'
+
+const mocks = vi.hoisted(() => ({
+  auth: vi.fn(),
+  findMany: vi.fn(),
+  createCredential: vi.fn(),
+}))
+
+vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
+vi.mock('@seiton/db', () => ({
+  db: {
+    query: {
+      identityCredentials: { findMany: mocks.findMany },
+      organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
+      users: { findFirst: vi.fn().mockResolvedValue({ role: 'admin' }) },
+    },
+  },
+  organizations: { id: 'id' },
+  users: { id: 'id' },
+  identityCredentials: {
+    organizationId: 'organizationId',
+    serviceName: 'serviceName',
+    createdAt: 'createdAt',
+    status: 'status',
+  },
+  createCredential: mocks.createCredential,
+  CredentialServiceError: class extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+    }
+  },
+}))
+
+import { GET, POST } from './route'
+
+const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1' } }
+
+function makeRequest(url: string, options?: RequestInit): NextRequest {
+  return new Request(url, options) as unknown as NextRequest
+}
+
+const mockCtx = { params: Promise.resolve({}) }
+
+describe('GET /api/inventory/credentials', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.auth.mockResolvedValue(AUTHED_SESSION)
+    mocks.findMany.mockResolvedValue([])
+  })
+
+  it('セッションがない場合 401 を返す', async () => {
+    mocks.auth.mockResolvedValue(null)
+
+    const res = await GET(makeRequest('http://localhost/api/inventory/credentials'), mockCtx)
+
+    expect(res.status).toBe(401)
+  })
+
+  it('空の一覧を返す', async () => {
+    mocks.findMany.mockResolvedValue([])
+
+    const res = await GET(makeRequest('http://localhost/api/inventory/credentials'), mockCtx)
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body).toEqual({ items: [] })
+  })
+
+  it('Credential 一覧を設置場所数付きで返す', async () => {
+    mocks.findMany.mockResolvedValue([
+      {
+        id: 'cred-1',
+        serviceName: 'Deploy Bot',
+        keyType: 'pat',
+        purpose: 'CI/CD',
+        ownerTeamId: 'team-1',
+        sensitivityLevel: 'high',
+        lastRotatedAt: '2024-01-01T00:00:00Z',
+        rotationPeriodDays: 90,
+        status: 'active',
+        createdAt: '2024-01-01T00:00:00Z',
+        nhiLinks: [{}, {}],
+        ownerTeam: { name: 'Platform' },
+      },
+    ])
+
+    const res = await GET(makeRequest('http://localhost/api/inventory/credentials'), mockCtx)
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.items).toHaveLength(1)
+    expect(body.items[0].locationCount).toBe(2)
+  })
+
+  it('status=all で全件取得する', async () => {
+    mocks.findMany.mockResolvedValue([])
+
+    const res = await GET(
+      makeRequest('http://localhost/api/inventory/credentials?status=all'),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(200)
+  })
+})
+
+describe('POST /api/inventory/credentials', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.auth.mockResolvedValue(AUTHED_SESSION)
+  })
+
+  it('バリデーションエラーで 400 を返す', async () => {
+    const res = await POST(
+      makeRequest('http://localhost/api/inventory/credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keyType: 'pat' }), // serviceName 欠落
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(400)
+  })
+
+  it('Credential を作成して 201 を返す', async () => {
+    mocks.createCredential.mockResolvedValue({
+      id: 'cred-new',
+      serviceName: 'New Service',
+      keyType: 'api_key',
+    })
+
+    const res = await POST(
+      makeRequest('http://localhost/api/inventory/credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ serviceName: 'New Service', keyType: 'api_key' }),
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(201)
+    const body = await res.json()
+    expect(body.credential.serviceName).toBe('New Service')
+    expect(mocks.createCredential).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        serviceName: 'New Service',
+        keyType: 'api_key',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    )
+  })
+})

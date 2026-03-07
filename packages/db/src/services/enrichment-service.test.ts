@@ -22,9 +22,9 @@ vi.mock('../index', () => ({
 }))
 
 vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
-vi.mock('../schema/identity-substances', () => ({ identitySubstances: {} }))
+vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
 vi.mock('../schema/nhi-links', () => ({ nhiLinks: {} }))
-vi.mock('../schema/substance-admins', () => ({ substanceAdmins: {} }))
+vi.mock('../schema/credential-admins', () => ({ credentialAdmins: {} }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
@@ -69,14 +69,14 @@ describe('performEnrichment', () => {
     mocks.findFirst.mockResolvedValue({
       id: 'loc-1',
       identifier: 'ghp_****abcd',
-      nhiLinks: [{ substanceId: 'sub-1' }],
+      nhiLinks: [{ credentialId: 'sub-1' }],
     })
 
     await expect(performEnrichment(baseParams)).rejects.toThrow(EnrichmentError)
     await expect(performEnrichment(baseParams)).rejects.toMatchObject({ code: 'ALREADY_LINKED' })
   })
 
-  it('Substance を作成し、同一 identifier の未リンク Location をリンクする', async () => {
+  it('Credential を作成し、同一 identifier の未リンク Location をリンクする', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'loc-1',
       identifier: 'ghp_****abcd',
@@ -90,10 +90,10 @@ describe('performEnrichment', () => {
 
     const result = await performEnrichment(baseParams)
 
-    expect(result.substance.id).toBe('generated-id')
-    expect(result.substance.serviceName).toBe('My Service')
+    expect(result.credential.id).toBe('generated-id')
+    expect(result.credential.serviceName).toBe('My Service')
     expect(result.linkedLocationCount).toBe(2)
-    // insert: 1 (substance) + 2 (nhiLinks for loc-1 and loc-2)
+    // insert: 1 (credential) + 2 (nhiLinks for loc-1 and loc-2)
     expect(mocks.insert).toHaveBeenCalledTimes(3)
   })
 
@@ -129,19 +129,19 @@ describe('performEnrichment', () => {
       adminUserIds: ['admin-1', 'admin-2'],
     })
 
-    // insert: 1 (substance) + 1 (nhiLink) + 2 (substanceAdmins)
+    // insert: 1 (credential) + 1 (nhiLink) + 2 (credentialAdmins)
     expect(mocks.insert).toHaveBeenCalledTimes(4)
     // 管理者追加の audit log も記録される
     expect(mocks.createAuditLog).toHaveBeenCalledTimes(3) // 1 (enrichment) + 2 (admin adds)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: AUDIT_ACTIONS.SUBSTANCE_ADMIN_ADD,
+        action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
         after: { userId: 'admin-1' },
       }),
     )
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: AUDIT_ACTIONS.SUBSTANCE_ADMIN_ADD,
+        action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
         after: { userId: 'admin-2' },
       }),
     )
@@ -163,7 +163,7 @@ describe('performEnrichment', () => {
       adminUserIds: [],
     })
 
-    // insert: 1 (substance) + 1 (nhiLink)
+    // insert: 1 (credential) + 1 (nhiLink)
     expect(mocks.insert).toHaveBeenCalledTimes(2)
     // audit log: 1 (enrichment のみ)
     expect(mocks.createAuditLog).toHaveBeenCalledTimes(1)
@@ -188,7 +188,7 @@ describe('performEnrichment', () => {
         actorType: 'user',
         actorId: 'user-1',
         action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
-        resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
+        resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: 'generated-id',
       }),
     )

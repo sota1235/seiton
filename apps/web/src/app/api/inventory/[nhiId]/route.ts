@@ -4,7 +4,7 @@ import { z } from 'zod'
 import {
   db,
   identityLocations,
-  identitySubstances,
+  identityCredentials,
   nhiLinks,
   createAuditLog,
   performEnrichment,
@@ -71,7 +71,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       integration: true,
       nhiLinks: {
         with: {
-          substance: {
+          credential: {
             with: {
               ownerTeam: true,
             },
@@ -90,7 +90,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     return NextResponse.json({ error: 'Not Found' }, { status: 404 })
   }
 
-  const substance = location.nhiLinks[0]?.substance ?? null
+  const credential = location.nhiLinks[0]?.credential ?? null
 
   let relatedLocations: Array<{
     id: string
@@ -99,9 +99,9 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     path: string
     lastSeenAt: Date
   }> = []
-  if (substance) {
+  if (credential) {
     const links = await db.query.nhiLinks.findMany({
-      where: eq(nhiLinks.substanceId, substance.id),
+      where: eq(nhiLinks.credentialId, credential.id),
       with: {
         location: true,
       },
@@ -130,22 +130,22 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       lastSeenAt: location.lastSeenAt,
       integrationName: location.integration?.displayName ?? null,
     },
-    substance: substance
+    credential: credential
       ? {
-          id: substance.id,
-          serviceName: substance.serviceName,
-          keyType: substance.keyType,
-          purpose: substance.purpose,
-          permissions: substance.permissions,
-          sensitivityLevel: substance.sensitivityLevel,
-          ownerTeamName: substance.ownerTeam?.name ?? null,
-          ownerTeamId: substance.ownerTeamId,
-          identifierHint: substance.identifierHint,
-          lastRotatedAt: substance.lastRotatedAt,
-          rotationPeriodDays: substance.rotationPeriodDays,
-          status: substance.status,
-          enrichedAt: substance.enrichedAt,
-          enrichmentSource: substance.enrichmentSource,
+          id: credential.id,
+          serviceName: credential.serviceName,
+          keyType: credential.keyType,
+          purpose: credential.purpose,
+          permissions: credential.permissions,
+          sensitivityLevel: credential.sensitivityLevel,
+          ownerTeamName: credential.ownerTeam?.name ?? null,
+          ownerTeamId: credential.ownerTeamId,
+          identifierHint: credential.identifierHint,
+          lastRotatedAt: credential.lastRotatedAt,
+          rotationPeriodDays: credential.rotationPeriodDays,
+          status: credential.status,
+          enrichedAt: credential.enrichedAt,
+          enrichmentSource: credential.enrichmentSource,
         }
       : null,
     admins: location.admins.map((admin) => ({
@@ -204,7 +204,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
       })
 
       return NextResponse.json({
-        substance: result.substance,
+        credential: result.credential,
         linkedCount: result.linkedLocationCount,
       })
     } catch (err) {
@@ -223,28 +223,28 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
   const existingLink = location.nhiLinks[0]
   if (!existingLink) {
     return NextResponse.json(
-      { error: 'Substance が紐付けられていません。先に Enrichment を行ってください' },
+      { error: 'Credential が紐付けられていません。先に Enrichment を行ってください' },
       { status: 400 },
     )
   }
 
-  const existingSubstance = await db.query.identitySubstances.findFirst({
-    where: eq(identitySubstances.id, existingLink.substanceId),
+  const existingCredential = await db.query.identityCredentials.findFirst({
+    where: eq(identityCredentials.id, existingLink.credentialId),
   })
 
-  if (!existingSubstance) {
-    return NextResponse.json({ error: 'Substance が見つかりません' }, { status: 404 })
+  if (!existingCredential) {
+    return NextResponse.json({ error: 'Credential が見つかりません' }, { status: 404 })
   }
 
   const before: Record<string, unknown> = {}
   const after: Record<string, unknown> = {}
-  const updates: Partial<typeof identitySubstances.$inferInsert> = {
+  const updates: Partial<typeof identityCredentials.$inferInsert> = {
     updatedAt: new Date(),
   }
 
   for (const [key, value] of Object.entries(metadata)) {
     if (value !== undefined) {
-      const existingValue = existingSubstance[key as keyof typeof existingSubstance]
+      const existingValue = existingCredential[key as keyof typeof existingCredential]
       before[key] = existingValue
       after[key] = value
       ;(updates as Record<string, unknown>)[key] = value
@@ -252,21 +252,21 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
   }
 
   const [updated] = await db
-    .update(identitySubstances)
+    .update(identityCredentials)
     .set(updates)
-    .where(eq(identitySubstances.id, existingSubstance.id))
+    .where(eq(identityCredentials.id, existingCredential.id))
     .returning()
 
   await createAuditLog({
     organizationId,
     actorType: 'user',
     actorId: userId,
-    action: AUDIT_ACTIONS.SUBSTANCE_UPDATE,
-    resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
-    resourceId: existingSubstance.id,
+    action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+    resourceId: existingCredential.id,
     before,
     after,
   })
 
-  return NextResponse.json({ substance: updated })
+  return NextResponse.json({ credential: updated })
 })

@@ -17,8 +17,8 @@ export { RESOURCE_TYPES, AUDIT_ACTIONS } from './audit-log-constants'
 export type { ResourceType, AuditAction } from './audit-log-constants'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
-export { createSubstance, updateSubstance, revokeSubstance, linkLocationToSubstance, unlinkLocationFromSubstance, createManualLocation, SubstanceServiceError } from './services/substance-service'
-export type { CreateSubstanceParams, UpdateSubstanceParams, RevokeSubstanceParams, LinkLocationToSubstanceParams, UnlinkLocationFromSubstanceParams, CreateManualLocationParams } from './services/substance-service'
+export { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, CredentialServiceError } from './services/credential-service'
+export type { CreateCredentialParams, UpdateCredentialParams, RevokeCredentialParams, LinkLocationToCredentialParams, UnlinkLocationFromCredentialParams, CreateManualLocationParams } from './services/credential-service'
 export {
   createTeam,
   updateTeam,
@@ -35,15 +35,15 @@ export type {
   RemoveTeamMemberParams,
 } from './services/team-service'
 export {
-  addSubstanceAdmin,
-  removeSubstanceAdmin,
+  addCredentialAdmin,
+  removeCredentialAdmin,
   addLocationAdmin,
   removeLocationAdmin,
   AdminServiceError,
 } from './services/admin-service'
 export type {
-  AddSubstanceAdminParams,
-  RemoveSubstanceAdminParams,
+  AddCredentialAdminParams,
+  RemoveCredentialAdminParams,
   AddLocationAdminParams,
   RemoveLocationAdminParams,
 } from './services/admin-service'

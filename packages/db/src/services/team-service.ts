@@ -3,7 +3,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { teams } from '../schema/teams'
 import { teamMembers } from '../schema/team-members'
-import { identitySubstances } from '../schema/identity-substances'
+import { identityCredentials } from '../schema/identity-credentials'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
@@ -176,11 +176,11 @@ export async function deleteTeam(params: DeleteTeamParams) {
   }
 
   await db.transaction(async (tx) => {
-    // Clear ownerTeamId on substances that reference this team
+    // Clear ownerTeamId on credentials that reference this team
     await tx
-      .update(identitySubstances)
+      .update(identityCredentials)
       .set({ ownerTeamId: null, updatedAt: new Date() })
-      .where(eq(identitySubstances.ownerTeamId, teamId))
+      .where(eq(identityCredentials.ownerTeamId, teamId))
 
     // Remove all team members
     await tx

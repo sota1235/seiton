@@ -31,7 +31,7 @@ export const RotationDue: Story = {
   args: {
     task: {
       taskType: 'rotation_due',
-      substanceId: 'sub-1',
+      credentialId: 'sub-1',
       serviceName: 'CI/CD Pipeline Token',
       keyType: 'pat',
       lastRotatedAt: new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString(),
@@ -45,7 +45,7 @@ export const RotationDueNeverRotated: Story = {
   args: {
     task: {
       taskType: 'rotation_due',
-      substanceId: 'sub-2',
+      credentialId: 'sub-2',
       serviceName: 'Database Admin Key',
       keyType: 'api_key',
       lastRotatedAt: null,

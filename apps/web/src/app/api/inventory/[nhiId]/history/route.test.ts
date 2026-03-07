@@ -7,14 +7,14 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   findMany: vi.fn(),
   RESOURCE_TYPES: {
-    IDENTITY_SUBSTANCE: 'identity_substance',
+    IDENTITY_CREDENTIAL: 'identity_credential',
     IDENTITY_LOCATION: 'identity_location',
     NHI_LINK: 'nhi_link',
   } as const,
   AUDIT_ACTIONS: {
-    SUBSTANCE_CREATE: 'substance.create',
-    SUBSTANCE_UPDATE: 'substance.update',
-    SUBSTANCE_REVOKE: 'substance.revoke',
+    CREDENTIAL_CREATE: 'credential.create',
+    CREDENTIAL_UPDATE: 'credential.update',
+    CREDENTIAL_REVOKE: 'credential.revoke',
     ENRICHMENT_CREATE: 'enrichment.create',
     NHI_LINK_CREATE: 'nhi_link.create',
     RISK_DETECT: 'risk.detect',
@@ -81,17 +81,17 @@ describe('GET /api/inventory/:nhiId/history', () => {
 
   it('履歴一覧を返す', async () => {
     mocks.findFirst.mockResolvedValue({ id: 'loc-1' })
-    // nhiLinks.findMany → substanceIds
+    // nhiLinks.findMany → credentialIds
     // auditLogs.findMany (location logs) → []
-    // auditLogs.findMany (substance logs) → [log]
+    // auditLogs.findMany (credential logs) → [log]
     mocks.findMany
-      .mockResolvedValueOnce([{ substanceId: 'sub-1' }])
+      .mockResolvedValueOnce([{ credentialId: 'sub-1' }])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
         {
           id: 'log-1',
           action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
-          resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
+          resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
           resourceId: 'sub-1',
           createdAt: '2024-01-01T00:00:00Z',
         },

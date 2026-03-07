@@ -2,9 +2,9 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { identityLocations } from '../schema/identity-locations'
-import { identitySubstances } from '../schema/identity-substances'
+import { identityCredentials } from '../schema/identity-credentials'
 import { nhiLinks } from '../schema/nhi-links'
-import { substanceAdmins } from '../schema/substance-admins'
+import { credentialAdmins } from '../schema/credential-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
@@ -28,7 +28,7 @@ export type EnrichmentParams = {
 }
 
 export type EnrichmentResult = {
-  substance: { id: string; serviceName: string }
+  credential: { id: string; serviceName: string }
   linkedLocationCount: number
 }
 
@@ -50,7 +50,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
   }
 
   if (location.nhiLinks.length > 0) {
-    throw new EnrichmentError('この Location は既に Substance に紐付けられています', 'ALREADY_LINKED')
+    throw new EnrichmentError('この Location は既に Credential に紐付けられています', 'ALREADY_LINKED')
   }
 
   // 同一 identifier の未リンク Location を検索
@@ -69,15 +69,15 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
     (loc) => loc.nhiLinks.length === 0,
   )
 
-  // Substance 作成・リンク・管理者追加をトランザクションで実行
+  // Credential 作成・リンク・管理者追加をトランザクションで実行
   return db.transaction(async (tx) => {
     const now = new Date()
-    const substanceId = createId()
+    const credentialId = createId()
 
-    const [newSubstance] = await tx
-      .insert(identitySubstances)
+    const [newCredential] = await tx
+      .insert(identityCredentials)
       .values({
-        id: substanceId,
+        id: credentialId,
         organizationId,
         serviceName: enrichment.serviceName,
         keyType: enrichment.keyType,
@@ -97,16 +97,16 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       await tx.insert(nhiLinks).values({
         id: createId(),
         locationId: loc.id,
-        substanceId,
+        credentialId,
       })
     }
 
     // 管理者を追加
     if (adminUserIds && adminUserIds.length > 0) {
       for (const adminUserId of adminUserIds) {
-        await tx.insert(substanceAdmins).values({
+        await tx.insert(credentialAdmins).values({
           id: createId(),
-          substanceId,
+          credentialId,
           userId: adminUserId,
         })
       }
@@ -118,8 +118,8 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       actorType,
       actorId,
       action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
-      resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
-      resourceId: substanceId,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: credentialId,
       after: {
         serviceName: enrichment.serviceName,
         keyType: enrichment.keyType,
@@ -134,16 +134,16 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
           organizationId,
           actorType,
           actorId,
-          action: AUDIT_ACTIONS.SUBSTANCE_ADMIN_ADD,
-          resourceType: RESOURCE_TYPES.IDENTITY_SUBSTANCE,
-          resourceId: substanceId,
+          action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
+          resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+          resourceId: credentialId,
           after: { userId: adminUserId },
         })
       }
     }
 
     return {
-      substance: { id: newSubstance!.id, serviceName: newSubstance!.serviceName },
+      credential: { id: newCredential!.id, serviceName: newCredential!.serviceName },
       linkedLocationCount: unlinkedLocations.length,
     }
   })

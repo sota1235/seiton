@@ -15,7 +15,7 @@ type UnlinkedTask = {
 
 type RotationDueTask = {
   taskType: 'rotation_due'
-  substanceId: string
+  credentialId: string
   serviceName: string
   keyType: string
   lastRotatedAt: string | null
@@ -84,7 +84,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
 
   return (
     <Link
-      href={`/inventory/substances/${task.substanceId}`}
+      href={`/inventory/credentials/${task.credentialId}`}
       className="block rounded-lg border p-4 hover:bg-gray-50 transition-colors"
     >
       <div className="flex items-start justify-between gap-2">

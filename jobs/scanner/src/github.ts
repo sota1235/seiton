@@ -3,7 +3,7 @@ import { Octokit } from '@octokit/core'
 import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identitySubstances, nhiLinks, integrations } from '@seiton/db'
+import { db, identityLocations, identityCredentials, nhiLinks, integrations } from '@seiton/db'
 import { getGitHubConfig } from '@seiton/shared'
 import {
   type DiscoveredSecret,
@@ -200,7 +200,7 @@ export async function scanGitHubIntegration(
       }
     }
 
-    // Deploy key 処理: Location (github_repo) + Substance + Link を生成
+    // Deploy key 処理: Location (github_repo) + Credential + Link を生成
     const repoLocationCache = new Map<string, string>() // repoPath -> locationId
 
     for (const dk of deployKeys) {
@@ -247,24 +247,24 @@ export async function scanGitHubIntegration(
         repoLocationCache.set(dk.repoPath, locationId)
       }
 
-      // 2. Substance を find or create
+      // 2. Credential を find or create
       const deployKeyId = String(dk.rawMetadata['id'])
-      const existingSubstance = await tx.query.identitySubstances.findFirst({
+      const existingCredential = await tx.query.identityCredentials.findFirst({
         where: and(
-          eq(identitySubstances.organizationId, organizationId),
-          eq(identitySubstances.keyType, 'deploy_key'),
-          eq(identitySubstances.identifierHint, deployKeyId),
+          eq(identityCredentials.organizationId, organizationId),
+          eq(identityCredentials.keyType, 'deploy_key'),
+          eq(identityCredentials.identifierHint, deployKeyId),
         ),
       })
 
-      let substanceId: string
-      if (existingSubstance) {
-        substanceId = existingSubstance.id
+      let credentialId: string
+      if (existingCredential) {
+        credentialId = existingCredential.id
       } else {
-        substanceId = createId()
+        credentialId = createId()
         const readOnly = dk.rawMetadata['read_only'] === true
-        await tx.insert(identitySubstances).values({
-          id: substanceId,
+        await tx.insert(identityCredentials).values({
+          id: credentialId,
           organizationId,
           serviceName: dk.keyTitle,
           keyType: 'deploy_key',
@@ -282,7 +282,7 @@ export async function scanGitHubIntegration(
       const existingLink = await tx.query.nhiLinks.findFirst({
         where: and(
           eq(nhiLinks.locationId, locationId),
-          eq(nhiLinks.substanceId, substanceId),
+          eq(nhiLinks.credentialId, credentialId),
         ),
       })
 
@@ -290,7 +290,7 @@ export async function scanGitHubIntegration(
         await tx.insert(nhiLinks).values({
           id: createId(),
           locationId,
-          substanceId,
+          credentialId,
         })
       }
     }

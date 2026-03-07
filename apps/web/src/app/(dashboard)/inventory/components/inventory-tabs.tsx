@@ -1,6 +1,6 @@
 'use client'
 
-export type InventoryTab = 'locations' | 'substances'
+export type InventoryTab = 'locations' | 'credentials'
 
 export type InventoryTabsProps = {
   activeTab: InventoryTab
@@ -21,14 +21,14 @@ export function InventoryTabs({ activeTab, onTabChange }: InventoryTabsProps) {
         Location
       </button>
       <button
-        onClick={() => onTabChange('substances')}
+        onClick={() => onTabChange('credentials')}
         className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-          activeTab === 'substances'
+          activeTab === 'credentials'
             ? 'border-gray-900 text-gray-900'
             : 'border-transparent text-gray-500 hover:text-gray-700'
         }`}
       >
-        Substance
+        Credential
       </button>
     </div>
   )

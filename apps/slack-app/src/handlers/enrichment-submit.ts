@@ -23,7 +23,7 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
 
     const slackUserId = body.user.id
 
-    const substance: {
+    const credential: {
       serviceName: string
       keyType: string
       purpose?: string
@@ -31,13 +31,13 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
       ownerTeamId?: string
       sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     } = { serviceName, keyType }
-    if (purpose) substance.purpose = purpose
-    if (permissions) substance.permissions = permissions
-    if (ownerTeamId) substance.ownerTeamId = ownerTeamId
-    if (sensitivityLevel) substance.sensitivityLevel = sensitivityLevel
+    if (purpose) credential.purpose = purpose
+    if (permissions) credential.permissions = permissions
+    if (ownerTeamId) credential.ownerTeamId = ownerTeamId
+    if (sensitivityLevel) credential.sensitivityLevel = sensitivityLevel
 
     await webApiClient.submitEnrichment(
-      { locationId, slackUserId, substance },
+      { locationId, slackUserId, credential },
       organizationId,
     )
 

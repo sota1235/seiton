@@ -90,8 +90,8 @@ seitonが新しいシークレットを検知しました 🔍
 
 1. モーダル送信 → `POST /api/internal/enrichment` を呼び出して NHI を更新
 2. web 側で:
-   - `identity_substances` テーブルに Substance を登録
-   - `nhi_links` で **検知されているすべての同一 Substance の Location** と紐付け（後述）
+   - `identity_credentials` テーブルに Credential を登録
+   - `nhi_links` で **検知されているすべての同一 Credential の Location** と紐付け（後述）
    - 対応する Inbox `unlinked` アイテムをすべて `resolved` に更新
    - Pub/Sub `enrichment-completed` を発行（→ risk-assessment-job が再評価）
 3. slack-app が DM で完了メッセージを送信:
@@ -103,9 +103,9 @@ seitonが新しいシークレットを検知しました 🔍
 
 ### 3.6 複数 Location への一括紐付け
 
-1 つの Substance（例: Stripe API Key）が複数の Location（複数リポジトリなど）に設置されている場合、**1 回の Enrichment 回答で全 Location を紐付ける**。
+1 つの Credential（例: Stripe API Key）が複数の Location（複数リポジトリなど）に設置されている場合、**1 回の Enrichment 回答で全 Location を紐付ける**。
 
-**同一 Substance の Location 判定ロジック**
+**同一 Credential の Location 判定ロジック**
 - `identifier`（Secret 名）が完全一致し、かつ
 - 同じ `organization_id` に属する未紐付け Location
 
@@ -122,7 +122,7 @@ seitonが新しいシークレットを検知しました 🔍
 □ GitHub Actions Secret — STRIPE_KEY (repo-staging)
 ```
 
-チェックされた Location すべてを同一 Substance として `nhi_links` に登録する。
+チェックされた Location すべてを同一 Credential として `nhi_links` に登録する。
 
 ### 3.6 「わからない / 担当者でない」フロー
 

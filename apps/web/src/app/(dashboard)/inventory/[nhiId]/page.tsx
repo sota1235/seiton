@@ -6,23 +6,23 @@ import NextLink from 'next/link'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { LinkStatusBadge } from '../components/link-status-badge'
 import { LocationInfoSection } from './components/location-info-section'
-import { SubstanceInfoSection } from './components/substance-info-section'
+import { CredentialInfoSection } from './components/credential-info-section'
 import { RelatedLocationsSection } from './components/related-locations-section'
 import { AuditHistorySection } from '../components/audit-history-section'
-import { AddSubstanceDialog } from './components/add-substance-dialog'
+import { AddCredentialDialog } from './components/add-credential-dialog'
 import { EditableField } from './components/editable-field'
 import { AdminListSection } from '../components/admin-list-section'
 import { AddAdminDialog } from '../components/add-admin-dialog'
 import type { Admin } from '../components/admin-list-section'
 import type { OrganizationUser } from '../components/add-admin-dialog'
 import type { LocationInfo } from './components/location-info-section'
-import type { SubstanceInfo } from './components/substance-info-section'
+import type { CredentialInfo } from './components/credential-info-section'
 import type { RelatedLocation } from './components/related-locations-section'
 import type { AuditLogEntry } from '../components/audit-history-section'
 
 type DetailData = {
   location: LocationInfo
-  substance: SubstanceInfo | null
+  credential: CredentialInfo | null
   admins: Admin[]
   relatedLocations: RelatedLocation[]
 }
@@ -35,7 +35,7 @@ export default function InventoryDetailPage() {
   const [data, setData] = useState<DetailData | null>(null)
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
   const [hasMoreLogs, setHasMoreLogs] = useState(false)
-  const [showSubstanceDialog, setShowSubstanceDialog] = useState(false)
+  const [showCredentialDialog, setShowCredentialDialog] = useState(false)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
@@ -156,17 +156,17 @@ export default function InventoryDetailPage() {
 
       <div className="flex items-center gap-3 mb-6">
         <h2 className="text-xl font-bold font-mono min-w-0 truncate">{data.location.identifier}</h2>
-        <LinkStatusBadge isLinked={data.substance !== null} />
+        <LinkStatusBadge isLinked={data.credential !== null} />
       </div>
 
       <div className="space-y-6">
         <LocationInfoSection location={data.location} />
 
-        <SubstanceInfoSection
-          substance={data.substance}
-          onEnrichClick={() => setShowSubstanceDialog(true)}
+        <CredentialInfoSection
+          credential={data.credential}
+          onEnrichClick={() => setShowCredentialDialog(true)}
           renderEditableField={
-            data.substance
+            data.credential
               ? (field, value) => (
                   <EditableField
                     value={value}
@@ -184,7 +184,7 @@ export default function InventoryDetailPage() {
           isRemoving={adminRemoving}
         />
 
-        {data.substance && (
+        {data.credential && (
           <RelatedLocationsSection locations={data.relatedLocations} />
         )}
 
@@ -212,10 +212,10 @@ export default function InventoryDetailPage() {
         currentUserId={currentUserId}
       />
 
-      {!data.substance && (
-        <AddSubstanceDialog
-          open={showSubstanceDialog}
-          onClose={() => setShowSubstanceDialog(false)}
+      {!data.credential && (
+        <AddCredentialDialog
+          open={showCredentialDialog}
+          onClose={() => setShowCredentialDialog(false)}
           locationId={data.location.id}
           nhiId={nhiId}
           onLinked={async () => { await fetchDetail() }}

@@ -1,11 +1,11 @@
 import { relations } from 'drizzle-orm'
 import { identityLocations } from './identity-locations'
-import { identitySubstances } from './identity-substances'
+import { identityCredentials } from './identity-credentials'
 import { nhiLinks } from './nhi-links'
 import { integrations } from './integrations'
 import { teams } from './teams'
 import { teamMembers } from './team-members'
-import { substanceAdmins } from './substance-admins'
+import { credentialAdmins } from './credential-admins'
 import { locationAdmins } from './location-admins'
 import { users } from './users'
 
@@ -18,11 +18,11 @@ export const identityLocationsRelations = relations(identityLocations, ({ many, 
   }),
 }))
 
-export const identitySubstancesRelations = relations(identitySubstances, ({ many, one }) => ({
+export const identityCredentialsRelations = relations(identityCredentials, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
-  admins: many(substanceAdmins),
+  admins: many(credentialAdmins),
   ownerTeam: one(teams, {
-    fields: [identitySubstances.ownerTeamId],
+    fields: [identityCredentials.ownerTeamId],
     references: [teams.id],
   }),
 }))
@@ -32,9 +32,9 @@ export const nhiLinksRelations = relations(nhiLinks, ({ one }) => ({
     fields: [nhiLinks.locationId],
     references: [identityLocations.id],
   }),
-  substance: one(identitySubstances, {
-    fields: [nhiLinks.substanceId],
-    references: [identitySubstances.id],
+  credential: one(identityCredentials, {
+    fields: [nhiLinks.credentialId],
+    references: [identityCredentials.id],
   }),
 }))
 
@@ -59,17 +59,17 @@ export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
 
 export const usersRelations = relations(users, ({ many }) => ({
   teamMembers: many(teamMembers),
-  substanceAdmins: many(substanceAdmins),
+  credentialAdmins: many(credentialAdmins),
   locationAdmins: many(locationAdmins),
 }))
 
-export const substanceAdminsRelations = relations(substanceAdmins, ({ one }) => ({
-  substance: one(identitySubstances, {
-    fields: [substanceAdmins.substanceId],
-    references: [identitySubstances.id],
+export const credentialAdminsRelations = relations(credentialAdmins, ({ one }) => ({
+  credential: one(identityCredentials, {
+    fields: [credentialAdmins.credentialId],
+    references: [identityCredentials.id],
   }),
   user: one(users, {
-    fields: [substanceAdmins.userId],
+    fields: [credentialAdmins.userId],
     references: [users.id],
   }),
 }))

@@ -8,7 +8,7 @@ export type LocationDetail = {
     setterEmail: string | null
     integrationName: string | null
   }
-  substance: {
+  credential: {
     id: string
     serviceName: string
   } | null
@@ -24,7 +24,7 @@ export type LocationDetail = {
 export type EnrichmentRequest = {
   locationId: string
   slackUserId: string
-  substance: {
+  credential: {
     serviceName: string
     keyType: string
     purpose?: string
@@ -37,7 +37,7 @@ export type EnrichmentRequest = {
 }
 
 export type EnrichmentResponse = {
-  substance: { id: string; serviceName: string }
+  credential: { id: string; serviceName: string }
   linkedLocationCount: number
   resolvedInboxCount: number
 }

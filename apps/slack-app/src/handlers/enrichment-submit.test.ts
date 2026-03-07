@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   submitEnrichment: vi.fn().mockResolvedValue({
-    substance: { id: 'sub-1', serviceName: 'My Service' },
+    credential: { id: 'sub-1', serviceName: 'My Service' },
     linkedLocationCount: 1,
     resolvedInboxCount: 1,
   }),
@@ -62,7 +62,7 @@ describe('enrichment_submit handler', () => {
       expect.objectContaining({
         locationId: 'loc-1',
         slackUserId: 'U12345',
-        substance: expect.objectContaining({
+        credential: expect.objectContaining({
           serviceName: 'My Service',
           keyType: 'api_key',
         }),

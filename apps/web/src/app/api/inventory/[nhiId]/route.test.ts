@@ -29,7 +29,7 @@ vi.mock('@seiton/db', () => ({
   db: {
     query: {
       identityLocations: { findFirst: mocks.findFirst, findMany: mocks.findMany },
-      identitySubstances: { findFirst: vi.fn() },
+      identityCredentials: { findFirst: vi.fn() },
       nhiLinks: { findMany: mocks.findMany },
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
       users: { findFirst: vi.fn().mockResolvedValue({ role: 'admin' }) },
@@ -40,7 +40,7 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   identityLocations: {},
-  identitySubstances: {},
+  identityCredentials: {},
   nhiLinks: {},
   createAuditLog: mocks.createAuditLog,
   performEnrichment: mocks.performEnrichment,
@@ -108,7 +108,7 @@ describe('GET /api/inventory/:nhiId', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.location.identifier).toBe('ghp_****abcd')
-    expect(body.substance).toBe(null)
+    expect(body.credential).toBe(null)
   })
 })
 
@@ -152,9 +152,9 @@ describe('PATCH /api/inventory/:nhiId', () => {
   })
 
   it('enrichment: 既にリンク済みの場合 400 を返す', async () => {
-    mocks.findFirst.mockResolvedValue({ id: 'loc-1', nhiLinks: [{ substanceId: 'sub-1' }] })
+    mocks.findFirst.mockResolvedValue({ id: 'loc-1', nhiLinks: [{ credentialId: 'sub-1' }] })
     mocks.performEnrichment.mockRejectedValue(
-      new mocks.EnrichmentError('この Location は既に Substance に紐付けられています', 'ALREADY_LINKED'),
+      new mocks.EnrichmentError('この Location は既に Credential に紐付けられています', 'ALREADY_LINKED'),
     )
 
     const res = await PATCH(
@@ -165,7 +165,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
     expect(res.status).toBe(400)
   })
 
-  it('enrichment: Substance を作成する', async () => {
+  it('enrichment: Credential を作成する', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'loc-1',
       identifier: 'ghp_****abcd',
@@ -173,7 +173,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
       nhiLinks: [],
     })
     mocks.performEnrichment.mockResolvedValue({
-      substance: { id: 'new-id', serviceName: 'Test' },
+      credential: { id: 'new-id', serviceName: 'Test' },
       linkedLocationCount: 1,
     })
 
@@ -186,7 +186,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
 
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body.substance.id).toBe('new-id')
+    expect(body.credential.id).toBe('new-id')
     expect(body.linkedCount).toBe(1)
     expect(mocks.performEnrichment).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -199,7 +199,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
     )
   })
 
-  it('metadata: Substance 未紐付けの場合 400 を返す', async () => {
+  it('metadata: Credential 未紐付けの場合 400 を返す', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'loc-1',
       nhiLinks: [],

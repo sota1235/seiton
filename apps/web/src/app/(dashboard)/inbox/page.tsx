@@ -139,7 +139,7 @@ export default function InboxPage() {
         <div className="space-y-3">
           {tasks.map((task) => (
             <TaskCard
-              key={task.taskType === 'unlinked' ? task.locationId : task.substanceId}
+              key={task.taskType === 'unlinked' ? task.locationId : task.credentialId}
               task={task}
             />
           ))}

@@ -6,15 +6,15 @@ import { Loader2, Plus } from 'lucide-react'
 import { InventoryTabs } from './components/inventory-tabs'
 import { InventoryFilters } from './components/inventory-filters'
 import { LocationTable } from './components/location-table'
-import { SubstanceTable } from './components/substance-table'
-import { CreateSubstanceDialog } from './components/create-substance-dialog'
+import { CredentialTable } from './components/credential-table'
+import { CreateCredentialDialog } from './components/create-credential-dialog'
 import { CreateLocationDialog } from './components/create-location-dialog'
 import type { InventoryTab } from './components/inventory-tabs'
-import type { LocationFilters, SubstanceFilters } from './components/inventory-filters'
+import type { LocationFilters, CredentialFilters } from './components/inventory-filters'
 import type { LocationItem } from './components/location-table'
-import type { SubstanceItem } from './components/substance-table'
+import type { CredentialItem } from './components/credential-table'
 
-const validTabs: InventoryTab[] = ['locations', 'substances']
+const validTabs: InventoryTab[] = ['locations', 'credentials']
 
 function parseTab(value: string | null): InventoryTab {
   if (value && validTabs.includes(value as InventoryTab)) {
@@ -29,13 +29,13 @@ export default function InventoryPage() {
   const [activeTab, setActiveTab] = useState<InventoryTab>(() => parseTab(searchParams.get('tab')))
   const [loading, setLoading] = useState(true)
   const [locationItems, setLocationItems] = useState<LocationItem[]>([])
-  const [substanceItems, setSubstanceItems] = useState<SubstanceItem[]>([])
+  const [credentialItems, setCredentialItems] = useState<CredentialItem[]>([])
   const [locationFilters, setLocationFilters] = useState<LocationFilters>({
     search: '',
     integrationType: '',
     linkStatus: '',
   })
-  const [substanceFilters, setSubstanceFilters] = useState<SubstanceFilters>({
+  const [credentialFilters, setCredentialFilters] = useState<CredentialFilters>({
     search: '',
   })
   const handleTabChange = useCallback((tab: InventoryTab) => {
@@ -68,24 +68,24 @@ export default function InventoryPage() {
     }
   }, [locationFilters])
 
-  const fetchSubstances = useCallback(async () => {
+  const fetchCredentials = useCallback(async () => {
     setLoading(true)
     try {
       const params = new URLSearchParams()
-      if (substanceFilters.search) params.set('search', substanceFilters.search)
+      if (credentialFilters.search) params.set('search', credentialFilters.search)
 
-      const res = await fetch(`/api/inventory/substances?${params}`)
+      const res = await fetch(`/api/inventory/credentials?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
-      setSubstanceItems(data.items)
+      setCredentialItems(data.items)
     } catch (err) {
       console.error(err)
     } finally {
       setLoading(false)
     }
-  }, [substanceFilters])
+  }, [credentialFilters])
 
-  async function handleCreateSubstance(data: {
+  async function handleCreateCredential(data: {
     serviceName: string
     keyType: string
     purpose: string
@@ -97,7 +97,7 @@ export default function InventoryPage() {
   }) {
     setIsSubmitting(true)
     try {
-      const res = await fetch('/api/inventory/substances', {
+      const res = await fetch('/api/inventory/credentials', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -111,9 +111,9 @@ export default function InventoryPage() {
           identifierHint: data.identifierHint || undefined,
         }),
       })
-      if (!res.ok) throw new Error('Failed to create substance')
+      if (!res.ok) throw new Error('Failed to create credential')
       setCreateDialogOpen(false)
-      fetchSubstances()
+      fetchCredentials()
     } catch (err) {
       console.error(err)
     } finally {
@@ -151,9 +151,9 @@ export default function InventoryPage() {
     if (activeTab === 'locations') {
       fetchLocations()
     } else {
-      fetchSubstances()
+      fetchCredentials()
     }
-  }, [activeTab, fetchLocations, fetchSubstances])
+  }, [activeTab, fetchLocations, fetchCredentials])
 
   return (
     <div className="p-8 max-w-6xl">
@@ -173,13 +173,13 @@ export default function InventoryPage() {
             Location を追加
           </button>
         )}
-        {activeTab === 'substances' && (
+        {activeTab === 'credentials' && (
           <button
             onClick={() => setCreateDialogOpen(true)}
             className="flex items-center gap-1.5 text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
           >
             <Plus className="w-4 h-4" />
-            Substance を追加
+            Credential を追加
           </button>
         )}
       </div>
@@ -193,9 +193,9 @@ export default function InventoryPage() {
         <InventoryFilters
           tab={activeTab}
           locationFilters={locationFilters}
-          substanceFilters={substanceFilters}
+          credentialFilters={credentialFilters}
           onLocationFilterChange={setLocationFilters}
-          onSubstanceFilterChange={setSubstanceFilters}
+          onCredentialFilterChange={setCredentialFilters}
         />
       </div>
 
@@ -207,13 +207,13 @@ export default function InventoryPage() {
       ) : activeTab === 'locations' ? (
         <LocationTable items={locationItems} />
       ) : (
-        <SubstanceTable items={substanceItems} />
+        <CredentialTable items={credentialItems} />
       )}
 
-      <CreateSubstanceDialog
+      <CreateCredentialDialog
         open={createDialogOpen}
         onClose={() => setCreateDialogOpen(false)}
-        onSubmit={handleCreateSubstance}
+        onSubmit={handleCreateCredential}
         isSubmitting={isSubmitting}
       />
 
