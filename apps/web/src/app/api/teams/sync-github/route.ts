@@ -31,11 +31,17 @@ async function fetchGitHubTeams(app: App, installationId: number): Promise<GitHu
     installation_id: installationId,
   })
 
-  const account = installation.account as { login?: string } | null
+  const account = installation.account as { login?: string; type?: string } | null
   const orgName = account?.login
 
   if (!orgName) {
-    throw new Error('GitHub App installation is not associated with an organization')
+    throw new Error('GitHub App installation is not associated with an account')
+  }
+
+  if (account?.type !== 'Organization') {
+    throw new Error(
+      `GitHub App is installed on a ${account?.type ?? 'unknown'} account "${orgName}", not an Organization. Team sync requires an Organization account.`,
+    )
   }
 
   const allTeams: GitHubTeamResponse[] = []
@@ -94,8 +100,9 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
     gitHubTeams = await fetchGitHubTeams(app, config.installationId)
   } catch (err) {
     console.error('[sync-github-teams] Failed to fetch GitHub teams:', err)
+    const message = err instanceof Error ? err.message : 'Failed to fetch teams from GitHub'
     return NextResponse.json(
-      { error: 'Failed to fetch teams from GitHub' },
+      { error: message },
       { status: 502 },
     )
   }
@@ -137,8 +144,9 @@ export const GET = withAuth(async (_req, _ctx, authCtx) => {
     gitHubTeams = await fetchGitHubTeams(app, config.installationId)
   } catch (err) {
     console.error('[sync-github-teams] Failed to fetch GitHub teams:', err)
+    const message = err instanceof Error ? err.message : 'Failed to fetch teams from GitHub'
     return NextResponse.json(
-      { error: 'Failed to fetch teams from GitHub' },
+      { error: message },
       { status: 502 },
     )
   }
