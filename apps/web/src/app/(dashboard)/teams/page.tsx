@@ -1,15 +1,17 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Loader2, Plus } from 'lucide-react'
+import { Loader2, Plus, RefreshCw } from 'lucide-react'
 import { TeamTable } from './components/team-table'
 import { CreateTeamDialog } from './components/create-team-dialog'
+import { SyncGitHubTeamsDialog } from './components/sync-github-teams-dialog'
 import type { TeamItem } from './components/team-table'
 
 export default function TeamsPage() {
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<TeamItem[]>([])
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [syncDialogOpen, setSyncDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const fetchTeams = useCallback(async () => {
@@ -61,13 +63,22 @@ export default function TeamsPage() {
             チームの管理
           </p>
         </div>
-        <button
-          onClick={() => setDialogOpen(true)}
-          className="flex items-center gap-1.5 text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          チームを作成
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setSyncDialogOpen(true)}
+            className="flex items-center gap-1.5 text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+          >
+            <RefreshCw className="w-4 h-4" />
+            GitHub から同期
+          </button>
+          <button
+            onClick={() => setDialogOpen(true)}
+            className="flex items-center gap-1.5 text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            チームを作成
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -84,6 +95,12 @@ export default function TeamsPage() {
         onClose={() => setDialogOpen(false)}
         onSubmit={handleCreate}
         isSubmitting={isSubmitting}
+      />
+
+      <SyncGitHubTeamsDialog
+        open={syncDialogOpen}
+        onClose={() => setSyncDialogOpen(false)}
+        onSynced={fetchTeams}
       />
     </div>
   )
