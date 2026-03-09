@@ -59,6 +59,30 @@ export type RemoveTeamMemberParams = {
   actorId: string | null
 }
 
+export type GitHubTeamInput = {
+  name: string
+  description: string | null
+}
+
+export type SyncTeamsFromGitHubParams = {
+  organizationId: string
+  /** "all" = sync all teams, "selected" = sync only specified teams */
+  mode: 'all' | 'selected'
+  /** GitHub から取得したチーム一覧 */
+  gitHubTeams: GitHubTeamInput[]
+  /** mode=selected の場合、同期対象のチーム名リスト */
+  selectedTeamNames?: string[]
+  actorType: 'user' | 'system' | 'slack_user'
+  actorId: string | null
+}
+
+export type SyncTeamsFromGitHubResult = {
+  created: number
+  skipped: number
+  createdTeams: { id: string; name: string }[]
+  skippedTeams: string[]
+}
+
 export async function createTeam(params: CreateTeamParams) {
   const { organizationId, name, description, actorType, actorId } = params
 
@@ -296,4 +320,64 @@ export async function removeTeamMember(params: RemoveTeamMemberParams) {
     resourceId: teamId,
     before: { userId },
   })
+}
+
+export async function syncTeamsFromGitHub(params: SyncTeamsFromGitHubParams): Promise<SyncTeamsFromGitHubResult> {
+  const { organizationId, mode, gitHubTeams, selectedTeamNames, actorType, actorId } = params
+
+  // Determine which teams to sync
+  const teamsToSync = mode === 'selected' && selectedTeamNames
+    ? gitHubTeams.filter((t) => selectedTeamNames.includes(t.name))
+    : gitHubTeams
+
+  // Fetch existing teams for this organization
+  const existingTeams = await db.query.teams.findMany({
+    where: eq(teams.organizationId, organizationId),
+    columns: { name: true },
+  })
+  const existingNames = new Set(existingTeams.map((t) => t.name))
+
+  const result: SyncTeamsFromGitHubResult = {
+    created: 0,
+    skipped: 0,
+    createdTeams: [],
+    skippedTeams: [],
+  }
+
+  for (const ghTeam of teamsToSync) {
+    // Team name max length is 50 in schema
+    const teamName = ghTeam.name.slice(0, 50)
+
+    if (existingNames.has(teamName)) {
+      result.skipped++
+      result.skippedTeams.push(teamName)
+      continue
+    }
+
+    const teamId = createId()
+    const description = ghTeam.description?.slice(0, 500) ?? null
+
+    await db.insert(teams).values({
+      id: teamId,
+      organizationId,
+      name: teamName,
+      description,
+    })
+
+    await createAuditLog({
+      organizationId,
+      actorType,
+      actorId,
+      action: AUDIT_ACTIONS.TEAM_SYNC_GITHUB,
+      resourceType: RESOURCE_TYPES.TEAM,
+      resourceId: teamId,
+      after: { name: teamName, description, source: 'github' },
+    })
+
+    result.created++
+    result.createdTeams.push({ id: teamId, name: teamName })
+    existingNames.add(teamName)
+  }
+
+  return result
 }

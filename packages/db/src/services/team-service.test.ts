@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
+  findMany: vi.fn(),
   findFirstTeamMembers: vi.fn(),
   insertValues: vi.fn(),
   insert: vi.fn(),
@@ -16,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../index', () => ({
   db: {
     query: {
-      teams: { findFirst: mocks.findFirst },
+      teams: { findFirst: mocks.findFirst, findMany: mocks.findMany },
       teamMembers: { findFirst: mocks.findFirstTeamMembers },
     },
     insert: mocks.insert,
@@ -44,6 +45,7 @@ import {
   deleteTeam,
   addTeamMember,
   removeTeamMember,
+  syncTeamsFromGitHub,
   TeamServiceError,
 } from './team-service'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
@@ -291,5 +293,112 @@ describe('removeTeamMember', () => {
       teamId: 'team-1',
       userId: 'user-999',
     })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+})
+
+describe('syncTeamsFromGitHub', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    let idCounter = 0
+    mocks.createId.mockImplementation(() => `generated-id-${++idCounter}`)
+    const returningMock = vi.fn().mockResolvedValue([{}])
+    mocks.insertValues.mockReturnValue({ returning: returningMock })
+    mocks.insert.mockReturnValue({ values: mocks.insertValues })
+  })
+
+  it('mode=all で既存チームをスキップし新規チームのみ作成する', async () => {
+    mocks.findMany.mockResolvedValue([{ name: 'Existing Team' }])
+
+    const result = await syncTeamsFromGitHub({
+      ...baseActorParams,
+      mode: 'all',
+      gitHubTeams: [
+        { name: 'Existing Team', description: 'Already exists' },
+        { name: 'New Team', description: 'Brand new' },
+      ],
+    })
+
+    expect(result.created).toBe(1)
+    expect(result.skipped).toBe(1)
+    expect(result.createdTeams).toEqual([{ id: 'generated-id-1', name: 'New Team' }])
+    expect(result.skippedTeams).toEqual(['Existing Team'])
+    expect(mocks.insert).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.TEAM_SYNC_GITHUB,
+        resourceType: RESOURCE_TYPES.TEAM,
+        after: expect.objectContaining({ name: 'New Team', source: 'github' }),
+      }),
+    )
+  })
+
+  it('mode=selected で指定したチームのみ同期する', async () => {
+    mocks.findMany.mockResolvedValue([])
+
+    const result = await syncTeamsFromGitHub({
+      ...baseActorParams,
+      mode: 'selected',
+      gitHubTeams: [
+        { name: 'Team A', description: null },
+        { name: 'Team B', description: 'B desc' },
+        { name: 'Team C', description: 'C desc' },
+      ],
+      selectedTeamNames: ['Team A', 'Team C'],
+    })
+
+    expect(result.created).toBe(2)
+    expect(result.skipped).toBe(0)
+    expect(result.createdTeams).toHaveLength(2)
+    expect(result.createdTeams.map((t) => t.name)).toEqual(['Team A', 'Team C'])
+    expect(mocks.insert).toHaveBeenCalledTimes(2)
+  })
+
+  it('全チームが既に存在する場合、何も作成しない', async () => {
+    mocks.findMany.mockResolvedValue([{ name: 'Team A' }, { name: 'Team B' }])
+
+    const result = await syncTeamsFromGitHub({
+      ...baseActorParams,
+      mode: 'all',
+      gitHubTeams: [
+        { name: 'Team A', description: null },
+        { name: 'Team B', description: null },
+      ],
+    })
+
+    expect(result.created).toBe(0)
+    expect(result.skipped).toBe(2)
+    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('GitHub チームが空の場合、何もしない', async () => {
+    mocks.findMany.mockResolvedValue([])
+
+    const result = await syncTeamsFromGitHub({
+      ...baseActorParams,
+      mode: 'all',
+      gitHubTeams: [],
+    })
+
+    expect(result.created).toBe(0)
+    expect(result.skipped).toBe(0)
+    expect(mocks.insert).not.toHaveBeenCalled()
+  })
+
+  it('同じ名前の GitHub チームが複数ある場合、最初のもののみ作成する', async () => {
+    mocks.findMany.mockResolvedValue([])
+
+    const result = await syncTeamsFromGitHub({
+      ...baseActorParams,
+      mode: 'all',
+      gitHubTeams: [
+        { name: 'Team A', description: 'First' },
+        { name: 'Team A', description: 'Duplicate' },
+      ],
+    })
+
+    expect(result.created).toBe(1)
+    expect(result.skipped).toBe(1)
+    expect(mocks.insert).toHaveBeenCalledTimes(1)
   })
 })

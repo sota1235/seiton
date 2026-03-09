@@ -25,6 +25,7 @@ export {
   deleteTeam,
   addTeamMember,
   removeTeamMember,
+  syncTeamsFromGitHub,
   TeamServiceError,
 } from './services/team-service'
 export type {
@@ -33,6 +34,9 @@ export type {
   DeleteTeamParams,
   AddTeamMemberParams,
   RemoveTeamMemberParams,
+  SyncTeamsFromGitHubParams,
+  SyncTeamsFromGitHubResult,
+  GitHubTeamInput,
 } from './services/team-service'
 export {
   addCredentialAdmin,

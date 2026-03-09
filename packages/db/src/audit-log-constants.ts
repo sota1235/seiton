@@ -19,6 +19,7 @@ export const AUDIT_ACTIONS = {
   NHI_LINK_DELETE: 'nhi_link.delete',
   RISK_DETECT: 'risk.detect',
   RISK_RESOLVE: 'risk.resolve',
+  TEAM_SYNC_GITHUB: 'team.sync_github',
   TEAM_CREATE: 'team.create',
   TEAM_UPDATE: 'team.update',
   TEAM_DELETE: 'team.delete',
