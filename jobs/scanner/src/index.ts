@@ -2,6 +2,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq, sql } from 'drizzle-orm'
 import { db, integrations, scanLogs } from '@seiton/db'
 import { scanGitHubIntegration } from './github'
+import { scanGCPIntegration } from './gcp'
 
 /**
  * スキャンを実行し scan_logs に結果を記録する。
@@ -42,6 +43,8 @@ export async function runScan(integrationId: string, organizationId: string): Pr
 
     if (integration.type === 'github') {
       result = await scanGitHubIntegration(integrationId, organizationId)
+    } else if (integration.type === 'gcp') {
+      result = await scanGCPIntegration(integrationId, organizationId)
     } else {
       throw new Error(`Unsupported integration type: ${integration.type}`)
     }

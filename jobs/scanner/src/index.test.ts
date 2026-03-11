@@ -38,7 +38,12 @@ vi.mock('./github', () => ({
   scanGitHubIntegration: vi.fn(),
 }))
 
+vi.mock('./gcp', () => ({
+  scanGCPIntegration: vi.fn(),
+}))
+
 import { scanGitHubIntegration } from './github'
+import { scanGCPIntegration } from './gcp'
 import { runScan } from './index'
 
 describe('runScan', () => {
@@ -124,10 +129,29 @@ describe('runScan', () => {
     })
   })
 
-  it('未対応のインテグレーションタイプはエラーを再スローする', async () => {
+  it('GCP インテグレーションの場合 scanGCPIntegration を呼び出す', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce({
       id: 'int-1',
       type: 'gcp',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGCPIntegration).mockResolvedValueOnce({
+      found: 2,
+      created: 1,
+      updated: 1,
+      deleted: 0,
+      serviceAccountKeysCreated: 0,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(scanGCPIntegration).toHaveBeenCalledWith('int-1', 'org-1')
+  })
+
+  it('未対応のインテグレーションタイプはエラーを再スローする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'aws',
       organizationId: 'org-1',
     })
 
