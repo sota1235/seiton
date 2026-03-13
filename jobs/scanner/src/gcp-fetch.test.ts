@@ -4,8 +4,9 @@ vi.mock('./github-fetch', () => ({
   logScannerError: vi.fn(),
 }))
 
-import { fetchSecretManagerSecrets, fetchServiceAccounts, fetchServiceAccountKeys } from './gcp-fetch'
+import { fetchSecretManagerSecrets, fetchServiceAccounts, fetchServiceAccountKeys, fetchOrganizationProjects } from './gcp-fetch'
 import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
+import type { ProjectsClient } from '@google-cloud/resource-manager'
 import type { iam_v1 } from 'googleapis'
 
 describe('fetchSecretManagerSecrets', () => {
@@ -244,5 +245,93 @@ describe('fetchServiceAccountKeys', () => {
 
     const result = await fetchServiceAccountKeys(client, 'p', 'sa@p.iam.gserviceaccount.com')
     expect(result).toEqual([])
+  })
+})
+
+describe('fetchOrganizationProjects', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  function makeMockProjectsClient(
+    projects: Array<{ projectId?: string | null; displayName?: string | null; state?: string }>,
+  ): ProjectsClient {
+    return {
+      listProjectsAsync: vi.fn().mockReturnValue((async function* () {
+        for (const project of projects) {
+          yield project
+        }
+      })()),
+    } as unknown as ProjectsClient
+  }
+
+  it('ACTIVE なプロジェクトのみを返す', async () => {
+    const client = makeMockProjectsClient([
+      { projectId: 'project-1', displayName: 'Project 1', state: 'ACTIVE' },
+      { projectId: 'project-2', displayName: 'Project 2', state: 'DELETE_REQUESTED' },
+      { projectId: 'project-3', displayName: null, state: 'ACTIVE' },
+    ])
+
+    const result = await fetchOrganizationProjects(client, 'org-123')
+
+    expect(result).toHaveLength(2)
+    expect(result[0]).toEqual({ projectId: 'project-1', displayName: 'Project 1' })
+    expect(result[1]).toEqual({ projectId: 'project-3', displayName: null })
+  })
+
+  it('複数ページのプロジェクトを全件取得する', async () => {
+    const projects = Array.from({ length: 50 }, (_, i) => ({
+      projectId: `project-${i}`,
+      displayName: `Project ${i}`,
+      state: 'ACTIVE',
+    }))
+
+    const client = makeMockProjectsClient(projects)
+    const result = await fetchOrganizationProjects(client, 'org-123')
+
+    expect(result).toHaveLength(50)
+    expect(result[0]?.projectId).toBe('project-0')
+    expect(result[49]?.projectId).toBe('project-49')
+  })
+
+  it('projectId が null のプロジェクトを除外する', async () => {
+    const client = makeMockProjectsClient([
+      { projectId: 'valid-project', displayName: 'Valid', state: 'ACTIVE' },
+      { projectId: null, displayName: 'No ID', state: 'ACTIVE' },
+    ])
+
+    const result = await fetchOrganizationProjects(client, 'org-123')
+
+    expect(result).toHaveLength(1)
+    expect(result[0]?.projectId).toBe('valid-project')
+  })
+
+  it('API エラー時は空配列を返す', async () => {
+    const client = {
+      listProjectsAsync: vi.fn().mockReturnValue({
+        [Symbol.asyncIterator]() {
+          return {
+            next() {
+              return Promise.reject(new Error('Permission denied'))
+            },
+          }
+        },
+      }),
+    } as unknown as ProjectsClient
+
+    const result = await fetchOrganizationProjects(client, 'org-123')
+    expect(result).toEqual([])
+  })
+
+  it('listProjectsAsync に正しい parent を渡す', async () => {
+    const listProjectsAsyncMock = vi.fn().mockReturnValue((async function* () {
+      // no projects
+    })())
+
+    const client = { listProjectsAsync: listProjectsAsyncMock } as unknown as ProjectsClient
+
+    await fetchOrganizationProjects(client, 'org-456')
+
+    expect(listProjectsAsyncMock).toHaveBeenCalledWith({
+      parent: 'organizations/org-456',
+    })
   })
 })

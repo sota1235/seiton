@@ -1,4 +1,5 @@
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
+import { ProjectsClient } from '@google-cloud/resource-manager'
 import { google, type iam_v1 } from 'googleapis'
 import { GoogleAuth } from 'google-auth-library'
 import { createId } from '@paralleldrive/cuid2'
@@ -11,11 +12,13 @@ import {
   fetchSecretManagerSecrets,
   fetchServiceAccounts,
   fetchServiceAccountKeys,
+  fetchOrganizationProjects,
 } from './gcp-fetch'
 
 type GCPClients = {
   secretManager: SecretManagerServiceClient
   iam: iam_v1.Iam
+  resourceManager: ProjectsClient
 }
 
 type DiscoveryResult = {
@@ -42,26 +45,35 @@ export function createGCPClients(serviceAccountKeyJson: string): GCPClients {
   })
   const iam = google.iam({ version: 'v1', auth })
 
-  return { secretManager, iam }
+  const resourceManager = new ProjectsClient({ credentials })
+
+  return { secretManager, iam, resourceManager }
 }
 
 export async function discoverGCPResources(
   secretManager: SecretManagerServiceClient,
   iam: iam_v1.Iam,
-  projectId: string,
+  projectIds: string[],
 ): Promise<DiscoveryResult> {
-  const [secrets, serviceAccountList] = await Promise.all([
-    fetchSecretManagerSecrets(secretManager, projectId),
-    fetchServiceAccounts(iam, projectId),
-  ])
+  const projectResults = await Promise.all(
+    projectIds.map(async (projectId) => {
+      const [secrets, serviceAccountList] = await Promise.all([
+        fetchSecretManagerSecrets(secretManager, projectId),
+        fetchServiceAccounts(iam, projectId),
+      ])
 
-  const keyResults = await Promise.all(
-    serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email)),
+      const keyResults = await Promise.all(
+        serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email)),
+      )
+
+      return { secrets, serviceAccountKeys: keyResults.flat() }
+    }),
   )
 
-  const serviceAccountKeys = keyResults.flat()
-
-  return { secrets, serviceAccountKeys }
+  return {
+    secrets: projectResults.flatMap((r) => r.secrets),
+    serviceAccountKeys: projectResults.flatMap((r) => r.serviceAccountKeys),
+  }
 }
 
 function extractSetterEmail(labels: Record<string, string> | null | undefined): string | null {
@@ -93,10 +105,25 @@ export async function scanGCPIntegration(
     throw new Error(`Integration ${integrationId} is not a GCP integration`)
   }
 
-  const { secretManager, iam } = createGCPClients(config.serviceAccountKeyJson)
+  const { secretManager, iam, resourceManager } = createGCPClients(config.serviceAccountKeyJson)
 
-  console.log(`[scanner] Scanning GCP integration: ${integration.displayName} (project: ${config.projectId})`)
-  const { secrets: discovered, serviceAccountKeys } = await discoverGCPResources(secretManager, iam, config.projectId)
+  let projectIds: string[]
+  if (config.organizationId) {
+    console.log(`[scanner] Scanning GCP organization: ${config.organizationId}`)
+    const projects = await fetchOrganizationProjects(resourceManager, config.organizationId)
+    projectIds = projects.map((p) => p.projectId)
+    console.log(`[scanner] Found ${projectIds.length} active projects in organization`)
+    if (projectIds.length === 0) {
+      console.log('[scanner] No active projects found in organization, skipping scan')
+    }
+  } else if (config.projectId) {
+    projectIds = [config.projectId]
+  } else {
+    throw new Error('Either GCP_ORGANIZATION_ID or GCP_PROJECT_ID must be configured')
+  }
+
+  console.log(`[scanner] Scanning GCP integration: ${integration.displayName} (projects: ${projectIds.join(', ')})`)
+  const { secrets: discovered, serviceAccountKeys } = await discoverGCPResources(secretManager, iam, projectIds)
   console.log(`[scanner] Discovered ${discovered.length} secrets, ${serviceAccountKeys.length} SA keys`)
 
   return db.transaction(async (tx) => {

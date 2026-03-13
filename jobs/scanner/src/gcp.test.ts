@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => {
   const listSecretsAsyncMock = vi.fn()
   const saListMock = vi.fn()
   const saKeysListMock = vi.fn()
+  const listProjectsAsyncMock = vi.fn()
 
   // DB transaction 内部のモック（identityLocations 用）
   const txFindFirstMock = vi.fn()
@@ -32,6 +33,7 @@ const mocks = vi.hoisted(() => {
     listSecretsAsyncMock,
     saListMock,
     saKeysListMock,
+    listProjectsAsyncMock,
     txFindFirstMock,
     txReturningMock,
     txWhereMock,
@@ -53,6 +55,13 @@ vi.mock('@google-cloud/secret-manager', () => {
     this.listSecretsAsync = mocks.listSecretsAsyncMock
   }
   return { SecretManagerServiceClient }
+})
+
+vi.mock('@google-cloud/resource-manager', () => {
+  function ProjectsClient(this: Record<string, unknown>) {
+    this.listProjectsAsync = mocks.listProjectsAsyncMock
+  }
+  return { ProjectsClient }
 })
 
 vi.mock('googleapis', () => ({
@@ -154,7 +163,7 @@ describe('discoverGCPResources', () => {
     const result = await discoverGCPResources(
       secretManagerMock as any,
       iamMock as any,
-      'my-project',
+      ['my-project'],
     )
 
     expect(result.secrets).toHaveLength(1)
@@ -174,7 +183,8 @@ describe('scanGCPIntegration', () => {
   }
 
   const mockGCPConfig = {
-    projectId: 'test-project',
+    organizationId: null as string | null,
+    projectId: 'test-project' as string | null,
     serviceAccountKeyJson: JSON.stringify({
       type: 'service_account',
       project_id: 'test-project',
@@ -400,5 +410,115 @@ describe('scanGCPIntegration', () => {
     expect(insertValues).toMatchObject({
       setterEmail: 'creator@example.com',
     })
+  })
+
+  it('Organization ID 設定時に複数プロジェクトをスキャンする', async () => {
+    mocks.getGCPConfigMock.mockReturnValue({
+      organizationId: 'org-123',
+      projectId: null,
+      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
+    })
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+
+    // Organization のプロジェクト一覧
+    mocks.listProjectsAsyncMock.mockReturnValue((async function* () {
+      yield { projectId: 'project-a', displayName: 'Project A', state: 'ACTIVE' }
+      yield { projectId: 'project-b', displayName: 'Project B', state: 'ACTIVE' }
+    })())
+
+    // project-a: Secret Manager
+    mocks.listSecretsAsyncMock
+      .mockReturnValueOnce((async function* () {
+        yield {
+          name: 'projects/project-a/secrets/SECRET_A',
+          createTime: { seconds: 1704067200 },
+          labels: {},
+          replication: null,
+        }
+      })())
+      // project-b: Secret Manager
+      .mockReturnValueOnce((async function* () {
+        yield {
+          name: 'projects/project-b/secrets/SECRET_B',
+          createTime: { seconds: 1704067200 },
+          labels: {},
+          replication: null,
+        }
+      })())
+
+    // 両プロジェクトの SA: 空
+    mocks.saListMock
+      .mockResolvedValueOnce({ data: { accounts: [], nextPageToken: null } })
+      .mockResolvedValueOnce({ data: { accounts: [], nextPageToken: null } })
+
+    // Location findFirst → 存在しない
+    mocks.txFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    expect(result.found).toBe(2)
+    expect(result.created).toBe(2)
+  })
+
+  it('Organization ID と Project ID 両方設定時に Organization 優先', async () => {
+    mocks.getGCPConfigMock.mockReturnValue({
+      organizationId: 'org-123',
+      projectId: 'test-project',
+      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
+    })
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+
+    // Organization のプロジェクト一覧: 1つ返す
+    mocks.listProjectsAsyncMock.mockReturnValue((async function* () {
+      yield { projectId: 'org-project-1', displayName: 'Org Project 1', state: 'ACTIVE' }
+    })())
+
+    // org-project-1 の探索
+    mocks.listSecretsAsyncMock.mockReturnValueOnce((async function* () {
+      yield {
+        name: 'projects/org-project-1/secrets/ORG_SECRET',
+        createTime: { seconds: 1704067200 },
+        labels: {},
+        replication: null,
+      }
+    })())
+    mocks.saListMock.mockResolvedValueOnce({
+      data: { accounts: [], nextPageToken: null },
+    })
+
+    mocks.txFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    // Organization の1プロジェクトのみスキャン（test-project は無視）
+    expect(result.found).toBe(1)
+    expect(result.created).toBe(1)
+    // listProjectsAsync が呼ばれている = Organization 経由
+    expect(mocks.listProjectsAsyncMock).toHaveBeenCalled()
+  })
+
+  it('Organization ID のみ設定時に正常動作する', async () => {
+    mocks.getGCPConfigMock.mockReturnValue({
+      organizationId: 'org-456',
+      projectId: null,
+      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
+    })
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+
+    mocks.listProjectsAsyncMock.mockReturnValue((async function* () {
+      yield { projectId: 'single-project', displayName: 'Single', state: 'ACTIVE' }
+    })())
+
+    mocks.listSecretsAsyncMock.mockReturnValueOnce((async function* () {
+      // no secrets
+    })())
+    mocks.saListMock.mockResolvedValueOnce({
+      data: { accounts: [], nextPageToken: null },
+    })
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    expect(result.found).toBe(0)
+    expect(mocks.listProjectsAsyncMock).toHaveBeenCalled()
   })
 })

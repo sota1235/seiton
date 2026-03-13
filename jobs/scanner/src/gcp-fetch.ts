@@ -1,4 +1,5 @@
 import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
+import type { ProjectsClient } from '@google-cloud/resource-manager'
 import type { iam_v1 } from 'googleapis'
 import { logScannerError } from './github-fetch'
 
@@ -126,6 +127,39 @@ export async function fetchServiceAccountKeys(
     return results
   } catch (err) {
     logScannerError(`fetching SA keys for ${saEmail} in project ${projectId}`, err)
+    return []
+  }
+}
+
+export async function fetchOrganizationProjects(
+  client: ProjectsClient,
+  organizationId: string,
+): Promise<Array<{ projectId: string; displayName: string | null }>> {
+  try {
+    const results: Array<{ projectId: string; displayName: string | null }> = []
+
+    const iterable = client.listProjectsAsync({
+      parent: `organizations/${organizationId}`,
+    })
+
+    for await (const project of iterable) {
+      if (project.state !== 'ACTIVE') {
+        continue
+      }
+
+      if (!project.projectId) {
+        continue
+      }
+
+      results.push({
+        projectId: project.projectId,
+        displayName: project.displayName ?? null,
+      })
+    }
+
+    return results
+  } catch (err) {
+    logScannerError(`fetching projects for organization ${organizationId}`, err)
     return []
   }
 }
