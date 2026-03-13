@@ -38,7 +38,12 @@ vi.mock('./github', () => ({
   scanGitHubIntegration: vi.fn(),
 }))
 
+vi.mock('./aws', () => ({
+  scanAwsIntegration: vi.fn(),
+}))
+
 import { scanGitHubIntegration } from './github'
+import { scanAwsIntegration } from './aws'
 import { runScan } from './index'
 
 describe('runScan', () => {
@@ -122,6 +127,25 @@ describe('runScan', () => {
       status: 'failed',
       errorMessage: expect.stringContaining('not found'),
     })
+  })
+
+  it('AWS インテグレーションの場合 scanAwsIntegration を呼び出す', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'aws',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanAwsIntegration).mockResolvedValueOnce({
+      found: 5,
+      created: 3,
+      updated: 2,
+      deleted: 0,
+      credentialsCreated: 3,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(scanAwsIntegration).toHaveBeenCalledWith('int-1', 'org-1')
   })
 
   it('未対応のインテグレーションタイプはエラーを再スローする', async () => {
