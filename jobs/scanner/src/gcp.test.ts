@@ -19,9 +19,6 @@ const mocks = vi.hoisted(() => {
   // DB transaction 内部のモック（identityCredentials 用）
   const txCredentialFindFirstMock = vi.fn()
 
-  // DB transaction 内部のモック（nhiLinks 用）
-  const txNhiLinksFindFirstMock = vi.fn()
-
   // DB top-level モック
   const integrationsFindFirstMock = vi.fn()
   const transactionMock = vi.fn()
@@ -42,7 +39,6 @@ const mocks = vi.hoisted(() => {
     txInsertMock,
     txUpdateMock,
     txCredentialFindFirstMock,
-    txNhiLinksFindFirstMock,
     integrationsFindFirstMock,
     transactionMock,
     getGCPConfigMock,
@@ -95,7 +91,6 @@ vi.mock('@seiton/db', () => {
     query: {
       identityLocations: { findFirst: mocks.txFindFirstMock },
       identityCredentials: { findFirst: mocks.txCredentialFindFirstMock },
-      nhiLinks: { findFirst: mocks.txNhiLinksFindFirstMock },
     },
     insert: mocks.txInsertMock,
     update: mocks.txUpdateMock,
@@ -114,7 +109,6 @@ vi.mock('@seiton/db', () => {
     integrations: {},
     identityLocations: {},
     identityCredentials: {},
-    nhiLinks: {},
   }
 })
 
@@ -286,7 +280,7 @@ describe('scanGCPIntegration', () => {
 
     const result = await scanGCPIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, serviceAccountKeysCreated: 0 })
+    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
   })
 
@@ -297,7 +291,7 @@ describe('scanGCPIntegration', () => {
 
     const result = await scanGCPIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, serviceAccountKeysCreated: 0 })
+    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
@@ -323,63 +317,51 @@ describe('scanGCPIntegration', () => {
 
     const result = await scanGCPIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, serviceAccountKeysCreated: 0 })
+    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0 })
   })
 
-  it('SA キー検出時に gcp_sa_key Location + Credential + Link が作成される', async () => {
+  it('SA キー検出時に Credential のみ作成される（Location は作成しない）', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupSAKeysDiscovery('sa@test.iam.gserviceaccount.com', [{ keyId: 'abcdef123456' }])
 
-    // Location findFirst → 存在しない
-    mocks.txFindFirstMock.mockResolvedValue(undefined)
     // Credential findFirst → 存在しない
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
-    // NHI Link findFirst → 存在しない
-    mocks.txNhiLinksFindFirstMock.mockResolvedValue(undefined)
 
     const result = await scanGCPIntegration('integration-1', 'org-1')
 
-    expect(result.serviceAccountKeysCreated).toBe(1)
-    // Location (gcp_sa_key) + Credential + Link = 3 inserts
-    expect(mocks.txInsertMock).toHaveBeenCalledTimes(3)
+    expect(result.credentialsCreated).toBe(1)
+    // Credential の INSERT のみ（Location や nhi_links は作成しない）
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
   })
 
-  it('同じ SA キーの2回目のスキャンでは credential/link が重複作成されない', async () => {
+  it('同じ SA キーの2回目のスキャンでは credential が重複作成されない', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupSAKeysDiscovery('sa@test.iam.gserviceaccount.com', [{ keyId: 'abcdef123456' }])
 
-    // Location findFirst → 既存
-    mocks.txFindFirstMock.mockResolvedValue({ id: 'loc-existing' })
     // Credential findFirst → 既存
     mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing' })
-    // NHI Link findFirst → 既存
-    mocks.txNhiLinksFindFirstMock.mockResolvedValue({ id: 'link-existing' })
 
     const result = await scanGCPIntegration('integration-1', 'org-1')
 
-    expect(result.serviceAccountKeysCreated).toBe(0)
+    expect(result.credentialsCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
   })
 
-  it('同一 SA の複数キーで Location は1つだけ作成される', async () => {
+  it('複数の SA キーでそれぞれ Credential が作成される', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupSAKeysDiscovery('sa@test.iam.gserviceaccount.com', [
       { keyId: 'key-id-aaaaaa' },
       { keyId: 'key-id-bbbbbb' },
     ])
 
-    // Location findFirst → 存在しない（1回目のみ、2回目はキャッシュ済み）
-    mocks.txFindFirstMock.mockResolvedValue(undefined)
     // Credential findFirst → 存在しない
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
-    // NHI Link findFirst → 存在しない
-    mocks.txNhiLinksFindFirstMock.mockResolvedValue(undefined)
 
     const result = await scanGCPIntegration('integration-1', 'org-1')
 
-    expect(result.serviceAccountKeysCreated).toBe(2)
-    // Location 1 + Credential 2 + Link 2 = 5 inserts
-    expect(mocks.txInsertMock).toHaveBeenCalledTimes(5)
+    expect(result.credentialsCreated).toBe(2)
+    // Credential 2件の INSERT のみ
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(2)
   })
 
   it('labels から setterEmail を抽出する', async () => {

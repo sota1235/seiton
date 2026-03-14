@@ -140,7 +140,7 @@ describe('runScan', () => {
       created: 1,
       updated: 1,
       deleted: 0,
-      serviceAccountKeysCreated: 0,
+      credentialsCreated: 0,
     })
 
     await runScan('int-1', 'org-1')

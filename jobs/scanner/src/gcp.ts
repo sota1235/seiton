@@ -4,7 +4,7 @@ import { google, type iam_v1 } from 'googleapis'
 import { GoogleAuth } from 'google-auth-library'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, nhiLinks, integrations } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations } from '@seiton/db'
 import { getGCPConfig } from '@seiton/shared'
 import {
   type DiscoveredGCPSecret,
@@ -31,7 +31,7 @@ type ScanResult = {
   created: number
   updated: number
   deleted: number
-  serviceAccountKeysCreated: number
+  credentialsCreated: number
 }
 
 export function createGCPClients(serviceAccountKeyJson: string): GCPClients {
@@ -127,7 +127,7 @@ export async function scanGCPIntegration(
   console.log(`[scanner] Discovered ${discovered.length} secrets, ${serviceAccountKeys.length} SA keys`)
 
   return db.transaction(async (tx) => {
-    const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0, serviceAccountKeysCreated: 0 }
+    const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
     const seenIdentifiers: string[] = []
 
     // Secret Manager シークレット処理
@@ -177,55 +177,9 @@ export async function scanGCPIntegration(
       }
     }
 
-    // SA キー処理: Location (gcp_sa_key) + Credential + Link を生成
-    const saLocationCache = new Map<string, string>() // saEmail -> locationId
-
+    // SA キー処理: Credential のみ作成（location は作成しない。SA key の実態がどこにあるかはスキャナーでは特定できないため）
     for (const saKey of serviceAccountKeys) {
-      // 1. gcp_sa_key Location を find or create（SA 単位）
-      let locationId = saLocationCache.get(saKey.serviceAccountEmail)
-      if (!locationId) {
-        const saIdentifier = `gcp_sa_key:${saKey.projectId}:${saKey.serviceAccountEmail}`
-        seenIdentifiers.push(saIdentifier)
-
-        const existingLocation = await tx.query.identityLocations.findFirst({
-          where: and(
-            eq(identityLocations.integrationId, integrationId),
-            eq(identityLocations.locationType, 'gcp_sa_key'),
-            eq(identityLocations.identifier, saIdentifier),
-          ),
-        })
-
-        if (existingLocation) {
-          await tx
-            .update(identityLocations)
-            .set({
-              lastSeenAt: new Date(),
-              rawMetadata: { serviceAccountEmail: saKey.serviceAccountEmail, projectId: saKey.projectId },
-              deletedAt: null,
-              updatedAt: new Date(),
-            })
-            .where(eq(identityLocations.id, existingLocation.id))
-          locationId = existingLocation.id
-        } else {
-          locationId = createId()
-          await tx.insert(identityLocations).values({
-            id: locationId,
-            organizationId,
-            integrationId,
-            integrationType: 'gcp',
-            locationType: 'gcp_sa_key',
-            identifier: saIdentifier,
-            path: `${saKey.projectId}/${saKey.serviceAccountEmail}`,
-            rawMetadata: { serviceAccountEmail: saKey.serviceAccountEmail, projectId: saKey.projectId },
-            firstDetectedAt: new Date(),
-            lastSeenAt: new Date(),
-          })
-        }
-        saLocationCache.set(saKey.serviceAccountEmail, locationId)
-      }
-
-      // 2. Credential を find or create
-      const identifierHint = saKey.keyId.slice(-12)
+      const identifierHint = saKey.keyId
       const existingCredential = await tx.query.identityCredentials.findFirst({
         where: and(
           eq(identityCredentials.organizationId, organizationId),
@@ -234,13 +188,9 @@ export async function scanGCPIntegration(
         ),
       })
 
-      let credentialId: string
-      if (existingCredential) {
-        credentialId = existingCredential.id
-      } else {
-        credentialId = createId()
+      if (!existingCredential) {
         await tx.insert(identityCredentials).values({
-          id: credentialId,
+          id: createId(),
           organizationId,
           serviceName: saKey.serviceAccountEmail,
           keyType: 'sa_key',
@@ -251,23 +201,7 @@ export async function scanGCPIntegration(
           enrichmentSource: 'scanner',
           enrichedBy: null,
         })
-        result.serviceAccountKeysCreated++
-      }
-
-      // 3. nhi_links を find or create
-      const existingLink = await tx.query.nhiLinks.findFirst({
-        where: and(
-          eq(nhiLinks.locationId, locationId),
-          eq(nhiLinks.credentialId, credentialId),
-        ),
-      })
-
-      if (!existingLink) {
-        await tx.insert(nhiLinks).values({
-          id: createId(),
-          locationId,
-          credentialId,
-        })
+        result.credentialsCreated++
       }
     }
 
