@@ -36,3 +36,13 @@ export const Revoked: Story = {
     onDelete: () => {},
   },
 }
+
+export const LongServiceName: Story = {
+  args: {
+    serviceName: 'firebase-adminsdk-5hs3l@sota1235-bot.iam.gserviceaccount.com',
+    keyType: 'service_account',
+    status: 'active',
+    onEdit: () => {},
+    onDelete: () => {},
+  },
+}
