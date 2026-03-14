@@ -192,7 +192,7 @@ export async function scanGCPIntegration(
         await tx.insert(identityCredentials).values({
           id: createId(),
           organizationId,
-          serviceName: saKey.serviceAccountEmail,
+          serviceName: `${saKey.serviceAccountEmail} / ${saKey.keyId.slice(0, 6)}`,
           keyType: 'sa_key',
           purpose: `GCP Service Account Key for ${saKey.serviceAccountEmail}`,
           permissions: 'service-account',
