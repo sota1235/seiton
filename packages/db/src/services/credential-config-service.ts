@@ -36,9 +36,12 @@ export async function getServicePresets(organizationId: string) {
     },
   })
 
-  // 有効化済みのプリセットIDを取得
+  // 有効化済みのプリセットIDを取得（isActive: true のみ）
   const activatedServices = await db.query.credentialServices.findMany({
-    where: eq(credentialServices.organizationId, organizationId),
+    where: and(
+      eq(credentialServices.organizationId, organizationId),
+      eq(credentialServices.isActive, true),
+    ),
   })
   const activatedPresetIds = new Set(
     activatedServices
