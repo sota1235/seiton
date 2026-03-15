@@ -1,13 +1,15 @@
-import { pgTable, varchar, timestamp, integer } from 'drizzle-orm/pg-core'
+import { pgTable, varchar, timestamp, integer, index } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 import { users } from './users'
 import { teams } from './teams'
+import { credentialServices } from './credential-services'
+import { credentialKeyTypes } from './credential-key-types'
 
 export const identityCredentials = pgTable('identity_credentials', {
   id: varchar('id', { length: 36 }).primaryKey(),
   organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
-  serviceName: varchar('service_name', { length: 200 }).notNull(),
-  keyType: varchar('key_type', { length: 50 }).notNull(),
+  serviceId: varchar('service_id', { length: 36 }).notNull().references(() => credentialServices.id),
+  keyTypeId: varchar('key_type_id', { length: 36 }).notNull().references(() => credentialKeyTypes.id),
   purpose: varchar('purpose', { length: 500 }),
   permissions: varchar('permissions', { length: 2000 }),
   sensitivityLevel: varchar('sensitivity_level', { length: 50 }).notNull().default('medium'),
@@ -22,4 +24,7 @@ export const identityCredentials = pgTable('identity_credentials', {
   enrichmentSource: varchar('enrichment_source', { length: 50 }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}, (table) => ({
+  serviceIdx: index('idx_identity_credentials_service').on(table.serviceId),
+  keyTypeIdx: index('idx_identity_credentials_key_type').on(table.keyTypeId),
+}))

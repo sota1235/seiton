@@ -6,8 +6,8 @@ import { LinkStatusBadge } from './link-status-badge'
 
 export type CredentialItem = {
   id: string
-  serviceName: string
-  keyType: string
+  service: { id: string; name: string; iconUrl?: string | null }
+  keyType: { id: string; name: string }
   purpose: string | null
   ownerTeamName: string | null
   ownerTeamId: string | null
@@ -21,16 +21,6 @@ export type CredentialItem = {
 
 export type CredentialTableProps = {
   items: CredentialItem[]
-}
-
-const KEY_TYPE_LABELS: Record<string, string> = {
-  pat: 'PAT',
-  access_key: 'アクセスキー',
-  service_account: 'サービスアカウント',
-  api_key: 'APIキー',
-  deploy_key: 'デプロイキー',
-  oauth_token: 'OAuthトークン',
-  ssh_key: 'SSHキー',
 }
 
 export function CredentialTable({ items }: CredentialTableProps) {
@@ -66,11 +56,11 @@ export function CredentialTable({ items }: CredentialTableProps) {
                   href={`/inventory/credentials/${item.id}`}
                   className="text-blue-600 hover:underline"
                 >
-                  {item.serviceName}
+                  {item.service.name}
                 </NextLink>
               </td>
               <td className="px-4 py-3 text-gray-600">
-                {KEY_TYPE_LABELS[item.keyType] ?? item.keyType}
+                {item.keyType.name}
               </td>
               <td className="px-4 py-3 text-gray-600">
                 {item.locationCount}

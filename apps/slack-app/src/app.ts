@@ -7,6 +7,7 @@ import { config } from './config'
 import { WebApiClient } from './client/web-api'
 import { registerEnrichmentOpenModal } from './handlers/enrichment-open-modal'
 import { registerEnrichmentSubmit } from './handlers/enrichment-submit'
+import { registerEnrichmentServiceChange } from './handlers/enrichment-service-change'
 import { registerEnrichmentNotOwner } from './handlers/enrichment-not-owner'
 import { registerReassignOwnerSubmit } from './handlers/reassign-owner-submit'
 
@@ -30,6 +31,7 @@ export function createApp() {
   // ハンドラ登録
   registerEnrichmentOpenModal(app, webApiClient)
   registerEnrichmentSubmit(app, webApiClient)
+  registerEnrichmentServiceChange(app, webApiClient)
   registerEnrichmentNotOwner(app, webApiClient)
   registerReassignOwnerSubmit(app, webApiClient)
 

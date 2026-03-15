@@ -10,8 +10,8 @@ import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 export type CreateCredentialParams = {
   organizationId: string
-  serviceName: string
-  keyType: string
+  serviceId: string
+  keyTypeId: string
   purpose?: string
   permissions?: string
   ownerTeamId?: string
@@ -26,8 +26,8 @@ export type UpdateCredentialParams = {
   credentialId: string
   organizationId: string
   updates: {
-    serviceName?: string
-    keyType?: string
+    serviceId?: string
+    keyTypeId?: string
     purpose?: string
     permissions?: string
     ownerTeamId?: string | null
@@ -65,8 +65,8 @@ export async function createCredential(params: CreateCredentialParams) {
     .values({
       id,
       organizationId: params.organizationId,
-      serviceName: params.serviceName,
-      keyType: params.keyType,
+      serviceId: params.serviceId,
+      keyTypeId: params.keyTypeId,
       purpose: params.purpose ?? null,
       permissions: params.permissions ?? null,
       ownerTeamId: params.ownerTeamId ?? null,
@@ -87,8 +87,8 @@ export async function createCredential(params: CreateCredentialParams) {
     resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
     resourceId: id,
     after: {
-      serviceName: params.serviceName,
-      keyType: params.keyType,
+      serviceId: params.serviceId,
+      keyTypeId: params.keyTypeId,
     },
   })
 

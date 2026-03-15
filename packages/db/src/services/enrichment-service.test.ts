@@ -34,8 +34,8 @@ const baseParams = {
   locationId: 'loc-1',
   organizationId: 'org-1',
   enrichment: {
-    serviceName: 'My Service',
-    keyType: 'pat',
+    serviceId: 'svc-1',
+    keyTypeId: 'kt-1',
   },
   enrichmentSource: 'web' as const,
   actorType: 'user' as const,
@@ -45,7 +45,7 @@ const baseParams = {
 describe('performEnrichment', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceName: 'My Service' }])
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceId: 'svc-1' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
 
@@ -91,7 +91,7 @@ describe('performEnrichment', () => {
     const result = await performEnrichment(baseParams)
 
     expect(result.credential.id).toBe('generated-id')
-    expect(result.credential.serviceName).toBe('My Service')
+    expect(result.credential.serviceId).toBe('svc-1')
     expect(result.linkedLocationCount).toBe(2)
     // insert: 1 (credential) + 2 (nhiLinks for loc-1 and loc-2)
     expect(mocks.insert).toHaveBeenCalledTimes(3)

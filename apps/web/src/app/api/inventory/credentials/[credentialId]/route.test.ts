@@ -91,8 +91,8 @@ describe('GET /api/inventory/credentials/[credentialId]', () => {
   it('Credential 詳細を返す', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'cred-1',
-      serviceName: 'Deploy Bot',
-      keyType: 'pat',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
       purpose: 'CI/CD',
       permissions: 'repo',
       sensitivityLevel: 'high',
@@ -105,6 +105,8 @@ describe('GET /api/inventory/credentials/[credentialId]', () => {
       enrichedAt: '2024-01-01T00:00:00Z',
       enrichmentSource: 'web',
       createdAt: '2024-01-01T00:00:00Z',
+      service: { id: 'svc-1', name: 'Deploy Bot', iconUrl: null },
+      keyType: { id: 'kt-1', name: 'pat' },
       nhiLinks: [
         {
           location: {
@@ -134,7 +136,8 @@ describe('GET /api/inventory/credentials/[credentialId]', () => {
 
     const body = await res.json()
     expect(body.credential.id).toBe('cred-1')
-    expect(body.credential.serviceName).toBe('Deploy Bot')
+    expect(body.credential.service).toEqual({ id: 'svc-1', name: 'Deploy Bot', iconUrl: null })
+    expect(body.credential.keyType).toEqual({ id: 'kt-1', name: 'pat' })
     expect(body.linkedLocations).toHaveLength(1)
     expect(body.linkedLocations[0].id).toBe('loc-1')
     expect(body.hasMore).toBe(false)
@@ -143,11 +146,13 @@ describe('GET /api/inventory/credentials/[credentialId]', () => {
   it('ログが6件以上ある場合プレビューは5件に制限され hasMore が true になる', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'cred-1',
-      serviceName: 'Deploy Bot',
-      keyType: 'pat',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
       status: 'active',
       nhiLinks: [],
       admins: [],
+      service: { id: 'svc-1', name: 'Deploy Bot', iconUrl: null },
+      keyType: { id: 'kt-1', name: 'pat' },
     })
     // limit: 6 で取得されるので、6件返すと hasMore=true
     const credentialLogs = Array.from({ length: 6 }, (_, i) => ({
@@ -190,20 +195,20 @@ describe('PATCH /api/inventory/credentials/[credentialId]', () => {
   })
 
   it('Credential を更新する', async () => {
-    mocks.updateCredential.mockResolvedValue({ id: 'cred-1', serviceName: 'Updated' })
+    mocks.updateCredential.mockResolvedValue({ id: 'cred-1', serviceId: 'svc-2' })
 
     const res = await PATCH(
       makeRequest('http://localhost/api/inventory/credentials/cred-1', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ serviceName: 'Updated' }),
+        body: JSON.stringify({ serviceId: 'svc-2' }),
       }),
       mockCtx,
     )
     expect(res.status).toBe(200)
 
     const body = await res.json()
-    expect(body.credential.serviceName).toBe('Updated')
+    expect(body.credential.serviceId).toBe('svc-2')
   })
 
   it('lastRotatedAt を更新する', async () => {

@@ -16,8 +16,8 @@ import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import {
   idSchema,
-  serviceNameSchema,
-  keyTypeSchema,
+  serviceIdSchema,
+  keyTypeIdSchema,
   purposeSchema,
   permissionsSchema,
   sensitivityLevelSchema,
@@ -29,8 +29,8 @@ const paramsSchema = z.object({ nhiId: idSchema })
 
 const enrichmentSchema = z.object({
   enrichment: z.object({
-    serviceName: serviceNameSchema,
-    keyType: keyTypeSchema,
+    serviceId: serviceIdSchema,
+    keyTypeId: keyTypeIdSchema,
     purpose: purposeSchema.optional(),
     permissions: permissionsSchema.optional(),
     ownerTeamId: idSchema.optional(),
@@ -43,8 +43,8 @@ const enrichmentSchema = z.object({
 
 const metadataSchema = z.object({
   metadata: z.object({
-    serviceName: serviceNameSchema.optional(),
-    keyType: keyTypeSchema.optional(),
+    serviceId: serviceIdSchema.optional(),
+    keyTypeId: keyTypeIdSchema.optional(),
     purpose: purposeSchema.optional(),
     permissions: permissionsSchema.optional(),
     ownerTeamId: idSchema.nullable().optional(),
@@ -74,6 +74,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           credential: {
             with: {
               ownerTeam: true,
+              service: true,
+              keyType: true,
             },
           },
         },
@@ -133,8 +135,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     credential: credential
       ? {
           id: credential.id,
-          serviceName: credential.serviceName,
-          keyType: credential.keyType,
+          service: { id: credential.service.id, name: credential.service.name, iconUrl: credential.service.iconUrl },
+          keyType: { id: credential.keyType.id, name: credential.keyType.name },
           purpose: credential.purpose,
           permissions: credential.permissions,
           sensitivityLevel: credential.sensitivityLevel,

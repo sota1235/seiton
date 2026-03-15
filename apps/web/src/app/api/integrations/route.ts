@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
-import { db, integrations } from '@seiton/db'
+import { db, integrations, autoActivateForIntegration } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 
@@ -43,6 +43,12 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
       status: 'active',
     })
     .returning()
+
+  // インテグレーションに対応するプリセットサービスを自動有効化
+  await autoActivateForIntegration(organizationId, type, {
+    actorType: 'user',
+    actorId: authCtx.userId,
+  })
 
   return NextResponse.json({ integration: created }, { status: 201 })
 })

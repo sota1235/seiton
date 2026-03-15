@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
   insert: vi.fn(),
   userFindFirst: vi.fn(),
+  autoActivateForIntegration: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -21,6 +22,7 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   integrations: {},
+  autoActivateForIntegration: mocks.autoActivateForIntegration,
 }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: () => 'test-id' }))
 

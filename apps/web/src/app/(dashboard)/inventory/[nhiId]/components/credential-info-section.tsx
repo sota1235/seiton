@@ -3,16 +3,6 @@
 import Link from 'next/link'
 import { formatDate } from '@/lib/utils'
 
-const KEY_TYPE_LABELS: Record<string, string> = {
-  pat: 'PAT',
-  access_key: 'アクセスキー',
-  service_account: 'サービスアカウント',
-  api_key: 'APIキー',
-  deploy_key: 'デプロイキー',
-  oauth_token: 'OAuthトークン',
-  ssh_key: 'SSHキー',
-}
-
 const SENSITIVITY_LABELS: Record<string, string> = {
   critical: 'Critical',
   high: 'High',
@@ -22,8 +12,8 @@ const SENSITIVITY_LABELS: Record<string, string> = {
 
 export type CredentialInfo = {
   id: string
-  serviceName: string
-  keyType: string
+  service: { id: string; name: string; iconUrl?: string | null }
+  keyType: { id: string; name: string }
   purpose: string | null
   permissions: string | null
   sensitivityLevel: string
@@ -99,15 +89,13 @@ export function CredentialInfoSection({ credential, onEnrichClick, renderEditabl
         <div>
           <dt className="text-gray-500">サービス名</dt>
           <dd className="text-gray-900 mt-0.5">
-            {renderEditableField
-              ? renderEditableField('serviceName', credential.serviceName, 'サービス名')
-              : credential.serviceName}
+            {credential.service.name}
           </dd>
         </div>
         <div>
           <dt className="text-gray-500">キータイプ</dt>
           <dd className="text-gray-900 mt-0.5">
-            {KEY_TYPE_LABELS[credential.keyType] ?? credential.keyType}
+            {credential.keyType.name}
           </dd>
         </div>
         <div>

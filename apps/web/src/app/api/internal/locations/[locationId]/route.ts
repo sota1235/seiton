@@ -23,7 +23,11 @@ export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
       integration: true,
       nhiLinks: {
         with: {
-          credential: true,
+          credential: {
+            with: {
+              service: true,
+            },
+          },
         },
       },
     },
@@ -59,9 +63,15 @@ export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
   const linkedNhiLinks = await db.query.nhiLinks.findMany({
     where: eq(nhiLinks.locationId, locationId),
     with: {
-      credential: true,
+      credential: {
+        with: {
+          service: true,
+        },
+      },
     },
   })
+
+  const linkedCredential = linkedNhiLinks[0]?.credential ?? null
 
   return NextResponse.json({
     location: {
@@ -73,7 +83,9 @@ export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
       setterEmail: location.setterEmail,
       integrationName: location.integration?.displayName ?? null,
     },
-    credential: linkedNhiLinks[0]?.credential ?? null,
+    credential: linkedCredential
+      ? { id: linkedCredential.id, serviceName: linkedCredential.service.name }
+      : null,
     unlinkedLocations,
   })
 })

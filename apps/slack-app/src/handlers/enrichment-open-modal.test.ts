@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const mocks = vi.hoisted(() => ({
   getLocation: vi.fn(),
   getTeams: vi.fn(),
+  getCredentialOptions: vi.fn(),
   viewsOpen: vi.fn().mockResolvedValue({ ok: true }),
 }))
 
@@ -34,6 +35,7 @@ describe('enrichment_open_modal handler', () => {
     const mockWebApiClient = {
       getLocation: mocks.getLocation,
       getTeams: mocks.getTeams,
+      getCredentialOptions: mocks.getCredentialOptions,
     } as unknown as WebApiClient
 
     registerEnrichmentOpenModal(mockApp as never, mockWebApiClient)
@@ -47,6 +49,9 @@ describe('enrichment_open_modal handler', () => {
     })
     mocks.getTeams.mockResolvedValue({
       items: [{ id: 'team-1', name: 'Platform' }],
+    })
+    mocks.getCredentialOptions.mockResolvedValue({
+      services: [{ id: 'svc-1', name: 'GitHub', keyTypes: [{ id: 'kt-1', name: 'PAT' }] }],
     })
 
     const ack = vi.fn().mockResolvedValue(undefined)

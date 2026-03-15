@@ -1,6 +1,6 @@
 import type { UserRole } from './types'
 
-export type Resource = 'integration' | 'team' | 'inventory' | 'user'
+export type Resource = 'integration' | 'team' | 'inventory' | 'user' | 'settings'
 
 export type Action =
   | 'create'
@@ -29,6 +29,9 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'inventory:manage_links',
     'inventory:manage_admins',
     'user:manage_roles',
+    'settings:create',
+    'settings:update',
+    'settings:delete',
   ]),
   member: new Set<PermissionKey>([
     'inventory:create',

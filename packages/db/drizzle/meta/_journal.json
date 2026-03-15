@@ -64,6 +64,13 @@
       "when": 1773686400000,
       "tag": "0008_expand_identifier_hint",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1773782400000,
+      "tag": "0009_credential_service_keytype",
+      "breakpoints": true
     }
   ]
 }

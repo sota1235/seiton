@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { and, eq, isNull, sql, lte, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers } from '@seiton/db'
+import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, credentialServices, credentialKeyTypes } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
 const querySchema = z.object({
@@ -23,7 +23,7 @@ type RotationDueTask = {
   taskType: 'rotation_due'
   credentialId: string
   serviceName: string
-  keyType: string
+  keyTypeName: string
   lastRotatedAt: Date | null
   rotationPeriodDays: number
   createdAt: Date
@@ -73,8 +73,8 @@ async function getUnlinkedTasks(organizationId: string, userId?: string): Promis
 
 const rotationDueSelectFields = {
   credentialId: identityCredentials.id,
-  serviceName: identityCredentials.serviceName,
-  keyType: identityCredentials.keyType,
+  serviceName: credentialServices.name,
+  keyTypeName: credentialKeyTypes.name,
   lastRotatedAt: identityCredentials.lastRotatedAt,
   rotationPeriodDays: identityCredentials.rotationPeriodDays,
   createdAt: identityCredentials.createdAt,
@@ -95,7 +95,7 @@ function rotationDueBaseConditions(organizationId: string) {
 function toRotationDueTask(row: {
   credentialId: string
   serviceName: string
-  keyType: string
+  keyTypeName: string
   lastRotatedAt: Date | null
   rotationPeriodDays: number | null
   createdAt: Date
@@ -104,7 +104,7 @@ function toRotationDueTask(row: {
     taskType: 'rotation_due' as const,
     credentialId: row.credentialId,
     serviceName: row.serviceName,
-    keyType: row.keyType,
+    keyTypeName: row.keyTypeName,
     lastRotatedAt: row.lastRotatedAt,
     rotationPeriodDays: row.rotationPeriodDays!,
     createdAt: row.createdAt,
@@ -112,10 +112,14 @@ function toRotationDueTask(row: {
 }
 
 async function getRotationDueTasks(organizationId: string, userId?: string): Promise<RotationDueTask[]> {
+  const baseQuery = () => db
+    .select(rotationDueSelectFields)
+    .from(identityCredentials)
+    .innerJoin(credentialServices, eq(identityCredentials.serviceId, credentialServices.id))
+    .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
+
   if (!userId) {
-    const rows = await db
-      .select(rotationDueSelectFields)
-      .from(identityCredentials)
+    const rows = await baseQuery()
       .where(and(...rotationDueBaseConditions(organizationId)))
     return rows.map(toRotationDueTask)
   }
@@ -123,9 +127,7 @@ async function getRotationDueTasks(organizationId: string, userId?: string): Pro
   // OR を避けるため、管理者フィルタとチームフィルタを個別クエリで実行し結合
   const [byAdmin, byTeam] = await Promise.all([
     // 管理者フィルタ: credential_admins に自分がいる
-    db
-      .select(rotationDueSelectFields)
-      .from(identityCredentials)
+    baseQuery()
       .where(and(
         ...rotationDueBaseConditions(organizationId),
         inArray(
@@ -136,9 +138,7 @@ async function getRotationDueTasks(organizationId: string, userId?: string): Pro
         ),
       )),
     // チームフィルタ: 自分のチームがオーナーチーム
-    db
-      .select(rotationDueSelectFields)
-      .from(identityCredentials)
+    baseQuery()
       .where(and(
         ...rotationDueBaseConditions(organizationId),
         inArray(

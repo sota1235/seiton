@@ -3,7 +3,7 @@ import { ProjectsClient } from '@google-cloud/resource-manager'
 import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType } from '@seiton/db'
 import { getGCPConfig } from '@seiton/shared'
 import {
   type DiscoveredGCPSecret,
@@ -186,32 +186,38 @@ export async function scanGCPIntegration(
     // SA キー処理: Credential のみ作成（location は作成しない。SA key の実態がどこにあるかはスキャナーでは特定できないため）
     // NOTE: SA キーの Credential は soft-delete の対象外。GCP IAM API でキーが削除されたことを検知しても
     // Credential の削除判断はユーザーが行うべきため、スキャナーでは作成のみ行う
-    for (const saKey of serviceAccountKeys) {
-      // SA key ID は GCP Console でも公開表示される識別子であり、シークレット値ではないため全体を格納する
-      const identifierHint = saKey.keyId
-      const existingCredential = await tx.query.identityCredentials.findFirst({
-        where: and(
-          eq(identityCredentials.organizationId, organizationId),
-          eq(identityCredentials.keyType, 'sa_key'),
-          eq(identityCredentials.identifierHint, identifierHint),
-        ),
-      })
+    const gcpSaKeyResolved = await resolveServiceKeyType(organizationId, 'Google Cloud', 'Service Account Key')
 
-      if (!existingCredential) {
-        await tx.insert(identityCredentials).values({
-          id: createId(),
-          organizationId,
-          serviceName: `${saKey.serviceAccountEmail} / ${saKey.keyId.slice(0, 6)}`,
-          keyType: 'sa_key',
-          purpose: `GCP Service Account Key for ${saKey.serviceAccountEmail}`,
-          permissions: 'service-account',
-          sensitivityLevel: 'high',
-          identifierHint,
-          enrichmentSource: 'scanner',
-          enrichedBy: null,
+    if (gcpSaKeyResolved) {
+      for (const saKey of serviceAccountKeys) {
+        // SA key ID は GCP Console でも公開表示される識別子であり、シークレット値ではないため全体を格納する
+        const identifierHint = saKey.keyId
+        const existingCredential = await tx.query.identityCredentials.findFirst({
+          where: and(
+            eq(identityCredentials.organizationId, organizationId),
+            eq(identityCredentials.keyTypeId, gcpSaKeyResolved.keyTypeId),
+            eq(identityCredentials.identifierHint, identifierHint),
+          ),
         })
-        result.credentialsCreated++
+
+        if (!existingCredential) {
+          await tx.insert(identityCredentials).values({
+            id: createId(),
+            organizationId,
+            serviceId: gcpSaKeyResolved.serviceId,
+            keyTypeId: gcpSaKeyResolved.keyTypeId,
+            purpose: `GCP Service Account Key for ${saKey.serviceAccountEmail}`,
+            permissions: 'service-account',
+            sensitivityLevel: 'high',
+            identifierHint,
+            enrichmentSource: 'scanner',
+            enrichedBy: null,
+          })
+          result.credentialsCreated++
+        }
       }
+    } else {
+      console.log('[scanner] Google Cloud service not activated for this organization, skipping SA key credential creation')
     }
 
     // soft-delete: 今回検出されなかった location を削除

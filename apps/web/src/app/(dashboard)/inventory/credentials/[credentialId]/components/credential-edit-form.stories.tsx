@@ -20,8 +20,8 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   args: {
     initialData: {
-      serviceName: 'Deploy Bot',
-      keyType: 'pat',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
       purpose: 'CI/CD デプロイ用',
       permissions: 'repo, admin:org',
       ownerTeamId: 'team-1',
@@ -38,8 +38,8 @@ export const Default: Story = {
 export const Empty: Story = {
   args: {
     initialData: {
-      serviceName: '',
-      keyType: 'pat',
+      serviceId: '',
+      keyTypeId: 'kt-1',
       purpose: '',
       permissions: '',
       ownerTeamId: '',
@@ -56,8 +56,8 @@ export const Empty: Story = {
 export const Submitting: Story = {
   args: {
     initialData: {
-      serviceName: 'Deploy Bot',
-      keyType: 'pat',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
       purpose: 'CI/CD',
       permissions: 'repo',
       ownerTeamId: 'team-1',

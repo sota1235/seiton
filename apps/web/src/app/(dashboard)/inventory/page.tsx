@@ -86,8 +86,8 @@ export default function InventoryPage() {
   }, [credentialFilters])
 
   async function handleCreateCredential(data: {
-    serviceName: string
-    keyType: string
+    serviceId: string
+    keyTypeId: string
     purpose: string
     permissions: string
     ownerTeamId: string
@@ -101,8 +101,8 @@ export default function InventoryPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          serviceName: data.serviceName,
-          keyType: data.keyType,
+          serviceId: data.serviceId,
+          keyTypeId: data.keyTypeId,
           purpose: data.purpose || undefined,
           permissions: data.permissions || undefined,
           ownerTeamId: data.ownerTeamId || undefined,

@@ -124,7 +124,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
     mocks.auth.mockResolvedValue(null)
 
     const res = await PATCH(
-      makePatchRequest({ enrichment: { serviceName: 'Test', keyType: 'pat' } }),
+      makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
       mockCtx,
     )
 
@@ -144,7 +144,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
     mocks.performEnrichment.mockRejectedValue(new mocks.EnrichmentError('Location not found', 'NOT_FOUND'))
 
     const res = await PATCH(
-      makePatchRequest({ enrichment: { serviceName: 'Test', keyType: 'pat' } }),
+      makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
       mockCtx,
     )
 
@@ -158,7 +158,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
     )
 
     const res = await PATCH(
-      makePatchRequest({ enrichment: { serviceName: 'Test', keyType: 'pat' } }),
+      makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
       mockCtx,
     )
 
@@ -173,13 +173,13 @@ describe('PATCH /api/inventory/:nhiId', () => {
       nhiLinks: [],
     })
     mocks.performEnrichment.mockResolvedValue({
-      credential: { id: 'new-id', serviceName: 'Test' },
+      credential: { id: 'new-id', serviceId: 'svc-1' },
       linkedLocationCount: 1,
     })
 
     const res = await PATCH(
       makePatchRequest({
-        enrichment: { serviceName: 'Test', keyType: 'pat' },
+        enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
       }),
       mockCtx,
     )
@@ -206,7 +206,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
     })
 
     const res = await PATCH(
-      makePatchRequest({ metadata: { serviceName: 'Updated' } }),
+      makePatchRequest({ metadata: { serviceId: 'svc-2' } }),
       mockCtx,
     )
 

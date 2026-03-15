@@ -3,7 +3,7 @@ import { Octokit } from '@octokit/core'
 import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, nhiLinks, integrations } from '@seiton/db'
+import { db, identityLocations, identityCredentials, nhiLinks, integrations, resolveServiceKeyType } from '@seiton/db'
 import { getGitHubConfig } from '@seiton/shared'
 import {
   type DiscoveredSecret,
@@ -202,6 +202,11 @@ export async function scanGitHubIntegration(
 
     // Deploy key 処理: Location (github_repo) + Credential + Link を生成
     const repoLocationCache = new Map<string, string>() // repoPath -> locationId
+    const ghDeployKeyResolved = await resolveServiceKeyType(organizationId, 'GitHub', 'Deploy Key')
+
+    if (!ghDeployKeyResolved) {
+      console.log('[scanner] GitHub service not activated for this organization, skipping deploy key credential creation')
+    }
 
     for (const dk of deployKeys) {
       // 1. github_repo Location を find or create
@@ -247,12 +252,14 @@ export async function scanGitHubIntegration(
         repoLocationCache.set(dk.repoPath, locationId)
       }
 
-      // 2. Credential を find or create
+      // 2. Credential を find or create（サービスが有効化されている場合のみ）
+      if (!ghDeployKeyResolved) continue
+
       const deployKeyId = String(dk.rawMetadata['id'])
       const existingCredential = await tx.query.identityCredentials.findFirst({
         where: and(
           eq(identityCredentials.organizationId, organizationId),
-          eq(identityCredentials.keyType, 'deploy_key'),
+          eq(identityCredentials.keyTypeId, ghDeployKeyResolved.keyTypeId),
           eq(identityCredentials.identifierHint, deployKeyId),
         ),
       })
@@ -266,8 +273,8 @@ export async function scanGitHubIntegration(
         await tx.insert(identityCredentials).values({
           id: credentialId,
           organizationId,
-          serviceName: dk.keyTitle,
-          keyType: 'deploy_key',
+          serviceId: ghDeployKeyResolved.serviceId,
+          keyTypeId: ghDeployKeyResolved.keyTypeId,
           purpose: `GitHub Deploy Key for ${dk.repoPath}`,
           permissions: readOnly ? 'read-only' : 'read-write',
           sensitivityLevel: 'medium',

@@ -5,22 +5,12 @@ import { Loader2, X, Search } from 'lucide-react'
 import { EnrichmentForm } from './enrichment-form'
 import type { EnrichmentFormData } from './enrichment-form'
 
-const KEY_TYPE_LABELS: Record<string, string> = {
-  pat: 'PAT',
-  access_key: 'アクセスキー',
-  service_account: 'サービスアカウント',
-  api_key: 'APIキー',
-  deploy_key: 'デプロイキー',
-  oauth_token: 'OAuthトークン',
-  ssh_key: 'SSHキー',
-}
-
 type Tab = 'existing' | 'new'
 
 type CredentialSearchResult = {
   id: string
-  serviceName: string
-  keyType: string
+  service: { id: string; name: string }
+  keyType: { id: string; name: string }
   ownerTeamName: string | null
   ownerTeamId: string | null
   locationCount: number
@@ -169,8 +159,8 @@ export function AddCredentialDialog({
     setEnrichSubmitting(true)
     try {
       const body: Record<string, unknown> = {
-        serviceName: formData.serviceName,
-        keyType: formData.keyType,
+        serviceId: formData.serviceId,
+        keyTypeId: formData.keyTypeId,
       }
       if (formData.purpose) body.purpose = formData.purpose
       if (formData.permissions) body.permissions = formData.permissions
@@ -262,9 +252,9 @@ export function AddCredentialDialog({
                   className="w-full text-left p-3 border rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-gray-900">{sub.serviceName}</span>
+                    <span className="text-sm font-medium text-gray-900">{sub.service.name}</span>
                     <span className="text-xs text-gray-400">
-                      {KEY_TYPE_LABELS[sub.keyType] ?? sub.keyType}
+                      {sub.keyType.name}
                     </span>
                   </div>
                   <div className="flex items-center gap-3 mt-0.5">

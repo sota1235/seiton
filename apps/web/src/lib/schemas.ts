@@ -47,3 +47,9 @@ export const teamNameSchema = z.string().min(1).max(50)
 
 /** チーム説明スキーマ */
 export const teamDescriptionSchema = z.string().max(500)
+
+/** サービス ID スキーマ */
+export const serviceIdSchema = idSchema
+
+/** キータイプ ID スキーマ */
+export const keyTypeIdSchema = idSchema

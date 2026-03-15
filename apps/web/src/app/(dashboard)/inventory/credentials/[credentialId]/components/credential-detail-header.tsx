@@ -1,15 +1,5 @@
 'use client'
 
-const KEY_TYPE_LABELS: Record<string, string> = {
-  pat: 'PAT',
-  access_key: 'アクセスキー',
-  service_account: 'サービスアカウント',
-  api_key: 'APIキー',
-  deploy_key: 'デプロイキー',
-  oauth_token: 'OAuthトークン',
-  ssh_key: 'SSHキー',
-}
-
 const STATUS_STYLES: Record<string, string> = {
   active: 'bg-green-50 text-green-700 border-green-200',
   revoked: 'bg-red-50 text-red-600 border-red-200',
@@ -22,7 +12,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export type CredentialDetailHeaderProps = {
   serviceName: string
-  keyType: string
+  keyTypeName: string
   status: string
   onEdit: () => void
   onDelete: () => void
@@ -30,7 +20,7 @@ export type CredentialDetailHeaderProps = {
 
 export function CredentialDetailHeader({
   serviceName,
-  keyType,
+  keyTypeName,
   status,
   onEdit,
   onDelete,
@@ -40,7 +30,7 @@ export function CredentialDetailHeader({
       <div className="flex items-center gap-3 min-w-0">
         <h2 className="text-xl font-bold truncate">{serviceName}</h2>
         <span className="text-xs px-2 py-0.5 rounded border bg-gray-50 text-gray-600 border-gray-200 shrink-0">
-          {KEY_TYPE_LABELS[keyType] ?? keyType}
+          {keyTypeName}
         </span>
         <span
           className={`text-xs font-medium px-2 py-0.5 rounded border shrink-0 ${STATUS_STYLES[status] ?? 'bg-gray-50 text-gray-600 border-gray-200'}`}

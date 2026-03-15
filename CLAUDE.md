@@ -98,6 +98,13 @@ pnpm storybook:build
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証
 - **スキーマ** — 詳細は `docs/spec-database.md` を参照
 
+## ローカル DB への接続
+
+- ローカルの PostgreSQL に直接クエリを実行する場合は `psql` ではなく **`pgcli`** を使うこと
+  ```bash
+  pgcli postgresql://postgres:postgres@localhost:5432/seiton_dev
+  ```
+
 ## DB 処理の指針
 
 - **複数テーブルへの書き込みはトランザクションで囲む** — 削除・更新が複数テーブルに跨る場合は `db.transaction()` を使用し、途中で失敗してもデータ不整合が発生しないようにすること

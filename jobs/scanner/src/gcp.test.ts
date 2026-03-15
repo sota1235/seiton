@@ -26,6 +26,9 @@ const mocks = vi.hoisted(() => {
   // shared モック
   const getGCPConfigMock = vi.fn()
 
+  // credential-config-service モック
+  const resolveServiceKeyTypeMock = vi.fn()
+
   return {
     listSecretsAsyncMock,
     saListMock,
@@ -42,6 +45,7 @@ const mocks = vi.hoisted(() => {
     integrationsFindFirstMock,
     transactionMock,
     getGCPConfigMock,
+    resolveServiceKeyTypeMock,
   }
 })
 
@@ -105,6 +109,7 @@ vi.mock('@seiton/db', () => {
     integrations: {},
     identityLocations: {},
     identityCredentials: {},
+    resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
   }
 })
 
@@ -188,6 +193,7 @@ describe('scanGCPIntegration', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.getGCPConfigMock.mockReturnValue(mockGCPConfig)
+    mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
   })
 
   afterEach(() => {

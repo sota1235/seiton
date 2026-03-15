@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { getPermissions } from '@seiton/shared'
 import { auth, signOut } from '@/lib/auth'
 import { PermissionProvider } from '@/components/auth/permission-provider'
-import { Inbox, Package, Plug, LogOut, Users, UserRound } from 'lucide-react'
+import { Inbox, Package, Plug, LogOut, Users, UserRound, Settings } from 'lucide-react'
 
 const navItems = [
   { href: '/inbox', label: 'Task', icon: Inbox },
@@ -11,6 +11,7 @@ const navItems = [
   { href: '/teams', label: 'Teams', icon: Users },
   { href: '/users', label: 'Users', icon: UserRound },
   { href: '/integrations', label: 'Integrations', icon: Plug },
+  { href: '/settings/services', label: 'Settings', icon: Settings },
 ]
 
 export default async function DashboardLayout({

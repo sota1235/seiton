@@ -20,7 +20,7 @@ vi.mock('@seiton/db', () => ({
   users: { id: 'id' },
   identityCredentials: {
     organizationId: 'organizationId',
-    serviceName: 'serviceName',
+    serviceId: 'serviceId',
     createdAt: 'createdAt',
     status: 'status',
   },
@@ -71,8 +71,8 @@ describe('GET /api/inventory/credentials', () => {
     mocks.findMany.mockResolvedValue([
       {
         id: 'cred-1',
-        serviceName: 'Deploy Bot',
-        keyType: 'pat',
+        serviceId: 'svc-1',
+        keyTypeId: 'kt-1',
         purpose: 'CI/CD',
         ownerTeamId: 'team-1',
         sensitivityLevel: 'high',
@@ -82,6 +82,8 @@ describe('GET /api/inventory/credentials', () => {
         createdAt: '2024-01-01T00:00:00Z',
         nhiLinks: [{}, {}],
         ownerTeam: { name: 'Platform' },
+        service: { id: 'svc-1', name: 'Deploy Bot', iconUrl: null },
+        keyType: { id: 'kt-1', name: 'pat' },
       },
     ])
 
@@ -116,7 +118,7 @@ describe('POST /api/inventory/credentials', () => {
       makeRequest('http://localhost/api/inventory/credentials', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keyType: 'pat' }), // serviceName 欠落
+        body: JSON.stringify({ keyTypeId: 'kt-1' }), // serviceId 欠落
       }),
       mockCtx,
     )
@@ -127,27 +129,27 @@ describe('POST /api/inventory/credentials', () => {
   it('Credential を作成して 201 を返す', async () => {
     mocks.createCredential.mockResolvedValue({
       id: 'cred-new',
-      serviceName: 'New Service',
-      keyType: 'api_key',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
     })
 
     const res = await POST(
       makeRequest('http://localhost/api/inventory/credentials', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ serviceName: 'New Service', keyType: 'api_key' }),
+        body: JSON.stringify({ serviceId: 'svc-1', keyTypeId: 'kt-1' }),
       }),
       mockCtx,
     )
 
     expect(res.status).toBe(201)
     const body = await res.json()
-    expect(body.credential.serviceName).toBe('New Service')
+    expect(body.credential.serviceId).toBe('svc-1')
     expect(mocks.createCredential).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
-        serviceName: 'New Service',
-        keyType: 'api_key',
+        serviceId: 'svc-1',
+        keyTypeId: 'kt-1',
         actorType: 'user',
         actorId: 'user-1',
       }),
