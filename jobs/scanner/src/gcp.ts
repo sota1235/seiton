@@ -119,6 +119,8 @@ export async function scanGCPIntegration(
     projectIds = projects.map((p) => p.projectId)
     console.log(`[scanner] Found ${projectIds.length} active projects in organization`)
     if (projectIds.length === 0) {
+      // 早期リターンせず処理を継続する。プロジェクトが全て削除された場合でも
+      // 既存の identity_locations を soft-delete する必要があるため
       console.log('[scanner] No active projects found in organization, skipping scan')
     }
   } else if (config.projectId) {
