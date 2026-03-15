@@ -31,7 +31,7 @@ export const rotationPeriodDaysSchema = z.number().int().positive().max(1000)
 export const lastRotatedAtSchema = z.string().datetime().pipe(z.coerce.date())
 
 /** 識別子ヒントスキーマ */
-export const identifierHintSchema = z.string().max(20)
+export const identifierHintSchema = z.string().max(50)
 
 /** Location 識別子スキーマ */
 export const locationIdentifierSchema = z.string().min(1).max(500)
