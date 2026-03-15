@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { getPermissions } from '@seiton/shared'
 import { PermissionProvider } from '@/components/auth/permission-provider'
 import { IntegrationCard } from './integration-card'
-import type { GitHubAppInfo, GCPIntegrationInfo } from '../page'
+import type { GitHubAppInfo } from '../page'
 
 const adminDecorator = (Story: () => ReactNode) => (
   <PermissionProvider role="admin" permissions={getPermissions('admin')}>
