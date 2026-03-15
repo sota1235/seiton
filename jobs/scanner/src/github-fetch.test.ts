@@ -272,7 +272,7 @@ describe('logScannerError', () => {
     logScannerError('fetching secrets', err)
 
     expect(warnSpy).toHaveBeenCalledOnce()
-    expect(warnSpy.mock.calls[0]?.[0]).toContain('Permission error (HTTP 403)')
+    expect(warnSpy.mock.calls[0]?.[0]).toContain('Permission error (code 403)')
     expect(errorSpy).not.toHaveBeenCalled()
 
     warnSpy.mockRestore()
@@ -287,7 +287,7 @@ describe('logScannerError', () => {
     logScannerError('fetching secrets', err)
 
     expect(warnSpy).toHaveBeenCalledOnce()
-    expect(warnSpy.mock.calls[0]?.[0]).toContain('Permission error (HTTP 404)')
+    expect(warnSpy.mock.calls[0]?.[0]).toContain('Permission error (code 404)')
     expect(errorSpy).not.toHaveBeenCalled()
 
     warnSpy.mockRestore()
@@ -302,14 +302,59 @@ describe('logScannerError', () => {
     logScannerError('fetching secrets', err)
 
     expect(errorSpy).toHaveBeenCalledOnce()
-    expect(errorSpy.mock.calls[0]?.[0]).toContain('HTTP 500 error')
+    expect(errorSpy.mock.calls[0]?.[0]).toContain('Error (code 500)')
     expect(warnSpy).not.toHaveBeenCalled()
 
     warnSpy.mockRestore()
     errorSpy.mockRestore()
   })
 
-  it('HTTP ステータスを持たないエラーは console.error で出力する', () => {
+  it('gRPC PERMISSION_DENIED (code 7) は console.warn で出力する', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const err = Object.assign(new Error('PERMISSION_DENIED'), { code: 7 })
+    logScannerError('fetching secrets', err)
+
+    expect(warnSpy).toHaveBeenCalledOnce()
+    expect(warnSpy.mock.calls[0]?.[0]).toContain('Permission error (code 7)')
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    warnSpy.mockRestore()
+    errorSpy.mockRestore()
+  })
+
+  it('gRPC UNAUTHENTICATED (code 16) は console.warn で出力する', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const err = Object.assign(new Error('UNAUTHENTICATED'), { code: 16 })
+    logScannerError('fetching secrets', err)
+
+    expect(warnSpy).toHaveBeenCalledOnce()
+    expect(warnSpy.mock.calls[0]?.[0]).toContain('Permission error (code 16)')
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    warnSpy.mockRestore()
+    errorSpy.mockRestore()
+  })
+
+  it('gRPC UNAVAILABLE (code 14) は console.error で出力する', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const err = Object.assign(new Error('UNAVAILABLE'), { code: 14 })
+    logScannerError('fetching secrets', err)
+
+    expect(errorSpy).toHaveBeenCalledOnce()
+    expect(errorSpy.mock.calls[0]?.[0]).toContain('Error (code 14)')
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    warnSpy.mockRestore()
+    errorSpy.mockRestore()
+  })
+
+  it('HTTP ステータスも gRPC コードも持たないエラーは console.error で出力する', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
