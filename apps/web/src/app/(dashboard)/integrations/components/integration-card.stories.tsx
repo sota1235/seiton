@@ -110,7 +110,9 @@ export const GCPWithOrganization: Story = {
     gitHubAppInfo: null,
     gcpInfo: {
       organizationId: '123456789012',
+      organizationDisplayName: 'My Company',
       projectId: null,
+      serviceAccountEmail: 'seiton-scanner@my-project.iam.gserviceaccount.com',
     },
   },
 }
@@ -126,7 +128,9 @@ export const GCPWithProject: Story = {
     gitHubAppInfo: null,
     gcpInfo: {
       organizationId: null,
+      organizationDisplayName: null,
       projectId: 'my-project-staging',
+      serviceAccountEmail: 'seiton-scanner@my-project-staging.iam.gserviceaccount.com',
     },
   },
 }

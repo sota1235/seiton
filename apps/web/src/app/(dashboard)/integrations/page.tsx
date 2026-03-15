@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
 import { App } from '@octokit/app'
+import { OrganizationsClient } from '@google-cloud/resource-manager'
 import { db, integrations, syncGitHubIntegration } from '@seiton/db'
 import { getGitHubConfig, getGCPConfig, isGitHubIntegrationConfigured, hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
@@ -16,7 +17,9 @@ export type GitHubAppInfo = {
 
 export type GCPIntegrationInfo = {
   organizationId: string | null
+  organizationDisplayName: string | null
   projectId: string | null
+  serviceAccountEmail: string | null
 }
 
 async function fetchGitHubAppInfo(): Promise<GitHubAppInfo | null> {
@@ -52,6 +55,42 @@ async function fetchGitHubAppInfo(): Promise<GitHubAppInfo | null> {
   }
 }
 
+async function fetchGCPInfo(): Promise<GCPIntegrationInfo | null> {
+  const config = getGCPConfig()
+  if (!config) return null
+
+  // getGCPConfig のバリデーションを通過しているため JSON パースは安全
+  let credentials: Record<string, unknown>
+  try {
+    credentials = JSON.parse(config.serviceAccountKeyJson) as Record<string, unknown>
+  } catch {
+    return null
+  }
+
+  const serviceAccountEmail =
+    typeof credentials['client_email'] === 'string' ? credentials['client_email'] : null
+
+  let organizationDisplayName: string | null = null
+  if (config.organizationId) {
+    try {
+      const client = new OrganizationsClient({ credentials })
+      const [org] = await client.getOrganization({
+        name: `organizations/${config.organizationId}`,
+      })
+      organizationDisplayName = org?.displayName ?? null
+    } catch (err) {
+      console.warn('[integrations] Failed to fetch GCP organization name:', err)
+    }
+  }
+
+  return {
+    organizationId: config.organizationId,
+    organizationDisplayName,
+    projectId: config.projectId,
+    serviceAccountEmail,
+  }
+}
+
 export default async function IntegrationsPage() {
   const session = await auth()
   if (!session?.user?.organizationId) redirect('/login')
@@ -74,10 +113,7 @@ export default async function IntegrationsPage() {
   const gitHubAppInfo = gitHubConfigured ? await fetchGitHubAppInfo() : null
 
   // GCP の設定情報を取得
-  const gcpConfig = getGCPConfig()
-  const gcpInfo: GCPIntegrationInfo | null = gcpConfig
-    ? { organizationId: gcpConfig.organizationId, projectId: gcpConfig.projectId }
-    : null
+  const gcpInfo = await fetchGCPInfo()
 
   return (
     <div className="p-8 max-w-3xl">

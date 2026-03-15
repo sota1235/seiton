@@ -110,12 +110,21 @@ export function IntegrationCard({
         </div>
       )}
       {integration.type === 'gcp' && gcpInfo && (
-        <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
+        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
           {gcpInfo.organizationId && (
-            <span>Organization ID: <span className="font-mono">{gcpInfo.organizationId}</span></span>
+            <span>
+              Organization:{' '}
+              {gcpInfo.organizationDisplayName
+                ? <>{gcpInfo.organizationDisplayName} <span className="font-mono">(ID: {gcpInfo.organizationId})</span></>
+                : <span className="font-mono">{gcpInfo.organizationId}</span>
+              }
+            </span>
           )}
           {gcpInfo.projectId && (
             <span>Project ID: <span className="font-mono">{gcpInfo.projectId}</span></span>
+          )}
+          {gcpInfo.serviceAccountEmail && (
+            <span>Service Account: <span className="font-mono">{gcpInfo.serviceAccountEmail}</span></span>
           )}
         </div>
       )}
