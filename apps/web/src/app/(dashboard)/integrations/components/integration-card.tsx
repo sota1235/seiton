@@ -5,16 +5,18 @@ import { useState } from 'react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
-import type { GitHubAppInfo } from '../page'
+import type { GitHubAppInfo, GCPIntegrationInfo } from '../page'
 
 type Integration = InferSelectModel<typeof integrations>
 
 export function IntegrationCard({
   integration,
   gitHubAppInfo,
+  gcpInfo,
 }: {
   integration: Integration
   gitHubAppInfo?: GitHubAppInfo | null
+  gcpInfo?: GCPIntegrationInfo | null
 }) {
   const router = useRouter()
   const { can } = usePermission()
@@ -105,6 +107,25 @@ export function IntegrationCard({
               {gitHubAppInfo.appName}
             </a>
           </span>
+        </div>
+      )}
+      {integration.type === 'gcp' && gcpInfo && (
+        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
+          {gcpInfo.organizationId && (
+            <span>
+              Organization:{' '}
+              {gcpInfo.organizationDisplayName
+                ? <>{gcpInfo.organizationDisplayName} <span className="font-mono">(ID: {gcpInfo.organizationId})</span></>
+                : <span className="font-mono">{gcpInfo.organizationId}</span>
+              }
+            </span>
+          )}
+          {gcpInfo.projectId && (
+            <span>Project ID: <span className="font-mono">{gcpInfo.projectId}</span></span>
+          )}
+          {gcpInfo.serviceAccountEmail && (
+            <span>Service Account: <span className="font-mono">{gcpInfo.serviceAccountEmail}</span></span>
+          )}
         </div>
       )}
       {scanError && (

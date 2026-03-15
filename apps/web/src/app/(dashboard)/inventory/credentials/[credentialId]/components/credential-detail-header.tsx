@@ -36,19 +36,19 @@ export function CredentialDetailHeader({
   onDelete,
 }: CredentialDetailHeaderProps) {
   return (
-    <div className="flex items-center justify-between mb-6">
-      <div className="flex items-center gap-3">
-        <h2 className="text-xl font-bold">{serviceName}</h2>
-        <span className="text-xs px-2 py-0.5 rounded border bg-gray-50 text-gray-600 border-gray-200">
+    <div className="flex items-center justify-between gap-4 mb-6">
+      <div className="flex items-center gap-3 min-w-0">
+        <h2 className="text-xl font-bold truncate">{serviceName}</h2>
+        <span className="text-xs px-2 py-0.5 rounded border bg-gray-50 text-gray-600 border-gray-200 shrink-0">
           {KEY_TYPE_LABELS[keyType] ?? keyType}
         </span>
         <span
-          className={`text-xs font-medium px-2 py-0.5 rounded border ${STATUS_STYLES[status] ?? 'bg-gray-50 text-gray-600 border-gray-200'}`}
+          className={`text-xs font-medium px-2 py-0.5 rounded border shrink-0 ${STATUS_STYLES[status] ?? 'bg-gray-50 text-gray-600 border-gray-200'}`}
         >
           {STATUS_LABELS[status] ?? status}
         </span>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 shrink-0">
         <button
           onClick={onEdit}
           className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"

@@ -13,7 +13,7 @@ export const identityCredentials = pgTable('identity_credentials', {
   sensitivityLevel: varchar('sensitivity_level', { length: 50 }).notNull().default('medium'),
   ownerUserId: varchar('owner_user_id', { length: 36 }).references(() => users.id),
   ownerTeamId: varchar('owner_team_id', { length: 36 }).references(() => teams.id),
-  identifierHint: varchar('identifier_hint', { length: 20 }),
+  identifierHint: varchar('identifier_hint', { length: 50 }),
   lastRotatedAt: timestamp('last_rotated_at', { withTimezone: true }),
   rotationPeriodDays: integer('rotation_period_days'),
   status: varchar('status', { length: 50 }).notNull().default('active'),

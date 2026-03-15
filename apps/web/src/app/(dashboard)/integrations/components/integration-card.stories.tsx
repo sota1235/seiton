@@ -99,6 +99,42 @@ export const ErrorStatus: Story = {
   },
 }
 
+export const GCPWithOrganization: Story = {
+  args: {
+    integration: {
+      ...baseIntegration,
+      id: 'int_test003',
+      type: 'gcp',
+      displayName: 'GCP (production)',
+    },
+    gitHubAppInfo: null,
+    gcpInfo: {
+      organizationId: '123456789012',
+      organizationDisplayName: 'My Company',
+      projectId: null,
+      serviceAccountEmail: 'seiton-scanner@my-project.iam.gserviceaccount.com',
+    },
+  },
+}
+
+export const GCPWithProject: Story = {
+  args: {
+    integration: {
+      ...baseIntegration,
+      id: 'int_test004',
+      type: 'gcp',
+      displayName: 'GCP (staging)',
+    },
+    gitHubAppInfo: null,
+    gcpInfo: {
+      organizationId: null,
+      organizationDisplayName: null,
+      projectId: 'my-project-staging',
+      serviceAccountEmail: 'seiton-scanner@my-project-staging.iam.gserviceaccount.com',
+    },
+  },
+}
+
 export const Disconnected: Story = {
   args: {
     integration: {
@@ -110,6 +146,7 @@ export const Disconnected: Story = {
       lastScannedAt: null,
     },
     gitHubAppInfo: null,
+    gcpInfo: null,
   },
 }
 
