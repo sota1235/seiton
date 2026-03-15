@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { getPermissions } from '@seiton/shared'
 import { PermissionProvider } from '@/components/auth/permission-provider'
 import { IntegrationCard } from './integration-card'
-import type { GitHubAppInfo } from '../page'
+import type { GitHubAppInfo, GCPIntegrationInfo } from '../page'
 
 const adminDecorator = (Story: () => ReactNode) => (
   <PermissionProvider role="admin" permissions={getPermissions('admin')}>
@@ -99,6 +99,38 @@ export const ErrorStatus: Story = {
   },
 }
 
+export const GCPWithOrganization: Story = {
+  args: {
+    integration: {
+      ...baseIntegration,
+      id: 'int_test003',
+      type: 'gcp',
+      displayName: 'GCP (production)',
+    },
+    gitHubAppInfo: null,
+    gcpInfo: {
+      organizationId: '123456789012',
+      projectId: null,
+    },
+  },
+}
+
+export const GCPWithProject: Story = {
+  args: {
+    integration: {
+      ...baseIntegration,
+      id: 'int_test004',
+      type: 'gcp',
+      displayName: 'GCP (staging)',
+    },
+    gitHubAppInfo: null,
+    gcpInfo: {
+      organizationId: null,
+      projectId: 'my-project-staging',
+    },
+  },
+}
+
 export const Disconnected: Story = {
   args: {
     integration: {
@@ -110,6 +142,7 @@ export const Disconnected: Story = {
       lastScannedAt: null,
     },
     gitHubAppInfo: null,
+    gcpInfo: null,
   },
 }
 

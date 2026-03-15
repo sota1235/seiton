@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
 import { App } from '@octokit/app'
 import { db, integrations, syncGitHubIntegration } from '@seiton/db'
-import { getGitHubConfig, isGitHubIntegrationConfigured, hasPermission } from '@seiton/shared'
+import { getGitHubConfig, getGCPConfig, isGitHubIntegrationConfigured, hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { auth } from '@/lib/auth'
 import { IntegrationCard } from './components/integration-card'
@@ -12,6 +12,11 @@ export type GitHubAppInfo = {
   appName: string
   appSlug: string
   orgName: string
+}
+
+export type GCPIntegrationInfo = {
+  organizationId: string | null
+  projectId: string | null
 }
 
 async function fetchGitHubAppInfo(): Promise<GitHubAppInfo | null> {
@@ -68,6 +73,12 @@ export default async function IntegrationsPage() {
   // GitHub が接続済みの場合は App 情報を取得
   const gitHubAppInfo = gitHubConfigured ? await fetchGitHubAppInfo() : null
 
+  // GCP の設定情報を取得
+  const gcpConfig = getGCPConfig()
+  const gcpInfo: GCPIntegrationInfo | null = gcpConfig
+    ? { organizationId: gcpConfig.organizationId, projectId: gcpConfig.projectId }
+    : null
+
   return (
     <div className="p-8 max-w-3xl">
       <div className="flex items-center justify-between mb-8">
@@ -88,6 +99,7 @@ export default async function IntegrationsPage() {
             key={item.id}
             integration={item}
             gitHubAppInfo={item.type === 'github' ? gitHubAppInfo : null}
+            gcpInfo={item.type === 'gcp' ? gcpInfo : null}
           />
         ))}
       </div>
