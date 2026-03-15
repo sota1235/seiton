@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => {
 
   // credential-config-service モック
   const resolveServiceKeyTypeMock = vi.fn()
+  const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
 
   return {
     request,
@@ -46,6 +47,7 @@ const mocks = vi.hoisted(() => {
     transactionMock,
     getGitHubConfigMock,
     resolveServiceKeyTypeMock,
+    autoActivateForIntegrationMock,
   }
 })
 
@@ -89,6 +91,7 @@ vi.mock('@seiton/db', () => {
     identityCredentials: {},
     nhiLinks: {},
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
+    autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
   }
 })
 

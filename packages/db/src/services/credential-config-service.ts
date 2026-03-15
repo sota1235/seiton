@@ -484,7 +484,25 @@ export async function autoActivateForIntegration(
   })
 
   if (existing) {
-    return null
+    if (existing.isActive) {
+      return null
+    }
+    // 無効化済みのレコードを再有効化
+    await db
+      .update(credentialServices)
+      .set({ isActive: true, updatedAt: new Date() })
+      .where(eq(credentialServices.id, existing.id))
+
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
+      resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
+      resourceId: existing.id,
+      after: { presetName: matchingPreset.name, reactivated: true },
+    })
+
+    return { serviceId: existing.id }
   }
 
   return activatePreset(organizationId, matchingPreset.id, actor)

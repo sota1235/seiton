@@ -3,7 +3,7 @@ import { ProjectsClient } from '@google-cloud/resource-manager'
 import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
 import { getGCPConfig } from '@seiton/shared'
 import {
   type DiscoveredGCPSecret,
@@ -127,6 +127,12 @@ export async function scanGCPIntegration(
   } else {
     throw new Error('Either GCP_ORGANIZATION_ID or GCP_PROJECT_ID must be configured')
   }
+
+  // GCP プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
+  await autoActivateForIntegration(organizationId, 'gcp', {
+    actorType: 'system',
+    actorId: null,
+  })
 
   console.log(`[scanner] Scanning GCP integration: ${integration.displayName} (projects: ${projectIds.join(', ')})`)
   const { secrets: discovered, serviceAccountKeys } = await discoverGCPResources(secretManager, iam, projectIds)
