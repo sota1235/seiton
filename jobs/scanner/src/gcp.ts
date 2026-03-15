@@ -35,7 +35,12 @@ type ScanResult = {
 }
 
 export function createGCPClients(serviceAccountKeyJson: string): GCPClients {
-  const credentials = JSON.parse(serviceAccountKeyJson)
+  let credentials: unknown
+  try {
+    credentials = JSON.parse(serviceAccountKeyJson)
+  } catch {
+    throw new Error('GCP_SERVICE_ACCOUNT_KEY_JSON is not valid JSON')
+  }
 
   const secretManager = new SecretManagerServiceClient({ credentials })
 
