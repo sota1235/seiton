@@ -60,25 +60,21 @@ vi.mock('@google-cloud/resource-manager', () => {
   return { ProjectsClient }
 })
 
-vi.mock('googleapis', () => ({
-  google: {
-    iam: vi.fn(() => ({
-      projects: {
-        serviceAccounts: {
-          list: mocks.saListMock,
-          keys: { list: mocks.saKeysListMock },
-        },
+vi.mock('@googleapis/iam', () => ({
+  iam: vi.fn(() => ({
+    projects: {
+      serviceAccounts: {
+        list: mocks.saListMock,
+        keys: { list: mocks.saKeysListMock },
       },
-    })),
+    },
+  })),
+  auth: {
+    GoogleAuth: function GoogleAuth(this: Record<string, unknown>) {
+      this.scopes = []
+    },
   },
 }))
-
-vi.mock('google-auth-library', () => {
-  function GoogleAuth(this: Record<string, unknown>) {
-    this.scopes = []
-  }
-  return { GoogleAuth }
-})
 
 // shared モック
 vi.mock('@seiton/shared', () => ({

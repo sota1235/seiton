@@ -7,7 +7,7 @@ vi.mock('./github-fetch', () => ({
 import { fetchSecretManagerSecrets, fetchServiceAccounts, fetchServiceAccountKeys, fetchOrganizationProjects } from './gcp-fetch'
 import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { ProjectsClient } from '@google-cloud/resource-manager'
-import type { iam_v1 } from 'googleapis'
+import type { iam_v1 } from '@googleapis/iam'
 
 describe('fetchSecretManagerSecrets', () => {
   beforeEach(() => vi.clearAllMocks())

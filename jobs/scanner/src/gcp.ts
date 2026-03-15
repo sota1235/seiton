@@ -1,7 +1,6 @@
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import { ProjectsClient } from '@google-cloud/resource-manager'
-import { google, type iam_v1 } from 'googleapis'
-import { GoogleAuth } from 'google-auth-library'
+import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations } from '@seiton/db'
@@ -35,20 +34,20 @@ type ScanResult = {
 }
 
 export function createGCPClients(serviceAccountKeyJson: string): GCPClients {
-  let credentials: unknown
+  let credentials: Record<string, unknown>
   try {
-    credentials = JSON.parse(serviceAccountKeyJson)
+    credentials = JSON.parse(serviceAccountKeyJson) as Record<string, unknown>
   } catch {
     throw new Error('GCP_SERVICE_ACCOUNT_KEY_JSON is not valid JSON')
   }
 
   const secretManager = new SecretManagerServiceClient({ credentials })
 
-  const auth = new GoogleAuth({
+  const auth = new googleAuth.GoogleAuth({
     credentials,
     scopes: ['https://www.googleapis.com/auth/cloud-platform'],
   })
-  const iam = google.iam({ version: 'v1', auth })
+  const iam = iamApi({ version: 'v1', auth })
 
   const resourceManager = new ProjectsClient({ credentials })
 

@@ -1,6 +1,6 @@
 import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { ProjectsClient } from '@google-cloud/resource-manager'
-import type { iam_v1 } from 'googleapis'
+import type { iam_v1 } from '@googleapis/iam'
 import { logScannerError } from './github-fetch'
 
 export type DiscoveredGCPSecret = {
