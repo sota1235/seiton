@@ -32,7 +32,7 @@ export async function fetchSecretManagerSecrets(
       results.push({
         name: secretName,
         projectId,
-        locationType: 'gcp_secret_manager' as const,
+        locationType: 'gcp_secret_manager',
         rawMetadata: {
           name: secret.name,
           createTime: secret.createTime ? String(secret.createTime.seconds) : null,
