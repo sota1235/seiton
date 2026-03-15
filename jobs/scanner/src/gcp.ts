@@ -185,7 +185,10 @@ export async function scanGCPIntegration(
     }
 
     // SA キー処理: Credential のみ作成（location は作成しない。SA key の実態がどこにあるかはスキャナーでは特定できないため）
+    // NOTE: SA キーの Credential は soft-delete の対象外。GCP IAM API でキーが削除されたことを検知しても
+    // Credential の削除判断はユーザーが行うべきため、スキャナーでは作成のみ行う
     for (const saKey of serviceAccountKeys) {
+      // SA key ID は GCP Console でも公開表示される識別子であり、シークレット値ではないため全体を格納する
       const identifierHint = saKey.keyId
       const existingCredential = await tx.query.identityCredentials.findFirst({
         where: and(
