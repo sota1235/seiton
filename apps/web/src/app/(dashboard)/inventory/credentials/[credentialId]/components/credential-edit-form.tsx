@@ -24,6 +24,8 @@ export type CredentialEditFormData = {
 
 export type CredentialEditFormProps = {
   initialData: CredentialEditFormData
+  initialServiceName?: string
+  initialKeyTypeName?: string
   onSubmit: (data: CredentialEditFormData) => Promise<void>
   onCancel: () => void
   isSubmitting: boolean
@@ -34,7 +36,7 @@ type TeamOption = {
   name: string
 }
 
-export function CredentialEditForm({ initialData, onSubmit, onCancel, isSubmitting }: CredentialEditFormProps) {
+export function CredentialEditForm({ initialData, initialServiceName, initialKeyTypeName, onSubmit, onCancel, isSubmitting }: CredentialEditFormProps) {
   const [form, setForm] = useState<CredentialEditFormData>(initialData)
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
@@ -69,6 +71,7 @@ export function CredentialEditForm({ initialData, onSubmit, onCancel, isSubmitti
     fetchData()
   }, [initialData.ownerTeamId])
 
+  const servicesLoaded = services.length > 0
   const selectedService = services.find((s) => s.id === form.serviceId)
   const keyTypeOptions = selectedService?.keyTypes ?? []
 
@@ -103,11 +106,19 @@ export function CredentialEditForm({ initialData, onSubmit, onCancel, isSubmitti
             className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
           >
             <option value="">選択してください</option>
-            {services.map((svc) => (
-              <option key={svc.id} value={svc.id}>
-                {svc.name}
-              </option>
-            ))}
+            {servicesLoaded ? (
+              services.map((svc) => (
+                <option key={svc.id} value={svc.id}>
+                  {svc.name}
+                </option>
+              ))
+            ) : (
+              initialData.serviceId && (
+                <option value={initialData.serviceId}>
+                  {initialServiceName ?? initialData.serviceId}
+                </option>
+              )
+            )}
           </select>
         </div>
         <div>
@@ -122,11 +133,19 @@ export function CredentialEditForm({ initialData, onSubmit, onCancel, isSubmitti
             disabled={!form.serviceId}
           >
             <option value="">選択してください</option>
-            {keyTypeOptions.map((kt) => (
-              <option key={kt.id} value={kt.id}>
-                {kt.name}
-              </option>
-            ))}
+            {servicesLoaded ? (
+              keyTypeOptions.map((kt) => (
+                <option key={kt.id} value={kt.id}>
+                  {kt.name}
+                </option>
+              ))
+            ) : (
+              initialData.keyTypeId && (
+                <option value={initialData.keyTypeId}>
+                  {initialKeyTypeName ?? initialData.keyTypeId}
+                </option>
+              )
+            )}
           </select>
         </div>
         <div>

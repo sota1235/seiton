@@ -235,6 +235,8 @@ export default function CredentialDetailPage() {
         {showEditForm ? (
           <CredentialEditForm
             initialData={editInitialData}
+            initialServiceName={data.credential.service.name}
+            initialKeyTypeName={data.credential.keyType.name}
             onSubmit={handleEditSubmit}
             onCancel={() => setShowEditForm(false)}
             isSubmitting={editSubmitting}
