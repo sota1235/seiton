@@ -1,6 +1,8 @@
 'use client'
 
-import { Search } from 'lucide-react'
+import { useState, useRef, useEffect } from 'react'
+import { Search, ChevronDown } from 'lucide-react'
+import { ServiceIcon } from '@/components/icons'
 import type { InventoryTab } from './inventory-tabs'
 
 export type LocationFilters = {
@@ -87,20 +89,80 @@ export function InventoryFilters({
           className="text-sm border rounded-md pl-8 pr-3 py-1.5 bg-white text-gray-700 w-48"
         />
       </div>
-      <select
+      <ServiceSelectDropdown
         value={credentialFilters.serviceId}
-        onChange={(e) =>
-          onCredentialFilterChange({ ...credentialFilters, serviceId: e.target.value })
+        onChange={(serviceId) =>
+          onCredentialFilterChange({ ...credentialFilters, serviceId })
         }
-        className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+        services={services}
+      />
+    </div>
+  )
+}
+
+function ServiceSelectDropdown({
+  value,
+  onChange,
+  services,
+}: {
+  value: string
+  onChange: (value: string) => void
+  services: { id: string; name: string }[]
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const selectedService = services.find((s) => s.id === value)
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-1.5 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 hover:bg-gray-50 transition-colors"
       >
-        <option value="">すべてのサービス</option>
-        {services.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </select>
+        {selectedService ? (
+          <>
+            <ServiceIcon serviceName={selectedService.name} className="w-4 h-4 shrink-0" />
+            <span>{selectedService.name}</span>
+          </>
+        ) : (
+          <span>すべてのサービス</span>
+        )}
+        <ChevronDown className="w-3.5 h-3.5 text-gray-400 ml-1" />
+      </button>
+      {open && (
+        <div className="absolute z-10 mt-1 w-48 bg-white border rounded-md shadow-lg py-1">
+          <button
+            type="button"
+            onClick={() => { onChange(''); setOpen(false) }}
+            className={`w-full text-left px-3 py-1.5 text-sm hover:bg-gray-50 ${!value ? 'font-medium text-gray-900' : 'text-gray-700'}`}
+          >
+            すべてのサービス
+          </button>
+          {services.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => { onChange(s.id); setOpen(false) }}
+              className={`w-full text-left px-3 py-1.5 text-sm hover:bg-gray-50 flex items-center gap-1.5 ${value === s.id ? 'font-medium text-gray-900' : 'text-gray-700'}`}
+            >
+              <ServiceIcon serviceName={s.name} className="w-4 h-4 shrink-0" />
+              <span>{s.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

@@ -1,5 +1,7 @@
 'use client'
 
+import { ServiceIcon } from '@/components/icons'
+
 const STATUS_STYLES: Record<string, string> = {
   active: 'bg-green-50 text-green-700 border-green-200',
   revoked: 'bg-red-50 text-red-600 border-red-200',
@@ -28,6 +30,7 @@ export function CredentialDetailHeader({
   return (
     <div className="flex items-center justify-between gap-4 mb-6">
       <div className="flex items-center gap-3 min-w-0">
+        <ServiceIcon serviceName={serviceName} className="w-5 h-5 shrink-0" />
         <h2 className="text-xl font-bold truncate">{serviceName}</h2>
         <span className="text-xs px-2 py-0.5 rounded border bg-gray-50 text-gray-600 border-gray-200 shrink-0">
           {keyTypeName}
