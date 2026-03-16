@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## プロジェクト概要
 
-**seiton** は Non-Human Identity (NHI)（APIキー・サービスアカウント等）のライフサイクルを管理するプラットフォーム。GitHub / AWS / GCP をスキャンし、発見した NHI を半自動で棚卸し・リスク評価する。
+**seiton** は Non-Human Identity (NHI)（APIキー・サービスアカウント等）のライフサイクルを管理するプラットフォーム。GitHub / AWS / Google Cloud をスキャンし、発見した NHI を半自動で棚卸し・リスク評価する。
 
 ## 現在の状況
 
@@ -24,7 +24,7 @@ seiton/
 │   ├── db/           # Drizzle ORM スキーマ・クエリ（全サービス共通）
 │   └── shared/       # 共通型定義・ユーティリティ
 └── jobs/
-    ├── scanner/       # GitHub/AWS/GCP スキャン（Cloud Run Jobs）
+    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（Cloud Run Jobs）
     ├── risk-assessment/ # リスク判定バッチ
     └── migration/     # DB マイグレーション実行
 ```
@@ -35,7 +35,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
-| `scanner-job` | 外部サービス（GitHub/AWS/GCP）を横断スキャンし `identity_locations` に保存 |
+| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存 |
 | `risk-assessment-job` | ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
 
 ### Pub/Sub トピック

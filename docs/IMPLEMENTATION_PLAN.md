@@ -20,7 +20,7 @@
 | **Phase 4** | インベントリ・アイデンティティ詳細 | Location 一覧と詳細が見られ、手動 Enrichment ができる |
 | **Phase 5** | Slack App・JIT Enrichment | Slack DM から Enrichment を完了できる |
 | **Phase 6** | Slack リスク通知 | リスク検知時に Slack に通知が届き、Slack から対応できる |
-| **Phase 7** | GCP / AWS スキャン | GCP・AWS の Secret が自動スキャンされる |
+| **Phase 7** | Google Cloud / AWS スキャン | Google Cloud・AWS の Secret が自動スキャンされる |
 | **Phase 8** | ポリシー管理画面 | カスタムポリシーを UI で作成でき、リスク評価に反映される |
 | **Phase 9** | ローテーション監視 | 期限切れキーの Inbox アイテムが自動生成される |
 | **Phase 10** | CI/CD・クラウドデプロイ | Cloud Run 上で本番相当の環境が動作する |
@@ -336,19 +336,19 @@ Slack DM 経由で Enrichment が完了できる。未紐付け NHI の Inbox �
 
 ---
 
-## Phase 7: GCP / AWS スキャン
+## Phase 7: Google Cloud / AWS スキャン
 
 ### 目的
 GitHub 以外のインテグレーションもスキャンできる。
 
 ### タスク
 
-#### GCP スキャン
-- [ ] `/integrations` 画面に GCP 接続フローを追加（プロジェクト ID + SA JSON アップロード）
-- [ ] `POST /api/integrations` に GCP type を対応
-- [ ] scanner-job に GCP Secret Manager スキャンを実装（`@google-cloud/secret-manager`）
-- [ ] scanner-job に GCP Service Account Keys スキャンを実装
-- [ ] GCP の setter 特定ロジックを実装（Secret の labels から）
+#### Google Cloud スキャン
+- [ ] `/integrations` 画面に Google Cloud 接続フローを追加（プロジェクト ID + SA JSON アップロード）
+- [ ] `POST /api/integrations` に Google Cloud type を対応
+- [ ] scanner-job に Google Cloud Secret Manager スキャンを実装（`@google-cloud/secret-manager`）
+- [ ] scanner-job に Google Cloud Service Account Keys スキャンを実装
+- [ ] Google Cloud の setter 特定ロジックを実装（Secret の labels から）
 
 #### AWS スキャン
 - [ ] `/integrations` 画面に AWS 接続フローを追加（IAM Role ARN 入力）
@@ -357,7 +357,7 @@ GitHub 以外のインテグレーションもスキャンできる。
 - [ ] scanner-job に AWS Secrets Manager スキャンを実装（`@aws-sdk/client-secrets-manager`）
 
 ### ✅ フェーズ完了の確認
-- GCP プロジェクトを接続してスキャンすると Secret Manager の Secret が Location として登録される
+- Google Cloud プロジェクトを接続してスキャンすると Secret Manager の Secret が Location として登録される
 - AWS を接続してスキャンすると IAM Access Keys が Location として登録される
 
 ---

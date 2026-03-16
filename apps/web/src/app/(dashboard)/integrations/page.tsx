@@ -79,7 +79,7 @@ async function fetchGCPInfo(): Promise<GCPIntegrationInfo | null> {
       })
       organizationDisplayName = org?.displayName ?? null
     } catch (err) {
-      console.warn('[integrations] Failed to fetch GCP organization name:', err)
+      console.warn('[integrations] Failed to fetch Google Cloud organization name:', err)
     }
   }
 
@@ -112,7 +112,7 @@ export default async function IntegrationsPage() {
   // GitHub が接続済みの場合は App 情報を取得
   const gitHubAppInfo = gitHubConfigured ? await fetchGitHubAppInfo() : null
 
-  // GCP の設定情報を取得
+  // Google Cloud の設定情報を取得
   const gcpInfo = await fetchGCPInfo()
 
   return (

@@ -12,14 +12,14 @@
 - Web UI と Slack App で異なる keyType 選択肢がハードコードされている
   - Web: `pat`, `access_key`, `service_account`, `api_key`, `deploy_key`, `oauth_token`, `ssh_key`
   - Slack: `api_key`, `iam_access_key`, `service_account_key`, `webhook_secret`, `other`
-- サービスとキータイプの関係性が管理されていない（例: GCP の credential に `pat` を設定できてしまう）
+- サービスとキータイプの関係性が管理されていない（例: Google Cloud の credential に `pat` を設定できてしまう）
 - 組織ごとに使いたいサービス・キータイプをカスタマイズできない
 
 ### 目的
 
 - **サービス → キータイプの階層構造**を導入し、サービスが決まるとキータイプの選択肢が自動で絞り込まれるようにする
 - DB レベルの FK 制約でデータ不整合を防止する
-- プリセット（GitHub, GCP 等）を用意しつつ、カスタムのサービス・キータイプも追加できる柔軟性を持たせる
+- プリセット（GitHub, Google Cloud 等）を用意しつつ、カスタムのサービス・キータイプも追加できる柔軟性を持たせる
 
 ## 2. 概要
 
@@ -28,7 +28,7 @@
 
 ┌──────────────────┐   有効化   ┌──────────────────┐
 │ Service Presets  │ ────────→ │ Credential       │
-│ (GitHub, GCP..) │           │ Services         │ ← カスタム追加も可能
+│ (GitHub, Google Cloud..) │           │ Services         │ ← カスタム追加も可能
 └──────────────────┘           └──────────────────┘
         │                              │
         ▼                              ▼
@@ -219,7 +219,7 @@ credential_key_type_presets ─ ─ ─ preset_id ─ ─ ─ credential_key_typ
 
 ### 5.6 インテグレーション連携（自動有効化）
 
-**トリガー**: インテグレーション（GitHub / GCP / AWS）が新規に作成されたとき。
+**トリガー**: インテグレーション（GitHub / Google Cloud / AWS）が新規に作成されたとき。
 
 **処理**:
 

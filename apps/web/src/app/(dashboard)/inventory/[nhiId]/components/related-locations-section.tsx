@@ -6,7 +6,7 @@ import { formatDate } from '@/lib/utils'
 const INTEGRATION_LABELS: Record<string, string> = {
   github: 'GitHub',
   aws: 'AWS',
-  gcp: 'GCP',
+  gcp: 'Google Cloud',
 }
 
 export type RelatedLocation = {

@@ -87,7 +87,7 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
           >
             <option value="github">GitHub</option>
             <option value="aws">AWS</option>
-            <option value="gcp">GCP</option>
+            <option value="gcp">Google Cloud</option>
             <option value="other">Other</option>
           </select>
         </div>

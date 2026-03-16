@@ -105,7 +105,7 @@ export const GCPWithOrganization: Story = {
       ...baseIntegration,
       id: 'int_test003',
       type: 'gcp',
-      displayName: 'GCP (production)',
+      displayName: 'Google Cloud (production)',
     },
     gitHubAppInfo: null,
     gcpInfo: {
@@ -123,7 +123,7 @@ export const GCPWithProject: Story = {
       ...baseIntegration,
       id: 'int_test004',
       type: 'gcp',
-      displayName: 'GCP (staging)',
+      displayName: 'Google Cloud (staging)',
     },
     gitHubAppInfo: null,
     gcpInfo: {
@@ -142,7 +142,7 @@ export const Disconnected: Story = {
       id: 'int_test003',
       type: 'gcp',
       status: 'disconnected',
-      displayName: 'GCP (staging)',
+      displayName: 'Google Cloud (staging)',
       lastScannedAt: null,
     },
     gitHubAppInfo: null,

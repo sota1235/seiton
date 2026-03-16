@@ -16,10 +16,10 @@ function isValidServiceAccountKeyJson(json: string): boolean {
   }
 }
 
-// GCP Organization ID は数値のみ
+// Google Cloud Organization ID は数値のみ
 const GCP_ORGANIZATION_ID_PATTERN = /^\d+$/
 
-// GCP Project ID は英小文字・数字・ハイフンで 6〜30 文字
+// Google Cloud Project ID は英小文字・数字・ハイフンで 6〜30 文字
 const GCP_PROJECT_ID_PATTERN = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/
 
 export function getGCPConfig(): GCPConfig | null {

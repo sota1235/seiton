@@ -91,7 +91,7 @@ export async function scanGCPIntegration(
 ): Promise<ScanResult> {
   const config = getGCPConfig()
   if (!config) {
-    throw new Error('GCP integration is not configured')
+    throw new Error('Google Cloud integration is not configured')
   }
 
   const integration = await db.query.integrations.findFirst({
@@ -106,14 +106,14 @@ export async function scanGCPIntegration(
   }
 
   if (integration.type !== 'gcp') {
-    throw new Error(`Integration ${integrationId} is not a GCP integration`)
+    throw new Error(`Integration ${integrationId} is not a Google Cloud integration`)
   }
 
   const { secretManager, iam, resourceManager } = createGCPClients(config.serviceAccountKeyJson)
 
   let projectIds: string[]
   if (config.organizationId) {
-    console.log(`[scanner] Scanning GCP organization: ${config.organizationId}`)
+    console.log(`[scanner] Scanning Google Cloud organization: ${config.organizationId}`)
     const projects = await fetchOrganizationProjects(resourceManager, config.organizationId)
     projectIds = projects.map((p) => p.projectId)
     console.log(`[scanner] Found ${projectIds.length} active projects in organization`)
@@ -128,13 +128,13 @@ export async function scanGCPIntegration(
     throw new Error('Either GCP_ORGANIZATION_ID or GCP_PROJECT_ID must be configured')
   }
 
-  // GCP プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
+  // Google Cloud プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
   await autoActivateForIntegration(organizationId, 'gcp', {
     actorType: 'system',
     actorId: null,
   })
 
-  console.log(`[scanner] Scanning GCP integration: ${integration.displayName} (projects: ${projectIds.join(', ')})`)
+  console.log(`[scanner] Scanning Google Cloud integration: ${integration.displayName} (projects: ${projectIds.join(', ')})`)
   const { secrets: discovered, serviceAccountKeys } = await discoverGCPResources(secretManager, iam, projectIds)
   console.log(`[scanner] Discovered ${discovered.length} secrets, ${serviceAccountKeys.length} SA keys`)
 
@@ -190,13 +190,13 @@ export async function scanGCPIntegration(
     }
 
     // SA キー処理: Credential のみ作成（location は作成しない。SA key の実態がどこにあるかはスキャナーでは特定できないため）
-    // NOTE: SA キーの Credential は soft-delete の対象外。GCP IAM API でキーが削除されたことを検知しても
+    // NOTE: SA キーの Credential は soft-delete の対象外。Google Cloud IAM API でキーが削除されたことを検知しても
     // Credential の削除判断はユーザーが行うべきため、スキャナーでは作成のみ行う
     const gcpSaKeyResolved = await resolveServiceKeyType(organizationId, 'Google Cloud', 'Service Account Key')
 
     if (gcpSaKeyResolved) {
       for (const saKey of serviceAccountKeys) {
-        // SA key ID は GCP Console でも公開表示される識別子であり、シークレット値ではないため全体を格納する
+        // SA key ID は Google Cloud Console でも公開表示される識別子であり、シークレット値ではないため全体を格納する
         const identifierHint = saKey.keyId
         const existingCredential = await tx.query.identityCredentials.findFirst({
           where: and(
@@ -212,7 +212,7 @@ export async function scanGCPIntegration(
             organizationId,
             serviceId: gcpSaKeyResolved.serviceId,
             keyTypeId: gcpSaKeyResolved.keyTypeId,
-            purpose: `GCP Service Account Key for ${saKey.serviceAccountEmail}`,
+            purpose: `Google Cloud Service Account Key for ${saKey.serviceAccountEmail}`,
             permissions: 'service-account',
             sensitivityLevel: 'high',
             identifierHint,

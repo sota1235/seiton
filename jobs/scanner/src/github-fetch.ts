@@ -1,6 +1,6 @@
 import type { App } from '@octokit/app'
 
-// gRPC ステータスコード (GCP SDK が使用)
+// gRPC ステータスコード (Google Cloud SDK が使用)
 const GRPC_PERMISSION_DENIED = 7
 const GRPC_NOT_FOUND = 5
 const GRPC_UNAUTHENTICATED = 16
@@ -18,7 +18,7 @@ function classifyScannerError(err: unknown): { status: number | null; message: s
     return { status, message, isPermissionError: status === 403 || status === 404 }
   }
 
-  // gRPC ステータスコード (GCP @google-cloud/* SDK)
+  // gRPC ステータスコード (Google Cloud @google-cloud/* SDK)
   if ('code' in err && typeof (err as { code: unknown }).code === 'number') {
     const code = (err as { code: number }).code
     const isPermission = code === GRPC_PERMISSION_DENIED || code === GRPC_NOT_FOUND || code === GRPC_UNAUTHENTICATED

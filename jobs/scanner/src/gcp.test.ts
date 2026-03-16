@@ -51,7 +51,7 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-// GCP SDK モック
+// Google Cloud SDK モック
 vi.mock('@google-cloud/secret-manager', () => {
   function SecretManagerServiceClient(this: Record<string, unknown>) {
     this.listSecretsAsync = mocks.listSecretsAsyncMock
@@ -177,7 +177,7 @@ describe('scanGCPIntegration', () => {
     organizationId: 'org-1',
     type: 'gcp' as const,
     config: {},
-    displayName: 'Test GCP',
+    displayName: 'Test Google Cloud',
   }
 
   const mockGCPConfig = {
@@ -255,7 +255,7 @@ describe('scanGCPIntegration', () => {
     })
   }
 
-  it('GCP integration が未設定の場合エラーをスローする', async () => {
+  it('Google Cloud integration が未設定の場合エラーをスローする', async () => {
     mocks.getGCPConfigMock.mockReturnValue(null)
 
     await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow('not configured')
@@ -267,14 +267,14 @@ describe('scanGCPIntegration', () => {
     await expect(scanGCPIntegration('unknown-id', 'org-1')).rejects.toThrow('not found')
   })
 
-  it('GCP 以外のインテグレーションタイプはエラーをスローする', async () => {
+  it('Google Cloud 以外のインテグレーションタイプはエラーをスローする', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce({
       ...mockIntegration,
       type: 'github',
     })
 
     await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
-      'not a GCP integration',
+      'not a Google Cloud integration',
     )
   })
 

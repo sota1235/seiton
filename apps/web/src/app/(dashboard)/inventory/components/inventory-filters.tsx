@@ -58,7 +58,7 @@ export function InventoryFilters({
           <option value="">すべてのタイプ</option>
           <option value="github">GitHub</option>
           <option value="aws">AWS</option>
-          <option value="gcp">GCP</option>
+          <option value="gcp">Google Cloud</option>
         </select>
         <select
           value={locationFilters.linkStatus}

@@ -95,7 +95,7 @@
 
 | Job 名 | トリガー | 内容 |
 | --- | --- | --- |
-| `scanner-job` | Cloud Scheduler（定期）/ Pub/Sub（即時） | GitHub・AWS・GCP を横断して NHI をスキャン |
+| `scanner-job` | Cloud Scheduler（定期）/ Pub/Sub（即時） | GitHub・AWS・Google Cloud を横断して NHI をスキャン |
 | `risk-assessment-job` | `nhi-detected` Pub/Sub | 取得した NHI に対してリスク判定（過剰権限・長期未更新など）を実行 |
 | `migration-job` | デプロイ時（CI/CD） | Drizzle によるDBマイグレーション実行 |
 
@@ -135,7 +135,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 | --- | --- |
 | `organizations` | テナント（組織）情報 |
 | `users` | ユーザー情報（Auth.js 連携） |
-| `integrations` | 外部サービスとの接続設定（GitHub・AWS・GCP 等） |
+| `integrations` | 外部サービスとの接続設定（GitHub・AWS・Google Cloud 等） |
 | `identity_locations` | NHI の所在（Secret が存在する場所） |
 | `identity_credentials` | NHI の実態（何のキーか、権限など） |
 | `nhi_links` | Location と Credential の紐付け |
@@ -189,7 +189,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 | --- | --- | --- | --- |
 | GitHub | GitHub App（環境変数ベース） | scanner-job / web | Secrets・Actions Secrets のスキャン |
 | AWS | AWS SDK v3（IAM 読み取り専用ロール） | scanner-job | IAM ユーザー・アクセスキーのスキャン |
-| GCP | Google Cloud SDK（閲覧専用 SA） | scanner-job | Secret Manager・SA キーのスキャン |
+| Google Cloud | Google Cloud SDK（閲覧専用 SA） | scanner-job | Secret Manager・SA キーのスキャン |
 | Slack | Slack Bolt for Node.js | slack-app | イベント受信・インタラクション処理・通知送信 |
 
 ---
