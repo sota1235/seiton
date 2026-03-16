@@ -49,7 +49,11 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     with: {
       nhiLinks: {
         with: {
-          credential: true,
+          credential: {
+            with: {
+              service: true,
+            },
+          },
         },
       },
       integration: true,
@@ -68,7 +72,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
         path: loc.path,
         integrationName: loc.integration?.displayName ?? null,
         isLinked,
-        credentialName: isLinked ? loc.nhiLinks[0]?.credential?.serviceName ?? null : null,
+        credentialName: isLinked ? loc.nhiLinks[0]?.credential?.service?.name ?? null : null,
         lastSeenAt: loc.lastSeenAt,
         firstDetectedAt: loc.firstDetectedAt,
       }

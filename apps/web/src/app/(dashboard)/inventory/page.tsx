@@ -37,7 +37,9 @@ export default function InventoryPage() {
   })
   const [credentialFilters, setCredentialFilters] = useState<CredentialFilters>({
     search: '',
+    serviceId: '',
   })
+  const [services, setServices] = useState<{ id: string; name: string }[]>([])
   const handleTabChange = useCallback((tab: InventoryTab) => {
     setActiveTab(tab)
     const params = new URLSearchParams(searchParams.toString())
@@ -73,6 +75,7 @@ export default function InventoryPage() {
     try {
       const params = new URLSearchParams()
       if (credentialFilters.search) params.set('search', credentialFilters.search)
+      if (credentialFilters.serviceId) params.set('serviceId', credentialFilters.serviceId)
 
       const res = await fetch(`/api/inventory/credentials?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')
@@ -86,8 +89,8 @@ export default function InventoryPage() {
   }, [credentialFilters])
 
   async function handleCreateCredential(data: {
-    serviceName: string
-    keyType: string
+    serviceId: string
+    keyTypeId: string
     purpose: string
     permissions: string
     ownerTeamId: string
@@ -101,8 +104,8 @@ export default function InventoryPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          serviceName: data.serviceName,
-          keyType: data.keyType,
+          serviceId: data.serviceId,
+          keyTypeId: data.keyTypeId,
           purpose: data.purpose || undefined,
           permissions: data.permissions || undefined,
           ownerTeamId: data.ownerTeamId || undefined,
@@ -146,6 +149,13 @@ export default function InventoryPage() {
       setIsSubmitting(false)
     }
   }
+
+  useEffect(() => {
+    fetch('/api/settings/services')
+      .then((res) => res.json())
+      .then((data) => setServices(data.services.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name }))))
+      .catch(console.error)
+  }, [])
 
   useEffect(() => {
     if (activeTab === 'locations') {
@@ -196,6 +206,7 @@ export default function InventoryPage() {
           credentialFilters={credentialFilters}
           onLocationFilterChange={setLocationFilters}
           onCredentialFilterChange={setCredentialFilters}
+          services={services}
         />
       </div>
 

@@ -8,6 +8,10 @@ import { teamMembers } from './team-members'
 import { credentialAdmins } from './credential-admins'
 import { locationAdmins } from './location-admins'
 import { users } from './users'
+import { credentialServicePresets } from './credential-service-presets'
+import { credentialKeyTypePresets } from './credential-key-type-presets'
+import { credentialServices } from './credential-services'
+import { credentialKeyTypes } from './credential-key-types'
 
 export const identityLocationsRelations = relations(identityLocations, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
@@ -24,6 +28,14 @@ export const identityCredentialsRelations = relations(identityCredentials, ({ ma
   ownerTeam: one(teams, {
     fields: [identityCredentials.ownerTeamId],
     references: [teams.id],
+  }),
+  service: one(credentialServices, {
+    fields: [identityCredentials.serviceId],
+    references: [credentialServices.id],
+  }),
+  keyType: one(credentialKeyTypes, {
+    fields: [identityCredentials.keyTypeId],
+    references: [credentialKeyTypes.id],
   }),
 }))
 
@@ -82,5 +94,38 @@ export const locationAdminsRelations = relations(locationAdmins, ({ one }) => ({
   user: one(users, {
     fields: [locationAdmins.userId],
     references: [users.id],
+  }),
+}))
+
+export const credentialServicePresetsRelations = relations(credentialServicePresets, ({ many }) => ({
+  keyTypePresets: many(credentialKeyTypePresets),
+  services: many(credentialServices),
+}))
+
+export const credentialKeyTypePresetsRelations = relations(credentialKeyTypePresets, ({ one }) => ({
+  servicePreset: one(credentialServicePresets, {
+    fields: [credentialKeyTypePresets.servicePresetId],
+    references: [credentialServicePresets.id],
+  }),
+}))
+
+export const credentialServicesRelations = relations(credentialServices, ({ many, one }) => ({
+  keyTypes: many(credentialKeyTypes),
+  credentials: many(identityCredentials),
+  preset: one(credentialServicePresets, {
+    fields: [credentialServices.presetId],
+    references: [credentialServicePresets.id],
+  }),
+}))
+
+export const credentialKeyTypesRelations = relations(credentialKeyTypes, ({ many, one }) => ({
+  credentials: many(identityCredentials),
+  service: one(credentialServices, {
+    fields: [credentialKeyTypes.serviceId],
+    references: [credentialServices.id],
+  }),
+  preset: one(credentialKeyTypePresets, {
+    fields: [credentialKeyTypes.presetId],
+    references: [credentialKeyTypePresets.id],
   }),
 }))

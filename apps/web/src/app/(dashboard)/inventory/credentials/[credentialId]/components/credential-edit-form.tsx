@@ -2,12 +2,18 @@
 
 import { useState, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
-import { KEY_TYPE_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { TeamCombobox } from '../../../components/team-combobox'
 
+type ServiceOption = {
+  id: string
+  name: string
+  keyTypes: { id: string; name: string }[]
+}
+
 export type CredentialEditFormData = {
-  serviceName: string
-  keyType: string
+  serviceId: string
+  keyTypeId: string
   purpose: string
   permissions: string
   ownerTeamId: string
@@ -18,6 +24,8 @@ export type CredentialEditFormData = {
 
 export type CredentialEditFormProps = {
   initialData: CredentialEditFormData
+  initialServiceName?: string
+  initialKeyTypeName?: string
   onSubmit: (data: CredentialEditFormData) => Promise<void>
   onCancel: () => void
   isSubmitting: boolean
@@ -28,35 +36,53 @@ type TeamOption = {
   name: string
 }
 
-export function CredentialEditForm({ initialData, onSubmit, onCancel, isSubmitting }: CredentialEditFormProps) {
+export function CredentialEditForm({ initialData, initialServiceName, initialKeyTypeName, onSubmit, onCancel, isSubmitting }: CredentialEditFormProps) {
   const [form, setForm] = useState<CredentialEditFormData>(initialData)
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
   const [selectedTeamId, setSelectedTeamId] = useState('')
+  const [services, setServices] = useState<ServiceOption[]>([])
 
   useEffect(() => {
-    async function fetchTeams() {
+    async function fetchData() {
       try {
-        const res = await fetch('/api/teams')
-        if (!res.ok) {
+        const [teamsRes, servicesRes] = await Promise.all([
+          fetch('/api/teams'),
+          fetch('/api/settings/services'),
+        ])
+        if (teamsRes.ok) {
+          const data = await teamsRes.json()
+          setTeams(data.items)
+          setTeamsFetchError(null)
+          if (initialData.ownerTeamId) setSelectedTeamId(initialData.ownerTeamId)
+        } else {
           setTeams([])
           setTeamsFetchError('チーム一覧の取得に失敗しました')
-          return
         }
-        const data = await res.json()
-        setTeams(data.items)
-        setTeamsFetchError(null)
-        if (initialData.ownerTeamId) setSelectedTeamId(initialData.ownerTeamId)
+        if (servicesRes.ok) {
+          const data = await servicesRes.json()
+          setServices(data.services)
+        }
       } catch (err) {
         setTeams([])
-        setTeamsFetchError(`チーム一覧の取得に失敗しました: ${err instanceof Error ? err.message : '不明なエラー'}`)
+        setTeamsFetchError(`データの取得に失敗しました: ${err instanceof Error ? err.message : '不明なエラー'}`)
       }
     }
-    fetchTeams()
+    fetchData()
   }, [initialData.ownerTeamId])
 
+  const servicesLoaded = services.length > 0
+  const selectedService = services.find((s) => s.id === form.serviceId)
+  const keyTypeOptions = selectedService?.keyTypes ?? []
+
   function handleChange(field: keyof CredentialEditFormData, value: string) {
-    setForm((f) => ({ ...f, [field]: value }))
+    setForm((f) => {
+      const next = { ...f, [field]: value }
+      if (field === 'serviceId') {
+        next.keyTypeId = ''
+      }
+      return next
+    })
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -71,31 +97,55 @@ export function CredentialEditForm({ initialData, onSubmit, onCancel, isSubmitti
       <div className="grid grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
-            サービス名 <span className="text-red-500">*</span>
+            サービス <span className="text-red-500">*</span>
           </label>
-          <input
-            type="text"
+          <select
             required
-            value={form.serviceName}
-            onChange={(e) => handleChange('serviceName', e.target.value)}
+            value={form.serviceId}
+            onChange={(e) => handleChange('serviceId', e.target.value)}
             className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            placeholder="例: Deploy Bot"
-          />
+          >
+            <option value="">選択してください</option>
+            {servicesLoaded ? (
+              services.map((svc) => (
+                <option key={svc.id} value={svc.id}>
+                  {svc.name}
+                </option>
+              ))
+            ) : (
+              initialData.serviceId && (
+                <option value={initialData.serviceId}>
+                  {initialServiceName ?? initialData.serviceId}
+                </option>
+              )
+            )}
+          </select>
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
             キータイプ <span className="text-red-500">*</span>
           </label>
           <select
-            value={form.keyType}
-            onChange={(e) => handleChange('keyType', e.target.value)}
+            required
+            value={form.keyTypeId}
+            onChange={(e) => handleChange('keyTypeId', e.target.value)}
             className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+            disabled={!form.serviceId}
           >
-            {KEY_TYPE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
+            <option value="">選択してください</option>
+            {servicesLoaded ? (
+              keyTypeOptions.map((kt) => (
+                <option key={kt.id} value={kt.id}>
+                  {kt.name}
+                </option>
+              ))
+            ) : (
+              initialData.keyTypeId && (
+                <option value={initialData.keyTypeId}>
+                  {initialKeyTypeName ?? initialData.keyTypeId}
+                </option>
+              )
+            )}
           </select>
         </div>
         <div>
@@ -178,7 +228,7 @@ export function CredentialEditForm({ initialData, onSubmit, onCancel, isSubmitti
         </button>
         <button
           type="submit"
-          disabled={isSubmitting || !form.serviceName}
+          disabled={isSubmitting || !form.serviceId || !form.keyTypeId}
           className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
         >
           {isSubmitting ? (

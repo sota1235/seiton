@@ -5,6 +5,7 @@ export const RESOURCE_TYPES = {
   NHI_LINK: 'nhi_link',
   TEAM: 'team',
   USER: 'user',
+  CREDENTIAL_SERVICE: 'credential_service',
 } as const
 
 export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
@@ -31,6 +32,12 @@ export const AUDIT_ACTIONS = {
   LOCATION_ADMIN_ADD: 'location_admin.add',
   LOCATION_ADMIN_REMOVE: 'location_admin.remove',
   USER_ROLE_UPDATE: 'user.role_update',
+  SERVICE_PRESET_ACTIVATE: 'credential_service.preset_activate',
+  SERVICE_PRESET_DEACTIVATE: 'credential_service.preset_deactivate',
+  CUSTOM_SERVICE_CREATE: 'credential_service.custom_create',
+  CUSTOM_SERVICE_DELETE: 'credential_service.custom_delete',
+  CUSTOM_KEY_TYPE_CREATE: 'credential_service.key_type_create',
+  CUSTOM_KEY_TYPE_DELETE: 'credential_service.key_type_delete',
 } as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]

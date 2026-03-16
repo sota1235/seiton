@@ -20,7 +20,7 @@ type Story = StoryObj<typeof meta>
 export const Active: Story = {
   args: {
     serviceName: 'Deploy Bot',
-    keyType: 'pat',
+    keyTypeName: 'PAT',
     status: 'active',
     onEdit: () => {},
     onDelete: () => {},
@@ -30,7 +30,7 @@ export const Active: Story = {
 export const Revoked: Story = {
   args: {
     serviceName: 'Legacy CI Token',
-    keyType: 'api_key',
+    keyTypeName: 'API Key',
     status: 'revoked',
     onEdit: () => {},
     onDelete: () => {},
@@ -40,7 +40,7 @@ export const Revoked: Story = {
 export const LongServiceName: Story = {
   args: {
     serviceName: 'firebase-adminsdk-5hs3l@sota1235-bot.iam.gserviceaccount.com',
-    keyType: 'service_account',
+    keyTypeName: 'Service Account',
     status: 'active',
     onEdit: () => {},
     onDelete: () => {},

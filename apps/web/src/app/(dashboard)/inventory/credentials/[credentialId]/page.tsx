@@ -83,8 +83,8 @@ export default function CredentialDetailPage() {
     setEditSubmitting(true)
     try {
       const body: Record<string, unknown> = {
-        serviceName: formData.serviceName,
-        keyType: formData.keyType,
+        serviceId: formData.serviceId,
+        keyTypeId: formData.keyTypeId,
       }
       if (formData.purpose) body.purpose = formData.purpose
       if (formData.permissions) body.permissions = formData.permissions
@@ -206,8 +206,8 @@ export default function CredentialDetailPage() {
   }
 
   const editInitialData: CredentialEditFormData = {
-    serviceName: data.credential.serviceName,
-    keyType: data.credential.keyType,
+    serviceId: data.credential.service.id,
+    keyTypeId: data.credential.keyType.id,
     purpose: data.credential.purpose ?? '',
     permissions: data.credential.permissions ?? '',
     ownerTeamId: data.credential.ownerTeamId ?? '',
@@ -224,8 +224,8 @@ export default function CredentialDetailPage() {
       </NextLink>
 
       <CredentialDetailHeader
-        serviceName={data.credential.serviceName}
-        keyType={data.credential.keyType}
+        serviceName={data.credential.service.name}
+        keyTypeName={data.credential.keyType.name}
         status={data.credential.status}
         onEdit={() => setShowEditForm(!showEditForm)}
         onDelete={() => setShowDeleteDialog(true)}
@@ -235,6 +235,8 @@ export default function CredentialDetailPage() {
         {showEditForm ? (
           <CredentialEditForm
             initialData={editInitialData}
+            initialServiceName={data.credential.service.name}
+            initialKeyTypeName={data.credential.keyType.name}
             onSubmit={handleEditSubmit}
             onCancel={() => setShowEditForm(false)}
             isSubmitting={editSubmitting}
@@ -287,7 +289,7 @@ export default function CredentialDetailPage() {
 
       <DeleteConfirmDialog
         open={showDeleteDialog}
-        serviceName={data.credential.serviceName}
+        serviceName={data.credential.service.name}
         isDeleting={isDeleting}
         onConfirm={handleDelete}
         onCancel={() => setShowDeleteDialog(false)}

@@ -58,3 +58,16 @@ export {
 export type {
   UpdateUserRoleParams,
 } from './services/user-service'
+export {
+  getServicePresets,
+  getActiveServices,
+  activatePreset,
+  deactivatePreset,
+  createCustomService,
+  deleteCustomService,
+  createCustomKeyType,
+  deleteCustomKeyType,
+  autoActivateForIntegration,
+  resolveServiceKeyType,
+  CredentialConfigError,
+} from './services/credential-config-service'

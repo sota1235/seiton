@@ -5,6 +5,7 @@ const originalEnv = process.env
 
 const mocks = vi.hoisted(() => ({
   userFindFirst: vi.fn(),
+  credentialServicesFindFirst: vi.fn(),
   performEnrichment: vi.fn(),
   EnrichmentError: class EnrichmentError extends Error {
     code: string
@@ -20,10 +21,12 @@ vi.mock('@seiton/db', () => ({
   db: {
     query: {
       users: { findFirst: mocks.userFindFirst },
+      credentialServices: { findFirst: mocks.credentialServicesFindFirst },
     },
   },
   eq: vi.fn(),
   users: {},
+  credentialServices: { id: 'id' },
   performEnrichment: mocks.performEnrichment,
   EnrichmentError: mocks.EnrichmentError,
 }))
@@ -76,15 +79,16 @@ describe('POST /api/internal/enrichment', () => {
   it('enrichment を実行して結果を返す', async () => {
     mocks.userFindFirst.mockResolvedValue({ id: 'user-1' })
     mocks.performEnrichment.mockResolvedValue({
-      credential: { id: 'sub-1', serviceName: 'My Service' },
+      credential: { id: 'sub-1', serviceId: 'svc-1' },
       linkedLocationCount: 2,
     })
+    mocks.credentialServicesFindFirst.mockResolvedValue({ id: 'svc-1', name: 'GitHub' })
 
     const res = await POST(
       makeRequest({
         locationId: 'loc-1',
         slackUserId: 'U12345',
-        credential: { serviceName: 'My Service', keyType: 'pat' },
+        credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
       }),
       mockCtx,
     )
@@ -92,6 +96,7 @@ describe('POST /api/internal/enrichment', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.credential.id).toBe('sub-1')
+    expect(body.credential.serviceName).toBe('GitHub')
     expect(body.linkedLocationCount).toBe(2)
     expect(mocks.performEnrichment).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -113,7 +118,7 @@ describe('POST /api/internal/enrichment', () => {
       makeRequest({
         locationId: 'loc-999',
         slackUserId: 'U12345',
-        credential: { serviceName: 'My Service', keyType: 'pat' },
+        credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
       }),
       mockCtx,
     )

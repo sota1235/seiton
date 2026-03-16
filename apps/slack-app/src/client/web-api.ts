@@ -25,8 +25,8 @@ export type EnrichmentRequest = {
   locationId: string
   slackUserId: string
   credential: {
-    serviceName: string
-    keyType: string
+    serviceId: string
+    keyTypeId: string
     purpose?: string
     permissions?: string
     ownerTeamId?: string
@@ -40,6 +40,19 @@ export type EnrichmentResponse = {
   credential: { id: string; serviceName: string }
   linkedLocationCount: number
   resolvedInboxCount: number
+}
+
+export type CredentialServiceOption = {
+  id: string
+  name: string
+  iconUrl: string | null
+  isPreset: boolean
+  isActive: boolean
+  keyTypes: Array<{
+    id: string
+    name: string
+    isPreset: boolean
+  }>
 }
 
 export type TeamItem = {
@@ -92,6 +105,12 @@ export class WebApiClient {
 
   async getTeams(organizationId: string): Promise<{ items: TeamItem[] }> {
     return this.request('/api/internal/teams', {
+      headers: { 'x-organization-id': organizationId },
+    })
+  }
+
+  async getCredentialOptions(organizationId: string): Promise<{ services: CredentialServiceOption[] }> {
+    return this.request('/api/internal/credential-options', {
       headers: { 'x-organization-id': organizationId },
     })
   }

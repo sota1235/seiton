@@ -23,8 +23,8 @@ const now = new Date()
 const sampleItems: CredentialItem[] = [
   {
     id: 'sub-1',
-    serviceName: 'Deploy Bot',
-    keyType: 'pat',
+    service: { id: 'svc-1', name: 'Deploy Bot' },
+    keyType: { id: 'kt-1', name: 'PAT' },
     purpose: 'CI/CD デプロイ用',
     ownerTeamName: 'Platform',
     ownerTeamId: 'team-1',
@@ -37,8 +37,8 @@ const sampleItems: CredentialItem[] = [
   },
   {
     id: 'sub-2',
-    serviceName: 'Monitoring Service',
-    keyType: 'service_account',
+    service: { id: 'svc-2', name: 'Monitoring Service' },
+    keyType: { id: 'kt-2', name: 'Service Account' },
     purpose: 'メトリクス収集',
     ownerTeamName: 'SRE',
     ownerTeamId: 'team-2',
@@ -51,8 +51,8 @@ const sampleItems: CredentialItem[] = [
   },
   {
     id: 'sub-3',
-    serviceName: 'Legacy API Key',
-    keyType: 'api_key',
+    service: { id: 'svc-3', name: 'Legacy API Key' },
+    keyType: { id: 'kt-3', name: 'API Key' },
     purpose: null,
     ownerTeamName: null,
     ownerTeamId: null,

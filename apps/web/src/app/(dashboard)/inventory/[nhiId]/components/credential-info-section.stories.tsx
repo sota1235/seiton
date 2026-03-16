@@ -23,8 +23,8 @@ const now = new Date()
 
 const baseCredential: CredentialInfo = {
   id: 'sub-1',
-  serviceName: 'Deploy Bot',
-  keyType: 'pat',
+  service: { id: 'svc-1', name: 'Deploy Bot' },
+  keyType: { id: 'kt-1', name: 'PAT' },
   purpose: 'CI/CD デプロイ用',
   permissions: 'repo, admin:org',
   sensitivityLevel: 'high',

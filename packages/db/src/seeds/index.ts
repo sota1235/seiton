@@ -1,5 +1,8 @@
+import { seedCredentialPresets } from './credential-presets'
+
 async function main(): Promise<void> {
   console.log('[seed] Starting seed...')
+  await seedCredentialPresets()
   console.log('[seed] Done.')
   process.exit(0)
 }

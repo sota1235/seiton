@@ -44,8 +44,8 @@ describe('enrichment_submit handler', () => {
         }),
         state: {
           values: {
-            service_name: { service_name_input: { value: 'My Service' } },
-            key_type: { key_type_select: { selected_option: { value: 'api_key' } } },
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
             purpose: { purpose_input: { value: 'CI/CD' } },
             permissions: { permissions_input: { value: null } },
             owner_team: { owner_team_input: { value: 'Platform' } },
@@ -63,8 +63,8 @@ describe('enrichment_submit handler', () => {
         locationId: 'loc-1',
         slackUserId: 'U12345',
         credential: expect.objectContaining({
-          serviceName: 'My Service',
-          keyType: 'api_key',
+          serviceId: 'svc-1',
+          keyTypeId: 'kt-1',
         }),
       }),
       'org-1',

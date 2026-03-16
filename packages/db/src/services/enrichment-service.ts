@@ -7,13 +7,14 @@ import { nhiLinks } from '../schema/nhi-links'
 import { credentialAdmins } from '../schema/credential-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { validateServiceKeyTypeBelongsToOrg } from './credential-config-service'
 
 export type EnrichmentParams = {
   locationId: string
   organizationId: string
   enrichment: {
-    serviceName: string
-    keyType: string
+    serviceId: string
+    keyTypeId: string
     purpose?: string
     permissions?: string
     ownerTeamId?: string
@@ -28,12 +29,19 @@ export type EnrichmentParams = {
 }
 
 export type EnrichmentResult = {
-  credential: { id: string; serviceName: string }
+  credential: { id: string; serviceId: string }
   linkedLocationCount: number
 }
 
 export async function performEnrichment(params: EnrichmentParams): Promise<EnrichmentResult> {
   const { locationId, organizationId, enrichment, adminUserIds, enrichmentSource, actorType, actorId } = params
+
+  // テナント検証: serviceId / keyTypeId が当該組織に属するか確認
+  await validateServiceKeyTypeBelongsToOrg(
+    organizationId,
+    enrichment.serviceId,
+    enrichment.keyTypeId,
+  )
 
   const location = await db.query.identityLocations.findFirst({
     where: and(
@@ -79,8 +87,8 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       .values({
         id: credentialId,
         organizationId,
-        serviceName: enrichment.serviceName,
-        keyType: enrichment.keyType,
+        serviceId: enrichment.serviceId,
+        keyTypeId: enrichment.keyTypeId,
         purpose: enrichment.purpose ?? null,
         permissions: enrichment.permissions ?? null,
         ownerTeamId: enrichment.ownerTeamId ?? null,
@@ -121,8 +129,8 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: credentialId,
       after: {
-        serviceName: enrichment.serviceName,
-        keyType: enrichment.keyType,
+        serviceId: enrichment.serviceId,
+        keyTypeId: enrichment.keyTypeId,
         linkedLocationCount: unlinkedLocations.length,
         adminUserIds: adminUserIds ?? [],
       },
@@ -143,7 +151,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
     }
 
     return {
-      credential: { id: newCredential!.id, serviceName: newCredential!.serviceName },
+      credential: { id: newCredential!.id, serviceId: newCredential!.serviceId },
       linkedLocationCount: unlinkedLocations.length,
     }
   })

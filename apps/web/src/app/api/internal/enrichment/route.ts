@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
-import { db, users, performEnrichment, EnrichmentError } from '@seiton/db'
+import { db, users, credentialServices, performEnrichment, EnrichmentError } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
 import {
   idSchema,
   slackUserIdSchema,
-  serviceNameSchema,
-  keyTypeSchema,
+  serviceIdSchema,
+  keyTypeIdSchema,
   purposeSchema,
   permissionsSchema,
   sensitivityLevelSchema,
@@ -19,8 +19,8 @@ const bodySchema = z.object({
   locationId: idSchema,
   slackUserId: slackUserIdSchema,
   credential: z.object({
-    serviceName: serviceNameSchema,
-    keyType: keyTypeSchema,
+    serviceId: serviceIdSchema,
+    keyTypeId: keyTypeIdSchema,
     purpose: purposeSchema.optional(),
     permissions: permissionsSchema.optional(),
     ownerTeamId: idSchema.optional(),
@@ -54,7 +54,18 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
       actorId: user?.id ?? null,
     })
 
-    return NextResponse.json(result)
+    // レスポンスにサービス名を含める（Slack App がメッセージ表示に使用）
+    const service = await db.query.credentialServices.findFirst({
+      where: eq(credentialServices.id, result.credential.serviceId),
+    })
+
+    return NextResponse.json({
+      credential: {
+        id: result.credential.id,
+        serviceName: service?.name ?? '',
+      },
+      linkedLocationCount: result.linkedLocationCount,
+    })
   } catch (err) {
     if (err instanceof EnrichmentError) {
       if (err.code === 'NOT_FOUND') {

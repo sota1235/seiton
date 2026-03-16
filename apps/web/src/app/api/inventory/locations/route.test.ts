@@ -75,7 +75,7 @@ describe('GET /api/inventory/locations', () => {
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub App' },
-        nhiLinks: [{ credential: { serviceName: 'Deploy Key' } }],
+        nhiLinks: [{ credential: { service: { name: 'Deploy Key' } } }],
       },
       {
         id: 'loc-2',
@@ -112,7 +112,7 @@ describe('GET /api/inventory/locations', () => {
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub' },
-        nhiLinks: [{ credential: { serviceName: 'Key' } }],
+        nhiLinks: [{ credential: { service: { name: 'Key' } } }],
       },
       {
         id: 'loc-2',
@@ -148,7 +148,7 @@ describe('GET /api/inventory/locations', () => {
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub' },
-        nhiLinks: [{ credential: { serviceName: 'Key' } }],
+        nhiLinks: [{ credential: { service: { name: 'Key' } } }],
       },
       {
         id: 'loc-2',

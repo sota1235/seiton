@@ -27,6 +27,10 @@ const mocks = vi.hoisted(() => {
   // shared モック
   const getGitHubConfigMock = vi.fn()
 
+  // credential-config-service モック
+  const resolveServiceKeyTypeMock = vi.fn()
+  const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
+
   return {
     request,
     getInstallationOctokit,
@@ -42,6 +46,8 @@ const mocks = vi.hoisted(() => {
     integrationsFindFirstMock,
     transactionMock,
     getGitHubConfigMock,
+    resolveServiceKeyTypeMock,
+    autoActivateForIntegrationMock,
   }
 })
 
@@ -84,6 +90,8 @@ vi.mock('@seiton/db', () => {
     identityLocations: {},
     identityCredentials: {},
     nhiLinks: {},
+    resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
+    autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
   }
 })
 
@@ -179,6 +187,7 @@ describe('scanGitHubIntegration', () => {
     vi.clearAllMocks()
     mocks.getGitHubConfigMock.mockReturnValue(mockGitHubConfig)
     mocks.getInstallationOctokit.mockResolvedValue({ request: mocks.request })
+    mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gh', keyTypeId: 'kt-deploy-key' })
   })
 
   afterEach(() => {

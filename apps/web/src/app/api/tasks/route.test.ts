@@ -18,11 +18,13 @@ vi.mock('@seiton/db', () => ({
     },
   },
   identityLocations: { id: 'id', organizationId: 'org_id', deletedAt: 'deleted_at', identifier: 'identifier', integrationType: 'integration_type', locationType: 'location_type', path: 'path', firstDetectedAt: 'first_detected_at' },
-  identityCredentials: { id: 'id', organizationId: 'org_id', status: 'status', rotationPeriodDays: 'rotation_period_days', serviceName: 'service_name', keyType: 'key_type', lastRotatedAt: 'last_rotated_at', createdAt: 'created_at', ownerTeamId: 'owner_team_id' },
+  identityCredentials: { id: 'id', organizationId: 'org_id', status: 'status', rotationPeriodDays: 'rotation_period_days', serviceId: 'service_id', keyTypeId: 'key_type_id', lastRotatedAt: 'last_rotated_at', createdAt: 'created_at', ownerTeamId: 'owner_team_id' },
   nhiLinks: { id: 'id', locationId: 'location_id' },
   locationAdmins: { locationId: 'location_id', userId: 'user_id' },
   credentialAdmins: { credentialId: 'credential_id', userId: 'user_id' },
   teamMembers: { teamId: 'team_id', userId: 'user_id' },
+  credentialServices: { id: 'id', name: 'name' },
+  credentialKeyTypes: { id: 'id', name: 'name' },
   organizations: {},
   users: { id: 'id' },
 }))
@@ -44,10 +46,13 @@ describe('GET /api/tasks', () => {
       user: { id: 'user-1', organizationId: 'org-1' },
     })
     mocks.findFirst.mockResolvedValue({ id: 'org-1' })
-    // Default mock chain for select().from().leftJoin().where()
+    // Default mock chain for select().from().innerJoin().innerJoin().where() and select().from().leftJoin().where()
     const whereResult = vi.fn().mockResolvedValue([])
-    const leftJoinResult = { where: whereResult }
-    const fromResult = { leftJoin: vi.fn().mockReturnValue(leftJoinResult), where: whereResult }
+    const chainResult = { where: whereResult, innerJoin: vi.fn(), leftJoin: vi.fn() }
+    // innerJoin and leftJoin return the same chainable object
+    chainResult.innerJoin.mockReturnValue(chainResult)
+    chainResult.leftJoin.mockReturnValue(chainResult)
+    const fromResult = { leftJoin: vi.fn().mockReturnValue(chainResult), innerJoin: vi.fn().mockReturnValue(chainResult), where: whereResult }
     mocks.from.mockReturnValue(fromResult)
     mocks.select.mockReturnValue({ from: mocks.from })
   })

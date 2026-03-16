@@ -19,6 +19,9 @@ const ALL_PERMISSIONS: PermissionEntry[] = [
   { resource: 'inventory', action: 'manage_links' },
   { resource: 'inventory', action: 'manage_admins' },
   { resource: 'user', action: 'manage_roles' },
+  { resource: 'settings', action: 'create' },
+  { resource: 'settings', action: 'update' },
+  { resource: 'settings', action: 'delete' },
 ]
 
 const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
@@ -30,6 +33,9 @@ const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
   { resource: 'team', action: 'delete' },
   { resource: 'team', action: 'manage_members' },
   { resource: 'user', action: 'manage_roles' },
+  { resource: 'settings', action: 'create' },
+  { resource: 'settings', action: 'update' },
+  { resource: 'settings', action: 'delete' },
 ]
 
 const MEMBER_PERMISSIONS: PermissionEntry[] = [

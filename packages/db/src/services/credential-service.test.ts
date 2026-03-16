@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   deleteFn: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
+  validateServiceKeyTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('../index', () => ({
@@ -30,6 +31,13 @@ vi.mock('../index', () => ({
   },
 }))
 
+vi.mock('./credential-config-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./credential-config-service')>()
+  return {
+    ...actual,
+    validateServiceKeyTypeBelongsToOrg: mocks.validateServiceKeyTypeBelongsToOrg,
+  }
+})
 vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
 vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
 vi.mock('../schema/integrations', () => ({ integrations: {} }))
@@ -38,11 +46,12 @@ vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
 import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, CredentialServiceError } from './credential-service'
+import { CredentialConfigError } from './credential-config-service'
 
 describe('createCredential', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceName: 'My Service' }])
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceId: 'svc-1' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
   })
@@ -50,13 +59,13 @@ describe('createCredential', () => {
   it('Credential を作成して audit log を記録する', async () => {
     const result = await createCredential({
       organizationId: 'org-1',
-      serviceName: 'My Service',
-      keyType: 'pat',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
       actorType: 'user',
       actorId: 'user-1',
     })
 
-    expect(result).toEqual({ id: 'generated-id', serviceName: 'My Service' })
+    expect(result).toEqual({ id: 'generated-id', serviceId: 'svc-1' })
     expect(mocks.insert).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -72,7 +81,7 @@ describe('createCredential', () => {
 describe('updateCredential', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    const returningMock = vi.fn().mockResolvedValue([{ id: 'cred-1', serviceName: 'Updated' }])
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'cred-1', serviceId: 'svc-2' }])
     const whereMock = vi.fn().mockReturnValue({ returning: returningMock })
     mocks.updateSet.mockReturnValue({ where: whereMock })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
@@ -85,7 +94,7 @@ describe('updateCredential', () => {
       updateCredential({
         credentialId: 'cred-1',
         organizationId: 'org-1',
-        updates: { serviceName: 'New' },
+        updates: { serviceId: 'svc-2' },
         actorType: 'user',
         actorId: 'user-1',
       }),
@@ -95,25 +104,25 @@ describe('updateCredential', () => {
   it('Credential を更新して audit log を記録する', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'cred-1',
-      serviceName: 'Old',
-      keyType: 'pat',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
     })
 
     const result = await updateCredential({
       credentialId: 'cred-1',
       organizationId: 'org-1',
-      updates: { serviceName: 'Updated' },
+      updates: { serviceId: 'svc-2' },
       actorType: 'user',
       actorId: 'user-1',
     })
 
-    expect(result).toEqual({ id: 'cred-1', serviceName: 'Updated' })
+    expect(result).toEqual({ id: 'cred-1', serviceId: 'svc-2' })
     expect(mocks.update).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
-        before: { serviceName: 'Old' },
-        after: { serviceName: 'Updated' },
+        before: { serviceId: 'svc-1' },
+        after: { serviceId: 'svc-2' },
       }),
     )
   })
@@ -123,7 +132,7 @@ describe('updateCredential', () => {
     const newDate = new Date('2025-06-15T00:00:00Z')
     mocks.findFirst.mockResolvedValue({
       id: 'cred-1',
-      serviceName: 'My Service',
+      serviceId: 'svc-1',
       lastRotatedAt: oldDate,
     })
 
@@ -135,7 +144,7 @@ describe('updateCredential', () => {
       actorId: 'user-1',
     })
 
-    expect(result).toEqual({ id: 'cred-1', serviceName: 'Updated' })
+    expect(result).toEqual({ id: 'cred-1', serviceId: 'svc-2' })
     expect(mocks.update).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -150,7 +159,7 @@ describe('updateCredential', () => {
     const oldDate = new Date('2024-01-01T00:00:00Z')
     mocks.findFirst.mockResolvedValue({
       id: 'cred-1',
-      serviceName: 'My Service',
+      serviceId: 'svc-1',
       lastRotatedAt: oldDate,
     })
 
@@ -162,7 +171,7 @@ describe('updateCredential', () => {
       actorId: 'user-1',
     })
 
-    expect(result).toEqual({ id: 'cred-1', serviceName: 'Updated' })
+    expect(result).toEqual({ id: 'cred-1', serviceId: 'svc-2' })
     expect(mocks.update).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -424,5 +433,91 @@ describe('createManualLocation', () => {
         action: AUDIT_ACTIONS.LOCATION_CREATE,
       }),
     )
+  })
+})
+
+describe('テナント検証', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('createCredential: serviceId/keyTypeId が組織に属さない場合エラーを投げる', async () => {
+    mocks.validateServiceKeyTypeBelongsToOrg.mockRejectedValue(
+      new CredentialConfigError(
+        'Service not found or does not belong to this organization',
+        'TENANT_MISMATCH',
+      ),
+    )
+
+    await expect(
+      createCredential({
+        organizationId: 'org-1',
+        serviceId: 'svc-other-org',
+        keyTypeId: 'kt-other-org',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(CredentialConfigError)
+
+    expect(mocks.validateServiceKeyTypeBelongsToOrg).toHaveBeenCalledWith(
+      'org-1',
+      'svc-other-org',
+      'kt-other-org',
+    )
+    expect(mocks.insert).not.toHaveBeenCalled()
+  })
+
+  it('updateCredential: serviceId 更新時にテナント検証が実行される', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+    })
+    mocks.validateServiceKeyTypeBelongsToOrg.mockRejectedValue(
+      new CredentialConfigError(
+        'Service not found or does not belong to this organization',
+        'TENANT_MISMATCH',
+      ),
+    )
+
+    await expect(
+      updateCredential({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        updates: { serviceId: 'svc-other-org' },
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(CredentialConfigError)
+
+    expect(mocks.validateServiceKeyTypeBelongsToOrg).toHaveBeenCalledWith(
+      'org-1',
+      'svc-other-org',
+      'kt-1',
+    )
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('updateCredential: serviceId/keyTypeId 以外の更新ではテナント検証をスキップする', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      purpose: 'old purpose',
+    })
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'cred-1', serviceId: 'svc-1' }])
+    const whereMock = vi.fn().mockReturnValue({ returning: returningMock })
+    mocks.updateSet = vi.fn().mockReturnValue({ where: whereMock })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+
+    await updateCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      updates: { purpose: 'new purpose' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.validateServiceKeyTypeBelongsToOrg).not.toHaveBeenCalled()
   })
 })

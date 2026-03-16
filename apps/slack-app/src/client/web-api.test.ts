@@ -65,7 +65,7 @@ describe('WebApiClient', () => {
         {
           locationId: 'loc-1',
           slackUserId: 'U12345',
-          credential: { serviceName: 'My Service', keyType: 'pat' },
+          credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
         },
         'org-1',
       )
