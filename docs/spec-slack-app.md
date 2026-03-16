@@ -36,7 +36,7 @@ Slack との双方向通信を一手に担うサービス。
 
 1. Location の種別に応じてコミッター/設定者を特定する
    - **GitHub Actions Secret**: Secret を最後に更新したコミットの author
-   - **GCP Secret Manager**: Secret の最終更新者（`updatedBy` メタデータ）
+   - **Google Cloud Secret Manager**: Secret の最終更新者（`updatedBy` メタデータ）
    - **AWS Secrets Manager**: Secret の最終更新者（CloudTrail / タグ情報）
 2. メールアドレス → Slack User ID に変換（`users.lookupByEmail` API）
 3. 変換できない場合: Inbox に `unlinked` アイテムを作成するのみ（DM 送信はスキップ）。担当者の特定・対応は Web UI から手動で行う
@@ -65,7 +65,7 @@ seitonが新しいシークレットを検知しました 🔍
 シークレットの情報を入力してください
 
 何のキーですか？ *
-  [サービス名を入力: Stripe, AWS, GCP, GitHub, etc...]
+  [サービス名を入力: Stripe, AWS, Google Cloud, GitHub, etc...]
   [種別を選択 ▼: API Key / IAM Access Key / Service Account Key / Webhook Secret / Other]
 
 用途・目的 *

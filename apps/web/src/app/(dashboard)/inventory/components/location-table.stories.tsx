@@ -51,7 +51,7 @@ const sampleItems: LocationItem[] = [
     integrationType: 'gcp',
     locationType: 'service_account',
     path: 'projects/my-project/serviceAccounts',
-    integrationName: 'GCP Production',
+    integrationName: 'Google Cloud Production',
     isLinked: true,
     credentialName: 'Production SA',
     lastSeenAt: new Date(now.getTime() - 24 * 3600000).toISOString(),

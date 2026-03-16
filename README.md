@@ -17,7 +17,7 @@ seiton/
 │   ├── db/              # Drizzle ORM スキーマ・マイグレーション
 │   └── shared/          # 共通型定義・ユーティリティ
 └── jobs/
-    ├── scanner/          # GitHub/AWS/GCP スキャン (Cloud Run Jobs)
+    ├── scanner/          # GitHub/AWS/Google Cloud スキャン (Cloud Run Jobs)
     ├── risk-assessment/  # リスク判定バッチ
     └── migration/        # DB マイグレーション実行
 ```

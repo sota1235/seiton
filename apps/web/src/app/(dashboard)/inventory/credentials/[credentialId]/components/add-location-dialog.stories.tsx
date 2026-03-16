@@ -34,7 +34,7 @@ const mockUnlinkedLocations = [
     lastSeenAt: new Date().toISOString(),
     isLinked: false,
     locationType: 'secret',
-    integrationName: 'GCP',
+    integrationName: 'Google Cloud',
     credentialName: null,
     firstDetectedAt: new Date().toISOString(),
   },

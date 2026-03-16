@@ -62,7 +62,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 │ └─────────────────────────────────────────────────┘ │
 │ ┌─────────────────────────────────────────────────┐ │
 │ │ 🔗 未紐付け        5時間前                      │ │
-│ │ GCP Secret Manager: db-password (my-project)    │ │
+│ │ Google Cloud Secret Manager: db-password (my-project)    │ │
 │ │ このシークレットの実態が未登録です                │ │
 │ │             [Slack で確認を送る] [手動で入力する] │ │
 │ └─────────────────────────────────────────────────┘ │
@@ -71,7 +71,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 
 **フィルタ**
 - 種別（unlinked / risk / rotation_due / audit）
-- インテグレーション（GitHub / GCP / AWS）
+- インテグレーション（GitHub / Google Cloud / AWS）
 - リスクレベル（Critical / High / Medium / Low）
 
 **各アイテムのアクション**
@@ -105,9 +105,9 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 
 | カラム | 内容 |
 | --- | --- |
-| Secret 名 | GitHub Actions Secret 名、GCP Secret Manager 名、など |
-| インテグレーション | GitHub / GCP / AWS |
-| プロジェクト/リポジトリ | 所属するリポジトリ名、GCP プロジェクト名など |
+| Secret 名 | GitHub Actions Secret 名、Google Cloud Secret Manager 名、など |
+| インテグレーション | GitHub / Google Cloud / AWS |
+| プロジェクト/リポジトリ | 所属するリポジトリ名、Google Cloud プロジェクト名など |
 | 紐付け状態 | 紐付け済み / 未紐付け |
 | リスクレベル | Critical / High / Medium / Low / None |
 | 最終スキャン | 最後にスキャンで確認された日時 |
@@ -118,7 +118,7 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 
 | カラム | 内容 |
 | --- | --- |
-| サービス名 | Stripe / AWS IAM / GCP Service Account など |
+| サービス名 | Stripe / AWS IAM / Google Cloud Service Account など |
 | 種別 | API Key / IAM Access Key / SA Key など |
 | 権限スコープ | 付与されているロール・スコープの概要 |
 | 設置場所数 | 何箇所の Location にデプロイされているか |
@@ -233,7 +233,7 @@ type PolicyCondition = {
 | --- | --- | --- | --- |
 | GitHub App | ✅ 接続済み | 2025-01-10 | [スキャン実行] |
 | AWS | ✅ 接続済み | 2025-01-10 | [スキャン実行] [設定] [切断] |
-| GCP | ❌ 未接続 | - | [接続する] |
+| Google Cloud | ❌ 未接続 | - | [接続する] |
 
 **GitHub App 接続フロー**
 - GitHub 連携は環境変数ベースで管理する（UI からの接続・切断は行わない）
@@ -246,8 +246,8 @@ type PolicyCondition = {
 1. IAM ロール ARN を入力（読み取り専用ポリシーをアタッチ済みのロール）
 2. 接続テストを実行し、成功したら保存
 
-**GCP 接続フロー**
-1. GCP プロジェクト ID を入力
+**Google Cloud 接続フロー**
+1. Google Cloud プロジェクト ID を入力
 2. サービスアカウント JSON キーをアップロード（閲覧専用権限）
 3. 接続テストを実行し、成功したら保存
 

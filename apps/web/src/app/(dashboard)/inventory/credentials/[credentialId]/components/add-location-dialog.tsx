@@ -6,7 +6,7 @@ import { Loader2, X, Search } from 'lucide-react'
 const INTEGRATION_LABELS: Record<string, string> = {
   github: 'GitHub',
   aws: 'AWS',
-  gcp: 'GCP',
+  gcp: 'Google Cloud',
   other: 'Other',
 }
 
@@ -280,7 +280,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
             >
               <option value="github">GitHub</option>
               <option value="aws">AWS</option>
-              <option value="gcp">GCP</option>
+              <option value="gcp">Google Cloud</option>
               <option value="other">Other</option>
             </select>
           </div>

@@ -129,7 +129,7 @@ describe('runScan', () => {
     })
   })
 
-  it('GCP インテグレーションの場合 scanGCPIntegration を呼び出す', async () => {
+  it('Google Cloud インテグレーションの場合 scanGCPIntegration を呼び出す', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce({
       id: 'int-1',
       type: 'gcp',

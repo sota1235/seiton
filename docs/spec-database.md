@@ -67,7 +67,7 @@ CREATE TABLE integrations (
   display_name    TEXT NOT NULL,           -- 例: "my-org (GitHub)"
   config          JSONB NOT NULL,          -- 接続設定（暗号化して保存）
   -- GitHub: { installationId, orgName }
-  -- GCP:    { projectId, serviceAccountEmail }
+  -- Google Cloud: { projectId, serviceAccountEmail }
   -- AWS:    { roleArn, region }
   last_scanned_at TIMESTAMPTZ,
   error_count     INT NOT NULL DEFAULT 0,
@@ -113,7 +113,7 @@ NHI が「何であるか」を表す。Enrichment によって人間が入力�
 CREATE TABLE identity_credentials (
   id               TEXT PRIMARY KEY,
   organization_id  TEXT NOT NULL REFERENCES organizations(id),
-  service_name     TEXT NOT NULL,          -- 例: 'Stripe', 'AWS', 'GCP', 'GitHub'
+  service_name     TEXT NOT NULL,          -- 例: 'Stripe', 'AWS', 'Google Cloud', 'GitHub'
   key_type         TEXT NOT NULL,          -- 例: 'api_key', 'iam_access_key', 'sa_key', 'webhook_secret'
   purpose          TEXT,                   -- 用途・目的
   permissions      TEXT,                   -- 権限・スコープ説明
