@@ -7,6 +7,7 @@ import { integrations } from '../schema/integrations'
 import { nhiLinks } from '../schema/nhi-links'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { validateServiceKeyTypeBelongsToOrg } from './credential-config-service'
 
 export type CreateCredentialParams = {
   organizationId: string
@@ -57,6 +58,12 @@ export class CredentialServiceError extends Error {
 }
 
 export async function createCredential(params: CreateCredentialParams) {
+  await validateServiceKeyTypeBelongsToOrg(
+    params.organizationId,
+    params.serviceId,
+    params.keyTypeId,
+  )
+
   const id = createId()
   const now = new Date()
 
@@ -105,6 +112,15 @@ export async function updateCredential(params: UpdateCredentialParams) {
 
   if (!existing) {
     throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  // serviceId または keyTypeId が更新される場合、テナント検証を実施
+  if (params.updates.serviceId !== undefined || params.updates.keyTypeId !== undefined) {
+    await validateServiceKeyTypeBelongsToOrg(
+      params.organizationId,
+      params.updates.serviceId ?? existing.serviceId,
+      params.updates.keyTypeId ?? existing.keyTypeId,
+    )
   }
 
   const before: Record<string, unknown> = {}

@@ -223,7 +223,7 @@ export async function scanGCPIntegration(
         }
       }
     } else {
-      console.log('[scanner] Google Cloud service not activated for this organization, skipping SA key credential creation')
+      console.warn('[scanner] Google Cloud service not activated for this organization, skipping SA key credential creation')
     }
 
     // soft-delete: 今回検出されなかった location を削除

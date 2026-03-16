@@ -24,7 +24,13 @@ export function registerEnrichmentOpenModal(app: App, webApiClient: WebApiClient
       webApiClient.getCredentialOptions(organizationId),
     ])
 
-    const privateMetadata = JSON.stringify({ locationId, inboxItemId, organizationId })
+    const privateMetadata = JSON.stringify({
+      locationId,
+      inboxItemId,
+      organizationId,
+      cachedLocationDetail: locationDetail,
+      cachedTeams: teamsResponse.items,
+    })
 
     await client.views.open({
       trigger_id: (body as { trigger_id: string }).trigger_id,

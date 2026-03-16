@@ -9,12 +9,6 @@ export const userIdSchema = idSchema
 /** Slack User ID スキーマ */
 export const slackUserIdSchema = z.string().min(1).max(50)
 
-/** サービス名スキーマ */
-export const serviceNameSchema = z.string().min(1).max(200)
-
-/** キータイプスキーマ */
-export const keyTypeSchema = z.string().min(1).max(50)
-
 /** 用途スキーマ */
 export const purposeSchema = z.string().max(500)
 

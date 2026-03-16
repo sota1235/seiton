@@ -65,7 +65,7 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
       try {
         const [teamsRes, servicesRes] = await Promise.all([
           fetch('/api/teams'),
-          fetch('/api/credential-options'),
+          fetch('/api/settings/services'),
         ])
         if (teamsRes.ok) {
           const data = await teamsRes.json()

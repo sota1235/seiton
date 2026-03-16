@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
+  validateServiceKeyTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('../index', () => ({
@@ -21,6 +22,13 @@ vi.mock('../index', () => ({
   },
 }))
 
+vi.mock('./credential-config-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./credential-config-service')>()
+  return {
+    ...actual,
+    validateServiceKeyTypeBelongsToOrg: mocks.validateServiceKeyTypeBelongsToOrg,
+  }
+})
 vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
 vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
 vi.mock('../schema/nhi-links', () => ({ nhiLinks: {} }))
@@ -29,6 +37,7 @@ vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
 import { performEnrichment, EnrichmentError } from './enrichment-service'
+import { CredentialConfigError } from './credential-config-service'
 
 const baseParams = {
   locationId: 'loc-1',
@@ -218,5 +227,23 @@ describe('performEnrichment', () => {
         actorId: 'slack-user-1',
       }),
     )
+  })
+
+  it('serviceId/keyTypeId が組織に属さない場合 TENANT_MISMATCH エラーを投げる', async () => {
+    mocks.validateServiceKeyTypeBelongsToOrg.mockRejectedValue(
+      new CredentialConfigError(
+        'Service not found or does not belong to this organization',
+        'TENANT_MISMATCH',
+      ),
+    )
+
+    await expect(performEnrichment(baseParams)).rejects.toThrow(CredentialConfigError)
+
+    expect(mocks.validateServiceKeyTypeBelongsToOrg).toHaveBeenCalledWith(
+      'org-1',
+      'svc-1',
+      'kt-1',
+    )
+    expect(mocks.transaction).not.toHaveBeenCalled()
   })
 })

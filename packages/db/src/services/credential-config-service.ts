@@ -2,7 +2,6 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { credentialServicePresets } from '../schema/credential-service-presets'
-import { credentialKeyTypePresets } from '../schema/credential-key-type-presets'
 import { credentialServices } from '../schema/credential-services'
 import { credentialKeyTypes } from '../schema/credential-key-types'
 import { identityCredentials } from '../schema/identity-credentials'
@@ -12,7 +11,7 @@ import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 export class CredentialConfigError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND' | 'DUPLICATE' | 'IN_USE' | 'PRESET_IMMUTABLE' | 'INACTIVE_SERVICE',
+    public readonly code: 'NOT_FOUND' | 'DUPLICATE' | 'IN_USE' | 'PRESET_IMMUTABLE' | 'INACTIVE_SERVICE' | 'TENANT_MISMATCH',
   ) {
     super(message)
     this.name = 'CredentialConfigError'
@@ -117,22 +116,24 @@ export async function activatePreset(
 
   if (existing) {
     if (!existing.isActive) {
-      // 再有効化
-      await db
-        .update(credentialServices)
-        .set({ isActive: true, updatedAt: new Date() })
-        .where(eq(credentialServices.id, existing.id))
+      // 再有効化: UPDATE + 監査ログをトランザクションで実行
+      return db.transaction(async (tx) => {
+        await tx
+          .update(credentialServices)
+          .set({ isActive: true, updatedAt: new Date() })
+          .where(eq(credentialServices.id, existing.id))
 
-      await createAuditLog({
-        organizationId,
-        ...actor,
-        action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
-        resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
-        resourceId: existing.id,
-        after: { presetName: preset.name, reactivated: true },
+        await createAuditLog({
+          organizationId,
+          ...actor,
+          action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
+          resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
+          resourceId: existing.id,
+          after: { presetName: preset.name, reactivated: true },
+        }, tx)
+
+        return { serviceId: existing.id }
       })
-
-      return { serviceId: existing.id }
     }
     throw new CredentialConfigError('Preset is already activated', 'DUPLICATE')
   }
@@ -192,37 +193,39 @@ export async function deactivatePreset(
     throw new CredentialConfigError('Service not found', 'NOT_FOUND')
   }
 
-  // 使用中の credential を確認
-  const keyTypeIds = service.keyTypes.map((kt) => kt.id)
-  if (keyTypeIds.length > 0) {
-    const usedCredential = await db.query.identityCredentials.findFirst({
-      where: and(
-        eq(identityCredentials.organizationId, organizationId),
-        inArray(identityCredentials.keyTypeId, keyTypeIds),
-      ),
-    })
+  // 使用中チェック + UPDATE + 監査ログをトランザクションで実行
+  await db.transaction(async (tx) => {
+    const keyTypeIds = service.keyTypes.map((kt) => kt.id)
+    if (keyTypeIds.length > 0) {
+      const usedCredential = await tx.query.identityCredentials.findFirst({
+        where: and(
+          eq(identityCredentials.organizationId, organizationId),
+          inArray(identityCredentials.keyTypeId, keyTypeIds),
+        ),
+      })
 
-    if (usedCredential) {
-      throw new CredentialConfigError(
-        'このサービスは credential で使用されています。先に credential のサービスを変更してください',
-        'IN_USE',
-      )
+      if (usedCredential) {
+        throw new CredentialConfigError(
+          'このサービスは credential で使用されています。先に credential のサービスを変更してください',
+          'IN_USE',
+        )
+      }
     }
-  }
 
-  await db
-    .update(credentialServices)
-    .set({ isActive: false, updatedAt: new Date() })
-    .where(eq(credentialServices.id, serviceId))
+    await tx
+      .update(credentialServices)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(credentialServices.id, serviceId))
 
-  await createAuditLog({
-    organizationId,
-    ...actor,
-    action: AUDIT_ACTIONS.SERVICE_PRESET_DEACTIVATE,
-    resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
-    resourceId: serviceId,
-    before: { isActive: true },
-    after: { isActive: false },
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.SERVICE_PRESET_DEACTIVATE,
+      resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
+      resourceId: serviceId,
+      before: { isActive: true },
+      after: { isActive: false },
+    }, tx)
   })
 }
 
@@ -291,36 +294,38 @@ export async function deleteCustomService(
     throw new CredentialConfigError('プリセットサービスは削除できません。無効化を使用してください', 'PRESET_IMMUTABLE')
   }
 
-  // 使用中の credential を確認
-  const keyTypeIds = service.keyTypes.map((kt) => kt.id)
-  if (keyTypeIds.length > 0) {
-    const usedCredential = await db.query.identityCredentials.findFirst({
-      where: and(
-        eq(identityCredentials.organizationId, organizationId),
-        inArray(identityCredentials.keyTypeId, keyTypeIds),
-      ),
-    })
+  // 使用中チェック + DELETE + 監査ログをトランザクションで実行
+  await db.transaction(async (tx) => {
+    const keyTypeIds = service.keyTypes.map((kt) => kt.id)
+    if (keyTypeIds.length > 0) {
+      const usedCredential = await tx.query.identityCredentials.findFirst({
+        where: and(
+          eq(identityCredentials.organizationId, organizationId),
+          inArray(identityCredentials.keyTypeId, keyTypeIds),
+        ),
+      })
 
-    if (usedCredential) {
-      throw new CredentialConfigError(
-        'このサービスは credential で使用されています',
-        'IN_USE',
-      )
+      if (usedCredential) {
+        throw new CredentialConfigError(
+          'このサービスは credential で使用されています',
+          'IN_USE',
+        )
+      }
     }
-  }
 
-  // credential_key_types は ON DELETE CASCADE で自動削除
-  await db
-    .delete(credentialServices)
-    .where(eq(credentialServices.id, serviceId))
+    // credential_key_types は ON DELETE CASCADE で自動削除
+    await tx
+      .delete(credentialServices)
+      .where(eq(credentialServices.id, serviceId))
 
-  await createAuditLog({
-    organizationId,
-    ...actor,
-    action: AUDIT_ACTIONS.CUSTOM_SERVICE_DELETE,
-    resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
-    resourceId: serviceId,
-    before: { name: service.name },
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.CUSTOM_SERVICE_DELETE,
+      resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
+      resourceId: serviceId,
+      before: { name: service.name },
+    }, tx)
   })
 }
 
@@ -405,32 +410,34 @@ export async function deleteCustomKeyType(
     throw new CredentialConfigError('プリセットキータイプは削除できません', 'PRESET_IMMUTABLE')
   }
 
-  // 使用中チェック
-  const usedCredential = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.organizationId, organizationId),
-      eq(identityCredentials.keyTypeId, keyTypeId),
-    ),
-  })
+  // 使用中チェック + DELETE + 監査ログをトランザクションで実行
+  await db.transaction(async (tx) => {
+    const usedCredential = await tx.query.identityCredentials.findFirst({
+      where: and(
+        eq(identityCredentials.organizationId, organizationId),
+        eq(identityCredentials.keyTypeId, keyTypeId),
+      ),
+    })
 
-  if (usedCredential) {
-    throw new CredentialConfigError(
-      'このキータイプは credential で使用されています',
-      'IN_USE',
-    )
-  }
+    if (usedCredential) {
+      throw new CredentialConfigError(
+        'このキータイプは credential で使用されています',
+        'IN_USE',
+      )
+    }
 
-  await db
-    .delete(credentialKeyTypes)
-    .where(eq(credentialKeyTypes.id, keyTypeId))
+    await tx
+      .delete(credentialKeyTypes)
+      .where(eq(credentialKeyTypes.id, keyTypeId))
 
-  await createAuditLog({
-    organizationId,
-    ...actor,
-    action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_DELETE,
-    resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
-    resourceId: keyTypeId,
-    before: { name: keyType.name, serviceId: keyType.serviceId },
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_DELETE,
+      resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
+      resourceId: keyTypeId,
+      before: { name: keyType.name, serviceId: keyType.serviceId },
+    }, tx)
   })
 }
 
@@ -460,6 +467,38 @@ export async function resolveServiceKeyType(
   return { serviceId: service.id, keyTypeId: keyType.id }
 }
 
+export async function validateServiceKeyTypeBelongsToOrg(
+  organizationId: string,
+  serviceId: string,
+  keyTypeId: string,
+): Promise<void> {
+  const service = await db.query.credentialServices.findFirst({
+    where: and(
+      eq(credentialServices.id, serviceId),
+      eq(credentialServices.organizationId, organizationId),
+      eq(credentialServices.isActive, true),
+    ),
+    with: {
+      keyTypes: true,
+    },
+  })
+
+  if (!service) {
+    throw new CredentialConfigError(
+      'Service not found or does not belong to this organization',
+      'TENANT_MISMATCH',
+    )
+  }
+
+  const keyType = service.keyTypes.find((kt) => kt.id === keyTypeId)
+  if (!keyType) {
+    throw new CredentialConfigError(
+      'Key type not found or does not belong to this service',
+      'TENANT_MISMATCH',
+    )
+  }
+}
+
 // ---------- Auto-activate for Integration ----------
 
 export async function autoActivateForIntegration(
@@ -487,22 +526,24 @@ export async function autoActivateForIntegration(
     if (existing.isActive) {
       return null
     }
-    // 無効化済みのレコードを再有効化
-    await db
-      .update(credentialServices)
-      .set({ isActive: true, updatedAt: new Date() })
-      .where(eq(credentialServices.id, existing.id))
+    // 無効化済みのレコードを再有効化: UPDATE + 監査ログをトランザクションで実行
+    return db.transaction(async (tx) => {
+      await tx
+        .update(credentialServices)
+        .set({ isActive: true, updatedAt: new Date() })
+        .where(eq(credentialServices.id, existing.id))
 
-    await createAuditLog({
-      organizationId,
-      ...actor,
-      action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
-      resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
-      resourceId: existing.id,
-      after: { presetName: matchingPreset.name, reactivated: true },
+      await createAuditLog({
+        organizationId,
+        ...actor,
+        action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
+        resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
+        resourceId: existing.id,
+        after: { presetName: matchingPreset.name, reactivated: true },
+      }, tx)
+
+      return { serviceId: existing.id }
     })
-
-    return { serviceId: existing.id }
   }
 
   return activatePreset(organizationId, matchingPreset.id, actor)

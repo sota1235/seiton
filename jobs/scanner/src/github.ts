@@ -211,7 +211,7 @@ export async function scanGitHubIntegration(
     const ghDeployKeyResolved = await resolveServiceKeyType(organizationId, 'GitHub', 'Deploy Key')
 
     if (!ghDeployKeyResolved) {
-      console.log('[scanner] GitHub service not activated for this organization, skipping deploy key credential creation')
+      console.warn('[scanner] GitHub service not activated for this organization, skipping deploy key credential creation')
     }
 
     for (const dk of deployKeys) {

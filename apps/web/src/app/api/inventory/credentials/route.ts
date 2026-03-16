@@ -19,7 +19,7 @@ const querySchema = z.object({
   status: z.enum(['active', 'revoked', 'all']).optional(),
   sort: z.enum(['createdAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
-  serviceId: z.string().optional(),
+  serviceId: idSchema.optional(),
 })
 
 const postSchema = z.object({

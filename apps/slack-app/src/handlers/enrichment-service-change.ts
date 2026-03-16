@@ -1,5 +1,5 @@
 import type { App } from '@slack/bolt'
-import type { WebApiClient } from '../client/web-api'
+import type { WebApiClient, LocationDetail, TeamItem } from '../client/web-api'
 import { buildEnrichmentModal } from '../views/enrichment-modal'
 
 export function registerEnrichmentServiceChange(app: App, webApiClient: WebApiClient) {
@@ -14,16 +14,27 @@ export function registerEnrichmentServiceChange(app: App, webApiClient: WebApiCl
     const selectedServiceId = action.selected_option?.value
     if (!selectedServiceId) return
 
-    const { locationId, organizationId } = JSON.parse(body.view.private_metadata) as {
+    const metadata = JSON.parse(body.view.private_metadata) as {
       locationId: string
       organizationId: string
+      cachedLocationDetail?: LocationDetail
+      cachedTeams?: TeamItem[]
     }
 
-    const [locationDetail, teamsResponse, credentialOptions] = await Promise.all([
-      webApiClient.getLocation(locationId, organizationId),
-      webApiClient.getTeams(organizationId),
-      webApiClient.getCredentialOptions(organizationId),
-    ])
+    // credentialOptions のみ再取得（locationDetail と teams はキャッシュを使用）
+    const [locationDetail, teams, credentialOptions] = await (async () => {
+      if (metadata.cachedLocationDetail && metadata.cachedTeams) {
+        const options = await webApiClient.getCredentialOptions(metadata.organizationId)
+        return [metadata.cachedLocationDetail, metadata.cachedTeams, options] as const
+      }
+      // キャッシュがない場合はフォールバック
+      const [loc, teamsRes, options] = await Promise.all([
+        webApiClient.getLocation(metadata.locationId, metadata.organizationId),
+        webApiClient.getTeams(metadata.organizationId),
+        webApiClient.getCredentialOptions(metadata.organizationId),
+      ])
+      return [loc, teamsRes.items, options] as const
+    })()
 
     await client.views.update({
       view_id: body.view.id,
@@ -31,7 +42,7 @@ export function registerEnrichmentServiceChange(app: App, webApiClient: WebApiCl
       view: buildEnrichmentModal(
         locationDetail,
         body.view.private_metadata,
-        teamsResponse.items,
+        teams,
         credentialOptions.services,
         selectedServiceId,
       ),

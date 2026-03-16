@@ -7,6 +7,7 @@ import { nhiLinks } from '../schema/nhi-links'
 import { credentialAdmins } from '../schema/credential-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { validateServiceKeyTypeBelongsToOrg } from './credential-config-service'
 
 export type EnrichmentParams = {
   locationId: string
@@ -34,6 +35,13 @@ export type EnrichmentResult = {
 
 export async function performEnrichment(params: EnrichmentParams): Promise<EnrichmentResult> {
   const { locationId, organizationId, enrichment, adminUserIds, enrichmentSource, actorType, actorId } = params
+
+  // テナント検証: serviceId / keyTypeId が当該組織に属するか確認
+  await validateServiceKeyTypeBelongsToOrg(
+    organizationId,
+    enrichment.serviceId,
+    enrichment.keyTypeId,
+  )
 
   const location = await db.query.identityLocations.findFirst({
     where: and(

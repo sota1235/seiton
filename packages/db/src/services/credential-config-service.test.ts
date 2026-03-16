@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { AUDIT_ACTIONS } from '../audit-log-constants'
 
 const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
@@ -52,6 +52,7 @@ import {
   createCustomKeyType,
   deleteCustomKeyType,
   autoActivateForIntegration,
+  resolveServiceKeyType,
   CredentialConfigError,
 } from './credential-config-service'
 
@@ -149,16 +150,22 @@ describe('activatePreset', () => {
     const updateWhereMock = vi.fn().mockResolvedValue(undefined)
     mocks.updateSet.mockReturnValue({ where: updateWhereMock })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { update: mocks.update }
+      return fn(tx)
+    })
 
     const result = await activatePreset('org-1', 'p-1', actor)
 
     expect(result).toEqual({ serviceId: 'svc-1' })
+    expect(mocks.transaction).toHaveBeenCalledTimes(1)
     expect(mocks.update).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
         after: expect.objectContaining({ reactivated: true }),
       }),
+      expect.anything(),
     )
   })
 
@@ -195,6 +202,15 @@ describe('deactivatePreset', () => {
     const updateWhereMock = vi.fn().mockResolvedValue(undefined)
     mocks.updateSet.mockReturnValue({ where: updateWhereMock })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = {
+        query: {
+          identityCredentials: { findFirst: mocks.findFirstCredentials },
+        },
+        update: mocks.update,
+      }
+      return fn(tx)
+    })
   })
 
   it('サービスが見つからない場合 NOT_FOUND エラーを投げる', async () => {
@@ -226,11 +242,13 @@ describe('deactivatePreset', () => {
 
     await deactivatePreset('org-1', 'svc-1', actor)
 
+    expect(mocks.transaction).toHaveBeenCalledTimes(1)
     expect(mocks.update).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AUDIT_ACTIONS.SERVICE_PRESET_DEACTIVATE,
       }),
+      expect.anything(),
     )
   })
 })
@@ -270,6 +288,15 @@ describe('deleteCustomService', () => {
     vi.clearAllMocks()
     mocks.deleteWhere.mockResolvedValue(undefined)
     mocks.deleteFn.mockReturnValue({ where: mocks.deleteWhere })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = {
+        query: {
+          identityCredentials: { findFirst: mocks.findFirstCredentials },
+        },
+        delete: mocks.deleteFn,
+      }
+      return fn(tx)
+    })
   })
 
   it('サービスが見つからない場合 NOT_FOUND エラーを投げる', async () => {
@@ -313,15 +340,18 @@ describe('deleteCustomService', () => {
       name: 'Stripe',
       keyTypes: [],
     })
+    mocks.findFirstCredentials.mockResolvedValue(undefined)
 
     await deleteCustomService('org-1', 'svc-1', actor)
 
+    expect(mocks.transaction).toHaveBeenCalledTimes(1)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AUDIT_ACTIONS.CUSTOM_SERVICE_DELETE,
         before: { name: 'Stripe' },
       }),
+      expect.anything(),
     )
   })
 })
@@ -389,6 +419,15 @@ describe('deleteCustomKeyType', () => {
     vi.clearAllMocks()
     mocks.deleteWhere.mockResolvedValue(undefined)
     mocks.deleteFn.mockReturnValue({ where: mocks.deleteWhere })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = {
+        query: {
+          identityCredentials: { findFirst: mocks.findFirstCredentials },
+        },
+        delete: mocks.deleteFn,
+      }
+      return fn(tx)
+    })
   })
 
   it('キータイプが見つからない場合 NOT_FOUND エラーを投げる', async () => {
@@ -450,12 +489,14 @@ describe('deleteCustomKeyType', () => {
 
     await deleteCustomKeyType('org-1', 'kt-1', actor)
 
+    expect(mocks.transaction).toHaveBeenCalledTimes(1)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_DELETE,
         before: { name: 'Webhook', serviceId: 'svc-1' },
       }),
+      expect.anything(),
     )
   })
 })
@@ -465,8 +506,11 @@ describe('autoActivateForIntegration', () => {
     vi.clearAllMocks()
     mocks.insertValues.mockReturnValue({ returning: vi.fn().mockResolvedValue([]) })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    const updateWhereMock = vi.fn().mockResolvedValue(undefined)
+    mocks.updateSet.mockReturnValue({ where: updateWhereMock })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
     mocks.transaction.mockImplementation(async (fn: Function) => {
-      const tx = { insert: mocks.insert }
+      const tx = { insert: mocks.insert, update: mocks.update }
       return fn(tx)
     })
   })
@@ -488,6 +532,24 @@ describe('autoActivateForIntegration', () => {
     expect(result).toBeNull()
   })
 
+  it('無効化済みのプリセットを再有効化する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'p-1', name: 'GitHub', integrationType: 'github' })
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', isActive: false, presetId: 'p-1' })
+
+    const result = await autoActivateForIntegration('org-1', 'github', actor)
+
+    expect(result).toEqual({ serviceId: 'svc-1' })
+    expect(mocks.transaction).toHaveBeenCalledTimes(1)
+    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
+        after: expect.objectContaining({ reactivated: true }),
+      }),
+      expect.anything(),
+    )
+  })
+
   it('未有効化のプリセットを自動有効化する', async () => {
     // autoActivateForIntegration 内の findFirst (credentialServicePresets)
     mocks.findFirst.mockResolvedValueOnce({ id: 'p-1', integrationType: 'github' })
@@ -506,5 +568,58 @@ describe('autoActivateForIntegration', () => {
     const result = await autoActivateForIntegration('org-1', 'github', actor)
 
     expect(result).toEqual({ serviceId: 'generated-id' })
+  })
+})
+
+describe('resolveServiceKeyType', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('サービスが存在しない場合 null を返す', async () => {
+    mocks.findFirstServices.mockResolvedValue(undefined)
+
+    const result = await resolveServiceKeyType('org-1', 'GitHub', 'PAT')
+
+    expect(result).toBeNull()
+  })
+
+  it('isActive: false のサービスの場合 null を返す', async () => {
+    // resolveServiceKeyType は isActive: true の条件でクエリするため、
+    // 非アクティブなサービスは findFirst で見つからない
+    mocks.findFirstServices.mockResolvedValue(undefined)
+
+    const result = await resolveServiceKeyType('org-1', 'GitHub', 'PAT')
+
+    expect(result).toBeNull()
+  })
+
+  it('キータイプ名が一致しない場合 null を返す', async () => {
+    mocks.findFirstServices.mockResolvedValue({
+      id: 'svc-1',
+      name: 'GitHub',
+      isActive: true,
+      keyTypes: [{ id: 'kt-1', name: 'PAT' }],
+    })
+
+    const result = await resolveServiceKeyType('org-1', 'GitHub', 'Deploy Key')
+
+    expect(result).toBeNull()
+  })
+
+  it('正常にサービスとキータイプを解決する', async () => {
+    mocks.findFirstServices.mockResolvedValue({
+      id: 'svc-1',
+      name: 'GitHub',
+      isActive: true,
+      keyTypes: [
+        { id: 'kt-1', name: 'PAT' },
+        { id: 'kt-2', name: 'Deploy Key' },
+      ],
+    })
+
+    const result = await resolveServiceKeyType('org-1', 'GitHub', 'Deploy Key')
+
+    expect(result).toEqual({ serviceId: 'svc-1', keyTypeId: 'kt-2' })
   })
 })

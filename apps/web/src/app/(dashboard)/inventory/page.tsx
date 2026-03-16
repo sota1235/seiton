@@ -151,7 +151,7 @@ export default function InventoryPage() {
   }
 
   useEffect(() => {
-    fetch('/api/credential-options')
+    fetch('/api/settings/services')
       .then((res) => res.json())
       .then((data) => setServices(data.services.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name }))))
       .catch(console.error)

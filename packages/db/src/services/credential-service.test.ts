@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   deleteFn: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
+  validateServiceKeyTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('../index', () => ({
@@ -30,6 +31,13 @@ vi.mock('../index', () => ({
   },
 }))
 
+vi.mock('./credential-config-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./credential-config-service')>()
+  return {
+    ...actual,
+    validateServiceKeyTypeBelongsToOrg: mocks.validateServiceKeyTypeBelongsToOrg,
+  }
+})
 vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
 vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
 vi.mock('../schema/integrations', () => ({ integrations: {} }))
@@ -38,6 +46,7 @@ vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
 import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, CredentialServiceError } from './credential-service'
+import { CredentialConfigError } from './credential-config-service'
 
 describe('createCredential', () => {
   beforeEach(() => {
@@ -424,5 +433,91 @@ describe('createManualLocation', () => {
         action: AUDIT_ACTIONS.LOCATION_CREATE,
       }),
     )
+  })
+})
+
+describe('テナント検証', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('createCredential: serviceId/keyTypeId が組織に属さない場合エラーを投げる', async () => {
+    mocks.validateServiceKeyTypeBelongsToOrg.mockRejectedValue(
+      new CredentialConfigError(
+        'Service not found or does not belong to this organization',
+        'TENANT_MISMATCH',
+      ),
+    )
+
+    await expect(
+      createCredential({
+        organizationId: 'org-1',
+        serviceId: 'svc-other-org',
+        keyTypeId: 'kt-other-org',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(CredentialConfigError)
+
+    expect(mocks.validateServiceKeyTypeBelongsToOrg).toHaveBeenCalledWith(
+      'org-1',
+      'svc-other-org',
+      'kt-other-org',
+    )
+    expect(mocks.insert).not.toHaveBeenCalled()
+  })
+
+  it('updateCredential: serviceId 更新時にテナント検証が実行される', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+    })
+    mocks.validateServiceKeyTypeBelongsToOrg.mockRejectedValue(
+      new CredentialConfigError(
+        'Service not found or does not belong to this organization',
+        'TENANT_MISMATCH',
+      ),
+    )
+
+    await expect(
+      updateCredential({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        updates: { serviceId: 'svc-other-org' },
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toThrow(CredentialConfigError)
+
+    expect(mocks.validateServiceKeyTypeBelongsToOrg).toHaveBeenCalledWith(
+      'org-1',
+      'svc-other-org',
+      'kt-1',
+    )
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('updateCredential: serviceId/keyTypeId 以外の更新ではテナント検証をスキップする', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      purpose: 'old purpose',
+    })
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'cred-1', serviceId: 'svc-1' }])
+    const whereMock = vi.fn().mockReturnValue({ returning: returningMock })
+    mocks.updateSet = vi.fn().mockReturnValue({ where: whereMock })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+
+    await updateCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      updates: { purpose: 'new purpose' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.validateServiceKeyTypeBelongsToOrg).not.toHaveBeenCalled()
   })
 })
