@@ -19,6 +19,7 @@ const querySchema = z.object({
   status: z.enum(['active', 'revoked', 'all']).optional(),
   sort: z.enum(['createdAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
+  serviceId: z.string().optional(),
 })
 
 const postSchema = z.object({
@@ -39,9 +40,13 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { status, sort, order } = parsed.data
+  const { status, sort, order, serviceId } = parsed.data
 
   const conditions = [eq(identityCredentials.organizationId, organizationId)]
+
+  if (serviceId) {
+    conditions.push(eq(identityCredentials.serviceId, serviceId))
+  }
 
   // デフォルトは active のみ表示
   if (status === 'revoked') {

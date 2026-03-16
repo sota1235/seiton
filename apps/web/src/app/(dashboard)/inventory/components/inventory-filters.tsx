@@ -11,6 +11,7 @@ export type LocationFilters = {
 
 export type CredentialFilters = {
   search: string
+  serviceId: string
 }
 
 type InventoryFiltersProps = {
@@ -19,6 +20,7 @@ type InventoryFiltersProps = {
   credentialFilters: CredentialFilters
   onLocationFilterChange: (filters: LocationFilters) => void
   onCredentialFilterChange: (filters: CredentialFilters) => void
+  services: { id: string; name: string }[]
 }
 
 export function InventoryFilters({
@@ -27,6 +29,7 @@ export function InventoryFilters({
   credentialFilters,
   onLocationFilterChange,
   onCredentialFilterChange,
+  services,
 }: InventoryFiltersProps) {
   if (tab === 'locations') {
     return (
@@ -84,6 +87,20 @@ export function InventoryFilters({
           className="text-sm border rounded-md pl-8 pr-3 py-1.5 bg-white text-gray-700 w-48"
         />
       </div>
+      <select
+        value={credentialFilters.serviceId}
+        onChange={(e) =>
+          onCredentialFilterChange({ ...credentialFilters, serviceId: e.target.value })
+        }
+        className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+      >
+        <option value="">すべてのサービス</option>
+        {services.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
     </div>
   )
 }

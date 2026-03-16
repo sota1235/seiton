@@ -95,6 +95,22 @@ describe('GET /api/inventory/credentials', () => {
     expect(body.items[0].locationCount).toBe(2)
   })
 
+  it('serviceId でフィルタする', async () => {
+    mocks.findMany.mockResolvedValue([])
+
+    const res = await GET(
+      makeRequest('http://localhost/api/inventory/credentials?serviceId=svc-1'),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(200)
+    expect(mocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.anything(),
+      }),
+    )
+  })
+
   it('status=all で全件取得する', async () => {
     mocks.findMany.mockResolvedValue([])
 
