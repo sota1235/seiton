@@ -4,10 +4,11 @@ vi.mock('./github-fetch', () => ({
   logScannerError: vi.fn(),
 }))
 
-import { fetchSecretManagerSecrets, fetchServiceAccounts, fetchServiceAccountKeys, fetchOrganizationProjects } from './gcp-fetch'
+import { fetchSecretManagerSecrets, fetchServiceAccounts, fetchServiceAccountKeys, fetchOrganizationProjects, fetchAPIKeys } from './gcp-fetch'
 import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { ProjectsClient } from '@google-cloud/resource-manager'
 import type { iam_v1 } from '@googleapis/iam'
+import type { apikeys_v2 } from '@googleapis/apikeys'
 
 describe('fetchSecretManagerSecrets', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -333,5 +334,131 @@ describe('fetchOrganizationProjects', () => {
     expect(listProjectsAsyncMock).toHaveBeenCalledWith({
       parent: 'organizations/org-456',
     })
+  })
+})
+
+describe('fetchAPIKeys', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  function makeMockApiKeysClient(
+    pages: Array<{ keys: Array<Record<string, unknown>>; nextPageToken?: string }>,
+  ): apikeys_v2.Apikeys {
+    const listMock = vi.fn()
+    for (const page of pages) {
+      listMock.mockResolvedValueOnce({
+        data: {
+          keys: page.keys,
+          nextPageToken: page.nextPageToken ?? null,
+        },
+      })
+    }
+    return {
+      projects: {
+        locations: {
+          keys: {
+            list: listMock,
+          },
+        },
+      },
+    } as unknown as apikeys_v2.Apikeys
+  }
+
+  it('API Key を DiscoveredAPIKey 形式に変換して返す', async () => {
+    const client = makeMockApiKeysClient([
+      {
+        keys: [
+          {
+            name: 'projects/my-project/locations/global/keys/key-uuid-1',
+            uid: 'key-uuid-1',
+            displayName: 'My API Key',
+            createTime: '2024-01-01T00:00:00Z',
+            updateTime: '2024-06-01T00:00:00Z',
+            annotations: { env: 'production' },
+            restrictions: { browserKeyRestrictions: { allowedReferrers: ['*.example.com'] } },
+          },
+        ],
+      },
+    ])
+
+    const result = await fetchAPIKeys(client, 'my-project')
+
+    expect(result).toHaveLength(1)
+    expect(result[0]).toMatchObject({
+      keyId: 'key-uuid-1',
+      displayName: 'My API Key',
+      projectId: 'my-project',
+      rawMetadata: expect.objectContaining({
+        name: 'projects/my-project/locations/global/keys/key-uuid-1',
+        uid: 'key-uuid-1',
+        displayName: 'My API Key',
+      }),
+    })
+  })
+
+  it('ページネーションで全件取得する', async () => {
+    const client = makeMockApiKeysClient([
+      {
+        keys: Array.from({ length: 100 }, (_, i) => ({
+          name: `projects/my-project/locations/global/keys/key-${i}`,
+          uid: `key-${i}`,
+          displayName: `Key ${i}`,
+        })),
+        nextPageToken: 'token-page2',
+      },
+      {
+        keys: [
+          {
+            name: 'projects/my-project/locations/global/keys/key-100',
+            uid: 'key-100',
+            displayName: 'Key 100',
+          },
+        ],
+      },
+    ])
+
+    const result = await fetchAPIKeys(client, 'my-project')
+
+    expect(result).toHaveLength(101)
+    expect(result[0]?.keyId).toBe('key-0')
+    expect(result[100]?.keyId).toBe('key-100')
+  })
+
+  it('displayName が未設定の場合は null を返す', async () => {
+    const client = makeMockApiKeysClient([
+      {
+        keys: [
+          {
+            name: 'projects/my-project/locations/global/keys/key-no-name',
+            uid: 'key-no-name',
+          },
+        ],
+      },
+    ])
+
+    const result = await fetchAPIKeys(client, 'my-project')
+
+    expect(result).toHaveLength(1)
+    expect(result[0]?.displayName).toBeNull()
+  })
+
+  it('API エラー時は空配列を返す', async () => {
+    const client = {
+      projects: {
+        locations: {
+          keys: {
+            list: vi.fn().mockRejectedValueOnce(new Error('403 Forbidden')),
+          },
+        },
+      },
+    } as unknown as apikeys_v2.Apikeys
+
+    const result = await fetchAPIKeys(client, 'my-project')
+    expect(result).toEqual([])
+  })
+
+  it('キーが存在しない場合は空配列を返す', async () => {
+    const client = makeMockApiKeysClient([{ keys: [] }])
+    const result = await fetchAPIKeys(client, 'my-project')
+    expect(result).toEqual([])
   })
 })

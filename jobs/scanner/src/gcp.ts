@@ -1,6 +1,7 @@
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import { ProjectsClient } from '@google-cloud/resource-manager'
 import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
+import { apikeys as apikeysApi, auth as apikeysGoogleAuth, type apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
@@ -8,21 +9,25 @@ import { getGCPConfig } from '@seiton/shared'
 import {
   type DiscoveredGCPSecret,
   type DiscoveredServiceAccountKey,
+  type DiscoveredAPIKey,
   fetchSecretManagerSecrets,
   fetchServiceAccounts,
   fetchServiceAccountKeys,
   fetchOrganizationProjects,
+  fetchAPIKeys,
 } from './gcp-fetch'
 
 type GCPClients = {
   secretManager: SecretManagerServiceClient
   iam: iam_v1.Iam
+  apiKeys: apikeys_v2.Apikeys
   resourceManager: ProjectsClient
 }
 
 type DiscoveryResult = {
   secrets: DiscoveredGCPSecret[]
   serviceAccountKeys: DiscoveredServiceAccountKey[]
+  apiKeys: DiscoveredAPIKey[]
 }
 
 type ScanResult = {
@@ -49,34 +54,43 @@ export function createGCPClients(serviceAccountKeyJson: string): GCPClients {
   })
   const iam = iamApi({ version: 'v1', auth })
 
+  const apiKeysAuth = new apikeysGoogleAuth.GoogleAuth({
+    credentials,
+    scopes: ['https://www.googleapis.com/auth/cloud-platform'],
+  })
+  const apiKeys = apikeysApi({ version: 'v2', auth: apiKeysAuth })
+
   const resourceManager = new ProjectsClient({ credentials })
 
-  return { secretManager, iam, resourceManager }
+  return { secretManager, iam, apiKeys, resourceManager }
 }
 
 export async function discoverGCPResources(
   secretManager: SecretManagerServiceClient,
   iam: iam_v1.Iam,
+  apiKeysClient: apikeys_v2.Apikeys,
   projectIds: string[],
 ): Promise<DiscoveryResult> {
   const projectResults = await Promise.all(
     projectIds.map(async (projectId) => {
-      const [secrets, serviceAccountList] = await Promise.all([
+      const [secrets, serviceAccountList, apiKeys] = await Promise.all([
         fetchSecretManagerSecrets(secretManager, projectId),
         fetchServiceAccounts(iam, projectId),
+        fetchAPIKeys(apiKeysClient, projectId),
       ])
 
       const keyResults = await Promise.all(
         serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email)),
       )
 
-      return { secrets, serviceAccountKeys: keyResults.flat() }
+      return { secrets, serviceAccountKeys: keyResults.flat(), apiKeys }
     }),
   )
 
   return {
     secrets: projectResults.flatMap((r) => r.secrets),
     serviceAccountKeys: projectResults.flatMap((r) => r.serviceAccountKeys),
+    apiKeys: projectResults.flatMap((r) => r.apiKeys),
   }
 }
 
@@ -109,7 +123,7 @@ export async function scanGCPIntegration(
     throw new Error(`Integration ${integrationId} is not a Google Cloud integration`)
   }
 
-  const { secretManager, iam, resourceManager } = createGCPClients(config.serviceAccountKeyJson)
+  const { secretManager, iam, apiKeys, resourceManager } = createGCPClients(config.serviceAccountKeyJson)
 
   let projectIds: string[]
   if (config.organizationId) {
@@ -135,8 +149,8 @@ export async function scanGCPIntegration(
   })
 
   console.log(`[scanner] Scanning Google Cloud integration: ${integration.displayName} (projects: ${projectIds.join(', ')})`)
-  const { secrets: discovered, serviceAccountKeys } = await discoverGCPResources(secretManager, iam, projectIds)
-  console.log(`[scanner] Discovered ${discovered.length} secrets, ${serviceAccountKeys.length} SA keys`)
+  const { secrets: discovered, serviceAccountKeys, apiKeys: discoveredAPIKeys } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds)
+  console.log(`[scanner] Discovered ${discovered.length} secrets, ${serviceAccountKeys.length} SA keys, ${discoveredAPIKeys.length} API keys`)
 
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
@@ -224,6 +238,44 @@ export async function scanGCPIntegration(
       }
     } else {
       console.warn('[scanner] Google Cloud service not activated for this organization, skipping SA key credential creation')
+    }
+
+    // API Key 処理: Credential のみ作成（SA Key と同じパターン）
+    const gcpApiKeyResolved = await resolveServiceKeyType(organizationId, 'Google Cloud', 'API Key')
+
+    if (gcpApiKeyResolved) {
+      for (const apiKey of discoveredAPIKeys) {
+        // API Key ID は Google Cloud Console でも公開表示される識別子であり、シークレット値ではないため全体を格納する
+        const identifierHint = apiKey.keyId
+        const existingCredential = await tx.query.identityCredentials.findFirst({
+          where: and(
+            eq(identityCredentials.organizationId, organizationId),
+            eq(identityCredentials.keyTypeId, gcpApiKeyResolved.keyTypeId),
+            eq(identityCredentials.identifierHint, identifierHint),
+          ),
+        })
+
+        if (!existingCredential) {
+          const displayLabel = apiKey.displayName
+            ? `${apiKey.displayName} (${apiKey.projectId})`
+            : apiKey.projectId
+          await tx.insert(identityCredentials).values({
+            id: createId(),
+            organizationId,
+            serviceId: gcpApiKeyResolved.serviceId,
+            keyTypeId: gcpApiKeyResolved.keyTypeId,
+            purpose: `Google Cloud API Key: ${displayLabel}`,
+            permissions: 'api-key',
+            sensitivityLevel: 'high',
+            identifierHint,
+            enrichmentSource: 'scanner',
+            enrichedBy: null,
+          })
+          result.credentialsCreated++
+        }
+      }
+    } else {
+      console.warn('[scanner] Google Cloud service not activated for this organization, skipping API key credential creation')
     }
 
     // soft-delete: 今回検出されなかった location を削除
