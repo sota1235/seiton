@@ -133,7 +133,34 @@ vi.mock('@seiton/db', () => {
   }
 })
 
-import { discoverGCPResources, scanGCPIntegration } from './gcp'
+import { discoverGCPResources, scanGCPIntegration, isFirebaseAutoCreatedAPIKey } from './gcp'
+
+describe('isFirebaseAutoCreatedAPIKey', () => {
+  const baseKey = { keyId: 'key-1', projectId: 'proj', rawMetadata: {} }
+
+  it.each([
+    'Browser key (auto created by Firebase)',
+    'Android key (auto created by Firebase)',
+    'iOS key (auto created by Firebase)',
+    'Server key (auto created by Firebase)',
+  ])('"%s" を Firebase 自動作成キーと判定する', (displayName) => {
+    expect(isFirebaseAutoCreatedAPIKey({ ...baseKey, displayName })).toBe(true)
+  })
+
+  it.each([
+    'My Custom API Key',
+    'Browser key',
+    'auto created by Firebase',
+    '(auto created by Firebase)',
+    'Browser key (auto created by Firebase) extra',
+  ])('"%s" を Firebase 自動作成キーと判定しない', (displayName) => {
+    expect(isFirebaseAutoCreatedAPIKey({ ...baseKey, displayName })).toBe(false)
+  })
+
+  it('displayName が null の場合は false を返す', () => {
+    expect(isFirebaseAutoCreatedAPIKey({ ...baseKey, displayName: null })).toBe(false)
+  })
+})
 
 describe('discoverGCPResources', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -648,5 +675,26 @@ describe('scanGCPIntegration', () => {
 
     expect(result.credentialsCreated).toBe(2)
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('Firebase 自動作成 API Key は Credential 作成対象から除外される', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupAPIKeysDiscovery([
+      { keyId: 'firebase-browser', displayName: 'Browser key (auto created by Firebase)' },
+      { keyId: 'firebase-android', displayName: 'Android key (auto created by Firebase)' },
+      { keyId: 'custom-key', displayName: 'My Custom Key' },
+    ])
+
+    mocks.resolveServiceKeyTypeMock
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
+
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    // Firebase 2件は除外、カスタム1件のみ作成
+    expect(result.credentialsCreated).toBe(1)
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
   })
 })

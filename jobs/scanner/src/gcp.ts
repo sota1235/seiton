@@ -17,6 +17,19 @@ import {
   fetchAPIKeys,
 } from './gcp-fetch'
 
+// Firebase が自動作成する API Key の displayName 一覧
+// TODO: 将来的にはスキャン設定で除外のオン/オフを切り替えられるようにする
+const FIREBASE_AUTO_CREATED_API_KEY_NAMES: ReadonlySet<string> = new Set([
+  'Browser key (auto created by Firebase)',
+  'Android key (auto created by Firebase)',
+  'iOS key (auto created by Firebase)',
+  'Server key (auto created by Firebase)',
+])
+
+export function isFirebaseAutoCreatedAPIKey(apiKey: DiscoveredAPIKey): boolean {
+  return apiKey.displayName !== null && FIREBASE_AUTO_CREATED_API_KEY_NAMES.has(apiKey.displayName)
+}
+
 type GCPClients = {
   secretManager: SecretManagerServiceClient
   iam: iam_v1.Iam
@@ -149,8 +162,10 @@ export async function scanGCPIntegration(
   })
 
   console.log(`[scanner] Scanning Google Cloud integration: ${integration.displayName} (projects: ${projectIds.join(', ')})`)
-  const { secrets: discovered, serviceAccountKeys, apiKeys: discoveredAPIKeys } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds)
-  console.log(`[scanner] Discovered ${discovered.length} secrets, ${serviceAccountKeys.length} SA keys, ${discoveredAPIKeys.length} API keys`)
+  const { secrets: discovered, serviceAccountKeys, apiKeys: allAPIKeys } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds)
+  const firebaseKeyCount = allAPIKeys.filter(isFirebaseAutoCreatedAPIKey).length
+  const discoveredAPIKeys = allAPIKeys.filter((key) => !isFirebaseAutoCreatedAPIKey(key))
+  console.log(`[scanner] Discovered ${discovered.length} secrets, ${serviceAccountKeys.length} SA keys, ${discoveredAPIKeys.length} API keys (${firebaseKeyCount} Firebase auto-created keys skipped)`)
 
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
