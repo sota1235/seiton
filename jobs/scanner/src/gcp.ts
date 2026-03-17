@@ -17,13 +17,17 @@ import {
   fetchAPIKeys,
 } from './gcp-fetch'
 
-// Firebase が自動作成する API Key の displayName 一覧
+// Firebase / Google Service が自動作成する API Key の displayName 一覧
 // TODO: 将来的にはスキャン設定で除外のオン/オフを切り替えられるようにする
 const FIREBASE_AUTO_CREATED_API_KEY_NAMES: ReadonlySet<string> = new Set([
   'Browser key (auto created by Firebase)',
   'Android key (auto created by Firebase)',
   'iOS key (auto created by Firebase)',
   'Server key (auto created by Firebase)',
+  'Browser key (auto created by Google Service)',
+  'Android key (auto created by Google Service)',
+  'iOS key (auto created by Google Service)',
+  'Server key (auto created by Google Service)',
 ])
 
 export function isFirebaseAutoCreatedAPIKey(apiKey: DiscoveredAPIKey): boolean {

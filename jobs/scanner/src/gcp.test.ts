@@ -143,7 +143,11 @@ describe('isFirebaseAutoCreatedAPIKey', () => {
     'Android key (auto created by Firebase)',
     'iOS key (auto created by Firebase)',
     'Server key (auto created by Firebase)',
-  ])('"%s" を Firebase 自動作成キーと判定する', (displayName) => {
+    'Browser key (auto created by Google Service)',
+    'Android key (auto created by Google Service)',
+    'iOS key (auto created by Google Service)',
+    'Server key (auto created by Google Service)',
+  ])('"%s" を自動作成キーと判定する', (displayName) => {
     expect(isFirebaseAutoCreatedAPIKey({ ...baseKey, displayName })).toBe(true)
   })
 
