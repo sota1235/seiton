@@ -12,8 +12,13 @@ export const slackUserIdSchema = z.string().min(1).max(50)
 /** 用途スキーマ */
 export const purposeSchema = z.string().max(500)
 
-/** 権限スキーマ */
-export const permissionsSchema = z.string().max(2000)
+/** 権限スキーマ（jsonb） */
+export const permissionsSchema = z.object({
+  source: z.enum(['scanner', 'manual']),
+  summary: z.string().max(200).optional(),
+  freeText: z.string().max(5000).optional(),
+  details: z.record(z.unknown()).optional(),
+}).nullable()
 
 /** 機密レベルスキーマ */
 export const sensitivityLevelSchema = z.enum(['critical', 'high', 'medium', 'low'])

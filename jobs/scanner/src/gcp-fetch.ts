@@ -1,6 +1,7 @@
 import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { ProjectsClient } from '@google-cloud/resource-manager'
 import type { iam_v1 } from '@googleapis/iam'
+import type { apikeys_v2 } from '@googleapis/apikeys'
 import { logScannerError } from './github-fetch'
 
 export type DiscoveredGCPSecret = {
@@ -13,6 +14,13 @@ export type DiscoveredGCPSecret = {
 export type DiscoveredServiceAccountKey = {
   keyId: string
   serviceAccountEmail: string
+  projectId: string
+  rawMetadata: Record<string, unknown>
+}
+
+export type DiscoveredAPIKey = {
+  keyId: string
+  displayName: string | null
   projectId: string
   rawMetadata: Record<string, unknown>
 }
@@ -160,6 +168,56 @@ export async function fetchOrganizationProjects(
     return results
   } catch (err) {
     logScannerError(`fetching projects for organization ${organizationId}`, err)
+    return []
+  }
+}
+
+export async function fetchAPIKeys(
+  apiKeysClient: apikeys_v2.Apikeys,
+  projectId: string,
+): Promise<DiscoveredAPIKey[]> {
+  try {
+    const results: DiscoveredAPIKey[] = []
+    let pageToken: string | null = null
+
+    while (true) {
+      const params: { parent: string; pageSize: number; pageToken?: string } = {
+        parent: `projects/${projectId}/locations/global`,
+        pageSize: 100,
+      }
+      if (pageToken) {
+        params.pageToken = pageToken
+      }
+
+      const response = await apiKeysClient.projects.locations.keys.list(params)
+
+      for (const key of response.data.keys ?? []) {
+        // keyId は uid フィールド（UUID4）を使用
+        const keyId = key.uid ?? key.name?.split('/').pop() ?? ''
+
+        results.push({
+          keyId,
+          displayName: key.displayName ?? null,
+          projectId,
+          rawMetadata: {
+            name: key.name ?? null,
+            uid: key.uid ?? null,
+            displayName: key.displayName ?? null,
+            createTime: key.createTime ?? null,
+            updateTime: key.updateTime ?? null,
+            annotations: key.annotations ?? {},
+            restrictions: key.restrictions ?? null,
+          },
+        })
+      }
+
+      pageToken = response.data.nextPageToken ?? null
+      if (!pageToken) break
+    }
+
+    return results
+  } catch (err) {
+    logScannerError(`fetching API keys for project ${projectId}`, err)
     return []
   }
 }
