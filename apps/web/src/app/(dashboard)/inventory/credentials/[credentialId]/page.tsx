@@ -6,6 +6,7 @@ import NextLink from 'next/link'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { CredentialDetailHeader } from './components/credential-detail-header'
 import { CredentialInfoSection } from '../../[nhiId]/components/credential-info-section'
+import { PermissionsSection } from '../../components/permissions-section'
 import { LinkedLocationsSection } from './components/linked-locations-section'
 import { AuditHistorySection } from '../../components/audit-history-section'
 import { DeleteConfirmDialog } from './components/delete-confirm-dialog'
@@ -87,7 +88,6 @@ export default function CredentialDetailPage() {
         keyTypeId: formData.keyTypeId,
       }
       if (formData.purpose) body.purpose = formData.purpose
-      if (formData.permissions) body.permissions = formData.permissions
       if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
       if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
@@ -209,7 +209,6 @@ export default function CredentialDetailPage() {
     serviceId: data.credential.service.id,
     keyTypeId: data.credential.keyType.id,
     purpose: data.credential.purpose ?? '',
-    permissions: data.credential.permissions ?? '',
     ownerTeamId: data.credential.ownerTeamId ?? '',
     sensitivityLevel: data.credential.sensitivityLevel,
     rotationPeriodDays: data.credential.rotationPeriodDays?.toString() ?? '',
@@ -244,6 +243,8 @@ export default function CredentialDetailPage() {
         ) : (
           <CredentialInfoSection credential={data.credential} />
         )}
+
+        <PermissionsSection permissions={data.credential.permissions} />
 
         <AdminListSection
           admins={data.admins}

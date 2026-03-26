@@ -7,6 +7,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react'
 import { LinkStatusBadge } from '../components/link-status-badge'
 import { LocationInfoSection } from './components/location-info-section'
 import { CredentialInfoSection } from './components/credential-info-section'
+import { PermissionsSection } from '../components/permissions-section'
 import { RelatedLocationsSection } from './components/related-locations-section'
 import { AuditHistorySection } from '../components/audit-history-section'
 import { AddCredentialDialog } from './components/add-credential-dialog'
@@ -176,6 +177,10 @@ export default function InventoryDetailPage() {
               : undefined
           }
         />
+
+        {data.credential && (
+          <PermissionsSection permissions={data.credential.permissions} />
+        )}
 
         <AdminListSection
           admins={data.admins}

@@ -26,7 +26,7 @@ const baseCredential: CredentialInfo = {
   service: { id: 'svc-1', name: 'Deploy Bot' },
   keyType: { id: 'kt-1', name: 'PAT' },
   purpose: 'CI/CD デプロイ用',
-  permissions: 'repo, admin:org',
+  permissions: { source: 'scanner', summary: 'read-write' },
   sensitivityLevel: 'high',
   ownerTeamName: 'Platform',
   ownerTeamId: 'team-1',

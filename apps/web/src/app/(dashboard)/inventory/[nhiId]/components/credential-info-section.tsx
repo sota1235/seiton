@@ -15,7 +15,7 @@ export type CredentialInfo = {
   service: { id: string; name: string; iconUrl?: string | null }
   keyType: { id: string; name: string }
   purpose: string | null
-  permissions: string | null
+  permissions: unknown
   sensitivityLevel: string
   ownerTeamName: string | null
   ownerTeamId: string | null
@@ -104,14 +104,6 @@ export function CredentialInfoSection({ credential, onEnrichClick, renderEditabl
             {renderEditableField
               ? renderEditableField('purpose', credential.purpose, '用途')
               : credential.purpose ?? <span className="text-gray-400">—</span>}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">権限</dt>
-          <dd className="text-gray-900 mt-0.5">
-            {renderEditableField
-              ? renderEditableField('permissions', credential.permissions, '権限')
-              : credential.permissions ?? <span className="text-gray-400">—</span>}
           </dd>
         </div>
         <div>
