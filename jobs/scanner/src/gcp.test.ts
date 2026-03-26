@@ -361,6 +361,7 @@ describe('scanGCPIntegration', () => {
     })
   }
 
+
   it('Google Cloud integration が未設定の場合エラーをスローする', async () => {
     mocks.getGCPConfigMock.mockReturnValue(null)
 
