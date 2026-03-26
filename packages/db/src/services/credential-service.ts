@@ -14,7 +14,7 @@ export type CreateCredentialParams = {
   serviceId: string
   keyTypeId: string
   purpose?: string
-  permissions?: string
+  permissions?: Record<string, unknown> | null
   ownerTeamId?: string
   sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
   rotationPeriodDays?: number
@@ -30,7 +30,7 @@ export type UpdateCredentialParams = {
     serviceId?: string
     keyTypeId?: string
     purpose?: string
-    permissions?: string
+    permissions?: Record<string, unknown> | null
     ownerTeamId?: string | null
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     rotationPeriodDays?: number

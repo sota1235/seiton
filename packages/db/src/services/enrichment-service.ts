@@ -16,7 +16,7 @@ export type EnrichmentParams = {
     serviceId: string
     keyTypeId: string
     purpose?: string
-    permissions?: string
+    permissions?: Record<string, unknown> | null
     ownerTeamId?: string
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     rotationPeriodDays?: number

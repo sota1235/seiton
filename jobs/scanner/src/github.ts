@@ -282,7 +282,7 @@ export async function scanGitHubIntegration(
           serviceId: ghDeployKeyResolved.serviceId,
           keyTypeId: ghDeployKeyResolved.keyTypeId,
           purpose: `GitHub Deploy Key for ${dk.repoPath}`,
-          permissions: readOnly ? 'read-only' : 'read-write',
+          permissions: { source: 'scanner', summary: readOnly ? 'read-only' : 'read-write' },
           sensitivityLevel: 'medium',
           identifierHint: deployKeyId,
           enrichmentSource: 'scanner',

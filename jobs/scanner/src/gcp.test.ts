@@ -644,7 +644,7 @@ describe('scanGCPIntegration', () => {
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
   })
 
-  it('同じ API Key の重複スキャンで Credential が重複しない', async () => {
+  it('同じ API Key の重複スキャンで Credential が重複作成されない（permissions 同一）', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupAPIKeysDiscovery([{ keyId: 'api-key-uuid-1', displayName: 'My API Key' }])
 
@@ -652,13 +652,65 @@ describe('scanGCPIntegration', () => {
       .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
       .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
 
-    // Credential findFirst → 既存
-    mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing' })
+    // Credential findFirst → 既存（permissions の details が同一）
+    mocks.txCredentialFindFirstMock.mockResolvedValue({
+      id: 'cred-existing',
+      permissions: { source: 'scanner', summary: 'api-key', details: {} },
+    })
 
     const result = await scanGCPIntegration('integration-1', 'org-1')
 
     expect(result.credentialsCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
+    // permissions が同一なので credentials の update は呼ばれない（soft-delete の1回のみ）
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('API Key の restrictions が変更された場合 permissions を上書きする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+
+    // rawMetadata に restrictions を含む API Key
+    mocks.listSecretsAsyncMock.mockReturnValue((async function* () {})())
+    mocks.saListMock.mockResolvedValueOnce({
+      data: { accounts: [], nextPageToken: null },
+    })
+    mocks.apiKeysListMock.mockResolvedValueOnce({
+      data: {
+        keys: [{
+          name: 'projects/test-project/locations/global/keys/api-key-uuid-1',
+          uid: 'api-key-uuid-1',
+          displayName: 'My API Key',
+          createTime: '2024-01-01T00:00:00Z',
+          restrictions: { browserKeyRestrictions: { allowedReferrers: ['https://example.com'] } },
+        }],
+        nextPageToken: null,
+      },
+    })
+
+    mocks.resolveServiceKeyTypeMock
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
+
+    // Credential findFirst → 既存（古い restrictions）
+    mocks.txCredentialFindFirstMock.mockResolvedValue({
+      id: 'cred-existing',
+      permissions: { source: 'scanner', summary: 'api-key', details: { browserKeyRestrictions: { allowedReferrers: ['https://old.com'] } } },
+    })
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(0)
+    // permissions の update + soft-delete の update = 2回
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(2)
+    // 1回目が permissions の更新
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({
+      permissions: {
+        source: 'scanner',
+        summary: 'api-key',
+        details: { browserKeyRestrictions: { allowedReferrers: ['https://example.com'] } },
+      },
+    })
   })
 
   it('複数 API Key の Credential 作成', async () => {

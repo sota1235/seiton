@@ -246,7 +246,7 @@ export async function scanGCPIntegration(
             serviceId: gcpSaKeyResolved.serviceId,
             keyTypeId: gcpSaKeyResolved.keyTypeId,
             purpose: `Google Cloud Service Account Key for ${saKey.serviceAccountEmail}`,
-            permissions: 'service-account',
+            permissions: { source: 'scanner', summary: 'service-account' },
             sensitivityLevel: 'high',
             identifierHint,
             enrichmentSource: 'scanner',
@@ -274,6 +274,12 @@ export async function scanGCPIntegration(
           ),
         })
 
+        const newPermissions = {
+          source: 'scanner',
+          summary: 'api-key',
+          details: apiKey.rawMetadata.restrictions ?? {},
+        }
+
         if (!existingCredential) {
           const displayLabel = apiKey.displayName
             ? `${apiKey.displayName} (${apiKey.projectId})`
@@ -284,13 +290,22 @@ export async function scanGCPIntegration(
             serviceId: gcpApiKeyResolved.serviceId,
             keyTypeId: gcpApiKeyResolved.keyTypeId,
             purpose: `Google Cloud API Key: ${displayLabel}`,
-            permissions: 'api-key',
+            permissions: newPermissions,
             sensitivityLevel: 'high',
             identifierHint,
             enrichmentSource: 'scanner',
             enrichedBy: null,
           })
           result.credentialsCreated++
+        } else {
+          // permissions に変更があれば上書き
+          const existingPermissions = existingCredential.permissions as Record<string, unknown> | null
+          if (JSON.stringify(existingPermissions?.details) !== JSON.stringify(newPermissions.details)) {
+            await tx
+              .update(identityCredentials)
+              .set({ permissions: newPermissions, updatedAt: new Date() })
+              .where(eq(identityCredentials.id, existingCredential.id))
+          }
         }
       }
     } else {
