@@ -16,6 +16,7 @@ export const identityCredentials = pgTable('identity_credentials', {
   ownerUserId: varchar('owner_user_id', { length: 36 }).references(() => users.id),
   ownerTeamId: varchar('owner_team_id', { length: 36 }).references(() => teams.id),
   identifierHint: varchar('identifier_hint', { length: 50 }),
+  configUrl: varchar('config_url', { length: 2048 }),
   lastRotatedAt: timestamp('last_rotated_at', { withTimezone: true }),
   rotationPeriodDays: integer('rotation_period_days'),
   status: varchar('status', { length: 50 }).notNull().default('active'),

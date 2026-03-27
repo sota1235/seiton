@@ -71,6 +71,20 @@
       "when": 1773782400000,
       "tag": "0009_credential_service_keytype",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1773868800000,
+      "tag": "0010_permissions_to_jsonb",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1773955200000,
+      "tag": "0011_add_config_url",
+      "breakpoints": true
     }
   ]
 }

@@ -6,12 +6,9 @@ import NextLink from 'next/link'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { LinkStatusBadge } from '../components/link-status-badge'
 import { LocationInfoSection } from './components/location-info-section'
-import { CredentialInfoSection } from './components/credential-info-section'
-import { PermissionsSection } from '../components/permissions-section'
 import { RelatedLocationsSection } from './components/related-locations-section'
 import { AuditHistorySection } from '../components/audit-history-section'
 import { AddCredentialDialog } from './components/add-credential-dialog'
-import { EditableField } from './components/editable-field'
 import { AdminListSection } from '../components/admin-list-section'
 import { AddAdminDialog } from '../components/add-admin-dialog'
 import type { Admin } from '../components/admin-list-section'
@@ -116,17 +113,6 @@ export default function InventoryDetailPage() {
     }
   }
 
-  async function handleMetadataUpdate(field: string, value: string) {
-    const res = await fetch(`/api/inventory/${nhiId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ metadata: { [field]: value } }),
-    })
-    if (res.ok) {
-      await fetchDetail()
-    }
-  }
-
   if (loading) {
     return (
       <div className="p-8 flex items-center justify-center py-16 text-muted-foreground">
@@ -163,23 +149,44 @@ export default function InventoryDetailPage() {
       <div className="space-y-6">
         <LocationInfoSection location={data.location} />
 
-        <CredentialInfoSection
-          credential={data.credential}
-          onEnrichClick={() => setShowCredentialDialog(true)}
-          renderEditableField={
-            data.credential
-              ? (field, value) => (
-                  <EditableField
-                    value={value}
-                    onSave={(v) => handleMetadataUpdate(field, v)}
-                  />
-                )
-              : undefined
-          }
-        />
-
-        {data.credential && (
-          <PermissionsSection permissions={data.credential.permissions} />
+        {data.credential ? (
+          <section className="border rounded-lg p-5 bg-white">
+            <h3 className="text-sm font-semibold text-gray-900 mb-3">紐付けされた Credential</h3>
+            <div className="flex items-center justify-between gap-3 p-3 border rounded-md bg-gray-50">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-xs text-gray-400 shrink-0">
+                  {data.credential.service.name}
+                </span>
+                <NextLink
+                  href={`/inventory/credentials/${data.credential.id}`}
+                  className="text-sm text-blue-600 hover:underline break-all"
+                >
+                  {data.credential.keyType.name}
+                  {data.credential.identifierHint && (
+                    <span className="ml-1 font-mono text-gray-500">({data.credential.identifierHint})</span>
+                  )}
+                </NextLink>
+              </div>
+              <span className="text-xs text-gray-400 shrink-0">
+                {data.credential.sensitivityLevel}
+              </span>
+            </div>
+          </section>
+        ) : (
+          <section className="border rounded-lg p-5 bg-white">
+            <h3 className="text-sm font-semibold text-gray-900 mb-4">Credential 情報</h3>
+            <div className="text-center py-6">
+              <p className="text-sm text-gray-500 mb-3">
+                この NHI にはまだ Credential が紐付けられていません。
+              </p>
+              <button
+                onClick={() => setShowCredentialDialog(true)}
+                className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
+              >
+                Credential を登録する
+              </button>
+            </div>
+          </section>
         )}
 
         <AdminListSection

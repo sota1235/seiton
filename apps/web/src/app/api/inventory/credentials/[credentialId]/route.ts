@@ -120,6 +120,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       ownerTeamName: credential.ownerTeam?.name ?? null,
       ownerTeamId: credential.ownerTeamId,
       identifierHint: credential.identifierHint,
+      configUrl: credential.configUrl,
       lastRotatedAt: credential.lastRotatedAt,
       rotationPeriodDays: credential.rotationPeriodDays,
       status: credential.status,

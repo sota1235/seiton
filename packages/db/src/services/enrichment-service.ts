@@ -21,6 +21,7 @@ export type EnrichmentParams = {
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     rotationPeriodDays?: number
     identifierHint?: string
+    configUrl?: string
   }
   adminUserIds?: string[]
   enrichmentSource: 'web' | 'slack'
@@ -95,6 +96,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
         sensitivityLevel: enrichment.sensitivityLevel ?? 'medium',
         rotationPeriodDays: enrichment.rotationPeriodDays ?? null,
         identifierHint: enrichment.identifierHint ?? null,
+        configUrl: enrichment.configUrl ?? null,
         enrichedBy: actorId,
         enrichedAt: now,
         enrichmentSource,

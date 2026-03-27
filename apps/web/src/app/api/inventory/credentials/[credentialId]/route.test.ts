@@ -99,6 +99,7 @@ describe('GET /api/inventory/credentials/[credentialId]', () => {
       ownerTeamId: 'team-1',
       ownerTeam: { id: 'team-1', name: 'Platform' },
       identifierHint: 'abcd',
+      configUrl: 'https://console.cloud.google.com/apis/credentials/key/abcd?project=my-project',
       lastRotatedAt: null,
       rotationPeriodDays: 90,
       status: 'active',

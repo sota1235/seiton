@@ -309,6 +309,11 @@ describe('scanGitHubIntegration', () => {
     expect(result.deployKeysCreated).toBe(1)
     // Location (github_repo) + Credential + Link = 3 inserts
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(3)
+    // Credential の INSERT（2回目の insert）に configUrl が含まれること
+    const credentialValues = mocks.txValuesMock.mock.calls[1]?.[0]
+    expect(credentialValues).toMatchObject({
+      configUrl: 'https://github.com/test-org/repo1/settings/keys/42',
+    })
   })
 
   it('同じ deploy key の2回目のスキャンでは credential/link が重複作成されない', async () => {

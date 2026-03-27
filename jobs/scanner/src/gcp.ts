@@ -240,6 +240,7 @@ export async function scanGCPIntegration(
         })
 
         if (!existingCredential) {
+          const configUrl = `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${saKey.projectId}`
           await tx.insert(identityCredentials).values({
             id: createId(),
             organizationId,
@@ -249,6 +250,7 @@ export async function scanGCPIntegration(
             permissions: { source: 'scanner', summary: 'service-account' },
             sensitivityLevel: 'high',
             identifierHint,
+            configUrl,
             enrichmentSource: 'scanner',
             enrichedBy: null,
           })
@@ -280,6 +282,8 @@ export async function scanGCPIntegration(
           details: apiKey.rawMetadata.restrictions ?? {},
         }
 
+        const configUrl = `https://console.cloud.google.com/apis/credentials/key/${apiKey.keyId}?project=${apiKey.projectId}`
+
         if (!existingCredential) {
           const displayLabel = apiKey.displayName
             ? `${apiKey.displayName} (${apiKey.projectId})`
@@ -293,17 +297,25 @@ export async function scanGCPIntegration(
             permissions: newPermissions,
             sensitivityLevel: 'high',
             identifierHint,
+            configUrl,
             enrichmentSource: 'scanner',
             enrichedBy: null,
           })
           result.credentialsCreated++
         } else {
-          // permissions に変更があれば上書き
+          // permissions に変更があれば上書き。configUrl が未設定ならバックフィル
           const existingPermissions = existingCredential.permissions as Record<string, unknown> | null
-          if (JSON.stringify(existingPermissions?.details) !== JSON.stringify(newPermissions.details)) {
+          const permissionsChanged = JSON.stringify(existingPermissions?.details) !== JSON.stringify(newPermissions.details)
+          const needsConfigUrlBackfill = !existingCredential.configUrl
+
+          if (permissionsChanged || needsConfigUrlBackfill) {
             await tx
               .update(identityCredentials)
-              .set({ permissions: newPermissions, updatedAt: new Date() })
+              .set({
+                ...(permissionsChanged ? { permissions: newPermissions } : {}),
+                ...(needsConfigUrlBackfill ? { configUrl } : {}),
+                updatedAt: new Date(),
+              })
               .where(eq(identityCredentials.id, existingCredential.id))
           }
         }

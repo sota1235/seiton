@@ -276,6 +276,7 @@ export async function scanGitHubIntegration(
       } else {
         credentialId = createId()
         const readOnly = dk.rawMetadata['read_only'] === true
+        const configUrl = `https://github.com/${dk.repoPath}/settings/keys/${deployKeyId}`
         await tx.insert(identityCredentials).values({
           id: credentialId,
           organizationId,
@@ -285,6 +286,7 @@ export async function scanGitHubIntegration(
           permissions: { source: 'scanner', summary: readOnly ? 'read-only' : 'read-write' },
           sensitivityLevel: 'medium',
           identifierHint: deployKeyId,
+          configUrl,
           enrichmentSource: 'scanner',
           enrichedBy: null,
         })

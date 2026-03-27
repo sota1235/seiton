@@ -444,6 +444,11 @@ describe('scanGCPIntegration', () => {
     expect(result.credentialsCreated).toBe(1)
     // Credential の INSERT のみ（Location や nhi_links は作成しない）
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+    // configUrl が SA 一覧ページを指すこと
+    const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
+    expect(insertValues).toMatchObject({
+      configUrl: 'https://console.cloud.google.com/iam-admin/serviceaccounts?project=test-project',
+    })
   })
 
   it('同じ SA キーの2回目のスキャンでは credential が重複作成されない', async () => {
@@ -643,9 +648,14 @@ describe('scanGCPIntegration', () => {
 
     expect(result.credentialsCreated).toBe(1)
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+    // configUrl が API Key の設定ページを指すこと
+    const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
+    expect(insertValues).toMatchObject({
+      configUrl: 'https://console.cloud.google.com/apis/credentials/key/api-key-uuid-1?project=test-project',
+    })
   })
 
-  it('同じ API Key の重複スキャンで Credential が重複作成されない（permissions 同一）', async () => {
+  it('同じ API Key の重複スキャンで Credential が重複作成されない（permissions 同一、configUrl 設定済み）', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupAPIKeysDiscovery([{ keyId: 'api-key-uuid-1', displayName: 'My API Key' }])
 
@@ -653,18 +663,45 @@ describe('scanGCPIntegration', () => {
       .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
       .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
 
-    // Credential findFirst → 既存（permissions の details が同一）
+    // Credential findFirst → 既存（permissions の details が同一、configUrl 設定済み）
     mocks.txCredentialFindFirstMock.mockResolvedValue({
       id: 'cred-existing',
       permissions: { source: 'scanner', summary: 'api-key', details: {} },
+      configUrl: 'https://console.cloud.google.com/apis/credentials/key/api-key-uuid-1?project=test-project',
     })
 
     const result = await scanGCPIntegration('integration-1', 'org-1')
 
     expect(result.credentialsCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
-    // permissions が同一なので credentials の update は呼ばれない（soft-delete の1回のみ）
+    // permissions が同一かつ configUrl も設定済みなので credentials の update は呼ばれない（soft-delete の1回のみ）
     expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('既存 API Key Credential に configUrl が未設定の場合バックフィルする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupAPIKeysDiscovery([{ keyId: 'api-key-uuid-1', displayName: 'My API Key' }])
+
+    mocks.resolveServiceKeyTypeMock
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
+
+    // Credential findFirst → 既存（permissions の details が同一だが configUrl 未設定）
+    mocks.txCredentialFindFirstMock.mockResolvedValue({
+      id: 'cred-existing',
+      permissions: { source: 'scanner', summary: 'api-key', details: {} },
+      configUrl: null,
+    })
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(0)
+    // configUrl バックフィル + soft-delete = 2回の update
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(2)
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({
+      configUrl: 'https://console.cloud.google.com/apis/credentials/key/api-key-uuid-1?project=test-project',
+    })
   })
 
   it('API Key の restrictions が変更された場合 permissions を上書きする', async () => {
