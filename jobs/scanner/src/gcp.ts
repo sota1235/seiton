@@ -240,7 +240,7 @@ export async function scanGCPIntegration(
         })
 
         if (!existingCredential) {
-          const configUrl = `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${saKey.projectId}`
+          const configUrl = `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(saKey.projectId)}`
           await tx.insert(identityCredentials).values({
             id: createId(),
             organizationId,
@@ -282,7 +282,7 @@ export async function scanGCPIntegration(
           details: apiKey.rawMetadata.restrictions ?? {},
         }
 
-        const configUrl = `https://console.cloud.google.com/apis/credentials/key/${apiKey.keyId}?project=${apiKey.projectId}`
+        const configUrl = `https://console.cloud.google.com/apis/credentials/key/${encodeURIComponent(apiKey.keyId)}?project=${encodeURIComponent(apiKey.projectId)}`
 
         if (!existingCredential) {
           const displayLabel = apiKey.displayName

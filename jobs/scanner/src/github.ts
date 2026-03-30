@@ -276,7 +276,7 @@ export async function scanGitHubIntegration(
       } else {
         credentialId = createId()
         const readOnly = dk.rawMetadata['read_only'] === true
-        const configUrl = `https://github.com/${dk.repoPath}/settings/keys/${deployKeyId}`
+        const configUrl = `https://github.com/${dk.repoPath.split('/').map(encodeURIComponent).join('/')}/settings/keys/${encodeURIComponent(deployKeyId)}`
         await tx.insert(identityCredentials).values({
           id: credentialId,
           organizationId,
