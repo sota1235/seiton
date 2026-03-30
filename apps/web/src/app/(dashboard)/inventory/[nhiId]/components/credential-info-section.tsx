@@ -47,33 +47,11 @@ function isRotationDue(credential: CredentialInfo): boolean {
 }
 
 export type CredentialInfoSectionProps = {
-  credential: CredentialInfo | null
-  onEnrichClick?: () => void
-  renderEditableField?: (field: string, value: string | null, label: string) => React.ReactNode
+  credential: CredentialInfo
 }
 
-export function CredentialInfoSection({ credential, onEnrichClick, renderEditableField }: CredentialInfoSectionProps) {
-  const rotationDue = credential ? isRotationDue(credential) : false
-  if (!credential) {
-    return (
-      <section className="border rounded-lg p-5 bg-white">
-        <h3 className="text-sm font-semibold text-gray-900 mb-4">Credential 情報</h3>
-        <div className="text-center py-6">
-          <p className="text-sm text-gray-500 mb-3">
-            この NHI にはまだ Credential が紐付けられていません。
-          </p>
-          {onEnrichClick && (
-            <button
-              onClick={onEnrichClick}
-              className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-            >
-              Credential を登録する
-            </button>
-          )}
-        </div>
-      </section>
-    )
-  }
+export function CredentialInfoSection({ credential }: CredentialInfoSectionProps) {
+  const rotationDue = isRotationDue(credential)
 
   return (
     <section className="border rounded-lg p-5 bg-white">
@@ -102,9 +80,7 @@ export function CredentialInfoSection({ credential, onEnrichClick, renderEditabl
         <div>
           <dt className="text-gray-500">用途</dt>
           <dd className="text-gray-900 mt-0.5">
-            {renderEditableField
-              ? renderEditableField('purpose', credential.purpose, '用途')
-              : credential.purpose ?? <span className="text-gray-400">—</span>}
+            {credential.purpose ?? <span className="text-gray-400">—</span>}
           </dd>
         </div>
         <div>
@@ -116,9 +92,7 @@ export function CredentialInfoSection({ credential, onEnrichClick, renderEditabl
         <div>
           <dt className="text-gray-500">オーナーチーム</dt>
           <dd className="text-gray-900 mt-0.5">
-            {renderEditableField
-              ? renderEditableField('ownerTeamName', credential.ownerTeamName, 'オーナーチーム')
-              : credential.ownerTeamName ?? <span className="text-gray-400">—</span>}
+            {credential.ownerTeamName ?? <span className="text-gray-400">—</span>}
           </dd>
         </div>
         {credential.identifierHint && (

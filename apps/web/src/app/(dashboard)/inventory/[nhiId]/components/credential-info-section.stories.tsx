@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { fn } from 'storybook/test'
 import { CredentialInfoSection } from './credential-info-section'
 import type { CredentialInfo } from './credential-info-section'
 
@@ -41,13 +40,6 @@ const baseCredential: CredentialInfo = {
 
 export const WithCredential: Story = {
   args: { credential: baseCredential },
-}
-
-export const WithoutCredential: Story = {
-  args: {
-    credential: null,
-    onEnrichClick: fn(),
-  },
 }
 
 export const RotationDue: Story = {
