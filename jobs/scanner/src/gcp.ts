@@ -172,7 +172,7 @@ export async function scanGCPIntegration(
   console.log(`[scanner] Discovered ${discovered.length} secrets, ${serviceAccountKeys.length} SA keys, ${discoveredAPIKeys.length} API keys (${firebaseKeyCount} Firebase auto-created keys skipped)`)
 
   return db.transaction(async (tx) => {
-    const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
+    const result: ScanResult = { found: discovered.length + serviceAccountKeys.length + discoveredAPIKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
     const seenIdentifiers: string[] = []
 
     // Secret Manager シークレット処理
