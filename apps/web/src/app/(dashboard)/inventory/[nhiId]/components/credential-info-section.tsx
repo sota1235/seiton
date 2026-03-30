@@ -2,6 +2,15 @@
 
 import { formatDate } from '@/lib/utils'
 
+function isValidConfigUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 const SENSITIVITY_LABELS: Record<string, string> = {
   critical: 'Critical',
   high: 'High',
@@ -118,7 +127,7 @@ export function CredentialInfoSection({ credential, onEnrichClick, renderEditabl
             <dd className="font-mono text-gray-900 mt-0.5">{credential.identifierHint}</dd>
           </div>
         )}
-        {credential.configUrl && (
+        {credential.configUrl && isValidConfigUrl(credential.configUrl) && (
           <div>
             <dt className="text-gray-500">設定ページ</dt>
             <dd className="mt-0.5">
