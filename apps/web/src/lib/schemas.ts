@@ -52,6 +52,3 @@ export const serviceIdSchema = idSchema
 
 /** キータイプ ID スキーマ */
 export const keyTypeIdSchema = idSchema
-
-/** 設定ページ URL スキーマ */
-export const configUrlSchema = z.string().url().max(2048)
