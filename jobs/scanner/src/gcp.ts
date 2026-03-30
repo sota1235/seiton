@@ -1,7 +1,7 @@
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import { ProjectsClient } from '@google-cloud/resource-manager'
 import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
-import { apikeys as apikeysApi, auth as apikeysGoogleAuth, type apikeys_v2 } from '@googleapis/apikeys'
+import { apikeys as apikeysApi, type apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
@@ -70,12 +70,7 @@ export function createGCPClients(serviceAccountKeyJson: string): GCPClients {
     scopes: ['https://www.googleapis.com/auth/cloud-platform'],
   })
   const iam = iamApi({ version: 'v1', auth })
-
-  const apiKeysAuth = new apikeysGoogleAuth.GoogleAuth({
-    credentials,
-    scopes: ['https://www.googleapis.com/auth/cloud-platform'],
-  })
-  const apiKeys = apikeysApi({ version: 'v2', auth: apiKeysAuth })
+  const apiKeys = apikeysApi({ version: 'v2', auth })
 
   const resourceManager = new ProjectsClient({ credentials })
 
