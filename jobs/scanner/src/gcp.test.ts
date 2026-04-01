@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => {
   const listSecretsAsyncMock = vi.fn()
   const saListMock = vi.fn()
   const saKeysListMock = vi.fn()
+  const apiKeysListMock = vi.fn()
   const listProjectsAsyncMock = vi.fn()
 
   // DB transaction 内部のモック（identityLocations 用）
@@ -34,6 +35,7 @@ const mocks = vi.hoisted(() => {
     listSecretsAsyncMock,
     saListMock,
     saKeysListMock,
+    apiKeysListMock,
     listProjectsAsyncMock,
     txFindFirstMock,
     txReturningMock,
@@ -82,6 +84,21 @@ vi.mock('@googleapis/iam', () => ({
   },
 }))
 
+vi.mock('@googleapis/apikeys', () => ({
+  apikeys: vi.fn(() => ({
+    projects: {
+      locations: {
+        keys: { list: mocks.apiKeysListMock },
+      },
+    },
+  })),
+  auth: {
+    GoogleAuth: function GoogleAuth(this: Record<string, unknown>) {
+      this.scopes = []
+    },
+  },
+}))
+
 // shared モック
 vi.mock('@seiton/shared', () => ({
   getGCPConfig: mocks.getGCPConfigMock,
@@ -116,12 +133,43 @@ vi.mock('@seiton/db', () => {
   }
 })
 
-import { discoverGCPResources, scanGCPIntegration } from './gcp'
+import { discoverGCPResources, scanGCPIntegration, isFirebaseAutoCreatedAPIKey } from './gcp'
+
+describe('isFirebaseAutoCreatedAPIKey', () => {
+  const baseKey = { keyId: 'key-1', projectId: 'proj', rawMetadata: {} }
+
+  it.each([
+    'Browser key (auto created by Firebase)',
+    'Android key (auto created by Firebase)',
+    'iOS key (auto created by Firebase)',
+    'Server key (auto created by Firebase)',
+    'Browser key (auto created by Google Service)',
+    'Android key (auto created by Google Service)',
+    'iOS key (auto created by Google Service)',
+    'Server key (auto created by Google Service)',
+  ])('"%s" を自動作成キーと判定する', (displayName) => {
+    expect(isFirebaseAutoCreatedAPIKey({ ...baseKey, displayName })).toBe(true)
+  })
+
+  it.each([
+    'My Custom API Key',
+    'Browser key',
+    'auto created by Firebase',
+    '(auto created by Firebase)',
+    'Browser key (auto created by Firebase) extra',
+  ])('"%s" を Firebase 自動作成キーと判定しない', (displayName) => {
+    expect(isFirebaseAutoCreatedAPIKey({ ...baseKey, displayName })).toBe(false)
+  })
+
+  it('displayName が null の場合は false を返す', () => {
+    expect(isFirebaseAutoCreatedAPIKey({ ...baseKey, displayName: null })).toBe(false)
+  })
+})
 
 describe('discoverGCPResources', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('Secret Manager シークレットと SA キーを並列探索して返す', async () => {
+  it('Secret Manager シークレット・SA キー・API Key を並列探索して返す', async () => {
     // Secret Manager モック
     const secretManagerMock = {
       listSecretsAsync: vi.fn().mockReturnValue((async function* () {
@@ -158,9 +206,30 @@ describe('discoverGCPResources', () => {
       },
     }
 
+    // API Keys モック
+    const apiKeysMock = {
+      projects: {
+        locations: {
+          keys: {
+            list: vi.fn().mockResolvedValueOnce({
+              data: {
+                keys: [{
+                  name: 'projects/my-project/locations/global/keys/api-key-1',
+                  uid: 'api-key-1',
+                  displayName: 'My API Key',
+                }],
+                nextPageToken: null,
+              },
+            }),
+          },
+        },
+      },
+    }
+
     const result = await discoverGCPResources(
       secretManagerMock as any,
       iamMock as any,
+      apiKeysMock as any,
       ['my-project'],
     )
 
@@ -168,6 +237,8 @@ describe('discoverGCPResources', () => {
     expect(result.secrets[0]?.name).toBe('MY_SECRET')
     expect(result.serviceAccountKeys).toHaveLength(1)
     expect(result.serviceAccountKeys[0]?.keyId).toBe('key-1')
+    expect(result.apiKeys).toHaveLength(1)
+    expect(result.apiKeys[0]?.keyId).toBe('api-key-1')
   })
 })
 
@@ -212,6 +283,10 @@ describe('scanGCPIntegration', () => {
     mocks.saListMock.mockResolvedValueOnce({
       data: { accounts: [], nextPageToken: null },
     })
+    // API Keys: 空
+    mocks.apiKeysListMock.mockResolvedValueOnce({
+      data: { keys: [], nextPageToken: null },
+    })
   }
 
   function setupSecretsDiscovery(secrets: Array<{ name: string; labels?: Record<string, string> }>) {
@@ -228,6 +303,10 @@ describe('scanGCPIntegration', () => {
     // SA なし
     mocks.saListMock.mockResolvedValueOnce({
       data: { accounts: [], nextPageToken: null },
+    })
+    // API Keys: 空
+    mocks.apiKeysListMock.mockResolvedValueOnce({
+      data: { keys: [], nextPageToken: null },
     })
   }
 
@@ -253,7 +332,35 @@ describe('scanGCPIntegration', () => {
         })),
       },
     })
+    // API Keys: 空
+    mocks.apiKeysListMock.mockResolvedValueOnce({
+      data: { keys: [], nextPageToken: null },
+    })
   }
+
+  function setupAPIKeysDiscovery(apiKeys: Array<{ keyId: string; displayName?: string }>) {
+    // Secret Manager: 空
+    mocks.listSecretsAsyncMock.mockReturnValue((async function* () {
+      // no secrets
+    })())
+    // SA なし
+    mocks.saListMock.mockResolvedValueOnce({
+      data: { accounts: [], nextPageToken: null },
+    })
+    // API Keys
+    mocks.apiKeysListMock.mockResolvedValueOnce({
+      data: {
+        keys: apiKeys.map((k) => ({
+          name: `projects/test-project/locations/global/keys/${k.keyId}`,
+          uid: k.keyId,
+          displayName: k.displayName ?? null,
+          createTime: '2024-01-01T00:00:00Z',
+        })),
+        nextPageToken: null,
+      },
+    })
+  }
+
 
   it('Google Cloud integration が未設定の場合エラーをスローする', async () => {
     mocks.getGCPConfigMock.mockReturnValue(null)
@@ -337,6 +444,11 @@ describe('scanGCPIntegration', () => {
     expect(result.credentialsCreated).toBe(1)
     // Credential の INSERT のみ（Location や nhi_links は作成しない）
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+    // configUrl が SA 一覧ページを指すこと
+    const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
+    expect(insertValues).toMatchObject({
+      configUrl: 'https://console.cloud.google.com/iam-admin/serviceaccounts?project=test-project',
+    })
   })
 
   it('同じ SA キーの2回目のスキャンでは credential が重複作成されない', async () => {
@@ -438,6 +550,11 @@ describe('scanGCPIntegration', () => {
       .mockResolvedValueOnce({ data: { accounts: [], nextPageToken: null } })
       .mockResolvedValueOnce({ data: { accounts: [], nextPageToken: null } })
 
+    // 両プロジェクトの API Keys: 空
+    mocks.apiKeysListMock
+      .mockResolvedValueOnce({ data: { keys: [], nextPageToken: null } })
+      .mockResolvedValueOnce({ data: { keys: [], nextPageToken: null } })
+
     // Location findFirst → 存在しない
     mocks.txFindFirstMock.mockResolvedValue(undefined)
 
@@ -472,6 +589,9 @@ describe('scanGCPIntegration', () => {
     mocks.saListMock.mockResolvedValueOnce({
       data: { accounts: [], nextPageToken: null },
     })
+    mocks.apiKeysListMock.mockResolvedValueOnce({
+      data: { keys: [], nextPageToken: null },
+    })
 
     mocks.txFindFirstMock.mockResolvedValue(undefined)
 
@@ -502,10 +622,173 @@ describe('scanGCPIntegration', () => {
     mocks.saListMock.mockResolvedValueOnce({
       data: { accounts: [], nextPageToken: null },
     })
+    mocks.apiKeysListMock.mockResolvedValueOnce({
+      data: { keys: [], nextPageToken: null },
+    })
 
     const result = await scanGCPIntegration('integration-1', 'org-1')
 
     expect(result.found).toBe(0)
     expect(mocks.listProjectsAsyncMock).toHaveBeenCalled()
+  })
+
+  it('API Key 検出時に Credential が作成される', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupAPIKeysDiscovery([{ keyId: 'api-key-uuid-1', displayName: 'My API Key' }])
+
+    // resolveServiceKeyType: SA Key 用と API Key 用の2回呼ばれる
+    mocks.resolveServiceKeyTypeMock
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
+
+    // Credential findFirst → 存在しない
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(1)
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+    // configUrl が API Key の設定ページを指すこと
+    const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
+    expect(insertValues).toMatchObject({
+      configUrl: 'https://console.cloud.google.com/apis/credentials/key/api-key-uuid-1?project=test-project',
+    })
+  })
+
+  it('同じ API Key の重複スキャンで Credential が重複作成されない（permissions 同一、configUrl 設定済み）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupAPIKeysDiscovery([{ keyId: 'api-key-uuid-1', displayName: 'My API Key' }])
+
+    mocks.resolveServiceKeyTypeMock
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
+
+    // Credential findFirst → 既存（permissions の details が同一、configUrl 設定済み）
+    mocks.txCredentialFindFirstMock.mockResolvedValue({
+      id: 'cred-existing',
+      permissions: { source: 'scanner', summary: 'api-key', details: {} },
+      configUrl: 'https://console.cloud.google.com/apis/credentials/key/api-key-uuid-1?project=test-project',
+    })
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(0)
+    expect(mocks.txInsertMock).not.toHaveBeenCalled()
+    // permissions が同一かつ configUrl も設定済みなので credentials の update は呼ばれない（soft-delete の1回のみ）
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('既存 API Key Credential に configUrl が未設定の場合バックフィルする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupAPIKeysDiscovery([{ keyId: 'api-key-uuid-1', displayName: 'My API Key' }])
+
+    mocks.resolveServiceKeyTypeMock
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
+
+    // Credential findFirst → 既存（permissions の details が同一だが configUrl 未設定）
+    mocks.txCredentialFindFirstMock.mockResolvedValue({
+      id: 'cred-existing',
+      permissions: { source: 'scanner', summary: 'api-key', details: {} },
+      configUrl: null,
+    })
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(0)
+    // configUrl バックフィル + soft-delete = 2回の update
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(2)
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({
+      configUrl: 'https://console.cloud.google.com/apis/credentials/key/api-key-uuid-1?project=test-project',
+    })
+  })
+
+  it('API Key の restrictions が変更された場合 permissions を上書きする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+
+    // rawMetadata に restrictions を含む API Key
+    mocks.listSecretsAsyncMock.mockReturnValue((async function* () {})())
+    mocks.saListMock.mockResolvedValueOnce({
+      data: { accounts: [], nextPageToken: null },
+    })
+    mocks.apiKeysListMock.mockResolvedValueOnce({
+      data: {
+        keys: [{
+          name: 'projects/test-project/locations/global/keys/api-key-uuid-1',
+          uid: 'api-key-uuid-1',
+          displayName: 'My API Key',
+          createTime: '2024-01-01T00:00:00Z',
+          restrictions: { browserKeyRestrictions: { allowedReferrers: ['https://example.com'] } },
+        }],
+        nextPageToken: null,
+      },
+    })
+
+    mocks.resolveServiceKeyTypeMock
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
+
+    // Credential findFirst → 既存（古い restrictions）
+    mocks.txCredentialFindFirstMock.mockResolvedValue({
+      id: 'cred-existing',
+      permissions: { source: 'scanner', summary: 'api-key', details: { browserKeyRestrictions: { allowedReferrers: ['https://old.com'] } } },
+    })
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(0)
+    // permissions の update + soft-delete の update = 2回
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(2)
+    // 1回目が permissions の更新
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({
+      permissions: {
+        source: 'scanner',
+        summary: 'api-key',
+        details: { browserKeyRestrictions: { allowedReferrers: ['https://example.com'] } },
+      },
+    })
+  })
+
+  it('複数 API Key の Credential 作成', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupAPIKeysDiscovery([
+      { keyId: 'api-key-uuid-1', displayName: 'Key 1' },
+      { keyId: 'api-key-uuid-2', displayName: 'Key 2' },
+    ])
+
+    mocks.resolveServiceKeyTypeMock
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
+
+    // Credential findFirst → 存在しない
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(2)
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('Firebase 自動作成 API Key は Credential 作成対象から除外される', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupAPIKeysDiscovery([
+      { keyId: 'firebase-browser', displayName: 'Browser key (auto created by Firebase)' },
+      { keyId: 'firebase-android', displayName: 'Android key (auto created by Firebase)' },
+      { keyId: 'custom-key', displayName: 'My Custom Key' },
+    ])
+
+    mocks.resolveServiceKeyTypeMock
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
+      .mockResolvedValueOnce({ serviceId: 'svc-gcp', keyTypeId: 'kt-api-key' })
+
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    // Firebase 2件は除外、カスタム1件のみ作成
+    expect(result.credentialsCreated).toBe(1)
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
   })
 })

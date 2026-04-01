@@ -1,6 +1,7 @@
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import { ProjectsClient } from '@google-cloud/resource-manager'
 import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
+import { apikeys as apikeysApi, type apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
@@ -8,21 +9,42 @@ import { getGCPConfig } from '@seiton/shared'
 import {
   type DiscoveredGCPSecret,
   type DiscoveredServiceAccountKey,
+  type DiscoveredAPIKey,
   fetchSecretManagerSecrets,
   fetchServiceAccounts,
   fetchServiceAccountKeys,
   fetchOrganizationProjects,
+  fetchAPIKeys,
 } from './gcp-fetch'
+
+// Firebase / Google Service が自動作成する API Key の displayName 一覧
+// TODO: 将来的にはスキャン設定で除外のオン/オフを切り替えられるようにする
+const FIREBASE_AUTO_CREATED_API_KEY_NAMES: ReadonlySet<string> = new Set([
+  'Browser key (auto created by Firebase)',
+  'Android key (auto created by Firebase)',
+  'iOS key (auto created by Firebase)',
+  'Server key (auto created by Firebase)',
+  'Browser key (auto created by Google Service)',
+  'Android key (auto created by Google Service)',
+  'iOS key (auto created by Google Service)',
+  'Server key (auto created by Google Service)',
+])
+
+export function isFirebaseAutoCreatedAPIKey(apiKey: DiscoveredAPIKey): boolean {
+  return apiKey.displayName !== null && FIREBASE_AUTO_CREATED_API_KEY_NAMES.has(apiKey.displayName)
+}
 
 type GCPClients = {
   secretManager: SecretManagerServiceClient
   iam: iam_v1.Iam
+  apiKeys: apikeys_v2.Apikeys
   resourceManager: ProjectsClient
 }
 
 type DiscoveryResult = {
   secrets: DiscoveredGCPSecret[]
   serviceAccountKeys: DiscoveredServiceAccountKey[]
+  apiKeys: DiscoveredAPIKey[]
 }
 
 type ScanResult = {
@@ -48,35 +70,39 @@ export function createGCPClients(serviceAccountKeyJson: string): GCPClients {
     scopes: ['https://www.googleapis.com/auth/cloud-platform'],
   })
   const iam = iamApi({ version: 'v1', auth })
+  const apiKeys = apikeysApi({ version: 'v2', auth })
 
   const resourceManager = new ProjectsClient({ credentials })
 
-  return { secretManager, iam, resourceManager }
+  return { secretManager, iam, apiKeys, resourceManager }
 }
 
 export async function discoverGCPResources(
   secretManager: SecretManagerServiceClient,
   iam: iam_v1.Iam,
+  apiKeysClient: apikeys_v2.Apikeys,
   projectIds: string[],
 ): Promise<DiscoveryResult> {
   const projectResults = await Promise.all(
     projectIds.map(async (projectId) => {
-      const [secrets, serviceAccountList] = await Promise.all([
+      const [secrets, serviceAccountList, apiKeys] = await Promise.all([
         fetchSecretManagerSecrets(secretManager, projectId),
         fetchServiceAccounts(iam, projectId),
+        fetchAPIKeys(apiKeysClient, projectId),
       ])
 
       const keyResults = await Promise.all(
         serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email)),
       )
 
-      return { secrets, serviceAccountKeys: keyResults.flat() }
+      return { secrets, serviceAccountKeys: keyResults.flat(), apiKeys }
     }),
   )
 
   return {
     secrets: projectResults.flatMap((r) => r.secrets),
     serviceAccountKeys: projectResults.flatMap((r) => r.serviceAccountKeys),
+    apiKeys: projectResults.flatMap((r) => r.apiKeys),
   }
 }
 
@@ -109,7 +135,7 @@ export async function scanGCPIntegration(
     throw new Error(`Integration ${integrationId} is not a Google Cloud integration`)
   }
 
-  const { secretManager, iam, resourceManager } = createGCPClients(config.serviceAccountKeyJson)
+  const { secretManager, iam, apiKeys, resourceManager } = createGCPClients(config.serviceAccountKeyJson)
 
   let projectIds: string[]
   if (config.organizationId) {
@@ -135,11 +161,13 @@ export async function scanGCPIntegration(
   })
 
   console.log(`[scanner] Scanning Google Cloud integration: ${integration.displayName} (projects: ${projectIds.join(', ')})`)
-  const { secrets: discovered, serviceAccountKeys } = await discoverGCPResources(secretManager, iam, projectIds)
-  console.log(`[scanner] Discovered ${discovered.length} secrets, ${serviceAccountKeys.length} SA keys`)
+  const { secrets: discovered, serviceAccountKeys, apiKeys: allAPIKeys } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds)
+  const firebaseKeyCount = allAPIKeys.filter(isFirebaseAutoCreatedAPIKey).length
+  const discoveredAPIKeys = allAPIKeys.filter((key) => !isFirebaseAutoCreatedAPIKey(key))
+  console.log(`[scanner] Discovered ${discovered.length} secrets, ${serviceAccountKeys.length} SA keys, ${discoveredAPIKeys.length} API keys (${firebaseKeyCount} Firebase auto-created keys skipped)`)
 
   return db.transaction(async (tx) => {
-    const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
+    const result: ScanResult = { found: discovered.length + serviceAccountKeys.length + discoveredAPIKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
     const seenIdentifiers: string[] = []
 
     // Secret Manager シークレット処理
@@ -207,15 +235,17 @@ export async function scanGCPIntegration(
         })
 
         if (!existingCredential) {
+          const configUrl = `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(saKey.projectId)}`
           await tx.insert(identityCredentials).values({
             id: createId(),
             organizationId,
             serviceId: gcpSaKeyResolved.serviceId,
             keyTypeId: gcpSaKeyResolved.keyTypeId,
             purpose: `Google Cloud Service Account Key for ${saKey.serviceAccountEmail}`,
-            permissions: 'service-account',
+            permissions: { source: 'scanner', summary: 'service-account' },
             sensitivityLevel: 'high',
             identifierHint,
+            configUrl,
             enrichmentSource: 'scanner',
             enrichedBy: null,
           })
@@ -224,6 +254,69 @@ export async function scanGCPIntegration(
       }
     } else {
       console.warn('[scanner] Google Cloud service not activated for this organization, skipping SA key credential creation')
+    }
+
+    // API Key 処理: Credential のみ作成（SA Key と同じパターン）
+    const gcpApiKeyResolved = await resolveServiceKeyType(organizationId, 'Google Cloud', 'API Key')
+
+    if (gcpApiKeyResolved) {
+      for (const apiKey of discoveredAPIKeys) {
+        // API Key ID は Google Cloud Console でも公開表示される識別子であり、シークレット値ではないため全体を格納する
+        const identifierHint = apiKey.keyId
+        const existingCredential = await tx.query.identityCredentials.findFirst({
+          where: and(
+            eq(identityCredentials.organizationId, organizationId),
+            eq(identityCredentials.keyTypeId, gcpApiKeyResolved.keyTypeId),
+            eq(identityCredentials.identifierHint, identifierHint),
+          ),
+        })
+
+        const newPermissions = {
+          source: 'scanner',
+          summary: 'api-key',
+          details: apiKey.rawMetadata.restrictions ?? {},
+        }
+
+        const configUrl = `https://console.cloud.google.com/apis/credentials/key/${encodeURIComponent(apiKey.keyId)}?project=${encodeURIComponent(apiKey.projectId)}`
+
+        if (!existingCredential) {
+          const displayLabel = apiKey.displayName
+            ? `${apiKey.displayName} (${apiKey.projectId})`
+            : apiKey.projectId
+          await tx.insert(identityCredentials).values({
+            id: createId(),
+            organizationId,
+            serviceId: gcpApiKeyResolved.serviceId,
+            keyTypeId: gcpApiKeyResolved.keyTypeId,
+            purpose: `Google Cloud API Key: ${displayLabel}`,
+            permissions: newPermissions,
+            sensitivityLevel: 'high',
+            identifierHint,
+            configUrl,
+            enrichmentSource: 'scanner',
+            enrichedBy: null,
+          })
+          result.credentialsCreated++
+        } else {
+          // permissions に変更があれば上書き。configUrl が未設定ならバックフィル
+          const existingPermissions = existingCredential.permissions as Record<string, unknown> | null
+          const permissionsChanged = JSON.stringify(existingPermissions?.details) !== JSON.stringify(newPermissions.details)
+          const needsConfigUrlBackfill = !existingCredential.configUrl
+
+          if (permissionsChanged || needsConfigUrlBackfill) {
+            await tx
+              .update(identityCredentials)
+              .set({
+                ...(permissionsChanged ? { permissions: newPermissions } : {}),
+                ...(needsConfigUrlBackfill ? { configUrl } : {}),
+                updatedAt: new Date(),
+              })
+              .where(eq(identityCredentials.id, existingCredential.id))
+          }
+        }
+      }
+    } else {
+      console.warn('[scanner] Google Cloud service not activated for this organization, skipping API key credential creation')
     }
 
     // soft-delete: 今回検出されなかった location を削除

@@ -15,7 +15,6 @@ export type CredentialEditFormData = {
   serviceId: string
   keyTypeId: string
   purpose: string
-  permissions: string
   ownerTeamId: string
   sensitivityLevel: string
   rotationPeriodDays: string
@@ -156,16 +155,6 @@ export function CredentialEditForm({ initialData, initialServiceName, initialKey
             onChange={(e) => handleChange('purpose', e.target.value)}
             className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: CI/CD デプロイ用"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">権限</label>
-          <input
-            type="text"
-            value={form.permissions}
-            onChange={(e) => handleChange('permissions', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            placeholder="例: repo, admin:org"
           />
         </div>
         <div>

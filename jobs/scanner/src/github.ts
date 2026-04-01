@@ -276,15 +276,17 @@ export async function scanGitHubIntegration(
       } else {
         credentialId = createId()
         const readOnly = dk.rawMetadata['read_only'] === true
+        const configUrl = `https://github.com/${dk.repoPath.split('/').map(encodeURIComponent).join('/')}/settings/keys/${encodeURIComponent(deployKeyId)}`
         await tx.insert(identityCredentials).values({
           id: credentialId,
           organizationId,
           serviceId: ghDeployKeyResolved.serviceId,
           keyTypeId: ghDeployKeyResolved.keyTypeId,
           purpose: `GitHub Deploy Key for ${dk.repoPath}`,
-          permissions: readOnly ? 'read-only' : 'read-write',
+          permissions: { source: 'scanner', summary: readOnly ? 'read-only' : 'read-write' },
           sensitivityLevel: 'medium',
           identifierHint: deployKeyId,
+          configUrl,
           enrichmentSource: 'scanner',
           enrichedBy: null,
         })

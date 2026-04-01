@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { fn } from 'storybook/test'
 import { CredentialInfoSection } from './credential-info-section'
 import type { CredentialInfo } from './credential-info-section'
 
@@ -26,11 +25,12 @@ const baseCredential: CredentialInfo = {
   service: { id: 'svc-1', name: 'Deploy Bot' },
   keyType: { id: 'kt-1', name: 'PAT' },
   purpose: 'CI/CD デプロイ用',
-  permissions: 'repo, admin:org',
+  permissions: { source: 'scanner', summary: 'read-write' },
   sensitivityLevel: 'high',
   ownerTeamName: 'Platform',
   ownerTeamId: 'team-1',
   identifierHint: 'abcd',
+  configUrl: 'https://console.cloud.google.com/apis/credentials/key/abcd1234?project=my-project',
   lastRotatedAt: new Date(now.getTime() - 45 * 86400000).toISOString(),
   rotationPeriodDays: 90,
   status: 'active',
@@ -40,13 +40,6 @@ const baseCredential: CredentialInfo = {
 
 export const WithCredential: Story = {
   args: { credential: baseCredential },
-}
-
-export const WithoutCredential: Story = {
-  args: {
-    credential: null,
-    onEnrichClick: fn(),
-  },
 }
 
 export const RotationDue: Story = {
@@ -80,6 +73,7 @@ export const MinimalCredential: Story = {
       ownerTeamName: null,
       ownerTeamId: null,
       identifierHint: null,
+      configUrl: null,
       lastRotatedAt: null,
       rotationPeriodDays: null,
       enrichedAt: null,

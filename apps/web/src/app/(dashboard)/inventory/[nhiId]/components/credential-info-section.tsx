@@ -1,7 +1,15 @@
 'use client'
 
-import Link from 'next/link'
 import { formatDate } from '@/lib/utils'
+
+function isValidConfigUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
 
 const SENSITIVITY_LABELS: Record<string, string> = {
   critical: 'Critical',
@@ -15,11 +23,12 @@ export type CredentialInfo = {
   service: { id: string; name: string; iconUrl?: string | null }
   keyType: { id: string; name: string }
   purpose: string | null
-  permissions: string | null
+  permissions: unknown
   sensitivityLevel: string
   ownerTeamName: string | null
   ownerTeamId: string | null
   identifierHint: string | null
+  configUrl: string | null
   lastRotatedAt: string | null
   rotationPeriodDays: number | null
   status: string
@@ -38,46 +47,16 @@ function isRotationDue(credential: CredentialInfo): boolean {
 }
 
 export type CredentialInfoSectionProps = {
-  credential: CredentialInfo | null
-  onEnrichClick?: () => void
-  renderEditableField?: (field: string, value: string | null, label: string) => React.ReactNode
+  credential: CredentialInfo
 }
 
-export function CredentialInfoSection({ credential, onEnrichClick, renderEditableField }: CredentialInfoSectionProps) {
-  const rotationDue = credential ? isRotationDue(credential) : false
-  if (!credential) {
-    return (
-      <section className="border rounded-lg p-5 bg-white">
-        <h3 className="text-sm font-semibold text-gray-900 mb-4">Credential 情報</h3>
-        <div className="text-center py-6">
-          <p className="text-sm text-gray-500 mb-3">
-            この NHI にはまだ Credential が紐付けられていません。
-          </p>
-          {onEnrichClick && (
-            <button
-              onClick={onEnrichClick}
-              className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-            >
-              Credential を登録する
-            </button>
-          )}
-        </div>
-      </section>
-    )
-  }
+export function CredentialInfoSection({ credential }: CredentialInfoSectionProps) {
+  const rotationDue = isRotationDue(credential)
 
   return (
     <section className="border rounded-lg p-5 bg-white">
       <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <h3 className="text-sm font-semibold text-gray-900">Credential 情報</h3>
-          <Link
-            href={`/inventory/credentials/${credential.id}`}
-            className="text-xs text-blue-600 hover:text-blue-800 hover:underline"
-          >
-            詳細を見る →
-          </Link>
-        </div>
+        <h3 className="text-sm font-semibold text-gray-900">Credential 情報</h3>
         {credential.enrichedAt && (
           <span className="text-xs text-gray-400">
             登録: {formatDate(credential.enrichedAt)}
@@ -101,17 +80,7 @@ export function CredentialInfoSection({ credential, onEnrichClick, renderEditabl
         <div>
           <dt className="text-gray-500">用途</dt>
           <dd className="text-gray-900 mt-0.5">
-            {renderEditableField
-              ? renderEditableField('purpose', credential.purpose, '用途')
-              : credential.purpose ?? <span className="text-gray-400">—</span>}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">権限</dt>
-          <dd className="text-gray-900 mt-0.5">
-            {renderEditableField
-              ? renderEditableField('permissions', credential.permissions, '権限')
-              : credential.permissions ?? <span className="text-gray-400">—</span>}
+            {credential.purpose ?? <span className="text-gray-400">—</span>}
           </dd>
         </div>
         <div>
@@ -123,15 +92,28 @@ export function CredentialInfoSection({ credential, onEnrichClick, renderEditabl
         <div>
           <dt className="text-gray-500">オーナーチーム</dt>
           <dd className="text-gray-900 mt-0.5">
-            {renderEditableField
-              ? renderEditableField('ownerTeamName', credential.ownerTeamName, 'オーナーチーム')
-              : credential.ownerTeamName ?? <span className="text-gray-400">—</span>}
+            {credential.ownerTeamName ?? <span className="text-gray-400">—</span>}
           </dd>
         </div>
         {credential.identifierHint && (
           <div>
             <dt className="text-gray-500">識別ヒント</dt>
             <dd className="font-mono text-gray-900 mt-0.5">{credential.identifierHint}</dd>
+          </div>
+        )}
+        {credential.configUrl && isValidConfigUrl(credential.configUrl) && (
+          <div>
+            <dt className="text-gray-500">設定ページ</dt>
+            <dd className="mt-0.5">
+              <a
+                href={credential.configUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-600 hover:text-blue-800 hover:underline text-sm"
+              >
+                外部サービスで開く ↗
+              </a>
+            </dd>
           </div>
         )}
         <div>

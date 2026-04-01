@@ -14,11 +14,12 @@ export type CreateCredentialParams = {
   serviceId: string
   keyTypeId: string
   purpose?: string
-  permissions?: string
+  permissions?: Record<string, unknown> | null
   ownerTeamId?: string
   sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
   rotationPeriodDays?: number
   identifierHint?: string
+  configUrl?: string
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
@@ -30,11 +31,12 @@ export type UpdateCredentialParams = {
     serviceId?: string
     keyTypeId?: string
     purpose?: string
-    permissions?: string
+    permissions?: Record<string, unknown> | null
     ownerTeamId?: string | null
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     rotationPeriodDays?: number
     lastRotatedAt?: Date | null
+    configUrl?: string | null
   }
   actorType: 'user' | 'slack_user'
   actorId: string | null
@@ -80,6 +82,7 @@ export async function createCredential(params: CreateCredentialParams) {
       sensitivityLevel: params.sensitivityLevel ?? 'medium',
       rotationPeriodDays: params.rotationPeriodDays ?? null,
       identifierHint: params.identifierHint ?? null,
+      configUrl: params.configUrl ?? null,
       enrichedBy: params.actorId,
       enrichedAt: now,
       enrichmentSource: 'web',
