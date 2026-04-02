@@ -24,9 +24,6 @@ const mocks = vi.hoisted(() => {
   const integrationsFindFirstMock = vi.fn()
   const transactionMock = vi.fn()
 
-  // shared モック
-  const getGCPConfigMock = vi.fn()
-
   // credentials-db モック
   const readGCPCredentialMock = vi.fn()
 
@@ -50,7 +47,6 @@ const mocks = vi.hoisted(() => {
     txCredentialFindFirstMock,
     integrationsFindFirstMock,
     transactionMock,
-    getGCPConfigMock,
     readGCPCredentialMock,
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
@@ -101,11 +97,6 @@ vi.mock('@googleapis/apikeys', () => ({
       this.scopes = []
     },
   },
-}))
-
-// shared モック
-vi.mock('@seiton/shared', () => ({
-  getGCPConfig: mocks.getGCPConfigMock,
 }))
 
 // credentials-db モック
@@ -275,8 +266,12 @@ describe('scanGCPIntegration', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.readGCPCredentialMock.mockResolvedValue(null)
-    mocks.getGCPConfigMock.mockReturnValue(mockGCPConfig)
+    mocks.readGCPCredentialMock.mockResolvedValue({
+      type: 'gcp',
+      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
+      organizationId: mockGCPConfig.organizationId,
+      projectId: mockGCPConfig.projectId,
+    })
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
   })
 
@@ -375,7 +370,6 @@ describe('scanGCPIntegration', () => {
   it('Google Cloud integration が未設定の場合エラーをスローする', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     mocks.readGCPCredentialMock.mockResolvedValue(null)
-    mocks.getGCPConfigMock.mockReturnValue(null)
 
     await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow('not configured')
   })
@@ -524,7 +518,8 @@ describe('scanGCPIntegration', () => {
   })
 
   it('Organization ID 設定時に複数プロジェクトをスキャンする', async () => {
-    mocks.getGCPConfigMock.mockReturnValue({
+    mocks.readGCPCredentialMock.mockResolvedValue({
+      type: 'gcp',
       organizationId: 'org-123',
       projectId: null,
       serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
@@ -577,7 +572,8 @@ describe('scanGCPIntegration', () => {
   })
 
   it('Organization ID と Project ID 両方設定時に Organization 優先', async () => {
-    mocks.getGCPConfigMock.mockReturnValue({
+    mocks.readGCPCredentialMock.mockResolvedValue({
+      type: 'gcp',
       organizationId: 'org-123',
       projectId: 'test-project',
       serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
@@ -617,7 +613,8 @@ describe('scanGCPIntegration', () => {
   })
 
   it('Organization ID のみ設定時に正常動作する', async () => {
-    mocks.getGCPConfigMock.mockReturnValue({
+    mocks.readGCPCredentialMock.mockResolvedValue({
+      type: 'gcp',
       organizationId: 'org-456',
       projectId: null,
       serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,

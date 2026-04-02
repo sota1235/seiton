@@ -4,7 +4,6 @@ import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, nhiLinks, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
-import { getGitHubConfig } from '@seiton/shared'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredSecret,
@@ -139,14 +138,11 @@ export async function scanGitHubIntegration(
     throw new Error(`Integration ${integrationId} is not a GitHub integration`)
   }
 
-  // DB 優先 → 環境変数フォールバックで credential を取得
   const dbCred = await readGitHubCredential(integrationId, organizationId)
-  const config = dbCred
-    ? { appId: dbCred.appId, privateKey: dbCred.privateKey, installationId: dbCred.installationId, method: dbCred.method }
-    : getGitHubConfig()
-  if (!config) {
-    throw new Error('GitHub integration is not configured')
+  if (!dbCred) {
+    throw new Error('GitHub integration credential is not configured')
   }
+  const config = { appId: dbCred.appId, privateKey: dbCred.privateKey, installationId: dbCred.installationId, method: dbCred.method }
 
   const app = createOctokit({ appId: config.appId, privateKey: config.privateKey })
   const orgName = await fetchOrgName(app, config.installationId)
