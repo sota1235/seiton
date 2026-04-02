@@ -6,6 +6,7 @@ import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
 import type { GitHubAppInfo, GCPIntegrationInfo } from '../page'
+import { CredentialDialog } from './credential-dialog'
 
 type Integration = InferSelectModel<typeof integrations>
 
@@ -13,20 +14,24 @@ export function IntegrationCard({
   integration,
   gitHubAppInfo,
   gcpInfo,
+  hasCredential,
 }: {
   integration: Integration
   gitHubAppInfo?: GitHubAppInfo | null
   gcpInfo?: GCPIntegrationInfo | null
+  hasCredential?: boolean
 }) {
   const router = useRouter()
   const { can } = usePermission()
   const [isDeleting, setIsDeleting] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
+  const [showCredentialDialog, setShowCredentialDialog] = useState(false)
 
   const isGitHub = integration.type === 'github'
   const canScan = can('integration', 'trigger_scan')
   const canDelete = can('integration', 'delete')
+  const canUpdate = can('integration', 'update')
 
   async function handleDisconnect() {
     if (!confirm(`「${integration.displayName}」の接続を切断しますか？`)) return
@@ -63,6 +68,14 @@ export function IntegrationCard({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {canUpdate && (
+            <button
+              onClick={() => setShowCredentialDialog(true)}
+              className="px-3 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            >
+              {hasCredential ? '認証情報を更新' : '認証情報を設定'}
+            </button>
+          )}
           {canScan && (
             <button
               onClick={handleScan}
@@ -82,6 +95,14 @@ export function IntegrationCard({
             </button>
           )}
         </div>
+      </div>
+      {/* Credential 状態表示 */}
+      <div className="flex items-center gap-2 text-xs">
+        {hasCredential ? (
+          <span className="text-green-600">認証情報設定済み</span>
+        ) : (
+          <span className="text-gray-400">認証情報未設定（環境変数を使用）</span>
+        )}
       </div>
       {isGitHub && gitHubAppInfo && (
         <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
@@ -131,6 +152,15 @@ export function IntegrationCard({
       {scanError && (
         <p className="text-xs text-red-600">{scanError}</p>
       )}
+
+      <CredentialDialog
+        open={showCredentialDialog}
+        onClose={() => setShowCredentialDialog(false)}
+        integrationId={integration.id}
+        integrationType={integration.type}
+        hasExistingCredential={hasCredential ?? false}
+        onSaved={() => router.refresh()}
+      />
     </div>
   )
 }

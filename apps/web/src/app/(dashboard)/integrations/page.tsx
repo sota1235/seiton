@@ -5,6 +5,7 @@ import { OrganizationsClient } from '@google-cloud/resource-manager'
 import { db, integrations, syncGitHubIntegration } from '@seiton/db'
 import { getGitHubConfig, getGCPConfig, isGitHubIntegrationConfigured, hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
+import { hasCredential } from '@seiton/credentials-db/reader'
 import { auth } from '@/lib/auth'
 import { IntegrationCard } from './components/integration-card'
 import { ConnectGitHub } from './components/connect-github'
@@ -22,10 +23,7 @@ export type GCPIntegrationInfo = {
   serviceAccountEmail: string | null
 }
 
-async function fetchGitHubAppInfo(): Promise<GitHubAppInfo | null> {
-  const config = getGitHubConfig()
-  if (!config) return null
-
+async function fetchGitHubAppInfo(config: { appId: string; privateKey: string; installationId: number }): Promise<GitHubAppInfo | null> {
   try {
     const app = new App({
       appId: config.appId,
@@ -55,11 +53,25 @@ async function fetchGitHubAppInfo(): Promise<GitHubAppInfo | null> {
   }
 }
 
-async function fetchGCPInfo(): Promise<GCPIntegrationInfo | null> {
+function extractGCPInfoFromConfig(config: Record<string, unknown>): GCPIntegrationInfo | null {
+  const clientEmail = typeof config['clientEmail'] === 'string' ? config['clientEmail'] : null
+  const projectId = typeof config['projectId'] === 'string' ? config['projectId'] : null
+  const gcpOrganizationId = typeof config['gcpOrganizationId'] === 'string' ? config['gcpOrganizationId'] : null
+
+  if (!clientEmail && !projectId && !gcpOrganizationId) return null
+
+  return {
+    organizationId: gcpOrganizationId,
+    organizationDisplayName: null,
+    projectId,
+    serviceAccountEmail: clientEmail,
+  }
+}
+
+async function fetchGCPInfoFromEnv(): Promise<GCPIntegrationInfo | null> {
   const config = getGCPConfig()
   if (!config) return null
 
-  // getGCPConfig のバリデーションを通過しているため JSON パースは安全
   let credentials: Record<string, unknown>
   try {
     credentials = JSON.parse(config.serviceAccountKeyJson) as Record<string, unknown>
@@ -95,11 +107,13 @@ export default async function IntegrationsPage() {
   const session = await auth()
   if (!session?.user?.organizationId) redirect('/login')
 
+  const organizationId = session.user.organizationId
+
   // 環境変数の設定状態をDBに同期
-  await syncGitHubIntegration(session.user.organizationId)
+  await syncGitHubIntegration(organizationId)
 
   const items = await db.query.integrations.findMany({
-    where: eq(integrations.organizationId, session.user.organizationId),
+    where: eq(integrations.organizationId, organizationId),
     orderBy: (t, { desc }) => [desc(t.createdAt)],
   })
 
@@ -109,11 +123,46 @@ export default async function IntegrationsPage() {
   const gitHubConfigured = isGitHubIntegrationConfigured()
   const hasGitHub = items.some((i) => i.type === 'github')
 
-  // GitHub が接続済みの場合は App 情報を取得
-  const gitHubAppInfo = gitHubConfigured ? await fetchGitHubAppInfo() : null
+  // 各 integration の credential 存在チェック & 表示情報取得
+  const integrationData = await Promise.all(
+    items.map(async (item) => {
+      const hasDbCredential = await hasCredential(item.id, organizationId)
+      const config = item.config as Record<string, unknown>
 
-  // Google Cloud の設定情報を取得
-  const gcpInfo = await fetchGCPInfo()
+      let gitHubAppInfo: GitHubAppInfo | null = null
+      let gcpInfo: GCPIntegrationInfo | null = null
+
+      if (item.type === 'github') {
+        // config ベースで App 情報を取得（DB credential 設定済みの場合）
+        const appId = typeof config['appId'] === 'string' ? config['appId'] : null
+        const installationId = typeof config['installationId'] === 'number' ? config['installationId'] : null
+
+        if (appId && installationId) {
+          // DB credential or 環境変数から privateKey を使って GitHub API から詳細取得
+          const envConfig = getGitHubConfig()
+          if (envConfig) {
+            gitHubAppInfo = await fetchGitHubAppInfo(envConfig)
+          }
+        } else if (gitHubConfigured) {
+          const envConfig = getGitHubConfig()
+          if (envConfig) {
+            gitHubAppInfo = await fetchGitHubAppInfo(envConfig)
+          }
+        }
+      }
+
+      if (item.type === 'gcp') {
+        // config ベースで GCP 情報を取得
+        gcpInfo = extractGCPInfoFromConfig(config)
+        // config に情報がない場合は環境変数からフォールバック
+        if (!gcpInfo) {
+          gcpInfo = await fetchGCPInfoFromEnv()
+        }
+      }
+
+      return { item, hasDbCredential, gitHubAppInfo, gcpInfo }
+    }),
+  )
 
   return (
     <div className="p-8 max-w-3xl">
@@ -130,12 +179,13 @@ export default async function IntegrationsPage() {
         {items.length === 0 && !gitHubConfigured && (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
         )}
-        {items.map((item) => (
+        {integrationData.map(({ item, hasDbCredential, gitHubAppInfo, gcpInfo }) => (
           <IntegrationCard
             key={item.id}
             integration={item}
             gitHubAppInfo={item.type === 'github' ? gitHubAppInfo : null}
             gcpInfo={item.type === 'gcp' ? gcpInfo : null}
+            hasCredential={hasDbCredential}
           />
         ))}
       </div>
