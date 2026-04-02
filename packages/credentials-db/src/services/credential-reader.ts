@@ -1,0 +1,52 @@
+import { and, eq } from 'drizzle-orm'
+import { getCredentialsDb } from '../db'
+import { integrationCredentials } from '../schema/index'
+import { getEncryptionProvider } from '../encryption'
+import type { CredentialPayload, GCPCredentialPayload, GitHubCredentialPayload } from '../types'
+
+export async function readCredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<CredentialPayload | null> {
+  const row = await getCredentialsDb().query.integrationCredentials.findFirst({
+    where: and(
+      eq(integrationCredentials.integrationId, integrationId),
+      eq(integrationCredentials.organizationId, organizationId),
+    ),
+  })
+  if (!row) return null
+  const decrypted = await getEncryptionProvider().decrypt(row.encryptedPayload)
+  return JSON.parse(decrypted) as CredentialPayload
+}
+
+export async function readGCPCredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<GCPCredentialPayload | null> {
+  const payload = await readCredential(integrationId, organizationId)
+  if (!payload || payload.type !== 'gcp') return null
+  return payload
+}
+
+export async function readGitHubCredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<GitHubCredentialPayload | null> {
+  const payload = await readCredential(integrationId, organizationId)
+  if (!payload || payload.type !== 'github') return null
+  return payload
+}
+
+export async function hasCredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<boolean> {
+  const row = await getCredentialsDb().query.integrationCredentials.findFirst({
+    columns: { id: true },
+    where: and(
+      eq(integrationCredentials.integrationId, integrationId),
+      eq(integrationCredentials.organizationId, organizationId),
+    ),
+  })
+  return row !== undefined
+}
