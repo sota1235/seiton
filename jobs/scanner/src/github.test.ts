@@ -27,6 +27,9 @@ const mocks = vi.hoisted(() => {
   // shared モック
   const getGitHubConfigMock = vi.fn()
 
+  // credentials-db モック
+  const readGitHubCredentialMock = vi.fn()
+
   // credential-config-service モック
   const resolveServiceKeyTypeMock = vi.fn()
   const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
@@ -46,6 +49,7 @@ const mocks = vi.hoisted(() => {
     integrationsFindFirstMock,
     transactionMock,
     getGitHubConfigMock,
+    readGitHubCredentialMock,
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
   }
@@ -62,6 +66,11 @@ vi.mock('@octokit/app', () => {
 // shared モック
 vi.mock('@seiton/shared', () => ({
   getGitHubConfig: mocks.getGitHubConfigMock,
+}))
+
+// credentials-db モック
+vi.mock('@seiton/credentials-db/reader', () => ({
+  readGitHubCredential: mocks.readGitHubCredentialMock,
 }))
 
 // DB モック
@@ -185,6 +194,7 @@ describe('scanGitHubIntegration', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.readGitHubCredentialMock.mockResolvedValue(null)
     mocks.getGitHubConfigMock.mockReturnValue(mockGitHubConfig)
     mocks.getInstallationOctokit.mockResolvedValue({ request: mocks.request })
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gh', keyTypeId: 'kt-deploy-key' })
@@ -212,6 +222,8 @@ describe('scanGitHubIntegration', () => {
   }
 
   it('GitHub integration が未設定の場合エラーをスローする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.readGitHubCredentialMock.mockResolvedValue(null)
     mocks.getGitHubConfigMock.mockReturnValue(null)
 
     await expect(scanGitHubIntegration('integration-1', 'org-1')).rejects.toThrow('not configured')

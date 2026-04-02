@@ -6,6 +6,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
 import { getGCPConfig } from '@seiton/shared'
+import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredGCPSecret,
   type DiscoveredServiceAccountKey,
@@ -115,11 +116,6 @@ export async function scanGCPIntegration(
   integrationId: string,
   organizationId: string,
 ): Promise<ScanResult> {
-  const config = getGCPConfig()
-  if (!config) {
-    throw new Error('Google Cloud integration is not configured')
-  }
-
   const integration = await db.query.integrations.findFirst({
     where: and(
       eq(integrations.id, integrationId),
@@ -133,6 +129,15 @@ export async function scanGCPIntegration(
 
   if (integration.type !== 'gcp') {
     throw new Error(`Integration ${integrationId} is not a Google Cloud integration`)
+  }
+
+  // DB 優先 → 環境変数フォールバックで credential を取得
+  const dbCred = await readGCPCredential(integrationId, organizationId)
+  const config = dbCred
+    ? { serviceAccountKeyJson: dbCred.serviceAccountKeyJson, organizationId: dbCred.organizationId, projectId: dbCred.projectId }
+    : getGCPConfig()
+  if (!config) {
+    throw new Error('Google Cloud integration is not configured')
   }
 
   const { secretManager, iam, apiKeys, resourceManager } = createGCPClients(config.serviceAccountKeyJson)

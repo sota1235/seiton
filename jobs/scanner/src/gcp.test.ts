@@ -27,6 +27,9 @@ const mocks = vi.hoisted(() => {
   // shared モック
   const getGCPConfigMock = vi.fn()
 
+  // credentials-db モック
+  const readGCPCredentialMock = vi.fn()
+
   // credential-config-service モック
   const resolveServiceKeyTypeMock = vi.fn()
   const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
@@ -48,6 +51,7 @@ const mocks = vi.hoisted(() => {
     integrationsFindFirstMock,
     transactionMock,
     getGCPConfigMock,
+    readGCPCredentialMock,
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
   }
@@ -102,6 +106,11 @@ vi.mock('@googleapis/apikeys', () => ({
 // shared モック
 vi.mock('@seiton/shared', () => ({
   getGCPConfig: mocks.getGCPConfigMock,
+}))
+
+// credentials-db モック
+vi.mock('@seiton/credentials-db/reader', () => ({
+  readGCPCredential: mocks.readGCPCredentialMock,
 }))
 
 // DB モック
@@ -266,6 +275,7 @@ describe('scanGCPIntegration', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.readGCPCredentialMock.mockResolvedValue(null)
     mocks.getGCPConfigMock.mockReturnValue(mockGCPConfig)
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
   })
@@ -363,6 +373,8 @@ describe('scanGCPIntegration', () => {
 
 
   it('Google Cloud integration が未設定の場合エラーをスローする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.readGCPCredentialMock.mockResolvedValue(null)
     mocks.getGCPConfigMock.mockReturnValue(null)
 
     await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow('not configured')

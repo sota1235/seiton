@@ -5,6 +5,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, nhiLinks, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
 import { getGitHubConfig } from '@seiton/shared'
+import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredSecret,
   type DiscoveredDeployKey,
@@ -31,13 +32,7 @@ type ScanResult = {
   deployKeysCreated: number
 }
 
-export function createOctokit() {
-  const config = getGitHubConfig()
-
-  if (!config) {
-    throw new Error('GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY, and GITHUB_APP_INSTALLATION_ID must be set')
-  }
-
+export function createOctokit(config: { appId: string; privateKey: string }) {
   return new App({
     appId: config.appId,
     privateKey: config.privateKey.replace(/\\n/g, '\n'),
@@ -129,11 +124,6 @@ export async function scanGitHubIntegration(
   integrationId: string,
   organizationId: string,
 ): Promise<ScanResult> {
-  const config = getGitHubConfig()
-  if (!config) {
-    throw new Error('GitHub integration is not configured')
-  }
-
   const integration = await db.query.integrations.findFirst({
     where: and(
       eq(integrations.id, integrationId),
@@ -149,7 +139,16 @@ export async function scanGitHubIntegration(
     throw new Error(`Integration ${integrationId} is not a GitHub integration`)
   }
 
-  const app = createOctokit()
+  // DB 優先 → 環境変数フォールバックで credential を取得
+  const dbCred = await readGitHubCredential(integrationId, organizationId)
+  const config = dbCred
+    ? { appId: dbCred.appId, privateKey: dbCred.privateKey, installationId: dbCred.installationId, method: dbCred.method }
+    : getGitHubConfig()
+  if (!config) {
+    throw new Error('GitHub integration is not configured')
+  }
+
+  const app = createOctokit({ appId: config.appId, privateKey: config.privateKey })
   const orgName = await fetchOrgName(app, config.installationId)
 
   // GitHub プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
