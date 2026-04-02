@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
+import { deleteCredential } from '@seiton/credentials-db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
@@ -25,6 +26,9 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   if (!deleted) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
+
+  // credentials DB からも削除
+  await deleteCredential(id)
 
   return new NextResponse(null, { status: 204 })
 })

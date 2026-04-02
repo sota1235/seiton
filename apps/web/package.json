@@ -16,6 +16,7 @@
     "@google-cloud/resource-manager": "^6.2.1",
     "@octokit/app": "^15.1.0",
     "@paralleldrive/cuid2": "^2.2.2",
+    "@seiton/credentials-db": "workspace:*",
     "@seiton/db": "workspace:*",
     "@seiton/scanner": "workspace:*",
     "@seiton/shared": "workspace:*",

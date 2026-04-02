@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   dbDelete: vi.fn(),
   userFindFirst: vi.fn(),
+  deleteCredential: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -23,6 +24,9 @@ vi.mock('@seiton/db', () => ({
 vi.mock('drizzle-orm', () => ({
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
+}))
+vi.mock('@seiton/credentials-db', () => ({
+  deleteCredential: mocks.deleteCredential,
 }))
 
 import { DELETE } from './route'
@@ -43,6 +47,7 @@ describe('DELETE /api/integrations/[id]', () => {
     vi.clearAllMocks()
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
+    mocks.deleteCredential.mockResolvedValue(undefined)
     returning.mockResolvedValue([{ id: 'int-1' }])
     mocks.dbDelete.mockReturnValue({
       where: () => ({ returning }),
