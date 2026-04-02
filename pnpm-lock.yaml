@@ -57,6 +57,9 @@ importers:
       '@paralleldrive/cuid2':
         specifier: ^2.2.2
         version: 2.3.1
+      '@seiton/credentials-db':
+        specifier: workspace:*
+        version: link:../../packages/credentials-db
       '@seiton/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -172,6 +175,9 @@ importers:
       '@paralleldrive/cuid2':
         specifier: ^2.2.2
         version: 2.3.1
+      '@seiton/credentials-db':
+        specifier: workspace:*
+        version: link:../../packages/credentials-db
       '@seiton/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -191,6 +197,31 @@ importers:
       typescript:
         specifier: ^5.0.0
         version: 5.9.3
+
+  packages/credentials-db:
+    dependencies:
+      '@paralleldrive/cuid2':
+        specifier: ^2.2.2
+        version: 2.3.1
+      drizzle-orm:
+        specifier: ^0.36.0
+        version: 0.36.4(@types/react@19.2.14)(postgres@3.4.8)(react@19.2.4)
+      postgres:
+        specifier: ^3.4.0
+        version: 3.4.8
+    devDependencies:
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.33
+      drizzle-kit:
+        specifier: ^0.28.0
+        version: 0.28.1
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.0.0
+        version: 4.0.18(@types/node@20.19.33)(jiti@1.21.7)(tsx@4.21.0)
 
   packages/db:
     dependencies:
