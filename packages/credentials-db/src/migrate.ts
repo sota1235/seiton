@@ -1,3 +1,6 @@
+import { config } from 'dotenv'
+config({ path: '../../.env' })
+
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import { getCredentialsDb } from './db'
 
