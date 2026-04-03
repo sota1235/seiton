@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { getPermissions } from '@seiton/shared'
 import { PermissionProvider } from '@/components/auth/permission-provider'
 import { IntegrationCard } from './integration-card'
-import type { GitHubAppInfo } from '../page'
 
 const adminDecorator = (Story: () => ReactNode) => (
   <PermissionProvider role="admin" permissions={getPermissions('admin')}>
@@ -52,16 +51,10 @@ const baseIntegration = {
   updatedAt: new Date('2026-02-27T10:00:00Z'),
 }
 
-const gitHubAppInfo: GitHubAppInfo = {
-  appName: 'seiton-dev',
-  appSlug: 'seiton-dev',
-  orgName: 'my-org',
-}
-
 export const GitHubActive: Story = {
   args: {
     integration: { ...baseIntegration },
-    gitHubAppInfo,
+    hasCredential: true,
   },
 }
 
@@ -71,7 +64,7 @@ export const GitHubNotScanned: Story = {
       ...baseIntegration,
       lastScannedAt: null,
     },
-    gitHubAppInfo,
+    hasCredential: false,
   },
 }
 
@@ -83,7 +76,6 @@ export const NonGitHub: Story = {
       type: 'aws',
       displayName: 'AWS (production)',
     },
-    gitHubAppInfo: null,
   },
 }
 
@@ -95,7 +87,7 @@ export const ErrorStatus: Story = {
       errorCount: 3,
       lastError: 'Rate limit exceeded',
     },
-    gitHubAppInfo,
+    hasCredential: true,
   },
 }
 
@@ -107,13 +99,13 @@ export const GCPWithOrganization: Story = {
       type: 'gcp',
       displayName: 'Google Cloud (production)',
     },
-    gitHubAppInfo: null,
     gcpInfo: {
       organizationId: '123456789012',
       organizationDisplayName: 'My Company',
       projectId: null,
       serviceAccountEmail: 'seiton-scanner@my-project.iam.gserviceaccount.com',
     },
+    hasCredential: true,
   },
 }
 
@@ -125,13 +117,13 @@ export const GCPWithProject: Story = {
       type: 'gcp',
       displayName: 'Google Cloud (staging)',
     },
-    gitHubAppInfo: null,
     gcpInfo: {
       organizationId: null,
       organizationDisplayName: null,
       projectId: 'my-project-staging',
       serviceAccountEmail: 'seiton-scanner@my-project-staging.iam.gserviceaccount.com',
     },
+    hasCredential: true,
   },
 }
 
@@ -145,8 +137,8 @@ export const Disconnected: Story = {
       displayName: 'Google Cloud (staging)',
       lastScannedAt: null,
     },
-    gitHubAppInfo: null,
     gcpInfo: null,
+    hasCredential: false,
   },
 }
 
@@ -154,7 +146,7 @@ export const MemberView: Story = {
   decorators: [memberDecorator],
   args: {
     integration: { ...baseIntegration },
-    gitHubAppInfo,
+    hasCredential: true,
   },
 }
 
@@ -167,6 +159,5 @@ export const MemberViewNonGitHub: Story = {
       type: 'aws',
       displayName: 'AWS (production)',
     },
-    gitHubAppInfo: null,
   },
 }

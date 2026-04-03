@@ -5,19 +5,17 @@ import { useState } from 'react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
-import type { GitHubAppInfo, GCPIntegrationInfo } from '../page'
+import type { GCPIntegrationInfo } from '../page'
 import { CredentialDialog } from './credential-dialog'
 
 type Integration = InferSelectModel<typeof integrations>
 
 export function IntegrationCard({
   integration,
-  gitHubAppInfo,
   gcpInfo,
   hasCredential,
 }: {
   integration: Integration
-  gitHubAppInfo?: GitHubAppInfo | null
   gcpInfo?: GCPIntegrationInfo | null
   hasCredential?: boolean
 }) {
@@ -28,7 +26,6 @@ export function IntegrationCard({
   const [scanError, setScanError] = useState<string | null>(null)
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
 
-  const isGitHub = integration.type === 'github'
   const canScan = can('integration', 'trigger_scan')
   const canDelete = can('integration', 'delete')
   const canUpdate = can('integration', 'update')
@@ -85,7 +82,7 @@ export function IntegrationCard({
               {isScanning ? 'スキャン中...' : 'スキャン実行'}
             </button>
           )}
-          {canDelete && !isGitHub && (
+          {canDelete && (
             <button
               onClick={handleDisconnect}
               disabled={isDeleting || isScanning}
@@ -101,35 +98,9 @@ export function IntegrationCard({
         {hasCredential ? (
           <span className="text-green-600">認証情報設定済み</span>
         ) : (
-          <span className="text-gray-400">認証情報未設定（環境変数を使用）</span>
+          <span className="text-amber-600">認証情報未設定</span>
         )}
       </div>
-      {isGitHub && gitHubAppInfo && (
-        <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
-          <span>
-            Organization:{' '}
-            <a
-              href={`https://github.com/${gitHubAppInfo.orgName}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-blue-600 hover:underline"
-            >
-              {gitHubAppInfo.orgName}
-            </a>
-          </span>
-          <span>
-            App:{' '}
-            <a
-              href={`https://github.com/apps/${gitHubAppInfo.appSlug}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-blue-600 hover:underline"
-            >
-              {gitHubAppInfo.appName}
-            </a>
-          </span>
-        </div>
-      )}
       {integration.type === 'gcp' && gcpInfo && (
         <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
           {gcpInfo.organizationId && (

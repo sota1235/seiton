@@ -10,7 +10,6 @@ if (!connectionString) {
 const client = postgres(connectionString)
 export const db = drizzle(client, { schema })
 export * from './schema/index'
-export { syncGitHubIntegration } from './sync-github-integration'
 export { createAuditLog } from './audit-log-helper'
 export type { CreateAuditLogParams } from './audit-log-helper'
 export { RESOURCE_TYPES, AUDIT_ACTIONS } from './audit-log-constants'
