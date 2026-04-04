@@ -54,6 +54,10 @@ const baseIntegration = {
 export const GitHubActive: Story = {
   args: {
     integration: { ...baseIntegration },
+    gitHubInfo: {
+      appId: '123456',
+      installationId: '78901234',
+    },
     hasCredential: true,
   },
 }
@@ -104,6 +108,7 @@ export const GCPWithOrganization: Story = {
       organizationDisplayName: 'My Company',
       projectId: null,
       serviceAccountEmail: 'seiton-scanner@my-project.iam.gserviceaccount.com',
+      serviceAccountUniqueId: '101308040572104320377',
     },
     hasCredential: true,
   },
@@ -122,6 +127,7 @@ export const GCPWithProject: Story = {
       organizationDisplayName: null,
       projectId: 'my-project-staging',
       serviceAccountEmail: 'seiton-scanner@my-project-staging.iam.gserviceaccount.com',
+      serviceAccountUniqueId: '101308040572104320377',
     },
     hasCredential: true,
   },

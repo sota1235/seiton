@@ -5,7 +5,7 @@ import { useState } from 'react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
-import type { GCPIntegrationInfo } from '../page'
+import type { GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
 import { CredentialDialog } from './credential-dialog'
 
 type Integration = InferSelectModel<typeof integrations>
@@ -13,10 +13,12 @@ type Integration = InferSelectModel<typeof integrations>
 export function IntegrationCard({
   integration,
   gcpInfo,
+  gitHubInfo,
   hasCredential,
 }: {
   integration: Integration
   gcpInfo?: GCPIntegrationInfo | null
+  gitHubInfo?: GitHubIntegrationInfo | null
   hasCredential?: boolean
 }) {
   const router = useRouter()
@@ -101,6 +103,16 @@ export function IntegrationCard({
           <span className="text-amber-600">認証情報未設定</span>
         )}
       </div>
+      {integration.type === 'github' && gitHubInfo && (
+        <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
+          {gitHubInfo.appId && (
+            <span>App ID: <span className="font-mono">{gitHubInfo.appId}</span></span>
+          )}
+          {gitHubInfo.installationId && (
+            <span>Installation ID: <span className="font-mono">{gitHubInfo.installationId}</span></span>
+          )}
+        </div>
+      )}
       {integration.type === 'gcp' && gcpInfo && (
         <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
           {gcpInfo.organizationId && (
@@ -116,7 +128,21 @@ export function IntegrationCard({
             <span>Project ID: <span className="font-mono">{gcpInfo.projectId}</span></span>
           )}
           {gcpInfo.serviceAccountEmail && (
-            <span>Service Account: <span className="font-mono">{gcpInfo.serviceAccountEmail}</span></span>
+            <span>
+              Service Account:{' '}
+              {gcpInfo.serviceAccountUniqueId && gcpInfo.projectId ? (
+                <a
+                  href={`https://console.cloud.google.com/iam-admin/serviceaccounts/details/${gcpInfo.serviceAccountUniqueId}?project=${gcpInfo.projectId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-blue-600 hover:underline"
+                >
+                  {gcpInfo.serviceAccountEmail}
+                </a>
+              ) : (
+                <span className="font-mono">{gcpInfo.serviceAccountEmail}</span>
+              )}
+            </span>
           )}
         </div>
       )}
