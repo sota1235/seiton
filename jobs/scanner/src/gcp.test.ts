@@ -188,7 +188,7 @@ describe('discoverGCPResources', () => {
         serviceAccounts: {
           list: vi.fn().mockResolvedValueOnce({
             data: {
-              accounts: [{ email: 'sa@proj.iam.gserviceaccount.com', displayName: 'SA' }],
+              accounts: [{ email: 'sa@proj.iam.gserviceaccount.com', displayName: 'SA', uniqueId: '101308040572104320377' }],
               nextPageToken: null,
             },
           }),
@@ -323,7 +323,7 @@ describe('scanGCPIntegration', () => {
     // SA 一覧
     mocks.saListMock.mockResolvedValueOnce({
       data: {
-        accounts: [{ email: saEmail, displayName: 'Test SA' }],
+        accounts: [{ email: saEmail, displayName: 'Test SA', uniqueId: '101308040572104320377' }],
         nextPageToken: null,
       },
     })
@@ -450,10 +450,10 @@ describe('scanGCPIntegration', () => {
     expect(result.credentialsCreated).toBe(1)
     // Credential の INSERT のみ（Location や nhi_links は作成しない）
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
-    // configUrl が SA 一覧ページを指すこと
+    // configUrl が SA 詳細ページを指すこと
     const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
     expect(insertValues).toMatchObject({
-      configUrl: 'https://console.cloud.google.com/iam-admin/serviceaccounts?project=test-project',
+      configUrl: 'https://console.cloud.google.com/iam-admin/serviceaccounts/details/101308040572104320377?project=test-project',
     })
   })
 

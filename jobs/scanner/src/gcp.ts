@@ -92,7 +92,7 @@ export async function discoverGCPResources(
       ])
 
       const keyResults = await Promise.all(
-        serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email)),
+        serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email, sa.uniqueId)),
       )
 
       return { secrets, serviceAccountKeys: keyResults.flat(), apiKeys }
@@ -236,7 +236,9 @@ export async function scanGCPIntegration(
         })
 
         if (!existingCredential) {
-          const configUrl = `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(saKey.projectId)}`
+          const configUrl = saKey.serviceAccountUniqueId
+            ? `https://console.cloud.google.com/iam-admin/serviceaccounts/details/${encodeURIComponent(saKey.serviceAccountUniqueId)}?project=${encodeURIComponent(saKey.projectId)}`
+            : `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(saKey.projectId)}`
           await tx.insert(identityCredentials).values({
             id: createId(),
             organizationId,
