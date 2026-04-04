@@ -43,7 +43,7 @@ const MEMBER_SESSION = { user: { id: 'user-2', organizationId: 'org-1', role: 'm
 
 function makeRequest(url: string): NextRequest {
   const req = new Request(url, { method: 'DELETE' }) as unknown as NextRequest
-  req.nextUrl = new URL(url)
+  Object.defineProperty(req, 'nextUrl', { value: new URL(url), writable: false })
   return req
 }
 
