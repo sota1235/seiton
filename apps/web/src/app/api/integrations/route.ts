@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { db, integrations, autoActivateForIntegration } from '@seiton/db'
 import { storeCredential } from '@seiton/credentials-db'
 import type { CredentialPayload } from '@seiton/credentials-db'
+import { isValidServiceAccountKeyJson } from '@seiton/shared'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 
@@ -55,6 +56,13 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
 
   const { type, displayName, config, credential } = parsed.data
 
+  if (credential?.type === 'gcp' && !isValidServiceAccountKeyJson(credential.serviceAccountKeyJson)) {
+    return NextResponse.json(
+      { error: 'サービスアカウントキー JSON が不正です。有効な JSON で client_email と private_key が含まれている必要があります。' },
+      { status: 400 },
+    )
+  }
+
   // credential から非秘密情報を抽出して config にマージ
   let mergedConfig = config
   if (credential) {
@@ -99,6 +107,7 @@ function extractPublicConfig(credential: CredentialPayload): Record<string, unkn
         const saKey = JSON.parse(credential.serviceAccountKeyJson) as Record<string, unknown>
         return {
           clientEmail: saKey['client_email'] ?? null,
+          clientId: saKey['client_id'] ?? null,
           projectId: credential.projectId ?? saKey['project_id'] ?? null,
           gcpOrganizationId: credential.organizationId ?? null,
         }

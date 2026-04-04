@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
 import { storeCredential, deleteCredential } from '@seiton/credentials-db'
 import { hasCredential } from '@seiton/credentials-db/reader'
+import { isValidServiceAccountKeyJson } from '@seiton/shared'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
@@ -63,6 +64,13 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
   const bodyParsed = credentialSchema.safeParse(await req.json())
   if (!bodyParsed.success) {
     return NextResponse.json({ error: bodyParsed.error.flatten() }, { status: 400 })
+  }
+
+  if (bodyParsed.data.type === 'gcp' && !isValidServiceAccountKeyJson(bodyParsed.data.serviceAccountKeyJson)) {
+    return NextResponse.json(
+      { error: 'サービスアカウントキー JSON が不正です。有効な JSON で client_email と private_key が含まれている必要があります。' },
+      { status: 400 },
+    )
   }
 
   // Integration の所有確認と type 取得

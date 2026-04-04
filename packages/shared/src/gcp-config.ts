@@ -4,7 +4,7 @@ export type GCPConfig = {
   serviceAccountKeyJson: string
 }
 
-function isValidServiceAccountKeyJson(json: string): boolean {
+export function isValidServiceAccountKeyJson(json: string): boolean {
   try {
     const parsed = JSON.parse(json) as Record<string, unknown>
     if (typeof parsed !== 'object' || parsed === null) return false
