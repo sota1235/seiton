@@ -6,16 +6,33 @@ import type { UserRole } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { auth } from '@/lib/auth'
 import { IntegrationCard } from './components/integration-card'
+import { AvailableIntegrationsSection } from './components/available-integrations-section'
+
+export type GitHubIntegrationInfo = {
+  appId: string | null
+  installationId: string | null
+}
 
 export type GCPIntegrationInfo = {
   organizationId: string | null
   organizationDisplayName: string | null
   projectId: string | null
   serviceAccountEmail: string | null
+  serviceAccountUniqueId: string | null
+}
+
+function extractGitHubInfoFromConfig(config: Record<string, unknown>): GitHubIntegrationInfo | null {
+  const appId = typeof config['appId'] === 'string' ? config['appId'] : (typeof config['appId'] === 'number' ? String(config['appId']) : null)
+  const installationId = typeof config['installationId'] === 'string' ? config['installationId'] : (typeof config['installationId'] === 'number' ? String(config['installationId']) : null)
+
+  if (!appId && !installationId) return null
+
+  return { appId, installationId }
 }
 
 function extractGCPInfoFromConfig(config: Record<string, unknown>): GCPIntegrationInfo | null {
   const clientEmail = typeof config['clientEmail'] === 'string' ? config['clientEmail'] : null
+  const clientId = typeof config['clientId'] === 'string' ? config['clientId'] : null
   const projectId = typeof config['projectId'] === 'string' ? config['projectId'] : null
   const gcpOrganizationId = typeof config['gcpOrganizationId'] === 'string' ? config['gcpOrganizationId'] : null
 
@@ -26,6 +43,7 @@ function extractGCPInfoFromConfig(config: Record<string, unknown>): GCPIntegrati
     organizationDisplayName: null,
     projectId,
     serviceAccountEmail: clientEmail,
+    serviceAccountUniqueId: clientId,
   }
 }
 
@@ -50,11 +68,14 @@ export default async function IntegrationsPage() {
       const config = item.config as Record<string, unknown>
 
       let gcpInfo: GCPIntegrationInfo | null = null
+      let gitHubInfo: GitHubIntegrationInfo | null = null
       if (item.type === 'gcp') {
         gcpInfo = extractGCPInfoFromConfig(config)
+      } else if (item.type === 'github') {
+        gitHubInfo = extractGitHubInfoFromConfig(config)
       }
 
-      return { item, hasDbCredential, gcpInfo }
+      return { item, hasDbCredential, gcpInfo, gitHubInfo }
     }),
   )
 
@@ -73,21 +94,18 @@ export default async function IntegrationsPage() {
         {items.length === 0 && (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
         )}
-        {integrationData.map(({ item, hasDbCredential, gcpInfo }) => (
+        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo }) => (
           <IntegrationCard
             key={item.id}
             integration={item}
             gcpInfo={item.type === 'gcp' ? gcpInfo : null}
+            gitHubInfo={item.type === 'github' ? gitHubInfo : null}
             hasCredential={hasDbCredential}
           />
         ))}
       </div>
 
-      {canCreate && (
-        <div className="mt-8">
-          <h3 className="text-sm font-semibold text-gray-700 mb-3">利用可能なインテグレーション</h3>
-        </div>
-      )}
+      {canCreate && <AvailableIntegrationsSection />}
     </div>
   )
 }
