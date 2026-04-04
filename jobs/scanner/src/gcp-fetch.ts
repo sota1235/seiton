@@ -14,6 +14,7 @@ export type DiscoveredGCPSecret = {
 export type DiscoveredServiceAccountKey = {
   keyId: string
   serviceAccountEmail: string
+  serviceAccountUniqueId: string | null
   projectId: string
   rawMetadata: Record<string, unknown>
 }
@@ -60,9 +61,9 @@ export async function fetchSecretManagerSecrets(
 export async function fetchServiceAccounts(
   iamClient: iam_v1.Iam,
   projectId: string,
-): Promise<Array<{ email: string; displayName: string | null }>> {
+): Promise<Array<{ email: string; displayName: string | null; uniqueId: string | null }>> {
   try {
-    const results: Array<{ email: string; displayName: string | null }> = []
+    const results: Array<{ email: string; displayName: string | null; uniqueId: string | null }> = []
     let pageToken: string | null = null
 
     while (true) {
@@ -76,13 +77,14 @@ export async function fetchServiceAccounts(
 
       const response = await iamClient.projects.serviceAccounts.list(params)
 
-      const data = response as { data: { accounts?: Array<{ email?: string | null; displayName?: string | null }>; nextPageToken?: string | null } }
+      const data = response as { data: { accounts?: Array<{ email?: string | null; displayName?: string | null; uniqueId?: string | null }>; nextPageToken?: string | null } }
 
       for (const account of data.data.accounts ?? []) {
         if (account.email) {
           results.push({
             email: account.email,
             displayName: account.displayName ?? null,
+            uniqueId: account.uniqueId ?? null,
           })
         }
       }
@@ -102,6 +104,7 @@ export async function fetchServiceAccountKeys(
   iamClient: iam_v1.Iam,
   projectId: string,
   saEmail: string,
+  saUniqueId: string | null,
 ): Promise<DiscoveredServiceAccountKey[]> {
   try {
     const response = await iamClient.projects.serviceAccounts.keys.list({
@@ -119,6 +122,7 @@ export async function fetchServiceAccountKeys(
       results.push({
         keyId,
         serviceAccountEmail: saEmail,
+        serviceAccountUniqueId: saUniqueId,
         projectId,
         rawMetadata: {
           name: key.name,

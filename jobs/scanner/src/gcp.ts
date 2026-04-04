@@ -5,7 +5,7 @@ import { apikeys as apikeysApi, type apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
-import { getGCPConfig } from '@seiton/shared'
+import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredGCPSecret,
   type DiscoveredServiceAccountKey,
@@ -92,7 +92,7 @@ export async function discoverGCPResources(
       ])
 
       const keyResults = await Promise.all(
-        serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email)),
+        serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email, sa.uniqueId)),
       )
 
       return { secrets, serviceAccountKeys: keyResults.flat(), apiKeys }
@@ -115,11 +115,6 @@ export async function scanGCPIntegration(
   integrationId: string,
   organizationId: string,
 ): Promise<ScanResult> {
-  const config = getGCPConfig()
-  if (!config) {
-    throw new Error('Google Cloud integration is not configured')
-  }
-
   const integration = await db.query.integrations.findFirst({
     where: and(
       eq(integrations.id, integrationId),
@@ -134,6 +129,12 @@ export async function scanGCPIntegration(
   if (integration.type !== 'gcp') {
     throw new Error(`Integration ${integrationId} is not a Google Cloud integration`)
   }
+
+  const dbCred = await readGCPCredential(integrationId, organizationId)
+  if (!dbCred) {
+    throw new Error('Google Cloud integration credential is not configured')
+  }
+  const config = { serviceAccountKeyJson: dbCred.serviceAccountKeyJson, organizationId: dbCred.organizationId, projectId: dbCred.projectId }
 
   const { secretManager, iam, apiKeys, resourceManager } = createGCPClients(config.serviceAccountKeyJson)
 
@@ -235,7 +236,9 @@ export async function scanGCPIntegration(
         })
 
         if (!existingCredential) {
-          const configUrl = `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(saKey.projectId)}`
+          const configUrl = saKey.serviceAccountUniqueId
+            ? `https://console.cloud.google.com/iam-admin/serviceaccounts/details/${encodeURIComponent(saKey.serviceAccountUniqueId)}?project=${encodeURIComponent(saKey.projectId)}`
+            : `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(saKey.projectId)}`
           await tx.insert(identityCredentials).values({
             id: createId(),
             organizationId,

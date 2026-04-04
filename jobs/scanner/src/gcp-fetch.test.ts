@@ -193,7 +193,7 @@ describe('fetchServiceAccountKeys', () => {
       },
     ])
 
-    const result = await fetchServiceAccountKeys(client, 'my-project', 'sa@proj.iam.gserviceaccount.com')
+    const result = await fetchServiceAccountKeys(client, 'my-project', 'sa@proj.iam.gserviceaccount.com', '101308040572104320377')
 
     expect(result).toHaveLength(1)
     expect(result[0]).toMatchObject({
@@ -220,7 +220,7 @@ describe('fetchServiceAccountKeys', () => {
       },
     ])
 
-    const result = await fetchServiceAccountKeys(client, 'p', 'sa@p.iam.gserviceaccount.com')
+    const result = await fetchServiceAccountKeys(client, 'p', 'sa@p.iam.gserviceaccount.com', null)
 
     expect(result).toHaveLength(2)
     expect(result[0]?.keyId).toBe('key-1')
@@ -229,7 +229,7 @@ describe('fetchServiceAccountKeys', () => {
 
   it('キーが存在しない場合は空配列を返す', async () => {
     const client = makeMockIamClient([])
-    const result = await fetchServiceAccountKeys(client, 'p', 'sa@p.iam.gserviceaccount.com')
+    const result = await fetchServiceAccountKeys(client, 'p', 'sa@p.iam.gserviceaccount.com', null)
     expect(result).toEqual([])
   })
 
@@ -244,7 +244,7 @@ describe('fetchServiceAccountKeys', () => {
       },
     } as unknown as iam_v1.Iam
 
-    const result = await fetchServiceAccountKeys(client, 'p', 'sa@p.iam.gserviceaccount.com')
+    const result = await fetchServiceAccountKeys(client, 'p', 'sa@p.iam.gserviceaccount.com', null)
     expect(result).toEqual([])
   })
 })

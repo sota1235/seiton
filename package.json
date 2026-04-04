@@ -12,7 +12,9 @@
     "db:seed": "pnpm --filter @seiton/db run seed",
     "storybook": "pnpm --filter @seiton/web run storybook",
     "storybook:build": "pnpm --filter @seiton/web run storybook:build",
-    "db:erd": "drizzle-erd --in packages/db/src/schema/index.ts --out docs/erd.svg"
+    "db:erd": "drizzle-erd --in packages/db/src/schema/index.ts --out docs/erd.svg",
+    "credentials-db:generate": "pnpm --filter @seiton/credentials-db run generate",
+    "credentials-db:migrate": "pnpm --filter @seiton/credentials-db run migrate"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
