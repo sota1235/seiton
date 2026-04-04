@@ -4,6 +4,7 @@ import { type NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   dbDelete: vi.fn(),
+  dbTransaction: vi.fn(),
   userFindFirst: vi.fn(),
   deleteCredential: vi.fn(),
 }))
@@ -12,6 +13,7 @@ vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
 vi.mock('@seiton/db', () => ({
   db: {
     delete: mocks.dbDelete,
+    transaction: mocks.dbTransaction,
     query: {
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
       users: { findFirst: mocks.userFindFirst },
@@ -20,6 +22,8 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   integrations: {},
+  identityLocations: { integrationId: 'integrationId' },
+  scanLogs: { integrationId: 'integrationId' },
 }))
 vi.mock('drizzle-orm', () => ({
   and: (...args: unknown[]) => args,
@@ -51,6 +55,14 @@ describe('DELETE /api/integrations/[id]', () => {
     returning.mockResolvedValue([{ id: 'int-1' }])
     mocks.dbDelete.mockReturnValue({
       where: () => ({ returning }),
+    })
+    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const txDelete = vi.fn().mockReturnValue({ where: vi.fn() })
+      returning.mockResolvedValue([{ id: 'int-1' }])
+      txDelete.mockReturnValueOnce({ where: vi.fn() }) // identityLocations
+      txDelete.mockReturnValueOnce({ where: vi.fn() }) // scanLogs
+      txDelete.mockReturnValueOnce({ where: () => ({ returning }) }) // integrations
+      return fn({ delete: txDelete })
     })
   })
 
