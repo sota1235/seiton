@@ -1,7 +1,8 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useRef, useEffect, useCallback, useState } from 'react'
+import { X } from 'lucide-react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
@@ -27,15 +28,17 @@ export function IntegrationCard({
   const [isScanning, setIsScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
 
   const canScan = can('integration', 'trigger_scan')
   const canDelete = can('integration', 'delete')
   const canUpdate = can('integration', 'update')
 
-  async function handleDisconnect() {
-    if (!confirm(`「${integration.displayName}」の接続を切断しますか？`)) return
+  async function handleDelete(deleteAssociatedData: boolean) {
+    setShowDeleteDialog(false)
     setIsDeleting(true)
-    await fetch(`/api/integrations/${integration.id}`, { method: 'DELETE' })
+    const params = deleteAssociatedData ? '?deleteAssociatedData=true' : ''
+    await fetch(`/api/integrations/${integration.id}${params}`, { method: 'DELETE' })
     router.refresh()
     setIsDeleting(false)
   }
@@ -86,7 +89,7 @@ export function IntegrationCard({
           )}
           {canDelete && (
             <button
-              onClick={handleDisconnect}
+              onClick={() => setShowDeleteDialog(true)}
               disabled={isDeleting || isScanning}
               className="px-3 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
             >
@@ -158,7 +161,103 @@ export function IntegrationCard({
         hasExistingCredential={hasCredential ?? false}
         onSaved={() => router.refresh()}
       />
+
+      <DeleteIntegrationDialog
+        open={showDeleteDialog}
+        onClose={() => setShowDeleteDialog(false)}
+        integrationName={integration.displayName}
+        onConfirm={handleDelete}
+      />
     </div>
+  )
+}
+
+function DeleteIntegrationDialog({
+  open,
+  onClose,
+  integrationName,
+  onConfirm,
+}: {
+  open: boolean
+  onClose: () => void
+  integrationName: string
+  onConfirm: (deleteAssociatedData: boolean) => void
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [deleteAssociatedData, setDeleteAssociatedData] = useState(false)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (open) {
+      if (!dialog.open) dialog.showModal()
+    } else {
+      if (dialog.open) dialog.close()
+    }
+  }, [open])
+
+  const handleCancel = useCallback(
+    (e: Event) => {
+      e.preventDefault()
+      onClose()
+    },
+    [onClose],
+  )
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    dialog?.addEventListener('cancel', handleCancel)
+    return () => dialog?.removeEventListener('cancel', handleCancel)
+  }, [handleCancel])
+
+  return (
+    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-md p-0">
+      <div className="flex items-center justify-between px-5 py-4 border-b">
+        <h3 className="text-sm font-semibold text-gray-900">インテグレーションの切断</h3>
+        <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="p-5 space-y-4">
+        <p className="text-sm text-gray-700">
+          「{integrationName}」の接続を切断しますか？
+        </p>
+
+        <label className="flex items-start gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={deleteAssociatedData}
+            onChange={(e) => setDeleteAssociatedData(e.target.checked)}
+            className="mt-0.5 rounded border-gray-300"
+          />
+          <span className="text-xs text-gray-600">
+            スキャンで検出された Location / Credential も削除する
+          </span>
+        </label>
+
+        {deleteAssociatedData && (
+          <p className="text-xs text-amber-600">
+            このインテグレーション経由で検出された NHI データがすべて削除されます。この操作は取り消せません。
+          </p>
+        )}
+      </div>
+
+      <div className="flex items-center justify-end gap-2 px-5 py-4 border-t">
+        <button
+          onClick={() => { setDeleteAssociatedData(false); onClose() }}
+          className="px-4 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+        >
+          キャンセル
+        </button>
+        <button
+          onClick={() => { const val = deleteAssociatedData; setDeleteAssociatedData(false); onConfirm(val) }}
+          className="px-4 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
+        >
+          切断する
+        </button>
+      </div>
+    </dialog>
   )
 }
 
