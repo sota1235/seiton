@@ -3,7 +3,7 @@ import { Octokit } from '@octokit/core'
 import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, nhiLinks, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredSecret,
@@ -201,8 +201,7 @@ export async function scanGitHubIntegration(
       }
     }
 
-    // Deploy key 処理: Location (github_repo) + Credential + Link を生成
-    const repoLocationCache = new Map<string, string>() // repoPath -> locationId
+    // Deploy key 処理: Credential を生成
     const ghDeployKeyResolved = await resolveServiceKeyType(organizationId, 'GitHub', 'Deploy Key')
 
     if (!ghDeployKeyResolved) {
@@ -210,50 +209,6 @@ export async function scanGitHubIntegration(
     }
 
     for (const dk of deployKeys) {
-      // 1. github_repo Location を find or create
-      let locationId = repoLocationCache.get(dk.repoPath)
-      if (!locationId) {
-        const repoIdentifier = `github_repo:${dk.repoPath}`
-        seenIdentifiers.push(repoIdentifier)
-
-        const existingLocation = await tx.query.identityLocations.findFirst({
-          where: and(
-            eq(identityLocations.integrationId, integrationId),
-            eq(identityLocations.locationType, 'github_repo'),
-            eq(identityLocations.identifier, repoIdentifier),
-          ),
-        })
-
-        if (existingLocation) {
-          await tx
-            .update(identityLocations)
-            .set({
-              lastSeenAt: new Date(),
-              rawMetadata: { repoName: dk.repoPath },
-              deletedAt: null,
-              updatedAt: new Date(),
-            })
-            .where(eq(identityLocations.id, existingLocation.id))
-          locationId = existingLocation.id
-        } else {
-          locationId = createId()
-          await tx.insert(identityLocations).values({
-            id: locationId,
-            organizationId,
-            integrationId,
-            integrationType: 'github',
-            locationType: 'github_repo',
-            identifier: repoIdentifier,
-            path: dk.repoPath,
-            rawMetadata: { repoName: dk.repoPath },
-            firstDetectedAt: new Date(),
-            lastSeenAt: new Date(),
-          })
-        }
-        repoLocationCache.set(dk.repoPath, locationId)
-      }
-
-      // 2. Credential を find or create（サービスが有効化されている場合のみ）
       if (!ghDeployKeyResolved) continue
 
       const deployKeyId = String(dk.rawMetadata['id'])
@@ -265,15 +220,11 @@ export async function scanGitHubIntegration(
         ),
       })
 
-      let credentialId: string
-      if (existingCredential) {
-        credentialId = existingCredential.id
-      } else {
-        credentialId = createId()
+      if (!existingCredential) {
         const readOnly = dk.rawMetadata['read_only'] === true
         const configUrl = `https://github.com/${dk.repoPath.split('/').map(encodeURIComponent).join('/')}/settings/keys/${encodeURIComponent(deployKeyId)}`
         await tx.insert(identityCredentials).values({
-          id: credentialId,
+          id: createId(),
           organizationId,
           serviceId: ghDeployKeyResolved.serviceId,
           keyTypeId: ghDeployKeyResolved.keyTypeId,
@@ -286,22 +237,6 @@ export async function scanGitHubIntegration(
           enrichedBy: null,
         })
         result.deployKeysCreated++
-      }
-
-      // 3. nhi_links を find or create
-      const existingLink = await tx.query.nhiLinks.findFirst({
-        where: and(
-          eq(nhiLinks.locationId, locationId),
-          eq(nhiLinks.credentialId, credentialId),
-        ),
-      })
-
-      if (!existingLink) {
-        await tx.insert(nhiLinks).values({
-          id: createId(),
-          locationId,
-          credentialId,
-        })
       }
     }
 
