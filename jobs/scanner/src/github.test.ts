@@ -17,9 +17,6 @@ const mocks = vi.hoisted(() => {
   // DB transaction 内部のモック（identityCredentials 用）
   const txCredentialFindFirstMock = vi.fn()
 
-  // DB transaction 内部のモック（nhiLinks 用）
-  const txNhiLinksFindFirstMock = vi.fn()
-
   // DB top-level モック
   const integrationsFindFirstMock = vi.fn()
   const transactionMock = vi.fn()
@@ -42,7 +39,6 @@ const mocks = vi.hoisted(() => {
     txInsertMock,
     txUpdateMock,
     txCredentialFindFirstMock,
-    txNhiLinksFindFirstMock,
     integrationsFindFirstMock,
     transactionMock,
     readGitHubCredentialMock,
@@ -70,7 +66,6 @@ vi.mock('@seiton/db', () => {
     query: {
       identityLocations: { findFirst: mocks.txFindFirstMock },
       identityCredentials: { findFirst: mocks.txCredentialFindFirstMock },
-      nhiLinks: { findFirst: mocks.txNhiLinksFindFirstMock },
     },
     insert: mocks.txInsertMock,
     update: mocks.txUpdateMock,
@@ -89,7 +84,6 @@ vi.mock('@seiton/db', () => {
     integrations: {},
     identityLocations: {},
     identityCredentials: {},
-    nhiLinks: {},
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
   }
@@ -292,7 +286,7 @@ describe('scanGitHubIntegration', () => {
     expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, deployKeysCreated: 0 })
   })
 
-  it('deploy key 検出時に github_repo Location + Credential + Link が作成される', async () => {
+  it('deploy key 検出時に Credential が作成される（Location・Link は作成しない）', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupFetchOrgName()
 
@@ -304,26 +298,21 @@ describe('scanGitHubIntegration', () => {
       .mockResolvedValueOnce({ data: { environments: [] } }) // env secrets
       .mockResolvedValueOnce({ data: [{ id: 42, title: 'CI Key', read_only: true, created_at: '2024-01-01', verified: true }] }) // deploy keys
 
-    // Location findFirst → 存在しない
-    mocks.txFindFirstMock.mockResolvedValue(undefined)
     // Credential findFirst → 存在しない
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
-    // NHI Link findFirst → 存在しない
-    mocks.txNhiLinksFindFirstMock.mockResolvedValue(undefined)
 
     const result = await scanGitHubIntegration('integration-1', 'org-1')
 
     expect(result.deployKeysCreated).toBe(1)
-    // Location (github_repo) + Credential + Link = 3 inserts
-    expect(mocks.txInsertMock).toHaveBeenCalledTimes(3)
-    // Credential の INSERT（2回目の insert）に configUrl が含まれること
-    const credentialValues = mocks.txValuesMock.mock.calls[1]?.[0]
+    // Credential のみ 1 insert
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+    const credentialValues = mocks.txValuesMock.mock.calls[0]?.[0]
     expect(credentialValues).toMatchObject({
       configUrl: 'https://github.com/test-org/repo1/settings/keys/42',
     })
   })
 
-  it('同じ deploy key の2回目のスキャンでは credential/link が重複作成されない', async () => {
+  it('同じ deploy key の2回目のスキャンでは credential が重複作成されない', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupFetchOrgName()
 
@@ -334,22 +323,16 @@ describe('scanGitHubIntegration', () => {
       .mockResolvedValueOnce({ data: { environments: [] } })
       .mockResolvedValueOnce({ data: [{ id: 42, title: 'CI Key', read_only: true, created_at: '2024-01-01', verified: true }] })
 
-    // Location findFirst → 既存
-    mocks.txFindFirstMock.mockResolvedValue({ id: 'loc-existing' })
     // Credential findFirst → 既存
     mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'sub-existing' })
-    // NHI Link findFirst → 既存
-    mocks.txNhiLinksFindFirstMock.mockResolvedValue({ id: 'link-existing' })
 
     const result = await scanGitHubIntegration('integration-1', 'org-1')
 
     expect(result.deployKeysCreated).toBe(0)
-    // Location update のみ、credential/link の insert は無し
-    // txInsertMock は deploy key 処理では呼ばれない
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
   })
 
-  it('複数の deploy key が同じリポジトリに紐づく場合、github_repo Location は1つだけ作成される', async () => {
+  it('複数の deploy key が同じリポジトリに紐づく場合でも、それぞれ Credential が作成される', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupFetchOrgName()
 
@@ -363,17 +346,13 @@ describe('scanGitHubIntegration', () => {
         { id: 43, title: 'CD Key', read_only: false, created_at: '2024-01-02', verified: true },
       ] })
 
-    // Location findFirst → 存在しない（1回目のみ、2回目はキャッシュ済み）
-    mocks.txFindFirstMock.mockResolvedValue(undefined)
     // Credential findFirst → 存在しない
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
-    // NHI Link findFirst → 存在しない
-    mocks.txNhiLinksFindFirstMock.mockResolvedValue(undefined)
 
     const result = await scanGitHubIntegration('integration-1', 'org-1')
 
     expect(result.deployKeysCreated).toBe(2)
-    // Location 1 + Credential 2 + Link 2 = 5 inserts
-    expect(mocks.txInsertMock).toHaveBeenCalledTimes(5)
+    // Credential 2 のみ
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(2)
   })
 })
