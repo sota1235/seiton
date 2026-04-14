@@ -74,27 +74,33 @@ describe('performEnrichment', () => {
     await expect(performEnrichment(baseParams)).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
-  it('既にリンク済みの場合 ALREADY_LINKED エラーを投げる', async () => {
-    mocks.findFirst.mockResolvedValue({
-      id: 'loc-1',
-      identifier: 'ghp_****abcd',
-      nhiLinks: [{ credentialId: 'sub-1' }],
-    })
-
-    await expect(performEnrichment(baseParams)).rejects.toThrow(EnrichmentError)
-    await expect(performEnrichment(baseParams)).rejects.toMatchObject({ code: 'ALREADY_LINKED' })
-  })
-
-  it('Credential を作成し、同一 identifier の未リンク Location をリンクする', async () => {
+  it('既にリンク済みの Location でも新しい Credential を作成できる', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'loc-1',
       identifier: 'ghp_****abcd',
       organizationId: 'org-1',
-      nhiLinks: [],
     })
     mocks.findMany.mockResolvedValue([
-      { id: 'loc-1', identifier: 'ghp_****abcd', nhiLinks: [] },
-      { id: 'loc-2', identifier: 'ghp_****abcd', nhiLinks: [] },
+      { id: 'loc-1', identifier: 'ghp_****abcd' },
+    ])
+
+    const result = await performEnrichment(baseParams)
+
+    expect(result.credential.id).toBe('generated-id')
+    expect(result.linkedLocationCount).toBe(1)
+    // insert: 1 (credential) + 1 (nhiLink)
+    expect(mocks.insert).toHaveBeenCalledTimes(2)
+  })
+
+  it('Credential を作成し、同一 identifier の Location をすべてリンクする', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'loc-1',
+      identifier: 'ghp_****abcd',
+      organizationId: 'org-1',
+    })
+    mocks.findMany.mockResolvedValue([
+      { id: 'loc-1', identifier: 'ghp_****abcd' },
+      { id: 'loc-2', identifier: 'ghp_****abcd' },
     ])
 
     const result = await performEnrichment(baseParams)
@@ -111,10 +117,9 @@ describe('performEnrichment', () => {
       id: 'loc-1',
       identifier: 'ghp_****abcd',
       organizationId: 'org-1',
-      nhiLinks: [],
     })
     mocks.findMany.mockResolvedValue([
-      { id: 'loc-1', identifier: 'ghp_****abcd', nhiLinks: [] },
+      { id: 'loc-1', identifier: 'ghp_****abcd' },
     ])
 
     await performEnrichment(baseParams)
@@ -127,10 +132,9 @@ describe('performEnrichment', () => {
       id: 'loc-1',
       identifier: 'ghp_****abcd',
       organizationId: 'org-1',
-      nhiLinks: [],
     })
     mocks.findMany.mockResolvedValue([
-      { id: 'loc-1', identifier: 'ghp_****abcd', nhiLinks: [] },
+      { id: 'loc-1', identifier: 'ghp_****abcd' },
     ])
 
     await performEnrichment({
@@ -161,10 +165,9 @@ describe('performEnrichment', () => {
       id: 'loc-1',
       identifier: 'ghp_****abcd',
       organizationId: 'org-1',
-      nhiLinks: [],
     })
     mocks.findMany.mockResolvedValue([
-      { id: 'loc-1', identifier: 'ghp_****abcd', nhiLinks: [] },
+      { id: 'loc-1', identifier: 'ghp_****abcd' },
     ])
 
     await performEnrichment({
@@ -183,10 +186,9 @@ describe('performEnrichment', () => {
       id: 'loc-1',
       identifier: 'ghp_****abcd',
       organizationId: 'org-1',
-      nhiLinks: [],
     })
     mocks.findMany.mockResolvedValue([
-      { id: 'loc-1', identifier: 'ghp_****abcd', nhiLinks: [] },
+      { id: 'loc-1', identifier: 'ghp_****abcd' },
     ])
 
     await performEnrichment(baseParams)
@@ -208,10 +210,9 @@ describe('performEnrichment', () => {
       id: 'loc-1',
       identifier: 'ghp_****abcd',
       organizationId: 'org-1',
-      nhiLinks: [],
     })
     mocks.findMany.mockResolvedValue([
-      { id: 'loc-1', identifier: 'ghp_****abcd', nhiLinks: [] },
+      { id: 'loc-1', identifier: 'ghp_****abcd' },
     ])
 
     await performEnrichment({

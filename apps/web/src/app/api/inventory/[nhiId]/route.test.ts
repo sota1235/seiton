@@ -151,20 +151,6 @@ describe('PATCH /api/inventory/:nhiId', () => {
     expect(res.status).toBe(404)
   })
 
-  it('enrichment: 既にリンク済みの場合 400 を返す', async () => {
-    mocks.findFirst.mockResolvedValue({ id: 'loc-1', nhiLinks: [{ credentialId: 'sub-1' }] })
-    mocks.performEnrichment.mockRejectedValue(
-      new mocks.EnrichmentError('この Location は既に Credential に紐付けられています', 'ALREADY_LINKED'),
-    )
-
-    const res = await PATCH(
-      makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
-      mockCtx,
-    )
-
-    expect(res.status).toBe(400)
-  })
-
   it('enrichment: Credential を作成する', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'loc-1',
