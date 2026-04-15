@@ -49,34 +49,20 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       eq(identityLocations.id, locationId),
       eq(identityLocations.organizationId, organizationId),
     ),
-    with: {
-      nhiLinks: true,
-    },
   })
 
   if (!location) {
     throw new EnrichmentError('Location not found', 'NOT_FOUND')
   }
 
-  if (location.nhiLinks.length > 0) {
-    throw new EnrichmentError('この Location は既に Credential に紐付けられています', 'ALREADY_LINKED')
-  }
-
-  // 同一 identifier の未リンク Location を検索
+  // 同一 identifier の Location を検索（既にリンク済みでも新しい Credential への紐付けを許可）
   const sameIdentifierLocations = await db.query.identityLocations.findMany({
     where: and(
       eq(identityLocations.organizationId, organizationId),
       eq(identityLocations.identifier, location.identifier),
       isNull(identityLocations.deletedAt),
     ),
-    with: {
-      nhiLinks: true,
-    },
   })
-
-  const unlinkedLocations = sameIdentifierLocations.filter(
-    (loc) => loc.nhiLinks.length === 0,
-  )
 
   // Credential 作成・リンク・管理者追加をトランザクションで実行
   return db.transaction(async (tx) => {
@@ -103,7 +89,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       })
       .returning()
 
-    for (const loc of unlinkedLocations) {
+    for (const loc of sameIdentifierLocations) {
       await tx.insert(nhiLinks).values({
         id: createId(),
         locationId: loc.id,
@@ -133,7 +119,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       after: {
         serviceId: enrichment.serviceId,
         keyTypeId: enrichment.keyTypeId,
-        linkedLocationCount: unlinkedLocations.length,
+        linkedLocationCount: sameIdentifierLocations.length,
         adminUserIds: adminUserIds ?? [],
       },
     })
@@ -154,7 +140,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
 
     return {
       credential: { id: newCredential!.id, serviceId: newCredential!.serviceId },
-      linkedLocationCount: unlinkedLocations.length,
+      linkedLocationCount: sameIdentifierLocations.length,
     }
   })
 }
@@ -162,7 +148,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
 export class EnrichmentError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED',
+    public readonly code: 'NOT_FOUND',
   ) {
     super(message)
     this.name = 'EnrichmentError'
