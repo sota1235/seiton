@@ -96,8 +96,10 @@ describe('GET /api/inventory/locations', () => {
     const body = await res.json()
     expect(body.items).toHaveLength(2)
     expect(body.items[0].isLinked).toBe(true)
+    expect(body.items[0].linkedCredentialCount).toBe(1)
     expect(body.items[0].credentialName).toBe('Deploy Key')
     expect(body.items[1].isLinked).toBe(false)
+    expect(body.items[1].linkedCredentialCount).toBe(0)
     expect(body.items[1].credentialName).toBe(null)
   })
 

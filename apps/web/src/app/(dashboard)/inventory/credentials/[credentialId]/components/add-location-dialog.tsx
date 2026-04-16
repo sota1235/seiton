@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { Loader2, X, Search } from 'lucide-react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { Loader2, X, Search, Filter } from 'lucide-react'
 
 const INTEGRATION_LABELS: Record<string, string> = {
   github: 'GitHub',
@@ -12,12 +12,13 @@ const INTEGRATION_LABELS: Record<string, string> = {
 
 type Tab = 'existing' | 'manual'
 
-type UnlinkedLocation = {
+type LocationItem = {
   id: string
   identifier: string
   integrationType: string
   path: string
   lastSeenAt: string
+  linkedCredentialCount: number
 }
 
 export type AddLocationDialogProps = {
@@ -33,9 +34,10 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   // Existing tab state
-  const [locations, setLocations] = useState<UnlinkedLocation[]>([])
+  const [locations, setLocations] = useState<LocationItem[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [loadingLocations, setLoadingLocations] = useState(true)
+  const [showUnlinkedOnly, setShowUnlinkedOnly] = useState(false)
 
   // Manual tab state
   const [identifier, setIdentifier] = useState('')
@@ -70,10 +72,10 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     return () => dialog.removeEventListener('cancel', handleCancel)
   }, [handleCancel])
 
-  const fetchUnlinkedLocations = useCallback(async (search: string, showLoading = true) => {
+  const fetchLocations = useCallback(async (search: string, showLoading = true) => {
     if (showLoading) setLoadingLocations(true)
     try {
-      const params = new URLSearchParams({ linkStatus: 'unlinked' })
+      const params = new URLSearchParams()
       if (search) params.set('search', search)
       const res = await fetch(`/api/inventory/locations?${params}`)
       if (res.ok) {
@@ -87,15 +89,20 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     }
   }, [])
 
+  const filteredLocations = useMemo(() => {
+    if (!showUnlinkedOnly) return locations
+    return locations.filter((loc) => loc.linkedCredentialCount === 0)
+  }, [locations, showUnlinkedOnly])
+
   // ダイアログが開いたときのみフェッチ（タブ切替時は再フェッチしない）
   useEffect(() => {
     if (open) {
       isInitialLoad.current = true
-      fetchUnlinkedLocations(searchQuery)
+      fetchLocations(searchQuery)
     }
     // searchQuery の変更はデバウンスで処理するため依存に含めない
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, fetchUnlinkedLocations])
+  }, [open, fetchLocations])
 
   // searchQuery の変更はデバウンスして fetch（初回ロードはスキップ）
   useEffect(() => {
@@ -107,18 +114,19 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
 
     if (debounceTimer.current) clearTimeout(debounceTimer.current)
     debounceTimer.current = setTimeout(() => {
-      fetchUnlinkedLocations(searchQuery, false)
+      fetchLocations(searchQuery, false)
     }, 300)
 
     return () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current)
     }
-  }, [searchQuery, open, tab, fetchUnlinkedLocations])
+  }, [searchQuery, open, tab, fetchLocations])
 
   function resetState() {
     setTab('existing')
     setSearchQuery('')
     setLocations([])
+    setShowUnlinkedOnly(false)
     setIdentifier('')
     setIntegrationType('github')
     setNote('')
@@ -218,18 +226,33 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
             />
           </div>
 
+          <div className="mb-3">
+            <button
+              type="button"
+              onClick={() => setShowUnlinkedOnly((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                showUnlinkedOnly
+                  ? 'bg-gray-900 text-white border-gray-900'
+                  : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+              }`}
+            >
+              <Filter className="w-3 h-3" />
+              未紐付けのみ
+            </button>
+          </div>
+
           <div className="max-h-64 overflow-y-auto space-y-1">
             {loadingLocations ? (
               <div className="flex items-center justify-center py-8 text-gray-400">
                 <Loader2 className="w-4 h-4 animate-spin mr-2" />
                 <span className="text-sm">読み込み中...</span>
               </div>
-            ) : locations.length === 0 ? (
+            ) : filteredLocations.length === 0 ? (
               <p className="text-sm text-gray-500 py-4 text-center">
-                未リンクの Location がありません。
+                {showUnlinkedOnly ? '未紐付けの Location がありません。' : '該当する Location がありません。'}
               </p>
             ) : (
-              locations.map((loc) => (
+              filteredLocations.map((loc) => (
                 <button
                   key={loc.id}
                   onClick={() => handleLinkExisting(loc.id)}
@@ -241,6 +264,11 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
                       {INTEGRATION_LABELS[loc.integrationType] ?? loc.integrationType}
                     </span>
                     <span className="text-sm text-gray-900">{loc.identifier}</span>
+                    {loc.linkedCredentialCount > 0 && (
+                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-600">
+                        {loc.linkedCredentialCount}件 紐付け済み
+                      </span>
+                    )}
                   </div>
                   {loc.path && (
                     <span className="text-xs text-gray-400 font-mono truncate block mt-0.5">

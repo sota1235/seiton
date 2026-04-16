@@ -62,7 +62,8 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
 
   const items = locations
     .map((loc) => {
-      const isLinked = loc.nhiLinks.length > 0
+      const linkedCredentialCount = loc.nhiLinks.length
+      const isLinked = linkedCredentialCount > 0
 
       return {
         id: loc.id,
@@ -72,6 +73,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
         path: loc.path,
         integrationName: loc.integration?.displayName ?? null,
         isLinked,
+        linkedCredentialCount,
         credentialName: isLinked ? loc.nhiLinks[0]?.credential?.service?.name ?? null : null,
         lastSeenAt: loc.lastSeenAt,
         firstDetectedAt: loc.firstDetectedAt,
