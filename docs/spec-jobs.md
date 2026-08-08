@@ -144,18 +144,19 @@ Cloud Scheduler トリガー時は、**ポリシー評価とは独立して** �
 
 ### 4.1 概要
 
-Drizzle ORM のマイグレーションを実行する。デプロイパイプラインでアプリケーションの更新前に実行する。
+`@seiton/db`・`@seiton/credentials-db` 両方の Drizzle ORM マイグレーションを実行する。デプロイパイプラインでアプリケーションの更新前に実行する。実装は `jobs/migration`（`drizzle-orm/postgres-js/migrator` の `migrate()` を直接呼び出す方式。`packages/credentials-db/src/migrate.ts` と同じパターン）。
 
 ### 4.2 実行コマンド
 
 ```bash
-pnpm drizzle-kit migrate
+# jobs/migration/src/index.ts が @seiton/db → @seiton/credentials-db の順に migrate() を実行する
+node --import tsx/esm src/index.ts
 ```
 
 ### 4.3 実行タイミング
 
-CI/CD パイプラインの中で、Cloud Run へのデプロイ後に実行する。
+CI/CD パイプラインの中で、Cloud Run へのデプロイ**前**に実行する。新しいコードが古いスキーマに当たる時間を作らないようにするため。
 
 ```
-Deploy to Cloud Run → Run migration-job → (完了を待機) → ヘルスチェック
+Run migration-job → (完了を待機) → Deploy to Cloud Run → ヘルスチェック
 ```

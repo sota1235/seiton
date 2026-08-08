@@ -23,7 +23,8 @@
 | **Phase 7** | Google Cloud / AWS スキャン | Google Cloud・AWS の Secret が自動スキャンされる |
 | **Phase 8** | ポリシー管理画面 | カスタムポリシーを UI で作成でき、リスク評価に反映される |
 | **Phase 9** | ローテーション監視 | 期限切れキーの Inbox アイテムが自動生成される |
-| **Phase 10** | CI/CD・クラウドデプロイ | Cloud Run 上で本番相当の環境が動作する |
+| **Phase 10-A** | 手動 staging デプロイ基盤 | 任意ブランチを `workflow_dispatch` で共有 staging 環境（Cloud Run）にデプロイできる |
+| **Phase 10-B** | 本番運用・自動デプロイ・Jobs・Scheduler・slack-app | Cloud Run 上で本番相当の環境が動作する |
 
 ---
 
@@ -414,42 +415,71 @@ NHI ごとにローテーション期限を設定でき、期限切れ・近接�
 
 ---
 
-## Phase 10: CI/CD・クラウドデプロイ
+## Phase 10-A: 手動 staging デプロイ基盤
 
 ### 目的
-Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロイできる。
+任意のブランチのコードを、単一の共有 staging 環境（Cloud Run）に手動デプロイできる。PRごとの環境隔離は行わない（OAuth リダイレクトURI事前登録制・Slack Webhook URL固定制・DB分離のコストが大きいため）。対象は `apps/web` のみ。
 
 ### タスク
 
-#### Google Cloud セットアップ
-- [ ] Google Cloud プロジェクトを作成
-- [ ] 必要な API を有効化（Cloud Run / Cloud SQL / Pub/Sub / Secret Manager / Artifact Registry）
-- [ ] Cloud SQL for PostgreSQL 16 インスタンスを作成
+#### terraform（`sota1235_terraform` リポジトリ、`terraform/google/seiton-staging/`）
+- [x] GCPプロジェクト定義（`seiton-staging`）
+- [x] 必要な API 有効化（Cloud Run / Cloud SQL / Secret Manager / Artifact Registry / IAM）
+- [x] Cloud SQL for PostgreSQL 16 インスタンス・DB（`seiton_staging` / `seiton_credentials_staging`）・ユーザー定義
+- [x] Artifact Registry リポジトリ定義
+- [x] Secret Manager シークレットの器を定義（値は未投入）
+- [x] Cloud Run サービス（`seiton-web-staging`）・Cloud Run Job（`seiton-migration-staging`）定義
+- [x] サービスアカウント3種・Workload Identity連携（GitHub Actions OIDC）定義
+- [x] `terraform apply` の実行（`db-f1-micro` tier 用の `edition = "ENTERPRISE"` 指定、Cloud Run の `deletion_protection = false`、`google_sql_user` のパスワードを `random_password` で生成する修正を経て成功。`terraform plan` で差分なしを確認済み）
+
+#### 手動セットアップ（apply後）
+- [x] Secret Manager への値投入（`DATABASE_URL` / `CREDENTIALS_DB_URL` / `AUTH_SECRET` / `AUTH_URL` / `CREDENTIAL_ENCRYPTION_KEY` / `INTERNAL_API_SECRET` は実値、`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` はプレースホルダーを投入済み。OAuth値は下記の本物のクライアント発行後に差し替えが必要）
+- [ ] Google OAuth staging専用クライアントの発行・リダイレクトURI登録（`https://seiton-web-staging-119817945198.asia-northeast1.run.app/api/auth/callback/google`）→ 発行後 `seiton-web-google-client-id` / `seiton-web-google-client-secret` を本物の値に差し替え
+- [x] Cloud SQL アプリ用ユーザーのパスワード設定（`random_password` でterraform管理。`terraform output -raw seiton_app_db_password` で参照可能）
+- [x] GitHub repository variables 設定（`GCP_PROJECT_ID` / `GCP_WORKLOAD_IDENTITY_PROVIDER` / `GCP_DEPLOY_SA_EMAIL`、`gh variable set` で設定済み）
+
+#### seiton リポジトリ側
+- [x] `apps/web/src/app/api/health/route.ts`（Cloud Run ヘルスチェック用）
+- [x] `jobs/migration`（`@seiton/db` + `@seiton/credentials-db` のマイグレーションを実行する Cloud Run Job 実装）
+- [x] `.github/workflows/deploy-staging.yml`（`workflow_dispatch` による任意ブランチの手動デプロイ）
+- [ ] 実際のデプロイ実行・動作確認（Google ログイン → DB書き込みまで一連の動作）
+
+### ✅ フェーズ完了の確認
+- `workflow_dispatch` で任意のブランチを指定して staging にデプロイできる
+- staging の Cloud Run URL で Google ログインができ、DBへの読み書きが行える
+- 別ブランチを再デプロイすると、同一の Cloud Run サービスが上書きされる
+
+---
+
+## Phase 10-B: 本番運用・自動デプロイ・Jobs・Scheduler・slack-app（将来）
+
+### 目的
+Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロイできる。Phase 10-A の staging 基盤を土台に、production 環境（`terraform/google/seiton-production/` としてプロジェクトレベルで分離）と slack-app・非同期 Jobs を追加する。
+
+### タスク
+
+#### production 環境
+- [ ] `terraform/google/seiton-production/` を新設（staging と同じ構成をプロジェクトレベルで分離）
+- [ ] production 用 Secret Manager 値の投入・OAuth クライアントの発行
+
+#### Cloud Run デプロイ拡張
+- [ ] `apps/slack-app` の Dockerfile 作成・Cloud Run サービスを作成
+- [ ] Cloud Run サービス間認証の設定（slack-app → web、Google-signed ID Token）
+
+#### Pub/Sub・Cloud Run Jobs
 - [ ] Pub/Sub トピック・サブスクリプションを作成
-- [ ] サービスアカウントを作成し適切な権限を付与（web / slack-app / jobs それぞれ）
-- [ ] Secret Manager にシークレットを登録
-
-#### Cloud Run デプロイ
-- [ ] `apps/web` の Cloud Run サービスを作成
-- [ ] `apps/slack-app` の Cloud Run サービスを作成
-- [ ] Cloud SQL Auth Proxy の設定（サービスアカウントに `Cloud SQL Client` 権限）
-- [ ] Cloud Run サービス間認証の設定（slack-app → web）
-
-#### Cloud Run Jobs
 - [ ] scanner-job の Cloud Run Job を作成
 - [ ] risk-assessment-job の Cloud Run Job を作成
-- [ ] migration-job の Cloud Run Job を作成
 - [ ] Cloud Scheduler のスケジュールを設定
   - scanner-job: 毎日 2:00 JST
   - risk-assessment-job（定期バッチ）: 毎日 3:00 JST
 
 #### GitHub Actions
-- [ ] `apps/web` の build / push / deploy ワークフローを作成
+- [ ] `main` への push / タグ push での自動デプロイワークフロー（staging / production）
 - [ ] `apps/slack-app` の build / push / deploy ワークフローを作成
-- [ ] `jobs/` の build / push ワークフローを作成
-- [ ] migration-job の実行ステップを deploy ワークフローに組み込む
+- [ ] `jobs/scanner` `jobs/risk-assessment` の build / push ワークフローを作成
 - [ ] 変更差分検知（変更のあったアプリのみビルド）を設定
-- [ ] staging（main ブランチ）と production（`v*.*.*` タグ）の環境を設定
+- [ ] PRコメント（`/deploy-staging`）による staging デプロイトリガー（オプション）
 
 ### ✅ フェーズ完了の確認
 - `main` への push で staging 環境に自動デプロイされる
@@ -483,6 +513,13 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
   - `PATCH /api/users/:userId` エンドポイントを追加（ロール変更 API）
   - `packages/db/src/services/user-service.ts` にユーザーサービス層を追加
   - サイドナビに Teams / Users リンクを追加
+- Phase 10-A: 任意ブランチを共有 staging 環境（Cloud Run）に手動デプロイする仕組み
+  - `sota1235_terraform` リポジトリに `terraform/google/seiton-staging/` を新規作成し `terraform apply` 済み（GCPプロジェクト・Cloud Run・Cloud SQL・Artifact Registry・Secret Manager・Workload Identity 一式）
+  - Secret Manager に実値投入済み（`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` はプレースホルダー、本物のOAuthクライアント発行後に差し替えが必要）
+  - Cloud Run サービス自体は現時点でダミーイメージ（`gcr.io/cloudrun/hello`）のままのため `Ready` にはならない。`deploy-staging.yml` で実イメージをデプロイすれば解消する見込み
+  - `apps/web/src/app/api/health/route.ts`（Cloud Run ヘルスチェック用）
+  - `jobs/migration`（`@seiton/db` + `@seiton/credentials-db` のマイグレーションを実行する Cloud Run Job）
+  - `.github/workflows/deploy-staging.yml`（`workflow_dispatch` による任意ブランチの手動デプロイ）
 
 ### オープン PR
 - PR #60 `worktree-authz`: 認可基盤（RBAC）とユーザーロール管理機能
@@ -506,5 +543,9 @@ Phase 6（Slack リスク通知）に着手する：
 - DM 送信は Web 側（`@slack/web-api`）で行い、slack-app はインタラクションのみ処理する
 - Internal API 認証は開発環境で Bearer トークン（`INTERNAL_API_SECRET`）、本番は Google-signed ID Token（Phase 10 で対応）
 - `enrichment-completed` Pub/Sub 発行は Phase 6 で対応
+- staging インフラ（`terraform/google/seiton-staging/`）は `terraform apply` 済み・Secret Manager にも値投入済み。残タスクは Google OAuth staging用クライアントの発行（プレースホルダーからの差し替え）と GitHub repository variables 設定
+- `google_sql_database_instance` は `db-f1-micro` のような shared-core tier を使う場合 `settings.edition = "ENTERPRISE"` を明示すること（新規プロジェクトのデフォルト `ENTERPRISE_PLUS` では非対応でエラーになる）
+- `google_cloud_run_v2_service` / `google_cloud_run_v2_job` は `deletion_protection` がデフォルト `true`。tainted 状態からの置き換えでは「先にdeletion_protection=falseへ更新」が必要になるため、`terraform untaint` してから設定変更を適用するとよい
+- `google_sql_user`（PostgreSQL）はパスワード必須で作成される。tfstateに平文が残るのは許容し `random_password` で生成すること
 - 認可モデルは `packages/shared/src/authorization.ts` に一元定義。新しいリソースやアクションを追加する場合はここを更新すること
 - ユーザーのロール情報は Auth.js セッション（`session.user.role`）に含まれ、`next-auth.d.ts` で型拡張済み

@@ -121,7 +121,11 @@
 | GitHub App Private Key | scanner-job / web |
 | Slack Bot Token / Signing Secret | slack-app |
 | AWS Access Key（スキャン用） | scanner-job |
-| Database 接続文字列 | web・slack-app・Jobs |
+| Database 接続文字列（`DATABASE_URL` / `CREDENTIALS_DB_URL`） | web・slack-app・Jobs |
+| `AUTH_SECRET` / `AUTH_URL` | web |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | web |
+| `CREDENTIAL_ENCRYPTION_KEY` | web・Jobs |
+| `INTERNAL_API_SECRET` | web・slack-app |
 
 ---
 
@@ -207,6 +211,14 @@ push to main
 
 - 環境: `staging`（main ブランチ）、`production`（タグ `v*.*.*`）の2環境
 - 変更検知: pnpm workspace の変更差分を検知し、変更のあったアプリのみビルド・デプロイ
+
+### 任意ブランチの手動 staging デプロイ
+
+上記の `push to main` トリガーとは別に、`.github/workflows/deploy-staging.yml`（`workflow_dispatch`）で**任意のブランチを staging 環境に手動デプロイ**できる。レビュー目的で PR ブランチの内容を素早く確認するための仕組みで、対象は `apps/web` のみ（DBマイグレーションは `jobs/migration` を Cloud Run Job として実行）。
+
+- staging は**単一の共有環境**であり、ブランチごとに隔離された環境は作らない。デプロイすると既存の内容を上書きする
+- 単一環境を採用した理由: PRごとに環境を隔離すると、Google OAuth のリダイレクトURI事前登録制や Slack App の Webhook URL 固定制への対応、DB分離のコストが大きいため。staging URL が固定であれば OAuth/Slack の設定は一度きりで済む
+- 実行順序は `migration → deploy(web) → ヘルスチェック` とし、新しいコードが古いスキーマに当たる時間を作らないようにする
 
 ---
 
