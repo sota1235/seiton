@@ -2,3 +2,10 @@ packages:
   - 'apps/*'
   - 'packages/*'
   - 'jobs/*'
+
+# undici-types@6.21.0 は @types/node の依存先。provenance欠落はundiciメンテナー自身が認めた
+# CI公開ツールの一時的な不具合が原因（悪意あるものではない、6.23.0で修正済み・Issueもクローズ済み）
+# https://github.com/nodejs/undici/issues/4666
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  - undici-types@6.21.0
