@@ -1,5 +1,8 @@
 FROM node:24-alpine AS base
-RUN corepack enable pnpm
+# バージョン未指定だとcorepackが最新版（現時点でpnpm 11系）を取得し、
+# 未承認のbuild scriptsがある場合にinstallが失敗する（10系では警告のみ）。
+# 他のDockerfile・CIと挙動を揃えるためバージョンを固定する
+RUN corepack enable pnpm && corepack prepare pnpm@10.34.5 --activate
 
 FROM base AS deps
 WORKDIR /app
