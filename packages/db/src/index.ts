@@ -7,7 +7,11 @@ if (!connectionString) {
   throw new Error('DATABASE_URL is not set')
 }
 
-const client = postgres(connectionString)
+// Cloud SQL の Unix ソケット接続時に使用。postgres パッケージは接続文字列内の
+// unix socket パス（例: /cloudsql/project:region:instance）を正しく解釈できないため、
+// host オプションとして別途渡す必要がある
+const socketPath = process.env['INSTANCE_UNIX_SOCKET']
+const client = postgres(connectionString, socketPath ? { host: socketPath } : {})
 export const db = drizzle(client, { schema })
 export * from './schema/index'
 export { createAuditLog } from './audit-log-helper'
