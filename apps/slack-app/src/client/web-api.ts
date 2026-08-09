@@ -1,3 +1,5 @@
+import type { ManualPermissions } from '@seiton/shared'
+
 export type LocationDetail = {
   location: {
     id: string
@@ -28,7 +30,8 @@ export type EnrichmentRequest = {
     serviceId: string
     keyTypeId: string
     purpose?: string
-    permissions?: string
+    /** permissions は jsonb。API 側の permissionsSchema と形を揃える必要がある */
+    permissions?: ManualPermissions
     ownerTeamId?: string
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     rotationPeriodDays?: number

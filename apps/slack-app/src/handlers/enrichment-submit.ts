@@ -1,4 +1,5 @@
 import type { App } from '@slack/bolt'
+import { toManualPermissions, type ManualPermissions } from '@seiton/shared'
 import type { WebApiClient } from '../client/web-api'
 
 export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
@@ -15,7 +16,8 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
     const serviceId = values['service']?.['service_select']?.selected_option?.value ?? ''
     const keyTypeId = values['key_type']?.['key_type_select']?.selected_option?.value ?? ''
     const purpose = values['purpose']?.['purpose_input']?.value ?? undefined
-    const permissions = values['permissions']?.['permissions_input']?.value ?? undefined
+    // 権限欄は 1 行の自由入力だが、API / DB が受け取るのは jsonb オブジェクト
+    const permissions = toManualPermissions(values['permissions']?.['permissions_input']?.value)
     const ownerTeamId = values['owner_team']?.['owner_team_select']?.selected_option?.value ?? undefined
     const sensitivityLevel = values['sensitivity']?.['sensitivity_select']?.selected_option?.value as
       | 'critical' | 'high' | 'medium' | 'low'
@@ -27,7 +29,7 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
       serviceId: string
       keyTypeId: string
       purpose?: string
-      permissions?: string
+      permissions?: ManualPermissions
       ownerTeamId?: string
       sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
     } = { serviceId, keyTypeId }

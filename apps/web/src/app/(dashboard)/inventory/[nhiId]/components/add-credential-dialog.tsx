@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Loader2, X, Search } from 'lucide-react'
+import { toManualPermissions } from '@seiton/shared'
 import { EnrichmentForm } from './enrichment-form'
 import type { EnrichmentFormData } from './enrichment-form'
 
@@ -163,7 +164,9 @@ export function AddCredentialDialog({
         keyTypeId: formData.keyTypeId,
       }
       if (formData.purpose) body.purpose = formData.purpose
-      if (formData.permissions) body.permissions = formData.permissions
+      // 権限欄は自由入力だが、API は permissions jsonb オブジェクトを受け取る
+      const permissions = toManualPermissions(formData.permissions)
+      if (permissions) body.permissions = permissions
       if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
       if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)

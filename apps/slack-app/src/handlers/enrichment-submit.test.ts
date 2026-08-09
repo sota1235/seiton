@@ -75,4 +75,64 @@ describe('enrichment_submit handler', () => {
       }),
     )
   })
+
+  it('権限欄の入力を { source: manual, freeText } に変換して送る', async () => {
+    const ack = vi.fn().mockResolvedValue(undefined)
+
+    await handler({
+      ack,
+      view: {
+        private_metadata: JSON.stringify({
+          locationId: 'loc-1',
+          inboxItemId: 'inbox-1',
+          organizationId: 'org-1',
+        }),
+        state: {
+          values: {
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
+            permissions: { permissions_input: { value: 'repo, write:packages' } },
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(mocks.submitEnrichment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        credential: expect.objectContaining({
+          permissions: { source: 'manual', freeText: 'repo, write:packages' },
+        }),
+      }),
+      'org-1',
+    )
+  })
+
+  it('権限欄が空の場合は permissions を送らない', async () => {
+    const ack = vi.fn().mockResolvedValue(undefined)
+
+    await handler({
+      ack,
+      view: {
+        private_metadata: JSON.stringify({
+          locationId: 'loc-1',
+          inboxItemId: 'inbox-1',
+          organizationId: 'org-1',
+        }),
+        state: {
+          values: {
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
+            permissions: { permissions_input: { value: '   ' } },
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    const arg = mocks.submitEnrichment.mock.calls[0]?.[0]
+    expect(arg.credential).not.toHaveProperty('permissions')
+  })
 })
