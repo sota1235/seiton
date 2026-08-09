@@ -434,7 +434,7 @@ NHI ごとにローテーション期限を設定でき、期限切れ・近接�
 
 #### 手動セットアップ（apply後）
 - [x] Secret Manager への値投入（`DATABASE_URL` / `CREDENTIALS_DB_URL` / `AUTH_SECRET` / `AUTH_URL` / `CREDENTIAL_ENCRYPTION_KEY` / `INTERNAL_API_SECRET` は実値、`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` はプレースホルダーを投入済み。OAuth値は下記の本物のクライアント発行後に差し替えが必要）
-- [ ] Google OAuth staging専用クライアントの発行・リダイレクトURI登録（`https://seiton-web-staging-119817945198.asia-northeast1.run.app/api/auth/callback/google`）→ 発行後 `seiton-web-google-client-id` / `seiton-web-google-client-secret` を本物の値に差し替え
+- [x] Google OAuth staging専用クライアントの発行・リダイレクトURI登録（`https://seiton-web-staging-119817945198.asia-northeast1.run.app/api/auth/callback/google`）。`seiton-web-google-client-id` / `seiton-web-google-client-secret` を本物の値に差し替え済み
 - [x] Cloud SQL アプリ用ユーザーのパスワード設定（`random_password` でterraform管理。`terraform output -raw seiton_app_db_password` で参照可能）
 - [x] GitHub repository variables 設定（`GCP_PROJECT_ID` / `GCP_WORKLOAD_IDENTITY_PROVIDER` / `GCP_DEPLOY_SA_EMAIL`、`gh variable set` で設定済み）
 
@@ -442,7 +442,8 @@ NHI ごとにローテーション期限を設定でき、期限切れ・近接�
 - [x] `apps/web/src/app/api/health/route.ts`（Cloud Run ヘルスチェック用）
 - [x] `jobs/migration`（`@seiton/db` + `@seiton/credentials-db` のマイグレーションを実行する Cloud Run Job 実装）
 - [x] `.github/workflows/deploy-staging.yml`（`workflow_dispatch` による任意ブランチの手動デプロイ）
-- [ ] 実際のデプロイ実行・動作確認（Google ログイン → DB書き込みまで一連の動作）
+- [x] 実際のデプロイ実行（`workflow_dispatch` で `main` をデプロイ。Build → Push → migration job → Cloud Run deploy → ヘルスチェックまで全ステップ成功。`/api/health` `/login` ともに200を確認済み）
+- [ ] ブラウザでの実動作確認（Google ログイン → DB書き込みまで一連の動作。人間による手動確認が必要）
 
 ### ✅ フェーズ完了の確認
 - `workflow_dispatch` で任意のブランチを指定して staging にデプロイできる
