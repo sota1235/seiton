@@ -6,6 +6,7 @@ import { teamMembers } from '../schema/team-members'
 import { identityCredentials } from '../schema/identity-credentials'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { userBelongsToOrg } from './tenant-validation'
 
 export class TeamServiceError extends Error {
   constructor(
@@ -240,6 +241,11 @@ export async function addTeamMember(params: AddTeamMemberParams) {
 
   if (!team) {
     throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
+  }
+
+  // 他組織のユーザーをチームメンバーに追加できないようにする
+  if (!(await userBelongsToOrg(userId, organizationId))) {
+    throw new TeamServiceError('ユーザーが見つかりません', 'NOT_FOUND')
   }
 
   // Check if user is already a member

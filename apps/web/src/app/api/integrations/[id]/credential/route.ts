@@ -111,7 +111,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
-  await deleteCredential(id)
+  await deleteCredential(id, organizationId)
 
   return new NextResponse(null, { status: 204 })
 })
