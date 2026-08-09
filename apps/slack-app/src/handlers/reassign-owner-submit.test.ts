@@ -55,7 +55,7 @@ describe('reassign_owner_submit handler', () => {
 
     expect(ack).toHaveBeenCalled()
     expect(mocks.sendDm).toHaveBeenCalledWith(
-      { inboxItemId: 'inbox-1', targetSlackUserId: 'U67890' },
+      { inboxItemId: 'inbox-1', locationId: 'loc-1', targetSlackUserId: 'U67890' },
       'org-1',
     )
     expect(mocks.postMessage).toHaveBeenCalledWith(

@@ -6,7 +6,7 @@ export function registerReassignOwnerSubmit(app: App, webApiClient: WebApiClient
   app.view('reassign_owner_submit', async ({ ack, view, body, client }) => {
     await ack()
 
-    const { inboxItemId } = JSON.parse(view.private_metadata) as {
+    const { inboxItemId, locationId } = JSON.parse(view.private_metadata) as {
       inboxItemId: string
       locationId: string
     }
@@ -20,7 +20,7 @@ export function registerReassignOwnerSubmit(app: App, webApiClient: WebApiClient
 
     // DM 転送
     await webApiClient.sendDm(
-      { inboxItemId, targetSlackUserId: targetUserId },
+      { inboxItemId, locationId, targetSlackUserId: targetUserId },
       organizationId,
     )
 

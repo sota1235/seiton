@@ -89,7 +89,7 @@ describe('WebApiClient', () => {
       })
 
       await client.sendDm(
-        { inboxItemId: 'inbox-1', targetSlackUserId: 'U67890' },
+        { inboxItemId: 'inbox-1', locationId: 'loc-1', targetSlackUserId: 'U67890' },
         'org-1',
       )
 
@@ -99,6 +99,11 @@ describe('WebApiClient', () => {
           method: 'POST',
           headers: expect.objectContaining({
             'x-organization-id': 'org-1',
+          }),
+          body: JSON.stringify({
+            inboxItemId: 'inbox-1',
+            locationId: 'loc-1',
+            targetSlackUserId: 'U67890',
           }),
         }),
       )
