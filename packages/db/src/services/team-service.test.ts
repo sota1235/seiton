@@ -12,7 +12,15 @@ const mocks = vi.hoisted(() => ({
   deleteFn: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
+  transactionStarted: vi.fn(),
+  tx: {} as Record<string, unknown>,
 }))
+
+// db.transaction のコールバックに渡す tx。db 本体と同じモック関数を指すので、
+// 「insert が呼ばれた」といった既存の検証はそのまま通る。
+mocks.tx['insert'] = mocks.insert
+mocks.tx['update'] = mocks.update
+mocks.tx['delete'] = mocks.deleteFn
 
 vi.mock('../index', () => ({
   db: {
@@ -23,12 +31,9 @@ vi.mock('../index', () => ({
     insert: mocks.insert,
     update: mocks.update,
     delete: mocks.deleteFn,
-    transaction: async (fn: (tx: unknown) => Promise<void>) => {
-      const tx = {
-        update: mocks.update,
-        delete: mocks.deleteFn,
-      }
-      await fn(tx)
+    transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+      mocks.transactionStarted()
+      return fn(mocks.tx)
     },
   },
 }))
@@ -82,6 +87,7 @@ describe('createTeam', () => {
         resourceType: RESOURCE_TYPES.TEAM,
         resourceId: 'generated-id',
       }),
+      mocks.tx,
     )
   })
 
@@ -128,6 +134,7 @@ describe('updateTeam', () => {
         resourceType: RESOURCE_TYPES.TEAM,
         resourceId: 'team-1',
       }),
+      mocks.tx,
     )
   })
 
@@ -182,6 +189,7 @@ describe('deleteTeam', () => {
         resourceId: 'team-1',
         before: { name: 'Dev Team' },
       }),
+      mocks.tx,
     )
   })
 
@@ -221,6 +229,7 @@ describe('addTeamMember', () => {
         resourceId: 'team-1',
         after: { userId: 'user-2' },
       }),
+      mocks.tx,
     )
   })
 
@@ -271,6 +280,7 @@ describe('removeTeamMember', () => {
         resourceId: 'team-1',
         before: { userId: 'user-2' },
       }),
+      mocks.tx,
     )
   })
 
@@ -329,6 +339,7 @@ describe('syncTeamsFromGitHub', () => {
         resourceType: RESOURCE_TYPES.TEAM,
         after: expect.objectContaining({ name: 'New Team', source: 'github' }),
       }),
+      mocks.tx,
     )
   })
 
@@ -400,5 +411,87 @@ describe('syncTeamsFromGitHub', () => {
     expect(result.created).toBe(1)
     expect(result.skipped).toBe(1)
     expect(mocks.insert).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('監査ログのトランザクション', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', name: 'Dev Team' }])
+    mocks.insertValues.mockReturnValue({ returning: returningMock })
+    mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    const updateWhereMock = vi.fn().mockReturnValue({ returning: returningMock })
+    mocks.updateSet.mockReturnValue({ where: updateWhereMock })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+    mocks.deleteWhere.mockResolvedValue([])
+    mocks.deleteFn.mockReturnValue({ where: mocks.deleteWhere })
+  })
+
+  it('createTeam は書き込みをトランザクションで囲む', async () => {
+    mocks.findFirst.mockResolvedValue(undefined)
+
+    await createTeam({ ...baseActorParams, name: 'Dev Team' })
+
+    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
+  })
+
+  it('updateTeam は書き込みをトランザクションで囲む', async () => {
+    mocks.findFirst
+      .mockResolvedValueOnce({ id: 'team-1', name: 'Old', organizationId: 'org-1' })
+      .mockResolvedValueOnce(undefined)
+
+    await updateTeam({ ...baseActorParams, teamId: 'team-1', updates: { name: 'New' } })
+
+    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
+  })
+
+  it('addTeamMember は書き込みをトランザクションで囲む', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'team-1', organizationId: 'org-1' })
+    mocks.findFirstTeamMembers.mockResolvedValue(undefined)
+
+    await addTeamMember({ ...baseActorParams, teamId: 'team-1', userId: 'user-2' })
+
+    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
+  })
+
+  it('removeTeamMember は書き込みをトランザクションで囲む', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'team-1', organizationId: 'org-1' })
+    mocks.findFirstTeamMembers.mockResolvedValue({ id: 'member-1' })
+
+    await removeTeamMember({ ...baseActorParams, teamId: 'team-1', userId: 'user-2' })
+
+    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
+  })
+
+  it('syncTeamsFromGitHub は複数チームの作成を単一トランザクションで実行する', async () => {
+    mocks.findMany.mockResolvedValue([])
+
+    const result = await syncTeamsFromGitHub({
+      ...baseActorParams,
+      mode: 'all',
+      gitHubTeams: [
+        { name: 'Team A', description: null },
+        { name: 'Team B', description: null },
+        { name: 'Team C', description: null },
+      ],
+    })
+
+    expect(result.created).toBe(3)
+    // チームごとに個別トランザクションを張らない
+    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledTimes(3)
+    for (const call of mocks.createAuditLog.mock.calls) {
+      expect(call[1]).toBe(mocks.tx)
+    }
+  })
+
+  it('createTeam は重複エラー時にトランザクションを開始しない', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'existing', name: 'Dev Team' })
+
+    await expect(createTeam({ ...baseActorParams, name: 'Dev Team' })).rejects.toThrow(
+      TeamServiceError,
+    )
+
+    expect(mocks.transactionStarted).not.toHaveBeenCalled()
   })
 })

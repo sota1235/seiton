@@ -99,27 +99,33 @@ export async function createTeam(params: CreateTeamParams) {
   }
 
   const teamId = createId()
-  const [newTeam] = await db
-    .insert(teams)
-    .values({
-      id: teamId,
-      organizationId,
-      name,
-      description: description ?? null,
-    })
-    .returning()
 
-  await createAuditLog({
-    organizationId,
-    actorType,
-    actorId,
-    action: AUDIT_ACTIONS.TEAM_CREATE,
-    resourceType: RESOURCE_TYPES.TEAM,
-    resourceId: teamId,
-    after: { name, description: description ?? null },
+  return db.transaction(async (tx) => {
+    const [newTeam] = await tx
+      .insert(teams)
+      .values({
+        id: teamId,
+        organizationId,
+        name,
+        description: description ?? null,
+      })
+      .returning()
+
+    await createAuditLog(
+      {
+        organizationId,
+        actorType,
+        actorId,
+        action: AUDIT_ACTIONS.TEAM_CREATE,
+        resourceType: RESOURCE_TYPES.TEAM,
+        resourceId: teamId,
+        after: { name, description: description ?? null },
+      },
+      tx,
+    )
+
+    return newTeam!
   })
-
-  return newTeam!
 }
 
 export async function updateTeam(params: UpdateTeamParams) {
@@ -162,27 +168,32 @@ export async function updateTeam(params: UpdateTeamParams) {
     after.description = updates.description
   }
 
-  const [updated] = await db
-    .update(teams)
-    .set({
-      ...updates,
-      updatedAt: new Date(),
-    })
-    .where(eq(teams.id, teamId))
-    .returning()
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(teams)
+      .set({
+        ...updates,
+        updatedAt: new Date(),
+      })
+      .where(eq(teams.id, teamId))
+      .returning()
 
-  await createAuditLog({
-    organizationId,
-    actorType,
-    actorId,
-    action: AUDIT_ACTIONS.TEAM_UPDATE,
-    resourceType: RESOURCE_TYPES.TEAM,
-    resourceId: teamId,
-    before,
-    after,
+    await createAuditLog(
+      {
+        organizationId,
+        actorType,
+        actorId,
+        action: AUDIT_ACTIONS.TEAM_UPDATE,
+        resourceType: RESOURCE_TYPES.TEAM,
+        resourceId: teamId,
+        before,
+        after,
+      },
+      tx,
+    )
+
+    return updated!
   })
-
-  return updated!
 }
 
 export async function deleteTeam(params: DeleteTeamParams) {
@@ -216,15 +227,18 @@ export async function deleteTeam(params: DeleteTeamParams) {
       .delete(teams)
       .where(eq(teams.id, teamId))
 
-    await createAuditLog({
-      organizationId,
-      actorType,
-      actorId,
-      action: AUDIT_ACTIONS.TEAM_DELETE,
-      resourceType: RESOURCE_TYPES.TEAM,
-      resourceId: teamId,
-      before: { name: existing.name },
-    })
+    await createAuditLog(
+      {
+        organizationId,
+        actorType,
+        actorId,
+        action: AUDIT_ACTIONS.TEAM_DELETE,
+        resourceType: RESOURCE_TYPES.TEAM,
+        resourceId: teamId,
+        before: { name: existing.name },
+      },
+      tx,
+    )
   })
 }
 
@@ -255,26 +269,32 @@ export async function addTeamMember(params: AddTeamMemberParams) {
   }
 
   const memberId = createId()
-  const [newMember] = await db
-    .insert(teamMembers)
-    .values({
-      id: memberId,
-      teamId,
-      userId,
-    })
-    .returning()
 
-  await createAuditLog({
-    organizationId,
-    actorType,
-    actorId,
-    action: AUDIT_ACTIONS.TEAM_MEMBER_ADD,
-    resourceType: RESOURCE_TYPES.TEAM,
-    resourceId: teamId,
-    after: { userId },
+  return db.transaction(async (tx) => {
+    const [newMember] = await tx
+      .insert(teamMembers)
+      .values({
+        id: memberId,
+        teamId,
+        userId,
+      })
+      .returning()
+
+    await createAuditLog(
+      {
+        organizationId,
+        actorType,
+        actorId,
+        action: AUDIT_ACTIONS.TEAM_MEMBER_ADD,
+        resourceType: RESOURCE_TYPES.TEAM,
+        resourceId: teamId,
+        after: { userId },
+      },
+      tx,
+    )
+
+    return newMember!
   })
-
-  return newMember!
 }
 
 export async function removeTeamMember(params: RemoveTeamMemberParams) {
@@ -302,23 +322,28 @@ export async function removeTeamMember(params: RemoveTeamMemberParams) {
     throw new TeamServiceError('チームメンバーが見つかりません', 'NOT_FOUND')
   }
 
-  await db
-    .delete(teamMembers)
-    .where(
-      and(
-        eq(teamMembers.teamId, teamId),
-        eq(teamMembers.userId, userId),
-      ),
-    )
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(teamMembers)
+      .where(
+        and(
+          eq(teamMembers.teamId, teamId),
+          eq(teamMembers.userId, userId),
+        ),
+      )
 
-  await createAuditLog({
-    organizationId,
-    actorType,
-    actorId,
-    action: AUDIT_ACTIONS.TEAM_MEMBER_REMOVE,
-    resourceType: RESOURCE_TYPES.TEAM,
-    resourceId: teamId,
-    before: { userId },
+    await createAuditLog(
+      {
+        organizationId,
+        actorType,
+        actorId,
+        action: AUDIT_ACTIONS.TEAM_MEMBER_REMOVE,
+        resourceType: RESOURCE_TYPES.TEAM,
+        resourceId: teamId,
+        before: { userId },
+      },
+      tx,
+    )
   })
 }
 
@@ -344,40 +369,48 @@ export async function syncTeamsFromGitHub(params: SyncTeamsFromGitHubParams): Pr
     skippedTeams: [],
   }
 
-  for (const ghTeam of teamsToSync) {
-    // Team name max length is 50 in schema
-    const teamName = ghTeam.name.slice(0, 50)
+  // 同期は「全部入るか、1 つも入らないか」にする。途中で失敗したときに
+  // 中途半端に作られたチームが残ると、再実行時に skipped 扱いになって
+  // 監査ログだけが欠けた状態が固定されるため。
+  await db.transaction(async (tx) => {
+    for (const ghTeam of teamsToSync) {
+      // Team name max length is 50 in schema
+      const teamName = ghTeam.name.slice(0, 50)
 
-    if (existingNames.has(teamName)) {
-      result.skipped++
-      result.skippedTeams.push(teamName)
-      continue
+      if (existingNames.has(teamName)) {
+        result.skipped++
+        result.skippedTeams.push(teamName)
+        continue
+      }
+
+      const teamId = createId()
+      const description = ghTeam.description?.slice(0, 500) ?? null
+
+      await tx.insert(teams).values({
+        id: teamId,
+        organizationId,
+        name: teamName,
+        description,
+      })
+
+      await createAuditLog(
+        {
+          organizationId,
+          actorType,
+          actorId,
+          action: AUDIT_ACTIONS.TEAM_SYNC_GITHUB,
+          resourceType: RESOURCE_TYPES.TEAM,
+          resourceId: teamId,
+          after: { name: teamName, description, source: 'github' },
+        },
+        tx,
+      )
+
+      result.created++
+      result.createdTeams.push({ id: teamId, name: teamName })
+      existingNames.add(teamName)
     }
-
-    const teamId = createId()
-    const description = ghTeam.description?.slice(0, 500) ?? null
-
-    await db.insert(teams).values({
-      id: teamId,
-      organizationId,
-      name: teamName,
-      description,
-    })
-
-    await createAuditLog({
-      organizationId,
-      actorType,
-      actorId,
-      action: AUDIT_ACTIONS.TEAM_SYNC_GITHUB,
-      resourceType: RESOURCE_TYPES.TEAM,
-      resourceId: teamId,
-      after: { name: teamName, description, source: 'github' },
-    })
-
-    result.created++
-    result.createdTeams.push({ id: teamId, name: teamName })
-    existingNames.add(teamName)
-  }
+  })
 
   return result
 }
