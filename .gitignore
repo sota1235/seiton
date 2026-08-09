@@ -23,6 +23,9 @@ drizzle/meta/
 .DS_Store
 Thumbs.db
 
+# Test coverage
+coverage/
+
 # Logs
 *.log
 npm-debug.log*

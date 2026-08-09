@@ -147,6 +147,9 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 
   # 特定パッケージのみ実行
   pnpm --filter @seiton/scanner run test
+
+  # カバレッジ付きで実行（全パッケージ）
+  pnpm test:coverage
   ```
 - モックのポイント（ESM + Vitest 環境）:
   - `vi.mock()` はホイストされるため、モック変数は `vi.hoisted()` で定義すること
