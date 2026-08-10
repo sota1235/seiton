@@ -7,6 +7,7 @@ import { credentialAdmins } from '../schema/credential-admins'
 import { locationAdmins } from '../schema/location-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { userBelongsToOrg } from './tenant-validation'
 
 export class AdminServiceError extends Error {
   constructor(
@@ -62,6 +63,11 @@ export async function addCredentialAdmin(params: AddCredentialAdminParams) {
 
   if (!credential) {
     throw new AdminServiceError('Credential が見つかりません', 'NOT_FOUND')
+  }
+
+  // 他組織のユーザーを管理者に指定できないようにする
+  if (!(await userBelongsToOrg(userId, organizationId))) {
+    throw new AdminServiceError('ユーザーが見つかりません', 'NOT_FOUND')
   }
 
   const existing = await db.query.credentialAdmins.findFirst({
@@ -155,6 +161,11 @@ export async function addLocationAdmin(params: AddLocationAdminParams) {
 
   if (!location) {
     throw new AdminServiceError('Location が見つかりません', 'NOT_FOUND')
+  }
+
+  // 他組織のユーザーを管理者に指定できないようにする
+  if (!(await userBelongsToOrg(userId, organizationId))) {
+    throw new AdminServiceError('ユーザーが見つかりません', 'NOT_FOUND')
   }
 
   const existing = await db.query.locationAdmins.findFirst({

@@ -1,16 +1,25 @@
 import type { App } from '@slack/bolt'
 import { toManualPermissions, type ManualPermissions } from '@seiton/shared'
 import type { WebApiClient } from '../client/web-api'
+import { parseEnrichmentModalMetadata } from './payload'
+import { notifyHandlerError, type MessagePoster } from './error-notice'
 
 export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
   app.view('enrichment_submit', async ({ ack, view, body, client }) => {
     await ack()
 
-    const { locationId, organizationId } = JSON.parse(view.private_metadata) as {
-      locationId: string
-      organizationId: string
+    const slackUserId = body.user.id
+
+    const metadata = parseEnrichmentModalMetadata(view.private_metadata)
+    if (!metadata) {
+      console.error(
+        '[slack-app] enrichment_submit: invalid private_metadata:',
+        view.private_metadata,
+      )
+      return
     }
 
+    const { locationId, organizationId } = metadata
     const values = view.state.values
 
     const serviceId = values['service']?.['service_select']?.selected_option?.value ?? ''
@@ -22,8 +31,6 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
     const sensitivityLevel = values['sensitivity']?.['sensitivity_select']?.selected_option?.value as
       | 'critical' | 'high' | 'medium' | 'low'
       | undefined
-
-    const slackUserId = body.user.id
 
     const credential: {
       serviceId: string
@@ -38,16 +45,25 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
     if (ownerTeamId) credential.ownerTeamId = ownerTeamId
     if (sensitivityLevel) credential.sensitivityLevel = sensitivityLevel
 
-    const result = await webApiClient.submitEnrichment(
-      { locationId, slackUserId, credential },
-      organizationId,
-    )
+    try {
+      const result = await webApiClient.submitEnrichment(
+        { locationId, slackUserId, credential },
+        organizationId,
+      )
 
-    // 元の DM に完了メッセージを送信
-    const serviceName = result.credential.serviceName
-    await client.chat.postMessage({
-      channel: slackUserId,
-      text: `\u2705 \`${serviceName}\` の情報が登録されました。ご協力ありがとうございます！`,
-    })
+      // 元の DM に完了メッセージを送信
+      const serviceName = result.credential.serviceName
+      await client.chat.postMessage({
+        channel: slackUserId,
+        text: `✅ \`${serviceName}\` の情報が登録されました。ご協力ありがとうございます！`,
+      })
+    } catch (error) {
+      await notifyHandlerError({
+        client: client as unknown as MessagePoster,
+        slackUserId,
+        context: 'enrichment_submit',
+        error,
+      })
+    }
   })
 }

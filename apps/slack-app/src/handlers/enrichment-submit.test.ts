@@ -135,4 +135,57 @@ describe('enrichment_submit handler', () => {
     const arg = mocks.submitEnrichment.mock.calls[0]?.[0]
     expect(arg.credential).not.toHaveProperty('permissions')
   })
+
+  it('API が失敗した場合、ユーザーにエラーを DM で通知する', async () => {
+    const ack = vi.fn().mockResolvedValue(undefined)
+    mocks.submitEnrichment.mockRejectedValueOnce(new Error('API request failed: 400'))
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await handler({
+      ack,
+      view: {
+        private_metadata: JSON.stringify({
+          locationId: 'loc-1',
+          inboxItemId: 'inbox-1',
+          organizationId: 'org-1',
+        }),
+        state: {
+          values: {
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(mocks.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channel: 'U12345',
+        text: expect.stringContaining('処理に失敗しました'),
+      }),
+    )
+    consoleError.mockRestore()
+  })
+
+  it('private_metadata が不正な場合は API を呼ばずに終了する', async () => {
+    const ack = vi.fn().mockResolvedValue(undefined)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await handler({
+      ack,
+      view: {
+        private_metadata: 'not json',
+        state: { values: {} },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(ack).toHaveBeenCalled()
+    expect(mocks.submitEnrichment).not.toHaveBeenCalled()
+    expect(mocks.postMessage).not.toHaveBeenCalled()
+    consoleError.mockRestore()
+  })
 })

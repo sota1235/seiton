@@ -78,7 +78,7 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
   }
 
   // credentials DB からも削除（別 DB なのでトランザクション外）
-  await deleteCredential(id)
+  await deleteCredential(id, organizationId)
 
   return new NextResponse(null, { status: 204 })
 })

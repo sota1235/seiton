@@ -8,6 +8,7 @@ import { credentialAdmins } from '../schema/credential-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg } from './credential-config-service'
+import { teamBelongsToOrg, userBelongsToOrg } from './tenant-validation'
 
 export type EnrichmentParams = {
   locationId: string
@@ -43,6 +44,17 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
     enrichment.serviceId,
     enrichment.keyTypeId,
   )
+
+  // テナント検証: ownerTeamId / adminUserIds が当該組織に属するか確認
+  if (enrichment.ownerTeamId && !(await teamBelongsToOrg(enrichment.ownerTeamId, organizationId))) {
+    throw new EnrichmentError('Team not found', 'NOT_FOUND')
+  }
+
+  for (const adminUserId of adminUserIds ?? []) {
+    if (!(await userBelongsToOrg(adminUserId, organizationId))) {
+      throw new EnrichmentError('User not found', 'NOT_FOUND')
+    }
+  }
 
   const location = await db.query.identityLocations.findFirst({
     where: and(
