@@ -55,6 +55,10 @@ export type {
   RemoveLocationAdminParams,
 } from './services/admin-service'
 export {
+  userBelongsToOrg,
+  teamBelongsToOrg,
+} from './services/tenant-validation'
+export {
   updateUserRole,
   UserServiceError,
 } from './services/user-service'

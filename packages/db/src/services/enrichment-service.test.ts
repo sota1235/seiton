@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
   validateServiceKeyTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
+  teamBelongsToOrg: vi.fn().mockResolvedValue(true),
+  userBelongsToOrg: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('../index', () => ({
@@ -35,6 +37,10 @@ vi.mock('../schema/nhi-links', () => ({ nhiLinks: {} }))
 vi.mock('../schema/credential-admins', () => ({ credentialAdmins: {} }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
+vi.mock('./tenant-validation', () => ({
+  teamBelongsToOrg: mocks.teamBelongsToOrg,
+  userBelongsToOrg: mocks.userBelongsToOrg,
+}))
 
 import { performEnrichment, EnrichmentError } from './enrichment-service'
 import { CredentialConfigError } from './credential-config-service'
@@ -246,5 +252,55 @@ describe('performEnrichment', () => {
       'kt-1',
     )
     expect(mocks.transaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('performEnrichment のテナント境界', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.validateServiceKeyTypeBelongsToOrg.mockResolvedValue(undefined)
+    mocks.teamBelongsToOrg.mockResolvedValue(true)
+    mocks.userBelongsToOrg.mockResolvedValue(true)
+    mocks.findFirst.mockResolvedValue({ id: 'loc-1', organizationId: 'org-1', identifier: 'KEY' })
+    mocks.findMany.mockResolvedValue([{ id: 'loc-1' }])
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceId: 'svc-1' }])
+    mocks.insertValues.mockReturnValue({ returning: returningMock })
+    mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({ insert: mocks.insert }),
+    )
+  })
+
+  it('他組織の ownerTeamId は NOT_FOUND で拒否する', async () => {
+    mocks.teamBelongsToOrg.mockResolvedValueOnce(false)
+
+    await expect(performEnrichment({
+      ...baseParams,
+      enrichment: { ...baseParams.enrichment, ownerTeamId: 'team-from-other-org' },
+    })).rejects.toBeInstanceOf(EnrichmentError)
+
+    expect(mocks.transaction).not.toHaveBeenCalled()
+  })
+
+  it('他組織の adminUserIds は NOT_FOUND で拒否する', async () => {
+    mocks.userBelongsToOrg.mockResolvedValueOnce(false)
+
+    await expect(performEnrichment({
+      ...baseParams,
+      adminUserIds: ['user-from-other-org'],
+    })).rejects.toBeInstanceOf(EnrichmentError)
+
+    expect(mocks.transaction).not.toHaveBeenCalled()
+  })
+
+  it('検証は呼び出し元の organizationId で行われる', async () => {
+    await performEnrichment({
+      ...baseParams,
+      enrichment: { ...baseParams.enrichment, ownerTeamId: 'team-1' },
+      adminUserIds: ['user-2'],
+    })
+
+    expect(mocks.teamBelongsToOrg).toHaveBeenCalledWith('team-1', 'org-1')
+    expect(mocks.userBelongsToOrg).toHaveBeenCalledWith('user-2', 'org-1')
   })
 })

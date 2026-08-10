@@ -76,15 +76,18 @@ describe('credential-store', () => {
   })
 
   describe('deleteCredential', () => {
-    it('integrationId で credential を削除する', async () => {
+    it('integrationId と organizationId で credential を削除する', async () => {
       const mockWhere = vi.fn().mockResolvedValue(undefined)
       mockDelete.mockReturnValue({ where: mockWhere })
 
       const { deleteCredential } = await import('./credential-store')
-      await deleteCredential('int-1')
+      await deleteCredential('int-1', 'org-1')
 
       expect(mockDelete).toHaveBeenCalled()
-      expect(mockWhere).toHaveBeenCalled()
+      // where 条件は and(integrationId, organizationId) の 2 条件で構成される
+      expect(mockWhere).toHaveBeenCalledTimes(1)
+      const condition = mockWhere.mock.calls[0]?.[0]
+      expect(condition).toBeDefined()
     })
   })
 })

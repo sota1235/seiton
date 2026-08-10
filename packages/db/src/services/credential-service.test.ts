@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
   validateServiceKeyTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
+  teamBelongsToOrg: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('../index', () => ({
@@ -42,6 +43,7 @@ vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
 vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
 vi.mock('../schema/integrations', () => ({ integrations: {} }))
 vi.mock('../schema/nhi-links', () => ({ nhiLinks: {} }))
+vi.mock('./tenant-validation', () => ({ teamBelongsToOrg: mocks.teamBelongsToOrg }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
@@ -519,5 +521,88 @@ describe('テナント検証', () => {
     })
 
     expect(mocks.validateServiceKeyTypeBelongsToOrg).not.toHaveBeenCalled()
+  })
+})
+
+describe('ownerTeamId のテナント境界', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    // 先行する describe が mockRejectedValue を残すため、既定の解決値を明示的に戻す
+    mocks.validateServiceKeyTypeBelongsToOrg.mockResolvedValue(undefined)
+    mocks.teamBelongsToOrg.mockResolvedValue(true)
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceId: 'svc-1' }])
+    mocks.insertValues.mockReturnValue({ returning: returningMock })
+    mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.updateSet.mockReturnValue({ where: vi.fn().mockReturnValue({ returning: returningMock }) })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+  })
+
+  it('createCredential: 他組織の team を指定すると NOT_FOUND で拒否する', async () => {
+    mocks.teamBelongsToOrg.mockResolvedValueOnce(false)
+
+    await expect(createCredential({
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      ownerTeamId: 'team-from-other-org',
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toBeInstanceOf(CredentialServiceError)
+
+    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('createCredential: ownerTeamId 未指定なら検証は走らない', async () => {
+    await createCredential({
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.teamBelongsToOrg).not.toHaveBeenCalled()
+  })
+
+  it('updateCredential: 他組織の team に付け替えようとすると NOT_FOUND で拒否する', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+    })
+    mocks.teamBelongsToOrg.mockResolvedValueOnce(false)
+
+    await expect(updateCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      updates: { ownerTeamId: 'team-from-other-org' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toBeInstanceOf(CredentialServiceError)
+
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('updateCredential: ownerTeamId を null にクリアする場合は検証しない', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      ownerTeamId: 'team-1',
+    })
+
+    await updateCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      updates: { ownerTeamId: null },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.teamBelongsToOrg).not.toHaveBeenCalled()
   })
 })

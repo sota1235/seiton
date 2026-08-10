@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   createId: vi.fn().mockReturnValue('generated-id'),
   transactionStarted: vi.fn(),
   tx: {} as Record<string, unknown>,
+  userBelongsToOrg: vi.fn().mockResolvedValue(true),
 }))
 
 // db.transaction のコールバックに渡す tx。db 本体と同じモック関数を指すので、
@@ -43,6 +44,7 @@ vi.mock('../schema/team-members', () => ({ teamMembers: {} }))
 vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
+vi.mock('./tenant-validation', () => ({ userBelongsToOrg: mocks.userBelongsToOrg }))
 
 import {
   createTeam,
@@ -493,5 +495,41 @@ describe('監査ログのトランザクション', () => {
     )
 
     expect(mocks.transactionStarted).not.toHaveBeenCalled()
+  })
+})
+
+describe('addTeamMember のテナント境界', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', teamId: 'team-1', userId: 'user-2' }])
+    mocks.insertValues.mockReturnValue({ returning: returningMock })
+    mocks.insert.mockReturnValue({ values: mocks.insertValues })
+  })
+
+  it('他組織のユーザーは NOT_FOUND で拒否する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'team-1', name: 'Dev Team', organizationId: 'org-1' })
+    mocks.userBelongsToOrg.mockResolvedValueOnce(false)
+
+    await expect(addTeamMember({
+      ...baseActorParams,
+      teamId: 'team-1',
+      userId: 'user-from-other-org',
+    })).rejects.toBeInstanceOf(TeamServiceError)
+
+    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('検証は呼び出し元の organizationId で行われる', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'team-1', name: 'Dev Team', organizationId: 'org-1' })
+    mocks.findFirstTeamMembers.mockResolvedValue(undefined)
+
+    await addTeamMember({
+      ...baseActorParams,
+      teamId: 'team-1',
+      userId: 'user-2',
+    })
+
+    expect(mocks.userBelongsToOrg).toHaveBeenCalledWith('user-2', 'org-1')
   })
 })
