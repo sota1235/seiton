@@ -1,5 +1,5 @@
 import { createId } from '@paralleldrive/cuid2'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { getCredentialsDb } from '../db'
 import { integrationCredentials } from '../schema/index'
 import { getEncryptionProvider } from '../encryption'
@@ -28,8 +28,22 @@ export async function storeCredential(params: {
     })
 }
 
-export async function deleteCredential(integrationId: string): Promise<void> {
+/**
+ * credential を削除する。
+ *
+ * 呼び出し元でも integration の所有確認を行っているが、readCredential /
+ * hasCredential と同様に organizationId を条件に含め、多層防御とする。
+ */
+export async function deleteCredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<void> {
   await getCredentialsDb()
     .delete(integrationCredentials)
-    .where(eq(integrationCredentials.integrationId, integrationId))
+    .where(
+      and(
+        eq(integrationCredentials.integrationId, integrationId),
+        eq(integrationCredentials.organizationId, organizationId),
+      ),
+    )
 }

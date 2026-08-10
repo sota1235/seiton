@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   deleteFn: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
+  userBelongsToOrg: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('../index', () => ({
@@ -32,12 +33,14 @@ vi.mock('../schema/credential-admins', () => ({ credentialAdmins: {} }))
 vi.mock('../schema/location-admins', () => ({ locationAdmins: {} }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
+vi.mock('./tenant-validation', () => ({ userBelongsToOrg: mocks.userBelongsToOrg }))
 
 import {
   addCredentialAdmin,
   removeCredentialAdmin,
   addLocationAdmin,
   removeLocationAdmin,
+  AdminServiceError,
 } from './admin-service'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
@@ -250,5 +253,68 @@ describe('removeLocationAdmin', () => {
       locationId: 'loc-1',
       userId: 'user-999',
     })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+})
+
+describe('テナント境界の検証', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id' }])
+    mocks.insertValues.mockReturnValue({ returning: returningMock })
+    mocks.insert.mockReturnValue({ values: mocks.insertValues })
+  })
+
+  it('addCredentialAdmin: 他組織のユーザーは NOT_FOUND で拒否する', async () => {
+    mocks.findFirstCredentials.mockResolvedValue({ id: 'sub-1', organizationId: 'org-1' })
+    mocks.userBelongsToOrg.mockResolvedValueOnce(false)
+
+    await expect(addCredentialAdmin({
+      ...baseActorParams,
+      credentialId: 'sub-1',
+      userId: 'user-from-other-org',
+    })).rejects.toBeInstanceOf(AdminServiceError)
+
+    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('addCredentialAdmin: 検証は呼び出し元の organizationId で行われる', async () => {
+    mocks.findFirstCredentials.mockResolvedValue({ id: 'sub-1', organizationId: 'org-1' })
+    mocks.findFirstCredentialAdmins.mockResolvedValue(undefined)
+
+    await addCredentialAdmin({
+      ...baseActorParams,
+      credentialId: 'sub-1',
+      userId: 'user-2',
+    })
+
+    expect(mocks.userBelongsToOrg).toHaveBeenCalledWith('user-2', 'org-1')
+  })
+
+  it('addLocationAdmin: 他組織のユーザーは NOT_FOUND で拒否する', async () => {
+    mocks.findFirstLocations.mockResolvedValue({ id: 'loc-1', organizationId: 'org-1' })
+    mocks.userBelongsToOrg.mockResolvedValueOnce(false)
+
+    await expect(addLocationAdmin({
+      ...baseActorParams,
+      locationId: 'loc-1',
+      userId: 'user-from-other-org',
+    })).rejects.toBeInstanceOf(AdminServiceError)
+
+    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('addLocationAdmin: 検証は呼び出し元の organizationId で行われる', async () => {
+    mocks.findFirstLocations.mockResolvedValue({ id: 'loc-1', organizationId: 'org-1' })
+    mocks.findFirstLocationAdmins.mockResolvedValue(undefined)
+
+    await addLocationAdmin({
+      ...baseActorParams,
+      locationId: 'loc-1',
+      userId: 'user-2',
+    })
+
+    expect(mocks.userBelongsToOrg).toHaveBeenCalledWith('user-2', 'org-1')
   })
 })

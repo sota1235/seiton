@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   userFindFirst: vi.fn(),
   credentialServicesFindFirst: vi.fn(),
   performEnrichment: vi.fn(),
+  and: vi.fn((...conditions: unknown[]) => ({ op: 'and', conditions })),
+  eq: vi.fn((column: unknown, value: unknown) => ({ op: 'eq', column, value })),
   EnrichmentError: class EnrichmentError extends Error {
     code: string
     constructor(message: string, code: string) {
@@ -17,6 +19,11 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('drizzle-orm', () => ({
+  and: mocks.and,
+  eq: mocks.eq,
+}))
+
 vi.mock('@seiton/db', () => ({
   db: {
     query: {
@@ -24,8 +31,7 @@ vi.mock('@seiton/db', () => ({
       credentialServices: { findFirst: mocks.credentialServicesFindFirst },
     },
   },
-  eq: vi.fn(),
-  users: {},
+  users: { slackUserId: 'users.slack_user_id', organizationId: 'users.organization_id' },
   credentialServices: { id: 'id' },
   performEnrichment: mocks.performEnrichment,
   EnrichmentError: mocks.EnrichmentError,
@@ -124,5 +130,68 @@ describe('POST /api/internal/enrichment', () => {
     )
 
     expect(res.status).toBe(404)
+  })
+})
+
+describe('slackUserId の検索スコープ', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    process.env = {
+      ...originalEnv,
+      INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789',
+    }
+  })
+
+  afterEach(() => {
+    process.env = originalEnv
+  })
+
+  it('x-organization-id で絞り込んで users を検索する', async () => {
+    mocks.userFindFirst.mockResolvedValue({ id: 'user-1' })
+    mocks.performEnrichment.mockResolvedValue({
+      credential: { id: 'sub-1', serviceId: 'svc-1' },
+      linkedLocationCount: 1,
+    })
+    mocks.credentialServicesFindFirst.mockResolvedValue({ id: 'svc-1', name: 'GitHub' })
+
+    await POST(
+      makeRequest({
+        locationId: 'loc-1',
+        slackUserId: 'U12345',
+        credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
+      }),
+      mockCtx,
+    )
+
+    const where = mocks.userFindFirst.mock.calls[0]?.[0]?.where
+    expect(where).toEqual({
+      op: 'and',
+      conditions: [
+        { op: 'eq', column: 'users.slack_user_id', value: 'U12345' },
+        { op: 'eq', column: 'users.organization_id', value: 'org-1' },
+      ],
+    })
+  })
+
+  it('他組織の Slack ユーザーはヒットせず actorId が null になる', async () => {
+    mocks.userFindFirst.mockResolvedValue(undefined)
+    mocks.performEnrichment.mockResolvedValue({
+      credential: { id: 'sub-1', serviceId: 'svc-1' },
+      linkedLocationCount: 1,
+    })
+    mocks.credentialServicesFindFirst.mockResolvedValue({ id: 'svc-1', name: 'GitHub' })
+
+    await POST(
+      makeRequest({
+        locationId: 'loc-1',
+        slackUserId: 'U-other-org',
+        credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
+      }),
+      mockCtx,
+    )
+
+    expect(mocks.performEnrichment).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: null }),
+    )
   })
 })
