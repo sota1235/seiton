@@ -26,6 +26,9 @@ importers:
 
   apps/slack-app:
     dependencies:
+      '@seiton/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@slack/bolt':
         specifier: ^4.1.0
         version: 4.6.0(@types/express@5.0.6)

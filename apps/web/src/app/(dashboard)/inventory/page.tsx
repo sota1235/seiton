@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { Loader2, Plus } from 'lucide-react'
+import { toManualPermissions } from '@seiton/shared'
 import { InventoryTabs } from './components/inventory-tabs'
 import { InventoryFilters } from './components/inventory-filters'
 import { LocationTable } from './components/location-table'
@@ -107,7 +108,7 @@ export default function InventoryPage() {
           serviceId: data.serviceId,
           keyTypeId: data.keyTypeId,
           purpose: data.purpose || undefined,
-          permissions: data.permissions || undefined,
+          permissions: toManualPermissions(data.permissions),
           ownerTeamId: data.ownerTeamId || undefined,
           sensitivityLevel: data.sensitivityLevel || undefined,
           rotationPeriodDays: data.rotationPeriodDays ? Number(data.rotationPeriodDays) : undefined,
