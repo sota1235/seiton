@@ -38,7 +38,7 @@ function makeRequest(body: unknown): NextRequest {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      authorization: 'Bearer test-secret',
+      authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
       'x-organization-id': 'org-1',
     },
     body: JSON.stringify(body),
@@ -50,7 +50,7 @@ const mockCtx = { params: Promise.resolve({}) }
 describe('POST /api/internal/enrichment', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret' }
+    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
   })
 
   afterEach(() => {
