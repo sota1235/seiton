@@ -8,6 +8,7 @@ import { nhiLinks } from '../schema/nhi-links'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg } from './credential-config-service'
+import { teamBelongsToOrg } from './tenant-validation'
 
 export type CreateCredentialParams = {
   organizationId: string
@@ -65,6 +66,11 @@ export async function createCredential(params: CreateCredentialParams) {
     params.serviceId,
     params.keyTypeId,
   )
+
+  // 他組織のチームを所有チームに指定できないようにする
+  if (params.ownerTeamId && !(await teamBelongsToOrg(params.ownerTeamId, params.organizationId))) {
+    throw new CredentialServiceError('Team not found', 'NOT_FOUND')
+  }
 
   const id = createId()
   const now = new Date()
@@ -124,6 +130,14 @@ export async function updateCredential(params: UpdateCredentialParams) {
       params.updates.serviceId ?? existing.serviceId,
       params.updates.keyTypeId ?? existing.keyTypeId,
     )
+  }
+
+  // ownerTeamId が更新される場合も同様に検証（null クリアは検証不要）
+  if (
+    params.updates.ownerTeamId &&
+    !(await teamBelongsToOrg(params.updates.ownerTeamId, params.organizationId))
+  ) {
+    throw new CredentialServiceError('Team not found', 'NOT_FOUND')
   }
 
   const before: Record<string, unknown> = {}

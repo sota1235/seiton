@@ -35,7 +35,7 @@ function makeRequest(body: unknown, headers: Record<string, string> = {}): NextR
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      authorization: 'Bearer test-secret',
+      authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
       'x-organization-id': 'org-1',
       ...headers,
     },
@@ -54,7 +54,7 @@ const validBody = {
 describe('POST /api/internal/send-dm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret' }
+    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
     mocks.getSlackClient.mockReturnValue({ chat: { postMessage: mocks.postMessage } })
     mocks.postMessage.mockResolvedValue({ ok: true })
     mocks.locationFindFirst.mockResolvedValue(LOCATION)
@@ -86,7 +86,7 @@ describe('POST /api/internal/send-dm', () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          authorization: 'Bearer test-secret',
+          authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
         },
         body: JSON.stringify(validBody),
       }) as unknown as NextRequest,

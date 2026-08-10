@@ -1,0 +1,62 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { notifyHandlerError, type MessagePoster } from './error-notice'
+
+describe('notifyHandlerError', () => {
+  let postMessage: ReturnType<typeof vi.fn>
+  let client: MessagePoster
+
+  beforeEach(() => {
+    postMessage = vi.fn().mockResolvedValue({ ok: true })
+    client = { chat: { postMessage } } as unknown as MessagePoster
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('発火ユーザーにエラーを DM で通知する', async () => {
+    await notifyHandlerError({
+      client,
+      slackUserId: 'U12345',
+      context: 'enrichment_submit',
+      error: new Error('boom'),
+    })
+
+    expect(postMessage).toHaveBeenCalledTimes(1)
+    const arg = postMessage.mock.calls[0]?.[0]
+    expect(arg.channel).toBe('U12345')
+    expect(arg.text).toContain('処理に失敗しました')
+  })
+
+  it('コンテキスト付きでログに出力する', async () => {
+    const error = new Error('boom')
+
+    await notifyHandlerError({
+      client,
+      slackUserId: 'U12345',
+      context: 'enrichment_submit',
+      error,
+    })
+
+    expect(console.error).toHaveBeenCalledWith(
+      '[slack-app] enrichment_submit failed:',
+      error,
+    )
+  })
+
+  it('通知自体が失敗しても例外を投げない', async () => {
+    postMessage.mockRejectedValue(new Error('channel_not_found'))
+
+    await expect(
+      notifyHandlerError({
+        client,
+        slackUserId: 'U12345',
+        context: 'enrichment_submit',
+        error: new Error('boom'),
+      }),
+    ).resolves.toBeUndefined()
+
+    expect(console.error).toHaveBeenCalledTimes(2)
+  })
+})

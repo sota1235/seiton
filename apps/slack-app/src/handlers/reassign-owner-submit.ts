@@ -1,14 +1,20 @@
 import type { App } from '@slack/bolt'
 import type { WebApiClient } from '../client/web-api'
 import { config } from '../config'
+import { parseReassignModalMetadata } from './payload'
+import { notifyHandlerError, type MessagePoster } from './error-notice'
 
 export function registerReassignOwnerSubmit(app: App, webApiClient: WebApiClient) {
   app.view('reassign_owner_submit', async ({ ack, view, body, client }) => {
     await ack()
 
-    const { inboxItemId, locationId } = JSON.parse(view.private_metadata) as {
-      inboxItemId: string
-      locationId: string
+    const metadata = parseReassignModalMetadata(view.private_metadata)
+    if (!metadata) {
+      console.error(
+        '[slack-app] reassign_owner_submit: invalid private_metadata:',
+        view.private_metadata,
+      )
+      return
     }
 
     const values = view.state.values
@@ -16,18 +22,31 @@ export function registerReassignOwnerSubmit(app: App, webApiClient: WebApiClient
 
     if (!targetUserId) return
 
-    const organizationId = config.DEFAULT_ORGANIZATION_ID
+    try {
+      const organizationId = config.DEFAULT_ORGANIZATION_ID
 
-    // DM 転送
-    await webApiClient.sendDm(
-      { inboxItemId, locationId, targetSlackUserId: targetUserId },
-      organizationId,
-    )
+      // DM 転送
+      await webApiClient.sendDm(
+        {
+          inboxItemId: metadata.inboxItemId,
+          locationId: metadata.locationId,
+          targetSlackUserId: targetUserId,
+        },
+        organizationId,
+      )
 
-    // 元ユーザーに転送完了メッセージを送信
-    await client.chat.postMessage({
-      channel: body.user.id,
-      text: '\u27a1\ufe0f \u4ed6\u306e\u62c5\u5f53\u8005\u306b\u78ba\u8a8d\u3092\u8ee2\u9001\u3057\u307e\u3057\u305f\u3002',
-    })
+      // 元ユーザーに転送完了メッセージを送信
+      await client.chat.postMessage({
+        channel: body.user.id,
+        text: '➡️ 他の担当者に確認を転送しました。',
+      })
+    } catch (error) {
+      await notifyHandlerError({
+        client: client as unknown as MessagePoster,
+        slackUserId: body.user.id,
+        context: 'reassign_owner_submit',
+        error,
+      })
+    }
   })
 }
