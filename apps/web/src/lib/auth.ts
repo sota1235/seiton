@@ -1,8 +1,8 @@
 import NextAuth from 'next-auth'
 import Google from 'next-auth/providers/google'
-import { createId } from '@paralleldrive/cuid2'
 import { eq } from 'drizzle-orm'
-import { db, organizations, users } from '@seiton/db'
+import { db, users } from '@seiton/db'
+import { handleSignIn, type GoogleProfileFields } from './sign-in-callback'
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: process.env['AUTH_SECRET'] ?? process.env['NEXTAUTH_SECRET'],
@@ -16,50 +16,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     signIn: '/login',
   },
   callbacks: {
-    async signIn({ user, account }) {
-      if (account?.provider !== 'google' || !user.email) return false
-
-      const domain = user.email.split('@')[1]
-      if (!domain) return false
-
-      try {
-        await db.transaction(async (tx) => {
-          // Upsert organization by Google domain
-          let org = await tx.query.organizations.findFirst({
-            where: eq(organizations.domain, domain),
-          })
-
-          let isNewOrg = false
-          if (!org) {
-            const [inserted] = await tx
-              .insert(organizations)
-              .values({ id: createId(), name: domain, domain })
-              .returning()
-            if (!inserted) throw new Error('Failed to create organization')
-            org = inserted
-            isNewOrg = true
-          }
-
-          // Upsert user
-          const existing = await tx.query.users.findFirst({
-            where: eq(users.email, user.email!),
-          })
-
-          if (!existing) {
-            await tx.insert(users).values({
-              id: createId(),
-              organizationId: org.id,
-              email: user.email!,
-              name: user.name ?? user.email!,
-              role: isNewOrg ? 'admin' : 'member',
-            })
-          }
-        })
-      } catch {
-        return false
-      }
-
-      return true
+    async signIn({ user, account, profile }) {
+      return handleSignIn({
+        user,
+        account,
+        profile: profile as GoogleProfileFields | undefined,
+      })
     },
     async jwt({ token, user }) {
       // user is only populated on first sign-in

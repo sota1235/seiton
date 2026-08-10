@@ -25,7 +25,7 @@ import { GET } from './route'
 function makeRequest(headers: Record<string, string> = {}): NextRequest {
   return new Request('http://localhost/api/internal/locations/loc-1', {
     headers: {
-      authorization: 'Bearer test-secret',
+      authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
       'x-organization-id': 'org-1',
       ...headers,
     },
@@ -37,7 +37,7 @@ const mockCtx = { params: Promise.resolve({ locationId: 'loc-1' }) }
 describe('GET /api/internal/locations/:locationId', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret' }
+    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
   })
 
   afterEach(() => {
