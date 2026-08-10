@@ -23,7 +23,7 @@ const mockCtx = { params: Promise.resolve({}) }
 function makeRequest(headers: Record<string, string> = {}): NextRequest {
   return new Request('http://localhost/api/internal/teams', {
     headers: {
-      authorization: 'Bearer test-secret',
+      authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
       'x-organization-id': 'org-1',
       ...headers,
     },
@@ -33,7 +33,7 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
 describe('GET /api/internal/teams', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret' }
+    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
     mocks.teamsFindMany.mockResolvedValue([])
   })
 
@@ -61,7 +61,7 @@ describe('GET /api/internal/teams', () => {
   it('x-organization-id が無い場合 400 を返す', async () => {
     const res = await GET(
       new Request('http://localhost/api/internal/teams', {
-        headers: { authorization: 'Bearer test-secret' },
+        headers: { authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789' },
       }) as unknown as NextRequest,
       mockCtx,
     )
