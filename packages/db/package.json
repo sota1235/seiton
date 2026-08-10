@@ -14,7 +14,8 @@
     "seed": "tsx src/seeds/index.ts",
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@seiton/shared": "workspace:*",
