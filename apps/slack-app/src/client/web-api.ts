@@ -62,6 +62,8 @@ export type TeamItem = {
 
 export type SendDmRequest = {
   inboxItemId: string
+  /** 転送先ユーザーに送り直す enrichment 依頼 DM の対象 Location */
+  locationId: string
   targetSlackUserId: string
 }
 

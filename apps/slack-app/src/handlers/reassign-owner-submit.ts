@@ -27,7 +27,11 @@ export function registerReassignOwnerSubmit(app: App, webApiClient: WebApiClient
 
       // DM 転送
       await webApiClient.sendDm(
-        { inboxItemId: metadata.inboxItemId, targetSlackUserId: targetUserId },
+        {
+          inboxItemId: metadata.inboxItemId,
+          locationId: metadata.locationId,
+          targetSlackUserId: targetUserId,
+        },
         organizationId,
       )
 
