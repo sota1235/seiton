@@ -9,6 +9,8 @@
 | `/inbox` | インボックス | 未対応アイテムの一覧・処理 |
 | `/inventory` | インベントリ | 全 NHI の台帳（Location/Credential タブ切り替え） |
 | `/inventory/:nhiId` | アイデンティティ詳細 | 個別 NHI の詳細・履歴 |
+| `/notes` | ノート一覧 | Credential / Location を束ねたノートの一覧・検索 |
+| `/notes/:noteId` | ノート詳細 | メタデータ編集・メンバー管理・管理者管理・履歴 |
 | `/teams` | チーム管理 | チームの作成・メンバー管理 |
 | `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
 | `/policies` | ポリシー設定 | ガバナンスルールの管理 |
@@ -181,7 +183,26 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 
 ---
 
-### 2.5 ポリシー設定（`/policies`）
+### 2.5 ノート（`/notes`・`/notes/:noteId`）
+
+**概要**
+複数の Credential / Location を「決済基盤」「退職者Xの引き継ぎ対象」といった業務上のまとまりとして束ね、メモ書き・管理者・機密性などのメタデータをグループ単位で管理する画面。
+
+**主な機能**
+- ノートの作成・編集・アーカイブ・削除
+- Credential / Location の一括追加・除外（N:N）
+- ノート管理者の追加・削除、管理チーム・機密性レベル・ローテーション周期の設定
+- メモ本文（最大 5000 文字）と参考リンク（Runbook 等）の管理
+
+**Credential / Location 詳細画面との連携**
+- `/inventory/:nhiId` および `/inventory/credentials/:credentialId` に「所属ノート」セクションを追加
+- Credential / Location 側で未設定のメタデータはノートの値が実効値として表示され、「継承元ノート」バッジを付与する
+
+画面レイアウト・実効値の解決ルール・API 仕様の詳細は `docs/spec-note.md` を参照。
+
+---
+
+### 2.6 ポリシー設定（`/policies`）
 
 **概要**
 組織のガバナンスルールを定義する。ベースライン（標準）ルールと組織独自のカスタムルールを管理。
@@ -222,7 +243,7 @@ type PolicyCondition = {
 
 ---
 
-### 2.6 インテグレーション管理（`/integrations`）
+### 2.7 インテグレーション管理（`/integrations`）
 
 **概要**
 外部サービスとの接続設定を管理する。各インテグレーションの接続状態・最終スキャン状況を表示。
@@ -253,7 +274,7 @@ type PolicyCondition = {
 
 ---
 
-### 2.7 ユーザー管理（`/users`）
+### 2.8 ユーザー管理（`/users`）
 
 **概要**
 組織内の全ユーザーを一覧表示し、管理者がロール（管理者 / メンバー）を変更できる画面。
@@ -337,7 +358,30 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `PATCH` | `/api/inventory/:nhiId` | NHI メタデータ更新（用途・オーナー・機密性等） |
 | `GET` | `/api/inventory/:nhiId/history` | アクション履歴一覧 |
 
-### 3.4 ポリシー
+**ノート関連の追加フィールド**
+- 一覧 API は各行に `notes: [{ id, title }]`（先頭 3 件）と `noteCount` を含める
+- 詳細 API は `notes[]` と `effectiveMetadata`（実効値および継承元ノート ID）を含める
+
+### 3.4 ノート
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/notes` | ノート一覧（クエリ: q/status/category/teamId/adminUserId/credentialId/locationId） |
+| `POST` | `/api/notes` | ノート作成（`note:create`） |
+| `GET` | `/api/notes/:noteId` | ノート詳細（メンバー・管理者を含む） |
+| `PATCH` | `/api/notes/:noteId` | メタデータ更新・アーカイブ（`note:update`） |
+| `DELETE` | `/api/notes/:noteId` | ノート削除（`note:delete`。admin のみ） |
+| `POST` | `/api/notes/:noteId/credentials` | Credential を一括追加（`note:manage_members`） |
+| `DELETE` | `/api/notes/:noteId/credentials/:credentialId` | Credential を除外（`note:manage_members`） |
+| `POST` | `/api/notes/:noteId/locations` | Location を一括追加（`note:manage_members`） |
+| `DELETE` | `/api/notes/:noteId/locations/:locationId` | Location を除外（`note:manage_members`） |
+| `POST` | `/api/notes/:noteId/admins` | 管理者を追加（`note:manage_admins`） |
+| `DELETE` | `/api/notes/:noteId/admins/:userId` | 管理者を削除（`note:manage_admins`） |
+| `GET` | `/api/notes/:noteId/history` | 監査ログ一覧 |
+
+リクエスト・レスポンスの詳細は `docs/spec-note.md` §7 を参照。
+
+### 3.5 ポリシー
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
@@ -347,7 +391,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `DELETE` | `/api/policies/:id` | カスタムポリシー削除 |
 | `PATCH` | `/api/policies/:id/toggle` | enabled フラグの切り替え（baseline を含む） |
 
-### 3.5 ユーザー
+### 3.6 ユーザー
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
@@ -366,7 +410,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 - `400 Bad Request`: 自分自身のロールを変更しようとした / 不正なロール値
 - `404 Not Found`: 対象ユーザーが組織内に存在しない
 
-### 3.6 インテグレーション
+### 3.7 インテグレーション
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
@@ -375,7 +419,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `DELETE` | `/api/integrations/:id` | インテグレーション切断 |
 | `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動） |
 
-### 3.7 Internal（slack-app からの呼び出し専用）
+### 3.8 Internal（slack-app からの呼び出し専用）
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
@@ -395,6 +439,9 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
     "permissions": "全決済データの読み書き・払い戻し",
     "teamId": "team_xxx",
     "sensitivityLevel": "critical"
-  }
+  },
+  "noteId": "note_xxx"
 }
 ```
+
+`noteId` は任意。指定された場合、作成された Credential を該当ノートに追加する（`note_credentials`）。

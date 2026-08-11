@@ -166,5 +166,6 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-web.md` | Web アプリ仕様（画面・API） |
 | `docs/spec-slack-app.md` | Slack App 仕様（イベント・インタラクション） |
 | `docs/spec-jobs.md` | Cloud Run Jobs 仕様 |
+| `docs/spec-note.md` | ノート（Note）仕様（Credential / Location の束ね管理） |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
 | `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |

@@ -25,6 +25,7 @@
 | **Phase 9** | ローテーション監視 | 期限切れキーの Inbox アイテムが自動生成される |
 | **Phase 10-A** | 手動 staging デプロイ基盤 | 任意ブランチを `workflow_dispatch` で共有 staging 環境（Cloud Run）にデプロイできる |
 | **Phase 10-B** | 本番運用・自動デプロイ・Jobs・Scheduler・slack-app | Cloud Run 上で本番相当の環境が動作する |
+| **Phase 11** | ノート（Note）による束ね管理 | 複数の Credential / Location を 1 つのノートにまとめ、メモ・管理者・機密性をグループ単位で管理できる |
 
 ---
 
@@ -489,6 +490,58 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 
 ---
 
+## Phase 11: ノート（Note）による束ね管理
+
+### 目的
+複数の Credential / Location を業務的な意味の単位（「決済基盤」「退職者Xの引き継ぎ対象」等）で束ね、メモ書き・管理者・管理チーム・機密性・ローテーション周期をグループ単位で管理できるようにする。
+
+> 詳細仕様: `docs/spec-note.md`
+
+### タスク
+
+#### packages/db
+- [ ] `packages/db/src/schema/notes.ts` を追加
+- [ ] `note-credentials.ts` / `note-locations.ts` / `note-admins.ts` を追加
+- [ ] `schema/index.ts` の re-export と `relations.ts` のリレーション定義を更新
+- [ ] マイグレーションを生成し `pnpm db:migrate` で適用
+- [ ] `pnpm db:erd` で `docs/erd.svg` を再生成
+- [ ] `services/note-service.ts` を実装（CRUD・メンバー管理・管理者管理・実効値解決）
+- [ ] `services/note-service.test.ts` を実装
+- [ ] `audit-log-constants.ts` に `note` 系の resourceType / action を追加
+
+#### packages/shared
+- [ ] `authorization.ts` に `note` リソースと 5 つのアクションを追加（`note:delete` は admin のみ）
+
+#### apps/web（API）
+- [ ] `/api/notes`（GET / POST）
+- [ ] `/api/notes/:noteId`（GET / PATCH / DELETE）
+- [ ] `/api/notes/:noteId/credentials`（POST / DELETE）
+- [ ] `/api/notes/:noteId/locations`（POST / DELETE）
+- [ ] `/api/notes/:noteId/admins`（POST / DELETE）
+- [ ] `/api/notes/:noteId/history`（GET）
+- [ ] `lib/schemas.ts` に Zod スキーマ（`NOTE_LIMITS` と各種スキーマ）を追加
+- [ ] 各 Route Handler の単体テスト（403 / 404 / 400 のケースを含む）
+
+#### apps/web（UI）
+- [ ] `/notes` 一覧画面（検索・フィルタ・作成 Dialog）
+- [ ] `/notes/:noteId` 詳細画面（メタデータ編集・メモ編集・メンバー管理・管理者管理・履歴）
+- [ ] メンバー追加 Dialog（Credential / Location の検索・複数選択）
+- [ ] サイドナビに「Notes」を追加
+- [ ] Credential / Location 詳細画面に「所属ノート」セクションと継承バッジを追加
+- [ ] Storybook ストーリー（`Notes/...` 階層）
+
+#### jobs / slack-app
+- [ ] `jobs/risk-assessment` のポリシー評価で実効値（`resolveEffectiveMetadataBulk`）を使用
+- [ ] Slack リスク通知の通知先をノート管理者・管理チームまで拡張
+- [ ] Slack Enrichment モーダルに「関連ノート（任意）」を追加し `noteId` を Internal API に送信
+
+### ✅ フェーズ完了の確認
+- `/notes` からノートを作成し、複数の Credential / Location を紐付けられる
+- ノートにメモ・管理者・管理チーム・機密性を設定でき、Credential 詳細に「継承元ノート」として反映される
+- ノートの機密性・ローテーション周期に基づいてリスクが検知され、ノート管理者に Slack 通知が届く
+
+---
+
 ## 現在地・引き継ぎメモ
 
 > **このセクションは作業のたびに更新すること**
@@ -526,7 +579,9 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - PR #60 `worktree-authz`: 認可基盤（RBAC）とユーザーロール管理機能
 
 ### 次にやること
-Phase 6（Slack リスク通知）に着手する：
+Phase 11（ノートによる束ね管理）の仕様を `docs/spec-note.md` に策定済み（Draft）。§13 の未決事項をレビューのうえ着手可否を判断する。
+
+並行して Phase 6（Slack リスク通知）に着手する：
 1. `docker-compose.yml` に Google Cloud Pub/Sub エミュレータを追加
 2. `nhi-detected` / `risk-flagged` / `enrichment-completed` トピックをセットアップ
 3. risk-assessment-job から `risk-flagged` を発行するよう更新

@@ -143,6 +143,8 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 | `identity_locations` | NHI の所在（Secret が存在する場所） |
 | `identity_credentials` | NHI の実態（何のキーか、権限など） |
 | `nhi_links` | Location と Credential の紐付け |
+| `notes` | 複数の Credential / Location を束ねる意味付けの単位 |
+| `note_credentials` / `note_locations` / `note_admins` | ノートのメンバー・管理者 |
 | `risks` | 検知されたリスク情報 |
 | `inbox_items` | Inbox に表示する未対応タスク |
 | `policies` | 組織のガバナンスルール |
