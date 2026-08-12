@@ -1,6 +1,7 @@
 import { createId } from '@paralleldrive/cuid2'
 import { eq } from 'drizzle-orm'
-import { db, organizations, users } from '@seiton/db'
+import { DEFAULT_NOTE_TEMPLATE } from '@seiton/shared'
+import { db, organizations, users, noteTemplates } from '@seiton/db'
 
 /**
  * Google OAuth の profile のうち、サインイン判定に使うフィールド。
@@ -56,6 +57,15 @@ export async function handleSignIn({
         if (!inserted) throw new Error('Failed to create organization')
         org = inserted
         isNewOrg = true
+
+        // 新規組織にはデフォルトのメモテンプレートを初期データとして投入する
+        // （投入後は通常のテンプレートとして編集・削除可能）
+        await tx.insert(noteTemplates).values({
+          id: createId(),
+          organizationId: org.id,
+          name: DEFAULT_NOTE_TEMPLATE.name,
+          body: DEFAULT_NOTE_TEMPLATE.body,
+        })
       }
 
       // Upsert user

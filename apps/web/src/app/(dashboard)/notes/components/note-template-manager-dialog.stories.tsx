@@ -12,22 +12,19 @@ type Story = StoryObj<typeof meta>
 
 const templates = [
   {
-    id: 'preset-default',
+    id: 'tpl-default',
     name: '標準テンプレート',
     body: '## 概要\n\n## 影響範囲\n\n## Revoke / ローテーション手順\n1.\n',
-    isPreset: true,
   },
   {
     id: 'tpl-1',
     name: '監査用テンプレート',
     body: '## 監査観点\n\n## 対象キー\n',
-    isPreset: false,
   },
   {
     id: 'tpl-2',
     name: '引き継ぎ用テンプレート',
     body: '## 引き継ぎ元\n\n## 対応期限\n',
-    isPreset: false,
   },
 ]
 
@@ -43,9 +40,9 @@ export const Default: Story = {
   },
 }
 
-export const PresetOnly: Story = {
+export const Empty: Story = {
   args: {
     ...Default.args,
-    templates: templates.slice(0, 1),
+    templates: [],
   },
 }

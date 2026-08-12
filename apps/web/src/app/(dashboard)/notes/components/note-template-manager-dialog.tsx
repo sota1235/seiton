@@ -98,44 +98,39 @@ export function NoteTemplateManagerDialog({
       <div className="p-5 space-y-3">
         {editingId === null ? (
           <>
+            {templates.length === 0 ? (
+              <p className="text-sm text-gray-400 border rounded-md px-3 py-4 text-center">
+                テンプレートはまだありません。
+              </p>
+            ) : (
             <ul className="divide-y border rounded-md">
               {templates.map((template) => (
                 <li key={template.id} className="flex items-center gap-2 px-3 py-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm text-gray-900">
-                      {template.name}
-                      {template.isPreset && (
-                        <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">
-                          プリセット
-                        </span>
-                      )}
-                    </p>
+                    <p className="text-sm text-gray-900">{template.name}</p>
                     <p className="text-xs text-gray-400 truncate">
                       {template.body.split('\n')[0] || '（空）'}
                     </p>
                   </div>
-                  {!template.isPreset && (
-                    <>
-                      <button
-                        onClick={() => startEdit(template)}
-                        title="編集"
-                        className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(template)}
-                        disabled={isSubmitting}
-                        title="削除"
-                        className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50 shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </>
-                  )}
+                  <button
+                    onClick={() => startEdit(template)}
+                    title="編集"
+                    className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(template)}
+                    disabled={isSubmitting}
+                    title="削除"
+                    className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50 shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </li>
               ))}
             </ul>
+            )}
             <button
               onClick={startCreate}
               className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"

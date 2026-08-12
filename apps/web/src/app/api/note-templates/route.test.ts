@@ -36,7 +36,6 @@ vi.mock('@seiton/db', () => ({
 
 import { GET, POST } from './route'
 import { NoteTemplateServiceError } from '@seiton/db'
-import { NOTE_TEMPLATE_PRESET } from '@seiton/shared'
 
 const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
 const mockCtx = { params: Promise.resolve({}) }
@@ -60,8 +59,9 @@ describe('GET /api/note-templates', () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'member' })
   })
 
-  it('プリセット + 組織のカスタムテンプレートを返す', async () => {
+  it('組織のテンプレート一覧を返す', async () => {
     mocks.listNoteTemplates.mockResolvedValue([
+      { id: 'tpl-default', name: '標準テンプレート', body: '## 概要\n' },
       { id: 'tpl-1', name: '監査用テンプレ', body: '## 監査観点\n' },
     ])
 
@@ -69,12 +69,16 @@ describe('GET /api/note-templates', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.templates).toHaveLength(2)
-    expect(body.templates[0]).toMatchObject({
-      id: NOTE_TEMPLATE_PRESET.id,
-      name: NOTE_TEMPLATE_PRESET.name,
-      isPreset: true,
-    })
-    expect(body.templates[1]).toMatchObject({ id: 'tpl-1', isPreset: false })
+    expect(body.templates[0]).toMatchObject({ id: 'tpl-default', name: '標準テンプレート' })
+  })
+
+  it('テンプレートが無い場合は空配列を返す', async () => {
+    mocks.listNoteTemplates.mockResolvedValue([])
+
+    const res = await GET(makeGetRequest(), mockCtx)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.templates).toEqual([])
   })
 })
 
@@ -100,12 +104,6 @@ describe('POST /api/note-templates', () => {
 
     const res = await POST(makePostRequest({ name: 'x', body: '' }), mockCtx)
     expect(res.status).toBe(403)
-    expect(mocks.createNoteTemplate).not.toHaveBeenCalled()
-  })
-
-  it('プリセットと同名は 409 を返す', async () => {
-    const res = await POST(makePostRequest({ name: NOTE_TEMPLATE_PRESET.name, body: '' }), mockCtx)
-    expect(res.status).toBe(409)
     expect(mocks.createNoteTemplate).not.toHaveBeenCalled()
   })
 

@@ -503,7 +503,7 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - [x] `packages/db/src/schema/notes.ts` を追加（タイトル一意は `WHERE status = 'active'` の部分ユニークインデックス）
 - [x] `note-credentials.ts` / `note-admins.ts` / `note-templates.ts` を追加
 - [x] `schema/index.ts` の re-export と `relations.ts` のリレーション定義を更新
-- [x] マイグレーション `0012_add_notes.sql` / `0013_notes_feedback.sql`（スクラッチの PostgreSQL 16 で全マイグレーション適用を検証済み）
+- [x] マイグレーション `0012_add_notes.sql` / `0013_notes_feedback.sql` / `0014_seed_default_note_template.sql`（スクラッチの PostgreSQL 16 で適用・backfill の冪等性を検証済み）
 - [x] `pnpm db:erd` で `docs/erd.svg` を再生成
 - [x] `services/note-service.ts` を実装（CRUD・メンバー管理・管理者管理・実効値解決・`assertNoteManageable` によるリソースレベル認可）
 - [x] `services/note-template-service.ts` を実装（テンプレート CRUD）
@@ -512,7 +512,7 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 
 #### packages/shared
 - [x] `authorization.ts` に `note` リソースと 6 つのアクションを追加（`note:delete` / `note:manage_templates` は admin のみ）
-- [x] プリセットテンプレート定数（`note-template-preset.ts`）を追加
+- [x] デフォルトテンプレート定数（`note-template-default.ts`）を追加（組織作成時に初期データとして投入。プリセット概念は廃止）
 
 #### apps/web（API）
 - [x] `/api/notes`（GET / POST）

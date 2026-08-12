@@ -13,6 +13,7 @@ vi.mock('@seiton/db', () => ({
   db: { transaction: mocks.transaction },
   organizations: { domain: 'organizations.domain' },
   users: { email: 'users.email' },
+  noteTemplates: { organizationId: 'noteTemplates.organizationId' },
 }))
 
 vi.mock('drizzle-orm', () => ({
@@ -167,6 +168,40 @@ describe('handleSignIn', () => {
       expect(result).toBe(true)
       expect(mocks.insertValues).toHaveBeenCalledWith(
         expect.objectContaining({ role: 'admin' }),
+      )
+    })
+
+    it('新規組織にはデフォルトのメモテンプレートが投入される', async () => {
+      mocks.organizationsFindFirst.mockResolvedValue(undefined)
+      mocks.usersFindFirst.mockResolvedValue(undefined)
+
+      const result = await handleSignIn({
+        user: { email: 'founder@new-company.com', name: 'Founder' },
+        account: googleAccount,
+        profile: verifiedProfile,
+      })
+
+      expect(result).toBe(true)
+      expect(mocks.insertValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          organizationId: 'org-1',
+          name: '標準テンプレート',
+        }),
+      )
+    })
+
+    it('既存組織のサインインではテンプレートを投入しない', async () => {
+      mocks.organizationsFindFirst.mockResolvedValue({ id: 'org-1', domain: 'example.com' })
+      mocks.usersFindFirst.mockResolvedValue(undefined)
+
+      await handleSignIn({
+        user: { email: 'user@example.com', name: 'User' },
+        account: googleAccount,
+        profile: verifiedProfile,
+      })
+
+      expect(mocks.insertValues).not.toHaveBeenCalledWith(
+        expect.objectContaining({ name: '標準テンプレート' }),
       )
     })
 

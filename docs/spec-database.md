@@ -18,7 +18,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `notes` | 複数の Credential を束ねる意味付けの単位 |
 | `note_credentials` | Note と Credential の紐付け |
 | `note_admins` | Note の管理者 |
-| `note_templates` | ノート作成時のメモテンプレート（組織カスタム） |
+| `note_templates` | ノート作成時のメモテンプレート（組織作成時に「標準テンプレート」を初期投入） |
 | `risks` | 検知されたリスク情報 |
 | `inbox_items` | Inbox アイテム |
 | `policies` | ポリシールール |
@@ -186,7 +186,7 @@ CREATE UNIQUE INDEX notes_org_title_active_unique
 ### note_credentials / note_admins / note_templates
 
 ノートのメンバー（Credential）・管理者・メモテンプレートを保持するテーブル。`note_id` は ON DELETE CASCADE。
-プリセットテンプレートは DB に保存せず `packages/shared` の定数として提供する。
+「標準テンプレート」は組織作成時に初期データとして投入される（既存組織は 0014 マイグレーションで backfill）。
 
 ```sql
 CREATE TABLE note_credentials (

@@ -15,7 +15,6 @@ export type NoteTemplateOption = {
   id: string
   name: string
   body: string
-  isPreset: boolean
 }
 
 export type CreateNoteInput = {
@@ -149,9 +148,7 @@ export function CreateNoteDialog({ open, templates, onClose, onSubmit, isSubmitt
             >
               <option value="">テンプレートを選択...</option>
               {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}{t.isPreset ? '（プリセット）' : ''}
-                </option>
+                <option key={t.id} value={t.id}>{t.name}</option>
               ))}
             </select>
           </div>

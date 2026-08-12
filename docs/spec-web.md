@@ -189,7 +189,7 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 複数の Credential を「決済基盤」「退職者Xの引き継ぎ対象」といった業務上のまとまりとして束ね、メモ書き・管理者・管理チームをグループ単位で管理する画面。
 
 **主な機能**
-- ノートの作成・編集・アーカイブ・削除。作成時にメモをテンプレート（プリセット + 組織カスタム）から書き始められる
+- ノートの作成・編集・アーカイブ・削除。作成時にメモをテンプレートから書き始められる（「標準テンプレート」は組織作成時に初期データとして投入され、以後は自由に編集可能）
 - メモテンプレートの管理（`note:manage_templates` 保持者のみ）
 - Credential の一括追加・除外（N:N）。詳細画面ではテーブル形式で機密性・ローテーション周期・Location 設置数を表示し、**Location 未登録の Credential を警告バッジで強調**する
 - ノート管理者の追加・削除、管理チーム・参考リンク（Runbook 等）の設定
@@ -379,7 +379,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
-| `GET` | `/api/note-templates` | プリセット + 組織カスタムテンプレート一覧 |
+| `GET` | `/api/note-templates` | 組織のテンプレート一覧 |
 | `POST` | `/api/note-templates` | カスタムテンプレート作成（`note:manage_templates`） |
 | `PATCH` | `/api/note-templates/:templateId` | カスタムテンプレート更新（`note:manage_templates`） |
 | `DELETE` | `/api/note-templates/:templateId` | カスタムテンプレート削除（`note:manage_templates`） |

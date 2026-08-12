@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { NOTE_TEMPLATE_PRESET } from '@seiton/shared'
 import { updateNoteTemplate, deleteNoteTemplate } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
@@ -24,19 +23,10 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   }
 
-  // プリセットはシステム提供のため編集不可
-  if (parsedParams.data.templateId === NOTE_TEMPLATE_PRESET.id) {
-    return NextResponse.json({ error: 'プリセットテンプレートは編集できません' }, { status: 400 })
-  }
-
   const body = await req.json()
   const parsed = updateTemplateSchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  if (parsed.data.name === NOTE_TEMPLATE_PRESET.name) {
-    return NextResponse.json({ error: 'プリセットと同じ名前は使用できません' }, { status: 409 })
   }
 
   try {
@@ -65,11 +55,6 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
-  // プリセットはシステム提供のため削除不可
-  if (parsedParams.data.templateId === NOTE_TEMPLATE_PRESET.id) {
-    return NextResponse.json({ error: 'プリセットテンプレートは削除できません' }, { status: 400 })
   }
 
   try {

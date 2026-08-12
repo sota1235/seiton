@@ -26,7 +26,7 @@
 - **ノート（Note）** という第 3 のエンティティを導入し、複数の Credential を業務的な意味の単位で束ねられるようにする
 - ノート自体にメモ書き・管理者・管理チーム・参考リンクを持たせ、**グループとしての管理情報を一箇所で設定・更新できる**ようにする
 - ノート詳細では紐づく Credential を**テーブル形式**で一覧し、機密性・ローテーション周期・Location 未登録をひと目で把握できるようにする
-- ノート作成時にメモを**テンプレート**から書き始められるようにする（プリセット 1 つ + 組織カスタム）
+- ノート作成時にメモを**テンプレート**から書き始められるようにする（組織ごとに管理。初期データとして「標準テンプレート」を投入）
 
 ### 設計判断の変遷（実運用フィードバックによる変更）
 
@@ -37,7 +37,8 @@
 | ノート自体の `sensitivity_level` / `rotation_period_days` を廃止 | 機密性・ローテ周期は Credential ごとの属性として管理するのが自然で、ノート側に持たせると二重管理になる。ノート詳細の Credential テーブルで各 Credential の値を見やすく表示する方式に変更 |
 | Location の束ね管理（`note_locations`）を廃止 | Location は Credential 詳細から辿れるため、ノートに直接紐付ける意義が薄い。代わりにノートの Credential テーブルで **Location 未登録**を強調表示する |
 | `identity_credentials.sensitivity_level` の nullable 化を撤回 | ノートからのフォールバックがなくなり「未設定」の意味が消えたため、`NOT NULL DEFAULT 'medium'` に戻した |
-| メモテンプレート（`note_templates`）を新設 | ノート作成時にメモを書き始めるハードルを下げる。プリセット 1 つ + 組織カスタム |
+| メモテンプレート（`note_templates`）を新設 | ノート作成時にメモを書き始めるハードルを下げる |
+| テンプレートの「プリセット（編集不可）」概念を廃止し、初期データ投入に変更 | 標準テンプレートも組織ごとに編集したいという要望のため。組織作成時に「標準テンプレート」を `note_templates` へ投入し、以後は通常のテンプレートとして扱う |
 
 ### 非目標（このフェーズでは扱わない）
 
@@ -78,7 +79,7 @@
 | **ノート (Note)** | 複数の Credential を業務的な意味の単位で束ねるエンティティ |
 | **メンバー (Member)** | ノートに紐付けられた Credential |
 | **ノート管理者 (Note Admin)** | ノートに対して責任を持つユーザー。`note_admins` で管理 |
-| **テンプレート (Template)** | ノート作成時にメモの初期値として選択できる定型文。プリセット（システム提供・編集不可）と組織カスタムがある |
+| **テンプレート (Template)** | ノート作成時にメモの初期値として選択できる定型文。組織ごとに `note_templates` で管理し、権限のあるメンバーが追加・編集・削除できる。組織作成時に「標準テンプレート」が初期データとして投入される |
 | **実効値 (Effective Value)** | 通知先（管理チーム・管理者）を、Credential 自身の値と所属ノートの値から解決した結果（§5） |
 | **アーカイブ (Archive)** | ノートを `status = 'archived'` にすること。一覧の既定表示から外れ、実効値の解決対象からも除外される |
 
@@ -139,7 +140,12 @@
 
 #### `note_templates`（メモテンプレート）
 
-組織カスタムのテンプレートを保持する。プリセット（「標準テンプレート」）は DB には保存せず、`packages/shared/src/note-template-preset.ts` の定数として提供する（編集・削除不可。credential presets の不変性と同じ方針をより軽量に実現）。
+組織ごとのテンプレートを保持する。**「標準テンプレート」は初期データとして投入される**:
+
+- 新規組織: サインイン時の組織作成トランザクション（`apps/web/src/lib/sign-in-callback.ts`）で投入。内容は `packages/shared/src/note-template-default.ts` の `DEFAULT_NOTE_TEMPLATE` を単一のソースとする
+- 既存組織: マイグレーション `0014_seed_default_note_template.sql` で backfill（同名テンプレートがある組織はスキップ・冪等）
+
+投入後は通常のテンプレートとして扱われ、権限のあるメンバーが自由に編集・削除できる。
 
 | カラム | 型 | 制約 | 説明 |
 |---|---|---|---|
@@ -153,7 +159,6 @@
 | `updated_at` | timestamptz | NOT NULL, DEFAULT now() | |
 
 - **UNIQUE**: `(organization_id, name)` / **INDEX**: `(organization_id)`
-- プリセットと同名のカスタムテンプレートは API 層で拒否する（選択 UI で区別できないため）
 
 ### 3.2 既存テーブルへの変更
 
@@ -231,9 +236,9 @@ credentials
 ### 4.7 テンプレートの管理
 
 - 一覧は全ユーザーが取得できる（ノート作成時に使うため）
-- 追加・編集・削除は `note:manage_templates` 権限（org admin のみ）
-- プリセットは編集・削除不可。プリセットと同名のカスタムテンプレートは作成不可（409）
+- 追加・編集・削除は `note:manage_templates` 権限（org admin のみ）。「標準テンプレート」も含めてすべて編集・削除可能
 - テンプレート名は組織内一意（409）
+- テンプレートを全削除した場合、作成 Dialog のテンプレート選択は空になる（メモの手入力は引き続き可能）
 
 ---
 
@@ -392,19 +397,18 @@ archived ノートは解決対象から除外する。
 | `PATCH` | `/api/note-templates/:templateId` | `note:manage_templates` | カスタムテンプレート更新 |
 | `DELETE` | `/api/note-templates/:templateId` | `note:manage_templates` | カスタムテンプレート削除 |
 
-**GET レスポンス**（プリセットが常に先頭）:
+**GET レスポンス**（名前順）:
 
 ```json
 {
   "templates": [
-    { "id": "preset-default", "name": "標準テンプレート", "body": "## 概要\n...", "isPreset": true },
-    { "id": "tpl_xxx", "name": "監査用テンプレート", "body": "## 監査観点\n...", "isPreset": false }
+    { "id": "tpl_xxx", "name": "標準テンプレート", "body": "## 概要\n..." },
+    { "id": "tpl_yyy", "name": "監査用テンプレート", "body": "## 監査観点\n..." }
   ]
 }
 ```
 
-- プリセット ID（`preset-default`）への PATCH / DELETE は 400
-- プリセットと同名の作成・改名は 409
+- 同名の作成・改名は 409
 
 ### 7.3 バリデーション（Zod）
 
@@ -553,6 +557,7 @@ AUDIT_ACTIONS = {
 |---|---|
 | `0012_add_notes.sql` | 初版: notes / note_credentials / note_locations / note_admins 作成、sensitivity nullable 化 |
 | `0013_notes_feedback.sql` | フィードバック反映: notes から機密性・ローテ周期を削除、note_locations 廃止、sensitivity NOT NULL 復元、note_templates 新設 |
+| `0014_seed_default_note_template.sql` | 既存組織へ「標準テンプレート」を初期データとして backfill（冪等） |
 
 ---
 

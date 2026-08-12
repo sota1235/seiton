@@ -99,6 +99,13 @@
       "when": 1786579200000,
       "tag": "0013_notes_feedback",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1786665600000,
+      "tag": "0014_seed_default_note_template",
+      "breakpoints": true
     }
   ]
 }
