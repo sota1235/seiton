@@ -100,7 +100,7 @@ describe('assertNoteManageable', () => {
 
     await expect(
       assertNoteManageable('note-1', 'org-1', 'user-1', 'admin'),
-    ).resolves.toBeUndefined()
+    ).resolves.toEqual({ id: 'note-1' })
     expect(mocks.noteAdminsFindFirst).not.toHaveBeenCalled()
   })
 
@@ -110,7 +110,7 @@ describe('assertNoteManageable', () => {
 
     await expect(
       assertNoteManageable('note-1', 'org-1', 'user-1', 'member'),
-    ).resolves.toBeUndefined()
+    ).resolves.toEqual({ id: 'note-1' })
   })
 
   it('ノート管理者でない member は FORBIDDEN', async () => {
@@ -237,10 +237,8 @@ describe('updateNote', () => {
   }
 
   it('実効値に影響するフィールド（ownerTeamId）の変更で effectiveValueChanged が true になる', async () => {
-    // assertNoteManageable 用 + 本体取得用
-    mocks.notesFindFirst
-      .mockResolvedValueOnce({ id: 'note-1' })
-      .mockResolvedValueOnce(existingNote)
+    // assertNoteManageable がノート行を返す（再フェッチしない）
+    mocks.notesFindFirst.mockResolvedValueOnce(existingNote)
 
     const result = await updateNote({
       ...baseActorParams,
@@ -263,9 +261,7 @@ describe('updateNote', () => {
   })
 
   it('値が変わらない保存では UPDATE も監査ログも記録しない', async () => {
-    mocks.notesFindFirst
-      .mockResolvedValueOnce({ id: 'note-1' })
-      .mockResolvedValueOnce(existingNote)
+    mocks.notesFindFirst.mockResolvedValueOnce(existingNote)
 
     const result = await updateNote({
       ...baseActorParams,
@@ -284,9 +280,7 @@ describe('updateNote', () => {
   })
 
   it('実効値に影響しないフィールドのみの変更では effectiveValueChanged が false', async () => {
-    mocks.notesFindFirst
-      .mockResolvedValueOnce({ id: 'note-1' })
-      .mockResolvedValueOnce(existingNote)
+    mocks.notesFindFirst.mockResolvedValueOnce(existingNote)
 
     const result = await updateNote({
       ...baseActorParams,
@@ -301,7 +295,6 @@ describe('updateNote', () => {
 
   it('アーカイブ解除時に active な同名ノートが存在する場合 DUPLICATE_TITLE', async () => {
     mocks.notesFindFirst
-      .mockResolvedValueOnce({ id: 'note-1' })
       .mockResolvedValueOnce({ ...existingNote, status: 'archived' })
       // findActiveTitleConflict: 別 ID の active な同名ノート
       .mockResolvedValueOnce({ id: 'other-note' })
@@ -336,9 +329,7 @@ describe('addNoteCredentials', () => {
   })
 
   it('既に所属している Credential はスキップして冪等に追加する', async () => {
-    mocks.notesFindFirst
-      .mockResolvedValueOnce({ id: 'note-1' }) // assertNoteManageable
-      .mockResolvedValueOnce({ id: 'note-1', title: '決済基盤' })
+    mocks.notesFindFirst.mockResolvedValueOnce({ id: 'note-1', title: '決済基盤' })
     mocks.identityCredentialsFindMany.mockResolvedValue([{ id: 'cred-1' }, { id: 'cred-2' }])
     mocks.noteCredentialsFindMany.mockResolvedValue([{ credentialId: 'cred-1' }])
 
@@ -364,9 +355,7 @@ describe('addNoteCredentials', () => {
   })
 
   it('全件既存の場合は INSERT せず added: 0 を返す', async () => {
-    mocks.notesFindFirst
-      .mockResolvedValueOnce({ id: 'note-1' })
-      .mockResolvedValueOnce({ id: 'note-1', title: '決済基盤' })
+    mocks.notesFindFirst.mockResolvedValueOnce({ id: 'note-1', title: '決済基盤' })
     mocks.identityCredentialsFindMany.mockResolvedValue([{ id: 'cred-1' }])
     mocks.noteCredentialsFindMany.mockResolvedValue([{ credentialId: 'cred-1' }])
 

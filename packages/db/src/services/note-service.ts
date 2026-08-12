@@ -37,29 +37,29 @@ export type NoteStatus = 'active' | 'archived'
 /**
  * ノートの変更操作に対するリソースレベル認可（docs/spec-note.md §4.4）。
  * ロールベースの権限に加え、「そのノートの管理者 or org admin」のみ変更を許可する。
+ * 取得したノート行を返すため、呼び出し側で再フェッチする必要はない。
  */
 export async function assertNoteManageable(
   noteId: string,
   organizationId: string,
   userId: string | null,
   role: 'admin' | 'member',
-): Promise<void> {
+) {
   const note = await db.query.notes.findFirst({
-    columns: { id: true },
     where: and(eq(notes.id, noteId), eq(notes.organizationId, organizationId)),
   })
   if (!note) {
     throw new NoteServiceError('ノートが見つかりません', 'NOT_FOUND')
   }
 
-  if (role === 'admin') return
+  if (role === 'admin') return note
 
   if (userId) {
     const admin = await db.query.noteAdmins.findFirst({
       columns: { id: true },
       where: and(eq(noteAdmins.noteId, noteId), eq(noteAdmins.userId, userId)),
     })
-    if (admin) return
+    if (admin) return note
   }
 
   throw new NoteServiceError('このノートを変更する権限がありません', 'FORBIDDEN')
@@ -222,14 +222,7 @@ const EFFECTIVE_VALUE_FIELDS = ['ownerTeamId', 'status'] as const
 export async function updateNote(params: UpdateNoteParams) {
   const { noteId, organizationId, requesterUserId, requesterRole, updates, actorType, actorId } = params
 
-  await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
-
-  const existing = await db.query.notes.findFirst({
-    where: and(eq(notes.id, noteId), eq(notes.organizationId, organizationId)),
-  })
-  if (!existing) {
-    throw new NoteServiceError('ノートが見つかりません', 'NOT_FOUND')
-  }
+  const existing = await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
 
   // タイトル変更またはアーカイブ解除時、active な同名ノートとの衝突をチェックする
   const nextTitle = updates.title ?? existing.title
@@ -354,15 +347,7 @@ export type AddNoteMembersParams = {
 export async function addNoteCredentials(params: AddNoteMembersParams & { credentialIds: string[] }) {
   const { noteId, organizationId, credentialIds, requesterUserId, requesterRole, actorType, actorId } = params
 
-  await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
-
-  const note = await db.query.notes.findFirst({
-    columns: { id: true, title: true },
-    where: and(eq(notes.id, noteId), eq(notes.organizationId, organizationId)),
-  })
-  if (!note) {
-    throw new NoteServiceError('ノートが見つかりません', 'NOT_FOUND')
-  }
+  const note = await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
 
   const uniqueIds = [...new Set(credentialIds)]
   await assertCredentialsBelongToOrg(uniqueIds, organizationId)
@@ -421,15 +406,7 @@ export async function addNoteCredentials(params: AddNoteMembersParams & { creden
 export async function removeNoteCredential(params: AddNoteMembersParams & { credentialId: string }) {
   const { noteId, organizationId, credentialId, requesterUserId, requesterRole, actorType, actorId } = params
 
-  await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
-
-  const note = await db.query.notes.findFirst({
-    columns: { id: true, title: true },
-    where: and(eq(notes.id, noteId), eq(notes.organizationId, organizationId)),
-  })
-  if (!note) {
-    throw new NoteServiceError('ノートが見つかりません', 'NOT_FOUND')
-  }
+  const note = await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
 
   const link = await db.query.noteCredentials.findFirst({
     where: and(
