@@ -87,6 +87,42 @@ pnpm storybook
 pnpm storybook:build
 ```
 
+## ステージング環境へのデプロイ
+
+任意のブランチを共有 staging 環境（Cloud Run）にデプロイできる。GitHub Actions の `Deploy to Staging` ワークフロー（`.github/workflows/deploy-staging.yml`）を `workflow_dispatch` で起動する。
+
+```bash
+# gh CLI から起動する場合
+gh workflow run deploy-staging.yml \
+  -f branch=<デプロイするブランチ名> \
+  -f skip_migration=false
+
+# 実行状況の確認
+gh run list --workflow=deploy-staging.yml
+```
+
+GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run workflow` でブランチ名を入力して実行する。
+
+**ワークフローの入力**
+
+| 入力 | 必須 | 説明 |
+|---|---|---|
+| `branch` | ✅ | デプロイするブランチ名 |
+| `skip_migration` | - | DB マイグレーションをスキップする（デフォルト: false） |
+
+**デプロイの流れ**（詳細は `deploy-staging.yml` を参照）
+
+1. web / migration の Docker イメージをビルドし Artifact Registry に push
+2. migration job（`seiton-migration-staging`）をデプロイ・実行（スキーマを先に更新してから新コードを出す）
+3. web service（`seiton-web-staging`、リージョン: asia-northeast1）をデプロイ
+4. `/api/health` でヘルスチェック
+
+**注意事項**
+
+- staging は共有環境が 1 つのみ。`concurrency` で同時デプロイは直列化されるが、他の人のデプロイを上書きするため実行前に確認すること
+- 破壊的な DB マイグレーションを含むブランチをデプロイすると、他ブランチの動作確認に影響する
+- インフラ（GCP プロジェクト・Cloud Run・Cloud SQL 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
+
 ## ER 図の管理
 
 - DB スキーマ（`packages/db/src/schema/`）を変更した場合は、`pnpm db:erd` を実行して `docs/erd.svg` を再生成し、同じコミットまたは PR に含めること
