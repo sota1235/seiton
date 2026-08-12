@@ -9,7 +9,6 @@ import {
   noteTitleSchema,
   noteDescriptionSchema,
   noteBodySchema,
-  noteReferenceUrlSchema,
   noteCategorySchema,
   noteStatusSchema,
 } from '@/lib/schemas'
@@ -22,7 +21,6 @@ const updateNoteSchema = z.object({
   body: noteBodySchema.nullable().optional(),
   category: noteCategorySchema.optional(),
   ownerTeamId: idSchema.nullable().optional(),
-  referenceUrl: noteReferenceUrlSchema.nullable().optional(),
   status: noteStatusSchema.optional(),
 })
 
@@ -44,7 +42,6 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
         category: note.category,
         status: note.status,
         ownerTeam: note.ownerTeam ? { id: note.ownerTeam.id, name: note.ownerTeam.name } : null,
-        referenceUrl: note.referenceUrl,
         admins: note.admins.map((a) => ({
           userId: a.user.id,
           name: a.user.name,

@@ -23,7 +23,6 @@ type NoteDetail = {
   category: string
   status: string
   ownerTeam: { id: string; name: string } | null
-  referenceUrl: string | null
   admins: { userId: string; name: string; email: string; addedAt: string }[]
   credentials: NoteCredentialRow[]
   createdAt: string
@@ -420,7 +419,6 @@ export default function NoteDetailPage() {
         metadata={{
           category: note.category,
           ownerTeam: note.ownerTeam,
-          referenceUrl: note.referenceUrl,
         }}
         teams={teams}
         onSave={handleSaveMetadata}

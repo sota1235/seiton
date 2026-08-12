@@ -168,7 +168,6 @@ CREATE TABLE notes (
   body            TEXT,                   -- メモ書き本文（Markdown 想定）
   category        TEXT NOT NULL DEFAULT 'other', -- 'system' | 'project' | 'team' | 'audit' | 'other'
   owner_team_id   TEXT REFERENCES teams(id),
-  reference_url   TEXT,                   -- Runbook・設計ドキュメントへのリンク
   status          TEXT NOT NULL DEFAULT 'active', -- 'active' | 'archived'
   created_by      TEXT REFERENCES users(id),
   updated_by      TEXT REFERENCES users(id),

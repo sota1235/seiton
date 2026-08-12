@@ -12,7 +12,6 @@ export const notes = pgTable('notes', {
   body: varchar('body', { length: 5000 }),
   category: varchar('category', { length: 50 }).notNull().default('other'),
   ownerTeamId: varchar('owner_team_id', { length: 36 }).references(() => teams.id),
-  referenceUrl: varchar('reference_url', { length: 2048 }),
   status: varchar('status', { length: 50 }).notNull().default('active'),
   createdBy: varchar('created_by', { length: 36 }).references(() => users.id),
   updatedBy: varchar('updated_by', { length: 36 }).references(() => users.id),

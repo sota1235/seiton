@@ -103,7 +103,6 @@ export type CreateNoteParams = {
   body?: string | null
   category?: NoteCategory
   ownerTeamId?: string | null
-  referenceUrl?: string | null
   credentialIds?: string[]
   adminUserIds?: string[]
   /** 作成者。自動的にノート管理者に追加される */
@@ -113,7 +112,7 @@ export type CreateNoteParams = {
 export async function createNote(params: CreateNoteParams) {
   const {
     organizationId, title, description, body, category,
-    ownerTeamId, referenceUrl,
+    ownerTeamId,
     credentialIds = [], adminUserIds = [],
     createdByUserId, actorType, actorId,
   } = params
@@ -150,7 +149,6 @@ export async function createNote(params: CreateNoteParams) {
         body: body ?? null,
         category: category ?? 'other',
         ownerTeamId: ownerTeamId ?? null,
-        referenceUrl: referenceUrl ?? null,
         createdBy: createdByUserId,
         updatedBy: createdByUserId,
       })
@@ -216,7 +214,6 @@ export type UpdateNoteParams = {
     body?: string | null
     category?: NoteCategory
     ownerTeamId?: string | null
-    referenceUrl?: string | null
     status?: NoteStatus
   }
 } & ActorParams

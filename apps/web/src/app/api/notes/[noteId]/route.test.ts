@@ -44,7 +44,6 @@ const noteDetail = {
   category: 'system',
   status: 'active',
   ownerTeam: { id: 'team-1', name: 'payment' },
-  referenceUrl: null,
   admins: [{ user: { id: 'user-1', name: 'Taro', email: 'taro@example.com' }, createdAt: '2026-01-01T00:00:00Z' }],
   noteCredentials: [
     {

@@ -228,7 +228,6 @@ describe('updateNote', () => {
     body: null,
     category: 'system',
     ownerTeamId: null,
-    referenceUrl: null,
     status: 'active',
   }
 

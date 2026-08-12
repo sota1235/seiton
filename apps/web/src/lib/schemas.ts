@@ -58,7 +58,6 @@ export const NOTE_LIMITS = {
   TITLE: 200,
   DESCRIPTION: 500,
   BODY: 5000,
-  REFERENCE_URL: 2048,
 } as const
 
 /** ノートタイトルスキーマ */
@@ -69,9 +68,6 @@ export const noteDescriptionSchema = z.string().max(NOTE_LIMITS.DESCRIPTION)
 
 /** ノート本文（メモ書き）スキーマ */
 export const noteBodySchema = z.string().max(NOTE_LIMITS.BODY)
-
-/** ノート参考リンクスキーマ */
-export const noteReferenceUrlSchema = z.string().url().max(NOTE_LIMITS.REFERENCE_URL)
 
 /** ノートカテゴリスキーマ */
 export const noteCategorySchema = z.enum(['system', 'project', 'team', 'audit', 'other'])

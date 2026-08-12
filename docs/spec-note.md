@@ -24,7 +24,7 @@
 ### 目的
 
 - **ノート（Note）** という第 3 のエンティティを導入し、複数の Credential を業務的な意味の単位で束ねられるようにする
-- ノート自体にメモ書き・管理者・管理チーム・参考リンクを持たせ、**グループとしての管理情報を一箇所で設定・更新できる**ようにする
+- ノート自体にメモ書き・管理者・管理チームを持たせ、**グループとしての管理情報を一箇所で設定・更新できる**ようにする
 - ノート詳細では紐づく Credential を**テーブル形式**で一覧し、機密性・ローテーション周期・Location 未登録をひと目で把握できるようにする
 - ノート作成時にメモを**テンプレート**から書き始められるようにする（組織ごとに管理。初期データとして「標準テンプレート」を投入）
 
@@ -39,6 +39,7 @@
 | `identity_credentials.sensitivity_level` の nullable 化を撤回 | ノートからのフォールバックがなくなり「未設定」の意味が消えたため、`NOT NULL DEFAULT 'medium'` に戻した |
 | メモテンプレート（`note_templates`）を新設 | ノート作成時にメモを書き始めるハードルを下げる |
 | テンプレートの「プリセット（編集不可）」概念を廃止し、初期データ投入に変更 | 標準テンプレートも組織ごとに編集したいという要望のため。組織作成時に「標準テンプレート」を `note_templates` へ投入し、以後は通常のテンプレートとして扱う |
+| ノートの参考リンク（`reference_url`）を廃止 | 外部リンクはメモ本文に記載する運用で十分なため、専用カラムは持たない |
 
 ### 非目標（このフェーズでは扱わない）
 
@@ -56,7 +57,7 @@
                   │  「決済基盤」                    │
                   │  ─────────────────────          │
                   │  メモ書き（テンプレから作成可）    │
-                  │  管理チーム / 管理者 / 参考リンク  │
+                  │  管理チーム / 管理者              │
                   └─────────────────────────────────┘
                                 │ N:N
                                 ▼
@@ -104,7 +105,6 @@
 | `body` | varchar(5000) | NULL | メモ書き本文（Markdown 想定・プレーンテキストとして保存） |
 | `category` | varchar(50) | NOT NULL, DEFAULT `'other'` | `'system'` / `'project'` / `'team'` / `'audit'` / `'other'` |
 | `owner_team_id` | varchar(36) | NULL, FK → teams | 管理チーム |
-| `reference_url` | varchar(2048) | NULL | 設計ドキュメント・Runbook 等への外部リンク |
 | `status` | varchar(50) | NOT NULL, DEFAULT `'active'` | `'active'` / `'archived'` |
 | `created_by` | varchar(36) | NULL, FK → users | 作成者 |
 | `updated_by` | varchar(36) | NULL, FK → users | 最終更新者 |
@@ -288,7 +288,7 @@ archived ノートは解決対象から除外する。
 }
 ```
 
-`title` / `description` / `body` / `category` / `reference_url` の変更は実効値に影響しないため発行しない。
+`title` / `description` / `body` / `category` の変更は実効値に影響しないため発行しない。
 
 > Pub/Sub 基盤（Phase 6）の整備後に実装する。現状は `updateNote()` が `effectiveValueChanged` フラグを返すところまで実装済み。
 
@@ -355,7 +355,6 @@ archived ノートは解決対象から除外する。
   "body": "## 概要\n...",
   "category": "system",
   "ownerTeamId": "team_xxx",
-  "referenceUrl": "https://example.com/runbook",
   "credentialIds": ["cred_a", "cred_b"],
   "adminUserIds": ["user_xxx"]
 }
@@ -470,7 +469,6 @@ archived ノートは解決対象から除外する。
 ├──────────────────────────────────────────────────────────────┤
 │ メタデータ                                          [編集]     │
 │  カテゴリ: system   管理チーム: @payment                       │
-│  参考リンク: https://example.com/runbook                       │
 ├──────────────────────────────────────────────────────────────┤
 │ メモ                                                [編集]     │
 │  ## 概要 ...                                                  │
@@ -558,6 +556,7 @@ AUDIT_ACTIONS = {
 | `0012_add_notes.sql` | 初版: notes / note_credentials / note_locations / note_admins 作成、sensitivity nullable 化 |
 | `0013_notes_feedback.sql` | フィードバック反映: notes から機密性・ローテ周期を削除、note_locations 廃止、sensitivity NOT NULL 復元、note_templates 新設 |
 | `0014_seed_default_note_template.sql` | 既存組織へ「標準テンプレート」を初期データとして backfill（冪等） |
+| `0015_drop_note_reference_url.sql` | ノートの参考リンク（`reference_url`）を削除 |
 
 ---
 

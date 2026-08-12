@@ -8,7 +8,6 @@ import { NOTE_CATEGORY_OPTIONS } from '../../components/create-note-dialog'
 export type NoteMetadata = {
   category: string
   ownerTeam: { id: string; name: string } | null
-  referenceUrl: string | null
 }
 
 export type TeamOption = {
@@ -19,7 +18,6 @@ export type TeamOption = {
 export type NoteMetadataUpdate = {
   category: string
   ownerTeamId: string | null
-  referenceUrl: string | null
 }
 
 export type NoteMetadataPanelProps = {
@@ -33,12 +31,10 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
   const [isEditing, setIsEditing] = useState(false)
   const [category, setCategory] = useState(metadata.category)
   const [ownerTeamId, setOwnerTeamId] = useState(metadata.ownerTeam?.id ?? '')
-  const [referenceUrl, setReferenceUrl] = useState(metadata.referenceUrl ?? '')
 
   function startEdit() {
     setCategory(metadata.category)
     setOwnerTeamId(metadata.ownerTeam?.id ?? '')
-    setReferenceUrl(metadata.referenceUrl ?? '')
     setIsEditing(true)
   }
 
@@ -46,7 +42,6 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
     await onSave({
       category,
       ownerTeamId: ownerTeamId || null,
-      referenceUrl: referenceUrl || null,
     })
     setIsEditing(false)
   }
@@ -79,17 +74,6 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
                 <option key={team.id} value={team.id}>{team.name}</option>
               ))}
             </select>
-          </div>
-          <div className="col-span-2">
-            <label className="block text-xs font-medium text-gray-600 mb-1">参考リンク</label>
-            <input
-              type="url"
-              maxLength={2048}
-              value={referenceUrl}
-              onChange={(e) => setReferenceUrl(e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-              placeholder="https://example.com/runbook"
-            />
           </div>
         </div>
         <div className="flex gap-2 justify-end">
@@ -132,23 +116,6 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
           <dt className="text-gray-500">管理チーム</dt>
           <dd className="text-gray-900">
             {metadata.ownerTeam?.name ?? <span className="text-gray-400">未設定</span>}
-          </dd>
-        </div>
-        <div className="flex items-center justify-between col-span-2">
-          <dt className="text-gray-500">参考リンク</dt>
-          <dd className="text-gray-900 truncate max-w-md">
-            {metadata.referenceUrl ? (
-              <a
-                href={metadata.referenceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-blue-600 hover:underline"
-              >
-                {metadata.referenceUrl}
-              </a>
-            ) : (
-              <span className="text-gray-400">未設定</span>
-            )}
           </dd>
         </div>
       </dl>

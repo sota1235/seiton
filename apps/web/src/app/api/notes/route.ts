@@ -10,7 +10,6 @@ import {
   noteTitleSchema,
   noteDescriptionSchema,
   noteBodySchema,
-  noteReferenceUrlSchema,
   noteCategorySchema,
 } from '@/lib/schemas'
 
@@ -31,7 +30,6 @@ const createNoteSchema = z.object({
   body: noteBodySchema.optional(),
   category: noteCategorySchema.optional(),
   ownerTeamId: idSchema.optional(),
-  referenceUrl: noteReferenceUrlSchema.optional(),
   credentialIds: z.array(idSchema).max(200).optional(),
   adminUserIds: z.array(userIdSchema).max(50).optional(),
 })

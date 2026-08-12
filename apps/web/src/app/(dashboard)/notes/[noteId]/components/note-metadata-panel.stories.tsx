@@ -27,7 +27,6 @@ export const Default: Story = {
     metadata: {
       category: 'system',
       ownerTeam: { id: 'team-1', name: 'payment' },
-      referenceUrl: 'https://example.com/runbook',
     },
     teams,
     onSave: async () => {},
@@ -40,7 +39,6 @@ export const AllUnset: Story = {
     metadata: {
       category: 'other',
       ownerTeam: null,
-      referenceUrl: null,
     },
     teams,
     onSave: async () => {},
