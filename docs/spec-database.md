@@ -121,7 +121,7 @@ CREATE TABLE identity_credentials (
   key_type         TEXT NOT NULL,          -- 例: 'api_key', 'iam_access_key', 'sa_key', 'webhook_secret'
   purpose          TEXT,                   -- 用途・目的
   permissions      TEXT,                   -- 権限・スコープ説明
-  sensitivity_level TEXT NOT NULL DEFAULT 'medium', -- 'critical' | 'high' | 'medium' | 'low'
+  sensitivity_level TEXT,                    -- 'critical' | 'high' | 'medium' | 'low'。NULL = 未設定（所属ノートの値にフォールバック。spec-note.md 参照）
   owner_user_id    TEXT REFERENCES users(id),
   owner_team_name  TEXT,                   -- Slack チャンネル名など
   identifier_hint  TEXT,                   -- キーの一部（ハッシュ、末尾4文字等）。値そのものは保存しない
@@ -174,9 +174,12 @@ CREATE TABLE notes (
   created_by           TEXT REFERENCES users(id),
   updated_by           TEXT REFERENCES users(id),
   created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (organization_id, title)
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- タイトルの一意性は active なノート間でのみ担保する（アーカイブ後の同名再作成を許可）
+CREATE UNIQUE INDEX notes_org_title_active_unique
+  ON notes(organization_id, title) WHERE status = 'active';
 ```
 
 ---

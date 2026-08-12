@@ -84,13 +84,14 @@ seitonが新しいシークレットを検知しました 🔍
   ○ Low（開発・テスト用）
 
 関連ノート（任意）
-  [選択 ▼: 決済基盤 / 社内バッチ基盤 / ...]
+  [検索して選択 ▼: 決済基盤 / 社内バッチ基盤 / ...]
 
                               [キャンセル] [送信する]
 ```
 
 **関連ノート**
-- `GET /api/internal/credential-options` が返す active なノート（上限 100 件）から選択する
+- `external_select`（検索型セレクト）で実装する。`static_select` は選択肢 100 件までという Slack の仕様上限があるため使用しない
+- Bolt の options ハンドラで `GET /api/internal/notes?q=<入力値>` を呼び、active なノートの候補を返す
 - 選択値は `POST /api/internal/enrichment` の `noteId` として送信し、web 側で `note_credentials` に追加する
 - ノートの詳細は `docs/spec-note.md` を参照
 
@@ -188,6 +189,7 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | ボタン | `enrichment_open_modal` | Enrichment モーダルを開く |
 | ボタン | `enrichment_not_owner` | 担当者変更モーダルを開く |
 | モーダル送信 | `enrichment_submit` | Enrichment データを web API に送信 |
+| options（external_select） | `enrichment_note_select` | 入力値で `GET /api/internal/notes?q=` を呼び、ノート候補を返す |
 | モーダル送信 | `reassign_owner_submit` | 担当者変更・DM 転送処理 |
 | ボタン | `risk_resolved` | リスクを対応済みにする（`PATCH /api/inbox/:id`） |
 | ボタン | `risk_snooze` | リスクをスヌーズ（`POST /api/inbox/:id/snooze`） |

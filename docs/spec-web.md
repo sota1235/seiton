@@ -426,6 +426,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `GET` | `/api/internal/locations/:locationId` | Enrichment 用の Location 情報取得 |
 | `POST` | `/api/internal/enrichment` | Slack での Enrichment 完了データを受け取り NHI を更新 |
 | `POST` | `/api/internal/inbox` | slack-app が Inbox アイテムを作成する |
+| `GET` | `/api/internal/notes` | Slack の `external_select` 用ノート検索（クエリ: `q` / `limit`。active のみ） |
 
 **POST /api/internal/enrichment リクエスト例**
 ```json

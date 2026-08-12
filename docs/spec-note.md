@@ -111,8 +111,10 @@
 | `created_at` | timestamptz | NOT NULL, DEFAULT now() | |
 | `updated_at` | timestamptz | NOT NULL, DEFAULT now() | |
 
-- **UNIQUE**: `(organization_id, title)` — 同一組織内での同名ノートを禁止（`teams` / `credential_services` と同じ方針）
+- **UNIQUE（部分インデックス）**: `(organization_id, title) WHERE status = 'active'` — active なノート間でのみ同名を禁止する。アーカイブ済みノートはタイトルの一意枠を占有しない（「退職者 X 引き継ぎ」をアーカイブ後、同名で作り直せるようにするため）
 - **INDEX**: `(organization_id)`, `(organization_id, status)`, `(owner_team_id)`
+
+> アーカイブ操作（`status` を `archived` に変更）自体は一意制約の対象外になるだけで、逆にアーカイブ解除時は active な同名ノートが存在すると 409 になる点に注意。
 
 > カラム長は `.claude/rules/database-column-limits.md` のガイドラインに準拠（タイトル 200 / 短い説明 500 / 自由記述 5000 / URL 2048 / 列挙値 50）。`body` のみ自由記述枠として 5000 を採用する。
 
@@ -156,7 +158,22 @@
 
 ### 3.2 既存テーブルへの変更
 
-**スキーマ変更なし。** ノート機能はすべて新規テーブルで完結する。既存の Credential / Location のメタデータはそのまま残り、ノートは上位のフォールバック層として機能する（§5）。
+#### `identity_credentials.sensitivity_level` を nullable に変更
+
+| 変更 | カラム | 変更内容 |
+|---|---|---|
+| **変更** | `sensitivity_level` | `NOT NULL DEFAULT 'medium'` → **NULL 許可・DEFAULT なし**。NULL = 未設定 |
+
+**変更理由**: 実効値の解決（§5）では「Credential 側が未設定かどうか」を判定する必要がある。現行の NOT NULL + DEFAULT `'medium'` では、「ユーザーが明示的に medium を選んだ」のか「一度も設定されていない」のかを区別できない。`enriched_at IS NULL` を未設定とみなすヒューリスティックも検討したが、Web UI から手動作成された Credential は Enrichment を経ないため誤判定する。未設定を素直に NULL で表現する。
+
+**マイグレーション**:
+1. `ALTER COLUMN sensitivity_level DROP NOT NULL` + `DROP DEFAULT`
+2. 既存データは変更しない（既存の `'medium'` は「設定済みの medium」として扱われる。デフォルト値由来か明示設定かは遡って区別できないため、安全側＝設定済み扱いに倒す）
+3. Enrichment フォーム・Credential 作成フォームでは引き続き機密性の入力を必須とする（新規に NULL が入るのは、ノート側で設定する運用を選んだ場合のみ）
+
+Zod スキーマ（`sensitivityLevelSchema`）とサービス層の型も `nullable` に追従させること。
+
+これ以外の既存テーブル変更はない。既存の Credential / Location のメタデータはそのまま残り、ノートは上位のフォールバック層として機能する（§5）。
 
 ### 3.3 ER 図
 
@@ -216,13 +233,24 @@ credentials      locations
 - 最後の 1 人の管理者は削除できない（400 を返す）。管理者不在のノートを作らないため
 - ノートに管理者を追加しても、配下 Credential / Location の `*_admins` には**書き込まない**。責任範囲はノート単位で保持し、通知時に和集合として解決する（§5.2）
 
-### 4.4 アーカイブ
+### 4.4 変更操作のリソースレベル認可
+
+ノートは複数チームの資産を横断的に束ねるため、ロールベースの権限（§8）に加えて**リソースレベルのチェックをサービス層で行う**。
+
+- ノートの更新・アーカイブ・メンバー管理・管理者管理は、**そのノートの管理者（`note_admins`）または org admin のみ**が実行できる
+- 条件を満たさない場合は 403 を返す
+- 閲覧（GET 系）にはこの制限を適用しない
+
+既存の `inventory` にはこの粒度のチェックがないが、個別リソースの誤編集と異なり、ノートの変更は配下全メンバーの実効値・通知先に波及するため、ノートでは導入する。チェックは `note-service.ts` に `assertNoteManageable(noteId, userId, role)` として実装し、各変更系サービス関数の先頭で呼ぶ。
+
+### 4.5 アーカイブ
 
 - `status = 'archived'` にすると一覧の既定表示から外れ、実効値の解決対象からも除外される
 - メンバーの紐付けは保持されるため、アーカイブ解除で元の状態に戻せる
+- アーカイブするとタイトルの一意枠が解放され、同名の active ノートを新規作成できる（§3.1）。アーカイブ解除時に active な同名ノートが存在する場合は 409 を返す
 - 棚卸しが完了したノート（例: 「退職者 X 引き継ぎ」）はアーカイブでの運用を推奨する
 
-### 4.5 削除
+### 4.6 削除
 
 - 物理削除。`note:delete` 権限（admin ロールのみ）が必要
 - メンバーが 1 件以上ある場合は、削除確認ダイアログでメンバー件数を明示する
@@ -243,9 +271,11 @@ credentials      locations
 | `owner_team` | 子が設定済み → 子の値。未設定 → 所属する active ノートの `owner_team_id` の**集合**（複数ノートに属する場合は全チームが対象） |
 | 管理者（通知先） | **常に和集合** — 子の `credential_admins` / `location_admins` ∪ 所属する active ノートの `note_admins` |
 
-**設計意図**: 複数ノートに所属する場合でも決定的かつ安全側（fail-safe）に倒れるルールを採用している。機密性は高い方、ローテーション周期は短い方、責任者は広い方を選ぶことで、グルーピングによってリスク検知が緩むことがない。
+**設計意図**: 複数ノートに所属する場合でも決定的かつ安全側（fail-safe）に倒れるルールを採用している。機密性は高い方、ローテーション周期は短い方、責任者は広い方を選ぶ。
 
-`sensitivity_level` は `identity_credentials` では NOT NULL・DEFAULT `'medium'` のため、「未設定」を明示的に表現できない。実効値の解決においては、**Credential が一度も Enrichment されていない（`enriched_at IS NULL`）場合のみ `'medium'` を未設定とみなす**。
+**注意 — fail-safe が効くのは「子が未設定」の場合のみ**: 子が明示的に値を設定していれば、それがノートの値より緩くても（例: ノートが `critical`、子が `low`）子の値が勝つ。個別リソースの実態を知る担当者の判断を尊重するための意図的な設計だが、「ノートの値を下限（floor）として強制する」ことはできない。監査系ノート（PCI DSS 等）でノート値の強制が必要になった場合は、ノートに enforcement モードを追加する拡張で対応する（§13）。
+
+「未設定」の判定は各カラムの NULL で行う。`identity_credentials.sensitivity_level` はこのために nullable に変更する（§3.2）。
 
 ### 5.2 適用範囲
 
@@ -259,6 +289,35 @@ credentials      locations
 ### 5.3 実装方針
 
 実効値の解決は `packages/db/src/services/note-service.ts` に `resolveEffectiveMetadata()` として実装し、Web / jobs から共通利用する。N+1 を避けるため、**複数の Credential / Location をまとめて解決する一括インターフェース**（`resolveEffectiveMetadataBulk(credentialIds, locationIds)`）を用意する。
+
+### 5.4 実効値変更時のリスク再評価（`note-updated` イベント）
+
+ノートの操作は配下メンバーの実効値を変えるため、リスク評価に**即時**反映されなければならない。日次バッチ任せにすると、メンバー追加やノートの機密性変更が最大 24 時間リスクに反映されず、「メンバー追加がサイレントに新しいリスクを生む／既存リスクを放置する」状態になる。
+
+**Pub/Sub トピック `note-updated` を新設**する（発行者: web、購読者: risk-assessment-job）。
+
+**発行タイミング**（いずれもサービス層のトランザクションコミット後）:
+
+| 操作 | メッセージの評価対象 |
+|---|---|
+| ノートのメタデータ変更（`sensitivity_level` / `rotation_period_days` / `owner_team_id` / `status`） | ノートの全メンバー |
+| メンバーの追加・削除 | 追加・削除された Credential / Location のみ |
+| ノートの削除 | 削除時点の全メンバー |
+
+**メッセージ形式**:
+
+```json
+{
+  "organizationId": "org_xxx",
+  "noteId": "note_xxx",
+  "credentialIds": ["cred_a", "cred_b"],
+  "locationIds": ["loc_a"]
+}
+```
+
+risk-assessment-job は受信した Credential / Location に対してのみポリシーを再評価する（`enrichment-completed` と同じイベント駆動モード）。再評価の結果、リスクが新規に発生した場合は通常のフロー通り `risk-flagged` が発行され、ノート管理者を含む実効的な通知先に Slack 通知が届く。これにより「メンバー追加でリスクが生じたこと」が追加操作の当事者・責任者に可視化される。
+
+`title` / `description` / `body` / `category` / `reference_url` の変更は実効値に影響しないため発行しない。
 
 ---
 
@@ -377,11 +436,18 @@ const rows = await db.select()
 - `400 Bad Request`: バリデーションエラー（`title` 未指定・文字数超過・不正な列挙値）
 - `403 Forbidden`: `note:create` 権限なし
 - `404 Not Found`: 指定した Credential / Location / User / Team が組織内に存在しない
-- `409 Conflict`: 同名のノートが既に存在する
+- `409 Conflict`: active な同名ノートが既に存在する
 
 #### `PATCH /api/notes/:noteId`
 
 `title` / `description` / `body` / `category` / `sensitivityLevel` / `ownerTeamId` / `rotationPeriodDays` / `referenceUrl` / `status` を部分更新する。`null` を明示的に渡した場合は未設定にする。
+
+エラーケース:
+
+- `403 Forbidden`: `note:update` 権限なし、**またはノート管理者でも org admin でもない**（§4.4）
+- `409 Conflict`: `title` 変更またはアーカイブ解除で active な同名ノートと衝突した
+
+変更系エンドポイント（PATCH / DELETE / メンバー / 管理者）はすべて同様に §4.4 のリソースレベルチェックを通り、条件を満たさない場合は 403 を返す。実効値に影響する変更（§5.4 の表）は、成功時に `note-updated` イベントを発行する。
 
 #### `POST /api/notes/:noteId/credentials`
 
@@ -424,7 +490,7 @@ export const noteStatusSchema = z.enum(['active', 'archived'])
 | `GET /api/inventory/credentials/:credentialId` | `notes[]` と `effectiveMetadata`（実効値 + 継承元ノート ID）を追加 |
 | `GET /api/inventory/:nhiId` | 同上（Location 詳細） |
 | `POST /api/internal/enrichment` | 任意フィールド `noteId` を追加。指定時、作成された Credential を該当ノートに追加する |
-| `GET /api/internal/credential-options` | Slack のノート選択用に `notes: [{ id, title }]`（active のみ・上限 100 件）を追加 |
+| `GET /api/internal/notes`（新規） | Slack の `external_select` 用のノート検索。クエリ: `q`（タイトル前方一致・部分一致）/ `limit`（既定 20・上限 50）。active なノートのみ `[{ id, title }]` を返す |
 
 ---
 
@@ -436,15 +502,15 @@ export const noteStatusSchema = z.enum(['active', 'archived'])
 export type Resource = 'integration' | 'team' | 'inventory' | 'user' | 'settings' | 'note'
 ```
 
-| 権限 | admin | member | 備考 |
-|---|:---:|:---:|---|
-| `note:create` | ✅ | ✅ | 現場が自分の担当システムをノート化できるようにする |
-| `note:update` | ✅ | ✅ | アーカイブ（`status` 変更）を含む |
-| `note:manage_members` | ✅ | ✅ | メンバーの追加・削除 |
-| `note:manage_admins` | ✅ | ✅ | 管理者の追加・削除 |
-| `note:delete` | ✅ | ❌ | 複数チームの資産を横断的に束ねるため、削除の影響範囲が広い。member はアーカイブで代替する |
+| 権限 | admin | member | 追加のリソースレベル条件（§4.4） | 備考 |
+|---|:---:|:---:|---|---|
+| `note:create` | ✅ | ✅ | なし | 現場が自分の担当システムをノート化できるようにする |
+| `note:update` | ✅ | ✅ | ノート管理者 or org admin | アーカイブ（`status` 変更）を含む |
+| `note:manage_members` | ✅ | ✅ | ノート管理者 or org admin | メンバーの追加・削除 |
+| `note:manage_admins` | ✅ | ✅ | ノート管理者 or org admin | 管理者の追加・削除 |
+| `note:delete` | ✅ | ❌ | なし（org admin のみのため） | 削除の影響範囲が広い。member はアーカイブで代替する |
 
-閲覧は組織内の全ユーザーに開放する（`inventory` と同じ方針。ノート単位の ACL は非目標）。
+ロールベースの権限（`requirePermission`）は「member にも変更系操作を開放する」ことを表し、**どのノートを変更できるか**はサービス層のリソースレベルチェック（§4.4）で絞る二段構えとする。閲覧は組織内の全ユーザーに開放する（`inventory` と同じ方針。ノート単位の閲覧 ACL は非目標）。
 
 ---
 
@@ -560,7 +626,7 @@ export type Resource = 'integration' | 'team' | 'inventory' | 'user' | 'settings
 
 | 箇所 | 変更内容 |
 |---|---|
-| Enrichment モーダル | 末尾に「関連ノート（任意）」の `static_select` を追加。`GET /api/internal/credential-options` が返す active ノート（上限 100 件）から選択。選択値は `POST /api/internal/enrichment` の `noteId` として送信する |
+| Enrichment モーダル | 末尾に「関連ノート（任意）」の **`external_select`**（検索型セレクト）を追加。Bolt の options ハンドラで `GET /api/internal/notes?q=` を呼び、入力に応じた候補を返す。選択値は `POST /api/internal/enrichment` の `noteId` として送信する。`static_select` は選択肢が 100 件までという Slack の仕様上限があるため、ノート数の増加を見越して最初から検索型にする |
 | リスク通知の通知先 | 実効値（§5.1）で解決した管理者・管理チームの和集合に送信する。ノートに管理者がいれば、Credential 側が未設定でも通知が届くようになる |
 | リスク通知メッセージ | 所属ノートがある場合、`📓 ノート: 決済基盤` の行を追加し、詳細ボタンのリンク先候補にノート詳細を含める |
 
@@ -598,9 +664,12 @@ AUDIT_ACTIONS = {
 }
 ```
 
-- `resource_id` にはノートの ID を入れる（メンバー追加・削除も含めてノート単位で追跡できるようにする）
-- メンバーの一括追加は**追加された ID の配列を 1 レコードの `after` にまとめて**記録する
-- 記録はすべてサービス層（`note-service.ts`）で行う
+- ノートの CRUD・管理者変更は `resource_type = 'note'`・`resource_id = noteId` で記録する
+- **メンバーの追加・削除は 2 方向に記録する**:
+  1. ノート側: `resource_type = 'note'`・`resource_id = noteId` の 1 レコード。一括追加は追加された ID の配列を `after` にまとめる
+  2. メンバー側: 追加・削除された各 Credential / Location に対して `resource_type = 'identity_credential' | 'identity_location'`・`resource_id = <memberId>` のレコードを 1 件ずつ記録する（`after` に `{ noteId, noteTitle }`）
+  - 既存の履歴 API（`GET /api/inventory/**/history`）は `resource_type + resource_id` でクエリするため、メンバー側にも記録しないと **Credential / Location の履歴画面に「ノートに追加された」が表示されない**。一括追加の上限は 200 件（§7.2）なので、最大でも 1 操作あたり 201 レコードに収まる
+- 記録はすべてサービス層（`note-service.ts`）で、本体の書き込みと同一トランザクション内で行う
 
 ---
 
@@ -609,7 +678,7 @@ AUDIT_ACTIONS = {
 ### 12.1 マイグレーション
 
 1. `packages/db/src/schema/` に 4 テーブルを追加し、`drizzle-kit generate` でマイグレーションを生成
-2. 既存テーブルの変更はないため、データ移行は不要
+2. `identity_credentials.sensitivity_level` を nullable に変更（§3.2。既存データの書き換えは不要）
 3. `pnpm db:erd` で `docs/erd.svg` を再生成
 
 ### 12.2 実装順序
@@ -622,8 +691,8 @@ AUDIT_ACTIONS = {
 | 4 | ノート API（CRUD・メンバー・管理者）+ Route Handler テスト | `apps/web/src/app/api/notes/**` |
 | 5 | ノート一覧・詳細画面 + Storybook | `apps/web/src/app/(dashboard)/notes/**` |
 | 6 | Credential / Location 詳細への「所属ノート」導線 | 既存画面の変更 |
-| 7 | 実効値解決の risk-assessment-job への組み込み | `jobs/risk-assessment` |
-| 8 | Slack Enrichment モーダルのノート選択・通知先拡張 | `apps/slack-app` / Internal API |
+| 7 | 実効値解決の risk-assessment-job への組み込み + `note-updated` トピックの新設・購読 | `jobs/risk-assessment` / web の発行処理 |
+| 8 | Slack Enrichment モーダルのノート選択（`external_select`）・通知先拡張 | `apps/slack-app` / Internal API |
 
 1〜6 が「ノートで束ねて管理できる」状態、7〜8 が「ノートの設定がリスク評価・通知に効く」状態にあたる。PR は 1〜4 / 5〜6 / 7〜8 の 3 本に分割することを想定する。
 
@@ -631,9 +700,10 @@ AUDIT_ACTIONS = {
 
 `CLAUDE.md` のテスト方針に従い、実装と同時に Vitest の単体テストを追加する。最低限カバーすべきケース:
 
-- `note-service`: 作成時のトランザクション、タイトル重複（409）、他組織の Credential / Location 混入の拒否、メンバー一括追加の冪等性、最後の管理者の削除拒否
-- `resolveEffectiveMetadata`: 子優先、複数ノート所属時の最大機密性 / 最短ローテ周期 / 管理者和集合、archived ノートの除外、`enriched_at IS NULL` の扱い
-- Route Handler: 各エンドポイントの 403（権限不足）/ 404（テナント外）/ 400（バリデーション）
+- `note-service`: 作成時のトランザクション、active 同名タイトル重複（409）とアーカイブ後の同名再作成の許可、他組織の Credential / Location 混入の拒否、メンバー一括追加の冪等性、最後の管理者の削除拒否、`assertNoteManageable`（ノート管理者・org admin・その他 member の 3 パターン）
+- `resolveEffectiveMetadata`: 子優先（子が緩い値でも勝つこと）、子が NULL のときのフォールバック、複数ノート所属時の最大機密性 / 最短ローテ周期 / 管理者和集合、archived ノートの除外
+- `note-updated` の発行: 実効値に影響する変更でのみ発行されること、メンバー追加時は対象メンバーのみが評価対象になること
+- Route Handler: 各エンドポイントの 403（ロール権限不足・リソースレベル条件不足の両方）/ 404（テナント外）/ 400（バリデーション）
 
 ---
 
@@ -647,3 +717,4 @@ AUDIT_ACTIONS = {
 | 4 | Inbox アイテムのノート紐付け | (a) `inbox_items.note_id` を追加してノート単位でトリアージ / (b) 追加しない | (b)。ノート由来のリスクは `description` に継承元を書くことで区別する |
 | 5 | ノートのタグ機能 | (a) `tags jsonb` を追加 / (b) `category` のみ | (b)。カテゴリで足りるか運用で確認してから拡張 |
 | 6 | ノート単位の ACL | (a) 閲覧制限を設ける / (b) 組織内全公開 | (b)。既存の Inventory と同じ方針を維持 |
+| 7 | ノート値の強制（enforcement モード） | (a) ノートに `enforce: boolean` を追加し、機密性・ローテ周期をノート値と子の値の安全側（max / min）で解決する / (b) 常に子優先 | (b) 常に子優先で開始。PCI DSS 等の監査ノートで「ノート値を下限として強制したい」ニーズが実運用で確認できたら (a) を追加する（§5.1 の注意書き参照） |

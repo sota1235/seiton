@@ -500,14 +500,15 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 ### タスク
 
 #### packages/db
-- [ ] `packages/db/src/schema/notes.ts` を追加
+- [ ] `packages/db/src/schema/notes.ts` を追加（タイトル一意は `WHERE status = 'active'` の部分ユニークインデックス）
 - [ ] `note-credentials.ts` / `note-locations.ts` / `note-admins.ts` を追加
+- [ ] `identity_credentials.sensitivity_level` を nullable に変更（NOT NULL / DEFAULT を除去。既存データは変更しない）
 - [ ] `schema/index.ts` の re-export と `relations.ts` のリレーション定義を更新
 - [ ] マイグレーションを生成し `pnpm db:migrate` で適用
 - [ ] `pnpm db:erd` で `docs/erd.svg` を再生成
-- [ ] `services/note-service.ts` を実装（CRUD・メンバー管理・管理者管理・実効値解決）
+- [ ] `services/note-service.ts` を実装（CRUD・メンバー管理・管理者管理・実効値解決・`assertNoteManageable` によるリソースレベル認可）
 - [ ] `services/note-service.test.ts` を実装
-- [ ] `audit-log-constants.ts` に `note` 系の resourceType / action を追加
+- [ ] `audit-log-constants.ts` に `note` 系の resourceType / action を追加（メンバー変更はノート側・メンバー側の 2 方向記録）
 
 #### packages/shared
 - [ ] `authorization.ts` に `note` リソースと 5 つのアクションを追加（`note:delete` は admin のみ）
@@ -531,14 +532,19 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - [ ] Storybook ストーリー（`Notes/...` 階層）
 
 #### jobs / slack-app
+- [ ] Pub/Sub トピック `note-updated` を新設し、web 側でノートのメタデータ・メンバー変更時に発行
+- [ ] `jobs/risk-assessment` に `note-updated` サブスクライバを追加（対象メンバーのみ再評価）
 - [ ] `jobs/risk-assessment` のポリシー評価で実効値（`resolveEffectiveMetadataBulk`）を使用
 - [ ] Slack リスク通知の通知先をノート管理者・管理チームまで拡張
-- [ ] Slack Enrichment モーダルに「関連ノート（任意）」を追加し `noteId` を Internal API に送信
+- [ ] Slack Enrichment モーダルに「関連ノート（任意）」を `external_select` で追加し `noteId` を Internal API に送信
+- [ ] `GET /api/internal/notes`（ノート検索）を追加
 
 ### ✅ フェーズ完了の確認
 - `/notes` からノートを作成し、複数の Credential / Location を紐付けられる
 - ノートにメモ・管理者・管理チーム・機密性を設定でき、Credential 詳細に「継承元ノート」として反映される
 - ノートの機密性・ローテーション周期に基づいてリスクが検知され、ノート管理者に Slack 通知が届く
+- ノートのメタデータ変更・メンバー追加が `note-updated` 経由で即時に再評価される（日次バッチを待たない）
+- ノート管理者でも org admin でもない member はノートを変更できない（403）
 
 ---
 

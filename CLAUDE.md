@@ -45,6 +45,7 @@ seiton/
 | `nhi-detected` | scanner-job → risk-assessment-job |
 | `risk-flagged` | risk-assessment-job → slack-app |
 | `enrichment-completed` | slack-app → risk-assessment-job |
+| `note-updated` | web → risk-assessment-job |
 
 ## 技術スタック
 

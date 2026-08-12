@@ -106,6 +106,7 @@
 | `nhi-detected` | scanner-job | risk-assessment-job | NHI 検知イベントの伝達 |
 | `risk-flagged` | risk-assessment-job | slack-app | リスク検知時の Slack 通知トリガー |
 | `enrichment-completed` | slack-app（Slack インタラクション受信後） | risk-assessment-job | ユーザーによる情報補完完了の通知 |
+| `note-updated` | web（ノートのメタデータ・メンバー変更後） | risk-assessment-job | ノート変更に伴う実効値の変化を対象メンバーに即時再評価させる |
 
 ### 3.5 Cloud SQL for PostgreSQL
 

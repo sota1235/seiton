@@ -88,6 +88,7 @@
 | --- | --- | --- |
 | Pub/Sub `nhi-detected` | イベント駆動 | メッセージに含まれる `locationId` に紐づく NHI |
 | Pub/Sub `enrichment-completed` | イベント駆動 | Enrichment で更新された NHI（Credential が追加されたため再評価） |
+| Pub/Sub `note-updated` | イベント駆動 | メッセージに含まれる `credentialIds` / `locationIds`（ノート変更で実効値が変わったメンバーのみ再評価。`docs/spec-note.md` §5.4 参照） |
 | Cloud Scheduler（毎日 3:00 JST） | 定期バッチ | 全テナントの全 NHI（ローテーション期限チェック用） |
 
 ### 3.3 評価ロジック
