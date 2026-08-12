@@ -9,7 +9,7 @@ import { credentialAdmins } from '../schema/credential-admins'
 import { teams } from '../schema/teams'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
-import { userBelongsToOrg, teamBelongsToOrg } from './tenant-validation'
+import { userBelongsToOrg, usersBelongToOrg, teamBelongsToOrg } from './tenant-validation'
 
 export class NoteServiceError extends Error {
   constructor(
@@ -127,10 +127,8 @@ export async function createNote(params: CreateNoteParams) {
 
   // 作成者は自動的に管理者に追加する（管理者不在のノートを作らないため）
   const adminIds = [...new Set([createdByUserId, ...adminUserIds])]
-  for (const userId of adminIds) {
-    if (!(await userBelongsToOrg(userId, organizationId))) {
-      throw new NoteServiceError('ユーザーが見つかりません', 'NOT_FOUND')
-    }
+  if (!(await usersBelongToOrg(adminIds, organizationId))) {
+    throw new NoteServiceError('ユーザーが見つかりません', 'NOT_FOUND')
   }
 
   const uniqueCredentialIds = [...new Set(credentialIds)]

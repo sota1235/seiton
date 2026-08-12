@@ -56,6 +56,7 @@ export type {
 } from './services/admin-service'
 export {
   userBelongsToOrg,
+  usersBelongToOrg,
   teamBelongsToOrg,
 } from './services/tenant-validation'
 export {

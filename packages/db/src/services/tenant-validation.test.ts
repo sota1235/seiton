@@ -2,13 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   findFirstUsers: vi.fn(),
+  findManyUsers: vi.fn(),
   findFirstTeams: vi.fn(),
 }))
 
 vi.mock('../index', () => ({
   db: {
     query: {
-      users: { findFirst: mocks.findFirstUsers },
+      users: { findFirst: mocks.findFirstUsers, findMany: mocks.findManyUsers },
       teams: { findFirst: mocks.findFirstTeams },
     },
   },
@@ -17,7 +18,7 @@ vi.mock('../index', () => ({
 vi.mock('../schema/users', () => ({ users: { id: 'users.id', organizationId: 'users.organization_id' } }))
 vi.mock('../schema/teams', () => ({ teams: { id: 'teams.id', organizationId: 'teams.organization_id' } }))
 
-import { userBelongsToOrg, teamBelongsToOrg } from './tenant-validation'
+import { userBelongsToOrg, usersBelongToOrg, teamBelongsToOrg } from './tenant-validation'
 
 describe('userBelongsToOrg', () => {
   beforeEach(() => {
@@ -44,6 +45,37 @@ describe('userBelongsToOrg', () => {
     const arg = mocks.findFirstUsers.mock.calls[0]?.[0]
     expect(arg).toHaveProperty('where')
     expect(arg.columns).toEqual({ id: true })
+  })
+})
+
+describe('usersBelongToOrg', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('全ユーザーが組織に属していれば true を返す', async () => {
+    mocks.findManyUsers.mockResolvedValue([{ id: 'user-1' }, { id: 'user-2' }])
+
+    await expect(usersBelongToOrg(['user-1', 'user-2'], 'org-1')).resolves.toBe(true)
+    // 一括クエリ 1 回で検証する（ユーザーごとの N+1 クエリを避ける）
+    expect(mocks.findManyUsers).toHaveBeenCalledTimes(1)
+  })
+
+  it('組織外のユーザーが混ざっていれば false を返す', async () => {
+    mocks.findManyUsers.mockResolvedValue([{ id: 'user-1' }])
+
+    await expect(usersBelongToOrg(['user-1', 'user-other-org'], 'org-1')).resolves.toBe(false)
+  })
+
+  it('重複した ID は 1 件として扱う', async () => {
+    mocks.findManyUsers.mockResolvedValue([{ id: 'user-1' }])
+
+    await expect(usersBelongToOrg(['user-1', 'user-1'], 'org-1')).resolves.toBe(true)
+  })
+
+  it('空配列は DB に問い合わせず true を返す', async () => {
+    await expect(usersBelongToOrg([], 'org-1')).resolves.toBe(true)
+    expect(mocks.findManyUsers).not.toHaveBeenCalled()
   })
 })
 

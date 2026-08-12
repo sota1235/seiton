@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   transactionStarted: vi.fn(),
   tx: {} as Record<string, unknown>,
   userBelongsToOrg: vi.fn().mockResolvedValue(true),
+  usersBelongToOrg: vi.fn().mockResolvedValue(true),
   teamBelongsToOrg: vi.fn().mockResolvedValue(true),
 }))
 
@@ -58,6 +59,7 @@ vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 vi.mock('./tenant-validation', () => ({
   userBelongsToOrg: mocks.userBelongsToOrg,
+  usersBelongToOrg: mocks.usersBelongToOrg,
   teamBelongsToOrg: mocks.teamBelongsToOrg,
 }))
 
@@ -133,6 +135,7 @@ describe('createNote', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.userBelongsToOrg.mockResolvedValue(true)
+    mocks.usersBelongToOrg.mockResolvedValue(true)
     mocks.teamBelongsToOrg.mockResolvedValue(true)
     setupInsertReturning([{ id: 'generated-id', title: '決済基盤', organizationId: 'org-1' }])
   })
@@ -199,7 +202,7 @@ describe('createNote', () => {
 
   it('他組織のユーザーを管理者に指定した場合 NOT_FOUND', async () => {
     mocks.notesFindFirst.mockResolvedValue(undefined)
-    mocks.userBelongsToOrg.mockImplementation(async (userId: string) => userId === 'user-1')
+    mocks.usersBelongToOrg.mockResolvedValue(false)
 
     await expect(createNote({
       ...baseActorParams,
@@ -207,6 +210,8 @@ describe('createNote', () => {
       createdByUserId: 'user-1',
       adminUserIds: ['user-other-org'],
     })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    // 一括クエリで検証していること（ユーザーごとの N+1 でない）
+    expect(mocks.usersBelongToOrg).toHaveBeenCalledWith(['user-1', 'user-other-org'], 'org-1')
   })
 })
 

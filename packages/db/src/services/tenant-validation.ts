@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '../index'
 import { users } from '../schema/users'
 import { teams } from '../schema/teams'
@@ -24,6 +24,20 @@ export async function userBelongsToOrg(
     where: and(eq(users.id, userId), eq(users.organizationId, organizationId)),
   })
   return user !== undefined
+}
+
+/** userIds がすべて organizationId に属するユーザーかどうか（一括版。N+1 回避用） */
+export async function usersBelongToOrg(
+  userIds: string[],
+  organizationId: string,
+): Promise<boolean> {
+  const uniqueIds = [...new Set(userIds)]
+  if (uniqueIds.length === 0) return true
+  const rows = await db.query.users.findMany({
+    columns: { id: true },
+    where: and(inArray(users.id, uniqueIds), eq(users.organizationId, organizationId)),
+  })
+  return rows.length === uniqueIds.length
 }
 
 /** teamId が organizationId に属するチームかどうか */
