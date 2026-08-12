@@ -246,24 +246,32 @@ export async function updateNote(params: UpdateNoteParams) {
     throw new NoteServiceError('チームが見つかりません', 'NOT_FOUND')
   }
 
+  // 実際に値が変わるフィールドだけを抽出する。無変更の保存（編集フォームは
+  // 常に全項目を送る）で監査ログや updatedAt が更新されるのを防ぐため
+  const changes: Record<string, unknown> = {}
   const before: Record<string, unknown> = {}
   const after: Record<string, unknown> = {}
   for (const key of Object.keys(updates) as (keyof typeof updates)[]) {
-    if (updates[key] !== undefined) {
+    if (updates[key] !== undefined && updates[key] !== existing[key]) {
+      changes[key] = updates[key]
       before[key] = existing[key]
       after[key] = updates[key]
     }
   }
 
+  if (Object.keys(changes).length === 0) {
+    return { note: existing, effectiveValueChanged: false }
+  }
+
   const effectiveValueChanged = EFFECTIVE_VALUE_FIELDS.some(
-    (field) => updates[field] !== undefined && updates[field] !== existing[field],
+    (field) => changes[field] !== undefined,
   )
 
   const updated = await db.transaction(async (tx) => {
     const [row] = await tx
       .update(notes)
       .set({
-        ...updates,
+        ...changes,
         updatedBy: requesterUserId,
         updatedAt: new Date(),
       })

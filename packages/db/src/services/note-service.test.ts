@@ -257,6 +257,27 @@ describe('updateNote', () => {
     )
   })
 
+  it('値が変わらない保存では UPDATE も監査ログも記録しない', async () => {
+    mocks.notesFindFirst
+      .mockResolvedValueOnce({ id: 'note-1' })
+      .mockResolvedValueOnce(existingNote)
+
+    const result = await updateNote({
+      ...baseActorParams,
+      noteId: 'note-1',
+      requesterUserId: 'user-1',
+      requesterRole: 'admin',
+      // 既存値と同一の値を送る（編集フォームは常に全項目を送るため）
+      updates: { category: 'system', ownerTeamId: null },
+    })
+
+    expect(result.effectiveValueChanged).toBe(false)
+    expect(result.note).toEqual(existingNote)
+    expect(mocks.transactionStarted).not.toHaveBeenCalled()
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
   it('実効値に影響しないフィールドのみの変更では effectiveValueChanged が false', async () => {
     mocks.notesFindFirst
       .mockResolvedValueOnce({ id: 'note-1' })
