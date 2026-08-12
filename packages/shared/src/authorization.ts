@@ -1,6 +1,6 @@
 import type { UserRole } from './types'
 
-export type Resource = 'integration' | 'team' | 'inventory' | 'user' | 'settings'
+export type Resource = 'integration' | 'team' | 'inventory' | 'user' | 'settings' | 'note'
 
 export type Action =
   | 'create'
@@ -32,13 +32,25 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'settings:create',
     'settings:update',
     'settings:delete',
+    'note:create',
+    'note:update',
+    'note:delete',
+    'note:manage_members',
+    'note:manage_admins',
   ]),
+  // note の変更系は member にも開放するが、「どのノートを変更できるか」は
+  // サービス層のリソースレベルチェック（ノート管理者 or org admin）で絞る。
+  // note:delete のみ org admin 限定（member はアーカイブで代替）
   member: new Set<PermissionKey>([
     'inventory:create',
     'inventory:update',
     'inventory:delete',
     'inventory:manage_links',
     'inventory:manage_admins',
+    'note:create',
+    'note:update',
+    'note:manage_members',
+    'note:manage_admins',
   ]),
 }
 

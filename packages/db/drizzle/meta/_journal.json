@@ -85,6 +85,13 @@
       "when": 1773955200000,
       "tag": "0011_add_config_url",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1786569600000,
+      "tag": "0012_add_notes",
+      "breakpoints": true
     }
   ]
 }

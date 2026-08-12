@@ -66,6 +66,36 @@ export type {
   UpdateUserRoleParams,
 } from './services/user-service'
 export {
+  createNote,
+  updateNote,
+  deleteNote,
+  listNotes,
+  getNoteDetail,
+  addNoteCredentials,
+  removeNoteCredential,
+  addNoteLocations,
+  removeNoteLocation,
+  addNoteAdmin,
+  removeNoteAdmin,
+  assertNoteManageable,
+  resolveEffectiveMetadataBulk,
+  resolveEffectiveMetadataForCredential,
+  resolveEffectiveMetadataForLocation,
+  NoteServiceError,
+} from './services/note-service'
+export type {
+  CreateNoteParams,
+  UpdateNoteParams,
+  DeleteNoteParams,
+  ListNotesParams,
+  NoteListItem,
+  NoteCategory,
+  NoteStatus,
+  NoteSensitivityLevel,
+  EffectiveMetadata,
+  ResolveEffectiveMetadataResult,
+} from './services/note-service'
+export {
   getServicePresets,
   getActiveServices,
   activatePreset,

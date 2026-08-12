@@ -22,6 +22,11 @@ const ALL_PERMISSIONS: PermissionEntry[] = [
   { resource: 'settings', action: 'create' },
   { resource: 'settings', action: 'update' },
   { resource: 'settings', action: 'delete' },
+  { resource: 'note', action: 'create' },
+  { resource: 'note', action: 'update' },
+  { resource: 'note', action: 'delete' },
+  { resource: 'note', action: 'manage_members' },
+  { resource: 'note', action: 'manage_admins' },
 ]
 
 const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
@@ -36,6 +41,8 @@ const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
   { resource: 'settings', action: 'create' },
   { resource: 'settings', action: 'update' },
   { resource: 'settings', action: 'delete' },
+  // note:delete は org admin 限定（member はアーカイブで代替）
+  { resource: 'note', action: 'delete' },
 ]
 
 const MEMBER_PERMISSIONS: PermissionEntry[] = [
@@ -44,6 +51,11 @@ const MEMBER_PERMISSIONS: PermissionEntry[] = [
   { resource: 'inventory', action: 'delete' },
   { resource: 'inventory', action: 'manage_links' },
   { resource: 'inventory', action: 'manage_admins' },
+  // note の変更系は member にも開放し、対象ノートの制限はサービス層で行う
+  { resource: 'note', action: 'create' },
+  { resource: 'note', action: 'update' },
+  { resource: 'note', action: 'manage_members' },
+  { resource: 'note', action: 'manage_admins' },
 ]
 
 describe('hasPermission', () => {

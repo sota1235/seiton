@@ -12,10 +12,15 @@ import { credentialServicePresets } from './credential-service-presets'
 import { credentialKeyTypePresets } from './credential-key-type-presets'
 import { credentialServices } from './credential-services'
 import { credentialKeyTypes } from './credential-key-types'
+import { notes } from './notes'
+import { noteCredentials } from './note-credentials'
+import { noteLocations } from './note-locations'
+import { noteAdmins } from './note-admins'
 
 export const identityLocationsRelations = relations(identityLocations, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
   admins: many(locationAdmins),
+  noteLocations: many(noteLocations),
   integration: one(integrations, {
     fields: [identityLocations.integrationId],
     references: [integrations.id],
@@ -25,6 +30,7 @@ export const identityLocationsRelations = relations(identityLocations, ({ many, 
 export const identityCredentialsRelations = relations(identityCredentials, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
   admins: many(credentialAdmins),
+  noteCredentials: many(noteCredentials),
   ownerTeam: one(teams, {
     fields: [identityCredentials.ownerTeamId],
     references: [teams.id],
@@ -73,6 +79,50 @@ export const usersRelations = relations(users, ({ many }) => ({
   teamMembers: many(teamMembers),
   credentialAdmins: many(credentialAdmins),
   locationAdmins: many(locationAdmins),
+  noteAdmins: many(noteAdmins),
+}))
+
+export const notesRelations = relations(notes, ({ many, one }) => ({
+  noteCredentials: many(noteCredentials),
+  noteLocations: many(noteLocations),
+  admins: many(noteAdmins),
+  ownerTeam: one(teams, {
+    fields: [notes.ownerTeamId],
+    references: [teams.id],
+  }),
+}))
+
+export const noteCredentialsRelations = relations(noteCredentials, ({ one }) => ({
+  note: one(notes, {
+    fields: [noteCredentials.noteId],
+    references: [notes.id],
+  }),
+  credential: one(identityCredentials, {
+    fields: [noteCredentials.credentialId],
+    references: [identityCredentials.id],
+  }),
+}))
+
+export const noteLocationsRelations = relations(noteLocations, ({ one }) => ({
+  note: one(notes, {
+    fields: [noteLocations.noteId],
+    references: [notes.id],
+  }),
+  location: one(identityLocations, {
+    fields: [noteLocations.locationId],
+    references: [identityLocations.id],
+  }),
+}))
+
+export const noteAdminsRelations = relations(noteAdmins, ({ one }) => ({
+  note: one(notes, {
+    fields: [noteAdmins.noteId],
+    references: [notes.id],
+  }),
+  user: one(users, {
+    fields: [noteAdmins.userId],
+    references: [users.id],
+  }),
 }))
 
 export const credentialAdminsRelations = relations(credentialAdmins, ({ one }) => ({

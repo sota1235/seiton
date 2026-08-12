@@ -500,28 +500,28 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 ### タスク
 
 #### packages/db
-- [ ] `packages/db/src/schema/notes.ts` を追加（タイトル一意は `WHERE status = 'active'` の部分ユニークインデックス）
-- [ ] `note-credentials.ts` / `note-locations.ts` / `note-admins.ts` を追加
-- [ ] `identity_credentials.sensitivity_level` を nullable に変更（NOT NULL / DEFAULT を除去。既存データは変更しない）
-- [ ] `schema/index.ts` の re-export と `relations.ts` のリレーション定義を更新
-- [ ] マイグレーションを生成し `pnpm db:migrate` で適用
-- [ ] `pnpm db:erd` で `docs/erd.svg` を再生成
-- [ ] `services/note-service.ts` を実装（CRUD・メンバー管理・管理者管理・実効値解決・`assertNoteManageable` によるリソースレベル認可）
-- [ ] `services/note-service.test.ts` を実装
-- [ ] `audit-log-constants.ts` に `note` 系の resourceType / action を追加（メンバー変更はノート側・メンバー側の 2 方向記録）
+- [x] `packages/db/src/schema/notes.ts` を追加（タイトル一意は `WHERE status = 'active'` の部分ユニークインデックス）
+- [x] `note-credentials.ts` / `note-locations.ts` / `note-admins.ts` を追加
+- [x] `identity_credentials.sensitivity_level` を nullable に変更（NOT NULL / DEFAULT を除去。既存データは変更しない）
+- [x] `schema/index.ts` の re-export と `relations.ts` のリレーション定義を更新
+- [x] マイグレーションを生成し `pnpm db:migrate` で適用（`0012_add_notes.sql`。スクラッチの PostgreSQL 16 で全マイグレーション適用を検証済み）
+- [x] `pnpm db:erd` で `docs/erd.svg` を再生成
+- [x] `services/note-service.ts` を実装（CRUD・メンバー管理・管理者管理・実効値解決・`assertNoteManageable` によるリソースレベル認可）
+- [x] `services/note-service.test.ts` を実装
+- [x] `audit-log-constants.ts` に `note` 系の resourceType / action を追加（メンバー変更はノート側・メンバー側の 2 方向記録）
 
 #### packages/shared
-- [ ] `authorization.ts` に `note` リソースと 5 つのアクションを追加（`note:delete` は admin のみ）
+- [x] `authorization.ts` に `note` リソースと 5 つのアクションを追加（`note:delete` は admin のみ）
 
 #### apps/web（API）
-- [ ] `/api/notes`（GET / POST）
-- [ ] `/api/notes/:noteId`（GET / PATCH / DELETE）
-- [ ] `/api/notes/:noteId/credentials`（POST / DELETE）
-- [ ] `/api/notes/:noteId/locations`（POST / DELETE）
-- [ ] `/api/notes/:noteId/admins`（POST / DELETE）
-- [ ] `/api/notes/:noteId/history`（GET）
-- [ ] `lib/schemas.ts` に Zod スキーマ（`NOTE_LIMITS` と各種スキーマ）を追加
-- [ ] 各 Route Handler の単体テスト（403 / 404 / 400 のケースを含む）
+- [x] `/api/notes`（GET / POST）
+- [x] `/api/notes/:noteId`（GET / PATCH / DELETE）
+- [x] `/api/notes/:noteId/credentials`（POST / DELETE）
+- [x] `/api/notes/:noteId/locations`（POST / DELETE）
+- [x] `/api/notes/:noteId/admins`（POST / DELETE）
+- [x] `/api/notes/:noteId/history`（GET）
+- [x] `lib/schemas.ts` に Zod スキーマ（`NOTE_LIMITS` と各種スキーマ）を追加
+- [x] 各 Route Handler の単体テスト（403 / 404 / 400 のケースを含む）
 
 #### apps/web（UI）
 - [ ] `/notes` 一覧画面（検索・フィルタ・作成 Dialog）
@@ -585,7 +585,9 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - PR #60 `worktree-authz`: 認可基盤（RBAC）とユーザーロール管理機能
 
 ### 次にやること
-Phase 11（ノートによる束ね管理）の仕様を `docs/spec-note.md` に策定済み（Draft）。§13 の未決事項をレビューのうえ着手可否を判断する。
+Phase 11（ノートによる束ね管理）を実装中（ブランチ `claude/note-feature-spec-a6ld1v`）：
+- 完了: DB スキーマ + マイグレーション（0012）+ ERD、note-service（実効値解決含む）+ テスト、RBAC / 監査ログ定数、`/api/notes` 系 API + テスト
+- 残り: UI（`/notes` 一覧・詳細、Storybook）、Credential / Location 詳細への所属ノート導線、`note-updated` Pub/Sub + risk-assessment 組み込み、Slack Enrichment のノート選択
 
 並行して Phase 6（Slack リスク通知）に着手する：
 1. `docker-compose.yml` に Google Cloud Pub/Sub エミュレータを追加

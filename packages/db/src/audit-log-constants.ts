@@ -6,6 +6,7 @@ export const RESOURCE_TYPES = {
   TEAM: 'team',
   USER: 'user',
   CREDENTIAL_SERVICE: 'credential_service',
+  NOTE: 'note',
 } as const
 
 export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
@@ -38,6 +39,15 @@ export const AUDIT_ACTIONS = {
   CUSTOM_SERVICE_DELETE: 'credential_service.custom_delete',
   CUSTOM_KEY_TYPE_CREATE: 'credential_service.key_type_create',
   CUSTOM_KEY_TYPE_DELETE: 'credential_service.key_type_delete',
+  NOTE_CREATE: 'note.create',
+  NOTE_UPDATE: 'note.update',
+  NOTE_DELETE: 'note.delete',
+  NOTE_CREDENTIAL_ADD: 'note_credential.add',
+  NOTE_CREDENTIAL_REMOVE: 'note_credential.remove',
+  NOTE_LOCATION_ADD: 'note_location.add',
+  NOTE_LOCATION_REMOVE: 'note_location.remove',
+  NOTE_ADMIN_ADD: 'note_admin.add',
+  NOTE_ADMIN_REMOVE: 'note_admin.remove',
 } as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]
