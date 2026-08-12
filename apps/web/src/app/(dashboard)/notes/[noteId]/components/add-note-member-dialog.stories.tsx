@@ -23,7 +23,7 @@ export const Credentials: Story = {
     candidates: credentialCandidates,
     loading: false,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => true,
     isSubmitting: false,
   },
 }
@@ -34,7 +34,7 @@ export const Loading: Story = {
     candidates: [],
     loading: true,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => true,
     isSubmitting: false,
   },
 }
@@ -45,7 +45,7 @@ export const NoCandidates: Story = {
     candidates: [],
     loading: false,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => true,
     isSubmitting: false,
   },
 }

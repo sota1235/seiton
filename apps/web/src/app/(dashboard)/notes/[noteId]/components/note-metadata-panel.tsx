@@ -23,7 +23,8 @@ export type NoteMetadataUpdate = {
 export type NoteMetadataPanelProps = {
   metadata: NoteMetadata
   teams: TeamOption[]
-  onSave: (updates: NoteMetadataUpdate) => Promise<void>
+  /** 成功時 true を返す。失敗時は編集モードを保持する */
+  onSave: (updates: NoteMetadataUpdate) => Promise<boolean>
   isSaving: boolean
 }
 
@@ -39,11 +40,11 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
   }
 
   async function handleSave() {
-    await onSave({
+    const ok = await onSave({
       category,
       ownerTeamId: ownerTeamId || null,
     })
-    setIsEditing(false)
+    if (ok) setIsEditing(false)
   }
 
   if (isEditing) {

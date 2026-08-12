@@ -62,7 +62,7 @@ export default function NotesPage() {
     fetchTemplates()
   }, [fetchTemplates])
 
-  async function handleCreate(data: CreateNoteInput) {
+  async function handleCreate(data: CreateNoteInput): Promise<boolean> {
     setIsSubmitting(true)
     try {
       const res = await fetch('/api/notes', {
@@ -82,15 +82,18 @@ export default function NotesPage() {
       const { note } = await res.json()
       setDialogOpen(false)
       router.push(`/notes/${note.id}`)
+      return true
     } catch (err) {
+      // 失敗時は Dialog 側が入力を保持できるよう false を返す
       console.error(err)
       alert(err instanceof Error ? err.message : 'ノートの作成に失敗しました')
+      return false
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handleCreateTemplate(data: { name: string; body: string }) {
+  async function handleCreateTemplate(data: { name: string; body: string }): Promise<boolean> {
     setIsSubmitting(true)
     try {
       const res = await fetch('/api/note-templates', {
@@ -103,15 +106,17 @@ export default function NotesPage() {
         throw new Error(typeof errBody.error === 'string' ? errBody.error : 'テンプレートの作成に失敗しました')
       }
       await fetchTemplates()
+      return true
     } catch (err) {
       console.error(err)
       alert(err instanceof Error ? err.message : 'テンプレートの作成に失敗しました')
+      return false
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handleUpdateTemplate(templateId: string, data: { name: string; body: string }) {
+  async function handleUpdateTemplate(templateId: string, data: { name: string; body: string }): Promise<boolean> {
     setIsSubmitting(true)
     try {
       const res = await fetch(`/api/note-templates/${templateId}`, {
@@ -124,9 +129,11 @@ export default function NotesPage() {
         throw new Error(typeof errBody.error === 'string' ? errBody.error : 'テンプレートの更新に失敗しました')
       }
       await fetchTemplates()
+      return true
     } catch (err) {
       console.error(err)
       alert(err instanceof Error ? err.message : 'テンプレートの更新に失敗しました')
+      return false
     } finally {
       setIsSubmitting(false)
     }

@@ -8,8 +8,9 @@ export type NoteTemplateManagerDialogProps = {
   open: boolean
   templates: NoteTemplateOption[]
   onClose: () => void
-  onCreate: (data: { name: string; body: string }) => Promise<void>
-  onUpdate: (templateId: string, data: { name: string; body: string }) => Promise<void>
+  /** 成功時 true を返す。失敗時は編集フォームの入力を保持する */
+  onCreate: (data: { name: string; body: string }) => Promise<boolean>
+  onUpdate: (templateId: string, data: { name: string; body: string }) => Promise<boolean>
   onDelete: (templateId: string) => Promise<void>
   isSubmitting: boolean
 }
@@ -68,11 +69,13 @@ export function NoteTemplateManagerDialog({
 
   async function handleSave() {
     if (!name.trim()) return
-    if (editingId === 'new') {
-      await onCreate({ name, body })
-    } else if (editingId) {
-      await onUpdate(editingId, { name, body })
-    }
+    const ok = editingId === 'new'
+      ? await onCreate({ name, body })
+      : editingId
+        ? await onUpdate(editingId, { name, body })
+        : false
+    // 失敗時（同名 409 等）は編集フォームと入力を保持する
+    if (!ok) return
     setEditingId(null)
     setName('')
     setBody('')

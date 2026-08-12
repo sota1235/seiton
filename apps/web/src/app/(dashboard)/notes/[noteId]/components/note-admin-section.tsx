@@ -18,7 +18,8 @@ export type AdminCandidate = {
 export type NoteAdminSectionProps = {
   admins: NoteAdmin[]
   candidates: AdminCandidate[]
-  onAdd: (userId: string) => Promise<void>
+  /** 成功時 true を返す。失敗時は選択状態を保持する */
+  onAdd: (userId: string) => Promise<boolean>
   onRemove: (userId: string) => void
   isSubmitting: boolean
 }
@@ -32,7 +33,8 @@ export function NoteAdminSection({ admins, candidates, onAdd, onRemove, isSubmit
 
   async function handleAdd() {
     if (!selectedUserId) return
-    await onAdd(selectedUserId)
+    const ok = await onAdd(selectedUserId)
+    if (!ok) return
     setSelectedUserId('')
     setIsAdding(false)
   }

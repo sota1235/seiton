@@ -15,7 +15,8 @@ export type AddNoteMemberDialogProps = {
   candidates: MemberCandidate[]
   loading: boolean
   onClose: () => void
-  onSubmit: (ids: string[]) => Promise<void>
+  /** 成功時 true を返す。失敗時は選択状態を保持する */
+  onSubmit: (ids: string[]) => Promise<boolean>
   isSubmitting: boolean
 }
 
@@ -79,8 +80,8 @@ export function AddNoteMemberDialog({
 
   async function handleSubmit() {
     if (selected.size === 0) return
-    await onSubmit([...selected])
-    setSelected(new Set())
+    const ok = await onSubmit([...selected])
+    if (ok) setSelected(new Set())
   }
 
   return (

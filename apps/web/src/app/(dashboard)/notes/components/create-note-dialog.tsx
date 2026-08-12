@@ -28,7 +28,8 @@ export type CreateNoteDialogProps = {
   open: boolean
   templates: NoteTemplateOption[]
   onClose: () => void
-  onSubmit: (data: CreateNoteInput) => Promise<void>
+  /** 成功時 true を返す。失敗時は入力を保持したまま Dialog を開いておく */
+  onSubmit: (data: CreateNoteInput) => Promise<boolean>
   isSubmitting: boolean
 }
 
@@ -76,7 +77,9 @@ export function CreateNoteDialog({ open, templates, onClose, onSubmit, isSubmitt
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await onSubmit({ title, description, category, body })
+    const ok = await onSubmit({ title, description, category, body })
+    // 失敗時（409 やネットワークエラー）は入力を消さない
+    if (!ok) return
     setTitle('')
     setDescription('')
     setCategory('other')

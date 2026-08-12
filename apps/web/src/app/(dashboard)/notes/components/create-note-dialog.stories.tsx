@@ -28,7 +28,7 @@ export const Open: Story = {
     open: true,
     templates,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => true,
     isSubmitting: false,
   },
 }
@@ -38,7 +38,7 @@ export const Submitting: Story = {
     open: true,
     templates,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => true,
     isSubmitting: true,
   },
 }
@@ -48,7 +48,7 @@ export const Closed: Story = {
     open: false,
     templates,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => true,
     isSubmitting: false,
   },
 }

@@ -29,7 +29,7 @@ export const Default: Story = {
       ownerTeam: { id: 'team-1', name: 'payment' },
     },
     teams,
-    onSave: async () => {},
+    onSave: async () => true,
     isSaving: false,
   },
 }
@@ -41,7 +41,7 @@ export const AllUnset: Story = {
       ownerTeam: null,
     },
     teams,
-    onSave: async () => {},
+    onSave: async () => true,
     isSaving: false,
   },
 }

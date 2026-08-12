@@ -117,7 +117,7 @@ export default function NoteDetailPage() {
     await Promise.all([fetchNote(), fetchHistory()])
   }, [fetchNote, fetchHistory])
 
-  async function patchNote(updates: Record<string, unknown>, errorMessage: string) {
+  async function patchNote(updates: Record<string, unknown>, errorMessage: string): Promise<boolean> {
     setIsSaving(true)
     try {
       const res = await fetch(`/api/notes/${noteId}`, {
@@ -130,28 +130,31 @@ export default function NoteDetailPage() {
         throw new Error(typeof errBody.error === 'string' ? errBody.error : errorMessage)
       }
       await refresh()
+      return true
     } catch (err) {
+      // 失敗時は編集 UI 側が入力を保持できるよう false を返す
       console.error(err)
       alert(err instanceof Error ? err.message : errorMessage)
+      return false
     } finally {
       setIsSaving(false)
     }
   }
 
   async function handleSaveTitle() {
-    await patchNote(
+    const ok = await patchNote(
       { title: editTitle, description: editDescription || null },
       'ノートの更新に失敗しました',
     )
-    setIsEditingTitle(false)
+    if (ok) setIsEditingTitle(false)
   }
 
-  async function handleSaveMetadata(updates: NoteMetadataUpdate) {
-    await patchNote(updates, 'メタデータの更新に失敗しました')
+  async function handleSaveMetadata(updates: NoteMetadataUpdate): Promise<boolean> {
+    return patchNote(updates, 'メタデータの更新に失敗しました')
   }
 
-  async function handleSaveBody(body: string | null) {
-    await patchNote({ body }, 'メモの更新に失敗しました')
+  async function handleSaveBody(body: string | null): Promise<boolean> {
+    return patchNote({ body }, 'メモの更新に失敗しました')
   }
 
   async function handleToggleArchive() {
@@ -212,7 +215,7 @@ export default function NoteDetailPage() {
     }
   }
 
-  async function handleAddMembers(ids: string[]) {
+  async function handleAddMembers(ids: string[]): Promise<boolean> {
     setIsMutatingMember(true)
     try {
       const res = await fetch(`/api/notes/${noteId}/credentials`, {
@@ -226,9 +229,11 @@ export default function NoteDetailPage() {
       }
       setAddDialogOpen(false)
       await refresh()
+      return true
     } catch (err) {
       console.error(err)
       alert(err instanceof Error ? err.message : '追加に失敗しました')
+      return false
     } finally {
       setIsMutatingMember(false)
     }
@@ -252,7 +257,7 @@ export default function NoteDetailPage() {
     }
   }
 
-  async function handleAddAdmin(userId: string) {
+  async function handleAddAdmin(userId: string): Promise<boolean> {
     setIsMutatingMember(true)
     try {
       const res = await fetch(`/api/notes/${noteId}/admins`, {
@@ -265,9 +270,11 @@ export default function NoteDetailPage() {
         throw new Error(typeof errBody.error === 'string' ? errBody.error : '管理者の追加に失敗しました')
       }
       await refresh()
+      return true
     } catch (err) {
       console.error(err)
       alert(err instanceof Error ? err.message : '管理者の追加に失敗しました')
+      return false
     } finally {
       setIsMutatingMember(false)
     }

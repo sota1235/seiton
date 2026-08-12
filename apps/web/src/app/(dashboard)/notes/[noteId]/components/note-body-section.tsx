@@ -5,7 +5,8 @@ import { Pencil } from 'lucide-react'
 
 export type NoteBodySectionProps = {
   body: string | null
-  onSave: (body: string | null) => Promise<void>
+  /** 成功時 true を返す。失敗時は編集モードと入力を保持する */
+  onSave: (body: string | null) => Promise<boolean>
   isSaving: boolean
 }
 
@@ -19,8 +20,8 @@ export function NoteBodySection({ body, onSave, isSaving }: NoteBodySectionProps
   }
 
   async function handleSave() {
-    await onSave(draft.trim() ? draft : null)
-    setIsEditing(false)
+    const ok = await onSave(draft.trim() ? draft : null)
+    if (ok) setIsEditing(false)
   }
 
   return (
