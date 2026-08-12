@@ -3,11 +3,12 @@ import Link from 'next/link'
 import { getPermissions } from '@seiton/shared'
 import { auth, signOut } from '@/lib/auth'
 import { PermissionProvider } from '@/components/auth/permission-provider'
-import { Inbox, Package, Plug, LogOut, Users, UserRound, Settings } from 'lucide-react'
+import { Inbox, Package, Plug, LogOut, Users, UserRound, Settings, NotebookText } from 'lucide-react'
 
 const navItems = [
   { href: '/inbox', label: 'Task', icon: Inbox },
   { href: '/inventory', label: 'Inventory', icon: Package },
+  { href: '/notes', label: 'Notes', icon: NotebookText },
   { href: '/teams', label: 'Teams', icon: Users },
   { href: '/users', label: 'Users', icon: UserRound },
   { href: '/integrations', label: 'Integrations', icon: Plug },

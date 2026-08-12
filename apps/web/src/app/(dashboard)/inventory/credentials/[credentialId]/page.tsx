@@ -14,6 +14,7 @@ import { UnlinkConfirmDialog } from './components/unlink-confirm-dialog'
 import { AddLocationDialog } from './components/add-location-dialog'
 import { CredentialEditForm } from './components/credential-edit-form'
 import { AdminListSection } from '../../components/admin-list-section'
+import { RelatedNotesSection } from '../../components/related-notes-section'
 import { AddAdminDialog } from '../../components/add-admin-dialog'
 import type { Admin } from '../../components/admin-list-section'
 import type { OrganizationUser } from '../../components/add-admin-dialog'
@@ -258,6 +259,8 @@ export default function CredentialDetailPage() {
           onAddLocation={() => setShowAddLocationDialog(true)}
           onUnlink={handleUnlinkRequest}
         />
+
+        <RelatedNotesSection credentialId={credentialId} />
 
         <AuditHistorySection logs={data.logs} />
 

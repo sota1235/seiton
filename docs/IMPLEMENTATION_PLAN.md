@@ -524,12 +524,13 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - [x] 各 Route Handler の単体テスト（403 / 404 / 400 のケースを含む）
 
 #### apps/web（UI）
-- [ ] `/notes` 一覧画面（検索・フィルタ・作成 Dialog）
-- [ ] `/notes/:noteId` 詳細画面（メタデータ編集・メモ編集・メンバー管理・管理者管理・履歴）
-- [ ] メンバー追加 Dialog（Credential / Location の検索・複数選択）
-- [ ] サイドナビに「Notes」を追加
-- [ ] Credential / Location 詳細画面に「所属ノート」セクションと継承バッジを追加
-- [ ] Storybook ストーリー（`Notes/...` 階層）
+- [x] `/notes` 一覧画面（検索・フィルタ・作成 Dialog）
+- [x] `/notes/:noteId` 詳細画面（メタデータ編集・メモ編集・メンバー管理・管理者管理・履歴）
+- [x] メンバー追加 Dialog（Credential / Location の検索・複数選択）
+- [x] サイドナビに「Notes」を追加
+- [x] Credential / Location 詳細画面に「所属ノート」セクションを追加
+- [ ] メタデータ表示への継承バッジ（実効値の表示。risk-assessment 組み込みと合わせて対応）
+- [x] Storybook ストーリー（`Dashboard/Notes/...` 階層）
 
 #### jobs / slack-app
 - [ ] Pub/Sub トピック `note-updated` を新設し、web 側でノートのメタデータ・メンバー変更時に発行
@@ -586,8 +587,8 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 
 ### 次にやること
 Phase 11（ノートによる束ね管理）を実装中（ブランチ `claude/note-feature-spec-a6ld1v`）：
-- 完了: DB スキーマ + マイグレーション（0012）+ ERD、note-service（実効値解決含む）+ テスト、RBAC / 監査ログ定数、`/api/notes` 系 API + テスト
-- 残り: UI（`/notes` 一覧・詳細、Storybook）、Credential / Location 詳細への所属ノート導線、`note-updated` Pub/Sub + risk-assessment 組み込み、Slack Enrichment のノート選択
+- 完了: DB スキーマ + マイグレーション（0012）+ ERD、note-service（実効値解決含む）+ テスト、RBAC / 監査ログ定数、`/api/notes` 系 API + テスト、UI（`/notes` 一覧・詳細・Storybook・サイドナビ・Credential / Location 詳細への所属ノート導線）
+- 残り: 実効値の継承バッジ表示、`note-updated` Pub/Sub + risk-assessment 組み込み、Slack Enrichment のノート選択（Phase 6 の Pub/Sub 基盤が前提）
 
 並行して Phase 6（Slack リスク通知）に着手する：
 1. `docker-compose.yml` に Google Cloud Pub/Sub エミュレータを追加
