@@ -26,9 +26,7 @@ export const Default: Story = {
   args: {
     metadata: {
       category: 'system',
-      sensitivityLevel: 'critical',
       ownerTeam: { id: 'team-1', name: 'payment' },
-      rotationPeriodDays: 90,
       referenceUrl: 'https://example.com/runbook',
     },
     teams,
@@ -41,9 +39,7 @@ export const AllUnset: Story = {
   args: {
     metadata: {
       category: 'other',
-      sensitivityLevel: null,
       ownerTeam: null,
-      rotationPeriodDays: null,
       referenceUrl: null,
     },
     teams,

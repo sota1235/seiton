@@ -2,15 +2,12 @@
 
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
-import { SENSITIVITY_OPTIONS } from '@/lib/constants'
-import { CategoryBadge, SensitivityBadge } from '../../components/note-card'
+import { CategoryBadge } from '../../components/note-card'
 import { NOTE_CATEGORY_OPTIONS } from '../../components/create-note-dialog'
 
 export type NoteMetadata = {
   category: string
-  sensitivityLevel: string | null
   ownerTeam: { id: string; name: string } | null
-  rotationPeriodDays: number | null
   referenceUrl: string | null
 }
 
@@ -21,9 +18,7 @@ export type TeamOption = {
 
 export type NoteMetadataUpdate = {
   category: string
-  sensitivityLevel: string | null
   ownerTeamId: string | null
-  rotationPeriodDays: number | null
   referenceUrl: string | null
 }
 
@@ -37,18 +32,12 @@ export type NoteMetadataPanelProps = {
 export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMetadataPanelProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [category, setCategory] = useState(metadata.category)
-  const [sensitivityLevel, setSensitivityLevel] = useState(metadata.sensitivityLevel ?? '')
   const [ownerTeamId, setOwnerTeamId] = useState(metadata.ownerTeam?.id ?? '')
-  const [rotationPeriodDays, setRotationPeriodDays] = useState(
-    metadata.rotationPeriodDays?.toString() ?? '',
-  )
   const [referenceUrl, setReferenceUrl] = useState(metadata.referenceUrl ?? '')
 
   function startEdit() {
     setCategory(metadata.category)
-    setSensitivityLevel(metadata.sensitivityLevel ?? '')
     setOwnerTeamId(metadata.ownerTeam?.id ?? '')
-    setRotationPeriodDays(metadata.rotationPeriodDays?.toString() ?? '')
     setReferenceUrl(metadata.referenceUrl ?? '')
     setIsEditing(true)
   }
@@ -56,9 +45,7 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
   async function handleSave() {
     await onSave({
       category,
-      sensitivityLevel: sensitivityLevel || null,
       ownerTeamId: ownerTeamId || null,
-      rotationPeriodDays: rotationPeriodDays ? Number(rotationPeriodDays) : null,
       referenceUrl: referenceUrl || null,
     })
     setIsEditing(false)
@@ -81,19 +68,6 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">機密性レベル</label>
-            <select
-              value={sensitivityLevel}
-              onChange={(e) => setSensitivityLevel(e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            >
-              <option value="">未設定</option>
-              {SENSITIVITY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </div>
-          <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">管理チーム</label>
             <select
               value={ownerTeamId}
@@ -105,18 +79,6 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
                 <option key={team.id} value={team.id}>{team.name}</option>
               ))}
             </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">ローテーション周期（日）</label>
-            <input
-              type="number"
-              min={1}
-              max={1000}
-              value={rotationPeriodDays}
-              onChange={(e) => setRotationPeriodDays(e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-              placeholder="未設定"
-            />
           </div>
           <div className="col-span-2">
             <label className="block text-xs font-medium text-gray-600 mb-1">参考リンク</label>
@@ -167,25 +129,9 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
           <dd><CategoryBadge category={metadata.category} /></dd>
         </div>
         <div className="flex items-center justify-between">
-          <dt className="text-gray-500">機密性レベル</dt>
-          <dd>
-            {metadata.sensitivityLevel
-              ? <SensitivityBadge level={metadata.sensitivityLevel} />
-              : <span className="text-gray-400">未設定</span>}
-          </dd>
-        </div>
-        <div className="flex items-center justify-between">
           <dt className="text-gray-500">管理チーム</dt>
           <dd className="text-gray-900">
             {metadata.ownerTeam?.name ?? <span className="text-gray-400">未設定</span>}
-          </dd>
-        </div>
-        <div className="flex items-center justify-between">
-          <dt className="text-gray-500">ローテーション周期</dt>
-          <dd className="text-gray-900">
-            {metadata.rotationPeriodDays !== null
-              ? `${metadata.rotationPeriodDays}日`
-              : <span className="text-gray-400">未設定</span>}
           </dd>
         </div>
         <div className="flex items-center justify-between col-span-2">

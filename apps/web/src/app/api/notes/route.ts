@@ -7,8 +7,6 @@ import { noteErrorResponse } from '@/lib/note-errors'
 import {
   idSchema,
   userIdSchema,
-  sensitivityLevelSchema,
-  rotationPeriodDaysSchema,
   noteTitleSchema,
   noteDescriptionSchema,
   noteBodySchema,
@@ -23,7 +21,6 @@ const listQuerySchema = z.object({
   teamId: idSchema.optional(),
   adminUserId: idSchema.optional(),
   credentialId: idSchema.optional(),
-  locationId: idSchema.optional(),
   page: z.coerce.number().int().positive().optional(),
   perPage: z.coerce.number().int().positive().max(100).optional(),
 })
@@ -33,12 +30,9 @@ const createNoteSchema = z.object({
   description: noteDescriptionSchema.optional(),
   body: noteBodySchema.optional(),
   category: noteCategorySchema.optional(),
-  sensitivityLevel: sensitivityLevelSchema.optional(),
   ownerTeamId: idSchema.optional(),
-  rotationPeriodDays: rotationPeriodDaysSchema.optional(),
   referenceUrl: noteReferenceUrlSchema.optional(),
   credentialIds: z.array(idSchema).max(200).optional(),
-  locationIds: z.array(idSchema).max(200).optional(),
   adminUserIds: z.array(userIdSchema).max(50).optional(),
 })
 

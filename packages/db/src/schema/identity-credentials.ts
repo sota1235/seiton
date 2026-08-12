@@ -12,8 +12,7 @@ export const identityCredentials = pgTable('identity_credentials', {
   keyTypeId: varchar('key_type_id', { length: 36 }).notNull().references(() => credentialKeyTypes.id),
   purpose: varchar('purpose', { length: 500 }),
   permissions: jsonb('permissions'),
-  // NULL = 未設定。所属ノートの値にフォールバックする（docs/spec-note.md §5）
-  sensitivityLevel: varchar('sensitivity_level', { length: 50 }),
+  sensitivityLevel: varchar('sensitivity_level', { length: 50 }).notNull().default('medium'),
   ownerUserId: varchar('owner_user_id', { length: 36 }).references(() => users.id),
   ownerTeamId: varchar('owner_team_id', { length: 36 }).references(() => teams.id),
   identifierHint: varchar('identifier_hint', { length: 50 }),

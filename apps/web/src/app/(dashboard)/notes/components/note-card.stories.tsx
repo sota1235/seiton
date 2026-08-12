@@ -24,11 +24,8 @@ const baseNote: NoteListItem = {
   description: 'Stripe を用いた本番決済フロー一式',
   category: 'system',
   status: 'active',
-  sensitivityLevel: 'critical',
   ownerTeam: { id: 'team-1', name: 'payment' },
-  rotationPeriodDays: 90,
   credentialCount: 3,
-  locationCount: 8,
   admins: [
     { id: 'user-1', name: 'Taro' },
     { id: 'user-2', name: 'Hanako' },
@@ -51,10 +48,8 @@ export const Archived: Story = {
       description: null,
       category: 'audit',
       status: 'archived',
-      sensitivityLevel: 'high',
       ownerTeam: null,
       credentialCount: 12,
-      locationCount: 20,
     },
   },
 }
@@ -67,27 +62,9 @@ export const Minimal: Story = {
       title: '社内バッチ基盤',
       description: null,
       category: 'other',
-      sensitivityLevel: null,
       ownerTeam: null,
-      rotationPeriodDays: null,
       credentialCount: 0,
-      locationCount: 0,
       admins: [{ id: 'user-1', name: 'Taro' }],
-    },
-  },
-}
-
-export const ManyAdmins: Story = {
-  args: {
-    note: {
-      ...baseNote,
-      admins: [
-        { id: 'user-1', name: 'Taro' },
-        { id: 'user-2', name: 'Hanako' },
-        { id: 'user-3', name: 'Jiro' },
-        { id: 'user-4', name: 'Saburo' },
-        { id: 'user-5', name: 'Shiro' },
-      ],
     },
   },
 }

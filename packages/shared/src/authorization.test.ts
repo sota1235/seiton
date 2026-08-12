@@ -27,6 +27,7 @@ const ALL_PERMISSIONS: PermissionEntry[] = [
   { resource: 'note', action: 'delete' },
   { resource: 'note', action: 'manage_members' },
   { resource: 'note', action: 'manage_admins' },
+  { resource: 'note', action: 'manage_templates' },
 ]
 
 const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
@@ -43,6 +44,8 @@ const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
   { resource: 'settings', action: 'delete' },
   // note:delete は org admin 限定（member はアーカイブで代替）
   { resource: 'note', action: 'delete' },
+  // テンプレートは組織共有の設定のため org admin 限定
+  { resource: 'note', action: 'manage_templates' },
 ]
 
 const MEMBER_PERMISSIONS: PermissionEntry[] = [

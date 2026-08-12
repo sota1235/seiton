@@ -1,0 +1,71 @@
+import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { NoteCredentialTable } from './note-credential-table'
+
+const meta = {
+  title: 'Dashboard/Notes/NoteDetail/NoteCredentialTable',
+  component: NoteCredentialTable,
+  tags: ['autodocs'],
+  decorators: [
+    (Story) => (
+      <div className="max-w-4xl">
+        <Story />
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof NoteCredentialTable>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Default: Story = {
+  args: {
+    credentials: [
+      {
+        id: 'cred-1',
+        serviceName: 'Stripe',
+        keyTypeName: 'API Key',
+        identifierHint: '1234',
+        sensitivityLevel: 'critical',
+        rotationPeriodDays: 90,
+        lastRotatedAt: '2026-05-01T00:00:00Z',
+        status: 'active',
+        locationCount: 3,
+      },
+      {
+        id: 'cred-2',
+        serviceName: 'Stripe',
+        keyTypeName: 'Webhook Secret',
+        identifierHint: null,
+        sensitivityLevel: 'high',
+        rotationPeriodDays: null,
+        lastRotatedAt: null,
+        status: 'active',
+        // Location 未登録 → 警告バッジが表示される
+        locationCount: 0,
+      },
+      {
+        id: 'cred-3',
+        serviceName: 'AWS',
+        keyTypeName: 'IAM Access Key',
+        identifierHint: 'WXYZ',
+        sensitivityLevel: 'medium',
+        rotationPeriodDays: 30,
+        lastRotatedAt: '2026-07-20T00:00:00Z',
+        status: 'revoked',
+        locationCount: 1,
+      },
+    ],
+    onAdd: () => {},
+    onRemove: () => {},
+    isRemoving: false,
+  },
+}
+
+export const Empty: Story = {
+  args: {
+    credentials: [],
+    onAdd: () => {},
+    onRemove: () => {},
+    isRemoving: false,
+  },
+}

@@ -20,8 +20,8 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   args: {
     notes: [
-      { id: 'note-1', title: '決済基盤', sensitivityLevel: 'critical', status: 'active' },
-      { id: 'note-2', title: 'PCI DSS 監査対象', sensitivityLevel: 'critical', status: 'active' },
+      { id: 'note-1', title: '決済基盤', status: 'active' },
+      { id: 'note-2', title: 'PCI DSS 監査対象', status: 'active' },
     ],
   },
 }

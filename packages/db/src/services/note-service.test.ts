@@ -7,12 +7,8 @@ const mocks = vi.hoisted(() => ({
   noteAdminsFindMany: vi.fn(),
   noteCredentialsFindFirst: vi.fn(),
   noteCredentialsFindMany: vi.fn(),
-  noteLocationsFindFirst: vi.fn(),
-  noteLocationsFindMany: vi.fn(),
   identityCredentialsFindMany: vi.fn(),
-  identityLocationsFindMany: vi.fn(),
   credentialAdminsFindMany: vi.fn(),
-  locationAdminsFindMany: vi.fn(),
   insertValues: vi.fn(),
   insert: vi.fn(),
   updateSet: vi.fn(),
@@ -38,11 +34,8 @@ vi.mock('../index', () => ({
       notes: { findFirst: mocks.notesFindFirst, findMany: mocks.notesFindMany },
       noteAdmins: { findFirst: mocks.noteAdminsFindFirst, findMany: mocks.noteAdminsFindMany },
       noteCredentials: { findFirst: mocks.noteCredentialsFindFirst, findMany: mocks.noteCredentialsFindMany },
-      noteLocations: { findFirst: mocks.noteLocationsFindFirst, findMany: mocks.noteLocationsFindMany },
       identityCredentials: { findMany: mocks.identityCredentialsFindMany },
-      identityLocations: { findMany: mocks.identityLocationsFindMany },
       credentialAdmins: { findMany: mocks.credentialAdminsFindMany },
-      locationAdmins: { findMany: mocks.locationAdminsFindMany },
     },
     insert: mocks.insert,
     update: mocks.update,
@@ -57,12 +50,9 @@ vi.mock('../index', () => ({
 
 vi.mock('../schema/notes', () => ({ notes: { id: 'notes.id', organizationId: 'notes.organizationId', title: 'notes.title', status: 'notes.status', updatedAt: 'notes.updatedAt', description: 'notes.description', body: 'notes.body', category: 'notes.category', ownerTeamId: 'notes.ownerTeamId' } }))
 vi.mock('../schema/note-credentials', () => ({ noteCredentials: { noteId: 'noteCredentials.noteId', credentialId: 'noteCredentials.credentialId', id: 'noteCredentials.id' } }))
-vi.mock('../schema/note-locations', () => ({ noteLocations: { noteId: 'noteLocations.noteId', locationId: 'noteLocations.locationId', id: 'noteLocations.id' } }))
 vi.mock('../schema/note-admins', () => ({ noteAdmins: { noteId: 'noteAdmins.noteId', userId: 'noteAdmins.userId', id: 'noteAdmins.id' } }))
 vi.mock('../schema/identity-credentials', () => ({ identityCredentials: { id: 'identityCredentials.id', organizationId: 'identityCredentials.organizationId' } }))
-vi.mock('../schema/identity-locations', () => ({ identityLocations: { id: 'identityLocations.id', organizationId: 'identityLocations.organizationId' } }))
 vi.mock('../schema/credential-admins', () => ({ credentialAdmins: { credentialId: 'credentialAdmins.credentialId', userId: 'credentialAdmins.userId' } }))
-vi.mock('../schema/location-admins', () => ({ locationAdmins: { locationId: 'locationAdmins.locationId', userId: 'locationAdmins.userId' } }))
 vi.mock('../schema/teams', () => ({ teams: { id: 'teams.id', name: 'teams.name' } }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
@@ -89,7 +79,6 @@ const baseActorParams = {
 
 function setupInsertReturning(rows: unknown[]) {
   const returningMock = vi.fn().mockResolvedValue(rows)
-  mocks.insertValues.mockReturnValue({ returning: returningMock })
   // values() が returning なしで await される場合にも対応する（メンバー一括 INSERT）
   mocks.insertValues.mockImplementation(() => {
     const p = Promise.resolve(rows) as Promise<unknown> & { returning: typeof returningMock }
@@ -155,6 +144,7 @@ describe('createNote', () => {
     const result = await createNote({
       ...baseActorParams,
       title: '決済基盤',
+      body: '## 概要\nテンプレートから作成',
       createdByUserId: 'user-1',
       credentialIds: ['cred-1'],
     })
@@ -237,14 +227,12 @@ describe('updateNote', () => {
     description: null,
     body: null,
     category: 'system',
-    sensitivityLevel: 'high',
     ownerTeamId: null,
-    rotationPeriodDays: 90,
     referenceUrl: null,
     status: 'active',
   }
 
-  it('実効値に影響するフィールドの変更で effectiveValueChanged が true になる', async () => {
+  it('実効値に影響するフィールド（ownerTeamId）の変更で effectiveValueChanged が true になる', async () => {
     // assertNoteManageable 用 + 本体取得用
     mocks.notesFindFirst
       .mockResolvedValueOnce({ id: 'note-1' })
@@ -255,7 +243,7 @@ describe('updateNote', () => {
       noteId: 'note-1',
       requesterUserId: 'user-1',
       requesterRole: 'admin',
-      updates: { sensitivityLevel: 'critical' },
+      updates: { ownerTeamId: 'team-1' },
     })
 
     expect(result.effectiveValueChanged).toBe(true)
@@ -263,8 +251,8 @@ describe('updateNote', () => {
       expect.objectContaining({
         action: AUDIT_ACTIONS.NOTE_UPDATE,
         resourceId: 'note-1',
-        before: { sensitivityLevel: 'high' },
-        after: { sensitivityLevel: 'critical' },
+        before: { ownerTeamId: null },
+        after: { ownerTeamId: 'team-1' },
       }),
       mocks.tx,
     )
@@ -433,72 +421,64 @@ describe('resolveEffectiveMetadataBulk', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.noteCredentialsFindMany.mockResolvedValue([])
-    mocks.noteLocationsFindMany.mockResolvedValue([])
     mocks.notesFindMany.mockResolvedValue([])
     mocks.noteAdminsFindMany.mockResolvedValue([])
     mocks.identityCredentialsFindMany.mockResolvedValue([])
     mocks.credentialAdminsFindMany.mockResolvedValue([])
-    mocks.locationAdminsFindMany.mockResolvedValue([])
   })
 
-  it('子が明示的に設定した値はノートの値より優先される（緩い値でも勝つ）', async () => {
+  it('子が管理チームを持つ場合はノートの管理チームより優先される', async () => {
     mocks.noteCredentialsFindMany.mockResolvedValue([{ noteId: 'note-1', credentialId: 'cred-1' }])
     mocks.notesFindMany.mockResolvedValue([
-      { id: 'note-1', title: '決済基盤', sensitivityLevel: 'critical', rotationPeriodDays: 30, ownerTeamId: 'team-n' },
+      { id: 'note-1', title: '決済基盤', ownerTeamId: 'team-n' },
     ])
     mocks.identityCredentialsFindMany.mockResolvedValue([
-      { id: 'cred-1', sensitivityLevel: 'low', rotationPeriodDays: 180, ownerTeamId: 'team-c' },
+      { id: 'cred-1', ownerTeamId: 'team-c' },
     ])
 
-    const result = await resolveEffectiveMetadataBulk(['cred-1'], [], 'org-1')
+    const result = await resolveEffectiveMetadataBulk(['cred-1'], 'org-1')
     const meta = result.credentials.get('cred-1')!
 
-    expect(meta.sensitivityLevel).toBe('low')
-    expect(meta.sensitivitySourceNoteId).toBeNull()
-    expect(meta.rotationPeriodDays).toBe(180)
-    expect(meta.rotationSourceNoteId).toBeNull()
     expect(meta.ownerTeamIds).toEqual(['team-c'])
+    expect(meta.ownerTeamSourceNoteIds).toEqual([])
   })
 
-  it('子が未設定の場合、複数ノートの最大機密性・最短ローテ周期にフォールバックする', async () => {
+  it('子が未設定の場合、所属ノートの管理チーム集合にフォールバックする', async () => {
     mocks.noteCredentialsFindMany.mockResolvedValue([
       { noteId: 'note-1', credentialId: 'cred-1' },
       { noteId: 'note-2', credentialId: 'cred-1' },
     ])
     mocks.notesFindMany.mockResolvedValue([
-      { id: 'note-1', title: 'A', sensitivityLevel: 'medium', rotationPeriodDays: 90, ownerTeamId: 'team-a' },
-      { id: 'note-2', title: 'B', sensitivityLevel: 'critical', rotationPeriodDays: 30, ownerTeamId: 'team-b' },
+      { id: 'note-1', title: 'A', ownerTeamId: 'team-a' },
+      { id: 'note-2', title: 'B', ownerTeamId: 'team-b' },
     ])
     mocks.identityCredentialsFindMany.mockResolvedValue([
-      { id: 'cred-1', sensitivityLevel: null, rotationPeriodDays: null, ownerTeamId: null },
+      { id: 'cred-1', ownerTeamId: null },
     ])
 
-    const result = await resolveEffectiveMetadataBulk(['cred-1'], [], 'org-1')
+    const result = await resolveEffectiveMetadataBulk(['cred-1'], 'org-1')
     const meta = result.credentials.get('cred-1')!
 
-    expect(meta.sensitivityLevel).toBe('critical')
-    expect(meta.sensitivitySourceNoteId).toBe('note-2')
-    expect(meta.rotationPeriodDays).toBe(30)
-    expect(meta.rotationSourceNoteId).toBe('note-2')
     expect(meta.ownerTeamIds).toEqual(expect.arrayContaining(['team-a', 'team-b']))
+    expect(meta.ownerTeamSourceNoteIds).toEqual(expect.arrayContaining(['note-1', 'note-2']))
   })
 
   it('管理者は常に和集合（自身の admins ∪ ノートの note_admins）', async () => {
     mocks.noteCredentialsFindMany.mockResolvedValue([{ noteId: 'note-1', credentialId: 'cred-1' }])
     mocks.notesFindMany.mockResolvedValue([
-      { id: 'note-1', title: 'A', sensitivityLevel: null, rotationPeriodDays: null, ownerTeamId: null },
+      { id: 'note-1', title: 'A', ownerTeamId: null },
     ])
     mocks.noteAdminsFindMany.mockResolvedValue([
       { noteId: 'note-1', userId: 'user-note-admin' },
     ])
     mocks.identityCredentialsFindMany.mockResolvedValue([
-      { id: 'cred-1', sensitivityLevel: 'high', rotationPeriodDays: 90, ownerTeamId: null },
+      { id: 'cred-1', ownerTeamId: null },
     ])
     mocks.credentialAdminsFindMany.mockResolvedValue([
       { credentialId: 'cred-1', userId: 'user-own-admin' },
     ])
 
-    const result = await resolveEffectiveMetadataBulk(['cred-1'], [], 'org-1')
+    const result = await resolveEffectiveMetadataBulk(['cred-1'], 'org-1')
     const meta = result.credentials.get('cred-1')!
 
     expect(meta.adminUserIds).toEqual(expect.arrayContaining(['user-own-admin', 'user-note-admin']))
@@ -512,31 +492,13 @@ describe('resolveEffectiveMetadataBulk', () => {
     // notes.findMany は status = 'active' で絞るため archived ノートは返らない
     mocks.notesFindMany.mockResolvedValue([])
     mocks.identityCredentialsFindMany.mockResolvedValue([
-      { id: 'cred-1', sensitivityLevel: null, rotationPeriodDays: null, ownerTeamId: null },
+      { id: 'cred-1', ownerTeamId: null },
     ])
 
-    const result = await resolveEffectiveMetadataBulk(['cred-1'], [], 'org-1')
+    const result = await resolveEffectiveMetadataBulk(['cred-1'], 'org-1')
     const meta = result.credentials.get('cred-1')!
 
-    expect(meta.sensitivityLevel).toBeNull()
     expect(meta.notes).toEqual([])
-  })
-
-  it('Location は自身の値を持たないため常にノートから継承する', async () => {
-    mocks.noteLocationsFindMany.mockResolvedValue([{ noteId: 'note-1', locationId: 'loc-1' }])
-    mocks.notesFindMany.mockResolvedValue([
-      { id: 'note-1', title: 'A', sensitivityLevel: 'high', rotationPeriodDays: 60, ownerTeamId: 'team-a' },
-    ])
-    mocks.noteAdminsFindMany.mockResolvedValue([{ noteId: 'note-1', userId: 'user-note-admin' }])
-    mocks.locationAdminsFindMany.mockResolvedValue([{ locationId: 'loc-1', userId: 'user-loc-admin' }])
-
-    const result = await resolveEffectiveMetadataBulk([], ['loc-1'], 'org-1')
-    const meta = result.locations.get('loc-1')!
-
-    expect(meta.sensitivityLevel).toBe('high')
-    expect(meta.sensitivitySourceNoteId).toBe('note-1')
-    expect(meta.rotationPeriodDays).toBe(60)
-    expect(meta.ownerTeamIds).toEqual(['team-a'])
-    expect(meta.adminUserIds).toEqual(expect.arrayContaining(['user-loc-admin', 'user-note-admin']))
+    expect(meta.ownerTeamIds).toEqual([])
   })
 })

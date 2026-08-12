@@ -14,13 +14,11 @@ import { credentialServices } from './credential-services'
 import { credentialKeyTypes } from './credential-key-types'
 import { notes } from './notes'
 import { noteCredentials } from './note-credentials'
-import { noteLocations } from './note-locations'
 import { noteAdmins } from './note-admins'
 
 export const identityLocationsRelations = relations(identityLocations, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
   admins: many(locationAdmins),
-  noteLocations: many(noteLocations),
   integration: one(integrations, {
     fields: [identityLocations.integrationId],
     references: [integrations.id],
@@ -84,7 +82,6 @@ export const usersRelations = relations(users, ({ many }) => ({
 
 export const notesRelations = relations(notes, ({ many, one }) => ({
   noteCredentials: many(noteCredentials),
-  noteLocations: many(noteLocations),
   admins: many(noteAdmins),
   ownerTeam: one(teams, {
     fields: [notes.ownerTeamId],
@@ -100,17 +97,6 @@ export const noteCredentialsRelations = relations(noteCredentials, ({ one }) => 
   credential: one(identityCredentials, {
     fields: [noteCredentials.credentialId],
     references: [identityCredentials.id],
-  }),
-}))
-
-export const noteLocationsRelations = relations(noteLocations, ({ one }) => ({
-  note: one(notes, {
-    fields: [noteLocations.noteId],
-    references: [notes.id],
-  }),
-  location: one(identityLocations, {
-    fields: [noteLocations.locationId],
-    references: [identityLocations.id],
   }),
 }))
 

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { KeyRound, MapPin, NotebookText, Users } from 'lucide-react'
+import { KeyRound, NotebookText, Users } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 
 export type NoteListItem = {
@@ -10,11 +10,8 @@ export type NoteListItem = {
   description: string | null
   category: string
   status: string
-  sensitivityLevel: string | null
   ownerTeam: { id: string; name: string } | null
-  rotationPeriodDays: number | null
   credentialCount: number
-  locationCount: number
   admins: { id: string; name: string }[]
   updatedAt: string
 }
@@ -71,8 +68,7 @@ export function NoteCard({ note }: NoteCardProps) {
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <SensitivityBadge level={note.sensitivityLevel} />
+        <div className="shrink-0">
           <CategoryBadge category={note.category} />
         </div>
       </div>
@@ -85,10 +81,6 @@ export function NoteCard({ note }: NoteCardProps) {
         <span className="flex items-center gap-1">
           <KeyRound className="w-3.5 h-3.5" />
           Credential {note.credentialCount}
-        </span>
-        <span className="flex items-center gap-1">
-          <MapPin className="w-3.5 h-3.5" />
-          Location {note.locationCount}
         </span>
         {note.ownerTeam && (
           <span className="flex items-center gap-1">

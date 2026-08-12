@@ -81,3 +81,6 @@ export const noteStatusSchema = z.enum(['active', 'archived'])
 
 /** ノートメンバー一括追加の ID 配列スキーマ（1 回あたり上限 200 件） */
 export const noteMemberIdsSchema = z.array(idSchema).min(1).max(200)
+
+/** ノートテンプレート名スキーマ */
+export const noteTemplateNameSchema = z.string().min(1).max(100)

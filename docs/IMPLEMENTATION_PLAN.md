@@ -493,58 +493,58 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 ## Phase 11: ノート（Note）による束ね管理
 
 ### 目的
-複数の Credential / Location を業務的な意味の単位（「決済基盤」「退職者Xの引き継ぎ対象」等）で束ね、メモ書き・管理者・管理チーム・機密性・ローテーション周期をグループ単位で管理できるようにする。
+複数の Credential を業務的な意味の単位（「決済基盤」「退職者Xの引き継ぎ対象」等）で束ね、メモ書き（テンプレート付き）・管理者・管理チームをグループ単位で管理できるようにする。
 
-> 詳細仕様: `docs/spec-note.md`
+> 詳細仕様: `docs/spec-note.md`（実運用フィードバックによる設計変更の経緯は §1 を参照）
 
 ### タスク
 
 #### packages/db
 - [x] `packages/db/src/schema/notes.ts` を追加（タイトル一意は `WHERE status = 'active'` の部分ユニークインデックス）
-- [x] `note-credentials.ts` / `note-locations.ts` / `note-admins.ts` を追加
-- [x] `identity_credentials.sensitivity_level` を nullable に変更（NOT NULL / DEFAULT を除去。既存データは変更しない）
+- [x] `note-credentials.ts` / `note-admins.ts` / `note-templates.ts` を追加
 - [x] `schema/index.ts` の re-export と `relations.ts` のリレーション定義を更新
-- [x] マイグレーションを生成し `pnpm db:migrate` で適用（`0012_add_notes.sql`。スクラッチの PostgreSQL 16 で全マイグレーション適用を検証済み）
+- [x] マイグレーション `0012_add_notes.sql` / `0013_notes_feedback.sql`（スクラッチの PostgreSQL 16 で全マイグレーション適用を検証済み）
 - [x] `pnpm db:erd` で `docs/erd.svg` を再生成
 - [x] `services/note-service.ts` を実装（CRUD・メンバー管理・管理者管理・実効値解決・`assertNoteManageable` によるリソースレベル認可）
-- [x] `services/note-service.test.ts` を実装
-- [x] `audit-log-constants.ts` に `note` 系の resourceType / action を追加（メンバー変更はノート側・メンバー側の 2 方向記録）
+- [x] `services/note-template-service.ts` を実装（テンプレート CRUD）
+- [x] 単体テスト（note-service / note-template-service）
+- [x] `audit-log-constants.ts` に `note` / `note_template` 系の resourceType / action を追加（メンバー変更はノート側・メンバー側の 2 方向記録）
 
 #### packages/shared
-- [x] `authorization.ts` に `note` リソースと 5 つのアクションを追加（`note:delete` は admin のみ）
+- [x] `authorization.ts` に `note` リソースと 6 つのアクションを追加（`note:delete` / `note:manage_templates` は admin のみ）
+- [x] プリセットテンプレート定数（`note-template-preset.ts`）を追加
 
 #### apps/web（API）
 - [x] `/api/notes`（GET / POST）
-- [x] `/api/notes/:noteId`（GET / PATCH / DELETE）
+- [x] `/api/notes/:noteId`（GET / PATCH / DELETE。詳細レスポンスに Credential の機密性・ローテ周期・locationCount を含む）
 - [x] `/api/notes/:noteId/credentials`（POST / DELETE）
-- [x] `/api/notes/:noteId/locations`（POST / DELETE）
 - [x] `/api/notes/:noteId/admins`（POST / DELETE）
 - [x] `/api/notes/:noteId/history`（GET）
+- [x] `/api/note-templates`（GET / POST）・`/api/note-templates/:templateId`（PATCH / DELETE）
 - [x] `lib/schemas.ts` に Zod スキーマ（`NOTE_LIMITS` と各種スキーマ）を追加
-- [x] 各 Route Handler の単体テスト（403 / 404 / 400 のケースを含む）
+- [x] 各 Route Handler の単体テスト（403 / 404 / 400 / 409 のケースを含む）
 
 #### apps/web（UI）
-- [x] `/notes` 一覧画面（検索・フィルタ・作成 Dialog）
-- [x] `/notes/:noteId` 詳細画面（メタデータ編集・メモ編集・メンバー管理・管理者管理・履歴）
-- [x] メンバー追加 Dialog（Credential / Location の検索・複数選択）
+- [x] `/notes` 一覧画面（検索・フィルタ・作成 Dialog・テンプレート管理 Dialog）
+- [x] 作成 Dialog でメモ入力 + テンプレート選択（上書き確認付き）
+- [x] `/notes/:noteId` 詳細画面（メタデータ・メモ編集・Credential テーブル・管理者・履歴）
+- [x] Credential テーブルで機密性・ローテ周期・最終ローテ・Location 設置数を表示し、Location 未登録を警告バッジで強調
+- [x] メンバー追加 Dialog（Credential の検索・複数選択）
 - [x] サイドナビに「Notes」を追加
-- [x] Credential / Location 詳細画面に「所属ノート」セクションを追加
-- [ ] メタデータ表示への継承バッジ（実効値の表示。risk-assessment 組み込みと合わせて対応）
+- [x] Credential 詳細画面に「所属ノート」セクションを追加（Location 詳細には表示しない）
 - [x] Storybook ストーリー（`Dashboard/Notes/...` 階層）
 
 #### jobs / slack-app
-- [ ] Pub/Sub トピック `note-updated` を新設し、web 側でノートのメタデータ・メンバー変更時に発行
-- [ ] `jobs/risk-assessment` に `note-updated` サブスクライバを追加（対象メンバーのみ再評価）
-- [ ] `jobs/risk-assessment` のポリシー評価で実効値（`resolveEffectiveMetadataBulk`）を使用
-- [ ] Slack リスク通知の通知先をノート管理者・管理チームまで拡張
+- [ ] Pub/Sub トピック `note-updated` を新設し、web 側で管理チーム・status・メンバー変更時に発行
+- [ ] `jobs/risk-assessment` に `note-updated` サブスクライバを追加（対象メンバーの通知先を再解決）
+- [ ] Slack リスク通知の通知先をノート管理者・管理チームまで拡張（`resolveEffectiveMetadataBulk` を使用）
 - [ ] Slack Enrichment モーダルに「関連ノート（任意）」を `external_select` で追加し `noteId` を Internal API に送信
 - [ ] `GET /api/internal/notes`（ノート検索）を追加
 
 ### ✅ フェーズ完了の確認
-- `/notes` からノートを作成し、複数の Credential / Location を紐付けられる
-- ノートにメモ・管理者・管理チーム・機密性を設定でき、Credential 詳細に「継承元ノート」として反映される
-- ノートの機密性・ローテーション周期に基づいてリスクが検知され、ノート管理者に Slack 通知が届く
-- ノートのメタデータ変更・メンバー追加が `note-updated` 経由で即時に再評価される（日次バッチを待たない）
+- `/notes` からテンプレートを使ってノートを作成し、複数の Credential を紐付けられる
+- ノート詳細の Credential テーブルで機密性・ローテ周期・Location 未登録がひと目でわかる
+- ノート管理者・管理チームが実効的な通知先として解決され、Slack 通知が届く（ステップ 7〜8）
 - ノート管理者でも org admin でもない member はノートを変更できない（403）
 
 ---
@@ -587,8 +587,9 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 
 ### 次にやること
 Phase 11（ノートによる束ね管理）を実装中（ブランチ `claude/note-feature-spec-a6ld1v`）：
-- 完了: DB スキーマ + マイグレーション（0012）+ ERD、note-service（実効値解決含む）+ テスト、RBAC / 監査ログ定数、`/api/notes` 系 API + テスト、UI（`/notes` 一覧・詳細・Storybook・サイドナビ・Credential / Location 詳細への所属ノート導線）
-- 残り: 実効値の継承バッジ表示、`note-updated` Pub/Sub + risk-assessment 組み込み、Slack Enrichment のノート選択（Phase 6 の Pub/Sub 基盤が前提）
+- 完了: DB スキーマ + マイグレーション（0012 / 0013）+ ERD、note-service / note-template-service + テスト、RBAC / 監査ログ定数、`/api/notes` `/api/note-templates` 系 API + テスト、UI（一覧・詳細の Credential テーブル・テンプレート管理・Storybook）
+- 実運用フィードバックで設計変更済み: ノートの機密性・ローテ周期を廃止（Credential テーブル表示に変更）、Location 束ねを廃止、メモテンプレート追加（詳細は spec-note.md §1）
+- 残り: `note-updated` Pub/Sub + risk-assessment 組み込み、Slack Enrichment のノート選択（Phase 6 の Pub/Sub 基盤が前提）
 
 並行して Phase 6（Slack リスク通知）に着手する：
 1. `docker-compose.yml` に Google Cloud Pub/Sub エミュレータを追加

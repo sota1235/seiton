@@ -11,24 +11,35 @@ export const NOTE_CATEGORY_OPTIONS = [
   { value: 'other', label: 'その他' },
 ] as const
 
+export type NoteTemplateOption = {
+  id: string
+  name: string
+  body: string
+  isPreset: boolean
+}
+
 export type CreateNoteInput = {
   title: string
   description: string
   category: string
+  body: string
 }
 
 export type CreateNoteDialogProps = {
   open: boolean
+  templates: NoteTemplateOption[]
   onClose: () => void
   onSubmit: (data: CreateNoteInput) => Promise<void>
   isSubmitting: boolean
 }
 
-export function CreateNoteDialog({ open, onClose, onSubmit, isSubmitting }: CreateNoteDialogProps) {
+export function CreateNoteDialog({ open, templates, onClose, onSubmit, isSubmitting }: CreateNoteDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [category, setCategory] = useState('other')
+  const [templateId, setTemplateId] = useState('')
+  const [body, setBody] = useState('')
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -54,16 +65,28 @@ export function CreateNoteDialog({ open, onClose, onSubmit, isSubmitting }: Crea
     return () => dialog.removeEventListener('cancel', handleCancel)
   }, [handleCancel])
 
+  function handleTemplateChange(nextTemplateId: string) {
+    const template = templates.find((t) => t.id === nextTemplateId)
+    // 手入力済みのメモをテンプレートで上書きする前に確認する
+    if (template && body.trim() && body !== templates.find((t) => t.id === templateId)?.body) {
+      if (!confirm('入力中のメモをテンプレートの内容で置き換えますか?')) return
+    }
+    setTemplateId(nextTemplateId)
+    if (template) setBody(template.body)
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await onSubmit({ title, description, category })
+    await onSubmit({ title, description, category, body })
     setTitle('')
     setDescription('')
     setCategory('other')
+    setTemplateId('')
+    setBody('')
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-md">
+    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
       <div className="flex items-center justify-between px-5 py-4 border-b">
         <h3 className="text-sm font-semibold text-gray-900">ノートを作成</h3>
         <button
@@ -90,33 +113,61 @@ export function CreateNoteDialog({ open, onClose, onSubmit, isSubmitting }: Crea
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">説明</label>
-          <textarea
-            maxLength={500}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"
-            rows={2}
-            placeholder="一行要約（任意）"
-          />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">説明</label>
+            <input
+              type="text"
+              maxLength={500}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+              placeholder="一行要約（任意）"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">カテゴリ</label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+            >
+              {NOTE_CATEGORY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">カテゴリ</label>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          >
-            {NOTE_CATEGORY_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
+          <div className="flex items-center justify-between mb-1">
+            <label className="text-xs font-medium text-gray-600">メモ</label>
+            <select
+              value={templateId}
+              onChange={(e) => handleTemplateChange(e.target.value)}
+              className="text-xs border rounded-md px-2 py-1 bg-white text-gray-600"
+            >
+              <option value="">テンプレートを選択...</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}{t.isPreset ? '（プリセット）' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <textarea
+            maxLength={5000}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            className="w-full text-sm border rounded-md px-3 py-2 bg-white text-gray-700 font-mono"
+            rows={8}
+            placeholder={'## 概要\nこのノートが束ねるキーの説明や Revoke 手順などを記録できます。'}
+          />
+          <p className="text-right text-xs text-gray-400">{body.length} / 5000</p>
         </div>
 
         <p className="text-xs text-gray-400">
-          Credential / Location の紐付けは作成後の詳細画面から行えます。
+          Credential の紐付けは作成後の詳細画面から行えます。
         </p>
 
         <div className="flex items-center gap-2 justify-end pt-2">

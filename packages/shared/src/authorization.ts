@@ -11,6 +11,7 @@ export type Action =
   | 'manage_links'
   | 'manage_admins'
   | 'manage_roles'
+  | 'manage_templates'
 
 type PermissionKey = `${Resource}:${Action}`
 
@@ -37,6 +38,7 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'note:delete',
     'note:manage_members',
     'note:manage_admins',
+    'note:manage_templates',
   ]),
   // note の変更系は member にも開放するが、「どのノートを変更できるか」は
   // サービス層のリソースレベルチェック（ノート管理者 or org admin）で絞る。

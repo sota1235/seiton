@@ -7,7 +7,6 @@ import { NotebookText } from 'lucide-react'
 export type RelatedNote = {
   id: string
   title: string
-  sensitivityLevel: string | null
   status: string
 }
 
@@ -43,29 +42,25 @@ export function NoteBadgeList({ notes }: NoteBadgeListProps) {
 }
 
 export type RelatedNotesSectionProps = {
-  credentialId?: string
-  locationId?: string
+  credentialId: string
 }
 
-/** 所属ノートを取得して表示するセクション（Credential / Location 詳細用） */
-export function RelatedNotesSection({ credentialId, locationId }: RelatedNotesSectionProps) {
+/** 所属ノートを取得して表示するセクション（Credential 詳細用） */
+export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) {
   const [notes, setNotes] = useState<RelatedNote[]>([])
 
   useEffect(() => {
-    const params = new URLSearchParams({ status: 'active' })
-    if (credentialId) params.set('credentialId', credentialId)
-    if (locationId) params.set('locationId', locationId)
+    const params = new URLSearchParams({ status: 'active', credentialId })
 
     fetch(`/api/notes?${params.toString()}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('failed'))))
       .then((data) => setNotes(data.notes.map((n: RelatedNote) => ({
         id: n.id,
         title: n.title,
-        sensitivityLevel: n.sensitivityLevel,
         status: n.status,
       }))))
       .catch(console.error)
-  }, [credentialId, locationId])
+  }, [credentialId])
 
   return (
     <section className="border rounded-lg p-5 bg-white">

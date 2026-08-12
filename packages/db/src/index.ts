@@ -73,14 +73,11 @@ export {
   getNoteDetail,
   addNoteCredentials,
   removeNoteCredential,
-  addNoteLocations,
-  removeNoteLocation,
   addNoteAdmin,
   removeNoteAdmin,
   assertNoteManageable,
   resolveEffectiveMetadataBulk,
   resolveEffectiveMetadataForCredential,
-  resolveEffectiveMetadataForLocation,
   NoteServiceError,
 } from './services/note-service'
 export type {
@@ -91,10 +88,21 @@ export type {
   NoteListItem,
   NoteCategory,
   NoteStatus,
-  NoteSensitivityLevel,
   EffectiveMetadata,
   ResolveEffectiveMetadataResult,
 } from './services/note-service'
+export {
+  listNoteTemplates,
+  createNoteTemplate,
+  updateNoteTemplate,
+  deleteNoteTemplate,
+  NoteTemplateServiceError,
+} from './services/note-template-service'
+export type {
+  CreateNoteTemplateParams,
+  UpdateNoteTemplateParams,
+  DeleteNoteTemplateParams,
+} from './services/note-template-service'
 export {
   getServicePresets,
   getActiveServices,

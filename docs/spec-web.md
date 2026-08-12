@@ -9,8 +9,8 @@
 | `/inbox` | インボックス | 未対応アイテムの一覧・処理 |
 | `/inventory` | インベントリ | 全 NHI の台帳（Location/Credential タブ切り替え） |
 | `/inventory/:nhiId` | アイデンティティ詳細 | 個別 NHI の詳細・履歴 |
-| `/notes` | ノート一覧 | Credential / Location を束ねたノートの一覧・検索 |
-| `/notes/:noteId` | ノート詳細 | メタデータ編集・メンバー管理・管理者管理・履歴 |
+| `/notes` | ノート一覧 | Credential を束ねたノートの一覧・検索・テンプレート管理 |
+| `/notes/:noteId` | ノート詳細 | メタデータ・メモ・Credential テーブル・管理者・履歴 |
 | `/teams` | チーム管理 | チームの作成・メンバー管理 |
 | `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
 | `/policies` | ポリシー設定 | ガバナンスルールの管理 |
@@ -186,17 +186,16 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 ### 2.5 ノート（`/notes`・`/notes/:noteId`）
 
 **概要**
-複数の Credential / Location を「決済基盤」「退職者Xの引き継ぎ対象」といった業務上のまとまりとして束ね、メモ書き・管理者・機密性などのメタデータをグループ単位で管理する画面。
+複数の Credential を「決済基盤」「退職者Xの引き継ぎ対象」といった業務上のまとまりとして束ね、メモ書き・管理者・管理チームをグループ単位で管理する画面。
 
 **主な機能**
-- ノートの作成・編集・アーカイブ・削除
-- Credential / Location の一括追加・除外（N:N）
-- ノート管理者の追加・削除、管理チーム・機密性レベル・ローテーション周期の設定
-- メモ本文（最大 5000 文字）と参考リンク（Runbook 等）の管理
+- ノートの作成・編集・アーカイブ・削除。作成時にメモをテンプレート（プリセット + 組織カスタム）から書き始められる
+- メモテンプレートの管理（`note:manage_templates` 保持者のみ）
+- Credential の一括追加・除外（N:N）。詳細画面ではテーブル形式で機密性・ローテーション周期・Location 設置数を表示し、**Location 未登録の Credential を警告バッジで強調**する
+- ノート管理者の追加・削除、管理チーム・参考リンク（Runbook 等）の設定
 
-**Credential / Location 詳細画面との連携**
-- `/inventory/:nhiId` および `/inventory/credentials/:credentialId` に「所属ノート」セクションを追加
-- Credential / Location 側で未設定のメタデータはノートの値が実効値として表示され、「継承元ノート」バッジを付与する
+**Credential 詳細画面との連携**
+- `/inventory/credentials/:credentialId` に「所属ノート」セクションを表示（Location 詳細には表示しない）
 
 画面レイアウト・実効値の解決ルール・API 仕様の詳細は `docs/spec-note.md` を参照。
 
@@ -358,9 +357,8 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `PATCH` | `/api/inventory/:nhiId` | NHI メタデータ更新（用途・オーナー・機密性等） |
 | `GET` | `/api/inventory/:nhiId/history` | アクション履歴一覧 |
 
-**ノート関連の追加フィールド**
-- 一覧 API は各行に `notes: [{ id, title }]`（先頭 3 件）と `noteCount` を含める
-- 詳細 API は `notes[]` と `effectiveMetadata`（実効値および継承元ノート ID）を含める
+**ノート関連の追加フィールド（将来対応）**
+- Credential 一覧 API は各行に `notes: [{ id, title }]` と `noteCount` を含める予定
 
 ### 3.4 ノート
 
@@ -373,11 +371,18 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `DELETE` | `/api/notes/:noteId` | ノート削除（`note:delete`。admin のみ） |
 | `POST` | `/api/notes/:noteId/credentials` | Credential を一括追加（`note:manage_members`） |
 | `DELETE` | `/api/notes/:noteId/credentials/:credentialId` | Credential を除外（`note:manage_members`） |
-| `POST` | `/api/notes/:noteId/locations` | Location を一括追加（`note:manage_members`） |
-| `DELETE` | `/api/notes/:noteId/locations/:locationId` | Location を除外（`note:manage_members`） |
 | `POST` | `/api/notes/:noteId/admins` | 管理者を追加（`note:manage_admins`） |
 | `DELETE` | `/api/notes/:noteId/admins/:userId` | 管理者を削除（`note:manage_admins`） |
 | `GET` | `/api/notes/:noteId/history` | 監査ログ一覧 |
+
+**メモテンプレート**
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/note-templates` | プリセット + 組織カスタムテンプレート一覧 |
+| `POST` | `/api/note-templates` | カスタムテンプレート作成（`note:manage_templates`） |
+| `PATCH` | `/api/note-templates/:templateId` | カスタムテンプレート更新（`note:manage_templates`） |
+| `DELETE` | `/api/note-templates/:templateId` | カスタムテンプレート削除（`note:manage_templates`） |
 
 リクエスト・レスポンスの詳細は `docs/spec-note.md` §7 を参照。
 

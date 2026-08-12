@@ -10,7 +10,6 @@ import { RelatedLocationsSection } from './components/related-locations-section'
 import { AuditHistorySection } from '../components/audit-history-section'
 import { AddCredentialDialog } from './components/add-credential-dialog'
 import { AdminListSection } from '../components/admin-list-section'
-import { RelatedNotesSection } from '../components/related-notes-section'
 import { AddAdminDialog } from '../components/add-admin-dialog'
 import type { Admin } from '../components/admin-list-section'
 import type { OrganizationUser } from '../components/add-admin-dialog'
@@ -200,8 +199,6 @@ export default function InventoryDetailPage() {
         {data.credential && (
           <RelatedLocationsSection locations={data.relatedLocations} />
         )}
-
-        <RelatedNotesSection locationId={nhiId} />
 
         <AuditHistorySection logs={logs} />
 

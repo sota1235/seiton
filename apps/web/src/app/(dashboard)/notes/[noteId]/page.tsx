@@ -5,14 +5,13 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Archive, ArchiveRestore, ArrowLeft, Loader2, NotebookText, Pencil, Trash2 } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
-import { SensitivityBadge } from '../components/note-card'
 import { NoteMetadataPanel } from './components/note-metadata-panel'
 import { NoteBodySection } from './components/note-body-section'
-import { NoteMemberSection } from './components/note-member-section'
+import { NoteCredentialTable } from './components/note-credential-table'
 import { AddNoteMemberDialog } from './components/add-note-member-dialog'
 import { NoteAdminSection } from './components/note-admin-section'
 import type { NoteMetadataUpdate, TeamOption } from './components/note-metadata-panel'
-import type { NoteMemberItem } from './components/note-member-section'
+import type { NoteCredentialRow } from './components/note-credential-table'
 import type { MemberCandidate } from './components/add-note-member-dialog'
 import type { AdminCandidate } from './components/note-admin-section'
 
@@ -23,29 +22,10 @@ type NoteDetail = {
   body: string | null
   category: string
   status: string
-  sensitivityLevel: string | null
   ownerTeam: { id: string; name: string } | null
-  rotationPeriodDays: number | null
   referenceUrl: string | null
   admins: { userId: string; name: string; email: string; addedAt: string }[]
-  credentials: {
-    id: string
-    serviceName: string | null
-    keyTypeName: string | null
-    identifierHint: string | null
-    sensitivityLevel: string | null
-    status: string
-    addedAt: string
-  }[]
-  locations: {
-    id: string
-    integrationType: string
-    locationType: string
-    identifier: string
-    path: string
-    deletedAt: string | null
-    addedAt: string
-  }[]
+  credentials: NoteCredentialRow[]
   createdAt: string
   updatedAt: string
 }
@@ -64,8 +44,6 @@ const ACTION_LABELS: Record<string, string> = {
   'note.update': 'メタデータを更新',
   'note_credential.add': 'Credential を追加',
   'note_credential.remove': 'Credential を除外',
-  'note_location.add': 'Location を追加',
-  'note_location.remove': 'Location を除外',
   'note_admin.add': '管理者を追加',
   'note_admin.remove': '管理者を削除',
 }
@@ -88,7 +66,7 @@ export default function NoteDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [isMutatingMember, setIsMutatingMember] = useState(false)
 
-  const [addDialogKind, setAddDialogKind] = useState<'credential' | 'location' | null>(null)
+  const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [candidates, setCandidates] = useState<MemberCandidate[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(false)
 
@@ -180,16 +158,15 @@ export default function NoteDetailPage() {
   async function handleToggleArchive() {
     if (!note) return
     const toArchived = note.status === 'active'
-    if (toArchived && !confirm('このノートをアーカイブしますか? 実効値の解決対象から外れます。')) return
+    if (toArchived && !confirm('このノートをアーカイブしますか?')) return
     await patchNote({ status: toArchived ? 'archived' : 'active' }, 'ステータスの変更に失敗しました')
   }
 
   async function handleDelete() {
     if (!note) return
-    const memberCount = note.credentials.length + note.locations.length
     if (!confirm(
-      `このノートを削除しますか?\n紐付いているメンバー: Credential ${note.credentials.length} 件 / Location ${note.locations.length} 件\n` +
-      (memberCount > 0 ? '履歴を残したい場合はアーカイブを推奨します。' : '') +
+      `このノートを削除しますか?\n紐付いている Credential: ${note.credentials.length} 件\n` +
+      (note.credentials.length > 0 ? '履歴を残したい場合はアーカイブを推奨します。' : '') +
       'この操作は取り消せません。',
     )) return
 
@@ -208,44 +185,26 @@ export default function NoteDetailPage() {
     }
   }
 
-  async function openAddDialog(kind: 'credential' | 'location') {
+  async function openAddDialog() {
     if (!note) return
-    setAddDialogKind(kind)
+    setAddDialogOpen(true)
     setCandidatesLoading(true)
     try {
-      if (kind === 'credential') {
-        const res = await fetch('/api/inventory/credentials')
-        if (!res.ok) throw new Error('Failed to fetch credentials')
-        const data = await res.json()
-        const memberIds = new Set(note.credentials.map((c) => c.id))
-        setCandidates(data.items.map((c: {
-          id: string
-          service: { name: string }
-          keyType: { name: string }
-          purpose: string | null
-        }) => ({
-          id: c.id,
-          label: `${c.service.name} / ${c.keyType.name}`,
-          sublabel: c.purpose,
-          alreadyMember: memberIds.has(c.id),
-        })))
-      } else {
-        const res = await fetch('/api/inventory/locations')
-        if (!res.ok) throw new Error('Failed to fetch locations')
-        const data = await res.json()
-        const memberIds = new Set(note.locations.map((l) => l.id))
-        setCandidates(data.items.map((l: {
-          id: string
-          identifier: string
-          integrationType: string
-          path: string
-        }) => ({
-          id: l.id,
-          label: l.identifier,
-          sublabel: `${l.integrationType} / ${l.path}`,
-          alreadyMember: memberIds.has(l.id),
-        })))
-      }
+      const res = await fetch('/api/inventory/credentials')
+      if (!res.ok) throw new Error('Failed to fetch credentials')
+      const data = await res.json()
+      const memberIds = new Set(note.credentials.map((c) => c.id))
+      setCandidates(data.items.map((c: {
+        id: string
+        service: { name: string }
+        keyType: { name: string }
+        purpose: string | null
+      }) => ({
+        id: c.id,
+        label: `${c.service.name} / ${c.keyType.name}`,
+        sublabel: c.purpose,
+        alreadyMember: memberIds.has(c.id),
+      })))
     } catch (err) {
       console.error(err)
       setCandidates([])
@@ -255,21 +214,18 @@ export default function NoteDetailPage() {
   }
 
   async function handleAddMembers(ids: string[]) {
-    if (!addDialogKind) return
     setIsMutatingMember(true)
     try {
-      const path = addDialogKind === 'credential' ? 'credentials' : 'locations'
-      const body = addDialogKind === 'credential' ? { credentialIds: ids } : { locationIds: ids }
-      const res = await fetch(`/api/notes/${noteId}/${path}`, {
+      const res = await fetch(`/api/notes/${noteId}/credentials`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ credentialIds: ids }),
       })
       if (!res.ok) {
         const errBody = await res.json()
         throw new Error(typeof errBody.error === 'string' ? errBody.error : '追加に失敗しました')
       }
-      setAddDialogKind(null)
+      setAddDialogOpen(false)
       await refresh()
     } catch (err) {
       console.error(err)
@@ -279,12 +235,11 @@ export default function NoteDetailPage() {
     }
   }
 
-  async function handleRemoveMember(kind: 'credential' | 'location', id: string) {
-    if (!confirm('このメンバーをノートから外しますか?')) return
+  async function handleRemoveMember(id: string) {
+    if (!confirm('この Credential をノートから外しますか?')) return
     setIsMutatingMember(true)
     try {
-      const path = kind === 'credential' ? 'credentials' : 'locations'
-      const res = await fetch(`/api/notes/${noteId}/${path}/${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/notes/${noteId}/credentials/${id}`, { method: 'DELETE' })
       if (!res.ok) {
         const errBody = await res.json()
         throw new Error(typeof errBody.error === 'string' ? errBody.error : '除外に失敗しました')
@@ -359,21 +314,6 @@ export default function NoteDetailPage() {
     )
   }
 
-  const credentialItems: NoteMemberItem[] = note.credentials.map((c) => ({
-    id: c.id,
-    label: [c.serviceName, c.keyTypeName].filter(Boolean).join(' / ') || c.id,
-    sublabel: c.identifierHint ? `••••${c.identifierHint}` : null,
-    href: `/inventory/credentials/${c.id}`,
-  }))
-
-  const locationItems: NoteMemberItem[] = note.locations.map((l) => ({
-    id: l.id,
-    label: l.identifier,
-    sublabel: `${l.integrationType} / ${l.path}`,
-    href: `/inventory/${l.id}`,
-    deleted: l.deletedAt !== null,
-  }))
-
   return (
     <div className="p-8 max-w-4xl space-y-4">
       <div>
@@ -429,7 +369,6 @@ export default function NoteDetailPage() {
               <div className="flex items-center gap-2">
                 <NotebookText className="w-5 h-5 text-gray-400 shrink-0" />
                 <h2 className="text-2xl font-bold truncate">{note.title}</h2>
-                <SensitivityBadge level={note.sensitivityLevel} />
                 {note.status === 'archived' && (
                   <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 shrink-0">
                     アーカイブ済み
@@ -480,9 +419,7 @@ export default function NoteDetailPage() {
         key={note.updatedAt}
         metadata={{
           category: note.category,
-          sensitivityLevel: note.sensitivityLevel,
           ownerTeam: note.ownerTeam,
-          rotationPeriodDays: note.rotationPeriodDays,
           referenceUrl: note.referenceUrl,
         }}
         teams={teams}
@@ -492,28 +429,19 @@ export default function NoteDetailPage() {
 
       <NoteBodySection body={note.body} onSave={handleSaveBody} isSaving={isSaving} />
 
+      <NoteCredentialTable
+        credentials={note.credentials}
+        onAdd={openAddDialog}
+        onRemove={handleRemoveMember}
+        isRemoving={isMutatingMember}
+      />
+
       <NoteAdminSection
         admins={note.admins.map((a) => ({ userId: a.userId, name: a.name, email: a.email }))}
         candidates={users}
         onAdd={handleAddAdmin}
         onRemove={handleRemoveAdmin}
         isSubmitting={isMutatingMember}
-      />
-
-      <NoteMemberSection
-        kind="credential"
-        items={credentialItems}
-        onAdd={() => openAddDialog('credential')}
-        onRemove={(id) => handleRemoveMember('credential', id)}
-        isRemoving={isMutatingMember}
-      />
-
-      <NoteMemberSection
-        kind="location"
-        items={locationItems}
-        onAdd={() => openAddDialog('location')}
-        onRemove={(id) => handleRemoveMember('location', id)}
-        isRemoving={isMutatingMember}
       />
 
       <div className="border rounded-lg p-4 bg-white">
@@ -533,11 +461,10 @@ export default function NoteDetailPage() {
       </div>
 
       <AddNoteMemberDialog
-        open={addDialogKind !== null}
-        kind={addDialogKind ?? 'credential'}
+        open={addDialogOpen}
         candidates={candidates}
         loading={candidatesLoading}
-        onClose={() => setAddDialogKind(null)}
+        onClose={() => setAddDialogOpen(false)}
         onSubmit={handleAddMembers}
         isSubmitting={isMutatingMember}
       />

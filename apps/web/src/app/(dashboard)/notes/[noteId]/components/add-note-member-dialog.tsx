@@ -12,7 +12,6 @@ export type MemberCandidate = {
 
 export type AddNoteMemberDialogProps = {
   open: boolean
-  kind: 'credential' | 'location'
   candidates: MemberCandidate[]
   loading: boolean
   onClose: () => void
@@ -21,7 +20,7 @@ export type AddNoteMemberDialogProps = {
 }
 
 export function AddNoteMemberDialog({
-  open, kind, candidates, loading, onClose, onSubmit, isSubmitting,
+  open, candidates, loading, onClose, onSubmit, isSubmitting,
 }: AddNoteMemberDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
@@ -84,12 +83,10 @@ export function AddNoteMemberDialog({
     setSelected(new Set())
   }
 
-  const title = kind === 'credential' ? 'Credential を追加' : 'Location を追加'
-
   return (
     <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
       <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
+        <h3 className="text-sm font-semibold text-gray-900">Credential を追加</h3>
         <button
           onClick={handleClose}
           className="text-gray-400 hover:text-gray-600 transition-colors"

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { pgTable, varchar, timestamp, integer, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, varchar, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 import { teams } from './teams'
 import { users } from './users'
@@ -11,9 +11,7 @@ export const notes = pgTable('notes', {
   description: varchar('description', { length: 500 }),
   body: varchar('body', { length: 5000 }),
   category: varchar('category', { length: 50 }).notNull().default('other'),
-  sensitivityLevel: varchar('sensitivity_level', { length: 50 }),
   ownerTeamId: varchar('owner_team_id', { length: 36 }).references(() => teams.id),
-  rotationPeriodDays: integer('rotation_period_days'),
   referenceUrl: varchar('reference_url', { length: 2048 }),
   status: varchar('status', { length: 50 }).notNull().default('active'),
   createdBy: varchar('created_by', { length: 36 }).references(() => users.id),

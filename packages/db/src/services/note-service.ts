@@ -3,12 +3,9 @@ import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { notes } from '../schema/notes'
 import { noteCredentials } from '../schema/note-credentials'
-import { noteLocations } from '../schema/note-locations'
 import { noteAdmins } from '../schema/note-admins'
 import { identityCredentials } from '../schema/identity-credentials'
-import { identityLocations } from '../schema/identity-locations'
 import { credentialAdmins } from '../schema/credential-admins'
-import { locationAdmins } from '../schema/location-admins'
 import { teams } from '../schema/teams'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
@@ -36,15 +33,6 @@ type ActorParams = {
 
 export type NoteCategory = 'system' | 'project' | 'team' | 'audit' | 'other'
 export type NoteStatus = 'active' | 'archived'
-export type NoteSensitivityLevel = 'critical' | 'high' | 'medium' | 'low'
-
-// 機密性レベルの強さ（大きいほど高い）。実効値の解決で「最も高い値」を選ぶために使う
-const SENSITIVITY_RANK: Record<NoteSensitivityLevel, number> = {
-  low: 1,
-  medium: 2,
-  high: 3,
-  critical: 4,
-}
 
 /**
  * ノートの変更操作に対するリソースレベル認可（docs/spec-note.md §4.4）。
@@ -108,33 +96,15 @@ async function assertCredentialsBelongToOrg(credentialIds: string[], organizatio
   }
 }
 
-/** locationIds がすべて組織に属することを検証し、見つからない ID があれば NOT_FOUND を投げる */
-async function assertLocationsBelongToOrg(locationIds: string[], organizationId: string): Promise<void> {
-  if (locationIds.length === 0) return
-  const rows = await db.query.identityLocations.findMany({
-    columns: { id: true },
-    where: and(
-      inArray(identityLocations.id, locationIds),
-      eq(identityLocations.organizationId, organizationId),
-    ),
-  })
-  if (rows.length !== new Set(locationIds).size) {
-    throw new NoteServiceError('Location が見つかりません', 'NOT_FOUND')
-  }
-}
-
 export type CreateNoteParams = {
   organizationId: string
   title: string
   description?: string | null
   body?: string | null
   category?: NoteCategory
-  sensitivityLevel?: NoteSensitivityLevel | null
   ownerTeamId?: string | null
-  rotationPeriodDays?: number | null
   referenceUrl?: string | null
   credentialIds?: string[]
-  locationIds?: string[]
   adminUserIds?: string[]
   /** 作成者。自動的にノート管理者に追加される */
   createdByUserId: string
@@ -142,9 +112,9 @@ export type CreateNoteParams = {
 
 export async function createNote(params: CreateNoteParams) {
   const {
-    organizationId, title, description, body, category, sensitivityLevel,
-    ownerTeamId, rotationPeriodDays, referenceUrl,
-    credentialIds = [], locationIds = [], adminUserIds = [],
+    organizationId, title, description, body, category,
+    ownerTeamId, referenceUrl,
+    credentialIds = [], adminUserIds = [],
     createdByUserId, actorType, actorId,
   } = params
 
@@ -165,9 +135,7 @@ export async function createNote(params: CreateNoteParams) {
   }
 
   const uniqueCredentialIds = [...new Set(credentialIds)]
-  const uniqueLocationIds = [...new Set(locationIds)]
   await assertCredentialsBelongToOrg(uniqueCredentialIds, organizationId)
-  await assertLocationsBelongToOrg(uniqueLocationIds, organizationId)
 
   const noteId = createId()
 
@@ -181,9 +149,7 @@ export async function createNote(params: CreateNoteParams) {
         description: description ?? null,
         body: body ?? null,
         category: category ?? 'other',
-        sensitivityLevel: sensitivityLevel ?? null,
         ownerTeamId: ownerTeamId ?? null,
-        rotationPeriodDays: rotationPeriodDays ?? null,
         referenceUrl: referenceUrl ?? null,
         createdBy: createdByUserId,
         updatedBy: createdByUserId,
@@ -197,11 +163,6 @@ export async function createNote(params: CreateNoteParams) {
     if (uniqueCredentialIds.length > 0) {
       await tx.insert(noteCredentials).values(
         uniqueCredentialIds.map((credentialId) => ({ id: createId(), noteId, credentialId })),
-      )
-    }
-    if (uniqueLocationIds.length > 0) {
-      await tx.insert(noteLocations).values(
-        uniqueLocationIds.map((locationId) => ({ id: createId(), noteId, locationId })),
       )
     }
 
@@ -218,13 +179,12 @@ export async function createNote(params: CreateNoteParams) {
           category: category ?? 'other',
           adminUserIds: adminIds,
           credentialIds: uniqueCredentialIds,
-          locationIds: uniqueLocationIds,
         },
       },
       tx,
     )
 
-    // メンバー側にも記録し、Credential / Location の履歴画面から辿れるようにする
+    // メンバー側にも記録し、Credential の履歴画面から辿れるようにする
     for (const credentialId of uniqueCredentialIds) {
       await createAuditLog(
         {
@@ -234,20 +194,6 @@ export async function createNote(params: CreateNoteParams) {
           action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
           resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
           resourceId: credentialId,
-          after: { noteId, noteTitle: title },
-        },
-        tx,
-      )
-    }
-    for (const locationId of uniqueLocationIds) {
-      await createAuditLog(
-        {
-          organizationId,
-          actorType,
-          actorId,
-          action: AUDIT_ACTIONS.NOTE_LOCATION_ADD,
-          resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
-          resourceId: locationId,
           after: { noteId, noteTitle: title },
         },
         tx,
@@ -269,16 +215,14 @@ export type UpdateNoteParams = {
     description?: string | null
     body?: string | null
     category?: NoteCategory
-    sensitivityLevel?: NoteSensitivityLevel | null
     ownerTeamId?: string | null
-    rotationPeriodDays?: number | null
     referenceUrl?: string | null
     status?: NoteStatus
   }
 } & ActorParams
 
-/** 実効値（リスク評価・通知先）に影響するカラム。note-updated イベントの発行判定に使う */
-const EFFECTIVE_VALUE_FIELDS = ['sensitivityLevel', 'rotationPeriodDays', 'ownerTeamId', 'status'] as const
+/** 実効値（通知先の解決）に影響するカラム。note-updated イベントの発行判定に使う */
+const EFFECTIVE_VALUE_FIELDS = ['ownerTeamId', 'status'] as const
 
 export async function updateNote(params: UpdateNoteParams) {
   const { noteId, organizationId, requesterUserId, requesterRole, updates, actorType, actorId } = params
@@ -364,21 +308,14 @@ export async function deleteNote(params: DeleteNoteParams) {
     throw new NoteServiceError('ノートが見つかりません', 'NOT_FOUND')
   }
 
-  const [memberCredentials, memberLocations] = await Promise.all([
-    db.query.noteCredentials.findMany({
-      columns: { credentialId: true },
-      where: eq(noteCredentials.noteId, noteId),
-    }),
-    db.query.noteLocations.findMany({
-      columns: { locationId: true },
-      where: eq(noteLocations.noteId, noteId),
-    }),
-  ])
+  const memberCredentials = await db.query.noteCredentials.findMany({
+    columns: { credentialId: true },
+    where: eq(noteCredentials.noteId, noteId),
+  })
 
   await db.transaction(async (tx) => {
     // DB の ON DELETE CASCADE にも任せられるが、監査ログと同一トランザクションで明示的に消す
     await tx.delete(noteCredentials).where(eq(noteCredentials.noteId, noteId))
-    await tx.delete(noteLocations).where(eq(noteLocations.noteId, noteId))
     await tx.delete(noteAdmins).where(eq(noteAdmins.noteId, noteId))
     await tx.delete(notes).where(eq(notes.id, noteId))
 
@@ -393,7 +330,6 @@ export async function deleteNote(params: DeleteNoteParams) {
         before: {
           title: existing.title,
           credentialIds: memberCredentials.map((m) => m.credentialId),
-          locationIds: memberLocations.map((m) => m.locationId),
         },
       },
       tx,
@@ -402,7 +338,6 @@ export async function deleteNote(params: DeleteNoteParams) {
 
   return {
     deletedCredentialIds: memberCredentials.map((m) => m.credentialId),
-    deletedLocationIds: memberLocations.map((m) => m.locationId),
   }
 }
 
@@ -533,126 +468,6 @@ export async function removeNoteCredential(params: AddNoteMembersParams & { cred
   })
 }
 
-export async function addNoteLocations(params: AddNoteMembersParams & { locationIds: string[] }) {
-  const { noteId, organizationId, locationIds, requesterUserId, requesterRole, actorType, actorId } = params
-
-  await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
-
-  const note = await db.query.notes.findFirst({
-    columns: { id: true, title: true },
-    where: and(eq(notes.id, noteId), eq(notes.organizationId, organizationId)),
-  })
-  if (!note) {
-    throw new NoteServiceError('ノートが見つかりません', 'NOT_FOUND')
-  }
-
-  const uniqueIds = [...new Set(locationIds)]
-  await assertLocationsBelongToOrg(uniqueIds, organizationId)
-
-  const existing = await db.query.noteLocations.findMany({
-    columns: { locationId: true },
-    where: and(
-      eq(noteLocations.noteId, noteId),
-      inArray(noteLocations.locationId, uniqueIds),
-    ),
-  })
-  const existingIds = new Set(existing.map((e) => e.locationId))
-  const toAdd = uniqueIds.filter((id) => !existingIds.has(id))
-
-  if (toAdd.length === 0) {
-    return { added: 0, skipped: uniqueIds.length, addedLocationIds: [] as string[] }
-  }
-
-  await db.transaction(async (tx) => {
-    await tx.insert(noteLocations).values(
-      toAdd.map((locationId) => ({ id: createId(), noteId, locationId })),
-    )
-
-    await createAuditLog(
-      {
-        organizationId,
-        actorType,
-        actorId,
-        action: AUDIT_ACTIONS.NOTE_LOCATION_ADD,
-        resourceType: RESOURCE_TYPES.NOTE,
-        resourceId: noteId,
-        after: { locationIds: toAdd },
-      },
-      tx,
-    )
-
-    for (const locationId of toAdd) {
-      await createAuditLog(
-        {
-          organizationId,
-          actorType,
-          actorId,
-          action: AUDIT_ACTIONS.NOTE_LOCATION_ADD,
-          resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
-          resourceId: locationId,
-          after: { noteId, noteTitle: note.title },
-        },
-        tx,
-      )
-    }
-  })
-
-  return { added: toAdd.length, skipped: uniqueIds.length - toAdd.length, addedLocationIds: toAdd }
-}
-
-export async function removeNoteLocation(params: AddNoteMembersParams & { locationId: string }) {
-  const { noteId, organizationId, locationId, requesterUserId, requesterRole, actorType, actorId } = params
-
-  await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
-
-  const note = await db.query.notes.findFirst({
-    columns: { id: true, title: true },
-    where: and(eq(notes.id, noteId), eq(notes.organizationId, organizationId)),
-  })
-  if (!note) {
-    throw new NoteServiceError('ノートが見つかりません', 'NOT_FOUND')
-  }
-
-  const link = await db.query.noteLocations.findFirst({
-    where: and(
-      eq(noteLocations.noteId, noteId),
-      eq(noteLocations.locationId, locationId),
-    ),
-  })
-  if (!link) {
-    throw new NoteServiceError('このノートに紐付いていません', 'NOT_FOUND')
-  }
-
-  await db.transaction(async (tx) => {
-    await tx.delete(noteLocations).where(eq(noteLocations.id, link.id))
-
-    await createAuditLog(
-      {
-        organizationId,
-        actorType,
-        actorId,
-        action: AUDIT_ACTIONS.NOTE_LOCATION_REMOVE,
-        resourceType: RESOURCE_TYPES.NOTE,
-        resourceId: noteId,
-        before: { locationIds: [locationId] },
-      },
-      tx,
-    )
-    await createAuditLog(
-      {
-        organizationId,
-        actorType,
-        actorId,
-        action: AUDIT_ACTIONS.NOTE_LOCATION_REMOVE,
-        resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
-        resourceId: locationId,
-        before: { noteId, noteTitle: note.title },
-      },
-      tx,
-    )
-  })
-}
-
 export type NoteAdminParams = {
   noteId: string
   userId: string
@@ -746,7 +561,6 @@ export type ListNotesParams = {
   teamId?: string
   adminUserId?: string
   credentialId?: string
-  locationId?: string
   page?: number
   perPage?: number
 }
@@ -757,11 +571,8 @@ export type NoteListItem = {
   description: string | null
   category: string
   status: string
-  sensitivityLevel: string | null
   ownerTeam: { id: string; name: string } | null
-  rotationPeriodDays: number | null
   credentialCount: number
-  locationCount: number
   admins: { id: string; name: string }[]
   createdAt: Date
   updatedAt: Date
@@ -775,7 +586,7 @@ export async function listNotes(params: ListNotesParams): Promise<{
 }> {
   const {
     organizationId, q, status = 'active', category, teamId,
-    adminUserId, credentialId, locationId,
+    adminUserId, credentialId,
   } = params
   const page = params.page ?? 1
   const perPage = Math.min(params.perPage ?? 50, 100)
@@ -807,13 +618,6 @@ export async function listNotes(params: ListNotesParams): Promise<{
       .select({ noteId: noteCredentials.noteId })
       .from(noteCredentials)
       .where(eq(noteCredentials.credentialId, credentialId))
-    idSets.push(new Set(rows.map((r) => r.noteId)))
-  }
-  if (locationId) {
-    const rows = await db
-      .select({ noteId: noteLocations.noteId })
-      .from(noteLocations)
-      .where(eq(noteLocations.locationId, locationId))
     idSets.push(new Set(rows.map((r) => r.noteId)))
   }
   if (q) {
@@ -857,15 +661,11 @@ export async function listNotes(params: ListNotesParams): Promise<{
 
   const ownerTeamIds = [...new Set(pageRows.map((n) => n.ownerTeamId).filter((id): id is string => id !== null))]
 
-  const [credentialCounts, locationCounts, adminRows, teamRows] = await Promise.all([
+  const [credentialCounts, adminRows, teamRows] = await Promise.all([
     db.select({ noteId: noteCredentials.noteId, count: sql<number>`count(*)::int` })
       .from(noteCredentials)
       .where(inArray(noteCredentials.noteId, pageIds))
       .groupBy(noteCredentials.noteId),
-    db.select({ noteId: noteLocations.noteId, count: sql<number>`count(*)::int` })
-      .from(noteLocations)
-      .where(inArray(noteLocations.noteId, pageIds))
-      .groupBy(noteLocations.noteId),
     db.query.noteAdmins.findMany({
       where: inArray(noteAdmins.noteId, pageIds),
       with: { user: { columns: { id: true, name: true } } },
@@ -880,7 +680,6 @@ export async function listNotes(params: ListNotesParams): Promise<{
 
   const teamNameMap = new Map(teamRows.map((t) => [t.id, t.name]))
   const credentialCountMap = new Map(credentialCounts.map((r) => [r.noteId, r.count]))
-  const locationCountMap = new Map(locationCounts.map((r) => [r.noteId, r.count]))
   const adminsMap = new Map<string, { id: string; name: string }[]>()
   for (const row of adminRows) {
     const list = adminsMap.get(row.noteId) ?? []
@@ -895,13 +694,10 @@ export async function listNotes(params: ListNotesParams): Promise<{
       description: n.description,
       category: n.category,
       status: n.status,
-      sensitivityLevel: n.sensitivityLevel,
       ownerTeam: n.ownerTeamId
         ? { id: n.ownerTeamId, name: teamNameMap.get(n.ownerTeamId) ?? '' }
         : null,
-      rotationPeriodDays: n.rotationPeriodDays,
       credentialCount: credentialCountMap.get(n.id) ?? 0,
-      locationCount: locationCountMap.get(n.id) ?? 0,
       admins: adminsMap.get(n.id) ?? [],
       createdAt: n.createdAt,
       updatedAt: n.updatedAt,
@@ -924,11 +720,12 @@ export async function getNoteDetail(noteId: string, organizationId: string) {
             with: {
               service: { columns: { id: true, name: true } },
               keyType: { columns: { id: true, name: true } },
+              // Location 設置数（未登録の可視化）用
+              nhiLinks: { columns: { id: true } },
             },
           },
         },
       },
-      noteLocations: { with: { location: true } },
     },
   })
 
@@ -941,22 +738,15 @@ export async function getNoteDetail(noteId: string, organizationId: string) {
 
 // ---------------------------------------------------------------------------
 // 実効値（Effective Value）の解決 — docs/spec-note.md §5
+// ノートは通知先（管理チーム・管理者）のみを補完する
 // ---------------------------------------------------------------------------
 
 export type EffectiveMetadata = {
-  /** 実効機密性。子が設定済みなら子の値、未設定なら所属 active ノートの最大値 */
-  sensitivityLevel: NoteSensitivityLevel | null
-  /** 機密性の継承元ノート ID（子自身の値の場合は null） */
-  sensitivitySourceNoteId: string | null
-  /** 実効ローテーション周期。子が設定済みなら子の値、未設定なら所属 active ノートの最小値 */
-  rotationPeriodDays: number | null
-  /** ローテーション周期の継承元ノート ID（子自身の値の場合は null） */
-  rotationSourceNoteId: string | null
   /** 実効管理チーム。子が設定済みなら子のみ、未設定なら所属 active ノートのチーム集合 */
   ownerTeamIds: string[]
   /** 管理チームの継承元ノート ID（子自身の値の場合は空配列） */
   ownerTeamSourceNoteIds: string[]
-  /** 通知先管理者（常に和集合: 自身の admins ∪ 所属 active ノートの note_admins） */
+  /** 通知先管理者（常に和集合: 自身の credential_admins ∪ 所属 active ノートの note_admins） */
   adminUserIds: string[]
   /** 所属している active ノート */
   notes: { id: string; title: string }[]
@@ -964,78 +754,34 @@ export type EffectiveMetadata = {
 
 export type ResolveEffectiveMetadataResult = {
   credentials: Map<string, EffectiveMetadata>
-  locations: Map<string, EffectiveMetadata>
-}
-
-function pickHighestSensitivity(
-  candidates: { noteId: string; value: NoteSensitivityLevel }[],
-): { value: NoteSensitivityLevel; noteId: string } | null {
-  let best: { value: NoteSensitivityLevel; noteId: string } | null = null
-  for (const c of candidates) {
-    if (!best || SENSITIVITY_RANK[c.value] > SENSITIVITY_RANK[best.value]) {
-      best = { value: c.value, noteId: c.noteId }
-    }
-  }
-  return best
-}
-
-function pickShortestRotation(
-  candidates: { noteId: string; value: number }[],
-): { value: number; noteId: string } | null {
-  let best: { value: number; noteId: string } | null = null
-  for (const c of candidates) {
-    if (!best || c.value < best.value) {
-      best = { value: c.value, noteId: c.noteId }
-    }
-  }
-  return best
 }
 
 /**
- * 複数の Credential / Location の実効メタデータを一括で解決する。
+ * 複数の Credential の実効メタデータ（通知先）を一括で解決する。
  * N+1 を避けるため、リスク評価バッチや一覧 API からはこの一括版を使うこと。
  */
 export async function resolveEffectiveMetadataBulk(
   credentialIds: string[],
-  locationIds: string[],
   organizationId: string,
 ): Promise<ResolveEffectiveMetadataResult> {
   const result: ResolveEffectiveMetadataResult = {
     credentials: new Map(),
-    locations: new Map(),
   }
-  if (credentialIds.length === 0 && locationIds.length === 0) {
+  if (credentialIds.length === 0) {
     return result
   }
 
-  // 「Credential または Location が所属するノート」は OR 句禁止ルールに従い個別クエリで取得する
-  const [credentialLinks, locationLinks] = await Promise.all([
-    credentialIds.length > 0
-      ? db.query.noteCredentials.findMany({
-          columns: { noteId: true, credentialId: true },
-          where: inArray(noteCredentials.credentialId, credentialIds),
-        })
-      : Promise.resolve([]),
-    locationIds.length > 0
-      ? db.query.noteLocations.findMany({
-          columns: { noteId: true, locationId: true },
-          where: inArray(noteLocations.locationId, locationIds),
-        })
-      : Promise.resolve([]),
-  ])
+  const credentialLinks = await db.query.noteCredentials.findMany({
+    columns: { noteId: true, credentialId: true },
+    where: inArray(noteCredentials.credentialId, credentialIds),
+  })
 
-  const noteIds = [...new Set([
-    ...credentialLinks.map((l) => l.noteId),
-    ...locationLinks.map((l) => l.noteId),
-  ])]
+  const noteIds = [...new Set(credentialLinks.map((l) => l.noteId))]
 
   // archived ノートは実効値の解決対象から除外する
   const activeNotes = noteIds.length > 0
     ? await db.query.notes.findMany({
-        columns: {
-          id: true, title: true, sensitivityLevel: true,
-          rotationPeriodDays: true, ownerTeamId: true,
-        },
+        columns: { id: true, title: true, ownerTeamId: true },
         where: and(
           inArray(notes.id, noteIds),
           eq(notes.organizationId, organizationId),
@@ -1058,28 +804,18 @@ export async function resolveEffectiveMetadataBulk(
     noteAdminsMap.set(row.noteId, list)
   }
 
-  const [credentialRows, credentialAdminRows, locationAdminRows] = await Promise.all([
-    credentialIds.length > 0
-      ? db.query.identityCredentials.findMany({
-          columns: { id: true, sensitivityLevel: true, rotationPeriodDays: true, ownerTeamId: true },
-          where: and(
-            inArray(identityCredentials.id, credentialIds),
-            eq(identityCredentials.organizationId, organizationId),
-          ),
-        })
-      : Promise.resolve([]),
-    credentialIds.length > 0
-      ? db.query.credentialAdmins.findMany({
-          columns: { credentialId: true, userId: true },
-          where: inArray(credentialAdmins.credentialId, credentialIds),
-        })
-      : Promise.resolve([]),
-    locationIds.length > 0
-      ? db.query.locationAdmins.findMany({
-          columns: { locationId: true, userId: true },
-          where: inArray(locationAdmins.locationId, locationIds),
-        })
-      : Promise.resolve([]),
+  const [credentialRows, credentialAdminRows] = await Promise.all([
+    db.query.identityCredentials.findMany({
+      columns: { id: true, ownerTeamId: true },
+      where: and(
+        inArray(identityCredentials.id, credentialIds),
+        eq(identityCredentials.organizationId, organizationId),
+      ),
+    }),
+    db.query.credentialAdmins.findMany({
+      columns: { credentialId: true, userId: true },
+      where: inArray(credentialAdmins.credentialId, credentialIds),
+    }),
   ])
 
   const ownAdminsByCredential = new Map<string, string[]>()
@@ -1087,12 +823,6 @@ export async function resolveEffectiveMetadataBulk(
     const list = ownAdminsByCredential.get(row.credentialId) ?? []
     list.push(row.userId)
     ownAdminsByCredential.set(row.credentialId, list)
-  }
-  const ownAdminsByLocation = new Map<string, string[]>()
-  for (const row of locationAdminRows) {
-    const list = ownAdminsByLocation.get(row.locationId) ?? []
-    list.push(row.userId)
-    ownAdminsByLocation.set(row.locationId, list)
   }
 
   const notesByCredential = new Map<string, string[]>()
@@ -1102,62 +832,17 @@ export async function resolveEffectiveMetadataBulk(
     list.push(link.noteId)
     notesByCredential.set(link.credentialId, list)
   }
-  const notesByLocation = new Map<string, string[]>()
-  for (const link of locationLinks) {
-    if (!activeNoteMap.has(link.noteId)) continue
-    const list = notesByLocation.get(link.locationId) ?? []
-    list.push(link.noteId)
-    notesByLocation.set(link.locationId, list)
-  }
 
-  const resolve = (
-    memberNoteIds: string[],
-    self: {
-      sensitivityLevel: string | null
-      rotationPeriodDays: number | null
-      ownerTeamId: string | null
-    },
-    ownAdminUserIds: string[],
-  ): EffectiveMetadata => {
-    const memberNotes = memberNoteIds
+  for (const credential of credentialRows) {
+    const memberNotes = (notesByCredential.get(credential.id) ?? [])
       .map((id) => activeNoteMap.get(id))
       .filter((n): n is NonNullable<typeof n> => n !== undefined)
-
-    // 機密性: 子優先。未設定なら所属ノートの最大値（fail-safe）
-    let sensitivityLevel = (self.sensitivityLevel as NoteSensitivityLevel | null) ?? null
-    let sensitivitySourceNoteId: string | null = null
-    if (sensitivityLevel === null) {
-      const highest = pickHighestSensitivity(
-        memberNotes
-          .filter((n) => n.sensitivityLevel !== null)
-          .map((n) => ({ noteId: n.id, value: n.sensitivityLevel as NoteSensitivityLevel })),
-      )
-      if (highest) {
-        sensitivityLevel = highest.value
-        sensitivitySourceNoteId = highest.noteId
-      }
-    }
-
-    // ローテーション周期: 子優先。未設定なら所属ノートの最小値（fail-safe）
-    let rotationPeriodDays = self.rotationPeriodDays
-    let rotationSourceNoteId: string | null = null
-    if (rotationPeriodDays === null) {
-      const shortest = pickShortestRotation(
-        memberNotes
-          .filter((n) => n.rotationPeriodDays !== null)
-          .map((n) => ({ noteId: n.id, value: n.rotationPeriodDays as number })),
-      )
-      if (shortest) {
-        rotationPeriodDays = shortest.value
-        rotationSourceNoteId = shortest.noteId
-      }
-    }
 
     // 管理チーム: 子優先。未設定なら所属ノートのチーム集合
     let ownerTeamIds: string[]
     let ownerTeamSourceNoteIds: string[]
-    if (self.ownerTeamId !== null) {
-      ownerTeamIds = [self.ownerTeamId]
+    if (credential.ownerTeamId !== null) {
+      ownerTeamIds = [credential.ownerTeamId]
       ownerTeamSourceNoteIds = []
     } else {
       const teamsFromNotes = memberNotes.filter((n) => n.ownerTeamId !== null)
@@ -1167,36 +852,16 @@ export async function resolveEffectiveMetadataBulk(
 
     // 管理者は常に和集合（自身の admins ∪ ノートの admins）
     const adminUserIds = [...new Set([
-      ...ownAdminUserIds,
+      ...(ownAdminsByCredential.get(credential.id) ?? []),
       ...memberNotes.flatMap((n) => noteAdminsMap.get(n.id) ?? []),
     ])]
 
-    return {
-      sensitivityLevel,
-      sensitivitySourceNoteId,
-      rotationPeriodDays,
-      rotationSourceNoteId,
+    result.credentials.set(credential.id, {
       ownerTeamIds,
       ownerTeamSourceNoteIds,
       adminUserIds,
       notes: memberNotes.map((n) => ({ id: n.id, title: n.title })),
-    }
-  }
-
-  for (const credential of credentialRows) {
-    result.credentials.set(credential.id, resolve(
-      notesByCredential.get(credential.id) ?? [],
-      credential,
-      ownAdminsByCredential.get(credential.id) ?? [],
-    ))
-  }
-  // Location 自身は sensitivity / rotation / ownerTeam を持たないため、常にノートからの継承のみ
-  for (const locationId of locationIds) {
-    result.locations.set(locationId, resolve(
-      notesByLocation.get(locationId) ?? [],
-      { sensitivityLevel: null, rotationPeriodDays: null, ownerTeamId: null },
-      ownAdminsByLocation.get(locationId) ?? [],
-    ))
+    })
   }
 
   return result
@@ -1207,15 +872,6 @@ export async function resolveEffectiveMetadataForCredential(
   credentialId: string,
   organizationId: string,
 ): Promise<EffectiveMetadata | null> {
-  const result = await resolveEffectiveMetadataBulk([credentialId], [], organizationId)
+  const result = await resolveEffectiveMetadataBulk([credentialId], organizationId)
   return result.credentials.get(credentialId) ?? null
-}
-
-/** 単一の Location の実効メタデータを解決する */
-export async function resolveEffectiveMetadataForLocation(
-  locationId: string,
-  organizationId: string,
-): Promise<EffectiveMetadata | null> {
-  const result = await resolveEffectiveMetadataBulk([], [locationId], organizationId)
-  return result.locations.get(locationId) ?? null
 }

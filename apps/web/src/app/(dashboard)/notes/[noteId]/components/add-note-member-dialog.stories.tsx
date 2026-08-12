@@ -20,7 +20,6 @@ const credentialCandidates = [
 export const Credentials: Story = {
   args: {
     open: true,
-    kind: 'credential',
     candidates: credentialCandidates,
     loading: false,
     onClose: () => {},
@@ -32,7 +31,6 @@ export const Credentials: Story = {
 export const Loading: Story = {
   args: {
     open: true,
-    kind: 'location',
     candidates: [],
     loading: true,
     onClose: () => {},
@@ -44,7 +42,6 @@ export const Loading: Story = {
 export const NoCandidates: Story = {
   args: {
     open: true,
-    kind: 'location',
     candidates: [],
     loading: false,
     onClose: () => {},

@@ -43,9 +43,7 @@ const noteDetail = {
   body: null,
   category: 'system',
   status: 'active',
-  sensitivityLevel: 'critical',
   ownerTeam: { id: 'team-1', name: 'payment' },
-  rotationPeriodDays: 90,
   referenceUrl: null,
   admins: [{ user: { id: 'user-1', name: 'Taro', email: 'taro@example.com' }, createdAt: '2026-01-01T00:00:00Z' }],
   noteCredentials: [
@@ -56,12 +54,14 @@ const noteDetail = {
         service: { name: 'Stripe' },
         keyType: { name: 'API Key' },
         identifierHint: '1234',
-        sensitivityLevel: null,
+        sensitivityLevel: 'high',
+        rotationPeriodDays: 90,
+        lastRotatedAt: null,
         status: 'active',
+        nhiLinks: [],
       },
     },
   ],
-  noteLocations: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
@@ -89,7 +89,14 @@ describe('GET /api/notes/:noteId', () => {
     const body = await res.json()
     expect(body.note.id).toBe('note-1')
     expect(body.note.ownerTeam).toEqual({ id: 'team-1', name: 'payment' })
-    expect(body.note.credentials[0]).toMatchObject({ id: 'cred-1', serviceName: 'Stripe', keyTypeName: 'API Key' })
+    expect(body.note.credentials[0]).toMatchObject({
+      id: 'cred-1',
+      serviceName: 'Stripe',
+      keyTypeName: 'API Key',
+      sensitivityLevel: 'high',
+      rotationPeriodDays: 90,
+      locationCount: 0,
+    })
     expect(body.note.admins[0]).toMatchObject({ userId: 'user-1', name: 'Taro' })
   })
 
@@ -109,16 +116,16 @@ describe('PATCH /api/notes/:noteId', () => {
   })
 
   it('メタデータを更新する', async () => {
-    mocks.updateNote.mockResolvedValue({ note: { id: 'note-1', sensitivityLevel: 'high' }, effectiveValueChanged: true })
+    mocks.updateNote.mockResolvedValue({ note: { id: 'note-1', ownerTeamId: 'team-1' }, effectiveValueChanged: true })
 
-    const res = await PATCH(makeRequest('PATCH', { sensitivityLevel: 'high' }), mockCtx)
+    const res = await PATCH(makeRequest('PATCH', { ownerTeamId: 'team-1' }), mockCtx)
     expect(res.status).toBe(200)
     expect(mocks.updateNote).toHaveBeenCalledWith(
       expect.objectContaining({
         noteId: 'note-1',
         requesterUserId: 'user-1',
         requesterRole: 'admin',
-        updates: { sensitivityLevel: 'high' },
+        updates: { ownerTeamId: 'team-1' },
       }),
     )
   })
@@ -160,7 +167,7 @@ describe('DELETE /api/notes/:noteId', () => {
   })
 
   it('org admin はノートを削除できる', async () => {
-    mocks.deleteNote.mockResolvedValue({ deletedCredentialIds: [], deletedLocationIds: [] })
+    mocks.deleteNote.mockResolvedValue({ deletedCredentialIds: [] })
 
     const res = await DELETE(makeRequest('DELETE'), mockCtx)
     expect(res.status).toBe(200)
