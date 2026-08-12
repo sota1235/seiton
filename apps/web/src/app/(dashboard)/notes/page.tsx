@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Loader2, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
 import { NoteList } from './components/note-list'
 import { CreateNoteDialog, NOTE_CATEGORY_OPTIONS } from './components/create-note-dialog'
@@ -10,11 +10,15 @@ import { NoteTemplateManagerDialog } from './components/note-template-manager-di
 import type { CreateNoteInput, NoteTemplateOption } from './components/create-note-dialog'
 import type { NoteListItem } from './components/note-card'
 
+const PER_PAGE = 50
+
 export default function NotesPage() {
   const router = useRouter()
   const { can } = usePermission()
   const [loading, setLoading] = useState(true)
   const [notes, setNotes] = useState<NoteListItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
   const [templates, setTemplates] = useState<NoteTemplateOption[]>([])
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'active' | 'archived' | 'all'>('active')
@@ -30,16 +34,19 @@ export default function NotesPage() {
       if (query) params.set('q', query)
       params.set('status', status)
       if (category) params.set('category', category)
+      params.set('page', String(page))
+      params.set('perPage', String(PER_PAGE))
       const res = await fetch(`/api/notes?${params.toString()}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       setNotes(data.notes)
+      setTotal(data.total)
     } catch (err) {
       console.error(err)
     } finally {
       setLoading(false)
     }
-  }, [query, status, category])
+  }, [query, status, category, page])
 
   const fetchTemplates = useCallback(async () => {
     try {
@@ -57,6 +64,11 @@ export default function NotesPage() {
     const timer = setTimeout(fetchNotes, query ? 300 : 0)
     return () => clearTimeout(timer)
   }, [fetchNotes, query])
+
+  // フィルタ・検索条件が変わったら 1 ページ目に戻す
+  useEffect(() => {
+    setPage(1)
+  }, [query, status, category])
 
   useEffect(() => {
     fetchTemplates()
@@ -223,7 +235,34 @@ export default function NotesPage() {
           <span>読み込み中...</span>
         </div>
       ) : (
-        <NoteList notes={notes} />
+        <>
+          <NoteList notes={notes} />
+          {total > PER_PAGE && (
+            <div className="flex items-center justify-between mt-4 text-sm text-gray-600">
+              <span>
+                全 {total} 件中 {(page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, total)} 件
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page <= 1}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded border border-gray-200 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  前へ
+                </button>
+                <button
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={page * PER_PAGE >= total}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded border border-gray-200 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                >
+                  次へ
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       <CreateNoteDialog
