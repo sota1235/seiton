@@ -26,6 +26,7 @@
 | **Phase 10-A** | 手動 staging デプロイ基盤 | 任意ブランチを `workflow_dispatch` で共有 staging 環境（Cloud Run）にデプロイできる |
 | **Phase 10-B** | 本番運用・自動デプロイ・Jobs・Scheduler・slack-app | Cloud Run 上で本番相当の環境が動作する |
 | **Phase 11** | ノート（Note）による束ね管理 | 複数の Credential / Location を 1 つのノートにまとめ、メモ・管理者・機密性をグループ単位で管理できる |
+| **Phase 12** | Location サービス / タイプ・Manual インテグレーション廃止 | Integrations に自動連携のみが表示され、Location にカスタムサービス / タイプを設定できる |
 
 ---
 
@@ -549,6 +550,42 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 
 ---
 
+## Phase 12: Location サービス / タイプ・Manual インテグレーション廃止
+
+### 目的
+Integrations 画面には自動連携（GitHub / AWS / Google Cloud）のみを表示し、手動 Location のダミー「Manual」インテグレーションを廃止する。あわせて Location にも Credential と同様のサービス → タイプ階層（プリセット + 組織カスタム）を導入する。
+
+> 詳細仕様: `docs/spec-location-service-type.md`
+
+### タスク
+
+#### packages/db
+- [ ] `location_service_presets` / `location_type_presets` / `location_services` / `location_types` スキーマを追加
+- [ ] `identity_locations` を変更（integration_id nullable 化、integration_type / location_type → service_id / type_id FK、一意インデックス張り替え）
+- [ ] マイグレーション（プリセット投入・既存データ backfill・manual インテグレーション削除。スクラッチ DB で検証）
+- [ ] `location-config-service.ts`（有効化 / カスタム CRUD / resolveLocationType / 自動有効化）+ テスト
+- [ ] `createManualLocation` から manual インテグレーション処理を削除し serviceId / typeId 対応
+- [ ] seeds に location-presets を追加、`pnpm db:erd` 再生成
+- [ ] 監査ログ定数（location_service.*）を追加
+
+#### jobs/scanner
+- [ ] github.ts / gcp.ts の Location 書き込みを resolveLocationType による ID 解決に変更
+- [ ] Location サービスの自動有効化を組み込み
+
+#### apps/web
+- [ ] `/api/settings/location-*` 系 API + `/api/location-options` + テスト
+- [ ] `/settings` を Credential / Location サービスのタブ構成にし、`/settings/location-services` 画面を追加 + Storybook
+- [ ] 手動 Location 作成 Dialog をサービス → タイプのカスケード選択に変更
+- [ ] Inventory の Location 一覧 / 詳細 / フィルタをサービス / タイプ表示に変更（INTEGRATION_LABELS 廃止）
+- [ ] Slack メッセージ / Inbox の Location 表示ラベルをサービス名に変更
+
+### ✅ フェーズ完了の確認
+- Integrations 画面に「Manual」が表示されない（既存データからも消えている）
+- 手動 Location 作成でカスタムサービス / タイプを選択でき、スキャン済み Location もサービス / タイプ表示になる
+- スキャンを再実行しても Location が重複せず、新規 Location が正しいサービス / タイプで記録される
+
+---
+
 ## 現在地・引き継ぎメモ
 
 > **このセクションは作業のたびに更新すること**
@@ -586,7 +623,9 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - PR #60 `worktree-authz`: 認可基盤（RBAC）とユーザーロール管理機能
 
 ### 次にやること
-Phase 11（ノートによる束ね管理）を実装中（ブランチ `claude/note-feature-spec-a6ld1v`）：
+Phase 12（Location サービス / タイプ・Manual インテグレーション廃止）の仕様を `docs/spec-location-service-type.md` に策定済み（Draft）。レビューのうえ実装に着手する。
+
+Phase 11（ノートによる束ね管理）は PR #121 でマージ済み：
 - 完了: DB スキーマ + マイグレーション（0012 / 0013）+ ERD、note-service / note-template-service + テスト、RBAC / 監査ログ定数、`/api/notes` `/api/note-templates` 系 API + テスト、UI（一覧・詳細の Credential テーブル・テンプレート管理・Storybook）
 - 実運用フィードバックで設計変更済み: ノートの機密性・ローテ周期を廃止（Credential テーブル表示に変更）、Location 束ねを廃止、メモテンプレート追加（詳細は spec-note.md §1）
 - 残り: `note-updated` Pub/Sub + risk-assessment 組み込み、Slack Enrichment のノート選択（Phase 6 の Pub/Sub 基盤が前提）

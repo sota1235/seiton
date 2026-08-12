@@ -246,6 +246,7 @@ type PolicyCondition = {
 
 **概要**
 外部サービスとの接続設定を管理する。各インテグレーションの接続状態・最終スキャン状況を表示。
+**自動で連携されるもの（GitHub / AWS / Google Cloud）のみを表示する**。手動 Location はインテグレーションを持たない（`docs/spec-location-service-type.md` 参照）。
 
 **表示項目**
 
