@@ -4,6 +4,7 @@ import { db } from '../index'
 import { teams } from '../schema/teams'
 import { teamMembers } from '../schema/team-members'
 import { identityCredentials } from '../schema/identity-credentials'
+import { notes } from '../schema/notes'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { userBelongsToOrg } from './tenant-validation'
@@ -217,6 +218,12 @@ export async function deleteTeam(params: DeleteTeamParams) {
       .update(identityCredentials)
       .set({ ownerTeamId: null, updatedAt: new Date() })
       .where(eq(identityCredentials.ownerTeamId, teamId))
+
+    // Clear ownerTeamId on notes that reference this team (FK violation を防ぐ)
+    await tx
+      .update(notes)
+      .set({ ownerTeamId: null, updatedAt: new Date() })
+      .where(eq(notes.ownerTeamId, teamId))
 
     // Remove all team members
     await tx

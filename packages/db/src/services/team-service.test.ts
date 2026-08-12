@@ -42,6 +42,7 @@ vi.mock('../index', () => ({
 vi.mock('../schema/teams', () => ({ teams: {} }))
 vi.mock('../schema/team-members', () => ({ teamMembers: {} }))
 vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
+vi.mock('../schema/notes', () => ({ notes: { ownerTeamId: 'notes.ownerTeamId' } }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 vi.mock('./tenant-validation', () => ({ userBelongsToOrg: mocks.userBelongsToOrg }))
@@ -181,8 +182,8 @@ describe('deleteTeam', () => {
       teamId: 'team-1',
     })
 
-    // update credentials, delete members, delete team
-    expect(mocks.update).toHaveBeenCalledTimes(1)
+    // update credentials + notes（FK 解除）, delete members, delete team
+    expect(mocks.update).toHaveBeenCalledTimes(2)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(2)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -106,6 +106,7 @@
 | `nhi-detected` | scanner-job | risk-assessment-job | NHI 検知イベントの伝達 |
 | `risk-flagged` | risk-assessment-job | slack-app | リスク検知時の Slack 通知トリガー |
 | `enrichment-completed` | slack-app（Slack インタラクション受信後） | risk-assessment-job | ユーザーによる情報補完完了の通知 |
+| `note-updated` | web（ノートのメタデータ・メンバー変更後） | risk-assessment-job | ノート変更に伴う実効値の変化を対象メンバーに即時再評価させる |
 
 ### 3.5 Cloud SQL for PostgreSQL
 
@@ -143,6 +144,8 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 | `identity_locations` | NHI の所在（Secret が存在する場所） |
 | `identity_credentials` | NHI の実態（何のキーか、権限など） |
 | `nhi_links` | Location と Credential の紐付け |
+| `notes` | 複数の Credential を束ねる意味付けの単位 |
+| `note_credentials` / `note_admins` / `note_templates` | ノートのメンバー・管理者・メモテンプレート |
 | `risks` | 検知されたリスク情報 |
 | `inbox_items` | Inbox に表示する未対応タスク |
 | `policies` | 組織のガバナンスルール |

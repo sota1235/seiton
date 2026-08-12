@@ -52,3 +52,31 @@ export const serviceIdSchema = idSchema
 
 /** キータイプ ID スキーマ */
 export const keyTypeIdSchema = idSchema
+
+/** ノート関連の文字数上限（DB カラム長と一致させること） */
+export const NOTE_LIMITS = {
+  TITLE: 200,
+  DESCRIPTION: 500,
+  BODY: 5000,
+} as const
+
+/** ノートタイトルスキーマ */
+export const noteTitleSchema = z.string().min(1).max(NOTE_LIMITS.TITLE)
+
+/** ノート説明（一行要約）スキーマ */
+export const noteDescriptionSchema = z.string().max(NOTE_LIMITS.DESCRIPTION)
+
+/** ノート本文（メモ書き）スキーマ */
+export const noteBodySchema = z.string().max(NOTE_LIMITS.BODY)
+
+/** ノートカテゴリスキーマ */
+export const noteCategorySchema = z.enum(['system', 'project', 'team', 'audit', 'other'])
+
+/** ノートステータススキーマ */
+export const noteStatusSchema = z.enum(['active', 'archived'])
+
+/** ノートメンバー一括追加の ID 配列スキーマ（1 回あたり上限 200 件） */
+export const noteMemberIdsSchema = z.array(idSchema).min(1).max(200)
+
+/** ノートテンプレート名スキーマ */
+export const noteTemplateNameSchema = z.string().min(1).max(100)

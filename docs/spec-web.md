@@ -9,6 +9,8 @@
 | `/inbox` | インボックス | 未対応アイテムの一覧・処理 |
 | `/inventory` | インベントリ | 全 NHI の台帳（Location/Credential タブ切り替え） |
 | `/inventory/:nhiId` | アイデンティティ詳細 | 個別 NHI の詳細・履歴 |
+| `/notes` | ノート一覧 | Credential を束ねたノートの一覧・検索・テンプレート管理 |
+| `/notes/:noteId` | ノート詳細 | メタデータ・メモ・Credential テーブル・管理者・履歴 |
 | `/teams` | チーム管理 | チームの作成・メンバー管理 |
 | `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
 | `/policies` | ポリシー設定 | ガバナンスルールの管理 |
@@ -181,7 +183,25 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 
 ---
 
-### 2.5 ポリシー設定（`/policies`）
+### 2.5 ノート（`/notes`・`/notes/:noteId`）
+
+**概要**
+複数の Credential を「決済基盤」「退職者Xの引き継ぎ対象」といった業務上のまとまりとして束ね、メモ書き・管理者・管理チームをグループ単位で管理する画面。
+
+**主な機能**
+- ノートの作成・編集・アーカイブ・削除。作成時にメモをテンプレートから書き始められる（「標準テンプレート」は組織作成時に初期データとして投入され、以後は自由に編集可能）
+- メモテンプレートの管理（`note:manage_templates` 保持者のみ）
+- Credential の一括追加・除外（N:N）。詳細画面ではテーブル形式で機密性・ローテーション周期・Location 設置数を表示し、**Location 未登録の Credential を警告バッジで強調**する
+- ノート管理者の追加・削除、管理チームの設定
+
+**Credential 詳細画面との連携**
+- `/inventory/credentials/:credentialId` に「所属ノート」セクションを表示（Location 詳細には表示しない）
+
+画面レイアウト・実効値の解決ルール・API 仕様の詳細は `docs/spec-note.md` を参照。
+
+---
+
+### 2.6 ポリシー設定（`/policies`）
 
 **概要**
 組織のガバナンスルールを定義する。ベースライン（標準）ルールと組織独自のカスタムルールを管理。
@@ -222,7 +242,7 @@ type PolicyCondition = {
 
 ---
 
-### 2.6 インテグレーション管理（`/integrations`）
+### 2.7 インテグレーション管理（`/integrations`）
 
 **概要**
 外部サービスとの接続設定を管理する。各インテグレーションの接続状態・最終スキャン状況を表示。
@@ -253,7 +273,7 @@ type PolicyCondition = {
 
 ---
 
-### 2.7 ユーザー管理（`/users`）
+### 2.8 ユーザー管理（`/users`）
 
 **概要**
 組織内の全ユーザーを一覧表示し、管理者がロール（管理者 / メンバー）を変更できる画面。
@@ -337,7 +357,36 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `PATCH` | `/api/inventory/:nhiId` | NHI メタデータ更新（用途・オーナー・機密性等） |
 | `GET` | `/api/inventory/:nhiId/history` | アクション履歴一覧 |
 
-### 3.4 ポリシー
+**ノート関連の追加フィールド（将来対応）**
+- Credential 一覧 API は各行に `notes: [{ id, title }]` と `noteCount` を含める予定
+
+### 3.4 ノート
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/notes` | ノート一覧（クエリ: q/status/category/teamId/adminUserId/credentialId/locationId） |
+| `POST` | `/api/notes` | ノート作成（`note:create`） |
+| `GET` | `/api/notes/:noteId` | ノート詳細（メンバー・管理者を含む） |
+| `PATCH` | `/api/notes/:noteId` | メタデータ更新・アーカイブ（`note:update`） |
+| `DELETE` | `/api/notes/:noteId` | ノート削除（`note:delete`。admin のみ） |
+| `POST` | `/api/notes/:noteId/credentials` | Credential を一括追加（`note:manage_members`） |
+| `DELETE` | `/api/notes/:noteId/credentials/:credentialId` | Credential を除外（`note:manage_members`） |
+| `POST` | `/api/notes/:noteId/admins` | 管理者を追加（`note:manage_admins`） |
+| `DELETE` | `/api/notes/:noteId/admins/:userId` | 管理者を削除（`note:manage_admins`） |
+| `GET` | `/api/notes/:noteId/history` | 監査ログ一覧 |
+
+**メモテンプレート**
+
+| メソッド | パス | 概要 |
+| --- | --- | --- |
+| `GET` | `/api/note-templates` | 組織のテンプレート一覧 |
+| `POST` | `/api/note-templates` | カスタムテンプレート作成（`note:manage_templates`） |
+| `PATCH` | `/api/note-templates/:templateId` | カスタムテンプレート更新（`note:manage_templates`） |
+| `DELETE` | `/api/note-templates/:templateId` | カスタムテンプレート削除（`note:manage_templates`） |
+
+リクエスト・レスポンスの詳細は `docs/spec-note.md` §7 を参照。
+
+### 3.5 ポリシー
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
@@ -347,7 +396,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `DELETE` | `/api/policies/:id` | カスタムポリシー削除 |
 | `PATCH` | `/api/policies/:id/toggle` | enabled フラグの切り替え（baseline を含む） |
 
-### 3.5 ユーザー
+### 3.6 ユーザー
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
@@ -366,7 +415,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 - `400 Bad Request`: 自分自身のロールを変更しようとした / 不正なロール値
 - `404 Not Found`: 対象ユーザーが組織内に存在しない
 
-### 3.6 インテグレーション
+### 3.7 インテグレーション
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
@@ -375,13 +424,14 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `DELETE` | `/api/integrations/:id` | インテグレーション切断 |
 | `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動） |
 
-### 3.7 Internal（slack-app からの呼び出し専用）
+### 3.8 Internal（slack-app からの呼び出し専用）
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
 | `GET` | `/api/internal/locations/:locationId` | Enrichment 用の Location 情報取得 |
 | `POST` | `/api/internal/enrichment` | Slack での Enrichment 完了データを受け取り NHI を更新 |
 | `POST` | `/api/internal/inbox` | slack-app が Inbox アイテムを作成する |
+| `GET` | `/api/internal/notes` | Slack の `external_select` 用ノート検索（クエリ: `q` / `limit`。active のみ） |
 
 **POST /api/internal/enrichment リクエスト例**
 ```json
@@ -395,6 +445,9 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
     "permissions": "全決済データの読み書き・払い戻し",
     "teamId": "team_xxx",
     "sensitivityLevel": "critical"
-  }
+  },
+  "noteId": "note_xxx"
 }
 ```
+
+`noteId` は任意。指定された場合、作成された Credential を該当ノートに追加する（`note_credentials`）。

@@ -15,6 +15,10 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `identity_locations` | NHI の所在 |
 | `identity_credentials` | NHI の実態 |
 | `nhi_links` | Location と Credential の紐付け |
+| `notes` | 複数の Credential を束ねる意味付けの単位 |
+| `note_credentials` | Note と Credential の紐付け |
+| `note_admins` | Note の管理者 |
+| `note_templates` | ノート作成時のメモテンプレート（組織作成時に「標準テンプレート」を初期投入） |
 | `risks` | 検知されたリスク情報 |
 | `inbox_items` | Inbox アイテム |
 | `policies` | ポリシールール |
@@ -145,6 +149,71 @@ CREATE TABLE nhi_links (
   credential_id TEXT NOT NULL REFERENCES identity_credentials(id),
   created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (location_id, credential_id)
+);
+```
+
+---
+
+### notes
+
+複数の Credential を業務的な意味の単位で束ねるノート。詳細は `docs/spec-note.md` を参照。
+機密性・ローテーション周期はノートには持たせない（Credential 側で管理する）。
+
+```sql
+CREATE TABLE notes (
+  id              TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id),
+  title           TEXT NOT NULL,          -- ノート名（例: "決済基盤"）
+  description     TEXT,                   -- 一行要約
+  body            TEXT,                   -- メモ書き本文（Markdown 想定）
+  category        TEXT NOT NULL DEFAULT 'other', -- 'system' | 'project' | 'team' | 'audit' | 'other'
+  owner_team_id   TEXT REFERENCES teams(id),
+  status          TEXT NOT NULL DEFAULT 'active', -- 'active' | 'archived'
+  created_by      TEXT REFERENCES users(id),
+  updated_by      TEXT REFERENCES users(id),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- タイトルの一意性は active なノート間でのみ担保する（アーカイブ後の同名再作成を許可）
+CREATE UNIQUE INDEX notes_org_title_active_unique
+  ON notes(organization_id, title) WHERE status = 'active';
+```
+
+---
+
+### note_credentials / note_admins / note_templates
+
+ノートのメンバー（Credential）・管理者・メモテンプレートを保持するテーブル。`note_id` は ON DELETE CASCADE。
+「標準テンプレート」は組織作成時に初期データとして投入される（既存組織は 0014 マイグレーションで backfill）。
+
+```sql
+CREATE TABLE note_credentials (
+  id            TEXT PRIMARY KEY,
+  note_id       TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  credential_id TEXT NOT NULL REFERENCES identity_credentials(id),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (note_id, credential_id)
+);
+
+CREATE TABLE note_admins (
+  id         TEXT PRIMARY KEY,
+  note_id    TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  user_id    TEXT NOT NULL REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (note_id, user_id)
+);
+
+CREATE TABLE note_templates (
+  id              TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id),
+  name            TEXT NOT NULL,
+  body            TEXT NOT NULL,
+  created_by      TEXT REFERENCES users(id),
+  updated_by      TEXT REFERENCES users(id),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (organization_id, name)
 );
 ```
 
@@ -284,6 +353,16 @@ CREATE INDEX idx_identity_locations_deleted ON identity_locations(deleted_at) WH
 
 CREATE INDEX idx_nhi_links_location ON nhi_links(location_id);
 CREATE INDEX idx_nhi_links_credential ON nhi_links(credential_id);
+
+CREATE INDEX idx_notes_org ON notes(organization_id);
+CREATE INDEX idx_notes_org_status ON notes(organization_id, status);
+CREATE INDEX idx_notes_owner_team ON notes(owner_team_id);
+
+CREATE INDEX idx_note_credentials_note ON note_credentials(note_id);
+CREATE INDEX idx_note_credentials_credential ON note_credentials(credential_id);
+CREATE INDEX idx_note_admins_note ON note_admins(note_id);
+CREATE INDEX idx_note_admins_user ON note_admins(user_id);
+CREATE INDEX idx_note_templates_org ON note_templates(organization_id);
 
 CREATE INDEX idx_inbox_items_org_status ON inbox_items(organization_id, status);
 CREATE INDEX idx_inbox_items_snoozed ON inbox_items(snoozed_until) WHERE status = 'snoozed';

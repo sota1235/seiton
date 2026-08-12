@@ -56,6 +56,7 @@ export type {
 } from './services/admin-service'
 export {
   userBelongsToOrg,
+  usersBelongToOrg,
   teamBelongsToOrg,
 } from './services/tenant-validation'
 export {
@@ -65,6 +66,44 @@ export {
 export type {
   UpdateUserRoleParams,
 } from './services/user-service'
+export {
+  createNote,
+  updateNote,
+  deleteNote,
+  listNotes,
+  getNoteDetail,
+  addNoteCredentials,
+  removeNoteCredential,
+  addNoteAdmin,
+  removeNoteAdmin,
+  assertNoteManageable,
+  resolveEffectiveMetadataBulk,
+  resolveEffectiveMetadataForCredential,
+  NoteServiceError,
+} from './services/note-service'
+export type {
+  CreateNoteParams,
+  UpdateNoteParams,
+  DeleteNoteParams,
+  ListNotesParams,
+  NoteListItem,
+  NoteCategory,
+  NoteStatus,
+  EffectiveMetadata,
+  ResolveEffectiveMetadataResult,
+} from './services/note-service'
+export {
+  listNoteTemplates,
+  createNoteTemplate,
+  updateNoteTemplate,
+  deleteNoteTemplate,
+  NoteTemplateServiceError,
+} from './services/note-template-service'
+export type {
+  CreateNoteTemplateParams,
+  UpdateNoteTemplateParams,
+  DeleteNoteTemplateParams,
+} from './services/note-template-service'
 export {
   getServicePresets,
   getActiveServices,
