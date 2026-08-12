@@ -198,7 +198,7 @@ credentials
 ### 4.1 ノートの作成
 
 1. `title` は必須・active なノート間で組織内一意。重複時は 409
-2. メモ（`body`）は作成時に入力できる。テンプレート選択でプリセットまたはカスタムテンプレートの本文を初期値にできる（コピーであり、テンプレートとの参照関係は持たない）
+2. メモ（`body`）は作成時に入力できる。テンプレート選択でテンプレートの本文を初期値にできる（コピーであり、テンプレートとの参照関係は持たない）
 3. 作成と同時にメンバー（`credentialIds`）・管理者（`adminUserIds`）も指定できる
 4. 作成者は自動的に `note_admins` に追加される（管理者不在のノートを作らないため）
 5. `notes` + `note_admins` + `note_credentials` への書き込みは 1 つの `db.transaction()` で囲む
@@ -391,7 +391,7 @@ archived ノートは解決対象から除外する。
 
 | メソッド | パス | 必要権限 | 概要 |
 |---|---|---|---|
-| `GET` | `/api/note-templates` | （認証のみ） | プリセット + 組織カスタムの一覧 |
+| `GET` | `/api/note-templates` | （認証のみ） | 組織のテンプレート一覧 |
 | `POST` | `/api/note-templates` | `note:manage_templates` | カスタムテンプレート作成 |
 | `PATCH` | `/api/note-templates/:templateId` | `note:manage_templates` | カスタムテンプレート更新 |
 | `DELETE` | `/api/note-templates/:templateId` | `note:manage_templates` | カスタムテンプレート削除 |
@@ -411,7 +411,7 @@ archived ノートは解決対象から除外する。
 
 ### 7.3 バリデーション（Zod）
 
-`apps/web/src/lib/schemas.ts` の `NOTE_LIMITS`（TITLE 200 / DESCRIPTION 500 / BODY 5000 / REFERENCE_URL 2048）と各スキーマを DB カラム長と一致させる。テンプレート名は 100。メンバー一括追加は 1 回あたり 200 件まで。
+`apps/web/src/lib/schemas.ts` の `NOTE_LIMITS`（TITLE 200 / DESCRIPTION 500 / BODY 5000）と各スキーマを DB カラム長と一致させる。テンプレート名は 100。メンバー一括追加は 1 回あたり 200 件まで。
 
 ### 7.4 既存 API への追加（未実装・ステップ 7〜8）
 
@@ -457,7 +457,7 @@ archived ノートは解決対象から除外する。
 - フィルタ: ステータス（既定 active）/ カテゴリ。フリーワード検索（デバウンス付き）
 - 「ノートを作成」Dialog: タイトル・説明・カテゴリ・**メモ（テンプレート選択付き）**
   - テンプレートを選択するとメモ欄に本文がコピーされる。手入力済みの場合は上書き確認
-- 「テンプレート管理」ボタン（`note:manage_templates` 保持者のみ表示）: テンプレートの一覧・追加・編集・削除を行う Dialog。プリセットはバッジ表示で編集・削除ボタンを出さない
+- 「テンプレート管理」ボタン（`note:manage_templates` 保持者のみ表示）: テンプレートの一覧・追加・編集・削除を行う Dialog。「標準テンプレート」を含む全テンプレートが編集・削除可能
 
 ### 9.3 ノート詳細（`/notes/:noteId`）
 
