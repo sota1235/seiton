@@ -196,7 +196,11 @@ function noteUnattachedBaseConditions(organizationId: string) {
       db
         .select({ credentialId: noteCredentials.credentialId })
         .from(noteCredentials)
-        .innerJoin(notes, and(eq(noteCredentials.noteId, notes.id), eq(notes.status, 'active'))),
+        .innerJoin(notes, and(
+          eq(noteCredentials.noteId, notes.id),
+          eq(notes.organizationId, organizationId),
+          eq(notes.status, 'active'),
+        )),
     ),
   ]
 }
