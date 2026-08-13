@@ -1,4 +1,4 @@
-import { GoogleAuth, type IdTokenClient } from 'google-auth-library'
+import { GoogleAuth } from 'google-auth-library'
 import type { ManualPermissions } from '@seiton/shared'
 
 export type LocationDetail = {
@@ -71,31 +71,65 @@ export type SendDmRequest = {
   targetSlackUserId: string
 }
 
+const IAP_JWT_LIFETIME_SECONDS = 3600
+// 期限切れ間際のトークン使用を避けるため、期限の5分前に再取得する
+const IAP_JWT_REFRESH_MARGIN_MS = 5 * 60 * 1000
+
 export class WebApiClient {
-  private idTokenClient: Promise<IdTokenClient> | null = null
+  private auth = new GoogleAuth()
+  private cachedIapJwt: { token: string; expiresAtMs: number } | null = null
 
   constructor(
     private baseUrl: string,
     private token: string,
-    /** 設定時、IAP を通過するための Google-signed ID Token をリクエストに付与する */
+    /** 設定時、IAP を通過するための self-signed JWT をリクエストに付与する */
     private idTokenAudience?: string,
   ) {}
 
   /**
-   * IAP 通過用の Google-signed ID Token を取得する（Cloud Run のメタデータサーバー経由。
-   * トークンのキャッシュ・リフレッシュは google-auth-library に任せる）。
+   * IAP 通過用のトークンを取得する。
+   * Google 管理 OAuth クライアントの IAP は OIDC ID Token によるプログラマティック認証を
+   * 受け付けないため（sota1235_terraform#52 参照）、SA の self-signed JWT
+   * （audience=web の URL）を iamcredentials signJwt API で署名して使う。
+   * 自己署名には SA 自身への roles/iam.serviceAccountTokenCreator が必要（terraform で付与済み）。
    * Authorization ヘッダは INTERNAL_API_SECRET が使用しているため、
    * IAP が同様に受け付ける Proxy-Authorization ヘッダに載せる
    */
-  private async fetchIdToken(audience: string): Promise<string> {
-    this.idTokenClient ??= new GoogleAuth().getIdTokenClient(audience)
-    const client = await this.idTokenClient
-    return client.idTokenProvider.fetchIdToken(audience)
+  private async fetchIapToken(audience: string): Promise<string> {
+    if (this.cachedIapJwt && Date.now() < this.cachedIapJwt.expiresAtMs - IAP_JWT_REFRESH_MARGIN_MS) {
+      return this.cachedIapJwt.token
+    }
+
+    const client = await this.auth.getClient()
+    const { client_email: saEmail } = await this.auth.getCredentials()
+    if (!saEmail) {
+      throw new Error('Failed to resolve service account email for IAP authentication')
+    }
+
+    const iat = Math.floor(Date.now() / 1000)
+    const payload = JSON.stringify({
+      iss: saEmail,
+      sub: saEmail,
+      aud: audience,
+      iat,
+      exp: iat + IAP_JWT_LIFETIME_SECONDS,
+    })
+    const res = await client.request<{ signedJwt: string }>({
+      url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${saEmail}:signJwt`,
+      method: 'POST',
+      data: { payload },
+    })
+
+    this.cachedIapJwt = {
+      token: res.data.signedJwt,
+      expiresAtMs: (iat + IAP_JWT_LIFETIME_SECONDS) * 1000,
+    }
+    return this.cachedIapJwt.token
   }
 
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const iapHeaders: Record<string, string> = this.idTokenAudience
-      ? { 'proxy-authorization': `Bearer ${await this.fetchIdToken(this.idTokenAudience)}` }
+      ? { 'proxy-authorization': `Bearer ${await this.fetchIapToken(this.idTokenAudience)}` }
       : {}
 
     const res = await fetch(`${this.baseUrl}${path}`, {
