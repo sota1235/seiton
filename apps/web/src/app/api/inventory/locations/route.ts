@@ -34,7 +34,9 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   }
 
   if (search) {
-    conditions.push(like(identityLocations.identifier, `%${search}%`))
+    // LIKE のメタ文字（% _ \）をエスケープし、部分一致として扱う
+    const pattern = `%${search.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`
+    conditions.push(like(identityLocations.identifier, pattern))
   }
 
   const sortColumn = sort === 'identifier'
