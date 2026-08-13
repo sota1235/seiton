@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import Link from 'next/link'
 import { NotebookText, Link as LinkIcon, Plus } from 'lucide-react'
 import { MultiSelectPickerDialog, type PickerCandidate } from '@/components/multi-select-picker-dialog'
@@ -55,7 +55,7 @@ export type RelatedNotesSectionProps = {
 export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) {
   const [notes, setNotes] = useState<RelatedNote[]>([])
   const [attachDialogOpen, setAttachDialogOpen] = useState(false)
-  const [candidates, setCandidates] = useState<PickerCandidate[]>([])
+  const [candidateNotes, setCandidateNotes] = useState<{ id: string; label: string; sublabel: string | null }[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [templates, setTemplates] = useState<NoteTemplateOption[]>([])
@@ -83,7 +83,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
 
   function openAttachDialog() {
     // 候補の取得はダイアログの onQueryChange（開いた直後に空文字で発火）が担う
-    setCandidates([])
+    setCandidateNotes([])
     setCandidatesLoading(true)
     setAttachDialogOpen(true)
   }
@@ -98,20 +98,26 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
       const res = await fetch(`/api/notes?${params.toString()}`)
       if (!res.ok) throw new Error('Failed to fetch notes')
       const data = await res.json()
-      const attachedIds = new Set(notes.map((n) => n.id))
-      setCandidates(data.notes.map((n: { id: string; title: string; description: string | null }) => ({
+      setCandidateNotes(data.notes.map((n: { id: string; title: string; description: string | null }) => ({
         id: n.id,
         label: n.title,
         sublabel: n.description,
-        disabled: attachedIds.has(n.id),
       })))
     } catch (err) {
       console.error(err)
-      setCandidates([])
+      setCandidateNotes([])
     } finally {
       setCandidatesLoading(false)
     }
-  }, [notes])
+  }, [])
+
+  // 紐付け済み判定は描画時に所属ノート（notes）から導出する。
+  // 部分失敗後に fetchNotes() が走ると、成功した分が即座に「紐付け済み」表示へ反映される
+  const attachedNoteIds = useMemo(() => new Set(notes.map((n) => n.id)), [notes])
+  const candidates: PickerCandidate[] = useMemo(
+    () => candidateNotes.map((n) => ({ ...n, disabled: attachedNoteIds.has(n.id) })),
+    [candidateNotes, attachedNoteIds],
+  )
 
   async function handleAttach(noteIds: string[]): Promise<boolean> {
     setIsSubmitting(true)

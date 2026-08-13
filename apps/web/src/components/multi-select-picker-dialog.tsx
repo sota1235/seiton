@@ -85,6 +85,16 @@ export function MultiSelectPickerDialog({
     return () => clearTimeout(timer)
   }, [onQueryChange, query, open])
 
+  // 選択後に disabled へ変わった候補（例: 部分成功で紐付け済みになったノート）を選択から外し、
+  // 選択件数表示や再送信の対象に残らないようにする
+  useEffect(() => {
+    const disabledIds = new Set(candidates.filter((c) => c.disabled).map((c) => c.id))
+    setSelected((prev) => {
+      if (![...prev].some((id) => disabledIds.has(id))) return prev
+      return new Set([...prev].filter((id) => !disabledIds.has(id)))
+    })
+  }, [candidates])
+
   const filtered = useMemo(() => {
     // サーバー検索モードでは candidates が検索結果そのもの
     if (onQueryChange) return candidates
