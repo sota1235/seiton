@@ -4,15 +4,16 @@ import { WebApiClient } from './web-api'
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 
-const { mockFetchIdToken } = vi.hoisted(() => ({
-  mockFetchIdToken: vi.fn(),
+const { mockSignJwtRequest, mockGetCredentials } = vi.hoisted(() => ({
+  mockSignJwtRequest: vi.fn(),
+  mockGetCredentials: vi.fn(),
 }))
 
 vi.mock('google-auth-library', () => ({
   GoogleAuth: function (this: unknown) {
     return {
-      getIdTokenClient: () =>
-        Promise.resolve({ idTokenProvider: { fetchIdToken: mockFetchIdToken } }),
+      getClient: () => Promise.resolve({ request: mockSignJwtRequest }),
+      getCredentials: mockGetCredentials,
     }
   },
 }))
@@ -62,28 +63,51 @@ describe('WebApiClient', () => {
     })
   })
 
-  describe('IAP 通過用 ID Token', () => {
-    it('audience 指定時は Proxy-Authorization ヘッダに ID Token を付与する', async () => {
-      mockFetchIdToken.mockResolvedValue('iap-id-token')
+  describe('IAP 通過用 self-signed JWT', () => {
+    const setupIapMocks = () => {
+      mockGetCredentials.mockResolvedValue({ client_email: 'sa@example.iam.gserviceaccount.com' })
+      mockSignJwtRequest.mockResolvedValue({ data: { signedJwt: 'iap-signed-jwt' } })
       mockFetch.mockResolvedValue({
         ok: true,
         json: () => Promise.resolve({ location: {}, credential: null, unlinkedLocations: [] }),
       })
-      const iapClient = new WebApiClient('http://localhost:3000', 'test-token', 'https://web.example.run.app')
+      return new WebApiClient('http://localhost:3000', 'test-token', 'https://web.example.run.app')
+    }
+
+    it('audience 指定時は SA の self-signed JWT を Proxy-Authorization ヘッダに付与する', async () => {
+      const iapClient = setupIapMocks()
 
       await iapClient.getLocation('loc-1', 'org-1')
 
-      expect(mockFetchIdToken).toHaveBeenCalledWith('https://web.example.run.app')
+      expect(mockSignJwtRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/sa@example.iam.gserviceaccount.com:signJwt',
+          method: 'POST',
+        }),
+      )
+      const signJwtArg = mockSignJwtRequest.mock.calls[0]?.[0] as { data: { payload: string } }
+      const payload = JSON.parse(signJwtArg.data.payload) as Record<string, unknown>
+      expect(payload['aud']).toBe('https://web.example.run.app')
+      expect(payload['iss']).toBe('sa@example.iam.gserviceaccount.com')
       expect(mockFetch).toHaveBeenCalledWith(
         'http://localhost:3000/api/internal/locations/loc-1',
         expect.objectContaining({
           headers: expect.objectContaining({
             // INTERNAL_API_SECRET が Authorization を使っているため、IAP 用トークンは Proxy-Authorization に載せる
             authorization: 'Bearer test-token',
-            'proxy-authorization': 'Bearer iap-id-token',
+            'proxy-authorization': 'Bearer iap-signed-jwt',
           }),
         }),
       )
+    })
+
+    it('有効期限内のトークンはキャッシュを再利用し署名し直さない', async () => {
+      const iapClient = setupIapMocks()
+
+      await iapClient.getLocation('loc-1', 'org-1')
+      await iapClient.getLocation('loc-2', 'org-1')
+
+      expect(mockSignJwtRequest).toHaveBeenCalledTimes(1)
     })
 
     it('audience 未指定時は Proxy-Authorization ヘッダを付与しない', async () => {
@@ -94,7 +118,7 @@ describe('WebApiClient', () => {
 
       await client.getLocation('loc-1', 'org-1')
 
-      expect(mockFetchIdToken).not.toHaveBeenCalled()
+      expect(mockSignJwtRequest).not.toHaveBeenCalled()
       const [, requestInit] = mockFetch.mock.calls[0] as [string, RequestInit]
       const headers = requestInit.headers as Record<string, string>
       expect(headers['proxy-authorization']).toBeUndefined()
