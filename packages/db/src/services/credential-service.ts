@@ -8,6 +8,7 @@ import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg } from './credential-config-service'
 import { validateLocationServiceTypeBelongsToOrg } from './location-config-service'
+import { isUniqueViolation } from './db-errors'
 import { teamBelongsToOrg } from './tenant-validation'
 
 export type CreateCredentialParams = {
@@ -401,7 +402,16 @@ async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationPara
 export async function createManualLocation(params: CreateManualLocationParams) {
   await validateManualLocationCreatable(params)
 
-  return db.transaction(async (tx) => insertManualLocationInTx(tx, params))
+  try {
+    return await db.transaction(async (tx) => insertManualLocationInTx(tx, params))
+  } catch (err) {
+    // 重複プリチェックと INSERT の間に同一識別子が作られた場合、部分ユニーク
+    // インデックス違反を DUPLICATE として扱う（生の 23505 を 500 にしない）
+    if (isUniqueViolation(err)) {
+      throw new CredentialServiceError('同じ識別子の location が既に存在します', 'DUPLICATE')
+    }
+    throw err
+  }
 }
 
 export type CreateManualLocationForCredentialParams = CreateManualLocationParams & {
@@ -427,29 +437,38 @@ export async function createManualLocationForCredential(params: CreateManualLoca
 
   await validateManualLocationCreatable(params)
 
-  return db.transaction(async (tx) => {
-    const location = await insertManualLocationInTx(tx, params)
+  try {
+    return await db.transaction(async (tx) => {
+      const location = await insertManualLocationInTx(tx, params)
 
-    const linkId = createId()
-    await tx.insert(nhiLinks).values({
-      id: linkId,
-      locationId: location.id,
-      credentialId: params.credentialId,
-    })
-
-    await createAuditLog({
-      organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
-      action: AUDIT_ACTIONS.NHI_LINK_CREATE,
-      resourceType: RESOURCE_TYPES.NHI_LINK,
-      resourceId: linkId,
-      after: {
-        credentialId: params.credentialId,
+      const linkId = createId()
+      await tx.insert(nhiLinks).values({
+        id: linkId,
         locationId: location.id,
-      },
-    }, tx)
+        credentialId: params.credentialId,
+      })
 
-    return location
-  })
+      await createAuditLog({
+        organizationId: params.organizationId,
+        actorType: params.actorType,
+        actorId: params.actorId,
+        action: AUDIT_ACTIONS.NHI_LINK_CREATE,
+        resourceType: RESOURCE_TYPES.NHI_LINK,
+        resourceId: linkId,
+        after: {
+          credentialId: params.credentialId,
+          locationId: location.id,
+        },
+      }, tx)
+
+      return location
+    })
+  } catch (err) {
+    // 重複プリチェックと INSERT の間に同一識別子が作られた場合、部分ユニーク
+    // インデックス違反を DUPLICATE として扱う（生の 23505 を 500 にしない）
+    if (isUniqueViolation(err)) {
+      throw new CredentialServiceError('同じ識別子の location が既に存在します', 'DUPLICATE')
+    }
+    throw err
+  }
 }

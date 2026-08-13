@@ -474,6 +474,22 @@ describe('createManualLocation', () => {
     ).rejects.toMatchObject({ code: 'DUPLICATE' })
     expect(mocks.insert).not.toHaveBeenCalled()
   })
+
+  it('INSERT 時の unique 制約違反 (23505) を DUPLICATE エラーに変換する', async () => {
+    mocks.findFirstLocations.mockResolvedValue(undefined)
+    mocks.transaction.mockRejectedValue(Object.assign(new Error('duplicate key'), { code: '23505' }))
+
+    await expect(
+      createManualLocation({
+        organizationId: 'org-1',
+        identifier: 'test-key',
+        serviceId: 'lsvc-1',
+        typeId: 'ltype-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'DUPLICATE' })
+  })
 })
 
 describe('createManualLocationForCredential', () => {

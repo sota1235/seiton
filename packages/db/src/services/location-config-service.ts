@@ -7,6 +7,7 @@ import { locationTypes } from '../schema/location-types'
 import { identityLocations } from '../schema/identity-locations'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { isUniqueViolation } from './db-errors'
 
 export class LocationConfigError extends Error {
   constructor(
@@ -137,37 +138,54 @@ export async function activateLocationPreset(
   }
 
   // トランザクション内でサービス + タイプを作成
-  return db.transaction(async (tx) => {
-    const serviceId = createId()
+  try {
+    return await db.transaction(async (tx) => {
+      const serviceId = createId()
 
-    await tx.insert(locationServices).values({
-      id: serviceId,
-      organizationId,
-      presetId: preset.id,
-      name: preset.name,
-    })
-
-    for (const typePreset of preset.typePresets) {
-      await tx.insert(locationTypes).values({
-        id: createId(),
-        serviceId,
-        presetId: typePreset.id,
-        name: typePreset.name,
-        key: typePreset.key,
+      await tx.insert(locationServices).values({
+        id: serviceId,
+        organizationId,
+        presetId: preset.id,
+        name: preset.name,
       })
+
+      for (const typePreset of preset.typePresets) {
+        await tx.insert(locationTypes).values({
+          id: createId(),
+          serviceId,
+          presetId: typePreset.id,
+          name: typePreset.name,
+          key: typePreset.key,
+        })
+      }
+
+      await createAuditLog({
+        organizationId,
+        ...actor,
+        action: AUDIT_ACTIONS.LOCATION_SERVICE_PRESET_ACTIVATE,
+        resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+        resourceId: serviceId,
+        after: { presetName: preset.name, typeCount: preset.typePresets.length },
+      }, tx)
+
+      return { serviceId }
+    })
+  } catch (err) {
+    // check-then-insert の同時実行競合（API とスキャナの同時有効化等）。
+    // 相手側の有効化が成立しているので冪等に成功として扱う
+    if (isUniqueViolation(err)) {
+      const concurrent = await db.query.locationServices.findFirst({
+        where: and(
+          eq(locationServices.organizationId, organizationId),
+          eq(locationServices.presetId, presetId),
+        ),
+      })
+      if (concurrent) {
+        return { serviceId: concurrent.id }
+      }
     }
-
-    await createAuditLog({
-      organizationId,
-      ...actor,
-      action: AUDIT_ACTIONS.LOCATION_SERVICE_PRESET_ACTIVATE,
-      resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
-      resourceId: serviceId,
-      after: { presetName: preset.name, typeCount: preset.typePresets.length },
-    }, tx)
-
-    return { serviceId }
-  })
+    throw err
+  }
 }
 
 // ---------- Deactivate Preset ----------

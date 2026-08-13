@@ -178,6 +178,23 @@ describe('activateLocationPreset', () => {
     )
   })
 
+  it('同時実行で unique 制約違反になった場合、相手の有効化結果を返す', async () => {
+    mocks.findFirstPresets.mockResolvedValue({
+      id: 'p-1',
+      name: 'GitHub',
+      typePresets: [],
+    })
+    // 事前チェック時は未有効化、INSERT 時に相手が先に有効化
+    mocks.findFirstServices
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ id: 'svc-concurrent', isActive: true, presetId: 'p-1' })
+    mocks.transaction.mockRejectedValue(Object.assign(new Error('duplicate key'), { code: '23505' }))
+
+    const result = await activateLocationPreset('org-1', 'p-1', actor)
+
+    expect(result).toEqual({ serviceId: 'svc-concurrent' })
+  })
+
   it('新規プリセットを有効化し、サービスとタイプを作成する（key をコピー）', async () => {
     mocks.findFirstPresets.mockResolvedValue({
       id: 'p-1',
