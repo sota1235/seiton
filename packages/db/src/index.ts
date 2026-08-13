@@ -20,8 +20,8 @@ export { RESOURCE_TYPES, AUDIT_ACTIONS } from './audit-log-constants'
 export type { ResourceType, AuditAction } from './audit-log-constants'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
-export { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, CredentialServiceError } from './services/credential-service'
-export type { CreateCredentialParams, UpdateCredentialParams, RevokeCredentialParams, LinkLocationToCredentialParams, UnlinkLocationFromCredentialParams, CreateManualLocationParams } from './services/credential-service'
+export { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, CredentialServiceError } from './services/credential-service'
+export type { CreateCredentialParams, UpdateCredentialParams, RevokeCredentialParams, LinkLocationToCredentialParams, UnlinkLocationFromCredentialParams, CreateManualLocationParams, CreateManualLocationForCredentialParams } from './services/credential-service'
 export {
   createTeam,
   updateTeam,

@@ -340,7 +340,9 @@ export type CreateManualLocationParams = {
   actorId: string | null
 }
 
-export async function createManualLocation(params: CreateManualLocationParams) {
+type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
+
+async function validateManualLocationCreatable(params: CreateManualLocationParams) {
   await validateLocationServiceTypeBelongsToOrg(
     params.organizationId,
     params.serviceId,
@@ -361,37 +363,93 @@ export async function createManualLocation(params: CreateManualLocationParams) {
   if (duplicate) {
     throw new CredentialServiceError('同じ識別子の location が既に存在します', 'DUPLICATE')
   }
+}
 
+async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationParams) {
   const locationId = createId()
+  const [location] = await tx
+    .insert(identityLocations)
+    .values({
+      id: locationId,
+      organizationId: params.organizationId,
+      integrationId: null,
+      serviceId: params.serviceId,
+      typeId: params.typeId,
+      identifier: params.identifier,
+      path: '',
+      note: params.note ?? null,
+    })
+    .returning()
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.LOCATION_CREATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+    resourceId: locationId,
+    after: {
+      identifier: params.identifier,
+      serviceId: params.serviceId,
+      typeId: params.typeId,
+    },
+  }, tx)
+
+  return location!
+}
+
+export async function createManualLocation(params: CreateManualLocationParams) {
+  await validateManualLocationCreatable(params)
+
+  return db.transaction(async (tx) => insertManualLocationInTx(tx, params))
+}
+
+export type CreateManualLocationForCredentialParams = CreateManualLocationParams & {
+  credentialId: string
+}
+
+/**
+ * 手動 Location の作成と Credential への紐付けを 1 トランザクションで行う。
+ * 別々に実行すると紐付け失敗時に孤児 Location が残り、リトライが
+ * DUPLICATE で恒久的に失敗するため
+ */
+export async function createManualLocationForCredential(params: CreateManualLocationForCredentialParams) {
+  // Location を作る前に Credential の存在を確認する
+  const credential = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, params.credentialId),
+      eq(identityCredentials.organizationId, params.organizationId),
+    ),
+  })
+  if (!credential) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  await validateManualLocationCreatable(params)
+
   return db.transaction(async (tx) => {
-    const [location] = await tx
-      .insert(identityLocations)
-      .values({
-        id: locationId,
-        organizationId: params.organizationId,
-        integrationId: null,
-        serviceId: params.serviceId,
-        typeId: params.typeId,
-        identifier: params.identifier,
-        path: '',
-        note: params.note ?? null,
-      })
-      .returning()
+    const location = await insertManualLocationInTx(tx, params)
+
+    const linkId = createId()
+    await tx.insert(nhiLinks).values({
+      id: linkId,
+      locationId: location.id,
+      credentialId: params.credentialId,
+    })
 
     await createAuditLog({
       organizationId: params.organizationId,
       actorType: params.actorType,
       actorId: params.actorId,
-      action: AUDIT_ACTIONS.LOCATION_CREATE,
-      resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
-      resourceId: locationId,
+      action: AUDIT_ACTIONS.NHI_LINK_CREATE,
+      resourceType: RESOURCE_TYPES.NHI_LINK,
+      resourceId: linkId,
       after: {
-        identifier: params.identifier,
-        serviceId: params.serviceId,
-        typeId: params.typeId,
+        credentialId: params.credentialId,
+        locationId: location.id,
       },
     }, tx)
 
-    return location!
+    return location
   })
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { createManualLocation, linkLocationToCredential, CredentialServiceError, LocationConfigError } from '@seiton/db'
+import { createManualLocationForCredential, CredentialServiceError, LocationConfigError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
@@ -32,20 +32,14 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
   }
 
   try {
-    const location = await createManualLocation({
+    // Location 作成と紐付けはサービス層で 1 トランザクションとして実行される
+    const location = await createManualLocationForCredential({
       organizationId,
+      credentialId,
       identifier: parsed.data.identifier,
       serviceId: parsed.data.serviceId,
       typeId: parsed.data.typeId,
       note: parsed.data.note,
-      actorType: 'user',
-      actorId: userId,
-    })
-
-    await linkLocationToCredential({
-      credentialId,
-      locationId: location.id,
-      organizationId,
       actorType: 'user',
       actorId: userId,
     })
