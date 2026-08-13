@@ -575,7 +575,8 @@ Integrations 画面には自動連携（GitHub / AWS / Google Cloud）のみを�
 #### apps/web
 - [ ] `/api/settings/location-*` 系 API + `/api/location-options` + テスト
 - [ ] `/settings` を Credential / Location サービスのタブ構成にし、`/settings/location-services` 画面を追加 + Storybook
-- [ ] 手動 Location 作成 Dialog をサービス → タイプのカスケード選択に変更
+- [ ] 手動 Location 作成 Dialog をサービス → タイプのカスケード選択に変更（カスタムサービス / タイプのインライン作成 UI を含む）
+- [ ] Credential 作成 Dialog にサービス / キータイプのインライン作成 UI を追加（既存 `/api/settings/services` 系 API を利用）
 - [ ] Inventory の Location 一覧 / 詳細 / フィルタをサービス / タイプ表示に変更（INTEGRATION_LABELS 廃止）
 - [ ] Slack メッセージ / Inbox の Location 表示ラベルをサービス名に変更
 

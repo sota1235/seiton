@@ -297,6 +297,24 @@ Settings 配下をタブで切り替える（「Credential サービス」/「Lo
 Note        [メモ（任意）]
 ```
 
+**カスタムサービス / タイプのインライン作成**:
+
+- サービス select の末尾に「+ 新しいサービスを追加」を表示。選択するとダイアログ内で
+  サービス名を入力でき、`POST /api/settings/location-services` を呼んで作成 → 作成した
+  サービスを自動選択する
+- タイプ select も同様に「+ 新しいタイプを追加」から
+  `POST /api/settings/location-services/:serviceId/types` で即時作成できる
+- 権限は Settings API と同一（`settings:create`）。権限のないユーザーには追加オプションを
+  表示しない（API 側でも従来どおり 403）
+- Settings 画面での事前作成も引き続き可能（インライン作成は同じ API を呼ぶ薄い UI であり、
+  ビジネスロジックの分岐は生まない）
+
+### 7.2.1 Credential 作成ダイアログへの波及
+
+Credential 側の作成ダイアログ（サービス / キータイプ選択）にも同じインライン作成 UI を導入する。
+呼び出す API は既存の `POST /api/settings/services` / `POST /api/settings/services/:serviceId/key-types`
+で、新規 API は不要。権限の扱いも上記と同一。
+
 ### 7.3 Integrations 画面
 
 変更なし。`manual` 行がデータごと消えるため「Manual」カードは表示されなくなる。
@@ -373,23 +391,24 @@ AUDIT_ACTIONS = {
 - `identity_locations` スキーマ（§3.2）+ マイグレーション
 - `createManualLocation`（manual インテグレーション処理の削除、serviceId/typeId 受け取り）
 - `jobs/scanner`（github.ts / gcp.ts: Location 書き込み時の解決、自動有効化呼び出し）
-- Inventory の Location 一覧 / 詳細 / フィルタ / 作成 Dialog
+- Inventory の Location 一覧 / 詳細 / フィルタ / 作成 Dialog（サービス / タイプのインライン作成 UI を含む）
+- Credential 作成ダイアログ（サービス / キータイプのインライン作成 UI を追加。§7.2.1）
 - `slack-messages.ts` / Inbox の Location 表示ラベル
 - `packages/shared` の `LocationType` / `IntegrationType` 型（`other` の削除・見直し）
 
 ### 影響なし
 
-- Credential のサービス / キータイプ
+- Credential のサービス / キータイプの API・スキーマ（ダイアログ UI のみ変更）
 - ノート機能
 - risks / inbox_items のスキーマ
 
 ---
 
-## 11. 未決事項
+## 11. 決定事項・未決事項
 
-| # | 論点 | 選択肢 | 暫定方針 |
-|---|---|---|---|
-| 1 | 手動 Location の作成時にカスタムサービスをインライン作成できるようにするか | (a) フォームから「+ 新しいサービス」で作成可 / (b) Settings で事前作成のみ | (b) で開始。settings 権限と作成フローの分離を保つ |
-| 2 | `path` カラムの扱い | (a) 手動 Location でも入力可にする / (b) スキャナ専用のまま | (b)。手動は identifier + note で十分 |
-| 3 | プリセットタイプの表示名 | 英語（Repository Secret）か日本語か | 英語で開始（スキャン対象の公式名称に合わせる） |
-| 4 | Credential 側 resolve の name ベース解決 | Location と同様に key ベースへ寄せるか | 本仕様のスコープ外。将来の統一課題として記録 |
+| # | 論点 | 結論 |
+|---|---|---|
+| 1 | カスタムサービス / タイプのインライン作成 | **決定**: 作成ダイアログから即時作成できるようにする（§7.2）。Credential 側の作成ダイアログにも同時導入する（§7.2.1）。権限は Settings API と同一（`settings:create`）で、権限のないユーザーには追加オプションを表示しない |
+| 2 | `path` カラムの扱い | **暫定**: スキャナ専用のまま（手動 Location は空文字）。`path` はスキャナが書き込む階層的な所在パス（GitHub: `org/repo/env`、GCP: `project/secret名`）で、Location 詳細・一覧・Slack DM の表示に使用される。手動 Location は identifier + note で所在を表現できるため入力欄は設けない |
+| 3 | プリセットタイプの表示名 | **決定**: 英語（Repository Secret 等。スキャン対象の公式名称に合わせる） |
+| 4 | Credential 側 resolve の name ベース解決 | 本仕様のスコープ外。将来の統一課題として記録 |
