@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   findManyTypes: vi.fn(),
   insertValues: vi.fn(),
   insert: vi.fn(),
+  select: vi.fn(),
+  selectLimit: vi.fn(),
   updateSet: vi.fn(),
   update: vi.fn(),
   deleteWhere: vi.fn(),
@@ -32,6 +34,7 @@ vi.mock('../index', () => ({
     update: mocks.update,
     delete: mocks.deleteFn,
     transaction: mocks.transaction,
+    select: mocks.select,
   },
 }))
 
@@ -584,41 +587,24 @@ describe('deleteCustomLocationType', () => {
 describe('resolveLocationType', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    // db.select().from().innerJoin().where().limit() のチェーンをモック
+    const whereMock = vi.fn().mockReturnValue({ limit: mocks.selectLimit })
+    const innerJoinMock = vi.fn().mockReturnValue({ where: whereMock })
+    const fromMock = vi.fn().mockReturnValue({ innerJoin: innerJoinMock })
+    mocks.select.mockReturnValue({ from: fromMock })
   })
 
-  it('key に一致するタイプがない場合 null を返す', async () => {
-    mocks.findManyTypes.mockResolvedValue([])
+  it('組織内で解決できない場合 null を返す（JOIN + WHERE で SQL 側で絞り込む）', async () => {
+    mocks.selectLimit.mockResolvedValue([])
 
     const result = await resolveLocationType('org-1', 'github_repo_secret')
 
     expect(result).toBeNull()
-  })
-
-  it('他組織のタイプのみ一致する場合 null を返す', async () => {
-    mocks.findManyTypes.mockResolvedValue([
-      { id: 't-1', serviceId: 'svc-1', service: { organizationId: 'org-other', isActive: true } },
-    ])
-
-    const result = await resolveLocationType('org-1', 'github_repo_secret')
-
-    expect(result).toBeNull()
-  })
-
-  it('サービスが無効化されている場合 null を返す', async () => {
-    mocks.findManyTypes.mockResolvedValue([
-      { id: 't-1', serviceId: 'svc-1', service: { organizationId: 'org-1', isActive: false } },
-    ])
-
-    const result = await resolveLocationType('org-1', 'github_repo_secret')
-
-    expect(result).toBeNull()
+    expect(mocks.select).toHaveBeenCalledTimes(1)
   })
 
   it('組織のアクティブなサービス配下のタイプを解決する', async () => {
-    mocks.findManyTypes.mockResolvedValue([
-      { id: 't-other', serviceId: 'svc-other', service: { organizationId: 'org-other', isActive: true } },
-      { id: 't-1', serviceId: 'svc-1', service: { organizationId: 'org-1', isActive: true } },
-    ])
+    mocks.selectLimit.mockResolvedValue([{ serviceId: 'svc-1', typeId: 't-1' }])
 
     const result = await resolveLocationType('org-1', 'github_repo_secret')
 

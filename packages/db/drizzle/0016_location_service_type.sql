@@ -52,6 +52,7 @@ CREATE TABLE "location_types" (
 );
 
 CREATE INDEX "idx_location_types_service" ON "location_types" ("service_id");
+CREATE INDEX "idx_location_types_key" ON "location_types" ("key");
 CREATE UNIQUE INDEX "location_types_service_preset_unique" ON "location_types" ("service_id", "preset_id");
 CREATE UNIQUE INDEX "location_types_service_name_unique" ON "location_types" ("service_id", "name");
 

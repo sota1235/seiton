@@ -13,6 +13,8 @@ export const locationTypes = pgTable('location_types', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   serviceIdx: index('idx_location_types_service').on(table.serviceId),
+  // スキャナの resolveLocationType（key 検索）用
+  keyIdx: index('idx_location_types_key').on(table.key),
   servicePresetUniq: uniqueIndex('location_types_service_preset_unique').on(table.serviceId, table.presetId),
   serviceNameUniq: uniqueIndex('location_types_service_name_unique').on(table.serviceId, table.name),
 }))

@@ -498,21 +498,20 @@ export async function resolveLocationType(
   organizationId: string,
   presetKey: string,
 ): Promise<{ serviceId: string; typeId: string } | null> {
-  // key はプリセット単位でユニークだが、組織ごとにコピーされるため
-  // key で候補を引いてから組織で絞り込む
-  const candidates = await db.query.locationTypes.findMany({
-    where: eq(locationTypes.key, presetKey),
-    with: {
-      service: true,
-    },
-  })
+  // key はプリセット単位でユニークだが組織ごとにコピーされるため、
+  // location_services への JOIN で組織・有効状態を SQL 側で絞り込む
+  const [match] = await db
+    .select({ serviceId: locationTypes.serviceId, typeId: locationTypes.id })
+    .from(locationTypes)
+    .innerJoin(locationServices, eq(locationTypes.serviceId, locationServices.id))
+    .where(and(
+      eq(locationTypes.key, presetKey),
+      eq(locationServices.organizationId, organizationId),
+      eq(locationServices.isActive, true),
+    ))
+    .limit(1)
 
-  const match = candidates.find(
-    (t) => t.service.organizationId === organizationId && t.service.isActive,
-  )
-  if (!match) return null
-
-  return { serviceId: match.serviceId, typeId: match.id }
+  return match ?? null
 }
 
 export async function validateLocationServiceTypeBelongsToOrg(
