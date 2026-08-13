@@ -624,8 +624,8 @@ credential_services / location_services に分離しているサービス定義�
 > **このセクションは作業のたびに更新すること**
 
 ### 現在のステータス
-- 現在フェーズ: **Phase 5 完了 + 認可基盤（RBAC）実装済み**
-- 最終更新: 2026-03-06
+- 現在フェーズ: **Phase 13（サービス定義の Credential / Location 統合）完了 + staging 4 イメージ一括デプロイ対応済み**
+- 最終更新: 2026-08-13
 
 ### 完了済み
 - Phase 0: モノレポ基盤・DB 環境（pnpm workspaces、Drizzle スキーマ、Docker Compose）
@@ -661,9 +661,13 @@ Phase 12（Location サービス / タイプ・Manual インテグレーショ�
 - Settings は Credential / Location サービスのタブ構成に変更。作成ダイアログからのカスタムサービス / タイプのインライン作成は Credential・Location 両方に導入済み（権限は `settings:create`）
 - セルフレビュー指摘 19 件を修正済み（soft-delete と IN_USE / 一意性の整合、トランザクション化、競合ハンドリング、プリセットタイプの自己修復同期、エラー表示、ルートテスト追加、key 定数化ほか）
 - staging デプロイ済み（Run #14）・動作確認済み
-- 実運用フィードバックにより **Phase 13（サービス定義の Credential / Location 統合）** を実装完了（`docs/spec-unified-service.md`）
+- 実運用フィードバックにより **Phase 13（サービス定義の Credential / Location 統合）** を実装完了（`docs/spec-unified-service.md`、PR #122 マージ済み）
   - マイグレーション 0017 はスクラッチ PostgreSQL 16 で検証済み（両側プリセット有効化のマージ / 同名カスタムのマージ + プリセット昇格 / 片側のみの行の ID 維持コピー / is_active OR / location_type_presets・location_types・identity_locations の付け替え / フレッシュ DB での 0000→0017 + seed）
-  - **staging デプロイ時は scanner / slack-app イメージの同時再デプロイが必要**（credential_services → services 等のテーブルリネームを含むため、旧イメージは新スキーマで壊れる）
+- staging デプロイの 4 イメージ一括化（PR #125 マージ済み）
+  - `deploy-staging.yml` が web / migration / scanner / slack-app の 4 イメージをビルドし、同じコミットのイメージを一括デプロイする（スキーマ非互換のマイグレーションで旧イメージが壊れる問題への恒久対応）
+  - `apps/slack-app/Dockerfile` 新規追加、`jobs/scanner/Dockerfile` に `@seiton/credentials-db` / `@seiton/shared` を追加
+  - Secret Manager の `seiton-slack-app-default-organization-id` に値投入済み。組織 ID は Settings ページ（`/settings/services`）で確認できる（同 PR で表示を追加）
+  - Run #25 で staging デプロイ成功を確認済み（migration 実行 → 4 イメージデプロイ → ヘルスチェック）
 
 ### 将来課題（記録）
 - Credential 側スキャナ解決の name ベース → key ベース統一（spec-location-service-type.md §11 #4）

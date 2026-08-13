@@ -164,20 +164,35 @@ jobs:
 
       - name: Health check
         run: |
-          url=$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
+          check_health() {
+            local name=$1 url=$2
+            for i in $(seq 1 10); do
+              if curl -sf "$url"; then
+                echo "$name health check passed"
+                return 0
+              fi
+              echo "$name health check attempt $i failed, retrying in 5s..."
+              sleep 5
+            done
+            echo "$name health check failed after retries"
+            return 1
+          }
+
+          web_url=$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
             --region="$GCP_REGION" \
             --project="$GCP_PROJECT_ID" \
             --format='value(status.url)')
-          for i in $(seq 1 10); do
-            if curl -sf "${url}/api/health"; then
-              echo "Health check passed"
-              exit 0
-            fi
-            echo "Health check attempt $i failed, retrying in 5s..."
-            sleep 5
-          done
-          echo "Health check failed after retries"
-          exit 1
+          check_health web "${web_url}/api/health"
+
+          # デプロイステップと同様、Cloud Run リソース未作成の場合はスキップする
+          if slack_app_url=$(gcloud run services describe "$CLOUD_RUN_SLACK_APP_SERVICE" \
+            --region="$GCP_REGION" \
+            --project="$GCP_PROJECT_ID" \
+            --format='value(status.url)' 2>/dev/null); then
+            check_health slack-app "${slack_app_url}/health"
+          else
+            echo "::notice::Cloud Run service $CLOUD_RUN_SLACK_APP_SERVICE not found; skipping health check"
+          fi
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
 
