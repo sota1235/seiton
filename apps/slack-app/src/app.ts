@@ -21,7 +21,11 @@ export function createApp() {
     receiver,
   })
 
-  const webApiClient = new WebApiClient(config.WEB_API_BASE_URL, config.INTERNAL_API_SECRET)
+  const webApiClient = new WebApiClient(
+    config.WEB_API_BASE_URL,
+    config.INTERNAL_API_SECRET,
+    config.WEB_API_ID_TOKEN_AUDIENCE,
+  )
 
   // ヘルスチェック
   receiver.router.get('/health', (_req, res) => {

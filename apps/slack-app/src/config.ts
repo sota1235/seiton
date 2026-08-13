@@ -19,6 +19,13 @@ export const config = {
   get INTERNAL_API_SECRET() {
     return requireEnv('INTERNAL_API_SECRET')
   },
+  /**
+   * web が IAP で保護されている場合に、IAP 通過用 ID Token の audience（web の URL）を指定する。
+   * 未設定の場合は ID Token を付与しない（ローカル開発時）
+   */
+  get WEB_API_ID_TOKEN_AUDIENCE() {
+    return process.env['WEB_API_ID_TOKEN_AUDIENCE']
+  },
   get PORT() {
     return parseInt(process.env['PORT'] ?? '3001', 10)
   },
