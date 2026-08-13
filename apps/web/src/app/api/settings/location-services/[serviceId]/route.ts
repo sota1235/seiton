@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { renameCustomLocationService, deleteCustomLocationService, LocationConfigError } from '@seiton/db'
+import { renameCustomLocationService, deleteCustomLocationService } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { locationConfigErrorResponse } from '@/lib/location-config-errors'
 import { idSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ serviceId: idSchema })
@@ -36,17 +37,8 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
     )
     return NextResponse.json({ service: result })
   } catch (err) {
-    if (err instanceof LocationConfigError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: err.message }, { status: 404 })
-      }
-      if (err.code === 'PRESET_IMMUTABLE') {
-        return NextResponse.json({ error: err.message }, { status: 400 })
-      }
-      if (err.code === 'DUPLICATE') {
-        return NextResponse.json({ error: err.message }, { status: 409 })
-      }
-    }
+    const errorResponse = locationConfigErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })
@@ -68,17 +60,8 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
     })
     return NextResponse.json({ success: true })
   } catch (err) {
-    if (err instanceof LocationConfigError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: err.message }, { status: 404 })
-      }
-      if (err.code === 'PRESET_IMMUTABLE') {
-        return NextResponse.json({ error: err.message }, { status: 400 })
-      }
-      if (err.code === 'IN_USE') {
-        return NextResponse.json({ error: err.message }, { status: 409 })
-      }
-    }
+    const errorResponse = locationConfigErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { getActiveLocationServices, createCustomLocationService, LocationConfigError } from '@seiton/db'
+import { getActiveLocationServices, createCustomLocationService } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { locationConfigErrorResponse } from '@/lib/location-config-errors'
 
 const postSchema = z.object({
   name: z.string().min(1).max(100),
@@ -31,9 +32,8 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
     })
     return NextResponse.json({ service: result }, { status: 201 })
   } catch (err) {
-    if (err instanceof LocationConfigError && err.code === 'DUPLICATE') {
-      return NextResponse.json({ error: err.message }, { status: 409 })
-    }
+    const errorResponse = locationConfigErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })

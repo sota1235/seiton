@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { createManualLocationForCredential, CredentialServiceError, LocationConfigError } from '@seiton/db'
+import { createManualLocationForCredential, CredentialServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { locationConfigErrorResponse } from '@/lib/location-config-errors'
 import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ credentialId: idSchema })
@@ -46,9 +47,8 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
 
     return NextResponse.json({ location }, { status: 201 })
   } catch (err) {
-    if (err instanceof LocationConfigError && err.code === 'TENANT_MISMATCH') {
-      return NextResponse.json({ error: err.message }, { status: 400 })
-    }
+    const errorResponse = locationConfigErrorResponse(err)
+    if (errorResponse) return errorResponse
     if (err instanceof CredentialServiceError) {
       if (err.code === 'NOT_FOUND') {
         return NextResponse.json({ error: 'Not Found' }, { status: 404 })
