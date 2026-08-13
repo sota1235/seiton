@@ -183,8 +183,12 @@ API の作成スキーマ（`github` / `aws` / `gcp`）に `manual` は元々含
 | サービス | integration_type | タイプ（name / key） |
 |---|---|---|
 | GitHub | github | Repository Secret / `github_repo_secret`, Organization Secret / `github_org_secret`, Environment Secret / `github_env_secret`, Repository / `github_repo` |
-| Google Cloud | gcp | Secret Manager / `gcp_secret_manager`, Service Account Key / `gcp_sa_key` |
-| AWS | aws | IAM Access Key / `aws_iam_key`, Secrets Manager / `aws_secrets_manager` |
+| Google Cloud | gcp | Secret Manager / `gcp_secret_manager` |
+| AWS | aws | Secrets Manager / `aws_secrets_manager` |
+
+> NOTE: 当初は Service Account Key / `gcp_sa_key`・IAM Access Key / `aws_iam_key` も
+> location タイププリセットに含めていたが、これらはキーの種類（Credential のキータイプ）で
+> あって置き場ではないため、マイグレーション 0018 でキータイププリセットへ移した。
 
 プリセットは `packages/db/src/seeds/` に定義し `pnpm db:seed` で投入する（credential-presets と同じ流儀）。
 
