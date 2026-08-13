@@ -165,6 +165,11 @@ export function ServiceTypeSelect({
           {canCreate && <option value={CREATE_SENTINEL}>+ 新しいサービスを追加</option>}
         </select>
         {creatingKind === 'service' && renderCreateRow()}
+        {services.length === 0 && !canCreate && (
+          <p className="mt-1.5 text-xs text-gray-500">
+            利用可能なサービスがありません。管理者に Settings でサービスの有効化・追加を依頼してください。
+          </p>
+        )}
       </div>
 
       <div>
