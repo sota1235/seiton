@@ -27,6 +27,7 @@
 | **Phase 10-B** | 本番運用・自動デプロイ・Jobs・Scheduler・slack-app | Cloud Run 上で本番相当の環境が動作する |
 | **Phase 11** | ノート（Note）による束ね管理 | 複数の Credential / Location を 1 つのノートにまとめ、メモ・管理者・機密性をグループ単位で管理できる |
 | **Phase 12** | Location サービス / タイプ・Manual インテグレーション廃止 | Integrations に自動連携のみが表示され、Location にカスタムサービス / タイプを設定できる |
+| **Phase 13** | サービス定義の Credential / Location 統合 | 1 つのサービス（プリセット / カスタム）を Credential のキータイプと Location のロケーションタイプの両方で共有できる |
 
 ---
 
@@ -587,6 +588,37 @@ Integrations 画面には自動連携（GitHub / AWS / Google Cloud）のみを�
 
 ---
 
+## Phase 13: サービス定義の Credential / Location 統合
+
+### 目的
+credential_services / location_services に分離しているサービス定義を単一の services テーブルに統合し、同じサービス（例: ある SaaS）を「アクセスするための API key の帰属先（Credential）」と「他サービスのキーの置き場（Location）」の両方として扱えるようにする。
+
+> 詳細仕様: `docs/spec-unified-service.md`
+
+### タスク
+
+#### packages/db
+- [ ] `service_presets` / `services` へのリネームと `location_type_presets` / `location_types` の FK 付け替え（スキーマ + relations）
+- [ ] マイグレーション 0017（プリセット name マージ・組織ごとの location_services マージ・is_active は OR。スクラッチ DB で 3 パターン検証）
+- [ ] credential-config-service + location-config-service → `service-config-service.ts` に統合（有効化はキータイプ + ロケーションタイプ両方をコピー、IN_USE は両方をチェック、自己修復同期も両対象）+ テスト統合
+- [ ] seeds を service-presets に統合、監査ログ定数を `service.*` に統一、`pnpm db:erd`
+
+#### jobs/scanner
+- [ ] 自動有効化を `autoActivateForIntegration` の 1 回呼びに統一
+
+#### apps/web
+- [ ] `/api/settings/location-*` 系・`/api/location-options` を services 系 API へ集約（location-types サブリソース新設）+ テスト移設
+- [ ] Settings をタブなし 1 ページへ戻し、サービス詳細を「キータイプ / ロケーションタイプ」2 セクション化
+- [ ] options フックを `useServiceOptions` に統合、ServiceTypeSelect のエンドポイント切替、Location ダイアログはロケーションタイプ 0 件のサービスも表示
+
+### ✅ フェーズ完了の確認
+- カスタムサービスを 1 回作成すると Credential 作成と手動 Location 作成の両方の選択肢に現れる
+- プリセット有効化 1 回でキータイプとロケーションタイプの両方が使える
+- 既存データ（credential / location の両側で有効化済みの GitHub 等）がマージ後も正しく参照される
+- **デプロイ時は scanner / slack-app イメージの同時再デプロイが必要**（テーブルリネームを含むため）
+
+---
+
 ## 現在地・引き継ぎメモ
 
 > **このセクションは作業のたびに更新すること**
@@ -628,7 +660,8 @@ Phase 12（Location サービス / タイプ・Manual インテグレーショ�
 - マイグレーション 0016 はスクラッチ PostgreSQL 16 で検証済み（スキャナ / 手動 / other 混在データの backfill、manual インテグレーション削除、部分ユニークインデックス、シード冪等性）
 - Settings は Credential / Location サービスのタブ構成に変更。作成ダイアログからのカスタムサービス / タイプのインライン作成は Credential・Location 両方に導入済み（権限は `settings:create`）
 - セルフレビュー指摘 19 件を修正済み（soft-delete と IN_USE / 一意性の整合、トランザクション化、競合ハンドリング、プリセットタイプの自己修復同期、エラー表示、ルートテスト追加、key 定数化ほか）
-- 次はステージングで動作確認のうえ main へマージする。**デプロイ時は scanner / slack-app イメージの再デプロイを同時に行うこと**（spec-location-service-type.md §8 参照）
+- staging デプロイ済み（Run #14）・動作確認済み
+- 実運用フィードバックにより **Phase 13（サービス定義の Credential / Location 統合）** の仕様を `docs/spec-unified-service.md` に策定（Draft）。レビューのうえ実装に着手する
 
 ### 将来課題（記録）
 - credential-config-service / location-config-service は意図的な双子実装。共通のプリセット有効化エンジン（テーブル・監査アクションのパラメータ化）への統合を検討する
