@@ -6,7 +6,8 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./constants": "./src/audit-log-constants.ts"
+    "./constants": "./src/audit-log-constants.ts",
+    "./location-type-keys": "./src/location-type-keys.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",

@@ -57,6 +57,9 @@ CREATE UNIQUE INDEX "location_types_service_preset_unique" ON "location_types" (
 CREATE UNIQUE INDEX "location_types_service_name_unique" ON "location_types" ("service_id", "name");
 
 -- 3. Seed global presets (idempotent; pnpm db:seed inserts the same rows keyed by name/key)
+-- NOTE: プリセットの正本は packages/db/src/seeds/location-presets.ts と
+--       packages/db/src/location-type-keys.ts。この DO ブロックは backfill 前提の
+--       凍結スナップショットであり、将来のプリセット追加は seed 側にのみ行うこと
 DO $$
 DECLARE
   svc_id varchar(36);

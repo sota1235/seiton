@@ -4,7 +4,7 @@ import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
 import { apikeys as apikeysApi, type apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, autoActivateLocationForIntegration } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, autoActivateLocationForIntegration, LOCATION_TYPE_KEYS } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredGCPSecret,
@@ -166,7 +166,7 @@ export async function scanGCPIntegration(
   })
 
   // Secret Manager location のタイプを組織の serviceId / typeId に解決する
-  const secretManagerType = await resolveLocationType(organizationId, 'gcp_secret_manager')
+  const secretManagerType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER)
   if (!secretManagerType) {
     console.warn('[scanner] Location type "gcp_secret_manager" could not be resolved for this organization, skipping those locations')
   }
