@@ -93,8 +93,8 @@ Google Cloud / AWS が両側に重複定義されている。
 | サービス | integration_type | キータイプ | ロケーションタイプ（key） |
 |---|---|---|---|
 | GitHub | github | PAT (classic), PAT (fine-grained), GitHub App Private Key, Deploy Key | Repository Secret / `github_repo_secret`, Organization Secret / `github_org_secret`, Environment Secret / `github_env_secret`, Repository / `github_repo` |
-| Google Cloud | gcp | Service Account Key, API Key | Secret Manager / `gcp_secret_manager`, Service Account Key / `gcp_sa_key` |
-| AWS | aws | IAM Access Key, Secrets Manager | IAM Access Key / `aws_iam_key`, Secrets Manager / `aws_secrets_manager` |
+| Google Cloud | gcp | Service Account Key, API Key | Secret Manager / `gcp_secret_manager` |
+| AWS | aws | IAM Access Key | Secrets Manager / `aws_secrets_manager` |
 | Slack | - | Bot Token, User Token, Webhook URL | （なし） |
 | Stripe | - | Secret Key, Publishable Key, Webhook Secret | （なし） |
 

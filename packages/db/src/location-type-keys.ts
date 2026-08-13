@@ -12,8 +12,6 @@ export const LOCATION_TYPE_KEYS = {
   GITHUB_ENV_SECRET: 'github_env_secret',
   GITHUB_REPO: 'github_repo',
   GCP_SECRET_MANAGER: 'gcp_secret_manager',
-  GCP_SA_KEY: 'gcp_sa_key',
-  AWS_IAM_KEY: 'aws_iam_key',
   AWS_SECRETS_MANAGER: 'aws_secrets_manager',
 } as const
 

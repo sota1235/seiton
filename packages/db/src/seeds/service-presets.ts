@@ -44,7 +44,6 @@ const PRESET_SERVICES: PresetDefinition[] = [
     ],
     locationTypes: [
       { name: 'Secret Manager', key: LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, displayOrder: 0 },
-      { name: 'Service Account Key', key: LOCATION_TYPE_KEYS.GCP_SA_KEY, displayOrder: 1 },
     ],
   },
   {
@@ -53,11 +52,9 @@ const PRESET_SERVICES: PresetDefinition[] = [
     displayOrder: 2,
     keyTypes: [
       { name: 'IAM Access Key', displayOrder: 0 },
-      { name: 'Secrets Manager', displayOrder: 1 },
     ],
     locationTypes: [
-      { name: 'IAM Access Key', key: LOCATION_TYPE_KEYS.AWS_IAM_KEY, displayOrder: 0 },
-      { name: 'Secrets Manager', key: LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, displayOrder: 1 },
+      { name: 'Secrets Manager', key: LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, displayOrder: 0 },
     ],
   },
   {
