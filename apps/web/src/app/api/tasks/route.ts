@@ -5,8 +5,24 @@ import {
   getUnlinkedTasks,
   getRotationDueTasks,
   getNoteUnattachedTasks,
+  countUnlinkedTasks,
+  countRotationDueTasks,
+  countNoteUnattachedTasks,
   type TaskItem,
 } from './task-queries'
+
+// 選択されたタイプは行を取得し、それ以外は counts 用に件数だけを取得する
+async function loadTaskType<T extends TaskItem>(
+  includeRows: boolean,
+  fetchRows: () => Promise<T[]>,
+  fetchCount: () => Promise<number>,
+): Promise<{ rows: T[]; count: number }> {
+  if (includeRows) {
+    const rows = await fetchRows()
+    return { rows, count: rows.length }
+  }
+  return { rows: [], count: await fetchCount() }
+}
 
 const querySchema = z.object({
   type: z.enum(['all', 'unlinked', 'rotation_due', 'note_unattached']).default('all'),
@@ -25,31 +41,34 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
   const { type, myTask } = parsed.data
   const filterUserId = myTask === 'true' ? userId : undefined
 
-  // 常に全タイプを取得（counts 用）
-  const [allUnlinked, allRotationDue, allNoteUnattached] = await Promise.all([
-    getUnlinkedTasks(organizationId, filterUserId),
-    getRotationDueTasks(organizationId, filterUserId),
-    getNoteUnattachedTasks(organizationId, filterUserId),
+  const [unlinked, rotationDue, noteUnattached] = await Promise.all([
+    loadTaskType(
+      type === 'all' || type === 'unlinked',
+      () => getUnlinkedTasks(organizationId, filterUserId),
+      () => countUnlinkedTasks(organizationId, filterUserId),
+    ),
+    loadTaskType(
+      type === 'all' || type === 'rotation_due',
+      () => getRotationDueTasks(organizationId, filterUserId),
+      () => countRotationDueTasks(organizationId, filterUserId),
+    ),
+    loadTaskType(
+      type === 'all' || type === 'note_unattached',
+      () => getNoteUnattachedTasks(organizationId, filterUserId),
+      () => countNoteUnattachedTasks(organizationId, filterUserId),
+    ),
   ])
 
-  let tasks: TaskItem[]
-  if (type === 'unlinked') {
-    tasks = allUnlinked
-  } else if (type === 'rotation_due') {
-    tasks = allRotationDue
-  } else if (type === 'note_unattached') {
-    tasks = allNoteUnattached
-  } else {
-    tasks = [...allUnlinked, ...allRotationDue, ...allNoteUnattached]
-  }
+  // 非選択タイプの rows は空配列のため、単純結合で選択タイプの行だけが残る
+  const tasks: TaskItem[] = [...unlinked.rows, ...rotationDue.rows, ...noteUnattached.rows]
 
   return NextResponse.json({
     tasks,
     counts: {
-      all: allUnlinked.length + allRotationDue.length + allNoteUnattached.length,
-      unlinked: allUnlinked.length,
-      rotation_due: allRotationDue.length,
-      note_unattached: allNoteUnattached.length,
+      all: unlinked.count + rotationDue.count + noteUnattached.count,
+      unlinked: unlinked.count,
+      rotation_due: rotationDue.count,
+      note_unattached: noteUnattached.count,
     },
   })
 })

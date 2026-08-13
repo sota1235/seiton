@@ -78,6 +78,16 @@ export async function getUnlinkedTasks(organizationId: string, userId?: string):
   }))
 }
 
+export async function countUnlinkedTasks(organizationId: string, userId?: string): Promise<number> {
+  // services / locationTypes は表示列のためだけの JOIN（FK は NOT NULL）なので件数取得では省く
+  const rows = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(identityLocations)
+    .leftJoin(nhiLinks, eq(identityLocations.id, nhiLinks.locationId))
+    .where(and(...unlinkedConditions(organizationId, userId)))
+  return rows[0]?.count ?? 0
+}
+
 // myTask フィルタで管理者クエリとチームクエリを結合する際の credentialId 重複排除
 export function mergeByCredentialId<T extends { credentialId: string }>(rowGroups: T[][]): T[] {
   const seen = new Set<string>()
@@ -130,6 +140,37 @@ export async function queryCredentialTaskRows<Row extends { credentialId: string
   ])
 
   return mergeByCredentialId([byAdmin, byTeam])
+}
+
+// Credential 系タスクの件数取得。base 条件は identityCredentials の列しか参照しないため
+// 表示列用の services / credentialKeyTypes JOIN（FK は NOT NULL）を省く
+async function countCredentialTasks(baseConditions: SQL[], userId?: string): Promise<number> {
+  if (!userId) {
+    const rows = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(identityCredentials)
+      .where(and(...baseConditions))
+    return rows[0]?.count ?? 0
+  }
+
+  // myTask は 2 クエリ間の重複排除が必要なため id のみ取得して JS で数える
+  const rows = await queryCredentialTaskRows(
+    (conditions) => db
+      .select({ credentialId: identityCredentials.id })
+      .from(identityCredentials)
+      .where(and(...conditions)),
+    baseConditions,
+    userId,
+  )
+  return rows.length
+}
+
+export function countRotationDueTasks(organizationId: string, userId?: string): Promise<number> {
+  return countCredentialTasks(rotationDueBaseConditions(organizationId), userId)
+}
+
+export function countNoteUnattachedTasks(organizationId: string, userId?: string): Promise<number> {
+  return countCredentialTasks(noteUnattachedBaseConditions(organizationId), userId)
 }
 
 const rotationDueSelectFields = {
