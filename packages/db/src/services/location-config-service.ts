@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { locationServicePresets } from '../schema/location-service-presets'
@@ -189,11 +189,14 @@ export async function deactivateLocationPreset(
   }
 
   // 使用中チェック + UPDATE + 監査ログをトランザクションで実行
+  // NOTE: soft-delete 済み（deleted_at あり）の location は UI に表示されず
+  // ユーザーが解消できないため、使用中とはみなさない
   await db.transaction(async (tx) => {
     const usedLocation = await tx.query.identityLocations.findFirst({
       where: and(
         eq(identityLocations.organizationId, organizationId),
         eq(identityLocations.serviceId, serviceId),
+        isNull(identityLocations.deletedAt),
       ),
     })
 
