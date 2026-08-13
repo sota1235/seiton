@@ -1,8 +1,17 @@
-'use client'
-
+import { eq } from 'drizzle-orm'
+import { db, organizations } from '@seiton/db'
+import { auth } from '@/lib/auth'
 import { ServiceSettingsView } from '../components/service-settings-view'
 
-export default function SettingsServicesPage() {
+export default async function SettingsServicesPage() {
+  const session = await auth()
+  const organizationId = session?.user?.organizationId
+  const organization = organizationId
+    ? await db.query.organizations.findFirst({
+        where: eq(organizations.id, organizationId),
+      })
+    : null
+
   return (
     <div className="p-8 max-w-4xl">
       <div className="mb-6">
@@ -11,6 +20,24 @@ export default function SettingsServicesPage() {
           サービス・キータイプ・ロケーションタイプ管理
         </p>
       </div>
+
+      {organization && (
+        <section className="mb-8">
+          <h3 className="text-sm font-semibold text-gray-700 mb-3">組織情報</h3>
+          <div className="border rounded-lg divide-y">
+            <div className="flex items-center justify-between px-4 py-3">
+              <span className="text-sm text-gray-600">組織名</span>
+              <span className="text-sm font-medium text-gray-900">{organization.name}</span>
+            </div>
+            <div className="flex items-center justify-between px-4 py-3">
+              <span className="text-sm text-gray-600">組織 ID</span>
+              <code className="text-sm text-gray-900 bg-gray-50 border rounded px-2 py-0.5 select-all">
+                {organization.id}
+              </code>
+            </div>
+          </div>
+        </section>
+      )}
 
       <ServiceSettingsView />
     </div>
