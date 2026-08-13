@@ -85,15 +85,12 @@ export function MultiSelectPickerDialog({
     return () => clearTimeout(timer)
   }, [onQueryChange, query, open])
 
-  // 選択後に disabled へ変わった候補（例: 部分成功で紐付け済みになったノート）を選択から外し、
-  // 選択件数表示や再送信の対象に残らないようにする
-  useEffect(() => {
+  // 選択後に disabled へ変わった候補（例: 部分成功で紐付け済みになったノート）を除外した実効選択。
+  // effect で state を同期すると cascading render になるため、描画時に導出する
+  const effectiveSelected = useMemo(() => {
     const disabledIds = new Set(candidates.filter((c) => c.disabled).map((c) => c.id))
-    setSelected((prev) => {
-      if (![...prev].some((id) => disabledIds.has(id))) return prev
-      return new Set([...prev].filter((id) => !disabledIds.has(id)))
-    })
-  }, [candidates])
+    return new Set([...selected].filter((id) => !disabledIds.has(id)))
+  }, [candidates, selected])
 
   const filtered = useMemo(() => {
     // サーバー検索モードでは candidates が検索結果そのもの
@@ -118,8 +115,8 @@ export function MultiSelectPickerDialog({
   }
 
   async function handleSubmit() {
-    if (selected.size === 0) return
-    const ok = await onSubmit([...selected])
+    if (effectiveSelected.size === 0) return
+    const ok = await onSubmit([...effectiveSelected])
     if (ok) setSelected(new Set())
   }
 
@@ -166,7 +163,7 @@ export function MultiSelectPickerDialog({
                   >
                     <input
                       type="checkbox"
-                      checked={c.disabled || selected.has(c.id)}
+                      checked={c.disabled || effectiveSelected.has(c.id)}
                       disabled={c.disabled}
                       onChange={() => toggle(c.id)}
                     />
@@ -187,7 +184,7 @@ export function MultiSelectPickerDialog({
         </div>
 
         <div className="flex items-center justify-between pt-1">
-          <span className="text-xs text-gray-500">{selected.size} 件選択中</span>
+          <span className="text-xs text-gray-500">{effectiveSelected.size} 件選択中</span>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -198,7 +195,7 @@ export function MultiSelectPickerDialog({
             </button>
             <button
               onClick={handleSubmit}
-              disabled={isSubmitting || selected.size === 0}
+              disabled={isSubmitting || effectiveSelected.size === 0}
               className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
             >
               {isSubmitting ? (
