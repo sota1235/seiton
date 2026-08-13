@@ -26,6 +26,18 @@ export function AttachNoteDialog({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [prevOpen, setPrevOpen] = useState(false)
+
+  // 前回の検索・選択状態が残らないよう、開くタイミングでリセットする。
+  // 閉じる経路は複数あり（成功時は親が open を false にするだけ）、
+  // クローズ時のリセットでは成功経路でリセットが走らないため
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      setQuery('')
+      setSelected(new Set())
+    }
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -38,10 +50,7 @@ export function AttachNoteDialog({
     }
   }, [open])
 
-  // 次に開いたときに前回の検索・選択状態が残らないよう、閉じるタイミングでリセットする
   const handleClose = useCallback(() => {
-    setQuery('')
-    setSelected(new Set())
     onClose()
   }, [onClose])
 
