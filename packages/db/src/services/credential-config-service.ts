@@ -7,6 +7,7 @@ import { credentialKeyTypes } from '../schema/credential-key-types'
 import { identityCredentials } from '../schema/identity-credentials'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { isUniqueViolation } from './db-errors'
 
 export class CredentialConfigError extends Error {
   constructor(
@@ -139,37 +140,54 @@ export async function activatePreset(
   }
 
   // トランザクション内でサービス + キータイプを作成
-  return db.transaction(async (tx) => {
-    const serviceId = createId()
+  try {
+    return await db.transaction(async (tx) => {
+      const serviceId = createId()
 
-    await tx.insert(credentialServices).values({
-      id: serviceId,
-      organizationId,
-      presetId: preset.id,
-      name: preset.name,
-      iconUrl: preset.iconUrl,
-    })
-
-    for (const ktPreset of preset.keyTypePresets) {
-      await tx.insert(credentialKeyTypes).values({
-        id: createId(),
-        serviceId,
-        presetId: ktPreset.id,
-        name: ktPreset.name,
+      await tx.insert(credentialServices).values({
+        id: serviceId,
+        organizationId,
+        presetId: preset.id,
+        name: preset.name,
+        iconUrl: preset.iconUrl,
       })
+
+      for (const ktPreset of preset.keyTypePresets) {
+        await tx.insert(credentialKeyTypes).values({
+          id: createId(),
+          serviceId,
+          presetId: ktPreset.id,
+          name: ktPreset.name,
+        })
+      }
+
+      await createAuditLog({
+        organizationId,
+        ...actor,
+        action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
+        resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
+        resourceId: serviceId,
+        after: { presetName: preset.name, keyTypeCount: preset.keyTypePresets.length },
+      }, tx)
+
+      return { serviceId }
+    })
+  } catch (err) {
+    // check-then-insert の同時実行競合（API とスキャナの同時有効化等）。
+    // 相手側の有効化が成立しているので冪等に成功として扱う
+    if (isUniqueViolation(err)) {
+      const concurrent = await db.query.credentialServices.findFirst({
+        where: and(
+          eq(credentialServices.organizationId, organizationId),
+          eq(credentialServices.presetId, presetId),
+        ),
+      })
+      if (concurrent) {
+        return { serviceId: concurrent.id }
+      }
     }
-
-    await createAuditLog({
-      organizationId,
-      ...actor,
-      action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
-      resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
-      resourceId: serviceId,
-      after: { presetName: preset.name, keyTypeCount: preset.keyTypePresets.length },
-    }, tx)
-
-    return { serviceId }
-  })
+    throw err
+  }
 }
 
 // ---------- Deactivate Preset ----------
@@ -529,29 +547,11 @@ export async function autoActivateForIntegration(
     ),
   })
 
-  if (existing) {
-    if (existing.isActive) {
-      return null
-    }
-    // 無効化済みのレコードを再有効化: UPDATE + 監査ログをトランザクションで実行
-    return db.transaction(async (tx) => {
-      await tx
-        .update(credentialServices)
-        .set({ isActive: true, updatedAt: new Date() })
-        .where(eq(credentialServices.id, existing.id))
-
-      await createAuditLog({
-        organizationId,
-        ...actor,
-        action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
-        resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
-        resourceId: existing.id,
-        after: { presetName: matchingPreset.name, reactivated: true },
-      }, tx)
-
-      return { serviceId: existing.id }
-    })
+  if (existing?.isActive) {
+    return null
   }
 
+  // 未有効化 or 無効化済みの再有効化は activatePreset に委譲
+  // （location-config-service の autoActivateLocationForIntegration と同じ構造）
   return activatePreset(organizationId, matchingPreset.id, actor)
 }
