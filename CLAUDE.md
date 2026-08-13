@@ -121,7 +121,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 
 - staging は共有環境が 1 つのみ。`concurrency` で同時デプロイは直列化されるが、他の人のデプロイを上書きするため実行前に確認すること
 - 破壊的な DB マイグレーションを含むブランチをデプロイすると、他ブランチの動作確認に影響する
-- **このワークフローがビルドするのは web / migration イメージのみ**。カラム削除や internal API の形式変更など非互換のスキーマ変更を含むブランチをデプロイする場合は、scanner / slack-app のイメージ再デプロイを同時に行わないと旧イメージが新スキーマで壊れる（例: マイグレーション 0016）
+- このワークフローは web / migration / scanner / slack-app の 4 イメージをビルドし、同じコミットのイメージを一括デプロイする（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。scanner job（`seiton-scanner-staging`）と slack-app service（`seiton-slack-app-staging`）は Cloud Run リソースが未作成の場合スキップされる
 - インフラ（GCP プロジェクト・Cloud Run・Cloud SQL 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
 
 ## ER 図の管理

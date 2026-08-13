@@ -24,6 +24,8 @@ env:
   ARTIFACT_REPO: seiton
   CLOUD_RUN_SERVICE: seiton-web-staging
   CLOUD_RUN_MIGRATION_JOB: seiton-migration-staging
+  CLOUD_RUN_SCANNER_JOB: seiton-scanner-staging
+  CLOUD_RUN_SLACK_APP_SERVICE: seiton-slack-app-staging
 
 jobs:
   deploy:
@@ -62,6 +64,8 @@ jobs:
           {
             echo "web_image=${repo_base}/web:${branch_slug}-${short_sha}"
             echo "migration_image=${repo_base}/migration:${branch_slug}-${short_sha}"
+            echo "scanner_image=${repo_base}/scanner:${branch_slug}-${short_sha}"
+            echo "slack_app_image=${repo_base}/slack-app:${branch_slug}-${short_sha}"
           } >> "$GITHUB_OUTPUT"
         env:
           BRANCH: ${{ inputs.branch }}
@@ -71,17 +75,25 @@ jobs:
         run: |
           docker build -f apps/web/Dockerfile -t "$WEB_IMAGE" .
           docker build -f jobs/migration/Dockerfile -t "$MIGRATION_IMAGE" .
+          docker build -f jobs/scanner/Dockerfile -t "$SCANNER_IMAGE" .
+          docker build -f apps/slack-app/Dockerfile -t "$SLACK_APP_IMAGE" .
         env:
           WEB_IMAGE: ${{ steps.image.outputs.web_image }}
           MIGRATION_IMAGE: ${{ steps.image.outputs.migration_image }}
+          SCANNER_IMAGE: ${{ steps.image.outputs.scanner_image }}
+          SLACK_APP_IMAGE: ${{ steps.image.outputs.slack_app_image }}
 
       - name: Push images
         run: |
           docker push "$WEB_IMAGE"
           docker push "$MIGRATION_IMAGE"
+          docker push "$SCANNER_IMAGE"
+          docker push "$SLACK_APP_IMAGE"
         env:
           WEB_IMAGE: ${{ steps.image.outputs.web_image }}
           MIGRATION_IMAGE: ${{ steps.image.outputs.migration_image }}
+          SCANNER_IMAGE: ${{ steps.image.outputs.scanner_image }}
+          SLACK_APP_IMAGE: ${{ steps.image.outputs.slack_app_image }}
 
       - name: Deploy migration job
         run: |
@@ -114,6 +126,40 @@ jobs:
             --quiet
         env:
           WEB_IMAGE: ${{ steps.image.outputs.web_image }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+
+      # スキーマ非互換のマイグレーションで旧イメージが壊れないよう、web と同じコミットのイメージを常にデプロイする。
+      # Cloud Run リソース自体は sota1235_terraform で管理されており、未作成の場合はスキップする
+      - name: Deploy scanner job
+        run: |
+          if gcloud run jobs describe "$CLOUD_RUN_SCANNER_JOB" \
+            --region="$GCP_REGION" --project="$GCP_PROJECT_ID" >/dev/null 2>&1; then
+            gcloud run jobs deploy "$CLOUD_RUN_SCANNER_JOB" \
+              --image="$SCANNER_IMAGE" \
+              --region="$GCP_REGION" \
+              --project="$GCP_PROJECT_ID" \
+              --quiet
+          else
+            echo "::notice::Cloud Run job $CLOUD_RUN_SCANNER_JOB not found; skipping (apply sota1235_terraform first)"
+          fi
+        env:
+          SCANNER_IMAGE: ${{ steps.image.outputs.scanner_image }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Deploy slack-app service
+        run: |
+          if gcloud run services describe "$CLOUD_RUN_SLACK_APP_SERVICE" \
+            --region="$GCP_REGION" --project="$GCP_PROJECT_ID" >/dev/null 2>&1; then
+            gcloud run deploy "$CLOUD_RUN_SLACK_APP_SERVICE" \
+              --image="$SLACK_APP_IMAGE" \
+              --region="$GCP_REGION" \
+              --project="$GCP_PROJECT_ID" \
+              --quiet
+          else
+            echo "::notice::Cloud Run service $CLOUD_RUN_SLACK_APP_SERVICE not found; skipping (apply sota1235_terraform first)"
+          fi
+        env:
+          SLACK_APP_IMAGE: ${{ steps.image.outputs.slack_app_image }}
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
 
       - name: Health check
