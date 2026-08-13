@@ -22,8 +22,6 @@ export type ServiceSettingsConfig = {
   typeLabel: string
   /** 使用中チェックの対象ラベル（Credential / Location） */
   usedByLabel: string
-  /** ページの説明文 */
-  description: string
 }
 
 type TypeInfo = {

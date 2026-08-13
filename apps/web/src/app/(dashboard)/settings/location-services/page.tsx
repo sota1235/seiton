@@ -22,7 +22,6 @@ export default function SettingsLocationServicesPage() {
           typesSegment: 'types',
           typeLabel: 'タイプ',
           usedByLabel: 'Location',
-          description: 'Location のサービス・タイプ管理',
         }}
       />
     </div>

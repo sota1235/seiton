@@ -22,7 +22,6 @@ export default function SettingsServicesPage() {
           typesSegment: 'key-types',
           typeLabel: 'キータイプ',
           usedByLabel: 'Credential',
-          description: 'Credential のサービス・キータイプ管理',
         }}
       />
     </div>
