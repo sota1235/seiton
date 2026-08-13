@@ -122,30 +122,32 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
   async function handleAttach(noteIds: string[]): Promise<boolean> {
     setIsSubmitting(true)
     try {
-      // ノートごとに個別 API のため逐次実行し、失敗したノートをまとめて通知する
+      // ノートごとに個別 API のため逐次実行し、失敗したノートをまとめて通知する。
+      // ネットワークエラーで途中の 1 件が throw しても残りの処理と表示更新を続ける
       const failed: string[] = []
+      let succeeded = 0
       for (const noteId of noteIds) {
-        const res = await fetch(`/api/notes/${noteId}/credentials`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ credentialIds: [credentialId] }),
-        })
-        if (!res.ok) {
-          const title = candidates.find((c) => c.id === noteId)?.label ?? noteId
-          failed.push(title)
+        try {
+          const res = await fetch(`/api/notes/${noteId}/credentials`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ credentialIds: [credentialId] }),
+          })
+          if (!res.ok) throw new Error(`Failed to attach note (status ${res.status})`)
+          succeeded++
+        } catch (err) {
+          console.error(err)
+          failed.push(candidates.find((c) => c.id === noteId)?.label ?? noteId)
         }
       }
-      await fetchNotes()
+      // 1 件でも成功していればバッジ一覧（＝紐付け済み表示）を更新する
+      if (succeeded > 0) await fetchNotes()
       if (failed.length > 0) {
-        alert(`次のノートへの紐付けに失敗しました（ノート管理者のみ紐付けできます）: ${failed.join(', ')}`)
+        alert(`次のノートへの紐付けに失敗しました（権限がない場合、紐付けできるのはノート管理者のみです）: ${failed.join(', ')}`)
         return false
       }
       setAttachDialogOpen(false)
       return true
-    } catch (err) {
-      console.error(err)
-      alert('紐付けに失敗しました')
-      return false
     } finally {
       setIsSubmitting(false)
     }
