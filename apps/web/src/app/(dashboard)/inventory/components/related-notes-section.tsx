@@ -59,7 +59,8 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
   const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [templates, setTemplates] = useState<NoteTemplateOption[]>([])
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isAttaching, setIsAttaching] = useState(false)
+  const [isCreating, setIsCreating] = useState(false)
 
   const fetchNotes = useCallback(async () => {
     try {
@@ -120,7 +121,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
   )
 
   async function handleAttach(noteIds: string[]): Promise<boolean> {
-    setIsSubmitting(true)
+    setIsAttaching(true)
     try {
       // ノートごとに個別 API のため逐次実行し、失敗したノートをまとめて通知する。
       // ネットワークエラーで途中の 1 件が throw しても残りの処理と表示更新を続ける
@@ -149,7 +150,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
       setAttachDialogOpen(false)
       return true
     } finally {
-      setIsSubmitting(false)
+      setIsAttaching(false)
     }
   }
 
@@ -167,7 +168,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
   }
 
   async function handleCreate(data: CreateNoteInput): Promise<boolean> {
-    setIsSubmitting(true)
+    setIsCreating(true)
     try {
       const res = await fetch('/api/notes', {
         method: 'POST',
@@ -193,7 +194,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
       alert(err instanceof Error ? err.message : 'ノートの作成に失敗しました')
       return false
     } finally {
-      setIsSubmitting(false)
+      setIsCreating(false)
     }
   }
 
@@ -231,7 +232,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
         loading={candidatesLoading}
         onClose={() => setAttachDialogOpen(false)}
         onSubmit={handleAttach}
-        isSubmitting={isSubmitting}
+        isSubmitting={isAttaching}
         onQueryChange={searchNoteCandidates}
       />
 
@@ -240,7 +241,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
         templates={templates}
         onClose={() => setCreateDialogOpen(false)}
         onSubmit={handleCreate}
-        isSubmitting={isSubmitting}
+        isSubmitting={isCreating}
         footnote="この Credential が紐付いた状態でノートが作成されます。"
       />
     </section>
