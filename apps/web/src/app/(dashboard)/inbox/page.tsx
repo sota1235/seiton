@@ -6,21 +6,23 @@ import { Loader2, User } from 'lucide-react'
 import { TaskCard } from './components/task-card'
 import type { TaskItem } from './components/task-card'
 
-type TabType = 'all' | 'unlinked' | 'rotation_due'
+type TabType = 'all' | 'unlinked' | 'rotation_due' | 'note_unattached'
 
 type Counts = {
   all: number
   unlinked: number
   rotation_due: number
+  note_unattached: number
 }
 
 const TABS: { value: TabType; label: string }[] = [
   { value: 'all', label: 'すべて' },
   { value: 'unlinked', label: '未紐付け' },
   { value: 'rotation_due', label: 'ローテーション' },
+  { value: 'note_unattached', label: 'Note未紐付け' },
 ]
 
-const validTabs: TabType[] = ['all', 'unlinked', 'rotation_due']
+const validTabs: TabType[] = ['all', 'unlinked', 'rotation_due', 'note_unattached']
 
 function parseTab(value: string | null): TabType {
   if (value && validTabs.includes(value as TabType)) {
@@ -37,7 +39,7 @@ export default function InboxPage() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const [tasks, setTasks] = useState<TaskItem[]>([])
-  const [counts, setCounts] = useState<Counts>({ all: 0, unlinked: 0, rotation_due: 0 })
+  const [counts, setCounts] = useState<Counts>({ all: 0, unlinked: 0, rotation_due: 0, note_unattached: 0 })
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<TabType>(() => parseTab(searchParams.get('tab')))
   const [myTask, setMyTask] = useState(() => parseMyTask(searchParams.get('myTask')))
@@ -139,7 +141,7 @@ export default function InboxPage() {
         <div className="space-y-3">
           {tasks.map((task) => (
             <TaskCard
-              key={task.taskType === 'unlinked' ? task.locationId : task.credentialId}
+              key={task.taskType === 'unlinked' ? `${task.taskType}-${task.locationId}` : `${task.taskType}-${task.credentialId}`}
               task={task}
             />
           ))}

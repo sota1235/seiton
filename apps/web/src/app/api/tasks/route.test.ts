@@ -18,8 +18,10 @@ vi.mock('@seiton/db', () => ({
     },
   },
   identityLocations: { id: 'id', organizationId: 'org_id', deletedAt: 'deleted_at', identifier: 'identifier', serviceId: 'service_id', typeId: 'type_id', path: 'path', firstDetectedAt: 'first_detected_at' },
-  identityCredentials: { id: 'id', organizationId: 'org_id', status: 'status', rotationPeriodDays: 'rotation_period_days', serviceId: 'service_id', keyTypeId: 'key_type_id', lastRotatedAt: 'last_rotated_at', createdAt: 'created_at', ownerTeamId: 'owner_team_id' },
+  identityCredentials: { id: 'id', organizationId: 'org_id', status: 'status', rotationPeriodDays: 'rotation_period_days', serviceId: 'service_id', keyTypeId: 'key_type_id', lastRotatedAt: 'last_rotated_at', createdAt: 'created_at', ownerTeamId: 'owner_team_id', identifierHint: 'identifier_hint' },
   nhiLinks: { id: 'id', locationId: 'location_id' },
+  noteCredentials: { noteId: 'note_id', credentialId: 'credential_id' },
+  notes: { id: 'id', status: 'status' },
   locationAdmins: { locationId: 'location_id', userId: 'user_id' },
   credentialAdmins: { credentialId: 'credential_id', userId: 'user_id' },
   teamMembers: { teamId: 'team_id', userId: 'user_id' },
@@ -78,7 +80,30 @@ describe('GET /api/tasks', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.tasks).toEqual([])
-    expect(body.counts).toEqual({ all: 0, unlinked: 0, rotation_due: 0 })
+    expect(body.counts).toEqual({ all: 0, unlinked: 0, rotation_due: 0, note_unattached: 0 })
+  })
+
+  it('type=note_unattached のリクエストが正常に処理される', async () => {
+    const res = await GET(
+      createRequest('http://localhost/api/tasks?type=note_unattached'),
+      { params: Promise.resolve({}) },
+    )
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.tasks).toEqual([])
+    expect(body.counts).toEqual({ all: 0, unlinked: 0, rotation_due: 0, note_unattached: 0 })
+  })
+
+  it('myTask=true&type=note_unattached のリクエストが正常に処理される', async () => {
+    const res = await GET(
+      createRequest('http://localhost/api/tasks?type=note_unattached&myTask=true'),
+      { params: Promise.resolve({}) },
+    )
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.tasks).toEqual([])
   })
 
   it('不正な type パラメータの場合 400 を返す', async () => {
@@ -99,7 +124,7 @@ describe('GET /api/tasks', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.tasks).toEqual([])
-    expect(body.counts).toEqual({ all: 0, unlinked: 0, rotation_due: 0 })
+    expect(body.counts).toEqual({ all: 0, unlinked: 0, rotation_due: 0, note_unattached: 0 })
   })
 
   it('myTask=true&type=unlinked のリクエストが正常に処理される', async () => {
