@@ -81,11 +81,21 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
     fetchNotes()
   }, [fetchNotes])
 
-  async function openAttachDialog() {
+  function openAttachDialog() {
+    // 候補の取得はダイアログの onQueryChange（開いた直後に空文字で発火）が担う
+    setCandidates([])
+    setCandidatesLoading(true)
     setAttachDialogOpen(true)
+  }
+
+  // ノート候補の検索。サーバー側の q 検索を使うことで、
+  // 1 ページ（100 件）に収まらないノートも検索で到達できるようにする
+  const searchNoteCandidates = useCallback(async (query: string) => {
     setCandidatesLoading(true)
     try {
-      const res = await fetch('/api/notes?status=active&perPage=100')
+      const params = new URLSearchParams({ status: 'active', perPage: '100' })
+      if (query.trim()) params.set('q', query.trim())
+      const res = await fetch(`/api/notes?${params.toString()}`)
       if (!res.ok) throw new Error('Failed to fetch notes')
       const data = await res.json()
       const attachedIds = new Set(notes.map((n) => n.id))
@@ -101,7 +111,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
     } finally {
       setCandidatesLoading(false)
     }
-  }
+  }, [notes])
 
   async function handleAttach(noteIds: string[]): Promise<boolean> {
     setIsSubmitting(true)
@@ -214,6 +224,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
         onClose={() => setAttachDialogOpen(false)}
         onSubmit={handleAttach}
         isSubmitting={isSubmitting}
+        onQueryChange={searchNoteCandidates}
       />
 
       <CreateNoteDialog

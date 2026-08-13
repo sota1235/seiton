@@ -25,12 +25,18 @@ export type MultiSelectPickerDialogProps = {
   /** 成功時 true を返す。失敗時は選択状態を保持する */
   onSubmit: (ids: string[]) => Promise<boolean>
   isSubmitting: boolean
+  /**
+   * 指定すると検索をサーバー側に委譲する。入力はデバウンスして通知され、
+   * クライアント側の絞り込みは行わない（candidates は検索結果そのものとして扱う）。
+   * ダイアログを開いた直後にも空文字で 1 度呼ばれるため、初期ロードもこの関数が担う
+   */
+  onQueryChange?: (query: string) => void
 }
 
 /** 検索付きの複数選択ダイアログ。候補の追加系操作（ノート紐付け・メンバー追加等）で共用する */
 export function MultiSelectPickerDialog({
   open, title, searchPlaceholder, disabledLabel, submitLabel, submittingLabel,
-  candidates, loading, onClose, onSubmit, isSubmitting,
+  candidates, loading, onClose, onSubmit, isSubmitting, onQueryChange,
 }: MultiSelectPickerDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
@@ -72,13 +78,22 @@ export function MultiSelectPickerDialog({
     return () => dialog.removeEventListener('cancel', handleCancel)
   }, [handleCancel])
 
+  // サーバー検索モード: 入力をデバウンスして親に通知する（開いた直後は空文字で即時通知）
+  useEffect(() => {
+    if (!onQueryChange || !open) return
+    const timer = setTimeout(() => onQueryChange(query), query ? 300 : 0)
+    return () => clearTimeout(timer)
+  }, [onQueryChange, query, open])
+
   const filtered = useMemo(() => {
+    // サーバー検索モードでは candidates が検索結果そのもの
+    if (onQueryChange) return candidates
     const q = query.trim().toLowerCase()
     if (!q) return candidates
     return candidates.filter((c) =>
       c.label.toLowerCase().includes(q) || (c.sublabel?.toLowerCase().includes(q) ?? false),
     )
-  }, [candidates, query])
+  }, [candidates, query, onQueryChange])
 
   function toggle(id: string) {
     setSelected((prev) => {
