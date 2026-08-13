@@ -1,10 +1,10 @@
 import { pgTable, varchar, timestamp, uniqueIndex, index } from 'drizzle-orm/pg-core'
-import { locationServices } from './location-services'
+import { services } from './services'
 import { locationTypePresets } from './location-type-presets'
 
 export const locationTypes = pgTable('location_types', {
   id: varchar('id', { length: 36 }).primaryKey(),
-  serviceId: varchar('service_id', { length: 36 }).notNull().references(() => locationServices.id, { onDelete: 'cascade' }),
+  serviceId: varchar('service_id', { length: 36 }).notNull().references(() => services.id, { onDelete: 'cascade' }),
   presetId: varchar('preset_id', { length: 36 }).references(() => locationTypePresets.id),
   name: varchar('name', { length: 100 }).notNull(),
   // プリセット由来の場合にプリセットの key をコピー（スキャナの解決用）。カスタムは NULL

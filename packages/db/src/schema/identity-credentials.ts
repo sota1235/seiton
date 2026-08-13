@@ -2,13 +2,13 @@ import { pgTable, varchar, timestamp, integer, index, jsonb } from 'drizzle-orm/
 import { organizations } from './organizations'
 import { users } from './users'
 import { teams } from './teams'
-import { credentialServices } from './credential-services'
+import { services } from './services'
 import { credentialKeyTypes } from './credential-key-types'
 
 export const identityCredentials = pgTable('identity_credentials', {
   id: varchar('id', { length: 36 }).primaryKey(),
   organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
-  serviceId: varchar('service_id', { length: 36 }).notNull().references(() => credentialServices.id),
+  serviceId: varchar('service_id', { length: 36 }).notNull().references(() => services.id),
   keyTypeId: varchar('key_type_id', { length: 36 }).notNull().references(() => credentialKeyTypes.id),
   purpose: varchar('purpose', { length: 500 }),
   permissions: jsonb('permissions'),

@@ -1,10 +1,8 @@
-import { seedCredentialPresets } from './credential-presets'
-import { seedLocationPresets } from './location-presets'
+import { seedServicePresets } from './service-presets'
 
 async function main(): Promise<void> {
   console.log('[seed] Starting seed...')
-  await seedCredentialPresets()
-  await seedLocationPresets()
+  await seedServicePresets()
   console.log('[seed] Done.')
   process.exit(0)
 }

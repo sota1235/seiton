@@ -1,6 +1,6 @@
 # 仕様書: サービス定義の Credential / Location 統合
 
-> ステータス: Draft
+> ステータス: Implemented（マイグレーション 0017 はスクラッチ DB で検証済み）
 > 最終更新: 2026-08-13
 > 前提: `docs/spec-credential-service-keytype.md`（#67）、`docs/spec-location-service-type.md`（Phase 12）
 
@@ -201,13 +201,14 @@ Inventory / Inbox / Slack の表示はサービス名・タイプ名を出して
    （`identity_credentials` / `credential_key_types` からの FK はリネームに追従）
 2. `location_service_presets` の行を name で `service_presets` にマージ
    （GitHub / Google Cloud / AWS は名前一致で既存行を使用。location 側にしかないプリセットはコピー）。
-   `location_type_presets.service_preset_id` をマージ先に付け替え → `location_service_presets` を DROP
+   `location_type_presets.service_preset_id` をマージ先に付け替え
+   （`location_service_presets` の DROP は `location_services.preset_id` が参照しているため手順 5 で行う）
 3. **組織ごとの `location_services` マージ**:
    a. プリセット由来: `(organization_id, マージ後 preset_id)` で `services` に既存行があればそれを使用、なければ INSERT
    b. カスタム: `(organization_id, name)` で `services` に既存行があればそれを使用（credential 側と同名カスタムは同一サービスとみなす）、なければ INSERT
    c. `is_active` が両側で食い違う場合は **OR（どちらかで有効なら有効）** とする
 4. `location_types.service_id` と `identity_locations.service_id` をマージ先 `services.id` に UPDATE
-5. `location_services` を DROP、一意インデックス・FK を整理
+5. `location_services` と `location_service_presets` を DROP、一意インデックス・FK を整理
 6. スクラッチ PostgreSQL 16 で「credential 側 GitHub 有効 + location 側 GitHub 有効」「両側に同名カスタム」
    「片側のみ」の 3 パターンを投入して検証する
 

@@ -26,10 +26,10 @@ vi.mock('@seiton/db', () => {
     eq: vi.fn(),
     createManualLocationForCredential: mocks.createManualLocationForCredential,
     CredentialServiceError,
-    LocationConfigError: class LocationConfigError extends Error {
+    ServiceConfigError: class ServiceConfigError extends Error {
       constructor(message: string, public readonly code: string) {
         super(message)
-        this.name = 'LocationConfigError'
+        this.name = 'ServiceConfigError'
       }
     },
   }

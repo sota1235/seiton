@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { and, eq, isNull, sql, lte, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, credentialServices, credentialKeyTypes, locationServices, locationTypes } from '@seiton/db'
+import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
 const querySchema = z.object({
@@ -36,13 +36,13 @@ async function getUnlinkedTasks(organizationId: string, userId?: string): Promis
     .select({
       locationId: identityLocations.id,
       identifier: identityLocations.identifier,
-      serviceName: locationServices.name,
+      serviceName: services.name,
       typeName: locationTypes.name,
       path: identityLocations.path,
       firstDetectedAt: identityLocations.firstDetectedAt,
     })
     .from(identityLocations)
-    .innerJoin(locationServices, eq(identityLocations.serviceId, locationServices.id))
+    .innerJoin(services, eq(identityLocations.serviceId, services.id))
     .innerJoin(locationTypes, eq(identityLocations.typeId, locationTypes.id))
     .leftJoin(nhiLinks, eq(identityLocations.id, nhiLinks.locationId))
 
@@ -75,7 +75,7 @@ async function getUnlinkedTasks(organizationId: string, userId?: string): Promis
 
 const rotationDueSelectFields = {
   credentialId: identityCredentials.id,
-  serviceName: credentialServices.name,
+  serviceName: services.name,
   keyTypeName: credentialKeyTypes.name,
   lastRotatedAt: identityCredentials.lastRotatedAt,
   rotationPeriodDays: identityCredentials.rotationPeriodDays,
@@ -117,7 +117,7 @@ async function getRotationDueTasks(organizationId: string, userId?: string): Pro
   const baseQuery = () => db
     .select(rotationDueSelectFields)
     .from(identityCredentials)
-    .innerJoin(credentialServices, eq(identityCredentials.serviceId, credentialServices.id))
+    .innerJoin(services, eq(identityCredentials.serviceId, services.id))
     .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
 
   if (!userId) {

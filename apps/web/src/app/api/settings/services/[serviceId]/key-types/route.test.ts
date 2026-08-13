@@ -18,10 +18,10 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   createCustomKeyType: mocks.createCustomKeyType,
-  CredentialConfigError: class CredentialConfigError extends Error {
+  ServiceConfigError: class ServiceConfigError extends Error {
     constructor(message: string, public readonly code: string) {
       super(message)
-      this.name = 'CredentialConfigError'
+      this.name = 'ServiceConfigError'
     }
   },
 }))
@@ -84,24 +84,24 @@ describe('POST /api/settings/services/[serviceId]/key-types', () => {
   })
 
   it('サービスが見つからない場合 404 を返す', async () => {
-    const { CredentialConfigError } = await import('@seiton/db')
-    mocks.createCustomKeyType.mockRejectedValue(new CredentialConfigError('見つからない', 'NOT_FOUND'))
+    const { ServiceConfigError } = await import('@seiton/db')
+    mocks.createCustomKeyType.mockRejectedValue(new ServiceConfigError('見つからない', 'NOT_FOUND'))
 
     const res = await POST(makePostRequest({ name: 'API Key' }), makeMockCtx('svc-1'))
     expect(res.status).toBe(404)
   })
 
   it('重複の場合 409 を返す', async () => {
-    const { CredentialConfigError } = await import('@seiton/db')
-    mocks.createCustomKeyType.mockRejectedValue(new CredentialConfigError('重複', 'DUPLICATE'))
+    const { ServiceConfigError } = await import('@seiton/db')
+    mocks.createCustomKeyType.mockRejectedValue(new ServiceConfigError('重複', 'DUPLICATE'))
 
     const res = await POST(makePostRequest({ name: 'API Key' }), makeMockCtx('svc-1'))
     expect(res.status).toBe(409)
   })
 
   it('サービスが無効の場合 400 を返す', async () => {
-    const { CredentialConfigError } = await import('@seiton/db')
-    mocks.createCustomKeyType.mockRejectedValue(new CredentialConfigError('無効なサービス', 'INACTIVE_SERVICE'))
+    const { ServiceConfigError } = await import('@seiton/db')
+    mocks.createCustomKeyType.mockRejectedValue(new ServiceConfigError('無効なサービス', 'INACTIVE_SERVICE'))
 
     const res = await POST(makePostRequest({ name: 'API Key' }), makeMockCtx('svc-1'))
     expect(res.status).toBe(400)

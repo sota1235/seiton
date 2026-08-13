@@ -30,7 +30,6 @@ const mocks = vi.hoisted(() => {
 
   // location-config-service モック
   const resolveLocationTypeMock = vi.fn()
-  const autoActivateLocationForIntegrationMock = vi.fn().mockResolvedValue(null)
 
   return {
     request,
@@ -49,7 +48,6 @@ const mocks = vi.hoisted(() => {
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
     resolveLocationTypeMock,
-    autoActivateLocationForIntegrationMock,
   }
 })
 
@@ -103,7 +101,6 @@ vi.mock('@seiton/db', () => {
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
     resolveLocationType: mocks.resolveLocationTypeMock,
-    autoActivateLocationForIntegration: mocks.autoActivateLocationForIntegrationMock,
   }
 })
 
@@ -207,7 +204,6 @@ describe('scanGitHubIntegration', () => {
     mocks.getInstallationOctokit.mockResolvedValue({ request: mocks.request })
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gh', keyTypeId: 'kt-deploy-key' })
     mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-gh', typeId: 'ltype-gh' })
-    mocks.autoActivateLocationForIntegrationMock.mockResolvedValue(null)
   })
 
   afterEach(() => {

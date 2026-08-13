@@ -598,18 +598,18 @@ credential_services / location_services に分離しているサービス定義�
 ### タスク
 
 #### packages/db
-- [ ] `service_presets` / `services` へのリネームと `location_type_presets` / `location_types` の FK 付け替え（スキーマ + relations）
-- [ ] マイグレーション 0017（プリセット name マージ・組織ごとの location_services マージ・is_active は OR。スクラッチ DB で 3 パターン検証）
-- [ ] credential-config-service + location-config-service → `service-config-service.ts` に統合（有効化はキータイプ + ロケーションタイプ両方をコピー、IN_USE は両方をチェック、自己修復同期も両対象）+ テスト統合
-- [ ] seeds を service-presets に統合、監査ログ定数を `service.*` に統一、`pnpm db:erd`
+- [x] `service_presets` / `services` へのリネームと `location_type_presets` / `location_types` の FK 付け替え（スキーマ + relations）
+- [x] マイグレーション 0017（プリセット name マージ・組織ごとの location_services マージ・is_active は OR。スクラッチ DB で 3 パターン検証）
+- [x] credential-config-service + location-config-service → `service-config-service.ts` に統合（有効化はキータイプ + ロケーションタイプ両方をコピー、IN_USE は両方をチェック、自己修復同期も両対象）+ テスト統合
+- [x] seeds を service-presets に統合、監査ログ定数を `service.*` に統一、`pnpm db:erd`
 
 #### jobs/scanner
-- [ ] 自動有効化を `autoActivateForIntegration` の 1 回呼びに統一
+- [x] 自動有効化を `autoActivateForIntegration` の 1 回呼びに統一
 
 #### apps/web
-- [ ] `/api/settings/location-*` 系・`/api/location-options` を services 系 API へ集約（location-types サブリソース新設）+ テスト移設
-- [ ] Settings をタブなし 1 ページへ戻し、サービス詳細を「キータイプ / ロケーションタイプ」2 セクション化
-- [ ] options フックを `useServiceOptions` に統合、ServiceTypeSelect のエンドポイント切替、Location ダイアログはロケーションタイプ 0 件のサービスも表示
+- [x] `/api/settings/location-*` 系・`/api/location-options` を services 系 API へ集約（location-types サブリソース新設）+ テスト移設
+- [x] Settings をタブなし 1 ページへ戻し、サービス詳細を「キータイプ / ロケーションタイプ」2 セクション化
+- [x] options フックを `useServiceOptions` に統合、ServiceTypeSelect のエンドポイント切替、Location ダイアログはロケーションタイプ 0 件のサービスも表示
 
 ### ✅ フェーズ完了の確認
 - カスタムサービスを 1 回作成すると Credential 作成と手動 Location 作成の両方の選択肢に現れる
@@ -661,10 +661,11 @@ Phase 12（Location サービス / タイプ・Manual インテグレーショ�
 - Settings は Credential / Location サービスのタブ構成に変更。作成ダイアログからのカスタムサービス / タイプのインライン作成は Credential・Location 両方に導入済み（権限は `settings:create`）
 - セルフレビュー指摘 19 件を修正済み（soft-delete と IN_USE / 一意性の整合、トランザクション化、競合ハンドリング、プリセットタイプの自己修復同期、エラー表示、ルートテスト追加、key 定数化ほか）
 - staging デプロイ済み（Run #14）・動作確認済み
-- 実運用フィードバックにより **Phase 13（サービス定義の Credential / Location 統合）** の仕様を `docs/spec-unified-service.md` に策定（Draft）。レビューのうえ実装に着手する
+- 実運用フィードバックにより **Phase 13（サービス定義の Credential / Location 統合）** を実装完了（`docs/spec-unified-service.md`）
+  - マイグレーション 0017 はスクラッチ PostgreSQL 16 で検証済み（両側プリセット有効化のマージ / 同名カスタムのマージ + プリセット昇格 / 片側のみの行の ID 維持コピー / is_active OR / location_type_presets・location_types・identity_locations の付け替え / フレッシュ DB での 0000→0017 + seed）
+  - **staging デプロイ時は scanner / slack-app イメージの同時再デプロイが必要**（credential_services → services 等のテーブルリネームを含むため、旧イメージは新スキーマで壊れる）
 
 ### 将来課題（記録）
-- credential-config-service / location-config-service は意図的な双子実装。共通のプリセット有効化エンジン（テーブル・監査アクションのパラメータ化）への統合を検討する
 - Credential 側スキャナ解決の name ベース → key ベース統一（spec-location-service-type.md §11 #4）
 
 Phase 11（ノートによる束ね管理）は PR #121 でマージ済み：

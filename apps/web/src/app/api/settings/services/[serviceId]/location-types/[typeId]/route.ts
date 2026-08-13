@@ -1,34 +1,34 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { deactivateLocationPreset } from '@seiton/db'
+import { deleteCustomLocationType } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { locationConfigErrorResponse } from '@/lib/location-config-errors'
+import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
 import { idSchema } from '@/lib/schemas'
 
-const bodySchema = z.object({
+const paramsSchema = z.object({
   serviceId: idSchema,
+  typeId: idSchema,
 })
 
-export const POST = withAuth(async (req, _ctx, authCtx) => {
+export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'settings', 'delete')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx
-  const body = await req.json()
-  const parsed = bodySchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+  const parsedParams = paramsSchema.safeParse(await ctx.params)
+  if (!parsedParams.success) {
+    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   }
 
   try {
-    await deactivateLocationPreset(organizationId, parsed.data.serviceId, {
+    await deleteCustomLocationType(organizationId, parsedParams.data.serviceId, parsedParams.data.typeId, {
       actorType: 'user',
       actorId: userId,
     })
     return NextResponse.json({ success: true })
   } catch (err) {
-    const errorResponse = locationConfigErrorResponse(err)
+    const errorResponse = serviceConfigErrorResponse(err)
     if (errorResponse) return errorResponse
     throw err
   }

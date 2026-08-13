@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { pgTable, varchar, timestamp, jsonb, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 import { integrations } from './integrations'
-import { locationServices } from './location-services'
+import { services } from './services'
 import { locationTypes } from './location-types'
 
 export const identityLocations = pgTable('identity_locations', {
@@ -10,7 +10,7 @@ export const identityLocations = pgTable('identity_locations', {
   organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
   // 手動 Location はインテグレーションに紐づかないため NULL（Manual インテグレーションは廃止）
   integrationId: varchar('integration_id', { length: 36 }).references(() => integrations.id),
-  serviceId: varchar('service_id', { length: 36 }).notNull().references(() => locationServices.id),
+  serviceId: varchar('service_id', { length: 36 }).notNull().references(() => services.id),
   typeId: varchar('type_id', { length: 36 }).notNull().references(() => locationTypes.id),
   identifier: varchar('identifier', { length: 500 }).notNull(),
   path: varchar('path', { length: 2048 }).notNull(),

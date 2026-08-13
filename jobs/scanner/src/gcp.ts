@@ -4,7 +4,7 @@ import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
 import { apikeys as apikeysApi, type apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, autoActivateLocationForIntegration, LOCATION_TYPE_KEYS } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredGCPSecret,
@@ -157,10 +157,6 @@ export async function scanGCPIntegration(
 
   // Google Cloud プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
   await autoActivateForIntegration(organizationId, 'gcp', {
-    actorType: 'system',
-    actorId: null,
-  })
-  await autoActivateLocationForIntegration(organizationId, 'gcp', {
     actorType: 'system',
     actorId: null,
   })

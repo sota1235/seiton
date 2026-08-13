@@ -20,10 +20,10 @@ vi.mock('@seiton/db', () => ({
   users: { id: 'id' },
   getActiveServices: mocks.getActiveServices,
   createCustomService: mocks.createCustomService,
-  CredentialConfigError: class CredentialConfigError extends Error {
+  ServiceConfigError: class ServiceConfigError extends Error {
     constructor(message: string, public readonly code: string) {
       super(message)
-      this.name = 'CredentialConfigError'
+      this.name = 'ServiceConfigError'
     }
   },
 }))
@@ -106,8 +106,8 @@ describe('POST /api/settings/services', () => {
   })
 
   it('重複の場合 409 を返す', async () => {
-    const { CredentialConfigError } = await import('@seiton/db')
-    mocks.createCustomService.mockRejectedValue(new CredentialConfigError('重複', 'DUPLICATE'))
+    const { ServiceConfigError } = await import('@seiton/db')
+    mocks.createCustomService.mockRejectedValue(new ServiceConfigError('重複', 'DUPLICATE'))
 
     const res = await POST(makePostRequest({ name: 'Existing' }), mockCtx)
     expect(res.status).toBe(409)

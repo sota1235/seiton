@@ -1,6 +1,5 @@
 'use client'
 
-import { SettingsTabs } from '../components/settings-tabs'
 import { ServiceSettingsView } from '../components/service-settings-view'
 
 export default function SettingsServicesPage() {
@@ -9,21 +8,11 @@ export default function SettingsServicesPage() {
       <div className="mb-6">
         <h2 className="text-2xl font-bold">Settings</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Credential のサービス・キータイプ管理
+          サービス・キータイプ・ロケーションタイプ管理
         </p>
       </div>
 
-      <SettingsTabs />
-
-      <ServiceSettingsView
-        config={{
-          presetsPath: '/api/settings/service-presets',
-          apiBase: '/api/settings/services',
-          typesSegment: 'key-types',
-          typeLabel: 'キータイプ',
-          usedByLabel: 'Credential',
-        }}
-      />
+      <ServiceSettingsView />
     </div>
   )
 }

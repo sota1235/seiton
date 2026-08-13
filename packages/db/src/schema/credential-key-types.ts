@@ -1,10 +1,10 @@
 import { pgTable, varchar, timestamp, uniqueIndex, index } from 'drizzle-orm/pg-core'
-import { credentialServices } from './credential-services'
+import { services } from './services'
 import { credentialKeyTypePresets } from './credential-key-type-presets'
 
 export const credentialKeyTypes = pgTable('credential_key_types', {
   id: varchar('id', { length: 36 }).primaryKey(),
-  serviceId: varchar('service_id', { length: 36 }).notNull().references(() => credentialServices.id, { onDelete: 'cascade' }),
+  serviceId: varchar('service_id', { length: 36 }).notNull().references(() => services.id, { onDelete: 'cascade' }),
   presetId: varchar('preset_id', { length: 36 }).references(() => credentialKeyTypePresets.id),
   name: varchar('name', { length: 100 }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

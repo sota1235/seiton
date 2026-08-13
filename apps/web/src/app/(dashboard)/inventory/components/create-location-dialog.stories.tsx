@@ -8,7 +8,8 @@ const mockLocationServices = [
     id: 'lsvc-1',
     name: 'GitHub',
     isPreset: true,
-    types: [
+    keyTypes: [],
+    locationTypes: [
       { id: 'ltype-1', name: 'Repository Secret' },
       { id: 'ltype-2', name: 'Organization Secret' },
     ],
@@ -17,7 +18,8 @@ const mockLocationServices = [
     id: 'lsvc-2',
     name: '社内 Vault',
     isPreset: false,
-    types: [{ id: 'ltype-3', name: 'KV エントリ' }],
+    keyTypes: [],
+    locationTypes: [{ id: 'ltype-3', name: 'KV エントリ' }],
   },
 ]
 
@@ -35,7 +37,7 @@ const meta = {
     const originalFetch = globalThis.fetch
     globalThis.fetch = async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString()
-      if (url.includes('/api/location-options')) {
+      if (url.includes('/api/settings/services')) {
         return new Response(JSON.stringify({ services: mockLocationServices }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },

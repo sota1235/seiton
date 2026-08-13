@@ -24,8 +24,8 @@ vi.mock('../index', () => ({
   },
 }))
 
-vi.mock('./credential-config-service', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./credential-config-service')>()
+vi.mock('./service-config-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./service-config-service')>()
   return {
     ...actual,
     validateServiceKeyTypeBelongsToOrg: mocks.validateServiceKeyTypeBelongsToOrg,
@@ -43,7 +43,7 @@ vi.mock('./tenant-validation', () => ({
 }))
 
 import { performEnrichment, EnrichmentError } from './enrichment-service'
-import { CredentialConfigError } from './credential-config-service'
+import { ServiceConfigError } from './service-config-service'
 
 const baseParams = {
   locationId: 'loc-1',
@@ -238,13 +238,13 @@ describe('performEnrichment', () => {
 
   it('serviceId/keyTypeId が組織に属さない場合 TENANT_MISMATCH エラーを投げる', async () => {
     mocks.validateServiceKeyTypeBelongsToOrg.mockRejectedValue(
-      new CredentialConfigError(
+      new ServiceConfigError(
         'Service not found or does not belong to this organization',
         'TENANT_MISMATCH',
       ),
     )
 
-    await expect(performEnrichment(baseParams)).rejects.toThrow(CredentialConfigError)
+    await expect(performEnrichment(baseParams)).rejects.toThrow(ServiceConfigError)
 
     expect(mocks.validateServiceKeyTypeBelongsToOrg).toHaveBeenCalledWith(
       'org-1',

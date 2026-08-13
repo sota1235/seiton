@@ -7,22 +7,8 @@ import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceDetailDialog } from './service-detail-dialog'
 import { AddServiceDialog } from './add-service-dialog'
 
-/**
- * Credential / Location のサービス設定画面を共通化する設定。
- * API のパスと表示ラベルのみが異なる。
- */
-export type ServiceSettingsConfig = {
-  /** プリセット一覧 API のパス */
-  presetsPath: string
-  /** サービス系 API のベースパス */
-  apiBase: string
-  /** タイプ系サブリソースのパスセグメント（key-types / types） */
-  typesSegment: string
-  /** タイプの表示ラベル（キータイプ / タイプ） */
-  typeLabel: string
-  /** 使用中チェックの対象ラベル（Credential / Location） */
-  usedByLabel: string
-}
+const PRESETS_PATH = '/api/settings/service-presets'
+const API_BASE = '/api/settings/services'
 
 type TypeInfo = {
   id: string
@@ -35,7 +21,8 @@ export type ServiceSettingsService = {
   iconUrl: string | null
   isPreset: boolean
   isActive: boolean
-  types: (TypeInfo & { isPreset: boolean })[]
+  keyTypes: (TypeInfo & { isPreset: boolean })[]
+  locationTypes: (TypeInfo & { isPreset: boolean })[]
 }
 
 type PresetItem = {
@@ -44,15 +31,15 @@ type PresetItem = {
   iconUrl: string | null
   integrationType: string | null
   isActivated: boolean
-  types: TypeInfo[]
+  keyTypes: TypeInfo[]
+  locationTypes: TypeInfo[]
 }
 
-// credential 側は keyTypes、location 側は types でレスポンスするため吸収する
-function normalizeTypes<T>(item: { keyTypes?: T[]; types?: T[] }): T[] {
-  return item.keyTypes ?? item.types ?? []
+function typeCountLabel(item: { keyTypes: TypeInfo[]; locationTypes: TypeInfo[] }): string {
+  return `キータイプ: ${item.keyTypes.length}件・ロケーションタイプ: ${item.locationTypes.length}件`
 }
 
-export function ServiceSettingsView({ config }: { config: ServiceSettingsConfig }) {
+export function ServiceSettingsView() {
   const { can } = usePermission()
   const canManage = can('settings', 'create')
 
@@ -67,25 +54,20 @@ export function ServiceSettingsView({ config }: { config: ServiceSettingsConfig 
   const fetchData = useCallback(async () => {
     try {
       const [presetsRes, servicesRes] = await Promise.all([
-        fetch(config.presetsPath),
-        fetch(config.apiBase),
+        fetch(PRESETS_PATH),
+        fetch(API_BASE),
       ])
       if (presetsRes.ok) {
         const data = await presetsRes.json()
         setPresets(
-          (data.presets as (Omit<PresetItem, 'types'> & { keyTypes?: TypeInfo[]; types?: TypeInfo[] })[]).map(
-            (p) => ({ ...p, iconUrl: p.iconUrl ?? null, types: normalizeTypes(p) }),
-          ),
+          (data.presets as PresetItem[]).map((p) => ({ ...p, iconUrl: p.iconUrl ?? null })),
         )
       }
       if (servicesRes.ok) {
         const data = await servicesRes.json()
-        const normalized = (
-          data.services as (Omit<ServiceSettingsService, 'types'> & {
-            keyTypes?: (TypeInfo & { isPreset: boolean })[]
-            types?: (TypeInfo & { isPreset: boolean })[]
-          })[]
-        ).map((s) => ({ ...s, iconUrl: s.iconUrl ?? null, types: normalizeTypes(s) }))
+        const normalized = (data.services as ServiceSettingsService[]).map(
+          (s) => ({ ...s, iconUrl: s.iconUrl ?? null }),
+        )
         setServices(normalized)
         // 詳細ダイアログが開いている場合、最新データで更新
         setDetailService((prev) => {
@@ -99,7 +81,7 @@ export function ServiceSettingsView({ config }: { config: ServiceSettingsConfig 
     } finally {
       setLoading(false)
     }
-  }, [config.presetsPath, config.apiBase])
+  }, [])
 
   useEffect(() => {
     fetchData()
@@ -108,7 +90,7 @@ export function ServiceSettingsView({ config }: { config: ServiceSettingsConfig 
   async function handleActivate(presetId: string) {
     setActivating(presetId)
     try {
-      const res = await fetch(`${config.apiBase}/activate-preset`, {
+      const res = await fetch(`${API_BASE}/activate-preset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ presetId }),
@@ -156,7 +138,7 @@ export function ServiceSettingsView({ config }: { config: ServiceSettingsConfig 
                     <ServiceIcon serviceName={preset.name} />
                     <span className="text-sm font-medium text-gray-900">{preset.name}</span>
                     <span className="text-xs text-gray-400 ml-1">
-                      {config.typeLabel}: {preset.types.length}件
+                      {typeCountLabel(preset)}
                     </span>
                   </div>
                 </div>
@@ -218,7 +200,7 @@ export function ServiceSettingsView({ config }: { config: ServiceSettingsConfig 
                   <ServiceIcon serviceName={svc.name} />
                   <span className="text-sm font-medium text-gray-900">{svc.name}</span>
                   <span className="text-xs text-gray-400 ml-1">
-                    {config.typeLabel}: {svc.types.length}件
+                    {typeCountLabel(svc)}
                   </span>
                 </div>
                 <button
@@ -236,7 +218,6 @@ export function ServiceSettingsView({ config }: { config: ServiceSettingsConfig 
 
       <ServiceDetailDialog
         service={detailService}
-        config={config}
         onClose={() => setDetailService(null)}
         onUpdated={fetchData}
         canManage={canManage}
@@ -244,7 +225,6 @@ export function ServiceSettingsView({ config }: { config: ServiceSettingsConfig 
 
       <AddServiceDialog
         open={showAddDialog}
-        apiBase={config.apiBase}
         onClose={() => setShowAddDialog(false)}
         onCreated={fetchData}
       />

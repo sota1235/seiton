@@ -33,8 +33,8 @@ function StatefulWrapper(props: { canCreate: boolean; initialServiceId?: string;
           setTypeId(type)
         }}
         canCreate={props.canCreate}
-        createServicePath="/api/settings/location-services"
-        createTypePath={(svc) => `/api/settings/location-services/${svc}/types`}
+        createServicePath="/api/settings/services"
+        createTypePath={(svc) => `/api/settings/services/${svc}/location-types`}
         onOptionsReload={async () => {}}
         typeLabel="タイプ"
       />

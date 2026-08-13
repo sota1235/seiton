@@ -293,8 +293,8 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
               setTypeId(type)
             }}
             canCreate={can('settings', 'create')}
-            createServicePath="/api/settings/location-services"
-            createTypePath={(svc) => `/api/settings/location-services/${svc}/types`}
+            createServicePath="/api/settings/services"
+            createTypePath={(svc) => `/api/settings/services/${svc}/location-types`}
             onOptionsReload={reloadOptions}
             typeLabel="タイプ"
           />

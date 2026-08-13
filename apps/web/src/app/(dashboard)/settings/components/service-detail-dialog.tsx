@@ -2,21 +2,131 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, Loader2, Trash2, Plus } from 'lucide-react'
-import type { ServiceSettingsConfig, ServiceSettingsService } from './service-settings-view'
+import type { ServiceSettingsService } from './service-settings-view'
+
+const API_BASE = '/api/settings/services'
 
 type ServiceDetailDialogProps = {
   service: ServiceSettingsService | null
-  config: ServiceSettingsConfig
   onClose: () => void
   onUpdated: () => void
   canManage: boolean
 }
 
-export function ServiceDetailDialog({ service, config, onClose, onUpdated, canManage }: ServiceDetailDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
+type TypeSectionProps = {
+  label: string
+  types: { id: string; name: string; isPreset: boolean }[]
+  canManage: boolean
+  onAdd: (name: string) => Promise<void>
+  onDelete: (typeId: string) => Promise<void>
+}
+
+/** キータイプ / ロケーションタイプ共通のタイプ管理セクション */
+function TypeSection({ label, types, canManage, onAdd, onDelete }: TypeSectionProps) {
   const [newTypeName, setNewTypeName] = useState('')
-  const [addingType, setAddingType] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [deletingType, setDeletingType] = useState<string | null>(null)
+
+  const presetTypes = types.filter((t) => t.isPreset)
+  const customTypes = types.filter((t) => !t.isPreset)
+
+  async function handleAdd() {
+    if (!newTypeName.trim()) return
+    setAdding(true)
+    try {
+      await onAdd(newTypeName.trim())
+      setNewTypeName('')
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  async function handleDelete(typeId: string) {
+    setDeletingType(typeId)
+    try {
+      await onDelete(typeId)
+    } finally {
+      setDeletingType(null)
+    }
+  }
+
+  return (
+    <div>
+      <h4 className="text-xs font-semibold text-gray-500 uppercase mb-2">{label}</h4>
+
+      {presetTypes.length > 0 && (
+        <div className="border rounded-md divide-y mb-3">
+          {presetTypes.map((t) => (
+            <div key={t.id} className="flex items-center justify-between px-3 py-2">
+              <span className="text-sm text-gray-700">{t.name}</span>
+              <span className="text-xs text-gray-400">プリセット</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {customTypes.length > 0 && (
+        <div className="border rounded-md divide-y mb-3">
+          {customTypes.map((t) => (
+            <div key={t.id} className="flex items-center justify-between px-3 py-2">
+              <span className="text-sm text-gray-700">{t.name}</span>
+              {canManage && (
+                <button
+                  onClick={() => handleDelete(t.id)}
+                  disabled={deletingType === t.id}
+                  className="text-gray-400 hover:text-red-600 disabled:opacity-50 transition-colors"
+                >
+                  {deletingType === t.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {presetTypes.length === 0 && customTypes.length === 0 && !canManage && (
+        <p className="text-sm text-gray-400 mb-3">{label}はまだ登録されていません。</p>
+      )}
+
+      {canManage && (
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={newTypeName}
+            onChange={(e) => setNewTypeName(e.target.value)}
+            placeholder={`${label}名を入力...`}
+            className="flex-1 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && newTypeName.trim()) {
+                e.preventDefault()
+                handleAdd()
+              }
+            }}
+          />
+          <button
+            onClick={handleAdd}
+            disabled={adding || !newTypeName.trim()}
+            className="flex items-center gap-1 text-sm px-3 py-1.5 rounded-md bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-50 transition-colors"
+          >
+            {adding ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Plus className="w-3.5 h-3.5" />
+            )}
+            追加
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: ServiceDetailDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const [deactivating, setDeactivating] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -47,53 +157,39 @@ export function ServiceDetailDialog({ service, config, onClose, onUpdated, canMa
   }, [handleCancel])
 
   function handleClose() {
-    setNewTypeName('')
     setError(null)
-    setAddingType(false)
-    setDeletingType(null)
     setDeactivating(false)
     setDeleting(false)
     onClose()
   }
 
-  async function handleAddType() {
-    if (!service || !newTypeName.trim()) return
-    setAddingType(true)
+  async function addType(segment: 'key-types' | 'location-types', name: string) {
+    if (!service) return
     setError(null)
-    try {
-      const res = await fetch(`${config.apiBase}/${service.id}/${config.typesSegment}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newTypeName.trim() }),
-      })
-      if (res.ok) {
-        setNewTypeName('')
-        await onUpdated()
-      } else {
-        const data = await res.json()
-        setError(data.error ?? '追加に失敗しました。')
-      }
-    } finally {
-      setAddingType(false)
+    const res = await fetch(`${API_BASE}/${service.id}/${segment}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    })
+    if (res.ok) {
+      await onUpdated()
+    } else {
+      const data = await res.json()
+      setError(data.error ?? '追加に失敗しました。')
     }
   }
 
-  async function handleDeleteType(typeId: string) {
+  async function deleteType(segment: 'key-types' | 'location-types', typeId: string) {
     if (!service) return
-    setDeletingType(typeId)
     setError(null)
-    try {
-      const res = await fetch(`${config.apiBase}/${service.id}/${config.typesSegment}/${typeId}`, {
-        method: 'DELETE',
-      })
-      if (res.ok) {
-        await onUpdated()
-      } else {
-        const data = await res.json()
-        setError(data.error ?? '削除に失敗しました。')
-      }
-    } finally {
-      setDeletingType(null)
+    const res = await fetch(`${API_BASE}/${service.id}/${segment}/${typeId}`, {
+      method: 'DELETE',
+    })
+    if (res.ok) {
+      await onUpdated()
+    } else {
+      const data = await res.json()
+      setError(data.error ?? '削除に失敗しました。')
     }
   }
 
@@ -102,7 +198,7 @@ export function ServiceDetailDialog({ service, config, onClose, onUpdated, canMa
     setDeactivating(true)
     setError(null)
     try {
-      const res = await fetch(`${config.apiBase}/deactivate-preset`, {
+      const res = await fetch(`${API_BASE}/deactivate-preset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ serviceId: service.id }),
@@ -124,7 +220,7 @@ export function ServiceDetailDialog({ service, config, onClose, onUpdated, canMa
     setDeleting(true)
     setError(null)
     try {
-      const res = await fetch(`${config.apiBase}/${service.id}`, {
+      const res = await fetch(`${API_BASE}/${service.id}`, {
         method: 'DELETE',
       })
       if (res.ok) {
@@ -143,9 +239,6 @@ export function ServiceDetailDialog({ service, config, onClose, onUpdated, canMa
     return <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg" />
   }
 
-  const presetTypes = service.types.filter((t) => t.isPreset)
-  const customTypes = service.types.filter((t) => !t.isPreset)
-
   return (
     <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
       <div className="flex items-center justify-between px-5 py-4 border-b">
@@ -158,85 +251,28 @@ export function ServiceDetailDialog({ service, config, onClose, onUpdated, canMa
         </button>
       </div>
 
-      <div className="p-5 space-y-5">
+      <div className="p-5 space-y-6">
         {error && (
           <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
             {error}
           </div>
         )}
 
-        {/* Preset types */}
-        {presetTypes.length > 0 && (
-          <div>
-            <h4 className="text-xs font-semibold text-gray-500 uppercase mb-2">
-              プリセット{config.typeLabel}（編集・削除不可）
-            </h4>
-            <div className="border rounded-md divide-y">
-              {presetTypes.map((t) => (
-                <div key={t.id} className="px-3 py-2 text-sm text-gray-700">
-                  {t.name}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        <TypeSection
+          label="キータイプ"
+          types={service.keyTypes}
+          canManage={canManage}
+          onAdd={(name) => addType('key-types', name)}
+          onDelete={(typeId) => deleteType('key-types', typeId)}
+        />
 
-        {/* Custom types */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <h4 className="text-xs font-semibold text-gray-500 uppercase">カスタム{config.typeLabel}</h4>
-          </div>
-          {customTypes.length > 0 && (
-            <div className="border rounded-md divide-y mb-3">
-              {customTypes.map((t) => (
-                <div key={t.id} className="flex items-center justify-between px-3 py-2">
-                  <span className="text-sm text-gray-700">{t.name}</span>
-                  {canManage && (
-                    <button
-                      onClick={() => handleDeleteType(t.id)}
-                      disabled={deletingType === t.id}
-                      className="text-gray-400 hover:text-red-600 disabled:opacity-50 transition-colors"
-                    >
-                      {deletingType === t.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Trash2 className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {canManage && (
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={newTypeName}
-                onChange={(e) => setNewTypeName(e.target.value)}
-                placeholder={`${config.typeLabel}名を入力...`}
-                className="flex-1 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newTypeName.trim()) {
-                    handleAddType()
-                  }
-                }}
-              />
-              <button
-                onClick={handleAddType}
-                disabled={addingType || !newTypeName.trim()}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded-md bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-50 transition-colors"
-              >
-                {addingType ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Plus className="w-3.5 h-3.5" />
-                )}
-                追加
-              </button>
-            </div>
-          )}
-        </div>
+        <TypeSection
+          label="ロケーションタイプ"
+          types={service.locationTypes}
+          canManage={canManage}
+          onAdd={(name) => addType('location-types', name)}
+          onDelete={(typeId) => deleteType('location-types', typeId)}
+        />
 
         {/* Danger zone */}
         {canManage && (
@@ -273,7 +309,7 @@ export function ServiceDetailDialog({ service, config, onClose, onUpdated, canMa
               </button>
             )}
             <p className="text-xs text-gray-400 mt-1.5 text-center">
-              使用中の {config.usedByLabel} がある場合は{service.isPreset ? '無効化' : '削除'}できません
+              使用中の Credential / Location がある場合は{service.isPreset ? '無効化' : '削除'}できません
             </p>
           </div>
         )}

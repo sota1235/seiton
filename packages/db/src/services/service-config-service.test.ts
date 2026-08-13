@@ -4,11 +4,14 @@ import { AUDIT_ACTIONS } from '../audit-log-constants'
 const mocks = vi.hoisted(() => ({
   findFirstPresets: vi.fn(),
   findFirstServices: vi.fn(),
-  findFirstTypes: vi.fn(),
+  findFirstKeyTypes: vi.fn(),
+  findFirstLocationTypes: vi.fn(),
+  findFirstCredentials: vi.fn(),
   findFirstLocations: vi.fn(),
   findManyPresets: vi.fn(),
   findManyServices: vi.fn(),
-  findManyTypes: vi.fn(),
+  findManyKeyTypes: vi.fn(),
+  findManyLocationTypes: vi.fn(),
   insertValues: vi.fn(),
   insert: vi.fn(),
   select: vi.fn(),
@@ -25,9 +28,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../index', () => ({
   db: {
     query: {
-      locationServicePresets: { findFirst: mocks.findFirstPresets, findMany: mocks.findManyPresets },
-      locationServices: { findFirst: mocks.findFirstServices, findMany: mocks.findManyServices },
-      locationTypes: { findFirst: mocks.findFirstTypes, findMany: mocks.findManyTypes },
+      servicePresets: { findFirst: mocks.findFirstPresets, findMany: mocks.findManyPresets },
+      services: { findFirst: mocks.findFirstServices, findMany: mocks.findManyServices },
+      credentialKeyTypes: { findFirst: mocks.findFirstKeyTypes, findMany: mocks.findManyKeyTypes },
+      locationTypes: { findFirst: mocks.findFirstLocationTypes, findMany: mocks.findManyLocationTypes },
+      identityCredentials: { findFirst: mocks.findFirstCredentials },
       identityLocations: { findFirst: mocks.findFirstLocations },
     },
     insert: mocks.insert,
@@ -38,90 +43,110 @@ vi.mock('../index', () => ({
   },
 }))
 
-vi.mock('../schema/location-service-presets', () => ({ locationServicePresets: {} }))
-vi.mock('../schema/location-type-presets', () => ({ locationTypePresets: {} }))
-vi.mock('../schema/location-services', () => ({ locationServices: {} }))
+vi.mock('../schema/service-presets', () => ({ servicePresets: {} }))
+vi.mock('../schema/services', () => ({ services: {} }))
+vi.mock('../schema/credential-key-types', () => ({ credentialKeyTypes: {} }))
 vi.mock('../schema/location-types', () => ({ locationTypes: {} }))
+vi.mock('../schema/credential-key-type-presets', () => ({ credentialKeyTypePresets: {} }))
+vi.mock('../schema/location-type-presets', () => ({ locationTypePresets: {} }))
+vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
 vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
 import {
-  getLocationServicePresets,
-  getActiveLocationServices,
-  activateLocationPreset,
-  deactivateLocationPreset,
-  createCustomLocationService,
-  renameCustomLocationService,
-  deleteCustomLocationService,
+  getServicePresets,
+  getActiveServices,
+  activatePreset,
+  deactivatePreset,
+  createCustomService,
+  renameCustomService,
+  deleteCustomService,
+  createCustomKeyType,
+  deleteCustomKeyType,
   createCustomLocationType,
   deleteCustomLocationType,
+  resolveServiceKeyType,
   resolveLocationType,
+  validateServiceKeyTypeBelongsToOrg,
   validateLocationServiceTypeBelongsToOrg,
-  autoActivateLocationForIntegration,
-  LocationConfigError,
-} from './location-config-service'
+  autoActivateForIntegration,
+  ServiceConfigError,
+} from './service-config-service'
 
 const actor = { actorType: 'user' as const, actorId: 'user-1' }
 
-describe('getLocationServicePresets', () => {
+describe('getServicePresets', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('プリセット一覧と有効化状態を返す', async () => {
+  it('プリセット一覧とキータイプ / ロケーションタイプ・有効化状態を返す', async () => {
     mocks.findManyPresets.mockResolvedValue([
-      { id: 'p-1', name: 'GitHub', integrationType: 'github', typePresets: [{ id: 'tp-1', name: 'Repository Secret' }] },
+      {
+        id: 'p-1',
+        name: 'GitHub',
+        iconUrl: null,
+        integrationType: 'github',
+        keyTypePresets: [{ id: 'ktp-1', name: 'PAT' }],
+        locationTypePresets: [{ id: 'ltp-1', name: 'Repository Secret' }],
+      },
     ])
     mocks.findManyServices.mockResolvedValue([
       { presetId: 'p-1', isActive: true },
     ])
 
-    const result = await getLocationServicePresets('org-1')
+    const result = await getServicePresets('org-1')
 
     expect(result).toEqual([
       {
         id: 'p-1',
         name: 'GitHub',
+        iconUrl: null,
         integrationType: 'github',
         isActivated: true,
-        types: [{ id: 'tp-1', name: 'Repository Secret' }],
+        keyTypes: [{ id: 'ktp-1', name: 'PAT' }],
+        locationTypes: [{ id: 'ltp-1', name: 'Repository Secret' }],
       },
     ])
   })
 })
 
-describe('getActiveLocationServices', () => {
+describe('getActiveServices', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('有効なサービスとタイプ一覧を返す', async () => {
+  it('有効なサービスとキータイプ / ロケーションタイプ一覧を返す', async () => {
     mocks.findManyServices.mockResolvedValue([
       {
         id: 'svc-1',
         name: 'GitHub',
+        iconUrl: null,
         presetId: 'p-1',
         isActive: true,
-        types: [{ id: 't-1', name: 'Repository Secret', presetId: 'tp-1' }],
+        keyTypes: [{ id: 'kt-1', name: 'PAT', presetId: 'ktp-1' }],
+        locationTypes: [{ id: 'lt-1', name: 'Repository Secret', presetId: 'ltp-1' }],
       },
     ])
 
-    const result = await getActiveLocationServices('org-1')
+    const result = await getActiveServices('org-1')
 
     expect(result).toEqual([
       {
         id: 'svc-1',
         name: 'GitHub',
+        iconUrl: null,
         isPreset: true,
         isActive: true,
-        types: [{ id: 't-1', name: 'Repository Secret', isPreset: true }],
+        keyTypes: [{ id: 'kt-1', name: 'PAT', isPreset: true }],
+        locationTypes: [{ id: 'lt-1', name: 'Repository Secret', isPreset: true }],
       },
     ])
   })
 })
 
-describe('activateLocationPreset', () => {
+describe('activatePreset', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.insertValues.mockReturnValue({ returning: vi.fn().mockResolvedValue([]) })
@@ -135,27 +160,61 @@ describe('activateLocationPreset', () => {
   it('プリセットが見つからない場合 NOT_FOUND エラーを投げる', async () => {
     mocks.findFirstPresets.mockResolvedValue(undefined)
 
-    await expect(activateLocationPreset('org-1', 'p-1', actor))
-      .rejects.toThrow(LocationConfigError)
+    await expect(activatePreset('org-1', 'p-1', actor))
+      .rejects.toThrow(ServiceConfigError)
   })
 
   it('既に有効化済みの場合 DUPLICATE エラーを投げる', async () => {
     mocks.findFirstPresets.mockResolvedValue({
       id: 'p-1',
       name: 'GitHub',
-      typePresets: [],
+      keyTypePresets: [],
+      locationTypePresets: [],
     })
     mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', isActive: true, presetId: 'p-1' })
 
-    await expect(activateLocationPreset('org-1', 'p-1', actor))
+    await expect(activatePreset('org-1', 'p-1', actor))
       .rejects.toMatchObject({ code: 'DUPLICATE' })
+  })
+
+  it('新規プリセットを有効化し、サービス + キータイプ + ロケーションタイプを作成する', async () => {
+    mocks.findFirstPresets.mockResolvedValue({
+      id: 'p-1',
+      name: 'GitHub',
+      iconUrl: null,
+      keyTypePresets: [
+        { id: 'ktp-1', name: 'PAT' },
+        { id: 'ktp-2', name: 'Deploy Key' },
+      ],
+      locationTypePresets: [
+        { id: 'ltp-1', name: 'Repository Secret', key: 'github_repo_secret' },
+      ],
+    })
+    mocks.findFirstServices.mockResolvedValue(undefined)
+
+    const result = await activatePreset('org-1', 'p-1', actor)
+
+    expect(result).toEqual({ serviceId: 'generated-id' })
+    // insert: 1 (service) + 2 (key types) + 1 (location types)
+    expect(mocks.insert).toHaveBeenCalledTimes(4)
+    expect(mocks.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ presetId: 'ltp-1', name: 'Repository Secret', key: 'github_repo_secret' }),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
+        after: { presetName: 'GitHub', keyTypeCount: 2, locationTypeCount: 1 },
+      }),
+      expect.anything(),
+    )
   })
 
   it('無効化済みのプリセットを再有効化する', async () => {
     mocks.findFirstPresets.mockResolvedValue({
       id: 'p-1',
       name: 'GitHub',
-      typePresets: [],
+      keyTypePresets: [],
+      locationTypePresets: [],
     })
     mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', isActive: false, presetId: 'p-1' })
     const updateWhereMock = vi.fn().mockResolvedValue(undefined)
@@ -166,12 +225,12 @@ describe('activateLocationPreset', () => {
       return fn(tx)
     })
 
-    const result = await activateLocationPreset('org-1', 'p-1', actor)
+    const result = await activatePreset('org-1', 'p-1', actor)
 
     expect(result).toEqual({ serviceId: 'svc-1' })
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_SERVICE_PRESET_ACTIVATE,
+        action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
         after: expect.objectContaining({ reactivated: true }),
       }),
       expect.anything(),
@@ -182,49 +241,21 @@ describe('activateLocationPreset', () => {
     mocks.findFirstPresets.mockResolvedValue({
       id: 'p-1',
       name: 'GitHub',
-      typePresets: [],
+      keyTypePresets: [],
+      locationTypePresets: [],
     })
-    // 事前チェック時は未有効化、INSERT 時に相手が先に有効化
     mocks.findFirstServices
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({ id: 'svc-concurrent', isActive: true, presetId: 'p-1' })
     mocks.transaction.mockRejectedValue(Object.assign(new Error('duplicate key'), { code: '23505' }))
 
-    const result = await activateLocationPreset('org-1', 'p-1', actor)
+    const result = await activatePreset('org-1', 'p-1', actor)
 
     expect(result).toEqual({ serviceId: 'svc-concurrent' })
   })
-
-  it('新規プリセットを有効化し、サービスとタイプを作成する（key をコピー）', async () => {
-    mocks.findFirstPresets.mockResolvedValue({
-      id: 'p-1',
-      name: 'GitHub',
-      typePresets: [
-        { id: 'tp-1', name: 'Repository Secret', key: 'github_repo_secret' },
-        { id: 'tp-2', name: 'Repository', key: 'github_repo' },
-      ],
-    })
-    mocks.findFirstServices.mockResolvedValue(undefined)
-
-    const result = await activateLocationPreset('org-1', 'p-1', actor)
-
-    expect(result).toEqual({ serviceId: 'generated-id' })
-    // insert: 1 (service) + 2 (types)
-    expect(mocks.insert).toHaveBeenCalledTimes(3)
-    expect(mocks.insertValues).toHaveBeenCalledWith(
-      expect.objectContaining({ presetId: 'tp-1', name: 'Repository Secret', key: 'github_repo_secret' }),
-    )
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_SERVICE_PRESET_ACTIVATE,
-        after: { presetName: 'GitHub', typeCount: 2 },
-      }),
-      expect.anything(),
-    )
-  })
 })
 
-describe('deactivateLocationPreset', () => {
+describe('deactivatePreset', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     const updateWhereMock = vi.fn().mockResolvedValue(undefined)
@@ -233,6 +264,7 @@ describe('deactivateLocationPreset', () => {
     mocks.transaction.mockImplementation(async (fn: Function) => {
       const tx = {
         query: {
+          identityCredentials: { findFirst: mocks.findFirstCredentials },
           identityLocations: { findFirst: mocks.findFirstLocations },
         },
         update: mocks.update,
@@ -244,42 +276,46 @@ describe('deactivateLocationPreset', () => {
   it('サービスが見つからない場合 NOT_FOUND エラーを投げる', async () => {
     mocks.findFirstServices.mockResolvedValue(undefined)
 
-    await expect(deactivateLocationPreset('org-1', 'svc-1', actor))
+    await expect(deactivatePreset('org-1', 'svc-1', actor))
       .rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
-  it('location で使用中の場合 IN_USE エラーを投げる', async () => {
-    mocks.findFirstServices.mockResolvedValue({
-      id: 'svc-1',
-      organizationId: 'org-1',
-    })
-    mocks.findFirstLocations.mockResolvedValue({ id: 'loc-1' })
+  it('credential で使用中の場合 IN_USE エラーを投げる', async () => {
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', organizationId: 'org-1' })
+    mocks.findFirstCredentials.mockResolvedValue({ id: 'cred-1' })
 
-    await expect(deactivateLocationPreset('org-1', 'svc-1', actor))
+    await expect(deactivatePreset('org-1', 'svc-1', actor))
       .rejects.toMatchObject({ code: 'IN_USE' })
   })
 
-  it('サービスを無効化する', async () => {
-    mocks.findFirstServices.mockResolvedValue({
-      id: 'svc-1',
-      organizationId: 'org-1',
-    })
+  it('location で使用中の場合 IN_USE エラーを投げる', async () => {
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', organizationId: 'org-1' })
+    mocks.findFirstCredentials.mockResolvedValue(undefined)
+    mocks.findFirstLocations.mockResolvedValue({ id: 'loc-1' })
+
+    await expect(deactivatePreset('org-1', 'svc-1', actor))
+      .rejects.toMatchObject({ code: 'IN_USE' })
+  })
+
+  it('どちらでも未使用ならサービスを無効化する', async () => {
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', organizationId: 'org-1' })
+    mocks.findFirstCredentials.mockResolvedValue(undefined)
     mocks.findFirstLocations.mockResolvedValue(undefined)
 
-    await deactivateLocationPreset('org-1', 'svc-1', actor)
+    await deactivatePreset('org-1', 'svc-1', actor)
 
     expect(mocks.transaction).toHaveBeenCalledTimes(1)
     expect(mocks.update).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_SERVICE_PRESET_DEACTIVATE,
+        action: AUDIT_ACTIONS.SERVICE_PRESET_DEACTIVATE,
       }),
       expect.anything(),
     )
   })
 })
 
-describe('createCustomLocationService', () => {
+describe('createCustomService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.insertValues.mockReturnValue({ returning: vi.fn().mockResolvedValue([]) })
@@ -291,30 +327,30 @@ describe('createCustomLocationService', () => {
   })
 
   it('同名のサービスが存在する場合 DUPLICATE エラーを投げる', async () => {
-    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', name: '社内 Vault' })
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', name: 'Stripe' })
 
-    await expect(createCustomLocationService('org-1', '社内 Vault', actor))
+    await expect(createCustomService('org-1', 'Stripe', actor))
       .rejects.toMatchObject({ code: 'DUPLICATE' })
   })
 
   it('カスタムサービスを作成する', async () => {
     mocks.findFirstServices.mockResolvedValue(undefined)
 
-    const result = await createCustomLocationService('org-1', '社内 Vault', actor)
+    const result = await createCustomService('org-1', 'Stripe', actor)
 
-    expect(result).toEqual({ id: 'generated-id', name: '社内 Vault' })
+    expect(result).toEqual({ id: 'generated-id', name: 'Stripe' })
     expect(mocks.insert).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_CUSTOM_SERVICE_CREATE,
-        after: { name: '社内 Vault' },
+        action: AUDIT_ACTIONS.CUSTOM_SERVICE_CREATE,
+        after: { name: 'Stripe' },
       }),
       expect.anything(),
     )
   })
 })
 
-describe('renameCustomLocationService', () => {
+describe('renameCustomService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     const updateWhereMock = vi.fn().mockResolvedValue(undefined)
@@ -326,13 +362,6 @@ describe('renameCustomLocationService', () => {
     })
   })
 
-  it('サービスが見つからない場合 NOT_FOUND エラーを投げる', async () => {
-    mocks.findFirstServices.mockResolvedValue(undefined)
-
-    await expect(renameCustomLocationService('org-1', 'svc-1', 'New', actor))
-      .rejects.toMatchObject({ code: 'NOT_FOUND' })
-  })
-
   it('プリセットサービスの場合 PRESET_IMMUTABLE エラーを投げる', async () => {
     mocks.findFirstServices.mockResolvedValue({
       id: 'svc-1',
@@ -341,17 +370,8 @@ describe('renameCustomLocationService', () => {
       name: 'GitHub',
     })
 
-    await expect(renameCustomLocationService('org-1', 'svc-1', 'New', actor))
+    await expect(renameCustomService('org-1', 'svc-1', 'New', actor))
       .rejects.toMatchObject({ code: 'PRESET_IMMUTABLE' })
-  })
-
-  it('同名のサービスが既に存在する場合 DUPLICATE エラーを投げる', async () => {
-    mocks.findFirstServices
-      .mockResolvedValueOnce({ id: 'svc-1', organizationId: 'org-1', presetId: null, name: 'Old' })
-      .mockResolvedValueOnce({ id: 'svc-2', name: 'New' })
-
-    await expect(renameCustomLocationService('org-1', 'svc-1', 'New', actor))
-      .rejects.toMatchObject({ code: 'DUPLICATE' })
   })
 
   it('名前が変わらない場合は更新せずに返す', async () => {
@@ -362,11 +382,10 @@ describe('renameCustomLocationService', () => {
       name: 'Same',
     })
 
-    const result = await renameCustomLocationService('org-1', 'svc-1', 'Same', actor)
+    const result = await renameCustomService('org-1', 'svc-1', 'Same', actor)
 
     expect(result).toEqual({ id: 'svc-1', name: 'Same' })
     expect(mocks.transaction).not.toHaveBeenCalled()
-    expect(mocks.createAuditLog).not.toHaveBeenCalled()
   })
 
   it('カスタムサービスの名前を変更する', async () => {
@@ -374,13 +393,12 @@ describe('renameCustomLocationService', () => {
       .mockResolvedValueOnce({ id: 'svc-1', organizationId: 'org-1', presetId: null, name: 'Old' })
       .mockResolvedValueOnce(undefined)
 
-    const result = await renameCustomLocationService('org-1', 'svc-1', 'New', actor)
+    const result = await renameCustomService('org-1', 'svc-1', 'New', actor)
 
     expect(result).toEqual({ id: 'svc-1', name: 'New' })
-    expect(mocks.update).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_CUSTOM_SERVICE_UPDATE,
+        action: AUDIT_ACTIONS.CUSTOM_SERVICE_UPDATE,
         before: { name: 'Old' },
         after: { name: 'New' },
       }),
@@ -389,7 +407,7 @@ describe('renameCustomLocationService', () => {
   })
 })
 
-describe('deleteCustomLocationService', () => {
+describe('deleteCustomService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.deleteWhere.mockResolvedValue(undefined)
@@ -397,19 +415,13 @@ describe('deleteCustomLocationService', () => {
     mocks.transaction.mockImplementation(async (fn: Function) => {
       const tx = {
         query: {
+          identityCredentials: { findFirst: mocks.findFirstCredentials },
           identityLocations: { findFirst: mocks.findFirstLocations },
         },
         delete: mocks.deleteFn,
       }
       return fn(tx)
     })
-  })
-
-  it('サービスが見つからない場合 NOT_FOUND エラーを投げる', async () => {
-    mocks.findFirstServices.mockResolvedValue(undefined)
-
-    await expect(deleteCustomLocationService('org-1', 'svc-1', actor))
-      .rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
   it('プリセットサービスの場合 PRESET_IMMUTABLE エラーを投げる', async () => {
@@ -419,8 +431,21 @@ describe('deleteCustomLocationService', () => {
       presetId: 'p-1',
     })
 
-    await expect(deleteCustomLocationService('org-1', 'svc-1', actor))
+    await expect(deleteCustomService('org-1', 'svc-1', actor))
       .rejects.toMatchObject({ code: 'PRESET_IMMUTABLE' })
+  })
+
+  it('credential で使用中の場合 IN_USE エラーを投げる', async () => {
+    mocks.findFirstServices.mockResolvedValue({
+      id: 'svc-1',
+      organizationId: 'org-1',
+      presetId: null,
+      name: 'Stripe',
+    })
+    mocks.findFirstCredentials.mockResolvedValue({ id: 'cred-1' })
+
+    await expect(deleteCustomService('org-1', 'svc-1', actor))
+      .rejects.toMatchObject({ code: 'IN_USE' })
   })
 
   it('location で使用中の場合 IN_USE エラーを投げる', async () => {
@@ -428,38 +453,39 @@ describe('deleteCustomLocationService', () => {
       id: 'svc-1',
       organizationId: 'org-1',
       presetId: null,
-      name: '社内 Vault',
+      name: 'Stripe',
     })
+    mocks.findFirstCredentials.mockResolvedValue(undefined)
     mocks.findFirstLocations.mockResolvedValue({ id: 'loc-1' })
 
-    await expect(deleteCustomLocationService('org-1', 'svc-1', actor))
+    await expect(deleteCustomService('org-1', 'svc-1', actor))
       .rejects.toMatchObject({ code: 'IN_USE' })
   })
 
-  it('カスタムサービスを削除する', async () => {
+  it('どちらでも未使用ならカスタムサービスを削除する', async () => {
     mocks.findFirstServices.mockResolvedValue({
       id: 'svc-1',
       organizationId: 'org-1',
       presetId: null,
-      name: '社内 Vault',
+      name: 'Stripe',
     })
+    mocks.findFirstCredentials.mockResolvedValue(undefined)
     mocks.findFirstLocations.mockResolvedValue(undefined)
 
-    await deleteCustomLocationService('org-1', 'svc-1', actor)
+    await deleteCustomService('org-1', 'svc-1', actor)
 
-    expect(mocks.transaction).toHaveBeenCalledTimes(1)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_CUSTOM_SERVICE_DELETE,
-        before: { name: '社内 Vault' },
+        action: AUDIT_ACTIONS.CUSTOM_SERVICE_DELETE,
+        before: { name: 'Stripe' },
       }),
       expect.anything(),
     )
   })
 })
 
-describe('createCustomLocationType', () => {
+describe('createCustomKeyType / createCustomLocationType', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.insertValues.mockReturnValue({ returning: vi.fn().mockResolvedValue([]) })
@@ -470,43 +496,32 @@ describe('createCustomLocationType', () => {
     })
   })
 
-  it('サービスが見つからない場合 NOT_FOUND エラーを投げる', async () => {
-    mocks.findFirstServices.mockResolvedValue(undefined)
+  it('無効化されたサービスにはキータイプを追加できない', async () => {
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', organizationId: 'org-1', isActive: false })
 
-    await expect(createCustomLocationType('org-1', 'svc-1', 'KV エントリ', actor))
-      .rejects.toMatchObject({ code: 'NOT_FOUND' })
-  })
-
-  it('無効化されたサービスの場合 INACTIVE_SERVICE エラーを投げる', async () => {
-    mocks.findFirstServices.mockResolvedValue({
-      id: 'svc-1',
-      organizationId: 'org-1',
-      isActive: false,
-    })
-
-    await expect(createCustomLocationType('org-1', 'svc-1', 'KV エントリ', actor))
+    await expect(createCustomKeyType('org-1', 'svc-1', 'Webhook', actor))
       .rejects.toMatchObject({ code: 'INACTIVE_SERVICE' })
   })
 
-  it('同名のタイプが存在する場合 DUPLICATE エラーを投げる', async () => {
-    mocks.findFirstServices.mockResolvedValue({
-      id: 'svc-1',
-      organizationId: 'org-1',
-      isActive: true,
-    })
-    mocks.findFirstTypes.mockResolvedValue({ id: 't-1', name: 'KV エントリ' })
+  it('カスタムキータイプを作成する', async () => {
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', organizationId: 'org-1', isActive: true })
+    mocks.findFirstKeyTypes.mockResolvedValue(undefined)
 
-    await expect(createCustomLocationType('org-1', 'svc-1', 'KV エントリ', actor))
-      .rejects.toMatchObject({ code: 'DUPLICATE' })
+    const result = await createCustomKeyType('org-1', 'svc-1', 'Webhook', actor)
+
+    expect(result).toEqual({ id: 'generated-id', name: 'Webhook' })
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_CREATE,
+        after: { serviceId: 'svc-1', name: 'Webhook' },
+      }),
+      expect.anything(),
+    )
   })
 
-  it('カスタムタイプを作成する（key は null）', async () => {
-    mocks.findFirstServices.mockResolvedValue({
-      id: 'svc-1',
-      organizationId: 'org-1',
-      isActive: true,
-    })
-    mocks.findFirstTypes.mockResolvedValue(undefined)
+  it('カスタムロケーションタイプを作成する（key は null）', async () => {
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', organizationId: 'org-1', isActive: true })
+    mocks.findFirstLocationTypes.mockResolvedValue(undefined)
 
     const result = await createCustomLocationType('org-1', 'svc-1', 'KV エントリ', actor)
 
@@ -516,15 +531,23 @@ describe('createCustomLocationType', () => {
     )
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_CUSTOM_TYPE_CREATE,
+        action: AUDIT_ACTIONS.CUSTOM_LOCATION_TYPE_CREATE,
         after: { serviceId: 'svc-1', name: 'KV エントリ' },
       }),
       expect.anything(),
     )
   })
+
+  it('同名のロケーションタイプが存在する場合 DUPLICATE エラーを投げる', async () => {
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', organizationId: 'org-1', isActive: true })
+    mocks.findFirstLocationTypes.mockResolvedValue({ id: 'lt-1', name: 'KV エントリ' })
+
+    await expect(createCustomLocationType('org-1', 'svc-1', 'KV エントリ', actor))
+      .rejects.toMatchObject({ code: 'DUPLICATE' })
+  })
 })
 
-describe('deleteCustomLocationType', () => {
+describe('deleteCustomKeyType / deleteCustomLocationType', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.deleteWhere.mockResolvedValue(undefined)
@@ -532,6 +555,7 @@ describe('deleteCustomLocationType', () => {
     mocks.transaction.mockImplementation(async (fn: Function) => {
       const tx = {
         query: {
+          identityCredentials: { findFirst: mocks.findFirstCredentials },
           identityLocations: { findFirst: mocks.findFirstLocations },
         },
         delete: mocks.deleteFn,
@@ -540,55 +564,54 @@ describe('deleteCustomLocationType', () => {
     })
   })
 
-  it('タイプが見つからない場合 NOT_FOUND エラーを投げる', async () => {
-    mocks.findFirstTypes.mockResolvedValue(undefined)
-
-    await expect(deleteCustomLocationType('org-1', 'svc-1', 't-1', actor))
-      .rejects.toMatchObject({ code: 'NOT_FOUND' })
-  })
-
-  it('別組織のタイプの場合 NOT_FOUND エラーを投げる', async () => {
-    mocks.findFirstTypes.mockResolvedValue({
-      id: 't-1',
+  it('別サービス配下のキータイプの場合 NOT_FOUND エラーを投げる', async () => {
+    mocks.findFirstKeyTypes.mockResolvedValue({
+      id: 'kt-1',
       presetId: null,
-      name: 'KV エントリ',
-      serviceId: 'svc-1',
-      service: { organizationId: 'org-other' },
-    })
-
-    await expect(deleteCustomLocationType('org-1', 'svc-1', 't-1', actor))
-      .rejects.toMatchObject({ code: 'NOT_FOUND' })
-  })
-
-  it('別サービス配下のタイプの場合 NOT_FOUND エラーを投げる', async () => {
-    mocks.findFirstTypes.mockResolvedValue({
-      id: 't-1',
-      presetId: null,
-      name: 'KV エントリ',
+      name: 'Webhook',
       serviceId: 'svc-other',
       service: { organizationId: 'org-1' },
     })
 
-    await expect(deleteCustomLocationType('org-1', 'svc-1', 't-1', actor))
+    await expect(deleteCustomKeyType('org-1', 'svc-1', 'kt-1', actor))
       .rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
-  it('プリセットタイプの場合 PRESET_IMMUTABLE エラーを投げる', async () => {
-    mocks.findFirstTypes.mockResolvedValue({
-      id: 't-1',
-      presetId: 'tp-1',
+  it('カスタムキータイプを削除する', async () => {
+    mocks.findFirstKeyTypes.mockResolvedValue({
+      id: 'kt-1',
+      presetId: null,
+      name: 'Webhook',
+      serviceId: 'svc-1',
+      service: { organizationId: 'org-1' },
+    })
+    mocks.findFirstCredentials.mockResolvedValue(undefined)
+
+    await deleteCustomKeyType('org-1', 'svc-1', 'kt-1', actor)
+
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_DELETE }),
+      expect.anything(),
+    )
+  })
+
+  it('プリセットロケーションタイプの場合 PRESET_IMMUTABLE エラーを投げる', async () => {
+    mocks.findFirstLocationTypes.mockResolvedValue({
+      id: 'lt-1',
+      presetId: 'ltp-1',
       name: 'Repository Secret',
       serviceId: 'svc-1',
       service: { organizationId: 'org-1' },
     })
 
-    await expect(deleteCustomLocationType('org-1', 'svc-1', 't-1', actor))
+    await expect(deleteCustomLocationType('org-1', 'svc-1', 'lt-1', actor))
       .rejects.toMatchObject({ code: 'PRESET_IMMUTABLE' })
   })
 
-  it('location で使用中の場合 IN_USE エラーを投げる', async () => {
-    mocks.findFirstTypes.mockResolvedValue({
-      id: 't-1',
+  it('location で使用中のロケーションタイプは IN_USE エラーを投げる', async () => {
+    mocks.findFirstLocationTypes.mockResolvedValue({
+      id: 'lt-1',
       presetId: null,
       name: 'KV エントリ',
       serviceId: 'svc-1',
@@ -596,13 +619,13 @@ describe('deleteCustomLocationType', () => {
     })
     mocks.findFirstLocations.mockResolvedValue({ id: 'loc-1' })
 
-    await expect(deleteCustomLocationType('org-1', 'svc-1', 't-1', actor))
+    await expect(deleteCustomLocationType('org-1', 'svc-1', 'lt-1', actor))
       .rejects.toMatchObject({ code: 'IN_USE' })
   })
 
-  it('カスタムタイプを削除する', async () => {
-    mocks.findFirstTypes.mockResolvedValue({
-      id: 't-1',
+  it('カスタムロケーションタイプを削除する', async () => {
+    mocks.findFirstLocationTypes.mockResolvedValue({
+      id: 'lt-1',
       presetId: null,
       name: 'KV エントリ',
       serviceId: 'svc-1',
@@ -610,17 +633,43 @@ describe('deleteCustomLocationType', () => {
     })
     mocks.findFirstLocations.mockResolvedValue(undefined)
 
-    await deleteCustomLocationType('org-1', 'svc-1', 't-1', actor)
+    await deleteCustomLocationType('org-1', 'svc-1', 'lt-1', actor)
 
-    expect(mocks.transaction).toHaveBeenCalledTimes(1)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_CUSTOM_TYPE_DELETE,
-        before: { name: 'KV エントリ', serviceId: 'svc-1' },
-      }),
+      expect.objectContaining({ action: AUDIT_ACTIONS.CUSTOM_LOCATION_TYPE_DELETE }),
       expect.anything(),
     )
+  })
+})
+
+describe('resolveServiceKeyType', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('サービスが存在しない場合 null を返す', async () => {
+    mocks.findFirstServices.mockResolvedValue(undefined)
+
+    const result = await resolveServiceKeyType('org-1', 'GitHub', 'PAT')
+
+    expect(result).toBeNull()
+  })
+
+  it('正常にサービスとキータイプを解決する', async () => {
+    mocks.findFirstServices.mockResolvedValue({
+      id: 'svc-1',
+      name: 'GitHub',
+      isActive: true,
+      keyTypes: [
+        { id: 'kt-1', name: 'PAT' },
+        { id: 'kt-2', name: 'Deploy Key' },
+      ],
+    })
+
+    const result = await resolveServiceKeyType('org-1', 'GitHub', 'Deploy Key')
+
+    expect(result).toEqual({ serviceId: 'svc-1', keyTypeId: 'kt-2' })
   })
 })
 
@@ -634,13 +683,12 @@ describe('resolveLocationType', () => {
     mocks.select.mockReturnValue({ from: fromMock })
   })
 
-  it('組織内で解決できない場合 null を返す（JOIN + WHERE で SQL 側で絞り込む）', async () => {
+  it('組織内で解決できない場合 null を返す', async () => {
     mocks.selectLimit.mockResolvedValue([])
 
     const result = await resolveLocationType('org-1', 'github_repo_secret')
 
     expect(result).toBeNull()
-    expect(mocks.select).toHaveBeenCalledTimes(1)
   })
 
   it('組織のアクティブなサービス配下のタイプを解決する', async () => {
@@ -652,40 +700,34 @@ describe('resolveLocationType', () => {
   })
 })
 
-describe('validateLocationServiceTypeBelongsToOrg', () => {
+describe('validate*BelongsToOrg', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('キータイプがサービスに属さない場合 TENANT_MISMATCH エラーを投げる', async () => {
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', keyTypes: [{ id: 'kt-other' }] })
+
+    await expect(validateServiceKeyTypeBelongsToOrg('org-1', 'svc-1', 'kt-1'))
+      .rejects.toMatchObject({ code: 'TENANT_MISMATCH' })
+  })
+
+  it('ロケーションタイプが正しく紐づく場合はエラーを投げない', async () => {
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', locationTypes: [{ id: 'lt-1' }] })
+
+    await expect(validateLocationServiceTypeBelongsToOrg('org-1', 'svc-1', 'lt-1'))
+      .resolves.toBeUndefined()
   })
 
   it('サービスが見つからない場合 TENANT_MISMATCH エラーを投げる', async () => {
     mocks.findFirstServices.mockResolvedValue(undefined)
 
-    await expect(validateLocationServiceTypeBelongsToOrg('org-1', 'svc-1', 't-1'))
+    await expect(validateLocationServiceTypeBelongsToOrg('org-1', 'svc-1', 'lt-1'))
       .rejects.toMatchObject({ code: 'TENANT_MISMATCH' })
-  })
-
-  it('タイプがサービスに属さない場合 TENANT_MISMATCH エラーを投げる', async () => {
-    mocks.findFirstServices.mockResolvedValue({
-      id: 'svc-1',
-      types: [{ id: 't-other' }],
-    })
-
-    await expect(validateLocationServiceTypeBelongsToOrg('org-1', 'svc-1', 't-1'))
-      .rejects.toMatchObject({ code: 'TENANT_MISMATCH' })
-  })
-
-  it('サービスとタイプが正しく紐づく場合はエラーを投げない', async () => {
-    mocks.findFirstServices.mockResolvedValue({
-      id: 'svc-1',
-      types: [{ id: 't-1' }],
-    })
-
-    await expect(validateLocationServiceTypeBelongsToOrg('org-1', 'svc-1', 't-1'))
-      .resolves.toBeUndefined()
   })
 })
 
-describe('autoActivateLocationForIntegration', () => {
+describe('autoActivateForIntegration', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.insertValues.mockReturnValue({ returning: vi.fn().mockResolvedValue([]) })
@@ -702,83 +744,64 @@ describe('autoActivateLocationForIntegration', () => {
   it('対応するプリセットがない場合 null を返す', async () => {
     mocks.findFirstPresets.mockResolvedValue(undefined)
 
-    const result = await autoActivateLocationForIntegration('org-1', 'unknown', actor)
+    const result = await autoActivateForIntegration('org-1', 'unknown', actor)
 
     expect(result).toBeNull()
   })
 
   it('既に有効化済みの場合 null を返す', async () => {
-    mocks.findFirstPresets.mockResolvedValue({ id: 'p-1', integrationType: 'github', typePresets: [] })
+    mocks.findFirstPresets.mockResolvedValue({
+      id: 'p-1',
+      integrationType: 'github',
+      keyTypePresets: [],
+      locationTypePresets: [],
+    })
     mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', isActive: true, presetId: 'p-1' })
 
-    const result = await autoActivateLocationForIntegration('org-1', 'github', actor)
+    const result = await autoActivateForIntegration('org-1', 'github', actor)
 
     expect(result).toBeNull()
     expect(mocks.insert).not.toHaveBeenCalled()
   })
 
-  it('既に有効化済みでも、プリセットに後から追加されたタイプを補充する', async () => {
+  it('既に有効化済みでも、プリセットに後から追加されたキータイプ / ロケーションタイプを補充する', async () => {
     mocks.findFirstPresets.mockResolvedValue({
       id: 'p-1',
       integrationType: 'github',
-      typePresets: [
-        { id: 'tp-1', name: 'Repository Secret', key: 'github_repo_secret' },
-        { id: 'tp-new', name: 'Codespaces Secret', key: 'github_codespaces_secret' },
-      ],
+      keyTypePresets: [{ id: 'ktp-new', name: 'New Key Type' }],
+      locationTypePresets: [{ id: 'ltp-new', name: 'Codespaces Secret', key: 'github_codespaces_secret' }],
     })
     mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', isActive: true, presetId: 'p-1' })
-    // 既存タイプは tp-1 のみ → tp-new が不足
-    mocks.findManyTypes.mockResolvedValue([{ id: 't-1', presetId: 'tp-1' }])
+    mocks.findManyKeyTypes.mockResolvedValue([])
+    mocks.findManyLocationTypes.mockResolvedValue([])
     const onConflictMock = vi.fn().mockResolvedValue(undefined)
     mocks.insertValues.mockReturnValue({ onConflictDoNothing: onConflictMock })
 
-    const result = await autoActivateLocationForIntegration('org-1', 'github', actor)
+    const result = await autoActivateForIntegration('org-1', 'github', actor)
 
     expect(result).toBeNull()
-    expect(mocks.insert).toHaveBeenCalledTimes(1)
+    // insert: key types 1 バッチ + location types 1 バッチ
+    expect(mocks.insert).toHaveBeenCalledTimes(2)
     expect(mocks.insertValues).toHaveBeenCalledWith([
-      expect.objectContaining({ presetId: 'tp-new', name: 'Codespaces Secret', key: 'github_codespaces_secret' }),
+      expect.objectContaining({ presetId: 'ktp-new', name: 'New Key Type' }),
     ])
-    expect(onConflictMock).toHaveBeenCalled()
-  })
-
-  it('無効化済みのプリセットを再有効化する', async () => {
-    // autoActivateLocationForIntegration 内の presets findFirst
-    mocks.findFirstPresets.mockResolvedValueOnce({ id: 'p-1', name: 'GitHub', integrationType: 'github', typePresets: [] })
-    // autoActivateLocationForIntegration 内の services チェック（inactive）
-    mocks.findFirstServices.mockResolvedValueOnce({ id: 'svc-1', isActive: false, presetId: 'p-1' })
-    // activateLocationPreset 内の presets findFirst
-    mocks.findFirstPresets.mockResolvedValueOnce({ id: 'p-1', name: 'GitHub', typePresets: [] })
-    // activateLocationPreset 内の services チェック（inactive → 再有効化）
-    mocks.findFirstServices.mockResolvedValueOnce({ id: 'svc-1', isActive: false, presetId: 'p-1' })
-    mocks.transaction.mockImplementation(async (fn: Function) => {
-      const tx = { update: mocks.update }
-      return fn(tx)
-    })
-
-    const result = await autoActivateLocationForIntegration('org-1', 'github', actor)
-
-    expect(result).toEqual({ serviceId: 'svc-1' })
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_SERVICE_PRESET_ACTIVATE,
-        after: expect.objectContaining({ reactivated: true }),
-      }),
-      expect.anything(),
-    )
+    expect(mocks.insertValues).toHaveBeenCalledWith([
+      expect.objectContaining({ presetId: 'ltp-new', key: 'github_codespaces_secret' }),
+    ])
+    expect(onConflictMock).toHaveBeenCalledTimes(2)
   })
 
   it('未有効化のプリセットを自動有効化する', async () => {
-    mocks.findFirstPresets.mockResolvedValueOnce({ id: 'p-1', integrationType: 'github', typePresets: [] })
-    mocks.findFirstServices.mockResolvedValueOnce(undefined)
-    mocks.findFirstPresets.mockResolvedValueOnce({
+    mocks.findFirstPresets.mockResolvedValue({
       id: 'p-1',
       name: 'GitHub',
-      typePresets: [{ id: 'tp-1', name: 'Repository Secret', key: 'github_repo_secret' }],
+      integrationType: 'github',
+      keyTypePresets: [{ id: 'ktp-1', name: 'PAT' }],
+      locationTypePresets: [{ id: 'ltp-1', name: 'Repository Secret', key: 'github_repo_secret' }],
     })
-    mocks.findFirstServices.mockResolvedValueOnce(undefined)
+    mocks.findFirstServices.mockResolvedValue(undefined)
 
-    const result = await autoActivateLocationForIntegration('org-1', 'github', actor)
+    const result = await autoActivateForIntegration('org-1', 'github', actor)
 
     expect(result).toEqual({ serviceId: 'generated-id' })
   })

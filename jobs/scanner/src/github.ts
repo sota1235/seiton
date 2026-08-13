@@ -3,7 +3,7 @@ import { Octokit } from '@octokit/core'
 import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, autoActivateLocationForIntegration } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredSecret,
@@ -149,10 +149,6 @@ export async function scanGitHubIntegration(
 
   // GitHub プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
   await autoActivateForIntegration(organizationId, 'github', {
-    actorType: 'system',
-    actorId: null,
-  })
-  await autoActivateLocationForIntegration(organizationId, 'github', {
     actorType: 'system',
     actorId: null,
   })

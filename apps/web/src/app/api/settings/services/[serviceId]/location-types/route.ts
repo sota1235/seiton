@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { createCustomLocationType } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { locationConfigErrorResponse } from '@/lib/location-config-errors'
+import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
 import { idSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ serviceId: idSchema })
@@ -37,7 +37,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
     )
     return NextResponse.json({ type: result }, { status: 201 })
   } catch (err) {
-    const errorResponse = locationConfigErrorResponse(err)
+    const errorResponse = serviceConfigErrorResponse(err)
     if (errorResponse) return errorResponse
     throw err
   }

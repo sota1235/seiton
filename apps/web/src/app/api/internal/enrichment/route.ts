@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
-import { db, users, credentialServices, performEnrichment, EnrichmentError } from '@seiton/db'
+import { db, users, services, performEnrichment, EnrichmentError } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
 import {
   idSchema,
@@ -56,8 +56,8 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
     })
 
     // レスポンスにサービス名を含める（Slack App がメッセージ表示に使用）
-    const service = await db.query.credentialServices.findFirst({
-      where: eq(credentialServices.id, result.credential.serviceId),
+    const service = await db.query.services.findFirst({
+      where: eq(services.id, result.credential.serviceId),
     })
 
     return NextResponse.json({

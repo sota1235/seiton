@@ -32,7 +32,7 @@ vi.mock('@seiton/db', () => ({
       super(message)
     }
   },
-  LocationConfigError: class LocationConfigError extends Error {
+  ServiceConfigError: class ServiceConfigError extends Error {
     constructor(message: string, public readonly code: string) {
       super(message)
     }

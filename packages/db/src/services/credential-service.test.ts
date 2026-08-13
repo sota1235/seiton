@@ -35,17 +35,11 @@ vi.mock('../index', () => ({
   },
 }))
 
-vi.mock('./credential-config-service', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./credential-config-service')>()
+vi.mock('./service-config-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./service-config-service')>()
   return {
     ...actual,
     validateServiceKeyTypeBelongsToOrg: mocks.validateServiceKeyTypeBelongsToOrg,
-  }
-})
-vi.mock('./location-config-service', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./location-config-service')>()
-  return {
-    ...actual,
     validateLocationServiceTypeBelongsToOrg: mocks.validateLocationServiceTypeBelongsToOrg,
   }
 })
@@ -58,8 +52,7 @@ vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
 import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, CredentialServiceError } from './credential-service'
-import { CredentialConfigError } from './credential-config-service'
-import { LocationConfigError } from './location-config-service'
+import { ServiceConfigError } from './service-config-service'
 
 describe('createCredential', () => {
   beforeEach(() => {
@@ -443,7 +436,7 @@ describe('createManualLocation', () => {
 
   it('serviceId/typeId が組織に属さない場合エラーを投げる', async () => {
     mocks.validateLocationServiceTypeBelongsToOrg.mockRejectedValue(
-      new LocationConfigError('Service not found or does not belong to this organization', 'TENANT_MISMATCH'),
+      new ServiceConfigError('Service not found or does not belong to this organization', 'TENANT_MISMATCH'),
     )
 
     await expect(
@@ -564,7 +557,7 @@ describe('テナント検証', () => {
 
   it('createCredential: serviceId/keyTypeId が組織に属さない場合エラーを投げる', async () => {
     mocks.validateServiceKeyTypeBelongsToOrg.mockRejectedValue(
-      new CredentialConfigError(
+      new ServiceConfigError(
         'Service not found or does not belong to this organization',
         'TENANT_MISMATCH',
       ),
@@ -578,7 +571,7 @@ describe('テナント検証', () => {
         actorType: 'user',
         actorId: 'user-1',
       }),
-    ).rejects.toThrow(CredentialConfigError)
+    ).rejects.toThrow(ServiceConfigError)
 
     expect(mocks.validateServiceKeyTypeBelongsToOrg).toHaveBeenCalledWith(
       'org-1',
@@ -595,7 +588,7 @@ describe('テナント検証', () => {
       keyTypeId: 'kt-1',
     })
     mocks.validateServiceKeyTypeBelongsToOrg.mockRejectedValue(
-      new CredentialConfigError(
+      new ServiceConfigError(
         'Service not found or does not belong to this organization',
         'TENANT_MISMATCH',
       ),
@@ -609,7 +602,7 @@ describe('テナント検証', () => {
         actorType: 'user',
         actorId: 'user-1',
       }),
-    ).rejects.toThrow(CredentialConfigError)
+    ).rejects.toThrow(ServiceConfigError)
 
     expect(mocks.validateServiceKeyTypeBelongsToOrg).toHaveBeenCalledWith(
       'org-1',

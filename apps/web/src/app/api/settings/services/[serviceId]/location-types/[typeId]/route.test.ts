@@ -18,10 +18,10 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   deleteCustomLocationType: mocks.deleteCustomLocationType,
-  LocationConfigError: class LocationConfigError extends Error {
+  ServiceConfigError: class ServiceConfigError extends Error {
     constructor(message: string, public readonly code: string) {
       super(message)
-      this.name = 'LocationConfigError'
+      this.name = 'ServiceConfigError'
     }
   },
 }))
@@ -32,12 +32,12 @@ const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'a
 const mockCtx = { params: Promise.resolve({ serviceId: 'lsvc-1', typeId: 'ltype-1' }) }
 
 function makeRequest(): NextRequest {
-  return new Request('http://localhost/api/settings/location-services/lsvc-1/types/ltype-1', {
+  return new Request('http://localhost/api/settings/services/svc-1/location-types/ltype-1', {
     method: 'DELETE',
   }) as unknown as NextRequest
 }
 
-describe('DELETE /api/settings/location-services/[serviceId]/types/[typeId]', () => {
+describe('DELETE /api/settings/services/[serviceId]/types/[typeId]', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
@@ -66,9 +66,9 @@ describe('DELETE /api/settings/location-services/[serviceId]/types/[typeId]', ()
   })
 
   it('タイプが存在しない場合 404 を返す', async () => {
-    const { LocationConfigError } = await import('@seiton/db')
+    const { ServiceConfigError } = await import('@seiton/db')
     mocks.deleteCustomLocationType.mockRejectedValue(
-      new LocationConfigError('Type not found', 'NOT_FOUND'),
+      new ServiceConfigError('Type not found', 'NOT_FOUND'),
     )
 
     const res = await DELETE(makeRequest(), mockCtx)
@@ -76,9 +76,9 @@ describe('DELETE /api/settings/location-services/[serviceId]/types/[typeId]', ()
   })
 
   it('プリセットタイプの場合 400 を返す', async () => {
-    const { LocationConfigError } = await import('@seiton/db')
+    const { ServiceConfigError } = await import('@seiton/db')
     mocks.deleteCustomLocationType.mockRejectedValue(
-      new LocationConfigError('プリセットタイプは削除できません', 'PRESET_IMMUTABLE'),
+      new ServiceConfigError('プリセットタイプは削除できません', 'PRESET_IMMUTABLE'),
     )
 
     const res = await DELETE(makeRequest(), mockCtx)
@@ -86,9 +86,9 @@ describe('DELETE /api/settings/location-services/[serviceId]/types/[typeId]', ()
   })
 
   it('location で使用中の場合 409 を返す', async () => {
-    const { LocationConfigError } = await import('@seiton/db')
+    const { ServiceConfigError } = await import('@seiton/db')
     mocks.deleteCustomLocationType.mockRejectedValue(
-      new LocationConfigError('使用中', 'IN_USE'),
+      new ServiceConfigError('使用中', 'IN_USE'),
     )
 
     const res = await DELETE(makeRequest(), mockCtx)

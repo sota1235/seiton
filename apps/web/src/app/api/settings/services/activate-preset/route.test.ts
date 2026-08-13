@@ -18,10 +18,10 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   activatePreset: mocks.activatePreset,
-  CredentialConfigError: class CredentialConfigError extends Error {
+  ServiceConfigError: class ServiceConfigError extends Error {
     constructor(message: string, public readonly code: string) {
       super(message)
-      this.name = 'CredentialConfigError'
+      this.name = 'ServiceConfigError'
     }
   },
 }))
@@ -76,16 +76,16 @@ describe('POST /api/settings/services/activate-preset', () => {
   })
 
   it('プリセットが見つからない場合 404 を返す', async () => {
-    const { CredentialConfigError } = await import('@seiton/db')
-    mocks.activatePreset.mockRejectedValue(new CredentialConfigError('見つからない', 'NOT_FOUND'))
+    const { ServiceConfigError } = await import('@seiton/db')
+    mocks.activatePreset.mockRejectedValue(new ServiceConfigError('見つからない', 'NOT_FOUND'))
 
     const res = await POST(makePostRequest({ presetId: 'preset-1' }), mockCtx)
     expect(res.status).toBe(404)
   })
 
   it('重複の場合 409 を返す', async () => {
-    const { CredentialConfigError } = await import('@seiton/db')
-    mocks.activatePreset.mockRejectedValue(new CredentialConfigError('重複', 'DUPLICATE'))
+    const { ServiceConfigError } = await import('@seiton/db')
+    mocks.activatePreset.mockRejectedValue(new ServiceConfigError('重複', 'DUPLICATE'))
 
     const res = await POST(makePostRequest({ presetId: 'preset-1' }), mockCtx)
     expect(res.status).toBe(409)

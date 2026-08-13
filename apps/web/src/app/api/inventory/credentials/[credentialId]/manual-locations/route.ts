@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { createManualLocationForCredential, CredentialServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { locationConfigErrorResponse } from '@/lib/location-config-errors'
+import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
 import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ credentialId: idSchema })
@@ -47,7 +47,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
 
     return NextResponse.json({ location }, { status: 201 })
   } catch (err) {
-    const errorResponse = locationConfigErrorResponse(err)
+    const errorResponse = serviceConfigErrorResponse(err)
     if (errorResponse) return errorResponse
     if (err instanceof CredentialServiceError) {
       if (err.code === 'NOT_FOUND') {

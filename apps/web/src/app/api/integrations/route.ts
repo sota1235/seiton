@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
-import { db, integrations, autoActivateForIntegration, autoActivateLocationForIntegration } from '@seiton/db'
+import { db, integrations, autoActivateForIntegration } from '@seiton/db'
 import { storeCredential } from '@seiton/credentials-db'
 import type { CredentialPayload } from '@seiton/credentials-db'
 import { isValidServiceAccountKeyJson } from '@seiton/shared'
@@ -93,10 +93,6 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
 
   // インテグレーションに対応するプリセットサービス（Credential / Location）を自動有効化
   await autoActivateForIntegration(organizationId, type, {
-    actorType: 'user',
-    actorId: authCtx.userId,
-  })
-  await autoActivateLocationForIntegration(organizationId, type, {
     actorType: 'user',
     actorId: authCtx.userId,
   })

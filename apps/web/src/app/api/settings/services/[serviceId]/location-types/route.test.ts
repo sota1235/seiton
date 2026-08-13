@@ -18,10 +18,10 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   createCustomLocationType: mocks.createCustomLocationType,
-  LocationConfigError: class LocationConfigError extends Error {
+  ServiceConfigError: class ServiceConfigError extends Error {
     constructor(message: string, public readonly code: string) {
       super(message)
-      this.name = 'LocationConfigError'
+      this.name = 'ServiceConfigError'
     }
   },
 }))
@@ -32,14 +32,14 @@ const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'a
 const mockCtx = { params: Promise.resolve({ serviceId: 'lsvc-1' }) }
 
 function makeRequest(body: unknown): NextRequest {
-  return new Request('http://localhost/api/settings/location-services/lsvc-1/types', {
+  return new Request('http://localhost/api/settings/services/svc-1/location-types', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }) as unknown as NextRequest
 }
 
-describe('POST /api/settings/location-services/[serviceId]/types', () => {
+describe('POST /api/settings/services/[serviceId]/types', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
@@ -73,9 +73,9 @@ describe('POST /api/settings/location-services/[serviceId]/types', () => {
   })
 
   it('無効化されたサービスの場合 400 を返す', async () => {
-    const { LocationConfigError } = await import('@seiton/db')
+    const { ServiceConfigError } = await import('@seiton/db')
     mocks.createCustomLocationType.mockRejectedValue(
-      new LocationConfigError('無効化されたサービスにはタイプを追加できません', 'INACTIVE_SERVICE'),
+      new ServiceConfigError('無効化されたサービスにはタイプを追加できません', 'INACTIVE_SERVICE'),
     )
 
     const res = await POST(makeRequest({ name: 'KV エントリ' }), mockCtx)
@@ -83,9 +83,9 @@ describe('POST /api/settings/location-services/[serviceId]/types', () => {
   })
 
   it('重複の場合 409 を返す', async () => {
-    const { LocationConfigError } = await import('@seiton/db')
+    const { ServiceConfigError } = await import('@seiton/db')
     mocks.createCustomLocationType.mockRejectedValue(
-      new LocationConfigError('重複', 'DUPLICATE'),
+      new ServiceConfigError('重複', 'DUPLICATE'),
     )
 
     const res = await POST(makeRequest({ name: 'KV エントリ' }), mockCtx)
