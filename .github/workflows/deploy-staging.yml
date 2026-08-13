@@ -189,15 +189,21 @@ jobs:
             --project="$GCP_PROJECT_ID" \
             --format='value(status.url)')
 
-          # web は IAP で保護されているため、デプロイ SA の ID トークン（audience=web の URL、
-          # IAP 設定の programmatic_clients に登録済み）を付与して確認する。
-          # 認証は既にこの SA への impersonation 経由のため自己 impersonation となり、
-          # SA 自身への roles/iam.serviceAccountTokenCreator が必要（sota1235_terraform で付与済み）。
-          # --include-email がないと IAP がトークンを受け付けない点に注意
-          web_token=$(gcloud auth print-identity-token \
-            --impersonate-service-account="$GCP_DEPLOY_SA_EMAIL" \
-            --audiences="$web_url" \
-            --include-email)
+          # web は IAP で保護されている。Google 管理 OAuth クライアントの IAP は OIDC ID トークン
+          # によるプログラマティック認証を受け付けないため、デプロイ SA の self-signed JWT
+          # （audience=web の URL、iamcredentials signJwt API で署名）で認証する。
+          # 自己署名には SA 自身への roles/iam.serviceAccountTokenCreator が必要
+          # （sota1235_terraform で付与済み）
+          now=$(date +%s)
+          jwt_payload=$(jq -n --arg sa "$GCP_DEPLOY_SA_EMAIL" --arg aud "$web_url" \
+            --argjson iat "$now" --argjson exp "$((now + 600))" \
+            '{iss: $sa, sub: $sa, aud: $aud, iat: $iat, exp: $exp}')
+          web_token=$(curl -sSf -X POST \
+            -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+            -H "Content-Type: application/json" \
+            "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GCP_DEPLOY_SA_EMAIL}:signJwt" \
+            --data "$(jq -n --arg payload "$jwt_payload" '{payload: $payload}')" \
+            | jq -r '.signedJwt')
           check_health web "${web_url}/api/health" "$web_token"
 
           # デプロイステップと同様、Cloud Run リソース未作成の場合はスキップする
