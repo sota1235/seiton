@@ -494,6 +494,11 @@ archived ノートは解決対象から除外する。
 
 `/inventory/credentials/:credentialId` に「所属ノート」セクションを表示する（`GET /api/notes?credentialId=` を利用）。Location 詳細（`/inventory/:nhiId`）には表示しない。
 
+セクションから以下の操作ができる:
+
+- **紐付け**: 検索付き Dialog（`AttachNoteDialog`）で active なノートを複数選択し、`POST /api/notes/:noteId/credentials` で紐付ける。紐付け済みのノートは選択不可として表示。リソースレベル認可（§4.4）により、ノート管理者でも org admin でもないノートへの紐付けは 403 になり、失敗したノートをまとめて通知する
+- **新規作成**: `CreateNoteDialog` を再利用し、`POST /api/notes` の `credentialIds` に当該 Credential を指定して「この Credential が紐付いた状態」でノートを作成する
+
 ### 9.5 Storybook
 
 `Dashboard/Notes/...` 階層。主要コンポーネント: `NoteCard` / `NoteList` / `CreateNoteDialog` / `NoteTemplateManagerDialog` / `NoteDetail/NoteMetadataPanel` / `NoteDetail/NoteBodySection` / `NoteDetail/NoteCredentialTable` / `NoteDetail/AddNoteMemberDialog` / `NoteDetail/NoteAdminSection`、`Dashboard/Inventory/NoteBadgeList`。

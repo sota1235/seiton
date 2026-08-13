@@ -31,9 +31,14 @@ export type CreateNoteDialogProps = {
   /** 成功時 true を返す。失敗時は入力を保持したまま Dialog を開いておく */
   onSubmit: (data: CreateNoteInput) => Promise<boolean>
   isSubmitting: boolean
+  /** フォーム下部の注記。呼び出し元の文脈に合わせて差し替えられる */
+  footnote?: string
 }
 
-export function CreateNoteDialog({ open, templates, onClose, onSubmit, isSubmitting }: CreateNoteDialogProps) {
+export function CreateNoteDialog({
+  open, templates, onClose, onSubmit, isSubmitting,
+  footnote = 'Credential の紐付けは作成後の詳細画面から行えます。',
+}: CreateNoteDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -167,7 +172,7 @@ export function CreateNoteDialog({ open, templates, onClose, onSubmit, isSubmitt
         </div>
 
         <p className="text-xs text-gray-400">
-          Credential の紐付けは作成後の詳細画面から行えます。
+          {footnote}
         </p>
 
         <div className="flex items-center gap-2 justify-end pt-2">
