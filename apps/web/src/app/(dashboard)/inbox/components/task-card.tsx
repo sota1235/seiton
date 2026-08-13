@@ -47,29 +47,32 @@ function formatRelativeTime(dateStr: string): string {
   return `${Math.floor(diffDays / 365)}年前`
 }
 
-function TaskTypeBadge({ type }: { type: TaskItem['taskType'] }) {
-  if (type === 'unlinked') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800">
-        <LinkIcon className="h-3 w-3" />
-        未紐付け
-      </span>
-    )
+// 戻り値型を明示した網羅的 switch にすることで、タスク種別を追加した際に
+// このバッジの分岐追加をコンパイルエラーで強制する
+function TaskTypeBadge({ type }: { type: TaskItem['taskType'] }): React.ReactElement {
+  switch (type) {
+    case 'unlinked':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800">
+          <LinkIcon className="h-3 w-3" />
+          未紐付け
+        </span>
+      )
+    case 'note_unattached':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-800">
+          <NotebookText className="h-3 w-3" />
+          Note未紐付け
+        </span>
+      )
+    case 'rotation_due':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
+          <RotateCcw className="h-3 w-3" />
+          ローテーション
+        </span>
+      )
   }
-  if (type === 'note_unattached') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-800">
-        <NotebookText className="h-3 w-3" />
-        Note未紐付け
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
-      <RotateCcw className="h-3 w-3" />
-      ローテーション
-    </span>
-  )
 }
 
 export function TaskCard({ task }: { task: TaskItem }) {
