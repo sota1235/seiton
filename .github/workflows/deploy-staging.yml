@@ -165,9 +165,13 @@ jobs:
       - name: Health check
         run: |
           check_health() {
-            local name=$1 url=$2 result status
+            local name=$1 url=$2 token=${3:-} result status
+            local curl_args=(-s -o /dev/null -w '%{http_code} redirect=%{redirect_url}' --max-time 15)
+            if [ -n "$token" ]; then
+              curl_args+=(-H "Authorization: Bearer $token")
+            fi
             for i in $(seq 1 10); do
-              result=$(curl -s -o /dev/null -w '%{http_code} redirect=%{redirect_url}' --max-time 15 "$url" || true)
+              result=$(curl "${curl_args[@]}" "$url" || true)
               status=${result%% *}
               if [ "$status" = "200" ]; then
                 echo "$name health check passed"
@@ -184,7 +188,17 @@ jobs:
             --region="$GCP_REGION" \
             --project="$GCP_PROJECT_ID" \
             --format='value(status.url)')
-          check_health web "${web_url}/api/health"
+
+          # web は IAP で保護されているため、デプロイ SA の ID トークン（audience=web の URL、
+          # IAP 設定の programmatic_clients に登録済み）を付与して確認する。
+          # 認証は既にこの SA への impersonation 経由のため自己 impersonation となり、
+          # SA 自身への roles/iam.serviceAccountTokenCreator が必要（sota1235_terraform で付与済み）。
+          # --include-email がないと IAP がトークンを受け付けない点に注意
+          web_token=$(gcloud auth print-identity-token \
+            --impersonate-service-account="$GCP_DEPLOY_SA_EMAIL" \
+            --audiences="$web_url" \
+            --include-email)
+          check_health web "${web_url}/api/health" "$web_token"
 
           # デプロイステップと同様、Cloud Run リソース未作成の場合はスキップする
           if slack_app_url=$(gcloud run services describe "$CLOUD_RUN_SLACK_APP_SERVICE" \
@@ -197,6 +211,7 @@ jobs:
           fi
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_DEPLOY_SA_EMAIL: ${{ vars.GCP_DEPLOY_SA_EMAIL }}
 
       - name: Deployment summary
         if: always()
