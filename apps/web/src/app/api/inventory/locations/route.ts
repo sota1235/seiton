@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server'
 import { and, eq, isNull, like, desc, asc } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations, createManualLocation } from '@seiton/db'
+import { db, identityLocations, createManualLocation, CredentialServiceError, LocationConfigError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { locationIdentifierSchema, integrationTypeSchema, noteSchema } from '@/lib/schemas'
+import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
 
 const querySchema = z.object({
-  integrationType: z.string().max(50).optional(),
+  serviceId: idSchema.optional(),
   linkStatus: z.enum(['linked', 'unlinked']).optional(),
   search: z.string().max(200).optional(),
   sort: z.enum(['identifier', 'lastSeenAt', 'firstDetectedAt']).optional(),
@@ -21,15 +21,15 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { integrationType, linkStatus, search, sort, order } = parsed.data
+  const { serviceId, linkStatus, search, sort, order } = parsed.data
 
   const conditions = [
     eq(identityLocations.organizationId, organizationId),
     isNull(identityLocations.deletedAt),
   ]
 
-  if (integrationType) {
-    conditions.push(eq(identityLocations.integrationType, integrationType))
+  if (serviceId) {
+    conditions.push(eq(identityLocations.serviceId, serviceId))
   }
 
   if (search) {
@@ -57,6 +57,8 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
         },
       },
       integration: true,
+      service: true,
+      type: true,
     },
   })
 
@@ -67,8 +69,8 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
       return {
         id: loc.id,
         identifier: loc.identifier,
-        integrationType: loc.integrationType,
-        locationType: loc.locationType,
+        service: { id: loc.service.id, name: loc.service.name },
+        type: { id: loc.type.id, name: loc.type.name },
         path: loc.path,
         integrationName: loc.integration?.displayName ?? null,
         isLinked,
@@ -88,7 +90,8 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
 
 const postSchema = z.object({
   identifier: locationIdentifierSchema,
-  integrationType: integrationTypeSchema,
+  serviceId: idSchema,
+  typeId: idSchema,
   note: noteSchema.optional(),
 })
 
@@ -103,14 +106,25 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const location = await createManualLocation({
-    organizationId,
-    identifier: parsed.data.identifier,
-    integrationType: parsed.data.integrationType,
-    note: parsed.data.note,
-    actorType: 'user',
-    actorId: userId,
-  })
+  try {
+    const location = await createManualLocation({
+      organizationId,
+      identifier: parsed.data.identifier,
+      serviceId: parsed.data.serviceId,
+      typeId: parsed.data.typeId,
+      note: parsed.data.note,
+      actorType: 'user',
+      actorId: userId,
+    })
 
-  return NextResponse.json({ location }, { status: 201 })
+    return NextResponse.json({ location }, { status: 201 })
+  } catch (err) {
+    if (err instanceof LocationConfigError && err.code === 'TENANT_MISMATCH') {
+      return NextResponse.json({ error: err.message }, { status: 400 })
+    }
+    if (err instanceof CredentialServiceError && err.code === 'DUPLICATE') {
+      return NextResponse.json({ error: err.message }, { status: 409 })
+    }
+    throw err
+  }
 })

@@ -1,16 +1,12 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Loader2 } from 'lucide-react'
 import { SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { usePermission } from '@/components/auth/permission-provider'
+import { ServiceTypeSelect, type ServiceTypeOption } from '@/components/service-type-select'
 import { TeamCombobox } from '../../components/team-combobox'
 import { UserCombobox } from '../../components/user-combobox'
-
-type ServiceOption = {
-  id: string
-  name: string
-  keyTypes: { id: string; name: string }[]
-}
 
 export type EnrichmentFormData = {
   serviceId: string
@@ -45,6 +41,7 @@ export type EnrichmentFormProps = {
 }
 
 export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, currentUserId, embedded }: EnrichmentFormProps) {
+  const { can } = usePermission()
   const [form, setForm] = useState<EnrichmentFormData>({
     serviceId: '',
     keyTypeId: '',
@@ -58,15 +55,25 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
   })
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
-  const [services, setServices] = useState<ServiceOption[]>([])
+  const [services, setServices] = useState<ServiceTypeOption[]>([])
+
+  const fetchServices = useCallback(async () => {
+    const servicesRes = await fetch('/api/settings/services')
+    if (servicesRes.ok) {
+      const data = await servicesRes.json()
+      // ServiceTypeSelect 用に keyTypes → types へ正規化
+      setServices(
+        (data.services as { id: string; name: string; keyTypes: { id: string; name: string }[] }[]).map(
+          (s) => ({ id: s.id, name: s.name, types: s.keyTypes }),
+        ),
+      )
+    }
+  }, [])
 
   useEffect(() => {
     async function fetchData() {
       try {
-        const [teamsRes, servicesRes] = await Promise.all([
-          fetch('/api/teams'),
-          fetch('/api/settings/services'),
-        ])
+        const teamsRes = await fetch('/api/teams')
         if (teamsRes.ok) {
           const data = await teamsRes.json()
           setTeams(data.items)
@@ -75,20 +82,14 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
           setTeams([])
           setTeamsFetchError('チーム一覧の取得に失敗しました')
         }
-        if (servicesRes.ok) {
-          const data = await servicesRes.json()
-          setServices(data.services)
-        }
+        await fetchServices()
       } catch (err) {
         setTeams([])
         setTeamsFetchError(`データの取得に失敗しました: ${err instanceof Error ? err.message : '不明なエラー'}`)
       }
     }
     fetchData()
-  }, [])
-
-  const selectedService = services.find((s) => s.id === form.serviceId)
-  const keyTypeOptions = selectedService?.keyTypes ?? []
+  }, [fetchServices])
 
   function handleChange(field: keyof EnrichmentFormData, value: string) {
     setForm((f) => {
@@ -110,43 +111,19 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
       {!embedded && <h3 className="text-sm font-semibold text-gray-900">Credential 登録</h3>}
 
       <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            サービス <span className="text-red-500">*</span>
-          </label>
-          <select
-            required
-            value={form.serviceId}
-            onChange={(e) => handleChange('serviceId', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          >
-            <option value="">選択してください</option>
-            {services.map((svc) => (
-              <option key={svc.id} value={svc.id}>
-                {svc.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            キータイプ <span className="text-red-500">*</span>
-          </label>
-          <select
-            required
-            value={form.keyTypeId}
-            onChange={(e) => handleChange('keyTypeId', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            disabled={!form.serviceId}
-          >
-            <option value="">選択してください</option>
-            {keyTypeOptions.map((kt) => (
-              <option key={kt.id} value={kt.id}>
-                {kt.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <ServiceTypeSelect
+          services={services}
+          serviceId={form.serviceId}
+          typeId={form.keyTypeId}
+          onChange={(serviceId, keyTypeId) =>
+            setForm((f) => ({ ...f, serviceId, keyTypeId }))
+          }
+          canCreate={can('settings', 'create')}
+          createServicePath="/api/settings/services"
+          createTypePath={(svc) => `/api/settings/services/${svc}/key-types`}
+          onOptionsReload={fetchServices}
+          typeLabel="キータイプ"
+        />
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">用途</label>
           <input

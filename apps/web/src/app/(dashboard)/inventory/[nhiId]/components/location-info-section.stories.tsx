@@ -23,8 +23,8 @@ const now = new Date()
 const baseLocation: LocationInfo = {
   id: 'loc-1',
   identifier: 'ghp_****abcd',
-  integrationType: 'github',
-  locationType: 'secret',
+  service: { id: 'lsvc-gh', name: 'GitHub' },
+  type: { id: 'ltype-1', name: 'Repository Secret' },
   path: 'my-org/api-server/.github/workflows/deploy.yml',
   rawMetadata: null,
   setterEmail: 'dev@example.com',
@@ -57,8 +57,8 @@ export const AWS: Story = {
     location: {
       ...baseLocation,
       identifier: 'AKIA****WXYZ',
-      integrationType: 'aws',
-      locationType: 'access_key',
+      service: { id: 'lsvc-aws', name: 'AWS' },
+      type: { id: 'ltype-2', name: 'IAM Access Key' },
       path: 'iam/users/deploy-user',
       integrationName: 'AWS Prod',
     },

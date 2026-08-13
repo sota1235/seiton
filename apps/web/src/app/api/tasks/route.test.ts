@@ -17,7 +17,7 @@ vi.mock('@seiton/db', () => ({
       users: { findFirst: vi.fn().mockResolvedValue({ role: 'admin' }) },
     },
   },
-  identityLocations: { id: 'id', organizationId: 'org_id', deletedAt: 'deleted_at', identifier: 'identifier', integrationType: 'integration_type', locationType: 'location_type', path: 'path', firstDetectedAt: 'first_detected_at' },
+  identityLocations: { id: 'id', organizationId: 'org_id', deletedAt: 'deleted_at', identifier: 'identifier', serviceId: 'service_id', typeId: 'type_id', path: 'path', firstDetectedAt: 'first_detected_at' },
   identityCredentials: { id: 'id', organizationId: 'org_id', status: 'status', rotationPeriodDays: 'rotation_period_days', serviceId: 'service_id', keyTypeId: 'key_type_id', lastRotatedAt: 'last_rotated_at', createdAt: 'created_at', ownerTeamId: 'owner_team_id' },
   nhiLinks: { id: 'id', locationId: 'location_id' },
   locationAdmins: { locationId: 'location_id', userId: 'user_id' },
@@ -25,6 +25,8 @@ vi.mock('@seiton/db', () => ({
   teamMembers: { teamId: 'team_id', userId: 'user_id' },
   credentialServices: { id: 'id', name: 'name' },
   credentialKeyTypes: { id: 'id', name: 'name' },
+  locationServices: { id: 'id', name: 'name' },
+  locationTypes: { id: 'id', name: 'name' },
   organizations: {},
   users: { id: 'id' },
 }))

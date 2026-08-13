@@ -7,8 +7,8 @@ type UnlinkedTask = {
   taskType: 'unlinked'
   locationId: string
   identifier: string
-  integrationType: string
-  locationType: string
+  serviceName: string
+  typeName: string
   path: string
   firstDetectedAt: string
 }
@@ -74,7 +74,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
               {task.identifier}
             </p>
             <p className="text-xs text-gray-500 truncate">
-              {task.integrationType} / {task.path || task.locationType}
+              {task.serviceName} / {task.path || task.typeName}
             </p>
           </div>
         </div>

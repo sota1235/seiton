@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { and, eq, isNull, sql, lte, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, credentialServices, credentialKeyTypes } from '@seiton/db'
+import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, credentialServices, credentialKeyTypes, locationServices, locationTypes } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 
 const querySchema = z.object({
@@ -13,8 +13,8 @@ type UnlinkedTask = {
   taskType: 'unlinked'
   locationId: string
   identifier: string
-  integrationType: string
-  locationType: string
+  serviceName: string
+  typeName: string
   path: string
   firstDetectedAt: Date
 }
@@ -36,12 +36,14 @@ async function getUnlinkedTasks(organizationId: string, userId?: string): Promis
     .select({
       locationId: identityLocations.id,
       identifier: identityLocations.identifier,
-      integrationType: identityLocations.integrationType,
-      locationType: identityLocations.locationType,
+      serviceName: locationServices.name,
+      typeName: locationTypes.name,
       path: identityLocations.path,
       firstDetectedAt: identityLocations.firstDetectedAt,
     })
     .from(identityLocations)
+    .innerJoin(locationServices, eq(identityLocations.serviceId, locationServices.id))
+    .innerJoin(locationTypes, eq(identityLocations.typeId, locationTypes.id))
     .leftJoin(nhiLinks, eq(identityLocations.id, nhiLinks.locationId))
 
   const conditions = [
@@ -64,8 +66,8 @@ async function getUnlinkedTasks(organizationId: string, userId?: string): Promis
     taskType: 'unlinked' as const,
     locationId: row.locationId,
     identifier: row.identifier,
-    integrationType: row.integrationType,
-    locationType: row.locationType,
+    serviceName: row.serviceName,
+    typeName: row.typeName,
     path: row.path,
     firstDetectedAt: row.firstDetectedAt,
   }))

@@ -3,11 +3,11 @@ import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
-import { integrations } from '../schema/integrations'
 import { nhiLinks } from '../schema/nhi-links'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg } from './credential-config-service'
+import { validateLocationServiceTypeBelongsToOrg } from './location-config-service'
 import { teamBelongsToOrg } from './tenant-validation'
 
 export type CreateCredentialParams = {
@@ -53,7 +53,7 @@ export type RevokeCredentialParams = {
 export class CredentialServiceError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED',
+    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED' | 'DUPLICATE',
   ) {
     super(message)
     this.name = 'CredentialServiceError'
@@ -333,35 +333,31 @@ export async function unlinkLocationFromCredential(params: UnlinkLocationFromCre
 export type CreateManualLocationParams = {
   organizationId: string
   identifier: string
-  integrationType: string
+  serviceId: string
+  typeId: string
   note?: string
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
 
 export async function createManualLocation(params: CreateManualLocationParams) {
-  // 組織の "manual" インテグレーションを取得 or 作成
-  let manualIntegration = await db.query.integrations.findFirst({
+  await validateLocationServiceTypeBelongsToOrg(
+    params.organizationId,
+    params.serviceId,
+    params.typeId,
+  )
+
+  // 手動 Location の一意性は (organization_id, service_id, identifier) で担保する
+  const duplicate = await db.query.identityLocations.findFirst({
     where: and(
-      eq(integrations.type, 'manual'),
-      eq(integrations.organizationId, params.organizationId),
+      eq(identityLocations.organizationId, params.organizationId),
+      eq(identityLocations.serviceId, params.serviceId),
+      eq(identityLocations.identifier, params.identifier),
+      isNull(identityLocations.integrationId),
     ),
   })
-
-  if (!manualIntegration) {
-    const integrationId = createId()
-    const [created] = await db
-      .insert(integrations)
-      .values({
-        id: integrationId,
-        organizationId: params.organizationId,
-        type: 'manual',
-        status: 'active',
-        displayName: 'Manual',
-        config: {},
-      })
-      .returning()
-    manualIntegration = created!
+  if (duplicate) {
+    throw new CredentialServiceError('同じ識別子の location が既に存在します', 'DUPLICATE')
   }
 
   const locationId = createId()
@@ -370,9 +366,9 @@ export async function createManualLocation(params: CreateManualLocationParams) {
     .values({
       id: locationId,
       organizationId: params.organizationId,
-      integrationId: manualIntegration.id,
-      integrationType: params.integrationType,
-      locationType: 'manual',
+      integrationId: null,
+      serviceId: params.serviceId,
+      typeId: params.typeId,
       identifier: params.identifier,
       path: '',
       note: params.note ?? null,
@@ -388,7 +384,8 @@ export async function createManualLocation(params: CreateManualLocationParams) {
     resourceId: locationId,
     after: {
       identifier: params.identifier,
-      integrationType: params.integrationType,
+      serviceId: params.serviceId,
+      typeId: params.typeId,
     },
   })
 

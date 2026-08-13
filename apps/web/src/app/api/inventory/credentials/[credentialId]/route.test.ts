@@ -113,7 +113,7 @@ describe('GET /api/inventory/credentials/[credentialId]', () => {
           location: {
             id: 'loc-1',
             identifier: 'ghp_****abcd',
-            integrationType: 'github',
+            service: { id: 'lsvc-gh', name: 'GitHub' },
             path: 'my-org/repo/.github/workflows/ci.yml',
             lastSeenAt: '2024-01-01T00:00:00Z',
           },

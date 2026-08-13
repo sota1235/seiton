@@ -117,3 +117,18 @@ export {
   resolveServiceKeyType,
   CredentialConfigError,
 } from './services/credential-config-service'
+export {
+  getLocationServicePresets,
+  getActiveLocationServices,
+  activateLocationPreset,
+  deactivateLocationPreset,
+  createCustomLocationService,
+  renameCustomLocationService,
+  deleteCustomLocationService,
+  createCustomLocationType,
+  deleteCustomLocationType,
+  resolveLocationType,
+  validateLocationServiceTypeBelongsToOrg,
+  autoActivateLocationForIntegration,
+  LocationConfigError,
+} from './services/location-config-service'

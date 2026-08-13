@@ -28,6 +28,12 @@ vi.mock('@seiton/db', () => {
     createManualLocation: mocks.createManualLocation,
     linkLocationToCredential: mocks.linkLocationToCredential,
     CredentialServiceError,
+    LocationConfigError: class LocationConfigError extends Error {
+      constructor(message: string, public readonly code: string) {
+        super(message)
+        this.name = 'LocationConfigError'
+      }
+    },
   }
 })
 
@@ -54,7 +60,7 @@ describe('POST /api/inventory/credentials/[credentialId]/manual-locations', () =
       makeRequest('http://localhost/api/inventory/credentials/cred-1/manual-locations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: 'key-1', integrationType: 'github' }),
+        body: JSON.stringify({ identifier: 'key-1', serviceId: 'lsvc-1', typeId: 'ltype-1' }),
       }),
       mockCtx,
     )
@@ -66,7 +72,7 @@ describe('POST /api/inventory/credentials/[credentialId]/manual-locations', () =
       makeRequest('http://localhost/api/inventory/credentials/cred-1/manual-locations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: '', integrationType: 'invalid' }),
+        body: JSON.stringify({ identifier: '', serviceId: 'lsvc-1' }),
       }),
       mockCtx,
     )
@@ -84,7 +90,7 @@ describe('POST /api/inventory/credentials/[credentialId]/manual-locations', () =
       makeRequest('http://localhost/api/inventory/credentials/cred-1/manual-locations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: 'key-1', integrationType: 'github' }),
+        body: JSON.stringify({ identifier: 'key-1', serviceId: 'lsvc-1', typeId: 'ltype-1' }),
       }),
       mockCtx,
     )
@@ -92,7 +98,7 @@ describe('POST /api/inventory/credentials/[credentialId]/manual-locations', () =
   })
 
   it('Location を作成して Credential に紐付け、201 を返す', async () => {
-    const createdLocation = { id: 'loc-new', identifier: 'key-1', integrationType: 'github' }
+    const createdLocation = { id: 'loc-new', identifier: 'key-1', serviceId: 'lsvc-1', typeId: 'ltype-1' }
     mocks.createManualLocation.mockResolvedValue(createdLocation)
     mocks.linkLocationToCredential.mockResolvedValue(undefined)
 
@@ -100,7 +106,7 @@ describe('POST /api/inventory/credentials/[credentialId]/manual-locations', () =
       makeRequest('http://localhost/api/inventory/credentials/cred-1/manual-locations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: 'key-1', integrationType: 'github', note: 'テスト' }),
+        body: JSON.stringify({ identifier: 'key-1', serviceId: 'lsvc-1', typeId: 'ltype-1', note: 'テスト' }),
       }),
       mockCtx,
     )
@@ -112,7 +118,8 @@ describe('POST /api/inventory/credentials/[credentialId]/manual-locations', () =
       expect.objectContaining({
         organizationId: 'org-1',
         identifier: 'key-1',
-        integrationType: 'github',
+        serviceId: 'lsvc-1',
+        typeId: 'ltype-1',
         note: 'テスト',
       }),
     )

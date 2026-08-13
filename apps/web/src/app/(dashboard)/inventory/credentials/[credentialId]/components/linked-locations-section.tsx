@@ -4,17 +4,10 @@ import NextLink from 'next/link'
 import { Plus, X } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 
-const INTEGRATION_LABELS: Record<string, string> = {
-  github: 'GitHub',
-  aws: 'AWS',
-  gcp: 'Google Cloud',
-  other: 'Other',
-}
-
 export type LinkedLocation = {
   id: string
   identifier: string
-  integrationType: string
+  serviceName: string
   path: string
   lastSeenAt: string
 }
@@ -55,9 +48,7 @@ export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: L
               className="flex items-start justify-between gap-3 p-3 border rounded-md bg-gray-50"
             >
               <div className="flex items-start gap-3 min-w-0">
-                <span className="text-xs text-gray-400 shrink-0">
-                  {INTEGRATION_LABELS[loc.integrationType] ?? loc.integrationType}
-                </span>
+                <span className="text-xs text-gray-400 shrink-0">{loc.serviceName}</span>
                 <NextLink
                   href={`/inventory/${loc.id}`}
                   className="text-sm text-blue-600 hover:underline break-all"

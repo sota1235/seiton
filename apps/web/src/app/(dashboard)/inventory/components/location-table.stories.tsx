@@ -24,8 +24,8 @@ const sampleItems: LocationItem[] = [
   {
     id: 'loc-1',
     identifier: 'ghp_****abcd',
-    integrationType: 'github',
-    locationType: 'secret',
+    service: { id: 'lsvc-gh', name: 'GitHub' },
+    type: { id: 'ltype-1', name: 'Repository Secret' },
     path: 'my-org/api-server/.github/workflows/deploy.yml',
     integrationName: 'GitHub App',
     isLinked: true,
@@ -36,8 +36,8 @@ const sampleItems: LocationItem[] = [
   {
     id: 'loc-2',
     identifier: 'AKIA****WXYZ',
-    integrationType: 'aws',
-    locationType: 'access_key',
+    service: { id: 'lsvc-aws', name: 'AWS' },
+    type: { id: 'ltype-2', name: 'IAM Access Key' },
     path: 'iam/users/deploy-user',
     integrationName: 'AWS Prod',
     isLinked: false,
@@ -48,8 +48,8 @@ const sampleItems: LocationItem[] = [
   {
     id: 'loc-3',
     identifier: 'sa-prod@project.iam',
-    integrationType: 'gcp',
-    locationType: 'service_account',
+    service: { id: 'lsvc-gcp', name: 'Google Cloud' },
+    type: { id: 'ltype-3', name: 'Service Account Key' },
     path: 'projects/my-project/serviceAccounts',
     integrationName: 'Google Cloud Production',
     isLinked: true,

@@ -2,20 +2,15 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Loader2, X, Search } from 'lucide-react'
-
-const INTEGRATION_LABELS: Record<string, string> = {
-  github: 'GitHub',
-  aws: 'AWS',
-  gcp: 'Google Cloud',
-  other: 'Other',
-}
+import { usePermission } from '@/components/auth/permission-provider'
+import { ServiceTypeSelect, type ServiceTypeOption } from '@/components/service-type-select'
 
 type Tab = 'existing' | 'manual'
 
 type UnlinkedLocation = {
   id: string
   identifier: string
-  integrationType: string
+  service: { id: string; name: string }
   path: string
   lastSeenAt: string
 }
@@ -29,6 +24,7 @@ export type AddLocationDialogProps = {
 
 export function AddLocationDialog({ open, onClose, credentialId, onLinked }: AddLocationDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const { can } = usePermission()
   const [tab, setTab] = useState<Tab>('existing')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -39,8 +35,10 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
 
   // Manual tab state
   const [identifier, setIdentifier] = useState('')
-  const [integrationType, setIntegrationType] = useState('github')
+  const [serviceId, setServiceId] = useState('')
+  const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
+  const [services, setServices] = useState<ServiceTypeOption[]>([])
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isInitialLoad = useRef(true)
@@ -87,15 +85,28 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     }
   }, [])
 
+  const fetchOptions = useCallback(async () => {
+    try {
+      const res = await fetch('/api/location-options')
+      if (res.ok) {
+        const data = await res.json()
+        setServices(data.services ?? [])
+      }
+    } catch (err) {
+      console.error(err)
+    }
+  }, [])
+
   // ダイアログが開いたときのみフェッチ（タブ切替時は再フェッチしない）
   useEffect(() => {
     if (open) {
       isInitialLoad.current = true
       fetchUnlinkedLocations(searchQuery)
+      fetchOptions()
     }
     // searchQuery の変更はデバウンスで処理するため依存に含めない
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, fetchUnlinkedLocations])
+  }, [open, fetchUnlinkedLocations, fetchOptions])
 
   // searchQuery の変更はデバウンスして fetch（初回ロードはスキップ）
   useEffect(() => {
@@ -120,7 +131,8 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     setSearchQuery('')
     setLocations([])
     setIdentifier('')
-    setIntegrationType('github')
+    setServiceId('')
+    setTypeId('')
     setNote('')
     setIsSubmitting(false)
     setLoadingLocations(true)
@@ -152,7 +164,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     e.preventDefault()
     setIsSubmitting(true)
     try {
-      const body: Record<string, string> = { identifier, integrationType }
+      const body: Record<string, string> = { identifier, serviceId, typeId }
       if (note) body.note = note
 
       const res = await fetch(`/api/inventory/credentials/${credentialId}/manual-locations`, {
@@ -237,9 +249,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
                   className="w-full text-left p-3 border rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400">
-                      {INTEGRATION_LABELS[loc.integrationType] ?? loc.integrationType}
-                    </span>
+                    <span className="text-xs text-gray-400">{loc.service.name}</span>
                     <span className="text-sm text-gray-900">{loc.identifier}</span>
                   </div>
                   {loc.path && (
@@ -269,21 +279,20 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">
-              インテグレーション <span className="text-red-500">*</span>
-            </label>
-            <select
-              value={integrationType}
-              onChange={(e) => setIntegrationType(e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            >
-              <option value="github">GitHub</option>
-              <option value="aws">AWS</option>
-              <option value="gcp">Google Cloud</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
+          <ServiceTypeSelect
+            services={services}
+            serviceId={serviceId}
+            typeId={typeId}
+            onChange={(svc, type) => {
+              setServiceId(svc)
+              setTypeId(type)
+            }}
+            canCreate={can('settings', 'create')}
+            createServicePath="/api/settings/location-services"
+            createTypePath={(svc) => `/api/settings/location-services/${svc}/types`}
+            onOptionsReload={fetchOptions}
+            typeLabel="タイプ"
+          />
 
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">Note</label>
@@ -307,7 +316,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !identifier.trim()}
+              disabled={isSubmitting || !identifier.trim() || !serviceId || !typeId}
               className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
             >
               {isSubmitting ? (

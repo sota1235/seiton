@@ -560,25 +560,25 @@ Integrations 画面には自動連携（GitHub / AWS / Google Cloud）のみを�
 ### タスク
 
 #### packages/db
-- [ ] `location_service_presets` / `location_type_presets` / `location_services` / `location_types` スキーマを追加
-- [ ] `identity_locations` を変更（integration_id nullable 化、integration_type / location_type → service_id / type_id FK、一意インデックス張り替え）
-- [ ] マイグレーション（プリセット投入・既存データ backfill・manual インテグレーション削除。スクラッチ DB で検証）
-- [ ] `location-config-service.ts`（有効化 / カスタム CRUD / resolveLocationType / 自動有効化）+ テスト
-- [ ] `createManualLocation` から manual インテグレーション処理を削除し serviceId / typeId 対応
-- [ ] seeds に location-presets を追加、`pnpm db:erd` 再生成
-- [ ] 監査ログ定数（location_service.*）を追加
+- [x] `location_service_presets` / `location_type_presets` / `location_services` / `location_types` スキーマを追加
+- [x] `identity_locations` を変更（integration_id nullable 化、integration_type / location_type → service_id / type_id FK、一意インデックス張り替え）
+- [x] マイグレーション（プリセット投入・既存データ backfill・manual インテグレーション削除。スクラッチ DB で検証）
+- [x] `location-config-service.ts`（有効化 / カスタム CRUD / resolveLocationType / 自動有効化）+ テスト
+- [x] `createManualLocation` から manual インテグレーション処理を削除し serviceId / typeId 対応
+- [x] seeds に location-presets を追加、`pnpm db:erd` 再生成
+- [x] 監査ログ定数（location_service.*）を追加
 
 #### jobs/scanner
-- [ ] github.ts / gcp.ts の Location 書き込みを resolveLocationType による ID 解決に変更
-- [ ] Location サービスの自動有効化を組み込み
+- [x] github.ts / gcp.ts の Location 書き込みを resolveLocationType による ID 解決に変更
+- [x] Location サービスの自動有効化を組み込み
 
 #### apps/web
-- [ ] `/api/settings/location-*` 系 API + `/api/location-options` + テスト
-- [ ] `/settings` を Credential / Location サービスのタブ構成にし、`/settings/location-services` 画面を追加 + Storybook
-- [ ] 手動 Location 作成 Dialog をサービス → タイプのカスケード選択に変更（カスタムサービス / タイプのインライン作成 UI を含む）
-- [ ] Credential 作成 Dialog にサービス / キータイプのインライン作成 UI を追加（既存 `/api/settings/services` 系 API を利用）
-- [ ] Inventory の Location 一覧 / 詳細 / フィルタをサービス / タイプ表示に変更（INTEGRATION_LABELS 廃止）
-- [ ] Slack メッセージ / Inbox の Location 表示ラベルをサービス名に変更
+- [x] `/api/settings/location-*` 系 API + `/api/location-options` + テスト
+- [x] `/settings` を Credential / Location サービスのタブ構成にし、`/settings/location-services` 画面を追加 + Storybook
+- [x] 手動 Location 作成 Dialog をサービス → タイプのカスケード選択に変更（カスタムサービス / タイプのインライン作成 UI を含む）
+- [x] Credential 作成 Dialog にサービス / キータイプのインライン作成 UI を追加（既存 `/api/settings/services` 系 API を利用）
+- [x] Inventory の Location 一覧 / 詳細 / フィルタをサービス / タイプ表示に変更（INTEGRATION_LABELS 廃止）
+- [x] Slack メッセージ / Inbox の Location 表示ラベルをサービス名に変更
 
 ### ✅ フェーズ完了の確認
 - Integrations 画面に「Manual」が表示されない（既存データからも消えている）
@@ -624,7 +624,10 @@ Integrations 画面には自動連携（GitHub / AWS / Google Cloud）のみを�
 - PR #60 `worktree-authz`: 認可基盤（RBAC）とユーザーロール管理機能
 
 ### 次にやること
-Phase 12（Location サービス / タイプ・Manual インテグレーション廃止）の仕様を `docs/spec-location-service-type.md` に策定済み（Draft）。レビューのうえ実装に着手する。
+Phase 12（Location サービス / タイプ・Manual インテグレーション廃止）の実装が完了（ブランチ `claude/note-feature-spec-a6ld1v`）。
+- マイグレーション 0016 はスクラッチ PostgreSQL 16 で検証済み（スキャナ / 手動 / other 混在データの backfill、manual インテグレーション削除、部分ユニークインデックス、シード冪等性）
+- Settings は Credential / Location サービスのタブ構成に変更。作成ダイアログからのカスタムサービス / タイプのインライン作成は Credential・Location 両方に導入済み（権限は `settings:create`）
+- 残タスクなし。次はステージングで動作確認のうえ main へマージする
 
 Phase 11（ノートによる束ね管理）は PR #121 でマージ済み：
 - 完了: DB スキーマ + マイグレーション（0012 / 0013）+ ERD、note-service / note-template-service + テスト、RBAC / 監査ログ定数、`/api/notes` `/api/note-templates` 系 API + テスト、UI（一覧・詳細の Credential テーブル・テンプレート管理・Storybook）

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
   validateServiceKeyTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
+  validateLocationServiceTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
   teamBelongsToOrg: vi.fn().mockResolvedValue(true),
 }))
 
@@ -39,6 +40,13 @@ vi.mock('./credential-config-service', async (importOriginal) => {
     validateServiceKeyTypeBelongsToOrg: mocks.validateServiceKeyTypeBelongsToOrg,
   }
 })
+vi.mock('./location-config-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./location-config-service')>()
+  return {
+    ...actual,
+    validateLocationServiceTypeBelongsToOrg: mocks.validateLocationServiceTypeBelongsToOrg,
+  }
+})
 vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
 vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
 vi.mock('../schema/integrations', () => ({ integrations: {} }))
@@ -49,6 +57,7 @@ vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
 import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, CredentialServiceError } from './credential-service'
 import { CredentialConfigError } from './credential-config-service'
+import { LocationConfigError } from './location-config-service'
 
 describe('createCredential', () => {
   beforeEach(() => {
@@ -386,23 +395,31 @@ describe('createManualLocation', () => {
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', identifier: 'test-key' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.validateLocationServiceTypeBelongsToOrg.mockResolvedValue(undefined)
   })
 
-  it('manual インテグレーションが存在しない場合、作成してから Location を作成する', async () => {
-    mocks.findFirstIntegrations.mockResolvedValue(undefined)
+  it('integration_id なしで Location を作成し audit log を記録する', async () => {
+    mocks.findFirstLocations.mockResolvedValue(undefined)
 
     const result = await createManualLocation({
       organizationId: 'org-1',
       identifier: 'test-key',
-      integrationType: 'github',
+      serviceId: 'lsvc-1',
+      typeId: 'ltype-1',
       note: 'テスト用',
       actorType: 'user',
       actorId: 'user-1',
     })
 
     expect(result).toEqual({ id: 'generated-id', identifier: 'test-key' })
-    // insert: 1 (integration) + 1 (location)
-    expect(mocks.insert).toHaveBeenCalledTimes(2)
+    expect(mocks.insert).toHaveBeenCalledTimes(1)
+    expect(mocks.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integrationId: null,
+        serviceId: 'lsvc-1',
+        typeId: 'ltype-1',
+      }),
+    )
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
@@ -410,31 +427,45 @@ describe('createManualLocation', () => {
         resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
         after: {
           identifier: 'test-key',
-          integrationType: 'github',
+          serviceId: 'lsvc-1',
+          typeId: 'ltype-1',
         },
       }),
     )
   })
 
-  it('manual インテグレーションが存在する場合、既存を使って Location を作成する', async () => {
-    mocks.findFirstIntegrations.mockResolvedValue({ id: 'int-1', type: 'manual' })
-
-    const result = await createManualLocation({
-      organizationId: 'org-1',
-      identifier: 'aws-key',
-      integrationType: 'aws',
-      actorType: 'user',
-      actorId: 'user-1',
-    })
-
-    expect(result).toEqual({ id: 'generated-id', identifier: 'test-key' })
-    // insert: 1 (location only, no integration creation)
-    expect(mocks.insert).toHaveBeenCalledTimes(1)
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_CREATE,
-      }),
+  it('serviceId/typeId が組織に属さない場合エラーを投げる', async () => {
+    mocks.validateLocationServiceTypeBelongsToOrg.mockRejectedValue(
+      new LocationConfigError('Service not found or does not belong to this organization', 'TENANT_MISMATCH'),
     )
+
+    await expect(
+      createManualLocation({
+        organizationId: 'org-1',
+        identifier: 'test-key',
+        serviceId: 'lsvc-other-org',
+        typeId: 'ltype-other-org',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'TENANT_MISMATCH' })
+    expect(mocks.insert).not.toHaveBeenCalled()
+  })
+
+  it('同じサービス・識別子の手動 Location が存在する場合 DUPLICATE エラーを投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValue({ id: 'loc-existing' })
+
+    await expect(
+      createManualLocation({
+        organizationId: 'org-1',
+        identifier: 'test-key',
+        serviceId: 'lsvc-1',
+        typeId: 'ltype-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'DUPLICATE' })
+    expect(mocks.insert).not.toHaveBeenCalled()
   })
 })
 

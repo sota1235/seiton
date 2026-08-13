@@ -3,13 +3,13 @@ import type { KnownBlock } from '@slack/web-api'
 export type EnrichmentDmBlocksParams = {
   locationIdentifier: string
   locationPath: string
-  integrationType: string
+  serviceName: string
   inboxItemId: string
   locationId: string
 }
 
 export function buildEnrichmentDmBlocks(params: EnrichmentDmBlocksParams): KnownBlock[] {
-  const { locationIdentifier, locationPath, integrationType, inboxItemId, locationId } = params
+  const { locationIdentifier, locationPath, serviceName, inboxItemId, locationId } = params
   const actionValue = JSON.stringify({ inboxItemId, locationId })
 
   return [
@@ -34,7 +34,7 @@ export function buildEnrichmentDmBlocks(params: EnrichmentDmBlocksParams): Known
         },
         {
           type: 'mrkdwn',
-          text: `*\u30a4\u30f3\u30c6\u30b0\u30ec\u30fc\u30b7\u30e7\u30f3:*\n${integrationType}`,
+          text: `*\u30b5\u30fc\u30d3\u30b9:*\n${serviceName}`,
         },
       ],
     },

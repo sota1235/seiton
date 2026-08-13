@@ -7,7 +7,7 @@ import type { InventoryTab } from './inventory-tabs'
 
 export type LocationFilters = {
   search: string
-  integrationType: string
+  serviceId: string
   linkStatus: string
 }
 
@@ -23,6 +23,7 @@ type InventoryFiltersProps = {
   onLocationFilterChange: (filters: LocationFilters) => void
   onCredentialFilterChange: (filters: CredentialFilters) => void
   services: { id: string; name: string }[]
+  locationServices: { id: string; name: string }[]
 }
 
 export function InventoryFilters({
@@ -32,6 +33,7 @@ export function InventoryFilters({
   onLocationFilterChange,
   onCredentialFilterChange,
   services,
+  locationServices,
 }: InventoryFiltersProps) {
   if (tab === 'locations') {
     return (
@@ -49,16 +51,18 @@ export function InventoryFilters({
           />
         </div>
         <select
-          value={locationFilters.integrationType}
+          value={locationFilters.serviceId}
           onChange={(e) =>
-            onLocationFilterChange({ ...locationFilters, integrationType: e.target.value })
+            onLocationFilterChange({ ...locationFilters, serviceId: e.target.value })
           }
           className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
         >
-          <option value="">すべてのタイプ</option>
-          <option value="github">GitHub</option>
-          <option value="aws">AWS</option>
-          <option value="gcp">Google Cloud</option>
+          <option value="">すべてのサービス</option>
+          {locationServices.map((svc) => (
+            <option key={svc.id} value={svc.id}>
+              {svc.name}
+            </option>
+          ))}
         </select>
         <select
           value={locationFilters.linkStatus}

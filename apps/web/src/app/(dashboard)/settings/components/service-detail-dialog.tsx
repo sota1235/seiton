@@ -2,34 +2,21 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, Loader2, Trash2, Plus } from 'lucide-react'
-
-type KeyTypeInfo = {
-  id: string
-  name: string
-  isPreset: boolean
-}
-
-type ServiceInfo = {
-  id: string
-  name: string
-  iconUrl: string | null
-  isPreset: boolean
-  isActive: boolean
-  keyTypes: KeyTypeInfo[]
-}
+import type { ServiceSettingsConfig, ServiceSettingsService } from './service-settings-view'
 
 type ServiceDetailDialogProps = {
-  service: ServiceInfo | null
+  service: ServiceSettingsService | null
+  config: ServiceSettingsConfig
   onClose: () => void
   onUpdated: () => void
   canManage: boolean
 }
 
-export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: ServiceDetailDialogProps) {
+export function ServiceDetailDialog({ service, config, onClose, onUpdated, canManage }: ServiceDetailDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const [newKeyTypeName, setNewKeyTypeName] = useState('')
-  const [addingKeyType, setAddingKeyType] = useState(false)
-  const [deletingKeyType, setDeletingKeyType] = useState<string | null>(null)
+  const [newTypeName, setNewTypeName] = useState('')
+  const [addingType, setAddingType] = useState(false)
+  const [deletingType, setDeletingType] = useState<string | null>(null)
   const [deactivating, setDeactivating] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -60,43 +47,43 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
   }, [handleCancel])
 
   function handleClose() {
-    setNewKeyTypeName('')
+    setNewTypeName('')
     setError(null)
-    setAddingKeyType(false)
-    setDeletingKeyType(null)
+    setAddingType(false)
+    setDeletingType(null)
     setDeactivating(false)
     setDeleting(false)
     onClose()
   }
 
-  async function handleAddKeyType() {
-    if (!service || !newKeyTypeName.trim()) return
-    setAddingKeyType(true)
+  async function handleAddType() {
+    if (!service || !newTypeName.trim()) return
+    setAddingType(true)
     setError(null)
     try {
-      const res = await fetch(`/api/settings/services/${service.id}/key-types`, {
+      const res = await fetch(`${config.apiBase}/${service.id}/${config.typesSegment}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newKeyTypeName.trim() }),
+        body: JSON.stringify({ name: newTypeName.trim() }),
       })
       if (res.ok) {
-        setNewKeyTypeName('')
+        setNewTypeName('')
         await onUpdated()
       } else {
         const data = await res.json()
         setError(data.error ?? '追加に失敗しました。')
       }
     } finally {
-      setAddingKeyType(false)
+      setAddingType(false)
     }
   }
 
-  async function handleDeleteKeyType(keyTypeId: string) {
+  async function handleDeleteType(typeId: string) {
     if (!service) return
-    setDeletingKeyType(keyTypeId)
+    setDeletingType(typeId)
     setError(null)
     try {
-      const res = await fetch(`/api/settings/services/${service.id}/key-types/${keyTypeId}`, {
+      const res = await fetch(`${config.apiBase}/${service.id}/${config.typesSegment}/${typeId}`, {
         method: 'DELETE',
       })
       if (res.ok) {
@@ -106,7 +93,7 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
         setError(data.error ?? '削除に失敗しました。')
       }
     } finally {
-      setDeletingKeyType(null)
+      setDeletingType(null)
     }
   }
 
@@ -115,7 +102,7 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
     setDeactivating(true)
     setError(null)
     try {
-      const res = await fetch('/api/settings/services/deactivate-preset', {
+      const res = await fetch(`${config.apiBase}/deactivate-preset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ serviceId: service.id }),
@@ -137,7 +124,7 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
     setDeleting(true)
     setError(null)
     try {
-      const res = await fetch(`/api/settings/services/${service.id}`, {
+      const res = await fetch(`${config.apiBase}/${service.id}`, {
         method: 'DELETE',
       })
       if (res.ok) {
@@ -156,8 +143,8 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
     return <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg" />
   }
 
-  const presetKeyTypes = service.keyTypes.filter((kt) => kt.isPreset)
-  const customKeyTypes = service.keyTypes.filter((kt) => !kt.isPreset)
+  const presetTypes = service.types.filter((t) => t.isPreset)
+  const customTypes = service.types.filter((t) => !t.isPreset)
 
   return (
     <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
@@ -178,39 +165,39 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
           </div>
         )}
 
-        {/* Preset key types */}
-        {presetKeyTypes.length > 0 && (
+        {/* Preset types */}
+        {presetTypes.length > 0 && (
           <div>
             <h4 className="text-xs font-semibold text-gray-500 uppercase mb-2">
-              プリセットキータイプ（編集・削除不可）
+              プリセット{config.typeLabel}（編集・削除不可）
             </h4>
             <div className="border rounded-md divide-y">
-              {presetKeyTypes.map((kt) => (
-                <div key={kt.id} className="px-3 py-2 text-sm text-gray-700">
-                  {kt.name}
+              {presetTypes.map((t) => (
+                <div key={t.id} className="px-3 py-2 text-sm text-gray-700">
+                  {t.name}
                 </div>
               ))}
             </div>
           </div>
         )}
 
-        {/* Custom key types */}
+        {/* Custom types */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <h4 className="text-xs font-semibold text-gray-500 uppercase">カスタムキータイプ</h4>
+            <h4 className="text-xs font-semibold text-gray-500 uppercase">カスタム{config.typeLabel}</h4>
           </div>
-          {customKeyTypes.length > 0 && (
+          {customTypes.length > 0 && (
             <div className="border rounded-md divide-y mb-3">
-              {customKeyTypes.map((kt) => (
-                <div key={kt.id} className="flex items-center justify-between px-3 py-2">
-                  <span className="text-sm text-gray-700">{kt.name}</span>
+              {customTypes.map((t) => (
+                <div key={t.id} className="flex items-center justify-between px-3 py-2">
+                  <span className="text-sm text-gray-700">{t.name}</span>
                   {canManage && (
                     <button
-                      onClick={() => handleDeleteKeyType(kt.id)}
-                      disabled={deletingKeyType === kt.id}
+                      onClick={() => handleDeleteType(t.id)}
+                      disabled={deletingType === t.id}
                       className="text-gray-400 hover:text-red-600 disabled:opacity-50 transition-colors"
                     >
-                      {deletingKeyType === kt.id ? (
+                      {deletingType === t.id ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <Trash2 className="w-3.5 h-3.5" />
@@ -225,22 +212,22 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
             <div className="flex items-center gap-2">
               <input
                 type="text"
-                value={newKeyTypeName}
-                onChange={(e) => setNewKeyTypeName(e.target.value)}
-                placeholder="キータイプ名を入力..."
+                value={newTypeName}
+                onChange={(e) => setNewTypeName(e.target.value)}
+                placeholder={`${config.typeLabel}名を入力...`}
                 className="flex-1 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newKeyTypeName.trim()) {
-                    handleAddKeyType()
+                  if (e.key === 'Enter' && newTypeName.trim()) {
+                    handleAddType()
                   }
                 }}
               />
               <button
-                onClick={handleAddKeyType}
-                disabled={addingKeyType || !newKeyTypeName.trim()}
+                onClick={handleAddType}
+                disabled={addingType || !newTypeName.trim()}
                 className="flex items-center gap-1 text-sm px-3 py-1.5 rounded-md bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-50 transition-colors"
               >
-                {addingKeyType ? (
+                {addingType ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <Plus className="w-3.5 h-3.5" />
@@ -286,7 +273,7 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
               </button>
             )}
             <p className="text-xs text-gray-400 mt-1.5 text-center">
-              使用中の Credential がある場合は{service.isPreset ? '無効化' : '削除'}できません
+              使用中の {config.usedByLabel} がある場合は{service.isPreset ? '無効化' : '削除'}できません
             </p>
           </div>
         )}

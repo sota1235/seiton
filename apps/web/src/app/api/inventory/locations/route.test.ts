@@ -21,12 +21,22 @@ vi.mock('@seiton/db', () => ({
   identityLocations: {
     organizationId: 'organizationId',
     deletedAt: 'deletedAt',
-    integrationType: 'integrationType',
+    serviceId: 'serviceId',
     identifier: 'identifier',
     lastSeenAt: 'lastSeenAt',
     firstDetectedAt: 'firstDetectedAt',
   },
   createManualLocation: mocks.createManualLocation,
+  CredentialServiceError: class CredentialServiceError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+    }
+  },
+  LocationConfigError: class LocationConfigError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+    }
+  },
 }))
 
 import { GET, POST } from './route'
@@ -69,8 +79,8 @@ describe('GET /api/inventory/locations', () => {
       {
         id: 'loc-1',
         identifier: 'ghp_****abcd',
-        integrationType: 'github',
-        locationType: 'secret',
+        service: { id: 'lsvc-gh', name: 'GitHub' },
+        type: { id: 'ltype-1', name: 'Repository Secret' },
         path: 'org/repo',
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
@@ -80,12 +90,12 @@ describe('GET /api/inventory/locations', () => {
       {
         id: 'loc-2',
         identifier: 'AKIA****WXYZ',
-        integrationType: 'aws',
-        locationType: 'access_key',
+        service: { id: 'lsvc-aws', name: 'AWS' },
+        type: { id: 'ltype-2', name: 'IAM Access Key' },
         path: 'iam/user',
         lastSeenAt: '2024-01-02T00:00:00Z',
         firstDetectedAt: '2024-01-02T00:00:00Z',
-        integration: { displayName: 'AWS Prod' },
+        integration: null,
         nhiLinks: [],
       },
     ])
@@ -97,8 +107,11 @@ describe('GET /api/inventory/locations', () => {
     expect(body.items).toHaveLength(2)
     expect(body.items[0].isLinked).toBe(true)
     expect(body.items[0].credentialName).toBe('Deploy Key')
+    expect(body.items[0].service).toEqual({ id: 'lsvc-gh', name: 'GitHub' })
+    expect(body.items[0].type).toEqual({ id: 'ltype-1', name: 'Repository Secret' })
     expect(body.items[1].isLinked).toBe(false)
     expect(body.items[1].credentialName).toBe(null)
+    expect(body.items[1].integrationName).toBe(null)
   })
 
   it('linkStatus=linked でフィルタできる', async () => {
@@ -106,8 +119,8 @@ describe('GET /api/inventory/locations', () => {
       {
         id: 'loc-1',
         identifier: 'ghp_****abcd',
-        integrationType: 'github',
-        locationType: 'secret',
+        service: { id: 'lsvc-gh', name: 'GitHub' },
+        type: { id: 'ltype-1', name: 'Repository Secret' },
         path: 'org/repo',
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
@@ -117,8 +130,8 @@ describe('GET /api/inventory/locations', () => {
       {
         id: 'loc-2',
         identifier: 'AKIA****WXYZ',
-        integrationType: 'aws',
-        locationType: 'access_key',
+        service: { id: 'lsvc-aws', name: 'AWS' },
+        type: { id: 'ltype-2', name: 'IAM Access Key' },
         path: 'iam/user',
         lastSeenAt: '2024-01-02T00:00:00Z',
         firstDetectedAt: '2024-01-02T00:00:00Z',
@@ -142,8 +155,8 @@ describe('GET /api/inventory/locations', () => {
       {
         id: 'loc-1',
         identifier: 'ghp_****abcd',
-        integrationType: 'github',
-        locationType: 'secret',
+        service: { id: 'lsvc-gh', name: 'GitHub' },
+        type: { id: 'ltype-1', name: 'Repository Secret' },
         path: 'org/repo',
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
@@ -153,8 +166,8 @@ describe('GET /api/inventory/locations', () => {
       {
         id: 'loc-2',
         identifier: 'AKIA****WXYZ',
-        integrationType: 'aws',
-        locationType: 'access_key',
+        service: { id: 'lsvc-aws', name: 'AWS' },
+        type: { id: 'ltype-2', name: 'IAM Access Key' },
         path: 'iam/user',
         lastSeenAt: '2024-01-02T00:00:00Z',
         firstDetectedAt: '2024-01-02T00:00:00Z',
@@ -187,7 +200,7 @@ describe('POST /api/inventory/locations', () => {
       makeRequest('http://localhost/api/inventory/locations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: 'key-1', integrationType: 'github' }),
+        body: JSON.stringify({ identifier: 'key-1', serviceId: 'lsvc-1', typeId: 'ltype-1' }),
       }),
       mockCtx,
     )
@@ -199,7 +212,7 @@ describe('POST /api/inventory/locations', () => {
       makeRequest('http://localhost/api/inventory/locations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: '', integrationType: 'invalid' }),
+        body: JSON.stringify({ identifier: '', serviceId: 'lsvc-1' }),
       }),
       mockCtx,
     )
@@ -207,14 +220,14 @@ describe('POST /api/inventory/locations', () => {
   })
 
   it('Location を作成して 201 を返す', async () => {
-    const createdLocation = { id: 'loc-new', identifier: 'key-1', integrationType: 'github' }
+    const createdLocation = { id: 'loc-new', identifier: 'key-1', serviceId: 'lsvc-1', typeId: 'ltype-1' }
     mocks.createManualLocation.mockResolvedValue(createdLocation)
 
     const res = await POST(
       makeRequest('http://localhost/api/inventory/locations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: 'key-1', integrationType: 'github', note: 'テスト' }),
+        body: JSON.stringify({ identifier: 'key-1', serviceId: 'lsvc-1', typeId: 'ltype-1', note: 'テスト' }),
       }),
       mockCtx,
     )
@@ -226,7 +239,8 @@ describe('POST /api/inventory/locations', () => {
       expect.objectContaining({
         organizationId: 'org-1',
         identifier: 'key-1',
-        integrationType: 'github',
+        serviceId: 'lsvc-1',
+        typeId: 'ltype-1',
         note: 'テスト',
       }),
     )

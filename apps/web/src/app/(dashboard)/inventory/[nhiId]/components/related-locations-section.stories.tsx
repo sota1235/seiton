@@ -24,14 +24,14 @@ const sampleLocations: RelatedLocation[] = [
   {
     id: 'loc-2',
     identifier: 'ghp_****abcd',
-    integrationType: 'github',
+    serviceName: 'GitHub',
     path: 'my-org/frontend/.github/workflows/ci.yml',
     lastSeenAt: new Date(now.getTime() - 3 * 3600000).toISOString(),
   },
   {
     id: 'loc-3',
     identifier: 'ghp_****abcd',
-    integrationType: 'github',
+    serviceName: 'GitHub',
     path: 'my-org/backend/.github/workflows/deploy.yml',
     lastSeenAt: new Date(now.getTime() - 12 * 3600000).toISOString(),
   },

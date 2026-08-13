@@ -91,8 +91,8 @@ describe('GET /api/inventory/:nhiId', () => {
     mocks.findFirst.mockResolvedValue({
       id: 'loc-1',
       identifier: 'ghp_****abcd',
-      integrationType: 'github',
-      locationType: 'secret',
+      service: { id: 'lsvc-gh', name: 'GitHub' },
+      type: { id: 'ltype-1', name: 'Repository Secret' },
       path: 'org/repo',
       rawMetadata: null,
       setterEmail: 'user@example.com',
@@ -108,6 +108,8 @@ describe('GET /api/inventory/:nhiId', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.location.identifier).toBe('ghp_****abcd')
+    expect(body.location.service).toEqual({ id: 'lsvc-gh', name: 'GitHub' })
+    expect(body.location.type).toEqual({ id: 'ltype-1', name: 'Repository Secret' })
     expect(body.credential).toBe(null)
   })
 })

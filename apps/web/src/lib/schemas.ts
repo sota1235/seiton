@@ -35,9 +35,6 @@ export const identifierHintSchema = z.string().max(50)
 /** Location 識別子スキーマ */
 export const locationIdentifierSchema = z.string().min(1).max(500)
 
-/** インテグレーションタイプスキーマ */
-export const integrationTypeSchema = z.enum(['github', 'aws', 'gcp', 'other'])
-
 /** Note スキーマ */
 export const noteSchema = z.string().max(1000)
 

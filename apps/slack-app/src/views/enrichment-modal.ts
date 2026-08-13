@@ -25,7 +25,7 @@ export function buildEnrichmentModal(
       type: 'section',
       text: {
         type: 'mrkdwn',
-        text: `*対象:* \`${locationDetail.location.identifier}\`\n*パス:* \`${locationDetail.location.path}\`\n*インテグレーション:* ${locationDetail.location.integrationType}`,
+        text: `*対象:* \`${locationDetail.location.identifier}\`\n*パス:* \`${locationDetail.location.path}\`\n*サービス:* ${locationDetail.location.serviceName}`,
       },
     },
     {
@@ -200,7 +200,7 @@ export function buildEnrichmentModal(
           options: locationDetail.unlinkedLocations.map((loc) => ({
             text: {
               type: 'mrkdwn' as const,
-              text: `\`${loc.path}\` (${loc.integrationType})`,
+              text: `\`${loc.path}\` (${loc.serviceName})`,
             },
             value: loc.id,
           })),

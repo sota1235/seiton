@@ -1,11 +1,5 @@
 'use client'
 
-const INTEGRATION_LABELS: Record<string, string> = {
-  github: 'GitHub',
-  aws: 'AWS',
-  gcp: 'Google Cloud',
-}
-
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('ja-JP', {
     year: 'numeric',
@@ -19,8 +13,8 @@ function formatDate(dateStr: string): string {
 export type LocationInfo = {
   id: string
   identifier: string
-  integrationType: string
-  locationType: string
+  service: { id: string; name: string }
+  type: { id: string; name: string }
   path: string
   rawMetadata: unknown
   setterEmail: string | null
@@ -43,17 +37,17 @@ export function LocationInfoSection({ location }: LocationInfoSectionProps) {
           <dd className="font-mono text-gray-900 mt-0.5 break-all">{location.identifier}</dd>
         </div>
         <div>
-          <dt className="text-gray-500">インテグレーション</dt>
+          <dt className="text-gray-500">サービス</dt>
           <dd className="text-gray-900 mt-0.5">
-            {INTEGRATION_LABELS[location.integrationType] ?? location.integrationType}
+            {location.service.name}
             {location.integrationName && (
               <span className="text-gray-400 ml-1">({location.integrationName})</span>
             )}
           </dd>
         </div>
         <div>
-          <dt className="text-gray-500">種別</dt>
-          <dd className="text-gray-900 mt-0.5">{location.locationType}</dd>
+          <dt className="text-gray-500">タイプ</dt>
+          <dd className="text-gray-900 mt-0.5">{location.type.name}</dd>
         </div>
         <div>
           <dt className="text-gray-500">パス</dt>

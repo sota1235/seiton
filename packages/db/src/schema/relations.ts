@@ -12,6 +12,10 @@ import { credentialServicePresets } from './credential-service-presets'
 import { credentialKeyTypePresets } from './credential-key-type-presets'
 import { credentialServices } from './credential-services'
 import { credentialKeyTypes } from './credential-key-types'
+import { locationServicePresets } from './location-service-presets'
+import { locationTypePresets } from './location-type-presets'
+import { locationServices } from './location-services'
+import { locationTypes } from './location-types'
 import { notes } from './notes'
 import { noteCredentials } from './note-credentials'
 import { noteAdmins } from './note-admins'
@@ -22,6 +26,14 @@ export const identityLocationsRelations = relations(identityLocations, ({ many, 
   integration: one(integrations, {
     fields: [identityLocations.integrationId],
     references: [integrations.id],
+  }),
+  service: one(locationServices, {
+    fields: [identityLocations.serviceId],
+    references: [locationServices.id],
+  }),
+  type: one(locationTypes, {
+    fields: [identityLocations.typeId],
+    references: [locationTypes.id],
   }),
 }))
 
@@ -163,5 +175,38 @@ export const credentialKeyTypesRelations = relations(credentialKeyTypes, ({ many
   preset: one(credentialKeyTypePresets, {
     fields: [credentialKeyTypes.presetId],
     references: [credentialKeyTypePresets.id],
+  }),
+}))
+
+export const locationServicePresetsRelations = relations(locationServicePresets, ({ many }) => ({
+  typePresets: many(locationTypePresets),
+  services: many(locationServices),
+}))
+
+export const locationTypePresetsRelations = relations(locationTypePresets, ({ one }) => ({
+  servicePreset: one(locationServicePresets, {
+    fields: [locationTypePresets.servicePresetId],
+    references: [locationServicePresets.id],
+  }),
+}))
+
+export const locationServicesRelations = relations(locationServices, ({ many, one }) => ({
+  types: many(locationTypes),
+  locations: many(identityLocations),
+  preset: one(locationServicePresets, {
+    fields: [locationServices.presetId],
+    references: [locationServicePresets.id],
+  }),
+}))
+
+export const locationTypesRelations = relations(locationTypes, ({ many, one }) => ({
+  locations: many(identityLocations),
+  service: one(locationServices, {
+    fields: [locationTypes.serviceId],
+    references: [locationServices.id],
+  }),
+  preset: one(locationTypePresets, {
+    fields: [locationTypes.presetId],
+    references: [locationTypePresets.id],
   }),
 }))

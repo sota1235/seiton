@@ -33,6 +33,9 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
       eq(identityLocations.organizationId, organizationId),
       isNull(identityLocations.deletedAt),
     ),
+    with: {
+      service: true,
+    },
   })
 
   if (!location) {
@@ -46,7 +49,7 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
       blocks: buildEnrichmentDmBlocks({
         locationIdentifier: location.identifier,
         locationPath: location.path,
-        integrationType: location.integrationType,
+        serviceName: location.service.name,
         inboxItemId,
         locationId,
       }),

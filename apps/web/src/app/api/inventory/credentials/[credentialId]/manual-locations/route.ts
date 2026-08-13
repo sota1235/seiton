@@ -1,15 +1,16 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { createManualLocation, linkLocationToCredential, CredentialServiceError } from '@seiton/db'
+import { createManualLocation, linkLocationToCredential, CredentialServiceError, LocationConfigError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { idSchema, locationIdentifierSchema, integrationTypeSchema, noteSchema } from '@/lib/schemas'
+import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ credentialId: idSchema })
 
 const postSchema = z.object({
   identifier: locationIdentifierSchema,
-  integrationType: integrationTypeSchema,
+  serviceId: idSchema,
+  typeId: idSchema,
   note: noteSchema.optional(),
 })
 
@@ -34,7 +35,8 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
     const location = await createManualLocation({
       organizationId,
       identifier: parsed.data.identifier,
-      integrationType: parsed.data.integrationType,
+      serviceId: parsed.data.serviceId,
+      typeId: parsed.data.typeId,
       note: parsed.data.note,
       actorType: 'user',
       actorId: userId,
@@ -50,8 +52,16 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
 
     return NextResponse.json({ location }, { status: 201 })
   } catch (err) {
-    if (err instanceof CredentialServiceError && err.code === 'NOT_FOUND') {
-      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+    if (err instanceof LocationConfigError && err.code === 'TENANT_MISMATCH') {
+      return NextResponse.json({ error: err.message }, { status: 400 })
+    }
+    if (err instanceof CredentialServiceError) {
+      if (err.code === 'NOT_FOUND') {
+        return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+      }
+      if (err.code === 'DUPLICATE') {
+        return NextResponse.json({ error: err.message }, { status: 409 })
+      }
     }
     throw err
   }

@@ -28,6 +28,10 @@ const mocks = vi.hoisted(() => {
   const resolveServiceKeyTypeMock = vi.fn()
   const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
 
+  // location-config-service モック
+  const resolveLocationTypeMock = vi.fn()
+  const autoActivateLocationForIntegrationMock = vi.fn().mockResolvedValue(null)
+
   return {
     request,
     getInstallationOctokit,
@@ -44,6 +48,8 @@ const mocks = vi.hoisted(() => {
     readGitHubCredentialMock,
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
+    resolveLocationTypeMock,
+    autoActivateLocationForIntegrationMock,
   }
 })
 
@@ -86,6 +92,8 @@ vi.mock('@seiton/db', () => {
     identityCredentials: {},
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
+    resolveLocationType: mocks.resolveLocationTypeMock,
+    autoActivateLocationForIntegration: mocks.autoActivateLocationForIntegrationMock,
   }
 })
 
@@ -188,6 +196,8 @@ describe('scanGitHubIntegration', () => {
     })
     mocks.getInstallationOctokit.mockResolvedValue({ request: mocks.request })
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gh', keyTypeId: 'kt-deploy-key' })
+    mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-gh', typeId: 'ltype-gh' })
+    mocks.autoActivateLocationForIntegrationMock.mockResolvedValue(null)
   })
 
   afterEach(() => {
@@ -245,6 +255,20 @@ describe('scanGitHubIntegration', () => {
 
     expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, deployKeysCreated: 0 })
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('locationType が解決できない場合は INSERT せず、soft-delete の対象にもしない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupFetchOrgName()
+    setupRequestsForSecrets([{ name: 'UNRESOLVED' }])
+    mocks.resolveLocationTypeMock.mockResolvedValue(null)
+
+    const result = await scanGitHubIntegration('integration-1', 'org-1')
+
+    expect(result.created).toBe(0)
+    expect(mocks.txInsertMock).not.toHaveBeenCalled()
+    // identifier は seen に含まれるため、既存 location の soft-delete 条件（notInArray）から除外される
+    expect(result.deleted).toBe(0)
   })
 
   it('既存シークレットを UPDATE（lastSeenAt・rawMetadata 更新）する', async () => {

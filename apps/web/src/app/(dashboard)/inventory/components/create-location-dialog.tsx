@@ -2,19 +2,24 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Loader2, X } from 'lucide-react'
+import { usePermission } from '@/components/auth/permission-provider'
+import { ServiceTypeSelect, type ServiceTypeOption } from '@/components/service-type-select'
 
 export type CreateLocationDialogProps = {
   open: boolean
   onClose: () => void
-  onSubmit: (data: { identifier: string; integrationType: string; note: string }) => Promise<void>
+  onSubmit: (data: { identifier: string; serviceId: string; typeId: string; note: string }) => Promise<void>
   isSubmitting: boolean
 }
 
 export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: CreateLocationDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const { can } = usePermission()
   const [identifier, setIdentifier] = useState('')
-  const [integrationType, setIntegrationType] = useState('github')
+  const [serviceId, setServiceId] = useState('')
+  const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
+  const [services, setServices] = useState<ServiceTypeOption[]>([])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -40,11 +45,32 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
     return () => dialog.removeEventListener('cancel', handleCancel)
   }, [handleCancel])
 
+  const fetchOptions = useCallback(async () => {
+    try {
+      const res = await fetch('/api/location-options')
+      if (res.ok) {
+        const data = await res.json()
+        setServices(data.services ?? [])
+      }
+    } catch (err) {
+      console.error(err)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    async function load() {
+      await fetchOptions()
+    }
+    load()
+  }, [open, fetchOptions])
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await onSubmit({ identifier, integrationType, note })
+    await onSubmit({ identifier, serviceId, typeId, note })
     setIdentifier('')
-    setIntegrationType('github')
+    setServiceId('')
+    setTypeId('')
     setNote('')
   }
 
@@ -76,21 +102,20 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            インテグレーション <span className="text-red-500">*</span>
-          </label>
-          <select
-            value={integrationType}
-            onChange={(e) => setIntegrationType(e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          >
-            <option value="github">GitHub</option>
-            <option value="aws">AWS</option>
-            <option value="gcp">Google Cloud</option>
-            <option value="other">Other</option>
-          </select>
-        </div>
+        <ServiceTypeSelect
+          services={services}
+          serviceId={serviceId}
+          typeId={typeId}
+          onChange={(svc, type) => {
+            setServiceId(svc)
+            setTypeId(type)
+          }}
+          canCreate={can('settings', 'create')}
+          createServicePath="/api/settings/location-services"
+          createTypePath={(svc) => `/api/settings/location-services/${svc}/types`}
+          onOptionsReload={fetchOptions}
+          typeLabel="タイプ"
+        />
 
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">Note</label>
@@ -114,7 +139,7 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
           </button>
           <button
             type="submit"
-            disabled={isSubmitting || !identifier.trim()}
+            disabled={isSubmitting || !identifier.trim() || !serviceId || !typeId}
             className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
           >
             {isSubmitting ? (

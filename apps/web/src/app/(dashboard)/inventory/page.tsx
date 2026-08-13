@@ -33,7 +33,7 @@ export default function InventoryPage() {
   const [credentialItems, setCredentialItems] = useState<CredentialItem[]>([])
   const [locationFilters, setLocationFilters] = useState<LocationFilters>({
     search: '',
-    integrationType: '',
+    serviceId: '',
     linkStatus: '',
   })
   const [credentialFilters, setCredentialFilters] = useState<CredentialFilters>({
@@ -41,6 +41,7 @@ export default function InventoryPage() {
     serviceId: '',
   })
   const [services, setServices] = useState<{ id: string; name: string }[]>([])
+  const [locationServices, setLocationServices] = useState<{ id: string; name: string }[]>([])
   const handleTabChange = useCallback((tab: InventoryTab) => {
     setActiveTab(tab)
     const params = new URLSearchParams(searchParams.toString())
@@ -57,7 +58,7 @@ export default function InventoryPage() {
     try {
       const params = new URLSearchParams()
       if (locationFilters.search) params.set('search', locationFilters.search)
-      if (locationFilters.integrationType) params.set('integrationType', locationFilters.integrationType)
+      if (locationFilters.serviceId) params.set('serviceId', locationFilters.serviceId)
       if (locationFilters.linkStatus) params.set('linkStatus', locationFilters.linkStatus)
 
       const res = await fetch(`/api/inventory/locations?${params}`)
@@ -127,7 +128,8 @@ export default function InventoryPage() {
 
   async function handleCreateLocation(data: {
     identifier: string
-    integrationType: string
+    serviceId: string
+    typeId: string
     note: string
   }) {
     setIsSubmitting(true)
@@ -137,7 +139,8 @@ export default function InventoryPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           identifier: data.identifier,
-          integrationType: data.integrationType,
+          serviceId: data.serviceId,
+          typeId: data.typeId,
           note: data.note || undefined,
         }),
       })
@@ -155,6 +158,10 @@ export default function InventoryPage() {
     fetch('/api/settings/services')
       .then((res) => res.json())
       .then((data) => setServices(data.services.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name }))))
+      .catch(console.error)
+    fetch('/api/location-options')
+      .then((res) => res.json())
+      .then((data) => setLocationServices(data.services.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name }))))
       .catch(console.error)
   }, [])
 
@@ -208,6 +215,7 @@ export default function InventoryPage() {
           onLocationFilterChange={setLocationFilters}
           onCredentialFilterChange={setCredentialFilters}
           services={services}
+          locationServices={locationServices}
         />
       </div>
 

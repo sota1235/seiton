@@ -7,8 +7,8 @@ import { formatDate } from '@/lib/utils'
 export type LocationItem = {
   id: string
   identifier: string
-  integrationType: string
-  locationType: string
+  service: { id: string; name: string }
+  type: { id: string; name: string }
   path: string
   integrationName: string | null
   isLinked: boolean
@@ -19,12 +19,6 @@ export type LocationItem = {
 
 export type LocationTableProps = {
   items: LocationItem[]
-}
-
-const INTEGRATION_LABELS: Record<string, string> = {
-  github: 'GitHub',
-  aws: 'AWS',
-  gcp: 'Google Cloud',
 }
 
 export function LocationTable({ items }: LocationTableProps) {
@@ -43,7 +37,8 @@ export function LocationTable({ items }: LocationTableProps) {
           <tr>
             <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap w-28">紐付け</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">識別子</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap">インテグレーション</th>
+            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap">サービス</th>
+            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap">タイプ</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">パス</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap w-28">最終スキャン</th>
           </tr>
@@ -64,12 +59,13 @@ export function LocationTable({ items }: LocationTableProps) {
               </td>
               <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
                 <span className="inline-flex items-center gap-1.5">
-                  {INTEGRATION_LABELS[item.integrationType] ?? item.integrationType}
+                  {item.service.name}
                   {item.integrationName && (
                     <span className="text-xs text-gray-400">({item.integrationName})</span>
                   )}
                 </span>
               </td>
+              <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{item.type.name}</td>
               <td className="px-4 py-3 text-gray-600 font-mono text-xs max-w-xs truncate">
                 {item.path}
               </td>

@@ -26,7 +26,7 @@ const LOCATION = {
   id: 'loc-1',
   identifier: 'ghp_****abcd',
   path: 'my-org/my-repo',
-  integrationType: 'github',
+  service: { id: 'lsvc-gh', name: 'GitHub' },
   organizationId: 'org-1',
 }
 

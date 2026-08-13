@@ -1,0 +1,576 @@
+import { and, eq } from 'drizzle-orm'
+import { createId } from '@paralleldrive/cuid2'
+import { db } from '../index'
+import { locationServicePresets } from '../schema/location-service-presets'
+import { locationServices } from '../schema/location-services'
+import { locationTypes } from '../schema/location-types'
+import { identityLocations } from '../schema/identity-locations'
+import { createAuditLog } from '../audit-log-helper'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+
+export class LocationConfigError extends Error {
+  constructor(
+    message: string,
+    public readonly code: 'NOT_FOUND' | 'DUPLICATE' | 'IN_USE' | 'PRESET_IMMUTABLE' | 'INACTIVE_SERVICE' | 'TENANT_MISMATCH',
+  ) {
+    super(message)
+    this.name = 'LocationConfigError'
+  }
+}
+
+type ActorInfo = {
+  actorType: 'user' | 'system' | 'slack_user'
+  actorId: string | null
+}
+
+// ---------- Presets ----------
+
+export async function getLocationServicePresets(organizationId: string) {
+  const presets = await db.query.locationServicePresets.findMany({
+    orderBy: (t, { asc }) => asc(t.displayOrder),
+    with: {
+      typePresets: {
+        orderBy: (t, { asc }) => asc(t.displayOrder),
+      },
+    },
+  })
+
+  // 有効化済みのプリセットIDを取得（isActive: true のみ）
+  const activatedServices = await db.query.locationServices.findMany({
+    where: and(
+      eq(locationServices.organizationId, organizationId),
+      eq(locationServices.isActive, true),
+    ),
+  })
+  const activatedPresetIds = new Set(
+    activatedServices
+      .filter((s) => s.presetId !== null)
+      .map((s) => s.presetId!),
+  )
+
+  return presets.map((preset) => ({
+    id: preset.id,
+    name: preset.name,
+    integrationType: preset.integrationType,
+    isActivated: activatedPresetIds.has(preset.id),
+    types: preset.typePresets.map((t) => ({
+      id: t.id,
+      name: t.name,
+    })),
+  }))
+}
+
+// ---------- Active Services ----------
+
+export async function getActiveLocationServices(organizationId: string) {
+  const services = await db.query.locationServices.findMany({
+    where: and(
+      eq(locationServices.organizationId, organizationId),
+      eq(locationServices.isActive, true),
+    ),
+    with: {
+      types: true,
+    },
+  })
+
+  return services.map((svc) => ({
+    id: svc.id,
+    name: svc.name,
+    isPreset: svc.presetId !== null,
+    isActive: svc.isActive,
+    types: svc.types.map((t) => ({
+      id: t.id,
+      name: t.name,
+      isPreset: t.presetId !== null,
+    })),
+  }))
+}
+
+// ---------- Activate Preset ----------
+
+export async function activateLocationPreset(
+  organizationId: string,
+  presetId: string,
+  actor: ActorInfo,
+) {
+  const preset = await db.query.locationServicePresets.findFirst({
+    where: eq(locationServicePresets.id, presetId),
+    with: {
+      typePresets: true,
+    },
+  })
+
+  if (!preset) {
+    throw new LocationConfigError('Preset not found', 'NOT_FOUND')
+  }
+
+  // 既に有効化済みか確認
+  const existing = await db.query.locationServices.findFirst({
+    where: and(
+      eq(locationServices.organizationId, organizationId),
+      eq(locationServices.presetId, presetId),
+    ),
+  })
+
+  if (existing) {
+    if (!existing.isActive) {
+      // 再有効化: UPDATE + 監査ログをトランザクションで実行
+      return db.transaction(async (tx) => {
+        await tx
+          .update(locationServices)
+          .set({ isActive: true, updatedAt: new Date() })
+          .where(eq(locationServices.id, existing.id))
+
+        await createAuditLog({
+          organizationId,
+          ...actor,
+          action: AUDIT_ACTIONS.LOCATION_SERVICE_PRESET_ACTIVATE,
+          resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+          resourceId: existing.id,
+          after: { presetName: preset.name, reactivated: true },
+        }, tx)
+
+        return { serviceId: existing.id }
+      })
+    }
+    throw new LocationConfigError('Preset is already activated', 'DUPLICATE')
+  }
+
+  // トランザクション内でサービス + タイプを作成
+  return db.transaction(async (tx) => {
+    const serviceId = createId()
+
+    await tx.insert(locationServices).values({
+      id: serviceId,
+      organizationId,
+      presetId: preset.id,
+      name: preset.name,
+    })
+
+    for (const typePreset of preset.typePresets) {
+      await tx.insert(locationTypes).values({
+        id: createId(),
+        serviceId,
+        presetId: typePreset.id,
+        name: typePreset.name,
+        key: typePreset.key,
+      })
+    }
+
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.LOCATION_SERVICE_PRESET_ACTIVATE,
+      resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+      resourceId: serviceId,
+      after: { presetName: preset.name, typeCount: preset.typePresets.length },
+    }, tx)
+
+    return { serviceId }
+  })
+}
+
+// ---------- Deactivate Preset ----------
+
+export async function deactivateLocationPreset(
+  organizationId: string,
+  serviceId: string,
+  actor: ActorInfo,
+) {
+  const service = await db.query.locationServices.findFirst({
+    where: and(
+      eq(locationServices.id, serviceId),
+      eq(locationServices.organizationId, organizationId),
+    ),
+  })
+
+  if (!service) {
+    throw new LocationConfigError('Service not found', 'NOT_FOUND')
+  }
+
+  // 使用中チェック + UPDATE + 監査ログをトランザクションで実行
+  await db.transaction(async (tx) => {
+    const usedLocation = await tx.query.identityLocations.findFirst({
+      where: and(
+        eq(identityLocations.organizationId, organizationId),
+        eq(identityLocations.serviceId, serviceId),
+      ),
+    })
+
+    if (usedLocation) {
+      throw new LocationConfigError(
+        'このサービスは location で使用されています。先に location のサービスを変更してください',
+        'IN_USE',
+      )
+    }
+
+    await tx
+      .update(locationServices)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(locationServices.id, serviceId))
+
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.LOCATION_SERVICE_PRESET_DEACTIVATE,
+      resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+      resourceId: serviceId,
+      before: { isActive: true },
+      after: { isActive: false },
+    }, tx)
+  })
+}
+
+// ---------- Custom Service ----------
+
+export async function createCustomLocationService(
+  organizationId: string,
+  name: string,
+  actor: ActorInfo,
+) {
+  const existing = await db.query.locationServices.findFirst({
+    where: and(
+      eq(locationServices.organizationId, organizationId),
+      eq(locationServices.name, name),
+    ),
+  })
+
+  if (existing) {
+    throw new LocationConfigError('同名のサービスが既に存在します', 'DUPLICATE')
+  }
+
+  const id = createId()
+
+  await db.insert(locationServices).values({
+    id,
+    organizationId,
+    presetId: null,
+    name,
+  })
+
+  await createAuditLog({
+    organizationId,
+    ...actor,
+    action: AUDIT_ACTIONS.LOCATION_CUSTOM_SERVICE_CREATE,
+    resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+    resourceId: id,
+    after: { name },
+  })
+
+  return { id, name }
+}
+
+// ---------- Rename Custom Service ----------
+
+export async function renameCustomLocationService(
+  organizationId: string,
+  serviceId: string,
+  name: string,
+  actor: ActorInfo,
+) {
+  const service = await db.query.locationServices.findFirst({
+    where: and(
+      eq(locationServices.id, serviceId),
+      eq(locationServices.organizationId, organizationId),
+    ),
+  })
+
+  if (!service) {
+    throw new LocationConfigError('Service not found', 'NOT_FOUND')
+  }
+
+  if (service.presetId !== null) {
+    throw new LocationConfigError('プリセットサービスは変更できません', 'PRESET_IMMUTABLE')
+  }
+
+  if (service.name === name) {
+    return { id: serviceId, name }
+  }
+
+  const duplicate = await db.query.locationServices.findFirst({
+    where: and(
+      eq(locationServices.organizationId, organizationId),
+      eq(locationServices.name, name),
+    ),
+  })
+
+  if (duplicate) {
+    throw new LocationConfigError('同名のサービスが既に存在します', 'DUPLICATE')
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(locationServices)
+      .set({ name, updatedAt: new Date() })
+      .where(eq(locationServices.id, serviceId))
+
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.LOCATION_CUSTOM_SERVICE_UPDATE,
+      resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+      resourceId: serviceId,
+      before: { name: service.name },
+      after: { name },
+    }, tx)
+  })
+
+  return { id: serviceId, name }
+}
+
+// ---------- Delete Custom Service ----------
+
+export async function deleteCustomLocationService(
+  organizationId: string,
+  serviceId: string,
+  actor: ActorInfo,
+) {
+  const service = await db.query.locationServices.findFirst({
+    where: and(
+      eq(locationServices.id, serviceId),
+      eq(locationServices.organizationId, organizationId),
+    ),
+  })
+
+  if (!service) {
+    throw new LocationConfigError('Service not found', 'NOT_FOUND')
+  }
+
+  if (service.presetId !== null) {
+    throw new LocationConfigError('プリセットサービスは削除できません。無効化を使用してください', 'PRESET_IMMUTABLE')
+  }
+
+  // 使用中チェック + DELETE + 監査ログをトランザクションで実行
+  await db.transaction(async (tx) => {
+    const usedLocation = await tx.query.identityLocations.findFirst({
+      where: and(
+        eq(identityLocations.organizationId, organizationId),
+        eq(identityLocations.serviceId, serviceId),
+      ),
+    })
+
+    if (usedLocation) {
+      throw new LocationConfigError(
+        'このサービスは location で使用されています',
+        'IN_USE',
+      )
+    }
+
+    // location_types は ON DELETE CASCADE で自動削除
+    await tx
+      .delete(locationServices)
+      .where(eq(locationServices.id, serviceId))
+
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.LOCATION_CUSTOM_SERVICE_DELETE,
+      resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+      resourceId: serviceId,
+      before: { name: service.name },
+    }, tx)
+  })
+}
+
+// ---------- Custom Type ----------
+
+export async function createCustomLocationType(
+  organizationId: string,
+  serviceId: string,
+  name: string,
+  actor: ActorInfo,
+) {
+  const service = await db.query.locationServices.findFirst({
+    where: and(
+      eq(locationServices.id, serviceId),
+      eq(locationServices.organizationId, organizationId),
+    ),
+  })
+
+  if (!service) {
+    throw new LocationConfigError('Service not found', 'NOT_FOUND')
+  }
+
+  if (!service.isActive) {
+    throw new LocationConfigError('無効化されたサービスにはタイプを追加できません', 'INACTIVE_SERVICE')
+  }
+
+  const existingType = await db.query.locationTypes.findFirst({
+    where: and(
+      eq(locationTypes.serviceId, serviceId),
+      eq(locationTypes.name, name),
+    ),
+  })
+
+  if (existingType) {
+    throw new LocationConfigError('同名のタイプが既に存在します', 'DUPLICATE')
+  }
+
+  const id = createId()
+
+  await db.insert(locationTypes).values({
+    id,
+    serviceId,
+    presetId: null,
+    name,
+    key: null,
+  })
+
+  await createAuditLog({
+    organizationId,
+    ...actor,
+    action: AUDIT_ACTIONS.LOCATION_CUSTOM_TYPE_CREATE,
+    resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+    resourceId: id,
+    after: { serviceId, name },
+  })
+
+  return { id, name }
+}
+
+// ---------- Delete Custom Type ----------
+
+export async function deleteCustomLocationType(
+  organizationId: string,
+  typeId: string,
+  actor: ActorInfo,
+) {
+  const type = await db.query.locationTypes.findFirst({
+    where: eq(locationTypes.id, typeId),
+    with: {
+      service: true,
+    },
+  })
+
+  if (!type) {
+    throw new LocationConfigError('Type not found', 'NOT_FOUND')
+  }
+
+  if (type.service.organizationId !== organizationId) {
+    throw new LocationConfigError('Type not found', 'NOT_FOUND')
+  }
+
+  if (type.presetId !== null) {
+    throw new LocationConfigError('プリセットタイプは削除できません', 'PRESET_IMMUTABLE')
+  }
+
+  // 使用中チェック + DELETE + 監査ログをトランザクションで実行
+  await db.transaction(async (tx) => {
+    const usedLocation = await tx.query.identityLocations.findFirst({
+      where: and(
+        eq(identityLocations.organizationId, organizationId),
+        eq(identityLocations.typeId, typeId),
+      ),
+    })
+
+    if (usedLocation) {
+      throw new LocationConfigError(
+        'このタイプは location で使用されています',
+        'IN_USE',
+      )
+    }
+
+    await tx
+      .delete(locationTypes)
+      .where(eq(locationTypes.id, typeId))
+
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.LOCATION_CUSTOM_TYPE_DELETE,
+      resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+      resourceId: typeId,
+      before: { name: type.name, serviceId: type.serviceId },
+    }, tx)
+  })
+}
+
+// ---------- Resolve Type by Preset Key ----------
+
+/**
+ * スキャナ用: プリセットの機械可読キー（例: github_repo_secret）から
+ * 組織の serviceId / typeId を解決する。未有効化などで解決できない場合は null。
+ */
+export async function resolveLocationType(
+  organizationId: string,
+  presetKey: string,
+): Promise<{ serviceId: string; typeId: string } | null> {
+  // key はプリセット単位でユニークだが、組織ごとにコピーされるため
+  // key で候補を引いてから組織で絞り込む
+  const candidates = await db.query.locationTypes.findMany({
+    where: eq(locationTypes.key, presetKey),
+    with: {
+      service: true,
+    },
+  })
+
+  const match = candidates.find(
+    (t) => t.service.organizationId === organizationId && t.service.isActive,
+  )
+  if (!match) return null
+
+  return { serviceId: match.serviceId, typeId: match.id }
+}
+
+export async function validateLocationServiceTypeBelongsToOrg(
+  organizationId: string,
+  serviceId: string,
+  typeId: string,
+): Promise<void> {
+  const service = await db.query.locationServices.findFirst({
+    where: and(
+      eq(locationServices.id, serviceId),
+      eq(locationServices.organizationId, organizationId),
+      eq(locationServices.isActive, true),
+    ),
+    with: {
+      types: true,
+    },
+  })
+
+  if (!service) {
+    throw new LocationConfigError(
+      'Service not found or does not belong to this organization',
+      'TENANT_MISMATCH',
+    )
+  }
+
+  const type = service.types.find((t) => t.id === typeId)
+  if (!type) {
+    throw new LocationConfigError(
+      'Type not found or does not belong to this service',
+      'TENANT_MISMATCH',
+    )
+  }
+}
+
+// ---------- Auto-activate for Integration ----------
+
+export async function autoActivateLocationForIntegration(
+  organizationId: string,
+  integrationType: string,
+  actor: ActorInfo,
+) {
+  const matchingPreset = await db.query.locationServicePresets.findFirst({
+    where: eq(locationServicePresets.integrationType, integrationType),
+  })
+
+  if (!matchingPreset) {
+    return null
+  }
+
+  // 既に有効化済みか確認
+  const existing = await db.query.locationServices.findFirst({
+    where: and(
+      eq(locationServices.organizationId, organizationId),
+      eq(locationServices.presetId, matchingPreset.id),
+    ),
+  })
+
+  if (existing?.isActive) {
+    return null
+  }
+
+  // 未有効化 or 無効化済みの再有効化は activateLocationPreset に委譲
+  return activateLocationPreset(organizationId, matchingPreset.id, actor)
+}
