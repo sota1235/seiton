@@ -33,7 +33,7 @@ export const RotationDue: Story = {
       taskType: 'rotation_due',
       credentialId: 'sub-1',
       serviceName: 'CI/CD Pipeline Token',
-      keyType: 'pat',
+      keyTypeName: 'pat',
       lastRotatedAt: new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString(),
       rotationPeriodDays: 90,
       createdAt: new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString(),
@@ -47,10 +47,36 @@ export const RotationDueNeverRotated: Story = {
       taskType: 'rotation_due',
       credentialId: 'sub-2',
       serviceName: 'Database Admin Key',
-      keyType: 'api_key',
+      keyTypeName: 'api_key',
       lastRotatedAt: null,
       rotationPeriodDays: 30,
       createdAt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+  },
+}
+
+export const NoteUnattached: Story = {
+  args: {
+    task: {
+      taskType: 'note_unattached',
+      credentialId: 'cred-1',
+      serviceName: 'Stripe',
+      keyTypeName: 'API Key',
+      identifierHint: 'abcd',
+      createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+  },
+}
+
+export const NoteUnattachedWithoutHint: Story = {
+  args: {
+    task: {
+      taskType: 'note_unattached',
+      credentialId: 'cred-2',
+      serviceName: 'AWS',
+      keyTypeName: 'IAM Access Key',
+      identifierHint: null,
+      createdAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString(),
     },
   },
 }

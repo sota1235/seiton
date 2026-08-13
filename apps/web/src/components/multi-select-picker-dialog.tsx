@@ -3,29 +3,56 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Loader2, Search, X } from 'lucide-react'
 
-export type MemberCandidate = {
+export type PickerCandidate = {
   id: string
   label: string
   sublabel: string | null
-  alreadyMember: boolean
+  /** 選択不可（既に追加済み等）。右側に disabledLabel が表示される */
+  disabled: boolean
 }
 
-export type AddNoteMemberDialogProps = {
+export type MultiSelectPickerDialogProps = {
   open: boolean
-  candidates: MemberCandidate[]
+  title: string
+  searchPlaceholder: string
+  /** disabled 候補の右側に表示するラベル（例: 追加済み） */
+  disabledLabel: string
+  submitLabel: string
+  submittingLabel: string
+  candidates: PickerCandidate[]
   loading: boolean
   onClose: () => void
   /** 成功時 true を返す。失敗時は選択状態を保持する */
   onSubmit: (ids: string[]) => Promise<boolean>
   isSubmitting: boolean
+  /**
+   * 指定すると検索をサーバー側に委譲する。入力はデバウンスして通知され、
+   * クライアント側の絞り込みは行わない（candidates は検索結果そのものとして扱う）。
+   * ダイアログを開いた直後にも空文字で 1 度呼ばれるため、初期ロードもこの関数が担う
+   */
+  onQueryChange?: (query: string) => void
 }
 
-export function AddNoteMemberDialog({
-  open, candidates, loading, onClose, onSubmit, isSubmitting,
-}: AddNoteMemberDialogProps) {
+/** 検索付きの複数選択ダイアログ。候補の追加系操作（ノート紐付け・メンバー追加等）で共用する */
+export function MultiSelectPickerDialog({
+  open, title, searchPlaceholder, disabledLabel, submitLabel, submittingLabel,
+  candidates, loading, onClose, onSubmit, isSubmitting, onQueryChange,
+}: MultiSelectPickerDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [prevOpen, setPrevOpen] = useState(false)
+
+  // 前回の検索・選択状態が残らないよう、開くタイミングでリセットする。
+  // 閉じる経路は複数あり（成功時は親が open を false にするだけ）、
+  // クローズ時のリセットでは成功経路でリセットが走らないため
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      setQuery('')
+      setSelected(new Set())
+    }
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -38,17 +65,10 @@ export function AddNoteMemberDialog({
     }
   }, [open])
 
-  // 次に開いたときに前回の検索・選択状態が残らないよう、閉じるタイミングでリセットする
-  const handleClose = useCallback(() => {
-    setQuery('')
-    setSelected(new Set())
-    onClose()
-  }, [onClose])
-
   const handleCancel = useCallback((e: Event) => {
     e.preventDefault()
-    handleClose()
-  }, [handleClose])
+    onClose()
+  }, [onClose])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -58,13 +78,29 @@ export function AddNoteMemberDialog({
     return () => dialog.removeEventListener('cancel', handleCancel)
   }, [handleCancel])
 
+  // サーバー検索モード: 入力をデバウンスして親に通知する（開いた直後は空文字で即時通知）
+  useEffect(() => {
+    if (!onQueryChange || !open) return
+    const timer = setTimeout(() => onQueryChange(query), query ? 300 : 0)
+    return () => clearTimeout(timer)
+  }, [onQueryChange, query, open])
+
+  // 選択後に disabled へ変わった候補（例: 部分成功で紐付け済みになったノート）を除外した実効選択。
+  // effect で state を同期すると cascading render になるため、描画時に導出する
+  const effectiveSelected = useMemo(() => {
+    const disabledIds = new Set(candidates.filter((c) => c.disabled).map((c) => c.id))
+    return new Set([...selected].filter((id) => !disabledIds.has(id)))
+  }, [candidates, selected])
+
   const filtered = useMemo(() => {
+    // サーバー検索モードでは candidates が検索結果そのもの
+    if (onQueryChange) return candidates
     const q = query.trim().toLowerCase()
     if (!q) return candidates
     return candidates.filter((c) =>
       c.label.toLowerCase().includes(q) || (c.sublabel?.toLowerCase().includes(q) ?? false),
     )
-  }, [candidates, query])
+  }, [candidates, query, onQueryChange])
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -79,17 +115,17 @@ export function AddNoteMemberDialog({
   }
 
   async function handleSubmit() {
-    if (selected.size === 0) return
-    const ok = await onSubmit([...selected])
+    if (effectiveSelected.size === 0) return
+    const ok = await onSubmit([...effectiveSelected])
     if (ok) setSelected(new Set())
   }
 
   return (
     <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
       <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">Credential を追加</h3>
+        <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
         <button
-          onClick={handleClose}
+          onClick={onClose}
           className="text-gray-400 hover:text-gray-600 transition-colors"
         >
           <X className="w-4 h-4" />
@@ -103,7 +139,7 @@ export function AddNoteMemberDialog({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="検索..."
+            placeholder={searchPlaceholder}
             className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
           />
         </div>
@@ -122,13 +158,13 @@ export function AddNoteMemberDialog({
                 <li key={c.id}>
                   <label
                     className={`flex items-center gap-3 px-3 py-2 ${
-                      c.alreadyMember ? 'opacity-50' : 'hover:bg-gray-50 cursor-pointer'
+                      c.disabled ? 'opacity-50' : 'hover:bg-gray-50 cursor-pointer'
                     }`}
                   >
                     <input
                       type="checkbox"
-                      checked={c.alreadyMember || selected.has(c.id)}
-                      disabled={c.alreadyMember}
+                      checked={c.disabled || effectiveSelected.has(c.id)}
+                      disabled={c.disabled}
                       onChange={() => toggle(c.id)}
                     />
                     <span className="min-w-0">
@@ -137,8 +173,8 @@ export function AddNoteMemberDialog({
                         <span className="block text-xs text-gray-500 truncate">{c.sublabel}</span>
                       )}
                     </span>
-                    {c.alreadyMember && (
-                      <span className="ml-auto text-xs text-gray-400 shrink-0">追加済み</span>
+                    {c.disabled && (
+                      <span className="ml-auto text-xs text-gray-400 shrink-0">{disabledLabel}</span>
                     )}
                   </label>
                 </li>
@@ -148,27 +184,27 @@ export function AddNoteMemberDialog({
         </div>
 
         <div className="flex items-center justify-between pt-1">
-          <span className="text-xs text-gray-500">{selected.size} 件選択中</span>
+          <span className="text-xs text-gray-500">{effectiveSelected.size} 件選択中</span>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleClose}
+              onClick={onClose}
               className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
             >
               キャンセル
             </button>
             <button
               onClick={handleSubmit}
-              disabled={isSubmitting || selected.size === 0}
+              disabled={isSubmitting || effectiveSelected.size === 0}
               className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
             >
               {isSubmitting ? (
                 <span className="flex items-center gap-1.5">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  追加中...
+                  {submittingLabel}
                 </span>
               ) : (
-                '追加する'
+                submitLabel
               )}
             </button>
           </div>

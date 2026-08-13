@@ -5,25 +5,24 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { Loader2, User } from 'lucide-react'
 import { TaskCard } from './components/task-card'
 import type { TaskItem } from './components/task-card'
+import { TASK_TAB_VALUES, type TaskTabType } from '@/lib/task-types'
 
-type TabType = 'all' | 'unlinked' | 'rotation_due'
+type TabType = TaskTabType
 
-type Counts = {
-  all: number
-  unlinked: number
-  rotation_due: number
+type Counts = Record<TabType, number>
+
+// Record 型により、タスク種別を追加するとラベル定義漏れがコンパイルエラーになる
+const TAB_LABELS: Record<TabType, string> = {
+  all: 'すべて',
+  unlinked: '未紐付け',
+  rotation_due: 'ローテーション',
+  note_unattached: 'Note未紐付け',
 }
 
-const TABS: { value: TabType; label: string }[] = [
-  { value: 'all', label: 'すべて' },
-  { value: 'unlinked', label: '未紐付け' },
-  { value: 'rotation_due', label: 'ローテーション' },
-]
-
-const validTabs: TabType[] = ['all', 'unlinked', 'rotation_due']
+const TABS = TASK_TAB_VALUES.map((value) => ({ value, label: TAB_LABELS[value] }))
 
 function parseTab(value: string | null): TabType {
-  if (value && validTabs.includes(value as TabType)) {
+  if (value && (TASK_TAB_VALUES as readonly string[]).includes(value)) {
     return value as TabType
   }
   return 'all'
@@ -37,7 +36,7 @@ export default function InboxPage() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const [tasks, setTasks] = useState<TaskItem[]>([])
-  const [counts, setCounts] = useState<Counts>({ all: 0, unlinked: 0, rotation_due: 0 })
+  const [counts, setCounts] = useState<Counts>({ all: 0, unlinked: 0, rotation_due: 0, note_unattached: 0 })
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<TabType>(() => parseTab(searchParams.get('tab')))
   const [myTask, setMyTask] = useState(() => parseMyTask(searchParams.get('myTask')))
@@ -139,7 +138,7 @@ export default function InboxPage() {
         <div className="space-y-3">
           {tasks.map((task) => (
             <TaskCard
-              key={task.taskType === 'unlinked' ? task.locationId : task.credentialId}
+              key={task.taskType === 'unlinked' ? `${task.taskType}-${task.locationId}` : `${task.taskType}-${task.credentialId}`}
               task={task}
             />
           ))}

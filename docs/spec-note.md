@@ -494,9 +494,14 @@ archived ノートは解決対象から除外する。
 
 `/inventory/credentials/:credentialId` に「所属ノート」セクションを表示する（`GET /api/notes?credentialId=` を利用）。Location 詳細（`/inventory/:nhiId`）には表示しない。
 
+セクションから以下の操作ができる:
+
+- **紐付け**: 検索付き Dialog（共通コンポーネント `MultiSelectPickerDialog`）で active なノートを複数選択し、`POST /api/notes/:noteId/credentials` で紐付ける。候補の検索は `GET /api/notes?q=` のサーバー側検索（デバウンス付き）で行い、1 ページ（100 件）に収まらないノートにも検索で到達できる。紐付け済みのノートは選択不可として表示（判定は所属ノートの状態から描画時に導出）。リソースレベル認可（§4.4）により、ノート管理者でも org admin でもないノートへの紐付けは 403 になり、失敗したノートをまとめて通知する
+- **新規作成**: `CreateNoteDialog` を再利用し、`POST /api/notes` の `credentialIds` に当該 Credential を指定して「この Credential が紐付いた状態」でノートを作成する
+
 ### 9.5 Storybook
 
-`Dashboard/Notes/...` 階層。主要コンポーネント: `NoteCard` / `NoteList` / `CreateNoteDialog` / `NoteTemplateManagerDialog` / `NoteDetail/NoteMetadataPanel` / `NoteDetail/NoteBodySection` / `NoteDetail/NoteCredentialTable` / `NoteDetail/AddNoteMemberDialog` / `NoteDetail/NoteAdminSection`、`Dashboard/Inventory/NoteBadgeList`。
+`Dashboard/Notes/...` 階層。主要コンポーネント: `NoteCard` / `NoteList` / `CreateNoteDialog` / `NoteTemplateManagerDialog` / `NoteDetail/NoteMetadataPanel` / `NoteDetail/NoteBodySection` / `NoteDetail/NoteCredentialTable` / `NoteDetail/NoteAdminSection`、`Dashboard/Inventory/NoteBadgeList`。メンバー追加・ノート紐付けの複数選択 Dialog は共通コンポーネント `Components/MultiSelectPickerDialog` に集約されている。
 
 ---
 
