@@ -31,8 +31,9 @@ export const identityLocations = pgTable('identity_locations', {
   // スキャナ由来（integration_id あり）の一意性
   integrationTypeIdentifierUniq: uniqueIndex('identity_locations_integration_type_identifier_unique')
     .on(table.integrationId, table.typeId, table.identifier),
-  // 手動 Location（integration_id なし）の一意性はサービス単位で担保する
+  // 手動 Location（integration_id なし）の一意性はサービス単位で担保する。
+  // soft-delete 済みの行は UI に表示されずユーザーが解消できないため対象外
   manualServiceIdentifierUniq: uniqueIndex('identity_locations_manual_service_identifier_unique')
     .on(table.organizationId, table.serviceId, table.identifier)
-    .where(sql`integration_id IS NULL`),
+    .where(sql`integration_id IS NULL AND deleted_at IS NULL`),
 }))

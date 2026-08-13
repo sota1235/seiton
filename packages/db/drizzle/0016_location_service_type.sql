@@ -216,9 +216,10 @@ CREATE INDEX "idx_identity_locations_service" ON "identity_locations" ("service_
 CREATE INDEX "idx_identity_locations_type" ON "identity_locations" ("type_id");
 CREATE UNIQUE INDEX "identity_locations_integration_type_identifier_unique"
   ON "identity_locations" ("integration_id", "type_id", "identifier");
+-- soft-delete 済みの行は一意性の対象外（UI 非表示の行が再登録をブロックしないように）
 CREATE UNIQUE INDEX "identity_locations_manual_service_identifier_unique"
   ON "identity_locations" ("organization_id", "service_id", "identifier")
-  WHERE "integration_id" IS NULL;
+  WHERE "integration_id" IS NULL AND "deleted_at" IS NULL;
 
 -- 8. Retire the dummy "manual" integrations
 ALTER TABLE "identity_locations" ALTER COLUMN "integration_id" DROP NOT NULL;

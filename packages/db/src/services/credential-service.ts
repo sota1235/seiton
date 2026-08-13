@@ -348,12 +348,14 @@ export async function createManualLocation(params: CreateManualLocationParams) {
   )
 
   // 手動 Location の一意性は (organization_id, service_id, identifier) で担保する
+  // （soft-delete 済みの行は対象外。部分ユニークインデックスと同じ条件）
   const duplicate = await db.query.identityLocations.findFirst({
     where: and(
       eq(identityLocations.organizationId, params.organizationId),
       eq(identityLocations.serviceId, params.serviceId),
       eq(identityLocations.identifier, params.identifier),
       isNull(identityLocations.integrationId),
+      isNull(identityLocations.deletedAt),
     ),
   })
   if (duplicate) {
