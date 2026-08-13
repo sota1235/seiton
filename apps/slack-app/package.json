@@ -16,7 +16,8 @@
   "dependencies": {
     "@seiton/shared": "workspace:*",
     "@slack/bolt": "^4.1.0",
-    "@slack/web-api": "^7.0.0"
+    "@slack/web-api": "^7.0.0",
+    "google-auth-library": "^11.0.2"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

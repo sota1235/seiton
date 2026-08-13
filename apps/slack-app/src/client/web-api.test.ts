@@ -4,6 +4,19 @@ import { WebApiClient } from './web-api'
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 
+const { mockFetchIdToken } = vi.hoisted(() => ({
+  mockFetchIdToken: vi.fn(),
+}))
+
+vi.mock('google-auth-library', () => ({
+  GoogleAuth: function (this: unknown) {
+    return {
+      getIdTokenClient: () =>
+        Promise.resolve({ idTokenProvider: { fetchIdToken: mockFetchIdToken } }),
+    }
+  },
+}))
+
 describe('WebApiClient', () => {
   let client: WebApiClient
 
@@ -46,6 +59,45 @@ describe('WebApiClient', () => {
       })
 
       await expect(client.getLocation('loc-999', 'org-1')).rejects.toThrow('API request failed: 404')
+    })
+  })
+
+  describe('IAP 通過用 ID Token', () => {
+    it('audience 指定時は Proxy-Authorization ヘッダに ID Token を付与する', async () => {
+      mockFetchIdToken.mockResolvedValue('iap-id-token')
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ location: {}, credential: null, unlinkedLocations: [] }),
+      })
+      const iapClient = new WebApiClient('http://localhost:3000', 'test-token', 'https://web.example.run.app')
+
+      await iapClient.getLocation('loc-1', 'org-1')
+
+      expect(mockFetchIdToken).toHaveBeenCalledWith('https://web.example.run.app')
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3000/api/internal/locations/loc-1',
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            // INTERNAL_API_SECRET が Authorization を使っているため、IAP 用トークンは Proxy-Authorization に載せる
+            authorization: 'Bearer test-token',
+            'proxy-authorization': 'Bearer iap-id-token',
+          }),
+        }),
+      )
+    })
+
+    it('audience 未指定時は Proxy-Authorization ヘッダを付与しない', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ location: {}, credential: null, unlinkedLocations: [] }),
+      })
+
+      await client.getLocation('loc-1', 'org-1')
+
+      expect(mockFetchIdToken).not.toHaveBeenCalled()
+      const [, requestInit] = mockFetch.mock.calls[0] as [string, RequestInit]
+      const headers = requestInit.headers as Record<string, string>
+      expect(headers['proxy-authorization']).toBeUndefined()
     })
   })
 

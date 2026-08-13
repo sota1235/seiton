@@ -1,3 +1,4 @@
+import { GoogleAuth, type IdTokenClient } from 'google-auth-library'
 import type { ManualPermissions } from '@seiton/shared'
 
 export type LocationDetail = {
@@ -71,17 +72,38 @@ export type SendDmRequest = {
 }
 
 export class WebApiClient {
+  private idTokenClient: Promise<IdTokenClient> | null = null
+
   constructor(
     private baseUrl: string,
     private token: string,
+    /** 設定時、IAP を通過するための Google-signed ID Token をリクエストに付与する */
+    private idTokenAudience?: string,
   ) {}
 
+  /**
+   * IAP 通過用の Google-signed ID Token を取得する（Cloud Run のメタデータサーバー経由。
+   * トークンのキャッシュ・リフレッシュは google-auth-library に任せる）。
+   * Authorization ヘッダは INTERNAL_API_SECRET が使用しているため、
+   * IAP が同様に受け付ける Proxy-Authorization ヘッダに載せる
+   */
+  private async fetchIdToken(audience: string): Promise<string> {
+    this.idTokenClient ??= new GoogleAuth().getIdTokenClient(audience)
+    const client = await this.idTokenClient
+    return client.idTokenProvider.fetchIdToken(audience)
+  }
+
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const iapHeaders: Record<string, string> = this.idTokenAudience
+      ? { 'proxy-authorization': `Bearer ${await this.fetchIdToken(this.idTokenAudience)}` }
+      : {}
+
     const res = await fetch(`${this.baseUrl}${path}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
         authorization: `Bearer ${this.token}`,
+        ...iapHeaders,
         ...options.headers,
       },
     })
