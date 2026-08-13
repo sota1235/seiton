@@ -131,7 +131,7 @@ export default function InventoryPage() {
     serviceId: string
     typeId: string
     note: string
-  }) {
+  }): Promise<boolean> {
     setIsSubmitting(true)
     try {
       const res = await fetch('/api/inventory/locations', {
@@ -144,11 +144,13 @@ export default function InventoryPage() {
           note: data.note || undefined,
         }),
       })
-      if (!res.ok) throw new Error('Failed to create location')
+      if (!res.ok) return false
       setCreateLocationDialogOpen(false)
       fetchLocations()
+      return true
     } catch (err) {
       console.error(err)
+      return false
     } finally {
       setIsSubmitting(false)
     }

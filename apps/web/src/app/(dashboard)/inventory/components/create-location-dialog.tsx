@@ -8,7 +8,8 @@ import { ServiceTypeSelect, type ServiceTypeOption } from '@/components/service-
 export type CreateLocationDialogProps = {
   open: boolean
   onClose: () => void
-  onSubmit: (data: { identifier: string; serviceId: string; typeId: string; note: string }) => Promise<void>
+  /** 成功時に true を返す。false の場合は入力を保持してエラーを表示する */
+  onSubmit: (data: { identifier: string; serviceId: string; typeId: string; note: string }) => Promise<boolean>
   isSubmitting: boolean
 }
 
@@ -20,6 +21,7 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
   const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
   const [services, setServices] = useState<ServiceTypeOption[]>([])
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -67,7 +69,13 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await onSubmit({ identifier, serviceId, typeId, note })
+    setSubmitError(null)
+    const ok = await onSubmit({ identifier, serviceId, typeId, note })
+    if (!ok) {
+      // 失敗時は入力を保持したままエラーを表示する
+      setSubmitError('追加に失敗しました。同じサービス・識別子の Location が既に登録されていないか確認してください。')
+      return
+    }
     setIdentifier('')
     setServiceId('')
     setTypeId('')
@@ -87,6 +95,12 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
       </div>
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        {submitError && (
+          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+            {submitError}
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
             識別子 <span className="text-red-500">*</span>

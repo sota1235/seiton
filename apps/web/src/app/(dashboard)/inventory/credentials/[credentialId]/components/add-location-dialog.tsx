@@ -39,6 +39,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
   const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
   const [services, setServices] = useState<ServiceTypeOption[]>([])
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isInitialLoad = useRef(true)
@@ -134,6 +135,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     setServiceId('')
     setTypeId('')
     setNote('')
+    setSubmitError(null)
     setIsSubmitting(false)
     setLoadingLocations(true)
   }
@@ -163,6 +165,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
   async function handleManualSubmit(e: React.FormEvent) {
     e.preventDefault()
     setIsSubmitting(true)
+    setSubmitError(null)
     try {
       const body: Record<string, string> = { identifier, serviceId, typeId }
       if (note) body.note = note
@@ -175,7 +178,14 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
       if (res.ok) {
         onLinked()
         handleClose()
+      } else {
+        // 失敗時は入力を保持したままサーバーのエラーメッセージを表示する
+        const data = await res.json().catch(() => ({}))
+        setSubmitError(typeof data.error === 'string' ? data.error : '追加に失敗しました。')
       }
+    } catch (err) {
+      console.error(err)
+      setSubmitError('追加に失敗しました。通信環境を確認して再度お試しください。')
     } finally {
       setIsSubmitting(false)
     }
@@ -264,6 +274,12 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
         </div>
       ) : (
         <form onSubmit={handleManualSubmit} className="p-5 space-y-4">
+          {submitError && (
+            <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+              {submitError}
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
               識別子 <span className="text-red-500">*</span>
