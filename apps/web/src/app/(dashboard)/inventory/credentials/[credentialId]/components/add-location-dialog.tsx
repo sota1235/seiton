@@ -3,7 +3,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Loader2, X, Search } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
-import { ServiceTypeSelect, type ServiceTypeOption } from '@/components/service-type-select'
+import { ServiceTypeSelect } from '@/components/service-type-select'
+import { useLocationOptions } from '@/hooks/use-service-options'
 
 type Tab = 'existing' | 'manual'
 
@@ -38,7 +39,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
   const [serviceId, setServiceId] = useState('')
   const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
-  const [services, setServices] = useState<ServiceTypeOption[]>([])
+  const { services, reload: reloadOptions } = useLocationOptions(open)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -86,28 +87,16 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     }
   }, [])
 
-  const fetchOptions = useCallback(async () => {
-    try {
-      const res = await fetch('/api/location-options')
-      if (res.ok) {
-        const data = await res.json()
-        setServices(data.services ?? [])
-      }
-    } catch (err) {
-      console.error(err)
-    }
-  }, [])
-
   // ダイアログが開いたときのみフェッチ（タブ切替時は再フェッチしない）
+  // サービス / タイプの選択肢は useLocationOptions が open に連動してフェッチする
   useEffect(() => {
     if (open) {
       isInitialLoad.current = true
       fetchUnlinkedLocations(searchQuery)
-      fetchOptions()
     }
     // searchQuery の変更はデバウンスで処理するため依存に含めない
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, fetchUnlinkedLocations, fetchOptions])
+  }, [open, fetchUnlinkedLocations])
 
   // searchQuery の変更はデバウンスして fetch（初回ロードはスキップ）
   useEffect(() => {
@@ -306,7 +295,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
             canCreate={can('settings', 'create')}
             createServicePath="/api/settings/location-services"
             createTypePath={(svc) => `/api/settings/location-services/${svc}/types`}
-            onOptionsReload={fetchOptions}
+            onOptionsReload={reloadOptions}
             typeLabel="タイプ"
           />
 

@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { Loader2, Plus } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
+import { useLocationOptions } from '@/hooks/use-service-options'
 import { InventoryTabs } from './components/inventory-tabs'
 import { InventoryFilters } from './components/inventory-filters'
 import { LocationTable } from './components/location-table'
@@ -41,7 +42,7 @@ export default function InventoryPage() {
     serviceId: '',
   })
   const [services, setServices] = useState<{ id: string; name: string }[]>([])
-  const [locationServices, setLocationServices] = useState<{ id: string; name: string }[]>([])
+  const { services: locationServices } = useLocationOptions(true)
   const handleTabChange = useCallback((tab: InventoryTab) => {
     setActiveTab(tab)
     const params = new URLSearchParams(searchParams.toString())
@@ -160,10 +161,6 @@ export default function InventoryPage() {
     fetch('/api/settings/services')
       .then((res) => res.json())
       .then((data) => setServices(data.services.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name }))))
-      .catch(console.error)
-    fetch('/api/location-options')
-      .then((res) => res.json())
-      .then((data) => setLocationServices(data.services.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name }))))
       .catch(console.error)
   }, [])
 

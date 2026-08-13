@@ -4,7 +4,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { Loader2, X } from 'lucide-react'
 import { SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { usePermission } from '@/components/auth/permission-provider'
-import { ServiceTypeSelect, type ServiceTypeOption } from '@/components/service-type-select'
+import { ServiceTypeSelect } from '@/components/service-type-select'
+import { useCredentialServiceOptions } from '@/hooks/use-service-options'
 import { TeamCombobox } from './team-combobox'
 
 type CreateCredentialFormData = {
@@ -45,7 +46,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
   })
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
-  const [services, setServices] = useState<ServiceTypeOption[]>([])
+  const { services, reload: reloadServices } = useCredentialServiceOptions(open)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -71,19 +72,6 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
     return () => dialog.removeEventListener('cancel', handleCancel)
   }, [handleCancel])
 
-  const fetchServices = useCallback(async () => {
-    const servicesRes = await fetch('/api/settings/services')
-    if (servicesRes.ok) {
-      const data = await servicesRes.json()
-      // ServiceTypeSelect 用に keyTypes → types へ正規化
-      setServices(
-        (data.services as { id: string; name: string; keyTypes: { id: string; name: string }[] }[]).map(
-          (s) => ({ id: s.id, name: s.name, types: s.keyTypes }),
-        ),
-      )
-    }
-  }, [])
-
   useEffect(() => {
     if (!open) return
     async function fetchData() {
@@ -97,14 +85,13 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
           setTeams([])
           setTeamsFetchError('チーム一覧の取得に失敗しました')
         }
-        await fetchServices()
       } catch (err) {
         setTeams([])
         setTeamsFetchError(`データの取得に失敗しました: ${err instanceof Error ? err.message : '不明なエラー'}`)
       }
     }
     fetchData()
-  }, [open, fetchServices])
+  }, [open])
 
   function handleChange(field: keyof CreateCredentialFormData, value: string) {
     setForm((f) => {
@@ -146,7 +133,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
             canCreate={can('settings', 'create')}
             createServicePath="/api/settings/services"
             createTypePath={(svc) => `/api/settings/services/${svc}/key-types`}
-            onOptionsReload={fetchServices}
+            onOptionsReload={reloadServices}
             typeLabel="キータイプ"
           />
           <div>

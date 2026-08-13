@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Loader2, X } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
-import { ServiceTypeSelect, type ServiceTypeOption } from '@/components/service-type-select'
+import { ServiceTypeSelect } from '@/components/service-type-select'
+import { useLocationOptions } from '@/hooks/use-service-options'
 
 export type CreateLocationDialogProps = {
   open: boolean
@@ -20,7 +21,7 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
   const [serviceId, setServiceId] = useState('')
   const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
-  const [services, setServices] = useState<ServiceTypeOption[]>([])
+  const { services, reload: reloadOptions } = useLocationOptions(open)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -46,26 +47,6 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
     dialog.addEventListener('cancel', handleCancel)
     return () => dialog.removeEventListener('cancel', handleCancel)
   }, [handleCancel])
-
-  const fetchOptions = useCallback(async () => {
-    try {
-      const res = await fetch('/api/location-options')
-      if (res.ok) {
-        const data = await res.json()
-        setServices(data.services ?? [])
-      }
-    } catch (err) {
-      console.error(err)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!open) return
-    async function load() {
-      await fetchOptions()
-    }
-    load()
-  }, [open, fetchOptions])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -127,7 +108,7 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
           canCreate={can('settings', 'create')}
           createServicePath="/api/settings/location-services"
           createTypePath={(svc) => `/api/settings/location-services/${svc}/types`}
-          onOptionsReload={fetchOptions}
+          onOptionsReload={reloadOptions}
           typeLabel="タイプ"
         />
 

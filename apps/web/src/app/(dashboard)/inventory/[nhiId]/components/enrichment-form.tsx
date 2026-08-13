@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import { SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { usePermission } from '@/components/auth/permission-provider'
-import { ServiceTypeSelect, type ServiceTypeOption } from '@/components/service-type-select'
+import { ServiceTypeSelect } from '@/components/service-type-select'
+import { useCredentialServiceOptions } from '@/hooks/use-service-options'
 import { TeamCombobox } from '../../components/team-combobox'
 import { UserCombobox } from '../../components/user-combobox'
 
@@ -55,20 +56,7 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
   })
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
-  const [services, setServices] = useState<ServiceTypeOption[]>([])
-
-  const fetchServices = useCallback(async () => {
-    const servicesRes = await fetch('/api/settings/services')
-    if (servicesRes.ok) {
-      const data = await servicesRes.json()
-      // ServiceTypeSelect 用に keyTypes → types へ正規化
-      setServices(
-        (data.services as { id: string; name: string; keyTypes: { id: string; name: string }[] }[]).map(
-          (s) => ({ id: s.id, name: s.name, types: s.keyTypes }),
-        ),
-      )
-    }
-  }, [])
+  const { services, reload: reloadServices } = useCredentialServiceOptions(true)
 
   useEffect(() => {
     async function fetchData() {
@@ -82,14 +70,13 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
           setTeams([])
           setTeamsFetchError('チーム一覧の取得に失敗しました')
         }
-        await fetchServices()
       } catch (err) {
         setTeams([])
         setTeamsFetchError(`データの取得に失敗しました: ${err instanceof Error ? err.message : '不明なエラー'}`)
       }
     }
     fetchData()
-  }, [fetchServices])
+  }, [])
 
   function handleChange(field: keyof EnrichmentFormData, value: string) {
     setForm((f) => {
@@ -121,7 +108,7 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
           canCreate={can('settings', 'create')}
           createServicePath="/api/settings/services"
           createTypePath={(svc) => `/api/settings/services/${svc}/key-types`}
-          onOptionsReload={fetchServices}
+          onOptionsReload={reloadServices}
           typeLabel="キータイプ"
         />
         <div>
