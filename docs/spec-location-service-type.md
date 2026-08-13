@@ -353,6 +353,19 @@ pre-production（staging のみ）前提の一括移行。1 マイグレーシ�
 
 各ステップはスクラッチの PostgreSQL 16 で、手動 Location・スキャナ Location 混在データを投入した上で検証すること。
 
+### デプロイ時の注意（非互換カットオーバー）
+
+このマイグレーションは `integration_type` / `location_type` カラムの DROP と internal API の
+レスポンス形式変更を含む **expand-contract を経ない一括切替**である。`deploy-staging.yml` が
+ビルド・デプロイするのは web / migration イメージのみのため、以下を**マイグレーション実行と
+同時に**行うこと：
+
+- **scanner Cloud Run Job のイメージ再デプロイ**（旧イメージは削除済みカラムへの INSERT で全スキャン失敗する）
+- **slack-app のイメージ再デプロイ**（internal API の `integrationType` → `serviceName` リネームにより旧イメージは undefined を表示する）
+
+staging は pre-production 前提のためこの運用で許容するが、本番導入時（Phase 10-B 以降）に
+同種の変更を行う場合は expand-contract（新旧カラム並行 → 切替 → 削除の 3 リリース）に分割すること。
+
 ---
 
 ## 9. 監査ログ

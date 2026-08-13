@@ -627,7 +627,12 @@ Integrations 画面には自動連携（GitHub / AWS / Google Cloud）のみを�
 Phase 12（Location サービス / タイプ・Manual インテグレーション廃止）の実装が完了（ブランチ `claude/note-feature-spec-a6ld1v`）。
 - マイグレーション 0016 はスクラッチ PostgreSQL 16 で検証済み（スキャナ / 手動 / other 混在データの backfill、manual インテグレーション削除、部分ユニークインデックス、シード冪等性）
 - Settings は Credential / Location サービスのタブ構成に変更。作成ダイアログからのカスタムサービス / タイプのインライン作成は Credential・Location 両方に導入済み（権限は `settings:create`）
-- 残タスクなし。次はステージングで動作確認のうえ main へマージする
+- セルフレビュー指摘 19 件を修正済み（soft-delete と IN_USE / 一意性の整合、トランザクション化、競合ハンドリング、プリセットタイプの自己修復同期、エラー表示、ルートテスト追加、key 定数化ほか）
+- 次はステージングで動作確認のうえ main へマージする。**デプロイ時は scanner / slack-app イメージの再デプロイを同時に行うこと**（spec-location-service-type.md §8 参照）
+
+### 将来課題（記録）
+- credential-config-service / location-config-service は意図的な双子実装。共通のプリセット有効化エンジン（テーブル・監査アクションのパラメータ化）への統合を検討する
+- Credential 側スキャナ解決の name ベース → key ベース統一（spec-location-service-type.md §11 #4）
 
 Phase 11（ノートによる束ね管理）は PR #121 でマージ済み：
 - 完了: DB スキーマ + マイグレーション（0012 / 0013）+ ERD、note-service / note-template-service + テスト、RBAC / 監査ログ定数、`/api/notes` `/api/note-templates` 系 API + テスト、UI（一覧・詳細の Credential テーブル・テンプレート管理・Storybook）
