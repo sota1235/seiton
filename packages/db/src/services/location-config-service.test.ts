@@ -267,6 +267,10 @@ describe('createCustomLocationService', () => {
     vi.clearAllMocks()
     mocks.insertValues.mockReturnValue({ returning: vi.fn().mockResolvedValue([]) })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { insert: mocks.insert }
+      return fn(tx)
+    })
   })
 
   it('同名のサービスが存在する場合 DUPLICATE エラーを投げる', async () => {
@@ -288,6 +292,7 @@ describe('createCustomLocationService', () => {
         action: AUDIT_ACTIONS.LOCATION_CUSTOM_SERVICE_CREATE,
         after: { name: '社内 Vault' },
       }),
+      expect.anything(),
     )
   })
 })
@@ -442,6 +447,10 @@ describe('createCustomLocationType', () => {
     vi.clearAllMocks()
     mocks.insertValues.mockReturnValue({ returning: vi.fn().mockResolvedValue([]) })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { insert: mocks.insert }
+      return fn(tx)
+    })
   })
 
   it('サービスが見つからない場合 NOT_FOUND エラーを投げる', async () => {
@@ -493,6 +502,7 @@ describe('createCustomLocationType', () => {
         action: AUDIT_ACTIONS.LOCATION_CUSTOM_TYPE_CREATE,
         after: { serviceId: 'svc-1', name: 'KV エントリ' },
       }),
+      expect.anything(),
     )
   })
 })

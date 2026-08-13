@@ -249,21 +249,23 @@ export async function createCustomService(
 
   const id = createId()
 
-  await db.insert(credentialServices).values({
-    id,
-    organizationId,
-    presetId: null,
-    name,
-    iconUrl: null,
-  })
+  await db.transaction(async (tx) => {
+    await tx.insert(credentialServices).values({
+      id,
+      organizationId,
+      presetId: null,
+      name,
+      iconUrl: null,
+    })
 
-  await createAuditLog({
-    organizationId,
-    ...actor,
-    action: AUDIT_ACTIONS.CUSTOM_SERVICE_CREATE,
-    resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
-    resourceId: id,
-    after: { name },
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.CUSTOM_SERVICE_CREATE,
+      resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
+      resourceId: id,
+      after: { name },
+    }, tx)
   })
 
   return { id, name }
@@ -365,20 +367,22 @@ export async function createCustomKeyType(
 
   const id = createId()
 
-  await db.insert(credentialKeyTypes).values({
-    id,
-    serviceId,
-    presetId: null,
-    name,
-  })
+  await db.transaction(async (tx) => {
+    await tx.insert(credentialKeyTypes).values({
+      id,
+      serviceId,
+      presetId: null,
+      name,
+    })
 
-  await createAuditLog({
-    organizationId,
-    ...actor,
-    action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_CREATE,
-    resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
-    resourceId: id,
-    after: { serviceId, name },
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_CREATE,
+      resourceType: RESOURCE_TYPES.CREDENTIAL_SERVICE,
+      resourceId: id,
+      after: { serviceId, name },
+    }, tx)
   })
 
   return { id, name }

@@ -363,33 +363,35 @@ export async function createManualLocation(params: CreateManualLocationParams) {
   }
 
   const locationId = createId()
-  const [location] = await db
-    .insert(identityLocations)
-    .values({
-      id: locationId,
+  return db.transaction(async (tx) => {
+    const [location] = await tx
+      .insert(identityLocations)
+      .values({
+        id: locationId,
+        organizationId: params.organizationId,
+        integrationId: null,
+        serviceId: params.serviceId,
+        typeId: params.typeId,
+        identifier: params.identifier,
+        path: '',
+        note: params.note ?? null,
+      })
+      .returning()
+
+    await createAuditLog({
       organizationId: params.organizationId,
-      integrationId: null,
-      serviceId: params.serviceId,
-      typeId: params.typeId,
-      identifier: params.identifier,
-      path: '',
-      note: params.note ?? null,
-    })
-    .returning()
+      actorType: params.actorType,
+      actorId: params.actorId,
+      action: AUDIT_ACTIONS.LOCATION_CREATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+      resourceId: locationId,
+      after: {
+        identifier: params.identifier,
+        serviceId: params.serviceId,
+        typeId: params.typeId,
+      },
+    }, tx)
 
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actorType: params.actorType,
-    actorId: params.actorId,
-    action: AUDIT_ACTIONS.LOCATION_CREATE,
-    resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
-    resourceId: locationId,
-    after: {
-      identifier: params.identifier,
-      serviceId: params.serviceId,
-      typeId: params.typeId,
-    },
+    return location!
   })
-
-  return location!
 }

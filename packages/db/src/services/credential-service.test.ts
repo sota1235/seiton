@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   deleteWhere: vi.fn(),
   deleteFn: vi.fn(),
+  transaction: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
   validateServiceKeyTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
@@ -30,6 +31,7 @@ vi.mock('../index', () => ({
     insert: mocks.insert,
     update: mocks.update,
     delete: mocks.deleteFn,
+    transaction: mocks.transaction,
   },
 }))
 
@@ -395,6 +397,10 @@ describe('createManualLocation', () => {
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', identifier: 'test-key' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { insert: mocks.insert }
+      return fn(tx)
+    })
     mocks.validateLocationServiceTypeBelongsToOrg.mockResolvedValue(undefined)
   })
 
@@ -431,6 +437,7 @@ describe('createManualLocation', () => {
           typeId: 'ltype-1',
         },
       }),
+      expect.anything(),
     )
   })
 

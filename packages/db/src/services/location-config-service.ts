@@ -244,20 +244,22 @@ export async function createCustomLocationService(
 
   const id = createId()
 
-  await db.insert(locationServices).values({
-    id,
-    organizationId,
-    presetId: null,
-    name,
-  })
+  await db.transaction(async (tx) => {
+    await tx.insert(locationServices).values({
+      id,
+      organizationId,
+      presetId: null,
+      name,
+    })
 
-  await createAuditLog({
-    organizationId,
-    ...actor,
-    action: AUDIT_ACTIONS.LOCATION_CUSTOM_SERVICE_CREATE,
-    resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
-    resourceId: id,
-    after: { name },
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.LOCATION_CUSTOM_SERVICE_CREATE,
+      resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+      resourceId: id,
+      after: { name },
+    }, tx)
   })
 
   return { id, name }
@@ -411,21 +413,23 @@ export async function createCustomLocationType(
 
   const id = createId()
 
-  await db.insert(locationTypes).values({
-    id,
-    serviceId,
-    presetId: null,
-    name,
-    key: null,
-  })
+  await db.transaction(async (tx) => {
+    await tx.insert(locationTypes).values({
+      id,
+      serviceId,
+      presetId: null,
+      name,
+      key: null,
+    })
 
-  await createAuditLog({
-    organizationId,
-    ...actor,
-    action: AUDIT_ACTIONS.LOCATION_CUSTOM_TYPE_CREATE,
-    resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
-    resourceId: id,
-    after: { serviceId, name },
+    await createAuditLog({
+      organizationId,
+      ...actor,
+      action: AUDIT_ACTIONS.LOCATION_CUSTOM_TYPE_CREATE,
+      resourceType: RESOURCE_TYPES.LOCATION_SERVICE,
+      resourceId: id,
+      after: { serviceId, name },
+    }, tx)
   })
 
   return { id, name }

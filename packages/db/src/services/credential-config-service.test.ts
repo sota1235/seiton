@@ -258,6 +258,10 @@ describe('createCustomService', () => {
     vi.clearAllMocks()
     mocks.insertValues.mockReturnValue({ returning: vi.fn().mockResolvedValue([]) })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { insert: mocks.insert }
+      return fn(tx)
+    })
   })
 
   it('同名のサービスが存在する場合 DUPLICATE エラーを投げる', async () => {
@@ -279,6 +283,7 @@ describe('createCustomService', () => {
         action: AUDIT_ACTIONS.CUSTOM_SERVICE_CREATE,
         after: { name: 'Stripe' },
       }),
+      expect.anything(),
     )
   })
 })
@@ -361,6 +366,10 @@ describe('createCustomKeyType', () => {
     vi.clearAllMocks()
     mocks.insertValues.mockReturnValue({ returning: vi.fn().mockResolvedValue([]) })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { insert: mocks.insert }
+      return fn(tx)
+    })
   })
 
   it('サービスが見つからない場合 NOT_FOUND エラーを投げる', async () => {
@@ -410,6 +419,7 @@ describe('createCustomKeyType', () => {
         action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_CREATE,
         after: { serviceId: 'svc-1', name: 'Webhook' },
       }),
+      expect.anything(),
     )
   })
 })
