@@ -48,6 +48,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 | `unlinked` | スキャンで Location を検知したが Credential が未登録 | 🔗 未紐付け |
 | `risk` | ポリシー違反（過剰権限・長期未更新など）を検知 | ⚠️ リスク |
 | `rotation_due` | ローテーション期限切れ / 期限近接（7日前・当日・超過） | 🔄 ローテーション |
+| `note_unattached` | active なノートに 1 つも紐付いていない active な Credential が存在 | 📓 Note未紐付け |
 | `audit` | 定期棚卸しの確認依頼 | 📋 棚卸し |
 
 **画面レイアウト**
@@ -72,7 +73,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 ```
 
 **フィルタ**
-- 種別（unlinked / risk / rotation_due / audit）
+- 種別（unlinked / risk / rotation_due / note_unattached / audit）
 - インテグレーション（GitHub / Google Cloud / AWS）
 - リスクレベル（Critical / High / Medium / Low）
 
@@ -83,6 +84,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 | `unlinked` | `Slack で確認を送る`（JIT Enrichment 開始）/ `手動で入力する`（詳細画面へ）/ `無視する`（dismiss） |
 | `risk` | `対応済みにする`（手動解消マーク）/ `詳細を見る`（詳細画面へ）/ `スヌーズ`（7日後に再通知） |
 | `rotation_due` | `ローテーション済みにする` / `スヌーズ`（7日後に再通知） |
+| `note_unattached` | Credential 詳細へ遷移し、既存ノートへの紐付けまたは新規作成を行う |
 | `audit` | `問題なし（継続）` / `削除済みにする` / `オーナー変更` |
 
 **ステータス遷移**
