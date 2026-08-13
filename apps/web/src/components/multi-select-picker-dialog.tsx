@@ -3,26 +3,35 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Loader2, Search, X } from 'lucide-react'
 
-export type NoteCandidate = {
+export type PickerCandidate = {
   id: string
-  title: string
-  description: string | null
-  alreadyAttached: boolean
+  label: string
+  sublabel: string | null
+  /** 選択不可（既に追加済み等）。右側に disabledLabel が表示される */
+  disabled: boolean
 }
 
-export type AttachNoteDialogProps = {
+export type MultiSelectPickerDialogProps = {
   open: boolean
-  candidates: NoteCandidate[]
+  title: string
+  searchPlaceholder: string
+  /** disabled 候補の右側に表示するラベル（例: 追加済み） */
+  disabledLabel: string
+  submitLabel: string
+  submittingLabel: string
+  candidates: PickerCandidate[]
   loading: boolean
   onClose: () => void
   /** 成功時 true を返す。失敗時は選択状態を保持する */
-  onSubmit: (noteIds: string[]) => Promise<boolean>
+  onSubmit: (ids: string[]) => Promise<boolean>
   isSubmitting: boolean
 }
 
-export function AttachNoteDialog({
-  open, candidates, loading, onClose, onSubmit, isSubmitting,
-}: AttachNoteDialogProps) {
+/** 検索付きの複数選択ダイアログ。候補の追加系操作（ノート紐付け・メンバー追加等）で共用する */
+export function MultiSelectPickerDialog({
+  open, title, searchPlaceholder, disabledLabel, submitLabel, submittingLabel,
+  candidates, loading, onClose, onSubmit, isSubmitting,
+}: MultiSelectPickerDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -50,14 +59,10 @@ export function AttachNoteDialog({
     }
   }, [open])
 
-  const handleClose = useCallback(() => {
-    onClose()
-  }, [onClose])
-
   const handleCancel = useCallback((e: Event) => {
     e.preventDefault()
-    handleClose()
-  }, [handleClose])
+    onClose()
+  }, [onClose])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -71,7 +76,7 @@ export function AttachNoteDialog({
     const q = query.trim().toLowerCase()
     if (!q) return candidates
     return candidates.filter((c) =>
-      c.title.toLowerCase().includes(q) || (c.description?.toLowerCase().includes(q) ?? false),
+      c.label.toLowerCase().includes(q) || (c.sublabel?.toLowerCase().includes(q) ?? false),
     )
   }, [candidates, query])
 
@@ -96,9 +101,9 @@ export function AttachNoteDialog({
   return (
     <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
       <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">ノートに紐付け</h3>
+        <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
         <button
-          onClick={handleClose}
+          onClick={onClose}
           className="text-gray-400 hover:text-gray-600 transition-colors"
         >
           <X className="w-4 h-4" />
@@ -112,7 +117,7 @@ export function AttachNoteDialog({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="ノートを検索..."
+            placeholder={searchPlaceholder}
             className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
           />
         </div>
@@ -131,23 +136,23 @@ export function AttachNoteDialog({
                 <li key={c.id}>
                   <label
                     className={`flex items-center gap-3 px-3 py-2 ${
-                      c.alreadyAttached ? 'opacity-50' : 'hover:bg-gray-50 cursor-pointer'
+                      c.disabled ? 'opacity-50' : 'hover:bg-gray-50 cursor-pointer'
                     }`}
                   >
                     <input
                       type="checkbox"
-                      checked={c.alreadyAttached || selected.has(c.id)}
-                      disabled={c.alreadyAttached}
+                      checked={c.disabled || selected.has(c.id)}
+                      disabled={c.disabled}
                       onChange={() => toggle(c.id)}
                     />
                     <span className="min-w-0">
-                      <span className="block text-sm text-gray-900 truncate">{c.title}</span>
-                      {c.description && (
-                        <span className="block text-xs text-gray-500 truncate">{c.description}</span>
+                      <span className="block text-sm text-gray-900 truncate">{c.label}</span>
+                      {c.sublabel && (
+                        <span className="block text-xs text-gray-500 truncate">{c.sublabel}</span>
                       )}
                     </span>
-                    {c.alreadyAttached && (
-                      <span className="ml-auto text-xs text-gray-400 shrink-0">紐付け済み</span>
+                    {c.disabled && (
+                      <span className="ml-auto text-xs text-gray-400 shrink-0">{disabledLabel}</span>
                     )}
                   </label>
                 </li>
@@ -161,7 +166,7 @@ export function AttachNoteDialog({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleClose}
+              onClick={onClose}
               className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
             >
               キャンセル
@@ -174,10 +179,10 @@ export function AttachNoteDialog({
               {isSubmitting ? (
                 <span className="flex items-center gap-1.5">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  紐付け中...
+                  {submittingLabel}
                 </span>
               ) : (
-                '紐付ける'
+                submitLabel
               )}
             </button>
           </div>

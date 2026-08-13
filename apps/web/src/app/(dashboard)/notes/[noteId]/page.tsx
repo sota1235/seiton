@@ -8,11 +8,11 @@ import { formatDate } from '@/lib/utils'
 import { NoteMetadataPanel } from './components/note-metadata-panel'
 import { NoteBodySection } from './components/note-body-section'
 import { NoteCredentialTable } from './components/note-credential-table'
-import { AddNoteMemberDialog } from './components/add-note-member-dialog'
+import { MultiSelectPickerDialog } from '@/components/multi-select-picker-dialog'
 import { NoteAdminSection } from './components/note-admin-section'
 import type { NoteMetadataUpdate, TeamOption } from './components/note-metadata-panel'
 import type { NoteCredentialRow } from './components/note-credential-table'
-import type { MemberCandidate } from './components/add-note-member-dialog'
+import type { PickerCandidate } from '@/components/multi-select-picker-dialog'
 import type { AdminCandidate } from './components/note-admin-section'
 
 type NoteDetail = {
@@ -66,7 +66,7 @@ export default function NoteDetailPage() {
   const [isMutatingMember, setIsMutatingMember] = useState(false)
 
   const [addDialogOpen, setAddDialogOpen] = useState(false)
-  const [candidates, setCandidates] = useState<MemberCandidate[]>([])
+  const [candidates, setCandidates] = useState<PickerCandidate[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(false)
 
   const fetchNote = useCallback(async () => {
@@ -205,7 +205,7 @@ export default function NoteDetailPage() {
         id: c.id,
         label: `${c.service.name} / ${c.keyType.name}`,
         sublabel: c.purpose,
-        alreadyMember: memberIds.has(c.id),
+        disabled: memberIds.has(c.id),
       })))
     } catch (err) {
       console.error(err)
@@ -465,8 +465,13 @@ export default function NoteDetailPage() {
         )}
       </div>
 
-      <AddNoteMemberDialog
+      <MultiSelectPickerDialog
         open={addDialogOpen}
+        title="Credential を追加"
+        searchPlaceholder="検索..."
+        disabledLabel="追加済み"
+        submitLabel="追加する"
+        submittingLabel="追加中..."
         candidates={candidates}
         loading={candidatesLoading}
         onClose={() => setAddDialogOpen(false)}

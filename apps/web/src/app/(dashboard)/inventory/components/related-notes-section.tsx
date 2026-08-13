@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import { NotebookText, Link as LinkIcon, Plus } from 'lucide-react'
-import { AttachNoteDialog, type NoteCandidate } from './attach-note-dialog'
+import { MultiSelectPickerDialog, type PickerCandidate } from '@/components/multi-select-picker-dialog'
 import {
   CreateNoteDialog,
   type CreateNoteInput,
@@ -55,7 +55,7 @@ export type RelatedNotesSectionProps = {
 export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) {
   const [notes, setNotes] = useState<RelatedNote[]>([])
   const [attachDialogOpen, setAttachDialogOpen] = useState(false)
-  const [candidates, setCandidates] = useState<NoteCandidate[]>([])
+  const [candidates, setCandidates] = useState<PickerCandidate[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [templates, setTemplates] = useState<NoteTemplateOption[]>([])
@@ -91,9 +91,9 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
       const attachedIds = new Set(notes.map((n) => n.id))
       setCandidates(data.notes.map((n: { id: string; title: string; description: string | null }) => ({
         id: n.id,
-        title: n.title,
-        description: n.description,
-        alreadyAttached: attachedIds.has(n.id),
+        label: n.title,
+        sublabel: n.description,
+        disabled: attachedIds.has(n.id),
       })))
     } catch (err) {
       console.error(err)
@@ -115,7 +115,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
           body: JSON.stringify({ credentialIds: [credentialId] }),
         })
         if (!res.ok) {
-          const title = candidates.find((c) => c.id === noteId)?.title ?? noteId
+          const title = candidates.find((c) => c.id === noteId)?.label ?? noteId
           failed.push(title)
         }
       }
@@ -202,8 +202,13 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
       </div>
       <NoteBadgeList notes={notes} />
 
-      <AttachNoteDialog
+      <MultiSelectPickerDialog
         open={attachDialogOpen}
+        title="ノートに紐付け"
+        searchPlaceholder="ノートを検索..."
+        disabledLabel="紐付け済み"
+        submitLabel="紐付ける"
+        submittingLabel="紐付け中..."
         candidates={candidates}
         loading={candidatesLoading}
         onClose={() => setAttachDialogOpen(false)}
