@@ -155,7 +155,8 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
   }
 
   async function openCreateDialog() {
-    setCreateDialogOpen(true)
+    // テンプレート未取得のままダイアログを開くと「テンプレート未設定」と区別できないため、
+    // 取得完了を待ってから開く。失敗時はその旨を通知した上でメモの手入力は可能にする
     try {
       const res = await fetch('/api/note-templates')
       if (!res.ok) throw new Error('Failed to fetch templates')
@@ -164,7 +165,9 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
     } catch (err) {
       console.error(err)
       setTemplates([])
+      alert('テンプレートの取得に失敗しました。メモは手入力できます。')
     }
+    setCreateDialogOpen(true)
   }
 
   async function handleCreate(data: CreateNoteInput): Promise<boolean> {
