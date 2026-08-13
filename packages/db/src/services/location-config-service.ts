@@ -116,7 +116,7 @@ export async function activateLocationPreset(
   if (existing) {
     if (!existing.isActive) {
       // 再有効化: UPDATE + 監査ログをトランザクションで実行
-      return db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         await tx
           .update(locationServices)
           .set({ isActive: true, updatedAt: new Date() })
@@ -133,6 +133,9 @@ export async function activateLocationPreset(
 
         return { serviceId: existing.id }
       })
+      // 有効化後にプリセットへ追加されたタイプがあれば補充する
+      await syncMissingPresetTypes(existing.id, preset.typePresets)
+      return result
     }
     throw new LocationConfigError('Preset is already activated', 'DUPLICATE')
   }
@@ -186,6 +189,39 @@ export async function activateLocationPreset(
     }
     throw err
   }
+}
+
+/**
+ * プリセットに後から追加されたタイプを、有効化済みサービスへ補充する。
+ * これがないと、既存組織ではプリセットの新タイプが永久に配布されず
+ * スキャナが該当種別を warn + skip し続ける
+ */
+async function syncMissingPresetTypes(
+  serviceId: string,
+  typePresets: { id: string; name: string; key: string }[],
+) {
+  if (typePresets.length === 0) return
+
+  const existingTypes = await db.query.locationTypes.findMany({
+    where: eq(locationTypes.serviceId, serviceId),
+  })
+  const existingPresetIds = new Set(
+    existingTypes.filter((t) => t.presetId !== null).map((t) => t.presetId!),
+  )
+  const missing = typePresets.filter((tp) => !existingPresetIds.has(tp.id))
+  if (missing.length === 0) return
+
+  // 同時実行と衝突しても冪等になるよう onConflictDoNothing で挿入する
+  await db
+    .insert(locationTypes)
+    .values(missing.map((tp) => ({
+      id: createId(),
+      serviceId,
+      presetId: tp.id,
+      name: tp.name,
+      key: tp.key,
+    })))
+    .onConflictDoNothing()
 }
 
 // ---------- Deactivate Preset ----------
@@ -580,6 +616,9 @@ export async function autoActivateLocationForIntegration(
 ) {
   const matchingPreset = await db.query.locationServicePresets.findFirst({
     where: eq(locationServicePresets.integrationType, integrationType),
+    with: {
+      typePresets: true,
+    },
   })
 
   if (!matchingPreset) {
@@ -595,6 +634,9 @@ export async function autoActivateLocationForIntegration(
   })
 
   if (existing?.isActive) {
+    // 有効化後にプリセットへ追加されたタイプがあれば補充する
+    // （スキャナ実行のたびに呼ばれるため、ここが新タイプの自己修復パスになる）
+    await syncMissingPresetTypes(existing.id, matchingPreset.typePresets)
     return null
   }
 

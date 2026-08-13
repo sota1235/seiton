@@ -708,17 +708,43 @@ describe('autoActivateLocationForIntegration', () => {
   })
 
   it('既に有効化済みの場合 null を返す', async () => {
-    mocks.findFirstPresets.mockResolvedValue({ id: 'p-1', integrationType: 'github' })
+    mocks.findFirstPresets.mockResolvedValue({ id: 'p-1', integrationType: 'github', typePresets: [] })
     mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', isActive: true, presetId: 'p-1' })
 
     const result = await autoActivateLocationForIntegration('org-1', 'github', actor)
 
     expect(result).toBeNull()
+    expect(mocks.insert).not.toHaveBeenCalled()
+  })
+
+  it('既に有効化済みでも、プリセットに後から追加されたタイプを補充する', async () => {
+    mocks.findFirstPresets.mockResolvedValue({
+      id: 'p-1',
+      integrationType: 'github',
+      typePresets: [
+        { id: 'tp-1', name: 'Repository Secret', key: 'github_repo_secret' },
+        { id: 'tp-new', name: 'Codespaces Secret', key: 'github_codespaces_secret' },
+      ],
+    })
+    mocks.findFirstServices.mockResolvedValue({ id: 'svc-1', isActive: true, presetId: 'p-1' })
+    // 既存タイプは tp-1 のみ → tp-new が不足
+    mocks.findManyTypes.mockResolvedValue([{ id: 't-1', presetId: 'tp-1' }])
+    const onConflictMock = vi.fn().mockResolvedValue(undefined)
+    mocks.insertValues.mockReturnValue({ onConflictDoNothing: onConflictMock })
+
+    const result = await autoActivateLocationForIntegration('org-1', 'github', actor)
+
+    expect(result).toBeNull()
+    expect(mocks.insert).toHaveBeenCalledTimes(1)
+    expect(mocks.insertValues).toHaveBeenCalledWith([
+      expect.objectContaining({ presetId: 'tp-new', name: 'Codespaces Secret', key: 'github_codespaces_secret' }),
+    ])
+    expect(onConflictMock).toHaveBeenCalled()
   })
 
   it('無効化済みのプリセットを再有効化する', async () => {
     // autoActivateLocationForIntegration 内の presets findFirst
-    mocks.findFirstPresets.mockResolvedValueOnce({ id: 'p-1', name: 'GitHub', integrationType: 'github' })
+    mocks.findFirstPresets.mockResolvedValueOnce({ id: 'p-1', name: 'GitHub', integrationType: 'github', typePresets: [] })
     // autoActivateLocationForIntegration 内の services チェック（inactive）
     mocks.findFirstServices.mockResolvedValueOnce({ id: 'svc-1', isActive: false, presetId: 'p-1' })
     // activateLocationPreset 内の presets findFirst
@@ -743,7 +769,7 @@ describe('autoActivateLocationForIntegration', () => {
   })
 
   it('未有効化のプリセットを自動有効化する', async () => {
-    mocks.findFirstPresets.mockResolvedValueOnce({ id: 'p-1', integrationType: 'github' })
+    mocks.findFirstPresets.mockResolvedValueOnce({ id: 'p-1', integrationType: 'github', typePresets: [] })
     mocks.findFirstServices.mockResolvedValueOnce(undefined)
     mocks.findFirstPresets.mockResolvedValueOnce({
       id: 'p-1',
