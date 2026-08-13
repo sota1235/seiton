@@ -457,6 +457,7 @@ export async function createCustomLocationType(
 
 export async function deleteCustomLocationType(
   organizationId: string,
+  serviceId: string,
   typeId: string,
   actor: ActorInfo,
 ) {
@@ -471,7 +472,9 @@ export async function deleteCustomLocationType(
     throw new LocationConfigError('Type not found', 'NOT_FOUND')
   }
 
-  if (type.service.organizationId !== organizationId) {
+  // 組織だけでなく、リクエストされたサービス配下のタイプであることも検証する
+  // （別サービスのタイプ ID を渡された場合に誤削除しない）
+  if (type.service.organizationId !== organizationId || type.serviceId !== serviceId) {
     throw new LocationConfigError('Type not found', 'NOT_FOUND')
   }
 

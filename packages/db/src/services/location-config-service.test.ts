@@ -543,7 +543,7 @@ describe('deleteCustomLocationType', () => {
   it('タイプが見つからない場合 NOT_FOUND エラーを投げる', async () => {
     mocks.findFirstTypes.mockResolvedValue(undefined)
 
-    await expect(deleteCustomLocationType('org-1', 't-1', actor))
+    await expect(deleteCustomLocationType('org-1', 'svc-1', 't-1', actor))
       .rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
@@ -556,7 +556,20 @@ describe('deleteCustomLocationType', () => {
       service: { organizationId: 'org-other' },
     })
 
-    await expect(deleteCustomLocationType('org-1', 't-1', actor))
+    await expect(deleteCustomLocationType('org-1', 'svc-1', 't-1', actor))
+      .rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('別サービス配下のタイプの場合 NOT_FOUND エラーを投げる', async () => {
+    mocks.findFirstTypes.mockResolvedValue({
+      id: 't-1',
+      presetId: null,
+      name: 'KV エントリ',
+      serviceId: 'svc-other',
+      service: { organizationId: 'org-1' },
+    })
+
+    await expect(deleteCustomLocationType('org-1', 'svc-1', 't-1', actor))
       .rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
@@ -569,7 +582,7 @@ describe('deleteCustomLocationType', () => {
       service: { organizationId: 'org-1' },
     })
 
-    await expect(deleteCustomLocationType('org-1', 't-1', actor))
+    await expect(deleteCustomLocationType('org-1', 'svc-1', 't-1', actor))
       .rejects.toMatchObject({ code: 'PRESET_IMMUTABLE' })
   })
 
@@ -583,7 +596,7 @@ describe('deleteCustomLocationType', () => {
     })
     mocks.findFirstLocations.mockResolvedValue({ id: 'loc-1' })
 
-    await expect(deleteCustomLocationType('org-1', 't-1', actor))
+    await expect(deleteCustomLocationType('org-1', 'svc-1', 't-1', actor))
       .rejects.toMatchObject({ code: 'IN_USE' })
   })
 
@@ -597,7 +610,7 @@ describe('deleteCustomLocationType', () => {
     })
     mocks.findFirstLocations.mockResolvedValue(undefined)
 
-    await deleteCustomLocationType('org-1', 't-1', actor)
+    await deleteCustomLocationType('org-1', 'svc-1', 't-1', actor)
 
     expect(mocks.transaction).toHaveBeenCalledTimes(1)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)

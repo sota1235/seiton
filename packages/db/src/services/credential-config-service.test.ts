@@ -443,7 +443,7 @@ describe('deleteCustomKeyType', () => {
   it('キータイプが見つからない場合 NOT_FOUND エラーを投げる', async () => {
     mocks.findFirstKeyTypes.mockResolvedValue(undefined)
 
-    await expect(deleteCustomKeyType('org-1', 'kt-1', actor))
+    await expect(deleteCustomKeyType('org-1', 'svc-1', 'kt-1', actor))
       .rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
@@ -456,7 +456,7 @@ describe('deleteCustomKeyType', () => {
       service: { organizationId: 'org-other' },
     })
 
-    await expect(deleteCustomKeyType('org-1', 'kt-1', actor))
+    await expect(deleteCustomKeyType('org-1', 'svc-1', 'kt-1', actor))
       .rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
@@ -469,7 +469,7 @@ describe('deleteCustomKeyType', () => {
       service: { organizationId: 'org-1' },
     })
 
-    await expect(deleteCustomKeyType('org-1', 'kt-1', actor))
+    await expect(deleteCustomKeyType('org-1', 'svc-1', 'kt-1', actor))
       .rejects.toMatchObject({ code: 'PRESET_IMMUTABLE' })
   })
 
@@ -483,7 +483,7 @@ describe('deleteCustomKeyType', () => {
     })
     mocks.findFirstCredentials.mockResolvedValue({ id: 'cred-1' })
 
-    await expect(deleteCustomKeyType('org-1', 'kt-1', actor))
+    await expect(deleteCustomKeyType('org-1', 'svc-1', 'kt-1', actor))
       .rejects.toMatchObject({ code: 'IN_USE' })
   })
 
@@ -497,7 +497,7 @@ describe('deleteCustomKeyType', () => {
     })
     mocks.findFirstCredentials.mockResolvedValue(undefined)
 
-    await deleteCustomKeyType('org-1', 'kt-1', actor)
+    await deleteCustomKeyType('org-1', 'svc-1', 'kt-1', actor)
 
     expect(mocks.transaction).toHaveBeenCalledTimes(1)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)

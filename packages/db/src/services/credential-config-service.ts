@@ -392,6 +392,7 @@ export async function createCustomKeyType(
 
 export async function deleteCustomKeyType(
   organizationId: string,
+  serviceId: string,
   keyTypeId: string,
   actor: ActorInfo,
 ) {
@@ -406,7 +407,9 @@ export async function deleteCustomKeyType(
     throw new CredentialConfigError('Key type not found', 'NOT_FOUND')
   }
 
-  if (keyType.service.organizationId !== organizationId) {
+  // 組織だけでなく、リクエストされたサービス配下のキータイプであることも検証する
+  // （別サービスのキータイプ ID を渡された場合に誤削除しない）
+  if (keyType.service.organizationId !== organizationId || keyType.serviceId !== serviceId) {
     throw new CredentialConfigError('Key type not found', 'NOT_FOUND')
   }
 

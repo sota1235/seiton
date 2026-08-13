@@ -21,7 +21,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   }
 
   try {
-    await deleteCustomLocationType(organizationId, parsedParams.data.typeId, {
+    await deleteCustomLocationType(organizationId, parsedParams.data.serviceId, parsedParams.data.typeId, {
       actorType: 'user',
       actorId: userId,
     })
