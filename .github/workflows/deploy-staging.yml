@@ -165,14 +165,15 @@ jobs:
       - name: Health check
         run: |
           check_health() {
-            local name=$1 url=$2 status
+            local name=$1 url=$2 result status
             for i in $(seq 1 10); do
-              status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url" || true)
+              result=$(curl -s -o /dev/null -w '%{http_code} redirect=%{redirect_url}' --max-time 15 "$url" || true)
+              status=${result%% *}
               if [ "$status" = "200" ]; then
                 echo "$name health check passed"
                 return 0
               fi
-              echo "$name health check attempt $i failed (HTTP $status), retrying in 5s..."
+              echo "$name health check attempt $i failed (HTTP $result), retrying in 5s..."
               sleep 5
             done
             echo "$name health check failed after retries"
