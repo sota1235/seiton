@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { withAuth } from '@/lib/api-auth'
+import { TASK_TAB_VALUES } from '@/lib/task-types'
 import {
   getUnlinkedTasks,
   getRotationDueTasks,
@@ -25,7 +26,7 @@ async function loadTaskType<T extends TaskItem>(
 }
 
 const querySchema = z.object({
-  type: z.enum(['all', 'unlinked', 'rotation_due', 'note_unattached']).default('all'),
+  type: z.enum(TASK_TAB_VALUES).default('all'),
   myTask: z.enum(['true', 'false']).optional(),
 })
 

@@ -5,27 +5,24 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { Loader2, User } from 'lucide-react'
 import { TaskCard } from './components/task-card'
 import type { TaskItem } from './components/task-card'
+import { TASK_TAB_VALUES, type TaskTabType } from '@/lib/task-types'
 
-type TabType = 'all' | 'unlinked' | 'rotation_due' | 'note_unattached'
+type TabType = TaskTabType
 
-type Counts = {
-  all: number
-  unlinked: number
-  rotation_due: number
-  note_unattached: number
+type Counts = Record<TabType, number>
+
+// Record 型により、タスク種別を追加するとラベル定義漏れがコンパイルエラーになる
+const TAB_LABELS: Record<TabType, string> = {
+  all: 'すべて',
+  unlinked: '未紐付け',
+  rotation_due: 'ローテーション',
+  note_unattached: 'Note未紐付け',
 }
 
-const TABS: { value: TabType; label: string }[] = [
-  { value: 'all', label: 'すべて' },
-  { value: 'unlinked', label: '未紐付け' },
-  { value: 'rotation_due', label: 'ローテーション' },
-  { value: 'note_unattached', label: 'Note未紐付け' },
-]
-
-const validTabs: TabType[] = ['all', 'unlinked', 'rotation_due', 'note_unattached']
+const TABS = TASK_TAB_VALUES.map((value) => ({ value, label: TAB_LABELS[value] }))
 
 function parseTab(value: string | null): TabType {
-  if (value && validTabs.includes(value as TabType)) {
+  if (value && (TASK_TAB_VALUES as readonly string[]).includes(value)) {
     return value as TabType
   }
   return 'all'
