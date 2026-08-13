@@ -7,7 +7,7 @@ import { nhiLinks } from '../schema/nhi-links'
 import { credentialAdmins } from '../schema/credential-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
-import { validateServiceKeyTypeBelongsToOrg } from './credential-config-service'
+import { validateServiceKeyTypeBelongsToOrg } from './service-config-service'
 import { teamBelongsToOrg, userBelongsToOrg } from './tenant-validation'
 
 export type EnrichmentParams = {

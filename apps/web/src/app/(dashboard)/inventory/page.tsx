@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { Loader2, Plus } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
+import { useLocationOptions } from '@/hooks/use-service-options'
 import { InventoryTabs } from './components/inventory-tabs'
 import { InventoryFilters } from './components/inventory-filters'
 import { LocationTable } from './components/location-table'
@@ -33,7 +34,7 @@ export default function InventoryPage() {
   const [credentialItems, setCredentialItems] = useState<CredentialItem[]>([])
   const [locationFilters, setLocationFilters] = useState<LocationFilters>({
     search: '',
-    integrationType: '',
+    serviceId: '',
     linkStatus: '',
   })
   const [credentialFilters, setCredentialFilters] = useState<CredentialFilters>({
@@ -41,6 +42,7 @@ export default function InventoryPage() {
     serviceId: '',
   })
   const [services, setServices] = useState<{ id: string; name: string }[]>([])
+  const { services: locationServices } = useLocationOptions(true)
   const handleTabChange = useCallback((tab: InventoryTab) => {
     setActiveTab(tab)
     const params = new URLSearchParams(searchParams.toString())
@@ -57,7 +59,7 @@ export default function InventoryPage() {
     try {
       const params = new URLSearchParams()
       if (locationFilters.search) params.set('search', locationFilters.search)
-      if (locationFilters.integrationType) params.set('integrationType', locationFilters.integrationType)
+      if (locationFilters.serviceId) params.set('serviceId', locationFilters.serviceId)
       if (locationFilters.linkStatus) params.set('linkStatus', locationFilters.linkStatus)
 
       const res = await fetch(`/api/inventory/locations?${params}`)
@@ -127,9 +129,10 @@ export default function InventoryPage() {
 
   async function handleCreateLocation(data: {
     identifier: string
-    integrationType: string
+    serviceId: string
+    typeId: string
     note: string
-  }) {
+  }): Promise<boolean> {
     setIsSubmitting(true)
     try {
       const res = await fetch('/api/inventory/locations', {
@@ -137,15 +140,18 @@ export default function InventoryPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           identifier: data.identifier,
-          integrationType: data.integrationType,
+          serviceId: data.serviceId,
+          typeId: data.typeId,
           note: data.note || undefined,
         }),
       })
-      if (!res.ok) throw new Error('Failed to create location')
+      if (!res.ok) return false
       setCreateLocationDialogOpen(false)
       fetchLocations()
+      return true
     } catch (err) {
       console.error(err)
+      return false
     } finally {
       setIsSubmitting(false)
     }
@@ -208,6 +214,7 @@ export default function InventoryPage() {
           onLocationFilterChange={setLocationFilters}
           onCredentialFilterChange={setCredentialFilters}
           services={services}
+          locationServices={locationServices}
         />
       </div>
 

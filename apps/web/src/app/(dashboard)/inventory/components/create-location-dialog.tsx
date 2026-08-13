@@ -2,19 +2,27 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Loader2, X } from 'lucide-react'
+import { usePermission } from '@/components/auth/permission-provider'
+import { ServiceTypeSelect } from '@/components/service-type-select'
+import { useLocationOptions } from '@/hooks/use-service-options'
 
 export type CreateLocationDialogProps = {
   open: boolean
   onClose: () => void
-  onSubmit: (data: { identifier: string; integrationType: string; note: string }) => Promise<void>
+  /** 成功時に true を返す。false の場合は入力を保持してエラーを表示する */
+  onSubmit: (data: { identifier: string; serviceId: string; typeId: string; note: string }) => Promise<boolean>
   isSubmitting: boolean
 }
 
 export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: CreateLocationDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const { can } = usePermission()
   const [identifier, setIdentifier] = useState('')
-  const [integrationType, setIntegrationType] = useState('github')
+  const [serviceId, setServiceId] = useState('')
+  const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
+  const { services, reload: reloadOptions } = useLocationOptions(open)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -42,9 +50,16 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await onSubmit({ identifier, integrationType, note })
+    setSubmitError(null)
+    const ok = await onSubmit({ identifier, serviceId, typeId, note })
+    if (!ok) {
+      // 失敗時は入力を保持したままエラーを表示する
+      setSubmitError('追加に失敗しました。同じサービス・識別子の Location が既に登録されていないか確認してください。')
+      return
+    }
     setIdentifier('')
-    setIntegrationType('github')
+    setServiceId('')
+    setTypeId('')
     setNote('')
   }
 
@@ -61,6 +76,12 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
       </div>
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        {submitError && (
+          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+            {submitError}
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
             識別子 <span className="text-red-500">*</span>
@@ -76,21 +97,20 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            インテグレーション <span className="text-red-500">*</span>
-          </label>
-          <select
-            value={integrationType}
-            onChange={(e) => setIntegrationType(e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          >
-            <option value="github">GitHub</option>
-            <option value="aws">AWS</option>
-            <option value="gcp">Google Cloud</option>
-            <option value="other">Other</option>
-          </select>
-        </div>
+        <ServiceTypeSelect
+          services={services}
+          serviceId={serviceId}
+          typeId={typeId}
+          onChange={(svc, type) => {
+            setServiceId(svc)
+            setTypeId(type)
+          }}
+          canCreate={can('settings', 'create')}
+          createServicePath="/api/settings/services"
+          createTypePath={(svc) => `/api/settings/services/${svc}/location-types`}
+          onOptionsReload={reloadOptions}
+          typeLabel="タイプ"
+        />
 
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">Note</label>
@@ -114,7 +134,7 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
           </button>
           <button
             type="submit"
-            disabled={isSubmitting || !identifier.trim()}
+            disabled={isSubmitting || !identifier.trim() || !serviceId || !typeId}
             className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
           >
             {isSubmitting ? (

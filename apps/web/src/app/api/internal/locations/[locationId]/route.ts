@@ -21,6 +21,8 @@ export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
     ),
     with: {
       integration: true,
+      service: true,
+      type: true,
       nhiLinks: {
         with: {
           credential: {
@@ -47,6 +49,7 @@ export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
     with: {
       nhiLinks: true,
       integration: true,
+      service: true,
     },
   })
 
@@ -55,7 +58,7 @@ export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
     .map((loc) => ({
       id: loc.id,
       identifier: loc.identifier,
-      integrationType: loc.integrationType,
+      serviceName: loc.service.name,
       path: loc.path,
       integrationName: loc.integration?.displayName ?? null,
     }))
@@ -77,8 +80,8 @@ export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
     location: {
       id: location.id,
       identifier: location.identifier,
-      integrationType: location.integrationType,
-      locationType: location.locationType,
+      serviceName: location.service.name,
+      typeName: location.type.name,
       path: location.path,
       setterEmail: location.setterEmail,
       integrationName: location.integration?.displayName ?? null,

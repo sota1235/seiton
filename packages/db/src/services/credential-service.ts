@@ -3,11 +3,11 @@ import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
-import { integrations } from '../schema/integrations'
 import { nhiLinks } from '../schema/nhi-links'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
-import { validateServiceKeyTypeBelongsToOrg } from './credential-config-service'
+import { validateServiceKeyTypeBelongsToOrg, validateLocationServiceTypeBelongsToOrg } from './service-config-service'
+import { isUniqueViolation } from './db-errors'
 import { teamBelongsToOrg } from './tenant-validation'
 
 export type CreateCredentialParams = {
@@ -53,7 +53,7 @@ export type RevokeCredentialParams = {
 export class CredentialServiceError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED',
+    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED' | 'DUPLICATE',
   ) {
     super(message)
     this.name = 'CredentialServiceError'
@@ -333,46 +333,48 @@ export async function unlinkLocationFromCredential(params: UnlinkLocationFromCre
 export type CreateManualLocationParams = {
   organizationId: string
   identifier: string
-  integrationType: string
+  serviceId: string
+  typeId: string
   note?: string
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
 
-export async function createManualLocation(params: CreateManualLocationParams) {
-  // 組織の "manual" インテグレーションを取得 or 作成
-  let manualIntegration = await db.query.integrations.findFirst({
+type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
+
+async function validateManualLocationCreatable(params: CreateManualLocationParams) {
+  await validateLocationServiceTypeBelongsToOrg(
+    params.organizationId,
+    params.serviceId,
+    params.typeId,
+  )
+
+  // 手動 Location の一意性は (organization_id, service_id, identifier) で担保する
+  // （soft-delete 済みの行は対象外。部分ユニークインデックスと同じ条件）
+  const duplicate = await db.query.identityLocations.findFirst({
     where: and(
-      eq(integrations.type, 'manual'),
-      eq(integrations.organizationId, params.organizationId),
+      eq(identityLocations.organizationId, params.organizationId),
+      eq(identityLocations.serviceId, params.serviceId),
+      eq(identityLocations.identifier, params.identifier),
+      isNull(identityLocations.integrationId),
+      isNull(identityLocations.deletedAt),
     ),
   })
-
-  if (!manualIntegration) {
-    const integrationId = createId()
-    const [created] = await db
-      .insert(integrations)
-      .values({
-        id: integrationId,
-        organizationId: params.organizationId,
-        type: 'manual',
-        status: 'active',
-        displayName: 'Manual',
-        config: {},
-      })
-      .returning()
-    manualIntegration = created!
+  if (duplicate) {
+    throw new CredentialServiceError('同じ識別子の location が既に存在します', 'DUPLICATE')
   }
+}
 
+async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationParams) {
   const locationId = createId()
-  const [location] = await db
+  const [location] = await tx
     .insert(identityLocations)
     .values({
       id: locationId,
       organizationId: params.organizationId,
-      integrationId: manualIntegration.id,
-      integrationType: params.integrationType,
-      locationType: 'manual',
+      integrationId: null,
+      serviceId: params.serviceId,
+      typeId: params.typeId,
       identifier: params.identifier,
       path: '',
       note: params.note ?? null,
@@ -388,9 +390,84 @@ export async function createManualLocation(params: CreateManualLocationParams) {
     resourceId: locationId,
     after: {
       identifier: params.identifier,
-      integrationType: params.integrationType,
+      serviceId: params.serviceId,
+      typeId: params.typeId,
     },
-  })
+  }, tx)
 
   return location!
+}
+
+export async function createManualLocation(params: CreateManualLocationParams) {
+  await validateManualLocationCreatable(params)
+
+  try {
+    return await db.transaction(async (tx) => insertManualLocationInTx(tx, params))
+  } catch (err) {
+    // 重複プリチェックと INSERT の間に同一識別子が作られた場合、部分ユニーク
+    // インデックス違反を DUPLICATE として扱う（生の 23505 を 500 にしない）
+    if (isUniqueViolation(err)) {
+      throw new CredentialServiceError('同じ識別子の location が既に存在します', 'DUPLICATE')
+    }
+    throw err
+  }
+}
+
+export type CreateManualLocationForCredentialParams = CreateManualLocationParams & {
+  credentialId: string
+}
+
+/**
+ * 手動 Location の作成と Credential への紐付けを 1 トランザクションで行う。
+ * 別々に実行すると紐付け失敗時に孤児 Location が残り、リトライが
+ * DUPLICATE で恒久的に失敗するため
+ */
+export async function createManualLocationForCredential(params: CreateManualLocationForCredentialParams) {
+  // Location を作る前に Credential の存在を確認する
+  const credential = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, params.credentialId),
+      eq(identityCredentials.organizationId, params.organizationId),
+    ),
+  })
+  if (!credential) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  await validateManualLocationCreatable(params)
+
+  try {
+    return await db.transaction(async (tx) => {
+      const location = await insertManualLocationInTx(tx, params)
+
+      const linkId = createId()
+      await tx.insert(nhiLinks).values({
+        id: linkId,
+        locationId: location.id,
+        credentialId: params.credentialId,
+      })
+
+      await createAuditLog({
+        organizationId: params.organizationId,
+        actorType: params.actorType,
+        actorId: params.actorId,
+        action: AUDIT_ACTIONS.NHI_LINK_CREATE,
+        resourceType: RESOURCE_TYPES.NHI_LINK,
+        resourceId: linkId,
+        after: {
+          credentialId: params.credentialId,
+          locationId: location.id,
+        },
+      }, tx)
+
+      return location
+    })
+  } catch (err) {
+    // 重複プリチェックと INSERT の間に同一識別子が作られた場合、部分ユニーク
+    // インデックス違反を DUPLICATE として扱う（生の 23505 を 500 にしない）
+    if (isUniqueViolation(err)) {
+      throw new CredentialServiceError('同じ識別子の location が既に存在します', 'DUPLICATE')
+    }
+    throw err
+  }
 }

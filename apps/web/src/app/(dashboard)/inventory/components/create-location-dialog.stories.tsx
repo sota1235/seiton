@@ -1,5 +1,27 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { getPermissions } from '@seiton/shared'
+import { PermissionProvider } from '@/components/auth/permission-provider'
 import { CreateLocationDialog } from './create-location-dialog'
+
+const mockLocationServices = [
+  {
+    id: 'lsvc-1',
+    name: 'GitHub',
+    isPreset: true,
+    keyTypes: [],
+    locationTypes: [
+      { id: 'ltype-1', name: 'Repository Secret' },
+      { id: 'ltype-2', name: 'Organization Secret' },
+    ],
+  },
+  {
+    id: 'lsvc-2',
+    name: '社内 Vault',
+    isPreset: false,
+    keyTypes: [],
+    locationTypes: [{ id: 'ltype-3', name: 'KV エントリ' }],
+  },
+]
 
 const meta = {
   title: 'Dashboard/Inventory/CreateLocationDialog',
@@ -8,14 +30,32 @@ const meta = {
   args: {
     open: true,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => true,
     isSubmitting: false,
+  },
+  beforeEach: () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/api/settings/services')) {
+        return new Response(JSON.stringify({ services: mockLocationServices }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return originalFetch(input)
+    }
+    return () => {
+      globalThis.fetch = originalFetch
+    }
   },
   decorators: [
     (Story) => (
-      <div className="relative min-h-[500px]">
-        <Story />
-      </div>
+      <PermissionProvider role="admin" permissions={getPermissions('admin')}>
+        <div className="relative min-h-[500px]">
+          <Story />
+        </div>
+      </PermissionProvider>
     ),
   ],
 } satisfies Meta<typeof CreateLocationDialog>

@@ -1,15 +1,17 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { createManualLocation, linkLocationToCredential, CredentialServiceError } from '@seiton/db'
+import { createManualLocationForCredential, CredentialServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { idSchema, locationIdentifierSchema, integrationTypeSchema, noteSchema } from '@/lib/schemas'
+import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
+import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ credentialId: idSchema })
 
 const postSchema = z.object({
   identifier: locationIdentifierSchema,
-  integrationType: integrationTypeSchema,
+  serviceId: idSchema,
+  typeId: idSchema,
   note: noteSchema.optional(),
 })
 
@@ -31,27 +33,29 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
   }
 
   try {
-    const location = await createManualLocation({
+    // Location 作成と紐付けはサービス層で 1 トランザクションとして実行される
+    const location = await createManualLocationForCredential({
       organizationId,
-      identifier: parsed.data.identifier,
-      integrationType: parsed.data.integrationType,
-      note: parsed.data.note,
-      actorType: 'user',
-      actorId: userId,
-    })
-
-    await linkLocationToCredential({
       credentialId,
-      locationId: location.id,
-      organizationId,
+      identifier: parsed.data.identifier,
+      serviceId: parsed.data.serviceId,
+      typeId: parsed.data.typeId,
+      note: parsed.data.note,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ location }, { status: 201 })
   } catch (err) {
-    if (err instanceof CredentialServiceError && err.code === 'NOT_FOUND') {
-      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+    const errorResponse = serviceConfigErrorResponse(err)
+    if (errorResponse) return errorResponse
+    if (err instanceof CredentialServiceError) {
+      if (err.code === 'NOT_FOUND') {
+        return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+      }
+      if (err.code === 'DUPLICATE') {
+        return NextResponse.json({ error: err.message }, { status: 409 })
+      }
     }
     throw err
   }

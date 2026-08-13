@@ -5,7 +5,7 @@ const originalEnv = process.env
 
 const mocks = vi.hoisted(() => ({
   userFindFirst: vi.fn(),
-  credentialServicesFindFirst: vi.fn(),
+  servicesFindFirst: vi.fn(),
   performEnrichment: vi.fn(),
   and: vi.fn((...conditions: unknown[]) => ({ op: 'and', conditions })),
   eq: vi.fn((column: unknown, value: unknown) => ({ op: 'eq', column, value })),
@@ -28,11 +28,11 @@ vi.mock('@seiton/db', () => ({
   db: {
     query: {
       users: { findFirst: mocks.userFindFirst },
-      credentialServices: { findFirst: mocks.credentialServicesFindFirst },
+      services: { findFirst: mocks.servicesFindFirst },
     },
   },
   users: { slackUserId: 'users.slack_user_id', organizationId: 'users.organization_id' },
-  credentialServices: { id: 'id' },
+  services: { id: 'id' },
   performEnrichment: mocks.performEnrichment,
   EnrichmentError: mocks.EnrichmentError,
 }))
@@ -88,7 +88,7 @@ describe('POST /api/internal/enrichment', () => {
       credential: { id: 'sub-1', serviceId: 'svc-1' },
       linkedLocationCount: 2,
     })
-    mocks.credentialServicesFindFirst.mockResolvedValue({ id: 'svc-1', name: 'GitHub' })
+    mocks.servicesFindFirst.mockResolvedValue({ id: 'svc-1', name: 'GitHub' })
 
     const res = await POST(
       makeRequest({
@@ -152,7 +152,7 @@ describe('slackUserId の検索スコープ', () => {
       credential: { id: 'sub-1', serviceId: 'svc-1' },
       linkedLocationCount: 1,
     })
-    mocks.credentialServicesFindFirst.mockResolvedValue({ id: 'svc-1', name: 'GitHub' })
+    mocks.servicesFindFirst.mockResolvedValue({ id: 'svc-1', name: 'GitHub' })
 
     await POST(
       makeRequest({
@@ -179,7 +179,7 @@ describe('slackUserId の検索スコープ', () => {
       credential: { id: 'sub-1', serviceId: 'svc-1' },
       linkedLocationCount: 1,
     })
-    mocks.credentialServicesFindFirst.mockResolvedValue({ id: 'svc-1', name: 'GitHub' })
+    mocks.servicesFindFirst.mockResolvedValue({ id: 'svc-1', name: 'GitHub' })
 
     await POST(
       makeRequest({

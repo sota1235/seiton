@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, Loader2 } from 'lucide-react'
 
+const API_BASE = '/api/settings/services'
+
 type AddServiceDialogProps = {
   open: boolean
   onClose: () => void
@@ -51,7 +53,7 @@ export function AddServiceDialog({ open, onClose, onCreated }: AddServiceDialogP
     setSubmitting(true)
     setError(null)
     try {
-      const res = await fetch('/api/settings/services', {
+      const res = await fetch(API_BASE, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name.trim() }),

@@ -1,13 +1,17 @@
+import { sql } from 'drizzle-orm'
 import { pgTable, varchar, timestamp, jsonb, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 import { integrations } from './integrations'
+import { services } from './services'
+import { locationTypes } from './location-types'
 
 export const identityLocations = pgTable('identity_locations', {
   id: varchar('id', { length: 36 }).primaryKey(),
   organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
-  integrationId: varchar('integration_id', { length: 36 }).notNull().references(() => integrations.id),
-  integrationType: varchar('integration_type', { length: 50 }).notNull(),
-  locationType: varchar('location_type', { length: 50 }).notNull(),
+  // 手動 Location はインテグレーションに紐づかないため NULL（Manual インテグレーションは廃止）
+  integrationId: varchar('integration_id', { length: 36 }).references(() => integrations.id),
+  serviceId: varchar('service_id', { length: 36 }).notNull().references(() => services.id),
+  typeId: varchar('type_id', { length: 36 }).notNull().references(() => locationTypes.id),
   identifier: varchar('identifier', { length: 500 }).notNull(),
   path: varchar('path', { length: 2048 }).notNull(),
   rawMetadata: jsonb('raw_metadata'),
@@ -21,7 +25,15 @@ export const identityLocations = pgTable('identity_locations', {
 }, (table) => ({
   orgIdx: index('idx_identity_locations_org').on(table.organizationId),
   integrationIdx: index('idx_identity_locations_integration').on(table.integrationId),
+  serviceIdx: index('idx_identity_locations_service').on(table.serviceId),
+  typeIdx: index('idx_identity_locations_type').on(table.typeId),
   deletedIdx: index('idx_identity_locations_deleted').on(table.deletedAt),
+  // スキャナ由来（integration_id あり）の一意性
   integrationTypeIdentifierUniq: uniqueIndex('identity_locations_integration_type_identifier_unique')
-    .on(table.integrationId, table.locationType, table.identifier),
+    .on(table.integrationId, table.typeId, table.identifier),
+  // 手動 Location（integration_id なし）の一意性はサービス単位で担保する。
+  // soft-delete 済みの行は UI に表示されずユーザーが解消できないため対象外
+  manualServiceIdentifierUniq: uniqueIndex('identity_locations_manual_service_identifier_unique')
+    .on(table.organizationId, table.serviceId, table.identifier)
+    .where(sql`integration_id IS NULL AND deleted_at IS NULL`),
 }))

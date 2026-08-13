@@ -18,10 +18,12 @@ export { createAuditLog } from './audit-log-helper'
 export type { CreateAuditLogParams } from './audit-log-helper'
 export { RESOURCE_TYPES, AUDIT_ACTIONS } from './audit-log-constants'
 export type { ResourceType, AuditAction } from './audit-log-constants'
+export { LOCATION_TYPE_KEYS } from './location-type-keys'
+export type { LocationTypeKey } from './location-type-keys'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
-export { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, CredentialServiceError } from './services/credential-service'
-export type { CreateCredentialParams, UpdateCredentialParams, RevokeCredentialParams, LinkLocationToCredentialParams, UnlinkLocationFromCredentialParams, CreateManualLocationParams } from './services/credential-service'
+export { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, CredentialServiceError } from './services/credential-service'
+export type { CreateCredentialParams, UpdateCredentialParams, RevokeCredentialParams, LinkLocationToCredentialParams, UnlinkLocationFromCredentialParams, CreateManualLocationParams, CreateManualLocationForCredentialParams } from './services/credential-service'
 export {
   createTeam,
   updateTeam,
@@ -110,10 +112,16 @@ export {
   activatePreset,
   deactivatePreset,
   createCustomService,
+  renameCustomService,
   deleteCustomService,
   createCustomKeyType,
   deleteCustomKeyType,
-  autoActivateForIntegration,
+  createCustomLocationType,
+  deleteCustomLocationType,
   resolveServiceKeyType,
-  CredentialConfigError,
-} from './services/credential-config-service'
+  resolveLocationType,
+  validateServiceKeyTypeBelongsToOrg,
+  validateLocationServiceTypeBelongsToOrg,
+  autoActivateForIntegration,
+  ServiceConfigError,
+} from './services/service-config-service'

@@ -18,10 +18,10 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   deleteCustomKeyType: mocks.deleteCustomKeyType,
-  CredentialConfigError: class CredentialConfigError extends Error {
+  ServiceConfigError: class ServiceConfigError extends Error {
     constructor(message: string, public readonly code: string) {
       super(message)
-      this.name = 'CredentialConfigError'
+      this.name = 'ServiceConfigError'
     }
   },
 }))
@@ -76,24 +76,24 @@ describe('DELETE /api/settings/services/[serviceId]/key-types/[keyTypeId]', () =
   })
 
   it('キータイプが見つからない場合 404 を返す', async () => {
-    const { CredentialConfigError } = await import('@seiton/db')
-    mocks.deleteCustomKeyType.mockRejectedValue(new CredentialConfigError('見つからない', 'NOT_FOUND'))
+    const { ServiceConfigError } = await import('@seiton/db')
+    mocks.deleteCustomKeyType.mockRejectedValue(new ServiceConfigError('見つからない', 'NOT_FOUND'))
 
     const res = await DELETE(makeDeleteRequest(), makeMockCtx('svc-1', 'kt-1'))
     expect(res.status).toBe(404)
   })
 
   it('プリセットキータイプの場合 400 を返す', async () => {
-    const { CredentialConfigError } = await import('@seiton/db')
-    mocks.deleteCustomKeyType.mockRejectedValue(new CredentialConfigError('プリセットは変更不可', 'PRESET_IMMUTABLE'))
+    const { ServiceConfigError } = await import('@seiton/db')
+    mocks.deleteCustomKeyType.mockRejectedValue(new ServiceConfigError('プリセットは変更不可', 'PRESET_IMMUTABLE'))
 
     const res = await DELETE(makeDeleteRequest(), makeMockCtx('svc-1', 'kt-1'))
     expect(res.status).toBe(400)
   })
 
   it('使用中の場合 409 を返す', async () => {
-    const { CredentialConfigError } = await import('@seiton/db')
-    mocks.deleteCustomKeyType.mockRejectedValue(new CredentialConfigError('使用中', 'IN_USE'))
+    const { ServiceConfigError } = await import('@seiton/db')
+    mocks.deleteCustomKeyType.mockRejectedValue(new ServiceConfigError('使用中', 'IN_USE'))
 
     const res = await DELETE(makeDeleteRequest(), makeMockCtx('svc-1', 'kt-1'))
     expect(res.status).toBe(409)

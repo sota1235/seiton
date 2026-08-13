@@ -3,11 +3,13 @@ import type { ProjectsClient } from '@google-cloud/resource-manager'
 import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { logScannerError } from './github-fetch'
+// DB 接続の副作用を避けるためサブパスから import する（fetch 層は DB に触れない）
+import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
 
 export type DiscoveredGCPSecret = {
   name: string
   projectId: string
-  locationType: 'gcp_secret_manager'
+  locationType: typeof LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER
   rawMetadata: Record<string, unknown>
 }
 
@@ -41,7 +43,7 @@ export async function fetchSecretManagerSecrets(
       results.push({
         name: secretName,
         projectId,
-        locationType: 'gcp_secret_manager',
+        locationType: LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER,
         rawMetadata: {
           name: secret.name,
           createTime: secret.createTime ? String(secret.createTime.seconds) : null,

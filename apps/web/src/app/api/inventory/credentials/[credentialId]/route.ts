@@ -51,7 +51,11 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     with: {
       nhiLinks: {
         with: {
-          location: true,
+          location: {
+            with: {
+              service: true,
+            },
+          },
         },
       },
       admins: {
@@ -74,7 +78,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     .map((link) => ({
       id: link.location.id,
       identifier: link.location.identifier,
-      integrationType: link.location.integrationType,
+      serviceName: link.location.service.name,
       path: link.location.path,
       lastSeenAt: link.location.lastSeenAt,
     }))

@@ -1,15 +1,37 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { getPermissions } from '@seiton/shared'
+import { PermissionProvider } from '@/components/auth/permission-provider'
 import { AddLocationDialog } from './add-location-dialog'
+
+const mockLocationServices = [
+  {
+    id: 'lsvc-1',
+    name: 'GitHub',
+    isPreset: true,
+    keyTypes: [],
+    locationTypes: [
+      { id: 'ltype-1', name: 'Repository Secret' },
+      { id: 'ltype-2', name: 'Organization Secret' },
+    ],
+  },
+  {
+    id: 'lsvc-2',
+    name: '社内 Vault',
+    isPreset: false,
+    keyTypes: [],
+    locationTypes: [{ id: 'ltype-3', name: 'KV エントリ' }],
+  },
+]
 
 const mockUnlinkedLocations = [
   {
     id: 'loc-1',
     identifier: 'ghp_****efgh',
-    integrationType: 'github',
+    service: { id: 'lsvc-1', name: 'GitHub' },
+    type: { id: 'ltype-1', name: 'Repository Secret' },
     path: 'my-org/api/.github/workflows/deploy.yml',
     lastSeenAt: new Date().toISOString(),
     isLinked: false,
-    locationType: 'secret',
     integrationName: 'GitHub',
     credentialName: null,
     firstDetectedAt: new Date().toISOString(),
@@ -17,11 +39,11 @@ const mockUnlinkedLocations = [
   {
     id: 'loc-2',
     identifier: 'AKIA****MNOP',
-    integrationType: 'aws',
+    service: { id: 'lsvc-aws', name: 'AWS' },
+    type: { id: 'ltype-aws', name: 'IAM Access Key' },
     path: 'my-org/infra/terraform/variables.tf',
     lastSeenAt: new Date().toISOString(),
     isLinked: false,
-    locationType: 'secret',
     integrationName: 'AWS',
     credentialName: null,
     firstDetectedAt: new Date().toISOString(),
@@ -29,11 +51,11 @@ const mockUnlinkedLocations = [
   {
     id: 'loc-3',
     identifier: 'sa-key-****wxyz',
-    integrationType: 'gcp',
+    service: { id: 'lsvc-gcp', name: 'Google Cloud' },
+    type: { id: 'ltype-gcp', name: 'Secret Manager' },
     path: 'my-org/backend/config/service-account.json',
     lastSeenAt: new Date().toISOString(),
     isLinked: false,
-    locationType: 'secret',
     integrationName: 'Google Cloud',
     credentialName: null,
     firstDetectedAt: new Date().toISOString(),
@@ -54,6 +76,12 @@ const meta = {
     const originalFetch = globalThis.fetch
     globalThis.fetch = async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/api/settings/services')) {
+        return new Response(JSON.stringify({ services: mockLocationServices }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
       if (url.includes('/api/inventory/locations')) {
         return new Response(JSON.stringify({ items: mockUnlinkedLocations }), {
           status: 200,
@@ -74,9 +102,11 @@ const meta = {
   },
   decorators: [
     (Story) => (
-      <div className="relative min-h-[600px]">
-        <Story />
-      </div>
+      <PermissionProvider role="admin" permissions={getPermissions('admin')}>
+        <div className="relative min-h-[600px]">
+          <Story />
+        </div>
+      </PermissionProvider>
     ),
   ],
 } satisfies Meta<typeof AddLocationDialog>
@@ -98,6 +128,12 @@ export const EmptyLocations: Story = {
     const originalFetch = globalThis.fetch
     globalThis.fetch = async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/api/settings/services')) {
+        return new Response(JSON.stringify({ services: mockLocationServices }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
       if (url.includes('/api/inventory/locations')) {
         return new Response(JSON.stringify({ items: [] }), {
           status: 200,

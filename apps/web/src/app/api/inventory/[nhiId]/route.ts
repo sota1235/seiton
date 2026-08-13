@@ -69,6 +69,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     ),
     with: {
       integration: true,
+      service: true,
+      type: true,
       nhiLinks: {
         with: {
           credential: {
@@ -97,7 +99,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
   let relatedLocations: Array<{
     id: string
     identifier: string
-    integrationType: string
+    serviceName: string
     path: string
     lastSeenAt: Date
   }> = []
@@ -105,7 +107,11 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     const links = await db.query.nhiLinks.findMany({
       where: eq(nhiLinks.credentialId, credential.id),
       with: {
-        location: true,
+        location: {
+          with: {
+            service: true,
+          },
+        },
       },
     })
     relatedLocations = links
@@ -113,7 +119,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       .map((link) => ({
         id: link.location.id,
         identifier: link.location.identifier,
-        integrationType: link.location.integrationType,
+        serviceName: link.location.service.name,
         path: link.location.path,
         lastSeenAt: link.location.lastSeenAt,
       }))
@@ -123,8 +129,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     location: {
       id: location.id,
       identifier: location.identifier,
-      integrationType: location.integrationType,
-      locationType: location.locationType,
+      service: { id: location.service.id, name: location.service.name },
+      type: { id: location.type.id, name: location.type.name },
       path: location.path,
       rawMetadata: location.rawMetadata,
       setterEmail: location.setterEmail,

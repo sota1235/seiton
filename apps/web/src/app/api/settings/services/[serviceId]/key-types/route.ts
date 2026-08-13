@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { createCustomKeyType, CredentialConfigError } from '@seiton/db'
+import { createCustomKeyType } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
 import { idSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ serviceId: idSchema })
@@ -36,17 +37,8 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
     )
     return NextResponse.json({ keyType: result }, { status: 201 })
   } catch (err) {
-    if (err instanceof CredentialConfigError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: err.message }, { status: 404 })
-      }
-      if (err.code === 'DUPLICATE') {
-        return NextResponse.json({ error: err.message }, { status: 409 })
-      }
-      if (err.code === 'INACTIVE_SERVICE') {
-        return NextResponse.json({ error: err.message }, { status: 400 })
-      }
-    }
+    const errorResponse = serviceConfigErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })

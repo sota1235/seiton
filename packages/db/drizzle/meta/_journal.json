@@ -113,6 +113,20 @@
       "when": 1786752000000,
       "tag": "0015_drop_note_reference_url",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1786838400000,
+      "tag": "0016_location_service_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1786924800000,
+      "tag": "0017_unified_services",
+      "breakpoints": true
     }
   ]
 }

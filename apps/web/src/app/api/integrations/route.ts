@@ -91,7 +91,7 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
     })
   }
 
-  // インテグレーションに対応するプリセットサービスを自動有効化
+  // インテグレーションに対応するプリセットサービス（Credential / Location）を自動有効化
   await autoActivateForIntegration(organizationId, type, {
     actorType: 'user',
     actorId: authCtx.userId,

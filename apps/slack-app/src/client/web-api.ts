@@ -4,8 +4,8 @@ export type LocationDetail = {
   location: {
     id: string
     identifier: string
-    integrationType: string
-    locationType: string
+    serviceName: string
+    typeName: string
     path: string
     setterEmail: string | null
     integrationName: string | null
@@ -17,7 +17,7 @@ export type LocationDetail = {
   unlinkedLocations: Array<{
     id: string
     identifier: string
-    integrationType: string
+    serviceName: string
     path: string
     integrationName: string | null
   }>

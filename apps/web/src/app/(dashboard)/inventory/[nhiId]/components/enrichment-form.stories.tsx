@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { fn } from 'storybook/test'
+import { getPermissions } from '@seiton/shared'
+import { PermissionProvider } from '@/components/auth/permission-provider'
 import { EnrichmentForm } from './enrichment-form'
 
 const meta = {
@@ -19,9 +21,11 @@ const meta = {
   },
   decorators: [
     (Story) => (
-      <div className="max-w-2xl">
-        <Story />
-      </div>
+      <PermissionProvider role="admin" permissions={getPermissions('admin')}>
+        <div className="max-w-2xl">
+          <Story />
+        </div>
+      </PermissionProvider>
     ),
   ],
 } satisfies Meta<typeof EnrichmentForm>

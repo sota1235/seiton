@@ -3,13 +3,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Loader2, X } from 'lucide-react'
 import { SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { usePermission } from '@/components/auth/permission-provider'
+import { ServiceTypeSelect } from '@/components/service-type-select'
+import { useCredentialServiceOptions } from '@/hooks/use-service-options'
 import { TeamCombobox } from './team-combobox'
-
-type ServiceOption = {
-  id: string
-  name: string
-  keyTypes: { id: string; name: string }[]
-}
 
 type CreateCredentialFormData = {
   serviceId: string
@@ -36,6 +33,7 @@ export type CreateCredentialDialogProps = {
 
 export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }: CreateCredentialDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const { can } = usePermission()
   const [form, setForm] = useState<CreateCredentialFormData>({
     serviceId: '',
     keyTypeId: '',
@@ -48,7 +46,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
   })
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
-  const [services, setServices] = useState<ServiceOption[]>([])
+  const { services, reload: reloadServices } = useCredentialServiceOptions(open)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -78,10 +76,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
     if (!open) return
     async function fetchData() {
       try {
-        const [teamsRes, servicesRes] = await Promise.all([
-          fetch('/api/teams'),
-          fetch('/api/settings/services'),
-        ])
+        const teamsRes = await fetch('/api/teams')
         if (teamsRes.ok) {
           const data = await teamsRes.json()
           setTeams(data.items)
@@ -90,10 +85,6 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
           setTeams([])
           setTeamsFetchError('チーム一覧の取得に失敗しました')
         }
-        if (servicesRes.ok) {
-          const data = await servicesRes.json()
-          setServices(data.services)
-        }
       } catch (err) {
         setTeams([])
         setTeamsFetchError(`データの取得に失敗しました: ${err instanceof Error ? err.message : '不明なエラー'}`)
@@ -101,9 +92,6 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
     }
     fetchData()
   }, [open])
-
-  const selectedService = services.find((s) => s.id === form.serviceId)
-  const keyTypeOptions = selectedService?.keyTypes ?? []
 
   function handleChange(field: keyof CreateCredentialFormData, value: string) {
     setForm((f) => {
@@ -135,43 +123,19 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">
-              サービス <span className="text-red-500">*</span>
-            </label>
-            <select
-              required
-              value={form.serviceId}
-              onChange={(e) => handleChange('serviceId', e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            >
-              <option value="">選択してください</option>
-              {services.map((svc) => (
-                <option key={svc.id} value={svc.id}>
-                  {svc.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">
-              キータイプ <span className="text-red-500">*</span>
-            </label>
-            <select
-              required
-              value={form.keyTypeId}
-              onChange={(e) => handleChange('keyTypeId', e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-              disabled={!form.serviceId}
-            >
-              <option value="">選択してください</option>
-              {keyTypeOptions.map((kt) => (
-                <option key={kt.id} value={kt.id}>
-                  {kt.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <ServiceTypeSelect
+            services={services}
+            serviceId={form.serviceId}
+            typeId={form.keyTypeId}
+            onChange={(serviceId, keyTypeId) =>
+              setForm((f) => ({ ...f, serviceId, keyTypeId }))
+            }
+            canCreate={can('settings', 'create')}
+            createServicePath="/api/settings/services"
+            createTypePath={(svc) => `/api/settings/services/${svc}/key-types`}
+            onOptionsReload={reloadServices}
+            typeLabel="キータイプ"
+          />
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">用途</label>
             <input

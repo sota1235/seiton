@@ -3,16 +3,10 @@
 import NextLink from 'next/link'
 import { formatDate } from '@/lib/utils'
 
-const INTEGRATION_LABELS: Record<string, string> = {
-  github: 'GitHub',
-  aws: 'AWS',
-  gcp: 'Google Cloud',
-}
-
 export type RelatedLocation = {
   id: string
   identifier: string
-  integrationType: string
+  serviceName: string
   path: string
   lastSeenAt: string
 }
@@ -40,9 +34,7 @@ export function RelatedLocationsSection({ locations }: RelatedLocationsSectionPr
               className="flex items-center justify-between p-3 border rounded-md bg-gray-50"
             >
               <div className="flex items-center gap-3">
-                <span className="text-xs text-gray-400">
-                  {INTEGRATION_LABELS[loc.integrationType] ?? loc.integrationType}
-                </span>
+                <span className="text-xs text-gray-400">{loc.serviceName}</span>
                 <NextLink
                   href={`/inventory/${loc.id}`}
                   className="text-sm text-blue-600 hover:underline"

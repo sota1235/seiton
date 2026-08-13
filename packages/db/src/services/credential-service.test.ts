@@ -12,9 +12,11 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   deleteWhere: vi.fn(),
   deleteFn: vi.fn(),
+  transaction: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn().mockReturnValue('generated-id'),
   validateServiceKeyTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
+  validateLocationServiceTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
   teamBelongsToOrg: vi.fn().mockResolvedValue(true),
 }))
 
@@ -29,14 +31,16 @@ vi.mock('../index', () => ({
     insert: mocks.insert,
     update: mocks.update,
     delete: mocks.deleteFn,
+    transaction: mocks.transaction,
   },
 }))
 
-vi.mock('./credential-config-service', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./credential-config-service')>()
+vi.mock('./service-config-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./service-config-service')>()
   return {
     ...actual,
     validateServiceKeyTypeBelongsToOrg: mocks.validateServiceKeyTypeBelongsToOrg,
+    validateLocationServiceTypeBelongsToOrg: mocks.validateLocationServiceTypeBelongsToOrg,
   }
 })
 vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
@@ -47,8 +51,8 @@ vi.mock('./tenant-validation', () => ({ teamBelongsToOrg: mocks.teamBelongsToOrg
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
-import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, CredentialServiceError } from './credential-service'
-import { CredentialConfigError } from './credential-config-service'
+import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, CredentialServiceError } from './credential-service'
+import { ServiceConfigError } from './service-config-service'
 
 describe('createCredential', () => {
   beforeEach(() => {
@@ -386,23 +390,35 @@ describe('createManualLocation', () => {
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', identifier: 'test-key' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { insert: mocks.insert }
+      return fn(tx)
+    })
+    mocks.validateLocationServiceTypeBelongsToOrg.mockResolvedValue(undefined)
   })
 
-  it('manual インテグレーションが存在しない場合、作成してから Location を作成する', async () => {
-    mocks.findFirstIntegrations.mockResolvedValue(undefined)
+  it('integration_id なしで Location を作成し audit log を記録する', async () => {
+    mocks.findFirstLocations.mockResolvedValue(undefined)
 
     const result = await createManualLocation({
       organizationId: 'org-1',
       identifier: 'test-key',
-      integrationType: 'github',
+      serviceId: 'lsvc-1',
+      typeId: 'ltype-1',
       note: 'テスト用',
       actorType: 'user',
       actorId: 'user-1',
     })
 
     expect(result).toEqual({ id: 'generated-id', identifier: 'test-key' })
-    // insert: 1 (integration) + 1 (location)
-    expect(mocks.insert).toHaveBeenCalledTimes(2)
+    expect(mocks.insert).toHaveBeenCalledTimes(1)
+    expect(mocks.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integrationId: null,
+        serviceId: 'lsvc-1',
+        typeId: 'ltype-1',
+      }),
+    )
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
@@ -410,31 +426,127 @@ describe('createManualLocation', () => {
         resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
         after: {
           identifier: 'test-key',
-          integrationType: 'github',
+          serviceId: 'lsvc-1',
+          typeId: 'ltype-1',
         },
       }),
+      expect.anything(),
     )
   })
 
-  it('manual インテグレーションが存在する場合、既存を使って Location を作成する', async () => {
-    mocks.findFirstIntegrations.mockResolvedValue({ id: 'int-1', type: 'manual' })
+  it('serviceId/typeId が組織に属さない場合エラーを投げる', async () => {
+    mocks.validateLocationServiceTypeBelongsToOrg.mockRejectedValue(
+      new ServiceConfigError('Service not found or does not belong to this organization', 'TENANT_MISMATCH'),
+    )
 
-    const result = await createManualLocation({
-      organizationId: 'org-1',
-      identifier: 'aws-key',
-      integrationType: 'aws',
-      actorType: 'user',
-      actorId: 'user-1',
+    await expect(
+      createManualLocation({
+        organizationId: 'org-1',
+        identifier: 'test-key',
+        serviceId: 'lsvc-other-org',
+        typeId: 'ltype-other-org',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'TENANT_MISMATCH' })
+    expect(mocks.insert).not.toHaveBeenCalled()
+  })
+
+  it('同じサービス・識別子の手動 Location が存在する場合 DUPLICATE エラーを投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValue({ id: 'loc-existing' })
+
+    await expect(
+      createManualLocation({
+        organizationId: 'org-1',
+        identifier: 'test-key',
+        serviceId: 'lsvc-1',
+        typeId: 'ltype-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'DUPLICATE' })
+    expect(mocks.insert).not.toHaveBeenCalled()
+  })
+
+  it('INSERT 時の unique 制約違反 (23505) を DUPLICATE エラーに変換する', async () => {
+    mocks.findFirstLocations.mockResolvedValue(undefined)
+    mocks.transaction.mockRejectedValue(Object.assign(new Error('duplicate key'), { code: '23505' }))
+
+    await expect(
+      createManualLocation({
+        organizationId: 'org-1',
+        identifier: 'test-key',
+        serviceId: 'lsvc-1',
+        typeId: 'ltype-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'DUPLICATE' })
+  })
+})
+
+describe('createManualLocationForCredential', () => {
+  const params = {
+    organizationId: 'org-1',
+    credentialId: 'cred-1',
+    identifier: 'test-key',
+    serviceId: 'lsvc-1',
+    typeId: 'ltype-1',
+    actorType: 'user' as const,
+    actorId: 'user-1',
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', identifier: 'test-key' }])
+    mocks.insertValues.mockReturnValue({ returning: returningMock })
+    mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { insert: mocks.insert }
+      return fn(tx)
     })
+    mocks.validateLocationServiceTypeBelongsToOrg.mockResolvedValue(undefined)
+  })
+
+  it('Credential が見つからない場合、Location を作成せず NOT_FOUND を投げる', async () => {
+    mocks.findFirst.mockResolvedValue(undefined)
+
+    await expect(createManualLocationForCredential(params))
+      .rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.transaction).not.toHaveBeenCalled()
+  })
+
+  it('Location 作成と紐付けを 1 トランザクションで実行し audit log を 2 件記録する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', organizationId: 'org-1' })
+    mocks.findFirstLocations.mockResolvedValue(undefined)
+
+    const result = await createManualLocationForCredential(params)
 
     expect(result).toEqual({ id: 'generated-id', identifier: 'test-key' })
-    // insert: 1 (location only, no integration creation)
-    expect(mocks.insert).toHaveBeenCalledTimes(1)
+    expect(mocks.transaction).toHaveBeenCalledTimes(1)
+    // insert: 1 (location) + 1 (nhi_link)
+    expect(mocks.insert).toHaveBeenCalledTimes(2)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ action: AUDIT_ACTIONS.LOCATION_CREATE }),
+      expect.anything(),
+    )
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: AUDIT_ACTIONS.LOCATION_CREATE,
+        action: AUDIT_ACTIONS.NHI_LINK_CREATE,
+        after: { credentialId: 'cred-1', locationId: 'generated-id' },
       }),
+      expect.anything(),
     )
+  })
+
+  it('重複識別子の場合 DUPLICATE を投げて何も作成しない', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', organizationId: 'org-1' })
+    mocks.findFirstLocations.mockResolvedValue({ id: 'loc-existing' })
+
+    await expect(createManualLocationForCredential(params))
+      .rejects.toMatchObject({ code: 'DUPLICATE' })
+    expect(mocks.insert).not.toHaveBeenCalled()
   })
 })
 
@@ -445,7 +557,7 @@ describe('テナント検証', () => {
 
   it('createCredential: serviceId/keyTypeId が組織に属さない場合エラーを投げる', async () => {
     mocks.validateServiceKeyTypeBelongsToOrg.mockRejectedValue(
-      new CredentialConfigError(
+      new ServiceConfigError(
         'Service not found or does not belong to this organization',
         'TENANT_MISMATCH',
       ),
@@ -459,7 +571,7 @@ describe('テナント検証', () => {
         actorType: 'user',
         actorId: 'user-1',
       }),
-    ).rejects.toThrow(CredentialConfigError)
+    ).rejects.toThrow(ServiceConfigError)
 
     expect(mocks.validateServiceKeyTypeBelongsToOrg).toHaveBeenCalledWith(
       'org-1',
@@ -476,7 +588,7 @@ describe('テナント検証', () => {
       keyTypeId: 'kt-1',
     })
     mocks.validateServiceKeyTypeBelongsToOrg.mockRejectedValue(
-      new CredentialConfigError(
+      new ServiceConfigError(
         'Service not found or does not belong to this organization',
         'TENANT_MISMATCH',
       ),
@@ -490,7 +602,7 @@ describe('テナント検証', () => {
         actorType: 'user',
         actorId: 'user-1',
       }),
-    ).rejects.toThrow(CredentialConfigError)
+    ).rejects.toThrow(ServiceConfigError)
 
     expect(mocks.validateServiceKeyTypeBelongsToOrg).toHaveBeenCalledWith(
       'org-1',

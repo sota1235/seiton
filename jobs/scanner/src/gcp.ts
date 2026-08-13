@@ -4,7 +4,7 @@ import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
 import { apikeys as apikeysApi, type apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredGCPSecret,
@@ -161,6 +161,12 @@ export async function scanGCPIntegration(
     actorId: null,
   })
 
+  // Secret Manager location のタイプを組織の serviceId / typeId に解決する
+  const secretManagerType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER)
+  if (!secretManagerType) {
+    console.warn('[scanner] Location type "gcp_secret_manager" could not be resolved for this organization, skipping those locations')
+  }
+
   console.log(`[scanner] Scanning Google Cloud integration: ${integration.displayName} (projects: ${projectIds.join(', ')})`)
   const { secrets: discovered, serviceAccountKeys, apiKeys: allAPIKeys } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds)
   const firebaseKeyCount = allAPIKeys.filter(isFirebaseAutoCreatedAPIKey).length
@@ -174,7 +180,10 @@ export async function scanGCPIntegration(
     // Secret Manager シークレット処理
     for (const secret of discovered) {
       const identifier = `gcp_secret_manager:${secret.projectId}:${secret.name}`
+      // 解決できなかった場合も seen に含め、既存 location が誤って soft-delete されないようにする
       seenIdentifiers.push(identifier)
+
+      if (!secretManagerType) continue
 
       const setterEmail = extractSetterEmail(
         secret.rawMetadata['labels'] as Record<string, string> | null,
@@ -183,7 +192,7 @@ export async function scanGCPIntegration(
       const existing = await tx.query.identityLocations.findFirst({
         where: and(
           eq(identityLocations.integrationId, integrationId),
-          eq(identityLocations.locationType, 'gcp_secret_manager'),
+          eq(identityLocations.typeId, secretManagerType.typeId),
           eq(identityLocations.identifier, identifier),
         ),
       })
@@ -193,8 +202,8 @@ export async function scanGCPIntegration(
           id: createId(),
           organizationId,
           integrationId,
-          integrationType: 'gcp',
-          locationType: 'gcp_secret_manager',
+          serviceId: secretManagerType.serviceId,
+          typeId: secretManagerType.typeId,
           identifier,
           path: `${secret.projectId}/${secret.name}`,
           rawMetadata: secret.rawMetadata,

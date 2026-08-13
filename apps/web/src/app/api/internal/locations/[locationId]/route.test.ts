@@ -65,8 +65,8 @@ describe('GET /api/internal/locations/:locationId', () => {
     mocks.locationFindFirst.mockResolvedValue({
       id: 'loc-1',
       identifier: 'ghp_****abcd',
-      integrationType: 'github',
-      locationType: 'secret',
+      service: { id: 'lsvc-gh', name: 'GitHub' },
+      type: { id: 'ltype-1', name: 'Repository Secret' },
       path: 'org/repo',
       setterEmail: 'user@example.com',
       integration: { displayName: 'GitHub App' },
@@ -76,7 +76,7 @@ describe('GET /api/internal/locations/:locationId', () => {
       {
         id: 'loc-2',
         identifier: 'ghp_****abcd',
-        integrationType: 'github',
+        service: { id: 'lsvc-gh', name: 'GitHub' },
         path: 'org/repo2',
         nhiLinks: [],
         integration: { displayName: 'GitHub App' },
@@ -89,6 +89,8 @@ describe('GET /api/internal/locations/:locationId', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.location.identifier).toBe('ghp_****abcd')
+    expect(body.location.serviceName).toBe('GitHub')
+    expect(body.location.typeName).toBe('Repository Secret')
     expect(body.credential).toBe(null)
     expect(body.unlinkedLocations).toHaveLength(1)
     expect(body.unlinkedLocations[0].id).toBe('loc-2')

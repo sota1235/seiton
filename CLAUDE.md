@@ -121,6 +121,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 
 - staging は共有環境が 1 つのみ。`concurrency` で同時デプロイは直列化されるが、他の人のデプロイを上書きするため実行前に確認すること
 - 破壊的な DB マイグレーションを含むブランチをデプロイすると、他ブランチの動作確認に影響する
+- **このワークフローがビルドするのは web / migration イメージのみ**。カラム削除や internal API の形式変更など非互換のスキーマ変更を含むブランチをデプロイする場合は、scanner / slack-app のイメージ再デプロイを同時に行わないと旧イメージが新スキーマで壊れる（例: マイグレーション 0016）
 - インフラ（GCP プロジェクト・Cloud Run・Cloud SQL 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
 
 ## ER 図の管理
@@ -204,5 +205,7 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-slack-app.md` | Slack App 仕様（イベント・インタラクション） |
 | `docs/spec-jobs.md` | Cloud Run Jobs 仕様 |
 | `docs/spec-note.md` | ノート（Note）仕様（Credential / Location の束ね管理） |
+| `docs/spec-location-service-type.md` | Location のサービス / タイプ仕様・Manual インテグレーション廃止 |
+| `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
 | `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |

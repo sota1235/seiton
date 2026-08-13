@@ -3,7 +3,7 @@ import { Octokit } from '@octokit/core'
 import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredSecret,
@@ -157,18 +157,32 @@ export async function scanGitHubIntegration(
   const { secrets: discovered, deployKeys } = await discoverSecrets(app, config.installationId, orgName)
   console.log(`[scanner] Discovered ${discovered.length} secrets, ${deployKeys.length} deploy keys`)
 
+  // 検出された locationType（プリセットの key）を組織の serviceId / typeId に解決する
+  const resolvedTypes = new Map<string, { serviceId: string; typeId: string } | null>()
+  for (const key of new Set(discovered.map((s) => s.locationType))) {
+    const resolved = await resolveLocationType(organizationId, key)
+    if (!resolved) {
+      console.warn(`[scanner] Location type "${key}" could not be resolved for this organization, skipping those locations`)
+    }
+    resolvedTypes.set(key, resolved)
+  }
+
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length, created: 0, updated: 0, deleted: 0, deployKeysCreated: 0 }
     const seenIdentifiers: string[] = []
 
     for (const secret of discovered) {
       const identifier = `${secret.locationType}:${secret.path}:${secret.name}`
+      // 解決できなかった場合も seen に含め、既存 location が誤って soft-delete されないようにする
       seenIdentifiers.push(identifier)
+
+      const resolvedType = resolvedTypes.get(secret.locationType)
+      if (!resolvedType) continue
 
       const existing = await tx.query.identityLocations.findFirst({
         where: and(
           eq(identityLocations.integrationId, integrationId),
-          eq(identityLocations.locationType, secret.locationType),
+          eq(identityLocations.typeId, resolvedType.typeId),
           eq(identityLocations.identifier, identifier),
         ),
       })
@@ -178,8 +192,8 @@ export async function scanGitHubIntegration(
           id: createId(),
           organizationId,
           integrationId,
-          integrationType: 'github',
-          locationType: secret.locationType,
+          serviceId: resolvedType.serviceId,
+          typeId: resolvedType.typeId,
           identifier,
           path: secret.path,
           rawMetadata: secret.rawMetadata,

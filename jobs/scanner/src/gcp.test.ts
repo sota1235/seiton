@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => {
   // credential-config-service モック
   const resolveServiceKeyTypeMock = vi.fn()
   const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
+  const resolveLocationTypeMock = vi.fn()
 
   return {
     listSecretsAsyncMock,
@@ -50,6 +51,7 @@ const mocks = vi.hoisted(() => {
     readGCPCredentialMock,
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
+    resolveLocationTypeMock,
   }
 })
 
@@ -119,6 +121,16 @@ vi.mock('@seiton/db', () => {
   )
 
   return {
+    LOCATION_TYPE_KEYS: {
+      GITHUB_REPO_SECRET: 'github_repo_secret',
+      GITHUB_ORG_SECRET: 'github_org_secret',
+      GITHUB_ENV_SECRET: 'github_env_secret',
+      GITHUB_REPO: 'github_repo',
+      GCP_SECRET_MANAGER: 'gcp_secret_manager',
+      GCP_SA_KEY: 'gcp_sa_key',
+      AWS_IAM_KEY: 'aws_iam_key',
+      AWS_SECRETS_MANAGER: 'aws_secrets_manager',
+    },
     db: {
       query: { integrations: { findFirst: mocks.integrationsFindFirstMock } },
       insert: vi.fn(() => ({ values: vi.fn().mockResolvedValue(undefined) })),
@@ -130,6 +142,7 @@ vi.mock('@seiton/db', () => {
     identityCredentials: {},
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
+    resolveLocationType: mocks.resolveLocationTypeMock,
   }
 })
 
@@ -273,6 +286,7 @@ describe('scanGCPIntegration', () => {
       projectId: mockGCPConfig.projectId,
     })
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
+    mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-gcp', typeId: 'ltype-gcp-sm' })
   })
 
   afterEach(() => {

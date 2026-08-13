@@ -28,6 +28,9 @@ const mocks = vi.hoisted(() => {
   const resolveServiceKeyTypeMock = vi.fn()
   const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
 
+  // location-config-service モック
+  const resolveLocationTypeMock = vi.fn()
+
   return {
     request,
     getInstallationOctokit,
@@ -44,6 +47,7 @@ const mocks = vi.hoisted(() => {
     readGitHubCredentialMock,
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
+    resolveLocationTypeMock,
   }
 })
 
@@ -75,6 +79,16 @@ vi.mock('@seiton/db', () => {
   )
 
   return {
+    LOCATION_TYPE_KEYS: {
+      GITHUB_REPO_SECRET: 'github_repo_secret',
+      GITHUB_ORG_SECRET: 'github_org_secret',
+      GITHUB_ENV_SECRET: 'github_env_secret',
+      GITHUB_REPO: 'github_repo',
+      GCP_SECRET_MANAGER: 'gcp_secret_manager',
+      GCP_SA_KEY: 'gcp_sa_key',
+      AWS_IAM_KEY: 'aws_iam_key',
+      AWS_SECRETS_MANAGER: 'aws_secrets_manager',
+    },
     db: {
       query: { integrations: { findFirst: mocks.integrationsFindFirstMock } },
       insert: vi.fn(() => ({ values: vi.fn().mockResolvedValue(undefined) })),
@@ -86,6 +100,7 @@ vi.mock('@seiton/db', () => {
     identityCredentials: {},
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
+    resolveLocationType: mocks.resolveLocationTypeMock,
   }
 })
 
@@ -188,6 +203,7 @@ describe('scanGitHubIntegration', () => {
     })
     mocks.getInstallationOctokit.mockResolvedValue({ request: mocks.request })
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gh', keyTypeId: 'kt-deploy-key' })
+    mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-gh', typeId: 'ltype-gh' })
   })
 
   afterEach(() => {
@@ -245,6 +261,20 @@ describe('scanGitHubIntegration', () => {
 
     expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, deployKeysCreated: 0 })
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('locationType が解決できない場合は INSERT せず、soft-delete の対象にもしない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupFetchOrgName()
+    setupRequestsForSecrets([{ name: 'UNRESOLVED' }])
+    mocks.resolveLocationTypeMock.mockResolvedValue(null)
+
+    const result = await scanGitHubIntegration('integration-1', 'org-1')
+
+    expect(result.created).toBe(0)
+    expect(mocks.txInsertMock).not.toHaveBeenCalled()
+    // identifier は seen に含まれるため、既存 location の soft-delete 条件（notInArray）から除外される
+    expect(result.deleted).toBe(0)
   })
 
   it('既存シークレットを UPDATE（lastSeenAt・rawMetadata 更新）する', async () => {

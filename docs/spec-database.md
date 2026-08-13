@@ -12,7 +12,10 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `organizations` | テナント（組織）情報 |
 | `users` | ユーザー情報 |
 | `integrations` | 外部サービスとの接続設定 |
-| `identity_locations` | NHI の所在 |
+| `identity_locations` | NHI の所在（サービス / タイプの FK 化は `docs/spec-location-service-type.md` 参照） |
+| `service_presets` / `services` | Credential / Location 共通のサービス定義（プリセット + 組織別）。詳細は `docs/spec-unified-service.md` |
+| `credential_key_type_presets` / `credential_key_types` | サービス配下のキータイプ（プリセット + 組織カスタム）。詳細は `docs/spec-unified-service.md` |
+| `location_type_presets` / `location_types` | サービス配下のロケーションタイプ（プリセット + 組織カスタム）。詳細は `docs/spec-unified-service.md` |
 | `identity_credentials` | NHI の実態 |
 | `nhi_links` | Location と Credential の紐付け |
 | `notes` | 複数の Credential を束ねる意味付けの単位 |

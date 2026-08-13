@@ -1,4 +1,6 @@
 import type { App } from '@octokit/app'
+// DB 接続の副作用を避けるためサブパスから import する（fetch 層は DB に触れない）
+import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
 
 // gRPC ステータスコード (Google Cloud SDK が使用)
 const GRPC_PERMISSION_DENIED = 7
@@ -42,7 +44,10 @@ export function logScannerError(context: string, err: unknown): void {
 export type DiscoveredSecret = {
   name: string
   path: string
-  locationType: 'github_org_secret' | 'github_repo_secret' | 'github_env_secret'
+  locationType:
+    | typeof LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET
+    | typeof LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET
+    | typeof LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET
   rawMetadata: Record<string, unknown>
 }
 
@@ -74,7 +79,7 @@ export async function fetchOrgSecrets(
         results.push({
           name: secret.name,
           path: orgName,
-          locationType: 'github_org_secret' as const,
+          locationType: LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET,
           rawMetadata: {
             name: secret.name,
             visibility: secret.visibility,
@@ -115,7 +120,7 @@ export async function fetchRepoSecrets(
         results.push({
           name: secret.name,
           path: `${orgName}/${repo.name}`,
-          locationType: 'github_repo_secret' as const,
+          locationType: LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET,
           rawMetadata: {
             name: secret.name,
             repo: repo.name,
@@ -179,7 +184,7 @@ export async function fetchEnvSecrets(
           secrets.push({
             name: secret.name,
             path: `${orgName}/${repo.name}/${env.name}`,
-            locationType: 'github_env_secret' as const,
+            locationType: LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET,
             rawMetadata: {
               name: secret.name,
               repo: repo.name,
