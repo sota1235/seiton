@@ -90,6 +90,10 @@ export function ServiceTypeSelect({
         }
       }
       cancelCreating()
+    } catch (err) {
+      // 通信エラー等。unhandled rejection にせず、入力を保持したままエラーを表示する
+      console.error(err)
+      setError('作成に失敗しました。通信環境を確認して再度お試しください。')
     } finally {
       setCreating(false)
     }
