@@ -171,6 +171,12 @@ pnpm typecheck
 pnpm test
 ```
 
+**`apps/web` の画面・API を変更した場合は、加えて E2E テストも実行すること：**
+
+```bash
+pnpm test:e2e
+```
+
 CI で初めて気づくのではなく、ローカルで事前に解決することで手戻りを最小化する。
 
 ## テスト方針
@@ -196,6 +202,11 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 
 ### E2E テスト（apps/web）
 
+- **画面・操作・API に影響する変更を行う際は、E2E テストの追加・修正も同時に行うこと**
+  - 新しい画面や操作フローを追加した → 対応する E2E テストを追加する
+  - 既存の操作フローやラベルを変更した → 既存の E2E テストを追随させる（壊れたテストを `test.skip` で放置しない）
+  - UI のバグを修正した → 再発を検知できる E2E テストを追加する
+  - **E2E が落ちたとき、テスト側の回避策（`page.reload()`・待機の追加・アサーションの緩和）で通す前に、アプリ側のバグでないかを必ず確認すること**（実際に、保存のたびにパネルが再マウントされ編集内容が失われるバグを `page.reload()` が覆い隠していた事例がある）
 - フレームワーク: **Playwright**（設定: `apps/web/playwright.config.ts`、テスト: `apps/web/e2e/*.spec.ts`）
 - 認証は Google OAuth のみのため、E2E では OAuth フローを通さず、`next-auth/jwt` の `encode` でセッション Cookie を直接発行して Playwright の storageState に注入する（`apps/web/e2e/global-setup.ts`）。テスト用の組織・ユーザーも global-setup が DB に upsert する
 - 実行にはローカル PostgreSQL（マイグレーション適用済み）が必要。web サーバー（`next dev`）は Playwright が自動起動する:
@@ -210,6 +221,24 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 - テストの前提データ（サービス・Credential 等）は `e2e/helpers.ts` の API ヘルパーで作成し、テスト対象の操作のみを UI で実行する。並列実行で干渉しないよう、エンティティ名は `uniqueName()` で一意にすること
 - CI では `.github/workflows/ci.yml` の `E2E Test` ジョブ（Postgres サービスコンテナ使用）で実行される
 - E2E は `pnpm test`（単体テスト）には含まれない
+
+#### Playwright ベストプラクティスの遵守
+
+**E2E テストは [Playwright 公式のベストプラクティス](https://playwright.dev/docs/best-practices)に従って書くこと。**
+
+- **ユーザーから見える振る舞いをテストする** — 内部 state や実装詳細ではなく、画面に表示される内容・遷移・操作結果を検証する
+- **ロケータはユーザー視点の属性を優先する** — `getByRole` / `getByLabel` / `getByPlaceholder` / `getByText` を使う。ネイティブ `<dialog>` は `getByRole('dialog')` で取得できる（閉じている dialog はアクセシビリティツリーに出ないため、開いているものだけにマッチする）
+  - セマンティクスで特定できない場合のみ、コンポーネント側に `data-testid` を追加して `getByTestId` を使う
+  - **CSS クラスや DOM 構造に依存するロケータを書かない** — `locator('div.rounded-lg')` のような Tailwind ユーティリティクラス依存や、`locator('..')` による親要素への遡上は、スタイルやマークアップの変更だけで壊れる
+- **web-first assertion を使う** — `await expect(locator).toBeVisible()` のように自動待機・自動リトライされる形式で書く。`expect(await locator.isVisible()).toBe(true)` はリトライされないため使わない
+- **固定待機を使わない** — `page.waitForTimeout()` で待たない。待機はロケータと `expect` の自動待機に任せる
+- **Locator を使い、ElementHandle は使わない** — `page.$()` / `page.$$()` は使用しない
+- **テストを独立させる** — 他のテストの実行順序や結果に依存しない。前提データは各テスト内で作成し、並列実行で衝突しないよう `uniqueName()` で一意にする
+- **サードパーティに依存しない** — 外部サービス（Google OAuth・GitHub API 等）を実際に呼ばない。認証はセッション Cookie 注入で代替し、外部 API を叩く操作は `page.route()` でモックするか対象から外す
+- **リトライで状態が壊れないようにする** — 共有データを変更するテストは、実行前に現在の状態を読み取ってから操作する（前回の試行が途中で失敗しても自己回復できるようにする）
+- デバッグには UI モード（`pnpm test:e2e:ui`）と trace viewer を使う。CI 失敗時は Playwright レポートがアーティファクトとして保存される
+
+上記のうち機械的に検査できるものは **`eslint-plugin-playwright`**（`apps/web/eslint.config.mjs` で `e2e/**/*.ts` に適用）が `pnpm lint` で強制する。web-first assertion の不使用・`waitForTimeout`・ElementHandle・`test.only` / `test.skip` の混入などはここで検出されるため、lint を通してから push すること。
 
 ## ドキュメント
 

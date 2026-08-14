@@ -8,11 +8,11 @@ test.describe('Inventory', () => {
 
     await page.goto('/inventory')
     await page.getByRole('button', { name: 'Location を追加' }).click()
-    const dialog = page.locator('dialog[open]')
+    const dialog = page.getByRole('dialog')
     await expect(dialog.getByText('Location を手動追加')).toBeVisible()
     await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
-    await dialog.locator('select').nth(0).selectOption({ label: fixture.serviceName })
-    await dialog.locator('select').nth(1).selectOption({ label: fixture.locationTypeName })
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
     await dialog.getByRole('button', { name: '追加する' }).click()
 
     // 検索で絞り込み、一覧に表示されることを確認
@@ -25,14 +25,14 @@ test.describe('Inventory', () => {
 
     await page.goto('/inventory?tab=credentials')
     await page.getByRole('button', { name: 'Credential を追加' }).click()
-    const dialog = page.locator('dialog[open]')
-    await dialog.locator('select').nth(0).selectOption({ label: fixture.serviceName })
-    await dialog.locator('select').nth(1).selectOption({ label: fixture.keyTypeName })
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('キータイプ').selectOption({ label: fixture.keyTypeName })
     await dialog.getByPlaceholder('例: CI/CD デプロイ用').fill('E2E テスト用キー')
     await dialog.getByRole('button', { name: '追加する' }).click()
 
     await page.getByPlaceholder('サービス名で検索...').fill(fixture.serviceName)
-    await expect(page.locator('tr').filter({ hasText: fixture.serviceName })).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: fixture.serviceName })).toBeVisible()
   })
 
   test('未紐付けの Location に既存の Credential を紐付けできる', async ({ page, request }) => {
@@ -47,8 +47,10 @@ test.describe('Inventory', () => {
 
     // 既存の Credential を選択して紐付け
     await page.getByRole('button', { name: 'Credential を登録する' }).click()
-    const dialog = page.locator('dialog[open]')
-    await dialog.getByRole('button', { name: new RegExp(fixture.serviceName) }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: new RegExp(fixture.serviceName) })
+      .click()
 
     await expect(page.getByText('紐付けされた Credential')).toBeVisible()
   })
@@ -76,13 +78,13 @@ test.describe('Inventory', () => {
 
     // 手動で Location を追加（作成と紐付けが同時に行われる）
     await page.getByRole('button', { name: 'Location を追加' }).click()
-    const dialog = page.locator('dialog[open]')
+    const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: '手動で追加' }).click()
     await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
-    await dialog.locator('select').nth(0).selectOption({ label: fixture.serviceName })
-    await dialog.locator('select').nth(1).selectOption({ label: fixture.locationTypeName })
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
     await dialog.getByRole('button', { name: '追加する' }).click()
-    await expect(page.getByText(identifier)).toBeVisible()
+    await expect(page.getByRole('link', { name: identifier })).toBeVisible()
 
     // 紐付けを解除
     await page.getByRole('button', { name: '紐付けを解除', exact: true }).click()

@@ -111,6 +111,19 @@ export async function createTeam(
   return team
 }
 
+/**
+ * ユーザーのロールを API で設定する。
+ * ロール変更テストが共有ユーザーを書き換えるため、テスト前にベースラインへ戻すのに使う。
+ */
+export async function setUserRole(
+  request: APIRequestContext,
+  userId: string,
+  role: 'admin' | 'member',
+): Promise<void> {
+  const res = await request.patch(`/api/users/${userId}`, { data: { role } })
+  expect(res.status(), `PATCH /api/users/${userId} failed: ${await res.text()}`).toBe(200)
+}
+
 export async function createNote(
   request: APIRequestContext,
   title: string,

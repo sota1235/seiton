@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 
 export type ServiceTypeOption = {
@@ -46,6 +46,9 @@ export function ServiceTypeSelect({
   const [newName, setNewName] = useState('')
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 同一ページに複数のダイアログが存在しても id が衝突しないようにする
+  const serviceSelectId = useId()
+  const typeSelectId = useId()
 
   const selectedService = services.find((s) => s.id === serviceId)
   const typeOptions = selectedService?.types ?? []
@@ -140,10 +143,11 @@ export function ServiceTypeSelect({
   return (
     <>
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">
+        <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor={serviceSelectId}>
           サービス <span className="text-red-500">*</span>
         </label>
         <select
+          id={serviceSelectId}
           required
           value={creatingKind === 'service' ? CREATE_SENTINEL : serviceId}
           onChange={(e) => {
@@ -173,10 +177,11 @@ export function ServiceTypeSelect({
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">
+        <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor={typeSelectId}>
           {typeLabel} <span className="text-red-500">*</span>
         </label>
         <select
+          id={typeSelectId}
           required
           value={creatingKind === 'type' ? CREATE_SENTINEL : typeId}
           onChange={(e) => {

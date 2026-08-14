@@ -10,7 +10,7 @@ test.describe('チーム管理', () => {
     // 作成
     await page.goto('/teams')
     await page.getByRole('button', { name: 'チームを作成' }).click()
-    const dialog = page.locator('dialog[open]')
+    const dialog = page.getByRole('dialog')
     await expect(dialog.getByText('チームを作成')).toBeVisible()
     await dialog.getByPlaceholder('例: Platform').fill(name)
     await dialog.getByPlaceholder('チームの説明（任意）').fill('E2E テスト用チーム')
@@ -21,10 +21,9 @@ test.describe('チーム管理', () => {
     await expect(page).toHaveURL(/\/teams\/[^/]+$/)
     await expect(page.getByText(name, { exact: true })).toBeVisible()
 
-    // 編集（閉じたダイアログ内の非表示 input を除外するため :visible で絞る）
+    // 編集
     await page.getByRole('button', { name: '編集' }).click()
-    const nameInput = page.locator('input:visible').first()
-    await nameInput.fill(editedName)
+    await page.getByLabel('チーム名').fill(editedName)
     await page.getByRole('button', { name: '保存', exact: true }).click()
     await expect(page.getByText(editedName, { exact: true })).toBeVisible()
 
@@ -41,9 +40,9 @@ test.describe('チーム管理', () => {
 
     // メンバー追加
     await page.getByRole('button', { name: 'メンバーを追加' }).click()
-    const dialog = page.locator('dialog[open]')
+    const dialog = page.getByRole('dialog')
     await expect(dialog.getByText('メンバーを追加')).toBeVisible()
-    await dialog.locator('select').selectOption(E2E_MEMBER_USER.id)
+    await dialog.getByRole('combobox').selectOption(E2E_MEMBER_USER.id)
     await dialog.getByRole('button', { name: '追加する' }).click()
     await expect(page.getByText(E2E_MEMBER_USER.email)).toBeVisible()
 

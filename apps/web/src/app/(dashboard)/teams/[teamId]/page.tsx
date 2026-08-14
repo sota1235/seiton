@@ -191,8 +191,11 @@ export default function TeamDetailPage() {
         {isEditing ? (
           <div className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">チーム名</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor="team-name">
+                チーム名
+              </label>
               <input
+                id="team-name"
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
@@ -200,8 +203,14 @@ export default function TeamDetailPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">説明</label>
+              <label
+                className="block text-xs font-medium text-gray-600 mb-1"
+                htmlFor="team-description"
+              >
+                説明
+              </label>
               <textarea
+                id="team-description"
                 value={editDescription}
                 onChange={(e) => setEditDescription(e.target.value)}
                 className="w-full max-w-md text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"

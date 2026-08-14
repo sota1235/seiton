@@ -9,7 +9,7 @@ test.describe('ノート管理', () => {
     // 作成 → 詳細画面へリダイレクト
     await page.goto('/notes')
     await page.getByRole('button', { name: 'ノートを作成' }).click()
-    const dialog = page.locator('dialog[open]')
+    const dialog = page.getByRole('dialog')
     await expect(dialog.getByText('ノートを作成')).toBeVisible()
     await dialog.getByPlaceholder('例: 決済基盤').fill(title)
     await dialog.getByRole('button', { name: '作成する' }).click()
@@ -17,26 +17,20 @@ test.describe('ノート管理', () => {
     await expect(page.getByText(title)).toBeVisible()
 
     // メモ（body）を編集
-    await page
-      .getByRole('heading', { name: 'メモ' })
-      .locator('..')
-      .getByRole('button', { name: '編集' })
-      .click()
-    await page.locator('textarea').fill('E2E テストで書いたメモです。')
-    await page.getByRole('button', { name: '保存', exact: true }).click()
-    await expect(page.getByText('E2E テストで書いたメモです。')).toBeVisible()
+    const bodySection = page.getByTestId('note-body-section')
+    await bodySection.getByRole('button', { name: '編集' }).click()
+    await bodySection.getByRole('textbox').fill('E2E テストで書いたメモです。')
+    await bodySection.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(bodySection.getByText('E2E テストで書いたメモです。')).toBeVisible()
 
     // メタデータ（カテゴリ）を編集
     // NOTE: 直前の保存による再フェッチと並行して編集を開始するため、
     // 保存でメタデータパネルが再マウントされない（編集状態が破棄されない）ことの検証も兼ねる
-    await page
-      .getByRole('heading', { name: 'メタデータ' })
-      .locator('..')
-      .getByRole('button', { name: '編集' })
-      .click()
-    await page.locator('select').first().selectOption('system')
-    await page.getByRole('button', { name: '保存', exact: true }).click()
-    await expect(page.getByText('システム')).toBeVisible()
+    const metadataSection = page.getByTestId('note-metadata-section')
+    await metadataSection.getByRole('button', { name: '編集' }).click()
+    await metadataSection.getByLabel('カテゴリ').selectOption('system')
+    await metadataSection.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(metadataSection.getByText('システム')).toBeVisible()
   })
 
   test('ノートに Credential を紐付け・解除できる', async ({ page, request }) => {
@@ -47,17 +41,14 @@ test.describe('ノート管理', () => {
     await page.goto(`/notes/${note.id}`)
 
     // Credentials セクションから追加
-    await page
-      .getByRole('heading', { name: /^Credentials/ })
-      .locator('..')
-      .getByRole('button', { name: '追加', exact: true })
-      .click()
-    const picker = page.locator('dialog[open]')
+    const credentialsSection = page.getByTestId('note-credentials-section')
+    await credentialsSection.getByRole('button', { name: '追加', exact: true }).click()
+    const picker = page.getByRole('dialog')
     await expect(picker.getByText('Credential を追加')).toBeVisible()
     await picker.getByText(`${fixture.serviceName} / ${fixture.keyTypeName}`).click()
     await picker.getByRole('button', { name: '追加する' }).click()
 
-    const credentialRow = page.locator('tr').filter({ hasText: fixture.serviceName })
+    const credentialRow = credentialsSection.getByRole('row').filter({ hasText: fixture.serviceName })
     await expect(credentialRow).toBeVisible()
 
     // ノートから外す（confirm ダイアログを承認）
@@ -74,18 +65,14 @@ test.describe('ノート管理', () => {
     await page.goto(`/notes/${note.id}`)
 
     // 作成者が唯一の管理者のため、削除ボタンは無効
-    const adminSection = page.getByRole('heading', { name: /^管理者/ }).locator('../..')
+    const adminSection = page.getByTestId('note-admins-section')
     await expect(
       adminSection.getByRole('button', { name: '最後の管理者は削除できません' }),
     ).toBeDisabled()
 
     // 2 人目の管理者を追加
-    await page
-      .getByRole('heading', { name: /^管理者/ })
-      .locator('..')
-      .getByRole('button', { name: '追加', exact: true })
-      .click()
-    await adminSection.locator('select').selectOption(E2E_MEMBER_USER.id)
+    await adminSection.getByRole('button', { name: '追加', exact: true }).click()
+    await adminSection.getByRole('combobox').selectOption(E2E_MEMBER_USER.id)
     await adminSection.getByRole('button', { name: '追加', exact: true }).last().click()
     await expect(adminSection.getByText(E2E_MEMBER_USER.name)).toBeVisible()
 

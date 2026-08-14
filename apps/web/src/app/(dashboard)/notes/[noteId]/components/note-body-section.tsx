@@ -25,7 +25,7 @@ export function NoteBodySection({ body, onSave, isSaving }: NoteBodySectionProps
   }
 
   return (
-    <div className="border rounded-lg p-4 bg-white">
+    <div className="border rounded-lg p-4 bg-white" data-testid="note-body-section">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-semibold text-gray-900">メモ</h3>
         {!isEditing && (

@@ -129,7 +129,11 @@ export function ServiceSettingsView() {
             const activated = preset.isActivated
             const isActivating = activating === preset.id
             return (
-              <div key={preset.id} className="flex items-center justify-between px-4 py-3">
+              <div
+                key={preset.id}
+                data-testid="service-row"
+                className="flex items-center justify-between px-4 py-3"
+              >
                 <div className="flex items-center gap-3">
                   <div className={`w-5 h-5 rounded flex items-center justify-center ${activated ? 'bg-gray-900 text-white' : 'border-2 border-gray-300'}`}>
                     {activated && <Check className="w-3 h-3" />}
@@ -195,7 +199,11 @@ export function ServiceSettingsView() {
         ) : (
           <div className="border rounded-lg divide-y">
             {customServices.map((svc) => (
-              <div key={svc.id} className="flex items-center justify-between px-4 py-3">
+              <div
+                key={svc.id}
+                data-testid="service-row"
+                className="flex items-center justify-between px-4 py-3"
+              >
                 <div className="flex items-center gap-1.5">
                   <ServiceIcon serviceName={svc.name} />
                   <span className="text-sm font-medium text-gray-900">{svc.name}</span>

@@ -24,17 +24,17 @@ test.describe('サービス設定', () => {
 
     // カスタムサービスを作成
     await page.getByRole('button', { name: 'サービスを追加' }).click()
-    const addDialog = page.locator('dialog[open]')
+    const addDialog = page.getByRole('dialog')
     await expect(addDialog.getByText('カスタムサービスを追加')).toBeVisible()
     await addDialog.getByPlaceholder('例: Stripe').fill(serviceName)
     await addDialog.getByRole('button', { name: '作成', exact: true }).click()
 
-    const serviceRow = page.locator('div.divide-y > div').filter({ hasText: serviceName })
+    const serviceRow = page.getByTestId('service-row').filter({ hasText: serviceName })
     await expect(serviceRow).toBeVisible()
 
     // 管理ダイアログでキータイプ・ロケーションタイプを追加
     await serviceRow.getByRole('button', { name: '管理' }).click()
-    const detailDialog = page.locator('dialog[open]')
+    const detailDialog = page.getByRole('dialog')
     await expect(detailDialog.getByText(serviceName)).toBeVisible()
 
     await detailDialog.getByPlaceholder('キータイプ名を入力...').fill('API Key')

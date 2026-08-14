@@ -48,7 +48,7 @@ test.describe('主要ページのスモークテスト', () => {
 
       // サーバーエラー（500 等）や /login への意図しないリダイレクトを検知する
       expect(response?.status()).toBe(200)
-      await expect(page).toHaveURL(new RegExp(`${pagePath.replaceAll('/', '\\/')}$`))
+      await expect(page).toHaveURL(new URL(pagePath, page.url()).toString())
       await expect(page.getByRole('heading', { name: 'seiton' }).first()).toBeVisible()
     })
   }
