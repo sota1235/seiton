@@ -16,6 +16,7 @@ export const LOCATION_TYPE_KEYS = {
   CLOUDFLARE_WORKERS_SECRET: 'cloudflare_workers_secret',
   CLOUDFLARE_SECRETS_STORE: 'cloudflare_secrets_store',
   CLOUDFLARE_PAGES_SECRET: 'cloudflare_pages_secret',
+  ONEPASSWORD_VAULT_ITEM: 'onepassword_vault_item',
 } as const
 
 export type LocationTypeKey = (typeof LOCATION_TYPE_KEYS)[keyof typeof LOCATION_TYPE_KEYS]

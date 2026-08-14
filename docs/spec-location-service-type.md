@@ -186,10 +186,11 @@ API の作成スキーマ（`github` / `aws` / `gcp`）に `manual` は元々含
 | Google Cloud | gcp | Secret Manager / `gcp_secret_manager` |
 | AWS | aws | Secrets Manager / `aws_secrets_manager` |
 | Cloudflare | - | Workers Secret / `cloudflare_workers_secret`, Secrets Store / `cloudflare_secrets_store`, Pages Secret / `cloudflare_pages_secret` |
+| 1Password | - | Vault Item / `onepassword_vault_item` |
 
 > 最新の一覧の正本は `packages/db/src/seeds/service-presets-catalog.ts`（および
 > `docs/spec-unified-service.md` §3 のカタログ表）。この表は仕様策定時のスナップショットに
-> Cloudflare 追加分を反映したもの。
+> Cloudflare / 1Password 追加分を反映したもの。
 
 > NOTE: 当初は Service Account Key / `gcp_sa_key`・IAM Access Key / `aws_iam_key` も
 > location タイププリセットに含めていたが、これらはキーの種類（Credential のキータイプ）で
