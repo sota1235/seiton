@@ -65,8 +65,14 @@ test.describe('インテグレーション', () => {
     await dialog.getByPlaceholder('12345678', { exact: true }).fill('678')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
-    // ダイアログ内にエラーが表示され、インテグレーションは作成されない
+    // ダイアログ内にエラーが表示される（= API が 400 を返した）
     await expect(dialog.getByText('GitHub App の秘密鍵をパースできませんでした', { exact: false })).toBeVisible()
+
+    // 再読み込みしてもインテグレーションが作られていないことを確認する。
+    // ダイアログを開いたまま数えると「まだ描画されていないだけ」でも通ってしまうため、
+    // サーバーから取得し直した一覧に対して検証する
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
     await expect(
       page.getByTestId('integration-card').filter({ hasText: displayName }),
     ).toHaveCount(0)

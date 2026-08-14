@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createPrivateKey, generateKeyPairSync } from 'node:crypto'
-import { normalizeGitHubAppPrivateKey } from './github-private-key'
+import { normalizeGitHubAppPrivateKey, GITHUB_PRIVATE_KEY_MAX_LENGTH } from './github-private-key'
 
 function generateRsaPems() {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -60,6 +60,29 @@ describe('normalizeGitHubAppPrivateKey', () => {
 
   it('PEM ヘッダのない文字列は拒否する', () => {
     expect(normalizeGitHubAppPrivateKey('not-a-key')).toBeNull()
+  })
+
+  it('END マーカーがない鍵は拒否する', () => {
+    expect(normalizeGitHubAppPrivateKey(pkcs1.replace(/-----END[\s\S]*/, ''))).toBeNull()
+  })
+
+  it('BEGIN と END のラベルが一致しない鍵は拒否する', () => {
+    const mismatched = pkcs1.replace('-----END RSA PRIVATE KEY-----', '-----END PRIVATE KEY-----')
+    expect(normalizeGitHubAppPrivateKey(mismatched)).toBeNull()
+  })
+
+  it('上限を超える長さの入力は即座に拒否する', () => {
+    const oversized = `-----BEGIN RSA PRIVATE KEY-----\n${'A'.repeat(GITHUB_PRIVATE_KEY_MAX_LENGTH)}`
+    expect(normalizeGitHubAppPrivateKey(oversized)).toBeNull()
+  })
+
+  it('END マーカーのない巨大な入力でも即座に返る（ReDoS 対策）', () => {
+    // 正規表現でのバックトラックが起きると入力長に対して二次オーダーで遅くなる
+    const hostile = `-----BEGIN RSA PRIVATE KEY-----\n${'A'.repeat(GITHUB_PRIVATE_KEY_MAX_LENGTH - 100)}`
+    const startedAt = process.hrtime.bigint()
+    expect(normalizeGitHubAppPrivateKey(hostile)).toBeNull()
+    const elapsedMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000
+    expect(elapsedMs).toBeLessThan(100)
   })
 
   it('本文が base64 でない鍵は拒否する', () => {

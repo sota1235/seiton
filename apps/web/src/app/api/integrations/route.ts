@@ -6,7 +6,7 @@ import { db, integrations, autoActivateForIntegration } from '@seiton/db'
 import { storeCredential } from '@seiton/credentials-db'
 import type { CredentialPayload } from '@seiton/credentials-db'
 import { isValidServiceAccountKeyJson } from '@seiton/shared'
-import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
+import { normalizeGitHubAppPrivateKey, GITHUB_PRIVATE_KEY_MAX_LENGTH } from '@seiton/shared/github-private-key'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 
@@ -20,7 +20,7 @@ const gcpCredentialSchema = z.object({
 const githubCredentialSchema = z.object({
   type: z.literal('github'),
   appId: z.string().min(1),
-  privateKey: z.string().min(1),
+  privateKey: z.string().min(1).max(GITHUB_PRIVATE_KEY_MAX_LENGTH),
   installationId: z.number().int().positive(),
   method: z.enum(['private_key', 'kms']),
 })
@@ -57,6 +57,15 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
 
   const { type, displayName, config } = parsed.data
   let credential = parsed.data.credential
+
+  // 別種の credential を保存すると、読み出し側が type 不一致で null を返し
+  // 「認証情報設定済みなのにスキャンできない」状態になるため弾く
+  if (credential && credential.type !== type) {
+    return NextResponse.json(
+      { error: `インテグレーションの種別（${type}）と認証情報の種別（${credential.type}）が一致しません。` },
+      { status: 400 },
+    )
+  }
 
   if (credential?.type === 'gcp' && !isValidServiceAccountKeyJson(credential.serviceAccountKeyJson)) {
     return NextResponse.json(

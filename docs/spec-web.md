@@ -437,7 +437,13 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 - コピー & ペーストで壊れがちな形（literal な `\n`、改行のスペース化・欠落、CRLF）は自動修復する
 - パースできない鍵（欠損・破損・RSA 以外・パスフレーズ付き）は 400 エラーで拒否する
 - 保存する鍵は PKCS#8 形式の PEM に正規化する（octokit の WebCrypto 実装がそのまま扱える形式）
+- 秘密鍵の長さは `GITHUB_PRIVATE_KEY_MAX_LENGTH`（16384 文字）を上限とし、Zod でも同じ値で検証する
+- scanner 側（`createOctokit`）でも同じ正規化を通す。バリデーション導入前に保存された壊れた鍵をスキャン時に救済し、修復できない場合は原因の分かるエラーメッセージで落とす
 - 背景: 壊れた PEM を保存できてしまうと、スキャン実行時に `error:1E08010C:DECODER routines::unsupported` で失敗する
+
+**credential の種別チェック**
+
+`POST /api/integrations` / `PUT /api/integrations/:id/credential` は、インテグレーションの `type` と credential の `type` が一致しない場合 400 を返す。種別違いの credential を保存すると、読み出し側（`readGitHubCredential` 等）が型不一致で null を返し、「認証情報設定済みと表示されるのにスキャンできない」状態になるため。
 
 ### 3.8 Internal（slack-app からの呼び出し専用）
 

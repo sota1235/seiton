@@ -113,6 +113,34 @@ describe('PUT /api/integrations/[id]/credential', () => {
     expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
 
+  it('インテグレーションの種別と一致しない credential は 400 を返す', async () => {
+    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'gcp' })
+
+    const res = await PUT(makePutRequest(githubBody(pkcs1Pem)), mockCtx)
+
+    expect(res.status).toBe(400)
+    const data = (await res.json()) as { error: string }
+    expect(data.error).toContain('一致しません')
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('存在しないインテグレーションには 404 を返す', async () => {
+    mocks.integrationFindFirst.mockResolvedValue(undefined)
+
+    const res = await PUT(makePutRequest(githubBody(pkcs1Pem)), mockCtx)
+
+    expect(res.status).toBe(404)
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('上限を超える長さの秘密鍵は 400 を返す', async () => {
+    const oversized = `-----BEGIN RSA PRIVATE KEY-----\n${'A'.repeat(20000)}\n-----END RSA PRIVATE KEY-----`
+    const res = await PUT(makePutRequest(githubBody(oversized)), mockCtx)
+
+    expect(res.status).toBe(400)
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
   it('途中で切れた秘密鍵は 400 を返す', async () => {
     const truncated = `${pkcs1Pem.slice(0, 300)}\n-----END RSA PRIVATE KEY-----\n`
     const res = await PUT(makePutRequest(githubBody(truncated)), mockCtx)
