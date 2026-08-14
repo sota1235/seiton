@@ -53,9 +53,10 @@ test.describe('Inventory', () => {
     await page.getByPlaceholder('識別子で検索...').fill(identifier)
     await page.getByRole('link', { name: identifier }).click()
 
+    // 詳細画面は next dev の初回コンパイル + クライアントフェッチを挟むため待ち時間を長めに取る
     await expect(
       page.getByRole('region', { name: '管理者' }).getByText(E2E_ADMIN_USER.email),
-    ).toBeVisible()
+    ).toBeVisible({ timeout: 30_000 })
   })
 
   test('Credential 作成時に管理者を追加できる', async ({ page, request }) => {
@@ -77,7 +78,8 @@ test.describe('Inventory', () => {
     await page.getByRole('link', { name: fixture.serviceName }).click()
 
     const adminSection = page.getByRole('region', { name: '管理者' })
-    await expect(adminSection.getByText(E2E_ADMIN_USER.email)).toBeVisible()
+    // 詳細画面は next dev の初回コンパイル + クライアントフェッチを挟むため待ち時間を長めに取る
+    await expect(adminSection.getByText(E2E_ADMIN_USER.email)).toBeVisible({ timeout: 30_000 })
     await expect(adminSection.getByText(E2E_MEMBER_USER.email)).toBeVisible()
   })
 
