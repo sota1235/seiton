@@ -108,7 +108,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | 入力 | 必須 | 説明 |
 |---|---|---|
 | `branch` | ✅ | デプロイするブランチ名 |
-| `skip_migration` | - | DB マイグレーションをスキップする（デフォルト: false） |
+| `skip_migration` | - | DB マイグレーションをスキップする。**シード（プリセット投入）もスキップされる**ため、プリセット追加を含むブランチでは false にすること（デフォルト: false） |
 
 **デプロイの流れ**（詳細は `deploy-staging.yml` を参照）
 

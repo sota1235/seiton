@@ -2,7 +2,7 @@
  * Location タイププリセットの機械可読キー。
  *
  * スキャナが location を書き込む際の resolveLocationType() の検索キーであり、
- * seed（location-presets.ts）とスキャナ（jobs/scanner）の両方から参照する。
+ * seed（seeds/service-presets-catalog.ts）とスキャナ（jobs/scanner）の両方から参照する。
  * 文字列リテラルの重複定義によるズレは「警告ログ + スキップ」という無音の
  * 欠落になるため、必ずこの定数を経由すること
  */
