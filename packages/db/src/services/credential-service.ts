@@ -566,6 +566,11 @@ export async function updateManualLocation(params: UpdateManualLocationParams) {
     }
   }
 
+  // 変更が無ければ updatedAt を進めず、before/after が空の監査ログも残さない
+  if (Object.keys(after).length === 0) {
+    return existing
+  }
+
   let updated: typeof identityLocations.$inferSelect
   try {
     const [row] = await db

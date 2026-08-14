@@ -773,10 +773,10 @@ describe('updateManualLocation', () => {
     )
   })
 
-  it('値が変わらない項目は監査ログの差分に含めない', async () => {
+  it('変更が無い場合は UPDATE も監査ログも行わない', async () => {
     mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
 
-    await updateManualLocation({
+    const result = await updateManualLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'old-key', serviceId: 'lsvc-1', typeId: 'ltype-1', note: null },
@@ -784,9 +784,11 @@ describe('updateManualLocation', () => {
       actorId: 'user-1',
     })
 
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({ before: {}, after: {} }),
-    )
+    // updatedAt だけ進み、before/after が空の location.update 行が
+    // 履歴に積まれるのを防ぐ
+    expect(result).toEqual(MANUAL_LOCATION)
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
   })
 
   it('Location が存在しない場合 NOT_FOUND を投げる', async () => {
