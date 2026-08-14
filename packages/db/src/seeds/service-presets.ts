@@ -87,7 +87,11 @@ const PRESET_SERVICES: PresetDefinition[] = [
       { name: 'Global API Key', displayOrder: 2 },
       { name: 'Origin CA Key', displayOrder: 3 },
     ],
-    locationTypes: [],
+    locationTypes: [
+      { name: 'Workers Secret', key: LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET, displayOrder: 0 },
+      { name: 'Secrets Store', key: LOCATION_TYPE_KEYS.CLOUDFLARE_SECRETS_STORE, displayOrder: 1 },
+      { name: 'Pages Secret', key: LOCATION_TYPE_KEYS.CLOUDFLARE_PAGES_SECRET, displayOrder: 2 },
+    ],
   },
   {
     name: 'Claude',

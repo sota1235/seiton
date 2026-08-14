@@ -13,6 +13,9 @@ export const LOCATION_TYPE_KEYS = {
   GITHUB_REPO: 'github_repo',
   GCP_SECRET_MANAGER: 'gcp_secret_manager',
   AWS_SECRETS_MANAGER: 'aws_secrets_manager',
+  CLOUDFLARE_WORKERS_SECRET: 'cloudflare_workers_secret',
+  CLOUDFLARE_SECRETS_STORE: 'cloudflare_secrets_store',
+  CLOUDFLARE_PAGES_SECRET: 'cloudflare_pages_secret',
 } as const
 
 export type LocationTypeKey = (typeof LOCATION_TYPE_KEYS)[keyof typeof LOCATION_TYPE_KEYS]
