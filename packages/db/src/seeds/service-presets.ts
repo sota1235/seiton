@@ -1,174 +1,93 @@
 import { createId } from '@paralleldrive/cuid2'
+import { sql } from 'drizzle-orm'
 import { db } from '../index'
-import { LOCATION_TYPE_KEYS } from '../location-type-keys'
 import { servicePresets } from '../schema/service-presets'
 import { credentialKeyTypePresets } from '../schema/credential-key-type-presets'
 import { locationTypePresets } from '../schema/location-type-presets'
-
-type PresetDefinition = {
-  name: string
-  iconUrl?: string
-  integrationType?: string
-  displayOrder: number
-  keyTypes: { name: string; displayOrder: number }[]
-  // key はスキャナが書き込む location 種別の機械可読キー（正本は LOCATION_TYPE_KEYS）
-  locationTypes: { name: string; key: string; displayOrder: number }[]
-}
-
-// Credential / Location 共通のサービスプリセットカタログ
-const PRESET_SERVICES: PresetDefinition[] = [
-  {
-    name: 'GitHub',
-    integrationType: 'github',
-    displayOrder: 0,
-    keyTypes: [
-      { name: 'PAT (classic)', displayOrder: 0 },
-      { name: 'PAT (fine-grained)', displayOrder: 1 },
-      { name: 'GitHub App Private Key', displayOrder: 2 },
-      { name: 'Deploy Key', displayOrder: 3 },
-    ],
-    locationTypes: [
-      { name: 'Repository Secret', key: LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, displayOrder: 0 },
-      { name: 'Organization Secret', key: LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET, displayOrder: 1 },
-      { name: 'Environment Secret', key: LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET, displayOrder: 2 },
-      { name: 'Repository', key: LOCATION_TYPE_KEYS.GITHUB_REPO, displayOrder: 3 },
-    ],
-  },
-  {
-    name: 'Google Cloud',
-    integrationType: 'gcp',
-    displayOrder: 1,
-    keyTypes: [
-      { name: 'Service Account Key', displayOrder: 0 },
-      { name: 'API Key', displayOrder: 1 },
-    ],
-    locationTypes: [
-      { name: 'Secret Manager', key: LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, displayOrder: 0 },
-    ],
-  },
-  {
-    name: 'AWS',
-    integrationType: 'aws',
-    displayOrder: 2,
-    keyTypes: [
-      { name: 'IAM Access Key', displayOrder: 0 },
-    ],
-    locationTypes: [
-      { name: 'Secrets Manager', key: LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, displayOrder: 0 },
-    ],
-  },
-  {
-    name: 'Slack',
-    displayOrder: 3,
-    keyTypes: [
-      { name: 'Bot Token', displayOrder: 0 },
-      { name: 'User Token', displayOrder: 1 },
-      { name: 'Webhook URL', displayOrder: 2 },
-      { name: 'App-Level Token', displayOrder: 3 },
-    ],
-    locationTypes: [],
-  },
-  {
-    name: 'Stripe',
-    displayOrder: 4,
-    keyTypes: [
-      { name: 'Secret Key', displayOrder: 0 },
-      { name: 'Publishable Key', displayOrder: 1 },
-      { name: 'Webhook Secret', displayOrder: 2 },
-    ],
-    locationTypes: [],
-  },
-  {
-    name: 'Cloudflare',
-    displayOrder: 5,
-    keyTypes: [
-      { name: 'API Token', displayOrder: 0 },
-      { name: 'Account API Token', displayOrder: 1 },
-      { name: 'Global API Key', displayOrder: 2 },
-      { name: 'Origin CA Key', displayOrder: 3 },
-    ],
-    locationTypes: [
-      { name: 'Workers Secret', key: LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET, displayOrder: 0 },
-      { name: 'Secrets Store', key: LOCATION_TYPE_KEYS.CLOUDFLARE_SECRETS_STORE, displayOrder: 1 },
-      { name: 'Pages Secret', key: LOCATION_TYPE_KEYS.CLOUDFLARE_PAGES_SECRET, displayOrder: 2 },
-    ],
-  },
-  {
-    name: 'Claude',
-    displayOrder: 6,
-    keyTypes: [
-      { name: 'API Key', displayOrder: 0 },
-      { name: 'Admin API Key', displayOrder: 1 },
-    ],
-    locationTypes: [],
-  },
-  {
-    name: '1Password',
-    displayOrder: 7,
-    keyTypes: [
-      { name: 'Service Account Token', displayOrder: 0 },
-      { name: 'Connect Token', displayOrder: 1 },
-      { name: 'Events API Token', displayOrder: 2 },
-    ],
-    locationTypes: [],
-  },
-  {
-    name: 'Notion',
-    displayOrder: 8,
-    keyTypes: [
-      { name: 'Internal Integration Secret', displayOrder: 0 },
-      { name: 'OAuth Access Token', displayOrder: 1 },
-    ],
-    locationTypes: [],
-  },
-]
+import { PRESET_SERVICES } from './service-presets-catalog'
 
 export async function seedServicePresets(): Promise<void> {
   console.log('[seed] Seeding service presets...')
 
-  for (const service of PRESET_SERVICES) {
-    await db
+  // 全体を 1 トランザクションで囲み、部分適用（キータイプ 0 件のサービスプリセット等）が
+  // 中断時に見える状態で残らないようにする
+  await db.transaction(async (tx) => {
+    // 1. サービスプリセットを一括 upsert。
+    //    seed が正本のため、既存行も表示順・アイコン・integrationType を seed の値へ収束させる
+    const serviceRows = await tx
       .insert(servicePresets)
-      .values({
-        id: createId(),
-        name: service.name,
-        iconUrl: service.iconUrl ?? null,
-        integrationType: service.integrationType ?? null,
-        displayOrder: service.displayOrder,
+      .values(
+        PRESET_SERVICES.map((s) => ({
+          id: createId(),
+          name: s.name,
+          iconUrl: s.iconUrl ?? null,
+          integrationType: s.integrationType ?? null,
+          displayOrder: s.displayOrder,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: servicePresets.name,
+        set: {
+          iconUrl: sql`excluded.icon_url`,
+          integrationType: sql`excluded.integration_type`,
+          displayOrder: sql`excluded.display_order`,
+          updatedAt: new Date(),
+        },
       })
-      .onConflictDoNothing({ target: servicePresets.name })
+      .returning({ id: servicePresets.id, name: servicePresets.name })
 
-    // Re-fetch the actual ID (may differ if already existed)
-    const existing = await db.query.servicePresets.findFirst({
-      where: (t, { eq }) => eq(t.name, service.name),
-    })
-    if (!existing) continue
+    const presetIdByName = new Map(serviceRows.map((r) => [r.name, r.id]))
 
-    for (const keyType of service.keyTypes) {
-      await db
+    // 2. キータイププリセットを一括 upsert。
+    //    conflict target を (servicePresetId, name) に限定し、想定外の unique 違反は
+    //    握りつぶさずエラーとして顕在化させる
+    const keyTypeRows = PRESET_SERVICES.flatMap((s) =>
+      s.keyTypes.map((kt) => ({
+        id: createId(),
+        servicePresetId: presetIdByName.get(s.name)!,
+        name: kt.name,
+        displayOrder: kt.displayOrder,
+      })),
+    )
+    if (keyTypeRows.length > 0) {
+      await tx
         .insert(credentialKeyTypePresets)
-        .values({
-          id: createId(),
-          servicePresetId: existing.id,
-          name: keyType.name,
-          displayOrder: keyType.displayOrder,
+        .values(keyTypeRows)
+        .onConflictDoUpdate({
+          target: [credentialKeyTypePresets.servicePresetId, credentialKeyTypePresets.name],
+          set: {
+            displayOrder: sql`excluded.display_order`,
+            updatedAt: new Date(),
+          },
         })
-        .onConflictDoNothing()
     }
 
-    for (const type of service.locationTypes) {
-      await db
+    // 3. ロケーションタイププリセットを一括 upsert。
+    //    key はグローバル unique のため、別サービスとの key 重複はここで unique 違反として
+    //    失敗する（旧実装の無指定 onConflictDoNothing は黙ってスキップしていた）
+    const locationTypeRows = PRESET_SERVICES.flatMap((s) =>
+      s.locationTypes.map((lt) => ({
+        id: createId(),
+        servicePresetId: presetIdByName.get(s.name)!,
+        name: lt.name,
+        key: lt.key,
+        displayOrder: lt.displayOrder,
+      })),
+    )
+    if (locationTypeRows.length > 0) {
+      await tx
         .insert(locationTypePresets)
-        .values({
-          id: createId(),
-          servicePresetId: existing.id,
-          name: type.name,
-          key: type.key,
-          displayOrder: type.displayOrder,
+        .values(locationTypeRows)
+        .onConflictDoUpdate({
+          target: [locationTypePresets.servicePresetId, locationTypePresets.name],
+          set: {
+            key: sql`excluded.key`,
+            displayOrder: sql`excluded.display_order`,
+            updatedAt: new Date(),
+          },
         })
-        .onConflictDoNothing()
     }
-  }
+  })
 
   console.log('[seed] Service presets seeded.')
 }
