@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `scanner-job` | Cloud Scheduler（定期）/ Pub/Sub（手動トリガー） | 外部インテグレーションを横断してNHIの所在をスキャン |
 | `risk-assessment-job` | Pub/Sub `nhi-detected` / `enrichment-completed` | 検知・更新されたNHIにポリシーを適用しリスクを評価 |
-| `migration-job` | デプロイ時（CI/CD） | Drizzleマイグレーションの実行 |
+| `migration-job` | デプロイ時（CI/CD） | Drizzleマイグレーション + シード（プリセット）の実行 |
 
 ---
 
@@ -145,12 +145,15 @@ Cloud Scheduler トリガー時は、**ポリシー評価とは独立して** �
 
 ### 4.1 概要
 
-`@seiton/db`・`@seiton/credentials-db` 両方の Drizzle ORM マイグレーションを実行する。デプロイパイプラインでアプリケーションの更新前に実行する。実装は `jobs/migration`（`drizzle-orm/postgres-js/migrator` の `migrate()` を直接呼び出す方式。`packages/credentials-db/src/migrate.ts` と同じパターン）。
+`@seiton/db`・`@seiton/credentials-db` 両方の Drizzle ORM マイグレーションを実行し、続けて `@seiton/db` のシード（サービスプリセット等）を投入する。デプロイパイプラインでアプリケーションの更新前に実行する。実装は `jobs/migration`（`drizzle-orm/postgres-js/migrator` の `migrate()` を直接呼び出す方式。`packages/credentials-db/src/migrate.ts` と同じパターン）。
+
+シード（`packages/db/src/seeds/`）は name をキーとした upsert（`onConflictDoUpdate`）で、既存行も表示順等を seed の値へ収束させる。全体を 1 トランザクションで実行するため部分適用は残らず、デプロイごとに実行しても安全（name / location key は識別子であり、rename はマイグレーションが必要）。staging / 本番はシード単体を実行する手段を持たないため、プリセットの追加はこの job を通じて反映される（プリセットの正本は seed。マイグレーション 0016 / 0018 の SQL 投入は backfill 前提の凍結スナップショット）。
 
 ### 4.2 実行コマンド
 
 ```bash
-# jobs/migration/src/index.ts が @seiton/db → @seiton/credentials-db の順に migrate() を実行する
+# jobs/migration/src/index.ts が @seiton/db → @seiton/credentials-db の順に migrate() を実行し、
+# 最後に @seiton/db の runSeeds() を実行する
 node --import tsx/esm src/index.ts
 ```
 

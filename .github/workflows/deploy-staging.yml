@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       skip_migration:
-        description: "DBマイグレーションをスキップする"
+        description: "DBマイグレーションをスキップする（シード＝プリセット投入もスキップされる）"
         required: false
         type: boolean
         default: false

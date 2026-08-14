@@ -2,7 +2,7 @@
  * Location タイププリセットの機械可読キー。
  *
  * スキャナが location を書き込む際の resolveLocationType() の検索キーであり、
- * seed（location-presets.ts）とスキャナ（jobs/scanner）の両方から参照する。
+ * seed（seeds/service-presets-catalog.ts）とスキャナ（jobs/scanner）の両方から参照する。
  * 文字列リテラルの重複定義によるズレは「警告ログ + スキップ」という無音の
  * 欠落になるため、必ずこの定数を経由すること
  */
@@ -13,6 +13,9 @@ export const LOCATION_TYPE_KEYS = {
   GITHUB_REPO: 'github_repo',
   GCP_SECRET_MANAGER: 'gcp_secret_manager',
   AWS_SECRETS_MANAGER: 'aws_secrets_manager',
+  CLOUDFLARE_WORKERS_SECRET: 'cloudflare_workers_secret',
+  CLOUDFLARE_SECRETS_STORE: 'cloudflare_secrets_store',
+  CLOUDFLARE_PAGES_SECRET: 'cloudflare_pages_secret',
 } as const
 
 export type LocationTypeKey = (typeof LOCATION_TYPE_KEYS)[keyof typeof LOCATION_TYPE_KEYS]

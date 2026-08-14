@@ -1,5 +1,6 @@
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import { db } from '@seiton/db'
+import { runSeeds } from '@seiton/db/seeds'
 import { getCredentialsDb } from '@seiton/credentials-db'
 
 async function main() {
@@ -11,10 +12,15 @@ async function main() {
   await migrate(getCredentialsDb(), { migrationsFolder: '../../packages/credentials-db/drizzle' })
   console.log('@seiton/credentials-db migrations complete.')
 
+  // プリセット（シード）は冪等なのでデプロイごとに実行する。
+  // staging / 本番はシード単体の実行手段を持たないため、ここが唯一の反映経路
+  // （開始・完了ログは runSeeds 自身が [seed] プレフィックスで出す）
+  await runSeeds()
+
   process.exit(0)
 }
 
 main().catch((err) => {
-  console.error('Migration failed:', err)
+  console.error('Migration job failed:', err)
   process.exit(1)
 })

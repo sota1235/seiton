@@ -108,12 +108,12 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | 入力 | 必須 | 説明 |
 |---|---|---|
 | `branch` | ✅ | デプロイするブランチ名 |
-| `skip_migration` | - | DB マイグレーションをスキップする（デフォルト: false） |
+| `skip_migration` | - | DB マイグレーションをスキップする。**シード（プリセット投入）もスキップされる**ため、プリセット追加を含むブランチでは false にすること（デフォルト: false） |
 
 **デプロイの流れ**（詳細は `deploy-staging.yml` を参照）
 
 1. web / migration の Docker イメージをビルドし Artifact Registry に push
-2. migration job（`seiton-migration-staging`）をデプロイ・実行（スキーマを先に更新してから新コードを出す）
+2. migration job（`seiton-migration-staging`）をデプロイ・実行（スキーマを先に更新してから新コードを出す。マイグレーション後にシード＝サービスプリセット等も冪等に投入される）
 3. web service（`seiton-web-staging`、リージョン: asia-northeast1）をデプロイ
 4. `/api/health` でヘルスチェック
 
