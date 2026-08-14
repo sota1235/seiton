@@ -164,24 +164,33 @@ jobs:
 
       - name: Health check
         run: |
+          # DEBUG: IAP 401の原因調査用（レスポンスボディを出力・リトライ短縮）
           check_health() {
             local name=$1 url=$2 token=${3:-} result status
-            local curl_args=(-s -o /dev/null -w '%{http_code} redirect=%{redirect_url}' --max-time 15)
+            local curl_args=(-s -o /tmp/hc_body -w '%{http_code} redirect=%{redirect_url}' --max-time 15)
             if [ -n "$token" ]; then
               curl_args+=(-H "Authorization: Bearer $token")
             fi
-            for i in $(seq 1 10); do
+            for i in $(seq 1 2); do
+              : > /tmp/hc_body
               result=$(curl "${curl_args[@]}" "$url" || true)
               status=${result%% *}
               if [ "$status" = "200" ]; then
                 echo "$name health check passed"
                 return 0
               fi
-              echo "$name health check attempt $i failed (HTTP $result), retrying in 5s..."
+              echo "$name health check attempt $i failed (HTTP $result) body=$(head -c 300 /tmp/hc_body)"
               sleep 5
             done
             echo "$name health check failed after retries"
             return 1
+          }
+
+          decode_b64url() {
+            local s=$1
+            s=$(echo "$s" | tr '_-' '/+')
+            while [ $(( ${#s} % 4 )) -ne 0 ]; do s="${s}="; done
+            echo "$s" | base64 -d 2>/dev/null || true
           }
 
           web_url=$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
@@ -204,6 +213,10 @@ jobs:
             "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GCP_DEPLOY_SA_EMAIL}:signJwt" \
             --data "$(jq -n --arg payload "$jwt_payload" '{payload: $payload}')" \
             | jq -r '.signedJwt')
+          echo "debug: web_url=$web_url"
+          echo "debug: token parts=$(echo "$web_token" | awk -F. '{print NF}') length=${#web_token}"
+          echo "debug: jwt header=$(decode_b64url "$(echo "$web_token" | cut -d. -f1)")"
+          echo "debug: jwt payload=$(decode_b64url "$(echo "$web_token" | cut -d. -f2)")"
           check_health web "${web_url}/api/health" "$web_token"
 
           # デプロイステップと同様、Cloud Run リソース未作成の場合はスキップする
