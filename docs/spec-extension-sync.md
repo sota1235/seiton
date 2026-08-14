@@ -1,0 +1,94 @@
+# Chrome 拡張による SaaS credential 半自動同期仕様
+
+- ステータス: Phase A（MVP: Notion credential 同期）実装済み
+- 関連: `apps/extension/README.md`（拡張の開発・配布手順）、`docs/spec-unified-service.md`（サービス定義）
+
+## 1. 背景・目的
+
+seiton のデータ取得手段は scanner job（GitHub / AWS / Google Cloud）、Slack JIT Enrichment、Web UI 手動登録の3つだが、管理 API でキー一覧を取得できない SaaS（例: Notion）は手動登録しかなく棚卸しの網羅性が落ちる。
+
+Chrome 拡張「seiton sync」は、管理者が SaaS 管理画面を開いた状態で拡張の同期ボタンを押すと、ページ上のキー一覧を DOM から抽出し、プレビュー確認（human-in-the-loop）を経て seiton に一括同期する。
+
+## 2. アーキテクチャ
+
+```
+[SaaS 管理画面]              [apps/extension]                    [apps/web]
+Notion My integrations ←注入─ background (scripting API)
+  DOM 抽出（アダプタ）  ─候補→ popup: プレビュー / 差分表示 ─fetch→ /api/extension/*
+                              ユーザーが承認 ✓                  (Cookie 認証 + Origin 検証)
+                                                                  ↓ extension-sync-service（tx + 監査ログ）
+                                                        identity_credentials / credential_sync_records
+```
+
+- 拡張は WXT（MV3）。常駐 content script なし。`activeTab` + ユーザー起点の `chrome.scripting.executeScript` 注入のみ
+- SaaS ごとの処理は `apps/extension/src/adapters/` のサイトアダプタに隔離。追加 = 1ディレクトリ + registry 1行
+
+## 3. セキュリティ
+
+### 3.1 NHI 値の非保存（多層防御）
+
+シークレット全文はどの層でも扱わない。ヒントは末尾4文字の英数字のみ:
+
+1. 拡張: branded type `MaskedHint`（`sanitizeHint()` のみが生成可能）
+2. 拡張: 送信前 Zod 検証（`.strict()`、hint は `/^[A-Za-z0-9]{1,8}$/`）
+3. サーバー: ルートの Zod スキーマで同じ検証（`apps/web/src/app/api/extension/sync/schemas.ts`）
+4. サーバー: サービス層でも hint 形状を再検証し `HINT_REJECTED` (422) で拒否
+5. アダプタ契約: reveal 操作禁止・マスク表示テキストのみ読む。fixture テストで「reveal 済み全文が DOM にあっても出力に含まれない」ことを検証
+
+### 3.2 認証・CSRF
+
+- 認証は NextAuth セッション Cookie に相乗り（host_permissions を持つ拡張発リクエストは SameSite 制限・CORS の対象外）
+- `withExtensionAuth`（`apps/web/src/lib/extension-auth.ts`）が以下を検証:
+  - `Origin` が env `EXTENSION_ALLOWED_ORIGINS`（`chrome-extension://<id>` のカンマ区切り）に完全一致
+  - カスタムヘッダ `x-seiton-client: extension`（Web ページからは CORS preflight を通過できないため付与不可能）
+  - 変更系は `Content-Type: application/json`
+- `apps/web/src/proxy.ts` の matcher から `api/extension` を除外（401 を JSON で返すため）
+- RBAC: apply は `inventory:create`（admin / member とも保持）
+
+## 4. API
+
+すべて `withExtensionAuth` 配下。
+
+| ルート | 内容 |
+|---|---|
+| `GET /api/extension/session` | whoami（user / organization / role）。popup のログイン状態表示用 |
+| `POST /api/extension/sync/preview` | 読み取り専用の差分計算。候補ごとの disposition（`create` / `update` / `unchanged` / `possible_duplicate`）と、前回同期に存在したが今回消えた `disappeared` を返す |
+| `POST /api/extension/sync/apply` | 承認済み `approvedExternalIds` のみ書き込み |
+
+ペイロード上限は `EXTENSION_SYNC_LIMITS`（`packages/shared/src/extension-sync.ts`）で拡張・サーバー間共有。
+
+エラーコード → HTTP: `SERVICE_NOT_ACTIVATED`/`DUPLICATE` → 409、`KEY_TYPE_NOT_FOUND`/`HINT_REJECTED` → 422、`BATCH_TOO_LARGE` → 413。
+
+## 5. データモデル
+
+### 5.1 credential_sync_records（マイグレーション 0019）
+
+再同期の冪等性（重複 credential の作成防止）の正本。`identifier_hint` は衝突し得るためマッチングの正本にしない。
+
+| カラム | 型 | 説明 |
+|---|---|---|
+| id | varchar(36) PK | cuid2 |
+| organization_id | varchar(36) FK | |
+| service_id | varchar(36) FK → services | |
+| credential_id | varchar(36) FK → identity_credentials (CASCADE) | |
+| source | varchar(50) | アダプタ ID（例: `notion`） |
+| external_id | varchar(200) | SaaS 側のキー一意 ID |
+| display_name | varchar(200) | SaaS 側の表示名（差分検知用） |
+| adapter_version | integer | 抽出に使ったアダプタのバージョン |
+| last_seen_at | timestamptz | 最後にスキャンで確認された時刻 |
+| disappeared_at | timestamptz NULL | 全件スキャンから消えた時刻 |
+
+UNIQUE (organization_id, service_id, source, external_id)。
+
+### 5.2 同期セマンティクス（`packages/db/src/services/extension-sync-service.ts`、1トランザクション）
+
+- sync record なし → `identity_credentials` INSERT（`purpose` 初期値 = 表示名、`enrichment_source: 'extension'`）+ sync record INSERT + 監査ログ `extension_sync.create`
+- sync record あり → 機械管理フィールド（`identifier_hint` / `config_url`）のみ更新。人が編集する `purpose` / owner / `sensitivity_level` は**上書きしない**。監査ログ `extension_sync.update`
+- 全件スキャンに含まれない既知レコード → `disappeared_at` 記録のみ（**自動 revoke しない**）。監査ログ `extension_sync.disappeared`
+- 手動登録済み credential との重複疑い（同一サービス・keyType・hint）は preview の `possible_duplicate` として警告し人が判断
+
+## 6. 今後のフェーズ
+
+- Phase B: 2つ目のアダプタ（汎用性検証）、パース失敗テレメトリ、CI での zip 生成
+- Phase C: `disappeared_at` の Inbox タスク化（`sync_disappeared`）、location 同期（`resolveLocationType` + manual location セマンティクス再利用）
+- Phase D: Chrome Web Store 限定公開 / enterprise 配布、必要なら PAT 認証への移行

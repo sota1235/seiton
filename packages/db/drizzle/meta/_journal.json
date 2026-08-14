@@ -134,6 +134,13 @@
       "when": 1787011200000,
       "tag": "0018_preset_key_types",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1787097600000,
+      "tag": "0019_credential_sync_records",
+      "breakpoints": true
     }
   ]
 }

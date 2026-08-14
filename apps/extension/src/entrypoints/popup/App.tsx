@@ -1,0 +1,281 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { SyncApplyResult, SyncPreviewResult } from '@seiton/shared'
+import { findAdapter } from '../../adapters/registry'
+import type { SessionInfo } from '../../lib/api-client'
+import { getBaseUrl } from '../../lib/config'
+import type {
+  ApplyResponse,
+  BackgroundRequest,
+  BackgroundResponse,
+  ScanResponse,
+  ScanSuccess,
+  SessionResponse,
+} from '../../lib/messages'
+import { buildSyncPayload } from '../../lib/payload'
+import type { SyncPayload } from '../../schemas/sync-payload'
+
+function send<T>(request: BackgroundRequest): Promise<BackgroundResponse<T>> {
+  return chrome.runtime.sendMessage(request)
+}
+
+const DISPOSITION_LABELS: Record<string, string> = {
+  create: '新規',
+  update: '更新',
+  unchanged: '変更なし',
+  possible_duplicate: '重複疑い',
+}
+
+const styles = {
+  container: { padding: 12 },
+  section: { marginBottom: 12 },
+  error: { color: '#b91c1c', background: '#fef2f2', padding: 8, borderRadius: 4 },
+  warning: { color: '#92400e', background: '#fffbeb', padding: 8, borderRadius: 4 },
+  muted: { color: '#6b7280' },
+  button: {
+    padding: '6px 14px',
+    borderRadius: 4,
+    border: '1px solid #d1d5db',
+    background: '#111827',
+    color: '#fff',
+    cursor: 'pointer',
+  },
+  table: { width: '100%', borderCollapse: 'collapse' as const },
+  cell: { padding: '4px 6px', borderBottom: '1px solid #e5e7eb', textAlign: 'left' as const },
+} as const
+
+export function App() {
+  const [baseUrl, setBaseUrlState] = useState('')
+  const [session, setSession] = useState<SessionInfo | null>(null)
+  const [sessionStatus, setSessionStatus] = useState<'loading' | 'ok' | 'unauthenticated' | 'error'>('loading')
+  const [tabInfo, setTabInfo] = useState<{ id: number; url: string } | null>(null)
+  const [scan, setScan] = useState<ScanSuccess | null>(null)
+  const [payload, setPayload] = useState<SyncPayload | null>(null)
+  const [preview, setPreview] = useState<SyncPreviewResult | null>(null)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [applyResult, setApplyResult] = useState<SyncApplyResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    void getBaseUrl().then(setBaseUrlState)
+    void send<SessionInfo>({ type: 'seiton:session' }).then((res: SessionResponse) => {
+      if (res.ok) {
+        setSession(res.data)
+        setSessionStatus('ok')
+      } else if (res.error.status === 401) {
+        setSessionStatus('unauthenticated')
+      } else {
+        setSessionStatus('error')
+        setError(res.error.message)
+      }
+    })
+    void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+      if (tab?.id !== undefined && tab.url) setTabInfo({ id: tab.id, url: tab.url })
+    })
+  }, [])
+
+  const adapter = useMemo(() => (tabInfo ? findAdapter(tabInfo.url) : null), [tabInfo])
+
+  const handleScan = useCallback(async () => {
+    if (!tabInfo) return
+    setBusy(true)
+    setError(null)
+    setApplyResult(null)
+    try {
+      const scanRes: ScanResponse = await send({ type: 'seiton:scan', tabId: tabInfo.id })
+      if (!scanRes.ok) {
+        setError(scanRes.error.message)
+        return
+      }
+      setScan(scanRes.data)
+      if (!scanRes.data.extraction.ok) return
+
+      const built = buildSyncPayload(scanRes.data)
+      setPayload(built)
+      const previewRes = await send<SyncPreviewResult>({ type: 'seiton:preview', payload: built })
+      if (!previewRes.ok) {
+        setError(previewRes.error.message)
+        return
+      }
+      setPreview(previewRes.data)
+      // 新規・更新はデフォルトで承認済みに、重複疑い・変更なしは未選択にする
+      setSelected(
+        new Set(
+          previewRes.data.items
+            .filter((item) => item.disposition === 'create' || item.disposition === 'update')
+            .map((item) => item.externalId),
+        ),
+      )
+    } finally {
+      setBusy(false)
+    }
+  }, [tabInfo])
+
+  const handleApply = useCallback(async () => {
+    if (!payload) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res: ApplyResponse = await send({
+        type: 'seiton:apply',
+        payload: { ...payload, approvedExternalIds: [...selected] },
+      })
+      if (!res.ok) {
+        setError(res.error.message)
+        return
+      }
+      setApplyResult(res.data.result)
+      setPreview(null)
+      setScan(null)
+      setPayload(null)
+    } finally {
+      setBusy(false)
+    }
+  }, [payload, selected])
+
+  const toggle = useCallback((externalId: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(externalId)) next.delete(externalId)
+      else next.add(externalId)
+      return next
+    })
+  }, [])
+
+  if (sessionStatus === 'loading') {
+    return <div style={styles.container}>読み込み中…</div>
+  }
+
+  if (sessionStatus === 'unauthenticated') {
+    return (
+      <div style={styles.container}>
+        <p>seiton にログインしていません。</p>
+        <button style={styles.button} onClick={() => void chrome.tabs.create({ url: `${baseUrl}/login` })}>
+          seiton にログイン
+        </button>
+        <p style={styles.muted}>
+          接続先: {baseUrl}（<a href="#" onClick={() => void chrome.runtime.openOptionsPage()}>変更</a>）
+        </p>
+      </div>
+    )
+  }
+
+  const displayNameByExternalId = new Map(
+    scan?.extraction.ok ? scan.extraction.credentials.map((c) => [c.externalId, c.displayName]) : [],
+  )
+
+  return (
+    <div style={styles.container}>
+      <div style={styles.section}>
+        <strong>seiton sync</strong>{' '}
+        <span style={styles.muted}>
+          {session ? `${session.organization.name} / ${session.user.email}` : ''}
+        </span>
+      </div>
+
+      {error && <div style={{ ...styles.section, ...styles.error }}>{error}</div>}
+
+      {applyResult && (
+        <div style={styles.section}>
+          <p>
+            同期が完了しました: 新規 {applyResult.created} 件 / 更新 {applyResult.updated} 件 /
+            変更なし {applyResult.unchanged} 件
+            {applyResult.disappeared > 0 && ` / 消失検知 ${applyResult.disappeared} 件`}
+          </p>
+        </div>
+      )}
+
+      {!adapter && (
+        <p style={styles.muted}>
+          このページに対応するアダプタがありません。対応 SaaS の管理画面（例: Notion の My
+          integrations）を開いてください。
+        </p>
+      )}
+
+      {adapter && !preview && (
+        <div style={styles.section}>
+          <p>
+            {adapter.servicePresetName} のページを検出しました。
+          </p>
+          <button style={styles.button} onClick={() => void handleScan()} disabled={busy}>
+            {busy ? 'スキャン中…' : 'このページをスキャン'}
+          </button>
+        </div>
+      )}
+
+      {scan && !scan.extraction.ok && (
+        <div style={{ ...styles.section, ...styles.warning }}>
+          {scan.extraction.error === 'NOT_LOGGED_IN' && 'SaaS 側にログインしていないようです。'}
+          {scan.extraction.error === 'PARSE_FAILED' &&
+            'ページを解析できませんでした。レイアウトが変わった可能性があります。拡張の更新を確認してください。'}
+          {scan.extraction.error === 'UNSUPPORTED_VIEW' && 'このビューには対応していません。'}
+        </div>
+      )}
+
+      {scan?.extraction.ok && scan.extraction.warnings.length > 0 && (
+        <div style={{ ...styles.section, ...styles.warning }}>
+          一部のカードを解析できませんでした（{scan.extraction.warnings.length} 件）
+        </div>
+      )}
+
+      {preview && (
+        <div style={styles.section}>
+          <table style={styles.table}>
+            <thead>
+              <tr>
+                <th style={styles.cell}></th>
+                <th style={styles.cell}>名前</th>
+                <th style={styles.cell}>差分</th>
+              </tr>
+            </thead>
+            <tbody>
+              {preview.items.map((item) => (
+                <tr key={item.externalId}>
+                  <td style={styles.cell}>
+                    <input
+                      type="checkbox"
+                      checked={selected.has(item.externalId)}
+                      disabled={item.disposition === 'unchanged'}
+                      onChange={() => toggle(item.externalId)}
+                    />
+                  </td>
+                  <td style={styles.cell}>
+                    {displayNameByExternalId.get(item.externalId) ?? item.externalId}
+                  </td>
+                  <td style={styles.cell}>
+                    {DISPOSITION_LABELS[item.disposition] ?? item.disposition}
+                    {item.disposition === 'update' && item.changedFields.length > 0 && (
+                      <span style={styles.muted}> ({item.changedFields.join(', ')})</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {preview.disappeared.length > 0 && (
+            <div style={{ ...styles.warning, marginTop: 8 }}>
+              前回同期に存在した {preview.disappeared.length} 件がページ上に見つかりません（自動では
+              revoke しません）:
+              <ul>
+                {preview.disappeared.map((d) => (
+                  <li key={d.externalId}>{d.displayName ?? d.externalId}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div style={{ marginTop: 8 }}>
+            <button
+              style={styles.button}
+              onClick={() => void handleApply()}
+              disabled={busy || selected.size === 0}
+            >
+              {busy ? '同期中…' : `${selected.size} 件を seiton に同期`}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

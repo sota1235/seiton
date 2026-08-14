@@ -24,7 +24,7 @@ export type KeyType =
   | 'deploy_key'
   | 'other'
 
-export type EnrichmentSource = 'slack' | 'manual' | 'scanner'
+export type EnrichmentSource = 'slack' | 'manual' | 'scanner' | 'extension'
 
 export type CredentialStatus = 'active' | 'inactive' | 'revoked'
 

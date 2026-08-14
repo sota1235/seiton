@@ -8,6 +8,7 @@ export const RESOURCE_TYPES = {
   SERVICE: 'service',
   NOTE: 'note',
   NOTE_TEMPLATE: 'note_template',
+  CREDENTIAL_SYNC_RECORD: 'credential_sync_record',
 } as const
 
 export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
@@ -55,6 +56,10 @@ export const AUDIT_ACTIONS = {
   NOTE_TEMPLATE_CREATE: 'note_template.create',
   NOTE_TEMPLATE_UPDATE: 'note_template.update',
   NOTE_TEMPLATE_DELETE: 'note_template.delete',
+  // Chrome 拡張による半自動同期
+  EXTENSION_SYNC_CREATE: 'extension_sync.create',
+  EXTENSION_SYNC_UPDATE: 'extension_sync.update',
+  EXTENSION_SYNC_DISAPPEARED: 'extension_sync.disappeared',
 } as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]

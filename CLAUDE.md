@@ -19,7 +19,8 @@ pnpm workspaces モノレポ構成：
 seiton/
 ├── apps/
 │   ├── web/          # Next.js 16 (App Router) + Tailwind CSS + shadcn/ui
-│   └── slack-app/    # Slack Bolt for Node.js (HTTP モード)
+│   ├── slack-app/    # Slack Bolt for Node.js (HTTP モード)
+│   └── extension/    # Chrome 拡張 (WXT / MV3)。SaaS 管理画面からの半自動同期
 ├── packages/
 │   ├── db/           # Drizzle ORM スキーマ・クエリ（全サービス共通）
 │   └── shared/       # 共通型定義・ユーティリティ
@@ -35,6 +36,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
+| `extension` | API スキャン不可の SaaS（Notion 等）の管理画面から credential を半自動同期。web の `/api/extension/*` を利用 |
 | `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存 |
 | `risk-assessment-job` | ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
 
@@ -207,5 +209,6 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-note.md` | ノート（Note）仕様（Credential / Location の束ね管理） |
 | `docs/spec-location-service-type.md` | Location のサービス / タイプ仕様・Manual インテグレーション廃止 |
 | `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
+| `docs/spec-extension-sync.md` | Chrome 拡張による SaaS credential 半自動同期仕様 |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
 | `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |

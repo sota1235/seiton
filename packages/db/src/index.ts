@@ -125,3 +125,12 @@ export {
   autoActivateForIntegration,
   ServiceConfigError,
 } from './services/service-config-service'
+export {
+  previewCredentialSync,
+  applyCredentialSync,
+  ExtensionSyncError,
+} from './services/extension-sync-service'
+export type {
+  PreviewCredentialSyncParams,
+  ApplyCredentialSyncParams,
+} from './services/extension-sync-service'

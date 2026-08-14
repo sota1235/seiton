@@ -19,6 +19,10 @@ build/
 # Drizzle
 drizzle/meta/
 
+# WXT (Chrome 拡張)
+.wxt/
+.output/
+
 # OS
 .DS_Store
 Thumbs.db
