@@ -1,0 +1,52 @@
+import { expect, test } from '@playwright/test'
+import { E2E_ORG } from './env'
+import { uniqueName } from './helpers'
+
+test.describe('サービス設定', () => {
+  test('組織情報が表示される', async ({ page }) => {
+    await page.goto('/settings/services')
+
+    await expect(page.getByText('組織情報')).toBeVisible()
+    await expect(page.getByText(E2E_ORG.name)).toBeVisible()
+    await expect(page.getByText(E2E_ORG.id)).toBeVisible()
+  })
+
+  test('プリセットサービスの一覧が表示される', async ({ page }) => {
+    await page.goto('/settings/services')
+
+    await expect(page.getByText('プリセットサービス')).toBeVisible()
+    await expect(page.getByText('GitHub', { exact: true })).toBeVisible()
+  })
+
+  test('カスタムサービスを作成し、タイプを追加してから削除できる', async ({ page }) => {
+    const serviceName = uniqueName('Svc')
+    await page.goto('/settings/services')
+
+    // カスタムサービスを作成
+    await page.getByRole('button', { name: 'サービスを追加' }).click()
+    const addDialog = page.getByRole('dialog')
+    await expect(addDialog.getByText('カスタムサービスを追加')).toBeVisible()
+    await addDialog.getByPlaceholder('例: Stripe').fill(serviceName)
+    await addDialog.getByRole('button', { name: '作成', exact: true }).click()
+
+    const serviceRow = page.getByTestId('service-row').filter({ hasText: serviceName })
+    await expect(serviceRow).toBeVisible()
+
+    // 管理ダイアログでキータイプ・ロケーションタイプを追加
+    await serviceRow.getByRole('button', { name: '管理' }).click()
+    const detailDialog = page.getByRole('dialog')
+    await expect(detailDialog.getByText(serviceName)).toBeVisible()
+
+    await detailDialog.getByPlaceholder('キータイプ名を入力...').fill('API Key')
+    await detailDialog.getByPlaceholder('キータイプ名を入力...').press('Enter')
+    await expect(detailDialog.getByText('API Key')).toBeVisible()
+
+    await detailDialog.getByPlaceholder('ロケーションタイプ名を入力...').fill('Repository')
+    await detailDialog.getByPlaceholder('ロケーションタイプ名を入力...').press('Enter')
+    await expect(detailDialog.getByText('Repository')).toBeVisible()
+
+    // 未使用のサービスは削除できる
+    await detailDialog.getByRole('button', { name: 'サービスを削除' }).click()
+    await expect(serviceRow).toBeHidden()
+  })
+})

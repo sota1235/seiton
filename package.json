@@ -8,6 +8,7 @@
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
     "test:coverage": "pnpm -r run test:coverage",
+    "test:e2e": "pnpm --filter @seiton/web run test:e2e",
     "db:generate": "pnpm --filter @seiton/db run generate",
     "db:migrate": "pnpm --filter @seiton/db run migrate",
     "db:seed": "pnpm --filter @seiton/db run seed",

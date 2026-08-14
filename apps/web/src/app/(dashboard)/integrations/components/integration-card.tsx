@@ -56,7 +56,7 @@ export function IntegrationCard({
   }
 
   return (
-    <div className="p-4 border rounded-lg bg-white space-y-2">
+    <div className="p-4 border rounded-lg bg-white space-y-2" data-testid="integration-card">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <StatusBadge status={integration.status} />

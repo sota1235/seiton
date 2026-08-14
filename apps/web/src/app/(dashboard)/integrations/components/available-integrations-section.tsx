@@ -30,6 +30,7 @@ export function AvailableIntegrationsSection() {
         {availableIntegrations.map((integration) => (
           <div
             key={integration.type}
+            data-testid="available-integration"
             className="flex items-center justify-between p-4 border rounded-lg bg-white"
           >
             <div className="flex items-center gap-3">
