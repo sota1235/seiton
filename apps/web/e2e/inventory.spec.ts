@@ -55,6 +55,36 @@ test.describe('Inventory', () => {
     await expect(page.getByText('紐付けされた Credential')).toBeVisible()
   })
 
+  test('Location の情報を編集できる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+    const newIdentifier = uniqueName('loc-edited')
+    const note = uniqueName('note')
+
+    await page.goto(`/inventory/${location.id}`)
+    await page.getByRole('button', { name: '編集' }).click()
+    await page.getByLabel('識別子').fill(newIdentifier)
+    await page.getByLabel('Note').fill(note)
+    await page.getByRole('button', { name: '保存する' }).click()
+
+    // 識別子は見出しと Location 情報、Note は Location 情報と監査履歴に
+    // それぞれ表示されるため first で確認する
+    await expect(page.getByText(newIdentifier).first()).toBeVisible()
+    await expect(page.getByText(note).first()).toBeVisible()
+  })
+
+  test('Location を削除できる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+
+    await page.goto(`/inventory/${location.id}`)
+    await page.getByRole('button', { name: '削除', exact: true }).click()
+    await expect(page.getByText('Location を削除しますか？')).toBeVisible()
+    await page.getByRole('button', { name: '削除する' }).click()
+
+    await expect(page).toHaveURL(/\/inventory$/)
+  })
+
   test('Credential の情報を編集できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)

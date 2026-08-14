@@ -173,6 +173,7 @@ API の作成スキーマ（`github` / `aws` / `gcp`）に `manual` は元々含
 | サービスの無効化 | 参照している `identity_locations` が存在する場合はエラー（Credential 側 §5.2 と同じ）。存在しない場合は `is_active = false`（タイプは残し、再有効化で復元） |
 | カスタムサービス / タイプの削除 | プリセット由来は削除不可。`identity_locations` から参照されている場合は削除不可（FK + アプリ層エラー） |
 | インテグレーションの削除 | 対応するサービスの自動無効化は行わない（Location が紐付いている可能性があるため） |
+| 手動 Location の編集・削除 | Location 詳細画面から識別子・サービス・タイプ・Note の更新と削除（soft-delete + `nhi_links` 削除）が可能。**スキャナ由来（`integration_id` あり）は対象外** — 次回スキャンの upsert で識別子が復元され `deleted_at` もクリアされるため、アプリ層で拒否する |
 
 ---
 

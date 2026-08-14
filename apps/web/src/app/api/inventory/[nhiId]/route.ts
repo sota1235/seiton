@@ -134,9 +134,12 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       path: location.path,
       rawMetadata: location.rawMetadata,
       setterEmail: location.setterEmail,
+      note: location.note,
       firstDetectedAt: location.firstDetectedAt,
       lastSeenAt: location.lastSeenAt,
       integrationName: location.integration?.displayName ?? null,
+      // 手動作成の Location のみ編集・削除できる（スキャナ由来は次回スキャンで復元される）
+      isManual: location.integrationId === null,
     },
     credential: credential
       ? {

@@ -178,6 +178,12 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 - 用途・目的、オーナー、機密性レベル、ローテーション周期はインライン編集可能
 - 編集は audit_log に記録
 
+**Location の編集・削除**
+- 画面右上の「編集」「削除」から、Location の識別子・サービス・タイプ・Note を更新、または Location を削除できる
+- **手動作成の Location（`integration_id IS NULL`）のみ対象**。スキャナが検出した Location は次回スキャンの upsert で識別子が復元され `deleted_at` もクリアされるため、両ボタンを無効化する（API 側も 400 で拒否）
+- 削除は soft-delete（`deleted_at`）で、同一トランザクションで `nhi_links` を削除して Credential との紐付けを解除する
+- いずれも `location.update` / `location.delete` として audit_log に記録
+
 **ローテーション周期の設定**
 - `rotation_period_days` を NHI ごとに設定する。未設定の場合はポリシーのベースラインルール（デフォルト 90 日）が適用される
 - 設定すると risk-assessment-job の定期バッチが期限を監視し、期限切れ・近接時に `rotation_due` Inbox アイテムを自動生成する
@@ -355,6 +361,9 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | メソッド | パス | 概要 |
 | --- | --- | --- |
 | `GET` | `/api/inventory/locations` | Location 一覧（クエリ: integration/status/risk_level） |
+| `POST` | `/api/inventory/locations` | 手動 Location の作成（`inventory:create`） |
+| `PATCH` | `/api/inventory/locations/:locationId` | 手動 Location の更新（識別子・サービス・タイプ・Note、`inventory:update`）。スキャナ由来は 400 |
+| `DELETE` | `/api/inventory/locations/:locationId` | 手動 Location の削除（soft-delete + 紐付け解除、`inventory:delete`）。スキャナ由来は 400 |
 | `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: service_type/risk_level） |
 | `GET` | `/api/inventory/:nhiId` | NHI 詳細（Location + Credential + リスク + 履歴） |
 | `PATCH` | `/api/inventory/:nhiId` | NHI メタデータ更新（用途・オーナー・機密性等） |

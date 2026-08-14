@@ -51,7 +51,7 @@ vi.mock('./tenant-validation', () => ({ teamBelongsToOrg: mocks.teamBelongsToOrg
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
-import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, CredentialServiceError } from './credential-service'
+import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
 import { ServiceConfigError } from './service-config-service'
 
 describe('createCredential', () => {
@@ -716,5 +716,226 @@ describe('ownerTeamId のテナント境界', () => {
     })
 
     expect(mocks.teamBelongsToOrg).not.toHaveBeenCalled()
+  })
+})
+
+describe('updateManualLocation', () => {
+  const MANUAL_LOCATION = {
+    id: 'loc-1',
+    organizationId: 'org-1',
+    integrationId: null,
+    serviceId: 'lsvc-1',
+    typeId: 'ltype-1',
+    identifier: 'old-key',
+    note: null,
+  }
+
+  function mockUpdateReturning(row: Record<string, unknown>) {
+    const returningMock = vi.fn().mockResolvedValue([row])
+    mocks.updateSet.mockReturnValue({ where: vi.fn().mockReturnValue({ returning: returningMock }) })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.validateLocationServiceTypeBelongsToOrg.mockResolvedValue(undefined)
+    mockUpdateReturning({ ...MANUAL_LOCATION, identifier: 'new-key' })
+  })
+
+  it('識別子・タイプ・Note を更新し audit log を記録する', async () => {
+    // 1 回目: 対象 Location の取得、2 回目: 重複チェック
+    mocks.findFirstLocations
+      .mockResolvedValueOnce(MANUAL_LOCATION)
+      .mockResolvedValueOnce(undefined)
+
+    const result = await updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { identifier: 'new-key', typeId: 'ltype-2', note: 'メモ' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(result).toEqual({ ...MANUAL_LOCATION, identifier: 'new-key' })
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ identifier: 'new-key', typeId: 'ltype-2', note: 'メモ' }),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        action: AUDIT_ACTIONS.LOCATION_UPDATE,
+        resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+        resourceId: 'loc-1',
+        before: { identifier: 'old-key', typeId: 'ltype-1', note: null },
+        after: { identifier: 'new-key', typeId: 'ltype-2', note: 'メモ' },
+      }),
+    )
+  })
+
+  it('値が変わらない項目は監査ログの差分に含めない', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
+
+    await updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { identifier: 'old-key', serviceId: 'lsvc-1', typeId: 'ltype-1', note: null },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ before: {}, after: {} }),
+    )
+  })
+
+  it('Location が存在しない場合 NOT_FOUND を投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(undefined)
+
+    await expect(updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { identifier: 'new-key' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('スキャナ由来の Location は SCANNER_MANAGED を投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce({ ...MANUAL_LOCATION, integrationId: 'int-1' })
+
+    await expect(updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { identifier: 'new-key' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'SCANNER_MANAGED' })
+
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('同じサービスに同一識別子が存在する場合 DUPLICATE を投げる', async () => {
+    mocks.findFirstLocations
+      .mockResolvedValueOnce(MANUAL_LOCATION)
+      .mockResolvedValueOnce({ id: 'loc-2' })
+
+    await expect(updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { identifier: 'new-key' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'DUPLICATE' })
+
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('識別子・サービスが変わらない場合は重複チェックを行わない', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
+
+    await updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { note: 'メモだけ更新' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.findFirstLocations).toHaveBeenCalledTimes(1)
+  })
+
+  it('serviceId/typeId が組織に属さない場合エラーを投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
+    mocks.validateLocationServiceTypeBelongsToOrg.mockRejectedValue(
+      new ServiceConfigError('Service not found or does not belong to this organization', 'TENANT_MISMATCH'),
+    )
+
+    await expect(updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { serviceId: 'lsvc-other-org', typeId: 'ltype-other-org' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toBeInstanceOf(ServiceConfigError)
+
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleteManualLocation', () => {
+  const MANUAL_LOCATION = {
+    id: 'loc-1',
+    organizationId: 'org-1',
+    integrationId: null,
+    serviceId: 'lsvc-1',
+    typeId: 'ltype-1',
+    identifier: 'test-key',
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.updateSet.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+    mocks.deleteWhere.mockResolvedValue(undefined)
+    mocks.deleteFn.mockReturnValue({ where: mocks.deleteWhere })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { update: mocks.update, delete: mocks.deleteFn }
+      return fn(tx)
+    })
+  })
+
+  it('soft-delete し、紐付けを解除して audit log を記録する', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
+
+    await deleteManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ deletedAt: expect.any(Date) }),
+    )
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        action: AUDIT_ACTIONS.LOCATION_DELETE,
+        resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+        resourceId: 'loc-1',
+        before: { identifier: 'test-key', serviceId: 'lsvc-1', typeId: 'ltype-1' },
+      }),
+      expect.anything(),
+    )
+  })
+
+  it('Location が存在しない場合 NOT_FOUND を投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(undefined)
+
+    await expect(deleteManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+
+    expect(mocks.transaction).not.toHaveBeenCalled()
+  })
+
+  it('スキャナ由来の Location は SCANNER_MANAGED を投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce({ ...MANUAL_LOCATION, integrationId: 'int-1' })
+
+    await expect(deleteManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'SCANNER_MANAGED' })
+
+    expect(mocks.transaction).not.toHaveBeenCalled()
   })
 })

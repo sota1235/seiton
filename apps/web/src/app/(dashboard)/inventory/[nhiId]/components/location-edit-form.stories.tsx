@@ -1,0 +1,84 @@
+import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { getPermissions } from '@seiton/shared'
+import { PermissionProvider } from '@/components/auth/permission-provider'
+import { LocationEditForm } from './location-edit-form'
+
+const mockLocationServices = [
+  {
+    id: 'lsvc-1',
+    name: 'GitHub',
+    isPreset: true,
+    keyTypes: [],
+    locationTypes: [
+      { id: 'ltype-1', name: 'Repository Secret' },
+      { id: 'ltype-2', name: 'Organization Secret' },
+    ],
+  },
+  {
+    id: 'lsvc-2',
+    name: '1Password',
+    isPreset: true,
+    keyTypes: [],
+    locationTypes: [{ id: 'ltype-3', name: 'Vault Item' }],
+  },
+]
+
+const meta = {
+  title: 'Dashboard/Inventory/Detail/LocationEditForm',
+  component: LocationEditForm,
+  tags: ['autodocs'],
+  args: {
+    initialData: {
+      identifier: 'ghp_****abcd',
+      serviceId: 'lsvc-1',
+      typeId: 'ltype-1',
+      note: 'デプロイ用に発行',
+    },
+    onSubmit: async (): Promise<boolean> => true,
+    onCancel: () => {},
+    isSubmitting: false,
+  },
+  beforeEach: () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/api/settings/services')) {
+        return new Response(JSON.stringify({ services: mockLocationServices }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return originalFetch(input)
+    }
+    return () => {
+      globalThis.fetch = originalFetch
+    }
+  },
+  decorators: [
+    (Story) => (
+      <PermissionProvider role="admin" permissions={getPermissions('admin')}>
+        <div className="max-w-2xl">
+          <Story />
+        </div>
+      </PermissionProvider>
+    ),
+  ],
+} satisfies Meta<typeof LocationEditForm>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Default: Story = {}
+
+export const Submitting: Story = {
+  args: {
+    isSubmitting: true,
+  },
+}
+
+/** 保存に失敗した場合は入力を保持したままエラーを表示する */
+export const SubmitError: Story = {
+  args: {
+    onSubmit: async () => false,
+  },
+}

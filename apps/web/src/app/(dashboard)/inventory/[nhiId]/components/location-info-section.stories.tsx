@@ -28,9 +28,11 @@ const baseLocation: LocationInfo = {
   path: 'my-org/api-server/.github/workflows/deploy.yml',
   rawMetadata: null,
   setterEmail: 'dev@example.com',
+  note: null,
   firstDetectedAt: new Date(now.getTime() - 30 * 86400000).toISOString(),
   lastSeenAt: new Date(now.getTime() - 2 * 3600000).toISOString(),
   integrationName: 'GitHub App',
+  isManual: false,
 }
 
 export const Default: Story = {
@@ -48,6 +50,21 @@ export const LongIdentifier: Story = {
     location: {
       ...baseLocation,
       identifier: 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+    },
+  },
+}
+
+/** 手動作成の Location。Note を登録できる */
+export const ManualWithNote: Story = {
+  args: {
+    location: {
+      ...baseLocation,
+      identifier: '社内 Vault / deploy-key',
+      path: '',
+      setterEmail: null,
+      note: 'デプロイ用に発行。四半期ごとにローテーションする',
+      integrationName: null,
+      isManual: true,
     },
   },
 }

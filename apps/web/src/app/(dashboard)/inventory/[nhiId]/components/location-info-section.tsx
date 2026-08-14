@@ -18,9 +18,12 @@ export type LocationInfo = {
   path: string
   rawMetadata: unknown
   setterEmail: string | null
+  note: string | null
   firstDetectedAt: string
   lastSeenAt: string
   integrationName: string | null
+  /** 手動作成の Location（スキャナ由来ではない） */
+  isManual: boolean
 }
 
 export type LocationInfoSectionProps = {
@@ -65,6 +68,12 @@ export function LocationInfoSection({ location }: LocationInfoSectionProps) {
           <div>
             <dt className="text-gray-500">セッター</dt>
             <dd className="text-gray-900 mt-0.5">{location.setterEmail}</dd>
+          </div>
+        )}
+        {location.note && (
+          <div className="col-span-2 min-w-0">
+            <dt className="text-gray-500">Note</dt>
+            <dd className="text-gray-900 mt-0.5 whitespace-pre-wrap break-words">{location.note}</dd>
           </div>
         )}
       </dl>

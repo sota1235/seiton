@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, ne } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { identityCredentials } from '../schema/identity-credentials'
@@ -53,7 +53,9 @@ export type RevokeCredentialParams = {
 export class CredentialServiceError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED' | 'DUPLICATE',
+    // SCANNER_MANAGED: スキャナ由来の Location への手動編集・削除。次回スキャンの
+    // upsert で識別子が復元・deleted_at がクリアされるため受け付けない
+    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED' | 'DUPLICATE' | 'SCANNER_MANAGED',
   ) {
     super(message)
     this.name = 'CredentialServiceError'
@@ -470,4 +472,162 @@ export async function createManualLocationForCredential(params: CreateManualLoca
     }
     throw err
   }
+}
+
+export type UpdateManualLocationParams = {
+  locationId: string
+  organizationId: string
+  updates: {
+    identifier?: string
+    serviceId?: string
+    typeId?: string
+    note?: string | null
+  }
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+export type DeleteManualLocationParams = {
+  locationId: string
+  organizationId: string
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+/**
+ * 手動 Location（integration_id IS NULL）のみを取得する。
+ * スキャナ由来の Location は次回スキャンの upsert で識別子・deleted_at が
+ * 元に戻るため、手動での編集・削除の対象外とする
+ */
+async function findEditableManualLocation(locationId: string, organizationId: string) {
+  const existing = await db.query.identityLocations.findFirst({
+    where: and(
+      eq(identityLocations.id, locationId),
+      eq(identityLocations.organizationId, organizationId),
+      isNull(identityLocations.deletedAt),
+    ),
+  })
+
+  if (!existing) {
+    throw new CredentialServiceError('Location not found', 'NOT_FOUND')
+  }
+  if (existing.integrationId !== null) {
+    throw new CredentialServiceError(
+      'スキャナが検出した Location は編集・削除できません',
+      'SCANNER_MANAGED',
+    )
+  }
+
+  return existing
+}
+
+export async function updateManualLocation(params: UpdateManualLocationParams) {
+  const existing = await findEditableManualLocation(params.locationId, params.organizationId)
+
+  const nextServiceId = params.updates.serviceId ?? existing.serviceId
+  const nextTypeId = params.updates.typeId ?? existing.typeId
+  const nextIdentifier = params.updates.identifier ?? existing.identifier
+
+  if (params.updates.serviceId !== undefined || params.updates.typeId !== undefined) {
+    await validateLocationServiceTypeBelongsToOrg(params.organizationId, nextServiceId, nextTypeId)
+  }
+
+  // 一意性は作成時と同じ (organization_id, service_id, identifier) で担保する。
+  // サービスか識別子が変わるときだけ、自分自身を除いた重複を確認する
+  if (nextServiceId !== existing.serviceId || nextIdentifier !== existing.identifier) {
+    const duplicate = await db.query.identityLocations.findFirst({
+      where: and(
+        eq(identityLocations.organizationId, params.organizationId),
+        eq(identityLocations.serviceId, nextServiceId),
+        eq(identityLocations.identifier, nextIdentifier),
+        isNull(identityLocations.integrationId),
+        isNull(identityLocations.deletedAt),
+        ne(identityLocations.id, params.locationId),
+      ),
+    })
+    if (duplicate) {
+      throw new CredentialServiceError('同じ識別子の location が既に存在します', 'DUPLICATE')
+    }
+  }
+
+  const before: Record<string, unknown> = {}
+  const after: Record<string, unknown> = {}
+  const updates: Partial<typeof identityLocations.$inferInsert> = {
+    updatedAt: new Date(),
+  }
+
+  for (const [key, value] of Object.entries(params.updates)) {
+    if (value !== undefined) {
+      const existingValue = existing[key as keyof typeof existing]
+      if (existingValue === value) continue
+      before[key] = existingValue
+      after[key] = value
+      ;(updates as Record<string, unknown>)[key] = value
+    }
+  }
+
+  let updated: typeof identityLocations.$inferSelect
+  try {
+    const [row] = await db
+      .update(identityLocations)
+      .set(updates)
+      .where(eq(identityLocations.id, params.locationId))
+      .returning()
+    updated = row!
+  } catch (err) {
+    // 重複プリチェックと UPDATE の間に同一識別子が作られた場合、部分ユニーク
+    // インデックス違反を DUPLICATE として扱う（生の 23505 を 500 にしない）
+    if (isUniqueViolation(err)) {
+      throw new CredentialServiceError('同じ識別子の location が既に存在します', 'DUPLICATE')
+    }
+    throw err
+  }
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.LOCATION_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+    resourceId: params.locationId,
+    before,
+    after,
+  })
+
+  return updated
+}
+
+/**
+ * 手動 Location を soft-delete し、Credential との紐付けを解除する。
+ * 紐付けを残すと Credential 詳細に削除済み Location が表示され続けるため、
+ * 同一トランザクションで nhi_links も削除する
+ */
+export async function deleteManualLocation(params: DeleteManualLocationParams) {
+  const existing = await findEditableManualLocation(params.locationId, params.organizationId)
+
+  const now = new Date()
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(identityLocations)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(identityLocations.id, params.locationId))
+
+    await tx.delete(nhiLinks).where(eq(nhiLinks.locationId, params.locationId))
+
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actorType: params.actorType,
+      actorId: params.actorId,
+      action: AUDIT_ACTIONS.LOCATION_DELETE,
+      resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+      resourceId: params.locationId,
+      before: {
+        identifier: existing.identifier,
+        serviceId: existing.serviceId,
+        typeId: existing.typeId,
+      },
+      after: { deletedAt: now },
+    }, tx)
+  })
 }
