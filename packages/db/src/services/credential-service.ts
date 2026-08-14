@@ -576,7 +576,11 @@ export async function updateManualLocation(params: UpdateManualLocationParams) {
     const [row] = await db
       .update(identityLocations)
       .set(updates)
-      .where(eq(identityLocations.id, params.locationId))
+      // 取得時に組織を検証済みだが、書き込みにもテナント条件を付ける（多層防御）
+      .where(and(
+        eq(identityLocations.id, params.locationId),
+        eq(identityLocations.organizationId, params.organizationId),
+      ))
       .returning()
     updated = row!
   } catch (err) {
@@ -616,7 +620,11 @@ export async function deleteManualLocation(params: DeleteManualLocationParams) {
     await tx
       .update(identityLocations)
       .set({ deletedAt: now, updatedAt: now })
-      .where(eq(identityLocations.id, params.locationId))
+      // 取得時に組織を検証済みだが、書き込みにもテナント条件を付ける（多層防御）
+      .where(and(
+        eq(identityLocations.id, params.locationId),
+        eq(identityLocations.organizationId, params.organizationId),
+      ))
 
     // 解除する紐付けを先に読み、unlinkLocationFromCredential と同じ粒度で
     // 監査ログに残す（残さないと Credential 側の変更履歴から解除が消える）
