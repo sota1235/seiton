@@ -61,13 +61,11 @@ jobs:
             echo "RESULT aud=[$aud] url=[$base] -> HTTP $status body=$(head -c 200 /tmp/b)"
           }
 
-          # 先頭スラッシュ付きリソースパス（App Engine/backend serviceのIAP audience形式に準拠）
-          probe "/$resname" "$legacy"
-          probe "/$resname" "$det"
-          # URLのバリエーション
-          probe "${legacy}/" "$legacy"
-          probe "${legacy}/api/health" "$legacy"
-          probe "seiton-web-staging-ljicfdakja-an.a.run.app" "$legacy"
+          # aud=フルURL（パス込み）が正解と判明。プレフィックス一致が効くか確認する
+          probe "${legacy}/api" "$legacy"
+          probe "${legacy}/api/" "$legacy"
+          probe "${det}/api/health" "$det"
+          probe "${det}/api/health" "$legacy"
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_DEPLOY_SA_EMAIL: ${{ vars.GCP_DEPLOY_SA_EMAIL }}
