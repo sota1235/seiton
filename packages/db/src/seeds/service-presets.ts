@@ -64,6 +64,7 @@ const PRESET_SERVICES: PresetDefinition[] = [
       { name: 'Bot Token', displayOrder: 0 },
       { name: 'User Token', displayOrder: 1 },
       { name: 'Webhook URL', displayOrder: 2 },
+      { name: 'App-Level Token', displayOrder: 3 },
     ],
     locationTypes: [],
   },
@@ -74,6 +75,45 @@ const PRESET_SERVICES: PresetDefinition[] = [
       { name: 'Secret Key', displayOrder: 0 },
       { name: 'Publishable Key', displayOrder: 1 },
       { name: 'Webhook Secret', displayOrder: 2 },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: 'Cloudflare',
+    displayOrder: 5,
+    keyTypes: [
+      { name: 'API Token', displayOrder: 0 },
+      { name: 'Account API Token', displayOrder: 1 },
+      { name: 'Global API Key', displayOrder: 2 },
+      { name: 'Origin CA Key', displayOrder: 3 },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: 'Claude',
+    displayOrder: 6,
+    keyTypes: [
+      { name: 'API Key', displayOrder: 0 },
+      { name: 'Admin API Key', displayOrder: 1 },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: '1Password',
+    displayOrder: 7,
+    keyTypes: [
+      { name: 'Service Account Token', displayOrder: 0 },
+      { name: 'Connect Token', displayOrder: 1 },
+      { name: 'Events API Token', displayOrder: 2 },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: 'Notion',
+    displayOrder: 8,
+    keyTypes: [
+      { name: 'Internal Integration Secret', displayOrder: 0 },
+      { name: 'OAuth Access Token', displayOrder: 1 },
     ],
     locationTypes: [],
   },
