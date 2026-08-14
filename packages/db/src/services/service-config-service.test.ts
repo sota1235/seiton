@@ -253,6 +253,37 @@ describe('activatePreset', () => {
 
     expect(result).toEqual({ serviceId: 'svc-concurrent' })
   })
+
+  it('同名のカスタムサービスが存在する場合 DUPLICATE エラーを投げる', async () => {
+    mocks.findFirstPresets.mockResolvedValue({
+      id: 'p-1',
+      name: 'Notion',
+      keyTypePresets: [],
+      locationTypePresets: [],
+    })
+    mocks.findFirstServices
+      .mockResolvedValueOnce(undefined) // 有効化済みチェック
+      .mockResolvedValueOnce(undefined) // 同時実行の相手（presetId 一致）は不在
+      .mockResolvedValueOnce({ id: 'svc-custom', presetId: null, name: 'Notion' }) // 同名カスタム
+    mocks.transaction.mockRejectedValue(Object.assign(new Error('duplicate key'), { code: '23505' }))
+
+    await expect(activatePreset('org-1', 'p-1', actor))
+      .rejects.toMatchObject({ code: 'DUPLICATE', message: expect.stringContaining('Notion') })
+  })
+
+  it('unique 違反の原因が特定できない場合は元のエラーを再送出する', async () => {
+    mocks.findFirstPresets.mockResolvedValue({
+      id: 'p-1',
+      name: 'GitHub',
+      keyTypePresets: [],
+      locationTypePresets: [],
+    })
+    mocks.findFirstServices.mockResolvedValue(undefined)
+    const raw = Object.assign(new Error('duplicate key'), { code: '23505' })
+    mocks.transaction.mockRejectedValue(raw)
+
+    await expect(activatePreset('org-1', 'p-1', actor)).rejects.toBe(raw)
+  })
 })
 
 describe('deactivatePreset', () => {

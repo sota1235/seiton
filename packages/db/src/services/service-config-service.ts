@@ -222,6 +222,20 @@ export async function activatePreset(
       if (concurrent) {
         return { serviceId: concurrent.id }
       }
+      // 同名のカスタムサービスが既に存在するケース（services_org_name_unique 違反）。
+      // 生の PostgresError を API 層へ漏らさず typed エラー（409）で返す
+      const sameName = await db.query.services.findFirst({
+        where: and(
+          eq(services.organizationId, organizationId),
+          eq(services.name, preset.name),
+        ),
+      })
+      if (sameName) {
+        throw new ServiceConfigError(
+          `A custom service named "${preset.name}" already exists`,
+          'DUPLICATE',
+        )
+      }
     }
     throw err
   }
