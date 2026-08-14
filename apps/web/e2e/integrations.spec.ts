@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { STORAGE_STATE_PATH } from './env'
 import { uniqueName } from './helpers'
-
-test.use({ storageState: STORAGE_STATE_PATH })
 
 test.describe('インテグレーション', () => {
   test('GitHub インテグレーションを接続・切断できる', async ({ page }) => {

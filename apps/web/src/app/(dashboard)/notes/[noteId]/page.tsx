@@ -422,7 +422,6 @@ export default function NoteDetailPage() {
       </div>
 
       <NoteMetadataPanel
-        key={note.updatedAt}
         metadata={{
           category: note.category,
           ownerTeam: note.ownerTeam,

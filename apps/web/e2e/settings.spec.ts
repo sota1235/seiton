@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { E2E_ORG, STORAGE_STATE_PATH } from './env'
+import { E2E_ORG } from './env'
 import { uniqueName } from './helpers'
-
-test.use({ storageState: STORAGE_STATE_PATH })
 
 test.describe('サービス設定', () => {
   test('組織情報が表示される', async ({ page }) => {

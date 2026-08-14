@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { STORAGE_STATE_PATH } from './env'
 import { createLocation, createServiceFixture, uniqueName } from './helpers'
-
-test.use({ storageState: STORAGE_STATE_PATH })
 
 test.describe('タスク一覧', () => {
   test('未紐付けの Location がタスクとして表示され、詳細に遷移できる', async ({
@@ -14,8 +11,9 @@ test.describe('タスク一覧', () => {
     const location = await createLocation(request, fixture, identifier)
 
     await page.goto('/inbox')
-    // 「Note未紐付け」タブと区別するため exact 指定
-    await page.getByRole('button', { name: '未紐付け', exact: true }).click()
+    // タブのアクセシブルネームは件数バッジ描画後「未紐付け N」になるため前方一致で指定
+    // （「Note未紐付け」タブは先頭が異なるためマッチしない）
+    await page.getByRole('button', { name: /^未紐付け/ }).click()
 
     await expect(page.getByText(identifier)).toBeVisible()
     await page.getByText(identifier).click()

@@ -1,4 +1,12 @@
 import path from 'node:path'
+import type { UserRole } from '@seiton/shared'
+
+type E2EUser = {
+  id: string
+  email: string
+  name: string
+  role: UserRole
+}
 
 /**
  * E2E テストの共有設定。
@@ -9,12 +17,17 @@ import path from 'node:path'
 export const E2E_PORT = Number(process.env['E2E_PORT'] ?? 3100)
 export const E2E_BASE_URL = `http://localhost:${E2E_PORT}`
 
+// E2E_* が未設定なら通常の接続用環境変数にフォールバックし、
+// CI 等でマイグレーションと E2E が別々の接続先を向く事故を防ぐ
 export const E2E_DATABASE_URL =
-  process.env['E2E_DATABASE_URL'] ?? 'postgresql://postgres:postgres@127.0.0.1:5432/seiton_dev'
+  process.env['E2E_DATABASE_URL'] ??
+  process.env['DATABASE_URL'] ??
+  'postgresql://postgres:postgres@127.0.0.1:5432/seiton_dev'
 
 // インテグレーション作成テストで使用（認証情報の保存先とその暗号化キー）
 export const E2E_CREDENTIALS_DB_URL =
   process.env['E2E_CREDENTIALS_DB_URL'] ??
+  process.env['CREDENTIALS_DB_URL'] ??
   'postgresql://postgres:postgres@127.0.0.1:5432/seiton_credentials'
 
 // E2E 専用のダミーキー（base64 エンコードされた 32 バイト）。実環境の値とは無関係
@@ -40,7 +53,7 @@ export const E2E_ADMIN_USER = {
   email: 'e2e-admin@e2e.example.com',
   name: 'E2E Admin',
   role: 'admin',
-} as const
+} as const satisfies E2EUser
 
 // ロール変更・メンバー追加・管理者追加のテスト対象となる 2 人目のユーザー。
 // global-setup が毎回 role を member に戻すため、ロール変更テストが失敗しても次回実行に影響しない
@@ -49,4 +62,4 @@ export const E2E_MEMBER_USER = {
   email: 'e2e-member@e2e.example.com',
   name: 'E2E Member',
   role: 'member',
-} as const
+} as const satisfies E2EUser

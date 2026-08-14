@@ -1,7 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { E2E_ADMIN_USER, STORAGE_STATE_PATH } from './env'
-
-test.use({ storageState: STORAGE_STATE_PATH })
+import { E2E_ADMIN_USER } from './env'
 
 test.describe('ダッシュボードシェル', () => {
   test('サイドバーのナビゲーションとログインユーザーのメールアドレスが表示される', async ({

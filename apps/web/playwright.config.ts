@@ -6,6 +6,7 @@ import {
   E2E_CREDENTIALS_DB_URL,
   E2E_DATABASE_URL,
   E2E_PORT,
+  STORAGE_STATE_PATH,
 } from './e2e/env'
 
 // Playwright 管理外の Chromium を使う場合（サンドボックス環境等）にバイナリパスを指定する
@@ -21,6 +22,9 @@ export default defineConfig({
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: E2E_BASE_URL,
+    // 認証済み状態を既定にする（global-setup が生成）。
+    // 未認証の挙動を検証するテストのみ test.use({ storageState: ... }) で明示的に上書きする
+    storageState: STORAGE_STATE_PATH,
     trace: 'on-first-retry',
     // next dev はページ初回アクセス時にコンパイルが走るため余裕を持たせる
     navigationTimeout: 60_000,

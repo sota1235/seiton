@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { STORAGE_STATE_PATH } from './env'
 
 test.describe('未認証', () => {
+  // 既定（playwright.config.ts）は認証済みのため、空の storageState で上書きする
+  test.use({ storageState: { cookies: [], origins: [] } })
+
   test('保護ページにアクセスすると /login にリダイレクトされる', async ({ page }) => {
     await page.goto('/inbox')
 
@@ -25,8 +27,6 @@ test.describe('未認証', () => {
 })
 
 test.describe('認証済み', () => {
-  test.use({ storageState: STORAGE_STATE_PATH })
-
   test('/login にアクセスすると /inbox にリダイレクトされる', async ({ page }) => {
     await page.goto('/login')
 

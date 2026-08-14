@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { E2E_MEMBER_USER, STORAGE_STATE_PATH } from './env'
+import { E2E_MEMBER_USER } from './env'
 import { createCredential, createNote, createServiceFixture, uniqueName } from './helpers'
-
-test.use({ storageState: STORAGE_STATE_PATH })
 
 test.describe('ノート管理', () => {
   test('ノートを作成し、メモとメタデータを編集できる', async ({ page }) => {
@@ -28,11 +26,9 @@ test.describe('ノート管理', () => {
     await page.getByRole('button', { name: '保存', exact: true }).click()
     await expect(page.getByText('E2E テストで書いたメモです。')).toBeVisible()
 
-    // 保存後の再フェッチでセクションが再マウントされ編集状態が失われるレースを避けるため、
-    // ページを読み込み直してから次の編集に進む
-    await page.reload()
-
     // メタデータ（カテゴリ）を編集
+    // NOTE: 直前の保存による再フェッチと並行して編集を開始するため、
+    // 保存でメタデータパネルが再マウントされない（編集状態が破棄されない）ことの検証も兼ねる
     await page
       .getByRole('heading', { name: 'メタデータ' })
       .locator('..')

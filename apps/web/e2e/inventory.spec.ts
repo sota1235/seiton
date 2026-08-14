@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { STORAGE_STATE_PATH } from './env'
 import { createCredential, createLocation, createServiceFixture, uniqueName } from './helpers'
-
-test.use({ storageState: STORAGE_STATE_PATH })
 
 test.describe('Inventory', () => {
   test('Location を手動追加できる', async ({ page, request }) => {

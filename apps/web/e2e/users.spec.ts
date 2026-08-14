@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { E2E_ADMIN_USER, E2E_MEMBER_USER, STORAGE_STATE_PATH } from './env'
-import { uniqueName } from './helpers'
-
-test.use({ storageState: STORAGE_STATE_PATH })
+import { E2E_ADMIN_USER, E2E_MEMBER_USER } from './env'
 
 test.describe('ユーザー管理', () => {
   test('ユーザー一覧に組織のユーザーが表示される', async ({ page }) => {
@@ -17,21 +14,28 @@ test.describe('ユーザー管理', () => {
     const memberRow = page.locator('tr').filter({ hasText: E2E_MEMBER_USER.email })
     await expect(memberRow).toBeVisible()
 
-    // member → admin
-    await memberRow.getByRole('button').click()
-    await page.getByRole('button', { name: 'ロールを変更する' }).click()
-    const dialog = page.locator('dialog[open]')
-    await expect(dialog.getByRole('heading', { name: 'ロールを変更' })).toBeVisible()
-    await dialog.locator('select').selectOption('admin')
-    await dialog.getByRole('button', { name: '変更する' }).click()
-    await expect(memberRow.getByText('管理者')).toBeVisible()
+    async function changeRole(role: 'admin' | 'member', expectedBadge: string) {
+      await memberRow.getByRole('button').click()
+      await page.getByRole('button', { name: 'ロールを変更する' }).click()
+      const dialog = page.locator('dialog[open]')
+      await expect(dialog.getByRole('heading', { name: 'ロールを変更' })).toBeVisible()
+      await dialog.locator('select').selectOption(role)
+      await dialog.getByRole('button', { name: '変更する' }).click()
+      await expect(memberRow.getByText(expectedBadge)).toBeVisible()
+    }
 
+    // 前回の試行が member → admin 昇格と復元の間で失敗していても自己回復できるよう、
+    // 現在のロールを読み取ってから反対のロールへトグルする
+    // （同一ロールを選ぶと「変更する」が disabled のままになるため）
+    const isMemberNow = await memberRow.getByText('メンバー').isVisible()
+    if (!isMemberNow) {
+      await changeRole('member', 'メンバー')
+    }
+
+    // member → admin
+    await changeRole('admin', '管理者')
     // admin → member に戻す（他テストへの影響を避けるため）
-    await memberRow.getByRole('button').click()
-    await page.getByRole('button', { name: 'ロールを変更する' }).click()
-    await page.locator('dialog[open] select').selectOption('member')
-    await page.locator('dialog[open]').getByRole('button', { name: '変更する' }).click()
-    await expect(memberRow.getByText('メンバー')).toBeVisible()
+    await changeRole('member', 'メンバー')
   })
 
   test('自分自身のロール変更メニューは表示されない', async ({ page }) => {

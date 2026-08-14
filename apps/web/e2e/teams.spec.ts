@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { E2E_MEMBER_USER, STORAGE_STATE_PATH } from './env'
+import { E2E_MEMBER_USER } from './env'
 import { createTeam, uniqueName } from './helpers'
-
-test.use({ storageState: STORAGE_STATE_PATH })
 
 test.describe('チーム管理', () => {
   test('チームを作成・編集・削除できる', async ({ page }) => {
