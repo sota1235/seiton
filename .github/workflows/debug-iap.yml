@@ -1,0 +1,71 @@
+# IAP 401調査用の一時ワークフロー（調査後に削除する）
+name: Debug IAP Auth
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  probe:
+    name: Probe IAP audiences
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA_EMAIL }}
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Probe IAP with audience candidates
+        run: |
+          set -u
+          PROJECT_NUMBER=119817945198
+          legacy=$(gcloud run services describe seiton-web-staging \
+            --region=asia-northeast1 --project="$GCP_PROJECT_ID" --format='value(status.url)')
+          det="https://seiton-web-staging-${PROJECT_NUMBER}.asia-northeast1.run.app"
+          resname="projects/${PROJECT_NUMBER}/iap_web/cloud_run-asia-northeast1/services/seiton-web-staging"
+          echo "legacy=$legacy"
+          echo "det=$det"
+
+          access_token=$(gcloud auth print-access-token)
+
+          mint() {
+            local aud=$1 now
+            now=$(date +%s)
+            curl -sSf -X POST \
+              -H "Authorization: Bearer $access_token" \
+              -H "Content-Type: application/json" \
+              "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GCP_DEPLOY_SA_EMAIL}:signJwt" \
+              --data "$(jq -n --arg sa "$GCP_DEPLOY_SA_EMAIL" --arg aud "$aud" \
+                --argjson iat "$now" --argjson exp "$((now + 600))" \
+                '{payload: ({iss: $sa, sub: $sa, aud: $aud, iat: $iat, exp: $exp} | tostring)}')" \
+              | jq -r '.signedJwt'
+          }
+
+          probe() {
+            local aud=$1 base=$2 tok status
+            tok=$(mint "$aud")
+            : > /tmp/b
+            status=$(curl -s -o /tmp/b -w '%{http_code}' --max-time 15 \
+              -H "Authorization: Bearer $tok" "${base}/api/health" || true)
+            echo "RESULT aud=[$aud] url=[$base] -> HTTP $status body=$(head -c 200 /tmp/b)"
+          }
+
+          probe "$legacy" "$legacy"
+          probe "$det" "$legacy"
+          probe "$legacy" "$det"
+          probe "$det" "$det"
+          probe "$resname" "$legacy"
+          probe "$resname" "$det"
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_DEPLOY_SA_EMAIL: ${{ vars.GCP_DEPLOY_SA_EMAIL }}
