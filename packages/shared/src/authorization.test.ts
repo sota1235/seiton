@@ -7,6 +7,7 @@ type PermissionEntry = { resource: Resource; action: Action }
 
 const ALL_PERMISSIONS: PermissionEntry[] = [
   { resource: 'integration', action: 'create' },
+  { resource: 'integration', action: 'update' },
   { resource: 'integration', action: 'delete' },
   { resource: 'integration', action: 'trigger_scan' },
   { resource: 'team', action: 'create' },
@@ -32,6 +33,7 @@ const ALL_PERMISSIONS: PermissionEntry[] = [
 
 const ADMIN_ONLY_PERMISSIONS: PermissionEntry[] = [
   { resource: 'integration', action: 'create' },
+  { resource: 'integration', action: 'update' },
   { resource: 'integration', action: 'delete' },
   { resource: 'integration', action: 'trigger_scan' },
   { resource: 'team', action: 'create' },
