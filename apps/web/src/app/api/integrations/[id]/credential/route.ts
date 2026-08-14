@@ -5,6 +5,7 @@ import { db, integrations } from '@seiton/db'
 import { storeCredential, deleteCredential } from '@seiton/credentials-db'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { isValidServiceAccountKeyJson } from '@seiton/shared'
+import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
@@ -73,6 +74,18 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     )
   }
 
+  let payload = bodyParsed.data
+  if (payload.type === 'github') {
+    const normalizedKey = normalizeGitHubAppPrivateKey(payload.privateKey)
+    if (!normalizedKey) {
+      return NextResponse.json(
+        { error: 'GitHub App の秘密鍵をパースできませんでした。GitHub App からダウンロードした .pem ファイルの内容をそのまま貼り付けてください。' },
+        { status: 400 },
+      )
+    }
+    payload = { ...payload, privateKey: normalizedKey }
+  }
+
   // Integration の所有確認と type 取得
   const integration = await db.query.integrations.findFirst({
     columns: { id: true, type: true },
@@ -86,7 +99,7 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     integrationId: id,
     organizationId,
     integrationType: integration.type,
-    payload: bodyParsed.data,
+    payload,
   })
 
   return NextResponse.json({ success: true })
