@@ -1,10 +1,16 @@
 import { createId } from '@paralleldrive/cuid2'
-import { sql } from 'drizzle-orm'
+import { inArray, isNotNull, sql } from 'drizzle-orm'
 import { db } from '../index'
 import { servicePresets } from '../schema/service-presets'
 import { credentialKeyTypePresets } from '../schema/credential-key-type-presets'
 import { locationTypePresets } from '../schema/location-type-presets'
+import { services } from '../schema/services'
+import { credentialKeyTypes } from '../schema/credential-key-types'
+import { locationTypes } from '../schema/location-types'
 import { PRESET_SERVICES } from './service-presets-catalog'
+import { computeMissingPresetTypes } from './distribute-types'
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 export async function seedServicePresets(): Promise<void> {
   console.log('[seed] Seeding service presets...')
@@ -87,7 +93,114 @@ export async function seedServicePresets(): Promise<void> {
           },
         })
     }
+
+    // 4. プリセット由来の組織サービスへ、後から追加されたタイプを配布する。
+    //    activatePreset のコピーは有効化時点のスナップショットであり、有効化済み
+    //    サービスの自己修復パス（syncMissingPresetTypes）は integrationType を持つ
+    //    サービスのスキャン時にしか通らないため、Slack 等はここで補充しないと
+    //    既存組織に新タイプが永久に配布されない（0018 step 2 と同じ規則の恒久版）
+    await distributeNewPresetTypes(tx)
   })
 
   console.log('[seed] Service presets seeded.')
+}
+
+async function distributeNewPresetTypes(tx: Tx): Promise<void> {
+  const orgServices = await tx
+    .select({ id: services.id, presetId: services.presetId })
+    .from(services)
+    .where(isNotNull(services.presetId))
+  if (orgServices.length === 0) return
+
+  const serviceIds = orgServices.map((s) => s.id)
+
+  // プリセットテーブルは全件でも数十行のため一括で読む
+  const presetKeyTypes = await tx
+    .select({
+      id: credentialKeyTypePresets.id,
+      servicePresetId: credentialKeyTypePresets.servicePresetId,
+      name: credentialKeyTypePresets.name,
+    })
+    .from(credentialKeyTypePresets)
+  const presetLocTypes = await tx
+    .select({
+      id: locationTypePresets.id,
+      servicePresetId: locationTypePresets.servicePresetId,
+      name: locationTypePresets.name,
+      key: locationTypePresets.key,
+    })
+    .from(locationTypePresets)
+  const existingKeyTypes = await tx
+    .select({
+      serviceId: credentialKeyTypes.serviceId,
+      presetId: credentialKeyTypes.presetId,
+      name: credentialKeyTypes.name,
+    })
+    .from(credentialKeyTypes)
+    .where(inArray(credentialKeyTypes.serviceId, serviceIds))
+  const existingLocTypes = await tx
+    .select({
+      serviceId: locationTypes.serviceId,
+      presetId: locationTypes.presetId,
+      name: locationTypes.name,
+    })
+    .from(locationTypes)
+    .where(inArray(locationTypes.serviceId, serviceIds))
+
+  const groupBy = <T,>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> => {
+    const map = new Map<string, T[]>()
+    for (const row of rows) {
+      const key = keyOf(row)
+      const list = map.get(key)
+      if (list) list.push(row)
+      else map.set(key, [row])
+    }
+    return map
+  }
+
+  const presetKeyTypesByPreset = groupBy(presetKeyTypes, (r) => r.servicePresetId)
+  const presetLocTypesByPreset = groupBy(presetLocTypes, (r) => r.servicePresetId)
+  const existingKeyTypesByService = groupBy(existingKeyTypes, (r) => r.serviceId)
+  const existingLocTypesByService = groupBy(existingLocTypes, (r) => r.serviceId)
+
+  const missingKeyTypeRows: (typeof credentialKeyTypes.$inferInsert)[] = []
+  const missingLocTypeRows: (typeof locationTypes.$inferInsert)[] = []
+  for (const svc of orgServices) {
+    const missingKeyTypes = computeMissingPresetTypes(
+      presetKeyTypesByPreset.get(svc.presetId!) ?? [],
+      existingKeyTypesByService.get(svc.id) ?? [],
+    )
+    for (const tp of missingKeyTypes) {
+      missingKeyTypeRows.push({ id: createId(), serviceId: svc.id, presetId: tp.id, name: tp.name })
+    }
+    const missingLocTypes = computeMissingPresetTypes(
+      presetLocTypesByPreset.get(svc.presetId!) ?? [],
+      existingLocTypesByService.get(svc.id) ?? [],
+    )
+    for (const tp of missingLocTypes) {
+      missingLocTypeRows.push({
+        id: createId(),
+        serviceId: svc.id,
+        presetId: tp.id,
+        name: tp.name,
+        key: tp.key,
+      })
+    }
+  }
+
+  if (missingKeyTypeRows.length > 0) {
+    // 同名カスタムタイプとの同時作成競合のみ冪等にスキップ
+    await tx
+      .insert(credentialKeyTypes)
+      .values(missingKeyTypeRows)
+      .onConflictDoNothing({ target: [credentialKeyTypes.serviceId, credentialKeyTypes.name] })
+    console.log(`[seed] Distributed ${missingKeyTypeRows.length} key type(s) to activated services.`)
+  }
+  if (missingLocTypeRows.length > 0) {
+    await tx
+      .insert(locationTypes)
+      .values(missingLocTypeRows)
+      .onConflictDoNothing({ target: [locationTypes.serviceId, locationTypes.name] })
+    console.log(`[seed] Distributed ${missingLocTypeRows.length} location type(s) to activated services.`)
+  }
 }
