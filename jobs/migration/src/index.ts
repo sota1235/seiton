@@ -14,14 +14,13 @@ async function main() {
 
   // プリセット（シード）は冪等なのでデプロイごとに実行する。
   // staging / 本番はシード単体の実行手段を持たないため、ここが唯一の反映経路
-  console.log('Running @seiton/db seeds...')
+  // （開始・完了ログは runSeeds 自身が [seed] プレフィックスで出す）
   await runSeeds()
-  console.log('@seiton/db seeds complete.')
 
   process.exit(0)
 }
 
 main().catch((err) => {
-  console.error('Migration failed:', err)
+  console.error('Migration job failed:', err)
   process.exit(1)
 })
