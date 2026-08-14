@@ -7,6 +7,8 @@ export type DeleteLocationDialogProps = {
   open: boolean
   identifier: string
   isDeleting: boolean
+  /** 削除に失敗した場合のメッセージ。指定するとダイアログ内に表示する */
+  error?: string | null
   onConfirm: () => void
   onCancel: () => void
 }
@@ -15,6 +17,7 @@ export function DeleteLocationDialog({
   open,
   identifier,
   isDeleting,
+  error,
   onConfirm,
   onCancel,
 }: DeleteLocationDialogProps) {
@@ -54,6 +57,11 @@ export function DeleteLocationDialog({
         <p className="text-sm text-gray-500 mb-6">
           この操作により、Credential との紐付けが解除されます。この操作は元に戻せません。
         </p>
+        {error && (
+          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2 mb-4">
+            {error}
+          </div>
+        )}
         <div className="flex items-center gap-2 justify-end">
           <button
             type="button"

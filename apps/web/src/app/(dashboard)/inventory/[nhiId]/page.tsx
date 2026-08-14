@@ -42,6 +42,7 @@ export default function InventoryDetailPage() {
   const [editSubmitting, setEditSubmitting] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
@@ -117,14 +118,24 @@ export default function InventoryDetailPage() {
 
   async function handleDelete() {
     setIsDeleting(true)
+    setDeleteError(null)
     try {
       const res = await fetch(`/api/inventory/locations/${nhiId}`, { method: 'DELETE' })
-      if (res.ok) {
-        router.push('/inventory')
+      if (!res.ok) {
+        // 失敗を握りつぶすとダイアログだけ閉じ、削除できたと誤解される。
+        // 理由（スキャナ由来・権限不足等）は API のメッセージをそのまま添える
+        const data = await res.json().catch(() => ({}))
+        const reason = typeof data.error === 'string' ? data.error : null
+        setDeleteError(reason ? `削除に失敗しました: ${reason}` : '削除に失敗しました。時間をおいて再度お試しください。')
+        return
       }
+      setShowDeleteDialog(false)
+      router.push('/inventory')
+    } catch (err) {
+      console.error(err)
+      setDeleteError('削除に失敗しました。通信環境を確認して再度お試しください。')
     } finally {
       setIsDeleting(false)
-      setShowDeleteDialog(false)
     }
   }
 
@@ -193,7 +204,10 @@ export default function InventoryDetailPage() {
         isLinked={data.credential !== null}
         isManual={data.location.isManual}
         onEdit={() => setShowEditForm(!showEditForm)}
-        onDelete={() => setShowDeleteDialog(true)}
+        onDelete={() => {
+          setDeleteError(null)
+          setShowDeleteDialog(true)
+        }}
       />
 
       <div className="space-y-6">
@@ -282,8 +296,12 @@ export default function InventoryDetailPage() {
         open={showDeleteDialog}
         identifier={data.location.identifier}
         isDeleting={isDeleting}
+        error={deleteError}
         onConfirm={handleDelete}
-        onCancel={() => setShowDeleteDialog(false)}
+        onCancel={() => {
+          setShowDeleteDialog(false)
+          setDeleteError(null)
+        }}
       />
 
       <AddAdminDialog

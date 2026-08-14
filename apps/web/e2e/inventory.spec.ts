@@ -85,6 +85,28 @@ test.describe('Inventory', () => {
     await expect(page).toHaveURL(/\/inventory$/)
   })
 
+  test('Location の削除に失敗した場合はエラーを表示しダイアログを閉じない', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+
+    // 失敗を握りつぶすと、ダイアログだけ閉じてユーザーは削除できたと誤解する
+    await page.route(`**/api/inventory/locations/${location.id}`, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Internal Server Error' }),
+      }),
+    )
+
+    await page.goto(`/inventory/${location.id}`)
+    await page.getByRole('button', { name: '削除', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '削除する' }).click()
+
+    await expect(dialog.getByText('削除に失敗しました', { exact: false })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/inventory/${location.id}$`))
+  })
+
   test('削除済みの Location の詳細ページは「見つかりません」になる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const location = await createLocation(request, fixture, uniqueName('loc'))
