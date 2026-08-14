@@ -613,7 +613,28 @@ export async function deleteManualLocation(params: DeleteManualLocationParams) {
       .set({ deletedAt: now, updatedAt: now })
       .where(eq(identityLocations.id, params.locationId))
 
+    // 解除する紐付けを先に読み、unlinkLocationFromCredential と同じ粒度で
+    // 監査ログに残す（残さないと Credential 側の変更履歴から解除が消える）
+    const links = await tx.query.nhiLinks.findMany({
+      where: eq(nhiLinks.locationId, params.locationId),
+    })
+
     await tx.delete(nhiLinks).where(eq(nhiLinks.locationId, params.locationId))
+
+    for (const link of links) {
+      await createAuditLog({
+        organizationId: params.organizationId,
+        actorType: params.actorType,
+        actorId: params.actorId,
+        action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+        resourceType: RESOURCE_TYPES.NHI_LINK,
+        resourceId: link.id,
+        before: {
+          credentialId: link.credentialId,
+          locationId: params.locationId,
+        },
+      }, tx)
+    }
 
     await createAuditLog({
       organizationId: params.organizationId,

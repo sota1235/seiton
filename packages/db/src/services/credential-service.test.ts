@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   findFirstLocations: vi.fn(),
   findFirstIntegrations: vi.fn(),
   findFirstNhiLinks: vi.fn(),
+  findManyNhiLinks: vi.fn(),
   insertValues: vi.fn(),
   insert: vi.fn(),
   updateSet: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock('../index', () => ({
       identityCredentials: { findFirst: mocks.findFirst },
       identityLocations: { findFirst: mocks.findFirstLocations },
       integrations: { findFirst: mocks.findFirstIntegrations },
-      nhiLinks: { findFirst: mocks.findFirstNhiLinks },
+      nhiLinks: { findFirst: mocks.findFirstNhiLinks, findMany: mocks.findManyNhiLinks },
     },
     insert: mocks.insert,
     update: mocks.update,
@@ -881,8 +882,9 @@ describe('deleteManualLocation', () => {
     mocks.update.mockReturnValue({ set: mocks.updateSet })
     mocks.deleteWhere.mockResolvedValue(undefined)
     mocks.deleteFn.mockReturnValue({ where: mocks.deleteWhere })
+    mocks.findManyNhiLinks.mockResolvedValue([])
     mocks.transaction.mockImplementation(async (fn: Function) => {
-      const tx = { update: mocks.update, delete: mocks.deleteFn }
+      const tx = { update: mocks.update, delete: mocks.deleteFn, query: { nhiLinks: { findMany: mocks.findManyNhiLinks } } }
       return fn(tx)
     })
   })
@@ -908,6 +910,40 @@ describe('deleteManualLocation', () => {
         resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
         resourceId: 'loc-1',
         before: { identifier: 'test-key', serviceId: 'lsvc-1', typeId: 'ltype-1' },
+      }),
+      expect.anything(),
+    )
+  })
+
+  it('解除した紐付けごとに nhi_link.delete の audit log を記録する', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
+    mocks.findManyNhiLinks.mockResolvedValue([
+      { id: 'link-1', credentialId: 'cred-1', locationId: 'loc-1' },
+      { id: 'link-2', credentialId: 'cred-2', locationId: 'loc-1' },
+    ])
+
+    await deleteManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    // 記録がないと Credential 側の変更履歴から解除の事実が消える
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+        resourceType: RESOURCE_TYPES.NHI_LINK,
+        resourceId: 'link-1',
+        before: { credentialId: 'cred-1', locationId: 'loc-1' },
+      }),
+      expect.anything(),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+        resourceId: 'link-2',
+        before: { credentialId: 'cred-2', locationId: 'loc-1' },
       }),
       expect.anything(),
     )
