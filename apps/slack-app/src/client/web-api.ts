@@ -74,30 +74,39 @@ export type SendDmRequest = {
 const IAP_JWT_LIFETIME_SECONDS = 3600
 // 期限切れ間際のトークン使用を避けるため、期限の5分前に再取得する
 const IAP_JWT_REFRESH_MARGIN_MS = 5 * 60 * 1000
+// パスごとのトークンキャッシュの上限（超えたら全クリアする素朴な運用）
+const IAP_JWT_CACHE_MAX_ENTRIES = 1000
 
 export class WebApiClient {
   private auth = new GoogleAuth()
-  private cachedIapJwt: { token: string; expiresAtMs: number } | null = null
+  private iapJwtCache = new Map<string, { token: string; expiresAtMs: number }>()
 
   constructor(
     private baseUrl: string,
     private token: string,
-    /** 設定時、IAP を通過するための self-signed JWT をリクエストに付与する */
+    /**
+     * 設定時、IAP を通過するための self-signed JWT をリクエストに付与する。
+     * audience はリクエストの完全な URL（baseUrl + path）から構築するため、
+     * この値は IAP 認証の有効化フラグとして機能する（baseUrl と同じ値を設定する運用）
+     */
     private idTokenAudience?: string,
   ) {}
 
   /**
    * IAP 通過用のトークンを取得する。
    * Google 管理 OAuth クライアントの IAP は OIDC ID Token によるプログラマティック認証を
-   * 受け付けないため（sota1235_terraform#52 参照）、SA の self-signed JWT
-   * （audience=web の URL）を iamcredentials signJwt API で署名して使う。
+   * 受け付けないため（sota1235_terraform#52 参照）、SA の self-signed JWT を
+   * iamcredentials signJwt API で署名して使う。
+   * NOTE: IAP は aud にリクエストの完全な URL（スキーム+ホスト+パス）との完全一致を
+   * 要求する（前方一致は不可。実測で確認済み）ため、パスごとにトークンを発行・キャッシュする。
    * 自己署名には SA 自身への roles/iam.serviceAccountTokenCreator が必要（terraform で付与済み）。
    * Authorization ヘッダは INTERNAL_API_SECRET が使用しているため、
    * IAP が同様に受け付ける Proxy-Authorization ヘッダに載せる
    */
   private async fetchIapToken(audience: string): Promise<string> {
-    if (this.cachedIapJwt && Date.now() < this.cachedIapJwt.expiresAtMs - IAP_JWT_REFRESH_MARGIN_MS) {
-      return this.cachedIapJwt.token
+    const cached = this.iapJwtCache.get(audience)
+    if (cached && Date.now() < cached.expiresAtMs - IAP_JWT_REFRESH_MARGIN_MS) {
+      return cached.token
     }
 
     const client = await this.auth.getClient()
@@ -120,16 +129,19 @@ export class WebApiClient {
       data: { payload },
     })
 
-    this.cachedIapJwt = {
+    if (this.iapJwtCache.size >= IAP_JWT_CACHE_MAX_ENTRIES) {
+      this.iapJwtCache.clear()
+    }
+    this.iapJwtCache.set(audience, {
       token: res.data.signedJwt,
       expiresAtMs: (iat + IAP_JWT_LIFETIME_SECONDS) * 1000,
-    }
-    return this.cachedIapJwt.token
+    })
+    return res.data.signedJwt
   }
 
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const iapHeaders: Record<string, string> = this.idTokenAudience
-      ? { 'proxy-authorization': `Bearer ${await this.fetchIapToken(this.idTokenAudience)}` }
+      ? { 'proxy-authorization': `Bearer ${await this.fetchIapToken(`${this.baseUrl}${path}`)}` }
       : {}
 
     const res = await fetch(`${this.baseUrl}${path}`, {
