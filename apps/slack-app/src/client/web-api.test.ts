@@ -87,7 +87,8 @@ describe('WebApiClient', () => {
       )
       const signJwtArg = mockSignJwtRequest.mock.calls[0]?.[0] as { data: { payload: string } }
       const payload = JSON.parse(signJwtArg.data.payload) as Record<string, unknown>
-      expect(payload['aud']).toBe('https://web.example.run.app')
+      // IAP は aud にリクエストの完全な URL（パス込み）との完全一致を要求する
+      expect(payload['aud']).toBe('http://localhost:3000/api/internal/locations/loc-1')
       expect(payload['iss']).toBe('sa@example.iam.gserviceaccount.com')
       expect(mockFetch).toHaveBeenCalledWith(
         'http://localhost:3000/api/internal/locations/loc-1',
@@ -101,13 +102,29 @@ describe('WebApiClient', () => {
       )
     })
 
-    it('有効期限内のトークンはキャッシュを再利用し署名し直さない', async () => {
+    it('同じパスへのリクエストは有効期限内ならキャッシュを再利用し署名し直さない', async () => {
+      const iapClient = setupIapMocks()
+
+      await iapClient.getLocation('loc-1', 'org-1')
+      await iapClient.getLocation('loc-1', 'org-1')
+
+      expect(mockSignJwtRequest).toHaveBeenCalledTimes(1)
+    })
+
+    it('異なるパスへのリクエストはパスごとにトークンを発行する', async () => {
       const iapClient = setupIapMocks()
 
       await iapClient.getLocation('loc-1', 'org-1')
       await iapClient.getLocation('loc-2', 'org-1')
 
-      expect(mockSignJwtRequest).toHaveBeenCalledTimes(1)
+      expect(mockSignJwtRequest).toHaveBeenCalledTimes(2)
+      const auds = mockSignJwtRequest.mock.calls.map(
+        (call) => (JSON.parse((call[0] as { data: { payload: string } }).data.payload) as Record<string, unknown>)['aud'],
+      )
+      expect(auds).toEqual([
+        'http://localhost:3000/api/internal/locations/loc-1',
+        'http://localhost:3000/api/internal/locations/loc-2',
+      ])
     })
 
     it('audience 未指定時は Proxy-Authorization ヘッダを付与しない', async () => {
