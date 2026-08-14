@@ -85,6 +85,22 @@ test.describe('Inventory', () => {
     await expect(page).toHaveURL(/\/inventory$/)
   })
 
+  test('削除済みの Location の詳細ページは「見つかりません」になる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+
+    const deleteRes = await request.delete(`/api/inventory/locations/${location.id}`)
+    expect(deleteRes.status()).toBe(200)
+
+    // soft-delete 済みの行を詳細 API が返すと、削除した Location を再度
+    // 編集・削除できてしまう
+    const detailRes = await request.get(`/api/inventory/${location.id}`)
+    expect(detailRes.status()).toBe(404)
+
+    await page.goto(`/inventory/${location.id}`)
+    await expect(page.getByText('データが見つかりませんでした。')).toBeVisible()
+  })
+
   test('Credential の情報を編集できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)
