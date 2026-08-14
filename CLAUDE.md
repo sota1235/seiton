@@ -194,6 +194,21 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
   - 同一モジュール内の関数呼び出しを `vi.spyOn` でインターセプトすることはできない（ESM の制約）
   - クラスのモックは arrow function ではなく通常の function コンストラクタを使うこと
 
+### E2E テスト（apps/web）
+
+- フレームワーク: **Playwright**（設定: `apps/web/playwright.config.ts`、テスト: `apps/web/e2e/*.spec.ts`）
+- 認証は Google OAuth のみのため、E2E では OAuth フローを通さず、`next-auth/jwt` の `encode` でセッション Cookie を直接発行して Playwright の storageState に注入する（`apps/web/e2e/global-setup.ts`）。テスト用の組織・ユーザーも global-setup が DB に upsert する
+- 実行にはローカル PostgreSQL（マイグレーション適用済み）が必要。web サーバー（`next dev`）は Playwright が自動起動する:
+  ```bash
+  docker compose up -d
+  pnpm db:migrate
+  pnpm db:seed
+  pnpm test:e2e        # ルートから実行（apps/web 内では pnpm test:e2e / test:e2e:ui）
+  ```
+- 接続先等は環境変数で上書き可能: `E2E_DATABASE_URL` / `E2E_PORT` / `E2E_AUTH_SECRET` / `E2E_CHROMIUM_PATH`（Playwright 管理外の Chromium バイナリを使う場合）
+- CI では `.github/workflows/ci.yml` の `E2E Test` ジョブ（Postgres サービスコンテナ使用）で実行される
+- E2E は `pnpm test`（単体テスト）には含まれない
+
 ## ドキュメント
 
 | ファイル | 内容 |

@@ -1,0 +1,34 @@
+import path from 'node:path'
+
+/**
+ * E2E テストの共有設定。
+ * playwright.config.ts（web サーバー起動）と global-setup.ts（DB シード・セッション発行）の
+ * 双方から参照し、値の不一致を防ぐ。
+ */
+
+export const E2E_PORT = Number(process.env['E2E_PORT'] ?? 3100)
+export const E2E_BASE_URL = `http://localhost:${E2E_PORT}`
+
+export const E2E_DATABASE_URL =
+  process.env['E2E_DATABASE_URL'] ?? 'postgresql://postgres:postgres@127.0.0.1:5432/seiton_dev'
+
+// E2E 専用のダミーシークレット。実環境の値とは無関係（Auth.js は 32 文字以上を要求する）
+export const E2E_AUTH_SECRET =
+  process.env['E2E_AUTH_SECRET'] ?? 'e2e-only-auth-secret-0000000000000000'
+
+// 認証済みブラウザ状態（セッション Cookie）の保存先。global-setup が生成する
+export const STORAGE_STATE_PATH = path.join(__dirname, '.auth', 'admin.json')
+
+// global-setup が DB に upsert するテスト用の組織・ユーザー（id は varchar(36) 以内の固定値）
+export const E2E_ORG = {
+  id: 'e2e-org-0000-0000-0000-000000000001',
+  name: 'E2E Test Organization',
+  domain: 'e2e.example.com',
+} as const
+
+export const E2E_ADMIN_USER = {
+  id: 'e2e-user-0000-0000-0000-00000000001',
+  email: 'e2e-admin@e2e.example.com',
+  name: 'E2E Admin',
+  role: 'admin',
+} as const

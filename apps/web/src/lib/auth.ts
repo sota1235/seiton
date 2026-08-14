@@ -1,6 +1,7 @@
 import NextAuth from 'next-auth'
 import Google from 'next-auth/providers/google'
 import { eq } from 'drizzle-orm'
+import type { UserRole } from '@seiton/shared'
 import { db, users } from '@seiton/db'
 import { handleSignIn, type GoogleProfileFields } from './sign-in-callback'
 
@@ -32,7 +33,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (dbUser) {
           token.userId = dbUser.id
           token.organizationId = dbUser.organizationId
-          token.role = dbUser.role
+          token.role = dbUser.role as UserRole
         }
       }
       return token
