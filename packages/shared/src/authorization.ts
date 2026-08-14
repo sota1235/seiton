@@ -18,6 +18,7 @@ type PermissionKey = `${Resource}:${Action}`
 const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
   admin: new Set<PermissionKey>([
     'integration:create',
+    'integration:update',
     'integration:delete',
     'integration:trigger_scan',
     'team:create',

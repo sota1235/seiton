@@ -107,6 +107,17 @@ export type {
   DeleteNoteTemplateParams,
 } from './services/note-template-service'
 export {
+  renameIntegration,
+  recordIntegrationCredentialUpdate,
+  recordIntegrationCredentialDeletion,
+  IntegrationServiceError,
+} from './services/integration-service'
+export type {
+  RenameIntegrationParams,
+  RecordIntegrationCredentialUpdateParams,
+  RecordIntegrationCredentialDeletionParams,
+} from './services/integration-service'
+export {
   getServicePresets,
   getActiveServices,
   activatePreset,

@@ -25,12 +25,16 @@ export function CredentialDialog({
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 開くたびにフォームを再マウントし、前回入力した秘密情報をメモリ上に残さない
+  const [formKey, setFormKey] = useState(0)
 
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
     if (open) {
       if (!dialog.open) dialog.showModal()
+      setError(null)
+      setFormKey((k) => k + 1)
     } else {
       if (dialog.open) dialog.close()
     }
@@ -99,9 +103,15 @@ export function CredentialDialog({
         </button>
       </div>
 
-      <div className="p-5">
+      <div className="p-5 space-y-4">
+        {hasExistingCredential && (
+          <p className="text-xs text-amber-600">
+            保存済みの認証情報は表示できません。入力した内容で全項目が上書きされます。
+          </p>
+        )}
         {integrationType === 'gcp' && (
           <GCPCredentialForm
+            key={formKey}
             onSubmit={handleSubmit}
             isSaving={isSaving}
             error={error}
@@ -109,6 +119,7 @@ export function CredentialDialog({
         )}
         {integrationType === 'github' && (
           <GitHubCredentialForm
+            key={formKey}
             onSubmit={handleSubmit}
             isSaving={isSaving}
             error={error}

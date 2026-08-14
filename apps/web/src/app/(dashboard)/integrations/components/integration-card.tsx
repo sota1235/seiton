@@ -8,6 +8,7 @@ import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
 import type { GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
 import { CredentialDialog } from './credential-dialog'
+import { RenameIntegrationDialog } from './rename-integration-dialog'
 
 type Integration = InferSelectModel<typeof integrations>
 
@@ -28,6 +29,7 @@ export function IntegrationCard({
   const [isScanning, setIsScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
+  const [showRenameDialog, setShowRenameDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
 
   const canScan = can('integration', 'trigger_scan')
@@ -70,6 +72,15 @@ export function IntegrationCard({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {canUpdate && (
+            <button
+              onClick={() => setShowRenameDialog(true)}
+              disabled={isDeleting}
+              className="px-3 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            >
+              名称を変更
+            </button>
+          )}
           {canUpdate && (
             <button
               onClick={() => setShowCredentialDialog(true)}
@@ -152,6 +163,14 @@ export function IntegrationCard({
       {scanError && (
         <p className="text-xs text-red-600">{scanError}</p>
       )}
+
+      <RenameIntegrationDialog
+        open={showRenameDialog}
+        onClose={() => setShowRenameDialog(false)}
+        integrationId={integration.id}
+        currentDisplayName={integration.displayName}
+        onRenamed={() => router.refresh()}
+      />
 
       <CredentialDialog
         open={showCredentialDialog}

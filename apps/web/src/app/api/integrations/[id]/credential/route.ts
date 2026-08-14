@@ -1,37 +1,33 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, integrations } from '@seiton/db'
-import { storeCredential, deleteCredential } from '@seiton/credentials-db'
+import {
+  db,
+  integrations,
+  recordIntegrationCredentialUpdate,
+  recordIntegrationCredentialDeletion,
+} from '@seiton/db'
+import {
+  storeCredential,
+  deleteCredential,
+  extractPublicIntegrationConfig,
+} from '@seiton/credentials-db'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { isValidServiceAccountKeyJson } from '@seiton/shared'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
+import { credentialSchema } from '@/lib/integration-schemas'
 
 const paramsSchema = z.object({ id: idSchema })
 
-const gcpCredentialSchema = z.object({
-  type: z.literal('gcp'),
-  serviceAccountKeyJson: z.string().min(1),
-  organizationId: z.string().nullable(),
-  projectId: z.string().nullable(),
-})
-
-const githubCredentialSchema = z.object({
-  type: z.literal('github'),
-  appId: z.string().min(1),
-  privateKey: z.string().min(1),
-  installationId: z.number().int().positive(),
-  method: z.enum(['private_key', 'kms']),
-})
-
-const credentialSchema = z.discriminatedUnion('type', [
-  gcpCredentialSchema,
-  githubCredentialSchema,
-])
-
-/** GET: credential 存在チェック（復号値は返さない） */
+/**
+ * GET: credential の「設定済みかどうか」だけを返す。
+ *
+ * 保存済みの認証情報を読み出す API は意図的に存在しない。復号値を参照できるのは
+ * スキャン実行時の scanner job のみで、Web の如何なるルートからも返さない。
+ * 上書き時もフォームには既存値を出さず、常に全項目を入力し直させる。
+ */
 export const GET = withAuth(async (_req, ctx, authCtx) => {
   const { organizationId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
@@ -51,12 +47,12 @@ export const GET = withAuth(async (_req, ctx, authCtx) => {
   return NextResponse.json({ hasCredential: exists })
 })
 
-/** PUT: credential 更新（全置換） */
+/** PUT: credential 更新（全置換）。既存の認証情報は上書きされる */
 export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'update')
   if (forbidden) return forbidden
 
-  const { organizationId } = authCtx
+  const { organizationId, userId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   const { id } = parsed.data
@@ -82,6 +78,13 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
+  if (bodyParsed.data.type !== integration.type) {
+    return NextResponse.json(
+      { error: 'インテグレーションの種別と認証情報の種別が一致しません' },
+      { status: 400 },
+    )
+  }
+
   await storeCredential({
     integrationId: id,
     organizationId,
@@ -89,6 +92,16 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     payload: bodyParsed.data,
   })
 
+  // 表示用（非秘密）情報を新しい認証情報の内容へ更新し、監査ログを残す
+  await recordIntegrationCredentialUpdate({
+    integrationId: id,
+    organizationId,
+    publicConfig: extractPublicIntegrationConfig(bodyParsed.data),
+    actorType: 'user',
+    actorId: userId,
+  })
+
+  // 保存した値は返さない
   return NextResponse.json({ success: true })
 })
 
@@ -97,7 +110,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'update')
   if (forbidden) return forbidden
 
-  const { organizationId } = authCtx
+  const { organizationId, userId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   const { id } = parsed.data
@@ -112,6 +125,13 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   }
 
   await deleteCredential(id, organizationId)
+
+  await recordIntegrationCredentialDeletion({
+    integrationId: id,
+    organizationId,
+    actorType: 'user',
+    actorId: userId,
+  })
 
   return new NextResponse(null, { status: 204 })
 })

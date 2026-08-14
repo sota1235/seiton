@@ -1,0 +1,64 @@
+import type { CredentialPayload } from './types'
+
+/**
+ * Credential のうち「秘密ではない」ためインテグレーションの表示用 config
+ * （integrations.config）に保存してよいキーの許可リスト。
+ *
+ * ここに列挙されたキー以外は extractPublicIntegrationConfig の戻り値に含まれない。
+ * 秘密情報（privateKey / serviceAccountKeyJson 等）は如何なる経路でも
+ * integrations.config に載せてはならない — config は一覧 API・画面から参照できるため。
+ */
+export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
+  'appId',
+  'installationId',
+  'clientEmail',
+  'clientId',
+  'projectId',
+  'gcpOrganizationId',
+] as const
+
+export type PublicIntegrationConfigKey = (typeof PUBLIC_INTEGRATION_CONFIG_KEYS)[number]
+
+export type PublicIntegrationConfig = Partial<Record<PublicIntegrationConfigKey, unknown>>
+
+/** 許可リストにあるキーだけを残す。想定外のキーが混入しても構造的に落ちる */
+function pickPublicKeys(source: Record<string, unknown>): PublicIntegrationConfig {
+  const result: PublicIntegrationConfig = {}
+  for (const key of PUBLIC_INTEGRATION_CONFIG_KEYS) {
+    if (key in source) {
+      result[key] = source[key]
+    }
+  }
+  return result
+}
+
+/**
+ * Credential から非秘密の表示用情報のみを抽出する。
+ * 作成時（POST /api/integrations）と上書き時（PUT .../credential）で共通利用し、
+ * 認証情報を差し替えたときにカードの表示（SA メールアドレス等）が古いままにならないようにする。
+ */
+export function extractPublicIntegrationConfig(
+  credential: CredentialPayload,
+): PublicIntegrationConfig {
+  switch (credential.type) {
+    case 'gcp': {
+      let saKey: Record<string, unknown> = {}
+      try {
+        saKey = JSON.parse(credential.serviceAccountKeyJson) as Record<string, unknown>
+      } catch {
+        // JSON として壊れている場合はフォームの入力値のみを使う
+      }
+      return pickPublicKeys({
+        clientEmail: saKey['client_email'] ?? null,
+        clientId: saKey['client_id'] ?? null,
+        projectId: credential.projectId ?? saKey['project_id'] ?? null,
+        gcpOrganizationId: credential.organizationId ?? null,
+      })
+    }
+    case 'github':
+      return pickPublicKeys({
+        appId: credential.appId,
+        installationId: credential.installationId,
+      })
+  }
+}

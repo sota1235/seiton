@@ -10,13 +10,66 @@ import {
   scanLogs,
   locationAdmins,
   credentialAdmins,
+  renameIntegration,
+  IntegrationServiceError,
 } from '@seiton/db'
 import { deleteCredential } from '@seiton/credentials-db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
+import { integrationDisplayNameSchema } from '@/lib/integration-schemas'
 
 const paramsSchema = z.object({ id: idSchema })
+
+/**
+ * 表示名の変更のみを受け付ける。
+ * strict にすることで credential などの想定外フィールドを取りこぼさず 400 にする
+ * （認証情報の更新は PUT /api/integrations/[id]/credential のみ）
+ */
+const patchBodySchema = z
+  .object({ displayName: integrationDisplayNameSchema })
+  .strict()
+
+/** PATCH: 表示名の変更 */
+export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
+  const forbidden = requirePermission(authCtx, 'integration', 'update')
+  if (forbidden) return forbidden
+
+  const { organizationId, userId } = authCtx
+  const parsed = paramsSchema.safeParse(await ctx.params)
+  if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
+
+  const bodyParsed = patchBodySchema.safeParse(await req.json())
+  if (!bodyParsed.success) {
+    return NextResponse.json({ error: '表示名は 1〜200 文字で入力してください' }, { status: 400 })
+  }
+
+  try {
+    const updated = await renameIntegration({
+      integrationId: parsed.data.id,
+      organizationId,
+      displayName: bodyParsed.data.displayName,
+      actorType: 'user',
+      actorId: userId,
+    })
+
+    // credential は別 DB にあり、この行には含まれない
+    return NextResponse.json({
+      integration: {
+        id: updated.id,
+        displayName: updated.displayName,
+        type: updated.type,
+        status: updated.status,
+        updatedAt: updated.updatedAt,
+      },
+    })
+  } catch (err) {
+    if (err instanceof IntegrationServiceError && err.code === 'NOT_FOUND') {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
+    throw err
+  }
+})
 
 export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'delete')

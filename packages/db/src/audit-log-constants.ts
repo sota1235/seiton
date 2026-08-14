@@ -8,6 +8,7 @@ export const RESOURCE_TYPES = {
   SERVICE: 'service',
   NOTE: 'note',
   NOTE_TEMPLATE: 'note_template',
+  INTEGRATION: 'integration',
 } as const
 
 export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
@@ -57,6 +58,11 @@ export const AUDIT_ACTIONS = {
   NOTE_TEMPLATE_CREATE: 'note_template.create',
   NOTE_TEMPLATE_UPDATE: 'note_template.update',
   NOTE_TEMPLATE_DELETE: 'note_template.delete',
+  // インテグレーション操作。
+  // NOTE: credential の値は監査ログにも一切残さない（有無・種別のみ記録する）
+  INTEGRATION_RENAME: 'integration.rename',
+  INTEGRATION_CREDENTIAL_UPDATE: 'integration.credential_update',
+  INTEGRATION_CREDENTIAL_DELETE: 'integration.credential_delete',
 } as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]
