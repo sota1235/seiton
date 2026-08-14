@@ -13,16 +13,25 @@ export type LocationEditFormData = {
   note: string
 }
 
+/** 成功時は null、失敗時は表示するエラーメッセージを返す */
+export type LocationEditSubmitResult = string | null
+
 export type LocationEditFormProps = {
   initialData: LocationEditFormData
-  /** 成功時に true を返す。false の場合は入力を保持してエラーを表示する */
-  onSubmit: (data: LocationEditFormData) => Promise<boolean>
+  /** 選択肢の読み込み前に表示する現在のサービス名 */
+  initialServiceName: string
+  /** 選択肢の読み込み前に表示する現在のタイプ名 */
+  initialTypeName: string
+  /** 失敗時は入力を保持したまま、返されたメッセージを表示する */
+  onSubmit: (data: LocationEditFormData) => Promise<LocationEditSubmitResult>
   onCancel: () => void
   isSubmitting: boolean
 }
 
 export function LocationEditForm({
   initialData,
+  initialServiceName,
+  initialTypeName,
   onSubmit,
   onCancel,
   isSubmitting,
@@ -32,14 +41,22 @@ export function LocationEditForm({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const { services, reload: reloadOptions } = useLocationOptions(true)
 
+  // 選択肢の取得が終わるまで（あるいはサービスが無効化されている場合）、現在の
+  // サービス / タイプに対応する option が無いと select の選択が外れて見え、
+  // required 属性により保存自体ができなくなる。現在値を選択肢として補う
+  const serviceOptions = services.some((s) => s.id === form.serviceId)
+    ? services
+    : [
+        { id: initialData.serviceId, name: initialServiceName, types: [{ id: initialData.typeId, name: initialTypeName }] },
+        ...services,
+      ]
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setSubmitError(null)
-    const ok = await onSubmit(form)
-    if (!ok) {
-      // 失敗時は入力を保持したままエラーを表示する
-      setSubmitError('保存に失敗しました。同じサービス・識別子の Location が既に登録されていないか確認してください。')
-    }
+    const error = await onSubmit(form)
+    // 失敗時は入力を保持したまま、原因（重複・権限・スキャナ由来等）を表示する
+    if (error) setSubmitError(error)
   }
 
   return (
@@ -69,7 +86,7 @@ export function LocationEditForm({
       </div>
 
       <ServiceTypeSelect
-        services={services}
+        services={serviceOptions}
         serviceId={form.serviceId}
         typeId={form.typeId}
         onChange={(serviceId, typeId) => setForm((f) => ({ ...f, serviceId, typeId }))}

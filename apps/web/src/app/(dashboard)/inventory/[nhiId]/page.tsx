@@ -16,7 +16,7 @@ import { AddAdminDialog } from '../components/add-admin-dialog'
 import type { Admin } from '../components/admin-list-section'
 import type { OrganizationUser } from '../components/add-admin-dialog'
 import type { LocationInfo } from './components/location-info-section'
-import type { LocationEditFormData } from './components/location-edit-form'
+import type { LocationEditFormData, LocationEditSubmitResult } from './components/location-edit-form'
 import type { CredentialInfo } from './components/credential-info-section'
 import type { RelatedLocation } from './components/related-locations-section'
 import type { AuditLogEntry } from '../components/audit-history-section'
@@ -90,7 +90,7 @@ export default function InventoryDetailPage() {
     fetchUsers()
   }, [fetchDetail, fetchUsers])
 
-  async function handleEditSubmit(formData: LocationEditFormData): Promise<boolean> {
+  async function handleEditSubmit(formData: LocationEditFormData): Promise<LocationEditSubmitResult> {
     setEditSubmitting(true)
     try {
       const res = await fetch(`/api/inventory/locations/${nhiId}`, {
@@ -103,14 +103,20 @@ export default function InventoryDetailPage() {
           note: formData.note ? formData.note : null,
         }),
       })
-      if (!res.ok) return false
+      if (!res.ok) {
+        // 原因（重複・権限不足・スキャナ由来等）は API のメッセージを表示する
+        const data = await res.json().catch(() => ({}))
+        return typeof data.error === 'string'
+          ? data.error
+          : '保存に失敗しました。時間をおいて再度お試しください。'
+      }
 
       setShowEditForm(false)
       await fetchDetail()
-      return true
+      return null
     } catch (err) {
       console.error(err)
-      return false
+      return '保存に失敗しました。通信環境を確認して再度お試しください。'
     } finally {
       setEditSubmitting(false)
     }
@@ -219,6 +225,8 @@ export default function InventoryDetailPage() {
               typeId: data.location.type.id,
               note: data.location.note ?? '',
             }}
+            initialServiceName={data.location.service.name}
+            initialTypeName={data.location.type.name}
             onSubmit={handleEditSubmit}
             onCancel={() => setShowEditForm(false)}
             isSubmitting={editSubmitting}

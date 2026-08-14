@@ -34,7 +34,9 @@ const meta = {
       typeId: 'ltype-1',
       note: 'デプロイ用に発行',
     },
-    onSubmit: async (): Promise<boolean> => true,
+    initialServiceName: 'GitHub',
+    initialTypeName: 'Repository Secret',
+    onSubmit: async (): Promise<string | null> => null,
     onCancel: () => {},
     isSubmitting: false,
   },
@@ -76,9 +78,9 @@ export const Submitting: Story = {
   },
 }
 
-/** 保存に失敗した場合は入力を保持したままエラーを表示する */
+/** 保存に失敗した場合は入力を保持したまま API が返した理由を表示する */
 export const SubmitError: Story = {
   args: {
-    onSubmit: async () => false,
+    onSubmit: async () => '同じ識別子の location が既に存在します',
   },
 }

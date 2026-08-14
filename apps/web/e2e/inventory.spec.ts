@@ -85,6 +85,28 @@ test.describe('Inventory', () => {
     await expect(page).toHaveURL(/\/inventory$/)
   })
 
+  test('Location の編集失敗時は API が返した理由を表示する', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+    const apiReason = 'スキャナが検出した Location は編集・削除できません'
+
+    // 理由を捨てて一律「重複」と表示すると、ユーザーは原因を特定できない
+    await page.route(`**/api/inventory/locations/${location.id}`, (route) =>
+      route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: apiReason }),
+      }),
+    )
+
+    await page.goto(`/inventory/${location.id}`)
+    await page.getByRole('button', { name: '編集' }).click()
+    await page.getByLabel('識別子').fill(uniqueName('loc-edited'))
+    await page.getByRole('button', { name: '保存する' }).click()
+
+    await expect(page.getByText(apiReason)).toBeVisible()
+  })
+
   test('Location の削除に失敗した場合はエラーを表示しダイアログを閉じない', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const location = await createLocation(request, fixture, uniqueName('loc'))
