@@ -61,12 +61,13 @@ jobs:
             echo "RESULT aud=[$aud] url=[$base] -> HTTP $status body=$(head -c 200 /tmp/b)"
           }
 
-          probe "$legacy" "$legacy"
-          probe "$det" "$legacy"
-          probe "$legacy" "$det"
-          probe "$det" "$det"
-          probe "$resname" "$legacy"
-          probe "$resname" "$det"
+          # 先頭スラッシュ付きリソースパス（App Engine/backend serviceのIAP audience形式に準拠）
+          probe "/$resname" "$legacy"
+          probe "/$resname" "$det"
+          # URLのバリエーション
+          probe "${legacy}/" "$legacy"
+          probe "${legacy}/api/health" "$legacy"
+          probe "seiton-web-staging-ljicfdakja-an.a.run.app" "$legacy"
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_DEPLOY_SA_EMAIL: ${{ vars.GCP_DEPLOY_SA_EMAIL }}
