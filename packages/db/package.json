@@ -7,12 +7,13 @@
   "exports": {
     ".": "./src/index.ts",
     "./constants": "./src/audit-log-constants.ts",
-    "./location-type-keys": "./src/location-type-keys.ts"
+    "./location-type-keys": "./src/location-type-keys.ts",
+    "./seeds": "./src/seeds/index.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",
     "migrate": "drizzle-kit migrate",
-    "seed": "tsx src/seeds/index.ts",
+    "seed": "tsx src/seeds/cli.ts",
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
