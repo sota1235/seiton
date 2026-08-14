@@ -5,7 +5,7 @@ import { db, identityLocations, createManualLocation, CredentialServiceError } f
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
-import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
+import { idSchema, userIdSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
 
 const querySchema = z.object({
   serviceId: idSchema.optional(),
@@ -96,6 +96,8 @@ const postSchema = z.object({
   serviceId: idSchema,
   typeId: idSchema,
   note: noteSchema.optional(),
+  // 未指定の場合はサービス層で作成者が管理者になる
+  adminUserIds: z.array(userIdSchema).max(50).optional(),
 })
 
 export const POST = withAuth(async (req, _ctx, authCtx) => {
@@ -116,6 +118,8 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
       serviceId: parsed.data.serviceId,
       typeId: parsed.data.typeId,
       note: parsed.data.note,
+      adminUserIds: parsed.data.adminUserIds,
+      createdByUserId: userId,
       actorType: 'user',
       actorId: userId,
     })
@@ -124,8 +128,13 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
   } catch (err) {
     const errorResponse = serviceConfigErrorResponse(err)
     if (errorResponse) return errorResponse
-    if (err instanceof CredentialServiceError && err.code === 'DUPLICATE') {
-      return NextResponse.json({ error: err.message }, { status: 409 })
+    if (err instanceof CredentialServiceError) {
+      if (err.code === 'DUPLICATE') {
+        return NextResponse.json({ error: err.message }, { status: 409 })
+      }
+      if (err.code === 'INVALID_ADMIN') {
+        return NextResponse.json({ error: err.message }, { status: 400 })
+      }
     }
     throw err
   }

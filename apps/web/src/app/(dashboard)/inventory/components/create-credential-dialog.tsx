@@ -6,7 +6,9 @@ import { SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useCredentialServiceOptions } from '@/hooks/use-service-options'
+import { useAdminSelection } from '@/hooks/use-organization-users'
 import { TeamCombobox } from './team-combobox'
+import { AdminSelectField } from './admin-select-field'
 
 type CreateCredentialFormData = {
   serviceId: string
@@ -17,7 +19,11 @@ type CreateCredentialFormData = {
   sensitivityLevel: string
   rotationPeriodDays: string
   identifierHint: string
+  adminUserIds: string[]
 }
+
+/** 管理者は useAdminSelection が保持するため、フォーム state からは除く */
+type CreateCredentialFormFields = Omit<CreateCredentialFormData, 'adminUserIds'>
 
 type TeamOption = {
   id: string
@@ -34,7 +40,7 @@ export type CreateCredentialDialogProps = {
 export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }: CreateCredentialDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const { can } = usePermission()
-  const [form, setForm] = useState<CreateCredentialFormData>({
+  const [form, setForm] = useState<CreateCredentialFormFields>({
     serviceId: '',
     keyTypeId: '',
     purpose: '',
@@ -47,6 +53,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
   const { services, reload: reloadServices } = useCredentialServiceOptions(open)
+  const { users, currentUserId, adminUserIds, setAdminUserIds, usersError } = useAdminSelection(open)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -93,7 +100,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
     fetchData()
   }, [open])
 
-  function handleChange(field: keyof CreateCredentialFormData, value: string) {
+  function handleChange(field: keyof CreateCredentialFormFields, value: string) {
     setForm((f) => {
       const next = { ...f, [field]: value }
       // サービス変更時はキータイプをリセット
@@ -106,7 +113,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await onSubmit(form)
+    await onSubmit({ ...form, adminUserIds })
   }
 
   return (
@@ -205,6 +212,14 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
             />
           </div>
         </div>
+
+        <AdminSelectField
+          users={users}
+          currentUserId={currentUserId}
+          selectedUserIds={adminUserIds}
+          onChange={setAdminUserIds}
+          error={usersError}
+        />
 
         <div className="flex items-center gap-2 justify-end pt-2">
           <button

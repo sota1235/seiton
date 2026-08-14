@@ -30,6 +30,11 @@ vi.mock('@seiton/db', () => ({
       super(message)
     }
   },
+  ServiceConfigError: class extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+    }
+  },
 }))
 
 import { GET, POST } from './route'
@@ -166,9 +171,57 @@ describe('POST /api/inventory/credentials', () => {
         organizationId: 'org-1',
         serviceId: 'svc-1',
         keyTypeId: 'kt-1',
+        createdByUserId: 'user-1',
         actorType: 'user',
         actorId: 'user-1',
       }),
     )
+  })
+
+  it('adminUserIds をサービス層に渡す', async () => {
+    mocks.createCredential.mockResolvedValue({ id: 'cred-new', serviceId: 'svc-1' })
+
+    const res = await POST(
+      makeRequest('http://localhost/api/inventory/credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          serviceId: 'svc-1',
+          keyTypeId: 'kt-1',
+          adminUserIds: ['user-1', 'user-2'],
+        }),
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(201)
+    expect(mocks.createCredential).toHaveBeenCalledWith(
+      expect.objectContaining({
+        adminUserIds: ['user-1', 'user-2'],
+        createdByUserId: 'user-1',
+      }),
+    )
+  })
+
+  it('管理者に指定したユーザーが不正な場合 400 を返す', async () => {
+    const { CredentialServiceError } = await import('@seiton/db')
+    mocks.createCredential.mockRejectedValue(
+      new CredentialServiceError('管理者に指定したユーザーが見つかりません', 'INVALID_ADMIN'),
+    )
+
+    const res = await POST(
+      makeRequest('http://localhost/api/inventory/credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          serviceId: 'svc-1',
+          keyTypeId: 'kt-1',
+          adminUserIds: ['user-from-other-org'],
+        }),
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(400)
   })
 })

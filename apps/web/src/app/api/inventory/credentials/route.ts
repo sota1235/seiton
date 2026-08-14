@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server'
 import { and, eq, desc, asc, ne } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityCredentials, createCredential } from '@seiton/db'
+import { db, identityCredentials, createCredential, CredentialServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
 import {
   idSchema,
+  userIdSchema,
   serviceIdSchema,
   keyTypeIdSchema,
   purposeSchema,
@@ -31,6 +33,8 @@ const postSchema = z.object({
   sensitivityLevel: sensitivityLevelSchema.optional(),
   rotationPeriodDays: rotationPeriodDaysSchema.optional(),
   identifierHint: identifierHintSchema.optional(),
+  // 未指定の場合はサービス層で作成者が管理者になる
+  adminUserIds: z.array(userIdSchema).max(50).optional(),
 })
 
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {
@@ -98,12 +102,25 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const credential = await createCredential({
-    organizationId,
-    ...parsed.data,
-    actorType: 'user',
-    actorId: userId,
-  })
+  try {
+    const credential = await createCredential({
+      organizationId,
+      ...parsed.data,
+      createdByUserId: userId,
+      actorType: 'user',
+      actorId: userId,
+    })
 
-  return NextResponse.json({ credential }, { status: 201 })
+    return NextResponse.json({ credential }, { status: 201 })
+  } catch (err) {
+    const errorResponse = serviceConfigErrorResponse(err)
+    if (errorResponse) return errorResponse
+    if (
+      err instanceof CredentialServiceError &&
+      (err.code === 'INVALID_ADMIN' || err.code === 'NOT_FOUND')
+    ) {
+      return NextResponse.json({ error: err.message }, { status: 400 })
+    }
+    throw err
+  }
 })

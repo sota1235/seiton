@@ -11,6 +11,7 @@ import { LocationTable } from './components/location-table'
 import { CredentialTable } from './components/credential-table'
 import { CreateCredentialDialog } from './components/create-credential-dialog'
 import { CreateLocationDialog } from './components/create-location-dialog'
+import type { CreateLocationFormData } from './components/create-location-dialog'
 import type { InventoryTab } from './components/inventory-tabs'
 import type { LocationFilters, CredentialFilters } from './components/inventory-filters'
 import type { LocationItem } from './components/location-table'
@@ -100,6 +101,7 @@ export default function InventoryPage() {
     sensitivityLevel: string
     rotationPeriodDays: string
     identifierHint: string
+    adminUserIds: string[]
   }) {
     setIsSubmitting(true)
     try {
@@ -115,6 +117,7 @@ export default function InventoryPage() {
           sensitivityLevel: data.sensitivityLevel || undefined,
           rotationPeriodDays: data.rotationPeriodDays ? Number(data.rotationPeriodDays) : undefined,
           identifierHint: data.identifierHint || undefined,
+          adminUserIds: data.adminUserIds,
         }),
       })
       if (!res.ok) throw new Error('Failed to create credential')
@@ -127,12 +130,7 @@ export default function InventoryPage() {
     }
   }
 
-  async function handleCreateLocation(data: {
-    identifier: string
-    serviceId: string
-    typeId: string
-    note: string
-  }): Promise<boolean> {
+  async function handleCreateLocation(data: CreateLocationFormData): Promise<boolean> {
     setIsSubmitting(true)
     try {
       const res = await fetch('/api/inventory/locations', {
@@ -143,6 +141,7 @@ export default function InventoryPage() {
           serviceId: data.serviceId,
           typeId: data.typeId,
           note: data.note || undefined,
+          adminUserIds: data.adminUserIds,
         }),
       })
       if (!res.ok) return false

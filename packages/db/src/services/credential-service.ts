@@ -3,12 +3,14 @@ import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
+import { credentialAdmins } from '../schema/credential-admins'
+import { locationAdmins } from '../schema/location-admins'
 import { nhiLinks } from '../schema/nhi-links'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg, validateLocationServiceTypeBelongsToOrg } from './service-config-service'
 import { isUniqueViolation } from './db-errors'
-import { teamBelongsToOrg } from './tenant-validation'
+import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
 
 export type CreateCredentialParams = {
   organizationId: string
@@ -21,6 +23,10 @@ export type CreateCredentialParams = {
   rotationPeriodDays?: number
   identifierHint?: string
   configUrl?: string
+  /** 管理者に設定するユーザー。未指定の場合は作成者のみが管理者になる */
+  adminUserIds?: string[]
+  /** 作成者。adminUserIds 未指定時の既定の管理者 */
+  createdByUserId: string
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
@@ -53,11 +59,31 @@ export type RevokeCredentialParams = {
 export class CredentialServiceError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED' | 'DUPLICATE',
+    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED' | 'DUPLICATE' | 'INVALID_ADMIN',
   ) {
     super(message)
     this.name = 'CredentialServiceError'
   }
+}
+
+/**
+ * 作成時に設定する管理者を解決する。
+ * 未指定なら作成者を既定の管理者とし、明示指定された場合はそちらを優先する
+ * （空配列を渡せば管理者なしで作成できる）。
+ */
+async function resolveAdminUserIds(
+  adminUserIds: string[] | undefined,
+  createdByUserId: string,
+  organizationId: string,
+): Promise<string[]> {
+  const ids = [...new Set(adminUserIds ?? [createdByUserId])]
+
+  // 他組織のユーザーを管理者に指定できないようにする
+  if (!(await usersBelongToOrg(ids, organizationId))) {
+    throw new CredentialServiceError('管理者に指定したユーザーが見つかりません', 'INVALID_ADMIN')
+  }
+
+  return ids
 }
 
 export async function createCredential(params: CreateCredentialParams) {
@@ -72,43 +98,59 @@ export async function createCredential(params: CreateCredentialParams) {
     throw new CredentialServiceError('Team not found', 'NOT_FOUND')
   }
 
+  const adminUserIds = await resolveAdminUserIds(
+    params.adminUserIds,
+    params.createdByUserId,
+    params.organizationId,
+  )
+
   const id = createId()
   const now = new Date()
 
-  const [credential] = await db
-    .insert(identityCredentials)
-    .values({
-      id,
+  // Credential 本体と管理者は同一トランザクションで登録する（片方だけ残さないため）
+  return db.transaction(async (tx) => {
+    const [credential] = await tx
+      .insert(identityCredentials)
+      .values({
+        id,
+        organizationId: params.organizationId,
+        serviceId: params.serviceId,
+        keyTypeId: params.keyTypeId,
+        purpose: params.purpose ?? null,
+        permissions: params.permissions ?? null,
+        ownerTeamId: params.ownerTeamId ?? null,
+        sensitivityLevel: params.sensitivityLevel ?? 'medium',
+        rotationPeriodDays: params.rotationPeriodDays ?? null,
+        identifierHint: params.identifierHint ?? null,
+        configUrl: params.configUrl ?? null,
+        enrichedBy: params.actorId,
+        enrichedAt: now,
+        enrichmentSource: 'web',
+      })
+      .returning()
+
+    if (adminUserIds.length > 0) {
+      await tx.insert(credentialAdmins).values(
+        adminUserIds.map((userId) => ({ id: createId(), credentialId: id, userId })),
+      )
+    }
+
+    await createAuditLog({
       organizationId: params.organizationId,
-      serviceId: params.serviceId,
-      keyTypeId: params.keyTypeId,
-      purpose: params.purpose ?? null,
-      permissions: params.permissions ?? null,
-      ownerTeamId: params.ownerTeamId ?? null,
-      sensitivityLevel: params.sensitivityLevel ?? 'medium',
-      rotationPeriodDays: params.rotationPeriodDays ?? null,
-      identifierHint: params.identifierHint ?? null,
-      configUrl: params.configUrl ?? null,
-      enrichedBy: params.actorId,
-      enrichedAt: now,
-      enrichmentSource: 'web',
-    })
-    .returning()
+      actorType: params.actorType,
+      actorId: params.actorId,
+      action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: id,
+      after: {
+        serviceId: params.serviceId,
+        keyTypeId: params.keyTypeId,
+        adminUserIds,
+      },
+    }, tx)
 
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actorType: params.actorType,
-    actorId: params.actorId,
-    action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
-    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-    resourceId: id,
-    after: {
-      serviceId: params.serviceId,
-      keyTypeId: params.keyTypeId,
-    },
+    return credential!
   })
-
-  return credential!
 }
 
 export async function updateCredential(params: UpdateCredentialParams) {
@@ -336,6 +378,10 @@ export type CreateManualLocationParams = {
   serviceId: string
   typeId: string
   note?: string
+  /** 管理者に設定するユーザー。未指定の場合は作成者のみが管理者になる */
+  adminUserIds?: string[]
+  /** 作成者。adminUserIds 未指定時の既定の管理者 */
+  createdByUserId: string
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
@@ -365,7 +411,11 @@ async function validateManualLocationCreatable(params: CreateManualLocationParam
   }
 }
 
-async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationParams) {
+async function insertManualLocationInTx(
+  tx: Tx,
+  params: CreateManualLocationParams,
+  adminUserIds: string[],
+) {
   const locationId = createId()
   const [location] = await tx
     .insert(identityLocations)
@@ -381,6 +431,12 @@ async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationPara
     })
     .returning()
 
+  if (adminUserIds.length > 0) {
+    await tx.insert(locationAdmins).values(
+      adminUserIds.map((userId) => ({ id: createId(), locationId, userId })),
+    )
+  }
+
   await createAuditLog({
     organizationId: params.organizationId,
     actorType: params.actorType,
@@ -392,6 +448,7 @@ async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationPara
       identifier: params.identifier,
       serviceId: params.serviceId,
       typeId: params.typeId,
+      adminUserIds,
     },
   }, tx)
 
@@ -401,8 +458,14 @@ async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationPara
 export async function createManualLocation(params: CreateManualLocationParams) {
   await validateManualLocationCreatable(params)
 
+  const adminUserIds = await resolveAdminUserIds(
+    params.adminUserIds,
+    params.createdByUserId,
+    params.organizationId,
+  )
+
   try {
-    return await db.transaction(async (tx) => insertManualLocationInTx(tx, params))
+    return await db.transaction(async (tx) => insertManualLocationInTx(tx, params, adminUserIds))
   } catch (err) {
     // 重複プリチェックと INSERT の間に同一識別子が作られた場合、部分ユニーク
     // インデックス違反を DUPLICATE として扱う（生の 23505 を 500 にしない）
@@ -436,9 +499,15 @@ export async function createManualLocationForCredential(params: CreateManualLoca
 
   await validateManualLocationCreatable(params)
 
+  const adminUserIds = await resolveAdminUserIds(
+    params.adminUserIds,
+    params.createdByUserId,
+    params.organizationId,
+  )
+
   try {
     return await db.transaction(async (tx) => {
-      const location = await insertManualLocationInTx(tx, params)
+      const location = await insertManualLocationInTx(tx, params, adminUserIds)
 
       const linkId = createId()
       await tx.insert(nhiLinks).values({

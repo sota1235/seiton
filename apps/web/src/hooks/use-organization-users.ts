@@ -1,0 +1,72 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+
+export type OrganizationUserOption = {
+  id: string
+  name: string
+  email: string
+}
+
+/**
+ * 組織のユーザー一覧とログイン中のユーザー ID（/api/users）。
+ * 管理者選択の初期値にログインユーザーを使うため currentUserId も併せて返す。
+ * enabled が true になったときだけフェッチする（ダイアログの open に連動させる想定）
+ */
+export function useOrganizationUsers(enabled: boolean) {
+  const [users, setUsers] = useState<OrganizationUserOption[]>([])
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!enabled) return
+
+    let cancelled = false
+    async function load() {
+      try {
+        const res = await fetch('/api/users')
+        if (!res.ok) throw new Error('Failed to fetch users')
+        const data = await res.json()
+        if (cancelled) return
+        setUsers(data.items ?? [])
+        setCurrentUserId(data.currentUserId ?? null)
+        setError(null)
+      } catch (err) {
+        if (cancelled) return
+        setUsers([])
+        setCurrentUserId(null)
+        setError('ユーザー一覧の取得に失敗しました')
+        console.error(err)
+      }
+    }
+    load()
+
+    return () => {
+      cancelled = true
+    }
+  }, [enabled])
+
+  return { users, currentUserId, error }
+}
+
+/**
+ * 作成ダイアログの「管理者」選択状態。
+ * ダイアログが開くたびにログイン中のユーザー自身を既定値として設定し、
+ * ユーザーが編集した内容はそのダイアログが閉じるまで保持する
+ */
+export function useAdminSelection(enabled: boolean) {
+  const { users, currentUserId, error } = useOrganizationUsers(enabled)
+  const [adminUserIds, setAdminUserIds] = useState<string[]>([])
+  const [defaultAppliedFor, setDefaultAppliedFor] = useState<string | null>(null)
+
+  // 既定値の適用はレンダー中に行う（effect 内の setState による再レンダーを避ける）
+  if (!enabled) {
+    // 閉じている間は「未適用」に戻し、次に開いたときに既定値を入れ直す
+    if (defaultAppliedFor !== null) setDefaultAppliedFor(null)
+  } else if (currentUserId && defaultAppliedFor !== currentUserId) {
+    setDefaultAppliedFor(currentUserId)
+    setAdminUserIds([currentUserId])
+  }
+
+  return { users, currentUserId, adminUserIds, setAdminUserIds, usersError: error }
+}

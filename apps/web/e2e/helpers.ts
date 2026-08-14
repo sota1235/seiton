@@ -87,6 +87,7 @@ export async function createLocation(
   request: APIRequestContext,
   fixture: ServiceFixture,
   identifier: string,
+  overrides: Record<string, unknown> = {},
 ): Promise<{ id: string }> {
   const { location } = await postJson<{ location: { id: string } }>(
     request,
@@ -95,6 +96,7 @@ export async function createLocation(
       identifier,
       serviceId: fixture.serviceId,
       typeId: fixture.locationTypeId,
+      ...overrides,
     },
   )
   return location

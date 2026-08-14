@@ -9,6 +9,12 @@ const mockTeams = [
   { id: 'team-3', name: 'Backend' },
 ]
 
+const mockUsers = [
+  { id: 'user-1', name: '山田 太郎', email: 'yamada@example.com' },
+  { id: 'user-2', name: '佐藤 花子', email: 'sato@example.com' },
+  { id: 'user-3', name: '鈴木 一郎', email: 'suzuki@example.com' },
+]
+
 const mockServices = [
   {
     id: 'svc-1',
@@ -47,6 +53,12 @@ const meta = {
       }
       if (url.includes('/api/settings/services')) {
         return new Response(JSON.stringify({ services: mockServices }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/users')) {
+        return new Response(JSON.stringify({ items: mockUsers, currentUserId: 'user-1' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
