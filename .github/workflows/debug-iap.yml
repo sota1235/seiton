@@ -2,7 +2,8 @@
 name: Debug IAP Auth
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [claude/debug-iap-health-check]
 
 permissions: {}
 
