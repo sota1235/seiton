@@ -1,5 +1,12 @@
 import { defineConfig, devices } from '@playwright/test'
-import { E2E_AUTH_SECRET, E2E_BASE_URL, E2E_DATABASE_URL, E2E_PORT } from './e2e/env'
+import {
+  E2E_AUTH_SECRET,
+  E2E_BASE_URL,
+  E2E_CREDENTIAL_ENCRYPTION_KEY,
+  E2E_CREDENTIALS_DB_URL,
+  E2E_DATABASE_URL,
+  E2E_PORT,
+} from './e2e/env'
 
 // Playwright 管理外の Chromium を使う場合（サンドボックス環境等）にバイナリパスを指定する
 const chromiumExecutablePath = process.env['E2E_CHROMIUM_PATH']
@@ -34,6 +41,8 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       DATABASE_URL: E2E_DATABASE_URL,
+      CREDENTIALS_DB_URL: E2E_CREDENTIALS_DB_URL,
+      CREDENTIAL_ENCRYPTION_KEY: E2E_CREDENTIAL_ENCRYPTION_KEY,
       AUTH_SECRET: E2E_AUTH_SECRET,
       AUTH_TRUST_HOST: 'true',
       NEXTAUTH_URL: E2E_BASE_URL,

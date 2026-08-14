@@ -6,6 +6,7 @@ import {
   E2E_ADMIN_USER,
   E2E_AUTH_SECRET,
   E2E_DATABASE_URL,
+  E2E_MEMBER_USER,
   E2E_ORG,
   STORAGE_STATE_PATH,
 } from './env'
@@ -27,17 +28,13 @@ async function seedTestData(): Promise<void> {
       VALUES (${E2E_ORG.id}, ${E2E_ORG.name}, ${E2E_ORG.domain})
       ON CONFLICT (id) DO NOTHING
     `
-    await sql`
-      INSERT INTO users (id, organization_id, email, name, role)
-      VALUES (
-        ${E2E_ADMIN_USER.id},
-        ${E2E_ORG.id},
-        ${E2E_ADMIN_USER.email},
-        ${E2E_ADMIN_USER.name},
-        ${E2E_ADMIN_USER.role}
-      )
-      ON CONFLICT (id) DO UPDATE SET role = ${E2E_ADMIN_USER.role}
-    `
+    for (const user of [E2E_ADMIN_USER, E2E_MEMBER_USER]) {
+      await sql`
+        INSERT INTO users (id, organization_id, email, name, role)
+        VALUES (${user.id}, ${E2E_ORG.id}, ${user.email}, ${user.name}, ${user.role})
+        ON CONFLICT (id) DO UPDATE SET role = ${user.role}
+      `
+    }
   } finally {
     await sql.end()
   }

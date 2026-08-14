@@ -12,6 +12,15 @@ export const E2E_BASE_URL = `http://localhost:${E2E_PORT}`
 export const E2E_DATABASE_URL =
   process.env['E2E_DATABASE_URL'] ?? 'postgresql://postgres:postgres@127.0.0.1:5432/seiton_dev'
 
+// インテグレーション作成テストで使用（認証情報の保存先とその暗号化キー）
+export const E2E_CREDENTIALS_DB_URL =
+  process.env['E2E_CREDENTIALS_DB_URL'] ??
+  'postgresql://postgres:postgres@127.0.0.1:5432/seiton_credentials'
+
+// E2E 専用のダミーキー（base64 エンコードされた 32 バイト）。実環境の値とは無関係
+export const E2E_CREDENTIAL_ENCRYPTION_KEY =
+  process.env['E2E_CREDENTIAL_ENCRYPTION_KEY'] ?? 'ZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWU='
+
 // E2E 専用のダミーシークレット。実環境の値とは無関係（Auth.js は 32 文字以上を要求する）
 export const E2E_AUTH_SECRET =
   process.env['E2E_AUTH_SECRET'] ?? 'e2e-only-auth-secret-0000000000000000'
@@ -31,4 +40,13 @@ export const E2E_ADMIN_USER = {
   email: 'e2e-admin@e2e.example.com',
   name: 'E2E Admin',
   role: 'admin',
+} as const
+
+// ロール変更・メンバー追加・管理者追加のテスト対象となる 2 人目のユーザー。
+// global-setup が毎回 role を member に戻すため、ロール変更テストが失敗しても次回実行に影響しない
+export const E2E_MEMBER_USER = {
+  id: 'e2e-user-0000-0000-0000-00000000002',
+  email: 'e2e-member@e2e.example.com',
+  name: 'E2E Member',
+  role: 'member',
 } as const

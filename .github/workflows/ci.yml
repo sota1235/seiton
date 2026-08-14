@@ -89,6 +89,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/seiton_dev
+      CREDENTIALS_DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/seiton_credentials
     steps:
       - uses: actions/checkout@v4
 
@@ -107,8 +108,11 @@ jobs:
       - name: Install Playwright browsers
         run: pnpm --filter @seiton/web exec playwright install --with-deps chromium
 
+      - name: Create credentials database
+        run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE seiton_credentials;'
+
       - name: Run DB migrations
-        run: pnpm db:migrate
+        run: pnpm db:migrate && pnpm credentials-db:migrate
 
       - name: Seed database
         run: pnpm db:seed

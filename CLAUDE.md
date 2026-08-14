@@ -202,10 +202,12 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
   ```bash
   docker compose up -d
   pnpm db:migrate
+  pnpm credentials-db:migrate   # インテグレーション系テストが credentials DB を使用する
   pnpm db:seed
   pnpm test:e2e        # ルートから実行（apps/web 内では pnpm test:e2e / test:e2e:ui）
   ```
-- 接続先等は環境変数で上書き可能: `E2E_DATABASE_URL` / `E2E_PORT` / `E2E_AUTH_SECRET` / `E2E_CHROMIUM_PATH`（Playwright 管理外の Chromium バイナリを使う場合）
+- 接続先等は環境変数で上書き可能: `E2E_DATABASE_URL` / `E2E_CREDENTIALS_DB_URL` / `E2E_PORT` / `E2E_AUTH_SECRET` / `E2E_CHROMIUM_PATH`（Playwright 管理外の Chromium バイナリを使う場合）
+- テストの前提データ（サービス・Credential 等）は `e2e/helpers.ts` の API ヘルパーで作成し、テスト対象の操作のみを UI で実行する。並列実行で干渉しないよう、エンティティ名は `uniqueName()` で一意にすること
 - CI では `.github/workflows/ci.yml` の `E2E Test` ジョブ（Postgres サービスコンテナ使用）で実行される
 - E2E は `pnpm test`（単体テスト）には含まれない
 
