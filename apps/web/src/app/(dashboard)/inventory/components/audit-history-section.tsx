@@ -25,6 +25,10 @@ const ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTIONS.CREDENTIAL_UPDATE]: 'Credential を更新',
   [AUDIT_ACTIONS.CREDENTIAL_REVOKE]: 'Credential を無効化',
   [AUDIT_ACTIONS.NHI_LINK_CREATE]: 'Location を紐付け',
+  [AUDIT_ACTIONS.NHI_LINK_DELETE]: 'Location の紐付けを解除',
+  [AUDIT_ACTIONS.LOCATION_CREATE]: 'Location を作成',
+  [AUDIT_ACTIONS.LOCATION_UPDATE]: 'Location を更新',
+  [AUDIT_ACTIONS.LOCATION_DELETE]: 'Location を削除',
   [AUDIT_ACTIONS.RISK_DETECT]: 'リスクを検出',
   [AUDIT_ACTIONS.RISK_RESOLVE]: 'リスクを解決',
 }

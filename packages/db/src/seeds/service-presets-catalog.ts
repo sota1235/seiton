@@ -107,7 +107,12 @@ export const PRESET_SERVICES: PresetDefinition[] = [
       { name: 'Connect Token', displayOrder: 1 },
       { name: 'Events API Token', displayOrder: 2 },
     ],
-    locationTypes: [],
+    // 1Password は他サービスの Credential の置き場にもなる。
+    // アイテムのカテゴリ（API Credential / Secure Note / Document 等）は区別せず
+    // Vault Item 1 種に集約し、詳細は Location 名・メモ側で表現する
+    locationTypes: [
+      { name: 'Vault Item', key: LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM, displayOrder: 0 },
+    ],
   },
   {
     name: 'Notion',

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   db,
@@ -66,6 +66,9 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     where: and(
       eq(identityLocations.id, nhiId),
       eq(identityLocations.organizationId, organizationId),
+      // 削除済み（soft-delete）の Location は存在しないものとして扱う。
+      // 返してしまうと削除後も詳細画面が開き、編集・削除を再実行できてしまう
+      isNull(identityLocations.deletedAt),
     ),
     with: {
       integration: true,
@@ -134,9 +137,12 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       path: location.path,
       rawMetadata: location.rawMetadata,
       setterEmail: location.setterEmail,
+      note: location.note,
       firstDetectedAt: location.firstDetectedAt,
       lastSeenAt: location.lastSeenAt,
       integrationName: location.integration?.displayName ?? null,
+      // 手動作成の Location のみ編集・削除できる（スキャナ由来は次回スキャンで復元される）
+      isManual: location.integrationId === null,
     },
     credential: credential
       ? {
@@ -189,6 +195,8 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
     where: and(
       eq(identityLocations.id, nhiId),
       eq(identityLocations.organizationId, organizationId),
+      // 削除済みの Location に Enrichment / メタデータ更新を行わせない
+      isNull(identityLocations.deletedAt),
     ),
     with: {
       nhiLinks: true,

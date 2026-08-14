@@ -1,11 +1,13 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import NextLink from 'next/link'
 import { ArrowLeft, Loader2 } from 'lucide-react'
-import { LinkStatusBadge } from '../components/link-status-badge'
+import { LocationDetailHeader } from './components/location-detail-header'
 import { LocationInfoSection } from './components/location-info-section'
+import { LocationEditForm } from './components/location-edit-form'
+import { DeleteLocationDialog } from './components/delete-location-dialog'
 import { RelatedLocationsSection } from './components/related-locations-section'
 import { AuditHistorySection } from '../components/audit-history-section'
 import { AddCredentialDialog } from './components/add-credential-dialog'
@@ -14,6 +16,7 @@ import { AddAdminDialog } from '../components/add-admin-dialog'
 import type { Admin } from '../components/admin-list-section'
 import type { OrganizationUser } from '../components/add-admin-dialog'
 import type { LocationInfo } from './components/location-info-section'
+import type { LocationEditFormData, LocationEditSubmitResult } from './components/location-edit-form'
 import type { CredentialInfo } from './components/credential-info-section'
 import type { RelatedLocation } from './components/related-locations-section'
 import type { AuditLogEntry } from '../components/audit-history-section'
@@ -27,6 +30,7 @@ type DetailData = {
 
 export default function InventoryDetailPage() {
   const params = useParams()
+  const router = useRouter()
   const nhiId = params.nhiId as string
 
   const [loading, setLoading] = useState(true)
@@ -34,6 +38,11 @@ export default function InventoryDetailPage() {
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
   const [hasMoreLogs, setHasMoreLogs] = useState(false)
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
+  const [showEditForm, setShowEditForm] = useState(false)
+  const [editSubmitting, setEditSubmitting] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
@@ -80,6 +89,61 @@ export default function InventoryDetailPage() {
     fetchDetail()
     fetchUsers()
   }, [fetchDetail, fetchUsers])
+
+  async function handleEditSubmit(formData: LocationEditFormData): Promise<LocationEditSubmitResult> {
+    setEditSubmitting(true)
+    try {
+      const res = await fetch(`/api/inventory/locations/${nhiId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: formData.identifier,
+          serviceId: formData.serviceId,
+          typeId: formData.typeId,
+          note: formData.note ? formData.note : null,
+        }),
+      })
+      if (!res.ok) {
+        // 原因（重複・権限不足・スキャナ由来等）は API のメッセージを表示する
+        const data = await res.json().catch(() => ({}))
+        return typeof data.error === 'string'
+          ? data.error
+          : '保存に失敗しました。時間をおいて再度お試しください。'
+      }
+
+      setShowEditForm(false)
+      await fetchDetail()
+      return null
+    } catch (err) {
+      console.error(err)
+      return '保存に失敗しました。通信環境を確認して再度お試しください。'
+    } finally {
+      setEditSubmitting(false)
+    }
+  }
+
+  async function handleDelete() {
+    setIsDeleting(true)
+    setDeleteError(null)
+    try {
+      const res = await fetch(`/api/inventory/locations/${nhiId}`, { method: 'DELETE' })
+      if (!res.ok) {
+        // 失敗を握りつぶすとダイアログだけ閉じ、削除できたと誤解される。
+        // 理由（スキャナ由来・権限不足等）は API のメッセージをそのまま添える
+        const data = await res.json().catch(() => ({}))
+        const reason = typeof data.error === 'string' ? data.error : null
+        setDeleteError(reason ? `削除に失敗しました: ${reason}` : '削除に失敗しました。時間をおいて再度お試しください。')
+        return
+      }
+      setShowDeleteDialog(false)
+      router.push('/inventory')
+    } catch (err) {
+      console.error(err)
+      setDeleteError('削除に失敗しました。通信環境を確認して再度お試しください。')
+    } finally {
+      setIsDeleting(false)
+    }
+  }
 
   async function handleAddAdmin(userId: string) {
     setAdminSubmitting(true)
@@ -141,13 +205,35 @@ export default function InventoryDetailPage() {
         Inventory に戻る
       </NextLink>
 
-      <div className="flex items-center gap-3 mb-6">
-        <h2 className="text-xl font-bold font-mono min-w-0 truncate">{data.location.identifier}</h2>
-        <LinkStatusBadge isLinked={data.credential !== null} />
-      </div>
+      <LocationDetailHeader
+        identifier={data.location.identifier}
+        isLinked={data.credential !== null}
+        isManual={data.location.isManual}
+        onEdit={() => setShowEditForm(!showEditForm)}
+        onDelete={() => {
+          setDeleteError(null)
+          setShowDeleteDialog(true)
+        }}
+      />
 
       <div className="space-y-6">
-        <LocationInfoSection location={data.location} />
+        {showEditForm ? (
+          <LocationEditForm
+            initialData={{
+              identifier: data.location.identifier,
+              serviceId: data.location.service.id,
+              typeId: data.location.type.id,
+              note: data.location.note ?? '',
+            }}
+            initialServiceName={data.location.service.name}
+            initialTypeName={data.location.type.name}
+            onSubmit={handleEditSubmit}
+            onCancel={() => setShowEditForm(false)}
+            isSubmitting={editSubmitting}
+          />
+        ) : (
+          <LocationInfoSection location={data.location} />
+        )}
 
         {data.credential ? (
           <section className="border rounded-lg p-5 bg-white">
@@ -213,6 +299,18 @@ export default function InventoryDetailPage() {
           </div>
         )}
       </div>
+
+      <DeleteLocationDialog
+        open={showDeleteDialog}
+        identifier={data.location.identifier}
+        isDeleting={isDeleting}
+        error={deleteError}
+        onConfirm={handleDelete}
+        onCancel={() => {
+          setShowDeleteDialog(false)
+          setDeleteError(null)
+        }}
+      />
 
       <AddAdminDialog
         open={showAddAdminDialog}

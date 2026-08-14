@@ -101,6 +101,96 @@ test.describe('Inventory', () => {
     await expect(page.getByText('紐付けされた Credential')).toBeVisible()
   })
 
+  test('Location の情報を編集できる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+    const newIdentifier = uniqueName('loc-edited')
+    const note = uniqueName('note')
+
+    await page.goto(`/inventory/${location.id}`)
+    await page.getByRole('button', { name: '編集' }).click()
+    await page.getByLabel('識別子').fill(newIdentifier)
+    await page.getByLabel('Note').fill(note)
+    await page.getByRole('button', { name: '保存する' }).click()
+
+    // 識別子は見出しと Location 情報、Note は Location 情報と監査履歴に
+    // それぞれ表示されるため first で確認する
+    await expect(page.getByText(newIdentifier).first()).toBeVisible()
+    await expect(page.getByText(note).first()).toBeVisible()
+  })
+
+  test('Location を削除できる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+
+    await page.goto(`/inventory/${location.id}`)
+    await page.getByRole('button', { name: '削除', exact: true }).click()
+    await expect(page.getByText('Location を削除しますか？')).toBeVisible()
+    await page.getByRole('button', { name: '削除する' }).click()
+
+    await expect(page).toHaveURL(/\/inventory$/)
+  })
+
+  test('Location の編集失敗時は API が返した理由を表示する', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+    const apiReason = 'スキャナが検出した Location は編集・削除できません'
+
+    // 理由を捨てて一律「重複」と表示すると、ユーザーは原因を特定できない
+    await page.route(`**/api/inventory/locations/${location.id}`, (route) =>
+      route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: apiReason }),
+      }),
+    )
+
+    await page.goto(`/inventory/${location.id}`)
+    await page.getByRole('button', { name: '編集' }).click()
+    await page.getByLabel('識別子').fill(uniqueName('loc-edited'))
+    await page.getByRole('button', { name: '保存する' }).click()
+
+    await expect(page.getByText(apiReason)).toBeVisible()
+  })
+
+  test('Location の削除に失敗した場合はエラーを表示しダイアログを閉じない', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+
+    // 失敗を握りつぶすと、ダイアログだけ閉じてユーザーは削除できたと誤解する
+    await page.route(`**/api/inventory/locations/${location.id}`, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Internal Server Error' }),
+      }),
+    )
+
+    await page.goto(`/inventory/${location.id}`)
+    await page.getByRole('button', { name: '削除', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '削除する' }).click()
+
+    await expect(dialog.getByText('削除に失敗しました', { exact: false })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/inventory/${location.id}$`))
+  })
+
+  test('削除済みの Location の詳細ページは「見つかりません」になる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+
+    const deleteRes = await request.delete(`/api/inventory/locations/${location.id}`)
+    expect(deleteRes.status()).toBe(200)
+
+    // soft-delete 済みの行を詳細 API が返すと、削除した Location を再度
+    // 編集・削除できてしまう
+    const detailRes = await request.get(`/api/inventory/${location.id}`)
+    expect(detailRes.status()).toBe(404)
+
+    await page.goto(`/inventory/${location.id}`)
+    await expect(page.getByText('データが見つかりませんでした。')).toBeVisible()
+  })
+
   test('Credential の情報を編集できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)
