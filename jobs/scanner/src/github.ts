@@ -5,6 +5,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
+import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import {
   type DiscoveredSecret,
   type DiscoveredDeployKey,
@@ -32,9 +33,19 @@ type ScanResult = {
 }
 
 export function createOctokit(config: { appId: string; privateKey: string }) {
+  // 保存済みの秘密鍵が壊れた PEM（改行の欠落・スペース化等）でも、ここで修復してから使う。
+  // 修復できない場合は octokit 内部の `DECODER routines::unsupported` ではなく
+  // 原因の分かるメッセージで落とす。
+  const privateKey = normalizeGitHubAppPrivateKey(config.privateKey)
+  if (!privateKey) {
+    throw new Error(
+      'GitHub App の秘密鍵をパースできませんでした。インテグレーションの認証情報を設定し直してください。',
+    )
+  }
+
   return new App({
     appId: config.appId,
-    privateKey: config.privateKey.replace(/\\n/g, '\n'),
+    privateKey,
     Octokit: ThrottledOctokit.defaults({
       throttle: {
         onRateLimit: (retryAfter, options, _octokit, retryCount) => {
