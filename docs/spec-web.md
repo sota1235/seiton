@@ -440,10 +440,25 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `POST` | `/api/integrations` | インテグレーション接続（body: type/credentials） |
 | `PATCH` | `/api/integrations/:id` | 表示名の変更（body: `displayName` のみ。他のフィールドは 400） |
 | `DELETE` | `/api/integrations/:id` | インテグレーション切断 |
-| `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`） |
-| `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換） |
-| `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除 |
+| `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`。復号値は返さない） |
+| `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
+| `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |
 | `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動） |
+
+**GitHub App 秘密鍵のバリデーション**
+
+`POST /api/integrations` / `PUT /api/integrations/:id/credential` で GitHub の秘密鍵を受け取る際、保存前に正規化・検証を行う（`@seiton/shared/github-private-key`）。
+
+- コピー & ペーストで壊れがちな形（literal な `\n`、改行のスペース化・欠落、CRLF）は自動修復する
+- パースできない鍵（欠損・破損・RSA 以外・パスフレーズ付き）は 400 エラーで拒否する
+- 保存する鍵は PKCS#8 形式の PEM に正規化する（octokit の WebCrypto 実装がそのまま扱える形式）
+- 秘密鍵の長さは `GITHUB_PRIVATE_KEY_MAX_LENGTH`（16384 文字）を上限とし、Zod でも同じ値で検証する
+- scanner 側（`createOctokit`）でも同じ正規化を通す。バリデーション導入前に保存された壊れた鍵をスキャン時に救済し、修復できない場合は原因の分かるエラーメッセージで落とす
+- 背景: 壊れた PEM を保存できてしまうと、スキャン実行時に `error:1E08010C:DECODER routines::unsupported` で失敗する
+
+**credential の種別チェック**
+
+`POST /api/integrations` / `PUT /api/integrations/:id/credential` は、インテグレーションの `type` と credential の `type` が一致しない場合 400 を返す。種別違いの credential を保存すると、読み出し側（`readGitHubCredential` 等）が型不一致で null を返し、「認証情報設定済みと表示されるのにスキャンできない」状態になるため。
 
 **認証情報の取り扱い**
 

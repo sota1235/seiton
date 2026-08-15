@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PUBLIC_INTEGRATION_CONFIG_KEYS } from '@seiton/credentials-db/public-config'
+import { GITHUB_PRIVATE_KEY_MAX_LENGTH } from '@seiton/shared/github-private-key'
 
 /** integrations.display_name のカラム長と一致させること */
 export const INTEGRATION_DISPLAY_NAME_MAX = 200
@@ -21,7 +22,7 @@ const gcpCredentialSchema = z.object({
 const githubCredentialSchema = z.object({
   type: z.literal('github'),
   appId: z.string().min(1),
-  privateKey: z.string().min(1),
+  privateKey: z.string().min(1).max(GITHUB_PRIVATE_KEY_MAX_LENGTH),
   installationId: z.number().int().positive(),
   method: z.enum(['private_key', 'kms']),
 })

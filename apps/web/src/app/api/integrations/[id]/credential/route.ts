@@ -14,6 +14,7 @@ import {
 } from '@seiton/credentials-db'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { isValidServiceAccountKeyJson } from '@seiton/shared'
+import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
@@ -62,13 +63,6 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     return NextResponse.json({ error: bodyParsed.error.flatten() }, { status: 400 })
   }
 
-  if (bodyParsed.data.type === 'gcp' && !isValidServiceAccountKeyJson(bodyParsed.data.serviceAccountKeyJson)) {
-    return NextResponse.json(
-      { error: 'サービスアカウントキー JSON が不正です。有効な JSON で client_email と private_key が含まれている必要があります。' },
-      { status: 400 },
-    )
-  }
-
   // Integration の所有確認と type 取得
   const integration = await db.query.integrations.findFirst({
     columns: { id: true, type: true },
@@ -78,18 +72,39 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
+  // 別種の credential を保存すると、読み出し側（readGitHubCredential 等）が type 不一致で
+  // null を返し「認証情報設定済みなのにスキャンできない」状態になるため弾く
   if (bodyParsed.data.type !== integration.type) {
     return NextResponse.json(
-      { error: 'インテグレーションの種別と認証情報の種別が一致しません' },
+      { error: `インテグレーションの種別（${integration.type}）と認証情報の種別（${bodyParsed.data.type}）が一致しません。` },
       { status: 400 },
     )
+  }
+
+  if (bodyParsed.data.type === 'gcp' && !isValidServiceAccountKeyJson(bodyParsed.data.serviceAccountKeyJson)) {
+    return NextResponse.json(
+      { error: 'サービスアカウントキー JSON が不正です。有効な JSON で client_email と private_key が含まれている必要があります。' },
+      { status: 400 },
+    )
+  }
+
+  let payload = bodyParsed.data
+  if (payload.type === 'github') {
+    const normalizedKey = normalizeGitHubAppPrivateKey(payload.privateKey)
+    if (!normalizedKey) {
+      return NextResponse.json(
+        { error: 'GitHub App の秘密鍵をパースできませんでした。GitHub App からダウンロードした .pem ファイルの内容をそのまま貼り付けてください。' },
+        { status: 400 },
+      )
+    }
+    payload = { ...payload, privateKey: normalizedKey }
   }
 
   await storeCredential({
     integrationId: id,
     organizationId,
     integrationType: integration.type,
-    payload: bodyParsed.data,
+    payload,
   })
 
   // 表示用（非秘密）情報を新しい認証情報の内容へ更新し、監査ログを残す。
@@ -102,7 +117,7 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     await recordIntegrationCredentialUpdate({
       integrationId: id,
       organizationId,
-      publicConfig: extractPublicIntegrationConfig(bodyParsed.data),
+      publicConfig: extractPublicIntegrationConfig(payload),
       actorType: 'user',
       actorId: userId,
     })

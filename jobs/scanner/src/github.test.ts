@@ -102,8 +102,36 @@ vi.mock('@seiton/db', () => {
   }
 })
 
-import { discoverSecrets, scanGitHubIntegration } from './github'
+import { createOctokit, discoverSecrets, scanGitHubIntegration } from './github'
 import { App } from '@octokit/app'
+import { generateKeyPairSync } from 'node:crypto'
+
+// GitHub からダウンロードした .pem と同じ PKCS#1 形式のテスト鍵。
+// createOctokit は秘密鍵をパースするため、ダミー文字列では代用できない
+const { privateKey: testKeyObject } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const pkcs1Pem = testKeyObject.export({ type: 'pkcs1', format: 'pem' }) as string
+
+describe('createOctokit', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('正常な秘密鍵で App を生成できる', () => {
+    expect(() => createOctokit({ appId: '1', privateKey: pkcs1Pem })).not.toThrow()
+  })
+
+  it('保存済みの壊れた秘密鍵（改行がスペース化）を修復して App を生成する', () => {
+    // staging で DECODER routines::unsupported を引き起こしたパターン。
+    // 保存時のバリデーション導入前に保存された鍵をスキャン時に救済する
+    expect(() =>
+      createOctokit({ appId: '1', privateKey: pkcs1Pem.replace(/\n/g, ' ') }),
+    ).not.toThrow()
+  })
+
+  it('修復できない秘密鍵は原因の分かるエラーで落とす', () => {
+    expect(() => createOctokit({ appId: '1', privateKey: 'broken-key' })).toThrow(
+      /秘密鍵をパースできませんでした/,
+    )
+  })
+})
 
 describe('discoverSecrets', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -186,7 +214,7 @@ describe('scanGitHubIntegration', () => {
   const mockGitHubConfig = {
     method: 'private_key' as const,
     appId: 'test-app-id',
-    privateKey: 'test-private-key',
+    privateKey: pkcs1Pem,
     installationId: 123,
   }
 

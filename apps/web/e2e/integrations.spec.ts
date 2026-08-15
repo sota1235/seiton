@@ -1,5 +1,13 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { uniqueName } from './helpers'
+
+// GitHub からダウンロードできる .pem と同じ PKCS#1 形式のテスト用鍵
+// （インテグレーション作成時は外部 API を呼ばないため、パース可能な鍵であればよい）
+function generateTestPrivateKey(): string {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  return privateKey.export({ type: 'pkcs1', format: 'pem' }) as string
+}
 
 test.describe('インテグレーション', () => {
   test('GitHub インテグレーションを接続・切断できる', async ({ page }) => {
@@ -11,6 +19,56 @@ test.describe('インテグレーション', () => {
     const card = page.getByTestId('integration-card').filter({ hasText: displayName })
     await expect(card).toBeVisible()
 
+    await disconnectIntegration(page, card)
+  })
+
+  test('パースできない GitHub App 秘密鍵はエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('GitHub-E2E-Invalid')
+
+    await page.goto('/integrations')
+
+    await page
+      .getByTestId('available-integration')
+      .filter({ hasText: 'Actions Secrets / Organization Secrets をスキャン' })
+      .getByRole('button', { name: '接続する' })
+      .click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('GitHub を接続')).toBeVisible()
+    await dialog.getByPlaceholder('GitHub', { exact: true }).fill(displayName)
+    await dialog.getByPlaceholder('123456', { exact: true }).fill('12345')
+    await dialog
+      .getByPlaceholder('-----BEGIN RSA PRIVATE KEY-----')
+      .fill('-----BEGIN RSA PRIVATE KEY-----\ndummy-key-not-parseable\n-----END RSA PRIVATE KEY-----')
+    await dialog.getByPlaceholder('12345678', { exact: true }).fill('678')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    // ダイアログ内にエラーが表示される（= API が 400 を返した）
+    await expect(dialog.getByText('GitHub App の秘密鍵をパースできませんでした', { exact: false })).toBeVisible()
+
+    // 再読み込みしてもインテグレーションが作られていないことを確認する。
+    // ダイアログを開いたまま数えると「まだ描画されていないだけ」でも通ってしまうため、
+    // サーバーから取得し直した一覧に対して検証する
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(
+      page.getByTestId('integration-card').filter({ hasText: displayName }),
+    ).toHaveCount(0)
+  })
+
+  test('改行が壊れた GitHub App 秘密鍵は修復されて保存される', async ({ page }) => {
+    const displayName = uniqueName('GitHub-E2E-Mangled')
+    // staging で DECODER routines::unsupported を引き起こした「改行がスペースに化けた鍵」
+    const mangledKey = generateTestPrivateKey().replace(/\n/g, ' ')
+
+    await page.goto('/integrations')
+    await connectGitHubIntegration(page, displayName, { privateKey: mangledKey })
+
+    // 修復されて保存され、認証情報設定済みとして表示される
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await expect(card.getByText('認証情報設定済み')).toBeVisible()
+
+    // 後始末: 作成したインテグレーションを切断
     await disconnectIntegration(page, card)
   })
 
@@ -76,7 +134,7 @@ test.describe('インテグレーション', () => {
     await credentialDialog.getByPlaceholder('123456', { exact: true }).fill('99999')
     await credentialDialog
       .getByPlaceholder('-----BEGIN RSA PRIVATE KEY-----')
-      .fill('-----BEGIN RSA PRIVATE KEY-----\nrotated-key-for-e2e\n-----END RSA PRIVATE KEY-----')
+      .fill(generateTestPrivateKey())
     await credentialDialog.getByPlaceholder('12345678', { exact: true }).fill('888')
     await credentialDialog.getByRole('button', { name: '保存する' }).click()
 
@@ -92,7 +150,7 @@ test.describe('インテグレーション', () => {
 async function connectGitHubIntegration(
   page: Page,
   displayName: string,
-  credential: { appId: string; installationId: string } = { appId: '12345', installationId: '678' },
+  credential: { appId?: string; installationId?: string; privateKey?: string } = {},
 ) {
   await page
     .getByTestId('available-integration')
@@ -100,15 +158,16 @@ async function connectGitHubIntegration(
     .getByRole('button', { name: '接続する' })
     .click()
 
-  // インテグレーション作成時は外部 API を呼ばないため、形式さえ正しければダミー値で作成できる
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('GitHub を接続')).toBeVisible()
   await dialog.getByPlaceholder('GitHub', { exact: true }).fill(displayName)
-  await dialog.getByPlaceholder('123456', { exact: true }).fill(credential.appId)
+  await dialog.getByPlaceholder('123456', { exact: true }).fill(credential.appId ?? '12345')
   await dialog
     .getByPlaceholder('-----BEGIN RSA PRIVATE KEY-----')
-    .fill('-----BEGIN RSA PRIVATE KEY-----\ndummy-key-for-e2e\n-----END RSA PRIVATE KEY-----')
-  await dialog.getByPlaceholder('12345678', { exact: true }).fill(credential.installationId)
+    .fill(credential.privateKey ?? generateTestPrivateKey())
+  await dialog
+    .getByPlaceholder('12345678', { exact: true })
+    .fill(credential.installationId ?? '678')
   await dialog.getByRole('button', { name: '作成する' }).click()
 
   const card = page.getByTestId('integration-card').filter({ hasText: displayName })

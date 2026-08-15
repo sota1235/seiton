@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { db, integrations, autoActivateForIntegration } from '@seiton/db'
 import { storeCredential, extractPublicIntegrationConfig } from '@seiton/credentials-db'
 import { isValidServiceAccountKeyJson } from '@seiton/shared'
+import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import {
@@ -38,13 +39,34 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { type, displayName, config, credential } = parsed.data
+  const { type, displayName, config } = parsed.data
+  let credential = parsed.data.credential
+
+  // 別種の credential を保存すると、読み出し側が type 不一致で null を返し
+  // 「認証情報設定済みなのにスキャンできない」状態になるため弾く
+  if (credential && credential.type !== type) {
+    return NextResponse.json(
+      { error: `インテグレーションの種別（${type}）と認証情報の種別（${credential.type}）が一致しません。` },
+      { status: 400 },
+    )
+  }
 
   if (credential?.type === 'gcp' && !isValidServiceAccountKeyJson(credential.serviceAccountKeyJson)) {
     return NextResponse.json(
       { error: 'サービスアカウントキー JSON が不正です。有効な JSON で client_email と private_key が含まれている必要があります。' },
       { status: 400 },
     )
+  }
+
+  if (credential?.type === 'github') {
+    const normalizedKey = normalizeGitHubAppPrivateKey(credential.privateKey)
+    if (!normalizedKey) {
+      return NextResponse.json(
+        { error: 'GitHub App の秘密鍵をパースできませんでした。GitHub App からダウンロードした .pem ファイルの内容をそのまま貼り付けてください。' },
+        { status: 400 },
+      )
+    }
+    credential = { ...credential, privateKey: normalizedKey }
   }
 
   // credential から非秘密情報を抽出して config にマージ
