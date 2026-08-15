@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { Loader2, X } from 'lucide-react'
+import { useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { Dialog } from '@/components/dialog'
 import { UserCombobox } from './user-combobox'
 
 export type OrganizationUser = {
@@ -29,7 +30,6 @@ export function AddAdminDialog({
   users,
   currentUserId,
 }: AddAdminDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [selectedUserId, setSelectedUserId] = useState('')
   const [prevOpen, setPrevOpen] = useState(false)
 
@@ -40,30 +40,6 @@ export function AddAdminDialog({
     }
   }
 
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    onClose()
-  }, [onClose])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!selectedUserId) return
@@ -71,16 +47,7 @@ export function AddAdminDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-md">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">管理者を追加</h3>
-        <button
-          onClick={onClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={onClose} title="管理者を追加" className="max-w-md">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         <div>
@@ -120,6 +87,6 @@ export function AddAdminDialog({
           </button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   )
 }

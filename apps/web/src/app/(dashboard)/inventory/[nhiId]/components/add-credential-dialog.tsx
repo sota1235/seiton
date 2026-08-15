@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Loader2, X, Search } from 'lucide-react'
+import { Loader2, Search } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
+import { Dialog } from '@/components/dialog'
 import { EnrichmentForm } from './enrichment-form'
 import type { EnrichmentFormData } from './enrichment-form'
 
@@ -42,7 +43,6 @@ export function AddCredentialDialog({
   users,
   currentUserId,
 }: AddCredentialDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState<Tab>('existing')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -56,31 +56,6 @@ export function AddCredentialDialog({
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isInitialLoad = useRef(true)
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    handleClose()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   const fetchCredentials = useCallback(async (search: string, showLoading = true) => {
     if (showLoading) setLoadingCredentials(true)
@@ -190,16 +165,7 @@ export function AddCredentialDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">Credential を登録</h3>
-        <button
-          onClick={handleClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={handleClose} title="Credential を登録" className="max-w-lg">
 
       {/* Tab switcher */}
       <div className="flex border-b">
@@ -287,6 +253,6 @@ export function AddCredentialDialog({
           />
         </div>
       )}
-    </dialog>
+    </Dialog>
   )
 }

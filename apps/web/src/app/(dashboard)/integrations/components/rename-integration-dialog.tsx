@@ -1,8 +1,8 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useId, useState } from 'react'
-import { X } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
 import { INTEGRATION_DISPLAY_NAME_MAX } from '@/lib/integration-schemas'
+import { Dialog } from '@/components/dialog'
 
 type RenameIntegrationDialogProps = {
   open: boolean
@@ -19,7 +19,6 @@ export function RenameIntegrationDialog({
   currentDisplayName,
   onRenamed,
 }: RenameIntegrationDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   // カードごとに 1 つずつレンダリングされるため、id は必ずインスタンス固有にする
   // （固定値だと 2 件目以降の input が label と結び付かない）
   const displayNameId = useId()
@@ -34,30 +33,6 @@ export function RenameIntegrationDialog({
       setError(null)
     }
   }, [open, currentDisplayName])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback(
-    (e: Event) => {
-      e.preventDefault()
-      onClose()
-    },
-    [onClose],
-  )
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    dialog?.addEventListener('cancel', handleCancel)
-    return () => dialog?.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -90,14 +65,7 @@ export function RenameIntegrationDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-md p-0">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">インテグレーションの名称変更</h3>
-        <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600">
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
+    <Dialog open={open} onClose={onClose} title="インテグレーションの名称変更" className="max-w-md p-0">
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         <div>
           <label htmlFor={displayNameId} className="block text-xs font-medium text-gray-600 mb-1">
@@ -136,6 +104,6 @@ export function RenameIntegrationDialog({
           </button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   )
 }

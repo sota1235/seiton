@@ -1,7 +1,7 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useState } from 'react'
-import { X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Dialog } from '@/components/dialog'
 import { GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
@@ -22,7 +22,6 @@ export function CreateIntegrationDialog({
   integrationType,
   onCreated,
 }: CreateIntegrationDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [displayName, setDisplayName] = useState(defaultDisplayNames[integrationType] ?? '')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -31,30 +30,6 @@ export function CreateIntegrationDialog({
     setDisplayName(defaultDisplayNames[integrationType] ?? '')
     setError(null)
   }, [integrationType, open])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback(
-    (e: Event) => {
-      e.preventDefault()
-      onClose()
-    },
-    [onClose],
-  )
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    dialog?.addEventListener('cancel', handleCancel)
-    return () => dialog?.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   async function handleSubmit(credentialData: Record<string, unknown>) {
     setIsSaving(true)
@@ -85,15 +60,12 @@ export function CreateIntegrationDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg p-0">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">
-          {defaultDisplayNames[integrationType]} を接続
-        </h3>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`${defaultDisplayNames[integrationType]} を接続`}
+      className="max-w-lg p-0"
+    >
 
       <div className="p-5 space-y-4">
         <div>
@@ -126,6 +98,6 @@ export function CreateIntegrationDialog({
           />
         )}
       </div>
-    </dialog>
+    </Dialog>
   )
 }
