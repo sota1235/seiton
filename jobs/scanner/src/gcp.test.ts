@@ -412,6 +412,13 @@ describe('scanGCPIntegration', () => {
 
     expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+    expect(mocks.txValuesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: 'test-project/NEW_SECRET',
+        configUrl:
+          'https://console.cloud.google.com/security/secret-manager/secret/NEW_SECRET/versions?project=test-project',
+      }),
+    )
   })
 
   it('既存シークレットを UPDATE（lastSeenAt・rawMetadata 更新）する', async () => {
@@ -425,6 +432,20 @@ describe('scanGCPIntegration', () => {
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
+  })
+
+  it('既存シークレットの UPDATE でも configUrl を書き込む（未設定レコードのバックフィル）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupSecretsDiscovery([{ name: 'EXISTING' }])
+    mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1', configUrl: null })
+
+    await scanGCPIntegration('integration-1', 'org-1')
+
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({
+      configUrl:
+        'https://console.cloud.google.com/security/secret-manager/secret/EXISTING/versions?project=test-project',
+    })
   })
 
   it('スキャンで検出されなくなったシークレットを soft-delete する', async () => {

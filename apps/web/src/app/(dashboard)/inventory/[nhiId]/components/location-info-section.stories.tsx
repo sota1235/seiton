@@ -26,6 +26,7 @@ const baseLocation: LocationInfo = {
   service: { id: 'lsvc-gh', name: 'GitHub' },
   type: { id: 'ltype-1', name: 'Repository Secret' },
   path: 'my-org/api-server/.github/workflows/deploy.yml',
+  configUrl: 'https://github.com/my-org/api-server/settings/secrets/actions',
   rawMetadata: null,
   setterEmail: 'dev@example.com',
   note: null,
@@ -54,13 +55,14 @@ export const LongIdentifier: Story = {
   },
 }
 
-/** 手動作成の Location。Note を登録できる */
+/** 手動作成の Location。設定ページのリンクは持たず、Note を登録できる */
 export const ManualWithNote: Story = {
   args: {
     location: {
       ...baseLocation,
       identifier: '社内 Vault / deploy-key',
       path: '',
+      configUrl: null,
       setterEmail: null,
       note: 'デプロイ用に発行。四半期ごとにローテーションする',
       integrationName: null,
@@ -77,6 +79,8 @@ export const AWS: Story = {
       service: { id: 'lsvc-aws', name: 'AWS' },
       type: { id: 'ltype-2', name: 'IAM Access Key' },
       path: 'iam/users/deploy-user',
+      // AWS スキャナは未実装のため設定ページのリンクを持たない
+      configUrl: null,
       integrationName: 'AWS Prod',
     },
   },

@@ -287,6 +287,12 @@ describe('scanGitHubIntegration', () => {
 
     expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, deployKeysCreated: 0 })
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+    expect(mocks.txValuesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: 'test-org',
+        configUrl: 'https://github.com/organizations/test-org/settings/secrets/actions',
+      }),
+    )
   })
 
   it('locationType が解決できない場合は INSERT せず、soft-delete の対象にもしない', async () => {
@@ -315,6 +321,20 @@ describe('scanGitHubIntegration', () => {
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
+  })
+
+  it('既存シークレットの UPDATE でも configUrl を書き込む（未設定レコードのバックフィル）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupFetchOrgName()
+    setupRequestsForSecrets([{ name: 'EXISTING' }])
+    mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1', configUrl: null })
+
+    await scanGitHubIntegration('integration-1', 'org-1')
+
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({
+      configUrl: 'https://github.com/organizations/test-org/settings/secrets/actions',
+    })
   })
 
   it('スキャンで検出されなくなったシークレットを soft-delete する', async () => {
