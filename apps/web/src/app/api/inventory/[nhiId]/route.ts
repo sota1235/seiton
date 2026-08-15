@@ -22,23 +22,13 @@ import {
   permissionsSchema,
   sensitivityLevelSchema,
   rotationPeriodDaysSchema,
-  identifierHintSchema,
+  createCredentialBodySchema,
 } from '@/lib/schemas'
 
 const paramsSchema = z.object({ nhiId: idSchema })
 
 const enrichmentSchema = z.object({
-  enrichment: z.object({
-    serviceId: serviceIdSchema,
-    keyTypeId: keyTypeIdSchema,
-    purpose: purposeSchema.optional(),
-    permissions: permissionsSchema.optional(),
-    ownerTeamId: idSchema.optional(),
-    sensitivityLevel: sensitivityLevelSchema.optional(),
-    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
-    identifierHint: identifierHintSchema.optional(),
-    adminUserIds: z.array(idSchema).optional(),
-  }),
+  enrichment: createCredentialBodySchema,
 })
 
 const metadataSchema = z.object({

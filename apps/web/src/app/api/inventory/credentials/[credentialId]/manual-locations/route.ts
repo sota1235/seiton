@@ -4,18 +4,9 @@ import { createManualLocationForCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { credentialErrorResponse } from '@/lib/credential-errors'
-import { idSchema, userIdSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
+import { idSchema, createManualLocationBodySchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ credentialId: idSchema })
-
-const postSchema = z.object({
-  identifier: locationIdentifierSchema,
-  serviceId: idSchema,
-  typeId: idSchema,
-  note: noteSchema.optional(),
-  // 未指定の場合はサービス層で作成者が管理者になる
-  adminUserIds: z.array(userIdSchema).max(50).optional(),
-})
 
 export const POST = withAuth(async (req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'inventory', 'create')
@@ -29,7 +20,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
   const { credentialId } = parsedParams.data
 
   const body = await req.json()
-  const parsed = postSchema.safeParse(body)
+  const parsed = createManualLocationBodySchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }

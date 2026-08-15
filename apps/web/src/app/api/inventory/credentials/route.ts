@@ -5,36 +5,13 @@ import { db, identityCredentials, createCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { credentialErrorResponse } from '@/lib/credential-errors'
-import {
-  idSchema,
-  userIdSchema,
-  serviceIdSchema,
-  keyTypeIdSchema,
-  purposeSchema,
-  permissionsSchema,
-  sensitivityLevelSchema,
-  rotationPeriodDaysSchema,
-  identifierHintSchema,
-} from '@/lib/schemas'
+import { idSchema, createCredentialBodySchema } from '@/lib/schemas'
 
 const querySchema = z.object({
   status: z.enum(['active', 'revoked', 'all']).optional(),
   sort: z.enum(['createdAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
   serviceId: idSchema.optional(),
-})
-
-const postSchema = z.object({
-  serviceId: serviceIdSchema,
-  keyTypeId: keyTypeIdSchema,
-  purpose: purposeSchema.optional(),
-  permissions: permissionsSchema.optional(),
-  ownerTeamId: idSchema.optional(),
-  sensitivityLevel: sensitivityLevelSchema.optional(),
-  rotationPeriodDays: rotationPeriodDaysSchema.optional(),
-  identifierHint: identifierHintSchema.optional(),
-  // 未指定の場合はサービス層で作成者が管理者になる
-  adminUserIds: z.array(userIdSchema).max(50).optional(),
 })
 
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {
@@ -97,7 +74,7 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
 
   const { organizationId, userId } = authCtx
   const body = await req.json()
-  const parsed = postSchema.safeParse(body)
+  const parsed = createCredentialBodySchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }

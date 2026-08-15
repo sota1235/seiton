@@ -4,31 +4,13 @@ import { and, eq } from 'drizzle-orm'
 import { db, users, services, performEnrichment } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
 import { credentialErrorResponse } from '@/lib/credential-errors'
-import {
-  idSchema,
-  slackUserIdSchema,
-  serviceIdSchema,
-  keyTypeIdSchema,
-  purposeSchema,
-  permissionsSchema,
-  sensitivityLevelSchema,
-  rotationPeriodDaysSchema,
-  identifierHintSchema,
-} from '@/lib/schemas'
+import { idSchema, slackUserIdSchema, credentialInputSchema } from '@/lib/schemas'
 
 const bodySchema = z.object({
   locationId: idSchema,
   slackUserId: slackUserIdSchema,
-  credential: z.object({
-    serviceId: serviceIdSchema,
-    keyTypeId: keyTypeIdSchema,
-    purpose: purposeSchema.optional(),
-    permissions: permissionsSchema.optional(),
-    ownerTeamId: idSchema.optional(),
-    sensitivityLevel: sensitivityLevelSchema.optional(),
-    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
-    identifierHint: identifierHintSchema.optional(),
-  }),
+  // Slack からは管理者を指定できない（入力したユーザーが管理者になる）
+  credential: credentialInputSchema,
 })
 
 export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
