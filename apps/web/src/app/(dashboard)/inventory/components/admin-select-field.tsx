@@ -33,7 +33,10 @@ export function AdminSelectField({
         onChange={onChange}
       />
       {error ? (
-        <p className="text-xs text-red-600 mt-1">{error}</p>
+        // 一覧を取得できなくても作成自体は続行できる（サーバー側で作成者が管理者になる）
+        <p className="text-xs text-red-600 mt-1">
+          {error}。このまま作成すると自分が管理者になります。
+        </p>
       ) : (
         <p className="text-xs text-gray-400 mt-1">
           既定は自分。作成後の詳細画面からも変更できます。

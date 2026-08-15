@@ -59,6 +59,51 @@ test.describe('Inventory', () => {
     ).toBeVisible({ timeout: 30_000 })
   })
 
+  test('ユーザー一覧を取得できなくても作成者が管理者になる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const identifier = uniqueName('loc')
+
+    // 管理者候補の取得に失敗しても、管理者不在の Location を作らないことを確認する
+    const usersApi = (url: URL) => url.pathname === '/api/users'
+    await page.route(usersApi, (route) => route.fulfill({ status: 500, body: '{}' }))
+
+    await page.goto('/inventory')
+    await page.getByRole('button', { name: 'Location を追加' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
+    await expect(dialog.getByText('ユーザー一覧の取得に失敗しました', { exact: false })).toBeVisible()
+    await dialog.getByRole('button', { name: '追加する' }).click()
+
+    await page.unroute(usersApi)
+    await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await page.getByRole('link', { name: identifier }).click()
+
+    await expect(
+      page.getByRole('region', { name: '管理者' }).getByText(E2E_ADMIN_USER.email),
+    ).toBeVisible({ timeout: 30_000 })
+  })
+
+  test('Location の作成に失敗するとサーバーのエラーメッセージが表示される', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const identifier = uniqueName('loc')
+    // 同じサービス・識別子の Location を先に作っておき、409 を発生させる
+    await createLocation(request, fixture, identifier)
+
+    await page.goto('/inventory')
+    await page.getByRole('button', { name: 'Location を追加' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
+    await dialog.getByRole('button', { name: '追加する' }).click()
+
+    await expect(dialog.getByText('同じ識別子の location が既に存在します')).toBeVisible()
+    // 失敗時は入力を保持したままダイアログを開いておく
+    await expect(dialog.getByPlaceholder('例: ghp_****abcd')).toHaveValue(identifier)
+  })
+
   test('Credential 作成時に管理者を追加できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
 

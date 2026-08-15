@@ -38,7 +38,7 @@ const meta = {
   args: {
     open: true,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => ({ ok: true }) as const,
     isSubmitting: false,
   },
   beforeEach: () => {

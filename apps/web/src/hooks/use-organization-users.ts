@@ -52,17 +52,26 @@ export function useOrganizationUsers(enabled: boolean) {
 /**
  * 作成ダイアログの「管理者」選択状態。
  * ダイアログが開くたびにログイン中のユーザー自身を既定値として設定し、
- * ユーザーが編集した内容はそのダイアログが閉じるまで保持する
+ * ユーザーが編集した内容はそのダイアログが閉じるまで保持する。
+ *
+ * `adminUserIds` はユーザー一覧の取得が終わるまで `undefined` を返す。
+ * この値をそのままリクエストに載せることで、取得前の送信や `/api/users` の失敗時は
+ * フィールドが未指定となり、サーバー側の既定値（＝作成者を管理者にする）が適用される。
+ * 空配列は「管理者なしで作成する」という明示的な指定として扱われるため、
+ * 未確定の状態と混同してはならない
  */
 export function useAdminSelection(enabled: boolean) {
   const { users, currentUserId, error } = useOrganizationUsers(enabled)
-  const [adminUserIds, setAdminUserIds] = useState<string[]>([])
+  const [adminUserIds, setAdminUserIds] = useState<string[] | undefined>(undefined)
   const [defaultAppliedFor, setDefaultAppliedFor] = useState<string | null>(null)
 
   // 既定値の適用はレンダー中に行う（effect 内の setState による再レンダーを避ける）
   if (!enabled) {
     // 閉じている間は「未適用」に戻し、次に開いたときに既定値を入れ直す
-    if (defaultAppliedFor !== null) setDefaultAppliedFor(null)
+    if (defaultAppliedFor !== null) {
+      setDefaultAppliedFor(null)
+      setAdminUserIds(undefined)
+    }
   } else if (currentUserId && defaultAppliedFor !== currentUserId) {
     setDefaultAppliedFor(currentUserId)
     setAdminUserIds([currentUserId])

@@ -7,10 +7,11 @@ import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useCredentialServiceOptions } from '@/hooks/use-service-options'
 import { useAdminSelection } from '@/hooks/use-organization-users'
+import type { SubmitResult } from '@/lib/api-error'
 import { TeamCombobox } from './team-combobox'
 import { AdminSelectField } from './admin-select-field'
 
-type CreateCredentialFormData = {
+export type CreateCredentialFormData = {
   serviceId: string
   keyTypeId: string
   purpose: string
@@ -19,7 +20,8 @@ type CreateCredentialFormData = {
   sensitivityLevel: string
   rotationPeriodDays: string
   identifierHint: string
-  adminUserIds: string[]
+  /** 未確定（ユーザー一覧の取得前・取得失敗）の場合は undefined。送信時は省略され作成者が管理者になる */
+  adminUserIds: string[] | undefined
 }
 
 /** 管理者は useAdminSelection が保持するため、フォーム state からは除く */
@@ -33,7 +35,8 @@ type TeamOption = {
 export type CreateCredentialDialogProps = {
   open: boolean
   onClose: () => void
-  onSubmit: (data: CreateCredentialFormData) => Promise<void>
+  /** 失敗時は入力を保持し、返されたメッセージをダイアログ内に表示する */
+  onSubmit: (data: CreateCredentialFormData) => Promise<SubmitResult>
   isSubmitting: boolean
 }
 
@@ -52,6 +55,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
   })
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const { services, reload: reloadServices } = useCredentialServiceOptions(open)
   const { users, currentUserId, adminUserIds, setAdminUserIds, usersError } = useAdminSelection(open)
 
@@ -113,7 +117,12 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await onSubmit({ ...form, adminUserIds })
+    setSubmitError(null)
+    const result = await onSubmit({ ...form, adminUserIds })
+    if (!result.ok) {
+      // 失敗時は入力を保持したまま、サーバーが返した理由をそのまま表示する
+      setSubmitError(result.error)
+    }
   }
 
   return (
@@ -129,6 +138,12 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
       </div>
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        {submitError && (
+          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+            {submitError}
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-4">
           <ServiceTypeSelect
             services={services}
@@ -216,7 +231,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
         <AdminSelectField
           users={users}
           currentUserId={currentUserId}
-          selectedUserIds={adminUserIds}
+          selectedUserIds={adminUserIds ?? []}
           onChange={setAdminUserIds}
           error={usersError}
         />

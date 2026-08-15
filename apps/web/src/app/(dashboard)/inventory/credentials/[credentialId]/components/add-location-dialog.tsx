@@ -159,8 +159,10 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     setIsSubmitting(true)
     setSubmitError(null)
     try {
-      const body: Record<string, unknown> = { identifier, serviceId, typeId, adminUserIds }
+      const body: Record<string, unknown> = { identifier, serviceId, typeId }
       if (note) body.note = note
+      // 未確定（ユーザー一覧の取得前・取得失敗）のときは送らず、作成者を管理者にする
+      if (adminUserIds) body.adminUserIds = adminUserIds
 
       const res = await fetch(`/api/inventory/credentials/${credentialId}/manual-locations`, {
         method: 'POST',
@@ -317,7 +319,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
           <AdminSelectField
             users={users}
             currentUserId={currentUserId}
-            selectedUserIds={adminUserIds}
+            selectedUserIds={adminUserIds ?? []}
             onChange={setAdminUserIds}
             error={usersError}
           />
