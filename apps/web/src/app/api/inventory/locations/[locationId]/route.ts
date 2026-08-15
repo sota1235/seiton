@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { updateManualLocation, deleteManualLocation, CredentialServiceError } from '@seiton/db'
+import { updateManualLocation, deleteManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { credentialErrorResponse } from '@/lib/credential-errors'

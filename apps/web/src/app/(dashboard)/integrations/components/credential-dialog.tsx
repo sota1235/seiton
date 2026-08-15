@@ -1,7 +1,7 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useState } from 'react'
-import { X } from 'lucide-react'
+import { useState } from 'react'
+import { Dialog } from '@/components/dialog'
 import { GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
 
 type CredentialDialogProps = {
@@ -21,40 +21,24 @@ export function CredentialDialog({
   hasExistingCredential,
   onSaved,
 }: CredentialDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // 開くたびにフォームを再マウントし、前回入力した秘密情報をメモリ上に残さない
   const [formKey, setFormKey] = useState(0)
 
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
+  // 開閉に合わせた state の調整はレンダー中に行う（effect 内の setState を避ける）
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
     if (open) {
-      if (!dialog.open) dialog.showModal()
       setError(null)
     } else {
-      if (dialog.open) dialog.close()
       // 閉じた時点でフォームを再マウントする。開いた時に破棄する方式だと
       // 入力済みの秘密情報が閉じている間ずっと state に残ってしまう
       setFormKey((k) => k + 1)
     }
-  }, [open])
-
-  const handleCancel = useCallback(
-    (e: Event) => {
-      e.preventDefault()
-      onClose()
-    },
-    [onClose],
-  )
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    dialog?.addEventListener('cancel', handleCancel)
-    return () => dialog?.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
+  }
 
   async function handleSubmit(formData: Record<string, unknown>) {
     setIsSaving(true)
@@ -100,15 +84,12 @@ export function CredentialDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg p-0">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">
-          {hasExistingCredential ? '認証情報を更新' : '認証情報を設定'}
-        </h3>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={hasExistingCredential ? '認証情報を更新' : '認証情報を設定'}
+      className="max-w-lg p-0"
+    >
 
       <div className="p-5 space-y-4">
         {hasExistingCredential && (
@@ -150,6 +131,6 @@ export function CredentialDialog({
           </button>
         </div>
       )}
-    </dialog>
+    </Dialog>
   )
 }

@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { X, Loader2 } from 'lucide-react'
+import { useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { Dialog } from '@/components/dialog'
 
 const API_BASE = '/api/settings/services'
 
@@ -12,33 +13,9 @@ type AddServiceDialogProps = {
 }
 
 export function AddServiceDialog({ open, onClose, onCreated }: AddServiceDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    handleClose()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   function handleClose() {
     setName('')
@@ -71,16 +48,7 @@ export function AddServiceDialog({ open, onClose, onCreated }: AddServiceDialogP
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-sm">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">カスタムサービスを追加</h3>
-        <button
-          onClick={handleClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={handleClose} title="カスタムサービスを追加" className="max-w-sm">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         {error && (
@@ -122,6 +90,6 @@ export function AddServiceDialog({ open, onClose, onCreated }: AddServiceDialogP
           </button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   )
 }

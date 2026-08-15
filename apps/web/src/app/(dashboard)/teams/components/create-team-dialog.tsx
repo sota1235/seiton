@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { Loader2, X } from 'lucide-react'
+import { useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { Dialog } from '@/components/dialog'
 
 export type CreateTeamDialogProps = {
   open: boolean
@@ -11,33 +12,8 @@ export type CreateTeamDialogProps = {
 }
 
 export function CreateTeamDialog({ open, onClose, onSubmit, isSubmitting }: CreateTeamDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    onClose()
-  }, [onClose])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -47,16 +23,7 @@ export function CreateTeamDialog({ open, onClose, onSubmit, isSubmitting }: Crea
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-md">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">チームを作成</h3>
-        <button
-          onClick={onClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={onClose} title="チームを作成" className="max-w-md">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         <div>
@@ -110,6 +77,6 @@ export function CreateTeamDialog({ open, onClose, onSubmit, isSubmitting }: Crea
           </button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   )
 }

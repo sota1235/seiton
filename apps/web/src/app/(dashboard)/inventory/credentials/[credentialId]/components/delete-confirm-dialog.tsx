@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useCallback } from 'react'
 import { Loader2 } from 'lucide-react'
+import { Dialog } from '@/components/dialog'
 
 export type DeleteConfirmDialogProps = {
   open: boolean
@@ -18,34 +18,8 @@ export function DeleteConfirmDialog({
   onConfirm,
   onCancel,
 }: DeleteConfirmDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    onCancel()
-  }, [onCancel])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
-
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-lg max-w-md w-full">
+    <Dialog open={open} onClose={onCancel} className="max-w-md">
       <div className="p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-2">Credential を削除しますか？</h3>
         <p className="text-sm text-gray-600 mb-1">
@@ -80,6 +54,6 @@ export function DeleteConfirmDialog({
           </button>
         </div>
       </div>
-    </dialog>
+    </Dialog>
   )
 }

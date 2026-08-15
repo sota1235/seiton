@@ -1,11 +1,11 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useRef, useEffect, useCallback, useState } from 'react'
-import { X } from 'lucide-react'
+import { useState } from 'react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
+import { Dialog } from '@/components/dialog'
 import type { GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
 import { CredentialDialog } from './credential-dialog'
 import { RenameIntegrationDialog } from './rename-integration-dialog'
@@ -203,41 +203,10 @@ function DeleteIntegrationDialog({
   integrationName: string
   onConfirm: (deleteAssociatedData: boolean) => void
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [deleteAssociatedData, setDeleteAssociatedData] = useState(false)
 
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback(
-    (e: Event) => {
-      e.preventDefault()
-      onClose()
-    },
-    [onClose],
-  )
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    dialog?.addEventListener('cancel', handleCancel)
-    return () => dialog?.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
-
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-md p-0">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">インテグレーションの切断</h3>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={onClose} title="インテグレーションの切断" className="max-w-md p-0">
 
       <div className="p-5 space-y-4">
         <p className="text-sm text-gray-700">
@@ -277,7 +246,7 @@ function DeleteIntegrationDialog({
           切断する
         </button>
       </div>
-    </dialog>
+    </Dialog>
   )
 }
 
