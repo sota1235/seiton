@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server'
 import { and, eq, desc, asc, ne } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityCredentials, createCredential, CredentialServiceError } from '@seiton/db'
+import { db, identityCredentials, createCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
+import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
   userIdSchema,
@@ -113,14 +113,9 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
 
     return NextResponse.json({ credential }, { status: 201 })
   } catch (err) {
-    const errorResponse = serviceConfigErrorResponse(err)
+    // 作成時の NOT_FOUND は body で指定された ownerTeamId 等の誤りなので 400 で返す
+    const errorResponse = credentialErrorResponse(err, { notFoundStatus: 400 })
     if (errorResponse) return errorResponse
-    if (
-      err instanceof CredentialServiceError &&
-      (err.code === 'INVALID_ADMIN' || err.code === 'NOT_FOUND')
-    ) {
-      return NextResponse.json({ error: err.message }, { status: 400 })
-    }
     throw err
   }
 })

@@ -32,6 +32,12 @@ vi.mock('@seiton/db', () => {
         this.name = 'ServiceConfigError'
       }
     },
+    EnrichmentError: class EnrichmentError extends Error {
+      constructor(message: string, public readonly code: string) {
+        super(message)
+        this.name = 'EnrichmentError'
+      }
+    },
   }
 })
 

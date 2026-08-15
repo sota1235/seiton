@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
-import { db, users, services, performEnrichment, EnrichmentError } from '@seiton/db'
+import { db, users, services, performEnrichment } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
+import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
   slackUserIdSchema,
@@ -70,12 +71,8 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
       linkedLocationCount: result.linkedLocationCount,
     })
   } catch (err) {
-    if (err instanceof EnrichmentError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: err.message }, { status: 404 })
-      }
-      return NextResponse.json({ error: err.message }, { status: 400 })
-    }
+    const errorResponse = credentialErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })

@@ -45,6 +45,18 @@ vi.mock('@seiton/db', () => ({
   createAuditLog: mocks.createAuditLog,
   performEnrichment: mocks.performEnrichment,
   EnrichmentError: mocks.EnrichmentError,
+  CredentialServiceError: class CredentialServiceError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'CredentialServiceError'
+    }
+  },
+  ServiceConfigError: class ServiceConfigError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'ServiceConfigError'
+    }
+  },
 }))
 
 import { GET, PATCH } from './route'

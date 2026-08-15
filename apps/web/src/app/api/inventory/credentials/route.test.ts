@@ -35,6 +35,12 @@ vi.mock('@seiton/db', () => ({
       super(message)
     }
   },
+  EnrichmentError: class EnrichmentError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'EnrichmentError'
+    }
+  },
 }))
 
 import { GET, POST } from './route'

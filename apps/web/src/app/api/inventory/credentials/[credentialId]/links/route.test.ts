@@ -28,6 +28,18 @@ vi.mock('@seiton/db', () => {
     linkLocationToCredential: mocks.linkLocationToCredential,
     unlinkLocationFromCredential: mocks.unlinkLocationFromCredential,
     CredentialServiceError,
+    EnrichmentError: class EnrichmentError extends Error {
+      constructor(message: string, public readonly code: string) {
+        super(message)
+        this.name = 'EnrichmentError'
+      }
+    },
+    ServiceConfigError: class ServiceConfigError extends Error {
+      constructor(message: string, public readonly code: string) {
+        super(message)
+        this.name = 'ServiceConfigError'
+      }
+    },
   }
 })
 

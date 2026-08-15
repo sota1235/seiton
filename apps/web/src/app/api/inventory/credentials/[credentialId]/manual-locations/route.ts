@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { createManualLocationForCredential, CredentialServiceError } from '@seiton/db'
+import { createManualLocationForCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
+import { credentialErrorResponse } from '@/lib/credential-errors'
 import { idSchema, userIdSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ credentialId: idSchema })
@@ -51,19 +51,9 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
 
     return NextResponse.json({ location }, { status: 201 })
   } catch (err) {
-    const errorResponse = serviceConfigErrorResponse(err)
+    // 紐付け先 Credential が見つからない場合はパス上のリソース不在なので 404 のまま
+    const errorResponse = credentialErrorResponse(err)
     if (errorResponse) return errorResponse
-    if (err instanceof CredentialServiceError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-      }
-      if (err.code === 'DUPLICATE') {
-        return NextResponse.json({ error: err.message }, { status: 409 })
-      }
-      if (err.code === 'INVALID_ADMIN') {
-        return NextResponse.json({ error: err.message }, { status: 400 })
-      }
-    }
     throw err
   }
 })

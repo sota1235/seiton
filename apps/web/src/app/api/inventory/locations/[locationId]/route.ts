@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { updateManualLocation, deleteManualLocation, CredentialServiceError } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
+import { credentialErrorResponse } from '@/lib/credential-errors'
 import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ locationId: idSchema })
@@ -19,23 +19,6 @@ const patchSchema = z
     message: '更新する項目を指定してください',
   })
 
-function locationErrorResponse(err: unknown): NextResponse | null {
-  const serviceConfigResponse = serviceConfigErrorResponse(err)
-  if (serviceConfigResponse) return serviceConfigResponse
-
-  if (!(err instanceof CredentialServiceError)) return null
-
-  switch (err.code) {
-    case 'NOT_FOUND':
-      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-    case 'DUPLICATE':
-      return NextResponse.json({ error: err.message }, { status: 409 })
-    case 'SCANNER_MANAGED':
-      return NextResponse.json({ error: err.message }, { status: 400 })
-    default:
-      return null
-  }
-}
 
 export const PATCH = withAuth(async (req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'inventory', 'update')
@@ -64,7 +47,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
 
     return NextResponse.json({ location })
   } catch (err) {
-    const errorResponse = locationErrorResponse(err)
+    const errorResponse = credentialErrorResponse(err)
     if (errorResponse) return errorResponse
     throw err
   }
@@ -90,7 +73,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
 
     return NextResponse.json({ success: true })
   } catch (err) {
-    const errorResponse = locationErrorResponse(err)
+    const errorResponse = credentialErrorResponse(err)
     if (errorResponse) return errorResponse
     throw err
   }

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { linkLocationToCredential, unlinkLocationFromCredential, CredentialServiceError } from '@seiton/db'
+import { linkLocationToCredential, unlinkLocationFromCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { credentialErrorResponse } from '@/lib/credential-errors'
 
 const paramsSchema = z.object({ credentialId: z.string().min(1) })
 
@@ -42,14 +43,8 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
 
     return NextResponse.json({ success: true }, { status: 201 })
   } catch (err) {
-    if (err instanceof CredentialServiceError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-      }
-      if (err.code === 'ALREADY_LINKED') {
-        return NextResponse.json({ error: 'Already linked' }, { status: 409 })
-      }
-    }
+    const errorResponse = credentialErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })
@@ -82,11 +77,8 @@ export const DELETE = withAuth(async (req, ctx, authCtx) => {
 
     return NextResponse.json({ success: true }, { status: 200 })
   } catch (err) {
-    if (err instanceof CredentialServiceError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-      }
-    }
+    const errorResponse = credentialErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })
