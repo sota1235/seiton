@@ -1,38 +1,34 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, integrations } from '@seiton/db'
-import { storeCredential, deleteCredential } from '@seiton/credentials-db'
+import {
+  db,
+  integrations,
+  recordIntegrationCredentialUpdate,
+  recordIntegrationCredentialDeletion,
+} from '@seiton/db'
+import {
+  storeCredential,
+  deleteCredential,
+  extractPublicIntegrationConfig,
+} from '@seiton/credentials-db'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { isValidServiceAccountKeyJson } from '@seiton/shared'
-import { normalizeGitHubAppPrivateKey, GITHUB_PRIVATE_KEY_MAX_LENGTH } from '@seiton/shared/github-private-key'
+import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
+import { credentialSchema } from '@/lib/integration-schemas'
 
 const paramsSchema = z.object({ id: idSchema })
 
-const gcpCredentialSchema = z.object({
-  type: z.literal('gcp'),
-  serviceAccountKeyJson: z.string().min(1),
-  organizationId: z.string().nullable(),
-  projectId: z.string().nullable(),
-})
-
-const githubCredentialSchema = z.object({
-  type: z.literal('github'),
-  appId: z.string().min(1),
-  privateKey: z.string().min(1).max(GITHUB_PRIVATE_KEY_MAX_LENGTH),
-  installationId: z.number().int().positive(),
-  method: z.enum(['private_key', 'kms']),
-})
-
-const credentialSchema = z.discriminatedUnion('type', [
-  gcpCredentialSchema,
-  githubCredentialSchema,
-])
-
-/** GET: credential 存在チェック（復号値は返さない） */
+/**
+ * GET: credential の「設定済みかどうか」だけを返す。
+ *
+ * 保存済みの認証情報を読み出す API は意図的に存在しない。復号値を参照できるのは
+ * スキャン実行時の scanner job のみで、Web の如何なるルートからも返さない。
+ * 上書き時もフォームには既存値を出さず、常に全項目を入力し直させる。
+ */
 export const GET = withAuth(async (_req, ctx, authCtx) => {
   const { organizationId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
@@ -52,12 +48,12 @@ export const GET = withAuth(async (_req, ctx, authCtx) => {
   return NextResponse.json({ hasCredential: exists })
 })
 
-/** PUT: credential 更新（全置換） */
+/** PUT: credential 更新（全置換）。既存の認証情報は上書きされる */
 export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'update')
   if (forbidden) return forbidden
 
-  const { organizationId } = authCtx
+  const { organizationId, userId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   const { id } = parsed.data
@@ -111,6 +107,29 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     payload,
   })
 
+  // 表示用（非秘密）情報を新しい認証情報の内容へ更新し、監査ログを残す。
+  //
+  // credentials DB と主 DB は別 DB のため 1 トランザクションにまとめられない。
+  // ここに到達した時点で認証情報の差し替え自体は完了しているので、後処理が
+  // 失敗しても 5xx にはせず 200 + warning を返す。失敗を返すと「保存されて
+  // いない」と誤認され、古い認証情報がまだ有効だと勘違いさせてしまうため。
+  try {
+    await recordIntegrationCredentialUpdate({
+      integrationId: id,
+      organizationId,
+      publicConfig: extractPublicIntegrationConfig(payload),
+      actorType: 'user',
+      actorId: userId,
+    })
+  } catch (err) {
+    console.error('[integrations] credential 上書き後の config 更新・監査ログ記録に失敗しました', err)
+    return NextResponse.json({
+      success: true,
+      warning: '認証情報は保存されましたが、表示情報の更新に失敗しました。画面の表示が古いままの場合があります。',
+    })
+  }
+
+  // 保存した値は返さない
   return NextResponse.json({ success: true })
 })
 
@@ -119,7 +138,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'update')
   if (forbidden) return forbidden
 
-  const { organizationId } = authCtx
+  const { organizationId, userId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   const { id } = parsed.data
@@ -134,6 +153,18 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   }
 
   await deleteCredential(id, organizationId)
+
+  // PUT と同じ理由で、削除完了後の監査ログ記録の失敗は 5xx にしない
+  try {
+    await recordIntegrationCredentialDeletion({
+      integrationId: id,
+      organizationId,
+      actorType: 'user',
+      actorId: userId,
+    })
+  } catch (err) {
+    console.error('[integrations] credential 削除の監査ログ記録に失敗しました', err)
+  }
 
   return new NextResponse(null, { status: 204 })
 })

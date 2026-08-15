@@ -4,11 +4,13 @@ import { createPrivateKey, generateKeyPairSync } from 'node:crypto'
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
-  integrationFindFirst: vi.fn(),
   userFindFirst: vi.fn(),
+  integrationFindFirst: vi.fn(),
   storeCredential: vi.fn(),
   deleteCredential: vi.fn(),
   hasCredential: vi.fn(),
+  recordIntegrationCredentialUpdate: vi.fn(),
+  recordIntegrationCredentialDeletion: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -23,41 +25,39 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   integrations: { id: 'id', organizationId: 'organizationId' },
+  recordIntegrationCredentialUpdate: mocks.recordIntegrationCredentialUpdate,
+  recordIntegrationCredentialDeletion: mocks.recordIntegrationCredentialDeletion,
 }))
 vi.mock('drizzle-orm', () => ({
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
 }))
-vi.mock('@seiton/credentials-db', () => ({
-  storeCredential: mocks.storeCredential,
-  deleteCredential: mocks.deleteCredential,
-}))
-vi.mock('@seiton/credentials-db/reader', () => ({
-  hasCredential: mocks.hasCredential,
-}))
+vi.mock('@seiton/credentials-db', async () => {
+  // extractPublicIntegrationConfig は実装をそのまま使い、
+  // ルート経由でも秘密情報が config に載らないことを検証する
+  const actual = await vi.importActual<typeof import('@seiton/credentials-db/public-config')>(
+    '@seiton/credentials-db/public-config',
+  )
+  return {
+    storeCredential: mocks.storeCredential,
+    deleteCredential: mocks.deleteCredential,
+    extractPublicIntegrationConfig: actual.extractPublicIntegrationConfig,
+  }
+})
+vi.mock('@seiton/credentials-db/reader', () => ({ hasCredential: mocks.hasCredential }))
 
-import { PUT } from './route'
+import { GET, PUT, DELETE } from './route'
 
 const ADMIN_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
+const MEMBER_SESSION = { user: { id: 'user-2', organizationId: 'org-1', role: 'member' } }
 
 // GitHub からダウンロードした .pem と同じ PKCS#1 形式のテスト鍵
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const pkcs1Pem = privateKey.export({ type: 'pkcs1', format: 'pem' }) as string
+// 秘密鍵が漏れていないことを確認するための、鍵本文の一部
+const PRIVATE_KEY_FRAGMENT = pkcs1Pem.split('\n')[1] as string
 
-function makePutRequest(body: Record<string, unknown>): NextRequest {
-  const url = 'http://localhost/api/integrations/int-1/credential'
-  const req = new Request(url, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  }) as unknown as NextRequest
-  Object.defineProperty(req, 'nextUrl', { value: new URL(url), writable: false })
-  return req
-}
-
-const mockCtx = { params: Promise.resolve({ id: 'int-1' }) }
-
-function githubBody(privateKeyValue: string) {
+function githubBody(privateKeyValue: string = pkcs1Pem) {
   return {
     type: 'github',
     appId: '12345',
@@ -67,13 +67,71 @@ function githubBody(privateKeyValue: string) {
   }
 }
 
+const mockCtx = { params: Promise.resolve({ id: 'int-1' }) }
+
+function makeRequest(method: string, body?: unknown): NextRequest {
+  const url = 'http://localhost/api/integrations/int-1/credential'
+  const req = new Request(url, {
+    method,
+    ...(body === undefined
+      ? {}
+      : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
+  }) as unknown as NextRequest
+  Object.defineProperty(req, 'nextUrl', { value: new URL(url), writable: false })
+  return req
+}
+
+function makePutRequest(body: Record<string, unknown>): NextRequest {
+  return makeRequest('PUT', body)
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
+  mocks.auth.mockResolvedValue(ADMIN_SESSION)
+  mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'github' })
+  mocks.storeCredential.mockResolvedValue(undefined)
+  mocks.deleteCredential.mockResolvedValue(undefined)
+  mocks.hasCredential.mockResolvedValue(true)
+  mocks.recordIntegrationCredentialUpdate.mockResolvedValue(undefined)
+  mocks.recordIntegrationCredentialDeletion.mockResolvedValue(undefined)
+})
+
+describe('GET /api/integrations/[id]/credential', () => {
+  it('存在有無のみを返し、credential の値は返さない', async () => {
+    const res = await GET(makeRequest('GET'), mockCtx)
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ hasCredential: true })
+  })
+
+  it('他組織のインテグレーションは 404 を返す', async () => {
+    mocks.integrationFindFirst.mockResolvedValue(undefined)
+
+    const res = await GET(makeRequest('GET'), mockCtx)
+    expect(res.status).toBe(404)
+    expect(mocks.hasCredential).not.toHaveBeenCalled()
+  })
+
+  it('セッションがない場合 401 を返す', async () => {
+    mocks.auth.mockResolvedValue(null)
+    const res = await GET(makeRequest('GET'), mockCtx)
+    expect(res.status).toBe(401)
+  })
+})
+
 describe('PUT /api/integrations/[id]/credential', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.auth.mockResolvedValue(ADMIN_SESSION)
-    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
-    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'github' })
-    mocks.storeCredential.mockResolvedValue(undefined)
+  it('admin は credential を上書きできる', async () => {
+    const res = await PUT(makePutRequest(githubBody()), mockCtx)
+
+    expect(res.status).toBe(200)
+    expect(mocks.storeCredential).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integrationId: 'int-1',
+        organizationId: 'org-1',
+        integrationType: 'github',
+      }),
+    )
   })
 
   it('正常な GitHub App 秘密鍵は PKCS#8 に正規化して保存する', async () => {
@@ -113,26 +171,6 @@ describe('PUT /api/integrations/[id]/credential', () => {
     expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
 
-  it('インテグレーションの種別と一致しない credential は 400 を返す', async () => {
-    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'gcp' })
-
-    const res = await PUT(makePutRequest(githubBody(pkcs1Pem)), mockCtx)
-
-    expect(res.status).toBe(400)
-    const data = (await res.json()) as { error: string }
-    expect(data.error).toContain('一致しません')
-    expect(mocks.storeCredential).not.toHaveBeenCalled()
-  })
-
-  it('存在しないインテグレーションには 404 を返す', async () => {
-    mocks.integrationFindFirst.mockResolvedValue(undefined)
-
-    const res = await PUT(makePutRequest(githubBody(pkcs1Pem)), mockCtx)
-
-    expect(res.status).toBe(404)
-    expect(mocks.storeCredential).not.toHaveBeenCalled()
-  })
-
   it('上限を超える長さの秘密鍵は 400 を返す', async () => {
     const oversized = `-----BEGIN RSA PRIVATE KEY-----\n${'A'.repeat(20000)}\n-----END RSA PRIVATE KEY-----`
     const res = await PUT(makePutRequest(githubBody(oversized)), mockCtx)
@@ -147,5 +185,138 @@ describe('PUT /api/integrations/[id]/credential', () => {
 
     expect(res.status).toBe(400)
     expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('上書き後に表示用 config を更新し、監査ログを記録する', async () => {
+    await PUT(makePutRequest(githubBody()), mockCtx)
+
+    expect(mocks.recordIntegrationCredentialUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integrationId: 'int-1',
+        organizationId: 'org-1',
+        publicConfig: { appId: '12345', installationId: 678 },
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    )
+  })
+
+  it('表示用 config に秘密鍵を含めない', async () => {
+    await PUT(makePutRequest(githubBody()), mockCtx)
+
+    const call = mocks.recordIntegrationCredentialUpdate.mock.calls[0]?.[0] as {
+      publicConfig: Record<string, unknown>
+    }
+    const serialized = JSON.stringify(call.publicConfig)
+    expect(serialized).not.toContain(PRIVATE_KEY_FRAGMENT)
+    expect(serialized).not.toContain('PRIVATE KEY')
+  })
+
+  it('レスポンスに保存した credential を含めない', async () => {
+    const res = await PUT(makePutRequest(githubBody()), mockCtx)
+
+    const text = await res.text()
+    expect(text).toBe(JSON.stringify({ success: true }))
+    expect(text).not.toContain(PRIVATE_KEY_FRAGMENT)
+  })
+
+  it('保存後の config 更新に失敗しても 200 + warning を返す（認証情報は差し替え済みのため）', async () => {
+    mocks.recordIntegrationCredentialUpdate.mockRejectedValue(new Error('db down'))
+
+    const res = await PUT(makePutRequest(githubBody()), mockCtx)
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.warning).toBeTruthy()
+    expect(mocks.storeCredential).toHaveBeenCalled()
+  })
+
+  it('インテグレーションの種別と一致しない credential は 400 を返す', async () => {
+    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'gcp' })
+
+    const res = await PUT(makePutRequest(githubBody()), mockCtx)
+
+    expect(res.status).toBe(400)
+    const data = (await res.json()) as { error: string }
+    expect(data.error).toContain('一致しません')
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('不正な SA キー JSON は 400 を返す', async () => {
+    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'gcp' })
+
+    const res = await PUT(
+      makeRequest('PUT', {
+        type: 'gcp',
+        serviceAccountKeyJson: 'not-a-json',
+        organizationId: null,
+        projectId: null,
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(400)
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('存在しない / 他組織のインテグレーションは 404 を返し、保存しない', async () => {
+    mocks.integrationFindFirst.mockResolvedValue(undefined)
+
+    const res = await PUT(makePutRequest(githubBody()), mockCtx)
+    expect(res.status).toBe(404)
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('member は credential を上書きできない（403）', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+    mocks.auth.mockResolvedValue(MEMBER_SESSION)
+
+    const res = await PUT(makePutRequest(githubBody()), mockCtx)
+    expect(res.status).toBe(403)
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('セッションがない場合 401 を返す', async () => {
+    mocks.auth.mockResolvedValue(null)
+    const res = await PUT(makePutRequest(githubBody()), mockCtx)
+    expect(res.status).toBe(401)
+  })
+})
+
+describe('DELETE /api/integrations/[id]/credential', () => {
+  it('admin は credential を削除し、監査ログを記録する', async () => {
+    const res = await DELETE(makeRequest('DELETE'), mockCtx)
+
+    expect(res.status).toBe(204)
+    expect(mocks.deleteCredential).toHaveBeenCalledWith('int-1', 'org-1')
+    expect(mocks.recordIntegrationCredentialDeletion).toHaveBeenCalledWith(
+      expect.objectContaining({ integrationId: 'int-1', organizationId: 'org-1' }),
+    )
+  })
+
+  it('監査ログ記録に失敗しても 204 を返す（credential は削除済みのため）', async () => {
+    mocks.recordIntegrationCredentialDeletion.mockRejectedValue(new Error('db down'))
+
+    const res = await DELETE(makeRequest('DELETE'), mockCtx)
+
+    expect(res.status).toBe(204)
+    expect(mocks.deleteCredential).toHaveBeenCalled()
+  })
+
+  it('他組織のインテグレーションは 404 を返し、削除しない', async () => {
+    mocks.integrationFindFirst.mockResolvedValue(undefined)
+
+    const res = await DELETE(makeRequest('DELETE'), mockCtx)
+    expect(res.status).toBe(404)
+    expect(mocks.deleteCredential).not.toHaveBeenCalled()
+  })
+
+  it('member は credential を削除できない（403）', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+    mocks.auth.mockResolvedValue(MEMBER_SESSION)
+
+    const res = await DELETE(makeRequest('DELETE'), mockCtx)
+    expect(res.status).toBe(403)
+    expect(mocks.deleteCredential).not.toHaveBeenCalled()
   })
 })

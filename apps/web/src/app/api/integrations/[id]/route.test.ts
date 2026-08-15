@@ -1,12 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { type NextRequest } from 'next/server'
 
-const mocks = vi.hoisted(() => ({
-  auth: vi.fn(),
-  dbTransaction: vi.fn(),
-  userFindFirst: vi.fn(),
-  deleteCredential: vi.fn(),
-}))
+const mocks = vi.hoisted(() => {
+  class IntegrationServiceError extends Error {
+    constructor(message: string, public readonly code: 'NOT_FOUND') {
+      super(message)
+      this.name = 'IntegrationServiceError'
+    }
+  }
+  return {
+    auth: vi.fn(),
+    dbTransaction: vi.fn(),
+    userFindFirst: vi.fn(),
+    deleteCredential: vi.fn(),
+    renameIntegration: vi.fn(),
+    IntegrationServiceError,
+  }
+})
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
 vi.mock('@seiton/db', () => ({
@@ -26,6 +36,8 @@ vi.mock('@seiton/db', () => ({
   scanLogs: { integrationId: 'integrationId' },
   locationAdmins: { locationId: 'locationId' },
   credentialAdmins: { credentialId: 'credentialId' },
+  renameIntegration: mocks.renameIntegration,
+  IntegrationServiceError: mocks.IntegrationServiceError,
 }))
 vi.mock('drizzle-orm', () => ({
   and: (...args: unknown[]) => args,
@@ -36,7 +48,7 @@ vi.mock('@seiton/credentials-db', () => ({
   deleteCredential: mocks.deleteCredential,
 }))
 
-import { DELETE } from './route'
+import { DELETE, PATCH } from './route'
 
 const ADMIN_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
 const MEMBER_SESSION = { user: { id: 'user-2', organizationId: 'org-1', role: 'member' } }
@@ -115,6 +127,122 @@ describe('DELETE /api/integrations/[id]', () => {
   it('セッションがない場合 401 を返す', async () => {
     mocks.auth.mockResolvedValue(null)
     const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
+    expect(res.status).toBe(401)
+  })
+})
+
+function makePatchRequest(body: unknown): NextRequest {
+  const url = 'http://localhost/api/integrations/int-1'
+  const req = new Request(url, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json' },
+  }) as unknown as NextRequest
+  Object.defineProperty(req, 'nextUrl', { value: new URL(url), writable: false })
+  return req
+}
+
+describe('PATCH /api/integrations/[id]', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
+    mocks.auth.mockResolvedValue(ADMIN_SESSION)
+    mocks.renameIntegration.mockResolvedValue({
+      id: 'int-1',
+      displayName: '新しい名前',
+      type: 'github',
+      status: 'active',
+      updatedAt: new Date('2026-08-14T00:00:00Z'),
+    })
+  })
+
+  it('admin は表示名を変更できる', async () => {
+    const res = await PATCH(makePatchRequest({ displayName: '新しい名前' }), mockCtx)
+
+    expect(res.status).toBe(200)
+    expect(mocks.renameIntegration).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integrationId: 'int-1',
+        organizationId: 'org-1',
+        displayName: '新しい名前',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    )
+    const body = await res.json()
+    expect(body.integration.displayName).toBe('新しい名前')
+  })
+
+  it('表示名の前後の空白は除去される', async () => {
+    await PATCH(makePatchRequest({ displayName: '  新しい名前  ' }), mockCtx)
+
+    expect(mocks.renameIntegration).toHaveBeenCalledWith(
+      expect.objectContaining({ displayName: '新しい名前' }),
+    )
+  })
+
+  it('空の表示名は 400 を返す', async () => {
+    const res = await PATCH(makePatchRequest({ displayName: '   ' }), mockCtx)
+    expect(res.status).toBe(400)
+    expect(mocks.renameIntegration).not.toHaveBeenCalled()
+  })
+
+  it('200 文字を超える表示名は 400 を返す', async () => {
+    const res = await PATCH(makePatchRequest({ displayName: 'a'.repeat(201) }), mockCtx)
+    expect(res.status).toBe(400)
+    expect(mocks.renameIntegration).not.toHaveBeenCalled()
+  })
+
+  it('credential を含むリクエストは 400 で拒否する（表示名以外は受け付けない）', async () => {
+    const res = await PATCH(
+      makePatchRequest({
+        displayName: '新しい名前',
+        credential: { type: 'github', privateKey: 'secret' },
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(400)
+    expect(mocks.renameIntegration).not.toHaveBeenCalled()
+  })
+
+  it('レスポンスに credential 情報を含めない', async () => {
+    mocks.renameIntegration.mockResolvedValue({
+      id: 'int-1',
+      displayName: '新しい名前',
+      type: 'github',
+      status: 'active',
+      updatedAt: new Date('2026-08-14T00:00:00Z'),
+      config: { appId: '123', privateKey: 'LEAKED' },
+    })
+
+    const res = await PATCH(makePatchRequest({ displayName: '新しい名前' }), mockCtx)
+
+    const text = await res.text()
+    expect(text).not.toContain('LEAKED')
+    expect(text).not.toContain('privateKey')
+  })
+
+  it('他組織のインテグレーションは 404 を返す', async () => {
+    mocks.renameIntegration.mockRejectedValue(
+      new mocks.IntegrationServiceError('インテグレーションが見つかりません', 'NOT_FOUND'),
+    )
+
+    const res = await PATCH(makePatchRequest({ displayName: '新しい名前' }), mockCtx)
+    expect(res.status).toBe(404)
+  })
+
+  it('member は表示名を変更できない（403）', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+    mocks.auth.mockResolvedValue(MEMBER_SESSION)
+
+    const res = await PATCH(makePatchRequest({ displayName: '新しい名前' }), mockCtx)
+    expect(res.status).toBe(403)
+    expect(mocks.renameIntegration).not.toHaveBeenCalled()
+  })
+
+  it('セッションがない場合 401 を返す', async () => {
+    mocks.auth.mockResolvedValue(null)
+    const res = await PATCH(makePatchRequest({ displayName: '新しい名前' }), mockCtx)
     expect(res.status).toBe(401)
   })
 })

@@ -264,6 +264,11 @@ type PolicyCondition = {
 | AWS | ✅ 接続済み | 2025-01-10 | [スキャン実行] [設定] [切断] |
 | Google Cloud | ❌ 未接続 | - | [接続する] |
 
+**接続後の変更操作**（いずれも admin のみ）
+
+- **名称を変更**: カードの表示名を変更する。接続や認証情報には影響しない
+- **認証情報を更新**: 設定済みの認証情報を上書きする（ローテーション時に使用）。保存済みの値は表示できないため、全項目を入力し直す。上書き後は App ID 等の表示情報も新しい認証情報の内容に更新される
+
 **GitHub App 接続フロー**
 - GitHub 連携は環境変数ベースで管理する（UI からの接続・切断は行わない）
 - 必要な環境変数: `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID`
@@ -433,11 +438,12 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | --- | --- | --- |
 | `GET` | `/api/integrations` | 接続済みインテグレーション一覧 |
 | `POST` | `/api/integrations` | インテグレーション接続（body: type/credentials） |
+| `PATCH` | `/api/integrations/:id` | 表示名の変更（body: `displayName` のみ。他のフィールドは 400） |
 | `DELETE` | `/api/integrations/:id` | インテグレーション切断 |
-| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動） |
-| `GET` | `/api/integrations/:id/credential` | 認証情報の存在チェック（復号値は返さない） |
-| `PUT` | `/api/integrations/:id/credential` | 認証情報の更新（`integration:update`） |
+| `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`。復号値は返さない） |
+| `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
 | `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |
+| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動） |
 
 **GitHub App 秘密鍵のバリデーション**
 
@@ -453,6 +459,14 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 **credential の種別チェック**
 
 `POST /api/integrations` / `PUT /api/integrations/:id/credential` は、インテグレーションの `type` と credential の `type` が一致しない場合 400 を返す。種別違いの credential を保存すると、読み出し側（`readGitHubCredential` 等）が型不一致で null を返し、「認証情報設定済みと表示されるのにスキャンできない」状態になるため。
+
+**認証情報の取り扱い**
+
+- 保存済みの認証情報を**読み出す API は存在しない**。復号できるのはスキャン実行時の scanner-job のみで、Web の如何なるルートからも値を返さない
+- したがって更新は部分更新ではなく**全置換**とし、UI のフォームも既存値を出さず常に空で開く
+- 認証情報から抽出した非秘密情報（App ID / Installation ID / SA のメールアドレス等）のみ `integrations.config` に保存し、カードの表示に使う。抽出は `@seiton/credentials-db` の `extractPublicIntegrationConfig()` が許可リストで行う
+- 表示名変更・認証情報の上書き / 削除は `audit_logs`（`resourceType: integration`）に記録する。記録するのは非秘密情報のみ
+- `PATCH` / `PUT` / `DELETE` はいずれも `integration:update` 権限（admin のみ）が必要
 
 ### 3.8 Internal（slack-app からの呼び出し専用）
 
