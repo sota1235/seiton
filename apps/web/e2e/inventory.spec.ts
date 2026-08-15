@@ -128,6 +128,28 @@ test.describe('Inventory', () => {
     await expect(adminSection.getByText(E2E_MEMBER_USER.email)).toBeVisible()
   })
 
+  test('Location 詳細から Credential を登録すると作成者が管理者になる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+
+    await page.goto(`/inventory/${location.id}`)
+    await page.getByRole('button', { name: 'Credential を登録する' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '新規の Credential を作成する' }).click()
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('キータイプ').selectOption({ label: fixture.keyTypeName })
+    // 管理者の既定値としてログイン中のユーザーが選択されている
+    await expect(dialog.getByText(E2E_ADMIN_USER.name)).toBeVisible()
+    await dialog.getByRole('button', { name: '登録する' }).click()
+
+    // Location 側にも管理者セクションがあるため、作成した Credential の詳細で確認する
+    await page.getByRole('link', { name: fixture.keyTypeName }).click()
+    await expect(page).toHaveURL(/\/inventory\/credentials\//)
+    await expect(
+      page.getByRole('region', { name: '管理者' }).getByText(E2E_ADMIN_USER.email),
+    ).toBeVisible({ timeout: 30_000 })
+  })
+
   test('未紐付けの Location に既存の Credential を紐付けできる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     await createCredential(request, fixture)
@@ -250,6 +272,28 @@ test.describe('Inventory', () => {
 
     // 情報セクションと監査履歴の両方に表示されるため first で確認
     await expect(page.getByText(newPurpose).first()).toBeVisible()
+  })
+
+  test('Credential 詳細から Location を手動追加すると作成者が管理者になる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+    const identifier = uniqueName('loc')
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await page.getByRole('button', { name: 'Location を追加' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '手動で追加' }).click()
+    await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
+    // 管理者の既定値としてログイン中のユーザーが選択されている
+    await expect(dialog.getByText(E2E_ADMIN_USER.name)).toBeVisible()
+    await dialog.getByRole('button', { name: '追加する' }).click()
+
+    await page.getByRole('link', { name: identifier }).click()
+    await expect(
+      page.getByRole('region', { name: '管理者' }).getByText(E2E_ADMIN_USER.email),
+    ).toBeVisible({ timeout: 30_000 })
   })
 
   test('Credential に Location を手動追加し、紐付けを解除できる', async ({ page, request }) => {

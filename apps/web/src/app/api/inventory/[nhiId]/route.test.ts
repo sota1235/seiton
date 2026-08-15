@@ -181,6 +181,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
         locationId: 'loc-1',
         organizationId: 'org-1',
         enrichmentSource: 'web',
+        createdByUserId: 'user-1',
         actorType: 'user',
         actorId: 'user-1',
       }),

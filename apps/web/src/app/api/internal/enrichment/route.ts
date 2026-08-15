@@ -50,6 +50,8 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
       locationId,
       organizationId,
       enrichment: credential,
+      // Slack から入力したユーザーを既定の管理者にする（特定できない場合は管理者なし）
+      createdByUserId: user?.id ?? null,
       enrichmentSource: 'slack',
       actorType: 'slack_user',
       actorId: user?.id ?? null,

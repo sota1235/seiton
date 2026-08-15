@@ -6,8 +6,9 @@ import { SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useCredentialServiceOptions } from '@/hooks/use-service-options'
+import { useAdminDefault } from '@/hooks/use-organization-users'
 import { TeamCombobox } from '../../components/team-combobox'
-import { UserCombobox } from '../../components/user-combobox'
+import { AdminSelectField } from '../../components/admin-select-field'
 
 export type EnrichmentFormData = {
   serviceId: string
@@ -18,8 +19,12 @@ export type EnrichmentFormData = {
   sensitivityLevel: string
   rotationPeriodDays: string
   identifierHint: string
-  adminUserIds: string[]
+  /** 未確定（ユーザー一覧の取得前・取得失敗）の場合は undefined。送信時は省略され作成者が管理者になる */
+  adminUserIds: string[] | undefined
 }
+
+/** 管理者は useAdminDefault が保持するため、フォーム state からは除く */
+type EnrichmentFormFields = Omit<EnrichmentFormData, 'adminUserIds'>
 
 type TeamOption = {
   id: string
@@ -43,7 +48,7 @@ export type EnrichmentFormProps = {
 
 export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, currentUserId, embedded }: EnrichmentFormProps) {
   const { can } = usePermission()
-  const [form, setForm] = useState<EnrichmentFormData>({
+  const [form, setForm] = useState<EnrichmentFormFields>({
     serviceId: '',
     keyTypeId: '',
     purpose: '',
@@ -52,8 +57,8 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
     sensitivityLevel: 'medium',
     rotationPeriodDays: '',
     identifierHint: '',
-    adminUserIds: [],
   })
+  const { adminUserIds, setAdminUserIds } = useAdminDefault(true, currentUserId)
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
   const { services, reload: reloadServices } = useCredentialServiceOptions(true)
@@ -78,7 +83,7 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
     fetchData()
   }, [])
 
-  function handleChange(field: keyof EnrichmentFormData, value: string) {
+  function handleChange(field: keyof EnrichmentFormFields, value: string) {
     setForm((f) => {
       const next = { ...f, [field]: value }
       if (field === 'serviceId') {
@@ -90,7 +95,7 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await onSubmit(form)
+    await onSubmit({ ...form, adminUserIds })
   }
 
   return (
@@ -181,16 +186,12 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
         </div>
       </div>
 
-      <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">管理者（任意）</label>
-        <UserCombobox
-          multiple
-          users={users}
-          currentUserId={currentUserId}
-          selectedUserIds={form.adminUserIds}
-          onChange={(ids) => setForm((f) => ({ ...f, adminUserIds: ids }))}
-        />
-      </div>
+      <AdminSelectField
+        users={users}
+        currentUserId={currentUserId}
+        selectedUserIds={adminUserIds ?? []}
+        onChange={setAdminUserIds}
+      />
 
       <div className="flex items-center gap-2 justify-end pt-2">
         <button

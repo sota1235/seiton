@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   createId: vi.fn().mockReturnValue('generated-id'),
   validateServiceKeyTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
   teamBelongsToOrg: vi.fn().mockResolvedValue(true),
-  userBelongsToOrg: vi.fn().mockResolvedValue(true),
+  usersBelongToOrg: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('../index', () => ({
@@ -39,7 +39,7 @@ vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 vi.mock('./tenant-validation', () => ({
   teamBelongsToOrg: mocks.teamBelongsToOrg,
-  userBelongsToOrg: mocks.userBelongsToOrg,
+  usersBelongToOrg: mocks.usersBelongToOrg,
 }))
 
 import { performEnrichment, EnrichmentError } from './enrichment-service'
@@ -52,6 +52,7 @@ const baseParams = {
     serviceId: 'svc-1',
     keyTypeId: 'kt-1',
   },
+  createdByUserId: 'user-1',
   enrichmentSource: 'web' as const,
   actorType: 'user' as const,
   actorId: 'user-1',
@@ -94,8 +95,8 @@ describe('performEnrichment', () => {
 
     expect(result.credential.id).toBe('generated-id')
     expect(result.linkedLocationCount).toBe(1)
-    // insert: 1 (credential) + 1 (nhiLink)
-    expect(mocks.insert).toHaveBeenCalledTimes(2)
+    // insert: 1 (credential) + 1 (nhiLink) + 1 (作成者を管理者に追加)
+    expect(mocks.insert).toHaveBeenCalledTimes(3)
   })
 
   it('Credential を作成し、同一 identifier の Location をすべてリンクする', async () => {
@@ -114,8 +115,8 @@ describe('performEnrichment', () => {
     expect(result.credential.id).toBe('generated-id')
     expect(result.credential.serviceId).toBe('svc-1')
     expect(result.linkedLocationCount).toBe(2)
-    // insert: 1 (credential) + 2 (nhiLinks for loc-1 and loc-2)
-    expect(mocks.insert).toHaveBeenCalledTimes(3)
+    // insert: 1 (credential) + 2 (nhiLinks for loc-1 and loc-2) + 1 (作成者を管理者に追加)
+    expect(mocks.insert).toHaveBeenCalledTimes(4)
   })
 
   it('トランザクション内で書き込み処理が実行される', async () => {
@@ -148,8 +149,8 @@ describe('performEnrichment', () => {
       adminUserIds: ['admin-1', 'admin-2'],
     })
 
-    // insert: 1 (credential) + 1 (nhiLink) + 2 (credentialAdmins)
-    expect(mocks.insert).toHaveBeenCalledTimes(4)
+    // insert: 1 (credential) + 1 (nhiLink) + 1 (credentialAdmins の一括 INSERT)
+    expect(mocks.insert).toHaveBeenCalledTimes(3)
     // 管理者追加の audit log も記録される
     expect(mocks.createAuditLog).toHaveBeenCalledTimes(3) // 1 (enrichment) + 2 (admin adds)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
@@ -164,6 +165,51 @@ describe('performEnrichment', () => {
         after: { userId: 'admin-2' },
       }),
     )
+  })
+
+  it('adminUserIds 未指定の場合、作成者を管理者に追加する', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'loc-1',
+      identifier: 'ghp_****abcd',
+      organizationId: 'org-1',
+    })
+    mocks.findMany.mockResolvedValue([
+      { id: 'loc-1', identifier: 'ghp_****abcd' },
+    ])
+
+    await performEnrichment(baseParams)
+
+    expect(mocks.insertValues).toHaveBeenCalledWith([
+      { id: 'generated-id', credentialId: 'generated-id', userId: 'user-1' },
+    ])
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
+        after: { userId: 'user-1' },
+      }),
+    )
+  })
+
+  it('Slack 経由で作成者を特定できない場合は管理者を追加しない', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'loc-1',
+      identifier: 'ghp_****abcd',
+      organizationId: 'org-1',
+    })
+    mocks.findMany.mockResolvedValue([
+      { id: 'loc-1', identifier: 'ghp_****abcd' },
+    ])
+
+    await performEnrichment({
+      ...baseParams,
+      createdByUserId: null,
+      enrichmentSource: 'slack',
+      actorType: 'slack_user',
+      actorId: null,
+    })
+
+    // insert: 1 (credential) + 1 (nhiLink)
+    expect(mocks.insert).toHaveBeenCalledTimes(2)
   })
 
   it('adminUserIds が空配列の場合、管理者は追加しない', async () => {
@@ -260,7 +306,7 @@ describe('performEnrichment のテナント境界', () => {
     vi.clearAllMocks()
     mocks.validateServiceKeyTypeBelongsToOrg.mockResolvedValue(undefined)
     mocks.teamBelongsToOrg.mockResolvedValue(true)
-    mocks.userBelongsToOrg.mockResolvedValue(true)
+    mocks.usersBelongToOrg.mockResolvedValue(true)
     mocks.findFirst.mockResolvedValue({ id: 'loc-1', organizationId: 'org-1', identifier: 'KEY' })
     mocks.findMany.mockResolvedValue([{ id: 'loc-1' }])
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceId: 'svc-1' }])
@@ -282,13 +328,13 @@ describe('performEnrichment のテナント境界', () => {
     expect(mocks.transaction).not.toHaveBeenCalled()
   })
 
-  it('他組織の adminUserIds は NOT_FOUND で拒否する', async () => {
-    mocks.userBelongsToOrg.mockResolvedValueOnce(false)
+  it('他組織の adminUserIds は INVALID_ADMIN で拒否する', async () => {
+    mocks.usersBelongToOrg.mockResolvedValueOnce(false)
 
     await expect(performEnrichment({
       ...baseParams,
       adminUserIds: ['user-from-other-org'],
-    })).rejects.toBeInstanceOf(EnrichmentError)
+    })).rejects.toMatchObject({ code: 'INVALID_ADMIN' })
 
     expect(mocks.transaction).not.toHaveBeenCalled()
   })
@@ -301,6 +347,6 @@ describe('performEnrichment のテナント境界', () => {
     })
 
     expect(mocks.teamBelongsToOrg).toHaveBeenCalledWith('team-1', 'org-1')
-    expect(mocks.userBelongsToOrg).toHaveBeenCalledWith('user-2', 'org-1')
+    expect(mocks.usersBelongToOrg).toHaveBeenCalledWith(['user-2'], 'org-1')
   })
 })

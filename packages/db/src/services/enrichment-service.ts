@@ -8,7 +8,7 @@ import { credentialAdmins } from '../schema/credential-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg } from './service-config-service'
-import { teamBelongsToOrg, userBelongsToOrg } from './tenant-validation'
+import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
 
 export type EnrichmentParams = {
   locationId: string
@@ -24,7 +24,10 @@ export type EnrichmentParams = {
     identifierHint?: string
     configUrl?: string
   }
+  /** 管理者に設定するユーザー。未指定の場合は作成者のみが管理者になる */
   adminUserIds?: string[]
+  /** 作成者。adminUserIds 未指定時の既定の管理者（Slack 経由でユーザーを特定できない場合は null） */
+  createdByUserId: string | null
   enrichmentSource: 'web' | 'slack'
   actorType: 'user' | 'slack_user'
   actorId: string | null
@@ -36,7 +39,12 @@ export type EnrichmentResult = {
 }
 
 export async function performEnrichment(params: EnrichmentParams): Promise<EnrichmentResult> {
-  const { locationId, organizationId, enrichment, adminUserIds, enrichmentSource, actorType, actorId } = params
+  const { locationId, organizationId, enrichment, createdByUserId, enrichmentSource, actorType, actorId } = params
+
+  // 未指定なら作成者を既定の管理者とする（明示的に [] を渡した場合のみ管理者なし）
+  const adminUserIds = [
+    ...new Set(params.adminUserIds ?? (createdByUserId ? [createdByUserId] : [])),
+  ]
 
   // テナント検証: serviceId / keyTypeId が当該組織に属するか確認
   await validateServiceKeyTypeBelongsToOrg(
@@ -50,10 +58,8 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
     throw new EnrichmentError('Team not found', 'NOT_FOUND')
   }
 
-  for (const adminUserId of adminUserIds ?? []) {
-    if (!(await userBelongsToOrg(adminUserId, organizationId))) {
-      throw new EnrichmentError('User not found', 'NOT_FOUND')
-    }
+  if (!(await usersBelongToOrg(adminUserIds, organizationId))) {
+    throw new EnrichmentError('管理者に指定したユーザーが見つかりません', 'INVALID_ADMIN')
   }
 
   const location = await db.query.identityLocations.findFirst({
@@ -110,14 +116,10 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
     }
 
     // 管理者を追加
-    if (adminUserIds && adminUserIds.length > 0) {
-      for (const adminUserId of adminUserIds) {
-        await tx.insert(credentialAdmins).values({
-          id: createId(),
-          credentialId,
-          userId: adminUserId,
-        })
-      }
+    if (adminUserIds.length > 0) {
+      await tx.insert(credentialAdmins).values(
+        adminUserIds.map((userId) => ({ id: createId(), credentialId, userId })),
+      )
     }
 
     // 監査ログ
@@ -132,11 +134,11 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
         serviceId: enrichment.serviceId,
         keyTypeId: enrichment.keyTypeId,
         linkedLocationCount: sameIdentifierLocations.length,
-        adminUserIds: adminUserIds ?? [],
+        adminUserIds,
       },
     })
 
-    if (adminUserIds && adminUserIds.length > 0) {
+    if (adminUserIds.length > 0) {
       for (const adminUserId of adminUserIds) {
         await createAuditLog({
           organizationId,
@@ -160,7 +162,8 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
 export class EnrichmentError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND',
+    // INVALID_ADMIN: 管理者に指定されたユーザーが組織のユーザーとして存在しない
+    public readonly code: 'NOT_FOUND' | 'INVALID_ADMIN',
   ) {
     super(message)
     this.name = 'EnrichmentError'

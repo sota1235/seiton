@@ -62,6 +62,17 @@ export function useOrganizationUsers(enabled: boolean) {
  */
 export function useAdminSelection(enabled: boolean) {
   const { users, currentUserId, error } = useOrganizationUsers(enabled)
+  const { adminUserIds, setAdminUserIds } = useAdminDefault(enabled, currentUserId)
+
+  return { users, currentUserId, adminUserIds, setAdminUserIds, usersError: error }
+}
+
+/**
+ * ログイン中のユーザーを既定の管理者として保持する state。
+ * ユーザー一覧を呼び出し側で取得済みの場合（props で渡ってくる場合）はこちらを使う。
+ * 戻り値の意味は useAdminSelection と同じで、`currentUserId` が判明するまでは undefined
+ */
+export function useAdminDefault(enabled: boolean, currentUserId: string | null) {
   const [adminUserIds, setAdminUserIds] = useState<string[] | undefined>(undefined)
   const [defaultAppliedFor, setDefaultAppliedFor] = useState<string | null>(null)
 
@@ -77,5 +88,5 @@ export function useAdminSelection(enabled: boolean) {
     setAdminUserIds([currentUserId])
   }
 
-  return { users, currentUserId, adminUserIds, setAdminUserIds, usersError: error }
+  return { adminUserIds, setAdminUserIds }
 }

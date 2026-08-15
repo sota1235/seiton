@@ -215,6 +215,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
         organizationId,
         enrichment: enrichmentData,
         adminUserIds,
+        createdByUserId: userId,
         enrichmentSource: 'web',
         actorType: 'user',
         actorId: userId,
