@@ -38,7 +38,7 @@ export function InventoryFilters({
   if (tab === 'locations') {
     return (
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
             type="text"
@@ -47,7 +47,7 @@ export function InventoryFilters({
             onChange={(e) =>
               onLocationFilterChange({ ...locationFilters, search: e.target.value })
             }
-            className="text-sm border rounded-md pl-8 pr-3 py-1.5 bg-white text-gray-700 w-48"
+            className="text-sm border rounded-md pl-8 pr-3 py-1.5 bg-white text-gray-700 w-full sm:w-48"
           />
         </div>
         <select
@@ -55,7 +55,7 @@ export function InventoryFilters({
           onChange={(e) =>
             onLocationFilterChange({ ...locationFilters, serviceId: e.target.value })
           }
-          className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+          className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 max-w-full"
         >
           <option value="">すべてのサービス</option>
           {locationServices.map((svc) => (
@@ -69,7 +69,7 @@ export function InventoryFilters({
           onChange={(e) =>
             onLocationFilterChange({ ...locationFilters, linkStatus: e.target.value })
           }
-          className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+          className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 max-w-full"
         >
           <option value="">すべての状態</option>
           <option value="linked">紐付け済み</option>
@@ -81,7 +81,7 @@ export function InventoryFilters({
 
   return (
     <div className="flex items-center gap-3 flex-wrap">
-      <div className="relative">
+      <div className="relative w-full sm:w-auto">
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
         <input
           type="text"
@@ -90,7 +90,7 @@ export function InventoryFilters({
           onChange={(e) =>
             onCredentialFilterChange({ ...credentialFilters, search: e.target.value })
           }
-          className="text-sm border rounded-md pl-8 pr-3 py-1.5 bg-white text-gray-700 w-48"
+          className="text-sm border rounded-md pl-8 pr-3 py-1.5 bg-white text-gray-700 w-full sm:w-48"
         />
       </div>
       <ServiceSelectDropdown
@@ -133,7 +133,7 @@ function ServiceSelectDropdown({
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-1.5 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 hover:bg-gray-50 transition-colors"
+        className="flex items-center gap-1.5 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 hover:bg-gray-50 transition-colors max-w-full"
       >
         {selectedService ? (
           <>

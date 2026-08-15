@@ -34,8 +34,8 @@ export function CredentialTable({ items }: CredentialTableProps) {
   }
 
   return (
-    <div className="border rounded-lg overflow-hidden">
-      <table className="w-full text-sm">
+    <div className="border rounded-lg overflow-x-auto">
+      <table className="min-w-[900px] w-full text-sm">
         <thead className="bg-gray-50 border-b">
           <tr>
             <th className="text-left px-4 py-3 font-medium text-gray-600">ステータス</th>

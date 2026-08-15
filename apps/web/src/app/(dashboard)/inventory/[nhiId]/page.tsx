@@ -179,7 +179,7 @@ export default function InventoryDetailPage() {
 
   if (loading) {
     return (
-      <div className="p-8 flex items-center justify-center py-16 text-muted-foreground">
+      <div className="p-4 sm:p-8 flex items-center justify-center py-16 text-muted-foreground">
         <Loader2 className="w-5 h-5 animate-spin mr-2" />
         <span>読み込み中...</span>
       </div>
@@ -188,7 +188,7 @@ export default function InventoryDetailPage() {
 
   if (!data) {
     return (
-      <div className="p-8">
+      <div className="p-4 sm:p-8">
         <NextLink href="/inventory" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
           <ArrowLeft className="w-4 h-4" />
           Inventory に戻る
@@ -199,7 +199,7 @@ export default function InventoryDetailPage() {
   }
 
   return (
-    <div className="p-8 max-w-4xl">
+    <div className="p-4 sm:p-8 max-w-4xl">
       <NextLink href="/inventory" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
         <ArrowLeft className="w-4 h-4" />
         Inventory に戻る
@@ -238,8 +238,8 @@ export default function InventoryDetailPage() {
         {data.credential ? (
           <section className="border rounded-lg p-5 bg-white">
             <h3 className="text-sm font-semibold text-gray-900 mb-3">紐付けされた Credential</h3>
-            <div className="flex items-center justify-between gap-3 p-3 border rounded-md bg-gray-50">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="flex flex-col gap-2 p-3 border rounded-md bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
                 <span className="text-xs text-gray-400 shrink-0">
                   {data.credential.service.name}
                 </span>

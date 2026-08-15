@@ -28,10 +28,10 @@ export function CredentialDetailHeader({
   onDelete,
 }: CredentialDetailHeaderProps) {
   return (
-    <div className="flex items-center justify-between gap-4 mb-6">
-      <div className="flex items-center gap-3 min-w-0">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 mb-6">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
         <ServiceIcon serviceName={serviceName} className="w-5 h-5 shrink-0" />
-        <h2 className="text-xl font-bold truncate">{serviceName}</h2>
+        <h2 className="text-xl font-bold truncate min-w-0">{serviceName}</h2>
         <span className="text-xs px-2 py-0.5 rounded border bg-gray-50 text-gray-600 border-gray-200 shrink-0">
           {keyTypeName}
         </span>

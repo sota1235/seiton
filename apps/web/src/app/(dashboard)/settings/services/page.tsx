@@ -13,7 +13,7 @@ export default async function SettingsServicesPage() {
     : null
 
   return (
-    <div className="p-8 max-w-4xl">
+    <div className="p-4 sm:p-8 max-w-4xl">
       <div className="mb-6">
         <h2 className="text-2xl font-bold">Settings</h2>
         <p className="text-sm text-muted-foreground mt-1">

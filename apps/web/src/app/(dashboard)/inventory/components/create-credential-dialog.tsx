@@ -122,7 +122,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
       </div>
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <ServiceTypeSelect
             services={services}
             serviceId={form.serviceId}

@@ -300,7 +300,7 @@ export default function NoteDetailPage() {
 
   if (loading) {
     return (
-      <div className="p-8 max-w-4xl">
+      <div className="p-4 sm:p-8 max-w-4xl">
         <div className="flex items-center justify-center py-16 text-muted-foreground">
           <Loader2 className="w-5 h-5 animate-spin mr-2" />
           <span>読み込み中...</span>
@@ -311,7 +311,7 @@ export default function NoteDetailPage() {
 
   if (!note) {
     return (
-      <div className="p-8 max-w-4xl">
+      <div className="p-4 sm:p-8 max-w-4xl">
         <p className="text-muted-foreground">ノートが見つかりませんでした。</p>
         <Link href="/notes" className="text-sm text-blue-600 hover:underline mt-2 inline-block">
           ノート一覧に戻る
@@ -321,7 +321,7 @@ export default function NoteDetailPage() {
   }
 
   return (
-    <div className="p-8 max-w-4xl space-y-4">
+    <div className="p-4 sm:p-8 max-w-4xl space-y-4">
       <div>
         <Link
           href="/notes"
@@ -370,7 +370,7 @@ export default function NoteDetailPage() {
             </div>
           </div>
         ) : (
-          <div className="flex items-start justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <NotebookText className="w-5 h-5 text-gray-400 shrink-0" />
@@ -385,7 +385,7 @@ export default function NoteDetailPage() {
                 <p className="text-sm text-muted-foreground mt-1">{note.description}</p>
               )}
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 onClick={() => {
                   setEditTitle(note.title)

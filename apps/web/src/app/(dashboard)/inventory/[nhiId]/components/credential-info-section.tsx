@@ -64,7 +64,7 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
           </span>
         )}
       </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
         <div>
           <dt className="text-gray-500">サービス名</dt>
           <dd className="text-gray-900 mt-0.5">

@@ -169,15 +169,15 @@ export default function NotesPage() {
   }
 
   return (
-    <div className="p-8 max-w-4xl">
-      <div className="flex items-center justify-between mb-6">
+    <div className="p-4 sm:p-8 max-w-4xl">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h2 className="text-2xl font-bold">Notes</h2>
           <p className="text-sm text-muted-foreground mt-1">
             複数の Credential を意味のある単位で束ねて管理
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {can('note', 'manage_templates') && (
             <button
               onClick={() => setTemplateDialogOpen(true)}
