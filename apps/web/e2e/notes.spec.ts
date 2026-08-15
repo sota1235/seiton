@@ -33,6 +33,47 @@ test.describe('ノート管理', () => {
     await expect(metadataSection.getByText('システム')).toBeVisible()
   })
 
+  test('メモを Markdown として描画し、危険な入力を無害化する', async ({ page, request }) => {
+    const note = await createNote(request, uniqueName('Note'))
+    await page.goto(`/notes/${note.id}`)
+
+    const bodySection = page.getByTestId('note-body-section')
+    const markdown = [
+      '## 概要',
+      '- [Runbook](https://example.com/runbook)',
+      '- [危険なリンク](javascript:alert(1))',
+      '',
+      '<script>alert("xss")</script>',
+    ].join('\n')
+
+    await bodySection.getByRole('button', { name: '編集' }).click()
+    await bodySection.getByRole('textbox').fill(markdown)
+
+    // 保存前にプレビューで描画結果を確認できる
+    await bodySection.getByRole('tab', { name: 'プレビュー' }).click()
+    await expect(bodySection.getByRole('heading', { name: '概要' })).toBeVisible()
+
+    // プレビューのまま保存すると以降の検証がプレビュー側にマッチしてしまうため、
+    // 編集タブへ戻してから保存し、編集 UI が閉じた（＝保存が成功した）ことを確認する
+    await bodySection.getByRole('tab', { name: '編集' }).click()
+    await bodySection.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(bodySection.getByRole('tab', { name: 'プレビュー' })).toBeHidden()
+
+    // 見出し・リンクが Markdown として描画される
+    await expect(bodySection.getByRole('heading', { name: '概要' })).toBeVisible()
+    const runbookLink = bodySection.getByRole('link', { name: 'Runbook' })
+    await expect(runbookLink).toHaveAttribute('href', 'https://example.com/runbook')
+    await expect(runbookLink).toHaveAttribute('rel', 'noopener noreferrer nofollow')
+
+    // javascript: リンクはリンクにならず、文言だけが残る
+    await expect(bodySection.getByRole('link', { name: '危険なリンク' })).toBeHidden()
+    await expect(bodySection.getByText('危険なリンク')).toBeVisible()
+
+    // 生 HTML は要素にならず、文字列として表示される
+    await expect(bodySection.getByText('<script>alert("xss")</script>')).toBeVisible()
+    await expect(page.locator('script:not([src])').filter({ hasText: 'alert("xss")' })).toHaveCount(0)
+  })
+
   test('ノートに Credential を紐付け・解除できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     await createCredential(request, fixture)
