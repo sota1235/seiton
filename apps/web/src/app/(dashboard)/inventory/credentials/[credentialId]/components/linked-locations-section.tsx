@@ -45,19 +45,21 @@ export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: L
           {locations.map((loc) => (
             <div
               key={loc.id}
-              className="flex items-start justify-between gap-3 p-3 border rounded-md bg-gray-50"
+              className="flex flex-col gap-2 p-3 border rounded-md bg-gray-50 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
             >
-              <div className="flex items-start gap-3 min-w-0">
+              {/* flex-wrap で各要素を折り返す。nowrap だと識別子だけが縮小可能な要素になり、
+                  break-all と相まって 1 文字ずつ折り返してしまう */}
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
                 <span className="text-xs text-gray-400 shrink-0">{loc.serviceName}</span>
                 <NextLink
                   href={`/inventory/${loc.id}`}
-                  className="text-sm text-blue-600 hover:underline break-all"
+                  className="text-sm text-blue-600 hover:underline break-all min-w-0"
                 >
                   {loc.identifier}
                 </NextLink>
-                <span className="text-xs text-gray-400 font-mono truncate max-w-xs shrink-0">{loc.path}</span>
+                <span className="text-xs text-gray-400 font-mono truncate min-w-0 max-w-full sm:max-w-xs">{loc.path}</span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center justify-between gap-2 shrink-0 sm:justify-start">
                 <span className="text-xs text-gray-400 whitespace-nowrap">{formatDate(loc.lastSeenAt)}</span>
                 {onUnlink && (
                   <button

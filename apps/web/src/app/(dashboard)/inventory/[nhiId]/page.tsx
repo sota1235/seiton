@@ -238,8 +238,8 @@ export default function InventoryDetailPage() {
         {data.credential ? (
           <section className="border rounded-lg p-5 bg-white">
             <h3 className="text-sm font-semibold text-gray-900 mb-3">紐付けされた Credential</h3>
-            <div className="flex items-center justify-between gap-3 p-3 border rounded-md bg-gray-50">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="flex flex-col gap-2 p-3 border rounded-md bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
                 <span className="text-xs text-gray-400 shrink-0">
                   {data.credential.service.name}
                 </span>

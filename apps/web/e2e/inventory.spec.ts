@@ -183,6 +183,33 @@ test.describe('Inventory', () => {
     await expect(page.getByRole('link', { name: identifier })).toBeHidden()
   })
 
+  test('モバイル幅でも紐付けされた Location の識別子が潰れずに表示される', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+    // 折り返しが起きる長さの識別子。以前は識別子だけが縮小可能な要素だったため、
+    // break-all と相まって 1 文字ずつ縦に折り返して表示が崩れていた
+    const identifier = `${uniqueName('github_repo_secret')}:sota1235/sota1235-mf-daily-report/API_TOKEN`
+
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.goto(`/inventory/credentials/${credential.id}`)
+
+    await page.getByRole('button', { name: 'Location を追加' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '手動で追加' }).click()
+    await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
+    await dialog.getByRole('button', { name: '追加する' }).click()
+
+    const link = page.getByRole('link', { name: identifier })
+    await expect(link).toBeVisible()
+
+    // 1 文字ずつ折り返すと幅は 1 文字分しかなくなるため、十分な幅があることを確認する
+    await expect
+      .poll(async () => (await link.boundingBox())?.width ?? 0)
+      .toBeGreaterThan(200)
+  })
+
   test('Credential を削除できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)
