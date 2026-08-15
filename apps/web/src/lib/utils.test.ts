@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cn, formatDate } from './utils'
+import { cn, formatDate, isValidConfigUrl } from './utils'
 
 describe('cn', () => {
   it('単一のクラス名をそのまま返す', () => {
@@ -24,6 +24,25 @@ describe('cn', () => {
 
   it('テキストカラーの競合を解決する', () => {
     expect(cn('text-red-500', 'text-blue-500')).toBe('text-blue-500')
+  })
+})
+
+describe('isValidConfigUrl', () => {
+  it('https の URL を許可する', () => {
+    expect(isValidConfigUrl('https://github.com/my-org/my-repo/settings/secrets/actions')).toBe(true)
+  })
+
+  it('http の URL を拒否する', () => {
+    expect(isValidConfigUrl('http://example.com')).toBe(false)
+  })
+
+  it('javascript スキームを拒否する', () => {
+    expect(isValidConfigUrl('javascript:alert(1)')).toBe(false)
+  })
+
+  it('URL としてパースできない値を拒否する', () => {
+    expect(isValidConfigUrl('not a url')).toBe(false)
+    expect(isValidConfigUrl('')).toBe(false)
   })
 })
 

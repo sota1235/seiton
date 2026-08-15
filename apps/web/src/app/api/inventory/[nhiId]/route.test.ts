@@ -94,6 +94,7 @@ describe('GET /api/inventory/:nhiId', () => {
       service: { id: 'lsvc-gh', name: 'GitHub' },
       type: { id: 'ltype-1', name: 'Repository Secret' },
       path: 'org/repo',
+      configUrl: 'https://github.com/org/repo/settings/secrets/actions',
       rawMetadata: null,
       setterEmail: 'user@example.com',
       firstDetectedAt: '2024-01-01T00:00:00Z',
@@ -110,6 +111,8 @@ describe('GET /api/inventory/:nhiId', () => {
     expect(body.location.identifier).toBe('ghp_****abcd')
     expect(body.location.service).toEqual({ id: 'lsvc-gh', name: 'GitHub' })
     expect(body.location.type).toEqual({ id: 'ltype-1', name: 'Repository Secret' })
+    // 実態（外部サービスの設定ページ）へのリンク
+    expect(body.location.configUrl).toBe('https://github.com/org/repo/settings/secrets/actions')
     expect(body.credential).toBe(null)
   })
 })

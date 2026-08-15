@@ -16,6 +16,7 @@ import {
   fetchOrganizationProjects,
   fetchAPIKeys,
 } from './gcp-fetch'
+import { buildLocationConfigUrl } from './location-config-url'
 
 // Firebase / Google Service が自動作成する API Key の displayName 一覧
 // TODO: 将来的にはスキャン設定で除外のオン/オフを切り替えられるようにする
@@ -189,6 +190,11 @@ export async function scanGCPIntegration(
         secret.rawMetadata['labels'] as Record<string, string> | null,
       )
 
+      const path = `${secret.projectId}/${secret.name}`
+      // タイプと path から導出できる値のため、既存レコードもスキャンのたびに上書きする
+      // （リンク未設定のレコードのバックフィルと、URL 形式変更時の追随を兼ねる）
+      const configUrl = buildLocationConfigUrl(LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, path)
+
       const existing = await tx.query.identityLocations.findFirst({
         where: and(
           eq(identityLocations.integrationId, integrationId),
@@ -205,7 +211,8 @@ export async function scanGCPIntegration(
           serviceId: secretManagerType.serviceId,
           typeId: secretManagerType.typeId,
           identifier,
-          path: `${secret.projectId}/${secret.name}`,
+          path,
+          configUrl,
           rawMetadata: secret.rawMetadata,
           setterEmail,
           firstDetectedAt: new Date(),
@@ -217,6 +224,7 @@ export async function scanGCPIntegration(
           .update(identityLocations)
           .set({
             lastSeenAt: new Date(),
+            configUrl,
             rawMetadata: secret.rawMetadata,
             setterEmail,
             deletedAt: null,

@@ -14,6 +14,8 @@ export const identityLocations = pgTable('identity_locations', {
   typeId: varchar('type_id', { length: 36 }).notNull().references(() => locationTypes.id),
   identifier: varchar('identifier', { length: 500 }).notNull(),
   path: varchar('path', { length: 2048 }).notNull(),
+  // 外部サービス側の設定ページ URL。スキャナがタイプと path から組み立てる（手動 Location は NULL）
+  configUrl: varchar('config_url', { length: 2048 }),
   rawMetadata: jsonb('raw_metadata'),
   setterEmail: varchar('setter_email', { length: 254 }),
   note: varchar('note', { length: 5000 }),

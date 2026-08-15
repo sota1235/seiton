@@ -1,15 +1,6 @@
 'use client'
 
-import { formatDate } from '@/lib/utils'
-
-function isValidConfigUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
+import { formatDate, isValidConfigUrl } from '@/lib/utils'
 
 const SENSITIVITY_LABELS: Record<string, string> = {
   critical: 'Critical',

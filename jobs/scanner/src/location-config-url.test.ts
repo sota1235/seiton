@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest'
+import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
+import { buildLocationConfigUrl } from './location-config-url'
+
+describe('buildLocationConfigUrl', () => {
+  it('org secret は組織の Actions シークレット設定ページを返す', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET, 'my-org')).toBe(
+      'https://github.com/organizations/my-org/settings/secrets/actions',
+    )
+  })
+
+  it('repo secret はリポジトリの Actions シークレット設定ページを返す', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, 'my-org/my-repo')).toBe(
+      'https://github.com/my-org/my-repo/settings/secrets/actions',
+    )
+  })
+
+  it('env secret はリポジトリの環境一覧ページを返す', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET, 'my-org/my-repo/production')).toBe(
+      'https://github.com/my-org/my-repo/settings/environments',
+    )
+  })
+
+  it('env secret の環境名に / が含まれてもリポジトリまでで解釈する', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET, 'my-org/my-repo/release/v1')).toBe(
+      'https://github.com/my-org/my-repo/settings/environments',
+    )
+  })
+
+  it('gcp secret manager はシークレットのバージョン一覧ページを返す', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, 'my-project/db-password')).toBe(
+      'https://console.cloud.google.com/security/secret-manager/secret/db-password/versions?project=my-project',
+    )
+  })
+
+  it('path の各セグメントを URL エンコードする', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, 'my org/my repo')).toBe(
+      'https://github.com/my%20org/my%20repo/settings/secrets/actions',
+    )
+    // セグメント区切りの / までエンコードしてパスを壊さないこと
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, 'proj/a+b')).toBe(
+      'https://console.cloud.google.com/security/secret-manager/secret/a%2Bb/versions?project=proj',
+    )
+  })
+
+  it('path のセグメント数が想定と異なる場合は null を返す', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET, 'my-org/my-repo')).toBeNull()
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, 'my-org')).toBeNull()
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET, 'my-org/my-repo')).toBeNull()
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, 'my-project')).toBeNull()
+  })
+
+  it('空のセグメントを含む path は null を返す', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, 'my-org/')).toBeNull()
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET, '')).toBeNull()
+  })
+
+  it('未対応のロケーションタイプは null を返す', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, 'foo/bar')).toBeNull()
+    expect(buildLocationConfigUrl('unknown_type', 'foo/bar')).toBeNull()
+  })
+})
