@@ -173,8 +173,8 @@ export default function InventoryPage() {
   }, [activeTab, fetchLocations, fetchCredentials])
 
   return (
-    <div className="p-8 max-w-6xl">
-      <div className="flex items-center justify-between mb-6">
+    <div className="p-4 sm:p-8 max-w-6xl">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h2 className="text-2xl font-bold">Inventory</h2>
           <p className="text-sm text-muted-foreground mt-1">

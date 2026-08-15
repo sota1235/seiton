@@ -30,5 +30,10 @@
     padding: 0;
     border: none;
     margin: auto;
+    /* モバイルで w-full が 100vw になり画面端に張り付くのを防ぐ。
+       縦に長いフォームも画面内に収めてスクロールできるようにする */
+    max-width: calc(100% - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
   }
 }

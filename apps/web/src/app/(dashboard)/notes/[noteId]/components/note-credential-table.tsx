@@ -44,7 +44,7 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving }
         <p className="text-sm text-gray-400 py-2">Credential はまだ紐付いていません。</p>
       ) : (
         <div className="overflow-x-auto -mx-4 px-4">
-          <table className="w-full text-sm">
+          <table className="min-w-[700px] w-full text-sm">
             <thead className="border-b">
               <tr className="text-left text-xs text-gray-500">
                 <th className="py-2 pr-4 font-medium">サービス / 種別</th>

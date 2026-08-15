@@ -97,7 +97,7 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
     <form onSubmit={handleSubmit} className={embedded ? 'space-y-4' : 'border rounded-lg p-5 bg-white space-y-4'}>
       {!embedded && <h3 className="text-sm font-semibold text-gray-900">Credential 登録</h3>}
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <ServiceTypeSelect
           services={services}
           serviceId={form.serviceId}

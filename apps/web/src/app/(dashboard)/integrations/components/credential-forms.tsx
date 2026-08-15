@@ -44,7 +44,7 @@ export function GCPCredentialForm({
           className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
             Organization ID

@@ -256,8 +256,8 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
 
   return (
     <div className="relative">
-      <div className="border rounded-lg overflow-hidden">
-        <table className="w-full text-sm">
+      <div className="border rounded-lg overflow-x-auto">
+        <table className="min-w-[800px] w-full text-sm">
           <thead className="bg-gray-50 border-b">
             <tr>
               <th className="text-left px-4 py-3 font-medium text-gray-600">名前</th>
