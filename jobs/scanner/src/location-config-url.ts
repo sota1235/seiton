@@ -1,0 +1,48 @@
+// DB 接続の副作用を避けるためサブパスから import する（この層は DB に触れない）
+import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
+
+const e = encodeURIComponent
+
+/**
+ * Location の実態（外部サービス側の設定ページ）へのリンクを、
+ * ロケーションタイプと path から組み立てる。
+ *
+ * path の形式はスキャナが書き込む値に依存する:
+ *   - github_org_secret:  "{org}"
+ *   - github_repo_secret: "{org}/{repo}"
+ *   - github_env_secret:  "{org}/{repo}/{environment}"
+ *   - gcp_secret_manager: "{project}/{secret}"
+ *
+ * 形式が想定と異なる場合や未対応のタイプは null を返す（誤ったリンクを出さない）。
+ */
+export function buildLocationConfigUrl(locationType: string, path: string): string | null {
+  const segments = path.split('/')
+  if (segments.some((segment) => segment === '')) return null
+
+  switch (locationType) {
+    case LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET: {
+      const [org, ...rest] = segments
+      if (!org || rest.length > 0) return null
+      return `https://github.com/organizations/${e(org)}/settings/secrets/actions`
+    }
+    case LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET: {
+      const [org, repo, ...rest] = segments
+      if (!org || !repo || rest.length > 0) return null
+      return `https://github.com/${e(org)}/${e(repo)}/settings/secrets/actions`
+    }
+    case LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET: {
+      // 環境ごとの設定ページは environment の数値 ID を要求し、スキャン結果からは組み立てられない。
+      // 環境一覧ページまでを案内する（環境名に / を含む場合も同じ URL になる）
+      const [org, repo, ...environment] = segments
+      if (!org || !repo || environment.length === 0) return null
+      return `https://github.com/${e(org)}/${e(repo)}/settings/environments`
+    }
+    case LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER: {
+      const [project, secret, ...rest] = segments
+      if (!project || !secret || rest.length > 0) return null
+      return `https://console.cloud.google.com/security/secret-manager/secret/${e(secret)}/versions?project=${e(project)}`
+    }
+    default:
+      return null
+  }
+}

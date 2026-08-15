@@ -1,5 +1,7 @@
 'use client'
 
+import { isValidConfigUrl } from '@/lib/utils'
+
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('ja-JP', {
     year: 'numeric',
@@ -16,6 +18,8 @@ export type LocationInfo = {
   service: { id: string; name: string }
   type: { id: string; name: string }
   path: string
+  /** 外部サービス側の設定ページ URL（スキャナ由来の Location のみ設定される） */
+  configUrl: string | null
   rawMetadata: unknown
   setterEmail: string | null
   note: string | null
@@ -56,6 +60,21 @@ export function LocationInfoSection({ location }: LocationInfoSectionProps) {
           <dt className="text-gray-500">パス</dt>
           <dd className="font-mono text-xs text-gray-900 mt-0.5 break-all">{location.path}</dd>
         </div>
+        {location.configUrl && isValidConfigUrl(location.configUrl) && (
+          <div>
+            <dt className="text-gray-500">設定ページ</dt>
+            <dd className="mt-0.5">
+              <a
+                href={location.configUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-600 hover:text-blue-800 hover:underline text-sm"
+              >
+                外部サービスで開く ↗
+              </a>
+            </dd>
+          </div>
+        )}
         <div>
           <dt className="text-gray-500">初回検知</dt>
           <dd className="text-gray-900 mt-0.5">{formatDate(location.firstDetectedAt)}</dd>

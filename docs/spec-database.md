@@ -1,7 +1,10 @@
 # データベーススキーマ詳細仕様
 
 ORM: Drizzle ORM / DB: PostgreSQL 16
-スキーマ定義は `packages/db/schema/` に配置し、全サービスから共通利用する。
+スキーマ定義は `packages/db/src/schema/` に配置し、全サービスから共通利用する。
+
+このドキュメントの DDL は論理的な表現であり、正本は `packages/db/src/schema/` の Drizzle 定義。
+文字列カラムは実際には `varchar(N)` で上限を持つ（`.claude/rules/database-column-limits.md`）。
 
 ---
 
@@ -90,25 +93,41 @@ CREATE TABLE integrations (
 
 NHI が「どこに」置かれているかを表す。
 
+サービス / タイプは `services` / `location_types` への FK で持つ（`docs/spec-location-service-type.md`）。
+
 ```sql
 CREATE TABLE identity_locations (
   id              TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id),
-  integration_id  TEXT NOT NULL REFERENCES integrations(id),
-  integration_type TEXT NOT NULL,          -- 'github' | 'gcp' | 'aws'
-  location_type   TEXT NOT NULL,           -- 'github_actions_secret' | 'github_org_secret' | 'gcp_secret_manager' | 'gcp_sa_key' | 'aws_iam_key' | 'aws_secrets_manager'
+  -- 手動 Location はインテグレーションに紐づかないため NULL（Manual インテグレーションは廃止）
+  integration_id  TEXT REFERENCES integrations(id),
+  service_id      TEXT NOT NULL REFERENCES services(id),
+  type_id         TEXT NOT NULL REFERENCES location_types(id),
   identifier      TEXT NOT NULL,           -- Secret 名、キー ID など
-  path            TEXT NOT NULL,           -- 例: "org/repo-A/STRIPE_KEY", "my-project/db-password"
+  path            TEXT NOT NULL,           -- 例: "my-org/api-server", "my-project/db-password"
+  config_url      TEXT,                    -- 実態（外部サービス側の設定ページ）の URL。スキャナがタイプと path から組み立てる
   raw_metadata    JSONB,                   -- スキャンで取得した生データ（更新日時等）
   setter_email    TEXT,                    -- 設置者のメールアドレス（特定できた場合）
+  note            TEXT,                    -- 補足メモ（手動 Location のみ編集可能）
   deleted_at      TIMESTAMPTZ,             -- soft delete
   first_detected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_seen_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (integration_id, location_type, identifier)
+  -- スキャナ由来（integration_id あり）の一意性
+  UNIQUE (integration_id, type_id, identifier)
 );
+
+-- 手動 Location（integration_id なし）の一意性はサービス単位で担保する。
+-- soft-delete 済みの行は UI に表示されずユーザーが解消できないため対象外
+CREATE UNIQUE INDEX identity_locations_manual_service_identifier_unique
+  ON identity_locations(organization_id, service_id, identifier)
+  WHERE integration_id IS NULL AND deleted_at IS NULL;
 ```
+
+`config_url` はロケーションタイプと `path` から導出できる値のため、スキャナが INSERT / UPDATE の
+双方で書き込む（未設定レコードは次回スキャンで埋まる）。組み立てに対応していないタイプと
+手動 Location は NULL。
 
 ---
 
@@ -116,24 +135,27 @@ CREATE TABLE identity_locations (
 
 NHI が「何であるか」を表す。Enrichment によって人間が入力する情報。
 
+サービス / キータイプは `services` / `credential_key_types` への FK で持つ（`docs/spec-unified-service.md`）。
+
 ```sql
 CREATE TABLE identity_credentials (
   id               TEXT PRIMARY KEY,
   organization_id  TEXT NOT NULL REFERENCES organizations(id),
-  service_name     TEXT NOT NULL,          -- 例: 'Stripe', 'AWS', 'Google Cloud', 'GitHub'
-  key_type         TEXT NOT NULL,          -- 例: 'api_key', 'iam_access_key', 'sa_key', 'webhook_secret'
+  service_id       TEXT NOT NULL REFERENCES services(id),
+  key_type_id      TEXT NOT NULL REFERENCES credential_key_types(id),
   purpose          TEXT,                   -- 用途・目的
-  permissions      TEXT,                   -- 権限・スコープ説明
+  permissions      JSONB,                  -- 権限・スコープ（スキャナ由来 / 手動入力）
   sensitivity_level TEXT NOT NULL DEFAULT 'medium', -- 'critical' | 'high' | 'medium' | 'low'
   owner_user_id    TEXT REFERENCES users(id),
-  owner_team_name  TEXT,                   -- Slack チャンネル名など
-  identifier_hint  TEXT,                   -- キーの一部（ハッシュ、末尾4文字等）。値そのものは保存しない
+  owner_team_id    TEXT REFERENCES teams(id),
+  identifier_hint  TEXT,                   -- キーの一部（末尾4文字、公開 ID 等）。値そのものは保存しない
+  config_url       TEXT,                   -- 実態（外部サービス側の設定ページ）の URL
   last_rotated_at  TIMESTAMPTZ,
   rotation_period_days INT,                -- ローテーション周期（日数）
   status           TEXT NOT NULL DEFAULT 'active', -- 'active' | 'inactive' | 'revoked'
   enriched_by      TEXT REFERENCES users(id), -- Enrichment 実施者
   enriched_at      TIMESTAMPTZ,
-  enrichment_source TEXT,                  -- 'slack' | 'manual'
+  enrichment_source TEXT,                  -- 'slack' | 'web' | 'scanner'
   created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -352,7 +374,12 @@ CREATE TABLE scan_logs (
 -- よく使うフィルタ・JOIN に対するインデックス
 CREATE INDEX idx_identity_locations_org ON identity_locations(organization_id);
 CREATE INDEX idx_identity_locations_integration ON identity_locations(integration_id);
-CREATE INDEX idx_identity_locations_deleted ON identity_locations(deleted_at) WHERE deleted_at IS NULL;
+CREATE INDEX idx_identity_locations_service ON identity_locations(service_id);
+CREATE INDEX idx_identity_locations_type ON identity_locations(type_id);
+CREATE INDEX idx_identity_locations_deleted ON identity_locations(deleted_at);
+
+CREATE INDEX idx_identity_credentials_service ON identity_credentials(service_id);
+CREATE INDEX idx_identity_credentials_key_type ON identity_credentials(key_type_id);
 
 CREATE INDEX idx_nhi_links_location ON nhi_links(location_id);
 CREATE INDEX idx_nhi_links_credential ON nhi_links(credential_id);

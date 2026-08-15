@@ -16,6 +16,7 @@ import {
   fetchDeployKeys,
   logScannerError,
 } from './github-fetch'
+import { buildLocationConfigUrl } from './location-config-url'
 
 const ThrottledOctokit = Octokit.plugin(throttling)
 
@@ -190,6 +191,10 @@ export async function scanGitHubIntegration(
       const resolvedType = resolvedTypes.get(secret.locationType)
       if (!resolvedType) continue
 
+      // タイプと path から導出できる値のため、既存レコードもスキャンのたびに上書きする
+      // （リンク未設定のレコードのバックフィルと、URL 形式変更時の追随を兼ねる）
+      const configUrl = buildLocationConfigUrl(secret.locationType, secret.path)
+
       const existing = await tx.query.identityLocations.findFirst({
         where: and(
           eq(identityLocations.integrationId, integrationId),
@@ -207,6 +212,7 @@ export async function scanGitHubIntegration(
           typeId: resolvedType.typeId,
           identifier,
           path: secret.path,
+          configUrl,
           rawMetadata: secret.rawMetadata,
           firstDetectedAt: new Date(),
           lastSeenAt: new Date(),
@@ -217,6 +223,7 @@ export async function scanGitHubIntegration(
           .update(identityLocations)
           .set({
             lastSeenAt: new Date(),
+            configUrl,
             rawMetadata: secret.rawMetadata,
             deletedAt: null,
             updatedAt: new Date(),

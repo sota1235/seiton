@@ -125,6 +125,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       service: { id: location.service.id, name: location.service.name },
       type: { id: location.type.id, name: location.type.name },
       path: location.path,
+      configUrl: location.configUrl,
       rawMetadata: location.rawMetadata,
       setterEmail: location.setterEmail,
       note: location.note,
