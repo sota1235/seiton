@@ -89,14 +89,16 @@ describe('credentialErrorResponse', () => {
     })
   })
 
-  it('EnrichmentError の NOT_FOUND は 404、それ以外は 400 を返す', async () => {
+  it('EnrichmentError の NOT_FOUND は 404 を返す', async () => {
     await expect(
       statusAndBody(credentialErrorResponse(new EnrichmentError('Location not found', 'NOT_FOUND'))),
     ).resolves.toEqual({ status: 404, body: { error: 'Not Found' } })
+  })
 
-    await expect(
-      statusAndBody(credentialErrorResponse(new EnrichmentError('管理者が不正です', 'INVALID_ADMIN'))),
-    ).resolves.toEqual({ status: 400, body: { error: '管理者が不正です' } })
+  it('未知のコードは null を返し、マッピング漏れを 500 として表面化させる', () => {
+    const unknown = new CredentialServiceError('未知', 'FUTURE_CODE' as 'NOT_FOUND')
+
+    expect(credentialErrorResponse(unknown)).toBeNull()
   })
 
   it('ServiceConfigError も変換する', async () => {

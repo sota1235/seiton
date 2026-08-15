@@ -74,17 +74,109 @@ export class CredentialServiceError extends Error {
   }
 }
 
+type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
+
+/** Credential 本体に書き込む列。作成経路（直接作成 / Enrichment）で共通 */
+export type CredentialValues = {
+  serviceId: string
+  keyTypeId: string
+  purpose?: string
+  permissions?: Record<string, unknown> | null
+  ownerTeamId?: string
+  sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
+  rotationPeriodDays?: number
+  identifierHint?: string
+  configUrl?: string
+}
+
+/**
+ * Credential 本体を INSERT する。
+ * 直接作成（createCredential）と Enrichment（performEnrichment）で
+ * 列の埋め方がずれないよう、書き込みはこの 1 箇所に集約する
+ */
+export async function insertCredentialInTx(
+  tx: Tx,
+  params: {
+    id: string
+    organizationId: string
+    values: CredentialValues
+    enrichedBy: string | null
+    enrichmentSource: 'web' | 'slack'
+  },
+) {
+  const { id, organizationId, values, enrichedBy, enrichmentSource } = params
+
+  const [credential] = await tx
+    .insert(identityCredentials)
+    .values({
+      id,
+      organizationId,
+      serviceId: values.serviceId,
+      keyTypeId: values.keyTypeId,
+      purpose: values.purpose ?? null,
+      permissions: values.permissions ?? null,
+      ownerTeamId: values.ownerTeamId ?? null,
+      sensitivityLevel: values.sensitivityLevel ?? 'medium',
+      rotationPeriodDays: values.rotationPeriodDays ?? null,
+      identifierHint: values.identifierHint ?? null,
+      configUrl: values.configUrl ?? null,
+      enrichedBy,
+      enrichedAt: new Date(),
+      enrichmentSource,
+    })
+    .returning()
+
+  return credential!
+}
+
+/**
+ * Credential 作成時の管理者を登録し、管理者ごとに監査ログを残す。
+ * どの作成経路でも Credential 履歴の見え方が同じになるようにする
+ */
+export async function insertCredentialAdminsInTx(
+  tx: Tx,
+  params: {
+    organizationId: string
+    credentialId: string
+    adminUserIds: string[]
+    actorType: 'user' | 'system' | 'slack_user'
+    actorId: string | null
+  },
+) {
+  const { organizationId, credentialId, adminUserIds, actorType, actorId } = params
+  if (adminUserIds.length === 0) return
+
+  await tx.insert(credentialAdmins).values(
+    adminUserIds.map((userId) => ({ id: createId(), credentialId, userId })),
+  )
+
+  for (const userId of adminUserIds) {
+    await createAuditLog({
+      organizationId,
+      actorType,
+      actorId,
+      action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: credentialId,
+      after: { userId },
+    }, tx)
+  }
+}
+
 /**
  * 作成時に設定する管理者を解決する。
  * 未指定なら作成者を既定の管理者とし、明示指定された場合はそちらを優先する
  * （空配列を渡せば管理者なしで作成できる）。
+ *
+ * Location / Credential のどの作成経路でも既定値が揃うよう、解決はこの関数に集約する
  */
-async function resolveAdminUserIds(
+export async function resolveAdminUserIds(
   adminUserIds: string[] | undefined,
-  createdByUserId: string,
+  createdByUserId: string | null,
   organizationId: string,
 ): Promise<string[]> {
-  const ids = [...new Set(adminUserIds ?? [createdByUserId])]
+  // createdByUserId が null になるのは Slack からユーザーを特定できない場合のみ
+  const ids = [...new Set(adminUserIds ?? (createdByUserId ? [createdByUserId] : []))]
 
   // 他組織のユーザーを管理者に指定できないようにする
   if (!(await usersBelongToOrg(ids, organizationId))) {
@@ -113,35 +205,16 @@ export async function createCredential(params: CreateCredentialParams) {
   )
 
   const id = createId()
-  const now = new Date()
 
   // Credential 本体と管理者は同一トランザクションで登録する（片方だけ残さないため）
   return db.transaction(async (tx) => {
-    const [credential] = await tx
-      .insert(identityCredentials)
-      .values({
-        id,
-        organizationId: params.organizationId,
-        serviceId: params.serviceId,
-        keyTypeId: params.keyTypeId,
-        purpose: params.purpose ?? null,
-        permissions: params.permissions ?? null,
-        ownerTeamId: params.ownerTeamId ?? null,
-        sensitivityLevel: params.sensitivityLevel ?? 'medium',
-        rotationPeriodDays: params.rotationPeriodDays ?? null,
-        identifierHint: params.identifierHint ?? null,
-        configUrl: params.configUrl ?? null,
-        enrichedBy: params.actorId,
-        enrichedAt: now,
-        enrichmentSource: 'web',
-      })
-      .returning()
-
-    if (adminUserIds.length > 0) {
-      await tx.insert(credentialAdmins).values(
-        adminUserIds.map((userId) => ({ id: createId(), credentialId: id, userId })),
-      )
-    }
+    const credential = await insertCredentialInTx(tx, {
+      id,
+      organizationId: params.organizationId,
+      values: params,
+      enrichedBy: params.actorId,
+      enrichmentSource: 'web',
+    })
 
     await createAuditLog({
       organizationId: params.organizationId,
@@ -157,7 +230,15 @@ export async function createCredential(params: CreateCredentialParams) {
       },
     }, tx)
 
-    return credential!
+    await insertCredentialAdminsInTx(tx, {
+      organizationId: params.organizationId,
+      credentialId: id,
+      adminUserIds,
+      actorType: params.actorType,
+      actorId: params.actorId,
+    })
+
+    return credential
   })
 }
 
@@ -393,8 +474,6 @@ export type CreateManualLocationParams = {
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
-
-type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
 
 async function validateManualLocationCreatable(params: CreateManualLocationParams) {
   await validateLocationServiceTypeBelongsToOrg(

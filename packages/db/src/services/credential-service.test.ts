@@ -117,6 +117,14 @@ describe('createCredential', () => {
       }),
       expect.anything(),
     )
+    // Enrichment 経由の作成と同じく、管理者ごとの監査ログも残す
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
+        after: { userId: 'user-1' },
+      }),
+      expect.anything(),
+    )
   })
 
   it('adminUserIds 指定時はそのユーザーを管理者に登録する', async () => {

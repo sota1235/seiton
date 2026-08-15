@@ -2,13 +2,12 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { identityLocations } from '../schema/identity-locations'
-import { identityCredentials } from '../schema/identity-credentials'
 import { nhiLinks } from '../schema/nhi-links'
-import { credentialAdmins } from '../schema/credential-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg } from './service-config-service'
-import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
+import { insertCredentialInTx, insertCredentialAdminsInTx, resolveAdminUserIds } from './credential-service'
+import { teamBelongsToOrg } from './tenant-validation'
 
 export type EnrichmentParams = {
   locationId: string
@@ -41,10 +40,13 @@ export type EnrichmentResult = {
 export async function performEnrichment(params: EnrichmentParams): Promise<EnrichmentResult> {
   const { locationId, organizationId, enrichment, createdByUserId, enrichmentSource, actorType, actorId } = params
 
-  // 未指定なら作成者を既定の管理者とする（明示的に [] を渡した場合のみ管理者なし）
-  const adminUserIds = [
-    ...new Set(params.adminUserIds ?? (createdByUserId ? [createdByUserId] : [])),
-  ]
+  // 未指定なら作成者を既定の管理者とする（明示的に [] を渡した場合のみ管理者なし）。
+  // 他組織のユーザーを指定した場合は CredentialServiceError('INVALID_ADMIN') が投げられる
+  const adminUserIds = await resolveAdminUserIds(
+    params.adminUserIds,
+    createdByUserId,
+    organizationId,
+  )
 
   // テナント検証: serviceId / keyTypeId が当該組織に属するか確認
   await validateServiceKeyTypeBelongsToOrg(
@@ -56,10 +58,6 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
   // テナント検証: ownerTeamId / adminUserIds が当該組織に属するか確認
   if (enrichment.ownerTeamId && !(await teamBelongsToOrg(enrichment.ownerTeamId, organizationId))) {
     throw new EnrichmentError('Team not found', 'NOT_FOUND')
-  }
-
-  if (!(await usersBelongToOrg(adminUserIds, organizationId))) {
-    throw new EnrichmentError('管理者に指定したユーザーが見つかりません', 'INVALID_ADMIN')
   }
 
   const location = await db.query.identityLocations.findFirst({
@@ -84,28 +82,16 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
 
   // Credential 作成・リンク・管理者追加をトランザクションで実行
   return db.transaction(async (tx) => {
-    const now = new Date()
     const credentialId = createId()
 
-    const [newCredential] = await tx
-      .insert(identityCredentials)
-      .values({
-        id: credentialId,
-        organizationId,
-        serviceId: enrichment.serviceId,
-        keyTypeId: enrichment.keyTypeId,
-        purpose: enrichment.purpose ?? null,
-        permissions: enrichment.permissions ?? null,
-        ownerTeamId: enrichment.ownerTeamId ?? null,
-        sensitivityLevel: enrichment.sensitivityLevel ?? 'medium',
-        rotationPeriodDays: enrichment.rotationPeriodDays ?? null,
-        identifierHint: enrichment.identifierHint ?? null,
-        configUrl: enrichment.configUrl ?? null,
-        enrichedBy: actorId,
-        enrichedAt: now,
-        enrichmentSource,
-      })
-      .returning()
+    // Credential 本体の書き込みは直接作成（createCredential）と共通
+    const newCredential = await insertCredentialInTx(tx, {
+      id: credentialId,
+      organizationId,
+      values: enrichment,
+      enrichedBy: actorId,
+      enrichmentSource,
+    })
 
     for (const loc of sameIdentifierLocations) {
       await tx.insert(nhiLinks).values({
@@ -113,13 +99,6 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
         locationId: loc.id,
         credentialId,
       })
-    }
-
-    // 管理者を追加
-    if (adminUserIds.length > 0) {
-      await tx.insert(credentialAdmins).values(
-        adminUserIds.map((userId) => ({ id: createId(), credentialId, userId })),
-      )
     }
 
     // 監査ログ
@@ -136,24 +115,18 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
         linkedLocationCount: sameIdentifierLocations.length,
         adminUserIds,
       },
+    }, tx)
+
+    await insertCredentialAdminsInTx(tx, {
+      organizationId,
+      credentialId,
+      adminUserIds,
+      actorType,
+      actorId,
     })
 
-    if (adminUserIds.length > 0) {
-      for (const adminUserId of adminUserIds) {
-        await createAuditLog({
-          organizationId,
-          actorType,
-          actorId,
-          action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
-          resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-          resourceId: credentialId,
-          after: { userId: adminUserId },
-        })
-      }
-    }
-
     return {
-      credential: { id: newCredential!.id, serviceId: newCredential!.serviceId },
+      credential: { id: newCredential.id, serviceId: newCredential.serviceId },
       linkedLocationCount: sameIdentifierLocations.length,
     }
   })
@@ -162,8 +135,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
 export class EnrichmentError extends Error {
   constructor(
     message: string,
-    // INVALID_ADMIN: 管理者に指定されたユーザーが組織のユーザーとして存在しない
-    public readonly code: 'NOT_FOUND' | 'INVALID_ADMIN',
+    public readonly code: 'NOT_FOUND',
   ) {
     super(message)
     this.name = 'EnrichmentError'

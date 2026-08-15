@@ -158,12 +158,14 @@ describe('performEnrichment', () => {
         action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
         after: { userId: 'admin-1' },
       }),
+      expect.anything(),
     )
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
         after: { userId: 'admin-2' },
       }),
+      expect.anything(),
     )
   })
 
@@ -187,6 +189,7 @@ describe('performEnrichment', () => {
         action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
         after: { userId: 'user-1' },
       }),
+      expect.anything(),
     )
   })
 
@@ -254,6 +257,7 @@ describe('performEnrichment', () => {
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: 'generated-id',
       }),
+      expect.anything(),
     )
   })
 
@@ -279,6 +283,7 @@ describe('performEnrichment', () => {
         actorType: 'slack_user',
         actorId: 'slack-user-1',
       }),
+      expect.anything(),
     )
   })
 

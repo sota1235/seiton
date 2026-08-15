@@ -33,9 +33,13 @@ export function credentialErrorResponse(
   if (serviceConfigResponse) return serviceConfigResponse
 
   if (err instanceof EnrichmentError) {
-    return err.code === 'NOT_FOUND'
-      ? notFoundResponse(notFoundStatus, err.message)
-      : NextResponse.json({ error: err.message }, { status: 400 })
+    switch (err.code) {
+      case 'NOT_FOUND':
+        return notFoundResponse(notFoundStatus, err.message)
+      // 未知のコードは変換せず 500 にする（マッピング漏れに気づけるようにする）
+      default:
+        return null
+    }
   }
 
   if (!(err instanceof CredentialServiceError)) return null
