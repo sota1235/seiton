@@ -97,6 +97,24 @@ describe('POST /api/integrations', () => {
     expect(res.status).toBe(201)
   })
 
+  it('config に許可リスト外のキーを含むリクエストは 400 を返す', async () => {
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...validBody,
+          // config は GET /api/integrations でそのまま返るため、
+          // 任意のキー（特に秘密情報）を書き込めてはならない
+          config: { privateKey: '-----BEGIN RSA PRIVATE KEY-----' },
+        }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(400)
+    expect(mocks.insert).not.toHaveBeenCalled()
+  })
+
   it('member はインテグレーションを作成できない（403）', async () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)

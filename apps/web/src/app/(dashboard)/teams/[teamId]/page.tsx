@@ -157,7 +157,7 @@ export default function TeamDetailPage() {
 
   if (loading) {
     return (
-      <div className="p-8 max-w-4xl">
+      <div className="p-4 sm:p-8 max-w-4xl">
         <div className="flex items-center justify-center py-16 text-muted-foreground">
           <Loader2 className="w-5 h-5 animate-spin mr-2" />
           <span>読み込み中...</span>
@@ -168,7 +168,7 @@ export default function TeamDetailPage() {
 
   if (!team) {
     return (
-      <div className="p-8 max-w-4xl">
+      <div className="p-4 sm:p-8 max-w-4xl">
         <p className="text-muted-foreground">チームが見つかりませんでした。</p>
         <Link href="/teams" className="text-sm text-blue-600 hover:underline mt-2 inline-block">
           チーム一覧に戻る
@@ -178,7 +178,7 @@ export default function TeamDetailPage() {
   }
 
   return (
-    <div className="p-8 max-w-4xl">
+    <div className="p-4 sm:p-8 max-w-4xl">
       <div className="mb-6">
         <Link
           href="/teams"

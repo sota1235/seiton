@@ -3,36 +3,21 @@ import { eq } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
 import { db, integrations, autoActivateForIntegration } from '@seiton/db'
-import { storeCredential } from '@seiton/credentials-db'
-import type { CredentialPayload } from '@seiton/credentials-db'
+import { storeCredential, extractPublicIntegrationConfig } from '@seiton/credentials-db'
 import { isValidServiceAccountKeyJson } from '@seiton/shared'
+import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-
-const gcpCredentialSchema = z.object({
-  type: z.literal('gcp'),
-  serviceAccountKeyJson: z.string().min(1),
-  organizationId: z.string().nullable(),
-  projectId: z.string().nullable(),
-})
-
-const githubCredentialSchema = z.object({
-  type: z.literal('github'),
-  appId: z.string().min(1),
-  privateKey: z.string().min(1),
-  installationId: z.number().int().positive(),
-  method: z.enum(['private_key', 'kms']),
-})
-
-const credentialSchema = z.discriminatedUnion('type', [
-  gcpCredentialSchema,
-  githubCredentialSchema,
-])
+import {
+  credentialSchema,
+  integrationConfigSchema,
+  integrationDisplayNameSchema,
+} from '@/lib/integration-schemas'
 
 const createIntegrationSchema = z.object({
   type: z.string().min(1).max(50),
-  displayName: z.string().min(1).max(200),
-  config: z.record(z.unknown()),
+  displayName: integrationDisplayNameSchema,
+  config: integrationConfigSchema,
   credential: credentialSchema.optional(),
 })
 
@@ -54,7 +39,17 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { type, displayName, config, credential } = parsed.data
+  const { type, displayName, config } = parsed.data
+  let credential = parsed.data.credential
+
+  // 別種の credential を保存すると、読み出し側が type 不一致で null を返し
+  // 「認証情報設定済みなのにスキャンできない」状態になるため弾く
+  if (credential && credential.type !== type) {
+    return NextResponse.json(
+      { error: `インテグレーションの種別（${type}）と認証情報の種別（${credential.type}）が一致しません。` },
+      { status: 400 },
+    )
+  }
 
   if (credential?.type === 'gcp' && !isValidServiceAccountKeyJson(credential.serviceAccountKeyJson)) {
     return NextResponse.json(
@@ -63,11 +58,22 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
     )
   }
 
-  // credential から非秘密情報を抽出して config にマージ
-  let mergedConfig = config
-  if (credential) {
-    mergedConfig = { ...config, ...extractPublicConfig(credential) }
+  if (credential?.type === 'github') {
+    const normalizedKey = normalizeGitHubAppPrivateKey(credential.privateKey)
+    if (!normalizedKey) {
+      return NextResponse.json(
+        { error: 'GitHub App の秘密鍵をパースできませんでした。GitHub App からダウンロードした .pem ファイルの内容をそのまま貼り付けてください。' },
+        { status: 400 },
+      )
+    }
+    credential = { ...credential, privateKey: normalizedKey }
   }
+
+  // credential から非秘密情報を抽出して config にマージ
+  // （config・抽出結果ともに許可リストのキーのみを含む）
+  const mergedConfig: Record<string, unknown> = credential
+    ? { ...config, ...extractPublicIntegrationConfig(credential) }
+    : { ...config }
 
   const [created] = await db
     .insert(integrations)
@@ -99,29 +105,3 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
 
   return NextResponse.json({ integration: created }, { status: 201 })
 })
-
-function extractPublicConfig(credential: CredentialPayload): Record<string, unknown> {
-  switch (credential.type) {
-    case 'gcp': {
-      try {
-        const saKey = JSON.parse(credential.serviceAccountKeyJson) as Record<string, unknown>
-        return {
-          clientEmail: saKey['client_email'] ?? null,
-          clientId: saKey['client_id'] ?? null,
-          projectId: credential.projectId ?? saKey['project_id'] ?? null,
-          gcpOrganizationId: credential.organizationId ?? null,
-        }
-      } catch {
-        return {
-          projectId: credential.projectId ?? null,
-          gcpOrganizationId: credential.organizationId ?? null,
-        }
-      }
-    }
-    case 'github':
-      return {
-        appId: credential.appId,
-        installationId: credential.installationId,
-      }
-  }
-}

@@ -21,8 +21,8 @@ export function LocationDetailHeader({
   onDelete,
 }: LocationDetailHeaderProps) {
   return (
-    <div className="flex items-center justify-between gap-4 mb-6">
-      <div className="flex items-center gap-3 min-w-0">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 mb-6">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
         <h2 className="text-xl font-bold font-mono min-w-0 truncate">{identifier}</h2>
         <LinkStatusBadge isLinked={isLinked} />
       </div>

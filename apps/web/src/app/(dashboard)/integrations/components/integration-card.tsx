@@ -8,6 +8,7 @@ import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
 import type { GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
 import { CredentialDialog } from './credential-dialog'
+import { RenameIntegrationDialog } from './rename-integration-dialog'
 
 type Integration = InferSelectModel<typeof integrations>
 
@@ -28,6 +29,7 @@ export function IntegrationCard({
   const [isScanning, setIsScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
+  const [showRenameDialog, setShowRenameDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
 
   const canScan = can('integration', 'trigger_scan')
@@ -57,11 +59,12 @@ export function IntegrationCard({
 
   return (
     <div className="p-4 border rounded-lg bg-white space-y-2" data-testid="integration-card">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      {/* 狭い画面ではボタン群を名前の下に折り返す（横並びのままだとボタンが潰れて 1 文字ずつ改行される） */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3 min-w-0">
           <StatusBadge status={integration.status} />
-          <div>
-            <p className="text-sm font-medium">{integration.displayName}</p>
+          <div className="min-w-0">
+            <p className="text-sm font-medium break-words">{integration.displayName}</p>
             <p className="text-xs text-muted-foreground">
               {integration.lastScannedAt
                 ? `最終スキャン: ${new Date(integration.lastScannedAt).toLocaleString('ja-JP')}`
@@ -69,11 +72,20 @@ export function IntegrationCard({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:justify-end">
+          {canUpdate && (
+            <button
+              onClick={() => setShowRenameDialog(true)}
+              disabled={isDeleting}
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            >
+              名称を変更
+            </button>
+          )}
           {canUpdate && (
             <button
               onClick={() => setShowCredentialDialog(true)}
-              className="px-3 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
             >
               {hasCredential ? '認証情報を更新' : '認証情報を設定'}
             </button>
@@ -82,7 +94,7 @@ export function IntegrationCard({
             <button
               onClick={handleScan}
               disabled={isScanning || isDeleting}
-              className="px-3 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
             >
               {isScanning ? 'スキャン中...' : 'スキャン実行'}
             </button>
@@ -91,7 +103,7 @@ export function IntegrationCard({
             <button
               onClick={() => setShowDeleteDialog(true)}
               disabled={isDeleting || isScanning}
-              className="px-3 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
             >
               {isDeleting ? '切断中...' : '切断'}
             </button>
@@ -107,7 +119,7 @@ export function IntegrationCard({
         )}
       </div>
       {integration.type === 'github' && gitHubInfo && (
-        <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
           {gitHubInfo.appId && (
             <span>App ID: <span className="font-mono">{gitHubInfo.appId}</span></span>
           )}
@@ -117,7 +129,7 @@ export function IntegrationCard({
         </div>
       )}
       {integration.type === 'gcp' && gcpInfo && (
-        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
           {gcpInfo.organizationId && (
             <span>
               Organization:{' '}
@@ -131,7 +143,7 @@ export function IntegrationCard({
             <span>Project ID: <span className="font-mono">{gcpInfo.projectId}</span></span>
           )}
           {gcpInfo.serviceAccountEmail && (
-            <span>
+            <span className="min-w-0 break-all">
               Service Account:{' '}
               {gcpInfo.serviceAccountUniqueId && gcpInfo.projectId ? (
                 <a
@@ -152,6 +164,14 @@ export function IntegrationCard({
       {scanError && (
         <p className="text-xs text-red-600">{scanError}</p>
       )}
+
+      <RenameIntegrationDialog
+        open={showRenameDialog}
+        onClose={() => setShowRenameDialog(false)}
+        integrationId={integration.id}
+        currentDisplayName={integration.displayName}
+        onRenamed={() => router.refresh()}
+      />
 
       <CredentialDialog
         open={showCredentialDialog}

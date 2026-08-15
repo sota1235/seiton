@@ -93,7 +93,7 @@ export function CredentialEditForm({ initialData, initialServiceName, initialKey
     <form onSubmit={handleSubmit} className="border rounded-lg p-5 bg-white space-y-4">
       <h3 className="text-sm font-semibold text-gray-900">Credential 編集</h3>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
             サービス <span className="text-red-500">*</span>

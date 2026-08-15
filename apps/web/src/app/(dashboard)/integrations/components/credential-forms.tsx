@@ -44,7 +44,7 @@ export function GCPCredentialForm({
           className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
             Organization ID
@@ -134,6 +134,9 @@ export function GitHubCredentialForm({
           rows={4}
           className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
         />
+        <p className="text-xs text-gray-400 mt-0.5">
+          GitHub App からダウンロードした .pem ファイルの内容をそのまま貼り付けてください
+        </p>
       </div>
       <div>
         <label className="block text-xs font-medium text-gray-600 mb-1">

@@ -1,39 +1,183 @@
-import { expect, test } from '@playwright/test'
+import { generateKeyPairSync } from 'node:crypto'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { uniqueName } from './helpers'
+
+// GitHub からダウンロードできる .pem と同じ PKCS#1 形式のテスト用鍵
+// （インテグレーション作成時は外部 API を呼ばないため、パース可能な鍵であればよい）
+function generateTestPrivateKey(): string {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  return privateKey.export({ type: 'pkcs1', format: 'pem' }) as string
+}
 
 test.describe('インテグレーション', () => {
   test('GitHub インテグレーションを接続・切断できる', async ({ page }) => {
     const displayName = uniqueName('GitHub-E2E')
 
     await page.goto('/integrations')
+    await connectGitHubIntegration(page, displayName)
 
-    // 利用可能なインテグレーションから GitHub を接続
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await expect(card).toBeVisible()
+
+    await disconnectIntegration(page, card)
+  })
+
+  test('パースできない GitHub App 秘密鍵はエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('GitHub-E2E-Invalid')
+
+    await page.goto('/integrations')
+
     await page
       .getByTestId('available-integration')
       .filter({ hasText: 'Actions Secrets / Organization Secrets をスキャン' })
       .getByRole('button', { name: '接続する' })
       .click()
 
-    // インテグレーション作成時は外部 API を呼ばないため、形式さえ正しければダミー値で作成できる
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByText('GitHub を接続')).toBeVisible()
     await dialog.getByPlaceholder('GitHub', { exact: true }).fill(displayName)
     await dialog.getByPlaceholder('123456', { exact: true }).fill('12345')
     await dialog
       .getByPlaceholder('-----BEGIN RSA PRIVATE KEY-----')
-      .fill('-----BEGIN RSA PRIVATE KEY-----\ndummy-key-for-e2e\n-----END RSA PRIVATE KEY-----')
+      .fill('-----BEGIN RSA PRIVATE KEY-----\ndummy-key-not-parseable\n-----END RSA PRIVATE KEY-----')
     await dialog.getByPlaceholder('12345678', { exact: true }).fill('678')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
+    // ダイアログ内にエラーが表示される（= API が 400 を返した）
+    await expect(dialog.getByText('GitHub App の秘密鍵をパースできませんでした', { exact: false })).toBeVisible()
+
+    // 再読み込みしてもインテグレーションが作られていないことを確認する。
+    // ダイアログを開いたまま数えると「まだ描画されていないだけ」でも通ってしまうため、
+    // サーバーから取得し直した一覧に対して検証する
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(
+      page.getByTestId('integration-card').filter({ hasText: displayName }),
+    ).toHaveCount(0)
+  })
+
+  test('改行が壊れた GitHub App 秘密鍵は修復されて保存される', async ({ page }) => {
+    const displayName = uniqueName('GitHub-E2E-Mangled')
+    // staging で DECODER routines::unsupported を引き起こした「改行がスペースに化けた鍵」
+    const mangledKey = generateTestPrivateKey().replace(/\n/g, ' ')
+
+    await page.goto('/integrations')
+    await connectGitHubIntegration(page, displayName, { privateKey: mangledKey })
+
+    // 修復されて保存され、認証情報設定済みとして表示される
     const card = page.getByTestId('integration-card').filter({ hasText: displayName })
     await expect(card.getByText('認証情報設定済み')).toBeVisible()
 
-    // 切断
-    await card.getByRole('button', { name: '切断', exact: true }).click()
-    const deleteDialog = page.getByRole('dialog')
-    await expect(deleteDialog.getByText('インテグレーションの切断')).toBeVisible()
-    await deleteDialog.getByRole('button', { name: '切断する' }).click()
+    // 後始末: 作成したインテグレーションを切断
+    await disconnectIntegration(page, card)
+  })
 
-    await expect(card).toBeHidden()
+  test('接続済みインテグレーションの名称を変更できる', async ({ page }) => {
+    const otherDisplayName = uniqueName('GitHub-Other')
+    const displayName = uniqueName('GitHub-Rename')
+    const renamedDisplayName = uniqueName('GitHub-Renamed')
+
+    await page.goto('/integrations')
+    // カードごとに名称変更ダイアログが存在するため、複数枚ある状態で操作する。
+    // 一覧は作成日時の降順なので、後から作った otherDisplayName が 1 枚目に来る。
+    // ダイアログ内の input の id が固有でないと、2 枚目以降の label は 1 枚目の
+    // input に結び付いてしまうため、あえて 2 枚目を操作対象にする
+    await connectGitHubIntegration(page, displayName)
+    await connectGitHubIntegration(page, otherDisplayName)
+
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await card.getByRole('button', { name: '名称を変更' }).click()
+
+    const renameDialog = page.getByRole('dialog')
+    await expect(renameDialog.getByText('インテグレーションの名称変更')).toBeVisible()
+    // 現在の名前が初期値として入っている
+    await expect(renameDialog.getByLabel('表示名')).toHaveValue(displayName)
+
+    await renameDialog.getByLabel('表示名').fill(renamedDisplayName)
+    await renameDialog.getByRole('button', { name: '保存する' }).click()
+
+    // 新しい名前のカードに置き換わり、認証情報はそのまま残る
+    const renamedCard = page.getByTestId('integration-card').filter({ hasText: renamedDisplayName })
+    await expect(renamedCard).toBeVisible()
+    await expect(renamedCard.getByText('認証情報設定済み')).toBeVisible()
+    await expect(page.getByTestId('integration-card').filter({ hasText: displayName })).toBeHidden()
+    // 他のカードは変更されない
+    await expect(
+      page.getByTestId('integration-card').filter({ hasText: otherDisplayName }),
+    ).toBeVisible()
+
+    await disconnectIntegration(page, renamedCard)
+    await disconnectIntegration(
+      page,
+      page.getByTestId('integration-card').filter({ hasText: otherDisplayName }),
+    )
+  })
+
+  test('設定済みの認証情報を上書きできる（既存の値は表示されない）', async ({ page }) => {
+    const displayName = uniqueName('GitHub-CredUpdate')
+
+    await page.goto('/integrations')
+    await connectGitHubIntegration(page, displayName, { appId: '11111', installationId: '222' })
+
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await expect(card.getByText('App ID:')).toContainText('11111')
+
+    await card.getByRole('button', { name: '認証情報を更新' }).click()
+
+    const credentialDialog = page.getByRole('dialog')
+    await expect(credentialDialog.getByText('認証情報を更新')).toBeVisible()
+    // 保存済みの認証情報は如何なる経路でも参照できないため、フォームは常に空で開く
+    await expect(credentialDialog.getByPlaceholder('123456', { exact: true })).toHaveValue('')
+    await expect(credentialDialog.getByPlaceholder('-----BEGIN RSA PRIVATE KEY-----')).toHaveValue('')
+    await expect(credentialDialog.getByPlaceholder('12345678', { exact: true })).toHaveValue('')
+
+    await credentialDialog.getByPlaceholder('123456', { exact: true }).fill('99999')
+    await credentialDialog
+      .getByPlaceholder('-----BEGIN RSA PRIVATE KEY-----')
+      .fill(generateTestPrivateKey())
+    await credentialDialog.getByPlaceholder('12345678', { exact: true }).fill('888')
+    await credentialDialog.getByRole('button', { name: '保存する' }).click()
+
+    // 上書き後は表示情報も新しい認証情報の内容に更新される
+    await expect(card.getByText('App ID:')).toContainText('99999')
+    await expect(card.getByText('Installation ID:')).toContainText('888')
+    await expect(card.getByText('認証情報設定済み')).toBeVisible()
+
+    await disconnectIntegration(page, card)
   })
 })
+
+async function connectGitHubIntegration(
+  page: Page,
+  displayName: string,
+  credential: { appId?: string; installationId?: string; privateKey?: string } = {},
+) {
+  await page
+    .getByTestId('available-integration')
+    .filter({ hasText: 'Actions Secrets / Organization Secrets をスキャン' })
+    .getByRole('button', { name: '接続する' })
+    .click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('GitHub を接続')).toBeVisible()
+  await dialog.getByPlaceholder('GitHub', { exact: true }).fill(displayName)
+  await dialog.getByPlaceholder('123456', { exact: true }).fill(credential.appId ?? '12345')
+  await dialog
+    .getByPlaceholder('-----BEGIN RSA PRIVATE KEY-----')
+    .fill(credential.privateKey ?? generateTestPrivateKey())
+  await dialog
+    .getByPlaceholder('12345678', { exact: true })
+    .fill(credential.installationId ?? '678')
+  await dialog.getByRole('button', { name: '作成する' }).click()
+
+  const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+  await expect(card.getByText('認証情報設定済み')).toBeVisible()
+}
+
+async function disconnectIntegration(page: Page, card: Locator) {
+  await card.getByRole('button', { name: '切断', exact: true }).click()
+  const deleteDialog = page.getByRole('dialog')
+  await expect(deleteDialog.getByText('インテグレーションの切断')).toBeVisible()
+  await deleteDialog.getByRole('button', { name: '切断する' }).click()
+  await expect(card).toBeHidden()
+}
