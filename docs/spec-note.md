@@ -40,6 +40,7 @@
 | メモテンプレート（`note_templates`）を新設 | ノート作成時にメモを書き始めるハードルを下げる |
 | テンプレートの「プリセット（編集不可）」概念を廃止し、初期データ投入に変更 | 標準テンプレートも組織ごとに編集したいという要望のため。組織作成時に「標準テンプレート」を `note_templates` へ投入し、以後は通常のテンプレートとして扱う |
 | ノートの参考リンク（`reference_url`）を廃止 | 外部リンクはメモ本文に記載する運用で十分なため、専用カラムは持たない |
+| メモ（`body`）を Markdown として描画するよう変更 | 手順書・関連リンク・チェックリストを書く欄であり、プレーンテキスト表示では構造が読み取れなかった。描画時サニタイズの方針は §9.6 |
 
 ### 非目標（このフェーズでは扱わない）
 
@@ -102,7 +103,7 @@
 | `organization_id` | varchar(36) | NOT NULL, FK → organizations | テナント |
 | `title` | varchar(200) | NOT NULL | ノート名（例: "決済基盤"） |
 | `description` | varchar(500) | NULL | 一行要約。一覧のサブテキストに表示 |
-| `body` | varchar(5000) | NULL | メモ書き本文（Markdown 想定・プレーンテキストとして保存） |
+| `body` | varchar(5000) | NULL | メモ書き本文（Markdown ソースをそのまま保存。描画時にサニタイズする。§9.6 参照） |
 | `category` | varchar(50) | NOT NULL, DEFAULT `'other'` | `'system'` / `'project'` / `'team'` / `'audit'` / `'other'` |
 | `owner_team_id` | varchar(36) | NULL, FK → teams | 管理チーム |
 | `status` | varchar(50) | NOT NULL, DEFAULT `'active'` | `'active'` / `'archived'` |
@@ -501,7 +502,57 @@ archived ノートは解決対象から除外する。
 
 ### 9.5 Storybook
 
-`Dashboard/Notes/...` 階層。主要コンポーネント: `NoteCard` / `NoteList` / `CreateNoteDialog` / `NoteTemplateManagerDialog` / `NoteDetail/NoteMetadataPanel` / `NoteDetail/NoteBodySection` / `NoteDetail/NoteCredentialTable` / `NoteDetail/NoteAdminSection`、`Dashboard/Inventory/NoteBadgeList`。メンバー追加・ノート紐付けの複数選択 Dialog は共通コンポーネント `Components/MultiSelectPickerDialog` に集約されている。
+`Dashboard/Notes/...` 階層。主要コンポーネント: `NoteCard` / `NoteList` / `CreateNoteDialog` / `NoteTemplateManagerDialog` / `NoteDetail/NoteMetadataPanel` / `NoteDetail/NoteBodySection` / `NoteDetail/NoteCredentialTable` / `NoteDetail/NoteAdminSection`、`Dashboard/Inventory/NoteBadgeList`。メンバー追加・ノート紐付けの複数選択 Dialog は共通コンポーネント `Components/MultiSelectPickerDialog` に集約されている。Markdown の描画は `Components/MarkdownContent` に切り出しており、危険な入力の無害化を確認する `UnsafeInput` ストーリーを持つ。
+
+### 9.6 メモの Markdown レンダリング（XSS 対策）
+
+ノートのメモ（`notes.body`）は **Markdown** で記入し、詳細画面では描画された結果を表示する。メモは組織メンバーが自由に書ける自由記述欄であり、**同一組織の他メンバーが閲覧する**。悪意あるメンバー・アカウント乗っ取り・外部から貼り付けられた文面の混入を想定し、以下の方針で保存・描画する。
+
+#### 保存の方針
+
+- **保存するのは Markdown ソースそのもの**。保存時にサニタイズ・HTML 化は行わない
+  - 理由 1: サニタイズ済み HTML を保存すると、後からサニタイズ規則を強化しても既存データには効かない（防御を後追いで適用できない）
+  - 理由 2: ユーザーが書いた原文を保った方が再編集・差分表示・全文検索（`GET /api/notes?q=`）で扱いやすい
+- 保存時のバリデーションは既存どおり **最大 5000 文字**（`varchar(5000)` と Zod の両方で担保）。パーサへ巨大入力を渡さないための DoS 対策も兼ねる
+- Markdown 化にあたり **DB スキーマ・API の変更は不要**（`body` の意味づけが変わるだけ）
+
+#### 描画の方針
+
+描画は `apps/web/src/components/markdown-content.tsx`（`MarkdownContent`）に集約する。実装は `react-markdown` + `remark-gfm` + `rehype-sanitize`。
+
+| 分類 | 記法 |
+|---|---|
+| 対応する記法 | 見出し / 段落 / 強調（`**` `*`）/ 打ち消し線 / 箇条書き・番号付きリスト / タスクリスト / 引用 / 水平線 / インラインコード / コードブロック / テーブル / リンク（`[]()` および GFM の自動リンク） |
+| 対応しない記法 | 生 HTML / 画像の表示 / 脚注 / 数式 / 任意の HTML 属性・`class` 指定 |
+
+- **見出しレベルは h4 以下へずらす**。メモはセクション見出し（`h3` の「メモ」）の配下にあるため、`#` → `h4`、`##` → `h4`、`###` → `h5`、`####` 以降 → `h6` として描画し、見出し階層が飛ばないようにする
+- **編集中はタブでプレビューを切り替えられる**（「編集」/「プレビュー」）。保存前に描画結果を確認できる
+- 作成 Dialog のメモ欄には「Markdown で記述できます」の注記を出す（プレビューは詳細画面側で行う）
+
+#### XSS 対策（多層防御）
+
+| # | 対策 | 内容 |
+|---|---|---|
+| 1 | **innerHTML を使わない** | `react-markdown` は AST から React 要素を組み立てるため `dangerouslySetInnerHTML` を経由しない。テキストは React が自動でエスケープする |
+| 2 | **生 HTML を要素にしない** | `rehype-raw` を導入しないため、Markdown 中の HTML は要素として解釈されない。さらに独自の remark プラグインで HTML ノードをテキストノードへ変換し、`<script>alert(1)</script>` は**エスケープされた文字列としてそのまま表示**する（黙って消えると「効いていない」のか「消えた」のか利用者が判別できないため） |
+| 3 | **allowlist によるサニタイズ** | `rehype-sanitize`（GitHub 相当の既定スキーマ）を通し、想定外のタグ・属性・イベントハンドラを除去する。1・2 で防げている前提の**二重の防御**であり、将来プラグインを追加したときの取りこぼしを受け止める |
+| 4 | **リンク URL のスキーム allowlist** | `apps/web/src/lib/markdown-url.ts` の `sanitizeMarkdownUrl` で `http:` / `https:` / `mailto:` と同一オリジンのルート相対パス（`/notes/xxx`）のみを許可する。`javascript:` / `data:` / `vbscript:` / `file:` / `blob:` や、プロトコル相対 URL（`//example.com`）は**リンクにせず文言だけをテキストとして残す**。判定前に ASCII 制御文字・空白を除去し、`java\nscript:` のような難読化を潰す |
+| 5 | **外部リンクの `rel` / `target`** | 外部リンクは `target="_blank"` + `rel="noopener noreferrer nofollow"`。`noopener` で reverse tabnabbing を、`noreferrer` でノート ID や社内 URL の Referer 漏洩を防ぐ |
+| 6 | **画像を描画しない** | `![alt](url)` は `<img>` を出さず「[画像は表示されません: alt]」と代替表示する。外部ホストの画像を読み込むと**閲覧者の IP アドレス・User-Agent が第三者に渡り、誰がいつどのノートを見たかを外部から観測できてしまう**ため。生 HTML の `<img onerror=...>` は #2・#3 で無害化される |
+| 7 | **チェックボックスの属性を信用しない** | タスクリストの `<input>` は渡された属性をそのまま使わず、常に `type="checkbox"` + `disabled` + `readOnly` で描画する |
+| 8 | **入力長の上限** | 5000 文字上限により、パーサを狙った ReDoS・巨大入力による描画のハングを抑える |
+
+**Slack など他サービスへ転送する場合の注意**: `body` は Markdown ソースであり、HTML としてサニタイズ済みの文字列ではない。web 以外の経路（Slack メッセージ等）でメモを表示する場合は、その出力先の仕様に沿って改めてエスケープすること。
+
+**今後の検討事項**: 現状 web アプリに CSP（Content-Security-Policy）ヘッダは設定していない。万一の描画経路の穴を塞ぐ最後の砦として、`script-src` を絞った CSP の導入を別途検討する（Next.js の inline script に nonce を配る必要があり、本仕様の範囲外）。
+
+#### テスト
+
+| 対象 | ファイル |
+|---|---|
+| URL のスキーム検証（難読化含む） | `apps/web/src/lib/markdown-url.test.ts` |
+| 描画結果の検証（記法・XSS 無害化） | `apps/web/src/components/markdown-content.test.tsx`（`react-dom/server` で静的描画して検証。jsdom は使わない） |
+| 画面上の挙動 | `apps/web/e2e/notes.spec.ts`「メモを Markdown として描画し、危険な入力を無害化する」 |
 
 ---
 

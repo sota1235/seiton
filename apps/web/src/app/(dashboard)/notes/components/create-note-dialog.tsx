@@ -168,7 +168,10 @@ export function CreateNoteDialog({
             rows={8}
             placeholder={'## 概要\nこのノートが束ねるキーの説明や Revoke 手順などを記録できます。'}
           />
-          <p className="text-right text-xs text-gray-400">{body.length} / 5000</p>
+          <div className="flex items-center justify-between text-xs text-gray-400">
+            <span>Markdown で記述できます</span>
+            <span>{body.length} / 5000</span>
+          </div>
         </div>
 
         <p className="text-xs text-gray-400">
