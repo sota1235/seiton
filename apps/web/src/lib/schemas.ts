@@ -50,6 +50,50 @@ export const serviceIdSchema = idSchema
 /** キータイプ ID スキーマ */
 export const keyTypeIdSchema = idSchema
 
+/** 作成時に指定できる管理者の上限（一括 INSERT が無制限にならないようにする） */
+export const MAX_ADMIN_USER_IDS = 50
+
+/**
+ * 作成時の管理者指定。
+ * 未指定の場合はサービス層で作成者が管理者になる。
+ * 空配列は「管理者なしで作成する」の明示指定として扱われる
+ */
+export const adminUserIdsSchema = z.array(userIdSchema).max(MAX_ADMIN_USER_IDS)
+
+/**
+ * Credential 作成時の入力。
+ * 直接作成（POST /api/inventory/credentials）と Enrichment（PATCH /api/inventory/:nhiId・
+ * POST /api/internal/enrichment）で受け付ける項目を揃えるため、定義はここに集約する
+ */
+export const credentialInputSchema = z.object({
+  serviceId: serviceIdSchema,
+  keyTypeId: keyTypeIdSchema,
+  purpose: purposeSchema.optional(),
+  permissions: permissionsSchema.optional(),
+  ownerTeamId: idSchema.optional(),
+  sensitivityLevel: sensitivityLevelSchema.optional(),
+  rotationPeriodDays: rotationPeriodDaysSchema.optional(),
+  identifierHint: identifierHintSchema.optional(),
+})
+
+/** 手動 Location 作成時の入力。Inventory 一覧からの作成と Credential 詳細からの作成で共通 */
+export const manualLocationInputSchema = z.object({
+  identifier: locationIdentifierSchema,
+  serviceId: idSchema,
+  typeId: idSchema,
+  note: noteSchema.optional(),
+})
+
+/** Credential 作成 API のリクエストボディ */
+export const createCredentialBodySchema = credentialInputSchema.extend({
+  adminUserIds: adminUserIdsSchema.optional(),
+})
+
+/** 手動 Location 作成 API のリクエストボディ */
+export const createManualLocationBodySchema = manualLocationInputSchema.extend({
+  adminUserIds: adminUserIdsSchema.optional(),
+})
+
 /** ノート関連の文字数上限（DB カラム長と一致させること） */
 export const NOTE_LIMITS = {
   TITLE: 200,

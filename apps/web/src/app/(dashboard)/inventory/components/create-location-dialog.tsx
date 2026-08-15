@@ -5,12 +5,24 @@ import { Loader2, X } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useLocationOptions } from '@/hooks/use-service-options'
+import { useAdminSelection } from '@/hooks/use-organization-users'
+import type { SubmitResult } from '@/lib/api-error'
+import { AdminSelectField } from './admin-select-field'
+
+export type CreateLocationFormData = {
+  identifier: string
+  serviceId: string
+  typeId: string
+  note: string
+  /** 未確定（ユーザー一覧の取得前・取得失敗）の場合は undefined。送信時は省略され作成者が管理者になる */
+  adminUserIds: string[] | undefined
+}
 
 export type CreateLocationDialogProps = {
   open: boolean
   onClose: () => void
-  /** 成功時に true を返す。false の場合は入力を保持してエラーを表示する */
-  onSubmit: (data: { identifier: string; serviceId: string; typeId: string; note: string }) => Promise<boolean>
+  /** 失敗時は入力を保持し、返されたメッセージをダイアログ内に表示する */
+  onSubmit: (data: CreateLocationFormData) => Promise<SubmitResult>
   isSubmitting: boolean
 }
 
@@ -22,6 +34,7 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
   const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
   const { services, reload: reloadOptions } = useLocationOptions(open)
+  const { users, currentUserId, adminUserIds, setAdminUserIds, usersError } = useAdminSelection(open)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -51,10 +64,10 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setSubmitError(null)
-    const ok = await onSubmit({ identifier, serviceId, typeId, note })
-    if (!ok) {
-      // 失敗時は入力を保持したままエラーを表示する
-      setSubmitError('追加に失敗しました。同じサービス・識別子の Location が既に登録されていないか確認してください。')
+    const result = await onSubmit({ identifier, serviceId, typeId, note, adminUserIds })
+    if (!result.ok) {
+      // 失敗時は入力を保持したまま、サーバーが返した理由をそのまま表示する
+      setSubmitError(result.error)
       return
     }
     setIdentifier('')
@@ -123,6 +136,14 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
             placeholder="メモ（任意）"
           />
         </div>
+
+        <AdminSelectField
+          users={users}
+          currentUserId={currentUserId}
+          selectedUserIds={adminUserIds ?? []}
+          onChange={setAdminUserIds}
+          error={usersError}
+        />
 
         <div className="flex items-center gap-2 justify-end pt-2">
           <button

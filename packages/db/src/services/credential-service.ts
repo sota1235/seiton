@@ -3,12 +3,14 @@ import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
+import { credentialAdmins } from '../schema/credential-admins'
+import { locationAdmins } from '../schema/location-admins'
 import { nhiLinks } from '../schema/nhi-links'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg, validateLocationServiceTypeBelongsToOrg } from './service-config-service'
 import { isUniqueViolation } from './db-errors'
-import { teamBelongsToOrg } from './tenant-validation'
+import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
 
 export type CreateCredentialParams = {
   organizationId: string
@@ -21,6 +23,10 @@ export type CreateCredentialParams = {
   rotationPeriodDays?: number
   identifierHint?: string
   configUrl?: string
+  /** 管理者に設定するユーザー。未指定の場合は作成者のみが管理者になる */
+  adminUserIds?: string[]
+  /** 作成者。adminUserIds 未指定時の既定の管理者 */
+  createdByUserId: string
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
@@ -55,11 +61,129 @@ export class CredentialServiceError extends Error {
     message: string,
     // SCANNER_MANAGED: スキャナ由来の Location への手動編集・削除。次回スキャンの
     // upsert で識別子が復元・deleted_at がクリアされるため受け付けない
-    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED' | 'DUPLICATE' | 'SCANNER_MANAGED',
+    // INVALID_ADMIN: 作成時に指定された管理者が組織のユーザーとして存在しない
+    public readonly code:
+      | 'NOT_FOUND'
+      | 'ALREADY_LINKED'
+      | 'DUPLICATE'
+      | 'SCANNER_MANAGED'
+      | 'INVALID_ADMIN',
   ) {
     super(message)
     this.name = 'CredentialServiceError'
   }
+}
+
+type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
+
+/** Credential 本体に書き込む列。作成経路（直接作成 / Enrichment）で共通 */
+export type CredentialValues = {
+  serviceId: string
+  keyTypeId: string
+  purpose?: string
+  permissions?: Record<string, unknown> | null
+  ownerTeamId?: string
+  sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
+  rotationPeriodDays?: number
+  identifierHint?: string
+  configUrl?: string
+}
+
+/**
+ * Credential 本体を INSERT する。
+ * 直接作成（createCredential）と Enrichment（performEnrichment）で
+ * 列の埋め方がずれないよう、書き込みはこの 1 箇所に集約する
+ */
+export async function insertCredentialInTx(
+  tx: Tx,
+  params: {
+    id: string
+    organizationId: string
+    values: CredentialValues
+    enrichedBy: string | null
+    enrichmentSource: 'web' | 'slack'
+  },
+) {
+  const { id, organizationId, values, enrichedBy, enrichmentSource } = params
+
+  const [credential] = await tx
+    .insert(identityCredentials)
+    .values({
+      id,
+      organizationId,
+      serviceId: values.serviceId,
+      keyTypeId: values.keyTypeId,
+      purpose: values.purpose ?? null,
+      permissions: values.permissions ?? null,
+      ownerTeamId: values.ownerTeamId ?? null,
+      sensitivityLevel: values.sensitivityLevel ?? 'medium',
+      rotationPeriodDays: values.rotationPeriodDays ?? null,
+      identifierHint: values.identifierHint ?? null,
+      configUrl: values.configUrl ?? null,
+      enrichedBy,
+      enrichedAt: new Date(),
+      enrichmentSource,
+    })
+    .returning()
+
+  return credential!
+}
+
+/**
+ * Credential 作成時の管理者を登録し、管理者ごとに監査ログを残す。
+ * どの作成経路でも Credential 履歴の見え方が同じになるようにする
+ */
+export async function insertCredentialAdminsInTx(
+  tx: Tx,
+  params: {
+    organizationId: string
+    credentialId: string
+    adminUserIds: string[]
+    actorType: 'user' | 'system' | 'slack_user'
+    actorId: string | null
+  },
+) {
+  const { organizationId, credentialId, adminUserIds, actorType, actorId } = params
+  if (adminUserIds.length === 0) return
+
+  await tx.insert(credentialAdmins).values(
+    adminUserIds.map((userId) => ({ id: createId(), credentialId, userId })),
+  )
+
+  for (const userId of adminUserIds) {
+    await createAuditLog({
+      organizationId,
+      actorType,
+      actorId,
+      action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: credentialId,
+      after: { userId },
+    }, tx)
+  }
+}
+
+/**
+ * 作成時に設定する管理者を解決する。
+ * 未指定なら作成者を既定の管理者とし、明示指定された場合はそちらを優先する
+ * （空配列を渡せば管理者なしで作成できる）。
+ *
+ * Location / Credential のどの作成経路でも既定値が揃うよう、解決はこの関数に集約する
+ */
+export async function resolveAdminUserIds(
+  adminUserIds: string[] | undefined,
+  createdByUserId: string | null,
+  organizationId: string,
+): Promise<string[]> {
+  // createdByUserId が null になるのは Slack からユーザーを特定できない場合のみ
+  const ids = [...new Set(adminUserIds ?? (createdByUserId ? [createdByUserId] : []))]
+
+  // 他組織のユーザーを管理者に指定できないようにする
+  if (!(await usersBelongToOrg(ids, organizationId))) {
+    throw new CredentialServiceError('管理者に指定したユーザーが見つかりません', 'INVALID_ADMIN')
+  }
+
+  return ids
 }
 
 export async function createCredential(params: CreateCredentialParams) {
@@ -74,43 +198,48 @@ export async function createCredential(params: CreateCredentialParams) {
     throw new CredentialServiceError('Team not found', 'NOT_FOUND')
   }
 
-  const id = createId()
-  const now = new Date()
+  const adminUserIds = await resolveAdminUserIds(
+    params.adminUserIds,
+    params.createdByUserId,
+    params.organizationId,
+  )
 
-  const [credential] = await db
-    .insert(identityCredentials)
-    .values({
+  const id = createId()
+
+  // Credential 本体と管理者は同一トランザクションで登録する（片方だけ残さないため）
+  return db.transaction(async (tx) => {
+    const credential = await insertCredentialInTx(tx, {
       id,
       organizationId: params.organizationId,
-      serviceId: params.serviceId,
-      keyTypeId: params.keyTypeId,
-      purpose: params.purpose ?? null,
-      permissions: params.permissions ?? null,
-      ownerTeamId: params.ownerTeamId ?? null,
-      sensitivityLevel: params.sensitivityLevel ?? 'medium',
-      rotationPeriodDays: params.rotationPeriodDays ?? null,
-      identifierHint: params.identifierHint ?? null,
-      configUrl: params.configUrl ?? null,
+      values: params,
       enrichedBy: params.actorId,
-      enrichedAt: now,
       enrichmentSource: 'web',
     })
-    .returning()
 
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actorType: params.actorType,
-    actorId: params.actorId,
-    action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
-    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-    resourceId: id,
-    after: {
-      serviceId: params.serviceId,
-      keyTypeId: params.keyTypeId,
-    },
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actorType: params.actorType,
+      actorId: params.actorId,
+      action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: id,
+      after: {
+        serviceId: params.serviceId,
+        keyTypeId: params.keyTypeId,
+        adminUserIds,
+      },
+    }, tx)
+
+    await insertCredentialAdminsInTx(tx, {
+      organizationId: params.organizationId,
+      credentialId: id,
+      adminUserIds,
+      actorType: params.actorType,
+      actorId: params.actorId,
+    })
+
+    return credential
   })
-
-  return credential!
 }
 
 export async function updateCredential(params: UpdateCredentialParams) {
@@ -338,11 +467,13 @@ export type CreateManualLocationParams = {
   serviceId: string
   typeId: string
   note?: string
+  /** 管理者に設定するユーザー。未指定の場合は作成者のみが管理者になる */
+  adminUserIds?: string[]
+  /** 作成者。adminUserIds 未指定時の既定の管理者 */
+  createdByUserId: string
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
-
-type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
 
 async function validateManualLocationCreatable(params: CreateManualLocationParams) {
   await validateLocationServiceTypeBelongsToOrg(
@@ -367,7 +498,11 @@ async function validateManualLocationCreatable(params: CreateManualLocationParam
   }
 }
 
-async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationParams) {
+async function insertManualLocationInTx(
+  tx: Tx,
+  params: CreateManualLocationParams,
+  adminUserIds: string[],
+) {
   const locationId = createId()
   const [location] = await tx
     .insert(identityLocations)
@@ -383,6 +518,12 @@ async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationPara
     })
     .returning()
 
+  if (adminUserIds.length > 0) {
+    await tx.insert(locationAdmins).values(
+      adminUserIds.map((userId) => ({ id: createId(), locationId, userId })),
+    )
+  }
+
   await createAuditLog({
     organizationId: params.organizationId,
     actorType: params.actorType,
@@ -394,6 +535,7 @@ async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationPara
       identifier: params.identifier,
       serviceId: params.serviceId,
       typeId: params.typeId,
+      adminUserIds,
     },
   }, tx)
 
@@ -403,8 +545,14 @@ async function insertManualLocationInTx(tx: Tx, params: CreateManualLocationPara
 export async function createManualLocation(params: CreateManualLocationParams) {
   await validateManualLocationCreatable(params)
 
+  const adminUserIds = await resolveAdminUserIds(
+    params.adminUserIds,
+    params.createdByUserId,
+    params.organizationId,
+  )
+
   try {
-    return await db.transaction(async (tx) => insertManualLocationInTx(tx, params))
+    return await db.transaction(async (tx) => insertManualLocationInTx(tx, params, adminUserIds))
   } catch (err) {
     // 重複プリチェックと INSERT の間に同一識別子が作られた場合、部分ユニーク
     // インデックス違反を DUPLICATE として扱う（生の 23505 を 500 にしない）
@@ -438,9 +586,15 @@ export async function createManualLocationForCredential(params: CreateManualLoca
 
   await validateManualLocationCreatable(params)
 
+  const adminUserIds = await resolveAdminUserIds(
+    params.adminUserIds,
+    params.createdByUserId,
+    params.organizationId,
+  )
+
   try {
     return await db.transaction(async (tx) => {
-      const location = await insertManualLocationInTx(tx, params)
+      const location = await insertManualLocationInTx(tx, params, adminUserIds)
 
       const linkId = createId()
       await tx.insert(nhiLinks).values({

@@ -45,6 +45,18 @@ vi.mock('@seiton/db', () => ({
   createAuditLog: mocks.createAuditLog,
   performEnrichment: mocks.performEnrichment,
   EnrichmentError: mocks.EnrichmentError,
+  CredentialServiceError: class CredentialServiceError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'CredentialServiceError'
+    }
+  },
+  ServiceConfigError: class ServiceConfigError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'ServiceConfigError'
+    }
+  },
 }))
 
 import { GET, PATCH } from './route'
@@ -141,6 +153,24 @@ describe('PATCH /api/inventory/:nhiId', () => {
     expect(res.status).toBe(400)
   })
 
+  it('enrichment: adminUserIds が上限（50 件）を超える場合 400 を返す', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'loc-1', nhiLinks: [] })
+
+    const res = await PATCH(
+      makePatchRequest({
+        enrichment: {
+          serviceId: 'svc-1',
+          keyTypeId: 'kt-1',
+          adminUserIds: Array.from({ length: 51 }, (_, i) => `user-${i}`),
+        },
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(400)
+    expect(mocks.performEnrichment).not.toHaveBeenCalled()
+  })
+
   it('enrichment: NOT_FOUND の場合 404 を返す', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
     mocks.performEnrichment.mockRejectedValue(new mocks.EnrichmentError('Location not found', 'NOT_FOUND'))
@@ -181,6 +211,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
         locationId: 'loc-1',
         organizationId: 'org-1',
         enrichmentSource: 'web',
+        createdByUserId: 'user-1',
         actorType: 'user',
         actorId: 'user-1',
       }),

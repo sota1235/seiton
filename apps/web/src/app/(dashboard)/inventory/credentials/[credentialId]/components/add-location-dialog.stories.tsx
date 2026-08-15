@@ -62,6 +62,11 @@ const mockUnlinkedLocations = [
   },
 ]
 
+const mockUsers = [
+  { id: 'user-1', name: '山田 太郎', email: 'yamada@example.com' },
+  { id: 'user-2', name: '佐藤 花子', email: 'sato@example.com' },
+]
+
 const meta = {
   title: 'Dashboard/Inventory/CredentialDetail/AddLocationDialog',
   component: AddLocationDialog,
@@ -91,6 +96,12 @@ const meta = {
       if (url.includes('/links') || url.includes('/manual-locations')) {
         return new Response(JSON.stringify({ success: true }), {
           status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/users')) {
+        return new Response(JSON.stringify({ items: mockUsers, currentUserId: 'user-1' }), {
+          status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
       }
@@ -136,6 +147,12 @@ export const EmptyLocations: Story = {
       }
       if (url.includes('/api/inventory/locations')) {
         return new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/users')) {
+        return new Response(JSON.stringify({ items: mockUsers, currentUserId: 'user-1' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })

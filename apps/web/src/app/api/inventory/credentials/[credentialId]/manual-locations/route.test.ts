@@ -32,6 +32,12 @@ vi.mock('@seiton/db', () => {
         this.name = 'ServiceConfigError'
       }
     },
+    EnrichmentError: class EnrichmentError extends Error {
+      constructor(message: string, public readonly code: string) {
+        super(message)
+        this.name = 'EnrichmentError'
+      }
+    },
   }
 })
 
@@ -135,7 +141,56 @@ describe('POST /api/inventory/credentials/[credentialId]/manual-locations', () =
         serviceId: 'lsvc-1',
         typeId: 'ltype-1',
         note: 'テスト',
+        createdByUserId: 'user-1',
       }),
     )
+  })
+
+  it('adminUserIds をサービス層に渡す', async () => {
+    mocks.createManualLocationForCredential.mockResolvedValue({ id: 'loc-new' })
+
+    const res = await POST(
+      makeRequest('http://localhost/api/inventory/credentials/cred-1/manual-locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: 'key-1',
+          serviceId: 'lsvc-1',
+          typeId: 'ltype-1',
+          adminUserIds: ['user-1', 'user-2'],
+        }),
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(201)
+    expect(mocks.createManualLocationForCredential).toHaveBeenCalledWith(
+      expect.objectContaining({
+        adminUserIds: ['user-1', 'user-2'],
+        createdByUserId: 'user-1',
+      }),
+    )
+  })
+
+  it('管理者に指定したユーザーが不正な場合 400 を返す', async () => {
+    const { CredentialServiceError } = await import('@seiton/db')
+    mocks.createManualLocationForCredential.mockRejectedValue(
+      new CredentialServiceError('管理者に指定したユーザーが見つかりません', 'INVALID_ADMIN'),
+    )
+
+    const res = await POST(
+      makeRequest('http://localhost/api/inventory/credentials/cred-1/manual-locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: 'key-1',
+          serviceId: 'lsvc-1',
+          typeId: 'ltype-1',
+          adminUserIds: ['user-from-other-org'],
+        }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(400)
   })
 })

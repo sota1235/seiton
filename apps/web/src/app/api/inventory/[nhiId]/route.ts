@@ -8,12 +8,12 @@ import {
   nhiLinks,
   createAuditLog,
   performEnrichment,
-  EnrichmentError,
   AUDIT_ACTIONS,
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
   serviceIdSchema,
@@ -22,23 +22,13 @@ import {
   permissionsSchema,
   sensitivityLevelSchema,
   rotationPeriodDaysSchema,
-  identifierHintSchema,
+  createCredentialBodySchema,
 } from '@/lib/schemas'
 
 const paramsSchema = z.object({ nhiId: idSchema })
 
 const enrichmentSchema = z.object({
-  enrichment: z.object({
-    serviceId: serviceIdSchema,
-    keyTypeId: keyTypeIdSchema,
-    purpose: purposeSchema.optional(),
-    permissions: permissionsSchema.optional(),
-    ownerTeamId: idSchema.optional(),
-    sensitivityLevel: sensitivityLevelSchema.optional(),
-    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
-    identifierHint: identifierHintSchema.optional(),
-    adminUserIds: z.array(idSchema).optional(),
-  }),
+  enrichment: createCredentialBodySchema,
 })
 
 const metadataSchema = z.object({
@@ -215,6 +205,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
         organizationId,
         enrichment: enrichmentData,
         adminUserIds,
+        createdByUserId: userId,
         enrichmentSource: 'web',
         actorType: 'user',
         actorId: userId,
@@ -225,12 +216,8 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
         linkedCount: result.linkedLocationCount,
       })
     } catch (err) {
-      if (err instanceof EnrichmentError) {
-        if (err.code === 'NOT_FOUND') {
-          return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-        }
-        return NextResponse.json({ error: err.message }, { status: 400 })
-      }
+      const errorResponse = credentialErrorResponse(err)
+      if (errorResponse) return errorResponse
       throw err
     }
   }

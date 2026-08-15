@@ -35,6 +35,25 @@ test.describe('Inventory', () => {
     await expect(page.getByRole('row').filter({ hasText: fixture.serviceName })).toBeVisible()
   })
 
+  test('Location の作成に失敗するとサーバーのエラーメッセージが表示される', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const identifier = uniqueName('loc')
+    // 同じサービス・識別子の Location を先に作っておき、409 を発生させる
+    await createLocation(request, fixture, identifier)
+
+    await page.goto('/inventory')
+    await page.getByRole('button', { name: 'Location を追加' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
+    await dialog.getByRole('button', { name: '追加する' }).click()
+
+    await expect(dialog.getByText('同じ識別子の location が既に存在します')).toBeVisible()
+    // 失敗時は入力を保持したままダイアログを開いておく
+    await expect(dialog.getByPlaceholder('例: ghp_****abcd')).toHaveValue(identifier)
+  })
+
   test('未紐付けの Location に既存の Credential を紐付けできる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     await createCredential(request, fixture)

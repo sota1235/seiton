@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server'
 import { and, eq, isNull, like, desc, asc } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations, createManualLocation, CredentialServiceError } from '@seiton/db'
+import { db, identityLocations, createManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
-import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
+import { credentialErrorResponse } from '@/lib/credential-errors'
+import { idSchema, createManualLocationBodySchema } from '@/lib/schemas'
 
 const querySchema = z.object({
   serviceId: idSchema.optional(),
@@ -91,20 +91,13 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   return NextResponse.json({ items })
 })
 
-const postSchema = z.object({
-  identifier: locationIdentifierSchema,
-  serviceId: idSchema,
-  typeId: idSchema,
-  note: noteSchema.optional(),
-})
-
 export const POST = withAuth(async (req, _ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'inventory', 'create')
   if (forbidden) return forbidden
 
   const { organizationId, userId } = authCtx
   const body = await req.json()
-  const parsed = postSchema.safeParse(body)
+  const parsed = createManualLocationBodySchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
@@ -116,17 +109,16 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
       serviceId: parsed.data.serviceId,
       typeId: parsed.data.typeId,
       note: parsed.data.note,
+      adminUserIds: parsed.data.adminUserIds,
+      createdByUserId: userId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ location }, { status: 201 })
   } catch (err) {
-    const errorResponse = serviceConfigErrorResponse(err)
+    const errorResponse = credentialErrorResponse(err, { notFoundStatus: 400 })
     if (errorResponse) return errorResponse
-    if (err instanceof CredentialServiceError && err.code === 'DUPLICATE') {
-      return NextResponse.json({ error: err.message }, { status: 409 })
-    }
     throw err
   }
 })

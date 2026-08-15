@@ -6,8 +6,10 @@ test.describe('ユーザー管理', () => {
   test('ユーザー一覧に組織のユーザーが表示される', async ({ page }) => {
     await page.goto('/users')
 
-    await expect(page.getByText(E2E_ADMIN_USER.email)).toBeVisible()
-    await expect(page.getByText(E2E_MEMBER_USER.email)).toBeVisible()
+    // サイドバーにもログイン中のユーザーのメールが出るため、一覧のセルに限定する
+    // （getByText だとテーブル描画のタイミング次第で 2 件マッチして strict mode 違反になる）
+    await expect(page.getByRole('cell', { name: E2E_ADMIN_USER.email })).toBeVisible()
+    await expect(page.getByRole('cell', { name: E2E_MEMBER_USER.email })).toBeVisible()
   })
 
   test('他のユーザーのロールを変更できる', async ({ page, request }) => {

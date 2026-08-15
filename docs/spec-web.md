@@ -370,9 +370,22 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `PATCH` | `/api/inventory/locations/:locationId` | 手動 Location の更新（識別子・サービス・タイプ・Note、`inventory:update`）。スキャナ由来は 400 |
 | `DELETE` | `/api/inventory/locations/:locationId` | 手動 Location の削除（soft-delete + 紐付け解除、`inventory:delete`）。スキャナ由来は 400 |
 | `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: service_type/risk_level） |
+| `POST` | `/api/inventory/credentials` | Credential を作成（`inventory:create`） |
+| `POST` | `/api/inventory/credentials/:credentialId/manual-locations` | Location を手動作成して Credential に紐付け（`inventory:create`） |
 | `GET` | `/api/inventory/:nhiId` | NHI 詳細（Location + Credential + リスク + 履歴） |
 | `PATCH` | `/api/inventory/:nhiId` | NHI メタデータ更新（用途・オーナー・機密性等） |
 | `GET` | `/api/inventory/:nhiId/history` | アクション履歴一覧 |
+
+**作成時の管理者指定**
+
+Location / Credential を作成するすべての API（`POST /api/inventory/locations`・`POST /api/inventory/credentials`・`POST /api/inventory/credentials/:credentialId/manual-locations`・Enrichment の `PATCH /api/inventory/:nhiId` と `POST /api/internal/enrichment`）は任意の `adminUserIds: string[]`（最大 50 件）を受け取り、`location_admins` / `credential_admins` に登録する。
+
+- **未指定の場合は作成者自身が管理者になる**（管理者不在のリソースを作らないための既定値）。明示的に `[]` を渡した場合のみ管理者なしで作成される
+- 作成 UI（Location 追加ダイアログ / Credential 追加ダイアログ）はログイン中のユーザーを初期値として表示し、他のメンバーを追加・削除できる。ユーザー一覧（`GET /api/users`）の取得前・取得失敗時は `adminUserIds` を送らず、サーバー側の既定値に委ねる（管理者不在で作成されるのを防ぐため、UI 側で `[]` にフォールバックしてはならない）
+- Slack 経由の Enrichment（`POST /api/internal/enrichment`）では、`slackUserId` から解決したユーザーが既定の管理者になる。解決できない場合のみ管理者なしで作成される
+- 他組織のユーザーを指定した場合は 400（`INVALID_ADMIN`）を返す
+- 本体レコードと管理者は同一トランザクションで登録し、監査ログの `after.adminUserIds` に記録する
+- 作成後の追加・削除は各詳細画面の管理者セクション（`/api/inventory/:nhiId/admins`・`/api/inventory/credentials/:credentialId/admins`）から行う
 
 **ノート関連の追加フィールド（将来対応）**
 - Credential 一覧 API は各行に `notes: [{ id, title }]` と `noteCount` を含める予定

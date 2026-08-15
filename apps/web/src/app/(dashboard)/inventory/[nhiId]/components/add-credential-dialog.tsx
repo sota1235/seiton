@@ -171,7 +171,9 @@ export function AddCredentialDialog({
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
       if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
       if (formData.identifierHint) body.identifierHint = formData.identifierHint
-      if (formData.adminUserIds.length > 0) body.adminUserIds = formData.adminUserIds
+      // 未確定（ユーザー一覧の取得前・取得失敗）のときは送らず、作成者を管理者にする。
+      // 空配列は「管理者なしで作成する」の明示指定なのでそのまま送る
+      if (formData.adminUserIds) body.adminUserIds = formData.adminUserIds
 
       const res = await fetch(`/api/inventory/${nhiId}`, {
         method: 'PATCH',

@@ -5,6 +5,8 @@ import { Loader2, X, Search } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useLocationOptions } from '@/hooks/use-service-options'
+import { useAdminSelection } from '@/hooks/use-organization-users'
+import { AdminSelectField } from '../../../components/admin-select-field'
 
 type Tab = 'existing' | 'manual'
 
@@ -40,6 +42,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
   const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
   const { services, reload: reloadOptions } = useLocationOptions(open)
+  const { users, currentUserId, adminUserIds, setAdminUserIds, usersError } = useAdminSelection(open)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -156,8 +159,10 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     setIsSubmitting(true)
     setSubmitError(null)
     try {
-      const body: Record<string, string> = { identifier, serviceId, typeId }
+      const body: Record<string, unknown> = { identifier, serviceId, typeId }
       if (note) body.note = note
+      // 未確定（ユーザー一覧の取得前・取得失敗）のときは送らず、作成者を管理者にする
+      if (adminUserIds) body.adminUserIds = adminUserIds
 
       const res = await fetch(`/api/inventory/credentials/${credentialId}/manual-locations`, {
         method: 'POST',
@@ -310,6 +315,14 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
               placeholder="メモ（任意）"
             />
           </div>
+
+          <AdminSelectField
+            users={users}
+            currentUserId={currentUserId}
+            selectedUserIds={adminUserIds ?? []}
+            onChange={setAdminUserIds}
+            error={usersError}
+          />
 
           <div className="flex items-center gap-2 justify-end pt-2">
             <button
