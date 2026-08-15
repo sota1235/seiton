@@ -53,7 +53,11 @@ test.describe('ノート管理', () => {
     await bodySection.getByRole('tab', { name: 'プレビュー' }).click()
     await expect(bodySection.getByRole('heading', { name: '概要' })).toBeVisible()
 
+    // プレビューのまま保存すると以降の検証がプレビュー側にマッチしてしまうため、
+    // 編集タブへ戻してから保存し、編集 UI が閉じた（＝保存が成功した）ことを確認する
+    await bodySection.getByRole('tab', { name: '編集' }).click()
     await bodySection.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(bodySection.getByRole('tab', { name: 'プレビュー' })).toBeHidden()
 
     // 見出し・リンクが Markdown として描画される
     await expect(bodySection.getByRole('heading', { name: '概要' })).toBeVisible()

@@ -3,6 +3,7 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import remarkBreaks from 'remark-breaks'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import { isExternalMarkdownUrl, sanitizeMarkdownUrl } from '@/lib/markdown-url'
 
@@ -35,10 +36,18 @@ function remarkHtmlAsText() {
   }
 }
 
-const REMARK_PLUGINS: Options['remarkPlugins'] = [remarkGfm, remarkHtmlAsText]
+// remarkBreaks: 単一の改行を <br> にする。CommonMark 既定では単一改行が空白へ
+// 畳み込まれるが、メモ欄は「改行したら改行される」ことを期待して書かれており、
+// Markdown 化以前に書かれた既存のメモが 1 行に潰れるのも避けたいため有効にする
+const REMARK_PLUGINS: Options['remarkPlugins'] = [remarkGfm, remarkBreaks, remarkHtmlAsText]
 // GitHub 相当の allowlist。生 HTML は remarkHtmlAsText で潰しているが、
 // 将来プラグインを足したときの取りこぼしを防ぐ二重の防御として通しておく
 const REHYPE_PLUGINS: Options['rehypePlugins'] = [[rehypeSanitize, defaultSchema]]
+// 脚注（GFM）の見出し・戻りリンクは既定が英語のため日本語にする
+const REMARK_REHYPE_OPTIONS: Options['remarkRehypeOptions'] = {
+  footnoteLabel: '脚注',
+  footnoteBackLabel: '本文へ戻る',
+}
 
 /**
  * Markdown の見出しレベルを描画上の見出しへ写像する。
@@ -149,6 +158,7 @@ export function MarkdownContent({ source, className }: MarkdownContentProps) {
       <ReactMarkdown
         remarkPlugins={REMARK_PLUGINS}
         rehypePlugins={REHYPE_PLUGINS}
+        remarkRehypeOptions={REMARK_REHYPE_OPTIONS}
         components={COMPONENTS}
       >
         {source}

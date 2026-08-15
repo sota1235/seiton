@@ -16,6 +16,10 @@ describe('sanitizeMarkdownUrl', () => {
     it('ルート相対リンクを許可する', () => {
       expect(sanitizeMarkdownUrl('/notes/abc123')).toBe('/notes/abc123')
     })
+
+    it('同一ページ内のフラグメントを許可する（脚注のリンクで使われる）', () => {
+      expect(sanitizeMarkdownUrl('#user-content-fn-1')).toBe('#user-content-fn-1')
+    })
   })
 
   describe('危険なスキームを拒否する', () => {
@@ -53,11 +57,10 @@ describe('sanitizeMarkdownUrl', () => {
       expect(sanitizeMarkdownUrl('//example.com/evil')).toBeNull()
     })
 
-    it('ルート相対以外の相対 URL を拒否する', () => {
+    it('ルート相対・フラグメント以外の相対 URL を拒否する', () => {
       expect(sanitizeMarkdownUrl('./foo')).toBeNull()
       expect(sanitizeMarkdownUrl('../foo')).toBeNull()
       expect(sanitizeMarkdownUrl('foo/bar')).toBeNull()
-      expect(sanitizeMarkdownUrl('#section')).toBeNull()
     })
   })
 })
@@ -68,7 +71,8 @@ describe('isExternalMarkdownUrl', () => {
     expect(isExternalMarkdownUrl('mailto:sre@example.com')).toBe(true)
   })
 
-  it('ルート相対リンクは内部リンクと判定する', () => {
+  it('ルート相対リンク・フラグメントは内部リンクと判定する', () => {
     expect(isExternalMarkdownUrl('/notes/abc123')).toBe(false)
+    expect(isExternalMarkdownUrl('#user-content-fn-1')).toBe(false)
   })
 })

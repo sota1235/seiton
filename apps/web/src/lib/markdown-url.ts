@@ -30,6 +30,10 @@ export function sanitizeMarkdownUrl(rawUrl: string): string | null {
   // 同一オリジンのルート相対リンク（/notes/xxx 等）は許可する
   if (url.startsWith('/')) return url
 
+  // 同一ページ内のフラグメント（#user-content-fn-1 等）は許可する。
+  // 脚注の参照リンク・戻りリンクがこの形式で生成される
+  if (url.startsWith('#')) return url
+
   let parsed: URL
   try {
     // 相対 URL（./foo・#anchor 等）はここで例外になり拒否される
@@ -48,5 +52,5 @@ export function sanitizeMarkdownUrl(rawUrl: string): string | null {
  * 外部リンクには target="_blank" と rel="noopener noreferrer" を付ける。
  */
 export function isExternalMarkdownUrl(url: string): boolean {
-  return !url.startsWith('/')
+  return !url.startsWith('/') && !url.startsWith('#')
 }

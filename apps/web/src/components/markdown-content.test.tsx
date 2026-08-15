@@ -25,6 +25,27 @@ describe('MarkdownContent', () => {
       expect(html).toContain('2 番目')
     })
 
+    it('単一の改行を <br> として描画する（Markdown 化前に書かれたメモが 1 行に潰れないように）', () => {
+      const html = render('1行目\n2行目\n3行目')
+      expect(html.match(/<br\s*\/?>/g)).toHaveLength(2)
+    })
+
+    it('空行で区切った箇所は別々の段落にする', () => {
+      const html = render('1段落目\n\n2段落目')
+      expect(html.match(/<p /g)).toHaveLength(2)
+    })
+
+    it('脚注は日本語見出しと同一ページ内リンクで描画する', () => {
+      const html = render('本文[^1]\n\n[^1]: 注釈です')
+      expect(html).toContain('脚注')
+      expect(html).not.toContain('Footnotes')
+      // 参照リンク・戻りリンクがどちらもリンクとして機能する
+      expect(html).toContain('href="#user-content-fn-1"')
+      expect(html).toContain('href="#user-content-fnref-1"')
+      // 同一ページ内なので別タブでは開かない
+      expect(html).not.toContain('target="_blank"')
+    })
+
     it('コードブロックを pre で描画する', () => {
       const html = render('```sh\naws iam delete-access-key\n```')
       expect(html).toContain('<pre')
