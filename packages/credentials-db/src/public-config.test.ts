@@ -49,20 +49,25 @@ describe('extractPublicIntegrationConfig', () => {
     expect(result.projectId).toBe('proj-explicit')
   })
 
-  it('GCP の SA キー JSON が壊れていてもフォーム入力値を返す', () => {
-    const result = extractPublicIntegrationConfig({
-      type: 'gcp',
-      serviceAccountKeyJson: 'not-a-json',
-      organizationId: '999',
-      projectId: 'proj-explicit',
-    })
-    expect(result).toEqual({
-      clientEmail: null,
-      clientId: null,
-      projectId: 'proj-explicit',
-      gcpOrganizationId: '999',
-    })
-  })
+  // JSON としては妥当でもオブジェクトでない入力（"null" / "[]" / 数値）で
+  // プロパティ参照が TypeError にならないことを確認する
+  it.each(['not-a-json', 'null', '[]', '123', '"string"'])(
+    'GCP の SA キー JSON が %s でもフォーム入力値を返す',
+    (serviceAccountKeyJson) => {
+      const result = extractPublicIntegrationConfig({
+        type: 'gcp',
+        serviceAccountKeyJson,
+        organizationId: '999',
+        projectId: 'proj-explicit',
+      })
+      expect(result).toEqual({
+        clientEmail: null,
+        clientId: null,
+        projectId: 'proj-explicit',
+        gcpOrganizationId: '999',
+      })
+    },
+  )
 
   it('GitHub の非秘密情報のみを抽出する', () => {
     expect(extractPublicIntegrationConfig(githubCredential)).toEqual({

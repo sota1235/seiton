@@ -15,11 +15,17 @@ test.describe('インテグレーション', () => {
   })
 
   test('接続済みインテグレーションの名称を変更できる', async ({ page }) => {
+    const otherDisplayName = uniqueName('GitHub-Other')
     const displayName = uniqueName('GitHub-Rename')
     const renamedDisplayName = uniqueName('GitHub-Renamed')
 
     await page.goto('/integrations')
+    // カードごとに名称変更ダイアログが存在するため、複数枚ある状態で操作する。
+    // 一覧は作成日時の降順なので、後から作った otherDisplayName が 1 枚目に来る。
+    // ダイアログ内の input の id が固有でないと、2 枚目以降の label は 1 枚目の
+    // input に結び付いてしまうため、あえて 2 枚目を操作対象にする
     await connectGitHubIntegration(page, displayName)
+    await connectGitHubIntegration(page, otherDisplayName)
 
     const card = page.getByTestId('integration-card').filter({ hasText: displayName })
     await card.getByRole('button', { name: '名称を変更' }).click()
@@ -37,8 +43,16 @@ test.describe('インテグレーション', () => {
     await expect(renamedCard).toBeVisible()
     await expect(renamedCard.getByText('認証情報設定済み')).toBeVisible()
     await expect(page.getByTestId('integration-card').filter({ hasText: displayName })).toBeHidden()
+    // 他のカードは変更されない
+    await expect(
+      page.getByTestId('integration-card').filter({ hasText: otherDisplayName }),
+    ).toBeVisible()
 
     await disconnectIntegration(page, renamedCard)
+    await disconnectIntegration(
+      page,
+      page.getByTestId('integration-card').filter({ hasText: otherDisplayName }),
+    )
   })
 
   test('設定済みの認証情報を上書きできる（既存の値は表示されない）', async ({ page }) => {

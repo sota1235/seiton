@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useState } from 'react'
+import { useRef, useEffect, useCallback, useId, useState } from 'react'
 import { X } from 'lucide-react'
 import { INTEGRATION_DISPLAY_NAME_MAX } from '@/lib/integration-schemas'
 
@@ -20,6 +20,9 @@ export function RenameIntegrationDialog({
   onRenamed,
 }: RenameIntegrationDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  // カードごとに 1 つずつレンダリングされるため、id は必ずインスタンス固有にする
+  // （固定値だと 2 件目以降の input が label と結び付かない）
+  const displayNameId = useId()
   const [displayName, setDisplayName] = useState(currentDisplayName)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -97,11 +100,11 @@ export function RenameIntegrationDialog({
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         <div>
-          <label htmlFor="integration-display-name" className="block text-xs font-medium text-gray-600 mb-1">
+          <label htmlFor={displayNameId} className="block text-xs font-medium text-gray-600 mb-1">
             表示名
           </label>
           <input
-            id="integration-display-name"
+            id={displayNameId}
             type="text"
             required
             maxLength={INTEGRATION_DISPLAY_NAME_MAX}

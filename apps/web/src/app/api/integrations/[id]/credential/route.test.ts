@@ -153,6 +153,18 @@ describe('PUT /api/integrations/[id]/credential', () => {
     expect(text).not.toContain('top-secret')
   })
 
+  it('保存後の config 更新に失敗しても 200 + warning を返す（認証情報は差し替え済みのため）', async () => {
+    mocks.recordIntegrationCredentialUpdate.mockRejectedValue(new Error('db down'))
+
+    const res = await PUT(makeRequest('PUT', validGitHubCredential), mockCtx)
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.warning).toBeTruthy()
+    expect(mocks.storeCredential).toHaveBeenCalled()
+  })
+
   it('インテグレーション種別と一致しない credential は 400 を返す', async () => {
     mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'gcp' })
 
@@ -210,6 +222,15 @@ describe('DELETE /api/integrations/[id]/credential', () => {
     expect(mocks.recordIntegrationCredentialDeletion).toHaveBeenCalledWith(
       expect.objectContaining({ integrationId: 'int-1', organizationId: 'org-1' }),
     )
+  })
+
+  it('監査ログ記録に失敗しても 204 を返す（credential は削除済みのため）', async () => {
+    mocks.recordIntegrationCredentialDeletion.mockRejectedValue(new Error('db down'))
+
+    const res = await DELETE(makeRequest('DELETE'), mockCtx)
+
+    expect(res.status).toBe(204)
+    expect(mocks.deleteCredential).toHaveBeenCalled()
   })
 
   it('他組織のインテグレーションは 404 を返し、削除しない', async () => {

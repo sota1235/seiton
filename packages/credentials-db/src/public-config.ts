@@ -44,7 +44,12 @@ export function extractPublicIntegrationConfig(
     case 'gcp': {
       let saKey: Record<string, unknown> = {}
       try {
-        saKey = JSON.parse(credential.serviceAccountKeyJson) as Record<string, unknown>
+        const parsed: unknown = JSON.parse(credential.serviceAccountKeyJson)
+        // "null" や "[]" のように JSON としては妥当だがオブジェクトでない場合も弾く
+        // （null をそのまま使うとプロパティ参照で TypeError になる）
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          saKey = parsed as Record<string, unknown>
+        }
       } catch {
         // JSON として壊れている場合はフォームの入力値のみを使う
       }

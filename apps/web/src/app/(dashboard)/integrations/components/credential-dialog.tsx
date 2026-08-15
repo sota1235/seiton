@@ -34,9 +34,11 @@ export function CredentialDialog({
     if (open) {
       if (!dialog.open) dialog.showModal()
       setError(null)
-      setFormKey((k) => k + 1)
     } else {
       if (dialog.open) dialog.close()
+      // 閉じた時点でフォームを再マウントする。開いた時に破棄する方式だと
+      // 入力済みの秘密情報が閉じている間ずっと state に残ってしまう
+      setFormKey((k) => k + 1)
     }
   }, [open])
 
@@ -82,7 +84,12 @@ export function CredentialDialog({
     setIsDeleting(true)
     setError(null)
     try {
-      await fetch(`/api/integrations/${integrationId}/credential`, { method: 'DELETE' })
+      const res = await fetch(`/api/integrations/${integrationId}/credential`, { method: 'DELETE' })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({})) as { error?: string }
+        setError(typeof data.error === 'string' ? data.error : '削除に失敗しました')
+        return
+      }
       onSaved()
       onClose()
     } catch {

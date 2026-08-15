@@ -92,14 +92,27 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     payload: bodyParsed.data,
   })
 
-  // 表示用（非秘密）情報を新しい認証情報の内容へ更新し、監査ログを残す
-  await recordIntegrationCredentialUpdate({
-    integrationId: id,
-    organizationId,
-    publicConfig: extractPublicIntegrationConfig(bodyParsed.data),
-    actorType: 'user',
-    actorId: userId,
-  })
+  // 表示用（非秘密）情報を新しい認証情報の内容へ更新し、監査ログを残す。
+  //
+  // credentials DB と主 DB は別 DB のため 1 トランザクションにまとめられない。
+  // ここに到達した時点で認証情報の差し替え自体は完了しているので、後処理が
+  // 失敗しても 5xx にはせず 200 + warning を返す。失敗を返すと「保存されて
+  // いない」と誤認され、古い認証情報がまだ有効だと勘違いさせてしまうため。
+  try {
+    await recordIntegrationCredentialUpdate({
+      integrationId: id,
+      organizationId,
+      publicConfig: extractPublicIntegrationConfig(bodyParsed.data),
+      actorType: 'user',
+      actorId: userId,
+    })
+  } catch (err) {
+    console.error('[integrations] credential 上書き後の config 更新・監査ログ記録に失敗しました', err)
+    return NextResponse.json({
+      success: true,
+      warning: '認証情報は保存されましたが、表示情報の更新に失敗しました。画面の表示が古いままの場合があります。',
+    })
+  }
 
   // 保存した値は返さない
   return NextResponse.json({ success: true })
@@ -126,12 +139,17 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
 
   await deleteCredential(id, organizationId)
 
-  await recordIntegrationCredentialDeletion({
-    integrationId: id,
-    organizationId,
-    actorType: 'user',
-    actorId: userId,
-  })
+  // PUT と同じ理由で、削除完了後の監査ログ記録の失敗は 5xx にしない
+  try {
+    await recordIntegrationCredentialDeletion({
+      integrationId: id,
+      organizationId,
+      actorType: 'user',
+      actorId: userId,
+    })
+  } catch (err) {
+    console.error('[integrations] credential 削除の監査ログ記録に失敗しました', err)
+  }
 
   return new NextResponse(null, { status: 204 })
 })

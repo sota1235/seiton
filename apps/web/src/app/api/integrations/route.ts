@@ -7,12 +7,16 @@ import { storeCredential, extractPublicIntegrationConfig } from '@seiton/credent
 import { isValidServiceAccountKeyJson } from '@seiton/shared'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { credentialSchema, integrationDisplayNameSchema } from '@/lib/integration-schemas'
+import {
+  credentialSchema,
+  integrationConfigSchema,
+  integrationDisplayNameSchema,
+} from '@/lib/integration-schemas'
 
 const createIntegrationSchema = z.object({
   type: z.string().min(1).max(50),
   displayName: integrationDisplayNameSchema,
-  config: z.record(z.unknown()),
+  config: integrationConfigSchema,
   credential: credentialSchema.optional(),
 })
 
@@ -44,10 +48,10 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
   }
 
   // credential から非秘密情報を抽出して config にマージ
-  let mergedConfig = config
-  if (credential) {
-    mergedConfig = { ...config, ...extractPublicIntegrationConfig(credential) }
-  }
+  // （config・抽出結果ともに許可リストのキーのみを含む）
+  const mergedConfig: Record<string, unknown> = credential
+    ? { ...config, ...extractPublicIntegrationConfig(credential) }
+    : { ...config }
 
   const [created] = await db
     .insert(integrations)
