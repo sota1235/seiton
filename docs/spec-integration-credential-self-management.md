@@ -140,7 +140,7 @@
 2. `notes.system_key` 追加（部分 UNIQUE）
 3. 手動 Location 一意性インデックスの張り替え
 4. seed（`pnpm db:seed`）で `seiton` プリセット投入
-5. 既存インテグレーションのバックフィル（§11）
+5. 既存インテグレーションのバックフィルは SQL では行わず、復号可能な別スクリプトで実行する（§11）
 
 スキーマ変更後は `pnpm db:erd` で `docs/erd.svg` を再生成すること。
 
@@ -157,7 +157,8 @@
 #### 生成順序
 
 1. `seiton` プリセットサービスを有効化（未有効の場合のみ）
-2. 管理 Credential を INSERT
+2. 管理 Credential を**採用 or INSERT** — まず `(organization_id, key_type_id, identifier_hint)` の完全一致で既存 Credential を検索する。存在すれば（典型例: スキャナが先に検出していた行。§5.7）新規作成せず、その行に `managed_integration_id` をセットして採用する。存在しなければ INSERT
+   - 採用時、人手で入力済みのメタデータ（purpose・owner・機密性・ローテ周期・管理者）は**保持**する。スキャナ生成のデフォルト値のまま（`enrichment_source = 'scanner'` かつ未 enrichment）の場合のみ、§5.1 の表の値で上書きする
 3. 管理 Location を INSERT
 4. `nhi_links` で両者をリンク
 5. システムノートを upsert（`system_key` で検索。なければ作成）し、`note_credentials` に管理 Credential を追加
@@ -168,7 +169,7 @@
 | レコード | フィールド | 値 |
 |---|---|---|
 | Credential | `service` / `keyType` | Google Cloud / Service Account Key（接続時に `autoActivateForIntegration` が有効化済み） |
-| | `identifier_hint` | SA キー JSON の `private_key_id` 末尾 4 文字（暗号化前に web 側で抽出。`private_key_id` が無い場合は `client_email` のローカル部末尾 4 文字） |
+| | `identifier_hint` | SA キー JSON の **`private_key_id` 全文**（暗号化前に web 側で抽出）。**スキャナが SA キー Credential に格納するキー ID と同じ規約**であり、これによりスキャナの既存重複排除（§5.7）がそのまま効く。キー ID はコンソールにも表示される公開識別子であり秘密ではない（スキャナ実装で確立済みの整理）。`private_key_id` が無い場合は NULL |
 | | `purpose` | `seiton の Google Cloud 連携（自動スキャン）に使用` |
 | | `sensitivity_level` | `high`（組織横断の閲覧権限を持つキーのため） |
 | | `rotation_period_days` | `90`（初期値。ユーザーが変更可能） |
@@ -200,12 +201,18 @@
 
 ### 5.2 認証情報の更新（ローテーション）
 
-`PUT /api/integrations/:id/credential` の成功時、同一トランザクションで管理 Credential を更新する:
+**Credential の行は物理キーと 1:1** とする（行 = 「seiton 連携キーという役割」ではない）。キーが差し替われば行も替わる。スキャナの「1 キー = 1 行（キー ID で同定）」という前提と揃えることで、二重登録が構造的に起きない（§5.7）。
 
-- `identifier_hint` を新しいキーの値で更新
-- `last_rotated_at = now()`
-- `config_url` を新しい構成情報で再計算
-- 監査ログ `credential.update`（actor はユーザー）を記録
+`PUT /api/integrations/:id/credential` の成功時、同一トランザクションで以下を行う。新旧のキー ID（`identifier_hint`）が同じ場合（同一キーの再アップロード）は何もしない。
+
+1. **新キーの Credential を採用 or 作成**（§5.1 生成順序 2 と同じロジック。スキャナが新キーを先に検出済みならその行を採用する）。`last_rotated_at = now()`
+2. 旧管理 Credential から owner・機密性・ローテ周期・管理者（`credential_admins`）を新 Credential へ**コピー**する（採用行に人手入力済みの値がある場合はそちらを優先）
+3. seiton Location との `nhi_links` を旧 Credential から新 Credential へ付け替える
+4. 新 Credential をシステムノートに追加する
+5. **旧管理 Credential を解放**する — `managed_integration_id` を NULL にし、`purpose` 末尾に「（ローテーション済み: YYYY-MM-DD。旧キーが連携先に残っていれば失効してください）」を追記。行・ノートメンバーシップは残す
+6. 監査ログを記録（§9。`before` / `after` に旧・新の credentialId を含める）
+
+旧キーは連携先（GCP 等）にまだ存在していることが多い。解放された旧 Credential は履歴・文脈付きで棚卸し対象に残り、Location 未登録警告と未紐付け NHI ルールが**旧キーの失効忘れの検知**として機能する。旧キーが次回スキャンで再検出されても、解放済み行がキー ID 全文の hint を保持しているためスキャナの重複排除に一致し、新規作成はされない。
 
 管理レコードが存在しない場合（バックフィル漏れ・本機能リリース前の接続）は、このタイミングで §5.1 と同様に**生成**する（自己修復）。
 
@@ -256,7 +263,7 @@
 GitHub 連携は起動時の `sync-github-integration.ts` で upsert される。同期処理の末尾で管理レコードを upsert する。actor は `system`（`actor_id` NULL）。
 
 - 管理レコードが存在しない → §5.1 と同様に生成。`owner_user_id` / `setter_email` は特定できないため NULL。ノート管理者は org admin 全員を初期設定
-- 存在する → 環境変数の秘密鍵からフィンガープリントを計算し、保存済み `identifier_hint` と比較する。**異なっていれば鍵がローテーションされたとみなし**、`identifier_hint` と `last_rotated_at` を更新して監査ログを記録する（§5.2 の環境変数版）。同じなら no-op
+- 存在する → 環境変数の秘密鍵からフィンガープリントを計算し、保存済み `identifier_hint` と比較する。**異なっていれば鍵がローテーションされたとみなし**、§5.2 のローテーションフロー（新 Credential の採用/作成・メタデータコピー・リンク付け替え・旧行の解放）を実行する。同じなら no-op
 - 環境変数が撤去された場合の挙動は現行の integration 行の扱いに従い、integration 行が削除されるフローがあればそこで §5.4 が走る
 
 ### 5.6 冪等性・自己修復
@@ -264,6 +271,24 @@ GitHub 連携は起動時の `sync-github-integration.ts` で upsert される�
 - 生成は `managed_integration_id` の UNIQUE 制約により重複しない。既存があれば更新（upsert 的挙動）
 - ユーザーが管理レコードを消す手段はロックにより存在しないが、万一欠損していた場合（過去データ・障害）は §5.2 の自己修復パスで再生成される
 - `seiton` サービスや Location タイプがユーザー操作で無効化されている場合、生成時に再有効化する（既存の `activatePreset` の再有効化フローに乗せる）
+
+### 5.7 スキャナとの重複排除（預けたキー自身の再検出）
+
+GCP スキャナは IAM API で**全サービスアカウントの全キーを列挙し、`identity_credentials` を直接作成する**（`jobs/scanner/src/gcp.ts`）。したがって seiton に預けたキー自身も接続後の初回スキャンで必ず検出される。二重登録は以下の設計で防ぐ。
+
+**原則: Credential の同定はキー ID（`identifier_hint` の完全一致）で行い、規約を全経路で統一する。**
+
+| 経路 | キー ID の由来 | 重複排除 |
+|---|---|---|
+| スキャナ（既存実装） | IAM API の keyId | 作成前に `(organization_id, key_type_id, identifier_hint)` で既存チェック（実装済み） |
+| 接続時の管理 Credential 生成（§5.1） | SA キー JSON の `private_key_id`（= 同じ値） | 同じキーで既存チェックし、あれば採用 |
+| ローテーション（§5.2） | 新キーの `private_key_id` | 同上。旧キーは解放済み行が hint を保持し続けるためスキャナ側でスキップされる |
+
+- 順序によらず収束する: **接続 → スキャン**ではスキャナが管理 Credential を発見してスキップし、**スキャン → 接続（バックフィル含む）**では生成側がスキャナ製の行を採用する。どちらの経路でも 1 キー = 1 行
+- **スキャナ側のコード変更は不要**。既存の重複排除ロジックに hint の規約を合わせることで解決する
+- スキャナが管理 Credential を見つけた場合に上書きしてよいのは、既存挙動どおり作成のみ（SA キー Credential はスキャナでは更新しない）。`managed_integration_id` を消したり hint を変えたりしない
+- GitHub: スキャナが Credential を作るのは Deploy Key のみで、App 秘密鍵は GitHub API から列挙できないため、スキャナ起因の二重登録は発生しない
+- 人手（enrichment・手動作成）による同一キーの重複登録は本仕様のスコープ外とする。Credential 全般の課題であり、作成時の hint 一致警告を将来検討する（§13 #12）
 
 ---
 
@@ -357,9 +382,10 @@ AUDIT_ACTIONS = {
 
 本機能リリース時点で既に接続済みのインテグレーションに対して、管理レコードを一括生成する。
 
-- マイグレーション後の seed 処理（または一回限りのバックフィルスクリプト）として実装し、**冪等**にする（`managed_integration_id` の有無で判定）
-- `identifier_hint` は保存済み credential を復号しないと取れないため、バックフィルでは NULL とする（gcp は次回の認証情報上書き時に §5.2 で、github は次回の起動時同期のフィンガープリント計算（§5.5）で補完される）
-- actor は `system`。`owner_user_id` / ノート作成者は特定できないため NULL とし、ノート管理者は org admin 全員を初期設定する（管理者不在を避けるため）
+- 一回限りのバックフィルスクリプトとして実装し、**冪等**にする（`managed_integration_id` の有無で判定）
+- **credentials DB を復号できる環境で実行する**（`@seiton/credentials-db` と `CREDENTIALS_ENCRYPTION_KEY` にアクセスできるスクリプト。SQL マイグレーションや seed では実装しない）。復号したキーから `identifier_hint` を計算して §5.1 の採用ロジックに乗せる。既存組織ではスキャナが seiton のキーを既に Credential 化していることが多く、hint なしで新規作成すると**その時点で二重登録になる**ため、hint の計算とスキャナ製行の採用はバックフィルの必須要件である（§5.7）
+- github（環境変数ベース）はバックフィル対象外とし、次回デプロイの起動時同期（§5.5）に任せる
+- actor は `system`。`owner_user_id` / ノート作成者は特定できないため NULL とし、ノート管理者は org admin 全員を初期設定する（管理者不在を避けるため）。採用したスキャナ製行に人手入力済みのメタデータがあれば保持する
 - staging へのデプロイ時は `skip_migration=false` で実行すること（シードにプリセット追加を含むため。`CLAUDE.md` の注意事項参照）
 
 ---
@@ -368,7 +394,8 @@ AUDIT_ACTIONS = {
 
 | 対象 | 内容 |
 |---|---|
-| 単体（`managed-inventory-service.test.ts`） | 生成・更新・解除の各フロー / ロック判定（409）/ 冪等性 / タイトル衝突時の連番 / トランザクション失敗時に部分生成されないこと |
+| 単体（`managed-inventory-service.test.ts`） | 生成・更新・解除の各フロー / ロック判定（409）/ 冪等性 / タイトル衝突時の連番 / トランザクション失敗時に部分生成されないこと / **採用**（既存スキャナ製行がある場合に新規作成しないこと・人手メタデータが保持されること）/ **ローテーション**（解放 + 新規/採用・メタデータコピー・リンク付け替え・同一キー再アップロード時の no-op） |
+| 単体（scanner） | 接続済みキーの keyId が管理 Credential の hint と一致する場合にスキャナが新規作成しないこと（既存の重複排除テストに管理 Credential のケースを追加） |
 | 単体（既存サービス） | credential / location / note の変更系関数が管理レコードを拒否すること |
 | E2E（`apps/web/e2e/`） | GCP 接続 → インベントリに Credential / Location / ノートが現れる → 削除・除外ボタンが無効 → 切断 → Location が解消され Credential が通常化し削除可能になる、の一連フロー。認証情報上書きで `last_rotated_at` が更新されることの確認 |
 
@@ -389,3 +416,6 @@ AUDIT_ACTIONS = {
 | 7 | GitHub（環境変数ベース）の扱い | **対象にする**（起動時同期で actor=system として upsert） | GitHub App 秘密鍵も seiton が保持する NHI。除外すると「預かるキーはすべて棚卸し対象」の原則に穴が開く |
 | 8 | GitHub の `identifier_hint` | **秘密鍵の SHA-256 フィンガープリント末尾 8 文字**（`fp:xxxxxxxx`） | App ID では鍵単位の同一性を追えない。フィンガープリントなら環境変数の鍵差し替えを起動時同期でローテーションとして検知できる（§5.5） |
 | 9 | seiton 自身のアプリシークレット（DB パスワード等） | **対象外** | ユーザーが預けたものではなくデプロイ基盤の管理物であり、マルチテナント上どの組織のインベントリに属するかも定義できない（§1 非目標） |
+| 10 | スキャナ再検出時の二重登録防止 | **hint をスキャナと同じ規約（キー ID 全文）に統一 + 生成時は既存行を採用（adoption）** | スキャナは SA キーをキー ID 全文の hint で Credential 化し既存チェックしている。規約を揃えれば接続→スキャン・スキャン→接続のどちらの順序でも 1 キー = 1 行に収束し、スキャナ側の変更が不要（§5.7） |
+| 11 | ローテーション時の Credential モデル | **行 = 物理キー（旧行を解放し、新キーは新規作成 or 採用）** | スキャナの「1 キー = 1 行」前提と整合し重複が構造的に起きない。解放された旧行が履歴・文脈付きで残り、旧キーの失効忘れ検知として機能する（§5.2） |
+| 12 | 人手（enrichment・手動作成）による重複登録 | **本仕様のスコープ外** | Credential 全般の課題。将来、作成時の hint 一致警告を別途検討する |
