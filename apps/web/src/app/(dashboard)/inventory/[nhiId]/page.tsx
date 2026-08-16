@@ -209,6 +209,7 @@ export default function InventoryDetailPage() {
         identifier={data.location.identifier}
         isLinked={data.credential !== null}
         isManual={data.location.isManual}
+        managedIntegration={data.location.managedIntegration}
         onEdit={() => setShowEditForm(!showEditForm)}
         onDelete={() => {
           setDeleteError(null)

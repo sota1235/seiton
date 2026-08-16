@@ -13,6 +13,7 @@ import {
   integrationConfigSchema,
   integrationDisplayNameSchema,
 } from '@/lib/integration-schemas'
+import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
 
 const createIntegrationSchema = z.object({
   type: z.string().min(1).max(50),
@@ -102,6 +103,24 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
     actorType: 'user',
     actorId: authCtx.userId,
   })
+
+  // 預かった認証情報を表す管理レコード（Credential / Location / システムノート）を自動生成する
+  // （spec-integration-credential-self-management.md §5.1）。接続自体は成立しているため、
+  // 失敗しても 5xx にはせず、次回の認証情報上書き時の自己修復パスに任せる
+  if (credential && created) {
+    try {
+      await syncManagedInventoryForIntegration({
+        organizationId,
+        integrationId: created.id,
+        integrationType: type,
+        integrationDisplayName: created.displayName,
+        credential,
+        userId: authCtx.userId,
+      })
+    } catch (err) {
+      console.error('[integrations] 管理レコードの自動生成に失敗しました', err)
+    }
+  }
 
   return NextResponse.json({ integration: created }, { status: 201 })
 })

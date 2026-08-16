@@ -33,6 +33,12 @@ export const identityLocationsRelations = relations(identityLocations, ({ many, 
     fields: [identityLocations.typeId],
     references: [locationTypes.id],
   }),
+  // セルフインベントリの管理元インテグレーション（integration とは別の関係）
+  managedIntegration: one(integrations, {
+    fields: [identityLocations.managedIntegrationId],
+    references: [integrations.id],
+    relationName: 'managedLocation',
+  }),
 }))
 
 export const identityCredentialsRelations = relations(identityCredentials, ({ many, one }) => ({
@@ -51,6 +57,12 @@ export const identityCredentialsRelations = relations(identityCredentials, ({ ma
     fields: [identityCredentials.keyTypeId],
     references: [credentialKeyTypes.id],
   }),
+  // セルフインベントリの管理元インテグレーション
+  managedIntegration: one(integrations, {
+    fields: [identityCredentials.managedIntegrationId],
+    references: [integrations.id],
+    relationName: 'managedCredential',
+  }),
 }))
 
 export const nhiLinksRelations = relations(nhiLinks, ({ one }) => ({
@@ -66,6 +78,8 @@ export const nhiLinksRelations = relations(nhiLinks, ({ one }) => ({
 
 export const integrationsRelations = relations(integrations, ({ many }) => ({
   identityLocations: many(identityLocations),
+  managedCredentials: many(identityCredentials, { relationName: 'managedCredential' }),
+  managedLocations: many(identityLocations, { relationName: 'managedLocation' }),
 }))
 
 export const teamsRelations = relations(teams, ({ many }) => ({

@@ -13,6 +13,7 @@
   "dependencies": {
     "@seiton/credentials-db": "workspace:*",
     "@seiton/db": "workspace:*",
+    "@seiton/shared": "workspace:*",
     "drizzle-orm": "^0.45.2"
   },
   "devDependencies": {

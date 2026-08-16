@@ -26,6 +26,8 @@ export type CredentialInfo = {
   enrichedAt: string | null
   enrichmentSource: string | null
   createdAt?: string | null
+  /** 接続中インテグレーションの管理 Credential（セルフインベントリ）の場合の表示情報 */
+  managedIntegration?: { id: string; displayName: string } | null
 }
 
 function isRotationDue(credential: CredentialInfo): boolean {
@@ -55,6 +57,16 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
           </span>
         )}
       </div>
+      {credential.managedIntegration && (
+        <p className="mb-4 text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-md px-3 py-2">
+          このキーはインテグレーション「{credential.managedIntegration.displayName}」で使用中です。
+          ローテーション・切断は{' '}
+          <a href="/integrations" className="underline hover:text-indigo-900">
+            インテグレーション管理
+          </a>{' '}
+          から行えます。
+        </p>
+      )}
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
         <div>
           <dt className="text-gray-500">サービス名</dt>

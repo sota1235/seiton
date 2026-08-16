@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
     userFindFirst: vi.fn(),
     deleteCredential: vi.fn(),
     renameIntegration: vi.fn(),
+    releaseManagedInventoryInTx: vi.fn(),
     IntegrationServiceError,
   }
 })
@@ -36,7 +37,9 @@ vi.mock('@seiton/db', () => ({
   scanLogs: { integrationId: 'integrationId' },
   locationAdmins: { locationId: 'locationId' },
   credentialAdmins: { credentialId: 'credentialId' },
+  noteCredentials: { credentialId: 'credentialId' },
   renameIntegration: mocks.renameIntegration,
+  releaseManagedInventoryInTx: mocks.releaseManagedInventoryInTx,
   IntegrationServiceError: mocks.IntegrationServiceError,
 }))
 vi.mock('drizzle-orm', () => ({
@@ -103,8 +106,14 @@ describe('DELETE /api/integrations/[id]', () => {
       mockCtx,
     )
     expect(res.status).toBe(204)
-    // credential_admins, location_admins, nhi_links, identity_credentials, identity_locations, scan_logs, integrations = 7 delete calls
-    expect(tx.delete).toHaveBeenCalledTimes(7)
+    // credential_admins, note_credentials, location_admins, nhi_links(location 側), nhi_links(credential 側),
+    // identity_credentials, identity_locations, scan_logs, integrations = 9 delete calls
+    expect(tx.delete).toHaveBeenCalledTimes(9)
+    // セルフインベントリの管理レコードも削除される
+    expect(mocks.releaseManagedInventoryInTx).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ integrationId: 'int-1', deleteCredential: true }),
+    )
   })
 
   it('deleteAssociatedData なしの場合、credential は保持される', async () => {
@@ -115,6 +124,11 @@ describe('DELETE /api/integrations/[id]', () => {
     expect(res.status).toBe(204)
     // location_admins, nhi_links, identity_locations, scan_logs, integrations = 5 delete calls
     expect(tx.delete).toHaveBeenCalledTimes(5)
+    // セルフインベントリは Location のみ解消し Credential は通常化して残す
+    expect(mocks.releaseManagedInventoryInTx).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ integrationId: 'int-1', deleteCredential: false }),
+    )
   })
 
   it('member はインテグ��ーションを削除で��ない（403）', async () => {

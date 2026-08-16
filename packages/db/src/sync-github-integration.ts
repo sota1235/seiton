@@ -1,7 +1,9 @@
 import { eq, and } from 'drizzle-orm'
 import { getGitHubConfig } from '@seiton/shared'
+import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
 import { db } from './index'
 import { integrations } from './schema/index'
+import { syncManagedInventory } from './services/managed-inventory-service'
 
 function buildIntegrationId(installationId: number): string {
   return `github-${installationId}`
@@ -53,5 +55,26 @@ export async function syncGitHubIntegration(organizationId: string): Promise<voi
       config: integrationConfig,
       status: 'active',
     })
+  }
+
+  // 預かっている GitHub App 秘密鍵を表す管理レコード（Credential / Location / システムノート）
+  // を同期する。フィンガープリントが前回と異なればローテーションとして反映される
+  // （spec-integration-credential-self-management.md §5.5）。
+  // 同期の失敗で起動を妨げない（次回起動時の自己修復パスで収束する）
+  try {
+    await syncManagedInventory({
+      organizationId,
+      integrationId,
+      integrationType: 'github',
+      integrationDisplayName: existing?.displayName ?? 'GitHub',
+      identifierHint: githubPrivateKeyFingerprint(config.privateKey),
+      credentialConfigUrl: 'https://github.com/settings/apps',
+      userId: null,
+      userEmail: null,
+      actorType: 'system',
+      actorId: null,
+    })
+  } catch (err) {
+    console.error('[sync-github-integration] 管理レコードの同期に失敗しました', err)
   }
 }

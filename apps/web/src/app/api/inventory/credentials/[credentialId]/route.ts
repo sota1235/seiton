@@ -12,6 +12,7 @@ import {
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { managedInventoryErrorResponse } from '@/lib/managed-inventory'
 import {
   idSchema,
   serviceIdSchema,
@@ -66,6 +67,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       ownerTeam: true,
       service: true,
       keyType: true,
+      managedIntegration: { columns: { id: true, displayName: true } },
     },
   })
 
@@ -81,6 +83,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       serviceName: link.location.service.name,
       path: link.location.path,
       lastSeenAt: link.location.lastSeenAt,
+      // 管理 Location（seiton への格納事実）とのリンクは接続中は解除できない（UI で無効化）
+      isManaged: link.location.managedIntegrationId !== null,
     }))
 
   const HISTORY_PREVIEW_LIMIT = 5
@@ -131,6 +135,10 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       enrichedAt: credential.enrichedAt,
       enrichmentSource: credential.enrichmentSource,
       createdAt: credential.createdAt,
+      // 接続中のインテグレーションが自動管理している Credential か（バッジ表示・操作無効化用）
+      managedIntegration: credential.managedIntegration
+        ? { id: credential.managedIntegration.id, displayName: credential.managedIntegration.displayName }
+        : null,
     },
     admins: credential.admins.map((admin) => ({
       id: admin.id,
@@ -204,6 +212,9 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
     if (err instanceof CredentialServiceError && err.code === 'NOT_FOUND') {
       return NextResponse.json({ error: 'Not Found' }, { status: 404 })
     }
+    // インテグレーション接続中のシステム管理 Credential は削除・Revoke できない（409）
+    const managed = managedInventoryErrorResponse(err)
+    if (managed) return managed
     throw err
   }
 })

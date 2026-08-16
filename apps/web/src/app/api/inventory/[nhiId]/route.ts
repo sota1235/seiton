@@ -62,6 +62,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     ),
     with: {
       integration: true,
+      managedIntegration: { columns: { id: true, displayName: true } },
       service: true,
       type: true,
       nhiLinks: {
@@ -132,8 +133,13 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       firstDetectedAt: location.firstDetectedAt,
       lastSeenAt: location.lastSeenAt,
       integrationName: location.integration?.displayName ?? null,
-      // 手動作成の Location のみ編集・削除できる（スキャナ由来は次回スキャンで復元される）
-      isManual: location.integrationId === null,
+      // 接続中インテグレーションのシステム管理 Location か（バッジ表示・操作無効化用）
+      managedIntegration: location.managedIntegration
+        ? { id: location.managedIntegration.id, displayName: location.managedIntegration.displayName }
+        : null,
+      // 手動作成の Location のみ編集・削除できる（スキャナ由来は次回スキャンで復元され、
+      // システム管理の Location は切断時に自動解消される）
+      isManual: location.integrationId === null && location.managedIntegrationId === null,
     },
     credential: credential
       ? {

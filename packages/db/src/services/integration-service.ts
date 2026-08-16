@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { db } from '../index'
 import { integrations } from '../schema/integrations'
+import { identityLocations } from '../schema/identity-locations'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
@@ -68,6 +69,17 @@ export async function renameIntegration(params: RenameIntegrationParams) {
         ),
       )
       .returning()
+
+    // 管理 Location（セルフインベントリ）の path は表示名を映しているため追随させる
+    await tx
+      .update(identityLocations)
+      .set({ path: displayName, updatedAt: new Date() })
+      .where(
+        and(
+          eq(identityLocations.managedIntegrationId, integrationId),
+          eq(identityLocations.organizationId, organizationId),
+        ),
+      )
 
     await createAuditLog(
       {

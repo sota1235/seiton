@@ -1,0 +1,97 @@
+import { NextResponse } from 'next/server'
+import { eq } from 'drizzle-orm'
+import { db, users, syncManagedInventory } from '@seiton/db'
+import { extractServiceAccountKeyId } from '@seiton/shared'
+import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
+import type { z } from 'zod'
+import type { credentialSchema } from './integration-schemas'
+
+type IntegrationCredentialInput = z.infer<typeof credentialSchema>
+
+/**
+ * インテグレーション認証情報から、管理 Credential に格納する公開識別子と
+ * 連携先コンソールの URL を導出する（spec-integration-credential-self-management.md §5.1）。
+ *
+ * 返すのは公開識別子（キー ID / フィンガープリント）のみで、秘密値は含まれない。
+ */
+export function extractManagedCredentialInfo(credential: IntegrationCredentialInput): {
+  identifierHint: string | null
+  configUrl: string | null
+} {
+  if (credential.type === 'gcp') {
+    const projectId = credential.projectId
+    return {
+      // SA キーの private_key_id 全文。スキャナが格納するキー ID と同じ規約（§5.7）
+      identifierHint: extractServiceAccountKeyId(credential.serviceAccountKeyJson),
+      configUrl: projectId
+        ? `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(projectId)}`
+        : null,
+    }
+  }
+
+  return {
+    identifierHint: githubPrivateKeyFingerprint(credential.privateKey),
+    configUrl: 'https://github.com/settings/apps',
+  }
+}
+
+/**
+ * 接続・認証情報上書き後の管理レコード同期。
+ *
+ * 認証情報の保存自体は完了した後に呼ばれるため、ここでの失敗は 5xx にせず
+ * 呼び出し元で warning 扱いにする（次回の同期＝自己修復パスで収束する）。
+ */
+export async function syncManagedInventoryForIntegration(params: {
+  organizationId: string
+  integrationId: string
+  integrationType: string
+  integrationDisplayName: string
+  credential: IntegrationCredentialInput
+  userId: string
+}): Promise<void> {
+  const { identifierHint, configUrl } = extractManagedCredentialInfo(params.credential)
+
+  const user = await db.query.users.findFirst({
+    columns: { email: true },
+    where: eq(users.id, params.userId),
+  })
+
+  await syncManagedInventory({
+    organizationId: params.organizationId,
+    integrationId: params.integrationId,
+    integrationType: params.integrationType,
+    integrationDisplayName: params.integrationDisplayName,
+    identifierHint,
+    credentialConfigUrl: configUrl,
+    userId: params.userId,
+    userEmail: user?.email ?? null,
+    actorType: 'user',
+    actorId: params.userId,
+  })
+}
+
+/**
+ * システム管理レコードへのロック違反（409）のレスポンス変換。
+ * 該当しないエラーなら null を返すので、呼び出し元で rethrow すること。
+ *
+ * NOTE: instanceof ではなく name / code で判定する。テストで `@seiton/db` を
+ * モックしたルートからも呼ばれるため、クラス参照に依存させない
+ */
+export function managedInventoryErrorResponse(err: unknown): NextResponse | null {
+  if (
+    err instanceof Error &&
+    err.name === 'ManagedInventoryError' &&
+    (err as { code?: unknown }).code === 'MANAGED_BY_INTEGRATION'
+  ) {
+    const integrationId = (err as { integrationId?: unknown }).integrationId
+    return NextResponse.json(
+      {
+        error: err.message,
+        code: 'MANAGED_BY_INTEGRATION',
+        integrationId: typeof integrationId === 'string' ? integrationId : null,
+      },
+      { status: 409 },
+    )
+  }
+  return null
+}

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { AlertTriangle, Plus, X } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 import { SensitivityBadge } from '../../components/note-card'
+import { ManagedBadge } from '@/components/managed-badge'
 
 export type NoteCredentialRow = {
   id: string
@@ -15,6 +16,8 @@ export type NoteCredentialRow = {
   lastRotatedAt: string | null
   status: string
   locationCount: number
+  /** 接続中インテグレーションの管理 Credential（ノートから除外不可） */
+  managedIntegration?: { id: string; displayName: string } | null
 }
 
 export type NoteCredentialTableProps = {
@@ -75,6 +78,12 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving }
                         revoked
                       </span>
                     )}
+                    {cred.managedIntegration && (
+                      <ManagedBadge
+                        integrationName={cred.managedIntegration.displayName}
+                        className="ml-1.5"
+                      />
+                    )}
                   </td>
                   <td className="py-2.5 pr-4">
                     <SensitivityBadge level={cred.sensitivityLevel} />
@@ -102,9 +111,13 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving }
                   <td className="py-2.5 text-right">
                     <button
                       onClick={() => onRemove(cred.id)}
-                      disabled={isRemoving}
-                      title="ノートから外す"
-                      className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+                      disabled={isRemoving || !!cred.managedIntegration}
+                      title={
+                        cred.managedIntegration
+                          ? 'インテグレーション接続中は除外できません。切断は インテグレーション管理 から行えます'
+                          : 'ノートから外す'
+                      }
+                      className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-gray-400"
                     >
                       <X className="w-4 h-4" />
                     </button>

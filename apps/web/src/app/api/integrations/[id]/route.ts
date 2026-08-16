@@ -10,7 +10,9 @@ import {
   scanLogs,
   locationAdmins,
   credentialAdmins,
+  noteCredentials,
   renameIntegration,
+  releaseManagedInventoryInTx,
   IntegrationServiceError,
 } from '@seiton/db'
 import { deleteCredential } from '@seiton/credentials-db'
@@ -83,6 +85,17 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
   const deleteAssociatedData = req.nextUrl.searchParams.get('deleteAssociatedData') === 'true'
 
   const deleted = await db.transaction(async (tx) => {
+    // セルフインベントリの管理レコードを先に解除する（managed_integration_id の FK 制約のため、
+    // integrations 行の削除より前に実行する。deleteAssociatedData 時は管理 Credential も削除。
+    // spec-integration-credential-self-management.md §5.4）
+    await releaseManagedInventoryInTx(tx, {
+      integrationId: id,
+      organizationId,
+      deleteCredential: deleteAssociatedData,
+      actorType: 'user',
+      actorId: authCtx.userId,
+    })
+
     // 対象の identity_locations ID を取得
     const locations = await tx
       .select({ id: identityLocations.id })
@@ -99,13 +112,16 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
           .where(inArray(nhiLinks.locationId, locationIds))
         const credentialIds = [...new Set(links.map((l) => l.credentialId))]
 
-        // FK 順に削除: credential_admins → location_admins → nhi_links → identity_credentials → identity_locations
+        // FK 順に削除: credential_admins → note_credentials → location_admins → nhi_links → identity_credentials → identity_locations
         if (credentialIds.length > 0) {
           await tx.delete(credentialAdmins).where(inArray(credentialAdmins.credentialId, credentialIds))
+          // ノートに紐付いた Credential は note_credentials の FK が残ると削除できない
+          await tx.delete(noteCredentials).where(inArray(noteCredentials.credentialId, credentialIds))
         }
         await tx.delete(locationAdmins).where(inArray(locationAdmins.locationId, locationIds))
         await tx.delete(nhiLinks).where(inArray(nhiLinks.locationId, locationIds))
         if (credentialIds.length > 0) {
+          await tx.delete(nhiLinks).where(inArray(nhiLinks.credentialId, credentialIds))
           await tx.delete(identityCredentials).where(inArray(identityCredentials.id, credentialIds))
         }
       } else {

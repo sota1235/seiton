@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
-import { eq } from 'drizzle-orm'
-import { db, integrations } from '@seiton/db'
+import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { db, integrations, identityCredentials } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
@@ -61,6 +61,21 @@ export default async function IntegrationsPage() {
   const role = (session.user.role ?? 'member') as UserRole
   const canCreate = hasPermission(role, 'integration', 'create')
 
+  // セルフインベントリの管理 Credential（「インベントリで見る」リンク用）
+  const managedCredentials = items.length > 0
+    ? await db.query.identityCredentials.findMany({
+        columns: { id: true, managedIntegrationId: true },
+        where: and(
+          eq(identityCredentials.organizationId, organizationId),
+          isNotNull(identityCredentials.managedIntegrationId),
+          inArray(identityCredentials.managedIntegrationId, items.map((i) => i.id)),
+        ),
+      })
+    : []
+  const managedCredentialByIntegration = new Map(
+    managedCredentials.map((c) => [c.managedIntegrationId, c.id]),
+  )
+
   // 各 integration の credential 存在チェック & 表示情報取得
   const integrationData = await Promise.all(
     items.map(async (item) => {
@@ -101,6 +116,7 @@ export default async function IntegrationsPage() {
             gcpInfo={item.type === 'gcp' ? gcpInfo : null}
             gitHubInfo={item.type === 'github' ? gitHubInfo : null}
             hasCredential={hasDbCredential}
+            managedCredentialId={managedCredentialByIntegration.get(item.id) ?? null}
           />
         ))}
       </div>

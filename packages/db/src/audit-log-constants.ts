@@ -63,6 +63,11 @@ export const AUDIT_ACTIONS = {
   INTEGRATION_RENAME: 'integration.rename',
   INTEGRATION_CREDENTIAL_UPDATE: 'integration.credential_update',
   INTEGRATION_CREDENTIAL_DELETE: 'integration.credential_delete',
+  // セルフインベントリ（管理レコード）の生成・ローテーション反映・解除
+  //（spec-integration-credential-self-management.md §9）
+  INTEGRATION_MANAGED_INVENTORY_CREATE: 'integration.managed_inventory_create',
+  INTEGRATION_MANAGED_INVENTORY_UPDATE: 'integration.managed_inventory_update',
+  INTEGRATION_MANAGED_INVENTORY_RELEASE: 'integration.managed_inventory_release',
 } as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]

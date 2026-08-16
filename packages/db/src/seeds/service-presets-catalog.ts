@@ -123,4 +123,19 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     ],
     locationTypes: [],
   },
+  {
+    // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
+    // （spec-integration-credential-self-management.md）。keyTypes が空なのは
+    // seiton が発行するキーを管理対象にしていないため
+    name: 'seiton',
+    displayOrder: 9,
+    keyTypes: [],
+    locationTypes: [
+      {
+        name: 'Integration Credential Store',
+        key: LOCATION_TYPE_KEYS.SEITON_INTEGRATION_CREDENTIAL_STORE,
+        displayOrder: 0,
+      },
+    ],
+  },
 ]

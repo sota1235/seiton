@@ -9,6 +9,7 @@ import { nhiLinks } from '../schema/nhi-links'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg, validateLocationServiceTypeBelongsToOrg } from './service-config-service'
+import { assertNotManagedByIntegration } from './managed-inventory-service'
 import { isUniqueViolation } from './db-errors'
 import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
 
@@ -318,6 +319,10 @@ export async function revokeCredential(params: RevokeCredentialParams) {
     throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
   }
 
+  // seiton が現に使用中のキーを「失効済み」と記録するのは実態と矛盾するため、
+  // 接続中はロックする（spec-integration-credential-self-management.md §5.3）
+  await assertNotManagedByIntegration(existing.managedIntegrationId, 'この Credential を削除・Revoke')
+
   const now = new Date()
 
   // status を revoked に更新
@@ -436,6 +441,16 @@ export async function unlinkLocationFromCredential(params: UnlinkLocationFromCre
   })
   if (!existingLink) {
     throw new CredentialServiceError('Link not found', 'NOT_FOUND')
+  }
+
+  // 管理 Location（seiton への格納事実）とのリンクは接続中は解除できない。
+  // 他の Location とのリンク解除は通常どおり許可する（§5.3）
+  const location = await db.query.identityLocations.findFirst({
+    columns: { managedIntegrationId: true },
+    where: eq(identityLocations.id, params.locationId),
+  })
+  if (location) {
+    await assertNotManagedByIntegration(location.managedIntegrationId, 'この Location とのリンクを解除')
   }
 
   await db
@@ -649,9 +664,11 @@ export type DeleteManualLocationParams = {
 }
 
 /**
- * 手動 Location（integration_id IS NULL）のみを取得する。
+ * 手動 Location（integration_id IS NULL かつ managed_integration_id IS NULL）のみを取得する。
  * スキャナ由来の Location は次回スキャンの upsert で識別子・deleted_at が
- * 元に戻るため、手動での編集・削除の対象外とする
+ * 元に戻るため、手動での編集・削除の対象外とする。
+ * セルフインベントリの管理 Location はインテグレーション切断時に自動解消されるため、
+ * 接続中の編集・削除はロックする（spec-integration-credential-self-management.md §5.3）
  */
 async function findEditableManualLocation(locationId: string, organizationId: string) {
   const existing = await db.query.identityLocations.findFirst({
@@ -671,6 +688,7 @@ async function findEditableManualLocation(locationId: string, organizationId: st
       'SCANNER_MANAGED',
     )
   }
+  await assertNotManagedByIntegration(existing.managedIntegrationId, 'この Location を編集・削除')
 
   return existing
 }

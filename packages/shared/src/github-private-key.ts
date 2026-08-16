@@ -1,4 +1,4 @@
-import { createPrivateKey } from 'node:crypto'
+import { createHash, createPrivateKey } from 'node:crypto'
 
 // NOTE: このモジュールは node:crypto に依存するため、クライアントからも import される
 // バレル（index.ts）には含めず、`@seiton/shared/github-private-key` として
@@ -54,4 +54,23 @@ export function normalizeGitHubAppPrivateKey(input: string): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * GitHub App 秘密鍵のフィンガープリント（`fp:` + SHA-256 の 16 進末尾 8 文字）。
+ *
+ * 管理 Credential の identifier_hint に格納し、環境変数の鍵が差し替わったこと
+ * （＝ローテーション）の検知に使う。GitHub は同一 App のまま鍵だけをローテーション
+ * するため、App ID では鍵単位の同一性を追えない
+ * （spec-integration-credential-self-management.md §5.1・§5.5）。
+ *
+ * 入力の表記ゆれで値が変わらないよう、正規化（PKCS#8 PEM 化）してからハッシュを取る。
+ * 正規化できない鍵は null を返す。フィンガープリントは鍵から一方向に導出した
+ * ハッシュの一部でありシークレット値ではない。
+ */
+export function githubPrivateKeyFingerprint(input: string): string | null {
+  const normalized = normalizeGitHubAppPrivateKey(input)
+  if (!normalized) return null
+  const digest = createHash('sha256').update(normalized).digest('hex')
+  return `fp:${digest.slice(-8)}`
 }

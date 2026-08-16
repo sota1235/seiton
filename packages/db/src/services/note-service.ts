@@ -10,6 +10,7 @@ import { teams } from '../schema/teams'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { userBelongsToOrg, usersBelongToOrg, teamBelongsToOrg } from './tenant-validation'
+import { assertNotManagedByIntegration } from './managed-inventory-service'
 
 export class NoteServiceError extends Error {
   constructor(
@@ -79,6 +80,24 @@ async function findActiveTitleConflict(
     ),
   })
   return existing !== undefined && existing.id !== excludeNoteId
+}
+
+/**
+ * システムノートに管理 Credential（インテグレーション接続中）のメンバーがいれば、
+ * その 1 件目を返す。アーカイブ・削除のロック判定に使う
+ * （spec-integration-credential-self-management.md §5.3）
+ */
+async function findManagedMember(noteId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ managedIntegrationId: identityCredentials.managedIntegrationId })
+    .from(noteCredentials)
+    .innerJoin(identityCredentials, eq(noteCredentials.credentialId, identityCredentials.id))
+    .where(and(
+      eq(noteCredentials.noteId, noteId),
+      sql`${identityCredentials.managedIntegrationId} IS NOT NULL`,
+    ))
+    .limit(1)
+  return row?.managedIntegrationId ?? null
 }
 
 /** credentialIds がすべて組織に属することを検証し、見つからない ID があれば NOT_FOUND を投げる */
@@ -224,6 +243,13 @@ export async function updateNote(params: UpdateNoteParams) {
 
   const existing = await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
 
+  // システムノートは、管理 Credential のメンバーがいる間はアーカイブできない
+  // （タイトル・説明・本文・カテゴリ・管理チームの編集は許可する）
+  if (updates.status === 'archived' && typeof existing.systemKey === 'string') {
+    const managedIntegrationId = await findManagedMember(noteId)
+    await assertNotManagedByIntegration(managedIntegrationId, 'このノートをアーカイブ')
+  }
+
   // タイトル変更またはアーカイブ解除時、active な同名ノートとの衝突をチェックする
   const nextTitle = updates.title ?? existing.title
   const nextStatus = updates.status ?? existing.status
@@ -302,6 +328,12 @@ export async function deleteNote(params: DeleteNoteParams) {
   })
   if (!existing) {
     throw new NoteServiceError('ノートが見つかりません', 'NOT_FOUND')
+  }
+
+  // システムノートは、管理 Credential のメンバーがいる間は削除できない
+  if (typeof existing.systemKey === 'string') {
+    const managedIntegrationId = await findManagedMember(noteId)
+    await assertNotManagedByIntegration(managedIntegrationId, 'このノートを削除')
   }
 
   const memberCredentials = await db.query.noteCredentials.findMany({
@@ -416,6 +448,18 @@ export async function removeNoteCredential(params: AddNoteMembersParams & { cred
   })
   if (!link) {
     throw new NoteServiceError('このノートに紐付いていません', 'NOT_FOUND')
+  }
+
+  // 管理 Credential はシステムノートから除外できない（他ノートからの除外は許可する）
+  if (typeof note.systemKey === 'string') {
+    const credential = await db.query.identityCredentials.findFirst({
+      columns: { managedIntegrationId: true },
+      where: eq(identityCredentials.id, credentialId),
+    })
+    await assertNotManagedByIntegration(
+      credential?.managedIntegrationId ?? null,
+      'この Credential をノートから除外',
+    )
   }
 
   await db.transaction(async (tx) => {
@@ -702,6 +746,8 @@ export async function getNoteDetail(noteId: string, organizationId: string) {
               keyType: { columns: { id: true, name: true } },
               // Location 設置数（未登録の可視化）用
               nhiLinks: { columns: { id: true } },
+              // 接続中インテグレーションの管理 Credential か（バッジ表示・除外不可の判定用）
+              managedIntegration: { columns: { id: true, displayName: true } },
             },
           },
         },

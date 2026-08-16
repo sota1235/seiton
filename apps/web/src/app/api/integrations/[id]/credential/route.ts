@@ -6,6 +6,7 @@ import {
   integrations,
   recordIntegrationCredentialUpdate,
   recordIntegrationCredentialDeletion,
+  releaseManagedInventory,
 } from '@seiton/db'
 import {
   storeCredential,
@@ -19,6 +20,7 @@ import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
 import { credentialSchema } from '@/lib/integration-schemas'
+import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
 
 const paramsSchema = z.object({ id: idSchema })
 
@@ -65,7 +67,7 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
 
   // Integration の所有確認と type 取得
   const integration = await db.query.integrations.findFirst({
-    columns: { id: true, type: true },
+    columns: { id: true, type: true, displayName: true },
     where: and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)),
   })
   if (!integration) {
@@ -129,6 +131,22 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     })
   }
 
+  // 管理レコードの同期（キーが替わっていればローテーション反映、無ければ自己修復生成。
+  // spec-integration-credential-self-management.md §5.2）。認証情報の保存は完了しているため
+  // 失敗しても 5xx にしない
+  try {
+    await syncManagedInventoryForIntegration({
+      organizationId,
+      integrationId: id,
+      integrationType: integration.type,
+      integrationDisplayName: integration.displayName,
+      credential: payload,
+      userId,
+    })
+  } catch (err) {
+    console.error('[integrations] 管理レコードの同期に失敗しました', err)
+  }
+
   // 保存した値は返さない
   return NextResponse.json({ success: true })
 })
@@ -164,6 +182,20 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
     })
   } catch (err) {
     console.error('[integrations] credential 削除の監査ログ記録に失敗しました', err)
+  }
+
+  // seiton への格納事実（管理 Location）を解消し、管理 Credential は通常化して
+  // 棚卸し対象に残す（spec-integration-credential-self-management.md §5.4）
+  try {
+    await releaseManagedInventory({
+      integrationId: id,
+      organizationId,
+      deleteCredential: false,
+      actorType: 'user',
+      actorId: userId,
+    })
+  } catch (err) {
+    console.error('[integrations] 管理レコードの解除に失敗しました', err)
   }
 
   return new NextResponse(null, { status: 204 })

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { CredentialServiceError, EnrichmentError } from '@seiton/db'
 import { serviceConfigErrorResponse } from './service-config-errors'
+import { managedInventoryErrorResponse } from './managed-inventory'
 
 export type CredentialErrorOptions = {
   /**
@@ -31,6 +32,10 @@ export function credentialErrorResponse(
 ): NextResponse | null {
   const serviceConfigResponse = serviceConfigErrorResponse(err)
   if (serviceConfigResponse) return serviceConfigResponse
+
+  // インテグレーション接続中のシステム管理レコードへのライフサイクル操作は 409
+  const managedResponse = managedInventoryErrorResponse(err)
+  if (managedResponse) return managedResponse
 
   if (err instanceof EnrichmentError) {
     switch (err.code) {

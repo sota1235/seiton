@@ -17,6 +17,9 @@ export const LOCATION_TYPE_KEYS = {
   CLOUDFLARE_SECRETS_STORE: 'cloudflare_secrets_store',
   CLOUDFLARE_PAGES_SECRET: 'cloudflare_pages_secret',
   ONEPASSWORD_VAULT_ITEM: 'onepassword_vault_item',
+  // seiton 自身がインテグレーション認証情報を格納している場所
+  //（spec-integration-credential-self-management.md。スキャナは書き込まない）
+  SEITON_INTEGRATION_CREDENTIAL_STORE: 'seiton_integration_credential_store',
 } as const
 
 export type LocationTypeKey = (typeof LOCATION_TYPE_KEYS)[keyof typeof LOCATION_TYPE_KEYS]

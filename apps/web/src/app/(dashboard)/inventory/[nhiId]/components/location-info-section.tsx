@@ -26,7 +26,9 @@ export type LocationInfo = {
   firstDetectedAt: string
   lastSeenAt: string
   integrationName: string | null
-  /** 手動作成の Location（スキャナ由来ではない） */
+  /** 接続中インテグレーションの管理 Location（セルフインベントリ）の場合の表示情報 */
+  managedIntegration?: { id: string; displayName: string } | null
+  /** 手動作成の Location（スキャナ由来・システム管理のいずれでもない） */
   isManual: boolean
 }
 
