@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import {
   MANAGED_NOTE_SYSTEM_KEY,
@@ -217,7 +217,7 @@ export async function syncManagedInventory(
     }
 
     const locationId = await ensureManagedLocation(tx, params, seitonType)
-    await ensureLink(tx, credentialId, locationId)
+    await ensureLink(tx, params, credentialId, locationId)
     const noteId = await ensureSystemNote(tx, params, credentialId)
 
     if (outcome !== 'repaired') {
@@ -293,24 +293,29 @@ async function adoptOrCreateManagedCredential(
   const now = new Date()
 
   // 同一キーの既存行（典型例: スキャナが先に検出していた行）を探す。
-  // スキャナの重複排除と同じ (organization_id, key_type_id, identifier_hint) で同定する（§5.7）
+  // スキャナの重複排除と同じ (organization_id, key_type_id, identifier_hint) で同定する（§5.7）。
+  // 他のインテグレーションが管理中の行は採用しない（同じキーを複数のインテグレーションに
+  // 設定した場合に管理行を横取りし合わないため。その場合は同一キーでも別行を作る）
   const existing = params.identifierHint
     ? await tx.query.identityCredentials.findFirst({
         where: and(
           eq(identityCredentials.organizationId, params.organizationId),
           eq(identityCredentials.keyTypeId, keyType.keyTypeId),
           eq(identityCredentials.identifierHint, params.identifierHint),
+          isNull(identityCredentials.managedIntegrationId),
         ),
       })
     : undefined
 
   if (existing) {
-    // 採用: 人手で入力済みのメタデータは保持し、スキャナ生成のデフォルト値のみ上書きする
+    // 採用: 人手で入力済みのメタデータは保持し、スキャナ生成のデフォルト値のみ上書きする。
+    // 過去に revoke されていた行でも、seiton が現に使用中のキーになるため active へ戻す
     const overwrite = isScannerDefaultRow(existing)
     await tx
       .update(identityCredentials)
       .set({
         managedIntegrationId: params.integrationId,
+        status: 'active',
         ...(overwrite
           ? {
               purpose: def.purpose,
@@ -368,14 +373,52 @@ async function adoptOrCreateManagedCredential(
   )
 
   if (params.userId) {
-    await tx.insert(credentialAdmins).values({
-      id: createId(),
+    await insertCredentialAdminsWithAudit(tx, {
+      organizationId: params.organizationId,
       credentialId,
-      userId: params.userId,
+      userIds: [params.userId],
+      actorType: params.actorType,
+      actorId: params.actorId,
     })
   }
 
   return { credentialId, adopted: false, adoptedRowWasScannerDefault: false }
+}
+
+/**
+ * credential_admins の登録と CREDENTIAL_ADMIN_ADD 監査ログの記録。
+ * どの作成経路でも Credential 履歴の見え方が同じになるよう、
+ * credential-service の insertCredentialAdminsInTx と同じ粒度で記録する
+ * （循環 import を避けるためここに複製している）
+ */
+async function insertCredentialAdminsWithAudit(
+  tx: Tx,
+  params: {
+    organizationId: string
+    credentialId: string
+    userIds: string[]
+  } & ManagedActor,
+): Promise<void> {
+  if (params.userIds.length === 0) return
+
+  await tx.insert(credentialAdmins).values(
+    params.userIds.map((userId) => ({ id: createId(), credentialId: params.credentialId, userId })),
+  )
+
+  for (const userId of params.userIds) {
+    await createAuditLog(
+      {
+        organizationId: params.organizationId,
+        actorType: params.actorType,
+        actorId: params.actorId,
+        action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
+        resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+        resourceId: params.credentialId,
+        after: { userId },
+      },
+      tx,
+    )
+  }
 }
 
 /** purpose 末尾に付記を追加する（varchar(500) を超えないよう本文側を切り詰める） */
@@ -417,28 +460,28 @@ async function rotateManagedCredential(
     await adoptOrCreateManagedCredential(tx, params, def, keyType)
 
   // メタデータの引き継ぎ: 新規作成時、および採用行がスキャナ生成のデフォルト値のままの
-  // 場合は旧行の値をコピーする（採用行に人手入力済みの値があればそちらを優先）
+  // 場合は旧行の値をコピーする（採用行に人手入力済みの値があればそちらを優先）。
+  // 新しいキーを預けた時刻（lastRotatedAt = now）は分岐によらず必ず記録する（§5.2）
   const newCredential = await tx.query.identityCredentials.findFirst({
     where: eq(identityCredentials.id, newCredentialId),
   })
+  const inherit: Partial<typeof identityCredentials.$inferInsert> = {
+    lastRotatedAt: now,
+  }
   if (newCredential && (!adopted || adoptedRowWasScannerDefault)) {
-    const inherit: Partial<typeof identityCredentials.$inferInsert> = {
-      sensitivityLevel: oldCredential.sensitivityLevel,
-      rotationPeriodDays: oldCredential.rotationPeriodDays,
-      // ローテーションで新しいキーを預けた時刻を記録する
-      lastRotatedAt: now,
-    }
+    inherit.sensitivityLevel = oldCredential.sensitivityLevel
+    inherit.rotationPeriodDays = oldCredential.rotationPeriodDays
     if (newCredential.ownerUserId === null && oldCredential.ownerUserId !== null) {
       inherit.ownerUserId = oldCredential.ownerUserId
     }
     if (newCredential.ownerTeamId === null && oldCredential.ownerTeamId !== null) {
       inherit.ownerTeamId = oldCredential.ownerTeamId
     }
-    await tx
-      .update(identityCredentials)
-      .set({ ...inherit, updatedAt: now })
-      .where(eq(identityCredentials.id, newCredentialId))
   }
+  await tx
+    .update(identityCredentials)
+    .set({ ...inherit, updatedAt: now })
+    .where(eq(identityCredentials.id, newCredentialId))
 
   // 管理者を旧行からコピーする（既に付いている管理者と重複しないように）
   const oldAdmins = await tx.query.credentialAdmins.findMany({
@@ -453,9 +496,13 @@ async function rotateManagedCredential(
     const existingUserIds = new Set(newAdmins.map((a) => a.userId))
     const toCopy = oldAdmins.filter((a) => !existingUserIds.has(a.userId))
     if (toCopy.length > 0) {
-      await tx.insert(credentialAdmins).values(
-        toCopy.map((a) => ({ id: createId(), credentialId: newCredentialId, userId: a.userId })),
-      )
+      await insertCredentialAdminsWithAudit(tx, {
+        organizationId: params.organizationId,
+        credentialId: newCredentialId,
+        userIds: toCopy.map((a) => a.userId),
+        actorType: params.actorType,
+        actorId: params.actorId,
+      })
     }
   }
 
@@ -543,14 +590,34 @@ async function ensureManagedLocation(
   return locationId
 }
 
-async function ensureLink(tx: Tx, credentialId: string, locationId: string): Promise<void> {
+async function ensureLink(
+  tx: Tx,
+  params: SyncManagedInventoryParams,
+  credentialId: string,
+  locationId: string,
+): Promise<void> {
   const existing = await tx.query.nhiLinks.findFirst({
     columns: { id: true },
     where: and(eq(nhiLinks.credentialId, credentialId), eq(nhiLinks.locationId, locationId)),
   })
   if (existing) return
 
-  await tx.insert(nhiLinks).values({ id: createId(), locationId, credentialId })
+  const linkId = createId()
+  await tx.insert(nhiLinks).values({ id: linkId, locationId, credentialId })
+
+  // 手動リンク（linkLocationToCredential）と同じ粒度で履歴に残す
+  await createAuditLog(
+    {
+      organizationId: params.organizationId,
+      actorType: params.actorType,
+      actorId: params.actorId,
+      action: AUDIT_ACTIONS.NHI_LINK_CREATE,
+      resourceType: RESOURCE_TYPES.NHI_LINK,
+      resourceId: linkId,
+      after: { credentialId, locationId },
+    },
+    tx,
+  )
 }
 
 /**
@@ -568,6 +635,47 @@ async function ensureSystemNote(
       eq(notes.systemKey, MANAGED_NOTE_SYSTEM_KEY),
     ),
   })
+
+  // 全切断後にアーカイブされたシステムノートは、管理メンバーを再び持たせる前に
+  // active へ復元する（アーカイブ済みノートに管理メンバーが入ると「管理メンバーが
+  // いる間はアーカイブ不可」の不変条件が壊れた状態で固定されるため）
+  if (note && note.status === 'archived') {
+    let title = note.title
+    for (let n = 2; ; n++) {
+      const conflict = await tx.query.notes.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(notes.organizationId, params.organizationId),
+          eq(notes.title, title),
+          eq(notes.status, 'active'),
+        ),
+      })
+      if (!conflict) break
+      title = `${note.title} (${n})`
+    }
+
+    const [restored] = await tx
+      .update(notes)
+      .set({ status: 'active', title, updatedAt: new Date() })
+      .where(eq(notes.id, note.id))
+      .returning()
+
+    await createAuditLog(
+      {
+        organizationId: params.organizationId,
+        actorType: params.actorType,
+        actorId: params.actorId,
+        action: AUDIT_ACTIONS.NOTE_UPDATE,
+        resourceType: RESOURCE_TYPES.NOTE,
+        resourceId: note.id,
+        before: { status: 'archived', title: note.title },
+        after: { status: 'active', title },
+      },
+      tx,
+    )
+
+    note = restored!
+  }
 
   if (!note) {
     const noteId = createId()
@@ -649,7 +757,19 @@ async function ensureSystemNote(
   if (!membership) {
     await tx.insert(noteCredentials).values({ id: createId(), noteId: note.id, credentialId })
 
-    // Credential の履歴画面から辿れるよう、メンバー側にも記録する（spec-note.md §11 と同じ）
+    // ノート側 + Credential 側の 2 方向に記録する（spec-note.md §11。addNoteCredentials と同じ粒度）
+    await createAuditLog(
+      {
+        organizationId: params.organizationId,
+        actorType: params.actorType,
+        actorId: params.actorId,
+        action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
+        resourceType: RESOURCE_TYPES.NOTE,
+        resourceId: note.id,
+        after: { credentialIds: [credentialId] },
+      },
+      tx,
+    )
     await createAuditLog(
       {
         organizationId: params.organizationId,

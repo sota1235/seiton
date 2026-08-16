@@ -255,6 +255,8 @@ describe('syncManagedInventory: 採用（adoption）', () => {
     expect(mocks.updateSet).toHaveBeenCalledWith(
       expect.objectContaining({
         managedIntegrationId: 'int-1',
+        // 過去に revoke 済みの行でも、seiton が現に使用中のキーになるため active へ戻す
+        status: 'active',
         purpose: expect.stringContaining('seiton の Google Cloud 連携'),
         sensitivityLevel: 'high',
         rotationPeriodDays: 90,
@@ -334,6 +336,10 @@ describe('syncManagedInventory: ローテーション', () => {
     expect(releaseSet['managedIntegrationId']).toBeNull()
     expect(releaseSet['purpose']).toContain('ローテーション済み')
 
+    // 新しいキーを預けた時刻は分岐によらず必ず記録される（§5.2）
+    const inheritSet = updateSetArg(1)
+    expect(inheritSet['lastRotatedAt']).toBeInstanceOf(Date)
+
     // 新キーの行が作成される
     const credValues = insertedValuesFor(identityCredentials)
     expect(credValues).toHaveLength(1)
@@ -349,6 +355,50 @@ describe('syncManagedInventory: ローテーション', () => {
       expect.objectContaining({
         action: AUDIT_ACTIONS.INTEGRATION_MANAGED_INVENTORY_UPDATE,
         before: { credentialId: 'cred-old' },
+      }),
+      tx,
+    )
+  })
+
+  it('アーカイブ済みシステムノートは管理メンバーを持たせる前に active へ復元される', async () => {
+    mocks.credFindFirst.mockResolvedValueOnce({
+      id: 'cred-1',
+      identifierHint: 'key-id-aaaa',
+      configUrl: baseParams.credentialConfigUrl,
+    })
+    mocks.locFindFirst.mockResolvedValueOnce({
+      id: 'loc-1',
+      path: 'Google Cloud (production)',
+      deletedAt: null,
+    })
+    mocks.linkFindFirst.mockResolvedValueOnce({ id: 'link-1' })
+    mocks.notesFindFirst
+      .mockResolvedValueOnce({
+        id: 'note-1',
+        title: 'seiton インテグレーション認証情報',
+        status: 'archived',
+      })
+      .mockResolvedValueOnce(undefined) // 復元先タイトルの衝突なし
+    mocks.updateWhere.mockReturnValue({
+      returning: vi
+        .fn()
+        .mockResolvedValue([
+          { id: 'note-1', title: 'seiton インテグレーション認証情報', status: 'active' },
+        ]),
+    })
+    mocks.noteCredFindFirst.mockResolvedValueOnce({ id: 'nc-1' })
+
+    await syncManagedInventory(baseParams)
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'active' }),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.NOTE_UPDATE,
+        resourceId: 'note-1',
+        before: expect.objectContaining({ status: 'archived' }),
+        after: expect.objectContaining({ status: 'active' }),
       }),
       tx,
     )

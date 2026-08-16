@@ -255,6 +255,20 @@ export async function updateCredential(params: UpdateCredentialParams) {
     throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
   }
 
+  // 管理 Credential の service / keyType は (org, keyType, identifier_hint) による
+  // スキャナ・同期処理との重複排除の同一性キーであり、接続中の変更は許可しない
+  // （purpose・機密性・ローテ周期等のメタデータ編集は引き続き許可。
+  // spec-integration-credential-self-management.md §5.3・§5.7）
+  const changesServiceOrKeyType =
+    (params.updates.serviceId !== undefined && params.updates.serviceId !== existing.serviceId) ||
+    (params.updates.keyTypeId !== undefined && params.updates.keyTypeId !== existing.keyTypeId)
+  if (changesServiceOrKeyType) {
+    await assertNotManagedByIntegration(
+      existing.managedIntegrationId,
+      'この Credential のサービス・キータイプを変更',
+    )
+  }
+
   // serviceId または keyTypeId が更新される場合、テナント検証を実施
   if (params.updates.serviceId !== undefined || params.updates.keyTypeId !== undefined) {
     await validateServiceKeyTypeBelongsToOrg(

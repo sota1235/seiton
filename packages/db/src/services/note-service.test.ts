@@ -7,8 +7,10 @@ const mocks = vi.hoisted(() => ({
   noteAdminsFindMany: vi.fn(),
   noteCredentialsFindFirst: vi.fn(),
   noteCredentialsFindMany: vi.fn(),
+  identityCredentialsFindFirst: vi.fn(),
   identityCredentialsFindMany: vi.fn(),
   credentialAdminsFindMany: vi.fn(),
+  integrationsFindFirst: vi.fn(),
   insertValues: vi.fn(),
   insert: vi.fn(),
   updateSet: vi.fn(),
@@ -35,8 +37,9 @@ vi.mock('../index', () => ({
       notes: { findFirst: mocks.notesFindFirst, findMany: mocks.notesFindMany },
       noteAdmins: { findFirst: mocks.noteAdminsFindFirst, findMany: mocks.noteAdminsFindMany },
       noteCredentials: { findFirst: mocks.noteCredentialsFindFirst, findMany: mocks.noteCredentialsFindMany },
-      identityCredentials: { findMany: mocks.identityCredentialsFindMany },
+      identityCredentials: { findFirst: mocks.identityCredentialsFindFirst, findMany: mocks.identityCredentialsFindMany },
       credentialAdmins: { findMany: mocks.credentialAdminsFindMany },
+      integrations: { findFirst: mocks.integrationsFindFirst },
     },
     insert: mocks.insert,
     update: mocks.update,
@@ -67,7 +70,9 @@ import {
   assertNoteManageable,
   createNote,
   updateNote,
+  deleteNote,
   addNoteCredentials,
+  removeNoteCredential,
   removeNoteAdmin,
   resolveEffectiveMetadataBulk,
 } from './note-service'
@@ -514,5 +519,101 @@ describe('resolveEffectiveMetadataBulk', () => {
 
     expect(meta.notes).toEqual([])
     expect(meta.ownerTeamIds).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// システムノートのロック（spec-integration-credential-self-management.md §5.3）
+// ---------------------------------------------------------------------------
+describe('システムノートのロック', () => {
+  const systemNote = {
+    id: 'note-1',
+    organizationId: 'org-1',
+    title: 'seiton インテグレーション認証情報',
+    status: 'active',
+    systemKey: 'integration_credentials',
+  }
+
+  /** findManagedMember の db.select().from().innerJoin().where().limit() チェーン */
+  function mockManagedMemberQuery(rows: { managedIntegrationId: string }[]) {
+    const limit = vi.fn().mockResolvedValue(rows)
+    const where = vi.fn().mockReturnValue({ limit })
+    const innerJoin = vi.fn().mockReturnValue({ where })
+    const from = vi.fn().mockReturnValue({ innerJoin })
+    mocks.select.mockReturnValue({ from })
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.integrationsFindFirst.mockResolvedValue({
+      id: 'int-1',
+      displayName: 'Google Cloud (production)',
+    })
+  })
+
+  it('管理メンバーがいる間はシステムノートをアーカイブできない', async () => {
+    mocks.notesFindFirst.mockResolvedValue(systemNote)
+    mockManagedMemberQuery([{ managedIntegrationId: 'int-1' }])
+
+    await expect(
+      updateNote({
+        ...baseActorParams,
+        noteId: 'note-1',
+        requesterUserId: 'user-1',
+        requesterRole: 'admin',
+        updates: { status: 'archived' },
+      }),
+    ).rejects.toMatchObject({
+      name: 'ManagedInventoryError',
+      code: 'MANAGED_BY_INTEGRATION',
+      integrationId: 'int-1',
+    })
+  })
+
+  it('管理メンバーがいる間はシステムノートを削除できない', async () => {
+    mocks.notesFindFirst.mockResolvedValue(systemNote)
+    mockManagedMemberQuery([{ managedIntegrationId: 'int-1' }])
+
+    await expect(
+      deleteNote({
+        ...baseActorParams,
+        noteId: 'note-1',
+      }),
+    ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
+    expect(mocks.deleteFn).not.toHaveBeenCalled()
+  })
+
+  it('管理 Credential はシステムノートから除外できない', async () => {
+    mocks.notesFindFirst.mockResolvedValue(systemNote)
+    mocks.noteCredentialsFindFirst.mockResolvedValue({ id: 'nc-1' })
+    mocks.identityCredentialsFindFirst.mockResolvedValue({ managedIntegrationId: 'int-1' })
+
+    await expect(
+      removeNoteCredential({
+        ...baseActorParams,
+        noteId: 'note-1',
+        credentialId: 'cred-1',
+        requesterUserId: 'user-1',
+        requesterRole: 'admin',
+      }),
+    ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
+  })
+
+  it('通常ノートからは管理 Credential でも除外できる', async () => {
+    mocks.notesFindFirst.mockResolvedValue({ ...systemNote, systemKey: null })
+    mocks.noteCredentialsFindFirst.mockResolvedValue({ id: 'nc-1' })
+    mocks.deleteFn.mockReturnValue({ where: mocks.deleteWhere })
+
+    await removeNoteCredential({
+      ...baseActorParams,
+      noteId: 'note-1',
+      credentialId: 'cred-1',
+      requesterUserId: 'user-1',
+      requesterRole: 'admin',
+    })
+
+    // 管理判定のための Credential 参照すら行わず、通常どおり削除される
+    expect(mocks.identityCredentialsFindFirst).not.toHaveBeenCalled()
+    expect(mocks.deleteFn).toHaveBeenCalled()
   })
 })

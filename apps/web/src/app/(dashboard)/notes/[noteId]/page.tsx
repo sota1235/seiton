@@ -454,6 +454,7 @@ export default function NoteDetailPage() {
         onAdd={openAddDialog}
         onRemove={handleRemoveMember}
         isRemoving={isMutatingMember}
+        isSystemNote={note.systemKey !== null}
       />
 
       <NoteAdminSection

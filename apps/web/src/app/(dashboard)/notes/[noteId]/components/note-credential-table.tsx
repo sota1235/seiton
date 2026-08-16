@@ -25,9 +25,14 @@ export type NoteCredentialTableProps = {
   onAdd: () => void
   onRemove: (id: string) => void
   isRemoving: boolean
+  /**
+   * システムノート（自動生成）か。管理 Credential の除外がロックされるのは
+   * システムノートのみで、通常ノートからの除外は接続中でも許可される（§5.3）
+   */
+  isSystemNote?: boolean
 }
 
-export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving }: NoteCredentialTableProps) {
+export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving, isSystemNote }: NoteCredentialTableProps) {
   return (
     <div className="border rounded-lg p-4 bg-white" data-testid="note-credentials-section">
       <div className="flex items-center justify-between mb-3">
@@ -111,9 +116,9 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving }
                   <td className="py-2.5 text-right">
                     <button
                       onClick={() => onRemove(cred.id)}
-                      disabled={isRemoving || !!cred.managedIntegration}
+                      disabled={isRemoving || (!!isSystemNote && !!cred.managedIntegration)}
                       title={
-                        cred.managedIntegration
+                        isSystemNote && cred.managedIntegration
                           ? 'インテグレーション接続中は除外できません。切断は インテグレーション管理 から行えます'
                           : 'ノートから外す'
                       }

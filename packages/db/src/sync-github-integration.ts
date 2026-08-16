@@ -9,6 +9,15 @@ function buildIntegrationId(installationId: number): string {
   return `github-${installationId}`
 }
 
+/**
+ * 環境変数ベースの GitHub 連携をアプリ起動時に integrations テーブルへ同期する。
+ *
+ * NOTE: 現状この関数の呼び出し元は存在しない（apps/web の instrumentation は noop）。
+ * GitHub 連携は UI からの接続（POST /api/integrations）が実運用の経路であり、
+ * セルフインベントリ（管理レコード）も UI 接続時の同期とバックフィル
+ * （jobs/migration/backfill-managed-inventory）でカバーされる。
+ * この関数を配線する場合、末尾の管理レコード同期も一緒に有効になる。
+ */
 export async function syncGitHubIntegration(organizationId: string): Promise<void> {
   const config = getGitHubConfig()
 

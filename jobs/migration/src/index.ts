@@ -19,8 +19,13 @@ async function main() {
   await runSeeds()
 
   // 既存インテグレーションのセルフインベントリ（管理レコード）バックフィル。
-  // 冪等なのでデプロイごとに実行してよい
-  await backfillManagedInventory()
+  // 冪等なのでデプロイごとに実行してよい。ベストエフォートであり、
+  // 失敗してもマイグレーション・デプロイはブロックしない（次回デプロイで再試行される）
+  try {
+    await backfillManagedInventory()
+  } catch (err) {
+    console.error('[backfill-managed-inventory] バックフィルに失敗しました（デプロイは続行します）', err)
+  }
 
   process.exit(0)
 }

@@ -7,12 +7,11 @@ import {
   auditLogs,
   updateCredential,
   revokeCredential,
-  CredentialServiceError,
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { managedInventoryErrorResponse } from '@/lib/managed-inventory'
+import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
   serviceIdSchema,
@@ -181,9 +180,9 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
 
     return NextResponse.json({ credential: updated })
   } catch (err) {
-    if (err instanceof CredentialServiceError && err.code === 'NOT_FOUND') {
-      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-    }
+    // NOT_FOUND → 404、管理 Credential の service / keyType 変更ロック → 409 を含む共通変換
+    const errorResponse = credentialErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })
@@ -209,12 +208,9 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
 
     return NextResponse.json({ success: true })
   } catch (err) {
-    if (err instanceof CredentialServiceError && err.code === 'NOT_FOUND') {
-      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-    }
-    // インテグレーション接続中のシステム管理 Credential は削除・Revoke できない（409）
-    const managed = managedInventoryErrorResponse(err)
-    if (managed) return managed
+    // NOT_FOUND → 404、システム管理 Credential のロック → 409 を含む共通変換
+    const errorResponse = credentialErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })

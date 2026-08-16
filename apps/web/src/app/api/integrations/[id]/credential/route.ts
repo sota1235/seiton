@@ -109,6 +109,23 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     payload,
   })
 
+  // 管理レコードの同期（キーが替わっていればローテーション反映、無ければ自己修復生成。
+  // spec-integration-credential-self-management.md §5.2）。認証情報の保存は完了しているため
+  // 失敗しても 5xx にしない。表示用 config の更新より先に実行する（後段の失敗で
+  // ローテーションの反映がスキップされないように）
+  try {
+    await syncManagedInventoryForIntegration({
+      organizationId,
+      integrationId: id,
+      integrationType: integration.type,
+      integrationDisplayName: integration.displayName,
+      credential: payload,
+      userId,
+    })
+  } catch (err) {
+    console.error('[integrations] 管理レコードの同期に失敗しました', err)
+  }
+
   // 表示用（非秘密）情報を新しい認証情報の内容へ更新し、監査ログを残す。
   //
   // credentials DB と主 DB は別 DB のため 1 トランザクションにまとめられない。
@@ -129,22 +146,6 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
       success: true,
       warning: '認証情報は保存されましたが、表示情報の更新に失敗しました。画面の表示が古いままの場合があります。',
     })
-  }
-
-  // 管理レコードの同期（キーが替わっていればローテーション反映、無ければ自己修復生成。
-  // spec-integration-credential-self-management.md §5.2）。認証情報の保存は完了しているため
-  // 失敗しても 5xx にしない
-  try {
-    await syncManagedInventoryForIntegration({
-      organizationId,
-      integrationId: id,
-      integrationType: integration.type,
-      integrationDisplayName: integration.displayName,
-      credential: payload,
-      userId,
-    })
-  } catch (err) {
-    console.error('[integrations] 管理レコードの同期に失敗しました', err)
   }
 
   // 保存した値は返さない
@@ -170,6 +171,21 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
+  // seiton への格納事実（管理 Location）を解消し、管理 Credential は通常化して
+  // 棚卸し対象に残す（spec-integration-credential-self-management.md §5.4）。
+  //
+  // credentials DB からの削除より先に実行し、失敗はそのまま 5xx で返す。
+  // 逆順（削除 → 解除）で解除だけが失敗すると、キーを保持していないのに
+  // ロックが残り続け、この方向には自己修復パスがない。先に解除しておけば、
+  // ここで成功して後段の削除が失敗しても、次回の認証情報設定時の同期で収束する
+  await releaseManagedInventory({
+    integrationId: id,
+    organizationId,
+    deleteCredential: false,
+    actorType: 'user',
+    actorId: userId,
+  })
+
   await deleteCredential(id, organizationId)
 
   // PUT と同じ理由で、削除完了後の監査ログ記録の失敗は 5xx にしない
@@ -182,20 +198,6 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
     })
   } catch (err) {
     console.error('[integrations] credential 削除の監査ログ記録に失敗しました', err)
-  }
-
-  // seiton への格納事実（管理 Location）を解消し、管理 Credential は通常化して
-  // 棚卸し対象に残す（spec-integration-credential-self-management.md §5.4）
-  try {
-    await releaseManagedInventory({
-      integrationId: id,
-      organizationId,
-      deleteCredential: false,
-      actorType: 'user',
-      actorId: userId,
-    })
-  } catch (err) {
-    console.error('[integrations] 管理レコードの解除に失敗しました', err)
   }
 
   return new NextResponse(null, { status: 204 })

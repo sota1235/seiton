@@ -46,6 +46,8 @@ vi.mock('drizzle-orm', () => ({
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
   inArray: (a: unknown, b: unknown) => [a, b],
+  isNotNull: (a: unknown) => [a],
+  notInArray: (a: unknown, b: unknown) => [a, b],
 }))
 vi.mock('@seiton/credentials-db', () => ({
   deleteCredential: mocks.deleteCredential,
@@ -71,7 +73,10 @@ function makeTxMock(locationIds: string[] = [], credentialIds: string[] = []) {
       from: vi.fn().mockReturnValue({
         where: vi.fn()
           .mockResolvedValueOnce(locationIds.map((id) => ({ id })))         // identity_locations select
-          .mockResolvedValueOnce(credentialIds.map((id) => ({ credentialId: id }))), // nhi_links select
+          .mockResolvedValueOnce(credentialIds.map((id) => ({ credentialId: id }))) // nhi_links select
+          // 削除対象の絞り込み（他インテグレーションの管理 Credential / 他 Location へのリンク）
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([]),
       }),
     }),
     delete: vi.fn().mockReturnValue({ where: vi.fn() }),
@@ -106,14 +111,40 @@ describe('DELETE /api/integrations/[id]', () => {
       mockCtx,
     )
     expect(res.status).toBe(204)
-    // credential_admins, note_credentials, location_admins, nhi_links(location 側), nhi_links(credential 側),
-    // identity_credentials, identity_locations, scan_logs, integrations = 9 delete calls
-    expect(tx.delete).toHaveBeenCalledTimes(9)
+    // credential_admins, note_credentials, location_admins, nhi_links(location 側),
+    // identity_credentials, identity_locations, scan_logs, integrations = 8 delete calls
+    expect(tx.delete).toHaveBeenCalledTimes(8)
     // セルフインベントリの管理レコードも削除される
     expect(mocks.releaseManagedInventoryInTx).toHaveBeenCalledWith(
       tx,
       expect.objectContaining({ integrationId: 'int-1', deleteCredential: true }),
     )
+  })
+
+  it('deleteAssociatedData=true でも他インテグレーションの管理 credential は削除しない', async () => {
+    const returning = vi.fn().mockResolvedValue([{ id: 'int-1' }])
+    const tx = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn()
+            .mockResolvedValueOnce([{ id: 'loc-1' }])                 // identity_locations
+            .mockResolvedValueOnce([{ credentialId: 'cred-managed' }]) // nhi_links
+            .mockResolvedValueOnce([{ id: 'cred-managed' }])          // 他所有の管理 credential
+            .mockResolvedValueOnce([]),                                // 他 Location へのリンク
+        }),
+      }),
+      delete: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+    }
+    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
+
+    const res = await DELETE(
+      makeRequest('http://localhost/api/integrations/int-1?deleteAssociatedData=true'),
+      mockCtx,
+    )
+    expect(res.status).toBe(204)
+    // 管理 credential が除外されるため credential 系の削除は走らない:
+    // location_admins, nhi_links(location 側), identity_locations, scan_logs, integrations = 5
+    expect(tx.delete).toHaveBeenCalledTimes(5)
   })
 
   it('deleteAssociatedData なしの場合、credential は保持される', async () => {

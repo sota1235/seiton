@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, notInArray } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   db,
@@ -110,7 +110,38 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
           .select({ credentialId: nhiLinks.credentialId })
           .from(nhiLinks)
           .where(inArray(nhiLinks.locationId, locationIds))
-        const credentialIds = [...new Set(links.map((l) => l.credentialId))]
+        const candidateIds = [...new Set(links.map((l) => l.credentialId))]
+
+        // 「このインテグレーション経由でのみ検出されたデータ」だけを削除する。
+        // 以下はサービス層のロック・他データの参照を迂回して消してしまうため除外する:
+        // - 他のインテグレーションの管理 Credential（自分の分は releaseManagedInventoryInTx が
+        //   処理済みのため、この時点で managed_integration_id が残っている行は他所有）
+        // - このインテグレーション以外の Location にもリンクされている Credential
+        //   （キーが他所にも設置されている事実ごと消えてしまう）
+        let credentialIds: string[] = []
+        if (candidateIds.length > 0) {
+          const [managedRows, externalLinks] = await Promise.all([
+            tx
+              .select({ id: identityCredentials.id })
+              .from(identityCredentials)
+              .where(and(
+                inArray(identityCredentials.id, candidateIds),
+                isNotNull(identityCredentials.managedIntegrationId),
+              )),
+            tx
+              .select({ credentialId: nhiLinks.credentialId })
+              .from(nhiLinks)
+              .where(and(
+                inArray(nhiLinks.credentialId, candidateIds),
+                notInArray(nhiLinks.locationId, locationIds),
+              )),
+          ])
+          const excluded = new Set([
+            ...managedRows.map((r) => r.id),
+            ...externalLinks.map((l) => l.credentialId),
+          ])
+          credentialIds = candidateIds.filter((id) => !excluded.has(id))
+        }
 
         // FK 順に削除: credential_admins → note_credentials → location_admins → nhi_links → identity_credentials → identity_locations
         if (credentialIds.length > 0) {
@@ -121,7 +152,6 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
         await tx.delete(locationAdmins).where(inArray(locationAdmins.locationId, locationIds))
         await tx.delete(nhiLinks).where(inArray(nhiLinks.locationId, locationIds))
         if (credentialIds.length > 0) {
-          await tx.delete(nhiLinks).where(inArray(nhiLinks.credentialId, credentialIds))
           await tx.delete(identityCredentials).where(inArray(identityCredentials.id, credentialIds))
         }
       } else {
