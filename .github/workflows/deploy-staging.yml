@@ -66,6 +66,9 @@ jobs:
             echo "migration_image=${repo_base}/migration:${branch_slug}-${short_sha}"
             echo "scanner_image=${repo_base}/scanner:${branch_slug}-${short_sha}"
             echo "slack_app_image=${repo_base}/slack-app:${branch_slug}-${short_sha}"
+            # Settings 画面に表示するデプロイ情報（イメージに焼き込む）
+            echo "commit_sha=$(git rev-parse HEAD)"
+            echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
         env:
           BRANCH: ${{ inputs.branch }}
@@ -73,7 +76,12 @@ jobs:
 
       - name: Build images
         run: |
-          docker build -f apps/web/Dockerfile -t "$WEB_IMAGE" .
+          docker build -f apps/web/Dockerfile \
+            --build-arg GIT_COMMIT_SHA="$COMMIT_SHA" \
+            --build-arg GIT_BRANCH="$BRANCH" \
+            --build-arg GIT_REPOSITORY="$GITHUB_REPOSITORY" \
+            --build-arg BUILD_TIME="$BUILD_TIME" \
+            -t "$WEB_IMAGE" .
           docker build -f jobs/migration/Dockerfile -t "$MIGRATION_IMAGE" .
           docker build -f jobs/scanner/Dockerfile -t "$SCANNER_IMAGE" .
           docker build -f apps/slack-app/Dockerfile -t "$SLACK_APP_IMAGE" .
@@ -82,6 +90,9 @@ jobs:
           MIGRATION_IMAGE: ${{ steps.image.outputs.migration_image }}
           SCANNER_IMAGE: ${{ steps.image.outputs.scanner_image }}
           SLACK_APP_IMAGE: ${{ steps.image.outputs.slack_app_image }}
+          COMMIT_SHA: ${{ steps.image.outputs.commit_sha }}
+          BUILD_TIME: ${{ steps.image.outputs.build_time }}
+          BRANCH: ${{ inputs.branch }}
 
       - name: Push images
         run: |
