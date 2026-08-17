@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { useAdminSelection } from '@/hooks/use-organization-users'
 import type { SubmitResult } from '@/lib/api-error'
 import { Dialog } from '@/components/dialog'
+import { DocsLink } from '@/components/docs-link'
 import {
   CredentialFields,
   EMPTY_CREDENTIAL_FIELDS,
@@ -44,6 +45,8 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
     <Dialog open={open} onClose={onClose} title="Credential を追加" className="max-w-2xl">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <DocsLink slug="inventory/manual-registration" label="手動登録の手順を見る" />
+
         {submitError && (
           <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
             {submitError}

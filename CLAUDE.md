@@ -124,6 +124,15 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 - このワークフローは web / migration / scanner / slack-app の 4 イメージをビルドし、同じコミットのイメージを一括デプロイする（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。scanner job（`seiton-scanner-staging`）と slack-app service（`seiton-slack-app-staging`）は Cloud Run リソースが未作成の場合スキップされる
 - インフラ（GCP プロジェクト・Cloud Run・Cloud SQL 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
 
+## ユーザー向けドキュメント
+
+利用者向けのセットアップ手順・機能ガイドは `apps/web/content/docs/**/*.md` に置き、web アプリの `/docs` ルートで配信する（方針・詳細は `docs/spec-user-docs.md` を参照）。リポジトリルートの `docs/` は開発者向けスペック専用のため、ユーザー向けコンテンツを置かないこと。
+
+- **セットアップに関わる画面・フローを変更する PR では、対応する `apps/web/content/docs/` 配下のドキュメントも同時に更新すること**
+- ドキュメントの slug（ファイルパス）は UI からリンクされる契約。リネイムする場合は `apps/web/next.config.ts` の `redirects` を必ず追加する
+- UI からの導線は `DocsLink` コンポーネント（`apps/web/src/components/docs-link.tsx`）を使う（新しいタブで開き、入力途中のフォームを失わせない）
+- スクリーンショットは `apps/web/public/docs/` に配置する
+
 ## ER 図の管理
 
 - DB スキーマ（`packages/db/src/schema/`）を変更した場合は、`pnpm db:erd` を実行して `docs/erd.svg` を再生成し、同じコミットまたは PR に含めること
@@ -254,6 +263,6 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-location-service-type.md` | Location のサービス / タイプ仕様・Manual インテグレーション廃止 |
 | `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
 | `docs/spec-integration-credential-self-management.md` | インテグレーション認証情報のセルフインベントリ（自動管理）仕様 |
-| `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング検討（検討中） |
+| `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
 | `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |

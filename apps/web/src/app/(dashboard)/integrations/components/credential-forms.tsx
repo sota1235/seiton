@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { DocsLink } from '@/components/docs-link'
 
 type CredentialFormProps = {
   onSubmit: (data: Record<string, unknown>) => void
@@ -31,6 +32,10 @@ export function GCPCredentialForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <DocsLink
+        slug="integrations/google-cloud"
+        label="サービスアカウントの作成とセットアップ手順を見る"
+      />
       <div>
         <label className="block text-xs font-medium text-gray-600 mb-1">
           サービスアカウントキー JSON <span className="text-red-500">*</span>
@@ -109,6 +114,10 @@ export function GitHubCredentialForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <DocsLink
+        slug="integrations/github"
+        label="GitHub App の作成とセットアップ手順を見る"
+      />
       <div>
         <label className="block text-xs font-medium text-gray-600 mb-1">
           App ID <span className="text-red-500">*</span>

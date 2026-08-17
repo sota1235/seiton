@@ -8,6 +8,12 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.join(__dirname, '../..'),
   },
+  // ユーザー向けドキュメント（content/docs/）は fs で読むため、standalone 出力の
+  // ファイルトレースに明示的に含める（自動トレースは動的パスの fs 読み込みを拾えない）
+  outputFileTracingIncludes: {
+    '/docs': ['./content/docs/**/*'],
+    '/docs/[...slug]': ['./content/docs/**/*'],
+  },
 }
 
 export default nextConfig

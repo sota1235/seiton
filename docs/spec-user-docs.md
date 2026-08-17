@@ -1,6 +1,6 @@
 # ユーザー向けドキュメントのホスティング検討
 
-- ステータス: 検討中（未実装）
+- ステータス: 実装済み（§5 の初期スコープ。案A を採用）
 - 関連: `docs/spec-web.md`, `docs/spec-credential-service-keytype.md`
 
 ## 1. 背景・課題
@@ -89,7 +89,7 @@ Astro Starlight / VitePress 等で静的サイトを生成し、GitHub Pages や
 ### 5.1 ルーティングと認証
 
 - ルート: `apps/web/src/app/docs/[...slug]/page.tsx` + 一覧用 `docs/page.tsx`
-- `(dashboard)` ルートグループの**外**に置く。認証は `(dashboard)/layout.tsx` の `auth()` チェックで行われているため、兄弟セグメントは NextAuth レイヤーでは公開になる。IAP は通過済みだが Google ログイン・組織所属が未完了のユーザー（オンボーディング中）でも読める状態にする
+- `(dashboard)` ルートグループの**外**に置き、`src/proxy.ts`（Next.js 16 の middleware 相当。未ログインを一律 `/login` へリダイレクトしている）の `publicPaths` に `/docs` を追加する。IAP は通過済みだが Google ログイン・組織所属が未完了のユーザー（オンボーディング中）でも読める状態にする
 - レイアウトはダッシュボードのサイドバーを持たない軽量なもの（ロゴ + ドキュメント目次）
 
 ### 5.2 コンテンツ

@@ -7,6 +7,7 @@ import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
 import { Dialog } from '@/components/dialog'
+import { DocsLink } from '@/components/docs-link'
 import type { GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
 import { CredentialDialog } from './credential-dialog'
 import { RenameIntegrationDialog } from './rename-integration-dialog'
@@ -229,6 +230,8 @@ function DeleteIntegrationDialog({
           seiton が預かっていた認証情報のインベントリ記録は残ります（seiton への格納を表す
           Location は解消されます）。連携先サービス側のキーの失効を忘れずに行ってください。
         </p>
+
+        <DocsLink slug="integrations/disconnect" label="連携先でのキー失効手順を見る" />
 
         <label className="flex items-start gap-2 cursor-pointer">
           <input

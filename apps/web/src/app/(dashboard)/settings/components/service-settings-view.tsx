@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { Loader2, Plus, ChevronRight, Check } from 'lucide-react'
 import { ServiceIcon } from '@/components/icons'
 import { usePermission } from '@/components/auth/permission-provider'
+import { DocsLink } from '@/components/docs-link'
 import { ServiceDetailDialog } from './service-detail-dialog'
 import { AddServiceDialog } from './add-service-dialog'
 
@@ -121,6 +122,10 @@ export function ServiceSettingsView() {
 
   return (
     <div>
+      <div className="mb-4">
+        <DocsLink slug="settings/services" label="サービス設定の考え方を見る" />
+      </div>
+
       {/* Preset services */}
       <section className="mb-8">
         <h3 className="text-sm font-semibold text-gray-700 mb-3">プリセットサービス</h3>
