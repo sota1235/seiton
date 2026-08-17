@@ -129,14 +129,20 @@ test.describe('インテグレーション', () => {
     await expect(page.getByText('seiton 管理').first()).toBeVisible()
     await expect(page.getByRole('button', { name: '削除', exact: true })).toBeDisabled()
 
-    // seiton への格納事実を表す Location（サービス名 seiton）が紐付いている
-    await expect(page.getByText('seiton', { exact: true })).toBeVisible()
+    // seiton への格納事実を表す Location（サービス名 seiton）が紐付いている。
+    // アプリ名も "seiton" のため、セクション内に絞って探す
+    const linkedLocations = page.getByTestId('linked-locations-section')
+    await expect(linkedLocations.getByText('seiton', { exact: true })).toBeVisible()
     const credentialUrl = page.url()
 
     // システムノートが自動生成され、管理メンバーがいる間はアーカイブ・削除できない
     await page.goto('/notes')
-    await page.getByText('seiton インテグレーション認証情報').first().click()
-    await expect(page.getByRole('heading', { name: /seiton インテグレーション認証情報/ })).toBeVisible()
+    await page.getByRole('link', { name: /seiton インテグレーション認証情報/ }).first().click()
+    await expect(page).toHaveURL(/\/notes\/[\w-]+$/)
+    // ノート詳細は dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ
+    await expect(page.getByRole('heading', { name: /seiton インテグレーション認証情報/ })).toBeVisible({
+      timeout: 30_000,
+    })
     await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeDisabled()
     await expect(page.getByRole('button', { name: '削除', exact: true })).toBeDisabled()
 
@@ -148,7 +154,9 @@ test.describe('インテグレーション', () => {
     )
     await page.goto(credentialUrl)
     await expect(page.getByRole('button', { name: '削除', exact: true })).toBeEnabled()
-    await expect(page.getByText('紐付けされた Location はありません。')).toBeVisible()
+    await expect(
+      page.getByTestId('linked-locations-section').getByText('紐付けされた Location はありません。'),
+    ).toBeVisible()
   })
 
   test('設定済みの認証情報を上書きできる（既存の値は表示されない）', async ({ page }) => {

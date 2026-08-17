@@ -23,7 +23,7 @@ export type LinkedLocationsSectionProps = {
 
 export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: LinkedLocationsSectionProps) {
   return (
-    <section className="border rounded-lg p-5 bg-white">
+    <section className="border rounded-lg p-5 bg-white" data-testid="linked-locations-section">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold text-gray-900">
           紐付けされた Location
