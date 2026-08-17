@@ -23,6 +23,18 @@ export type { LocationTypeKey } from './location-type-keys'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
 export { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './services/credential-service'
+export {
+  syncManagedInventory,
+  releaseManagedInventory,
+  releaseManagedInventoryInTx,
+  assertNotManagedByIntegration,
+  ManagedInventoryError,
+} from './services/managed-inventory-service'
+export type {
+  SyncManagedInventoryParams,
+  SyncManagedInventoryResult,
+  ReleaseManagedInventoryParams,
+} from './services/managed-inventory-service'
 export type { CreateCredentialParams, UpdateCredentialParams, RevokeCredentialParams, LinkLocationToCredentialParams, UnlinkLocationFromCredentialParams, CreateManualLocationParams, CreateManualLocationForCredentialParams, UpdateManualLocationParams, DeleteManualLocationParams } from './services/credential-service'
 export {
   createTeam,

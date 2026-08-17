@@ -47,6 +47,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
       ownerTeam: true,
       service: true,
       keyType: true,
+      managedIntegration: { columns: { id: true, displayName: true } },
     },
   })
 
@@ -63,6 +64,9 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     status: cred.status,
     locationCount: cred.nhiLinks.length,
     createdAt: cred.createdAt,
+    managedIntegration: cred.managedIntegration
+      ? { id: cred.managedIntegration.id, displayName: cred.managedIntegration.displayName }
+      : null,
   }))
 
   return NextResponse.json({ items })

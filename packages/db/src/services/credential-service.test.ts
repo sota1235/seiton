@@ -1157,3 +1157,117 @@ describe('deleteManualLocation', () => {
     expect(mocks.transaction).not.toHaveBeenCalled()
   })
 })
+
+// ---------------------------------------------------------------------------
+// システム管理レコードのロック（spec-integration-credential-self-management.md §5.3）
+// ---------------------------------------------------------------------------
+describe('managed credential のロック', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.findFirstIntegrations.mockResolvedValue({
+      id: 'int-1',
+      displayName: 'Google Cloud (production)',
+    })
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'cred-1' }])
+    const whereMock = vi.fn().mockReturnValue({ returning: returningMock })
+    mocks.updateSet.mockReturnValue({ where: whereMock })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+  })
+
+  it('接続中の管理 Credential は revoke できない（MANAGED_BY_INTEGRATION）', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      status: 'active',
+      managedIntegrationId: 'int-1',
+    })
+
+    await expect(
+      revokeCredential({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({
+      name: 'ManagedInventoryError',
+      code: 'MANAGED_BY_INTEGRATION',
+      integrationId: 'int-1',
+    })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('管理 Credential の serviceId / keyTypeId は変更できない（重複排除の同一性キーのため）', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      managedIntegrationId: 'int-1',
+    })
+
+    await expect(
+      updateCredential({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        updates: { keyTypeId: 'kt-2' },
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
+  })
+
+  it('管理 Credential でもメタデータ（purpose 等）の編集は許可される', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      purpose: 'old',
+      managedIntegrationId: 'int-1',
+    })
+
+    const result = await updateCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      updates: { purpose: 'new' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(result).toEqual({ id: 'cred-1' })
+    // 変更しない serviceId / keyTypeId を送ってきてもロックは発火しない
+    expect(mocks.findFirstIntegrations).not.toHaveBeenCalled()
+  })
+
+  it('管理 Location とのリンクは解除できない', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1' })
+    mocks.findFirstNhiLinks.mockResolvedValue({ id: 'link-1' })
+    mocks.findFirstLocations.mockResolvedValue({ managedIntegrationId: 'int-1' })
+
+    await expect(
+      unlinkLocationFromCredential({
+        credentialId: 'cred-1',
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
+    expect(mocks.deleteFn).not.toHaveBeenCalled()
+  })
+
+  it('管理 Location は手動 Location として削除できない', async () => {
+    mocks.findFirstLocations.mockResolvedValue({
+      id: 'loc-1',
+      integrationId: null,
+      managedIntegrationId: 'int-1',
+    })
+
+    await expect(
+      deleteManualLocation({
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
+  })
+})

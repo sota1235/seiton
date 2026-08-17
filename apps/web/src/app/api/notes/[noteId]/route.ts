@@ -41,6 +41,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
         body: note.body,
         category: note.category,
         status: note.status,
+        // システムノート（自動生成）の識別。UI でバッジ表示・操作無効化に使う
+        systemKey: note.systemKey,
         ownerTeam: note.ownerTeam ? { id: note.ownerTeam.id, name: note.ownerTeam.name } : null,
         admins: note.admins.map((a) => ({
           userId: a.user.id,
@@ -59,6 +61,12 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           status: nc.credential.status,
           locationCount: nc.credential.nhiLinks.length,
           addedAt: nc.createdAt,
+          managedIntegration: nc.credential.managedIntegration
+            ? {
+                id: nc.credential.managedIntegration.id,
+                displayName: nc.credential.managedIntegration.displayName,
+              }
+            : null,
         })),
         createdAt: note.createdAt,
         updatedAt: note.updatedAt,

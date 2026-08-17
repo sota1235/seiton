@@ -227,6 +227,7 @@ export default function CredentialDetailPage() {
         serviceName={data.credential.service.name}
         keyTypeName={data.credential.keyType.name}
         status={data.credential.status}
+        managedIntegration={data.credential.managedIntegration}
         onEdit={() => setShowEditForm(!showEditForm)}
         onDelete={() => setShowDeleteDialog(true)}
       />

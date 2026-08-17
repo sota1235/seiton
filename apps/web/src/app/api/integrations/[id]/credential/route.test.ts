@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   hasCredential: vi.fn(),
   recordIntegrationCredentialUpdate: vi.fn(),
   recordIntegrationCredentialDeletion: vi.fn(),
+  syncManagedInventory: vi.fn(),
+  releaseManagedInventory: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -27,6 +29,8 @@ vi.mock('@seiton/db', () => ({
   integrations: { id: 'id', organizationId: 'organizationId' },
   recordIntegrationCredentialUpdate: mocks.recordIntegrationCredentialUpdate,
   recordIntegrationCredentialDeletion: mocks.recordIntegrationCredentialDeletion,
+  syncManagedInventory: mocks.syncManagedInventory,
+  releaseManagedInventory: mocks.releaseManagedInventory,
 }))
 vi.mock('drizzle-orm', () => ({
   and: (...args: unknown[]) => args,
@@ -95,6 +99,8 @@ beforeEach(() => {
   mocks.hasCredential.mockResolvedValue(true)
   mocks.recordIntegrationCredentialUpdate.mockResolvedValue(undefined)
   mocks.recordIntegrationCredentialDeletion.mockResolvedValue(undefined)
+  mocks.syncManagedInventory.mockResolvedValue({ outcome: 'repaired' })
+  mocks.releaseManagedInventory.mockResolvedValue(undefined)
 })
 
 describe('GET /api/integrations/[id]/credential', () => {
@@ -292,6 +298,21 @@ describe('DELETE /api/integrations/[id]/credential', () => {
     expect(mocks.recordIntegrationCredentialDeletion).toHaveBeenCalledWith(
       expect.objectContaining({ integrationId: 'int-1', organizationId: 'org-1' }),
     )
+    // 管理レコードの解除は credentials DB からの削除より先に実行される
+    //（解除だけが失敗して「キーを保持していないのにロックが残る」状態を作らないため）
+    expect(mocks.releaseManagedInventory).toHaveBeenCalledWith(
+      expect.objectContaining({ integrationId: 'int-1', deleteCredential: false }),
+    )
+    const releaseOrder = mocks.releaseManagedInventory.mock.invocationCallOrder[0]!
+    const deleteOrder = mocks.deleteCredential.mock.invocationCallOrder[0]!
+    expect(releaseOrder).toBeLessThan(deleteOrder)
+  })
+
+  it('管理レコードの解除に失敗した場合は credential を削除しない', async () => {
+    mocks.releaseManagedInventory.mockRejectedValue(new Error('db down'))
+
+    await expect(DELETE(makeRequest('DELETE'), mockCtx)).rejects.toThrow('db down')
+    expect(mocks.deleteCredential).not.toHaveBeenCalled()
   })
 
   it('監査ログ記録に失敗しても 204 を返す（credential は削除済みのため）', async () => {

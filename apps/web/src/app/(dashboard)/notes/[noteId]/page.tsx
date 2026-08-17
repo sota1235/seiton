@@ -8,6 +8,7 @@ import { formatDate } from '@/lib/utils'
 import { NoteMetadataPanel } from './components/note-metadata-panel'
 import { NoteBodySection } from './components/note-body-section'
 import { NoteCredentialTable } from './components/note-credential-table'
+import { ManagedBadge } from '@/components/managed-badge'
 import { MultiSelectPickerDialog } from '@/components/multi-select-picker-dialog'
 import { NoteAdminSection } from './components/note-admin-section'
 import type { NoteMetadataUpdate, TeamOption } from './components/note-metadata-panel'
@@ -22,6 +23,7 @@ type NoteDetail = {
   body: string | null
   category: string
   status: string
+  systemKey: string | null
   ownerTeam: { id: string; name: string } | null
   admins: { userId: string; name: string; email: string; addedAt: string }[]
   credentials: NoteCredentialRow[]
@@ -320,6 +322,13 @@ export default function NoteDetailPage() {
     )
   }
 
+  // システムノートは、接続中インテグレーションの管理 Credential がメンバーにいる間は
+  // アーカイブ・削除できない（spec-integration-credential-self-management.md §5.3）
+  const hasManagedMembers =
+    note.systemKey !== null && note.credentials.some((c) => c.managedIntegration)
+  const managedLockMessage =
+    'インテグレーション接続中は操作できません。切断は インテグレーション管理 から行えます'
+
   return (
     <div className="p-4 sm:p-8 max-w-4xl space-y-4">
       <div>
@@ -380,6 +389,7 @@ export default function NoteDetailPage() {
                     アーカイブ済み
                   </span>
                 )}
+                {note.systemKey !== null && <ManagedBadge />}
               </div>
               {note.description && (
                 <p className="text-sm text-muted-foreground mt-1">{note.description}</p>
@@ -399,8 +409,13 @@ export default function NoteDetailPage() {
               </button>
               <button
                 onClick={handleToggleArchive}
-                disabled={isSaving}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                disabled={isSaving || (note.status === 'active' && hasManagedMembers)}
+                title={
+                  note.status === 'active' && hasManagedMembers
+                    ? managedLockMessage
+                    : undefined
+                }
+                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {note.status === 'active' ? (
                   <><Archive className="w-3.5 h-3.5" />アーカイブ</>
@@ -410,8 +425,9 @@ export default function NoteDetailPage() {
               </button>
               <button
                 onClick={handleDelete}
-                disabled={isDeleting}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                disabled={isDeleting || hasManagedMembers}
+                title={hasManagedMembers ? managedLockMessage : undefined}
+                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 {isDeleting ? '削除中...' : '削除'}
@@ -438,6 +454,7 @@ export default function NoteDetailPage() {
         onAdd={openAddDialog}
         onRemove={handleRemoveMember}
         isRemoving={isMutatingMember}
+        isSystemNote={note.systemKey !== null}
       />
 
       <NoteAdminSection

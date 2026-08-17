@@ -1,11 +1,16 @@
 import { NextResponse } from 'next/server'
 import { NoteServiceError, NoteTemplateServiceError } from '@seiton/db'
+import { managedInventoryErrorResponse } from './managed-inventory'
 
 /**
  * NoteServiceError を HTTP レスポンスに変換する。
  * NoteServiceError でない場合は null を返す（呼び出し側で rethrow する）。
  */
 export function noteErrorResponse(err: unknown): NextResponse | null {
+  // システムノートのアーカイブ・削除・管理メンバー除外はインテグレーション接続中は 409
+  const managedResponse = managedInventoryErrorResponse(err)
+  if (managedResponse) return managedResponse
+
   if (!(err instanceof NoteServiceError)) return null
 
   switch (err.code) {

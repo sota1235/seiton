@@ -3,6 +3,7 @@
 import NextLink from 'next/link'
 import { Plus, X } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
+import { ManagedBadge } from '@/components/managed-badge'
 
 export type LinkedLocation = {
   id: string
@@ -10,6 +11,8 @@ export type LinkedLocation = {
   serviceName: string
   path: string
   lastSeenAt: string
+  /** seiton の管理 Location（インテグレーション接続中はリンク解除不可） */
+  isManaged?: boolean
 }
 
 export type LinkedLocationsSectionProps = {
@@ -20,7 +23,7 @@ export type LinkedLocationsSectionProps = {
 
 export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: LinkedLocationsSectionProps) {
   return (
-    <section className="border rounded-lg p-5 bg-white">
+    <section className="border rounded-lg p-5 bg-white" data-testid="linked-locations-section">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold text-gray-900">
           紐付けされた Location
@@ -58,14 +61,20 @@ export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: L
                   {loc.identifier}
                 </NextLink>
                 <span className="text-xs text-gray-400 font-mono truncate min-w-0 max-w-full sm:max-w-xs">{loc.path}</span>
+                {loc.isManaged && <ManagedBadge />}
               </div>
               <div className="flex items-center justify-between gap-2 shrink-0 sm:justify-start">
                 <span className="text-xs text-gray-400 whitespace-nowrap">{formatDate(loc.lastSeenAt)}</span>
                 {onUnlink && (
                   <button
                     onClick={() => onUnlink(loc.id)}
-                    className="text-gray-400 hover:text-red-500 transition-colors"
-                    title="紐付けを解除"
+                    disabled={loc.isManaged}
+                    className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-gray-400"
+                    title={
+                      loc.isManaged
+                        ? 'インテグレーション接続中は解除できません。切断は インテグレーション管理 から行えます'
+                        : '紐付けを解除'
+                    }
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>

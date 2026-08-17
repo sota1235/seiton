@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import NextLink from 'next/link'
 import { useState } from 'react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
@@ -17,11 +18,14 @@ export function IntegrationCard({
   gcpInfo,
   gitHubInfo,
   hasCredential,
+  managedCredentialId,
 }: {
   integration: Integration
   gcpInfo?: GCPIntegrationInfo | null
   gitHubInfo?: GitHubIntegrationInfo | null
   hasCredential?: boolean
+  /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
+  managedCredentialId?: string | null
 }) {
   const router = useRouter()
   const { can } = usePermission()
@@ -116,6 +120,14 @@ export function IntegrationCard({
           <span className="text-green-600">認証情報設定済み</span>
         ) : (
           <span className="text-amber-600">認証情報未設定</span>
+        )}
+        {managedCredentialId && (
+          <NextLink
+            href={`/inventory/credentials/${managedCredentialId}`}
+            className="text-blue-600 hover:underline"
+          >
+            インベントリで見る
+          </NextLink>
         )}
       </div>
       {integration.type === 'github' && gitHubInfo && (
@@ -213,6 +225,11 @@ function DeleteIntegrationDialog({
           「{integrationName}」の接続を切断しますか？
         </p>
 
+        <p className="text-xs text-gray-500">
+          seiton が預かっていた認証情報のインベントリ記録は残ります（seiton への格納を表す
+          Location は解消されます）。連携先サービス側のキーの失効を忘れずに行ってください。
+        </p>
+
         <label className="flex items-start gap-2 cursor-pointer">
           <input
             type="checkbox"
@@ -227,7 +244,8 @@ function DeleteIntegrationDialog({
 
         {deleteAssociatedData && (
           <p className="text-xs text-amber-600">
-            このインテグレーション経由で検出された NHI データがすべて削除されます。この操作は取り消せません。
+            このインテグレーション経由で検出された NHI データと、自動登録された認証情報の
+            Credential がすべて削除されます。この操作は取り消せません。
           </p>
         )}
       </div>

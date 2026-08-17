@@ -113,6 +113,69 @@ test.describe('インテグレーション', () => {
     )
   })
 
+  test('接続すると預けた認証情報がインベントリに自動登録され、接続中はロックされる', async ({ page }) => {
+    const displayName = uniqueName('GitHub-SelfInv')
+
+    await page.goto('/integrations')
+    await connectGitHubIntegration(page, displayName)
+
+    // 管理 Credential が自動生成され、カードから辿れる
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    const inventoryLink = card.getByRole('link', { name: 'インベントリで見る' })
+    await expect(inventoryLink).toBeVisible()
+    await inventoryLink.click()
+
+    // Credential 詳細: seiton 管理バッジが付き、接続中は削除できない
+    await expect(page).toHaveURL(/\/inventory\/credentials\/[\w-]+$/)
+    // 詳細ページは dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ
+    await expect(page.getByText('seiton 管理').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: '削除', exact: true })).toBeDisabled()
+
+    // seiton への格納事実を表す Location（サービス名 seiton）が紐付いている。
+    // アプリ名も "seiton" のため、セクション内に絞って探す
+    const linkedLocations = page.getByTestId('linked-locations-section')
+    await expect(linkedLocations.getByText('seiton', { exact: true })).toBeVisible()
+    const credentialUrl = page.url()
+
+    // システムノートが自動生成され、管理メンバーがいる間はアーカイブ・削除できない
+    await page.goto('/notes')
+    await page.getByRole('link', { name: /seiton インテグレーション認証情報/ }).first().click()
+    await expect(page).toHaveURL(/\/notes\/[\w-]+$/)
+    // ノート詳細は dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ
+    await expect(page.getByRole('heading', { name: /seiton インテグレーション認証情報/ })).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '削除', exact: true })).toBeDisabled()
+
+    // 管理 Credential の「ノートから外す」は非表示にはせず、押せない状態で表示し、
+    // ホバー時の説明をツールチップ（disabled なボタンでも出るよう外側の span）に持たせる。
+    // 切断済み（通常化した）Credential も同じノートに残るため、管理バッジのある行に絞る
+    const managedRow = page
+      .getByTestId('note-credentials-section')
+      .getByRole('row')
+      .filter({ hasText: 'seiton 管理' })
+      .first()
+    const removeButton = managedRow.getByRole('button', { name: 'ノートから外す' })
+    await expect(removeButton).toBeVisible()
+    await expect(removeButton).toBeDisabled()
+    await expect(managedRow.getByTitle('手動で連携を解除できません')).toBeVisible()
+
+    // 切断すると Location は解消され、Credential は通常化して棚卸し対象に残る
+    await page.goto('/integrations')
+    await disconnectIntegration(
+      page,
+      page.getByTestId('integration-card').filter({ hasText: displayName }),
+    )
+    await page.goto(credentialUrl)
+    await expect(page.getByRole('button', { name: '削除', exact: true })).toBeEnabled({
+      timeout: 30_000,
+    })
+    await expect(
+      page.getByTestId('linked-locations-section').getByText('紐付けされた Location はありません。'),
+    ).toBeVisible()
+  })
+
   test('設定済みの認証情報を上書きできる（既存の値は表示されない）', async ({ page }) => {
     const displayName = uniqueName('GitHub-CredUpdate')
 

@@ -62,6 +62,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
       integration: true,
       service: true,
       type: true,
+      managedIntegration: { columns: { id: true, displayName: true } },
     },
   })
 
@@ -76,6 +77,9 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
         type: { id: loc.type.id, name: loc.type.name },
         path: loc.path,
         integrationName: loc.integration?.displayName ?? null,
+        managedIntegration: loc.managedIntegration
+          ? { id: loc.managedIntegration.id, displayName: loc.managedIntegration.displayName }
+          : null,
         isLinked,
         credentialName: isLinked ? loc.nhiLinks[0]?.credential?.service?.name ?? null : null,
         lastSeenAt: loc.lastSeenAt,

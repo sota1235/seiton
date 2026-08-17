@@ -16,6 +16,26 @@ export function isValidServiceAccountKeyJson(json: string): boolean {
   }
 }
 
+/**
+ * サービスアカウントキー JSON からキー ID（private_key_id）を取り出す。
+ *
+ * キー ID は Google Cloud Console にも表示される公開識別子でありシークレット値ではない。
+ * スキャナが SA キー Credential の identifier_hint に格納する IAM API の keyId と
+ * 同じ値のため、管理 Credential の重複排除キーとして使う
+ * （spec-integration-credential-self-management.md §5.7）。
+ */
+export function extractServiceAccountKeyId(json: string): string | null {
+  try {
+    const parsed = JSON.parse(json) as Record<string, unknown>
+    if (typeof parsed !== 'object' || parsed === null) return null
+    const keyId = parsed['private_key_id']
+    if (typeof keyId !== 'string' || !keyId) return null
+    return keyId
+  } catch {
+    return null
+  }
+}
+
 // Google Cloud Organization ID は数値のみ
 const GCP_ORGANIZATION_ID_PATTERN = /^\d+$/
 

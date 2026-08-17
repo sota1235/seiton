@@ -11,6 +11,16 @@ test.describe('サービス設定', () => {
     await expect(page.getByText(E2E_ORG.id)).toBeVisible()
   })
 
+  test('デプロイ情報が表示される', async ({ page }) => {
+    await page.goto('/settings/services')
+
+    const section = page.getByTestId('deployment-info-section')
+    await expect(section.getByText('デプロイ情報')).toBeVisible()
+    // E2E は next dev（ビルド情報なし）で動くため、ローカル開発の表示になる。
+    // デプロイ済みイメージではコミット・ブランチが表示される
+    await expect(section.getByText('ローカル開発環境で動作しています', { exact: false })).toBeVisible()
+  })
+
   test('プリセットサービスの一覧が表示される', async ({ page }) => {
     await page.goto('/settings/services')
 

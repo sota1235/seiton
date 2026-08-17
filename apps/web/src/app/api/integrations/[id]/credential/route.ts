@@ -6,6 +6,7 @@ import {
   integrations,
   recordIntegrationCredentialUpdate,
   recordIntegrationCredentialDeletion,
+  releaseManagedInventory,
 } from '@seiton/db'
 import {
   storeCredential,
@@ -19,6 +20,7 @@ import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
 import { credentialSchema } from '@/lib/integration-schemas'
+import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
 
 const paramsSchema = z.object({ id: idSchema })
 
@@ -65,7 +67,7 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
 
   // Integration の所有確認と type 取得
   const integration = await db.query.integrations.findFirst({
-    columns: { id: true, type: true },
+    columns: { id: true, type: true, displayName: true },
     where: and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)),
   })
   if (!integration) {
@@ -106,6 +108,23 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     integrationType: integration.type,
     payload,
   })
+
+  // 管理レコードの同期（キーが替わっていればローテーション反映、無ければ自己修復生成。
+  // spec-integration-credential-self-management.md §5.2）。認証情報の保存は完了しているため
+  // 失敗しても 5xx にしない。表示用 config の更新より先に実行する（後段の失敗で
+  // ローテーションの反映がスキップされないように）
+  try {
+    await syncManagedInventoryForIntegration({
+      organizationId,
+      integrationId: id,
+      integrationType: integration.type,
+      integrationDisplayName: integration.displayName,
+      credential: payload,
+      userId,
+    })
+  } catch (err) {
+    console.error('[integrations] 管理レコードの同期に失敗しました', err)
+  }
 
   // 表示用（非秘密）情報を新しい認証情報の内容へ更新し、監査ログを残す。
   //
@@ -151,6 +170,21 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   if (!integration) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
+
+  // seiton への格納事実（管理 Location）を解消し、管理 Credential は通常化して
+  // 棚卸し対象に残す（spec-integration-credential-self-management.md §5.4）。
+  //
+  // credentials DB からの削除より先に実行し、失敗はそのまま 5xx で返す。
+  // 逆順（削除 → 解除）で解除だけが失敗すると、キーを保持していないのに
+  // ロックが残り続け、この方向には自己修復パスがない。先に解除しておけば、
+  // ここで成功して後段の削除が失敗しても、次回の認証情報設定時の同期で収束する
+  await releaseManagedInventory({
+    integrationId: id,
+    organizationId,
+    deleteCredential: false,
+    actorType: 'user',
+    actorId: userId,
+  })
 
   await deleteCredential(id, organizationId)
 

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { AlertTriangle, Plus, X } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 import { SensitivityBadge } from '../../components/note-card'
+import { ManagedBadge } from '@/components/managed-badge'
 
 export type NoteCredentialRow = {
   id: string
@@ -15,6 +16,8 @@ export type NoteCredentialRow = {
   lastRotatedAt: string | null
   status: string
   locationCount: number
+  /** 接続中インテグレーションの管理 Credential（ノートから除外不可） */
+  managedIntegration?: { id: string; displayName: string } | null
 }
 
 export type NoteCredentialTableProps = {
@@ -22,9 +25,23 @@ export type NoteCredentialTableProps = {
   onAdd: () => void
   onRemove: (id: string) => void
   isRemoving: boolean
+  /**
+   * システムノート（自動生成）か。管理 Credential の除外がロックされるのは
+   * システムノートのみで、通常ノートからの除外は接続中でも許可される（§5.3）
+   */
+  isSystemNote?: boolean
 }
 
-export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving }: NoteCredentialTableProps) {
+/**
+ * 手動でノートから外せない行か。
+ * インテグレーション接続中の管理 Credential は、システムノートからは外せない
+ * （通常ノートからの除外は仕様上許可されている）
+ */
+function isLocked(cred: NoteCredentialRow, isSystemNote?: boolean): boolean {
+  return !!isSystemNote && !!cred.managedIntegration
+}
+
+export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving, isSystemNote }: NoteCredentialTableProps) {
   return (
     <div className="border rounded-lg p-4 bg-white" data-testid="note-credentials-section">
       <div className="flex items-center justify-between mb-3">
@@ -75,6 +92,12 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving }
                         revoked
                       </span>
                     )}
+                    {cred.managedIntegration && (
+                      <ManagedBadge
+                        integrationName={cred.managedIntegration.displayName}
+                        className="ml-1.5"
+                      />
+                    )}
                   </td>
                   <td className="py-2.5 pr-4">
                     <SensitivityBadge level={cred.sensitivityLevel} />
@@ -100,14 +123,26 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving }
                     )}
                   </td>
                   <td className="py-2.5 text-right">
-                    <button
-                      onClick={() => onRemove(cred.id)}
-                      disabled={isRemoving}
-                      title="ノートから外す"
-                      className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+                    {/* disabled な要素はマウスイベントを発火せず title が出ないため、
+                        ツールチップは外側の span に持たせる。ボタン自体は
+                        aria-label で名前を保ち、押せない状態のまま表示し続ける */}
+                    <span
+                      title={
+                        isLocked(cred, isSystemNote)
+                          ? '手動で連携を解除できません'
+                          : 'ノートから外す'
+                      }
+                      className="inline-flex"
                     >
-                      <X className="w-4 h-4" />
-                    </button>
+                      <button
+                        onClick={() => onRemove(cred.id)}
+                        disabled={isRemoving || isLocked(cred, isSystemNote)}
+                        aria-label="ノートから外す"
+                        className="text-gray-400 hover:text-red-500 transition-colors disabled:text-gray-300 disabled:cursor-not-allowed disabled:hover:text-gray-300"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </span>
                   </td>
                 </tr>
               ))}

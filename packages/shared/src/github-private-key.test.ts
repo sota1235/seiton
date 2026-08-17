@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { createPrivateKey, generateKeyPairSync } from 'node:crypto'
-import { normalizeGitHubAppPrivateKey, GITHUB_PRIVATE_KEY_MAX_LENGTH } from './github-private-key'
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto'
+import {
+  normalizeGitHubAppPrivateKey,
+  githubPrivateKeyFingerprint,
+  GITHUB_PRIVATE_KEY_MAX_LENGTH,
+} from './github-private-key'
 
 function generateRsaPems() {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -114,5 +118,36 @@ describe('normalizeGitHubAppPrivateKey', () => {
       passphrase: 'secret',
     }) as string
     expect(normalizeGitHubAppPrivateKey(encrypted)).toBeNull()
+  })
+})
+
+describe('githubPrivateKeyFingerprint', () => {
+  it('GitHub App 設定ページと同じ形式（公開鍵 DER の SHA-256 を base64）を返す', () => {
+    const fp = githubPrivateKeyFingerprint(pkcs1)
+    // SHA-256（32 バイト）の base64 = 44 文字
+    expect(fp).toMatch(/^[A-Za-z0-9+/]{43}=$/)
+  })
+
+  it('GitHub がドキュメントで案内する openssl コマンドと同じ値になる', () => {
+    // openssl rsa -in key.pem -pubout -outform DER | openssl sha256 -binary | openssl base64
+    const publicKeyDer = createPublicKey(pkcs1).export({ type: 'spki', format: 'der' })
+    const expected = createHash('sha256').update(publicKeyDer).digest('base64')
+
+    expect(githubPrivateKeyFingerprint(pkcs1)).toBe(expected)
+  })
+
+  it('同じ鍵なら表記（PKCS#1 / PKCS#8 / literal \\n）が違っても同じ値になる', () => {
+    const escaped = pkcs1.replaceAll('\n', '\\n')
+    expect(githubPrivateKeyFingerprint(pkcs1)).toBe(githubPrivateKeyFingerprint(pkcs8))
+    expect(githubPrivateKeyFingerprint(pkcs1)).toBe(githubPrivateKeyFingerprint(escaped))
+  })
+
+  it('別の鍵なら値が変わる（ローテーション検知）', () => {
+    const { pkcs1: otherKey } = generateRsaPems()
+    expect(githubPrivateKeyFingerprint(pkcs1)).not.toBe(githubPrivateKeyFingerprint(otherKey))
+  })
+
+  it('パースできない鍵は null を返す', () => {
+    expect(githubPrivateKeyFingerprint('not a key')).toBeNull()
   })
 })
