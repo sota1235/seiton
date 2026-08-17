@@ -1,16 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="seiton">
-  <!-- cube-shaped shelf, three faces -->
-  <path d="M32 4 L56 14 L32 24 L8 14 Z" fill="#F2B267" />
-  <path d="M8 14 L32 24 V58 L8 48 Z" fill="#E2913C" />
-  <path d="M56 14 L32 24 V58 L56 48 Z" fill="#C87C2B" />
-  <!-- a book half-slid into the shelf -->
-  <g transform="matrix(0.8674 0.7038 -0.3157 0.8080 47.7 23.45)">
-    <rect x="0" y="0" width="13" height="20" rx="1.2" fill="#374A8C" />
-    <g fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round">
-      <circle cx="6.5" cy="6.2" r="3.4" />
-      <path d="M6.5 9.6 V16.4" />
-      <path d="M6.5 12 H9.8" />
-      <path d="M6.5 14.4 H9.8" />
+  <clipPath id="seiton-c-cube">
+    <path d="M27.39 5.93 Q32 4 36.62 5.93 L51.39 12.08 Q56 14 56 19 L56 43 Q56 48 51.39 49.93
+             L36.62 56.08 Q32 58 27.39 56.08 L12.62 49.93 Q8 48 8 43 L8 19 Q8 14 12.62 12.08 Z" />
+  </clipPath>
+  <!-- cube-shaped shelf, rounded silhouette -->
+  <g clip-path="url(#seiton-c-cube)">
+    <path d="M32 4 L56 14 L32 24 L8 14 Z" fill="#F2B267" />
+    <path d="M8 14 L32 24 V58 L8 48 Z" fill="#E2913C" />
+    <path d="M56 14 L32 24 V58 L56 48 Z" fill="#C87C2B" />
+  </g>
+  <!-- a book half-slid into the shelf, given thickness along the shelf -->
+  <g transform="matrix(0.8674 0.7038 -0.3157 0.8080 45.5 24.5)">
+    <path d="M0 19 V0 L2.03 -3.2 H14.03 V15.8 L12 19 Z" fill="#2B3970" />
+    <path d="M0 0 H12 L14.03 -3.2 H2.03 Z" fill="#5468B4" />
+    <rect x="0" y="0" width="12" height="19" rx="1.5" fill="#374A8C" />
+    <g fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round">
+      <circle cx="5.8" cy="6.2" r="2.8" />
+      <path d="M5.8 9 V15.2" />
+      <path d="M5.8 11.4 H8.6" />
+      <path d="M5.8 13.6 H8.6" />
     </g>
   </g>
 </svg>
