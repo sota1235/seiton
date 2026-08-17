@@ -84,7 +84,6 @@ import {
   syncManagedInventory,
   releaseManagedInventoryInTx,
   assertNotManagedByIntegration,
-  isManagedInventoryTarget,
   ManagedInventoryError,
 } from './managed-inventory-service'
 import { AUDIT_ACTIONS } from '../audit-log-constants'
@@ -134,14 +133,6 @@ beforeEach(() => {
   mocks.insertReturning.mockResolvedValue([
     { id: 'note-1', title: 'seiton インテグレーション認証情報' },
   ])
-})
-
-describe('isManagedInventoryTarget', () => {
-  it('秘密情報を預かる gcp / github のみ対象', () => {
-    expect(isManagedInventoryTarget('gcp')).toBe(true)
-    expect(isManagedInventoryTarget('github')).toBe(true)
-    expect(isManagedInventoryTarget('aws')).toBe(false)
-  })
 })
 
 describe('syncManagedInventory: 生成', () => {

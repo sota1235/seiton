@@ -81,11 +81,6 @@ const MANAGED_CREDENTIAL_DEFS: Record<
   },
 }
 
-/** 管理レコード生成の対象となるインテグレーション種別か */
-export function isManagedInventoryTarget(integrationType: string): boolean {
-  return integrationType in MANAGED_CREDENTIAL_DEFS
-}
-
 /**
  * ロック判定: 対象がシステム管理レコードなら 409 相当のエラーを投げる。
  * managed_integration_id は解除（release）時に必ずクリアされるため、

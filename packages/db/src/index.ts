@@ -28,7 +28,6 @@ export {
   releaseManagedInventory,
   releaseManagedInventoryInTx,
   assertNotManagedByIntegration,
-  isManagedInventoryTarget,
   ManagedInventoryError,
 } from './services/managed-inventory-service'
 export type {
