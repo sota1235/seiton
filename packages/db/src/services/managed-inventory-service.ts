@@ -274,6 +274,22 @@ async function resolveSeitonLocationType(
   )
 }
 
+/**
+ * 管理 Location の識別子。画面（Location 詳細の見出し・一覧）にそのまま出るため、
+ * インテグレーションの表示名をもとに人が読める文字列にする。
+ * 一意性は `managed_integration_id` の UNIQUE で担保されており識別子には依存しない。
+ * 表示名の変更には ensureManagedLocation / renameIntegration が追随させる
+ */
+export function buildManagedLocationIdentifier(integrationDisplayName: string): string {
+  // identity_locations.identifier は varchar(500)。表示名は varchar(200) なので収まる
+  return `seiton / ${integrationDisplayName}`
+}
+
+/** 管理 Location の path。表示名が変わっても壊れないアプリ内の位置を示す */
+export function buildManagedLocationPath(integrationId: string): string {
+  return `integrations/${integrationId}`
+}
+
 /** スキャナ生成のデフォルト値のまま（人手の enrichment が入っていない）行か */
 function isScannerDefaultRow(row: typeof identityCredentials.$inferSelect): boolean {
   return row.enrichmentSource === 'scanner' && row.enrichedBy === null
@@ -532,13 +548,21 @@ async function ensureManagedLocation(
     ),
   })
 
+  const identifier = buildManagedLocationIdentifier(params.integrationDisplayName)
+  const path = buildManagedLocationPath(params.integrationId)
+
   if (existing) {
     // 表示名の追随と soft-delete からの復元（通常起きないが自己修復として）
-    if (existing.path !== params.integrationDisplayName || existing.deletedAt !== null) {
+    if (
+      existing.identifier !== identifier ||
+      existing.path !== path ||
+      existing.deletedAt !== null
+    ) {
       await tx
         .update(identityLocations)
         .set({
-          path: params.integrationDisplayName,
+          identifier,
+          path,
           deletedAt: null,
           lastSeenAt: new Date(),
           updatedAt: new Date(),
@@ -556,9 +580,8 @@ async function ensureManagedLocation(
     managedIntegrationId: params.integrationId,
     serviceId: seitonType.serviceId,
     typeId: seitonType.typeId,
-    // 表示名は変更され得るため、identifier には不変なインテグレーション ID を使う
-    identifier: params.integrationId,
-    path: params.integrationDisplayName,
+    identifier,
+    path,
     configUrl: '/integrations',
     setterEmail: params.userEmail ?? null,
     note: MANAGED_LOCATION_NOTE,
@@ -573,7 +596,7 @@ async function ensureManagedLocation(
       resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
       resourceId: locationId,
       after: {
-        identifier: params.integrationId,
+        identifier,
         serviceId: seitonType.serviceId,
         typeId: seitonType.typeId,
         managedIntegrationId: params.integrationId,

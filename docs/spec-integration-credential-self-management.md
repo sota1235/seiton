@@ -42,7 +42,7 @@
 │ Identity Credential  │ ←───────────────→ │ Identity Location         │
 │ service: Google Cloud │                    │ service: seiton           │
 │ keyType: SA Key       │                    │ type: Integration         │
-│ hint: 末尾4文字        │                    │       Credential Store    │
+│ hint: キーID/指紋      │                    │       Credential Store    │
 │ managed_integration_id│                    │ managed_integration_id    │
 └──────────┬───────────┘                    └──────────────────────────┘
            │ note_credentials
@@ -181,8 +181,8 @@
 | | `enrichment_source` | `'integration'`（新規の値） |
 | | `managed_integration_id` | 当該インテグレーション ID |
 | Location | `service` / `type` | seiton / Integration Credential Store |
-| | `identifier` | インテグレーション ID（不変のため。表示名は変更され得る） |
-| | `path` | インテグレーションの `display_name`（表示名変更時に追随更新する） |
+| | `identifier` | `seiton / <表示名>`（Location 詳細の見出し・一覧にそのまま出るため人が読める文字列にする。一意性は `managed_integration_id` の UNIQUE で担保しており識別子には依存しない。表示名の変更に追随する） |
+| | `path` | `integrations/<インテグレーション ID>`（表示名が変わっても壊れないアプリ内の位置） |
 | | `config_url` | `/integrations`（アプリ内パス） |
 | | `setter_email` | 接続操作を行ったユーザーのメールアドレス |
 | | `note`（メモ欄） | `インテグレーション接続時に自動登録されました。切断すると自動的に解消されます。` |
@@ -193,9 +193,15 @@
 | | `body` 初期値 | 定型文（`packages/shared/src/managed-note-template.ts` を単一のソースとする。自動管理の説明・切断時の挙動・ローテーション手順へのリンクを含む） |
 | | `created_by` / 管理者 | 接続操作を行ったユーザー（管理者不在のノートを作らない既存ルールに従う） |
 
-`github` の場合の差分: keyType = `GitHub App Private Key`、`identifier_hint` = **秘密鍵のフィンガープリント**（正規化済み PEM から導出した SHA-256 の 16 進表現の末尾 8 文字。`fp:xxxxxxxx` 形式。導出は `@seiton/shared/github-private-key` に実装し、暗号化前・監査ログ記録前に計算する）、`purpose` = `seiton の GitHub 連携（自動スキャン）に使用`、`config_url` = `https://github.com/settings/apps`（組織アプリの URL が構成から特定できる場合はそちら）。
+`github` の場合の差分: keyType = `GitHub App Private Key`、`identifier_hint` = **秘密鍵のフィンガープリント**（`purpose` = `seiton の GitHub 連携（自動スキャン）に使用`、`config_url` = `https://github.com/settings/apps`）。
 
-フィンガープリントを採用する理由: GitHub は同一 App のまま鍵だけをローテーションするため、App ID では鍵単位の同一性を追えない。フィンガープリントなら環境変数の鍵が差し替わったことを起動時同期で検知できる（§5.5）。フィンガープリントは公開鍵ハッシュ相当であり秘密情報ではない。
+フィンガープリントは **GitHub App の設定ページに表示される値と同じ形式**（公開鍵 DER の SHA-256 を base64 エンコードした 44 文字）とする。GitHub がドキュメントで検証用に案内している以下のコマンドと同じ計算であり、画面の値と GitHub 側を突き合わせて「どの鍵か」を判別できる:
+
+```
+openssl rsa -in PATH_TO_PEM_FILE -pubout -outform DER | openssl sha256 -binary | openssl base64
+```
+
+導出は `@seiton/shared/github-private-key` の `githubPrivateKeyFingerprint()` に実装し、暗号化前・監査ログ記録前に計算する。GitHub は同一 App のまま鍵だけをローテーションするため App ID では鍵単位の同一性を追えないが、フィンガープリントなら鍵の差し替えを検知できる（§5.5）。公開鍵のハッシュであり秘密情報ではない（GitHub も UI 上に表示している）。`identifier_hint` は varchar(50) で 44 文字が収まる。
 
 #### ノート作成時のタイトル衝突
 
@@ -424,7 +430,7 @@ staging へのデプロイ時は `skip_migration=false` で実行すること（
 | 5 | 管理 Credential の他 Location へのリンク | **許可** | 同一キーの使い回しという実態を記録できるべき。ロック対象は「seiton Location とのリンク解除」のみ。将来「複数箇所設置」のリスクルール化を検討 |
 | 6 | `sensitivity_level` / `rotation_period_days` の初期値 | **`high` / `90`** | 閲覧専用でも組織横断のメタデータにアクセスできるキーのため high。90 日はベースラインポリシー（90 日ローテ未実施 = medium）と整合し、ローテ忘れ検知のドッグフーディングが成立する |
 | 7 | GitHub（環境変数ベース）の扱い | **対象にする**（起動時同期で actor=system として upsert） | GitHub App 秘密鍵も seiton が保持する NHI。除外すると「預かるキーはすべて棚卸し対象」の原則に穴が開く |
-| 8 | GitHub の `identifier_hint` | **秘密鍵の SHA-256 フィンガープリント末尾 8 文字**（`fp:xxxxxxxx`） | App ID では鍵単位の同一性を追えない。フィンガープリントなら環境変数の鍵差し替えを起動時同期でローテーションとして検知できる（§5.5） |
+| 8 | GitHub の `identifier_hint` | **GitHub App 設定ページと同じフィンガープリント**（公開鍵 DER の SHA-256 を base64 した 44 文字） | App ID では鍵単位の同一性を追えない。GitHub の画面と同じ値にすることで「どの鍵か」を突き合わせられ、鍵の差し替えもローテーションとして検知できる（§5.1・§5.5） |
 | 9 | seiton 自身のアプリシークレット（DB パスワード等） | **対象外** | ユーザーが預けたものではなくデプロイ基盤の管理物であり、マルチテナント上どの組織のインベントリに属するかも定義できない（§1 非目標） |
 | 10 | スキャナ再検出時の二重登録防止 | **hint をスキャナと同じ規約（キー ID 全文）に統一 + 生成時は既存行を採用（adoption）** | スキャナは SA キーをキー ID 全文の hint で Credential 化し既存チェックしている。規約を揃えれば接続→スキャン・スキャン→接続のどちらの順序でも 1 キー = 1 行に収束し、スキャナ側の変更が不要（§5.7） |
 | 11 | ローテーション時の Credential モデル | **行 = 物理キー（旧行を解放し、新キーは新規作成 or 採用）** | スキャナの「1 キー = 1 行」前提と整合し重複が構造的に起きない。解放された旧行が履歴・文脈付きで残り、旧キーの失効忘れ検知として機能する（§5.2） |

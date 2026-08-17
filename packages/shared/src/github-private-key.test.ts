@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createPrivateKey, generateKeyPairSync } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto'
 import {
   normalizeGitHubAppPrivateKey,
   githubPrivateKeyFingerprint,
@@ -122,9 +122,18 @@ describe('normalizeGitHubAppPrivateKey', () => {
 })
 
 describe('githubPrivateKeyFingerprint', () => {
-  it('fp: プレフィックス + 16 進 8 文字を返す', () => {
+  it('GitHub App 設定ページと同じ形式（公開鍵 DER の SHA-256 を base64）を返す', () => {
     const fp = githubPrivateKeyFingerprint(pkcs1)
-    expect(fp).toMatch(/^fp:[0-9a-f]{8}$/)
+    // SHA-256（32 バイト）の base64 = 44 文字
+    expect(fp).toMatch(/^[A-Za-z0-9+/]{43}=$/)
+  })
+
+  it('GitHub がドキュメントで案内する openssl コマンドと同じ値になる', () => {
+    // openssl rsa -in key.pem -pubout -outform DER | openssl sha256 -binary | openssl base64
+    const publicKeyDer = createPublicKey(pkcs1).export({ type: 'spki', format: 'der' })
+    const expected = createHash('sha256').update(publicKeyDer).digest('base64')
+
+    expect(githubPrivateKeyFingerprint(pkcs1)).toBe(expected)
   })
 
   it('同じ鍵なら表記（PKCS#1 / PKCS#8 / literal \\n）が違っても同じ値になる', () => {

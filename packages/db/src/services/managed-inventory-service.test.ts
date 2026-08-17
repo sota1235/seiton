@@ -171,8 +171,9 @@ describe('syncManagedInventory: 生成', () => {
       organizationId: 'org-1',
       serviceId: 'svc-seiton',
       typeId: 'type-store',
-      identifier: 'int-1',
-      path: 'Google Cloud (production)',
+      // 画面に出るため、表示名をもとにした人が読める識別子にする
+      identifier: 'seiton / Google Cloud (production)',
+      path: 'integrations/int-1',
       managedIntegrationId: 'int-1',
       setterEmail: 'user@example.com',
     })
@@ -308,7 +309,8 @@ describe('syncManagedInventory: ローテーション', () => {
       .mockResolvedValueOnce({ id: 'loc-1' }) // ローテ処理内の管理 Location 取得
       .mockResolvedValueOnce({
         id: 'loc-1',
-        path: 'Google Cloud (production)',
+        identifier: 'seiton / Google Cloud (production)',
+        path: 'integrations/int-1',
         deletedAt: null,
       }) // ensureManagedLocation
     mocks.linkFindFirst.mockResolvedValueOnce(undefined) // 新行とのリンクは未作成
@@ -359,7 +361,8 @@ describe('syncManagedInventory: ローテーション', () => {
     })
     mocks.locFindFirst.mockResolvedValueOnce({
       id: 'loc-1',
-      path: 'Google Cloud (production)',
+      identifier: 'seiton / Google Cloud (production)',
+      path: 'integrations/int-1',
       deletedAt: null,
     })
     mocks.linkFindFirst.mockResolvedValueOnce({ id: 'link-1' })
@@ -403,7 +406,8 @@ describe('syncManagedInventory: ローテーション', () => {
     })
     mocks.locFindFirst.mockResolvedValueOnce({
       id: 'loc-1',
-      path: 'Google Cloud (production)',
+      identifier: 'seiton / Google Cloud (production)',
+      path: 'integrations/int-1',
       deletedAt: null,
     })
     mocks.linkFindFirst.mockResolvedValueOnce({ id: 'link-1' })

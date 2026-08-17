@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { generateKeyPairSync } from 'node:crypto'
+import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto'
 
 const mocks = vi.hoisted(() => ({
   usersFindFirst: vi.fn(),
@@ -59,16 +59,21 @@ describe('extractManagedCredentialInfo', () => {
     expect(result.configUrl).toBeNull()
   })
 
-  it('github: 秘密鍵のフィンガープリント（fp: + 16 進 8 文字）を導出する', () => {
+  it('github: GitHub App 設定ページと同じフィンガープリントを導出する', () => {
+    const privateKey = generateTestPrivateKey()
     const result = extractManagedCredentialInfo({
       type: 'github',
       appId: '12345',
-      privateKey: generateTestPrivateKey(),
+      privateKey,
       installationId: 678,
       method: 'private_key',
     })
 
-    expect(result.identifierHint).toMatch(/^fp:[0-9a-f]{8}$/)
+    // openssl rsa -pubout -outform DER | openssl sha256 -binary | openssl base64 と同じ値
+    const expected = createHash('sha256')
+      .update(createPublicKey(privateKey).export({ type: 'spki', format: 'der' }))
+      .digest('base64')
+    expect(result.identifierHint).toBe(expected)
     expect(result.configUrl).toBe('https://github.com/settings/apps')
   })
 })
