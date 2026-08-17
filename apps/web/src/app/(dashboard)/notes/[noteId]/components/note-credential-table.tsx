@@ -32,6 +32,15 @@ export type NoteCredentialTableProps = {
   isSystemNote?: boolean
 }
 
+/**
+ * 手動でノートから外せない行か。
+ * インテグレーション接続中の管理 Credential は、システムノートからは外せない
+ * （通常ノートからの除外は仕様上許可されている）
+ */
+function isLocked(cred: NoteCredentialRow, isSystemNote?: boolean): boolean {
+  return !!isSystemNote && !!cred.managedIntegration
+}
+
 export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving, isSystemNote }: NoteCredentialTableProps) {
   return (
     <div className="border rounded-lg p-4 bg-white" data-testid="note-credentials-section">
@@ -114,18 +123,26 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving, 
                     )}
                   </td>
                   <td className="py-2.5 text-right">
-                    <button
-                      onClick={() => onRemove(cred.id)}
-                      disabled={isRemoving || (!!isSystemNote && !!cred.managedIntegration)}
+                    {/* disabled な要素はマウスイベントを発火せず title が出ないため、
+                        ツールチップは外側の span に持たせる。ボタン自体は
+                        aria-label で名前を保ち、押せない状態のまま表示し続ける */}
+                    <span
                       title={
-                        isSystemNote && cred.managedIntegration
-                          ? 'インテグレーション接続中は除外できません。切断は インテグレーション管理 から行えます'
+                        isLocked(cred, isSystemNote)
+                          ? '手動で連携を解除できません'
                           : 'ノートから外す'
                       }
-                      className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-gray-400"
+                      className="inline-flex"
                     >
-                      <X className="w-4 h-4" />
-                    </button>
+                      <button
+                        onClick={() => onRemove(cred.id)}
+                        disabled={isRemoving || isLocked(cred, isSystemNote)}
+                        aria-label="ノートから外す"
+                        className="text-gray-400 hover:text-red-500 transition-colors disabled:text-gray-300 disabled:cursor-not-allowed disabled:hover:text-gray-300"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </span>
                   </td>
                 </tr>
               ))}
