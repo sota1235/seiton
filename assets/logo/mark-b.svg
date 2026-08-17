@@ -1,18 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="seiton">
+  <!-- cube-shaped shelf, seen from an angle -->
   <g stroke="#E2913C" stroke-width="3.6">
-    <!-- shelf board -->
-    <path d="M6 54 H58" stroke-width="4" />
-    <!-- books on the shelf -->
-    <path d="M10.5 52 V29 Q10.5 27 12.5 27 H17.5 Q19.5 27 19.5 29 V52" />
-    <path d="M22.5 52 V23 Q22.5 21 24.5 21 H29.5 Q31.5 21 31.5 23 V52" />
-    <!-- the book being shelved -->
-    <rect x="40" y="21" width="17" height="31" rx="2.5" transform="rotate(-14 40 52)" />
+    <path d="M32 4 L56 14 L56 48 L32 58 L8 48 L8 14 Z" />
+    <path d="M32 24 L8 14" />
+    <path d="M32 24 L56 14" />
+    <path d="M32 24 V58" />
   </g>
-  <!-- key on the cover -->
-  <g stroke="#374A8C" stroke-width="3" transform="rotate(-14 40 52)">
-    <circle cx="48.5" cy="30" r="4.2" />
-    <path d="M48.5 34.2 V44.5" />
-    <path d="M48.5 38 H52.4" />
-    <path d="M48.5 41.5 H52.4" />
+  <!-- a book half-slid into the shelf -->
+  <g transform="matrix(0.8674 0.7038 -0.3157 0.8080 47.7 23.45)">
+    <rect x="0" y="0" width="13" height="20" rx="1.2" fill="#374A8C" />
+    <g stroke="#FFFFFF" stroke-width="2.4">
+      <circle cx="6.5" cy="6.2" r="3.4" />
+      <path d="M6.5 9.6 V16.4" />
+      <path d="M6.5 12 H9.8" />
+      <path d="M6.5 14.4 H9.8" />
+    </g>
   </g>
 </svg>

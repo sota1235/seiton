@@ -1,14 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="seiton">
-  <!-- shelf board -->
-  <rect x="8" y="50" width="48" height="5" rx="2.5" fill="#E2913C" />
-  <!-- a single book, key on the cover -->
-  <g transform="rotate(-10 24 50)">
-    <rect x="24" y="12" width="24" height="38" rx="3" fill="#374A8C" />
-    <g fill="none" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round">
-      <circle cx="36" cy="24" r="6" />
-      <path d="M36 30 V43" />
-      <path d="M36 34.5 H41.5" />
-      <path d="M36 39 H41.5" />
+  <!-- cube-shaped shelf, three faces -->
+  <path d="M32 4 L56 14 L32 24 L8 14 Z" fill="#F2B267" />
+  <path d="M8 14 L32 24 V58 L8 48 Z" fill="#E2913C" />
+  <path d="M56 14 L32 24 V58 L56 48 Z" fill="#C87C2B" />
+  <!-- a book half-slid into the shelf -->
+  <g transform="matrix(0.8674 0.7038 -0.3157 0.8080 47.7 23.45)">
+    <rect x="0" y="0" width="13" height="20" rx="1.2" fill="#374A8C" />
+    <g fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round">
+      <circle cx="6.5" cy="6.2" r="3.4" />
+      <path d="M6.5 9.6 V16.4" />
+      <path d="M6.5 12 H9.8" />
+      <path d="M6.5 14.4 H9.8" />
     </g>
   </g>
 </svg>

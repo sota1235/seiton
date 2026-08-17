@@ -1,14 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="currentColor" role="img" aria-label="seiton">
-  <mask id="seiton-c-mono-key">
+  <mask id="seiton-c-mono-book">
     <rect width="64" height="64" fill="#fff" />
-    <g fill="none" stroke="#000" stroke-width="4.5" stroke-linecap="round" transform="rotate(-10 24 50)">
-      <circle cx="36" cy="24" r="6" />
-      <path d="M36 30 V43" />
-      <path d="M36 34.5 H41.5" />
-      <path d="M36 39 H41.5" />
+    <g transform="matrix(0.8674 0.7038 -0.3157 0.8080 47.7 23.45)">
+      <rect x="-1.4" y="-1.4" width="15.8" height="22.8" rx="2" fill="#000" />
+      <g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round">
+        <circle cx="6.5" cy="6.2" r="3.4" />
+        <path d="M6.5 9.6 V16.4" />
+        <path d="M6.5 12 H9.8" />
+        <path d="M6.5 14.4 H9.8" />
+      </g>
     </g>
   </mask>
-  <rect x="8" y="50" width="48" height="5" rx="2.5" />
-  <rect x="24" y="12" width="24" height="38" rx="3"
-        transform="rotate(-10 24 50)" mask="url(#seiton-c-mono-key)" />
+  <!-- cube silhouette with the book cut out of it -->
+  <path d="M32 4 L56 14 L56 48 L32 58 L8 48 L8 14 Z" mask="url(#seiton-c-mono-book)" />
 </svg>
