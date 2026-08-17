@@ -1,12 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="currentColor" role="img" aria-label="seiton">
-  <mask id="seiton-key-knockout-mono">
+  <mask id="seiton-c-mono-key">
     <rect width="64" height="64" fill="#fff" />
-    <g fill="none" stroke="#000" stroke-width="4.5" stroke-linecap="round">
-      <circle cx="32" cy="23.5" r="6.5" />
-      <path d="M32 30 V45" />
-      <path d="M32 35.5 H37.5" />
-      <path d="M32 40 H37.5" />
+    <g fill="none" stroke="#000" stroke-width="4.5" stroke-linecap="round" transform="rotate(-10 24 50)">
+      <circle cx="36" cy="24" r="6" />
+      <path d="M36 30 V43" />
+      <path d="M36 34.5 H41.5" />
+      <path d="M36 39 H41.5" />
     </g>
   </mask>
-  <path d="M32 4 L56 17.8 V45.2 L32 59 L8 45.2 V17.8 Z" mask="url(#seiton-key-knockout-mono)" />
+  <rect x="8" y="50" width="48" height="5" rx="2.5" />
+  <rect x="24" y="12" width="24" height="38" rx="3"
+        transform="rotate(-10 24 50)" mask="url(#seiton-c-mono-key)" />
 </svg>

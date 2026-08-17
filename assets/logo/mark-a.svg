@@ -1,14 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="seiton">
-  <!-- far rim of the open box (behind the key) -->
-  <path d="M11 36 L32 26 L53 36" stroke="#E2913C" stroke-width="4" />
-  <!-- key standing in the box -->
-  <g stroke="#374A8C" stroke-width="3.6">
-    <circle cx="32" cy="11.5" r="5.5" />
-    <path d="M32 17 V40" />
-    <path d="M32 21 H36.5" />
-    <path d="M32 24.5 H36.5" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="seiton">
+  <!-- shelf board -->
+  <rect x="5" y="52" width="54" height="5" rx="2.5" fill="#E2913C" />
+  <!-- books on the shelf -->
+  <rect x="9" y="26" width="10" height="26" rx="2" fill="#E2913C" />
+  <rect x="22" y="20" width="10" height="32" rx="2" fill="#E2913C" />
+  <!-- the book being shelved, a key on its cover -->
+  <g transform="rotate(-14 40 52)">
+    <rect x="40" y="20" width="18" height="32" rx="2.5" fill="#374A8C" />
+    <g fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round">
+      <circle cx="49" cy="30.5" r="4.6" />
+      <path d="M49 35.1 V46" />
+      <path d="M49 39.5 H53.2" />
+      <path d="M49 43 H53.2" />
+    </g>
   </g>
-  <!-- near rim + body (in front of the key) -->
-  <path d="M11 36 L32 46 L53 36" stroke="#E2913C" stroke-width="4" />
-  <path d="M11 36 V48 L32 58 L53 48 V36" stroke="#E2913C" stroke-width="4" />
 </svg>
