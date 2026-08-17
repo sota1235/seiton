@@ -21,7 +21,7 @@ export default function DocsLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b">
-        <div className="max-w-3xl mx-auto px-6 py-3 flex items-baseline gap-3">
+        <div className="max-w-3xl mx-auto px-4 py-3 flex items-baseline gap-3 sm:px-6">
           <Link href="/" className="text-lg font-bold tracking-tight text-gray-900">
             seiton
           </Link>
@@ -30,7 +30,7 @@ export default function DocsLayout({ children }: { children: React.ReactNode }) 
           </Link>
         </div>
       </header>
-      <main className="max-w-3xl mx-auto px-6 py-8">{children}</main>
+      <main className="max-w-3xl mx-auto px-4 py-8 sm:px-6">{children}</main>
     </div>
   )
 }

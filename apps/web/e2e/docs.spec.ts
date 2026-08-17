@@ -27,6 +27,45 @@ test.describe('ドキュメント', () => {
     expect(res.status()).toBe(404)
   })
 
+  test('ドキュメント内のリンクは新しいタブで開く', async ({ page }) => {
+    await page.goto('/docs/inventory/manual-registration')
+
+    const crossRef = page
+      .getByTestId('docs-markdown')
+      .getByRole('link', { name: 'サービス設定の考え方' })
+    await expect(crossRef).toHaveAttribute('target', '_blank')
+
+    const popupPromise = page.waitForEvent('popup')
+    await crossRef.click()
+    const opened = await popupPromise
+    await expect(opened.getByRole('heading', { level: 1, name: 'サービス設定の考え方' })).toBeVisible()
+  })
+
+  test.describe('モバイル幅', () => {
+    test.use({ viewport: { width: 375, height: 720 } })
+
+    test('広いテーブルはページを横に広げず、テーブル内で横スクロールできる', async ({ page }) => {
+      await page.goto('/docs/integrations/github')
+
+      const table = page.getByTestId('docs-markdown').locator('table').first()
+      await expect(table).toBeVisible()
+
+      const metrics = await page.evaluate(() => {
+        const root = document.documentElement
+        const el = document.querySelector('[data-testid="docs-markdown"] table')
+        const wrapper = el?.parentElement
+        return {
+          pageOverflows: root.scrollWidth > root.clientWidth,
+          wrapperScrollable: !!wrapper && wrapper.scrollWidth > wrapper.clientWidth,
+        }
+      })
+
+      // ページ全体は横に広がらず、はみ出す分はテーブルのコンテナ内で完結する
+      expect(metrics.pageOverflows).toBe(false)
+      expect(metrics.wrapperScrollable).toBe(true)
+    })
+  })
+
   test.describe('未認証', () => {
     // 既定（playwright.config.ts）は認証済みのため、空の storageState で上書きする。
     // ドキュメントはオンボーディング中（ログイン前）でも読める必要がある

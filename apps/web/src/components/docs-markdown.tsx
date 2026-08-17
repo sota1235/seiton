@@ -14,12 +14,18 @@ import remarkGfm from 'remark-gfm'
 
 const REMARK_PLUGINS: Options['remarkPlugins'] = [remarkGfm]
 
+/**
+ * 本文中のリンクは外部・ドキュメント間の相互参照を問わず新しいタブで開く。
+ * 読んでいる手順から離脱させないための統一ルールで、UI からの導線（DocsLink）と
+ * 挙動を揃えている。外部サイトへは Referer を送らないよう noreferrer も付ける。
+ */
 function MarkdownAnchor({ href, children }: ComponentPropsWithoutRef<'a'>) {
   const isExternal = typeof href === 'string' && /^https?:\/\//.test(href)
   return (
     <a
       href={href}
-      {...(isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+      target="_blank"
+      rel={isExternal ? 'noopener noreferrer' : 'noopener'}
       className="text-blue-600 underline underline-offset-2 hover:text-blue-800 break-all"
     >
       {children}
@@ -58,9 +64,12 @@ const COMPONENTS: Components = {
   code: ({ children }) => (
     <code className="px-1 py-0.5 rounded bg-gray-100 text-xs font-mono text-gray-800">{children}</code>
   ),
+  // 狭い画面では記事の左右パディング分だけ外側へはみ出させ（-mx / px で相殺）、
+  // スクロール領域を画面幅いっぱいに広げる。テーブル自体には最小幅を与え、
+  // 列が潰れて折り返す代わりに横スクロールで読ませる
   table: ({ children }) => (
-    <div className="my-4 overflow-x-auto">
-      <table className="min-w-full text-sm border border-gray-200">{children}</table>
+    <div className="my-4 -mx-5 px-5 overflow-x-auto sm:mx-0 sm:px-0">
+      <table className="min-w-[34rem] w-full text-sm border border-gray-200">{children}</table>
     </div>
   ),
   thead: ({ children }) => <thead className="bg-gray-50">{children}</thead>,
