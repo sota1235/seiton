@@ -18,14 +18,19 @@ const REMARK_PLUGINS: Options['remarkPlugins'] = [remarkGfm]
  * 本文中のリンクは外部・ドキュメント間の相互参照を問わず新しいタブで開く。
  * 読んでいる手順から離脱させないための統一ルールで、UI からの導線（DocsLink）と
  * 挙動を揃えている。外部サイトへは Referer を送らないよう noreferrer も付ける。
+ *
+ * 例外はページ内アンカー（`#...`）で、同じページの該当位置へスクロールさせたいため
+ * 同一タブのままにする（別タブにすると同じページが二重に開いてしまう）。
  */
 function MarkdownAnchor({ href, children }: ComponentPropsWithoutRef<'a'>) {
   const isExternal = typeof href === 'string' && /^https?:\/\//.test(href)
+  const isInPageAnchor = typeof href === 'string' && href.startsWith('#')
   return (
     <a
       href={href}
-      target="_blank"
-      rel={isExternal ? 'noopener noreferrer' : 'noopener'}
+      {...(isInPageAnchor
+        ? {}
+        : { target: '_blank', rel: isExternal ? 'noopener noreferrer' : 'noopener' })}
       className="text-blue-600 underline underline-offset-2 hover:text-blue-800 break-all"
     >
       {children}

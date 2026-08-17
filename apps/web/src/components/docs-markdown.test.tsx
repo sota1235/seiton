@@ -22,6 +22,12 @@ describe('DocsMarkdown', () => {
       expect(html).toContain('rel="noopener"')
       expect(html).not.toContain('noreferrer')
     })
+
+    it('ページ内アンカーは同一タブのままにする（同じページが二重に開かないように）', () => {
+      const html = render('[権限の設定へ](#権限を設定する)')
+      expect(html).toContain('href="#')
+      expect(html).not.toContain('target="_blank"')
+    })
   })
 
   describe('テーブル', () => {

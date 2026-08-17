@@ -22,12 +22,19 @@ seiton はサービスアカウントとして Google Cloud に接続し、以�
 
 ## 2. 必要な API を有効化する
 
-サービスアカウントが所属するプロジェクトで、以下の API を有効化します（**API とサービス → ライブラリ**）。
+**API とサービス → ライブラリ**から有効化します。有効化する場所は API ごとに異なる点に注意してください。
+
+**サービスアカウントが所属するプロジェクト**で有効化するもの:
+
+- Cloud Resource Manager API（`cloudresourcemanager.googleapis.com`） — 組織配下のプロジェクト一覧の取得に使う
+
+**スキャン対象の各プロジェクト**で有効化するもの:
 
 - Identity and Access Management (IAM) API（`iam.googleapis.com`）
 - Secret Manager API（`secretmanager.googleapis.com`）
 - API Keys API（`apikeys.googleapis.com`）
-- Cloud Resource Manager API（`cloudresourcemanager.googleapis.com`）
+
+> 組織全体をスキャンする場合、これらは**配下のプロジェクトそれぞれ**で必要です。API が無効なプロジェクトはその種別のリソースがスキャン結果から欠落します（スキャンはエラーを記録して他のプロジェクトを続行します）。
 
 ## 3. IAM ロールを付与する
 
