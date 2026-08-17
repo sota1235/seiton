@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="seiton">
+  <!-- open box (isometric) -->
+  <g stroke="#E2913C" stroke-width="4">
+    <path d="M10 25 V38 L32 50 L54 38 V25" />
+    <path d="M10 25 L32 13 L54 25 L32 37 Z" />
+  </g>
+  <!-- key resting inside the box, aligned to the isometric plane -->
+  <g stroke="#374A8C" stroke-width="3" transform="rotate(-28.6 32 25)">
+    <circle cx="26" cy="25" r="4" />
+    <path d="M30 25 H40" />
+    <path d="M36 25 V28.4" />
+    <path d="M39 25 V28.4" />
+  </g>
+</svg>

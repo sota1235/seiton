@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="seiton">
+  <!-- far rim of the open box (behind the key) -->
+  <path d="M11 36 L32 26 L53 36" stroke="#E2913C" stroke-width="4" />
+  <!-- key standing in the box -->
+  <g stroke="#374A8C" stroke-width="3.6">
+    <circle cx="32" cy="11.5" r="5.5" />
+    <path d="M32 17 V40" />
+    <path d="M32 21 H36.5" />
+    <path d="M32 24.5 H36.5" />
+  </g>
+  <!-- near rim + body (in front of the key) -->
+  <path d="M11 36 L32 46 L53 36" stroke="#E2913C" stroke-width="4" />
+  <path d="M11 36 V48 L32 58 L53 48 V36" stroke="#E2913C" stroke-width="4" />
+</svg>
