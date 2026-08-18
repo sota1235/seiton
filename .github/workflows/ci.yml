@@ -28,6 +28,10 @@ jobs:
       - name: Run lint
         run: pnpm lint
 
+      # ユーザー向けドキュメントの表記揺れ（prh.yml の辞書）を検査する
+      - name: Run docs lint
+        run: pnpm lint:docs
+
   typecheck:
     name: Type Check
     runs-on: ubuntu-latest

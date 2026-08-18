@@ -37,7 +37,7 @@ seiton は GitHub App として Organization に接続し、以下をスキャ�
 | Repository permissions | Metadata | Read-only | リポジトリ一覧の取得（自動で付与されます） |
 | Organization permissions | Secrets | Read-only | Organization Secrets の一覧取得 |
 
-> 権限が不足していても接続自体は成功しますが、該当リソースはスキャン結果に含まれません（スキャナはエラーを記録して続行します）。あとから App の設定で権限を追加した場合は、Organization 側で権限リクエストの承認が必要です。
+> 権限が不足していても接続自体は成功しますが、該当リソースはスキャン結果に含まれません（スキャンはエラーを記録して続行します）。あとから App の設定で権限を追加した場合は、Organization 側で権限リクエストの承認が必要です。
 
 ## 3. App ID を控える
 
