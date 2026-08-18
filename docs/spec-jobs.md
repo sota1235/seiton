@@ -74,6 +74,50 @@
 - 連続 3 回失敗でインテグレーションのステータスを `error` に更新し、Inbox アイテムを作成。
 - レート制限: GitHub API は 5,000 req/hour の制限を考慮し、リクエスト間に適切なインターバルを設ける。
 
+### 2.6 Google Cloud スキャンの診断
+
+スキャン結果が 0 件になる場合の切り分け用に、スキャナー本体と同じ API 呼び出しを行い
+失敗したものをステータスコード付きで表示するスクリプトを用意している。
+
+```bash
+# 組織スキャンの診断
+pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --org 123456789012
+
+# 単一プロジェクトスキャンの診断
+pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --project my-project-id
+```
+
+出力される項目:
+
+| 項目 | 意味 |
+| --- | --- |
+| `organizations.get` | 組織 ID が正しく、参照権限（`roles/browser` 等）があるか |
+| `projects.list（組織直下のみ）` | **スキャナー本体と同じ呼び出し。** ここが 0 件ならスキャンは何も検出せず完了する |
+| `フォルダ再帰列挙` | フォルダを再帰的にたどった場合に見えるプロジェクト |
+| `projects.search` | サービスアカウントから見える全プロジェクト |
+| プロジェクト単位 | Secret Manager / SA / SA キー / API キーの取得可否と件数 |
+
+**既知の制約**: `fetchOrganizationProjects` が使う Cloud Resource Manager v3 の `projects.list` は
+**指定した親の直下のプロジェクトしか返さない**（フォルダ配下のプロジェクトは列挙されない）。
+組織配下をフォルダで分けている場合、組織スキャンでは何も検出されない。
+
+**0 件になりやすい原因**:
+
+1. サービスアカウントに組織レベルの `roles/browser` がない（`projects.list` が PERMISSION_DENIED → 空配列）
+2. プロジェクトがフォルダ配下にある（上記の既知の制約）
+3. サービスアカウントの所属プロジェクトで Cloud Resource Manager API が無効
+4. スキャン対象プロジェクトで IAM / Secret Manager / API Keys API が無効
+
+いずれの場合も `jobs/scanner/src/gcp-fetch.ts` の各 fetch 関数がエラーを握りつぶして空配列を返すため、
+`scan_logs` には `success` / 0 件として記録される。原因は Cloud Run のログ（スキャンは web から
+インラインで実行されるため `seiton-web-staging` 側）に出力される `[scanner]` 行で確認できる。
+
+```bash
+gcloud logging read \
+  'resource.labels.service_name="seiton-web-staging" AND textPayload:"[scanner]"' \
+  --project <staging project> --limit 50 --freshness 1h
+```
+
 ---
 
 ## 3. risk-assessment-job

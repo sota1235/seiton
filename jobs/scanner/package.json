@@ -11,7 +11,8 @@
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "diagnose:gcp": "tsx src/diagnose-gcp.ts"
   },
   "dependencies": {
     "@google-cloud/resource-manager": "^6.2.1",
