@@ -124,6 +124,58 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 - このワークフローは web / migration / scanner / slack-app の 4 イメージをビルドし、同じコミットのイメージを一括デプロイする（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。scanner job（`seiton-scanner-staging`）と slack-app service（`seiton-slack-app-staging`）は Cloud Run リソースが未作成の場合スキップされる
 - インフラ（GCP プロジェクト・Cloud Run・Cloud SQL 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
 
+## ユーザー向けドキュメント
+
+利用者向けのセットアップ手順・機能ガイドは `apps/web/content/docs/**/*.md` に置き、web アプリの `/docs` ルートで配信する（方針・詳細は `docs/spec-user-docs.md` を参照）。リポジトリルートの `docs/` は開発者向けスペック専用のため、ユーザー向けコンテンツを置かないこと。
+
+### ドキュメントの更新が必須になるケース
+
+**以下のいずれかに当てはまる変更を行った PR では、対応するドキュメントの更新を同じ PR に含めること。** ドキュメントは「今デプロイされている画面」の説明であり、コードと同一コミットでデプロイされる前提で運用している（`docs/spec-user-docs.md`）。片方だけ変わると利用者を誤った手順に誘導することになる。
+
+- 画面・ダイアログの**項目名やラベル**を変更した（ドキュメントは項目名で手順を説明している）
+- 入力項目の**追加・削除**、必須／任意の変更
+- 操作フロー（ボタンの位置・順序・遷移先）の変更
+- インテグレーションが**外部サービスに要求する権限・API・ロール**の変更（スキャン対象の追加を含む）
+- 破壊的操作（切断・削除）の**挙動やデータの残り方**の変更
+- UI のバグ修正で、ドキュメントに書いた挙動が実は誤りだったと判明した場合
+
+### コードとドキュメントの対応表
+
+変更したファイルから、更新すべきドキュメントを引くこと。
+
+| 変更したコード | 更新するドキュメント |
+|---|---|
+| `integrations/components/credential-forms.tsx`（GitHub フォーム） | `integrations/github.md` |
+| `integrations/components/credential-forms.tsx`（GCP フォーム） | `integrations/google-cloud.md` |
+| `integrations/components/integration-card.tsx`（切断ダイアログ） | `integrations/disconnect.md` |
+| `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
+| `jobs/scanner/src/github*.ts`（スキャン対象・呼び出す API） | `integrations/github.md` |
+| `jobs/scanner/src/gcp*.ts`（スキャン対象・呼び出す API） | `integrations/google-cloud.md` |
+| `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
+| `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
+
+（パスは `apps/web/src/app/(dashboard)/` および `apps/web/content/docs/` 起点）
+
+新しく `DocsLink` を設置した場合は、この表にも行を追加すること。
+
+### 実装ルール
+
+- ドキュメントの slug（ファイルパス）は UI からリンクされる契約。リネイムする場合は `apps/web/next.config.ts` の `redirects` を必ず追加する
+- UI からの導線は `DocsLink` コンポーネント（`apps/web/src/components/docs-link.tsx`）を使う（新しいタブで開き、入力途中のフォームを失わせない）
+- 新しいディレクトリを追加した場合は `apps/web/src/lib/docs.ts` の `DOC_SECTIONS` にも登録する（未登録でも一覧の「その他」に出るが、意図した並び順にはならない）
+- スクリーンショットは `apps/web/public/docs/` に配置する
+
+### 用語・表記の統一
+
+**画面のラベルをドキュメントで参照するときは、UI の文言をそのまま書き写すこと。** 意味が同じでも言い換えない（例: フォームが「ローテーション間隔（日）」なら、ドキュメントも「ローテーション期限」ではなくそのまま書く）。
+
+表記揺れは `pnpm lint:docs`（textlint + prh）で機械的に検出する。辞書は `prh.yml` で管理しており、**UI ラベルを変更したときは辞書の該当エントリも更新すること**。新しい用語を導入する場合も辞書に追加して以後の揺れを防ぐ。
+
+```bash
+pnpm lint:docs        # 表記揺れをチェック
+pnpm lint:docs:fix    # 自動修正できるものを修正
+```
+
 ## ER 図の管理
 
 - DB スキーマ（`packages/db/src/schema/`）を変更した場合は、`pnpm db:erd` を実行して `docs/erd.svg` を再生成し、同じコミットまたは PR に含めること
@@ -175,6 +227,12 @@ pnpm test
 
 ```bash
 pnpm test:e2e
+```
+
+**`apps/web/content/docs/` 配下のドキュメントを変更した場合は、表記揺れチェックも実行すること：**
+
+```bash
+pnpm lint:docs
 ```
 
 CI で初めて気づくのではなく、ローカルで事前に解決することで手戻りを最小化する。
@@ -254,5 +312,6 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-location-service-type.md` | Location のサービス / タイプ仕様・Manual インテグレーション廃止 |
 | `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
 | `docs/spec-integration-credential-self-management.md` | インテグレーション認証情報のセルフインベントリ（自動管理）仕様 |
+| `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
 | `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |

@@ -1,0 +1,160 @@
+# 表記揺れ辞書（textlint-rule-prh）
+#
+# 対象: apps/web/content/docs/**/*.md（ユーザー向けドキュメント）
+# 実行: pnpm lint:docs / pnpm lint:docs:fix
+#
+# 方針:
+# - 「意味は同じだが書き方が違う」ものだけを登録する。文脈によって正しさが変わる語
+#   （例: フォーム項目名としての Organization ID と、説明文中の「組織 ID」）は登録しない
+# - UI ラベルを参照する語は **画面の文言を正** とする。UI 側のラベルを変更したときは
+#   このファイルの該当エントリも更新すること（CLAUDE.md「用語・表記の統一」を参照）
+version: 1
+
+rules:
+  # ---- 製品名・サービス名（大文字小文字）----
+  # URL 中の github.com を壊さないよう、誤記のパターンだけを明示的に列挙する
+  - expected: GitHub
+    patterns:
+      - Github
+      - GitHUB
+      - ギットハブ
+  - expected: GitHub App
+    patterns:
+      - Github App
+      - GitHub app
+  - expected: Google Cloud
+    patterns:
+      - Google cloud
+      - google Cloud
+      # GCP は社内では通じるが、コンソールの表記に合わせる
+      - /(?<![A-Za-z])GCP(?![A-Za-z])/
+  - expected: Secret Manager
+    patterns:
+      - secret manager
+      - Secret manager
+      - シークレットマネージャー
+  - expected: Cloud Run
+    patterns:
+      - cloud run
+      - Cloud run
+  - expected: Artifact Registry
+    patterns:
+      - artifact registry
+      - Artifact registry
+  - expected: Slack
+    patterns:
+      - SLACK
+      - スラック
+  - expected: PostgreSQL
+    patterns:
+      - Postgresql
+      - postgres SQL
+      - ポストグレス
+  - expected: Next.js
+    patterns:
+      - NextJS
+      - Next.JS
+      - nextjs
+
+  # ---- ドメイン用語 ----
+  # Credential / Location / Note は UI・DB と揃えて英語表記を正とする
+  - expected: Credential
+    patterns:
+      - クレデンシャル
+  # 「ロケーションタイプ」は UI ラベルなのでカタカナのまま。否定先読みで除外する
+  - expected: Location
+    patterns:
+      - /ロケーション(?!タイプ)/
+  - expected: インテグレーション
+    patterns:
+      - 連携機能
+      - インテグレーション機能
+  - expected: 認証情報
+    patterns:
+      - 認証済み情報
+      - クレデンシャル情報
+  - expected: サービスアカウントキー
+    patterns:
+      - サービスアカウント鍵
+      - SA キー
+  # 「棚卸し」自体に含まれる「棚卸」へ二重マッチしないよう否定先読みで除外する
+  - expected: 棚卸し
+    patterns:
+      - /棚卸(?!し)/
+      - たな卸し
+  - expected: スキャン
+    patterns:
+      - スキャニング
+  - expected: プリセット
+    patterns:
+      - プリセット値
+
+  # ---- UI ラベル（画面の文言を正とする）----
+  # inventory/components/credential-fields.tsx
+  - expected: ローテーション間隔（日）
+    patterns:
+      - ローテーション期限
+      - ローテーション期間
+      - ローテーション日数
+  - expected: 識別ヒント
+    patterns:
+      - 識別子ヒント
+      - 識別用ヒント
+  - expected: オーナーチーム
+    patterns:
+      - 所有チーム
+      - 担当チーム
+  - expected: 機密レベル
+    patterns:
+      - 重要度レベル
+      - 機密度
+  # integrations/components/credential-forms.tsx
+  - expected: サービスアカウントキー JSON
+    patterns:
+      - サービスアカウント JSON
+      - SA キー JSON
+  # integrations/components/integration-card.tsx
+  - expected: インテグレーションの切断
+    patterns:
+      - インテグレーションの解除
+      - 連携の切断
+  # inventory/page.tsx のボタン名。「Location を手動追加」はダイアログのタイトルであり、
+  # ボタン名として書くと利用者が画面上で見つけられない
+  - expected: Location を追加
+    patterns:
+      - Location を新規追加
+      - ロケーションを追加
+  # settings は画面名が「Settings」のみでサブナビゲーションを持たない
+  - expected: Settings 画面
+    patterns:
+      - Settings → サービス
+      - 設定 → サービス
+  # integration-card.tsx のボタン名
+  - expected: スキャン実行
+    patterns:
+      - スキャン開始
+      - スキャンを実行する
+  # ユーザー向けドキュメントでは実行主体ではなく動作として書く
+  # （「スキャナ」は開発者向けドキュメント側の用語）
+  - expected: スキャン
+    patterns:
+      - /スキャナ(?!ー)/
+
+  # ---- 日本語の表記 ----
+  - expected: ください
+    patterns:
+      - 下さい
+  - expected: できます
+    patterns:
+      - 出来ます
+  - expected: できません
+    patterns:
+      - 出来ません
+  # 長音符あり（JIS Z 8301 ではなく一般的な IT 表記に合わせる）。
+  # 既に長音符が付いているものに二重マッチしないよう否定先読みを使う
+  - expected: サーバー
+    patterns:
+      - /サーバ(?![ーィ])/
+  - expected: ユーザー
+    patterns:
+      - /ユーザ(?![ー])/
