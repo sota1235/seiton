@@ -1,0 +1,376 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const mocks = vi.hoisted(() => {
+  // AWS SDK モック
+  const paginateListSecretsMock = vi.fn()
+  const paginateListUsersMock = vi.fn()
+  const paginateListAccessKeysMock = vi.fn()
+  const fromTemporaryCredentialsMock = vi.fn(() => ({}))
+
+  // DB transaction 内部のモック（identityLocations 用）
+  const txFindFirstMock = vi.fn()
+  const txReturningMock = vi.fn().mockResolvedValue([])
+  const txWhereMock = vi.fn(() => ({ returning: txReturningMock }))
+  const txSetMock = vi.fn((_: unknown) => ({ where: txWhereMock }))
+  const txValuesMock = vi.fn().mockResolvedValue(undefined)
+  const txInsertMock = vi.fn(() => ({ values: txValuesMock }))
+  const txUpdateMock = vi.fn(() => ({ set: txSetMock }))
+
+  // DB transaction 内部のモック（identityCredentials 用）
+  const txCredentialFindFirstMock = vi.fn()
+
+  // DB top-level モック
+  const integrationsFindFirstMock = vi.fn()
+  const transactionMock = vi.fn()
+
+  // credential-config-service モック
+  const resolveServiceKeyTypeMock = vi.fn()
+  const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
+  const resolveLocationTypeMock = vi.fn()
+
+  return {
+    paginateListSecretsMock,
+    paginateListUsersMock,
+    paginateListAccessKeysMock,
+    fromTemporaryCredentialsMock,
+    txFindFirstMock,
+    txReturningMock,
+    txWhereMock,
+    txSetMock,
+    txValuesMock,
+    txInsertMock,
+    txUpdateMock,
+    txCredentialFindFirstMock,
+    integrationsFindFirstMock,
+    transactionMock,
+    resolveServiceKeyTypeMock,
+    autoActivateForIntegrationMock,
+    resolveLocationTypeMock,
+  }
+})
+
+vi.mock('@aws-sdk/client-iam', () => ({
+  IAMClient: function IAMClient(this: Record<string, unknown>) {},
+  paginateListUsers: mocks.paginateListUsersMock,
+  paginateListAccessKeys: mocks.paginateListAccessKeysMock,
+}))
+
+vi.mock('@aws-sdk/client-secrets-manager', () => ({
+  SecretsManagerClient: function SecretsManagerClient(this: Record<string, unknown>) {},
+  paginateListSecrets: mocks.paginateListSecretsMock,
+}))
+
+vi.mock('@aws-sdk/credential-providers', () => ({
+  fromTemporaryCredentials: mocks.fromTemporaryCredentialsMock,
+}))
+
+// DB モック
+vi.mock('@seiton/db', () => {
+  const mockTx = {
+    query: {
+      identityLocations: { findFirst: mocks.txFindFirstMock },
+      identityCredentials: { findFirst: mocks.txCredentialFindFirstMock },
+    },
+    insert: mocks.txInsertMock,
+    update: mocks.txUpdateMock,
+  }
+  mocks.transactionMock.mockImplementation(
+    async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx),
+  )
+
+  return {
+    LOCATION_TYPE_KEYS: {
+      GITHUB_REPO_SECRET: 'github_repo_secret',
+      GITHUB_ORG_SECRET: 'github_org_secret',
+      GITHUB_ENV_SECRET: 'github_env_secret',
+      GITHUB_REPO: 'github_repo',
+      GCP_SECRET_MANAGER: 'gcp_secret_manager',
+      AWS_SECRETS_MANAGER: 'aws_secrets_manager',
+    },
+    db: {
+      query: { integrations: { findFirst: mocks.integrationsFindFirstMock } },
+      insert: vi.fn(() => ({ values: vi.fn().mockResolvedValue(undefined) })),
+      update: vi.fn(() => ({ set: vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) })) })),
+      transaction: mocks.transactionMock,
+    },
+    integrations: {},
+    identityLocations: {},
+    identityCredentials: {},
+    resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
+    autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
+    resolveLocationType: mocks.resolveLocationTypeMock,
+  }
+})
+
+import { parseAWSIntegrationConfig, scanAWSIntegration } from './aws'
+
+function asyncPages<T>(pages: T[]): AsyncIterable<T> {
+  return (async function* () {
+    for (const page of pages) {
+      yield page
+    }
+  })()
+}
+
+describe('parseAWSIntegrationConfig', () => {
+  it('roleArn と region を取り出す', () => {
+    expect(
+      parseAWSIntegrationConfig({
+        roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
+        region: 'ap-northeast-1',
+      }),
+    ).toEqual({
+      roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
+      region: 'ap-northeast-1',
+    })
+  })
+
+  it('前後の空白を落とす', () => {
+    expect(
+      parseAWSIntegrationConfig({
+        roleArn: ' arn:aws:iam::123456789012:role/seiton-scanner ',
+        region: ' us-east-1 ',
+      }),
+    ).toEqual({
+      roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
+      region: 'us-east-1',
+    })
+  })
+
+  it.each([
+    ['roleArn がない', { region: 'ap-northeast-1' }],
+    ['region がない', { roleArn: 'arn:aws:iam::123456789012:role/x' }],
+    ['空文字', { roleArn: '', region: '' }],
+    ['config が null', null],
+  ])('%s 場合はエラーをスローする', (_label, config) => {
+    expect(() => parseAWSIntegrationConfig(config)).toThrow('missing roleArn or region')
+  })
+})
+
+describe('scanAWSIntegration', () => {
+  const mockIntegration = {
+    id: 'integration-1',
+    organizationId: 'org-1',
+    type: 'aws' as const,
+    config: {
+      roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
+      region: 'ap-northeast-1',
+    },
+    displayName: 'Test AWS',
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-aws', keyTypeId: 'kt-iam-access-key' })
+    mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-aws', typeId: 'ltype-aws-sm' })
+  })
+
+  function setupDiscovery(params: {
+    secrets?: Array<{ name: string; tags?: Array<{ Key: string; Value: string }> }>
+    users?: Array<{ userName: string; accessKeyIds: string[] }>
+  }) {
+    mocks.paginateListSecretsMock.mockReturnValue(
+      asyncPages([
+        {
+          SecretList: (params.secrets ?? []).map((s) => ({
+            Name: s.name,
+            ARN: `arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:${s.name}-AbCdEf`,
+            Tags: s.tags ?? [],
+          })),
+        },
+      ]),
+    )
+    mocks.paginateListUsersMock.mockReturnValue(
+      asyncPages([
+        { Users: (params.users ?? []).map((u) => ({ UserName: u.userName })) },
+      ]),
+    )
+    for (const user of params.users ?? []) {
+      mocks.paginateListAccessKeysMock.mockReturnValueOnce(
+        asyncPages([
+          {
+            AccessKeyMetadata: user.accessKeyIds.map((id) => ({
+              AccessKeyId: id,
+              UserName: user.userName,
+              Status: 'Active',
+            })),
+          },
+        ]),
+      )
+    }
+  }
+
+  it('インテグレーションが存在しない場合エラーをスローする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await expect(scanAWSIntegration('unknown-id', 'org-1')).rejects.toThrow('not found')
+  })
+
+  it('AWS 以外のインテグレーションタイプはエラーをスローする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      ...mockIntegration,
+      type: 'gcp',
+    })
+
+    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow(
+      'not an AWS integration',
+    )
+  })
+
+  it('config に roleArn / region がない場合エラーをスローする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      ...mockIntegration,
+      config: {},
+    })
+
+    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow(
+      'missing roleArn or region',
+    )
+  })
+
+  it('新規シークレットを identity_location として INSERT する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ secrets: [{ name: 'prod/db-password' }] })
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+    expect(mocks.txValuesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        identifier: 'aws_secrets_manager:ap-northeast-1:prod/db-password',
+        path: 'ap-northeast-1/prod/db-password',
+        configUrl:
+          'https://ap-northeast-1.console.aws.amazon.com/secretsmanager/secret?name=prod%2Fdb-password&region=ap-northeast-1',
+      }),
+    )
+  })
+
+  it('既存シークレットを UPDATE（lastSeenAt・rawMetadata 更新）する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ secrets: [{ name: 'existing-secret' }] })
+    mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1' })
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0 })
+    expect(mocks.txInsertMock).not.toHaveBeenCalled()
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({ deletedAt: null })
+  })
+
+  it('スキャンで検出されなくなったシークレットを soft-delete する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ secrets: [{ name: 'current' }] })
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+    mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-old' }])
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(result.deleted).toBe(1)
+    const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
+    expect(softDeleteSetCall).toMatchObject({ deletedAt: expect.any(Date) })
+  })
+
+  it('シークレットが 0 件の場合、既存のすべての location を soft-delete する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({})
+    mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-1' }, { id: 'loc-2' }])
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0 })
+  })
+
+  it('IAM Access Key 検出時に Credential のみ作成される（Location は作成しない）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }] })
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(1)
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+    const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
+    expect(insertValues).toMatchObject({
+      identifierHint: 'AKIAEXAMPLE1234567',
+      purpose: 'AWS IAM Access Key for ci-user',
+      configUrl:
+        'https://console.aws.amazon.com/iam/home#/users/details/ci-user?section=security_credentials',
+    })
+  })
+
+  it('同じ Access Key の2回目のスキャンでは credential が重複作成されない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }] })
+    mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing' })
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(0)
+    expect(mocks.txInsertMock).not.toHaveBeenCalled()
+  })
+
+  it('複数ユーザーの Access Key でそれぞれ Credential が作成される', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({
+      users: [
+        { userName: 'alice', accessKeyIds: ['AKIAALICE111111111'] },
+        { userName: 'bob', accessKeyIds: ['AKIABOB11111111111', 'AKIABOB22222222222'] },
+      ],
+    })
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(3)
+    expect(mocks.txInsertMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('AWS サービスが解決できない場合は Access Key の Credential 作成をスキップする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }] })
+    mocks.resolveServiceKeyTypeMock.mockResolvedValue(null)
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(0)
+    expect(mocks.txInsertMock).not.toHaveBeenCalled()
+  })
+
+  it('タグから setterEmail を抽出する（created_by を優先）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({
+      secrets: [
+        {
+          name: 'tagged-secret',
+          tags: [
+            { Key: 'created_by', Value: 'creator@example.com' },
+            { Key: 'owner', Value: 'owner@example.com' },
+          ],
+        },
+      ],
+    })
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await scanAWSIntegration('integration-1', 'org-1')
+
+    const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
+    expect(insertValues).toMatchObject({ setterEmail: 'creator@example.com' })
+  })
+
+  it('Location タイプが解決できない場合は location を書き込まないが soft-delete もしない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ secrets: [{ name: 'secret-a' }] })
+    mocks.resolveLocationTypeMock.mockResolvedValue(null)
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(result.created).toBe(0)
+    expect(mocks.txInsertMock).not.toHaveBeenCalled()
+    // 検出済み identifier は seen に含まれるため、全件 soft-delete の分岐に落ちない
+    // （notInArray 付きの soft-delete が 1 回呼ばれる）
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+  })
+})

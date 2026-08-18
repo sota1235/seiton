@@ -1,0 +1,269 @@
+import { IAMClient } from '@aws-sdk/client-iam'
+import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
+import { fromTemporaryCredentials } from '@aws-sdk/credential-providers'
+import { createId } from '@paralleldrive/cuid2'
+import { and, eq, notInArray, isNull } from 'drizzle-orm'
+import {
+  db,
+  identityLocations,
+  identityCredentials,
+  integrations,
+  resolveServiceKeyType,
+  autoActivateForIntegration,
+  resolveLocationType,
+  LOCATION_TYPE_KEYS,
+} from '@seiton/db'
+import {
+  type DiscoveredAWSSecret,
+  type DiscoveredIAMAccessKey,
+  fetchSecretsManagerSecrets,
+  fetchIAMUsers,
+  fetchIAMAccessKeys,
+} from './aws-fetch'
+import { buildLocationConfigUrl } from './location-config-url'
+
+export type AWSIntegrationConfig = {
+  roleArn: string
+  region: string
+}
+
+type AWSClients = {
+  iam: IAMClient
+  secretsManager: SecretsManagerClient
+}
+
+type DiscoveryResult = {
+  secrets: DiscoveredAWSSecret[]
+  accessKeys: DiscoveredIAMAccessKey[]
+}
+
+type ScanResult = {
+  found: number
+  created: number
+  updated: number
+  deleted: number
+  credentialsCreated: number
+}
+
+/**
+ * integrations.config から AWS スキャンに必要な設定を取り出す。
+ * AWS はキーを預からず、スキャナ実行環境の ambient credential から
+ * AssumeRole する設計のため、config（非秘密）だけで完結する
+ */
+export function parseAWSIntegrationConfig(config: unknown): AWSIntegrationConfig {
+  const record = (config ?? {}) as Record<string, unknown>
+  const roleArn = typeof record['roleArn'] === 'string' ? record['roleArn'].trim() : ''
+  const region = typeof record['region'] === 'string' ? record['region'].trim() : ''
+
+  if (!roleArn || !region) {
+    throw new Error('AWS integration config is missing roleArn or region')
+  }
+
+  return { roleArn, region }
+}
+
+export function createAWSClients(config: AWSIntegrationConfig): AWSClients {
+  // 実行環境の credential（Cloud Run では OIDC 連携、ローカルでは AWS_* 環境変数）を
+  // ソースに、読み取り専用ロールへ AssumeRole する
+  const credentials = fromTemporaryCredentials({
+    params: {
+      RoleArn: config.roleArn,
+      RoleSessionName: 'seiton-scanner',
+    },
+    clientConfig: { region: config.region },
+  })
+
+  return {
+    iam: new IAMClient({ region: config.region, credentials }),
+    secretsManager: new SecretsManagerClient({ region: config.region, credentials }),
+  }
+}
+
+export async function discoverAWSResources(
+  iam: IAMClient,
+  secretsManager: SecretsManagerClient,
+  region: string,
+): Promise<DiscoveryResult> {
+  const [secrets, users] = await Promise.all([
+    fetchSecretsManagerSecrets(secretsManager, region),
+    fetchIAMUsers(iam),
+  ])
+
+  const keyResults = await Promise.all(users.map((user) => fetchIAMAccessKeys(iam, user.userName)))
+
+  return { secrets, accessKeys: keyResults.flat() }
+}
+
+function extractSetterEmail(tags: Record<string, string>): string | null {
+  return tags['created_by'] ?? tags['owner'] ?? tags['creator'] ?? null
+}
+
+export async function scanAWSIntegration(
+  integrationId: string,
+  organizationId: string,
+): Promise<ScanResult> {
+  const integration = await db.query.integrations.findFirst({
+    where: and(
+      eq(integrations.id, integrationId),
+      eq(integrations.organizationId, organizationId),
+    ),
+  })
+
+  if (!integration) {
+    throw new Error(`Integration ${integrationId} not found`)
+  }
+
+  if (integration.type !== 'aws') {
+    throw new Error(`Integration ${integrationId} is not an AWS integration`)
+  }
+
+  const config = parseAWSIntegrationConfig(integration.config)
+  const { iam, secretsManager } = createAWSClients(config)
+
+  // AWS プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
+  await autoActivateForIntegration(organizationId, 'aws', {
+    actorType: 'system',
+    actorId: null,
+  })
+
+  // Secrets Manager location のタイプを組織の serviceId / typeId に解決する
+  const secretsManagerType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER)
+  if (!secretsManagerType) {
+    console.warn('[scanner] Location type "aws_secrets_manager" could not be resolved for this organization, skipping those locations')
+  }
+
+  console.log(`[scanner] Scanning AWS integration: ${integration.displayName} (region: ${config.region})`)
+  const { secrets: discovered, accessKeys } = await discoverAWSResources(iam, secretsManager, config.region)
+  console.log(`[scanner] Discovered ${discovered.length} secrets, ${accessKeys.length} IAM access keys`)
+
+  return db.transaction(async (tx) => {
+    const result: ScanResult = { found: discovered.length + accessKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
+    const seenIdentifiers: string[] = []
+
+    // Secrets Manager シークレット処理
+    for (const secret of discovered) {
+      const identifier = `aws_secrets_manager:${secret.region}:${secret.name}`
+      // 解決できなかった場合も seen に含め、既存 location が誤って soft-delete されないようにする
+      seenIdentifiers.push(identifier)
+
+      if (!secretsManagerType) continue
+
+      const setterEmail = extractSetterEmail(secret.tags)
+
+      const path = `${secret.region}/${secret.name}`
+      // タイプと path から導出できる値のため、既存レコードもスキャンのたびに上書きする
+      // （リンク未設定のレコードのバックフィルと、URL 形式変更時の追随を兼ねる）
+      const configUrl = buildLocationConfigUrl(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, path)
+
+      const existing = await tx.query.identityLocations.findFirst({
+        where: and(
+          eq(identityLocations.integrationId, integrationId),
+          eq(identityLocations.typeId, secretsManagerType.typeId),
+          eq(identityLocations.identifier, identifier),
+        ),
+      })
+
+      if (!existing) {
+        await tx.insert(identityLocations).values({
+          id: createId(),
+          organizationId,
+          integrationId,
+          serviceId: secretsManagerType.serviceId,
+          typeId: secretsManagerType.typeId,
+          identifier,
+          path,
+          configUrl,
+          rawMetadata: secret.rawMetadata,
+          setterEmail,
+          firstDetectedAt: new Date(),
+          lastSeenAt: new Date(),
+        })
+        result.created++
+      } else {
+        await tx
+          .update(identityLocations)
+          .set({
+            lastSeenAt: new Date(),
+            configUrl,
+            rawMetadata: secret.rawMetadata,
+            setterEmail,
+            deletedAt: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(identityLocations.id, existing.id))
+        result.updated++
+      }
+    }
+
+    // IAM Access Key 処理: Credential のみ作成（location は作成しない。キーの実態がどこに
+    // 保存されているかはスキャナーでは特定できないため）
+    // NOTE: Access Key の Credential は soft-delete の対象外。AWS 側でキーが削除されたことを
+    // 検知しても Credential の削除判断はユーザーが行うべきため、スキャナーでは作成のみ行う
+    const awsAccessKeyResolved = await resolveServiceKeyType(organizationId, 'AWS', 'IAM Access Key')
+
+    if (awsAccessKeyResolved) {
+      for (const accessKey of accessKeys) {
+        // アクセスキー ID は AWS コンソールでも公開表示される識別子であり、
+        // シークレット値（Secret Access Key）ではないため全体を格納する
+        const identifierHint = accessKey.accessKeyId
+        const existingCredential = await tx.query.identityCredentials.findFirst({
+          where: and(
+            eq(identityCredentials.organizationId, organizationId),
+            eq(identityCredentials.keyTypeId, awsAccessKeyResolved.keyTypeId),
+            eq(identityCredentials.identifierHint, identifierHint),
+          ),
+        })
+
+        if (!existingCredential) {
+          const configUrl = `https://console.aws.amazon.com/iam/home#/users/details/${encodeURIComponent(accessKey.userName)}?section=security_credentials`
+          await tx.insert(identityCredentials).values({
+            id: createId(),
+            organizationId,
+            serviceId: awsAccessKeyResolved.serviceId,
+            keyTypeId: awsAccessKeyResolved.keyTypeId,
+            purpose: `AWS IAM Access Key for ${accessKey.userName}`,
+            permissions: { source: 'scanner', summary: 'iam-access-key' },
+            sensitivityLevel: 'high',
+            identifierHint,
+            configUrl,
+            enrichmentSource: 'scanner',
+            enrichedBy: null,
+          })
+          result.credentialsCreated++
+        }
+      }
+    } else {
+      console.warn('[scanner] AWS service not activated for this organization, skipping IAM access key credential creation')
+    }
+
+    // soft-delete: 今回検出されなかった location を削除
+    if (seenIdentifiers.length > 0) {
+      const deleted = await tx
+        .update(identityLocations)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(identityLocations.integrationId, integrationId),
+            isNull(identityLocations.deletedAt),
+            notInArray(identityLocations.identifier, seenIdentifiers),
+          ),
+        )
+        .returning()
+      result.deleted = deleted.length
+    } else {
+      const deleted = await tx
+        .update(identityLocations)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(identityLocations.integrationId, integrationId),
+            isNull(identityLocations.deletedAt),
+          ),
+        )
+        .returning()
+      result.deleted = deleted.length
+    }
+
+    return result
+  })
+}

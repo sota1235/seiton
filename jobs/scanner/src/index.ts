@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { db, integrations, scanLogs } from '@seiton/db'
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
+import { scanAWSIntegration } from './aws'
 
 /**
  * スキャンを実行し scan_logs に結果を記録する。
@@ -45,6 +46,8 @@ export async function runScan(integrationId: string, organizationId: string): Pr
       result = await scanGitHubIntegration(integrationId, organizationId)
     } else if (integration.type === 'gcp') {
       result = await scanGCPIntegration(integrationId, organizationId)
+    } else if (integration.type === 'aws') {
+      result = await scanAWSIntegration(integrationId, organizationId)
     } else {
       throw new Error(`Unsupported integration type: ${integration.type}`)
     }

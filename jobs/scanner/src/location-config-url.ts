@@ -12,6 +12,7 @@ const e = encodeURIComponent
  *   - github_repo_secret: "{org}/{repo}"
  *   - github_env_secret:  "{org}/{repo}/{environment}"
  *   - gcp_secret_manager: "{project}/{secret}"
+ *   - aws_secrets_manager: "{region}/{secretName}"（secretName は "/" を含みうる）
  *
  * 形式が想定と異なる場合や未対応のタイプは null を返す（誤ったリンクを出さない）。
  */
@@ -41,6 +42,12 @@ export function buildLocationConfigUrl(locationType: string, path: string): stri
       const [project, secret, ...rest] = segments
       if (!project || !secret || rest.length > 0) return null
       return `https://console.cloud.google.com/security/secret-manager/secret/${e(secret)}/versions?project=${e(project)}`
+    }
+    case LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER: {
+      // シークレット名は "/" を含みうる（例: "prod/db-password"）ため残りを結合する
+      const [region, ...secretName] = segments
+      if (!region || secretName.length === 0) return null
+      return `https://${e(region)}.console.aws.amazon.com/secretsmanager/secret?name=${e(secretName.join('/'))}&region=${e(region)}`
     }
     default:
       return null
