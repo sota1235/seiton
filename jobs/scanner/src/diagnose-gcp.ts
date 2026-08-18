@@ -20,6 +20,7 @@
  *   --max-projects <n> プロジェクト単位の診断を行う上限（デフォルト: 10）
  */
 import { readFileSync } from 'node:fs'
+import { isAbsolute, resolve } from 'node:path'
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import { ProjectsClient, FoldersClient, OrganizationsClient } from '@google-cloud/resource-manager'
 import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
@@ -179,10 +180,24 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  const raw = readFileSync(args.key, 'utf-8')
+  // pnpm --filter 経由だと cwd が jobs/scanner になるため、相対パスは
+  // コマンドを叩いたディレクトリ（pnpm が INIT_CWD に入れる）から解決する
+  const keyPath = isAbsolute(args.key)
+    ? args.key
+    : resolve(process.env['INIT_CWD'] ?? process.cwd(), args.key)
+
+  let raw: string
+  try {
+    raw = readFileSync(keyPath, 'utf-8')
+  } catch {
+    console.error(`サービスアカウントキーを読み込めませんでした: ${keyPath}`)
+    console.error('--key にはコマンドを実行したディレクトリからの相対パス、または絶対パスを指定してください')
+    process.exit(1)
+  }
   const credentials = JSON.parse(raw) as { client_email?: string; project_id?: string; private_key_id?: string }
 
   console.log('=== 認証情報 ===')
+  console.log(`  key file        : ${keyPath}`)
   console.log(`  service account : ${credentials.client_email ?? '(不明)'}`)
   console.log(`  key の所属 project: ${credentials.project_id ?? '(不明)'}`)
   console.log(`  private_key_id  : ${credentials.private_key_id ?? '(不明)'}`)

@@ -87,6 +87,10 @@ pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --org 1234
 pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --project my-project-id
 ```
 
+`--key` の相対パスは**コマンドを実行したディレクトリ**を起点に解決する（pnpm の `INIT_CWD`）。
+サービスアカウントキーはリポジトリに含めないこと（`*-key.json` / `service-account*.json` は
+`.gitignore` 済み）。
+
 出力される項目:
 
 | 項目 | 意味 |

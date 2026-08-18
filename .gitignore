@@ -45,3 +45,7 @@ storybook-static/
 
 # Docker volumes
 postgres_data/
+
+# Google Cloud サービスアカウントキー（診断スクリプト用にローカルへ置くもの）
+*-key.json
+service-account*.json
