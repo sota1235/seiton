@@ -7,6 +7,10 @@ import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
+  SERVICE_ACCOUNT_KEY_ERROR_MESSAGES,
+  normalizeServiceAccountKeyJson,
+} from '@seiton/shared/gcp-service-account-key'
+import {
   type DiscoveredGCPSecret,
   type DiscoveredServiceAccountKey,
   type DiscoveredAPIKey,
@@ -57,12 +61,18 @@ type ScanResult = {
 }
 
 export function createGCPClients(serviceAccountKeyJson: string): GCPClients {
-  let credentials: Record<string, unknown>
-  try {
-    credentials = JSON.parse(serviceAccountKeyJson) as Record<string, unknown>
-  } catch {
-    throw new Error('GCP_SERVICE_ACCOUNT_KEY_JSON is not valid JSON')
+  // 壊れた鍵をそのままクライアントに渡すと、全ての API 呼び出しが
+  // `error:1E08010C:DECODER routines::unsupported` で失敗する。
+  // fetch 層はエラーを握りつぶすため「スキャン成功・0 件」になり原因が分からない。
+  // ここでパースまで検証して、スキャン自体を失敗させる
+  const normalized = normalizeServiceAccountKeyJson(serviceAccountKeyJson)
+  if (!normalized.ok) {
+    throw new Error(
+      `Google Cloud のサービスアカウントキーを読み込めません: ${SERVICE_ACCOUNT_KEY_ERROR_MESSAGES[normalized.error]}`,
+    )
   }
+
+  const credentials = JSON.parse(normalized.json) as Record<string, unknown>
 
   const secretManager = new SecretManagerServiceClient({ credentials })
 

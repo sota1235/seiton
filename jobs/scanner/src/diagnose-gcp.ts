@@ -25,6 +25,10 @@ import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import { ProjectsClient, FoldersClient, OrganizationsClient } from '@google-cloud/resource-manager'
 import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
 import { apikeys as apikeysApi, type apikeys_v2 } from '@googleapis/apikeys'
+import {
+  SERVICE_ACCOUNT_KEY_ERROR_MESSAGES,
+  normalizeServiceAccountKeyJson,
+} from '@seiton/shared/gcp-service-account-key'
 
 type Args = { key: string; org: string | null; project: string | null; maxProjects: number }
 
@@ -65,6 +69,9 @@ function describeError(err: unknown): string {
 
 function hint(err: unknown): string | null {
   const message = err instanceof Error ? err.message : String(err)
+  if (/DECODER routines|unsupported/i.test(message)) {
+    return 'サービスアカウントキーの private_key をパースできていません。キー JSON をダウンロードし直してください'
+  }
   if (/SERVICE_DISABLED|has not been used in project|is disabled/i.test(message)) {
     return 'そのプロジェクトで対象の API が無効。API を有効化してください（メッセージ内の有効化 URL を参照）'
   }
@@ -202,16 +209,31 @@ async function main(): Promise<void> {
   console.log(`  key の所属 project: ${credentials.project_id ?? '(不明)'}`)
   console.log(`  private_key_id  : ${credentials.private_key_id ?? '(不明)'}`)
 
+  // 鍵そのものが壊れていると、以降の全ての呼び出しが
+  // `error:1E08010C:DECODER routines::unsupported` になる。
+  // 権限や API の問題と区別できるよう、先に鍵単体を検証する
+  const normalized = normalizeServiceAccountKeyJson(raw)
+  if (!normalized.ok) {
+    ng('private_key の検証', new Error(SERVICE_ACCOUNT_KEY_ERROR_MESSAGES[normalized.error]))
+    console.log('     → seiton に登録済みのキーも同じものであれば、それがスキャン 0 件の原因です')
+    console.log('     → Google Cloud からキー JSON をダウンロードし直し、内容をそのまま貼り直してください')
+    process.exit(1)
+  }
+  ok('private_key の検証', 'パースできました')
+
+  // 正規化後の鍵で以降の診断を行う（literal な \n 等はここで修復済み）
+  const normalizedCredentials = JSON.parse(normalized.json) as Record<string, unknown>
+
   const auth = new googleAuth.GoogleAuth({
-    credentials: credentials as Record<string, unknown>,
+    credentials: normalizedCredentials,
     scopes: ['https://www.googleapis.com/auth/cloud-platform'],
   })
   const iam = iamApi({ version: 'v1', auth })
   const apiKeys = apikeysApi({ version: 'v2', auth })
-  const secretManager = new SecretManagerServiceClient({ credentials: credentials as Record<string, unknown> })
-  const projectsClient = new ProjectsClient({ credentials: credentials as Record<string, unknown> })
-  const foldersClient = new FoldersClient({ credentials: credentials as Record<string, unknown> })
-  const organizationsClient = new OrganizationsClient({ credentials: credentials as Record<string, unknown> })
+  const secretManager = new SecretManagerServiceClient({ credentials: normalizedCredentials })
+  const projectsClient = new ProjectsClient({ credentials: normalizedCredentials })
+  const foldersClient = new FoldersClient({ credentials: normalizedCredentials })
+  const organizationsClient = new OrganizationsClient({ credentials: normalizedCredentials })
 
   let targetProjects: string[] = []
 

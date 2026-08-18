@@ -9,6 +9,18 @@ function generateTestPrivateKey(): string {
   return privateKey.export({ type: 'pkcs1', format: 'pem' }) as string
 }
 
+// Google Cloud のサービスアカウントキー JSON（private_key は PKCS#8）
+function buildServiceAccountKeyJson(privateKeyPem?: string): string {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  return JSON.stringify({
+    type: 'service_account',
+    project_id: 'admin-seiton',
+    private_key_id: 'e2e-key-id',
+    private_key: privateKeyPem ?? (privateKey.export({ type: 'pkcs8', format: 'pem' }) as string),
+    client_email: 'seiton-scan@admin-seiton.iam.gserviceaccount.com',
+  })
+}
+
 test.describe('インテグレーション', () => {
   test('GitHub インテグレーションを接続・切断できる', async ({ page }) => {
     const displayName = uniqueName('GitHub-E2E')
@@ -69,6 +81,52 @@ test.describe('インテグレーション', () => {
     await expect(card.getByText('認証情報設定済み')).toBeVisible()
 
     // 後始末: 作成したインテグレーションを切断
+    await disconnectIntegration(page, card)
+  })
+
+  test('パースできない private_key を含むサービスアカウントキーはエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('GCP-E2E-Invalid')
+
+    await page.goto('/integrations')
+    await openGCPConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
+    await dialog
+      .getByPlaceholder('{"type":"service_account"', { exact: false })
+      .fill(buildServiceAccountKeyJson('not-a-parseable-key'))
+    await dialog.getByPlaceholder('123456789', { exact: true }).fill('761723565559')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    await expect(dialog.getByText('private_key', { exact: false })).toBeVisible()
+
+    // 壊れた鍵で作成されていないことをサーバーから取得し直した一覧で確認する
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(
+      page.getByTestId('integration-card').filter({ hasText: displayName }),
+    ).toHaveCount(0)
+  })
+
+  test('改行が壊れたサービスアカウントキーは修復されて保存される', async ({ page }) => {
+    const displayName = uniqueName('GCP-E2E-Mangled')
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const pkcs8 = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
+    // JSON からコピーしたときに literal な \n のまま貼られたケース
+    const mangled = buildServiceAccountKeyJson(pkcs8).replace(/\\n/g, '\\\\n')
+
+    await page.goto('/integrations')
+    await openGCPConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
+    await dialog.getByPlaceholder('{"type":"service_account"', { exact: false }).fill(mangled)
+    await dialog.getByPlaceholder('123456789', { exact: true }).fill('761723565559')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await expect(card.getByText('認証情報設定済み')).toBeVisible()
+
     await disconnectIntegration(page, card)
   })
 
@@ -243,4 +301,15 @@ async function disconnectIntegration(page: Page, card: Locator) {
   await expect(deleteDialog.getByText('インテグレーションの切断')).toBeVisible()
   await deleteDialog.getByRole('button', { name: '切断する' }).click()
   await expect(card).toBeHidden()
+}
+
+async function openGCPConnectDialog(page: Page) {
+  await page
+    .getByTestId('available-integration')
+    .filter({ hasText: 'サービスアカウントキー / IAM をスキャン' })
+    .getByRole('button', { name: '接続する' })
+    .click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Google Cloud を接続')).toBeVisible()
 }

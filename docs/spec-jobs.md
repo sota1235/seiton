@@ -112,7 +112,12 @@ pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --project 
 3. サービスアカウントの所属プロジェクトで Cloud Resource Manager API が無効
 4. スキャン対象プロジェクトで IAM / Secret Manager / API Keys API が無効
 
-いずれの場合も `jobs/scanner/src/gcp-fetch.ts` の各 fetch 関数がエラーを握りつぶして空配列を返すため、
+保存された `private_key` が壊れている場合（literal な `\n` のまま貼られた等）は、全ての API 呼び出しが
+`error:1E08010C:DECODER routines::unsupported` で失敗する。これは
+`createGCPClients`（`jobs/scanner/src/gcp.ts`）と接続時のバリデーション
+（`normalizeServiceAccountKeyJson`）で弾き、スキャンを失敗させるようにしてある。
+
+上記 1〜4 の場合は `jobs/scanner/src/gcp-fetch.ts` の各 fetch 関数がエラーを握りつぶして空配列を返すため、
 `scan_logs` には `success` / 0 件として記録される。原因は Cloud Run のログ（スキャンは web から
 インラインで実行されるため `seiton-web-staging` 側）に出力される `[scanner]` 行で確認できる。
 

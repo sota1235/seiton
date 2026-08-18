@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => {
@@ -262,6 +263,13 @@ describe('scanGCPIntegration', () => {
     displayName: 'Test Google Cloud',
   }
 
+  // createGCPClients が private_key をパースするため、テストでも実際に鍵を生成する
+  const { privateKey: testPrivateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  })
+
   const mockGCPConfig = {
     organizationId: null as string | null,
     projectId: 'test-project' as string | null,
@@ -269,7 +277,7 @@ describe('scanGCPIntegration', () => {
       type: 'service_account',
       project_id: 'test-project',
       private_key_id: 'key-id',
-      private_key: 'fake-key',
+      private_key: testPrivateKey,
       client_email: 'sa@test-project.iam.gserviceaccount.com',
       client_id: '123',
     }),
@@ -400,6 +408,27 @@ describe('scanGCPIntegration', () => {
 
     await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
       'not a Google Cloud integration',
+    )
+  })
+
+  it('private_key が壊れている場合はスキャンを失敗させる（0 件成功にしない）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.readGCPCredentialMock.mockResolvedValueOnce({
+      type: 'gcp',
+      serviceAccountKeyJson: JSON.stringify({
+        type: 'service_account',
+        project_id: 'test-project',
+        private_key_id: 'key-id',
+        // literal な \n が実改行に戻らないまま保存された等で壊れた鍵
+        private_key: 'broken',
+        client_email: 'sa@test-project.iam.gserviceaccount.com',
+      }),
+      organizationId: null,
+      projectId: 'test-project',
+    })
+
+    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
+      'サービスアカウントキーを読み込めません',
     )
   })
 

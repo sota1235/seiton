@@ -14,7 +14,8 @@ import {
   extractPublicIntegrationConfig,
 } from '@seiton/credentials-db'
 import { hasCredential } from '@seiton/credentials-db/reader'
-import { isValidServiceAccountKeyJson } from '@seiton/shared'
+import { normalizeServiceAccountKeyJson } from '@seiton/shared/gcp-service-account-key'
+import { serviceAccountKeyErrorMessage } from '@/lib/gcp-credential-error'
 import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
@@ -83,14 +84,14 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     )
   }
 
-  if (bodyParsed.data.type === 'gcp' && !isValidServiceAccountKeyJson(bodyParsed.data.serviceAccountKeyJson)) {
-    return NextResponse.json(
-      { error: 'サービスアカウントキー JSON が不正です。有効な JSON で client_email と private_key が含まれている必要があります。' },
-      { status: 400 },
-    )
-  }
-
   let payload = bodyParsed.data
+  if (payload.type === 'gcp') {
+    const normalized = normalizeServiceAccountKeyJson(payload.serviceAccountKeyJson)
+    if (!normalized.ok) {
+      return NextResponse.json({ error: serviceAccountKeyErrorMessage(normalized.error) }, { status: 400 })
+    }
+    payload = { ...payload, serviceAccountKeyJson: normalized.json }
+  }
   if (payload.type === 'github') {
     const normalizedKey = normalizeGitHubAppPrivateKey(payload.privateKey)
     if (!normalizedKey) {

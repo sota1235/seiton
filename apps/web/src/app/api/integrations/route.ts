@@ -4,7 +4,8 @@ import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
 import { db, integrations, autoActivateForIntegration } from '@seiton/db'
 import { storeCredential, extractPublicIntegrationConfig } from '@seiton/credentials-db'
-import { isValidServiceAccountKeyJson } from '@seiton/shared'
+import { normalizeServiceAccountKeyJson } from '@seiton/shared/gcp-service-account-key'
+import { serviceAccountKeyErrorMessage } from '@/lib/gcp-credential-error'
 import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
@@ -52,11 +53,12 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
     )
   }
 
-  if (credential?.type === 'gcp' && !isValidServiceAccountKeyJson(credential.serviceAccountKeyJson)) {
-    return NextResponse.json(
-      { error: 'サービスアカウントキー JSON が不正です。有効な JSON で client_email と private_key が含まれている必要があります。' },
-      { status: 400 },
-    )
+  if (credential?.type === 'gcp') {
+    const normalized = normalizeServiceAccountKeyJson(credential.serviceAccountKeyJson)
+    if (!normalized.ok) {
+      return NextResponse.json({ error: serviceAccountKeyErrorMessage(normalized.error) }, { status: 400 })
+    }
+    credential = { ...credential, serviceAccountKeyJson: normalized.json }
   }
 
   if (credential?.type === 'github') {
