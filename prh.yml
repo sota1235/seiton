@@ -33,6 +33,24 @@ rules:
       - secret manager
       - Secret manager
       - シークレットマネージャー
+  # ARN（arn:aws:iam::...）の小文字 aws を壊さないよう、誤記のパターンだけを列挙する
+  - expected: AWS
+    patterns:
+      - Aws
+      - アマゾンウェブサービス
+  # AWS は複数形の Secrets Manager。単数形の Secret Manager（Google Cloud）と別サービス
+  - expected: Secrets Manager
+    patterns:
+      - Secrets manager
+      - secrets manager
+  - expected: アクセスキー
+    patterns:
+      - アクセス キー
+      - Access Key
+  - expected: IAM ロール
+    patterns:
+      - IAMロール
+      - IAM Role
   - expected: Cloud Run
     patterns:
       - cloud run

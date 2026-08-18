@@ -140,7 +140,8 @@ Astro Starlight / VitePress 等で静的サイトを生成し、GitHub Pages や
 |---|---|
 | `integrations/github` | GitHub App の作成手順・必要な権限・Private Key の取得・Installation ID の確認方法 |
 | `integrations/google-cloud` | サービスアカウント作成・必要な IAM ロール・キー JSON の取得・組織 ID / プロジェクト ID の使い分け |
-| `integrations/disconnect` | 切断時にプロバイダ側で行うキー失効手順（GitHub / GCP） |
+| `integrations/aws` | 読み取り専用 IAM ポリシー / ロールの作成・信頼ポリシー・ロール ARN とリージョンの指定・スキャン範囲 |
+| `integrations/disconnect` | 切断時にプロバイダ側で行うキー失効手順（GitHub / Google Cloud / AWS） |
 | `settings/services` | サービス・キー種別・ロケーション種別の概念とプリセット / カスタムの違い |
 | `inventory/manual-registration` | Credential / Location の手動登録手順（configUrl に貼る URL の説明を含む） |
 

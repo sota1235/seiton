@@ -147,10 +147,12 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 |---|---|
 | `integrations/components/credential-forms.tsx`（GitHub フォーム） | `integrations/github.md` |
 | `integrations/components/credential-forms.tsx`（GCP フォーム） | `integrations/google-cloud.md` |
+| `integrations/components/credential-forms.tsx`（AWS フォーム） | `integrations/aws.md` |
 | `integrations/components/integration-card.tsx`（切断ダイアログ） | `integrations/disconnect.md` |
 | `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
 | `jobs/scanner/src/github*.ts`（スキャン対象・呼び出す API） | `integrations/github.md` |
 | `jobs/scanner/src/gcp*.ts`（スキャン対象・呼び出す API） | `integrations/google-cloud.md` |
+| `jobs/scanner/src/aws*.ts`（スキャン対象・必要な IAM 権限） | `integrations/aws.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
 

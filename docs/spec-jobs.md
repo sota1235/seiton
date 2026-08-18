@@ -47,13 +47,15 @@
 
 #### AWS
 
-| 対象 | 取得情報 |
-| --- | --- |
-| IAM Access Keys | ユーザー名、アクセスキー ID、作成日、最終使用日、ステータス |
-| Secrets Manager | Secret 名、作成日、最終更新日、タグ情報 |
+| 対象 | 取得情報 | 登録先 |
+| --- | --- | --- |
+| IAM Access Keys | ユーザー名、アクセスキー ID、作成日、ステータス | `identity_credentials`（キーの実態の所在は特定できないため Location は作らない） |
+| Secrets Manager | Secret 名、ARN、作成日、最終更新日、タグ情報 | `identity_locations` |
 
 - 使用 SDK: AWS SDK v3（`@aws-sdk/client-iam`, `@aws-sdk/client-secrets-manager`）
-- 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）
+- 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）。キーを預からないため接続設定
+  （`integrations.config` の `roleArn` / `region`、いずれも非秘密）だけで完結し、
+  スキャナ実行環境の ambient credential をソースに `roleArn` へ AssumeRole する
 
 ### 2.4 処理フロー
 
