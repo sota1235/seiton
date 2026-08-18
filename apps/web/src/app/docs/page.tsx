@@ -4,14 +4,14 @@ import { DOC_SECTIONS, listDocs, type DocMeta } from '@/lib/docs'
 /** その他: DOC_SECTIONS に未登録のディレクトリに置かれたドキュメントの受け皿 */
 const FALLBACK_SECTION_TITLE = 'その他'
 
+type DocSectionGroup = { title: string; docs: DocMeta[] }
+
 /**
  * ドキュメントを DOC_SECTIONS の順にグルーピングする。
  * どのセクションにも属さないものは「その他」へ回し、一覧から漏れないようにする
  * （新しいディレクトリを追加したときに、ページは生成されるのに一覧に出ない
  * という気づきにくい状態を避ける）。
  */
-type DocSectionGroup = { title: string; docs: DocMeta[] }
-
 function groupDocsBySection(docs: DocMeta[]): DocSectionGroup[] {
   // DOC_SECTIONS は as const のため title がリテラル型になる。
   // フォールバックの見出しを push できるよう string 型で受ける
