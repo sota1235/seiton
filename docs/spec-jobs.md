@@ -95,6 +95,10 @@ pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --project 
 
 | 項目 | 意味 |
 | --- | --- |
+| `private_key の検証` | キー JSON の `private_key` が PEM としてパースできるか |
+| `ローカル時刻` | Google のサーバー時刻とのずれ（大きいと JWT が拒否される） |
+| `アクセストークンの取得` | 鍵が Google に受け付けられるか。ここが失敗するなら権限・API ではなく鍵の問題 |
+| `サービスアカウント自身の参照` | サービスアカウントが存在し、無効化されていないか |
 | `organizations.get` | 組織 ID が正しく、参照権限（`roles/browser` 等）があるか |
 | `projects.list（組織直下のみ）` | **スキャナー本体と同じ呼び出し。** ここが 0 件ならスキャンは何も検出せず完了する |
 | `フォルダ再帰列挙` | フォルダを再帰的にたどった場合に見えるプロジェクト |
@@ -111,6 +115,11 @@ pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --project 
 2. プロジェクトがフォルダ配下にある（上記の既知の制約）
 3. サービスアカウントの所属プロジェクトで Cloud Resource Manager API が無効
 4. スキャン対象プロジェクトで IAM / Secret Manager / API Keys API が無効
+
+鍵は読めるがトークンが取得できない場合（`invalid_grant: Invalid JWT Signature.` や
+API 側の `UNAUTHENTICATED`）は、キーが Google 側から削除されている・サービスアカウントが
+無効化されている・キー JSON が破損して別の鍵になっている、のいずれか。診断スクリプトの
+「認証の診断」セクションで API 呼び出しの前に切り分けられる。
 
 保存された `private_key` が壊れている場合（literal な `\n` のまま貼られた等）は、全ての API 呼び出しが
 `error:1E08010C:DECODER routines::unsupported` で失敗する。これは

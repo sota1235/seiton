@@ -72,6 +72,18 @@ function hint(err: unknown): string | null {
   if (/DECODER routines|unsupported/i.test(message)) {
     return 'サービスアカウントキーの private_key をパースできていません。キー JSON をダウンロードし直してください'
   }
+  if (/Invalid JWT Signature/i.test(message)) {
+    return 'private_key が Google 側の公開鍵と一致していません。キーが削除済みか、JSON が別の鍵と混ざっています。キーを作り直してください'
+  }
+  if (/Token must be a short-lived token|JWT.*expired|iat|exp/i.test(message) && /invalid_grant/i.test(message)) {
+    return 'ローカルの時刻がずれている可能性があります（JWT の有効期間が不正）。時刻同期を確認してください'
+  }
+  if (/account not found|Invalid grant/i.test(message)) {
+    return 'サービスアカウント自体が削除されているか、キーが失効しています'
+  }
+  if (/UNAUTHENTICATED|invalid authentication credentials/i.test(message)) {
+    return 'トークンが Google に受け付けられていません。キーの失効・削除、サービスアカウントの無効化、時刻ずれのいずれかを確認してください'
+  }
   if (/SERVICE_DISABLED|has not been used in project|is disabled/i.test(message)) {
     return 'そのプロジェクトで対象の API が無効。API を有効化してください（メッセージ内の有効化 URL を参照）'
   }
@@ -235,6 +247,52 @@ async function main(): Promise<void> {
   const foldersClient = new FoldersClient({ credentials: normalizedCredentials })
   const organizationsClient = new OrganizationsClient({ credentials: normalizedCredentials })
 
+  console.log('\n=== 認証の診断 ===')
+
+  // ローカル時計が数分以上ずれていると JWT が拒否される
+  try {
+    const res = await fetch('https://oauth2.googleapis.com/token', { method: 'HEAD' })
+    const serverDate = res.headers.get('date')
+    if (serverDate) {
+      const skewSeconds = Math.round((Date.now() - new Date(serverDate).getTime()) / 1000)
+      if (Math.abs(skewSeconds) > 60) {
+        ng('ローカル時刻', new Error(`Google のサーバー時刻と ${skewSeconds} 秒ずれています`))
+      } else {
+        ok('ローカル時刻', `Google のサーバー時刻との差 ${skewSeconds} 秒`)
+      }
+    }
+  } catch {
+    // 時刻確認は補助情報のため、取得できなくても続行する
+  }
+
+  // API を叩く前にアクセストークンの取得だけを試す。
+  // ここで失敗する場合、権限や API の有効/無効ではなく鍵そのものの問題
+  let hasToken = false
+  try {
+    const token = await auth.getAccessToken()
+    if (!token) throw new Error('アクセストークンが空です')
+    hasToken = true
+    ok('アクセストークンの取得', `取得できました（先頭 ${token.slice(0, 6)}…）`)
+  } catch (err) {
+    ng('アクセストークンの取得', err)
+    console.log('     → 鍵は読めているが Google が受け付けていない状態です。以下を確認してください:')
+    console.log(`     → 1. キー ID ${credentials.private_key_id ?? '(不明)'} が該当サービスアカウントに存在するか（削除されていないか）`)
+    console.log('     → 2. サービスアカウントが無効化（disable）されていないか')
+    console.log('     → 3. 組織ポリシーでサービスアカウントキーの利用が禁止されていないか')
+  }
+
+  // サービスアカウント自身を取得できるかで、トークンが実際に通るかを確認する
+  if (hasToken && credentials.project_id && credentials.client_email) {
+    try {
+      const res = await iam.projects.serviceAccounts.get({
+        name: `projects/${credentials.project_id}/serviceAccounts/${credentials.client_email}`,
+      })
+      ok('サービスアカウント自身の参照', `disabled=${String(res.data.disabled ?? false)}`)
+    } catch (err) {
+      ng('サービスアカウント自身の参照', err)
+    }
+  }
+
   let targetProjects: string[] = []
 
   if (args.org) {
@@ -296,6 +354,13 @@ async function main(): Promise<void> {
 
   if (args.project) {
     targetProjects = [args.project]
+  }
+
+  if (targetProjects.length === 0 && credentials.project_id) {
+    console.log(
+      `\nプロジェクトを列挙できなかったため、キーの所属プロジェクト（${credentials.project_id}）で診断を続けます`,
+    )
+    targetProjects = [credentials.project_id]
   }
 
   if (targetProjects.length === 0) {
