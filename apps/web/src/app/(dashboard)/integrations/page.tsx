@@ -21,6 +21,11 @@ export type GCPIntegrationInfo = {
   serviceAccountUniqueId: string | null
 }
 
+export type AWSIntegrationInfo = {
+  roleArn: string | null
+  region: string | null
+}
+
 function extractGitHubInfoFromConfig(config: Record<string, unknown>): GitHubIntegrationInfo | null {
   const appId = typeof config['appId'] === 'string' ? config['appId'] : (typeof config['appId'] === 'number' ? String(config['appId']) : null)
   const installationId = typeof config['installationId'] === 'string' ? config['installationId'] : (typeof config['installationId'] === 'number' ? String(config['installationId']) : null)
@@ -28,6 +33,15 @@ function extractGitHubInfoFromConfig(config: Record<string, unknown>): GitHubInt
   if (!appId && !installationId) return null
 
   return { appId, installationId }
+}
+
+function extractAWSInfoFromConfig(config: Record<string, unknown>): AWSIntegrationInfo | null {
+  const roleArn = typeof config['roleArn'] === 'string' ? config['roleArn'] : null
+  const region = typeof config['region'] === 'string' ? config['region'] : null
+
+  if (!roleArn && !region) return null
+
+  return { roleArn, region }
 }
 
 function extractGCPInfoFromConfig(config: Record<string, unknown>): GCPIntegrationInfo | null {
@@ -84,13 +98,16 @@ export default async function IntegrationsPage() {
 
       let gcpInfo: GCPIntegrationInfo | null = null
       let gitHubInfo: GitHubIntegrationInfo | null = null
+      let awsInfo: AWSIntegrationInfo | null = null
       if (item.type === 'gcp') {
         gcpInfo = extractGCPInfoFromConfig(config)
       } else if (item.type === 'github') {
         gitHubInfo = extractGitHubInfoFromConfig(config)
+      } else if (item.type === 'aws') {
+        awsInfo = extractAWSInfoFromConfig(config)
       }
 
-      return { item, hasDbCredential, gcpInfo, gitHubInfo }
+      return { item, hasDbCredential, gcpInfo, gitHubInfo, awsInfo }
     }),
   )
 
@@ -109,12 +126,13 @@ export default async function IntegrationsPage() {
         {items.length === 0 && (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
         )}
-        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo }) => (
+        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, awsInfo }) => (
           <IntegrationCard
             key={item.id}
             integration={item}
             gcpInfo={item.type === 'gcp' ? gcpInfo : null}
             gitHubInfo={item.type === 'github' ? gitHubInfo : null}
+            awsInfo={item.type === 'aws' ? awsInfo : null}
             hasCredential={hasDbCredential}
             managedCredentialId={managedCredentialByIntegration.get(item.id) ?? null}
           />

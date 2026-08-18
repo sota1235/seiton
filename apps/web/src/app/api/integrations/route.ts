@@ -9,6 +9,7 @@ import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import {
+  awsIntegrationConfigSchema,
   credentialSchema,
   integrationConfigSchema,
   integrationDisplayNameSchema,
@@ -40,8 +41,25 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { type, displayName, config } = parsed.data
+  const { type, displayName } = parsed.data
+  let config: Record<string, unknown> = { ...parsed.data.config }
   let credential = parsed.data.credential
+
+  // AWS はキーを預からず AssumeRole で連携するため、credential ではなく
+  // config のロール ARN / リージョン（非秘密）が接続に必須
+  if (type === 'aws') {
+    const awsParsed = awsIntegrationConfigSchema.safeParse({
+      roleArn: config['roleArn'],
+      region: config['region'],
+    })
+    if (!awsParsed.success) {
+      return NextResponse.json(
+        { error: 'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。' },
+        { status: 400 },
+      )
+    }
+    config = { ...config, ...awsParsed.data }
+  }
 
   // 別種の credential を保存すると、読み出し側が type 不一致で null を返し
   // 「認証情報設定済みなのにスキャンできない」状態になるため弾く

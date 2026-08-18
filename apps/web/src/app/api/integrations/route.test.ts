@@ -115,6 +115,54 @@ describe('POST /api/integrations', () => {
     expect(mocks.insert).not.toHaveBeenCalled()
   })
 
+  it('AWS はロール ARN とリージョンを config に指定して作成できる', async () => {
+    const values = vi.fn(() => ({ returning }))
+    mocks.insert.mockReturnValue({ values })
+
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'aws',
+          displayName: 'AWS (prod)',
+          config: {
+            roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
+            region: 'ap-northeast-1',
+          },
+        }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(201)
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'aws',
+        config: {
+          roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
+          region: 'ap-northeast-1',
+        },
+      }),
+    )
+  })
+
+  it.each([
+    ['config が空', {}],
+    ['roleArn の形式が不正', { roleArn: 'not-an-arn', region: 'ap-northeast-1' }],
+    ['region の形式が不正', { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'Tokyo' }],
+  ])('AWS の接続設定が不正な場合（%s）は 400 を返す', async (_label, config) => {
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify({ type: 'aws', displayName: 'AWS', config }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(400)
+    expect(mocks.insert).not.toHaveBeenCalled()
+  })
+
   it('member はインテグレーションを作成できない（403）', async () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)

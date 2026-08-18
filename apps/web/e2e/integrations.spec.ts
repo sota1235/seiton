@@ -176,6 +176,68 @@ test.describe('インテグレーション', () => {
     ).toBeVisible()
   })
 
+  test('AWS インテグレーションをロール ARN で接続・切断できる', async ({ page }) => {
+    const displayName = uniqueName('AWS-E2E')
+
+    await page.goto('/integrations')
+    await page
+      .getByTestId('available-integration')
+      .filter({ hasText: 'Secrets Manager / IAM Access Key をスキャン' })
+      .getByRole('button', { name: '接続する' })
+      .click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('AWS を接続')).toBeVisible()
+    await dialog.getByPlaceholder('AWS', { exact: true }).fill(displayName)
+    await dialog
+      .getByPlaceholder('arn:aws:iam::123456789012:role/seiton-scanner')
+      .fill('arn:aws:iam::123456789012:role/seiton-e2e-scanner')
+    await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill('ap-northeast-1')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    // キーを預からないため、認証情報の状態ではなくロール連携である旨と接続設定が表示される
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await expect(card.getByText('IAM ロール連携（認証キーの預かりなし）')).toBeVisible()
+    await expect(card.getByText('Role ARN:')).toContainText(
+      'arn:aws:iam::123456789012:role/seiton-e2e-scanner',
+    )
+    await expect(card.getByText('Region:')).toContainText('ap-northeast-1')
+    // 認証情報の設定ボタンは表示されない
+    await expect(card.getByRole('button', { name: '認証情報を設定' })).toBeHidden()
+
+    await disconnectIntegration(page, card)
+  })
+
+  test('不正なロール ARN では AWS インテグレーションを作成できない', async ({ page }) => {
+    const displayName = uniqueName('AWS-E2E-Invalid')
+
+    await page.goto('/integrations')
+    await page
+      .getByTestId('available-integration')
+      .filter({ hasText: 'Secrets Manager / IAM Access Key をスキャン' })
+      .getByRole('button', { name: '接続する' })
+      .click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('AWS を接続')).toBeVisible()
+    await dialog.getByPlaceholder('AWS', { exact: true }).fill(displayName)
+    await dialog
+      .getByPlaceholder('arn:aws:iam::123456789012:role/seiton-scanner')
+      .fill('not-a-role-arn')
+    await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill('ap-northeast-1')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    // ダイアログ内にエラーが表示される（= API が 400 を返した）
+    await expect(dialog.getByText('AWS の接続設定が不正です', { exact: false })).toBeVisible()
+
+    // 再読み込みしてもインテグレーションが作られていないことを確認する
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(
+      page.getByTestId('integration-card').filter({ hasText: displayName }),
+    ).toHaveCount(0)
+  })
+
   test('設定済みの認証情報を上書きできる（既存の値は表示されない）', async ({ page }) => {
     const displayName = uniqueName('GitHub-CredUpdate')
 
