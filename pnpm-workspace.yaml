@@ -3,6 +3,14 @@ packages:
   - 'packages/*'
   - 'jobs/*'
 
+# ビルドスクリプトの実行許可（package.json の pnpm.onlyBuiltDependencies と同じ意図で
+# esbuild のみ許可する。他はビルドスクリプトなしでも動作する）
+allowBuilds:
+  esbuild: true
+  protobufjs: false
+  sharp: false
+  unrs-resolver: false
+
 # undici-types@6.21.0 は @types/node の依存先。provenance欠落はundiciメンテナー自身が認めた
 # CI公開ツールの一時的な不具合が原因（悪意あるものではない、6.23.0で修正済み・Issueもクローズ済み）
 # https://github.com/nodejs/undici/issues/4666
