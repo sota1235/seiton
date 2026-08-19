@@ -176,6 +176,22 @@ async function fetchProjectsUnderParent(
 // 無限再帰しないよう探索の深さに上限を設ける（GCPのフォルダは最大10階層）
 const MAX_FOLDER_DEPTH = 10
 
+/** 指定した親の直下の ACTIVE なフォルダ名を列挙する */
+async function fetchFoldersUnderParent(client: FoldersClient, parent: string): Promise<string[]> {
+  const results: string[] = []
+  for await (const folder of client.listFoldersAsync({ parent })) {
+    // 削除中のフォルダ配下は listProjectsAsync が返すプロジェクトも削除予定のため辿らない
+    if (folder.state !== 'ACTIVE') {
+      continue
+    }
+    if (!folder.name) {
+      continue
+    }
+    results.push(folder.name)
+  }
+  return results
+}
+
 /**
  * 組織直下とフォルダ配下を再帰的にたどり、ACTIVE な全プロジェクトを列挙する。
  *
@@ -183,45 +199,39 @@ const MAX_FOLDER_DEPTH = 10
  * しか返さないため、フォルダ配下のプロジェクトは folders.list で親を再帰的に
  * たどって収集する必要がある（組織直下のみの列挙だと、フォルダで整理された
  * プロジェクトがスキャン対象から黙って漏れる）。
+ *
+ * NOTE: 他の fetch 関数と異なり、エラー時は握りつぶさず throw してスキャン全体を
+ * 失敗させる。ここでの失敗を「プロジェクト 0 件」として扱うと、後段の soft-delete が
+ * 既存の identity_locations を全件削除してしまい、権限不足や一時エラーが
+ * 「スキャン成功・0 件 + データ消失」として現れるため。
  */
 export async function fetchOrganizationProjects(
   client: ProjectsClient,
   foldersClient: FoldersClient,
   organizationId: string,
 ): Promise<Array<{ projectId: string; displayName: string | null }>> {
-  try {
-    const results: Array<{ projectId: string; displayName: string | null }> = []
-    // parent 名 → 深さ。幅優先でたどる
-    const queue: Array<{ parent: string; depth: number }> = [
-      { parent: `organizations/${organizationId}`, depth: 0 },
-    ]
+  const results: Array<{ projectId: string; displayName: string | null }> = []
+  // parent 名 → 深さ。幅優先でたどる
+  const queue: Array<{ parent: string; depth: number }> = [
+    { parent: `organizations/${organizationId}`, depth: 0 },
+  ]
 
-    while (queue.length > 0) {
-      const { parent, depth } = queue.shift() as { parent: string; depth: number }
+  while (queue.length > 0) {
+    const { parent, depth } = queue.shift() as { parent: string; depth: number }
 
-      results.push(...(await fetchProjectsUnderParent(client, parent)))
+    // 同一親に対するプロジェクト列挙とフォルダ列挙は独立なので並行に取得する
+    const [projects, folders] = await Promise.all([
+      fetchProjectsUnderParent(client, parent),
+      depth >= MAX_FOLDER_DEPTH ? Promise.resolve([]) : fetchFoldersUnderParent(foldersClient, parent),
+    ])
 
-      if (depth >= MAX_FOLDER_DEPTH) {
-        continue
-      }
-
-      for await (const folder of foldersClient.listFoldersAsync({ parent })) {
-        // 削除中のフォルダ配下は listProjectsAsync が返すプロジェクトも削除予定のため辿らない
-        if (folder.state !== 'ACTIVE') {
-          continue
-        }
-        if (!folder.name) {
-          continue
-        }
-        queue.push({ parent: folder.name, depth: depth + 1 })
-      }
+    results.push(...projects)
+    for (const folder of folders) {
+      queue.push({ parent: folder, depth: depth + 1 })
     }
-
-    return results
-  } catch (err) {
-    logScannerError(`fetching projects for organization ${organizationId}`, err)
-    return []
   }
+
+  return results
 }
 
 export async function fetchAPIKeys(

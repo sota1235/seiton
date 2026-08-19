@@ -326,7 +326,7 @@ describe('fetchOrganizationProjects', () => {
     expect(result[0]?.projectId).toBe('valid-project')
   })
 
-  it('API エラー時は空配列を返す', async () => {
+  it('プロジェクト一覧の取得エラー時は throw する（0 件成功として扱わない）', async () => {
     const client = {
       listProjectsAsync: vi.fn().mockReturnValue({
         [Symbol.asyncIterator]() {
@@ -339,8 +339,9 @@ describe('fetchOrganizationProjects', () => {
       }),
     } as unknown as ProjectsClient
 
-    const result = await fetchOrganizationProjects(client, makeMockFoldersClient(), 'org-123')
-    expect(result).toEqual([])
+    await expect(
+      fetchOrganizationProjects(client, makeMockFoldersClient(), 'org-123'),
+    ).rejects.toThrow('Permission denied')
   })
 
   it('listProjectsAsync に正しい parent を渡す', async () => {
@@ -387,7 +388,7 @@ describe('fetchOrganizationProjects', () => {
     expect(result.map((p) => p.projectId)).toEqual(['root-project'])
   })
 
-  it('フォルダ一覧の取得エラー時は空配列を返す', async () => {
+  it('フォルダ一覧の取得エラー時は throw する（収集済みプロジェクトを 0 件成功として扱わない）', async () => {
     const projectsClient = makeMockProjectsClientByParent({
       'organizations/org-123': [{ projectId: 'root-project', displayName: null, state: 'ACTIVE' }],
     })
@@ -396,16 +397,16 @@ describe('fetchOrganizationProjects', () => {
         [Symbol.asyncIterator]() {
           return {
             next() {
-              return Promise.reject(new Error('Permission denied'))
+              return Promise.reject(new Error('folders permission denied'))
             },
           }
         },
       }),
     } as unknown as FoldersClient
 
-    const result = await fetchOrganizationProjects(projectsClient, foldersClient, 'org-123')
-
-    expect(result).toEqual([])
+    await expect(fetchOrganizationProjects(projectsClient, foldersClient, 'org-123')).rejects.toThrow(
+      'folders permission denied',
+    )
   })
 })
 

@@ -111,10 +111,15 @@ Cloud Resource Manager v3 の `projects.list` は**指定した親の直下の�
 （深さ上限は GCP のフォルダ最大階層に合わせて 10）。フォルダの列挙には組織レベルの
 `roles/browser` が必要（プロジェクト個別付与では継承されない）。
 
+**プロジェクト列挙の失敗はスキャン全体の失敗として扱う**（他の fetch と異なりエラーを
+握りつぶさない）。列挙失敗を「0 件」として続行すると、後段の soft-delete が既存の
+`identity_locations` を全件削除してしまうため。列挙が成功して本当に 0 件の場合のみ
+soft-delete まで進む。
+
 **0 件になりやすい原因**:
 
-1. サービスアカウントに組織レベルの `roles/browser` がない（`projects.list` / `folders.list` が PERMISSION_DENIED → 空配列）
-2. サービスアカウントの所属プロジェクトで Cloud Resource Manager API が無効
+1. サービスアカウントに組織レベルの `roles/browser` がない（`projects.list` / `folders.list` が PERMISSION_DENIED → スキャン失敗として記録）
+2. サービスアカウントの所属プロジェクトで Cloud Resource Manager API が無効（同上）
 3. スキャン対象プロジェクトで IAM / Secret Manager / API Keys API が無効
 
 鍵が Google 側に存在するかは、認証なしで公開されている証明書一覧と突き合わせて判定できる。
@@ -135,8 +140,9 @@ API 側の `UNAUTHENTICATED`）は、キーが Google 側から削除されて�
 `createGCPClients`（`jobs/scanner/src/gcp.ts`）と接続時のバリデーション
 （`normalizeServiceAccountKeyJson`）で弾き、スキャンを失敗させるようにしてある。
 
-上記 1〜4 の場合は `jobs/scanner/src/gcp-fetch.ts` の各 fetch 関数がエラーを握りつぶして空配列を返すため、
-`scan_logs` には `success` / 0 件として記録される。原因は Cloud Run のログ（スキャンは web から
+1〜2 はスキャン失敗として `scan_logs` に記録される。3 は `jobs/scanner/src/gcp-fetch.ts` の
+プロジェクト単位の fetch 関数がエラーを握りつぶして空配列を返すため、
+`scan_logs` には `success` として記録され、該当プロジェクトの分だけ件数が欠落する。原因は Cloud Run のログ（スキャンは web から
 インラインで実行されるため `seiton-web-staging` 側）に出力される `[scanner]` 行で確認できる。
 
 ```bash

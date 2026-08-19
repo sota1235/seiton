@@ -640,6 +640,30 @@ describe('scanGCPIntegration', () => {
     expect(result.created).toBe(2)
   })
 
+  it('組織のプロジェクト列挙に失敗した場合はスキャンを失敗させる（既存 location を soft-delete しない）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.readGCPCredentialMock.mockResolvedValueOnce({
+      type: 'gcp',
+      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
+      organizationId: 'org-999',
+      projectId: null,
+    })
+    mocks.listProjectsAsyncMock.mockReturnValue({
+      [Symbol.asyncIterator]() {
+        return {
+          next() {
+            return Promise.reject(new Error('Permission denied'))
+          },
+        }
+      },
+    })
+
+    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow('Permission denied')
+
+    // soft-delete（tx.update）まで到達していないこと
+    expect(mocks.txUpdateMock).not.toHaveBeenCalled()
+  })
+
   it('Organization ID と Project ID 両方設定時に Organization 優先', async () => {
     mocks.readGCPCredentialMock.mockResolvedValue({
       type: 'gcp',

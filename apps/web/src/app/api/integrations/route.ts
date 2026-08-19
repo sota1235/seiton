@@ -4,9 +4,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
 import { db, integrations, autoActivateForIntegration } from '@seiton/db'
 import { storeCredential, extractPublicIntegrationConfig } from '@seiton/credentials-db'
-import { normalizeServiceAccountKeyJson } from '@seiton/shared/gcp-service-account-key'
-import { serviceAccountKeyErrorMessage } from '@/lib/gcp-credential-error'
-import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
+import { normalizeCredentialInput } from '@/lib/credential-normalization'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import {
@@ -53,23 +51,12 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
     )
   }
 
-  if (credential?.type === 'gcp') {
-    const normalized = normalizeServiceAccountKeyJson(credential.serviceAccountKeyJson)
+  if (credential) {
+    const normalized = normalizeCredentialInput(credential)
     if (!normalized.ok) {
-      return NextResponse.json({ error: serviceAccountKeyErrorMessage(normalized.error) }, { status: 400 })
+      return NextResponse.json({ error: normalized.error }, { status: 400 })
     }
-    credential = { ...credential, serviceAccountKeyJson: normalized.json }
-  }
-
-  if (credential?.type === 'github') {
-    const normalizedKey = normalizeGitHubAppPrivateKey(credential.privateKey)
-    if (!normalizedKey) {
-      return NextResponse.json(
-        { error: 'GitHub App の秘密鍵をパースできませんでした。GitHub App からダウンロードした .pem ファイルの内容をそのまま貼り付けてください。' },
-        { status: 400 },
-      )
-    }
-    credential = { ...credential, privateKey: normalizedKey }
+    credential = normalized.credential
   }
 
   // credential から非秘密情報を抽出して config にマージ

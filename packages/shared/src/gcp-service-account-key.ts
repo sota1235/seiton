@@ -21,7 +21,15 @@ export type ServiceAccountKeyError =
   | `private_key_${PrivateKeyPemError}`
 
 export type ServiceAccountKeyResult =
-  | { ok: true; json: string; clientEmail: string; privateKeyId: string | null }
+  | {
+      ok: true
+      /** 正規化済みキーの JSON 文字列（保存用） */
+      json: string
+      /** 正規化済みキーのオブジェクト（SDK にそのまま渡す用。json を再パースしないこと） */
+      credentials: Record<string, unknown>
+      clientEmail: string
+      privateKeyId: string | null
+    }
   | { ok: false; error: ServiceAccountKeyError }
 
 /** UI・ログに出す日本語メッセージ。値そのものは含めない */
@@ -82,10 +90,12 @@ export function normalizeServiceAccountKeyJson(json: string): ServiceAccountKeyR
   }
 
   const privateKeyId = parsed['private_key_id']
+  const credentials = { ...parsed, private_key: result.pem }
 
   return {
     ok: true,
-    json: JSON.stringify({ ...parsed, private_key: result.pem }),
+    json: JSON.stringify(credentials),
+    credentials,
     clientEmail,
     privateKeyId: typeof privateKeyId === 'string' && privateKeyId ? privateKeyId : null,
   }

@@ -30,72 +30,14 @@ import {
   SERVICE_ACCOUNT_KEY_ERROR_MESSAGES,
   normalizeServiceAccountKeyJson,
 } from '@seiton/shared/gcp-service-account-key'
-
-type Args = { key: string; org: string | null; project: string | null; maxProjects: number }
-
-function parseArgs(argv: string[]): Args {
-  const args: Args = { key: '', org: null, project: null, maxProjects: 10 }
-  for (let i = 0; i < argv.length; i++) {
-    const value = argv[i + 1]
-    switch (argv[i]) {
-      case '--key':
-        args.key = value ?? ''
-        i++
-        break
-      case '--org':
-        args.org = value ?? null
-        i++
-        break
-      case '--project':
-        args.project = value ?? null
-        i++
-        break
-      case '--max-projects':
-        args.maxProjects = Number(value ?? '10')
-        i++
-        break
-    }
-  }
-  return args
-}
-
-function describeError(err: unknown): string {
-  if (typeof err !== 'object' || err === null) return String(err)
-  const message = err instanceof Error ? err.message : String(err)
-  const code = 'code' in err ? String((err as { code: unknown }).code) : null
-  const status = 'status' in err ? String((err as { status: unknown }).status) : null
-  const parts = [code ? `code=${code}` : null, status ? `status=${status}` : null].filter(Boolean)
-  return parts.length > 0 ? `[${parts.join(' ')}] ${message}` : message
-}
-
-function hint(err: unknown): string | null {
-  const message = err instanceof Error ? err.message : String(err)
-  if (/DECODER routines|unsupported/i.test(message)) {
-    return 'サービスアカウントキーの private_key をパースできていません。キー JSON をダウンロードし直してください'
-  }
-  if (/Invalid JWT Signature/i.test(message)) {
-    return 'private_key が Google 側の公開鍵と一致していません。キーが削除済みか、JSON が別の鍵と混ざっています。キーを作り直してください'
-  }
-  if (/Token must be a short-lived token|JWT.*expired|iat|exp/i.test(message) && /invalid_grant/i.test(message)) {
-    return 'ローカルの時刻がずれている可能性があります（JWT の有効期間が不正）。時刻同期を確認してください'
-  }
-  if (/account not found|Invalid grant/i.test(message)) {
-    return 'サービスアカウント自体が削除されているか、キーが失効しています'
-  }
-  if (/UNAUTHENTICATED|invalid authentication credentials/i.test(message)) {
-    return 'トークンが Google に受け付けられていません。キーの失効・削除、サービスアカウントの無効化、時刻ずれのいずれかを確認してください'
-  }
-  if (/SERVICE_DISABLED|has not been used in project|is disabled/i.test(message)) {
-    return 'そのプロジェクトで対象の API が無効。API を有効化してください（メッセージ内の有効化 URL を参照）'
-  }
-  if (/PERMISSION_DENIED|permission|403/i.test(message)) {
-    return 'サービスアカウントに必要なロールが付与されていない可能性があります'
-  }
-  if (/NOT_FOUND|404/i.test(message)) {
-    return 'リソース ID（組織 ID / プロジェクト ID）が誤っているか、参照権限がありません'
-  }
-  return null
-}
+import {
+  fetchAPIKeys,
+  fetchOrganizationProjects,
+  fetchSecretManagerSecrets,
+  fetchServiceAccountKeys,
+  fetchServiceAccounts,
+} from './gcp-fetch'
+import { describeError, hint, judgeKeyMatch, parseDiagnoseArgs } from './diagnose-gcp-helpers'
 
 const ok = (label: string, detail: string) => console.log(`  ✅ ${label}: ${detail}`)
 const ng = (label: string, err: unknown) => {
@@ -104,88 +46,31 @@ const ng = (label: string, err: unknown) => {
   if (h) console.log(`     → ${h}`)
 }
 
-/** 組織直下 + 全フォルダを再帰的にたどってプロジェクトを列挙する */
-async function listProjectsRecursively(
-  projectsClient: ProjectsClient,
-  foldersClient: FoldersClient,
-  parent: string,
-  depth = 0,
-): Promise<{ projects: Array<{ projectId: string; state: string; parent: string }>; folders: number }> {
-  const projects: Array<{ projectId: string; state: string; parent: string }> = []
-  let folders = 0
-
-  for await (const project of projectsClient.listProjectsAsync({ parent })) {
-    if (!project.projectId) continue
-    projects.push({ projectId: project.projectId, state: String(project.state), parent })
-  }
-
-  for await (const folder of foldersClient.listFoldersAsync({ parent })) {
-    if (!folder.name) continue
-    folders++
-    const child = await listProjectsRecursively(projectsClient, foldersClient, folder.name, depth + 1)
-    projects.push(...child.projects)
-    folders += child.folders
-  }
-
-  return { projects, folders }
-}
-
 async function diagnoseProject(
   projectId: string,
   clients: { iam: iam_v1.Iam; apiKeys: apikeys_v2.Apikeys; secretManager: SecretManagerServiceClient },
 ): Promise<void> {
   console.log(`\n── project: ${projectId}`)
 
-  // Secret Manager
-  try {
-    let count = 0
-    for await (const _secret of clients.secretManager.listSecretsAsync({ parent: `projects/${projectId}` })) {
-      count++
-    }
-    ok('Secret Manager secrets', `${count} 件`)
-  } catch (err) {
-    ng('Secret Manager secrets', err)
+  // スキャナー本体と同じ fetch 関数を使う（ページネーション込みで同一件数になる）。
+  // fetch 関数はエラーを logScannerError で表示して空配列を返すため、
+  // ここでは件数の報告のみ行い、エラー詳細は fetch 側のログに任せる
+
+  const secrets = await fetchSecretManagerSecrets(clients.secretManager, projectId)
+  ok('Secret Manager secrets', `${secrets.length} 件`)
+
+  const serviceAccounts = await fetchServiceAccounts(clients.iam, projectId)
+  ok('Service accounts', `${serviceAccounts.length} 件`)
+
+  if (serviceAccounts.length > 0) {
+    const keyResults = await Promise.all(
+      serviceAccounts.map((sa) => fetchServiceAccountKeys(clients.iam, projectId, sa.email, sa.uniqueId)),
+    )
+    ok('SA keys (USER_MANAGED)', `${keyResults.flat().length} 件`)
   }
 
-  // Service accounts + keys
-  let serviceAccounts: Array<{ email: string }> = []
-  try {
-    const res = await clients.iam.projects.serviceAccounts.list({ name: `projects/${projectId}`, pageSize: 100 })
-    serviceAccounts = (res.data.accounts ?? []).flatMap((a) => (a.email ? [{ email: a.email }] : []))
-    ok('Service accounts', `${serviceAccounts.length} 件`)
-  } catch (err) {
-    ng('Service accounts', err)
-  }
-
-  let keyCount = 0
-  let keyError: unknown = null
-  for (const sa of serviceAccounts) {
-    try {
-      const res = await clients.iam.projects.serviceAccounts.keys.list({
-        name: `projects/${projectId}/serviceAccounts/${sa.email}`,
-        keyTypes: ['USER_MANAGED'],
-      })
-      keyCount += (res.data.keys ?? []).length
-    } catch (err) {
-      keyError = err
-    }
-  }
-  if (keyError) {
-    ng('SA keys (USER_MANAGED)', keyError)
-  } else if (serviceAccounts.length > 0) {
-    ok('SA keys (USER_MANAGED)', `${keyCount} 件`)
-  }
-
-  // API keys
-  try {
-    const res = await clients.apiKeys.projects.locations.keys.list({
-      parent: `projects/${projectId}/locations/global`,
-      pageSize: 100,
-    })
-    ok('API keys', `${(res.data.keys ?? []).length} 件`)
-  } catch (err) {
-    ng('API keys', err)
-  }
+  const apiKeys = await fetchAPIKeys(clients.apiKeys, projectId)
+  ok('API keys', `${apiKeys.length} 件`)
 }
 
 /**
@@ -233,28 +118,37 @@ async function diagnoseKeyAgainstGoogle(
     }
   })
 
-  if (matchedId && matchedId === privateKeyId) {
-    ok('Google 側の公開鍵との照合', `key id ${matchedId} と一致しました`)
-    return
-  }
+  const judged = judgeKeyMatch(matchedId, privateKeyId, publishedIds)
 
-  if (matchedId) {
-    ng(
-      'Google 側の公開鍵との照合',
-      new Error(`鍵は有効ですが private_key_id が一致しません（実際は ${matchedId}）`),
-    )
-    console.log('     → JSON の private_key と private_key_id が別の鍵のものになっています')
-    return
+  switch (judged.kind) {
+    case 'matched':
+      ok('Google 側の公開鍵との照合', `key id ${judged.keyId} と一致しました`)
+      return
+    case 'matched_without_key_id':
+      ok('Google 側の公開鍵との照合', `key id ${judged.keyId} と一致しました（JSON に private_key_id なし）`)
+      return
+    case 'key_id_mismatch':
+      ng(
+        'Google 側の公開鍵との照合',
+        new Error(`鍵は有効ですが private_key_id が一致しません（実際は ${judged.actualKeyId}）`),
+      )
+      console.log('     → JSON の private_key と private_key_id が別の鍵のものになっています')
+      return
+    case 'not_found':
+      ng('Google 側の公開鍵との照合', new Error('手元の鍵に対応する公開鍵が Google 側にありません'))
+      console.log(`     → JSON の private_key_id: ${privateKeyId ?? '(不明)'}`)
+      console.log(`     → Google 側に存在する key id: ${judged.publishedIds.join(', ') || '(なし)'}`)
+      console.log('     → このキーは削除済みか、JSON の中身が壊れています。キーを作り直してください')
   }
-
-  ng('Google 側の公開鍵との照合', new Error('手元の鍵に対応する公開鍵が Google 側にありません'))
-  console.log(`     → JSON の private_key_id: ${privateKeyId ?? '(不明)'}`)
-  console.log(`     → Google 側に存在する key id: ${publishedIds.join(', ') || '(なし)'}`)
-  console.log('     → このキーは削除済みか、JSON の中身が壊れています。キーを作り直してください')
 }
 
 async function main(): Promise<void> {
-  const args = parseArgs(process.argv.slice(2))
+  const parsedArgs = parseDiagnoseArgs(process.argv.slice(2))
+  if (!parsedArgs.ok) {
+    console.error(parsedArgs.error)
+    process.exit(1)
+  }
+  const args = parsedArgs.args
 
   if (!args.key) {
     console.error('--key <service account key json path> は必須です')
@@ -279,28 +173,32 @@ async function main(): Promise<void> {
     console.error('--key にはコマンドを実行したディレクトリからの相対パス、または絶対パスを指定してください')
     process.exit(1)
   }
-  const credentials = JSON.parse(raw) as { client_email?: string; project_id?: string; private_key_id?: string }
-
   console.log('=== 認証情報 ===')
   console.log(`  key file        : ${keyPath}`)
-  console.log(`  service account : ${credentials.client_email ?? '(不明)'}`)
-  console.log(`  key の所属 project: ${credentials.project_id ?? '(不明)'}`)
-  console.log(`  private_key_id  : ${credentials.private_key_id ?? '(不明)'}`)
 
   // 鍵そのものが壊れていると、以降の全ての呼び出しが
   // `error:1E08010C:DECODER routines::unsupported` になる。
-  // 権限や API の問題と区別できるよう、先に鍵単体を検証する
+  // 権限や API の問題と区別できるよう、JSON パースも含めて先に鍵単体を検証する
   const normalized = normalizeServiceAccountKeyJson(raw)
   if (!normalized.ok) {
-    ng('private_key の検証', new Error(SERVICE_ACCOUNT_KEY_ERROR_MESSAGES[normalized.error]))
+    ng('キーの検証', new Error(SERVICE_ACCOUNT_KEY_ERROR_MESSAGES[normalized.error]))
     console.log('     → seiton に登録済みのキーも同じものであれば、それがスキャン 0 件の原因です')
     console.log('     → Google Cloud からキー JSON をダウンロードし直し、内容をそのまま貼り直してください')
     process.exit(1)
   }
-  ok('private_key の検証', 'パースできました')
 
   // 正規化後の鍵で以降の診断を行う（literal な \n 等はここで修復済み）
-  const normalizedCredentials = JSON.parse(normalized.json) as Record<string, unknown>
+  const normalizedCredentials = normalized.credentials
+  const credentials = {
+    client_email: normalized.clientEmail,
+    project_id: typeof normalizedCredentials['project_id'] === 'string' ? normalizedCredentials['project_id'] : undefined,
+    private_key_id: normalized.privateKeyId ?? undefined,
+  }
+
+  console.log(`  service account : ${credentials.client_email}`)
+  console.log(`  key の所属 project: ${credentials.project_id ?? '(不明)'}`)
+  console.log(`  private_key_id  : ${credentials.private_key_id ?? '(不明)'}`)
+  ok('キーの検証', 'パースできました')
 
   const auth = new googleAuth.GoogleAuth({
     credentials: normalizedCredentials,
@@ -391,25 +289,17 @@ async function main(): Promise<void> {
       ng('projects.list（組織直下のみ）', err)
     }
 
-    // フォルダを再帰的にたどった場合
+    // スキャナー本体と同じ関数で列挙する（フォルダ再帰・ACTIVE フィルタ・深さ上限込み）
     try {
-      const { projects, folders } = await listProjectsRecursively(
-        projectsClient,
-        foldersClient,
-        `organizations/${args.org}`,
-      )
-      const active = projects.filter((p) => p.state === 'ACTIVE')
-      ok(
-        'フォルダ再帰列挙（スキャナー本体と同じ）',
-        `フォルダ ${folders} 件 / プロジェクト ${projects.length} 件（うち ACTIVE ${active.length} 件）`,
-      )
+      const projects = await fetchOrganizationProjects(projectsClient, foldersClient, args.org)
+      ok('フォルダ再帰列挙（スキャナー本体と同じ）', `ACTIVE プロジェクト ${projects.length} 件`)
       for (const p of projects) {
-        console.log(`     - ${p.projectId} (state=${p.state}, parent=${p.parent})`)
+        console.log(`     - ${p.projectId}${p.displayName ? ` (${p.displayName})` : ''}`)
       }
-      targetProjects = active.map((p) => p.projectId)
+      targetProjects = projects.map((p) => p.projectId)
     } catch (err) {
       ng('フォルダ再帰列挙（スキャナー本体と同じ）', err)
-      console.log('     → スキャナーはここで 0 件になり、何も検出せず完了します')
+      console.log('     → スキャナー本体はここで失敗し、スキャンはエラーとして記録されます')
     }
 
     // 権限ベースで見えるプロジェクト全件（組織スコープ外も含む）

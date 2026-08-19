@@ -14,9 +14,7 @@ import {
   extractPublicIntegrationConfig,
 } from '@seiton/credentials-db'
 import { hasCredential } from '@seiton/credentials-db/reader'
-import { normalizeServiceAccountKeyJson } from '@seiton/shared/gcp-service-account-key'
-import { serviceAccountKeyErrorMessage } from '@/lib/gcp-credential-error'
-import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
+import { normalizeCredentialInput } from '@/lib/credential-normalization'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
@@ -84,24 +82,11 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     )
   }
 
-  let payload = bodyParsed.data
-  if (payload.type === 'gcp') {
-    const normalized = normalizeServiceAccountKeyJson(payload.serviceAccountKeyJson)
-    if (!normalized.ok) {
-      return NextResponse.json({ error: serviceAccountKeyErrorMessage(normalized.error) }, { status: 400 })
-    }
-    payload = { ...payload, serviceAccountKeyJson: normalized.json }
+  const normalized = normalizeCredentialInput(bodyParsed.data)
+  if (!normalized.ok) {
+    return NextResponse.json({ error: normalized.error }, { status: 400 })
   }
-  if (payload.type === 'github') {
-    const normalizedKey = normalizeGitHubAppPrivateKey(payload.privateKey)
-    if (!normalizedKey) {
-      return NextResponse.json(
-        { error: 'GitHub App の秘密鍵をパースできませんでした。GitHub App からダウンロードした .pem ファイルの内容をそのまま貼り付けてください。' },
-        { status: 400 },
-      )
-    }
-    payload = { ...payload, privateKey: normalizedKey }
-  }
+  const payload = normalized.credential
 
   await storeCredential({
     integrationId: id,

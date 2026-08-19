@@ -73,7 +73,7 @@ export function createGCPClients(serviceAccountKeyJson: string): GCPClients {
     )
   }
 
-  const credentials = JSON.parse(normalized.json) as Record<string, unknown>
+  const credentials = normalized.credentials
 
   const secretManager = new SecretManagerServiceClient({ credentials })
 
