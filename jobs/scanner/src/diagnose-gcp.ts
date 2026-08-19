@@ -21,6 +21,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
+import { X509Certificate, createPublicKey } from 'node:crypto'
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import { ProjectsClient, FoldersClient, OrganizationsClient } from '@google-cloud/resource-manager'
 import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
@@ -187,6 +188,71 @@ async function diagnoseProject(
   }
 }
 
+/**
+ * 手元の秘密鍵が、Google がそのサービスアカウント用に公開している公開鍵と
+ * 一致するかを確認する（認証不要の公開エンドポイントを参照する）。
+ *
+ * 認証が通らない場合に「鍵が壊れている / 削除されている」のか
+ * 「権限や API の問題」なのかを、トークンを取らずに切り分けられる。
+ */
+async function diagnoseKeyAgainstGoogle(
+  clientEmail: string,
+  privateKeyId: string | null,
+  privateKeyPem: string,
+): Promise<void> {
+  const url = `https://www.googleapis.com/robot/v1/metadata/x509/${encodeURIComponent(clientEmail)}`
+
+  let certs: Record<string, string>
+  try {
+    const res = await fetch(url)
+    if (!res.ok) {
+      ng('Google 側の公開鍵の取得', new Error(`${res.status} ${res.statusText}`))
+      if (res.status === 404) {
+        console.log('     → サービスアカウントが存在しない可能性があります')
+      }
+      return
+    }
+    certs = (await res.json()) as Record<string, string>
+  } catch (err) {
+    ng('Google 側の公開鍵の取得', err)
+    return
+  }
+
+  const publishedIds = Object.keys(certs)
+
+  // 手元の秘密鍵に対応する公開鍵（SPKI DER）
+  const localSpki = createPublicKey(privateKeyPem).export({ type: 'spki', format: 'der' })
+  const matchedId = publishedIds.find((id) => {
+    try {
+      const certPem = certs[id]
+      if (!certPem) return false
+      const certSpki = new X509Certificate(certPem).publicKey.export({ type: 'spki', format: 'der' })
+      return certSpki.equals(localSpki)
+    } catch {
+      return false
+    }
+  })
+
+  if (matchedId && matchedId === privateKeyId) {
+    ok('Google 側の公開鍵との照合', `key id ${matchedId} と一致しました`)
+    return
+  }
+
+  if (matchedId) {
+    ng(
+      'Google 側の公開鍵との照合',
+      new Error(`鍵は有効ですが private_key_id が一致しません（実際は ${matchedId}）`),
+    )
+    console.log('     → JSON の private_key と private_key_id が別の鍵のものになっています')
+    return
+  }
+
+  ng('Google 側の公開鍵との照合', new Error('手元の鍵に対応する公開鍵が Google 側にありません'))
+  console.log(`     → JSON の private_key_id: ${privateKeyId ?? '(不明)'}`)
+  console.log(`     → Google 側に存在する key id: ${publishedIds.join(', ') || '(なし)'}`)
+  console.log('     → このキーは削除済みか、JSON の中身が壊れています。キーを作り直してください')
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
 
@@ -248,6 +314,15 @@ async function main(): Promise<void> {
   const organizationsClient = new OrganizationsClient({ credentials: normalizedCredentials })
 
   console.log('\n=== 認証の診断 ===')
+
+  // トークンを取る前に、鍵そのものが Google 側に存在するかを確認する
+  if (credentials.client_email) {
+    await diagnoseKeyAgainstGoogle(
+      credentials.client_email,
+      credentials.private_key_id ?? null,
+      normalizedCredentials['private_key'] as string,
+    )
+  }
 
   // ローカル時計が数分以上ずれていると JWT が拒否される
   try {
