@@ -1,5 +1,5 @@
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
-import { ProjectsClient } from '@google-cloud/resource-manager'
+import { FoldersClient, ProjectsClient } from '@google-cloud/resource-manager'
 import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
 import { apikeys as apikeysApi, type apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
@@ -44,6 +44,7 @@ type GCPClients = {
   iam: iam_v1.Iam
   apiKeys: apikeys_v2.Apikeys
   resourceManager: ProjectsClient
+  folders: FoldersClient
 }
 
 type DiscoveryResult = {
@@ -84,8 +85,9 @@ export function createGCPClients(serviceAccountKeyJson: string): GCPClients {
   const apiKeys = apikeysApi({ version: 'v2', auth })
 
   const resourceManager = new ProjectsClient({ credentials })
+  const folders = new FoldersClient({ credentials })
 
-  return { secretManager, iam, apiKeys, resourceManager }
+  return { secretManager, iam, apiKeys, resourceManager, folders }
 }
 
 export async function discoverGCPResources(
@@ -147,12 +149,12 @@ export async function scanGCPIntegration(
   }
   const config = { serviceAccountKeyJson: dbCred.serviceAccountKeyJson, organizationId: dbCred.organizationId, projectId: dbCred.projectId }
 
-  const { secretManager, iam, apiKeys, resourceManager } = createGCPClients(config.serviceAccountKeyJson)
+  const { secretManager, iam, apiKeys, resourceManager, folders } = createGCPClients(config.serviceAccountKeyJson)
 
   let projectIds: string[]
   if (config.organizationId) {
     console.log(`[scanner] Scanning Google Cloud organization: ${config.organizationId}`)
-    const projects = await fetchOrganizationProjects(resourceManager, config.organizationId)
+    const projects = await fetchOrganizationProjects(resourceManager, folders, config.organizationId)
     projectIds = projects.map((p) => p.projectId)
     console.log(`[scanner] Found ${projectIds.length} active projects in organization`)
     if (projectIds.length === 0) {

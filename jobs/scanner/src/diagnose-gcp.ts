@@ -386,12 +386,9 @@ async function main(): Promise<void> {
       for await (const project of projectsClient.listProjectsAsync({ parent: `organizations/${args.org}` })) {
         if (project.projectId) direct.push(`${project.projectId}(state=${String(project.state)})`)
       }
-      ok('projects.list（組織直下のみ / スキャナー本体と同じ）', `${direct.length} 件 ${direct.join(', ')}`)
-      if (direct.length === 0) {
-        console.log('     → スキャナーはここで 0 件になり、何も検出せず完了します')
-      }
+      ok('projects.list（組織直下のみ）', `${direct.length} 件 ${direct.join(', ')}`)
     } catch (err) {
-      ng('projects.list（組織直下のみ / スキャナー本体と同じ）', err)
+      ng('projects.list（組織直下のみ）', err)
     }
 
     // フォルダを再帰的にたどった場合
@@ -403,7 +400,7 @@ async function main(): Promise<void> {
       )
       const active = projects.filter((p) => p.state === 'ACTIVE')
       ok(
-        'フォルダ再帰列挙',
+        'フォルダ再帰列挙（スキャナー本体と同じ）',
         `フォルダ ${folders} 件 / プロジェクト ${projects.length} 件（うち ACTIVE ${active.length} 件）`,
       )
       for (const p of projects) {
@@ -411,7 +408,8 @@ async function main(): Promise<void> {
       }
       targetProjects = active.map((p) => p.projectId)
     } catch (err) {
-      ng('フォルダ再帰列挙', err)
+      ng('フォルダ再帰列挙（スキャナー本体と同じ）', err)
+      console.log('     → スキャナーはここで 0 件になり、何も検出せず完了します')
     }
 
     // 権限ベースで見えるプロジェクト全件（組織スコープ外も含む）

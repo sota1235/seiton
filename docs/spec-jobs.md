@@ -101,21 +101,21 @@ pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --project 
 | `アクセストークンの取得` | 鍵が Google に受け付けられるか。ここが失敗するなら権限・API ではなく鍵の問題 |
 | `サービスアカウント自身の参照` | サービスアカウントが存在し、無効化されていないか |
 | `organizations.get` | 組織 ID が正しく、参照権限（`roles/browser` 等）があるか |
-| `projects.list（組織直下のみ）` | **スキャナー本体と同じ呼び出し。** ここが 0 件ならスキャンは何も検出せず完了する |
-| `フォルダ再帰列挙` | フォルダを再帰的にたどった場合に見えるプロジェクト |
+| `projects.list（組織直下のみ）` | 組織直下のプロジェクトのみの列挙（フォルダ構成の切り分け用） |
+| `フォルダ再帰列挙` | **スキャナー本体と同じ列挙。** ここが 0 件ならスキャンは何も検出せず完了する |
 | `projects.search` | サービスアカウントから見える全プロジェクト |
 | プロジェクト単位 | Secret Manager / SA / SA キー / API キーの取得可否と件数 |
 
-**既知の制約**: `fetchOrganizationProjects` が使う Cloud Resource Manager v3 の `projects.list` は
-**指定した親の直下のプロジェクトしか返さない**（フォルダ配下のプロジェクトは列挙されない）。
-組織配下をフォルダで分けている場合、組織スキャンでは何も検出されない。
+Cloud Resource Manager v3 の `projects.list` は**指定した親の直下のプロジェクトしか返さない**ため、
+`fetchOrganizationProjects` は `folders.list` でフォルダを再帰的にたどって全プロジェクトを収集する
+（深さ上限は GCP のフォルダ最大階層に合わせて 10）。フォルダの列挙には組織レベルの
+`roles/browser` が必要（プロジェクト個別付与では継承されない）。
 
 **0 件になりやすい原因**:
 
-1. サービスアカウントに組織レベルの `roles/browser` がない（`projects.list` が PERMISSION_DENIED → 空配列）
-2. プロジェクトがフォルダ配下にある（上記の既知の制約）
-3. サービスアカウントの所属プロジェクトで Cloud Resource Manager API が無効
-4. スキャン対象プロジェクトで IAM / Secret Manager / API Keys API が無効
+1. サービスアカウントに組織レベルの `roles/browser` がない（`projects.list` / `folders.list` が PERMISSION_DENIED → 空配列）
+2. サービスアカウントの所属プロジェクトで Cloud Resource Manager API が無効
+3. スキャン対象プロジェクトで IAM / Secret Manager / API Keys API が無効
 
 鍵が Google 側に存在するかは、認証なしで公開されている証明書一覧と突き合わせて判定できる。
 自己署名 JWT の検証に使われるエンドポイントで、サービスアカウントの全てのキーの公開鍵が

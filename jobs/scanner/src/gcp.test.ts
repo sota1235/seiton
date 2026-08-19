@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => {
   const saKeysListMock = vi.fn()
   const apiKeysListMock = vi.fn()
   const listProjectsAsyncMock = vi.fn()
+  const listFoldersAsyncMock = vi.fn()
 
   // DB transaction 内部のモック（identityLocations 用）
   const txFindFirstMock = vi.fn()
@@ -39,6 +40,7 @@ const mocks = vi.hoisted(() => {
     saKeysListMock,
     apiKeysListMock,
     listProjectsAsyncMock,
+    listFoldersAsyncMock,
     txFindFirstMock,
     txReturningMock,
     txWhereMock,
@@ -68,7 +70,10 @@ vi.mock('@google-cloud/resource-manager', () => {
   function ProjectsClient(this: Record<string, unknown>) {
     this.listProjectsAsync = mocks.listProjectsAsyncMock
   }
-  return { ProjectsClient }
+  function FoldersClient(this: Record<string, unknown>) {
+    this.listFoldersAsync = mocks.listFoldersAsyncMock
+  }
+  return { ProjectsClient, FoldersClient }
 })
 
 vi.mock('@googleapis/iam', () => ({
@@ -285,6 +290,8 @@ describe('scanGCPIntegration', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // フォルダなしがデフォルト（組織スキャンのテストは組織直下のプロジェクトのみを想定）
+    mocks.listFoldersAsyncMock.mockImplementation(() => (async function* () {})())
     mocks.readGCPCredentialMock.mockResolvedValue({
       type: 'gcp',
       serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,

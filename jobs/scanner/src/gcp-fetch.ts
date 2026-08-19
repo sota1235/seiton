@@ -1,5 +1,5 @@
 import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
-import type { ProjectsClient } from '@google-cloud/resource-manager'
+import type { FoldersClient, ProjectsClient } from '@google-cloud/resource-manager'
 import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { logScannerError } from './github-fetch'
@@ -145,30 +145,76 @@ export async function fetchServiceAccountKeys(
   }
 }
 
+/** 指定した親（organizations/... または folders/...）の直下の ACTIVE なプロジェクトを列挙する */
+async function fetchProjectsUnderParent(
+  client: ProjectsClient,
+  parent: string,
+): Promise<Array<{ projectId: string; displayName: string | null }>> {
+  const results: Array<{ projectId: string; displayName: string | null }> = []
+
+  const iterable = client.listProjectsAsync({ parent })
+
+  for await (const project of iterable) {
+    if (project.state !== 'ACTIVE') {
+      continue
+    }
+
+    if (!project.projectId) {
+      continue
+    }
+
+    results.push({
+      projectId: project.projectId,
+      displayName: project.displayName ?? null,
+    })
+  }
+
+  return results
+}
+
+// フォルダのネストが循環することはないが、異常データや将来の仕様変更で
+// 無限再帰しないよう探索の深さに上限を設ける（GCPのフォルダは最大10階層）
+const MAX_FOLDER_DEPTH = 10
+
+/**
+ * 組織直下とフォルダ配下を再帰的にたどり、ACTIVE な全プロジェクトを列挙する。
+ *
+ * Cloud Resource Manager v3 の projects.list は指定した親の「直下」のプロジェクト
+ * しか返さないため、フォルダ配下のプロジェクトは folders.list で親を再帰的に
+ * たどって収集する必要がある（組織直下のみの列挙だと、フォルダで整理された
+ * プロジェクトがスキャン対象から黙って漏れる）。
+ */
 export async function fetchOrganizationProjects(
   client: ProjectsClient,
+  foldersClient: FoldersClient,
   organizationId: string,
 ): Promise<Array<{ projectId: string; displayName: string | null }>> {
   try {
     const results: Array<{ projectId: string; displayName: string | null }> = []
+    // parent 名 → 深さ。幅優先でたどる
+    const queue: Array<{ parent: string; depth: number }> = [
+      { parent: `organizations/${organizationId}`, depth: 0 },
+    ]
 
-    const iterable = client.listProjectsAsync({
-      parent: `organizations/${organizationId}`,
-    })
+    while (queue.length > 0) {
+      const { parent, depth } = queue.shift() as { parent: string; depth: number }
 
-    for await (const project of iterable) {
-      if (project.state !== 'ACTIVE') {
+      results.push(...(await fetchProjectsUnderParent(client, parent)))
+
+      if (depth >= MAX_FOLDER_DEPTH) {
         continue
       }
 
-      if (!project.projectId) {
-        continue
+      for await (const folder of foldersClient.listFoldersAsync({ parent })) {
+        // 削除中のフォルダ配下は listProjectsAsync が返すプロジェクトも削除予定のため辿らない
+        if (folder.state !== 'ACTIVE') {
+          continue
+        }
+        if (!folder.name) {
+          continue
+        }
+        queue.push({ parent: folder.name, depth: depth + 1 })
       }
-
-      results.push({
-        projectId: project.projectId,
-        displayName: project.displayName ?? null,
-      })
     }
 
     return results
