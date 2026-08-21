@@ -70,7 +70,7 @@ IAM コンソールの **ポリシー → ポリシーを作成** から、以�
 }
 ```
 
-> `Principal` には、seiton の実行環境に設定した AWS 認証情報のプリンシパル（IAM ユーザーまたはロール）を指定します。自分でホスティングしている場合は、実行環境に渡している認証情報の主体を確認してください。
+> `Principal` には、seiton の実行環境が使うプリンシパル（IAM ユーザーまたはロール）を指定します。seiton を自分でホスティングしている場合は、後述の「seiton をセルフホストする場合」で決めたロールの ARN がこれにあたります。
 
 ## 3. seiton に接続する
 
@@ -91,9 +91,72 @@ IAM コンソールの **ポリシー → ポリシーを作成** から、以�
 
 > AWS 側でシークレットを削除すると、次回のスキャンで対応する Location も削除済みになります。一方、アクセスキーを削除しても Credential は自動では消えません。鍵の記録を残すか消すかは棚卸しの判断に関わるため、利用者が明示的に削除する運用にしています。
 
+## seiton をセルフホストする場合
+
+ここまでの手順は、seiton に**接続される側**（スキャン対象の AWS アカウント）の設定です。この節は seiton 自体を自分で動かす場合の設定で、接続するだけの場合は読み飛ばして構いません。
+
+seiton は AWS SDK の標準の認証解決に従います。環境変数 → 認証情報ファイル（`~/.aws`）→ OIDC トークンファイル → ECS → EC2 の順に探し、最初に見つかったものを使う仕組みです。そのため多くの環境では、実行環境に応じた設定を入れるだけで動きます。
+
+| 実行環境 | 設定するもの | 長期キー |
+| --- | --- | --- |
+| Google Cloud（Cloud Run / GCE / GKE） | 後述の 3 つの環境変数 | 不要 |
+| Amazon EKS | IRSA を設定する（環境変数は自動で入ります） | 不要 |
+| Amazon ECS / EC2 | タスクロール / インスタンスロール | 不要 |
+| その他の Kubernetes | `AWS_WEB_IDENTITY_TOKEN_FILE` と `AWS_ROLE_ARN` | 不要 |
+| VPS・オンプレミス・ローカル | `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY` | **必要** |
+
+### Google Cloud で動かす場合
+
+Google Cloud だけは、認証情報の取得方法が AWS SDK の標準の経路に乗りません。そのため専用の設定を用意しています。サービスアカウントが発行する ID トークンで AWS のロールを引き受けるので、**長期キーを持たずに済みます**。
+
+| 環境変数 | 設定する値 |
+| --- | --- |
+| `SCANNER_AWS_CREDENTIAL_SOURCE` | `gcp-oidc` |
+| `SCANNER_AWS_RUNTIME_ROLE_ARN` | 引き受けるロールの ARN |
+| `SCANNER_AWS_OIDC_AUDIENCE` | トラストポリシーの `oaud` と同じ文字列（例: `sts.amazonaws.com`） |
+
+引き受けるロールのトラストポリシーは次の形になります。`accounts.google.com` は AWS の組み込みの ID プロバイダなので、OIDC プロバイダを別途作る必要はありません。
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "Federated": "accounts.google.com" },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "accounts.google.com:sub": "102349603585131185281",
+          "accounts.google.com:oaud": "sts.amazonaws.com"
+        },
+        "Null": { "accounts.google.com:oaud": "false" }
+      }
+    }
+  ]
+}
+```
+
+`sub` には実行環境のサービスアカウントの**数値 ID** を入れます。メールアドレスではない点に注意してください。次のコマンドで確認できます。
+
+```
+gcloud iam service-accounts describe <サービスアカウントのメールアドレス> --format='value(uniqueId)'
+```
+
+条件キーの名前と、実際に照合されるクレームが一致しない点にも注意が必要です。audience を固定したい場合に使うのは `aud` ではなく **`oaud`** です。
+
+| 条件キー | 実際に照合されるクレーム |
+| --- | --- |
+| `accounts.google.com:sub` | `sub`（サービスアカウントの数値 ID） |
+| `accounts.google.com:aud` | `azp` |
+| `accounts.google.com:oaud` | `aud`（指定した audience） |
+
+`SCANNER_AWS_CREDENTIAL_SOURCE` を設定しなければ、上の表にある他の環境と同じ標準の解決にフォールバックします。Google Cloud 以外へ移す場合、この 3 つの環境変数を外すだけで済みます。
+
 ## トラブルシューティング
 
 - **スキャンが `AccessDenied` で失敗する** — ロールの信頼ポリシーが seiton の実行環境のプリンシパルを許可しているか、ポリシーが手順 1 の 3 アクションを含んでいるかを確認してください
 - **シークレットが 1 件も出ない** — 接続時に指定したリージョンに、対象のシークレットが存在するかを確認してください。別リージョンのシークレットはスキャンされません
 - **アクセスキーが出ない** — `iam:ListUsers` と `iam:ListAccessKeys` の両方が必要です。ユーザー一覧が取得できないと、キーの取得まで到達しません
 - **接続時に「AWS の接続設定が不正です」と表示される** — ロール ARN が `arn:aws:iam::<アカウントID>:role/<ロール名>` の形式か（ユーザーの ARN ではないか）、リージョンが `ap-northeast-1` のような形式かを確認してください
+- **（セルフホスト時）Google Cloud で `AssumeRoleWithWebIdentity` が `AccessDenied` になる** — トラストポリシーの `sub` がサービスアカウントの数値 ID になっているか、`oaud` が `SCANNER_AWS_OIDC_AUDIENCE` と完全に一致しているかを確認してください。audience を `aud` の側に書いていると一致しません
