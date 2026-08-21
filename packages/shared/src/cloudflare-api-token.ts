@@ -10,10 +10,7 @@ import { createHash } from 'node:crypto'
  */
 export const CLOUDFLARE_API_TOKEN_MAX_LENGTH = 128
 
-/** Cloudflare の Account ID は 32 文字の 16 進数 */
-export const CLOUDFLARE_ACCOUNT_ID_LENGTH = 32
-
-export type CloudflareApiTokenError = 'too_long' | 'invalid_format'
+export type CloudflareApiTokenError = 'too_long' | 'invalid_format' | 'global_api_key'
 
 export type CloudflareApiTokenResult =
   | { ok: true; token: string }
@@ -24,7 +21,9 @@ export const CLOUDFLARE_API_TOKEN_ERROR_MESSAGES: Record<CloudflareApiTokenError
   too_long:
     'API トークンが長すぎます。Cloudflare ダッシュボードで発行したトークンをそのまま貼り付けてください',
   invalid_format:
-    'API トークンの形式が正しくありません。Cloudflare ダッシュボードで発行したトークン（英数字・ハイフン・アンダースコア）をそのまま貼り付けてください。Global API Key ではなく API トークンを使用してください',
+    'API トークンの形式が正しくありません。Cloudflare ダッシュボードで発行したトークン（英数字・ハイフン・アンダースコア）をそのまま貼り付けてください',
+  global_api_key:
+    'Global API Key は使用できません。Cloudflare ダッシュボードで API トークンを作成し、その値を貼り付けてください',
 }
 
 export const CLOUDFLARE_ACCOUNT_ID_ERROR_MESSAGE =
@@ -40,6 +39,9 @@ export const CLOUDFLARE_ACCOUNT_ID_ERROR_MESSAGE =
 export function normalizeCloudflareApiTokenDetailed(input: string): CloudflareApiTokenResult {
   const token = input.trim()
   if (token.length > CLOUDFLARE_API_TOKEN_MAX_LENGTH) return { ok: false, error: 'too_long' }
+  // Global API Key（37 文字の 16 進数）は Bearer 認証で使えないため保存前に弾く。
+  // 通しても保存には成功してしまい、スキャン実行時まで問題が表面化しない
+  if (/^[0-9a-f]{37}$/i.test(token)) return { ok: false, error: 'global_api_key' }
   // 最短長はトークンの取り違え（別の値の貼り付け）検出のための緩い下限
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) return { ok: false, error: 'invalid_format' }
   return { ok: true, token }

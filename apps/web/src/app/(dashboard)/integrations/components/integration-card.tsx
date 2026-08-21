@@ -8,7 +8,8 @@ import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
-import type { CloudflareIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
+import { cloudflareDashboardUrl } from '@seiton/shared'
+import type { CloudflareIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } from '../integration-info'
 import { CredentialDialog } from './credential-dialog'
 import { RenameIntegrationDialog } from './rename-integration-dialog'
 
@@ -178,19 +179,17 @@ export function IntegrationCard({
       )}
       {integration.type === 'cloudflare' && cloudflareInfo && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
-          {cloudflareInfo.accountId && (
-            <span>
-              Account ID:{' '}
-              <a
-                href={`https://dash.cloudflare.com/${cloudflareInfo.accountId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-mono text-blue-600 hover:underline"
-              >
-                {cloudflareInfo.accountId}
-              </a>
-            </span>
-          )}
+          <span>
+            Account ID:{' '}
+            <a
+              href={cloudflareDashboardUrl(cloudflareInfo.accountId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-blue-600 hover:underline"
+            >
+              {cloudflareInfo.accountId}
+            </a>
+          </span>
         </div>
       )}
       {scanError && (

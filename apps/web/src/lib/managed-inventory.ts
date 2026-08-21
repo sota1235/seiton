@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db, users, syncManagedInventory } from '@seiton/db'
-import { extractServiceAccountKeyId } from '@seiton/shared'
+import { cloudflareApiTokensUrl, extractServiceAccountKeyId } from '@seiton/shared'
 import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
 import { cloudflareApiTokenFingerprint } from '@seiton/shared/cloudflare-api-token'
 import type { z } from 'zod'
@@ -40,7 +40,7 @@ export function extractManagedCredentialInfo(credential: IntegrationCredentialIn
         // トークン値の SHA-256 フィンガープリント。トークン ID は値から導出できないため
         // ハッシュで差し替え（ローテーション）を検知する
         identifierHint: cloudflareApiTokenFingerprint(credential.apiToken),
-        configUrl: `https://dash.cloudflare.com/${encodeURIComponent(credential.accountId)}/api-tokens`,
+        configUrl: cloudflareApiTokensUrl(credential.accountId),
       }
   }
 }

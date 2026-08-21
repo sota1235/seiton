@@ -136,7 +136,7 @@ function setupHappyPath() {
   mocks.fetchAccountApiTokensMock.mockResolvedValue([
     { tokenId: 'token-1', name: 'ci-token', status: 'active', rawMetadata: { id: 'token-1', expiresOn: null, lastUsedOn: null, permissionGroups: [] } },
   ])
-  mocks.fetchSelfTokenIdMock.mockResolvedValue(null)
+  mocks.fetchSelfTokenIdMock.mockResolvedValue('self-token-id')
   mocks.txFindFirstMock.mockResolvedValue(undefined)
   mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
   mocks.txReturningMock.mockResolvedValue([])
@@ -308,6 +308,20 @@ describe('scanCloudflareIntegration', () => {
       ([values]) => (values as Record<string, unknown>)['keyTypeId'] === 'kt-1',
     )
     expect(credentialInserts).toHaveLength(0)
+  })
+
+  it('verify で自トークンを特定できなかった回はトークン Credential の作成を見送る（二重登録防止）', async () => {
+    mocks.fetchSelfTokenIdMock.mockResolvedValue(null)
+
+    const result = await scanCloudflareIntegration('int-1', 'org-1')
+
+    expect(result.credentialsCreated).toBe(0)
+    const credentialInserts = mocks.txValuesMock.mock.calls.filter(
+      ([values]) => (values as Record<string, unknown>)['keyTypeId'] === 'kt-1',
+    )
+    expect(credentialInserts).toHaveLength(0)
+    // location の取り込みは通常どおり行われる
+    expect(result.created).toBe(1)
   })
 
   it('既存トークン Credential はステータス・権限の変更時のみ更新する', async () => {

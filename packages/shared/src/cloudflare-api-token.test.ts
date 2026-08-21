@@ -37,6 +37,24 @@ describe('normalizeCloudflareApiTokenDetailed', () => {
   ])('%s は invalid_format を返す', (_label, input) => {
     expect(normalizeCloudflareApiTokenDetailed(input)).toEqual({ ok: false, error: 'invalid_format' })
   })
+
+  it('Global API Key（37 文字の 16 進数）は global_api_key を返す', () => {
+    expect(normalizeCloudflareApiTokenDetailed('0123456789abcdef0123456789abcdef01234')).toEqual({
+      ok: false,
+      error: 'global_api_key',
+    })
+    // 大文字を含む 16 進数も同様に弾く
+    expect(normalizeCloudflareApiTokenDetailed('0123456789ABCDEF0123456789abcdef01234')).toEqual({
+      ok: false,
+      error: 'global_api_key',
+    })
+  })
+
+  it('16 進数のみでも 37 文字でなければ Global API Key とは判定しない', () => {
+    // 40 文字の 16 進数は API トークンとしてあり得るため受理する
+    const hex40 = 'abcdef0123456789abcdef0123456789abcdef01'
+    expect(normalizeCloudflareApiTokenDetailed(hex40)).toEqual({ ok: true, token: hex40 })
+  })
 })
 
 describe('normalizeCloudflareApiToken', () => {

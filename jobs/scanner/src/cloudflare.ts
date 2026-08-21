@@ -1,7 +1,8 @@
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq, notInArray, notLike, isNull } from 'drizzle-orm'
+import { and, eq, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
 import { readCloudflareCredential } from '@seiton/credentials-db/reader'
+import { cloudflareApiTokensUrl } from '@seiton/shared'
 import {
   type DiscoveredCloudflareAccountToken,
   type DiscoveredWorkersSecret,
@@ -12,6 +13,7 @@ import {
 } from './cloudflare-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
 import { logScannerError } from './github-fetch'
+import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
 
 type DiscoveryResult = {
   secrets: DiscoveredWorkersSecret[]
@@ -36,6 +38,13 @@ export async function discoverCloudflareResources(
   apiToken: string,
   accountId: string,
 ): Promise<DiscoveryResult> {
+  // トークン列挙・verify はスクリプト / シークレット取得と独立なので並行で開始する
+  // （どちらの関数もエラーを内部で処理して reject しないため、await を遅らせても安全）
+  const tokensPromise = Promise.all([
+    fetchAccountApiTokens(apiToken, accountId),
+    fetchSelfTokenId(apiToken, accountId),
+  ])
+
   // スクリプト一覧の取得失敗は throw してスキャン全体を失敗させる
   // （「スクリプト 0 件」と区別できず、soft-delete で既存 location が全削除されるため）
   const scripts = await fetchWorkersScripts(apiToken, accountId)
@@ -57,10 +66,7 @@ export async function discoverCloudflareResources(
     }),
   )
 
-  const [accountTokens, selfTokenId] = await Promise.all([
-    fetchAccountApiTokens(apiToken, accountId),
-    fetchSelfTokenId(apiToken, accountId),
-  ])
+  const [accountTokens, selfTokenId] = await tokensPromise
 
   return {
     secrets: scriptResults.flatMap((r) => r.secrets),
@@ -130,9 +136,18 @@ export async function scanCloudflareIntegration(
   }
 
   // スキャンに使っているトークン自身はセルフインベントリの管理 Credential として
-  // 登録済みのため、列挙結果から除外する（同じトークンの二重登録を防ぐ）
-  const discoveredTokens = accountTokens.filter((token) => token.tokenId !== selfTokenId)
-  console.log(`[scanner] Discovered ${discovered.length} Workers secrets (${scriptCount} scripts), ${discoveredTokens.length} account API tokens (${accountTokens.length - discoveredTokens.length} self token excluded)`)
+  // 登録済みのため、列挙結果から除外する（同じトークンの二重登録を防ぐ）。
+  // verify で自身の ID を特定できなかった回は、どれが自分か判別できないまま登録すると
+  // 預けたトークンが二重登録され、Credential は作成専用のため恒久化してしまう。
+  // その回のトークン Credential 作成は見送り、次回スキャンに委ねる
+  const selfTokenUnresolved = selfTokenId === null && accountTokens.length > 0
+  if (selfTokenUnresolved) {
+    console.warn('[scanner] Could not identify the scanning token itself via verify — skipping account API token credential creation for this scan to avoid duplicating the managed credential')
+  }
+  const discoveredTokens = selfTokenUnresolved
+    ? []
+    : accountTokens.filter((token) => token.tokenId !== selfTokenId)
+  console.log(`[scanner] Discovered ${discovered.length} Workers secrets (${scriptCount} scripts), ${discoveredTokens.length} account API tokens (${accountTokens.length - discoveredTokens.length} excluded)`)
 
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length + discoveredTokens.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
@@ -218,7 +233,7 @@ export async function scanCloudflareIntegration(
           },
         }
 
-        const configUrl = `https://dash.cloudflare.com/${encodeURIComponent(accountId)}/api-tokens`
+        const configUrl = cloudflareApiTokensUrl(accountId)
 
         if (!existingCredential) {
           await tx.insert(identityCredentials).values({
@@ -259,39 +274,20 @@ export async function scanCloudflareIntegration(
 
     // soft-delete: 今回検出されなかった location を削除する。
     // ただしシークレット取得に失敗したスクリプトの location は「見えなかっただけ」の
-    // 可能性があるため対象から除外する（identifier は cloudflare_workers_secret:{accountId}:{scriptName}:{name} 形式）
+    // 可能性があるため対象から除外する（identifier は cloudflare_workers_secret:{accountId}:{scriptName}:{name} 形式。
+    // スクリプト名は _ を含み得るため LIKE メタ文字をエスケープする）
     const excludeFailedScripts = secretFetchFailedScriptNames.map((scriptName) =>
-      notLike(identityLocations.identifier, `cloudflare_workers_secret:${accountId}:${scriptName}:%`),
+      notLike(
+        identityLocations.identifier,
+        `cloudflare_workers_secret:${escapeLikePattern(accountId)}:${escapeLikePattern(scriptName)}:%`,
+      ),
     )
 
-    if (seenIdentifiers.length > 0) {
-      const deleted = await tx
-        .update(identityLocations)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(identityLocations.integrationId, integrationId),
-            isNull(identityLocations.deletedAt),
-            notInArray(identityLocations.identifier, seenIdentifiers),
-            ...excludeFailedScripts,
-          ),
-        )
-        .returning()
-      result.deleted = deleted.length
-    } else {
-      const deleted = await tx
-        .update(identityLocations)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(identityLocations.integrationId, integrationId),
-            isNull(identityLocations.deletedAt),
-            ...excludeFailedScripts,
-          ),
-        )
-        .returning()
-      result.deleted = deleted.length
-    }
+    result.deleted = await softDeleteMissingLocations(tx, {
+      integrationId,
+      seenIdentifiers,
+      excludeConditions: excludeFailedScripts,
+    })
 
     return result
   })

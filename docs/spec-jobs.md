@@ -55,7 +55,7 @@
 - 使用 API: Cloudflare REST API v4（`/accounts/{account_id}/workers/scripts`, `/accounts/{account_id}/workers/scripts/{script_name}/secrets`, `/accounts/{account_id}/tokens`）
 - 認証: API トークン（Bearer。必要権限: Account API Tokens Read / Workers Scripts Read）
 - Workers Secrets は `identity_locations`（`cloudflare_workers_secret`）、Account API Tokens は `identity_credentials`（keyType: `Account API Token`、作成のみ・削除はユーザー判断）として保存
-- スキャンに使用しているトークン自身は verify API（`/accounts/{account_id}/tokens/verify` → `/user/tokens/verify`）で ID を特定し、Credential の作成対象から除外する（セルフインベントリの管理 Credential と二重登録しないため）
+- スキャンに使用しているトークン自身は verify API（`/accounts/{account_id}/tokens/verify` → `/user/tokens/verify`）で ID を特定し、Credential の作成対象から除外する（セルフインベントリの管理 Credential と二重登録しないため）。verify で自身の ID を特定できなかった回は、どれが自分か判別できないままの登録が恒久的な二重登録になるため、トークン Credential の作成自体を見送り次回スキャンに委ねる（location の取り込み・soft-delete は通常どおり実行する）
 
 #### AWS
 

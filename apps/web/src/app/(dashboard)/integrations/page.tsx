@@ -8,56 +8,14 @@ import { auth } from '@/lib/auth'
 import { IntegrationCard } from './components/integration-card'
 import { AvailableIntegrationsSection } from './components/available-integrations-section'
 
-export type GitHubIntegrationInfo = {
-  appId: string | null
-  installationId: string | null
-}
-
-export type GCPIntegrationInfo = {
-  organizationId: string | null
-  organizationDisplayName: string | null
-  projectId: string | null
-  serviceAccountEmail: string | null
-  serviceAccountUniqueId: string | null
-}
-
-export type CloudflareIntegrationInfo = {
-  accountId: string | null
-}
-
-function extractCloudflareInfoFromConfig(config: Record<string, unknown>): CloudflareIntegrationInfo | null {
-  const accountId = typeof config['cloudflareAccountId'] === 'string' ? config['cloudflareAccountId'] : null
-
-  if (!accountId) return null
-
-  return { accountId }
-}
-
-function extractGitHubInfoFromConfig(config: Record<string, unknown>): GitHubIntegrationInfo | null {
-  const appId = typeof config['appId'] === 'string' ? config['appId'] : (typeof config['appId'] === 'number' ? String(config['appId']) : null)
-  const installationId = typeof config['installationId'] === 'string' ? config['installationId'] : (typeof config['installationId'] === 'number' ? String(config['installationId']) : null)
-
-  if (!appId && !installationId) return null
-
-  return { appId, installationId }
-}
-
-function extractGCPInfoFromConfig(config: Record<string, unknown>): GCPIntegrationInfo | null {
-  const clientEmail = typeof config['clientEmail'] === 'string' ? config['clientEmail'] : null
-  const clientId = typeof config['clientId'] === 'string' ? config['clientId'] : null
-  const projectId = typeof config['projectId'] === 'string' ? config['projectId'] : null
-  const gcpOrganizationId = typeof config['gcpOrganizationId'] === 'string' ? config['gcpOrganizationId'] : null
-
-  if (!clientEmail && !projectId && !gcpOrganizationId) return null
-
-  return {
-    organizationId: gcpOrganizationId,
-    organizationDisplayName: null,
-    projectId,
-    serviceAccountEmail: clientEmail,
-    serviceAccountUniqueId: clientId,
-  }
-}
+import {
+  type CloudflareIntegrationInfo,
+  type GCPIntegrationInfo,
+  type GitHubIntegrationInfo,
+  extractCloudflareInfoFromConfig,
+  extractGCPInfoFromConfig,
+  extractGitHubInfoFromConfig,
+} from './integration-info'
 
 export default async function IntegrationsPage() {
   const session = await auth()
