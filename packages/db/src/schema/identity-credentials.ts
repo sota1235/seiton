@@ -19,6 +19,9 @@ export const identityCredentials = pgTable('identity_credentials', {
   identifierHint: varchar('identifier_hint', { length: 50 }),
   configUrl: varchar('config_url', { length: 2048 }),
   lastRotatedAt: timestamp('last_rotated_at', { withTimezone: true }),
+  // 最後に使われた日時。スキャナが取得できた場合のみ入る（手動入力の Credential では null）。
+  // 「作られてから一度も使われていない」「長期間使われていない」鍵の判別に使う
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
   rotationPeriodDays: integer('rotation_period_days'),
   status: varchar('status', { length: 50 }).notNull().default('active'),
   // セットされている場合、この行は当該インテグレーションの認証情報を表すシステム管理レコード
