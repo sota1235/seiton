@@ -45,6 +45,24 @@ describe('fetchGoogleIdToken', () => {
     await expect(fetchGoogleIdToken('aud', fetchImpl)).resolves.toBe('a.b.c')
   })
 
+  it('タイムアウト付きのリクエストを送る', async () => {
+    const fetchImpl = makeFetch({ ok: true, text: 'a.b.c' })
+
+    await fetchGoogleIdToken('aud', fetchImpl)
+
+    const [, init] = vi.mocked(fetchImpl).mock.calls[0] ?? []
+    expect((init as RequestInit | undefined)?.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('メタデータサーバに到達できない場合は理由を含むエラーにする', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockRejectedValue(new DOMException('The operation was aborted due to timeout', 'TimeoutError')) as unknown as typeof fetch
+
+    // 無期限に待ち続けず、原因が分かる形で失敗すること
+    await expect(fetchGoogleIdToken('aud', fetchImpl)).rejects.toThrow('Failed to reach the Google Cloud metadata server')
+  })
+
   it('メタデータサーバが 404 を返す場合はエラーにする', async () => {
     const fetchImpl = makeFetch({ ok: false, status: 404 })
     await expect(fetchGoogleIdToken('aud', fetchImpl)).rejects.toThrow('HTTP 404')

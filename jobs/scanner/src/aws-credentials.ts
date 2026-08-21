@@ -22,6 +22,13 @@ const GCP_METADATA_IDENTITY_URL =
 const RUNTIME_ROLE_SESSION_NAME = 'seiton-scanner-runtime'
 
 /**
+ * メタデータサーバへのリクエストのタイムアウト。
+ * 同一ホスト内の応答なので通常はミリ秒で返る。Node の fetch は既定で
+ * タイムアウトしないため、無応答時にスキャンが無期限に止まるのを防ぐ
+ */
+const METADATA_REQUEST_TIMEOUT_MS = 5_000
+
+/**
  * Google Cloud のメタデータサーバから、実行中のサービスアカウントの
  * ID トークン（Google 署名の OIDC トークン）を取得する。
  *
@@ -33,7 +40,20 @@ export async function fetchGoogleIdToken(
 ): Promise<string> {
   const url = `${GCP_METADATA_IDENTITY_URL}?audience=${encodeURIComponent(audience)}`
 
-  const response = await fetchImpl(url, { headers: { 'Metadata-Flavor': 'Google' } })
+  let response: Response
+  try {
+    response = await fetchImpl(url, {
+      headers: { 'Metadata-Flavor': 'Google' },
+      signal: AbortSignal.timeout(METADATA_REQUEST_TIMEOUT_MS),
+    })
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err)
+    throw new Error(
+      `Failed to reach the Google Cloud metadata server within ${METADATA_REQUEST_TIMEOUT_MS}ms: ${reason}. ` +
+        'SCANNER_AWS_CREDENTIAL_SOURCE=gcp-oidc is only valid on Google Cloud compute.',
+    )
+  }
+
   if (!response.ok) {
     throw new Error(
       `Failed to fetch Google ID token from the metadata server (HTTP ${response.status}). ` +
