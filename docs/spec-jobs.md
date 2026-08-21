@@ -54,8 +54,30 @@
 
 - 使用 SDK: AWS SDK v3（`@aws-sdk/client-iam`, `@aws-sdk/client-secrets-manager`）
 - 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）。キーを預からないため接続設定
-  （`integrations.config` の `roleArn` / `region`、いずれも非秘密）だけで完結し、
-  スキャナ実行環境の ambient credential をソースに `roleArn` へ AssumeRole する
+  （`integrations.config` の `roleArn` / `region`、いずれも非秘密）だけで完結する
+
+**AssumeRole の元になる認証情報（source credentials）の解決**（`jobs/scanner/src/aws-credentials.ts`）
+
+既定では何も指定せず、AWS SDK のデフォルト認証チェーン（環境変数 → `~/.aws` →
+`AWS_WEB_IDENTITY_TOKEN_FILE` → ECS → EC2 IMDS）に委ねる。EKS / ECS / EC2 / 任意の
+Kubernetes / VPS はこれで賄えるため、実装側に分岐を持たない。
+
+Google Cloud だけはメタデータサーバから ID トークンを取る経路が標準契約に乗らないため、
+`SCANNER_AWS_CREDENTIAL_SOURCE=gcp-oidc` のときのみ専用の provider を差し込む
+（`SCANNER_AWS_RUNTIME_ROLE_ARN` / `SCANNER_AWS_OIDC_AUDIENCE` を併用）。
+ID トークンは 1 時間で失効するため、provider ごと包んで呼び出しのたびに取り直す。
+
+> **設定先に注意**: `POST /api/integrations/:id/scan`（画面の「スキャン実行」）は
+> Job を起動せず **web サービスのプロセス内で `runScan` を実行する**。そのため上記の
+> 環境変数は scanner job だけでなく **web にも必要**。片方だけに設定すると
+> `Could not load credentials from any providers` でスキャンが失敗する。
+
+**エラー時の扱い**
+
+fetch 層は例外を握りつぶして `{ items, failed }` を返す。一覧取得そのものが失敗した
+場合（`failed: true`）は「対象が 0 件」と区別できないため、DB を一切変更せずに中止する。
+そのまま続けると soft-delete が全 Location を削除済みにしたうえでスキャンが成功扱いになり、
+権限不足がインベントリの消失として表面化してしまうため。
 
 ### 2.4 処理フロー
 

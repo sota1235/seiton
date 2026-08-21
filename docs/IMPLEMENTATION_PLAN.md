@@ -631,7 +631,10 @@ credential_services / location_services に分離しているサービス定義�
 - AWS インテグレーションは AssumeRole ベース（キーを預からない）。接続設定は `integrations.config` の `roleArn` / `region`（非秘密）で、credentials DB・セルフインベントリの対象外
 - `jobs/scanner` に `aws.ts` / `aws-fetch.ts` を追加: Secrets Manager → `identity_locations`、IAM Access Key → `identity_credentials`（GCP SA キーと同じパターンで作成のみ・soft-delete 対象外）
 - `/integrations` 画面に AWS 接続フロー（ロール ARN + リージョン入力）を追加。E2E は接続・切断とバリデーションのみ（実 AWS は呼ばない）
-- 未実装: GetAccessKeyLastUsed による最終使用日の取得、複数リージョンのスキャン（現状は config の 1 リージョンのみ）、Cloud Run 実行環境の GCP→AWS OIDC 連携（インフラ側の設定が必要）
+- GCP→AWS の OIDC 連携を実装済み（`sota1235_terraform` PR #61 / #64 で apply 済み）。Cloud Run の SA が発行する ID トークンで `seiton-scanner-runtime` を assume し、そこから接続先の readonly ロールへ AssumeRole する 2 段構成。長期キーは発行していない
+  - **環境変数の設定先は web と scanner job の両方**。「スキャン実行」ボタンは Job を起動せず web のプロセス内で `runScan` を呼ぶため（PR #64 はこの設定漏れの修正）
+  - トラストポリシーは `sub` + `oaud` で固定。Cloud Run のメタデータサーバ発行トークンに `azp` が含まれるか未検証のため、確実に存在するクレームのみで縛っている
+- 未実装: GetAccessKeyLastUsed による最終使用日の取得、複数リージョンのスキャン（現状は config の 1 リージョンのみ）
 
 ### 完了済み
 - Phase 0: モノレポ基盤・DB 環境（pnpm workspaces、Drizzle スキーマ、Docker Compose）
