@@ -21,6 +21,18 @@ export type GCPIntegrationInfo = {
   serviceAccountUniqueId: string | null
 }
 
+export type CloudflareIntegrationInfo = {
+  accountId: string | null
+}
+
+function extractCloudflareInfoFromConfig(config: Record<string, unknown>): CloudflareIntegrationInfo | null {
+  const accountId = typeof config['cloudflareAccountId'] === 'string' ? config['cloudflareAccountId'] : null
+
+  if (!accountId) return null
+
+  return { accountId }
+}
+
 function extractGitHubInfoFromConfig(config: Record<string, unknown>): GitHubIntegrationInfo | null {
   const appId = typeof config['appId'] === 'string' ? config['appId'] : (typeof config['appId'] === 'number' ? String(config['appId']) : null)
   const installationId = typeof config['installationId'] === 'string' ? config['installationId'] : (typeof config['installationId'] === 'number' ? String(config['installationId']) : null)
@@ -84,13 +96,16 @@ export default async function IntegrationsPage() {
 
       let gcpInfo: GCPIntegrationInfo | null = null
       let gitHubInfo: GitHubIntegrationInfo | null = null
+      let cloudflareInfo: CloudflareIntegrationInfo | null = null
       if (item.type === 'gcp') {
         gcpInfo = extractGCPInfoFromConfig(config)
       } else if (item.type === 'github') {
         gitHubInfo = extractGitHubInfoFromConfig(config)
+      } else if (item.type === 'cloudflare') {
+        cloudflareInfo = extractCloudflareInfoFromConfig(config)
       }
 
-      return { item, hasDbCredential, gcpInfo, gitHubInfo }
+      return { item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo }
     }),
   )
 
@@ -109,12 +124,13 @@ export default async function IntegrationsPage() {
         {items.length === 0 && (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
         )}
-        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo }) => (
+        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo }) => (
           <IntegrationCard
             key={item.id}
             integration={item}
             gcpInfo={item.type === 'gcp' ? gcpInfo : null}
             gitHubInfo={item.type === 'github' ? gitHubInfo : null}
+            cloudflareInfo={item.type === 'cloudflare' ? cloudflareInfo : null}
             hasCredential={hasDbCredential}
             managedCredentialId={managedCredentialByIntegration.get(item.id) ?? null}
           />

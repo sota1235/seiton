@@ -1,0 +1,298 @@
+import { createId } from '@paralleldrive/cuid2'
+import { and, eq, notInArray, notLike, isNull } from 'drizzle-orm'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
+import { readCloudflareCredential } from '@seiton/credentials-db/reader'
+import {
+  type DiscoveredCloudflareAccountToken,
+  type DiscoveredWorkersSecret,
+  fetchAccountApiTokens,
+  fetchSelfTokenId,
+  fetchWorkersScripts,
+  fetchWorkersScriptSecrets,
+} from './cloudflare-fetch'
+import { buildLocationConfigUrl } from './location-config-url'
+import { logScannerError } from './github-fetch'
+
+type DiscoveryResult = {
+  secrets: DiscoveredWorkersSecret[]
+  accountTokens: DiscoveredCloudflareAccountToken[]
+  /** スキャンに使っているトークン自身の ID（特定できなければ null） */
+  selfTokenId: string | null
+  /** シークレットの取得に失敗したスクリプト。soft-delete の対象から除外する */
+  secretFetchFailedScriptNames: string[]
+  /** Workers スクリプトの総数（全滅判定に使う） */
+  scriptCount: number
+}
+
+type ScanResult = {
+  found: number
+  created: number
+  updated: number
+  deleted: number
+  credentialsCreated: number
+}
+
+export async function discoverCloudflareResources(
+  apiToken: string,
+  accountId: string,
+): Promise<DiscoveryResult> {
+  // スクリプト一覧の取得失敗は throw してスキャン全体を失敗させる
+  // （「スクリプト 0 件」と区別できず、soft-delete で既存 location が全削除されるため）
+  const scripts = await fetchWorkersScripts(apiToken, accountId)
+
+  const scriptResults = await Promise.all(
+    scripts.map(async (script) => {
+      // シークレットの取得失敗は「そのスクリプトの状態が見えない」であって
+      // 「シークレットが 0 件」ではない。soft-delete の誤削除を防ぐため区別して返す
+      try {
+        return {
+          scriptName: script.scriptName,
+          secrets: await fetchWorkersScriptSecrets(apiToken, accountId, script.scriptName),
+          failed: false,
+        }
+      } catch (err) {
+        logScannerError(`fetching Workers secrets for script ${script.scriptName}`, err)
+        return { scriptName: script.scriptName, secrets: [], failed: true }
+      }
+    }),
+  )
+
+  const [accountTokens, selfTokenId] = await Promise.all([
+    fetchAccountApiTokens(apiToken, accountId),
+    fetchSelfTokenId(apiToken, accountId),
+  ])
+
+  return {
+    secrets: scriptResults.flatMap((r) => r.secrets),
+    accountTokens,
+    selfTokenId,
+    secretFetchFailedScriptNames: scriptResults.filter((r) => r.failed).map((r) => r.scriptName),
+    scriptCount: scripts.length,
+  }
+}
+
+export async function scanCloudflareIntegration(
+  integrationId: string,
+  organizationId: string,
+): Promise<ScanResult> {
+  const integration = await db.query.integrations.findFirst({
+    where: and(
+      eq(integrations.id, integrationId),
+      eq(integrations.organizationId, organizationId),
+    ),
+  })
+
+  if (!integration) {
+    throw new Error(`Integration ${integrationId} not found`)
+  }
+
+  if (integration.type !== 'cloudflare') {
+    throw new Error(`Integration ${integrationId} is not a Cloudflare integration`)
+  }
+
+  const dbCred = await readCloudflareCredential(integrationId, organizationId)
+  if (!dbCred) {
+    throw new Error('Cloudflare integration credential is not configured')
+  }
+  const { apiToken, accountId } = dbCred
+  if (!accountId) {
+    throw new Error('Cloudflare account ID is not configured')
+  }
+
+  // Cloudflare プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
+  await autoActivateForIntegration(organizationId, 'cloudflare', {
+    actorType: 'system',
+    actorId: null,
+  })
+
+  // Workers Secret location のタイプを組織の serviceId / typeId に解決する
+  const workersSecretType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET)
+  if (!workersSecretType) {
+    console.warn('[scanner] Location type "cloudflare_workers_secret" could not be resolved for this organization, skipping those locations')
+  }
+
+  console.log(`[scanner] Scanning Cloudflare integration: ${integration.displayName} (account: ${accountId})`)
+  const { secrets: discovered, accountTokens, selfTokenId, secretFetchFailedScriptNames, scriptCount } =
+    await discoverCloudflareResources(apiToken, accountId)
+
+  // 全スクリプトでシークレット取得に失敗した場合は、個別スクリプトの問題ではなく
+  // 権限そのもの（Workers Scripts Read の欠落・トークン失効等）の可能性が高い。
+  // 「成功・0 件」として soft-delete に進むとインベントリが全削除されるため、スキャンを失敗させる
+  if (scriptCount > 0 && secretFetchFailedScriptNames.length === scriptCount) {
+    throw new Error(
+      `Workers シークレットの取得が対象の全スクリプト（${secretFetchFailedScriptNames.join(', ')}）で失敗しました。認証情報・権限を確認してください`,
+    )
+  }
+  if (secretFetchFailedScriptNames.length > 0) {
+    console.warn(
+      `[scanner] Workers secrets fetch failed for scripts: ${secretFetchFailedScriptNames.join(', ')} — これらのスクリプトの既存 location は soft-delete の対象から除外します`,
+    )
+  }
+
+  // スキャンに使っているトークン自身はセルフインベントリの管理 Credential として
+  // 登録済みのため、列挙結果から除外する（同じトークンの二重登録を防ぐ）
+  const discoveredTokens = accountTokens.filter((token) => token.tokenId !== selfTokenId)
+  console.log(`[scanner] Discovered ${discovered.length} Workers secrets (${scriptCount} scripts), ${discoveredTokens.length} account API tokens (${accountTokens.length - discoveredTokens.length} self token excluded)`)
+
+  return db.transaction(async (tx) => {
+    const result: ScanResult = { found: discovered.length + discoveredTokens.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
+    const seenIdentifiers: string[] = []
+
+    // Workers シークレット処理
+    for (const secret of discovered) {
+      const identifier = `cloudflare_workers_secret:${accountId}:${secret.scriptName}:${secret.secretName}`
+      // 解決できなかった場合も seen に含め、既存 location が誤って soft-delete されないようにする
+      seenIdentifiers.push(identifier)
+
+      if (!workersSecretType) continue
+
+      const path = `${accountId}/${secret.scriptName}/${secret.secretName}`
+      // タイプと path から導出できる値のため、既存レコードもスキャンのたびに上書きする
+      // （リンク未設定のレコードのバックフィルと、URL 形式変更時の追随を兼ねる）
+      const configUrl = buildLocationConfigUrl(LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET, path)
+
+      const existing = await tx.query.identityLocations.findFirst({
+        where: and(
+          eq(identityLocations.integrationId, integrationId),
+          eq(identityLocations.typeId, workersSecretType.typeId),
+          eq(identityLocations.identifier, identifier),
+        ),
+      })
+
+      if (!existing) {
+        await tx.insert(identityLocations).values({
+          id: createId(),
+          organizationId,
+          integrationId,
+          serviceId: workersSecretType.serviceId,
+          typeId: workersSecretType.typeId,
+          identifier,
+          path,
+          configUrl,
+          rawMetadata: secret.rawMetadata,
+          firstDetectedAt: new Date(),
+          lastSeenAt: new Date(),
+        })
+        result.created++
+      } else {
+        await tx
+          .update(identityLocations)
+          .set({
+            lastSeenAt: new Date(),
+            configUrl,
+            rawMetadata: secret.rawMetadata,
+            deletedAt: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(identityLocations.id, existing.id))
+        result.updated++
+      }
+    }
+
+    // Account API Token 処理: Credential のみ作成（location は作成しない。トークンの実態が
+    // どこに保管されているかはスキャナーでは特定できないため）
+    // NOTE: トークンの Credential は soft-delete の対象外。Cloudflare 側でトークンが削除された
+    // ことを検知しても Credential の削除判断はユーザーが行うべきため、スキャナーでは作成のみ行う
+    const cfTokenResolved = await resolveServiceKeyType(organizationId, 'Cloudflare', 'Account API Token')
+
+    if (cfTokenResolved) {
+      for (const token of discoveredTokens) {
+        // トークン ID は Cloudflare ダッシュボードでも公開表示される識別子であり、シークレット値ではないため全体を格納する
+        const identifierHint = token.tokenId
+        const existingCredential = await tx.query.identityCredentials.findFirst({
+          where: and(
+            eq(identityCredentials.organizationId, organizationId),
+            eq(identityCredentials.keyTypeId, cfTokenResolved.keyTypeId),
+            eq(identityCredentials.identifierHint, identifierHint),
+          ),
+        })
+
+        const newPermissions = {
+          source: 'scanner',
+          summary: 'account-api-token',
+          details: {
+            status: token.status,
+            expiresOn: token.rawMetadata['expiresOn'] ?? null,
+            lastUsedOn: token.rawMetadata['lastUsedOn'] ?? null,
+            permissionGroups: token.rawMetadata['permissionGroups'] ?? [],
+          },
+        }
+
+        const configUrl = `https://dash.cloudflare.com/${encodeURIComponent(accountId)}/api-tokens`
+
+        if (!existingCredential) {
+          await tx.insert(identityCredentials).values({
+            id: createId(),
+            organizationId,
+            serviceId: cfTokenResolved.serviceId,
+            keyTypeId: cfTokenResolved.keyTypeId,
+            purpose: `Cloudflare Account API Token: ${token.name ?? token.tokenId}`,
+            permissions: newPermissions,
+            sensitivityLevel: 'high',
+            identifierHint,
+            configUrl,
+            enrichmentSource: 'scanner',
+            enrichedBy: null,
+          })
+          result.credentialsCreated++
+        } else {
+          // ステータス・権限に変更があれば上書き。configUrl が未設定ならバックフィル
+          const existingPermissions = existingCredential.permissions as Record<string, unknown> | null
+          const permissionsChanged = JSON.stringify(existingPermissions?.details) !== JSON.stringify(newPermissions.details)
+          const needsConfigUrlBackfill = !existingCredential.configUrl
+
+          if (permissionsChanged || needsConfigUrlBackfill) {
+            await tx
+              .update(identityCredentials)
+              .set({
+                ...(permissionsChanged ? { permissions: newPermissions } : {}),
+                ...(needsConfigUrlBackfill ? { configUrl } : {}),
+                updatedAt: new Date(),
+              })
+              .where(eq(identityCredentials.id, existingCredential.id))
+          }
+        }
+      }
+    } else {
+      console.warn('[scanner] Cloudflare service not activated for this organization, skipping account API token credential creation')
+    }
+
+    // soft-delete: 今回検出されなかった location を削除する。
+    // ただしシークレット取得に失敗したスクリプトの location は「見えなかっただけ」の
+    // 可能性があるため対象から除外する（identifier は cloudflare_workers_secret:{accountId}:{scriptName}:{name} 形式）
+    const excludeFailedScripts = secretFetchFailedScriptNames.map((scriptName) =>
+      notLike(identityLocations.identifier, `cloudflare_workers_secret:${accountId}:${scriptName}:%`),
+    )
+
+    if (seenIdentifiers.length > 0) {
+      const deleted = await tx
+        .update(identityLocations)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(identityLocations.integrationId, integrationId),
+            isNull(identityLocations.deletedAt),
+            notInArray(identityLocations.identifier, seenIdentifiers),
+            ...excludeFailedScripts,
+          ),
+        )
+        .returning()
+      result.deleted = deleted.length
+    } else {
+      const deleted = await tx
+        .update(identityLocations)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(identityLocations.integrationId, integrationId),
+            isNull(identityLocations.deletedAt),
+            ...excludeFailedScripts,
+          ),
+        )
+        .returning()
+      result.deleted = deleted.length
+    }
+
+    return result
+  })
+}

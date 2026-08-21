@@ -2,18 +2,19 @@
 
 import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
-import { GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
+import { CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
   open: boolean
   onClose: () => void
-  integrationType: 'github' | 'gcp'
+  integrationType: 'github' | 'gcp' | 'cloudflare'
   onCreated: () => void
 }
 
 const defaultDisplayNames: Record<string, string> = {
   github: 'GitHub',
   gcp: 'Google Cloud',
+  cloudflare: 'Cloudflare',
 }
 
 export function CreateIntegrationDialog({
@@ -91,6 +92,14 @@ export function CreateIntegrationDialog({
         )}
         {integrationType === 'github' && (
           <GitHubCredentialForm
+            onSubmit={handleSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="作成する"
+          />
+        )}
+        {integrationType === 'cloudflare' && (
+          <CloudflareCredentialForm
             onSubmit={handleSubmit}
             isSaving={isSaving}
             error={error}

@@ -8,7 +8,7 @@ import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
-import type { GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
+import type { CloudflareIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
 import { CredentialDialog } from './credential-dialog'
 import { RenameIntegrationDialog } from './rename-integration-dialog'
 
@@ -18,12 +18,14 @@ export function IntegrationCard({
   integration,
   gcpInfo,
   gitHubInfo,
+  cloudflareInfo,
   hasCredential,
   managedCredentialId,
 }: {
   integration: Integration
   gcpInfo?: GCPIntegrationInfo | null
   gitHubInfo?: GitHubIntegrationInfo | null
+  cloudflareInfo?: CloudflareIntegrationInfo | null
   hasCredential?: boolean
   /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
   managedCredentialId?: string | null
@@ -170,6 +172,23 @@ export function IntegrationCard({
               ) : (
                 <span className="font-mono">{gcpInfo.serviceAccountEmail}</span>
               )}
+            </span>
+          )}
+        </div>
+      )}
+      {integration.type === 'cloudflare' && cloudflareInfo && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+          {cloudflareInfo.accountId && (
+            <span>
+              Account ID:{' '}
+              <a
+                href={`https://dash.cloudflare.com/${cloudflareInfo.accountId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-blue-600 hover:underline"
+              >
+                {cloudflareInfo.accountId}
+              </a>
             </span>
           )}
         </div>

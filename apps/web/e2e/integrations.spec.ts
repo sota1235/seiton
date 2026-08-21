@@ -129,6 +129,47 @@ test.describe('インテグレーション', () => {
     await disconnectIntegration(page, card)
   })
 
+  test('Cloudflare インテグレーションを接続・切断できる', async ({ page }) => {
+    const displayName = uniqueName('Cloudflare-E2E')
+
+    await page.goto('/integrations')
+    await connectCloudflareIntegration(page, displayName)
+
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await expect(card).toBeVisible()
+    // Account ID が表示情報としてカードに出る
+    await expect(card.getByText('Account ID:')).toBeVisible()
+
+    await disconnectIntegration(page, card)
+  })
+
+  test('形式が不正な Cloudflare API トークンはエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('Cloudflare-E2E-Invalid')
+
+    await page.goto('/integrations')
+    await openCloudflareConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Cloudflare', { exact: true }).fill(displayName)
+    await dialog
+      .getByPlaceholder('Cloudflare ダッシュボードで発行した API トークン')
+      .fill('broken token with spaces')
+    await dialog
+      .getByPlaceholder('0123456789abcdef0123456789abcdef', { exact: true })
+      .fill('0123456789abcdef0123456789abcdef')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    // ダイアログ内にエラーが表示される（= API が 400 を返した）
+    await expect(dialog.getByText('API トークンの形式が正しくありません', { exact: false })).toBeVisible()
+
+    // 壊れたトークンで作成されていないことをサーバーから取得し直した一覧で確認する
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(
+      page.getByTestId('integration-card').filter({ hasText: displayName }),
+    ).toHaveCount(0)
+  })
+
   test('接続済みインテグレーションの名称を変更できる', async ({ page }) => {
     const otherDisplayName = uniqueName('GitHub-Other')
     const displayName = uniqueName('GitHub-Rename')
@@ -300,6 +341,35 @@ async function disconnectIntegration(page: Page, card: Locator) {
   await expect(deleteDialog.getByText('インテグレーションの切断')).toBeVisible()
   await deleteDialog.getByRole('button', { name: '切断する' }).click()
   await expect(card).toBeHidden()
+}
+
+async function connectCloudflareIntegration(page: Page, displayName: string) {
+  await openCloudflareConnectDialog(page)
+
+  const dialog = page.getByRole('dialog')
+  await dialog.getByPlaceholder('Cloudflare', { exact: true }).fill(displayName)
+  // インテグレーション作成時は外部 API を呼ばないため、形式が正しいトークンであればよい
+  await dialog
+    .getByPlaceholder('Cloudflare ダッシュボードで発行した API トークン')
+    .fill('AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_Ab')
+  await dialog
+    .getByPlaceholder('0123456789abcdef0123456789abcdef', { exact: true })
+    .fill('0123456789abcdef0123456789abcdef')
+  await dialog.getByRole('button', { name: '作成する' }).click()
+
+  const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+  await expect(card.getByText('認証情報設定済み')).toBeVisible()
+}
+
+async function openCloudflareConnectDialog(page: Page) {
+  await page
+    .getByTestId('available-integration')
+    .filter({ hasText: 'Workers Secrets / Account API Token をスキャン' })
+    .getByRole('button', { name: '接続する' })
+    .click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Cloudflare を接続')).toBeVisible()
 }
 
 async function openGCPConnectDialog(page: Page) {

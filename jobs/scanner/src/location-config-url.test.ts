@@ -33,6 +33,17 @@ describe('buildLocationConfigUrl', () => {
     )
   })
 
+  it('cloudflare workers secret は Worker の設定ページを返す', () => {
+    expect(
+      buildLocationConfigUrl(
+        LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET,
+        '0123456789abcdef0123456789abcdef/my-worker/API_KEY',
+      ),
+    ).toBe(
+      'https://dash.cloudflare.com/0123456789abcdef0123456789abcdef/workers/services/view/my-worker/production/settings',
+    )
+  })
+
   it('path の各セグメントを URL エンコードする', () => {
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, 'my org/my repo')).toBe(
       'https://github.com/my%20org/my%20repo/settings/secrets/actions',
@@ -48,6 +59,7 @@ describe('buildLocationConfigUrl', () => {
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, 'my-org')).toBeNull()
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET, 'my-org/my-repo')).toBeNull()
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, 'my-project')).toBeNull()
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET, 'account/script')).toBeNull()
   })
 
   it('空のセグメントを含む path は null を返す', () => {

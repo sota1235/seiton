@@ -15,6 +15,7 @@ export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
   'clientId',
   'projectId',
   'gcpOrganizationId',
+  'cloudflareAccountId',
 ] as const
 
 export type PublicIntegrationConfigKey = (typeof PUBLIC_INTEGRATION_CONFIG_KEYS)[number]
@@ -64,6 +65,10 @@ export function extractPublicIntegrationConfig(
       return pickPublicKeys({
         appId: credential.appId,
         installationId: credential.installationId,
+      })
+    case 'cloudflare':
+      return pickPublicKeys({
+        cloudflareAccountId: credential.accountId,
       })
   }
 }

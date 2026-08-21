@@ -41,6 +41,13 @@ rules:
     patterns:
       - artifact registry
       - Artifact registry
+  - expected: Cloudflare
+    patterns:
+      - CloudFlare
+      - クラウドフレア
+  - expected: Workers
+    patterns:
+      - ワーカーズ
   - expected: Slack
     patterns:
       - SLACK

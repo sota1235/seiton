@@ -50,8 +50,13 @@ vi.mock('./gcp', () => ({
   scanGCPIntegration: vi.fn(),
 }))
 
+vi.mock('./cloudflare', () => ({
+  scanCloudflareIntegration: vi.fn(),
+}))
+
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
+import { scanCloudflareIntegration } from './cloudflare'
 import { runScan } from './index'
 
 describe('runScan', () => {
@@ -154,6 +159,25 @@ describe('runScan', () => {
     await runScan('int-1', 'org-1')
 
     expect(scanGCPIntegration).toHaveBeenCalledWith('int-1', 'org-1')
+  })
+
+  it('Cloudflare インテグレーションの場合 scanCloudflareIntegration を呼び出す', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'cloudflare',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanCloudflareIntegration).mockResolvedValueOnce({
+      found: 2,
+      created: 1,
+      updated: 1,
+      deleted: 0,
+      credentialsCreated: 0,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(scanCloudflareIntegration).toHaveBeenCalledWith('int-1', 'org-1')
   })
 
   it('未対応のインテグレーションタイプはエラーを再スローする', async () => {

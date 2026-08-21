@@ -133,6 +133,21 @@ export const GCPWithProject: Story = {
   },
 }
 
+export const CloudflareActive: Story = {
+  args: {
+    integration: {
+      ...baseIntegration,
+      id: 'int_test005',
+      type: 'cloudflare',
+      displayName: 'Cloudflare (production)',
+    },
+    cloudflareInfo: {
+      accountId: '0123456789abcdef0123456789abcdef',
+    },
+    hasCredential: true,
+  },
+}
+
 export const Disconnected: Story = {
   args: {
     integration: {

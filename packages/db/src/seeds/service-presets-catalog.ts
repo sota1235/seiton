@@ -77,6 +77,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Cloudflare',
+    integrationType: 'cloudflare',
     displayOrder: 5,
     keyTypes: [
       { name: 'API Token', displayOrder: 0 },
