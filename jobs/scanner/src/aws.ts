@@ -21,7 +21,15 @@ import {
   fetchIAMAccessKeys,
 } from './aws-fetch'
 import { resolveAWSSourceCredentials } from './aws-credentials'
+import { mapWithConcurrency } from './concurrency'
 import { buildLocationConfigUrl } from './location-config-url'
+
+/**
+ * IAM の ListAccessKeys を同時に投げる上限。
+ * IAM はレート制限が低く、ユーザー数だけ同時発行するとスロットリングで
+ * アクセスキーが欠落するため、控えめな並列数に抑える
+ */
+const IAM_ACCESS_KEY_CONCURRENCY = 5
 
 export type AWSIntegrationConfig = {
   roleArn: string
@@ -100,8 +108,10 @@ export async function discoverAWSResources(
     fetchIAMUsers(iam),
   ])
 
-  const keyResults = await Promise.all(
-    users.items.map((user) => fetchIAMAccessKeys(iam, user.userName)),
+  const keyResults = await mapWithConcurrency(
+    users.items,
+    IAM_ACCESS_KEY_CONCURRENCY,
+    (user) => fetchIAMAccessKeys(iam, user.userName),
   )
 
   return {
