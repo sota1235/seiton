@@ -72,13 +72,17 @@ export const GitHubNotScanned: Story = {
   },
 }
 
-export const NonGitHub: Story = {
+export const AWSWithRole: Story = {
   args: {
     integration: {
       ...baseIntegration,
       id: 'int_test002',
       type: 'aws',
       displayName: 'AWS (production)',
+    },
+    awsInfo: {
+      roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
+      region: 'ap-northeast-1',
     },
   },
 }
@@ -171,7 +175,7 @@ export const MemberView: Story = {
   },
 }
 
-export const MemberViewNonGitHub: Story = {
+export const MemberViewAWS: Story = {
   decorators: [memberDecorator],
   args: {
     integration: {
@@ -179,6 +183,10 @@ export const MemberViewNonGitHub: Story = {
       id: 'int_test002',
       type: 'aws',
       displayName: 'AWS (production)',
+    },
+    awsInfo: {
+      roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
+      region: 'ap-northeast-1',
     },
   },
 }

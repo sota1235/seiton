@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => {
     userFindFirst: vi.fn(),
     deleteCredential: vi.fn(),
     renameIntegration: vi.fn(),
+    updateIntegrationConfig: vi.fn(),
+    integrationFindFirst: vi.fn(),
     releaseManagedInventoryInTx: vi.fn(),
     IntegrationServiceError,
   }
@@ -26,6 +28,7 @@ vi.mock('@seiton/db', () => ({
     query: {
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
       users: { findFirst: mocks.userFindFirst },
+      integrations: { findFirst: mocks.integrationFindFirst },
     },
   },
   organizations: { id: 'id' },
@@ -39,6 +42,7 @@ vi.mock('@seiton/db', () => ({
   credentialAdmins: { credentialId: 'credentialId' },
   noteCredentials: { credentialId: 'credentialId' },
   renameIntegration: mocks.renameIntegration,
+  updateIntegrationConfig: mocks.updateIntegrationConfig,
   releaseManagedInventoryInTx: mocks.releaseManagedInventoryInTx,
   IntegrationServiceError: mocks.IntegrationServiceError,
 }))
@@ -199,6 +203,97 @@ describe('PATCH /api/integrations/[id]', () => {
       status: 'active',
       updatedAt: new Date('2026-08-14T00:00:00Z'),
     })
+  })
+
+  it('AWS は接続設定（config）を変更できる', async () => {
+    mocks.integrationFindFirst.mockResolvedValue({ type: 'aws' })
+    mocks.updateIntegrationConfig.mockResolvedValue({
+      id: 'int-1',
+      displayName: 'AWS',
+      type: 'aws',
+      status: 'active',
+      updatedAt: new Date('2026-08-14T00:00:00Z'),
+    })
+
+    const res = await PATCH(
+      makePatchRequest({
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(200)
+    expect(mocks.updateIntegrationConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integrationId: 'int-1',
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+      }),
+    )
+    expect(mocks.renameIntegration).not.toHaveBeenCalled()
+  })
+
+  it('AWS 以外のインテグレーションは config を変更できない（400）', async () => {
+    mocks.integrationFindFirst.mockResolvedValue({ type: 'github' })
+
+    const res = await PATCH(
+      makePatchRequest({
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(400)
+    expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
+  })
+
+  it('不正な config は 400 を返し保存しない', async () => {
+    mocks.integrationFindFirst.mockResolvedValue({ type: 'aws' })
+
+    const res = await PATCH(
+      makePatchRequest({ config: { roleArn: 'not-an-arn', region: 'ap-northeast-1' } }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(400)
+    expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
+  })
+
+  it('config に許可されていないキーを混ぜても保存されない', async () => {
+    mocks.integrationFindFirst.mockResolvedValue({ type: 'aws' })
+    mocks.updateIntegrationConfig.mockResolvedValue({
+      id: 'int-1',
+      displayName: 'AWS',
+      type: 'aws',
+      status: 'active',
+      updatedAt: new Date('2026-08-14T00:00:00Z'),
+    })
+
+    const res = await PATCH(
+      makePatchRequest({
+        config: {
+          roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
+          region: 'ap-northeast-1',
+          // config は一覧 API でそのまま返るため、秘密情報を書き込めてはならない
+          privateKey: '-----BEGIN RSA PRIVATE KEY-----',
+        },
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(200)
+    expect(mocks.updateIntegrationConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+      }),
+    )
+  })
+
+  it('displayName も config もない場合は 400 を返す', async () => {
+    const res = await PATCH(makePatchRequest({}), mockCtx)
+
+    expect(res.status).toBe(400)
+    expect(mocks.renameIntegration).not.toHaveBeenCalled()
+    expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
   })
 
   it('admin は表示名を変更できる', async () => {

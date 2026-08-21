@@ -61,6 +61,7 @@ export const AUDIT_ACTIONS = {
   // インテグレーション操作。
   // NOTE: credential の値は監査ログにも一切残さない（有無・種別のみ記録する）
   INTEGRATION_RENAME: 'integration.rename',
+  INTEGRATION_CONFIG_UPDATE: 'integration.config_update',
   INTEGRATION_CREDENTIAL_UPDATE: 'integration.credential_update',
   INTEGRATION_CREDENTIAL_DELETE: 'integration.credential_delete',
   // セルフインベントリ（管理レコード）の生成・ローテーション反映・解除

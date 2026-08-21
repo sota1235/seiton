@@ -106,4 +106,27 @@ test.describe('ドキュメントへの導線', () => {
       docsPage.getByRole('heading', { level: 1, name: 'GitHub インテグレーションのセットアップ' }),
     ).toBeVisible()
   })
+
+  test('AWS 接続ダイアログからセットアップ手順を新しいタブで開ける', async ({ page }) => {
+    await page.goto('/integrations')
+
+    await page
+      .getByTestId('available-integration')
+      .filter({ hasText: 'Secrets Manager / IAM Access Key をスキャン' })
+      .getByRole('button', { name: '接続する' })
+      .click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('AWS を接続')).toBeVisible()
+
+    const docsLink = dialog.getByRole('link', { name: 'IAM ロールの作成とセットアップ手順を見る' })
+    await expect(docsLink).toHaveAttribute('href', '/docs/integrations/aws')
+
+    const popupPromise = page.waitForEvent('popup')
+    await docsLink.click()
+    const docsPage = await popupPromise
+    await expect(
+      docsPage.getByRole('heading', { level: 1, name: 'AWS インテグレーションのセットアップ' }),
+    ).toBeVisible()
+  })
 })

@@ -65,8 +65,26 @@ export const integrationConfigSchema = z
     projectId: z.string().nullish(),
     gcpOrganizationId: z.string().nullish(),
     cloudflareAccountId: z.string().nullish(),
+    roleArn: z.string().max(2048).nullish(),
+    region: z.string().max(50).nullish(),
   })
   .strict()
+
+/** IAM ロール ARN の形式（例: arn:aws:iam::123456789012:role/seiton-scanner） */
+export const AWS_ROLE_ARN_REGEX = /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]+$/
+
+/** AWS リージョンコードの形式（例: ap-northeast-1, us-gov-west-1） */
+export const AWS_REGION_REGEX = /^[a-z]{2}(-[a-z]+)+-\d$/
+
+/**
+ * AWS インテグレーションの接続設定スキーマ。
+ * AWS はキーを預からず AssumeRole で連携するため、credential ではなく
+ * config（非秘密）としてロール ARN とリージョンを受け取る
+ */
+export const awsIntegrationConfigSchema = z.object({
+  roleArn: z.string().trim().regex(AWS_ROLE_ARN_REGEX),
+  region: z.string().trim().regex(AWS_REGION_REGEX),
+})
 
 /** integrationConfigSchema と許可リストのキーが一致していることを検証するために公開する */
 export const INTEGRATION_CONFIG_ALLOWED_KEYS = PUBLIC_INTEGRATION_CONFIG_KEYS

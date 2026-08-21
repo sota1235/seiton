@@ -120,6 +120,7 @@ export type {
 } from './services/note-template-service'
 export {
   renameIntegration,
+  updateIntegrationConfig,
   recordIntegrationCredentialUpdate,
   recordIntegrationCredentialDeletion,
   IntegrationServiceError,

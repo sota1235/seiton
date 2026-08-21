@@ -1,7 +1,7 @@
 ---
 title: Cloudflare インテグレーションのセットアップ
 description: API トークンの作成から seiton への接続までの手順
-order: 3
+order: 4
 ---
 
 # Cloudflare インテグレーションのセットアップ

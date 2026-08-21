@@ -22,6 +22,11 @@ export type CloudflareIntegrationInfo = {
   accountId: string
 }
 
+export type AWSIntegrationInfo = {
+  roleArn: string | null
+  region: string | null
+}
+
 export function extractGitHubInfoFromConfig(config: Record<string, unknown>): GitHubIntegrationInfo | null {
   const appId = typeof config['appId'] === 'string' ? config['appId'] : (typeof config['appId'] === 'number' ? String(config['appId']) : null)
   const installationId = typeof config['installationId'] === 'string' ? config['installationId'] : (typeof config['installationId'] === 'number' ? String(config['installationId']) : null)
@@ -54,4 +59,13 @@ export function extractCloudflareInfoFromConfig(config: Record<string, unknown>)
   if (!accountId) return null
 
   return { accountId }
+}
+
+export function extractAWSInfoFromConfig(config: Record<string, unknown>): AWSIntegrationInfo | null {
+  const roleArn = typeof config['roleArn'] === 'string' ? config['roleArn'] : null
+  const region = typeof config['region'] === 'string' ? config['region'] : null
+
+  if (!roleArn && !region) return null
+
+  return { roleArn, region }
 }

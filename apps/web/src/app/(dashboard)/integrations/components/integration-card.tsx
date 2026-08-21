@@ -9,7 +9,8 @@ import { usePermission } from '@/components/auth/permission-provider'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
 import { cloudflareDashboardUrl } from '@seiton/shared'
-import type { CloudflareIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } from '../integration-info'
+import type { AWSIntegrationInfo, CloudflareIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } from '../integration-info'
+import { AWSConfigDialog } from './aws-config-dialog'
 import { CredentialDialog } from './credential-dialog'
 import { RenameIntegrationDialog } from './rename-integration-dialog'
 
@@ -20,6 +21,7 @@ export function IntegrationCard({
   gcpInfo,
   gitHubInfo,
   cloudflareInfo,
+  awsInfo,
   hasCredential,
   managedCredentialId,
 }: {
@@ -27,6 +29,7 @@ export function IntegrationCard({
   gcpInfo?: GCPIntegrationInfo | null
   gitHubInfo?: GitHubIntegrationInfo | null
   cloudflareInfo?: CloudflareIntegrationInfo | null
+  awsInfo?: AWSIntegrationInfo | null
   hasCredential?: boolean
   /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
   managedCredentialId?: string | null
@@ -38,11 +41,15 @@ export function IntegrationCard({
   const [scanError, setScanError] = useState<string | null>(null)
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
   const [showRenameDialog, setShowRenameDialog] = useState(false)
+  const [showAWSConfigDialog, setShowAWSConfigDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
 
   const canScan = can('integration', 'trigger_scan')
   const canDelete = can('integration', 'delete')
   const canUpdate = can('integration', 'update')
+
+  // AWS は AssumeRole ベースでキーを預からないため、認証情報の設定・状態表示を持たない
+  const usesStoredCredential = integration.type !== 'aws'
 
   async function handleDelete(deleteAssociatedData: boolean) {
     setShowDeleteDialog(false)
@@ -90,7 +97,15 @@ export function IntegrationCard({
               名称を変更
             </button>
           )}
-          {canUpdate && (
+          {canUpdate && !usesStoredCredential && (
+            <button
+              onClick={() => setShowAWSConfigDialog(true)}
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            >
+              接続設定を編集
+            </button>
+          )}
+          {canUpdate && usesStoredCredential && (
             <button
               onClick={() => setShowCredentialDialog(true)}
               className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
@@ -120,7 +135,9 @@ export function IntegrationCard({
       </div>
       {/* Credential 状態表示 */}
       <div className="flex items-center gap-2 text-xs">
-        {hasCredential ? (
+        {!usesStoredCredential ? (
+          <span className="text-green-600">IAM ロール連携（認証キーの預かりなし）</span>
+        ) : hasCredential ? (
           <span className="text-green-600">認証情報設定済み</span>
         ) : (
           <span className="text-amber-600">認証情報未設定</span>
@@ -192,6 +209,16 @@ export function IntegrationCard({
           </span>
         </div>
       )}
+      {integration.type === 'aws' && awsInfo && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+          {awsInfo.roleArn && (
+            <span className="min-w-0 break-all">Role ARN: <span className="font-mono">{awsInfo.roleArn}</span></span>
+          )}
+          {awsInfo.region && (
+            <span>Region: <span className="font-mono">{awsInfo.region}</span></span>
+          )}
+        </div>
+      )}
       {scanError && (
         <p className="text-xs text-red-600">{scanError}</p>
       )}
@@ -202,6 +229,15 @@ export function IntegrationCard({
         integrationId={integration.id}
         currentDisplayName={integration.displayName}
         onRenamed={() => router.refresh()}
+      />
+
+      <AWSConfigDialog
+        open={showAWSConfigDialog}
+        onClose={() => setShowAWSConfigDialog(false)}
+        integrationId={integration.id}
+        currentRoleArn={awsInfo?.roleArn ?? null}
+        currentRegion={awsInfo?.region ?? null}
+        onSaved={() => router.refresh()}
       />
 
       <CredentialDialog

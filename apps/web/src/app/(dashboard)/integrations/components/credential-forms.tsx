@@ -91,6 +91,78 @@ export function GCPCredentialForm({
   )
 }
 
+/**
+ * AWS 接続設定フォーム。
+ * AWS はキーを預からず AssumeRole で連携するため、ここで入力するのは
+ * 非秘密の接続設定（ロール ARN / リージョン）であり credential ではない
+ */
+export function AWSConfigForm({
+  onSubmit,
+  isSaving,
+  error,
+  submitLabel = '保存する',
+}: CredentialFormProps) {
+  const [roleArn, setRoleArn] = useState('')
+  const [region, setRegion] = useState('')
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    onSubmit({
+      roleArn: roleArn.trim(),
+      region: region.trim(),
+    })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <DocsLink
+        slug="integrations/aws"
+        label="IAM ロールの作成とセットアップ手順を見る"
+      />
+      <div>
+        <label className="block text-xs font-medium text-gray-600 mb-1">
+          IAM ロール ARN <span className="text-red-500">*</span>
+        </label>
+        <input
+          required
+          type="text"
+          value={roleArn}
+          onChange={(e) => setRoleArn(e.target.value)}
+          placeholder="arn:aws:iam::123456789012:role/seiton-scanner"
+          className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
+        />
+        <p className="text-xs text-gray-400 mt-0.5">
+          seiton が AssumeRole する読み取り専用ロールの ARN。アクセスキーは預かりません
+        </p>
+      </div>
+      <div>
+        <label className="block text-xs font-medium text-gray-600 mb-1">
+          リージョン <span className="text-red-500">*</span>
+        </label>
+        <input
+          required
+          type="text"
+          value={region}
+          onChange={(e) => setRegion(e.target.value)}
+          placeholder="ap-northeast-1"
+          className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
+        />
+        <p className="text-xs text-gray-400 mt-0.5">Secrets Manager をスキャンするリージョン</p>
+      </div>
+      {error && <p className="text-xs text-red-600">{error}</p>}
+      <div className="flex items-center gap-2 justify-end pt-2">
+        <button
+          type="submit"
+          disabled={isSaving}
+          className="px-4 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
+        >
+          {isSaving ? '保存中...' : submitLabel}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export function CloudflareCredentialForm({
   onSubmit,
   isSaving,

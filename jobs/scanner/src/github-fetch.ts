@@ -26,6 +26,22 @@ export function classifyScannerError(err: unknown): { status: number | null; mes
     return { status, message, isPermissionError: status === 403 || status === 404 }
   }
 
+  // AWS SDK v3 は status / code を持たず、$metadata.httpStatusCode に HTTP ステータスを入れる。
+  // ここで拾わないと AccessDeniedException が「Unexpected error」に落ちて権限不足と区別できない
+  if ('$metadata' in err) {
+    const metadata = (err as { $metadata: unknown }).$metadata
+    if (typeof metadata === 'object' && metadata !== null) {
+      const httpStatusCode = (metadata as { httpStatusCode?: unknown }).httpStatusCode
+      if (typeof httpStatusCode === 'number') {
+        return {
+          status: httpStatusCode,
+          message,
+          isPermissionError: httpStatusCode === 403 || httpStatusCode === 404,
+        }
+      }
+    }
+  }
+
   // gRPC ステータスコード (Google Cloud @google-cloud/* SDK)
   if ('code' in err && typeof (err as { code: unknown }).code === 'number') {
     const code = (err as { code: number }).code

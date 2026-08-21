@@ -13,6 +13,7 @@ const e = encodeURIComponent
  *   - github_env_secret:  "{org}/{repo}/{environment}"
  *   - gcp_secret_manager: "{project}/{secret}"
  *   - cloudflare_workers_secret: "{accountId}/{scriptName}/{secretName}"
+ *   - aws_secrets_manager: "{region}/{secretName}"（secretName は "/" を含みうる）
  *
  * 形式が想定と異なる場合や未対応のタイプは null を返す（誤ったリンクを出さない）。
  */
@@ -48,6 +49,12 @@ export function buildLocationConfigUrl(locationType: string, path: string): stri
       const [accountId, scriptName, ...secret] = segments
       if (!accountId || !scriptName || secret.length === 0) return null
       return `https://dash.cloudflare.com/${e(accountId)}/workers/services/view/${e(scriptName)}/production/settings`
+    }
+    case LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER: {
+      // シークレット名は "/" を含みうる（例: "prod/db-password"）ため残りを結合する
+      const [region, ...secretName] = segments
+      if (!region || secretName.length === 0) return null
+      return `https://${e(region)}.console.aws.amazon.com/secretsmanager/secret?name=${e(secretName.join('/'))}&region=${e(region)}`
     }
     default:
       return null

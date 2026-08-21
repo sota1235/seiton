@@ -16,6 +16,10 @@ export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
   'projectId',
   'gcpOrganizationId',
   'cloudflareAccountId',
+  // AWS は AssumeRole ベースでキーを預からず、ロール ARN / リージョン（非秘密）を
+  // フォームから直接 config に保存する（credential 由来ではない）
+  'roleArn',
+  'region',
 ] as const
 
 export type PublicIntegrationConfigKey = (typeof PUBLIC_INTEGRATION_CONFIG_KEYS)[number]

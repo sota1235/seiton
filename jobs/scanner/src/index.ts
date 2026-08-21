@@ -4,6 +4,7 @@ import { db, integrations, scanLogs } from '@seiton/db'
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
 import { scanCloudflareIntegration } from './cloudflare'
+import { scanAWSIntegration } from './aws'
 
 /**
  * スキャンを実行し scan_logs に結果を記録する。
@@ -48,6 +49,8 @@ export async function runScan(integrationId: string, organizationId: string): Pr
       result = await scanGCPIntegration(integrationId, organizationId)
     } else if (integration.type === 'cloudflare') {
       result = await scanCloudflareIntegration(integrationId, organizationId)
+    } else if (integration.type === 'aws') {
+      result = await scanAWSIntegration(integrationId, organizationId)
     } else {
       throw new Error(`Unsupported integration type: ${integration.type}`)
     }
