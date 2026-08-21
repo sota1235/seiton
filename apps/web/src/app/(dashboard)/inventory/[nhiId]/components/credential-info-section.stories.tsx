@@ -81,3 +81,23 @@ export const MinimalCredential: Story = {
     },
   },
 }
+
+/** スキャンで最終使用日時が取得できた場合 */
+export const WithLastUsed: Story = {
+  args: {
+    credential: {
+      ...baseCredential,
+      lastUsedAt: '2026-08-01T12:00:00Z',
+    },
+  },
+}
+
+/** 一度も使われていない鍵。放置キーの判断材料として重要なので明示する */
+export const NeverUsed: Story = {
+  args: {
+    credential: {
+      ...baseCredential,
+      lastUsedAt: null,
+    },
+  },
+}

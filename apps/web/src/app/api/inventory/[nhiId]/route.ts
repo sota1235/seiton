@@ -154,6 +154,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           identifierHint: credential.identifierHint,
           configUrl: credential.configUrl,
           lastRotatedAt: credential.lastRotatedAt,
+          // スキャナが取得した最終使用日時。ユーザーは編集できないため更新 API には含めない
+          lastUsedAt: credential.lastUsedAt,
           rotationPeriodDays: credential.rotationPeriodDays,
           status: credential.status,
           enrichedAt: credential.enrichedAt,

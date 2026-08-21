@@ -21,6 +21,8 @@ export type CredentialInfo = {
   identifierHint: string | null
   configUrl: string | null
   lastRotatedAt: string | null
+  /** 最終使用日時。スキャナが取得できた場合のみ入る */
+  lastUsedAt?: string | null
   rotationPeriodDays: number | null
   status: string
   enrichedAt: string | null
@@ -134,6 +136,22 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
           <div>
             <dt className="text-gray-500">ローテーション間隔</dt>
             <dd className="text-gray-900 mt-0.5">{credential.rotationPeriodDays}日</dd>
+          </div>
+        )}
+        {/* スキャンで取得できた場合のみ表示する。手動登録の Credential では出ない */}
+        {credential.lastUsedAt !== undefined && (
+          <div>
+            <dt className="text-gray-500">最終使用</dt>
+            <dd className="text-gray-900 mt-0.5">
+              {credential.lastUsedAt ? (
+                formatDate(credential.lastUsedAt)
+              ) : (
+                <span className="text-gray-500">
+                  利用記録なし
+                  <span className="ml-1 text-xs text-gray-400">（未使用、または提供元が記録していない）</span>
+                </span>
+              )}
+            </dd>
           </div>
         )}
       </dl>
