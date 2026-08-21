@@ -33,6 +33,18 @@ describe('buildLocationConfigUrl', () => {
     )
   })
 
+  it('aws secrets manager はシークレットの詳細ページを返す', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, 'ap-northeast-1/db-password')).toBe(
+      'https://ap-northeast-1.console.aws.amazon.com/secretsmanager/secret?name=db-password&region=ap-northeast-1',
+    )
+  })
+
+  it('aws secrets manager のシークレット名に / が含まれても 1 つの名前として解釈する', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, 'us-east-1/prod/db-password')).toBe(
+      'https://us-east-1.console.aws.amazon.com/secretsmanager/secret?name=prod%2Fdb-password&region=us-east-1',
+    )
+  })
+
   it('path の各セグメントを URL エンコードする', () => {
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, 'my org/my repo')).toBe(
       'https://github.com/my%20org/my%20repo/settings/secrets/actions',
@@ -48,6 +60,7 @@ describe('buildLocationConfigUrl', () => {
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, 'my-org')).toBeNull()
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET, 'my-org/my-repo')).toBeNull()
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, 'my-project')).toBeNull()
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, 'ap-northeast-1')).toBeNull()
   })
 
   it('空のセグメントを含む path は null を返す', () => {
@@ -56,7 +69,6 @@ describe('buildLocationConfigUrl', () => {
   })
 
   it('未対応のロケーションタイプは null を返す', () => {
-    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, 'foo/bar')).toBeNull()
     expect(buildLocationConfigUrl('unknown_type', 'foo/bar')).toBeNull()
   })
 })

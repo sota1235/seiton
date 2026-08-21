@@ -12,6 +12,7 @@ import {
   credentialAdmins,
   noteCredentials,
   renameIntegration,
+  updateIntegrationConfig,
   releaseManagedInventoryInTx,
   IntegrationServiceError,
 } from '@seiton/db'
@@ -19,20 +20,32 @@ import { deleteCredential } from '@seiton/credentials-db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
-import { integrationDisplayNameSchema } from '@/lib/integration-schemas'
+import {
+  awsIntegrationConfigSchema,
+  integrationDisplayNameSchema,
+} from '@/lib/integration-schemas'
 
 const paramsSchema = z.object({ id: idSchema })
 
 /**
- * 表示名の変更のみを受け付ける。
+ * 表示名と、非秘密の接続設定の変更を受け付ける。
  * strict にすることで credential などの想定外フィールドを取りこぼさず 400 にする
  * （認証情報の更新は PUT /api/integrations/[id]/credential のみ）
+ *
+ * config は AWS のようにキーを預からない連携で唯一の設定変更手段になる。
+ * 値は type ごとのスキーマで検証してから保存する
  */
 const patchBodySchema = z
-  .object({ displayName: integrationDisplayNameSchema })
+  .object({
+    displayName: integrationDisplayNameSchema.optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
+  })
   .strict()
+  .refine((body) => body.displayName !== undefined || body.config !== undefined, {
+    message: '変更する項目を指定してください',
+  })
 
-/** PATCH: 表示名の変更 */
+/** PATCH: 表示名 / 接続設定の変更 */
 export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'update')
   if (forbidden) return forbidden
@@ -47,13 +60,60 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
   }
 
   try {
-    const updated = await renameIntegration({
-      integrationId: parsed.data.id,
-      organizationId,
-      displayName: bodyParsed.data.displayName,
-      actorType: 'user',
-      actorId: userId,
-    })
+    // 型ごとに config を検証する。対応していない型では config の変更を受け付けない
+    // （任意のキーを保存できると一覧 API から見える config に秘密情報を書き込めてしまう）
+    let validatedConfig: Record<string, unknown> | null = null
+    if (bodyParsed.data.config) {
+      const current = await db.query.integrations.findFirst({
+        columns: { type: true },
+        where: and(eq(integrations.id, parsed.data.id), eq(integrations.organizationId, organizationId)),
+      })
+      if (!current) {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 })
+      }
+      if (current.type !== 'aws') {
+        return NextResponse.json(
+          { error: `インテグレーション種別（${current.type}）は接続設定の変更に対応していません。` },
+          { status: 400 },
+        )
+      }
+
+      const awsParsed = awsIntegrationConfigSchema.safeParse(bodyParsed.data.config)
+      if (!awsParsed.success) {
+        return NextResponse.json(
+          { error: 'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。' },
+          { status: 400 },
+        )
+      }
+      validatedConfig = awsParsed.data
+    }
+
+    // スキーマの refine で少なくとも一方は必ず指定されるため、updated は必ず代入される。
+    // サービス層が対象行を返し、存在しなければ NOT_FOUND を投げるので事前取得はしない
+    let updated
+    if (validatedConfig) {
+      updated = await updateIntegrationConfig({
+        integrationId: parsed.data.id,
+        organizationId,
+        config: validatedConfig,
+        actorType: 'user',
+        actorId: userId,
+      })
+    }
+
+    if (bodyParsed.data.displayName !== undefined) {
+      updated = await renameIntegration({
+        integrationId: parsed.data.id,
+        organizationId,
+        displayName: bodyParsed.data.displayName,
+        actorType: 'user',
+        actorId: userId,
+      })
+    }
+
+    if (!updated) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
 
     // credential は別 DB にあり、この行には含まれない
     return NextResponse.json({

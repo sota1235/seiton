@@ -40,6 +40,61 @@ async function findOwnedIntegration(integrationId: string, organizationId: strin
   return existing
 }
 
+export type UpdateIntegrationConfigParams = {
+  integrationId: string
+  organizationId: string
+  /** 非秘密の接続設定のみ。credential の値は絶対に渡さないこと */
+  config: Record<string, unknown>
+} & ActorParams
+
+/**
+ * インテグレーションの接続設定（config）を更新する。
+ *
+ * config は一覧 API から組織のメンバー全員に返るため、呼び出し元で
+ * 許可リストによる検証を済ませてから渡すこと（秘密情報を載せない）。
+ * 内容に変化がない場合は更新も監査ログの記録も行わない。
+ */
+export async function updateIntegrationConfig(params: UpdateIntegrationConfigParams) {
+  const { integrationId, organizationId, config, actorType, actorId } = params
+
+  const existing = await findOwnedIntegration(integrationId, organizationId)
+  const before = (existing.config ?? {}) as Record<string, unknown>
+  const after = { ...before, ...config }
+
+  if (JSON.stringify(before) === JSON.stringify(after)) {
+    return existing
+  }
+
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(integrations)
+      .set({ config: after, updatedAt: new Date() })
+      .where(
+        and(
+          eq(integrations.id, integrationId),
+          eq(integrations.organizationId, organizationId),
+        ),
+      )
+      .returning()
+
+    await createAuditLog(
+      {
+        organizationId,
+        actorType,
+        actorId,
+        action: AUDIT_ACTIONS.INTEGRATION_CONFIG_UPDATE,
+        resourceType: RESOURCE_TYPES.INTEGRATION,
+        resourceId: integrationId,
+        before: { config: before },
+        after: { config: after },
+      },
+      tx,
+    )
+
+    return updated!
+  })
+}
+
 export type RenameIntegrationParams = {
   integrationId: string
   organizationId: string
