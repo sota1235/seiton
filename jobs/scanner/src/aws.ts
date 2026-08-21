@@ -36,6 +36,12 @@ type AWSClients = {
 type DiscoveryResult = {
   secrets: DiscoveredAWSSecret[]
   accessKeys: DiscoveredIAMAccessKey[]
+  /** シークレット一覧の取得自体に失敗した（0 件だったのとは区別する） */
+  secretsFailed: boolean
+  /** IAM ユーザー一覧の取得自体に失敗した */
+  usersFailed: boolean
+  /** アクセスキー取得に失敗したユーザー数（一部だけ失敗した場合の欠落を検知する） */
+  accessKeyFailures: number
 }
 
 type ScanResult = {
@@ -94,9 +100,17 @@ export async function discoverAWSResources(
     fetchIAMUsers(iam),
   ])
 
-  const keyResults = await Promise.all(users.map((user) => fetchIAMAccessKeys(iam, user.userName)))
+  const keyResults = await Promise.all(
+    users.items.map((user) => fetchIAMAccessKeys(iam, user.userName)),
+  )
 
-  return { secrets, accessKeys: keyResults.flat() }
+  return {
+    secrets: secrets.items,
+    accessKeys: keyResults.flatMap((r) => r.items),
+    secretsFailed: secrets.failed,
+    usersFailed: users.failed,
+    accessKeyFailures: keyResults.filter((r) => r.failed).length,
+  }
 }
 
 function extractSetterEmail(tags: Record<string, string>): string | null {
@@ -138,7 +152,31 @@ export async function scanAWSIntegration(
   }
 
   console.log(`[scanner] Scanning AWS integration: ${integration.displayName} (region: ${config.region})`)
-  const { secrets: discovered, accessKeys } = await discoverAWSResources(iam, secretsManager, config.region)
+  const { secrets: discovered, accessKeys, secretsFailed, usersFailed, accessKeyFailures } =
+    await discoverAWSResources(iam, secretsManager, config.region)
+
+  // 一覧取得そのものが失敗した場合は「対象が 0 件」と区別できないため、DB を一切触らずに中止する。
+  // そのまま続けると soft-delete が全 Location を削除済みにしたうえでスキャンが成功扱いになり、
+  // 権限不足やトラストポリシーの不備がインベントリの消失として表面化してしまう
+  if (secretsFailed || usersFailed) {
+    const failed = [
+      ...(secretsFailed ? ['Secrets Manager (ListSecrets)'] : []),
+      ...(usersFailed ? ['IAM (ListUsers)'] : []),
+    ].join(', ')
+    throw new Error(
+      `Failed to list AWS resources: ${failed}. Aborting the scan without touching existing data. ` +
+        'Check that the role can be assumed and that the read-only policy is attached.',
+    )
+  }
+
+  // 一部のユーザーだけ失敗した場合は、取得できた分を書き込みつつ欠落を警告する
+  // （Credential は soft-delete の対象外なので、既存データが失われることはない）
+  if (accessKeyFailures > 0) {
+    console.warn(
+      `[scanner] Access key lookup failed for ${accessKeyFailures} IAM user(s); their keys are missing from this scan`,
+    )
+  }
+
   console.log(`[scanner] Discovered ${discovered.length} secrets, ${accessKeys.length} IAM access keys`)
 
   return db.transaction(async (tx) => {

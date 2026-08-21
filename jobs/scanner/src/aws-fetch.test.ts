@@ -61,8 +61,9 @@ describe('fetchSecretsManagerSecrets', () => {
 
     const result = await fetchSecretsManagerSecrets(dummySecretsClient, 'ap-northeast-1')
 
-    expect(result).toHaveLength(1)
-    expect(result[0]).toMatchObject({
+    expect(result.failed).toBe(false)
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0]).toMatchObject({
       name: 'prod/db-password',
       arn: 'arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:prod/db-password-AbCdEf',
       region: 'ap-northeast-1',
@@ -87,7 +88,7 @@ describe('fetchSecretsManagerSecrets', () => {
 
     const result = await fetchSecretsManagerSecrets(dummySecretsClient, 'us-east-1')
 
-    expect(result.map((s) => s.name)).toEqual(['secret-1', 'secret-2', 'secret-3'])
+    expect(result.items.map((s) => s.name)).toEqual(['secret-1', 'secret-2', 'secret-3'])
   })
 
   it('Name のないエントリはスキップする', async () => {
@@ -97,11 +98,11 @@ describe('fetchSecretsManagerSecrets', () => {
 
     const result = await fetchSecretsManagerSecrets(dummySecretsClient, 'us-east-1')
 
-    expect(result).toHaveLength(1)
-    expect(result[0]?.name).toBe('valid')
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0]?.name).toBe('valid')
   })
 
-  it('API エラー時は空配列を返す', async () => {
+  it('API エラー時は failed: true を返す', async () => {
     mocks.paginateListSecretsMock.mockReturnValue(
       (async function* () {
         yield await Promise.reject(new Error('AccessDenied'))
@@ -109,7 +110,8 @@ describe('fetchSecretsManagerSecrets', () => {
     )
 
     const result = await fetchSecretsManagerSecrets(dummySecretsClient, 'us-east-1')
-    expect(result).toEqual([])
+    // 「0 件」ではなく「取得失敗」として返すこと
+    expect(result).toEqual({ items: [], failed: true })
   })
 })
 
@@ -131,14 +133,15 @@ describe('fetchIAMUsers', () => {
 
     const result = await fetchIAMUsers(dummyIamClient)
 
-    expect(result).toEqual([
+    expect(result.failed).toBe(false)
+    expect(result.items).toEqual([
       { userName: 'alice', userId: 'AIDAXXXX1', arn: 'arn:aws:iam::123456789012:user/alice' },
       { userName: 'bob', userId: null, arn: null },
       { userName: 'carol', userId: 'AIDAXXXX3', arn: null },
     ])
   })
 
-  it('API エラー時は空配列を返す', async () => {
+  it('API エラー時は failed: true を返す', async () => {
     mocks.paginateListUsersMock.mockReturnValue(
       (async function* () {
         yield await Promise.reject(new Error('AccessDenied'))
@@ -146,7 +149,7 @@ describe('fetchIAMUsers', () => {
     )
 
     const result = await fetchIAMUsers(dummyIamClient)
-    expect(result).toEqual([])
+    expect(result).toEqual({ items: [], failed: true })
   })
 })
 
@@ -171,8 +174,9 @@ describe('fetchIAMAccessKeys', () => {
 
     const result = await fetchIAMAccessKeys(dummyIamClient, 'alice')
 
-    expect(result).toHaveLength(1)
-    expect(result[0]).toMatchObject({
+    expect(result.failed).toBe(false)
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0]).toMatchObject({
       accessKeyId: 'AKIAEXAMPLE1234567',
       userName: 'alice',
       rawMetadata: {
@@ -184,7 +188,7 @@ describe('fetchIAMAccessKeys', () => {
     })
   })
 
-  it('API エラー時は空配列を返す', async () => {
+  it('API エラー時は failed: true を返す', async () => {
     mocks.paginateListAccessKeysMock.mockReturnValue(
       (async function* () {
         yield await Promise.reject(new Error('AccessDenied'))
@@ -192,6 +196,6 @@ describe('fetchIAMAccessKeys', () => {
     )
 
     const result = await fetchIAMAccessKeys(dummyIamClient, 'alice')
-    expect(result).toEqual([])
+    expect(result).toEqual({ items: [], failed: true })
   })
 })

@@ -8,6 +8,18 @@ import { logScannerError } from './github-fetch'
 // DB 接続の副作用を避けるためサブパスから import する（fetch 層は DB に触れない）
 import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
 
+/**
+ * 取得結果。
+ *
+ * `failed: true` は「0 件だった」ではなく「取得できなかった」ことを表す。
+ * 両者を配列の長さだけで区別すると、API 失敗を「対象が消えた」と誤認して
+ * 既存の Location を soft-delete してしまうため、明示的に分けている。
+ */
+export type AWSFetchResult<T> = {
+  items: T[]
+  failed: boolean
+}
+
 export type DiscoveredAWSSecret = {
   name: string
   arn: string | null
@@ -32,7 +44,7 @@ export type DiscoveredIAMAccessKey = {
 export async function fetchSecretsManagerSecrets(
   client: SecretsManagerClient,
   region: string,
-): Promise<DiscoveredAWSSecret[]> {
+): Promise<AWSFetchResult<DiscoveredAWSSecret>> {
   try {
     const results: DiscoveredAWSSecret[] = []
 
@@ -64,14 +76,14 @@ export async function fetchSecretsManagerSecrets(
       }
     }
 
-    return results
+    return { items: results, failed: false }
   } catch (err) {
     logScannerError(`fetching Secrets Manager secrets in region ${region}`, err)
-    return []
+    return { items: [], failed: true }
   }
 }
 
-export async function fetchIAMUsers(client: IAMClient): Promise<DiscoveredIAMUser[]> {
+export async function fetchIAMUsers(client: IAMClient): Promise<AWSFetchResult<DiscoveredIAMUser>> {
   try {
     const results: DiscoveredIAMUser[] = []
 
@@ -86,17 +98,17 @@ export async function fetchIAMUsers(client: IAMClient): Promise<DiscoveredIAMUse
       }
     }
 
-    return results
+    return { items: results, failed: false }
   } catch (err) {
     logScannerError('fetching IAM users', err)
-    return []
+    return { items: [], failed: true }
   }
 }
 
 export async function fetchIAMAccessKeys(
   client: IAMClient,
   userName: string,
-): Promise<DiscoveredIAMAccessKey[]> {
+): Promise<AWSFetchResult<DiscoveredIAMAccessKey>> {
   try {
     const results: DiscoveredIAMAccessKey[] = []
 
@@ -116,9 +128,9 @@ export async function fetchIAMAccessKeys(
       }
     }
 
-    return results
+    return { items: results, failed: false }
   } catch (err) {
     logScannerError(`fetching IAM access keys for user ${userName}`, err)
-    return []
+    return { items: [], failed: true }
   }
 }

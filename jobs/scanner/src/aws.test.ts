@@ -165,6 +165,15 @@ describe('scanAWSIntegration', () => {
     mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-aws', typeId: 'ltype-aws-sm' })
   })
 
+  /** iteration 開始時に投げる AsyncIterable。AWS SDK の paginator の失敗を模す */
+  function failingPage(): AsyncIterable<never> {
+    return {
+      [Symbol.asyncIterator]() {
+        return { next: () => Promise.reject(new Error('AccessDenied')) }
+      },
+    } as AsyncIterable<never>
+  }
+
   function setupDiscovery(params: {
     secrets?: Array<{ name: string; tags?: Array<{ Key: string; Value: string }> }>
     users?: Array<{ userName: string; accessKeyIds: string[] }>
@@ -271,6 +280,48 @@ describe('scanAWSIntegration', () => {
     expect(result.deleted).toBe(1)
     const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
     expect(softDeleteSetCall).toMatchObject({ deletedAt: expect.any(Date) })
+  })
+
+  it('シークレット一覧の取得に失敗した場合はエラーにし、DB を一切変更しない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.paginateListSecretsMock.mockReturnValue(failingPage())
+    mocks.paginateListUsersMock.mockReturnValue(asyncPages([{ Users: [] }]))
+
+    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow('ListSecrets')
+
+    // 「0 件検出」と誤認して既存 Location を soft-delete しないこと
+    expect(mocks.transactionMock).not.toHaveBeenCalled()
+    expect(mocks.txUpdateMock).not.toHaveBeenCalled()
+    expect(mocks.txInsertMock).not.toHaveBeenCalled()
+  })
+
+  it('IAM ユーザー一覧の取得に失敗した場合もエラーにする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.paginateListSecretsMock.mockReturnValue(asyncPages([{ SecretList: [{ Name: 'secret-a' }] }]))
+    mocks.paginateListUsersMock.mockReturnValue(failingPage())
+
+    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow('ListUsers')
+
+    expect(mocks.transactionMock).not.toHaveBeenCalled()
+  })
+
+  it('一部ユーザーのアクセスキー取得だけ失敗した場合は、取得できた分を書き込んで継続する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.paginateListSecretsMock.mockReturnValue(asyncPages([{ SecretList: [] }]))
+    mocks.paginateListUsersMock.mockReturnValue(
+      asyncPages([{ Users: [{ UserName: 'alice' }, { UserName: 'bob' }] }]),
+    )
+    mocks.paginateListAccessKeysMock
+      .mockReturnValueOnce(
+        asyncPages([{ AccessKeyMetadata: [{ AccessKeyId: 'AKIAALICE111111111', UserName: 'alice' }] }]),
+      )
+      .mockReturnValueOnce(failingPage())
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    // 取得できた alice の分だけ登録され、スキャン自体は完了する
+    expect(result.credentialsCreated).toBe(1)
   })
 
   it('シークレットが 0 件の場合、既存のすべての location を soft-delete する', async () => {
