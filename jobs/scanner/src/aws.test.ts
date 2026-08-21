@@ -287,7 +287,10 @@ describe('scanAWSIntegration', () => {
     mocks.paginateListSecretsMock.mockReturnValue(failingPage())
     mocks.paginateListUsersMock.mockReturnValue(asyncPages([{ Users: [] }]))
 
-    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow('ListSecrets')
+    // 画面に出るエラーだけで切り分けられるよう、AWS が返した理由まで含めること
+    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow(
+      /ListSecrets.*AccessDenied/,
+    )
 
     // 「0 件検出」と誤認して既存 Location を soft-delete しないこと
     expect(mocks.transactionMock).not.toHaveBeenCalled()
@@ -300,7 +303,9 @@ describe('scanAWSIntegration', () => {
     mocks.paginateListSecretsMock.mockReturnValue(asyncPages([{ SecretList: [{ Name: 'secret-a' }] }]))
     mocks.paginateListUsersMock.mockReturnValue(failingPage())
 
-    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow('ListUsers')
+    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow(
+      /ListUsers.*AccessDenied/,
+    )
 
     expect(mocks.transactionMock).not.toHaveBeenCalled()
   })

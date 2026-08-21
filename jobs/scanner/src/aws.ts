@@ -48,6 +48,8 @@ type DiscoveryResult = {
   secretsFailed: boolean
   /** IAM ユーザー一覧の取得自体に失敗した */
   usersFailed: boolean
+  /** 失敗した API とその原因。スキャン失敗時のエラーメッセージに含める */
+  failureReasons: string[]
   /** アクセスキー取得に失敗したユーザー数（一部だけ失敗した場合の欠落を検知する） */
   accessKeyFailures: number
 }
@@ -120,6 +122,10 @@ export async function discoverAWSResources(
     secretsFailed: secrets.failed,
     usersFailed: users.failed,
     accessKeyFailures: keyResults.filter((r) => r.failed).length,
+    failureReasons: [
+      ...(secrets.failed ? [`Secrets Manager (ListSecrets): ${secrets.errorMessage}`] : []),
+      ...(users.failed ? [`IAM (ListUsers): ${users.errorMessage}`] : []),
+    ],
   }
 }
 
@@ -162,20 +168,17 @@ export async function scanAWSIntegration(
   }
 
   console.log(`[scanner] Scanning AWS integration: ${integration.displayName} (region: ${config.region})`)
-  const { secrets: discovered, accessKeys, secretsFailed, usersFailed, accessKeyFailures } =
+  const { secrets: discovered, accessKeys, secretsFailed, usersFailed, accessKeyFailures, failureReasons } =
     await discoverAWSResources(iam, secretsManager, config.region)
 
   // 一覧取得そのものが失敗した場合は「対象が 0 件」と区別できないため、DB を一切触らずに中止する。
   // そのまま続けると soft-delete が全 Location を削除済みにしたうえでスキャンが成功扱いになり、
   // 権限不足やトラストポリシーの不備がインベントリの消失として表面化してしまう
   if (secretsFailed || usersFailed) {
-    const failed = [
-      ...(secretsFailed ? ['Secrets Manager (ListSecrets)'] : []),
-      ...(usersFailed ? ['IAM (ListUsers)'] : []),
-    ].join(', ')
+    // 原因を握りつぶすとログを見ないと切り分けられないため、AWS が返した理由をそのまま含める
+    // （認証情報が無いのか、ロールを assume できないのか、権限が足りないのかで対処が異なる）
     throw new Error(
-      `Failed to list AWS resources: ${failed}. Aborting the scan without touching existing data. ` +
-        'Check that the role can be assumed and that the read-only policy is attached.',
+      `Failed to list AWS resources, aborting the scan without touching existing data. ${failureReasons.join(' / ')}`,
     )
   }
 

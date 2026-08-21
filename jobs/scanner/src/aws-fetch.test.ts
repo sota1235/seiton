@@ -19,7 +19,12 @@ vi.mock('@aws-sdk/client-iam', () => ({
   paginateListAccessKeys: mocks.paginateListAccessKeysMock,
 }))
 
-import { fetchSecretsManagerSecrets, fetchIAMUsers, fetchIAMAccessKeys } from './aws-fetch'
+import {
+  fetchSecretsManagerSecrets,
+  fetchIAMUsers,
+  fetchIAMAccessKeys,
+  toFetchErrorMessage,
+} from './aws-fetch'
 import type { SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
 import type { IAMClient } from '@aws-sdk/client-iam'
 
@@ -110,8 +115,8 @@ describe('fetchSecretsManagerSecrets', () => {
     )
 
     const result = await fetchSecretsManagerSecrets(dummySecretsClient, 'us-east-1')
-    // 「0 件」ではなく「取得失敗」として返すこと
-    expect(result).toEqual({ items: [], failed: true })
+    // 「0 件」ではなく「取得失敗」として返し、原因も持ち帰ること
+    expect(result).toEqual({ items: [], failed: true, errorMessage: 'AccessDenied' })
   })
 })
 
@@ -149,7 +154,7 @@ describe('fetchIAMUsers', () => {
     )
 
     const result = await fetchIAMUsers(dummyIamClient)
-    expect(result).toEqual({ items: [], failed: true })
+    expect(result).toEqual({ items: [], failed: true, errorMessage: 'AccessDenied' })
   })
 })
 
@@ -196,6 +201,29 @@ describe('fetchIAMAccessKeys', () => {
     )
 
     const result = await fetchIAMAccessKeys(dummyIamClient, 'alice')
-    expect(result).toEqual({ items: [], failed: true })
+    expect(result).toEqual({ items: [], failed: true, errorMessage: 'AccessDenied' })
+  })
+})
+
+describe('toFetchErrorMessage', () => {
+  it('Error のメッセージを取り出す', () => {
+    expect(toFetchErrorMessage(new Error('Could not load credentials from any providers'))).toBe(
+      'Could not load credentials from any providers',
+    )
+  })
+
+  it('Error 以外も文字列化する', () => {
+    expect(toFetchErrorMessage('plain string')).toBe('plain string')
+  })
+
+  it('改行や連続空白を 1 つのスペースに畳む', () => {
+    expect(toFetchErrorMessage(new Error('line one\n\n  line two'))).toBe('line one line two')
+  })
+
+  it('長すぎるメッセージは切り詰める（error_message カラムを溢れさせない）', () => {
+    const result = toFetchErrorMessage(new Error('a'.repeat(500)))
+
+    expect(result).toHaveLength(203)
+    expect(result.endsWith('...')).toBe(true)
   })
 })

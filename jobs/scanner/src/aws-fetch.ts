@@ -18,6 +18,18 @@ import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
 export type AWSFetchResult<T> = {
   items: T[]
   failed: boolean
+  /**
+   * 取得に失敗した理由（成功時は null）。
+   * スキャン失敗時のエラーへ含め、ログを見なくても画面で原因が分かるようにする
+   */
+  errorMessage: string | null
+}
+
+/** AWS SDK の例外に限らずメッセージを取り出す。長すぎる場合は切り詰める */
+export function toFetchErrorMessage(err: unknown, maxLength = 200): string {
+  const message = err instanceof Error ? err.message : String(err)
+  const normalized = message.replace(/\s+/g, ' ').trim()
+  return normalized.length > maxLength ? `${normalized.slice(0, maxLength)}...` : normalized
 }
 
 export type DiscoveredAWSSecret = {
@@ -76,10 +88,10 @@ export async function fetchSecretsManagerSecrets(
       }
     }
 
-    return { items: results, failed: false }
+    return { items: results, failed: false, errorMessage: null }
   } catch (err) {
     logScannerError(`fetching Secrets Manager secrets in region ${region}`, err)
-    return { items: [], failed: true }
+    return { items: [], failed: true, errorMessage: toFetchErrorMessage(err) }
   }
 }
 
@@ -98,10 +110,10 @@ export async function fetchIAMUsers(client: IAMClient): Promise<AWSFetchResult<D
       }
     }
 
-    return { items: results, failed: false }
+    return { items: results, failed: false, errorMessage: null }
   } catch (err) {
     logScannerError('fetching IAM users', err)
-    return { items: [], failed: true }
+    return { items: [], failed: true, errorMessage: toFetchErrorMessage(err) }
   }
 }
 
@@ -128,9 +140,9 @@ export async function fetchIAMAccessKeys(
       }
     }
 
-    return { items: results, failed: false }
+    return { items: results, failed: false, errorMessage: null }
   } catch (err) {
     logScannerError(`fetching IAM access keys for user ${userName}`, err)
-    return { items: [], failed: true }
+    return { items: [], failed: true, errorMessage: toFetchErrorMessage(err) }
   }
 }
