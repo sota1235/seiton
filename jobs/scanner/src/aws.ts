@@ -60,6 +60,8 @@ type ScanResult = {
   updated: number
   deleted: number
   credentialsCreated: number
+  /** 最終使用日時を更新した Credential の件数 */
+  credentialsUpdated: number
 }
 
 /**
@@ -129,6 +131,19 @@ export async function discoverAWSResources(
   }
 }
 
+/**
+ * 最終使用日時を書き換えるべきか。
+ *
+ * 取得に失敗した場合（fetched が null）に既存の値を消さないこと、および
+ * 一時的に古い値を読んでも巻き戻さないことを保証する。実際の最終使用日時は
+ * 前に進むだけなので、前進する場合のみ更新する。
+ */
+export function shouldUpdateLastUsedAt(stored: Date | null, fetched: Date | null): boolean {
+  if (!fetched) return false
+  if (!stored) return true
+  return fetched.getTime() > stored.getTime()
+}
+
 function extractSetterEmail(tags: Record<string, string>): string | null {
   return tags['created_by'] ?? tags['owner'] ?? tags['creator'] ?? null
 }
@@ -190,10 +205,13 @@ export async function scanAWSIntegration(
     )
   }
 
-  console.log(`[scanner] Discovered ${discovered.length} secrets, ${accessKeys.length} IAM access keys`)
+  const withLastUsed = accessKeys.filter((key) => key.lastUsedAt !== null).length
+  console.log(
+    `[scanner] Discovered ${discovered.length} secrets, ${accessKeys.length} IAM access keys (${withLastUsed} with a last-used date)`,
+  )
 
   return db.transaction(async (tx) => {
-    const result: ScanResult = { found: discovered.length + accessKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
+    const result: ScanResult = { found: discovered.length + accessKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 }
     const seenIdentifiers: string[] = []
 
     // Secrets Manager シークレット処理
@@ -282,10 +300,19 @@ export async function scanAWSIntegration(
             sensitivityLevel: 'high',
             identifierHint,
             configUrl,
+            lastUsedAt: accessKey.lastUsedAt,
             enrichmentSource: 'scanner',
             enrichedBy: null,
           })
           result.credentialsCreated++
+        } else if (shouldUpdateLastUsedAt(existingCredential.lastUsedAt, accessKey.lastUsedAt)) {
+          // 最終使用日時は放置キーの判断材料なので、作成時だけでなく毎回更新する
+          //（ユーザーが編集しうる purpose や機密レベルには触れない）
+          await tx
+            .update(identityCredentials)
+            .set({ lastUsedAt: accessKey.lastUsedAt, updatedAt: new Date() })
+            .where(eq(identityCredentials.id, existingCredential.id))
+          result.credentialsUpdated++
         }
       }
     } else {

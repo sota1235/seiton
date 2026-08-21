@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => {
   const paginateListSecretsMock = vi.fn()
   const paginateListUsersMock = vi.fn()
   const paginateListAccessKeysMock = vi.fn()
+  const iamSendMock = vi.fn()
   const fromTemporaryCredentialsMock = vi.fn(() => ({}))
 
   // DB transaction 内部のモック（identityLocations 用）
@@ -32,6 +33,7 @@ const mocks = vi.hoisted(() => {
     paginateListSecretsMock,
     paginateListUsersMock,
     paginateListAccessKeysMock,
+    iamSendMock,
     fromTemporaryCredentialsMock,
     txFindFirstMock,
     txReturningMock,
@@ -50,9 +52,14 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('@aws-sdk/client-iam', () => ({
-  IAMClient: function IAMClient(this: Record<string, unknown>) {},
+  IAMClient: function IAMClient(this: Record<string, unknown>) {
+    this.send = mocks.iamSendMock
+  },
   paginateListUsers: mocks.paginateListUsersMock,
   paginateListAccessKeys: mocks.paginateListAccessKeysMock,
+  GetAccessKeyLastUsedCommand: function GetAccessKeyLastUsedCommand(this: Record<string, unknown>, input: unknown) {
+    this.input = input
+  },
 }))
 
 vi.mock('@aws-sdk/client-secrets-manager', () => ({
@@ -102,7 +109,7 @@ vi.mock('@seiton/db', () => {
   }
 })
 
-import { parseAWSIntegrationConfig, scanAWSIntegration } from './aws'
+import { parseAWSIntegrationConfig, scanAWSIntegration, shouldUpdateLastUsedAt } from './aws'
 
 function asyncPages<T>(pages: T[]): AsyncIterable<T> {
   return (async function* () {
@@ -177,6 +184,7 @@ describe('scanAWSIntegration', () => {
   function setupDiscovery(params: {
     secrets?: Array<{ name: string; tags?: Array<{ Key: string; Value: string }> }>
     users?: Array<{ userName: string; accessKeyIds: string[] }>
+    lastUsedAt?: Date
   }) {
     mocks.paginateListSecretsMock.mockReturnValue(
       asyncPages([
@@ -207,6 +215,8 @@ describe('scanAWSIntegration', () => {
         ]),
       )
     }
+    // GetAccessKeyLastUsed の応答（既定は「未使用」）
+    mocks.iamSendMock.mockResolvedValue({ AccessKeyLastUsed: params.lastUsedAt ? { LastUsedDate: params.lastUsedAt } : {} })
   }
 
   it('インテグレーションが存在しない場合エラーをスローする', async () => {
@@ -244,7 +254,7 @@ describe('scanAWSIntegration', () => {
 
     const result = await scanAWSIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
+    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 })
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -263,7 +273,7 @@ describe('scanAWSIntegration', () => {
 
     const result = await scanAWSIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0 })
+    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
@@ -336,7 +346,7 @@ describe('scanAWSIntegration', () => {
 
     const result = await scanAWSIntegration('integration-1', 'org-1')
 
-    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0 })
+    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0, credentialsUpdated: 0 })
   })
 
   it('IAM Access Key 検出時に Credential のみ作成される（Location は作成しない）', async () => {
@@ -384,6 +394,45 @@ describe('scanAWSIntegration', () => {
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(3)
   })
 
+  it('新規 Credential に最終使用日時を保存する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    const lastUsed = new Date('2026-08-01T12:00:00Z')
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }], lastUsedAt: lastUsed })
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(mocks.txValuesMock).toHaveBeenCalledWith(expect.objectContaining({ lastUsedAt: lastUsed }))
+  })
+
+  it('既存 Credential の最終使用日時を更新する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    const lastUsed = new Date('2026-08-01T12:00:00Z')
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }], lastUsedAt: lastUsed })
+    mocks.txCredentialFindFirstMock.mockResolvedValue({
+      id: 'cred-existing',
+      lastUsedAt: new Date('2026-07-01T00:00:00Z'),
+    })
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    // 作成はされず、最終使用日時だけが前進する
+    expect(result.credentialsCreated).toBe(0)
+    expect(result.credentialsUpdated).toBe(1)
+    expect(mocks.txSetMock).toHaveBeenCalledWith(expect.objectContaining({ lastUsedAt: lastUsed }))
+  })
+
+  it('最終使用日時に変化がなければ更新しない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    const lastUsed = new Date('2026-08-01T12:00:00Z')
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }], lastUsedAt: lastUsed })
+    mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing', lastUsedAt: lastUsed })
+
+    const result = await scanAWSIntegration('integration-1', 'org-1')
+
+    expect(result.credentialsUpdated).toBe(0)
+  })
+
   it('AWS サービスが解決できない場合は Access Key の Credential 作成をスキップする', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }] })
@@ -428,5 +477,25 @@ describe('scanAWSIntegration', () => {
     // 検出済み identifier は seen に含まれるため、全件 soft-delete の分岐に落ちない
     // （notInArray 付きの soft-delete が 1 回呼ばれる）
     expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('shouldUpdateLastUsedAt', () => {
+  const older = new Date('2026-07-01T00:00:00Z')
+  const newer = new Date('2026-08-01T00:00:00Z')
+
+  it('取得できなかった場合は既存の値を消さない', () => {
+    expect(shouldUpdateLastUsedAt(older, null)).toBe(false)
+    expect(shouldUpdateLastUsedAt(null, null)).toBe(false)
+  })
+
+  it('既存が未設定なら書き込む', () => {
+    expect(shouldUpdateLastUsedAt(null, newer)).toBe(true)
+  })
+
+  it('前進する場合のみ書き込む', () => {
+    expect(shouldUpdateLastUsedAt(older, newer)).toBe(true)
+    expect(shouldUpdateLastUsedAt(newer, older)).toBe(false)
+    expect(shouldUpdateLastUsedAt(newer, new Date(newer))).toBe(false)
   })
 })

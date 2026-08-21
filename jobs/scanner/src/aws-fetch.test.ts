@@ -17,6 +17,9 @@ vi.mock('@aws-sdk/client-secrets-manager', () => ({
 vi.mock('@aws-sdk/client-iam', () => ({
   paginateListUsers: mocks.paginateListUsersMock,
   paginateListAccessKeys: mocks.paginateListAccessKeysMock,
+  GetAccessKeyLastUsedCommand: function GetAccessKeyLastUsedCommand(this: Record<string, unknown>, input: unknown) {
+    this.input = input
+  },
 }))
 
 import {
@@ -38,6 +41,16 @@ function asyncPages<T>(pages: T[]): AsyncIterable<T> {
 
 const dummySecretsClient = {} as SecretsManagerClient
 const dummyIamClient = {} as IAMClient
+
+/** GetAccessKeyLastUsed の応答を返す IAM クライアント */
+function iamClientWithLastUsed(byKeyId: Record<string, Date | undefined>): IAMClient {
+  return {
+    send: vi.fn().mockImplementation((command: { input: { AccessKeyId: string } }) => {
+      const lastUsedDate = byKeyId[command.input.AccessKeyId]
+      return Promise.resolve({ AccessKeyLastUsed: lastUsedDate ? { LastUsedDate: lastUsedDate } : {} })
+    }),
+  } as unknown as IAMClient
+}
 
 describe('fetchSecretsManagerSecrets', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -177,7 +190,7 @@ describe('fetchIAMAccessKeys', () => {
       ]),
     )
 
-    const result = await fetchIAMAccessKeys(dummyIamClient, 'alice')
+    const result = await fetchIAMAccessKeys(iamClientWithLastUsed({}), 'alice')
 
     expect(result.failed).toBe(false)
     expect(result.items).toHaveLength(1)
@@ -191,6 +204,46 @@ describe('fetchIAMAccessKeys', () => {
         createDate: '2024-03-01T00:00:00.000Z',
       },
     })
+  })
+
+  it('最終使用日時を取得して返す', async () => {
+    mocks.paginateListAccessKeysMock.mockReturnValue(
+      asyncPages([{ AccessKeyMetadata: [{ AccessKeyId: 'AKIAEXAMPLE1234567', UserName: 'alice' }] }]),
+    )
+    const lastUsed = new Date('2026-08-01T12:00:00Z')
+    const client = iamClientWithLastUsed({ AKIAEXAMPLE1234567: lastUsed })
+
+    const result = await fetchIAMAccessKeys(client, 'alice')
+
+    expect(result.items[0]?.lastUsedAt).toEqual(lastUsed)
+    expect(result.items[0]?.rawMetadata).toMatchObject({ lastUsedDate: '2026-08-01T12:00:00.000Z' })
+  })
+
+  it('一度も使われていないキーは lastUsedAt が null になる', async () => {
+    mocks.paginateListAccessKeysMock.mockReturnValue(
+      asyncPages([{ AccessKeyMetadata: [{ AccessKeyId: 'AKIANEVERUSED12345', UserName: 'bob' }] }]),
+    )
+    const client = iamClientWithLastUsed({})
+
+    const result = await fetchIAMAccessKeys(client, 'bob')
+
+    expect(result.items[0]?.lastUsedAt).toBeNull()
+  })
+
+  it('最終使用日時の取得に失敗してもキー自体は返す', async () => {
+    mocks.paginateListAccessKeysMock.mockReturnValue(
+      asyncPages([{ AccessKeyMetadata: [{ AccessKeyId: 'AKIAEXAMPLE1234567', UserName: 'alice' }] }]),
+    )
+    const client = {
+      send: vi.fn().mockRejectedValue(new Error('AccessDenied')),
+    } as unknown as IAMClient
+
+    const result = await fetchIAMAccessKeys(client, 'alice')
+
+    // 権限不足で最終使用日が取れなくても、鍵の検出自体は継続する
+    expect(result.failed).toBe(false)
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0]?.lastUsedAt).toBeNull()
   })
 
   it('API エラー時は failed: true を返す', async () => {
