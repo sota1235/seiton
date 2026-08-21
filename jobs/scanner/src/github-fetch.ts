@@ -7,12 +7,18 @@ const GRPC_PERMISSION_DENIED = 7
 const GRPC_NOT_FOUND = 5
 const GRPC_UNAUTHENTICATED = 16
 
-function classifyScannerError(err: unknown): { status: number | null; message: string; isPermissionError: boolean } {
+export function classifyScannerError(err: unknown): { status: number | null; message: string; isPermissionError: boolean } {
   if (typeof err !== 'object' || err === null) {
     return { status: null, message: String(err), isPermissionError: false }
   }
 
-  const message = err instanceof Error ? err.message : String(err)
+  // gaxios 等は Error でないオブジェクトで reject することがあるため message プロパティも見る
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof (err as { message?: unknown }).message === 'string'
+        ? (err as { message: string }).message
+        : String(err)
 
   // HTTP ステータスコード (GitHub Octokit / googleapis REST)
   if ('status' in err && typeof (err as { status: unknown }).status === 'number') {

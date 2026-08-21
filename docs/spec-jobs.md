@@ -74,6 +74,87 @@
 - 連続 3 回失敗でインテグレーションのステータスを `error` に更新し、Inbox アイテムを作成。
 - レート制限: GitHub API は 5,000 req/hour の制限を考慮し、リクエスト間に適切なインターバルを設ける。
 
+### 2.6 Google Cloud スキャンの診断
+
+スキャン結果が 0 件になる場合の切り分け用に、スキャナー本体と同じ API 呼び出しを行い
+失敗したものをステータスコード付きで表示するスクリプトを用意している。
+
+```bash
+# 組織スキャンの診断
+pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --org 123456789012
+
+# 単一プロジェクトスキャンの診断
+pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --project my-project-id
+```
+
+`--key` の相対パスは**コマンドを実行したディレクトリ**を起点に解決する（pnpm の `INIT_CWD`）。
+サービスアカウントキーはリポジトリに含めないこと（`*-key.json` / `service-account*.json` は
+`.gitignore` 済み）。
+
+出力される項目:
+
+| 項目 | 意味 |
+| --- | --- |
+| `private_key の検証` | キー JSON の `private_key` が PEM としてパースできるか |
+| `Google 側の公開鍵との照合` | 手元の鍵が Google 側に存在するか（認証不要の公開エンドポイントで確認） |
+| `ローカル時刻` | Google のサーバー時刻とのずれ（大きいと JWT が拒否される） |
+| `アクセストークンの取得` | 鍵が Google に受け付けられるか。ここが失敗するなら権限・API ではなく鍵の問題 |
+| `サービスアカウント自身の参照` | サービスアカウントが存在し、無効化されていないか |
+| `organizations.get` | 組織 ID が正しく、参照権限（`roles/browser` 等）があるか |
+| `projects.list（組織直下のみ）` | 組織直下のプロジェクトのみの列挙（フォルダ構成の切り分け用） |
+| `フォルダ再帰列挙` | **スキャナー本体と同じ列挙。** ここが 0 件ならスキャンは何も検出せず完了する |
+| `projects.search` | サービスアカウントから見える全プロジェクト |
+| プロジェクト単位 | Secret Manager / SA / SA キー / API キーの取得可否と件数 |
+
+Cloud Resource Manager v3 の `projects.list` は**指定した親の直下のプロジェクトしか返さない**ため、
+`fetchOrganizationProjects` は `folders.list` でフォルダを再帰的にたどって全プロジェクトを収集する
+（深さ上限は GCP のフォルダ最大階層に合わせて 10）。フォルダの列挙には組織レベルの
+`roles/browser` が必要（プロジェクト個別付与では継承されない）。
+
+**プロジェクト列挙の失敗はスキャン全体の失敗として扱う**（他の fetch と異なりエラーを
+握りつぶさない）。列挙失敗を「0 件」として続行すると、後段の soft-delete が既存の
+`identity_locations` を全件削除してしまうため。列挙が成功して本当に 0 件の場合のみ
+soft-delete まで進む。
+
+**0 件になりやすい原因**:
+
+1. サービスアカウントに組織レベルの `roles/browser` がない（`projects.list` / `folders.list` が PERMISSION_DENIED → スキャン失敗として記録）
+2. サービスアカウントの所属プロジェクトで Cloud Resource Manager API が無効（同上）
+3. スキャン対象プロジェクトで IAM / Secret Manager / API Keys API が無効
+
+鍵が Google 側に存在するかは、認証なしで公開されている証明書一覧と突き合わせて判定できる。
+自己署名 JWT の検証に使われるエンドポイントで、サービスアカウントの全てのキーの公開鍵が
+key id をキーにした JSON で返る。
+
+```bash
+curl -s "https://www.googleapis.com/robot/v1/metadata/x509/<service account email>" | jq 'keys'
+```
+
+鍵は読めるがトークンが取得できない場合（`invalid_grant: Invalid JWT Signature.` や
+API 側の `UNAUTHENTICATED`）は、キーが Google 側から削除されている・サービスアカウントが
+無効化されている・キー JSON が破損して別の鍵になっている、のいずれか。診断スクリプトの
+「認証の診断」セクションで API 呼び出しの前に切り分けられる。
+
+保存された `private_key` が壊れている場合（literal な `\n` のまま貼られた等）は、全ての API 呼び出しが
+`error:1E08010C:DECODER routines::unsupported` で失敗する。これは
+`createGCPClients`（`jobs/scanner/src/gcp.ts`）と接続時のバリデーション
+（`normalizeServiceAccountKeyJson`）で弾き、スキャンを失敗させるようにしてある。
+
+1〜2 はスキャン失敗として `scan_logs` に記録される。3 のうち Secret Manager の取得失敗は
+プロジェクト単位で許容してスキャンを継続するが、**失敗したプロジェクトの既存
+`identity_locations` は soft-delete の対象から除外する**（「見えなかった」を「削除された」と
+誤認しないため）。ただし**対象の全プロジェクトで失敗した場合**は個別の API 無効ではなく
+認証・権限そのものの問題（キー失効等）の可能性が高いため、スキャン全体を失敗させる。
+IAM / API Keys の取得失敗は Credential 作成（追加のみ）のスキップにとどまるため従来どおり
+継続し、`scan_logs` は `success` のまま該当分の件数が欠落する。原因は Cloud Run のログ（スキャンは web から
+インラインで実行されるため `seiton-web-staging` 側）に出力される `[scanner]` 行で確認できる。
+
+```bash
+gcloud logging read \
+  'resource.labels.service_name="seiton-web-staging" AND textPayload:"[scanner]"' \
+  --project <staging project> --limit 50 --freshness 1h
+```
+
 ---
 
 ## 3. risk-assessment-job

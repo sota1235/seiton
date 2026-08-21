@@ -58,6 +58,22 @@ const MEMBER_SESSION = { user: { id: 'user-2', organizationId: 'org-1', role: 'm
 // GitHub からダウンロードした .pem と同じ PKCS#1 形式のテスト鍵
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const pkcs1Pem = privateKey.export({ type: 'pkcs1', format: 'pem' }) as string
+const pkcs8Pem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
+
+function gcpBody(privateKeyValue: string = pkcs8Pem) {
+  return {
+    type: 'gcp',
+    serviceAccountKeyJson: JSON.stringify({
+      type: 'service_account',
+      project_id: 'admin-seiton',
+      private_key_id: 'key-id',
+      private_key: privateKeyValue,
+      client_email: 'seiton-scan@admin-seiton.iam.gserviceaccount.com',
+    }),
+    organizationId: '761723565559',
+    projectId: null,
+  }
+}
 // 秘密鍵が漏れていないことを確認するための、鍵本文の一部
 const PRIVATE_KEY_FRAGMENT = pkcs1Pem.split('\n')[1] as string
 
@@ -173,7 +189,7 @@ describe('PUT /api/integrations/[id]/credential', () => {
 
     expect(res.status).toBe(400)
     const data = (await res.json()) as { error: string }
-    expect(data.error).toContain('秘密鍵をパースできませんでした')
+    expect(data.error).toContain('秘密鍵の本文が壊れています')
     expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
 
@@ -263,6 +279,31 @@ describe('PUT /api/integrations/[id]/credential', () => {
     )
     expect(res.status).toBe(400)
     expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('パースできない private_key を含む SA キー JSON は 400 を返す', async () => {
+    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'gcp' })
+
+    const res = await PUT(makeRequest('PUT', gcpBody('broken-private-key')), mockCtx)
+
+    expect(res.status).toBe(400)
+    const data = (await res.json()) as { error: string }
+    expect(data.error).toContain('private_key')
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('literal な \\n で壊れた private_key は修復して保存する', async () => {
+    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'gcp' })
+
+    const res = await PUT(makeRequest('PUT', gcpBody(pkcs8Pem.replace(/\n/g, '\\n'))), mockCtx)
+
+    expect(res.status).toBe(200)
+    const stored = mocks.storeCredential.mock.calls[0]?.[0] as {
+      payload: { serviceAccountKeyJson: string }
+    }
+    const parsed = JSON.parse(stored.payload.serviceAccountKeyJson) as Record<string, string>
+    expect(parsed['private_key']).toBe(pkcs8Pem)
+    expect(parsed['client_email']).toBe('seiton-scan@admin-seiton.iam.gserviceaccount.com')
   })
 
   it('存在しない / 他組織のインテグレーションは 404 を返し、保存しない', async () => {

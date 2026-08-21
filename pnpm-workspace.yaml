@@ -3,6 +3,18 @@ packages:
   - 'packages/*'
   - 'jobs/*'
 
+# 依存パッケージの postinstall 等を実行してよいかの明示。
+# pnpm 11 から package.json の `pnpm.onlyBuiltDependencies` は読まれなくなり、
+# ここに記載のないパッケージは「未レビュー」として ERR_PNPM_IGNORED_BUILDS で
+# install が失敗する（strictDepBuilds のデフォルトが true のため）。
+# false のものは「ビルド不要と確認済み」の意味。いずれもプリビルド済みバイナリを
+# optionalDependencies から取得するため、postinstall なしで動作している。
+allowBuilds:
+  esbuild: true # tsx / vitest が使うバイナリの配置に必要
+  protobufjs: false # scanner の Google Cloud SDK 経由の依存
+  sharp: false # Next.js の画像最適化
+  unrs-resolver: false # eslint-import-resolver-typescript の napi バインディング
+
 # undici-types@6.21.0 は @types/node の依存先。provenance欠落はundiciメンテナー自身が認めた
 # CI公開ツールの一時的な不具合が原因（悪意あるものではない、6.23.0で修正済み・Issueもクローズ済み）
 # https://github.com/nodejs/undici/issues/4666
