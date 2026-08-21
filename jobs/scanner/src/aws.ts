@@ -20,6 +20,7 @@ import {
   fetchIAMUsers,
   fetchIAMAccessKeys,
 } from './aws-fetch'
+import { resolveAWSSourceCredentials } from './aws-credentials'
 import { buildLocationConfigUrl } from './location-config-url'
 
 export type AWSIntegrationConfig = {
@@ -63,13 +64,17 @@ export function parseAWSIntegrationConfig(config: unknown): AWSIntegrationConfig
 }
 
 export function createAWSClients(config: AWSIntegrationConfig): AWSClients {
-  // 実行環境の credential（Cloud Run では OIDC 連携、ローカルでは AWS_* 環境変数）を
-  // ソースに、読み取り専用ロールへ AssumeRole する
+  // AssumeRole の「元」になる認証情報。undefined のときは AWS SDK の
+  // デフォルト認証チェーン（環境変数 / ~/.aws / web identity / ECS / EC2）が使われる
+  const sourceCredentials = resolveAWSSourceCredentials(config.region)
+
   const credentials = fromTemporaryCredentials({
     params: {
       RoleArn: config.roleArn,
       RoleSessionName: 'seiton-scanner',
     },
+    // exactOptionalPropertyTypes のため undefined を直接渡さず、ある場合だけ足す
+    ...(sourceCredentials ? { masterCredentials: sourceCredentials } : {}),
     clientConfig: { region: config.region },
   })
 
