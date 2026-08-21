@@ -14,6 +14,8 @@ export const integrationDisplayNameSchema = z
 
 const gcpCredentialSchema = z.object({
   type: z.literal('gcp'),
+  // NOTE: 長さ上限は normalizeServiceAccountKeyJson（too_long）で検証する。
+  // Zod 側にも .max() を置くと先に発火して汎用エラーになり、原因別メッセージが届かない
   serviceAccountKeyJson: z.string().min(1),
   organizationId: z.string().nullable(),
   projectId: z.string().nullable(),

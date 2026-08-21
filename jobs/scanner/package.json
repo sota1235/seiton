@@ -11,7 +11,8 @@
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "diagnose:gcp": "tsx src/diagnose-gcp.ts"
   },
   "dependencies": {
     "@aws-sdk/client-iam": "^3.1111.0",

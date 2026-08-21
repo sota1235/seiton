@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => {
@@ -7,6 +8,7 @@ const mocks = vi.hoisted(() => {
   const saKeysListMock = vi.fn()
   const apiKeysListMock = vi.fn()
   const listProjectsAsyncMock = vi.fn()
+  const listFoldersAsyncMock = vi.fn()
 
   // DB transaction 内部のモック（identityLocations 用）
   const txFindFirstMock = vi.fn()
@@ -38,6 +40,7 @@ const mocks = vi.hoisted(() => {
     saKeysListMock,
     apiKeysListMock,
     listProjectsAsyncMock,
+    listFoldersAsyncMock,
     txFindFirstMock,
     txReturningMock,
     txWhereMock,
@@ -67,7 +70,10 @@ vi.mock('@google-cloud/resource-manager', () => {
   function ProjectsClient(this: Record<string, unknown>) {
     this.listProjectsAsync = mocks.listProjectsAsyncMock
   }
-  return { ProjectsClient }
+  function FoldersClient(this: Record<string, unknown>) {
+    this.listFoldersAsync = mocks.listFoldersAsyncMock
+  }
+  return { ProjectsClient, FoldersClient }
 })
 
 vi.mock('@googleapis/iam', () => ({
@@ -262,6 +268,13 @@ describe('scanGCPIntegration', () => {
     displayName: 'Test Google Cloud',
   }
 
+  // createGCPClients が private_key をパースするため、テストでも実際に鍵を生成する
+  const { privateKey: testPrivateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  })
+
   const mockGCPConfig = {
     organizationId: null as string | null,
     projectId: 'test-project' as string | null,
@@ -269,7 +282,7 @@ describe('scanGCPIntegration', () => {
       type: 'service_account',
       project_id: 'test-project',
       private_key_id: 'key-id',
-      private_key: 'fake-key',
+      private_key: testPrivateKey,
       client_email: 'sa@test-project.iam.gserviceaccount.com',
       client_id: '123',
     }),
@@ -277,6 +290,8 @@ describe('scanGCPIntegration', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // フォルダなしがデフォルト（組織スキャンのテストは組織直下のプロジェクトのみを想定）
+    mocks.listFoldersAsyncMock.mockImplementation(() => (async function* () {})())
     mocks.readGCPCredentialMock.mockResolvedValue({
       type: 'gcp',
       serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
@@ -400,6 +415,27 @@ describe('scanGCPIntegration', () => {
 
     await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
       'not a Google Cloud integration',
+    )
+  })
+
+  it('private_key が壊れている場合はスキャンを失敗させる（0 件成功にしない）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.readGCPCredentialMock.mockResolvedValueOnce({
+      type: 'gcp',
+      serviceAccountKeyJson: JSON.stringify({
+        type: 'service_account',
+        project_id: 'test-project',
+        private_key_id: 'key-id',
+        // literal な \n が実改行に戻らないまま保存された等で壊れた鍵
+        private_key: 'broken',
+        client_email: 'sa@test-project.iam.gserviceaccount.com',
+      }),
+      organizationId: null,
+      projectId: 'test-project',
+    })
+
+    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
+      'サービスアカウントキーを読み込めません',
     )
   })
 
@@ -602,6 +638,98 @@ describe('scanGCPIntegration', () => {
 
     expect(result.found).toBe(2)
     expect(result.created).toBe(2)
+  })
+
+  it('全プロジェクトで Secret Manager 取得に失敗した場合はスキャンを失敗させる（キー失効等での全削除防止）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    // 単一プロジェクト構成で listSecrets が UNAUTHENTICATED 相当のエラーを返す
+    mocks.listSecretsAsyncMock.mockReturnValue({
+      [Symbol.asyncIterator]() {
+        return {
+          next() {
+            return Promise.reject(new Error('16 UNAUTHENTICATED: invalid credentials'))
+          },
+        }
+      },
+    })
+    mocks.saListMock.mockResolvedValue({ data: { accounts: [], nextPageToken: null } })
+    mocks.apiKeysListMock.mockResolvedValue({ data: { keys: [], nextPageToken: null } })
+
+    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
+      'Secret Manager の取得が対象の全プロジェクト',
+    )
+
+    expect(mocks.txUpdateMock).not.toHaveBeenCalled()
+  })
+
+  it('一部プロジェクトの Secret Manager 取得失敗ではスキャンを継続する（組織スキャン）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.readGCPCredentialMock.mockResolvedValueOnce({
+      type: 'gcp',
+      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
+      organizationId: 'org-999',
+      projectId: null,
+    })
+    // 組織直下に 2 プロジェクト
+    mocks.listProjectsAsyncMock.mockReturnValue((async function* () {
+      yield { projectId: 'ok-project', displayName: 'OK', state: 'ACTIVE' }
+      yield { projectId: 'broken-project', displayName: 'Broken', state: 'ACTIVE' }
+    })())
+    // ok-project は 1 件、broken-project は API 無効相当で失敗
+    mocks.listSecretsAsyncMock.mockImplementation(({ parent }: { parent: string }) => {
+      if (parent === 'projects/broken-project') {
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              next() {
+                return Promise.reject(new Error('7 PERMISSION_DENIED: Secret Manager API has not been used'))
+              },
+            }
+          },
+        }
+      }
+      return (async function* () {
+        yield {
+          name: 'projects/ok-project/secrets/OK_SECRET',
+          createTime: { seconds: 1704067200 },
+          labels: {},
+          replication: null,
+        }
+      })()
+    })
+    mocks.saListMock.mockResolvedValue({ data: { accounts: [], nextPageToken: null } })
+    mocks.apiKeysListMock.mockResolvedValue({ data: { keys: [], nextPageToken: null } })
+    mocks.txFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    // ok-project のシークレットは取り込まれ、スキャンは成功する
+    expect(result.found).toBe(1)
+    expect(result.created).toBe(1)
+  })
+
+  it('組織のプロジェクト列挙に失敗した場合はスキャンを失敗させる（既存 location を soft-delete しない）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.readGCPCredentialMock.mockResolvedValueOnce({
+      type: 'gcp',
+      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
+      organizationId: 'org-999',
+      projectId: null,
+    })
+    mocks.listProjectsAsyncMock.mockReturnValue({
+      [Symbol.asyncIterator]() {
+        return {
+          next() {
+            return Promise.reject(new Error('Permission denied'))
+          },
+        }
+      },
+    })
+
+    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow('Permission denied')
+
+    // soft-delete（tx.update）まで到達していないこと
+    expect(mocks.txUpdateMock).not.toHaveBeenCalled()
   })
 
   it('Organization ID と Project ID 両方設定時に Organization 優先', async () => {
