@@ -140,9 +140,13 @@ API 側の `UNAUTHENTICATED`）は、キーが Google 側から削除されて�
 `createGCPClients`（`jobs/scanner/src/gcp.ts`）と接続時のバリデーション
 （`normalizeServiceAccountKeyJson`）で弾き、スキャンを失敗させるようにしてある。
 
-1〜2 はスキャン失敗として `scan_logs` に記録される。3 は `jobs/scanner/src/gcp-fetch.ts` の
-プロジェクト単位の fetch 関数がエラーを握りつぶして空配列を返すため、
-`scan_logs` には `success` として記録され、該当プロジェクトの分だけ件数が欠落する。原因は Cloud Run のログ（スキャンは web から
+1〜2 はスキャン失敗として `scan_logs` に記録される。3 のうち Secret Manager の取得失敗は
+プロジェクト単位で許容してスキャンを継続するが、**失敗したプロジェクトの既存
+`identity_locations` は soft-delete の対象から除外する**（「見えなかった」を「削除された」と
+誤認しないため）。ただし**対象の全プロジェクトで失敗した場合**は個別の API 無効ではなく
+認証・権限そのものの問題（キー失効等）の可能性が高いため、スキャン全体を失敗させる。
+IAM / API Keys の取得失敗は Credential 作成（追加のみ）のスキップにとどまるため従来どおり
+継続し、`scan_logs` は `success` のまま該当分の件数が欠落する。原因は Cloud Run のログ（スキャンは web から
 インラインで実行されるため `seiton-web-staging` 側）に出力される `[scanner]` 行で確認できる。
 
 ```bash

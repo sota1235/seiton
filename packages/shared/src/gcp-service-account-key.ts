@@ -34,8 +34,8 @@ export type ServiceAccountKeyResult =
 
 /** UI・ログに出す日本語メッセージ。値そのものは含めない */
 export const SERVICE_ACCOUNT_KEY_ERROR_MESSAGES: Record<ServiceAccountKeyError, string> = {
-  too_long: 'サービスアカウントキー JSON が長すぎます',
-  invalid_json: 'サービスアカウントキー JSON をパースできません',
+  too_long: 'サービスアカウントキー JSON が長すぎます。ダウンロードした JSON ファイルの内容だけを貼り付けてください',
+  invalid_json: 'サービスアカウントキー JSON をパースできません。ダウンロードした JSON ファイルの内容をそのまま貼り付けてください',
   missing_client_email: 'サービスアカウントキー JSON に client_email がありません',
   missing_private_key: 'サービスアカウントキー JSON に private_key がありません',
   not_rsa_key: 'private_key が RSA 鍵ではありません',

@@ -28,36 +28,39 @@ export type DiscoveredAPIKey = {
   rawMetadata: Record<string, unknown>
 }
 
+/**
+ * Secret Manager のシークレットを列挙する。
+ *
+ * NOTE: 他の fetch と異なりエラーを握りつぶさず throw する。シークレットは
+ * identity_locations の soft-delete 判定に使われるため、取得失敗を「0 件」として
+ * 返すと該当プロジェクトの既存 location が誤って削除される。プロジェクト単位の
+ * 失敗の許容は呼び出し側（discoverGCPResources）で行う。
+ */
 export async function fetchSecretManagerSecrets(
   client: SecretManagerServiceClient,
   projectId: string,
 ): Promise<DiscoveredGCPSecret[]> {
-  try {
-    const results: DiscoveredGCPSecret[] = []
+  const results: DiscoveredGCPSecret[] = []
 
-    const iterable = client.listSecretsAsync({ parent: `projects/${projectId}` })
+  const iterable = client.listSecretsAsync({ parent: `projects/${projectId}` })
 
-    for await (const secret of iterable) {
-      const secretName = secret.name?.split('/').pop() ?? ''
+  for await (const secret of iterable) {
+    const secretName = secret.name?.split('/').pop() ?? ''
 
-      results.push({
-        name: secretName,
-        projectId,
-        locationType: LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER,
-        rawMetadata: {
-          name: secret.name,
-          createTime: secret.createTime ? String(secret.createTime.seconds) : null,
-          labels: secret.labels ?? {},
-          replication: secret.replication ?? null,
-        },
-      })
-    }
-
-    return results
-  } catch (err) {
-    logScannerError(`fetching Secret Manager secrets for project ${projectId}`, err)
-    return []
+    results.push({
+      name: secretName,
+      projectId,
+      locationType: LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER,
+      rawMetadata: {
+        name: secret.name,
+        createTime: secret.createTime ? String(secret.createTime.seconds) : null,
+        labels: secret.labels ?? {},
+        replication: secret.replication ?? null,
+      },
+    })
   }
+
+  return results
 }
 
 export async function fetchServiceAccounts(
@@ -211,24 +214,24 @@ export async function fetchOrganizationProjects(
   organizationId: string,
 ): Promise<Array<{ projectId: string; displayName: string | null }>> {
   const results: Array<{ projectId: string; displayName: string | null }> = []
-  // parent 名 → 深さ。幅優先でたどる
-  const queue: Array<{ parent: string; depth: number }> = [
-    { parent: `organizations/${organizationId}`, depth: 0 },
-  ]
+  // 深さごとに幅優先でたどる。同一レベルの親（兄弟フォルダ）は互いに独立なので
+  // レベル単位で並行に取得する（逐次だとフォルダ数に比例して待ち時間が伸びる）
+  let level: string[] = [`organizations/${organizationId}`]
 
-  while (queue.length > 0) {
-    const { parent, depth } = queue.shift() as { parent: string; depth: number }
+  for (let depth = 0; level.length > 0; depth++) {
+    const levelResults = await Promise.all(
+      level.map(async (parent) => {
+        // 同一親に対するプロジェクト列挙とフォルダ列挙も独立なので並行に取得する
+        const [projects, folders] = await Promise.all([
+          fetchProjectsUnderParent(client, parent),
+          depth >= MAX_FOLDER_DEPTH ? Promise.resolve([]) : fetchFoldersUnderParent(foldersClient, parent),
+        ])
+        return { projects, folders }
+      }),
+    )
 
-    // 同一親に対するプロジェクト列挙とフォルダ列挙は独立なので並行に取得する
-    const [projects, folders] = await Promise.all([
-      fetchProjectsUnderParent(client, parent),
-      depth >= MAX_FOLDER_DEPTH ? Promise.resolve([]) : fetchFoldersUnderParent(foldersClient, parent),
-    ])
-
-    results.push(...projects)
-    for (const folder of folders) {
-      queue.push({ parent: folder, depth: depth + 1 })
-    }
+    results.push(...levelResults.flatMap((r) => r.projects))
+    level = levelResults.flatMap((r) => r.folders)
   }
 
   return results

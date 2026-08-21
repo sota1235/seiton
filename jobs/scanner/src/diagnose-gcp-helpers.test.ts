@@ -3,21 +3,45 @@ import { describeError, hint, judgeKeyMatch, parseDiagnoseArgs } from './diagnos
 
 describe('parseDiagnoseArgs', () => {
   it('全オプションをパースする', () => {
-    const result = parseDiagnoseArgs(['--key', 'k.json', '--org', '123', '--project', 'p', '--max-projects', '5'])
+    const result = parseDiagnoseArgs(['--key', 'k.json', '--org', '123', '--max-projects', '5'])
 
     expect(result).toEqual({
       ok: true,
-      args: { key: 'k.json', org: '123', project: 'p', maxProjects: 5 },
+      args: { key: 'k.json', org: '123', project: null, maxProjects: 5 },
     })
   })
 
-  it('未指定のオプションはデフォルト値になる', () => {
-    const result = parseDiagnoseArgs(['--key', 'k.json'])
+  it('--key=path 形式も受け付け、未指定のオプションはデフォルト値になる', () => {
+    const result = parseDiagnoseArgs(['--key=k.json', '--project', 'my-project'])
 
     expect(result).toEqual({
       ok: true,
-      args: { key: 'k.json', org: null, project: null, maxProjects: 10 },
+      args: { key: 'k.json', org: null, project: 'my-project', maxProjects: 10 },
     })
+  })
+
+  it('--key がない場合はエラーにする', () => {
+    const result = parseDiagnoseArgs(['--org', '123'])
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain('--key')
+  })
+
+  it('--org も --project もない場合はエラーにする', () => {
+    const result = parseDiagnoseArgs(['--key', 'k.json'])
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain('--org')
+  })
+
+  it('--org と --project の同時指定はエラーにする（スキャナー本体との優先順位の食い違い防止）', () => {
+    const result = parseDiagnoseArgs(['--key', 'k.json', '--org', '123', '--project', 'p'])
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain('同時に指定できません')
   })
 
   it('不明なオプションはエラーにする（typo の握りつぶし防止）', () => {
@@ -37,7 +61,7 @@ describe('parseDiagnoseArgs', () => {
   })
 
   it('--max-projects に数値以外を渡すとエラーにする（NaN で診断が空振りしない）', () => {
-    const result = parseDiagnoseArgs(['--key', 'k.json', '--max-projects', 'ten'])
+    const result = parseDiagnoseArgs(['--key', 'k.json', '--org', '123', '--max-projects', 'ten'])
 
     expect(result.ok).toBe(false)
     if (result.ok) return
@@ -45,7 +69,7 @@ describe('parseDiagnoseArgs', () => {
   })
 
   it('--max-projects に 0 以下を渡すとエラーにする', () => {
-    const result = parseDiagnoseArgs(['--key', 'k.json', '--max-projects', '0'])
+    const result = parseDiagnoseArgs(['--key', 'k.json', '--org', '123', '--max-projects', '0'])
 
     expect(result.ok).toBe(false)
   })
@@ -57,9 +81,13 @@ describe('describeError', () => {
     expect(describeError(err)).toBe('[code=7] 7 PERMISSION_DENIED: denied')
   })
 
-  it('HTTP ステータスを含めて整形する', () => {
+  it('HTTP ステータスも code= として整形する（classifyScannerError 準拠）', () => {
     const err = Object.assign(new Error('invalid_grant'), { status: 400 })
-    expect(describeError(err)).toBe('[status=400] invalid_grant')
+    expect(describeError(err)).toBe('[code=400] invalid_grant')
+  })
+
+  it('Error でないオブジェクトの message も表示する', () => {
+    expect(describeError({ message: 'plain object failure', code: 7 })).toBe('[code=7] plain object failure')
   })
 
   it('オブジェクトでない値はそのまま文字列化する', () => {

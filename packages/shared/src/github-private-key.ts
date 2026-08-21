@@ -1,5 +1,5 @@
 import { createHash, createPublicKey } from 'node:crypto'
-import { PRIVATE_KEY_MAX_LENGTH, normalizePrivateKeyPem } from './private-key-pem'
+import { PRIVATE_KEY_MAX_LENGTH, normalizePrivateKeyPem, type PrivateKeyPemError } from './private-key-pem'
 
 // NOTE: このモジュールは node:crypto に依存するため、クライアントからも import される
 // バレル（index.ts）には含めず、`@seiton/shared/github-private-key` として
@@ -19,12 +19,32 @@ export const GITHUB_PRIVATE_KEY_MAX_LENGTH = PRIVATE_KEY_MAX_LENGTH
  *
  * パースできない場合（鍵の欠損・破損、RSA 以外の鍵、パスフレーズ付き鍵等）は null を返す。
  */
-export function normalizeGitHubAppPrivateKey(input: string): string | null {
+export type GitHubPrivateKeyError = PrivateKeyPemError | 'not_rsa_key'
+
+export type GitHubPrivateKeyResult = { ok: true; pem: string } | { ok: false; error: GitHubPrivateKeyError }
+
+/** UI・ログに出す日本語メッセージ。値そのものは含めない */
+export const GITHUB_PRIVATE_KEY_ERROR_MESSAGES: Record<GitHubPrivateKeyError, string> = {
+  too_long: '秘密鍵が長すぎます。GitHub App からダウンロードした .pem ファイルの内容をそのまま貼り付けてください',
+  missing_begin_marker:
+    '秘密鍵に "-----BEGIN ... -----" がありません。GitHub App からダウンロードした .pem ファイルの内容をそのまま貼り付けてください',
+  missing_end_marker: '秘密鍵に "-----END ... -----" がありません。途中で切れている可能性があります',
+  invalid_body: '秘密鍵の本文が壊れています。.pem ファイルの内容をそのまま貼り付けてください',
+  unparsable: '秘密鍵をパースできません。鍵が壊れているか、パスフレーズ付きの鍵の可能性があります',
+  not_rsa_key: 'RSA 以外の鍵です。GitHub App の秘密鍵は RSA のみ対応しています',
+}
+
+export function normalizeGitHubAppPrivateKeyDetailed(input: string): GitHubPrivateKeyResult {
   const result = normalizePrivateKeyPem(input)
-  if (!result.ok) return null
+  if (!result.ok) return { ok: false, error: result.error }
   // GitHub App の秘密鍵は RSA（RS256 署名用）のみ
-  if (result.keyObject.asymmetricKeyType !== 'rsa') return null
-  return result.pem
+  if (result.keyObject.asymmetricKeyType !== 'rsa') return { ok: false, error: 'not_rsa_key' }
+  return { ok: true, pem: result.pem }
+}
+
+export function normalizeGitHubAppPrivateKey(input: string): string | null {
+  const result = normalizeGitHubAppPrivateKeyDetailed(input)
+  return result.ok ? result.pem : null
 }
 
 /**

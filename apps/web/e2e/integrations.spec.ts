@@ -10,19 +10,12 @@ function generateTestPrivateKey(): string {
 }
 
 // Google Cloud のサービスアカウントキー JSON（private_key は PKCS#8）
-// 鍵生成は CPU バウンドなため、privateKeyPem が渡された場合は生成しない
-function buildServiceAccountKeyJson(privateKeyPem?: string): string {
-  const pem =
-    privateKeyPem ??
-    (generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({
-      type: 'pkcs8',
-      format: 'pem',
-    }) as string)
+function buildServiceAccountKeyJson(privateKeyPem: string): string {
   return JSON.stringify({
     type: 'service_account',
     project_id: 'admin-seiton',
     private_key_id: 'e2e-key-id',
-    private_key: pem,
+    private_key: privateKeyPem,
     client_email: 'seiton-scan@admin-seiton.iam.gserviceaccount.com',
   })
 }
@@ -62,7 +55,7 @@ test.describe('インテグレーション', () => {
     await dialog.getByRole('button', { name: '作成する' }).click()
 
     // ダイアログ内にエラーが表示される（= API が 400 を返した）
-    await expect(dialog.getByText('GitHub App の秘密鍵をパースできませんでした', { exact: false })).toBeVisible()
+    await expect(dialog.getByText('秘密鍵の本文が壊れています', { exact: false })).toBeVisible()
 
     // 再読み込みしてもインテグレーションが作られていないことを確認する。
     // ダイアログを開いたまま数えると「まだ描画されていないだけ」でも通ってしまうため、

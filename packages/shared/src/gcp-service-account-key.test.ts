@@ -137,6 +137,18 @@ describe('normalizeServiceAccountKeyJson', () => {
     expect(result).toEqual({ ok: false, error: 'too_long' })
   })
 
+  it('extractServiceAccountKeyId と同じ private_key_id を返す（重複排除キーのドリフト防止）', async () => {
+    const { extractServiceAccountKeyId } = await import('./gcp-config')
+    const json = buildKeyJson()
+    const result = normalizeServiceAccountKeyJson(json)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.privateKeyId).toBe(extractServiceAccountKeyId(json))
+    // 正規化後の JSON でも同じ値が取れること（managed-inventory は正規化後を読む）
+    expect(extractServiceAccountKeyId(result.json)).toBe(result.privateKeyId)
+  })
+
   it('全てのエラー種別にメッセージが定義されている', () => {
     for (const message of Object.values(SERVICE_ACCOUNT_KEY_ERROR_MESSAGES)) {
       expect(message.length).toBeGreaterThan(0)

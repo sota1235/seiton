@@ -1,3 +1,6 @@
+import { parseArgs } from 'node:util'
+import { classifyScannerError } from './github-fetch'
+
 /**
  * diagnose-gcp.ts の純粋ロジック部分。
  *
@@ -9,66 +12,69 @@ export type DiagnoseArgs = { key: string; org: string | null; project: string | 
 
 export type ParseArgsResult = { ok: true; args: DiagnoseArgs } | { ok: false; error: string }
 
-const KNOWN_FLAGS = new Set(['--key', '--org', '--project', '--max-projects'])
-
 export function parseDiagnoseArgs(argv: string[]): ParseArgsResult {
-  const args: DiagnoseArgs = { key: '', org: null, project: null, maxProjects: 10 }
+  let values: { key?: string; org?: string; project?: string; 'max-projects'?: string }
+  try {
+    ;({ values } = parseArgs({
+      args: argv,
+      options: {
+        key: { type: 'string' },
+        org: { type: 'string' },
+        project: { type: 'string' },
+        'max-projects': { type: 'string' },
+      },
+      strict: true,
+      allowPositionals: false,
+    }))
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
 
-  for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i] as string
-    if (!KNOWN_FLAGS.has(flag)) {
-      return { ok: false, error: `不明なオプションです: ${flag}` }
-    }
-
-    const value = argv[i + 1]
-    // 次のトークンがフラグなら値がない（--key --org 123 のような打ち間違い）
-    if (value === undefined || KNOWN_FLAGS.has(value)) {
-      return { ok: false, error: `${flag} に値が指定されていません` }
-    }
-    i++
-
-    switch (flag) {
-      case '--key':
-        args.key = value
-        break
-      case '--org':
-        args.org = value
-        break
-      case '--project':
-        args.project = value
-        break
-      case '--max-projects': {
-        const parsed = Number(value)
-        if (!Number.isInteger(parsed) || parsed < 1) {
-          return { ok: false, error: `--max-projects には 1 以上の整数を指定してください: ${value}` }
-        }
-        args.maxProjects = parsed
-        break
-      }
+  if (!values.key) {
+    return { ok: false, error: '--key <service account key json path> は必須です' }
+  }
+  if (!values.org && !values.project) {
+    return { ok: false, error: '--org もしくは --project のいずれかを指定してください' }
+  }
+  // スキャナー本体は両方設定時に Organization を優先するが、CLI で両方渡すのは
+  // 大抵どちらかの打ち間違い。黙って片方を選ぶと本体と挙動がずれるため明示的に弾く
+  if (values.org && values.project) {
+    return {
+      ok: false,
+      error: '--org と --project は同時に指定できません（スキャナー本体は Organization 優先で動作します）',
     }
   }
 
-  return { ok: true, args }
+  let maxProjects = 10
+  if (values['max-projects'] !== undefined) {
+    const parsed = Number(values['max-projects'])
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      return { ok: false, error: `--max-projects には 1 以上の整数を指定してください: ${values['max-projects']}` }
+    }
+    maxProjects = parsed
+  }
+
+  return {
+    ok: true,
+    args: { key: values.key, org: values.org ?? null, project: values.project ?? null, maxProjects },
+  }
 }
 
 export function describeError(err: unknown): string {
-  if (typeof err !== 'object' || err === null) return String(err)
-  const message = err instanceof Error ? err.message : String(err)
-  const code = 'code' in err ? String((err as { code: unknown }).code) : null
-  const status = 'status' in err ? String((err as { status: unknown }).status) : null
-  const parts = [code ? `code=${code}` : null, status ? `status=${status}` : null].filter(Boolean)
-  return parts.length > 0 ? `[${parts.join(' ')}] ${message}` : message
+  // エラー形状の解釈（gRPC code / HTTP status / message）はスキャナー本体と同じ実装を使う
+  const { status, message } = classifyScannerError(err)
+  return status !== null ? `[code=${status}] ${message}` : message
 }
 
 export function hint(err: unknown): string | null {
   const message = err instanceof Error ? err.message : String(err)
-  if (/DECODER routines|unsupported/i.test(message)) {
+  if (/DECODER routines.*unsupported|error:1E08010C/i.test(message)) {
     return 'サービスアカウントキーの private_key をパースできていません。キー JSON をダウンロードし直してください'
   }
   if (/Invalid JWT Signature/i.test(message)) {
     return 'private_key が Google 側の公開鍵と一致していません。キーが削除済みか、JSON が別の鍵と混ざっています。キーを作り直してください'
   }
-  if (/Token must be a short-lived token|JWT.*expired|iat|exp/i.test(message) && /invalid[_ ]grant/i.test(message)) {
+  if (/Token must be a short-lived token|JWT.*expired|\b(iat|exp)\b/i.test(message) && /invalid[_ ]grant/i.test(message)) {
     return 'ローカルの時刻がずれている可能性があります（JWT の有効期間が不正）。時刻同期を確認してください'
   }
   // Google の OAuth エラーは invalid_grant（アンダースコア）で返る

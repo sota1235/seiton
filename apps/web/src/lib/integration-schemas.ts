@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { PUBLIC_INTEGRATION_CONFIG_KEYS } from '@seiton/credentials-db/public-config'
 import { GITHUB_PRIVATE_KEY_MAX_LENGTH } from '@seiton/shared/github-private-key'
-import { SERVICE_ACCOUNT_KEY_JSON_MAX_LENGTH } from '@seiton/shared/gcp-service-account-key'
 
 /** integrations.display_name のカラム長と一致させること */
 export const INTEGRATION_DISPLAY_NAME_MAX = 200
@@ -15,7 +14,9 @@ export const integrationDisplayNameSchema = z
 
 const gcpCredentialSchema = z.object({
   type: z.literal('gcp'),
-  serviceAccountKeyJson: z.string().min(1).max(SERVICE_ACCOUNT_KEY_JSON_MAX_LENGTH),
+  // NOTE: 長さ上限は normalizeServiceAccountKeyJson（too_long）で検証する。
+  // Zod 側にも .max() を置くと先に発火して汎用エラーになり、原因別メッセージが届かない
+  serviceAccountKeyJson: z.string().min(1),
   organizationId: z.string().nullable(),
   projectId: z.string().nullable(),
 })

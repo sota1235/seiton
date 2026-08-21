@@ -22,10 +22,10 @@
 import { readFileSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { X509Certificate, createPublicKey } from 'node:crypto'
-import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
-import { ProjectsClient, FoldersClient, OrganizationsClient } from '@google-cloud/resource-manager'
-import { iam as iamApi, auth as googleAuth, type iam_v1 } from '@googleapis/iam'
-import { apikeys as apikeysApi, type apikeys_v2 } from '@googleapis/apikeys'
+import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
+import { OrganizationsClient } from '@google-cloud/resource-manager'
+import type { iam_v1 } from '@googleapis/iam'
+import type { apikeys_v2 } from '@googleapis/apikeys'
 import {
   SERVICE_ACCOUNT_KEY_ERROR_MESSAGES,
   normalizeServiceAccountKeyJson,
@@ -38,6 +38,7 @@ import {
   fetchServiceAccounts,
 } from './gcp-fetch'
 import { describeError, hint, judgeKeyMatch, parseDiagnoseArgs } from './diagnose-gcp-helpers'
+import { createGCPClients } from './gcp-clients'
 
 const ok = (label: string, detail: string) => console.log(`  ✅ ${label}: ${detail}`)
 const ng = (label: string, err: unknown) => {
@@ -53,13 +54,23 @@ async function diagnoseProject(
   console.log(`\n── project: ${projectId}`)
 
   // スキャナー本体と同じ fetch 関数を使う（ページネーション込みで同一件数になる）。
-  // fetch 関数はエラーを logScannerError で表示して空配列を返すため、
-  // ここでは件数の報告のみ行い、エラー詳細は fetch 側のログに任せる
+  // 3 サービスは独立なので並行に取得する。fetchSecretManagerSecrets のみ throw するため
+  // ここで捕まえて表示する（SA / API キーのエラーは fetch 側の logScannerError が表示する）
+  const [secretsResult, serviceAccounts, apiKeys] = await Promise.all([
+    fetchSecretManagerSecrets(clients.secretManager, projectId).then(
+      (secrets) => ({ ok: true as const, secrets }),
+      (err: unknown) => ({ ok: false as const, err }),
+    ),
+    fetchServiceAccounts(clients.iam, projectId),
+    fetchAPIKeys(clients.apiKeys, projectId),
+  ])
 
-  const secrets = await fetchSecretManagerSecrets(clients.secretManager, projectId)
-  ok('Secret Manager secrets', `${secrets.length} 件`)
+  if (secretsResult.ok) {
+    ok('Secret Manager secrets', `${secretsResult.secrets.length} 件`)
+  } else {
+    ng('Secret Manager secrets', secretsResult.err)
+  }
 
-  const serviceAccounts = await fetchServiceAccounts(clients.iam, projectId)
   ok('Service accounts', `${serviceAccounts.length} 件`)
 
   if (serviceAccounts.length > 0) {
@@ -69,7 +80,6 @@ async function diagnoseProject(
     ok('SA keys (USER_MANAGED)', `${keyResults.flat().length} 件`)
   }
 
-  const apiKeys = await fetchAPIKeys(clients.apiKeys, projectId)
   ok('API keys', `${apiKeys.length} 件`)
 }
 
@@ -107,7 +117,7 @@ async function diagnoseKeyAgainstGoogle(
 
   // 手元の秘密鍵に対応する公開鍵（SPKI DER）
   const localSpki = createPublicKey(privateKeyPem).export({ type: 'spki', format: 'der' })
-  const matchedId = publishedIds.find((id) => {
+  const spkiMatches = (id: string): boolean => {
     try {
       const certPem = certs[id]
       if (!certPem) return false
@@ -116,7 +126,11 @@ async function diagnoseKeyAgainstGoogle(
     } catch {
       return false
     }
-  })
+  }
+  // 同一公開鍵が複数の key id で登録されている場合に誤って mismatch と
+  // 判定しないよう、JSON が宣言する key id を先に照合する
+  const matchedId =
+    privateKeyId !== null && spkiMatches(privateKeyId) ? privateKeyId : publishedIds.find(spkiMatches)
 
   const judged = judgeKeyMatch(matchedId, privateKeyId, publishedIds)
 
@@ -150,15 +164,6 @@ async function main(): Promise<void> {
   }
   const args = parsedArgs.args
 
-  if (!args.key) {
-    console.error('--key <service account key json path> は必須です')
-    process.exit(1)
-  }
-  if (!args.org && !args.project) {
-    console.error('--org もしくは --project のいずれかを指定してください')
-    process.exit(1)
-  }
-
   // pnpm --filter 経由だと cwd が jobs/scanner になるため、相対パスは
   // コマンドを叩いたディレクトリ（pnpm が INIT_CWD に入れる）から解決する
   const keyPath = isAbsolute(args.key)
@@ -187,40 +192,32 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  // 正規化後の鍵で以降の診断を行う（literal な \n 等はここで修復済み）
-  const normalizedCredentials = normalized.credentials
-  const credentials = {
-    client_email: normalized.clientEmail,
-    project_id: typeof normalizedCredentials['project_id'] === 'string' ? normalizedCredentials['project_id'] : undefined,
-    private_key_id: normalized.privateKeyId ?? undefined,
-  }
+  // 正規化後の鍵で以降の診断を行う（literal な \n 等はここで修復済み）。
+  // クライアント生成はスキャナー本体と同じ createGCPClients を使う
+  const clientEmail = normalized.clientEmail
+  const keyProjectId =
+    typeof normalized.credentials['project_id'] === 'string' ? normalized.credentials['project_id'] : null
 
-  console.log(`  service account : ${credentials.client_email}`)
-  console.log(`  key の所属 project: ${credentials.project_id ?? '(不明)'}`)
-  console.log(`  private_key_id  : ${credentials.private_key_id ?? '(不明)'}`)
+  console.log(`  service account : ${clientEmail}`)
+  console.log(`  key の所属 project: ${keyProjectId ?? '(不明)'}`)
+  console.log(`  private_key_id  : ${normalized.privateKeyId ?? '(不明)'}`)
   ok('キーの検証', 'パースできました')
 
-  const auth = new googleAuth.GoogleAuth({
+  const {
+    secretManager,
+    iam,
+    apiKeys,
+    resourceManager: projectsClient,
+    folders: foldersClient,
+    auth,
     credentials: normalizedCredentials,
-    scopes: ['https://www.googleapis.com/auth/cloud-platform'],
-  })
-  const iam = iamApi({ version: 'v1', auth })
-  const apiKeys = apikeysApi({ version: 'v2', auth })
-  const secretManager = new SecretManagerServiceClient({ credentials: normalizedCredentials })
-  const projectsClient = new ProjectsClient({ credentials: normalizedCredentials })
-  const foldersClient = new FoldersClient({ credentials: normalizedCredentials })
+  } = createGCPClients(raw)
   const organizationsClient = new OrganizationsClient({ credentials: normalizedCredentials })
 
   console.log('\n=== 認証の診断 ===')
 
   // トークンを取る前に、鍵そのものが Google 側に存在するかを確認する
-  if (credentials.client_email) {
-    await diagnoseKeyAgainstGoogle(
-      credentials.client_email,
-      credentials.private_key_id ?? null,
-      normalizedCredentials['private_key'] as string,
-    )
-  }
+  await diagnoseKeyAgainstGoogle(clientEmail, normalized.privateKeyId, normalizedCredentials['private_key'] as string)
 
   // ローカル時計が数分以上ずれていると JWT が拒否される
   try {
@@ -249,16 +246,16 @@ async function main(): Promise<void> {
   } catch (err) {
     ng('アクセストークンの取得', err)
     console.log('     → 鍵は読めているが Google が受け付けていない状態です。以下を確認してください:')
-    console.log(`     → 1. キー ID ${credentials.private_key_id ?? '(不明)'} が該当サービスアカウントに存在するか（削除されていないか）`)
+    console.log(`     → 1. キー ID ${normalized.privateKeyId ?? '(不明)'} が該当サービスアカウントに存在するか（削除されていないか）`)
     console.log('     → 2. サービスアカウントが無効化（disable）されていないか')
     console.log('     → 3. 組織ポリシーでサービスアカウントキーの利用が禁止されていないか')
   }
 
   // サービスアカウント自身を取得できるかで、トークンが実際に通るかを確認する
-  if (hasToken && credentials.project_id && credentials.client_email) {
+  if (hasToken && keyProjectId) {
     try {
       const res = await iam.projects.serviceAccounts.get({
-        name: `projects/${credentials.project_id}/serviceAccounts/${credentials.client_email}`,
+        name: `projects/${keyProjectId}/serviceAccounts/${clientEmail}`,
       })
       ok('サービスアカウント自身の参照', `disabled=${String(res.data.disabled ?? false)}`)
     } catch (err) {
@@ -319,11 +316,11 @@ async function main(): Promise<void> {
     targetProjects = [args.project]
   }
 
-  if (targetProjects.length === 0 && credentials.project_id) {
+  if (targetProjects.length === 0 && keyProjectId) {
     console.log(
-      `\nプロジェクトを列挙できなかったため、キーの所属プロジェクト（${credentials.project_id}）で診断を続けます`,
+      `\nプロジェクトを列挙できなかったため、キーの所属プロジェクト（${keyProjectId}）で診断を続けます`,
     )
-    targetProjects = [credentials.project_id]
+    targetProjects = [keyProjectId]
   }
 
   if (targetProjects.length === 0) {

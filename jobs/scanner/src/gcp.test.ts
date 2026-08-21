@@ -640,6 +640,74 @@ describe('scanGCPIntegration', () => {
     expect(result.created).toBe(2)
   })
 
+  it('全プロジェクトで Secret Manager 取得に失敗した場合はスキャンを失敗させる（キー失効等での全削除防止）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    // 単一プロジェクト構成で listSecrets が UNAUTHENTICATED 相当のエラーを返す
+    mocks.listSecretsAsyncMock.mockReturnValue({
+      [Symbol.asyncIterator]() {
+        return {
+          next() {
+            return Promise.reject(new Error('16 UNAUTHENTICATED: invalid credentials'))
+          },
+        }
+      },
+    })
+    mocks.saListMock.mockResolvedValue({ data: { accounts: [], nextPageToken: null } })
+    mocks.apiKeysListMock.mockResolvedValue({ data: { keys: [], nextPageToken: null } })
+
+    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
+      'Secret Manager の取得が対象の全プロジェクト',
+    )
+
+    expect(mocks.txUpdateMock).not.toHaveBeenCalled()
+  })
+
+  it('一部プロジェクトの Secret Manager 取得失敗ではスキャンを継続する（組織スキャン）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.readGCPCredentialMock.mockResolvedValueOnce({
+      type: 'gcp',
+      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
+      organizationId: 'org-999',
+      projectId: null,
+    })
+    // 組織直下に 2 プロジェクト
+    mocks.listProjectsAsyncMock.mockReturnValue((async function* () {
+      yield { projectId: 'ok-project', displayName: 'OK', state: 'ACTIVE' }
+      yield { projectId: 'broken-project', displayName: 'Broken', state: 'ACTIVE' }
+    })())
+    // ok-project は 1 件、broken-project は API 無効相当で失敗
+    mocks.listSecretsAsyncMock.mockImplementation(({ parent }: { parent: string }) => {
+      if (parent === 'projects/broken-project') {
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              next() {
+                return Promise.reject(new Error('7 PERMISSION_DENIED: Secret Manager API has not been used'))
+              },
+            }
+          },
+        }
+      }
+      return (async function* () {
+        yield {
+          name: 'projects/ok-project/secrets/OK_SECRET',
+          createTime: { seconds: 1704067200 },
+          labels: {},
+          replication: null,
+        }
+      })()
+    })
+    mocks.saListMock.mockResolvedValue({ data: { accounts: [], nextPageToken: null } })
+    mocks.apiKeysListMock.mockResolvedValue({ data: { keys: [], nextPageToken: null } })
+    mocks.txFindFirstMock.mockResolvedValue(undefined)
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    // ok-project のシークレットは取り込まれ、スキャンは成功する
+    expect(result.found).toBe(1)
+    expect(result.created).toBe(1)
+  })
+
   it('組織のプロジェクト列挙に失敗した場合はスキャンを失敗させる（既存 location を soft-delete しない）', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     mocks.readGCPCredentialMock.mockResolvedValueOnce({

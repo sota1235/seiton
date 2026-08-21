@@ -63,7 +63,7 @@ describe('fetchSecretManagerSecrets', () => {
     expect(result[149]?.name).toBe('SECRET_149')
   })
 
-  it('API エラー時は空配列を返す', async () => {
+  it('API エラー時は throw する（0 件成功として扱わない）', async () => {
     const client = {
       listSecretsAsync: vi.fn().mockImplementation(() => {
         // AsyncIterable を返すが、iteration 開始時にエラーを投げる
@@ -79,8 +79,7 @@ describe('fetchSecretManagerSecrets', () => {
       }),
     } as unknown as SecretManagerServiceClient
 
-    const result = await fetchSecretManagerSecrets(client, 'my-project')
-    expect(result).toEqual([])
+    await expect(fetchSecretManagerSecrets(client, 'my-project')).rejects.toThrow('Permission denied')
   })
 })
 

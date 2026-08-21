@@ -189,7 +189,7 @@ describe('PUT /api/integrations/[id]/credential', () => {
 
     expect(res.status).toBe(400)
     const data = (await res.json()) as { error: string }
-    expect(data.error).toContain('秘密鍵をパースできませんでした')
+    expect(data.error).toContain('秘密鍵の本文が壊れています')
     expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
 
