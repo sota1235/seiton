@@ -9,6 +9,7 @@ import { usePermission } from '@/components/auth/permission-provider'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
 import type { AWSIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
+import { AWSConfigDialog } from './aws-config-dialog'
 import { CredentialDialog } from './credential-dialog'
 import { RenameIntegrationDialog } from './rename-integration-dialog'
 
@@ -37,6 +38,7 @@ export function IntegrationCard({
   const [scanError, setScanError] = useState<string | null>(null)
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
   const [showRenameDialog, setShowRenameDialog] = useState(false)
+  const [showAWSConfigDialog, setShowAWSConfigDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
 
   const canScan = can('integration', 'trigger_scan')
@@ -90,6 +92,14 @@ export function IntegrationCard({
               className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
             >
               名称を変更
+            </button>
+          )}
+          {canUpdate && !usesStoredCredential && (
+            <button
+              onClick={() => setShowAWSConfigDialog(true)}
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            >
+              接続設定を編集
             </button>
           )}
           {canUpdate && usesStoredCredential && (
@@ -201,6 +211,15 @@ export function IntegrationCard({
         integrationId={integration.id}
         currentDisplayName={integration.displayName}
         onRenamed={() => router.refresh()}
+      />
+
+      <AWSConfigDialog
+        open={showAWSConfigDialog}
+        onClose={() => setShowAWSConfigDialog(false)}
+        integrationId={integration.id}
+        currentRoleArn={awsInfo?.roleArn ?? null}
+        currentRegion={awsInfo?.region ?? null}
+        onSaved={() => router.refresh()}
       />
 
       <CredentialDialog

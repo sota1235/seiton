@@ -208,6 +208,59 @@ test.describe('インテグレーション', () => {
     await disconnectIntegration(page, card)
   })
 
+  test('AWS の接続設定を後から編集できる', async ({ page }) => {
+    const displayName = uniqueName('AWS-E2E-Edit')
+
+    await page.goto('/integrations')
+    await connectAWSIntegration(page, displayName, {
+      roleArn: 'arn:aws:iam::123456789012:role/seiton-before',
+      region: 'ap-northeast-1',
+    })
+
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await card.getByRole('button', { name: '接続設定を編集' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('接続設定を編集')).toBeVisible()
+    // 非秘密の値なので現在の設定が初期表示される
+    await expect(dialog.getByLabel('IAM ロール ARN')).toHaveValue('arn:aws:iam::123456789012:role/seiton-before')
+    await expect(dialog.getByLabel('リージョン')).toHaveValue('ap-northeast-1')
+
+    await dialog.getByLabel('IAM ロール ARN').fill('arn:aws:iam::123456789012:role/seiton-after')
+    await dialog.getByLabel('リージョン').fill('us-east-1')
+    await dialog.getByRole('button', { name: '保存する' }).click()
+
+    await expect(card.getByText('Role ARN:')).toContainText('arn:aws:iam::123456789012:role/seiton-after')
+    await expect(card.getByText('Region:')).toContainText('us-east-1')
+
+    await disconnectIntegration(page, card)
+  })
+
+  test('接続設定の編集で不正なロール ARN は保存できない', async ({ page }) => {
+    const displayName = uniqueName('AWS-E2E-EditInvalid')
+
+    await page.goto('/integrations')
+    await connectAWSIntegration(page, displayName, {
+      roleArn: 'arn:aws:iam::123456789012:role/seiton-keep',
+      region: 'ap-northeast-1',
+    })
+
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await card.getByRole('button', { name: '接続設定を編集' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('IAM ロール ARN').fill('not-an-arn')
+    await dialog.getByRole('button', { name: '保存する' }).click()
+
+    await expect(dialog.getByText('AWS の接続設定が不正です', { exact: false })).toBeVisible()
+
+    // 元の値が保持されている
+    await page.reload()
+    await expect(card.getByText('Role ARN:')).toContainText('arn:aws:iam::123456789012:role/seiton-keep')
+
+    await disconnectIntegration(page, card)
+  })
+
   test('不正なロール ARN では AWS インテグレーションを作成できない', async ({ page }) => {
     const displayName = uniqueName('AWS-E2E-Invalid')
 
@@ -271,6 +324,29 @@ test.describe('インテグレーション', () => {
     await disconnectIntegration(page, card)
   })
 })
+
+async function connectAWSIntegration(
+  page: Page,
+  displayName: string,
+  config: { roleArn: string; region: string },
+) {
+  await page
+    .getByTestId('available-integration')
+    .filter({ hasText: 'Secrets Manager / IAM Access Key をスキャン' })
+    .getByRole('button', { name: '接続する' })
+    .click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('AWS を接続')).toBeVisible()
+  await dialog.getByPlaceholder('AWS', { exact: true }).fill(displayName)
+  await dialog.getByPlaceholder('arn:aws:iam::123456789012:role/seiton-scanner').fill(config.roleArn)
+  await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill(config.region)
+  await dialog.getByRole('button', { name: '作成する' }).click()
+
+  await expect(
+    page.getByTestId('integration-card').filter({ hasText: displayName }).getByText('Role ARN:'),
+  ).toBeVisible()
+}
 
 async function connectGitHubIntegration(
   page: Page,

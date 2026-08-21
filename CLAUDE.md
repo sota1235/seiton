@@ -149,6 +149,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `integrations/components/credential-forms.tsx`（GCP フォーム） | `integrations/google-cloud.md` |
 | `integrations/components/credential-forms.tsx`（AWS フォーム） | `integrations/aws.md` |
 | `integrations/components/integration-card.tsx`（切断ダイアログ） | `integrations/disconnect.md` |
+| `integrations/components/aws-config-dialog.tsx`（接続設定の編集） | `integrations/aws.md` |
 | `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
 | `jobs/scanner/src/github*.ts`（スキャン対象・呼び出す API） | `integrations/github.md` |
 | `jobs/scanner/src/gcp*.ts`（スキャン対象・呼び出す API） | `integrations/google-cloud.md` |
