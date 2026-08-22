@@ -210,13 +210,9 @@ async function main(): Promise<void> {
     resourceManager: projectsClient,
     folders: foldersClient,
     auth,
-    credentials: maybeCredentials,
   } = await createGCPClients({ authMethod: 'service_account_key', serviceAccountKeyJson: raw })
-  if (!maybeCredentials) {
-    // キー方式の createGCPClients は必ず正規化済みキーを返す（null は impersonation 時のみ）
-    throw new Error('unreachable: service_account_key 方式で credentials が空です')
-  }
-  const normalizedCredentials = maybeCredentials
+  // createGCPClients 内部と同じ正規化結果（冒頭で検証済みの normalized）を使い回す
+  const normalizedCredentials = normalized.credentials
   const organizationsClient = new OrganizationsClient({ credentials: normalizedCredentials })
 
   console.log('\n=== 認証の診断 ===')

@@ -34,6 +34,15 @@ describe('normalizeGCPServiceAccountEmail', () => {
     expect(normalizeGCPServiceAccountEmail(input)).toBeNull()
   })
 
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['数値', 123],
+    ['オブジェクト', { email: 'a@p.iam.gserviceaccount.com' }],
+  ])('string でない入力（%s）は TypeError にせず null を返す', (_label, input) => {
+    expect(normalizeGCPServiceAccountEmail(input)).toBeNull()
+  })
+
   it('長すぎる入力は null を返す', () => {
     const local = 'a'.repeat(GCP_SERVICE_ACCOUNT_EMAIL_MAX_LENGTH)
     expect(normalizeGCPServiceAccountEmail(`${local}@p.iam.gserviceaccount.com`)).toBeNull()

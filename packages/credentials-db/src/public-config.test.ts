@@ -59,6 +59,8 @@ describe('extractPublicIntegrationConfig', () => {
       }),
     ).toEqual({
       clientEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+      // キー方式からの切り替えで旧キーの clientId が config に残らないよう null を明示する
+      clientId: null,
       projectId: null,
       gcpOrganizationId: '123456789012',
     })

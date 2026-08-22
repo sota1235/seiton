@@ -52,6 +52,9 @@ export function extractPublicIntegrationConfig(
       if (credential.authMethod === 'impersonation') {
         return pickPublicKeys({
           clientEmail: credential.serviceAccountEmail,
+          // キー方式からの切り替え時に旧キーの clientId が config に残らないよう、
+          // キーを明示的に null で出力する（保存側は { ...current, ...public } でマージする）
+          clientId: null,
           projectId: credential.projectId ?? null,
           gcpOrganizationId: credential.organizationId ?? null,
         })

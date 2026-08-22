@@ -24,9 +24,6 @@ export type GCPAuthConfig =
   | { authMethod: 'service_account_key'; serviceAccountKeyJson: string }
   | { authMethod: 'impersonation'; serviceAccountEmail: string }
 
-/** impersonation で取得するアクセストークンの有効期間（秒）。既定の最大値 */
-const IMPERSONATED_TOKEN_LIFETIME_SECONDS = 3600
-
 /**
  * google-auth-library の JSONClient 型（パッケージの index から export されていないため
  * fromJSON の戻り値型から導出する）。gax クライアントの auth オプションが要求する型で、
@@ -42,52 +39,45 @@ export type GCPClients = {
   folders: FoldersClient
   /** アクセストークン取得の単体診断用 */
   auth: GoogleAuth<JSONClient>
-  /** 正規化済みのキー（追加クライアントの構築用）。impersonation 時はキーが存在しないため null */
-  credentials: Record<string, unknown> | null
 }
 
-/**
- * @google-cloud/secret-manager の gax は google-auth-library v9 を同梱しており、
- * 本パッケージが使う v10 の GoogleAuth と nominal 型（#private フィールド）が一致しない。
- * ランタイムの API は互換のため、型だけ合わせて渡す
- */
-type SecretManagerAuthOption = NonNullable<
-  NonNullable<ConstructorParameters<typeof SecretManagerServiceClient>[0]>['auth']
->
-
 export async function createGCPClients(config: GCPAuthConfig): Promise<GCPClients> {
-  const { auth, credentials } = await createGCPAuth(config)
+  const auth = await createGCPAuth(config)
 
-  const secretManager = new SecretManagerServiceClient({
-    auth: auth as unknown as SecretManagerAuthOption,
-  })
+  // NOTE: 全クライアントに同じ GoogleAuth を渡すこと。gax クライアント
+  // （secret-manager / resource-manager）へ渡す場合、gax が同梱する
+  // google-auth-library のメジャーが本パッケージの直接依存と一致していないと、
+  // 型は as キャストで通せても実行時に認証ヘッダが欠落する
+  // （旧 secret-manager v5 = gax v4 で実際に発生した）。バージョンを上げる際は
+  // 各クライアントの同梱 google-auth-library が直接依存と揃っていることを確認する
+  const secretManager = new SecretManagerServiceClient({ auth })
   const iam = iamApi({ version: 'v1', auth })
   const apiKeys = apikeysApi({ version: 'v2', auth })
   const resourceManager = new ProjectsClient({ auth })
   const folders = new FoldersClient({ auth })
 
-  return { secretManager, iam, apiKeys, resourceManager, folders, auth, credentials }
+  return { secretManager, iam, apiKeys, resourceManager, folders, auth }
 }
 
-async function createGCPAuth(
-  config: GCPAuthConfig,
-): Promise<{ auth: GoogleAuth<JSONClient>; credentials: Record<string, unknown> | null }> {
+async function createGCPAuth(config: GCPAuthConfig): Promise<GoogleAuth<JSONClient>> {
   if (config.authMethod === 'impersonation') {
     const targetPrincipal = normalizeGCPServiceAccountEmail(config.serviceAccountEmail)
     if (!targetPrincipal) {
+      // NOTE: 入力値をメッセージに含めない（メール欄に秘密値が誤貼付された場合に
+      // ログへ漏れるのを防ぐ。gcp-service-account-key 等の shared 規約と同じ）
       throw new Error(
-        `impersonate するサービスアカウントのメールアドレスが不正です: ${config.serviceAccountEmail}`,
+        'impersonate するサービスアカウントのメールアドレスが不正です（例: name@project.iam.gserviceaccount.com）',
       )
     }
     const sourceClient = await resolveGCPSourceAuthClient()
+    // アクセストークン（既定 1 時間）は失効時にクライアントが自動で再取得するため、
+    // トークン寿命はスキャン時間の上限にはならない
     const impersonated = new Impersonated({
       sourceClient,
       targetPrincipal,
       targetScopes: [GCP_CLOUD_PLATFORM_SCOPE],
-      delegates: [],
-      lifetime: IMPERSONATED_TOKEN_LIFETIME_SECONDS,
     })
-    return { auth: new GoogleAuth<JSONClient>({ authClient: impersonated }), credentials: null }
+    return new GoogleAuth<JSONClient>({ authClient: impersonated })
   }
 
   // 壊れた鍵をそのままクライアントに渡すと、全ての API 呼び出しが
@@ -101,10 +91,8 @@ async function createGCPAuth(
     )
   }
 
-  const credentials = normalized.credentials
-  const auth = new GoogleAuth<JSONClient>({
-    credentials,
+  return new GoogleAuth<JSONClient>({
+    credentials: normalized.credentials,
     scopes: [GCP_CLOUD_PLATFORM_SCOPE],
   })
-  return { auth, credentials }
 }

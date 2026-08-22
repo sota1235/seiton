@@ -54,13 +54,11 @@ vi.mock('google-auth-library', () => {
   return { GoogleAuth, Impersonated }
 })
 
-vi.mock('./gcp-source-auth', async (importActual) => {
-  const actual = await importActual<typeof import('./gcp-source-auth')>()
-  return {
-    GCP_CLOUD_PLATFORM_SCOPE: actual.GCP_CLOUD_PLATFORM_SCOPE,
-    resolveGCPSourceAuthClient: mocks.resolveGCPSourceAuthClientMock,
-  }
-})
+// 実装（ADC 依存）だけを差し替え、定数等の他の export はそのまま通す
+vi.mock('./gcp-source-auth', async (importActual) => ({
+  ...(await importActual<typeof import('./gcp-source-auth')>()),
+  resolveGCPSourceAuthClient: mocks.resolveGCPSourceAuthClientMock,
+}))
 
 import { createGCPClients } from './gcp-clients'
 
@@ -85,15 +83,13 @@ beforeEach(() => {
 })
 
 describe('createGCPClients (service_account_key)', () => {
-  it('正規化済みキーで GoogleAuth を構築し credentials を返す', async () => {
+  it('正規化済みキーで GoogleAuth を構築する', async () => {
     const keyJson = makeServiceAccountKeyJson()
-    const clients = await createGCPClients({
+    await createGCPClients({
       authMethod: 'service_account_key',
       serviceAccountKeyJson: keyJson,
     })
 
-    expect(clients.credentials).not.toBeNull()
-    expect(clients.credentials?.['client_email']).toBe('scanner@test-project.iam.gserviceaccount.com')
     expect(mocks.googleAuthCtorMock).toHaveBeenCalledWith(
       expect.objectContaining({
         credentials: expect.objectContaining({ client_email: 'scanner@test-project.iam.gserviceaccount.com' }),
@@ -117,7 +113,7 @@ describe('createGCPClients (impersonation)', () => {
     const sourceClient = { kind: 'source-client' }
     mocks.resolveGCPSourceAuthClientMock.mockResolvedValue(sourceClient)
 
-    const clients = await createGCPClients({
+    await createGCPClients({
       authMethod: 'impersonation',
       serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
     })
@@ -137,8 +133,6 @@ describe('createGCPClients (impersonation)', () => {
         }),
       }),
     )
-    // キーは存在しない
-    expect(clients.credentials).toBeNull()
     // 全クライアントが同じ auth を受け取る
     const auth = mocks.secretManagerCtorMock.mock.calls[0]?.[0] as { auth: unknown }
     expect(mocks.projectsCtorMock).toHaveBeenCalledWith(expect.objectContaining({ auth: auth.auth }))

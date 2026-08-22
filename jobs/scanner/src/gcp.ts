@@ -142,16 +142,14 @@ export async function scanGCPIntegration(
   if (!dbCred) {
     throw new Error('Google Cloud integration credential is not configured')
   }
-  const config = { organizationId: dbCred.organizationId, projectId: dbCred.projectId }
-
   const { secretManager, iam, apiKeys, resourceManager, folders } = await createGCPClients(
     toGCPAuthConfig(dbCred),
   )
 
   let projectIds: string[]
-  if (config.organizationId) {
-    console.log(`[scanner] Scanning Google Cloud organization: ${config.organizationId}`)
-    const projects = await fetchOrganizationProjects(resourceManager, folders, config.organizationId)
+  if (dbCred.organizationId) {
+    console.log(`[scanner] Scanning Google Cloud organization: ${dbCred.organizationId}`)
+    const projects = await fetchOrganizationProjects(resourceManager, folders, dbCred.organizationId)
     projectIds = projects.map((p) => p.projectId)
     console.log(`[scanner] Found ${projectIds.length} active projects in organization`)
     if (projectIds.length === 0) {
@@ -159,10 +157,13 @@ export async function scanGCPIntegration(
       // 既存の identity_locations を soft-delete する必要があるため
       console.log('[scanner] No active projects found in organization, skipping scan')
     }
-  } else if (config.projectId) {
-    projectIds = [config.projectId]
+  } else if (dbCred.projectId) {
+    projectIds = [dbCred.projectId]
   } else {
-    throw new Error('Either GCP_ORGANIZATION_ID or GCP_PROJECT_ID must be configured')
+    // organizationId / projectId は credential レコード由来（環境変数ではない）
+    throw new Error(
+      'Google Cloud integration credential には organizationId か projectId のどちらかが必要です',
+    )
   }
 
   // Google Cloud プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）

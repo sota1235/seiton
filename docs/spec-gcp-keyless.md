@@ -106,6 +106,7 @@ Cloud Run Jobs (scanner)
 | ✅ K1 | `jobs/scanner/src/gcp-clients.ts` | `createGCPClients` を `GCPAuthConfig`（判別可能ユニオン）受け取りに変更。impersonation 時は `google-auth-library` の `Impersonated` クライアント（source = ADC、targetPrincipal = テナント SA、scope は現行と同じ `cloud-platform`）を構築し、全クライアントに `auth` として渡す。**ローカル開発でも開発者の gcloud ADC にテナント SA への Token Creator があればそのまま動く**ため、AWS の `SCANNER_AWS_CREDENTIAL_SOURCE` のような環境変数分岐は不要 |
 | K2 | `apps/web/src/lib/integration-schemas.ts` | `gcpCredentialSchema` を discriminated union 化 |
 | K2 | 新規: SA プロビジョニングサービス | web から IAM API で `tenant-<id>@…` を作成・削除。web の実行 SA に `roles/iam.serviceAccountCreator`（seiton-agents プロジェクト限定）が必要。切断時は SA を**無効化**（即時削除ではなく猶予を置く。誤切断からの復旧と、削除済み SA 名の 30 日再利用不可制約への対処） |
+| K2 | スキャン時のテナント SA 検証 | **§5 の confused deputy 対策の要**: プロビジョニングで導入するテナント ⇔ SA の割当テーブルと credential の `serviceAccountEmail` / `organization_id` を突き合わせ、不一致（他テナントの SA メールを登録した等）ならスキャンを失敗させる。K1 時点では検証がなく、credentials DB へ直接投入する運用でのみ安全 |
 | K2 | `credential-forms.tsx` + `apps/web/content/docs/integrations/google-cloud.md` | 方式選択 UI とキーレス手順の書き起こし。ドキュメント更新は CLAUDE.md の対応表ルールに従い同一 PR で行う |
 | K2 | Terraform（`sota1235_terraform`） | seiton-agents 用プロジェクト（またはフォルダ）、scanner 実行 SA への Token Creator 付与、web 実行 SA への SA 作成権限付与。**Token Creator はプロジェクト全体ではなくテナント SA 群のみに効くよう、専用プロジェクトに隔離する**（seiton 内部の他 SA まで impersonate 可能になる事故を防ぐ） |
 | K3 | `apps/web/src/lib/managed-inventory.ts` | impersonation 接続ではセルフインベントリの対象が「預かったキー」から「テナント SA（キーレス）」に変わる。Credential タイプの扱いを要検討（§7） |

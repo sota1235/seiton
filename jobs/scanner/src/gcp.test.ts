@@ -117,14 +117,11 @@ vi.mock('@seiton/credentials-db/reader', () => ({
 }))
 
 // キーレス連携（impersonation）の source credentials 解決モック。
-// 実装は ADC（メタデータサーバ / gcloud）に依存するためテストでは差し替える
-vi.mock('./gcp-source-auth', async (importActual) => {
-  const actual = await importActual<typeof import('./gcp-source-auth')>()
-  return {
-    GCP_CLOUD_PLATFORM_SCOPE: actual.GCP_CLOUD_PLATFORM_SCOPE,
-    resolveGCPSourceAuthClient: mocks.resolveGCPSourceAuthClientMock,
-  }
-})
+// 実装は ADC（メタデータサーバ / gcloud）に依存するため、それだけを差し替える
+vi.mock('./gcp-source-auth', async (importActual) => ({
+  ...(await importActual<typeof import('./gcp-source-auth')>()),
+  resolveGCPSourceAuthClient: mocks.resolveGCPSourceAuthClientMock,
+}))
 
 // DB モック
 vi.mock('@seiton/db', () => {
