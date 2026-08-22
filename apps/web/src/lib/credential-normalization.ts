@@ -7,6 +7,12 @@ import {
   GITHUB_PRIVATE_KEY_ERROR_MESSAGES,
   normalizeGitHubAppPrivateKeyDetailed,
 } from '@seiton/shared/github-private-key'
+import {
+  CLOUDFLARE_ACCOUNT_ID_ERROR_MESSAGE,
+  CLOUDFLARE_API_TOKEN_ERROR_MESSAGES,
+  normalizeCloudflareAccountId,
+  normalizeCloudflareApiTokenDetailed,
+} from '@seiton/shared/cloudflare-api-token'
 import type { credentialSchema } from './integration-schemas'
 
 type CredentialInput = z.infer<typeof credentialSchema>
@@ -30,21 +36,35 @@ export type CredentialNormalizationResult =
  * エラーメッセージの文言は shared のメッセージマップが単一の情報源。
  */
 export function normalizeCredentialInput(credential: CredentialInput): CredentialNormalizationResult {
-  if (credential.type === 'gcp') {
-    const normalized = normalizeServiceAccountKeyJson(credential.serviceAccountKeyJson)
-    if (!normalized.ok) {
-      return { ok: false, error: SERVICE_ACCOUNT_KEY_ERROR_MESSAGES[normalized.error] }
+  switch (credential.type) {
+    case 'gcp': {
+      const normalized = normalizeServiceAccountKeyJson(credential.serviceAccountKeyJson)
+      if (!normalized.ok) {
+        return { ok: false, error: SERVICE_ACCOUNT_KEY_ERROR_MESSAGES[normalized.error] }
+      }
+      return {
+        ok: true,
+        credential: { ...credential, serviceAccountKeyJson: normalized.json },
+        gcp: { clientEmail: normalized.clientEmail, privateKeyId: normalized.privateKeyId },
+      }
     }
-    return {
-      ok: true,
-      credential: { ...credential, serviceAccountKeyJson: normalized.json },
-      gcp: { clientEmail: normalized.clientEmail, privateKeyId: normalized.privateKeyId },
+    case 'github': {
+      const normalizedKey = normalizeGitHubAppPrivateKeyDetailed(credential.privateKey)
+      if (!normalizedKey.ok) {
+        return { ok: false, error: GITHUB_PRIVATE_KEY_ERROR_MESSAGES[normalizedKey.error] }
+      }
+      return { ok: true, credential: { ...credential, privateKey: normalizedKey.pem } }
+    }
+    case 'cloudflare': {
+      const normalizedToken = normalizeCloudflareApiTokenDetailed(credential.apiToken)
+      if (!normalizedToken.ok) {
+        return { ok: false, error: CLOUDFLARE_API_TOKEN_ERROR_MESSAGES[normalizedToken.error] }
+      }
+      const accountId = normalizeCloudflareAccountId(credential.accountId)
+      if (!accountId) {
+        return { ok: false, error: CLOUDFLARE_ACCOUNT_ID_ERROR_MESSAGE }
+      }
+      return { ok: true, credential: { ...credential, apiToken: normalizedToken.token, accountId } }
     }
   }
-
-  const normalizedKey = normalizeGitHubAppPrivateKeyDetailed(credential.privateKey)
-  if (!normalizedKey.ok) {
-    return { ok: false, error: GITHUB_PRIVATE_KEY_ERROR_MESSAGES[normalizedKey.error] }
-  }
-  return { ok: true, credential: { ...credential, privateKey: normalizedKey.pem } }
 }

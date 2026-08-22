@@ -13,6 +13,7 @@ import {
 import { createScanLogCollector } from './scan-log-collector'
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
+import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 
 export type RunScanOptions = {
@@ -81,6 +82,8 @@ export async function runScan(
       result = await scanGitHubIntegration(integrationId, organizationId, collector)
     } else if (integration.type === 'gcp') {
       result = await scanGCPIntegration(integrationId, organizationId, collector)
+    } else if (integration.type === 'cloudflare') {
+      result = await scanCloudflareIntegration(integrationId, organizationId, collector)
     } else if (integration.type === 'aws') {
       result = await scanAWSIntegration(integrationId, organizationId, collector)
     } else {

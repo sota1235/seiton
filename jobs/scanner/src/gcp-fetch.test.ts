@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('./github-fetch', () => ({
+vi.mock('./scanner-error', () => ({
   logScannerError: vi.fn(),
 }))
 

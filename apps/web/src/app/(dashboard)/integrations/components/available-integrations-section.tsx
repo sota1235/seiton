@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { CreateIntegrationDialog } from './create-integration-dialog'
 
-type IntegrationType = 'github' | 'gcp' | 'aws'
+type IntegrationType = 'github' | 'gcp' | 'aws' | 'cloudflare'
 
 const availableIntegrations: { type: IntegrationType; name: string; description: string }[] = [
   {
@@ -21,6 +21,11 @@ const availableIntegrations: { type: IntegrationType; name: string; description:
     type: 'aws',
     name: 'AWS',
     description: 'Secrets Manager / IAM Access Key をスキャン',
+  },
+  {
+    type: 'cloudflare',
+    name: 'Cloudflare',
+    description: 'Workers Secrets / Account API Token をスキャン',
   },
 ]
 
@@ -88,6 +93,22 @@ function IntegrationIcon({ type }: { type: IntegrationType }) {
           stroke="#FF9900"
           strokeWidth="1.6"
           strokeLinejoin="round"
+        />
+      </svg>
+    )
+  }
+
+  if (type === 'cloudflare') {
+    // Cloudflare icon（ブランドカラーの雲型シルエット）
+    return (
+      <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M16.2 17.5H5.8a3.3 3.3 0 0 1-.44-6.57 5.5 5.5 0 0 1 10.5-2.06 4.3 4.3 0 0 1 .34 8.63z"
+          fill="#F6821F"
+        />
+        <path
+          d="M17.6 17.5h.9a3.5 3.5 0 0 0 .55-6.96 4.6 4.6 0 0 0-1.9-2.68 6.9 6.9 0 0 1 .45 9.64z"
+          fill="#FBAD41"
         />
       </svg>
     )

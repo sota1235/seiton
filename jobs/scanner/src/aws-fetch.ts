@@ -4,7 +4,7 @@ import {
   type IAMClient,
 } from '@aws-sdk/client-iam'
 import { paginateListSecrets, type SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
-import { logScannerError } from './github-fetch'
+import { logScannerError } from './scanner-error'
 // DB 接続の副作用を避けるためサブパスから import する（fetch 層は DB に触れない）
 import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
 

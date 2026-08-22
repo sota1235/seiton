@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db, users, syncManagedInventory } from '@seiton/db'
-import { extractServiceAccountKeyId } from '@seiton/shared'
+import { cloudflareApiTokensUrl, extractServiceAccountKeyId } from '@seiton/shared'
 import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
+import { cloudflareApiTokenFingerprint } from '@seiton/shared/cloudflare-api-token'
 import type { z } from 'zod'
 import type { credentialSchema } from './integration-schemas'
 
@@ -18,20 +19,29 @@ export function extractManagedCredentialInfo(credential: IntegrationCredentialIn
   identifierHint: string | null
   configUrl: string | null
 } {
-  if (credential.type === 'gcp') {
-    const projectId = credential.projectId
-    return {
-      // SA キーの private_key_id 全文。スキャナが格納するキー ID と同じ規約（§5.7）
-      identifierHint: extractServiceAccountKeyId(credential.serviceAccountKeyJson),
-      configUrl: projectId
-        ? `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(projectId)}`
-        : null,
+  switch (credential.type) {
+    case 'gcp': {
+      const projectId = credential.projectId
+      return {
+        // SA キーの private_key_id 全文。スキャナが格納するキー ID と同じ規約（§5.7）
+        identifierHint: extractServiceAccountKeyId(credential.serviceAccountKeyJson),
+        configUrl: projectId
+          ? `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(projectId)}`
+          : null,
+      }
     }
-  }
-
-  return {
-    identifierHint: githubPrivateKeyFingerprint(credential.privateKey),
-    configUrl: 'https://github.com/settings/apps',
+    case 'github':
+      return {
+        identifierHint: githubPrivateKeyFingerprint(credential.privateKey),
+        configUrl: 'https://github.com/settings/apps',
+      }
+    case 'cloudflare':
+      return {
+        // トークン値の SHA-256 フィンガープリント。トークン ID は値から導出できないため
+        // ハッシュで差し替え（ローテーション）を検知する
+        identifierHint: cloudflareApiTokenFingerprint(credential.apiToken),
+        configUrl: cloudflareApiTokensUrl(credential.accountId),
+      }
   }
 }
 

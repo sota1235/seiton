@@ -7,4 +7,5 @@ export const INTEGRATION_TYPE_LABELS: Record<string, string> = {
   github: 'GitHub',
   gcp: 'Google Cloud',
   aws: 'AWS',
+  cloudflare: 'Cloudflare',
 }

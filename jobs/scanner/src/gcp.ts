@@ -3,7 +3,7 @@ import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import type { ScanSummaryItem } from '@seiton/shared'
-import { and, eq, notInArray, notLike, isNull } from 'drizzle-orm'
+import { and, eq, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
@@ -17,10 +17,11 @@ import {
   fetchAPIKeys,
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
+import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
 import { createGCPClients } from './gcp-clients'
 
 export { createGCPClients } from './gcp-clients'
-import { logScannerError } from './github-fetch'
+import { logScannerError } from './scanner-error'
 import type { ScanLogCollector } from './scan-log-collector'
 
 // Firebase / Google Service が自動作成する API Key の displayName 一覧
@@ -372,37 +373,14 @@ export async function scanGCPIntegration(
     // ただしシークレット取得に失敗したプロジェクトの location は「見えなかっただけ」の
     // 可能性があるため対象から除外する（identifier は gcp_secret_manager:{projectId}:{name} 形式）
     const excludeFailedProjects = secretFetchFailedProjectIds.map((projectId) =>
-      notLike(identityLocations.identifier, `gcp_secret_manager:${projectId}:%`),
+      notLike(identityLocations.identifier, `gcp_secret_manager:${escapeLikePattern(projectId)}:%`),
     )
 
-    if (seenIdentifiers.length > 0) {
-      const deleted = await tx
-        .update(identityLocations)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(identityLocations.integrationId, integrationId),
-            isNull(identityLocations.deletedAt),
-            notInArray(identityLocations.identifier, seenIdentifiers),
-            ...excludeFailedProjects,
-          ),
-        )
-        .returning()
-      result.deleted = deleted.length
-    } else {
-      const deleted = await tx
-        .update(identityLocations)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(identityLocations.integrationId, integrationId),
-            isNull(identityLocations.deletedAt),
-            ...excludeFailedProjects,
-          ),
-        )
-        .returning()
-      result.deleted = deleted.length
-    }
+    result.deleted = await softDeleteMissingLocations(tx, {
+      integrationId,
+      seenIdentifiers,
+      excludeConditions: excludeFailedProjects,
+    })
 
     result.summary = [
       {

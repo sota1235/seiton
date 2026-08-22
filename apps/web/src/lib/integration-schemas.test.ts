@@ -24,6 +24,7 @@ describe('integrationConfigSchema', () => {
       clientId: '101308040572104320377',
       projectId: 'proj-1',
       gcpOrganizationId: '999',
+      cloudflareAccountId: '0123456789abcdef0123456789abcdef',
       roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
       region: 'ap-northeast-1',
     })
@@ -33,6 +34,7 @@ describe('integrationConfigSchema', () => {
   it.each([
     ['privateKey', { privateKey: '-----BEGIN RSA PRIVATE KEY-----' }],
     ['serviceAccountKeyJson', { serviceAccountKeyJson: '{"private_key":"x"}' }],
+    ['apiToken', { apiToken: 'super-secret-token' }],
     ['任意のキー', { arbitrary: 'value' }],
   ])('許可リスト外のキー（%s）は拒否する', (_label, input) => {
     expect(integrationConfigSchema.safeParse(input).success).toBe(false)

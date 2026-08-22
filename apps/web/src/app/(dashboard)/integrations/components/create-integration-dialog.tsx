@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
-import { AWSConfigForm, GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
+import { AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
   open: boolean
   onClose: () => void
-  integrationType: 'github' | 'gcp' | 'aws'
+  integrationType: 'github' | 'gcp' | 'aws' | 'cloudflare'
   onCreated: () => void
 }
 
@@ -106,6 +106,14 @@ export function CreateIntegrationDialog({
         {integrationType === 'aws' && (
           <AWSConfigForm
             onSubmit={handleAWSConfigSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="作成する"
+          />
+        )}
+        {integrationType === 'cloudflare' && (
+          <CloudflareCredentialForm
+            onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}
             submitLabel="作成する"
