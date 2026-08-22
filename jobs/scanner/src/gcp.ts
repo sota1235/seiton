@@ -2,6 +2,7 @@ import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
+import type { ScanSummaryItem } from '@seiton/shared'
 import { and, eq, notInArray, notLike, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
@@ -56,6 +57,8 @@ type ScanResult = {
   updated: number
   deleted: number
   credentialsCreated: number
+  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
+  summary?: ScanSummaryItem[]
 }
 
 export async function discoverGCPResources(
@@ -198,6 +201,9 @@ export async function scanGCPIntegration(
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length + serviceAccountKeys.length + discoveredAPIKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
     const seenIdentifiers: string[] = []
+    // 内訳（summary）用に SA キー / API キーの Credential 作成数を分けて数える
+    let saKeyCredentialsCreated = 0
+    let apiKeyCredentialsCreated = 0
 
     // Secret Manager シークレット処理
     for (const secret of discovered) {
@@ -291,6 +297,7 @@ export async function scanGCPIntegration(
             enrichedBy: null,
           })
           result.credentialsCreated++
+          saKeyCredentialsCreated++
         }
       }
     } else {
@@ -338,6 +345,7 @@ export async function scanGCPIntegration(
             enrichedBy: null,
           })
           result.credentialsCreated++
+          apiKeyCredentialsCreated++
         } else {
           // permissions に変更があれば上書き。configUrl が未設定ならバックフィル
           const existingPermissions = existingCredential.permissions as Record<string, unknown> | null
@@ -395,6 +403,26 @@ export async function scanGCPIntegration(
         .returning()
       result.deleted = deleted.length
     }
+
+    result.summary = [
+      {
+        resource: 'gcp_secrets',
+        found: discovered.length,
+        created: result.created,
+        updated: result.updated,
+        deleted: result.deleted,
+      },
+      {
+        resource: 'gcp_service_account_keys',
+        found: serviceAccountKeys.length,
+        credentialsCreated: saKeyCredentialsCreated,
+      },
+      {
+        resource: 'gcp_api_keys',
+        found: discoveredAPIKeys.length,
+        credentialsCreated: apiKeyCredentialsCreated,
+      },
+    ]
 
     return result
   })

@@ -6,6 +6,7 @@ import { and, eq, notInArray, isNull } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
+import type { ScanSummaryItem } from '@seiton/shared'
 import {
   type DiscoveredSecret,
   type DiscoveredDeployKey,
@@ -32,6 +33,8 @@ type ScanResult = {
   updated: number
   deleted: number
   deployKeysCreated: number
+  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
+  summary?: ScanSummaryItem[]
 }
 
 export function createOctokit(config: { appId: string; privateKey: string }) {
@@ -303,6 +306,21 @@ export async function scanGitHubIntegration(
         .returning()
       result.deleted = deleted.length
     }
+
+    result.summary = [
+      {
+        resource: 'github_secrets',
+        found: discovered.length,
+        created: result.created,
+        updated: result.updated,
+        deleted: result.deleted,
+      },
+      {
+        resource: 'github_deploy_keys',
+        found: deployKeys.length,
+        credentialsCreated: result.deployKeysCreated,
+      },
+    ]
 
     return result
   })

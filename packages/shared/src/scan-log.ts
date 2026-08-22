@@ -16,6 +16,35 @@ export const SCAN_LOG_RUNNING_TIMEOUT_MS = 60 * 60 * 1000
  */
 export const SCAN_LOG_MESSAGE_MAX_LENGTH = 2000
 
+/**
+ * スキャン結果のリソース種別ごとの内訳（scan_logs.summary jsonb）。
+ * 配列の順序どおりに UI へ表示する。数値が undefined の列は「対象外」（- 表示）
+ */
+export type ScanSummaryItem = {
+  /** リソース種別キー。表示名は SCAN_SUMMARY_RESOURCE_LABELS で解決する */
+  resource: string
+  /** 検出件数 */
+  found: number
+  /** Location 新規作成件数 */
+  created?: number
+  /** Location 更新件数 */
+  updated?: number
+  /** Location 削除（soft-delete）件数 */
+  deleted?: number
+  /** Credential 新規作成件数 */
+  credentialsCreated?: number
+}
+
+export const SCAN_SUMMARY_RESOURCE_LABELS: Record<string, string> = {
+  github_secrets: 'GitHub Secrets',
+  github_deploy_keys: 'Deploy Key',
+  gcp_secrets: 'Secret Manager シークレット',
+  gcp_service_account_keys: 'サービスアカウントキー',
+  gcp_api_keys: 'API キー',
+  aws_secrets: 'Secrets Manager シークレット',
+  aws_access_keys: 'IAM アクセスキー',
+}
+
 export const SCAN_LOG_STATUS_LABELS: Record<ScanLogStatus, string> = {
   success: '成功',
   partial: '一部失敗',

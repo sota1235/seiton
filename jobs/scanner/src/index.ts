@@ -1,7 +1,7 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, sql } from 'drizzle-orm'
 import { SCAN_LOG_MESSAGE_MAX_LENGTH } from '@seiton/shared'
-import type { ScanLogTrigger } from '@seiton/shared'
+import type { ScanLogTrigger, ScanSummaryItem } from '@seiton/shared'
 import {
   db,
   integrations,
@@ -69,7 +69,13 @@ export async function runScan(
       throw new Error(`Integration ${integrationId} not found`)
     }
 
-    let result: { found: number; created: number; updated: number; deleted: number }
+    let result: {
+      found: number
+      created: number
+      updated: number
+      deleted: number
+      summary?: ScanSummaryItem[]
+    }
 
     if (integration.type === 'github') {
       result = await scanGitHubIntegration(integrationId, organizationId, collector)
@@ -95,6 +101,7 @@ export async function runScan(
           locationsNew: result.created,
           locationsUpdated: result.updated,
           locationsDeleted: result.deleted,
+          summary: result.summary ?? null,
           finishedAt,
         })
         .where(eq(scanLogs.id, logId))

@@ -268,6 +268,25 @@ describe('runScan', () => {
     })
   })
 
+  it('スキャナが返した内訳（summary）を scan_logs に記録する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    const summary = [
+      { resource: 'github_secrets', found: 3, created: 1, updated: 2, deleted: 0 },
+      { resource: 'github_deploy_keys', found: 2, credentialsCreated: 1 },
+    ]
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 3, created: 1, updated: 2, deleted: 0, deployKeysCreated: 1, summary,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({ status: 'success', summary })
+  })
+
   it('スキャン中に警告が記録された場合 status を partial にする', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce({
       id: 'int-1',

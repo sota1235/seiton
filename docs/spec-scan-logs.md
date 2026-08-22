@@ -67,6 +67,7 @@ Web UI
 ```sql
 ALTER TABLE scan_logs ADD COLUMN trigger      TEXT;   -- 'manual' | 'scheduled'（NULL = 記録開始前の旧データ）
 ALTER TABLE scan_logs ADD COLUMN triggered_by TEXT REFERENCES users(id);  -- 手動実行したユーザー。scheduled は NULL
+ALTER TABLE scan_logs ADD COLUMN summary      JSONB;  -- リソース種別ごとの内訳（ScanSummaryItem[]。NULL = 旧データ）
 
 CREATE INDEX idx_scan_logs_org_integration_started
   ON scan_logs (organization_id, integration_id, started_at DESC);
@@ -241,8 +242,12 @@ interface ScanLogCollector {
   `running` = 青「実行中」 / `interrupted`（および開始 1 時間超の `running`） = 灰「中断」
 - 行を展開すると詳細を表示:
   - `failed` の場合は `error_message` 全文
+  - `summary`（リソース種別ごとの内訳）があれば表として表示する。列は
+    検出 / 新規 / 更新 / 削除 / Credential 作成で、リソースに該当しない列は `-`。
+    種別キーと表示名は `@seiton/shared` の `ScanSummaryItem` /
+    `SCAN_SUMMARY_RESOURCE_LABELS` に集約する
   - `scan_log_entries` を発生順に表示（level に応じたアイコン/色、`context` は補足表示）
-  - entries は展開時に詳細 API から遅延取得する
+  - entries は展開時に詳細 API から遅延取得する（summary は一覧 API に含まれる）
 - ページング: 「さらに表示」ボタンでカーソル継続読み込み（初期表示はサーバーコンポーネントで 20 件）
 - 空状態: 「まだスキャンが実行されていません」
 

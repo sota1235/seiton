@@ -1,6 +1,8 @@
 'use client'
 
 import { Fragment, useState } from 'react'
+import { SCAN_SUMMARY_RESOURCE_LABELS } from '@seiton/shared'
+import type { ScanSummaryItem } from '@seiton/shared'
 import { ScanLogStatusBadge, resolveScanLogDisplayStatus } from '@/components/scan-log-status-badge'
 import { formatDateTime } from '@/lib/utils'
 import { formatDuration, formatTrigger } from './scan-log-format'
@@ -14,6 +16,7 @@ export type ScanLogListItem = {
   locationsNew: number
   locationsUpdated: number
   locationsDeleted: number
+  summary: ScanSummaryItem[] | null
   errorMessage: string | null
   startedAt: string
   finishedAt: string | null
@@ -115,6 +118,40 @@ export function ScanLogList({
   )
 }
 
+/** リソース種別ごとの内訳。undefined の列はそのリソースでは対象外（- 表示） */
+function ScanSummaryTable({ summary }: { summary: ScanSummaryItem[] }) {
+  return (
+    <div className="mb-3 overflow-x-auto" data-testid="scan-summary">
+      <table className="text-xs border rounded-md bg-white">
+        <thead>
+          <tr className="border-b text-left text-gray-500">
+            <th className="px-3 py-1.5 font-medium">リソース</th>
+            <th className="px-3 py-1.5 font-medium text-right">検出</th>
+            <th className="px-3 py-1.5 font-medium text-right">新規</th>
+            <th className="px-3 py-1.5 font-medium text-right">更新</th>
+            <th className="px-3 py-1.5 font-medium text-right">削除</th>
+            <th className="px-3 py-1.5 font-medium text-right">Credential 作成</th>
+          </tr>
+        </thead>
+        <tbody>
+          {summary.map((item) => (
+            <tr key={item.resource} className="border-b last:border-b-0">
+              <td className="px-3 py-1.5 whitespace-nowrap">
+                {SCAN_SUMMARY_RESOURCE_LABELS[item.resource] ?? item.resource}
+              </td>
+              <td className="px-3 py-1.5 text-right tabular-nums">{item.found}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums">{item.created ?? '-'}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums">{item.updated ?? '-'}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums">{item.deleted ?? '-'}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums">{item.credentialsCreated ?? '-'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function ScanLogRow({
   integrationId,
   item,
@@ -178,6 +215,9 @@ function ScanLogRow({
           <td colSpan={9} className="px-4 py-3">
             {displayStatus === 'failed' && item.errorMessage && (
               <p className="mb-2 text-xs text-red-600 break-words">{item.errorMessage}</p>
+            )}
+            {item.summary && item.summary.length > 0 && (
+              <ScanSummaryTable summary={item.summary} />
             )}
             {isLoading && <p className="text-xs text-muted-foreground">読み込み中...</p>}
             {detailError && <p className="text-xs text-red-600">{detailError}</p>}

@@ -44,6 +44,11 @@ const baseItem: ScanLogListItem = {
   locationsNew: 3,
   locationsUpdated: 39,
   locationsDeleted: 0,
+  summary: [
+    { resource: 'gcp_secrets', found: 42, created: 3, updated: 39, deleted: 0 },
+    { resource: 'gcp_service_account_keys', found: 5, credentialsCreated: 2 },
+    { resource: 'gcp_api_keys', found: 3, credentialsCreated: 0 },
+  ],
   errorMessage: null,
   startedAt: '2026-08-22T10:00:00Z',
   finishedAt: '2026-08-22T10:01:23Z',
@@ -54,7 +59,7 @@ export const Default: Story = {
     integrationId: 'int-1',
     initialItems: [
       { ...baseItem, id: 'log-4', status: 'running', startedAt: new Date().toISOString(), finishedAt: null },
-      { ...baseItem, id: 'log-3', status: 'failed', locationsFound: 0, locationsUpdated: 0, errorMessage: 'GitHub App の認証に失敗しました。インテグレーションの認証情報を設定し直してください。', startedAt: '2026-08-22T09:00:00Z', finishedAt: '2026-08-22T09:00:05Z' },
+      { ...baseItem, id: 'log-3', status: 'failed', locationsFound: 0, locationsUpdated: 0, summary: null, errorMessage: 'GitHub App の認証に失敗しました。インテグレーションの認証情報を設定し直してください。', startedAt: '2026-08-22T09:00:00Z', finishedAt: '2026-08-22T09:00:05Z' },
       { ...baseItem, id: 'log-2', status: 'partial', trigger: 'scheduled', triggeredByName: null, startedAt: '2026-08-22T08:00:00Z', finishedAt: '2026-08-22T08:02:10Z' },
       { ...baseItem, id: 'log-1', startedAt: '2026-08-21T10:00:00Z', finishedAt: '2026-08-21T10:00:45Z' },
     ],

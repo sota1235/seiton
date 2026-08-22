@@ -33,6 +33,13 @@ test.describe('スキャン履歴', () => {
     await expect(page.getByText(failedErrorMessage, { exact: true })).toBeVisible()
     await expect(page.getByText('GitHub インテグレーションのスキャンを開始しました')).toBeVisible()
     await expect(page.getByText(`スキャンが失敗しました: ${failedErrorMessage}`)).toBeVisible()
+
+    // 成功行を展開するとリソース種別ごとの内訳が表示される
+    await rows.nth(1).getByRole('button', { name: '詳細を表示' }).click()
+    const summaryTable = page.getByTestId('scan-summary')
+    await expect(summaryTable).toBeVisible()
+    await expect(summaryTable.getByText('GitHub Secrets')).toBeVisible()
+    await expect(summaryTable.getByText('Deploy Key', { exact: true })).toBeVisible()
   })
 
   test('履歴のないインテグレーションでは空状態が表示される', async ({ page }) => {

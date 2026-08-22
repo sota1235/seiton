@@ -286,7 +286,12 @@ describe('scanGitHubIntegration', () => {
 
     const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, deployKeysCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 1, updated: 0, deleted: 0, deployKeysCreated: 0 })
+    // リソース種別ごとの内訳（scan_logs.summary）を返す
+    expect(result.summary).toEqual([
+      { resource: 'github_secrets', found: 1, created: 1, updated: 0, deleted: 0 },
+      { resource: 'github_deploy_keys', found: 0, credentialsCreated: 0 },
+    ])
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -318,7 +323,7 @@ describe('scanGitHubIntegration', () => {
 
     const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, deployKeysCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, deployKeysCreated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
@@ -360,7 +365,7 @@ describe('scanGitHubIntegration', () => {
 
     const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, deployKeysCreated: 0 })
+    expect(result).toMatchObject({ found: 0, created: 0, updated: 0, deleted: 2, deployKeysCreated: 0 })
   })
 
   it('deploy key 検出時に Credential が作成される（Location・Link は作成しない）', async () => {

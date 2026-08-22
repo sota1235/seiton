@@ -220,6 +220,10 @@ export async function seedIntegrationWithScanLogs(displayName: string): Promise<
           locationsNew: 2,
           locationsUpdated: 3,
           locationsDeleted: 0,
+          summary: [
+            { resource: 'github_secrets', found: 5, created: 2, updated: 3, deleted: 0 },
+            { resource: 'github_deploy_keys', found: 1, credentialsCreated: 1 },
+          ],
           startedAt: new Date(now - 60 * 60 * 1000),
           finishedAt: new Date(now - 60 * 60 * 1000 + 65 * 1000),
         },

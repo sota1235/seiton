@@ -447,7 +447,13 @@ describe('scanGCPIntegration', () => {
 
     const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
+    // リソース種別ごとの内訳（scan_logs.summary）を返す
+    expect(result.summary).toEqual([
+      { resource: 'gcp_secrets', found: 1, created: 1, updated: 0, deleted: 0 },
+      { resource: 'gcp_service_account_keys', found: 0, credentialsCreated: 0 },
+      { resource: 'gcp_api_keys', found: 0, credentialsCreated: 0 },
+    ])
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -465,7 +471,7 @@ describe('scanGCPIntegration', () => {
 
     const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
@@ -505,7 +511,7 @@ describe('scanGCPIntegration', () => {
 
     const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0 })
+    expect(result).toMatchObject({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0 })
   })
 
   it('SA キー検出時に Credential のみ作成される（Location は作成しない）', async () => {

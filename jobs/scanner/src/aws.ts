@@ -20,6 +20,7 @@ import {
   fetchIAMUsers,
   fetchIAMAccessKeys,
 } from './aws-fetch'
+import type { ScanSummaryItem } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
 import { buildLocationConfigUrl } from './location-config-url'
@@ -61,6 +62,8 @@ type ScanResult = {
   updated: number
   deleted: number
   credentialsCreated: number
+  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
+  summary?: ScanSummaryItem[]
 }
 
 /**
@@ -322,6 +325,21 @@ export async function scanAWSIntegration(
         .returning()
       result.deleted = deleted.length
     }
+
+    result.summary = [
+      {
+        resource: 'aws_secrets',
+        found: discovered.length,
+        created: result.created,
+        updated: result.updated,
+        deleted: result.deleted,
+      },
+      {
+        resource: 'aws_access_keys',
+        found: accessKeys.length,
+        credentialsCreated: result.credentialsCreated,
+      },
+    ]
 
     return result
   })

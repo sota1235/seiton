@@ -362,6 +362,7 @@ CREATE TABLE scan_logs (
   locations_new   INT NOT NULL DEFAULT 0,
   locations_updated INT NOT NULL DEFAULT 0,
   locations_deleted INT NOT NULL DEFAULT 0,
+  summary         JSONB,                   -- リソース種別ごとの内訳（ScanSummaryItem[]。NULL = 旧データ）
   error_message   TEXT,
   started_at      TIMESTAMPTZ NOT NULL,
   finished_at     TIMESTAMPTZ,

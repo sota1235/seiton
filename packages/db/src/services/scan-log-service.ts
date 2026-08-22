@@ -4,7 +4,7 @@ import {
   SCAN_LOG_MESSAGE_MAX_LENGTH,
   SCAN_LOG_RUNNING_TIMEOUT_MS,
 } from '@seiton/shared'
-import type { ScanLogEntryLevel } from '@seiton/shared'
+import type { ScanLogEntryLevel, ScanSummaryItem } from '@seiton/shared'
 import { db } from '../index'
 import { scanLogs } from '../schema/scan-logs'
 import { scanLogEntries } from '../schema/scan-log-entries'
@@ -43,6 +43,7 @@ const summaryFields = {
   locationsNew: scanLogs.locationsNew,
   locationsUpdated: scanLogs.locationsUpdated,
   locationsDeleted: scanLogs.locationsDeleted,
+  summary: scanLogs.summary,
   errorMessage: scanLogs.errorMessage,
   startedAt: scanLogs.startedAt,
   finishedAt: scanLogs.finishedAt,
@@ -58,6 +59,7 @@ export type ScanLogSummary = {
   locationsNew: number
   locationsUpdated: number
   locationsDeleted: number
+  summary: ScanSummaryItem[] | null
   errorMessage: string | null
   startedAt: Date
   finishedAt: Date | null

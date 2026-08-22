@@ -1,4 +1,5 @@
-import { pgTable, varchar, timestamp, integer, index } from 'drizzle-orm/pg-core'
+import { pgTable, varchar, timestamp, integer, jsonb, index } from 'drizzle-orm/pg-core'
+import type { ScanSummaryItem } from '@seiton/shared'
 import { organizations } from './organizations'
 import { integrations } from './integrations'
 import { users } from './users'
@@ -17,6 +18,8 @@ export const scanLogs = pgTable('scan_logs', {
   locationsNew: integer('locations_new').notNull().default(0),
   locationsUpdated: integer('locations_updated').notNull().default(0),
   locationsDeleted: integer('locations_deleted').notNull().default(0),
+  // リソース種別ごとの内訳（NULL = 記録開始前の旧データ）
+  summary: jsonb('summary').$type<ScanSummaryItem[]>(),
   errorMessage: varchar('error_message', { length: 2000 }),
   startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
   finishedAt: timestamp('finished_at', { withTimezone: true }),
