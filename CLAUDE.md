@@ -313,6 +313,7 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-web.md` | Web アプリ仕様（画面・API） |
 | `docs/spec-slack-app.md` | Slack App 仕様（イベント・インタラクション） |
 | `docs/spec-jobs.md` | Cloud Run Jobs 仕様 |
+| `docs/spec-scan-async-execution.md` | スキャン非同期実行・定期実行アーキテクチャ仕様（PostgreSQL キュー採用の経緯） |
 | `docs/spec-note.md` | ノート（Note）仕様（Credential / Location の束ね管理） |
 | `docs/spec-location-service-type.md` | Location のサービス / タイプ仕様・Manual インテグレーション廃止 |
 | `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
