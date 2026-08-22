@@ -53,30 +53,64 @@ describe('createScanLogCollector', () => {
     expect(console.error).toHaveBeenCalledWith('[scanner] error message')
   })
 
-  it('上限を超えた分は切り詰め、件数を伝える warn を 1 件だけ追加する', () => {
+  it('ちょうど上限の件数は切り詰めずに全件返す', () => {
+    const collector = createScanLogCollector(3)
+    collector.info('message 1')
+    collector.info('message 2')
+    collector.info('message 3')
+
+    const entries = collector.drain()
+    expect(entries).toHaveLength(3)
+    expect(entries.map((e) => e.message)).toEqual(['message 1', 'message 2', 'message 3'])
+  })
+
+  it('上限を超えた分は切り詰め、件数を伝える info 通知を 1 件だけ追加する', () => {
     const collector = createScanLogCollector(3)
     for (let i = 1; i <= 5; i++) {
       collector.warn(`message ${i}`)
     }
 
     const entries = collector.drain()
-    // 上限 3 のうち 1 枠は超過通知用: 実エントリ 2 件 + 通知 1 件
+    // 通知エントリを収めるため末尾を 1 件削る: 実エントリ 2 件 + 通知 1 件
     expect(entries).toHaveLength(3)
     expect(entries[0]?.message).toBe('message 1')
     expect(entries[1]?.message).toBe('message 2')
+    // 通知はスキャン自体の警告ではないため info（success スキャンに warn が混ざらない）
     expect(entries[2]).toEqual({
-      sequence: 3,
-      level: 'warn',
+      sequence: 6,
+      level: 'info',
       message: 'ほか 3 件のログは記録されませんでした',
     })
     // 切り詰められても console には全件出力される
     expect(console.warn).toHaveBeenCalledTimes(5)
   })
 
-  it('message は 2000 文字に切り詰める', () => {
-    const collector = createScanLogCollector()
-    collector.warn('a'.repeat(3000))
+  it('上限到達後の error（失敗原因）は切り詰めずに退避して返す', () => {
+    const collector = createScanLogCollector(3)
+    collector.info('message 1')
+    collector.info('message 2')
+    collector.info('message 3')
+    collector.error('スキャンが失敗しました: fatal')
 
-    expect(collector.drain()[0]?.message).toHaveLength(2000)
+    const entries = collector.drain()
+    expect(entries).toHaveLength(3)
+    expect(entries[0]?.message).toBe('message 1')
+    expect(entries[1]).toEqual({
+      sequence: 4,
+      level: 'error',
+      message: 'スキャンが失敗しました: fatal',
+    })
+    expect(entries[2]?.level).toBe('info')
+    expect(entries[2]?.message).toBe('ほか 2 件のログは記録されませんでした')
+  })
+
+  it('超過通知だけでは hasWarnings は true にならない', () => {
+    const collector = createScanLogCollector(2)
+    collector.info('message 1')
+    collector.info('message 2')
+    collector.info('message 3')
+
+    expect(collector.hasWarnings()).toBe(false)
+    expect(collector.drain().every((e) => e.level === 'info')).toBe(true)
   })
 })

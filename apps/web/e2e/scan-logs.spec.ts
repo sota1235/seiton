@@ -10,8 +10,10 @@ test.describe('スキャン履歴', () => {
     const card = page.getByTestId('integration-card').filter({ hasText: displayName })
     await expect(card).toBeVisible()
 
-    // カードには最新スキャンのステータスが表示され、失敗時は履歴へのリンクになる
-    await expect(card.getByRole('link', { name: /最終スキャン:.*（失敗）/ })).toBeVisible()
+    // カードには最新の実行のステータスが表示され、失敗時は履歴へのリンクになる。
+    // データの鮮度を示す「最終スキャン」（最後に完走した日時）も残る
+    await expect(card.getByText(/最終スキャン:/)).toBeVisible()
+    await expect(card.getByRole('link', { name: /最新の実行:.*（失敗）/ })).toBeVisible()
 
     await card.getByRole('link', { name: 'スキャン履歴' }).click()
 

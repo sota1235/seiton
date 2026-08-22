@@ -1,5 +1,10 @@
 import { createId } from '@paralleldrive/cuid2'
-import { and, desc, eq, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm'
+import {
+  SCAN_LOG_MESSAGE_MAX_LENGTH,
+  SCAN_LOG_RUNNING_TIMEOUT_MS,
+} from '@seiton/shared'
+import type { ScanLogEntryLevel } from '@seiton/shared'
 import { db } from '../index'
 import { scanLogs } from '../schema/scan-logs'
 import { scanLogEntries } from '../schema/scan-log-entries'
@@ -8,20 +13,17 @@ import { users } from '../schema/users'
 /**
  * スキャン実行ログ（scan_logs / scan_log_entries）のサービス層。
  * 仕様は docs/spec-scan-logs.md を参照。
+ * ステータスの型・表示解決・タイムアウト定数は @seiton/shared に集約されている。
  *
  * 書き込み系（entries の一括 INSERT・running の回収・保持期間の掃除）は
  * scanner の runScan() から、読み取り系は web の API から利用する。
  */
 
-export type ScanLogStatus = 'running' | 'success' | 'partial' | 'failed' | 'interrupted'
-export type ScanLogTrigger = 'manual' | 'scheduled'
-export type ScanLogEntryLevel = 'info' | 'warn' | 'error'
+export type { ScanLogStatus, ScanLogTrigger, ScanLogEntryLevel } from '@seiton/shared'
+export { SCAN_LOG_RUNNING_TIMEOUT_MS } from '@seiton/shared'
 
 /** 履歴の保持期間。超過分はスキャン実行を契機に削除する（ユーザー向けドキュメントにも明記） */
 export const SCAN_LOG_RETENTION_DAYS = 90
-
-/** これより古い running は異常終了とみなし interrupted に回収する */
-export const SCAN_LOG_RUNNING_TIMEOUT_MS = 60 * 60 * 1000
 
 export type ScanLogEntryInput = {
   sequence: number
@@ -137,39 +139,82 @@ export type GetScanLogDetailParams = {
 export async function getScanLogDetail(params: GetScanLogDetailParams): Promise<ScanLogDetail | null> {
   const { organizationId, integrationId, scanLogId } = params
 
-  const [row] = await db
-    .select(summaryFields)
-    .from(scanLogs)
-    .leftJoin(users, eq(scanLogs.triggeredBy, users.id))
-    .where(
-      and(
-        eq(scanLogs.id, scanLogId),
-        eq(scanLogs.organizationId, organizationId),
-        eq(scanLogs.integrationId, integrationId),
-      ),
-    )
-    .limit(1)
+  // サマリと entries は互いに依存しないため並行に取得する
+  const [rows, entries] = await Promise.all([
+    db
+      .select(summaryFields)
+      .from(scanLogs)
+      .leftJoin(users, eq(scanLogs.triggeredBy, users.id))
+      .where(
+        and(
+          eq(scanLogs.id, scanLogId),
+          eq(scanLogs.organizationId, organizationId),
+          eq(scanLogs.integrationId, integrationId),
+        ),
+      )
+      .limit(1),
+    db
+      .select({
+        sequence: scanLogEntries.sequence,
+        level: scanLogEntries.level,
+        message: scanLogEntries.message,
+        context: scanLogEntries.context,
+        createdAt: scanLogEntries.createdAt,
+      })
+      .from(scanLogEntries)
+      .where(
+        and(
+          eq(scanLogEntries.scanLogId, scanLogId),
+          eq(scanLogEntries.organizationId, organizationId),
+        ),
+      )
+      .orderBy(scanLogEntries.sequence),
+  ])
 
+  const row = rows[0]
   if (!row) return null
 
-  const entries = await db
-    .select({
-      sequence: scanLogEntries.sequence,
-      level: scanLogEntries.level,
-      message: scanLogEntries.message,
-      context: scanLogEntries.context,
-      createdAt: scanLogEntries.createdAt,
+  return { ...row, entries }
+}
+
+export type LatestScanLog = {
+  integrationId: string
+  status: string
+  startedAt: Date
+}
+
+/**
+ * 各インテグレーションの最新スキャンを 1 クエリでまとめて返す
+ * （インテグレーション一覧のカード表示用。N+1 を避ける）。
+ */
+export async function getLatestScanLogs(
+  organizationId: string,
+  integrationIds: string[],
+): Promise<Map<string, LatestScanLog>> {
+  if (integrationIds.length === 0) return new Map()
+
+  const rows = await db
+    .selectDistinctOn([scanLogs.integrationId], {
+      integrationId: scanLogs.integrationId,
+      status: scanLogs.status,
+      startedAt: scanLogs.startedAt,
     })
-    .from(scanLogEntries)
+    .from(scanLogs)
     .where(
       and(
-        eq(scanLogEntries.scanLogId, scanLogId),
-        eq(scanLogEntries.organizationId, organizationId),
+        eq(scanLogs.organizationId, organizationId),
+        inArray(scanLogs.integrationId, integrationIds),
       ),
     )
-    .orderBy(scanLogEntries.sequence)
+    .orderBy(scanLogs.integrationId, desc(scanLogs.startedAt), desc(scanLogs.id))
 
-  return { ...row, entries }
+  const result = new Map<string, LatestScanLog>()
+  for (const row of rows) {
+    if (row.integrationId) {
+      result.set(row.integrationId, { ...row, integrationId: row.integrationId })
+    }
+  }
+  return result
 }
 
 type DbExecutor = { insert: typeof db.insert }
@@ -199,7 +244,7 @@ export async function insertScanLogEntries(
       scanLogId,
       sequence: entry.sequence,
       level: entry.level,
-      message: entry.message.slice(0, 2000),
+      message: entry.message.slice(0, SCAN_LOG_MESSAGE_MAX_LENGTH),
       context: entry.context ?? null,
     })),
   )

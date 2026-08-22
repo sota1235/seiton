@@ -306,7 +306,6 @@ describe('runScan', () => {
           expect.objectContaining({ sequence: 2, level: 'warn', message: '一部の取得に失敗しました' }),
         ],
       }),
-      expect.anything(),
     )
   })
 
@@ -321,7 +320,6 @@ describe('runScan', () => {
           expect.objectContaining({ level: 'error', message: expect.stringContaining('not found') }),
         ],
       }),
-      expect.anything(),
     )
   })
 
@@ -341,6 +339,39 @@ describe('runScan', () => {
       organizationId: 'org-1',
       integrationId: 'int-1',
     })
+  })
+
+  it('entries の記録に失敗してもスキャン自体は成功する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 0, created: 0, updated: 0, deleted: 0, deployKeysCreated: 0,
+    })
+    mocks.insertScanLogEntriesMock.mockRejectedValueOnce(new Error('insert failed'))
+
+    await expect(runScan('int-1', 'org-1')).resolves.toBeUndefined()
+
+    // スキャン結果（success）の記録は行われている
+    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({ status: 'success' })
+  })
+
+  it('2000 文字を超えるエラーメッセージは切り詰めて記録する', async () => {
+    const longType = 'x'.repeat(3000)
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: longType,
+      organizationId: 'org-1',
+    })
+
+    await expect(runScan('int-1', 'org-1')).rejects.toThrow('Unsupported integration type')
+
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0] as { errorMessage: string }
+    expect(setCall.errorMessage).toHaveLength(2000)
+    const lastErrorCall = mocks.txSetMock.mock.calls[1]?.[0] as { lastError: string }
+    expect(lastErrorCall.lastError).toHaveLength(2000)
   })
 
   it('履歴の掃除に失敗してもスキャン自体は成功する', async () => {

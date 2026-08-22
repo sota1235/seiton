@@ -18,8 +18,12 @@ export interface ScanLogCollector {
 /** 1 スキャンあたりの entries 上限。超過分は件数だけ記録して切り詰める */
 export const MAX_SCAN_LOG_ENTRIES = 200
 
+/** 上限到達後も失敗原因（error）を失わないよう退避しておく件数の上限 */
+const MAX_OVERFLOW_ERRORS = 5
+
 export function createScanLogCollector(maxEntries: number = MAX_SCAN_LOG_ENTRIES): ScanLogCollector {
   const entries: ScanLogEntryInput[] = []
+  const overflowErrors: ScanLogEntryInput[] = []
   let overflowCount = 0
   let hasWarnings = false
   let sequence = 0
@@ -32,18 +36,24 @@ export function createScanLogCollector(maxEntries: number = MAX_SCAN_LOG_ENTRIES
 
     if (level !== 'info') hasWarnings = true
 
-    // 超過分の通知エントリ用に 1 枠残して切り詰める
-    if (entries.length >= maxEntries - 1) {
-      overflowCount++
-      return
-    }
     sequence++
-    entries.push({
+    const entry: ScanLogEntryInput = {
       sequence,
       level,
-      message: message.slice(0, 2000),
+      message,
       ...(context !== undefined ? { context } : {}),
-    })
+    }
+
+    if (entries.length < maxEntries) {
+      entries.push(entry)
+      return
+    }
+    // 上限到達後: error は失敗原因の記録として退避し、それ以外は件数のみ数える
+    if (level === 'error' && overflowErrors.length < MAX_OVERFLOW_ERRORS) {
+      overflowErrors.push(entry)
+      return
+    }
+    overflowCount++
   }
 
   return {
@@ -52,13 +62,20 @@ export function createScanLogCollector(maxEntries: number = MAX_SCAN_LOG_ENTRIES
     error: (message, context) => record('error', message, context),
     hasWarnings: () => hasWarnings,
     drain: () => {
-      if (overflowCount === 0) return [...entries]
+      if (overflowCount === 0 && overflowErrors.length === 0) return [...entries]
+
+      // 退避した error と超過通知エントリを上限内に収めるため、末尾の通常エントリを削る。
+      // 通知は記録の切り詰めを伝えるメタ情報であり、スキャン自体の警告ではないため info にする
+      const keepCount = Math.max(0, maxEntries - overflowErrors.length - 1)
+      const kept = entries.slice(0, keepCount)
+      const droppedCount = sequence - kept.length - overflowErrors.length
       return [
-        ...entries,
+        ...kept,
+        ...overflowErrors,
         {
           sequence: sequence + 1,
-          level: 'warn' as const,
-          message: `ほか ${overflowCount} 件のログは記録されませんでした`,
+          level: 'info' as const,
+          message: `ほか ${droppedCount} 件のログは記録されませんでした`,
         },
       ]
     },

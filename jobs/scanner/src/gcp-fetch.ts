@@ -3,6 +3,7 @@ import type { FoldersClient, ProjectsClient } from '@google-cloud/resource-manag
 import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { logScannerError } from './github-fetch'
+import type { ScanLogCollector } from './scan-log-collector'
 // DB 接続の副作用を避けるためサブパスから import する（fetch 層は DB に触れない）
 import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
 
@@ -66,6 +67,7 @@ export async function fetchSecretManagerSecrets(
 export async function fetchServiceAccounts(
   iamClient: iam_v1.Iam,
   projectId: string,
+  collector?: ScanLogCollector,
 ): Promise<Array<{ email: string; displayName: string | null; uniqueId: string | null }>> {
   try {
     const results: Array<{ email: string; displayName: string | null; uniqueId: string | null }> = []
@@ -100,7 +102,7 @@ export async function fetchServiceAccounts(
 
     return results
   } catch (err) {
-    logScannerError(`fetching service accounts for project ${projectId}`, err)
+    logScannerError(`fetching service accounts for project ${projectId}`, err, collector)
     return []
   }
 }
@@ -110,6 +112,7 @@ export async function fetchServiceAccountKeys(
   projectId: string,
   saEmail: string,
   saUniqueId: string | null,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveredServiceAccountKey[]> {
   try {
     const response = await iamClient.projects.serviceAccounts.keys.list({
@@ -143,7 +146,7 @@ export async function fetchServiceAccountKeys(
 
     return results
   } catch (err) {
-    logScannerError(`fetching SA keys for ${saEmail} in project ${projectId}`, err)
+    logScannerError(`fetching SA keys for ${saEmail} in project ${projectId}`, err, collector)
     return []
   }
 }
@@ -240,6 +243,7 @@ export async function fetchOrganizationProjects(
 export async function fetchAPIKeys(
   apiKeysClient: apikeys_v2.Apikeys,
   projectId: string,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveredAPIKey[]> {
   try {
     const results: DiscoveredAPIKey[] = []
@@ -282,7 +286,7 @@ export async function fetchAPIKeys(
 
     return results
   } catch (err) {
-    logScannerError(`fetching API keys for project ${projectId}`, err)
+    logScannerError(`fetching API keys for project ${projectId}`, err, collector)
     return []
   }
 }

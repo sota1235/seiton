@@ -1,5 +1,7 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, sql } from 'drizzle-orm'
+import { SCAN_LOG_MESSAGE_MAX_LENGTH } from '@seiton/shared'
+import type { ScanLogTrigger } from '@seiton/shared'
 import {
   db,
   integrations,
@@ -8,7 +10,6 @@ import {
   recoverStaleRunningScanLogs,
   cleanupOldScanLogs,
 } from '@seiton/db'
-import type { ScanLogTrigger } from '@seiton/db'
 import { createScanLogCollector } from './scan-log-collector'
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
@@ -84,7 +85,7 @@ export async function runScan(
     // 完走したが警告があった場合は partial として区別する
     const status = collector.hasWarnings() ? 'partial' : 'success'
 
-    // scan_logs 更新・entries 記録と integrations.lastScannedAt 更新をアトミックに
+    // scan_logs 更新と integrations.lastScannedAt 更新をアトミックに
     await db.transaction(async (tx) => {
       await tx
         .update(scanLogs)
@@ -98,16 +99,15 @@ export async function runScan(
         })
         .where(eq(scanLogs.id, logId))
 
-      await insertScanLogEntries(
-        { scanLogId: logId, organizationId, entries: collector.drain() },
-        tx,
-      )
-
       await tx
         .update(integrations)
         .set({ lastScannedAt: finishedAt, updatedAt: finishedAt })
         .where(eq(integrations.id, integrationId))
     })
+
+    // entries は明細の補足情報。記録に失敗しても、完了済みのスキャン結果を
+    // failed に巻き戻さないようトランザクションの外で best-effort に INSERT する
+    await insertScanLogEntriesBestEffort(logId, organizationId, collector.drain())
 
     console.log(
       `[scanner] Scan complete — found: ${result.found}, new: ${result.created}, updated: ${result.updated}, deleted: ${result.deleted}`,
@@ -120,11 +120,14 @@ export async function runScan(
       console.warn('[scanner] Failed to clean up old scan logs:', cleanupErr)
     }
   } catch (err) {
-    const errorMessage = err instanceof Error ? err.message : String(err)
+    const rawErrorMessage = err instanceof Error ? err.message : String(err)
+    // scan_logs.error_message / integrations.last_error は varchar(2000)。
+    // 長大なエラー（プロジェクト一覧を含む等）で失敗記録自体が落ちないよう切り詰める
+    const errorMessage = rawErrorMessage.slice(0, SCAN_LOG_MESSAGE_MAX_LENGTH)
     console.error(`[scanner] Scan failed:`, err)
-    collector.error(`スキャンが失敗しました: ${errorMessage}`)
+    collector.error(`スキャンが失敗しました: ${rawErrorMessage}`)
 
-    // scan_logs 更新・entries 記録と integrations.errorCount 更新をアトミックに
+    // scan_logs 更新と integrations.errorCount 更新をアトミックに
     await db.transaction(async (tx) => {
       await tx
         .update(scanLogs)
@@ -134,11 +137,6 @@ export async function runScan(
           finishedAt: new Date(),
         })
         .where(eq(scanLogs.id, logId))
-
-      await insertScanLogEntries(
-        { scanLogId: logId, organizationId, entries: collector.drain() },
-        tx,
-      )
 
       await tx
         .update(integrations)
@@ -150,7 +148,25 @@ export async function runScan(
         .where(eq(integrations.id, integrationId))
     })
 
+    await insertScanLogEntriesBestEffort(logId, organizationId, collector.drain())
+
     throw err
+  }
+}
+
+/**
+ * entries の INSERT はスキャン結果本体（scan_logs のステータス）より優先度が低いため、
+ * 失敗してもスキャンの成否に影響させない。
+ */
+async function insertScanLogEntriesBestEffort(
+  scanLogId: string,
+  organizationId: string,
+  entries: Parameters<typeof insertScanLogEntries>[0]['entries'],
+): Promise<void> {
+  try {
+    await insertScanLogEntries({ scanLogId, organizationId, entries })
+  } catch (err) {
+    console.warn('[scanner] Failed to record scan log entries:', err)
   }
 }
 

@@ -133,6 +133,7 @@ export type {
 export {
   listScanLogs,
   getScanLogDetail,
+  getLatestScanLogs,
   insertScanLogEntries,
   recoverStaleRunningScanLogs,
   cleanupOldScanLogs,
@@ -150,6 +151,7 @@ export type {
   ScanLogEntryRecord,
   ListScanLogsParams,
   ListScanLogsResult,
+  LatestScanLog,
 } from './services/scan-log-service'
 export {
   getServicePresets,

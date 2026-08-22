@@ -12,7 +12,8 @@ import type { AWSIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } fr
 import {
   SCAN_LOG_STATUS_LABELS,
   resolveScanLogDisplayStatus,
-} from '../[id]/scan-logs/components/scan-log-status-badge'
+} from '@/components/scan-log-status-badge'
+import { formatDateTime } from '@/lib/utils'
 import { AWSConfigDialog } from './aws-config-dialog'
 import { CredentialDialog } from './credential-dialog'
 import { RenameIntegrationDialog } from './rename-integration-dialog'
@@ -271,29 +272,53 @@ function LastScanStatus({
   latestScanLog: LatestScanLogInfo | null
   canViewScanLogs: boolean
 }) {
-  if (latestScanLog) {
-    const display = resolveScanLogDisplayStatus(latestScanLog.status, latestScanLog.startedAt)
-    const text = `最終スキャン: ${new Date(latestScanLog.startedAt).toLocaleString('ja-JP')}（${SCAN_LOG_STATUS_LABELS[display]}）`
+  // lastScannedAt は「データが最後に更新された（完走した）スキャン」の日時
+  const lastScannedText = integration.lastScannedAt
+    ? `最終スキャン: ${formatDateTime(integration.lastScannedAt)}`
+    : '未スキャン'
 
-    // 失敗・一部失敗のときは admin をスキャン履歴（原因の確認先）へ誘導する
-    if (canViewScanLogs && (display === 'failed' || display === 'partial')) {
+  if (!latestScanLog) {
+    return (
+      <p className="text-xs text-muted-foreground" suppressHydrationWarning>
+        {lastScannedText}
+      </p>
+    )
+  }
+
+  const display = resolveScanLogDisplayStatus(latestScanLog.status, latestScanLog.startedAt)
+  const scanLogsHref = `/integrations/${integration.id}/scan-logs`
+
+  // 最新の実行が完走している場合、lastScannedAt はその実行を指すため 1 行にまとめる。
+  // 一部失敗のときは admin をスキャン履歴（原因の確認先）へ誘導する
+  if (display === 'success' || display === 'partial') {
+    const text = `最終スキャン: ${formatDateTime(latestScanLog.startedAt)}（${SCAN_LOG_STATUS_LABELS[display]}）`
+    if (canViewScanLogs && display === 'partial') {
       return (
-        <NextLink
-          href={`/integrations/${integration.id}/scan-logs`}
-          className={`text-xs hover:underline ${display === 'failed' ? 'text-red-600' : 'text-amber-600'}`}
-        >
+        <NextLink href={scanLogsHref} className="text-xs text-amber-600 hover:underline" suppressHydrationWarning>
           {text}
         </NextLink>
       )
     }
-    return <p className="text-xs text-muted-foreground">{text}</p>
+    return (
+      <p className="text-xs text-muted-foreground" suppressHydrationWarning>
+        {text}
+      </p>
+    )
   }
 
+  // 失敗・実行中・中断: データの鮮度（最終スキャン）を残したまま最新の実行の状態を併記する
+  const attemptText = `最新の実行: ${formatDateTime(latestScanLog.startedAt)}（${SCAN_LOG_STATUS_LABELS[display]}）`
   return (
-    <p className="text-xs text-muted-foreground">
-      {integration.lastScannedAt
-        ? `最終スキャン: ${new Date(integration.lastScannedAt).toLocaleString('ja-JP')}`
-        : '未スキャン'}
+    <p className="text-xs text-muted-foreground" suppressHydrationWarning>
+      {lastScannedText}
+      {' ・ '}
+      {canViewScanLogs && display === 'failed' ? (
+        <NextLink href={scanLogsHref} className="text-red-600 hover:underline">
+          {attemptText}
+        </NextLink>
+      ) : (
+        <span className={display === 'failed' ? 'text-red-600' : ''}>{attemptText}</span>
+      )}
     </p>
   )
 }

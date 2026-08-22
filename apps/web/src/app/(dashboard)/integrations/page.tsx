@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { and, eq, inArray, isNotNull } from 'drizzle-orm'
-import { db, integrations, identityCredentials, listScanLogs } from '@seiton/db'
+import { db, integrations, identityCredentials, getLatestScanLogs } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
@@ -90,6 +90,12 @@ export default async function IntegrationsPage() {
     managedCredentials.map((c) => [c.managedIntegrationId, c.id]),
   )
 
+  // カードに最新スキャンのステータスを表示するため、全インテグレーション分を 1 クエリで取得する
+  const latestScanLogByIntegration = await getLatestScanLogs(
+    organizationId,
+    items.map((i) => i.id),
+  )
+
   // 各 integration の credential 存在チェック & 表示情報取得
   const integrationData = await Promise.all(
     items.map(async (item) => {
@@ -107,13 +113,7 @@ export default async function IntegrationsPage() {
         awsInfo = extractAWSInfoFromConfig(config)
       }
 
-      // カードに最新スキャンのステータスを表示するため、直近 1 件だけ取得する
-      const { items: latestLogs } = await listScanLogs({
-        organizationId,
-        integrationId: item.id,
-        limit: 1,
-      })
-      const latestLog = latestLogs[0]
+      const latestLog = latestScanLogByIntegration.get(item.id)
       const latestScanLog = latestLog
         ? { status: latestLog.status, startedAt: latestLog.startedAt.toISOString() }
         : null

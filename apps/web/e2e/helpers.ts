@@ -197,63 +197,66 @@ export async function seedIntegrationWithScanLogs(displayName: string): Promise<
   const now = Date.now()
 
   await withDirectDb(async (db) => {
-    await db.insert(integrations).values({
-      id: integrationId,
-      organizationId: E2E_ORG.id,
-      type: 'github',
-      status: 'active',
-      displayName,
-      config: {},
-      lastScannedAt: new Date(now - 60 * 60 * 1000),
+    // 複数テーブルへの書き込みのため、途中で失敗しても中途半端な行が残らないようにする
+    await db.transaction(async (tx) => {
+      await tx.insert(integrations).values({
+        id: integrationId,
+        organizationId: E2E_ORG.id,
+        type: 'github',
+        status: 'active',
+        displayName,
+        config: {},
+        lastScannedAt: new Date(now - 60 * 60 * 1000),
+      })
+
+      await tx.insert(scanLogs).values([
+        {
+          id: successLogId,
+          organizationId: E2E_ORG.id,
+          integrationId,
+          status: 'success',
+          trigger: 'scheduled',
+          locationsFound: 5,
+          locationsNew: 2,
+          locationsUpdated: 3,
+          locationsDeleted: 0,
+          startedAt: new Date(now - 60 * 60 * 1000),
+          finishedAt: new Date(now - 60 * 60 * 1000 + 65 * 1000),
+        },
+        {
+          id: failedLogId,
+          organizationId: E2E_ORG.id,
+          integrationId,
+          status: 'failed',
+          trigger: 'manual',
+          triggeredBy: E2E_ADMIN_USER.id,
+          errorMessage: failedErrorMessage,
+          startedAt: new Date(now - 60 * 1000),
+          finishedAt: new Date(now - 30 * 1000),
+        },
+      ])
+
+      await tx.insert(scanLogEntries).values([
+        {
+          id: uniqueName('e2e-entry-1'),
+          organizationId: E2E_ORG.id,
+          scanLogId: failedLogId,
+          sequence: 1,
+          level: 'info',
+          message: 'GitHub インテグレーションのスキャンを開始しました',
+          context: null,
+        },
+        {
+          id: uniqueName('e2e-entry-2'),
+          organizationId: E2E_ORG.id,
+          scanLogId: failedLogId,
+          sequence: 2,
+          level: 'error',
+          message: `スキャンが失敗しました: ${failedErrorMessage}`,
+          context: null,
+        },
+      ])
     })
-
-    await db.insert(scanLogs).values([
-      {
-        id: successLogId,
-        organizationId: E2E_ORG.id,
-        integrationId,
-        status: 'success',
-        trigger: 'scheduled',
-        locationsFound: 5,
-        locationsNew: 2,
-        locationsUpdated: 3,
-        locationsDeleted: 0,
-        startedAt: new Date(now - 60 * 60 * 1000),
-        finishedAt: new Date(now - 60 * 60 * 1000 + 65 * 1000),
-      },
-      {
-        id: failedLogId,
-        organizationId: E2E_ORG.id,
-        integrationId,
-        status: 'failed',
-        trigger: 'manual',
-        triggeredBy: E2E_ADMIN_USER.id,
-        errorMessage: failedErrorMessage,
-        startedAt: new Date(now - 60 * 1000),
-        finishedAt: new Date(now - 30 * 1000),
-      },
-    ])
-
-    await db.insert(scanLogEntries).values([
-      {
-        id: uniqueName('e2e-entry-1'),
-        organizationId: E2E_ORG.id,
-        scanLogId: failedLogId,
-        sequence: 1,
-        level: 'info',
-        message: 'GitHub インテグレーションのスキャンを開始しました',
-        context: null,
-      },
-      {
-        id: uniqueName('e2e-entry-2'),
-        organizationId: E2E_ORG.id,
-        scanLogId: failedLogId,
-        sequence: 2,
-        level: 'error',
-        message: `スキャンが失敗しました: ${failedErrorMessage}`,
-        context: null,
-      },
-    ])
   })
 
   return { integrationId, failedLogId, failedErrorMessage }

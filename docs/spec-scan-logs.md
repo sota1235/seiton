@@ -113,8 +113,10 @@ CREATE INDEX idx_scan_log_entries_log ON scan_log_entries (scan_log_id, sequence
   - `warn`: 続行した部分失敗（例: 「プロジェクト X の Secret Manager 取得に失敗（PERMISSION_DENIED）。
     このプロジェクトは削除判定から除外」「Location タイプ Y を解決できずスキップ」）
   - `error`: スキャンを失敗させた原因
-- **上限**: 1 スキャンあたり最大 200 件。超過した場合は最後に
-  `warn`「ほか N 件のログは記録されませんでした」を 1 件だけ追加して切り詰める
+- **上限**: 1 スキャンあたり最大 200 件。超過した場合は末尾を切り詰め、最後に
+  `info`「ほか N 件のログは記録されませんでした」を 1 件だけ追加する
+  （通知は記録の切り詰めを伝えるメタ情報でありスキャン自体の警告ではないため warn にしない）。
+  上限到達後に発生した `error`（失敗原因）は切り詰めの対象にせず退避して必ず記録する
 - `message` には秘密情報（キー本体等）を含めないこと。既存の console 出力と同じ制約
 
 ### 3.3 保持期間
@@ -145,12 +147,18 @@ interface ScanLogCollector {
 ```
 
 - 既存の `console.warn` / `console.error` 呼び出し箇所（`gcp.ts` のプロジェクト単位失敗、
-  `github.ts` / `gcp.ts` の Location タイプ解決失敗・サービス未アクティベートのスキップ、
-  `github-fetch.ts` の権限エラー等）で collector にも積む。**console 出力は従来どおり残す**
-  （Cloud Run 側の運用ログとしての役割は変わらない）
+  `github.ts` / `gcp.ts` / `aws.ts` の Location タイプ解決失敗・サービス未アクティベートのスキップ）で
+  collector にも積む。**console 出力は従来どおり残す**（Cloud Run 側の運用ログとしての役割は変わらない）
+- fetch 層（`github-fetch.ts` / `gcp-fetch.ts`）で握りつぶして続行する取得失敗
+  （リポジトリ一覧・per-repo の Secrets / Deploy Key・SA / SA キー / API キー等）は、
+  `logScannerError(context, err, collector?)` 経由で warn として記録する。
+  これらは「取得できなかっただけ」を「消えた」と誤認させないための最重要の警告
 - collector はメモリ上に蓄積し、スキャン終了時（成功・失敗の両方）に
-  `scan_log_entries` へ一括 INSERT する。entries の INSERT は `scan_logs` の完了 UPDATE と
-  同一トランザクションに含める
+  `scan_log_entries` へ一括 INSERT する。entries は明細の補足情報のため、INSERT は
+  `scan_logs` の完了 UPDATE（トランザクション）の**外で best-effort に行う**。
+  entries の記録失敗で完走したスキャンが `failed` に巻き戻ることを避ける
+- `scan_logs.error_message` / `integrations.last_error` へ書くエラーメッセージは
+  カラム上限（`SCAN_LOG_MESSAGE_MAX_LENGTH` = 2000）で切り詰めてから書き込む
 
 ### 4.2 ステータス決定
 
@@ -207,7 +215,9 @@ interface ScanLogCollector {
 - インテグレーションカードのボタン群に「**スキャン履歴**」を追加する。
   `can('integration', 'view_scan_logs')` が真（= admin）の場合のみ表示する
 - カードの「最終スキャン: ...」表示を最新スキャンのステータス付きに拡張する
-  （例: `最終スキャン: 2026-08-22 10:00（一部失敗）`）。この表示自体は従来どおり全員に見せる。
+  （例: `最終スキャン: 2026-08-22 10:00（一部失敗）`）。最新の実行が完走していない
+  （失敗・実行中・中断）場合は、データの鮮度を示す「最終スキャン」（最後に完走した日時）を
+  残したまま `最新の実行: ...（失敗）` を併記する。この表示自体は従来どおり全員に見せる。
   admin には failed / partial のときスキャン履歴ページへのリンクとして機能させ、
   既存の `lastError` インライン表示は履歴ページへ誘導する形に置き換える
   （member には従来どおり `lastError` のインライン表示を残す）

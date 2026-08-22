@@ -20,7 +20,7 @@ import { createGCPClients } from './gcp-clients'
 
 export { createGCPClients } from './gcp-clients'
 import { logScannerError } from './github-fetch'
-import { createScanLogCollector, type ScanLogCollector } from './scan-log-collector'
+import type { ScanLogCollector } from './scan-log-collector'
 
 // Firebase / Google Service が自動作成する API Key の displayName 一覧
 // TODO: 将来的にはスキャン設定で除外のオン/オフを切り替えられるようにする
@@ -43,9 +43,10 @@ type DiscoveryResult = {
   secrets: DiscoveredGCPSecret[]
   serviceAccountKeys: DiscoveredServiceAccountKey[]
   apiKeys: DiscoveredAPIKey[]
-  /** Secret Manager の取得に失敗したプロジェクト。soft-delete の対象から除外する */
-  secretFetchFailedProjectIds: string[]
-  /** 失敗したプロジェクトと原因。scan_log_entries の警告に含める */
+  /**
+   * Secret Manager の取得に失敗したプロジェクトと原因。
+   * 該当プロジェクトは soft-delete の対象から除外し、原因は scan_log_entries の警告に含める
+   */
   secretFetchFailures: { projectId: string; message: string }[]
 }
 
@@ -62,33 +63,33 @@ export async function discoverGCPResources(
   iam: iam_v1.Iam,
   apiKeysClient: apikeys_v2.Apikeys,
   projectIds: string[],
+  collector?: ScanLogCollector,
 ): Promise<DiscoveryResult> {
   const projectResults = await Promise.all(
     projectIds.map(async (projectId) => {
       // シークレットの取得失敗は「そのプロジェクトの状態が見えない」であって
       // 「シークレットが 0 件」ではない。soft-delete の誤削除を防ぐため区別して返す
-      const fetchSecrets = async (): Promise<{ secrets: DiscoveredGCPSecret[]; failed: boolean; errorMessage: string | null }> => {
+      const fetchSecrets = async (): Promise<{ secrets: DiscoveredGCPSecret[]; errorMessage: string | null }> => {
         try {
-          return { secrets: await fetchSecretManagerSecrets(secretManager, projectId), failed: false, errorMessage: null }
+          return { secrets: await fetchSecretManagerSecrets(secretManager, projectId), errorMessage: null }
         } catch (err) {
           logScannerError(`fetching Secret Manager secrets for project ${projectId}`, err)
-          return { secrets: [], failed: true, errorMessage: err instanceof Error ? err.message : String(err) }
+          return { secrets: [], errorMessage: err instanceof Error ? err.message : String(err) }
         }
       }
 
       const [secretsResult, serviceAccountList, apiKeys] = await Promise.all([
         fetchSecrets(),
-        fetchServiceAccounts(iam, projectId),
-        fetchAPIKeys(apiKeysClient, projectId),
+        fetchServiceAccounts(iam, projectId, collector),
+        fetchAPIKeys(apiKeysClient, projectId, collector),
       ])
 
       const keyResults = await Promise.all(
-        serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email, sa.uniqueId)),
+        serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email, sa.uniqueId, collector)),
       )
 
       return {
         secrets: secretsResult.secrets,
-        secretFetchFailed: secretsResult.failed,
         secretFetchErrorMessage: secretsResult.errorMessage,
         serviceAccountKeys: keyResults.flat(),
         apiKeys,
@@ -101,9 +102,8 @@ export async function discoverGCPResources(
     secrets: projectResults.flatMap((r) => r.secrets),
     serviceAccountKeys: projectResults.flatMap((r) => r.serviceAccountKeys),
     apiKeys: projectResults.flatMap((r) => r.apiKeys),
-    secretFetchFailedProjectIds: projectResults.filter((r) => r.secretFetchFailed).map((r) => r.projectId),
     secretFetchFailures: projectResults
-      .filter((r) => r.secretFetchFailed)
+      .filter((r) => r.secretFetchErrorMessage !== null)
       .map((r) => ({ projectId: r.projectId, message: r.secretFetchErrorMessage ?? 'unknown error' })),
   }
 }
@@ -116,7 +116,7 @@ function extractSetterEmail(labels: Record<string, string> | null | undefined): 
 export async function scanGCPIntegration(
   integrationId: string,
   organizationId: string,
-  collector: ScanLogCollector = createScanLogCollector(),
+  collector: ScanLogCollector,
 ): Promise<ScanResult> {
   const integration = await db.query.integrations.findFirst({
     where: and(
@@ -171,7 +171,17 @@ export async function scanGCPIntegration(
   }
 
   collector.info(`Google Cloud インテグレーション「${integration.displayName}」をスキャンします（プロジェクト: ${projectIds.join(', ')}）`)
-  const { secrets: discovered, serviceAccountKeys, apiKeys: allAPIKeys, secretFetchFailedProjectIds, secretFetchFailures } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds)
+  const { secrets: discovered, serviceAccountKeys, apiKeys: allAPIKeys, secretFetchFailures } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds, collector)
+  const secretFetchFailedProjectIds = secretFetchFailures.map((failure) => failure.projectId)
+
+  // 失敗理由は「全プロジェクト失敗でスキャン全体を失敗させる」場合にも詳細を残したいため、
+  // throw より先に entries へ記録する
+  for (const failure of secretFetchFailures) {
+    collector.warn(
+      `プロジェクト ${failure.projectId} の Secret Manager 取得に失敗しました（このプロジェクトの既存 Location は削除判定から除外）: ${failure.message}`,
+      { projectId: failure.projectId },
+    )
+  }
 
   // 全プロジェクトでシークレット取得に失敗した場合は、個別プロジェクトの API 無効等では
   // なく認証・権限そのものの問題（キー失効・SA 無効化等）の可能性が高い。
@@ -179,12 +189,6 @@ export async function scanGCPIntegration(
   if (projectIds.length > 0 && secretFetchFailedProjectIds.length === projectIds.length) {
     throw new Error(
       `Secret Manager の取得が対象の全プロジェクト（${projectIds.join(', ')}）で失敗しました。認証情報・権限を確認してください`,
-    )
-  }
-  for (const failure of secretFetchFailures) {
-    collector.warn(
-      `プロジェクト ${failure.projectId} の Secret Manager 取得に失敗しました（このプロジェクトの既存 Location は削除判定から除外）: ${failure.message}`,
-      { projectId: failure.projectId },
     )
   }
   const firebaseKeyCount = allAPIKeys.filter(isFirebaseAutoCreatedAPIKey).length

@@ -1,7 +1,9 @@
 'use client'
 
 import { Fragment, useState } from 'react'
-import { ScanLogStatusBadge, resolveScanLogDisplayStatus } from './scan-log-status-badge'
+import { ScanLogStatusBadge, resolveScanLogDisplayStatus } from '@/components/scan-log-status-badge'
+import { formatDateTime } from '@/lib/utils'
+import { formatDuration, formatTrigger } from './scan-log-format'
 
 export type ScanLogListItem = {
   id: string
@@ -24,26 +26,15 @@ export type ScanLogEntryItem = {
   context: Record<string, unknown> | null
 }
 
-function formatDateTime(value: string): string {
-  return new Date(value).toLocaleString('ja-JP')
-}
-
-function formatDuration(startedAt: string, finishedAt: string | null): string {
-  if (!finishedAt) return '-'
-  const ms = new Date(finishedAt).getTime() - new Date(startedAt).getTime()
-  if (ms < 0) return '-'
-  const totalSeconds = Math.round(ms / 1000)
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return minutes > 0 ? `${minutes}分${seconds}秒` : `${seconds}秒`
-}
-
-function formatTrigger(item: ScanLogListItem): string {
-  if (item.trigger === 'manual') {
-    return item.triggeredByName ? `手動（${item.triggeredByName}）` : '手動'
+/** 失敗時は null を返す簡易 fetch。ローディング・エラー文言は呼び出し側で管理する */
+async function fetchJson<T>(url: string): Promise<T | null> {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return null
+    return await res.json() as T
+  } catch {
+    return null
   }
-  if (item.trigger === 'scheduled') return 'スケジュール'
-  return '-'
 }
 
 const ENTRY_LEVEL_STYLES: Record<string, string> = {
@@ -70,22 +61,16 @@ export function ScanLogList({
     if (!nextCursor) return
     setIsLoadingMore(true)
     setLoadError(null)
-    try {
-      const res = await fetch(
-        `/api/integrations/${integrationId}/scan-logs?cursor=${encodeURIComponent(nextCursor)}`,
-      )
-      if (!res.ok) {
-        setLoadError('履歴の読み込みに失敗しました')
-        return
-      }
-      const data = await res.json() as { items: ScanLogListItem[]; nextCursor: string | null }
+    const data = await fetchJson<{ items: ScanLogListItem[]; nextCursor: string | null }>(
+      `/api/integrations/${integrationId}/scan-logs?cursor=${encodeURIComponent(nextCursor)}`,
+    )
+    if (data) {
       setItems((prev) => [...prev, ...data.items])
       setNextCursor(data.nextCursor)
-    } catch {
+    } else {
       setLoadError('履歴の読み込みに失敗しました')
-    } finally {
-      setIsLoadingMore(false)
     }
+    setIsLoadingMore(false)
   }
 
   if (items.length === 0) {
@@ -149,19 +134,15 @@ function ScanLogRow({
 
     setIsLoading(true)
     setDetailError(null)
-    try {
-      const res = await fetch(`/api/integrations/${integrationId}/scan-logs/${item.id}`)
-      if (!res.ok) {
-        setDetailError('詳細の読み込みに失敗しました')
-        return
-      }
-      const data = await res.json() as { entries: ScanLogEntryItem[] }
+    const data = await fetchJson<{ entries: ScanLogEntryItem[] }>(
+      `/api/integrations/${integrationId}/scan-logs/${item.id}`,
+    )
+    if (data) {
       setEntries(data.entries)
-    } catch {
+    } else {
       setDetailError('詳細の読み込みに失敗しました')
-    } finally {
-      setIsLoading(false)
     }
+    setIsLoading(false)
   }
 
   const displayStatus = resolveScanLogDisplayStatus(item.status, item.startedAt)
@@ -169,7 +150,10 @@ function ScanLogRow({
   return (
     <Fragment>
       <tr className="border-b last:border-b-0" data-testid="scan-log-row">
-        <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(item.startedAt)}</td>
+        {/* 日時表示はブラウザのタイムゾーンに依存するため SSR とのずれを許容する */}
+        <td className="px-4 py-2 whitespace-nowrap" suppressHydrationWarning>
+          {formatDateTime(item.startedAt)}
+        </td>
         <td className="px-4 py-2">
           <ScanLogStatusBadge status={item.status} startedAt={item.startedAt} />
         </td>

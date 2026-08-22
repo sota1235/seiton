@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { ScanLogStatusBadge } from './scan-log-status-badge'
+import { ScanLogStatusBadge } from '@/components/scan-log-status-badge'
 
 const meta = {
-  title: 'Dashboard/Integrations/ScanLogs/ScanLogStatusBadge',
+  title: 'Components/ScanLogStatusBadge',
   component: ScanLogStatusBadge,
   tags: ['autodocs'],
 } satisfies Meta<typeof ScanLogStatusBadge>

@@ -23,7 +23,7 @@ import {
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
 import { buildLocationConfigUrl } from './location-config-url'
-import { createScanLogCollector, type ScanLogCollector } from './scan-log-collector'
+import type { ScanLogCollector } from './scan-log-collector'
 
 /**
  * IAM の ListAccessKeys を同時に投げる上限。
@@ -137,7 +137,7 @@ function extractSetterEmail(tags: Record<string, string>): string | null {
 export async function scanAWSIntegration(
   integrationId: string,
   organizationId: string,
-  collector: ScanLogCollector = createScanLogCollector(),
+  collector: ScanLogCollector,
 ): Promise<ScanResult> {
   const integration = await db.query.integrations.findFirst({
     where: and(
@@ -292,7 +292,7 @@ export async function scanAWSIntegration(
         }
       }
     } else {
-      console.warn('[scanner] AWS service not activated for this organization, skipping IAM access key credential creation')
+      collector.warn('AWS サービスが有効化されていないため、IAM アクセスキーの Credential 作成をスキップします')
     }
 
     // soft-delete: 今回検出されなかった location を削除

@@ -17,7 +17,7 @@ import {
   logScannerError,
 } from './github-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
-import { createScanLogCollector, type ScanLogCollector } from './scan-log-collector'
+import type { ScanLogCollector } from './scan-log-collector'
 
 const ThrottledOctokit = Octokit.plugin(throttling)
 
@@ -80,10 +80,11 @@ export async function discoverSecrets(
   app: App,
   installationId: number,
   orgName: string,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveryResult> {
   const octokit = await app.getInstallationOctokit(installationId)
 
-  const orgSecrets = await fetchOrgSecrets(octokit, orgName)
+  const orgSecrets = await fetchOrgSecrets(octokit, orgName, collector)
 
   const repos: RepoInfo[] = []
   try {
@@ -103,14 +104,16 @@ export async function discoverSecrets(
       page++
     }
   } catch (err) {
-    logScannerError('fetching installation repositories', err)
+    // リポジトリ一覧が取れないと repo 配下の Location が「消えた」ように見えてしまうため、
+    // 必ず warn として scan_log_entries に残す（status は partial になる）
+    logScannerError('fetching installation repositories', err, collector)
   }
 
   const perRepoResults = await Promise.all(
     repos.flatMap((repo) => [
-      fetchRepoSecrets(octokit, orgName, repo),
-      fetchEnvSecrets(octokit, orgName, repo),
-      fetchDeployKeys(octokit, orgName, repo),
+      fetchRepoSecrets(octokit, orgName, repo, collector),
+      fetchEnvSecrets(octokit, orgName, repo, collector),
+      fetchDeployKeys(octokit, orgName, repo, collector),
     ]),
   )
 
@@ -135,7 +138,7 @@ export async function discoverSecrets(
 export async function scanGitHubIntegration(
   integrationId: string,
   organizationId: string,
-  collector: ScanLogCollector = createScanLogCollector(),
+  collector: ScanLogCollector,
 ): Promise<ScanResult> {
   const integration = await db.query.integrations.findFirst({
     where: and(
@@ -168,7 +171,7 @@ export async function scanGitHubIntegration(
   })
 
   collector.info(`GitHub インテグレーション「${integration.displayName}」をスキャンします（org: ${orgName}）`)
-  const { secrets: discovered, deployKeys } = await discoverSecrets(app, config.installationId, orgName)
+  const { secrets: discovered, deployKeys } = await discoverSecrets(app, config.installationId, orgName, collector)
   collector.info(`Secret ${discovered.length} 件・Deploy Key ${deployKeys.length} 件を検出しました`)
 
   // 検出された locationType（プリセットの key）を組織の serviceId / typeId に解決する

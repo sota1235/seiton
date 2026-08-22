@@ -1,6 +1,7 @@
 import type { App } from '@octokit/app'
 // DB 接続の副作用を避けるためサブパスから import する（fetch 層は DB に触れない）
 import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
+import type { ScanLogCollector } from './scan-log-collector'
 
 // gRPC ステータスコード (Google Cloud SDK が使用)
 const GRPC_PERMISSION_DENIED = 7
@@ -52,14 +53,26 @@ export function classifyScannerError(err: unknown): { status: number | null; mes
   return { status: null, message, isPermissionError: false }
 }
 
-export function logScannerError(context: string, err: unknown): void {
+export function logScannerError(context: string, err: unknown, collector?: ScanLogCollector): void {
   const { status, message, isPermissionError } = classifyScannerError(err)
+  const line = isPermissionError
+    ? `Permission error (code ${status}) ${context}: ${message}`
+    : status !== null
+      ? `Error (code ${status}) ${context}: ${message}`
+      : `Unexpected error ${context}: ${message}`
+
+  // collector があれば scan_log_entries に記録する（console 出力も collector が担う）。
+  // ここに来る失敗はいずれもスキャンを続行する部分失敗のため warn として記録し、
+  // スキャン全体のステータスを partial にする
+  if (collector) {
+    collector.warn(line, { context, ...(status !== null ? { status } : {}) })
+    return
+  }
+
   if (isPermissionError) {
-    console.warn(`[scanner] Permission error (code ${status}) ${context}: ${message}`)
-  } else if (status !== null) {
-    console.error(`[scanner] Error (code ${status}) ${context}: ${message}`)
+    console.warn(`[scanner] ${line}`)
   } else {
-    console.error(`[scanner] Unexpected error ${context}: ${message}`)
+    console.error(`[scanner] ${line}`)
   }
 }
 
@@ -86,6 +99,7 @@ export type InstallationOctokit = Awaited<ReturnType<App['getInstallationOctokit
 export async function fetchOrgSecrets(
   octokit: InstallationOctokit,
   orgName: string,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveredSecret[]> {
   try {
     const results: DiscoveredSecret[] = []
@@ -118,7 +132,7 @@ export async function fetchOrgSecrets(
 
     return results
   } catch (err) {
-    logScannerError(`fetching org secrets for ${orgName}`, err)
+    logScannerError(`fetching org secrets for ${orgName}`, err, collector)
     return []
   }
 }
@@ -127,6 +141,7 @@ export async function fetchRepoSecrets(
   octokit: InstallationOctokit,
   orgName: string,
   repo: RepoInfo,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveredSecret[]> {
   try {
     const results: DiscoveredSecret[] = []
@@ -159,7 +174,7 @@ export async function fetchRepoSecrets(
 
     return results
   } catch (err) {
-    logScannerError(`fetching repo secrets for ${orgName}/${repo.name}`, err)
+    logScannerError(`fetching repo secrets for ${orgName}/${repo.name}`, err, collector)
     return []
   }
 }
@@ -168,6 +183,7 @@ export async function fetchEnvSecrets(
   octokit: InstallationOctokit,
   orgName: string,
   repo: RepoInfo,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveredSecret[]> {
   const environments: { name: string }[] = []
   try {
@@ -187,7 +203,7 @@ export async function fetchEnvSecrets(
       page++
     }
   } catch (err) {
-    logScannerError(`fetching environments for ${orgName}/${repo.name}`, err)
+    logScannerError(`fetching environments for ${orgName}/${repo.name}`, err, collector)
     return []
   }
 
@@ -222,7 +238,7 @@ export async function fetchEnvSecrets(
         page++
       }
     } catch (err) {
-      logScannerError(`fetching env secrets for ${orgName}/${repo.name}/${env.name}`, err)
+      logScannerError(`fetching env secrets for ${orgName}/${repo.name}/${env.name}`, err, collector)
     }
   }
   return secrets
@@ -232,6 +248,7 @@ export async function fetchDeployKeys(
   octokit: InstallationOctokit,
   orgName: string,
   repo: RepoInfo,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveredDeployKey[]> {
   try {
     const results: DiscoveredDeployKey[] = []
@@ -263,7 +280,7 @@ export async function fetchDeployKeys(
 
     return results
   } catch (err) {
-    logScannerError(`fetching deploy keys for ${orgName}/${repo.name}`, err)
+    logScannerError(`fetching deploy keys for ${orgName}/${repo.name}`, err, collector)
     return []
   }
 }

@@ -26,6 +26,7 @@ vi.mock('../index', () => {
   return {
     db: {
       select: vi.fn(() => makeSelectChain()),
+      selectDistinctOn: vi.fn(() => makeSelectChain()),
       insert: mocks.insertMock,
       update: vi.fn(() => ({
         set: vi.fn(() => ({
@@ -42,6 +43,7 @@ vi.mock('../index', () => {
 import {
   listScanLogs,
   getScanLogDetail,
+  getLatestScanLogs,
   insertScanLogEntries,
   recoverStaleRunningScanLogs,
   cleanupOldScanLogs,
@@ -155,6 +157,33 @@ describe('getScanLogDetail', () => {
     })
 
     expect(result).toBeNull()
+  })
+})
+
+describe('getLatestScanLogs', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.selectResults = []
+  })
+
+  it('インテグレーション ID をキーにした Map で返す', async () => {
+    mocks.selectResults.push([
+      { integrationId: 'int-1', status: 'failed', startedAt: new Date('2026-08-22T02:00:00Z') },
+      { integrationId: 'int-2', status: 'success', startedAt: new Date('2026-08-22T01:00:00Z') },
+    ])
+
+    const result = await getLatestScanLogs('org-1', ['int-1', 'int-2', 'int-3'])
+
+    expect(result.get('int-1')?.status).toBe('failed')
+    expect(result.get('int-2')?.status).toBe('success')
+    expect(result.has('int-3')).toBe(false)
+  })
+
+  it('対象が空の場合はクエリを実行せず空 Map を返す', async () => {
+    const result = await getLatestScanLogs('org-1', [])
+
+    expect(result.size).toBe(0)
+    expect(mocks.selectResults).toHaveLength(0)
   })
 })
 
