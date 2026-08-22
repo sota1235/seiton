@@ -26,3 +26,18 @@ export function formatDate(dateStr: string): string {
     day: '2-digit',
   })
 }
+
+/**
+ * 日時（分まで）の表示。SSR されるコンポーネントで使う場合、サーバーとブラウザの
+ * タイムゾーン差で出力が変わりうるため、呼び出し側の要素に suppressHydrationWarning
+ * を付けること（ハイドレーション後にブラウザのタイムゾーンで表示される）。
+ */
+export function formatDateTime(dateStr: string | Date): string {
+  return new Date(dateStr).toLocaleString('ja-JP', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}

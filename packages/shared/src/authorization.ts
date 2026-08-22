@@ -7,6 +7,7 @@ export type Action =
   | 'update'
   | 'delete'
   | 'trigger_scan'
+  | 'view_scan_logs'
   | 'manage_members'
   | 'manage_links'
   | 'manage_admins'
@@ -21,6 +22,8 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'integration:update',
     'integration:delete',
     'integration:trigger_scan',
+    // スキャン履歴の閲覧は admin のみ（docs/spec-scan-logs.md）
+    'integration:view_scan_logs',
     'team:create',
     'team:update',
     'team:delete',

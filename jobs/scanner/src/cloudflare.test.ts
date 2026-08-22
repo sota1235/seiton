@@ -1,3 +1,4 @@
+import { createScanLogCollector } from './scan-log-collector'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => {
@@ -219,7 +220,7 @@ describe('scanCloudflareIntegration', () => {
   it('インテグレーションが存在しない場合はエラーを投げる', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValue(undefined)
 
-    await expect(scanCloudflareIntegration('int-x', 'org-1')).rejects.toThrow('not found')
+    await expect(scanCloudflareIntegration('int-x', 'org-1', createScanLogCollector())).rejects.toThrow('not found')
   })
 
   it('cloudflare 以外のインテグレーションはエラーを投げる', async () => {
@@ -229,7 +230,7 @@ describe('scanCloudflareIntegration', () => {
       type: 'github',
     })
 
-    await expect(scanCloudflareIntegration('int-1', 'org-1')).rejects.toThrow(
+    await expect(scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       'not a Cloudflare integration',
     )
   })
@@ -237,13 +238,13 @@ describe('scanCloudflareIntegration', () => {
   it('認証情報が未設定の場合はエラーを投げる', async () => {
     mocks.readCloudflareCredentialMock.mockResolvedValue(null)
 
-    await expect(scanCloudflareIntegration('int-1', 'org-1')).rejects.toThrow(
+    await expect(scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       'credential is not configured',
     )
   })
 
   it('Cloudflare プリセットサービスを自動有効化する', async () => {
-    await scanCloudflareIntegration('int-1', 'org-1')
+    await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(mocks.autoActivateForIntegrationMock).toHaveBeenCalledWith('org-1', 'cloudflare', {
       actorType: 'system',
@@ -252,7 +253,7 @@ describe('scanCloudflareIntegration', () => {
   })
 
   it('新規の Workers シークレットを identifier / path / configUrl 付きで INSERT する', async () => {
-    const result = await scanCloudflareIntegration('int-1', 'org-1')
+    const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -272,7 +273,7 @@ describe('scanCloudflareIntegration', () => {
   it('既存の Workers シークレットは lastSeenAt を更新し deletedAt を解除する', async () => {
     mocks.txFindFirstMock.mockResolvedValue({ id: 'loc-1' })
 
-    const result = await scanCloudflareIntegration('int-1', 'org-1')
+    const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(result.updated).toBe(1)
     expect(mocks.txSetMock).toHaveBeenCalledWith(
@@ -281,7 +282,7 @@ describe('scanCloudflareIntegration', () => {
   })
 
   it('アカウント API トークンを Credential として作成する', async () => {
-    const result = await scanCloudflareIntegration('int-1', 'org-1')
+    const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(mocks.resolveServiceKeyTypeMock).toHaveBeenCalledWith('org-1', 'Cloudflare', 'Account API Token')
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
@@ -300,7 +301,7 @@ describe('scanCloudflareIntegration', () => {
   it('スキャンに使っているトークン自身は Credential の作成対象から除外する', async () => {
     mocks.fetchSelfTokenIdMock.mockResolvedValue('token-1')
 
-    const result = await scanCloudflareIntegration('int-1', 'org-1')
+    const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
     // location の INSERT のみ（トークンの INSERT はない）
@@ -313,7 +314,7 @@ describe('scanCloudflareIntegration', () => {
   it('verify で自トークンを特定できなかった回はトークン Credential の作成を見送る（二重登録防止）', async () => {
     mocks.fetchSelfTokenIdMock.mockResolvedValue(null)
 
-    const result = await scanCloudflareIntegration('int-1', 'org-1')
+    const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
     const credentialInserts = mocks.txValuesMock.mock.calls.filter(
@@ -335,7 +336,7 @@ describe('scanCloudflareIntegration', () => {
       configUrl: `https://dash.cloudflare.com/${ACCOUNT_ID}/api-tokens`,
     })
 
-    const result = await scanCloudflareIntegration('int-1', 'org-1')
+    const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
     // details が同一なので Credential の update は発生しない（location の INSERT のみ）
@@ -364,7 +365,7 @@ describe('scanCloudflareIntegration', () => {
       configUrl: `https://dash.cloudflare.com/${ACCOUNT_ID}/api-tokens`,
     })
 
-    await scanCloudflareIntegration('int-1', 'org-1')
+    await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(mocks.txSetMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -378,7 +379,7 @@ describe('scanCloudflareIntegration', () => {
   it('location type が解決できない場合はシークレットの保存をスキップする（エラーにしない）', async () => {
     mocks.resolveLocationTypeMock.mockResolvedValue(null)
 
-    const result = await scanCloudflareIntegration('int-1', 'org-1')
+    const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     // location の INSERT はないが、トークンの Credential 作成は行われる
     const locationInserts = mocks.txValuesMock.mock.calls.filter(
@@ -395,7 +396,7 @@ describe('scanCloudflareIntegration', () => {
     ])
     mocks.fetchWorkersScriptSecretsMock.mockRejectedValue(new Error('permission denied'))
 
-    await expect(scanCloudflareIntegration('int-1', 'org-1')).rejects.toThrow(
+    await expect(scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       'Workers シークレットの取得が対象の全スクリプト',
     )
     expect(mocks.transactionMock).not.toHaveBeenCalled()
@@ -421,7 +422,7 @@ describe('scanCloudflareIntegration', () => {
     )
     mocks.txReturningMock.mockResolvedValue([{ id: 'loc-deleted' }])
 
-    const result = await scanCloudflareIntegration('int-1', 'org-1')
+    const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(result.created).toBe(1)
     expect(result.deleted).toBe(1)
@@ -432,7 +433,7 @@ describe('scanCloudflareIntegration', () => {
     mocks.fetchAccountApiTokensMock.mockResolvedValue([])
     mocks.txReturningMock.mockResolvedValue([{ id: 'loc-1' }, { id: 'loc-2' }])
 
-    const result = await scanCloudflareIntegration('int-1', 'org-1')
+    const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(result.deleted).toBe(2)
     expect(result.found).toBe(0)

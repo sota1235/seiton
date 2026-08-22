@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { and, eq, inArray, isNotNull } from 'drizzle-orm'
-import { db, integrations, identityCredentials } from '@seiton/db'
+import { db, integrations, identityCredentials, getLatestScanLogs } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
@@ -48,6 +48,12 @@ export default async function IntegrationsPage() {
     managedCredentials.map((c) => [c.managedIntegrationId, c.id]),
   )
 
+  // カードに最新スキャンのステータスを表示するため、全インテグレーション分を 1 クエリで取得する
+  const latestScanLogByIntegration = await getLatestScanLogs(
+    organizationId,
+    items.map((i) => i.id),
+  )
+
   // 各 integration の credential 存在チェック & 表示情報取得
   const integrationData = await Promise.all(
     items.map(async (item) => {
@@ -68,7 +74,12 @@ export default async function IntegrationsPage() {
         awsInfo = extractAWSInfoFromConfig(config)
       }
 
-      return { item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo }
+      const latestLog = latestScanLogByIntegration.get(item.id)
+      const latestScanLog = latestLog
+        ? { status: latestLog.status, startedAt: latestLog.startedAt.toISOString() }
+        : null
+
+      return { item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, latestScanLog }
     }),
   )
 
@@ -87,7 +98,7 @@ export default async function IntegrationsPage() {
         {items.length === 0 && (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
         )}
-        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo }) => (
+        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, latestScanLog }) => (
           <IntegrationCard
             key={item.id}
             integration={item}
@@ -97,6 +108,7 @@ export default async function IntegrationsPage() {
             awsInfo={item.type === 'aws' ? awsInfo : null}
             hasCredential={hasDbCredential}
             managedCredentialId={managedCredentialByIntegration.get(item.id) ?? null}
+            latestScanLog={latestScanLog}
           />
         ))}
       </div>

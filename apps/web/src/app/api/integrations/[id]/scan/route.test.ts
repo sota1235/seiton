@@ -57,6 +57,14 @@ describe('POST /api/integrations/[id]/scan', () => {
     expect(body).toEqual({ ok: true })
   })
 
+  it('手動実行として実行ユーザーを scan_logs に記録する', async () => {
+    await POST(makeRequest('http://localhost/api/integrations/int-1/scan'), mockCtx)
+    expect(mocks.runScan).toHaveBeenCalledWith('int-1', 'org-1', {
+      trigger: 'manual',
+      triggeredBy: 'user-1',
+    })
+  })
+
   it('member はスキャンを実行できない（403）', async () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)

@@ -159,6 +159,16 @@ rules:
     patterns:
       - スキャン開始
       - スキャンを実行する
+  # integration-card.tsx のボタン名・scan-logs ページのタイトル
+  - expected: スキャン履歴
+    patterns:
+      - スキャンログ
+      - スキャン ログ
+  # scan-log-status-badge.tsx のステータスラベル
+  - expected: 一部失敗
+    patterns:
+      - 部分失敗
+      - 部分的失敗
   # ユーザー向けドキュメントでは実行主体ではなく動作として書く
   # （「スキャナ」は開発者向けドキュメント側の用語）
   - expected: スキャン

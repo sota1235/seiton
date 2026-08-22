@@ -9,8 +9,14 @@ const mocks = vi.hoisted(() => {
   const insertValuesMock = vi.fn().mockResolvedValue(undefined)
   const integrationsFindFirstMock = vi.fn()
   const transactionMock = vi.fn()
+  const insertScanLogEntriesMock = vi.fn().mockResolvedValue(undefined)
+  const recoverStaleRunningScanLogsMock = vi.fn().mockResolvedValue(0)
+  const cleanupOldScanLogsMock = vi.fn().mockResolvedValue(0)
 
-  return { txWhereMock, txSetMock, txUpdateMock, insertValuesMock, integrationsFindFirstMock, transactionMock }
+  return {
+    txWhereMock, txSetMock, txUpdateMock, insertValuesMock, integrationsFindFirstMock, transactionMock,
+    insertScanLogEntriesMock, recoverStaleRunningScanLogsMock, cleanupOldScanLogsMock,
+  }
 })
 
 vi.mock('@seiton/db', () => {
@@ -39,6 +45,9 @@ vi.mock('@seiton/db', () => {
     },
     integrations: {},
     scanLogs: {},
+    insertScanLogEntries: mocks.insertScanLogEntriesMock,
+    recoverStaleRunningScanLogs: mocks.recoverStaleRunningScanLogsMock,
+    cleanupOldScanLogs: mocks.cleanupOldScanLogsMock,
   }
 })
 
@@ -106,7 +115,7 @@ describe('runScan', () => {
 
     await runScan('int-1', 'org-1')
 
-    expect(scanGitHubIntegration).toHaveBeenCalledWith('int-1', 'org-1')
+    expect(scanGitHubIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
   })
 
   it('スキャン成功後に scan_logs を success ステータスで更新する', async () => {
@@ -163,7 +172,7 @@ describe('runScan', () => {
 
     await runScan('int-1', 'org-1')
 
-    expect(scanGCPIntegration).toHaveBeenCalledWith('int-1', 'org-1')
+    expect(scanGCPIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
   })
 
   it('Cloudflare インテグレーションの場合 scanCloudflareIntegration を呼び出す', async () => {
@@ -182,7 +191,7 @@ describe('runScan', () => {
 
     await runScan('int-1', 'org-1')
 
-    expect(scanCloudflareIntegration).toHaveBeenCalledWith('int-1', 'org-1')
+    expect(scanCloudflareIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
   })
 
   it('AWS インテグレーションの場合 scanAWSIntegration を呼び出す', async () => {
@@ -201,7 +210,7 @@ describe('runScan', () => {
 
     await runScan('int-1', 'org-1')
 
-    expect(scanAWSIntegration).toHaveBeenCalledWith('int-1', 'org-1')
+    expect(scanAWSIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
   })
 
   it('未対応のインテグレーションタイプはエラーを再スローする', async () => {
@@ -229,5 +238,196 @@ describe('runScan', () => {
       errorCount: expect.anything(), // sql`errorCount + 1` の Drizzle SQL 式
       lastError: expect.stringContaining('not found'),
     })
+  })
+
+  it('trigger と triggeredBy を scan_logs に記録する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 0, created: 0, updated: 0, deleted: 0, deployKeysCreated: 0,
+    })
+
+    await runScan('int-1', 'org-1', { trigger: 'manual', triggeredBy: 'user-1' })
+
+    expect(mocks.insertValuesMock).toHaveBeenCalledWith(
+      expect.objectContaining({ trigger: 'manual', triggeredBy: 'user-1' }),
+    )
+  })
+
+  it('options 未指定の場合 trigger は scheduled として記録する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 0, created: 0, updated: 0, deleted: 0, deployKeysCreated: 0,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(mocks.insertValuesMock).toHaveBeenCalledWith(
+      expect.objectContaining({ trigger: 'scheduled', triggeredBy: null }),
+    )
+  })
+
+  it('開始前に放置された running を interrupted に回収する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 0, created: 0, updated: 0, deleted: 0, deployKeysCreated: 0,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(mocks.recoverStaleRunningScanLogsMock).toHaveBeenCalledWith({
+      organizationId: 'org-1',
+      integrationId: 'int-1',
+    })
+  })
+
+  it('スキャナが返した内訳（summary）を scan_logs に記録する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    const summary = [
+      { resource: 'github_secrets', found: 3, created: 1, updated: 2, deleted: 0 },
+      { resource: 'github_deploy_keys', found: 2, credentialsCreated: 1 },
+    ]
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 3, created: 1, updated: 2, deleted: 0, deployKeysCreated: 1, summary,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({ status: 'success', summary })
+  })
+
+  it('スキャン中に警告が記録された場合 status を partial にする', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockImplementationOnce(async (_id, _org, collector) => {
+      collector?.warn('プロジェクト x の取得に失敗しました')
+      return { found: 1, created: 0, updated: 1, deleted: 0, deployKeysCreated: 0 }
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({ status: 'partial' })
+  })
+
+  it('完走時に collector の entries を scan_log_entries へ一括 INSERT する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockImplementationOnce(async (_id, _org, collector) => {
+      collector?.info('スキャンを開始しました')
+      collector?.warn('一部の取得に失敗しました')
+      return { found: 0, created: 0, updated: 0, deleted: 0, deployKeysCreated: 0 }
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(mocks.insertScanLogEntriesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        entries: [
+          expect.objectContaining({ sequence: 1, level: 'info', message: 'スキャンを開始しました' }),
+          expect.objectContaining({ sequence: 2, level: 'warn', message: '一部の取得に失敗しました' }),
+        ],
+      }),
+    )
+  })
+
+  it('スキャン失敗時にもエラーの entry を記録する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await expect(runScan('unknown', 'org-1')).rejects.toThrow('not found')
+
+    expect(mocks.insertScanLogEntriesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entries: [
+          expect.objectContaining({ level: 'error', message: expect.stringContaining('not found') }),
+        ],
+      }),
+    )
+  })
+
+  it('スキャン成功後に保持期間を超えた履歴を掃除する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 0, created: 0, updated: 0, deleted: 0, deployKeysCreated: 0,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(mocks.cleanupOldScanLogsMock).toHaveBeenCalledWith({
+      organizationId: 'org-1',
+      integrationId: 'int-1',
+    })
+  })
+
+  it('entries の記録に失敗してもスキャン自体は成功する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 0, created: 0, updated: 0, deleted: 0, deployKeysCreated: 0,
+    })
+    mocks.insertScanLogEntriesMock.mockRejectedValueOnce(new Error('insert failed'))
+
+    await expect(runScan('int-1', 'org-1')).resolves.toBeUndefined()
+
+    // スキャン結果（success）の記録は行われている
+    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({ status: 'success' })
+  })
+
+  it('2000 文字を超えるエラーメッセージは切り詰めて記録する', async () => {
+    const longType = 'x'.repeat(3000)
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: longType,
+      organizationId: 'org-1',
+    })
+
+    await expect(runScan('int-1', 'org-1')).rejects.toThrow('Unsupported integration type')
+
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0] as { errorMessage: string }
+    expect(setCall.errorMessage).toHaveLength(2000)
+    const lastErrorCall = mocks.txSetMock.mock.calls[1]?.[0] as { lastError: string }
+    expect(lastErrorCall.lastError).toHaveLength(2000)
+  })
+
+  it('履歴の掃除に失敗してもスキャン自体は成功する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 0, created: 0, updated: 0, deleted: 0, deployKeysCreated: 0,
+    })
+    mocks.cleanupOldScanLogsMock.mockRejectedValueOnce(new Error('cleanup failed'))
+
+    await expect(runScan('int-1', 'org-1')).resolves.toBeUndefined()
   })
 })
