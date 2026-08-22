@@ -1,5 +1,6 @@
 import { PgBoss, fromDrizzle } from 'pg-boss'
 import type { Job } from 'pg-boss'
+import { buildPgConnectionConfig } from './connection-config'
 import { sql } from 'drizzle-orm'
 import type { DbTransaction } from '@seiton/db'
 import {
@@ -41,11 +42,10 @@ export class PgBossScanQueue implements ScanQueue, ScanWorker {
     }
     this.role = options?.role ?? 'producer'
 
-    // Cloud SQL の Unix ソケット接続時は host を上書きする（packages/db と同じ扱い）
+    // Cloud SQL の Unix ソケット接続対応（詳細は connection-config.ts を参照）
     const socketHost = process.env['INSTANCE_UNIX_SOCKET']
     this.boss = new PgBoss({
-      connectionString,
-      ...(socketHost ? { host: socketHost } : {}),
+      ...buildPgConnectionConfig(connectionString, socketHost),
       // スケジューラ・メンテナンス（アーカイブ等）は worker のみが担う。
       // web は投入だけなので余計な常駐処理・接続を持たせない
       schedule: this.role === 'worker',

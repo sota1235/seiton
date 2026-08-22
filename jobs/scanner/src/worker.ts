@@ -31,12 +31,16 @@ function startHealthServer(): http.Server {
 }
 
 async function main(): Promise<void> {
+  // Cloud Run の startup probe が初期化（DB 接続・pg-boss スキーマ作成）中に
+  // 失敗しないよう、ヘルスサーバーはキュー接続より先に立てる。
+  // キューの起動に失敗した場合は exit(1) でコンテナごと再起動させる
+  const server = startHealthServer()
+
   const queue = new PgBossScanQueue({ role: 'worker' })
   await queue.start()
   await queue.registerDailyScanSchedule()
   await queue.onScanJob(handleScanJob)
   await queue.onScheduledScanTick(() => handleScheduledScanTick(queue))
-  const server = startHealthServer()
 
   let shuttingDown = false
   const shutdown = async (signal: string) => {
