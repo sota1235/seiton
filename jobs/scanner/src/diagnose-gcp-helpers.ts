@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util'
-import { classifyScannerError } from './github-fetch'
+import { classifyScannerError } from './scanner-error'
 
 /**
  * diagnose-gcp.ts の純粋ロジック部分。

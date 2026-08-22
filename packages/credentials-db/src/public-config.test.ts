@@ -30,6 +30,14 @@ const githubCredential: CredentialPayload = {
   method: 'private_key',
 }
 
+const CF_API_TOKEN = 'super-secret-cloudflare-api-token-value0'
+
+const cloudflareCredential: CredentialPayload = {
+  type: 'cloudflare',
+  apiToken: CF_API_TOKEN,
+  accountId: '0123456789abcdef0123456789abcdef',
+}
+
 describe('extractPublicIntegrationConfig', () => {
   it('GCP の非秘密情報のみを抽出する', () => {
     expect(extractPublicIntegrationConfig(gcpCredential)).toEqual({
@@ -76,9 +84,16 @@ describe('extractPublicIntegrationConfig', () => {
     })
   })
 
+  it('Cloudflare の非秘密情報のみを抽出する', () => {
+    expect(extractPublicIntegrationConfig(cloudflareCredential)).toEqual({
+      cloudflareAccountId: '0123456789abcdef0123456789abcdef',
+    })
+  })
+
   it.each([
     ['gcp', gcpCredential, SA_PRIVATE_KEY],
     ['github', githubCredential, GH_PRIVATE_KEY],
+    ['cloudflare', cloudflareCredential, CF_API_TOKEN],
   ] as const)('%s: 秘密鍵は戻り値に一切含まれない', (_type, credential, secret) => {
     const serialized = JSON.stringify(extractPublicIntegrationConfig(credential))
     expect(serialized).not.toContain(secret)
@@ -86,11 +101,13 @@ describe('extractPublicIntegrationConfig', () => {
     expect(serialized).not.toContain('key-id-123')
     expect(serialized).not.toContain('serviceAccountKeyJson')
     expect(serialized).not.toContain('privateKey')
+    expect(serialized).not.toContain('apiToken')
   })
 
   it.each([
     ['gcp', gcpCredential],
     ['github', githubCredential],
+    ['cloudflare', cloudflareCredential],
   ] as const)('%s: 許可リスト外のキーを返さない', (_type, credential) => {
     const keys = Object.keys(extractPublicIntegrationConfig(credential))
     for (const key of keys) {

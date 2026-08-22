@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import {
+  extractCloudflareInfoFromConfig,
+  extractGCPInfoFromConfig,
+  extractGitHubInfoFromConfig,
+} from './integration-info'
+
+describe('extractCloudflareInfoFromConfig', () => {
+  it('cloudflareAccountId を抽出する', () => {
+    expect(
+      extractCloudflareInfoFromConfig({ cloudflareAccountId: '0123456789abcdef0123456789abcdef' }),
+    ).toEqual({ accountId: '0123456789abcdef0123456789abcdef' })
+  })
+
+  it.each([
+    ['キーが無い', {}],
+    ['文字列でない', { cloudflareAccountId: 123 }],
+    ['null', { cloudflareAccountId: null }],
+  ])('accountId が取れない場合（%s）は null を返す', (_label, config) => {
+    expect(extractCloudflareInfoFromConfig(config as Record<string, unknown>)).toBeNull()
+  })
+})
+
+describe('extractGitHubInfoFromConfig', () => {
+  it('appId / installationId を文字列に揃えて抽出する', () => {
+    expect(extractGitHubInfoFromConfig({ appId: 123456, installationId: '789' })).toEqual({
+      appId: '123456',
+      installationId: '789',
+    })
+  })
+
+  it('どちらも無い場合は null を返す', () => {
+    expect(extractGitHubInfoFromConfig({})).toBeNull()
+  })
+})
+
+describe('extractGCPInfoFromConfig', () => {
+  it('SA メールアドレス・プロジェクト・組織 ID を抽出する', () => {
+    expect(
+      extractGCPInfoFromConfig({
+        clientEmail: 'scanner@proj.iam.gserviceaccount.com',
+        clientId: '101308040572104320377',
+        projectId: 'proj-1',
+        gcpOrganizationId: '999',
+      }),
+    ).toEqual({
+      organizationId: '999',
+      organizationDisplayName: null,
+      projectId: 'proj-1',
+      serviceAccountEmail: 'scanner@proj.iam.gserviceaccount.com',
+      serviceAccountUniqueId: '101308040572104320377',
+    })
+  })
+
+  it('表示に使う値がひとつも無い場合は null を返す', () => {
+    expect(extractGCPInfoFromConfig({ clientId: 'only-client-id' })).toBeNull()
+  })
+})

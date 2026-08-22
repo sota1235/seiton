@@ -76,6 +76,30 @@ describe('extractManagedCredentialInfo', () => {
     expect(result.identifierHint).toBe(expected)
     expect(result.configUrl).toBe('https://github.com/settings/apps')
   })
+
+  it('cloudflare: トークン値の SHA-256 フィンガープリントとダッシュボード URL を導出する', () => {
+    const apiToken = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_Ab'
+    const result = extractManagedCredentialInfo({
+      type: 'cloudflare',
+      apiToken,
+      accountId: '0123456789abcdef0123456789abcdef',
+    })
+
+    expect(result.identifierHint).toBe(createHash('sha256').update(apiToken).digest('base64'))
+    expect(result.configUrl).toBe(
+      'https://dash.cloudflare.com/0123456789abcdef0123456789abcdef/api-tokens',
+    )
+  })
+
+  it('cloudflare: 正規化できないトークンの identifierHint は null', () => {
+    const result = extractManagedCredentialInfo({
+      type: 'cloudflare',
+      apiToken: 'broken token',
+      accountId: '0123456789abcdef0123456789abcdef',
+    })
+
+    expect(result.identifierHint).toBeNull()
+  })
 })
 
 describe('syncManagedInventoryForIntegration', () => {

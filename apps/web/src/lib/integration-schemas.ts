@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { PUBLIC_INTEGRATION_CONFIG_KEYS } from '@seiton/credentials-db/public-config'
 import { GITHUB_PRIVATE_KEY_MAX_LENGTH } from '@seiton/shared/github-private-key'
+import { CLOUDFLARE_API_TOKEN_MAX_LENGTH } from '@seiton/shared/cloudflare-api-token'
 
 /** integrations.display_name のカラム長と一致させること */
 export const INTEGRATION_DISPLAY_NAME_MAX = 200
@@ -29,6 +30,13 @@ const githubCredentialSchema = z.object({
   method: z.enum(['private_key', 'kms']),
 })
 
+const cloudflareCredentialSchema = z.object({
+  type: z.literal('cloudflare'),
+  // NOTE: 形式の検証は normalizeCloudflareApiTokenDetailed で行い、原因別メッセージを返す
+  apiToken: z.string().min(1).max(CLOUDFLARE_API_TOKEN_MAX_LENGTH),
+  accountId: z.string().min(1),
+})
+
 /**
  * credential 入力スキーマ（作成・上書きで共通）。
  * 受け取り専用であり、これらの値をレスポンスに含めてはならない。
@@ -36,6 +44,7 @@ const githubCredentialSchema = z.object({
 export const credentialSchema = z.discriminatedUnion('type', [
   gcpCredentialSchema,
   githubCredentialSchema,
+  cloudflareCredentialSchema,
 ])
 
 /**
@@ -55,6 +64,7 @@ export const integrationConfigSchema = z
     clientId: z.string().nullish(),
     projectId: z.string().nullish(),
     gcpOrganizationId: z.string().nullish(),
+    cloudflareAccountId: z.string().nullish(),
     roleArn: z.string().max(2048).nullish(),
     region: z.string().max(50).nullish(),
   })

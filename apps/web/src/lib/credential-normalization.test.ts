@@ -31,6 +31,14 @@ function githubCredential(privateKeyValue: string = pkcs1Pem) {
   }
 }
 
+function cloudflareCredential(overrides: { apiToken?: string; accountId?: string } = {}) {
+  return {
+    type: 'cloudflare' as const,
+    apiToken: overrides.apiToken ?? 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_Ab',
+    accountId: overrides.accountId ?? '0123456789abcdef0123456789abcdef',
+  }
+}
+
 describe('normalizeCredentialInput (gcp)', () => {
   it('正常なキーを受理し、メタ情報を返す', () => {
     const result = normalizeCredentialInput(gcpCredential())
@@ -81,5 +89,39 @@ describe('normalizeCredentialInput (github)', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toContain('切れている可能性')
+  })
+})
+
+describe('normalizeCredentialInput (cloudflare)', () => {
+  it('前後の空白を落とし、Account ID を小文字に揃えて返す', () => {
+    const result = normalizeCredentialInput(
+      cloudflareCredential({
+        apiToken: ' AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_Ab\n',
+        accountId: '0123456789ABCDEF0123456789ABCDEF',
+      }),
+    )
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    if (result.credential.type !== 'cloudflare') throw new Error('unexpected type')
+    expect(result.credential.apiToken).toBe('AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_Ab')
+    expect(result.credential.accountId).toBe('0123456789abcdef0123456789abcdef')
+    expect(result.gcp).toBeUndefined()
+  })
+
+  it('形式が不正なトークンは原因別メッセージでエラーにする', () => {
+    const result = normalizeCredentialInput(cloudflareCredential({ apiToken: 'broken token' }))
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain('API トークンの形式')
+  })
+
+  it('形式が不正な Account ID はエラーにする', () => {
+    const result = normalizeCredentialInput(cloudflareCredential({ accountId: 'not-an-account-id' }))
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain('Account ID')
   })
 })

@@ -8,7 +8,8 @@ import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
-import type { AWSIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
+import { cloudflareDashboardUrl } from '@seiton/shared'
+import type { AWSIntegrationInfo, CloudflareIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } from '../integration-info'
 import { AWSConfigDialog } from './aws-config-dialog'
 import { CredentialDialog } from './credential-dialog'
 import { RenameIntegrationDialog } from './rename-integration-dialog'
@@ -19,6 +20,7 @@ export function IntegrationCard({
   integration,
   gcpInfo,
   gitHubInfo,
+  cloudflareInfo,
   awsInfo,
   hasCredential,
   managedCredentialId,
@@ -26,6 +28,7 @@ export function IntegrationCard({
   integration: Integration
   gcpInfo?: GCPIntegrationInfo | null
   gitHubInfo?: GitHubIntegrationInfo | null
+  cloudflareInfo?: CloudflareIntegrationInfo | null
   awsInfo?: AWSIntegrationInfo | null
   hasCredential?: boolean
   /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
@@ -189,6 +192,21 @@ export function IntegrationCard({
               )}
             </span>
           )}
+        </div>
+      )}
+      {integration.type === 'cloudflare' && cloudflareInfo && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+          <span>
+            Account ID:{' '}
+            <a
+              href={cloudflareDashboardUrl(cloudflareInfo.accountId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-blue-600 hover:underline"
+            >
+              {cloudflareInfo.accountId}
+            </a>
+          </span>
         </div>
       )}
       {integration.type === 'aws' && awsInfo && (

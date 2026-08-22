@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { db, integrations, scanLogs } from '@seiton/db'
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
+import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 
 /**
@@ -46,6 +47,8 @@ export async function runScan(integrationId: string, organizationId: string): Pr
       result = await scanGitHubIntegration(integrationId, organizationId)
     } else if (integration.type === 'gcp') {
       result = await scanGCPIntegration(integrationId, organizationId)
+    } else if (integration.type === 'cloudflare') {
+      result = await scanCloudflareIntegration(integrationId, organizationId)
     } else if (integration.type === 'aws') {
       result = await scanAWSIntegration(integrationId, organizationId)
     } else {

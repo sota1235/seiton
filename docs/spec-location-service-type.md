@@ -186,7 +186,7 @@ API の作成スキーマ（`github` / `aws` / `gcp`）に `manual` は元々含
 | GitHub | github | Repository Secret / `github_repo_secret`, Organization Secret / `github_org_secret`, Environment Secret / `github_env_secret`, Repository / `github_repo` |
 | Google Cloud | gcp | Secret Manager / `gcp_secret_manager` |
 | AWS | aws | Secrets Manager / `aws_secrets_manager` |
-| Cloudflare | - | Workers Secret / `cloudflare_workers_secret`, Secrets Store / `cloudflare_secrets_store`, Pages Secret / `cloudflare_pages_secret` |
+| Cloudflare | `cloudflare` | Workers Secret / `cloudflare_workers_secret`, Secrets Store / `cloudflare_secrets_store`, Pages Secret / `cloudflare_pages_secret` |
 | 1Password | - | Vault Item / `onepassword_vault_item` |
 
 > 最新の一覧の正本は `packages/db/src/seeds/service-presets-catalog.ts`（および

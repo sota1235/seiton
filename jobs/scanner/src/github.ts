@@ -2,7 +2,7 @@ import { App } from '@octokit/app'
 import { Octokit } from '@octokit/core'
 import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq, notInArray, isNull } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
@@ -14,9 +14,10 @@ import {
   fetchRepoSecrets,
   fetchEnvSecrets,
   fetchDeployKeys,
-  logScannerError,
 } from './github-fetch'
+import { logScannerError } from './scanner-error'
 import { buildLocationConfigUrl } from './location-config-url'
+import { softDeleteMissingLocations } from './scan-helpers'
 
 const ThrottledOctokit = Octokit.plugin(throttling)
 
@@ -272,32 +273,10 @@ export async function scanGitHubIntegration(
       }
     }
 
-    if (seenIdentifiers.length > 0) {
-      const deleted = await tx
-        .update(identityLocations)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(identityLocations.integrationId, integrationId),
-            isNull(identityLocations.deletedAt),
-            notInArray(identityLocations.identifier, seenIdentifiers),
-          ),
-        )
-        .returning()
-      result.deleted = deleted.length
-    } else {
-      const deleted = await tx
-        .update(identityLocations)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(identityLocations.integrationId, integrationId),
-            isNull(identityLocations.deletedAt),
-          ),
-        )
-        .returning()
-      result.deleted = deleted.length
-    }
+    result.deleted = await softDeleteMissingLocations(tx, {
+      integrationId,
+      seenIdentifiers,
+    })
 
     return result
   })
