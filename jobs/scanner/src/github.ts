@@ -14,8 +14,8 @@ import {
   fetchRepoSecrets,
   fetchEnvSecrets,
   fetchDeployKeys,
-  logScannerError,
 } from './github-fetch'
+import { logScannerError } from './scanner-error'
 import { buildLocationConfigUrl } from './location-config-url'
 import { softDeleteMissingLocations } from './scan-helpers'
 

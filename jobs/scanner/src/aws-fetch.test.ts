@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   paginateListAccessKeysMock: vi.fn(),
 }))
 
-vi.mock('./github-fetch', () => ({
+vi.mock('./scanner-error', () => ({
   logScannerError: vi.fn(),
 }))
 

@@ -20,7 +20,7 @@ import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
 import { createGCPClients } from './gcp-clients'
 
 export { createGCPClients } from './gcp-clients'
-import { logScannerError } from './github-fetch'
+import { logScannerError } from './scanner-error'
 
 // Firebase / Google Service が自動作成する API Key の displayName 一覧
 // TODO: 将来的にはスキャン設定で除外のオン/オフを切り替えられるようにする

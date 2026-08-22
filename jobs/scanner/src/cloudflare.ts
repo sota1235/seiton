@@ -12,7 +12,7 @@ import {
   fetchWorkersScriptSecrets,
 } from './cloudflare-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
-import { logScannerError } from './github-fetch'
+import { logScannerError } from './scanner-error'
 import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
 
 type DiscoveryResult = {
