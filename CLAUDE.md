@@ -317,6 +317,7 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-location-service-type.md` | Location のサービス / タイプ仕様・Manual インテグレーション廃止 |
 | `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
 | `docs/spec-integration-credential-self-management.md` | インテグレーション認証情報のセルフインベントリ（自動管理）仕様 |
+| `docs/spec-integration-1password.md` | 1Password インテグレーション（選択的アイテム同期）仕様 |
 | `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
 | `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |
