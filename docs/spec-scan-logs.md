@@ -1,6 +1,6 @@
 # 仕様書: スキャン実行ログの閲覧機能
 
-> ステータス: ドラフト（レビュー待ち）
+> ステータス: レビュー済み・実装待ち — 論点はレビューで決定済み（§9）
 > 最終更新: 2026-08-22
 
 ## 1. 背景と目的
@@ -121,6 +121,7 @@ CREATE INDEX idx_scan_log_entries_log ON scan_log_entries (scan_log_id, sequence
 
 - スキャン正常終了処理の最後に、**同一インテグレーションの 90 日より古い `scan_logs` を削除**する
   （entries は `ON DELETE CASCADE`）。専用の定期バッチを持たず、スキャン実行を掃除の契機とする
+- 保持期間はユーザー向けドキュメント（§7）に明記する
 - 複数テーブルに跨る削除ではないが、`scan_logs` の完了 UPDATE とは独立したクエリとして実行し、
   掃除の失敗がスキャン結果の記録を巻き戻さないようにする
 
@@ -188,9 +189,11 @@ interface ScanLogCollector {
 
 ### 5.3 認可・実装ルール
 
-- **閲覧に新しい permission action は追加しない**。ログイン済み + 自組織スコープで閲覧可とする
-  （`/integrations` ページ自体が全メンバー閲覧可能で、`last_error` も既に表示しているため整合する）。
-  `withAuth` + 全クエリに `organization_id` を付与
+- **閲覧は組織の admin のみ**とする。`packages/shared/src/authorization.ts` に action
+  `view_scan_logs` を追加し、admin の permission セットに `integration:view_scan_logs` を登録する
+  （member には付与しない）。一覧・詳細の両 Route Handler で
+  `requirePermission(authCtx, 'integration', 'view_scan_logs')` を通し、加えて全クエリに
+  `organization_id` を付与する
 - DB 読み取りはサービス層 `packages/db/src/services/scan-log-service.ts` に集約する
   （collector の書き込み関数もここに置き、scanner から利用する）
 - 存在しない/他組織の `integrationId`・`logId` は 404
@@ -201,10 +204,15 @@ interface ScanLogCollector {
 
 ### 6.1 導線
 
-- インテグレーションカードのボタン群に「**スキャン履歴**」を追加する（権限を問わず全員に表示）
+- インテグレーションカードのボタン群に「**スキャン履歴**」を追加する。
+  `can('integration', 'view_scan_logs')` が真（= admin）の場合のみ表示する
 - カードの「最終スキャン: ...」表示を最新スキャンのステータス付きに拡張する
-  （例: `最終スキャン: 2026-08-22 10:00（一部失敗）`）。failed / partial のときは
-  スキャン履歴ページへのリンクとして機能させ、既存の `lastError` インライン表示は履歴ページへ誘導する形に置き換える
+  （例: `最終スキャン: 2026-08-22 10:00（一部失敗）`）。この表示自体は従来どおり全員に見せる。
+  admin には failed / partial のときスキャン履歴ページへのリンクとして機能させ、
+  既存の `lastError` インライン表示は履歴ページへ誘導する形に置き換える
+  （member には従来どおり `lastError` のインライン表示を残す）
+- スキャン履歴ページはサーバーコンポーネント側でも権限をチェックし、
+  admin 以外のアクセスは `/integrations` へリダイレクトする
 
 ### 6.2 スキャン履歴ページ（`/integrations/[id]/scan-logs`）
 
@@ -243,7 +251,8 @@ interface ScanLogCollector {
 この機能の実装 PR には以下を含める:
 
 - ユーザー向けドキュメント `apps/web/content/docs/integrations/scan-logs.md` を新設
-  （履歴の見方・各ステータスの意味・「一部失敗」時の対処）。ページからは `DocsLink` で誘導
+  （履歴の見方・各ステータスの意味・「一部失敗」時の対処・**閲覧できるのは管理者のみであること**・
+  **履歴の保持期間が 90 日であること**）。ページからは `DocsLink` で誘導
 - `CLAUDE.md` の「コードとドキュメントの対応表」に行を追加
 - `docs/spec-database.md`（`scan_logs` の status 定義変更・`scan_log_entries` 追加）、
   `docs/spec-web.md`（画面・API 追加）、`docs/spec-jobs.md`（§2.6 の「Cloud Run ログで確認」の
@@ -266,10 +275,11 @@ interface ScanLogCollector {
 
 ---
 
-## 9. 未決事項（レビューで確認したいこと）
+## 9. 論点と決定事項（レビュー済み）
 
-1. **保持期間 90 日**でよいか（監査目的なら延長、または organization 設定化も可能）
-2. **閲覧権限**を全メンバーに開放してよいか（エラーメッセージには外部サービスが返した
-   理由文字列が含まれる。現状もカードの `last_error` で全員に見えているため、本仕様では開放とした）
-3. カード上の `lastError` インライン表示を履歴ページへの誘導に置き換える点
-   （既存 E2E・ドキュメントが `last_error` 表示に依存していれば追随が必要）
+1. **保持期間**: 90 日で決定。ユーザー向けドキュメントに明記する（§3.3・§7）
+2. **閲覧権限**: 組織の **admin のみ**で決定。permission action `integration:view_scan_logs` を
+   新設して制御する（§5.3・§6.1）
+3. カード上の `lastError` インライン表示は、admin に対しては履歴ページへの誘導に置き換える。
+   member には従来どおり残す（§6.1）。既存 E2E・ドキュメントが `last_error` 表示に依存して
+   いれば追随すること
