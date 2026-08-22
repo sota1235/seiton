@@ -15,14 +15,13 @@
 
 - 1Password を GitHub / AWS / Google Cloud / Cloudflare に続く自動スキャン対象インテグレーションとして追加する
 - 1Password Vault 内のアイテムを `identity_locations`（Location タイプ: `Vault Item`）として自動棚卸しする
-- **同期対象はユーザーが明示的に選択したアイテムのみとする**（§4）。1Password には NHI と無関係なアイテム（個人ログイン・社内 Wiki のパスワード等）が大量に存在するため、全量同期は棚卸しのノイズになり管理が破綻する
+- **同期対象の指定は「1Password 側のタグによる発見 + seiton 側の承認」の二段構え**とする（§4）。1Password には NHI と無関係なアイテム（個人ログイン・社内 Wiki のパスワード等）が大量に存在するため全量同期は管理が破綻する。一方、日常の追加運用は 1Password 側のタグ付けで完結させ、台帳への反映（承認）だけを seiton 側で行うことで、運用の軽さと監査可能性を両立する
 
 ### 非目標
 
 - アイテムのシークレット値の取得・保存（設計ルール「NHI の値は DB に保存しない」に従い、メタデータのみ扱う。採用する API もメタデータのみ返すものを使う）
-- 1Password 側のアイテムの作成・更新・削除（読み取り専用連携）
+- 1Password 側のアイテムの作成・更新・削除・タグ操作（読み取り専用連携）
 - Events API によるアイテム利用状況（誰がいつ参照したか）の取得（将来検討、§13）
-- タグベースの同期対象指定（将来検討、§13）
 - Connect Server / SCIM ブリッジ連携
 
 ---
@@ -53,21 +52,22 @@
 | API | 戻り値 | シークレット値 |
 |---|---|---|
 | `client.vaults.list()` | `VaultOverview[]`: `id` / `title` / `description` / `activeItemCount` / `createdAt` / `updatedAt` | 含まない |
-| `client.items.list(vaultId)` | `ItemOverview[]`: `id` / `title` / `category` / `vaultId` / `tags` / `websites` / `state`（Active / Archived）/ `createdAt` / `updatedAt` | **含まない** |
+| `client.items.list(vaultId)` | `ItemOverview[]`: `id` / `title` / `category` / `vaultId` / **`tags`** / `websites` / `state`（Active / Archived）/ `createdAt` / `updatedAt` | **含まない** |
 | `client.items.get(vaultId, itemId)` | `Item`（フィールド値を含む完全体） | 含む — **本連携では使用しない** |
 
-`items.list()` がメタデータのみを返すことは公式 SDK の型定義で確認済み。スキャナ・Web API とも `items.get()` は呼ばないため、シークレット値が seiton のプロセスに載ることはない。
+- `items.list()` がメタデータのみを返すことは公式 SDK の型定義で確認済み。スキャナ・Web API とも `items.get()` は呼ばないため、シークレット値が seiton のプロセスに載ることはない
+- `ItemOverview.tags` を含むため、**タグによる同期候補の発見は追加の API 呼び出しなしに実現できる**（SDK にタグでのサーバーサイドフィルタはないため、フィルタはアプリ側で行う）
 
 ### 2.4 レート制限
 
 - 時間あたり（60 分窓・read / write 独立）と日次の上限があり、プラン（Individual / Teams / Business）で異なる
 - Business の場合: **10,000 リクエスト/日/Service Account、50,000 リクエスト/日/アカウント**
-- 本連携の消費量はスキャン 1 回あたり「対象 Vault 数」回の read（`items.list()` は Vault 単位で 1 回）+ 同期対象設定 UI の閲覧分のみ。日次スキャンで Vault 100 個でも 100 read/日であり、最小プランでも問題にならない
+- 本連携の消費量はスキャン 1 回あたり「`vaults.list()` 1 回 + 対象 Vault 数」回の read のみ（`items.list()` は Vault 単位で 1 回）。日次スキャンで Vault 100 個でも約 100 read/日であり、最小プランでも問題にならない
 - 上限超過時はエラーが返り、窓のリセットまで待つ必要がある。スキャナはこれを通常のフェッチ失敗（§6.5）として扱う
 
 ### 2.5 実行環境
 
-- SDK は Rust コア（WASM）を含む npm パッケージで、Node.js で動作する。Cloud Run Jobs（scanner）・Cloud Run（web、手動スキャンとVault 一覧 API）双方で利用可能
+- SDK は Rust コア（WASM）を含む npm パッケージで、Node.js で動作する。Cloud Run Jobs（scanner）・Cloud Run（web、手動スキャン）双方で利用可能
 - `1password.com` へのアウトバウンド HTTPS が必要
 
 ---
@@ -75,16 +75,20 @@
 ## 3. 概要
 
 ```
-① 接続                       ② 同期対象の選択                  ③ スキャン
-POST /api/integrations       GET .../onepassword/vaults        scanOnePasswordIntegration
-  type: onepassword          GET .../vaults/:id/items            │ 選択済みアイテムを
-  Service Account Token   →    （メタデータのみ・live 呼び出し）  │ Vault 単位で items.list
-  → credentials DB へ暗号化   PUT .../onepassword/sync-targets    ▼
-  → 管理レコード自動生成       → onepassword_sync_targets へ保存  identity_locations
-    （セルフインベントリ）                                        （type: Vault Item）
+① 接続                        ② 1Password 側でタグ付け        ③ スキャン（発見）
+POST /api/integrations        棚卸ししたいアイテムに           全 Vault を items.list し
+  type: onepassword           同期タグ（既定: `seiton`）  →    タグ付きアイテムを
+  Service Account Token       を付与                          「同期候補」として登録
+  → credentials DB へ暗号化                                    （Location はまだ作らない）
+  → 管理レコード自動生成                                              │
+    （セルフインベントリ）                                            ▼
+                              ⑤ 以後のスキャン               ④ seiton 側で承認
+                              承認済みアイテムのみ      ←     候補一覧から承認/却下
+                              identity_locations へ upsert     → 監査ログに記録
 ```
 
-- 接続しただけでは何も同期されない。**同期対象アイテムを選択して初めてスキャン対象になる**
+- **タグ = 発見のシグナル、承認 = 台帳への確定**。タグを付けただけでは同期されず、seiton 上で承認して初めて Location が作られる
+- タグが外れても承認済みアイテムの Location は**自動では削除しない**（警告表示に留める）。台帳からの除外は必ず seiton 側の明示操作で行う（§4.4）
 - スキャンは既存スキャナの共通フロー（upsert + `softDeleteMissingLocations`）に従う
 - 発見したアイテムは Location のみ生成する。`identity_credentials` は生成しない（§6.4）
 
@@ -92,31 +96,56 @@ POST /api/integrations       GET .../onepassword/vaults        scanOnePasswordIn
 
 ## 4. スコープ設計（選択的アイテム同期）
 
-本連携の核心。既存インテグレーションのスコープ指定（GCP の organizationId/projectId、AWS の region 等）はいずれも「粗い単位で全量」だが、1Password では**アイテム単位のオプトイン**を採用する。
+本連携の核心。既存インテグレーションのスコープ指定（GCP の organizationId/projectId、AWS の region 等）はいずれも「粗い単位で全量」だが、1Password では**タグによる発見 + seiton 側承認**を採用する。
 
 ### 4.1 二層のスコープ
 
 | 層 | 誰が制御 | 単位 | 役割 |
 |---|---|---|---|
 | 1Password 側 | 1Password 管理者（トークン発行時） | Vault | Service Account がそもそも見える範囲を最小化する（最小権限）。Private Vault は構造的に対象外 |
-| seiton 側 | seiton ユーザー（同期対象設定 UI） | **アイテム** | 見える範囲の中から棚卸し対象を明示的に選ぶ |
+| seiton 側 | seiton ユーザー（候補の承認） | **アイテム** | タグで発見された候補のうち、棚卸し対象として確定するものを承認する |
 
 ドキュメント（ユーザー向け）では「スキャン専用の Service Account を作成し、NHI を保管している Vault のみに `read_items` 権限で絞る」ことを推奨手順とする。
 
-### 4.2 選択単位の検討
+### 4.2 指定方式の検討
 
 | 案 | 内容 | 判断 |
 |---|---|---|
-| **アイテム明示選択**（採用） | UI で Vault → アイテムを個別にチェックして登録 | ✅ 「棚卸し対象として意図されたものだけが載る」ことを seiton 側で保証・監査できる |
-| Vault 全量同期 | 選択した Vault の全アイテムを同期 | ❌ NHI 専用 Vault を運用できている組織は少なく、ノイズ流入で管理が破綻する（本仕様の動機そのもの）。ただし UI の「Vault 内全選択」チェックで実質同等の操作は可能（§8.2） |
-| タグベース | 1Password 側で特定タグ（例: `seiton`）を付けたアイテムのみ同期 | 見送り（将来検討）。運用は楽だが、同期対象の変更が 1Password 側の操作で暗黙に起き、seiton 側で誰が・いつ変えたか追跡できない。タグの付け間違いで対象から静かに脱落するリスクもある |
+| **タグ発見 + seiton 承認**（採用） | 1Password 側で同期タグを付けたアイテムを候補として自動検出し、seiton 上での承認で同期対象に確定する | ✅ 日常の追加はタグ付けだけで完結し運用が軽い。一方、台帳への反映は必ず seiton の承認（= 監査ログ）を通るため、「誰が・いつ対象を変えたか」を追跡できる。タグの付け間違い・外し間違いが台帳を直接壊さない |
+| アイテム明示選択（UI ピッカー） | seiton の UI で Vault → アイテムを個別にチェック | 見送り。監査可能性は同等だが、追加のたびに seiton の UI 操作が必要で、1Password で日々アイテムを管理するユーザーの動線から外れる。候補発見の仕組みがなく登録漏れに気づけない |
+| タグのみ（承認なしで自動同期） | タグ付きアイテムを即同期 | ❌ 同期対象の変更が 1Password 側の操作だけで暗黙に起き、seiton 側で誰が・いつ変えたか追跡できない。タグ操作ミスが台帳の増減に直結する |
+| Vault 全量同期 | 選択した Vault の全アイテムを同期 | ❌ NHI 専用 Vault を運用できている組織は少なく、ノイズ流入で管理が破綻する（本仕様の動機そのもの） |
 
-### 4.3 選択後の挙動
+### 4.3 同期タグ
 
-- **新規アイテムは自動で同期対象にならない**。Vault にアイテムを追加しても、UI で明示的に追加するまでスキャンされない（オプトイン原則）
-- **選択解除したアイテムの Location は次回スキャンで削除済み（soft-delete）になる**。AWS のリージョン変更と同じ挙動であり、UI に同趣旨の警告を表示する（§8.2）
-- 1Password 側でアイテムが削除・アーカイブされた場合も、次回スキャンで削除済みになる（`items.list()` は Active のみ取得する）
-- 選択済みだが 1Password 側に存在しないアイテムの選択行（`onepassword_sync_targets`）は自動削除しない。UI 上で「未検出」として表示し、ユーザーが整理できるようにする
+- タグ名は `integrations.config` の `onepasswordSyncTag` で組織ごとに設定可能。既定値は **`seiton`**
+- タグの照合は完全一致（大文字小文字は区別しない。1Password のタグ運用の実態に合わせる）
+- タグ名を変更すると、旧タグのみ付いたアイテムは以後「タグ付きで検出」されなくなる（候補・承認済みの扱いは §4.4 の「タグが外れた場合」と同じ）
+
+### 4.4 状態遷移と挙動
+
+`onepassword_sync_targets` の行は次の 3 状態を持つ（§5.4）:
+
+```
+（スキャンがタグ付きアイテムを検出）
+        │ 自動登録
+        ▼
+    pending ──承認──▶ approved ──同期解除──▶ dismissed
+        │                                        │
+        └───────却下──────▶ dismissed ──再検討──┘（pending に戻す）
+```
+
+| 事象 | 挙動 |
+|---|---|
+| タグ付きアイテムを新規検出 | `pending`（同期候補）として登録。**Location は作らない**。UI に件数バッジで通知 |
+| 候補を承認（`pending` → `approved`） | 次回スキャンから Location を upsert。承認操作を監査ログに記録 |
+| 候補を却下（`pending` → `dismissed`） | 以後タグが付いたままでも再提案しない（候補一覧の「却下済み」から復帰は可能） |
+| 承認済みを同期解除（`approved` → `dismissed`） | **次回スキャンで Location が削除済み（soft-delete）になる**。UI に警告を表示して確認を取る |
+| 承認済みアイテムの**タグが外れた** | **Location は削除しない**。同期は継続し、UI に「タグが外れています」の警告を表示する。意図的な除外なら seiton 側で同期解除を行う（タグ外し＝事故の可能性を否定できないため、削除は必ず明示操作を経由させる） |
+| 承認済みアイテムが 1Password 側で**削除・アーカイブされた** | 次回スキャンで Location が削除済みになる（`items.list()` は Active のみ返す。保管場所として実在しなくなったため、こちらは事実の反映として自動削除する）。行は残し UI に「未検出」と表示する |
+| `pending` のままタグが外れた / アイテムが消えた | 候補一覧に「未検出」として残る。一定の目視整理はユーザーに委ね、行の削除操作を提供する |
+
+**なぜ「タグ外れ」と「アイテム削除」で挙動を分けるか**: Location は「そこに NHI が保管されている」という事実の記録である。アイテムの削除は事実の消滅だが、タグの有無はアイテムの実在と無関係な「意図の表明」であり、タイプミスや誤操作で外れ得る。意図の変更は必ず seiton 側の監査可能な操作で確定させる。
 
 ---
 
@@ -137,9 +166,10 @@ POST /api/integrations       GET .../onepassword/vaults        scanOnePasswordIn
 
 | キー | 型 | 説明 |
 |---|---|---|
-| `onepasswordAccountUrl` | string / 省略可 | 1Password Web アプリの URL（例: `https://my.1password.com`）。Location の `config_url` 生成にのみ使用（§6.3）。未設定なら `config_url` は null |
+| `onepasswordSyncTag` | string / 既定 `seiton` | 同期候補の発見に使うタグ名（§4.3）。上限 `.max(100)` |
+| `onepasswordAccountUrl` | string / 省略可 | 1Password Web アプリの URL（例: `https://my.1password.com`）。Location の `config_url` 生成にのみ使用（§5.5）。未設定なら `config_url` は null。上限 `.max(2048)` |
 
-`PUBLIC_INTEGRATION_CONFIG_KEYS`（`packages/credentials-db/src/public-config.ts`）と `integrationConfigSchema`（`apps/web/src/lib/integration-schemas.ts`）の両方に `onepasswordAccountUrl` を追加する（両者の同期はテストで担保済みの既存機構に乗る）。上限: `.max(2048)`（URL）。
+`PUBLIC_INTEGRATION_CONFIG_KEYS`（`packages/credentials-db/src/public-config.ts`）と `integrationConfigSchema`（`apps/web/src/lib/integration-schemas.ts`）の両方に上記 2 キーを追加する（両者の同期はテストで担保済みの既存機構に乗る）。
 
 ### 5.3 認証情報（credentials DB）
 
@@ -155,11 +185,11 @@ export type OnePasswordCredentialPayload = {
 - トークンの形式検証・正規化は `packages/shared/src/onepassword-service-account-token.ts` を新設し、`cloudflare-api-token.ts` の構成を踏襲する（`MAX_LENGTH`、エラーコード union と日本語メッセージの単一ソース、`normalizeOnePasswordServiceAccountTokenDetailed()`、SHA-256 フィンガープリント関数）
   - 形式: プレフィックス `ops_` + base64url。`MAX_LENGTH = 4096`（実測 1KB 程度の 2〜3 倍）
   - `node:crypto` 依存のため client 向け barrel（`index.ts`）から re-export しない（サブパス import）
-- 接続時の疎通確認は行わない（既存インテグレーションと同様、形式チェックのみ）。接続直後に同期対象設定 UI が `vaults.list()` を呼ぶため、トークン不正はその時点で顕在化する
+- 接続時の疎通確認は行わない（既存インテグレーションと同様、形式チェックのみ）。トークン不正は初回スキャンで顕在化する
 
 ### 5.4 新テーブル `onepassword_sync_targets`
 
-同期対象アイテムの選択を保存する専用テーブル。`integrations.config`（jsonb）への保存は、(a) 選択が数百件になり得てサイズ規律がない、(b) 変更の監査証跡を残せない、(c) strict allow-list の設計意図（接続設定のような少数の静的キー）に反する、ため不採用（§13 #3）。
+同期候補と承認状態を保存する専用テーブル。`integrations.config`（jsonb）への保存は、(a) 行が数百件になり得てサイズ規律がない、(b) 状態遷移の監査証跡を残せない、(c) strict allow-list の設計意図（接続設定のような少数の静的キー）に反する、ため不採用（§13 #3）。
 
 ```typescript
 // packages/db/src/schema/onepassword-sync-targets.ts
@@ -172,20 +202,27 @@ export const onepasswordSyncTargets = pgTable('onepassword_sync_targets', {
   vaultName: varchar('vault_name', { length: 200 }).notNull(), // 表示用キャッシュ。スキャン時に更新
   itemId: varchar('item_id', { length: 36 }).notNull(),        // 1Password Item UUID（26 文字）
   itemTitle: varchar('item_title', { length: 200 }).notNull(), // 表示用キャッシュ。スキャン時に更新
-  createdByUserId: uuid('created_by_user_id').references(() => users.id),
+  status: varchar('status', { length: 50 }).notNull().default('pending'),
+    // 'pending' | 'approved' | 'dismissed'（§4.4）
+  firstDetectedAt: timestamp('first_detected_at').notNull().defaultNow(),
+  lastSeenAt: timestamp('last_seen_at'),      // アイテムとして最後に検出された時刻（タグの有無を問わない）
+  lastTaggedAt: timestamp('last_tagged_at'),  // 同期タグ付きで最後に検出された時刻
+  approvedByUserId: uuid('approved_by_user_id').references(() => users.id),
+  approvedAt: timestamp('approved_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 }, (t) => [
   unique().on(t.integrationId, t.itemId),
-  index().on(t.organizationId, t.integrationId),
+  index().on(t.organizationId, t.integrationId, t.status),
 ])
 ```
 
-- `vaultName` / `itemTitle` はあくまで UI 表示用のキャッシュ。真実は 1Password 側にあり、スキャン・選択保存のたびに上書きする
-- 1 インテグレーションあたりの選択上限は **1,000 件**（Zod でバリデーション）。レート消費と UI の実用性を鑑みた上限であり、超える運用は想定しない
-- CRUD は `packages/db/src/services/` にサービス関数を新設し、Route Handler から直接操作しない（既存方針に従う）。選択の入れ替えは `db.transaction()` で全置換する
+- `pending` 行の作成者はスキャナ（system）。承認・却下・同期解除はユーザー操作で、`approvedByUserId` / 監査ログに残す
+- UI の警告は導出で判定する: `approved` かつ `lastTaggedAt < lastSeenAt` → 「タグが外れています」、`approved`/`pending` かつ `lastSeenAt` が直近スキャンより古い → 「未検出」
+- 1 インテグレーションあたりの行数上限は **2,000 件**（うち `approved` は 1,000 件まで。Zod でバリデーション）。スキャンで候補が上限を超える場合は超過分を登録せず `scan_logs` に警告を残す（暗黙の切り捨てにしない）
+- CRUD は `packages/db/src/services/` にサービス関数を新設し、Route Handler から直接操作しない（既存方針に従う）。状態遷移・スキャンからの一括更新は `db.transaction()` で行う
 
-### 5.5 `identity_locations` への書き込み
+### 5.5 `identity_locations` への書き込み（`approved` のみ）
 
 | カラム | 値 |
 |---|---|
@@ -219,6 +256,8 @@ export const onepasswordSyncTargets = pgTable('onepassword_sync_targets', {
 4. `autoActivateForIntegration(orgId, 'onepassword')`
 5. `syncManagedInventoryForIntegration(...)` — §6.2
 
+接続直後は候補が 0 件のため、完了画面で「1Password 側で対象アイテムに同期タグ（`seiton`）を付け、スキャン後に候補を承認してください」という導線を表示する（§8.1）。
+
 ### 6.2 管理レコード（セルフインベントリ）
 
 Service Account Token は seiton が預かる秘密情報であるため、`spec-integration-credential-self-management.md` §3 の原則に従い管理レコード生成の対象とする。
@@ -242,20 +281,25 @@ Service Account Token は seiton が預かる秘密情報であるため、`spec
 2. readOnePasswordCredential() → 無ければ throw
 3. autoActivateForIntegration(orgId, 'onepassword', { actorType: 'system' })
 4. resolveLocationType(orgId, 'onepassword_vault_item') → null なら warn してスキップ（throw しない）
-5. onepassword_sync_targets を全件ロードし vaultId でグループ化
-   └ 0 件なら found=0 で正常終了（接続直後・未設定の状態）
-6. Vault ごとに items.list(vaultId)（read 1 回/Vault）
-   └ 選択済み itemId の集合でフィルタ（選択判定は fetch 層で行い、
-      ヒットしたものは typeId 解決の成否によらず seenIdentifiers に積む）
+5. onepassword_sync_targets を全件ロード
+6. vaults.list() → Vault ごとに items.list(vaultId)（read は 1 + Vault 数）
+   - タグ照合（onepasswordSyncTag、case-insensitive）は fetch 後にアプリ側で実施
 7. db.transaction:
-   - (integrationId, typeId, identifier) で upsert
+   【候補の発見・状態の更新】
+   - タグ付きで検出 & 行なし → pending として INSERT（firstDetectedAt / lastTaggedAt / lastSeenAt）
+   - 既存行のアイテムを検出 → lastSeenAt 更新。タグ付きなら lastTaggedAt も更新。
+     vaultName / itemTitle キャッシュを最新化
+   【Location の upsert（approved のみ）】
+   - approved かつ検出されたアイテムを (integrationId, typeId, identifier) で upsert
      INSERT → created++ / UPDATE → { lastSeenAt, path, configUrl, rawMetadata, deletedAt: null }
-   - onepassword_sync_targets の vaultName / itemTitle キャッシュを最新化
+     （typeId 解決の成否によらず、検出された approved の identifier は seenIdentifiers に積む）
    - softDeleteMissingLocations(tx, { integrationId, seenIdentifiers, excludeConditions })
 8. credentialsCreated = 0（§6.4）
 ```
 
-`jobs/scanner/src/index.ts` の dispatch に `onepassword` 分岐を追加し、`location-config-url.ts` に `ONEPASSWORD_VAULT_ITEM` の case を追加する。
+- **`approved` 以外の行から Location を作らない**。soft-delete の分母（`seenIdentifiers`）も approved の検出結果のみで構成する。`dismissed`（同期解除）済みの identifier は seenIdentifiers に入らないため、次回スキャンで自然に soft-delete される
+- タグ照合はアプリ側フィルタのため、Vault 内の全アイテムのメタデータが一度メモリを通る。保存するのは候補行と approved の Location のみで、対象外アイテムのメタデータは永続化しない
+- `jobs/scanner/src/index.ts` の dispatch に `onepassword` 分岐を追加し、`location-config-url.ts` に `ONEPASSWORD_VAULT_ITEM` の case を追加する
 
 ### 6.4 Location のみ生成し、Credential は生成しない
 
@@ -267,17 +311,17 @@ Service Account Token は seiton が預かる秘密情報であるため、`spec
 
 | 失敗 | 扱い |
 |---|---|
-| 同期対象一覧（`onepassword_sync_targets`）のロード失敗 | throw（分母が定まらない） |
-| ある Vault の `items.list()` 失敗（権限剥奪・レート超過・404 等） | `logScannerError` で warn し、`notLike('onepassword_vault_item:{vaultId}:%')`（`escapeLikePattern` 適用）を `excludeConditions` に積んで soft-delete から除外。**全 Vault が失敗した場合のみ throw** |
+| `onepassword_sync_targets` のロード失敗 / `vaults.list()` 失敗 | throw（分母が定まらない） |
+| ある Vault の `items.list()` 失敗（権限剥奪・レート超過・404 等） | `logScannerError` で warn し、`notLike('onepassword_vault_item:{vaultId}:%')`（`escapeLikePattern` 適用）を `excludeConditions` に積んで soft-delete から除外。その Vault の行は `lastSeenAt` / `lastTaggedAt` を更新しない（未検出扱いにもしない）。**全 Vault が失敗した場合のみ throw** |
 | SDK クライアント初期化失敗（トークン失効等） | throw（scan_logs に failed + lastError） |
 
-Vault 単位の失敗は「アクセスできなくなった」だけで「アイテムが消えた」ではないため、削除扱いにしない。トークン再発行で Vault が減った場合、その Vault は `items.list()` がエラーになり続けるが上記により Location は残る。意図的に対象から外す場合は UI で選択解除する（→ 次回スキャンで削除済み化）。
+Vault 単位の失敗は「アクセスできなくなった」だけで「アイテムが消えた」ではないため、削除扱いにしない。トークン再発行で Vault が減った場合、その Vault は `items.list()` がエラーになり続けるが上記により Location は残る。意図的に対象から外す場合は seiton 側で同期解除する（→ 次回スキャンで削除済み化）。
 
 ### 6.6 レート制限方針
 
-- スキャンの read 回数は Vault 数と同数であり、ページネーション・スロットリング機構は初期実装では不要（`items.list()` は全件返す）
-- レート超過エラーは §6.5 の Vault 単位失敗として扱う。リトライはしない（次回スキャンに委ねる）
-- 同期対象設定 UI の live 呼び出し（§7）も同一トークンの消費となるため、Web API 側で 1 リクエスト = 1 SDK 呼び出しに留め、ポーリングは行わない
+- スキャンの read 回数は `1 + Vault 数` であり、ページネーション・スロットリング機構は初期実装では不要（`items.list()` は全件返す）
+- レート超過エラーは §6.5 の失敗として扱う。リトライはしない（次回スキャンに委ねる）
+- 候補一覧・承認 UI は DB（`onepassword_sync_targets`）のみを読むため 1Password API を消費しない。候補の更新は既存の手動スキャン（`POST /api/integrations/:id/scan`）に相乗りし、live 呼び出し専用のエンドポイントは設けない
 
 ---
 
@@ -285,16 +329,15 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 
 | エンドポイント | 変更 | 説明 |
 |---|---|---|
-| `POST /api/integrations` | 拡張 | `type: 'onepassword'` を受け付ける（credential = Service Account Token、config = `onepasswordAccountUrl?`） |
+| `POST /api/integrations` | 拡張 | `type: 'onepassword'` を受け付ける（credential = Service Account Token、config = `onepasswordSyncTag` / `onepasswordAccountUrl?`） |
+| `PATCH /api/integrations/:id` | 拡張 | `onepasswordSyncTag` / `onepasswordAccountUrl` の変更（既存の config 更新に乗る） |
 | `PUT /api/integrations/:id/credential` | 拡張 | トークンのローテーション（Vault アクセス範囲の変更もこれで行う）。管理レコードの hint（フィンガープリント）も更新される |
-| `GET /api/integrations/:id/onepassword/vaults` | **新設** | SDK `vaults.list()` を live 呼び出しし `[{ id, title, activeItemCount }]` を返す。同期対象設定 UI 用 |
-| `GET /api/integrations/:id/onepassword/vaults/:vaultId/items` | **新設** | SDK `items.list(vaultId)` を live 呼び出しし `[{ id, title, category, tags, updatedAt }]` を返す。**シークレット値は取得しない** |
-| `GET /api/integrations/:id/onepassword/sync-targets` | **新設** | 現在の選択一覧（`onepassword_sync_targets`） |
-| `PUT /api/integrations/:id/onepassword/sync-targets` | **新設** | 選択の全置換。`{ targets: [{ vaultId, vaultName, itemId, itemTitle }] }`、上限 1,000 件。トランザクションで置換し監査ログを記録 |
-| `POST /api/integrations/:id/scan` | 変更なし | 既存の dispatch が `onepassword` に対応するのみ |
+| `GET /api/integrations/:id/onepassword/sync-targets` | **新設** | 候補・承認済み・却下済みの一覧。各行に導出済みの警告（タグ外れ・未検出）を付与して返す |
+| `PATCH /api/integrations/:id/onepassword/sync-targets` | **新設** | 状態遷移の一括適用: `{ updates: [{ id, status }] }`。許可される遷移は §4.4 の図の通り（それ以外は 409）。トランザクションで適用し監査ログを記録 |
+| `DELETE /api/integrations/:id/onepassword/sync-targets/:targetId` | **新設** | 未検出行の整理用。`approved` の行は直接削除不可（先に同期解除を要求、409） |
+| `POST /api/integrations/:id/scan` | 変更なし | 既存の dispatch が `onepassword` に対応するのみ。候補の発見もスキャンの一部として実行される |
 
-- 「設定フォームのための選択肢を外部サービスから取得する」エンドポイントは既存インテグレーションに前例がない新設面。1Password 側エラー（401/403/429）は `502` + エラーコードで返し、UI が「トークンを確認してください」等を表示する
-- live 呼び出し系はサーバー側（Route Handler）で credentials DB からトークンを読んで実行する。トークンがブラウザに渡ることはない
+- sync-targets 系はすべて DB のみを参照・更新し、1Password への live 呼び出しは行わない（トークンがブラウザに渡ることも、Web リクエスト起因でレートを消費することもない）
 
 ---
 
@@ -305,38 +348,42 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | 項目 | 必須 | 説明 |
 |---|---|---|
 | Service Account トークン | ✅ | `type="password"`。形式エラーは `@seiton/shared` のメッセージをそのまま表示 |
+| 同期タグ | - | 既定値 `seiton` をプレースホルダで案内。変更可能 |
 | アカウント URL | - | 例: `https://my.1password.com`。Location へのリンク生成に使用 |
 
 - 冒頭に `<DocsLink slug="integrations/1password" />` を設置
-- `create-integration-dialog.tsx`（`defaultDisplayNames` / type union / 分岐）、`available-integrations-section.tsx`（一覧 + アイコン）、`integration-card.tsx` / `integration-info.ts`（カード情報行: アカウント URL・同期対象数）への追加も併せて行う
-- 接続完了後、「同期対象のアイテムを選択してください」への導線を表示する（未選択のままでは何も同期されないため）
+- `create-integration-dialog.tsx`（`defaultDisplayNames` / type union / 分岐）、`available-integrations-section.tsx`（一覧 + アイコン）、`integration-card.tsx` / `integration-info.ts`（カード情報行: 同期タグ・承認済み件数・**候補件数バッジ**）への追加も併せて行う
+- 接続完了後、「1Password 側で対象アイテムに同期タグを付け、スキャン後に候補を承認してください」の案内を表示する
 
-### 8.2 同期対象設定ダイアログ（新規: `onepassword-sync-targets-dialog.tsx`）
+### 8.2 同期対象管理ダイアログ（新規: `onepassword-sync-targets-dialog.tsx`）
 
-`aws-config-dialog.tsx`（接続後に設定を編集する唯一の前例）に倣い、インテグレーションカードから開く。
+`aws-config-dialog.tsx`（接続後に設定を編集する前例）に倣い、インテグレーションカードから開く。タブまたはセクションで 3 状態を表示:
 
-- Vault 一覧（`GET .../vaults`）→ Vault を展開するとアイテム一覧（`GET .../vaults/:id/items`）をチェックボックスで表示。タイトル・カテゴリ・タグを表示し、検索ボックスで絞り込み可能
-- Vault 単位の「すべて選択」チェックを提供する（ただし保存されるのはあくまでアイテム単位の明示選択であり、以後の新規アイテムは自動追加されない旨を注記）
-- 既に選択済みで 1Password 側に存在しないアイテムは「未検出」バッジ付きで表示し、選択解除できる
-- 保存時の警告（AWS の文言に倣う）: **「選択を解除したアイテムの Location は次回のスキャンで削除済みになります」**
-- 保存 = `PUT .../sync-targets`（全置換）
+- **同期候補（pending）**: タグ付きで発見されたアイテム。Vault 名・タイトル・カテゴリ・タグ・検出日時を表示し、複数選択して「承認」「却下」できる。検索ボックスで絞り込み可能
+- **同期中（approved）**: 承認済み一覧。「タグが外れています」「未検出」の警告バッジを表示。「同期解除」操作には確認ダイアログ + 警告文言: **「同期を解除したアイテムの Location は次回のスキャンで削除済みになります」**（AWS の文言に倣う）
+- **却下済み（dismissed）**: 再検討（pending に戻す）と行削除が可能
+
+同期タグ・アカウント URL の編集も本ダイアログに含める（`PATCH /api/integrations/:id`）。タグ変更時は「変更後は新しいタグの付いたアイテムのみが候補として検出されます」と注記する。
 
 ### 8.3 Storybook
 
-新規クライアントコンポーネント（フォーム・ダイアログ）は CSF3 + `tags: ['autodocs']` でストーリーを追加する（title: `Dashboard/Integrations/...`）。
+新規クライアントコンポーネント（フォーム・ダイアログ）は CSF3 + `tags: ['autodocs']` でストーリーを追加する（title: `Dashboard/Integrations/...`）。候補あり・警告あり・空状態のストーリーを用意する。
 
 ---
 
 ## 9. 権限（RBAC）・監査ログ
 
-- 接続・切断・認証情報更新・同期対象変更の権限は既存インテグレーションと同一とする
+- 接続・切断・認証情報更新・候補の承認/却下/同期解除の権限は既存インテグレーション操作と同一とする
 - `AUDIT_ACTIONS` に追加:
 
 ```typescript
-'integration.onepassword.sync_targets.update'  // 同期対象の変更（追加/削除件数を metadata に記録）
+'integration.onepassword.sync_target.approve'   // 候補の承認（対象アイテム・件数を metadata に記録）
+'integration.onepassword.sync_target.dismiss'   // 候補の却下 / 承認済みの同期解除
+'integration.onepassword.sync_target.restore'   // 却下済みの再検討（pending へ復帰）
+'integration.onepassword.sync_target.delete'    // 未検出行の削除
 ```
 
-接続・切断・ローテーションは既存の汎用アクションに乗る。監査記録はサービス層で行う（既存方針）。
+接続・切断・ローテーション・config 変更（同期タグ等）は既存の汎用アクションに乗る。監査記録はサービス層で行う（既存方針）。
 
 ---
 
@@ -344,6 +391,7 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 
 - Pub/Sub（`nhi-detected`）基盤は未整備のため、本連携も発行しない。基盤整備後にスキャナ共通の書き込みパスへ集約的に追加される想定であり、本連携固有の対応は不要
 - 預かった Service Account Token の管理レコード（§6.2）は、リスク評価基盤の整備後、他の預かりキーと同様にローテーション期限等の評価対象となる
+- 将来: `inbox_items` 基盤の実装後は、同期候補の通知（「未承認の候補が N 件あります」）を Inbox / Slack 通知に統合することを検討する（現時点ではカードのバッジ表示のみ）
 - 将来: Events Reporting API を使えば「同期対象アイテムが最近参照されているか」を取得でき、未使用 NHI の検出に活用できる（別トークン・別レート制限。§13）
 
 ---
@@ -355,11 +403,11 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 - `apps/web/content/docs/integrations/1password.md` を新設（`cloudflare.md` の構成を踏襲）
   1. Service Account の作成手順 — スキャン専用アカウントとし、**NHI を保管する Vault のみに読み取り権限**を付与することを推奨
   2. seiton への接続（UI ラベルを一字一句転記）
-  3. 同期対象アイテムの選択手順と挙動（新規アイテムは自動追加されない・選択解除は削除済み化・アーカイブ/削除の反映）
-  4. スキャン結果の見え方・トラブルシューティング（トークン失効・レート超過・Vault アクセス剥奪のエラー文言）
-- `disconnect.md` に「1Password の場合」を追記
+  3. 同期の仕組み — タグ付け → スキャンで候補検出 → seiton で承認、の流れ。タグを付けただけでは同期されないこと、タグが外れても自動削除されないこと、1Password 側でのアイテム削除・アーカイブは削除済みとして反映されること
+  4. スキャン結果の見え方・トラブルシューティング（トークン失効・レート超過・Vault アクセス剥奪のエラー文言、候補が検出されないときの確認手順 = タグ名・Vault 権限）
+- `disconnect.md` に「1Password の場合」を追記（切断時は候補・承認状態も削除される: `onDelete: 'cascade'`）
 - CLAUDE.md のコード↔ドキュメント対応表に行を追加（`credential-forms.tsx`（1Password フォーム）/ `onepassword-sync-targets-dialog.tsx` / `jobs/scanner/src/onepassword*.ts` → `integrations/1password.md`）
-- UI ラベルの用語を `prh.yml` に登録（「Service Account トークン」「同期対象」等）
+- UI ラベルの用語を `prh.yml` に登録（「Service Account トークン」「同期タグ」「同期候補」等）
 
 ---
 
@@ -368,9 +416,9 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | 種別 | 対象 |
 |---|---|
 | 単体（shared） | `onepassword-service-account-token.ts`: 正常形式・プレフィックス不正・長さ超過・フィンガープリント安定性 |
-| 単体（scanner） | `onepassword.ts`: fetch 層（SDK）を `vi.mock` + `vi.hoisted` でモックし、選択フィルタ・upsert・キャッシュ更新・Vault 単位失敗時の `excludeConditions`・全 Vault 失敗時 throw・同期対象 0 件時の正常終了を検証 |
-| 単体（db services） | `onepassword_sync_targets` の全置換トランザクション・上限バリデーション |
-| E2E（apps/web） | 接続 → 同期対象選択 → 保存の一連フロー。1Password への live 呼び出しは `page.route()` で `/api/integrations/*/onepassword/**` をモック（サードパーティ非依存の原則）。選択解除時の警告表示も検証 |
+| 単体（scanner） | `onepassword.ts`: fetch 層（SDK）を `vi.mock` + `vi.hoisted` でモックし、①タグ照合（大文字小文字）②候補の新規登録 ③approved のみ Location upsert ④タグ外れで Location が消えないこと ⑤アイテム消失で soft-delete されること ⑥dismissed の identifier が seenIdentifiers に入らないこと ⑦Vault 単位失敗時の `excludeConditions` と lastSeenAt 非更新 ⑧全 Vault 失敗時 throw ⑨候補上限超過時の警告、を検証 |
+| 単体（db services） | 状態遷移の許可判定（不正遷移の拒否）・一括更新トランザクション・上限バリデーション |
+| E2E（apps/web） | 候補一覧 → 承認 → 承認済み表示の一連フロー、同期解除時の警告表示、タグ外れ/未検出バッジ。前提データ（integration・sync_targets 行）は `e2e/helpers.ts` の API ヘルパーで作成し、1Password への外部呼び出しは発生させない（sync-targets API は DB のみ参照のため `page.route()` モックも不要） |
 
 ---
 
@@ -379,20 +427,23 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | # | 論点 | 決定 | 理由 |
 |---|---|---|---|
 | 1 | 連携方式 | Service Accounts + 公式 JS SDK | 追加インフラ不要・トークン 1 つで完結。Connect Server は顧客側運用が必要で SaaS のセットアップ体験に不適。CLI はバイナリ同梱が必要で SDK に対する優位性なし |
-| 2 | 同期単位 | アイテム明示選択（オプトイン） | 全量同期はノイズで管理が破綻する（本仕様の動機）。seiton 側で選択の意図と変更履歴を監査できる |
-| 3 | 選択の保存先 | 専用テーブル `onepassword_sync_targets` | `integrations.config` は少数の静的キー前提の strict allow-list であり、数百件規模・変更監査が必要な選択リストには不適 |
-| 4 | 新規アイテムの自動追随 | しない | オプトイン原則。自動追随は「気づかぬうちに同期対象が増える」ことになり選択制の意味が薄れる |
-| 5 | 選択解除・1Password 側削除の反映 | 次回スキャンで soft-delete | 既存の `softDeleteMissingLocations` の意味論そのまま（AWS リージョン変更と同挙動）。UI に警告を表示 |
-| 6 | スキャンでの Credential 生成 | しない（Location のみ） | アイテムがどのサービスのキーかをメタデータから確実に判定できない。誤登録の恒久化を避け、紐付けはユーザーのエンリッチメントに委ねる |
-| 7 | 預かりトークンの `identifier_hint` | SHA-256 フィンガープリント（44 文字） | トークン ID をオフライン導出できない（Cloudflare と同方式）。スキャナが Service Account を列挙する経路がないため自己除外ロジックは不要 |
-| 8 | シークレット値の取り扱い | `items.get()` を一切呼ばない | `items.list()` はメタデータのみ返す。値がプロセスに載る経路を作らない |
-| 9 | `config_url` | アカウント URL の任意入力から生成 | SDK からアカウント URL を取得する確実な手段がないため。未入力なら null（既存の `buildLocationConfigUrl` は null 許容） |
-| 10 | Vault アクセス範囲の変更 | トークン再発行（既存ローテーション API） | Service Account の権限は発行後変更できないという 1Password 側の仕様 |
-| 11 | タグベース同期 | 将来検討 | 変更が 1Password 側で暗黙に起き seiton 側で追跡できない。まず明示選択で運用実績を作ってから、補助モードとして再検討 |
-| 12 | Events API 連携 | 将来検討 | アイテム利用状況は未使用 NHI 検出に有用だが、別トークン・別スコープの独立した機能であり本仕様の範囲外 |
+| 2 | 同期対象の指定方式 | **タグによる発見 + seiton 側の承認**（対話レビューで決定） | 日常の追加は 1Password 側のタグ付けで完結して運用が軽く、台帳への反映は必ず seiton の承認 = 監査ログを通る。タグのみの自動同期は変更が暗黙に起き追跡不能、UI ピッカーのみは動線が重く登録漏れに気づけない（§4.2） |
+| 3 | 候補・承認状態の保存先 | 専用テーブル `onepassword_sync_targets` | `integrations.config` は少数の静的キー前提の strict allow-list であり、数百件規模・状態遷移・監査が必要なデータには不適 |
+| 4 | タグ付きアイテムの自動同期 | しない（承認まで Location を作らない） | オプトイン確定を seiton 側に置くことが本方式の目的。タグ操作ミスが台帳に直接影響しない |
+| 5 | 承認済みアイテムのタグが外れた場合 | Location は削除せず警告表示。除外は seiton 側の明示操作のみ | タグはアイテムの実在と無関係な「意図の表明」であり事故で外れ得る。意図の変更は監査可能な操作で確定させる |
+| 6 | 1Password 側でのアイテム削除・アーカイブ | 次回スキャンで soft-delete | 保管場所としての実在が消えた事実の反映。既存の `softDeleteMissingLocations` の意味論そのまま |
+| 7 | 同期解除（approved → dismissed） | 次回スキャンで soft-delete。UI で事前警告 | AWS リージョン変更と同挙動。明示操作なので警告 + 確認で足りる |
+| 8 | スキャンでの Credential 生成 | しない（Location のみ） | アイテムがどのサービスのキーかをメタデータから確実に判定できない。誤登録の恒久化を避け、紐付けはユーザーのエンリッチメントに委ねる |
+| 9 | 預かりトークンの `identifier_hint` | SHA-256 フィンガープリント（44 文字） | トークン ID をオフライン導出できない（Cloudflare と同方式）。スキャナが Service Account を列挙する経路がないため自己除外ロジックは不要 |
+| 10 | シークレット値の取り扱い | `items.get()` を一切呼ばない | `items.list()` はメタデータのみ返す（tags を含む）。値がプロセスに載る経路を作らない |
+| 11 | `config_url` | アカウント URL の任意入力から生成 | SDK からアカウント URL を取得する確実な手段がないため。未入力なら null（既存の `buildLocationConfigUrl` は null 許容） |
+| 12 | Vault アクセス範囲の変更 | トークン再発行（既存ローテーション API） | Service Account の権限は発行後変更できないという 1Password 側の仕様 |
+| 13 | 候補発見の live API | 設けない（スキャンに相乗り） | 候補・承認 UI は DB のみ参照とし、Web リクエスト起因のレート消費とエンドポイントの重複を避ける。手動スキャンは既存エンドポイントで可能 |
+| 14 | Events API 連携 | 将来検討 | アイテム利用状況は未使用 NHI 検出に有用だが、別トークン・別スコープの独立した機能であり本仕様の範囲外 |
 
 ### 未解決論点（実装前に確認）
 
 - レート制限の時間あたり上限の正確な数値はプラン別に公式ドキュメント（developer.1password.com/docs/service-accounts/rate-limits/）で最終確認する（本文 §2.4 の日次上限は Business プランの公表値）
 - `@1password/sdk` のバージョン固定方針と、SDK が要求する Node.js 最小バージョンの CI イメージとの整合
-- 選択上限 1,000 件の妥当性（初期ユーザーの Vault 規模を見て調整）
+- 行数上限（候補 2,000 / 承認済み 1,000）の妥当性（初期ユーザーの Vault 規模を見て調整）
+- 候補検出の通知手段（現状はカードのバッジのみ。Inbox / Slack 通知は基盤整備後に §10 の方針で検討）
