@@ -2,9 +2,8 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import type { IntegrationType } from '@seiton/shared'
 import { CreateIntegrationDialog } from './create-integration-dialog'
-
-type IntegrationType = 'github' | 'gcp' | 'aws' | 'cloudflare' | 'onepassword'
 
 const availableIntegrations: { type: IntegrationType; name: string; description: string }[] = [
   {

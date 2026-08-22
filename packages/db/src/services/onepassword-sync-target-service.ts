@@ -30,11 +30,8 @@ const ALLOWED_TRANSITIONS: Record<OnePasswordSyncTargetStatus, OnePasswordSyncTa
   dismissed: ['pending'],
 }
 
-/** 遷移から監査アクションを引く（遷移の許可判定と同じ表現に揃える） */
-function auditActionForTransition(
-  from: OnePasswordSyncTargetStatus,
-  to: OnePasswordSyncTargetStatus,
-): AuditAction {
+/** 遷移先から監査アクションを引く（許可される遷移では遷移先だけでアクションが決まる） */
+function auditActionForTransition(to: OnePasswordSyncTargetStatus): AuditAction {
   if (to === 'approved') return AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_APPROVE
   if (to === 'dismissed') return AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_DISMISS
   // dismissed → pending（再検討）のみが残る
@@ -104,7 +101,12 @@ export type UpdateOnePasswordSyncTargetStatusesParams = {
 export async function updateOnePasswordSyncTargetStatuses(
   params: UpdateOnePasswordSyncTargetStatusesParams,
 ) {
-  const { integrationId, organizationId, updates, actorType, actorId } = params
+  const { integrationId, organizationId, actorType, actorId } = params
+  // 同一 id の重複エントリは「最後に指定された状態」を採用する。重複を残したまま
+  // 処理すると、各エントリが更新前のスナップショットで検証され、承認上限の増減
+  // （approvedDelta）が二重計上されて上限のバイパス・誤検知や、実際には片方しか
+  // 効いていない遷移の監査ログが残ってしまう
+  const updates = [...new Map(params.updates.map((u) => [u.id, u])).values()]
   if (updates.length === 0) return []
 
   await findOwnedOnePasswordIntegration(integrationId, organizationId)
@@ -145,27 +147,37 @@ export async function updateOnePasswordSyncTargetStatuses(
     }
     if (applied.length === 0) return []
 
-    // 承認済み上限の検証（今回の遷移適用後の件数で判定する）
-    const approvedRows = await tx.query.onepasswordSyncTargets.findMany({
-      columns: { id: true },
-      where: and(
+    // 承認済み上限の検証（今回の遷移適用後の件数で判定する）。
+    // NOTE: check-then-write のため、同時リクエストが両方通過して上限を僅かに
+    // 超えることはあり得る。上限はレート・UI 実用性のためのガードレールであり
+    // 厳密な不変条件ではないので、行ロックによる直列化は行わない
+    const approvedCount = await tx.$count(
+      onepasswordSyncTargets,
+      and(
         eq(onepasswordSyncTargets.organizationId, organizationId),
         eq(onepasswordSyncTargets.integrationId, integrationId),
         eq(onepasswordSyncTargets.status, 'approved'),
       ),
-    })
+    )
     const approvedDelta =
       applied.filter((a) => a.to === 'approved').length -
       applied.filter((a) => a.from === 'approved').length
-    if (approvedRows.length + approvedDelta > ONEPASSWORD_SYNC_TARGET_MAX_APPROVED) {
+    if (approvedCount + approvedDelta > ONEPASSWORD_SYNC_TARGET_MAX_APPROVED) {
       throw new OnePasswordSyncTargetError(
         `同期中にできるアイテムは ${ONEPASSWORD_SYNC_TARGET_MAX_APPROVED} 件までです`,
         'APPROVED_LIMIT_EXCEEDED',
       )
     }
 
+    // 更新は遷移先ごとにまとめて発行する（SET 句は遷移先だけで決まるため最大 3 文）
     const now = new Date()
+    const idsByStatus = new Map<OnePasswordSyncTargetStatus, string[]>()
     for (const { row, to } of applied) {
+      const ids = idsByStatus.get(to) ?? []
+      ids.push(row.id)
+      idsByStatus.set(to, ids)
+    }
+    for (const [to, ids] of idsByStatus) {
       await tx
         .update(onepasswordSyncTargets)
         .set({
@@ -178,13 +190,13 @@ export async function updateOnePasswordSyncTargetStatuses(
               : {}),
           updatedAt: now,
         })
-        .where(eq(onepasswordSyncTargets.id, row.id))
+        .where(inArray(onepasswordSyncTargets.id, ids))
     }
 
     // 監査ログは遷移種別ごとに 1 行へまとめる（値の一覧は after 側に記録）
     const byAction = new Map<AuditAction, typeof applied>()
     for (const entry of applied) {
-      const action = auditActionForTransition(entry.from, entry.to)
+      const action = auditActionForTransition(entry.to)
       const list = byAction.get(action) ?? []
       list.push(entry)
       byAction.set(action, list)

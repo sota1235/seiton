@@ -125,3 +125,31 @@ describe('normalizeCredentialInput (cloudflare)', () => {
     expect(result.error).toContain('Account ID')
   })
 })
+
+describe('normalizeCredentialInput (onepassword)', () => {
+  const validToken = `ops_${'A'.repeat(40)}`
+
+  it('前後の空白を落としたトークンで credential を置き換える', () => {
+    const result = normalizeCredentialInput({
+      type: 'onepassword',
+      serviceAccountToken: `  ${validToken}\n`,
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    if (result.credential.type !== 'onepassword') throw new Error('unexpected type')
+    expect(result.credential.serviceAccountToken).toBe(validToken)
+    expect(result.gcp).toBeUndefined()
+  })
+
+  it('形式が不正なトークンは原因別メッセージでエラーにする', () => {
+    const result = normalizeCredentialInput({
+      type: 'onepassword',
+      serviceAccountToken: 'not-a-token',
+    })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain('Service Account トークンの形式')
+  })
+})

@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
-import { AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm } from './credential-forms'
+import type { IntegrationType } from '@seiton/shared'
+import { AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
   open: boolean
   onClose: () => void
-  integrationType: 'github' | 'gcp' | 'aws' | 'cloudflare' | 'onepassword'
+  integrationType: IntegrationType
   onCreated: () => void
 }
 
@@ -71,8 +72,8 @@ export function CreateIntegrationDialog({
   }
 
   // 1Password はトークン（credential）と同期タグ等（非秘密の config）を同時に受け取る
-  async function handleOnePasswordSubmit(data: Record<string, unknown>) {
-    await create({ config: data['config'] ?? {}, credential: data['credential'] })
+  async function handleOnePasswordSubmit(data: OnePasswordConnectPayload) {
+    await create({ config: data.config, credential: data.credential })
   }
 
   return (

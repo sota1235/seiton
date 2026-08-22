@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => {
   const targetsFindMany = vi.fn()
   const txTargetsFindMany = vi.fn()
   const txTargetsFindFirst = vi.fn()
+  const txCount = vi.fn().mockResolvedValue(0)
   const txUpdateWhere = vi.fn().mockResolvedValue(undefined)
   const txUpdateSet = vi.fn(() => ({ where: txUpdateWhere }))
   const txUpdate = vi.fn(() => ({ set: txUpdateSet }))
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => {
     query: {
       onepasswordSyncTargets: { findMany: txTargetsFindMany, findFirst: txTargetsFindFirst },
     },
+    $count: txCount,
     update: txUpdate,
     delete: txDelete,
   }
@@ -23,6 +25,7 @@ const mocks = vi.hoisted(() => {
   return {
     integrationsFindFirst,
     targetsFindMany,
+    txCount,
     txTargetsFindMany,
     txTargetsFindFirst,
     txUpdate,
@@ -112,9 +115,7 @@ describe('listOnePasswordSyncTargets', () => {
 
 describe('updateOnePasswordSyncTargetStatuses', () => {
   it('pending → approved を適用し、承認者と監査ログを記録する', async () => {
-    mocks.txTargetsFindMany
-      .mockResolvedValueOnce([targetRow()]) // 対象行のロード
-      .mockResolvedValueOnce([]) // 承認済み件数
+    mocks.txTargetsFindMany.mockResolvedValueOnce([targetRow()])
     const result = await updateOnePasswordSyncTargetStatuses({
       ...baseParams,
       updates: [{ id: 'target-1', status: 'approved' }],
@@ -135,9 +136,7 @@ describe('updateOnePasswordSyncTargetStatuses', () => {
   })
 
   it('dismissed → pending は RESTORE として記録する', async () => {
-    mocks.txTargetsFindMany
-      .mockResolvedValueOnce([targetRow({ status: 'dismissed' })])
-      .mockResolvedValueOnce([])
+    mocks.txTargetsFindMany.mockResolvedValueOnce([targetRow({ status: 'dismissed' })])
     await updateOnePasswordSyncTargetStatuses({
       ...baseParams,
       updates: [{ id: 'target-1', status: 'pending' }],
@@ -187,12 +186,28 @@ describe('updateOnePasswordSyncTargetStatuses', () => {
     expect(mocks.createAuditLog).not.toHaveBeenCalled()
   })
 
+  it('重複 id は最後に指定された状態だけを採用する（二重計上・矛盾ログを防ぐ）', async () => {
+    mocks.txTargetsFindMany.mockResolvedValueOnce([targetRow()])
+    const result = await updateOnePasswordSyncTargetStatuses({
+      ...baseParams,
+      updates: [
+        { id: 'target-1', status: 'approved' },
+        { id: 'target-1', status: 'dismissed' },
+      ],
+    })
+
+    expect(result).toEqual([{ id: 'target-1', status: 'dismissed' }])
+    expect(mocks.txUpdate).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ action: AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_DISMISS }),
+      mocks.tx,
+    )
+  })
+
   it('承認済み上限を超える承認は APPROVED_LIMIT_EXCEEDED', async () => {
-    mocks.txTargetsFindMany
-      .mockResolvedValueOnce([targetRow()])
-      .mockResolvedValueOnce(
-        Array.from({ length: ONEPASSWORD_SYNC_TARGET_MAX_APPROVED }, (_, i) => ({ id: `a-${i}` })),
-      )
+    mocks.txTargetsFindMany.mockResolvedValueOnce([targetRow()])
+    mocks.txCount.mockResolvedValueOnce(ONEPASSWORD_SYNC_TARGET_MAX_APPROVED)
     await expect(
       updateOnePasswordSyncTargetStatuses({
         ...baseParams,

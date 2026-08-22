@@ -232,6 +232,21 @@ export function CloudflareCredentialForm({
 }
 
 /**
+ * 1Password の接続フォームが onSubmit へ渡す payload。
+ * credential と非秘密の config を同時に受け取る初のプロバイダのため、
+ * 汎用の CredentialFormProps（Record<string, unknown>）ではなく型で判別できる形にする
+ * （誤って認証情報更新ダイアログへ配線して不正な形が PUT されるのを型で防ぐ）
+ */
+export type OnePasswordConnectPayload = {
+  credential: { type: 'onepassword'; serviceAccountToken: string }
+  config: { onepasswordSyncTag?: string; onepasswordAccountUrl?: string }
+}
+
+type OnePasswordConnectFormProps = Omit<CredentialFormProps, 'onSubmit'> & {
+  onSubmit: (data: OnePasswordConnectPayload) => void
+}
+
+/**
  * 1Password の接続フォーム（新規接続用）。
  * Service Account トークン（credential）に加えて、同期タグ・アカウント URL
  * （非秘密の config）を受け取るため、onSubmit には { credential, config } を渡す
@@ -241,7 +256,7 @@ export function OnePasswordConnectForm({
   isSaving,
   error,
   submitLabel = '保存する',
-}: CredentialFormProps) {
+}: OnePasswordConnectFormProps) {
   const [serviceAccountToken, setServiceAccountToken] = useState('')
   const [syncTag, setSyncTag] = useState('')
   const [accountUrl, setAccountUrl] = useState('')

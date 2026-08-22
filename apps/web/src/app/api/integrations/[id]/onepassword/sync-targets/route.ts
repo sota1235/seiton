@@ -3,7 +3,6 @@ import { z } from 'zod'
 import {
   ONEPASSWORD_SYNC_TARGET_MAX_ROWS,
   ONEPASSWORD_SYNC_TARGET_STATUSES,
-  OnePasswordSyncTargetError,
   listOnePasswordSyncTargets,
   updateOnePasswordSyncTargetStatuses,
 } from '@seiton/db'
@@ -11,6 +10,7 @@ import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
 import { deriveOnePasswordSyncTargetWarnings } from '@/lib/onepassword-sync-target-warnings'
+import { onepasswordSyncTargetErrorResponse } from '@/lib/onepassword-sync-target-errors'
 
 const paramsSchema = z.object({ id: idSchema })
 
@@ -27,21 +27,6 @@ const patchBodySchema = z
       .max(ONEPASSWORD_SYNC_TARGET_MAX_ROWS),
   })
   .strict()
-
-function errorResponse(err: unknown): NextResponse | null {
-  if (err instanceof OnePasswordSyncTargetError) {
-    if (err.code === 'NOT_FOUND') {
-      return NextResponse.json({ error: err.message }, { status: 404 })
-    }
-    if (err.code === 'INVALID_TRANSITION' || err.code === 'APPROVED_NOT_DELETABLE') {
-      return NextResponse.json({ error: err.message, code: err.code }, { status: 409 })
-    }
-    if (err.code === 'APPROVED_LIMIT_EXCEEDED') {
-      return NextResponse.json({ error: err.message, code: err.code }, { status: 400 })
-    }
-  }
-  return null
-}
 
 /**
  * GET: 同期対象（候補・同期中・却下済み）の一覧。
@@ -72,7 +57,7 @@ export const GET = withAuth(async (_req, ctx, authCtx) => {
       })),
     })
   } catch (err) {
-    const response = errorResponse(err)
+    const response = onepasswordSyncTargetErrorResponse(err)
     if (response) return response
     throw err
   }
@@ -87,7 +72,7 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
 
-  const bodyParsed = patchBodySchema.safeParse(await req.json())
+  const bodyParsed = patchBodySchema.safeParse(await req.json().catch(() => null))
   if (!bodyParsed.success) {
     return NextResponse.json({ error: '変更内容の形式が正しくありません' }, { status: 400 })
   }
@@ -102,7 +87,7 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
     })
     return NextResponse.json({ updated: applied })
   } catch (err) {
-    const response = errorResponse(err)
+    const response = onepasswordSyncTargetErrorResponse(err)
     if (response) return response
     throw err
   }

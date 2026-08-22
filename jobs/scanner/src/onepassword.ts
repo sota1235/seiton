@@ -1,5 +1,5 @@
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq, notLike } from 'drizzle-orm'
+import { and, eq, inArray, notLike } from 'drizzle-orm'
 import {
   db,
   identityLocations,
@@ -13,6 +13,8 @@ import {
 import { readOnePasswordCredential } from '@seiton/credentials-db/reader'
 import {
   ONEPASSWORD_DEFAULT_SYNC_TAG,
+  normalizeOnePasswordAccountUrl,
+  normalizeOnePasswordSyncTag,
   onepasswordTagMatches,
   onepasswordVaultItemUrl,
 } from '@seiton/shared'
@@ -23,8 +25,16 @@ import {
   fetchOnePasswordVaults,
   fetchOnePasswordVaultItems,
 } from './onepassword-fetch'
+import { mapWithConcurrency } from './concurrency'
 import { logScannerError } from './scanner-error'
 import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
+
+/**
+ * Vault ごとの items.list の並列数。1Password Service Account にはプラン別の
+ * レート制限があり、無制限の並列はスロットリングされた Vault が「取得失敗」扱いに
+ * なってスキャン結果が静かに劣化するため絞る（aws.ts の IAM と同じ理由）
+ */
+const ONEPASSWORD_VAULT_CONCURRENCY = 5
 
 type DiscoveryResult = {
   items: OnePasswordItem[]
@@ -47,7 +57,14 @@ type ScanResult = {
 
 /** varchar(200) の表示用キャッシュに収める（1Password 側の名称は上限が長い） */
 function truncateName(value: string): string {
-  return value.length > 200 ? value.slice(0, 200) : value
+  return value.slice(0, 200)
+}
+
+/** エラーメッセージ用の ID 列挙。varchar(2000) の scan_logs / lastError に収まるよう切り詰める */
+function summarizeVaultIds(ids: string[]): string {
+  const MAX_LISTED = 10
+  if (ids.length <= MAX_LISTED) return ids.join(', ')
+  return `${ids.slice(0, MAX_LISTED).join(', ')} 他 ${ids.length - MAX_LISTED} 件`
 }
 
 export async function discoverOnePasswordItems(client: OnePasswordClient): Promise<DiscoveryResult> {
@@ -55,8 +72,10 @@ export async function discoverOnePasswordItems(client: OnePasswordClient): Promi
   // （「Vault 0 件」と区別できず、soft-delete で既存 location が全削除されるため）
   const vaults = await fetchOnePasswordVaults(client)
 
-  const vaultResults = await Promise.all(
-    vaults.map(async (vault) => {
+  const vaultResults = await mapWithConcurrency(
+    vaults,
+    ONEPASSWORD_VAULT_CONCURRENCY,
+    async (vault) => {
       // アイテムの取得失敗は「その Vault の状態が見えない」であって「アイテムが 0 件」
       // ではない。soft-delete・未検出判定の誤りを防ぐため区別して返す
       try {
@@ -69,7 +88,7 @@ export async function discoverOnePasswordItems(client: OnePasswordClient): Promi
         logScannerError(`fetching 1Password items for vault ${vault.vaultId}`, err)
         return { vault, items: [], failed: true }
       }
-    }),
+    },
   )
 
   return {
@@ -105,14 +124,16 @@ export async function scanOnePasswordIntegration(
     throw new Error('1Password integration credential is not configured')
   }
 
+  // 通常は web 側で正規化済みの値が入っているが、経路を問わず同じ解釈になるよう
+  // shared の正規化ヘルパーを通す（正規化できない値は既定値 / null に落とす）
   const config = (integration.config ?? {}) as Record<string, unknown>
   const syncTag =
-    typeof config['onepasswordSyncTag'] === 'string' && config['onepasswordSyncTag'].trim() !== ''
-      ? config['onepasswordSyncTag']
-      : ONEPASSWORD_DEFAULT_SYNC_TAG
+    (typeof config['onepasswordSyncTag'] === 'string'
+      ? normalizeOnePasswordSyncTag(config['onepasswordSyncTag'])
+      : null) ?? ONEPASSWORD_DEFAULT_SYNC_TAG
   const accountUrl =
-    typeof config['onepasswordAccountUrl'] === 'string' && config['onepasswordAccountUrl'] !== ''
-      ? config['onepasswordAccountUrl']
+    typeof config['onepasswordAccountUrl'] === 'string'
+      ? normalizeOnePasswordAccountUrl(config['onepasswordAccountUrl'])
       : null
 
   // 1Password プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
@@ -141,12 +162,12 @@ export async function scanOnePasswordIntegration(
   // 誤作動するため、スキャンを失敗させる
   if (vaultCount > 0 && failedVaultIds.length === vaultCount) {
     throw new Error(
-      `1Password アイテムの取得が対象の全 Vault（${failedVaultIds.join(', ')}）で失敗しました。Service Account トークン・Vault の権限を確認してください`,
+      `1Password アイテムの取得が対象の全 Vault（${summarizeVaultIds(failedVaultIds)}）で失敗しました。Service Account トークン・Vault の権限を確認してください`,
     )
   }
   if (failedVaultIds.length > 0) {
     console.warn(
-      `[scanner] 1Password items fetch failed for vaults: ${failedVaultIds.join(', ')} — これらの Vault の既存 location は soft-delete の対象から除外します`,
+      `[scanner] 1Password items fetch failed for vaults: ${summarizeVaultIds(failedVaultIds)} — これらの Vault の既存 location は soft-delete の対象から除外します`,
     )
   }
 
@@ -175,13 +196,14 @@ export async function scanOnePasswordIntegration(
     const resolveVaultName = (item: OnePasswordItem) =>
       truncateName(vaultNameById.get(item.vaultId) ?? item.vaultId)
 
-    // 【候補の発見】タグ付きアイテム: 既存行はキャッシュ・検出時刻を更新、
-    // 新規はオプトイン前の「同期候補（pending）」として登録する。承認までは Location を作らない
-    let rowCount = targets.length
-    let skippedCandidates = 0
-    for (const item of taggedItems) {
-      const target = targetByItemId.get(item.itemId)
-      if (target) {
+    // 【既存行の状態更新】検出されたアイテムはキャッシュ・検出時刻を更新する。
+    // タグなしで見つかった行は last_tagged_at を更新しない（タグ外れは警告表示に留め、
+    // Location は削除しない）。見つからなかった行は、Vault の取得に成功している場合に
+    // 限り missing_since を立てる（取得に失敗した Vault は「見えなかっただけ」）
+    const missingIds: string[] = []
+    for (const target of targets) {
+      const item = foundById.get(target.itemId)
+      if (item) {
         await tx
           .update(onepasswordSyncTargets)
           .set({
@@ -189,13 +211,32 @@ export async function scanOnePasswordIntegration(
             vaultName: resolveVaultName(item),
             itemTitle: truncateName(item.title),
             lastSeenAt: now,
-            lastTaggedAt: now,
+            ...(taggedItemIds.has(target.itemId) ? { lastTaggedAt: now } : {}),
             missingSince: null,
             updatedAt: now,
           })
           .where(eq(onepasswordSyncTargets.id, target.id))
-      } else if (rowCount < ONEPASSWORD_SYNC_TARGET_MAX_ROWS) {
-        await tx.insert(onepasswordSyncTargets).values({
+      } else if (listedVaultIds.has(target.vaultId) && !target.missingSince) {
+        missingIds.push(target.id)
+      }
+    }
+    if (missingIds.length > 0) {
+      // SET 句が全行同一のため 1 文にまとめる
+      await tx
+        .update(onepasswordSyncTargets)
+        .set({ missingSince: now, updatedAt: now })
+        .where(inArray(onepasswordSyncTargets.id, missingIds))
+    }
+
+    // 【候補の発見】タグ付きの新規アイテムをオプトイン前の「同期候補（pending）」として
+    // 一括登録する。承認までは Location を作らない
+    let rowCount = targets.length
+    const candidateRows: (typeof onepasswordSyncTargets.$inferInsert)[] = []
+    let skippedCandidates = 0
+    for (const item of taggedItems) {
+      if (targetByItemId.has(item.itemId)) continue // 既存行は上で更新済み
+      if (rowCount < ONEPASSWORD_SYNC_TARGET_MAX_ROWS) {
+        candidateRows.push({
           id: createId(),
           organizationId,
           integrationId,
@@ -213,105 +254,91 @@ export async function scanOnePasswordIntegration(
         skippedCandidates++
       }
     }
+    if (candidateRows.length > 0) {
+      await tx.insert(onepasswordSyncTargets).values(candidateRows)
+    }
     if (skippedCandidates > 0) {
       console.warn(
         `[scanner] 1Password sync target rows reached the limit (${ONEPASSWORD_SYNC_TARGET_MAX_ROWS}) — ${skippedCandidates} 件のタグ付きアイテムを候補として登録できませんでした。不要な候補・却下済みの行を削除してください`,
       )
     }
 
-    // 【既存行の状態更新】タグなしで見つかった行は検出時刻のみ更新（タグ外れは警告表示に
-    // 留め、Location は削除しない）。見つからなかった行は、Vault の取得に成功している
-    // 場合に限り missing_since を立てる（取得に失敗した Vault は「見えなかっただけ」）
-    for (const target of targets) {
-      if (taggedItemIds.has(target.itemId)) continue // タグ付き検出で処理済み
-      const item = foundById.get(target.itemId)
-      if (item) {
-        await tx
-          .update(onepasswordSyncTargets)
-          .set({
-            vaultId: item.vaultId,
-            vaultName: resolveVaultName(item),
-            itemTitle: truncateName(item.title),
-            lastSeenAt: now,
-            missingSince: null,
-            updatedAt: now,
-          })
-          .where(eq(onepasswordSyncTargets.id, target.id))
-      } else if (listedVaultIds.has(target.vaultId) && !target.missingSince) {
-        await tx
-          .update(onepasswordSyncTargets)
-          .set({ missingSince: now, updatedAt: now })
-          .where(eq(onepasswordSyncTargets.id, target.id))
-      }
-    }
-
     // 【Location の upsert】承認済み（approved）かつ検出されたアイテムのみ。
     // 1Password のアイテムは「他サービスの NHI の置き場」であり Location のみ登録する
-    // （identity_credentials は作成しない。spec-integration-1password.md §6.4）
-    for (const target of targets) {
-      if (target.status !== 'approved') continue
+    // （identity_credentials は作成しない。spec-integration-1password.md §6.4）。
+    // 既存 location は 1 クエリでロードして N+1 を避ける
+    const approvedFound = targets.flatMap((target) => {
+      if (target.status !== 'approved') return []
       const item = foundById.get(target.itemId)
-      if (!item) continue
-
-      const identifier = `onepassword_vault_item:${item.vaultId}:${item.itemId}`
+      return item ? [item] : []
+    })
+    for (const item of approvedFound) {
       // 解決できなかった場合も seen に含め、既存 location が誤って soft-delete されないようにする
-      seenIdentifiers.push(identifier)
+      seenIdentifiers.push(`onepassword_vault_item:${item.vaultId}:${item.itemId}`)
+    }
 
-      if (!vaultItemType) continue
-
-      const vaultName = resolveVaultName(item)
-      const path = `${vaultName}/${truncateName(item.title)}`
-      // アカウント URL は任意設定のため、未設定なら null（リンクなし）
-      const configUrl = accountUrl
-        ? onepasswordVaultItemUrl(accountUrl, item.vaultId, item.itemId)
-        : null
-      const rawMetadata = {
-        vaultId: item.vaultId,
-        itemId: item.itemId,
-        category: item.category,
-        tags: item.tags,
-        websites: item.websites,
-        itemCreatedAt: item.createdAt,
-        itemUpdatedAt: item.updatedAt,
-      }
-
-      const existing = await tx.query.identityLocations.findFirst({
+    if (vaultItemType && approvedFound.length > 0) {
+      const existingLocations = await tx.query.identityLocations.findMany({
         where: and(
           eq(identityLocations.integrationId, integrationId),
           eq(identityLocations.typeId, vaultItemType.typeId),
-          eq(identityLocations.identifier, identifier),
         ),
       })
+      const existingByIdentifier = new Map(existingLocations.map((row) => [row.identifier, row]))
 
-      if (!existing) {
-        await tx.insert(identityLocations).values({
-          id: createId(),
-          organizationId,
-          integrationId,
-          serviceId: vaultItemType.serviceId,
-          typeId: vaultItemType.typeId,
-          identifier,
-          path,
-          configUrl,
-          rawMetadata,
-          firstDetectedAt: now,
-          lastSeenAt: now,
-        })
-        result.created++
-      } else {
-        // タイトル・タグは 1Password 側で変わり得るため、既存レコードもスキャンのたびに上書きする
-        await tx
-          .update(identityLocations)
-          .set({
-            lastSeenAt: now,
+      const newLocationRows: (typeof identityLocations.$inferInsert)[] = []
+      for (const item of approvedFound) {
+        const identifier = `onepassword_vault_item:${item.vaultId}:${item.itemId}`
+        const vaultName = resolveVaultName(item)
+        const path = `${vaultName}/${truncateName(item.title)}`
+        // アカウント URL は任意設定のため、未設定なら null（リンクなし）
+        const configUrl = accountUrl
+          ? onepasswordVaultItemUrl(accountUrl, item.vaultId, item.itemId)
+          : null
+        const rawMetadata = {
+          vaultId: item.vaultId,
+          itemId: item.itemId,
+          category: item.category,
+          tags: item.tags,
+          websites: item.websites,
+          itemCreatedAt: item.createdAt,
+          itemUpdatedAt: item.updatedAt,
+        }
+
+        const existing = existingByIdentifier.get(identifier)
+        if (!existing) {
+          newLocationRows.push({
+            id: createId(),
+            organizationId,
+            integrationId,
+            serviceId: vaultItemType.serviceId,
+            typeId: vaultItemType.typeId,
+            identifier,
             path,
             configUrl,
             rawMetadata,
-            deletedAt: null,
-            updatedAt: now,
+            firstDetectedAt: now,
+            lastSeenAt: now,
           })
-          .where(eq(identityLocations.id, existing.id))
-        result.updated++
+          result.created++
+        } else {
+          // タイトル・タグは 1Password 側で変わり得るため、既存レコードもスキャンのたびに上書きする
+          await tx
+            .update(identityLocations)
+            .set({
+              lastSeenAt: now,
+              path,
+              configUrl,
+              rawMetadata,
+              deletedAt: null,
+              updatedAt: now,
+            })
+            .where(eq(identityLocations.id, existing.id))
+          result.updated++
+        }
+      }
+      if (newLocationRows.length > 0) {
+        await tx.insert(identityLocations).values(newLocationRows)
       }
     }
 

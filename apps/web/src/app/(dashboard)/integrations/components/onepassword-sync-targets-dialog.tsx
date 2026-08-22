@@ -1,8 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
+import { apiErrorMessage } from '@/lib/api-error'
 
 export type OnePasswordSyncTarget = {
   id: string
@@ -61,18 +62,25 @@ export function OnePasswordSyncTargetsDialog({
   const [configError, setConfigError] = useState<string | null>(null)
   const [configSaved, setConfigSaved] = useState(false)
 
+  // 遅れて解決した古い応答が新しい一覧を上書きしないよう、最新のリクエストだけを採用する
+  const loadSeqRef = useRef(0)
   const loadTargets = useCallback(async () => {
+    const seq = ++loadSeqRef.current
     setLoadError(null)
     try {
       const res = await fetch(`/api/integrations/${integrationId}/onepassword/sync-targets`)
+      if (seq !== loadSeqRef.current) return
       if (!res.ok) {
         setLoadError('同期対象の取得に失敗しました')
         return
       }
       const data = (await res.json()) as { syncTargets: OnePasswordSyncTarget[] }
+      if (seq !== loadSeqRef.current) return
       setTargets(data.syncTargets)
     } catch {
-      setLoadError('同期対象の取得に失敗しました')
+      if (seq === loadSeqRef.current) {
+        setLoadError('同期対象の取得に失敗しました')
+      }
     }
   }, [integrationId])
 
@@ -110,8 +118,7 @@ export function OnePasswordSyncTargetsDialog({
         body: JSON.stringify({ updates }),
       })
       if (!res.ok) {
-        const data = (await res.json()) as { error?: string }
-        setActionError(typeof data.error === 'string' ? data.error : '更新に失敗しました')
+        setActionError(await apiErrorMessage(res, '更新に失敗しました'))
         return
       }
       setCheckedIds(new Set())
@@ -134,8 +141,7 @@ export function OnePasswordSyncTargetsDialog({
         { method: 'DELETE' },
       )
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string }
-        setActionError(typeof data.error === 'string' ? data.error : '削除に失敗しました')
+        setActionError(await apiErrorMessage(res, '削除に失敗しました'))
         return
       }
       await loadTargets()
@@ -164,8 +170,7 @@ export function OnePasswordSyncTargetsDialog({
         }),
       })
       if (!res.ok) {
-        const data = (await res.json()) as { error?: string }
-        setConfigError(typeof data.error === 'string' ? data.error : '保存に失敗しました')
+        setConfigError(await apiErrorMessage(res, '保存に失敗しました'))
         return
       }
       setConfigSaved(true)
@@ -193,6 +198,12 @@ export function OnePasswordSyncTargetsDialog({
   const approved = (targets ?? []).filter((t) => t.status === 'approved')
   const dismissed = (targets ?? []).filter((t) => t.status === 'dismissed')
   const checkedPendingIds = pending.filter((t) => checkedIds.has(t.id)).map((t) => t.id)
+
+  // 行削除は「1Password 側で消えた（未検出）」「タグが外れた」行に限る。
+  // 同期タグが付いたままの行を削除すると、行 = 却下の記憶ごと消えるため
+  // 次回スキャンで候補として再検出されてしまう
+  const isDeletable = (target: OnePasswordSyncTarget) =>
+    target.warnings.notFound || target.warnings.tagMissing
 
   return (
     <Dialog open={open} onClose={onClose} title="同期対象を管理" className="max-w-2xl p-0">
@@ -276,6 +287,15 @@ export function OnePasswordSyncTargetsDialog({
                           className="rounded border-gray-300"
                         />
                         <TargetLabel target={target} />
+                        {isDeletable(target) && (
+                          <button
+                            onClick={() => deleteTarget(target.id)}
+                            disabled={isApplying}
+                            className="ml-auto px-3 py-1 text-xs whitespace-nowrap rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+                          >
+                            削除
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -359,6 +379,9 @@ export function OnePasswordSyncTargetsDialog({
             {dismissed.length > 0 && (
               <section className="space-y-2">
                 <h4 className="text-xs font-semibold text-gray-700">却下済み（{dismissed.length} 件）</h4>
+                <p className="text-xs text-gray-400">
+                  同期タグが付いたままの行は削除できません（削除すると次回のスキャンで候補として再検出されるため）
+                </p>
                 <ul className="space-y-1">
                   {dismissed.map((target) => (
                     <li key={target.id} className="flex items-center gap-2 text-sm border rounded-md px-3 py-2">
@@ -370,13 +393,15 @@ export function OnePasswordSyncTargetsDialog({
                       >
                         再検討
                       </button>
-                      <button
-                        onClick={() => deleteTarget(target.id)}
-                        disabled={isApplying}
-                        className="px-3 py-1 text-xs whitespace-nowrap rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
-                      >
-                        削除
-                      </button>
+                      {isDeletable(target) && (
+                        <button
+                          onClick={() => deleteTarget(target.id)}
+                          disabled={isApplying}
+                          className="px-3 py-1 text-xs whitespace-nowrap rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+                        >
+                          削除
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

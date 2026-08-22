@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => {
   const onepasswordSyncTargetsTable = { marker: 'onepasswordSyncTargets' }
 
   // tx 内の書き込みを記録する
-  const insertedRows: { table: unknown; values: Record<string, unknown> }[] = []
+  const insertedRows: { table: unknown; values: Record<string, unknown> | Record<string, unknown>[] }[] = []
   const updatedRows: { table: unknown; set: Record<string, unknown> }[] = []
   const softDeleteReturningMock = vi.fn().mockResolvedValue([])
 
@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => {
   }))
 
   const txSyncTargetsFindManyMock = vi.fn()
-  const txLocationsFindFirstMock = vi.fn()
+  const txLocationsFindManyMock = vi.fn()
 
   const integrationsFindFirstMock = vi.fn()
   const transactionMock = vi.fn()
@@ -58,7 +58,7 @@ const mocks = vi.hoisted(() => {
     txInsertMock,
     txUpdateMock,
     txSyncTargetsFindManyMock,
-    txLocationsFindFirstMock,
+    txLocationsFindManyMock,
     integrationsFindFirstMock,
     transactionMock,
     readOnePasswordCredentialMock,
@@ -81,7 +81,7 @@ vi.mock('@seiton/db', () => {
   const mockTx = {
     query: {
       onepasswordSyncTargets: { findMany: mocks.txSyncTargetsFindManyMock },
-      identityLocations: { findFirst: mocks.txLocationsFindFirstMock },
+      identityLocations: { findMany: mocks.txLocationsFindManyMock },
     },
     insert: mocks.txInsertMock,
     update: mocks.txUpdateMock,
@@ -142,11 +142,17 @@ function syncTarget(overrides: Record<string, unknown> = {}) {
   }
 }
 
+// insert は複数行を 1 回の values(rows) で発行するため、行単位にフラット化して検証する
+function insertedRowsFor(table: unknown): Record<string, unknown>[] {
+  return mocks.insertedRows
+    .filter((r) => r.table === table)
+    .flatMap((r) => (Array.isArray(r.values) ? r.values : [r.values]))
+}
 function locationInserts() {
-  return mocks.insertedRows.filter((r) => r.table === mocks.identityLocationsTable)
+  return insertedRowsFor(mocks.identityLocationsTable)
 }
 function syncTargetInserts() {
-  return mocks.insertedRows.filter((r) => r.table === mocks.onepasswordSyncTargetsTable)
+  return insertedRowsFor(mocks.onepasswordSyncTargetsTable)
 }
 function syncTargetUpdates() {
   return mocks.updatedRows.filter((r) => r.table === mocks.onepasswordSyncTargetsTable)
@@ -172,7 +178,7 @@ function setupHappyPath() {
   mocks.fetchVaultsMock.mockResolvedValue([VAULT])
   mocks.fetchVaultItemsMock.mockResolvedValue([opItem()])
   mocks.txSyncTargetsFindManyMock.mockResolvedValue([])
-  mocks.txLocationsFindFirstMock.mockResolvedValue(undefined)
+  mocks.txLocationsFindManyMock.mockResolvedValue([])
   mocks.softDeleteReturningMock.mockResolvedValue([])
 }
 
@@ -217,7 +223,7 @@ describe('scanOnePasswordIntegration', () => {
     expect(result.created).toBe(0)
     expect(result.credentialsCreated).toBe(0)
     expect(syncTargetInserts()).toHaveLength(1)
-    expect(syncTargetInserts()[0]!.values).toMatchObject({
+    expect(syncTargetInserts()[0]!).toMatchObject({
       status: 'pending',
       vaultId: 'vault-1',
       itemId: 'item-1',
@@ -248,15 +254,31 @@ describe('scanOnePasswordIntegration', () => {
 
     expect(result.created).toBe(1)
     expect(locationInserts()).toHaveLength(1)
-    expect(locationInserts()[0]!.values).toMatchObject({
+    expect(locationInserts()[0]!).toMatchObject({
       identifier: 'onepassword_vault_item:vault-1:item-1',
       path: 'Infra/Stripe API Key',
       configUrl: 'https://my.1password.com/vaults/vault-1/allitems/item-1',
     })
     // rawMetadata にシークレット値に相当するフィールドが含まれないこと
-    expect(Object.keys(locationInserts()[0]!.values['rawMetadata'] as object).sort()).toEqual(
+    expect(Object.keys(locationInserts()[0]!['rawMetadata'] as object).sort()).toEqual(
       ['category', 'itemCreatedAt', 'itemUpdatedAt', 'itemId', 'tags', 'vaultId', 'websites'].sort(),
     )
+  })
+
+  it('既存の Location は 1 クエリのプリロードで照合し、insert ではなく更新する', async () => {
+    mocks.txSyncTargetsFindManyMock.mockResolvedValue([syncTarget({ status: 'approved' })])
+    mocks.txLocationsFindManyMock.mockResolvedValue([
+      { id: 'loc-1', identifier: 'onepassword_vault_item:vault-1:item-1' },
+    ])
+
+    const result = await scanOnePasswordIntegration('int-1', 'org-1')
+
+    expect(result.created).toBe(0)
+    expect(result.updated).toBe(1)
+    expect(locationInserts()).toHaveLength(0)
+    expect(mocks.txLocationsFindManyMock).toHaveBeenCalledTimes(1)
+    const update = locationUpdates().find((u) => 'lastSeenAt' in u.set)!
+    expect(update.set['deletedAt']).toBeNull()
   })
 
   it('タグが外れた approved アイテムも Location は維持される（lastTaggedAt は更新しない）', async () => {

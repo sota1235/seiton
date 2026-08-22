@@ -297,6 +297,30 @@ async function resolveSeitonLocationType(
  * 一意性は `managed_integration_id` の UNIQUE で担保されており識別子には依存しない。
  * 表示名の変更には ensureManagedLocation / renameIntegration が追随させる
  */
+/**
+ * 管理 Credential の config_url（連携先コンソールへのリンク）だけを更新する。
+ *
+ * 1Password のように config_url が integrations.config 由来（アカウント URL）の
+ * インテグレーションでは、config の変更（PATCH /api/integrations/[id]）時に
+ * 認証情報の再保存を経由しないため、ここで追随させる（spec-integration-1password.md §6.2）。
+ * 対象の管理 Credential が存在しない場合（認証情報未設定等）は何もしない。
+ */
+export async function updateManagedCredentialConfigUrl(params: {
+  integrationId: string
+  organizationId: string
+  configUrl: string | null
+}): Promise<void> {
+  await db
+    .update(identityCredentials)
+    .set({ configUrl: params.configUrl, updatedAt: new Date() })
+    .where(
+      and(
+        eq(identityCredentials.managedIntegrationId, params.integrationId),
+        eq(identityCredentials.organizationId, params.organizationId),
+      ),
+    )
+}
+
 export function buildManagedLocationIdentifier(integrationDisplayName: string): string {
   // identity_locations.identifier は varchar(500)。表示名は varchar(200) なので収まる
   return `seiton / ${integrationDisplayName}`

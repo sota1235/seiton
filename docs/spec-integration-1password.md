@@ -144,6 +144,7 @@ POST /api/integrations        棚卸ししたいアイテムに           全 Va
 | 承認済みアイテムの**タグが外れた** | **Location は削除しない**。同期は継続し、UI に「タグが外れています」の警告を表示する。意図的な除外なら seiton 側で同期解除を行う（タグ外し＝事故の可能性を否定できないため、削除は必ず明示操作を経由させる） |
 | 承認済みアイテムが 1Password 側で**削除・アーカイブされた** | 次回スキャンで Location が削除済みになる（`items.list()` は Active のみ返す。保管場所として実在しなくなったため、こちらは事実の反映として自動削除する）。行は残し UI に「未検出」と表示する |
 | `pending` のままタグが外れた / アイテムが消えた | 候補一覧に「未検出」として残る。一定の目視整理はユーザーに委ね、行の削除操作を提供する |
+| 行の削除（整理） | 「未検出」またはタグが外れた行のみ UI から削除できる。**同期タグが付いたままの行は削除不可**（行 = 却下の記憶のため、削除すると次回スキャンで候補として再検出され、却下の意図が静かに無効化される）。`approved` の行は先に同期解除が必要 |
 
 **なぜ「タグ外れ」と「アイテム削除」で挙動を分けるか**: Location は「そこに NHI が保管されている」という事実の記録である。アイテムの削除は事実の消滅だが、タグの有無はアイテムの実在と無関係な「意図の表明」であり、タイプミスや誤操作で外れ得る。意図の変更は必ず seiton 側の監査可能な操作で確定させる。
 
@@ -270,7 +271,7 @@ Service Account Token は seiton が預かる秘密情報であるため、`spec
 | Credential | service = `1Password` / keyType = `Service Account Token`（プリセット既存） |
 | `identifier_hint` | **トークン値の SHA-256 フィンガープリント**（base64・44 文字）。トークン ID は値からオフラインで導出できないため Cloudflare と同方式 |
 | `sensitivity_level` / `rotation_period_days` | `high` / `90`（既存の預かりキーと同一ポリシー） |
-| `config_url` | `{onepasswordAccountUrl}/developer/infrastructure/serviceaccounts`（accountUrl 未設定なら null） |
+| `config_url` | `{onepasswordAccountUrl}/developer/infrastructure/serviceaccounts`（accountUrl 未設定なら null）。アカウント URL は PATCH（接続設定）でも変わるため、config 変更時に `updateManagedCredentialConfigUrl` で管理 Credential へ追随させる |
 | Location | service = `seiton` / type = `Integration Credential Store`（既存） |
 
 **§5.7（スキャナとの重複排除）の検討**: 本スキャナが列挙するのは「Vault 内アイテム」であり、1Password の Service Account 一覧は SDK から取得できない（列挙 API がない）。つまりスキャナが預かりトークン自身を再発見する経路が存在せず、Cloudflare で必要だった自己除外ロジックは**不要**。
@@ -333,7 +334,7 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | エンドポイント | 変更 | 説明 |
 |---|---|---|
 | `POST /api/integrations` | 拡張 | `type: 'onepassword'` を受け付ける（credential = Service Account Token、config = `onepasswordSyncTag` / `onepasswordAccountUrl?`） |
-| `PATCH /api/integrations/:id` | 拡張 | `onepasswordSyncTag` / `onepasswordAccountUrl` の変更（既存の config 更新に乗る） |
+| `PATCH /api/integrations/:id` | 拡張 | `onepasswordSyncTag` / `onepasswordAccountUrl` の変更（既存の config 更新に乗る）。現在の config にマージしてから正規化するため、省略したキーは保持される（空文字の明示送信はクリア）。アカウント URL の変更は管理 Credential の `config_url` にも追随する |
 | `PUT /api/integrations/:id/credential` | 拡張 | トークンのローテーション（Vault アクセス範囲の変更もこれで行う）。管理レコードの hint（フィンガープリント）も更新される |
 | `GET /api/integrations/:id/onepassword/sync-targets` | **新設** | 候補・承認済み・却下済みの一覧。各行に導出済みの警告（タグ外れ・未検出）を付与して返す |
 | `PATCH /api/integrations/:id/onepassword/sync-targets` | **新設** | 状態遷移の一括適用: `{ updates: [{ id, status }] }`。許可される遷移は §4.4 の図の通り（それ以外は 409）。トランザクションで適用し監査ログを記録 |

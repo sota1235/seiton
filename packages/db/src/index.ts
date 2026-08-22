@@ -28,6 +28,7 @@ export {
   releaseManagedInventory,
   releaseManagedInventoryInTx,
   assertNotManagedByIntegration,
+  updateManagedCredentialConfigUrl,
   ManagedInventoryError,
 } from './services/managed-inventory-service'
 export type {
