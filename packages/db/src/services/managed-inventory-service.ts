@@ -88,6 +88,14 @@ const MANAGED_CREDENTIAL_DEFS: Record<
     keyTypeName: 'API Token',
     purpose: 'seiton の Cloudflare 連携（自動スキャン）に使用',
   },
+  // NOTE: スキャナが列挙するのは Vault 内アイテム（Location のみ）で、Service Account の
+  // 列挙 API は存在しないため、Cloudflare のような自己除外ロジックは不要
+  //（spec-integration-1password.md §6.2）
+  onepassword: {
+    serviceName: '1Password',
+    keyTypeName: 'Service Account Token',
+    purpose: 'seiton の 1Password 連携（自動スキャン）に使用',
+  },
 }
 
 /**

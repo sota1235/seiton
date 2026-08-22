@@ -1,7 +1,7 @@
 ---
 title: インテグレーション切断時のキー失効手順
 description: 切断後に連携先サービス側で行う認証情報の失効手順
-order: 5
+order: 6
 ---
 
 # インテグレーション切断時のキー失効手順
@@ -38,6 +38,13 @@ AWS の接続では seiton にアクセスキーを預けていないため、�
 1. Cloudflare ダッシュボードで対象アカウントの **Manage Account → Account API Tokens** を開きます
 2. seiton に預けていたトークンのメニューから **Delete** で削除します（無効化だけしたい場合は **Disable**）
 3. ユーザーに紐付く API トークンを預けていた場合は、**My Profile → API Tokens** から同様に削除します
+
+## 1Password の場合
+
+1. [1Password.com](https://1password.com/) の **Developer → Infrastructure Secrets Management** を開きます
+2. seiton 用に作成した Service Account を選び、削除（Revoke）します
+
+> 1Password の切断では、同期候補・承認状態の一覧（同期対象の管理画面に表示されていたもの）も削除されます。スキャンで検出された Location の扱いは、下記のチェックボックスの挙動に従います。
 
 ## 切断時の seiton 側のデータの扱い
 

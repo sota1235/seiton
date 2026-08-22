@@ -5,6 +5,7 @@ import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
 import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
+import { scanOnePasswordIntegration } from './onepassword'
 
 /**
  * スキャンを実行し scan_logs に結果を記録する。
@@ -51,6 +52,8 @@ export async function runScan(integrationId: string, organizationId: string): Pr
       result = await scanCloudflareIntegration(integrationId, organizationId)
     } else if (integration.type === 'aws') {
       result = await scanAWSIntegration(integrationId, organizationId)
+    } else if (integration.type === 'onepassword') {
+      result = await scanOnePasswordIntegration(integrationId, organizationId)
     } else {
       throw new Error(`Unsupported integration type: ${integration.type}`)
     }

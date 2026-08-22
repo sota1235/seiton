@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { CreateIntegrationDialog } from './create-integration-dialog'
 
-type IntegrationType = 'github' | 'gcp' | 'aws' | 'cloudflare'
+type IntegrationType = 'github' | 'gcp' | 'aws' | 'cloudflare' | 'onepassword'
 
 const availableIntegrations: { type: IntegrationType; name: string; description: string }[] = [
   {
@@ -26,6 +26,11 @@ const availableIntegrations: { type: IntegrationType; name: string; description:
     type: 'cloudflare',
     name: 'Cloudflare',
     description: 'Workers Secrets / Account API Token をスキャン',
+  },
+  {
+    type: 'onepassword',
+    name: '1Password',
+    description: '同期タグを付けた Vault アイテムをスキャン（承認したものだけ同期）',
   },
 ]
 
@@ -109,6 +114,19 @@ function IntegrationIcon({ type }: { type: IntegrationType }) {
         <path
           d="M17.6 17.5h.9a3.5 3.5 0 0 0 .55-6.96 4.6 4.6 0 0 0-1.9-2.68 6.9 6.9 0 0 1 .45 9.64z"
           fill="#FBAD41"
+        />
+      </svg>
+    )
+  }
+
+  if (type === 'onepassword') {
+    // 1Password icon（ブランドカラーのリング型シルエット）
+    return (
+      <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" stroke="#0572EC" strokeWidth="1.8" />
+        <path
+          d="M10.7 7.5h2.6v5.2l1.2 1.2-1.2 1.2v1.4h-2.6v-5.2l-1.2-1.2 1.2-1.2V7.5z"
+          fill="#0572EC"
         />
       </svg>
     )

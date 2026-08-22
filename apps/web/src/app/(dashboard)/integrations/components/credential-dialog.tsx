@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
-import { CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
+import { CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordCredentialForm } from './credential-forms'
 
 type CredentialDialogProps = {
   open: boolean
@@ -121,7 +121,15 @@ export function CredentialDialog({
             error={error}
           />
         )}
-        {integrationType !== 'gcp' && integrationType !== 'github' && integrationType !== 'cloudflare' && (
+        {integrationType === 'onepassword' && (
+          <OnePasswordCredentialForm
+            key={formKey}
+            onSubmit={handleSubmit}
+            isSaving={isSaving}
+            error={error}
+          />
+        )}
+        {integrationType !== 'gcp' && integrationType !== 'github' && integrationType !== 'cloudflare' && integrationType !== 'onepassword' && (
           <p className="text-sm text-gray-500">
             このインテグレーションタイプの認証情報設定はまだサポートされていません。
           </p>

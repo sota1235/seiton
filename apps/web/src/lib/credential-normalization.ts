@@ -13,6 +13,10 @@ import {
   normalizeCloudflareAccountId,
   normalizeCloudflareApiTokenDetailed,
 } from '@seiton/shared/cloudflare-api-token'
+import {
+  ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_ERROR_MESSAGES,
+  normalizeOnePasswordServiceAccountTokenDetailed,
+} from '@seiton/shared/onepassword-service-account-token'
 import type { credentialSchema } from './integration-schemas'
 
 type CredentialInput = z.infer<typeof credentialSchema>
@@ -65,6 +69,18 @@ export function normalizeCredentialInput(credential: CredentialInput): Credentia
         return { ok: false, error: CLOUDFLARE_ACCOUNT_ID_ERROR_MESSAGE }
       }
       return { ok: true, credential: { ...credential, apiToken: normalizedToken.token, accountId } }
+    }
+    case 'onepassword': {
+      const normalizedToken = normalizeOnePasswordServiceAccountTokenDetailed(
+        credential.serviceAccountToken,
+      )
+      if (!normalizedToken.ok) {
+        return { ok: false, error: ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_ERROR_MESSAGES[normalizedToken.error] }
+      }
+      return {
+        ok: true,
+        credential: { ...credential, serviceAccountToken: normalizedToken.token },
+      }
     }
   }
 }

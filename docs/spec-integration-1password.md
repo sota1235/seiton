@@ -1,6 +1,6 @@
 # 仕様書: 1Password インテグレーション（選択的アイテム同期）
 
-> ステータス: ドラフト（未実装）— API 調査済み・設計提案段階。論点は §13 参照
+> ステータス: 実装済み（マイグレーション: `0021_onepassword_sync_targets.sql`）— 論点は §13 参照
 > 最終更新: 2026-08-22
 
 ## 1. 背景と目的
@@ -192,33 +192,36 @@ export type OnePasswordCredentialPayload = {
 同期候補と承認状態を保存する専用テーブル。`integrations.config`（jsonb）への保存は、(a) 行が数百件になり得てサイズ規律がない、(b) 状態遷移の監査証跡を残せない、(c) strict allow-list の設計意図（接続設定のような少数の静的キー）に反する、ため不採用（§13 #3）。
 
 ```typescript
-// packages/db/src/schema/onepassword-sync-targets.ts
+// packages/db/src/schema/onepassword-sync-targets.ts（ID は他テーブルと同様 varchar(36) + cuid2）
 export const onepasswordSyncTargets = pgTable('onepassword_sync_targets', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  organizationId: uuid('organization_id').notNull().references(() => organizations.id),
-  integrationId: uuid('integration_id').notNull()
+  id: varchar('id', { length: 36 }).primaryKey(),
+  organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
+  integrationId: varchar('integration_id', { length: 36 }).notNull()
     .references(() => integrations.id, { onDelete: 'cascade' }),
   vaultId: varchar('vault_id', { length: 36 }).notNull(),      // 1Password Vault UUID（26 文字）
-  vaultName: varchar('vault_name', { length: 200 }).notNull(), // 表示用キャッシュ。スキャン時に更新
   itemId: varchar('item_id', { length: 36 }).notNull(),        // 1Password Item UUID（26 文字）
+  vaultName: varchar('vault_name', { length: 200 }).notNull(), // 表示用キャッシュ。スキャン時に更新
   itemTitle: varchar('item_title', { length: 200 }).notNull(), // 表示用キャッシュ。スキャン時に更新
   status: varchar('status', { length: 50 }).notNull().default('pending'),
     // 'pending' | 'approved' | 'dismissed'（§4.4）
-  firstDetectedAt: timestamp('first_detected_at').notNull().defaultNow(),
-  lastSeenAt: timestamp('last_seen_at'),      // アイテムとして最後に検出された時刻（タグの有無を問わない）
-  lastTaggedAt: timestamp('last_tagged_at'),  // 同期タグ付きで最後に検出された時刻
-  approvedByUserId: uuid('approved_by_user_id').references(() => users.id),
-  approvedAt: timestamp('approved_at'),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-  updatedAt: timestamp('updated_at').notNull().defaultNow(),
-}, (t) => [
-  unique().on(t.integrationId, t.itemId),
-  index().on(t.organizationId, t.integrationId, t.status),
-])
+  firstDetectedAt: timestamp('first_detected_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),      // アイテムとして最後に検出された時刻（タグの有無を問わない）
+  lastTaggedAt: timestamp('last_tagged_at', { withTimezone: true }),  // 同期タグ付きで最後に検出された時刻
+  // Vault の取得に成功したのにアイテムが見つからなかった最初の時刻（「未検出」警告）。
+  // 再検出でクリアする。Vault 取得の失敗時は「見えなかっただけ」なのでセットしない
+  missingSince: timestamp('missing_since', { withTimezone: true }),
+  approvedByUserId: varchar('approved_by_user_id', { length: 36 }).references(() => users.id),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  integrationItemUniq: uniqueIndex(...).on(table.integrationId, table.itemId),
+  orgIntegrationStatusIdx: index(...).on(table.organizationId, table.integrationId, table.status),
+}))
 ```
 
 - `pending` 行の作成者はスキャナ（system）。承認・却下・同期解除はユーザー操作で、`approvedByUserId` / 監査ログに残す
-- UI の警告は導出で判定する: `approved` かつ `lastTaggedAt < lastSeenAt` → 「タグが外れています」、`approved`/`pending` かつ `lastSeenAt` が直近スキャンより古い → 「未検出」
+- UI の警告は導出で判定する（`apps/web/src/lib/onepassword-sync-target-warnings.ts`）: `missingSince` がセットされていれば「未検出」、未検出でなく `lastTaggedAt < lastSeenAt`（または null）なら「タグが外れています」（`approved` のみ表示）。スキャナは 1 回のスキャンで単一の時刻を使うため、タグ付き検出時は両者が同時刻になり厳密比較で判定できる
 - 1 インテグレーションあたりの行数上限は **2,000 件**（うち `approved` は 1,000 件まで。Zod でバリデーション）。スキャンで候補が上限を超える場合は超過分を登録せず `scan_logs` に警告を残す（暗黙の切り捨てにしない）
 - CRUD は `packages/db/src/services/` にサービス関数を新設し、Route Handler から直接操作しない（既存方針に従う）。状態遷移・スキャンからの一括更新は `db.transaction()` で行う
 
@@ -418,7 +421,7 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | 単体（shared） | `onepassword-service-account-token.ts`: 正常形式・プレフィックス不正・長さ超過・フィンガープリント安定性 |
 | 単体（scanner） | `onepassword.ts`: fetch 層（SDK）を `vi.mock` + `vi.hoisted` でモックし、①タグ照合（大文字小文字）②候補の新規登録 ③approved のみ Location upsert ④タグ外れで Location が消えないこと ⑤アイテム消失で soft-delete されること ⑥dismissed の identifier が seenIdentifiers に入らないこと ⑦Vault 単位失敗時の `excludeConditions` と lastSeenAt 非更新 ⑧全 Vault 失敗時 throw ⑨候補上限超過時の警告、を検証 |
 | 単体（db services） | 状態遷移の許可判定（不正遷移の拒否）・一括更新トランザクション・上限バリデーション |
-| E2E（apps/web） | 候補一覧 → 承認 → 承認済み表示の一連フロー、同期解除時の警告表示、タグ外れ/未検出バッジ。前提データ（integration・sync_targets 行）は `e2e/helpers.ts` の API ヘルパーで作成し、1Password への外部呼び出しは発生させない（sync-targets API は DB のみ参照のため `page.route()` モックも不要） |
+| E2E（apps/web） | 接続 → 切断、不正トークンの拒否（形式エラー表示 + 未作成の確認）、同期対象管理ダイアログの空状態表示と接続設定（同期タグ）の変更。1Password への外部呼び出しは発生しない（接続時は形式検証のみ、sync-targets API は DB のみ参照）。候補行はスキャナだけが生成するため、承認・却下・同期解除の状態遷移はサービス層・API ルートの単体テストで担保する。警告バッジの表示分けは Storybook のストーリーで確認できる |
 
 ---
 

@@ -149,3 +149,17 @@ export {
   autoActivateForIntegration,
   ServiceConfigError,
 } from './services/service-config-service'
+export {
+  listOnePasswordSyncTargets,
+  updateOnePasswordSyncTargetStatuses,
+  deleteOnePasswordSyncTarget,
+  OnePasswordSyncTargetError,
+  ONEPASSWORD_SYNC_TARGET_STATUSES,
+  ONEPASSWORD_SYNC_TARGET_MAX_ROWS,
+  ONEPASSWORD_SYNC_TARGET_MAX_APPROVED,
+} from './services/onepassword-sync-target-service'
+export type {
+  OnePasswordSyncTargetStatus,
+  UpdateOnePasswordSyncTargetStatusesParams,
+  DeleteOnePasswordSyncTargetParams,
+} from './services/onepassword-sync-target-service'

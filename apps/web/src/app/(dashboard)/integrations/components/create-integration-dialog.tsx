@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
-import { AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
+import { AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
   open: boolean
   onClose: () => void
-  integrationType: 'github' | 'gcp' | 'aws' | 'cloudflare'
+  integrationType: 'github' | 'gcp' | 'aws' | 'cloudflare' | 'onepassword'
   onCreated: () => void
 }
 
@@ -16,6 +16,7 @@ const defaultDisplayNames: Record<string, string> = {
   gcp: 'Google Cloud',
   aws: 'AWS',
   cloudflare: 'Cloudflare',
+  onepassword: '1Password',
 }
 
 export function CreateIntegrationDialog({
@@ -69,6 +70,11 @@ export function CreateIntegrationDialog({
     await create({ config: configData })
   }
 
+  // 1Password はトークン（credential）と同期タグ等（非秘密の config）を同時に受け取る
+  async function handleOnePasswordSubmit(data: Record<string, unknown>) {
+    await create({ config: data['config'] ?? {}, credential: data['credential'] })
+  }
+
   return (
     <Dialog
       open={open}
@@ -118,6 +124,14 @@ export function CreateIntegrationDialog({
         {integrationType === 'cloudflare' && (
           <CloudflareCredentialForm
             onSubmit={handleCredentialSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="作成する"
+          />
+        )}
+        {integrationType === 'onepassword' && (
+          <OnePasswordConnectForm
+            onSubmit={handleOnePasswordSubmit}
             isSaving={isSaving}
             error={error}
             submitLabel="作成する"

@@ -23,6 +23,7 @@ import { idSchema } from '@/lib/schemas'
 import {
   awsIntegrationConfigSchema,
   integrationDisplayNameSchema,
+  normalizeOnePasswordIntegrationConfig,
 } from '@/lib/integration-schemas'
 
 const paramsSchema = z.object({ id: idSchema })
@@ -71,21 +72,27 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
       if (!current) {
         return NextResponse.json({ error: 'Not found' }, { status: 404 })
       }
-      if (current.type !== 'aws') {
+      if (current.type === 'aws') {
+        const awsParsed = awsIntegrationConfigSchema.safeParse(bodyParsed.data.config)
+        if (!awsParsed.success) {
+          return NextResponse.json(
+            { error: 'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。' },
+            { status: 400 },
+          )
+        }
+        validatedConfig = awsParsed.data
+      } else if (current.type === 'onepassword') {
+        const opParsed = normalizeOnePasswordIntegrationConfig(bodyParsed.data.config)
+        if (!opParsed.ok) {
+          return NextResponse.json({ error: opParsed.error }, { status: 400 })
+        }
+        validatedConfig = opParsed.config
+      } else {
         return NextResponse.json(
           { error: `インテグレーション種別（${current.type}）は接続設定の変更に対応していません。` },
           { status: 400 },
         )
       }
-
-      const awsParsed = awsIntegrationConfigSchema.safeParse(bodyParsed.data.config)
-      if (!awsParsed.success) {
-        return NextResponse.json(
-          { error: 'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。' },
-          { status: 400 },
-        )
-      }
-      validatedConfig = awsParsed.data
     }
 
     // スキーマの refine で少なくとも一方は必ず指定されるため、updated は必ず代入される。

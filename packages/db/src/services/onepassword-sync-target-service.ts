@@ -1,0 +1,275 @@
+import { and, eq, inArray } from 'drizzle-orm'
+import { db } from '../index'
+import { integrations } from '../schema/integrations'
+import { onepasswordSyncTargets } from '../schema/onepassword-sync-targets'
+import { createAuditLog } from '../audit-log-helper'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import type { AuditAction } from '../audit-log-constants'
+
+/**
+ * 1Password の同期対象（onepassword_sync_targets）のサービス層
+ * （spec-integration-1password.md §4.4 / §9）。
+ *
+ * タグ = 発見のシグナル、承認 = 台帳への確定。台帳への反映は必ずこの層の
+ * 監査可能な操作（承認・却下・再検討・削除）を通る。候補行の作成・検出時刻の
+ * 更新はスキャナがスキャンのトランザクション内で行う。
+ */
+
+export const ONEPASSWORD_SYNC_TARGET_STATUSES = ['pending', 'approved', 'dismissed'] as const
+export type OnePasswordSyncTargetStatus = (typeof ONEPASSWORD_SYNC_TARGET_STATUSES)[number]
+
+/** 1 インテグレーションあたりの行数上限（候補・承認・却下の合計） */
+export const ONEPASSWORD_SYNC_TARGET_MAX_ROWS = 2000
+/** うち承認済み（= Location 同期対象）の上限 */
+export const ONEPASSWORD_SYNC_TARGET_MAX_APPROVED = 1000
+
+/** 許可される状態遷移（§4.4 の図）。それ以外は INVALID_TRANSITION */
+const ALLOWED_TRANSITIONS: Record<OnePasswordSyncTargetStatus, OnePasswordSyncTargetStatus[]> = {
+  pending: ['approved', 'dismissed'],
+  approved: ['dismissed'],
+  dismissed: ['pending'],
+}
+
+/** 遷移から監査アクションを引く（遷移の許可判定と同じ表現に揃える） */
+function auditActionForTransition(
+  from: OnePasswordSyncTargetStatus,
+  to: OnePasswordSyncTargetStatus,
+): AuditAction {
+  if (to === 'approved') return AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_APPROVE
+  if (to === 'dismissed') return AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_DISMISS
+  // dismissed → pending（再検討）のみが残る
+  return AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_RESTORE
+}
+
+export class OnePasswordSyncTargetError extends Error {
+  constructor(
+    message: string,
+    public readonly code:
+      | 'NOT_FOUND'
+      | 'INVALID_TRANSITION'
+      | 'APPROVED_LIMIT_EXCEEDED'
+      | 'APPROVED_NOT_DELETABLE',
+  ) {
+    super(message)
+    this.name = 'OnePasswordSyncTargetError'
+  }
+}
+
+type ActorParams = {
+  actorType: 'user' | 'system' | 'slack_user'
+  actorId: string | null
+}
+
+async function findOwnedOnePasswordIntegration(integrationId: string, organizationId: string) {
+  const integration = await db.query.integrations.findFirst({
+    columns: { id: true, type: true },
+    where: and(
+      eq(integrations.id, integrationId),
+      eq(integrations.organizationId, organizationId),
+    ),
+  })
+  if (!integration || integration.type !== 'onepassword') {
+    throw new OnePasswordSyncTargetError('インテグレーションが見つかりません', 'NOT_FOUND')
+  }
+  return integration
+}
+
+/** 同期対象の一覧（全状態）。表示順は Vault 名 → アイテム名 */
+export async function listOnePasswordSyncTargets(params: {
+  integrationId: string
+  organizationId: string
+}) {
+  await findOwnedOnePasswordIntegration(params.integrationId, params.organizationId)
+
+  return db.query.onepasswordSyncTargets.findMany({
+    where: and(
+      eq(onepasswordSyncTargets.organizationId, params.organizationId),
+      eq(onepasswordSyncTargets.integrationId, params.integrationId),
+    ),
+    orderBy: (t, { asc }) => [asc(t.vaultName), asc(t.itemTitle)],
+  })
+}
+
+export type UpdateOnePasswordSyncTargetStatusesParams = {
+  integrationId: string
+  organizationId: string
+  updates: { id: string; status: OnePasswordSyncTargetStatus }[]
+} & ActorParams
+
+/**
+ * 状態遷移の一括適用。許可されない遷移が 1 つでも含まれる場合は全体を失敗させる
+ * （部分適用すると UI の表示と実状態がズレるため）。
+ * 承認は approvedByUserId / approvedAt を記録し、上限（§5.4）を超える場合は拒否する。
+ */
+export async function updateOnePasswordSyncTargetStatuses(
+  params: UpdateOnePasswordSyncTargetStatusesParams,
+) {
+  const { integrationId, organizationId, updates, actorType, actorId } = params
+  if (updates.length === 0) return []
+
+  await findOwnedOnePasswordIntegration(integrationId, organizationId)
+
+  return db.transaction(async (tx) => {
+    const rows = await tx.query.onepasswordSyncTargets.findMany({
+      where: and(
+        eq(onepasswordSyncTargets.organizationId, organizationId),
+        eq(onepasswordSyncTargets.integrationId, integrationId),
+        inArray(
+          onepasswordSyncTargets.id,
+          updates.map((u) => u.id),
+        ),
+      ),
+    })
+    const rowById = new Map(rows.map((row) => [row.id, row]))
+
+    // 検証を先に全件通す（部分適用を避ける）
+    const applied: {
+      row: (typeof rows)[number]
+      from: OnePasswordSyncTargetStatus
+      to: OnePasswordSyncTargetStatus
+    }[] = []
+    for (const update of updates) {
+      const row = rowById.get(update.id)
+      if (!row) {
+        throw new OnePasswordSyncTargetError('同期対象が見つかりません', 'NOT_FOUND')
+      }
+      const from = row.status as OnePasswordSyncTargetStatus
+      if (from === update.status) continue // 冪等: 同じ状態への変更は無視する
+      if (!ALLOWED_TRANSITIONS[from]?.includes(update.status)) {
+        throw new OnePasswordSyncTargetError(
+          `この状態変更（${from} → ${update.status}）は許可されていません`,
+          'INVALID_TRANSITION',
+        )
+      }
+      applied.push({ row, from, to: update.status })
+    }
+    if (applied.length === 0) return []
+
+    // 承認済み上限の検証（今回の遷移適用後の件数で判定する）
+    const approvedRows = await tx.query.onepasswordSyncTargets.findMany({
+      columns: { id: true },
+      where: and(
+        eq(onepasswordSyncTargets.organizationId, organizationId),
+        eq(onepasswordSyncTargets.integrationId, integrationId),
+        eq(onepasswordSyncTargets.status, 'approved'),
+      ),
+    })
+    const approvedDelta =
+      applied.filter((a) => a.to === 'approved').length -
+      applied.filter((a) => a.from === 'approved').length
+    if (approvedRows.length + approvedDelta > ONEPASSWORD_SYNC_TARGET_MAX_APPROVED) {
+      throw new OnePasswordSyncTargetError(
+        `同期中にできるアイテムは ${ONEPASSWORD_SYNC_TARGET_MAX_APPROVED} 件までです`,
+        'APPROVED_LIMIT_EXCEEDED',
+      )
+    }
+
+    const now = new Date()
+    for (const { row, to } of applied) {
+      await tx
+        .update(onepasswordSyncTargets)
+        .set({
+          status: to,
+          // 承認の記録は履歴として残す（却下・再検討でクリアしない）
+          ...(to === 'approved' && actorType === 'user'
+            ? { approvedByUserId: actorId, approvedAt: now }
+            : to === 'approved'
+              ? { approvedAt: now }
+              : {}),
+          updatedAt: now,
+        })
+        .where(eq(onepasswordSyncTargets.id, row.id))
+    }
+
+    // 監査ログは遷移種別ごとに 1 行へまとめる（値の一覧は after 側に記録）
+    const byAction = new Map<AuditAction, typeof applied>()
+    for (const entry of applied) {
+      const action = auditActionForTransition(entry.from, entry.to)
+      const list = byAction.get(action) ?? []
+      list.push(entry)
+      byAction.set(action, list)
+    }
+    for (const [action, entries] of byAction) {
+      await createAuditLog(
+        {
+          organizationId,
+          actorType,
+          actorId,
+          action,
+          resourceType: RESOURCE_TYPES.INTEGRATION,
+          resourceId: integrationId,
+          before: {
+            targets: entries.map((e) => ({ id: e.row.id, status: e.from })),
+          },
+          after: {
+            count: entries.length,
+            targets: entries.map((e) => ({
+              id: e.row.id,
+              status: e.to,
+              vaultName: e.row.vaultName,
+              itemTitle: e.row.itemTitle,
+            })),
+          },
+        },
+        tx,
+      )
+    }
+
+    return applied.map((a) => ({ id: a.row.id, status: a.to }))
+  })
+}
+
+export type DeleteOnePasswordSyncTargetParams = {
+  integrationId: string
+  organizationId: string
+  targetId: string
+} & ActorParams
+
+/**
+ * 未検出行などの整理用の行削除。
+ * approved の行は Location の同期対象そのものなので直接削除できない
+ * （先に同期解除 = dismissed への遷移を要求する）。
+ */
+export async function deleteOnePasswordSyncTarget(params: DeleteOnePasswordSyncTargetParams) {
+  const { integrationId, organizationId, targetId, actorType, actorId } = params
+
+  await findOwnedOnePasswordIntegration(integrationId, organizationId)
+
+  return db.transaction(async (tx) => {
+    const row = await tx.query.onepasswordSyncTargets.findFirst({
+      where: and(
+        eq(onepasswordSyncTargets.organizationId, organizationId),
+        eq(onepasswordSyncTargets.integrationId, integrationId),
+        eq(onepasswordSyncTargets.id, targetId),
+      ),
+    })
+    if (!row) {
+      throw new OnePasswordSyncTargetError('同期対象が見つかりません', 'NOT_FOUND')
+    }
+    if (row.status === 'approved') {
+      throw new OnePasswordSyncTargetError(
+        '同期中のアイテムは削除できません。先に同期を解除してください',
+        'APPROVED_NOT_DELETABLE',
+      )
+    }
+
+    await tx.delete(onepasswordSyncTargets).where(eq(onepasswordSyncTargets.id, row.id))
+
+    await createAuditLog(
+      {
+        organizationId,
+        actorType,
+        actorId,
+        action: AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_DELETE,
+        resourceType: RESOURCE_TYPES.INTEGRATION,
+        resourceId: integrationId,
+        before: {
+          targets: [
+            { id: row.id, status: row.status, vaultName: row.vaultName, itemTitle: row.itemTitle },
+          ],
+        },
+      },
+      tx,
+    )
+  })
+}

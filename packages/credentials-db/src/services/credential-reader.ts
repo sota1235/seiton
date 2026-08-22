@@ -7,6 +7,7 @@ import type {
   CredentialPayload,
   GCPCredentialPayload,
   GitHubCredentialPayload,
+  OnePasswordCredentialPayload,
 } from '../types'
 
 export async function readCredential(
@@ -48,6 +49,15 @@ export async function readCloudflareCredential(
 ): Promise<CloudflareCredentialPayload | null> {
   const payload = await readCredential(integrationId, organizationId)
   if (!payload || payload.type !== 'cloudflare') return null
+  return payload
+}
+
+export async function readOnePasswordCredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<OnePasswordCredentialPayload | null> {
+  const payload = await readCredential(integrationId, organizationId)
+  if (!payload || payload.type !== 'onepassword') return null
   return payload
 }
 

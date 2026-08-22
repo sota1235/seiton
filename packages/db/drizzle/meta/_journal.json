@@ -148,6 +148,13 @@
       "when": 1787184000000,
       "tag": "0020_integration_self_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1787270400000,
+      "tag": "0021_onepassword_sync_targets",
+      "breakpoints": true
     }
   ]
 }
