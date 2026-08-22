@@ -24,7 +24,7 @@ seiton/
 │   ├── db/           # Drizzle ORM スキーマ・クエリ（全サービス共通）
 │   └── shared/       # 共通型定義・ユーティリティ
 └── jobs/
-    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（Cloud Run Jobs）
+    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（常駐 worker。Cloud Run Service）
     ├── risk-assessment/ # リスク判定バッチ
     └── migration/     # DB マイグレーション実行
 ```
@@ -35,7 +35,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
-| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存 |
+| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存。PostgreSQL キュー（pg-boss）を購読する常駐 worker で、手動スキャン（web からのジョブ投入）と定期スキャン（毎日 2:00 JST）を実行する（`docs/spec-scan-async-execution.md`） |
 | `risk-assessment-job` | ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
 
 ### Pub/Sub トピック
@@ -46,6 +46,8 @@ seiton/
 | `risk-flagged` | risk-assessment-job → slack-app |
 | `enrichment-completed` | slack-app → risk-assessment-job |
 | `note-updated` | web → risk-assessment-job |
+
+※ 上記トピックはいずれも未実装。スキャンの非同期実行・定期実行は Pub/Sub / Cloud Scheduler ではなく **PostgreSQL キュー（pg-boss）** で実装済み（`docs/spec-scan-async-execution.md`）。risk-assessment 連携を実装する際も同方式に揃えることを推奨する。
 
 ## 技術スタック
 
@@ -121,7 +123,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 
 - staging は共有環境が 1 つのみ。`concurrency` で同時デプロイは直列化されるが、他の人のデプロイを上書きするため実行前に確認すること
 - 破壊的な DB マイグレーションを含むブランチをデプロイすると、他ブランチの動作確認に影響する
-- このワークフローは web / migration / scanner / slack-app の 4 イメージをビルドし、同じコミットのイメージを一括デプロイする（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。scanner job（`seiton-scanner-staging`）と slack-app service（`seiton-slack-app-staging`）は Cloud Run リソースが未作成の場合スキップされる
+- このワークフローは web / migration / scanner / slack-app の 4 イメージをビルドし、同じコミットのイメージを一括デプロイする（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。scanner worker service（`seiton-scanner-staging`）と slack-app service（`seiton-slack-app-staging`）は Cloud Run リソースが未作成の場合スキップされる
 - インフラ（GCP プロジェクト・Cloud Run・Cloud SQL 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
 
 ## ユーザー向けドキュメント

@@ -2,13 +2,19 @@ import { NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
+import { getScanQueue, requestScan } from '@seiton/queue'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
-import { runScan } from '@seiton/scanner'
 
 const paramsSchema = z.object({ id: idSchema })
 
+/**
+ * スキャン実行 API。
+ *
+ * スキャンは同期実行せず、ジョブキューへの投入のみを行い 202 を返す。
+ * 実行は scanner worker が担う（docs/spec-scan-async-execution.md）。
+ */
 export const POST = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'trigger_scan')
   if (forbidden) return forbidden
@@ -32,10 +38,18 @@ export const POST = withAuth(async (_req, ctx, authCtx) => {
   }
 
   try {
-    await runScan(id, organizationId)
-    return NextResponse.json({ ok: true })
+    const queue = await getScanQueue()
+    const result = await requestScan(queue, {
+      integrationId: id,
+      organizationId,
+      trigger: 'manual',
+    })
+    if (result.status === 'already_active') {
+      return NextResponse.json({ error: 'スキャンは既に実行中です' }, { status: 409 })
+    }
+    return NextResponse.json({ ok: true, scanLogId: result.scanLogId }, { status: 202 })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Scan failed'
+    const message = err instanceof Error ? err.message : 'スキャンの開始に失敗しました'
     return NextResponse.json({ error: message }, { status: 500 })
   }
 })

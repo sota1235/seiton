@@ -11,23 +11,38 @@ import { scanAWSIntegration } from './aws'
  *
  * @param integrationId  スキャン対象のインテグレーション ID
  * @param organizationId 所属する Organization ID
+ * @param options.scanLogId ジョブ投入時に作成済みの scan_logs 行を引き継ぐ場合に指定。
+ *                          `queued` の行を `running` に遷移させる（新規 INSERT しない）
  */
-export async function runScan(integrationId: string, organizationId: string): Promise<void> {
+export async function runScan(
+  integrationId: string,
+  organizationId: string,
+  options?: { scanLogId?: string },
+): Promise<void> {
   const startedAt = new Date()
-  const logId = createId()
+  const logId = options?.scanLogId ?? createId()
 
-  // スキャン開始ログは進行状況の記録なのでトランザクション外で INSERT
-  await db.insert(scanLogs).values({
-    id: logId,
-    organizationId,
-    integrationId,
-    status: 'running',
-    locationsFound: 0,
-    locationsNew: 0,
-    locationsUpdated: 0,
-    locationsDeleted: 0,
-    startedAt,
-  })
+  // スキャン開始ログは進行状況の記録なのでトランザクション外で書き込む
+  if (options?.scanLogId) {
+    // キュー経由: 投入時に作成された queued の行を running へ。リトライ時は
+    // failed に落ちた同じ行を再び running に戻す（最終試行の結果が残る）
+    await db
+      .update(scanLogs)
+      .set({ status: 'running', startedAt, errorMessage: null, finishedAt: null })
+      .where(eq(scanLogs.id, logId))
+  } else {
+    await db.insert(scanLogs).values({
+      id: logId,
+      organizationId,
+      integrationId,
+      status: 'running',
+      locationsFound: 0,
+      locationsNew: 0,
+      locationsUpdated: 0,
+      locationsDeleted: 0,
+      startedAt,
+    })
+  }
 
   try {
     const integration = await db.query.integrations.findFirst({

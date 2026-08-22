@@ -149,3 +149,15 @@ export {
   autoActivateForIntegration,
   ServiceConfigError,
 } from './services/service-config-service'
+export {
+  findActiveScanLog,
+  createQueuedScanLogInTx,
+  markScanLogFailed,
+  listScanTargets,
+} from './services/scan-log-service'
+export type {
+  DbTransaction,
+  ActiveScanLog,
+  CreateQueuedScanLogParams,
+  ScanTarget,
+} from './services/scan-log-service'

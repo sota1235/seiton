@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import NextLink from 'next/link'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
@@ -60,17 +60,79 @@ export function IntegrationCard({
     setIsDeleting(false)
   }
 
+  // スキャン開始時点のインテグレーション状態のスナップショット。
+  // スキャンは worker が非同期に実行するため、完了（updatedAt の変化）を
+  // API のポーリングで検知する
+  const scanSnapshotRef = useRef<{
+    updatedAtMs: number
+    lastScannedAtMs: number | null
+    startedAtMs: number
+  } | null>(null)
+
   async function handleScan() {
     setIsScanning(true)
     setScanError(null)
     const res = await fetch(`/api/integrations/${integration.id}/scan`, { method: 'POST' })
-    if (!res.ok) {
+    if (res.status === 202) {
+      scanSnapshotRef.current = {
+        updatedAtMs: new Date(integration.updatedAt).getTime(),
+        lastScannedAtMs: integration.lastScannedAt
+          ? new Date(integration.lastScannedAt).getTime()
+          : null,
+        startedAtMs: Date.now(),
+      }
+    } else {
       const data = await res.json() as { error?: string }
-      setScanError(data.error ?? 'スキャンに失敗しました')
+      setScanError(data.error ?? 'スキャンの開始に失敗しました')
+      setIsScanning(false)
     }
     router.refresh()
-    setIsScanning(false)
   }
+
+  // スキャン完了の検知: 成功・失敗いずれも integrations.updatedAt が更新される。
+  // 成功時は lastScannedAt も更新されるため、変わっていなければ失敗と判定する
+  async function checkScanCompletion() {
+    const snapshot = scanSnapshotRef.current
+    if (!snapshot) return
+    // ジョブのリトライ分を含めても終わっているはずの時間を過ぎたら打ち切る
+    if (Date.now() - snapshot.startedAtMs > 30 * 60 * 1000) {
+      scanSnapshotRef.current = null
+      setIsScanning(false)
+      setScanError('スキャンの完了を確認できませんでした。ページを再読み込みしてください')
+      return
+    }
+    const res = await fetch('/api/integrations')
+    if (!res.ok) return
+    const data = await res.json() as {
+      integrations: Array<{
+        id: string
+        updatedAt: string
+        lastScannedAt: string | null
+        lastError: string | null
+      }>
+    }
+    const current = data.integrations.find((item) => item.id === integration.id)
+    if (!current) return
+    if (new Date(current.updatedAt).getTime() === snapshot.updatedAtMs) return
+    scanSnapshotRef.current = null
+    setIsScanning(false)
+    const scannedAtMs = current.lastScannedAt ? new Date(current.lastScannedAt).getTime() : null
+    if (scannedAtMs === snapshot.lastScannedAtMs) {
+      setScanError(current.lastError ?? 'スキャンに失敗しました')
+    }
+    router.refresh()
+  }
+
+  // スキャン進行中は完了をポーリングで監視する
+  useEffect(() => {
+    if (!isScanning || !scanSnapshotRef.current) return
+    const timer = setInterval(() => {
+      void checkScanCompletion()
+    }, 3000)
+    return () => clearInterval(timer)
+    // checkScanCompletion は毎レンダー再生成されるため依存に含めない（isScanning の変化でのみ張り替える）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isScanning])
 
   return (
     <div className="p-4 border rounded-lg bg-white space-y-2" data-testid="integration-card">

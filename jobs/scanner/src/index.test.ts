@@ -10,7 +10,21 @@ const mocks = vi.hoisted(() => {
   const integrationsFindFirstMock = vi.fn()
   const transactionMock = vi.fn()
 
-  return { txWhereMock, txSetMock, txUpdateMock, insertValuesMock, integrationsFindFirstMock, transactionMock }
+  const dbUpdateWhereMock = vi.fn().mockResolvedValue(undefined)
+  const dbUpdateSetMock = vi.fn((_: unknown) => ({ where: dbUpdateWhereMock }))
+  const dbUpdateMock = vi.fn(() => ({ set: dbUpdateSetMock }))
+
+  return {
+    txWhereMock,
+    txSetMock,
+    txUpdateMock,
+    insertValuesMock,
+    integrationsFindFirstMock,
+    transactionMock,
+    dbUpdateWhereMock,
+    dbUpdateSetMock,
+    dbUpdateMock,
+  }
 })
 
 vi.mock('@seiton/db', () => {
@@ -35,6 +49,7 @@ vi.mock('@seiton/db', () => {
         integrations: { findFirst: mocks.integrationsFindFirstMock },
       },
       insert: vi.fn(() => ({ values: mocks.insertValuesMock })),
+      update: mocks.dbUpdateMock,
       transaction: mocks.transactionMock,
     },
     integrations: {},
@@ -87,6 +102,28 @@ describe('runScan', () => {
 
     expect(mocks.insertValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'running', integrationId: 'int-1' }),
+    )
+  })
+
+  it('scanLogId 指定時は INSERT せず既存の scan_logs 行を running に更新する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 0,
+      created: 0,
+      updated: 0,
+      deleted: 0,
+      deployKeysCreated: 0,
+    })
+
+    await runScan('int-1', 'org-1', { scanLogId: 'log-queued' })
+
+    expect(mocks.insertValuesMock).not.toHaveBeenCalled()
+    expect(mocks.dbUpdateSetMock).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'running', errorMessage: null, finishedAt: null }),
     )
   })
 
