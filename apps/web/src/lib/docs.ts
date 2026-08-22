@@ -31,6 +31,32 @@ export const DOC_SECTIONS = [
   { key: 'inventory', title: 'インベントリ' },
 ] as const
 
+/** その他: DOC_SECTIONS に未登録のディレクトリに置かれたドキュメントの受け皿 */
+const FALLBACK_SECTION_TITLE = 'その他'
+
+export type DocSectionGroup = { title: string; docs: DocMeta[] }
+
+/**
+ * ドキュメントを DOC_SECTIONS の順にグルーピングする。
+ * どのセクションにも属さないものは「その他」へ回し、一覧から漏れないようにする
+ * （新しいディレクトリを追加したときに、ページは生成されるのに一覧に出ない
+ * という気づきにくい状態を避ける）。一覧ページとサイドバーの目次で共用する。
+ */
+export function groupDocsBySection(docs: DocMeta[]): DocSectionGroup[] {
+  // DOC_SECTIONS は as const のため title がリテラル型になる。
+  // フォールバックの見出しを push できるよう string 型で受ける
+  const groups: DocSectionGroup[] = DOC_SECTIONS.map((section) => ({
+    title: section.title,
+    docs: docs.filter((doc) => doc.slug.startsWith(`${section.key}/`)),
+  }))
+
+  const known = new Set(groups.flatMap((group) => group.docs.map((doc) => doc.slug)))
+  const rest = docs.filter((doc) => !known.has(doc.slug))
+  if (rest.length > 0) groups.push({ title: FALLBACK_SECTION_TITLE, docs: rest })
+
+  return groups.filter((group) => group.docs.length > 0)
+}
+
 // standalone ビルドの実行時も server.js が process.chdir で apps/web を向くため、
 // ビルド時・実行時ともに cwd 起点で解決できる
 const DOCS_DIR = path.join(process.cwd(), 'content', 'docs')
