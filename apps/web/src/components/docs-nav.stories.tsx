@@ -4,29 +4,23 @@ import { DocsNav } from './docs-nav'
 const sections = [
   {
     title: 'インテグレーション',
-    docs: [
+    items: [
       {
-        slug: 'integrations/github',
-        title: 'GitHub インテグレーションのセットアップ',
-        description: 'GitHub App の作成手順',
-        order: 1,
+        href: '/docs/integrations/github',
+        label: 'GitHub インテグレーションのセットアップ',
       },
       {
-        slug: 'integrations/google-cloud',
-        title: 'Google Cloud インテグレーションのセットアップ',
-        description: 'サービスアカウントの作成手順',
-        order: 2,
+        href: '/docs/integrations/google-cloud',
+        label: 'Google Cloud インテグレーションのセットアップ',
       },
     ],
   },
   {
     title: '設定',
-    docs: [
+    items: [
       {
-        slug: 'settings/services',
-        title: 'サービス設定の考え方',
-        description: 'サービス・キー種別の概念',
-        order: 1,
+        href: '/docs/settings/services',
+        label: 'サービス設定の考え方',
       },
     ],
   },
@@ -61,12 +55,11 @@ export const Default: Story = {
   args: { sections },
 }
 
-/** 一覧ページなど、どのドキュメントも開いていない場合はハイライトなし */
+/** どのドキュメントも開いていない場合はハイライトなし（parameters は meta と deep merge される） */
 export const NoActiveDoc: Story = {
   args: { sections },
   parameters: {
     nextjs: {
-      appDirectory: true,
       navigation: {
         pathname: '/docs',
       },

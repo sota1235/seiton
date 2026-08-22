@@ -5,7 +5,7 @@ export default function DocsIndexPage() {
   const sections = groupDocsBySection(listDocs())
 
   return (
-    <div>
+    <main className="max-w-3xl mx-auto px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-bold text-gray-900">ドキュメント</h1>
       <p className="mt-2 text-sm text-gray-500">
         seiton のセットアップ手順と機能ガイド
@@ -26,6 +26,6 @@ export default function DocsIndexPage() {
           </ul>
         </section>
       ))}
-    </div>
+    </main>
   )
 }

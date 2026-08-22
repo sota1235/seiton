@@ -2,14 +2,15 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import type { DocSectionGroup } from '@/lib/docs'
+import type { DocsNavSection } from '@/lib/docs'
+import { isActiveNavPath } from '@/lib/nav'
 
 /**
- * ドキュメントページの左サイドバーに表示する目次。
+ * ドキュメント詳細ページの左サイドバーに表示する目次。
  * 現在表示中のページをハイライトし、他のドキュメントへ直接移動できるようにする。
- * データ（セクション定義）は fs を使うサーバー側（layout）で解決して props で受け取る。
+ * データ（セクション定義）は fs を使うサーバー側で解決して props で受け取る。
  */
-export function DocsNav({ sections }: { sections: DocSectionGroup[] }) {
+export function DocsNav({ sections }: { sections: DocsNavSection[] }) {
   const pathname = usePathname()
 
   return (
@@ -20,13 +21,12 @@ export function DocsNav({ sections }: { sections: DocSectionGroup[] }) {
             {section.title}
           </p>
           <ul className="mt-2 space-y-1">
-            {section.docs.map((doc) => {
-              const href = `/docs/${doc.slug}`
-              const active = pathname === href
+            {section.items.map((item) => {
+              const active = isActiveNavPath(pathname, item.href)
               return (
-                <li key={doc.slug}>
+                <li key={item.href}>
                   <Link
-                    href={href}
+                    href={item.href}
                     aria-current={active ? 'page' : undefined}
                     className={`block rounded-md px-2 py-1.5 text-sm ${
                       active
@@ -34,7 +34,7 @@ export function DocsNav({ sections }: { sections: DocSectionGroup[] }) {
                         : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
                     }`}
                   >
-                    {doc.title}
+                    {item.label}
                   </Link>
                 </li>
               )

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { cache } from 'react'
 
 /**
  * ユーザー向けドキュメント（apps/web/content/docs/ 配下の Markdown）の読み込み。
@@ -116,8 +117,13 @@ function collectMarkdownFiles(dir: string): string[] {
   })
 }
 
-/** すべてのドキュメントのメタ情報を、セクション定義順 → order → slug 順で返す */
-export function listDocs(): DocMeta[] {
+/**
+ * すべてのドキュメントのメタ情報を、セクション定義順 → order → slug 順で返す。
+ * layout・一覧ページ・generateStaticParams が同一レンダー内で複数回呼ぶため、
+ * React cache でファイル走査を 1 回にまとめる（リクエスト単位のメモ化なので
+ * dev での Markdown 編集は次のリクエストに反映される）
+ */
+export const listDocs = cache((): DocMeta[] => {
   const sectionIndex = (slug: string) => {
     const index = DOC_SECTIONS.findIndex((s) => slug.startsWith(`${s.key}/`))
     return index === -1 ? DOC_SECTIONS.length : index
@@ -134,16 +140,35 @@ export function listDocs(): DocMeta[] {
         a.order - b.order ||
         a.slug.localeCompare(b.slug),
     )
+})
+
+/** サイドバー目次（DocsNav）に渡すナビ専用の形。表示に使う値だけをクライアントへ渡す */
+export type DocsNavSection = {
+  title: string
+  items: { href: string; label: string }[]
 }
 
-/** slug（セグメント配列）からドキュメントを取得する。存在しない・不正な slug は null */
-export function getDoc(segments: string[]): Doc | null {
-  if (!isValidDocSlug(segments)) return null
+/** サイドバー目次用のセクション一覧。URL の組み立てはここ（サーバー側）に集約する */
+export function listDocsNavSections(): DocsNavSection[] {
+  return groupDocsBySection(listDocs()).map((section) => ({
+    title: section.title,
+    items: section.docs.map((doc) => ({ href: `/docs/${doc.slug}`, label: doc.title })),
+  }))
+}
 
-  const filePath = path.join(DOCS_DIR, ...segments) + '.md'
+// cache は引数を Object.is で比較するため、配列ではなく slug 文字列をキーにする
+// （generateMetadata とページ本体が同じ slug で呼んでも 1 回の読み込みで済む）
+const loadDoc = cache((slugPath: string): Doc | null => {
+  const filePath = path.join(DOCS_DIR, ...slugPath.split('/')) + '.md'
   if (!fs.existsSync(filePath)) return null
 
   const source = fs.readFileSync(filePath, 'utf8')
   const { body } = parseFrontmatter(source)
-  return { ...toDocMeta(segments.join('/'), source), body }
+  return { ...toDocMeta(slugPath, source), body }
+})
+
+/** slug（セグメント配列）からドキュメントを取得する。存在しない・不正な slug は null */
+export function getDoc(segments: string[]): Doc | null {
+  if (!isValidDocSlug(segments)) return null
+  return loadDoc(segments.join('/'))
 }

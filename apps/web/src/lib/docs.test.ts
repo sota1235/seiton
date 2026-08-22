@@ -5,6 +5,7 @@ import {
   groupDocsBySection,
   isValidDocSlug,
   listDocs,
+  listDocsNavSections,
   parseFrontmatter,
 } from './docs'
 
@@ -117,6 +118,20 @@ describe('groupDocsBySection', () => {
 
   it('空の入力では空配列を返す', () => {
     expect(groupDocsBySection([])).toEqual([])
+  })
+})
+
+describe('listDocsNavSections', () => {
+  it('全ドキュメントを href / label のナビ用の形に射影する', () => {
+    const sections = listDocsNavSections()
+    const items = sections.flatMap((section) => section.items)
+    expect(items.length).toBe(listDocs().length)
+    for (const item of items) {
+      expect(item.href).toMatch(/^\/docs\/[a-z0-9/-]+$/)
+      expect(item.label).not.toBe('')
+    }
+    // 一覧ページのリンク先と同じ URL 規則（/docs/{slug}）であること
+    expect(items.map((i) => i.href)).toContain('/docs/integrations/github')
   })
 })
 

@@ -11,11 +11,11 @@ test.describe('ドキュメント', () => {
     await expect(page.getByRole('heading', { name: '設定' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'インベントリ' })).toBeVisible()
 
-    // 一覧 → 詳細（サイドバーの目次にも同名リンクがあるため、メイン領域に絞る）
-    await page
-      .getByRole('main')
-      .getByRole('link', { name: /GitHub インテグレーションのセットアップ/ })
-      .click()
+    // 一覧ページに目次サイドバーは表示しない（同名リンクの二重表示を避ける）
+    await expect(page.getByRole('navigation', { name: 'ドキュメント目次' })).toBeHidden()
+
+    // 一覧 → 詳細
+    await page.getByRole('link', { name: /GitHub インテグレーションのセットアップ/ }).click()
     await expect(
       page.getByRole('heading', { level: 1, name: 'GitHub インテグレーションのセットアップ' }),
     ).toBeVisible()
@@ -95,7 +95,11 @@ test.describe('ドキュメント', () => {
       await expect(
         page.getByRole('heading', { level: 1, name: 'GitHub インテグレーションのセットアップ' }),
       ).toBeVisible()
-      await expect(page.getByRole('navigation', { name: 'ドキュメント目次' })).toBeHidden()
+      // getByRole は非表示要素にマッチしないため、コンポーネントの削除・改名でも
+      // 素通りしてしまう。属性ロケータで「DOM には存在するが非表示」を検証する
+      const nav = page.locator('nav[aria-label="ドキュメント目次"]')
+      await expect(nav).toBeAttached()
+      await expect(nav).toBeHidden()
       await expect(page.getByRole('link', { name: 'ドキュメント一覧' })).toBeVisible()
     })
   })
