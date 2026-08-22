@@ -67,6 +67,16 @@ export interface ScanQueue {
 
 実装は当面 `PgBossScanQueue` のみ。Pub/Sub や SQS が必要になった場合はアダプタを追加する（アプリ側は無変更）。
 
+**pg-boss からの脱却を容易にするための規律**（実装時に必ず守ること）:
+
+1. **pg-boss を `packages/queue` に閉じ込める** — アプリコード（web / scanner / サービス層）は `ScanQueue` インターフェースのみ import し、pg-boss の型・API・例外をパッケージ外に漏らさない
+2. **インターフェースはドメインの語彙で切る** — `send()` / `work()` のような汎用キュー API を模倣せず、`enqueueScan()` / `onScanJob()` / `registerDailyScanSchedule()` のように本製品がキューに求める操作だけを狭く定義する
+3. **状態の真実は `scan_logs` に置く** — ジョブペイロードは ID のみ。進捗・結果・履歴は scan_logs が持ち、UI・サービス層は pgboss スキーマを直接読まない。移行時はキューを空にして切り替えるだけで済む
+4. **キュー固有機能への依存は代替可能な範囲に留める** — リトライは冪等性（差分同期）で吸収。`singletonKey` は「enqueue 前に scan_logs の queued/running を確認する」で代替可能。cron はインターフェース経由なので外部スケジューラ（Cloud Scheduler / EventBridge 等）から `enqueueScan` を叩く形に差し替え可能
+5. **`InMemoryScanQueue`（テスト用フェイク）を用意する** — アプリ側の単体テストは pg-boss なしで通す。同じ契約テストを両実装に当て、インターフェースだけに依存できていることを常時検証する
+
+なお「ジョブ投入と scan_logs INSERT の同一トランザクション」（§4.2）は Postgres キュー固有の利点であり、他キューへの移行時は outbox パターンでの代替が必要になる。この依存はアダプタ実装内に閉じ込める。
+
 ## 3. 全体アーキテクチャ
 
 ```
