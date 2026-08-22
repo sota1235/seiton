@@ -17,10 +17,22 @@ import {
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
 import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
-import { createGCPClients } from './gcp-clients'
+import { createGCPClients, type GCPAuthConfig } from './gcp-clients'
 
 export { createGCPClients } from './gcp-clients'
 import { logScannerError } from './scanner-error'
+import type { GCPCredentialPayload } from '@seiton/credentials-db'
+
+/**
+ * credentials DB のペイロードを認証設定に変換する。
+ * authMethod が欠落している既存レコードは従来のキー方式として扱う（後方互換）
+ */
+export function toGCPAuthConfig(cred: GCPCredentialPayload): GCPAuthConfig {
+  if (cred.authMethod === 'impersonation') {
+    return { authMethod: 'impersonation', serviceAccountEmail: cred.serviceAccountEmail }
+  }
+  return { authMethod: 'service_account_key', serviceAccountKeyJson: cred.serviceAccountKeyJson }
+}
 
 // Firebase / Google Service が自動作成する API Key の displayName 一覧
 // TODO: 将来的にはスキャン設定で除外のオン/オフを切り替えられるようにする
@@ -130,9 +142,11 @@ export async function scanGCPIntegration(
   if (!dbCred) {
     throw new Error('Google Cloud integration credential is not configured')
   }
-  const config = { serviceAccountKeyJson: dbCred.serviceAccountKeyJson, organizationId: dbCred.organizationId, projectId: dbCred.projectId }
+  const config = { organizationId: dbCred.organizationId, projectId: dbCred.projectId }
 
-  const { secretManager, iam, apiKeys, resourceManager, folders } = createGCPClients(config.serviceAccountKeyJson)
+  const { secretManager, iam, apiKeys, resourceManager, folders } = await createGCPClients(
+    toGCPAuthConfig(dbCred),
+  )
 
   let projectIds: string[]
   if (config.organizationId) {

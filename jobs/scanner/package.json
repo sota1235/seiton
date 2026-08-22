@@ -30,7 +30,8 @@
     "@seiton/credentials-db": "workspace:*",
     "@seiton/db": "workspace:*",
     "@seiton/shared": "workspace:*",
-    "drizzle-orm": "^0.45.2"
+    "drizzle-orm": "^0.45.2",
+    "google-auth-library": "^10.6.1"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

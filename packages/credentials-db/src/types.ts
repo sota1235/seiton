@@ -1,9 +1,32 @@
-export type GCPCredentialPayload = {
+/**
+ * 従来のサービスアカウントキー預かり方式。
+ * `authMethod` が欠落している既存レコードはこの方式として扱うこと（後方互換）。
+ */
+export type GCPServiceAccountKeyCredentialPayload = {
   type: 'gcp'
+  authMethod?: 'service_account_key'
   serviceAccountKeyJson: string
   organizationId: string | null
   projectId: string | null
 }
+
+/**
+ * キーレス方式（docs/spec-gcp-keyless.md 案 B）。
+ * seiton がプロビジョニングしたテナント SA を scanner が impersonate する。
+ * serviceAccountEmail は公開識別子でありシークレット値ではないが、
+ * 読み書きの経路を authMethod で分岐させないため credentials DB に同居させる。
+ */
+export type GCPImpersonationCredentialPayload = {
+  type: 'gcp'
+  authMethod: 'impersonation'
+  serviceAccountEmail: string
+  organizationId: string | null
+  projectId: string | null
+}
+
+export type GCPCredentialPayload =
+  | GCPServiceAccountKeyCredentialPayload
+  | GCPImpersonationCredentialPayload
 
 export type GitHubCredentialPayload = {
   type: 'github'

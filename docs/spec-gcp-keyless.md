@@ -1,6 +1,6 @@
 # 検討書: Google Cloud 連携のキーレス化
 
-> ステータス: **検討（Draft）** — 実装未着手。方式の比較と推奨案をまとめた探索ドキュメント
+> ステータス: **Phase K1（認証基盤）実装済み** — 方式は案 B で確定。web の接続 UI・SA プロビジョニング（K2 以降）は未着手
 > 最終更新: 2026-08-22
 
 ## 1. 背景と動機
@@ -54,7 +54,7 @@ seiton が**テナント（organization）ごとに専用のサービスアカ�
 
 ### 案 D: Workload Identity Federation（WIF）
 
-WIF は「Google Cloud **外**のワークロードを外部 IdP のトークンで Google に連合させる」仕組みであり、scanner がすでに Google Cloud 上で動く本件では顧客側連携の手段としては不要。将来 scanner を GCP 外で動かす場合に、seiton 実行環境 → seiton の GCP プロジェクトの認証手段として意味を持つ（顧客側の手順は案 B のまま変わらない）。本検討ではスコープ外とする。
+WIF は「Google Cloud **外**のワークロードを外部 IdP のトークンで Google に連合させる」仕組みであり、scanner がすでに Google Cloud 上で動く本件では顧客側連携の手段としては不要。将来 scanner を GCP 外で動かす場合に、seiton 実行環境 → seiton の GCP プロジェクトの認証手段として意味を持つ（顧客側の手順は案 B のまま変わらない）。将来の AWS デプロイに備えた設計と作業リストは §6 を参照。
 
 ### 比較表
 
@@ -97,15 +97,18 @@ Cloud Run Jobs (scanner)
 
 ### 実装変更点
 
-| 対象 | 変更 |
-|---|---|
-| `packages/credentials-db/src/types.ts` | `GCPCredentialPayload` を判別可能な形に拡張: `authMethod: 'service_account_key' \| 'impersonation'`。impersonation は `serviceAccountEmail` を持ちキーを持たない。既存レコードは `authMethod` 欠落 = key 方式として読む（GitHub の `method: 'private_key' \| 'kms'` と同パターン） |
-| `apps/web/src/lib/integration-schemas.ts` | `gcpCredentialSchema` を discriminated union 化 |
-| 新規: SA プロビジョニングサービス | web から IAM API で `tenant-<id>@…` を作成・削除。web の実行 SA に `roles/iam.serviceAccountCreator`（seiton-agents プロジェクト限定）が必要。切断時は SA を**無効化**（即時削除ではなく猶予を置く。誤切断からの復旧と、削除済み SA 名の 30 日再利用不可制約への対処） |
-| `jobs/scanner/src/gcp-clients.ts` | `createGCPClients` を `{ authMethod, serviceAccountKeyJson?, serviceAccountEmail? }` 受け取りに変更。impersonation 時は `google-auth-library` の `Impersonated` クライアント（source = ADC、targetPrincipal = テナント SA、scope は現行と同じ `cloud-platform`）を構築し、gax 系クライアント / `@googleapis/*` に `auth` として渡す。**ローカル開発でも開発者の gcloud ADC にテナント SA への Token Creator があればそのまま動く**ため、AWS の `SCANNER_AWS_CREDENTIAL_SOURCE` のような環境変数分岐は不要 |
-| `apps/web/src/lib/managed-inventory.ts` | impersonation 接続ではセルフインベントリの対象が「預かったキー」から「テナント SA（キーレス）」に変わる。Credential タイプの扱いを要検討（§6） |
-| `credential-forms.tsx` + `apps/web/content/docs/integrations/google-cloud.md` | 方式選択 UI とキーレス手順の書き起こし。ドキュメント更新は CLAUDE.md の対応表ルールに従い同一 PR で行う |
-| Terraform（`sota1235_terraform`） | seiton-agents 用プロジェクト（またはフォルダ）、scanner 実行 SA への Token Creator 付与、web 実行 SA への SA 作成権限付与。**Token Creator はプロジェクト全体ではなくテナント SA 群のみに効くよう、専用プロジェクトに隔離する**（seiton 内部の他 SA まで impersonate 可能になる事故を防ぐ） |
+| 状態 | 対象 | 変更 |
+|---|---|---|
+| ✅ K1 | `packages/credentials-db/src/types.ts` | `GCPCredentialPayload` を判別可能な形に拡張: `authMethod: 'service_account_key' \| 'impersonation'`。impersonation は `serviceAccountEmail` を持ちキーを持たない。既存レコードは `authMethod` 欠落 = key 方式として読む（GitHub の `method: 'private_key' \| 'kms'` と同パターン） |
+| ✅ K1 | `packages/credentials-db/src/public-config.ts` | impersonation 時はテナント SA のメールアドレス（非秘密）を `clientEmail` として表示用 config に公開 |
+| ✅ K1 | `packages/shared/src/gcp-service-account-email.ts` | SA メールアドレスの検証・正規化（`normalizeGCPServiceAccountEmail`）。K2 の入力バリデーションでも共用する |
+| ✅ K1 | `jobs/scanner/src/gcp-source-auth.ts`（新規） | source credentials（第 1 ホップ）の解決。ADC に委ねることでデプロイ先非依存（§「デプロイ先の可搬性」） |
+| ✅ K1 | `jobs/scanner/src/gcp-clients.ts` | `createGCPClients` を `GCPAuthConfig`（判別可能ユニオン）受け取りに変更。impersonation 時は `google-auth-library` の `Impersonated` クライアント（source = ADC、targetPrincipal = テナント SA、scope は現行と同じ `cloud-platform`）を構築し、全クライアントに `auth` として渡す。**ローカル開発でも開発者の gcloud ADC にテナント SA への Token Creator があればそのまま動く**ため、AWS の `SCANNER_AWS_CREDENTIAL_SOURCE` のような環境変数分岐は不要 |
+| K2 | `apps/web/src/lib/integration-schemas.ts` | `gcpCredentialSchema` を discriminated union 化 |
+| K2 | 新規: SA プロビジョニングサービス | web から IAM API で `tenant-<id>@…` を作成・削除。web の実行 SA に `roles/iam.serviceAccountCreator`（seiton-agents プロジェクト限定）が必要。切断時は SA を**無効化**（即時削除ではなく猶予を置く。誤切断からの復旧と、削除済み SA 名の 30 日再利用不可制約への対処） |
+| K2 | `credential-forms.tsx` + `apps/web/content/docs/integrations/google-cloud.md` | 方式選択 UI とキーレス手順の書き起こし。ドキュメント更新は CLAUDE.md の対応表ルールに従い同一 PR で行う |
+| K2 | Terraform（`sota1235_terraform`） | seiton-agents 用プロジェクト（またはフォルダ）、scanner 実行 SA への Token Creator 付与、web 実行 SA への SA 作成権限付与。**Token Creator はプロジェクト全体ではなくテナント SA 群のみに効くよう、専用プロジェクトに隔離する**（seiton 内部の他 SA まで impersonate 可能になる事故を防ぐ） |
+| K3 | `apps/web/src/lib/managed-inventory.ts` | impersonation 接続ではセルフインベントリの対象が「預かったキー」から「テナント SA（キーレス）」に変わる。Credential タイプの扱いを要検討（§7） |
 
 ### スキャンフロー（scanner）の変更は最小
 
@@ -120,7 +123,25 @@ Cloud Run Jobs (scanner)
 - **ドメイン制限共有（DRS）の制約**: 顧客組織が `constraints/iam.allowedPolicyMemberDomains` を強制している場合、seiton の SA（外部プリンシパル）へのロール付与がポリシーで拒否される。顧客に seiton の Google Workspace カスタマー ID を許可リストへ追加してもらう手順がドキュメントに必要。**これを許容できない顧客のために、キー方式は当面フォールバックとして残す**
 - **SA クォータ**: サービスアカウントはプロジェクトあたり既定 100 個。テナント数がこれに近づく場合はクォータ引き上げ申請、またはエージェント用プロジェクトのシャーディングで対応する（プロビジョニングサービスに最初からプロジェクト ID を含む設計にしておく）
 
-## 6. 未決事項
+## 6. デプロイ先の可搬性（将来の AWS デプロイ両対応）
+
+**現状は Google Cloud（Cloud Run）デプロイ前提で進めるが、将来 seiton を AWS にデプロイする選択肢を残す。** そのために、認証フローを 2 つのホップに分離して実装している。
+
+- **第 1 ホップ**（scanner 自身の身元証明）: `jobs/scanner/src/gcp-source-auth.ts` に隔離。ADC（Application Default Credentials）に委ねるため、実行環境ごとの分岐コードを持たない
+- **第 2 ホップ**（テナント SA の impersonation）と顧客側の手順: デプロイ先に**一切依存しない**。顧客は常に「テナント SA のメールアドレスにロールを付与する」だけ
+
+### AWS デプロイ時に必要になる作業（将来タスク）
+
+アプリコードの変更は不要の見込み。以下はすべてインフラ・設定作業。
+
+1. **Workload Identity Federation（WIF）の構成** — seiton の GCP プロジェクトに Workload Identity Pool + AWS プロバイダを作成し、scanner の AWS 実行ロールを信頼させる（Terraform）。テナント SA への `roles/iam.serviceAccountTokenCreator` の付与先プリンシパルを、Cloud Run 実行 SA から WIF のプリンシパルに変更（または追加）する
+2. **credential configuration の配布** — WIF が生成する credential configuration ファイル（JSON、非秘密）をコンテナに含め、`GOOGLE_APPLICATION_CREDENTIALS` で指す。ADC がこれを解決するため `gcp-source-auth.ts` は無変更で動く
+3. **AWS 連携の source credentials 切り替え** — AWS 上では scanner がネイティブの実行ロールを持つため、`SCANNER_AWS_CREDENTIAL_SOURCE=gcp-oidc`（GCP メタデータサーバ経由の特別経路）を**外す**だけで SDK のデフォルト認証チェーンが機能する（`jobs/scanner/src/aws-credentials.ts` は既にこの前提の設計）
+4. **検証** — staging 相当の AWS 環境から、キーレス GCP スキャンとキーレス AWS スキャンの両方が通ることを確認する
+
+この作業に着手する際は本セクションをタスクリストとして使い、完了後にステータスを更新すること。
+
+## 7. 未決事項
 
 1. **セルフインベントリの表現** — キーレス接続で自動登録する Credential の種別。「キーを持たないサービスアカウント」を第一級の NHI として表現するか（リスク評価上は「キーなし = 低リスク」を明示できると製品メッセージとして強い）
 2. **切断時のテナント SA の扱い** — 無効化のみで残す期間、完全削除のタイミング、再接続時の再利用ポリシー
@@ -128,8 +149,9 @@ Cloud Run Jobs (scanner)
 4. **staging での検証手順** — terraform 側の先行整備が必要（seiton-agents プロジェクト、権限付与）。検証は staging の scanner から自組織のテスト用プロジェクトをキーレスでスキャンする形が最小
 5. **案 C（顧客 SA impersonation）を将来オプションとして出すか** — 監査要件の強い顧客からの要望があれば、案 B の基盤（テナント SA）を source に顧客 SA を impersonate する 2 段構成で実現できる
 
-## 7. 段階的な進め方（実装する場合）
+## 8. 段階的な進め方
 
-1. **Phase K1**: Terraform（seiton-agents プロジェクト・IAM）+ `credentials-db` payload 拡張 + `gcp-clients` の impersonation 対応（scanner 単体で staging 検証可能な状態）
-2. **Phase K2**: web の SA プロビジョニング + 接続 UI（方式選択）+ ユーザードキュメント更新 + E2E（外部 API は `page.route()` でモック）
+1. **Phase K1 ✅（実装済み）**: `credentials-db` payload 拡張 + `gcp-clients` / `gcp-source-auth` の impersonation 対応 + SA メール検証（shared）。credentials DB に impersonation レコードを直接投入すれば scanner 単体で検証できる状態
+2. **Phase K2**: Terraform（seiton-agents プロジェクト・IAM）+ web の SA プロビジョニング + 接続 UI（方式選択）+ ユーザードキュメント更新 + E2E（外部 API は `page.route()` でモック）
 3. **Phase K3**: セルフインベントリ対応 + 既存接続の移行導線 + キー方式の非推奨化アナウンス
+4. **Phase K4（時期未定・任意）**: AWS デプロイ両対応（§6 のタスクリストを消化する）

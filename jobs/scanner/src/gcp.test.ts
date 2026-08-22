@@ -29,6 +29,9 @@ const mocks = vi.hoisted(() => {
   // credentials-db モック
   const readGCPCredentialMock = vi.fn()
 
+  // キーレス連携の source credentials（ADC）モック
+  const resolveGCPSourceAuthClientMock = vi.fn()
+
   // credential-config-service モック
   const resolveServiceKeyTypeMock = vi.fn()
   const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
@@ -52,6 +55,7 @@ const mocks = vi.hoisted(() => {
     integrationsFindFirstMock,
     transactionMock,
     readGCPCredentialMock,
+    resolveGCPSourceAuthClientMock,
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
     resolveLocationTypeMock,
@@ -112,6 +116,16 @@ vi.mock('@seiton/credentials-db/reader', () => ({
   readGCPCredential: mocks.readGCPCredentialMock,
 }))
 
+// キーレス連携（impersonation）の source credentials 解決モック。
+// 実装は ADC（メタデータサーバ / gcloud）に依存するためテストでは差し替える
+vi.mock('./gcp-source-auth', async (importActual) => {
+  const actual = await importActual<typeof import('./gcp-source-auth')>()
+  return {
+    GCP_CLOUD_PLATFORM_SCOPE: actual.GCP_CLOUD_PLATFORM_SCOPE,
+    resolveGCPSourceAuthClient: mocks.resolveGCPSourceAuthClientMock,
+  }
+})
+
 // DB モック
 vi.mock('@seiton/db', () => {
   const mockTx = {
@@ -150,7 +164,47 @@ vi.mock('@seiton/db', () => {
   }
 })
 
-import { discoverGCPResources, scanGCPIntegration, isFirebaseAutoCreatedAPIKey } from './gcp'
+import { discoverGCPResources, scanGCPIntegration, isFirebaseAutoCreatedAPIKey, toGCPAuthConfig } from './gcp'
+
+describe('toGCPAuthConfig', () => {
+  it('authMethod 欠落の既存レコードはキー方式として扱う（後方互換）', () => {
+    expect(
+      toGCPAuthConfig({
+        type: 'gcp',
+        serviceAccountKeyJson: '{"private_key":"x"}',
+        organizationId: null,
+        projectId: 'p',
+      }),
+    ).toEqual({ authMethod: 'service_account_key', serviceAccountKeyJson: '{"private_key":"x"}' })
+  })
+
+  it('authMethod: service_account_key を明示したレコードもキー方式として扱う', () => {
+    expect(
+      toGCPAuthConfig({
+        type: 'gcp',
+        authMethod: 'service_account_key',
+        serviceAccountKeyJson: '{"private_key":"x"}',
+        organizationId: null,
+        projectId: 'p',
+      }),
+    ).toEqual({ authMethod: 'service_account_key', serviceAccountKeyJson: '{"private_key":"x"}' })
+  })
+
+  it('impersonation レコードはテナント SA のメールアドレスを引き継ぐ', () => {
+    expect(
+      toGCPAuthConfig({
+        type: 'gcp',
+        authMethod: 'impersonation',
+        serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+        organizationId: 'org-numeric-id',
+        projectId: null,
+      }),
+    ).toEqual({
+      authMethod: 'impersonation',
+      serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+    })
+  })
+})
 
 describe('isFirebaseAutoCreatedAPIKey', () => {
   const baseKey = { keyId: 'key-1', projectId: 'proj', rawMetadata: {} }
@@ -437,6 +491,26 @@ describe('scanGCPIntegration', () => {
     await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
       'サービスアカウントキーを読み込めません',
     )
+  })
+
+  it('キーレス連携（impersonation）でもスキャンが完走する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    // Impersonated のコンストラクタが source の universeDomain を参照する
+    mocks.resolveGCPSourceAuthClientMock.mockResolvedValue({ universeDomain: 'googleapis.com' })
+    mocks.readGCPCredentialMock.mockResolvedValue({
+      type: 'gcp',
+      authMethod: 'impersonation',
+      serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+      organizationId: null,
+      projectId: 'test-project',
+    })
+    setupSecretsDiscovery([{ name: 'NEW_SECRET' }])
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+
+    const result = await scanGCPIntegration('integration-1', 'org-1')
+
+    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
+    expect(mocks.resolveGCPSourceAuthClientMock).toHaveBeenCalledTimes(1)
   })
 
   it('新規シークレットを identity_location として INSERT する', async () => {

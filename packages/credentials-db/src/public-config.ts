@@ -47,6 +47,15 @@ export function extractPublicIntegrationConfig(
 ): PublicIntegrationConfig {
   switch (credential.type) {
     case 'gcp': {
+      // キーレス方式（impersonation）はキー JSON を持たず、テナント SA の
+      // メールアドレス（非秘密）をカード表示用に公開する
+      if (credential.authMethod === 'impersonation') {
+        return pickPublicKeys({
+          clientEmail: credential.serviceAccountEmail,
+          projectId: credential.projectId ?? null,
+          gcpOrganizationId: credential.organizationId ?? null,
+        })
+      }
       let saKey: Record<string, unknown> = {}
       try {
         const parsed: unknown = JSON.parse(credential.serviceAccountKeyJson)

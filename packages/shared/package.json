@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./github-private-key": "./src/github-private-key.ts",
     "./gcp-service-account-key": "./src/gcp-service-account-key.ts",
+    "./gcp-service-account-email": "./src/gcp-service-account-email.ts",
     "./cloudflare-api-token": "./src/cloudflare-api-token.ts"
   },
   "scripts": {

@@ -48,6 +48,22 @@ describe('extractPublicIntegrationConfig', () => {
     })
   })
 
+  it('GCP キーレス方式（impersonation）はテナント SA のメールアドレスを公開する', () => {
+    expect(
+      extractPublicIntegrationConfig({
+        type: 'gcp',
+        authMethod: 'impersonation',
+        serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+        organizationId: '123456789012',
+        projectId: null,
+      }),
+    ).toEqual({
+      clientEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+      projectId: null,
+      gcpOrganizationId: '123456789012',
+    })
+  })
+
   it('GCP は入力された projectId を SA キー内の project_id より優先する', () => {
     const result = extractPublicIntegrationConfig({
       ...gcpCredential,
