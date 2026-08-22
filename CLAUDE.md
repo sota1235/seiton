@@ -156,6 +156,8 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `jobs/scanner/src/aws*.ts`（スキャン対象・必要な IAM 権限） | `integrations/aws.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
+| `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
+| `jobs/scanner/src/scan-log-collector.ts` / `packages/db/src/services/scan-log-service.ts`（ステータス・保持期間） | `integrations/scan-logs.md` |
 
 （パスは `apps/web/src/app/(dashboard)/` および `apps/web/content/docs/` 起点）
 

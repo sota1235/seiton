@@ -1,4 +1,7 @@
 import { expect, type APIRequestContext } from '@playwright/test'
+import { drizzle } from 'drizzle-orm/postgres-js'
+import postgres from 'postgres'
+import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_ORG } from './env'
 
 /**
  * E2E テスト用ヘルパー。
@@ -132,4 +135,126 @@ export async function createNote(
 ): Promise<{ id: string }> {
   const { note } = await postJson<{ note: { id: string } }>(request, '/api/notes', { title })
   return note
+}
+
+/**
+ * DB へ直接クエリを実行する（接続は自前で張って閉じる。global-setup と同じ方式）。
+ * スキャン履歴のようにアプリの API では作成できない前提データの投入に使う。
+ */
+async function withDirectDb<T>(
+  fn: (db: ReturnType<typeof drizzle>) => Promise<T>,
+): Promise<T> {
+  // @seiton/db は import 時に DATABASE_URL を検証するため、helpers の利用側が
+  // 読み込む前に設定しておく
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const client = postgres(E2E_DATABASE_URL, { max: 1 })
+  try {
+    return await fn(drizzle(client))
+  } finally {
+    await client.end()
+  }
+}
+
+/**
+ * スキャン履歴なしのインテグレーションを DB へ直接投入する。
+ */
+export async function seedIntegrationOnly(displayName: string): Promise<{ integrationId: string }> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { integrations } = await import('@seiton/db')
+  const integrationId = uniqueName('e2e-int')
+
+  await withDirectDb(async (db) => {
+    await db.insert(integrations).values({
+      id: integrationId,
+      organizationId: E2E_ORG.id,
+      type: 'github',
+      status: 'active',
+      displayName,
+      config: {},
+    })
+  })
+
+  return { integrationId }
+}
+
+/**
+ * スキャン履歴の前提データを DB へ直接投入する。
+ * スキャン実行は外部サービス（GitHub API 等）に依存するため、E2E では
+ * 実行せずに integrations / scan_logs / scan_log_entries を直接作成する。
+ */
+export async function seedIntegrationWithScanLogs(displayName: string): Promise<{
+  integrationId: string
+  failedLogId: string
+  failedErrorMessage: string
+}> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { integrations, scanLogs, scanLogEntries } = await import('@seiton/db')
+
+  const integrationId = uniqueName('e2e-int')
+  const successLogId = uniqueName('e2e-log-ok')
+  const failedLogId = uniqueName('e2e-log-ng')
+  const failedErrorMessage = 'GitHub App の認証に失敗しました（E2E fixture）'
+  const now = Date.now()
+
+  await withDirectDb(async (db) => {
+    await db.insert(integrations).values({
+      id: integrationId,
+      organizationId: E2E_ORG.id,
+      type: 'github',
+      status: 'active',
+      displayName,
+      config: {},
+      lastScannedAt: new Date(now - 60 * 60 * 1000),
+    })
+
+    await db.insert(scanLogs).values([
+      {
+        id: successLogId,
+        organizationId: E2E_ORG.id,
+        integrationId,
+        status: 'success',
+        trigger: 'scheduled',
+        locationsFound: 5,
+        locationsNew: 2,
+        locationsUpdated: 3,
+        locationsDeleted: 0,
+        startedAt: new Date(now - 60 * 60 * 1000),
+        finishedAt: new Date(now - 60 * 60 * 1000 + 65 * 1000),
+      },
+      {
+        id: failedLogId,
+        organizationId: E2E_ORG.id,
+        integrationId,
+        status: 'failed',
+        trigger: 'manual',
+        triggeredBy: E2E_ADMIN_USER.id,
+        errorMessage: failedErrorMessage,
+        startedAt: new Date(now - 60 * 1000),
+        finishedAt: new Date(now - 30 * 1000),
+      },
+    ])
+
+    await db.insert(scanLogEntries).values([
+      {
+        id: uniqueName('e2e-entry-1'),
+        organizationId: E2E_ORG.id,
+        scanLogId: failedLogId,
+        sequence: 1,
+        level: 'info',
+        message: 'GitHub インテグレーションのスキャンを開始しました',
+        context: null,
+      },
+      {
+        id: uniqueName('e2e-entry-2'),
+        organizationId: E2E_ORG.id,
+        scanLogId: failedLogId,
+        sequence: 2,
+        level: 'error',
+        message: `スキャンが失敗しました: ${failedErrorMessage}`,
+        context: null,
+      },
+    ])
+  })
+
+  return { integrationId, failedLogId, failedErrorMessage }
 }

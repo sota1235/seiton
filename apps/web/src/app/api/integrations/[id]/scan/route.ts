@@ -13,7 +13,7 @@ export const POST = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'trigger_scan')
   if (forbidden) return forbidden
 
-  const { organizationId } = authCtx
+  const { organizationId, userId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
@@ -32,7 +32,7 @@ export const POST = withAuth(async (_req, ctx, authCtx) => {
   }
 
   try {
-    await runScan(id, organizationId)
+    await runScan(id, organizationId, { trigger: 'manual', triggeredBy: userId })
     return NextResponse.json({ ok: true })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Scan failed'

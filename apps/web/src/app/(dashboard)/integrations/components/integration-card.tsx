@@ -9,11 +9,21 @@ import { usePermission } from '@/components/auth/permission-provider'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
 import type { AWSIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
+import {
+  SCAN_LOG_STATUS_LABELS,
+  resolveScanLogDisplayStatus,
+} from '../[id]/scan-logs/components/scan-log-status-badge'
 import { AWSConfigDialog } from './aws-config-dialog'
 import { CredentialDialog } from './credential-dialog'
 import { RenameIntegrationDialog } from './rename-integration-dialog'
 
 type Integration = InferSelectModel<typeof integrations>
+
+/** カードに表示する最新スキャンの要約（integrations ページが scan_logs から取得する） */
+export type LatestScanLogInfo = {
+  status: string
+  startedAt: string
+}
 
 export function IntegrationCard({
   integration,
@@ -22,6 +32,7 @@ export function IntegrationCard({
   awsInfo,
   hasCredential,
   managedCredentialId,
+  latestScanLog,
 }: {
   integration: Integration
   gcpInfo?: GCPIntegrationInfo | null
@@ -30,6 +41,7 @@ export function IntegrationCard({
   hasCredential?: boolean
   /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
   managedCredentialId?: string | null
+  latestScanLog?: LatestScanLogInfo | null
 }) {
   const router = useRouter()
   const { can } = usePermission()
@@ -44,6 +56,7 @@ export function IntegrationCard({
   const canScan = can('integration', 'trigger_scan')
   const canDelete = can('integration', 'delete')
   const canUpdate = can('integration', 'update')
+  const canViewScanLogs = can('integration', 'view_scan_logs')
 
   // AWS は AssumeRole ベースでキーを預からないため、認証情報の設定・状態表示を持たない
   const usesStoredCredential = integration.type !== 'aws'
@@ -77,11 +90,11 @@ export function IntegrationCard({
           <StatusBadge status={integration.status} />
           <div className="min-w-0">
             <p className="text-sm font-medium break-words">{integration.displayName}</p>
-            <p className="text-xs text-muted-foreground">
-              {integration.lastScannedAt
-                ? `最終スキャン: ${new Date(integration.lastScannedAt).toLocaleString('ja-JP')}`
-                : '未スキャン'}
-            </p>
+            <LastScanStatus
+              integration={integration}
+              latestScanLog={latestScanLog ?? null}
+              canViewScanLogs={canViewScanLogs}
+            />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:justify-end">
@@ -109,6 +122,14 @@ export function IntegrationCard({
             >
               {hasCredential ? '認証情報を更新' : '認証情報を設定'}
             </button>
+          )}
+          {canViewScanLogs && (
+            <NextLink
+              href={`/integrations/${integration.id}/scan-logs`}
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+            >
+              スキャン履歴
+            </NextLink>
           )}
           {canScan && (
             <button
@@ -238,6 +259,42 @@ export function IntegrationCard({
         onConfirm={handleDelete}
       />
     </div>
+  )
+}
+
+function LastScanStatus({
+  integration,
+  latestScanLog,
+  canViewScanLogs,
+}: {
+  integration: Integration
+  latestScanLog: LatestScanLogInfo | null
+  canViewScanLogs: boolean
+}) {
+  if (latestScanLog) {
+    const display = resolveScanLogDisplayStatus(latestScanLog.status, latestScanLog.startedAt)
+    const text = `最終スキャン: ${new Date(latestScanLog.startedAt).toLocaleString('ja-JP')}（${SCAN_LOG_STATUS_LABELS[display]}）`
+
+    // 失敗・一部失敗のときは admin をスキャン履歴（原因の確認先）へ誘導する
+    if (canViewScanLogs && (display === 'failed' || display === 'partial')) {
+      return (
+        <NextLink
+          href={`/integrations/${integration.id}/scan-logs`}
+          className={`text-xs hover:underline ${display === 'failed' ? 'text-red-600' : 'text-amber-600'}`}
+        >
+          {text}
+        </NextLink>
+      )
+    }
+    return <p className="text-xs text-muted-foreground">{text}</p>
+  }
+
+  return (
+    <p className="text-xs text-muted-foreground">
+      {integration.lastScannedAt
+        ? `最終スキャン: ${new Date(integration.lastScannedAt).toLocaleString('ja-JP')}`
+        : '未スキャン'}
+    </p>
   )
 }
 

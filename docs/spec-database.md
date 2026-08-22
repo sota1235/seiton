@@ -30,6 +30,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `policies` | ポリシールール |
 | `audit_logs` | 操作・変更履歴 |
 | `scan_logs` | スキャン実行ログ |
+| `scan_log_entries` | スキャン実行中の警告・エラーの明細（`docs/spec-scan-logs.md`） |
 
 ---
 
@@ -347,14 +348,16 @@ CREATE TABLE audit_logs (
 
 ### scan_logs
 
-スキャン実行の記録。
+スキャン実行の記録。閲覧機能・ステータス遷移・保持期間（90 日）は `docs/spec-scan-logs.md` を参照。
 
 ```sql
 CREATE TABLE scan_logs (
   id              TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id),
   integration_id  TEXT REFERENCES integrations(id),
-  status          TEXT NOT NULL,           -- 'success' | 'partial' | 'failed'
+  status          TEXT NOT NULL,           -- 'running' | 'success' | 'partial' | 'failed' | 'interrupted'
+  trigger         TEXT,                    -- 'manual' | 'scheduled'（NULL = 記録開始前の旧データ）
+  triggered_by    TEXT REFERENCES users(id), -- 手動実行したユーザー。scheduled は NULL
   locations_found INT NOT NULL DEFAULT 0,
   locations_new   INT NOT NULL DEFAULT 0,
   locations_updated INT NOT NULL DEFAULT 0,
@@ -364,6 +367,31 @@ CREATE TABLE scan_logs (
   finished_at     TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 履歴一覧（キーセットページネーション）用
+CREATE INDEX idx_scan_logs_org_integration_started
+  ON scan_logs (organization_id, integration_id, started_at DESC, id DESC);
+```
+
+---
+
+### scan_log_entries
+
+スキャン 1 回の中で起きた警告・エラー・主要イベントの明細。console にしか出ていなかった部分失敗の内訳の永続化先（`docs/spec-scan-logs.md`）。
+
+```sql
+CREATE TABLE scan_log_entries (
+  id              TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id),
+  scan_log_id     TEXT NOT NULL REFERENCES scan_logs(id) ON DELETE CASCADE,
+  sequence        INT  NOT NULL,           -- スキャン内の発生順
+  level           TEXT NOT NULL,           -- 'info' | 'warn' | 'error'
+  message         VARCHAR(2000) NOT NULL,  -- 秘密情報（キー本体等）を含めない
+  context         JSONB,                   -- 構造化情報（projectId / repo / api 等）
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_scan_log_entries_log ON scan_log_entries (scan_log_id, sequence);
 ```
 
 ---

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { and, eq, inArray, isNotNull } from 'drizzle-orm'
-import { db, integrations, identityCredentials } from '@seiton/db'
+import { db, integrations, identityCredentials, listScanLogs } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
@@ -107,7 +107,18 @@ export default async function IntegrationsPage() {
         awsInfo = extractAWSInfoFromConfig(config)
       }
 
-      return { item, hasDbCredential, gcpInfo, gitHubInfo, awsInfo }
+      // カードに最新スキャンのステータスを表示するため、直近 1 件だけ取得する
+      const { items: latestLogs } = await listScanLogs({
+        organizationId,
+        integrationId: item.id,
+        limit: 1,
+      })
+      const latestLog = latestLogs[0]
+      const latestScanLog = latestLog
+        ? { status: latestLog.status, startedAt: latestLog.startedAt.toISOString() }
+        : null
+
+      return { item, hasDbCredential, gcpInfo, gitHubInfo, awsInfo, latestScanLog }
     }),
   )
 
@@ -126,7 +137,7 @@ export default async function IntegrationsPage() {
         {items.length === 0 && (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
         )}
-        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, awsInfo }) => (
+        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, awsInfo, latestScanLog }) => (
           <IntegrationCard
             key={item.id}
             integration={item}
@@ -135,6 +146,7 @@ export default async function IntegrationsPage() {
             awsInfo={item.type === 'aws' ? awsInfo : null}
             hasCredential={hasDbCredential}
             managedCredentialId={managedCredentialByIntegration.get(item.id) ?? null}
+            latestScanLog={latestScanLog}
           />
         ))}
       </div>

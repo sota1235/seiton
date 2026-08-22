@@ -131,6 +131,27 @@ export type {
   RecordIntegrationCredentialDeletionParams,
 } from './services/integration-service'
 export {
+  listScanLogs,
+  getScanLogDetail,
+  insertScanLogEntries,
+  recoverStaleRunningScanLogs,
+  cleanupOldScanLogs,
+  SCAN_LOG_RETENTION_DAYS,
+  SCAN_LOG_RUNNING_TIMEOUT_MS,
+} from './services/scan-log-service'
+export type {
+  ScanLogStatus,
+  ScanLogTrigger,
+  ScanLogEntryLevel,
+  ScanLogEntryInput,
+  ScanLogSummary,
+  ScanLogCursor,
+  ScanLogDetail,
+  ScanLogEntryRecord,
+  ListScanLogsParams,
+  ListScanLogsResult,
+} from './services/scan-log-service'
+export {
   getServicePresets,
   getActiveServices,
   activatePreset,

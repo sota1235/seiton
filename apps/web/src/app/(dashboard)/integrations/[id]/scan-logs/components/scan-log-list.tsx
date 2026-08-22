@@ -1,0 +1,228 @@
+'use client'
+
+import { Fragment, useState } from 'react'
+import { ScanLogStatusBadge, resolveScanLogDisplayStatus } from './scan-log-status-badge'
+
+export type ScanLogListItem = {
+  id: string
+  status: string
+  trigger: string | null
+  triggeredByName: string | null
+  locationsFound: number
+  locationsNew: number
+  locationsUpdated: number
+  locationsDeleted: number
+  errorMessage: string | null
+  startedAt: string
+  finishedAt: string | null
+}
+
+export type ScanLogEntryItem = {
+  sequence: number
+  level: string
+  message: string
+  context: Record<string, unknown> | null
+}
+
+function formatDateTime(value: string): string {
+  return new Date(value).toLocaleString('ja-JP')
+}
+
+function formatDuration(startedAt: string, finishedAt: string | null): string {
+  if (!finishedAt) return '-'
+  const ms = new Date(finishedAt).getTime() - new Date(startedAt).getTime()
+  if (ms < 0) return '-'
+  const totalSeconds = Math.round(ms / 1000)
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return minutes > 0 ? `${minutes}分${seconds}秒` : `${seconds}秒`
+}
+
+function formatTrigger(item: ScanLogListItem): string {
+  if (item.trigger === 'manual') {
+    return item.triggeredByName ? `手動（${item.triggeredByName}）` : '手動'
+  }
+  if (item.trigger === 'scheduled') return 'スケジュール'
+  return '-'
+}
+
+const ENTRY_LEVEL_STYLES: Record<string, string> = {
+  info: 'bg-gray-400',
+  warn: 'bg-amber-500',
+  error: 'bg-red-500',
+}
+
+export function ScanLogList({
+  integrationId,
+  initialItems,
+  initialNextCursor,
+}: {
+  integrationId: string
+  initialItems: ScanLogListItem[]
+  initialNextCursor: string | null
+}) {
+  const [items, setItems] = useState(initialItems)
+  const [nextCursor, setNextCursor] = useState(initialNextCursor)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  async function handleLoadMore() {
+    if (!nextCursor) return
+    setIsLoadingMore(true)
+    setLoadError(null)
+    try {
+      const res = await fetch(
+        `/api/integrations/${integrationId}/scan-logs?cursor=${encodeURIComponent(nextCursor)}`,
+      )
+      if (!res.ok) {
+        setLoadError('履歴の読み込みに失敗しました')
+        return
+      }
+      const data = await res.json() as { items: ScanLogListItem[]; nextCursor: string | null }
+      setItems((prev) => [...prev, ...data.items])
+      setNextCursor(data.nextCursor)
+    } catch {
+      setLoadError('履歴の読み込みに失敗しました')
+    } finally {
+      setIsLoadingMore(false)
+    }
+  }
+
+  if (items.length === 0) {
+    return <p className="text-sm text-muted-foreground">まだスキャンが実行されていません。</p>
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="overflow-x-auto border rounded-lg bg-white">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b bg-gray-50 text-left text-xs text-gray-500">
+              <th className="px-4 py-2 font-medium">実行日時</th>
+              <th className="px-4 py-2 font-medium">ステータス</th>
+              <th className="px-4 py-2 font-medium">所要時間</th>
+              <th className="px-4 py-2 font-medium text-right">検出</th>
+              <th className="px-4 py-2 font-medium text-right">新規</th>
+              <th className="px-4 py-2 font-medium text-right">更新</th>
+              <th className="px-4 py-2 font-medium text-right">削除</th>
+              <th className="px-4 py-2 font-medium">実行</th>
+              <th className="px-4 py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <ScanLogRow key={item.id} integrationId={integrationId} item={item} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {loadError && <p className="text-xs text-red-600">{loadError}</p>}
+      {nextCursor && (
+        <button
+          onClick={handleLoadMore}
+          disabled={isLoadingMore}
+          className="px-3 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+        >
+          {isLoadingMore ? '読み込み中...' : 'さらに表示'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function ScanLogRow({
+  integrationId,
+  item,
+}: {
+  integrationId: string
+  item: ScanLogListItem
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const [entries, setEntries] = useState<ScanLogEntryItem[] | null>(null)
+  const [isLoading, setIsLoading] = useState(false)
+  const [detailError, setDetailError] = useState<string | null>(null)
+
+  async function handleToggle() {
+    const next = !expanded
+    setExpanded(next)
+    if (!next || entries !== null || isLoading) return
+
+    setIsLoading(true)
+    setDetailError(null)
+    try {
+      const res = await fetch(`/api/integrations/${integrationId}/scan-logs/${item.id}`)
+      if (!res.ok) {
+        setDetailError('詳細の読み込みに失敗しました')
+        return
+      }
+      const data = await res.json() as { entries: ScanLogEntryItem[] }
+      setEntries(data.entries)
+    } catch {
+      setDetailError('詳細の読み込みに失敗しました')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const displayStatus = resolveScanLogDisplayStatus(item.status, item.startedAt)
+
+  return (
+    <Fragment>
+      <tr className="border-b last:border-b-0" data-testid="scan-log-row">
+        <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(item.startedAt)}</td>
+        <td className="px-4 py-2">
+          <ScanLogStatusBadge status={item.status} startedAt={item.startedAt} />
+        </td>
+        <td className="px-4 py-2 whitespace-nowrap">{formatDuration(item.startedAt, item.finishedAt)}</td>
+        <td className="px-4 py-2 text-right tabular-nums">{item.locationsFound}</td>
+        <td className="px-4 py-2 text-right tabular-nums">{item.locationsNew}</td>
+        <td className="px-4 py-2 text-right tabular-nums">{item.locationsUpdated}</td>
+        <td className="px-4 py-2 text-right tabular-nums">{item.locationsDeleted}</td>
+        <td className="px-4 py-2 whitespace-nowrap">{formatTrigger(item)}</td>
+        <td className="px-4 py-2 text-right">
+          <button
+            onClick={handleToggle}
+            aria-expanded={expanded}
+            className="px-2 py-1 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+          >
+            {expanded ? '詳細を閉じる' : '詳細を表示'}
+          </button>
+        </td>
+      </tr>
+      {expanded && (
+        <tr className="border-b last:border-b-0 bg-gray-50">
+          <td colSpan={9} className="px-4 py-3">
+            {displayStatus === 'failed' && item.errorMessage && (
+              <p className="mb-2 text-xs text-red-600 break-words">{item.errorMessage}</p>
+            )}
+            {isLoading && <p className="text-xs text-muted-foreground">読み込み中...</p>}
+            {detailError && <p className="text-xs text-red-600">{detailError}</p>}
+            {entries !== null && entries.length === 0 && !item.errorMessage && (
+              <p className="text-xs text-muted-foreground">記録された明細はありません。</p>
+            )}
+            {entries !== null && entries.length > 0 && (
+              <ul className="space-y-1.5">
+                {entries.map((entry) => (
+                  <li key={entry.sequence} className="flex items-start gap-2 text-xs">
+                    <span
+                      className={`mt-1 inline-block w-2 h-2 shrink-0 rounded-full ${ENTRY_LEVEL_STYLES[entry.level] ?? 'bg-gray-400'}`}
+                      aria-hidden
+                    />
+                    <span className="min-w-0">
+                      <span className="break-words">{entry.message}</span>
+                      {entry.context && (
+                        <span className="ml-2 font-mono text-gray-400 break-all">
+                          {JSON.stringify(entry.context)}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </td>
+        </tr>
+      )}
+    </Fragment>
+  )
+}

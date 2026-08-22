@@ -23,6 +23,7 @@ import {
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
 import { buildLocationConfigUrl } from './location-config-url'
+import { createScanLogCollector, type ScanLogCollector } from './scan-log-collector'
 
 /**
  * IAM の ListAccessKeys を同時に投げる上限。
@@ -136,6 +137,7 @@ function extractSetterEmail(tags: Record<string, string>): string | null {
 export async function scanAWSIntegration(
   integrationId: string,
   organizationId: string,
+  collector: ScanLogCollector = createScanLogCollector(),
 ): Promise<ScanResult> {
   const integration = await db.query.integrations.findFirst({
     where: and(
@@ -164,10 +166,10 @@ export async function scanAWSIntegration(
   // Secrets Manager location のタイプを組織の serviceId / typeId に解決する
   const secretsManagerType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER)
   if (!secretsManagerType) {
-    console.warn('[scanner] Location type "aws_secrets_manager" could not be resolved for this organization, skipping those locations')
+    collector.warn('Location タイプ「aws_secrets_manager」を解決できないため、該当する Location をスキップします', { locationType: LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER })
   }
 
-  console.log(`[scanner] Scanning AWS integration: ${integration.displayName} (region: ${config.region})`)
+  collector.info(`AWS インテグレーション「${integration.displayName}」をスキャンします（リージョン: ${config.region}）`)
   const { secrets: discovered, accessKeys, secretsFailed, usersFailed, accessKeyFailures, failureReasons } =
     await discoverAWSResources(iam, secretsManager, config.region)
 
@@ -185,12 +187,13 @@ export async function scanAWSIntegration(
   // 一部のユーザーだけ失敗した場合は、取得できた分を書き込みつつ欠落を警告する
   // （Credential は soft-delete の対象外なので、既存データが失われることはない）
   if (accessKeyFailures > 0) {
-    console.warn(
-      `[scanner] Access key lookup failed for ${accessKeyFailures} IAM user(s); their keys are missing from this scan`,
+    collector.warn(
+      `IAM ユーザー ${accessKeyFailures} 件のアクセスキー取得に失敗したため、該当ユーザーのキーは今回のスキャン結果から欠落しています`,
+      { failedUserCount: accessKeyFailures },
     )
   }
 
-  console.log(`[scanner] Discovered ${discovered.length} secrets, ${accessKeys.length} IAM access keys`)
+  collector.info(`Secret ${discovered.length} 件・IAM アクセスキー ${accessKeys.length} 件を検出しました`)
 
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length + accessKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }

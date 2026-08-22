@@ -17,6 +17,7 @@ import {
   logScannerError,
 } from './github-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
+import { createScanLogCollector, type ScanLogCollector } from './scan-log-collector'
 
 const ThrottledOctokit = Octokit.plugin(throttling)
 
@@ -134,6 +135,7 @@ export async function discoverSecrets(
 export async function scanGitHubIntegration(
   integrationId: string,
   organizationId: string,
+  collector: ScanLogCollector = createScanLogCollector(),
 ): Promise<ScanResult> {
   const integration = await db.query.integrations.findFirst({
     where: and(
@@ -165,16 +167,16 @@ export async function scanGitHubIntegration(
     actorId: null,
   })
 
-  console.log(`[scanner] Scanning GitHub integration: ${integration.displayName} (org: ${orgName})`)
+  collector.info(`GitHub インテグレーション「${integration.displayName}」をスキャンします（org: ${orgName}）`)
   const { secrets: discovered, deployKeys } = await discoverSecrets(app, config.installationId, orgName)
-  console.log(`[scanner] Discovered ${discovered.length} secrets, ${deployKeys.length} deploy keys`)
+  collector.info(`Secret ${discovered.length} 件・Deploy Key ${deployKeys.length} 件を検出しました`)
 
   // 検出された locationType（プリセットの key）を組織の serviceId / typeId に解決する
   const resolvedTypes = new Map<string, { serviceId: string; typeId: string } | null>()
   for (const key of new Set(discovered.map((s) => s.locationType))) {
     const resolved = await resolveLocationType(organizationId, key)
     if (!resolved) {
-      console.warn(`[scanner] Location type "${key}" could not be resolved for this organization, skipping those locations`)
+      collector.warn(`Location タイプ「${key}」を解決できないため、該当する Location をスキップします`, { locationType: key })
     }
     resolvedTypes.set(key, resolved)
   }
@@ -237,7 +239,7 @@ export async function scanGitHubIntegration(
     const ghDeployKeyResolved = await resolveServiceKeyType(organizationId, 'GitHub', 'Deploy Key')
 
     if (!ghDeployKeyResolved) {
-      console.warn('[scanner] GitHub service not activated for this organization, skipping deploy key credential creation')
+      collector.warn('GitHub サービスが有効化されていないため、Deploy Key の Credential 作成をスキップします')
     }
 
     for (const dk of deployKeys) {

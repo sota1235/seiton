@@ -152,6 +152,41 @@ export const Disconnected: Story = {
   },
 }
 
+export const LastScanSucceeded: Story = {
+  args: {
+    integration: { ...baseIntegration },
+    hasCredential: true,
+    latestScanLog: { status: 'success', startedAt: '2026-02-27T10:00:00Z' },
+  },
+}
+
+/** 最終スキャンが失敗した場合、admin にはスキャン履歴へのリンクとして表示される */
+export const LastScanFailed: Story = {
+  args: {
+    integration: { ...baseIntegration },
+    hasCredential: true,
+    latestScanLog: { status: 'failed', startedAt: '2026-02-27T10:00:00Z' },
+  },
+}
+
+export const LastScanPartial: Story = {
+  args: {
+    integration: { ...baseIntegration },
+    hasCredential: true,
+    latestScanLog: { status: 'partial', startedAt: '2026-02-27T10:00:00Z' },
+  },
+}
+
+/** member にはリンクなしのテキストとして表示される */
+export const LastScanFailedMemberView: Story = {
+  decorators: [memberDecorator],
+  args: {
+    integration: { ...baseIntegration },
+    hasCredential: true,
+    latestScanLog: { status: 'failed', startedAt: '2026-02-27T10:00:00Z' },
+  },
+}
+
 export const MemberView: Story = {
   decorators: [memberDecorator],
   args: {
