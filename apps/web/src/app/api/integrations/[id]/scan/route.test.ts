@@ -62,6 +62,7 @@ describe('POST /api/integrations/[id]/scan', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       trigger: 'manual',
+      triggeredBy: 'user-1',
     })
   })
 
@@ -79,6 +80,14 @@ describe('POST /api/integrations/[id]/scan', () => {
     expect(res.status).toBe(500)
     const body = await res.json()
     expect(body).toEqual({ error: 'enqueue failed' })
+  })
+
+  it('手動実行として実行ユーザーをジョブ投入に引き継ぐ', async () => {
+    await POST(makeRequest('http://localhost/api/integrations/int-1/scan'), mockCtx)
+    expect(mocks.requestScan).toHaveBeenCalledWith(
+      mocks.queue,
+      expect.objectContaining({ trigger: 'manual', triggeredBy: 'user-1' }),
+    )
   })
 
   it('member はスキャンを実行できない（403）', async () => {

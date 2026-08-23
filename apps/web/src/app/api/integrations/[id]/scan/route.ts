@@ -19,7 +19,7 @@ export const POST = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'trigger_scan')
   if (forbidden) return forbidden
 
-  const { organizationId } = authCtx
+  const { organizationId, userId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
@@ -43,6 +43,7 @@ export const POST = withAuth(async (_req, ctx, authCtx) => {
       integrationId: id,
       organizationId,
       trigger: 'manual',
+      triggeredBy: userId,
     })
     if (result.status === 'already_active') {
       return NextResponse.json({ error: 'スキャンは既に実行中です' }, { status: 409 })

@@ -47,6 +47,8 @@ describe('requestScan', () => {
       id: result.scanLogId,
       integrationId: 'int-1',
       organizationId: 'org-1',
+      trigger: 'manual',
+      triggeredBy: null,
     })
     expect(queue.enqueuedJobs).toEqual([
       {

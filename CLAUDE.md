@@ -160,6 +160,8 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `jobs/scanner/src/aws*.ts`（スキャン対象・必要な IAM 権限） | `integrations/aws.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
+| `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
+| `jobs/scanner/src/scan-log-collector.ts` / `packages/db/src/services/scan-log-service.ts`（ステータス・保持期間） | `integrations/scan-logs.md` |
 
 （パスは `apps/web/src/app/(dashboard)/` および `apps/web/content/docs/` 起点）
 
@@ -321,5 +323,6 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
 | `docs/spec-integration-credential-self-management.md` | インテグレーション認証情報のセルフインベントリ（自動管理）仕様 |
 | `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
+| `docs/spec-scan-logs.md` | スキャン実行ログの閲覧機能仕様（scan_logs / scan_log_entries・履歴 UI） |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
 | `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |

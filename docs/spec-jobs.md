@@ -185,10 +185,12 @@ API 側の `UNAUTHENTICATED`）は、キーが Google 側から削除されて�
 `identity_locations` は soft-delete の対象から除外する**（「見えなかった」を「削除された」と
 誤認しないため）。ただし**対象の全プロジェクトで失敗した場合**は個別の API 無効ではなく
 認証・権限そのものの問題（キー失効等）の可能性が高いため、スキャン全体を失敗させる。
-IAM / API Keys の取得失敗は Credential 作成（追加のみ）のスキップにとどまるため従来どおり
-継続し、`scan_logs` は `success` のまま該当分の件数が欠落する。原因は Cloud Run のログ
-（スキャンは scanner worker が実行するため `seiton-scanner-staging` 側）に出力される
-`[scanner]` 行で確認できる。
+IAM / API Keys の取得失敗は Credential 作成（追加のみ）のスキップにとどまるため従来どおり継続する。
+
+プロジェクト単位の取得失敗やスキップは `scan_log_entries` に警告として記録され、`scan_logs` の
+ステータスは `partial` になる。原因は Web UI のスキャン履歴（`/integrations/:id/scan-logs`、admin のみ。
+`docs/spec-scan-logs.md`）で確認できる。網羅的な生ログが必要な場合は従来どおり Cloud Run のログ
+（スキャンは scanner worker が実行するため `seiton-scanner-staging` 側）の `[scanner]` 行を参照する。
 
 ```bash
 gcloud logging read \

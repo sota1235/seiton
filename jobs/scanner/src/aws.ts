@@ -20,9 +20,11 @@ import {
   fetchIAMUsers,
   fetchIAMAccessKeys,
 } from './aws-fetch'
+import type { ScanSummaryItem } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
 import { buildLocationConfigUrl } from './location-config-url'
+import type { ScanLogCollector } from './scan-log-collector'
 
 /**
  * IAM の ListAccessKeys を同時に投げる上限。
@@ -60,6 +62,8 @@ type ScanResult = {
   updated: number
   deleted: number
   credentialsCreated: number
+  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
+  summary?: ScanSummaryItem[]
 }
 
 /**
@@ -136,6 +140,7 @@ function extractSetterEmail(tags: Record<string, string>): string | null {
 export async function scanAWSIntegration(
   integrationId: string,
   organizationId: string,
+  collector: ScanLogCollector,
 ): Promise<ScanResult> {
   const integration = await db.query.integrations.findFirst({
     where: and(
@@ -164,10 +169,10 @@ export async function scanAWSIntegration(
   // Secrets Manager location のタイプを組織の serviceId / typeId に解決する
   const secretsManagerType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER)
   if (!secretsManagerType) {
-    console.warn('[scanner] Location type "aws_secrets_manager" could not be resolved for this organization, skipping those locations')
+    collector.warn('Location タイプ「aws_secrets_manager」を解決できないため、該当する Location をスキップします', { locationType: LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER })
   }
 
-  console.log(`[scanner] Scanning AWS integration: ${integration.displayName} (region: ${config.region})`)
+  collector.info(`AWS インテグレーション「${integration.displayName}」をスキャンします（リージョン: ${config.region}）`)
   const { secrets: discovered, accessKeys, secretsFailed, usersFailed, accessKeyFailures, failureReasons } =
     await discoverAWSResources(iam, secretsManager, config.region)
 
@@ -185,12 +190,13 @@ export async function scanAWSIntegration(
   // 一部のユーザーだけ失敗した場合は、取得できた分を書き込みつつ欠落を警告する
   // （Credential は soft-delete の対象外なので、既存データが失われることはない）
   if (accessKeyFailures > 0) {
-    console.warn(
-      `[scanner] Access key lookup failed for ${accessKeyFailures} IAM user(s); their keys are missing from this scan`,
+    collector.warn(
+      `IAM ユーザー ${accessKeyFailures} 件のアクセスキー取得に失敗したため、該当ユーザーのキーは今回のスキャン結果から欠落しています`,
+      { failedUserCount: accessKeyFailures },
     )
   }
 
-  console.log(`[scanner] Discovered ${discovered.length} secrets, ${accessKeys.length} IAM access keys`)
+  collector.info(`Secret ${discovered.length} 件・IAM アクセスキー ${accessKeys.length} 件を検出しました`)
 
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length + accessKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
@@ -289,7 +295,7 @@ export async function scanAWSIntegration(
         }
       }
     } else {
-      console.warn('[scanner] AWS service not activated for this organization, skipping IAM access key credential creation')
+      collector.warn('AWS サービスが有効化されていないため、IAM アクセスキーの Credential 作成をスキップします')
     }
 
     // soft-delete: 今回検出されなかった location を削除
@@ -319,6 +325,21 @@ export async function scanAWSIntegration(
         .returning()
       result.deleted = deleted.length
     }
+
+    result.summary = [
+      {
+        resource: 'aws_secrets',
+        found: discovered.length,
+        created: result.created,
+        updated: result.updated,
+        deleted: result.deleted,
+      },
+      {
+        resource: 'aws_access_keys',
+        found: accessKeys.length,
+        credentialsCreated: result.credentialsCreated,
+      },
+    ]
 
     return result
   })

@@ -7,6 +7,8 @@ export type RequestScanInput = {
   integrationId: string
   organizationId: string
   trigger: ScanTrigger
+  /** 手動実行したユーザー ID。scheduled 実行は指定しない */
+  triggeredBy?: string | null
 }
 
 export type RequestScanResult =
@@ -49,6 +51,8 @@ export async function requestScan(
         id: scanLogId,
         integrationId: input.integrationId,
         organizationId: input.organizationId,
+        trigger: input.trigger,
+        triggeredBy: input.triggeredBy ?? null,
       })
       const result = await queue.enqueueScan(
         {

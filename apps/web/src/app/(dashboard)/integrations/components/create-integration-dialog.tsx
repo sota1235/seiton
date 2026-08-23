@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
+import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
 import { AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
@@ -11,12 +12,7 @@ type CreateIntegrationDialogProps = {
   onCreated: () => void
 }
 
-const defaultDisplayNames: Record<string, string> = {
-  github: 'GitHub',
-  gcp: 'Google Cloud',
-  aws: 'AWS',
-  cloudflare: 'Cloudflare',
-}
+const defaultDisplayNames = INTEGRATION_TYPE_LABELS
 
 export function CreateIntegrationDialog({
   open,
