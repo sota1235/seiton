@@ -11,6 +11,9 @@ test.describe('ドキュメント', () => {
     await expect(page.getByRole('heading', { name: '設定' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'インベントリ' })).toBeVisible()
 
+    // 一覧ページに目次サイドバーは表示しない（同名リンクの二重表示を避ける）
+    await expect(page.getByRole('navigation', { name: 'ドキュメント目次' })).toBeHidden()
+
     // 一覧 → 詳細
     await page.getByRole('link', { name: /GitHub インテグレーションのセットアップ/ }).click()
     await expect(
@@ -20,6 +23,27 @@ test.describe('ドキュメント', () => {
     // 詳細 → 一覧へ戻る
     await page.getByRole('link', { name: 'ドキュメント一覧' }).click()
     await expect(page.getByRole('heading', { name: 'ドキュメント', exact: true })).toBeVisible()
+  })
+
+  test('サイドバーの目次から他のドキュメントへ移動できる', async ({ page }) => {
+    await page.goto('/docs/integrations/github')
+
+    const nav = page.getByRole('navigation', { name: 'ドキュメント目次' })
+
+    // 現在表示中のページがハイライトされる
+    await expect(
+      nav.getByRole('link', { name: 'GitHub インテグレーションのセットアップ' }),
+    ).toHaveAttribute('aria-current', 'page')
+
+    // 一覧に戻らず別のドキュメントへ直接移動できる
+    await nav.getByRole('link', { name: 'サービス設定の考え方' }).click()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'サービス設定の考え方' }),
+    ).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'サービス設定の考え方' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
 
   test('存在しないドキュメントは 404 になる', async ({ request }) => {
@@ -63,6 +87,20 @@ test.describe('ドキュメント', () => {
       // ページ全体は横に広がらず、はみ出す分はテーブルのコンテナ内で完結する
       expect(metrics.pageOverflows).toBe(false)
       expect(metrics.wrapperScrollable).toBe(true)
+    })
+
+    test('目次サイドバーは表示されない（一覧ページと戻りリンクで代替する）', async ({ page }) => {
+      await page.goto('/docs/integrations/github')
+
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'GitHub インテグレーションのセットアップ' }),
+      ).toBeVisible()
+      // getByRole は非表示要素にマッチしないため、コンポーネントの削除・改名でも
+      // 素通りしてしまう。属性ロケータで「DOM には存在するが非表示」を検証する
+      const nav = page.locator('nav[aria-label="ドキュメント目次"]')
+      await expect(nav).toBeAttached()
+      await expect(nav).toBeHidden()
+      await expect(page.getByRole('link', { name: 'ドキュメント一覧' })).toBeVisible()
     })
   })
 

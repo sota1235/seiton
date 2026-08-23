@@ -1,6 +1,7 @@
 import type { App } from '@octokit/app'
 // DB 接続の副作用を避けるためサブパスから import する（fetch 層は DB に触れない）
 import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
+import type { ScanLogCollector } from './scan-log-collector'
 import { logScannerError } from './scanner-error'
 
 export type DiscoveredSecret = {
@@ -26,6 +27,7 @@ export type InstallationOctokit = Awaited<ReturnType<App['getInstallationOctokit
 export async function fetchOrgSecrets(
   octokit: InstallationOctokit,
   orgName: string,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveredSecret[]> {
   try {
     const results: DiscoveredSecret[] = []
@@ -58,7 +60,7 @@ export async function fetchOrgSecrets(
 
     return results
   } catch (err) {
-    logScannerError(`fetching org secrets for ${orgName}`, err)
+    logScannerError(`fetching org secrets for ${orgName}`, err, collector)
     return []
   }
 }
@@ -67,6 +69,7 @@ export async function fetchRepoSecrets(
   octokit: InstallationOctokit,
   orgName: string,
   repo: RepoInfo,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveredSecret[]> {
   try {
     const results: DiscoveredSecret[] = []
@@ -99,7 +102,7 @@ export async function fetchRepoSecrets(
 
     return results
   } catch (err) {
-    logScannerError(`fetching repo secrets for ${orgName}/${repo.name}`, err)
+    logScannerError(`fetching repo secrets for ${orgName}/${repo.name}`, err, collector)
     return []
   }
 }
@@ -108,6 +111,7 @@ export async function fetchEnvSecrets(
   octokit: InstallationOctokit,
   orgName: string,
   repo: RepoInfo,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveredSecret[]> {
   const environments: { name: string }[] = []
   try {
@@ -127,7 +131,7 @@ export async function fetchEnvSecrets(
       page++
     }
   } catch (err) {
-    logScannerError(`fetching environments for ${orgName}/${repo.name}`, err)
+    logScannerError(`fetching environments for ${orgName}/${repo.name}`, err, collector)
     return []
   }
 
@@ -162,7 +166,7 @@ export async function fetchEnvSecrets(
         page++
       }
     } catch (err) {
-      logScannerError(`fetching env secrets for ${orgName}/${repo.name}/${env.name}`, err)
+      logScannerError(`fetching env secrets for ${orgName}/${repo.name}/${env.name}`, err, collector)
     }
   }
   return secrets
@@ -172,6 +176,7 @@ export async function fetchDeployKeys(
   octokit: InstallationOctokit,
   orgName: string,
   repo: RepoInfo,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveredDeployKey[]> {
   try {
     const results: DiscoveredDeployKey[] = []
@@ -203,7 +208,7 @@ export async function fetchDeployKeys(
 
     return results
   } catch (err) {
-    logScannerError(`fetching deploy keys for ${orgName}/${repo.name}`, err)
+    logScannerError(`fetching deploy keys for ${orgName}/${repo.name}`, err, collector)
     return []
   }
 }

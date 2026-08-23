@@ -470,13 +470,11 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 - [ ] `apps/slack-app` の Dockerfile 作成・Cloud Run サービスを作成
 - [ ] Cloud Run サービス間認証の設定（slack-app → web、Google-signed ID Token）
 
-#### Pub/Sub・Cloud Run Jobs
-- [ ] Pub/Sub トピック・サブスクリプションを作成
-- [ ] scanner-job の Cloud Run Job を作成
-- [ ] risk-assessment-job の Cloud Run Job を作成
-- [ ] Cloud Scheduler のスケジュールを設定
-  - scanner-job: 毎日 2:00 JST
-  - risk-assessment-job（定期バッチ）: 毎日 3:00 JST
+#### 非同期 Jobs
+> スキャンの非同期実行・定期実行は PostgreSQL キュー（pg-boss）で実装済み
+> （`docs/spec-scan-async-execution.md`）。scanner の Pub/Sub・Cloud Scheduler は不要になった。
+- [x] scanner worker の Cloud Run Service を作成（常駐・内部向け。staging は `seiton-scanner-staging` の Job → Service 置き換え済み。production は未着手）
+- [ ] risk-assessment-job の実装・デプロイ（イベント駆動・定期バッチとも pg-boss キュー方式に揃える。定期バッチ: 毎日 3:00 JST）
 
 #### GitHub Actions
 - [ ] `main` への push / タグ push での自動デプロイワークフロー（staging / production）

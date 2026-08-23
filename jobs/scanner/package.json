@@ -6,7 +6,8 @@
   "main": "./src/index.ts",
   "scripts": {
     "start": "tsx src/index.ts",
-    "dev": "tsx watch src/index.ts",
+    "start:worker": "tsx src/worker.ts",
+    "dev": "tsx watch src/worker.ts",
     "build": "tsc --noEmit",
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
@@ -29,6 +30,7 @@
     "@paralleldrive/cuid2": "^2.2.2",
     "@seiton/credentials-db": "workspace:*",
     "@seiton/db": "workspace:*",
+    "@seiton/queue": "workspace:*",
     "@seiton/shared": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "google-auth-library": "^10.6.1"

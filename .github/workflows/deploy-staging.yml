@@ -24,7 +24,7 @@ env:
   ARTIFACT_REPO: seiton
   CLOUD_RUN_SERVICE: seiton-web-staging
   CLOUD_RUN_MIGRATION_JOB: seiton-migration-staging
-  CLOUD_RUN_SCANNER_JOB: seiton-scanner-staging
+  CLOUD_RUN_SCANNER_SERVICE: seiton-scanner-staging
   CLOUD_RUN_SLACK_APP_SERVICE: seiton-slack-app-staging
 
 jobs:
@@ -140,18 +140,19 @@ jobs:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
 
       # スキーマ非互換のマイグレーションで旧イメージが壊れないよう、web と同じコミットのイメージを常にデプロイする。
-      # Cloud Run リソース自体は sota1235_terraform で管理されており、未作成の場合はスキップする
-      - name: Deploy scanner job
+      # scanner は常駐 worker（Cloud Run Service）。リソース自体は sota1235_terraform で
+      # 管理されており、未作成の場合はスキップする（docs/spec-scan-async-execution.md）
+      - name: Deploy scanner worker service
         run: |
-          if gcloud run jobs describe "$CLOUD_RUN_SCANNER_JOB" \
+          if gcloud run services describe "$CLOUD_RUN_SCANNER_SERVICE" \
             --region="$GCP_REGION" --project="$GCP_PROJECT_ID" >/dev/null 2>&1; then
-            gcloud run jobs deploy "$CLOUD_RUN_SCANNER_JOB" \
+            gcloud run deploy "$CLOUD_RUN_SCANNER_SERVICE" \
               --image="$SCANNER_IMAGE" \
               --region="$GCP_REGION" \
               --project="$GCP_PROJECT_ID" \
               --quiet
           else
-            echo "::notice::Cloud Run job $CLOUD_RUN_SCANNER_JOB not found; skipping (apply sota1235_terraform first)"
+            echo "::notice::Cloud Run service $CLOUD_RUN_SCANNER_SERVICE not found; skipping (apply sota1235_terraform first)"
           fi
         env:
           SCANNER_IMAGE: ${{ steps.image.outputs.scanner_image }}

@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto'
+import { createScanLogCollector } from './scan-log-collector'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => {
@@ -449,13 +450,13 @@ describe('scanGCPIntegration', () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     mocks.readGCPCredentialMock.mockResolvedValue(null)
 
-    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow('not configured')
+    await expect(scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow('not configured')
   })
 
   it('インテグレーションが存在しない場合エラーをスローする', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(undefined)
 
-    await expect(scanGCPIntegration('unknown-id', 'org-1')).rejects.toThrow('not found')
+    await expect(scanGCPIntegration('unknown-id', 'org-1', createScanLogCollector())).rejects.toThrow('not found')
   })
 
   it('Google Cloud 以外のインテグレーションタイプはエラーをスローする', async () => {
@@ -464,7 +465,7 @@ describe('scanGCPIntegration', () => {
       type: 'github',
     })
 
-    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
+    await expect(scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       'not a Google Cloud integration',
     )
   })
@@ -485,7 +486,7 @@ describe('scanGCPIntegration', () => {
       projectId: 'test-project',
     })
 
-    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
+    await expect(scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       'サービスアカウントキーを読み込めません',
     )
   })
@@ -504,9 +505,9 @@ describe('scanGCPIntegration', () => {
     setupSecretsDiscovery([{ name: 'NEW_SECRET' }])
     mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
     expect(mocks.resolveGCPSourceAuthClientMock).toHaveBeenCalledTimes(1)
   })
 
@@ -515,9 +516,15 @@ describe('scanGCPIntegration', () => {
     setupSecretsDiscovery([{ name: 'NEW_SECRET' }])
     mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
+    // リソース種別ごとの内訳（scan_logs.summary）を返す
+    expect(result.summary).toEqual([
+      { resource: 'gcp_secrets', found: 1, created: 1, updated: 0, deleted: 0 },
+      { resource: 'gcp_service_account_keys', found: 0, credentialsCreated: 0 },
+      { resource: 'gcp_api_keys', found: 0, credentialsCreated: 0 },
+    ])
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -533,9 +540,9 @@ describe('scanGCPIntegration', () => {
     setupSecretsDiscovery([{ name: 'EXISTING' }])
     mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1' })
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
@@ -546,7 +553,7 @@ describe('scanGCPIntegration', () => {
     setupSecretsDiscovery([{ name: 'EXISTING' }])
     mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1', configUrl: null })
 
-    await scanGCPIntegration('integration-1', 'org-1')
+    await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({
@@ -561,7 +568,7 @@ describe('scanGCPIntegration', () => {
     mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
     mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-old' }])
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.deleted).toBe(1)
     const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
@@ -573,9 +580,9 @@ describe('scanGCPIntegration', () => {
     setupEmptyDiscovery()
     mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-1' }, { id: 'loc-2' }])
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0 })
+    expect(result).toMatchObject({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0 })
   })
 
   it('SA キー検出時に Credential のみ作成される（Location は作成しない）', async () => {
@@ -585,7 +592,7 @@ describe('scanGCPIntegration', () => {
     // Credential findFirst → 存在しない
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(1)
     // Credential の INSERT のみ（Location や nhi_links は作成しない）
@@ -604,7 +611,7 @@ describe('scanGCPIntegration', () => {
     // Credential findFirst → 既存
     mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing' })
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
@@ -620,7 +627,7 @@ describe('scanGCPIntegration', () => {
     // Credential findFirst → 存在しない
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(2)
     // Credential 2件の INSERT のみ
@@ -632,7 +639,7 @@ describe('scanGCPIntegration', () => {
     setupSecretsDiscovery([{ name: 'SECRET_WITH_OWNER', labels: { owner: 'user@example.com' } }])
     mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
 
-    await scanGCPIntegration('integration-1', 'org-1')
+    await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     // INSERT の values 呼び出しを確認
     const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
@@ -649,7 +656,7 @@ describe('scanGCPIntegration', () => {
     }])
     mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
 
-    await scanGCPIntegration('integration-1', 'org-1')
+    await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
     expect(insertValues).toMatchObject({
@@ -705,7 +712,7 @@ describe('scanGCPIntegration', () => {
     // Location findFirst → 存在しない
     mocks.txFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.found).toBe(2)
     expect(result.created).toBe(2)
@@ -726,7 +733,7 @@ describe('scanGCPIntegration', () => {
     mocks.saListMock.mockResolvedValue({ data: { accounts: [], nextPageToken: null } })
     mocks.apiKeysListMock.mockResolvedValue({ data: { keys: [], nextPageToken: null } })
 
-    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow(
+    await expect(scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       'Secret Manager の取得が対象の全プロジェクト',
     )
 
@@ -772,7 +779,7 @@ describe('scanGCPIntegration', () => {
     mocks.apiKeysListMock.mockResolvedValue({ data: { keys: [], nextPageToken: null } })
     mocks.txFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     // ok-project のシークレットは取り込まれ、スキャンは成功する
     expect(result.found).toBe(1)
@@ -797,7 +804,7 @@ describe('scanGCPIntegration', () => {
       },
     })
 
-    await expect(scanGCPIntegration('integration-1', 'org-1')).rejects.toThrow('Permission denied')
+    await expect(scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow('Permission denied')
 
     // soft-delete（tx.update）まで到達していないこと
     expect(mocks.txUpdateMock).not.toHaveBeenCalled()
@@ -835,7 +842,7 @@ describe('scanGCPIntegration', () => {
 
     mocks.txFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     // Organization の1プロジェクトのみスキャン（test-project は無視）
     expect(result.found).toBe(1)
@@ -867,7 +874,7 @@ describe('scanGCPIntegration', () => {
       data: { keys: [], nextPageToken: null },
     })
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.found).toBe(0)
     expect(mocks.listProjectsAsyncMock).toHaveBeenCalled()
@@ -885,7 +892,7 @@ describe('scanGCPIntegration', () => {
     // Credential findFirst → 存在しない
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(1)
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
@@ -911,7 +918,7 @@ describe('scanGCPIntegration', () => {
       configUrl: 'https://console.cloud.google.com/apis/credentials/key/api-key-uuid-1?project=test-project',
     })
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
@@ -934,7 +941,7 @@ describe('scanGCPIntegration', () => {
       configUrl: null,
     })
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
     // configUrl バックフィル + soft-delete = 2回の update
@@ -976,7 +983,7 @@ describe('scanGCPIntegration', () => {
       permissions: { source: 'scanner', summary: 'api-key', details: { browserKeyRestrictions: { allowedReferrers: ['https://old.com'] } } },
     })
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
     // permissions の update + soft-delete の update = 2回
@@ -1006,7 +1013,7 @@ describe('scanGCPIntegration', () => {
     // Credential findFirst → 存在しない
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(2)
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(2)
@@ -1026,7 +1033,7 @@ describe('scanGCPIntegration', () => {
 
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanGCPIntegration('integration-1', 'org-1')
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     // Firebase 2件は除外、カスタム1件のみ作成
     expect(result.credentialsCreated).toBe(1)

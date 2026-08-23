@@ -12,8 +12,10 @@ import {
   fetchWorkersScriptSecrets,
 } from './cloudflare-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
+import type { ScanSummaryItem } from '@seiton/shared'
 import { logScannerError } from './scanner-error'
 import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
+import type { ScanLogCollector } from './scan-log-collector'
 
 type DiscoveryResult = {
   secrets: DiscoveredWorkersSecret[]
@@ -32,11 +34,14 @@ type ScanResult = {
   updated: number
   deleted: number
   credentialsCreated: number
+  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
+  summary?: ScanSummaryItem[]
 }
 
 export async function discoverCloudflareResources(
   apiToken: string,
   accountId: string,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveryResult> {
   // トークン列挙・verify はスクリプト / シークレット取得と独立なので並行で開始する
   // （どちらの関数もエラーを内部で処理して reject しないため、await を遅らせても安全）
@@ -60,7 +65,7 @@ export async function discoverCloudflareResources(
           failed: false,
         }
       } catch (err) {
-        logScannerError(`fetching Workers secrets for script ${script.scriptName}`, err)
+        logScannerError(`fetching Workers secrets for script ${script.scriptName}`, err, collector)
         return { scriptName: script.scriptName, secrets: [], failed: true }
       }
     }),
@@ -80,6 +85,7 @@ export async function discoverCloudflareResources(
 export async function scanCloudflareIntegration(
   integrationId: string,
   organizationId: string,
+  collector: ScanLogCollector,
 ): Promise<ScanResult> {
   const integration = await db.query.integrations.findFirst({
     where: and(
@@ -114,12 +120,12 @@ export async function scanCloudflareIntegration(
   // Workers Secret location のタイプを組織の serviceId / typeId に解決する
   const workersSecretType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET)
   if (!workersSecretType) {
-    console.warn('[scanner] Location type "cloudflare_workers_secret" could not be resolved for this organization, skipping those locations')
+    collector.warn('Location タイプ「cloudflare_workers_secret」を解決できないため、該当する Location をスキップします', { locationType: LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET })
   }
 
-  console.log(`[scanner] Scanning Cloudflare integration: ${integration.displayName} (account: ${accountId})`)
+  collector.info(`Cloudflare インテグレーション「${integration.displayName}」をスキャンします（アカウント: ${accountId}）`)
   const { secrets: discovered, accountTokens, selfTokenId, secretFetchFailedScriptNames, scriptCount } =
-    await discoverCloudflareResources(apiToken, accountId)
+    await discoverCloudflareResources(apiToken, accountId, collector)
 
   // 全スクリプトでシークレット取得に失敗した場合は、個別スクリプトの問題ではなく
   // 権限そのもの（Workers Scripts Read の欠落・トークン失効等）の可能性が高い。
@@ -130,8 +136,9 @@ export async function scanCloudflareIntegration(
     )
   }
   if (secretFetchFailedScriptNames.length > 0) {
-    console.warn(
-      `[scanner] Workers secrets fetch failed for scripts: ${secretFetchFailedScriptNames.join(', ')} — これらのスクリプトの既存 location は soft-delete の対象から除外します`,
+    collector.warn(
+      `スクリプト ${secretFetchFailedScriptNames.join(', ')} の Workers シークレット取得に失敗しました（これらのスクリプトの既存 Location は削除判定から除外）`,
+      { scriptNames: secretFetchFailedScriptNames },
     )
   }
 
@@ -142,12 +149,12 @@ export async function scanCloudflareIntegration(
   // その回のトークン Credential 作成は見送り、次回スキャンに委ねる
   const selfTokenUnresolved = selfTokenId === null && accountTokens.length > 0
   if (selfTokenUnresolved) {
-    console.warn('[scanner] Could not identify the scanning token itself via verify — skipping account API token credential creation for this scan to avoid duplicating the managed credential')
+    collector.warn('スキャンに使用しているトークン自身を特定できなかったため、管理 Credential の二重登録を避けるべく今回の Account API Token の Credential 作成をスキップします')
   }
   const discoveredTokens = selfTokenUnresolved
     ? []
     : accountTokens.filter((token) => token.tokenId !== selfTokenId)
-  console.log(`[scanner] Discovered ${discovered.length} Workers secrets (${scriptCount} scripts), ${discoveredTokens.length} account API tokens (${accountTokens.length - discoveredTokens.length} excluded)`)
+  collector.info(`Workers シークレット ${discovered.length} 件（スクリプト ${scriptCount} 件）・Account API Token ${discoveredTokens.length} 件を検出しました（自身のトークン ${accountTokens.length - discoveredTokens.length} 件を除外）`)
 
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length + discoveredTokens.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
@@ -269,7 +276,7 @@ export async function scanCloudflareIntegration(
         }
       }
     } else {
-      console.warn('[scanner] Cloudflare service not activated for this organization, skipping account API token credential creation')
+      collector.warn('Cloudflare サービスが有効化されていないため、Account API Token の Credential 作成をスキップします')
     }
 
     // soft-delete: 今回検出されなかった location を削除する。
@@ -288,6 +295,21 @@ export async function scanCloudflareIntegration(
       seenIdentifiers,
       excludeConditions: excludeFailedScripts,
     })
+
+    result.summary = [
+      {
+        resource: 'cloudflare_workers_secrets',
+        found: discovered.length,
+        created: result.created,
+        updated: result.updated,
+        deleted: result.deleted,
+      },
+      {
+        resource: 'cloudflare_account_api_tokens',
+        found: discoveredTokens.length,
+        credentialsCreated: result.credentialsCreated,
+      },
+    ]
 
     return result
   })

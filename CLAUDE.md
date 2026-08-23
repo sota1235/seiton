@@ -24,7 +24,7 @@ seiton/
 │   ├── db/           # Drizzle ORM スキーマ・クエリ（全サービス共通）
 │   └── shared/       # 共通型定義・ユーティリティ
 └── jobs/
-    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（Cloud Run Jobs）
+    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（常駐 worker。Cloud Run Service）
     ├── risk-assessment/ # リスク判定バッチ
     └── migration/     # DB マイグレーション実行
 ```
@@ -35,7 +35,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
-| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存 |
+| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存。PostgreSQL キュー（pg-boss）を購読する常駐 worker で、手動スキャン（web からのジョブ投入）と定期スキャン（毎日 2:00 JST）を実行する（`docs/spec-scan-async-execution.md`） |
 | `risk-assessment-job` | ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
 
 ### Pub/Sub トピック
@@ -46,6 +46,8 @@ seiton/
 | `risk-flagged` | risk-assessment-job → slack-app |
 | `enrichment-completed` | slack-app → risk-assessment-job |
 | `note-updated` | web → risk-assessment-job |
+
+※ 上記トピックはいずれも未実装。スキャンの非同期実行・定期実行は Pub/Sub / Cloud Scheduler ではなく **PostgreSQL キュー（pg-boss）** で実装済み（`docs/spec-scan-async-execution.md`）。risk-assessment 連携を実装する際も同方式に揃えることを推奨する。
 
 ## 技術スタック
 
@@ -121,7 +123,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 
 - staging は共有環境が 1 つのみ。`concurrency` で同時デプロイは直列化されるが、他の人のデプロイを上書きするため実行前に確認すること
 - 破壊的な DB マイグレーションを含むブランチをデプロイすると、他ブランチの動作確認に影響する
-- このワークフローは web / migration / scanner / slack-app の 4 イメージをビルドし、同じコミットのイメージを一括デプロイする（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。scanner job（`seiton-scanner-staging`）と slack-app service（`seiton-slack-app-staging`）は Cloud Run リソースが未作成の場合スキップされる
+- このワークフローは web / migration / scanner / slack-app の 4 イメージをビルドし、同じコミットのイメージを一括デプロイする（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。scanner worker service（`seiton-scanner-staging`）と slack-app service（`seiton-slack-app-staging`）は Cloud Run リソースが未作成の場合スキップされる
 - インフラ（GCP プロジェクト・Cloud Run・Cloud SQL 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
 
 ## ユーザー向けドキュメント
@@ -158,6 +160,8 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `jobs/scanner/src/aws*.ts`（スキャン対象・必要な IAM 権限） | `integrations/aws.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
+| `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
+| `jobs/scanner/src/scan-log-collector.ts` / `packages/db/src/services/scan-log-service.ts`（ステータス・保持期間） | `integrations/scan-logs.md` |
 
 （パスは `apps/web/src/app/(dashboard)/` および `apps/web/content/docs/` 起点）
 
@@ -313,11 +317,13 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-web.md` | Web アプリ仕様（画面・API） |
 | `docs/spec-slack-app.md` | Slack App 仕様（イベント・インタラクション） |
 | `docs/spec-jobs.md` | Cloud Run Jobs 仕様 |
+| `docs/spec-scan-async-execution.md` | スキャン非同期実行・定期実行アーキテクチャ仕様（PostgreSQL キュー採用の経緯） |
 | `docs/spec-note.md` | ノート（Note）仕様（Credential / Location の束ね管理） |
 | `docs/spec-location-service-type.md` | Location のサービス / タイプ仕様・Manual インテグレーション廃止 |
 | `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
 | `docs/spec-integration-credential-self-management.md` | インテグレーション認証情報のセルフインベントリ（自動管理）仕様 |
 | `docs/spec-gcp-keyless.md` | Google Cloud 連携のキーレス化検討（方式比較・推奨案） |
 | `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
+| `docs/spec-scan-logs.md` | スキャン実行ログの閲覧機能仕様（scan_logs / scan_log_entries・履歴 UI） |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
 | `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |
