@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { cache } from 'react'
 
 /**
  * ユーザー向けドキュメント（apps/web/content/docs/ 配下の Markdown）の読み込み。
@@ -30,6 +31,32 @@ export const DOC_SECTIONS = [
   { key: 'settings', title: '設定' },
   { key: 'inventory', title: 'インベントリ' },
 ] as const
+
+/** その他: DOC_SECTIONS に未登録のディレクトリに置かれたドキュメントの受け皿 */
+const FALLBACK_SECTION_TITLE = 'その他'
+
+export type DocSectionGroup = { title: string; docs: DocMeta[] }
+
+/**
+ * ドキュメントを DOC_SECTIONS の順にグルーピングする。
+ * どのセクションにも属さないものは「その他」へ回し、一覧から漏れないようにする
+ * （新しいディレクトリを追加したときに、ページは生成されるのに一覧に出ない
+ * という気づきにくい状態を避ける）。一覧ページとサイドバーの目次で共用する。
+ */
+export function groupDocsBySection(docs: DocMeta[]): DocSectionGroup[] {
+  // DOC_SECTIONS は as const のため title がリテラル型になる。
+  // フォールバックの見出しを push できるよう string 型で受ける
+  const groups: DocSectionGroup[] = DOC_SECTIONS.map((section) => ({
+    title: section.title,
+    docs: docs.filter((doc) => doc.slug.startsWith(`${section.key}/`)),
+  }))
+
+  const known = new Set(groups.flatMap((group) => group.docs.map((doc) => doc.slug)))
+  const rest = docs.filter((doc) => !known.has(doc.slug))
+  if (rest.length > 0) groups.push({ title: FALLBACK_SECTION_TITLE, docs: rest })
+
+  return groups.filter((group) => group.docs.length > 0)
+}
 
 // standalone ビルドの実行時も server.js が process.chdir で apps/web を向くため、
 // ビルド時・実行時ともに cwd 起点で解決できる
@@ -90,8 +117,13 @@ function collectMarkdownFiles(dir: string): string[] {
   })
 }
 
-/** すべてのドキュメントのメタ情報を、セクション定義順 → order → slug 順で返す */
-export function listDocs(): DocMeta[] {
+/**
+ * すべてのドキュメントのメタ情報を、セクション定義順 → order → slug 順で返す。
+ * layout・一覧ページ・generateStaticParams が同一レンダー内で複数回呼ぶため、
+ * React cache でファイル走査を 1 回にまとめる（リクエスト単位のメモ化なので
+ * dev での Markdown 編集は次のリクエストに反映される）
+ */
+export const listDocs = cache((): DocMeta[] => {
   const sectionIndex = (slug: string) => {
     const index = DOC_SECTIONS.findIndex((s) => slug.startsWith(`${s.key}/`))
     return index === -1 ? DOC_SECTIONS.length : index
@@ -108,16 +140,35 @@ export function listDocs(): DocMeta[] {
         a.order - b.order ||
         a.slug.localeCompare(b.slug),
     )
+})
+
+/** サイドバー目次（DocsNav）に渡すナビ専用の形。表示に使う値だけをクライアントへ渡す */
+export type DocsNavSection = {
+  title: string
+  items: { href: string; label: string }[]
 }
 
-/** slug（セグメント配列）からドキュメントを取得する。存在しない・不正な slug は null */
-export function getDoc(segments: string[]): Doc | null {
-  if (!isValidDocSlug(segments)) return null
+/** サイドバー目次用のセクション一覧。URL の組み立てはここ（サーバー側）に集約する */
+export function listDocsNavSections(): DocsNavSection[] {
+  return groupDocsBySection(listDocs()).map((section) => ({
+    title: section.title,
+    items: section.docs.map((doc) => ({ href: `/docs/${doc.slug}`, label: doc.title })),
+  }))
+}
 
-  const filePath = path.join(DOCS_DIR, ...segments) + '.md'
+// cache は引数を Object.is で比較するため、配列ではなく slug 文字列をキーにする
+// （generateMetadata とページ本体が同じ slug で呼んでも 1 回の読み込みで済む）
+const loadDoc = cache((slugPath: string): Doc | null => {
+  const filePath = path.join(DOCS_DIR, ...slugPath.split('/')) + '.md'
   if (!fs.existsSync(filePath)) return null
 
   const source = fs.readFileSync(filePath, 'utf8')
   const { body } = parseFrontmatter(source)
-  return { ...toDocMeta(segments.join('/'), source), body }
+  return { ...toDocMeta(slugPath, source), body }
+})
+
+/** slug（セグメント配列）からドキュメントを取得する。存在しない・不正な slug は null */
+export function getDoc(segments: string[]): Doc | null {
+  if (!isValidDocSlug(segments)) return null
+  return loadDoc(segments.join('/'))
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import type { IntegrationType } from '@seiton/shared'
+import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
 import { AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
@@ -12,13 +13,7 @@ type CreateIntegrationDialogProps = {
   onCreated: () => void
 }
 
-const defaultDisplayNames: Record<string, string> = {
-  github: 'GitHub',
-  gcp: 'Google Cloud',
-  aws: 'AWS',
-  cloudflare: 'Cloudflare',
-  onepassword: '1Password',
-}
+const defaultDisplayNames = INTEGRATION_TYPE_LABELS
 
 export function CreateIntegrationDialog({
   open,

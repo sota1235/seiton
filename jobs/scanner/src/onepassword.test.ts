@@ -108,6 +108,18 @@ vi.mock('@seiton/db', () => {
 })
 
 import { discoverOnePasswordItems, scanOnePasswordIntegration } from './onepassword'
+import type { ScanLogCollector } from './scan-log-collector'
+
+function stubCollector(): ScanLogCollector {
+  return {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    hasWarnings: () => false,
+    drain: () => [],
+  }
+}
+let collector: ScanLogCollector
 
 const VAULT = { vaultId: 'vault-1', vaultName: 'Infra' }
 
@@ -186,6 +198,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.insertedRows.length = 0
   mocks.updatedRows.length = 0
+  collector = stubCollector()
   setupHappyPath()
 })
 
@@ -217,7 +230,7 @@ describe('discoverOnePasswordItems', () => {
 
 describe('scanOnePasswordIntegration', () => {
   it('タグ付きアイテムを同期候補（pending）として登録し、Location は作らない', async () => {
-    const result = await scanOnePasswordIntegration('int-1', 'org-1')
+    const result = await scanOnePasswordIntegration('int-1', 'org-1', collector)
 
     expect(result.found).toBe(1)
     expect(result.created).toBe(0)
@@ -235,7 +248,7 @@ describe('scanOnePasswordIntegration', () => {
 
   it('タグの照合は大文字小文字を区別しない', async () => {
     mocks.fetchVaultItemsMock.mockResolvedValue([opItem({ tags: ['Seiton'] })])
-    const result = await scanOnePasswordIntegration('int-1', 'org-1')
+    const result = await scanOnePasswordIntegration('int-1', 'org-1', collector)
     expect(result.found).toBe(1)
     expect(syncTargetInserts()).toHaveLength(1)
   })
@@ -250,7 +263,7 @@ describe('scanOnePasswordIntegration', () => {
       opItem({ itemId: 'item-2', title: 'Notion Token' }),
     ])
 
-    const result = await scanOnePasswordIntegration('int-1', 'org-1')
+    const result = await scanOnePasswordIntegration('int-1', 'org-1', collector)
 
     expect(result.created).toBe(1)
     expect(locationInserts()).toHaveLength(1)
@@ -271,7 +284,7 @@ describe('scanOnePasswordIntegration', () => {
       { id: 'loc-1', identifier: 'onepassword_vault_item:vault-1:item-1' },
     ])
 
-    const result = await scanOnePasswordIntegration('int-1', 'org-1')
+    const result = await scanOnePasswordIntegration('int-1', 'org-1', collector)
 
     expect(result.created).toBe(0)
     expect(result.updated).toBe(1)
@@ -288,7 +301,7 @@ describe('scanOnePasswordIntegration', () => {
     ])
     mocks.fetchVaultItemsMock.mockResolvedValue([opItem({ tags: [] })])
 
-    const result = await scanOnePasswordIntegration('int-1', 'org-1')
+    const result = await scanOnePasswordIntegration('int-1', 'org-1', collector)
 
     // Location は upsert され、soft-delete の対象にならない
     expect(result.created).toBe(1)
@@ -304,7 +317,7 @@ describe('scanOnePasswordIntegration', () => {
     mocks.fetchVaultItemsMock.mockResolvedValue([])
     mocks.softDeleteReturningMock.mockResolvedValue([{ id: 'loc-1' }])
 
-    const result = await scanOnePasswordIntegration('int-1', 'org-1')
+    const result = await scanOnePasswordIntegration('int-1', 'org-1', collector)
 
     expect(result.deleted).toBe(1)
     const update = syncTargetUpdates()[0]!
@@ -315,7 +328,7 @@ describe('scanOnePasswordIntegration', () => {
   it('dismissed のアイテムは Location を作らず、既存 Location は soft-delete に委ねる', async () => {
     mocks.txSyncTargetsFindManyMock.mockResolvedValue([syncTarget({ status: 'dismissed' })])
 
-    await scanOnePasswordIntegration('int-1', 'org-1')
+    await scanOnePasswordIntegration('int-1', 'org-1', collector)
 
     expect(locationInserts()).toHaveLength(0)
     expect(locationUpdates().filter((u) => !('deletedAt' in u.set))).toHaveLength(0)
@@ -334,7 +347,7 @@ describe('scanOnePasswordIntegration', () => {
       syncTarget({ status: 'approved', vaultId: 'vault-2' }),
     ])
 
-    await scanOnePasswordIntegration('int-1', 'org-1')
+    await scanOnePasswordIntegration('int-1', 'org-1', collector)
 
     // 失敗した Vault の行は一切更新しない（missing_since も検出時刻も）
     expect(syncTargetUpdates()).toHaveLength(0)
@@ -342,7 +355,7 @@ describe('scanOnePasswordIntegration', () => {
 
   it('全 Vault でアイテム取得に失敗した場合はスキャンを失敗させる', async () => {
     mocks.fetchVaultItemsMock.mockRejectedValue(new Error('403'))
-    await expect(scanOnePasswordIntegration('int-1', 'org-1')).rejects.toThrow(
+    await expect(scanOnePasswordIntegration('int-1', 'org-1', collector)).rejects.toThrow(
       '全 Vault',
     )
     expect(mocks.transactionMock).not.toHaveBeenCalled()
@@ -355,34 +368,41 @@ describe('scanOnePasswordIntegration', () => {
     mocks.txSyncTargetsFindManyMock.mockResolvedValue(existing)
     mocks.fetchVaultItemsMock.mockResolvedValue([opItem({ itemId: 'new-item' })])
 
-    await scanOnePasswordIntegration('int-1', 'org-1')
+    await scanOnePasswordIntegration('int-1', 'org-1', collector)
 
     expect(syncTargetInserts()).toHaveLength(0)
   })
 
   it('同期対象もタグ付きアイテムも無ければ found=0 で正常終了する', async () => {
     mocks.fetchVaultItemsMock.mockResolvedValue([opItem({ tags: ['other'] })])
-    const result = await scanOnePasswordIntegration('int-1', 'org-1')
-    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 })
+    const result = await scanOnePasswordIntegration('int-1', 'org-1', collector)
+    expect(result).toEqual({
+      found: 0,
+      created: 0,
+      updated: 0,
+      deleted: 0,
+      credentialsCreated: 0,
+      summary: [{ resource: 'onepassword_vault_items', found: 0, created: 0, updated: 0, deleted: 0 }],
+    })
   })
 
   it('credential 未設定なら throw する', async () => {
     mocks.readOnePasswordCredentialMock.mockResolvedValue(null)
-    await expect(scanOnePasswordIntegration('int-1', 'org-1')).rejects.toThrow(
+    await expect(scanOnePasswordIntegration('int-1', 'org-1', collector)).rejects.toThrow(
       'credential is not configured',
     )
   })
 
   it('クライアント初期化の失敗（トークン失効等）は throw する', async () => {
     mocks.createClientMock.mockRejectedValue(new Error('invalid token'))
-    await expect(scanOnePasswordIntegration('int-1', 'org-1')).rejects.toThrow('invalid token')
+    await expect(scanOnePasswordIntegration('int-1', 'org-1', collector)).rejects.toThrow('invalid token')
   })
 
   it('Location タイプが解決できなくても seen に積み、soft-delete で誤削除しない', async () => {
     mocks.resolveLocationTypeMock.mockResolvedValue(null)
     mocks.txSyncTargetsFindManyMock.mockResolvedValue([syncTarget({ status: 'approved' })])
 
-    const result = await scanOnePasswordIntegration('int-1', 'org-1')
+    const result = await scanOnePasswordIntegration('int-1', 'org-1', collector)
 
     expect(result.created).toBe(0)
     expect(locationInserts()).toHaveLength(0)

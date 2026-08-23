@@ -18,6 +18,7 @@ import {
   onepasswordTagMatches,
   onepasswordVaultItemUrl,
 } from '@seiton/shared'
+import type { ScanSummaryItem } from '@seiton/shared'
 import {
   type OnePasswordClient,
   type OnePasswordItem,
@@ -26,6 +27,7 @@ import {
   fetchOnePasswordVaultItems,
 } from './onepassword-fetch'
 import { mapWithConcurrency } from './concurrency'
+import type { ScanLogCollector } from './scan-log-collector'
 import { logScannerError } from './scanner-error'
 import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
 
@@ -53,6 +55,8 @@ type ScanResult = {
   updated: number
   deleted: number
   credentialsCreated: number
+  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
+  summary?: ScanSummaryItem[]
 }
 
 /** varchar(200) の表示用キャッシュに収める（1Password 側の名称は上限が長い） */
@@ -67,7 +71,10 @@ function summarizeVaultIds(ids: string[]): string {
   return `${ids.slice(0, MAX_LISTED).join(', ')} 他 ${ids.length - MAX_LISTED} 件`
 }
 
-export async function discoverOnePasswordItems(client: OnePasswordClient): Promise<DiscoveryResult> {
+export async function discoverOnePasswordItems(
+  client: OnePasswordClient,
+  collector?: ScanLogCollector,
+): Promise<DiscoveryResult> {
   // Vault 一覧の取得失敗は throw してスキャン全体を失敗させる
   // （「Vault 0 件」と区別できず、soft-delete で既存 location が全削除されるため）
   const vaults = await fetchOnePasswordVaults(client)
@@ -85,7 +92,7 @@ export async function discoverOnePasswordItems(client: OnePasswordClient): Promi
           failed: false,
         }
       } catch (err) {
-        logScannerError(`fetching 1Password items for vault ${vault.vaultId}`, err)
+        logScannerError(`fetching 1Password items for vault ${vault.vaultId}`, err, collector)
         return { vault, items: [], failed: true }
       }
     },
@@ -103,6 +110,7 @@ export async function discoverOnePasswordItems(client: OnePasswordClient): Promi
 export async function scanOnePasswordIntegration(
   integrationId: string,
   organizationId: string,
+  collector: ScanLogCollector,
 ): Promise<ScanResult> {
   const integration = await db.query.integrations.findFirst({
     where: and(
@@ -147,15 +155,15 @@ export async function scanOnePasswordIntegration(
     LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM,
   )
   if (!vaultItemType) {
-    console.warn('[scanner] Location type "onepassword_vault_item" could not be resolved for this organization, skipping those locations')
+    collector.warn('Location タイプ「onepassword_vault_item」を解決できないため、該当する Location をスキップします', { locationType: LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM })
   }
 
-  console.log(`[scanner] Scanning 1Password integration: ${integration.displayName} (sync tag: ${syncTag})`)
+  collector.info(`1Password インテグレーション「${integration.displayName}」をスキャンします（同期タグ: ${syncTag}）`)
 
   // クライアント初期化の失敗（トークン失効等）はそのまま throw
   const client = await createOnePasswordClient(dbCred.serviceAccountToken)
   const { items, vaultNameById, listedVaultIds, failedVaultIds, vaultCount } =
-    await discoverOnePasswordItems(client)
+    await discoverOnePasswordItems(client, collector)
 
   // 全 Vault でアイテム取得に失敗した場合は、個別 Vault の問題ではなく権限・トークン
   // そのものの可能性が高い。「成功・0 件」として進めると未検出判定と soft-delete が
@@ -166,15 +174,16 @@ export async function scanOnePasswordIntegration(
     )
   }
   if (failedVaultIds.length > 0) {
-    console.warn(
-      `[scanner] 1Password items fetch failed for vaults: ${summarizeVaultIds(failedVaultIds)} — これらの Vault の既存 location は soft-delete の対象から除外します`,
+    collector.warn(
+      `一部の Vault（${summarizeVaultIds(failedVaultIds)}）でアイテムの取得に失敗しました。これらの Vault の既存 Location は削除の対象から除外します`,
+      { failedVaultCount: failedVaultIds.length },
     )
   }
 
   const foundById = new Map(items.map((item) => [item.itemId, item]))
   const taggedItems = items.filter((item) => onepasswordTagMatches(item.tags, syncTag))
-  console.log(
-    `[scanner] Discovered ${items.length} items in ${listedVaultIds.size} vaults (${taggedItems.length} tagged with "${syncTag}")`,
+  collector.info(
+    `${listedVaultIds.size} 個の Vault からアイテム ${items.length} 件を検出しました（同期タグ「${syncTag}」付き: ${taggedItems.length} 件）`,
   )
 
   return db.transaction(async (tx) => {
@@ -258,8 +267,9 @@ export async function scanOnePasswordIntegration(
       await tx.insert(onepasswordSyncTargets).values(candidateRows)
     }
     if (skippedCandidates > 0) {
-      console.warn(
-        `[scanner] 1Password sync target rows reached the limit (${ONEPASSWORD_SYNC_TARGET_MAX_ROWS}) — ${skippedCandidates} 件のタグ付きアイテムを候補として登録できませんでした。不要な候補・却下済みの行を削除してください`,
+      collector.warn(
+        `同期対象の行数が上限（${ONEPASSWORD_SYNC_TARGET_MAX_ROWS} 件）に達したため、${skippedCandidates} 件のタグ付きアイテムを候補として登録できませんでした。不要な候補・却下済みの行を削除してください`,
+        { skippedCandidates },
       )
     }
 
@@ -359,6 +369,16 @@ export async function scanOnePasswordIntegration(
       seenIdentifiers,
       excludeConditions: excludeUnlistedVaults,
     })
+
+    result.summary = [
+      {
+        resource: 'onepassword_vault_items',
+        found: taggedItems.length,
+        created: result.created,
+        updated: result.updated,
+        deleted: result.deleted,
+      },
+    ]
 
     return result
   })

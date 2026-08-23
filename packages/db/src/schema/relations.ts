@@ -17,6 +17,8 @@ import { locationTypes } from './location-types'
 import { notes } from './notes'
 import { noteCredentials } from './note-credentials'
 import { noteAdmins } from './note-admins'
+import { scanLogs } from './scan-logs'
+import { scanLogEntries } from './scan-log-entries'
 
 export const identityLocationsRelations = relations(identityLocations, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
@@ -80,6 +82,26 @@ export const integrationsRelations = relations(integrations, ({ many }) => ({
   identityLocations: many(identityLocations),
   managedCredentials: many(identityCredentials, { relationName: 'managedCredential' }),
   managedLocations: many(identityLocations, { relationName: 'managedLocation' }),
+  scanLogs: many(scanLogs),
+}))
+
+export const scanLogsRelations = relations(scanLogs, ({ many, one }) => ({
+  entries: many(scanLogEntries),
+  integration: one(integrations, {
+    fields: [scanLogs.integrationId],
+    references: [integrations.id],
+  }),
+  triggeredByUser: one(users, {
+    fields: [scanLogs.triggeredBy],
+    references: [users.id],
+  }),
+}))
+
+export const scanLogEntriesRelations = relations(scanLogEntries, ({ one }) => ({
+  scanLog: one(scanLogs, {
+    fields: [scanLogEntries.scanLogId],
+    references: [scanLogs.id],
+  }),
 }))
 
 export const teamsRelations = relations(teams, ({ many }) => ({

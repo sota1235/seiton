@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { and, count, eq, inArray, isNotNull } from 'drizzle-orm'
-import { db, integrations, identityCredentials, onepasswordSyncTargets } from '@seiton/db'
+import { db, integrations, identityCredentials, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
@@ -72,6 +72,12 @@ export default async function IntegrationsPage() {
     pendingCounts.map((row) => [row.integrationId, row.pendingCount]),
   )
 
+  // カードに最新スキャンのステータスを表示するため、全インテグレーション分を 1 クエリで取得する
+  const latestScanLogByIntegration = await getLatestScanLogs(
+    organizationId,
+    items.map((i) => i.id),
+  )
+
   // 各 integration の credential 存在チェック & 表示情報取得
   const integrationData = await Promise.all(
     items.map(async (item) => {
@@ -95,7 +101,12 @@ export default async function IntegrationsPage() {
         onePasswordInfo = extractOnePasswordInfoFromConfig(config)
       }
 
-      return { item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, onePasswordInfo }
+      const latestLog = latestScanLogByIntegration.get(item.id)
+      const latestScanLog = latestLog
+        ? { status: latestLog.status, startedAt: latestLog.startedAt.toISOString() }
+        : null
+
+      return { item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, onePasswordInfo, latestScanLog }
     }),
   )
 
@@ -114,7 +125,7 @@ export default async function IntegrationsPage() {
         {items.length === 0 && (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
         )}
-        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, onePasswordInfo }) => (
+        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, onePasswordInfo, latestScanLog }) => (
           <IntegrationCard
             key={item.id}
             integration={item}
@@ -126,6 +137,7 @@ export default async function IntegrationsPage() {
             onePasswordPendingCount={pendingCountByIntegration.get(item.id) ?? 0}
             hasCredential={hasDbCredential}
             managedCredentialId={managedCredentialByIntegration.get(item.id) ?? null}
+            latestScanLog={latestScanLog}
           />
         ))}
       </div>

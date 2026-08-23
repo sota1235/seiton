@@ -2,7 +2,10 @@
 // 各プロバイダの SDK / API が返すエラー形状（GitHub Octokit・googleapis REST の
 // status、Google Cloud SDK の gRPC code、AWS SDK v3 の $metadata、fetch ベースの
 // 自作エラー）を横断して扱うプロバイダ非依存のロジックのため、特定プロバイダの
-// fetch モジュールには置かない。DB にも触れない（fetch 層から import されるため）。
+// fetch モジュールには置かない。DB にも触れない（fetch 層から import されるため、
+// collector は型のみ import する）。
+
+import type { ScanLogCollector } from './scan-log-collector'
 
 // gRPC ステータスコード (Google Cloud SDK が使用)
 const GRPC_PERMISSION_DENIED = 7
@@ -54,13 +57,25 @@ export function classifyScannerError(err: unknown): { status: number | null; mes
   return { status: null, message, isPermissionError: false }
 }
 
-export function logScannerError(context: string, err: unknown): void {
+export function logScannerError(context: string, err: unknown, collector?: ScanLogCollector): void {
   const { status, message, isPermissionError } = classifyScannerError(err)
+  const line = isPermissionError
+    ? `Permission error (code ${status}) ${context}: ${message}`
+    : status !== null
+      ? `Error (code ${status}) ${context}: ${message}`
+      : `Unexpected error ${context}: ${message}`
+
+  // collector があれば scan_log_entries に記録する（console 出力も collector が担う）。
+  // ここに来る失敗はいずれもスキャンを続行する部分失敗のため warn として記録し、
+  // スキャン全体のステータスを partial にする
+  if (collector) {
+    collector.warn(line, { context, ...(status !== null ? { status } : {}) })
+    return
+  }
+
   if (isPermissionError) {
-    console.warn(`[scanner] Permission error (code ${status}) ${context}: ${message}`)
-  } else if (status !== null) {
-    console.error(`[scanner] Error (code ${status}) ${context}: ${message}`)
+    console.warn(`[scanner] ${line}`)
   } else {
-    console.error(`[scanner] Unexpected error ${context}: ${message}`)
+    console.error(`[scanner] ${line}`)
   }
 }

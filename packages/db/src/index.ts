@@ -132,6 +132,29 @@ export type {
   RecordIntegrationCredentialDeletionParams,
 } from './services/integration-service'
 export {
+  listScanLogs,
+  getScanLogDetail,
+  getLatestScanLogs,
+  insertScanLogEntries,
+  recoverStaleRunningScanLogs,
+  cleanupOldScanLogs,
+  SCAN_LOG_RETENTION_DAYS,
+  SCAN_LOG_RUNNING_TIMEOUT_MS,
+} from './services/scan-log-service'
+export type {
+  ScanLogStatus,
+  ScanLogTrigger,
+  ScanLogEntryLevel,
+  ScanLogEntryInput,
+  ScanLogSummary,
+  ScanLogCursor,
+  ScanLogDetail,
+  ScanLogEntryRecord,
+  ListScanLogsParams,
+  ListScanLogsResult,
+  LatestScanLog,
+} from './services/scan-log-service'
+export {
   getServicePresets,
   getActiveServices,
   activatePreset,
@@ -164,3 +187,15 @@ export type {
   UpdateOnePasswordSyncTargetStatusesParams,
   DeleteOnePasswordSyncTargetParams,
 } from './services/onepassword-sync-target-service'
+export {
+  findActiveScanLog,
+  createQueuedScanLogInTx,
+  markScanLogFailed,
+  listScanTargets,
+} from './services/scan-log-service'
+export type {
+  DbTransaction,
+  ActiveScanLog,
+  CreateQueuedScanLogParams,
+  ScanTarget,
+} from './services/scan-log-service'
