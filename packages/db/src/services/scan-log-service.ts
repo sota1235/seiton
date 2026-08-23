@@ -1,14 +1,15 @@
 import { createId } from '@paralleldrive/cuid2'
-import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm'
 import {
   SCAN_LOG_MESSAGE_MAX_LENGTH,
   SCAN_LOG_RUNNING_TIMEOUT_MS,
 } from '@seiton/shared'
-import type { ScanLogEntryLevel, ScanSummaryItem } from '@seiton/shared'
+import type { ScanLogEntryLevel, ScanLogTrigger, ScanSummaryItem } from '@seiton/shared'
 import { db } from '../index'
 import { scanLogs } from '../schema/scan-logs'
 import { scanLogEntries } from '../schema/scan-log-entries'
 import { users } from '../schema/users'
+import { integrations } from '../schema/integrations'
 
 /**
  * スキャン実行ログ（scan_logs / scan_log_entries）のサービス層。
@@ -17,6 +18,8 @@ import { users } from '../schema/users'
  *
  * 書き込み系（entries の一括 INSERT・running の回収・保持期間の掃除）は
  * scanner の runScan() から、読み取り系は web の API から利用する。
+ * キュー投入系（queued 行の作成・進行中チェック）はスキャンの非同期実行
+ * （docs/spec-scan-async-execution.md）で packages/queue から利用する。
  */
 
 export type { ScanLogStatus, ScanLogTrigger, ScanLogEntryLevel } from '@seiton/shared'
@@ -313,4 +316,109 @@ export async function cleanupOldScanLogs(params: CleanupOldScanLogsParams): Prom
     .returning({ id: scanLogs.id })
 
   return deleted.length
+}
+
+// ---------------------------------------------------------------------------
+// スキャンの非同期実行（ジョブキュー）向け（docs/spec-scan-async-execution.md）
+// ---------------------------------------------------------------------------
+
+export type DbTransaction = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
+
+export type ActiveScanLog = {
+  id: string
+  status: string
+  createdAt: Date
+}
+
+/**
+ * 指定インテグレーションの「進行中」とみなせるスキャンログを返す。
+ *
+ * worker のクラッシュ等で `queued` / `running` のまま残留したログが
+ * スキャン実行を恒久的にブロックしないよう、activeWindowMinutes より
+ * 古いログは進行中とみなさない（running は recoverStaleRunningScanLogs でも
+ * interrupted に回収されるが、queued はこのウィンドウだけが安全弁になる）。
+ */
+export async function findActiveScanLog(
+  integrationId: string,
+  organizationId: string,
+  activeWindowMinutes: number,
+): Promise<ActiveScanLog | undefined> {
+  const threshold = new Date(Date.now() - activeWindowMinutes * 60 * 1000)
+  const rows = await db
+    .select({ id: scanLogs.id, status: scanLogs.status, createdAt: scanLogs.createdAt })
+    .from(scanLogs)
+    .where(
+      and(
+        eq(scanLogs.integrationId, integrationId),
+        eq(scanLogs.organizationId, organizationId),
+        inArray(scanLogs.status, ['queued', 'running']),
+        gt(scanLogs.createdAt, threshold),
+      ),
+    )
+    .limit(1)
+  return rows[0]
+}
+
+export type CreateQueuedScanLogParams = {
+  id: string
+  integrationId: string
+  organizationId: string
+  trigger: ScanLogTrigger
+  /** 手動実行したユーザー ID。scheduled 実行は null */
+  triggeredBy?: string | null
+}
+
+/**
+ * `queued` 状態のスキャンログを作成する。
+ *
+ * ジョブ投入と同一トランザクションで呼び出すこと（キューだけ入って
+ * ログがない・ログだけあってキューにない、という不整合を防ぐため）。
+ * startedAt は worker がスキャン開始時に実際の開始時刻で上書きする。
+ */
+export async function createQueuedScanLogInTx(
+  tx: DbTransaction,
+  params: CreateQueuedScanLogParams,
+): Promise<void> {
+  await tx.insert(scanLogs).values({
+    id: params.id,
+    organizationId: params.organizationId,
+    integrationId: params.integrationId,
+    status: 'queued',
+    trigger: params.trigger,
+    triggeredBy: params.triggeredBy ?? null,
+    startedAt: new Date(),
+  })
+}
+
+/**
+ * スキャンログを `failed` に更新する。ジョブの投入失敗や、リトライ上限
+ * 到達後もログが `queued` / `running` のまま残った場合の後始末に使う。
+ */
+export async function markScanLogFailed(scanLogId: string, errorMessage: string): Promise<void> {
+  await db
+    .update(scanLogs)
+    .set({
+      status: 'failed',
+      errorMessage: errorMessage.slice(0, SCAN_LOG_MESSAGE_MAX_LENGTH),
+      finishedAt: new Date(),
+    })
+    .where(eq(scanLogs.id, scanLogId))
+}
+
+export type ScanTarget = {
+  integrationId: string
+  organizationId: string
+}
+
+/**
+ * 定期スキャンの対象（全組織の全インテグレーション）を列挙する。
+ *
+ * NOTE: 定期実行バッチ（システムコンテキスト）専用のクロステナントクエリ。
+ * ユーザー起点の処理からは呼び出さないこと。
+ */
+export async function listScanTargets(): Promise<ScanTarget[]> {
+  const rows = await db
+    .select({ integrationId: integrations.id, organizationId: integrations.organizationId })
+    .from(integrations)
+  return rows
 }

@@ -8,7 +8,8 @@ export const scanLogs = pgTable('scan_logs', {
   id: varchar('id', { length: 36 }).primaryKey(),
   organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
   integrationId: varchar('integration_id', { length: 36 }).references(() => integrations.id),
-  // 'running' | 'success' | 'partial' | 'failed' | 'interrupted'（docs/spec-scan-logs.md）
+  // 'queued' | 'running' | 'success' | 'partial' | 'failed' | 'interrupted'
+  // （docs/spec-scan-logs.md。queued はジョブキュー投入済み・実行前: docs/spec-scan-async-execution.md）
   status: varchar('status', { length: 50 }).notNull(),
   // 'manual' | 'scheduled'（NULL = 記録開始前の旧データ）
   trigger: varchar('trigger', { length: 50 }),

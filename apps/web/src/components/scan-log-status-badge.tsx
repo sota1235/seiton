@@ -10,6 +10,7 @@ const BADGE_STYLES: Record<ScanLogStatus, string> = {
   success: 'bg-green-50 text-green-700 border-green-200',
   partial: 'bg-amber-50 text-amber-700 border-amber-200',
   failed: 'bg-red-50 text-red-600 border-red-200',
+  queued: 'bg-blue-50 text-blue-600 border-blue-200',
   running: 'bg-blue-50 text-blue-600 border-blue-200',
   interrupted: 'bg-gray-100 text-gray-600 border-gray-200',
 }

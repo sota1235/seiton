@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   selectResults: [] as unknown[][],
   insertValuesMock: vi.fn().mockResolvedValue(undefined),
   insertMock: vi.fn(),
+  // update(...).set(...) に渡された引数の記録（markScanLogFailed の検証用）
+  updateSetArgs: [] as unknown[],
   updateReturning: vi.fn(),
   deleteReturning: vi.fn(),
 }))
@@ -29,9 +31,12 @@ vi.mock('../index', () => {
       selectDistinctOn: vi.fn(() => makeSelectChain()),
       insert: mocks.insertMock,
       update: vi.fn(() => ({
-        set: vi.fn(() => ({
-          where: vi.fn(() => ({ returning: mocks.updateReturning })),
-        })),
+        set: vi.fn((arg: unknown) => {
+          mocks.updateSetArgs.push(arg)
+          return {
+            where: vi.fn(() => ({ returning: mocks.updateReturning })),
+          }
+        }),
       })),
       delete: vi.fn(() => ({
         where: vi.fn(() => ({ returning: mocks.deleteReturning })),
@@ -47,7 +52,12 @@ import {
   insertScanLogEntries,
   recoverStaleRunningScanLogs,
   cleanupOldScanLogs,
+  findActiveScanLog,
+  createQueuedScanLogInTx,
+  markScanLogFailed,
+  listScanTargets,
 } from './scan-log-service'
+import type { DbTransaction } from './scan-log-service'
 
 function makeSummaryRow(id: string, startedAt: Date) {
   return {
@@ -285,5 +295,109 @@ describe('cleanupOldScanLogs', () => {
     })
 
     expect(count).toBe(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// スキャンの非同期実行（ジョブキュー）向け（docs/spec-scan-async-execution.md）
+// ---------------------------------------------------------------------------
+
+describe('findActiveScanLog', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.selectResults = []
+  })
+
+  it('進行中のログを返す', async () => {
+    const log = { id: 'log-1', status: 'running', createdAt: new Date() }
+    mocks.selectResults.push([log])
+
+    const result = await findActiveScanLog('int-1', 'org-1', 100)
+
+    expect(result).toEqual(log)
+  })
+
+  it('該当がなければ undefined を返す', async () => {
+    mocks.selectResults.push([])
+
+    const result = await findActiveScanLog('int-1', 'org-1', 100)
+
+    expect(result).toBeUndefined()
+  })
+})
+
+describe('createQueuedScanLogInTx', () => {
+  it('渡されたトランザクションで queued のログを INSERT する', async () => {
+    const values = vi.fn().mockResolvedValue(undefined)
+    const tx = { insert: vi.fn().mockReturnValue({ values }) } as unknown as DbTransaction
+
+    await createQueuedScanLogInTx(tx, {
+      id: 'log-1',
+      integrationId: 'int-1',
+      organizationId: 'org-1',
+      trigger: 'manual',
+      triggeredBy: 'user-1',
+    })
+
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'log-1',
+        organizationId: 'org-1',
+        integrationId: 'int-1',
+        status: 'queued',
+        trigger: 'manual',
+        triggeredBy: 'user-1',
+      }),
+    )
+  })
+
+  it('scheduled 実行では triggeredBy を null で記録する', async () => {
+    const values = vi.fn().mockResolvedValue(undefined)
+    const tx = { insert: vi.fn().mockReturnValue({ values }) } as unknown as DbTransaction
+
+    await createQueuedScanLogInTx(tx, {
+      id: 'log-2',
+      integrationId: 'int-1',
+      organizationId: 'org-1',
+      trigger: 'scheduled',
+    })
+
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({ trigger: 'scheduled', triggeredBy: null }),
+    )
+  })
+})
+
+describe('markScanLogFailed', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.updateSetArgs = []
+  })
+
+  it('failed に更新し、エラーメッセージをカラム上限に切り詰める', async () => {
+    await markScanLogFailed('log-1', 'x'.repeat(3000))
+
+    const setArg = mocks.updateSetArgs[0] as { status: string; errorMessage: string }
+    expect(setArg.status).toBe('failed')
+    expect(setArg.errorMessage).toHaveLength(2000)
+  })
+})
+
+describe('listScanTargets', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.selectResults = []
+  })
+
+  it('全インテグレーションの ID と組織 ID を返す', async () => {
+    const rows = [
+      { integrationId: 'int-1', organizationId: 'org-1' },
+      { integrationId: 'int-2', organizationId: 'org-2' },
+    ]
+    mocks.selectResults.push(rows)
+
+    const result = await listScanTargets()
+
+    expect(result).toEqual(rows)
   })
 })

@@ -17,10 +17,17 @@ import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 
 export type RunScanOptions = {
-  /** どう起動されたか。web からの手動実行は 'manual'、Cloud Run Jobs は 'scheduled' */
+  /** どう起動されたか。web からの手動実行は 'manual'、定期スキャンは 'scheduled' */
   trigger?: ScanLogTrigger
   /** 手動実行したユーザー ID。scheduled 実行は指定しない */
   triggeredBy?: string | null
+  /**
+   * ジョブ投入時に作成済みの scan_logs 行を引き継ぐ場合に指定
+   * （docs/spec-scan-async-execution.md）。`queued` の行を `running` に
+   * 遷移させる（新規 INSERT しない）。trigger / triggeredBy は投入時に
+   * 記録済みのため上書きしない
+   */
+  scanLogId?: string
 }
 
 /**
@@ -28,7 +35,7 @@ export type RunScanOptions = {
  *
  * @param integrationId  スキャン対象のインテグレーション ID
  * @param organizationId 所属する Organization ID
- * @param options        起動方法の記録（docs/spec-scan-logs.md）
+ * @param options        起動方法の記録（docs/spec-scan-logs.md）・引き継ぐ scan_logs 行
  */
 export async function runScan(
   integrationId: string,
@@ -36,25 +43,34 @@ export async function runScan(
   options: RunScanOptions = {},
 ): Promise<void> {
   const startedAt = new Date()
-  const logId = createId()
+  const logId = options.scanLogId ?? createId()
 
   // 前回異常終了で running のまま残った行を interrupted に回収してから開始する
   await recoverStaleRunningScanLogs({ organizationId, integrationId })
 
-  // スキャン開始ログは進行状況の記録なのでトランザクション外で INSERT
-  await db.insert(scanLogs).values({
-    id: logId,
-    organizationId,
-    integrationId,
-    status: 'running',
-    trigger: options.trigger ?? 'scheduled',
-    triggeredBy: options.triggeredBy ?? null,
-    locationsFound: 0,
-    locationsNew: 0,
-    locationsUpdated: 0,
-    locationsDeleted: 0,
-    startedAt,
-  })
+  // スキャン開始ログは進行状況の記録なのでトランザクション外で書き込む
+  if (options.scanLogId) {
+    // キュー経由: 投入時に作成された queued の行を running へ。リトライ時は
+    // failed に落ちた同じ行を再び running に戻す（最終試行の結果が残る）
+    await db
+      .update(scanLogs)
+      .set({ status: 'running', startedAt, errorMessage: null, finishedAt: null })
+      .where(eq(scanLogs.id, logId))
+  } else {
+    await db.insert(scanLogs).values({
+      id: logId,
+      organizationId,
+      integrationId,
+      status: 'running',
+      trigger: options.trigger ?? 'scheduled',
+      triggeredBy: options.triggeredBy ?? null,
+      locationsFound: 0,
+      locationsNew: 0,
+      locationsUpdated: 0,
+      locationsDeleted: 0,
+      startedAt,
+    })
+  }
 
   const collector = createScanLogCollector()
 

@@ -3,7 +3,7 @@
  * scanner（記録側）と web（表示側）で共有する。仕様は docs/spec-scan-logs.md を参照。
  */
 
-export type ScanLogStatus = 'running' | 'success' | 'partial' | 'failed' | 'interrupted'
+export type ScanLogStatus = 'queued' | 'running' | 'success' | 'partial' | 'failed' | 'interrupted'
 export type ScanLogTrigger = 'manual' | 'scheduled'
 export type ScanLogEntryLevel = 'info' | 'warn' | 'error'
 
@@ -51,23 +51,25 @@ export const SCAN_LOG_STATUS_LABELS: Record<ScanLogStatus, string> = {
   success: '成功',
   partial: '一部失敗',
   failed: '失敗',
+  queued: '待機中',
   running: '実行中',
   interrupted: '中断',
 }
 
 /**
- * 表示用のステータスを解決する。DB 上は running のままでも、開始から
+ * 表示用のステータスを解決する。DB 上は queued / running のままでも、開始から
  * SCAN_LOG_RUNNING_TIMEOUT_MS を超えていれば異常終了とみなし「中断」として
- * 表示する（DB の回収処理が走るのは次回スキャン開始時のため）。
+ * 表示する（DB の回収処理が走るのは次回スキャン開始時のため。queued は
+ * ジョブキュー側のリトライも終息している時間）。
  */
 export function resolveScanLogDisplayStatus(
   status: string,
   startedAt: string | Date,
   now: number = Date.now(),
 ): ScanLogStatus {
-  if (status === 'running') {
+  if (status === 'queued' || status === 'running') {
     const elapsed = now - new Date(startedAt).getTime()
-    return elapsed > SCAN_LOG_RUNNING_TIMEOUT_MS ? 'interrupted' : 'running'
+    return elapsed > SCAN_LOG_RUNNING_TIMEOUT_MS ? 'interrupted' : status
   }
   if (status === 'success' || status === 'partial' || status === 'failed' || status === 'interrupted') {
     return status
