@@ -421,14 +421,8 @@ export function OnePasswordSyncTargetsDialog({
         )}
       </div>
 
-      <div className="flex items-center justify-end gap-2 px-5 py-4 border-t">
-        <button
-          onClick={onClose}
-          className="px-4 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-        >
-          閉じる
-        </button>
-      </div>
+      {/* 閉じる操作は Dialog 標準の × ボタンに委ねる（フッターに同名ボタンを重複させると
+          アクセシブルネームが衝突する。保存系の確定ボタンは各セクション内にある） */}
     </Dialog>
   )
 }

@@ -24,7 +24,8 @@ describe('normalizeOnePasswordServiceAccountTokenDetailed', () => {
   })
 
   it('base64 のパディング・url-safe 文字を含むトークンを受け付ける', () => {
-    const token = 'ops_eyJhbGciOiJFUzI1NiJ9abc-DEF_123=='
+    // NOTE: 実トークンに似せない（JWT 風の文字列はシークレットスキャナが誤検知する）
+    const token = 'ops_DUMMYtokenDUMMYtoken0123-_=='
     expect(normalizeOnePasswordServiceAccountTokenDetailed(token).ok).toBe(true)
   })
 
