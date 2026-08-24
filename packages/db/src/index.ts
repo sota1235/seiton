@@ -28,6 +28,7 @@ export {
   releaseManagedInventory,
   releaseManagedInventoryInTx,
   assertNotManagedByIntegration,
+  updateManagedCredentialConfigUrl,
   ManagedInventoryError,
 } from './services/managed-inventory-service'
 export type {
@@ -172,6 +173,21 @@ export {
   autoActivateForIntegration,
   ServiceConfigError,
 } from './services/service-config-service'
+export {
+  listOnePasswordSyncTargets,
+  updateOnePasswordSyncTargetStatuses,
+  deleteOnePasswordSyncTarget,
+  onepasswordSyncTargetChangesAffectLocations,
+  OnePasswordSyncTargetError,
+  ONEPASSWORD_SYNC_TARGET_STATUSES,
+  ONEPASSWORD_SYNC_TARGET_MAX_ROWS,
+  ONEPASSWORD_SYNC_TARGET_MAX_APPROVED,
+} from './services/onepassword-sync-target-service'
+export type {
+  OnePasswordSyncTargetStatus,
+  UpdateOnePasswordSyncTargetStatusesParams,
+  DeleteOnePasswordSyncTargetParams,
+} from './services/onepassword-sync-target-service'
 export {
   findActiveScanLog,
   createQueuedScanLogInTx,

@@ -66,7 +66,7 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
 
   // Integration の所有確認と type 取得
   const integration = await db.query.integrations.findFirst({
-    columns: { id: true, type: true, displayName: true },
+    columns: { id: true, type: true, displayName: true, config: true },
     where: and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)),
   })
   if (!integration) {
@@ -106,6 +106,7 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
       integrationType: integration.type,
       integrationDisplayName: integration.displayName,
       credential: payload,
+      integrationConfig: (integration.config ?? {}) as Record<string, unknown>,
       userId,
     })
   } catch (err) {

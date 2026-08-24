@@ -70,6 +70,18 @@ rules:
     patterns:
       - SLACK
       - スラック
+  # 製品ロゴは 1Password（数字 + 大文字 P）。onepassword は type 識別子なのでコード内のみ
+  - expected: 1Password
+    patterns:
+      - 1password
+      - 1PASSWORD
+      - OnePassword
+      - ワンパスワード
+  # 1Password の用語（「サービスアカウント」は Google Cloud の文脈で正となるため登録しない）
+  - expected: Vault
+    patterns:
+      - ボールト
+      - ヴォールト
   - expected: PostgreSQL
     patterns:
       - Postgresql

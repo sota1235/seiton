@@ -8,4 +8,5 @@ export const INTEGRATION_TYPE_LABELS: Record<string, string> = {
   gcp: 'Google Cloud',
   aws: 'AWS',
   cloudflare: 'Cloudflare',
+  onepassword: '1Password',
 }

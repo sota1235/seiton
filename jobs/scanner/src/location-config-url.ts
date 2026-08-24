@@ -15,6 +15,10 @@ const e = encodeURIComponent
  *   - cloudflare_workers_secret: "{accountId}/{scriptName}/{secretName}"
  *   - aws_secrets_manager: "{region}/{secretName}"（secretName は "/" を含みうる）
  *
+ * NOTE: onepassword_vault_item はここでは組み立てない。URL に組織ごとのアカウント URL
+ * （integrations.config）が必要で path だけからは導出できないため、onepassword.ts が
+ * `onepasswordVaultItemUrl`（@seiton/shared）で直接組み立てる。
+ *
  * 形式が想定と異なる場合や未対応のタイプは null を返す（誤ったリンクを出さない）。
  */
 export function buildLocationConfigUrl(locationType: string, path: string): string | null {

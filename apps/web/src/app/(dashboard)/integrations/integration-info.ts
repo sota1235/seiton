@@ -27,6 +27,11 @@ export type AWSIntegrationInfo = {
   region: string | null
 }
 
+export type OnePasswordIntegrationInfo = {
+  syncTag: string | null
+  accountUrl: string | null
+}
+
 export function extractGitHubInfoFromConfig(config: Record<string, unknown>): GitHubIntegrationInfo | null {
   const appId = typeof config['appId'] === 'string' ? config['appId'] : (typeof config['appId'] === 'number' ? String(config['appId']) : null)
   const installationId = typeof config['installationId'] === 'string' ? config['installationId'] : (typeof config['installationId'] === 'number' ? String(config['installationId']) : null)
@@ -68,4 +73,21 @@ export function extractAWSInfoFromConfig(config: Record<string, unknown>): AWSIn
   if (!roleArn && !region) return null
 
   return { roleArn, region }
+}
+
+export function extractOnePasswordInfoFromConfig(
+  config: Record<string, unknown>,
+): OnePasswordIntegrationInfo | null {
+  const syncTag =
+    typeof config['onepasswordSyncTag'] === 'string' && config['onepasswordSyncTag'] !== ''
+      ? config['onepasswordSyncTag']
+      : null
+  const accountUrl =
+    typeof config['onepasswordAccountUrl'] === 'string' && config['onepasswordAccountUrl'] !== ''
+      ? config['onepasswordAccountUrl']
+      : null
+
+  if (!syncTag && !accountUrl) return null
+
+  return { syncTag, accountUrl }
 }

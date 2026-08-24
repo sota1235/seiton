@@ -170,6 +170,73 @@ test.describe('インテグレーション', () => {
     ).toHaveCount(0)
   })
 
+  test('1Password インテグレーションを接続・切断できる', async ({ page }) => {
+    const displayName = uniqueName('1Password-E2E')
+
+    await page.goto('/integrations')
+    await connectOnePasswordIntegration(page, displayName)
+
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await expect(card).toBeVisible()
+    // 同期タグ（未入力なら既定値 seiton）が表示情報としてカードに出る
+    await expect(card.getByText('同期タグ:')).toBeVisible()
+    await expect(card.getByText('seiton', { exact: true })).toBeVisible()
+
+    await disconnectIntegration(page, card)
+  })
+
+  test('形式が不正な 1Password Service Account トークンはエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('1Password-E2E-Invalid')
+
+    await page.goto('/integrations')
+    await openOnePasswordConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('1Password', { exact: true }).fill(displayName)
+    // ops_ プレフィックスのない値は形式エラー
+    await dialog.getByPlaceholder('ops_...').fill('not-a-service-account-token')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    // ダイアログ内にエラーが表示される（= API が 400 を返した）
+    await expect(
+      dialog.getByText('Service Account トークンの形式が正しくありません', { exact: false }),
+    ).toBeVisible()
+
+    // 壊れたトークンで作成されていないことをサーバーから取得し直した一覧で確認する
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(
+      page.getByTestId('integration-card').filter({ hasText: displayName }),
+    ).toHaveCount(0)
+  })
+
+  test('1Password の同期対象管理ダイアログで接続設定を変更できる', async ({ page }) => {
+    const displayName = uniqueName('1Password-E2E-Config')
+
+    await page.goto('/integrations')
+    await connectOnePasswordIntegration(page, displayName)
+
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await card.getByRole('button', { name: '同期対象を管理' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('同期対象を管理')).toBeVisible()
+    // まだスキャンしていないため、候補なしの案内が表示される
+    await expect(dialog.getByText('同期候補はありません', { exact: false })).toBeVisible()
+    await expect(dialog.getByText('同期中のアイテムはありません', { exact: false })).toBeVisible()
+
+    // 同期タグを変更して保存する
+    await dialog.getByLabel('同期タグ').fill('nhi-audit')
+    await dialog.getByRole('button', { name: '接続設定を保存' }).click()
+    await expect(dialog.getByText('接続設定を保存しました')).toBeVisible()
+    await dialog.getByRole('button', { name: '閉じる' }).click()
+
+    // カードの表示情報が新しいタグに追随する
+    await expect(card.getByText('nhi-audit', { exact: true })).toBeVisible()
+
+    await disconnectIntegration(page, card)
+  })
+
   test('接続済みインテグレーションの名称を変更できる', async ({ page }) => {
     const otherDisplayName = uniqueName('GitHub-Other')
     const displayName = uniqueName('GitHub-Rename')
@@ -508,6 +575,30 @@ async function openCloudflareConnectDialog(page: Page) {
 
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Cloudflare を接続')).toBeVisible()
+}
+
+async function connectOnePasswordIntegration(page: Page, displayName: string) {
+  await openOnePasswordConnectDialog(page)
+
+  const dialog = page.getByRole('dialog')
+  await dialog.getByPlaceholder('1Password', { exact: true }).fill(displayName)
+  // インテグレーション作成時は外部 API を呼ばないため、形式が正しいトークンであればよい
+  await dialog.getByPlaceholder('ops_...').fill(`ops_${'A'.repeat(40)}`)
+  await dialog.getByRole('button', { name: '作成する' }).click()
+
+  const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+  await expect(card.getByText('認証情報設定済み')).toBeVisible()
+}
+
+async function openOnePasswordConnectDialog(page: Page) {
+  await page
+    .getByTestId('available-integration')
+    .filter({ hasText: '同期タグを付けた Vault アイテムをスキャン' })
+    .getByRole('button', { name: '接続する' })
+    .click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('1Password を接続')).toBeVisible()
 }
 
 async function openGCPConnectDialog(page: Page) {
