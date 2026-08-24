@@ -74,17 +74,62 @@ jobs:
           BRANCH: ${{ inputs.branch }}
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
 
-      - name: Build images
+      # buildx のキャッシュ import/export には docker-container ドライバが必要
+      # （既定の docker ドライバは非対応）
+      - name: Set up Buildx builder
+        run: docker buildx create --name seiton --driver docker-container --use
+
+      # 4 イメージを並列にビルドし、そのまま push する（従来は直列ビルド +
+      # 別ステップで push していた）。レイヤキャッシュを Artifact Registry の
+      # :buildcache タグに置き、デプロイ間で pnpm install 等を再利用する。
+      # ログは実行順が混ざらないよう、イメージごとにファイルへ退避して後からまとめて出す
+      - name: Build and push images
         run: |
-          docker build -f apps/web/Dockerfile \
+          repo_base="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${ARTIFACT_REPO}"
+
+          build() {
+            local name=$1 dockerfile=$2 image=$3
+            shift 3
+            docker buildx build \
+              -f "$dockerfile" \
+              --cache-from "type=registry,ref=${repo_base}/${name}:buildcache" \
+              --cache-to "type=registry,ref=${repo_base}/${name}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true" \
+              --push \
+              -t "$image" \
+              "$@" . >"${RUNNER_TEMP}/build-${name}.log" 2>&1
+          }
+
+          declare -A pids
+          build web apps/web/Dockerfile "$WEB_IMAGE" \
             --build-arg GIT_COMMIT_SHA="$COMMIT_SHA" \
             --build-arg GIT_BRANCH="$BRANCH" \
             --build-arg GIT_REPOSITORY="$GITHUB_REPOSITORY" \
-            --build-arg BUILD_TIME="$BUILD_TIME" \
-            -t "$WEB_IMAGE" .
-          docker build -f jobs/migration/Dockerfile -t "$MIGRATION_IMAGE" .
-          docker build -f jobs/scanner/Dockerfile -t "$SCANNER_IMAGE" .
-          docker build -f apps/slack-app/Dockerfile -t "$SLACK_APP_IMAGE" .
+            --build-arg BUILD_TIME="$BUILD_TIME" &
+          pids[web]=$!
+          build migration jobs/migration/Dockerfile "$MIGRATION_IMAGE" &
+          pids[migration]=$!
+          build scanner jobs/scanner/Dockerfile "$SCANNER_IMAGE" &
+          pids[scanner]=$!
+          build slack-app apps/slack-app/Dockerfile "$SLACK_APP_IMAGE" &
+          pids[slack-app]=$!
+
+          failed=()
+          for name in web migration scanner slack-app; do
+            if ! wait "${pids[$name]}"; then
+              failed+=("$name")
+            fi
+          done
+
+          for name in web migration scanner slack-app; do
+            echo "::group::build ${name}"
+            cat "${RUNNER_TEMP}/build-${name}.log"
+            echo "::endgroup::"
+          done
+
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::image build failed: ${failed[*]}"
+            exit 1
+          fi
         env:
           WEB_IMAGE: ${{ steps.image.outputs.web_image }}
           MIGRATION_IMAGE: ${{ steps.image.outputs.migration_image }}
@@ -93,18 +138,7 @@ jobs:
           COMMIT_SHA: ${{ steps.image.outputs.commit_sha }}
           BUILD_TIME: ${{ steps.image.outputs.build_time }}
           BRANCH: ${{ inputs.branch }}
-
-      - name: Push images
-        run: |
-          docker push "$WEB_IMAGE"
-          docker push "$MIGRATION_IMAGE"
-          docker push "$SCANNER_IMAGE"
-          docker push "$SLACK_APP_IMAGE"
-        env:
-          WEB_IMAGE: ${{ steps.image.outputs.web_image }}
-          MIGRATION_IMAGE: ${{ steps.image.outputs.migration_image }}
-          SCANNER_IMAGE: ${{ steps.image.outputs.scanner_image }}
-          SLACK_APP_IMAGE: ${{ steps.image.outputs.slack_app_image }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
 
       - name: Deploy migration job
         run: |

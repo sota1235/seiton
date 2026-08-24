@@ -18,7 +18,12 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 2 : 0,
-  workers: process.env['CI'] ? 1 : undefined,
+  // fullyParallel かつ前提データを uniqueName() で一意にしているため並列実行できる。
+  // ただし next dev の初回コンパイルが CPU を占有するので、runner のコア数（4）
+  // いっぱいには広げない。4 コア機での実測: 1 workers=3.2 分 / 2 workers=2.4 分 /
+  // 4 workers=3.1 分（1 failed + 7 flaky。コンパイル待ちでタイムアウトし、
+  // リトライで結局遅くなる）
+  workers: process.env['CI'] ? 2 : undefined,
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: E2E_BASE_URL,
