@@ -28,8 +28,11 @@ env:
   ZIZMOR_VERSION: 1.29.0
 
 jobs:
+  # チェック名は ci.yml のジョブ名と衝突させないこと。
+  # 衝突すると、パスフィルタで起動しない PR でも「必須チェックが揃った」ように
+  # 見えたり、逆に永久に pending になったりする
   lint:
-    name: Lint
+    name: Workflow Lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
