@@ -244,6 +244,16 @@ pnpm test:e2e
 pnpm lint:docs
 ```
 
+**`.github/workflows/` を変更した場合**は、`Lint Workflows` ワークフローが actionlint（構文・式・shell）・ghalint（権限やタイムアウト等の運用ポリシー）・zizmor（セキュリティ監査）で検査する。手元で確認するには：
+
+```bash
+go install github.com/rhysd/actionlint/cmd/actionlint@latest && actionlint
+go install github.com/suzuki-shunsuke/ghalint/cmd/ghalint@latest && ghalint run
+pipx run zizmor --persona=regular .github/workflows/
+```
+
+アクションは**フルコミット SHA で固定**し、`# vX.Y.Z` のコメントを添えること（ghalint / zizmor が強制する）。ジョブには `permissions` と `timeout-minutes` を必ず指定する。
+
 CI で初めて気づくのではなく、ローカルで事前に解決することで手戻りを最小化する。
 
 ## テスト方針
