@@ -4,8 +4,10 @@ import {
   ONEPASSWORD_SYNC_TARGET_MAX_ROWS,
   ONEPASSWORD_SYNC_TARGET_STATUSES,
   listOnePasswordSyncTargets,
+  onepasswordSyncTargetChangesAffectLocations,
   updateOnePasswordSyncTargetStatuses,
 } from '@seiton/db'
+import { getScanQueue, requestScan } from '@seiton/queue'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
@@ -85,7 +87,30 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
       actorType: 'user',
       actorId: userId,
     })
-    return NextResponse.json({ updated: applied })
+
+    // Location に影響する変更（承認・承認済みの同期解除）は、次回スキャンを待たずに
+    // 反映されるようスキャンを自動投入する。変更の保存自体は完了しているため、
+    // 投入の失敗・実行中による見送りはエラーにせず scanQueued で伝える
+    let scanQueued = false
+    if (
+      onepasswordSyncTargetChangesAffectLocations(applied) &&
+      !requirePermission(authCtx, 'integration', 'trigger_scan')
+    ) {
+      try {
+        const queue = await getScanQueue()
+        const result = await requestScan(queue, {
+          integrationId: parsed.data.id,
+          organizationId,
+          trigger: 'manual',
+          triggeredBy: userId,
+        })
+        scanQueued = result.status !== 'already_active'
+      } catch (err) {
+        console.error('[integrations] 同期対象の変更後のスキャン投入に失敗しました', err)
+      }
+    }
+
+    return NextResponse.json({ updated: applied, scanQueued })
   } catch (err) {
     const response = onepasswordSyncTargetErrorResponse(err)
     if (response) return response

@@ -65,6 +65,7 @@ import {
   OnePasswordSyncTargetError,
   deleteOnePasswordSyncTarget,
   listOnePasswordSyncTargets,
+  onepasswordSyncTargetChangesAffectLocations,
   updateOnePasswordSyncTargetStatuses,
 } from './onepassword-sync-target-service'
 import { AUDIT_ACTIONS } from '../audit-log-constants'
@@ -121,7 +122,7 @@ describe('updateOnePasswordSyncTargetStatuses', () => {
       updates: [{ id: 'target-1', status: 'approved' }],
     })
 
-    expect(result).toEqual([{ id: 'target-1', status: 'approved' }])
+    expect(result).toEqual([{ id: 'target-1', status: 'approved', previousStatus: 'pending' }])
     expect(mocks.txUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'approved', approvedByUserId: 'user-1' }),
     )
@@ -196,7 +197,7 @@ describe('updateOnePasswordSyncTargetStatuses', () => {
       ],
     })
 
-    expect(result).toEqual([{ id: 'target-1', status: 'dismissed' }])
+    expect(result).toEqual([{ id: 'target-1', status: 'dismissed', previousStatus: 'pending' }])
     expect(mocks.txUpdate).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
@@ -214,6 +215,31 @@ describe('updateOnePasswordSyncTargetStatuses', () => {
         updates: [{ id: 'target-1', status: 'approved' }],
       }),
     ).rejects.toMatchObject({ code: 'APPROVED_LIMIT_EXCEEDED' })
+  })
+})
+
+describe('onepasswordSyncTargetChangesAffectLocations', () => {
+  it('承認と承認済みからの同期解除は Location に影響する', () => {
+    expect(
+      onepasswordSyncTargetChangesAffectLocations([
+        { status: 'approved', previousStatus: 'pending' },
+      ]),
+    ).toBe(true)
+    expect(
+      onepasswordSyncTargetChangesAffectLocations([
+        { status: 'dismissed', previousStatus: 'approved' },
+      ]),
+    ).toBe(true)
+  })
+
+  it('候補の却下・再検討は Location に影響しない', () => {
+    expect(
+      onepasswordSyncTargetChangesAffectLocations([
+        { status: 'dismissed', previousStatus: 'pending' },
+        { status: 'pending', previousStatus: 'dismissed' },
+      ]),
+    ).toBe(false)
+    expect(onepasswordSyncTargetChangesAffectLocations([])).toBe(false)
   })
 })
 

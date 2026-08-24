@@ -227,8 +227,23 @@ export async function updateOnePasswordSyncTargetStatuses(
       )
     }
 
-    return applied.map((a) => ({ id: a.row.id, status: a.to }))
+    // previousStatus は呼び出し元が「Location に影響する変更か」（承認 / 承認済みの解除）を
+    // 判定するために返す（保存時の自動スキャン投入の要否判定に使う）
+    return applied.map((a) => ({ id: a.row.id, status: a.to, previousStatus: a.from }))
   })
+}
+
+/**
+ * 状態遷移の適用結果が identity_locations に影響するか。
+ * 承認（→ Location 作成）と、承認済みからの同期解除（→ soft-delete）が該当する。
+ * 保存時に自動スキャンを投入するかの判定に使う（spec-integration-1password.md §7）
+ */
+export function onepasswordSyncTargetChangesAffectLocations(
+  applied: { status: OnePasswordSyncTargetStatus; previousStatus: OnePasswordSyncTargetStatus }[],
+): boolean {
+  return applied.some(
+    (a) => a.status === 'approved' || (a.status === 'dismissed' && a.previousStatus === 'approved'),
+  )
 }
 
 export type DeleteOnePasswordSyncTargetParams = {

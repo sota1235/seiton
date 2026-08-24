@@ -51,6 +51,8 @@ export function OnePasswordSyncTargetsDialog({
   const [targets, setTargets] = useState<OnePasswordSyncTarget[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  /** 保存後の案内（自動スキャンの開始など） */
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [isApplying, setIsApplying] = useState(false)
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
   /** 「同期解除」の確認を表示中の行 ID */
@@ -111,6 +113,7 @@ export function OnePasswordSyncTargetsDialog({
     if (updates.length === 0) return
     setIsApplying(true)
     setActionError(null)
+    setActionNotice(null)
     try {
       const res = await fetch(`/api/integrations/${integrationId}/onepassword/sync-targets`, {
         method: 'PATCH',
@@ -120,6 +123,12 @@ export function OnePasswordSyncTargetsDialog({
       if (!res.ok) {
         setActionError(await apiErrorMessage(res, '更新に失敗しました'))
         return
+      }
+      const data = (await res.json()) as { scanQueued?: boolean }
+      if (data.scanQueued) {
+        setActionNotice('変更を保存し、スキャンを開始しました。反映まで少しお待ちください')
+      } else if (updates.some((u) => u.status === 'approved' || u.status === 'dismissed')) {
+        setActionNotice('変更を保存しました。インベントリへの反映は次のスキャンの完了後になります')
       }
       setCheckedIds(new Set())
       setConfirmingUnsyncId(null)
@@ -259,6 +268,7 @@ export function OnePasswordSyncTargetsDialog({
 
         {loadError && <p className="text-xs text-red-600">{loadError}</p>}
         {actionError && <p className="text-xs text-red-600">{actionError}</p>}
+        {actionNotice && <p className="text-xs text-green-600">{actionNotice}</p>}
         {!targets && !loadError && <p className="text-xs text-gray-500">読み込み中...</p>}
 
         {targets && (
@@ -350,7 +360,7 @@ export function OnePasswordSyncTargetsDialog({
                       {confirmingUnsyncId === target.id && (
                         <div className="text-xs bg-amber-50 border border-amber-200 rounded-md p-2 space-y-2">
                           <p className="text-amber-700">
-                            同期を解除したアイテムの Location は次回のスキャンで削除済みになります
+                            同期を解除するとスキャンが実行され、このアイテムの Location は削除済みになります
                           </p>
                           <div className="flex items-center gap-2 justify-end">
                             <button

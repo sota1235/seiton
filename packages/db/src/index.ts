@@ -177,6 +177,7 @@ export {
   listOnePasswordSyncTargets,
   updateOnePasswordSyncTargetStatuses,
   deleteOnePasswordSyncTarget,
+  onepasswordSyncTargetChangesAffectLocations,
   OnePasswordSyncTargetError,
   ONEPASSWORD_SYNC_TARGET_STATUSES,
   ONEPASSWORD_SYNC_TARGET_MAX_ROWS,

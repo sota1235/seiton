@@ -138,9 +138,9 @@ POST /api/integrations        棚卸ししたいアイテムに           全 Va
 | 事象 | 挙動 |
 |---|---|
 | タグ付きアイテムを新規検出 | `pending`（同期候補）として登録。**Location は作らない**。UI に件数バッジで通知 |
-| 候補を承認（`pending` → `approved`） | 次回スキャンから Location を upsert。承認操作を監査ログに記録 |
+| 候補を承認（`pending` → `approved`） | 保存と同時にスキャンを自動投入し、Location を upsert する（実行中のスキャンがある場合は次のスキャンで反映）。承認操作を監査ログに記録 |
 | 候補を却下（`pending` → `dismissed`） | 以後タグが付いたままでも再提案しない（候補一覧の「却下済み」から復帰は可能） |
-| 承認済みを同期解除（`approved` → `dismissed`） | **次回スキャンで Location が削除済み（soft-delete）になる**。UI に警告を表示して確認を取る |
+| 承認済みを同期解除（`approved` → `dismissed`） | 保存と同時にスキャンを自動投入し、**Location が削除済み（soft-delete）になる**。UI に警告を表示して確認を取る |
 | 承認済みアイテムの**タグが外れた** | **Location は削除しない**。同期は継続し、UI に「タグが外れています」の警告を表示する。意図的な除外なら seiton 側で同期解除を行う（タグ外し＝事故の可能性を否定できないため、削除は必ず明示操作を経由させる） |
 | 承認済みアイテムが 1Password 側で**削除・アーカイブされた** | 次回スキャンで Location が削除済みになる（`items.list()` は Active のみ返す。保管場所として実在しなくなったため、こちらは事実の反映として自動削除する）。行は残し UI に「未検出」と表示する |
 | `pending` のままタグが外れた / アイテムが消えた | 候補一覧に「未検出」として残る。一定の目視整理はユーザーに委ね、行の削除操作を提供する |
@@ -337,7 +337,7 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | `PATCH /api/integrations/:id` | 拡張 | `onepasswordSyncTag` / `onepasswordAccountUrl` の変更（既存の config 更新に乗る）。現在の config にマージしてから正規化するため、省略したキーは保持される（空文字の明示送信はクリア）。アカウント URL の変更は管理 Credential の `config_url` にも追随する |
 | `PUT /api/integrations/:id/credential` | 拡張 | トークンのローテーション（Vault アクセス範囲の変更もこれで行う）。管理レコードの hint（フィンガープリント）も更新される |
 | `GET /api/integrations/:id/onepassword/sync-targets` | **新設** | 候補・承認済み・却下済みの一覧。各行に導出済みの警告（タグ外れ・未検出）を付与して返す |
-| `PATCH /api/integrations/:id/onepassword/sync-targets` | **新設** | 状態遷移の一括適用: `{ updates: [{ id, status }] }`。許可される遷移は §4.4 の図の通り（それ以外は 409）。トランザクションで適用し監査ログを記録 |
+| `PATCH /api/integrations/:id/onepassword/sync-targets` | **新設** | 状態遷移の一括適用: `{ updates: [{ id, status }] }`。許可される遷移は §4.4 の図の通り（それ以外は 409）。トランザクションで適用し監査ログを記録。Location に影響する変更（承認・承認済みの同期解除）を含む場合はスキャンを自動投入し、レスポンスの `scanQueued` で投入結果を返す（実行中で投入見送り・投入失敗は false。変更の保存自体は成功として返す） |
 | `DELETE /api/integrations/:id/onepassword/sync-targets/:targetId` | **新設** | 未検出行の整理用。`approved` の行は直接削除不可（先に同期解除を要求、409） |
 | `POST /api/integrations/:id/scan` | 変更なし | 既存の dispatch が `onepassword` に対応するのみ。候補の発見もスキャンの一部として実行される |
 
