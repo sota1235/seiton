@@ -11,8 +11,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@paralleldrive/cuid2": "^2.2.2",
     "@seiton/credentials-db": "workspace:*",
     "@seiton/db": "workspace:*",
+    "@seiton/shared": "workspace:*",
     "drizzle-orm": "^0.45.2"
   },
   "devDependencies": {

@@ -181,12 +181,18 @@ importers:
 
   jobs/migration:
     dependencies:
+      '@paralleldrive/cuid2':
+        specifier: ^2.2.2
+        version: 2.3.1
       '@seiton/credentials-db':
         specifier: workspace:*
         version: link:../../packages/credentials-db
       '@seiton/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@seiton/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(pg@8.23.0)(postgres@3.4.8)

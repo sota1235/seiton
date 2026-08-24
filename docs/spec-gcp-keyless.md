@@ -95,6 +95,16 @@ Cloud Run Jobs (scanner)
 3. ユーザーが自組織 / プロジェクトの IAM でロールを付与し、Organization ID または Project ID を入力して作成
 4. 接続直後の初回スキャン（または「接続テスト」）で権限不足を検出し、既存のエラーレポート機構（`scanner-error.ts` / `diagnose-gcp.ts`）で表示する
 
+### エージェントプロジェクトと IAM の器（Terraform）
+
+テナント追加時の IAM 操作をゼロにするため、Terraform では**テナントごとのリソースを一切管理せず**、以下の静的な「器」だけを用意する（staging は `sota1235_terraform` の `terraform/google/seiton-staging/` に実装済み）。
+
+1. **エージェント専用プロジェクト**（`seiton-agents-staging`）— テナント SA だけを収容する
+2. **scanner 実行 SA への `roles/iam.serviceAccountTokenCreator` をプロジェクトレベルで付与** — SA 個別ではなくプロジェクトレベルなので、K2 で web が新しいテナント SA を作った瞬間から impersonate 可能になり、テナント追加に IAM 変更が不要。テナント SA しか置かないプロジェクトに隔離しているからこそ安全に広く付与できる（seiton 内部 SA への impersonation 事故を防ぐ）
+3. **web 実行 SA への `roles/iam.serviceAccountAdmin`（同プロジェクト限定）** — K2 のテナント SA ライフサイクル管理用（作成・無効化・削除。`serviceAccountCreator` では無効化・削除ができない）
+
+テナント SA の作成自体は K2 で web の接続フローが行う。「テナントを足す = ユーザーが接続ボタンを押す」だけで完結し、運用者の手動作業も Terraform 変更も発生しない。Terraform 管理の SA は K1 検証用の `tenant-test` のみ。
+
 ### 実装変更点
 
 | 状態 | 対象 | 変更 |
@@ -108,7 +118,7 @@ Cloud Run Jobs (scanner)
 | K2 | 新規: SA プロビジョニングサービス | web から IAM API で `tenant-<id>@…` を作成・削除。web の実行 SA に `roles/iam.serviceAccountCreator`（seiton-agents プロジェクト限定）が必要。切断時は SA を**無効化**（即時削除ではなく猶予を置く。誤切断からの復旧と、削除済み SA 名の 30 日再利用不可制約への対処） |
 | K2 | スキャン時のテナント SA 検証 | **§5 の confused deputy 対策の要**: プロビジョニングで導入するテナント ⇔ SA の割当テーブルと credential の `serviceAccountEmail` / `organization_id` を突き合わせ、不一致（他テナントの SA メールを登録した等）ならスキャンを失敗させる。K1 時点では検証がなく、credentials DB へ直接投入する運用でのみ安全 |
 | K2 | `credential-forms.tsx` + `apps/web/content/docs/integrations/google-cloud.md` | 方式選択 UI とキーレス手順の書き起こし。ドキュメント更新は CLAUDE.md の対応表ルールに従い同一 PR で行う |
-| K2 | Terraform（`sota1235_terraform`） | seiton-agents 用プロジェクト（またはフォルダ）、scanner 実行 SA への Token Creator 付与、web 実行 SA への SA 作成権限付与。**Token Creator はプロジェクト全体ではなくテナント SA 群のみに効くよう、専用プロジェクトに隔離する**（seiton 内部の他 SA まで impersonate 可能になる事故を防ぐ） |
+| ✅ staging | Terraform（`sota1235_terraform`） | エージェント専用プロジェクト + IAM の器（前節参照）+ K1 検証用 `tenant-test` SA。production は seiton-production 分離時に同構成で追加する |
 | K3 | `apps/web/src/lib/managed-inventory.ts` | impersonation 接続ではセルフインベントリの対象が「預かったキー」から「テナント SA（キーレス）」に変わる。Credential タイプの扱いを要検討（§7） |
 
 ### スキャンフロー（scanner）の変更は最小
@@ -153,6 +163,7 @@ Cloud Run Jobs (scanner)
 ## 8. 段階的な進め方
 
 1. **Phase K1 ✅（実装済み）**: `credentials-db` payload 拡張 + `gcp-clients` / `gcp-source-auth` の impersonation 対応 + SA メール検証（shared）。credentials DB に impersonation レコードを直接投入すれば scanner 単体で検証できる状態
+   - **staging 検証手順**: ① Terraform（エージェントプロジェクト・検証用 `tenant-test` SA・IAM の器）を apply → ② 対象ブランチを staging にデプロイ → ③ `jobs/migration/src/register-gcp-impersonation.ts`（migration ジョブの引数上書きで実行。手順はスクリプト冒頭のコメント参照）で credential を投入 → ④ Integrations 画面からスキャン実行し、Secret Manager / SA キー / API キーが検出されることとスキャンログを確認
 2. **Phase K2**: Terraform（seiton-agents プロジェクト・IAM）+ web の SA プロビジョニング + 接続 UI（方式選択）+ ユーザードキュメント更新 + E2E（外部 API は `page.route()` でモック）
 3. **Phase K3**: セルフインベントリ対応 + 既存接続の移行導線 + キー方式の非推奨化アナウンス
 4. **Phase K4（時期未定・任意）**: AWS デプロイ両対応（§6 のタスクリストを消化する）
