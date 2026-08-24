@@ -338,5 +338,6 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-integration-1password.md` | 1Password インテグレーション（選択的アイテム同期）仕様 |
 | `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | `docs/spec-scan-logs.md` | スキャン実行ログの閲覧機能仕様（scan_logs / scan_log_entries・履歴 UI） |
+| `docs/threat-model-container-supply-chain.md` | Docker イメージのビルド〜push〜デプロイの脅威モデル・改善案 |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
 | `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |
