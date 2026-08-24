@@ -75,9 +75,12 @@ jobs:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
 
       # buildx のキャッシュ import/export には docker-container ドライバが必要
-      # （既定の docker ドライバは非対応）
+      # （既定の docker ドライバは非対応）。
+      # --bootstrap で buildkit コンテナを先に起動しておく。付けないと後段の
+      # 並列ビルドがそれぞれ遅延起動を試み、同名コンテナの作成が競合して
+      # "container name already in use" で落ちることがある
       - name: Set up Buildx builder
-        run: docker buildx create --name seiton --driver docker-container --use
+        run: docker buildx create --name seiton --driver docker-container --bootstrap --use
 
       # 4 イメージを並列にビルドし、そのまま push する（従来は直列ビルド +
       # 別ステップで push していた）。レイヤキャッシュを Artifact Registry の
@@ -93,7 +96,7 @@ jobs:
             docker buildx build \
               -f "$dockerfile" \
               --cache-from "type=registry,ref=${repo_base}/${name}:buildcache" \
-              --cache-to "type=registry,ref=${repo_base}/${name}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true" \
+              --cache-to "type=registry,ref=${repo_base}/${name}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true" \
               --push \
               -t "$image" \
               "$@" . >"${RUNNER_TEMP}/build-${name}.log" 2>&1
