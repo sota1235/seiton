@@ -19,10 +19,11 @@ export default defineConfig({
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 2 : 0,
   // fullyParallel かつ前提データを uniqueName() で一意にしているため並列実行できる。
-  // ただし next dev の初回コンパイルが CPU を占有するので、runner のコア数（4）
-  // いっぱいには広げない。4 コア機での実測: 1 workers=3.2 分 / 2 workers=2.4 分 /
-  // 4 workers=3.1 分（1 failed + 7 flaky。コンパイル待ちでタイムアウトし、
-  // リトライで結局遅くなる）
+  // ただし next dev の初回コンパイルが CPU を占有するため、コア数を超えて広げると
+  // コンパイル待ちのタイムアウトとリトライで却って遅くなる。
+  // CI runner は Linux 2 コア（private リポジトリの標準 runner）。
+  // 実測（E2E 80 件・taskset で 2 コアに固定）: 1 workers=4.6 分 / 2 workers=3.9 分。
+  // 参考: 4 コア機では 1=3.2 分 / 2=2.4 分 / 4=3.1 分（4 は 1 failed + 7 flaky）
   workers: process.env['CI'] ? 2 : undefined,
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
