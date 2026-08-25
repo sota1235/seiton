@@ -5,12 +5,29 @@
  * credentials DB は AES 暗号化されており SQL の直接 INSERT ができないため、
  * migration イメージに同梱してサーバー環境の暗号鍵で storeCredential を実行する。
  *
- * 実行方法（staging）: migration ジョブのコンテナ引数と環境変数を上書きして実行する
+ * 実行方法（staging）: migration ジョブの定義を一時的に書き換えて実行し、元に戻す。
+ * `gcloud run jobs execute` の実行時オーバーライド（--args / --update-env-vars）は
+ * allowlist 制のため、有効化されていないプロジェクトでは gcloud がクラッシュする。
+ * 常時使える `gcloud run jobs update` で定義を差し替える方式にしている。
  *
- *   gcloud run jobs execute seiton-migration-staging \
- *     --region asia-northeast1 --wait \
- *     --args="--import,tsx/esm,src/register-gcp-impersonation.ts" \
+ *   REGION=asia-northeast1
+ *   JOB=seiton-migration-staging
+ *
+ *   # 1. 実行するスクリプトと入力を設定する
+ *   #    Dockerfile は ENTRYPOINT を持たず CMD だけなので、args には node から指定する
+ *   gcloud run jobs update "$JOB" --region="$REGION" \
+ *     --args="node,--import,tsx/esm,src/register-gcp-impersonation.ts" \
  *     --update-env-vars="TENANT_SA_EMAIL=tenant-test@seiton-agents-staging.iam.gserviceaccount.com,SCAN_GCP_PROJECT_ID=seiton-staging"
+ *
+ *   # 2. 実行する
+ *   gcloud run jobs execute "$JOB" --region="$REGION" --wait
+ *
+ *   # 3. 定義を戻す（--args="" でイメージの CMD に戻る）。デプロイのマイグレーションが
+ *   #    このジョブを使うため、この手順は必ず実行すること
+ *   gcloud run jobs update "$JOB" --region="$REGION" \
+ *     --args="" --remove-env-vars="TENANT_SA_EMAIL,SCAN_GCP_PROJECT_ID"
+ *
+ * 同じ表示名の Google Cloud インテグレーションが既にあれば更新する（再実行しても増えない）。
  *
  * 環境変数:
  * - TENANT_SA_EMAIL           impersonate するテナント SA のメールアドレス（必須）
@@ -20,7 +37,7 @@
  * - INTEGRATION_DISPLAY_NAME  表示名（省略時: "Google Cloud (keyless)"）
  */
 import { createId } from '@paralleldrive/cuid2'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db, integrations, organizations } from '@seiton/db'
 import {
   extractPublicIntegrationConfig,
@@ -73,27 +90,50 @@ async function main() {
 
   // web の POST /api/integrations と同じ構成で登録する
   // （セルフインベントリ同期は K3 で impersonation 対応するまで行わない）
-  const [created] = await db
-    .insert(integrations)
-    .values({
-      id: createId(),
-      organizationId,
-      type: 'gcp',
-      displayName,
-      config: extractPublicIntegrationConfig(payload),
-      status: 'active',
-    })
-    .returning()
-  if (!created) throw new Error('integrations の INSERT に失敗しました')
+  const config = extractPublicIntegrationConfig(payload)
+
+  // 手順の再実行でインテグレーションが増えないよう、同じ表示名があれば更新する
+  const existing = await db.query.integrations.findFirst({
+    columns: { id: true },
+    where: and(
+      eq(integrations.organizationId, organizationId),
+      eq(integrations.type, 'gcp'),
+      eq(integrations.displayName, displayName),
+    ),
+  })
+
+  let integrationId: string
+  if (existing) {
+    await db
+      .update(integrations)
+      .set({ config, status: 'active', updatedAt: new Date() })
+      .where(eq(integrations.id, existing.id))
+    integrationId = existing.id
+  } else {
+    const [created] = await db
+      .insert(integrations)
+      .values({
+        id: createId(),
+        organizationId,
+        type: 'gcp',
+        displayName,
+        config,
+        status: 'active',
+      })
+      .returning()
+    if (!created) throw new Error('integrations の INSERT に失敗しました')
+    integrationId = created.id
+  }
 
   await storeCredential({
-    integrationId: created.id,
+    integrationId,
     organizationId,
     integrationType: 'gcp',
     payload,
   })
 
-  console.log(`[register-gcp-impersonation] 登録しました: integration=${created.id} (${displayName})`)
+  const action = existing ? '更新しました' : '登録しました'
+  console.log(`[register-gcp-impersonation] ${action}: integration=${integrationId} (${displayName})`)
   console.log(`  tenant SA : ${serviceAccountEmail}`)
   console.log(`  scan 対象 : ${scanOrganizationId ? `organization ${scanOrganizationId}` : `project ${scanProjectId}`}`)
   console.log('  次の手順 : Integrations 画面からスキャンを実行して結果を確認してください')
