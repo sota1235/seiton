@@ -20,6 +20,10 @@ export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
   // フォームから直接 config に保存する（credential 由来ではない）
   'roleArn',
   'region',
+  // 1Password の同期タグ・アカウント URL はフォームから直接 config に保存する非秘密の設定
+  //（credential 由来ではない。spec-integration-1password.md §5.2）
+  'onepasswordSyncTag',
+  'onepasswordAccountUrl',
 ] as const
 
 export type PublicIntegrationConfigKey = (typeof PUBLIC_INTEGRATION_CONFIG_KEYS)[number]
@@ -86,5 +90,9 @@ export function extractPublicIntegrationConfig(
       return pickPublicKeys({
         cloudflareAccountId: credential.accountId,
       })
+    case 'onepassword':
+      // Service Account トークンから抽出できる非秘密情報はない。
+      // 同期タグ・アカウント URL はフォームの config 入力から保存される
+      return pickPublicKeys({})
   }
 }

@@ -3,6 +3,7 @@ import {
   extractCloudflareInfoFromConfig,
   extractGCPInfoFromConfig,
   extractGitHubInfoFromConfig,
+  extractOnePasswordInfoFromConfig,
 } from './integration-info'
 
 describe('extractCloudflareInfoFromConfig', () => {
@@ -54,5 +55,29 @@ describe('extractGCPInfoFromConfig', () => {
 
   it('表示に使う値がひとつも無い場合は null を返す', () => {
     expect(extractGCPInfoFromConfig({ clientId: 'only-client-id' })).toBeNull()
+  })
+})
+
+describe('extractOnePasswordInfoFromConfig', () => {
+  it('同期タグとアカウント URL を抽出する', () => {
+    expect(
+      extractOnePasswordInfoFromConfig({
+        onepasswordSyncTag: 'seiton',
+        onepasswordAccountUrl: 'https://my.1password.com',
+      }),
+    ).toEqual({ syncTag: 'seiton', accountUrl: 'https://my.1password.com' })
+  })
+
+  it('片方だけでも抽出し、空文字・非文字列は落とす', () => {
+    expect(
+      extractOnePasswordInfoFromConfig({ onepasswordSyncTag: 'seiton', onepasswordAccountUrl: '' }),
+    ).toEqual({ syncTag: 'seiton', accountUrl: null })
+    expect(
+      extractOnePasswordInfoFromConfig({ onepasswordSyncTag: 123, onepasswordAccountUrl: 'https://my.1password.com' }),
+    ).toEqual({ syncTag: null, accountUrl: 'https://my.1password.com' })
+  })
+
+  it('表示に使う値がひとつも無い場合は null を返す', () => {
+    expect(extractOnePasswordInfoFromConfig({})).toBeNull()
   })
 })

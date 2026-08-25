@@ -78,7 +78,9 @@ function makeTxMock(locationIds: string[] = [], credentialIds: string[] = []) {
         where: vi.fn()
           .mockResolvedValueOnce(locationIds.map((id) => ({ id })))         // identity_locations select
           .mockResolvedValueOnce(credentialIds.map((id) => ({ credentialId: id }))) // nhi_links select
-          // 削除対象の絞り込み（他インテグレーションの管理 Credential / 他 Location へのリンク）
+          // 削除対象の絞り込み（スキャナ作成の Credential / 他インテグレーションの
+          // 管理 Credential / 他 Location へのリンク）
+          .mockResolvedValueOnce(credentialIds.map((id) => ({ id })))       // scanner 作成分
           .mockResolvedValueOnce([])
           .mockResolvedValueOnce([]),
       }),
@@ -133,6 +135,7 @@ describe('DELETE /api/integrations/[id]', () => {
           where: vi.fn()
             .mockResolvedValueOnce([{ id: 'loc-1' }])                 // identity_locations
             .mockResolvedValueOnce([{ credentialId: 'cred-managed' }]) // nhi_links
+            .mockResolvedValueOnce([{ id: 'cred-managed' }])          // scanner 作成分
             .mockResolvedValueOnce([{ id: 'cred-managed' }])          // 他所有の管理 credential
             .mockResolvedValueOnce([]),                                // 他 Location へのリンク
         }),
@@ -147,6 +150,33 @@ describe('DELETE /api/integrations/[id]', () => {
     )
     expect(res.status).toBe(204)
     // 管理 credential が除外されるため credential 系の削除は走らない:
+    // location_admins, nhi_links(location 側), identity_locations, scan_logs, integrations = 5
+    expect(tx.delete).toHaveBeenCalledTimes(5)
+  })
+
+  it('deleteAssociatedData=true でも手動登録の credential は削除しない（スキャナ作成分のみ削除）', async () => {
+    const returning = vi.fn().mockResolvedValue([{ id: 'int-1' }])
+    const tx = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn()
+            .mockResolvedValueOnce([{ id: 'loc-1' }])                 // identity_locations
+            .mockResolvedValueOnce([{ credentialId: 'cred-manual' }]) // nhi_links
+            .mockResolvedValueOnce([])                                 // scanner 作成分（該当なし = 手動登録）
+            .mockResolvedValueOnce([])                                 // 他所有の管理 credential
+            .mockResolvedValueOnce([]),                                // 他 Location へのリンク
+        }),
+      }),
+      delete: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+    }
+    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
+
+    const res = await DELETE(
+      makeRequest('http://localhost/api/integrations/int-1?deleteAssociatedData=true'),
+      mockCtx,
+    )
+    expect(res.status).toBe(204)
+    // 手動登録の credential が除外されるため credential 系の削除は走らない:
     // location_admins, nhi_links(location 側), identity_locations, scan_logs, integrations = 5
     expect(tx.delete).toHaveBeenCalledTimes(5)
   })

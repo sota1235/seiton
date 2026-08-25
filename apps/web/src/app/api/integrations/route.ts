@@ -12,6 +12,7 @@ import {
   credentialSchema,
   integrationConfigSchema,
   integrationDisplayNameSchema,
+  normalizeOnePasswordIntegrationConfig,
 } from '@/lib/integration-schemas'
 import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
 
@@ -58,6 +59,16 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
       )
     }
     config = { ...config, ...awsParsed.data }
+  }
+
+  // 1Password は同期タグ（既定: seiton）とアカウント URL（任意）を非秘密の config として
+  // 受け取り、正規化して保存する（spec-integration-1password.md §5.2）
+  if (type === 'onepassword') {
+    const opParsed = normalizeOnePasswordIntegrationConfig(config)
+    if (!opParsed.ok) {
+      return NextResponse.json({ error: opParsed.error }, { status: 400 })
+    }
+    config = { ...config, ...opParsed.config }
   }
 
   // 別種の credential を保存すると、読み出し側が type 不一致で null を返し
@@ -122,6 +133,7 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
         integrationType: type,
         integrationDisplayName: created.displayName,
         credential,
+        integrationConfig: mergedConfig,
         userId: authCtx.userId,
       })
     } catch (err) {

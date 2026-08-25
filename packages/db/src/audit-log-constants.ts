@@ -69,6 +69,12 @@ export const AUDIT_ACTIONS = {
   INTEGRATION_MANAGED_INVENTORY_CREATE: 'integration.managed_inventory_create',
   INTEGRATION_MANAGED_INVENTORY_UPDATE: 'integration.managed_inventory_update',
   INTEGRATION_MANAGED_INVENTORY_RELEASE: 'integration.managed_inventory_release',
+  // 1Password の同期対象（候補の承認 / 却下・同期解除 / 再検討 / 行削除）。
+  // 台帳への確定は必ずこの監査可能な操作を通る（spec-integration-1password.md §9）
+  ONEPASSWORD_SYNC_TARGET_APPROVE: 'integration.onepassword.sync_target.approve',
+  ONEPASSWORD_SYNC_TARGET_DISMISS: 'integration.onepassword.sync_target.dismiss',
+  ONEPASSWORD_SYNC_TARGET_RESTORE: 'integration.onepassword.sync_target.restore',
+  ONEPASSWORD_SYNC_TARGET_DELETE: 'integration.onepassword.sync_target.delete',
 } as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]

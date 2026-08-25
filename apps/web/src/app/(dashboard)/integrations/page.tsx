@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
-import { and, eq, inArray, isNotNull } from 'drizzle-orm'
-import { db, integrations, identityCredentials, getLatestScanLogs } from '@seiton/db'
+import { and, count, eq, inArray, isNotNull } from 'drizzle-orm'
+import { db, integrations, identityCredentials, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
@@ -13,10 +13,12 @@ import {
   type CloudflareIntegrationInfo,
   type GCPIntegrationInfo,
   type GitHubIntegrationInfo,
+  type OnePasswordIntegrationInfo,
   extractAWSInfoFromConfig,
   extractCloudflareInfoFromConfig,
   extractGCPInfoFromConfig,
   extractGitHubInfoFromConfig,
+  extractOnePasswordInfoFromConfig,
 } from './integration-info'
 
 export default async function IntegrationsPage() {
@@ -48,6 +50,28 @@ export default async function IntegrationsPage() {
     managedCredentials.map((c) => [c.managedIntegrationId, c.id]),
   )
 
+  // 1Password の未承認候補（pending）の件数。カードの「同期対象を管理」バッジに表示する
+  const onePasswordIntegrationIds = items
+    .filter((i) => i.type === 'onepassword')
+    .map((i) => i.id)
+  const pendingCounts = onePasswordIntegrationIds.length > 0
+    ? await db
+        .select({
+          integrationId: onepasswordSyncTargets.integrationId,
+          pendingCount: count(),
+        })
+        .from(onepasswordSyncTargets)
+        .where(and(
+          eq(onepasswordSyncTargets.organizationId, organizationId),
+          eq(onepasswordSyncTargets.status, 'pending'),
+          inArray(onepasswordSyncTargets.integrationId, onePasswordIntegrationIds),
+        ))
+        .groupBy(onepasswordSyncTargets.integrationId)
+    : []
+  const pendingCountByIntegration = new Map(
+    pendingCounts.map((row) => [row.integrationId, row.pendingCount]),
+  )
+
   // カードに最新スキャンのステータスを表示するため、全インテグレーション分を 1 クエリで取得する
   const latestScanLogByIntegration = await getLatestScanLogs(
     organizationId,
@@ -64,6 +88,7 @@ export default async function IntegrationsPage() {
       let gitHubInfo: GitHubIntegrationInfo | null = null
       let cloudflareInfo: CloudflareIntegrationInfo | null = null
       let awsInfo: AWSIntegrationInfo | null = null
+      let onePasswordInfo: OnePasswordIntegrationInfo | null = null
       if (item.type === 'gcp') {
         gcpInfo = extractGCPInfoFromConfig(config)
       } else if (item.type === 'github') {
@@ -72,6 +97,8 @@ export default async function IntegrationsPage() {
         cloudflareInfo = extractCloudflareInfoFromConfig(config)
       } else if (item.type === 'aws') {
         awsInfo = extractAWSInfoFromConfig(config)
+      } else if (item.type === 'onepassword') {
+        onePasswordInfo = extractOnePasswordInfoFromConfig(config)
       }
 
       const latestLog = latestScanLogByIntegration.get(item.id)
@@ -79,7 +106,7 @@ export default async function IntegrationsPage() {
         ? { status: latestLog.status, startedAt: latestLog.startedAt.toISOString() }
         : null
 
-      return { item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, latestScanLog }
+      return { item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, onePasswordInfo, latestScanLog }
     }),
   )
 
@@ -98,7 +125,7 @@ export default async function IntegrationsPage() {
         {items.length === 0 && (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
         )}
-        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, latestScanLog }) => (
+        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, onePasswordInfo, latestScanLog }) => (
           <IntegrationCard
             key={item.id}
             integration={item}
@@ -106,6 +133,8 @@ export default async function IntegrationsPage() {
             gitHubInfo={item.type === 'github' ? gitHubInfo : null}
             cloudflareInfo={item.type === 'cloudflare' ? cloudflareInfo : null}
             awsInfo={item.type === 'aws' ? awsInfo : null}
+            onePasswordInfo={item.type === 'onepassword' ? onePasswordInfo : null}
+            onePasswordPendingCount={pendingCountByIntegration.get(item.id) ?? 0}
             hasCredential={hasDbCredential}
             managedCredentialId={managedCredentialByIntegration.get(item.id) ?? null}
             latestScanLog={latestScanLog}

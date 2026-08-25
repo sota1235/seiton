@@ -42,7 +42,13 @@ export type CloudflareCredentialPayload = {
   accountId: string
 }
 
+export type OnePasswordCredentialPayload = {
+  type: 'onepassword'
+  serviceAccountToken: string
+}
+
 export type CredentialPayload =
   | GCPCredentialPayload
   | GitHubCredentialPayload
   | CloudflareCredentialPayload
+  | OnePasswordCredentialPayload

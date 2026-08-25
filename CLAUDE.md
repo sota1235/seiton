@@ -151,6 +151,8 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `integrations/components/credential-forms.tsx`（GCP フォーム） | `integrations/google-cloud.md` |
 | `integrations/components/credential-forms.tsx`（Cloudflare フォーム） | `integrations/cloudflare.md` |
 | `integrations/components/credential-forms.tsx`（AWS フォーム） | `integrations/aws.md` |
+| `integrations/components/credential-forms.tsx`（1Password フォーム） | `integrations/1password.md` |
+| `integrations/components/onepassword-sync-targets-dialog.tsx`（同期対象の管理） | `integrations/1password.md` |
 | `integrations/components/integration-card.tsx`（切断ダイアログ） | `integrations/disconnect.md` |
 | `integrations/components/aws-config-dialog.tsx`（接続設定の編集） | `integrations/aws.md` |
 | `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
@@ -158,6 +160,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `jobs/scanner/src/gcp*.ts`（スキャン対象・呼び出す API） | `integrations/google-cloud.md` |
 | `jobs/scanner/src/cloudflare*.ts`（スキャン対象・呼び出す API） | `integrations/cloudflare.md` |
 | `jobs/scanner/src/aws*.ts`（スキャン対象・必要な IAM 権限） | `integrations/aws.md` |
+| `jobs/scanner/src/onepassword*.ts`（スキャン対象・同期候補の検出挙動） | `integrations/1password.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
 | `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
@@ -244,6 +247,16 @@ pnpm test:e2e
 pnpm lint:docs
 ```
 
+**`.github/workflows/` を変更した場合**は、`Lint Workflows` ワークフローが actionlint（構文・式・shell）・ghalint（権限やタイムアウト等の運用ポリシー）・zizmor（セキュリティ監査）で検査する。手元で確認するには：
+
+```bash
+go install github.com/rhysd/actionlint/cmd/actionlint@latest && actionlint
+go install github.com/suzuki-shunsuke/ghalint/cmd/ghalint@latest && ghalint run
+pipx run zizmor --persona=regular .github/workflows/
+```
+
+アクションは**フルコミット SHA で固定**し、`# vX.Y.Z` のコメントを添えること（ghalint / zizmor が強制する）。ジョブには `permissions` と `timeout-minutes` を必ず指定する。
+
 CI で初めて気づくのではなく、ローカルで事前に解決することで手戻りを最小化する。
 
 ## テスト方針
@@ -322,6 +335,7 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-location-service-type.md` | Location のサービス / タイプ仕様・Manual インテグレーション廃止 |
 | `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
 | `docs/spec-integration-credential-self-management.md` | インテグレーション認証情報のセルフインベントリ（自動管理）仕様 |
+| `docs/spec-integration-1password.md` | 1Password インテグレーション（選択的アイテム同期）仕様 |
 | `docs/spec-gcp-keyless.md` | Google Cloud 連携のキーレス化検討（方式比較・推奨案） |
 | `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | `docs/spec-scan-logs.md` | スキャン実行ログの閲覧機能仕様（scan_logs / scan_log_entries・履歴 UI） |

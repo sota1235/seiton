@@ -9,7 +9,7 @@ import { usePermission } from '@/components/auth/permission-provider'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
 import { cloudflareDashboardUrl } from '@seiton/shared'
-import type { AWSIntegrationInfo, CloudflareIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo } from '../integration-info'
+import type { AWSIntegrationInfo, CloudflareIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo, OnePasswordIntegrationInfo } from '../integration-info'
 import {
   SCAN_LOG_STATUS_LABELS,
   resolveScanLogDisplayStatus,
@@ -17,6 +17,7 @@ import {
 import { formatDateTime } from '@/lib/utils'
 import { AWSConfigDialog } from './aws-config-dialog'
 import { CredentialDialog } from './credential-dialog'
+import { OnePasswordSyncTargetsDialog } from './onepassword-sync-targets-dialog'
 import { RenameIntegrationDialog } from './rename-integration-dialog'
 
 type Integration = InferSelectModel<typeof integrations>
@@ -33,6 +34,8 @@ export function IntegrationCard({
   gitHubInfo,
   cloudflareInfo,
   awsInfo,
+  onePasswordInfo,
+  onePasswordPendingCount,
   hasCredential,
   managedCredentialId,
   latestScanLog,
@@ -42,6 +45,9 @@ export function IntegrationCard({
   gitHubInfo?: GitHubIntegrationInfo | null
   cloudflareInfo?: CloudflareIntegrationInfo | null
   awsInfo?: AWSIntegrationInfo | null
+  onePasswordInfo?: OnePasswordIntegrationInfo | null
+  /** 1Password のみ: 未承認の同期候補（pending）の件数。カードのバッジに表示する */
+  onePasswordPendingCount?: number
   hasCredential?: boolean
   /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
   managedCredentialId?: string | null
@@ -55,6 +61,7 @@ export function IntegrationCard({
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
   const [showRenameDialog, setShowRenameDialog] = useState(false)
   const [showAWSConfigDialog, setShowAWSConfigDialog] = useState(false)
+  const [showSyncTargetsDialog, setShowSyncTargetsDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
 
   const canScan = can('integration', 'trigger_scan')
@@ -181,6 +188,19 @@ export function IntegrationCard({
               接続設定を編集
             </button>
           )}
+          {canUpdate && integration.type === 'onepassword' && (
+            <button
+              onClick={() => setShowSyncTargetsDialog(true)}
+              className="relative px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            >
+              同期対象を管理
+              {(onePasswordPendingCount ?? 0) > 0 && (
+                <span className="ml-1.5 px-1.5 py-0.5 text-xs rounded-full bg-blue-100 text-blue-700">
+                  {onePasswordPendingCount}
+                </span>
+              )}
+            </button>
+          )}
           {canUpdate && usesStoredCredential && (
             <button
               onClick={() => setShowCredentialDialog(true)}
@@ -293,6 +313,26 @@ export function IntegrationCard({
           </span>
         </div>
       )}
+      {integration.type === 'onepassword' && onePasswordInfo && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+          {onePasswordInfo.syncTag && (
+            <span>同期タグ: <span className="font-mono">{onePasswordInfo.syncTag}</span></span>
+          )}
+          {onePasswordInfo.accountUrl && (
+            <span className="min-w-0 break-all">
+              アカウント URL:{' '}
+              <a
+                href={onePasswordInfo.accountUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-blue-600 hover:underline"
+              >
+                {onePasswordInfo.accountUrl}
+              </a>
+            </span>
+          )}
+        </div>
+      )}
       {integration.type === 'aws' && awsInfo && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
           {awsInfo.roleArn && (
@@ -323,6 +363,17 @@ export function IntegrationCard({
         currentRegion={awsInfo?.region ?? null}
         onSaved={() => router.refresh()}
       />
+
+      {integration.type === 'onepassword' && (
+        <OnePasswordSyncTargetsDialog
+          open={showSyncTargetsDialog}
+          onClose={() => setShowSyncTargetsDialog(false)}
+          integrationId={integration.id}
+          currentSyncTag={onePasswordInfo?.syncTag ?? null}
+          currentAccountUrl={onePasswordInfo?.accountUrl ?? null}
+          onSaved={() => router.refresh()}
+        />
+      )}
 
       <CredentialDialog
         open={showCredentialDialog}
