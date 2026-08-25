@@ -15,18 +15,20 @@
  *   JOB=seiton-migration-staging
  *
  *   # 1. 実行するスクリプトと入力を設定する
- *   #    Dockerfile は ENTRYPOINT を持たず CMD だけなので、args には node から指定する
+ *   #    Dockerfile は ENTRYPOINT を持たず CMD だけなので、args には node から指定する。
+ *   #    SEITON_ORGANIZATION_ID は組織が複数ある環境では必須（staging は 2 件ある）
  *   gcloud run jobs update "$JOB" --region="$REGION" --project="$PROJECT" \
  *     --args="node,--import,tsx/esm,src/register-gcp-impersonation.ts" \
- *     --update-env-vars="TENANT_SA_EMAIL=tenant-test@seiton-agents-staging.iam.gserviceaccount.com,SCAN_GCP_PROJECT_ID=seiton-staging"
+ *     --update-env-vars="TENANT_SA_EMAIL=tenant-test@seiton-agents-staging.iam.gserviceaccount.com,SCAN_GCP_PROJECT_ID=seiton-staging,SEITON_ORGANIZATION_ID=<登録先の組織 ID>"
  *
  *   # 2. 実行する
  *   gcloud run jobs execute "$JOB" --region="$REGION" --project="$PROJECT" --wait
  *
  *   # 3. 定義を戻す（--args="" でイメージの CMD に戻る）。デプロイのマイグレーションが
- *   #    このジョブを使うため、この手順は必ず実行すること
+ *   #    このジョブを使うため、この手順は必ず実行すること。設定した環境変数はすべて消す
  *   gcloud run jobs update "$JOB" --region="$REGION" --project="$PROJECT" \
- *     --args="" --remove-env-vars="TENANT_SA_EMAIL,SCAN_GCP_PROJECT_ID"
+ *     --args="" \
+ *     --remove-env-vars="TENANT_SA_EMAIL,SCAN_GCP_PROJECT_ID,SEITON_ORGANIZATION_ID"
  *
  * 同じ表示名の Google Cloud インテグレーションが既にあれば更新する（再実行しても増えない）。
  *
