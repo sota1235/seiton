@@ -11,20 +11,21 @@
  * 常時使える `gcloud run jobs update` で定義を差し替える方式にしている。
  *
  *   REGION=asia-northeast1
+ *   PROJECT=seiton-staging
  *   JOB=seiton-migration-staging
  *
  *   # 1. 実行するスクリプトと入力を設定する
  *   #    Dockerfile は ENTRYPOINT を持たず CMD だけなので、args には node から指定する
- *   gcloud run jobs update "$JOB" --region="$REGION" \
+ *   gcloud run jobs update "$JOB" --region="$REGION" --project="$PROJECT" \
  *     --args="node,--import,tsx/esm,src/register-gcp-impersonation.ts" \
  *     --update-env-vars="TENANT_SA_EMAIL=tenant-test@seiton-agents-staging.iam.gserviceaccount.com,SCAN_GCP_PROJECT_ID=seiton-staging"
  *
  *   # 2. 実行する
- *   gcloud run jobs execute "$JOB" --region="$REGION" --wait
+ *   gcloud run jobs execute "$JOB" --region="$REGION" --project="$PROJECT" --wait
  *
  *   # 3. 定義を戻す（--args="" でイメージの CMD に戻る）。デプロイのマイグレーションが
  *   #    このジョブを使うため、この手順は必ず実行すること
- *   gcloud run jobs update "$JOB" --region="$REGION" \
+ *   gcloud run jobs update "$JOB" --region="$REGION" --project="$PROJECT" \
  *     --args="" --remove-env-vars="TENANT_SA_EMAIL,SCAN_GCP_PROJECT_ID"
  *
  * 同じ表示名の Google Cloud インテグレーションが既にあれば更新する（再実行しても増えない）。
