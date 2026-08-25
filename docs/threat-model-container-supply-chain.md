@@ -12,7 +12,7 @@ seiton の Docker イメージが「作られてからレジストリに置か�
 ## 1. 現在のデータフローとトラスト境界
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph DEV["開発者 / GitHub"]
     A["開発者のブランチ<br/>（レビュー任意）"]
     B["workflow_dispatch<br/>branch 入力は任意"]
