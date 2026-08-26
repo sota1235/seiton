@@ -59,3 +59,16 @@ export async function softDeleteMissingLocations(
     .returning()
   return deleted.length
 }
+
+/**
+ * Credential の最終使用日時を書き換えるべきか（全スキャナ共通）。
+ *
+ * 取得に失敗した場合（fetched が null）に既存の値を消さないこと、および
+ * 一時的に古い値を読んでも巻き戻さないことを保証する。実際の最終使用日時は
+ * 前に進むだけなので、前進する場合のみ更新する。
+ */
+export function shouldUpdateLastUsedAt(stored: Date | null, fetched: Date | null): boolean {
+  if (!fetched) return false
+  if (!stored) return true
+  return fetched.getTime() > stored.getTime()
+}

@@ -23,6 +23,7 @@ import {
 import type { ScanSummaryItem } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
+import { shouldUpdateLastUsedAt } from './scan-helpers'
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanLogCollector } from './scan-log-collector'
 
@@ -135,19 +136,6 @@ export async function discoverAWSResources(
   }
 }
 
-/**
- * 最終使用日時を書き換えるべきか。
- *
- * 取得に失敗した場合（fetched が null）に既存の値を消さないこと、および
- * 一時的に古い値を読んでも巻き戻さないことを保証する。実際の最終使用日時は
- * 前に進むだけなので、前進する場合のみ更新する。
- */
-export function shouldUpdateLastUsedAt(stored: Date | null, fetched: Date | null): boolean {
-  if (!fetched) return false
-  if (!stored) return true
-  return fetched.getTime() > stored.getTime()
-}
-
 function extractSetterEmail(tags: Record<string, string>): string | null {
   return tags['created_by'] ?? tags['owner'] ?? tags['creator'] ?? null
 }
@@ -208,6 +196,16 @@ export async function scanAWSIntegration(
     collector.warn(
       `IAM ユーザー ${accessKeyFailures} 件のアクセスキー取得に失敗したため、該当ユーザーのキーは今回のスキャン結果から欠落しています`,
       { failedUserCount: accessKeyFailures },
+    )
+  }
+
+  // 最終使用日時の取得だけ失敗したキーは検出自体を継続するが、null が「未使用」と
+  // 区別できなくなるため警告として記録する（スキャンは partial になる）
+  const lastUsedLookupFailures = accessKeys.filter((key) => key.lastUsedLookupFailed).length
+  if (lastUsedLookupFailures > 0) {
+    collector.warn(
+      `アクセスキー ${lastUsedLookupFailures} 件の最終使用日時の取得に失敗しました（該当キーの最終使用は反映されません）`,
+      { lastUsedLookupFailures },
     )
   }
 
@@ -279,7 +277,8 @@ export async function scanAWSIntegration(
     // IAM Access Key 処理: Credential のみ作成（location は作成しない。キーの実態がどこに
     // 保存されているかはスキャナーでは特定できないため）
     // NOTE: Access Key の Credential は soft-delete の対象外。AWS 側でキーが削除されたことを
-    // 検知しても Credential の削除判断はユーザーが行うべきため、スキャナーでは作成のみ行う
+    // 検知しても Credential の削除判断はユーザーが行うべきため、スキャナーが行うのは
+    // 作成と最終使用日時の反映のみ（用途・機密レベル等のユーザー編集項目には触れない）
     const awsAccessKeyResolved = await resolveServiceKeyType(organizationId, 'AWS', 'IAM Access Key')
 
     if (awsAccessKeyResolved) {
@@ -366,6 +365,7 @@ export async function scanAWSIntegration(
         resource: 'aws_access_keys',
         found: accessKeys.length,
         credentialsCreated: result.credentialsCreated,
+        credentialsUpdated: result.credentialsUpdated,
       },
     ]
 

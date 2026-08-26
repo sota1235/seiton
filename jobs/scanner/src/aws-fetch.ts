@@ -56,6 +56,12 @@ export type DiscoveredIAMAccessKey = {
    * AWS は 2015-04-22 より前の利用を記録していないため、それ以前の利用も null になる
    */
   lastUsedAt: Date | null
+  /**
+   * GetAccessKeyLastUsed の呼び出し自体に失敗した。
+   * null の lastUsedAt が「未使用」ではなく「不明」であることを呼び出し元へ伝え、
+   * スキャンログの警告（= partial 判定）につなげる
+   */
+  lastUsedLookupFailed: boolean
   rawMetadata: Record<string, unknown>
 }
 
@@ -131,16 +137,20 @@ export async function fetchIAMUsers(client: IAMClient): Promise<AWSFetchResult<D
  * 突き合わせが必要になる。棚卸しで失効判断に使う値を別の鍵へ誤って紐付ける危険が
  * あるため、鍵ごとに明示的に問い合わせる方式を採る。
  *
- * 失敗しても鍵自体の情報は有効なので、null を返して呼び出し元の処理を続行させる。
+ * 失敗しても鍵自体の情報は有効なので、失敗フラグ付きの null を返して呼び出し元の
+ * 処理を続行させる（欠落は aws.ts がスキャンログの警告として記録する）。
  */
-async function fetchAccessKeyLastUsed(client: IAMClient, accessKeyId: string): Promise<Date | null> {
+async function fetchAccessKeyLastUsed(
+  client: IAMClient,
+  accessKeyId: string,
+): Promise<{ lastUsedAt: Date | null; failed: boolean }> {
   try {
     const response = await client.send(new GetAccessKeyLastUsedCommand({ AccessKeyId: accessKeyId }))
     // 一度も使われていない場合 LastUsedDate は返らない
-    return response.AccessKeyLastUsed?.LastUsedDate ?? null
+    return { lastUsedAt: response.AccessKeyLastUsed?.LastUsedDate ?? null, failed: false }
   } catch (err) {
     logScannerError(`fetching last used date for access key ${accessKeyId}`, err)
-    return null
+    return { lastUsedAt: null, failed: true }
   }
 }
 
@@ -149,35 +159,26 @@ export async function fetchIAMAccessKeys(
   userName: string,
 ): Promise<AWSFetchResult<DiscoveredIAMAccessKey>> {
   try {
-    const keys: Array<{ accessKeyId: string; status: string | null; createDate: string | null }> = []
+    const results: DiscoveredIAMAccessKey[] = []
 
     for await (const page of paginateListAccessKeys({ client }, { UserName: userName, MaxItems: 100 })) {
       for (const key of page.AccessKeyMetadata ?? []) {
         if (!key.AccessKeyId) continue
-        keys.push({
+        // IAM ユーザーあたり最大 2 件のため、ここは並列化せず素直に順次取得する
+        const lastUsed = await fetchAccessKeyLastUsed(client, key.AccessKeyId)
+        results.push({
           accessKeyId: key.AccessKeyId,
-          status: key.Status ?? null,
-          createDate: key.CreateDate ? key.CreateDate.toISOString() : null,
+          userName,
+          lastUsedAt: lastUsed.lastUsedAt,
+          lastUsedLookupFailed: lastUsed.failed,
+          rawMetadata: {
+            accessKeyId: key.AccessKeyId,
+            userName,
+            status: key.Status ?? null,
+            createDate: key.CreateDate ? key.CreateDate.toISOString() : null,
+          },
         })
       }
-    }
-
-    // IAM ユーザーあたり最大 2 件のため、ここは並列化せず素直に順次取得する
-    const results: DiscoveredIAMAccessKey[] = []
-    for (const key of keys) {
-      const lastUsedAt = await fetchAccessKeyLastUsed(client, key.accessKeyId)
-      results.push({
-        accessKeyId: key.accessKeyId,
-        userName,
-        lastUsedAt,
-        rawMetadata: {
-          accessKeyId: key.accessKeyId,
-          userName,
-          status: key.status,
-          createDate: key.createDate,
-          lastUsedDate: lastUsedAt ? lastUsedAt.toISOString() : null,
-        },
-      })
     }
 
     return { items: results, failed: false, errorMessage: null }

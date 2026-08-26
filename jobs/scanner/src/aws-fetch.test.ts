@@ -216,7 +216,7 @@ describe('fetchIAMAccessKeys', () => {
     const result = await fetchIAMAccessKeys(client, 'alice')
 
     expect(result.items[0]?.lastUsedAt).toEqual(lastUsed)
-    expect(result.items[0]?.rawMetadata).toMatchObject({ lastUsedDate: '2026-08-01T12:00:00.000Z' })
+    expect(result.items[0]?.lastUsedLookupFailed).toBe(false)
   })
 
   it('一度も使われていないキーは lastUsedAt が null になる', async () => {
@@ -244,6 +244,8 @@ describe('fetchIAMAccessKeys', () => {
     expect(result.failed).toBe(false)
     expect(result.items).toHaveLength(1)
     expect(result.items[0]?.lastUsedAt).toBeNull()
+    // null が「未使用」ではなく「取得失敗」であることを呼び出し元へ伝える
+    expect(result.items[0]?.lastUsedLookupFailed).toBe(true)
   })
 
   it('API エラー時は failed: true を返す', async () => {
