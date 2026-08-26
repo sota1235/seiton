@@ -9,15 +9,15 @@ dist/
 out/
 build/
 
+# TypeScript（Next.js が自動生成する型定義）
+next-env.d.ts
+
 # Environment variables
 .env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
-
-# Drizzle
-drizzle/meta/
 
 # OS
 .DS_Store
