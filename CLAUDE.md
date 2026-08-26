@@ -209,6 +209,8 @@ pnpm lint:docs:fix    # 自動修正できるものを修正
 
 ## DB 処理の指針
 
+- **マイグレーションは手書きで追加する** — drizzle のスナップショットは 0006 で凍結されており、`pnpm db:generate` は既存テーブルを新規作成と誤認するため使えない。`packages/db/drizzle/` に SQL を書き、`meta/_journal.json` に entry を手で追記する
+  - **journal の `when` は「直前 + 1 日」で決めない**こと。並行ブランチが同じ値を取ると、drizzle は適用済み最大値より大きい `when` だけを適用するため、片方のマイグレーションが無言でスキップされる（実際に 2 回発生した）。既存最大値より大きく、かつ他ブランチと被りにくい値（例: 作成時点の実タイムスタンプ）を使う
 - **複数テーブルへの書き込みはトランザクションで囲む** — 削除・更新が複数テーブルに跨る場合は `db.transaction()` を使用し、途中で失敗してもデータ不整合が発生しないようにすること
 - **サービス層（`packages/db/src/services/`）に DB 操作を集約** — Route Handler では直接 INSERT/UPDATE/DELETE を行わず、サービス関数を通じて実行する。監査ログの記録もサービス層で行う
 
@@ -336,6 +338,7 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
 | `docs/spec-integration-credential-self-management.md` | インテグレーション認証情報のセルフインベントリ（自動管理）仕様 |
 | `docs/spec-integration-1password.md` | 1Password インテグレーション（選択的アイテム同期）仕様 |
+| `docs/spec-gcp-keyless.md` | Google Cloud 連携のキーレス化検討（方式比較・推奨案） |
 | `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | `docs/spec-scan-logs.md` | スキャン実行ログの閲覧機能仕様（scan_logs / scan_log_entries・履歴 UI） |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |

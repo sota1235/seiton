@@ -178,6 +178,18 @@ test.describe('Inventory', () => {
     await expect(page.getByText(newPurpose).first()).toBeVisible()
   })
 
+  test('Credential 詳細に最終使用が表示される（記録が無い場合は利用記録なし）', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+
+    // 手動登録の Credential には使用記録が無いため、断定しない文言で表示される
+    // （スキャンで取得できた場合は同じ行に日付が入る）
+    await expect(page.getByText('最終使用', { exact: true })).toBeVisible()
+    await expect(page.getByText('利用記録なし')).toBeVisible()
+  })
+
   test('Credential に Location を手動追加し、紐付けを解除できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)

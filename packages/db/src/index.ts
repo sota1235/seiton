@@ -1,5 +1,9 @@
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
+import {
+  DATABASE_POOL_MAX_DEFAULT,
+  buildPostgresPoolOptions,
+} from '@seiton/shared/database-pool'
 import * as schema from './schema/index'
 
 const connectionString = process.env['DATABASE_URL']
@@ -11,7 +15,12 @@ if (!connectionString) {
 // unix socket パス（例: /cloudsql/project:region:instance）を正しく解釈できないため、
 // host オプションとして別途渡す必要がある
 const socketPath = process.env['INSTANCE_UNIX_SOCKET']
-const client = postgres(connectionString, socketPath ? { host: socketPath } : {})
+// プール上限とアイドル接続の返却を必ず設定する（@seiton/shared/database-pool 参照。
+// 未設定だと膨らんだプールが接続枠を占有し続け、migration ジョブが接続できなくなる）
+const client = postgres(connectionString, {
+  ...buildPostgresPoolOptions(process.env['DATABASE_POOL_MAX'], DATABASE_POOL_MAX_DEFAULT),
+  ...(socketPath ? { host: socketPath } : {}),
+})
 export const db = drizzle(client, { schema })
 export * from './schema/index'
 export { createAuditLog } from './audit-log-helper'
@@ -200,3 +209,14 @@ export type {
   CreateQueuedScanLogParams,
   ScanTarget,
 } from './services/scan-log-service'
+export {
+  findTenantServiceAccount,
+  recordTenantServiceAccount,
+  markTenantServiceAccountDisabled,
+  hasOtherGCPIntegrations,
+  isTenantServiceAccountOwnedBy,
+} from './services/gcp-tenant-service-account-service'
+export type {
+  GCPTenantServiceAccount,
+  RecordTenantServiceAccountParams,
+} from './services/gcp-tenant-service-account-service'

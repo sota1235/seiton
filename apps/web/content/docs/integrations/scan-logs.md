@@ -31,7 +31,7 @@ order: 5
 
 **詳細を表示** をクリックすると、次の内容を確認できます。
 
-- **リソース種別ごとの内訳** — 何を何件検出し、何件が新規・更新・削除だったか。スキャンから自動作成された Credential の件数もここに表示されます
+- **リソース種別ごとの内訳** — 何を何件検出し、何件が新規・更新・削除だったか。スキャンから自動作成・更新された Credential の件数もここに表示されます
   - GitHub: GitHub Secrets（Organization / Repository / Environment の合計）、Deploy Key
   - Google Cloud: Secret Manager シークレット、サービスアカウントキー、API キー
   - AWS: Secrets Manager シークレット、IAM アクセスキー

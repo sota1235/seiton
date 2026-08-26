@@ -33,6 +33,11 @@ rules:
       - secret manager
       - Secret manager
       - シークレットマネージャー
+  # Google Cloud 接続の認証方式（UI ラベル「キーレス（推奨）」に合わせる）
+  - expected: キーレス
+    patterns:
+      - /[kK]eyless/
+      - 鍵レス
   # ARN（arn:aws:iam::...）の小文字 aws を壊さないよう、誤記のパターンだけを列挙する
   - expected: AWS
     patterns:
@@ -133,6 +138,14 @@ rules:
       - ローテーション期限
       - ローテーション期間
       - ローテーション日数
+  # inventory/[nhiId]/components/credential-info-section.tsx のラベルと表示文言
+  - expected: 最終使用
+    patterns:
+      - 最終利用
+  - expected: 利用記録なし
+    patterns:
+      - 使用記録なし
+      - 利用履歴なし
   - expected: 識別ヒント
     patterns:
       - 識別子ヒント

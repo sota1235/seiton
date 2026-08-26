@@ -3,8 +3,8 @@ import { eq } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
 import { db, integrations, autoActivateForIntegration } from '@seiton/db'
-import { storeCredential, extractPublicIntegrationConfig } from '@seiton/credentials-db'
-import { normalizeCredentialInput } from '@/lib/credential-normalization'
+import { storeCredential, extractPublicIntegrationConfig, type CredentialPayload } from '@seiton/credentials-db'
+import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import {
@@ -43,7 +43,7 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
 
   const { type, displayName } = parsed.data
   let config: Record<string, unknown> = { ...parsed.data.config }
-  let credential = parsed.data.credential
+  const credentialInput = parsed.data.credential
 
   // AWS はキーを預からず AssumeRole で連携するため、credential ではなく
   // config のロール ARN / リージョン（非秘密）が接続に必須
@@ -73,17 +73,19 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
 
   // 別種の credential を保存すると、読み出し側が type 不一致で null を返し
   // 「認証情報設定済みなのにスキャンできない」状態になるため弾く
-  if (credential && credential.type !== type) {
+  if (credentialInput && credentialInput.type !== type) {
     return NextResponse.json(
-      { error: `インテグレーションの種別（${type}）と認証情報の種別（${credential.type}）が一致しません。` },
+      { error: `インテグレーションの種別（${type}）と認証情報の種別（${credentialInput.type}）が一致しません。` },
       { status: 400 },
     )
   }
 
-  if (credential) {
-    const normalized = normalizeCredentialInput(credential)
+  let credential: CredentialPayload | undefined
+  if (credentialInput) {
+    // キーレス方式のテナント SA の解決（セッションの組織から。入力では受け取らない）込みで正規化する
+    const normalized = await resolveAndNormalizeCredentialInput(credentialInput, organizationId)
     if (!normalized.ok) {
-      return NextResponse.json({ error: normalized.error }, { status: 400 })
+      return NextResponse.json({ error: normalized.error }, { status: normalized.status })
     }
     credential = normalized.credential
   }

@@ -1,4 +1,5 @@
 import {
+  GetAccessKeyLastUsedCommand,
   paginateListAccessKeys,
   paginateListUsers,
   type IAMClient,
@@ -50,6 +51,17 @@ export type DiscoveredIAMUser = {
 export type DiscoveredIAMAccessKey = {
   accessKeyId: string
   userName: string
+  /**
+   * 最終使用日時。取得できなかった場合と、一度も使われていない場合はいずれも null。
+   * AWS は 2015-04-22 より前の利用を記録していないため、それ以前の利用も null になる
+   */
+  lastUsedAt: Date | null
+  /**
+   * GetAccessKeyLastUsed の呼び出し自体に失敗した。
+   * null の lastUsedAt が「未使用」ではなく「不明」であることを呼び出し元へ伝え、
+   * スキャンログの警告（= partial 判定）につなげる
+   */
+  lastUsedLookupFailed: boolean
   rawMetadata: Record<string, unknown>
 }
 
@@ -117,6 +129,31 @@ export async function fetchIAMUsers(client: IAMClient): Promise<AWSFetchResult<D
   }
 }
 
+/**
+ * アクセスキーの最終使用日時を取得する。
+ *
+ * Credential Report（GenerateCredentialReport / GetCredentialReport）なら 1 回の取得で
+ * 全ユーザー分が得られるが、レポートにはアクセスキー ID が含まれず、作成日時での
+ * 突き合わせが必要になる。棚卸しで失効判断に使う値を別の鍵へ誤って紐付ける危険が
+ * あるため、鍵ごとに明示的に問い合わせる方式を採る。
+ *
+ * 失敗しても鍵自体の情報は有効なので、失敗フラグ付きの null を返して呼び出し元の
+ * 処理を続行させる（欠落は aws.ts がスキャンログの警告として記録する）。
+ */
+async function fetchAccessKeyLastUsed(
+  client: IAMClient,
+  accessKeyId: string,
+): Promise<{ lastUsedAt: Date | null; failed: boolean }> {
+  try {
+    const response = await client.send(new GetAccessKeyLastUsedCommand({ AccessKeyId: accessKeyId }))
+    // 一度も使われていない場合 LastUsedDate は返らない
+    return { lastUsedAt: response.AccessKeyLastUsed?.LastUsedDate ?? null, failed: false }
+  } catch (err) {
+    logScannerError(`fetching last used date for access key ${accessKeyId}`, err)
+    return { lastUsedAt: null, failed: true }
+  }
+}
+
 export async function fetchIAMAccessKeys(
   client: IAMClient,
   userName: string,
@@ -127,9 +164,13 @@ export async function fetchIAMAccessKeys(
     for await (const page of paginateListAccessKeys({ client }, { UserName: userName, MaxItems: 100 })) {
       for (const key of page.AccessKeyMetadata ?? []) {
         if (!key.AccessKeyId) continue
+        // IAM ユーザーあたり最大 2 件のため、ここは並列化せず素直に順次取得する
+        const lastUsed = await fetchAccessKeyLastUsed(client, key.AccessKeyId)
         results.push({
           accessKeyId: key.AccessKeyId,
           userName,
+          lastUsedAt: lastUsed.lastUsedAt,
+          lastUsedLookupFailed: lastUsed.failed,
           rawMetadata: {
             accessKeyId: key.AccessKeyId,
             userName,

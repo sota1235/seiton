@@ -113,6 +113,7 @@ export const GCPWithOrganization: Story = {
       projectId: null,
       serviceAccountEmail: 'seiton-scanner@my-project.iam.gserviceaccount.com',
       serviceAccountUniqueId: '101308040572104320377',
+      authMethod: 'service_account_key',
     },
     hasCredential: true,
   },
@@ -132,6 +133,28 @@ export const GCPWithProject: Story = {
       projectId: 'my-project-staging',
       serviceAccountEmail: 'seiton-scanner@my-project-staging.iam.gserviceaccount.com',
       serviceAccountUniqueId: '101308040572104320377',
+      authMethod: 'service_account_key',
+    },
+    hasCredential: true,
+  },
+}
+
+/** キーレス接続。切断手順の判別に使う認証方式がカードに表示される */
+export const GCPKeyless: Story = {
+  args: {
+    integration: {
+      ...baseIntegration,
+      id: 'int_test010',
+      type: 'gcp',
+      displayName: 'Google Cloud (keyless)',
+    },
+    gcpInfo: {
+      organizationId: '123456789012',
+      organizationDisplayName: null,
+      projectId: null,
+      serviceAccountEmail: 'tenant-p0jyio79i0qly0mx28lepbw@seiton-agents-staging.iam.gserviceaccount.com',
+      serviceAccountUniqueId: null,
+      authMethod: 'impersonation',
     },
     hasCredential: true,
   },

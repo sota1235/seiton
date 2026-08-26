@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
   const paginateListSecretsMock = vi.fn()
   const paginateListUsersMock = vi.fn()
   const paginateListAccessKeysMock = vi.fn()
+  const iamSendMock = vi.fn()
   const fromTemporaryCredentialsMock = vi.fn(() => ({}))
 
   // DB transaction 内部のモック（identityLocations 用）
@@ -33,6 +34,7 @@ const mocks = vi.hoisted(() => {
     paginateListSecretsMock,
     paginateListUsersMock,
     paginateListAccessKeysMock,
+    iamSendMock,
     fromTemporaryCredentialsMock,
     txFindFirstMock,
     txReturningMock,
@@ -51,9 +53,14 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('@aws-sdk/client-iam', () => ({
-  IAMClient: function IAMClient(this: Record<string, unknown>) {},
+  IAMClient: function IAMClient(this: Record<string, unknown>) {
+    this.send = mocks.iamSendMock
+  },
   paginateListUsers: mocks.paginateListUsersMock,
   paginateListAccessKeys: mocks.paginateListAccessKeysMock,
+  GetAccessKeyLastUsedCommand: function GetAccessKeyLastUsedCommand(this: Record<string, unknown>, input: unknown) {
+    this.input = input
+  },
 }))
 
 vi.mock('@aws-sdk/client-secrets-manager', () => ({
@@ -178,6 +185,7 @@ describe('scanAWSIntegration', () => {
   function setupDiscovery(params: {
     secrets?: Array<{ name: string; tags?: Array<{ Key: string; Value: string }> }>
     users?: Array<{ userName: string; accessKeyIds: string[] }>
+    lastUsedAt?: Date
   }) {
     mocks.paginateListSecretsMock.mockReturnValue(
       asyncPages([
@@ -208,6 +216,8 @@ describe('scanAWSIntegration', () => {
         ]),
       )
     }
+    // GetAccessKeyLastUsed の応答（既定は「未使用」）
+    mocks.iamSendMock.mockResolvedValue({ AccessKeyLastUsed: params.lastUsedAt ? { LastUsedDate: params.lastUsedAt } : {} })
   }
 
   it('インテグレーションが存在しない場合エラーをスローする', async () => {
@@ -245,11 +255,11 @@ describe('scanAWSIntegration', () => {
 
     const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toMatchObject({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 })
     // リソース種別ごとの内訳（scan_logs.summary）を返す
     expect(result.summary).toEqual([
       { resource: 'aws_secrets', found: 1, created: 1, updated: 0, deleted: 0 },
-      { resource: 'aws_access_keys', found: 0, credentialsCreated: 0 },
+      { resource: 'aws_access_keys', found: 0, credentialsCreated: 0, credentialsUpdated: 0 },
     ])
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
@@ -269,7 +279,7 @@ describe('scanAWSIntegration', () => {
 
     const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
@@ -342,7 +352,7 @@ describe('scanAWSIntegration', () => {
 
     const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toMatchObject({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0 })
+    expect(result).toMatchObject({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0, credentialsUpdated: 0 })
   })
 
   it('IAM Access Key 検出時に Credential のみ作成される（Location は作成しない）', async () => {
@@ -388,6 +398,66 @@ describe('scanAWSIntegration', () => {
 
     expect(result.credentialsCreated).toBe(3)
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('新規 Credential に最終使用日時を保存する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    const lastUsed = new Date('2026-08-01T12:00:00Z')
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }], lastUsedAt: lastUsed })
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.txValuesMock).toHaveBeenCalledWith(expect.objectContaining({ lastUsedAt: lastUsed }))
+  })
+
+  it('既存 Credential の最終使用日時を更新する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    const lastUsed = new Date('2026-08-01T12:00:00Z')
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }], lastUsedAt: lastUsed })
+    mocks.txCredentialFindFirstMock.mockResolvedValue({
+      id: 'cred-existing',
+      lastUsedAt: new Date('2026-07-01T00:00:00Z'),
+    })
+
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    // 作成はされず、最終使用日時だけが前進する
+    expect(result.credentialsCreated).toBe(0)
+    expect(result.credentialsUpdated).toBe(1)
+    expect(mocks.txSetMock).toHaveBeenCalledWith(expect.objectContaining({ lastUsedAt: lastUsed }))
+    // スキャン履歴の内訳にも反映される
+    expect(result.summary).toContainEqual(
+      expect.objectContaining({ resource: 'aws_access_keys', credentialsUpdated: 1 }),
+    )
+  })
+
+  it('最終使用日時に変化がなければ更新しない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    const lastUsed = new Date('2026-08-01T12:00:00Z')
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }], lastUsedAt: lastUsed })
+    mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing', lastUsedAt: lastUsed })
+
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(result.credentialsUpdated).toBe(0)
+  })
+
+  it('最終使用日時の取得に失敗した場合は警告を記録し、キー自体は登録する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }] })
+    // GetAccessKeyLastUsed だけ失敗させる（権限不足・スロットリング相当）
+    mocks.iamSendMock.mockRejectedValue(new Error('AccessDenied'))
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    const collector = createScanLogCollector()
+    const result = await scanAWSIntegration('integration-1', 'org-1', collector)
+
+    // 検出は継続し、Credential は lastUsedAt: null で作成される
+    expect(result.credentialsCreated).toBe(1)
+    expect(mocks.txValuesMock).toHaveBeenCalledWith(expect.objectContaining({ lastUsedAt: null }))
+    // 欠落が success として消えないよう、警告（= partial 判定）を残す
+    expect(collector.hasWarnings()).toBe(true)
   })
 
   it('AWS サービスが解決できない場合は Access Key の Credential 作成をスキップする', async () => {

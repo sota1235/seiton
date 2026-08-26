@@ -13,6 +13,12 @@ import {
   normalizeOnePasswordSyncTag,
 } from '@seiton/shared'
 
+/** Google Cloud のプロジェクト ID の最大長（GCP の仕様は 6〜30 文字） */
+export const GCP_PROJECT_ID_MAX_LENGTH = 30
+
+/** Google Cloud の組織 ID は数値のみ（例: 123456789012） */
+export const GCP_ORGANIZATION_ID_REGEX = /^\d{1,25}$/
+
 /** integrations.display_name のカラム長と一致させること */
 export const INTEGRATION_DISPLAY_NAME_MAX = 200
 
@@ -23,14 +29,60 @@ export const integrationDisplayNameSchema = z
   .min(1)
   .max(INTEGRATION_DISPLAY_NAME_MAX)
 
-const gcpCredentialSchema = z.object({
+/**
+ * Google Cloud のスキャン範囲。
+ *
+ * 従来は organizationId / projectId の 2 つを nullable で受け、「どちらか一方だけを
+ * 埋める」という暗黙のルールをサーバ側の実行時チェックに委ねていた。両方埋める・
+ * 両方空という不正な組み合わせを型で表現できないため、scope による判別可能ユニオンに
+ * して構造的に一方しか持てないようにする（フォームもラジオ選択に対応させる）。
+ */
+const gcpProjectScopeShape = {
+  scope: z.literal('project'),
+  projectId: z.string().trim().min(1).max(GCP_PROJECT_ID_MAX_LENGTH),
+} as const
+
+const gcpOrganizationScopeShape = {
+  scope: z.literal('organization'),
+  // 組織 ID は数値のみ（例: 123456789012）
+  organizationId: z.string().trim().regex(GCP_ORGANIZATION_ID_REGEX),
+} as const
+
+/**
+ * Google Cloud の認証方式。
+ *
+ * - `service_account_key`: 従来どおりサービスアカウントキー JSON を預かる
+ * - `impersonation`: キーを預からず、seiton が払い出したテナント SA を
+ *   impersonate する（docs/spec-gcp-keyless.md 案 B）
+ *
+ * impersonation では**テナント SA のメールアドレスをクライアントから受け取らない**。
+ * サーバがセッションの組織から解決するため、他テナントの SA を自分の接続に
+ * 紐付けることが構造的にできない（confused deputy 対策。§5）
+ */
+const gcpKeyAuthShape = {
   type: z.literal('gcp'),
+  authMethod: z.literal('service_account_key'),
   // NOTE: 長さ上限は normalizeServiceAccountKeyJson（too_long）で検証する。
   // Zod 側にも .max() を置くと先に発火して汎用エラーになり、原因別メッセージが届かない
   serviceAccountKeyJson: z.string().min(1),
-  organizationId: z.string().nullable(),
-  projectId: z.string().nullable(),
-})
+} as const
+
+const gcpImpersonationAuthShape = {
+  type: z.literal('gcp'),
+  authMethod: z.literal('impersonation'),
+} as const
+
+/**
+ * 認証方式 × スキャン範囲の 4 通りを明示的に列挙する。
+ * z.discriminatedUnion のメンバーは ZodObject でなければならず、交差型や
+ * 入れ子のユニオンを置けないため、組み合わせを展開している
+ */
+const gcpCredentialSchema = z.union([
+  z.object({ ...gcpKeyAuthShape, ...gcpProjectScopeShape }),
+  z.object({ ...gcpKeyAuthShape, ...gcpOrganizationScopeShape }),
+  z.object({ ...gcpImpersonationAuthShape, ...gcpProjectScopeShape }),
+  z.object({ ...gcpImpersonationAuthShape, ...gcpOrganizationScopeShape }),
+])
 
 const githubCredentialSchema = z.object({
   type: z.literal('github'),
@@ -57,7 +109,13 @@ const onepasswordCredentialSchema = z.object({
   serviceAccountToken: z.string().min(1).max(ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH),
 })
 
-export const credentialSchema = z.discriminatedUnion('type', [
+/**
+ * NOTE: GCP が認証方式 × スキャン範囲の 4 通りに展開されており、`type` の値が
+ * 重複するため discriminatedUnion('type') は使えない（同じ discriminator 値を
+ * 複数のメンバーに持てない）。type による絞り込みは推論された TS 側の
+ * 判別可能ユニオンで効くため、実用上の差はエラーメッセージの粒度のみ
+ */
+export const credentialSchema = z.union([
   gcpCredentialSchema,
   githubCredentialSchema,
   cloudflareCredentialSchema,
@@ -81,6 +139,7 @@ export const integrationConfigSchema = z
     clientId: z.string().nullish(),
     projectId: z.string().nullish(),
     gcpOrganizationId: z.string().nullish(),
+    gcpAuthMethod: z.string().nullish(),
     cloudflareAccountId: z.string().nullish(),
     roleArn: z.string().max(2048).nullish(),
     region: z.string().max(50).nullish(),
