@@ -15,6 +15,7 @@
 | `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
 | `/policies` | ポリシー設定 | ガバナンスルールの管理 |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
+| `/integrations/:id/scan-logs` | スキャン履歴 | スキャン実行履歴の一覧・詳細（admin のみ。`docs/spec-scan-logs.md`） |
 
 ---
 
@@ -456,7 +457,9 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`。復号値は返さない） |
 | `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
 | `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |
-| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動） |
+| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動。`trigger: 'manual'` と実行ユーザーを scan_logs に記録） |
+| `GET` | `/api/integrations/:id/scan-logs` | スキャン履歴一覧（`integration:view_scan_logs`。クエリ: `limit` / `cursor`） |
+| `GET` | `/api/integrations/:id/scan-logs/:logId` | スキャン実行の詳細（entries 含む。`integration:view_scan_logs`） |
 
 **GitHub App 秘密鍵のバリデーション**
 

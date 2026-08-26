@@ -21,7 +21,7 @@
     "@paralleldrive/cuid2": "^2.2.2",
     "@seiton/credentials-db": "workspace:*",
     "@seiton/db": "workspace:*",
-    "@seiton/scanner": "workspace:*",
+    "@seiton/queue": "workspace:*",
     "@seiton/shared": "workspace:*",
     "@slack/web-api": "^7.14.1",
     "class-variance-authority": "^0.7.0",

@@ -8,7 +8,7 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/db/package.json ./packages/db/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/credentials-db/package.json ./packages/credentials-db/
-COPY jobs/scanner/package.json ./jobs/scanner/
+COPY packages/queue/package.json ./packages/queue/
 COPY apps/web/package.json ./apps/web/
 RUN pnpm install --frozen-lockfile
 
@@ -19,11 +19,10 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/packages/db/node_modules ./packages/db/node_modules
 COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
 COPY --from=deps /app/packages/credentials-db/node_modules ./packages/credentials-db/node_modules
-COPY --from=deps /app/jobs/scanner/node_modules ./jobs/scanner/node_modules
+COPY --from=deps /app/packages/queue/node_modules ./packages/queue/node_modules
 COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
 COPY tsconfig.base.json ./
 COPY packages/ ./packages/
-COPY jobs/scanner/ ./jobs/scanner/
 COPY apps/web/ ./apps/web/
 # next build のページデータ収集時に @seiton/db がモジュール読み込み時点で DATABASE_URL を要求するため、
 # ビルド専用のダミー値を設定する（実際のDB接続は行われない。実行時の値はCloud Runの環境変数で上書きされる）

@@ -1,3 +1,4 @@
+import { createScanLogCollector } from './scan-log-collector'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => {
@@ -222,7 +223,7 @@ describe('scanAWSIntegration', () => {
   it('インテグレーションが存在しない場合エラーをスローする', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(undefined)
 
-    await expect(scanAWSIntegration('unknown-id', 'org-1')).rejects.toThrow('not found')
+    await expect(scanAWSIntegration('unknown-id', 'org-1', createScanLogCollector())).rejects.toThrow('not found')
   })
 
   it('AWS 以外のインテグレーションタイプはエラーをスローする', async () => {
@@ -231,7 +232,7 @@ describe('scanAWSIntegration', () => {
       type: 'gcp',
     })
 
-    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow(
+    await expect(scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       'not an AWS integration',
     )
   })
@@ -242,7 +243,7 @@ describe('scanAWSIntegration', () => {
       config: {},
     })
 
-    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow(
+    await expect(scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       'missing roleArn or region',
     )
   })
@@ -252,9 +253,14 @@ describe('scanAWSIntegration', () => {
     setupDiscovery({ secrets: [{ name: 'prod/db-password' }] })
     mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 })
+    // リソース種別ごとの内訳（scan_logs.summary）を返す
+    expect(result.summary).toEqual([
+      { resource: 'aws_secrets', found: 1, created: 1, updated: 0, deleted: 0 },
+      { resource: 'aws_access_keys', found: 0, credentialsCreated: 0 },
+    ])
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -271,9 +277,9 @@ describe('scanAWSIntegration', () => {
     setupDiscovery({ secrets: [{ name: 'existing-secret' }] })
     mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1' })
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
@@ -285,7 +291,7 @@ describe('scanAWSIntegration', () => {
     mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
     mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-old' }])
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.deleted).toBe(1)
     const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
@@ -298,7 +304,7 @@ describe('scanAWSIntegration', () => {
     mocks.paginateListUsersMock.mockReturnValue(asyncPages([{ Users: [] }]))
 
     // 画面に出るエラーだけで切り分けられるよう、AWS が返した理由まで含めること
-    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow(
+    await expect(scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       /ListSecrets.*AccessDenied/,
     )
 
@@ -313,7 +319,7 @@ describe('scanAWSIntegration', () => {
     mocks.paginateListSecretsMock.mockReturnValue(asyncPages([{ SecretList: [{ Name: 'secret-a' }] }]))
     mocks.paginateListUsersMock.mockReturnValue(failingPage())
 
-    await expect(scanAWSIntegration('integration-1', 'org-1')).rejects.toThrow(
+    await expect(scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       /ListUsers.*AccessDenied/,
     )
 
@@ -333,7 +339,7 @@ describe('scanAWSIntegration', () => {
       .mockReturnValueOnce(failingPage())
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     // 取得できた alice の分だけ登録され、スキャン自体は完了する
     expect(result.credentialsCreated).toBe(1)
@@ -344,9 +350,9 @@ describe('scanAWSIntegration', () => {
     setupDiscovery({})
     mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-1' }, { id: 'loc-2' }])
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0, credentialsUpdated: 0 })
+    expect(result).toMatchObject({ found: 0, created: 0, updated: 0, deleted: 2, credentialsCreated: 0, credentialsUpdated: 0 })
   })
 
   it('IAM Access Key 検出時に Credential のみ作成される（Location は作成しない）', async () => {
@@ -354,7 +360,7 @@ describe('scanAWSIntegration', () => {
     setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }] })
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(1)
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
@@ -372,7 +378,7 @@ describe('scanAWSIntegration', () => {
     setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }] })
     mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing' })
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
@@ -388,7 +394,7 @@ describe('scanAWSIntegration', () => {
     })
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(3)
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(3)
@@ -400,7 +406,7 @@ describe('scanAWSIntegration', () => {
     setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }], lastUsedAt: lastUsed })
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    await scanAWSIntegration('integration-1', 'org-1')
+    await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(mocks.txValuesMock).toHaveBeenCalledWith(expect.objectContaining({ lastUsedAt: lastUsed }))
   })
@@ -414,7 +420,7 @@ describe('scanAWSIntegration', () => {
       lastUsedAt: new Date('2026-07-01T00:00:00Z'),
     })
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     // 作成はされず、最終使用日時だけが前進する
     expect(result.credentialsCreated).toBe(0)
@@ -428,7 +434,7 @@ describe('scanAWSIntegration', () => {
     setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }], lastUsedAt: lastUsed })
     mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing', lastUsedAt: lastUsed })
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsUpdated).toBe(0)
   })
@@ -438,7 +444,7 @@ describe('scanAWSIntegration', () => {
     setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'] }] })
     mocks.resolveServiceKeyTypeMock.mockResolvedValue(null)
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
@@ -459,7 +465,7 @@ describe('scanAWSIntegration', () => {
     })
     mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
 
-    await scanAWSIntegration('integration-1', 'org-1')
+    await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
     expect(insertValues).toMatchObject({ setterEmail: 'creator@example.com' })
@@ -470,7 +476,7 @@ describe('scanAWSIntegration', () => {
     setupDiscovery({ secrets: [{ name: 'secret-a' }] })
     mocks.resolveLocationTypeMock.mockResolvedValue(null)
 
-    const result = await scanAWSIntegration('integration-1', 'org-1')
+    const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.created).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()

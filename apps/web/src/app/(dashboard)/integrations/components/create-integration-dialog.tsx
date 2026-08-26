@@ -2,20 +2,18 @@
 
 import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
-import { AWSConfigForm, GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
+import type { IntegrationType } from '@seiton/shared'
+import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
+import { AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
   open: boolean
   onClose: () => void
-  integrationType: 'github' | 'gcp' | 'aws'
+  integrationType: IntegrationType
   onCreated: () => void
 }
 
-const defaultDisplayNames: Record<string, string> = {
-  github: 'GitHub',
-  gcp: 'Google Cloud',
-  aws: 'AWS',
-}
+const defaultDisplayNames = INTEGRATION_TYPE_LABELS
 
 export function CreateIntegrationDialog({
   open,
@@ -68,6 +66,11 @@ export function CreateIntegrationDialog({
     await create({ config: configData })
   }
 
+  // 1Password はトークン（credential）と同期タグ等（非秘密の config）を同時に受け取る
+  async function handleOnePasswordSubmit(data: OnePasswordConnectPayload) {
+    await create({ config: data.config, credential: data.credential })
+  }
+
   return (
     <Dialog
       open={open}
@@ -109,6 +112,22 @@ export function CreateIntegrationDialog({
         {integrationType === 'aws' && (
           <AWSConfigForm
             onSubmit={handleAWSConfigSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="作成する"
+          />
+        )}
+        {integrationType === 'cloudflare' && (
+          <CloudflareCredentialForm
+            onSubmit={handleCredentialSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="作成する"
+          />
+        )}
+        {integrationType === 'onepassword' && (
+          <OnePasswordConnectForm
+            onSubmit={handleOnePasswordSubmit}
             isSaving={isSaving}
             error={error}
             submitLabel="作成する"

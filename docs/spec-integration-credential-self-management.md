@@ -75,6 +75,7 @@
 |---|---|---|---|
 | `gcp` | サービスアカウントキー JSON | ✅ | UI から接続・切断・上書き |
 | `github` | GitHub App 秘密鍵 | ✅ | 環境変数ベース。起動時同期（`sync-github-integration.ts`）で upsert |
+| `cloudflare` | API トークン | ✅ | UI から接続・切断・上書き。keyType = `API Token`、`identifier_hint` = **トークン値の SHA-256 フィンガープリント**（base64・44 文字）、`config_url` = `https://dash.cloudflare.com/{accountId}/api-tokens`。トークン ID は値からオフラインで導出できないため、スキャナが列挙する Account API Token（hint = トークン ID）とは §5.7 の dedupe では収束しない。代わりにスキャナが verify API で自身のトークン ID を特定し、列挙結果から自分自身を除外することで二重登録を防ぐ。verify で特定できなかった回はトークン Credential の作成自体を見送る（作成専用のため誤登録が恒久化する）。既知の制約: 同一アカウントに複数の Cloudflare インテグレーションを接続した場合、他の接続が預けたトークンは除外されず列挙・登録される（`jobs/scanner/src/cloudflare.ts`） |
 | `aws`（将来） | IAM ロール ARN | ❌ | ロール ARN は秘密情報ではなくキーを預からないため対象外。AssumeRole ベースの連携は「seiton に格納されたキー」が存在しない |
 
 今後インテグレーションを追加する際は、**秘密情報を預かるものはすべて管理レコード生成の対象とする**ことを原則とする。

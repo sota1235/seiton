@@ -13,9 +13,11 @@ import {
   noteCredentials,
   renameIntegration,
   updateIntegrationConfig,
+  updateManagedCredentialConfigUrl,
   releaseManagedInventoryInTx,
   IntegrationServiceError,
 } from '@seiton/db'
+import { onepasswordServiceAccountsUrl } from '@seiton/shared'
 import { deleteCredential } from '@seiton/credentials-db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
@@ -23,6 +25,7 @@ import { idSchema } from '@/lib/schemas'
 import {
   awsIntegrationConfigSchema,
   integrationDisplayNameSchema,
+  normalizeOnePasswordIntegrationConfig,
 } from '@/lib/integration-schemas'
 
 const paramsSchema = z.object({ id: idSchema })
@@ -65,27 +68,38 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
     let validatedConfig: Record<string, unknown> | null = null
     if (bodyParsed.data.config) {
       const current = await db.query.integrations.findFirst({
-        columns: { type: true },
+        columns: { type: true, config: true },
         where: and(eq(integrations.id, parsed.data.id), eq(integrations.organizationId, organizationId)),
       })
       if (!current) {
         return NextResponse.json({ error: 'Not found' }, { status: 404 })
       }
-      if (current.type !== 'aws') {
+      if (current.type === 'aws') {
+        const awsParsed = awsIntegrationConfigSchema.safeParse(bodyParsed.data.config)
+        if (!awsParsed.success) {
+          return NextResponse.json(
+            { error: 'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。' },
+            { status: 400 },
+          )
+        }
+        validatedConfig = awsParsed.data
+      } else if (current.type === 'onepassword') {
+        // 部分更新でも省略したフィールドが暗黙にリセットされないよう、現在の config に
+        // リクエストの内容を重ねてから正規化する（空文字の明示送信はクリアとして扱われる）
+        const opParsed = normalizeOnePasswordIntegrationConfig({
+          ...((current.config ?? {}) as Record<string, unknown>),
+          ...bodyParsed.data.config,
+        })
+        if (!opParsed.ok) {
+          return NextResponse.json({ error: opParsed.error }, { status: 400 })
+        }
+        validatedConfig = opParsed.config
+      } else {
         return NextResponse.json(
           { error: `インテグレーション種別（${current.type}）は接続設定の変更に対応していません。` },
           { status: 400 },
         )
       }
-
-      const awsParsed = awsIntegrationConfigSchema.safeParse(bodyParsed.data.config)
-      if (!awsParsed.success) {
-        return NextResponse.json(
-          { error: 'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。' },
-          { status: 400 },
-        )
-      }
-      validatedConfig = awsParsed.data
     }
 
     // スキーマの refine で少なくとも一方は必ず指定されるため、updated は必ず代入される。
@@ -99,6 +113,25 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
         actorType: 'user',
         actorId: userId,
       })
+
+      // 1Password の管理 Credential（セルフインベントリ）の config_url はアカウント URL
+      // 由来のため、config 変更に追随させる（認証情報の再保存を経由しない唯一の変更経路）。
+      // config の更新自体は完了しているので、失敗しても 5xx にしない
+      if (typeof validatedConfig['onepasswordAccountUrl'] !== 'undefined') {
+        try {
+          const accountUrl = validatedConfig['onepasswordAccountUrl']
+          await updateManagedCredentialConfigUrl({
+            integrationId: parsed.data.id,
+            organizationId,
+            configUrl:
+              typeof accountUrl === 'string' && accountUrl !== ''
+                ? onepasswordServiceAccountsUrl(accountUrl)
+                : null,
+          })
+        } catch (err) {
+          console.error('[integrations] 管理 Credential の config_url 更新に失敗しました', err)
+        }
+      }
     }
 
     if (bodyParsed.data.displayName !== undefined) {
@@ -172,15 +205,26 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
           .where(inArray(nhiLinks.locationId, locationIds))
         const candidateIds = [...new Set(links.map((l) => l.credentialId))]
 
-        // 「このインテグレーション経由でのみ検出されたデータ」だけを削除する。
+        // 「このインテグレーションのスキャンが検出したデータ」だけを削除する
+        // （切断ダイアログの文言「スキャンで検出された Location / Credential も削除する」）。
         // 以下はサービス層のロック・他データの参照を迂回して消してしまうため除外する:
+        // - スキャナ以外が登録した Credential（enrichment_source が scanner でない手動登録等。
+        //   1Password のようにスキャンが Credential を作らない連携では、Location にリンク
+        //   された Credential はすべて手動登録のため、この条件がないと全て消えてしまう）
         // - 他のインテグレーションの管理 Credential（自分の分は releaseManagedInventoryInTx が
         //   処理済みのため、この時点で managed_integration_id が残っている行は他所有）
         // - このインテグレーション以外の Location にもリンクされている Credential
         //   （キーが他所にも設置されている事実ごと消えてしまう）
         let credentialIds: string[] = []
         if (candidateIds.length > 0) {
-          const [managedRows, externalLinks] = await Promise.all([
+          const [scannerRows, managedRows, externalLinks] = await Promise.all([
+            tx
+              .select({ id: identityCredentials.id })
+              .from(identityCredentials)
+              .where(and(
+                inArray(identityCredentials.id, candidateIds),
+                eq(identityCredentials.enrichmentSource, 'scanner'),
+              )),
             tx
               .select({ id: identityCredentials.id })
               .from(identityCredentials)
@@ -196,11 +240,12 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
                 notInArray(nhiLinks.locationId, locationIds),
               )),
           ])
+          const scannerCreated = new Set(scannerRows.map((r) => r.id))
           const excluded = new Set([
             ...managedRows.map((r) => r.id),
             ...externalLinks.map((l) => l.credentialId),
           ])
-          credentialIds = candidateIds.filter((id) => !excluded.has(id))
+          credentialIds = candidateIds.filter((id) => scannerCreated.has(id) && !excluded.has(id))
         }
 
         // FK 順に削除: credential_admins → note_credentials → location_admins → nhi_links → identity_credentials → identity_locations

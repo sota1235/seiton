@@ -79,6 +79,23 @@ const MANAGED_CREDENTIAL_DEFS: Record<
     keyTypeName: 'GitHub App Private Key',
     purpose: 'seiton の GitHub 連携（自動スキャン）に使用',
   },
+  // NOTE: keyType はユーザートークン・アカウントトークンのどちらを預けても成立する
+  // 汎用の「API Token」。スキャナが列挙するアカウントトークンは「Account API Token」
+  // として別 keyType で登録されるため、identifier_hint（こちらはフィンガープリント、
+  // スキャナ側はトークン ID）の規約差で誤って同一視されることはない
+  cloudflare: {
+    serviceName: 'Cloudflare',
+    keyTypeName: 'API Token',
+    purpose: 'seiton の Cloudflare 連携（自動スキャン）に使用',
+  },
+  // NOTE: スキャナが列挙するのは Vault 内アイテム（Location のみ）で、Service Account の
+  // 列挙 API は存在しないため、Cloudflare のような自己除外ロジックは不要
+  //（spec-integration-1password.md §6.2）
+  onepassword: {
+    serviceName: '1Password',
+    keyTypeName: 'Service Account Token',
+    purpose: 'seiton の 1Password 連携（自動スキャン）に使用',
+  },
 }
 
 /**
@@ -280,6 +297,30 @@ async function resolveSeitonLocationType(
  * 一意性は `managed_integration_id` の UNIQUE で担保されており識別子には依存しない。
  * 表示名の変更には ensureManagedLocation / renameIntegration が追随させる
  */
+/**
+ * 管理 Credential の config_url（連携先コンソールへのリンク）だけを更新する。
+ *
+ * 1Password のように config_url が integrations.config 由来（アカウント URL）の
+ * インテグレーションでは、config の変更（PATCH /api/integrations/[id]）時に
+ * 認証情報の再保存を経由しないため、ここで追随させる（spec-integration-1password.md §6.2）。
+ * 対象の管理 Credential が存在しない場合（認証情報未設定等）は何もしない。
+ */
+export async function updateManagedCredentialConfigUrl(params: {
+  integrationId: string
+  organizationId: string
+  configUrl: string | null
+}): Promise<void> {
+  await db
+    .update(identityCredentials)
+    .set({ configUrl: params.configUrl, updatedAt: new Date() })
+    .where(
+      and(
+        eq(identityCredentials.managedIntegrationId, params.integrationId),
+        eq(identityCredentials.organizationId, params.organizationId),
+      ),
+    )
+}
+
 export function buildManagedLocationIdentifier(integrationDisplayName: string): string {
   // identity_locations.identifier は varchar(500)。表示名は varchar(200) なので収まる
   return `seiton / ${integrationDisplayName}`

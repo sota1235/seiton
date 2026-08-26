@@ -4,6 +4,7 @@ import {
   awsIntegrationConfigSchema,
   integrationConfigSchema,
   integrationDisplayNameSchema,
+  normalizeOnePasswordIntegrationConfig,
 } from './integration-schemas'
 
 describe('integrationConfigSchema', () => {
@@ -24,6 +25,7 @@ describe('integrationConfigSchema', () => {
       clientId: '101308040572104320377',
       projectId: 'proj-1',
       gcpOrganizationId: '999',
+      cloudflareAccountId: '0123456789abcdef0123456789abcdef',
       roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
       region: 'ap-northeast-1',
     })
@@ -33,6 +35,7 @@ describe('integrationConfigSchema', () => {
   it.each([
     ['privateKey', { privateKey: '-----BEGIN RSA PRIVATE KEY-----' }],
     ['serviceAccountKeyJson', { serviceAccountKeyJson: '{"private_key":"x"}' }],
+    ['apiToken', { apiToken: 'super-secret-token' }],
     ['任意のキー', { arbitrary: 'value' }],
   ])('許可リスト外のキー（%s）は拒否する', (_label, input) => {
     expect(integrationConfigSchema.safeParse(input).success).toBe(false)
@@ -68,6 +71,52 @@ describe('awsIntegrationConfigSchema', () => {
     ['未入力', { roleArn: '', region: '' }],
   ])('%s は拒否する', (_label, input) => {
     expect(awsIntegrationConfigSchema.safeParse(input).success).toBe(false)
+  })
+})
+
+describe('normalizeOnePasswordIntegrationConfig', () => {
+  it('同期タグ・アカウント URL を正規化して返す', () => {
+    expect(
+      normalizeOnePasswordIntegrationConfig({
+        onepasswordSyncTag: '  nhi-audit ',
+        onepasswordAccountUrl: 'my.1password.com/vaults/x',
+      }),
+    ).toEqual({
+      ok: true,
+      config: { onepasswordSyncTag: 'nhi-audit', onepasswordAccountUrl: 'https://my.1password.com' },
+    })
+  })
+
+  it('同期タグ未入力（省略・null・空文字）は既定値 seiton にフォールバックする', () => {
+    for (const config of [{}, { onepasswordSyncTag: null }, { onepasswordSyncTag: '' }]) {
+      const result = normalizeOnePasswordIntegrationConfig(config)
+      expect(result).toMatchObject({ ok: true, config: { onepasswordSyncTag: 'seiton' } })
+    }
+  })
+
+  it('アカウント URL 未入力は null（config_url なし）になる', () => {
+    const result = normalizeOnePasswordIntegrationConfig({})
+    expect(result).toMatchObject({ ok: true, config: { onepasswordAccountUrl: null } })
+  })
+
+  it.each([
+    ['文字列でないタグ', { onepasswordSyncTag: 123 }],
+    ['長すぎるタグ', { onepasswordSyncTag: 'a'.repeat(101) }],
+    ['空白のみのタグ', { onepasswordSyncTag: '   ' }],
+  ])('%s はエラーメッセージ付きで拒否する', (_label, config) => {
+    const result = normalizeOnePasswordIntegrationConfig(config)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain('同期タグ')
+  })
+
+  it.each([
+    ['https 以外の URL', { onepasswordAccountUrl: 'http://my.1password.com' }],
+    ['URL でない値', { onepasswordAccountUrl: 'not a url' }],
+    ['文字列でない値', { onepasswordAccountUrl: 42 }],
+  ])('%s はエラーメッセージ付きで拒否する', (_label, config) => {
+    const result = normalizeOnePasswordIntegrationConfig(config)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain('アカウント URL')
   })
 })
 

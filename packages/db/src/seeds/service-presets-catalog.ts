@@ -77,6 +77,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Cloudflare',
+    integrationType: 'cloudflare',
     displayOrder: 5,
     keyTypes: [
       { name: 'API Token', displayOrder: 0 },
@@ -101,6 +102,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: '1Password',
+    integrationType: 'onepassword',
     displayOrder: 7,
     keyTypes: [
       { name: 'Service Account Token', displayOrder: 0 },

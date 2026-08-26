@@ -76,6 +76,53 @@ describe('extractManagedCredentialInfo', () => {
     expect(result.identifierHint).toBe(expected)
     expect(result.configUrl).toBe('https://github.com/settings/apps')
   })
+
+  it('cloudflare: トークン値の SHA-256 フィンガープリントとダッシュボード URL を導出する', () => {
+    const apiToken = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_Ab'
+    const result = extractManagedCredentialInfo({
+      type: 'cloudflare',
+      apiToken,
+      accountId: '0123456789abcdef0123456789abcdef',
+    })
+
+    expect(result.identifierHint).toBe(createHash('sha256').update(apiToken).digest('base64'))
+    expect(result.configUrl).toBe(
+      'https://dash.cloudflare.com/0123456789abcdef0123456789abcdef/api-tokens',
+    )
+  })
+
+  it('cloudflare: 正規化できないトークンの identifierHint は null', () => {
+    const result = extractManagedCredentialInfo({
+      type: 'cloudflare',
+      apiToken: 'broken token',
+      accountId: '0123456789abcdef0123456789abcdef',
+    })
+
+    expect(result.identifierHint).toBeNull()
+  })
+
+  it('onepassword: トークン値の SHA-256 フィンガープリントと Service Account 管理ページ URL を導出する', () => {
+    const token = `ops_${'A'.repeat(40)}`
+    const result = extractManagedCredentialInfo(
+      { type: 'onepassword', serviceAccountToken: token },
+      { onepasswordAccountUrl: 'https://my.1password.com' },
+    )
+
+    expect(result.identifierHint).toBe(createHash('sha256').update(token).digest('base64'))
+    expect(result.configUrl).toBe(
+      'https://my.1password.com/developer/infrastructure/serviceaccounts',
+    )
+  })
+
+  it('onepassword: アカウント URL 未設定なら configUrl は null、不正トークンの identifierHint は null', () => {
+    const result = extractManagedCredentialInfo({
+      type: 'onepassword',
+      serviceAccountToken: 'not-a-token',
+    })
+
+    expect(result.identifierHint).toBeNull()
+    expect(result.configUrl).toBeNull()
+  })
 })
 
 describe('syncManagedInventoryForIntegration', () => {

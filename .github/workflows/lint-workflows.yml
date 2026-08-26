@@ -1,0 +1,78 @@
+name: Lint Workflows
+
+# ワークフロー定義そのものを変更したときだけ走らせる。
+# 通常の PR で毎回 1 分課金されるのを避けるためのパスフィルタ
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+
+permissions: {}
+
+concurrency:
+  group: lint-workflows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # 3 つとも役割が異なるため併用する:
+  # - actionlint: 構文・式・shell（shellcheck 同梱）の静的検査
+  # - ghalint:    権限・タイムアウト・SHA 固定などの運用ポリシー
+  # - zizmor:     スクリプトインジェクション等のセキュリティ監査
+  ACTIONLINT_VERSION: v1.7.12
+  GHALINT_VERSION: v1.5.6
+  ZIZMOR_VERSION: 1.29.0
+
+jobs:
+  # チェック名は ci.yml のジョブ名と衝突させないこと。
+  # 衝突すると、パスフィルタで起動しない PR でも「必須チェックが揃った」ように
+  # 見えたり、逆に永久に pending になったりする
+  lint:
+    name: Workflow Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # actionlint / ghalint は Go 製。ubuntu-latest には Go がプリインストール
+      # されているので go install で入れる。ビルド結果をキャッシュして
+      # 2 回目以降のコンパイルを省く
+      - name: Cache linter binaries
+        id: linters-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin
+          key: workflow-linters-${{ runner.os }}-actionlint-${{ env.ACTIONLINT_VERSION }}-ghalint-${{ env.GHALINT_VERSION }}
+
+      - name: Install actionlint and ghalint
+        if: steps.linters-cache.outputs.cache-hit != 'true'
+        run: |
+          go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
+          go install "github.com/suzuki-shunsuke/ghalint/cmd/ghalint@${GHALINT_VERSION}"
+
+      - name: Add linters to PATH
+        run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      # 3 つの結果を一度に見られるよう、先行ステップが落ちても後続を実行する
+      - name: Run actionlint
+        run: actionlint -color
+
+      - name: Run ghalint
+        if: ${{ !cancelled() }}
+        run: ghalint run
+
+      # zizmor は Python 製。pipx は ubuntu-latest にプリインストールされている。
+      # GH_TOKEN を渡すとオンライン監査（既知の脆弱なアクションの検出等）も有効になる
+      - name: Run zizmor
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pipx run "zizmor==${ZIZMOR_VERSION}" --persona=regular .github/workflows/

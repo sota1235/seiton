@@ -33,6 +33,17 @@ describe('buildLocationConfigUrl', () => {
     )
   })
 
+  it('cloudflare workers secret は Worker の設定ページを返す', () => {
+    expect(
+      buildLocationConfigUrl(
+        LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET,
+        '0123456789abcdef0123456789abcdef/my-worker/API_KEY',
+      ),
+    ).toBe(
+      'https://dash.cloudflare.com/0123456789abcdef0123456789abcdef/workers/services/view/my-worker/production/settings',
+    )
+  })
+
   it('aws secrets manager はシークレットの詳細ページを返す', () => {
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, 'ap-northeast-1/db-password')).toBe(
       'https://ap-northeast-1.console.aws.amazon.com/secretsmanager/secret?name=db-password&region=ap-northeast-1',
@@ -60,6 +71,7 @@ describe('buildLocationConfigUrl', () => {
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, 'my-org')).toBeNull()
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET, 'my-org/my-repo')).toBeNull()
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, 'my-project')).toBeNull()
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET, 'account/script')).toBeNull()
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, 'ap-northeast-1')).toBeNull()
   })
 

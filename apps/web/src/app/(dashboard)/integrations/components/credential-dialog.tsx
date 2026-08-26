@@ -2,7 +2,11 @@
 
 import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
-import { GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
+import { CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordCredentialForm } from './credential-forms'
+
+// フォームを持つ種別の一覧。フォームの分岐を追加したらここにも追加する
+// （追加し忘れるとフォームと「未サポート」文言が同時に表示される）
+const SUPPORTED_CREDENTIAL_FORM_TYPES: string[] = ['gcp', 'github', 'cloudflare', 'onepassword']
 
 type CredentialDialogProps = {
   open: boolean
@@ -113,7 +117,23 @@ export function CredentialDialog({
             error={error}
           />
         )}
-        {integrationType !== 'gcp' && integrationType !== 'github' && (
+        {integrationType === 'cloudflare' && (
+          <CloudflareCredentialForm
+            key={formKey}
+            onSubmit={handleSubmit}
+            isSaving={isSaving}
+            error={error}
+          />
+        )}
+        {integrationType === 'onepassword' && (
+          <OnePasswordCredentialForm
+            key={formKey}
+            onSubmit={handleSubmit}
+            isSaving={isSaving}
+            error={error}
+          />
+        )}
+        {!SUPPORTED_CREDENTIAL_FORM_TYPES.includes(integrationType) && (
           <p className="text-sm text-gray-500">
             このインテグレーションタイプの認証情報設定はまだサポートされていません。
           </p>

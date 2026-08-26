@@ -2,7 +2,13 @@ import { and, eq } from 'drizzle-orm'
 import { getCredentialsDb } from '../db'
 import { integrationCredentials } from '../schema/index'
 import { getEncryptionProvider } from '../encryption'
-import type { CredentialPayload, GCPCredentialPayload, GitHubCredentialPayload } from '../types'
+import type {
+  CloudflareCredentialPayload,
+  CredentialPayload,
+  GCPCredentialPayload,
+  GitHubCredentialPayload,
+  OnePasswordCredentialPayload,
+} from '../types'
 
 export async function readCredential(
   integrationId: string,
@@ -34,6 +40,24 @@ export async function readGitHubCredential(
 ): Promise<GitHubCredentialPayload | null> {
   const payload = await readCredential(integrationId, organizationId)
   if (!payload || payload.type !== 'github') return null
+  return payload
+}
+
+export async function readCloudflareCredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<CloudflareCredentialPayload | null> {
+  const payload = await readCredential(integrationId, organizationId)
+  if (!payload || payload.type !== 'cloudflare') return null
+  return payload
+}
+
+export async function readOnePasswordCredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<OnePasswordCredentialPayload | null> {
+  const payload = await readCredential(integrationId, organizationId)
+  if (!payload || payload.type !== 'onepassword') return null
   return payload
 }
 

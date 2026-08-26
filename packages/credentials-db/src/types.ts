@@ -13,4 +13,19 @@ export type GitHubCredentialPayload = {
   method: 'private_key' | 'kms'
 }
 
-export type CredentialPayload = GCPCredentialPayload | GitHubCredentialPayload
+export type CloudflareCredentialPayload = {
+  type: 'cloudflare'
+  apiToken: string
+  accountId: string
+}
+
+export type OnePasswordCredentialPayload = {
+  type: 'onepassword'
+  serviceAccountToken: string
+}
+
+export type CredentialPayload =
+  | GCPCredentialPayload
+  | GitHubCredentialPayload
+  | CloudflareCredentialPayload
+  | OnePasswordCredentialPayload

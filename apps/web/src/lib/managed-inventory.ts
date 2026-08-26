@@ -1,8 +1,14 @@
 import { NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db, users, syncManagedInventory } from '@seiton/db'
-import { extractServiceAccountKeyId } from '@seiton/shared'
+import {
+  cloudflareApiTokensUrl,
+  extractServiceAccountKeyId,
+  onepasswordServiceAccountsUrl,
+} from '@seiton/shared'
 import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
+import { cloudflareApiTokenFingerprint } from '@seiton/shared/cloudflare-api-token'
+import { onepasswordServiceAccountTokenFingerprint } from '@seiton/shared/onepassword-service-account-token'
 import type { z } from 'zod'
 import type { credentialSchema } from './integration-schemas'
 
@@ -14,24 +20,48 @@ type IntegrationCredentialInput = z.infer<typeof credentialSchema>
  *
  * 返すのは公開識別子（キー ID / フィンガープリント）のみで、秘密値は含まれない。
  */
-export function extractManagedCredentialInfo(credential: IntegrationCredentialInput): {
+export function extractManagedCredentialInfo(
+  credential: IntegrationCredentialInput,
+  options?: {
+    /** 1Password のみ: config に保存された正規化済みアカウント URL（config_url の導出に使う） */
+    onepasswordAccountUrl?: string | null
+  },
+): {
   identifierHint: string | null
   configUrl: string | null
 } {
-  if (credential.type === 'gcp') {
-    const projectId = credential.projectId
-    return {
-      // SA キーの private_key_id 全文。スキャナが格納するキー ID と同じ規約（§5.7）
-      identifierHint: extractServiceAccountKeyId(credential.serviceAccountKeyJson),
-      configUrl: projectId
-        ? `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(projectId)}`
-        : null,
+  switch (credential.type) {
+    case 'gcp': {
+      const projectId = credential.projectId
+      return {
+        // SA キーの private_key_id 全文。スキャナが格納するキー ID と同じ規約（§5.7）
+        identifierHint: extractServiceAccountKeyId(credential.serviceAccountKeyJson),
+        configUrl: projectId
+          ? `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(projectId)}`
+          : null,
+      }
     }
-  }
-
-  return {
-    identifierHint: githubPrivateKeyFingerprint(credential.privateKey),
-    configUrl: 'https://github.com/settings/apps',
+    case 'github':
+      return {
+        identifierHint: githubPrivateKeyFingerprint(credential.privateKey),
+        configUrl: 'https://github.com/settings/apps',
+      }
+    case 'cloudflare':
+      return {
+        // トークン値の SHA-256 フィンガープリント。トークン ID は値から導出できないため
+        // ハッシュで差し替え（ローテーション）を検知する
+        identifierHint: cloudflareApiTokenFingerprint(credential.apiToken),
+        configUrl: cloudflareApiTokensUrl(credential.accountId),
+      }
+    case 'onepassword': {
+      const accountUrl = options?.onepasswordAccountUrl ?? null
+      return {
+        // Service Account の ID はトークン値から導出できない（列挙 API もない）ため
+        // Cloudflare と同様にフィンガープリントで差し替えを検知する
+        identifierHint: onepasswordServiceAccountTokenFingerprint(credential.serviceAccountToken),
+        configUrl: accountUrl ? onepasswordServiceAccountsUrl(accountUrl) : null,
+      }
+    }
   }
 }
 
@@ -47,9 +77,15 @@ export async function syncManagedInventoryForIntegration(params: {
   integrationType: string
   integrationDisplayName: string
   credential: IntegrationCredentialInput
+  /** integrations.config（非秘密）。1Password の config_url 導出に使う */
+  integrationConfig?: Record<string, unknown> | null
   userId: string
 }): Promise<void> {
-  const { identifierHint, configUrl } = extractManagedCredentialInfo(params.credential)
+  const config = params.integrationConfig ?? {}
+  const { identifierHint, configUrl } = extractManagedCredentialInfo(params.credential, {
+    onepasswordAccountUrl:
+      typeof config['onepasswordAccountUrl'] === 'string' ? config['onepasswordAccountUrl'] : null,
+  })
 
   const user = await db.query.users.findFirst({
     columns: { email: true },

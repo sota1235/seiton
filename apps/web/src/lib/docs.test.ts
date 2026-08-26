@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { getDoc, isValidDocSlug, listDocs, parseFrontmatter } from './docs'
+import {
+  type DocMeta,
+  getDoc,
+  groupDocsBySection,
+  isValidDocSlug,
+  listDocs,
+  listDocsNavSections,
+  parseFrontmatter,
+} from './docs'
 
 describe('parseFrontmatter', () => {
   it('frontmatter の key: value を取り出し、本文から取り除く', () => {
@@ -76,6 +84,54 @@ describe('listDocs', () => {
     const firstIndexOf = (key: string) => sections.indexOf(key)
     expect(firstIndexOf('integrations')).toBeLessThan(firstIndexOf('settings'))
     expect(firstIndexOf('settings')).toBeLessThan(firstIndexOf('inventory'))
+  })
+})
+
+describe('groupDocsBySection', () => {
+  const doc = (slug: string, order = 1): DocMeta => ({
+    slug,
+    title: `title of ${slug}`,
+    description: '',
+    order,
+  })
+
+  it('DOC_SECTIONS の定義順にグルーピングする', () => {
+    const groups = groupDocsBySection([
+      doc('inventory/manual-registration'),
+      doc('settings/services'),
+      doc('integrations/github'),
+    ])
+    expect(groups.map((g) => g.title)).toEqual(['インテグレーション', '設定', 'インベントリ'])
+    expect(groups[0]?.docs.map((d) => d.slug)).toEqual(['integrations/github'])
+  })
+
+  it('未登録ディレクトリのドキュメントは「その他」に回し、一覧から漏らさない', () => {
+    const groups = groupDocsBySection([doc('integrations/github'), doc('unknown-dir/page')])
+    expect(groups.map((g) => g.title)).toEqual(['インテグレーション', 'その他'])
+    expect(groups[1]?.docs.map((d) => d.slug)).toEqual(['unknown-dir/page'])
+  })
+
+  it('ドキュメントが存在しないセクションは出力しない', () => {
+    const groups = groupDocsBySection([doc('settings/services')])
+    expect(groups.map((g) => g.title)).toEqual(['設定'])
+  })
+
+  it('空の入力では空配列を返す', () => {
+    expect(groupDocsBySection([])).toEqual([])
+  })
+})
+
+describe('listDocsNavSections', () => {
+  it('全ドキュメントを href / label のナビ用の形に射影する', () => {
+    const sections = listDocsNavSections()
+    const items = sections.flatMap((section) => section.items)
+    expect(items.length).toBe(listDocs().length)
+    for (const item of items) {
+      expect(item.href).toMatch(/^\/docs\/[a-z0-9/-]+$/)
+      expect(item.label).not.toBe('')
+    }
+    // 一覧ページのリンク先と同じ URL 規則（/docs/{slug}）であること
+    expect(items.map((i) => i.href)).toContain('/docs/integrations/github')
   })
 })
 
