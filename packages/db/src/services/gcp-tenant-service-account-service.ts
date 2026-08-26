@@ -1,5 +1,6 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, ne } from 'drizzle-orm'
+import { normalizeGCPServiceAccountEmail } from '@seiton/shared/gcp-service-account-email'
 import { db } from '../index'
 import { gcpTenantServiceAccounts } from '../schema/gcp-tenant-service-accounts'
 import { integrations } from '../schema/integrations'
@@ -110,8 +111,13 @@ export async function hasOtherGCPIntegrations(
  */
 export async function isTenantServiceAccountOwnedBy(
   organizationId: string,
-  serviceAccountEmail: string,
+  serviceAccountEmail: unknown,
 ): Promise<boolean> {
+  // credentials DB のペイロードはスキーマ検証なしで JSON.parse されるため、
+  // 手動投入レコードの型違い・表記揺れ（大文字混じり等）で誤判定しないよう正規化する
+  const normalized = normalizeGCPServiceAccountEmail(serviceAccountEmail)
+  if (!normalized) return false
+
   const row = await findTenantServiceAccount(organizationId)
-  return row !== null && row.email === serviceAccountEmail
+  return row !== null && normalizeGCPServiceAccountEmail(row.email) === normalized
 }

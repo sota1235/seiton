@@ -4,7 +4,7 @@ import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import type { ScanSummaryItem } from '@seiton/shared'
 import { and, eq, notLike } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredGCPSecret,
@@ -153,6 +153,20 @@ export async function scanGCPIntegration(
   if (!dbCred) {
     throw new Error('Google Cloud integration credential is not configured')
   }
+
+  // キーレス方式では、impersonate するテナント SA がこの組織に払い出したものであることを
+  // 必ず確認する（confused deputy 対策の要。docs/spec-gcp-keyless.md §5）。
+  // 接続 API はサーバ側で SA を解決するため通常は一致するが、credentials DB へ
+  // 直接投入する運用経路（管理スクリプト等）が残るため、実行時にも検証する
+  if (dbCred.authMethod === 'impersonation') {
+    const owned = await isTenantServiceAccountOwnedBy(organizationId, dbCred.serviceAccountEmail)
+    if (!owned) {
+      throw new Error(
+        'この組織に払い出されたテナントサービスアカウントではないため、スキャンを中止しました',
+      )
+    }
+  }
+
   const { secretManager, iam, apiKeys, resourceManager, folders } = await createGCPClients(
     toGCPAuthConfig(dbCred),
   )

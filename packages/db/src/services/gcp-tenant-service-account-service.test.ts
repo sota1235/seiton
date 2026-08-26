@@ -5,12 +5,15 @@ const mocks = vi.hoisted(() => {
   const integrationsFindFirst = vi.fn()
 
   const insertReturning = vi.fn()
-  const onConflictDoUpdate = vi.fn(() => ({ returning: insertReturning }))
+  // 引数の型を明示しないと vi.fn の calls が空タプルに推論され、mock.calls[0] を参照できない
+  const onConflictDoUpdate = vi.fn((_config: { set: Record<string, unknown> }) => ({
+    returning: insertReturning,
+  }))
   const insertValues = vi.fn(() => ({ onConflictDoUpdate }))
   const insert = vi.fn(() => ({ values: insertValues }))
 
   const updateWhere = vi.fn().mockResolvedValue(undefined)
-  const updateSet = vi.fn(() => ({ where: updateWhere }))
+  const updateSet = vi.fn((_values: Record<string, unknown>) => ({ where: updateWhere }))
   const update = vi.fn(() => ({ set: updateSet }))
 
   return {
@@ -92,9 +95,7 @@ describe('recordTenantServiceAccount', () => {
     })
 
     expect(result).toEqual(ROW)
-    const conflictArg = mocks.onConflictDoUpdate.mock.calls[0]?.[0] as
-      | { set: Record<string, unknown> }
-      | undefined
+    const conflictArg = mocks.onConflictDoUpdate.mock.calls[0]?.[0]
     expect(conflictArg?.set['status']).toBe('active')
     expect(conflictArg?.set['disabledAt']).toBeNull()
   })
@@ -120,7 +121,7 @@ describe('markTenantServiceAccountDisabled', () => {
 
     await markTenantServiceAccountDisabled('org-1')
 
-    const setArg = mocks.updateSet.mock.calls[0]?.[0] as Record<string, unknown> | undefined
+    const setArg = mocks.updateSet.mock.calls[0]?.[0]
     expect(setArg?.['status']).toBe('disabled')
     expect(setArg?.['disabledAt']).toBeInstanceOf(Date)
   })
@@ -160,6 +161,25 @@ describe('isTenantServiceAccountOwnedBy', () => {
         'tenant-other@seiton-agents-staging.iam.gserviceaccount.com',
       ),
     ).toBe(false)
+  })
+
+  it('大文字混じりで投入されたレコードも正規化して比較する', async () => {
+    mocks.tenantFindFirst.mockResolvedValue(ROW)
+    const { isTenantServiceAccountOwnedBy } = await import('./gcp-tenant-service-account-service')
+
+    expect(await isTenantServiceAccountOwnedBy('org-1', ROW.email.toUpperCase())).toBe(true)
+  })
+
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['数値', 123],
+    ['SA メールの形式でない文字列', 'not-an-email'],
+  ])('不正な値（%s）は TypeError にせず false を返す', async (_label, input) => {
+    mocks.tenantFindFirst.mockResolvedValue(ROW)
+    const { isTenantServiceAccountOwnedBy } = await import('./gcp-tenant-service-account-service')
+
+    expect(await isTenantServiceAccountOwnedBy('org-1', input)).toBe(false)
   })
 
   it('SA が未発行の組織なら false', async () => {

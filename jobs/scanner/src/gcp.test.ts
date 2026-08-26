@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => {
   const resolveServiceKeyTypeMock = vi.fn()
   const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
   const resolveLocationTypeMock = vi.fn()
+  const isTenantServiceAccountOwnedByMock = vi.fn()
 
   return {
     listSecretsAsyncMock,
@@ -60,6 +61,7 @@ const mocks = vi.hoisted(() => {
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
     resolveLocationTypeMock,
+    isTenantServiceAccountOwnedByMock,
   }
 })
 
@@ -159,6 +161,7 @@ vi.mock('@seiton/db', () => {
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
     resolveLocationType: mocks.resolveLocationTypeMock,
+    isTenantServiceAccountOwnedBy: mocks.isTenantServiceAccountOwnedByMock,
   }
 })
 
@@ -352,6 +355,7 @@ describe('scanGCPIntegration', () => {
     })
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
     mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-gcp', typeId: 'ltype-gcp-sm' })
+    mocks.isTenantServiceAccountOwnedByMock.mockResolvedValue(true)
   })
 
   afterEach(() => {
@@ -509,6 +513,39 @@ describe('scanGCPIntegration', () => {
 
     expect(result).toMatchObject({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
     expect(mocks.resolveGCPSourceAuthClientMock).toHaveBeenCalledTimes(1)
+    // impersonate 先がこの組織に払い出した SA であることを検証してからクライアントを作る
+    expect(mocks.isTenantServiceAccountOwnedByMock).toHaveBeenCalledWith(
+      'org-1',
+      'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+    )
+  })
+
+  it('他組織のテナント SA を指す credential ではスキャンを中止する（confused deputy 対策）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.readGCPCredentialMock.mockResolvedValue({
+      type: 'gcp',
+      authMethod: 'impersonation',
+      serviceAccountEmail: 'tenant-other@seiton-agents.iam.gserviceaccount.com',
+      organizationId: null,
+      projectId: 'test-project',
+    })
+    mocks.isTenantServiceAccountOwnedByMock.mockResolvedValue(false)
+
+    await expect(
+      scanGCPIntegration('integration-1', 'org-1', createScanLogCollector()),
+    ).rejects.toThrow('この組織に払い出されたテナントサービスアカウントではない')
+    // 認証クライアントを作る前に落とす（他組織の SA でトークンを取りにいかない）
+    expect(mocks.resolveGCPSourceAuthClientMock).not.toHaveBeenCalled()
+  })
+
+  it('キー方式では SA の所有検証を行わない（既存接続に影響しない）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupSecretsDiscovery([{ name: 'NEW_SECRET' }])
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.isTenantServiceAccountOwnedByMock).not.toHaveBeenCalled()
   })
 
   it('新規シークレットを identity_location として INSERT する', async () => {
