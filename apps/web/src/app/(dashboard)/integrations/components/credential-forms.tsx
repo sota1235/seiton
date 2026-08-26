@@ -10,78 +10,265 @@ type CredentialFormProps = {
   submitLabel?: string
 }
 
+/** キーレス方式でユーザーがテナント SA に付与するロール（ユーザードキュメントと揃える） */
+const GCP_REQUIRED_ROLES = [
+  { role: 'roles/iam.serviceAccountViewer', purpose: 'サービスアカウントとキーの一覧' },
+  { role: 'roles/secretmanager.viewer', purpose: 'Secret Manager のシークレット一覧' },
+  { role: 'roles/serviceusage.apiKeysViewer', purpose: 'API キーの一覧' },
+] as const
+
+/** 組織全体をスキャンする場合に追加で必要なロール */
+const GCP_ORGANIZATION_SCOPE_ROLE = {
+  role: 'roles/browser',
+  purpose: '配下プロジェクトの列挙',
+} as const
+
+type GCPAuthMethod = 'impersonation' | 'service_account_key'
+type GCPScanScope = 'project' | 'organization'
+
+/**
+ * Google Cloud 接続フォーム。
+ *
+ * 認証方式は 2 つある（docs/spec-gcp-keyless.md）。
+ * - キーレス（推奨）: seiton が払い出すテナント SA に閲覧ロールを付与してもらう。
+ *   キーはどこにも作られない。方式を選んだ時点で SA を発行し、メールアドレスを表示する
+ * - サービスアカウントキー: 従来方式。キー作成が組織ポリシーで禁止されている場合や
+ *   ドメイン制限共有で外部プリンシパルへの付与ができない場合のフォールバック
+ */
 export function GCPCredentialForm({
   onSubmit,
   isSaving,
   error,
   submitLabel = '保存する',
 }: CredentialFormProps) {
+  const [authMethod, setAuthMethod] = useState<GCPAuthMethod | null>(null)
+  const [tenantEmail, setTenantEmail] = useState<string | null>(null)
+  const [isProvisioning, setIsProvisioning] = useState(false)
+  const [provisioningError, setProvisioningError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const [saKeyJson, setSaKeyJson] = useState('')
+  const [scope, setScope] = useState<GCPScanScope>('project')
   const [gcpOrgId, setGcpOrgId] = useState('')
   const [projectId, setProjectId] = useState('')
 
+  // キーレスを選んだ時点でテナント SA を発行する（発行 API は組織ごとに冪等）
+  async function selectKeyless() {
+    setAuthMethod('impersonation')
+    if (tenantEmail || isProvisioning) return
+
+    setIsProvisioning(true)
+    setProvisioningError(null)
+    try {
+      const res = await fetch('/api/integrations/gcp/tenant-service-account', { method: 'POST' })
+      const data = (await res.json()) as { email?: string; error?: string }
+      if (!res.ok || typeof data.email !== 'string') {
+        setProvisioningError(
+          typeof data.error === 'string' ? data.error : 'サービスアカウントの発行に失敗しました',
+        )
+        return
+      }
+      setTenantEmail(data.email)
+    } catch {
+      setProvisioningError('サービスアカウントの発行に失敗しました')
+    } finally {
+      setIsProvisioning(false)
+    }
+  }
+
+  async function copyTenantEmail() {
+    if (!tenantEmail) return
+    try {
+      await navigator.clipboard.writeText(tenantEmail)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // クリップボードが使えない環境では、表示されている値を手で選択してもらう
+    }
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    onSubmit({
-      type: 'gcp',
-      serviceAccountKeyJson: saKeyJson,
-      organizationId: gcpOrgId || null,
-      projectId: projectId || null,
-    })
+    if (!authMethod) return
+
+    const scanScope =
+      scope === 'project'
+        ? { scope: 'project' as const, projectId: projectId.trim() }
+        : { scope: 'organization' as const, organizationId: gcpOrgId.trim() }
+
+    // キーレス方式ではテナント SA のメールアドレスを送らない。
+    // サーバがセッションの組織から解決する（confused deputy 対策）
+    onSubmit(
+      authMethod === 'impersonation'
+        ? { type: 'gcp', authMethod, ...scanScope }
+        : { type: 'gcp', authMethod, serviceAccountKeyJson: saKeyJson, ...scanScope },
+    )
   }
+
+  const canSubmit =
+    authMethod !== null &&
+    (authMethod === 'service_account_key' || tenantEmail !== null) &&
+    (scope === 'project' ? projectId.trim() !== '' : gcpOrgId.trim() !== '')
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <DocsLink
-        slug="integrations/google-cloud"
-        label="サービスアカウントの作成とセットアップ手順を見る"
-      />
-      <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">
-          サービスアカウントキー JSON <span className="text-red-500">*</span>
-        </label>
-        <textarea
-          required
-          value={saKeyJson}
-          onChange={(e) => setSaKeyJson(e.target.value)}
-          placeholder='{"type":"service_account","project_id":"...","private_key":"...",...}'
-          rows={6}
-          className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
-        />
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <DocsLink slug="integrations/google-cloud" label="Google Cloud のセットアップ手順を見る" />
+
+      <fieldset>
+        <legend className="block text-xs font-medium text-gray-600 mb-1.5">
+          認証方式 <span className="text-red-500">*</span>
+        </legend>
+        <div className="space-y-2">
+          <label className="flex gap-2.5 items-start p-3 border rounded-md cursor-pointer bg-white hover:bg-gray-50">
+            <input
+              type="radio"
+              name="gcp-auth-method"
+              className="mt-0.5"
+              checked={authMethod === 'impersonation'}
+              onChange={() => void selectKeyless()}
+            />
+            <span className="text-sm">
+              <span className="font-medium">キーレス（推奨）</span>
+              <span className="block text-xs text-gray-500 mt-0.5">
+                seiton が発行するサービスアカウントに、閲覧ロールを付与して接続します。
+                キーを作成・保管する必要がありません
+              </span>
+            </span>
+          </label>
+          <label className="flex gap-2.5 items-start p-3 border rounded-md cursor-pointer bg-white hover:bg-gray-50">
+            <input
+              type="radio"
+              name="gcp-auth-method"
+              className="mt-0.5"
+              checked={authMethod === 'service_account_key'}
+              onChange={() => setAuthMethod('service_account_key')}
+            />
+            <span className="text-sm">
+              <span className="font-medium">サービスアカウントキー</span>
+              <span className="block text-xs text-gray-500 mt-0.5">
+                自分で作成したサービスアカウントのキー JSON を預けます
+              </span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
+      {authMethod === 'impersonation' && (
+        <div className="p-3 border rounded-md bg-gray-50 space-y-2.5">
+          {isProvisioning && (
+            <p className="text-xs text-gray-500">サービスアカウントを発行しています...</p>
+          )}
+          {provisioningError && <p className="text-xs text-red-600">{provisioningError}</p>}
+          {tenantEmail && (
+            <>
+              <div>
+                <p className="text-xs font-medium text-gray-600 mb-1">
+                  このサービスアカウントにロールを付与してください
+                </p>
+                <div className="flex items-center gap-2">
+                  <code
+                    data-testid="gcp-tenant-service-account"
+                    className="flex-1 text-xs font-mono bg-white border rounded px-2 py-1.5 text-gray-700 break-all"
+                  >
+                    {tenantEmail}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void copyTenantEmail()}
+                    className="px-2.5 py-1.5 text-xs rounded-md border text-gray-600 hover:bg-white transition-colors shrink-0"
+                  >
+                    {copied ? 'コピーしました' : 'コピー'}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-gray-600 mb-1">付与するロール</p>
+                <ul className="space-y-0.5">
+                  {[
+                    ...GCP_REQUIRED_ROLES,
+                    ...(scope === 'organization' ? [GCP_ORGANIZATION_SCOPE_ROLE] : []),
+                  ].map((r) => (
+                    <li key={r.role} className="text-xs text-gray-500">
+                      <code className="font-mono text-gray-700">{r.role}</code> — {r.purpose}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {authMethod === 'service_account_key' && (
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
-            Organization ID
+            サービスアカウントキー JSON <span className="text-red-500">*</span>
           </label>
-          <input
-            type="text"
-            value={gcpOrgId}
-            onChange={(e) => setGcpOrgId(e.target.value)}
-            placeholder="123456789"
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+          <textarea
+            required
+            value={saKeyJson}
+            onChange={(e) => setSaKeyJson(e.target.value)}
+            placeholder='{"type":"service_account","project_id":"...","private_key":"...",...}'
+            rows={6}
+            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
           />
-          <p className="text-xs text-gray-400 mt-0.5">組織全体をスキャン</p>
         </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            Project ID
-          </label>
-          <input
-            type="text"
-            value={projectId}
-            onChange={(e) => setProjectId(e.target.value)}
-            placeholder="my-project-id"
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          />
-          <p className="text-xs text-gray-400 mt-0.5">単一プロジェクトをスキャン</p>
-        </div>
-      </div>
+      )}
+
+      {authMethod && (
+        <fieldset>
+          <legend className="block text-xs font-medium text-gray-600 mb-1.5">
+            スキャン範囲 <span className="text-red-500">*</span>
+          </legend>
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="gcp-scan-scope"
+                checked={scope === 'project'}
+                onChange={() => setScope('project')}
+              />
+              プロジェクト
+            </label>
+            {scope === 'project' && (
+              <input
+                type="text"
+                required
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                placeholder="my-project-id"
+                aria-label="Project ID"
+                className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
+              />
+            )}
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="gcp-scan-scope"
+                checked={scope === 'organization'}
+                onChange={() => setScope('organization')}
+              />
+              組織全体
+            </label>
+            {scope === 'organization' && (
+              <input
+                type="text"
+                required
+                value={gcpOrgId}
+                onChange={(e) => setGcpOrgId(e.target.value)}
+                placeholder="123456789012"
+                aria-label="Organization ID"
+                className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
+              />
+            )}
+          </div>
+        </fieldset>
+      )}
+
       {error && <p className="text-xs text-red-600">{error}</p>}
       <div className="flex items-center gap-2 justify-end pt-2">
         <button
           type="submit"
-          disabled={isSaving}
+          disabled={isSaving || !canSubmit}
           className="px-4 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
         >
           {isSaving ? '保存中...' : submitLabel}

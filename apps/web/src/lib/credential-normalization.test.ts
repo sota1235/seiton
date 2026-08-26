@@ -86,9 +86,11 @@ describe('normalizeCredentialInput (gcp)', () => {
   })
 
   it('scope=organization は organizationId のみを持つ payload に変換する', () => {
-    const { projectId: _projectId, ...base } = gcpCredential()
+    const { type, serviceAccountKeyJson, authMethod } = gcpCredential()
     const result = normalizeCredentialInput({
-      ...base,
+      type,
+      serviceAccountKeyJson,
+      authMethod,
       scope: 'organization' as const,
       organizationId: '123456789012',
     })
