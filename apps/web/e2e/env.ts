@@ -48,6 +48,19 @@ export const E2E_ORG = {
   domain: 'e2e.example.com',
 } as const
 
+/**
+ * キーレス連携（impersonation）の E2E で使うエージェントプロジェクトとテナント SA。
+ *
+ * SA の発行は GCP の IAM API を呼ぶため、E2E ではブラウザ側で発行 API を
+ * page.route() モックし、サーバ側は global-setup が投入する台帳の行を引く。
+ * モックが返すメールアドレスと台帳の値を一致させる必要があるため定数で共有する
+ */
+export const E2E_GCP_AGENTS_PROJECT_ID = 'seiton-agents-e2e'
+export const E2E_GCP_TENANT_SERVICE_ACCOUNT = {
+  accountId: 'tenant-e2e0000000000000000',
+  email: `tenant-e2e0000000000000000@${E2E_GCP_AGENTS_PROJECT_ID}.iam.gserviceaccount.com`,
+} as const
+
 export const E2E_ADMIN_USER = {
   id: 'e2e-user-0000-0000-0000-00000000001',
   email: 'e2e-admin@e2e.example.com',

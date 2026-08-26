@@ -30,7 +30,12 @@ export function CreateIntegrationDialog({
     setError(null)
   }, [integrationType, open])
 
-  async function create(body: Record<string, unknown>) {
+  /**
+   * 作成 API を呼び、成功したら一覧を更新して true を返す。
+   * ダイアログを閉じるかはフォームごとに決める（GCP キーレスは閉じる前に
+   * セットアップ手順を表示するため、ここでは閉じない）
+   */
+  async function create(body: Record<string, unknown>): Promise<boolean> {
     setIsSaving(true)
     setError(null)
     try {
@@ -46,29 +51,35 @@ export function CreateIntegrationDialog({
       if (!res.ok) {
         const data = await res.json() as { error?: string }
         setError(typeof data.error === 'string' ? data.error : '作成に失敗しました')
-        return
+        return false
       }
       onCreated()
-      onClose()
+      return true
     } catch {
       setError('作成に失敗しました')
+      return false
     } finally {
       setIsSaving(false)
     }
   }
 
   async function handleCredentialSubmit(credentialData: Record<string, unknown>) {
-    await create({ config: {}, credential: credentialData })
+    if (await create({ config: {}, credential: credentialData })) onClose()
+  }
+
+  // GCP はフォーム側が成功後の遷移（キーレスのセットアップ手順表示 → 閉じる）を制御する
+  function handleGCPSubmit(credentialData: Record<string, unknown>): Promise<boolean> {
+    return create({ config: {}, credential: credentialData })
   }
 
   // AWS はキーを預からないため credential ではなく config（非秘密）として送る
   async function handleAWSConfigSubmit(configData: Record<string, unknown>) {
-    await create({ config: configData })
+    if (await create({ config: configData })) onClose()
   }
 
   // 1Password はトークン（credential）と同期タグ等（非秘密の config）を同時に受け取る
   async function handleOnePasswordSubmit(data: OnePasswordConnectPayload) {
-    await create({ config: data.config, credential: data.credential })
+    if (await create({ config: data.config, credential: data.credential })) onClose()
   }
 
   return (
@@ -95,10 +106,11 @@ export function CreateIntegrationDialog({
 
         {integrationType === 'gcp' && (
           <GCPCredentialForm
-            onSubmit={handleCredentialSubmit}
+            onSubmit={handleGCPSubmit}
             isSaving={isSaving}
             error={error}
             submitLabel="作成する"
+            onFinished={onClose}
           />
         )}
         {integrationType === 'github' && (

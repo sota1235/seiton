@@ -16,9 +16,11 @@ import {
   updateManagedCredentialConfigUrl,
   releaseManagedInventoryInTx,
   IntegrationServiceError,
+  hasOtherGCPIntegrations,
 } from '@seiton/db'
 import { onepasswordServiceAccountsUrl } from '@seiton/shared'
 import { deleteCredential } from '@seiton/credentials-db'
+import { disableTenantServiceAccount } from '@/lib/gcp-tenant-provisioning'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
@@ -283,6 +285,21 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
 
   // credentials DB からも削除（別 DB なのでトランザクション外）
   await deleteCredential(id, organizationId)
+
+  // キーレス連携のテナント SA は、組織の Google Cloud 接続が 0 件になったときだけ
+  // 無効化する（他の GCP 接続が残っていれば使い続けるため触らない）。
+  // 削除ではなく無効化なのは、SA を削除すると 30 日間は同名で再作成できず、
+  // 誤って切断した場合に再接続できなくなるため（docs/spec-gcp-keyless.md §7）。
+  // 切断自体は完了しているので、失敗しても 5xx にはしない
+  if (deleted.type === 'gcp') {
+    try {
+      if (!(await hasOtherGCPIntegrations(organizationId, id))) {
+        await disableTenantServiceAccount(organizationId)
+      }
+    } catch (err) {
+      console.error('[integrations] テナント SA の無効化に失敗しました', err)
+    }
+  }
 
   return new NextResponse(null, { status: 204 })
 })

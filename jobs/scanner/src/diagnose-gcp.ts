@@ -210,8 +210,9 @@ async function main(): Promise<void> {
     resourceManager: projectsClient,
     folders: foldersClient,
     auth,
-    credentials: normalizedCredentials,
-  } = createGCPClients(raw)
+  } = await createGCPClients({ authMethod: 'service_account_key', serviceAccountKeyJson: raw })
+  // createGCPClients 内部と同じ正規化結果（冒頭で検証済みの normalized）を使い回す
+  const normalizedCredentials = normalized.credentials
   const organizationsClient = new OrganizationsClient({ credentials: normalizedCredentials })
 
   console.log('\n=== 認証の診断 ===')

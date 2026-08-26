@@ -169,6 +169,13 @@
       "when": 1787443200000,
       "tag": "0023_onepassword_sync_targets",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1787529600000,
+      "tag": "0024_gcp_tenant_service_accounts",
+      "breakpoints": true
     }
   ]
 }

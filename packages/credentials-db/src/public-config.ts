@@ -15,6 +15,9 @@ export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
   'clientId',
   'projectId',
   'gcpOrganizationId',
+  // GCP の認証方式（'impersonation' | 'service_account_key'）。切断手順が方式で異なるため
+  // カードに表示する（docs/integrations/disconnect.md）
+  'gcpAuthMethod',
   'cloudflareAccountId',
   // AWS は AssumeRole ベースでキーを預からず、ロール ARN / リージョン（非秘密）を
   // フォームから直接 config に保存する（credential 由来ではない）
@@ -51,6 +54,19 @@ export function extractPublicIntegrationConfig(
 ): PublicIntegrationConfig {
   switch (credential.type) {
     case 'gcp': {
+      // キーレス方式（impersonation）はキー JSON を持たず、テナント SA の
+      // メールアドレス（非秘密）をカード表示用に公開する
+      if (credential.authMethod === 'impersonation') {
+        return pickPublicKeys({
+          gcpAuthMethod: credential.authMethod,
+          clientEmail: credential.serviceAccountEmail,
+          // キー方式からの切り替え時に旧キーの clientId が config に残らないよう、
+          // キーを明示的に null で出力する（保存側は { ...current, ...public } でマージする）
+          clientId: null,
+          projectId: credential.projectId ?? null,
+          gcpOrganizationId: credential.organizationId ?? null,
+        })
+      }
       let saKey: Record<string, unknown> = {}
       try {
         const parsed: unknown = JSON.parse(credential.serviceAccountKeyJson)
@@ -67,6 +83,8 @@ export function extractPublicIntegrationConfig(
         clientId: saKey['client_id'] ?? null,
         projectId: credential.projectId ?? saKey['project_id'] ?? null,
         gcpOrganizationId: credential.organizationId ?? null,
+        // authMethod が欠落した既存レコードはキー方式（後方互換）
+        gcpAuthMethod: credential.authMethod ?? 'service_account_key',
       })
     }
     case 'github':

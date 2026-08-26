@@ -850,10 +850,15 @@ export type ReleaseManagedInventoryParams = {
   integrationId: string
   organizationId: string
   /**
-   * true の場合、管理 Credential も削除する（切断時の deleteAssociatedData=true）。
-   * false の場合は通常 Credential 化して棚卸し対象に残す（§5.4）
+   * 管理 Credential の扱い:
+   * - true: 削除する（切断時の deleteAssociatedData=true）
+   * - false: 通常 Credential 化して棚卸し対象に残す（§5.4）
+   * - 'phantom-only': identifier_hint が null（預かったキーの実体を指さないレコード）の
+   *   場合のみ削除し、実体を指す場合は通常 Credential 化する。キー方式→キーレスの
+   *   切り替えで使う: 物理キーは失効していないため棚卸しから消してはならない一方、
+   *   キーレス接続で誤登録された実体のないレコードは残しても意味がないため削除する
    */
-  deleteCredential: boolean
+  deleteCredential: boolean | 'phantom-only'
 } & ManagedActor
 
 /**
@@ -908,8 +913,13 @@ export async function releaseManagedInventoryInTx(
     )
   }
 
+  const shouldDeleteCredential =
+    managedCredential !== undefined &&
+    (params.deleteCredential === true ||
+      (params.deleteCredential === 'phantom-only' && managedCredential.identifierHint === null))
+
   if (managedCredential) {
-    if (params.deleteCredential) {
+    if (shouldDeleteCredential) {
       await tx
         .delete(credentialAdmins)
         .where(eq(credentialAdmins.credentialId, managedCredential.id))
@@ -940,7 +950,7 @@ export async function releaseManagedInventoryInTx(
         credentialId: managedCredential?.id ?? null,
         locationId: managedLocation?.id ?? null,
       },
-      after: { credentialDeleted: params.deleteCredential && managedCredential !== undefined },
+      after: { credentialDeleted: shouldDeleteCredential },
     },
     tx,
   )

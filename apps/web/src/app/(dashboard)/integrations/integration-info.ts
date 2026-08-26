@@ -16,6 +16,8 @@ export type GCPIntegrationInfo = {
   projectId: string | null
   serviceAccountEmail: string | null
   serviceAccountUniqueId: string | null
+  /** 'impersonation'（キーレス）| 'service_account_key'。導入前の接続では null */
+  authMethod: string | null
 }
 
 export type CloudflareIntegrationInfo = {
@@ -46,6 +48,7 @@ export function extractGCPInfoFromConfig(config: Record<string, unknown>): GCPIn
   const clientId = typeof config['clientId'] === 'string' ? config['clientId'] : null
   const projectId = typeof config['projectId'] === 'string' ? config['projectId'] : null
   const gcpOrganizationId = typeof config['gcpOrganizationId'] === 'string' ? config['gcpOrganizationId'] : null
+  const authMethod = typeof config['gcpAuthMethod'] === 'string' ? config['gcpAuthMethod'] : null
 
   if (!clientEmail && !projectId && !gcpOrganizationId) return null
 
@@ -55,6 +58,7 @@ export function extractGCPInfoFromConfig(config: Record<string, unknown>): GCPIn
     projectId,
     serviceAccountEmail: clientEmail,
     serviceAccountUniqueId: clientId,
+    authMethod,
   }
 }
 

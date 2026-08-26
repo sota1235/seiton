@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto'
 
 const mocks = vi.hoisted(() => ({
+  releaseManagedInventory: vi.fn().mockResolvedValue(undefined),
   usersFindFirst: vi.fn(),
   syncManagedInventory: vi.fn(),
 }))
@@ -10,6 +11,7 @@ vi.mock('@seiton/db', () => ({
   db: { query: { users: { findFirst: mocks.usersFindFirst } } },
   users: {},
   syncManagedInventory: mocks.syncManagedInventory,
+  releaseManagedInventory: mocks.releaseManagedInventory,
 }))
 
 import {
@@ -193,5 +195,61 @@ describe('managedInventoryErrorResponse', () => {
     wrongCode.name = 'ManagedInventoryError'
     expect(managedInventoryErrorResponse(wrongCode)).toBeNull()
     expect(managedInventoryErrorResponse('not-an-error')).toBeNull()
+  })
+})
+
+describe('syncManagedInventoryForIntegration（キーレス方式）', () => {
+  it('impersonation では管理レコードを作らず、残っていれば phantom-only で解除する', async () => {
+    await syncManagedInventoryForIntegration({
+      organizationId: 'org-1',
+      integrationId: 'int-1',
+      integrationType: 'gcp',
+      integrationDisplayName: 'Google Cloud',
+      credential: {
+        type: 'gcp',
+        authMethod: 'impersonation',
+        serviceAccountEmail: 'tenant-abc@seiton-agents-staging.iam.gserviceaccount.com',
+        organizationId: null,
+        projectId: 'customer-project',
+      },
+      userId: 'user-1',
+    })
+
+    // 預かるキーが存在しないため、セルフインベントリの登録は行わない
+    expect(mocks.syncManagedInventory).not.toHaveBeenCalled()
+    // 残っている管理レコードは解除する。実体のない誤登録（hint なし）のみ削除し、
+    // キー方式から切り替えた実在キーのレコードは通常 Credential 化して棚卸しに残す
+    expect(mocks.releaseManagedInventory).toHaveBeenCalledWith({
+      integrationId: 'int-1',
+      organizationId: 'org-1',
+      deleteCredential: 'phantom-only',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+  })
+
+  it('キー方式（authMethod: service_account_key）は従来どおり登録する', async () => {
+    await syncManagedInventoryForIntegration({
+      organizationId: 'org-1',
+      integrationId: 'int-1',
+      integrationType: 'gcp',
+      integrationDisplayName: 'Google Cloud',
+      credential: {
+        type: 'gcp',
+        authMethod: 'service_account_key',
+        serviceAccountKeyJson: JSON.stringify({
+          type: 'service_account',
+          project_id: 'p',
+          private_key_id: 'key-id',
+          client_email: 'sa@p.iam.gserviceaccount.com',
+        }),
+        organizationId: null,
+        projectId: 'p',
+      },
+      userId: 'user-1',
+    })
+
+    expect(mocks.releaseManagedInventory).not.toHaveBeenCalled()
+    expect(mocks.syncManagedInventory).toHaveBeenCalled()
   })
 })

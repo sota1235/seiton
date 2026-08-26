@@ -16,7 +16,8 @@ function gcpCredential(privateKeyValue: string = pkcs8Pem) {
       private_key: privateKeyValue,
       client_email: 'seiton-scan@admin-seiton.iam.gserviceaccount.com',
     }),
-    organizationId: null,
+    authMethod: 'service_account_key' as const,
+    scope: 'project' as const,
     projectId: 'admin-seiton',
   }
 }
@@ -58,6 +59,7 @@ describe('normalizeCredentialInput (gcp)', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     if (result.credential.type !== 'gcp') throw new Error('unexpected type')
+    if (result.credential.authMethod !== 'service_account_key') throw new Error('unexpected method')
     const parsed = JSON.parse(result.credential.serviceAccountKeyJson) as Record<string, string>
     expect(parsed['private_key']).toBe(pkcs8Pem)
   })
@@ -68,6 +70,72 @@ describe('normalizeCredentialInput (gcp)', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toContain('private_key')
+  })
+
+  it('scope=project は projectId のみを持つ payload に変換する', () => {
+    const result = normalizeCredentialInput(gcpCredential())
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.credential).toMatchObject({
+      type: 'gcp',
+      authMethod: 'service_account_key',
+      organizationId: null,
+      projectId: 'admin-seiton',
+    })
+  })
+
+  it('scope=organization は organizationId のみを持つ payload に変換する', () => {
+    const { type, serviceAccountKeyJson, authMethod } = gcpCredential()
+    const result = normalizeCredentialInput({
+      type,
+      serviceAccountKeyJson,
+      authMethod,
+      scope: 'organization' as const,
+      organizationId: '123456789012',
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.credential).toMatchObject({
+      organizationId: '123456789012',
+      projectId: null,
+    })
+  })
+})
+
+describe('normalizeCredentialInput (gcp / キーレス)', () => {
+  const keylessInput = {
+    type: 'gcp' as const,
+    authMethod: 'impersonation' as const,
+    scope: 'project' as const,
+    projectId: 'customer-project',
+  }
+
+  it('呼び出し元が解決したテナント SA を payload に入れる', () => {
+    const result = normalizeCredentialInput(keylessInput, {
+      gcpTenantServiceAccountEmail: 'tenant-abc@seiton-agents-staging.iam.gserviceaccount.com',
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.credential).toEqual({
+      type: 'gcp',
+      authMethod: 'impersonation',
+      serviceAccountEmail: 'tenant-abc@seiton-agents-staging.iam.gserviceaccount.com',
+      organizationId: null,
+      projectId: 'customer-project',
+    })
+    // キーレス方式ではキー由来のメタ情報を持たない
+    expect(result.gcp).toBeUndefined()
+  })
+
+  it('テナント SA が渡されていない場合はエラーにする（入力からは受け取らない）', () => {
+    const result = normalizeCredentialInput(keylessInput)
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain('テナント用サービスアカウント')
   })
 })
 
