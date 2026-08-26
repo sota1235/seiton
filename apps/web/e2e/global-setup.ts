@@ -8,6 +8,8 @@ import {
   E2E_AUTH_SECRET,
   E2E_BASE_URL,
   E2E_DATABASE_URL,
+  E2E_GCP_AGENTS_PROJECT_ID,
+  E2E_GCP_TENANT_SERVICE_ACCOUNT,
   E2E_MEMBER_USER,
   E2E_ORG,
   E2E_PORT,
@@ -30,7 +32,7 @@ const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24
 async function seedTestData(): Promise<void> {
   // @seiton/db は import 時に DATABASE_URL を検証するため、読み込み前に設定する
   process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
-  const { organizations, users } = await import('@seiton/db')
+  const { organizations, users, gcpTenantServiceAccounts } = await import('@seiton/db')
 
   const client = postgres(E2E_DATABASE_URL, { max: 1 })
   const db = drizzle(client)
@@ -52,6 +54,24 @@ async function seedTestData(): Promise<void> {
         // ロール変更テストが途中で失敗しても、次回実行時にベースラインへ戻す
         .onConflictDoUpdate({ target: users.id, set: { role: user.role } })
     }
+
+    // キーレス連携のテナント SA 台帳。接続 API は「入力ではなくこの台帳から」
+    // SA を解決するため、E2E で発行 API をモックするだけでは接続できない
+    await db
+      .insert(gcpTenantServiceAccounts)
+      .values({
+        id: 'e2e-gcp-sa-0000-0000-000000000001',
+        organizationId: E2E_ORG.id,
+        agentsProjectId: E2E_GCP_AGENTS_PROJECT_ID,
+        accountId: E2E_GCP_TENANT_SERVICE_ACCOUNT.accountId,
+        email: E2E_GCP_TENANT_SERVICE_ACCOUNT.email,
+        status: 'active',
+      })
+      // 切断テストが SA を無効化するため、実行のたびに active へ戻す
+      .onConflictDoUpdate({
+        target: gcpTenantServiceAccounts.organizationId,
+        set: { status: 'active', disabledAt: null },
+      })
   } finally {
     await client.end()
   }

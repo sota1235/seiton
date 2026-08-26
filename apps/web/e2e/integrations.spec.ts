@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { uniqueName } from './helpers'
+import { E2E_GCP_TENANT_SERVICE_ACCOUNT } from './env'
 
 // GitHub からダウンロードできる .pem と同じ PKCS#1 形式のテスト用鍵
 // （インテグレーション作成時は外部 API を呼ばないため、パース可能な鍵であればよい）
@@ -91,10 +92,11 @@ test.describe('インテグレーション', () => {
 
     const dialog = page.getByRole('dialog')
     await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
+    await selectGCPKeyMethod(dialog)
     await dialog
       .getByPlaceholder('{"type":"service_account"', { exact: false })
       .fill(buildServiceAccountKeyJson('not-a-parseable-key'))
-    await dialog.getByPlaceholder('123456789', { exact: true }).fill('761723565559')
+    await selectGCPOrganizationScope(dialog, '761723565559')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
     await expect(dialog.getByText('private_key', { exact: false })).toBeVisible()
@@ -119,14 +121,95 @@ test.describe('インテグレーション', () => {
 
     const dialog = page.getByRole('dialog')
     await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
+    await selectGCPKeyMethod(dialog)
     await dialog.getByPlaceholder('{"type":"service_account"', { exact: false }).fill(mangled)
-    await dialog.getByPlaceholder('123456789', { exact: true }).fill('761723565559')
+    await selectGCPOrganizationScope(dialog, '761723565559')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
     const card = page.getByTestId('integration-card').filter({ hasText: displayName })
     await expect(card.getByText('認証情報設定済み')).toBeVisible()
 
     await disconnectIntegration(page, card)
+  })
+
+  test('キーレスを選ぶとテナント SA が発行され、付与するロールが案内される', async ({ page }) => {
+    const tenantEmail = E2E_GCP_TENANT_SERVICE_ACCOUNT.email
+    // テナント SA の発行は GCP の IAM API を呼ぶため、E2E ではレスポンスをモックする
+    await page.route('**/api/integrations/gcp/tenant-service-account', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ email: tenantEmail }),
+      }),
+    )
+
+    await page.goto('/integrations')
+    await openGCPConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    // 認証方式は未選択で、キー入力欄もスキャン範囲もまだ出ていない
+    await expect(dialog.getByPlaceholder('{"type":"service_account"', { exact: false })).toBeHidden()
+    await expect(dialog.getByRole('group', { name: 'スキャン範囲' })).toBeHidden()
+
+    await dialog.getByRole('radio').first().check()
+
+    await expect(dialog.getByTestId('gcp-tenant-service-account')).toHaveText(tenantEmail)
+    await expect(dialog.getByText('roles/iam.serviceAccountViewer')).toBeVisible()
+    await expect(dialog.getByText('roles/secretmanager.viewer')).toBeVisible()
+    await expect(dialog.getByText('roles/serviceusage.apiKeysViewer')).toBeVisible()
+    // プロジェクト範囲では組織スキャン用のロールは案内しない
+    await expect(dialog.getByText('roles/browser')).toBeHidden()
+
+    // キー JSON の入力欄は出ない（キーを預からない方式のため）
+    await expect(dialog.getByPlaceholder('{"type":"service_account"', { exact: false })).toBeHidden()
+
+    // 組織全体に切り替えると roles/browser が追加で案内される
+    await dialog.getByRole('group', { name: 'スキャン範囲' }).getByRole('radio').nth(1).check()
+    await expect(dialog.getByText('roles/browser')).toBeVisible()
+  })
+
+  test('キーレスで Google Cloud インテグレーションを接続・切断できる', async ({ page }) => {
+    const displayName = uniqueName('GCP-E2E-Keyless')
+    const tenantEmail = E2E_GCP_TENANT_SERVICE_ACCOUNT.email
+    await page.route('**/api/integrations/gcp/tenant-service-account', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ email: tenantEmail }),
+      }),
+    )
+
+    await page.goto('/integrations')
+    await openGCPConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
+    await dialog.getByRole('radio').first().check()
+    await expect(dialog.getByTestId('gcp-tenant-service-account')).toHaveText(tenantEmail)
+    await dialog.getByLabel('Project ID').fill('e2e-keyless-project')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await expect(card.getByText('認証情報設定済み')).toBeVisible()
+
+    await disconnectIntegration(page, card)
+  })
+
+  test('スキャン範囲を選ぶまでは作成できない', async ({ page }) => {
+    await page.goto('/integrations')
+    await openGCPConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    const submit = dialog.getByRole('button', { name: '作成する' })
+    // 認証方式が未選択の間は送信できない
+    await expect(submit).toBeDisabled()
+
+    await selectGCPKeyMethod(dialog)
+    // 方式を選んでもスキャン範囲の ID が空なら送信できない
+    await expect(submit).toBeDisabled()
+
+    await dialog.getByLabel('Project ID').fill('e2e-project')
+    await expect(submit).toBeEnabled()
   })
 
   test('Cloudflare インテグレーションを接続・切断できる', async ({ page }) => {
@@ -599,6 +682,18 @@ async function openOnePasswordConnectDialog(page: Page) {
 
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('1Password を接続')).toBeVisible()
+}
+
+/** 認証方式で「サービスアカウントキー」を選ぶ（キー入力欄はこの後に現れる） */
+async function selectGCPKeyMethod(dialog: Locator) {
+  await dialog.getByRole('radio').nth(1).check()
+  await expect(dialog.getByPlaceholder('{"type":"service_account"', { exact: false })).toBeVisible()
+}
+
+/** スキャン範囲で「組織全体」を選び、組織 ID を入力する */
+async function selectGCPOrganizationScope(dialog: Locator, organizationId: string) {
+  await dialog.getByRole('group', { name: 'スキャン範囲' }).getByRole('radio').nth(1).check()
+  await dialog.getByLabel('Organization ID').fill(organizationId)
 }
 
 async function openGCPConnectDialog(page: Page) {

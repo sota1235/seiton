@@ -1,7 +1,7 @@
 # 検討書: Google Cloud 連携のキーレス化
 
-> ステータス: **Phase K1（認証基盤）実装済み** — 方式は案 B で確定。web の接続 UI・SA プロビジョニング（K2 以降）は未着手
-> 最終更新: 2026-08-22
+> ステータス: **Phase K2（接続 UI・SA プロビジョニング）実装済み** — 方式は案 B で確定。セルフインベントリ対応・移行導線（K3 以降）は未着手
+> 最終更新: 2026-08-25
 
 ## 1. 背景と動機
 
@@ -114,10 +114,10 @@ Cloud Run Jobs (scanner)
 | ✅ K1 | `packages/shared/src/gcp-service-account-email.ts` | SA メールアドレスの検証・正規化（`normalizeGCPServiceAccountEmail`）。K2 の入力バリデーションでも共用する |
 | ✅ K1 | `jobs/scanner/src/gcp-source-auth.ts`（新規） | source credentials（第 1 ホップ）の解決。ADC に委ねることでデプロイ先非依存（§「デプロイ先の可搬性」） |
 | ✅ K1 | `jobs/scanner/src/gcp-clients.ts` | `createGCPClients` を `GCPAuthConfig`（判別可能ユニオン）受け取りに変更。impersonation 時は `google-auth-library` の `Impersonated` クライアント（source = ADC、targetPrincipal = テナント SA、scope は現行と同じ `cloud-platform`）を構築し、全クライアントに `auth` として渡す。**ローカル開発でも開発者の gcloud ADC にテナント SA への Token Creator があればそのまま動く**ため、AWS の `SCANNER_AWS_CREDENTIAL_SOURCE` のような環境変数分岐は不要 |
-| K2 | `apps/web/src/lib/integration-schemas.ts` | `gcpCredentialSchema` を discriminated union 化 |
-| K2 | 新規: SA プロビジョニングサービス | web から IAM API で `tenant-<id>@…` を作成・削除。web の実行 SA に `roles/iam.serviceAccountCreator`（seiton-agents プロジェクト限定）が必要。切断時は SA を**無効化**（即時削除ではなく猶予を置く。誤切断からの復旧と、削除済み SA 名の 30 日再利用不可制約への対処） |
-| K2 | スキャン時のテナント SA 検証 | **§5 の confused deputy 対策の要**: プロビジョニングで導入するテナント ⇔ SA の割当テーブルと credential の `serviceAccountEmail` / `organization_id` を突き合わせ、不一致（他テナントの SA メールを登録した等）ならスキャンを失敗させる。K1 時点では検証がなく、credentials DB へ直接投入する運用でのみ安全 |
-| K2 | `credential-forms.tsx` + `apps/web/content/docs/integrations/google-cloud.md` | 方式選択 UI とキーレス手順の書き起こし。ドキュメント更新は CLAUDE.md の対応表ルールに従い同一 PR で行う |
+| ✅ K2 | `apps/web/src/lib/integration-schemas.ts` | `gcpCredentialSchema` を認証方式（`authMethod`）× スキャン範囲（`scope`）の 4 通りに展開した。従来の「`organizationId` / `projectId` のどちらか一方を埋める」暗黙のルールを型で表現している |
+| ✅ K2 | `apps/web/src/lib/gcp-tenant-provisioning.ts`（新規）/ `packages/db` の `gcp_tenant_service_accounts` | web から IAM API で `tenant-<組織 ID>@…` を冪等に作成・無効化する。台帳テーブルが「どの組織がどの SA を使ってよいか」の唯一の情報源。切断時は組織の GCP 接続が 0 件になった場合のみ**無効化**する（削除しないのは、削除済み SA 名が 30 日間再利用できず誤切断から復旧できなくなるため） |
+| ✅ K2 | スキャン時のテナント SA 検証（`isTenantServiceAccountOwnedBy`） | **§5 の confused deputy 対策の要**: 台帳と credential の `serviceAccountEmail` を突き合わせ、不一致ならスキャンを失敗させる。検証は認証クライアントの構築より前に行う。加えて接続 API 側では SA メールを**入力から受け取らずセッションの組織から解決する**ため、そもそも他テナントの SA を登録できない |
+| ✅ K2 | `credential-forms.tsx` + `apps/web/content/docs/integrations/google-cloud.md` / `disconnect.md` | 認証方式のラジオ、テナント SA の表示・コピー、付与ロールの案内、スキャン範囲のラジオ。ユーザードキュメントも両方式の手順に書き直した |
 | ✅ staging | Terraform（`sota1235_terraform`） | エージェント専用プロジェクト + IAM の器（前節参照）+ K1 検証用 `tenant-test` SA。production は seiton-production 分離時に同構成で追加する |
 | K3 | `apps/web/src/lib/managed-inventory.ts` | impersonation 接続ではセルフインベントリの対象が「預かったキー」から「テナント SA（キーレス）」に変わる。Credential タイプの扱いを要検討（§7） |
 
@@ -155,7 +155,7 @@ Cloud Run Jobs (scanner)
 ## 7. 未決事項
 
 1. **セルフインベントリの表現** — キーレス接続で自動登録する Credential の種別。「キーを持たないサービスアカウント」を第一級の NHI として表現するか（リスク評価上は「キーなし = 低リスク」を明示できると製品メッセージとして強い）
-2. **切断時のテナント SA の扱い** — 無効化のみで残す期間、完全削除のタイミング、再接続時の再利用ポリシー
+2. ~~**切断時のテナント SA の扱い**~~ — **K2 で決定**: 組織の GCP 接続が 0 件になった時点で無効化し、完全削除はしない。再接続時は同じ SA を有効化して再利用するため、顧客側で付与した IAM ロールを残しておけば再設定が不要になる（削除すると 30 日間は同名で再作成できず、誤切断から復旧できない）
 3. **既存キー接続の移行導線** — 接続編集画面から「キーレスに移行」ボタンを出すか、移行後に旧キーの削除を促す UI（インベントリの棚卸しアクションとして出せると製品として一貫する）
 4. **staging での検証手順** — terraform 側の先行整備が必要（seiton-agents プロジェクト、権限付与）。検証は staging の scanner から自組織のテスト用プロジェクトをキーレスでスキャンする形が最小
 5. **案 C（顧客 SA impersonation）を将来オプションとして出すか** — 監査要件の強い顧客からの要望があれば、案 B の基盤（テナント SA）を source に顧客 SA を impersonate する 2 段構成で実現できる
@@ -164,6 +164,7 @@ Cloud Run Jobs (scanner)
 
 1. **Phase K1 ✅（実装済み）**: `credentials-db` payload 拡張 + `gcp-clients` / `gcp-source-auth` の impersonation 対応 + SA メール検証（shared）。credentials DB に impersonation レコードを直接投入すれば scanner 単体で検証できる状態
    - **staging 検証手順**: ① Terraform（エージェントプロジェクト・検証用 `tenant-test` SA・IAM の器）を apply → ② 対象ブランチを staging にデプロイ → ③ `jobs/migration/src/register-gcp-impersonation.ts`（migration ジョブの引数上書きで実行。手順はスクリプト冒頭のコメント参照）で credential を投入 → ④ Integrations 画面からスキャン実行し、Secret Manager / SA キー / API キーが検出されることとスキャンログを確認
-2. **Phase K2**: Terraform（seiton-agents プロジェクト・IAM）+ web の SA プロビジョニング + 接続 UI（方式選択）+ ユーザードキュメント更新 + E2E（外部 API は `page.route()` でモック）
+2. **Phase K2 ✅（実装済み）**: Terraform（seiton-agents プロジェクト・IAM）+ web の SA プロビジョニング + 接続 UI（方式選択）+ ユーザードキュメント更新 + E2E
+   - web の Cloud Run サービスに `GCP_AGENTS_PROJECT_ID`（例: `seiton-agents-staging`）を設定する必要がある。未設定の環境ではキーレス方式が選べず、キー方式のみで動作する
 3. **Phase K3**: セルフインベントリ対応 + 既存接続の移行導線 + キー方式の非推奨化アナウンス
 4. **Phase K4（時期未定・任意）**: AWS デプロイ両対応（§6 のタスクリストを消化する）

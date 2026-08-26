@@ -7,6 +7,7 @@ import {
   E2E_DATABASE_URL,
   E2E_PORT,
   STORAGE_STATE_PATH,
+  E2E_GCP_AGENTS_PROJECT_ID,
 } from './e2e/env'
 
 // Playwright 管理外の Chromium を使う場合（サンドボックス環境等）にバイナリパスを指定する
@@ -56,6 +57,8 @@ export default defineConfig({
       AUTH_SECRET: E2E_AUTH_SECRET,
       AUTH_TRUST_HOST: 'true',
       NEXTAUTH_URL: E2E_BASE_URL,
+      // キーレス連携を有効にする（未設定だと方式選択でキーレスが 503 になる）
+      GCP_AGENTS_PROJECT_ID: E2E_GCP_AGENTS_PROJECT_ID,
     },
   },
 })
