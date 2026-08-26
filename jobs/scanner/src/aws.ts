@@ -23,6 +23,7 @@ import {
 import type { ScanSummaryItem } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
+import { shouldUpdateLastUsedAt } from './scan-helpers'
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanLogCollector } from './scan-log-collector'
 
@@ -62,6 +63,8 @@ type ScanResult = {
   updated: number
   deleted: number
   credentialsCreated: number
+  /** 最終使用日時を更新した Credential の件数 */
+  credentialsUpdated: number
   /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
   summary?: ScanSummaryItem[]
 }
@@ -196,10 +199,24 @@ export async function scanAWSIntegration(
     )
   }
 
-  collector.info(`Secret ${discovered.length} 件・IAM アクセスキー ${accessKeys.length} 件を検出しました`)
+  // 最終使用日時の取得だけ失敗したキーは検出自体を継続するが、null が「未使用」と
+  // 区別できなくなるため警告として記録する（スキャンは partial になる）
+  const lastUsedLookupFailures = accessKeys.filter((key) => key.lastUsedLookupFailed).length
+  if (lastUsedLookupFailures > 0) {
+    collector.warn(
+      `アクセスキー ${lastUsedLookupFailures} 件の最終使用日時の取得に失敗しました（該当キーの最終使用は反映されません）`,
+      { lastUsedLookupFailures },
+    )
+  }
+
+  // 最終使用日が取れた件数も出す。権限不足で一律 null になっていないかの手掛かりになる
+  const withLastUsed = accessKeys.filter((key) => key.lastUsedAt !== null).length
+  collector.info(
+    `Secret ${discovered.length} 件・IAM アクセスキー ${accessKeys.length} 件を検出しました（うち ${withLastUsed} 件は最終使用日あり）`,
+  )
 
   return db.transaction(async (tx) => {
-    const result: ScanResult = { found: discovered.length + accessKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
+    const result: ScanResult = { found: discovered.length + accessKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 }
     const seenIdentifiers: string[] = []
 
     // Secrets Manager シークレット処理
@@ -260,7 +277,8 @@ export async function scanAWSIntegration(
     // IAM Access Key 処理: Credential のみ作成（location は作成しない。キーの実態がどこに
     // 保存されているかはスキャナーでは特定できないため）
     // NOTE: Access Key の Credential は soft-delete の対象外。AWS 側でキーが削除されたことを
-    // 検知しても Credential の削除判断はユーザーが行うべきため、スキャナーでは作成のみ行う
+    // 検知しても Credential の削除判断はユーザーが行うべきため、スキャナーが行うのは
+    // 作成と最終使用日時の反映のみ（用途・機密レベル等のユーザー編集項目には触れない）
     const awsAccessKeyResolved = await resolveServiceKeyType(organizationId, 'AWS', 'IAM Access Key')
 
     if (awsAccessKeyResolved) {
@@ -288,10 +306,19 @@ export async function scanAWSIntegration(
             sensitivityLevel: 'high',
             identifierHint,
             configUrl,
+            lastUsedAt: accessKey.lastUsedAt,
             enrichmentSource: 'scanner',
             enrichedBy: null,
           })
           result.credentialsCreated++
+        } else if (shouldUpdateLastUsedAt(existingCredential.lastUsedAt, accessKey.lastUsedAt)) {
+          // 最終使用日時は放置キーの判断材料なので、作成時だけでなく毎回更新する
+          //（ユーザーが編集しうる purpose や機密レベルには触れない）
+          await tx
+            .update(identityCredentials)
+            .set({ lastUsedAt: accessKey.lastUsedAt, updatedAt: new Date() })
+            .where(eq(identityCredentials.id, existingCredential.id))
+          result.credentialsUpdated++
         }
       }
     } else {
@@ -338,6 +365,7 @@ export async function scanAWSIntegration(
         resource: 'aws_access_keys',
         found: accessKeys.length,
         credentialsCreated: result.credentialsCreated,
+        credentialsUpdated: result.credentialsUpdated,
       },
     ]
 

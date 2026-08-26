@@ -243,6 +243,7 @@ describe('runScan', () => {
       updated: 1,
       deleted: 0,
       credentialsCreated: 0,
+      credentialsUpdated: 0,
     })
 
     await runScan('int-1', 'org-1')

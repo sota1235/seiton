@@ -33,6 +33,8 @@ export type ScanSummaryItem = {
   deleted?: number
   /** Credential 新規作成件数 */
   credentialsCreated?: number
+  /** Credential 更新件数（最終使用日時の反映等） */
+  credentialsUpdated?: number
 }
 
 export const SCAN_SUMMARY_RESOURCE_LABELS: Record<string, string> = {

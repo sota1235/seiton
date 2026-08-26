@@ -13,7 +13,7 @@ vi.mock('@seiton/db', () => ({
   identityLocations: {},
 }))
 
-import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
+import { escapeLikePattern, softDeleteMissingLocations, shouldUpdateLastUsedAt } from './scan-helpers'
 
 describe('escapeLikePattern', () => {
   it('LIKE のメタ文字（_ % \\）をエスケープする', () => {
@@ -62,5 +62,25 @@ describe('softDeleteMissingLocations', () => {
 
     expect(deleted).toBe(1)
     expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('shouldUpdateLastUsedAt', () => {
+  const older = new Date('2026-07-01T00:00:00Z')
+  const newer = new Date('2026-08-01T00:00:00Z')
+
+  it('取得できなかった場合は既存の値を消さない', () => {
+    expect(shouldUpdateLastUsedAt(older, null)).toBe(false)
+    expect(shouldUpdateLastUsedAt(null, null)).toBe(false)
+  })
+
+  it('既存が未設定なら書き込む', () => {
+    expect(shouldUpdateLastUsedAt(null, newer)).toBe(true)
+  })
+
+  it('前進する場合のみ書き込む', () => {
+    expect(shouldUpdateLastUsedAt(older, newer)).toBe(true)
+    expect(shouldUpdateLastUsedAt(newer, older)).toBe(false)
+    expect(shouldUpdateLastUsedAt(newer, new Date(newer))).toBe(false)
   })
 })

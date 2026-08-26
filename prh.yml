@@ -138,6 +138,14 @@ rules:
       - ローテーション期限
       - ローテーション期間
       - ローテーション日数
+  # inventory/[nhiId]/components/credential-info-section.tsx のラベルと表示文言
+  - expected: 最終使用
+    patterns:
+      - 最終利用
+  - expected: 利用記録なし
+    patterns:
+      - 使用記録なし
+      - 利用履歴なし
   - expected: 識別ヒント
     patterns:
       - 識別子ヒント

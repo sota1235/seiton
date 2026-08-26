@@ -21,6 +21,8 @@ export type CredentialInfo = {
   identifierHint: string | null
   configUrl: string | null
   lastRotatedAt: string | null
+  /** 最終使用日時。スキャナが使用記録を取得できた場合のみ値が入り、それ以外（未使用・取得対象外）は null */
+  lastUsedAt: string | null
   rotationPeriodDays: number | null
   status: string
   enrichedAt: string | null
@@ -136,6 +138,20 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
             <dd className="text-gray-900 mt-0.5">{credential.rotationPeriodDays}日</dd>
           </div>
         )}
+        {/* null の理由（未使用 / seiton が取得していない / 権限不足）は区別できないため断定しない文言で出す */}
+        <div>
+          <dt className="text-gray-500">最終使用</dt>
+          <dd className="text-gray-900 mt-0.5">
+            {credential.lastUsedAt ? (
+              formatDate(credential.lastUsedAt)
+            ) : (
+              <span className="text-gray-500">
+                利用記録なし
+                <span className="ml-1 text-xs text-gray-400">（未使用、または使用記録を取得していないため）</span>
+              </span>
+            )}
+          </dd>
+        </div>
       </dl>
     </section>
   )

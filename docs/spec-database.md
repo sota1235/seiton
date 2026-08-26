@@ -152,6 +152,7 @@ CREATE TABLE identity_credentials (
   identifier_hint  TEXT,                   -- キーの一部（末尾4文字、公開 ID 等）。値そのものは保存しない
   config_url       TEXT,                   -- 実態（外部サービス側の設定ページ）の URL
   last_rotated_at  TIMESTAMPTZ,
+  last_used_at     TIMESTAMPTZ,            -- 最終使用日時。スキャナが取得できた場合のみ（手動入力では NULL）
   rotation_period_days INT,                -- ローテーション周期（日数）
   status           TEXT NOT NULL DEFAULT 'active', -- 'active' | 'inactive' | 'revoked'
   enriched_by      TEXT REFERENCES users(id), -- Enrichment 実施者
