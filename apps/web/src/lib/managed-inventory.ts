@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
-import { db, users, syncManagedInventory } from '@seiton/db'
+import { db, users, syncManagedInventory, releaseManagedInventory } from '@seiton/db'
 import {
   cloudflareApiTokensUrl,
   extractServiceAccountKeyId,
@@ -85,6 +85,23 @@ export async function syncManagedInventoryForIntegration(params: {
   integrationConfig?: Record<string, unknown> | null
   userId: string
 }): Promise<void> {
+  // キーレス方式（impersonation）は秘密を預からないため、セルフインベントリの
+  // 対象外（登録すべき「預かったキー」が存在しない）。キー方式から切り替えた場合に
+  // 残る管理レコードもここで解除・削除する。物理キー自体は失効していないが、
+  // スキャンが通常の NHI（サービスアカウントキー）として再発見するため台帳から
+  // 消えるわけではない。「キーを持たないテナント SA」を第一級の NHI として
+  // 表現するかは Phase K3 の検討事項（docs/spec-gcp-keyless.md §7）
+  if (params.credential.type === 'gcp' && params.credential.authMethod === 'impersonation') {
+    await releaseManagedInventory({
+      integrationId: params.integrationId,
+      organizationId: params.organizationId,
+      deleteCredential: true,
+      actorType: 'user',
+      actorId: params.userId,
+    })
+    return
+  }
+
   const config = params.integrationConfig ?? {}
   const { identifierHint, configUrl } = extractManagedCredentialInfo(params.credential, {
     onepasswordAccountUrl:
