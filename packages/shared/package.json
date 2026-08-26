@@ -9,6 +9,7 @@
     "./github-private-key": "./src/github-private-key.ts",
     "./gcp-service-account-key": "./src/gcp-service-account-key.ts",
     "./gcp-service-account-email": "./src/gcp-service-account-email.ts",
+    "./database-pool": "./src/database-pool.ts",
     "./cloudflare-api-token": "./src/cloudflare-api-token.ts",
     "./onepassword-service-account-token": "./src/onepassword-service-account-token.ts"
   },
