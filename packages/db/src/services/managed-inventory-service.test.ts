@@ -476,6 +476,53 @@ describe('releaseManagedInventoryInTx: 解除', () => {
     expect(mocks.update).not.toHaveBeenCalled()
   })
 
+  it("deleteCredential='phantom-only' は identifier_hint が null のレコードのみ削除する", async () => {
+    mocks.credFindFirst.mockResolvedValueOnce({ ...managedCredential, identifierHint: null })
+    mocks.locFindFirst.mockResolvedValueOnce(managedLocation)
+
+    await releaseManagedInventoryInTx(tx as never, {
+      integrationId: 'int-1',
+      organizationId: 'org-1',
+      deleteCredential: 'phantom-only',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    // 実体（預かったキー）を指さないレコードなので削除する
+    expect(mocks.del).toHaveBeenCalledTimes(7)
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ after: { credentialDeleted: true } }),
+      tx,
+    )
+  })
+
+  it("deleteCredential='phantom-only' でも identifier_hint があるレコードは通常化して残す", async () => {
+    mocks.credFindFirst.mockResolvedValueOnce({
+      ...managedCredential,
+      identifierHint: 'key-id-aaaa',
+    })
+    mocks.locFindFirst.mockResolvedValueOnce(managedLocation)
+
+    await releaseManagedInventoryInTx(tx as never, {
+      integrationId: 'int-1',
+      organizationId: 'org-1',
+      deleteCredential: 'phantom-only',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    // 物理キーは失効していないため棚卸し対象として残す（キー方式→キーレス切り替え）
+    expect(mocks.del).toHaveBeenCalledTimes(3)
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ managedIntegrationId: null }),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ after: { credentialDeleted: false } }),
+      tx,
+    )
+  })
+
   it('管理レコードが存在しなければ何もしない', async () => {
     mocks.credFindFirst.mockResolvedValueOnce(undefined)
     mocks.locFindFirst.mockResolvedValueOnce(undefined)

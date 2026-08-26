@@ -336,6 +336,7 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
 | `docs/spec-integration-credential-self-management.md` | インテグレーション認証情報のセルフインベントリ（自動管理）仕様 |
 | `docs/spec-integration-1password.md` | 1Password インテグレーション（選択的アイテム同期）仕様 |
+| `docs/spec-gcp-keyless.md` | Google Cloud 連携のキーレス化検討（方式比較・推奨案） |
 | `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | `docs/spec-scan-logs.md` | スキャン実行ログの閲覧機能仕様（scan_logs / scan_log_entries・履歴 UI） |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |

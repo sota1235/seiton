@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => {
     updateIntegrationConfig: vi.fn(),
     integrationFindFirst: vi.fn(),
     releaseManagedInventoryInTx: vi.fn(),
+    hasOtherGCPIntegrations: vi.fn(),
+    disableTenantServiceAccount: vi.fn(),
     IntegrationServiceError,
   }
 })
@@ -44,7 +46,11 @@ vi.mock('@seiton/db', () => ({
   renameIntegration: mocks.renameIntegration,
   updateIntegrationConfig: mocks.updateIntegrationConfig,
   releaseManagedInventoryInTx: mocks.releaseManagedInventoryInTx,
+  hasOtherGCPIntegrations: mocks.hasOtherGCPIntegrations,
   IntegrationServiceError: mocks.IntegrationServiceError,
+}))
+vi.mock('@/lib/gcp-tenant-provisioning', () => ({
+  disableTenantServiceAccount: mocks.disableTenantServiceAccount,
 }))
 vi.mock('drizzle-orm', () => ({
   and: (...args: unknown[]) => args,
@@ -70,8 +76,12 @@ function makeRequest(url: string): NextRequest {
 
 const mockCtx = { params: Promise.resolve({ id: 'int-1' }) }
 
-function makeTxMock(locationIds: string[] = [], credentialIds: string[] = []) {
-  const returning = vi.fn().mockResolvedValue([{ id: 'int-1' }])
+function makeTxMock(
+  locationIds: string[] = [],
+  credentialIds: string[] = [],
+  integrationType = 'github',
+) {
+  const returning = vi.fn().mockResolvedValue([{ id: 'int-1', type: integrationType }])
   const tx = {
     select: vi.fn().mockReturnValue({
       from: vi.fn().mockReturnValue({
@@ -98,6 +108,8 @@ describe('DELETE /api/integrations/[id]', () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.deleteCredential.mockResolvedValue(undefined)
+    mocks.hasOtherGCPIntegrations.mockResolvedValue(false)
+    mocks.disableTenantServiceAccount.mockResolvedValue(true)
   })
 
   it('admin は���ンテグレーショ��を削除できる', async () => {
@@ -414,5 +426,59 @@ describe('PATCH /api/integrations/[id]', () => {
     mocks.auth.mockResolvedValue(null)
     const res = await PATCH(makePatchRequest({ displayName: '新しい名前' }), mockCtx)
     expect(res.status).toBe(401)
+  })
+})
+
+describe('DELETE /api/integrations/[id]（キーレス連携のテナント SA）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
+    mocks.auth.mockResolvedValue(ADMIN_SESSION)
+    mocks.deleteCredential.mockResolvedValue(undefined)
+    mocks.hasOtherGCPIntegrations.mockResolvedValue(false)
+    mocks.disableTenantServiceAccount.mockResolvedValue(true)
+  })
+
+  it('組織最後の GCP 接続を切断したらテナント SA を無効化する', async () => {
+    const { tx } = makeTxMock([], [], 'gcp')
+    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
+
+    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
+
+    expect(res.status).toBe(204)
+    expect(mocks.hasOtherGCPIntegrations).toHaveBeenCalledWith('org-1', 'int-1')
+    expect(mocks.disableTenantServiceAccount).toHaveBeenCalledWith('org-1')
+  })
+
+  it('他の GCP 接続が残っていれば無効化しない', async () => {
+    mocks.hasOtherGCPIntegrations.mockResolvedValue(true)
+    const { tx } = makeTxMock([], [], 'gcp')
+    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
+
+    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
+
+    expect(res.status).toBe(204)
+    expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
+  })
+
+  it('GCP 以外の切断では SA を触らない', async () => {
+    const { tx } = makeTxMock([], [], 'github')
+    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
+
+    await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
+
+    expect(mocks.hasOtherGCPIntegrations).not.toHaveBeenCalled()
+    expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
+  })
+
+  it('無効化に失敗しても切断自体は成功させる', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.disableTenantServiceAccount.mockRejectedValue(new Error('IAM API down'))
+    const { tx } = makeTxMock([], [], 'gcp')
+    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
+
+    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
+
+    expect(res.status).toBe(204)
   })
 })

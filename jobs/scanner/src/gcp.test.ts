@@ -30,10 +30,14 @@ const mocks = vi.hoisted(() => {
   // credentials-db モック
   const readGCPCredentialMock = vi.fn()
 
+  // キーレス連携の source credentials（ADC）モック
+  const resolveGCPSourceAuthClientMock = vi.fn()
+
   // credential-config-service モック
   const resolveServiceKeyTypeMock = vi.fn()
   const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
   const resolveLocationTypeMock = vi.fn()
+  const isTenantServiceAccountOwnedByMock = vi.fn()
 
   return {
     listSecretsAsyncMock,
@@ -53,9 +57,11 @@ const mocks = vi.hoisted(() => {
     integrationsFindFirstMock,
     transactionMock,
     readGCPCredentialMock,
+    resolveGCPSourceAuthClientMock,
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
     resolveLocationTypeMock,
+    isTenantServiceAccountOwnedByMock,
   }
 })
 
@@ -113,6 +119,13 @@ vi.mock('@seiton/credentials-db/reader', () => ({
   readGCPCredential: mocks.readGCPCredentialMock,
 }))
 
+// キーレス連携（impersonation）の source credentials 解決モック。
+// 実装は ADC（メタデータサーバ / gcloud）に依存するため、それだけを差し替える
+vi.mock('./gcp-source-auth', async (importActual) => ({
+  ...(await importActual<typeof import('./gcp-source-auth')>()),
+  resolveGCPSourceAuthClient: mocks.resolveGCPSourceAuthClientMock,
+}))
+
 // DB モック
 vi.mock('@seiton/db', () => {
   const mockTx = {
@@ -148,10 +161,51 @@ vi.mock('@seiton/db', () => {
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
     resolveLocationType: mocks.resolveLocationTypeMock,
+    isTenantServiceAccountOwnedBy: mocks.isTenantServiceAccountOwnedByMock,
   }
 })
 
-import { discoverGCPResources, scanGCPIntegration, isFirebaseAutoCreatedAPIKey } from './gcp'
+import { discoverGCPResources, scanGCPIntegration, isFirebaseAutoCreatedAPIKey, toGCPAuthConfig } from './gcp'
+
+describe('toGCPAuthConfig', () => {
+  it('authMethod 欠落の既存レコードはキー方式として扱う（後方互換）', () => {
+    expect(
+      toGCPAuthConfig({
+        type: 'gcp',
+        serviceAccountKeyJson: '{"private_key":"x"}',
+        organizationId: null,
+        projectId: 'p',
+      }),
+    ).toEqual({ authMethod: 'service_account_key', serviceAccountKeyJson: '{"private_key":"x"}' })
+  })
+
+  it('authMethod: service_account_key を明示したレコードもキー方式として扱う', () => {
+    expect(
+      toGCPAuthConfig({
+        type: 'gcp',
+        authMethod: 'service_account_key',
+        serviceAccountKeyJson: '{"private_key":"x"}',
+        organizationId: null,
+        projectId: 'p',
+      }),
+    ).toEqual({ authMethod: 'service_account_key', serviceAccountKeyJson: '{"private_key":"x"}' })
+  })
+
+  it('impersonation レコードはテナント SA のメールアドレスを引き継ぐ', () => {
+    expect(
+      toGCPAuthConfig({
+        type: 'gcp',
+        authMethod: 'impersonation',
+        serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+        organizationId: 'org-numeric-id',
+        projectId: null,
+      }),
+    ).toEqual({
+      authMethod: 'impersonation',
+      serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+    })
+  })
+})
 
 describe('isFirebaseAutoCreatedAPIKey', () => {
   const baseKey = { keyId: 'key-1', projectId: 'proj', rawMetadata: {} }
@@ -301,6 +355,7 @@ describe('scanGCPIntegration', () => {
     })
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-gcp', keyTypeId: 'kt-sa-key' })
     mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-gcp', typeId: 'ltype-gcp-sm' })
+    mocks.isTenantServiceAccountOwnedByMock.mockResolvedValue(true)
   })
 
   afterEach(() => {
@@ -438,6 +493,59 @@ describe('scanGCPIntegration', () => {
     await expect(scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       'サービスアカウントキーを読み込めません',
     )
+  })
+
+  it('キーレス連携（impersonation）でもスキャンが完走する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    // Impersonated のコンストラクタが source の universeDomain を参照する
+    mocks.resolveGCPSourceAuthClientMock.mockResolvedValue({ universeDomain: 'googleapis.com' })
+    mocks.readGCPCredentialMock.mockResolvedValue({
+      type: 'gcp',
+      authMethod: 'impersonation',
+      serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+      organizationId: null,
+      projectId: 'test-project',
+    })
+    setupSecretsDiscovery([{ name: 'NEW_SECRET' }])
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+
+    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(result).toMatchObject({ found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0 })
+    expect(mocks.resolveGCPSourceAuthClientMock).toHaveBeenCalledTimes(1)
+    // impersonate 先がこの組織に払い出した SA であることを検証してからクライアントを作る
+    expect(mocks.isTenantServiceAccountOwnedByMock).toHaveBeenCalledWith(
+      'org-1',
+      'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+    )
+  })
+
+  it('他組織のテナント SA を指す credential ではスキャンを中止する（confused deputy 対策）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.readGCPCredentialMock.mockResolvedValue({
+      type: 'gcp',
+      authMethod: 'impersonation',
+      serviceAccountEmail: 'tenant-other@seiton-agents.iam.gserviceaccount.com',
+      organizationId: null,
+      projectId: 'test-project',
+    })
+    mocks.isTenantServiceAccountOwnedByMock.mockResolvedValue(false)
+
+    await expect(
+      scanGCPIntegration('integration-1', 'org-1', createScanLogCollector()),
+    ).rejects.toThrow('この組織で有効なテナントサービスアカウントではない')
+    // 認証クライアントを作る前に落とす（他組織の SA でトークンを取りにいかない）
+    expect(mocks.resolveGCPSourceAuthClientMock).not.toHaveBeenCalled()
+  })
+
+  it('キー方式では SA の所有検証を行わない（既存接続に影響しない）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupSecretsDiscovery([{ name: 'NEW_SECRET' }])
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.isTenantServiceAccountOwnedByMock).not.toHaveBeenCalled()
   })
 
   it('新規シークレットを identity_location として INSERT する', async () => {

@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
+  GCP_PROJECT_ID_MAX_LENGTH,
   INTEGRATION_CONFIG_ALLOWED_KEYS,
   awsIntegrationConfigSchema,
+  credentialSchema,
   integrationConfigSchema,
   integrationDisplayNameSchema,
   normalizeOnePasswordIntegrationConfig,
@@ -131,5 +133,72 @@ describe('integrationDisplayNameSchema', () => {
 
   it('200 文字ちょうどは受け付ける', () => {
     expect(integrationDisplayNameSchema.safeParse('a'.repeat(200)).success).toBe(true)
+  })
+})
+
+describe('credentialSchema (gcp)', () => {
+  const key = {
+    type: 'gcp',
+    authMethod: 'service_account_key',
+    serviceAccountKeyJson: '{"type":"service_account"}',
+  }
+
+  it('キー方式 + プロジェクト範囲を受理する', () => {
+    const result = credentialSchema.safeParse({ ...key, scope: 'project', projectId: 'my-project' })
+    expect(result.success).toBe(true)
+  })
+
+  it('キーレス方式 + 組織範囲を受理する', () => {
+    const result = credentialSchema.safeParse({
+      type: 'gcp',
+      authMethod: 'impersonation',
+      scope: 'organization',
+      organizationId: '123456789012',
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('キーレス方式では SA メールを受け取らない（未知のキーは落とす）', () => {
+    const result = credentialSchema.safeParse({
+      type: 'gcp',
+      authMethod: 'impersonation',
+      scope: 'project',
+      projectId: 'my-project',
+      serviceAccountEmail: 'attacker@other-tenant.iam.gserviceaccount.com',
+    })
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    expect(result.data).not.toHaveProperty('serviceAccountEmail')
+  })
+
+  it('スキャン範囲を両方指定しても scope 側の 1 つだけが残る', () => {
+    const result = credentialSchema.safeParse({
+      ...key,
+      scope: 'project',
+      projectId: 'my-project',
+      organizationId: '123456789012',
+    })
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    expect(result.data).not.toHaveProperty('organizationId')
+  })
+
+  it.each([
+    ['scope がない', { ...key }],
+    ['scope=project で projectId が空', { ...key, scope: 'project', projectId: '' }],
+    ['scope=organization で organizationId が数値でない', { ...key, scope: 'organization', organizationId: 'my-org' }],
+    ['authMethod がない', { type: 'gcp', scope: 'project', projectId: 'p', serviceAccountKeyJson: '{}' }],
+    ['キー方式でキーが空', { ...key, serviceAccountKeyJson: '', scope: 'project', projectId: 'p' }],
+  ])('不正な組み合わせ（%s）は弾く', (_label, input) => {
+    expect(credentialSchema.safeParse(input).success).toBe(false)
+  })
+
+  it('プロジェクト ID の長さ上限を超える入力は弾く', () => {
+    const result = credentialSchema.safeParse({
+      ...key,
+      scope: 'project',
+      projectId: 'p'.repeat(GCP_PROJECT_ID_MAX_LENGTH + 1),
+    })
+    expect(result.success).toBe(false)
   })
 })

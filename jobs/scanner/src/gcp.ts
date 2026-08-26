@@ -4,7 +4,7 @@ import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import type { ScanSummaryItem } from '@seiton/shared'
 import { and, eq, notLike } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredGCPSecret,
@@ -18,11 +18,23 @@ import {
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
 import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
-import { createGCPClients } from './gcp-clients'
+import { createGCPClients, type GCPAuthConfig } from './gcp-clients'
 
 export { createGCPClients } from './gcp-clients'
 import { logScannerError } from './scanner-error'
 import type { ScanLogCollector } from './scan-log-collector'
+import type { GCPCredentialPayload } from '@seiton/credentials-db'
+
+/**
+ * credentials DB のペイロードを認証設定に変換する。
+ * authMethod が欠落している既存レコードは従来のキー方式として扱う（後方互換）
+ */
+export function toGCPAuthConfig(cred: GCPCredentialPayload): GCPAuthConfig {
+  if (cred.authMethod === 'impersonation') {
+    return { authMethod: 'impersonation', serviceAccountEmail: cred.serviceAccountEmail }
+  }
+  return { authMethod: 'service_account_key', serviceAccountKeyJson: cred.serviceAccountKeyJson }
+}
 
 // Firebase / Google Service が自動作成する API Key の displayName 一覧
 // TODO: 将来的にはスキャン設定で除外のオン/オフを切り替えられるようにする
@@ -141,14 +153,29 @@ export async function scanGCPIntegration(
   if (!dbCred) {
     throw new Error('Google Cloud integration credential is not configured')
   }
-  const config = { serviceAccountKeyJson: dbCred.serviceAccountKeyJson, organizationId: dbCred.organizationId, projectId: dbCred.projectId }
 
-  const { secretManager, iam, apiKeys, resourceManager, folders } = createGCPClients(config.serviceAccountKeyJson)
+  // キーレス方式では、impersonate するテナント SA がこの組織に払い出したものであることを
+  // 必ず確認する（confused deputy 対策の要。docs/spec-gcp-keyless.md §5）。
+  // 接続 API はサーバ側で SA を解決するため通常は一致するが、credentials DB へ
+  // 直接投入する運用経路（管理スクリプト等）が残るため、実行時にも検証する
+  if (dbCred.authMethod === 'impersonation') {
+    const owned = await isTenantServiceAccountOwnedBy(organizationId, dbCred.serviceAccountEmail)
+    if (!owned) {
+      // 他組織の SA を指している場合と、切断で無効化済みの SA の両方をここで止める
+      throw new Error(
+        'この組織で有効なテナントサービスアカウントではないため、スキャンを中止しました。接続の認証情報を保存し直してください',
+      )
+    }
+  }
+
+  const { secretManager, iam, apiKeys, resourceManager, folders } = await createGCPClients(
+    toGCPAuthConfig(dbCred),
+  )
 
   let projectIds: string[]
-  if (config.organizationId) {
-    collector.info(`Google Cloud 組織 ${config.organizationId} をスキャンします`)
-    const projects = await fetchOrganizationProjects(resourceManager, folders, config.organizationId)
+  if (dbCred.organizationId) {
+    collector.info(`Google Cloud 組織 ${dbCred.organizationId} をスキャンします`)
+    const projects = await fetchOrganizationProjects(resourceManager, folders, dbCred.organizationId)
     projectIds = projects.map((p) => p.projectId)
     collector.info(`組織内のアクティブなプロジェクト ${projectIds.length} 件を検出しました`)
     if (projectIds.length === 0) {
@@ -156,10 +183,13 @@ export async function scanGCPIntegration(
       // 既存の identity_locations を soft-delete する必要があるため
       collector.info('組織内にアクティブなプロジェクトがないため、既存 Location の削除判定のみ行います')
     }
-  } else if (config.projectId) {
-    projectIds = [config.projectId]
+  } else if (dbCred.projectId) {
+    projectIds = [dbCred.projectId]
   } else {
-    throw new Error('Either GCP_ORGANIZATION_ID or GCP_PROJECT_ID must be configured')
+    // organizationId / projectId は credential レコード由来（環境変数ではない）
+    throw new Error(
+      'Google Cloud integration credential には organizationId か projectId のどちらかが必要です',
+    )
   }
 
   // Google Cloud プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）

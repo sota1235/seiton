@@ -45,6 +45,26 @@ describe('extractPublicIntegrationConfig', () => {
       clientId: '101308040572104320377',
       projectId: 'proj-from-key',
       gcpOrganizationId: '123456789012',
+      gcpAuthMethod: 'service_account_key',
+    })
+  })
+
+  it('GCP キーレス方式（impersonation）はテナント SA のメールアドレスを公開する', () => {
+    expect(
+      extractPublicIntegrationConfig({
+        type: 'gcp',
+        authMethod: 'impersonation',
+        serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+        organizationId: '123456789012',
+        projectId: null,
+      }),
+    ).toEqual({
+      clientEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+      // キー方式からの切り替えで旧キーの clientId が config に残らないよう null を明示する
+      clientId: null,
+      projectId: null,
+      gcpOrganizationId: '123456789012',
+      gcpAuthMethod: 'impersonation',
     })
   })
 
@@ -73,6 +93,8 @@ describe('extractPublicIntegrationConfig', () => {
         clientId: null,
         projectId: 'proj-explicit',
         gcpOrganizationId: '999',
+        // authMethod 欠落の既存レコードはキー方式として扱う（後方互換）
+        gcpAuthMethod: 'service_account_key',
       })
     },
   )

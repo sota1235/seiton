@@ -4,6 +4,8 @@ export type {
   CloudflareCredentialPayload,
   CredentialPayload,
   GCPCredentialPayload,
+  GCPImpersonationCredentialPayload,
+  GCPServiceAccountKeyCredentialPayload,
   GitHubCredentialPayload,
 } from './types'
 export { storeCredential, deleteCredential } from './services/credential-store'
