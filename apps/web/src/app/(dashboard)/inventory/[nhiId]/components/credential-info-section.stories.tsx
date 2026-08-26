@@ -36,6 +36,7 @@ const baseCredential: CredentialInfo = {
   status: 'active',
   enrichedAt: new Date(now.getTime() - 10 * 86400000).toISOString(),
   enrichmentSource: 'web',
+  lastUsedAt: null,
 }
 
 export const WithCredential: Story = {
@@ -92,7 +93,7 @@ export const WithLastUsed: Story = {
   },
 }
 
-/** 一度も使われていない鍵。放置キーの判断材料として重要なので明示する */
+/** 使用記録がない鍵（未使用・取得対象外・権限不足のいずれか）。断定しない文言で表示する */
 export const NeverUsed: Story = {
   args: {
     credential: {

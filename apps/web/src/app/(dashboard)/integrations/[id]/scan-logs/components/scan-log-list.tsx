@@ -131,6 +131,7 @@ function ScanSummaryTable({ summary }: { summary: ScanSummaryItem[] }) {
             <th className="px-3 py-1.5 font-medium text-right">更新</th>
             <th className="px-3 py-1.5 font-medium text-right">削除</th>
             <th className="px-3 py-1.5 font-medium text-right">Credential 作成</th>
+            <th className="px-3 py-1.5 font-medium text-right">Credential 更新</th>
           </tr>
         </thead>
         <tbody>
@@ -144,6 +145,7 @@ function ScanSummaryTable({ summary }: { summary: ScanSummaryItem[] }) {
               <td className="px-3 py-1.5 text-right tabular-nums">{item.updated ?? '-'}</td>
               <td className="px-3 py-1.5 text-right tabular-nums">{item.deleted ?? '-'}</td>
               <td className="px-3 py-1.5 text-right tabular-nums">{item.credentialsCreated ?? '-'}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums">{item.credentialsUpdated ?? '-'}</td>
             </tr>
           ))}
         </tbody>
