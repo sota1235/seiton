@@ -84,17 +84,19 @@ describe('isKeylessGCPEnabled', () => {
 })
 
 describe('provisionTenantServiceAccount', () => {
-  it('台帳に有効な SA があれば IAM API を呼ばずに再利用する', async () => {
+  it('台帳に有効な SA があれば作成せず enable だけ呼んで再利用する（GCP 側の無効化ズレを自己修復）', async () => {
     mocks.findTenantServiceAccount.mockResolvedValue(ACTIVE_ROW)
     const { provisionTenantServiceAccount } = await importModule()
 
     const result = await provisionTenantServiceAccount(ORG_ID)
 
     expect(result).toEqual(ACTIVE_ROW)
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[0]).toContain(':enable')
+    expect(mocks.recordTenantServiceAccount).not.toHaveBeenCalled()
   })
 
-  it('未発行なら SA を作成し、組織 ID から導出したメールで台帳に記録する', async () => {
+  it('未発行なら SA を作成し、組織 ID から導出したメールで台帳に記録する（新規作成後の enable は省略）', async () => {
     mocks.findTenantServiceAccount.mockResolvedValue(null)
     const { provisionTenantServiceAccount } = await importModule()
 
@@ -107,6 +109,8 @@ describe('provisionTenantServiceAccount', () => {
     expect(JSON.parse(createCall?.[1].body as string)).toMatchObject({
       accountId: 'tenant-p0jyio79i0qly0mx28lepbw',
     })
+    // 201 で作成された SA は定義上有効なので enable は呼ばない
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(mocks.recordTenantServiceAccount).toHaveBeenCalledWith({
       organizationId: ORG_ID,
       agentsProjectId: AGENTS_PROJECT,

@@ -4,8 +4,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
 import { db, integrations, autoActivateForIntegration } from '@seiton/db'
 import { storeCredential, extractPublicIntegrationConfig, type CredentialPayload } from '@seiton/credentials-db'
-import { normalizeCredentialInput } from '@/lib/credential-normalization'
-import { resolveGCPTenantServiceAccountEmail } from '@/lib/gcp-credential-input'
+import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import {
@@ -83,17 +82,10 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
 
   let credential: CredentialPayload | undefined
   if (credentialInput) {
-    // キーレス方式のテナント SA はセッションの組織から解決する（入力では受け取らない）
-    const tenantSA = await resolveGCPTenantServiceAccountEmail(credentialInput, organizationId)
-    if (!tenantSA.ok) {
-      return NextResponse.json({ error: tenantSA.error }, { status: tenantSA.status })
-    }
-
-    const normalized = normalizeCredentialInput(credentialInput, {
-      ...(tenantSA.email ? { gcpTenantServiceAccountEmail: tenantSA.email } : {}),
-    })
+    // キーレス方式のテナント SA の解決（セッションの組織から。入力では受け取らない）込みで正規化する
+    const normalized = await resolveAndNormalizeCredentialInput(credentialInput, organizationId)
     if (!normalized.ok) {
-      return NextResponse.json({ error: normalized.error }, { status: 400 })
+      return NextResponse.json({ error: normalized.error }, { status: normalized.status })
     }
     credential = normalized.credential
   }

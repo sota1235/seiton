@@ -267,6 +267,13 @@ export function IntegrationCard({
       )}
       {integration.type === 'gcp' && gcpInfo && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+          {/* 切断手順が方式で異なるため明示する（docs/integrations/disconnect.md から参照される）。
+              方式表示の導入前に保存された接続では出ない（認証情報の保存し直しで表示される） */}
+          {gcpInfo.authMethod && (
+            <span>
+              認証方式: {gcpInfo.authMethod === 'impersonation' ? 'キーレス' : 'サービスアカウントキー'}
+            </span>
+          )}
           {gcpInfo.organizationId && (
             <span>
               Organization:{' '}

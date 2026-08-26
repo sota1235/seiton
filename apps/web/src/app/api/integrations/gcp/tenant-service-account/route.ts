@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import {
+  KEYLESS_GCP_UNAVAILABLE_MESSAGE,
   TenantProvisioningError,
-  isKeylessGCPEnabled,
   provisionTenantServiceAccount,
 } from '@/lib/gcp-tenant-provisioning'
 
@@ -23,19 +23,16 @@ export const POST = withAuth(async (_req, _ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'create')
   if (forbidden) return forbidden
 
-  if (!isKeylessGCPEnabled()) {
-    return NextResponse.json(
-      { error: 'この環境ではキーレス連携を利用できません。サービスアカウントキー方式で接続してください。' },
-      { status: 503 },
-    )
-  }
-
   try {
     const serviceAccount = await provisionTenantServiceAccount(authCtx.organizationId)
     return NextResponse.json({ email: serviceAccount.email })
   } catch (err) {
     if (err instanceof TenantProvisioningError) {
-      // NOT_CONFIGURED は上で弾いているため、ここに来るのは導出失敗か API 失敗
+      // キーレス未構成（NOT_CONFIGURED）はフォームがキー方式へ誘導できるよう 503 で返す。
+      // エラーコード→ステータスの対応はこの 1 箇所に集約する
+      if (err.code === 'NOT_CONFIGURED') {
+        return NextResponse.json({ error: KEYLESS_GCP_UNAVAILABLE_MESSAGE }, { status: 503 })
+      }
       const status = err.code === 'INVALID_ORGANIZATION_ID' ? 400 : 502
       return NextResponse.json({ error: err.message }, { status })
     }

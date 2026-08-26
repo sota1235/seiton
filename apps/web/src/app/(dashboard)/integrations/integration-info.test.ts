@@ -43,11 +43,13 @@ describe('extractGCPInfoFromConfig', () => {
         clientId: '101308040572104320377',
         projectId: 'proj-1',
         gcpOrganizationId: '999',
+        gcpAuthMethod: 'service_account_key',
       }),
     ).toEqual({
       organizationId: '999',
       organizationDisplayName: null,
       projectId: 'proj-1',
+      authMethod: 'service_account_key',
       serviceAccountEmail: 'scanner@proj.iam.gserviceaccount.com',
       serviceAccountUniqueId: '101308040572104320377',
     })

@@ -45,6 +45,7 @@ describe('extractPublicIntegrationConfig', () => {
       clientId: '101308040572104320377',
       projectId: 'proj-from-key',
       gcpOrganizationId: '123456789012',
+      gcpAuthMethod: 'service_account_key',
     })
   })
 
@@ -63,6 +64,7 @@ describe('extractPublicIntegrationConfig', () => {
       clientId: null,
       projectId: null,
       gcpOrganizationId: '123456789012',
+      gcpAuthMethod: 'impersonation',
     })
   })
 
@@ -91,6 +93,8 @@ describe('extractPublicIntegrationConfig', () => {
         clientId: null,
         projectId: 'proj-explicit',
         gcpOrganizationId: '999',
+        // authMethod 欠落の既存レコードはキー方式として扱う（後方互換）
+        gcpAuthMethod: 'service_account_key',
       })
     },
   )

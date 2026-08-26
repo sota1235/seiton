@@ -21,10 +21,23 @@ import { GoogleAuth, type AuthClient } from 'google-auth-library'
 
 export const GCP_CLOUD_PLATFORM_SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
 
+// source client は実行環境レベルで不変（テナントに依存しない）ため、常駐 worker では
+// 1 度解決したらキャッシュする。毎回 new GoogleAuth すると ADC 探索（環境変数・
+// well-known ファイル・メタデータサーバ）とトークンキャッシュの破棄をスキャンごとに
+// 繰り返すことになる。テナントごとの Impersonated ラッパーは gcp-clients.ts が都度作る
+let cachedSourceClient: AuthClient | null = null
+
+/** テスト用: キャッシュした source client を破棄する */
+export function resetGCPSourceAuthClientForTest(): void {
+  cachedSourceClient = null
+}
+
 export async function resolveGCPSourceAuthClient(): Promise<AuthClient> {
+  if (cachedSourceClient) return cachedSourceClient
   const auth = new GoogleAuth({ scopes: [GCP_CLOUD_PLATFORM_SCOPE] })
   try {
-    return await auth.getClient()
+    cachedSourceClient = await auth.getClient()
+    return cachedSourceClient
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err)
     throw new Error(

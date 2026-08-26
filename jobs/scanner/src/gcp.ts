@@ -161,8 +161,9 @@ export async function scanGCPIntegration(
   if (dbCred.authMethod === 'impersonation') {
     const owned = await isTenantServiceAccountOwnedBy(organizationId, dbCred.serviceAccountEmail)
     if (!owned) {
+      // 他組織の SA を指している場合と、切断で無効化済みの SA の両方をここで止める
       throw new Error(
-        'この組織に払い出されたテナントサービスアカウントではないため、スキャンを中止しました',
+        'この組織で有効なテナントサービスアカウントではないため、スキャンを中止しました。接続の認証情報を保存し直してください',
       )
     }
   }

@@ -139,6 +139,7 @@ export const integrationConfigSchema = z
     clientId: z.string().nullish(),
     projectId: z.string().nullish(),
     gcpOrganizationId: z.string().nullish(),
+    gcpAuthMethod: z.string().nullish(),
     cloudflareAccountId: z.string().nullish(),
     roleArn: z.string().max(2048).nullish(),
     region: z.string().max(50).nullish(),

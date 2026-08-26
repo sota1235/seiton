@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { DocsLink } from '@/components/docs-link'
+import { apiErrorMessage } from '@/lib/api-error'
 
 type CredentialFormProps = {
   /**
@@ -30,6 +31,61 @@ const GCP_ORGANIZATION_SCOPE_ROLE = {
 type GCPAuthMethod = 'impersonation' | 'service_account_key'
 type GCPScanScope = 'project' | 'organization'
 
+/** スキャン範囲に応じてテナント SA へ付与するロール一覧を返す */
+function rolesForGCPScope(scope: GCPScanScope) {
+  return [...GCP_REQUIRED_ROLES, ...(scope === 'organization' ? [GCP_ORGANIZATION_SCOPE_ROLE] : [])]
+}
+
+/**
+ * テナント SA のメールアドレス表示＋コピー。
+ * フォームの方式選択パネルと作成後のセットアップ手順の両方で使い、表示・testid・
+ * コピー動作が 2 画面でずれないようにする
+ */
+function TenantServiceAccountEmail({ email }: { email: string }) {
+  const [copied, setCopied] = useState(false)
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(email)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // クリップボードが使えない環境では、表示されている値を手で選択してもらう
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <code
+        data-testid="gcp-tenant-service-account"
+        className="flex-1 text-xs font-mono bg-white border rounded px-2 py-1.5 text-gray-700 break-all"
+      >
+        {email}
+      </code>
+      <button
+        type="button"
+        onClick={() => void copy()}
+        className="px-2.5 py-1.5 text-xs rounded-md border text-gray-600 hover:bg-white transition-colors shrink-0"
+      >
+        {copied ? 'コピーしました' : 'コピー'}
+      </button>
+    </div>
+  )
+}
+
+/** キーレス方式で付与するロール一覧（フォームとセットアップ手順で共用） */
+function GCPRolesList({ scope }: { scope: GCPScanScope }) {
+  return (
+    <ul className="space-y-0.5">
+      {rolesForGCPScope(scope).map((r) => (
+        <li key={r.role} className="text-xs text-gray-500">
+          <code className="font-mono text-gray-700">{r.role}</code> — {r.purpose}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /**
  * Google Cloud 接続フォーム。
  *
@@ -56,7 +112,6 @@ export function GCPCredentialForm({
   const [tenantEmail, setTenantEmail] = useState<string | null>(null)
   const [isProvisioning, setIsProvisioning] = useState(false)
   const [provisioningError, setProvisioningError] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
   const [saKeyJson, setSaKeyJson] = useState('')
   const [scope, setScope] = useState<GCPScanScope>('project')
   const [gcpOrgId, setGcpOrgId] = useState('')
@@ -72,11 +127,13 @@ export function GCPCredentialForm({
     setProvisioningError(null)
     try {
       const res = await fetch('/api/integrations/gcp/tenant-service-account', { method: 'POST' })
-      const data = (await res.json()) as { email?: string; error?: string }
-      if (!res.ok || typeof data.email !== 'string') {
-        setProvisioningError(
-          typeof data.error === 'string' ? data.error : 'サービスアカウントの発行に失敗しました',
-        )
+      if (!res.ok) {
+        setProvisioningError(await apiErrorMessage(res, 'サービスアカウントの発行に失敗しました'))
+        return
+      }
+      const data = (await res.json()) as { email?: string }
+      if (typeof data.email !== 'string') {
+        setProvisioningError('サービスアカウントの発行に失敗しました')
         return
       }
       setTenantEmail(data.email)
@@ -84,17 +141,6 @@ export function GCPCredentialForm({
       setProvisioningError('サービスアカウントの発行に失敗しました')
     } finally {
       setIsProvisioning(false)
-    }
-  }
-
-  async function copyTenantEmail() {
-    if (!tenantEmail) return
-    try {
-      await navigator.clipboard.writeText(tenantEmail)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // クリップボードが使えない環境では、表示されている値を手で選択してもらう
     }
   }
 
@@ -191,41 +237,30 @@ export function GCPCredentialForm({
           {isProvisioning && (
             <p className="text-xs text-gray-500">サービスアカウントを発行しています...</p>
           )}
-          {provisioningError && <p className="text-xs text-red-600">{provisioningError}</p>}
+          {provisioningError && (
+            <div className="flex items-start gap-2">
+              <p className="text-xs text-red-600 flex-1">{provisioningError}</p>
+              {/* checked 済みラジオの再クリックでは change が発火しないため、明示的な再試行導線を置く */}
+              <button
+                type="button"
+                onClick={() => void selectKeyless()}
+                className="px-2.5 py-1 text-xs rounded-md border text-gray-600 hover:bg-white transition-colors shrink-0"
+              >
+                再試行
+              </button>
+            </div>
+          )}
           {tenantEmail && (
             <>
               <div>
                 <p className="text-xs font-medium text-gray-600 mb-1">
                   このサービスアカウントにロールを付与してください
                 </p>
-                <div className="flex items-center gap-2">
-                  <code
-                    data-testid="gcp-tenant-service-account"
-                    className="flex-1 text-xs font-mono bg-white border rounded px-2 py-1.5 text-gray-700 break-all"
-                  >
-                    {tenantEmail}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => void copyTenantEmail()}
-                    className="px-2.5 py-1.5 text-xs rounded-md border text-gray-600 hover:bg-white transition-colors shrink-0"
-                  >
-                    {copied ? 'コピーしました' : 'コピー'}
-                  </button>
-                </div>
+                <TenantServiceAccountEmail email={tenantEmail} />
               </div>
               <div>
                 <p className="text-xs font-medium text-gray-600 mb-1">付与するロール</p>
-                <ul className="space-y-0.5">
-                  {[
-                    ...GCP_REQUIRED_ROLES,
-                    ...(scope === 'organization' ? [GCP_ORGANIZATION_SCOPE_ROLE] : []),
-                  ].map((r) => (
-                    <li key={r.role} className="text-xs text-gray-500">
-                      <code className="font-mono text-gray-700">{r.role}</code> — {r.purpose}
-                    </li>
-                  ))}
-                </ul>
+                <GCPRolesList scope={scope} />
               </div>
             </>
           )}
@@ -287,6 +322,12 @@ export function GCPCredentialForm({
               <input
                 type="text"
                 required
+                // サーバ側スキーマ（GCP_ORGANIZATION_ID_REGEX）と揃えた数値チェック。
+                // API の 400 は汎用メッセージに潰れるため、原因はここで入力時に伝える
+                pattern="\d{1,25}"
+                title="組織 ID は数値で入力します（例: 123456789012）"
+                inputMode="numeric"
+                maxLength={25}
                 value={gcpOrgId}
                 onChange={(e) => setGcpOrgId(e.target.value)}
                 placeholder="123456789012"
@@ -328,19 +369,6 @@ export type GCPKeylessSetupGuideProps = {
  * 内容をここでも示し、ユーザーが IAM 画面へ移動した後に迷わないようにする
  */
 export function GCPKeylessSetupGuide({ tenantEmail, scope, scopeId, onClose }: GCPKeylessSetupGuideProps) {
-  const [copied, setCopied] = useState(false)
-
-  async function copyEmail() {
-    try {
-      await navigator.clipboard.writeText(tenantEmail)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // クリップボードが使えない環境では、表示されている値を手で選択してもらう
-    }
-  }
-
-  const roles = [...GCP_REQUIRED_ROLES, ...(scope === 'organization' ? [GCP_ORGANIZATION_SCOPE_ROLE] : [])]
   const grantTarget =
     scope === 'project'
       ? `プロジェクト「${scopeId}」の IAM`
@@ -360,28 +388,10 @@ export function GCPKeylessSetupGuide({ tenantEmail, scope, scopeId, onClose }: G
           <p className="text-xs font-medium text-gray-600 mb-1">
             1. {grantTarget} で、このサービスアカウントにロールを付与する
           </p>
-          <div className="flex items-center gap-2">
-            <code
-              data-testid="gcp-tenant-service-account"
-              className="flex-1 text-xs font-mono bg-white border rounded px-2 py-1.5 text-gray-700 break-all"
-            >
-              {tenantEmail}
-            </code>
-            <button
-              type="button"
-              onClick={() => void copyEmail()}
-              className="px-2.5 py-1.5 text-xs rounded-md border text-gray-600 hover:bg-white transition-colors shrink-0"
-            >
-              {copied ? 'コピーしました' : 'コピー'}
-            </button>
+          <TenantServiceAccountEmail email={tenantEmail} />
+          <div className="mt-2">
+            <GCPRolesList scope={scope} />
           </div>
-          <ul className="space-y-0.5 mt-2">
-            {roles.map((r) => (
-              <li key={r.role} className="text-xs text-gray-500">
-                <code className="font-mono text-gray-700">{r.role}</code> — {r.purpose}
-              </li>
-            ))}
-          </ul>
         </div>
         <div>
           <p className="text-xs font-medium text-gray-600">

@@ -151,7 +151,7 @@ test.describe('インテグレーション', () => {
     await expect(dialog.getByPlaceholder('{"type":"service_account"', { exact: false })).toBeHidden()
     await expect(dialog.getByRole('group', { name: 'スキャン範囲' })).toBeHidden()
 
-    await dialog.getByRole('radio').first().check()
+    await dialog.getByRole('radio', { name: 'キーレス（推奨）' }).check()
 
     await expect(dialog.getByTestId('gcp-tenant-service-account')).toHaveText(tenantEmail)
     await expect(dialog.getByText('roles/iam.serviceAccountViewer')).toBeVisible()
@@ -164,7 +164,7 @@ test.describe('インテグレーション', () => {
     await expect(dialog.getByPlaceholder('{"type":"service_account"', { exact: false })).toBeHidden()
 
     // 組織全体に切り替えると roles/browser が追加で案内される
-    await dialog.getByRole('group', { name: 'スキャン範囲' }).getByRole('radio').nth(1).check()
+    await dialog.getByRole('group', { name: 'スキャン範囲' }).getByRole('radio', { name: '組織全体' }).check()
     await expect(dialog.getByText('roles/browser')).toBeVisible()
   })
 
@@ -184,7 +184,7 @@ test.describe('インテグレーション', () => {
 
     const dialog = page.getByRole('dialog')
     await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
-    await dialog.getByRole('radio').first().check()
+    await dialog.getByRole('radio', { name: 'キーレス（推奨）' }).check()
     await expect(dialog.getByTestId('gcp-tenant-service-account')).toHaveText(tenantEmail)
     await dialog.getByLabel('Project ID').fill('e2e-keyless-project')
     await dialog.getByRole('button', { name: '作成する' }).click()
@@ -698,13 +698,13 @@ async function openOnePasswordConnectDialog(page: Page) {
 
 /** 認証方式で「サービスアカウントキー」を選ぶ（キー入力欄はこの後に現れる） */
 async function selectGCPKeyMethod(dialog: Locator) {
-  await dialog.getByRole('radio').nth(1).check()
+  await dialog.getByRole('radio', { name: 'サービスアカウントキー' }).check()
   await expect(dialog.getByPlaceholder('{"type":"service_account"', { exact: false })).toBeVisible()
 }
 
 /** スキャン範囲で「組織全体」を選び、組織 ID を入力する */
 async function selectGCPOrganizationScope(dialog: Locator, organizationId: string) {
-  await dialog.getByRole('group', { name: 'スキャン範囲' }).getByRole('radio').nth(1).check()
+  await dialog.getByRole('group', { name: 'スキャン範囲' }).getByRole('radio', { name: '組織全体' }).check()
   await dialog.getByLabel('Organization ID').fill(organizationId)
 }
 

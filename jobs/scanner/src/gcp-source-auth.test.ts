@@ -14,10 +14,15 @@ vi.mock('google-auth-library', () => {
   return { GoogleAuth }
 })
 
-import { GCP_CLOUD_PLATFORM_SCOPE, resolveGCPSourceAuthClient } from './gcp-source-auth'
+import {
+  GCP_CLOUD_PLATFORM_SCOPE,
+  resetGCPSourceAuthClientForTest,
+  resolveGCPSourceAuthClient,
+} from './gcp-source-auth'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  resetGCPSourceAuthClientForTest()
 })
 
 describe('resolveGCPSourceAuthClient', () => {
@@ -27,6 +32,24 @@ describe('resolveGCPSourceAuthClient', () => {
 
     await expect(resolveGCPSourceAuthClient()).resolves.toBe(client)
     expect(mocks.googleAuthCtorMock).toHaveBeenCalledWith({ scopes: [GCP_CLOUD_PLATFORM_SCOPE] })
+  })
+
+  it('常駐 worker で ADC 探索を繰り返さないよう、解決済みクライアントをキャッシュする', async () => {
+    const client = { kind: 'adc-client' }
+    mocks.getClientMock.mockResolvedValue(client)
+
+    await resolveGCPSourceAuthClient()
+    await expect(resolveGCPSourceAuthClient()).resolves.toBe(client)
+    expect(mocks.googleAuthCtorMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('解決に失敗した場合はキャッシュせず、次回の呼び出しで再試行する', async () => {
+    mocks.getClientMock.mockRejectedValueOnce(new Error('metadata unavailable'))
+    await expect(resolveGCPSourceAuthClient()).rejects.toThrow(/ADC/)
+
+    const client = { kind: 'adc-client' }
+    mocks.getClientMock.mockResolvedValue(client)
+    await expect(resolveGCPSourceAuthClient()).resolves.toBe(client)
   })
 
   it('ADC が解決できない場合は原因と対処を含むエラーを投げる', async () => {

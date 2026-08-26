@@ -533,7 +533,7 @@ describe('scanGCPIntegration', () => {
 
     await expect(
       scanGCPIntegration('integration-1', 'org-1', createScanLogCollector()),
-    ).rejects.toThrow('この組織に払い出されたテナントサービスアカウントではない')
+    ).rejects.toThrow('この組織で有効なテナントサービスアカウントではない')
     // 認証クライアントを作る前に落とす（他組織の SA でトークンを取りにいかない）
     expect(mocks.resolveGCPSourceAuthClientMock).not.toHaveBeenCalled()
   })

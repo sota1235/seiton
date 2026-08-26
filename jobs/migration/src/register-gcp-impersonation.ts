@@ -41,7 +41,7 @@
  */
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq } from 'drizzle-orm'
-import { db, integrations, organizations } from '@seiton/db'
+import { db, integrations, organizations, recordTenantServiceAccount } from '@seiton/db'
 import {
   extractPublicIntegrationConfig,
   storeCredential,
@@ -135,10 +135,30 @@ async function main() {
     payload,
   })
 
+  // スキャン実行時の所有権検証（isTenantServiceAccountOwnedBy）は台帳
+  // （gcp_tenant_service_accounts）を単一の真実として参照するため、ここで記録
+  // しないと登録した接続のスキャンが常に拒否される。
+  // 台帳は組織につき 1 行。接続ダイアログ（キーレス）で発行済みの SA がある組織で
+  // 別の SA を指定して実行すると、その行を上書きして既存のキーレス接続が
+  // スキャン不能になるので注意（下の警告ログでも知らせる）
+  const [ledgerAccountId = '', emailDomain = ''] = serviceAccountEmail.split('@')
+  const agentsProjectId = emailDomain.split('.')[0] ?? ''
+  if (!ledgerAccountId || !agentsProjectId || ledgerAccountId.length > 30 || agentsProjectId.length > 30) {
+    throw new Error(`テナント SA メールから台帳の記録値を導出できません: ${serviceAccountEmail}`)
+  }
+  await recordTenantServiceAccount({
+    organizationId,
+    agentsProjectId,
+    accountId: ledgerAccountId,
+    email: serviceAccountEmail,
+  })
+
   const action = existing ? '更新しました' : '登録しました'
   console.log(`[register-gcp-impersonation] ${action}: integration=${integrationId} (${displayName})`)
   console.log(`  tenant SA : ${serviceAccountEmail}`)
   console.log(`  scan 対象 : ${scanOrganizationId ? `organization ${scanOrganizationId}` : `project ${scanProjectId}`}`)
+  console.log('  台帳      : gcp_tenant_service_accounts をこの SA で上書きしました。')
+  console.log('              この組織に UI で発行済みの別のテナント SA があった場合、その接続はスキャンできなくなります')
   console.log('  次の手順 : Integrations 画面からスキャンを実行して結果を確認してください')
   process.exit(0)
 }

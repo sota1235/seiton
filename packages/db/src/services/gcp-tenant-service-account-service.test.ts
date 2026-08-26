@@ -188,4 +188,11 @@ describe('isTenantServiceAccountOwnedBy', () => {
 
     expect(await isTenantServiceAccountOwnedBy('org-1', ROW.email)).toBe(false)
   })
+
+  it('無効化済み（disabled）の SA は一致しても false（失効した SA でスキャンさせない）', async () => {
+    mocks.tenantFindFirst.mockResolvedValue({ ...ROW, status: 'disabled' })
+    const { isTenantServiceAccountOwnedBy } = await import('./gcp-tenant-service-account-service')
+
+    expect(await isTenantServiceAccountOwnedBy('org-1', ROW.email)).toBe(false)
+  })
 })

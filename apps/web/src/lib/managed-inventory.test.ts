@@ -199,7 +199,7 @@ describe('managedInventoryErrorResponse', () => {
 })
 
 describe('syncManagedInventoryForIntegration（キーレス方式）', () => {
-  it('impersonation では管理レコードを作らず、残っていれば解除・削除する', async () => {
+  it('impersonation では管理レコードを作らず、残っていれば phantom-only で解除する', async () => {
     await syncManagedInventoryForIntegration({
       organizationId: 'org-1',
       integrationId: 'int-1',
@@ -217,11 +217,12 @@ describe('syncManagedInventoryForIntegration（キーレス方式）', () => {
 
     // 預かるキーが存在しないため、セルフインベントリの登録は行わない
     expect(mocks.syncManagedInventory).not.toHaveBeenCalled()
-    // キー方式から切り替えた場合の管理レコードを解除・削除する
+    // 残っている管理レコードは解除する。実体のない誤登録（hint なし）のみ削除し、
+    // キー方式から切り替えた実在キーのレコードは通常 Credential 化して棚卸しに残す
     expect(mocks.releaseManagedInventory).toHaveBeenCalledWith({
       integrationId: 'int-1',
       organizationId: 'org-1',
-      deleteCredential: true,
+      deleteCredential: 'phantom-only',
       actorType: 'user',
       actorId: 'user-1',
     })

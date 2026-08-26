@@ -59,6 +59,11 @@ export default defineConfig({
       NEXTAUTH_URL: E2E_BASE_URL,
       // キーレス連携を有効にする（未設定だと方式選択でキーレスが 503 になる）
       GCP_AGENTS_PROJECT_ID: E2E_GCP_AGENTS_PROJECT_ID,
+      // サーバ側の GCP 呼び出し（切断時の disableTenantServiceAccount 等）が実 ADC を
+      // 解決しないよう、存在しないパスで即時失敗させる。page.route はブラウザ発の
+      // リクエストしか遮断できず、これがないと開発者の gcloud ADC で実 IAM API を
+      // 呼んだり、CI でメタデータサーバのプローブ待ちが発生したりする
+      GOOGLE_APPLICATION_CREDENTIALS: '/nonexistent/e2e-no-adc.json',
     },
   },
 })

@@ -86,16 +86,17 @@ export async function syncManagedInventoryForIntegration(params: {
   userId: string
 }): Promise<void> {
   // キーレス方式（impersonation）は秘密を預からないため、セルフインベントリの
-  // 対象外（登録すべき「預かったキー」が存在しない）。キー方式から切り替えた場合に
-  // 残る管理レコードもここで解除・削除する。物理キー自体は失効していないが、
-  // スキャンが通常の NHI（サービスアカウントキー）として再発見するため台帳から
-  // 消えるわけではない。「キーを持たないテナント SA」を第一級の NHI として
-  // 表現するかは Phase K3 の検討事項（docs/spec-gcp-keyless.md §7）
+  // 対象外（登録すべき「預かったキー」が存在しない）。残っている管理レコードは解除する:
+  // - キー方式から切り替えた場合（identifier_hint あり）は、物理キーが失効して
+  //   いないため通常 Credential 化して棚卸しに残す（切断時の §5.4 と同じ扱い）
+  // - キーレス接続で誤登録された実体のないレコード（identifier_hint なし）は削除する
+  // 「キーを持たないテナント SA」を第一級の NHI として表現するかは
+  // Phase K3 の検討事項（docs/spec-gcp-keyless.md §7）
   if (params.credential.type === 'gcp' && params.credential.authMethod === 'impersonation') {
     await releaseManagedInventory({
       integrationId: params.integrationId,
       organizationId: params.organizationId,
-      deleteCredential: true,
+      deleteCredential: 'phantom-only',
       actorType: 'user',
       actorId: params.userId,
     })

@@ -84,8 +84,10 @@ export async function markTenantServiceAccountDisabled(organizationId: string): 
  * 組織に、指定したインテグレーション以外の Google Cloud 接続が残っているか。
  *
  * 切断時にテナント SA を無効化してよいかの判定に使う（残っていれば無効化しない）。
- * 削除トランザクションの中で integrations 行が消える前に呼ぶ想定のため、
- * 対象のインテグレーション ID を除外して数える。
+ * 呼び出し元（DELETE /api/integrations/[id]）は削除トランザクションのコミット後に
+ * 呼ぶため、消えた行が数に入らないよう対象のインテグレーション ID を除外して数える。
+ * トランザクション外の判定なので、並行する接続作成とはわずかに競合しうる。誤って
+ * 無効化しても、接続ダイアログを開き直せば発行 API の enable で復旧する。
  */
 export async function hasOtherGCPIntegrations(
   organizationId: string,
@@ -108,6 +110,10 @@ export async function hasOtherGCPIntegrations(
  * **confused deputy 対策の要**（docs/spec-gcp-keyless.md §5）。接続の作成時は
  * サーバが SA を解決するため不一致は起こらないが、credentials DB へ直接投入する
  * 運用経路（K1 の管理スクリプト等）が存在するため、スキャン実行時にも検証する。
+ *
+ * 台帳が disabled の行も弾く。切断で無効化した SA は組織のものであっても
+ * 使わせない（GCP 側の disable が失敗していた場合に、失効させたはずの SA で
+ * スキャンが成功してしまうのを防ぐ）。
  */
 export async function isTenantServiceAccountOwnedBy(
   organizationId: string,
@@ -119,5 +125,9 @@ export async function isTenantServiceAccountOwnedBy(
   if (!normalized) return false
 
   const row = await findTenantServiceAccount(organizationId)
-  return row !== null && normalizeGCPServiceAccountEmail(row.email) === normalized
+  return (
+    row !== null &&
+    row.status === 'active' &&
+    normalizeGCPServiceAccountEmail(row.email) === normalized
+  )
 }

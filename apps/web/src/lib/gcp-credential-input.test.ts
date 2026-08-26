@@ -8,7 +8,10 @@ vi.mock('@seiton/db', () => ({
   findTenantServiceAccount: mocks.findTenantServiceAccount,
 }))
 
-import { resolveGCPTenantServiceAccountEmail } from './gcp-credential-input'
+import {
+  resolveAndNormalizeCredentialInput,
+  resolveGCPTenantServiceAccountEmail,
+} from './gcp-credential-input'
 import type { CredentialInput } from './credential-normalization'
 
 const AGENTS_PROJECT = 'seiton-agents-staging'
@@ -48,13 +51,22 @@ afterEach(() => {
 
 describe('resolveGCPTenantServiceAccountEmail', () => {
   it('キーレス方式では組織に払い出した SA を返す', async () => {
-    mocks.findTenantServiceAccount.mockResolvedValue({ email: TENANT_EMAIL })
+    mocks.findTenantServiceAccount.mockResolvedValue({ email: TENANT_EMAIL, status: 'active' })
 
     const result = await resolveGCPTenantServiceAccountEmail(keylessInput, 'org-1')
 
     expect(result).toEqual({ ok: true, email: TENANT_EMAIL })
     // 引数はセッションの組織 ID のみ。入力から SA を受け取らないことが対策の要
     expect(mocks.findTenantServiceAccount).toHaveBeenCalledWith('org-1')
+  })
+
+  it('無効化済み（disabled）の SA には 400 で拒否する（無効な SA に紐付けて保存させない）', async () => {
+    mocks.findTenantServiceAccount.mockResolvedValue({ email: TENANT_EMAIL, status: 'disabled' })
+
+    const result = await resolveGCPTenantServiceAccountEmail(keylessInput, 'org-1')
+
+    expect(result).toMatchObject({ ok: false, status: 400 })
+    expect((result as { error: string }).error).toContain('無効化')
   })
 
   it('キー方式では SA を引かない', async () => {
@@ -86,5 +98,37 @@ describe('resolveGCPTenantServiceAccountEmail', () => {
 
     expect(result).toMatchObject({ ok: false, status: 503 })
     expect(mocks.findTenantServiceAccount).not.toHaveBeenCalled()
+  })
+})
+
+describe('resolveAndNormalizeCredentialInput', () => {
+  it('キーレス方式は解決した SA メールを埋め込んだ保存形を返す', async () => {
+    mocks.findTenantServiceAccount.mockResolvedValue({ email: TENANT_EMAIL, status: 'active' })
+
+    const result = await resolveAndNormalizeCredentialInput(keylessInput, 'org-1')
+
+    expect(result).toMatchObject({
+      ok: true,
+      credential: {
+        type: 'gcp',
+        authMethod: 'impersonation',
+        serviceAccountEmail: TENANT_EMAIL,
+        projectId: 'customer-project',
+      },
+    })
+  })
+
+  it('SA の解決に失敗した場合はそのステータスのまま返す', async () => {
+    mocks.findTenantServiceAccount.mockResolvedValue(null)
+
+    const result = await resolveAndNormalizeCredentialInput(keylessInput, 'org-1')
+
+    expect(result).toMatchObject({ ok: false, status: 400 })
+  })
+
+  it('正規化エラーは 400 で返す', async () => {
+    const result = await resolveAndNormalizeCredentialInput(keyInput, 'org-1')
+
+    expect(result).toMatchObject({ ok: false, status: 400 })
   })
 })

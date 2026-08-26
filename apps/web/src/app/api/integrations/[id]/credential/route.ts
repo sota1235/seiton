@@ -14,8 +14,7 @@ import {
   extractPublicIntegrationConfig,
 } from '@seiton/credentials-db'
 import { hasCredential } from '@seiton/credentials-db/reader'
-import { normalizeCredentialInput } from '@/lib/credential-normalization'
-import { resolveGCPTenantServiceAccountEmail } from '@/lib/gcp-credential-input'
+import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
@@ -83,17 +82,10 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
     )
   }
 
-  // キーレス方式のテナント SA はセッションの組織から解決する（入力では受け取らない）
-  const tenantSA = await resolveGCPTenantServiceAccountEmail(bodyParsed.data, organizationId)
-  if (!tenantSA.ok) {
-    return NextResponse.json({ error: tenantSA.error }, { status: tenantSA.status })
-  }
-
-  const normalized = normalizeCredentialInput(bodyParsed.data, {
-    ...(tenantSA.email ? { gcpTenantServiceAccountEmail: tenantSA.email } : {}),
-  })
+  // キーレス方式のテナント SA の解決（セッションの組織から。入力では受け取らない）込みで正規化する
+  const normalized = await resolveAndNormalizeCredentialInput(bodyParsed.data, organizationId)
   if (!normalized.ok) {
-    return NextResponse.json({ error: normalized.error }, { status: 400 })
+    return NextResponse.json({ error: normalized.error }, { status: normalized.status })
   }
   const payload = normalized.credential
 

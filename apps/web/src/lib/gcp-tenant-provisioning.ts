@@ -55,6 +55,13 @@ export function isKeylessGCPEnabled(): boolean {
   return getAgentsProjectId() !== null
 }
 
+/**
+ * キーレス連携が構成されていない環境で返すユーザー向けメッセージ。
+ * 発行 API（503）と保存 API（resolveGCPTenantServiceAccountEmail）で共用する
+ */
+export const KEYLESS_GCP_UNAVAILABLE_MESSAGE =
+  'この環境ではキーレス連携を利用できません。サービスアカウントキー方式で接続してください。'
+
 let cachedAuth: GoogleAuth | null = null
 
 function getAuth(): GoogleAuth {
@@ -125,6 +132,10 @@ export async function provisionTenantServiceAccount(
 
   const existing = await findTenantServiceAccount(organizationId)
   if (existing && existing.status === 'active' && existing.agentsProjectId === agentsProjectId) {
+    // 台帳が active でも GCP 側では無効のことがある（切断時に IAM の :disable だけ成功して
+    // 台帳の書き込みが失敗した場合や、コンソールでの手動無効化）。enable は冪等なので
+    // 再利用時にも毎回呼び、そのズレをここで自己修復する
+    await enableServiceAccount(agentsProjectId, existing.email)
     return existing
   }
 
@@ -169,9 +180,11 @@ export async function provisionTenantServiceAccount(
     )
   }
 
-  // 既存 SA の再利用（409）と、切断で無効化した SA の再接続では enable が必要になる。
-  // 新規作成直後は既に有効だが、enable は冪等なので分岐せず常に呼ぶ
-  await enableServiceAccount(agentsProjectId, email)
+  // 既存 SA の再利用（この時点で ok でないのは 409 のみ）と、切断で無効化した SA の
+  // 再接続では enable が必要になる。新規作成の直後は定義上有効なので省略する
+  if (!created.ok) {
+    await enableServiceAccount(agentsProjectId, email)
+  }
 
   return recordTenantServiceAccount({ organizationId, agentsProjectId, accountId, email })
 }
