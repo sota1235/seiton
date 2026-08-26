@@ -77,6 +77,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Cloudflare',
+    integrationType: 'cloudflare',
     displayOrder: 5,
     keyTypes: [
       { name: 'API Token', displayOrder: 0 },
@@ -101,13 +102,19 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: '1Password',
+    integrationType: 'onepassword',
     displayOrder: 7,
     keyTypes: [
       { name: 'Service Account Token', displayOrder: 0 },
       { name: 'Connect Token', displayOrder: 1 },
       { name: 'Events API Token', displayOrder: 2 },
     ],
-    locationTypes: [],
+    // 1Password は他サービスの Credential の置き場にもなる。
+    // アイテムのカテゴリ（API Credential / Secure Note / Document 等）は区別せず
+    // Vault Item 1 種に集約し、詳細は Location 名・メモ側で表現する
+    locationTypes: [
+      { name: 'Vault Item', key: LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM, displayOrder: 0 },
+    ],
   },
   {
     name: 'Notion',
@@ -117,5 +124,20 @@ export const PRESET_SERVICES: PresetDefinition[] = [
       { name: 'OAuth Access Token', displayOrder: 1 },
     ],
     locationTypes: [],
+  },
+  {
+    // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
+    // （spec-integration-credential-self-management.md）。keyTypes が空なのは
+    // seiton が発行するキーを管理対象にしていないため
+    name: 'seiton',
+    displayOrder: 9,
+    keyTypes: [],
+    locationTypes: [
+      {
+        name: 'Integration Credential Store',
+        key: LOCATION_TYPE_KEYS.SEITON_INTEGRATION_CREDENTIAL_STORE,
+        displayOrder: 0,
+      },
+    ],
   },
 ]

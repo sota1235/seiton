@@ -49,11 +49,14 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
 
   if (isEditing) {
     return (
-      <div className="border rounded-lg p-4 space-y-3 bg-white">
-        <div className="grid grid-cols-2 gap-3">
+      <div className="border rounded-lg p-4 space-y-3 bg-white" data-testid="note-metadata-section">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">カテゴリ</label>
+            <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor="note-category">
+              カテゴリ
+            </label>
             <select
+              id="note-category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
@@ -97,7 +100,7 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
   }
 
   return (
-    <div className="border rounded-lg p-4 bg-white">
+    <div className="border rounded-lg p-4 bg-white" data-testid="note-metadata-section">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-semibold text-gray-900">メタデータ</h3>
         <button
@@ -108,7 +111,7 @@ export function NoteMetadataPanel({ metadata, teams, onSave, isSaving }: NoteMet
           編集
         </button>
       </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
         <div className="flex items-center justify-between">
           <dt className="text-gray-500">カテゴリ</dt>
           <dd><CategoryBadge category={metadata.category} /></dd>

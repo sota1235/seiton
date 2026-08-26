@@ -1,26 +1,57 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useRef, useEffect, useCallback, useState } from 'react'
-import { X } from 'lucide-react'
+import NextLink from 'next/link'
+import { useEffect, useRef, useState } from 'react'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
-import type { GCPIntegrationInfo, GitHubIntegrationInfo } from '../page'
+import { Dialog } from '@/components/dialog'
+import { DocsLink } from '@/components/docs-link'
+import { cloudflareDashboardUrl } from '@seiton/shared'
+import type { AWSIntegrationInfo, CloudflareIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo, OnePasswordIntegrationInfo } from '../integration-info'
+import {
+  SCAN_LOG_STATUS_LABELS,
+  resolveScanLogDisplayStatus,
+} from '@/components/scan-log-status-badge'
+import { formatDateTime } from '@/lib/utils'
+import { AWSConfigDialog } from './aws-config-dialog'
 import { CredentialDialog } from './credential-dialog'
+import { OnePasswordSyncTargetsDialog } from './onepassword-sync-targets-dialog'
+import { RenameIntegrationDialog } from './rename-integration-dialog'
 
 type Integration = InferSelectModel<typeof integrations>
+
+/** カードに表示する最新スキャンの要約（integrations ページが scan_logs から取得する） */
+export type LatestScanLogInfo = {
+  status: string
+  startedAt: string
+}
 
 export function IntegrationCard({
   integration,
   gcpInfo,
   gitHubInfo,
+  cloudflareInfo,
+  awsInfo,
+  onePasswordInfo,
+  onePasswordPendingCount,
   hasCredential,
+  managedCredentialId,
+  latestScanLog,
 }: {
   integration: Integration
   gcpInfo?: GCPIntegrationInfo | null
   gitHubInfo?: GitHubIntegrationInfo | null
+  cloudflareInfo?: CloudflareIntegrationInfo | null
+  awsInfo?: AWSIntegrationInfo | null
+  onePasswordInfo?: OnePasswordIntegrationInfo | null
+  /** 1Password のみ: 未承認の同期候補（pending）の件数。カードのバッジに表示する */
+  onePasswordPendingCount?: number
   hasCredential?: boolean
+  /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
+  managedCredentialId?: string | null
+  latestScanLog?: LatestScanLogInfo | null
 }) {
   const router = useRouter()
   const { can } = usePermission()
@@ -28,11 +59,18 @@ export function IntegrationCard({
   const [isScanning, setIsScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
+  const [showRenameDialog, setShowRenameDialog] = useState(false)
+  const [showAWSConfigDialog, setShowAWSConfigDialog] = useState(false)
+  const [showSyncTargetsDialog, setShowSyncTargetsDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
 
   const canScan = can('integration', 'trigger_scan')
   const canDelete = can('integration', 'delete')
   const canUpdate = can('integration', 'update')
+  const canViewScanLogs = can('integration', 'view_scan_logs')
+
+  // AWS は AssumeRole ベースでキーを預からないため、認証情報の設定・状態表示を持たない
+  const usesStoredCredential = integration.type !== 'aws'
 
   async function handleDelete(deleteAssociatedData: boolean) {
     setShowDeleteDialog(false)
@@ -43,46 +81,147 @@ export function IntegrationCard({
     setIsDeleting(false)
   }
 
+  // スキャン開始時点のインテグレーション状態のスナップショット。
+  // スキャンは worker が非同期に実行するため、完了（updatedAt の変化）を
+  // API のポーリングで検知する
+  const scanSnapshotRef = useRef<{
+    updatedAtMs: number
+    lastScannedAtMs: number | null
+    startedAtMs: number
+  } | null>(null)
+
   async function handleScan() {
     setIsScanning(true)
     setScanError(null)
     const res = await fetch(`/api/integrations/${integration.id}/scan`, { method: 'POST' })
-    if (!res.ok) {
+    if (res.status === 202) {
+      scanSnapshotRef.current = {
+        updatedAtMs: new Date(integration.updatedAt).getTime(),
+        lastScannedAtMs: integration.lastScannedAt
+          ? new Date(integration.lastScannedAt).getTime()
+          : null,
+        startedAtMs: Date.now(),
+      }
+    } else {
       const data = await res.json() as { error?: string }
-      setScanError(data.error ?? 'スキャンに失敗しました')
+      setScanError(data.error ?? 'スキャンの開始に失敗しました')
+      setIsScanning(false)
     }
     router.refresh()
-    setIsScanning(false)
   }
 
+  // スキャン完了の検知: 成功・失敗いずれも integrations.updatedAt が更新される。
+  // 成功時は lastScannedAt も更新されるため、変わっていなければ失敗と判定する
+  async function checkScanCompletion() {
+    const snapshot = scanSnapshotRef.current
+    if (!snapshot) return
+    // ジョブのリトライ分を含めても終わっているはずの時間を過ぎたら打ち切る
+    if (Date.now() - snapshot.startedAtMs > 30 * 60 * 1000) {
+      scanSnapshotRef.current = null
+      setIsScanning(false)
+      setScanError('スキャンの完了を確認できませんでした。ページを再読み込みしてください')
+      return
+    }
+    const res = await fetch('/api/integrations')
+    if (!res.ok) return
+    const data = await res.json() as {
+      integrations: Array<{
+        id: string
+        updatedAt: string
+        lastScannedAt: string | null
+        lastError: string | null
+      }>
+    }
+    const current = data.integrations.find((item) => item.id === integration.id)
+    if (!current) return
+    if (new Date(current.updatedAt).getTime() === snapshot.updatedAtMs) return
+    scanSnapshotRef.current = null
+    setIsScanning(false)
+    const scannedAtMs = current.lastScannedAt ? new Date(current.lastScannedAt).getTime() : null
+    if (scannedAtMs === snapshot.lastScannedAtMs) {
+      setScanError(current.lastError ?? 'スキャンに失敗しました')
+    }
+    router.refresh()
+  }
+
+  // スキャン進行中は完了をポーリングで監視する
+  useEffect(() => {
+    if (!isScanning || !scanSnapshotRef.current) return
+    const timer = setInterval(() => {
+      void checkScanCompletion()
+    }, 3000)
+    return () => clearInterval(timer)
+    // checkScanCompletion は毎レンダー再生成されるため依存に含めない（isScanning の変化でのみ張り替える）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isScanning])
+
   return (
-    <div className="p-4 border rounded-lg bg-white space-y-2">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+    <div className="p-4 border rounded-lg bg-white space-y-2" data-testid="integration-card">
+      {/* 狭い画面ではボタン群を名前の下に折り返す（横並びのままだとボタンが潰れて 1 文字ずつ改行される） */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3 min-w-0">
           <StatusBadge status={integration.status} />
-          <div>
-            <p className="text-sm font-medium">{integration.displayName}</p>
-            <p className="text-xs text-muted-foreground">
-              {integration.lastScannedAt
-                ? `最終スキャン: ${new Date(integration.lastScannedAt).toLocaleString('ja-JP')}`
-                : '未スキャン'}
-            </p>
+          <div className="min-w-0">
+            <p className="text-sm font-medium break-words">{integration.displayName}</p>
+            <LastScanStatus
+              integration={integration}
+              latestScanLog={latestScanLog ?? null}
+              canViewScanLogs={canViewScanLogs}
+            />
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:justify-end">
           {canUpdate && (
             <button
+              onClick={() => setShowRenameDialog(true)}
+              disabled={isDeleting}
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            >
+              名称を変更
+            </button>
+          )}
+          {canUpdate && !usesStoredCredential && (
+            <button
+              onClick={() => setShowAWSConfigDialog(true)}
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            >
+              接続設定を編集
+            </button>
+          )}
+          {canUpdate && integration.type === 'onepassword' && (
+            <button
+              onClick={() => setShowSyncTargetsDialog(true)}
+              className="relative px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            >
+              同期対象を管理
+              {(onePasswordPendingCount ?? 0) > 0 && (
+                <span className="ml-1.5 px-1.5 py-0.5 text-xs rounded-full bg-blue-100 text-blue-700">
+                  {onePasswordPendingCount}
+                </span>
+              )}
+            </button>
+          )}
+          {canUpdate && usesStoredCredential && (
+            <button
               onClick={() => setShowCredentialDialog(true)}
-              className="px-3 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
             >
               {hasCredential ? '認証情報を更新' : '認証情報を設定'}
             </button>
+          )}
+          {canViewScanLogs && (
+            <NextLink
+              href={`/integrations/${integration.id}/scan-logs`}
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+            >
+              スキャン履歴
+            </NextLink>
           )}
           {canScan && (
             <button
               onClick={handleScan}
               disabled={isScanning || isDeleting}
-              className="px-3 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
             >
               {isScanning ? 'スキャン中...' : 'スキャン実行'}
             </button>
@@ -91,7 +230,7 @@ export function IntegrationCard({
             <button
               onClick={() => setShowDeleteDialog(true)}
               disabled={isDeleting || isScanning}
-              className="px-3 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
             >
               {isDeleting ? '切断中...' : '切断'}
             </button>
@@ -100,14 +239,24 @@ export function IntegrationCard({
       </div>
       {/* Credential 状態表示 */}
       <div className="flex items-center gap-2 text-xs">
-        {hasCredential ? (
+        {!usesStoredCredential ? (
+          <span className="text-green-600">IAM ロール連携（認証キーの預かりなし）</span>
+        ) : hasCredential ? (
           <span className="text-green-600">認証情報設定済み</span>
         ) : (
           <span className="text-amber-600">認証情報未設定</span>
         )}
+        {managedCredentialId && (
+          <NextLink
+            href={`/inventory/credentials/${managedCredentialId}`}
+            className="text-blue-600 hover:underline"
+          >
+            インベントリで見る
+          </NextLink>
+        )}
       </div>
       {integration.type === 'github' && gitHubInfo && (
-        <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
           {gitHubInfo.appId && (
             <span>App ID: <span className="font-mono">{gitHubInfo.appId}</span></span>
           )}
@@ -117,7 +266,14 @@ export function IntegrationCard({
         </div>
       )}
       {integration.type === 'gcp' && gcpInfo && (
-        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+          {/* 切断手順が方式で異なるため明示する（docs/integrations/disconnect.md から参照される）。
+              方式表示の導入前に保存された接続では出ない（認証情報の保存し直しで表示される） */}
+          {gcpInfo.authMethod && (
+            <span>
+              認証方式: {gcpInfo.authMethod === 'impersonation' ? 'キーレス' : 'サービスアカウントキー'}
+            </span>
+          )}
           {gcpInfo.organizationId && (
             <span>
               Organization:{' '}
@@ -131,7 +287,7 @@ export function IntegrationCard({
             <span>Project ID: <span className="font-mono">{gcpInfo.projectId}</span></span>
           )}
           {gcpInfo.serviceAccountEmail && (
-            <span>
+            <span className="min-w-0 break-all">
               Service Account:{' '}
               {gcpInfo.serviceAccountUniqueId && gcpInfo.projectId ? (
                 <a
@@ -149,8 +305,81 @@ export function IntegrationCard({
           )}
         </div>
       )}
+      {integration.type === 'cloudflare' && cloudflareInfo && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+          <span>
+            Account ID:{' '}
+            <a
+              href={cloudflareDashboardUrl(cloudflareInfo.accountId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-blue-600 hover:underline"
+            >
+              {cloudflareInfo.accountId}
+            </a>
+          </span>
+        </div>
+      )}
+      {integration.type === 'onepassword' && onePasswordInfo && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+          {onePasswordInfo.syncTag && (
+            <span>同期タグ: <span className="font-mono">{onePasswordInfo.syncTag}</span></span>
+          )}
+          {onePasswordInfo.accountUrl && (
+            <span className="min-w-0 break-all">
+              アカウント URL:{' '}
+              <a
+                href={onePasswordInfo.accountUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-blue-600 hover:underline"
+              >
+                {onePasswordInfo.accountUrl}
+              </a>
+            </span>
+          )}
+        </div>
+      )}
+      {integration.type === 'aws' && awsInfo && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+          {awsInfo.roleArn && (
+            <span className="min-w-0 break-all">Role ARN: <span className="font-mono">{awsInfo.roleArn}</span></span>
+          )}
+          {awsInfo.region && (
+            <span>Region: <span className="font-mono">{awsInfo.region}</span></span>
+          )}
+        </div>
+      )}
       {scanError && (
         <p className="text-xs text-red-600">{scanError}</p>
+      )}
+
+      <RenameIntegrationDialog
+        open={showRenameDialog}
+        onClose={() => setShowRenameDialog(false)}
+        integrationId={integration.id}
+        currentDisplayName={integration.displayName}
+        onRenamed={() => router.refresh()}
+      />
+
+      <AWSConfigDialog
+        open={showAWSConfigDialog}
+        onClose={() => setShowAWSConfigDialog(false)}
+        integrationId={integration.id}
+        currentRoleArn={awsInfo?.roleArn ?? null}
+        currentRegion={awsInfo?.region ?? null}
+        onSaved={() => router.refresh()}
+      />
+
+      {integration.type === 'onepassword' && (
+        <OnePasswordSyncTargetsDialog
+          open={showSyncTargetsDialog}
+          onClose={() => setShowSyncTargetsDialog(false)}
+          integrationId={integration.id}
+          currentSyncTag={onePasswordInfo?.syncTag ?? null}
+          currentAccountUrl={onePasswordInfo?.accountUrl ?? null}
+          onSaved={() => router.refresh()}
+        />
       )}
 
       <CredentialDialog
@@ -172,6 +401,66 @@ export function IntegrationCard({
   )
 }
 
+function LastScanStatus({
+  integration,
+  latestScanLog,
+  canViewScanLogs,
+}: {
+  integration: Integration
+  latestScanLog: LatestScanLogInfo | null
+  canViewScanLogs: boolean
+}) {
+  // lastScannedAt は「データが最後に更新された（完走した）スキャン」の日時
+  const lastScannedText = integration.lastScannedAt
+    ? `最終スキャン: ${formatDateTime(integration.lastScannedAt)}`
+    : '未スキャン'
+
+  if (!latestScanLog) {
+    return (
+      <p className="text-xs text-muted-foreground" suppressHydrationWarning>
+        {lastScannedText}
+      </p>
+    )
+  }
+
+  const display = resolveScanLogDisplayStatus(latestScanLog.status, latestScanLog.startedAt)
+  const scanLogsHref = `/integrations/${integration.id}/scan-logs`
+
+  // 最新の実行が完走している場合、lastScannedAt はその実行を指すため 1 行にまとめる。
+  // 一部失敗のときは admin をスキャン履歴（原因の確認先）へ誘導する
+  if (display === 'success' || display === 'partial') {
+    const text = `最終スキャン: ${formatDateTime(latestScanLog.startedAt)}（${SCAN_LOG_STATUS_LABELS[display]}）`
+    if (canViewScanLogs && display === 'partial') {
+      return (
+        <NextLink href={scanLogsHref} className="text-xs text-amber-600 hover:underline" suppressHydrationWarning>
+          {text}
+        </NextLink>
+      )
+    }
+    return (
+      <p className="text-xs text-muted-foreground" suppressHydrationWarning>
+        {text}
+      </p>
+    )
+  }
+
+  // 失敗・実行中・中断: データの鮮度（最終スキャン）を残したまま最新の実行の状態を併記する
+  const attemptText = `最新の実行: ${formatDateTime(latestScanLog.startedAt)}（${SCAN_LOG_STATUS_LABELS[display]}）`
+  return (
+    <p className="text-xs text-muted-foreground" suppressHydrationWarning>
+      {lastScannedText}
+      {' ・ '}
+      {canViewScanLogs && display === 'failed' ? (
+        <NextLink href={scanLogsHref} className="text-red-600 hover:underline">
+          {attemptText}
+        </NextLink>
+      ) : (
+        <span className={display === 'failed' ? 'text-red-600' : ''}>{attemptText}</span>
+      )}
+    </p>
+  )
+}
+
 function DeleteIntegrationDialog({
   open,
   onClose,
@@ -183,46 +472,22 @@ function DeleteIntegrationDialog({
   integrationName: string
   onConfirm: (deleteAssociatedData: boolean) => void
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [deleteAssociatedData, setDeleteAssociatedData] = useState(false)
 
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback(
-    (e: Event) => {
-      e.preventDefault()
-      onClose()
-    },
-    [onClose],
-  )
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    dialog?.addEventListener('cancel', handleCancel)
-    return () => dialog?.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
-
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-md p-0">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">インテグレーションの切断</h3>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={onClose} title="インテグレーションの切断" className="max-w-md p-0">
 
       <div className="p-5 space-y-4">
         <p className="text-sm text-gray-700">
           「{integrationName}」の接続を切断しますか？
         </p>
+
+        <p className="text-xs text-gray-500">
+          seiton が預かっていた認証情報のインベントリ記録は残ります（seiton への格納を表す
+          Location は解消されます）。連携先サービス側のキーの失効を忘れずに行ってください。
+        </p>
+
+        <DocsLink slug="integrations/disconnect" label="連携先でのキー失効手順を見る" />
 
         <label className="flex items-start gap-2 cursor-pointer">
           <input
@@ -238,7 +503,8 @@ function DeleteIntegrationDialog({
 
         {deleteAssociatedData && (
           <p className="text-xs text-amber-600">
-            このインテグレーション経由で検出された NHI データがすべて削除されます。この操作は取り消せません。
+            このインテグレーション経由で検出された NHI データと、自動登録された認証情報の
+            Credential がすべて削除されます。この操作は取り消せません。
           </p>
         )}
       </div>
@@ -257,7 +523,7 @@ function DeleteIntegrationDialog({
           切断する
         </button>
       </div>
-    </dialog>
+    </Dialog>
   )
 }
 

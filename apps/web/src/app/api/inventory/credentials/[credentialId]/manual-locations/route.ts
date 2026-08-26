@@ -1,19 +1,12 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { createManualLocationForCredential, CredentialServiceError } from '@seiton/db'
+import { createManualLocationForCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import { serviceConfigErrorResponse } from '@/lib/service-config-errors'
-import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
+import { credentialErrorResponse } from '@/lib/credential-errors'
+import { idSchema, createManualLocationBodySchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ credentialId: idSchema })
-
-const postSchema = z.object({
-  identifier: locationIdentifierSchema,
-  serviceId: idSchema,
-  typeId: idSchema,
-  note: noteSchema.optional(),
-})
 
 export const POST = withAuth(async (req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'inventory', 'create')
@@ -27,7 +20,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
   const { credentialId } = parsedParams.data
 
   const body = await req.json()
-  const parsed = postSchema.safeParse(body)
+  const parsed = createManualLocationBodySchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
@@ -41,22 +34,17 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
       serviceId: parsed.data.serviceId,
       typeId: parsed.data.typeId,
       note: parsed.data.note,
+      adminUserIds: parsed.data.adminUserIds,
+      createdByUserId: userId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ location }, { status: 201 })
   } catch (err) {
-    const errorResponse = serviceConfigErrorResponse(err)
+    // 紐付け先 Credential が見つからない場合はパス上のリソース不在なので 404 のまま
+    const errorResponse = credentialErrorResponse(err)
     if (errorResponse) return errorResponse
-    if (err instanceof CredentialServiceError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-      }
-      if (err.code === 'DUPLICATE') {
-        return NextResponse.json({ error: err.message }, { status: 409 })
-      }
-    }
     throw err
   }
 })

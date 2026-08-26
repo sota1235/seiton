@@ -1,10 +1,13 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Loader2, X, Search } from 'lucide-react'
+import { Loader2, Search } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useLocationOptions } from '@/hooks/use-service-options'
+import { useAdminSelection } from '@/hooks/use-organization-users'
+import { Dialog } from '@/components/dialog'
+import { AdminSelectField } from '../../../components/admin-select-field'
 
 type Tab = 'existing' | 'manual'
 
@@ -24,7 +27,6 @@ export type AddLocationDialogProps = {
 }
 
 export function AddLocationDialog({ open, onClose, credentialId, onLinked }: AddLocationDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const { can } = usePermission()
   const [tab, setTab] = useState<Tab>('existing')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -40,35 +42,11 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
   const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
   const { services, reload: reloadOptions } = useLocationOptions(open)
+  const { users, currentUserId, adminUserIds, setAdminUserIds, usersError } = useAdminSelection(open)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isInitialLoad = useRef(true)
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    handleClose()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   const fetchUnlinkedLocations = useCallback(async (search: string, showLoading = true) => {
     if (showLoading) setLoadingLocations(true)
@@ -156,8 +134,10 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     setIsSubmitting(true)
     setSubmitError(null)
     try {
-      const body: Record<string, string> = { identifier, serviceId, typeId }
+      const body: Record<string, unknown> = { identifier, serviceId, typeId }
       if (note) body.note = note
+      // 未確定（ユーザー一覧の取得前・取得失敗）のときは送らず、作成者を管理者にする
+      if (adminUserIds) body.adminUserIds = adminUserIds
 
       const res = await fetch(`/api/inventory/credentials/${credentialId}/manual-locations`, {
         method: 'POST',
@@ -181,16 +161,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">Location を追加</h3>
-        <button
-          onClick={handleClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={handleClose} title="Location を追加" className="max-w-lg">
 
       {/* Tab switcher */}
       <div className="flex border-b">
@@ -311,6 +282,14 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
             />
           </div>
 
+          <AdminSelectField
+            users={users}
+            currentUserId={currentUserId}
+            selectedUserIds={adminUserIds ?? []}
+            onChange={setAdminUserIds}
+            error={usersError}
+          />
+
           <div className="flex items-center gap-2 justify-end pt-2">
             <button
               type="button"
@@ -336,6 +315,6 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
           </div>
         </form>
       )}
-    </dialog>
+    </Dialog>
   )
 }

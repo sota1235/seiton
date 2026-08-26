@@ -1,5 +1,9 @@
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
+import {
+  CREDENTIALS_DB_POOL_MAX_DEFAULT,
+  buildPostgresPoolOptions,
+} from '@seiton/shared/database-pool'
 import * as schema from './schema/index'
 
 let db: ReturnType<typeof drizzle<typeof schema>> | null = null
@@ -16,7 +20,14 @@ export function getCredentialsDb() {
   // unix socket パス（例: /cloudsql/project:region:instance）を正しく解釈できないため、
   // host オプションとして別途渡す必要がある
   const socketPath = process.env['INSTANCE_UNIX_SOCKET']
-  const client = postgres(connectionString, socketPath ? { host: socketPath } : {})
+  // プール上限とアイドル接続の返却を必ず設定する（@seiton/shared/database-pool 参照）
+  const client = postgres(connectionString, {
+    ...buildPostgresPoolOptions(
+      process.env['CREDENTIALS_DB_POOL_MAX'],
+      CREDENTIALS_DB_POOL_MAX_DEFAULT,
+    ),
+    ...(socketPath ? { host: socketPath } : {}),
+  })
   db = drizzle(client, { schema })
   return db
 }

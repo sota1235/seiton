@@ -8,6 +8,7 @@ export const RESOURCE_TYPES = {
   SERVICE: 'service',
   NOTE: 'note',
   NOTE_TEMPLATE: 'note_template',
+  INTEGRATION: 'integration',
   CREDENTIAL_SYNC_RECORD: 'credential_sync_record',
 } as const
 
@@ -30,6 +31,8 @@ export const AUDIT_ACTIONS = {
   TEAM_MEMBER_ADD: 'team_member.add',
   TEAM_MEMBER_REMOVE: 'team_member.remove',
   LOCATION_CREATE: 'location.create',
+  LOCATION_UPDATE: 'location.update',
+  LOCATION_DELETE: 'location.delete',
   CREDENTIAL_ADMIN_ADD: 'credential_admin.add',
   CREDENTIAL_ADMIN_REMOVE: 'credential_admin.remove',
   LOCATION_ADMIN_ADD: 'location_admin.add',
@@ -56,6 +59,23 @@ export const AUDIT_ACTIONS = {
   NOTE_TEMPLATE_CREATE: 'note_template.create',
   NOTE_TEMPLATE_UPDATE: 'note_template.update',
   NOTE_TEMPLATE_DELETE: 'note_template.delete',
+  // インテグレーション操作。
+  // NOTE: credential の値は監査ログにも一切残さない（有無・種別のみ記録する）
+  INTEGRATION_RENAME: 'integration.rename',
+  INTEGRATION_CONFIG_UPDATE: 'integration.config_update',
+  INTEGRATION_CREDENTIAL_UPDATE: 'integration.credential_update',
+  INTEGRATION_CREDENTIAL_DELETE: 'integration.credential_delete',
+  // セルフインベントリ（管理レコード）の生成・ローテーション反映・解除
+  //（spec-integration-credential-self-management.md §9）
+  INTEGRATION_MANAGED_INVENTORY_CREATE: 'integration.managed_inventory_create',
+  INTEGRATION_MANAGED_INVENTORY_UPDATE: 'integration.managed_inventory_update',
+  INTEGRATION_MANAGED_INVENTORY_RELEASE: 'integration.managed_inventory_release',
+  // 1Password の同期対象（候補の承認 / 却下・同期解除 / 再検討 / 行削除）。
+  // 台帳への確定は必ずこの監査可能な操作を通る（spec-integration-1password.md §9）
+  ONEPASSWORD_SYNC_TARGET_APPROVE: 'integration.onepassword.sync_target.approve',
+  ONEPASSWORD_SYNC_TARGET_DISMISS: 'integration.onepassword.sync_target.dismiss',
+  ONEPASSWORD_SYNC_TARGET_RESTORE: 'integration.onepassword.sync_target.restore',
+  ONEPASSWORD_SYNC_TARGET_DELETE: 'integration.onepassword.sync_target.delete',
   // Chrome 拡張による半自動同期
   EXTENSION_SYNC_CREATE: 'extension_sync.create',
   EXTENSION_SYNC_UPDATE: 'extension_sync.update',

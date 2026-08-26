@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   db,
@@ -8,12 +8,12 @@ import {
   nhiLinks,
   createAuditLog,
   performEnrichment,
-  EnrichmentError,
   AUDIT_ACTIONS,
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
   serviceIdSchema,
@@ -22,23 +22,13 @@ import {
   permissionsSchema,
   sensitivityLevelSchema,
   rotationPeriodDaysSchema,
-  identifierHintSchema,
+  createCredentialBodySchema,
 } from '@/lib/schemas'
 
 const paramsSchema = z.object({ nhiId: idSchema })
 
 const enrichmentSchema = z.object({
-  enrichment: z.object({
-    serviceId: serviceIdSchema,
-    keyTypeId: keyTypeIdSchema,
-    purpose: purposeSchema.optional(),
-    permissions: permissionsSchema.optional(),
-    ownerTeamId: idSchema.optional(),
-    sensitivityLevel: sensitivityLevelSchema.optional(),
-    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
-    identifierHint: identifierHintSchema.optional(),
-    adminUserIds: z.array(idSchema).optional(),
-  }),
+  enrichment: createCredentialBodySchema,
 })
 
 const metadataSchema = z.object({
@@ -66,9 +56,13 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     where: and(
       eq(identityLocations.id, nhiId),
       eq(identityLocations.organizationId, organizationId),
+      // 削除済み（soft-delete）の Location は存在しないものとして扱う。
+      // 返してしまうと削除後も詳細画面が開き、編集・削除を再実行できてしまう
+      isNull(identityLocations.deletedAt),
     ),
     with: {
       integration: true,
+      managedIntegration: { columns: { id: true, displayName: true } },
       service: true,
       type: true,
       nhiLinks: {
@@ -132,11 +126,20 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       service: { id: location.service.id, name: location.service.name },
       type: { id: location.type.id, name: location.type.name },
       path: location.path,
+      configUrl: location.configUrl,
       rawMetadata: location.rawMetadata,
       setterEmail: location.setterEmail,
+      note: location.note,
       firstDetectedAt: location.firstDetectedAt,
       lastSeenAt: location.lastSeenAt,
       integrationName: location.integration?.displayName ?? null,
+      // 接続中インテグレーションのシステム管理 Location か（バッジ表示・操作無効化用）
+      managedIntegration: location.managedIntegration
+        ? { id: location.managedIntegration.id, displayName: location.managedIntegration.displayName }
+        : null,
+      // 手動作成の Location のみ編集・削除できる（スキャナ由来は次回スキャンで復元され、
+      // システム管理の Location は切断時に自動解消される）
+      isManual: location.integrationId === null && location.managedIntegrationId === null,
     },
     credential: credential
       ? {
@@ -151,6 +154,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
           identifierHint: credential.identifierHint,
           configUrl: credential.configUrl,
           lastRotatedAt: credential.lastRotatedAt,
+          // スキャナが取得した最終使用日時。ユーザーは編集できないため更新 API には含めない
+          lastUsedAt: credential.lastUsedAt,
           rotationPeriodDays: credential.rotationPeriodDays,
           status: credential.status,
           enrichedAt: credential.enrichedAt,
@@ -189,6 +194,8 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
     where: and(
       eq(identityLocations.id, nhiId),
       eq(identityLocations.organizationId, organizationId),
+      // 削除済みの Location に Enrichment / メタデータ更新を行わせない
+      isNull(identityLocations.deletedAt),
     ),
     with: {
       nhiLinks: true,
@@ -207,6 +214,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
         organizationId,
         enrichment: enrichmentData,
         adminUserIds,
+        createdByUserId: userId,
         enrichmentSource: 'web',
         actorType: 'user',
         actorId: userId,
@@ -217,12 +225,8 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
         linkedCount: result.linkedLocationCount,
       })
     } catch (err) {
-      if (err instanceof EnrichmentError) {
-        if (err.code === 'NOT_FOUND') {
-          return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-        }
-        return NextResponse.json({ error: err.message }, { status: 400 })
-      }
+      const errorResponse = credentialErrorResponse(err)
+      if (errorResponse) return errorResponse
       throw err
     }
   }

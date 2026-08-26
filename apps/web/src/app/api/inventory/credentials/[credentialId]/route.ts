@@ -7,11 +7,11 @@ import {
   auditLogs,
   updateCredential,
   revokeCredential,
-  CredentialServiceError,
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
   serviceIdSchema,
@@ -66,6 +66,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       ownerTeam: true,
       service: true,
       keyType: true,
+      managedIntegration: { columns: { id: true, displayName: true } },
     },
   })
 
@@ -81,6 +82,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       serviceName: link.location.service.name,
       path: link.location.path,
       lastSeenAt: link.location.lastSeenAt,
+      // 管理 Location（seiton への格納事実）とのリンクは接続中は解除できない（UI で無効化）
+      isManaged: link.location.managedIntegrationId !== null,
     }))
 
   const HISTORY_PREVIEW_LIMIT = 5
@@ -126,11 +129,17 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       identifierHint: credential.identifierHint,
       configUrl: credential.configUrl,
       lastRotatedAt: credential.lastRotatedAt,
+      // スキャナが取得した最終使用日時。ユーザーは編集できないため更新 API には含めない
+      lastUsedAt: credential.lastUsedAt,
       rotationPeriodDays: credential.rotationPeriodDays,
       status: credential.status,
       enrichedAt: credential.enrichedAt,
       enrichmentSource: credential.enrichmentSource,
       createdAt: credential.createdAt,
+      // 接続中のインテグレーションが自動管理している Credential か（バッジ表示・操作無効化用）
+      managedIntegration: credential.managedIntegration
+        ? { id: credential.managedIntegration.id, displayName: credential.managedIntegration.displayName }
+        : null,
     },
     admins: credential.admins.map((admin) => ({
       id: admin.id,
@@ -173,9 +182,9 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
 
     return NextResponse.json({ credential: updated })
   } catch (err) {
-    if (err instanceof CredentialServiceError && err.code === 'NOT_FOUND') {
-      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-    }
+    // NOT_FOUND → 404、管理 Credential の service / keyType 変更ロック → 409 を含む共通変換
+    const errorResponse = credentialErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })
@@ -201,9 +210,9 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
 
     return NextResponse.json({ success: true })
   } catch (err) {
-    if (err instanceof CredentialServiceError && err.code === 'NOT_FOUND') {
-      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-    }
+    // NOT_FOUND → 404、システム管理 Credential のロック → 409 を含む共通変換
+    const errorResponse = credentialErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })

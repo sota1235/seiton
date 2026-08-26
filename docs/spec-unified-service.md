@@ -97,9 +97,9 @@ Google Cloud / AWS が両側に重複定義されている。
 | AWS | aws | IAM Access Key | Secrets Manager / `aws_secrets_manager` |
 | Slack | - | Bot Token, User Token, Webhook URL, App-Level Token | （なし） |
 | Stripe | - | Secret Key, Publishable Key, Webhook Secret | （なし） |
-| Cloudflare | - | API Token, Account API Token, Global API Key, Origin CA Key | Workers Secret / `cloudflare_workers_secret`, Secrets Store / `cloudflare_secrets_store`, Pages Secret / `cloudflare_pages_secret` |
+| Cloudflare | `cloudflare` | API Token, Account API Token, Global API Key, Origin CA Key | Workers Secret / `cloudflare_workers_secret`, Secrets Store / `cloudflare_secrets_store`, Pages Secret / `cloudflare_pages_secret` |
 | Claude | - | API Key, Admin API Key | （なし） |
-| 1Password | - | Service Account Token, Connect Token, Events API Token | （なし） |
+| 1Password | - | Service Account Token, Connect Token, Events API Token | Vault Item / `onepassword_vault_item` |
 | Notion | - | Internal Integration Secret, OAuth Access Token | （なし） |
 
 ---

@@ -46,7 +46,7 @@ export default function LocationHistoryPage() {
   }, [fetchHistory])
 
   return (
-    <div className="p-8 max-w-4xl">
+    <div className="p-4 sm:p-8 max-w-4xl">
       <NextLink
         href={`/inventory/${nhiId}`}
         className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4"

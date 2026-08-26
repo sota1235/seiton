@@ -36,6 +36,7 @@ const baseCredential: CredentialInfo = {
   status: 'active',
   enrichedAt: new Date(now.getTime() - 10 * 86400000).toISOString(),
   enrichmentSource: 'web',
+  lastUsedAt: null,
 }
 
 export const WithCredential: Story = {
@@ -78,6 +79,26 @@ export const MinimalCredential: Story = {
       rotationPeriodDays: null,
       enrichedAt: null,
       enrichmentSource: null,
+    },
+  },
+}
+
+/** スキャンで最終使用日時が取得できた場合 */
+export const WithLastUsed: Story = {
+  args: {
+    credential: {
+      ...baseCredential,
+      lastUsedAt: '2026-08-01T12:00:00Z',
+    },
+  },
+}
+
+/** 使用記録がない鍵（未使用・取得対象外・権限不足のいずれか）。断定しない文言で表示する */
+export const NeverUsed: Story = {
+  args: {
+    credential: {
+      ...baseCredential,
+      lastUsedAt: null,
     },
   },
 }

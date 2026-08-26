@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { X, Loader2, Trash2, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { Loader2, Trash2, Plus } from 'lucide-react'
+import { Dialog } from '@/components/dialog'
 import type { ServiceSettingsService } from './service-settings-view'
 
 const API_BASE = '/api/settings/services'
@@ -126,35 +127,11 @@ function TypeSection({ label, types, canManage, onAdd, onDelete }: TypeSectionPr
 }
 
 export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: ServiceDetailDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [deactivating, setDeactivating] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const open = service !== null
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    handleClose()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   function handleClose() {
     setError(null)
@@ -235,21 +212,13 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
     }
   }
 
+  // service 未選択のうちは中身なしで開閉だけ同期させる
   if (!service) {
-    return <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg" />
+    return <Dialog open={open} onClose={handleClose} className="max-w-lg" />
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">{service.name}</h3>
-        <button
-          onClick={handleClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={handleClose} title={service.name} className="max-w-lg">
 
       <div className="p-5 space-y-6">
         {error && (
@@ -314,6 +283,6 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
           </div>
         )}
       </div>
-    </dialog>
+    </Dialog>
   )
 }

@@ -1,7 +1,9 @@
 import { eq } from 'drizzle-orm'
 import { db, organizations } from '@seiton/db'
 import { auth } from '@/lib/auth'
+import { getDeploymentInfo } from '@/lib/deployment-info'
 import { ServiceSettingsView } from '../components/service-settings-view'
+import { DeploymentInfoSection } from '../components/deployment-info-section'
 
 export default async function SettingsServicesPage() {
   const session = await auth()
@@ -12,8 +14,12 @@ export default async function SettingsServicesPage() {
       })
     : null
 
+  // auth() が Cookie を読むためこのページは動的レンダリングされる。
+  // 環境変数はリクエスト時に読まれるので、イメージに焼き込んだ値がそのまま反映される
+  const deploymentInfo = getDeploymentInfo()
+
   return (
-    <div className="p-8 max-w-4xl">
+    <div className="p-4 sm:p-8 max-w-4xl">
       <div className="mb-6">
         <h2 className="text-2xl font-bold">Settings</h2>
         <p className="text-sm text-muted-foreground mt-1">
@@ -38,6 +44,8 @@ export default async function SettingsServicesPage() {
           </div>
         </section>
       )}
+
+      <DeploymentInfoSection info={deploymentInfo} />
 
       <ServiceSettingsView />
     </div>

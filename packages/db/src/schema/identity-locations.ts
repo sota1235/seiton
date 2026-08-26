@@ -10,10 +10,15 @@ export const identityLocations = pgTable('identity_locations', {
   organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
   // 手動 Location はインテグレーションに紐づかないため NULL（Manual インテグレーションは廃止）
   integrationId: varchar('integration_id', { length: 36 }).references(() => integrations.id),
+  // セットされている場合、この行は「当該インテグレーションの認証情報が seiton に格納されている」
+  // ことを表すシステム管理レコード。integration_id（スキャナの検出元）とは意味が異なる
+  managedIntegrationId: varchar('managed_integration_id', { length: 36 }).references(() => integrations.id),
   serviceId: varchar('service_id', { length: 36 }).notNull().references(() => services.id),
   typeId: varchar('type_id', { length: 36 }).notNull().references(() => locationTypes.id),
   identifier: varchar('identifier', { length: 500 }).notNull(),
   path: varchar('path', { length: 2048 }).notNull(),
+  // 外部サービス側の設定ページ URL。スキャナがタイプと path から組み立てる（手動 Location は NULL）
+  configUrl: varchar('config_url', { length: 2048 }),
   rawMetadata: jsonb('raw_metadata'),
   setterEmail: varchar('setter_email', { length: 254 }),
   note: varchar('note', { length: 5000 }),
@@ -31,9 +36,12 @@ export const identityLocations = pgTable('identity_locations', {
   // スキャナ由来（integration_id あり）の一意性
   integrationTypeIdentifierUniq: uniqueIndex('identity_locations_integration_type_identifier_unique')
     .on(table.integrationId, table.typeId, table.identifier),
-  // 手動 Location（integration_id なし）の一意性はサービス単位で担保する。
+  // 手動 Location（integration_id なし・システム管理でない）の一意性はサービス単位で担保する。
   // soft-delete 済みの行は UI に表示されずユーザーが解消できないため対象外
   manualServiceIdentifierUniq: uniqueIndex('identity_locations_manual_service_identifier_unique')
     .on(table.organizationId, table.serviceId, table.identifier)
-    .where(sql`integration_id IS NULL AND deleted_at IS NULL`),
+    .where(sql`integration_id IS NULL AND deleted_at IS NULL AND managed_integration_id IS NULL`),
+  // 1 インテグレーションにつき管理 Location は 1 行
+  managedIntegrationUniq: uniqueIndex('identity_locations_managed_integration_unique')
+    .on(table.managedIntegrationId),
 }))

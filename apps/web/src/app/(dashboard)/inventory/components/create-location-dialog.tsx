@@ -1,60 +1,50 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { Loader2, X } from 'lucide-react'
+import { useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useLocationOptions } from '@/hooks/use-service-options'
+import { useAdminSelection } from '@/hooks/use-organization-users'
+import type { SubmitResult } from '@/lib/api-error'
+import { Dialog } from '@/components/dialog'
+import { DocsLink } from '@/components/docs-link'
+import { AdminSelectField } from './admin-select-field'
+
+export type CreateLocationFormData = {
+  identifier: string
+  serviceId: string
+  typeId: string
+  note: string
+  /** 未確定（ユーザー一覧の取得前・取得失敗）の場合は undefined。送信時は省略され作成者が管理者になる */
+  adminUserIds: string[] | undefined
+}
 
 export type CreateLocationDialogProps = {
   open: boolean
   onClose: () => void
-  /** 成功時に true を返す。false の場合は入力を保持してエラーを表示する */
-  onSubmit: (data: { identifier: string; serviceId: string; typeId: string; note: string }) => Promise<boolean>
+  /** 失敗時は入力を保持し、返されたメッセージをダイアログ内に表示する */
+  onSubmit: (data: CreateLocationFormData) => Promise<SubmitResult>
   isSubmitting: boolean
 }
 
 export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: CreateLocationDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const { can } = usePermission()
   const [identifier, setIdentifier] = useState('')
   const [serviceId, setServiceId] = useState('')
   const [typeId, setTypeId] = useState('')
   const [note, setNote] = useState('')
   const { services, reload: reloadOptions } = useLocationOptions(open)
+  const { users, currentUserId, adminUserIds, setAdminUserIds, usersError } = useAdminSelection(open)
   const [submitError, setSubmitError] = useState<string | null>(null)
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    onClose()
-  }, [onClose])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setSubmitError(null)
-    const ok = await onSubmit({ identifier, serviceId, typeId, note })
-    if (!ok) {
-      // 失敗時は入力を保持したままエラーを表示する
-      setSubmitError('追加に失敗しました。同じサービス・識別子の Location が既に登録されていないか確認してください。')
+    const result = await onSubmit({ identifier, serviceId, typeId, note, adminUserIds })
+    if (!result.ok) {
+      // 失敗時は入力を保持したまま、サーバーが返した理由をそのまま表示する
+      setSubmitError(result.error)
       return
     }
     setIdentifier('')
@@ -64,18 +54,11 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-md">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">Location を手動追加</h3>
-        <button
-          onClick={onClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={onClose} title="Location を手動追加" className="max-w-md">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <DocsLink slug="inventory/manual-registration" label="手動登録の手順を見る" />
+
         {submitError && (
           <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
             {submitError}
@@ -124,6 +107,14 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
           />
         </div>
 
+        <AdminSelectField
+          users={users}
+          currentUserId={currentUserId}
+          selectedUserIds={adminUserIds ?? []}
+          onChange={setAdminUserIds}
+          error={usersError}
+        />
+
         <div className="flex items-center gap-2 justify-end pt-2">
           <button
             type="button"
@@ -148,6 +139,6 @@ export function CreateLocationDialog({ open, onClose, onSubmit, isSubmitting }: 
           </button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   )
 }

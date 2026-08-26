@@ -1,20 +1,19 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useState } from 'react'
-import { X } from 'lucide-react'
-import { GCPCredentialForm, GitHubCredentialForm } from './credential-forms'
+import { useEffect, useState } from 'react'
+import { Dialog } from '@/components/dialog'
+import type { IntegrationType } from '@seiton/shared'
+import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
+import { AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
   open: boolean
   onClose: () => void
-  integrationType: 'github' | 'gcp'
+  integrationType: IntegrationType
   onCreated: () => void
 }
 
-const defaultDisplayNames: Record<string, string> = {
-  github: 'GitHub',
-  gcp: 'Google Cloud',
-}
+const defaultDisplayNames = INTEGRATION_TYPE_LABELS
 
 export function CreateIntegrationDialog({
   open,
@@ -22,7 +21,6 @@ export function CreateIntegrationDialog({
   integrationType,
   onCreated,
 }: CreateIntegrationDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [displayName, setDisplayName] = useState(defaultDisplayNames[integrationType] ?? '')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -32,31 +30,12 @@ export function CreateIntegrationDialog({
     setError(null)
   }, [integrationType, open])
 
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback(
-    (e: Event) => {
-      e.preventDefault()
-      onClose()
-    },
-    [onClose],
-  )
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    dialog?.addEventListener('cancel', handleCancel)
-    return () => dialog?.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
-
-  async function handleSubmit(credentialData: Record<string, unknown>) {
+  /**
+   * 作成 API を呼び、成功したら一覧を更新して true を返す。
+   * ダイアログを閉じるかはフォームごとに決める（GCP キーレスは閉じる前に
+   * セットアップ手順を表示するため、ここでは閉じない）
+   */
+  async function create(body: Record<string, unknown>): Promise<boolean> {
     setIsSaving(true)
     setError(null)
     try {
@@ -66,34 +45,50 @@ export function CreateIntegrationDialog({
         body: JSON.stringify({
           type: integrationType,
           displayName: displayName.trim() || defaultDisplayNames[integrationType],
-          config: {},
-          credential: credentialData,
+          ...body,
         }),
       })
       if (!res.ok) {
         const data = await res.json() as { error?: string }
         setError(typeof data.error === 'string' ? data.error : '作成に失敗しました')
-        return
+        return false
       }
       onCreated()
-      onClose()
+      return true
     } catch {
       setError('作成に失敗しました')
+      return false
     } finally {
       setIsSaving(false)
     }
   }
 
+  async function handleCredentialSubmit(credentialData: Record<string, unknown>) {
+    if (await create({ config: {}, credential: credentialData })) onClose()
+  }
+
+  // GCP はフォーム側が成功後の遷移（キーレスのセットアップ手順表示 → 閉じる）を制御する
+  function handleGCPSubmit(credentialData: Record<string, unknown>): Promise<boolean> {
+    return create({ config: {}, credential: credentialData })
+  }
+
+  // AWS はキーを預からないため credential ではなく config（非秘密）として送る
+  async function handleAWSConfigSubmit(configData: Record<string, unknown>) {
+    if (await create({ config: configData })) onClose()
+  }
+
+  // 1Password はトークン（credential）と同期タグ等（非秘密の config）を同時に受け取る
+  async function handleOnePasswordSubmit(data: OnePasswordConnectPayload) {
+    if (await create({ config: data.config, credential: data.credential })) onClose()
+  }
+
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg p-0">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">
-          {defaultDisplayNames[integrationType]} を接続
-        </h3>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`${defaultDisplayNames[integrationType]} を接続`}
+      className="max-w-lg p-0"
+    >
 
       <div className="p-5 space-y-4">
         <div>
@@ -111,21 +106,46 @@ export function CreateIntegrationDialog({
 
         {integrationType === 'gcp' && (
           <GCPCredentialForm
-            onSubmit={handleSubmit}
+            onSubmit={handleGCPSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="作成する"
+            onFinished={onClose}
+          />
+        )}
+        {integrationType === 'github' && (
+          <GitHubCredentialForm
+            onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}
             submitLabel="作成する"
           />
         )}
-        {integrationType === 'github' && (
-          <GitHubCredentialForm
-            onSubmit={handleSubmit}
+        {integrationType === 'aws' && (
+          <AWSConfigForm
+            onSubmit={handleAWSConfigSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="作成する"
+          />
+        )}
+        {integrationType === 'cloudflare' && (
+          <CloudflareCredentialForm
+            onSubmit={handleCredentialSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="作成する"
+          />
+        )}
+        {integrationType === 'onepassword' && (
+          <OnePasswordConnectForm
+            onSubmit={handleOnePasswordSubmit}
             isSaving={isSaving}
             error={error}
             submitLabel="作成する"
           />
         )}
       </div>
-    </dialog>
+    </Dialog>
   )
 }

@@ -23,6 +23,11 @@ const mockLocationServices = [
   },
 ]
 
+const mockUsers = [
+  { id: 'user-1', name: '山田 太郎', email: 'yamada@example.com' },
+  { id: 'user-2', name: '佐藤 花子', email: 'sato@example.com' },
+]
+
 const meta = {
   title: 'Dashboard/Inventory/CreateLocationDialog',
   component: CreateLocationDialog,
@@ -30,7 +35,7 @@ const meta = {
   args: {
     open: true,
     onClose: () => {},
-    onSubmit: async () => true,
+    onSubmit: async () => ({ ok: true }) as const,
     isSubmitting: false,
   },
   beforeEach: () => {
@@ -39,6 +44,12 @@ const meta = {
       const url = typeof input === 'string' ? input : input.toString()
       if (url.includes('/api/settings/services')) {
         return new Response(JSON.stringify({ services: mockLocationServices }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/users')) {
+        return new Response(JSON.stringify({ items: mockUsers, currentUserId: 'user-1' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })

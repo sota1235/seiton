@@ -1,3 +1,4 @@
+import { createScanLogCollector } from './scan-log-collector'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // vi.hoisted でモック変数をホイスト前に定義
@@ -102,8 +103,36 @@ vi.mock('@seiton/db', () => {
   }
 })
 
-import { discoverSecrets, scanGitHubIntegration } from './github'
+import { createOctokit, discoverSecrets, scanGitHubIntegration } from './github'
 import { App } from '@octokit/app'
+import { generateKeyPairSync } from 'node:crypto'
+
+// GitHub からダウンロードした .pem と同じ PKCS#1 形式のテスト鍵。
+// createOctokit は秘密鍵をパースするため、ダミー文字列では代用できない
+const { privateKey: testKeyObject } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const pkcs1Pem = testKeyObject.export({ type: 'pkcs1', format: 'pem' }) as string
+
+describe('createOctokit', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('正常な秘密鍵で App を生成できる', () => {
+    expect(() => createOctokit({ appId: '1', privateKey: pkcs1Pem })).not.toThrow()
+  })
+
+  it('保存済みの壊れた秘密鍵（改行がスペース化）を修復して App を生成する', () => {
+    // staging で DECODER routines::unsupported を引き起こしたパターン。
+    // 保存時のバリデーション導入前に保存された鍵をスキャン時に救済する
+    expect(() =>
+      createOctokit({ appId: '1', privateKey: pkcs1Pem.replace(/\n/g, ' ') }),
+    ).not.toThrow()
+  })
+
+  it('修復できない秘密鍵は原因の分かるエラーで落とす', () => {
+    expect(() => createOctokit({ appId: '1', privateKey: 'broken-key' })).toThrow(
+      /秘密鍵をパースできませんでした/,
+    )
+  })
+})
 
 describe('discoverSecrets', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -186,7 +215,7 @@ describe('scanGitHubIntegration', () => {
   const mockGitHubConfig = {
     method: 'private_key' as const,
     appId: 'test-app-id',
-    privateKey: 'test-private-key',
+    privateKey: pkcs1Pem,
     installationId: 123,
   }
 
@@ -229,13 +258,13 @@ describe('scanGitHubIntegration', () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     mocks.readGitHubCredentialMock.mockResolvedValue(null)
 
-    await expect(scanGitHubIntegration('integration-1', 'org-1')).rejects.toThrow('not configured')
+    await expect(scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow('not configured')
   })
 
   it('インテグレーションが存在しない場合エラーをスローする', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(undefined)
 
-    await expect(scanGitHubIntegration('unknown-id', 'org-1')).rejects.toThrow('not found')
+    await expect(scanGitHubIntegration('unknown-id', 'org-1', createScanLogCollector())).rejects.toThrow('not found')
   })
 
   it('GitHub 以外のインテグレーションタイプはエラーをスローする', async () => {
@@ -244,7 +273,7 @@ describe('scanGitHubIntegration', () => {
       type: 'gcp',
     })
 
-    await expect(scanGitHubIntegration('integration-1', 'org-1')).rejects.toThrow(
+    await expect(scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
       'not a GitHub integration',
     )
   })
@@ -255,10 +284,21 @@ describe('scanGitHubIntegration', () => {
     setupRequestsForSecrets([{ name: 'NEW_SECRET' }])
     mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
 
-    const result = await scanGitHubIntegration('integration-1', 'org-1')
+    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 1, updated: 0, deleted: 0, deployKeysCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 1, updated: 0, deleted: 0, deployKeysCreated: 0 })
+    // リソース種別ごとの内訳（scan_logs.summary）を返す
+    expect(result.summary).toEqual([
+      { resource: 'github_secrets', found: 1, created: 1, updated: 0, deleted: 0 },
+      { resource: 'github_deploy_keys', found: 0, credentialsCreated: 0 },
+    ])
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
+    expect(mocks.txValuesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: 'test-org',
+        configUrl: 'https://github.com/organizations/test-org/settings/secrets/actions',
+      }),
+    )
   })
 
   it('locationType が解決できない場合は INSERT せず、soft-delete の対象にもしない', async () => {
@@ -267,7 +307,7 @@ describe('scanGitHubIntegration', () => {
     setupRequestsForSecrets([{ name: 'UNRESOLVED' }])
     mocks.resolveLocationTypeMock.mockResolvedValue(null)
 
-    const result = await scanGitHubIntegration('integration-1', 'org-1')
+    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.created).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
@@ -281,12 +321,26 @@ describe('scanGitHubIntegration', () => {
     setupRequestsForSecrets([{ name: 'EXISTING' }])
     mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1' })
 
-    const result = await scanGitHubIntegration('integration-1', 'org-1')
+    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 1, created: 0, updated: 1, deleted: 0, deployKeysCreated: 0 })
+    expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, deployKeysCreated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
     expect(setCall).toMatchObject({ deletedAt: null })
+  })
+
+  it('既存シークレットの UPDATE でも configUrl を書き込む（未設定レコードのバックフィル）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupFetchOrgName()
+    setupRequestsForSecrets([{ name: 'EXISTING' }])
+    mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1', configUrl: null })
+
+    await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    expect(setCall).toMatchObject({
+      configUrl: 'https://github.com/organizations/test-org/settings/secrets/actions',
+    })
   })
 
   it('スキャンで検出されなくなったシークレットを soft-delete する', async () => {
@@ -296,7 +350,7 @@ describe('scanGitHubIntegration', () => {
     mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
     mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-old' }])
 
-    const result = await scanGitHubIntegration('integration-1', 'org-1')
+    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.deleted).toBe(1)
     const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
@@ -309,9 +363,9 @@ describe('scanGitHubIntegration', () => {
     setupRequestsForSecrets([])
     mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-1' }, { id: 'loc-2' }])
 
-    const result = await scanGitHubIntegration('integration-1', 'org-1')
+    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(result).toEqual({ found: 0, created: 0, updated: 0, deleted: 2, deployKeysCreated: 0 })
+    expect(result).toMatchObject({ found: 0, created: 0, updated: 0, deleted: 2, deployKeysCreated: 0 })
   })
 
   it('deploy key 検出時に Credential が作成される（Location・Link は作成しない）', async () => {
@@ -329,7 +383,7 @@ describe('scanGitHubIntegration', () => {
     // Credential findFirst → 存在しない
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanGitHubIntegration('integration-1', 'org-1')
+    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.deployKeysCreated).toBe(1)
     // Credential のみ 1 insert
@@ -354,7 +408,7 @@ describe('scanGitHubIntegration', () => {
     // Credential findFirst → 既存
     mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'sub-existing' })
 
-    const result = await scanGitHubIntegration('integration-1', 'org-1')
+    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.deployKeysCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
@@ -377,7 +431,7 @@ describe('scanGitHubIntegration', () => {
     // Credential findFirst → 存在しない
     mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
 
-    const result = await scanGitHubIntegration('integration-1', 'org-1')
+    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.deployKeysCreated).toBe(2)
     // Credential 2 のみ

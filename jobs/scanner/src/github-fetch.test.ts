@@ -4,7 +4,6 @@ import {
   fetchRepoSecrets,
   fetchEnvSecrets,
   fetchDeployKeys,
-  logScannerError,
   type InstallationOctokit,
 } from './github-fetch'
 
@@ -258,113 +257,5 @@ describe('fetchDeployKeys', () => {
 
     const result = await fetchDeployKeys(makeMockOctokit(), 'my-org', { name: 'r', full_name: 'o/r' })
     expect(result).toEqual([])
-  })
-})
-
-describe('logScannerError', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  it('403 エラーは console.warn で出力する', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    const err = Object.assign(new Error('Forbidden'), { status: 403 })
-    logScannerError('fetching secrets', err)
-
-    expect(warnSpy).toHaveBeenCalledOnce()
-    expect(warnSpy.mock.calls[0]?.[0]).toContain('Permission error (code 403)')
-    expect(errorSpy).not.toHaveBeenCalled()
-
-    warnSpy.mockRestore()
-    errorSpy.mockRestore()
-  })
-
-  it('404 エラーは console.warn で出力する', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    const err = Object.assign(new Error('Not Found'), { status: 404 })
-    logScannerError('fetching secrets', err)
-
-    expect(warnSpy).toHaveBeenCalledOnce()
-    expect(warnSpy.mock.calls[0]?.[0]).toContain('Permission error (code 404)')
-    expect(errorSpy).not.toHaveBeenCalled()
-
-    warnSpy.mockRestore()
-    errorSpy.mockRestore()
-  })
-
-  it('500 エラーは console.error で出力する', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    const err = Object.assign(new Error('Internal Server Error'), { status: 500 })
-    logScannerError('fetching secrets', err)
-
-    expect(errorSpy).toHaveBeenCalledOnce()
-    expect(errorSpy.mock.calls[0]?.[0]).toContain('Error (code 500)')
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    warnSpy.mockRestore()
-    errorSpy.mockRestore()
-  })
-
-  it('gRPC PERMISSION_DENIED (code 7) は console.warn で出力する', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    const err = Object.assign(new Error('PERMISSION_DENIED'), { code: 7 })
-    logScannerError('fetching secrets', err)
-
-    expect(warnSpy).toHaveBeenCalledOnce()
-    expect(warnSpy.mock.calls[0]?.[0]).toContain('Permission error (code 7)')
-    expect(errorSpy).not.toHaveBeenCalled()
-
-    warnSpy.mockRestore()
-    errorSpy.mockRestore()
-  })
-
-  it('gRPC UNAUTHENTICATED (code 16) は console.warn で出力する', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    const err = Object.assign(new Error('UNAUTHENTICATED'), { code: 16 })
-    logScannerError('fetching secrets', err)
-
-    expect(warnSpy).toHaveBeenCalledOnce()
-    expect(warnSpy.mock.calls[0]?.[0]).toContain('Permission error (code 16)')
-    expect(errorSpy).not.toHaveBeenCalled()
-
-    warnSpy.mockRestore()
-    errorSpy.mockRestore()
-  })
-
-  it('gRPC UNAVAILABLE (code 14) は console.error で出力する', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    const err = Object.assign(new Error('UNAVAILABLE'), { code: 14 })
-    logScannerError('fetching secrets', err)
-
-    expect(errorSpy).toHaveBeenCalledOnce()
-    expect(errorSpy.mock.calls[0]?.[0]).toContain('Error (code 14)')
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    warnSpy.mockRestore()
-    errorSpy.mockRestore()
-  })
-
-  it('HTTP ステータスも gRPC コードも持たないエラーは console.error で出力する', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    logScannerError('fetching secrets', new Error('Network timeout'))
-
-    expect(errorSpy).toHaveBeenCalledOnce()
-    expect(errorSpy.mock.calls[0]?.[0]).toContain('Unexpected error')
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    warnSpy.mockRestore()
-    errorSpy.mockRestore()
   })
 })

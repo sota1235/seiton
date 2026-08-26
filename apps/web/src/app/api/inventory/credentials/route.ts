@@ -4,33 +4,14 @@ import { z } from 'zod'
 import { db, identityCredentials, createCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-import {
-  idSchema,
-  serviceIdSchema,
-  keyTypeIdSchema,
-  purposeSchema,
-  permissionsSchema,
-  sensitivityLevelSchema,
-  rotationPeriodDaysSchema,
-  identifierHintSchema,
-} from '@/lib/schemas'
+import { credentialErrorResponse } from '@/lib/credential-errors'
+import { idSchema, createCredentialBodySchema } from '@/lib/schemas'
 
 const querySchema = z.object({
   status: z.enum(['active', 'revoked', 'all']).optional(),
   sort: z.enum(['createdAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
   serviceId: idSchema.optional(),
-})
-
-const postSchema = z.object({
-  serviceId: serviceIdSchema,
-  keyTypeId: keyTypeIdSchema,
-  purpose: purposeSchema.optional(),
-  permissions: permissionsSchema.optional(),
-  ownerTeamId: idSchema.optional(),
-  sensitivityLevel: sensitivityLevelSchema.optional(),
-  rotationPeriodDays: rotationPeriodDaysSchema.optional(),
-  identifierHint: identifierHintSchema.optional(),
 })
 
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {
@@ -66,6 +47,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
       ownerTeam: true,
       service: true,
       keyType: true,
+      managedIntegration: { columns: { id: true, displayName: true } },
     },
   })
 
@@ -82,6 +64,9 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     status: cred.status,
     locationCount: cred.nhiLinks.length,
     createdAt: cred.createdAt,
+    managedIntegration: cred.managedIntegration
+      ? { id: cred.managedIntegration.id, displayName: cred.managedIntegration.displayName }
+      : null,
   }))
 
   return NextResponse.json({ items })
@@ -93,17 +78,25 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
 
   const { organizationId, userId } = authCtx
   const body = await req.json()
-  const parsed = postSchema.safeParse(body)
+  const parsed = createCredentialBodySchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const credential = await createCredential({
-    organizationId,
-    ...parsed.data,
-    actorType: 'user',
-    actorId: userId,
-  })
+  try {
+    const credential = await createCredential({
+      organizationId,
+      ...parsed.data,
+      createdByUserId: userId,
+      actorType: 'user',
+      actorId: userId,
+    })
 
-  return NextResponse.json({ credential }, { status: 201 })
+    return NextResponse.json({ credential }, { status: 201 })
+  } catch (err) {
+    // 作成時の NOT_FOUND は body で指定された ownerTeamId 等の誤りなので 400 で返す
+    const errorResponse = credentialErrorResponse(err, { notFoundStatus: 400 })
+    if (errorResponse) return errorResponse
+    throw err
+  }
 })

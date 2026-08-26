@@ -35,6 +35,18 @@ vi.mock('@seiton/db', () => ({
   services: { id: 'id' },
   performEnrichment: mocks.performEnrichment,
   EnrichmentError: mocks.EnrichmentError,
+  CredentialServiceError: class CredentialServiceError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'CredentialServiceError'
+    }
+  },
+  ServiceConfigError: class ServiceConfigError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'ServiceConfigError'
+    }
+  },
 }))
 
 import { POST } from './route'
@@ -108,6 +120,8 @@ describe('POST /api/internal/enrichment', () => {
       expect.objectContaining({
         locationId: 'loc-1',
         enrichmentSource: 'slack',
+        // Slack から入力したユーザーが既定の管理者になる
+        createdByUserId: 'user-1',
         actorType: 'slack_user',
         actorId: 'user-1',
       }),
@@ -191,7 +205,7 @@ describe('slackUserId の検索スコープ', () => {
     )
 
     expect(mocks.performEnrichment).toHaveBeenCalledWith(
-      expect.objectContaining({ actorId: null }),
+      expect.objectContaining({ actorId: null, createdByUserId: null }),
     )
   })
 })

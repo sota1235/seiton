@@ -1,15 +1,6 @@
 'use client'
 
-import { formatDate } from '@/lib/utils'
-
-function isValidConfigUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
+import { formatDate, isValidConfigUrl } from '@/lib/utils'
 
 const SENSITIVITY_LABELS: Record<string, string> = {
   critical: 'Critical',
@@ -30,11 +21,15 @@ export type CredentialInfo = {
   identifierHint: string | null
   configUrl: string | null
   lastRotatedAt: string | null
+  /** 最終使用日時。スキャナが使用記録を取得できた場合のみ値が入り、それ以外（未使用・取得対象外）は null */
+  lastUsedAt: string | null
   rotationPeriodDays: number | null
   status: string
   enrichedAt: string | null
   enrichmentSource: string | null
   createdAt?: string | null
+  /** 接続中インテグレーションの管理 Credential（セルフインベントリ）の場合の表示情報 */
+  managedIntegration?: { id: string; displayName: string } | null
 }
 
 function isRotationDue(credential: CredentialInfo): boolean {
@@ -64,7 +59,17 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
           </span>
         )}
       </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+      {credential.managedIntegration && (
+        <p className="mb-4 text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-md px-3 py-2">
+          このキーはインテグレーション「{credential.managedIntegration.displayName}」で使用中です。
+          ローテーション・切断は{' '}
+          <a href="/integrations" className="underline hover:text-indigo-900">
+            インテグレーション管理
+          </a>{' '}
+          から行えます。
+        </p>
+      )}
+      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
         <div>
           <dt className="text-gray-500">サービス名</dt>
           <dd className="text-gray-900 mt-0.5">
@@ -133,6 +138,20 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
             <dd className="text-gray-900 mt-0.5">{credential.rotationPeriodDays}日</dd>
           </div>
         )}
+        {/* null の理由（未使用 / seiton が取得していない / 権限不足）は区別できないため断定しない文言で出す */}
+        <div>
+          <dt className="text-gray-500">最終使用</dt>
+          <dd className="text-gray-900 mt-0.5">
+            {credential.lastUsedAt ? (
+              formatDate(credential.lastUsedAt)
+            ) : (
+              <span className="text-gray-500">
+                利用記録なし
+                <span className="ml-1 text-xs text-gray-400">（未使用、または使用記録を取得していないため）</span>
+              </span>
+            )}
+          </dd>
+        </div>
       </dl>
     </section>
   )

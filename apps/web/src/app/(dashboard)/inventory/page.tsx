@@ -5,12 +5,15 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { Loader2, Plus } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
 import { useLocationOptions } from '@/hooks/use-service-options'
+import { apiErrorMessage, type SubmitResult } from '@/lib/api-error'
 import { InventoryTabs } from './components/inventory-tabs'
 import { InventoryFilters } from './components/inventory-filters'
 import { LocationTable } from './components/location-table'
 import { CredentialTable } from './components/credential-table'
 import { CreateCredentialDialog } from './components/create-credential-dialog'
 import { CreateLocationDialog } from './components/create-location-dialog'
+import type { CreateCredentialFormData } from './components/create-credential-dialog'
+import type { CreateLocationFormData } from './components/create-location-dialog'
 import type { InventoryTab } from './components/inventory-tabs'
 import type { LocationFilters, CredentialFilters } from './components/inventory-filters'
 import type { LocationItem } from './components/location-table'
@@ -91,16 +94,7 @@ export default function InventoryPage() {
     }
   }, [credentialFilters])
 
-  async function handleCreateCredential(data: {
-    serviceId: string
-    keyTypeId: string
-    purpose: string
-    permissions: string
-    ownerTeamId: string
-    sensitivityLevel: string
-    rotationPeriodDays: string
-    identifierHint: string
-  }) {
+  async function handleCreateCredential(data: CreateCredentialFormData): Promise<SubmitResult> {
     setIsSubmitting(true)
     try {
       const res = await fetch('/api/inventory/credentials', {
@@ -115,24 +109,25 @@ export default function InventoryPage() {
           sensitivityLevel: data.sensitivityLevel || undefined,
           rotationPeriodDays: data.rotationPeriodDays ? Number(data.rotationPeriodDays) : undefined,
           identifierHint: data.identifierHint || undefined,
+          // 未確定（ユーザー一覧の取得前・取得失敗）のときは送らず、作成者を管理者にする
+          adminUserIds: data.adminUserIds,
         }),
       })
-      if (!res.ok) throw new Error('Failed to create credential')
+      if (!res.ok) {
+        return { ok: false, error: await apiErrorMessage(res, '追加に失敗しました。') }
+      }
       setCreateDialogOpen(false)
       fetchCredentials()
+      return { ok: true }
     } catch (err) {
       console.error(err)
+      return { ok: false, error: '追加に失敗しました。通信環境を確認して再度お試しください。' }
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handleCreateLocation(data: {
-    identifier: string
-    serviceId: string
-    typeId: string
-    note: string
-  }): Promise<boolean> {
+  async function handleCreateLocation(data: CreateLocationFormData): Promise<SubmitResult> {
     setIsSubmitting(true)
     try {
       const res = await fetch('/api/inventory/locations', {
@@ -143,15 +138,19 @@ export default function InventoryPage() {
           serviceId: data.serviceId,
           typeId: data.typeId,
           note: data.note || undefined,
+          // 未確定（ユーザー一覧の取得前・取得失敗）のときは送らず、作成者を管理者にする
+          adminUserIds: data.adminUserIds,
         }),
       })
-      if (!res.ok) return false
+      if (!res.ok) {
+        return { ok: false, error: await apiErrorMessage(res, '追加に失敗しました。') }
+      }
       setCreateLocationDialogOpen(false)
       fetchLocations()
-      return true
+      return { ok: true }
     } catch (err) {
       console.error(err)
-      return false
+      return { ok: false, error: '追加に失敗しました。通信環境を確認して再度お試しください。' }
     } finally {
       setIsSubmitting(false)
     }
@@ -173,8 +172,8 @@ export default function InventoryPage() {
   }, [activeTab, fetchLocations, fetchCredentials])
 
   return (
-    <div className="p-8 max-w-6xl">
-      <div className="flex items-center justify-between mb-6">
+    <div className="p-4 sm:p-8 max-w-6xl">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h2 className="text-2xl font-bold">Inventory</h2>
           <p className="text-sm text-muted-foreground mt-1">

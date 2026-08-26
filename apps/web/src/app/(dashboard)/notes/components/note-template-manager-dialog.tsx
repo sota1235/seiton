@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { useState, useCallback } from 'react'
+import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Dialog } from '@/components/dialog'
 import type { NoteTemplateOption } from './create-note-dialog'
 
 export type NoteTemplateManagerDialogProps = {
@@ -18,22 +19,10 @@ export type NoteTemplateManagerDialogProps = {
 export function NoteTemplateManagerDialog({
   open, templates, onClose, onCreate, onUpdate, onDelete, isSubmitting,
 }: NoteTemplateManagerDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   // 'new' = 新規作成フォーム、それ以外 = 編集中のテンプレート ID
   const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [body, setBody] = useState('')
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
 
   const handleClose = useCallback(() => {
     setEditingId(null)
@@ -41,19 +30,6 @@ export function NoteTemplateManagerDialog({
     setBody('')
     onClose()
   }, [onClose])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    handleClose()
-  }, [handleClose])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   function startCreate() {
     setEditingId('new')
@@ -87,16 +63,7 @@ export function NoteTemplateManagerDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">メモテンプレートの管理</h3>
-        <button
-          onClick={handleClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={handleClose} title="メモテンプレートの管理" className="max-w-lg">
 
       <div className="p-5 space-y-3">
         {editingId === null ? (
@@ -194,6 +161,6 @@ export function NoteTemplateManagerDialog({
           </div>
         )}
       </div>
-    </dialog>
+    </Dialog>
   )
 }

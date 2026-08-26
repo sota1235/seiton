@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Loader2, Search, X } from 'lucide-react'
+import { Dialog } from './dialog'
+import { useState, useEffect, useMemo } from 'react'
+import { Loader2, Search } from 'lucide-react'
 
 export type PickerCandidate = {
   id: string
@@ -38,7 +39,6 @@ export function MultiSelectPickerDialog({
   open, title, searchPlaceholder, disabledLabel, submitLabel, submittingLabel,
   candidates, loading, onClose, onSubmit, isSubmitting, onQueryChange,
 }: MultiSelectPickerDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [prevOpen, setPrevOpen] = useState(false)
@@ -53,30 +53,6 @@ export function MultiSelectPickerDialog({
       setSelected(new Set())
     }
   }
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    onClose()
-  }, [onClose])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   // サーバー検索モード: 入力をデバウンスして親に通知する（開いた直後は空文字で即時通知）
   useEffect(() => {
@@ -121,16 +97,7 @@ export function MultiSelectPickerDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
-        <button
-          onClick={onClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={onClose} title={title} className="max-w-lg">
 
       <div className="p-5 space-y-3">
         <div className="relative">
@@ -210,6 +177,6 @@ export function MultiSelectPickerDialog({
           </div>
         </div>
       </div>
-    </dialog>
+    </Dialog>
   )
 }

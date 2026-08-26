@@ -157,7 +157,7 @@ export default function TeamDetailPage() {
 
   if (loading) {
     return (
-      <div className="p-8 max-w-4xl">
+      <div className="p-4 sm:p-8 max-w-4xl">
         <div className="flex items-center justify-center py-16 text-muted-foreground">
           <Loader2 className="w-5 h-5 animate-spin mr-2" />
           <span>読み込み中...</span>
@@ -168,7 +168,7 @@ export default function TeamDetailPage() {
 
   if (!team) {
     return (
-      <div className="p-8 max-w-4xl">
+      <div className="p-4 sm:p-8 max-w-4xl">
         <p className="text-muted-foreground">チームが見つかりませんでした。</p>
         <Link href="/teams" className="text-sm text-blue-600 hover:underline mt-2 inline-block">
           チーム一覧に戻る
@@ -178,7 +178,7 @@ export default function TeamDetailPage() {
   }
 
   return (
-    <div className="p-8 max-w-4xl">
+    <div className="p-4 sm:p-8 max-w-4xl">
       <div className="mb-6">
         <Link
           href="/teams"
@@ -191,8 +191,11 @@ export default function TeamDetailPage() {
         {isEditing ? (
           <div className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">チーム名</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor="team-name">
+                チーム名
+              </label>
               <input
+                id="team-name"
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
@@ -200,8 +203,14 @@ export default function TeamDetailPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">説明</label>
+              <label
+                className="block text-xs font-medium text-gray-600 mb-1"
+                htmlFor="team-description"
+              >
+                説明
+              </label>
               <textarea
+                id="team-description"
                 value={editDescription}
                 onChange={(e) => setEditDescription(e.target.value)}
                 className="w-full max-w-md text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"

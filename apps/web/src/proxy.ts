@@ -5,7 +5,9 @@ export default auth((req) => {
   const isLoggedIn = !!req.auth
   const { pathname } = req.nextUrl
 
-  const publicPaths = ['/login']
+  // /docs: ユーザー向けドキュメント。IAP は通過済みだがログイン・組織所属が
+  // 未完了のユーザー（オンボーディング中）でも読めるようにする（docs/spec-user-docs.md §5.1）
+  const publicPaths = ['/login', '/docs']
   const isPublic = publicPaths.some((p) => pathname.startsWith(p))
 
   if (!isLoggedIn && !isPublic) {

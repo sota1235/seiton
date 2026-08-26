@@ -187,7 +187,7 @@ export default function CredentialDetailPage() {
 
   if (loading) {
     return (
-      <div className="p-8 flex items-center justify-center py-16 text-muted-foreground">
+      <div className="p-4 sm:p-8 flex items-center justify-center py-16 text-muted-foreground">
         <Loader2 className="w-5 h-5 animate-spin mr-2" />
         <span>読み込み中...</span>
       </div>
@@ -196,7 +196,7 @@ export default function CredentialDetailPage() {
 
   if (!data) {
     return (
-      <div className="p-8">
+      <div className="p-4 sm:p-8">
         <NextLink href="/inventory" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
           <ArrowLeft className="w-4 h-4" />
           Inventory に戻る
@@ -217,7 +217,7 @@ export default function CredentialDetailPage() {
   }
 
   return (
-    <div className="p-8 max-w-4xl">
+    <div className="p-4 sm:p-8 max-w-4xl">
       <NextLink href="/inventory" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
         <ArrowLeft className="w-4 h-4" />
         Inventory に戻る
@@ -227,6 +227,7 @@ export default function CredentialDetailPage() {
         serviceName={data.credential.service.name}
         keyTypeName={data.credential.keyType.name}
         status={data.credential.status}
+        managedIntegration={data.credential.managedIntegration}
         onEdit={() => setShowEditForm(!showEditForm)}
         onDelete={() => setShowDeleteDialog(true)}
       />

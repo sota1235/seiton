@@ -9,6 +9,9 @@ dist/
 out/
 build/
 
+# TypeScript（Next.js が自動生成する型定義）
+next-env.d.ts
+
 # Environment variables
 .env
 .env.local
@@ -16,19 +19,17 @@ build/
 .env.test.local
 .env.production.local
 
-# Drizzle
-drizzle/meta/
-
-# WXT (Chrome 拡張)
-.wxt/
-.output/
-
 # OS
 .DS_Store
 Thumbs.db
 
 # Test coverage
 coverage/
+
+# Playwright
+test-results/
+playwright-report/
+apps/web/e2e/.auth/
 
 # Logs
 *.log
@@ -44,3 +45,11 @@ storybook-static/
 
 # Docker volumes
 postgres_data/
+
+# WXT (Chrome 拡張)
+.wxt/
+.output/
+
+# Google Cloud サービスアカウントキー（診断スクリプト用にローカルへ置くもの）
+*-key.json
+service-account*.json

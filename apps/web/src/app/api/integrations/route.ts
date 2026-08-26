@@ -3,36 +3,23 @@ import { eq } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
 import { db, integrations, autoActivateForIntegration } from '@seiton/db'
-import { storeCredential } from '@seiton/credentials-db'
-import type { CredentialPayload } from '@seiton/credentials-db'
-import { isValidServiceAccountKeyJson } from '@seiton/shared'
+import { storeCredential, extractPublicIntegrationConfig, type CredentialPayload } from '@seiton/credentials-db'
+import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
-
-const gcpCredentialSchema = z.object({
-  type: z.literal('gcp'),
-  serviceAccountKeyJson: z.string().min(1),
-  organizationId: z.string().nullable(),
-  projectId: z.string().nullable(),
-})
-
-const githubCredentialSchema = z.object({
-  type: z.literal('github'),
-  appId: z.string().min(1),
-  privateKey: z.string().min(1),
-  installationId: z.number().int().positive(),
-  method: z.enum(['private_key', 'kms']),
-})
-
-const credentialSchema = z.discriminatedUnion('type', [
-  gcpCredentialSchema,
-  githubCredentialSchema,
-])
+import {
+  awsIntegrationConfigSchema,
+  credentialSchema,
+  integrationConfigSchema,
+  integrationDisplayNameSchema,
+  normalizeOnePasswordIntegrationConfig,
+} from '@/lib/integration-schemas'
+import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
 
 const createIntegrationSchema = z.object({
   type: z.string().min(1).max(50),
-  displayName: z.string().min(1).max(200),
-  config: z.record(z.unknown()),
+  displayName: integrationDisplayNameSchema,
+  config: integrationConfigSchema,
   credential: credentialSchema.optional(),
 })
 
@@ -54,20 +41,60 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { type, displayName, config, credential } = parsed.data
+  const { type, displayName } = parsed.data
+  let config: Record<string, unknown> = { ...parsed.data.config }
+  const credentialInput = parsed.data.credential
 
-  if (credential?.type === 'gcp' && !isValidServiceAccountKeyJson(credential.serviceAccountKeyJson)) {
+  // AWS はキーを預からず AssumeRole で連携するため、credential ではなく
+  // config のロール ARN / リージョン（非秘密）が接続に必須
+  if (type === 'aws') {
+    const awsParsed = awsIntegrationConfigSchema.safeParse({
+      roleArn: config['roleArn'],
+      region: config['region'],
+    })
+    if (!awsParsed.success) {
+      return NextResponse.json(
+        { error: 'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。' },
+        { status: 400 },
+      )
+    }
+    config = { ...config, ...awsParsed.data }
+  }
+
+  // 1Password は同期タグ（既定: seiton）とアカウント URL（任意）を非秘密の config として
+  // 受け取り、正規化して保存する（spec-integration-1password.md §5.2）
+  if (type === 'onepassword') {
+    const opParsed = normalizeOnePasswordIntegrationConfig(config)
+    if (!opParsed.ok) {
+      return NextResponse.json({ error: opParsed.error }, { status: 400 })
+    }
+    config = { ...config, ...opParsed.config }
+  }
+
+  // 別種の credential を保存すると、読み出し側が type 不一致で null を返し
+  // 「認証情報設定済みなのにスキャンできない」状態になるため弾く
+  if (credentialInput && credentialInput.type !== type) {
     return NextResponse.json(
-      { error: 'サービスアカウントキー JSON が不正です。有効な JSON で client_email と private_key が含まれている必要があります。' },
+      { error: `インテグレーションの種別（${type}）と認証情報の種別（${credentialInput.type}）が一致しません。` },
       { status: 400 },
     )
   }
 
-  // credential から非秘密情報を抽出して config にマージ
-  let mergedConfig = config
-  if (credential) {
-    mergedConfig = { ...config, ...extractPublicConfig(credential) }
+  let credential: CredentialPayload | undefined
+  if (credentialInput) {
+    // キーレス方式のテナント SA の解決（セッションの組織から。入力では受け取らない）込みで正規化する
+    const normalized = await resolveAndNormalizeCredentialInput(credentialInput, organizationId)
+    if (!normalized.ok) {
+      return NextResponse.json({ error: normalized.error }, { status: normalized.status })
+    }
+    credential = normalized.credential
   }
+
+  // credential から非秘密情報を抽出して config にマージ
+  // （config・抽出結果ともに許可リストのキーのみを含む）
+  const mergedConfig: Record<string, unknown> = credential
+    ? { ...config, ...extractPublicIntegrationConfig(credential) }
+    : { ...config }
 
   const [created] = await db
     .insert(integrations)
@@ -97,31 +124,24 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
     actorId: authCtx.userId,
   })
 
+  // 預かった認証情報を表す管理レコード（Credential / Location / システムノート）を自動生成する
+  // （spec-integration-credential-self-management.md §5.1）。接続自体は成立しているため、
+  // 失敗しても 5xx にはせず、次回の認証情報上書き時の自己修復パスに任せる
+  if (credential && created) {
+    try {
+      await syncManagedInventoryForIntegration({
+        organizationId,
+        integrationId: created.id,
+        integrationType: type,
+        integrationDisplayName: created.displayName,
+        credential,
+        integrationConfig: mergedConfig,
+        userId: authCtx.userId,
+      })
+    } catch (err) {
+      console.error('[integrations] 管理レコードの自動生成に失敗しました', err)
+    }
+  }
+
   return NextResponse.json({ integration: created }, { status: 201 })
 })
-
-function extractPublicConfig(credential: CredentialPayload): Record<string, unknown> {
-  switch (credential.type) {
-    case 'gcp': {
-      try {
-        const saKey = JSON.parse(credential.serviceAccountKeyJson) as Record<string, unknown>
-        return {
-          clientEmail: saKey['client_email'] ?? null,
-          clientId: saKey['client_id'] ?? null,
-          projectId: credential.projectId ?? saKey['project_id'] ?? null,
-          gcpOrganizationId: credential.organizationId ?? null,
-        }
-      } catch {
-        return {
-          projectId: credential.projectId ?? null,
-          gcpOrganizationId: credential.organizationId ?? null,
-        }
-      }
-    }
-    case 'github':
-      return {
-        appId: credential.appId,
-        installationId: credential.installationId,
-      }
-  }
-}

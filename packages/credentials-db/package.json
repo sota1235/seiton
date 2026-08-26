@@ -6,7 +6,8 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./reader": "./src/services/credential-reader.ts"
+    "./reader": "./src/services/credential-reader.ts",
+    "./public-config": "./src/public-config.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",
@@ -17,6 +18,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@seiton/shared": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "postgres": "^3.4.0",
     "@paralleldrive/cuid2": "^2.2.2"

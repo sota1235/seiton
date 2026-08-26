@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { Loader2, X, Check } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Loader2, Check } from 'lucide-react'
+import { Dialog } from '@/components/dialog'
 
 type GitHubTeam = {
   name: string
@@ -24,7 +25,6 @@ export type SyncGitHubTeamsDialogProps = {
 type Step = 'select' | 'result'
 
 export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTeamsDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const [step, setStep] = useState<Step>('select')
   const [gitHubTeams, setGitHubTeams] = useState<GitHubTeam[]>([])
   const [fetchLoading, setFetchLoading] = useState(false)
@@ -36,30 +36,6 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
   const [syncResult, setSyncResult] = useState<SyncResult | null>(null)
 
   // Dialog open/close management
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    handleClose()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   // Fetch GitHub teams when dialog opens
   useEffect(() => {
@@ -151,18 +127,9 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
   const canSync = mode === 'all' || selectedNames.size > 0
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-lg">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">
+    <Dialog open={open} onClose={handleClose} title="
           {step === 'select' ? 'GitHub からチームを同期' : '同期結果'}
-        </h3>
-        <button
-          onClick={handleClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+        " className="max-w-lg">
 
       <div className="p-5">
         {step === 'select' && (
@@ -358,6 +325,6 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
           </div>
         )}
       </div>
-    </dialog>
+    </Dialog>
   )
 }

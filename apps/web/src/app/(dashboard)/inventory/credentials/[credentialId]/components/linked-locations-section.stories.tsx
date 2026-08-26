@@ -89,3 +89,37 @@ export const LongIdentifier: Story = {
 export const NoLocations: Story = {
   args: { locations: [] },
 }
+
+/**
+ * モバイル幅（375px 端末の実効コンテンツ幅）での表示。
+ * 以前は識別子だけが縮小可能な要素だったため、break-all と相まって
+ * 1 文字ずつ折り返して崩れていた。
+ */
+export const MobileWidth: Story = {
+  decorators: [
+    (Story) => (
+      <div className="w-[343px]">
+        <Story />
+      </div>
+    ),
+  ],
+  args: {
+    locations: [
+      {
+        id: 'loc-mobile-1',
+        identifier: 'github_repo_secret:sota1235/sota1235-mf-daily-report/API_TOKEN',
+        serviceName: 'GitHub',
+        path: 'sota1235/sota1235-mf-daily-report',
+        lastSeenAt: new Date(now.getTime() - 3 * 3600000).toISOString(),
+      },
+      {
+        id: 'loc-mobile-2',
+        identifier: 'AKIA****WXYZ',
+        serviceName: 'AWS',
+        path: 'my-org/backend/config.yml',
+        lastSeenAt: new Date(now.getTime() - 24 * 3600000).toISOString(),
+      },
+    ],
+    onUnlink: (locationId: string) => console.log('unlink', locationId),
+  },
+}

@@ -2,9 +2,11 @@ import { App } from '@octokit/app'
 import { Octokit } from '@octokit/core'
 import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq, notInArray, isNull } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
+import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
+import type { ScanSummaryItem } from '@seiton/shared'
 import {
   type DiscoveredSecret,
   type DiscoveredDeployKey,
@@ -13,8 +15,11 @@ import {
   fetchRepoSecrets,
   fetchEnvSecrets,
   fetchDeployKeys,
-  logScannerError,
 } from './github-fetch'
+import { logScannerError } from './scanner-error'
+import { buildLocationConfigUrl } from './location-config-url'
+import type { ScanLogCollector } from './scan-log-collector'
+import { softDeleteMissingLocations } from './scan-helpers'
 
 const ThrottledOctokit = Octokit.plugin(throttling)
 
@@ -29,12 +34,24 @@ type ScanResult = {
   updated: number
   deleted: number
   deployKeysCreated: number
+  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
+  summary?: ScanSummaryItem[]
 }
 
 export function createOctokit(config: { appId: string; privateKey: string }) {
+  // 保存済みの秘密鍵が壊れた PEM（改行の欠落・スペース化等）でも、ここで修復してから使う。
+  // 修復できない場合は octokit 内部の `DECODER routines::unsupported` ではなく
+  // 原因の分かるメッセージで落とす。
+  const privateKey = normalizeGitHubAppPrivateKey(config.privateKey)
+  if (!privateKey) {
+    throw new Error(
+      'GitHub App の秘密鍵をパースできませんでした。インテグレーションの認証情報を設定し直してください。',
+    )
+  }
+
   return new App({
     appId: config.appId,
-    privateKey: config.privateKey.replace(/\\n/g, '\n'),
+    privateKey,
     Octokit: ThrottledOctokit.defaults({
       throttle: {
         onRateLimit: (retryAfter, options, _octokit, retryCount) => {
@@ -67,10 +84,11 @@ export async function discoverSecrets(
   app: App,
   installationId: number,
   orgName: string,
+  collector?: ScanLogCollector,
 ): Promise<DiscoveryResult> {
   const octokit = await app.getInstallationOctokit(installationId)
 
-  const orgSecrets = await fetchOrgSecrets(octokit, orgName)
+  const orgSecrets = await fetchOrgSecrets(octokit, orgName, collector)
 
   const repos: RepoInfo[] = []
   try {
@@ -90,14 +108,16 @@ export async function discoverSecrets(
       page++
     }
   } catch (err) {
-    logScannerError('fetching installation repositories', err)
+    // リポジトリ一覧が取れないと repo 配下の Location が「消えた」ように見えてしまうため、
+    // 必ず warn として scan_log_entries に残す（status は partial になる）
+    logScannerError('fetching installation repositories', err, collector)
   }
 
   const perRepoResults = await Promise.all(
     repos.flatMap((repo) => [
-      fetchRepoSecrets(octokit, orgName, repo),
-      fetchEnvSecrets(octokit, orgName, repo),
-      fetchDeployKeys(octokit, orgName, repo),
+      fetchRepoSecrets(octokit, orgName, repo, collector),
+      fetchEnvSecrets(octokit, orgName, repo, collector),
+      fetchDeployKeys(octokit, orgName, repo, collector),
     ]),
   )
 
@@ -122,6 +142,7 @@ export async function discoverSecrets(
 export async function scanGitHubIntegration(
   integrationId: string,
   organizationId: string,
+  collector: ScanLogCollector,
 ): Promise<ScanResult> {
   const integration = await db.query.integrations.findFirst({
     where: and(
@@ -153,16 +174,16 @@ export async function scanGitHubIntegration(
     actorId: null,
   })
 
-  console.log(`[scanner] Scanning GitHub integration: ${integration.displayName} (org: ${orgName})`)
-  const { secrets: discovered, deployKeys } = await discoverSecrets(app, config.installationId, orgName)
-  console.log(`[scanner] Discovered ${discovered.length} secrets, ${deployKeys.length} deploy keys`)
+  collector.info(`GitHub インテグレーション「${integration.displayName}」をスキャンします（org: ${orgName}）`)
+  const { secrets: discovered, deployKeys } = await discoverSecrets(app, config.installationId, orgName, collector)
+  collector.info(`Secret ${discovered.length} 件・Deploy Key ${deployKeys.length} 件を検出しました`)
 
   // 検出された locationType（プリセットの key）を組織の serviceId / typeId に解決する
   const resolvedTypes = new Map<string, { serviceId: string; typeId: string } | null>()
   for (const key of new Set(discovered.map((s) => s.locationType))) {
     const resolved = await resolveLocationType(organizationId, key)
     if (!resolved) {
-      console.warn(`[scanner] Location type "${key}" could not be resolved for this organization, skipping those locations`)
+      collector.warn(`Location タイプ「${key}」を解決できないため、該当する Location をスキップします`, { locationType: key })
     }
     resolvedTypes.set(key, resolved)
   }
@@ -178,6 +199,10 @@ export async function scanGitHubIntegration(
 
       const resolvedType = resolvedTypes.get(secret.locationType)
       if (!resolvedType) continue
+
+      // タイプと path から導出できる値のため、既存レコードもスキャンのたびに上書きする
+      // （リンク未設定のレコードのバックフィルと、URL 形式変更時の追随を兼ねる）
+      const configUrl = buildLocationConfigUrl(secret.locationType, secret.path)
 
       const existing = await tx.query.identityLocations.findFirst({
         where: and(
@@ -196,6 +221,7 @@ export async function scanGitHubIntegration(
           typeId: resolvedType.typeId,
           identifier,
           path: secret.path,
+          configUrl,
           rawMetadata: secret.rawMetadata,
           firstDetectedAt: new Date(),
           lastSeenAt: new Date(),
@@ -206,6 +232,7 @@ export async function scanGitHubIntegration(
           .update(identityLocations)
           .set({
             lastSeenAt: new Date(),
+            configUrl,
             rawMetadata: secret.rawMetadata,
             deletedAt: null,
             updatedAt: new Date(),
@@ -219,7 +246,7 @@ export async function scanGitHubIntegration(
     const ghDeployKeyResolved = await resolveServiceKeyType(organizationId, 'GitHub', 'Deploy Key')
 
     if (!ghDeployKeyResolved) {
-      console.warn('[scanner] GitHub service not activated for this organization, skipping deploy key credential creation')
+      collector.warn('GitHub サービスが有効化されていないため、Deploy Key の Credential 作成をスキップします')
     }
 
     for (const dk of deployKeys) {
@@ -254,32 +281,25 @@ export async function scanGitHubIntegration(
       }
     }
 
-    if (seenIdentifiers.length > 0) {
-      const deleted = await tx
-        .update(identityLocations)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(identityLocations.integrationId, integrationId),
-            isNull(identityLocations.deletedAt),
-            notInArray(identityLocations.identifier, seenIdentifiers),
-          ),
-        )
-        .returning()
-      result.deleted = deleted.length
-    } else {
-      const deleted = await tx
-        .update(identityLocations)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(identityLocations.integrationId, integrationId),
-            isNull(identityLocations.deletedAt),
-          ),
-        )
-        .returning()
-      result.deleted = deleted.length
-    }
+    result.deleted = await softDeleteMissingLocations(tx, {
+      integrationId,
+      seenIdentifiers,
+    })
+
+    result.summary = [
+      {
+        resource: 'github_secrets',
+        found: discovered.length,
+        created: result.created,
+        updated: result.updated,
+        deleted: result.deleted,
+      },
+      {
+        resource: 'github_deploy_keys',
+        found: deployKeys.length,
+        credentialsCreated: result.deployKeysCreated,
+      },
+    ]
 
     return result
   })

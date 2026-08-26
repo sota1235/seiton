@@ -45,6 +45,18 @@ vi.mock('@seiton/db', () => ({
   createAuditLog: mocks.createAuditLog,
   performEnrichment: mocks.performEnrichment,
   EnrichmentError: mocks.EnrichmentError,
+  CredentialServiceError: class CredentialServiceError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'CredentialServiceError'
+    }
+  },
+  ServiceConfigError: class ServiceConfigError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'ServiceConfigError'
+    }
+  },
 }))
 
 import { GET, PATCH } from './route'
@@ -94,6 +106,7 @@ describe('GET /api/inventory/:nhiId', () => {
       service: { id: 'lsvc-gh', name: 'GitHub' },
       type: { id: 'ltype-1', name: 'Repository Secret' },
       path: 'org/repo',
+      configUrl: 'https://github.com/org/repo/settings/secrets/actions',
       rawMetadata: null,
       setterEmail: 'user@example.com',
       firstDetectedAt: '2024-01-01T00:00:00Z',
@@ -110,6 +123,8 @@ describe('GET /api/inventory/:nhiId', () => {
     expect(body.location.identifier).toBe('ghp_****abcd')
     expect(body.location.service).toEqual({ id: 'lsvc-gh', name: 'GitHub' })
     expect(body.location.type).toEqual({ id: 'ltype-1', name: 'Repository Secret' })
+    // 実態（外部サービスの設定ページ）へのリンク
+    expect(body.location.configUrl).toBe('https://github.com/org/repo/settings/secrets/actions')
     expect(body.credential).toBe(null)
   })
 })
@@ -139,6 +154,24 @@ describe('PATCH /api/inventory/:nhiId', () => {
     const res = await PATCH(makePatchRequest({ invalid: true }), mockCtx)
 
     expect(res.status).toBe(400)
+  })
+
+  it('enrichment: adminUserIds が上限（50 件）を超える場合 400 を返す', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'loc-1', nhiLinks: [] })
+
+    const res = await PATCH(
+      makePatchRequest({
+        enrichment: {
+          serviceId: 'svc-1',
+          keyTypeId: 'kt-1',
+          adminUserIds: Array.from({ length: 51 }, (_, i) => `user-${i}`),
+        },
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(400)
+    expect(mocks.performEnrichment).not.toHaveBeenCalled()
   })
 
   it('enrichment: NOT_FOUND の場合 404 を返す', async () => {
@@ -181,6 +214,7 @@ describe('PATCH /api/inventory/:nhiId', () => {
         locationId: 'loc-1',
         organizationId: 'org-1',
         enrichmentSource: 'web',
+        createdByUserId: 'user-1',
         actorType: 'user',
         actorId: 'user-1',
       }),

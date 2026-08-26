@@ -1,33 +1,16 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
-import { db, users, services, performEnrichment, EnrichmentError } from '@seiton/db'
+import { db, users, services, performEnrichment } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
-import {
-  idSchema,
-  slackUserIdSchema,
-  serviceIdSchema,
-  keyTypeIdSchema,
-  purposeSchema,
-  permissionsSchema,
-  sensitivityLevelSchema,
-  rotationPeriodDaysSchema,
-  identifierHintSchema,
-} from '@/lib/schemas'
+import { credentialErrorResponse } from '@/lib/credential-errors'
+import { idSchema, slackUserIdSchema, credentialInputSchema } from '@/lib/schemas'
 
 const bodySchema = z.object({
   locationId: idSchema,
   slackUserId: slackUserIdSchema,
-  credential: z.object({
-    serviceId: serviceIdSchema,
-    keyTypeId: keyTypeIdSchema,
-    purpose: purposeSchema.optional(),
-    permissions: permissionsSchema.optional(),
-    ownerTeamId: idSchema.optional(),
-    sensitivityLevel: sensitivityLevelSchema.optional(),
-    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
-    identifierHint: identifierHintSchema.optional(),
-  }),
+  // Slack からは管理者を指定できない（入力したユーザーが管理者になる）
+  credential: credentialInputSchema,
 })
 
 export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
@@ -50,6 +33,8 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
       locationId,
       organizationId,
       enrichment: credential,
+      // Slack から入力したユーザーを既定の管理者にする（特定できない場合は管理者なし）
+      createdByUserId: user?.id ?? null,
       enrichmentSource: 'slack',
       actorType: 'slack_user',
       actorId: user?.id ?? null,
@@ -68,12 +53,8 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
       linkedLocationCount: result.linkedLocationCount,
     })
   } catch (err) {
-    if (err instanceof EnrichmentError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: err.message }, { status: 404 })
-      }
-      return NextResponse.json({ error: err.message }, { status: 400 })
-    }
+    const errorResponse = credentialErrorResponse(err)
+    if (errorResponse) return errorResponse
     throw err
   }
 })

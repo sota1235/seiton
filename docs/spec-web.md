@@ -15,6 +15,7 @@
 | `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
 | `/policies` | ポリシー設定 | ガバナンスルールの管理 |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
+| `/integrations/:id/scan-logs` | スキャン履歴 | スキャン実行履歴の一覧・詳細（admin のみ。`docs/spec-scan-logs.md`） |
 
 ---
 
@@ -178,6 +179,12 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 - 用途・目的、オーナー、機密性レベル、ローテーション周期はインライン編集可能
 - 編集は audit_log に記録
 
+**Location の編集・削除**
+- 画面右上の「編集」「削除」から、Location の識別子・サービス・タイプ・Note を更新、または Location を削除できる
+- **手動作成の Location（`integration_id IS NULL`）のみ対象**。スキャナが検出した Location は次回スキャンの upsert で識別子が復元され `deleted_at` もクリアされるため、両ボタンを無効化する（API 側も 400 で拒否）
+- 削除は soft-delete（`deleted_at`）で、同一トランザクションで `nhi_links` を削除して Credential との紐付けを解除する
+- いずれも `location.update` / `location.delete` として audit_log に記録
+
 **ローテーション周期の設定**
 - `rotation_period_days` を NHI ごとに設定する。未設定の場合はポリシーのベースラインルール（デフォルト 90 日）が適用される
 - 設定すると risk-assessment-job の定期バッチが期限を監視し、期限切れ・近接時に `rotation_due` Inbox アイテムを自動生成する
@@ -257,6 +264,11 @@ type PolicyCondition = {
 | GitHub App | ✅ 接続済み | 2025-01-10 | [スキャン実行] |
 | AWS | ✅ 接続済み | 2025-01-10 | [スキャン実行] [設定] [切断] |
 | Google Cloud | ❌ 未接続 | - | [接続する] |
+
+**接続後の変更操作**（いずれも admin のみ）
+
+- **名称を変更**: カードの表示名を変更する。接続や認証情報には影響しない
+- **認証情報を更新**: 設定済みの認証情報を上書きする（ローテーション時に使用）。保存済みの値は表示できないため、全項目を入力し直す。上書き後は App ID 等の表示情報も新しい認証情報の内容に更新される
 
 **GitHub App 接続フロー**
 - GitHub 連携は環境変数ベースで管理する（UI からの接続・切断は行わない）
@@ -355,10 +367,26 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | メソッド | パス | 概要 |
 | --- | --- | --- |
 | `GET` | `/api/inventory/locations` | Location 一覧（クエリ: integration/status/risk_level） |
+| `POST` | `/api/inventory/locations` | 手動 Location の作成（`inventory:create`） |
+| `PATCH` | `/api/inventory/locations/:locationId` | 手動 Location の更新（識別子・サービス・タイプ・Note、`inventory:update`）。スキャナ由来は 400 |
+| `DELETE` | `/api/inventory/locations/:locationId` | 手動 Location の削除（soft-delete + 紐付け解除、`inventory:delete`）。スキャナ由来は 400 |
 | `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: service_type/risk_level） |
+| `POST` | `/api/inventory/credentials` | Credential を作成（`inventory:create`） |
+| `POST` | `/api/inventory/credentials/:credentialId/manual-locations` | Location を手動作成して Credential に紐付け（`inventory:create`） |
 | `GET` | `/api/inventory/:nhiId` | NHI 詳細（Location + Credential + リスク + 履歴） |
 | `PATCH` | `/api/inventory/:nhiId` | NHI メタデータ更新（用途・オーナー・機密性等） |
 | `GET` | `/api/inventory/:nhiId/history` | アクション履歴一覧 |
+
+**作成時の管理者指定**
+
+Location / Credential を作成するすべての API（`POST /api/inventory/locations`・`POST /api/inventory/credentials`・`POST /api/inventory/credentials/:credentialId/manual-locations`・Enrichment の `PATCH /api/inventory/:nhiId` と `POST /api/internal/enrichment`）は任意の `adminUserIds: string[]`（最大 50 件）を受け取り、`location_admins` / `credential_admins` に登録する。
+
+- **未指定の場合は作成者自身が管理者になる**（管理者不在のリソースを作らないための既定値）。明示的に `[]` を渡した場合のみ管理者なしで作成される
+- 作成 UI（Location 追加ダイアログ / Credential 追加ダイアログ）はログイン中のユーザーを初期値として表示し、他のメンバーを追加・削除できる。ユーザー一覧（`GET /api/users`）の取得前・取得失敗時は `adminUserIds` を送らず、サーバー側の既定値に委ねる（管理者不在で作成されるのを防ぐため、UI 側で `[]` にフォールバックしてはならない）
+- Slack 経由の Enrichment（`POST /api/internal/enrichment`）では、`slackUserId` から解決したユーザーが既定の管理者になる。解決できない場合のみ管理者なしで作成される
+- 他組織のユーザーを指定した場合は 400（`INVALID_ADMIN`）を返す
+- 本体レコードと管理者は同一トランザクションで登録し、監査ログの `after.adminUserIds` に記録する
+- 作成後の追加・削除は各詳細画面の管理者セクション（`/api/inventory/:nhiId/admins`・`/api/inventory/credentials/:credentialId/admins`）から行う
 
 **ノート関連の追加フィールド（将来対応）**
 - Credential 一覧 API は各行に `notes: [{ id, title }]` と `noteCount` を含める予定
@@ -424,8 +452,37 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | --- | --- | --- |
 | `GET` | `/api/integrations` | 接続済みインテグレーション一覧 |
 | `POST` | `/api/integrations` | インテグレーション接続（body: type/credentials） |
+| `PATCH` | `/api/integrations/:id` | 表示名の変更（body: `displayName` のみ。他のフィールドは 400） |
 | `DELETE` | `/api/integrations/:id` | インテグレーション切断 |
-| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動） |
+| `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`。復号値は返さない） |
+| `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
+| `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |
+| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動。`trigger: 'manual'` と実行ユーザーを scan_logs に記録） |
+| `GET` | `/api/integrations/:id/scan-logs` | スキャン履歴一覧（`integration:view_scan_logs`。クエリ: `limit` / `cursor`） |
+| `GET` | `/api/integrations/:id/scan-logs/:logId` | スキャン実行の詳細（entries 含む。`integration:view_scan_logs`） |
+
+**GitHub App 秘密鍵のバリデーション**
+
+`POST /api/integrations` / `PUT /api/integrations/:id/credential` で GitHub の秘密鍵を受け取る際、保存前に正規化・検証を行う（`@seiton/shared/github-private-key`）。
+
+- コピー & ペーストで壊れがちな形（literal な `\n`、改行のスペース化・欠落、CRLF）は自動修復する
+- パースできない鍵（欠損・破損・RSA 以外・パスフレーズ付き）は 400 エラーで拒否する
+- 保存する鍵は PKCS#8 形式の PEM に正規化する（octokit の WebCrypto 実装がそのまま扱える形式）
+- 秘密鍵の長さは `GITHUB_PRIVATE_KEY_MAX_LENGTH`（16384 文字）を上限とし、Zod でも同じ値で検証する
+- scanner 側（`createOctokit`）でも同じ正規化を通す。バリデーション導入前に保存された壊れた鍵をスキャン時に救済し、修復できない場合は原因の分かるエラーメッセージで落とす
+- 背景: 壊れた PEM を保存できてしまうと、スキャン実行時に `error:1E08010C:DECODER routines::unsupported` で失敗する
+
+**credential の種別チェック**
+
+`POST /api/integrations` / `PUT /api/integrations/:id/credential` は、インテグレーションの `type` と credential の `type` が一致しない場合 400 を返す。種別違いの credential を保存すると、読み出し側（`readGitHubCredential` 等）が型不一致で null を返し、「認証情報設定済みと表示されるのにスキャンできない」状態になるため。
+
+**認証情報の取り扱い**
+
+- 保存済みの認証情報を**読み出す API は存在しない**。復号できるのはスキャン実行時の scanner-job のみで、Web の如何なるルートからも値を返さない
+- したがって更新は部分更新ではなく**全置換**とし、UI のフォームも既存値を出さず常に空で開く
+- 認証情報から抽出した非秘密情報（App ID / Installation ID / SA のメールアドレス等）のみ `integrations.config` に保存し、カードの表示に使う。抽出は `@seiton/credentials-db` の `extractPublicIntegrationConfig()` が許可リストで行う
+- 表示名変更・認証情報の上書き / 削除は `audit_logs`（`resourceType: integration`）に記録する。記録するのは非秘密情報のみ
+- `PATCH` / `PUT` / `DELETE` はいずれも `integration:update` 権限（admin のみ）が必要
 
 ### 3.8 Internal（slack-app からの呼び出し専用）
 

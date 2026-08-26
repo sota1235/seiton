@@ -1,5 +1,9 @@
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
+import {
+  DATABASE_POOL_MAX_DEFAULT,
+  buildPostgresPoolOptions,
+} from '@seiton/shared/database-pool'
 import * as schema from './schema/index'
 
 const connectionString = process.env['DATABASE_URL']
@@ -11,7 +15,12 @@ if (!connectionString) {
 // unix socket パス（例: /cloudsql/project:region:instance）を正しく解釈できないため、
 // host オプションとして別途渡す必要がある
 const socketPath = process.env['INSTANCE_UNIX_SOCKET']
-const client = postgres(connectionString, socketPath ? { host: socketPath } : {})
+// プール上限とアイドル接続の返却を必ず設定する（@seiton/shared/database-pool 参照。
+// 未設定だと膨らんだプールが接続枠を占有し続け、migration ジョブが接続できなくなる）
+const client = postgres(connectionString, {
+  ...buildPostgresPoolOptions(process.env['DATABASE_POOL_MAX'], DATABASE_POOL_MAX_DEFAULT),
+  ...(socketPath ? { host: socketPath } : {}),
+})
 export const db = drizzle(client, { schema })
 export * from './schema/index'
 export { createAuditLog } from './audit-log-helper'
@@ -22,8 +31,21 @@ export { LOCATION_TYPE_KEYS } from './location-type-keys'
 export type { LocationTypeKey } from './location-type-keys'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
-export { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, CredentialServiceError } from './services/credential-service'
-export type { CreateCredentialParams, UpdateCredentialParams, RevokeCredentialParams, LinkLocationToCredentialParams, UnlinkLocationFromCredentialParams, CreateManualLocationParams, CreateManualLocationForCredentialParams } from './services/credential-service'
+export { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './services/credential-service'
+export {
+  syncManagedInventory,
+  releaseManagedInventory,
+  releaseManagedInventoryInTx,
+  assertNotManagedByIntegration,
+  updateManagedCredentialConfigUrl,
+  ManagedInventoryError,
+} from './services/managed-inventory-service'
+export type {
+  SyncManagedInventoryParams,
+  SyncManagedInventoryResult,
+  ReleaseManagedInventoryParams,
+} from './services/managed-inventory-service'
+export type { CreateCredentialParams, UpdateCredentialParams, RevokeCredentialParams, LinkLocationToCredentialParams, UnlinkLocationFromCredentialParams, CreateManualLocationParams, CreateManualLocationForCredentialParams, UpdateManualLocationParams, DeleteManualLocationParams } from './services/credential-service'
 export {
   createTeam,
   updateTeam,
@@ -107,6 +129,41 @@ export type {
   DeleteNoteTemplateParams,
 } from './services/note-template-service'
 export {
+  renameIntegration,
+  updateIntegrationConfig,
+  recordIntegrationCredentialUpdate,
+  recordIntegrationCredentialDeletion,
+  IntegrationServiceError,
+} from './services/integration-service'
+export type {
+  RenameIntegrationParams,
+  RecordIntegrationCredentialUpdateParams,
+  RecordIntegrationCredentialDeletionParams,
+} from './services/integration-service'
+export {
+  listScanLogs,
+  getScanLogDetail,
+  getLatestScanLogs,
+  insertScanLogEntries,
+  recoverStaleRunningScanLogs,
+  cleanupOldScanLogs,
+  SCAN_LOG_RETENTION_DAYS,
+  SCAN_LOG_RUNNING_TIMEOUT_MS,
+} from './services/scan-log-service'
+export type {
+  ScanLogStatus,
+  ScanLogTrigger,
+  ScanLogEntryLevel,
+  ScanLogEntryInput,
+  ScanLogSummary,
+  ScanLogCursor,
+  ScanLogDetail,
+  ScanLogEntryRecord,
+  ListScanLogsParams,
+  ListScanLogsResult,
+  LatestScanLog,
+} from './services/scan-log-service'
+export {
   getServicePresets,
   getActiveServices,
   activatePreset,
@@ -125,6 +182,44 @@ export {
   autoActivateForIntegration,
   ServiceConfigError,
 } from './services/service-config-service'
+export {
+  listOnePasswordSyncTargets,
+  updateOnePasswordSyncTargetStatuses,
+  deleteOnePasswordSyncTarget,
+  onepasswordSyncTargetChangesAffectLocations,
+  OnePasswordSyncTargetError,
+  ONEPASSWORD_SYNC_TARGET_STATUSES,
+  ONEPASSWORD_SYNC_TARGET_MAX_ROWS,
+  ONEPASSWORD_SYNC_TARGET_MAX_APPROVED,
+} from './services/onepassword-sync-target-service'
+export type {
+  OnePasswordSyncTargetStatus,
+  UpdateOnePasswordSyncTargetStatusesParams,
+  DeleteOnePasswordSyncTargetParams,
+} from './services/onepassword-sync-target-service'
+export {
+  findActiveScanLog,
+  createQueuedScanLogInTx,
+  markScanLogFailed,
+  listScanTargets,
+} from './services/scan-log-service'
+export type {
+  DbTransaction,
+  ActiveScanLog,
+  CreateQueuedScanLogParams,
+  ScanTarget,
+} from './services/scan-log-service'
+export {
+  findTenantServiceAccount,
+  recordTenantServiceAccount,
+  markTenantServiceAccountDisabled,
+  hasOtherGCPIntegrations,
+  isTenantServiceAccountOwnedBy,
+} from './services/gcp-tenant-service-account-service'
+export type {
+  GCPTenantServiceAccount,
+  RecordTenantServiceAccountParams,
+} from './services/gcp-tenant-service-account-service'
 export {
   previewCredentialSync,
   applyCredentialSync,

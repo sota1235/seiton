@@ -20,7 +20,7 @@ export type AdminListSectionProps = {
 
 export function AdminListSection({ admins, onRemove, onAddClick, isRemoving }: AdminListSectionProps) {
   return (
-    <section className="border rounded-lg p-5 bg-white">
+    <section aria-label="管理者" className="border rounded-lg p-5 bg-white">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold text-gray-900">
           管理者

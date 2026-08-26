@@ -1,0 +1,267 @@
+import { expect, type APIRequestContext } from '@playwright/test'
+import { drizzle } from 'drizzle-orm/postgres-js'
+import postgres from 'postgres'
+import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_ORG } from './env'
+
+/**
+ * E2E テスト用ヘルパー。
+ * テストの前提データ（サービス・Credential 等）は認証済みの API 経由で作成し、
+ * テスト対象の操作のみを UI で実行する。
+ * 並列実行でもテスト同士が干渉しないよう、名前は uniqueName で一意にする。
+ */
+
+export function uniqueName(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+}
+
+async function postJson<T>(
+  request: APIRequestContext,
+  url: string,
+  data: Record<string, unknown>,
+): Promise<T> {
+  const res = await request.post(url, { data })
+  expect(res.status(), `POST ${url} failed: ${await res.text()}`).toBe(201)
+  return (await res.json()) as T
+}
+
+export type ServiceFixture = {
+  serviceId: string
+  serviceName: string
+  keyTypeId: string
+  keyTypeName: string
+  locationTypeId: string
+  locationTypeName: string
+}
+
+/**
+ * カスタムサービス + キータイプ + ロケーションタイプを API で作成する。
+ * E2E 組織はサービス定義が空のため、Inventory 系のテストはこれで前提を整える。
+ */
+export async function createServiceFixture(request: APIRequestContext): Promise<ServiceFixture> {
+  const serviceName = uniqueName('Svc')
+  const keyTypeName = 'API Key'
+  const locationTypeName = 'Repository'
+
+  const { service } = await postJson<{ service: { id: string } }>(
+    request,
+    '/api/settings/services',
+    { name: serviceName },
+  )
+  const { keyType } = await postJson<{ keyType: { id: string } }>(
+    request,
+    `/api/settings/services/${service.id}/key-types`,
+    { name: keyTypeName },
+  )
+  const { type: locationType } = await postJson<{ type: { id: string } }>(
+    request,
+    `/api/settings/services/${service.id}/location-types`,
+    { name: locationTypeName },
+  )
+
+  return {
+    serviceId: service.id,
+    serviceName,
+    keyTypeId: keyType.id,
+    keyTypeName,
+    locationTypeId: locationType.id,
+    locationTypeName,
+  }
+}
+
+export async function createCredential(
+  request: APIRequestContext,
+  fixture: ServiceFixture,
+  overrides: Record<string, unknown> = {},
+): Promise<{ id: string }> {
+  const { credential } = await postJson<{ credential: { id: string } }>(
+    request,
+    '/api/inventory/credentials',
+    {
+      serviceId: fixture.serviceId,
+      keyTypeId: fixture.keyTypeId,
+      purpose: uniqueName('purpose'),
+      ...overrides,
+    },
+  )
+  return credential
+}
+
+export async function createLocation(
+  request: APIRequestContext,
+  fixture: ServiceFixture,
+  identifier: string,
+  overrides: Record<string, unknown> = {},
+): Promise<{ id: string }> {
+  const { location } = await postJson<{ location: { id: string } }>(
+    request,
+    '/api/inventory/locations',
+    {
+      identifier,
+      serviceId: fixture.serviceId,
+      typeId: fixture.locationTypeId,
+      ...overrides,
+    },
+  )
+  return location
+}
+
+export async function createTeam(
+  request: APIRequestContext,
+  name: string,
+): Promise<{ id: string }> {
+  const { team } = await postJson<{ team: { id: string } }>(request, '/api/teams', {
+    name,
+    description: '',
+  })
+  return team
+}
+
+/**
+ * ユーザーのロールを API で設定する。
+ * ロール変更テストが共有ユーザーを書き換えるため、テスト前にベースラインへ戻すのに使う。
+ */
+export async function setUserRole(
+  request: APIRequestContext,
+  userId: string,
+  role: 'admin' | 'member',
+): Promise<void> {
+  const res = await request.patch(`/api/users/${userId}`, { data: { role } })
+  expect(res.status(), `PATCH /api/users/${userId} failed: ${await res.text()}`).toBe(200)
+}
+
+export async function createNote(
+  request: APIRequestContext,
+  title: string,
+): Promise<{ id: string }> {
+  const { note } = await postJson<{ note: { id: string } }>(request, '/api/notes', { title })
+  return note
+}
+
+/**
+ * DB へ直接クエリを実行する（接続は自前で張って閉じる。global-setup と同じ方式）。
+ * スキャン履歴のようにアプリの API では作成できない前提データの投入に使う。
+ */
+async function withDirectDb<T>(
+  fn: (db: ReturnType<typeof drizzle>) => Promise<T>,
+): Promise<T> {
+  // @seiton/db は import 時に DATABASE_URL を検証するため、helpers の利用側が
+  // 読み込む前に設定しておく
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const client = postgres(E2E_DATABASE_URL, { max: 1 })
+  try {
+    return await fn(drizzle(client))
+  } finally {
+    await client.end()
+  }
+}
+
+/**
+ * スキャン履歴なしのインテグレーションを DB へ直接投入する。
+ */
+export async function seedIntegrationOnly(displayName: string): Promise<{ integrationId: string }> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { integrations } = await import('@seiton/db')
+  const integrationId = uniqueName('e2e-int')
+
+  await withDirectDb(async (db) => {
+    await db.insert(integrations).values({
+      id: integrationId,
+      organizationId: E2E_ORG.id,
+      type: 'github',
+      status: 'active',
+      displayName,
+      config: {},
+    })
+  })
+
+  return { integrationId }
+}
+
+/**
+ * スキャン履歴の前提データを DB へ直接投入する。
+ * スキャン実行は外部サービス（GitHub API 等）に依存するため、E2E では
+ * 実行せずに integrations / scan_logs / scan_log_entries を直接作成する。
+ */
+export async function seedIntegrationWithScanLogs(displayName: string): Promise<{
+  integrationId: string
+  failedLogId: string
+  failedErrorMessage: string
+}> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { integrations, scanLogs, scanLogEntries } = await import('@seiton/db')
+
+  const integrationId = uniqueName('e2e-int')
+  const successLogId = uniqueName('e2e-log-ok')
+  const failedLogId = uniqueName('e2e-log-ng')
+  const failedErrorMessage = 'GitHub App の認証に失敗しました（E2E fixture）'
+  const now = Date.now()
+
+  await withDirectDb(async (db) => {
+    // 複数テーブルへの書き込みのため、途中で失敗しても中途半端な行が残らないようにする
+    await db.transaction(async (tx) => {
+      await tx.insert(integrations).values({
+        id: integrationId,
+        organizationId: E2E_ORG.id,
+        type: 'github',
+        status: 'active',
+        displayName,
+        config: {},
+        lastScannedAt: new Date(now - 60 * 60 * 1000),
+      })
+
+      await tx.insert(scanLogs).values([
+        {
+          id: successLogId,
+          organizationId: E2E_ORG.id,
+          integrationId,
+          status: 'success',
+          trigger: 'scheduled',
+          locationsFound: 5,
+          locationsNew: 2,
+          locationsUpdated: 3,
+          locationsDeleted: 0,
+          summary: [
+            { resource: 'github_secrets', found: 5, created: 2, updated: 3, deleted: 0 },
+            { resource: 'github_deploy_keys', found: 1, credentialsCreated: 1 },
+          ],
+          startedAt: new Date(now - 60 * 60 * 1000),
+          finishedAt: new Date(now - 60 * 60 * 1000 + 65 * 1000),
+        },
+        {
+          id: failedLogId,
+          organizationId: E2E_ORG.id,
+          integrationId,
+          status: 'failed',
+          trigger: 'manual',
+          triggeredBy: E2E_ADMIN_USER.id,
+          errorMessage: failedErrorMessage,
+          startedAt: new Date(now - 60 * 1000),
+          finishedAt: new Date(now - 30 * 1000),
+        },
+      ])
+
+      await tx.insert(scanLogEntries).values([
+        {
+          id: uniqueName('e2e-entry-1'),
+          organizationId: E2E_ORG.id,
+          scanLogId: failedLogId,
+          sequence: 1,
+          level: 'info',
+          message: 'GitHub インテグレーションのスキャンを開始しました',
+          context: null,
+        },
+        {
+          id: uniqueName('e2e-entry-2'),
+          organizationId: E2E_ORG.id,
+          scanLogId: failedLogId,
+          sequence: 2,
+          level: 'error',
+          message: `スキャンが失敗しました: ${failedErrorMessage}`,
+          context: null,
+        },
+      ])
+    })
+  })
+
+  return { integrationId, failedLogId, failedErrorMessage }
+}

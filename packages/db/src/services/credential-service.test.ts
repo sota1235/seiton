@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   findFirstLocations: vi.fn(),
   findFirstIntegrations: vi.fn(),
   findFirstNhiLinks: vi.fn(),
+  findManyNhiLinks: vi.fn(),
   insertValues: vi.fn(),
   insert: vi.fn(),
   updateSet: vi.fn(),
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   validateServiceKeyTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
   validateLocationServiceTypeBelongsToOrg: vi.fn().mockResolvedValue(undefined),
   teamBelongsToOrg: vi.fn().mockResolvedValue(true),
+  usersBelongToOrg: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('../index', () => ({
@@ -26,7 +28,7 @@ vi.mock('../index', () => ({
       identityCredentials: { findFirst: mocks.findFirst },
       identityLocations: { findFirst: mocks.findFirstLocations },
       integrations: { findFirst: mocks.findFirstIntegrations },
-      nhiLinks: { findFirst: mocks.findFirstNhiLinks },
+      nhiLinks: { findFirst: mocks.findFirstNhiLinks, findMany: mocks.findManyNhiLinks },
     },
     insert: mocks.insert,
     update: mocks.update,
@@ -44,14 +46,19 @@ vi.mock('./service-config-service', async (importOriginal) => {
   }
 })
 vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
+vi.mock('../schema/credential-admins', () => ({ credentialAdmins: {} }))
+vi.mock('../schema/location-admins', () => ({ locationAdmins: {} }))
 vi.mock('../schema/identity-locations', () => ({ identityLocations: {} }))
 vi.mock('../schema/integrations', () => ({ integrations: {} }))
 vi.mock('../schema/nhi-links', () => ({ nhiLinks: {} }))
-vi.mock('./tenant-validation', () => ({ teamBelongsToOrg: mocks.teamBelongsToOrg }))
+vi.mock('./tenant-validation', () => ({
+  teamBelongsToOrg: mocks.teamBelongsToOrg,
+  usersBelongToOrg: mocks.usersBelongToOrg,
+}))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
-import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, CredentialServiceError } from './credential-service'
+import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
 import { ServiceConfigError } from './service-config-service'
 
 describe('createCredential', () => {
@@ -60,6 +67,11 @@ describe('createCredential', () => {
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceId: 'svc-1' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { insert: mocks.insert }
+      return fn(tx)
+    })
+    mocks.usersBelongToOrg.mockResolvedValue(true)
   })
 
   it('Credential を作成して audit log を記録する', async () => {
@@ -67,12 +79,12 @@ describe('createCredential', () => {
       organizationId: 'org-1',
       serviceId: 'svc-1',
       keyTypeId: 'kt-1',
+      createdByUserId: 'user-1',
       actorType: 'user',
       actorId: 'user-1',
     })
 
     expect(result).toEqual({ id: 'generated-id', serviceId: 'svc-1' })
-    expect(mocks.insert).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
@@ -80,7 +92,90 @@ describe('createCredential', () => {
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: 'generated-id',
       }),
+      expect.anything(),
     )
+  })
+
+  it('adminUserIds 未指定なら作成者を管理者に登録する', async () => {
+    await createCredential({
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      createdByUserId: 'user-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    // Credential 本体 + 管理者の 2 回 INSERT される
+    expect(mocks.insert).toHaveBeenCalledTimes(2)
+    expect(mocks.insertValues).toHaveBeenCalledWith([
+      { id: 'generated-id', credentialId: 'generated-id', userId: 'user-1' },
+    ])
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        after: expect.objectContaining({ adminUserIds: ['user-1'] }),
+      }),
+      expect.anything(),
+    )
+    // Enrichment 経由の作成と同じく、管理者ごとの監査ログも残す
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
+        after: { userId: 'user-1' },
+      }),
+      expect.anything(),
+    )
+  })
+
+  it('adminUserIds 指定時はそのユーザーを管理者に登録する', async () => {
+    await createCredential({
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      adminUserIds: ['user-2', 'user-3', 'user-2'],
+      createdByUserId: 'user-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    // 重複は除去され、作成者は自動追加されない
+    expect(mocks.insertValues).toHaveBeenCalledWith([
+      { id: 'generated-id', credentialId: 'generated-id', userId: 'user-2' },
+      { id: 'generated-id', credentialId: 'generated-id', userId: 'user-3' },
+    ])
+  })
+
+  it('adminUserIds が空配列なら管理者を登録しない', async () => {
+    await createCredential({
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      adminUserIds: [],
+      createdByUserId: 'user-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.insert).toHaveBeenCalledTimes(1)
+  })
+
+  it('他組織のユーザーを管理者に指定すると INVALID_ADMIN で拒否する', async () => {
+    mocks.usersBelongToOrg.mockResolvedValue(false)
+
+    await expect(
+      createCredential({
+        organizationId: 'org-1',
+        serviceId: 'svc-1',
+        keyTypeId: 'kt-1',
+        adminUserIds: ['user-from-other-org'],
+        createdByUserId: 'user-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_ADMIN' })
+
+    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
   })
 })
 
@@ -395,6 +490,7 @@ describe('createManualLocation', () => {
       return fn(tx)
     })
     mocks.validateLocationServiceTypeBelongsToOrg.mockResolvedValue(undefined)
+    mocks.usersBelongToOrg.mockResolvedValue(true)
   })
 
   it('integration_id なしで Location を作成し audit log を記録する', async () => {
@@ -406,12 +502,12 @@ describe('createManualLocation', () => {
       serviceId: 'lsvc-1',
       typeId: 'ltype-1',
       note: 'テスト用',
+      createdByUserId: 'user-1',
       actorType: 'user',
       actorId: 'user-1',
     })
 
     expect(result).toEqual({ id: 'generated-id', identifier: 'test-key' })
-    expect(mocks.insert).toHaveBeenCalledTimes(1)
     expect(mocks.insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         integrationId: null,
@@ -428,10 +524,71 @@ describe('createManualLocation', () => {
           identifier: 'test-key',
           serviceId: 'lsvc-1',
           typeId: 'ltype-1',
+          adminUserIds: ['user-1'],
         },
       }),
       expect.anything(),
     )
+  })
+
+  it('adminUserIds 未指定なら作成者を管理者に登録する', async () => {
+    mocks.findFirstLocations.mockResolvedValue(undefined)
+
+    await createManualLocation({
+      organizationId: 'org-1',
+      identifier: 'test-key',
+      serviceId: 'lsvc-1',
+      typeId: 'ltype-1',
+      createdByUserId: 'user-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    // Location 本体 + 管理者の 2 回 INSERT される
+    expect(mocks.insert).toHaveBeenCalledTimes(2)
+    expect(mocks.insertValues).toHaveBeenCalledWith([
+      { id: 'generated-id', locationId: 'generated-id', userId: 'user-1' },
+    ])
+  })
+
+  it('adminUserIds 指定時はそのユーザーを管理者に登録する', async () => {
+    mocks.findFirstLocations.mockResolvedValue(undefined)
+
+    await createManualLocation({
+      organizationId: 'org-1',
+      identifier: 'test-key',
+      serviceId: 'lsvc-1',
+      typeId: 'ltype-1',
+      adminUserIds: ['user-2', 'user-3'],
+      createdByUserId: 'user-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.insertValues).toHaveBeenCalledWith([
+      { id: 'generated-id', locationId: 'generated-id', userId: 'user-2' },
+      { id: 'generated-id', locationId: 'generated-id', userId: 'user-3' },
+    ])
+  })
+
+  it('他組織のユーザーを管理者に指定すると INVALID_ADMIN で拒否する', async () => {
+    mocks.findFirstLocations.mockResolvedValue(undefined)
+    mocks.usersBelongToOrg.mockResolvedValue(false)
+
+    await expect(
+      createManualLocation({
+        organizationId: 'org-1',
+        identifier: 'test-key',
+        serviceId: 'lsvc-1',
+        typeId: 'ltype-1',
+        adminUserIds: ['user-from-other-org'],
+        createdByUserId: 'user-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_ADMIN' })
+
+    expect(mocks.insert).not.toHaveBeenCalled()
   })
 
   it('serviceId/typeId が組織に属さない場合エラーを投げる', async () => {
@@ -445,6 +602,7 @@ describe('createManualLocation', () => {
         identifier: 'test-key',
         serviceId: 'lsvc-other-org',
         typeId: 'ltype-other-org',
+        createdByUserId: 'user-1',
         actorType: 'user',
         actorId: 'user-1',
       }),
@@ -461,6 +619,7 @@ describe('createManualLocation', () => {
         identifier: 'test-key',
         serviceId: 'lsvc-1',
         typeId: 'ltype-1',
+        createdByUserId: 'user-1',
         actorType: 'user',
         actorId: 'user-1',
       }),
@@ -478,6 +637,7 @@ describe('createManualLocation', () => {
         identifier: 'test-key',
         serviceId: 'lsvc-1',
         typeId: 'ltype-1',
+        createdByUserId: 'user-1',
         actorType: 'user',
         actorId: 'user-1',
       }),
@@ -492,6 +652,7 @@ describe('createManualLocationForCredential', () => {
     identifier: 'test-key',
     serviceId: 'lsvc-1',
     typeId: 'ltype-1',
+    createdByUserId: 'user-1',
     actorType: 'user' as const,
     actorId: 'user-1',
   }
@@ -506,6 +667,7 @@ describe('createManualLocationForCredential', () => {
       return fn(tx)
     })
     mocks.validateLocationServiceTypeBelongsToOrg.mockResolvedValue(undefined)
+    mocks.usersBelongToOrg.mockResolvedValue(true)
   })
 
   it('Credential が見つからない場合、Location を作成せず NOT_FOUND を投げる', async () => {
@@ -525,8 +687,8 @@ describe('createManualLocationForCredential', () => {
 
     expect(result).toEqual({ id: 'generated-id', identifier: 'test-key' })
     expect(mocks.transaction).toHaveBeenCalledTimes(1)
-    // insert: 1 (location) + 1 (nhi_link)
-    expect(mocks.insert).toHaveBeenCalledTimes(2)
+    // insert: 1 (location) + 1 (location_admins) + 1 (nhi_link)
+    expect(mocks.insert).toHaveBeenCalledTimes(3)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({ action: AUDIT_ACTIONS.LOCATION_CREATE }),
       expect.anything(),
@@ -538,6 +700,17 @@ describe('createManualLocationForCredential', () => {
       }),
       expect.anything(),
     )
+  })
+
+  it('adminUserIds 未指定なら作成者を Location の管理者に登録する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', organizationId: 'org-1' })
+    mocks.findFirstLocations.mockResolvedValue(undefined)
+
+    await createManualLocationForCredential(params)
+
+    expect(mocks.insertValues).toHaveBeenCalledWith([
+      { id: 'generated-id', locationId: 'generated-id', userId: 'user-1' },
+    ])
   })
 
   it('重複識別子の場合 DUPLICATE を投げて何も作成しない', async () => {
@@ -568,6 +741,7 @@ describe('テナント検証', () => {
         organizationId: 'org-1',
         serviceId: 'svc-other-org',
         keyTypeId: 'kt-other-org',
+        createdByUserId: 'user-1',
         actorType: 'user',
         actorId: 'user-1',
       }),
@@ -642,9 +816,14 @@ describe('ownerTeamId のテナント境界', () => {
     // 先行する describe が mockRejectedValue を残すため、既定の解決値を明示的に戻す
     mocks.validateServiceKeyTypeBelongsToOrg.mockResolvedValue(undefined)
     mocks.teamBelongsToOrg.mockResolvedValue(true)
+    mocks.usersBelongToOrg.mockResolvedValue(true)
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceId: 'svc-1' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { insert: mocks.insert }
+      return fn(tx)
+    })
     mocks.updateSet.mockReturnValue({ where: vi.fn().mockReturnValue({ returning: returningMock }) })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
   })
@@ -657,6 +836,7 @@ describe('ownerTeamId のテナント境界', () => {
       serviceId: 'svc-1',
       keyTypeId: 'kt-1',
       ownerTeamId: 'team-from-other-org',
+      createdByUserId: 'user-1',
       actorType: 'user',
       actorId: 'user-1',
     })).rejects.toBeInstanceOf(CredentialServiceError)
@@ -670,6 +850,7 @@ describe('ownerTeamId のテナント境界', () => {
       organizationId: 'org-1',
       serviceId: 'svc-1',
       keyTypeId: 'kt-1',
+      createdByUserId: 'user-1',
       actorType: 'user',
       actorId: 'user-1',
     })
@@ -716,5 +897,377 @@ describe('ownerTeamId のテナント境界', () => {
     })
 
     expect(mocks.teamBelongsToOrg).not.toHaveBeenCalled()
+  })
+})
+
+describe('updateManualLocation', () => {
+  const MANUAL_LOCATION = {
+    id: 'loc-1',
+    organizationId: 'org-1',
+    integrationId: null,
+    serviceId: 'lsvc-1',
+    typeId: 'ltype-1',
+    identifier: 'old-key',
+    note: null,
+  }
+
+  function mockUpdateReturning(row: Record<string, unknown>) {
+    const returningMock = vi.fn().mockResolvedValue([row])
+    mocks.updateSet.mockReturnValue({ where: vi.fn().mockReturnValue({ returning: returningMock }) })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.validateLocationServiceTypeBelongsToOrg.mockResolvedValue(undefined)
+    mockUpdateReturning({ ...MANUAL_LOCATION, identifier: 'new-key' })
+  })
+
+  it('識別子・タイプ・Note を更新し audit log を記録する', async () => {
+    // 1 回目: 対象 Location の取得、2 回目: 重複チェック
+    mocks.findFirstLocations
+      .mockResolvedValueOnce(MANUAL_LOCATION)
+      .mockResolvedValueOnce(undefined)
+
+    const result = await updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { identifier: 'new-key', typeId: 'ltype-2', note: 'メモ' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(result).toEqual({ ...MANUAL_LOCATION, identifier: 'new-key' })
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ identifier: 'new-key', typeId: 'ltype-2', note: 'メモ' }),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        action: AUDIT_ACTIONS.LOCATION_UPDATE,
+        resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+        resourceId: 'loc-1',
+        before: { identifier: 'old-key', typeId: 'ltype-1', note: null },
+        after: { identifier: 'new-key', typeId: 'ltype-2', note: 'メモ' },
+      }),
+    )
+  })
+
+  it('変更が無い場合は UPDATE も監査ログも行わない', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
+
+    const result = await updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { identifier: 'old-key', serviceId: 'lsvc-1', typeId: 'ltype-1', note: null },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    // updatedAt だけ進み、before/after が空の location.update 行が
+    // 履歴に積まれるのを防ぐ
+    expect(result).toEqual(MANUAL_LOCATION)
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('Location が存在しない場合 NOT_FOUND を投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(undefined)
+
+    await expect(updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { identifier: 'new-key' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('スキャナ由来の Location は SCANNER_MANAGED を投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce({ ...MANUAL_LOCATION, integrationId: 'int-1' })
+
+    await expect(updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { identifier: 'new-key' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'SCANNER_MANAGED' })
+
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('同じサービスに同一識別子が存在する場合 DUPLICATE を投げる', async () => {
+    mocks.findFirstLocations
+      .mockResolvedValueOnce(MANUAL_LOCATION)
+      .mockResolvedValueOnce({ id: 'loc-2' })
+
+    await expect(updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { identifier: 'new-key' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'DUPLICATE' })
+
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('識別子・サービスが変わらない場合は重複チェックを行わない', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
+
+    await updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { note: 'メモだけ更新' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.findFirstLocations).toHaveBeenCalledTimes(1)
+  })
+
+  it('serviceId/typeId が組織に属さない場合エラーを投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
+    mocks.validateLocationServiceTypeBelongsToOrg.mockRejectedValue(
+      new ServiceConfigError('Service not found or does not belong to this organization', 'TENANT_MISMATCH'),
+    )
+
+    await expect(updateManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { serviceId: 'lsvc-other-org', typeId: 'ltype-other-org' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toBeInstanceOf(ServiceConfigError)
+
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleteManualLocation', () => {
+  const MANUAL_LOCATION = {
+    id: 'loc-1',
+    organizationId: 'org-1',
+    integrationId: null,
+    serviceId: 'lsvc-1',
+    typeId: 'ltype-1',
+    identifier: 'test-key',
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.updateSet.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+    mocks.deleteWhere.mockResolvedValue(undefined)
+    mocks.deleteFn.mockReturnValue({ where: mocks.deleteWhere })
+    mocks.findManyNhiLinks.mockResolvedValue([])
+    mocks.transaction.mockImplementation(async (fn: Function) => {
+      const tx = { update: mocks.update, delete: mocks.deleteFn, query: { nhiLinks: { findMany: mocks.findManyNhiLinks } } }
+      return fn(tx)
+    })
+  })
+
+  it('soft-delete し、紐付けを解除して audit log を記録する', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
+
+    await deleteManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ deletedAt: expect.any(Date) }),
+    )
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        action: AUDIT_ACTIONS.LOCATION_DELETE,
+        resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+        resourceId: 'loc-1',
+        before: { identifier: 'test-key', serviceId: 'lsvc-1', typeId: 'ltype-1' },
+      }),
+      expect.anything(),
+    )
+  })
+
+  it('解除した紐付けごとに nhi_link.delete の audit log を記録する', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
+    mocks.findManyNhiLinks.mockResolvedValue([
+      { id: 'link-1', credentialId: 'cred-1', locationId: 'loc-1' },
+      { id: 'link-2', credentialId: 'cred-2', locationId: 'loc-1' },
+    ])
+
+    await deleteManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    // 記録がないと Credential 側の変更履歴から解除の事実が消える
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+        resourceType: RESOURCE_TYPES.NHI_LINK,
+        resourceId: 'link-1',
+        before: { credentialId: 'cred-1', locationId: 'loc-1' },
+      }),
+      expect.anything(),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+        resourceId: 'link-2',
+        before: { credentialId: 'cred-2', locationId: 'loc-1' },
+      }),
+      expect.anything(),
+    )
+  })
+
+  it('Location が存在しない場合 NOT_FOUND を投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce(undefined)
+
+    await expect(deleteManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+
+    expect(mocks.transaction).not.toHaveBeenCalled()
+  })
+
+  it('スキャナ由来の Location は SCANNER_MANAGED を投げる', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce({ ...MANUAL_LOCATION, integrationId: 'int-1' })
+
+    await expect(deleteManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'SCANNER_MANAGED' })
+
+    expect(mocks.transaction).not.toHaveBeenCalled()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// システム管理レコードのロック（spec-integration-credential-self-management.md §5.3）
+// ---------------------------------------------------------------------------
+describe('managed credential のロック', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.findFirstIntegrations.mockResolvedValue({
+      id: 'int-1',
+      displayName: 'Google Cloud (production)',
+    })
+    const returningMock = vi.fn().mockResolvedValue([{ id: 'cred-1' }])
+    const whereMock = vi.fn().mockReturnValue({ returning: returningMock })
+    mocks.updateSet.mockReturnValue({ where: whereMock })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+  })
+
+  it('接続中の管理 Credential は revoke できない（MANAGED_BY_INTEGRATION）', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      status: 'active',
+      managedIntegrationId: 'int-1',
+    })
+
+    await expect(
+      revokeCredential({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({
+      name: 'ManagedInventoryError',
+      code: 'MANAGED_BY_INTEGRATION',
+      integrationId: 'int-1',
+    })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('管理 Credential の serviceId / keyTypeId は変更できない（重複排除の同一性キーのため）', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      managedIntegrationId: 'int-1',
+    })
+
+    await expect(
+      updateCredential({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        updates: { keyTypeId: 'kt-2' },
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
+  })
+
+  it('管理 Credential でもメタデータ（purpose 等）の編集は許可される', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      purpose: 'old',
+      managedIntegrationId: 'int-1',
+    })
+
+    const result = await updateCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      updates: { purpose: 'new' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(result).toEqual({ id: 'cred-1' })
+    // 変更しない serviceId / keyTypeId を送ってきてもロックは発火しない
+    expect(mocks.findFirstIntegrations).not.toHaveBeenCalled()
+  })
+
+  it('管理 Location とのリンクは解除できない', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1' })
+    mocks.findFirstNhiLinks.mockResolvedValue({ id: 'link-1' })
+    mocks.findFirstLocations.mockResolvedValue({ managedIntegrationId: 'int-1' })
+
+    await expect(
+      unlinkLocationFromCredential({
+        credentialId: 'cred-1',
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
+    expect(mocks.deleteFn).not.toHaveBeenCalled()
+  })
+
+  it('管理 Location は手動 Location として削除できない', async () => {
+    mocks.findFirstLocations.mockResolvedValue({
+      id: 'loc-1',
+      integrationId: null,
+      managedIntegrationId: 'int-1',
+    })
+
+    await expect(
+      deleteManualLocation({
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
   })
 })

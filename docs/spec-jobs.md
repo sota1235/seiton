@@ -16,10 +16,15 @@
 
 組織に接続されているすべてのインテグレーションに対して NHI の所在（Location）をスキャンし、新規・変更・削除を検知する。
 
-### 2.2 実行スケジュール
+### 2.2 実行モデル（非同期実行・定期実行）
 
-- デフォルト: 毎日 1 回（Cloud Scheduler: `0 2 * * *` JST）
-- 手動実行: Web UI の「スキャン実行」ボタン → `POST /api/integrations/:id/scan` → Pub/Sub にメッセージをパブリッシュして Job をトリガー
+> 詳細: `docs/spec-scan-async-execution.md`（PostgreSQL キュー採用の経緯・設計規律）
+
+- scanner は **常駐 worker**（`jobs/scanner/src/worker.ts`）として動き、PostgreSQL 上のジョブキュー（pg-boss）の `scan` キューを購読して実行する。Cloud Run では **Service**（内部向け・`/healthz` でヘルスチェック）としてデプロイする
+- 定期実行: 毎日 2:00 JST（pg-boss の cron スケジュール。Cloud Scheduler は使わない）。worker が全テナント・全インテグレーションを列挙し、1 インテグレーション = 1 ジョブとして投入する
+- 手動実行: Web UI の「スキャン実行」ボタン → `POST /api/integrations/:id/scan` → ジョブをキューに投入して **202 Accepted** を返す（web プロセス内ではスキャンしない）
+- scan_logs はジョブ投入時に `queued` で作成され、worker が `running` → `success` / `failed` に遷移させる。進行中（queued / running）のインテグレーションへの再投入は 409 で拒否される
+- 単発の手動実行（障害調査用）: `INTEGRATION_ID` / `ORGANIZATION_ID` を環境変数に指定して `src/index.ts` を直接実行する（従来どおり）
 
 ### 2.3 スキャン対象と取得情報
 
@@ -45,15 +50,50 @@
 - 使用 SDK: `@google-cloud/secret-manager`, Google Admin SDK
 - 認証: サービスアカウント JSON（閲覧専用）
 
-#### AWS
+#### Cloudflare
 
 | 対象 | 取得情報 |
 | --- | --- |
-| IAM Access Keys | ユーザー名、アクセスキー ID、作成日、最終使用日、ステータス |
-| Secrets Manager | Secret 名、作成日、最終更新日、タグ情報 |
+| Workers Secrets | シークレット名、種別、スクリプト名（値は API から取得できない） |
+| Account API Tokens | トークン ID、名前、ステータス、発行日、有効期限、最終使用日、権限グループ名 |
+
+- 使用 API: Cloudflare REST API v4（`/accounts/{account_id}/workers/scripts`, `/accounts/{account_id}/workers/scripts/{script_name}/secrets`, `/accounts/{account_id}/tokens`）
+- 認証: API トークン（Bearer。必要権限: Account API Tokens Read / Workers Scripts Read）
+- Workers Secrets は `identity_locations`（`cloudflare_workers_secret`）、Account API Tokens は `identity_credentials`（keyType: `Account API Token`、作成のみ・削除はユーザー判断）として保存
+- スキャンに使用しているトークン自身は verify API（`/accounts/{account_id}/tokens/verify` → `/user/tokens/verify`）で ID を特定し、Credential の作成対象から除外する（セルフインベントリの管理 Credential と二重登録しないため）。verify で自身の ID を特定できなかった回は、どれが自分か判別できないままの登録が恒久的な二重登録になるため、トークン Credential の作成自体を見送り次回スキャンに委ねる（location の取り込み・soft-delete は通常どおり実行する）
+
+#### AWS
+
+| 対象 | 取得情報 | 登録先 |
+| --- | --- | --- |
+| IAM Access Keys | ユーザー名、アクセスキー ID、作成日、ステータス | `identity_credentials`（キーの実態の所在は特定できないため Location は作らない） |
+| Secrets Manager | Secret 名、ARN、作成日、最終更新日、タグ情報 | `identity_locations` |
 
 - 使用 SDK: AWS SDK v3（`@aws-sdk/client-iam`, `@aws-sdk/client-secrets-manager`）
-- 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）
+- 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）。キーを預からないため接続設定
+  （`integrations.config` の `roleArn` / `region`、いずれも非秘密）だけで完結する
+
+**AssumeRole の元になる認証情報（source credentials）の解決**（`jobs/scanner/src/aws-credentials.ts`）
+
+既定では何も指定せず、AWS SDK のデフォルト認証チェーン（環境変数 → `~/.aws` →
+`AWS_WEB_IDENTITY_TOKEN_FILE` → ECS → EC2 IMDS）に委ねる。EKS / ECS / EC2 / 任意の
+Kubernetes / VPS はこれで賄えるため、実装側に分岐を持たない。
+
+Google Cloud だけはメタデータサーバから ID トークンを取る経路が標準契約に乗らないため、
+`SCANNER_AWS_CREDENTIAL_SOURCE=gcp-oidc` のときのみ専用の provider を差し込む
+（`SCANNER_AWS_RUNTIME_ROLE_ARN` / `SCANNER_AWS_OIDC_AUDIENCE` を併用）。
+ID トークンは 1 時間で失効するため、provider ごと包んで呼び出しのたびに取り直す。
+
+> **設定先**: スキャンはすべて scanner worker が実行するため、上記の環境変数は
+> **scanner worker のみ**に設定する（web には不要。手動スキャンもキュー経由で
+> worker が実行する）。
+
+**エラー時の扱い**
+
+fetch 層は例外を握りつぶして `{ items, failed }` を返す。一覧取得そのものが失敗した
+場合（`failed: true`）は「対象が 0 件」と区別できないため、DB を一切変更せずに中止する。
+そのまま続けると soft-delete が全 Location を削除済みにしたうえでスキャンが成功扱いになり、
+権限不足がインベントリの消失として表面化してしまうため。
 
 ### 2.4 処理フロー
 
@@ -73,6 +113,90 @@
 - インテグレーションごとに独立して実行。1 つのインテグレーションが失敗しても他は継続。
 - 連続 3 回失敗でインテグレーションのステータスを `error` に更新し、Inbox アイテムを作成。
 - レート制限: GitHub API は 5,000 req/hour の制限を考慮し、リクエスト間に適切なインターバルを設ける。
+
+### 2.6 Google Cloud スキャンの診断
+
+スキャン結果が 0 件になる場合の切り分け用に、スキャナー本体と同じ API 呼び出しを行い
+失敗したものをステータスコード付きで表示するスクリプトを用意している。
+
+```bash
+# 組織スキャンの診断
+pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --org 123456789012
+
+# 単一プロジェクトスキャンの診断
+pnpm --filter @seiton/scanner run diagnose:gcp -- --key ./sa-key.json --project my-project-id
+```
+
+`--key` の相対パスは**コマンドを実行したディレクトリ**を起点に解決する（pnpm の `INIT_CWD`）。
+サービスアカウントキーはリポジトリに含めないこと（`*-key.json` / `service-account*.json` は
+`.gitignore` 済み）。
+
+出力される項目:
+
+| 項目 | 意味 |
+| --- | --- |
+| `private_key の検証` | キー JSON の `private_key` が PEM としてパースできるか |
+| `Google 側の公開鍵との照合` | 手元の鍵が Google 側に存在するか（認証不要の公開エンドポイントで確認） |
+| `ローカル時刻` | Google のサーバー時刻とのずれ（大きいと JWT が拒否される） |
+| `アクセストークンの取得` | 鍵が Google に受け付けられるか。ここが失敗するなら権限・API ではなく鍵の問題 |
+| `サービスアカウント自身の参照` | サービスアカウントが存在し、無効化されていないか |
+| `organizations.get` | 組織 ID が正しく、参照権限（`roles/browser` 等）があるか |
+| `projects.list（組織直下のみ）` | 組織直下のプロジェクトのみの列挙（フォルダ構成の切り分け用） |
+| `フォルダ再帰列挙` | **スキャナー本体と同じ列挙。** ここが 0 件ならスキャンは何も検出せず完了する |
+| `projects.search` | サービスアカウントから見える全プロジェクト |
+| プロジェクト単位 | Secret Manager / SA / SA キー / API キーの取得可否と件数 |
+
+Cloud Resource Manager v3 の `projects.list` は**指定した親の直下のプロジェクトしか返さない**ため、
+`fetchOrganizationProjects` は `folders.list` でフォルダを再帰的にたどって全プロジェクトを収集する
+（深さ上限は GCP のフォルダ最大階層に合わせて 10）。フォルダの列挙には組織レベルの
+`roles/browser` が必要（プロジェクト個別付与では継承されない）。
+
+**プロジェクト列挙の失敗はスキャン全体の失敗として扱う**（他の fetch と異なりエラーを
+握りつぶさない）。列挙失敗を「0 件」として続行すると、後段の soft-delete が既存の
+`identity_locations` を全件削除してしまうため。列挙が成功して本当に 0 件の場合のみ
+soft-delete まで進む。
+
+**0 件になりやすい原因**:
+
+1. サービスアカウントに組織レベルの `roles/browser` がない（`projects.list` / `folders.list` が PERMISSION_DENIED → スキャン失敗として記録）
+2. サービスアカウントの所属プロジェクトで Cloud Resource Manager API が無効（同上）
+3. スキャン対象プロジェクトで IAM / Secret Manager / API Keys API が無効
+
+鍵が Google 側に存在するかは、認証なしで公開されている証明書一覧と突き合わせて判定できる。
+自己署名 JWT の検証に使われるエンドポイントで、サービスアカウントの全てのキーの公開鍵が
+key id をキーにした JSON で返る。
+
+```bash
+curl -s "https://www.googleapis.com/robot/v1/metadata/x509/<service account email>" | jq 'keys'
+```
+
+鍵は読めるがトークンが取得できない場合（`invalid_grant: Invalid JWT Signature.` や
+API 側の `UNAUTHENTICATED`）は、キーが Google 側から削除されている・サービスアカウントが
+無効化されている・キー JSON が破損して別の鍵になっている、のいずれか。診断スクリプトの
+「認証の診断」セクションで API 呼び出しの前に切り分けられる。
+
+保存された `private_key` が壊れている場合（literal な `\n` のまま貼られた等）は、全ての API 呼び出しが
+`error:1E08010C:DECODER routines::unsupported` で失敗する。これは
+`createGCPClients`（`jobs/scanner/src/gcp.ts`）と接続時のバリデーション
+（`normalizeServiceAccountKeyJson`）で弾き、スキャンを失敗させるようにしてある。
+
+1〜2 はスキャン失敗として `scan_logs` に記録される。3 のうち Secret Manager の取得失敗は
+プロジェクト単位で許容してスキャンを継続するが、**失敗したプロジェクトの既存
+`identity_locations` は soft-delete の対象から除外する**（「見えなかった」を「削除された」と
+誤認しないため）。ただし**対象の全プロジェクトで失敗した場合**は個別の API 無効ではなく
+認証・権限そのものの問題（キー失効等）の可能性が高いため、スキャン全体を失敗させる。
+IAM / API Keys の取得失敗は Credential 作成（追加のみ）のスキップにとどまるため従来どおり継続する。
+
+プロジェクト単位の取得失敗やスキップは `scan_log_entries` に警告として記録され、`scan_logs` の
+ステータスは `partial` になる。原因は Web UI のスキャン履歴（`/integrations/:id/scan-logs`、admin のみ。
+`docs/spec-scan-logs.md`）で確認できる。網羅的な生ログが必要な場合は従来どおり Cloud Run のログ
+（スキャンは scanner worker が実行するため `seiton-scanner-staging` 側）の `[scanner]` 行を参照する。
+
+```bash
+gcloud logging read \
+  'resource.labels.service_name="seiton-scanner-staging" AND textPayload:"[scanner]"' \
+  --project <staging project> --limit 50 --freshness 1h
+```
 
 ---
 

@@ -69,3 +69,44 @@ export const Empty: Story = {
     isRemoving: false,
   },
 }
+
+/**
+ * システムノート（seiton インテグレーション認証情報）。
+ * 接続中の管理 Credential は「×」がグレーアウトし、
+ * ホバーで「手動で連携を解除できません」と表示される
+ */
+export const SystemNote: Story = {
+  args: {
+    isSystemNote: true,
+    credentials: [
+      {
+        id: 'cred-managed',
+        serviceName: 'Google Cloud',
+        keyTypeName: 'Service Account Key',
+        identifierHint: 'abcdef0123456789abcdef0123456789abcdef01',
+        sensitivityLevel: 'high',
+        rotationPeriodDays: 90,
+        lastRotatedAt: '2026-08-16T00:00:00Z',
+        status: 'active',
+        locationCount: 1,
+        managedIntegration: { id: 'int-1', displayName: 'Google Cloud (production)' },
+      },
+      {
+        // 切断後に通常化した Credential。こちらは外せる
+        id: 'cred-released',
+        serviceName: 'Google Cloud',
+        keyTypeName: 'Service Account Key',
+        identifierHint: '0123456789abcdef0123456789abcdef01234567',
+        sensitivityLevel: 'high',
+        rotationPeriodDays: 90,
+        lastRotatedAt: '2026-05-01T00:00:00Z',
+        status: 'active',
+        locationCount: 0,
+        managedIntegration: null,
+      },
+    ],
+    onAdd: () => {},
+    onRemove: () => {},
+    isRemoving: false,
+  },
+}

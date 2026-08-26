@@ -55,7 +55,7 @@ export function withAuth(handler: AuthedHandler) {
     return handler(req, ctx, {
       organizationId: session.user.organizationId,
       userId: session.user.id,
-      role: dbUser.role as UserRole,
+      role: dbUser.role,
     })
   }
 }

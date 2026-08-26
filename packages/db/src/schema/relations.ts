@@ -17,6 +17,8 @@ import { locationTypes } from './location-types'
 import { notes } from './notes'
 import { noteCredentials } from './note-credentials'
 import { noteAdmins } from './note-admins'
+import { scanLogs } from './scan-logs'
+import { scanLogEntries } from './scan-log-entries'
 import { credentialSyncRecords } from './credential-sync-records'
 
 export const identityLocationsRelations = relations(identityLocations, ({ many, one }) => ({
@@ -33,6 +35,12 @@ export const identityLocationsRelations = relations(identityLocations, ({ many, 
   type: one(locationTypes, {
     fields: [identityLocations.typeId],
     references: [locationTypes.id],
+  }),
+  // セルフインベントリの管理元インテグレーション（integration とは別の関係）
+  managedIntegration: one(integrations, {
+    fields: [identityLocations.managedIntegrationId],
+    references: [integrations.id],
+    relationName: 'managedLocation',
   }),
 }))
 
@@ -53,6 +61,12 @@ export const identityCredentialsRelations = relations(identityCredentials, ({ ma
     fields: [identityCredentials.keyTypeId],
     references: [credentialKeyTypes.id],
   }),
+  // セルフインベントリの管理元インテグレーション
+  managedIntegration: one(integrations, {
+    fields: [identityCredentials.managedIntegrationId],
+    references: [integrations.id],
+    relationName: 'managedCredential',
+  }),
 }))
 
 export const nhiLinksRelations = relations(nhiLinks, ({ one }) => ({
@@ -68,6 +82,28 @@ export const nhiLinksRelations = relations(nhiLinks, ({ one }) => ({
 
 export const integrationsRelations = relations(integrations, ({ many }) => ({
   identityLocations: many(identityLocations),
+  managedCredentials: many(identityCredentials, { relationName: 'managedCredential' }),
+  managedLocations: many(identityLocations, { relationName: 'managedLocation' }),
+  scanLogs: many(scanLogs),
+}))
+
+export const scanLogsRelations = relations(scanLogs, ({ many, one }) => ({
+  entries: many(scanLogEntries),
+  integration: one(integrations, {
+    fields: [scanLogs.integrationId],
+    references: [integrations.id],
+  }),
+  triggeredByUser: one(users, {
+    fields: [scanLogs.triggeredBy],
+    references: [users.id],
+  }),
+}))
+
+export const scanLogEntriesRelations = relations(scanLogEntries, ({ one }) => ({
+  scanLog: one(scanLogs, {
+    fields: [scanLogEntries.scanLogId],
+    references: [scanLogs.id],
+  }),
 }))
 
 export const teamsRelations = relations(teams, ({ many }) => ({

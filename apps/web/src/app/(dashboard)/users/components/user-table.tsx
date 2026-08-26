@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { MoreHorizontal, Loader2, X } from 'lucide-react'
+import { MoreHorizontal, Loader2 } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
+import { Dialog } from '@/components/dialog'
 
 export type UserTeam = {
   id: string
@@ -71,22 +72,10 @@ function ChangeRoleDialog({
   onClose: () => void
   onRoleChange?: () => void
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const router = useRouter()
   const [selectedRole, setSelectedRole] = useState('')
   const [updating, setUpdating] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else {
-      if (dialog.open) dialog.close()
-    }
-  }, [open])
 
   useEffect(() => {
     if (user) {
@@ -94,19 +83,6 @@ function ChangeRoleDialog({
       setErrorMessage('')
     }
   }, [user])
-
-  const handleCancel = useCallback((e: Event) => {
-    e.preventDefault()
-    onClose()
-  }, [onClose])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-
-    dialog.addEventListener('cancel', handleCancel)
-    return () => dialog.removeEventListener('cancel', handleCancel)
-  }, [handleCancel])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -136,16 +112,7 @@ function ChangeRoleDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="bg-white rounded-lg shadow-xl w-full max-w-sm">
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <h3 className="text-sm font-semibold text-gray-900">ロールを変更</h3>
-        <button
-          onClick={onClose}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onClose={onClose} title="ロールを変更" className="max-w-sm">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         {errorMessage && (
@@ -194,7 +161,7 @@ function ChangeRoleDialog({
           </button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   )
 }
 
@@ -256,8 +223,8 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
 
   return (
     <div className="relative">
-      <div className="border rounded-lg overflow-hidden">
-        <table className="w-full text-sm">
+      <div className="border rounded-lg overflow-x-auto">
+        <table className="min-w-[800px] w-full text-sm">
           <thead className="bg-gray-50 border-b">
             <tr>
               <th className="text-left px-4 py-3 font-medium text-gray-600">名前</th>
