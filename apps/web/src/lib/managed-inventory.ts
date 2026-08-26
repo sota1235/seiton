@@ -9,10 +9,7 @@ import {
 import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
 import { cloudflareApiTokenFingerprint } from '@seiton/shared/cloudflare-api-token'
 import { onepasswordServiceAccountTokenFingerprint } from '@seiton/shared/onepassword-service-account-token'
-import type { z } from 'zod'
-import type { credentialSchema } from './integration-schemas'
-
-type IntegrationCredentialInput = z.infer<typeof credentialSchema>
+import type { CredentialPayload } from '@seiton/credentials-db'
 
 /**
  * インテグレーション認証情報から、管理 Credential に格納する公開識別子と
@@ -21,7 +18,7 @@ type IntegrationCredentialInput = z.infer<typeof credentialSchema>
  * 返すのは公開識別子（キー ID / フィンガープリント）のみで、秘密値は含まれない。
  */
 export function extractManagedCredentialInfo(
-  credential: IntegrationCredentialInput,
+  credential: CredentialPayload,
   options?: {
     /** 1Password のみ: config に保存された正規化済みアカウント URL（config_url の導出に使う） */
     onepasswordAccountUrl?: string | null
@@ -33,12 +30,19 @@ export function extractManagedCredentialInfo(
   switch (credential.type) {
     case 'gcp': {
       const projectId = credential.projectId
+      const configUrl = projectId
+        ? `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(projectId)}`
+        : null
+      // キーレス方式（impersonation）は預かるキーがないため、キー ID に相当する
+      // 公開識別子を持たない。「キーを持たない SA」をインベントリ上どう表現するかは
+      // Phase K3 の検討事項（docs/spec-gcp-keyless.md §7）
+      if (credential.authMethod === 'impersonation') {
+        return { identifierHint: null, configUrl }
+      }
       return {
         // SA キーの private_key_id 全文。スキャナが格納するキー ID と同じ規約（§5.7）
         identifierHint: extractServiceAccountKeyId(credential.serviceAccountKeyJson),
-        configUrl: projectId
-          ? `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(projectId)}`
-          : null,
+        configUrl,
       }
     }
     case 'github':
@@ -76,7 +80,7 @@ export async function syncManagedInventoryForIntegration(params: {
   integrationId: string
   integrationType: string
   integrationDisplayName: string
-  credential: IntegrationCredentialInput
+  credential: CredentialPayload
   /** integrations.config（非秘密）。1Password の config_url 導出に使う */
   integrationConfig?: Record<string, unknown> | null
   userId: string

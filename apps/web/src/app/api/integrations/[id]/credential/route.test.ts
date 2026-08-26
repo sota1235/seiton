@@ -3,6 +3,7 @@ import { type NextRequest } from 'next/server'
 import { createPrivateKey, generateKeyPairSync } from 'node:crypto'
 
 const mocks = vi.hoisted(() => ({
+  findTenantServiceAccount: vi.fn().mockResolvedValue(null),
   auth: vi.fn(),
   userFindFirst: vi.fn(),
   integrationFindFirst: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock('@seiton/db', () => ({
   recordIntegrationCredentialDeletion: mocks.recordIntegrationCredentialDeletion,
   syncManagedInventory: mocks.syncManagedInventory,
   releaseManagedInventory: mocks.releaseManagedInventory,
+  findTenantServiceAccount: mocks.findTenantServiceAccount,
 }))
 vi.mock('drizzle-orm', () => ({
   and: (...args: unknown[]) => args,
@@ -70,8 +72,9 @@ function gcpBody(privateKeyValue: string = pkcs8Pem) {
       private_key: privateKeyValue,
       client_email: 'seiton-scan@admin-seiton.iam.gserviceaccount.com',
     }),
+    authMethod: 'service_account_key',
+    scope: 'organization',
     organizationId: '761723565559',
-    projectId: null,
   }
 }
 // 秘密鍵が漏れていないことを確認するための、鍵本文の一部
