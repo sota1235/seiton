@@ -189,6 +189,18 @@ test.describe('インテグレーション', () => {
     await dialog.getByLabel('Project ID').fill('e2e-keyless-project')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
+    // 作成後はすぐ閉じず、残りのセットアップ手順（ロール付与 → スキャン）を表示する
+    const guide = dialog.getByTestId('gcp-keyless-setup-guide')
+    await expect(guide.getByText('接続を作成しました', { exact: false })).toBeVisible()
+    await expect(guide.getByTestId('gcp-tenant-service-account')).toHaveText(tenantEmail)
+    // 付与先はスキャン範囲で入力した Project ID を示す
+    await expect(guide.getByText('プロジェクト「e2e-keyless-project」の IAM', { exact: false })).toBeVisible()
+    await expect(guide.getByText('roles/iam.serviceAccountViewer')).toBeVisible()
+    await expect(guide.getByText('「スキャン」を実行する', { exact: false })).toBeVisible()
+
+    // ヘッダーの × ボタン（aria-label: 閉じる）と重複するため、ガイド内のボタンに絞る
+    await guide.getByRole('button', { name: '閉じる' }).click()
+
     const card = page.getByTestId('integration-card').filter({ hasText: displayName })
     await expect(card.getByText('認証情報設定済み')).toBeVisible()
 

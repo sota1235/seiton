@@ -4,7 +4,11 @@ import { useState } from 'react'
 import { DocsLink } from '@/components/docs-link'
 
 type CredentialFormProps = {
-  onSubmit: (data: Record<string, unknown>) => void
+  /**
+   * 作成・保存を実行する。成否を返す実装（作成ダイアログ）では、フォーム側が
+   * 成功時の画面遷移（完了画面の表示・ダイアログを閉じる）を制御できる
+   */
+  onSubmit: (data: Record<string, unknown>) => void | boolean | Promise<void | boolean>
   isSaving: boolean
   error: string | null
   submitLabel?: string
@@ -40,7 +44,14 @@ export function GCPCredentialForm({
   isSaving,
   error,
   submitLabel = '保存する',
-}: CredentialFormProps) {
+  onFinished,
+}: CredentialFormProps & {
+  /**
+   * 保存が完了してフォームを閉じてよくなったときに呼ぶ（作成ダイアログでは onClose）。
+   * キーレス方式では閉じる前にセットアップ手順（ロール付与 → スキャン）を表示する
+   */
+  onFinished?: () => void
+}) {
   const [authMethod, setAuthMethod] = useState<GCPAuthMethod | null>(null)
   const [tenantEmail, setTenantEmail] = useState<string | null>(null)
   const [isProvisioning, setIsProvisioning] = useState(false)
@@ -50,6 +61,7 @@ export function GCPCredentialForm({
   const [scope, setScope] = useState<GCPScanScope>('project')
   const [gcpOrgId, setGcpOrgId] = useState('')
   const [projectId, setProjectId] = useState('')
+  const [showSetupGuide, setShowSetupGuide] = useState(false)
 
   // キーレスを選んだ時点でテナント SA を発行する（発行 API は組織ごとに冪等）
   async function selectKeyless() {
@@ -86,7 +98,7 @@ export function GCPCredentialForm({
     }
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!authMethod) return
 
@@ -97,17 +109,39 @@ export function GCPCredentialForm({
 
     // キーレス方式ではテナント SA のメールアドレスを送らない。
     // サーバがセッションの組織から解決する（confused deputy 対策）
-    onSubmit(
+    const result = await onSubmit(
       authMethod === 'impersonation'
         ? { type: 'gcp', authMethod, ...scanScope }
         : { type: 'gcp', authMethod, serviceAccountKeyJson: saKeyJson, ...scanScope },
     )
+
+    // 成否を返さない実装（認証情報の上書きダイアログ）では従来どおり呼び出し元に任せる
+    if (result !== true) return
+
+    // キーレス方式は保存しただけでは動かない（ロール付与が残っている）ため、
+    // 閉じずにセットアップ手順を表示する。キー方式はここで完了なので閉じる
+    if (authMethod === 'impersonation') {
+      setShowSetupGuide(true)
+    } else {
+      onFinished?.()
+    }
   }
 
   const canSubmit =
     authMethod !== null &&
     (authMethod === 'service_account_key' || tenantEmail !== null) &&
     (scope === 'project' ? projectId.trim() !== '' : gcpOrgId.trim() !== '')
+
+  if (showSetupGuide && tenantEmail) {
+    return (
+      <GCPKeylessSetupGuide
+        tenantEmail={tenantEmail}
+        scope={scope}
+        scopeId={scope === 'project' ? projectId.trim() : gcpOrgId.trim()}
+        onClose={() => onFinished?.()}
+      />
+    )
+  }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -275,6 +309,102 @@ export function GCPCredentialForm({
         </button>
       </div>
     </form>
+  )
+}
+
+export type GCPKeylessSetupGuideProps = {
+  tenantEmail: string
+  scope: GCPScanScope
+  /** スキャン範囲に入力した Project ID または Organization ID（付与先の案内に使う） */
+  scopeId: string
+  onClose: () => void
+}
+
+/**
+ * キーレス接続の作成直後に表示するセットアップ手順。
+ *
+ * 接続を作成しただけではスキャンできない（テナント SA へのロール付与が残っている）ため、
+ * ダイアログを閉じる前に残りの手順を明示する。フォームで表示していたロール一覧と同じ
+ * 内容をここでも示し、ユーザーが IAM 画面へ移動した後に迷わないようにする
+ */
+export function GCPKeylessSetupGuide({ tenantEmail, scope, scopeId, onClose }: GCPKeylessSetupGuideProps) {
+  const [copied, setCopied] = useState(false)
+
+  async function copyEmail() {
+    try {
+      await navigator.clipboard.writeText(tenantEmail)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // クリップボードが使えない環境では、表示されている値を手で選択してもらう
+    }
+  }
+
+  const roles = [...GCP_REQUIRED_ROLES, ...(scope === 'organization' ? [GCP_ORGANIZATION_SCOPE_ROLE] : [])]
+  const grantTarget =
+    scope === 'project'
+      ? `プロジェクト「${scopeId}」の IAM`
+      : `組織（${scopeId}）レベルの IAM`
+
+  return (
+    <div className="space-y-4" data-testid="gcp-keyless-setup-guide">
+      <div className="flex items-center gap-2 text-sm text-green-700">
+        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+        接続を作成しました。スキャンを実行する前に、残りのセットアップを完了してください
+      </div>
+
+      <div className="p-3 border rounded-md bg-gray-50 space-y-3">
+        <div>
+          <p className="text-xs font-medium text-gray-600 mb-1">
+            1. {grantTarget} で、このサービスアカウントにロールを付与する
+          </p>
+          <div className="flex items-center gap-2">
+            <code
+              data-testid="gcp-tenant-service-account"
+              className="flex-1 text-xs font-mono bg-white border rounded px-2 py-1.5 text-gray-700 break-all"
+            >
+              {tenantEmail}
+            </code>
+            <button
+              type="button"
+              onClick={() => void copyEmail()}
+              className="px-2.5 py-1.5 text-xs rounded-md border text-gray-600 hover:bg-white transition-colors shrink-0"
+            >
+              {copied ? 'コピーしました' : 'コピー'}
+            </button>
+          </div>
+          <ul className="space-y-0.5 mt-2">
+            {roles.map((r) => (
+              <li key={r.role} className="text-xs text-gray-500">
+                <code className="font-mono text-gray-700">{r.role}</code> — {r.purpose}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <p className="text-xs font-medium text-gray-600">
+            2. インテグレーションカードの「スキャン」を実行する
+          </p>
+          <p className="text-xs text-gray-400 mt-0.5">
+            IAM の変更は反映に数十秒かかることがあります。権限エラーになった場合は少し待ってから再実行してください
+          </p>
+        </div>
+      </div>
+
+      <DocsLink slug="integrations/google-cloud" label="詳しい手順をドキュメントで見る" />
+
+      <div className="flex items-center gap-2 justify-end pt-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 transition-colors"
+        >
+          閉じる
+        </button>
+      </div>
+    </div>
   )
 }
 

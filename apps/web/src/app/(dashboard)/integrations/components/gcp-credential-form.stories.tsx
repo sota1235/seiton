@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { GCPCredentialForm } from './credential-forms'
+import { GCPCredentialForm, GCPKeylessSetupGuide } from './credential-forms'
 
 const TENANT_EMAIL = 'tenant-p0jyio79i0qly0mx28lepbw@seiton-agents-staging.iam.gserviceaccount.com'
 
@@ -74,4 +74,32 @@ export const Saving: Story = {
 /** サーバ側の検証エラーを表示している状態 */
 export const WithError: Story = {
   args: { error: 'テナント用サービスアカウントが発行されていません。接続ダイアログを開き直してください。' },
+}
+
+/**
+ * 作成直後のセットアップ手順（フォームが成功後に切り替えて表示する画面）。
+ * 単体でも Storybook で確認できるよう別コンポーネントとして export している
+ */
+export const SetupGuideProject: StoryObj<typeof GCPKeylessSetupGuide> = {
+  name: 'SetupGuide（プロジェクト範囲）',
+  render: () => (
+    <GCPKeylessSetupGuide
+      tenantEmail={TENANT_EMAIL}
+      scope="project"
+      scopeId="my-project-id"
+      onClose={() => {}}
+    />
+  ),
+}
+
+export const SetupGuideOrganization: StoryObj<typeof GCPKeylessSetupGuide> = {
+  name: 'SetupGuide（組織範囲・roles/browser を含む）',
+  render: () => (
+    <GCPKeylessSetupGuide
+      tenantEmail={TENANT_EMAIL}
+      scope="organization"
+      scopeId="123456789012"
+      onClose={() => {}}
+    />
+  ),
 }
