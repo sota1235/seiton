@@ -200,3 +200,14 @@ export type {
   CreateQueuedScanLogParams,
   ScanTarget,
 } from './services/scan-log-service'
+export {
+  findTenantServiceAccount,
+  recordTenantServiceAccount,
+  markTenantServiceAccountDisabled,
+  hasOtherGCPIntegrations,
+  isTenantServiceAccountOwnedBy,
+} from './services/gcp-tenant-service-account-service'
+export type {
+  GCPTenantServiceAccount,
+  RecordTenantServiceAccountParams,
+} from './services/gcp-tenant-service-account-service'

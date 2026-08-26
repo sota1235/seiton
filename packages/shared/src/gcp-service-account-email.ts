@@ -31,3 +31,37 @@ export function normalizeGCPServiceAccountEmail(input: unknown): string | null {
   if (!SERVICE_ACCOUNT_EMAIL_REGEX.test(email)) return null
   return email
 }
+
+/**
+ * テナント SA の account_id 部分（`@` の前）の長さ制約。
+ * Google Cloud の仕様: 6〜30 文字、先頭は英字、小文字英数字とハイフンのみ。
+ */
+export const GCP_SERVICE_ACCOUNT_ACCOUNT_ID_MIN_LENGTH = 6
+export const GCP_SERVICE_ACCOUNT_ACCOUNT_ID_MAX_LENGTH = 30
+
+const TENANT_ACCOUNT_ID_PREFIX = 'tenant-'
+
+/**
+ * seiton の組織 ID からテナント SA の account_id を導出する。
+ *
+ * 同じ組織 ID からは常に同じ account_id が出る（純粋関数）。プロビジョニングを
+ * 冪等にするため、また作成済み SA を台帳なしでも再導出できるようにするため。
+ *
+ * 組織 ID は CUID2（小文字英数字）なので、そのまま account_id の文字種制約を満たす。
+ * 30 文字の上限に収めるため接頭辞の後ろを切り詰める。先頭 1 文字が数字だと
+ * Google 側の「先頭は英字」制約に触れるが、接頭辞があるため常に `t` で始まる。
+ */
+export function buildTenantServiceAccountId(organizationId: string): string | null {
+  const normalized = organizationId.trim().toLowerCase()
+  if (!/^[a-z0-9]+$/.test(normalized)) return null
+
+  const budget = GCP_SERVICE_ACCOUNT_ACCOUNT_ID_MAX_LENGTH - TENANT_ACCOUNT_ID_PREFIX.length
+  const accountId = `${TENANT_ACCOUNT_ID_PREFIX}${normalized.slice(0, budget)}`
+  if (accountId.length < GCP_SERVICE_ACCOUNT_ACCOUNT_ID_MIN_LENGTH) return null
+  return accountId
+}
+
+/** account_id と収容プロジェクト ID から SA のメールアドレスを組み立てる */
+export function buildServiceAccountEmail(accountId: string, projectId: string): string {
+  return `${accountId}@${projectId}.iam.gserviceaccount.com`
+}
