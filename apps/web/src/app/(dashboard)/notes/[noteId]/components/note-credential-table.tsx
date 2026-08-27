@@ -5,6 +5,7 @@ import { AlertTriangle, Plus, X } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 import { SensitivityBadge } from '../../components/note-card'
 import { ManagedBadge } from '@/components/managed-badge'
+import { ServiceIcon } from '@/components/icons'
 
 export type NoteCredentialRow = {
   id: string
@@ -80,6 +81,9 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving, 
                       href={`/inventory/credentials/${cred.id}`}
                       className="text-gray-900 hover:text-blue-600 transition-colors"
                     >
+                      {cred.serviceName && (
+                        <ServiceIcon serviceName={cred.serviceName} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
+                      )}
                       {[cred.serviceName, cred.keyTypeName].filter(Boolean).join(' / ') || cred.id}
                     </Link>
                     {cred.identifierHint && (

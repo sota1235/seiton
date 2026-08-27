@@ -1,6 +1,7 @@
 'use client'
 
 import { isValidConfigUrl } from '@/lib/utils'
+import { ServiceIcon } from '@/components/icons'
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('ja-JP', {
@@ -50,7 +51,10 @@ export function LocationInfoSection({ location }: LocationInfoSectionProps) {
         <div>
           <dt className="text-gray-500">サービス</dt>
           <dd className="text-gray-900 mt-0.5">
-            {location.service.name}
+            <span className="inline-flex items-center gap-1.5">
+              <ServiceIcon serviceName={location.service.name} />
+              {location.service.name}
+            </span>
             {location.integrationName && (
               <span className="text-gray-400 ml-1">({location.integrationName})</span>
             )}

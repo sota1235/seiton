@@ -1,3 +1,2 @@
-export { GitHubIcon } from './github-icon'
-export { GoogleCloudIcon } from './google-cloud-icon'
+export { IntegrationIcon } from './integration-icon'
 export { ServiceIcon } from './service-icon'
