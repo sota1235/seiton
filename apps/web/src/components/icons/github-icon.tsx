@@ -1,10 +1,12 @@
 import type { SVGProps } from 'react'
 
+// currentColor だと薄グレーの本文やリンク hover の青に染まり、ブランド色固定の
+// 他アイコンと不揃いになるため、GitHub のブランドカラー（黒）で固定する
 export function GitHubIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
       viewBox="0 0 24 24"
-      fill="currentColor"
+      fill="#181717"
       aria-hidden="true"
       {...props}
     >

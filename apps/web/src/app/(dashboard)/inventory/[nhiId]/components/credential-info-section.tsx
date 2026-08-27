@@ -1,6 +1,7 @@
 'use client'
 
 import { formatDate, isValidConfigUrl } from '@/lib/utils'
+import { ServiceIcon } from '@/components/icons'
 
 const SENSITIVITY_LABELS: Record<string, string> = {
   critical: 'Critical',
@@ -73,7 +74,10 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
         <div>
           <dt className="text-gray-500">サービス名</dt>
           <dd className="text-gray-900 mt-0.5">
-            {credential.service.name}
+            <span className="inline-flex items-center gap-1.5">
+              <ServiceIcon serviceName={credential.service.name} />
+              {credential.service.name}
+            </span>
           </dd>
         </div>
         <div>

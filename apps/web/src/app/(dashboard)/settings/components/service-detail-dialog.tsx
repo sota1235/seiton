@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Loader2, Trash2, Plus } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
+import { ServiceIcon } from '@/components/icons'
 import type { ServiceSettingsService } from './service-settings-view'
 
 const API_BASE = '/api/settings/services'
@@ -218,7 +219,17 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
   }
 
   return (
-    <Dialog open={open} onClose={handleClose} title={service.name} className="max-w-lg">
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      title={
+        <span className="inline-flex items-center gap-2">
+          <ServiceIcon serviceName={service.name} />
+          {service.name}
+        </span>
+      }
+      className="max-w-lg"
+    >
 
       <div className="p-5 space-y-6">
         {error && (
