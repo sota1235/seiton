@@ -20,6 +20,7 @@ export const AUDIT_ACTIONS = {
   CREDENTIAL_REVOKE: 'credential.revoke', // 旧アクション。既存の監査ログ表示のために残す（新規記録には使わない）
   CREDENTIAL_ARCHIVE: 'credential.archive',
   CREDENTIAL_RESTORE: 'credential.restore',
+  CREDENTIAL_PLANNED_ACTION_UPDATE: 'credential.planned_action_update',
   ENRICHMENT_CREATE: 'enrichment.create',
   NHI_LINK_CREATE: 'nhi_link.create',
   NHI_LINK_DELETE: 'nhi_link.delete',

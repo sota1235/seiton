@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Link as LinkIcon, RotateCcw, NotebookText } from 'lucide-react'
+import { Link as LinkIcon, RotateCcw, NotebookText, ArchiveX, AlertTriangle, HelpCircle, Unplug, Skull } from 'lucide-react'
 
 type UnlinkedTask = {
   taskType: 'unlinked'
@@ -32,7 +32,61 @@ type NoteUnattachedTask = {
   createdAt: string
 }
 
-export type TaskItem = UnlinkedTask | RotationDueTask | NoteUnattachedTask
+type RevokePendingTask = {
+  taskType: 'revoke_pending'
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  createdAt: string
+}
+
+type IssuerDeadTask = {
+  taskType: 'issuer_dead'
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  issuerStatus: string | null
+  activeLocationCount: number
+}
+
+type IssuerMissingTask = {
+  taskType: 'issuer_missing'
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  issuerMissingSince: string | null
+}
+
+type LinksAllDeadTask = {
+  taskType: 'links_all_dead'
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  createdAt: string
+}
+
+type DeadKeyDeployedTask = {
+  taskType: 'dead_key_deployed'
+  locationId: string
+  identifier: string
+  serviceName: string
+  typeName: string
+  path: string
+}
+
+export type TaskItem =
+  | UnlinkedTask
+  | RotationDueTask
+  | NoteUnattachedTask
+  | RevokePendingTask
+  | IssuerDeadTask
+  | IssuerMissingTask
+  | LinksAllDeadTask
+  | DeadKeyDeployedTask
 
 function formatRelativeTime(dateStr: string): string {
   const date = new Date(dateStr)
@@ -70,6 +124,41 @@ function TaskTypeBadge({ type }: { type: TaskItem['taskType'] }): React.ReactEle
         <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
           <RotateCcw className="h-3 w-3" />
           ローテーション
+        </span>
+      )
+    case 'revoke_pending':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-800">
+          <ArchiveX className="h-3 w-3" />
+          廃止予定
+        </span>
+      )
+    case 'issuer_dead':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+          <AlertTriangle className="h-3 w-3" />
+          発行元で失効
+        </span>
+      )
+    case 'issuer_missing':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+          <HelpCircle className="h-3 w-3" />
+          発行元で未確認
+        </span>
+      )
+    case 'links_all_dead':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700">
+          <Unplug className="h-3 w-3" />
+          設置先が全滅
+        </span>
+      )
+    case 'dead_key_deployed':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-800">
+          <Skull className="h-3 w-3" />
+          失効鍵が残存
         </span>
       )
   }
@@ -124,6 +213,139 @@ export function TaskCard({ task }: { task: TaskItem }) {
             </p>
             <p className="text-xs text-gray-500">
               Note が紐付けられていません。既存の Note への紐付け、または新規作成を行ってください
+            </p>
+          </div>
+        </div>
+      </Link>
+    )
+  }
+
+  if (task.taskType === 'revoke_pending') {
+    return (
+      <Link
+        href={`/inventory/credentials/${task.credentialId}`}
+        className="block rounded-lg border p-4 hover:bg-gray-50 transition-colors"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 mb-1">
+              <TaskTypeBadge type="revoke_pending" />
+              {task.identifierHint && (
+                <span className="text-xs font-mono text-gray-400">••••{task.identifierHint}</span>
+              )}
+            </div>
+            <p className="text-sm font-medium text-gray-900 truncate">
+              {task.serviceName} / {task.keyTypeName}
+            </p>
+            <p className="text-xs text-gray-500">
+              廃止予定です。発行元のコンソールでキーを失効させてください（失効を検知すると自動で次の段階に進みます）
+            </p>
+          </div>
+        </div>
+      </Link>
+    )
+  }
+
+  if (task.taskType === 'issuer_dead') {
+    return (
+      <Link
+        href={`/inventory/credentials/${task.credentialId}`}
+        className="block rounded-lg border p-4 hover:bg-gray-50 transition-colors"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 mb-1">
+              <TaskTypeBadge type="issuer_dead" />
+              {task.identifierHint && (
+                <span className="text-xs font-mono text-gray-400">••••{task.identifierHint}</span>
+              )}
+            </div>
+            <p className="text-sm font-medium text-gray-900 truncate">
+              {task.serviceName} / {task.keyTypeName}
+            </p>
+            <p className="text-xs text-gray-500">
+              発行元で失効しています（{task.issuerStatus}）。
+              {task.activeLocationCount > 0
+                ? `設置先 ${task.activeLocationCount} 箇所を掃除してからアーカイブしてください`
+                : 'アーカイブして棚卸しから外せます'}
+            </p>
+          </div>
+        </div>
+      </Link>
+    )
+  }
+
+  if (task.taskType === 'issuer_missing') {
+    return (
+      <Link
+        href={`/inventory/credentials/${task.credentialId}`}
+        className="block rounded-lg border p-4 hover:bg-gray-50 transition-colors"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 mb-1">
+              <TaskTypeBadge type="issuer_missing" />
+              {task.issuerMissingSince && (
+                <span className="text-xs text-gray-500">
+                  {formatRelativeTime(task.issuerMissingSince)}から未確認
+                </span>
+              )}
+            </div>
+            <p className="text-sm font-medium text-gray-900 truncate">
+              {task.serviceName} / {task.keyTypeName}
+            </p>
+            <p className="text-xs text-gray-500">
+              発行元の一覧から消えました。削除されたか、権限が変わった可能性があります
+            </p>
+          </div>
+        </div>
+      </Link>
+    )
+  }
+
+  if (task.taskType === 'links_all_dead') {
+    return (
+      <Link
+        href={`/inventory/credentials/${task.credentialId}`}
+        className="block rounded-lg border p-4 hover:bg-gray-50 transition-colors"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 mb-1">
+              <TaskTypeBadge type="links_all_dead" />
+              {task.identifierHint && (
+                <span className="text-xs font-mono text-gray-400">••••{task.identifierHint}</span>
+              )}
+            </div>
+            <p className="text-sm font-medium text-gray-900 truncate">
+              {task.serviceName} / {task.keyTypeName}
+            </p>
+            <p className="text-xs text-gray-500">
+              設置先の Location がすべてなくなりました。まだ有効な鍵であれば失効を検討してください
+            </p>
+          </div>
+        </div>
+      </Link>
+    )
+  }
+
+  if (task.taskType === 'dead_key_deployed') {
+    return (
+      <Link
+        href={`/inventory/${task.locationId}`}
+        className="block rounded-lg border p-4 hover:bg-gray-50 transition-colors"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 mb-1">
+              <TaskTypeBadge type="dead_key_deployed" />
+            </div>
+            <p className="text-sm font-medium text-gray-900 truncate">
+              {task.identifier}
+            </p>
+            <p className="text-xs text-gray-500 truncate">
+              {task.serviceName} / {task.path || task.typeName} —
+              設置されている鍵はすべて失効・アーカイブ済みです。設置先から取り除いてください
             </p>
           </div>
         </div>

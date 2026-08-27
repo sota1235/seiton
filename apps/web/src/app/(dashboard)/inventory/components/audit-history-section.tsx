@@ -26,6 +26,7 @@ const ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTIONS.CREDENTIAL_REVOKE]: 'Credential を無効化', // 旧アクションの表示（過去ログ用）
   [AUDIT_ACTIONS.CREDENTIAL_ARCHIVE]: 'Credential をアーカイブ',
   [AUDIT_ACTIONS.CREDENTIAL_RESTORE]: 'Credential を復元',
+  [AUDIT_ACTIONS.CREDENTIAL_PLANNED_ACTION_UPDATE]: '廃止予定を変更',
   [AUDIT_ACTIONS.NHI_LINK_CREATE]: 'Location を紐付け',
   [AUDIT_ACTIONS.NHI_LINK_DELETE]: 'Location の紐付けを解除',
   [AUDIT_ACTIONS.LOCATION_CREATE]: 'Location を作成',

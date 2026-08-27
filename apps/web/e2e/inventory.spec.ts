@@ -241,6 +241,18 @@ test.describe('Inventory', () => {
       .toBeGreaterThan(200)
   })
 
+  test('Credential を廃止予定にして取り消せる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await page.getByRole('button', { name: '廃止予定にする' }).click()
+    await expect(page.getByText('廃止予定', { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: '廃止予定を取り消す' }).click()
+    await expect(page.getByText('稼働中', { exact: true })).toBeVisible()
+  })
+
   test('Credential をアーカイブして復元できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)

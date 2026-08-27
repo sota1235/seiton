@@ -25,6 +25,7 @@ export const Active: Story = {
     onEdit: () => {},
     onArchive: () => {},
     onRestore: () => {},
+    onSetPlannedAction: () => {},
   },
 }
 
@@ -36,6 +37,7 @@ export const Archived: Story = {
     onEdit: () => {},
     onArchive: () => {},
     onRestore: () => {},
+    onSetPlannedAction: () => {},
   },
 }
 
@@ -50,6 +52,7 @@ export const IssuerDead: Story = {
     onEdit: () => {},
     onArchive: () => {},
     onRestore: () => {},
+    onSetPlannedAction: () => {},
   },
 }
 
@@ -64,6 +67,7 @@ export const IssuerStillActive: Story = {
     onEdit: () => {},
     onArchive: () => {},
     onRestore: () => {},
+    onSetPlannedAction: () => {},
   },
 }
 
@@ -79,6 +83,7 @@ export const PlannedRevokeAndMissing: Story = {
     onEdit: () => {},
     onArchive: () => {},
     onRestore: () => {},
+    onSetPlannedAction: () => {},
   },
 }
 
@@ -90,5 +95,6 @@ export const LongServiceName: Story = {
     onEdit: () => {},
     onArchive: () => {},
     onRestore: () => {},
+    onSetPlannedAction: () => {},
   },
 }

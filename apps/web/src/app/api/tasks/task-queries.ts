@@ -31,7 +31,15 @@ export type NoteUnattachedTask = {
   createdAt: Date
 }
 
-export type TaskItem = UnlinkedTask | RotationDueTask | NoteUnattachedTask
+export type TaskItem =
+  | UnlinkedTask
+  | RotationDueTask
+  | NoteUnattachedTask
+  | RevokePendingTask
+  | IssuerDeadTask
+  | IssuerMissingTask
+  | LinksAllDeadTask
+  | DeadKeyDeployedTask
 
 function unlinkedConditions(organizationId: string, userId?: string): SQL[] {
   const conditions = [
@@ -284,4 +292,324 @@ export async function getNoteUnattachedTasks(organizationId: string, userId?: st
     userId,
   )
   return rows.map(toNoteUnattachedTask)
+}
+
+// ──────────────────────────────────────────────────────────────
+// spec-inventory-lifecycle.md §5 の要対応タスク（すべて導出。状態は保存しない）
+// ──────────────────────────────────────────────────────────────
+
+export type RevokePendingTask = {
+  taskType: 'revoke_pending'
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  createdAt: Date
+}
+
+export type IssuerDeadTask = {
+  taskType: 'issuer_dead'
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  issuerStatus: string | null
+  activeLocationCount: number
+}
+
+export type IssuerMissingTask = {
+  taskType: 'issuer_missing'
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  issuerMissingSince: Date | null
+}
+
+export type LinksAllDeadTask = {
+  taskType: 'links_all_dead'
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  createdAt: Date
+}
+
+export type DeadKeyDeployedTask = {
+  taskType: 'dead_key_deployed'
+  locationId: string
+  identifier: string
+  serviceName: string
+  typeName: string
+  path: string
+}
+
+/** 発行元の状態が「生きている」とみなせるか。NULL（未取得・手動管理）は生きている扱い */
+const issuerAliveSql = sql`COALESCE(${identityCredentials.issuerStatus}, 'active') = 'active'`
+/** 発行元の状態が失効系か（NULL は含まない） */
+const issuerDeadSql = sql`${identityCredentials.issuerStatus} IS NOT NULL AND ${identityCredentials.issuerStatus} <> 'active'`
+
+// #1 廃止予定: 宣言済みだが発行元でまだ生きている（失効作業の督促）。
+// 発行元で失効が確認されると条件が自動的に偽になり、issuer_dead に引き継がれる
+function revokePendingBaseConditions(organizationId: string): SQL[] {
+  return [
+    eq(identityCredentials.organizationId, organizationId),
+    eq(identityCredentials.status, 'active'),
+    eq(identityCredentials.plannedAction, 'revoke'),
+    sql`(${issuerAliveSql})`,
+  ]
+}
+
+// #2 発行元で失効: 掃除（active な設置先の除去）→ アーカイブを促す
+function issuerDeadBaseConditions(organizationId: string): SQL[] {
+  return [
+    eq(identityCredentials.organizationId, organizationId),
+    eq(identityCredentials.status, 'active'),
+    sql`(${issuerDeadSql})`,
+  ]
+}
+
+// #3 発行元で未確認: 正常なスキャンで一覧から消えた（権限変更・削除の可能性を確認）
+function issuerMissingBaseConditions(organizationId: string): SQL[] {
+  return [
+    eq(identityCredentials.organizationId, organizationId),
+    eq(identityCredentials.status, 'active'),
+    sql`${identityCredentials.issuerMissingSince} IS NOT NULL`,
+  ]
+}
+
+// #4 設置先が全滅: リンクが 1 件以上あり、かつ active な Location へのリンクが 0 件。
+// 「一度も設置先が登録されていない」ものは含めない（Location を作らない連携の誤検知防止）
+function linksAllDeadBaseConditions(organizationId: string): SQL[] {
+  return [
+    eq(identityCredentials.organizationId, organizationId),
+    eq(identityCredentials.status, 'active'),
+    inArray(
+      identityCredentials.id,
+      db.select({ credentialId: nhiLinks.credentialId }).from(nhiLinks),
+    ),
+    notInArray(
+      identityCredentials.id,
+      db
+        .select({ credentialId: nhiLinks.credentialId })
+        .from(nhiLinks)
+        .innerJoin(
+          identityLocations,
+          and(eq(nhiLinks.locationId, identityLocations.id), isNull(identityLocations.deletedAt)),
+        ),
+    ),
+  ]
+}
+
+// #5 失効した鍵が残る場所: active な Location で、リンクする Credential が 1 件以上あり、
+// すべて（archived または発行元で失効）。掃除を促す
+function deadKeyDeployedConditions(organizationId: string, userId?: string): SQL[] {
+  const conditions = [
+    eq(identityLocations.organizationId, organizationId),
+    isNull(identityLocations.deletedAt),
+    inArray(
+      identityLocations.id,
+      db.select({ locationId: nhiLinks.locationId }).from(nhiLinks),
+    ),
+    // 「生きている Credential」へのリンクが 1 件もない
+    notInArray(
+      identityLocations.id,
+      db
+        .select({ locationId: nhiLinks.locationId })
+        .from(nhiLinks)
+        .innerJoin(
+          identityCredentials,
+          and(
+            eq(nhiLinks.credentialId, identityCredentials.id),
+            eq(identityCredentials.status, 'active'),
+            sql`(${issuerAliveSql})`,
+          ),
+        ),
+    ),
+  ]
+
+  if (userId) {
+    const myLocationIds = db
+      .select({ locationId: locationAdmins.locationId })
+      .from(locationAdmins)
+      .where(eq(locationAdmins.userId, userId))
+    conditions.push(inArray(identityLocations.id, myLocationIds))
+  }
+
+  return conditions
+}
+
+const credentialTaskSelectFields = {
+  credentialId: identityCredentials.id,
+  serviceName: services.name,
+  keyTypeName: credentialKeyTypes.name,
+  identifierHint: identityCredentials.identifierHint,
+  createdAt: identityCredentials.createdAt,
+}
+
+type CredentialTaskRow = {
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  createdAt: Date
+}
+
+function queryCredentialTaskList(
+  baseConditions: SQL[],
+  userId?: string,
+): Promise<CredentialTaskRow[]> {
+  return queryCredentialTaskRows(
+    (conditions) => db
+      .select(credentialTaskSelectFields)
+      .from(identityCredentials)
+      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
+      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
+      .where(and(...conditions)),
+    baseConditions,
+    userId,
+  )
+}
+
+export function toRevokePendingTask(row: CredentialTaskRow): RevokePendingTask {
+  return {
+    taskType: 'revoke_pending' as const,
+    credentialId: row.credentialId,
+    serviceName: row.serviceName,
+    keyTypeName: row.keyTypeName,
+    identifierHint: row.identifierHint,
+    createdAt: row.createdAt,
+  }
+}
+
+export function toLinksAllDeadTask(row: CredentialTaskRow): LinksAllDeadTask {
+  return {
+    taskType: 'links_all_dead' as const,
+    credentialId: row.credentialId,
+    serviceName: row.serviceName,
+    keyTypeName: row.keyTypeName,
+    identifierHint: row.identifierHint,
+    createdAt: row.createdAt,
+  }
+}
+
+export async function getRevokePendingTasks(organizationId: string, userId?: string): Promise<RevokePendingTask[]> {
+  const rows = await queryCredentialTaskList(revokePendingBaseConditions(organizationId), userId)
+  return rows.map(toRevokePendingTask)
+}
+
+export function countRevokePendingTasks(organizationId: string, userId?: string): Promise<number> {
+  return countCredentialTasks(revokePendingBaseConditions(organizationId), userId)
+}
+
+export async function getIssuerDeadTasks(organizationId: string, userId?: string): Promise<IssuerDeadTask[]> {
+  const rows = await queryCredentialTaskRows(
+    (conditions) => db
+      .select({
+        credentialId: identityCredentials.id,
+        serviceName: services.name,
+        keyTypeName: credentialKeyTypes.name,
+        identifierHint: identityCredentials.identifierHint,
+        issuerStatus: identityCredentials.issuerStatus,
+        // 掃除が必要な設置先の数（active な Location へのリンク数）
+        activeLocationCount: sql<number>`(
+          SELECT count(*)::int FROM ${nhiLinks}
+          INNER JOIN ${identityLocations}
+            ON ${nhiLinks.locationId} = ${identityLocations.id}
+            AND ${identityLocations.deletedAt} IS NULL
+          WHERE ${nhiLinks.credentialId} = ${identityCredentials.id}
+        )`,
+      })
+      .from(identityCredentials)
+      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
+      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
+      .where(and(...conditions)),
+    issuerDeadBaseConditions(organizationId),
+    userId,
+  )
+  return rows.map((row) => ({
+    taskType: 'issuer_dead' as const,
+    credentialId: row.credentialId,
+    serviceName: row.serviceName,
+    keyTypeName: row.keyTypeName,
+    identifierHint: row.identifierHint,
+    issuerStatus: row.issuerStatus,
+    activeLocationCount: row.activeLocationCount,
+  }))
+}
+
+export function countIssuerDeadTasks(organizationId: string, userId?: string): Promise<number> {
+  return countCredentialTasks(issuerDeadBaseConditions(organizationId), userId)
+}
+
+export async function getIssuerMissingTasks(organizationId: string, userId?: string): Promise<IssuerMissingTask[]> {
+  const rows = await queryCredentialTaskRows(
+    (conditions) => db
+      .select({
+        credentialId: identityCredentials.id,
+        serviceName: services.name,
+        keyTypeName: credentialKeyTypes.name,
+        identifierHint: identityCredentials.identifierHint,
+        issuerMissingSince: identityCredentials.issuerMissingSince,
+      })
+      .from(identityCredentials)
+      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
+      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
+      .where(and(...conditions)),
+    issuerMissingBaseConditions(organizationId),
+    userId,
+  )
+  return rows.map((row) => ({
+    taskType: 'issuer_missing' as const,
+    credentialId: row.credentialId,
+    serviceName: row.serviceName,
+    keyTypeName: row.keyTypeName,
+    identifierHint: row.identifierHint,
+    issuerMissingSince: row.issuerMissingSince,
+  }))
+}
+
+export function countIssuerMissingTasks(organizationId: string, userId?: string): Promise<number> {
+  return countCredentialTasks(issuerMissingBaseConditions(organizationId), userId)
+}
+
+export async function getLinksAllDeadTasks(organizationId: string, userId?: string): Promise<LinksAllDeadTask[]> {
+  const rows = await queryCredentialTaskList(linksAllDeadBaseConditions(organizationId), userId)
+  return rows.map(toLinksAllDeadTask)
+}
+
+export function countLinksAllDeadTasks(organizationId: string, userId?: string): Promise<number> {
+  return countCredentialTasks(linksAllDeadBaseConditions(organizationId), userId)
+}
+
+export async function getDeadKeyDeployedTasks(organizationId: string, userId?: string): Promise<DeadKeyDeployedTask[]> {
+  const rows = await db
+    .select({
+      locationId: identityLocations.id,
+      identifier: identityLocations.identifier,
+      serviceName: services.name,
+      typeName: locationTypes.name,
+      path: identityLocations.path,
+    })
+    .from(identityLocations)
+    .innerJoin(services, eq(identityLocations.serviceId, services.id))
+    .innerJoin(locationTypes, eq(identityLocations.typeId, locationTypes.id))
+    .where(and(...deadKeyDeployedConditions(organizationId, userId)))
+
+  return rows.map((row) => ({
+    taskType: 'dead_key_deployed' as const,
+    locationId: row.locationId,
+    identifier: row.identifier,
+    serviceName: row.serviceName,
+    typeName: row.typeName,
+    path: row.path,
+  }))
+}
+
+export async function countDeadKeyDeployedTasks(organizationId: string, userId?: string): Promise<number> {
+  const rows = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(identityLocations)
+    .where(and(...deadKeyDeployedConditions(organizationId, userId)))
+  return rows[0]?.count ?? 0
 }

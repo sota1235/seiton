@@ -408,6 +408,48 @@ export async function restoreCredential(params: RestoreCredentialParams) {
   })
 }
 
+export type SetCredentialPlannedActionParams = {
+  credentialId: string
+  organizationId: string
+  /** null で宣言を取り消す */
+  plannedAction: 'revoke' | null
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+/**
+ * 廃止予定の宣言を設定・解除する（人間専用列。spec-inventory-lifecycle.md §3.2）。
+ * 台帳上の予約であり実態と矛盾しないため、発行元同期対象にも設定できる（§7）
+ */
+export async function setCredentialPlannedAction(params: SetCredentialPlannedActionParams) {
+  const existing = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, params.credentialId),
+      eq(identityCredentials.organizationId, params.organizationId),
+    ),
+  })
+
+  if (!existing) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  await db
+    .update(identityCredentials)
+    .set({ plannedAction: params.plannedAction, updatedAt: new Date() })
+    .where(eq(identityCredentials.id, params.credentialId))
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.CREDENTIAL_PLANNED_ACTION_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+    resourceId: params.credentialId,
+    before: { plannedAction: existing.plannedAction },
+    after: { plannedAction: params.plannedAction },
+  })
+}
+
 export type SyncCredentialIssuerStateParams = {
   credentialId: string
   /** 発行元が返した状態そのまま（マッピングで潰さない） */

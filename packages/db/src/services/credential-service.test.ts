@@ -58,7 +58,7 @@ vi.mock('./tenant-validation', () => ({
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
-import { createCredential, updateCredential, archiveCredential, restoreCredential, syncCredentialIssuerState, markCredentialMissingAtIssuer, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
+import { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, syncCredentialIssuerState, markCredentialMissingAtIssuer, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
 import { ServiceConfigError } from './service-config-service'
 
 describe('createCredential', () => {
@@ -440,6 +440,68 @@ describe('restoreCredential', () => {
         after: { status: 'active' },
       }),
     )
+  })
+})
+
+describe('setCredentialPlannedAction', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const updateWhereMock = vi.fn().mockResolvedValue(undefined)
+    mocks.updateSet.mockReturnValue({ where: updateWhereMock })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+  })
+
+  it('廃止予定を設定し、監査ログを記録する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', status: 'active', plannedAction: null })
+
+    await setCredentialPlannedAction({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      plannedAction: 'revoke',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ plannedAction: 'revoke' }),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.CREDENTIAL_PLANNED_ACTION_UPDATE,
+        before: { plannedAction: null },
+        after: { plannedAction: 'revoke' },
+      }),
+    )
+  })
+
+  it('null 渡しで宣言を取り消せる', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', status: 'active', plannedAction: 'revoke' })
+
+    await setCredentialPlannedAction({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      plannedAction: null,
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ plannedAction: null }),
+    )
+  })
+
+  it('Credential が見つからない場合 NOT_FOUND を投げる', async () => {
+    mocks.findFirst.mockResolvedValue(undefined)
+
+    await expect(
+      setCredentialPlannedAction({
+        credentialId: 'cred-x',
+        organizationId: 'org-1',
+        plannedAction: 'revoke',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 })
 

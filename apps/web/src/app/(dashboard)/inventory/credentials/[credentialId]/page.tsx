@@ -190,6 +190,21 @@ export default function CredentialDetailPage() {
     }
   }
 
+  async function handleSetPlannedAction(next: 'revoke' | null) {
+    try {
+      const res = await fetch(`/api/inventory/credentials/${credentialId}/planned-action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plannedAction: next }),
+      })
+      if (res.ok) {
+        await fetchDetail()
+      }
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
   async function handleRestore() {
     try {
       const res = await fetch(`/api/inventory/credentials/${credentialId}/restore`, {
@@ -256,6 +271,7 @@ export default function CredentialDetailPage() {
           setShowDeleteDialog(true)
         }}
         onRestore={handleRestore}
+        onSetPlannedAction={handleSetPlannedAction}
       />
 
       <div className="space-y-6">

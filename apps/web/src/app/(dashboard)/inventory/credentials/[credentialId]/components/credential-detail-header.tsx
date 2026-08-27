@@ -29,6 +29,8 @@ export type CredentialDetailHeaderProps = {
   onEdit: () => void
   onArchive: () => void
   onRestore: () => void
+  /** 廃止予定の宣言を設定・解除する（null 渡しで解除） */
+  onSetPlannedAction: (next: 'revoke' | null) => void
 }
 
 export function CredentialDetailHeader({
@@ -43,6 +45,7 @@ export function CredentialDetailHeader({
   onEdit,
   onArchive,
   onRestore,
+  onSetPlannedAction,
 }: CredentialDetailHeaderProps) {
   const display = deriveCredentialDisplayStatus({
     status,
@@ -97,6 +100,14 @@ export function CredentialDetailHeader({
             復元
           </button>
         ) : (
+          <>
+          <button
+            onClick={() => onSetPlannedAction(plannedAction === 'revoke' ? null : 'revoke')}
+            title="台帳上の予約です。発行元での失効を検知するまで督促タスクに表示されます"
+            className="text-sm px-4 py-2 rounded border border-orange-200 text-orange-700 hover:bg-orange-50 transition-colors"
+          >
+            {plannedAction === 'revoke' ? '廃止予定を取り消す' : '廃止予定にする'}
+          </button>
           <button
             onClick={onArchive}
             disabled={archiveDisabledReason !== undefined}
@@ -105,6 +116,7 @@ export function CredentialDetailHeader({
           >
             アーカイブ
           </button>
+          </>
         )}
       </div>
     </div>
