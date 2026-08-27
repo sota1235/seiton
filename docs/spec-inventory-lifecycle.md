@@ -1,0 +1,220 @@
+# 仕様書: Credential / Location のライフサイクル・ステータス管理
+
+> ステータス: 設計確定・未実装（本ドキュメントは実装に先行して作成。論点は対話レビューで決定済み — §12）
+> 最終更新: 2026-08-27
+
+## 1. 背景と目的
+
+### 現状の課題
+
+1. **status 列の「取り合い」** — `identity_credentials.status` に「発行元での事実（失効した）」と「人間の意思（廃止すると決めた）」が同居し得る。発行元がキーの状態を返すインテグレーション（Anthropic Admin API 等）を導入すると、スキャナと人間が同じ列を上書きし合い、人間の判断が次のスキャンで黙って消える。
+2. **「revoke したことにする」事故** — 実態の失効がまだなのに seiton 上で revoked にでき、その後の Console 作業を忘れると「台帳では死んでいるが実際は生きている鍵」が残る。棚卸しツールとして最も避けたい状態。
+3. **hard delete による履歴喪失** — インテグレーション切断時に `identity_locations` と `integrations` 行を物理削除しており、過去の接続・設置記録が追えない。トラブルシュートにも誤操作にも弱い。
+4. **状態遷移の爆発** — 上記を状態機械（`waiting_for_revoke` / `waiting_for_deactivate` 等の中間状態）で解こうとすると遷移が十数本になり、スキャナと人間のレース条件を遷移ごとに考慮する必要が生じる（§12 の却下案）。
+
+### 目的
+
+- 保存する状態を **`active` / `archived` の 2 値**に絞り、「要対応」の判断はすべて**事実列からの導出**にする
+- 列単位で書き手を 1 人に固定し（スキャナ専用列 / 人間専用列）、取り合いを構造的に排除する
+- **「発行元で死んだことが確認できるまで、台帳から消せない」** という不変条件で「revoke したことにする」事故を防ぐ
+- hard delete を明示的なエスケープハッチに限定し、基本操作をアーカイブ（soft delete・復元可能）に統一する
+
+## 2. 設計原則
+
+1. **事実・意思・注意喚起を分ける。** 保存するのは「事実」（発行元がどう言っているか。スキャナが書く）と「意思」（人間がどうすると決めたか。人間が書く）のみ。「注意喚起」（要対応）は両者の食い違いから毎回導出し、保存しない。
+2. **列単位のオーナーシップ。** 1 つの列に書き手は 1 人。スキャナ専用列に人間の書き込み口を作らない（ロジックでのガードではなく、API/UI が存在しないことで保証する）。
+3. **導出は既存パターンに従う。** `task-queries.ts` の `rotation_due`（状態を保存せず条件式で導出）、`shouldUpdateLastUsedAt`（取得失敗時に既存値を消さない・巻き戻さない）と同じ流儀で実装する。
+4. **不確実な情報で状態を変えない。** 「取れなかった」と「無かった」を常に区別する。API 呼び出しの失敗・一覧からの消失（理由不明）は事実列に記録するだけで、`status` には触れない。
+
+## 3. ステータスモデル
+
+### 3.1 保存する状態（Location / Credential 共通）
+
+```mermaid
+stateDiagram
+  [*] --> active: 手動作成 / スキャナによる自動検知
+  active --> archived: 手動アーカイブ（ガードあり・§7）
+  active --> archived: インテグレーション切断（データ削除なし＝一括アーカイブではなく維持。§8 参照）
+  archived --> active: 手動で復元（衝突検知・§9）
+  active --> archived: スキャナが消失を確定検知（Location のみ）
+  archived --> active: スキャナが再検出（Location のみ）
+```
+
+- UI 上の表現は「アーカイブ」。`notes` の `active` / `archived` と語彙を揃える。
+- hard delete は「インテグレーション切断（関連データも削除）」のみに残す明示的なエスケープハッチ（§8）。
+- Location のみスキャナが archive / 復元を行う。Location は「そこに在るか」自体が追跡対象であり、スキャン成功時の不在は確定情報だから（部分失敗は既存の `excludeConditions` で除外済み）。Credential はスキャナが archive しない（§6.3）。
+
+### 3.2 追加・変更する列
+
+**`identity_credentials`**（すべて nullable・追加のみ）
+
+| 列 | 型 | 書き手 | 内容 |
+|---|---|---|---|
+| `source_integration_id` | varchar(36) FK→integrations | システム（スキャナ作成時） | この行を同期しているインテグレーション。null = 手動管理 |
+| `issuer_status` | varchar(50) | スキャナのみ | 発行元が返した状態そのまま（例: Anthropic の `active` / `inactive` / `expired` / `archived`）。マッピングで潰さない |
+| `issuer_credential_id` | varchar(100) | スキャナのみ | 発行元でのキー ID（例: `apikey_01...`）。突合キー |
+| `issuer_missing_since` | timestamptz | スキャナのみ | 正常なスキャンで一覧から消えていた最初の時刻。再検出でクリア。`issuer_status` は消さず最後の既知値を保持する |
+| `issuer_synced_at` | timestamptz | スキャナのみ | 発行元の情報を最後に正常取得できた時刻 |
+| `planned_action` | varchar(50) | 人間のみ | 廃止予定の宣言。当面は `revoke` のみ |
+
+`status` は `'active' | 'archived'` に変更（`revoked` は `archived` へ移行、デッド値 `inactive` は廃止。§10）。
+
+**`identity_locations`**
+
+- `deleted_at` → `archived_at` にリネーム（意味は soft delete のまま。部分インデックス・`idx_identity_locations_deleted` も追随）
+- 新列なし（`last_seen_at` が既にあるため）
+
+**`integrations`**
+
+- スキーマ変更なし。切断（データ削除なし）を行削除から `status = 'disconnected'`（既存の `IntegrationStatus`）への更新に変更（§8）
+
+### 3.3 列のオーナーシップまとめ
+
+| 列 | 人間 | スキャナ |
+|---|---|---|
+| `status`（台帳ライフサイクル） | ✅（ガードあり） | Location のみ ✅ |
+| `issuer_*` 各列 | ❌（UI/API に書き込み口なし） | ✅ |
+| `planned_action` | ✅ | ❌（ただし読み取りは可） |
+| `purpose` / `sensitivityLevel` 等の enrichment 項目 | ✅ | 作成時の初期値のみ（既存方針を維持） |
+| `last_used_at` | ❌ | ✅（`shouldUpdateLastUsedAt` で前進のみ） |
+
+## 4. 表示ステータスの導出
+
+一覧・詳細に出すステータスは保存値ではなく、次の優先順で導出する（サービス層に導出関数を置く）。
+
+```
+1. status = archived                       → 「アーカイブ」
+2. issuer_status が失効系（active 以外）      → 「失効済み（発行元）」
+3. issuer_missing_since が非 null           → 「発行元で未確認」
+4. planned_action = revoke                 → 「廃止予定」
+5. それ以外                                 → 「稼働中」
+```
+
+複数該当し得るため（例: 廃止予定 かつ 発行元で失効）、主表示は上位 1 つ、残りはバッジで併記する。
+
+## 5. 要対応（アテンション）の導出一覧
+
+以下はすべて保存しない導出条件。`task-queries.ts` の既存パターン（`rotation_due` / `note_unattached`）に条件を追加する形で実装する。
+
+| # | 対象 | 条件 | 意味・促すアクション |
+|---|---|---|---|
+| 1 | Credential | `status=active` AND `planned_action=revoke` | 廃止予定。発行元での失効作業を督促。発行元で失効が確認されると #2 に引き継がれ、アーカイブで完了 |
+| 2 | Credential | `status=active` AND `issuer_status` が失効系 | 発行元で死んでいる。設置先（active な Location）が残っていれば掃除 → アーカイブを促す |
+| 3 | Credential | `issuer_missing_since` 非 null | 発行元の一覧から消えた（理由不明）。権限変更・削除の可能性を確認 |
+| 4 | Credential | `status=active` AND リンクする Location が 1 件以上あり、かつ全て非 active | 設置先が全滅した鍵。まだ生きているなら失効を検討 |
+| 5 | Location | `status=active` AND リンクする Credential が 1 件以上あり、かつ全て（archived または issuer_status 失効系） | 失効済みの鍵が置きっぱなしの場所。掃除を促す |
+| 6 | Location / Credential | 由来のインテグレーションが `disconnected` | 同期が止まっている。再接続かアーカイブを判断 |
+
+- #1 の督促タスクは、発行元で失効が確認された時点で条件が自動的に偽になる（クリア処理は不要）。
+- #4 は「一度も設置先が登録されていない」ものを含まない（リンク 1 件以上が条件）。Anthropic のように設計上 Location を作らない連携の Credential が誤検知されないため。
+- `nhi_links` はいかなる操作でも削除しない（従来の `revokeCredential` によるリンク削除は廃止。#4 / #5 の導出に必要）。
+
+## 6. 発行元ステータス同期
+
+### 6.1 方針: 連携を 2 クラスに分ける
+
+| クラス | 例 | スキャナの挙動 |
+|---|---|---|
+| **状態が取れる**（一覧 API がキーの状態を返す） | Anthropic Admin API | `issuer_status` / `issuer_credential_id` / `issuer_missing_since` / `issuer_synced_at` を毎スキャンで同期する |
+| **存在しか分からない** | AWS IAM Access Key・GitHub Deploy Key | 従来どおり作成と `last_used_at` の反映のみ。`issuer_status` に触れない |
+
+AWS スキャナの既存方針（「AWS 側でキーが削除されたことを検知しても削除判断はユーザーが行うべき」`jobs/scanner/src/aws.ts`）はこの後者クラスの正しい実装であり、変更しない。
+
+### 6.2 取得失敗時のガード
+
+- 発行元 API の呼び出しに失敗した場合、`issuer_*` のどの列も**書き換えない**（`shouldUpdateLastUsedAt` と同じ思想）。
+- 正常なスキャンで一覧に居なかった場合のみ `issuer_missing_since` をセットする（未セット時のみ。既にセット済みなら維持）。再検出したらクリアする。
+- 「一覧から消えた」を失効と同一視しない。`issuer_status` は最後の既知値を保持し、表示は「発行元で未確認」とする。
+
+### 6.3 失効を検知しても自動アーカイブしない
+
+発行元で失効した鍵がまだどこかに設置されている状態は、**掃除が必要な要対応アイテムそのもの**であり、自動アーカイブすると一覧から隠れてしまう。よってスキャナは事実（`issuer_status`）を記録するだけに留め、表示を「失効済み（発行元）」に変え、アーカイブは掃除完了後の人間の操作とする。
+
+## 7. 人間操作のガード
+
+| 操作 | 条件 | 挙動 |
+|---|---|---|
+| Credential のアーカイブ | `source_integration_id` 非 null かつ `issuer_status` が `active`（または未取得） | **拒否**。「発行元でまだ有効です。先に Console で失効させてください」＋ `config_url` への導線を出す。発行元で失効が確認されて初めてアーカイブできる（＝「revoke したことにする」事故の防止） |
+| Credential のアーカイブ | 手動管理（`source_integration_id` null） | 許可（実態を検証できないため人間の判断に委ねる） |
+| Location のアーカイブ | スキャナ由来（`integration_id` 非 null）かつインテグレーション接続中 | **拒否**。スキャナが所有しており、archive しても次スキャンで復活するため（存在する事実が勝つ） |
+| `planned_action` の設定・解除 | 常時 | 許可（台帳上の予約であり実態と矛盾しないため、自動同期の行にも設定できる） |
+| セルフインベントリ管理行（`managed_integration_id` 非 null） | 既存仕様のまま | `assertNotManagedByIntegration` によるロック継続（本仕様の外側） |
+
+## 8. インテグレーション切断時の挙動
+
+切断ダイアログの 2 択の意味を再定義する。
+
+| 選択 | integrations 行 | Location / Credential | 用途 |
+|---|---|---|---|
+| **切断（データ保持）** | `status='disconnected'` に更新（行は残す。接続履歴として参照可能。接続用認証情報は credentials DB から従来どおり削除） | `status` は変更しない。要対応 #6（切断済み連携由来）として表示 | 一時的な切断・付け替え |
+| **切断（関連データも削除）** | 行を hard delete | スキャン検出分を hard delete（従来どおりの除外条件: 手動登録・他インテグレーション管理・他 Location にもリンクされた Credential は消さない） | サービス解約・作り直し |
+
+**再接続時の引き取り（Phase C の検討事項）**: 切断（データ保持）後に同種のインテグレーションを再接続すると、スキャナは新しい `integration_id` で Location を再作成し、旧行が孤児として残る。スキャン時の突合で「同一 org・同一タイプ・同一 identifier の Location が切断済みインテグレーション配下にあれば `integration_id` を付け替えて引き取る」挙動を Phase C で検討する。
+
+## 9. アーカイブからの復元と衝突検知
+
+- 復元（`archived → active`）時に、同一の一意キー（スキャナ由来: `integration_id + type_id + identifier` / 手動: `organization_id + service_id + identifier`）の active 行が存在する場合は 409 で拒否し、既存行への導線を示す。
+- 現行の手動 Location 用部分一意インデックスは「soft-delete 済みは UI に出ない」前提で `deleted_at IS NULL` を条件にしている。アーカイブを UI に出す本仕様ではこの前提が変わるため、衝突検知はサービス層で行い、インデックス条件は `archived_at IS NULL` に読み替えて維持する。
+- スキャナの再検出はこの対象外（既存行の revive であり新規行を作らないため衝突しない）。
+
+## 10. マイグレーション方針
+
+1. `identity_credentials.status`: `revoked` → `archived` に UPDATE。`CredentialStatus` 型は `'active' | 'archived'` へ（`inactive` はコード上のデッド値のため廃止）
+2. `identity_credentials` に §3.2 の 6 列を追加（全て nullable、既存行は null のまま = 手動管理扱い）
+3. `identity_locations.deleted_at` → `archived_at` リネーム。関連インデックス 2 件（`idx_identity_locations_deleted`・手動用部分一意インデックス）を作り直し
+4. 既存スキャナ由来 Credential（AWS Access Key・GitHub Deploy Key）の `source_integration_id` は遡及埋めしない（どの接続由来か確定できないため）。次回スキャン以降の突合で埋める
+5. マイグレーションは手書きで追加し、journal の `when` は実タイムスタンプを使う（CLAUDE.md の既存ルール）
+
+## 11. 段階的実装計画
+
+各フェーズを独立した PR とし、マージ後に main からブランチを切り直す。すべての PR で: 手書きマイグレーション + `pnpm db:erd` / 単体テスト / `pnpm lint` `typecheck` `test` / web 変更時は E2E / UI 文言変更時はユーザードキュメント追随（CLAUDE.md の対応表参照）。
+
+### Phase A: Credential 状態モデルの土台（§3.2 credential 分・§4・§7 ガード・§10-1,2）
+
+- マイグレーション（status 移行 + 6 列追加）、`CredentialStatus` 型変更
+- `revokeCredential` → `archiveCredential` に改名し、**`nhi_links` の削除を廃止**、§7 のガードを追加
+- `syncCredentialStatusFromIssuer()` をサービス層に新設（`issuer_*` 列のみ更新。§6.2 のガード込み）
+- 読み取り側の status 条件を統一（`/api/inventory/credentials` の `ne(status,'revoked')` 等を `archived` 基準に修正）
+- 表示ステータス導出関数 + 一覧/詳細 UI の表示変更（「Revoke」→「アーカイブ」文言含む）
+
+### Phase B: 導出タスク・要対応バッジ（§5）
+
+- `task-queries.ts` に #1〜#5 の導出条件を追加（#6 は Phase C 後）
+- `planned_action` の設定/解除 API・UI（サービス層経由 + 監査ログ）
+- ダッシュボード/一覧への要対応バッジ表示
+
+### Phase C: Location アーカイブ化・切断の再設計（§3.2 location 分・§8・§9・§10-3）
+
+- `deleted_at` → `archived_at` リネームとスキャナ・UI の追随
+- 切断（データ保持）を integrations の soft delete に変更。`listScanTargets` 等の一覧・スキャン対象から `disconnected` を除外
+- 復元 UI + 衝突検知
+- 要対応 #6 の導出を追加
+- 既知バグの同時修正: GitHub スキャナの `excludeConditions` 未使用・AWS スキャナの `softDeleteMissingLocations` 未使用（部分失敗時の誤アーカイブ防止を全スキャナで統一）
+- 再接続時の引き取り（§8）の設計判断
+- ユーザードキュメント `integrations/disconnect.md` の更新必須
+
+### Phase D: Anthropic インテグレーション（§6.1 の「状態が取れる」クラス第 1 号）
+
+- サービスプリセット `Claude` に `integrationType: 'anthropic'` を追加（key type `API Key` / `Admin API Key` は定義済み）
+- credentials-db に Admin API Key の payload 型・store/reader。接続時は既存のセルフインベントリ（`spec-integration-credential-self-management.md`）で Admin API Key 自体を管理 Credential として登録
+- `jobs/scanner/src/anthropic-fetch.ts`: `GET /v1/organizations/api_keys` のページング取得（`after_id` カーソル）
+- `jobs/scanner/src/anthropic.ts`: `issuer_credential_id`（= Anthropic の `id`）で突合し、作成 + `issuer_*` 同期。マッピング: `partial_key_hint`→`identifier_hint`、`name`→`purpose`、`status`→`issuer_status`、Console URL→`config_url`。Location は作成しない（設置先は不明のため）
+- web UI: `IntegrationType` union・接続/認証情報ダイアログへの分岐追加。ユーザードキュメント新設
+- **D-2（任意・後続）**: Usage API（`group_by[]=api_key_id`・`bucket_width=1d`）で `last_used_at` を充填（`shouldUpdateLastUsedAt` 経由）
+- 制約の明記: Admin API は個人アカウント・Claude Enterprise・Claude Platform on AWS では利用不可。キー新規発行は不可（管理のみ）。Admin API Key は組織の最高権限級 NHI であることを接続 UI で警告する
+
+依存関係: A → B、A → D は必須。C は独立（D より先を推奨。D が最終的な切断挙動の上に載るため）。推奨順序は **A → B → C → D**。
+
+## 12. 決定事項ログ（2026-08 対話レビュー）
+
+| 論点 | 決定 | 理由 |
+|---|---|---|
+| status の設計 | 事実（`issuer_*`）と意思（`status` / `planned_action`）を列で分離 | 1 列に 2 つの書き手が居ると last-writer-wins で人間の判断が消える |
+| 3 状態の状態機械（`waiting_for_*` を保存） | **却下** → 導出に変更 | 遷移十数本とレース条件の管理コストに対し、導出なら「事実を書くだけ」で同じ UX を実現できる。複数理由の共存も表現可能 |
+| 発行元失効時の自動アーカイブ | しない | 失効済みかつ設置先が残る鍵こそ要対応であり、隠すべきでない |
+| 「発行元一覧からの消失」の扱い | 失効と区別し `issuer_missing_since` に記録 | 権限変更・部分失敗でも消えて見えるため、確度の低い情報で状態を変えない |
+| スキャナによる Credential の archive | しない（Location のみ archive する） | Location は存在自体が追跡対象・自己修復する。Credential は人間の enrichment を持ち、削除判断はユーザーが行う（AWS スキャナの既存方針と整合） |
+| `nhi_links` の削除 | 全面廃止 | リンクは「失効した鍵がどこに残っているか」の導出（§5 #4/#5）に必須。復活遷移とも両立しない |
+| hard delete | 「切断（関連データも削除）」のみに限定 | 解約・作り直し時の一括削除の利便性は残す |
+| integrations の切断（データ保持） | 行を残し `disconnected` に | 接続履歴のトラブルシュート価値。Location の FK 破綻も回避 |
+| 手動管理 Credential のアーカイブ | ガードなしで許可 | 実態を検証できない以上、人間の判断に委ねるしかない（ユーザー了承済み） |
