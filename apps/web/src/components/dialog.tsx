@@ -11,7 +11,7 @@ export type DialogProps = {
    */
   onClose: () => void
   /** ヘッダーに表示する見出し。省略した場合はヘッダー自体を描画しない */
-  title?: string
+  title?: React.ReactNode
   /** ダイアログの幅などを上書きする（既定は max-w-md） */
   className?: string
   /** 中身。読み込み前など空のまま開くケースがあるため任意 */

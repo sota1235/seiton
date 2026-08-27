@@ -7,6 +7,7 @@ import type { InferSelectModel } from 'drizzle-orm'
 import type { integrations } from '@seiton/db'
 import { usePermission } from '@/components/auth/permission-provider'
 import { Dialog } from '@/components/dialog'
+import { IntegrationIcon } from '@/components/icons'
 import { DocsLink } from '@/components/docs-link'
 import { cloudflareDashboardUrl } from '@seiton/shared'
 import type { AWSIntegrationInfo, CloudflareIntegrationInfo, GCPIntegrationInfo, GitHubIntegrationInfo, OnePasswordIntegrationInfo } from '../integration-info'
@@ -161,6 +162,11 @@ export function IntegrationCard({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">
           <StatusBadge status={integration.status} />
+          <IntegrationIcon
+            type={integration.type}
+            className="w-6 h-6 shrink-0"
+            muted={integration.status === 'disconnected'}
+          />
           <div className="min-w-0">
             <p className="text-sm font-medium break-words">{integration.displayName}</p>
             <LastScanStatus

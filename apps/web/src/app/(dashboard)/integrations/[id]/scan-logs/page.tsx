@@ -5,6 +5,7 @@ import { db, integrations, users, listScanLogs } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
 import { auth } from '@/lib/auth'
 import { DocsLink } from '@/components/docs-link'
+import { IntegrationIcon } from '@/components/icons'
 import { encodeScanLogCursor } from '@/lib/scan-log-cursor'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
 import { ScanLogList, type ScanLogListItem } from './components/scan-log-list'
@@ -65,7 +66,11 @@ export default async function ScanLogsPage({
         </NextLink>
         <h2 className="mt-2 text-2xl font-bold">スキャン履歴</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {integration.displayName}（{INTEGRATION_TYPE_LABELS[integration.type] ?? integration.type}）のスキャン実行履歴。履歴は 90 日間保持されます。
+          <span className="inline-flex items-center gap-1.5 align-bottom">
+            <IntegrationIcon type={integration.type} />
+            {integration.displayName}（{INTEGRATION_TYPE_LABELS[integration.type] ?? integration.type}）
+          </span>
+          のスキャン実行履歴。履歴は 90 日間保持されます。
         </p>
         <div className="mt-2">
           <DocsLink slug="integrations/scan-logs" label="スキャン履歴の見方" />

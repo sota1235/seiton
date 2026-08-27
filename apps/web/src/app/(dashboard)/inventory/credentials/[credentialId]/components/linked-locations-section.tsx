@@ -3,6 +3,7 @@
 import NextLink from 'next/link'
 import { Plus, X } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
+import { ServiceIcon } from '@/components/icons'
 import { ManagedBadge } from '@/components/managed-badge'
 
 export type LinkedLocation = {
@@ -53,7 +54,10 @@ export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: L
               {/* flex-wrap で各要素を折り返す。nowrap だと識別子だけが縮小可能な要素になり、
                   break-all と相まって 1 文字ずつ折り返してしまう */}
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
-                <span className="text-xs text-gray-400 shrink-0">{loc.serviceName}</span>
+                <span className="inline-flex items-center gap-1 text-xs text-gray-400 shrink-0">
+                  <ServiceIcon serviceName={loc.serviceName} className="w-3.5 h-3.5" />
+                  {loc.serviceName}
+                </span>
                 <NextLink
                   href={`/inventory/${loc.id}`}
                   className="text-sm text-blue-600 hover:underline break-all min-w-0"

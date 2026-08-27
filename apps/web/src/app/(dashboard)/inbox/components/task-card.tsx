@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { Link as LinkIcon, RotateCcw, NotebookText } from 'lucide-react'
+import { ServiceIcon } from '@/components/icons'
 
 type UnlinkedTask = {
   taskType: 'unlinked'
@@ -94,6 +95,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
               {task.identifier}
             </p>
             <p className="text-xs text-gray-500 truncate">
+              <ServiceIcon serviceName={task.serviceName} className="w-3.5 h-3.5 inline-block align-text-bottom mr-1" />
               {task.serviceName} / {task.path || task.typeName}
             </p>
           </div>
@@ -117,6 +119,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
               </span>
             </div>
             <p className="text-sm font-medium text-gray-900 truncate">
+              <ServiceIcon serviceName={task.serviceName} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
               {task.serviceName} / {task.keyTypeName}
               {task.identifierHint && (
                 <span className="ml-1.5 font-normal text-gray-500">****{task.identifierHint}</span>
@@ -147,6 +150,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
             </span>
           </div>
           <p className="text-sm font-medium text-gray-900 truncate">
+            <ServiceIcon serviceName={task.serviceName} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
             {task.serviceName}
           </p>
           <p className="text-xs text-gray-500">
