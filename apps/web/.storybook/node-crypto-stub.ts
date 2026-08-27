@@ -17,14 +17,3 @@ export const createPublicKey = unavailable('createPublicKey')
 export const generateKeyPairSync = unavailable('generateKeyPairSync')
 export const randomBytes = unavailable('randomBytes')
 export const timingSafeEqual = unavailable('timingSafeEqual')
-
-export default {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  createPrivateKey,
-  createPublicKey,
-  generateKeyPairSync,
-  randomBytes,
-  timingSafeEqual,
-}

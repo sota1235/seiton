@@ -35,8 +35,8 @@ export function RelatedLocationsSection({ locations }: RelatedLocationsSectionPr
               className="flex items-center justify-between p-3 border rounded-md bg-gray-50"
             >
               <div className="flex items-center gap-3">
-                <span className="inline-flex items-center gap-1 text-xs text-gray-400">
-                  <ServiceIcon serviceName={loc.serviceName} className="w-3.5 h-3.5" />
+                <span className="text-xs text-gray-400">
+                  <ServiceIcon serviceName={loc.serviceName} className="w-3.5 h-3.5 inline-block align-text-bottom mr-1" />
                   {loc.serviceName}
                 </span>
                 <NextLink

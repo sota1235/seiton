@@ -1,13 +1,12 @@
 import type { ComponentType, SVGProps } from 'react'
 import type { IntegrationType } from '@seiton/shared'
-import { cn } from '@/lib/utils'
 import { AWSIcon } from './aws-icon'
 import { CloudflareIcon } from './cloudflare-icon'
 import { GitHubIcon } from './github-icon'
 import { GoogleCloudIcon } from './google-cloud-icon'
 import { OnePasswordIcon } from './onepassword-icon'
 
-export const INTEGRATION_ICON_COMPONENTS: Record<
+const INTEGRATION_ICON_COMPONENTS: Record<
   IntegrationType,
   ComponentType<SVGProps<SVGSVGElement>>
 > = {
@@ -27,7 +26,9 @@ type IntegrationIconProps = {
 }
 
 export function IntegrationIcon({ type, className = 'w-4 h-4', muted = false }: IntegrationIconProps) {
+  // 'constructor' 等のプロトタイプ継承キーを Icon として拾わないよう、自身のキーに限定する
+  if (!Object.hasOwn(INTEGRATION_ICON_COMPONENTS, type)) return null
   const Icon = INTEGRATION_ICON_COMPONENTS[type as IntegrationType]
-  if (!Icon) return null
-  return <Icon className={cn(className, muted && 'grayscale opacity-60')} />
+  // shrink-0: flex コンテナ内で長い名前と幅を取り合ってもアイコンが潰れないようにする
+  return <Icon className={muted ? `${className} shrink-0 grayscale opacity-60` : `${className} shrink-0`} />
 }

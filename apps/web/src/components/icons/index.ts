@@ -1,7 +1,2 @@
-export { AWSIcon } from './aws-icon'
-export { CloudflareIcon } from './cloudflare-icon'
-export { GitHubIcon } from './github-icon'
-export { GoogleCloudIcon } from './google-cloud-icon'
-export { OnePasswordIcon } from './onepassword-icon'
-export { IntegrationIcon, INTEGRATION_ICON_COMPONENTS } from './integration-icon'
+export { IntegrationIcon } from './integration-icon'
 export { ServiceIcon } from './service-icon'

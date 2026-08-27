@@ -66,11 +66,9 @@ export default async function ScanLogsPage({
         </NextLink>
         <h2 className="mt-2 text-2xl font-bold">スキャン履歴</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5 align-bottom">
-            <IntegrationIcon type={integration.type} />
-            {integration.displayName}（{INTEGRATION_TYPE_LABELS[integration.type] ?? integration.type}）
-          </span>
-          のスキャン実行履歴。履歴は 90 日間保持されます。
+          {/* 文全体を通常のインラインテキストのままにする（inline-flex で括ると長い名前が折り返せない） */}
+          <IntegrationIcon type={integration.type} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
+          {integration.displayName}（{INTEGRATION_TYPE_LABELS[integration.type] ?? integration.type}）のスキャン実行履歴。履歴は 90 日間保持されます。
         </p>
         <div className="mt-2">
           <DocsLink slug="integrations/scan-logs" label="スキャン履歴の見方" />

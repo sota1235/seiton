@@ -164,7 +164,7 @@ export function IntegrationCard({
           <StatusBadge status={integration.status} />
           <IntegrationIcon
             type={integration.type}
-            className="w-6 h-6 shrink-0"
+            className="w-6 h-6"
             muted={integration.status === 'disconnected'}
           />
           <div className="min-w-0">

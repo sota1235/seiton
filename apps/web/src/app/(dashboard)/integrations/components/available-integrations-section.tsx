@@ -4,32 +4,29 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { IntegrationType } from '@seiton/shared'
 import { IntegrationIcon } from '@/components/icons'
+import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
 import { CreateIntegrationDialog } from './create-integration-dialog'
 
-const availableIntegrations: { type: IntegrationType; name: string; description: string }[] = [
+// 表示名は INTEGRATION_TYPE_LABELS（接続ダイアログの初期表示名と同じソース）から引く
+const availableIntegrations: { type: IntegrationType; description: string }[] = [
   {
     type: 'github',
-    name: 'GitHub',
     description: 'Actions Secrets / Organization Secrets をスキャン',
   },
   {
     type: 'gcp',
-    name: 'Google Cloud',
     description: 'サービスアカウントキー / IAM をスキャン',
   },
   {
     type: 'aws',
-    name: 'AWS',
     description: 'Secrets Manager / IAM Access Key をスキャン',
   },
   {
     type: 'cloudflare',
-    name: 'Cloudflare',
     description: 'Workers Secrets / Account API Token をスキャン',
   },
   {
     type: 'onepassword',
-    name: '1Password',
     description: '同期タグを付けた Vault アイテムをスキャン（承認したものだけ同期）',
   },
 ]
@@ -51,7 +48,7 @@ export function AvailableIntegrationsSection() {
             <div className="flex items-center gap-3">
               <IntegrationIcon type={integration.type} className="w-6 h-6" />
               <div>
-                <p className="text-sm font-medium">{integration.name}</p>
+                <p className="text-sm font-medium">{INTEGRATION_TYPE_LABELS[integration.type]}</p>
                 <p className="text-xs text-muted-foreground">{integration.description}</p>
               </div>
             </div>
