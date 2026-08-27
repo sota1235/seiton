@@ -14,6 +14,8 @@ export type LocationFilters = {
 export type CredentialFilters = {
   search: string
   serviceId: string
+  /** '' = 稼働中のみ（デフォルト） / 'archived' = アーカイブのみ / 'all' = すべて */
+  status: string
 }
 
 type InventoryFiltersProps = {
@@ -100,6 +102,17 @@ export function InventoryFilters({
         }
         services={services}
       />
+      <select
+        value={credentialFilters.status}
+        onChange={(e) =>
+          onCredentialFilterChange({ ...credentialFilters, status: e.target.value })
+        }
+        className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 max-w-full"
+      >
+        <option value="">稼働中のみ</option>
+        <option value="archived">アーカイブのみ</option>
+        <option value="all">すべて</option>
+      </select>
     </div>
   )
 }

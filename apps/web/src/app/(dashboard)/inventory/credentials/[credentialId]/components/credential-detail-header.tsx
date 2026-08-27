@@ -1,36 +1,64 @@
 'use client'
 
+import {
+  deriveCredentialDisplayStatus,
+  type CredentialDisplayStatusKey,
+} from '@seiton/shared'
 import { ServiceIcon } from '@/components/icons'
 import { ManagedBadge } from '@/components/managed-badge'
 
-const STATUS_STYLES: Record<string, string> = {
+const STATUS_STYLES: Record<CredentialDisplayStatusKey, string> = {
   active: 'bg-green-50 text-green-700 border-green-200',
-  revoked: 'bg-red-50 text-red-600 border-red-200',
-}
-
-const STATUS_LABELS: Record<string, string> = {
-  active: 'Active',
-  revoked: 'Revoked',
+  archived: 'bg-gray-100 text-gray-500 border-gray-200',
+  issuer_dead: 'bg-red-50 text-red-600 border-red-200',
+  issuer_missing: 'bg-amber-50 text-amber-700 border-amber-200',
+  planned_revoke: 'bg-orange-50 text-orange-700 border-orange-200',
 }
 
 export type CredentialDetailHeaderProps = {
   serviceName: string
   keyTypeName: string
   status: string
-  /** 接続中インテグレーションの管理 Credential の場合、その表示情報（削除を無効化する） */
+  issuerStatus?: string | null
+  issuerMissingSince?: string | null
+  plannedAction?: string | null
+  /** 発行元同期対象（発行元で有効なうちはアーカイブ不可）かどうかの判定に使う */
+  sourceIntegrationId?: string | null
+  /** 接続中インテグレーションの管理 Credential の場合、その表示情報（アーカイブを無効化する） */
   managedIntegration?: { id: string; displayName: string } | null
   onEdit: () => void
-  onDelete: () => void
+  onArchive: () => void
+  onRestore: () => void
 }
 
 export function CredentialDetailHeader({
   serviceName,
   keyTypeName,
   status,
+  issuerStatus = null,
+  issuerMissingSince = null,
+  plannedAction = null,
+  sourceIntegrationId = null,
   managedIntegration,
   onEdit,
-  onDelete,
+  onArchive,
+  onRestore,
 }: CredentialDetailHeaderProps) {
+  const display = deriveCredentialDisplayStatus({
+    status,
+    issuerStatus,
+    issuerMissingSince,
+    plannedAction,
+  })
+  // 発行元同期対象は、発行元で失効が確認できるまでアーカイブ不可（spec-inventory-lifecycle.md §7）
+  const issuerStillActive =
+    sourceIntegrationId !== null && (issuerStatus === null || issuerStatus === 'active')
+  const archiveDisabledReason = managedIntegration
+    ? `インテグレーション「${managedIntegration.displayName}」の接続中はアーカイブできません。切断は インテグレーション管理 から行えます`
+    : issuerStillActive
+      ? '発行元でまだ有効なため、アーカイブできません。先に発行元のコンソールでキーを失効させてください'
+      : undefined
+
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 mb-6">
       <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
@@ -40,10 +68,18 @@ export function CredentialDetailHeader({
           {keyTypeName}
         </span>
         <span
-          className={`text-xs font-medium px-2 py-0.5 rounded border shrink-0 ${STATUS_STYLES[status] ?? 'bg-gray-50 text-gray-600 border-gray-200'}`}
+          className={`text-xs font-medium px-2 py-0.5 rounded border shrink-0 ${STATUS_STYLES[display.key]}`}
         >
-          {STATUS_LABELS[status] ?? status}
+          {display.label}
         </span>
+        {display.badges.map((badge) => (
+          <span
+            key={badge.key}
+            className={`text-xs px-2 py-0.5 rounded border shrink-0 ${STATUS_STYLES[badge.key]}`}
+          >
+            {badge.label}
+          </span>
+        ))}
         {managedIntegration && <ManagedBadge integrationName={managedIntegration.displayName} />}
       </div>
       <div className="flex items-center gap-2 shrink-0">
@@ -53,18 +89,21 @@ export function CredentialDetailHeader({
         >
           編集
         </button>
-        {status !== 'revoked' && (
+        {status === 'archived' ? (
           <button
-            onClick={onDelete}
-            disabled={!!managedIntegration}
-            title={
-              managedIntegration
-                ? `インテグレーション「${managedIntegration.displayName}」の接続中は削除できません。切断は インテグレーション管理 から行えます`
-                : undefined
-            }
+            onClick={onRestore}
+            className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+          >
+            復元
+          </button>
+        ) : (
+          <button
+            onClick={onArchive}
+            disabled={archiveDisabledReason !== undefined}
+            title={archiveDisabledReason}
             className="text-sm px-4 py-2 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
           >
-            削除
+            アーカイブ
           </button>
         )}
       </div>

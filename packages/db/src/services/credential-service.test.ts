@@ -58,7 +58,7 @@ vi.mock('./tenant-validation', () => ({
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
-import { createCredential, updateCredential, revokeCredential, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
+import { createCredential, updateCredential, archiveCredential, restoreCredential, syncCredentialIssuerState, markCredentialMissingAtIssuer, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
 import { ServiceConfigError } from './service-config-service'
 
 describe('createCredential', () => {
@@ -284,7 +284,7 @@ describe('updateCredential', () => {
   })
 })
 
-describe('revokeCredential', () => {
+describe('archiveCredential', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     const updateReturningMock = vi.fn().mockResolvedValue([])
@@ -299,7 +299,7 @@ describe('revokeCredential', () => {
     mocks.findFirst.mockResolvedValue(undefined)
 
     await expect(
-      revokeCredential({
+      archiveCredential({
         credentialId: 'cred-1',
         organizationId: 'org-1',
         actorType: 'user',
@@ -308,13 +308,15 @@ describe('revokeCredential', () => {
     ).rejects.toThrow(CredentialServiceError)
   })
 
-  it('Credential を revoke し、nhiLinks 削除、audit log 記録する', async () => {
+  it('Credential を archived にし、nhiLinks は削除せず、audit log を記録する', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'cred-1',
       status: 'active',
+      sourceIntegrationId: null,
+      issuerStatus: null,
     })
 
-    await revokeCredential({
+    await archiveCredential({
       credentialId: 'cred-1',
       organizationId: 'org-1',
       actorType: 'user',
@@ -323,15 +325,165 @@ describe('revokeCredential', () => {
 
     // update: 1 (credential status)
     expect(mocks.update).toHaveBeenCalledTimes(1)
-    // delete: 1 (nhiLinks)
-    expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'archived' }),
+    )
+    // nhiLinks は削除しない（「失効した鍵がどこに残っているか」の導出に必要）
+    expect(mocks.deleteFn).not.toHaveBeenCalled()
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: AUDIT_ACTIONS.CREDENTIAL_REVOKE,
+        action: AUDIT_ACTIONS.CREDENTIAL_ARCHIVE,
         before: { status: 'active' },
-        after: { status: 'revoked' },
+        after: { status: 'archived' },
       }),
     )
+  })
+
+  it('発行元同期対象は発行元で有効なうちはアーカイブできない（ISSUER_STILL_ACTIVE）', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      status: 'active',
+      sourceIntegrationId: 'int-1',
+      issuerStatus: 'active',
+    })
+
+    await expect(
+      archiveCredential({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ name: 'CredentialServiceError', code: 'ISSUER_STILL_ACTIVE' })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('発行元同期対象でも issuer_status が未取得（null）のうちはアーカイブできない', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      status: 'active',
+      sourceIntegrationId: 'int-1',
+      issuerStatus: null,
+    })
+
+    await expect(
+      archiveCredential({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'ISSUER_STILL_ACTIVE' })
+  })
+
+  it('発行元で失効が確認できていればアーカイブできる', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      status: 'active',
+      sourceIntegrationId: 'int-1',
+      issuerStatus: 'expired',
+    })
+
+    await archiveCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'archived' }),
+    )
+  })
+})
+
+describe('restoreCredential', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const updateReturningMock = vi.fn().mockResolvedValue([])
+    const updateWhereMock = vi.fn().mockReturnValue({ returning: updateReturningMock })
+    mocks.updateSet.mockReturnValue({ where: updateWhereMock })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+  })
+
+  it('archived でない Credential は復元できない（NOT_ARCHIVED）', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', status: 'active' })
+
+    await expect(
+      restoreCredential({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'NOT_ARCHIVED' })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('archived の Credential を active に戻し、audit log を記録する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', status: 'archived' })
+
+    await restoreCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'active' }),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.CREDENTIAL_RESTORE,
+        before: { status: 'archived' },
+        after: { status: 'active' },
+      }),
+    )
+  })
+})
+
+describe('syncCredentialIssuerState / markCredentialMissingAtIssuer', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const updateWhereMock = vi.fn().mockResolvedValue(undefined)
+    mocks.updateSet.mockReturnValue({ where: updateWhereMock })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+  })
+
+  it('発行元の状態を issuer_* 列に反映し、消失フラグをクリアする', async () => {
+    await syncCredentialIssuerState({
+      credentialId: 'cred-1',
+      issuerStatus: 'expired',
+      issuerCredentialId: 'apikey_01',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        issuerStatus: 'expired',
+        issuerCredentialId: 'apikey_01',
+        issuerMissingSince: null,
+      }),
+    )
+    // 台帳 status には触れない
+    const setArg = mocks.updateSet.mock.calls[0]![0]!
+    expect(setArg).not.toHaveProperty('status')
+  })
+
+  it('issuerCredentialId 未指定なら既存値を上書きしない', async () => {
+    await syncCredentialIssuerState({ credentialId: 'cred-1', issuerStatus: 'active' })
+
+    const setArg = mocks.updateSet.mock.calls[0]![0]!
+    expect(setArg).not.toHaveProperty('issuerCredentialId')
+  })
+
+  it('消失の記録は issuer_status を保持したまま時刻のみセットする', async () => {
+    await markCredentialMissingAtIssuer({ credentialId: 'cred-1' })
+
+    const setArg = mocks.updateSet.mock.calls[0]![0]!
+    expect(setArg).toHaveProperty('issuerMissingSince')
+    expect(setArg).not.toHaveProperty('issuerStatus')
+    expect(setArg).not.toHaveProperty('status')
   })
 })
 
@@ -1174,7 +1326,7 @@ describe('managed credential のロック', () => {
     mocks.update.mockReturnValue({ set: mocks.updateSet })
   })
 
-  it('接続中の管理 Credential は revoke できない（MANAGED_BY_INTEGRATION）', async () => {
+  it('接続中の管理 Credential はアーカイブできない（MANAGED_BY_INTEGRATION）', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'cred-1',
       status: 'active',
@@ -1182,7 +1334,7 @@ describe('managed credential のロック', () => {
     })
 
     await expect(
-      revokeCredential({
+      archiveCredential({
         credentialId: 'cred-1',
         organizationId: 'org-1',
         actorType: 'user',

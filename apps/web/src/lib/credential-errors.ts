@@ -59,6 +59,10 @@ export function credentialErrorResponse(
     case 'SCANNER_MANAGED':
     case 'INVALID_ADMIN':
       return NextResponse.json({ error: err.message }, { status: 400 })
+    // 発行元でまだ有効な同期対象のアーカイブ / 非アーカイブ行の復元は、現在の状態との競合として 409
+    case 'ISSUER_STILL_ACTIVE':
+    case 'NOT_ARCHIVED':
+      return NextResponse.json({ error: err.message }, { status: 409 })
     default:
       return null
   }

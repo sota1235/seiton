@@ -1,6 +1,7 @@
 'use client'
 
 import NextLink from 'next/link'
+import { deriveCredentialDisplayStatus } from '@seiton/shared'
 import { formatDate } from '@/lib/utils'
 import { ServiceIcon } from '@/components/icons'
 import { LinkStatusBadge } from './link-status-badge'
@@ -16,8 +17,27 @@ export type CredentialItem = {
   lastRotatedAt: string | null
   rotationPeriodDays: number | null
   status: string
+  issuerStatus?: string | null
+  issuerMissingSince?: string | null
+  plannedAction?: string | null
   locationCount: number
   createdAt: string
+}
+
+/** 通常の稼働中以外（アーカイブ・失効・消失・廃止予定）のときだけ表示ステータスのバッジを出す */
+function DisplayStatusBadge({ item }: { item: CredentialItem }) {
+  const display = deriveCredentialDisplayStatus({
+    status: item.status,
+    issuerStatus: item.issuerStatus ?? null,
+    issuerMissingSince: item.issuerMissingSince ?? null,
+    plannedAction: item.plannedAction ?? null,
+  })
+  if (display.key === 'active') return null
+  return (
+    <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 shrink-0">
+      {display.label}
+    </span>
+  )
 }
 
 export type CredentialTableProps = {
@@ -60,6 +80,7 @@ export function CredentialTable({ items }: CredentialTableProps) {
                   <ServiceIcon serviceName={item.service.name} />
                   {item.service.name}
                 </NextLink>
+                <DisplayStatusBadge item={item} />
               </td>
               <td className="px-4 py-3 text-gray-600">
                 {item.keyType.name}

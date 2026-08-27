@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { and, eq, desc, asc, ne } from 'drizzle-orm'
+import { and, eq, desc, asc } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityCredentials, createCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -8,7 +8,7 @@ import { credentialErrorResponse } from '@/lib/credential-errors'
 import { idSchema, createCredentialBodySchema } from '@/lib/schemas'
 
 const querySchema = z.object({
-  status: z.enum(['active', 'revoked', 'all']).optional(),
+  status: z.enum(['active', 'archived', 'all']).optional(),
   sort: z.enum(['createdAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
   serviceId: idSchema.optional(),
@@ -29,11 +29,11 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     conditions.push(eq(identityCredentials.serviceId, serviceId))
   }
 
-  // デフォルトは active のみ表示
-  if (status === 'revoked') {
-    conditions.push(eq(identityCredentials.status, 'revoked'))
+  // デフォルトは active のみ表示（status は active / archived の 2 値。spec-inventory-lifecycle.md）
+  if (status === 'archived') {
+    conditions.push(eq(identityCredentials.status, 'archived'))
   } else if (status !== 'all') {
-    conditions.push(ne(identityCredentials.status, 'revoked'))
+    conditions.push(eq(identityCredentials.status, 'active'))
   }
 
   const sortColumn = identityCredentials.createdAt
@@ -62,6 +62,10 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     lastRotatedAt: cred.lastRotatedAt,
     rotationPeriodDays: cred.rotationPeriodDays,
     status: cred.status,
+    issuerStatus: cred.issuerStatus,
+    issuerMissingSince: cred.issuerMissingSince,
+    plannedAction: cred.plannedAction,
+    sourceIntegrationId: cred.sourceIntegrationId,
     locationCount: cred.nhiLinks.length,
     createdAt: cred.createdAt,
     managedIntegration: cred.managedIntegration

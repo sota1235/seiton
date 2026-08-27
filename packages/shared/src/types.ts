@@ -26,6 +26,11 @@ export type KeyType =
 
 export type EnrichmentSource = 'slack' | 'manual' | 'scanner'
 
-export type CredentialStatus = 'active' | 'inactive' | 'revoked'
+// 台帳ライフサイクル（spec-inventory-lifecycle.md）。「発行元での事実」は issuer_status に分離し、
+// この 2 値には発行元の状態を混ぜない
+export type CredentialStatus = 'active' | 'archived'
+
+// 人間による廃止予定の宣言
+export type CredentialPlannedAction = 'revoke'
 
 export type ScanStatus = 'success' | 'partial' | 'failed'

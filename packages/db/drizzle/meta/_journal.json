@@ -183,6 +183,13 @@
       "when": 1787616000000,
       "tag": "0025_add_credential_last_used_at",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1787806412041,
+      "tag": "0026_inventory_lifecycle_credentials",
+      "breakpoints": true
     }
   ]
 }

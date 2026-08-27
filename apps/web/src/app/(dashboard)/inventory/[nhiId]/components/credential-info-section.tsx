@@ -25,6 +25,14 @@ export type CredentialInfo = {
   lastUsedAt: string | null
   rotationPeriodDays: number | null
   status: string
+  /** 発行元が返した状態（スキャナ専用列）。手動管理では null */
+  issuerStatus?: string | null
+  /** 発行元の一覧から消えていた最初の時刻。null = 直近のスキャンで確認済みか同期対象外 */
+  issuerMissingSince?: string | null
+  /** 人間による廃止予定の宣言 */
+  plannedAction?: string | null
+  /** 発行元同期しているインテグレーション。null = 手動管理 */
+  sourceIntegrationId?: string | null
   enrichedAt: string | null
   enrichmentSource: string | null
   createdAt?: string | null

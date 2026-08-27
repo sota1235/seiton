@@ -12,6 +12,7 @@ import { validateServiceKeyTypeBelongsToOrg, validateLocationServiceTypeBelongsT
 import { assertNotManagedByIntegration } from './managed-inventory-service'
 import { isUniqueViolation } from './db-errors'
 import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
+import { isIssuerDead } from '@seiton/shared'
 
 export type CreateCredentialParams = {
   organizationId: string
@@ -50,12 +51,14 @@ export type UpdateCredentialParams = {
   actorId: string | null
 }
 
-export type RevokeCredentialParams = {
+export type ArchiveCredentialParams = {
   credentialId: string
   organizationId: string
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
+
+export type RestoreCredentialParams = ArchiveCredentialParams
 
 export class CredentialServiceError extends Error {
   constructor(
@@ -68,7 +71,12 @@ export class CredentialServiceError extends Error {
       | 'ALREADY_LINKED'
       | 'DUPLICATE'
       | 'SCANNER_MANAGED'
-      | 'INVALID_ADMIN',
+      | 'INVALID_ADMIN'
+      // 発行元同期対象の Credential が発行元でまだ有効なうちはアーカイブできない
+      //（「revoke したことにして忘れる」防止。spec-inventory-lifecycle.md §7）
+      | 'ISSUER_STILL_ACTIVE'
+      // 復元しようとした Credential がアーカイブ状態でない
+      | 'NOT_ARCHIVED',
   ) {
     super(message)
     this.name = 'CredentialServiceError'
@@ -321,7 +329,7 @@ export async function updateCredential(params: UpdateCredentialParams) {
   return updated!
 }
 
-export async function revokeCredential(params: RevokeCredentialParams) {
+export async function archiveCredential(params: ArchiveCredentialParams) {
   const existing = await db.query.identityCredentials.findFirst({
     where: and(
       eq(identityCredentials.id, params.credentialId),
@@ -333,33 +341,126 @@ export async function revokeCredential(params: RevokeCredentialParams) {
     throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
   }
 
-  // seiton が現に使用中のキーを「失効済み」と記録するのは実態と矛盾するため、
+  // seiton が現に使用中のキーをアーカイブするのは実態と矛盾するため、
   // 接続中はロックする（spec-integration-credential-self-management.md §5.3）
-  await assertNotManagedByIntegration(existing.managedIntegrationId, 'この Credential を削除・Revoke')
+  await assertNotManagedByIntegration(existing.managedIntegrationId, 'この Credential を削除・アーカイブ')
+
+  // 発行元同期対象は、発行元で失効が確認できるまでアーカイブさせない。
+  // 台帳から隠した後に実際の失効作業を忘れる事故を防ぐ（spec-inventory-lifecycle.md §7）
+  if (existing.sourceIntegrationId && !isIssuerDead(existing.issuerStatus ?? null)) {
+    throw new CredentialServiceError(
+      '発行元でまだ有効なため、アーカイブできません。先に発行元のコンソールでキーを失効させてください',
+      'ISSUER_STILL_ACTIVE',
+    )
+  }
 
   const now = new Date()
 
-  // status を revoked に更新
+  // status のみ archived に更新する。nhi_links は削除しない —
+  // 「失効した鍵がどこに残っているか」の導出（spec-inventory-lifecycle.md §5）に必要
   await db
     .update(identityCredentials)
-    .set({ status: 'revoked', updatedAt: now })
+    .set({ status: 'archived', updatedAt: now })
     .where(eq(identityCredentials.id, params.credentialId))
-
-  // nhiLinks を削除
-  await db
-    .delete(nhiLinks)
-    .where(eq(nhiLinks.credentialId, params.credentialId))
 
   await createAuditLog({
     organizationId: params.organizationId,
     actorType: params.actorType,
     actorId: params.actorId,
-    action: AUDIT_ACTIONS.CREDENTIAL_REVOKE,
+    action: AUDIT_ACTIONS.CREDENTIAL_ARCHIVE,
     resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
     resourceId: params.credentialId,
     before: { status: existing.status },
-    after: { status: 'revoked' },
+    after: { status: 'archived' },
   })
+}
+
+export async function restoreCredential(params: RestoreCredentialParams) {
+  const existing = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, params.credentialId),
+      eq(identityCredentials.organizationId, params.organizationId),
+    ),
+  })
+
+  if (!existing) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  if (existing.status !== 'archived') {
+    throw new CredentialServiceError('Credential is not archived', 'NOT_ARCHIVED')
+  }
+
+  await db
+    .update(identityCredentials)
+    .set({ status: 'active', updatedAt: new Date() })
+    .where(eq(identityCredentials.id, params.credentialId))
+
+  await createAuditLog({
+    organizationId: params.organizationId,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    action: AUDIT_ACTIONS.CREDENTIAL_RESTORE,
+    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+    resourceId: params.credentialId,
+    before: { status: existing.status },
+    after: { status: 'active' },
+  })
+}
+
+export type SyncCredentialIssuerStateParams = {
+  credentialId: string
+  /** 発行元が返した状態そのまま（マッピングで潰さない） */
+  issuerStatus: string
+  /** 発行元でのキー ID。初回検出時にセットする */
+  issuerCredentialId?: string
+  syncedAt?: Date
+}
+
+/**
+ * スキャナ専用: 発行元の状態を issuer_* 列に反映する。
+ * 台帳 status・nhi_links・ユーザー編集項目には一切触れない（spec-inventory-lifecycle.md §6）。
+ * 正常取得できた場合のみ呼ぶこと（取得失敗時は何も書かない）。
+ */
+export async function syncCredentialIssuerState(
+  params: SyncCredentialIssuerStateParams,
+  tx: Tx | typeof db = db,
+) {
+  const syncedAt = params.syncedAt ?? new Date()
+  await tx
+    .update(identityCredentials)
+    .set({
+      issuerStatus: params.issuerStatus,
+      ...(params.issuerCredentialId !== undefined
+        ? { issuerCredentialId: params.issuerCredentialId }
+        : {}),
+      // 再検出したら消失フラグをクリアする
+      issuerMissingSince: null,
+      issuerSyncedAt: syncedAt,
+      updatedAt: syncedAt,
+    })
+    .where(eq(identityCredentials.id, params.credentialId))
+}
+
+/**
+ * スキャナ専用: 正常なスキャンで発行元の一覧に居なかったことを記録する。
+ * issuer_status は最後の既知値を保持したまま消失時刻のみ記録する（消失 ≠ 失効）。
+ * 既に消失記録済みの場合は最初の検知時刻を維持する
+ */
+export async function markCredentialMissingAtIssuer(
+  params: { credentialId: string; at?: Date },
+  tx: Tx | typeof db = db,
+) {
+  const at = params.at ?? new Date()
+  await tx
+    .update(identityCredentials)
+    .set({ issuerMissingSince: at, issuerSyncedAt: at, updatedAt: at })
+    .where(
+      and(
+        eq(identityCredentials.id, params.credentialId),
+        isNull(identityCredentials.issuerMissingSince),
+      ),
+    )
 }
 
 export type LinkLocationToCredentialParams = {

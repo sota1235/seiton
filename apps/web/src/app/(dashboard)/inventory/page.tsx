@@ -43,6 +43,7 @@ export default function InventoryPage() {
   const [credentialFilters, setCredentialFilters] = useState<CredentialFilters>({
     search: '',
     serviceId: '',
+    status: '',
   })
   const [services, setServices] = useState<{ id: string; name: string }[]>([])
   const { services: locationServices } = useLocationOptions(true)
@@ -82,6 +83,7 @@ export default function InventoryPage() {
       const params = new URLSearchParams()
       if (credentialFilters.search) params.set('search', credentialFilters.search)
       if (credentialFilters.serviceId) params.set('serviceId', credentialFilters.serviceId)
+      if (credentialFilters.status) params.set('status', credentialFilters.status)
 
       const res = await fetch(`/api/inventory/credentials?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')

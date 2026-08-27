@@ -17,7 +17,9 @@ export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
 export const AUDIT_ACTIONS = {
   CREDENTIAL_CREATE: 'credential.create',
   CREDENTIAL_UPDATE: 'credential.update',
-  CREDENTIAL_REVOKE: 'credential.revoke',
+  CREDENTIAL_REVOKE: 'credential.revoke', // 旧アクション。既存の監査ログ表示のために残す（新規記録には使わない）
+  CREDENTIAL_ARCHIVE: 'credential.archive',
+  CREDENTIAL_RESTORE: 'credential.restore',
   ENRICHMENT_CREATE: 'enrichment.create',
   NHI_LINK_CREATE: 'nhi_link.create',
   NHI_LINK_DELETE: 'nhi_link.delete',

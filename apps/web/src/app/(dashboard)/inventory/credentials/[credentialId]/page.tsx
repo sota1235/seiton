@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { CredentialDetailHeader } from './components/credential-detail-header'
@@ -33,7 +33,6 @@ type CredentialDetailData = {
 
 export default function CredentialDetailPage() {
   const params = useParams()
-  const router = useRouter()
   const credentialId = params.credentialId as string
 
   const [loading, setLoading] = useState(true)
@@ -42,6 +41,7 @@ export default function CredentialDetailPage() {
   const [editSubmitting, setEditSubmitting] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [archiveError, setArchiveError] = useState<string | null>(null)
   const [showAddLocationDialog, setShowAddLocationDialog] = useState(false)
   const [unlinkTarget, setUnlinkTarget] = useState<{ id: string; identifier: string } | null>(null)
   const [isUnlinking, setIsUnlinking] = useState(false)
@@ -170,18 +170,36 @@ export default function CredentialDetailPage() {
     }
   }
 
-  async function handleDelete() {
+  async function handleArchive() {
     setIsDeleting(true)
+    setArchiveError(null)
     try {
       const res = await fetch(`/api/inventory/credentials/${credentialId}`, {
         method: 'DELETE',
       })
       if (res.ok) {
-        router.push('/inventory')
+        setShowDeleteDialog(false)
+        await fetchDetail()
+      } else {
+        // 発行元でまだ有効（409）等の理由をダイアログ内に表示する
+        const body = await res.json().catch(() => null)
+        setArchiveError(body?.error ?? 'アーカイブに失敗しました')
       }
     } finally {
       setIsDeleting(false)
-      setShowDeleteDialog(false)
+    }
+  }
+
+  async function handleRestore() {
+    try {
+      const res = await fetch(`/api/inventory/credentials/${credentialId}/restore`, {
+        method: 'POST',
+      })
+      if (res.ok) {
+        await fetchDetail()
+      }
+    } catch (err) {
+      console.error(err)
     }
   }
 
@@ -227,9 +245,17 @@ export default function CredentialDetailPage() {
         serviceName={data.credential.service.name}
         keyTypeName={data.credential.keyType.name}
         status={data.credential.status}
+        issuerStatus={data.credential.issuerStatus ?? null}
+        issuerMissingSince={data.credential.issuerMissingSince ?? null}
+        plannedAction={data.credential.plannedAction ?? null}
+        sourceIntegrationId={data.credential.sourceIntegrationId ?? null}
         managedIntegration={data.credential.managedIntegration}
         onEdit={() => setShowEditForm(!showEditForm)}
-        onDelete={() => setShowDeleteDialog(true)}
+        onArchive={() => {
+          setArchiveError(null)
+          setShowDeleteDialog(true)
+        }}
+        onRestore={handleRestore}
       />
 
       <div className="space-y-6">
@@ -296,7 +322,8 @@ export default function CredentialDetailPage() {
         open={showDeleteDialog}
         serviceName={data.credential.service.name}
         isDeleting={isDeleting}
-        onConfirm={handleDelete}
+        error={archiveError}
+        onConfirm={handleArchive}
         onCancel={() => setShowDeleteDialog(false)}
       />
 

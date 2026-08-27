@@ -23,7 +23,21 @@ export const identityCredentials = pgTable('identity_credentials', {
   // 「作られてから一度も使われていない」「長期間使われていない」鍵の判別に使う
   lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
   rotationPeriodDays: integer('rotation_period_days'),
+  // 台帳ライフサイクル: 'active' | 'archived'（spec-inventory-lifecycle.md）。
+  // 「発行元での事実」はここではなく issuer_* 列に持つ
   status: varchar('status', { length: 50 }).notNull().default('active'),
+  // この行を同期しているインテグレーション。NULL = 手動管理（発行元同期の対象外）
+  sourceIntegrationId: varchar('source_integration_id', { length: 36 }).references(() => integrations.id),
+  // 発行元が返した状態をそのまま保持する（マッピングで潰さない）。書き手はスキャナのみ
+  issuerStatus: varchar('issuer_status', { length: 50 }),
+  // 発行元でのキー ID（例: apikey_01...）。スキャン結果との突合キー
+  issuerCredentialId: varchar('issuer_credential_id', { length: 100 }),
+  // 正常なスキャンで発行元の一覧から消えていた最初の時刻。再検出でクリア（消失 ≠ 失効）
+  issuerMissingSince: timestamp('issuer_missing_since', { withTimezone: true }),
+  // 発行元の情報を最後に正常取得できた時刻
+  issuerSyncedAt: timestamp('issuer_synced_at', { withTimezone: true }),
+  // 人間による廃止予定の宣言（当面は 'revoke' のみ）。書き手は人間のみ
+  plannedAction: varchar('planned_action', { length: 50 }),
   // セットされている場合、この行は当該インテグレーションの認証情報を表すシステム管理レコード
   // （spec-integration-credential-self-management.md）。接続中はライフサイクル操作をロックする
   managedIntegrationId: varchar('managed_integration_id', { length: 36 }).references(() => integrations.id),
@@ -35,6 +49,7 @@ export const identityCredentials = pgTable('identity_credentials', {
 }, (table) => ({
   serviceIdx: index('idx_identity_credentials_service').on(table.serviceId),
   keyTypeIdx: index('idx_identity_credentials_key_type').on(table.keyTypeId),
+  sourceIntegrationIdx: index('idx_identity_credentials_source_integration').on(table.sourceIntegrationId),
   // 1 インテグレーションにつき管理 Credential は 1 行
   managedIntegrationUniq: uniqueIndex('identity_credentials_managed_integration_unique')
     .on(table.managedIntegrationId),

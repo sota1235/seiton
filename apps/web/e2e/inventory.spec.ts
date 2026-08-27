@@ -241,15 +241,18 @@ test.describe('Inventory', () => {
       .toBeGreaterThan(200)
   })
 
-  test('Credential を削除できる', async ({ page, request }) => {
+  test('Credential をアーカイブして復元できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)
 
     await page.goto(`/inventory/credentials/${credential.id}`)
-    await page.getByRole('button', { name: '削除', exact: true }).click()
-    await expect(page.getByText('Credential を削除しますか？')).toBeVisible()
-    await page.getByRole('button', { name: '削除する' }).click()
+    await page.getByRole('button', { name: 'アーカイブ', exact: true }).click()
+    await expect(page.getByText('Credential をアーカイブしますか？')).toBeVisible()
+    await page.getByRole('button', { name: 'アーカイブする' }).click()
 
-    await expect(page).toHaveURL(/\/inventory$/)
+    // アーカイブ後も詳細ページに留まり、表示ステータスが変わって復元できる
+    await expect(page.getByText('アーカイブ', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '復元' }).click()
+    await expect(page.getByText('稼働中', { exact: true })).toBeVisible()
   })
 })

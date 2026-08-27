@@ -6,7 +6,7 @@ import {
   identityCredentials,
   auditLogs,
   updateCredential,
-  revokeCredential,
+  archiveCredential,
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -133,6 +133,12 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       lastUsedAt: credential.lastUsedAt,
       rotationPeriodDays: credential.rotationPeriodDays,
       status: credential.status,
+      // 発行元同期の状態（スキャナ専用列）。表示ステータスの導出に使う
+      issuerStatus: credential.issuerStatus,
+      issuerMissingSince: credential.issuerMissingSince,
+      issuerSyncedAt: credential.issuerSyncedAt,
+      plannedAction: credential.plannedAction,
+      sourceIntegrationId: credential.sourceIntegrationId,
       enrichedAt: credential.enrichedAt,
       enrichmentSource: credential.enrichmentSource,
       createdAt: credential.createdAt,
@@ -201,7 +207,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const { credentialId } = parsedParams.data
 
   try {
-    await revokeCredential({
+    await archiveCredential({
       credentialId,
       organizationId,
       actorType: 'user',
