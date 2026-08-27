@@ -203,7 +203,7 @@ export async function scanCloudflareIntegration(
             lastSeenAt: new Date(),
             configUrl,
             rawMetadata: secret.rawMetadata,
-            deletedAt: null,
+            archivedAt: null,
             updatedAt: new Date(),
           })
           .where(eq(identityLocations.id, existing.id))

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Link as LinkIcon, RotateCcw, NotebookText, ArchiveX, AlertTriangle, HelpCircle, Unplug, Skull } from 'lucide-react'
+import { Link as LinkIcon, RotateCcw, NotebookText, ArchiveX, AlertTriangle, HelpCircle, Unplug, Skull, PlugZap } from 'lucide-react'
 
 type UnlinkedTask = {
   taskType: 'unlinked'
@@ -78,6 +78,15 @@ type DeadKeyDeployedTask = {
   path: string
 }
 
+type IntegrationDisconnectedTask = {
+  taskType: 'integration_disconnected'
+  entity: 'location' | 'credential'
+  entityId: string
+  displayName: string
+  serviceName: string
+  integrationName: string
+}
+
 export type TaskItem =
   | UnlinkedTask
   | RotationDueTask
@@ -87,6 +96,7 @@ export type TaskItem =
   | IssuerMissingTask
   | LinksAllDeadTask
   | DeadKeyDeployedTask
+  | IntegrationDisconnectedTask
 
 function formatRelativeTime(dateStr: string): string {
   const date = new Date(dateStr)
@@ -159,6 +169,13 @@ function TaskTypeBadge({ type }: { type: TaskItem['taskType'] }): React.ReactEle
         <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-800">
           <Skull className="h-3 w-3" />
           失効鍵が残存
+        </span>
+      )
+    case 'integration_disconnected':
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">
+          <PlugZap className="h-3 w-3" />
+          切断済み連携由来
         </span>
       )
   }
@@ -322,6 +339,30 @@ export function TaskCard({ task }: { task: TaskItem }) {
             </p>
             <p className="text-xs text-gray-500">
               設置先の Location がすべてなくなりました。まだ有効な鍵であれば失効を検討してください
+            </p>
+          </div>
+        </div>
+      </Link>
+    )
+  }
+
+  if (task.taskType === 'integration_disconnected') {
+    return (
+      <Link
+        href={task.entity === 'location' ? `/inventory/${task.entityId}` : `/inventory/credentials/${task.entityId}`}
+        className="block rounded-lg border p-4 hover:bg-gray-50 transition-colors"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 mb-1">
+              <TaskTypeBadge type="integration_disconnected" />
+              <span className="text-xs text-gray-500">連携: {task.integrationName}</span>
+            </div>
+            <p className="text-sm font-medium text-gray-900 truncate">
+              {task.displayName}
+            </p>
+            <p className="text-xs text-gray-500">
+              切断された連携の検出データです。再接続するか、不要ならアーカイブしてください
             </p>
           </div>
         </div>

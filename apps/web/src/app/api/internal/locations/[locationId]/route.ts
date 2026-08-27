@@ -44,7 +44,7 @@ export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
     where: and(
       eq(identityLocations.organizationId, organizationId),
       eq(identityLocations.identifier, location.identifier),
-      isNull(identityLocations.deletedAt),
+      isNull(identityLocations.archivedAt),
     ),
     with: {
       nhiLinks: true,

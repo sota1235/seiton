@@ -9,6 +9,8 @@ export type LocationFilters = {
   search: string
   serviceId: string
   linkStatus: string
+  /** '' = 稼働中のみ（デフォルト） / 'archived' = アーカイブのみ / 'all' = すべて */
+  status: string
 }
 
 export type CredentialFilters = {
@@ -76,6 +78,17 @@ export function InventoryFilters({
           <option value="">すべての状態</option>
           <option value="linked">紐付け済み</option>
           <option value="unlinked">未紐付け</option>
+        </select>
+        <select
+          value={locationFilters.status}
+          onChange={(e) =>
+            onLocationFilterChange({ ...locationFilters, status: e.target.value })
+          }
+          className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 max-w-full"
+        >
+          <option value="">稼働中のみ</option>
+          <option value="archived">アーカイブのみ</option>
+          <option value="all">すべて</option>
         </select>
       </div>
     )

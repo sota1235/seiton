@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   countIssuerMissingTasks: vi.fn(),
   countLinksAllDeadTasks: vi.fn(),
   countDeadKeyDeployedTasks: vi.fn(),
+  getIntegrationDisconnectedTasks: vi.fn(),
+  countIntegrationDisconnectedTasks: vi.fn(),
 }))
 
 vi.mock('@seiton/db', () => ({
@@ -49,6 +51,8 @@ vi.mock('./task-queries', () => ({
   countIssuerMissingTasks: mocks.countIssuerMissingTasks,
   countLinksAllDeadTasks: mocks.countLinksAllDeadTasks,
   countDeadKeyDeployedTasks: mocks.countDeadKeyDeployedTasks,
+  getIntegrationDisconnectedTasks: mocks.getIntegrationDisconnectedTasks,
+  countIntegrationDisconnectedTasks: mocks.countIntegrationDisconnectedTasks,
 }))
 
 vi.mock('@/lib/auth', () => ({
@@ -132,6 +136,15 @@ const deadKeyDeployedTask = {
   path: 'org/repo',
 }
 
+const integrationDisconnectedTask = {
+  taskType: 'integration_disconnected',
+  entity: 'location',
+  entityId: 'loc-3',
+  displayName: 'github_repo_secret:org/repo:OLD_KEY',
+  serviceName: 'GitHub',
+  integrationName: '旧 GitHub 連携',
+}
+
 function createRequest(url: string) {
   return new Request(url) as unknown as import('next/server').NextRequest
 }
@@ -151,6 +164,7 @@ describe('GET /api/tasks', () => {
     mocks.getIssuerMissingTasks.mockResolvedValue([issuerMissingTask])
     mocks.getLinksAllDeadTasks.mockResolvedValue([linksAllDeadTask])
     mocks.getDeadKeyDeployedTasks.mockResolvedValue([deadKeyDeployedTask])
+    mocks.getIntegrationDisconnectedTasks.mockResolvedValue([integrationDisconnectedTask])
     mocks.countUnlinkedTasks.mockResolvedValue(5)
     mocks.countRotationDueTasks.mockResolvedValue(7)
     mocks.countNoteUnattachedTasks.mockResolvedValue(9)
@@ -159,6 +173,7 @@ describe('GET /api/tasks', () => {
     mocks.countIssuerMissingTasks.mockResolvedValue(3)
     mocks.countLinksAllDeadTasks.mockResolvedValue(4)
     mocks.countDeadKeyDeployedTasks.mockResolvedValue(6)
+    mocks.countIntegrationDisconnectedTasks.mockResolvedValue(2)
   })
 
   it('認証されていない場合 401 を返す', async () => {
@@ -198,9 +213,10 @@ describe('GET /api/tasks', () => {
       issuerMissingTask,
       linksAllDeadTask,
       deadKeyDeployedTask,
+      integrationDisconnectedTask,
     ])
     expect(body.counts).toEqual({
-      all: 8,
+      all: 9,
       unlinked: 1,
       rotation_due: 1,
       note_unattached: 1,
@@ -209,6 +225,7 @@ describe('GET /api/tasks', () => {
       issuer_missing: 1,
       links_all_dead: 1,
       dead_key_deployed: 1,
+      integration_disconnected: 1,
     })
     // 全種別の行を取得しているため件数専用クエリは呼ばれない
     expect(mocks.countUnlinkedTasks).not.toHaveBeenCalled()
@@ -235,7 +252,7 @@ describe('GET /api/tasks', () => {
       identifierHint: 'abcd',
     })
     expect(body.counts).toEqual({
-      all: 29,
+      all: 31,
       unlinked: 5,
       rotation_due: 7,
       note_unattached: 1,
@@ -244,6 +261,7 @@ describe('GET /api/tasks', () => {
       issuer_missing: 3,
       links_all_dead: 4,
       dead_key_deployed: 6,
+      integration_disconnected: 2,
     })
     expect(mocks.getUnlinkedTasks).not.toHaveBeenCalled()
     expect(mocks.getRotationDueTasks).not.toHaveBeenCalled()
@@ -260,7 +278,7 @@ describe('GET /api/tasks', () => {
     const body = await res.json()
     expect(body.tasks).toEqual([rotationDueTask])
     expect(body.counts).toEqual({
-      all: 31,
+      all: 33,
       unlinked: 5,
       rotation_due: 1,
       note_unattached: 9,
@@ -269,6 +287,7 @@ describe('GET /api/tasks', () => {
       issuer_missing: 3,
       links_all_dead: 4,
       dead_key_deployed: 6,
+      integration_disconnected: 2,
     })
   })
 

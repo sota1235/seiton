@@ -13,6 +13,8 @@ export type LocationItem = {
   integrationName: string | null
   isLinked: boolean
   credentialName: string | null
+  /** アーカイブ済みの場合の時刻（null = 稼働中） */
+  archivedAt?: string | null
   lastSeenAt: string
   firstDetectedAt: string
 }
@@ -56,6 +58,11 @@ export function LocationTable({ items }: LocationTableProps) {
                 >
                   {item.identifier}
                 </NextLink>
+                {item.archivedAt && (
+                  <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
+                    アーカイブ
+                  </span>
+                )}
               </td>
               <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
                 <span className="inline-flex items-center gap-1.5">

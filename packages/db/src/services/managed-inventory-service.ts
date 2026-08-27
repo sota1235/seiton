@@ -597,14 +597,14 @@ async function ensureManagedLocation(
     if (
       existing.identifier !== identifier ||
       existing.path !== path ||
-      existing.deletedAt !== null
+      existing.archivedAt !== null
     ) {
       await tx
         .update(identityLocations)
         .set({
           identifier,
           path,
-          deletedAt: null,
+          archivedAt: null,
           lastSeenAt: new Date(),
           updatedAt: new Date(),
         })
@@ -907,7 +907,7 @@ export async function releaseManagedInventoryInTx(
           typeId: managedLocation.typeId,
           managedIntegrationId: params.integrationId,
         },
-        after: { deletedAt: now },
+        after: { archivedAt: now },
       },
       tx,
     )

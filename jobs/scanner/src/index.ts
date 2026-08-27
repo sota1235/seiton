@@ -87,6 +87,12 @@ export async function runScan(
       throw new Error(`Integration ${integrationId} not found`)
     }
 
+    // 切断済みインテグレーションは走らせない（切断前に投入された stale なジョブへの防御。
+    // 走らせるとアーカイブ済み Location を復活させてしまう）
+    if (integration.status === 'disconnected') {
+      throw new Error(`Integration ${integrationId} is disconnected`)
+    }
+
     let result: {
       found: number
       created: number

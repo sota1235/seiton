@@ -11,6 +11,7 @@ import {
   getIssuerMissingTasks,
   getLinksAllDeadTasks,
   getDeadKeyDeployedTasks,
+  getIntegrationDisconnectedTasks,
   countUnlinkedTasks,
   countRotationDueTasks,
   countNoteUnattachedTasks,
@@ -19,6 +20,7 @@ import {
   countIssuerMissingTasks,
   countLinksAllDeadTasks,
   countDeadKeyDeployedTasks,
+  countIntegrationDisconnectedTasks,
   type TaskItem,
 } from './task-queries'
 
@@ -52,7 +54,7 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
   const { type, myTask } = parsed.data
   const filterUserId = myTask === 'true' ? userId : undefined
 
-  const [unlinked, rotationDue, noteUnattached, revokePending, issuerDead, issuerMissing, linksAllDead, deadKeyDeployed] = await Promise.all([
+  const [unlinked, rotationDue, noteUnattached, revokePending, issuerDead, issuerMissing, linksAllDead, deadKeyDeployed, integrationDisconnected] = await Promise.all([
     loadTaskType(
       type === 'all' || type === 'unlinked',
       () => getUnlinkedTasks(organizationId, filterUserId),
@@ -93,6 +95,11 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
       () => getDeadKeyDeployedTasks(organizationId, filterUserId),
       () => countDeadKeyDeployedTasks(organizationId, filterUserId),
     ),
+    loadTaskType(
+      type === 'all' || type === 'integration_disconnected',
+      () => getIntegrationDisconnectedTasks(organizationId, filterUserId),
+      () => countIntegrationDisconnectedTasks(organizationId, filterUserId),
+    ),
   ])
 
   // 非選択タイプの rows は空配列のため、単純結合で選択タイプの行だけが残る
@@ -105,6 +112,7 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
     ...issuerMissing.rows,
     ...linksAllDead.rows,
     ...deadKeyDeployed.rows,
+    ...integrationDisconnected.rows,
   ]
 
   return NextResponse.json({
@@ -118,7 +126,8 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
         issuerDead.count +
         issuerMissing.count +
         linksAllDead.count +
-        deadKeyDeployed.count,
+        deadKeyDeployed.count +
+        integrationDisconnected.count,
       unlinked: unlinked.count,
       rotation_due: rotationDue.count,
       note_unattached: noteUnattached.count,
@@ -127,6 +136,7 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
       issuer_missing: issuerMissing.count,
       links_all_dead: linksAllDead.count,
       dead_key_deployed: deadKeyDeployed.count,
+      integration_disconnected: integrationDisconnected.count,
     },
   })
 })

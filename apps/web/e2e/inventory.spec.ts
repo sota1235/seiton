@@ -92,16 +92,19 @@ test.describe('Inventory', () => {
     await expect(page.getByText(note).first()).toBeVisible()
   })
 
-  test('Location を削除できる', async ({ page, request }) => {
+  test('Location をアーカイブして復元できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const location = await createLocation(request, fixture, uniqueName('loc'))
 
     await page.goto(`/inventory/${location.id}`)
-    await page.getByRole('button', { name: '削除', exact: true }).click()
-    await expect(page.getByText('Location を削除しますか？')).toBeVisible()
-    await page.getByRole('button', { name: '削除する' }).click()
+    await page.getByRole('button', { name: 'アーカイブ', exact: true }).click()
+    await expect(page.getByText('Location をアーカイブしますか？')).toBeVisible()
+    await page.getByRole('button', { name: 'アーカイブする' }).click()
 
-    await expect(page).toHaveURL(/\/inventory$/)
+    // アーカイブ後も詳細ページに留まり、バッジ表示と復元ができる
+    await expect(page.getByText('アーカイブ', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '復元' }).click()
+    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeVisible()
   })
 
   test('Location の編集失敗時は API が返した理由を表示する', async ({ page, request }) => {
@@ -126,11 +129,11 @@ test.describe('Inventory', () => {
     await expect(page.getByText(apiReason)).toBeVisible()
   })
 
-  test('Location の削除に失敗した場合はエラーを表示しダイアログを閉じない', async ({ page, request }) => {
+  test('Location のアーカイブに失敗した場合はエラーを表示しダイアログを閉じない', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const location = await createLocation(request, fixture, uniqueName('loc'))
 
-    // 失敗を握りつぶすと、ダイアログだけ閉じてユーザーは削除できたと誤解する
+    // 失敗を握りつぶすと、ダイアログだけ閉じてユーザーはアーカイブできたと誤解する
     await page.route(`**/api/inventory/locations/${location.id}`, (route) =>
       route.fulfill({
         status: 500,
@@ -140,28 +143,34 @@ test.describe('Inventory', () => {
     )
 
     await page.goto(`/inventory/${location.id}`)
-    await page.getByRole('button', { name: '削除', exact: true }).click()
+    await page.getByRole('button', { name: 'アーカイブ', exact: true }).click()
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('button', { name: '削除する' }).click()
+    await dialog.getByRole('button', { name: 'アーカイブする' }).click()
 
     await expect(dialog.getByText('削除に失敗しました', { exact: false })).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`/inventory/${location.id}$`))
   })
 
-  test('削除済みの Location の詳細ページは「見つかりません」になる', async ({ page, request }) => {
+  test('アーカイブ済みの Location は一覧のデフォルト表示から外れ、詳細は閲覧できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
-    const location = await createLocation(request, fixture, uniqueName('loc'))
+    const identifier = uniqueName('loc')
+    const location = await createLocation(request, fixture, identifier)
 
     const deleteRes = await request.delete(`/api/inventory/locations/${location.id}`)
     expect(deleteRes.status()).toBe(200)
 
-    // soft-delete 済みの行を詳細 API が返すと、削除した Location を再度
-    // 編集・削除できてしまう
+    // 詳細はアーカイブ済みでも閲覧・復元のために返す（spec-inventory-lifecycle.md §3.1）
     const detailRes = await request.get(`/api/inventory/${location.id}`)
-    expect(detailRes.status()).toBe(404)
+    expect(detailRes.status()).toBe(200)
 
-    await page.goto(`/inventory/${location.id}`)
-    await expect(page.getByText('データが見つかりませんでした。')).toBeVisible()
+    // 一覧のデフォルト（稼働中のみ）には出ない
+    await page.goto('/inventory')
+    await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await expect(page.getByText(identifier)).toBeHidden()
+
+    // アーカイブのみフィルタで表示される
+    await page.getByRole('combobox').last().selectOption('archived')
+    await expect(page.getByRole('link', { name: identifier })).toBeVisible()
   })
 
   test('Credential の情報を編集できる', async ({ page, request }) => {

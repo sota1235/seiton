@@ -31,7 +31,7 @@ export { LOCATION_TYPE_KEYS } from './location-type-keys'
 export type { LocationTypeKey } from './location-type-keys'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
-export { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, syncCredentialIssuerState, markCredentialMissingAtIssuer, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './services/credential-service'
+export { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, syncCredentialIssuerState, markCredentialMissingAtIssuer, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, restoreManualLocation, CredentialServiceError } from './services/credential-service'
 export {
   syncManagedInventory,
   releaseManagedInventory,

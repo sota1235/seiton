@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
 import { db, integrations, autoActivateForIntegration } from '@seiton/db'
@@ -25,7 +25,11 @@ const createIntegrationSchema = z.object({
 
 export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
   const items = await db.query.integrations.findMany({
-    where: eq(integrations.organizationId, organizationId),
+    // 切断済み（disconnected）の行は接続履歴として DB に残るが、一覧には出さない
+    where: and(
+      eq(integrations.organizationId, organizationId),
+      ne(integrations.status, 'disconnected'),
+    ),
     orderBy: (t, { desc }) => [desc(t.createdAt)],
   })
   return NextResponse.json({ integrations: items })

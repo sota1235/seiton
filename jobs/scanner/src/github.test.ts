@@ -188,18 +188,16 @@ describe('discoverSecrets', () => {
     expect(mocks.request).toHaveBeenCalledTimes(306)
   })
 
-  it('リポジトリ取得エラー時は org secrets のみ返す', async () => {
+  it('リポジトリ一覧の取得エラー時は DB を触らずに中止する（0 件と区別できないため）', async () => {
     mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
     mocks.request
       .mockResolvedValueOnce({ data: { secrets: [{ name: 'ORG_S', visibility: 'all', created_at: '', updated_at: '', selected_repositories_url: null }] } })
       .mockRejectedValueOnce(new Error('403'))
 
     const app = new App({ appId: 'x', privateKey: 'x' }) as any
-    const result = await discoverSecrets(app, 123, 'my-org')
-
-    expect(result.secrets).toHaveLength(1)
-    expect(result.secrets[0]?.name).toBe('ORG_S')
-    expect(result.deployKeys).toHaveLength(0)
+    await expect(discoverSecrets(app, 123, 'my-org')).rejects.toThrow(
+      'Failed to list installation repositories',
+    )
   })
 })
 
@@ -326,7 +324,7 @@ describe('scanGitHubIntegration', () => {
     expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, deployKeysCreated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
-    expect(setCall).toMatchObject({ deletedAt: null })
+    expect(setCall).toMatchObject({ archivedAt: null })
   })
 
   it('既存シークレットの UPDATE でも configUrl を書き込む（未設定レコードのバックフィル）', async () => {
@@ -354,7 +352,7 @@ describe('scanGitHubIntegration', () => {
 
     expect(result.deleted).toBe(1)
     const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
-    expect(softDeleteSetCall).toMatchObject({ deletedAt: expect.any(Date) })
+    expect(softDeleteSetCall).toMatchObject({ archivedAt: expect.any(Date) })
   })
 
   it('シークレットが 0 件の場合、既存のすべての location を soft-delete する', async () => {

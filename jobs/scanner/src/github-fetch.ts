@@ -70,6 +70,8 @@ export async function fetchRepoSecrets(
   orgName: string,
   repo: RepoInfo,
   collector?: ScanLogCollector,
+  /** 取得に失敗したリポジトリ（org/repo）。soft-delete の除外に使う */
+  failedRepoPaths?: Set<string>,
 ): Promise<DiscoveredSecret[]> {
   try {
     const results: DiscoveredSecret[] = []
@@ -103,6 +105,7 @@ export async function fetchRepoSecrets(
     return results
   } catch (err) {
     logScannerError(`fetching repo secrets for ${orgName}/${repo.name}`, err, collector)
+    failedRepoPaths?.add(`${orgName}/${repo.name}`)
     return []
   }
 }
@@ -112,6 +115,8 @@ export async function fetchEnvSecrets(
   orgName: string,
   repo: RepoInfo,
   collector?: ScanLogCollector,
+  /** 取得に失敗したリポジトリ（org/repo）。soft-delete の除外に使う */
+  failedRepoPaths?: Set<string>,
 ): Promise<DiscoveredSecret[]> {
   const environments: { name: string }[] = []
   try {
@@ -132,6 +137,7 @@ export async function fetchEnvSecrets(
     }
   } catch (err) {
     logScannerError(`fetching environments for ${orgName}/${repo.name}`, err, collector)
+    failedRepoPaths?.add(`${orgName}/${repo.name}`)
     return []
   }
 
@@ -167,6 +173,7 @@ export async function fetchEnvSecrets(
       }
     } catch (err) {
       logScannerError(`fetching env secrets for ${orgName}/${repo.name}/${env.name}`, err, collector)
+      failedRepoPaths?.add(`${orgName}/${repo.name}`)
     }
   }
   return secrets

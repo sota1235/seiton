@@ -285,7 +285,7 @@ export async function scanGCPIntegration(
             configUrl,
             rawMetadata: secret.rawMetadata,
             setterEmail,
-            deletedAt: null,
+            archivedAt: null,
             updatedAt: new Date(),
           })
           .where(eq(identityLocations.id, existing.id))

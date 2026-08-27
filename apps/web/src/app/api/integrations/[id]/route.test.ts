@@ -96,6 +96,10 @@ function makeTxMock(
       }),
     }),
     delete: vi.fn().mockReturnValue({ where: vi.fn() }),
+    // データ保持の切断は integrations 行を disconnected に更新する
+    update: vi.fn().mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+    }),
   }
   // integrations delete returns with .returning()
   tx.delete.mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) })
@@ -153,6 +157,9 @@ describe('DELETE /api/integrations/[id]', () => {
         }),
       }),
       delete: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+      }),
     }
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
@@ -180,6 +187,9 @@ describe('DELETE /api/integrations/[id]', () => {
         }),
       }),
       delete: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+      }),
     }
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
@@ -193,14 +203,16 @@ describe('DELETE /api/integrations/[id]', () => {
     expect(tx.delete).toHaveBeenCalledTimes(5)
   })
 
-  it('deleteAssociatedData なしの場合、credential は保持される', async () => {
+  it('deleteAssociatedData なしの場合、Location / Credential / スキャン履歴を残して disconnected にする', async () => {
     const { tx } = makeTxMock(['loc-1'], [])
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
     const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
     expect(res.status).toBe(204)
-    // location_admins, nhi_links, identity_locations, scan_logs, integrations = 5 delete calls
-    expect(tx.delete).toHaveBeenCalledTimes(5)
+    // 何も削除しない（spec-inventory-lifecycle.md §8: 検出データと接続履歴を保持する）
+    expect(tx.delete).not.toHaveBeenCalled()
+    // integrations 行は soft delete（disconnected へ更新）
+    expect(tx.update).toHaveBeenCalledTimes(1)
     // セルフインベントリは Location のみ解消し Credential は通常化して残す
     expect(mocks.releaseManagedInventoryInTx).toHaveBeenCalledWith(
       tx,

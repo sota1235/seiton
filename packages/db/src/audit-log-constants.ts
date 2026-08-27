@@ -34,7 +34,8 @@ export const AUDIT_ACTIONS = {
   TEAM_MEMBER_REMOVE: 'team_member.remove',
   LOCATION_CREATE: 'location.create',
   LOCATION_UPDATE: 'location.update',
-  LOCATION_DELETE: 'location.delete',
+  LOCATION_DELETE: 'location.delete', // アーカイブ（soft delete）。表示名は「アーカイブ」
+  LOCATION_RESTORE: 'location.restore',
   CREDENTIAL_ADMIN_ADD: 'credential_admin.add',
   CREDENTIAL_ADMIN_REMOVE: 'credential_admin.remove',
   LOCATION_ADMIN_ADD: 'location_admin.add',

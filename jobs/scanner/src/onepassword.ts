@@ -340,7 +340,7 @@ export async function scanOnePasswordIntegration(
               path,
               configUrl,
               rawMetadata,
-              deletedAt: null,
+              archivedAt: null,
               updatedAt: now,
             })
             .where(eq(identityLocations.id, existing.id))

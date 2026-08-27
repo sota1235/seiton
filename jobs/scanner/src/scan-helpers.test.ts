@@ -36,7 +36,7 @@ describe('softDeleteMissingLocations', () => {
     mocks.txReturningMock.mockResolvedValue([])
   })
 
-  it('deletedAt / updatedAt を設定して削除件数を返す', async () => {
+  it('archivedAt / updatedAt を設定して削除件数を返す', async () => {
     mocks.txReturningMock.mockResolvedValue([{ id: 'loc-1' }, { id: 'loc-2' }])
 
     const deleted = await softDeleteMissingLocations(tx, {
@@ -47,7 +47,7 @@ describe('softDeleteMissingLocations', () => {
     expect(deleted).toBe(2)
     expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
     expect(mocks.txSetMock).toHaveBeenCalledWith({
-      deletedAt: expect.any(Date),
+      archivedAt: expect.any(Date),
       updatedAt: expect.any(Date),
     })
   })

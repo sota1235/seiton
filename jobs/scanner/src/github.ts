@@ -2,11 +2,12 @@ import { App } from '@octokit/app'
 import { Octokit } from '@octokit/core'
 import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import type { ScanSummaryItem } from '@seiton/shared'
+import { LOCATION_TYPE_KEYS } from '@seiton/db'
 import {
   type DiscoveredSecret,
   type DiscoveredDeployKey,
@@ -19,13 +20,15 @@ import {
 import { logScannerError } from './scanner-error'
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanLogCollector } from './scan-log-collector'
-import { softDeleteMissingLocations } from './scan-helpers'
+import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
 
 const ThrottledOctokit = Octokit.plugin(throttling)
 
 type DiscoveryResult = {
   secrets: DiscoveredSecret[]
   deployKeys: DiscoveredDeployKey[]
+  /** シークレット取得に失敗したリポジトリ（org/repo）。soft-delete の除外に使う */
+  fetchFailedRepoPaths: Set<string>
 }
 
 type ScanResult = {
@@ -108,15 +111,20 @@ export async function discoverSecrets(
       page++
     }
   } catch (err) {
-    // リポジトリ一覧が取れないと repo 配下の Location が「消えた」ように見えてしまうため、
-    // 必ず warn として scan_log_entries に残す（status は partial になる）
+    // リポジトリ一覧が取れないと「対象が 0 件」と区別できず、続行すると soft-delete が
+    // repo 配下の全 Location を削除済みにしてしまう。AWS スキャナと同じ方針で、
+    // DB を一切触らずに中止する
     logScannerError('fetching installation repositories', err, collector)
+    throw new Error(
+      'Failed to list installation repositories, aborting the scan without touching existing data',
+    )
   }
 
+  const fetchFailedRepoPaths = new Set<string>()
   const perRepoResults = await Promise.all(
     repos.flatMap((repo) => [
-      fetchRepoSecrets(octokit, orgName, repo, collector),
-      fetchEnvSecrets(octokit, orgName, repo, collector),
+      fetchRepoSecrets(octokit, orgName, repo, collector, fetchFailedRepoPaths),
+      fetchEnvSecrets(octokit, orgName, repo, collector, fetchFailedRepoPaths),
       fetchDeployKeys(octokit, orgName, repo, collector),
     ]),
   )
@@ -136,7 +144,7 @@ export async function discoverSecrets(
     }
   }
 
-  return { secrets, deployKeys }
+  return { secrets, deployKeys, fetchFailedRepoPaths }
 }
 
 export async function scanGitHubIntegration(
@@ -175,7 +183,7 @@ export async function scanGitHubIntegration(
   })
 
   collector.info(`GitHub インテグレーション「${integration.displayName}」をスキャンします（org: ${orgName}）`)
-  const { secrets: discovered, deployKeys } = await discoverSecrets(app, config.installationId, orgName, collector)
+  const { secrets: discovered, deployKeys, fetchFailedRepoPaths } = await discoverSecrets(app, config.installationId, orgName, collector)
   collector.info(`Secret ${discovered.length} 件・Deploy Key ${deployKeys.length} 件を検出しました`)
 
   // 検出された locationType（プリセットの key）を組織の serviceId / typeId に解決する
@@ -234,7 +242,7 @@ export async function scanGitHubIntegration(
             lastSeenAt: new Date(),
             configUrl,
             rawMetadata: secret.rawMetadata,
-            deletedAt: null,
+            archivedAt: null,
             updatedAt: new Date(),
           })
           .where(eq(identityLocations.id, existing.id))
@@ -281,9 +289,18 @@ export async function scanGitHubIntegration(
       }
     }
 
+    // シークレット取得に失敗したリポジトリの location は「見えなかっただけ」の可能性が
+    // あるため soft-delete から除外する（identifier は
+    // github_repo_secret:{org/repo}:{name} / github_env_secret:{org/repo/env}:{name} 形式）
+    const excludeFailedRepos = [...fetchFailedRepoPaths].flatMap((repoPath) => [
+      notLike(identityLocations.identifier, `${LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET}:${escapeLikePattern(repoPath)}:%`),
+      notLike(identityLocations.identifier, `${LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET}:${escapeLikePattern(repoPath)}/%`),
+    ])
+
     result.deleted = await softDeleteMissingLocations(tx, {
       integrationId,
       seenIdentifiers,
+      excludeConditions: excludeFailedRepos,
     })
 
     result.summary = [

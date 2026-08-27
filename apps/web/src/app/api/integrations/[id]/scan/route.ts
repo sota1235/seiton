@@ -37,6 +37,11 @@ export const POST = withAuth(async (_req, ctx, authCtx) => {
     return NextResponse.json({ error: 'Not Found' }, { status: 404 })
   }
 
+  // 切断済みは走らせない（走らせるとアーカイブ済み Location を復活させてしまう）
+  if (integration.status === 'disconnected') {
+    return NextResponse.json({ error: 'このインテグレーションは切断済みです' }, { status: 409 })
+  }
+
   try {
     const queue = await getScanQueue()
     const result = await requestScan(queue, {

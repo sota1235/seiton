@@ -282,7 +282,7 @@ describe('scanAWSIntegration', () => {
     expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
-    expect(setCall).toMatchObject({ deletedAt: null })
+    expect(setCall).toMatchObject({ archivedAt: null })
   })
 
   it('スキャンで検出されなくなったシークレットを soft-delete する', async () => {
@@ -295,7 +295,7 @@ describe('scanAWSIntegration', () => {
 
     expect(result.deleted).toBe(1)
     const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
-    expect(softDeleteSetCall).toMatchObject({ deletedAt: expect.any(Date) })
+    expect(softDeleteSetCall).toMatchObject({ archivedAt: expect.any(Date) })
   })
 
   it('シークレット一覧の取得に失敗した場合はエラーにし、DB を一切変更しない', async () => {

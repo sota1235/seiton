@@ -13,6 +13,7 @@ export const TASK_TYPES = [
   'issuer_missing',
   'links_all_dead',
   'dead_key_deployed',
+  'integration_disconnected',
 ] as const
 export type TaskType = (typeof TASK_TYPES)[number]
 

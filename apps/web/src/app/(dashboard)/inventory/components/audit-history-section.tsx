@@ -31,7 +31,8 @@ const ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTIONS.NHI_LINK_DELETE]: 'Location の紐付けを解除',
   [AUDIT_ACTIONS.LOCATION_CREATE]: 'Location を作成',
   [AUDIT_ACTIONS.LOCATION_UPDATE]: 'Location を更新',
-  [AUDIT_ACTIONS.LOCATION_DELETE]: 'Location を削除',
+  [AUDIT_ACTIONS.LOCATION_DELETE]: 'Location をアーカイブ',
+  [AUDIT_ACTIONS.LOCATION_RESTORE]: 'Location を復元',
   [AUDIT_ACTIONS.RISK_DETECT]: 'リスクを検出',
   [AUDIT_ACTIONS.RISK_RESOLVE]: 'リスクを解決',
 }

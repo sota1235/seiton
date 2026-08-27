@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { LocationDetailHeader } from './components/location-detail-header'
@@ -30,7 +30,6 @@ type DetailData = {
 
 export default function InventoryDetailPage() {
   const params = useParams()
-  const router = useRouter()
   const nhiId = params.nhiId as string
 
   const [loading, setLoading] = useState(true)
@@ -136,12 +135,27 @@ export default function InventoryDetailPage() {
         return
       }
       setShowDeleteDialog(false)
-      router.push('/inventory')
+      await fetchDetail()
     } catch (err) {
       console.error(err)
       setDeleteError('削除に失敗しました。通信環境を確認して再度お試しください。')
     } finally {
       setIsDeleting(false)
+    }
+  }
+
+  async function handleRestore() {
+    try {
+      const res = await fetch(`/api/inventory/locations/${nhiId}/restore`, { method: 'POST' })
+      if (res.ok) {
+        await fetchDetail()
+      } else {
+        const data = await res.json().catch(() => ({}))
+        const reason = typeof data.error === 'string' ? data.error : null
+        setDeleteError(reason ? `復元に失敗しました: ${reason}` : '復元に失敗しました。時間をおいて再度お試しください。')
+      }
+    } catch (err) {
+      console.error(err)
     }
   }
 
@@ -209,12 +223,14 @@ export default function InventoryDetailPage() {
         identifier={data.location.identifier}
         isLinked={data.credential !== null}
         isManual={data.location.isManual}
+        isArchived={data.location.archivedAt !== null}
         managedIntegration={data.location.managedIntegration}
         onEdit={() => setShowEditForm(!showEditForm)}
         onDelete={() => {
           setDeleteError(null)
           setShowDeleteDialog(true)
         }}
+        onRestore={handleRestore}
       />
 
       <div className="space-y-6">

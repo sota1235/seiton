@@ -2,7 +2,7 @@ import { IAMClient } from '@aws-sdk/client-iam'
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
 import { fromTemporaryCredentials } from '@aws-sdk/credential-providers'
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq, notInArray, isNull } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import {
   db,
   identityLocations,
@@ -23,7 +23,7 @@ import {
 import type { ScanSummaryItem } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
-import { shouldUpdateLastUsedAt } from './scan-helpers'
+import { shouldUpdateLastUsedAt, softDeleteMissingLocations } from './scan-helpers'
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanLogCollector } from './scan-log-collector'
 
@@ -266,7 +266,7 @@ export async function scanAWSIntegration(
             configUrl,
             rawMetadata: secret.rawMetadata,
             setterEmail,
-            deletedAt: null,
+            archivedAt: null,
             updatedAt: new Date(),
           })
           .where(eq(identityLocations.id, existing.id))
@@ -325,33 +325,12 @@ export async function scanAWSIntegration(
       collector.warn('AWS サービスが有効化されていないため、IAM アクセスキーの Credential 作成をスキップします')
     }
 
-    // soft-delete: 今回検出されなかった location を削除
-    if (seenIdentifiers.length > 0) {
-      const deleted = await tx
-        .update(identityLocations)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(identityLocations.integrationId, integrationId),
-            isNull(identityLocations.deletedAt),
-            notInArray(identityLocations.identifier, seenIdentifiers),
-          ),
-        )
-        .returning()
-      result.deleted = deleted.length
-    } else {
-      const deleted = await tx
-        .update(identityLocations)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(
-          and(
-            eq(identityLocations.integrationId, integrationId),
-            isNull(identityLocations.deletedAt),
-          ),
-        )
-        .returning()
-      result.deleted = deleted.length
-    }
+    // soft-delete: 今回検出されなかった location をアーカイブする（全スキャナ共通ヘルパー。
+    // 一覧取得の失敗時はこの関数に到達する前に中止しているため、除外条件は不要）
+    result.deleted = await softDeleteMissingLocations(tx, {
+      integrationId,
+      seenIdentifiers,
+    })
 
     result.summary = [
       {

@@ -261,19 +261,28 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
         if (credentialIds.length > 0) {
           await tx.delete(identityCredentials).where(inArray(identityCredentials.id, credentialIds))
         }
-      } else {
-        // 関連データ保持: location_admins → nhi_links → identity_locations のみ削除
-        await tx.delete(locationAdmins).where(inArray(locationAdmins.locationId, locationIds))
-        await tx.delete(nhiLinks).where(inArray(nhiLinks.locationId, locationIds))
+        await tx.delete(identityLocations).where(eq(identityLocations.integrationId, id))
       }
-
-      await tx.delete(identityLocations).where(eq(identityLocations.integrationId, id))
+      // 関連データ保持の場合は Location・nhi_links・管理者を削除しない
+      // （spec-inventory-lifecycle.md §8。要対応「切断済み連携由来」として表示され、
+      // 掃除やアーカイブの判断は利用者に委ねる）
     }
 
-    await tx.delete(scanLogs).where(eq(scanLogs.integrationId, id))
+    if (deleteAssociatedData) {
+      // 完全削除: スキャン履歴ごと行を消す（サービス解約・作り直し用のエスケープハッチ）
+      await tx.delete(scanLogs).where(eq(scanLogs.integrationId, id))
+      const [row] = await tx
+        .delete(integrations)
+        .where(and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)))
+        .returning()
+      return row
+    }
 
+    // データ保持: 行を disconnected にして接続履歴として残す（Location の FK も維持される。
+    // スキャン履歴もトラブルシュート用に残す）
     const [row] = await tx
-      .delete(integrations)
+      .update(integrations)
+      .set({ status: 'disconnected', updatedAt: new Date() })
       .where(and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)))
       .returning()
     return row

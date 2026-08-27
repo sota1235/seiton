@@ -17,7 +17,7 @@ export function escapeLikePattern(value: string): string {
 /** softDeleteMissingLocations が必要とする最小限のトランザクション形状 */
 type SoftDeleteTx = {
   update(table: typeof identityLocations): {
-    set(values: { deletedAt: Date; updatedAt: Date }): {
+    set(values: { archivedAt: Date; updatedAt: Date }): {
       where(condition: SQL | undefined): { returning(): Promise<unknown[]> }
     }
   }
@@ -45,7 +45,7 @@ export async function softDeleteMissingLocations(
 ): Promise<number> {
   const conditions: (SQL | undefined)[] = [
     eq(identityLocations.integrationId, params.integrationId),
-    isNull(identityLocations.deletedAt),
+    isNull(identityLocations.archivedAt),
     ...(params.excludeConditions ?? []),
   ]
   if (params.seenIdentifiers.length > 0) {
@@ -54,7 +54,7 @@ export async function softDeleteMissingLocations(
 
   const deleted = await tx
     .update(identityLocations)
-    .set({ deletedAt: new Date(), updatedAt: new Date() })
+    .set({ archivedAt: new Date(), updatedAt: new Date() })
     .where(and(...conditions))
     .returning()
   return deleted.length

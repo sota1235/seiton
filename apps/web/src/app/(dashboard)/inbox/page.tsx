@@ -22,6 +22,7 @@ const TAB_LABELS: Record<TabType, string> = {
   issuer_missing: '発行元で未確認',
   links_all_dead: '設置先が全滅',
   dead_key_deployed: '失効鍵が残存',
+  integration_disconnected: '切断済み連携由来',
 }
 
 const TABS = TASK_TAB_VALUES.map((value) => ({ value, label: TAB_LABELS[value] }))
@@ -41,7 +42,7 @@ export default function InboxPage() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const [tasks, setTasks] = useState<TaskItem[]>([])
-  const [counts, setCounts] = useState<Counts>({ all: 0, unlinked: 0, rotation_due: 0, note_unattached: 0, revoke_pending: 0, issuer_dead: 0, issuer_missing: 0, links_all_dead: 0, dead_key_deployed: 0 })
+  const [counts, setCounts] = useState<Counts>({ all: 0, unlinked: 0, rotation_due: 0, note_unattached: 0, revoke_pending: 0, issuer_dead: 0, issuer_missing: 0, links_all_dead: 0, dead_key_deployed: 0, integration_disconnected: 0 })
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<TabType>(() => parseTab(searchParams.get('tab')))
   const [myTask, setMyTask] = useState(() => parseMyTask(searchParams.get('myTask')))
@@ -143,7 +144,13 @@ export default function InboxPage() {
         <div className="space-y-3">
           {tasks.map((task) => (
             <TaskCard
-              key={'locationId' in task ? `${task.taskType}-${task.locationId}` : `${task.taskType}-${task.credentialId}`}
+              key={
+                'entityId' in task
+                  ? `${task.taskType}-${task.entity}-${task.entityId}`
+                  : 'locationId' in task
+                    ? `${task.taskType}-${task.locationId}`
+                    : `${task.taskType}-${task.credentialId}`
+              }
               task={task}
             />
           ))}

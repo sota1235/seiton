@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql, lte, inArray, notInArray } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes, noteCredentials, notes } from '@seiton/db'
+import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes, noteCredentials, notes, integrations } from '@seiton/db'
 
 export type UnlinkedTask = {
   taskType: 'unlinked'
@@ -40,11 +40,12 @@ export type TaskItem =
   | IssuerMissingTask
   | LinksAllDeadTask
   | DeadKeyDeployedTask
+  | IntegrationDisconnectedTask
 
 function unlinkedConditions(organizationId: string, userId?: string): SQL[] {
   const conditions = [
     eq(identityLocations.organizationId, organizationId),
-    isNull(identityLocations.deletedAt),
+    isNull(identityLocations.archivedAt),
     isNull(nhiLinks.id),
   ]
 
@@ -395,7 +396,7 @@ function linksAllDeadBaseConditions(organizationId: string): SQL[] {
         .from(nhiLinks)
         .innerJoin(
           identityLocations,
-          and(eq(nhiLinks.locationId, identityLocations.id), isNull(identityLocations.deletedAt)),
+          and(eq(nhiLinks.locationId, identityLocations.id), isNull(identityLocations.archivedAt)),
         ),
     ),
   ]
@@ -406,7 +407,7 @@ function linksAllDeadBaseConditions(organizationId: string): SQL[] {
 function deadKeyDeployedConditions(organizationId: string, userId?: string): SQL[] {
   const conditions = [
     eq(identityLocations.organizationId, organizationId),
-    isNull(identityLocations.deletedAt),
+    isNull(identityLocations.archivedAt),
     inArray(
       identityLocations.id,
       db.select({ locationId: nhiLinks.locationId }).from(nhiLinks),
@@ -516,7 +517,7 @@ export async function getIssuerDeadTasks(organizationId: string, userId?: string
           SELECT count(*)::int FROM ${nhiLinks}
           INNER JOIN ${identityLocations}
             ON ${nhiLinks.locationId} = ${identityLocations.id}
-            AND ${identityLocations.deletedAt} IS NULL
+            AND ${identityLocations.archivedAt} IS NULL
           WHERE ${nhiLinks.credentialId} = ${identityCredentials.id}
         )`,
       })
@@ -612,4 +613,103 @@ export async function countDeadKeyDeployedTasks(organizationId: string, userId?:
     .from(identityLocations)
     .where(and(...deadKeyDeployedConditions(organizationId, userId)))
   return rows[0]?.count ?? 0
+}
+
+// #6 切断済み連携由来: 由来のインテグレーションが disconnected のまま残っている
+// Location / Credential。再接続かアーカイブ（掃除）の判断を促す
+export type IntegrationDisconnectedTask = {
+  taskType: 'integration_disconnected'
+  /** 'location' | 'credential' */
+  entity: 'location' | 'credential'
+  entityId: string
+  displayName: string
+  serviceName: string
+  integrationName: string
+}
+
+export async function getIntegrationDisconnectedTasks(
+  organizationId: string,
+  userId?: string,
+): Promise<IntegrationDisconnectedTask[]> {
+  const disconnectedIntegrations = db
+    .select({ id: integrations.id })
+    .from(integrations)
+    .where(and(
+      eq(integrations.organizationId, organizationId),
+      eq(integrations.status, 'disconnected'),
+    ))
+
+  const locationConditions: SQL[] = [
+    eq(identityLocations.organizationId, organizationId),
+    isNull(identityLocations.archivedAt),
+    inArray(identityLocations.integrationId, disconnectedIntegrations),
+  ]
+  if (userId) {
+    locationConditions.push(inArray(
+      identityLocations.id,
+      db.select({ locationId: locationAdmins.locationId })
+        .from(locationAdmins)
+        .where(eq(locationAdmins.userId, userId)),
+    ))
+  }
+
+  const locationRows = await db
+    .select({
+      entityId: identityLocations.id,
+      displayName: identityLocations.identifier,
+      serviceName: services.name,
+      integrationName: integrations.displayName,
+    })
+    .from(identityLocations)
+    .innerJoin(services, eq(identityLocations.serviceId, services.id))
+    .innerJoin(integrations, eq(identityLocations.integrationId, integrations.id))
+    .where(and(...locationConditions))
+
+  const credentialRows = await queryCredentialTaskRows(
+    (conditions) => db
+      .select({
+        credentialId: identityCredentials.id,
+        displayName: sql<string>`${services.name} || ' / ' || ${credentialKeyTypes.name}`,
+        serviceName: services.name,
+        integrationName: integrations.displayName,
+      })
+      .from(identityCredentials)
+      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
+      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
+      .innerJoin(integrations, eq(identityCredentials.sourceIntegrationId, integrations.id))
+      .where(and(...conditions)),
+    [
+      eq(identityCredentials.organizationId, organizationId),
+      eq(identityCredentials.status, 'active'),
+      inArray(identityCredentials.sourceIntegrationId, disconnectedIntegrations),
+    ],
+    userId,
+  )
+
+  return [
+    ...locationRows.map((row) => ({
+      taskType: 'integration_disconnected' as const,
+      entity: 'location' as const,
+      entityId: row.entityId,
+      displayName: row.displayName,
+      serviceName: row.serviceName,
+      integrationName: row.integrationName,
+    })),
+    ...credentialRows.map((row) => ({
+      taskType: 'integration_disconnected' as const,
+      entity: 'credential' as const,
+      entityId: row.credentialId,
+      displayName: row.displayName,
+      serviceName: row.serviceName,
+      integrationName: row.integrationName,
+    })),
+  ]
+}
+
+export async function countIntegrationDisconnectedTasks(
+  organizationId: string,
+  userId?: string,
+): Promise<number> {
+  const rows = await getIntegrationDisconnectedTasks(organizationId, userId)
+  return rows.length
 }

@@ -58,7 +58,7 @@ vi.mock('./tenant-validation', () => ({
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
-import { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, syncCredentialIssuerState, markCredentialMissingAtIssuer, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
+import { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, syncCredentialIssuerState, markCredentialMissingAtIssuer, restoreManualLocation, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
 import { ServiceConfigError } from './service-config-service'
 
 describe('createCredential', () => {
@@ -1285,7 +1285,7 @@ describe('deleteManualLocation', () => {
     })
   })
 
-  it('soft-delete し、紐付けを解除して audit log を記録する', async () => {
+  it('アーカイブ（soft delete）し、nhi_links は削除せず audit log を記録する', async () => {
     mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
 
     await deleteManualLocation({
@@ -1296,9 +1296,10 @@ describe('deleteManualLocation', () => {
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(
-      expect.objectContaining({ deletedAt: expect.any(Date) }),
+      expect.objectContaining({ archivedAt: expect.any(Date) }),
     )
-    expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
+    // nhi_links は削除しない（「失効した鍵がどこに残っているか」の導出と復元に必要）
+    expect(mocks.deleteFn).not.toHaveBeenCalled()
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
@@ -1306,40 +1307,6 @@ describe('deleteManualLocation', () => {
         resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
         resourceId: 'loc-1',
         before: { identifier: 'test-key', serviceId: 'lsvc-1', typeId: 'ltype-1' },
-      }),
-      expect.anything(),
-    )
-  })
-
-  it('解除した紐付けごとに nhi_link.delete の audit log を記録する', async () => {
-    mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
-    mocks.findManyNhiLinks.mockResolvedValue([
-      { id: 'link-1', credentialId: 'cred-1', locationId: 'loc-1' },
-      { id: 'link-2', credentialId: 'cred-2', locationId: 'loc-1' },
-    ])
-
-    await deleteManualLocation({
-      locationId: 'loc-1',
-      organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
-    })
-
-    // 記録がないと Credential 側の変更履歴から解除の事実が消える
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: AUDIT_ACTIONS.NHI_LINK_DELETE,
-        resourceType: RESOURCE_TYPES.NHI_LINK,
-        resourceId: 'link-1',
-        before: { credentialId: 'cred-1', locationId: 'loc-1' },
-      }),
-      expect.anything(),
-    )
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: AUDIT_ACTIONS.NHI_LINK_DELETE,
-        resourceId: 'link-2',
-        before: { credentialId: 'cred-2', locationId: 'loc-1' },
       }),
       expect.anything(),
     )
@@ -1483,5 +1450,99 @@ describe('managed credential のロック', () => {
         actorId: 'user-1',
       }),
     ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
+  })
+})
+
+
+describe('restoreManualLocation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.updateSet.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) })
+    mocks.update.mockReturnValue({ set: mocks.updateSet })
+  })
+
+  it('アーカイブ済みの手動 Location を復元する', async () => {
+    mocks.findFirstLocations
+      .mockResolvedValueOnce({
+        id: 'loc-1',
+        organizationId: 'org-1',
+        integrationId: null,
+        serviceId: 'lsvc-1',
+        identifier: 'test-key',
+        archivedAt: new Date('2026-08-01T00:00:00Z'),
+      })
+      // 衝突チェック: 同一識別子の active 行なし
+      .mockResolvedValueOnce(undefined)
+
+    await restoreManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ archivedAt: null }),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ action: AUDIT_ACTIONS.LOCATION_RESTORE, resourceId: 'loc-1' }),
+    )
+  })
+
+  it('同一識別子の active 行がある場合は DUPLICATE で拒否する', async () => {
+    mocks.findFirstLocations
+      .mockResolvedValueOnce({
+        id: 'loc-1',
+        organizationId: 'org-1',
+        integrationId: null,
+        serviceId: 'lsvc-1',
+        identifier: 'test-key',
+        archivedAt: new Date('2026-08-01T00:00:00Z'),
+      })
+      .mockResolvedValueOnce({ id: 'loc-2' })
+
+    await expect(restoreManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'DUPLICATE' })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('スキャナ由来の Location は手動復元できない（SCANNER_MANAGED）', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce({
+      id: 'loc-1',
+      organizationId: 'org-1',
+      integrationId: 'int-1',
+      serviceId: 'lsvc-1',
+      identifier: 'test-key',
+      archivedAt: new Date('2026-08-01T00:00:00Z'),
+    })
+
+    await expect(restoreManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'SCANNER_MANAGED' })
+  })
+
+  it('アーカイブされていない Location は NOT_FOUND', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce({
+      id: 'loc-1',
+      organizationId: 'org-1',
+      integrationId: null,
+      serviceId: 'lsvc-1',
+      identifier: 'test-key',
+      archivedAt: null,
+    })
+
+    await expect(restoreManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 })
