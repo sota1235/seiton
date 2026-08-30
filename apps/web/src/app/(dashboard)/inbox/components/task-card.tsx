@@ -118,63 +118,63 @@ function TaskTypeBadge({ type }: { type: TaskItem['taskType'] }): React.ReactEle
   switch (type) {
     case 'unlinked':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800">
           <LinkIcon className="h-3 w-3" />
           未紐付け
         </span>
       )
     case 'note_unattached':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-800">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-800">
           <NotebookText className="h-3 w-3" />
           Note未紐付け
         </span>
       )
     case 'rotation_due':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
           <RotateCcw className="h-3 w-3" />
           ローテーション
         </span>
       )
     case 'revoke_pending':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-800">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-800">
           <ArchiveX className="h-3 w-3" />
           廃止予定
         </span>
       )
     case 'issuer_dead':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
           <AlertTriangle className="h-3 w-3" />
           発行元で失効
         </span>
       )
     case 'issuer_missing':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
           <HelpCircle className="h-3 w-3" />
           発行元で未確認
         </span>
       )
     case 'links_all_dead':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700">
           <Unplug className="h-3 w-3" />
           設置先が全滅
         </span>
       )
     case 'dead_key_deployed':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-800">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-800">
           <Skull className="h-3 w-3" />
           失効鍵が残存
         </span>
       )
     case 'integration_disconnected':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">
           <PlugZap className="h-3 w-3" />
           切断済み連携由来
         </span>
@@ -193,7 +193,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 mb-1">
               <TaskTypeBadge type="unlinked" />
-              <span className="text-xs text-gray-500">
+              <span className="min-w-0 truncate text-xs text-gray-500">
                 {formatRelativeTime(task.firstDetectedAt)}
               </span>
             </div>
@@ -220,7 +220,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 mb-1">
               <TaskTypeBadge type="note_unattached" />
-              <span className="text-xs text-gray-500">
+              <span className="min-w-0 truncate text-xs text-gray-500">
                 登録: {formatRelativeTime(task.createdAt)}
               </span>
             </div>
@@ -251,7 +251,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
             <div className="flex items-center gap-2 mb-1">
               <TaskTypeBadge type="revoke_pending" />
               {task.identifierHint && (
-                <span className="text-xs font-mono text-gray-400">••••{task.identifierHint}</span>
+                <span className="min-w-0 truncate text-xs font-mono text-gray-400">••••{task.identifierHint}</span>
               )}
             </div>
             <p className="text-sm font-medium text-gray-900 truncate">
@@ -277,7 +277,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
             <div className="flex items-center gap-2 mb-1">
               <TaskTypeBadge type="issuer_dead" />
               {task.identifierHint && (
-                <span className="text-xs font-mono text-gray-400">••••{task.identifierHint}</span>
+                <span className="min-w-0 truncate text-xs font-mono text-gray-400">••••{task.identifierHint}</span>
               )}
             </div>
             <p className="text-sm font-medium text-gray-900 truncate">
@@ -306,7 +306,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
             <div className="flex items-center gap-2 mb-1">
               <TaskTypeBadge type="issuer_missing" />
               {task.issuerMissingSince && (
-                <span className="text-xs text-gray-500">
+                <span className="min-w-0 truncate text-xs text-gray-500">
                   {formatRelativeTime(task.issuerMissingSince)}から未確認
                 </span>
               )}
@@ -334,7 +334,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
             <div className="flex items-center gap-2 mb-1">
               <TaskTypeBadge type="links_all_dead" />
               {task.identifierHint && (
-                <span className="text-xs font-mono text-gray-400">••••{task.identifierHint}</span>
+                <span className="min-w-0 truncate text-xs font-mono text-gray-400">••••{task.identifierHint}</span>
               )}
             </div>
             <p className="text-sm font-medium text-gray-900 truncate">
@@ -359,7 +359,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 mb-1">
               <TaskTypeBadge type="integration_disconnected" />
-              <span className="text-xs text-gray-500">連携: {task.integrationName}</span>
+              <span className="min-w-0 truncate text-xs text-gray-500">連携: {task.integrationName}</span>
             </div>
             <p className="text-sm font-medium text-gray-900 truncate">
               {task.displayName}
@@ -406,7 +406,7 @@ export function TaskCard({ task }: { task: TaskItem }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 mb-1">
             <TaskTypeBadge type="rotation_due" />
-            <span className="text-xs text-gray-500">
+            <span className="min-w-0 truncate text-xs text-gray-500">
               {task.lastRotatedAt
                 ? `最終ローテーション: ${formatRelativeTime(task.lastRotatedAt)}`
                 : `作成日: ${formatRelativeTime(task.createdAt)}`}

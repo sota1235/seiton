@@ -81,6 +81,20 @@ export const NoteUnattachedWithoutHint: Story = {
   },
 }
 
+// GCP SA キー等はヒントが 40 文字になる。狭い画面でバッジが潰れず、ヒント側が省略されることを確認する
+export const RevokePendingLongHint: Story = {
+  args: {
+    task: {
+      taskType: 'revoke_pending',
+      credentialId: 'cred-3',
+      serviceName: 'Google Cloud',
+      keyTypeName: 'Service Account Key',
+      identifierHint: '60d3bf5bc15fee8c129b82f672f1153da46d0213',
+      createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+  },
+}
+
 export const UnlinkedLongIdentifier: Story = {
   args: {
     task: {
