@@ -12,6 +12,7 @@
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:coverage": "vitest run --coverage",
     "diagnose:gcp": "tsx src/diagnose-gcp.ts"
   },
