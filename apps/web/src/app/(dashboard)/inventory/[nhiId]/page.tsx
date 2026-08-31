@@ -42,6 +42,7 @@ export default function InventoryDetailPage() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [restoreError, setRestoreError] = useState<string | null>(null)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
@@ -145,17 +146,21 @@ export default function InventoryDetailPage() {
   }
 
   async function handleRestore() {
+    setRestoreError(null)
     try {
       const res = await fetch(`/api/inventory/locations/${nhiId}/restore`, { method: 'POST' })
       if (res.ok) {
         await fetchDetail()
       } else {
+        // 削除ダイアログは閉じているため、ダイアログ用の deleteError ではなく
+        // ページ上のバナーに出す（同一識別子の衝突など、ユーザーが解消すべき理由を含む）
         const data = await res.json().catch(() => ({}))
         const reason = typeof data.error === 'string' ? data.error : null
-        setDeleteError(reason ? `復元に失敗しました: ${reason}` : '復元に失敗しました。時間をおいて再度お試しください。')
+        setRestoreError(reason ? `復元に失敗しました: ${reason}` : '復元に失敗しました。時間をおいて再度お試しください。')
       }
     } catch (err) {
       console.error(err)
+      setRestoreError('復元に失敗しました。通信環境を確認して再度お試しください。')
     }
   }
 
@@ -232,6 +237,12 @@ export default function InventoryDetailPage() {
         }}
         onRestore={handleRestore}
       />
+
+      {restoreError && (
+        <p role="alert" className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+          {restoreError}
+        </p>
+      )}
 
       <div className="space-y-6">
         {showEditForm ? (
