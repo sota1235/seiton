@@ -38,6 +38,8 @@ export const identityCredentials = pgTable('identity_credentials', {
   issuerSyncedAt: timestamp('issuer_synced_at', { withTimezone: true }),
   // 人間による廃止予定の宣言（当面は 'revoke' のみ）。書き手は人間のみ
   plannedAction: varchar('planned_action', { length: 50 }),
+  // 廃止予定を宣言した理由のメモ。宣言の取り消しで NULL に戻る（監査ログには残る）
+  plannedActionNote: varchar('planned_action_note', { length: 500 }),
   // セットされている場合、この行は当該インテグレーションの認証情報を表すシステム管理レコード
   // （spec-integration-credential-self-management.md）。接続中はライフサイクル操作をロックする
   managedIntegrationId: varchar('managed_integration_id', { length: 36 }).references(() => integrations.id),

@@ -413,6 +413,11 @@ export type SetCredentialPlannedActionParams = {
   organizationId: string
   /** null で宣言を取り消す */
   plannedAction: 'revoke' | null
+  /**
+   * 廃止予定の理由メモ。undefined = 変更しない（宣言済みのまま維持）。
+   * plannedAction が null の場合は指定に関わらず削除される（監査ログには残る）
+   */
+  note?: string | null
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
@@ -433,9 +438,18 @@ export async function setCredentialPlannedAction(params: SetCredentialPlannedAct
     throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
   }
 
+  // 宣言の取り消しではメモも必ず削除する（宣言なしのメモは意味を持たないため）。
+  // 監査ログの before に残るので、取り消し後も履歴からは追える
+  const nextNote =
+    params.plannedAction === null
+      ? null
+      : params.note !== undefined
+        ? params.note
+        : (existing.plannedActionNote ?? null)
+
   await db
     .update(identityCredentials)
-    .set({ plannedAction: params.plannedAction, updatedAt: new Date() })
+    .set({ plannedAction: params.plannedAction, plannedActionNote: nextNote, updatedAt: new Date() })
     .where(eq(identityCredentials.id, params.credentialId))
 
   await createAuditLog({
@@ -445,8 +459,8 @@ export async function setCredentialPlannedAction(params: SetCredentialPlannedAct
     action: AUDIT_ACTIONS.CREDENTIAL_PLANNED_ACTION_UPDATE,
     resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
     resourceId: params.credentialId,
-    before: { plannedAction: existing.plannedAction },
-    after: { plannedAction: params.plannedAction },
+    before: { plannedAction: existing.plannedAction, plannedActionNote: existing.plannedActionNote },
+    after: { plannedAction: params.plannedAction, plannedActionNote: nextNote },
   })
 }
 

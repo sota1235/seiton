@@ -65,7 +65,12 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       },
       ownerTeam: true,
       service: true,
-      keyType: true,
+      // preset は廃止方法ガイド（プリセットキータイプのみ持つ）の解決に使う
+      keyType: {
+        with: {
+          preset: { columns: { revocationGuideUrl: true, revocationGuideText: true } },
+        },
+      },
       managedIntegration: { columns: { id: true, displayName: true } },
     },
   })
@@ -138,7 +143,17 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       issuerMissingSince: credential.issuerMissingSince,
       issuerSyncedAt: credential.issuerSyncedAt,
       plannedAction: credential.plannedAction,
+      plannedActionNote: credential.plannedActionNote,
       sourceIntegrationId: credential.sourceIntegrationId,
+      // 廃止方法ガイド（プリセット由来のキータイプのみ。カスタムは null）
+      revocationGuide:
+        credential.keyType.preset &&
+        (credential.keyType.preset.revocationGuideUrl || credential.keyType.preset.revocationGuideText)
+          ? {
+              url: credential.keyType.preset.revocationGuideUrl,
+              text: credential.keyType.preset.revocationGuideText,
+            }
+          : null,
       enrichedAt: credential.enrichedAt,
       enrichmentSource: credential.enrichmentSource,
       createdAt: credential.createdAt,

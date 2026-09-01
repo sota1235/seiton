@@ -185,7 +185,8 @@ test.describe('アーカイブと復元', () => {
 
     await page.goto(`/inventory/credentials/${credential.id}`)
     await page.getByRole('button', { name: '廃止予定にする' }).click()
-    await expect(page.getByText('廃止予定を変更', { exact: true })).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: '廃止予定にする' }).click()
+    await expect(page.getByText('廃止予定に変更した', { exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: 'アーカイブ', exact: true }).click()
     await page.getByRole('button', { name: 'アーカイブする' }).click()

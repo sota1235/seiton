@@ -452,7 +452,7 @@ describe('setCredentialPlannedAction', () => {
   })
 
   it('廃止予定を設定し、監査ログを記録する', async () => {
-    mocks.findFirst.mockResolvedValue({ id: 'cred-1', status: 'active', plannedAction: null })
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', status: 'active', plannedAction: null, plannedActionNote: null })
 
     await setCredentialPlannedAction({
       credentialId: 'cred-1',
@@ -468,14 +468,58 @@ describe('setCredentialPlannedAction', () => {
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AUDIT_ACTIONS.CREDENTIAL_PLANNED_ACTION_UPDATE,
-        before: { plannedAction: null },
-        after: { plannedAction: 'revoke' },
+        before: { plannedAction: null, plannedActionNote: null },
+        after: { plannedAction: 'revoke', plannedActionNote: null },
       }),
     )
   })
 
-  it('null 渡しで宣言を取り消せる', async () => {
-    mocks.findFirst.mockResolvedValue({ id: 'cred-1', status: 'active', plannedAction: 'revoke' })
+  it('メモ付きで設定でき、監査ログにメモが残る', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1', status: 'active', plannedAction: null, plannedActionNote: null,
+    })
+
+    await setCredentialPlannedAction({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      plannedAction: 'revoke',
+      note: '移行完了後に失効させる',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ plannedAction: 'revoke', plannedActionNote: '移行完了後に失効させる' }),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        after: { plannedAction: 'revoke', plannedActionNote: '移行完了後に失効させる' },
+      }),
+    )
+  })
+
+  it('note 未指定の再設定では既存メモを維持する', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1', status: 'active', plannedAction: 'revoke', plannedActionNote: '既存メモ',
+    })
+
+    await setCredentialPlannedAction({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      plannedAction: 'revoke',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ plannedActionNote: '既存メモ' }),
+    )
+  })
+
+  it('null 渡しで宣言を取り消すとメモも削除され、監査ログには残る', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1', status: 'active', plannedAction: 'revoke', plannedActionNote: '移行完了後に失効させる',
+    })
 
     await setCredentialPlannedAction({
       credentialId: 'cred-1',
@@ -486,7 +530,13 @@ describe('setCredentialPlannedAction', () => {
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(
-      expect.objectContaining({ plannedAction: null }),
+      expect.objectContaining({ plannedAction: null, plannedActionNote: null }),
+    )
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        before: { plannedAction: 'revoke', plannedActionNote: '移行完了後に失効させる' },
+        after: { plannedAction: null, plannedActionNote: null },
+      }),
     )
   })
 

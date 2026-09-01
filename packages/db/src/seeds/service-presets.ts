@@ -53,6 +53,8 @@ export async function seedServicePresets(): Promise<void> {
         servicePresetId: presetIdByName.get(s.name)!,
         name: kt.name,
         displayOrder: kt.displayOrder,
+        revocationGuideUrl: kt.revocationGuideUrl ?? null,
+        revocationGuideText: kt.revocationGuideText ?? null,
       })),
     )
     if (keyTypeRows.length > 0) {
@@ -63,6 +65,8 @@ export async function seedServicePresets(): Promise<void> {
           target: [credentialKeyTypePresets.servicePresetId, credentialKeyTypePresets.name],
           set: {
             displayOrder: sql`excluded.display_order`,
+            revocationGuideUrl: sql`excluded.revocation_guide_url`,
+            revocationGuideText: sql`excluded.revocation_guide_text`,
             updatedAt: new Date(),
           },
         })

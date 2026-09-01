@@ -32,8 +32,12 @@ export type CredentialInfo = {
   issuerMissingSince?: string | null
   /** 人間による廃止予定の宣言 */
   plannedAction?: string | null
+  /** 廃止予定の理由メモ。宣言の取り消しで削除される */
+  plannedActionNote?: string | null
   /** 発行元同期しているインテグレーション。null = 手動管理 */
   sourceIntegrationId?: string | null
+  /** キータイプの廃止方法ガイド（プリセット由来のみ。カスタムは null） */
+  revocationGuide?: { url: string | null; text: string | null } | null
   enrichedAt: string | null
   enrichmentSource: string | null
   createdAt?: string | null
@@ -148,6 +152,27 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
           <div>
             <dt className="text-gray-500">ローテーション間隔</dt>
             <dd className="text-gray-900 mt-0.5">{credential.rotationPeriodDays}日</dd>
+          </div>
+        )}
+        {/* 廃止方法（発行元でのキー失効手順）。プリセットキータイプのみ持つ */}
+        {credential.revocationGuide && (
+          <div className="sm:col-span-2">
+            <dt className="text-gray-500">廃止方法</dt>
+            <dd className="text-gray-900 mt-0.5">
+              {credential.revocationGuide.text && (
+                <span className="whitespace-pre-wrap">{credential.revocationGuide.text}</span>
+              )}
+              {credential.revocationGuide.url && (
+                <a
+                  href={credential.revocationGuide.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-1.5 text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+                >
+                  公式ドキュメントを開く ↗
+                </a>
+              )}
+            </dd>
           </div>
         )}
         {/* null の理由（未使用 / seiton が取得していない / 権限不足）は区別できないため断定しない文言で出す */}

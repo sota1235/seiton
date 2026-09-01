@@ -10,6 +10,9 @@ import { PermissionsSection } from '../../components/permissions-section'
 import { LinkedLocationsSection } from './components/linked-locations-section'
 import { AuditHistorySection } from '../../components/audit-history-section'
 import { DeleteConfirmDialog } from './components/delete-confirm-dialog'
+import { PlannedActionDialog } from './components/planned-action-dialog'
+import { CancelPlannedActionDialog } from './components/cancel-planned-action-dialog'
+import { PlannedActionNoteSection } from './components/planned-action-note-section'
 import { UnlinkConfirmDialog } from './components/unlink-confirm-dialog'
 import { AddLocationDialog } from './components/add-location-dialog'
 import { CredentialEditForm } from './components/credential-edit-form'
@@ -45,6 +48,9 @@ export default function CredentialDetailPage() {
   const [showAddLocationDialog, setShowAddLocationDialog] = useState(false)
   const [unlinkTarget, setUnlinkTarget] = useState<{ id: string; identifier: string } | null>(null)
   const [isUnlinking, setIsUnlinking] = useState(false)
+  const [plannedActionDialogMode, setPlannedActionDialogMode] = useState<'declare' | 'edit' | null>(null)
+  const [showCancelPlannedActionDialog, setShowCancelPlannedActionDialog] = useState(false)
+  const [plannedActionSubmitting, setPlannedActionSubmitting] = useState(false)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
@@ -190,18 +196,33 @@ export default function CredentialDetailPage() {
     }
   }
 
-  async function handleSetPlannedAction(next: 'revoke' | null) {
+  // ヘッダーのボタンからは直接 API を叩かず、宣言はメモ入力ダイアログ、
+  // 取り消しはメモ削除の警告ダイアログを経由する
+  function handlePlannedActionRequest(next: 'revoke' | null) {
+    if (next === 'revoke') {
+      setPlannedActionDialogMode('declare')
+    } else {
+      setShowCancelPlannedActionDialog(true)
+    }
+  }
+
+  async function submitPlannedAction(next: 'revoke' | null, note?: string) {
+    setPlannedActionSubmitting(true)
     try {
       const res = await fetch(`/api/inventory/credentials/${credentialId}/planned-action`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plannedAction: next }),
+        body: JSON.stringify(next === 'revoke' ? { plannedAction: next, note: note ?? null } : { plannedAction: null }),
       })
       if (res.ok) {
+        setPlannedActionDialogMode(null)
+        setShowCancelPlannedActionDialog(false)
         await fetchDetail()
       }
     } catch (err) {
       console.error(err)
+    } finally {
+      setPlannedActionSubmitting(false)
     }
   }
 
@@ -271,8 +292,15 @@ export default function CredentialDetailPage() {
           setShowDeleteDialog(true)
         }}
         onRestore={handleRestore}
-        onSetPlannedAction={handleSetPlannedAction}
+        onSetPlannedAction={handlePlannedActionRequest}
       />
+
+      {data.credential.status === 'active' && data.credential.plannedAction === 'revoke' && (
+        <PlannedActionNoteSection
+          note={data.credential.plannedActionNote ?? null}
+          onEdit={() => setPlannedActionDialogMode('edit')}
+        />
+      )}
 
       <div className="space-y-6">
         {showEditForm ? (
@@ -332,6 +360,28 @@ export default function CredentialDetailPage() {
         isUnlinking={isUnlinking}
         onConfirm={handleUnlinkConfirm}
         onCancel={() => setUnlinkTarget(null)}
+      />
+
+      <PlannedActionDialog
+        // mode 遷移（closed ⇄ declare / edit）ごとに再マウントし、入力を初期値へリセットする
+        key={plannedActionDialogMode ?? 'closed'}
+        open={plannedActionDialogMode !== null}
+        serviceName={data.credential.service.name}
+        keyTypeName={data.credential.keyType.name}
+        revocationGuide={data.credential.revocationGuide ?? null}
+        mode={plannedActionDialogMode ?? 'declare'}
+        initialNote={plannedActionDialogMode === 'edit' ? data.credential.plannedActionNote ?? '' : ''}
+        isSubmitting={plannedActionSubmitting}
+        onSubmit={(note) => submitPlannedAction('revoke', note)}
+        onCancel={() => setPlannedActionDialogMode(null)}
+      />
+
+      <CancelPlannedActionDialog
+        open={showCancelPlannedActionDialog}
+        note={data.credential.plannedActionNote ?? null}
+        isSubmitting={plannedActionSubmitting}
+        onConfirm={() => submitPlannedAction(null)}
+        onCancel={() => setShowCancelPlannedActionDialog(false)}
       />
 
       <DeleteConfirmDialog

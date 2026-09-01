@@ -34,7 +34,7 @@ function DisplayStatusBadge({ item }: { item: CredentialItem }) {
   })
   if (display.key === 'active') return null
   return (
-    <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 shrink-0">
+    <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 shrink-0 whitespace-nowrap">
       {display.label}
     </span>
   )
@@ -73,14 +73,17 @@ export function CredentialTable({ items }: CredentialTableProps) {
                 <LinkStatusBadge isLinked={item.locationCount > 0} />
               </td>
               <td className="px-4 py-3 font-medium">
-                <NextLink
-                  href={`/inventory/credentials/${item.id}`}
-                  className="text-blue-600 hover:underline inline-flex items-center gap-1.5"
-                >
-                  <ServiceIcon serviceName={item.service.name} />
-                  {item.service.name}
-                </NextLink>
-                <DisplayStatusBadge item={item} />
+                {/* リンクとバッジで縦位置が揃うよう flex で中央揃えにする */}
+                <span className="flex items-center gap-1.5">
+                  <NextLink
+                    href={`/inventory/credentials/${item.id}`}
+                    className="text-blue-600 hover:underline inline-flex items-center gap-1.5"
+                  >
+                    <ServiceIcon serviceName={item.service.name} />
+                    {item.service.name}
+                  </NextLink>
+                  <DisplayStatusBadge item={item} />
+                </span>
               </td>
               <td className="px-4 py-3 text-gray-600">
                 {item.keyType.name}

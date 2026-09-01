@@ -10,6 +10,9 @@ const paramsSchema = z.object({ credentialId: idSchema })
 const bodySchema = z.object({
   // null で宣言を取り消す
   plannedAction: z.enum(['revoke']).nullable(),
+  // 廃止予定の理由メモ。省略 = 変更しない。空文字は null（メモなし）として扱う。
+  // 上限は identity_credentials.planned_action_note（varchar(500)）と同値
+  note: z.string().max(500).nullable().optional(),
 })
 
 /** 廃止予定の宣言を設定・解除する（spec-inventory-lifecycle.md §5 #1） */
@@ -32,6 +35,9 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
       credentialId: parsedParams.data.credentialId,
       organizationId,
       plannedAction: parsedBody.data.plannedAction,
+      ...(parsedBody.data.note !== undefined
+        ? { note: parsedBody.data.note?.trim() ? parsedBody.data.note.trim() : null }
+        : {}),
       actorType: 'user',
       actorId: userId,
     })

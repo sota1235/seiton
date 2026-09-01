@@ -1,11 +1,20 @@
 import { LOCATION_TYPE_KEYS } from '../location-type-keys'
 
+export type PresetKeyTypeDefinition = {
+  name: string
+  displayOrder: number
+  /** 廃止方法（発行元でのキー失効手順）の公式ドキュメント URL */
+  revocationGuideUrl?: string
+  /** 廃止方法のテキスト手順。公式ドキュメントがない場合の正、ある場合の要約 */
+  revocationGuideText?: string
+}
+
 export type PresetDefinition = {
   name: string
   iconUrl?: string
   integrationType?: string
   displayOrder: number
-  keyTypes: { name: string; displayOrder: number }[]
+  keyTypes: PresetKeyTypeDefinition[]
   // key はスキャナが書き込む location 種別の機械可読キー（正本は LOCATION_TYPE_KEYS）
   locationTypes: { name: string; key: string; displayOrder: number }[]
 }
@@ -19,10 +28,38 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     integrationType: 'github',
     displayOrder: 0,
     keyTypes: [
-      { name: 'PAT (classic)', displayOrder: 0 },
-      { name: 'PAT (fine-grained)', displayOrder: 1 },
-      { name: 'GitHub App Private Key', displayOrder: 2 },
-      { name: 'Deploy Key', displayOrder: 3 },
+      {
+        name: 'PAT (classic)',
+        displayOrder: 0,
+        revocationGuideUrl:
+          'https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens',
+        revocationGuideText:
+          'GitHub の Settings → Developer settings → Personal access tokens → Tokens (classic) から対象のトークンを Delete する。',
+      },
+      {
+        name: 'PAT (fine-grained)',
+        displayOrder: 1,
+        revocationGuideUrl:
+          'https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens',
+        revocationGuideText:
+          'GitHub の Settings → Developer settings → Personal access tokens → Fine-grained tokens から対象のトークンを Delete する。',
+      },
+      {
+        name: 'GitHub App Private Key',
+        displayOrder: 2,
+        revocationGuideUrl:
+          'https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps',
+        revocationGuideText:
+          'GitHub App の設定ページ（Settings → Developer settings → GitHub Apps → 対象 App）の Private keys から対象の鍵を Delete する。使用中の鍵を消すと App が認証できなくなるため、必要なら先に新しい鍵を生成して切り替える。',
+      },
+      {
+        name: 'Deploy Key',
+        displayOrder: 3,
+        revocationGuideUrl:
+          'https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys',
+        revocationGuideText:
+          '対象リポジトリの Settings → Deploy keys から該当する鍵を Delete する。',
+      },
     ],
     locationTypes: [
       { name: 'Repository Secret', key: LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, displayOrder: 0 },
@@ -36,8 +73,20 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     integrationType: 'gcp',
     displayOrder: 1,
     keyTypes: [
-      { name: 'Service Account Key', displayOrder: 0 },
-      { name: 'API Key', displayOrder: 1 },
+      {
+        name: 'Service Account Key',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://cloud.google.com/iam/docs/keys-create-delete',
+        revocationGuideText:
+          'Google Cloud コンソールの IAM と管理 → サービスアカウント → 対象アカウントの「キー」タブから該当キーを削除する（gcloud なら `gcloud iam service-accounts keys delete`）。影響が不明な場合は先に無効化して様子を見る。',
+      },
+      {
+        name: 'API Key',
+        displayOrder: 1,
+        revocationGuideUrl: 'https://cloud.google.com/docs/authentication/api-keys',
+        revocationGuideText:
+          'Google Cloud コンソールの API とサービス → 認証情報から対象の API キーを削除する。',
+      },
     ],
     locationTypes: [
       { name: 'Secret Manager', key: LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, displayOrder: 0 },
@@ -48,7 +97,14 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     integrationType: 'aws',
     displayOrder: 2,
     keyTypes: [
-      { name: 'IAM Access Key', displayOrder: 0 },
+      {
+        name: 'IAM Access Key',
+        displayOrder: 0,
+        revocationGuideUrl:
+          'https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html',
+        revocationGuideText:
+          'AWS コンソールの IAM → ユーザー → 対象ユーザーの「セキュリティ認証情報」タブから該当アクセスキーを無効化し、影響がないことを確認してから削除する（CLI なら `aws iam update-access-key` / `aws iam delete-access-key`）。',
+      },
     ],
     locationTypes: [
       { name: 'Secrets Manager', key: LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, displayOrder: 0 },
@@ -58,10 +114,32 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     name: 'Slack',
     displayOrder: 3,
     keyTypes: [
-      { name: 'Bot Token', displayOrder: 0 },
-      { name: 'User Token', displayOrder: 1 },
-      { name: 'Webhook URL', displayOrder: 2 },
-      { name: 'App-Level Token', displayOrder: 3 },
+      {
+        name: 'Bot Token',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://api.slack.com/methods/auth.revoke',
+        revocationGuideText:
+          'auth.revoke API でトークンを失効させるか、ワークスペースから対象アプリをアンインストールする（アンインストールでそのアプリのトークンはすべて無効になる）。',
+      },
+      {
+        name: 'User Token',
+        displayOrder: 1,
+        revocationGuideUrl: 'https://api.slack.com/methods/auth.revoke',
+        revocationGuideText:
+          'auth.revoke API でトークンを失効させるか、対象ユーザーがアプリの認可を取り消す（Slack のユーザー設定 → アプリ管理）。',
+      },
+      {
+        name: 'Webhook URL',
+        displayOrder: 2,
+        revocationGuideText:
+          'Slack アプリの管理画面（api.slack.com/apps → 対象アプリ → Incoming Webhooks）から該当の Webhook を削除する。レガシーの Incoming Webhook はワークスペースのカスタムインテグレーション設定から削除する。',
+      },
+      {
+        name: 'App-Level Token',
+        displayOrder: 3,
+        revocationGuideText:
+          'Slack アプリの管理画面（api.slack.com/apps → 対象アプリ → Basic Information → App-Level Tokens）から該当トークンを Revoke する。',
+      },
     ],
     locationTypes: [],
   },
@@ -69,9 +147,27 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     name: 'Stripe',
     displayOrder: 4,
     keyTypes: [
-      { name: 'Secret Key', displayOrder: 0 },
-      { name: 'Publishable Key', displayOrder: 1 },
-      { name: 'Webhook Secret', displayOrder: 2 },
+      {
+        name: 'Secret Key',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://docs.stripe.com/keys',
+        revocationGuideText:
+          'Stripe ダッシュボードの Developers → API keys から対象キーをロール（無効化して再発行）または削除する。',
+      },
+      {
+        name: 'Publishable Key',
+        displayOrder: 1,
+        revocationGuideUrl: 'https://docs.stripe.com/keys',
+        revocationGuideText:
+          'Stripe ダッシュボードの Developers → API keys から対象キーをロールする。',
+      },
+      {
+        name: 'Webhook Secret',
+        displayOrder: 2,
+        revocationGuideUrl: 'https://docs.stripe.com/webhooks',
+        revocationGuideText:
+          'Stripe ダッシュボードの Developers → Webhooks → 対象エンドポイントの署名シークレットをロールする。エンドポイント自体が不要なら削除する。',
+      },
     ],
     locationTypes: [],
   },
@@ -80,10 +176,30 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     integrationType: 'cloudflare',
     displayOrder: 5,
     keyTypes: [
-      { name: 'API Token', displayOrder: 0 },
-      { name: 'Account API Token', displayOrder: 1 },
-      { name: 'Global API Key', displayOrder: 2 },
-      { name: 'Origin CA Key', displayOrder: 3 },
+      {
+        name: 'API Token',
+        displayOrder: 0,
+        revocationGuideText:
+          'Cloudflare ダッシュボードのプロフィール → API Tokens（dash.cloudflare.com/profile/api-tokens）から対象トークンを Delete する（一時停止なら Disable）。',
+      },
+      {
+        name: 'Account API Token',
+        displayOrder: 1,
+        revocationGuideText:
+          'Cloudflare ダッシュボードの対象アカウント → Manage Account → Account API Tokens から該当トークンを Delete する。',
+      },
+      {
+        name: 'Global API Key',
+        displayOrder: 2,
+        revocationGuideText:
+          'Global API Key は個別に失効できないため、プロフィール → API Tokens の Global API Key を Change でロールする（旧キーは即時無効になる）。可能なら権限を絞った API Token への移行を検討する。',
+      },
+      {
+        name: 'Origin CA Key',
+        displayOrder: 3,
+        revocationGuideText:
+          'プロフィール → API Tokens の Origin CA Key を Change でロールする（旧キーは即時無効になる）。',
+      },
     ],
     locationTypes: [
       { name: 'Workers Secret', key: LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET, displayOrder: 0 },
@@ -95,8 +211,18 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     name: 'Claude',
     displayOrder: 6,
     keyTypes: [
-      { name: 'API Key', displayOrder: 0 },
-      { name: 'Admin API Key', displayOrder: 1 },
+      {
+        name: 'API Key',
+        displayOrder: 0,
+        revocationGuideText:
+          'Claude Console の Settings → API keys（console.anthropic.com/settings/keys）から対象キーを Disable または Delete する。',
+      },
+      {
+        name: 'Admin API Key',
+        displayOrder: 1,
+        revocationGuideText:
+          'Claude Console の Settings → Admin keys（console.anthropic.com/settings/admin-keys）から対象キーを Disable または Delete する。組織全体を操作できる最高権限キーのため、失効前に利用箇所の確認を徹底する。',
+      },
     ],
     locationTypes: [],
   },
@@ -105,9 +231,24 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     integrationType: 'onepassword',
     displayOrder: 7,
     keyTypes: [
-      { name: 'Service Account Token', displayOrder: 0 },
-      { name: 'Connect Token', displayOrder: 1 },
-      { name: 'Events API Token', displayOrder: 2 },
+      {
+        name: 'Service Account Token',
+        displayOrder: 0,
+        revocationGuideText:
+          '1Password の管理画面（Developer → Service Accounts / Directory → Service Accounts）から対象のサービスアカウントを削除する。トークンだけを個別に失効することはできないため、継続利用する場合は作り直して差し替える。',
+      },
+      {
+        name: 'Connect Token',
+        displayOrder: 1,
+        revocationGuideText:
+          '1Password の管理画面（Developer → Infrastructure Secrets Management → Connect）から対象のアクセストークンを Revoke する。Connect サーバーごと廃止する場合はサーバーを削除する。',
+      },
+      {
+        name: 'Events API Token',
+        displayOrder: 2,
+        revocationGuideText:
+          '1Password の管理画面（Integrations → Events Reporting）から対象インテグレーションのトークンを Revoke する。',
+      },
     ],
     // 1Password は他サービスの Credential の置き場にもなる。
     // アイテムのカテゴリ（API Credential / Secure Note / Document 等）は区別せず
@@ -120,8 +261,18 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     name: 'Notion',
     displayOrder: 8,
     keyTypes: [
-      { name: 'Internal Integration Secret', displayOrder: 0 },
-      { name: 'OAuth Access Token', displayOrder: 1 },
+      {
+        name: 'Internal Integration Secret',
+        displayOrder: 0,
+        revocationGuideText:
+          'Notion のインテグレーション管理画面（notion.so/my-integrations）で対象インテグレーションのシークレットをローテーションするか、インテグレーション自体を削除する。',
+      },
+      {
+        name: 'OAuth Access Token',
+        displayOrder: 1,
+        revocationGuideText:
+          'ワークスペースの 設定 → 接続済みアプリ（Connections）から対象インテグレーションの接続を解除する（解除でトークンは失効する）。',
+      },
     ],
     locationTypes: [],
   },

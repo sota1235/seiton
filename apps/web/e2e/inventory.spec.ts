@@ -250,16 +250,36 @@ test.describe('Inventory', () => {
       .toBeGreaterThan(200)
   })
 
-  test('Credential を廃止予定にして取り消せる', async ({ page, request }) => {
+  test('Credential をメモ付きで廃止予定にし、メモを編集してから取り消せる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)
 
+    // 宣言: メモを入力して廃止予定にする
     await page.goto(`/inventory/credentials/${credential.id}`)
     await page.getByRole('button', { name: '廃止予定にする' }).click()
-    await expect(page.getByText('廃止予定', { exact: true })).toBeVisible()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('メモ（任意）').fill('後継キーへの移行が完了したら失効させる')
+    await dialog.getByRole('button', { name: '廃止予定にする' }).click()
 
+    const noteSection = page.getByTestId('planned-action-note')
+    await expect(noteSection.getByText('後継キーへの移行が完了したら失効させる')).toBeVisible()
+
+    // メモの編集
+    await noteSection.getByRole('button', { name: 'メモを編集' }).click()
+    const editDialog = page.getByRole('dialog')
+    await editDialog.getByLabel('メモ（任意）').fill('移行完了。今週中に失効させる')
+    await editDialog.getByRole('button', { name: '保存する' }).click()
+    await expect(noteSection.getByText('移行完了。今週中に失効させる')).toBeVisible()
+
+    // 取り消し: メモが削除される警告を確認してから実行する
     await page.getByRole('button', { name: '廃止予定を取り消す' }).click()
+    const cancelDialog = page.getByRole('dialog')
+    await expect(cancelDialog.getByText('取り消すと以下のメモは削除されます', { exact: false })).toBeVisible()
+    await expect(cancelDialog.getByText('移行完了。今週中に失効させる')).toBeVisible()
+    await cancelDialog.getByRole('button', { name: '廃止予定を取り消す' }).click()
+
     await expect(page.getByText('稼働中', { exact: true })).toBeVisible()
+    await expect(noteSection).toBeHidden()
   })
 
   test('Credential をアーカイブして復元できる', async ({ page, request }) => {
