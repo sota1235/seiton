@@ -21,8 +21,20 @@ export function DeleteIntegrationDialog({
 }) {
   const [deleteAssociatedData, setDeleteAssociatedData] = useState(false)
 
+  // ESC・ヘッダーの ×・キャンセルのどの経路で閉じても、破壊的なチェックを次回に持ち越さない
+  function close() {
+    setDeleteAssociatedData(false)
+    onClose()
+  }
+
+  function confirm() {
+    const value = deleteAssociatedData
+    setDeleteAssociatedData(false)
+    onConfirm(value)
+  }
+
   return (
-    <Dialog open={open} onClose={onClose} title="インテグレーションの切断" className="max-w-md p-0">
+    <Dialog open={open} onClose={close} title="インテグレーションの切断" className="max-w-md p-0">
 
       <div className="p-5 space-y-4">
         <p className="text-sm text-gray-700">
@@ -60,13 +72,13 @@ export function DeleteIntegrationDialog({
 
       <div className="flex items-center justify-end gap-2 px-5 py-4 border-t">
         <button
-          onClick={() => { setDeleteAssociatedData(false); onClose() }}
+          onClick={close}
           className="px-4 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
         >
           キャンセル
         </button>
         <button
-          onClick={() => { const val = deleteAssociatedData; setDeleteAssociatedData(false); onConfirm(val) }}
+          onClick={confirm}
           className="px-4 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
         >
           切断する

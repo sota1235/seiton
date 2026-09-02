@@ -2,23 +2,17 @@ import { redirect } from 'next/navigation'
 import { and, count, eq, inArray, ne } from 'drizzle-orm'
 import { db, integrations, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
-import type { UserRole } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { auth } from '@/lib/auth'
+import { loadCurrentRole } from '@/lib/current-role'
 import { IntegrationList, type IntegrationListItem } from './components/integration-list'
 import { AvailableIntegrationsSection } from './components/available-integrations-section'
-import {
-  extractAWSInfoFromConfig,
-  extractCloudflareInfoFromConfig,
-  extractGCPInfoFromConfig,
-  extractGitHubInfoFromConfig,
-  extractOnePasswordInfoFromConfig,
-} from './integration-info'
-import { buildIntegrationSummary, type IntegrationInfoBundle } from './integration-summary'
+import { extractIntegrationInfo } from './integration-info'
+import { buildIntegrationSummary, usesStoredCredential } from './integration-summary'
 
 export default async function IntegrationsPage() {
   const session = await auth()
-  if (!session?.user?.organizationId) redirect('/login')
+  if (!session?.user?.organizationId || !session.user.id) redirect('/login')
 
   const organizationId = session.user.organizationId
 
@@ -32,7 +26,8 @@ export default async function IntegrationsPage() {
     orderBy: (t, { desc }) => [desc(t.createdAt)],
   })
 
-  const role = (session.user.role ?? 'member') as UserRole
+  // 詳細ページと同じく DB の最新ロールで判定する（降格した admin に操作を出さない）
+  const role = await loadCurrentRole(session.user.id)
   const canCreate = hasPermission(role, 'integration', 'create')
   const canScan = hasPermission(role, 'integration', 'trigger_scan')
 
@@ -67,17 +62,9 @@ export default async function IntegrationsPage() {
   // 各 integration の credential 存在チェック & 要約の組み立て
   const listItems: IntegrationListItem[] = await Promise.all(
     items.map(async (item) => {
-      const config = item.config as Record<string, unknown>
-      const info: IntegrationInfoBundle = {
-        gitHubInfo: item.type === 'github' ? extractGitHubInfoFromConfig(config) : null,
-        gcpInfo: item.type === 'gcp' ? extractGCPInfoFromConfig(config) : null,
-        cloudflareInfo: item.type === 'cloudflare' ? extractCloudflareInfoFromConfig(config) : null,
-        awsInfo: item.type === 'aws' ? extractAWSInfoFromConfig(config) : null,
-        onePasswordInfo: item.type === 'onepassword' ? extractOnePasswordInfoFromConfig(config) : null,
-      }
-      // AWS は AssumeRole ベースでキーを預からないため、認証情報の有無を表示しない
-      const usesStoredCredential = item.type !== 'aws'
-      const hasDbCredential = usesStoredCredential
+      const info = extractIntegrationInfo(item.type, item.config as Record<string, unknown>)
+      // キーを預からない種別（AWS）では credentials DB を引かない
+      const hasDbCredential = usesStoredCredential(item.type)
         ? await hasCredential(item.id, organizationId)
         : false
       const latestLog = latestScanLogByIntegration.get(item.id)
@@ -92,7 +79,6 @@ export default async function IntegrationsPage() {
         summary: buildIntegrationSummary(item.type, info, {
           onePasswordPendingCount: pendingCountByIntegration.get(item.id) ?? 0,
         }),
-        usesStoredCredential,
         hasCredential: hasDbCredential,
         latestScanLog: latestLog
           ? { status: latestLog.status, startedAt: latestLog.startedAt.toISOString() }

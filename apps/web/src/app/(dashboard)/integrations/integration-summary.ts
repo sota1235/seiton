@@ -1,11 +1,5 @@
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
-import type {
-  AWSIntegrationInfo,
-  CloudflareIntegrationInfo,
-  GCPIntegrationInfo,
-  GitHubIntegrationInfo,
-  OnePasswordIntegrationInfo,
-} from './integration-info'
+import type { IntegrationInfoBundle } from './integration-info'
 
 /** 一覧の行に出す 1 行要約の断片。emphasis は利用者の対応を促す項目（同期候補あり等） */
 export type IntegrationSummaryPart = {
@@ -13,12 +7,13 @@ export type IntegrationSummaryPart = {
   emphasis?: boolean
 }
 
-export type IntegrationInfoBundle = {
-  gcpInfo?: GCPIntegrationInfo | null
-  gitHubInfo?: GitHubIntegrationInfo | null
-  cloudflareInfo?: CloudflareIntegrationInfo | null
-  awsInfo?: AWSIntegrationInfo | null
-  onePasswordInfo?: OnePasswordIntegrationInfo | null
+/**
+ * seiton が認証キーを預かる種別か。AWS は AssumeRole ベースでキーを預からないため、
+ * 一覧・詳細ともに認証情報の有無を表示しない（「IAM ロール連携」と表示する）。
+ * 判定を一覧と詳細で別々に書くと表示が食い違うため、ここだけに置く
+ */
+export function usesStoredCredential(type: string): boolean {
+  return type !== 'aws'
 }
 
 /** Google Cloud の認証方式の表示ラベル（切断手順の分岐にも使う。docs/integrations/disconnect.md） */
@@ -35,7 +30,7 @@ export function gcpAuthMethodLabel(authMethod: string | null): string | null {
  */
 export function buildIntegrationSummary(
   type: string,
-  info: IntegrationInfoBundle,
+  info: Partial<IntegrationInfoBundle>,
   options: { onePasswordPendingCount?: number } = {},
 ): IntegrationSummaryPart[] {
   const parts: IntegrationSummaryPart[] = [{ text: INTEGRATION_TYPE_LABELS[type] ?? type }]

@@ -14,21 +14,23 @@ export type LatestScanLogInfo = {
 /**
  * 「最終スキャン」の 1 行表示。
  * lastScannedAt は「データが最後に更新された（完走した）スキャン」の日時で、
- * 最新の実行が完走していない場合はその状態を併記する
+ * 最新の実行が完走していない場合はその状態を併記する。
+ *
+ * 日時はブラウザのタイムゾーンで整形するためサーバーと文字列が一致しない。
+ * suppressHydrationWarning は直下のテキストにしか効かないため、日時を含む要素それぞれに付ける
  */
 export function LastScanStatus({
   integrationId,
   lastScannedAt,
   latestScanLog,
   canViewScanLogs,
-  className = 'text-xs text-muted-foreground',
 }: {
   integrationId: string
   lastScannedAt: string | null
   latestScanLog: LatestScanLogInfo | null
   canViewScanLogs: boolean
-  className?: string
 }) {
+  const className = 'text-xs text-muted-foreground'
   const lastScannedText = lastScannedAt
     ? `最終スキャン: ${formatDateTime(lastScannedAt)}`
     : '未スキャン'
@@ -65,15 +67,15 @@ export function LastScanStatus({
   // 失敗・実行中・中断: データの鮮度（最終スキャン）を残したまま最新の実行の状態を併記する
   const attemptText = `最新の実行: ${formatDateTime(latestScanLog.startedAt)}（${SCAN_LOG_STATUS_LABELS[display]}）`
   return (
-    <p className={className} suppressHydrationWarning>
-      {lastScannedText}
+    <p className={className}>
+      <span suppressHydrationWarning>{lastScannedText}</span>
       {' ・ '}
       {canViewScanLogs && display === 'failed' ? (
-        <NextLink href={scanLogsHref} className="text-red-600 hover:underline">
+        <NextLink href={scanLogsHref} className="text-red-600 hover:underline" suppressHydrationWarning>
           {attemptText}
         </NextLink>
       ) : (
-        <span className={display === 'failed' ? 'text-red-600' : ''}>{attemptText}</span>
+        <span className={display === 'failed' ? 'text-red-600' : ''} suppressHydrationWarning>{attemptText}</span>
       )}
     </p>
   )

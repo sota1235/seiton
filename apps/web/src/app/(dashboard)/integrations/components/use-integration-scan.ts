@@ -1,10 +1,9 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { resolveScanCompletion, type ScanPollTarget, type ScanSnapshot } from './scan-completion'
 
-/** ジョブのリトライ分を含めても終わっているはずの時間。これを過ぎたら完了待ちを打ち切る */
-const SCAN_COMPLETION_TIMEOUT_MS = 30 * 60 * 1000
 const SCAN_POLL_INTERVAL_MS = 3000
 
 /**
@@ -12,10 +11,11 @@ const SCAN_POLL_INTERVAL_MS = 3000
  *
  * スキャンは worker が非同期に実行するため、開始時点のインテグレーション状態を
  * スナップショットしておき、完了（integrations.updatedAt の変化）を一覧 API の
- * ポーリングで検知する。成功時は lastScannedAt も更新されるため、変わっていなければ
- * 失敗と判定して lastError を表示する。
+ * ポーリングで検知する（判定は resolveScanCompletion）。
  *
- * 一覧の行と詳細ページのヘッダーの両方から使う
+ * スナップショットは state に持つ。ref に持つと、開始直後の再レンダーで走る
+ * ポーリング用 effect がまだ null のスナップショットを見て何もせず終わり、
+ * 以後再実行されない（完了を検知できずボタンが「スキャン中...」のままになる）
  */
 export function useIntegrationScan({
   integrationId,
@@ -27,74 +27,65 @@ export function useIntegrationScan({
   lastScannedAt: string | null
 }) {
   const router = useRouter()
-  const [isScanning, setIsScanning] = useState(false)
+  const [isStarting, setIsStarting] = useState(false)
+  const [snapshot, setSnapshot] = useState<ScanSnapshot | null>(null)
   const [scanError, setScanError] = useState<string | null>(null)
 
-  const scanSnapshotRef = useRef<{
-    updatedAtMs: number
-    lastScannedAtMs: number | null
-    startedAtMs: number
-  } | null>(null)
+  const isScanning = isStarting || snapshot !== null
 
   async function startScan() {
-    setIsScanning(true)
+    setIsStarting(true)
     setScanError(null)
-    const res = await fetch(`/api/integrations/${integrationId}/scan`, { method: 'POST' })
-    if (res.status === 202) {
-      scanSnapshotRef.current = {
-        updatedAtMs: new Date(updatedAt).getTime(),
-        lastScannedAtMs: lastScannedAt ? new Date(lastScannedAt).getTime() : null,
-        startedAtMs: Date.now(),
+    try {
+      const res = await fetch(`/api/integrations/${integrationId}/scan`, { method: 'POST' })
+      if (res.status === 202) {
+        setSnapshot({
+          updatedAtMs: new Date(updatedAt).getTime(),
+          lastScannedAtMs: lastScannedAt ? new Date(lastScannedAt).getTime() : null,
+          startedAtMs: Date.now(),
+        })
+        router.refresh()
+      } else {
+        const data = await res.json().catch(() => ({})) as { error?: string }
+        setScanError(data.error ?? 'スキャンの開始に失敗しました')
       }
-    } else {
-      const data = await res.json() as { error?: string }
-      setScanError(data.error ?? 'スキャンの開始に失敗しました')
-      setIsScanning(false)
+    } catch {
+      setScanError('スキャンの開始に失敗しました。ネットワーク接続を確認してください')
+    } finally {
+      setIsStarting(false)
     }
-    router.refresh()
-  }
-
-  async function checkScanCompletion() {
-    const snapshot = scanSnapshotRef.current
-    if (!snapshot) return
-    if (Date.now() - snapshot.startedAtMs > SCAN_COMPLETION_TIMEOUT_MS) {
-      scanSnapshotRef.current = null
-      setIsScanning(false)
-      setScanError('スキャンの完了を確認できませんでした。ページを再読み込みしてください')
-      return
-    }
-    const res = await fetch('/api/integrations')
-    if (!res.ok) return
-    const data = await res.json() as {
-      integrations: Array<{
-        id: string
-        updatedAt: string
-        lastScannedAt: string | null
-        lastError: string | null
-      }>
-    }
-    const current = data.integrations.find((item) => item.id === integrationId)
-    if (!current) return
-    if (new Date(current.updatedAt).getTime() === snapshot.updatedAtMs) return
-    scanSnapshotRef.current = null
-    setIsScanning(false)
-    const scannedAtMs = current.lastScannedAt ? new Date(current.lastScannedAt).getTime() : null
-    if (scannedAtMs === snapshot.lastScannedAtMs) {
-      setScanError(current.lastError ?? 'スキャンに失敗しました')
-    }
-    router.refresh()
   }
 
   // スキャン進行中は完了をポーリングで監視する
   useEffect(() => {
-    if (!isScanning || !scanSnapshotRef.current) return
-    const timer = setInterval(() => {
-      void checkScanCompletion()
-    }, SCAN_POLL_INTERVAL_MS)
-    return () => clearInterval(timer)
-    // checkScanCompletion は毎レンダー再生成されるため依存に含めない（isScanning の変化でのみ張り替える）
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isScanning])
+    if (!snapshot) return
+    let cancelled = false
+
+    async function poll() {
+      let current: ScanPollTarget | undefined
+      try {
+        const res = await fetch('/api/integrations')
+        if (!res.ok) return
+        const data = await res.json() as { integrations: Array<ScanPollTarget & { id: string }> }
+        current = data.integrations.find((item) => item.id === integrationId)
+      } catch {
+        // 一時的な通信エラーは次の周期で再試行する（タイムアウトは次回の判定で効く）
+        return
+      }
+      if (cancelled || !snapshot) return
+      const result = resolveScanCompletion(snapshot, current, Date.now())
+      if (result.state === 'pending') return
+      setSnapshot(null)
+      if (result.state !== 'success') setScanError(result.message)
+      router.refresh()
+    }
+
+    const timer = setInterval(() => { void poll() }, SCAN_POLL_INTERVAL_MS)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [snapshot, integrationId, router])
 
   return { isScanning, scanError, startScan }
 }

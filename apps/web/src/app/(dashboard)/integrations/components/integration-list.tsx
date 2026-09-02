@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react'
 import { IntegrationIcon } from '@/components/icons'
 import { ScanLogStatusBadge } from '@/components/scan-log-status-badge'
 import { formatDateTime } from '@/lib/utils'
-import type { IntegrationSummaryPart } from '../integration-summary'
+import { usesStoredCredential, type IntegrationSummaryPart } from '../integration-summary'
 import type { LatestScanLogInfo } from './last-scan-status'
 import { useIntegrationScan } from './use-integration-scan'
 
@@ -18,10 +18,15 @@ export type IntegrationListItem = {
   lastScannedAt: string | null
   /** 種別と接続先を見分けるための 1 行要約（buildIntegrationSummary の結果） */
   summary: IntegrationSummaryPart[]
-  /** AWS は認証キーを預からないため false（認証情報の有無を表示しない） */
-  usesStoredCredential: boolean
+  /** キーを預からない種別（AWS）では常に false。表示は usesStoredCredential(type) で判定する */
   hasCredential: boolean
   latestScanLog: LatestScanLogInfo | null
+}
+
+const STATUS_DOT_COLORS: Record<string, string> = {
+  active: 'bg-green-500',
+  error: 'bg-red-500',
+  disconnected: 'bg-gray-400',
 }
 
 /**
@@ -75,7 +80,7 @@ function IntegrationRow({ item, canScan }: { item: IntegrationListItem; canScan:
                   <span className={part.emphasis ? 'text-blue-600 font-medium' : undefined}>{part.text}</span>
                 </span>
               ))}
-              {item.usesStoredCredential && !item.hasCredential && (
+              {usesStoredCredential(item.type) && !item.hasCredential && (
                 <>
                   {' ・ '}
                   <span className="text-amber-600">認証情報未設定</span>
@@ -105,13 +110,18 @@ function IntegrationRow({ item, canScan }: { item: IntegrationListItem; canScan:
   )
 }
 
-/** 最新のスキャン結果（ステータス + 日時）。履歴がなければ「未スキャン」 */
+/**
+ * 最新のスキャン結果（ステータス + 日時）。履歴がなければ「未スキャン」。
+ * 一覧では最新の実行の状態だけを出し、データの鮮度（最終スキャン）と履歴への導線は
+ * 詳細ヘッダーの LastScanStatus に任せる。
+ * 日時はブラウザのタイムゾーンで整形するため、日時を直接含む要素に suppressHydrationWarning を付ける
+ */
 function ScanSummary({ item }: { item: IntegrationListItem }) {
   if (item.latestScanLog) {
     return (
-      <span className="flex items-center gap-2 text-xs text-muted-foreground whitespace-nowrap" suppressHydrationWarning>
+      <span className="flex items-center gap-2 text-xs text-muted-foreground whitespace-nowrap">
         <ScanLogStatusBadge status={item.latestScanLog.status} startedAt={item.latestScanLog.startedAt} />
-        <span className="hidden sm:inline">{formatDateTime(item.latestScanLog.startedAt)}</span>
+        <span className="hidden sm:inline" suppressHydrationWarning>{formatDateTime(item.latestScanLog.startedAt)}</span>
       </span>
     )
   }
@@ -130,12 +140,7 @@ function ScanSummary({ item }: { item: IntegrationListItem }) {
 }
 
 function StatusDot({ status }: { status: string }) {
-  const colors: Record<string, string> = {
-    active: 'bg-green-500',
-    error: 'bg-red-500',
-    disconnected: 'bg-gray-400',
-  }
   return (
-    <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${colors[status] ?? 'bg-gray-400'}`} />
+    <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[status] ?? 'bg-gray-400'}`} />
   )
 }

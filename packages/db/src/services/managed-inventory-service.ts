@@ -630,7 +630,8 @@ async function ensureManagedLocation(
     typeId: seitonType.typeId,
     identifier,
     path,
-    configUrl: '/integrations',
+    // 預け先の接続（詳細ページ）へ直接辿れるようにする
+    configUrl: `/integrations/${params.integrationId}`,
     setterEmail: params.userEmail ?? null,
     note: MANAGED_LOCATION_NOTE,
   })

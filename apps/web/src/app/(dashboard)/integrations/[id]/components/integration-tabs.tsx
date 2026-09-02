@@ -1,11 +1,13 @@
 'use client'
 
 import NextLink from 'next/link'
-import { usePathname } from 'next/navigation'
+import { useSelectedLayoutSegment } from 'next/navigation'
 
 /**
  * 詳細ページのタブ。各タブは独立したルート（概要 = /integrations/[id]、
- * スキャン履歴 = /integrations/[id]/scan-logs）で、layout がヘッダーと一緒に描画する
+ * スキャン履歴 = /integrations/[id]/scan-logs）で、layout がヘッダーと一緒に描画する。
+ * アクティブ判定は URL 文字列ではなく layout 直下のセグメントで行う
+ * （概要 = セグメントなし、スキャン履歴 = 'scan-logs'）
  */
 export function IntegrationTabs({
   integrationId,
@@ -14,12 +16,12 @@ export function IntegrationTabs({
   integrationId: string
   canViewScanLogs: boolean
 }) {
-  const pathname = usePathname()
+  const segment = useSelectedLayoutSegment()
   const base = `/integrations/${integrationId}`
   const tabs = [
-    { href: base, label: '概要', active: pathname === base },
+    { href: base, label: '概要', active: segment === null },
     ...(canViewScanLogs
-      ? [{ href: `${base}/scan-logs`, label: 'スキャン履歴', active: pathname.startsWith(`${base}/scan-logs`) }]
+      ? [{ href: `${base}/scan-logs`, label: 'スキャン履歴', active: segment === 'scan-logs' }]
       : []),
   ]
 

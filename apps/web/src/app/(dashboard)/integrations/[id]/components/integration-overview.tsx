@@ -5,12 +5,13 @@ import NextLink from 'next/link'
 import { useState } from 'react'
 import { cloudflareDashboardUrl } from '@seiton/shared'
 import { DocsLink } from '@/components/docs-link'
-import type { IntegrationInfoBundle } from '../../integration-summary'
-import { gcpAuthMethodLabel } from '../../integration-summary'
+import type { IntegrationInfoBundle } from '../../integration-info'
+import { gcpAuthMethodLabel, usesStoredCredential } from '../../integration-summary'
 import { AWSConfigDialog } from '../../components/aws-config-dialog'
 import { CredentialDialog } from '../../components/credential-dialog'
 import { RenameIntegrationDialog } from '../../components/rename-integration-dialog'
 import { DeleteIntegrationDialog } from './delete-integration-dialog'
+import { useIntegrationScanContext } from './integration-scan-provider'
 
 export type IntegrationOverviewIntegration = {
   id: string
@@ -46,19 +47,34 @@ export function IntegrationOverview({
   const [showAWSConfigDialog, setShowAWSConfigDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  // スキャン中の切断は防ぐ（worker が書き込み中の接続を消してしまう）
+  const { isScanning } = useIntegrationScanContext()
 
   const isDisconnected = integration.status === 'disconnected'
-  // AWS は AssumeRole ベースでキーを預からないため、認証情報の設定・状態表示を持たない
-  const usesStoredCredential = integration.type !== 'aws'
+  const storesCredential = usesStoredCredential(integration.type)
   const canEdit = canUpdate && !isDisconnected
 
   async function handleDelete(deleteAssociatedData: boolean) {
     setShowDeleteDialog(false)
     setIsDeleting(true)
+    setDeleteError(null)
     const params = deleteAssociatedData ? '?deleteAssociatedData=true' : ''
-    await fetch(`/api/integrations/${integration.id}${params}`, { method: 'DELETE' })
+    try {
+      const res = await fetch(`/api/integrations/${integration.id}${params}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({})) as { error?: string }
+        setDeleteError(data.error ?? '切断に失敗しました')
+        setIsDeleting(false)
+        return
+      }
+    } catch {
+      setDeleteError('切断に失敗しました。ネットワーク接続を確認してください')
+      setIsDeleting(false)
+      return
+    }
+    // 一覧は動的レンダリングのため遷移時に再取得される（切断した行は出ない）
     router.push('/integrations')
-    router.refresh()
   }
 
   const { gitHubInfo, gcpInfo, cloudflareInfo, awsInfo, onePasswordInfo } = info
@@ -89,14 +105,16 @@ export function IntegrationOverview({
 
         <Row
           label="認証情報"
-          action={canEdit && usesStoredCredential && (
+          action={canEdit && storesCredential && (
             <RowButton onClick={() => setShowCredentialDialog(true)}>
               {hasCredential ? '更新' : '設定'}
             </RowButton>
           )}
         >
-          {!usesStoredCredential ? (
+          {!storesCredential ? (
             <span className="text-green-600">IAM ロール連携（認証キーの預かりなし）</span>
+          ) : isDisconnected ? (
+            <span className="text-gray-500">切断時に破棄済み</span>
           ) : hasCredential ? (
             <span className="text-green-600">認証情報設定済み</span>
           ) : (
@@ -206,14 +224,17 @@ export function IntegrationOverview({
                 スキャンで検出した Location / Credential は残り、「切断済み連携由来」の要対応として表示されます。
               </p>
               <DocsLink slug="integrations/disconnect" label="連携先でのキー失効手順を見る" />
+              {deleteError && <p className="text-red-600">{deleteError}</p>}
             </div>
-            <button
-              onClick={() => setShowDeleteDialog(true)}
-              disabled={isDeleting}
-              className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
-            >
-              {isDeleting ? '切断中...' : '切断'}
-            </button>
+            <span title={isScanning ? 'スキャンの完了後に切断できます' : undefined}>
+              <button
+                onClick={() => setShowDeleteDialog(true)}
+                disabled={isDeleting || isScanning}
+                className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+              >
+                {isDeleting ? '切断中...' : '切断'}
+              </button>
+            </span>
           </div>
         </Section>
       )}

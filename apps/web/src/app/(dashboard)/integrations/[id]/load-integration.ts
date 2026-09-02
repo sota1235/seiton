@@ -1,7 +1,9 @@
 import { cache } from 'react'
+import { notFound, redirect } from 'next/navigation'
 import { and, eq } from 'drizzle-orm'
-import { db, integrations, users } from '@seiton/db'
-import type { UserRole } from '@seiton/shared'
+import { db, integrations } from '@seiton/db'
+import { auth } from '@/lib/auth'
+import { loadCurrentRole } from '@/lib/current-role'
 
 /**
  * 詳細ページの layout と各 page が同じインテグレーションを参照するため、
@@ -19,13 +21,20 @@ export const loadIntegration = cache(async (organizationId: string, id: string) 
 })
 
 /**
- * admin 限定の操作・データを扱うページのため、セッション（JWT）の role ではなく
- * API（withAuth）と同じく DB の最新の role で判定する（降格の即時反映）
+ * 詳細配下のルート（layout / 概要 / スキャン履歴）共通の前処理。
+ * 認証 → インテグレーションと最新ロールの取得 → 404 判定を 1 か所にまとめる
  */
-export const loadCurrentRole = cache(async (userId: string): Promise<UserRole> => {
-  const dbUser = await db.query.users.findFirst({
-    where: eq(users.id, userId),
-    columns: { role: true },
-  })
-  return (dbUser?.role ?? 'member') as UserRole
-})
+export async function loadIntegrationRouteContext(params: Promise<{ id: string }>) {
+  const session = await auth()
+  if (!session?.user?.organizationId || !session.user.id) redirect('/login')
+
+  const organizationId = session.user.organizationId
+  const { id } = await params
+  const [integration, role] = await Promise.all([
+    loadIntegration(organizationId, id),
+    loadCurrentRole(session.user.id),
+  ])
+  if (!integration) notFound()
+
+  return { organizationId, integration, role }
+}

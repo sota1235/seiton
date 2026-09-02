@@ -1,10 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import type { IntegrationInfoBundle } from '../../integration-info'
 import { IntegrationOverview } from './integration-overview'
+import { IntegrationScanProvider } from './integration-scan-provider'
 
 const meta = {
   title: 'Dashboard/Integrations/Detail/IntegrationOverview',
   component: IntegrationOverview,
   tags: ['autodocs'],
+  decorators: [
+    (Story) => (
+      <IntegrationScanProvider integrationId="int_test001" updatedAt="2026-09-02T04:08:00Z" lastScannedAt={null}>
+        <Story />
+      </IntegrationScanProvider>
+    ),
+  ],
   beforeEach: () => {
     const originalFetch = globalThis.fetch
     globalThis.fetch = async () =>
@@ -21,6 +30,11 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** 種別に該当しないキーを null で埋める */
+function bundle(info: Partial<IntegrationInfoBundle>): IntegrationInfoBundle {
+  return { gitHubInfo: null, gcpInfo: null, cloudflareInfo: null, awsInfo: null, onePasswordInfo: null, ...info }
+}
+
 const baseIntegration = {
   id: 'int_test001',
   type: 'github',
@@ -32,7 +46,7 @@ const baseIntegration = {
 export const GitHubAdmin: Story = {
   args: {
     integration: baseIntegration,
-    info: { gitHubInfo: { appId: '123456', installationId: '78901234' } },
+    info: bundle({ gitHubInfo: { appId: '123456', installationId: '78901234' } }),
     hasCredential: true,
     managedCredentialId: 'cred_test001',
     canUpdate: true,
@@ -51,7 +65,7 @@ export const GitHubCredentialMissing: Story = {
 export const GCPWithOrganization: Story = {
   args: {
     integration: { ...baseIntegration, id: 'int_test002', type: 'gcp', displayName: 'Google Cloud (production)' },
-    info: {
+    info: bundle({
       gcpInfo: {
         organizationId: '123456789012',
         organizationDisplayName: 'My Company',
@@ -60,7 +74,7 @@ export const GCPWithOrganization: Story = {
         serviceAccountUniqueId: '101308040572104320377',
         authMethod: 'impersonation',
       },
-    },
+    }),
     hasCredential: true,
     managedCredentialId: 'cred_test002',
     canUpdate: true,
@@ -72,7 +86,7 @@ export const GCPWithOrganization: Story = {
 export const AWSWithRole: Story = {
   args: {
     integration: { ...baseIntegration, id: 'int_test003', type: 'aws', displayName: 'AWS (production)' },
-    info: { awsInfo: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' } },
+    info: bundle({ awsInfo: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' } }),
     hasCredential: false,
     managedCredentialId: null,
     canUpdate: true,
@@ -83,7 +97,7 @@ export const AWSWithRole: Story = {
 export const OnePassword: Story = {
   args: {
     integration: { ...baseIntegration, id: 'int_test004', type: 'onepassword', displayName: '1Password' },
-    info: { onePasswordInfo: { syncTag: 'seiton', accountUrl: 'https://my-team.1password.com' } },
+    info: bundle({ onePasswordInfo: { syncTag: 'seiton', accountUrl: 'https://my-team.1password.com' } }),
     hasCredential: true,
     managedCredentialId: 'cred_test004',
     canUpdate: true,
@@ -94,7 +108,7 @@ export const OnePassword: Story = {
 export const Cloudflare: Story = {
   args: {
     integration: { ...baseIntegration, id: 'int_test005', type: 'cloudflare', displayName: 'Cloudflare' },
-    info: { cloudflareInfo: { accountId: '0123456789abcdef0123456789abcdef' } },
+    info: bundle({ cloudflareInfo: { accountId: '0123456789abcdef0123456789abcdef' } }),
     hasCredential: true,
     managedCredentialId: 'cred_test005',
     canUpdate: true,

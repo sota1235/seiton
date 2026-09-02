@@ -350,3 +350,27 @@ export async function countIntegrationRows(integrationId: string): Promise<{
     }
   })
 }
+
+/**
+ * scanner worker のスキャン完了を模して integrations の行を直接更新する。
+ * E2E では worker を動かさないため、Web 側の完了検知（ポーリング）をこれで駆動する。
+ * outcome が 'success' なら lastScannedAt も進め、'failed' なら updatedAt と lastError だけ更新する
+ */
+export async function simulateScanCompletion(
+  integrationId: string,
+  outcome: { result: 'success' } | { result: 'failed'; errorMessage: string },
+): Promise<void> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { integrations } = await import('@seiton/db')
+  const now = new Date()
+  await withDirectDb(async (db) => {
+    await db
+      .update(integrations)
+      .set(
+        outcome.result === 'success'
+          ? { updatedAt: now, lastScannedAt: now, lastError: null, status: 'active' }
+          : { updatedAt: now, lastError: outcome.errorMessage, status: 'error' },
+      )
+      .where(eq(integrations.id, integrationId))
+  })
+}

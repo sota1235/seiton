@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { uniqueName } from './helpers'
+import { seedIntegrationOnly, simulateScanCompletion, uniqueName } from './helpers'
 import { E2E_GCP_TENANT_SERVICE_ACCOUNT } from './env'
 
 // GitHub からダウンロードできる .pem と同じ PKCS#1 形式のテスト用鍵
@@ -361,6 +361,37 @@ test.describe('インテグレーション', () => {
     await disconnectFromDetail(page, displayName)
   })
 
+  test('スキャン実行の完了をポーリングで検知し、ボタンが元に戻る', async ({ page }) => {
+    const displayName = uniqueName('ScanPollOk')
+    const { integrationId } = await seedIntegrationOnly(displayName)
+
+    await page.goto('/integrations')
+    const row = integrationRow(page, displayName)
+    await row.getByRole('button', { name: 'スキャン実行' }).click()
+    // ジョブ投入後は完了までボタンが押せない
+    await expect(row.getByRole('button', { name: 'スキャン中...' })).toBeDisabled()
+
+    // worker の完了（lastScannedAt の更新）を模すと、ポーリングが検知してボタンが戻る
+    await simulateScanCompletion(integrationId, { result: 'success' })
+    await expect(row.getByRole('button', { name: 'スキャン実行' })).toBeEnabled({ timeout: 15_000 })
+    await expect(row).not.toContainText('スキャンに失敗しました')
+  })
+
+  test('スキャンの失敗をポーリングで検知し、エラーを表示する', async ({ page }) => {
+    const displayName = uniqueName('ScanPollNg')
+    const { integrationId } = await seedIntegrationOnly(displayName)
+
+    await page.goto('/integrations')
+    const row = integrationRow(page, displayName)
+    await row.getByRole('button', { name: 'スキャン実行' }).click()
+    await expect(row.getByRole('button', { name: 'スキャン中...' })).toBeDisabled()
+
+    // updatedAt だけ進んで lastScannedAt が変わらない = 失敗。lastError が行に表示される
+    await simulateScanCompletion(integrationId, { result: 'failed', errorMessage: 'GitHub App の認証に失敗しました（E2E）' })
+    await expect(row.getByText('GitHub App の認証に失敗しました（E2E）')).toBeVisible({ timeout: 15_000 })
+    await expect(row.getByRole('button', { name: 'スキャン実行' })).toBeEnabled()
+  })
+
   test('接続済みインテグレーションの名称を変更できる', async ({ page }) => {
     const otherDisplayName = uniqueName('GitHub-Other')
     const displayName = uniqueName('GitHub-Rename')
@@ -652,7 +683,10 @@ async function connectGitHubIntegration(
     .fill(credential.installationId ?? '678')
   await dialog.getByRole('button', { name: '作成する' }).click()
 
-  await expect(integrationRow(page, displayName)).toBeVisible()
+  const row = integrationRow(page, displayName)
+  await expect(row).toBeVisible()
+  // 認証情報が credentials DB に保存されたこと（未設定の警告が出ないこと）まで確認する
+  await expect(row).not.toContainText('認証情報未設定')
 }
 
 /** 一覧の行。行全体が詳細ページへのリンクになっている */
@@ -714,7 +748,10 @@ async function connectCloudflareIntegration(page: Page, displayName: string) {
     .fill('0123456789abcdef0123456789abcdef')
   await dialog.getByRole('button', { name: '作成する' }).click()
 
-  await expect(integrationRow(page, displayName)).toBeVisible()
+  const row = integrationRow(page, displayName)
+  await expect(row).toBeVisible()
+  // 認証情報が credentials DB に保存されたこと（未設定の警告が出ないこと）まで確認する
+  await expect(row).not.toContainText('認証情報未設定')
 }
 
 async function openCloudflareConnectDialog(page: Page) {
@@ -739,7 +776,10 @@ async function connectAnthropicIntegration(page: Page, displayName: string) {
   await dialog.getByPlaceholder('sk-ant-admin01-...').fill(`sk-ant-admin01-${'A'.repeat(60)}`)
   await dialog.getByRole('button', { name: '作成する' }).click()
 
-  await expect(integrationRow(page, displayName)).toBeVisible()
+  const row = integrationRow(page, displayName)
+  await expect(row).toBeVisible()
+  // 認証情報が credentials DB に保存されたこと（未設定の警告が出ないこと）まで確認する
+  await expect(row).not.toContainText('認証情報未設定')
 }
 
 async function openAnthropicConnectDialog(page: Page) {
@@ -762,7 +802,10 @@ async function connectOnePasswordIntegration(page: Page, displayName: string) {
   await dialog.getByPlaceholder('ops_...').fill(`ops_${'A'.repeat(40)}`)
   await dialog.getByRole('button', { name: '作成する' }).click()
 
-  await expect(integrationRow(page, displayName)).toBeVisible()
+  const row = integrationRow(page, displayName)
+  await expect(row).toBeVisible()
+  // 認証情報が credentials DB に保存されたこと（未設定の警告が出ないこと）まで確認する
+  await expect(row).not.toContainText('認証情報未設定')
 }
 
 async function openOnePasswordConnectDialog(page: Page) {

@@ -1,10 +1,18 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { IntegrationHeader } from './integration-header'
+import { IntegrationScanProvider } from './integration-scan-provider'
 
 const meta = {
   title: 'Dashboard/Integrations/Detail/IntegrationHeader',
   component: IntegrationHeader,
   tags: ['autodocs'],
+  decorators: [
+    (Story) => (
+      <IntegrationScanProvider integrationId="int_test001" updatedAt="2026-09-02T04:08:00Z" lastScannedAt="2026-09-02T04:08:00Z">
+        <Story />
+      </IntegrationScanProvider>
+    ),
+  ],
   beforeEach: () => {
     const originalFetch = globalThis.fetch
     globalThis.fetch = async () =>
@@ -26,7 +34,6 @@ const baseIntegration = {
   type: 'github',
   status: 'active',
   displayName: 'GitHub (my-org)',
-  updatedAt: '2026-09-02T04:08:00Z',
   lastScannedAt: '2026-09-02T04:08:00Z',
 }
 

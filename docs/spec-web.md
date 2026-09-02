@@ -283,7 +283,7 @@ type PolicyCondition = {
 - GitHub 連携は環境変数ベースで管理する（UI からの接続・切断は行わない）
 - 必要な環境変数: `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID`
 - 環境変数が設定されている場合、アプリ起動時に `integrations` テーブルへ自動同期される
-- 接続済みの場合、GitHub API（`GET /app`, `GET /app/installations/{id}`）から Organization 名・App 名を取得してカードに表示
+- 接続済みの場合、GitHub API（`GET /app`, `GET /app/installations/{id}`）から Organization 名・App 名を取得して詳細ページに表示
 - GitHub integration は環境変数で管理するため、UI の「切断」ボタンは表示しない
 
 **AWS 接続フロー**
@@ -489,7 +489,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 
 - 保存済みの認証情報を**読み出す API は存在しない**。復号できるのはスキャン実行時の scanner-job のみで、Web の如何なるルートからも値を返さない
 - したがって更新は部分更新ではなく**全置換**とし、UI のフォームも既存値を出さず常に空で開く
-- 認証情報から抽出した非秘密情報（App ID / Installation ID / SA のメールアドレス等）のみ `integrations.config` に保存し、カードの表示に使う。抽出は `@seiton/credentials-db` の `extractPublicIntegrationConfig()` が許可リストで行う
+- 認証情報から抽出した非秘密情報（App ID / Installation ID / SA のメールアドレス等）のみ `integrations.config` に保存し、一覧の行の要約・詳細ページの表示に使う。抽出は `@seiton/credentials-db` の `extractPublicIntegrationConfig()` が許可リストで行う
 - 表示名変更・認証情報の上書き / 削除は `audit_logs`（`resourceType: integration`）に記録する。記録するのは非秘密情報のみ
 - `PATCH` / `PUT` / `DELETE` はいずれも `integration:update` 権限（admin のみ）が必要
 

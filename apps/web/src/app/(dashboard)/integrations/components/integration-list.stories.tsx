@@ -25,7 +25,6 @@ const base = {
   status: 'active',
   updatedAt: '2026-09-02T04:08:00Z',
   lastScannedAt: '2026-09-02T04:08:00Z',
-  usesStoredCredential: true,
   hasCredential: true,
   latestScanLog: { status: 'success', startedAt: '2026-09-02T04:08:00Z' },
 }
@@ -64,7 +63,6 @@ const items: IntegrationListItem[] = [
     displayName: 'AWS (production)',
     lastScannedAt: null,
     latestScanLog: null,
-    usesStoredCredential: false,
     hasCredential: false,
     summary: [{ text: 'AWS' }, { text: 'IAM ロール連携' }, { text: 'ap-northeast-1' }],
   },

@@ -1,10 +1,9 @@
-import { notFound, redirect } from 'next/navigation'
+import { redirect } from 'next/navigation'
 import { listScanLogs } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
-import { auth } from '@/lib/auth'
 import { DocsLink } from '@/components/docs-link'
 import { encodeScanLogCursor } from '@/lib/scan-log-cursor'
-import { loadCurrentRole, loadIntegration } from '../load-integration'
+import { loadIntegrationRouteContext } from '../load-integration'
 import { ScanLogList, type ScanLogListItem } from './components/scan-log-list'
 
 const INITIAL_LIMIT = 20
@@ -14,26 +13,14 @@ export default async function ScanLogsPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  const session = await auth()
-  if (!session?.user?.organizationId || !session.user.id) redirect('/login')
-
-  const organizationId = session.user.organizationId
-  const { id } = await params
-
-  // admin 限定のデータを返すページのため、セッション（JWT）の role ではなく
-  // API（withAuth）と同じく DB の最新の role で判定する（降格の即時反映）
-  const [integration, role] = await Promise.all([
-    loadIntegration(organizationId, id),
-    loadCurrentRole(session.user.id),
-  ])
-  if (!integration) notFound()
+  const { organizationId, integration, role } = await loadIntegrationRouteContext(params)
 
   // スキャン履歴の閲覧は admin のみ（docs/spec-scan-logs.md）
-  if (!hasPermission(role, 'integration', 'view_scan_logs')) redirect(`/integrations/${id}`)
+  if (!hasPermission(role, 'integration', 'view_scan_logs')) redirect(`/integrations/${integration.id}`)
 
   const { items, nextCursor } = await listScanLogs({
     organizationId,
-    integrationId: id,
+    integrationId: integration.id,
     limit: INITIAL_LIMIT,
   })
 
@@ -44,6 +31,12 @@ export default async function ScanLogsPage({
     startedAt: item.startedAt.toISOString(),
     finishedAt: item.finishedAt?.toISOString() ?? null,
   }))
+
+  // ヘッダーの「スキャン実行」が router.refresh() で再描画したとき、ScanLogList は
+  // 初期値を state に持つため props の更新だけでは追随しない。最新の実行（id と状態）が
+  // 変わったら再マウントして、開始した実行が履歴の先頭に現れるようにする
+  const latest = initialItems[0]
+  const listKey = latest ? `${latest.id}:${latest.status}` : 'empty'
 
   return (
     <div className="space-y-4">
@@ -58,7 +51,8 @@ export default async function ScanLogsPage({
       </div>
 
       <ScanLogList
-        integrationId={id}
+        key={listKey}
+        integrationId={integration.id}
         initialItems={initialItems}
         initialNextCursor={nextCursor ? encodeScanLogCursor(nextCursor) : null}
       />

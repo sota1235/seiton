@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildIntegrationSummary, gcpAuthMethodLabel } from './integration-summary'
+import { buildIntegrationSummary, gcpAuthMethodLabel, usesStoredCredential } from './integration-summary'
 
 describe('buildIntegrationSummary', () => {
   it('先頭は種別名になる（表示情報がなくても種別だけは出る）', () => {
@@ -74,5 +74,14 @@ describe('gcpAuthMethodLabel', () => {
     expect(gcpAuthMethodLabel('service_account_key')).toBe('サービスアカウントキー')
     expect(gcpAuthMethodLabel(null)).toBeNull()
     expect(gcpAuthMethodLabel('other')).toBeNull()
+  })
+})
+
+describe('usesStoredCredential', () => {
+  it('AWS だけがキーを預からない', () => {
+    expect(usesStoredCredential('aws')).toBe(false)
+    for (const type of ['github', 'gcp', 'cloudflare', 'onepassword', 'anthropic']) {
+      expect(usesStoredCredential(type)).toBe(true)
+    }
   })
 })
