@@ -30,7 +30,8 @@ const state = vi.hoisted(() => ({
   }>,
   /** API キー一覧の取得自体を失敗させる */
   failListing: false,
-  workspaceNames: new Map<string, string>(),
+  /** null = ワークスペース一覧の取得失敗 */
+  workspaceNames: null as Map<string, string> | null,
 }))
 
 vi.mock('@seiton/credentials-db/reader', () => ({
@@ -42,7 +43,7 @@ vi.mock('./anthropic-fetch', () => ({
     if (state.failListing) throw new Error('api_keys unavailable (itest)')
     return state.keys.map((key) => ({ ...key, createdAt: null, createdByUserId: null }))
   },
-  fetchWorkspaceNames: async () => new Map(state.workspaceNames),
+  fetchWorkspaceNames: async () => (state.workspaceNames ? new Map(state.workspaceNames) : null),
 }))
 
 // モック対象の import より後に読み込む
@@ -122,10 +123,19 @@ describe('scanAnthropicIntegration（実 DB）', () => {
     expect(first.issuerSyncedAt).not.toBeNull()
     expect((first.permissions as { details: { workspaceName: string | null } }).details.workspaceName).toBe('Production')
 
-    // 再スキャンでは作成されず、行数も変わらない
+    // 再スキャンでは作成も更新もされず（jsonb のキー順の違いを差分とみなさない）、行数も変わらない
     const second = await scan(fixture)
     expect(second.credentialsCreated).toBe(0)
+    expect(second.summary?.[0]?.credentialsUpdated).toBe(0)
     expect(await listCredentials(fixture.organizationId)).toHaveLength(2)
+
+    // ワークスペース一覧の取得に失敗した回は既存の名前を維持し、更新扱いにしない
+    state.workspaceNames = null
+    const third = await scan(fixture)
+    expect(third.summary?.[0]?.credentialsUpdated).toBe(0)
+    const rows2 = await listCredentials(fixture.organizationId)
+    const first2 = rows2.find((r) => r.issuerCredentialId === 'apikey_01')!
+    expect((first2.permissions as { details: { workspaceName: string | null } }).details.workspaceName).toBe('Production')
   })
 
   it('発行元で無効化 → 有効化を issuer_status に反映し、台帳の status は変えない', async () => {
@@ -179,6 +189,7 @@ describe('scanAnthropicIntegration（実 DB）', () => {
       purpose: '手動登録した CI 用キー',
       identifierHint: KEY_1.partialKeyHint,
       enrichmentSource: 'manual',
+      permissions: { source: 'manual', freeText: '請求バッチ用（読み取りのみ）' },
     })
 
     state.keys = [KEY_1]
@@ -193,6 +204,8 @@ describe('scanAnthropicIntegration（実 DB）', () => {
       issuerCredentialId: 'apikey_01',
       issuerStatus: 'active',
       sourceIntegrationId: fixture.integrationId,
+      // 人間が書いた permissions はスキャンの詳細で上書きされない
+      permissions: { source: 'manual', freeText: '請求バッチ用（読み取りのみ）' },
     })
   })
 

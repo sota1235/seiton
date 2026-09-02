@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => {
   const fetchOrganizationApiKeysMock = vi.fn()
   const fetchWorkspaceNamesMock = vi.fn()
 
-  const txCredentialFindFirstMock = vi.fn()
+  const txCredentialFindManyMock = vi.fn()
   const txWhereMock = vi.fn().mockResolvedValue(undefined)
   const txSetMock = vi.fn((_: unknown) => ({ where: txWhereMock }))
   const txValuesMock = vi.fn().mockResolvedValue(undefined)
@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => {
   return {
     fetchOrganizationApiKeysMock,
     fetchWorkspaceNamesMock,
-    txCredentialFindFirstMock,
+    txCredentialFindManyMock,
     txWhereMock,
     txSetMock,
     txValuesMock,
@@ -42,9 +42,13 @@ vi.mock('./anthropic-fetch', () => ({
   fetchWorkspaceNames: mocks.fetchWorkspaceNamesMock,
 }))
 
-vi.mock('./scan-helpers', () => ({
-  syncCredentialPresence: mocks.syncCredentialPresenceMock,
-}))
+vi.mock('./scan-helpers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./scan-helpers')>()
+  return {
+    ...actual,
+    syncCredentialPresence: mocks.syncCredentialPresenceMock,
+  }
+})
 
 vi.mock('@seiton/credentials-db/reader', () => ({
   readAnthropicCredential: mocks.readAnthropicCredentialMock,
@@ -53,7 +57,7 @@ vi.mock('@seiton/credentials-db/reader', () => ({
 vi.mock('@seiton/db', () => {
   const mockTx = {
     query: {
-      identityCredentials: { findFirst: mocks.txCredentialFindFirstMock },
+      identityCredentials: { findMany: mocks.txCredentialFindManyMock },
     },
     insert: mocks.txInsertMock,
     update: mocks.txUpdateMock,
@@ -94,6 +98,25 @@ const KEY_INACTIVE = {
   createdByUserId: null,
 }
 
+/** KEY_ACTIVE をスキャン済みの既存行（jsonb から読み戻した想定でキー順を並び替えてある） */
+const EXISTING_ACTIVE = {
+  id: 'cred-existing',
+  issuerCredentialId: 'apikey_01',
+  identifierHint: 'sk-ant-api03-R2D...igAA',
+  permissions: {
+    source: 'scanner',
+    summary: 'anthropic-api-key',
+    details: {
+      status: 'active',
+      createdAt: '2026-01-01T00:00:00Z',
+      workspaceId: 'wrkspc_01',
+      workspaceName: 'Production',
+      createdByUserId: 'user_01',
+    },
+  },
+  configUrl: 'https://console.anthropic.com/settings/keys',
+}
+
 function setupHappyPath() {
   mocks.integrationsFindFirstMock.mockResolvedValue({
     id: 'int-1',
@@ -105,7 +128,19 @@ function setupHappyPath() {
   mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-claude', keyTypeId: 'kt-api-key' })
   mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE, KEY_INACTIVE])
   mocks.fetchWorkspaceNamesMock.mockResolvedValue(new Map([['wrkspc_01', 'Production']]))
-  mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+  mocks.txCredentialFindManyMock.mockResolvedValue([])
+}
+
+type PresenceParams = {
+  seenCredentialIds: string[]
+  issuerStatusById: Map<string, string | null>
+  complete: boolean
+  keyTypeId: string
+  now: Date
+}
+
+function presenceParams(): PresenceParams {
+  return mocks.syncCredentialPresenceMock.mock.calls[0]![1] as PresenceParams
 }
 
 describe('scanAnthropicIntegration', () => {
@@ -135,6 +170,8 @@ describe('scanAnthropicIntegration', () => {
 
     expect(mocks.autoActivateForIntegrationMock).toHaveBeenCalledWith('org-1', 'anthropic', expect.anything())
     expect(mocks.resolveServiceKeyTypeMock).toHaveBeenCalledWith('org-1', 'Claude', 'API Key')
+    // 突合対象は 1 回の findMany で読む（キーごとの SELECT にしない）
+    expect(mocks.txCredentialFindManyMock).toHaveBeenCalledTimes(1)
 
     expect(mocks.txValuesMock).toHaveBeenCalledTimes(2)
     const inserted = mocks.txValuesMock.mock.calls[0]![0] as Record<string, unknown>
@@ -164,23 +201,14 @@ describe('scanAnthropicIntegration', () => {
     expect(second['purpose']).toBe('Claude API Key: old')
 
     expect(mocks.syncCredentialPresenceMock).toHaveBeenCalledTimes(1)
-    const params = mocks.syncCredentialPresenceMock.mock.calls[0]![1] as {
-      seenCredentialIds: string[]
-      issuerStateById: Map<string, { issuerStatus: string | null; issuerCredentialId: string | null }>
-      complete: boolean
-      keyTypeId: string
-    }
+    const params = presenceParams()
     expect(params.keyTypeId).toBe('kt-api-key')
     expect(params.complete).toBe(true)
     expect(params.seenCredentialIds).toHaveLength(2)
-    expect(params.issuerStateById.get(params.seenCredentialIds[0]!)).toEqual({
-      issuerStatus: 'active',
-      issuerCredentialId: 'apikey_01',
-    })
-    expect(params.issuerStateById.get(params.seenCredentialIds[1]!)).toEqual({
-      issuerStatus: 'inactive',
-      issuerCredentialId: 'apikey_02',
-    })
+    expect(params.issuerStatusById.get(params.seenCredentialIds[0]!)).toBe('active')
+    expect(params.issuerStatusById.get(params.seenCredentialIds[1]!)).toBe('inactive')
+    // 作成時刻と同期時刻は同じ now を使う
+    expect(inserted['createdAt']).toBe(params.now)
 
     expect(result).toMatchObject({ found: 2, credentialsCreated: 2, created: 0, deleted: 0 })
     expect(result.summary).toEqual([
@@ -189,12 +217,8 @@ describe('scanAnthropicIntegration', () => {
   })
 
   it('既存の Credential は発行元 ID で突合し、状態が変わっていれば permissions を更新する', async () => {
-    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
-    mocks.txCredentialFindFirstMock.mockResolvedValueOnce({
-      id: 'cred-existing',
-      permissions: { source: 'scanner', summary: 'anthropic-api-key', details: { status: 'inactive' } },
-      configUrl: 'https://console.anthropic.com/settings/keys',
-    })
+    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([{ ...KEY_ACTIVE, status: 'inactive' }])
+    mocks.txCredentialFindManyMock.mockResolvedValue([EXISTING_ACTIVE])
 
     const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
 
@@ -203,48 +227,59 @@ describe('scanAnthropicIntegration', () => {
     const set = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
     expect(set).toHaveProperty('permissions')
     expect(set).not.toHaveProperty('purpose')
+    // 突合済みの行に発行元 ID を書き直さない
+    expect(set).not.toHaveProperty('issuerCredentialId')
     expect(result.credentialsCreated).toBe(0)
     expect(result.summary?.[0]?.credentialsUpdated).toBe(1)
 
-    const params = mocks.syncCredentialPresenceMock.mock.calls[0]![1] as { seenCredentialIds: string[] }
+    const params = presenceParams()
     expect(params.seenCredentialIds).toEqual(['cred-existing'])
+    expect(params.issuerStatusById.get('cred-existing')).toBe('inactive')
   })
 
-  it('発行元 ID で見つからなければ同じ部分ヒントの手動登録行（発行元 ID 未設定）を引き取る', async () => {
+  it('発行元 ID で見つからなければ同じ部分ヒントの手動登録行（発行元 ID 未設定）を引き取り、発行元 ID を持たせる', async () => {
     mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
-    mocks.txCredentialFindFirstMock
-      .mockResolvedValueOnce(undefined) // issuer_credential_id での突合
-      .mockResolvedValueOnce({ id: 'cred-manual', permissions: null, configUrl: null })
+    mocks.txCredentialFindManyMock.mockResolvedValue([
+      { id: 'cred-manual', issuerCredentialId: null, identifierHint: KEY_ACTIVE.partialKeyHint, permissions: null, configUrl: null },
+    ])
 
     await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
 
-    expect(mocks.txCredentialFindFirstMock).toHaveBeenCalledTimes(2)
     expect(mocks.txValuesMock).not.toHaveBeenCalled()
-    const params = mocks.syncCredentialPresenceMock.mock.calls[0]![1] as {
-      seenCredentialIds: string[]
-      issuerStateById: Map<string, unknown>
-    }
+    expect(mocks.txSetMock).toHaveBeenCalledTimes(1)
+    const set = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
+    expect(set).toMatchObject({ issuerCredentialId: 'apikey_01', configUrl: 'https://console.anthropic.com/settings/keys' })
+    expect(set).toHaveProperty('permissions')
+    const params = presenceParams()
     expect(params.seenCredentialIds).toEqual(['cred-manual'])
-    expect(params.issuerStateById.get('cred-manual')).toEqual({ issuerStatus: 'active', issuerCredentialId: 'apikey_01' })
+    expect(params.issuerStatusById.get('cred-manual')).toBe('active')
   })
 
-  it('変更が無い既存行は更新しない', async () => {
+  it('人間が書いた permissions（source が scanner 以外）はスキャンの詳細で上書きしない', async () => {
     mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
-    mocks.txCredentialFindFirstMock.mockResolvedValueOnce({
-      id: 'cred-existing',
-      permissions: {
-        source: 'scanner',
-        summary: 'anthropic-api-key',
-        details: {
-          status: 'active',
-          workspaceId: 'wrkspc_01',
-          workspaceName: 'Production',
-          createdAt: '2026-01-01T00:00:00Z',
-          createdByUserId: 'user_01',
-        },
+    mocks.txCredentialFindManyMock.mockResolvedValue([
+      {
+        id: 'cred-manual',
+        issuerCredentialId: null,
+        identifierHint: KEY_ACTIVE.partialKeyHint,
+        permissions: { source: 'manual', freeText: '請求バッチ用（読み取りのみ）' },
+        configUrl: 'https://console.anthropic.com/settings/keys',
       },
-      configUrl: 'https://console.anthropic.com/settings/keys',
-    })
+    ])
+
+    const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
+
+    // 引き取りのための発行元 ID だけを書き、permissions には触れない
+    expect(mocks.txSetMock).toHaveBeenCalledTimes(1)
+    const set = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
+    expect(set).toMatchObject({ issuerCredentialId: 'apikey_01' })
+    expect(set).not.toHaveProperty('permissions')
+    expect(result.summary?.[0]?.credentialsUpdated).toBe(1)
+  })
+
+  it('変更が無い既存行は更新しない（jsonb のキー順の違いは差分とみなさない）', async () => {
+    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
+    mocks.txCredentialFindManyMock.mockResolvedValue([EXISTING_ACTIVE])
 
     const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
 
@@ -260,11 +295,8 @@ describe('scanAnthropicIntegration', () => {
     expect(mocks.syncCredentialPresenceMock).not.toHaveBeenCalled()
   })
 
-  it('ワークスペース一覧の取得失敗は警告を残して継続する', async () => {
-    mocks.fetchWorkspaceNamesMock.mockImplementation(async (_key: string, onFailure?: () => void) => {
-      onFailure?.()
-      return new Map()
-    })
+  it('ワークスペース一覧の取得失敗は警告を残して継続し、新規行の名前は空にする', async () => {
+    mocks.fetchWorkspaceNamesMock.mockResolvedValue(null)
     const collector = createScanLogCollector()
 
     await scanAnthropicIntegration('int-1', 'org-1', collector)
@@ -275,33 +307,27 @@ describe('scanAnthropicIntegration', () => {
     expect((inserted['permissions'] as { details: Record<string, unknown> }).details['workspaceName']).toBeNull()
   })
 
-  it('ワークスペース一覧の取得失敗時は既存行のワークスペース名を維持し、更新扱いにしない', async () => {
+  it('ワークスペース一覧の取得失敗時は同じワークスペースに居る既存行の名前を維持し、更新扱いにしない', async () => {
     mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
-    mocks.fetchWorkspaceNamesMock.mockImplementation(async (_key: string, onFailure?: () => void) => {
-      onFailure?.()
-      return new Map()
-    })
-    mocks.txCredentialFindFirstMock.mockResolvedValueOnce({
-      id: 'cred-existing',
-      permissions: {
-        source: 'scanner',
-        summary: 'anthropic-api-key',
-        details: {
-          status: 'active',
-          workspaceId: 'wrkspc_01',
-          workspaceName: 'Production',
-          createdAt: '2026-01-01T00:00:00Z',
-          createdByUserId: 'user_01',
-        },
-      },
-      configUrl: 'https://console.anthropic.com/settings/keys',
-    })
+    mocks.fetchWorkspaceNamesMock.mockResolvedValue(null)
+    mocks.txCredentialFindManyMock.mockResolvedValue([EXISTING_ACTIVE])
 
     const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
 
-    // 名前を null で上書きしない = 差分なし = 更新なし
     expect(mocks.txSetMock).not.toHaveBeenCalled()
     expect(result.summary?.[0]?.credentialsUpdated).toBe(0)
+  })
+
+  it('ワークスペース一覧の取得失敗時でも、所属ワークスペースが変わった行には古い名前を引き継がない', async () => {
+    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([{ ...KEY_ACTIVE, workspaceId: 'wrkspc_02' }])
+    mocks.fetchWorkspaceNamesMock.mockResolvedValue(null)
+    mocks.txCredentialFindManyMock.mockResolvedValue([EXISTING_ACTIVE])
+
+    await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.txSetMock).toHaveBeenCalledTimes(1)
+    const set = mocks.txSetMock.mock.calls[0]![0] as { permissions: { details: Record<string, unknown> } }
+    expect(set.permissions.details).toMatchObject({ workspaceId: 'wrkspc_02', workspaceName: null })
   })
 
   it('Claude サービスを解決できない場合は警告して Credential を作らない', async () => {

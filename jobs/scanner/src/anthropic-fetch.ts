@@ -21,7 +21,6 @@ export class AnthropicApiError extends Error {
 type AnthropicListResponse<T> = {
   data?: T[]
   has_more?: boolean
-  first_id?: string | null
   last_id?: string | null
 }
 
@@ -79,11 +78,43 @@ async function anthropicGet<T>(
   return body as T
 }
 
-/** 1 ページの取得件数（API の上限は 1000。障害時の影響範囲を抑えるため控えめにする） */
-const PAGE_SIZE = '100'
+/** 1 ページの取得件数（API の上限）。レスポンスはメタデータのみで小さいため最大にして往復を減らす */
+const PAGE_SIZE = '1000'
 
-// キー数の異常時にも無限ループしないよう、ページングの上限を設ける
-const MAX_PAGES = 200
+/** ページ数の上限（PAGE_SIZE × MAX_PAGES 件まで）。超えた場合は途中までの結果を返さず throw する */
+const MAX_PAGES = 100
+
+/**
+ * after_id カーソルの一覧系エンドポイントを最後まで読む（全一覧系で共通）。
+ *
+ * NOTE: 上限に達した・has_more なのに last_id が無い、といった「全件読めなかった」場合は
+ * 途中までの配列を返さず throw する。呼び出し側は空配列や部分的な配列を「全件」として扱うため、
+ * 黙って切り詰めると一覧に居たキーが消失として誤記録される（呼び出し側で握りつぶすかどうかを決める）
+ */
+async function listAll<T>(
+  adminApiKey: string,
+  path: string,
+  extraParams: Record<string, string> = {},
+): Promise<T[]> {
+  const results: T[] = []
+  let afterId: string | null = null
+
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const params: Record<string, string> = { ...extraParams, limit: PAGE_SIZE }
+    if (afterId) params['after_id'] = afterId
+
+    const body: AnthropicListResponse<T> = await anthropicGet(adminApiKey, path, params)
+    results.push(...(body.data ?? []))
+
+    if (!body.has_more) return results
+    if (!body.last_id) {
+      throw new Error(`Anthropic Admin API returned has_more without last_id for ${path}; cannot continue paging`)
+    }
+    afterId = body.last_id
+  }
+
+  throw new Error(`Anthropic Admin API listing for ${path} exceeded ${MAX_PAGES} pages; refusing to return a partial list`)
+}
 
 /**
  * 組織の API キーを列挙する（GET /v1/organizations/api_keys）。
@@ -92,43 +123,32 @@ const MAX_PAGES = 200
  * キーも含めて全件返す（status で絞らない。発行元の状態をそのまま issuer_status に同期するため）。
  *
  * NOTE: エラーを握りつぶさず throw する。この一覧は「発行元に居なかった」判定の分母になるため、
- * 取得失敗を「0 件」として返すと同期中の Credential すべてに消失が誤記録される。
+ * 取得失敗や途中までの取得を「全件」として返すと同期中の Credential に消失が誤記録される。
  */
 export async function fetchOrganizationApiKeys(adminApiKey: string): Promise<DiscoveredAnthropicApiKey[]> {
+  const rows = await listAll<{
+    id?: string
+    name?: string | null
+    partial_key_hint?: string | null
+    status?: string | null
+    workspace_id?: string | null
+    created_at?: string | null
+    created_by?: { id?: string | null; type?: string | null } | null
+  }>(adminApiKey, '/v1/organizations/api_keys')
+
   const results: DiscoveredAnthropicApiKey[] = []
-  let afterId: string | null = null
-
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const params: Record<string, string> = { limit: PAGE_SIZE }
-    if (afterId) params['after_id'] = afterId
-
-    const body: AnthropicListResponse<{
-      id?: string
-      name?: string | null
-      partial_key_hint?: string | null
-      status?: string | null
-      workspace_id?: string | null
-      created_at?: string | null
-      created_by?: { id?: string | null; type?: string | null } | null
-    }> = await anthropicGet(adminApiKey, '/v1/organizations/api_keys', params)
-
-    for (const key of body.data ?? []) {
-      if (!key.id) continue
-      results.push({
-        apiKeyId: key.id,
-        name: key.name ?? null,
-        partialKeyHint: key.partial_key_hint ?? null,
-        status: key.status ?? null,
-        workspaceId: key.workspace_id ?? null,
-        createdAt: key.created_at ?? null,
-        createdByUserId: key.created_by?.id ?? null,
-      })
-    }
-
-    if (!body.has_more || !body.last_id) break
-    afterId = body.last_id
+  for (const key of rows) {
+    if (!key.id) continue
+    results.push({
+      apiKeyId: key.id,
+      name: key.name ?? null,
+      partialKeyHint: key.partial_key_hint ?? null,
+      status: key.status ?? null,
+      workspaceId: key.workspace_id ?? null,
+      createdAt: key.created_at ?? null,
+      createdByUserId: key.created_by?.id ?? null,
+    })
   }
-
   return results
 }
 
@@ -136,35 +156,21 @@ export async function fetchOrganizationApiKeys(adminApiKey: string): Promise<Dis
  * ワークスペース ID → 名前の対応を取得する（GET /v1/organizations/workspaces）。
  *
  * API キーはワークスペースに属するため、名前が分かると棚卸しで用途を推測しやすい。
- * 表示の補助にしか使わないため、取得失敗はログに記録して空の Map を返す
- * （スキャン全体は継続する。呼び出し側は名前なしで登録する）。
+ * 表示の補助にしか使わないため、取得失敗は「不明」として null を返す（スキャン全体は継続する。
+ * 呼び出し側は既存の名前を維持する）。空の Map と区別するため、失敗を空で表現しない
  */
-export async function fetchWorkspaceNames(
-  adminApiKey: string,
-  /** 取得失敗を呼び出し側へ通知する（警告として記録する根拠） */
-  onFailure?: () => void,
-): Promise<Map<string, string>> {
-  const names = new Map<string, string>()
+export async function fetchWorkspaceNames(adminApiKey: string): Promise<Map<string, string> | null> {
   try {
-    let afterId: string | null = null
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      const params: Record<string, string> = { limit: PAGE_SIZE, include_archived: 'true' }
-      if (afterId) params['after_id'] = afterId
-
-      const body: AnthropicListResponse<{ id?: string; name?: string | null }> = await anthropicGet(
-        adminApiKey,
-        '/v1/organizations/workspaces',
-        params,
-      )
-      for (const workspace of body.data ?? []) {
-        if (workspace.id && workspace.name) names.set(workspace.id, workspace.name)
-      }
-      if (!body.has_more || !body.last_id) break
-      afterId = body.last_id
+    const rows = await listAll<{ id?: string; name?: string | null }>(adminApiKey, '/v1/organizations/workspaces', {
+      include_archived: 'true',
+    })
+    const names = new Map<string, string>()
+    for (const workspace of rows) {
+      if (workspace.id && workspace.name) names.set(workspace.id, workspace.name)
     }
+    return names
   } catch (err) {
     logScannerError('fetching Anthropic workspaces', err)
-    onFailure?.()
+    return null
   }
-  return names
 }

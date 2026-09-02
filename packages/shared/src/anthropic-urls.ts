@@ -6,7 +6,7 @@
  * 純粋関数のみでクライアントコンポーネントからも import できる。
  */
 
-export const ANTHROPIC_CONSOLE_URL = 'https://console.anthropic.com'
+const ANTHROPIC_CONSOLE_URL = 'https://console.anthropic.com'
 
 /** 組織の API キー一覧（Settings → API keys） */
 export function anthropicApiKeysUrl(): string {

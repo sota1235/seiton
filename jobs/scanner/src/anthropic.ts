@@ -1,11 +1,11 @@
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
 import { readAnthropicCredential } from '@seiton/credentials-db/reader'
 import { anthropicApiKeysUrl } from '@seiton/shared'
 import type { ScanSummaryItem } from '@seiton/shared'
 import { type DiscoveredAnthropicApiKey, fetchOrganizationApiKeys, fetchWorkspaceNames } from './anthropic-fetch'
-import { type IssuerState, syncCredentialPresence } from './scan-helpers'
+import { scannedDetailsChanged, syncCredentialPresence } from './scan-helpers'
 import type { ScanLogCollector } from './scan-log-collector'
 
 type ScanResult = {
@@ -22,24 +22,27 @@ type ScanResult = {
 const ANTHROPIC_SERVICE_NAME = 'Claude'
 const ANTHROPIC_API_KEY_TYPE_NAME = 'API Key'
 
-/**
- * identity_credentials.permissions に記録するスキャン由来の詳細。
- *
- * ワークスペース一覧の取得に失敗した回は名前を解決できないが、null で上書きすると
- * 失敗のたびに「更新」が発生して名前が消えたり戻ったりするため、既存の名前を維持する
- */
-function buildPermissions(
-  key: DiscoveredAnthropicApiKey,
-  workspaceNames: Map<string, string>,
-  fallbackWorkspaceName: string | null,
-) {
+type ScannedPermissions = {
+  source: 'scanner'
+  summary: 'anthropic-api-key'
+  details: {
+    status: string | null
+    workspaceId: string | null
+    workspaceName: string | null
+    createdAt: string | null
+    createdByUserId: string | null
+  }
+}
+
+/** identity_credentials.permissions に記録するスキャン由来の詳細 */
+function buildPermissions(key: DiscoveredAnthropicApiKey, workspaceName: string | null): ScannedPermissions {
   return {
     source: 'scanner',
     summary: 'anthropic-api-key',
     details: {
       status: key.status,
       workspaceId: key.workspaceId,
-      workspaceName: key.workspaceId ? (workspaceNames.get(key.workspaceId) ?? fallbackWorkspaceName) : null,
+      workspaceName,
       createdAt: key.createdAt,
       createdByUserId: key.createdByUserId,
     },
@@ -47,12 +50,35 @@ function buildPermissions(
 }
 
 /**
+ * キーのワークスペース名を解決する。
+ *
+ * ワークスペース一覧の取得に失敗した回（workspaceNames が null）は名前を解決できないが、
+ * null で上書きすると失敗のたびに差分が発生して名前が消えたり戻ったりするため、既存行が
+ * 同じワークスペースに属している場合に限り既存の名前を維持する（所属が変わっていれば
+ * 古い名前を引き継がない）
+ */
+function resolveWorkspaceName(
+  key: DiscoveredAnthropicApiKey,
+  workspaceNames: Map<string, string> | null,
+  existingDetails: Record<string, unknown> | undefined,
+): string | null {
+  if (!key.workspaceId) return null
+  if (workspaceNames) return workspaceNames.get(key.workspaceId) ?? null
+  const previousName = existingDetails?.['workspaceName']
+  return existingDetails?.['workspaceId'] === key.workspaceId && typeof previousName === 'string' ? previousName : null
+}
+
+function buildSummary(found: number, credentialsCreated: number, credentialsUpdated: number): ScanSummaryItem[] {
+  return [{ resource: 'anthropic_api_keys', found, credentialsCreated, credentialsUpdated }]
+}
+
+/**
  * Anthropic インテグレーションのスキャン（spec-inventory-lifecycle.md Phase D）。
  *
  * Admin API で組織の API キーを列挙し、`API Key` の Credential として登録する。
- * 「状態が取れる」クラス（§6.1）の第 1 号として、存在の同期に加えて issuer_status /
- * issuer_credential_id を毎スキャンで同期する。Location は作成しない（キーの設置先は
- * Admin API からは分からない）。status（台帳）や purpose 等の人間の編集項目には触れない。
+ * 「状態が取れる」クラス（§6.1）の第 1 号として、存在の同期に加えて issuer_status を
+ * 毎スキャンで同期する。Location は作成しない（キーの設置先は Admin API からは分からない）。
+ * status（台帳）や purpose 等の人間の編集項目には触れない。
  */
 export async function scanAnthropicIntegration(
   integrationId: string,
@@ -89,73 +115,61 @@ export async function scanAnthropicIntegration(
   collector.info(`Anthropic インテグレーション「${integration.displayName}」をスキャンします`)
 
   // API キー一覧の取得失敗は throw してスキャン全体を失敗させる（消失の誤記録を防ぐ）。
-  // ワークスペース名は表示の補助なので、失敗しても警告を残して継続する
-  let workspaceFetchFailed = false
+  // ワークスペース名は表示の補助なので、失敗（null）しても警告を残して継続する
   const [keys, workspaceNames] = await Promise.all([
     fetchOrganizationApiKeys(adminApiKey),
-    fetchWorkspaceNames(adminApiKey, () => { workspaceFetchFailed = true }),
+    fetchWorkspaceNames(adminApiKey),
   ])
-  if (workspaceFetchFailed) {
+  if (workspaceNames === null) {
     collector.warn('ワークスペース一覧の取得に失敗したため、API キーにワークスペース名を付与できません（キーの取り込みは継続します）')
   }
   collector.info(`API キー ${keys.length} 件を検出しました`)
 
   const resolved = await resolveServiceKeyType(organizationId, ANTHROPIC_SERVICE_NAME, ANTHROPIC_API_KEY_TYPE_NAME)
   if (!resolved) {
-    collector.warn('Claude サービスが有効化されていないため、API キーの Credential 作成をスキップします')
-    return {
-      found: keys.length,
-      created: 0,
-      updated: 0,
-      deleted: 0,
-      credentialsCreated: 0,
-      summary: [{ resource: 'anthropic_api_keys', found: keys.length, credentialsCreated: 0, credentialsUpdated: 0 }],
-    }
+    collector.warn(
+      'Claude サービスまたはキータイプ「API Key」を解決できないため、API キーの Credential 作成をスキップします（サービスプリセットの seed が未投入の可能性があります）',
+    )
+    return { found: keys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0, summary: buildSummary(keys.length, 0, 0) }
   }
 
   return db.transaction(async (tx) => {
+    const now = new Date()
     const result: ScanResult = { found: keys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
     let credentialsUpdated = 0
 
+    // 突合対象（この組織の API Key 行）を 1 回で読み、メモリ上で引く（キーごとの SELECT にしない）
+    const candidates = await tx.query.identityCredentials.findMany({
+      where: and(
+        eq(identityCredentials.organizationId, organizationId),
+        eq(identityCredentials.keyTypeId, resolved.keyTypeId),
+      ),
+    })
+    const byIssuerId = new Map<string, (typeof candidates)[number]>()
+    const unlinkedByHint = new Map<string, (typeof candidates)[number]>()
+    for (const row of candidates) {
+      if (row.issuerCredentialId) byIssuerId.set(row.issuerCredentialId, row)
+      else if (row.identifierHint) unlinkedByHint.set(row.identifierHint, row)
+    }
+
     // 発行元に存在すると確認できた Credential の id と、発行元が返した状態
     const seenCredentialIds: string[] = []
-    const issuerStateById = new Map<string, IssuerState>()
+    const issuerStatusById = new Map<string, string | null>()
     const configUrl = anthropicApiKeysUrl()
 
     for (const key of keys) {
-      // 突合は Anthropic 側の ID（issuer_credential_id）で行う。名前は変更され得るため使わない
-      let existing = await tx.query.identityCredentials.findFirst({
-        where: and(
-          eq(identityCredentials.organizationId, organizationId),
-          eq(identityCredentials.keyTypeId, resolved.keyTypeId),
-          eq(identityCredentials.issuerCredentialId, key.apiKeyId),
-        ),
-      })
+      // 突合は Anthropic 側の ID（issuer_credential_id）で行う。名前は変更され得ないため使わない。
+      // 見つからなければ、手動登録されていた同じキー（Console と同じ部分ヒントで登録済み・
+      // 発行元 ID 未設定）を二重登録せず引き取る。以降は発行元 ID で突合される
+      const matched = byIssuerId.get(key.apiKeyId)
+      const adopted = !matched && key.partialKeyHint ? unlinkedByHint.get(key.partialKeyHint) : undefined
+      const existing = matched ?? adopted
+      const credentialId = existing?.id ?? createId()
 
-      // 手動登録されていた同じキー（Console と同じ部分ヒントで登録済み・発行元 ID 未設定）は
-      // 二重登録せず引き取る。以降は発行元 ID で突合される
-      if (!existing && key.partialKeyHint) {
-        existing = await tx.query.identityCredentials.findFirst({
-          where: and(
-            eq(identityCredentials.organizationId, organizationId),
-            eq(identityCredentials.keyTypeId, resolved.keyTypeId),
-            eq(identityCredentials.identifierHint, key.partialKeyHint),
-            isNull(identityCredentials.issuerCredentialId),
-          ),
-        })
-      }
-
-      // 取得失敗の回だけ、既存行が持つワークスペース名を引き継ぐ（所属が変わった場合は名前も変わるため、
-      // 取得できた回は必ず今回の値で上書きする）
-      const existingDetails = (existing?.permissions as { details?: Record<string, unknown> } | null)?.details
-      const previousWorkspaceName =
-        workspaceFetchFailed && typeof existingDetails?.['workspaceName'] === 'string'
-          ? existingDetails['workspaceName']
-          : null
-      const newPermissions = buildPermissions(key, workspaceNames, previousWorkspaceName)
+      const existingPermissions = existing?.permissions as { source?: unknown; details?: Record<string, unknown> } | null | undefined
+      const newPermissions = buildPermissions(key, resolveWorkspaceName(key, workspaceNames, existingPermissions?.details))
 
       if (!existing) {
-        const credentialId = createId()
         await tx.insert(identityCredentials).values({
           id: credentialId,
           organizationId,
@@ -170,56 +184,50 @@ export async function scanAnthropicIntegration(
           enrichedBy: null,
           // 発行元 ID は突合キーなので作成時に持たせる（issuer_status は存在の同期ヘルパーが書く）
           issuerCredentialId: key.apiKeyId,
+          createdAt: now,
+          updatedAt: now,
         })
         result.credentialsCreated++
-        seenCredentialIds.push(credentialId)
       } else {
-        seenCredentialIds.push(existing.id)
-        // 発行元の状態・所属に変更があれば上書き。configUrl が未設定ならバックフィル。
-        // purpose 等の人間の編集項目には触れない
-        const existingPermissions = existing.permissions as Record<string, unknown> | null
-        const permissionsChanged = JSON.stringify(existingPermissions?.details) !== JSON.stringify(newPermissions.details)
+        // 発行元の状態・所属に変更があれば permissions を上書き。ただし人間が書いた permissions
+        // （手動登録・手入力の source）はスキャンの詳細で潰さない。configUrl が未設定ならバックフィル。
+        // 引き取った手動行には突合キー（発行元 ID）を持たせる。purpose 等の人間の編集項目には触れない
+        const scannerOwnsPermissions = existing.permissions === null || existingPermissions?.source === 'scanner'
+        const permissionsChanged = scannerOwnsPermissions && scannedDetailsChanged(existing.permissions, newPermissions.details)
         const needsConfigUrlBackfill = !existing.configUrl
+        const needsIssuerIdBackfill = adopted !== undefined
 
-        if (permissionsChanged || needsConfigUrlBackfill) {
+        if (permissionsChanged || needsConfigUrlBackfill || needsIssuerIdBackfill) {
           await tx
             .update(identityCredentials)
             .set({
               ...(permissionsChanged ? { permissions: newPermissions } : {}),
               ...(needsConfigUrlBackfill ? { configUrl } : {}),
-              updatedAt: new Date(),
+              ...(needsIssuerIdBackfill ? { issuerCredentialId: key.apiKeyId } : {}),
+              updatedAt: now,
             })
-            .where(eq(identityCredentials.id, existing.id))
+            .where(eq(identityCredentials.id, credentialId))
           credentialsUpdated++
         }
       }
 
-      issuerStateById.set(seenCredentialIds[seenCredentialIds.length - 1]!, {
-        issuerStatus: key.status,
-        issuerCredentialId: key.apiKeyId,
-      })
+      seenCredentialIds.push(credentialId)
+      issuerStatusById.set(credentialId, key.status)
     }
 
     // 存在 + 状態の同期（spec-inventory-lifecycle.md §6.1「状態が取れる」クラス）。
-    // 一覧の取得失敗は throw 済みなので、ここに来た時点で取得は完全
+    // 一覧の取得失敗・途中までの取得は throw 済みなので、ここに来た時点で取得は完全
     await syncCredentialPresence(tx, {
       organizationId,
       integrationId,
       keyTypeId: resolved.keyTypeId,
       seenCredentialIds,
-      issuerStateById,
+      issuerStatusById,
       complete: true,
+      now,
     })
 
-    result.summary = [
-      {
-        resource: 'anthropic_api_keys',
-        found: keys.length,
-        credentialsCreated: result.credentialsCreated,
-        credentialsUpdated,
-      },
-    ]
-
+    result.summary = buildSummary(keys.length, result.credentialsCreated, credentialsUpdated)
     return result
   })
 }

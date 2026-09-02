@@ -82,12 +82,28 @@ type PresenceSyncTx = {
   }
 }
 
-/** 「状態が取れる」クラスの連携が発行元から取得した、Credential ごとの状態 */
-export type IssuerState = {
-  /** 発行元が返した状態そのまま（例: Anthropic の active / inactive / archived） */
-  issuerStatus: string | null
-  /** 発行元側の ID（突合キー） */
-  issuerCredentialId: string | null
+/**
+ * キー順に依存しない JSON 文字列化（jsonb は保存時にキー順を正規化するため、
+ * 読み戻した値と組み立てた値を JSON.stringify で比べると値が同じでも差分になる）
+ */
+export function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`)
+    return `{${entries.join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'undefined'
+}
+
+/**
+ * スキャナが permissions.details に記録した内容が今回の取得結果と異なるか（全スキャナ共通）。
+ * jsonb から読み戻した既存値はキー順が保存時に並び替えられているため、順序に依存せず比較する
+ */
+export function scannedDetailsChanged(existingPermissions: unknown, nextDetails: unknown): boolean {
+  const existingDetails = (existingPermissions as { details?: unknown } | null | undefined)?.details
+  return stableStringify(existingDetails) !== stableStringify(nextDetails)
 }
 
 export type SyncCredentialPresenceParams = {
@@ -99,10 +115,11 @@ export type SyncCredentialPresenceParams = {
   seenCredentialIds: string[]
   /**
    * 発行元が状態を返す連携（§6.1「状態が取れる」クラス）のみ指定する。
-   * 指定した行は存在の同期に加えて issuer_status / issuer_credential_id も更新する。
-   * 未指定の行（「存在が取れる」クラス）の issuer_status には触れない
+   * 指定した行は存在の同期に加えて issuer_status も発行元の値で上書きする。
+   * 未指定の行（「存在が取れる」クラス）の issuer_status には触れない。
+   * issuer_credential_id は突合キーであり、作成・引き取り時にスキャナが書く（ここでは触れない）
    */
-  issuerStateById?: Map<string, IssuerState>
+  issuerStatusById?: Map<string, string | null>
   /**
    * この種別の取得が完全だったか。false（部分失敗あり）の場合は「居なかった」判定を
    * 行わない — 見えなかっただけの可能性があり、消失を誤記録すると §7 のガードが
@@ -122,11 +139,12 @@ export type SyncCredentialPresenceParams = {
  * - 居なかった行（このインテグレーションが同期している同種別の行のうち今回見えなかったもの）:
  *   issuer_missing_since を初回のみセット
  *
- * - issuerStateById を渡された行: 上記に加えて issuer_status / issuer_credential_id を発行元の
- *   値で上書き（「状態が取れる」クラス。issuer_* の書き込み経路をこのヘルパーに一本化する）
+ * - issuerStatusById を渡された行: 上記に加えて issuer_status を発行元の値で上書き
+ *   （「状態が取れる」クラス。発行元の状態の書き込み経路をこのヘルパーに一本化する）
  *
- * status（台帳）/ ユーザー編集項目には一切触れない。issuer_status も issuerStateById が
- * 無い行には触れない。archived の行も同期する（アーカイブ後に発行元へ残っている検知に使う）。
+ * status（台帳）/ issuer_credential_id / ユーザー編集項目には一切触れない。issuer_status も
+ * issuerStatusById が無い行には触れない。archived の行も同期する（アーカイブ後に発行元へ
+ * 残っている検知に使う）。
  */
 export async function syncCredentialPresence(
   tx: PresenceSyncTx,
@@ -155,26 +173,31 @@ export async function syncCredentialPresence(
       updatedAt: now,
     }
 
-    // 発行元の状態は行ごとに異なるため個別に更新し、状態を持たない行はまとめて更新する
-    const withState = seen.filter((id) => params.issuerStateById?.has(id))
-    const withoutState = seen.filter((id) => !params.issuerStateById?.has(id))
+    // 発行元の状態は取り得る値が少数（active / inactive / archived 等）なので、状態ごとに
+    // まとめて更新する（行ごとの UPDATE にしない）。状態を持たない行はひとまとめに更新する
+    const statusById = params.issuerStatusById ?? new Map<string, string | null>()
+    const idsByStatus = new Map<string | null, string[]>()
+    const withoutStatus: string[] = []
+    for (const id of seen) {
+      if (statusById.has(id)) {
+        const status = statusById.get(id) ?? null
+        idsByStatus.set(status, [...(idsByStatus.get(status) ?? []), id])
+      } else {
+        withoutStatus.push(id)
+      }
+    }
 
-    for (const id of withState) {
-      const state = params.issuerStateById!.get(id)!
+    for (const [issuerStatus, ids] of idsByStatus) {
       await tx
         .update(identityCredentials)
-        .set({
-          ...presenceValues,
-          issuerStatus: state.issuerStatus,
-          issuerCredentialId: state.issuerCredentialId,
-        })
-        .where(eq(identityCredentials.id, id))
+        .set({ ...presenceValues, issuerStatus })
+        .where(inArray(identityCredentials.id, ids))
     }
-    if (withoutState.length > 0) {
+    if (withoutStatus.length > 0) {
       await tx
         .update(identityCredentials)
         .set(presenceValues)
-        .where(inArray(identityCredentials.id, withoutState))
+        .where(inArray(identityCredentials.id, withoutStatus))
     }
   }
 

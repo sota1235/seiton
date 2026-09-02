@@ -38,7 +38,6 @@ describe('fetchOrganizationApiKeys', () => {
           { name: 'no-id' },
         ],
         has_more: false,
-        first_id: 'apikey_01',
         last_id: 'apikey_02',
       }),
     )
@@ -67,7 +66,7 @@ describe('fetchOrganizationApiKeys', () => {
     ])
 
     const [url, init] = fetchMock.mock.calls[0]! as [URL, RequestInit]
-    expect(url.toString()).toBe('https://api.anthropic.com/v1/organizations/api_keys?limit=100')
+    expect(url.toString()).toBe('https://api.anthropic.com/v1/organizations/api_keys?limit=1000')
     const headers = init.headers as Record<string, string>
     expect(headers['x-api-key']).toBe('sk-ant-admin01-secret')
     expect(headers['anthropic-version']).toBe('2023-06-01')
@@ -107,6 +106,20 @@ describe('fetchOrganizationApiKeys', () => {
 
     await expect(fetchOrganizationApiKeys('key')).rejects.toBeInstanceOf(AnthropicApiError)
   })
+  it('has_more なのに last_id が無い場合は途中までの一覧を返さず throw する', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: [{ id: 'apikey_01' }], has_more: true, last_id: null }))
+
+    await expect(fetchOrganizationApiKeys('key')).rejects.toThrow('has_more without last_id')
+  })
+
+  it('ページ数の上限を超えた場合は途中までの一覧を返さず throw する', async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ data: [{ id: 'apikey_x' }], has_more: true, last_id: 'apikey_x' }),
+    )
+
+    await expect(fetchOrganizationApiKeys('key')).rejects.toThrow('exceeded 100 pages')
+    expect(fetchMock).toHaveBeenCalledTimes(100)
+  })
 })
 
 describe('fetchWorkspaceNames', () => {
@@ -124,7 +137,7 @@ describe('fetchWorkspaceNames', () => {
 
     const names = await fetchWorkspaceNames('key')
 
-    expect([...names.entries()]).toEqual([
+    expect([...names!.entries()]).toEqual([
       ['wrkspc_01', 'Production'],
       ['wrkspc_02', 'Staging'],
     ])
@@ -133,13 +146,9 @@ describe('fetchWorkspaceNames', () => {
     expect(url.searchParams.get('include_archived')).toBe('true')
   })
 
-  it('取得失敗は onFailure を呼んで空の Map を返す（スキャンは継続）', async () => {
+  it('取得失敗は null（不明）を返す（空の Map と区別し、スキャンは継続）', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: { type: 'permission_error' } }, 403))
-    const onFailure = vi.fn()
 
-    const names = await fetchWorkspaceNames('key', onFailure)
-
-    expect(names.size).toBe(0)
-    expect(onFailure).toHaveBeenCalledTimes(1)
+    await expect(fetchWorkspaceNames('key')).resolves.toBeNull()
   })
 })

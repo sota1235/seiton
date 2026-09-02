@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   ANTHROPIC_ADMIN_API_KEY_MAX_LENGTH,
   anthropicPartialKeyHint,
-  normalizeAnthropicAdminApiKey,
   normalizeAnthropicAdminApiKeyDetailed,
 } from './anthropic-admin-key'
 
@@ -40,10 +39,6 @@ describe('normalizeAnthropicAdminApiKeyDetailed', () => {
     expect(normalizeAnthropicAdminApiKeyDetailed(key)).toEqual({ ok: false, error: 'too_long' })
   })
 
-  it('normalizeAnthropicAdminApiKey は不正な値に null を返す', () => {
-    expect(normalizeAnthropicAdminApiKey(` ${VALID_KEY} `)).toBe(VALID_KEY)
-    expect(normalizeAnthropicAdminApiKey('nope')).toBeNull()
-  })
 })
 
 describe('anthropicPartialKeyHint', () => {

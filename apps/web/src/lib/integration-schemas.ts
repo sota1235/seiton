@@ -3,7 +3,6 @@ import { PUBLIC_INTEGRATION_CONFIG_KEYS } from '@seiton/credentials-db/public-co
 import { GITHUB_PRIVATE_KEY_MAX_LENGTH } from '@seiton/shared/github-private-key'
 import { CLOUDFLARE_API_TOKEN_MAX_LENGTH } from '@seiton/shared/cloudflare-api-token'
 import { ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH } from '@seiton/shared/onepassword-service-account-token'
-import { ANTHROPIC_ADMIN_API_KEY_MAX_LENGTH } from '@seiton/shared'
 import {
   ONEPASSWORD_ACCOUNT_URL_ERROR_MESSAGE,
   ONEPASSWORD_ACCOUNT_URL_MAX_LENGTH,
@@ -112,8 +111,9 @@ const onepasswordCredentialSchema = z.object({
 
 const anthropicCredentialSchema = z.object({
   type: z.literal('anthropic'),
-  // NOTE: 形式の検証は normalizeAnthropicAdminApiKeyDetailed で行い、原因別メッセージを返す
-  adminApiKey: z.string().min(1).max(ANTHROPIC_ADMIN_API_KEY_MAX_LENGTH),
+  // NOTE: 形式・長さの検証は normalizeAnthropicAdminApiKeyDetailed で行い、原因別メッセージを返す。
+  // Zod 側にも .max() を置くと先に発火して汎用エラーになり、too_long のメッセージが届かない
+  adminApiKey: z.string().min(1),
 })
 
 /**
