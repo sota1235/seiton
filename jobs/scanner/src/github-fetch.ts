@@ -184,6 +184,8 @@ export async function fetchDeployKeys(
   orgName: string,
   repo: RepoInfo,
   collector?: ScanLogCollector,
+  /** 取得に失敗したリポジトリを記録する（Deploy Key の消失判定をスキップする根拠） */
+  failedRepoPaths?: Set<string>,
 ): Promise<DiscoveredDeployKey[]> {
   try {
     const results: DiscoveredDeployKey[] = []
@@ -216,6 +218,7 @@ export async function fetchDeployKeys(
     return results
   } catch (err) {
     logScannerError(`fetching deploy keys for ${orgName}/${repo.name}`, err, collector)
+    failedRepoPaths?.add(`${orgName}/${repo.name}`)
     return []
   }
 }

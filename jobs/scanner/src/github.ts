@@ -20,7 +20,7 @@ import {
 import { logScannerError } from './scanner-error'
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanLogCollector } from './scan-log-collector'
-import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
+import { escapeLikePattern, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
 
 const ThrottledOctokit = Octokit.plugin(throttling)
 
@@ -29,6 +29,8 @@ type DiscoveryResult = {
   deployKeys: DiscoveredDeployKey[]
   /** シークレット取得に失敗したリポジトリ（org/repo）。soft-delete の除外に使う */
   fetchFailedRepoPaths: Set<string>
+  /** Deploy Key 取得に失敗したリポジトリ。1 件でもあれば Deploy Key の消失判定を行わない */
+  deployKeyFetchFailedRepoPaths: Set<string>
 }
 
 type ScanResult = {
@@ -121,11 +123,12 @@ export async function discoverSecrets(
   }
 
   const fetchFailedRepoPaths = new Set<string>()
+  const deployKeyFetchFailedRepoPaths = new Set<string>()
   const perRepoResults = await Promise.all(
     repos.flatMap((repo) => [
       fetchRepoSecrets(octokit, orgName, repo, collector, fetchFailedRepoPaths),
       fetchEnvSecrets(octokit, orgName, repo, collector, fetchFailedRepoPaths),
-      fetchDeployKeys(octokit, orgName, repo, collector),
+      fetchDeployKeys(octokit, orgName, repo, collector, deployKeyFetchFailedRepoPaths),
     ]),
   )
 
@@ -144,7 +147,7 @@ export async function discoverSecrets(
     }
   }
 
-  return { secrets, deployKeys, fetchFailedRepoPaths }
+  return { secrets, deployKeys, fetchFailedRepoPaths, deployKeyFetchFailedRepoPaths }
 }
 
 export async function scanGitHubIntegration(
@@ -183,7 +186,7 @@ export async function scanGitHubIntegration(
   })
 
   collector.info(`GitHub インテグレーション「${integration.displayName}」をスキャンします（org: ${orgName}）`)
-  const { secrets: discovered, deployKeys, fetchFailedRepoPaths } = await discoverSecrets(app, config.installationId, orgName, collector)
+  const { secrets: discovered, deployKeys, fetchFailedRepoPaths, deployKeyFetchFailedRepoPaths } = await discoverSecrets(app, config.installationId, orgName, collector)
   collector.info(`Secret ${discovered.length} 件・Deploy Key ${deployKeys.length} 件を検出しました`)
 
   // 検出された locationType（プリセットの key）を組織の serviceId / typeId に解決する
@@ -257,6 +260,9 @@ export async function scanGitHubIntegration(
       collector.warn('GitHub サービスが有効化されていないため、Deploy Key の Credential 作成をスキップします')
     }
 
+    // 発行元に存在すると確認できた Credential の id（存在の同期に使う）
+    const seenDeployKeyCredentialIds: string[] = []
+
     for (const dk of deployKeys) {
       if (!ghDeployKeyResolved) continue
 
@@ -269,11 +275,15 @@ export async function scanGitHubIntegration(
         ),
       })
 
-      if (!existingCredential) {
+      if (existingCredential) {
+        seenDeployKeyCredentialIds.push(existingCredential.id)
+      } else {
         const readOnly = dk.rawMetadata['read_only'] === true
         const configUrl = `https://github.com/${dk.repoPath.split('/').map(encodeURIComponent).join('/')}/settings/keys/${encodeURIComponent(deployKeyId)}`
+        const credentialId = createId()
+        seenDeployKeyCredentialIds.push(credentialId)
         await tx.insert(identityCredentials).values({
-          id: createId(),
+          id: credentialId,
           organizationId,
           serviceId: ghDeployKeyResolved.serviceId,
           keyTypeId: ghDeployKeyResolved.keyTypeId,
@@ -287,6 +297,18 @@ export async function scanGitHubIntegration(
         })
         result.deployKeysCreated++
       }
+    }
+
+    // Deploy Key の存在の同期（spec-inventory-lifecycle.md §6.1）。
+    // 取得に失敗したリポジトリが 1 つでもあれば「消えた」判定は行わない
+    if (ghDeployKeyResolved) {
+      await syncCredentialPresence(tx, {
+        organizationId,
+        integrationId,
+        keyTypeId: ghDeployKeyResolved.keyTypeId,
+        seenCredentialIds: seenDeployKeyCredentialIds,
+        complete: deployKeyFetchFailedRepoPaths.size === 0,
+      })
     }
 
     // シークレット取得に失敗したリポジトリの location は「見えなかっただけ」の可能性が

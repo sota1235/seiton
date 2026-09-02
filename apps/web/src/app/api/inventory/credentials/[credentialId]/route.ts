@@ -7,6 +7,7 @@ import {
   auditLogs,
   updateCredential,
   archiveCredential,
+  integrations,
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -79,6 +80,18 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     return NextResponse.json({ error: 'Not Found' }, { status: 404 })
   }
 
+  // 発行元を同期しているインテグレーション（表示と §7 ガード判定に使う）。
+  // managedIntegration とは別の関係のためリレーションではなく個別に引く
+  const sourceIntegration = credential.sourceIntegrationId
+    ? await db.query.integrations.findFirst({
+        where: and(
+          eq(integrations.id, credential.sourceIntegrationId),
+          eq(integrations.organizationId, organizationId),
+        ),
+        columns: { id: true, displayName: true, status: true },
+      })
+    : null
+
   const linkedLocations = credential.nhiLinks
     .filter((link) => link.location)
     .map((link) => ({
@@ -145,6 +158,9 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       plannedAction: credential.plannedAction,
       plannedActionNote: credential.plannedActionNote,
       sourceIntegrationId: credential.sourceIntegrationId,
+      sourceIntegration: sourceIntegration
+        ? { id: sourceIntegration.id, displayName: sourceIntegration.displayName, status: sourceIntegration.status }
+        : null,
       // 廃止方法ガイド（プリセット由来のキータイプのみ。カスタムは null）
       revocationGuide:
         credential.keyType.preset &&

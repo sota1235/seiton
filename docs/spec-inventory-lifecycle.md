@@ -1,6 +1,6 @@
 # 仕様書: Credential / Location のライフサイクル・ステータス管理
 
-> ステータス: Phase A〜C 実装済み（マイグレーション: 0026 / 0027）・Phase D（Anthropic インテグレーション）未着手
+> ステータス: Phase A〜C・C-2（存在の同期）実装済み（マイグレーション: 0026 / 0027 / 0028）・Phase D（Anthropic インテグレーション）未着手
 > 最終更新: 2026-08-27
 
 ## 1. 背景と目的
@@ -50,7 +50,7 @@ stateDiagram
 
 | 列 | 型 | 書き手 | 内容 |
 |---|---|---|---|
-| `source_integration_id` | varchar(36) FK→integrations | システム（スキャナ作成時） | この行を同期しているインテグレーション。null = 手動管理 |
+| `source_integration_id` | varchar(36) FK→integrations | スキャナのみ | この行の発行元を同期しているインテグレーション（= 検出元）。スキャナが作成・再検出した行に付く。null = 手動管理 |
 | `issuer_status` | varchar(50) | スキャナのみ | 発行元が返した状態そのまま（例: Anthropic の `active` / `inactive` / `expired` / `archived`）。マッピングで潰さない |
 | `issuer_credential_id` | varchar(100) | スキャナのみ | 発行元でのキー ID（例: `apikey_01...`）。突合キー |
 | `issuer_missing_since` | timestamptz | スキャナのみ | 正常なスキャンで一覧から消えていた最初の時刻。再検出でクリア。`issuer_status` は消さず最後の既知値を保持する |
@@ -98,27 +98,36 @@ stateDiagram
 
 | # | 対象 | 条件 | 意味・促すアクション |
 |---|---|---|---|
-| 1 | Credential | `status=active` AND `planned_action=revoke` | 廃止予定。発行元での失効作業を督促。発行元で失効が確認されると #2 に引き継がれ、アーカイブで完了 |
+| 1 | Credential | `status=active` AND `planned_action=revoke` AND 発行元に存在（`issuer_status` が失効系でなく `issuer_missing_since` が null） | 廃止予定。発行元での失効作業を督促。発行元で失効（#2）または消失（#3）が確認されると引き継がれ、アーカイブで完了 |
 | 2 | Credential | `status=active` AND `issuer_status` が失効系 | 発行元で死んでいる。設置先（active な Location）が残っていれば掃除 → アーカイブを促す |
-| 3 | Credential | `issuer_missing_since` 非 null | 発行元の一覧から消えた（理由不明）。権限変更・削除の可能性を確認 |
+| 3 | Credential | `status=active` AND `issuer_missing_since` 非 null | 発行元の一覧から消えた（理由不明）。権限変更・削除の可能性を確認し、削除済みならアーカイブ |
 | 4 | Credential | `status=active` AND リンクする Location が 1 件以上あり、かつ全て非 active | 設置先が全滅した鍵。まだ生きているなら失効を検討 |
-| 5 | Location | `status=active` AND リンクする Credential が 1 件以上あり、かつ全て（archived または issuer_status 失効系） | 失効済みの鍵が置きっぱなしの場所。掃除を促す |
+| 5 | Location | `status=active` AND リンクする Credential が 1 件以上あり、かつ全て（archived または発行元に存在しない） | 失効済みの鍵が置きっぱなしの場所。掃除を促す |
 | 6 | Location / Credential | 由来のインテグレーションが `disconnected` | 同期が止まっている。再接続かアーカイブを判断 |
+| 7 | Credential | `status=archived` AND 由来のインテグレーションが接続中 AND 発行元に存在（#1 と同条件） | アーカイブ後も発行元にキーが残っている。§7 のガードにより通常は起きないが、切断中のアーカイブ→再接続や過去データで発生する。発行元で失効・削除するか、使うなら復元を促す |
 
-- #1 の督促タスクは、発行元で失効が確認された時点で条件が自動的に偽になる（クリア処理は不要）。
+- #1 の督促タスクは、発行元で失効または消失が確認された時点で条件が自動的に偽になる（クリア処理は不要）。
 - #4 は「一度も設置先が登録されていない」ものを含まない（リンク 1 件以上が条件）。Anthropic のように設計上 Location を作らない連携の Credential が誤検知されないため。
 - `nhi_links` はいかなる操作でも削除しない（従来の `revokeCredential` によるリンク削除は廃止。#4 / #5 の導出に必要）。
 
 ## 6. 発行元ステータス同期
 
-### 6.1 方針: 連携を 2 クラスに分ける
+### 6.1 方針: 連携を 2 クラスに分ける（どちらも「存在」は同期する）
+
+スキャナが発行元の一覧からキーを列挙している以上、**キーが存在するという事実は同期できている**。状態 API の有無に関わらず、自動検出した Credential には検出元を `source_integration_id` として付け、存在の同期を行う。
 
 | クラス | 例 | スキャナの挙動 |
 |---|---|---|
-| **状態が取れる**（一覧 API がキーの状態を返す） | Anthropic Admin API | `issuer_status` / `issuer_credential_id` / `issuer_missing_since` / `issuer_synced_at` を毎スキャンで同期する |
-| **存在しか分からない** | AWS IAM Access Key・GitHub Deploy Key | 従来どおり作成と `last_used_at` の反映のみ。`issuer_status` に触れない |
+| **状態が取れる**（一覧 API がキーの状態を返す） | Anthropic Admin API | 存在の同期に加え、`issuer_status` / `issuer_credential_id` を毎スキャンで同期する |
+| **存在が取れる**（一覧 API はあるが状態は返さない） | AWS IAM Access Key・GitHub Deploy Key・GCP Service Account Key / API Key・Cloudflare Account API Token | 存在の同期のみ（`source_integration_id` / `issuer_synced_at` / `issuer_missing_since`）。`issuer_status` には触れない（null のまま） |
 
-AWS スキャナの既存方針（「AWS 側でキーが削除されたことを検知しても削除判断はユーザーが行うべき」`jobs/scanner/src/aws.ts`）はこの後者クラスの正しい実装であり、変更しない。
+**存在の同期**（全スキャナ共通ヘルパー `syncCredentialPresence`）:
+
+- 一覧に居た Credential: `source_integration_id` を付与（未設定の場合のみ。他インテグレーションが既に同期している行は奪わない）、`issuer_synced_at` を更新、`issuer_missing_since` をクリア。`status` には触れない（archived の行も同期する）
+- 一覧に居なかった Credential（`source_integration_id` が当該インテグレーションの行のうち、今回見えなかったもの）: `issuer_missing_since` を初回のみセット
+- 当該種別の取得が部分的にでも失敗したスキャンでは「居なかった」判定を行わない（§6.2。見えなかっただけの可能性があるため）。「居た」側の更新は常に行う
+
+スキャナが Credential の `status` を書き換えない方針（AWS スキャナの「削除判断はユーザーが行う」）は維持する。変わるのは「発行元で消えた事実を記録する」ことと、§7 のガードがその事実を使うことだけである。
 
 ### 6.2 取得失敗時のガード
 
@@ -134,8 +143,8 @@ AWS スキャナの既存方針（「AWS 側でキーが削除されたことを
 
 | 操作 | 条件 | 挙動 |
 |---|---|---|
-| Credential のアーカイブ | `source_integration_id` 非 null かつ `issuer_status` が `active`（または未取得） | **拒否**。「発行元でまだ有効です。先に Console で失効させてください」＋ `config_url` への導線を出す。発行元で失効が確認されて初めてアーカイブできる（＝「revoke したことにする」事故の防止） |
-| Credential のアーカイブ | 手動管理（`source_integration_id` null） | 許可（実態を検証できないため人間の判断に委ねる） |
+| Credential のアーカイブ | `source_integration_id` 非 null かつ 由来のインテグレーションが接続中 かつ 発行元に存在（`issuer_status` が失効系でなく、`issuer_missing_since` が null） | **拒否**。「発行元にまだ存在します。先に発行元で失効・削除し、次回スキャンで消えたことを確認してください」＋ `config_url` への導線を出す。発行元で失効（状態が取れるクラス）または消失（存在が取れるクラス）が確認されて初めてアーカイブできる（＝「revoke したことにする」事故の防止）。判定は `isArchiveBlockedByIssuer`（`@seiton/shared`）に集約し、サービス層と UI で共用する |
+| Credential のアーカイブ | 手動管理（`source_integration_id` null）、または由来のインテグレーションが `disconnected` | 許可（実態を検証できないため人間の判断に委ねる。切断済みは #6 のタスクで判断を促す） |
 | Location のアーカイブ | スキャナ由来（`integration_id` 非 null）かつインテグレーション接続中 | **拒否**。スキャナが所有しており、archive しても次スキャンで復活するため（存在する事実が勝つ） |
 | `planned_action` の設定・解除 | 常時 | 許可（台帳上の予約であり実態と矛盾しないため、自動同期の行にも設定できる） |
 | セルフインベントリ管理行（`managed_integration_id` 非 null） | 既存仕様のまま | `assertNotManagedByIntegration` によるロック継続（本仕様の外側） |
@@ -203,7 +212,14 @@ AWS スキャナの既存方針（「AWS 側でキーが削除されたことを
 - **D-2（任意・後続）**: Usage API（`group_by[]=api_key_id`・`bucket_width=1d`）で `last_used_at` を充填（`shouldUpdateLastUsedAt` 経由）
 - 制約の明記: Admin API は個人アカウント・Claude Enterprise・Claude Platform on AWS では利用不可。キー新規発行は不可（管理のみ）。Admin API Key は組織の最高権限級 NHI であることを接続 UI で警告する
 
-依存関係: A → B、A → D は必須。C は独立（D より先を推奨。D が最終的な切断挙動の上に載るため）。推奨順序は **A → B → C → D**。
+### Phase C-2: 存在の同期（§6.1 の「存在が取れる」クラス）
+
+- `syncCredentialPresence` を `scan-helpers.ts` に追加し、GitHub Deploy Key / GCP SA キー・API キー / AWS IAM Access Key / Cloudflare Account API Token の 4 スキャナに配線（取得の部分失敗時は消失判定をスキップ）
+- §7 のガードを `isArchiveBlockedByIssuer` に集約し、消失・切断済みを許可条件に追加
+- 要対応 #1 / #5 の条件に消失を反映、#7（アーカイブ後も発行元に存在）を追加
+- マイグレーション不要（列は Phase A で追加済み）。既存の自動検出 Credential は次回スキャンで再検出された時点で `source_integration_id` が付く（発行元で既に消えている行は付かず、手動管理のまま）
+
+依存関係: A → B、A → D は必須。C は独立（D より先を推奨。D が最終的な切断挙動の上に載るため）。C-2 は C の後。推奨順序は **A → B → C → C-2 → D**。
 
 ## 12. 決定事項ログ（2026-08 対話レビュー）
 
@@ -218,3 +234,5 @@ AWS スキャナの既存方針（「AWS 側でキーが削除されたことを
 | hard delete | 「切断（関連データも削除）」のみに限定 | 解約・作り直し時の一括削除の利便性は残す |
 | integrations の切断（データ保持） | 行を残し `disconnected` に | 接続履歴のトラブルシュート価値。Location の FK 破綻も回避 |
 | 手動管理 Credential のアーカイブ | ガードなしで許可 | 実態を検証できない以上、人間の判断に委ねるしかない（ユーザー了承済み） |
+| 自動検出 Credential（状態 API なし）のアーカイブ | 発行元に存在する間は拒否（2026-09 追加） | スキャナは一覧から存在を確認できており、「存在を検知できているのにアーカイブできる」は revoke 忘れ事故そのもの。再検知しても archived を復元しないため、隠れたままになる問題があった。`issuer_status` ではなく `issuer_missing_since` で「消えた」を判定する |
+| 再検知時の archived 行の扱い | 自動復元しない。要対応 #7 で知らせる | 人間が判断してアーカイブしたものを機械が戻すと意図が消える。ガードにより通常は発生しない |

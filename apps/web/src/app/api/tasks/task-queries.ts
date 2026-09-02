@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql, lte, inArray, notInArray } from 'drizzle-orm'
+import { and, eq, isNull, ne, sql, lte, inArray, notInArray } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes, noteCredentials, notes, integrations } from '@seiton/db'
 
@@ -41,6 +41,7 @@ export type TaskItem =
   | LinksAllDeadTask
   | DeadKeyDeployedTask
   | IntegrationDisconnectedTask
+  | ArchivedButPresentTask
 
 function unlinkedConditions(organizationId: string, userId?: string): SQL[] {
   const conditions = [
@@ -349,15 +350,20 @@ export type DeadKeyDeployedTask = {
 const issuerAliveSql = sql`COALESCE(${identityCredentials.issuerStatus}, 'active') = 'active'`
 /** 発行元の状態が失効系か（NULL は含まない） */
 const issuerDeadSql = sql`${identityCredentials.issuerStatus} IS NOT NULL AND ${identityCredentials.issuerStatus} <> 'active'`
+/**
+ * 発行元に「存在する」とみなせるか = 失効していない かつ 一覧から消えていない。
+ * 状態が取れないクラス（issuer_status が常に NULL）では issuer_missing_since だけが判定材料になる
+ */
+const issuerPresentSql = sql`(${issuerAliveSql}) AND ${identityCredentials.issuerMissingSince} IS NULL`
 
-// #1 廃止予定: 宣言済みだが発行元でまだ生きている（失効作業の督促）。
-// 発行元で失効が確認されると条件が自動的に偽になり、issuer_dead に引き継がれる
+// #1 廃止予定: 宣言済みだが発行元にまだ存在する（失効作業の督促）。
+// 発行元で失効または消失が確認されると条件が自動的に偽になり、issuer_dead / issuer_missing に引き継がれる
 function revokePendingBaseConditions(organizationId: string): SQL[] {
   return [
     eq(identityCredentials.organizationId, organizationId),
     eq(identityCredentials.status, 'active'),
     eq(identityCredentials.plannedAction, 'revoke'),
-    sql`(${issuerAliveSql})`,
+    sql`(${issuerPresentSql})`,
   ]
 }
 
@@ -403,7 +409,7 @@ function linksAllDeadBaseConditions(organizationId: string): SQL[] {
 }
 
 // #5 失効した鍵が残る場所: active な Location で、リンクする Credential が 1 件以上あり、
-// すべて（archived または発行元で失効）。掃除を促す
+// すべて（archived または発行元に存在しない）。掃除を促す
 function deadKeyDeployedConditions(organizationId: string, userId?: string): SQL[] {
   const conditions = [
     eq(identityLocations.organizationId, organizationId),
@@ -423,7 +429,7 @@ function deadKeyDeployedConditions(organizationId: string, userId?: string): SQL
           and(
             eq(nhiLinks.credentialId, identityCredentials.id),
             eq(identityCredentials.status, 'active'),
-            sql`(${issuerAliveSql})`,
+            sql`(${issuerPresentSql})`,
           ),
         ),
     ),
@@ -712,4 +718,70 @@ export async function countIntegrationDisconnectedTasks(
 ): Promise<number> {
   const rows = await getIntegrationDisconnectedTasks(organizationId, userId)
   return rows.length
+}
+
+// #7 アーカイブ後も発行元に存在: 由来のインテグレーションが接続中で、直近のスキャンで
+// 発行元に存在すると確認されているのに台帳では archived。§7 のガードにより通常は起きないが、
+// 切断中のアーカイブ→再接続や、ガード導入前のデータで発生する。失効・削除か復元を促す
+export type ArchivedButPresentTask = {
+  taskType: 'archived_but_present'
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  issuerSyncedAt: Date | null
+}
+
+function archivedButPresentBaseConditions(organizationId: string): SQL[] {
+  return [
+    eq(identityCredentials.organizationId, organizationId),
+    eq(identityCredentials.status, 'archived'),
+    inArray(
+      identityCredentials.sourceIntegrationId,
+      db
+        .select({ id: integrations.id })
+        .from(integrations)
+        .where(and(
+          eq(integrations.organizationId, organizationId),
+          ne(integrations.status, 'disconnected'),
+        )),
+    ),
+    // 一度も同期していない行（issuer_synced_at が NULL）は「存在する」と言えないため除外
+    sql`${identityCredentials.issuerSyncedAt} IS NOT NULL`,
+    sql`(${issuerPresentSql})`,
+  ]
+}
+
+export async function getArchivedButPresentTasks(
+  organizationId: string,
+  userId?: string,
+): Promise<ArchivedButPresentTask[]> {
+  const rows = await queryCredentialTaskRows(
+    (conditions) => db
+      .select({
+        credentialId: identityCredentials.id,
+        serviceName: services.name,
+        keyTypeName: credentialKeyTypes.name,
+        identifierHint: identityCredentials.identifierHint,
+        issuerSyncedAt: identityCredentials.issuerSyncedAt,
+      })
+      .from(identityCredentials)
+      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
+      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
+      .where(and(...conditions)),
+    archivedButPresentBaseConditions(organizationId),
+    userId,
+  )
+  return rows.map((row) => ({
+    taskType: 'archived_but_present' as const,
+    credentialId: row.credentialId,
+    serviceName: row.serviceName,
+    keyTypeName: row.keyTypeName,
+    identifierHint: row.identifierHint,
+    issuerSyncedAt: row.issuerSyncedAt,
+  }))
+}
+
+export function countArchivedButPresentTasks(organizationId: string, userId?: string): Promise<number> {
+  return countCredentialTasks(archivedButPresentBaseConditions(organizationId), userId)
 }

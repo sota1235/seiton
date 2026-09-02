@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq } from 'drizzle-orm'
-import { db, organizations, integrations, identityLocations, servicePresets } from '@seiton/db'
+import { db, organizations, integrations, identityLocations, identityCredentials, servicePresets } from '@seiton/db'
 import { createScanLogCollector } from './scan-log-collector'
 
 /**
@@ -22,6 +22,10 @@ const state = vi.hoisted(() => ({
   repoSecrets: new Map<string, string[]>(),
   /** シークレット取得を失敗させるリポジトリ（full_name） */
   failRepos: new Set<string>(),
+  /** full_name -> Deploy Key の id。未登録のリポジトリは 0 件 */
+  deployKeys: new Map<string, number[]>(),
+  /** Deploy Key 取得を失敗させるリポジトリ（full_name） */
+  failDeployKeyRepos: new Set<string>(),
 }))
 
 vi.mock('@seiton/credentials-db/reader', async () => {
@@ -82,7 +86,23 @@ vi.mock('./github-fetch', () => ({
     }))
   },
   fetchEnvSecrets: async () => [],
-  fetchDeployKeys: async () => [],
+  fetchDeployKeys: async (
+    _octokit: unknown,
+    _orgName: string,
+    repo: { full_name: string },
+    _collector: unknown,
+    failedRepoPaths?: Set<string>,
+  ) => {
+    if (state.failDeployKeyRepos.has(repo.full_name)) {
+      failedRepoPaths?.add(repo.full_name)
+      return []
+    }
+    return (state.deployKeys.get(repo.full_name) ?? []).map((id) => ({
+      keyTitle: `deploy-key-${id}`,
+      repoPath: repo.full_name,
+      rawMetadata: { id, title: `deploy-key-${id}`, read_only: true },
+    }))
+  },
 }))
 
 // モック対象の import より後に読み込む
@@ -142,6 +162,8 @@ describe('scanGitHubIntegration（実 DB）', () => {
     state.failListing = false
     state.repoSecrets.clear()
     state.failRepos.clear()
+    state.deployKeys.clear()
+    state.failDeployKeyRepos.clear()
   })
 
   it('再スキャンでは、消えたシークレットだけがアーカイブされ、残っているものは維持される', async () => {
@@ -203,6 +225,73 @@ describe('scanGitHubIntegration（実 DB）', () => {
     const webRow = rows.find((r) => r.identifier.includes(':test-org/web:'))
     expect(appRow?.archivedAt).toBeNull()
     expect(webRow?.archivedAt).not.toBeNull()
+  })
+
+  it('Deploy Key の存在を同期する: 検出元を付与し、消えたら消失時刻を付け、再検出でクリアする', async () => {
+    const fixture = await createIntegrationFixture()
+    state.repos = [{ name: 'app', full_name: 'test-org/app' }]
+    state.deployKeys.set('test-org/app', [1001, 1002])
+
+    const first = await scan(fixture)
+    expect(first.deployKeysCreated).toBe(2)
+
+    const listDeployKeyCredentials = () =>
+      db.query.identityCredentials.findMany({
+        where: and(
+          eq(identityCredentials.organizationId, fixture.organizationId),
+          eq(identityCredentials.enrichmentSource, 'scanner'),
+        ),
+        orderBy: identityCredentials.identifierHint,
+      })
+
+    // 作成された行には検出元が付き、存在が確認されている
+    let rows = await listDeployKeyCredentials()
+    expect(rows).toHaveLength(2)
+    expect(rows.every((r) => r.sourceIntegrationId === fixture.integrationId)).toBe(true)
+    expect(rows.every((r) => r.issuerSyncedAt !== null && r.issuerMissingSince === null)).toBe(true)
+    expect(rows.every((r) => r.issuerStatus === null)).toBe(true)
+
+    // 1002 が発行元から消えた → 消失時刻が付く（status は archived にならない）
+    state.deployKeys.set('test-org/app', [1001])
+    await scan(fixture)
+    rows = await listDeployKeyCredentials()
+    const gone = rows.find((r) => r.identifierHint === '1002')
+    const kept = rows.find((r) => r.identifierHint === '1001')
+    expect(gone?.issuerMissingSince).not.toBeNull()
+    expect(gone?.status).toBe('active')
+    expect(kept?.issuerMissingSince).toBeNull()
+
+    // 再検出 → 消失がクリアされる
+    state.deployKeys.set('test-org/app', [1001, 1002])
+    await scan(fixture)
+    rows = await listDeployKeyCredentials()
+    expect(rows.find((r) => r.identifierHint === '1002')?.issuerMissingSince).toBeNull()
+  })
+
+  it('Deploy Key の取得に失敗したリポジトリがあるスキャンでは消失判定を行わない', async () => {
+    const fixture = await createIntegrationFixture()
+    state.repos = [
+      { name: 'app', full_name: 'test-org/app' },
+      { name: 'web', full_name: 'test-org/web' },
+    ]
+    state.deployKeys.set('test-org/app', [2001])
+    state.deployKeys.set('test-org/web', [2002])
+    await scan(fixture)
+
+    // app の取得が失敗し、web からは本当にキーが消えた
+    state.failDeployKeyRepos.add('test-org/app')
+    state.deployKeys.set('test-org/web', [])
+    await scan(fixture)
+
+    const rows = await db.query.identityCredentials.findMany({
+      where: and(
+        eq(identityCredentials.organizationId, fixture.organizationId),
+        eq(identityCredentials.enrichmentSource, 'scanner'),
+      ),
+    })
+    // 見えなかっただけの可能性があるため、どちらも消失扱いにしない
+    expect(rows).toHaveLength(2)
+    expect(rows.every((r) => r.issuerMissingSince === null)).toBe(true)
   })
 
   it('切断済みインテグレーションの location は定期スキャンの対象列挙から外れる', async () => {

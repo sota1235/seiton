@@ -92,6 +92,8 @@ const MAX_PAGES = 200
 export async function fetchAccountApiTokens(
   apiToken: string,
   accountId: string,
+  /** 取得失敗を呼び出し側へ通知する（トークンの消失判定をスキップする根拠） */
+  onFailure?: () => void,
 ): Promise<DiscoveredCloudflareAccountToken[]> {
   try {
     const results: DiscoveredCloudflareAccountToken[] = []
@@ -148,6 +150,7 @@ export async function fetchAccountApiTokens(
     return results
   } catch (err) {
     logScannerError(`fetching account API tokens for account ${accountId}`, err)
+    onFailure?.()
     return []
   }
 }

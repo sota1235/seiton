@@ -58,3 +58,30 @@ export function deriveCredentialDisplayStatus(
     badges: rest.map((key) => ({ key, label: LABELS[key] })),
   }
 }
+
+export type ArchiveGuardInput = {
+  sourceIntegrationId: string | null
+  /** 由来のインテグレーションの status。null = 不明（行が無い等）は接続中とみなす */
+  sourceIntegrationStatus: string | null
+  issuerStatus: string | null
+  issuerMissingSince: Date | string | null
+}
+
+/** §7 のガードに引っかかったときに API / UI で出す文言 */
+export const ARCHIVE_BLOCKED_BY_ISSUER_MESSAGE =
+  '発行元にまだ存在するため、アーカイブできません。先に発行元のコンソールでキーを失効・削除し、次回スキャンで消えたことを確認してからアーカイブしてください'
+
+/**
+ * 発行元同期対象の Credential をアーカイブしてよいか（spec-inventory-lifecycle.md §7）。
+ * 「発行元に存在する」と確認できている間は拒否し、失効（状態が取れるクラス）または
+ * 消失（存在が取れるクラス）が確認されたら許可する。由来のインテグレーションが
+ * 切断済みなら同期が止まっているため、手動管理と同じく人間の判断に委ねる。
+ * サービス層（409）と UI（ボタン無効化）で同じ判定を使う
+ */
+export function isArchiveBlockedByIssuer(input: ArchiveGuardInput): boolean {
+  if (!input.sourceIntegrationId) return false
+  if (input.sourceIntegrationStatus === 'disconnected') return false
+  if (isIssuerDead(input.issuerStatus)) return false
+  if (input.issuerMissingSince !== null) return false
+  return true
+}

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Link as LinkIcon, RotateCcw, NotebookText, ArchiveX, AlertTriangle, HelpCircle, Unplug, Skull, PlugZap } from 'lucide-react'
+import { Link as LinkIcon, RotateCcw, NotebookText, ArchiveX, AlertTriangle, HelpCircle, Unplug, Skull, PlugZap, Archive } from 'lucide-react'
 import { ServiceIcon } from '@/components/icons'
 
 type UnlinkedTask = {
@@ -88,6 +88,15 @@ type IntegrationDisconnectedTask = {
   integrationName: string
 }
 
+type ArchivedButPresentTask = {
+  taskType: 'archived_but_present'
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  issuerSyncedAt: string | null
+}
+
 export type TaskItem =
   | UnlinkedTask
   | RotationDueTask
@@ -98,6 +107,7 @@ export type TaskItem =
   | LinksAllDeadTask
   | DeadKeyDeployedTask
   | IntegrationDisconnectedTask
+  | ArchivedButPresentTask
 
 function formatRelativeTime(dateStr: string): string {
   const date = new Date(dateStr)
@@ -177,6 +187,13 @@ function TaskTypeBadge({ type }: { type: TaskItem['taskType'] }): React.ReactEle
         <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">
           <PlugZap className="h-3 w-3" />
           切断済み連携由来
+        </span>
+      )
+    case 'archived_but_present':
+      return (
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+          <Archive className="h-3 w-3" />
+          アーカイブ後も存在
         </span>
       )
   }
@@ -366,6 +383,34 @@ export function TaskCard({ task }: { task: TaskItem }) {
             </p>
             <p className="text-xs text-gray-500">
               切断された連携の検出データです。再接続するか、不要ならアーカイブしてください
+            </p>
+          </div>
+        </div>
+      </Link>
+    )
+  }
+
+  if (task.taskType === 'archived_but_present') {
+    return (
+      <Link
+        href={`/inventory/credentials/${task.credentialId}`}
+        className="block rounded-lg border p-4 hover:bg-gray-50 transition-colors"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 mb-1">
+              <TaskTypeBadge type="archived_but_present" />
+              {task.identifierHint && (
+                <span className="min-w-0 truncate text-xs font-mono text-gray-400">••••{task.identifierHint}</span>
+              )}
+            </div>
+            <p className="text-sm font-medium text-gray-900 truncate">
+              {task.serviceName} / {task.keyTypeName}
+            </p>
+            <p className="text-xs text-gray-500">
+              アーカイブ済みですが、発行元にはまだキーが存在します
+              {task.issuerSyncedAt && `（最終確認: ${formatRelativeTime(task.issuerSyncedAt)}）`}
+              。発行元で失効・削除するか、使い続けるなら復元してください
             </p>
           </div>
         </div>

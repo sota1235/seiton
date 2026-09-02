@@ -6,13 +6,14 @@ import { identityLocations } from '../schema/identity-locations'
 import { credentialAdmins } from '../schema/credential-admins'
 import { locationAdmins } from '../schema/location-admins'
 import { nhiLinks } from '../schema/nhi-links'
+import { integrations } from '../schema/integrations'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg, validateLocationServiceTypeBelongsToOrg } from './service-config-service'
 import { assertNotManagedByIntegration } from './managed-inventory-service'
 import { isUniqueViolation } from './db-errors'
 import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
-import { isIssuerDead } from '@seiton/shared'
+import { ARCHIVE_BLOCKED_BY_ISSUER_MESSAGE, isArchiveBlockedByIssuer } from '@seiton/shared'
 
 export type CreateCredentialParams = {
   organizationId: string
@@ -345,13 +346,23 @@ export async function archiveCredential(params: ArchiveCredentialParams) {
   // 接続中はロックする（spec-integration-credential-self-management.md §5.3）
   await assertNotManagedByIntegration(existing.managedIntegrationId, 'この Credential を削除・アーカイブ')
 
-  // 発行元同期対象は、発行元で失効が確認できるまでアーカイブさせない。
-  // 台帳から隠した後に実際の失効作業を忘れる事故を防ぐ（spec-inventory-lifecycle.md §7）
-  if (existing.sourceIntegrationId && !isIssuerDead(existing.issuerStatus ?? null)) {
-    throw new CredentialServiceError(
-      '発行元でまだ有効なため、アーカイブできません。先に発行元のコンソールでキーを失効させてください',
-      'ISSUER_STILL_ACTIVE',
-    )
+  // 発行元同期対象は、発行元で失効または消失が確認できるまでアーカイブさせない。
+  // 台帳から隠した後に実際の失効作業を忘れる事故を防ぐ（spec-inventory-lifecycle.md §7）。
+  // 由来のインテグレーションが切断済みなら同期が止まっているため、手動管理と同じく許可する
+  if (existing.sourceIntegrationId) {
+    const sourceIntegration = await db.query.integrations.findFirst({
+      where: eq(integrations.id, existing.sourceIntegrationId),
+      columns: { status: true },
+    })
+    const blocked = isArchiveBlockedByIssuer({
+      sourceIntegrationId: existing.sourceIntegrationId,
+      sourceIntegrationStatus: sourceIntegration?.status ?? null,
+      issuerStatus: existing.issuerStatus ?? null,
+      issuerMissingSince: existing.issuerMissingSince ?? null,
+    })
+    if (blocked) {
+      throw new CredentialServiceError(ARCHIVE_BLOCKED_BY_ISSUER_MESSAGE, 'ISSUER_STILL_ACTIVE')
+    }
   }
 
   const now = new Date()

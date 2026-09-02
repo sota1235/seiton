@@ -1,6 +1,6 @@
-import { and, eq, isNull, notInArray, type SQL } from 'drizzle-orm'
+import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
 // DB 接続はトランザクション経由で受け取るため、ここではテーブル定義のみ import する
-import { identityLocations } from '@seiton/db'
+import { identityCredentials, identityLocations } from '@seiton/db'
 
 /**
  * LIKE / NOT LIKE パターンに埋め込む値のメタ文字（\ % _）をエスケープする。
@@ -71,4 +71,78 @@ export function shouldUpdateLastUsedAt(stored: Date | null, fetched: Date | null
   if (!fetched) return false
   if (!stored) return true
   return fetched.getTime() > stored.getTime()
+}
+
+/** syncCredentialPresence が必要とする最小限のトランザクション形状 */
+type PresenceSyncTx = {
+  update(table: typeof identityCredentials): {
+    set(values: Record<string, unknown>): {
+      where(condition: SQL | undefined): PromiseLike<unknown>
+    }
+  }
+}
+
+export type SyncCredentialPresenceParams = {
+  organizationId: string
+  integrationId: string
+  /** 同期対象のキータイプ（このインテグレーションが列挙する種別） */
+  keyTypeId: string
+  /** 今回のスキャンで発行元の一覧に居た Credential の id */
+  seenCredentialIds: string[]
+  /**
+   * この種別の取得が完全だったか。false（部分失敗あり）の場合は「居なかった」判定を
+   * 行わない — 見えなかっただけの可能性があり、消失を誤記録すると §7 のガードが
+   * 外れて生きたキーをアーカイブできてしまうため（spec-inventory-lifecycle.md §6.2）
+   */
+  complete: boolean
+  now?: Date
+}
+
+/**
+ * 自動検出した Credential の「発行元に存在するか」を同期する（全スキャナ共通。
+ * spec-inventory-lifecycle.md §6.1 の「存在の同期」）。
+ *
+ * - 居た行: source_integration_id を付与（未設定の場合のみ。他インテグレーションが
+ *   同期中の行は奪わない）、issuer_synced_at 更新、issuer_missing_since クリア
+ * - 居なかった行（このインテグレーションが同期している同種別の行のうち今回見えなかったもの）:
+ *   issuer_missing_since を初回のみセット
+ *
+ * status / issuer_status / ユーザー編集項目には一切触れない。archived の行も同期する
+ * （アーカイブ後に発行元へ残っている検知に使う）。
+ */
+export async function syncCredentialPresence(
+  tx: PresenceSyncTx,
+  params: SyncCredentialPresenceParams,
+): Promise<void> {
+  const now = params.now ?? new Date()
+  const seen = [...new Set(params.seenCredentialIds)]
+
+  if (seen.length > 0) {
+    await tx
+      .update(identityCredentials)
+      .set({
+        sourceIntegrationId: sql`COALESCE(${identityCredentials.sourceIntegrationId}, ${params.integrationId})`,
+        issuerMissingSince: null,
+        issuerSyncedAt: now,
+        updatedAt: now,
+      })
+      .where(inArray(identityCredentials.id, seen))
+  }
+
+  if (!params.complete) return
+
+  const missingConditions: (SQL | undefined)[] = [
+    eq(identityCredentials.organizationId, params.organizationId),
+    eq(identityCredentials.sourceIntegrationId, params.integrationId),
+    eq(identityCredentials.keyTypeId, params.keyTypeId),
+    isNull(identityCredentials.issuerMissingSince),
+  ]
+  if (seen.length > 0) {
+    missingConditions.push(notInArray(identityCredentials.id, seen))
+  }
+
+  await tx
+    .update(identityCredentials)
+    .set({ issuerMissingSince: now, issuerSyncedAt: now, updatedAt: now })
+    .where(and(...missingConditions))
 }

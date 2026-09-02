@@ -37,6 +37,10 @@ export type CredentialInfo = {
   plannedActionNote?: string | null
   /** 発行元同期しているインテグレーション。null = 手動管理 */
   sourceIntegrationId?: string | null
+  /** 発行元同期しているインテグレーションの表示情報（存在の同期の状況表示に使う） */
+  sourceIntegration?: { id: string; displayName: string; status: string } | null
+  /** 発行元の情報を最後に正常取得できた時刻 */
+  issuerSyncedAt?: string | null
   /** キータイプの廃止方法ガイド（プリセット由来のみ。カスタムは null） */
   revocationGuide?: { url: string | null; text: string | null } | null
   enrichedAt: string | null
@@ -153,6 +157,26 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
           <div>
             <dt className="text-gray-500">ローテーション間隔</dt>
             <dd className="text-gray-900 mt-0.5">{credential.rotationPeriodDays}日</dd>
+          </div>
+        )}
+        {/* 発行元の同期状況（自動検出 Credential のみ）。ガードの根拠を利用者が確認できるようにする */}
+        {credential.sourceIntegration && (
+          <div className="sm:col-span-2">
+            <dt className="text-gray-500">発行元との同期</dt>
+            <dd className="text-gray-900 mt-0.5">
+              {credential.sourceIntegration.displayName}
+              {credential.sourceIntegration.status === 'disconnected' ? (
+                <span className="ml-1.5 text-xs text-gray-500">（切断済み。同期は停止しています）</span>
+              ) : credential.issuerMissingSince ? (
+                <span className="ml-1.5 text-xs text-amber-700">
+                  {formatDate(credential.issuerMissingSince)} から発行元の一覧に見当たりません
+                </span>
+              ) : credential.issuerSyncedAt ? (
+                <span className="ml-1.5 text-xs text-gray-500">
+                  （発行元に存在することを {formatDate(credential.issuerSyncedAt)} に確認）
+                </span>
+              ) : null}
+            </dd>
           </div>
         )}
         {/* 廃止方法（発行元でのキー失効手順）。プリセットキータイプのみ持つ */}
