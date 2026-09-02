@@ -260,3 +260,30 @@ export const MemberViewAWS: Story = {
     },
   },
 }
+
+/**
+ * 1Password はボタン数が最も多い（同期対象を管理が加わる）。
+ * ボタン群を横並びに固定すると名前側が押し潰されて 1 文字ずつ改行されるため、
+ * 名前とボタン群を 1 行に収められない幅ではボタン群が名前の下に折り返されることを確認する
+ */
+export const OnePasswordWithSyncTag: Story = {
+  args: {
+    integration: {
+      ...baseIntegration,
+      id: 'int_test004',
+      type: 'onepassword',
+      displayName: '1Password',
+    },
+    onePasswordInfo: {
+      syncTag: 'seiton',
+      accountUrl: null,
+    },
+    onePasswordPendingCount: 3,
+    hasCredential: true,
+    managedCredentialId: 'cred_test001',
+    latestScanLog: {
+      status: 'success',
+      startedAt: '2026-09-01T08:00:00Z',
+    },
+  },
+}

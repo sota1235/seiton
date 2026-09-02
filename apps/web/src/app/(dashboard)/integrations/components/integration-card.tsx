@@ -158,9 +158,12 @@ export function IntegrationCard({
 
   return (
     <div className="p-4 border rounded-lg bg-white space-y-2" data-testid="integration-card">
-      {/* 狭い画面ではボタン群を名前の下に折り返す（横並びのままだとボタンが潰れて 1 文字ずつ改行される） */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* 名前とボタン群が 1 行に収まらないときは、ボタン群を名前の下に折り返す。
+          ボタンは折り返せない（whitespace-nowrap）ため、横並びを強制すると名前側が
+          押し潰されて 1 文字ずつ改行されてしまう（ボタン数の多い 1Password で顕在化）。
+          名前側に最低幅（basis-72）を確保し、それを下回る場合は行を分ける */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="flex items-center gap-3 min-w-0 grow basis-72">
           <StatusBadge status={integration.status} />
           <IntegrationIcon
             type={integration.type}
@@ -176,7 +179,7 @@ export function IntegrationCard({
             />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:justify-end">
+        <div className="flex flex-wrap items-center gap-2">
           {canUpdate && (
             <button
               onClick={() => setShowRenameDialog(true)}

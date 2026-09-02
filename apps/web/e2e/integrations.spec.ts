@@ -310,6 +310,14 @@ test.describe('インテグレーション', () => {
     await expect(card.getByText('同期タグ:')).toBeVisible()
     await expect(card.getByText('seiton', { exact: true })).toBeVisible()
 
+    // 1Password はボタンが最も多く、ボタン群を横並びに固定すると名前が押し潰されて
+    // 1 文字ずつ改行されるレイアウト崩れがあった。名前が 1 行（text-sm の行高 20px）に
+    // 収まり、ボタン群が名前の下に折り返されて全て操作できる状態であることを確認する
+    const nameBox = await card.getByText(displayName, { exact: true }).boundingBox()
+    expect(nameBox?.height).toBeLessThan(30)
+    await expect(card.getByRole('button', { name: '同期対象を管理' })).toBeVisible()
+    await expect(card.getByRole('button', { name: '切断' })).toBeVisible()
+
     await disconnectIntegration(page, card)
   })
 
