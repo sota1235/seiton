@@ -4,6 +4,7 @@ import {
   countIntegrationRows,
   createLocation,
   createServiceFixture,
+  seedActiveScanLog,
   seedIntegrationOnly,
   seedIntegrationWithScanLogs,
   uniqueName,
@@ -57,6 +58,37 @@ test.describe('インテグレーションの切断', () => {
     expect(scanRes.status()).toBe(409)
     const scanBody = await scanRes.json()
     expect(scanBody.error).toBe('このインテグレーションは切断済みです')
+  })
+
+  test('スキャンの実行中は切断できず、エラーが表示されて接続が残る', async ({ page, request }) => {
+    const displayName = uniqueName('DisconnectWhileScanning')
+    const { integrationId } = await seedIntegrationOnly(displayName)
+    await seedActiveScanLog(integrationId)
+
+    await openIntegrationDetail(page, displayName)
+    await page
+      .getByTestId('integration-disconnect-section')
+      .getByRole('button', { name: '切断', exact: true })
+      .click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '切断する' }).click()
+
+    // サーバー側で拒否され、詳細ページに留まってエラーが表示される
+    await expect(
+      page.getByTestId('integration-disconnect-section').getByText('スキャンの実行中は切断できません', { exact: false }),
+    ).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/integrations/${integrationId}$`))
+    // ボタンは再度押せる状態に戻る
+    await expect(
+      page.getByTestId('integration-disconnect-section').getByRole('button', { name: '切断', exact: true }),
+    ).toBeEnabled()
+
+    // 接続は残っており、API でも切断されていない
+    await page.goto('/integrations')
+    await expect(page.getByTestId('integration-row').filter({ hasText: displayName })).toBeVisible()
+    const res = await request.get('/api/integrations')
+    const body = (await res.json()) as { integrations: Array<{ id: string; status: string }> }
+    expect(body.integrations.find((i) => i.id === integrationId)?.status).toBe('active')
   })
 
   test('完全削除の切断では検出データ・スキャン履歴・連携行がすべて消える', async ({

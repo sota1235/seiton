@@ -462,7 +462,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | `GET` | `/api/integrations` | 接続済みインテグレーション一覧 |
 | `POST` | `/api/integrations` | インテグレーション接続（body: type/credentials） |
 | `PATCH` | `/api/integrations/:id` | 表示名の変更（body: `displayName` のみ。他のフィールドは 400） |
-| `DELETE` | `/api/integrations/:id` | インテグレーション切断 |
+| `DELETE` | `/api/integrations/:id` | インテグレーション切断。進行中（`queued` / `running`）のスキャンがある間は 409 で拒否する（worker の書き込み中に接続を消さないため。判定窓は `requestScan` の二重実行防止と同じ `SCAN_ACTIVE_WINDOW_MINUTES`） |
 | `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`。復号値は返さない） |
 | `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
 | `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |

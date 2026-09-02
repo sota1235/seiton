@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     integrationFindFirst: vi.fn(),
     releaseManagedInventoryInTx: vi.fn(),
     hasOtherGCPIntegrations: vi.fn(),
+    findActiveScanLog: vi.fn(),
     disableTenantServiceAccount: vi.fn(),
     IntegrationServiceError,
   }
@@ -47,8 +48,10 @@ vi.mock('@seiton/db', () => ({
   updateIntegrationConfig: mocks.updateIntegrationConfig,
   releaseManagedInventoryInTx: mocks.releaseManagedInventoryInTx,
   hasOtherGCPIntegrations: mocks.hasOtherGCPIntegrations,
+  findActiveScanLog: mocks.findActiveScanLog,
   IntegrationServiceError: mocks.IntegrationServiceError,
 }))
+vi.mock('@seiton/queue', () => ({ SCAN_ACTIVE_WINDOW_MINUTES: 30 }))
 vi.mock('@/lib/gcp-tenant-provisioning', () => ({
   disableTenantServiceAccount: mocks.disableTenantServiceAccount,
 }))
@@ -114,7 +117,21 @@ describe('DELETE /api/integrations/[id]', () => {
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.deleteCredential.mockResolvedValue(undefined)
     mocks.hasOtherGCPIntegrations.mockResolvedValue(false)
+    mocks.findActiveScanLog.mockResolvedValue(undefined)
     mocks.disableTenantServiceAccount.mockResolvedValue(true)
+  })
+
+  it('スキャンの実行中（queued / running のログがある）は 409 で切断を拒否し、何も変更しない', async () => {
+    mocks.findActiveScanLog.mockResolvedValue({ id: 'log-1', status: 'running', createdAt: new Date() })
+
+    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
+
+    expect(res.status).toBe(409)
+    const body = await res.json()
+    expect(body.error).toContain('スキャンの実行中は切断できません')
+    expect(mocks.findActiveScanLog).toHaveBeenCalledWith('int-1', 'org-1', 30)
+    expect(mocks.dbTransaction).not.toHaveBeenCalled()
+    expect(mocks.deleteCredential).not.toHaveBeenCalled()
   })
 
   it('admin は���ンテグレーショ��を削除できる', async () => {

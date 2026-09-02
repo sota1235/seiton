@@ -352,6 +352,28 @@ export async function countIntegrationRows(integrationId: string): Promise<{
 }
 
 /**
+ * 進行中（queued）のスキャンログを直接投入する。
+ * 「スキャン中は切断できない」等、進行中スキャンがある状態の挙動を E2E で再現するために使う
+ */
+export async function seedActiveScanLog(integrationId: string): Promise<{ scanLogId: string }> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { scanLogs } = await import('@seiton/db')
+  const scanLogId = uniqueName('e2e-log-active')
+  await withDirectDb(async (db) => {
+    await db.insert(scanLogs).values({
+      id: scanLogId,
+      organizationId: E2E_ORG.id,
+      integrationId,
+      status: 'queued',
+      trigger: 'manual',
+      triggeredBy: E2E_ADMIN_USER.id,
+      startedAt: new Date(),
+    })
+  })
+  return { scanLogId }
+}
+
+/**
  * scanner worker のスキャン完了を模して integrations の行を直接更新する。
  * E2E では worker を動かさないため、Web 側の完了検知（ポーリング）をこれで駆動する。
  * outcome が 'success' なら lastScannedAt も進め、'failed' なら updatedAt と lastError だけ更新する
