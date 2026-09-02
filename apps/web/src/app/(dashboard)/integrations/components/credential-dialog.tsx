@@ -6,7 +6,7 @@ import { AnthropicCredentialForm, CloudflareCredentialForm, GCPCredentialForm, G
 
 // フォームを持つ種別の一覧。フォームの分岐を追加したらここにも追加する
 // （追加し忘れるとフォームと「未サポート」文言が同時に表示される）
-const SUPPORTED_CREDENTIAL_FORM_TYPES: string[] = ['gcp', 'github', 'cloudflare', 'onepassword', 'anthropic']
+const SUPPORTED_CREDENTIAL_FORM_TYPES: string[] = ['gcp', 'github', 'cloudflare', 'anthropic', 'onepassword']
 
 type CredentialDialogProps = {
   open: boolean
