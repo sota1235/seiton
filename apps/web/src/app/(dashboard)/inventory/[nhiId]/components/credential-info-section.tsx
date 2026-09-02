@@ -2,6 +2,7 @@
 
 import { formatDate, isValidConfigUrl } from '@/lib/utils'
 import { ServiceIcon } from '@/components/icons'
+import { InlineCodeText } from '@/components/inline-code-text'
 
 const SENSITIVITY_LABELS: Record<string, string> = {
   critical: 'Critical',
@@ -160,7 +161,7 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
             <dt className="text-gray-500">廃止方法</dt>
             <dd className="text-gray-900 mt-0.5">
               {credential.revocationGuide.text && (
-                <span className="whitespace-pre-wrap">{credential.revocationGuide.text}</span>
+                <InlineCodeText className="whitespace-pre-wrap" text={credential.revocationGuide.text} />
               )}
               {credential.revocationGuide.url && (
                 <a

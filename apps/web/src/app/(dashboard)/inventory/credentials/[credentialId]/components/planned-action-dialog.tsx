@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
+import { InlineCodeText } from '@/components/inline-code-text'
 
 export type RevocationGuide = {
   url: string | null
@@ -68,7 +69,11 @@ export function PlannedActionDialog({
         {revocationGuide && (
           <div className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-md px-3 py-2 mb-4">
             <p className="font-medium text-gray-700 mb-1">このキーの廃止方法</p>
-            {revocationGuide.text && <p className="whitespace-pre-wrap">{revocationGuide.text}</p>}
+            {revocationGuide.text && (
+              <p>
+                <InlineCodeText className="whitespace-pre-wrap" text={revocationGuide.text} />
+              </p>
+            )}
             {revocationGuide.url && (
               <a
                 href={revocationGuide.url}
