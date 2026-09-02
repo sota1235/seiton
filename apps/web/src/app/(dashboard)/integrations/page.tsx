@@ -1,25 +1,20 @@
 import { redirect } from 'next/navigation'
-import { and, count, eq, inArray, isNotNull, ne } from 'drizzle-orm'
-import { db, integrations, identityCredentials, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
+import { and, count, eq, inArray, ne } from 'drizzle-orm'
+import { db, integrations, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { auth } from '@/lib/auth'
-import { IntegrationCard } from './components/integration-card'
+import { IntegrationList, type IntegrationListItem } from './components/integration-list'
 import { AvailableIntegrationsSection } from './components/available-integrations-section'
-
 import {
-  type AWSIntegrationInfo,
-  type CloudflareIntegrationInfo,
-  type GCPIntegrationInfo,
-  type GitHubIntegrationInfo,
-  type OnePasswordIntegrationInfo,
   extractAWSInfoFromConfig,
   extractCloudflareInfoFromConfig,
   extractGCPInfoFromConfig,
   extractGitHubInfoFromConfig,
   extractOnePasswordInfoFromConfig,
 } from './integration-info'
+import { buildIntegrationSummary, type IntegrationInfoBundle } from './integration-summary'
 
 export default async function IntegrationsPage() {
   const session = await auth()
@@ -39,23 +34,9 @@ export default async function IntegrationsPage() {
 
   const role = (session.user.role ?? 'member') as UserRole
   const canCreate = hasPermission(role, 'integration', 'create')
+  const canScan = hasPermission(role, 'integration', 'trigger_scan')
 
-  // セルフインベントリの管理 Credential（「インベントリで見る」リンク用）
-  const managedCredentials = items.length > 0
-    ? await db.query.identityCredentials.findMany({
-        columns: { id: true, managedIntegrationId: true },
-        where: and(
-          eq(identityCredentials.organizationId, organizationId),
-          isNotNull(identityCredentials.managedIntegrationId),
-          inArray(identityCredentials.managedIntegrationId, items.map((i) => i.id)),
-        ),
-      })
-    : []
-  const managedCredentialByIntegration = new Map(
-    managedCredentials.map((c) => [c.managedIntegrationId, c.id]),
-  )
-
-  // 1Password の未承認候補（pending）の件数。カードの「同期対象を管理」バッジに表示する
+  // 1Password の未承認候補（pending）の件数。行の要約に「同期候補 n 件」として表示する
   const onePasswordIntegrationIds = items
     .filter((i) => i.type === 'onepassword')
     .map((i) => i.id)
@@ -77,41 +58,46 @@ export default async function IntegrationsPage() {
     pendingCounts.map((row) => [row.integrationId, row.pendingCount]),
   )
 
-  // カードに最新スキャンのステータスを表示するため、全インテグレーション分を 1 クエリで取得する
+  // 行に最新スキャンのステータスを表示するため、全インテグレーション分を 1 クエリで取得する
   const latestScanLogByIntegration = await getLatestScanLogs(
     organizationId,
     items.map((i) => i.id),
   )
 
-  // 各 integration の credential 存在チェック & 表示情報取得
-  const integrationData = await Promise.all(
+  // 各 integration の credential 存在チェック & 要約の組み立て
+  const listItems: IntegrationListItem[] = await Promise.all(
     items.map(async (item) => {
-      const hasDbCredential = await hasCredential(item.id, organizationId)
       const config = item.config as Record<string, unknown>
-
-      let gcpInfo: GCPIntegrationInfo | null = null
-      let gitHubInfo: GitHubIntegrationInfo | null = null
-      let cloudflareInfo: CloudflareIntegrationInfo | null = null
-      let awsInfo: AWSIntegrationInfo | null = null
-      let onePasswordInfo: OnePasswordIntegrationInfo | null = null
-      if (item.type === 'gcp') {
-        gcpInfo = extractGCPInfoFromConfig(config)
-      } else if (item.type === 'github') {
-        gitHubInfo = extractGitHubInfoFromConfig(config)
-      } else if (item.type === 'cloudflare') {
-        cloudflareInfo = extractCloudflareInfoFromConfig(config)
-      } else if (item.type === 'aws') {
-        awsInfo = extractAWSInfoFromConfig(config)
-      } else if (item.type === 'onepassword') {
-        onePasswordInfo = extractOnePasswordInfoFromConfig(config)
+      const info: IntegrationInfoBundle = {
+        gitHubInfo: item.type === 'github' ? extractGitHubInfoFromConfig(config) : null,
+        gcpInfo: item.type === 'gcp' ? extractGCPInfoFromConfig(config) : null,
+        cloudflareInfo: item.type === 'cloudflare' ? extractCloudflareInfoFromConfig(config) : null,
+        awsInfo: item.type === 'aws' ? extractAWSInfoFromConfig(config) : null,
+        onePasswordInfo: item.type === 'onepassword' ? extractOnePasswordInfoFromConfig(config) : null,
       }
-
+      // AWS は AssumeRole ベースでキーを預からないため、認証情報の有無を表示しない
+      const usesStoredCredential = item.type !== 'aws'
+      const hasDbCredential = usesStoredCredential
+        ? await hasCredential(item.id, organizationId)
+        : false
       const latestLog = latestScanLogByIntegration.get(item.id)
-      const latestScanLog = latestLog
-        ? { status: latestLog.status, startedAt: latestLog.startedAt.toISOString() }
-        : null
 
-      return { item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, onePasswordInfo, latestScanLog }
+      return {
+        id: item.id,
+        type: item.type,
+        status: item.status,
+        displayName: item.displayName,
+        updatedAt: item.updatedAt.toISOString(),
+        lastScannedAt: item.lastScannedAt?.toISOString() ?? null,
+        summary: buildIntegrationSummary(item.type, info, {
+          onePasswordPendingCount: pendingCountByIntegration.get(item.id) ?? 0,
+        }),
+        usesStoredCredential,
+        hasCredential: hasDbCredential,
+        latestScanLog: latestLog
+          ? { status: latestLog.status, startedAt: latestLog.startedAt.toISOString() }
+          : null,
+      }
     }),
   )
 
@@ -127,24 +113,11 @@ export default async function IntegrationsPage() {
       </div>
 
       <div className="space-y-4">
-        {items.length === 0 && (
+        {items.length === 0 ? (
           <p className="text-sm text-muted-foreground">まだ接続されているインテグレーションはありません。</p>
+        ) : (
+          <IntegrationList items={listItems} canScan={canScan} />
         )}
-        {integrationData.map(({ item, hasDbCredential, gcpInfo, gitHubInfo, cloudflareInfo, awsInfo, onePasswordInfo, latestScanLog }) => (
-          <IntegrationCard
-            key={item.id}
-            integration={item}
-            gcpInfo={item.type === 'gcp' ? gcpInfo : null}
-            gitHubInfo={item.type === 'github' ? gitHubInfo : null}
-            cloudflareInfo={item.type === 'cloudflare' ? cloudflareInfo : null}
-            awsInfo={item.type === 'aws' ? awsInfo : null}
-            onePasswordInfo={item.type === 'onepassword' ? onePasswordInfo : null}
-            onePasswordPendingCount={pendingCountByIntegration.get(item.id) ?? 0}
-            hasCredential={hasDbCredential}
-            managedCredentialId={managedCredentialByIntegration.get(item.id) ?? null}
-            latestScanLog={latestScanLog}
-          />
-        ))}
       </div>
 
       {canCreate && <AvailableIntegrationsSection />}

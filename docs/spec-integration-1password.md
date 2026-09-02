@@ -356,12 +356,12 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | アカウント URL | - | 例: `https://my.1password.com`。Location へのリンク生成に使用 |
 
 - 冒頭に `<DocsLink slug="integrations/1password" />` を設置
-- `create-integration-dialog.tsx`（`defaultDisplayNames` / type union / 分岐）、`available-integrations-section.tsx`（一覧 + アイコン）、`integration-card.tsx` / `integration-info.ts`（カード情報行: 同期タグ・承認済み件数・**候補件数バッジ**）への追加も併せて行う
+- `create-integration-dialog.tsx`（`defaultDisplayNames` / type union / 分岐）、`available-integrations-section.tsx`（一覧 + アイコン）、`integration-summary.ts` / `integration-info.ts`（一覧の行の要約: 同期タグ・**候補件数**）、`[id]/components/integration-header.tsx`（詳細ヘッダーの **同期対象を管理** ボタンと候補件数バッジ）への追加も併せて行う
 - 接続完了後、「1Password 側で対象アイテムに同期タグを付け、スキャン後に候補を承認してください」の案内を表示する
 
 ### 8.2 同期対象管理ダイアログ（新規: `onepassword-sync-targets-dialog.tsx`）
 
-`aws-config-dialog.tsx`（接続後に設定を編集する前例）に倣い、インテグレーションカードから開く。タブまたはセクションで 3 状態を表示:
+`aws-config-dialog.tsx`（接続後に設定を編集する前例）に倣い、インテグレーション詳細ページのヘッダーの **同期対象を管理** から開く。タブまたはセクションで 3 状態を表示:
 
 - **同期候補（pending）**: タグ付きで発見されたアイテム。Vault 名・タイトル・カテゴリ・タグ・検出日時を表示し、複数選択して「承認」「却下」できる。検索ボックスで絞り込み可能
 - **同期中（approved）**: 承認済み一覧。「タグが外れています」「未検出」の警告バッジを表示。「同期解除」操作には確認ダイアログ + 警告文言: **「同期を解除したアイテムの Location は次回のスキャンで削除済みになります」**（AWS の文言に倣う）
@@ -395,7 +395,7 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 
 - Pub/Sub（`nhi-detected`）基盤は未整備のため、本連携も発行しない。基盤整備後にスキャナ共通の書き込みパスへ集約的に追加される想定であり、本連携固有の対応は不要
 - 預かった Service Account Token の管理レコード（§6.2）は、リスク評価基盤の整備後、他の預かりキーと同様にローテーション期限等の評価対象となる
-- 将来: `inbox_items` 基盤の実装後は、同期候補の通知（「未承認の候補が N 件あります」）を Inbox / Slack 通知に統合することを検討する（現時点ではカードのバッジ表示のみ）
+- 将来: `inbox_items` 基盤の実装後は、同期候補の通知（「未承認の候補が N 件あります」）を Inbox / Slack 通知に統合することを検討する（現時点では一覧の行の「同期候補 n 件」と詳細ヘッダーのバッジ表示のみ）
 - 将来: Events Reporting API を使えば「同期対象アイテムが最近参照されているか」を取得でき、未使用 NHI の検出に活用できる（別トークン・別レート制限。§13）
 
 ---
@@ -450,4 +450,4 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 - レート制限の時間あたり上限の正確な数値はプラン別に公式ドキュメント（developer.1password.com/docs/service-accounts/rate-limits/）で最終確認する（本文 §2.4 の日次上限は Business プランの公表値）
 - `@1password/sdk` のバージョン固定方針と、SDK が要求する Node.js 最小バージョンの CI イメージとの整合
 - 行数上限（候補 2,000 / 承認済み 1,000）の妥当性（初期ユーザーの Vault 規模を見て調整）
-- 候補検出の通知手段（現状はカードのバッジのみ。Inbox / Slack 通知は基盤整備後に §10 の方針で検討）
+- 候補検出の通知手段（現状は一覧の行と詳細ヘッダーのバッジのみ。Inbox / Slack 通知は基盤整備後に §10 の方針で検討）

@@ -2,23 +2,29 @@ import { expect, test } from '@playwright/test'
 import { seedIntegrationOnly, seedIntegrationWithScanLogs, uniqueName } from './helpers'
 
 test.describe('スキャン履歴', () => {
-  test('カードからスキャン履歴を開き、一覧と失敗の詳細を確認できる', async ({ page }) => {
+  test('一覧から詳細のスキャン履歴タブを開き、一覧と失敗の詳細を確認できる', async ({ page }) => {
     const displayName = uniqueName('ScanLogE2E')
     const { failedErrorMessage } = await seedIntegrationWithScanLogs(displayName)
 
     await page.goto('/integrations')
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await expect(card).toBeVisible()
+    const row = page.getByTestId('integration-row').filter({ hasText: displayName })
+    await expect(row).toBeVisible()
+    // 一覧の行には最新の実行のステータスが表示される
+    await expect(row.getByText('失敗', { exact: true })).toBeVisible()
 
-    // カードには最新の実行のステータスが表示され、失敗時は履歴へのリンクになる。
+    await row.getByRole('link', { name: displayName }).click()
+    // 詳細ページは dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ
+    await expect(page.getByRole('heading', { name: displayName })).toBeVisible({ timeout: 30_000 })
+
+    // 詳細のヘッダーには最新の実行のステータスが表示され、失敗時は履歴へのリンクになる。
     // データの鮮度を示す「最終スキャン」（最後に完走した日時）も残る
-    await expect(card.getByText(/最終スキャン:/)).toBeVisible()
-    await expect(card.getByRole('link', { name: /最新の実行:.*（失敗）/ })).toBeVisible()
+    await expect(page.getByText(/最終スキャン:/)).toBeVisible()
+    await expect(page.getByRole('link', { name: /最新の実行:.*（失敗）/ })).toBeVisible()
 
-    await card.getByRole('link', { name: 'スキャン履歴' }).click()
+    await page.getByRole('link', { name: 'スキャン履歴' }).click()
 
     await expect(page.getByRole('heading', { name: 'スキャン履歴' })).toBeVisible()
-    await expect(page.getByText(displayName, { exact: false })).toBeVisible()
+    await expect(page.getByRole('heading', { name: displayName })).toBeVisible()
 
     // 新しい順に 2 実行が表示される（1 行目: 失敗の手動実行、2 行目: 成功のスケジュール実行）
     const rows = page.getByTestId('scan-log-row')

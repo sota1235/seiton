@@ -1,13 +1,10 @@
 import { notFound, redirect } from 'next/navigation'
-import NextLink from 'next/link'
-import { and, eq } from 'drizzle-orm'
-import { db, integrations, users, listScanLogs } from '@seiton/db'
+import { listScanLogs } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
 import { auth } from '@/lib/auth'
 import { DocsLink } from '@/components/docs-link'
-import { IntegrationIcon } from '@/components/icons'
 import { encodeScanLogCursor } from '@/lib/scan-log-cursor'
-import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
+import { loadCurrentRole, loadIntegration } from '../load-integration'
 import { ScanLogList, type ScanLogListItem } from './components/scan-log-list'
 
 const INITIAL_LIMIT = 20
@@ -21,28 +18,18 @@ export default async function ScanLogsPage({
   if (!session?.user?.organizationId || !session.user.id) redirect('/login')
 
   const organizationId = session.user.organizationId
+  const { id } = await params
 
   // admin 限定のデータを返すページのため、セッション（JWT）の role ではなく
   // API（withAuth）と同じく DB の最新の role で判定する（降格の即時反映）
-  const dbUser = await db.query.users.findFirst({
-    where: eq(users.id, session.user.id),
-    columns: { role: true },
-  })
-  const role = dbUser?.role ?? 'member'
+  const [integration, role] = await Promise.all([
+    loadIntegration(organizationId, id),
+    loadCurrentRole(session.user.id),
+  ])
+  if (!integration) notFound()
 
   // スキャン履歴の閲覧は admin のみ（docs/spec-scan-logs.md）
-  if (!hasPermission(role, 'integration', 'view_scan_logs')) redirect('/integrations')
-
-  const { id } = await params
-
-  const integration = await db.query.integrations.findFirst({
-    where: and(
-      eq(integrations.id, id),
-      eq(integrations.organizationId, organizationId),
-    ),
-  })
-
-  if (!integration) notFound()
+  if (!hasPermission(role, 'integration', 'view_scan_logs')) redirect(`/integrations/${id}`)
 
   const { items, nextCursor } = await listScanLogs({
     organizationId,
@@ -59,16 +46,11 @@ export default async function ScanLogsPage({
   }))
 
   return (
-    <div className="p-4 sm:p-8 max-w-5xl">
-      <div className="mb-8">
-        <NextLink href="/integrations" className="text-xs text-blue-600 hover:underline">
-          ← Integrations に戻る
-        </NextLink>
-        <h2 className="mt-2 text-2xl font-bold">スキャン履歴</h2>
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-lg font-semibold">スキャン履歴</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {/* 文全体を通常のインラインテキストのままにする（inline-flex で括ると長い名前が折り返せない） */}
-          <IntegrationIcon type={integration.type} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
-          {integration.displayName}（{INTEGRATION_TYPE_LABELS[integration.type] ?? integration.type}）のスキャン実行履歴。履歴は 90 日間保持されます。
+          スキャン実行履歴。履歴は 90 日間保持されます。
         </p>
         <div className="mt-2">
           <DocsLink slug="integrations/scan-logs" label="スキャン履歴の見方" />

@@ -28,10 +28,12 @@ test.describe('インテグレーション', () => {
     await page.goto('/integrations')
     await connectGitHubIntegration(page, displayName)
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await expect(card).toBeVisible()
+    // 一覧の行から詳細ページを開くと、接続設定と認証情報の状態が確認できる
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, '認証情報')).toContainText('認証情報設定済み')
+    await expect(settingRow(page, 'App ID')).toContainText('12345')
 
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('パースできない GitHub App 秘密鍵はエラーになり作成されない', async ({ page }) => {
@@ -63,9 +65,7 @@ test.describe('インテグレーション', () => {
     // サーバーから取得し直した一覧に対して検証する
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(
-      page.getByTestId('integration-card').filter({ hasText: displayName }),
-    ).toHaveCount(0)
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
   test('改行が壊れた GitHub App 秘密鍵は修復されて保存される', async ({ page }) => {
@@ -77,11 +77,11 @@ test.describe('インテグレーション', () => {
     await connectGitHubIntegration(page, displayName, { privateKey: mangledKey })
 
     // 修復されて保存され、認証情報設定済みとして表示される
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await expect(card.getByText('認証情報設定済み')).toBeVisible()
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, '認証情報')).toContainText('認証情報設定済み')
 
     // 後始末: 作成したインテグレーションを切断
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('パースできない private_key を含むサービスアカウントキーはエラーになり作成されない', async ({ page }) => {
@@ -104,9 +104,7 @@ test.describe('インテグレーション', () => {
     // 壊れた鍵で作成されていないことをサーバーから取得し直した一覧で確認する
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(
-      page.getByTestId('integration-card').filter({ hasText: displayName }),
-    ).toHaveCount(0)
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
   test('改行が壊れたサービスアカウントキーは修復されて保存される', async ({ page }) => {
@@ -126,10 +124,10 @@ test.describe('インテグレーション', () => {
     await selectGCPOrganizationScope(dialog, '761723565559')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await expect(card.getByText('認証情報設定済み')).toBeVisible()
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, '認証情報')).toContainText('認証情報設定済み')
 
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('キーレスを選ぶとテナント SA が発行され、付与するロールが案内される', async ({ page }) => {
@@ -196,15 +194,17 @@ test.describe('インテグレーション', () => {
     // 付与先はスキャン範囲で入力した Project ID を示す
     await expect(guide.getByText('プロジェクト「e2e-keyless-project」の IAM', { exact: false })).toBeVisible()
     await expect(guide.getByText('roles/iam.serviceAccountViewer')).toBeVisible()
-    await expect(guide.getByText('「スキャン」を実行する', { exact: false })).toBeVisible()
+    await expect(guide.getByText('「スキャン実行」をクリックする', { exact: false })).toBeVisible()
 
     // ヘッダーの × ボタン（aria-label: 閉じる）と重複するため、ガイド内のボタンに絞る
     await guide.getByRole('button', { name: '閉じる' }).click()
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await expect(card.getByText('認証情報設定済み')).toBeVisible()
+    await expect(integrationRow(page, displayName)).toBeVisible()
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, '認証情報')).toContainText('認証情報設定済み')
+    await expect(settingRow(page, '認証方式')).toContainText('キーレス')
 
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('スキャン範囲を選ぶまでは作成できない', async ({ page }) => {
@@ -230,12 +230,12 @@ test.describe('インテグレーション', () => {
     await page.goto('/integrations')
     await connectCloudflareIntegration(page, displayName)
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await expect(card).toBeVisible()
-    // Account ID が表示情報としてカードに出る
-    await expect(card.getByText('Account ID:')).toBeVisible()
+    // Account ID が一覧の要約と詳細の接続設定に出る
+    await expect(integrationRow(page, displayName)).toContainText('Account ID 0123456789abcdef0123456789abcdef')
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, 'Account ID')).toContainText('0123456789abcdef0123456789abcdef')
 
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('形式が不正な Cloudflare API トークンはエラーになり作成されない', async ({ page }) => {
@@ -260,9 +260,7 @@ test.describe('インテグレーション', () => {
     // 壊れたトークンで作成されていないことをサーバーから取得し直した一覧で確認する
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(
-      page.getByTestId('integration-card').filter({ hasText: displayName }),
-    ).toHaveCount(0)
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
   test('Claude インテグレーションを接続・切断できる', async ({ page }) => {
@@ -271,10 +269,10 @@ test.describe('インテグレーション', () => {
     await page.goto('/integrations')
     await connectAnthropicIntegration(page, displayName)
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await expect(card).toBeVisible()
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, '認証情報')).toContainText('認証情報設定済み')
 
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('通常の API キーを Claude の Admin API Key として貼り付けるとエラーになり作成されない', async ({ page }) => {
@@ -293,9 +291,7 @@ test.describe('インテグレーション', () => {
 
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(
-      page.getByTestId('integration-card').filter({ hasText: displayName }),
-    ).toHaveCount(0)
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
   test('1Password インテグレーションを接続・切断できる', async ({ page }) => {
@@ -304,21 +300,15 @@ test.describe('インテグレーション', () => {
     await page.goto('/integrations')
     await connectOnePasswordIntegration(page, displayName)
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await expect(card).toBeVisible()
-    // 同期タグ（未入力なら既定値 seiton）が表示情報としてカードに出る
-    await expect(card.getByText('同期タグ:')).toBeVisible()
-    await expect(card.getByText('seiton', { exact: true })).toBeVisible()
+    // 同期タグ（未入力なら既定値 seiton）が一覧の要約と詳細の接続設定に出る
+    await expect(integrationRow(page, displayName)).toContainText('同期タグ seiton')
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, '同期タグ')).toContainText('seiton')
+    // 日常操作（同期対象の管理・スキャン実行）は詳細ページのヘッダーに置かれる
+    await expect(page.getByRole('button', { name: '同期対象を管理' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'スキャン実行' })).toBeVisible()
 
-    // 1Password はボタンが最も多く、ボタン群を横並びに固定すると名前が押し潰されて
-    // 1 文字ずつ改行されるレイアウト崩れがあった。名前が 1 行（text-sm の行高 20px）に
-    // 収まり、ボタン群が名前の下に折り返されて全て操作できる状態であることを確認する
-    const nameBox = await card.getByText(displayName, { exact: true }).boundingBox()
-    expect(nameBox?.height).toBeLessThan(30)
-    await expect(card.getByRole('button', { name: '同期対象を管理' })).toBeVisible()
-    await expect(card.getByRole('button', { name: '切断' })).toBeVisible()
-
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('形式が不正な 1Password Service Account トークンはエラーになり作成されない', async ({ page }) => {
@@ -341,9 +331,7 @@ test.describe('インテグレーション', () => {
     // 壊れたトークンで作成されていないことをサーバーから取得し直した一覧で確認する
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(
-      page.getByTestId('integration-card').filter({ hasText: displayName }),
-    ).toHaveCount(0)
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
   test('1Password の同期対象管理ダイアログで接続設定を変更できる', async ({ page }) => {
@@ -352,8 +340,8 @@ test.describe('インテグレーション', () => {
     await page.goto('/integrations')
     await connectOnePasswordIntegration(page, displayName)
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await card.getByRole('button', { name: '同期対象を管理' }).click()
+    await openIntegrationDetail(page, displayName)
+    await page.getByRole('button', { name: '同期対象を管理' }).click()
 
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByText('同期対象を管理')).toBeVisible()
@@ -367,10 +355,10 @@ test.describe('インテグレーション', () => {
     await expect(dialog.getByText('接続設定を保存しました')).toBeVisible()
     await dialog.getByRole('button', { name: '閉じる' }).click()
 
-    // カードの表示情報が新しいタグに追随する
-    await expect(card.getByText('nhi-audit', { exact: true })).toBeVisible()
+    // 接続設定の表示が新しいタグに追随する
+    await expect(settingRow(page, '同期タグ')).toContainText('nhi-audit')
 
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('接続済みインテグレーションの名称を変更できる', async ({ page }) => {
@@ -379,15 +367,12 @@ test.describe('インテグレーション', () => {
     const renamedDisplayName = uniqueName('GitHub-Renamed')
 
     await page.goto('/integrations')
-    // カードごとに名称変更ダイアログが存在するため、複数枚ある状態で操作する。
-    // 一覧は作成日時の降順なので、後から作った otherDisplayName が 1 枚目に来る。
-    // ダイアログ内の input の id が固有でないと、2 枚目以降の label は 1 枚目の
-    // input に結び付いてしまうため、あえて 2 枚目を操作対象にする
+    // 他の接続に影響しないことを確認するため、複数ある状態で操作する
     await connectGitHubIntegration(page, displayName)
     await connectGitHubIntegration(page, otherDisplayName)
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await card.getByRole('button', { name: '名称を変更' }).click()
+    await openIntegrationDetail(page, displayName)
+    await settingRow(page, '表示名').getByRole('button', { name: '変更' }).click()
 
     const renameDialog = page.getByRole('dialog')
     await expect(renameDialog.getByText('インテグレーションの名称変更')).toBeVisible()
@@ -397,21 +382,19 @@ test.describe('インテグレーション', () => {
     await renameDialog.getByLabel('表示名').fill(renamedDisplayName)
     await renameDialog.getByRole('button', { name: '保存する' }).click()
 
-    // 新しい名前のカードに置き換わり、認証情報はそのまま残る
-    const renamedCard = page.getByTestId('integration-card').filter({ hasText: renamedDisplayName })
-    await expect(renamedCard).toBeVisible()
-    await expect(renamedCard.getByText('認証情報設定済み')).toBeVisible()
-    await expect(page.getByTestId('integration-card').filter({ hasText: displayName })).toBeHidden()
-    // 他のカードは変更されない
-    await expect(
-      page.getByTestId('integration-card').filter({ hasText: otherDisplayName }),
-    ).toBeVisible()
+    // 詳細のヘッダーと表示名が新しい名前に置き換わり、認証情報はそのまま残る
+    await expect(page.getByRole('heading', { name: renamedDisplayName })).toBeVisible()
+    await expect(settingRow(page, '表示名')).toContainText(renamedDisplayName)
+    await expect(settingRow(page, '認証情報')).toContainText('認証情報設定済み')
 
-    await disconnectIntegration(page, renamedCard)
-    await disconnectIntegration(
-      page,
-      page.getByTestId('integration-card').filter({ hasText: otherDisplayName }),
-    )
+    // 一覧も新しい名前の行に置き換わり、他の行は変更されない
+    await page.goto('/integrations')
+    await expect(integrationRow(page, renamedDisplayName)).toBeVisible()
+    await expect(integrationRow(page, displayName)).toBeHidden()
+    await expect(integrationRow(page, otherDisplayName)).toBeVisible()
+
+    await disconnectIntegration(page, renamedDisplayName)
+    await disconnectIntegration(page, otherDisplayName)
   })
 
   test('接続すると預けた認証情報がインベントリに自動登録され、接続中はロックされる', async ({ page }) => {
@@ -420,9 +403,9 @@ test.describe('インテグレーション', () => {
     await page.goto('/integrations')
     await connectGitHubIntegration(page, displayName)
 
-    // 管理 Credential が自動生成され、カードから辿れる
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    const inventoryLink = card.getByRole('link', { name: 'インベントリで見る' })
+    // 管理 Credential が自動生成され、詳細ページの認証情報の項目から辿れる
+    await openIntegrationDetail(page, displayName)
+    const inventoryLink = settingRow(page, '認証情報').getByRole('link', { name: 'インベントリで見る' })
     await expect(inventoryLink).toBeVisible()
     await inventoryLink.click()
 
@@ -441,8 +424,8 @@ test.describe('インテグレーション', () => {
     // システムノートが自動生成され、管理メンバーがいる間はアーカイブ・削除できない
     await page.goto('/notes')
     await page.getByRole('link', { name: /seiton インテグレーション認証情報/ }).first().click()
-    await expect(page).toHaveURL(/\/notes\/[\w-]+$/)
     // ノート詳細は dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ
+    await expect(page).toHaveURL(/\/notes\/[\w-]+$/, { timeout: 30_000 })
     await expect(page.getByRole('heading', { name: /seiton インテグレーション認証情報/ })).toBeVisible({
       timeout: 30_000,
     })
@@ -463,11 +446,7 @@ test.describe('インテグレーション', () => {
     await expect(managedRow.getByTitle('手動で連携を解除できません')).toBeVisible()
 
     // 切断すると Location は解消され、Credential は通常化して棚卸し対象に残る
-    await page.goto('/integrations')
-    await disconnectIntegration(
-      page,
-      page.getByTestId('integration-card').filter({ hasText: displayName }),
-    )
+    await disconnectIntegration(page, displayName)
     await page.goto(credentialUrl)
     await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeEnabled({
       timeout: 30_000,
@@ -496,17 +475,22 @@ test.describe('インテグレーション', () => {
     await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill('ap-northeast-1')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
-    // キーを預からないため、認証情報の状態ではなくロール連携である旨と接続設定が表示される
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await expect(card.getByText('IAM ロール連携（認証キーの預かりなし）')).toBeVisible()
-    await expect(card.getByText('Role ARN:')).toContainText(
+    // キーを預からないため、一覧の要約にはロール連携である旨とリージョンが出る
+    const row = integrationRow(page, displayName)
+    await expect(row).toContainText('IAM ロール連携')
+    await expect(row).toContainText('ap-northeast-1')
+
+    // 詳細でも認証情報の状態ではなくロール連携である旨と接続設定が表示される
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, '認証情報')).toContainText('IAM ロール連携（認証キーの預かりなし）')
+    await expect(settingRow(page, 'IAM ロール ARN')).toContainText(
       'arn:aws:iam::123456789012:role/seiton-e2e-scanner',
     )
-    await expect(card.getByText('Region:')).toContainText('ap-northeast-1')
+    await expect(settingRow(page, 'リージョン')).toContainText('ap-northeast-1')
     // 認証情報の設定ボタンは表示されない
-    await expect(card.getByRole('button', { name: '認証情報を設定' })).toBeHidden()
+    await expect(settingRow(page, '認証情報').getByRole('button')).toHaveCount(0)
 
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('AWS の接続設定を後から編集できる', async ({ page }) => {
@@ -518,8 +502,8 @@ test.describe('インテグレーション', () => {
       region: 'ap-northeast-1',
     })
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await card.getByRole('button', { name: '接続設定を編集' }).click()
+    await openIntegrationDetail(page, displayName)
+    await page.getByRole('button', { name: '接続設定を編集' }).click()
 
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByText('接続設定を編集')).toBeVisible()
@@ -531,10 +515,10 @@ test.describe('インテグレーション', () => {
     await dialog.getByLabel('リージョン').fill('us-east-1')
     await dialog.getByRole('button', { name: '保存する' }).click()
 
-    await expect(card.getByText('Role ARN:')).toContainText('arn:aws:iam::123456789012:role/seiton-after')
-    await expect(card.getByText('Region:')).toContainText('us-east-1')
+    await expect(settingRow(page, 'IAM ロール ARN')).toContainText('arn:aws:iam::123456789012:role/seiton-after')
+    await expect(settingRow(page, 'リージョン')).toContainText('us-east-1')
 
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('接続設定の編集で不正なロール ARN は保存できない', async ({ page }) => {
@@ -546,8 +530,8 @@ test.describe('インテグレーション', () => {
       region: 'ap-northeast-1',
     })
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await card.getByRole('button', { name: '接続設定を編集' }).click()
+    await openIntegrationDetail(page, displayName)
+    await page.getByRole('button', { name: '接続設定を編集' }).click()
 
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('IAM ロール ARN').fill('not-an-arn')
@@ -557,9 +541,9 @@ test.describe('インテグレーション', () => {
 
     // 元の値が保持されている
     await page.reload()
-    await expect(card.getByText('Role ARN:')).toContainText('arn:aws:iam::123456789012:role/seiton-keep')
+    await expect(settingRow(page, 'IAM ロール ARN')).toContainText('arn:aws:iam::123456789012:role/seiton-keep')
 
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 
   test('不正なロール ARN では AWS インテグレーションを作成できない', async ({ page }) => {
@@ -587,9 +571,7 @@ test.describe('インテグレーション', () => {
     // 再読み込みしてもインテグレーションが作られていないことを確認する
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(
-      page.getByTestId('integration-card').filter({ hasText: displayName }),
-    ).toHaveCount(0)
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
   test('設定済みの認証情報を上書きできる（既存の値は表示されない）', async ({ page }) => {
@@ -598,10 +580,10 @@ test.describe('インテグレーション', () => {
     await page.goto('/integrations')
     await connectGitHubIntegration(page, displayName, { appId: '11111', installationId: '222' })
 
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await expect(card.getByText('App ID:')).toContainText('11111')
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, 'App ID')).toContainText('11111')
 
-    await card.getByRole('button', { name: '認証情報を更新' }).click()
+    await settingRow(page, '認証情報').getByRole('button', { name: '更新' }).click()
 
     const credentialDialog = page.getByRole('dialog')
     await expect(credentialDialog.getByText('認証情報を更新')).toBeVisible()
@@ -618,11 +600,11 @@ test.describe('インテグレーション', () => {
     await credentialDialog.getByRole('button', { name: '保存する' }).click()
 
     // 上書き後は表示情報も新しい認証情報の内容に更新される
-    await expect(card.getByText('App ID:')).toContainText('99999')
-    await expect(card.getByText('Installation ID:')).toContainText('888')
-    await expect(card.getByText('認証情報設定済み')).toBeVisible()
+    await expect(settingRow(page, 'App ID')).toContainText('99999')
+    await expect(settingRow(page, 'Installation ID')).toContainText('888')
+    await expect(settingRow(page, '認証情報')).toContainText('認証情報設定済み')
 
-    await disconnectIntegration(page, card)
+    await disconnectFromDetail(page, displayName)
   })
 })
 
@@ -644,9 +626,7 @@ async function connectAWSIntegration(
   await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill(config.region)
   await dialog.getByRole('button', { name: '作成する' }).click()
 
-  await expect(
-    page.getByTestId('integration-card').filter({ hasText: displayName }).getByText('Role ARN:'),
-  ).toBeVisible()
+  await expect(integrationRow(page, displayName)).toBeVisible()
 }
 
 async function connectGitHubIntegration(
@@ -672,16 +652,52 @@ async function connectGitHubIntegration(
     .fill(credential.installationId ?? '678')
   await dialog.getByRole('button', { name: '作成する' }).click()
 
-  const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-  await expect(card.getByText('認証情報設定済み')).toBeVisible()
+  await expect(integrationRow(page, displayName)).toBeVisible()
 }
 
-async function disconnectIntegration(page: Page, card: Locator) {
-  await card.getByRole('button', { name: '切断', exact: true }).click()
+/** 一覧の行。行全体が詳細ページへのリンクになっている */
+function integrationRow(page: Page, displayName: string): Locator {
+  return page.getByTestId('integration-row').filter({ hasText: displayName })
+}
+
+/**
+ * 詳細ページの「接続設定」の項目（項目名で特定し、値や操作ボタンをその中から探す）。
+ * 項目名は <dt>（role=term）だが、term は内容からアクセシブルネームを取らないため
+ * getByRole ではなく項目名の完全一致テキストで絞り込む
+ */
+function settingRow(page: Page, label: string): Locator {
+  return page
+    .getByTestId('integration-settings-section')
+    .getByTestId('integration-setting-row')
+    .filter({ has: page.getByText(label, { exact: true }) })
+}
+
+/** 一覧の行から詳細ページを開く */
+async function openIntegrationDetail(page: Page, displayName: string) {
+  await integrationRow(page, displayName).getByRole('link', { name: displayName }).click()
+  // 詳細ページは dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ
+  await expect(page.getByRole('heading', { name: displayName })).toBeVisible({ timeout: 30_000 })
+}
+
+/** 開いている詳細ページから切断し、一覧に戻って行が消えたことを確認する */
+async function disconnectFromDetail(page: Page, displayName: string) {
+  await page
+    .getByTestId('integration-disconnect-section')
+    .getByRole('button', { name: '切断', exact: true })
+    .click()
   const deleteDialog = page.getByRole('dialog')
   await expect(deleteDialog.getByText('インテグレーションの切断')).toBeVisible()
   await deleteDialog.getByRole('button', { name: '切断する' }).click()
-  await expect(card).toBeHidden()
+  await expect(page).toHaveURL(/\/integrations$/)
+  await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+  await expect(integrationRow(page, displayName)).toBeHidden()
+}
+
+/** 一覧から詳細ページを開いて切断する */
+async function disconnectIntegration(page: Page, displayName: string) {
+  await page.goto('/integrations')
+  await openIntegrationDetail(page, displayName)
+  await disconnectFromDetail(page, displayName)
 }
 
 async function connectCloudflareIntegration(page: Page, displayName: string) {
@@ -698,8 +714,7 @@ async function connectCloudflareIntegration(page: Page, displayName: string) {
     .fill('0123456789abcdef0123456789abcdef')
   await dialog.getByRole('button', { name: '作成する' }).click()
 
-  const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-  await expect(card.getByText('認証情報設定済み')).toBeVisible()
+  await expect(integrationRow(page, displayName)).toBeVisible()
 }
 
 async function openCloudflareConnectDialog(page: Page) {
@@ -724,8 +739,7 @@ async function connectAnthropicIntegration(page: Page, displayName: string) {
   await dialog.getByPlaceholder('sk-ant-admin01-...').fill(`sk-ant-admin01-${'A'.repeat(60)}`)
   await dialog.getByRole('button', { name: '作成する' }).click()
 
-  const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-  await expect(card.getByText('認証情報設定済み')).toBeVisible()
+  await expect(integrationRow(page, displayName)).toBeVisible()
 }
 
 async function openAnthropicConnectDialog(page: Page) {
@@ -748,8 +762,7 @@ async function connectOnePasswordIntegration(page: Page, displayName: string) {
   await dialog.getByPlaceholder('ops_...').fill(`ops_${'A'.repeat(40)}`)
   await dialog.getByRole('button', { name: '作成する' }).click()
 
-  const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-  await expect(card.getByText('認証情報設定済み')).toBeVisible()
+  await expect(integrationRow(page, displayName)).toBeVisible()
 }
 
 async function openOnePasswordConnectDialog(page: Page) {

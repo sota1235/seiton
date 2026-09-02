@@ -19,7 +19,7 @@ export function RenameIntegrationDialog({
   currentDisplayName,
   onRenamed,
 }: RenameIntegrationDialogProps) {
-  // カードごとに 1 つずつレンダリングされるため、id は必ずインスタンス固有にする
+  // 複数インスタンスが同時に存在しうるため、id は必ずインスタンス固有にする
   // （固定値だと 2 件目以降の input が label と結び付かない）
   const displayNameId = useId()
   const [displayName, setDisplayName] = useState(currentDisplayName)

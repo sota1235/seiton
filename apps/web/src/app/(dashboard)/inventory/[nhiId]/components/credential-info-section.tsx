@@ -1,5 +1,6 @@
 'use client'
 
+import NextLink from 'next/link'
 import { formatDate, isValidConfigUrl } from '@/lib/utils'
 import { ServiceIcon } from '@/components/icons'
 import { InlineCodeText } from '@/components/inline-code-text'
@@ -81,9 +82,12 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
         <p className="mb-4 text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-md px-3 py-2">
           このキーはインテグレーション「{credential.managedIntegration.displayName}」で使用中です。
           ローテーション・切断は{' '}
-          <a href="/integrations" className="underline hover:text-indigo-900">
-            インテグレーション管理
-          </a>{' '}
+          <NextLink
+            href={`/integrations/${credential.managedIntegration.id}`}
+            className="underline hover:text-indigo-900"
+          >
+            インテグレーションの詳細
+          </NextLink>{' '}
           から行えます。
         </p>
       )}

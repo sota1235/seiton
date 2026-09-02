@@ -395,7 +395,7 @@ export function GCPKeylessSetupGuide({ tenantEmail, scope, scopeId, onClose }: G
         </div>
         <div>
           <p className="text-xs font-medium text-gray-600">
-            2. インテグレーションカードの「スキャン」を実行する
+            2. インテグレーションの詳細ページで「スキャン実行」をクリックする
           </p>
           <p className="text-xs text-gray-400 mt-0.5">
             IAM の変更は反映に数十秒かかることがあります。権限エラーになった場合は少し待ってから再実行してください
