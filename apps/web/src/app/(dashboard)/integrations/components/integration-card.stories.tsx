@@ -175,6 +175,18 @@ export const CloudflareActive: Story = {
   },
 }
 
+export const AnthropicActive: Story = {
+  args: {
+    integration: {
+      ...baseIntegration,
+      id: 'int_test006',
+      type: 'anthropic',
+      displayName: 'Claude (production)',
+    },
+    hasCredential: true,
+  },
+}
+
 export const Disconnected: Story = {
   args: {
     integration: {

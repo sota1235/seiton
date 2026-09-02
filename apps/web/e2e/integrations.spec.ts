@@ -265,6 +265,39 @@ test.describe('インテグレーション', () => {
     ).toHaveCount(0)
   })
 
+  test('Claude インテグレーションを接続・切断できる', async ({ page }) => {
+    const displayName = uniqueName('Claude-E2E')
+
+    await page.goto('/integrations')
+    await connectAnthropicIntegration(page, displayName)
+
+    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+    await expect(card).toBeVisible()
+
+    await disconnectIntegration(page, card)
+  })
+
+  test('通常の API キーを Claude の Admin API Key として貼り付けるとエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('Claude-E2E-Invalid')
+
+    await page.goto('/integrations')
+    await openAnthropicConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Claude', { exact: true }).fill(displayName)
+    await dialog.getByPlaceholder('sk-ant-admin01-...').fill(`sk-ant-api03-${'A'.repeat(60)}`)
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    // ダイアログ内に原因別のエラーが表示される（= API が 400 を返した）
+    await expect(dialog.getByText('通常の API キー', { exact: false })).toBeVisible()
+
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(
+      page.getByTestId('integration-card').filter({ hasText: displayName }),
+    ).toHaveCount(0)
+  })
+
   test('1Password インテグレーションを接続・切断できる', async ({ page }) => {
     const displayName = uniqueName('1Password-E2E')
 
@@ -670,6 +703,32 @@ async function openCloudflareConnectDialog(page: Page) {
 
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Cloudflare を接続')).toBeVisible()
+}
+
+async function connectAnthropicIntegration(page: Page, displayName: string) {
+  await openAnthropicConnectDialog(page)
+
+  const dialog = page.getByRole('dialog')
+  await dialog.getByPlaceholder('Claude', { exact: true }).fill(displayName)
+  // Admin API Key の最高権限であることの警告が出る
+  await expect(dialog.getByText('最高権限級のキー', { exact: false })).toBeVisible()
+  // インテグレーション作成時は外部 API を呼ばないため、形式が正しいキーであればよい
+  await dialog.getByPlaceholder('sk-ant-admin01-...').fill(`sk-ant-admin01-${'A'.repeat(60)}`)
+  await dialog.getByRole('button', { name: '作成する' }).click()
+
+  const card = page.getByTestId('integration-card').filter({ hasText: displayName })
+  await expect(card.getByText('認証情報設定済み')).toBeVisible()
+}
+
+async function openAnthropicConnectDialog(page: Page) {
+  await page
+    .getByTestId('available-integration')
+    .filter({ hasText: 'Claude Console の API キーをスキャン' })
+    .getByRole('button', { name: '接続する' })
+    .click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Claude を接続')).toBeVisible()
 }
 
 async function connectOnePasswordIntegration(page: Page, displayName: string) {

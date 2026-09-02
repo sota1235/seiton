@@ -16,6 +16,7 @@ import { scanGCPIntegration } from './gcp'
 import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 import { scanOnePasswordIntegration } from './onepassword'
+import { scanAnthropicIntegration } from './anthropic'
 
 export type RunScanOptions = {
   /** どう起動されたか。web からの手動実行は 'manual'、定期スキャンは 'scheduled' */
@@ -111,6 +112,8 @@ export async function runScan(
       result = await scanAWSIntegration(integrationId, organizationId, collector)
     } else if (integration.type === 'onepassword') {
       result = await scanOnePasswordIntegration(integrationId, organizationId, collector)
+    } else if (integration.type === 'anthropic') {
+      result = await scanAnthropicIntegration(integrationId, organizationId, collector)
     } else {
       throw new Error(`Unsupported integration type: ${integration.type}`)
     }

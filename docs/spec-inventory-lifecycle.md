@@ -1,6 +1,6 @@
 # 仕様書: Credential / Location のライフサイクル・ステータス管理
 
-> ステータス: Phase A〜C・C-2（存在の同期）実装済み（マイグレーション: 0026 / 0027 / 0028）・Phase D（Anthropic インテグレーション）未着手
+> ステータス: Phase A〜C・C-2（存在の同期）・D（Anthropic インテグレーション）実装済み（マイグレーション: 0026 / 0027 / 0028 / 0029）。D-2（Usage API による最終使用日時）は未着手
 > 最終更新: 2026-08-27
 
 ## 1. 背景と目的
@@ -207,7 +207,7 @@ stateDiagram
 - サービスプリセット `Claude` に `integrationType: 'anthropic'` を追加（key type `API Key` / `Admin API Key` は定義済み）
 - credentials-db に Admin API Key の payload 型・store/reader。接続時は既存のセルフインベントリ（`spec-integration-credential-self-management.md`）で Admin API Key 自体を管理 Credential として登録
 - `jobs/scanner/src/anthropic-fetch.ts`: `GET /v1/organizations/api_keys` のページング取得（`after_id` カーソル）
-- `jobs/scanner/src/anthropic.ts`: `issuer_credential_id`（= Anthropic の `id`）で突合し、作成 + `issuer_*` 同期（存在の同期は C-2 の `syncCredentialPresence` を使い、`issuer_status` / `issuer_credential_id` の同期を同ヘルパーの拡張として実装する。書き込み経路を 2 本にしない）。マッピング: `partial_key_hint`→`identifier_hint`、`name`→`purpose`、`status`→`issuer_status`、Console URL→`config_url`。Location は作成しない（設置先は不明のため）
+- `jobs/scanner/src/anthropic.ts`: `issuer_credential_id`（= Anthropic の `id`）で突合し、作成 + `issuer_*` 同期（存在の同期は C-2 の `syncCredentialPresence` を使い、`issuer_status` / `issuer_credential_id` の同期は同ヘルパーの `issuerStateById` 拡張で行う。書き込み経路を 2 本にしない）。マッピング: `partial_key_hint`→`identifier_hint`、`name`→`purpose`（`Claude API Key: <name>`。作成時のみ）、`status`→`issuer_status`、Console URL→`config_url`、ワークスペース名→`permissions.details`。同じ部分ヒントで手動登録済みの行（発行元 ID 未設定）は引き取る。Location は作成しない（設置先は不明のため）
 - web UI: `IntegrationType` union・接続/認証情報ダイアログへの分岐追加。ユーザードキュメント新設
 - **D-2（任意・後続）**: Usage API（`group_by[]=api_key_id`・`bucket_width=1d`）で `last_used_at` を充填（`shouldUpdateLastUsedAt` 経由）
 - 制約の明記: Admin API は個人アカウント・Claude Enterprise・Claude Platform on AWS では利用不可。キー新規発行は不可（管理のみ）。Admin API Key は組織の最高権限級 NHI であることを接続 UI で警告する

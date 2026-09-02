@@ -125,6 +125,22 @@ describe('extractManagedCredentialInfo', () => {
     expect(result.identifierHint).toBeNull()
     expect(result.configUrl).toBeNull()
   })
+
+  it('anthropic: Claude Console と同じ部分ヒントと Admin keys ページの URL を導出する', () => {
+    const result = extractManagedCredentialInfo({
+      type: 'anthropic',
+      adminApiKey: 'sk-ant-admin01-R2Dabcdefghijklmnopqrstuvwxyz0123456789igAA',
+    })
+
+    expect(result.identifierHint).toBe('sk-ant-admin01-R2D...igAA')
+    expect(result.configUrl).toBe('https://console.anthropic.com/settings/admin-keys')
+  })
+
+  it('anthropic: 形式が不正なキーの identifierHint は null', () => {
+    const result = extractManagedCredentialInfo({ type: 'anthropic', adminApiKey: 'not-a-key' })
+
+    expect(result.identifierHint).toBeNull()
+  })
 })
 
 describe('syncManagedInventoryForIntegration', () => {

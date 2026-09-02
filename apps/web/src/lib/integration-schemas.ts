@@ -3,6 +3,7 @@ import { PUBLIC_INTEGRATION_CONFIG_KEYS } from '@seiton/credentials-db/public-co
 import { GITHUB_PRIVATE_KEY_MAX_LENGTH } from '@seiton/shared/github-private-key'
 import { CLOUDFLARE_API_TOKEN_MAX_LENGTH } from '@seiton/shared/cloudflare-api-token'
 import { ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH } from '@seiton/shared/onepassword-service-account-token'
+import { ANTHROPIC_ADMIN_API_KEY_MAX_LENGTH } from '@seiton/shared'
 import {
   ONEPASSWORD_ACCOUNT_URL_ERROR_MESSAGE,
   ONEPASSWORD_ACCOUNT_URL_MAX_LENGTH,
@@ -109,6 +110,12 @@ const onepasswordCredentialSchema = z.object({
   serviceAccountToken: z.string().min(1).max(ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH),
 })
 
+const anthropicCredentialSchema = z.object({
+  type: z.literal('anthropic'),
+  // NOTE: 形式の検証は normalizeAnthropicAdminApiKeyDetailed で行い、原因別メッセージを返す
+  adminApiKey: z.string().min(1).max(ANTHROPIC_ADMIN_API_KEY_MAX_LENGTH),
+})
+
 /**
  * NOTE: GCP が認証方式 × スキャン範囲の 4 通りに展開されており、`type` の値が
  * 重複するため discriminatedUnion('type') は使えない（同じ discriminator 値を
@@ -120,6 +127,7 @@ export const credentialSchema = z.union([
   githubCredentialSchema,
   cloudflareCredentialSchema,
   onepasswordCredentialSchema,
+  anthropicCredentialSchema,
 ])
 
 /**

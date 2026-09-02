@@ -82,6 +82,14 @@ type PresenceSyncTx = {
   }
 }
 
+/** 「状態が取れる」クラスの連携が発行元から取得した、Credential ごとの状態 */
+export type IssuerState = {
+  /** 発行元が返した状態そのまま（例: Anthropic の active / inactive / archived） */
+  issuerStatus: string | null
+  /** 発行元側の ID（突合キー） */
+  issuerCredentialId: string | null
+}
+
 export type SyncCredentialPresenceParams = {
   organizationId: string
   integrationId: string
@@ -89,6 +97,12 @@ export type SyncCredentialPresenceParams = {
   keyTypeId: string
   /** 今回のスキャンで発行元の一覧に居た Credential の id */
   seenCredentialIds: string[]
+  /**
+   * 発行元が状態を返す連携（§6.1「状態が取れる」クラス）のみ指定する。
+   * 指定した行は存在の同期に加えて issuer_status / issuer_credential_id も更新する。
+   * 未指定の行（「存在が取れる」クラス）の issuer_status には触れない
+   */
+  issuerStateById?: Map<string, IssuerState>
   /**
    * この種別の取得が完全だったか。false（部分失敗あり）の場合は「居なかった」判定を
    * 行わない — 見えなかっただけの可能性があり、消失を誤記録すると §7 のガードが
@@ -108,8 +122,11 @@ export type SyncCredentialPresenceParams = {
  * - 居なかった行（このインテグレーションが同期している同種別の行のうち今回見えなかったもの）:
  *   issuer_missing_since を初回のみセット
  *
- * status / issuer_status / ユーザー編集項目には一切触れない。archived の行も同期する
- * （アーカイブ後に発行元へ残っている検知に使う）。
+ * - issuerStateById を渡された行: 上記に加えて issuer_status / issuer_credential_id を発行元の
+ *   値で上書き（「状態が取れる」クラス。issuer_* の書き込み経路をこのヘルパーに一本化する）
+ *
+ * status（台帳）/ ユーザー編集項目には一切触れない。issuer_status も issuerStateById が
+ * 無い行には触れない。archived の行も同期する（アーカイブ後に発行元へ残っている検知に使う）。
  */
 export async function syncCredentialPresence(
   tx: PresenceSyncTx,
@@ -126,20 +143,39 @@ export async function syncCredentialPresence(
     // - 切断済みインテグレーションが同期元のままなら引き取る（切断→再接続で新しい行になるため）
     // - それ以外（接続中の別インテグレーションが同期中）は奪わない
     const disconnectedIntegrationIds = sql`(SELECT ${integrations.id} FROM ${integrations} WHERE ${integrations.status} = 'disconnected')`
-    await tx
-      .update(identityCredentials)
-      .set({
-        sourceIntegrationId: sql`CASE
-          WHEN ${identityCredentials.managedIntegrationId} IS NOT NULL THEN ${identityCredentials.sourceIntegrationId}
-          WHEN ${identityCredentials.sourceIntegrationId} IS NULL THEN ${params.integrationId}
-          WHEN ${identityCredentials.sourceIntegrationId} IN ${disconnectedIntegrationIds} THEN ${params.integrationId}
-          ELSE ${identityCredentials.sourceIntegrationId}
-        END`,
-        issuerMissingSince: null,
-        issuerSyncedAt: now,
-        updatedAt: now,
-      })
-      .where(inArray(identityCredentials.id, seen))
+    const presenceValues = {
+      sourceIntegrationId: sql`CASE
+        WHEN ${identityCredentials.managedIntegrationId} IS NOT NULL THEN ${identityCredentials.sourceIntegrationId}
+        WHEN ${identityCredentials.sourceIntegrationId} IS NULL THEN ${params.integrationId}
+        WHEN ${identityCredentials.sourceIntegrationId} IN ${disconnectedIntegrationIds} THEN ${params.integrationId}
+        ELSE ${identityCredentials.sourceIntegrationId}
+      END`,
+      issuerMissingSince: null,
+      issuerSyncedAt: now,
+      updatedAt: now,
+    }
+
+    // 発行元の状態は行ごとに異なるため個別に更新し、状態を持たない行はまとめて更新する
+    const withState = seen.filter((id) => params.issuerStateById?.has(id))
+    const withoutState = seen.filter((id) => !params.issuerStateById?.has(id))
+
+    for (const id of withState) {
+      const state = params.issuerStateById!.get(id)!
+      await tx
+        .update(identityCredentials)
+        .set({
+          ...presenceValues,
+          issuerStatus: state.issuerStatus,
+          issuerCredentialId: state.issuerCredentialId,
+        })
+        .where(eq(identityCredentials.id, id))
+    }
+    if (withoutState.length > 0) {
+      await tx
+        .update(identityCredentials)
+        .set(presenceValues)
+        .where(inArray(identityCredentials.id, withoutState))
+    }
   }
 
   if (!params.complete) return

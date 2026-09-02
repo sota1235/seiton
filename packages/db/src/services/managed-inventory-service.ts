@@ -96,6 +96,13 @@ const MANAGED_CREDENTIAL_DEFS: Record<
     keyTypeName: 'Service Account Token',
     purpose: 'seiton の 1Password 連携（自動スキャン）に使用',
   },
+  // NOTE: スキャナが列挙するのは通常の API キー（keyType「API Key」）で、Admin API Key 自身を
+  // 列挙する API は存在しないため、Cloudflare のような自己除外ロジックは不要
+  anthropic: {
+    serviceName: 'Claude',
+    keyTypeName: 'Admin API Key',
+    purpose: 'seiton の Claude 連携（自動スキャン）に使用',
+  },
 }
 
 /**

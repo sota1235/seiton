@@ -76,6 +76,7 @@
 | `gcp` | サービスアカウントキー JSON | ✅ | UI から接続・切断・上書き |
 | `github` | GitHub App 秘密鍵 | ✅ | 環境変数ベース。起動時同期（`sync-github-integration.ts`）で upsert |
 | `cloudflare` | API トークン | ✅ | UI から接続・切断・上書き。keyType = `API Token`、`identifier_hint` = **トークン値の SHA-256 フィンガープリント**（base64・44 文字）、`config_url` = `https://dash.cloudflare.com/{accountId}/api-tokens`。トークン ID は値からオフラインで導出できないため、スキャナが列挙する Account API Token（hint = トークン ID）とは §5.7 の dedupe では収束しない。代わりにスキャナが verify API で自身のトークン ID を特定し、列挙結果から自分自身を除外することで二重登録を防ぐ。verify で特定できなかった回はトークン Credential の作成自体を見送る（作成専用のため誤登録が恒久化する）。既知の制約: 同一アカウントに複数の Cloudflare インテグレーションを接続した場合、他の接続が預けたトークンは除外されず列挙・登録される（`jobs/scanner/src/cloudflare.ts`） |
+| `anthropic` | Admin API Key | ✅ | UI から接続・切断・上書き。keyType = `Admin API Key`、`identifier_hint` = **Claude Console と同じ部分ヒント**（`sk-ant-admin01-abc...wxyz`。プレフィックス + 先頭 3 文字 + 末尾 4 文字）、`config_url` = `https://console.anthropic.com/settings/admin-keys`。Admin API Key 自身を列挙する API は無く、スキャナが列挙するのは通常の API キー（keyType `API Key`）のみのため、Cloudflare のような自己除外は不要 |
 | `aws`（将来） | IAM ロール ARN | ❌ | ロール ARN は秘密情報ではなくキーを預からないため対象外。AssumeRole ベースの連携は「seiton に格納されたキー」が存在しない |
 
 今後インテグレーションを追加する際は、**秘密情報を預かるものはすべて管理レコード生成の対象とする**ことを原則とする。

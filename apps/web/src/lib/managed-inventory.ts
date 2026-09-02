@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db, users, syncManagedInventory, releaseManagedInventory } from '@seiton/db'
 import {
+  anthropicAdminKeysUrl,
+  anthropicPartialKeyHint,
   cloudflareApiTokensUrl,
   extractServiceAccountKeyId,
   onepasswordServiceAccountsUrl,
@@ -66,6 +68,14 @@ export function extractManagedCredentialInfo(
         configUrl: accountUrl ? onepasswordServiceAccountsUrl(accountUrl) : null,
       }
     }
+    case 'anthropic':
+      return {
+        // Admin API Key 自身を列挙する API はなく ID を得られないため、Claude Console が
+        // 表示するのと同じ部分ヒント（プレフィックス + 先頭 3 文字 + 末尾 4 文字）を格納する。
+        // Console と突き合わせられ、差し替え（ローテーション）の検知にも足りる
+        identifierHint: anthropicPartialKeyHint(credential.adminApiKey),
+        configUrl: anthropicAdminKeysUrl(),
+      }
   }
 }
 

@@ -194,6 +194,36 @@ describe('normalizeCredentialInput (cloudflare)', () => {
   })
 })
 
+describe('normalizeCredentialInput (anthropic)', () => {
+  const validKey = `sk-ant-admin01-${'A'.repeat(60)}`
+
+  it('前後の空白を落とした Admin API Key で credential を置き換える', () => {
+    const result = normalizeCredentialInput({ type: 'anthropic', adminApiKey: ` ${validKey}\n` })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    if (result.credential.type !== 'anthropic') throw new Error('unexpected type')
+    expect(result.credential.adminApiKey).toBe(validKey)
+    expect(result.gcp).toBeUndefined()
+  })
+
+  it('通常の API キーは原因別メッセージでエラーにする', () => {
+    const result = normalizeCredentialInput({ type: 'anthropic', adminApiKey: `sk-ant-api03-${'A'.repeat(60)}` })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain('通常の API キー')
+  })
+
+  it('形式が不正なキーはエラーにする', () => {
+    const result = normalizeCredentialInput({ type: 'anthropic', adminApiKey: 'broken key' })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain('Admin API Key の形式')
+  })
+})
+
 describe('normalizeCredentialInput (onepassword)', () => {
   const validToken = `ops_${'A'.repeat(40)}`
 

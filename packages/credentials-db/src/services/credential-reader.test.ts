@@ -55,6 +55,20 @@ describe('credential-reader', () => {
     })
   })
 
+  describe('readAnthropicCredential', () => {
+    it('Anthropic タイプの credential を返し、他タイプでは null を返す', async () => {
+      const payload = { type: 'anthropic', adminApiKey: 'sk-ant-admin01-secret' }
+      mockFindFirst.mockResolvedValue({ encryptedPayload: 'encrypted' })
+      mockDecrypt.mockResolvedValue(JSON.stringify(payload))
+
+      const { readAnthropicCredential } = await import('./credential-reader')
+      expect(await readAnthropicCredential('int-1', 'org-1')).toEqual(payload)
+
+      mockDecrypt.mockResolvedValue(JSON.stringify({ type: 'cloudflare', apiToken: 't', accountId: 'a' }))
+      expect(await readAnthropicCredential('int-1', 'org-1')).toBeNull()
+    })
+  })
+
   describe('readGCPCredential', () => {
     it('GCP タイプの credential を返す', async () => {
       const payload = { type: 'gcp', serviceAccountKeyJson: '{}', organizationId: '123', projectId: 'proj' }

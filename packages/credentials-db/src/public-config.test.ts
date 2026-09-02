@@ -38,6 +38,13 @@ const cloudflareCredential: CredentialPayload = {
   accountId: '0123456789abcdef0123456789abcdef',
 }
 
+const ANTHROPIC_ADMIN_API_KEY = `sk-ant-admin01-${'S'.repeat(60)}`
+
+const anthropicCredential: CredentialPayload = {
+  type: 'anthropic',
+  adminApiKey: ANTHROPIC_ADMIN_API_KEY,
+}
+
 describe('extractPublicIntegrationConfig', () => {
   it('GCP の非秘密情報のみを抽出する', () => {
     expect(extractPublicIntegrationConfig(gcpCredential)).toEqual({
@@ -112,10 +119,15 @@ describe('extractPublicIntegrationConfig', () => {
     })
   })
 
+  it('Anthropic は公開できる情報を持たないため空を返す', () => {
+    expect(extractPublicIntegrationConfig(anthropicCredential)).toEqual({})
+  })
+
   it.each([
     ['gcp', gcpCredential, SA_PRIVATE_KEY],
     ['github', githubCredential, GH_PRIVATE_KEY],
     ['cloudflare', cloudflareCredential, CF_API_TOKEN],
+    ['anthropic', anthropicCredential, ANTHROPIC_ADMIN_API_KEY],
   ] as const)('%s: 秘密鍵は戻り値に一切含まれない', (_type, credential, secret) => {
     const serialized = JSON.stringify(extractPublicIntegrationConfig(credential))
     expect(serialized).not.toContain(secret)
@@ -124,12 +136,14 @@ describe('extractPublicIntegrationConfig', () => {
     expect(serialized).not.toContain('serviceAccountKeyJson')
     expect(serialized).not.toContain('privateKey')
     expect(serialized).not.toContain('apiToken')
+    expect(serialized).not.toContain('adminApiKey')
   })
 
   it.each([
     ['gcp', gcpCredential],
     ['github', githubCredential],
     ['cloudflare', cloudflareCredential],
+    ['anthropic', anthropicCredential],
   ] as const)('%s: 許可リスト外のキーを返さない', (_type, credential) => {
     const keys = Object.keys(extractPublicIntegrationConfig(credential))
     for (const key of keys) {

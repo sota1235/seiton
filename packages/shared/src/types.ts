@@ -4,7 +4,7 @@ export type InboxItemStatus = 'open' | 'in_progress' | 'resolved' | 'snoozed' | 
 export type RiskSeverity = 'critical' | 'high' | 'medium' | 'low'
 export type RiskStatus = 'open' | 'resolved'
 
-export type IntegrationType = 'github' | 'gcp' | 'aws' | 'cloudflare' | 'onepassword'
+export type IntegrationType = 'github' | 'gcp' | 'aws' | 'cloudflare' | 'onepassword' | 'anthropic'
 export type IntegrationStatus = 'active' | 'error' | 'disconnected'
 
 export type SensitivityLevel = 'critical' | 'high' | 'medium' | 'low'

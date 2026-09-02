@@ -152,6 +152,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `integrations/components/credential-forms.tsx`（Cloudflare フォーム） | `integrations/cloudflare.md` |
 | `integrations/components/credential-forms.tsx`（AWS フォーム） | `integrations/aws.md` |
 | `integrations/components/credential-forms.tsx`（1Password フォーム） | `integrations/1password.md` |
+| `integrations/components/credential-forms.tsx`（Claude フォーム） | `integrations/anthropic.md` |
 | `integrations/components/onepassword-sync-targets-dialog.tsx`（同期対象の管理） | `integrations/1password.md` |
 | `integrations/components/integration-card.tsx`（切断ダイアログ） | `integrations/disconnect.md` |
 | `integrations/components/aws-config-dialog.tsx`（接続設定の編集） | `integrations/aws.md` |
@@ -161,6 +162,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `jobs/scanner/src/cloudflare*.ts`（スキャン対象・呼び出す API） | `integrations/cloudflare.md` |
 | `jobs/scanner/src/aws*.ts`（スキャン対象・必要な IAM 権限） | `integrations/aws.md` |
 | `jobs/scanner/src/onepassword*.ts`（スキャン対象・同期候補の検出挙動） | `integrations/1password.md` |
+| `jobs/scanner/src/anthropic*.ts`（スキャン対象・呼び出す API・状態同期） | `integrations/anthropic.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
 | `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |

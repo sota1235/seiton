@@ -68,6 +68,18 @@ rules:
     patterns:
       - CloudFlare
       - クラウドフレア
+  - expected: Anthropic
+    patterns:
+      - アンソロピック
+  - expected: Claude Console
+    patterns:
+      - Anthropic Console
+      - Claude コンソール
+  - expected: Admin API Key
+    patterns:
+      - Admin APIキー
+      - 管理者 API キー
+      - Admin キー
   - expected: Workers
     patterns:
       - ワーカーズ

@@ -59,6 +59,11 @@ AWS の接続では seiton にアクセスキーを預けていないため、�
 2. seiton に預けていたトークンのメニューから **Delete** で削除します（無効化だけしたい場合は **Disable**）
 3. ユーザーに紐付く API トークンを預けていた場合は、**My Profile → API Tokens** から同様に削除します
 
+## Claude の場合
+
+1. [Claude Console](https://console.anthropic.com/) の **Settings → Admin keys** を開きます
+2. seiton に預けていた Admin API Key を **Delete** で削除します（無効化だけしたい場合は **Disable**）
+
 ## 1Password の場合
 
 1. [1Password.com](https://1password.com/) の **Developer → Infrastructure Secrets Management** を開きます

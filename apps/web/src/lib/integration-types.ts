@@ -12,4 +12,5 @@ export const INTEGRATION_TYPE_LABELS: Record<string, string> = {
   aws: 'AWS',
   cloudflare: 'Cloudflare',
   onepassword: '1Password',
+  anthropic: 'Claude',
 } satisfies Record<IntegrationType, string>

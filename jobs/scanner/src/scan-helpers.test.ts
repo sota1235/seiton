@@ -146,4 +146,26 @@ describe('syncCredentialPresence', () => {
       expect(values).not.toHaveProperty('issuerStatus')
     }
   })
+
+  it('issuerStateById を渡した行は個別に issuer_status / issuer_credential_id も更新し、残りはまとめて更新する', async () => {
+    await syncCredentialPresence(tx, {
+      ...base,
+      seenCredentialIds: ['c-1', 'c-2', 'c-3'],
+      issuerStateById: new Map([
+        ['c-1', { issuerStatus: 'active', issuerCredentialId: 'apikey_01' }],
+        ['c-2', { issuerStatus: 'inactive', issuerCredentialId: 'apikey_02' }],
+      ]),
+      complete: true,
+    })
+
+    // c-1, c-2 の個別更新 + c-3 の一括更新 + 消失判定 = 4 回
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(4)
+    const sets = mocks.txSetMock.mock.calls.map((call) => call[0] as Record<string, unknown>)
+    expect(sets[0]).toMatchObject({ issuerStatus: 'active', issuerCredentialId: 'apikey_01', issuerMissingSince: null })
+    expect(sets[1]).toMatchObject({ issuerStatus: 'inactive', issuerCredentialId: 'apikey_02', issuerMissingSince: null })
+    expect(sets[2]).not.toHaveProperty('issuerStatus')
+    expect(sets[2]).toMatchObject({ issuerMissingSince: null, issuerSyncedAt: base.now })
+    expect(sets[3]).toMatchObject({ issuerMissingSince: base.now })
+    for (const values of sets) expect(values).not.toHaveProperty('status')
+  })
 })
