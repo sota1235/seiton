@@ -43,10 +43,10 @@ describe('normalizeAnthropicAdminApiKeyDetailed', () => {
 
 describe('anthropicPartialKeyHint', () => {
   it('Console と同じ「プレフィックス + 先頭 3 文字 + ... + 末尾 4 文字」を返す', () => {
-    expect(anthropicPartialKeyHint('sk-ant-admin01-R2Dabcdefghijklmnopqrstuvwxyz0123456789igAA')).toBe(
-      'sk-ant-admin01-R2D...igAA',
+    expect(anthropicPartialKeyHint(`sk-ant-admin01-abc${'x'.repeat(40)}wxyz`)).toBe(
+      'sk-ant-admin01-abc...wxyz',
     )
-    expect(anthropicPartialKeyHint('sk-ant-api03-XYZabcdefghijklmnopqrstuvwxyz0123456789ABCD')).toBe(
+    expect(anthropicPartialKeyHint(`sk-ant-api03-XYZ${'y'.repeat(40)}ABCD`)).toBe(
       'sk-ant-api03-XYZ...ABCD',
     )
   })

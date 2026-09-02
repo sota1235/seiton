@@ -129,10 +129,10 @@ describe('extractManagedCredentialInfo', () => {
   it('anthropic: Claude Console と同じ部分ヒントと Admin keys ページの URL を導出する', () => {
     const result = extractManagedCredentialInfo({
       type: 'anthropic',
-      adminApiKey: 'sk-ant-admin01-R2Dabcdefghijklmnopqrstuvwxyz0123456789igAA',
+      adminApiKey: `sk-ant-admin01-abc${'x'.repeat(40)}wxyz`,
     })
 
-    expect(result.identifierHint).toBe('sk-ant-admin01-R2D...igAA')
+    expect(result.identifierHint).toBe('sk-ant-admin01-abc...wxyz')
     expect(result.configUrl).toBe('https://console.anthropic.com/settings/admin-keys')
   })
 
