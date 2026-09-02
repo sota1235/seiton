@@ -109,6 +109,13 @@ const onepasswordCredentialSchema = z.object({
   serviceAccountToken: z.string().min(1).max(ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH),
 })
 
+const anthropicCredentialSchema = z.object({
+  type: z.literal('anthropic'),
+  // NOTE: 形式・長さの検証は normalizeAnthropicAdminApiKeyDetailed で行い、原因別メッセージを返す。
+  // Zod 側にも .max() を置くと先に発火して汎用エラーになり、too_long のメッセージが届かない
+  adminApiKey: z.string().min(1),
+})
+
 /**
  * NOTE: GCP が認証方式 × スキャン範囲の 4 通りに展開されており、`type` の値が
  * 重複するため discriminatedUnion('type') は使えない（同じ discriminator 値を
@@ -120,6 +127,7 @@ export const credentialSchema = z.union([
   githubCredentialSchema,
   cloudflareCredentialSchema,
   onepasswordCredentialSchema,
+  anthropicCredentialSchema,
 ])
 
 /**

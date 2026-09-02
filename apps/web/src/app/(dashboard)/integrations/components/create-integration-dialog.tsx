@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import type { IntegrationType } from '@seiton/shared'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
-import { AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
+import { AnthropicCredentialForm, AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
   open: boolean
@@ -140,6 +140,14 @@ export function CreateIntegrationDialog({
         {integrationType === 'onepassword' && (
           <OnePasswordConnectForm
             onSubmit={handleOnePasswordSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="作成する"
+          />
+        )}
+        {integrationType === 'anthropic' && (
+          <AnthropicCredentialForm
+            onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}
             submitLabel="作成する"

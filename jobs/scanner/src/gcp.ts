@@ -17,7 +17,7 @@ import {
   fetchAPIKeys,
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
-import { escapeLikePattern, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
+import { escapeLikePattern, scannedDetailsChanged, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
 import { createGCPClients, type GCPAuthConfig } from './gcp-clients'
 
 export { createGCPClients } from './gcp-clients'
@@ -414,8 +414,7 @@ export async function scanGCPIntegration(
           apiKeyCredentialsCreated++
         } else {
           // permissions に変更があれば上書き。configUrl が未設定ならバックフィル
-          const existingPermissions = existingCredential.permissions as Record<string, unknown> | null
-          const permissionsChanged = JSON.stringify(existingPermissions?.details) !== JSON.stringify(newPermissions.details)
+          const permissionsChanged = scannedDetailsChanged(existingCredential.permissions, newPermissions.details)
           const needsConfigUrlBackfill = !existingCredential.configUrl
 
           if (permissionsChanged || needsConfigUrlBackfill) {

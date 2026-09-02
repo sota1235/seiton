@@ -1,5 +1,6 @@
 import type { ComponentType, SVGProps } from 'react'
 import type { IntegrationType } from '@seiton/shared'
+import { AnthropicIcon } from './anthropic-icon'
 import { AWSIcon } from './aws-icon'
 import { CloudflareIcon } from './cloudflare-icon'
 import { GitHubIcon } from './github-icon'
@@ -15,6 +16,7 @@ const INTEGRATION_ICON_COMPONENTS: Record<
   aws: AWSIcon,
   cloudflare: CloudflareIcon,
   onepassword: OnePasswordIcon,
+  anthropic: AnthropicIcon,
 }
 
 type IntegrationIconProps = {

@@ -15,7 +15,7 @@ vi.mock('@seiton/db', () => ({
   integrations: {},
 }))
 
-import { escapeLikePattern, softDeleteMissingLocations, shouldUpdateLastUsedAt, syncCredentialPresence } from './scan-helpers'
+import { escapeLikePattern, scannedDetailsChanged, softDeleteMissingLocations, shouldUpdateLastUsedAt, stableStringify, syncCredentialPresence } from './scan-helpers'
 
 describe('escapeLikePattern', () => {
   it('LIKE のメタ文字（_ % \\）をエスケープする', () => {
@@ -145,5 +145,50 @@ describe('syncCredentialPresence', () => {
       expect(values).not.toHaveProperty('status')
       expect(values).not.toHaveProperty('issuerStatus')
     }
+  })
+
+  it('issuerStatusById を渡した行は発行元の状態ごとにまとめて issuer_status も更新し、残りは状態に触れずまとめて更新する', async () => {
+    await syncCredentialPresence(tx, {
+      ...base,
+      seenCredentialIds: ['c-1', 'c-2', 'c-3', 'c-4'],
+      issuerStatusById: new Map([
+        ['c-1', 'active'],
+        ['c-2', 'inactive'],
+        ['c-3', 'active'],
+      ]),
+      complete: true,
+    })
+
+    // active（c-1, c-3）・inactive（c-2）の状態別更新 + c-4 の一括更新 + 消失判定 = 4 回
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(4)
+    const sets = mocks.txSetMock.mock.calls.map((call) => call[0] as Record<string, unknown>)
+    expect(sets[0]).toMatchObject({ issuerStatus: 'active', issuerMissingSince: null })
+    expect(sets[1]).toMatchObject({ issuerStatus: 'inactive', issuerMissingSince: null })
+    expect(sets[2]).not.toHaveProperty('issuerStatus')
+    expect(sets[2]).toMatchObject({ issuerMissingSince: null, issuerSyncedAt: base.now })
+    expect(sets[3]).toMatchObject({ issuerMissingSince: base.now })
+    // 突合キー（issuer_credential_id）と台帳の status はどの経路でも書かない
+    for (const values of sets) {
+      expect(values).not.toHaveProperty('status')
+      expect(values).not.toHaveProperty('issuerCredentialId')
+    }
+  })
+})
+
+describe('scannedDetailsChanged', () => {
+  it('jsonb で並び替えられたキー順の違いは差分とみなさない', () => {
+    const stored = { source: 'scanner', details: { status: 'active', createdAt: 'x', workspaceId: 'w', workspaceName: 'P', createdByUserId: 'u' } }
+    const next = { status: 'active', workspaceId: 'w', workspaceName: 'P', createdAt: 'x', createdByUserId: 'u' }
+    expect(scannedDetailsChanged(stored, next)).toBe(false)
+  })
+
+  it('値の違い・details の欠落は差分とみなす', () => {
+    expect(scannedDetailsChanged({ details: { status: 'active' } }, { status: 'inactive' })).toBe(true)
+    expect(scannedDetailsChanged(null, { status: 'active' })).toBe(true)
+    expect(scannedDetailsChanged({ source: 'manual', freeText: 'x' }, { status: 'active' })).toBe(true)
+  })
+
+  it('stableStringify はネストした配列・オブジェクトもキー順を正規化する', () => {
+    expect(stableStringify({ b: [{ y: 1, x: 2 }], a: null })).toBe('{"a":null,"b":[{"x":2,"y":1}]}')
   })
 })

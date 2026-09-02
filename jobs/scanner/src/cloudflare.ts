@@ -14,7 +14,7 @@ import {
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanSummaryItem } from '@seiton/shared'
 import { logScannerError } from './scanner-error'
-import { escapeLikePattern, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
+import { escapeLikePattern, scannedDetailsChanged, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
 import type { ScanLogCollector } from './scan-log-collector'
 
 type DiscoveryResult = {
@@ -269,8 +269,7 @@ export async function scanCloudflareIntegration(
           result.credentialsCreated++
         } else {
           // ステータス・権限に変更があれば上書き。configUrl が未設定ならバックフィル
-          const existingPermissions = existingCredential.permissions as Record<string, unknown> | null
-          const permissionsChanged = JSON.stringify(existingPermissions?.details) !== JSON.stringify(newPermissions.details)
+          const permissionsChanged = scannedDetailsChanged(existingCredential.permissions, newPermissions.details)
           const needsConfigUrlBackfill = !existingCredential.configUrl
 
           if (permissionsChanged || needsConfigUrlBackfill) {

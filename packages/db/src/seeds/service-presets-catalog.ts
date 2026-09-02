@@ -209,6 +209,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Claude',
+    integrationType: 'anthropic',
     displayOrder: 6,
     keyTypes: [
       {

@@ -3,6 +3,7 @@ import { getCredentialsDb } from '../db'
 import { integrationCredentials } from '../schema/index'
 import { getEncryptionProvider } from '../encryption'
 import type {
+  AnthropicCredentialPayload,
   CloudflareCredentialPayload,
   CredentialPayload,
   GCPCredentialPayload,
@@ -58,6 +59,15 @@ export async function readOnePasswordCredential(
 ): Promise<OnePasswordCredentialPayload | null> {
   const payload = await readCredential(integrationId, organizationId)
   if (!payload || payload.type !== 'onepassword') return null
+  return payload
+}
+
+export async function readAnthropicCredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<AnthropicCredentialPayload | null> {
+  const payload = await readCredential(integrationId, organizationId)
+  if (!payload || payload.type !== 'anthropic') return null
   return payload
 }
 

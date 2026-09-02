@@ -29,6 +29,10 @@ const availableIntegrations: { type: IntegrationType; description: string }[] = 
     type: 'onepassword',
     description: '同期タグを付けた Vault アイテムをスキャン（承認したものだけ同期）',
   },
+  {
+    type: 'anthropic',
+    description: 'Claude Console の API キーをスキャン（状態を同期）',
+  },
 ]
 
 export function AvailableIntegrationsSection() {

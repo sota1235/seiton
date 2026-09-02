@@ -47,8 +47,18 @@ export type OnePasswordCredentialPayload = {
   serviceAccountToken: string
 }
 
+/**
+ * Anthropic Admin API Key（Claude Console の Settings → Admin keys で発行）。
+ * 組織全体の管理操作ができる最高権限級のキーのため、スキャンに必要な読み取りにしか使わない
+ */
+export type AnthropicCredentialPayload = {
+  type: 'anthropic'
+  adminApiKey: string
+}
+
 export type CredentialPayload =
   | GCPCredentialPayload
   | GitHubCredentialPayload
   | CloudflareCredentialPayload
   | OnePasswordCredentialPayload
+  | AnthropicCredentialPayload

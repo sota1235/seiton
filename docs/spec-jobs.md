@@ -62,6 +62,18 @@
 - Workers Secrets は `identity_locations`（`cloudflare_workers_secret`）、Account API Tokens は `identity_credentials`（keyType: `Account API Token`、作成のみ・削除はユーザー判断）として保存
 - スキャンに使用しているトークン自身は verify API（`/accounts/{account_id}/tokens/verify` → `/user/tokens/verify`）で ID を特定し、Credential の作成対象から除外する（セルフインベントリの管理 Credential と二重登録しないため）。verify で自身の ID を特定できなかった回は、どれが自分か判別できないままの登録が恒久的な二重登録になるため、トークン Credential の作成自体を見送り次回スキャンに委ねる（location の取り込み・soft-delete は通常どおり実行する）
 
+#### Anthropic（Claude）
+
+| 対象 | 取得情報 |
+| --- | --- |
+| API Keys | キー ID、名前、部分ヒント（`sk-ant-api03-R2D...igAA`）、状態（active / inactive / archived）、ワークスペース ID、作成日、作成者 |
+
+- 使用 API: Anthropic Admin API（`GET /v1/organizations/api_keys`、`GET /v1/organizations/workspaces`。`after_id` カーソルでページング）
+- 認証: Admin API Key（`x-api-key` ヘッダー + `anthropic-version`）
+- API Keys は `identity_credentials`（keyType: `API Key`、作成のみ・アーカイブはユーザー判断）として保存。Location は作成しない（設置先は Admin API から分からない）
+- 「状態が取れる」クラスの連携（`spec-inventory-lifecycle.md` §6.1）として、存在の同期に加えて `issuer_status` / `issuer_credential_id` を `syncCredentialPresence` の `issuerStateById` で毎スキャン同期する。突合は `issuer_credential_id`（Anthropic の `id`）で行い、同じ部分ヒントで手動登録された行（発行元 ID 未設定）は引き取る
+- Admin API Key 自身を列挙する API は無いため Cloudflare のような自己除外は不要。ワークスペース一覧の取得失敗は警告のみで継続する（キー一覧の取得失敗はスキャン失敗）
+
 #### AWS
 
 | 対象 | 取得情報 | 登録先 |
