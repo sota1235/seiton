@@ -22,8 +22,13 @@ import { enqueueDailyScans, handleScanJob } from './worker-handlers'
  * 詳細: docs/spec-scan-async-execution.md
  */
 
-/** ドレインの経過時間上限（秒）。Cloud Run のリクエストタイムアウトより短くする */
-const DRAIN_MAX_SECONDS = Number(process.env['SCANNER_DRAIN_MAX_SECONDS'] ?? 3000)
+/**
+ * ドレインの経過時間上限（秒）。Cloud Scheduler の attempt_deadline（heartbeat=320s）
+ * より短くし、スケジューラが接続を切る前に drainScanQueue が drained=false で綺麗に
+ * 返せるようにする（残ジョブは次の heartbeat で継続）。値は terraform 側の
+ * SCANNER_DRAIN_MAX_SECONDS 環境変数で上書きできる。
+ */
+const DRAIN_MAX_SECONDS = Number(process.env['SCANNER_DRAIN_MAX_SECONDS'] ?? 300)
 
 // 同一インスタンス内でのドレイン多重起動を防ぐ。max-instances=1 と併せて
 // 「同時に走るドレインは常に 1 本」を保証する。ドレイン中に届いたトリガーは
@@ -103,13 +108,18 @@ function createServer(queue: PgBossScanQueue): http.Server {
 
 async function main(): Promise<void> {
   const queue = new PgBossScanQueue({ role: 'worker' })
-  await queue.start()
 
+  // Cloud Run の startup probe（/healthz）が pg-boss の初期化（DB接続・スキーマ作成）中に
+  // connection-refused で失敗しないよう、HTTP サーバーはキュー接続より先に立てる。
+  // 初期化完了前に /drain が来た場合は drainScanQueue が not-started で弾き（500）、
+  // Cloud Scheduler が次のトリガーで再試行する
   const port = Number(process.env['PORT'] ?? 8080)
   const server = createServer(queue)
   server.listen(port, () => {
     console.log(`[worker] Scanner listening on :${port} (drain-on-request)`)
   })
+
+  await queue.start()
 
   let shuttingDown = false
   const shutdown = async (signal: string) => {
