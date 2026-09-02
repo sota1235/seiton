@@ -18,7 +18,7 @@ vi.mock('./index', () => ({
   runScan: mocks.runScan,
 }))
 
-import { handleScanJob, handleScheduledScanTick } from './worker-handlers'
+import { handleScanJob, enqueueDailyScans } from './worker-handlers'
 import type { ScanQueue } from '@seiton/queue'
 
 const queue = { enqueueScan: vi.fn() } as unknown as ScanQueue
@@ -55,7 +55,7 @@ describe('handleScanJob', () => {
   })
 })
 
-describe('handleScheduledScanTick', () => {
+describe('enqueueDailyScans', () => {
   it('全インテグレーションを scheduled トリガーで投入する', async () => {
     mocks.listScanTargets.mockResolvedValue([
       { integrationId: 'int-1', organizationId: 'org-1' },
@@ -63,7 +63,7 @@ describe('handleScheduledScanTick', () => {
     ])
     mocks.requestScan.mockResolvedValue({ status: 'queued', scanLogId: 'log-x' })
 
-    await handleScheduledScanTick(queue)
+    await enqueueDailyScans(queue)
 
     expect(mocks.requestScan).toHaveBeenCalledTimes(2)
     expect(mocks.requestScan).toHaveBeenCalledWith(queue, {
@@ -87,7 +87,7 @@ describe('handleScheduledScanTick', () => {
       .mockRejectedValueOnce(new Error('enqueue failed'))
       .mockResolvedValueOnce({ status: 'queued', scanLogId: 'log-2' })
 
-    await expect(handleScheduledScanTick(queue)).resolves.toBeUndefined()
+    await expect(enqueueDailyScans(queue)).resolves.toBeUndefined()
 
     expect(mocks.requestScan).toHaveBeenCalledTimes(2)
   })

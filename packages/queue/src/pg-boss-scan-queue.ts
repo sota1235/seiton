@@ -4,15 +4,18 @@ import { buildPgConnectionConfig } from './connection-config'
 import { sql } from 'drizzle-orm'
 import type { DbTransaction } from '@seiton/db'
 import {
-  DAILY_SCAN_CRON,
-  DAILY_SCAN_TIMEZONE,
   SCAN_JOB_BATCH_SIZE,
   SCAN_JOB_EXPIRE_SECONDS,
   SCAN_JOB_RETRY_LIMIT,
   SCAN_QUEUE,
-  SCAN_SCHEDULE_QUEUE,
 } from './types'
-import type { EnqueueScanResult, ScanJobData, ScanQueue, ScanWorker } from './types'
+import type {
+  DrainResult,
+  EnqueueScanResult,
+  ScanJobData,
+  ScanQueue,
+  ScanWorker,
+} from './types'
 
 export type PgBossScanQueueOptions = {
   /** 省略時は DATABASE_URL 環境変数を使用 */
@@ -46,9 +49,10 @@ export class PgBossScanQueue implements ScanQueue, ScanWorker {
     const socketHost = process.env['INSTANCE_UNIX_SOCKET']
     this.boss = new PgBoss({
       ...buildPgConnectionConfig(connectionString, socketHost),
-      // スケジューラ・メンテナンス（アーカイブ等）は worker のみが担う。
-      // web は投入だけなので余計な常駐処理・接続を持たせない
-      schedule: this.role === 'worker',
+      // 定期スキャンは pg-boss の cron ではなく Cloud Scheduler で駆動するため
+      // scheduler は常に無効。メンテナンス（アーカイブ・期限切れジョブの回収）は
+      // worker のみが担う。web は投入だけなので余計な常駐処理・接続を持たせない
+      schedule: false,
       supervise: this.role === 'worker',
       max: this.role === 'worker' ? 5 : 2,
     })
@@ -83,12 +87,6 @@ export class PgBossScanQueue implements ScanQueue, ScanWorker {
       retryBackoff: true,
       expireInSeconds: SCAN_JOB_EXPIRE_SECONDS,
     })
-    // 定期発火は多重実行させない
-    await this.ensureQueue(SCAN_SCHEDULE_QUEUE, {
-      policy: 'short',
-      retryLimit: 1,
-      expireInSeconds: 10 * 60,
-    })
   }
 
   private async ensureQueue(
@@ -121,33 +119,49 @@ export class PgBossScanQueue implements ScanQueue, ScanWorker {
     return { enqueued: jobId !== null }
   }
 
-  async onScanJob(handler: (data: ScanJobData) => Promise<void>): Promise<void> {
-    await this.boss.work<ScanJobData>(
-      SCAN_QUEUE,
-      { batchSize: SCAN_JOB_BATCH_SIZE },
-      async (jobs: Job<ScanJobData>[]) => {
-        // バッチで受けたジョブは並走させる（スキャンは I/O バウンド）。
-        // 個々の失敗はジョブ単位で伝播させたいため allSettled で集約し、
-        // 1 件でも失敗していればバッチ全体を失敗させる（成功分は冪等なので
-        // リトライで再実行されても差分なしで完了する）
-        const results = await Promise.allSettled(jobs.map((job: Job<ScanJobData>) => handler(job.data)))
-        const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
-        if (failed) throw failed.reason
-      },
-    )
-  }
+  async drainScanQueue(
+    handler: (data: ScanJobData) => Promise<void>,
+    options?: { maxMillis?: number },
+  ): Promise<DrainResult> {
+    if (!this.started) {
+      throw new Error('PgBossScanQueue is not started')
+    }
+    const deadline = options?.maxMillis !== undefined ? Date.now() + options.maxMillis : null
+    let processed = 0
+    let failed = 0
 
-  async onScheduledScanTick(handler: () => Promise<void>): Promise<void> {
-    await this.boss.work(SCAN_SCHEDULE_QUEUE, async () => {
-      await handler()
-    })
-  }
+    for (;;) {
+      if (deadline !== null && Date.now() >= deadline) {
+        // 時間切れ。未処理はキューに残るため、次のトリガー（ハートビート）で継続される
+        return { processed, failed, drained: false }
+      }
 
-  async registerDailyScanSchedule(): Promise<void> {
-    // schedule は同名キューへの登録を upsert するため冪等
-    await this.boss.schedule(SCAN_SCHEDULE_QUEUE, DAILY_SCAN_CRON, undefined, {
-      tz: DAILY_SCAN_TIMEZONE,
-    })
+      const jobs = await this.boss.fetch<ScanJobData>(SCAN_QUEUE, {
+        batchSize: SCAN_JOB_BATCH_SIZE,
+      })
+      if (jobs.length === 0) {
+        return { processed, failed, drained: true }
+      }
+
+      // バッチ内は並走させる（スキャンは I/O バウンド）。個々の成否は
+      // ジョブ単位で complete / fail する（失敗は冪等なのでリトライで回復）
+      const results = await Promise.allSettled(
+        jobs.map((job: Job<ScanJobData>) => handler(job.data)),
+      )
+      for (let i = 0; i < jobs.length; i++) {
+        const job = jobs[i]!
+        const result = results[i]!
+        if (result.status === 'fulfilled') {
+          await this.boss.complete(SCAN_QUEUE, job.id)
+          processed++
+        } else {
+          const reason = result.reason
+          const message = reason instanceof Error ? reason.message : String(reason)
+          await this.boss.fail(SCAN_QUEUE, job.id, { message })
+          failed++
+        }
+      }
+    }
   }
 }
 
