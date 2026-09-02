@@ -275,6 +275,35 @@ describe('scanAnthropicIntegration', () => {
     expect((inserted['permissions'] as { details: Record<string, unknown> }).details['workspaceName']).toBeNull()
   })
 
+  it('ワークスペース一覧の取得失敗時は既存行のワークスペース名を維持し、更新扱いにしない', async () => {
+    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
+    mocks.fetchWorkspaceNamesMock.mockImplementation(async (_key: string, onFailure?: () => void) => {
+      onFailure?.()
+      return new Map()
+    })
+    mocks.txCredentialFindFirstMock.mockResolvedValueOnce({
+      id: 'cred-existing',
+      permissions: {
+        source: 'scanner',
+        summary: 'anthropic-api-key',
+        details: {
+          status: 'active',
+          workspaceId: 'wrkspc_01',
+          workspaceName: 'Production',
+          createdAt: '2026-01-01T00:00:00Z',
+          createdByUserId: 'user_01',
+        },
+      },
+      configUrl: 'https://console.anthropic.com/settings/keys',
+    })
+
+    const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
+
+    // 名前を null で上書きしない = 差分なし = 更新なし
+    expect(mocks.txSetMock).not.toHaveBeenCalled()
+    expect(result.summary?.[0]?.credentialsUpdated).toBe(0)
+  })
+
   it('Claude サービスを解決できない場合は警告して Credential を作らない', async () => {
     mocks.resolveServiceKeyTypeMock.mockResolvedValue(null)
     const collector = createScanLogCollector()

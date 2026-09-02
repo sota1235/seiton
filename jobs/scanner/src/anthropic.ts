@@ -22,15 +22,24 @@ type ScanResult = {
 const ANTHROPIC_SERVICE_NAME = 'Claude'
 const ANTHROPIC_API_KEY_TYPE_NAME = 'API Key'
 
-/** identity_credentials.permissions に記録するスキャン由来の詳細 */
-function buildPermissions(key: DiscoveredAnthropicApiKey, workspaceNames: Map<string, string>) {
+/**
+ * identity_credentials.permissions に記録するスキャン由来の詳細。
+ *
+ * ワークスペース一覧の取得に失敗した回は名前を解決できないが、null で上書きすると
+ * 失敗のたびに「更新」が発生して名前が消えたり戻ったりするため、既存の名前を維持する
+ */
+function buildPermissions(
+  key: DiscoveredAnthropicApiKey,
+  workspaceNames: Map<string, string>,
+  fallbackWorkspaceName: string | null,
+) {
   return {
     source: 'scanner',
     summary: 'anthropic-api-key',
     details: {
       status: key.status,
       workspaceId: key.workspaceId,
-      workspaceName: key.workspaceId ? (workspaceNames.get(key.workspaceId) ?? null) : null,
+      workspaceName: key.workspaceId ? (workspaceNames.get(key.workspaceId) ?? fallbackWorkspaceName) : null,
       createdAt: key.createdAt,
       createdByUserId: key.createdByUserId,
     },
@@ -136,7 +145,14 @@ export async function scanAnthropicIntegration(
         })
       }
 
-      const newPermissions = buildPermissions(key, workspaceNames)
+      // 取得失敗の回だけ、既存行が持つワークスペース名を引き継ぐ（所属が変わった場合は名前も変わるため、
+      // 取得できた回は必ず今回の値で上書きする）
+      const existingDetails = (existing?.permissions as { details?: Record<string, unknown> } | null)?.details
+      const previousWorkspaceName =
+        workspaceFetchFailed && typeof existingDetails?.['workspaceName'] === 'string'
+          ? existingDetails['workspaceName']
+          : null
+      const newPermissions = buildPermissions(key, workspaceNames, previousWorkspaceName)
 
       if (!existing) {
         const credentialId = createId()
