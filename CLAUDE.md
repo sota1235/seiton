@@ -154,7 +154,8 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `integrations/components/credential-forms.tsx`（1Password フォーム） | `integrations/1password.md` |
 | `integrations/components/credential-forms.tsx`（Claude フォーム） | `integrations/anthropic.md` |
 | `integrations/components/onepassword-sync-targets-dialog.tsx`（同期対象の管理） | `integrations/1password.md` |
-| `integrations/components/integration-card.tsx`（切断ダイアログ） | `integrations/disconnect.md` |
+| `integrations/[id]/components/delete-integration-dialog.tsx`（切断ダイアログ）・`integration-overview.tsx`（切断セクション） | `integrations/disconnect.md` |
+| `integrations/components/integration-list.tsx`（一覧の行）・`integrations/[id]/components/integration-header.tsx`（詳細ヘッダー） | `integrations/github.md` ほか各サービスの「接続後」の手順・`integrations/scan-logs.md` |
 | `integrations/components/aws-config-dialog.tsx`（接続設定の編集） | `integrations/aws.md` |
 | `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
 | `jobs/scanner/src/github*.ts`（スキャン対象・呼び出す API） | `integrations/github.md` |

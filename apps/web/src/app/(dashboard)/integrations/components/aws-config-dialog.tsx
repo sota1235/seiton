@@ -28,7 +28,7 @@ export function AWSConfigDialog({
   currentRegion,
   onSaved,
 }: AWSConfigDialogProps) {
-  // カードごとに 1 つずつレンダリングされるため、id はインスタンス固有にする
+  // 複数インスタンスが同時に存在しうるため、id はインスタンス固有にする
   const roleArnId = useId()
   const regionId = useId()
   const [roleArn, setRoleArn] = useState(currentRoleArn ?? '')

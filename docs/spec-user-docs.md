@@ -12,7 +12,7 @@ seiton はセットアップの難易度が高い。特にインテグレーシ�
 - `apps/web/src/app/(dashboard)/integrations/components/credential-forms.tsx`
   - GitHub: App ID / Private Key / Installation ID を要求するが、ヒントは「GitHub App からダウンロードした .pem ファイルの内容をそのまま貼り付けてください」の 1 行のみ。GitHub App の作成手順・必要な権限・Installation ID の確認方法の説明がない
   - GCP: サービスアカウントキー JSON と、組織 ID / プロジェクト ID の選択を要求するが、必要な IAM ロールの説明がない
-- インテグレーション切断時に「プロバイダ側でキーを失効させる」必要がある旨の警告（`integration-card.tsx`）も、具体的な手順への導線がない
+- インテグレーション切断時に「プロバイダ側でキーを失効させる」必要がある旨の警告（`integration-overview.tsx` / `delete-integration-dialog.tsx`）も、具体的な手順への導線がない
 - UI 全体に「ヘルプ」「ドキュメント」「ガイド」への導線が存在しない（初のドキュメントリンク導入となる）
 
 そこで、一部機能についてユーザー向けドキュメントを用意し、プロダクト側（該当画面・ダイアログ）からリンクできるようにしたい。本ドキュメントはそのホスティング方式（本体と同居か分離か）を検討する。
@@ -112,7 +112,7 @@ Astro Starlight / VitePress 等で静的サイトを生成し、GitHub Pages や
 - **`target="_blank"` で開く**: 主な設置場所が入力途中のダイアログ（credential-forms 等）のため、遷移でフォーム内容を失わせない
 - 設置候補（初期スコープ）:
   - `create-integration-dialog.tsx` / `credential-dialog.tsx` / `credential-forms.tsx`（GitHub / GCP の各フォーム冒頭）
-  - `integration-card.tsx` の切断確認ダイアログ（プロバイダ側キー失効手順へ）
+  - `delete-integration-dialog.tsx` の切断確認ダイアログ（プロバイダ側キー失効手順へ）
   - `settings/services` 系ダイアログ（サービス / キー種別 / ロケーション種別の概念説明へ）
 
 ### 5.5 表記揺れの防止

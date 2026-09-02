@@ -3,6 +3,7 @@ import {
   extractCloudflareInfoFromConfig,
   extractGCPInfoFromConfig,
   extractGitHubInfoFromConfig,
+  extractIntegrationInfo,
   extractOnePasswordInfoFromConfig,
 } from './integration-info'
 
@@ -81,5 +82,32 @@ describe('extractOnePasswordInfoFromConfig', () => {
 
   it('表示に使う値がひとつも無い場合は null を返す', () => {
     expect(extractOnePasswordInfoFromConfig({})).toBeNull()
+  })
+})
+
+describe('extractIntegrationInfo', () => {
+  it('種別に対応する抽出関数だけを呼び、他のキーは null にする', () => {
+    const github = extractIntegrationInfo('github', { appId: '123', installationId: 456 })
+    expect(github).toEqual({
+      gitHubInfo: { appId: '123', installationId: '456' },
+      gcpInfo: null,
+      cloudflareInfo: null,
+      awsInfo: null,
+      onePasswordInfo: null,
+    })
+
+    const aws = extractIntegrationInfo('aws', { roleArn: 'arn:aws:iam::1:role/x', region: 'ap-northeast-1' })
+    expect(aws.awsInfo).toEqual({ roleArn: 'arn:aws:iam::1:role/x', region: 'ap-northeast-1' })
+    expect(aws.gitHubInfo).toBeNull()
+  })
+
+  it('表示情報を持たない種別や未知の種別ではすべて null', () => {
+    expect(extractIntegrationInfo('anthropic', { appId: '123' })).toEqual({
+      gitHubInfo: null,
+      gcpInfo: null,
+      cloudflareInfo: null,
+      awsInfo: null,
+      onePasswordInfo: null,
+    })
   })
 })

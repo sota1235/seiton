@@ -17,7 +17,9 @@ import {
   releaseManagedInventoryInTx,
   IntegrationServiceError,
   hasOtherGCPIntegrations,
+  findActiveScanLog,
 } from '@seiton/db'
+import { SCAN_ACTIVE_WINDOW_MINUTES } from '@seiton/queue'
 import { onepasswordServiceAccountsUrl } from '@seiton/shared'
 import { deleteCredential } from '@seiton/credentials-db'
 import { disableTenantServiceAccount } from '@/lib/gcp-tenant-provisioning'
@@ -178,6 +180,18 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
   const { id } = parsed.data
 
   const deleteAssociatedData = req.nextUrl.searchParams.get('deleteAssociatedData') === 'true'
+
+  // スキャン中の切断は拒否する。worker が scan_logs / identity_locations に書き込んでいる最中に
+  // 接続を消すと FK エラーや切断済み接続への検出データの追加が起きるため。
+  // 「進行中」の判定はスキャン投入時の二重実行防止（requestScan）と同じ窓を使い、
+  // worker のクラッシュで残留した queued / running が切断を永久に塞がないようにする
+  const activeScan = await findActiveScanLog(id, organizationId, SCAN_ACTIVE_WINDOW_MINUTES)
+  if (activeScan) {
+    return NextResponse.json(
+      { error: 'スキャンの実行中は切断できません。完了後にやり直してください' },
+      { status: 409 },
+    )
+  }
 
   const deleted = await db.transaction(async (tx) => {
     // セルフインベントリの管理レコードを先に解除する（managed_integration_id の FK 制約のため、

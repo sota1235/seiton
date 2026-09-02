@@ -1,9 +1,10 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import {
   assignLocationToIntegration,
   countIntegrationRows,
   createLocation,
   createServiceFixture,
+  seedActiveScanLog,
   seedIntegrationOnly,
   seedIntegrationWithScanLogs,
   uniqueName,
@@ -27,13 +28,17 @@ test.describe('インテグレーションの切断', () => {
     await assignLocationToIntegration(location.id, integrationId)
 
     // UI で切断（チェックボックスはオフのまま = データ保持）
-    await page.goto('/integrations')
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await card.getByRole('button', { name: '切断', exact: true }).click()
+    await openIntegrationDetail(page, displayName)
+    await page
+      .getByTestId('integration-disconnect-section')
+      .getByRole('button', { name: '切断', exact: true })
+      .click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByText('インテグレーションの切断')).toBeVisible()
     await dialog.getByRole('button', { name: '切断する' }).click()
-    await expect(card).toBeHidden()
+    // 切断後は一覧に戻り、行が消える
+    await expect(page).toHaveURL(/\/integrations$/)
+    await expect(page.getByTestId('integration-row').filter({ hasText: displayName })).toBeHidden()
 
     // 検出データは残り、詳細も閲覧できる
     const detailRes = await request.get(`/api/inventory/${location.id}`)
@@ -55,6 +60,37 @@ test.describe('インテグレーションの切断', () => {
     expect(scanBody.error).toBe('このインテグレーションは切断済みです')
   })
 
+  test('スキャンの実行中は切断できず、エラーが表示されて接続が残る', async ({ page, request }) => {
+    const displayName = uniqueName('DisconnectWhileScanning')
+    const { integrationId } = await seedIntegrationOnly(displayName)
+    await seedActiveScanLog(integrationId)
+
+    await openIntegrationDetail(page, displayName)
+    await page
+      .getByTestId('integration-disconnect-section')
+      .getByRole('button', { name: '切断', exact: true })
+      .click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '切断する' }).click()
+
+    // サーバー側で拒否され、詳細ページに留まってエラーが表示される
+    await expect(
+      page.getByTestId('integration-disconnect-section').getByText('スキャンの実行中は切断できません', { exact: false }),
+    ).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/integrations/${integrationId}$`))
+    // ボタンは再度押せる状態に戻る
+    await expect(
+      page.getByTestId('integration-disconnect-section').getByRole('button', { name: '切断', exact: true }),
+    ).toBeEnabled()
+
+    // 接続は残っており、API でも切断されていない
+    await page.goto('/integrations')
+    await expect(page.getByTestId('integration-row').filter({ hasText: displayName })).toBeVisible()
+    const res = await request.get('/api/integrations')
+    const body = (await res.json()) as { integrations: Array<{ id: string; status: string }> }
+    expect(body.integrations.find((i) => i.id === integrationId)?.status).toBe('active')
+  })
+
   test('完全削除の切断では検出データ・スキャン履歴・連携行がすべて消える', async ({
     page,
     request,
@@ -65,15 +101,18 @@ test.describe('インテグレーションの切断', () => {
     const location = await createLocation(request, fixture, uniqueName('loc'))
     await assignLocationToIntegration(location.id, integrationId)
 
-    await page.goto('/integrations')
-    const card = page.getByTestId('integration-card').filter({ hasText: displayName })
-    await card.getByRole('button', { name: '切断', exact: true }).click()
+    await openIntegrationDetail(page, displayName)
+    await page
+      .getByTestId('integration-disconnect-section')
+      .getByRole('button', { name: '切断', exact: true })
+      .click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('スキャンで検出された Location / Credential も削除する').check()
     // 取り消せない操作であることの警告を確認してから実行する
     await expect(dialog.getByText('この操作は取り消せません', { exact: false })).toBeVisible()
     await dialog.getByRole('button', { name: '切断する' }).click()
-    await expect(card).toBeHidden()
+    await expect(page).toHaveURL(/\/integrations$/)
+    await expect(page.getByTestId('integration-row').filter({ hasText: displayName })).toBeHidden()
 
     // 行削除（soft delete ではない）: 連携・Location・スキャン履歴が消えている
     await expect
@@ -85,3 +124,15 @@ test.describe('インテグレーションの切断', () => {
     expect(detailRes.status()).toBe(404)
   })
 })
+
+/** 一覧の行から詳細ページ（切断の操作がある）を開く */
+async function openIntegrationDetail(page: Page, displayName: string) {
+  await page.goto('/integrations')
+  await page
+    .getByTestId('integration-row')
+    .filter({ hasText: displayName })
+    .getByRole('link', { name: displayName })
+    .click()
+  // 詳細ページは dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ
+  await expect(page.getByRole('heading', { name: displayName })).toBeVisible({ timeout: 30_000 })
+}

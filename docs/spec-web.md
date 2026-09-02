@@ -15,7 +15,8 @@
 | `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
 | `/policies` | ポリシー設定 | ガバナンスルールの管理 |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
-| `/integrations/:id/scan-logs` | スキャン履歴 | スキャン実行履歴の一覧・詳細（admin のみ。`docs/spec-scan-logs.md`） |
+| `/integrations/:id` | インテグレーション詳細 | 接続設定の確認・変更、認証情報の更新、切断 |
+| `/integrations/:id/scan-logs` | スキャン履歴 | 詳細ページの「スキャン履歴」タブ。スキャン実行履歴の一覧・詳細（admin のみ。`docs/spec-scan-logs.md`） |
 
 ---
 
@@ -254,27 +255,35 @@ type PolicyCondition = {
 ### 2.7 インテグレーション管理（`/integrations`）
 
 **概要**
-外部サービスとの接続設定を管理する。各インテグレーションの接続状態・最終スキャン状況を表示。
-**自動で連携されるもの（GitHub / AWS / Google Cloud）のみを表示する**。手動 Location はインテグレーションを持たない（`docs/spec-location-service-type.md` 参照）。
+外部サービスとの接続設定を管理する。一覧は「状態の見渡し」に絞り、1 行 = 1 接続で、行全体が詳細ページ（`/integrations/:id`）へのリンク。設定・認証情報・切断などの操作は詳細ページに置く（一覧に操作を並べると種別固有の操作が増えるたびに行が肥大化するため）。
+**自動で連携されるもの（GitHub / AWS / Google Cloud 等）のみを表示する**。手動 Location はインテグレーションを持たない（`docs/spec-location-service-type.md` 参照）。
 
-**表示項目**
+**一覧の行**（`integration-list.tsx`）
 
-| インテグレーション | ステータス | 最終スキャン | アクション |
-| --- | --- | --- | --- |
-| GitHub App | ✅ 接続済み | 2025-01-10 | [スキャン実行] |
-| AWS | ✅ 接続済み | 2025-01-10 | [スキャン実行] [設定] [切断] |
-| Google Cloud | ❌ 未接続 | - | [接続する] |
+| 列 | 内容 |
+| --- | --- |
+| 名前 + 要約 | 表示名と、種別・接続先を見分ける 1 行要約（`integration-summary.ts`。例: `GitHub ・ App ID 123456`、`1Password ・ 同期タグ seiton ・ 同期候補 3 件`）。認証情報が未設定なら「認証情報未設定」を併記 |
+| 最新のスキャン | 最新の実行のステータスバッジと日時。履歴がなければ「未スキャン」 |
+| スキャン実行 | 日常操作として一覧にも置く（`integration:trigger_scan`） |
 
-**接続後の変更操作**（いずれも admin のみ）
+**詳細ページ**（`/integrations/:id`。`[id]/layout.tsx` がヘッダーとタブを描画）
 
-- **名称を変更**: カードの表示名を変更する。接続や認証情報には影響しない
-- **認証情報を更新**: 設定済みの認証情報を上書きする（ローテーション時に使用）。保存済みの値は表示できないため、全項目を入力し直す。上書き後は App ID 等の表示情報も新しい認証情報の内容に更新される
+- ヘッダー: 表示名・種別・最終スキャン（最新の実行が完走していなければその状態を併記）と、日常操作（**スキャン実行**、1Password は **同期対象を管理** + 未承認候補の件数バッジ）
+- タブ: **概要**（`/integrations/:id`）・**スキャン履歴**（`/integrations/:id/scan-logs`。`integration:view_scan_logs` のみ）
+- 概要タブ「接続設定」: 表示名（**変更**）・認証情報（**更新** / **設定**、「インベントリで見る」リンク）・種別ごとの接続先情報（GitHub: App ID / Installation ID、Google Cloud: 認証方式 / Organization / Project ID / Service Account、Cloudflare: Account ID、AWS: IAM ロール ARN / リージョン（**接続設定を編集**）、1Password: 同期タグ / アカウント URL）
+- 概要タブ「切断」: 切断の説明とキー失効手順への導線、**切断** ボタン（`integration:delete`）。日常操作から離して置く
+- 切断済み（disconnected）の接続は一覧に出ないが、詳細ページは参照できる（操作は出さず、スキャン履歴を接続の記録として確認できる）
+
+**接続後の変更操作**（いずれも admin のみ、詳細ページの「接続設定」から）
+
+- **表示名の変更**: 接続や認証情報には影響しない
+- **認証情報の更新**: 設定済みの認証情報を上書きする（ローテーション時に使用）。保存済みの値は表示できないため、全項目を入力し直す。上書き後は App ID 等の表示情報も新しい認証情報の内容に更新される
 
 **GitHub App 接続フロー**
 - GitHub 連携は環境変数ベースで管理する（UI からの接続・切断は行わない）
 - 必要な環境変数: `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID`
 - 環境変数が設定されている場合、アプリ起動時に `integrations` テーブルへ自動同期される
-- 接続済みの場合、GitHub API（`GET /app`, `GET /app/installations/{id}`）から Organization 名・App 名を取得してカードに表示
+- 接続済みの場合、GitHub API（`GET /app`, `GET /app/installations/{id}`）から Organization 名・App 名を取得して詳細ページに表示
 - GitHub integration は環境変数で管理するため、UI の「切断」ボタンは表示しない
 
 **AWS 接続フロー**
@@ -453,7 +462,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | `GET` | `/api/integrations` | 接続済みインテグレーション一覧 |
 | `POST` | `/api/integrations` | インテグレーション接続（body: type/credentials） |
 | `PATCH` | `/api/integrations/:id` | 表示名の変更（body: `displayName` のみ。他のフィールドは 400） |
-| `DELETE` | `/api/integrations/:id` | インテグレーション切断 |
+| `DELETE` | `/api/integrations/:id` | インテグレーション切断。進行中（`queued` / `running`）のスキャンがある間は 409 で拒否する（worker の書き込み中に接続を消さないため。判定窓は `requestScan` の二重実行防止と同じ `SCAN_ACTIVE_WINDOW_MINUTES`） |
 | `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`。復号値は返さない） |
 | `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
 | `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |
@@ -480,7 +489,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 
 - 保存済みの認証情報を**読み出す API は存在しない**。復号できるのはスキャン実行時の scanner-job のみで、Web の如何なるルートからも値を返さない
 - したがって更新は部分更新ではなく**全置換**とし、UI のフォームも既存値を出さず常に空で開く
-- 認証情報から抽出した非秘密情報（App ID / Installation ID / SA のメールアドレス等）のみ `integrations.config` に保存し、カードの表示に使う。抽出は `@seiton/credentials-db` の `extractPublicIntegrationConfig()` が許可リストで行う
+- 認証情報から抽出した非秘密情報（App ID / Installation ID / SA のメールアドレス等）のみ `integrations.config` に保存し、一覧の行の要約・詳細ページの表示に使う。抽出は `@seiton/credentials-db` の `extractPublicIntegrationConfig()` が許可リストで行う
 - 表示名変更・認証情報の上書き / 削除は `audit_logs`（`resourceType: integration`）に記録する。記録するのは非秘密情報のみ
 - `PATCH` / `PUT` / `DELETE` はいずれも `integration:update` 権限（admin のみ）が必要
 
