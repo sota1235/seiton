@@ -1,7 +1,9 @@
 'use client'
 
 import {
+  ARCHIVE_BLOCKED_BY_ISSUER_MESSAGE,
   deriveCredentialDisplayStatus,
+  isArchiveBlockedByIssuer,
   type CredentialDisplayStatusKey,
 } from '@seiton/shared'
 import { ServiceIcon } from '@/components/icons'
@@ -22,8 +24,10 @@ export type CredentialDetailHeaderProps = {
   issuerStatus?: string | null
   issuerMissingSince?: string | null
   plannedAction?: string | null
-  /** 発行元同期対象（発行元で有効なうちはアーカイブ不可）かどうかの判定に使う */
+  /** 発行元同期対象（発行元に存在するうちはアーカイブ不可）かどうかの判定に使う */
   sourceIntegrationId?: string | null
+  /** 由来のインテグレーションの status。切断済みなら同期が止まっているためガードを外す */
+  sourceIntegrationStatus?: string | null
   /** 接続中インテグレーションの管理 Credential の場合、その表示情報（アーカイブを無効化する） */
   managedIntegration?: { id: string; displayName: string } | null
   onEdit: () => void
@@ -41,6 +45,7 @@ export function CredentialDetailHeader({
   issuerMissingSince = null,
   plannedAction = null,
   sourceIntegrationId = null,
+  sourceIntegrationStatus = null,
   managedIntegration,
   onEdit,
   onArchive,
@@ -53,13 +58,18 @@ export function CredentialDetailHeader({
     issuerMissingSince,
     plannedAction,
   })
-  // 発行元同期対象は、発行元で失効が確認できるまでアーカイブ不可（spec-inventory-lifecycle.md §7）
-  const issuerStillActive =
-    sourceIntegrationId !== null && (issuerStatus === null || issuerStatus === 'active')
+  // 発行元同期対象は、発行元で失効または消失が確認できるまでアーカイブ不可（spec-inventory-lifecycle.md §7）。
+  // 判定はサービス層（409）と同じ関数を使う
+  const blockedByIssuer = isArchiveBlockedByIssuer({
+    sourceIntegrationId,
+    sourceIntegrationStatus,
+    issuerStatus,
+    issuerMissingSince,
+  })
   const archiveDisabledReason = managedIntegration
     ? `インテグレーション「${managedIntegration.displayName}」の接続中はアーカイブできません。切断は インテグレーション管理 から行えます`
-    : issuerStillActive
-      ? '発行元でまだ有効なため、アーカイブできません。先に発行元のコンソールでキーを失効させてください'
+    : blockedByIssuer
+      ? ARCHIVE_BLOCKED_BY_ISSUER_MESSAGE
       : undefined
 
   return (

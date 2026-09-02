@@ -358,6 +358,46 @@ describe('archiveCredential', () => {
     expect(mocks.update).not.toHaveBeenCalled()
   })
 
+  it('発行元の一覧から消えたことが確認できていればアーカイブできる（状態が取れないクラス）', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      status: 'active',
+      sourceIntegrationId: 'int-1',
+      issuerStatus: null,
+      issuerMissingSince: new Date('2026-09-01T00:00:00Z'),
+    })
+    mocks.findFirstIntegrations.mockResolvedValueOnce({ status: 'active' })
+
+    await archiveCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ status: 'archived' }))
+  })
+
+  it('由来のインテグレーションが切断済みなら、発行元に存在していてもアーカイブできる', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'cred-1',
+      status: 'active',
+      sourceIntegrationId: 'int-1',
+      issuerStatus: null,
+      issuerMissingSince: null,
+    })
+    mocks.findFirstIntegrations.mockResolvedValueOnce({ status: 'disconnected' })
+
+    await archiveCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ status: 'archived' }))
+  })
+
   it('発行元同期対象でも issuer_status が未取得（null）のうちはアーカイブできない', async () => {
     mocks.findFirst.mockResolvedValue({
       id: 'cred-1',

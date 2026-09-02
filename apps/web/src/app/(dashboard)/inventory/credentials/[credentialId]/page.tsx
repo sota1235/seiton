@@ -285,6 +285,7 @@ export default function CredentialDetailPage() {
         issuerMissingSince={data.credential.issuerMissingSince ?? null}
         plannedAction={data.credential.plannedAction ?? null}
         sourceIntegrationId={data.credential.sourceIntegrationId ?? null}
+        sourceIntegrationStatus={data.credential.sourceIntegration?.status ?? null}
         managedIntegration={data.credential.managedIntegration}
         onEdit={() => setShowEditForm(!showEditForm)}
         onArchive={() => {

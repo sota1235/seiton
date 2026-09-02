@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   countDeadKeyDeployedTasks: vi.fn(),
   getIntegrationDisconnectedTasks: vi.fn(),
   countIntegrationDisconnectedTasks: vi.fn(),
+  getArchivedButPresentTasks: vi.fn(),
+  countArchivedButPresentTasks: vi.fn(),
 }))
 
 vi.mock('@seiton/db', () => ({
@@ -53,6 +55,8 @@ vi.mock('./task-queries', () => ({
   countDeadKeyDeployedTasks: mocks.countDeadKeyDeployedTasks,
   getIntegrationDisconnectedTasks: mocks.getIntegrationDisconnectedTasks,
   countIntegrationDisconnectedTasks: mocks.countIntegrationDisconnectedTasks,
+  getArchivedButPresentTasks: mocks.getArchivedButPresentTasks,
+  countArchivedButPresentTasks: mocks.countArchivedButPresentTasks,
 }))
 
 vi.mock('@/lib/auth', () => ({
@@ -145,6 +149,15 @@ const integrationDisconnectedTask = {
   integrationName: '旧 GitHub 連携',
 }
 
+const archivedButPresentTask = {
+  taskType: 'archived_but_present',
+  credentialId: 'cred-9',
+  serviceName: 'Google Cloud',
+  keyTypeName: 'Service Account Key',
+  identifierHint: '60d3bf5b',
+  issuerSyncedAt: '2026-09-01T00:00:00.000Z',
+}
+
 function createRequest(url: string) {
   return new Request(url) as unknown as import('next/server').NextRequest
 }
@@ -165,6 +178,7 @@ describe('GET /api/tasks', () => {
     mocks.getLinksAllDeadTasks.mockResolvedValue([linksAllDeadTask])
     mocks.getDeadKeyDeployedTasks.mockResolvedValue([deadKeyDeployedTask])
     mocks.getIntegrationDisconnectedTasks.mockResolvedValue([integrationDisconnectedTask])
+    mocks.getArchivedButPresentTasks.mockResolvedValue([archivedButPresentTask])
     mocks.countUnlinkedTasks.mockResolvedValue(5)
     mocks.countRotationDueTasks.mockResolvedValue(7)
     mocks.countNoteUnattachedTasks.mockResolvedValue(9)
@@ -174,6 +188,7 @@ describe('GET /api/tasks', () => {
     mocks.countLinksAllDeadTasks.mockResolvedValue(4)
     mocks.countDeadKeyDeployedTasks.mockResolvedValue(6)
     mocks.countIntegrationDisconnectedTasks.mockResolvedValue(2)
+    mocks.countArchivedButPresentTasks.mockResolvedValue(1)
   })
 
   it('認証されていない場合 401 を返す', async () => {
@@ -214,9 +229,10 @@ describe('GET /api/tasks', () => {
       linksAllDeadTask,
       deadKeyDeployedTask,
       integrationDisconnectedTask,
+      archivedButPresentTask,
     ])
     expect(body.counts).toEqual({
-      all: 9,
+      all: 10,
       unlinked: 1,
       rotation_due: 1,
       note_unattached: 1,
@@ -226,6 +242,7 @@ describe('GET /api/tasks', () => {
       links_all_dead: 1,
       dead_key_deployed: 1,
       integration_disconnected: 1,
+      archived_but_present: 1,
     })
     // 全種別の行を取得しているため件数専用クエリは呼ばれない
     expect(mocks.countUnlinkedTasks).not.toHaveBeenCalled()
@@ -252,7 +269,7 @@ describe('GET /api/tasks', () => {
       identifierHint: 'abcd',
     })
     expect(body.counts).toEqual({
-      all: 31,
+      all: 32,
       unlinked: 5,
       rotation_due: 7,
       note_unattached: 1,
@@ -262,6 +279,7 @@ describe('GET /api/tasks', () => {
       links_all_dead: 4,
       dead_key_deployed: 6,
       integration_disconnected: 2,
+      archived_but_present: 1,
     })
     expect(mocks.getUnlinkedTasks).not.toHaveBeenCalled()
     expect(mocks.getRotationDueTasks).not.toHaveBeenCalled()
@@ -278,7 +296,7 @@ describe('GET /api/tasks', () => {
     const body = await res.json()
     expect(body.tasks).toEqual([rotationDueTask])
     expect(body.counts).toEqual({
-      all: 33,
+      all: 34,
       unlinked: 5,
       rotation_due: 1,
       note_unattached: 9,
@@ -288,6 +306,7 @@ describe('GET /api/tasks', () => {
       links_all_dead: 4,
       dead_key_deployed: 6,
       integration_disconnected: 2,
+      archived_but_present: 1,
     })
   })
 

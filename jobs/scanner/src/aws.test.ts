@@ -502,7 +502,8 @@ describe('scanAWSIntegration', () => {
     expect(result.created).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     // 検出済み identifier は seen に含まれるため、全件 soft-delete の分岐に落ちない
-    // （notInArray 付きの soft-delete が 1 回呼ばれる）
-    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+    // （notInArray 付きの soft-delete が 1 回呼ばれる。存在同期の update は別途走る）
+    const softDeleteCalls = mocks.txSetMock.mock.calls.filter((call) => 'archivedAt' in (call[0] as object))
+    expect(softDeleteCalls).toHaveLength(1)
   })
 })

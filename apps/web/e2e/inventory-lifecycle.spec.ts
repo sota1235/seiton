@@ -34,7 +34,7 @@ test.describe('発行元同期の状態と操作ガード', () => {
     const res = await request.delete(`/api/inventory/credentials/${credential.id}`)
     expect(res.status()).toBe(409)
     const body = await res.json()
-    expect(body.error).toContain('発行元でまだ有効')
+    expect(body.error).toContain('発行元にまだ存在する')
 
     // 発行元での失効をスキャナが検知した状態にすると、表示が変わりアーカイブできる
     await seedCredentialIssuerState(credential.id, { issuerStatus: 'revoked' })
@@ -44,6 +44,80 @@ test.describe('発行元同期の状態と操作ガード', () => {
     await page.getByRole('button', { name: 'アーカイブする' }).click()
     await expect(page.getByText('アーカイブ', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '復元' })).toBeVisible()
+  })
+
+  test('存在しか分からない連携の Credential も、発行元に存在する間はアーカイブできず、消えたら可能になる', async ({
+    page,
+    request,
+  }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+    const { integrationId } = await seedIntegrationOnly(uniqueName('PresenceGuardInt'))
+    // 状態が取れないクラス: issuer_status は null のまま、存在だけが同期される
+    await seedCredentialIssuerState(credential.id, {
+      sourceIntegrationId: integrationId,
+      issuerStatus: null,
+      issuerMissingSince: null,
+    })
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await expect(page.getByText('発行元に存在することを', { exact: false })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeDisabled()
+
+    // スキャンで一覧から消えたことが記録されると、表示が変わりアーカイブできる
+    await seedCredentialIssuerState(credential.id, { issuerMissingSince: new Date() })
+    await page.reload()
+    await expect(page.getByText('発行元で未確認', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'アーカイブ', exact: true }).click()
+    await page.getByRole('button', { name: 'アーカイブする' }).click()
+    await expect(page.getByRole('button', { name: '復元' })).toBeVisible()
+  })
+
+  test('由来のインテグレーションを切断すると、発行元に存在していてもアーカイブできる', async ({
+    page,
+    request,
+  }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+    const { integrationId } = await seedIntegrationOnly(uniqueName('DisconnectedGuardInt'))
+    await seedCredentialIssuerState(credential.id, {
+      sourceIntegrationId: integrationId,
+      issuerStatus: null,
+      issuerMissingSince: null,
+    })
+
+    // 切断（データ保持）で同期が止まる
+    const disconnectRes = await request.delete(`/api/integrations/${integrationId}`)
+    expect(disconnectRes.status()).toBe(204)
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await expect(page.getByText('切断済み。同期は停止しています', { exact: false })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeEnabled()
+    const res = await request.delete(`/api/inventory/credentials/${credential.id}`)
+    expect(res.status()).toBe(200)
+  })
+
+  test('アーカイブ後も発行元に存在する Credential は「アーカイブ後も存在」タスクに出る', async ({
+    page,
+    request,
+  }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+    const { integrationId } = await seedIntegrationOnly(uniqueName('ArchivedPresentInt'))
+
+    // 手動管理のうちにアーカイブし、その後スキャンが発行元での存在を同期した状態を再現する
+    const archiveRes = await request.delete(`/api/inventory/credentials/${credential.id}`)
+    expect(archiveRes.ok()).toBe(true)
+    await seedCredentialIssuerState(credential.id, {
+      sourceIntegrationId: integrationId,
+      issuerStatus: null,
+      issuerMissingSince: null,
+    })
+
+    await page.goto('/inbox?tab=archived_but_present')
+    const card = page.getByRole('link').filter({ hasText: fixture.serviceName })
+    await expect(card).toBeVisible()
+    await expect(card.getByText('発行元にはまだキーが存在します', { exact: false })).toBeVisible()
   })
 
   test('発行元の一覧から消えた Credential は「発行元で未確認」と表示されタスクに出る', async ({

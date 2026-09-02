@@ -23,7 +23,7 @@ import {
 import type { ScanSummaryItem } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
-import { shouldUpdateLastUsedAt, softDeleteMissingLocations } from './scan-helpers'
+import { shouldUpdateLastUsedAt, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanLogCollector } from './scan-log-collector'
 
@@ -281,6 +281,9 @@ export async function scanAWSIntegration(
     // 作成と最終使用日時の反映のみ（用途・機密レベル等のユーザー編集項目には触れない）
     const awsAccessKeyResolved = await resolveServiceKeyType(organizationId, 'AWS', 'IAM Access Key')
 
+    // 発行元に存在すると確認できた Credential の id（存在の同期に使う）
+    const seenAccessKeyCredentialIds: string[] = []
+
     if (awsAccessKeyResolved) {
       for (const accessKey of accessKeys) {
         // アクセスキー ID は AWS コンソールでも公開表示される識別子であり、
@@ -293,11 +296,14 @@ export async function scanAWSIntegration(
             eq(identityCredentials.identifierHint, identifierHint),
           ),
         })
+        if (existingCredential) seenAccessKeyCredentialIds.push(existingCredential.id)
 
         if (!existingCredential) {
           const configUrl = `https://console.aws.amazon.com/iam/home#/users/details/${encodeURIComponent(accessKey.userName)}?section=security_credentials`
+          const credentialId = createId()
+          seenAccessKeyCredentialIds.push(credentialId)
           await tx.insert(identityCredentials).values({
-            id: createId(),
+            id: credentialId,
             organizationId,
             serviceId: awsAccessKeyResolved.serviceId,
             keyTypeId: awsAccessKeyResolved.keyTypeId,
@@ -321,6 +327,16 @@ export async function scanAWSIntegration(
           result.credentialsUpdated++
         }
       }
+
+      // IAM アクセスキーの存在の同期（spec-inventory-lifecycle.md §6.1）。
+      // 一部ユーザーのキー取得に失敗していれば「消えた」判定は行わない
+      await syncCredentialPresence(tx, {
+        organizationId,
+        integrationId,
+        keyTypeId: awsAccessKeyResolved.keyTypeId,
+        seenCredentialIds: seenAccessKeyCredentialIds,
+        complete: accessKeyFailures === 0,
+      })
     } else {
       collector.warn('AWS サービスが有効化されていないため、IAM アクセスキーの Credential 作成をスキップします')
     }
