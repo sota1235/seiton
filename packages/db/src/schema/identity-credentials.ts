@@ -52,6 +52,8 @@ export const identityCredentials = pgTable('identity_credentials', {
   serviceIdx: index('idx_identity_credentials_service').on(table.serviceId),
   keyTypeIdx: index('idx_identity_credentials_key_type').on(table.keyTypeId),
   sourceIntegrationIdx: index('idx_identity_credentials_source_integration').on(table.sourceIntegrationId),
+  // 要対応タスクの導出・一覧の基本条件（organization_id + status）
+  orgStatusIdx: index('idx_identity_credentials_org_status').on(table.organizationId, table.status),
   // 1 インテグレーションにつき管理 Credential は 1 行
   managedIntegrationUniq: uniqueIndex('identity_credentials_managed_integration_unique')
     .on(table.managedIntegrationId),

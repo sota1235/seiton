@@ -88,6 +88,7 @@ function makeTxMock(
         where: vi.fn()
           .mockResolvedValueOnce(locationIds.map((id) => ({ id })))         // identity_locations select
           .mockResolvedValueOnce(credentialIds.map((id) => ({ credentialId: id }))) // nhi_links select
+          .mockResolvedValueOnce([])                                         // source_integration_id で同期中の Credential
           // 削除対象の絞り込み（スキャナ作成の Credential / 他インテグレーションの
           // 管理 Credential / 他 Location へのリンク）
           .mockResolvedValueOnce(credentialIds.map((id) => ({ id })))       // scanner 作成分
@@ -133,9 +134,9 @@ describe('DELETE /api/integrations/[id]', () => {
       mockCtx,
     )
     expect(res.status).toBe(204)
-    // credential_admins, note_credentials, location_admins, nhi_links(location 側),
-    // identity_credentials, identity_locations, scan_logs, integrations = 8 delete calls
-    expect(tx.delete).toHaveBeenCalledTimes(8)
+    // credential_admins, note_credentials, nhi_links(credential 側), location_admins,
+    // nhi_links(location 側), identity_credentials, identity_locations, scan_logs, integrations = 9 delete calls
+    expect(tx.delete).toHaveBeenCalledTimes(9)
     // セルフインベントリの管理レコードも削除される
     expect(mocks.releaseManagedInventoryInTx).toHaveBeenCalledWith(
       tx,
@@ -151,6 +152,7 @@ describe('DELETE /api/integrations/[id]', () => {
           where: vi.fn()
             .mockResolvedValueOnce([{ id: 'loc-1' }])                 // identity_locations
             .mockResolvedValueOnce([{ credentialId: 'cred-managed' }]) // nhi_links
+            .mockResolvedValueOnce([])                                 // source_integration_id で同期中
             .mockResolvedValueOnce([{ id: 'cred-managed' }])          // scanner 作成分
             .mockResolvedValueOnce([{ id: 'cred-managed' }])          // 他所有の管理 credential
             .mockResolvedValueOnce([]),                                // 他 Location へのリンク
@@ -181,6 +183,7 @@ describe('DELETE /api/integrations/[id]', () => {
           where: vi.fn()
             .mockResolvedValueOnce([{ id: 'loc-1' }])                 // identity_locations
             .mockResolvedValueOnce([{ credentialId: 'cred-manual' }]) // nhi_links
+            .mockResolvedValueOnce([])                                 // source_integration_id で同期中
             .mockResolvedValueOnce([])                                 // scanner 作成分（該当なし = 手動登録）
             .mockResolvedValueOnce([])                                 // 他所有の管理 credential
             .mockResolvedValueOnce([]),                                // 他 Location へのリンク

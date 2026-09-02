@@ -637,13 +637,7 @@ export async function getIntegrationDisconnectedTasks(
   organizationId: string,
   userId?: string,
 ): Promise<IntegrationDisconnectedTask[]> {
-  const disconnectedIntegrations = db
-    .select({ id: integrations.id })
-    .from(integrations)
-    .where(and(
-      eq(integrations.organizationId, organizationId),
-      eq(integrations.status, 'disconnected'),
-    ))
+  const disconnectedIntegrations = disconnectedIntegrationIds(organizationId)
 
   const locationConditions: SQL[] = [
     eq(identityLocations.organizationId, organizationId),
@@ -659,38 +653,36 @@ export async function getIntegrationDisconnectedTasks(
     ))
   }
 
-  const locationRows = await db
-    .select({
-      entityId: identityLocations.id,
-      displayName: identityLocations.identifier,
-      serviceName: services.name,
-      integrationName: integrations.displayName,
-    })
-    .from(identityLocations)
-    .innerJoin(services, eq(identityLocations.serviceId, services.id))
-    .innerJoin(integrations, eq(identityLocations.integrationId, integrations.id))
-    .where(and(...locationConditions))
-
-  const credentialRows = await queryCredentialTaskRows(
-    (conditions) => db
+  // Location 側と Credential 側は独立しているため並行に取得する
+  const [locationRows, credentialRows] = await Promise.all([
+    db
       .select({
-        credentialId: identityCredentials.id,
-        displayName: sql<string>`${services.name} || ' / ' || ${credentialKeyTypes.name}`,
+        entityId: identityLocations.id,
+        displayName: identityLocations.identifier,
         serviceName: services.name,
         integrationName: integrations.displayName,
       })
-      .from(identityCredentials)
-      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
-      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
-      .innerJoin(integrations, eq(identityCredentials.sourceIntegrationId, integrations.id))
-      .where(and(...conditions)),
-    [
-      eq(identityCredentials.organizationId, organizationId),
-      eq(identityCredentials.status, 'active'),
-      inArray(identityCredentials.sourceIntegrationId, disconnectedIntegrations),
-    ],
-    userId,
-  )
+      .from(identityLocations)
+      .innerJoin(services, eq(identityLocations.serviceId, services.id))
+      .innerJoin(integrations, eq(identityLocations.integrationId, integrations.id))
+      .where(and(...locationConditions)),
+    queryCredentialTaskRows(
+      (conditions) => db
+        .select({
+          credentialId: identityCredentials.id,
+          displayName: sql<string>`${services.name} || ' / ' || ${credentialKeyTypes.name}`,
+          serviceName: services.name,
+          integrationName: integrations.displayName,
+        })
+        .from(identityCredentials)
+        .innerJoin(services, eq(identityCredentials.serviceId, services.id))
+        .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
+        .innerJoin(integrations, eq(identityCredentials.sourceIntegrationId, integrations.id))
+        .where(and(...conditions)),
+      integrationDisconnectedCredentialBaseConditions(organizationId, disconnectedIntegrations),
+      userId,
+    ),
+  ])
 
   return [
     ...locationRows.map((row) => ({
@@ -712,12 +704,56 @@ export async function getIntegrationDisconnectedTasks(
   ]
 }
 
+function integrationDisconnectedCredentialBaseConditions(
+  organizationId: string,
+  disconnectedIntegrations: ReturnType<typeof disconnectedIntegrationIds>,
+): SQL[] {
+  return [
+    eq(identityCredentials.organizationId, organizationId),
+    eq(identityCredentials.status, 'active'),
+    inArray(identityCredentials.sourceIntegrationId, disconnectedIntegrations),
+  ]
+}
+
+function disconnectedIntegrationIds(organizationId: string) {
+  return db
+    .select({ id: integrations.id })
+    .from(integrations)
+    .where(and(
+      eq(integrations.organizationId, organizationId),
+      eq(integrations.status, 'disconnected'),
+    ))
+}
+
+// 件数は行を取らずに count(*) で数える（タブのバッジ表示のために毎回全行を転送しない）
 export async function countIntegrationDisconnectedTasks(
   organizationId: string,
   userId?: string,
 ): Promise<number> {
-  const rows = await getIntegrationDisconnectedTasks(organizationId, userId)
-  return rows.length
+  const disconnected = disconnectedIntegrationIds(organizationId)
+
+  const locationConditions: SQL[] = [
+    eq(identityLocations.organizationId, organizationId),
+    isNull(identityLocations.archivedAt),
+    inArray(identityLocations.integrationId, disconnected),
+  ]
+  if (userId) {
+    locationConditions.push(inArray(
+      identityLocations.id,
+      db.select({ locationId: locationAdmins.locationId })
+        .from(locationAdmins)
+        .where(eq(locationAdmins.userId, userId)),
+    ))
+  }
+
+  const [locationRows, credentialCount] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(identityLocations)
+      .where(and(...locationConditions)),
+    countCredentialTasks(integrationDisconnectedCredentialBaseConditions(organizationId, disconnected), userId),
+  ])
+  return (locationRows[0]?.count ?? 0) + credentialCount
 }
 
 // #7 アーカイブ後も発行元に存在: 由来のインテグレーションが接続中で、直近のスキャンで

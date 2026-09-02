@@ -1,4 +1,5 @@
 'use client'
+import { apiErrorMessage } from '@/lib/api-error'
 
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
@@ -130,8 +131,7 @@ export default function InventoryDetailPage() {
       if (!res.ok) {
         // 失敗を握りつぶすとダイアログだけ閉じ、削除できたと誤解される。
         // 理由（スキャナ由来・権限不足等）は API のメッセージをそのまま添える
-        const data = await res.json().catch(() => ({}))
-        const reason = typeof data.error === 'string' ? data.error : null
+        const reason = await apiErrorMessage(res, '')
         setDeleteError(reason ? `削除に失敗しました: ${reason}` : '削除に失敗しました。時間をおいて再度お試しください。')
         return
       }
@@ -154,8 +154,7 @@ export default function InventoryDetailPage() {
       } else {
         // 削除ダイアログは閉じているため、ダイアログ用の deleteError ではなく
         // ページ上のバナーに出す（同一識別子の衝突など、ユーザーが解消すべき理由を含む）
-        const data = await res.json().catch(() => ({}))
-        const reason = typeof data.error === 'string' ? data.error : null
+        const reason = await apiErrorMessage(res, '')
         setRestoreError(reason ? `復元に失敗しました: ${reason}` : '復元に失敗しました。時間をおいて再度お試しください。')
       }
     } catch (err) {

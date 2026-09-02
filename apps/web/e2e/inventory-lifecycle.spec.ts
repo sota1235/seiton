@@ -34,7 +34,8 @@ test.describe('発行元同期の状態と操作ガード', () => {
     const res = await request.delete(`/api/inventory/credentials/${credential.id}`)
     expect(res.status()).toBe(409)
     const body = await res.json()
-    expect(body.error).toContain('発行元にまだ存在する')
+    // 文言ではなく安定したコードで判定する（文言変更で E2E を壊さない）
+    expect(body.code).toBe('ISSUER_STILL_ACTIVE')
 
     // 発行元での失効をスキャナが検知した状態にすると、表示が変わりアーカイブできる
     await seedCredentialIssuerState(credential.id, { issuerStatus: 'revoked' })

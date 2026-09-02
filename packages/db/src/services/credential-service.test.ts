@@ -58,7 +58,7 @@ vi.mock('./tenant-validation', () => ({
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
-import { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, syncCredentialIssuerState, markCredentialMissingAtIssuer, restoreManualLocation, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
+import { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, restoreManualLocation, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
 import { ServiceConfigError } from './service-config-service'
 
 describe('createCredential', () => {
@@ -287,6 +287,7 @@ describe('updateCredential', () => {
 describe('archiveCredential', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.transaction.mockImplementation(async (fn: Function) => fn({ update: mocks.update }))
     const updateReturningMock = vi.fn().mockResolvedValue([])
     const updateWhereMock = vi.fn().mockReturnValue({ returning: updateReturningMock })
     mocks.updateSet.mockReturnValue({ where: updateWhereMock })
@@ -336,6 +337,7 @@ describe('archiveCredential', () => {
         before: { status: 'active' },
         after: { status: 'archived' },
       }),
+      expect.anything(),
     )
   })
 
@@ -440,6 +442,7 @@ describe('archiveCredential', () => {
 describe('restoreCredential', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.transaction.mockImplementation(async (fn: Function) => fn({ update: mocks.update }))
     const updateReturningMock = vi.fn().mockResolvedValue([])
     const updateWhereMock = vi.fn().mockReturnValue({ returning: updateReturningMock })
     mocks.updateSet.mockReturnValue({ where: updateWhereMock })
@@ -479,6 +482,7 @@ describe('restoreCredential', () => {
         before: { status: 'archived' },
         after: { status: 'active' },
       }),
+      expect.anything(),
     )
   })
 })
@@ -486,6 +490,7 @@ describe('restoreCredential', () => {
 describe('setCredentialPlannedAction', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.transaction.mockImplementation(async (fn: Function) => fn({ update: mocks.update }))
     const updateWhereMock = vi.fn().mockResolvedValue(undefined)
     mocks.updateSet.mockReturnValue({ where: updateWhereMock })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
@@ -511,6 +516,7 @@ describe('setCredentialPlannedAction', () => {
         before: { plannedAction: null, plannedActionNote: null },
         after: { plannedAction: 'revoke', plannedActionNote: null },
       }),
+      expect.anything(),
     )
   })
 
@@ -535,6 +541,7 @@ describe('setCredentialPlannedAction', () => {
       expect.objectContaining({
         after: { plannedAction: 'revoke', plannedActionNote: '移行完了後に失効させる' },
       }),
+      expect.anything(),
     )
   })
 
@@ -577,7 +584,37 @@ describe('setCredentialPlannedAction', () => {
         before: { plannedAction: 'revoke', plannedActionNote: '移行完了後に失効させる' },
         after: { plannedAction: null, plannedActionNote: null },
       }),
+      expect.anything(),
     )
+  })
+
+  it('アーカイブ済みの Credential には宣言できない（ARCHIVED）', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', status: 'archived', plannedAction: null, plannedActionNote: null })
+
+    await expect(
+      setCredentialPlannedAction({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        plannedAction: 'revoke',
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    ).rejects.toMatchObject({ code: 'ARCHIVED' })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('アーカイブ済みでも宣言の取り消し（null）は受け付ける', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', status: 'archived', plannedAction: 'revoke', plannedActionNote: 'memo' })
+
+    await setCredentialPlannedAction({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      plannedAction: null,
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ plannedAction: null }))
   })
 
   it('Credential が見つからない場合 NOT_FOUND を投げる', async () => {
@@ -592,50 +629,6 @@ describe('setCredentialPlannedAction', () => {
         actorId: 'user-1',
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
-  })
-})
-
-describe('syncCredentialIssuerState / markCredentialMissingAtIssuer', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    const updateWhereMock = vi.fn().mockResolvedValue(undefined)
-    mocks.updateSet.mockReturnValue({ where: updateWhereMock })
-    mocks.update.mockReturnValue({ set: mocks.updateSet })
-  })
-
-  it('発行元の状態を issuer_* 列に反映し、消失フラグをクリアする', async () => {
-    await syncCredentialIssuerState({
-      credentialId: 'cred-1',
-      issuerStatus: 'expired',
-      issuerCredentialId: 'apikey_01',
-    })
-
-    expect(mocks.updateSet).toHaveBeenCalledWith(
-      expect.objectContaining({
-        issuerStatus: 'expired',
-        issuerCredentialId: 'apikey_01',
-        issuerMissingSince: null,
-      }),
-    )
-    // 台帳 status には触れない
-    const setArg = mocks.updateSet.mock.calls[0]![0]!
-    expect(setArg).not.toHaveProperty('status')
-  })
-
-  it('issuerCredentialId 未指定なら既存値を上書きしない', async () => {
-    await syncCredentialIssuerState({ credentialId: 'cred-1', issuerStatus: 'active' })
-
-    const setArg = mocks.updateSet.mock.calls[0]![0]!
-    expect(setArg).not.toHaveProperty('issuerCredentialId')
-  })
-
-  it('消失の記録は issuer_status を保持したまま時刻のみセットする', async () => {
-    await markCredentialMissingAtIssuer({ credentialId: 'cred-1' })
-
-    const setArg = mocks.updateSet.mock.calls[0]![0]!
-    expect(setArg).toHaveProperty('issuerMissingSince')
-    expect(setArg).not.toHaveProperty('issuerStatus')
-    expect(setArg).not.toHaveProperty('status')
   })
 })
 
@@ -1547,6 +1540,7 @@ describe('managed credential のロック', () => {
 describe('restoreManualLocation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.transaction.mockImplementation(async (fn: Function) => fn({ update: mocks.update }))
     mocks.updateSet.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
   })
@@ -1576,6 +1570,7 @@ describe('restoreManualLocation', () => {
     )
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({ action: AUDIT_ACTIONS.LOCATION_RESTORE, resourceId: 'loc-1' }),
+      expect.anything(),
     )
   })
 
@@ -1598,6 +1593,29 @@ describe('restoreManualLocation', () => {
       actorId: 'user-1',
     })).rejects.toMatchObject({ code: 'DUPLICATE' })
     expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('切断済みインテグレーション由来の Location は手動で復元できる', async () => {
+    mocks.findFirstLocations
+      .mockResolvedValueOnce({
+        id: 'loc-1',
+        organizationId: 'org-1',
+        serviceId: 'svc-1',
+        identifier: 'ident',
+        integrationId: 'int-old',
+        managedIntegrationId: null,
+        archivedAt: new Date('2026-01-01T00:00:00Z'),
+      })
+    mocks.findFirstIntegrations.mockResolvedValueOnce({ status: 'disconnected' })
+
+    await restoreManualLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ archivedAt: null }))
   })
 
   it('スキャナ由来の Location は手動復元できない（SCANNER_MANAGED）', async () => {

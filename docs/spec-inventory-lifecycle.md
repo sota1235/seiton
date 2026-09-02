@@ -123,7 +123,7 @@ stateDiagram
 
 **存在の同期**（全スキャナ共通ヘルパー `syncCredentialPresence`）:
 
-- 一覧に居た Credential: `source_integration_id` を付与（未設定の場合のみ。他インテグレーションが既に同期している行は奪わない）、`issuer_synced_at` を更新、`issuer_missing_since` をクリア。`status` には触れない（archived の行も同期する）
+- 一覧に居た Credential: `source_integration_id` を付与（未設定、または同期元が切断済みの場合。切断→再接続では新しいインテグレーション行が引き取る。接続中の他インテグレーションが同期している行とセルフインベントリの管理行は奪わない）、`issuer_synced_at` を更新、`issuer_missing_since` をクリア。`status` には触れない（archived の行も同期する）
 - 一覧に居なかった Credential（`source_integration_id` が当該インテグレーションの行のうち、今回見えなかったもの）: `issuer_missing_since` を初回のみセット
 - 当該種別の取得が部分的にでも失敗したスキャンでは「居なかった」判定を行わない（§6.2。見えなかっただけの可能性があるため）。「居た」側の更新は常に行う
 
@@ -156,7 +156,7 @@ stateDiagram
 | 選択 | integrations 行 | Location / Credential | 用途 |
 |---|---|---|---|
 | **切断（データ保持）** | `status='disconnected'` に更新（行は残す。接続履歴として参照可能。接続用認証情報は credentials DB から従来どおり削除） | `status` は変更しない。要対応 #6（切断済み連携由来）として表示 | 一時的な切断・付け替え |
-| **切断（関連データも削除）** | 行を hard delete | スキャン検出分を hard delete（従来どおりの除外条件: 手動登録・他インテグレーション管理・他 Location にもリンクされた Credential は消さない） | サービス解約・作り直し |
+| **切断（関連データも削除）** | 行を hard delete | スキャン検出分を hard delete（Location にリンクされた Credential に加え、`source_integration_id` で同期していた Location を持たない Credential も対象。従来どおりの除外条件: 手動登録・他インテグレーション管理・他 Location にもリンクされた Credential は消さず、`source_integration_id` だけを外して手動管理に戻す） | サービス解約・作り直し |
 
 **再接続時の引き取り（Phase C の検討事項）**: 切断（データ保持）後に同種のインテグレーションを再接続すると、スキャナは新しい `integration_id` で Location を再作成し、旧行が孤児として残る。スキャン時の突合で「同一 org・同一タイプ・同一 identifier の Location が切断済みインテグレーション配下にあれば `integration_id` を付け替えて引き取る」挙動を Phase C で検討する。
 
@@ -207,7 +207,7 @@ stateDiagram
 - サービスプリセット `Claude` に `integrationType: 'anthropic'` を追加（key type `API Key` / `Admin API Key` は定義済み）
 - credentials-db に Admin API Key の payload 型・store/reader。接続時は既存のセルフインベントリ（`spec-integration-credential-self-management.md`）で Admin API Key 自体を管理 Credential として登録
 - `jobs/scanner/src/anthropic-fetch.ts`: `GET /v1/organizations/api_keys` のページング取得（`after_id` カーソル）
-- `jobs/scanner/src/anthropic.ts`: `issuer_credential_id`（= Anthropic の `id`）で突合し、作成 + `issuer_*` 同期。マッピング: `partial_key_hint`→`identifier_hint`、`name`→`purpose`、`status`→`issuer_status`、Console URL→`config_url`。Location は作成しない（設置先は不明のため）
+- `jobs/scanner/src/anthropic.ts`: `issuer_credential_id`（= Anthropic の `id`）で突合し、作成 + `issuer_*` 同期（存在の同期は C-2 の `syncCredentialPresence` を使い、`issuer_status` / `issuer_credential_id` の同期を同ヘルパーの拡張として実装する。書き込み経路を 2 本にしない）。マッピング: `partial_key_hint`→`identifier_hint`、`name`→`purpose`、`status`→`issuer_status`、Console URL→`config_url`。Location は作成しない（設置先は不明のため）
 - web UI: `IntegrationType` union・接続/認証情報ダイアログへの分岐追加。ユーザードキュメント新設
 - **D-2（任意・後続）**: Usage API（`group_by[]=api_key_id`・`bucket_width=1d`）で `last_used_at` を充填（`shouldUpdateLastUsedAt` 経由）
 - 制約の明記: Admin API は個人アカウント・Claude Enterprise・Claude Platform on AWS では利用不可。キー新規発行は不可（管理のみ）。Admin API Key は組織の最高権限級 NHI であることを接続 UI で警告する

@@ -9,6 +9,7 @@ import { CredentialInfoSection } from '../../[nhiId]/components/credential-info-
 import { PermissionsSection } from '../../components/permissions-section'
 import { LinkedLocationsSection } from './components/linked-locations-section'
 import { AuditHistorySection } from '../../components/audit-history-section'
+import { apiErrorMessage } from '@/lib/api-error'
 import { DeleteConfirmDialog } from './components/delete-confirm-dialog'
 import { PlannedActionDialog } from './components/planned-action-dialog'
 import { CancelPlannedActionDialog } from './components/cancel-planned-action-dialog'
@@ -187,9 +188,8 @@ export default function CredentialDetailPage() {
         setShowDeleteDialog(false)
         await fetchDetail()
       } else {
-        // 発行元でまだ有効（409）等の理由をダイアログ内に表示する
-        const body = await res.json().catch(() => null)
-        setArchiveError(body?.error ?? 'アーカイブに失敗しました')
+        // 発行元にまだ存在する（409）等の理由をダイアログ内に表示する
+        setArchiveError(await apiErrorMessage(res, 'アーカイブに失敗しました'))
       }
     } finally {
       setIsDeleting(false)

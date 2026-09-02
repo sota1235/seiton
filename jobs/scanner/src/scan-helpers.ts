@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
 // DB 接続はトランザクション経由で受け取るため、ここではテーブル定義のみ import する
-import { identityCredentials, identityLocations } from '@seiton/db'
+import { identityCredentials, identityLocations, integrations } from '@seiton/db'
 
 /**
  * LIKE / NOT LIKE パターンに埋め込む値のメタ文字（\ % _）をエスケープする。
@@ -102,8 +102,9 @@ export type SyncCredentialPresenceParams = {
  * 自動検出した Credential の「発行元に存在するか」を同期する（全スキャナ共通。
  * spec-inventory-lifecycle.md §6.1 の「存在の同期」）。
  *
- * - 居た行: source_integration_id を付与（未設定の場合のみ。他インテグレーションが
- *   同期中の行は奪わない）、issuer_synced_at 更新、issuer_missing_since クリア
+ * - 居た行: source_integration_id を付与（未設定、または同期元が切断済みの場合。接続中の
+ *   他インテグレーションが同期中の行と管理行は奪わない）、issuer_synced_at 更新、
+ *   issuer_missing_since クリア
  * - 居なかった行（このインテグレーションが同期している同種別の行のうち今回見えなかったもの）:
  *   issuer_missing_since を初回のみセット
  *
@@ -118,10 +119,22 @@ export async function syncCredentialPresence(
   const seen = [...new Set(params.seenCredentialIds)]
 
   if (seen.length > 0) {
+    // 同期元の引き取りルール:
+    // - セルフインベントリの管理行（managed_integration_id あり）は所有者が固定なので付けない
+    //   （別インテグレーションが同じアカウントを列挙しても奪わない）
+    // - 未設定なら付与する
+    // - 切断済みインテグレーションが同期元のままなら引き取る（切断→再接続で新しい行になるため）
+    // - それ以外（接続中の別インテグレーションが同期中）は奪わない
+    const disconnectedIntegrationIds = sql`(SELECT ${integrations.id} FROM ${integrations} WHERE ${integrations.status} = 'disconnected')`
     await tx
       .update(identityCredentials)
       .set({
-        sourceIntegrationId: sql`COALESCE(${identityCredentials.sourceIntegrationId}, ${params.integrationId})`,
+        sourceIntegrationId: sql`CASE
+          WHEN ${identityCredentials.managedIntegrationId} IS NOT NULL THEN ${identityCredentials.sourceIntegrationId}
+          WHEN ${identityCredentials.sourceIntegrationId} IS NULL THEN ${params.integrationId}
+          WHEN ${identityCredentials.sourceIntegrationId} IN ${disconnectedIntegrationIds} THEN ${params.integrationId}
+          ELSE ${identityCredentials.sourceIntegrationId}
+        END`,
         issuerMissingSince: null,
         issuerSyncedAt: now,
         updatedAt: now,

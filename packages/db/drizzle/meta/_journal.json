@@ -204,6 +204,13 @@
       "when": 1788267452541,
       "tag": "0028_planned_action_note_revocation_guide",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1788327785131,
+      "tag": "0029_identity_credentials_org_status_index",
+      "breakpoints": true
     }
   ]
 }

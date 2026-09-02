@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('@seiton/db', () => ({
   identityLocations: {},
   identityCredentials: {},
+  integrations: {},
 }))
 
 import { escapeLikePattern, softDeleteMissingLocations, shouldUpdateLastUsedAt, syncCredentialPresence } from './scan-helpers'

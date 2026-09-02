@@ -21,7 +21,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { status, sort, order, serviceId } = parsed.data
+  const { status, order, serviceId } = parsed.data
 
   const conditions = [eq(identityCredentials.organizationId, organizationId)]
 
@@ -43,7 +43,8 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     where: and(...conditions),
     orderBy: [orderFn(sortColumn)],
     with: {
-      nhiLinks: true,
+      // アーカイブ済み Location へのリンクは保持されるため、設置先の数は稼働中の Location だけを数える
+      nhiLinks: { with: { location: { columns: { archivedAt: true } } } },
       ownerTeam: true,
       service: true,
       keyType: true,
@@ -66,7 +67,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     issuerMissingSince: cred.issuerMissingSince,
     plannedAction: cred.plannedAction,
     sourceIntegrationId: cred.sourceIntegrationId,
-    locationCount: cred.nhiLinks.length,
+    locationCount: cred.nhiLinks.filter((link) => !link.location?.archivedAt).length,
     createdAt: cred.createdAt,
     managedIntegration: cred.managedIntegration
       ? { id: cred.managedIntegration.id, displayName: cred.managedIntegration.displayName }

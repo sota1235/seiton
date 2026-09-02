@@ -80,18 +80,6 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     return NextResponse.json({ error: 'Not Found' }, { status: 404 })
   }
 
-  // 発行元を同期しているインテグレーション（表示と §7 ガード判定に使う）。
-  // managedIntegration とは別の関係のためリレーションではなく個別に引く
-  const sourceIntegration = credential.sourceIntegrationId
-    ? await db.query.integrations.findFirst({
-        where: and(
-          eq(integrations.id, credential.sourceIntegrationId),
-          eq(integrations.organizationId, organizationId),
-        ),
-        columns: { id: true, displayName: true, status: true },
-      })
-    : null
-
   const linkedLocations = credential.nhiLinks
     .filter((link) => link.location)
     .map((link) => ({
@@ -102,12 +90,17 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       lastSeenAt: link.location.lastSeenAt,
       // 管理 Location（seiton への格納事実）とのリンクは接続中は解除できない（UI で無効化）
       isManaged: link.location.managedIntegrationId !== null,
+      // リンクは Location のアーカイブ後も保持される（spec-inventory-lifecycle.md §5）ため、
+      // 設置先として現役かどうかを UI で区別できるように返す
+      archivedAt: link.location.archivedAt,
     }))
 
   const HISTORY_PREVIEW_LIMIT = 5
   // LIMIT+1 件取得し、超過分があれば「もっと見る」を表示する判定に使う
-  // OR句を避けるため、2つのクエリに分けて結合する
-  const [credentialLogs, linkLogs] = await Promise.all([
+  // OR句を避けるため、2つのクエリに分けて結合する。
+  // 発行元を同期しているインテグレーション（表示と §7 ガード判定に使う）も独立なので同時に引く
+  // （managedIntegration とは別の関係のためリレーションではなく個別に引く）
+  const [credentialLogs, linkLogs, sourceIntegration] = await Promise.all([
     db.query.auditLogs.findMany({
       where: and(
         eq(auditLogs.organizationId, organizationId),
@@ -126,6 +119,15 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       orderBy: [desc(auditLogs.createdAt)],
       limit: HISTORY_PREVIEW_LIMIT + 1,
     }),
+    credential.sourceIntegrationId
+      ? db.query.integrations.findFirst({
+          where: and(
+            eq(integrations.id, credential.sourceIntegrationId),
+            eq(integrations.organizationId, organizationId),
+          ),
+          columns: { id: true, displayName: true, status: true },
+        })
+      : Promise.resolve(null),
   ])
   const fetchedLogs = [...credentialLogs, ...linkLogs]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())

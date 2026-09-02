@@ -14,6 +14,8 @@ export type LinkedLocation = {
   lastSeenAt: string
   /** seiton の管理 Location（インテグレーション接続中はリンク解除不可） */
   isManaged?: boolean
+  /** アーカイブ済みの Location（リンクは保持されるが、設置先としては現役でない） */
+  archivedAt?: string | null
 }
 
 export type LinkedLocationsSectionProps = {
@@ -67,6 +69,11 @@ export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: L
                 </NextLink>
                 <span className="text-xs text-gray-400 font-mono truncate min-w-0 max-w-full sm:max-w-xs">{loc.path}</span>
                 {loc.isManaged && <ManagedBadge />}
+                {loc.archivedAt && (
+                  <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 shrink-0 whitespace-nowrap">
+                    アーカイブ
+                  </span>
+                )}
               </div>
               <div className="flex items-center justify-between gap-2 shrink-0 sm:justify-start">
                 <span className="text-xs text-gray-400 whitespace-nowrap">{formatDate(loc.lastSeenAt)}</span>
