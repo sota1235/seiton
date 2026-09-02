@@ -56,9 +56,8 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     where: and(
       eq(identityLocations.id, nhiId),
       eq(identityLocations.organizationId, organizationId),
-      // 削除済み（soft-delete）の Location は存在しないものとして扱う。
-      // 返してしまうと削除後も詳細画面が開き、編集・削除を再実行できてしまう
-      isNull(identityLocations.deletedAt),
+      // アーカイブ済みも返す（閲覧と復元のため。spec-inventory-lifecycle.md §3.1）。
+      // 編集・削除は archived_at を検証する各ハンドラ側で拒否する
     ),
     with: {
       integration: true,
@@ -137,9 +136,14 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       managedIntegration: location.managedIntegration
         ? { id: location.managedIntegration.id, displayName: location.managedIntegration.displayName }
         : null,
-      // 手動作成の Location のみ編集・削除できる（スキャナ由来は次回スキャンで復元され、
-      // システム管理の Location は切断時に自動解消される）
-      isManual: location.integrationId === null && location.managedIntegrationId === null,
+      // 手動作成の Location と、切断済みインテグレーション由来の Location を編集・アーカイブできる
+      // （接続中のスキャナ由来は次回スキャンで復元されるため不可。切断済みはスキャナが動かないため
+      // 人間の判断に委ねる。システム管理の Location は切断時に自動解消される）
+      isManual:
+        (location.integrationId === null || location.integration?.status === 'disconnected') &&
+        location.managedIntegrationId === null,
+      // アーカイブ済みか（表示と復元ボタンの出し分けに使う）
+      archivedAt: location.archivedAt,
     },
     credential: credential
       ? {
@@ -195,7 +199,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
       eq(identityLocations.id, nhiId),
       eq(identityLocations.organizationId, organizationId),
       // 削除済みの Location に Enrichment / メタデータ更新を行わせない
-      isNull(identityLocations.deletedAt),
+      isNull(identityLocations.archivedAt),
     ),
     with: {
       nhiLinks: true,

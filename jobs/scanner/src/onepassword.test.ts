@@ -291,7 +291,7 @@ describe('scanOnePasswordIntegration', () => {
     expect(locationInserts()).toHaveLength(0)
     expect(mocks.txLocationsFindManyMock).toHaveBeenCalledTimes(1)
     const update = locationUpdates().find((u) => 'lastSeenAt' in u.set)!
-    expect(update.set['deletedAt']).toBeNull()
+    expect(update.set['archivedAt']).toBeNull()
   })
 
   it('タグが外れた approved アイテムも Location は維持される（lastTaggedAt は更新しない）', async () => {
@@ -331,7 +331,7 @@ describe('scanOnePasswordIntegration', () => {
     await scanOnePasswordIntegration('int-1', 'org-1', collector)
 
     expect(locationInserts()).toHaveLength(0)
-    expect(locationUpdates().filter((u) => !('deletedAt' in u.set))).toHaveLength(0)
+    expect(locationUpdates().filter((u) => !('archivedAt' in u.set))).toHaveLength(0)
   })
 
   it('Vault 単位の取得失敗では missing_since を立てない（見えなかっただけ）', async () => {

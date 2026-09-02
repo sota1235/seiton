@@ -76,7 +76,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
     where: and(
       eq(identityLocations.organizationId, organizationId),
       eq(identityLocations.identifier, location.identifier),
-      isNull(identityLocations.deletedAt),
+      isNull(identityLocations.archivedAt),
     ),
   })
 

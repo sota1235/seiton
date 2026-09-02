@@ -1,5 +1,5 @@
 import { createId } from '@paralleldrive/cuid2'
-import { and, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, lt, ne, sql } from 'drizzle-orm'
 import {
   SCAN_LOG_MESSAGE_MAX_LENGTH,
   SCAN_LOG_RUNNING_TIMEOUT_MS,
@@ -417,8 +417,10 @@ export type ScanTarget = {
  * ユーザー起点の処理からは呼び出さないこと。
  */
 export async function listScanTargets(): Promise<ScanTarget[]> {
+  // 切断済み（disconnected）は行が残るが定期スキャンの対象にしない
   const rows = await db
     .select({ integrationId: integrations.id, organizationId: integrations.organizationId })
     .from(integrations)
+    .where(ne(integrations.status, 'disconnected'))
   return rows
 }

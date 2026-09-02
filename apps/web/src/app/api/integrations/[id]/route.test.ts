@@ -88,6 +88,7 @@ function makeTxMock(
         where: vi.fn()
           .mockResolvedValueOnce(locationIds.map((id) => ({ id })))         // identity_locations select
           .mockResolvedValueOnce(credentialIds.map((id) => ({ credentialId: id }))) // nhi_links select
+          .mockResolvedValueOnce([])                                         // source_integration_id で同期中の Credential
           // 削除対象の絞り込み（スキャナ作成の Credential / 他インテグレーションの
           // 管理 Credential / 他 Location へのリンク）
           .mockResolvedValueOnce(credentialIds.map((id) => ({ id })))       // scanner 作成分
@@ -96,6 +97,10 @@ function makeTxMock(
       }),
     }),
     delete: vi.fn().mockReturnValue({ where: vi.fn() }),
+    // データ保持の切断は integrations 行を disconnected に更新する
+    update: vi.fn().mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+    }),
   }
   // integrations delete returns with .returning()
   tx.delete.mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) })
@@ -129,9 +134,9 @@ describe('DELETE /api/integrations/[id]', () => {
       mockCtx,
     )
     expect(res.status).toBe(204)
-    // credential_admins, note_credentials, location_admins, nhi_links(location 側),
-    // identity_credentials, identity_locations, scan_logs, integrations = 8 delete calls
-    expect(tx.delete).toHaveBeenCalledTimes(8)
+    // credential_admins, note_credentials, nhi_links(credential 側), location_admins,
+    // nhi_links(location 側), identity_credentials, identity_locations, scan_logs, integrations = 9 delete calls
+    expect(tx.delete).toHaveBeenCalledTimes(9)
     // セルフインベントリの管理レコードも削除される
     expect(mocks.releaseManagedInventoryInTx).toHaveBeenCalledWith(
       tx,
@@ -147,12 +152,16 @@ describe('DELETE /api/integrations/[id]', () => {
           where: vi.fn()
             .mockResolvedValueOnce([{ id: 'loc-1' }])                 // identity_locations
             .mockResolvedValueOnce([{ credentialId: 'cred-managed' }]) // nhi_links
+            .mockResolvedValueOnce([])                                 // source_integration_id で同期中
             .mockResolvedValueOnce([{ id: 'cred-managed' }])          // scanner 作成分
             .mockResolvedValueOnce([{ id: 'cred-managed' }])          // 他所有の管理 credential
             .mockResolvedValueOnce([]),                                // 他 Location へのリンク
         }),
       }),
       delete: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+      }),
     }
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
@@ -174,12 +183,16 @@ describe('DELETE /api/integrations/[id]', () => {
           where: vi.fn()
             .mockResolvedValueOnce([{ id: 'loc-1' }])                 // identity_locations
             .mockResolvedValueOnce([{ credentialId: 'cred-manual' }]) // nhi_links
+            .mockResolvedValueOnce([])                                 // source_integration_id で同期中
             .mockResolvedValueOnce([])                                 // scanner 作成分（該当なし = 手動登録）
             .mockResolvedValueOnce([])                                 // 他所有の管理 credential
             .mockResolvedValueOnce([]),                                // 他 Location へのリンク
         }),
       }),
       delete: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
+      }),
     }
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
@@ -193,14 +206,16 @@ describe('DELETE /api/integrations/[id]', () => {
     expect(tx.delete).toHaveBeenCalledTimes(5)
   })
 
-  it('deleteAssociatedData なしの場合、credential は保持される', async () => {
+  it('deleteAssociatedData なしの場合、Location / Credential / スキャン履歴を残して disconnected にする', async () => {
     const { tx } = makeTxMock(['loc-1'], [])
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
     const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
     expect(res.status).toBe(204)
-    // location_admins, nhi_links, identity_locations, scan_logs, integrations = 5 delete calls
-    expect(tx.delete).toHaveBeenCalledTimes(5)
+    // 何も削除しない（spec-inventory-lifecycle.md §8: 検出データと接続履歴を保持する）
+    expect(tx.delete).not.toHaveBeenCalled()
+    // integrations 行は soft delete（disconnected へ更新）
+    expect(tx.update).toHaveBeenCalledTimes(1)
     // セルフインベントリは Location のみ解消し Credential は通常化して残す
     expect(mocks.releaseManagedInventoryInTx).toHaveBeenCalledWith(
       tx,

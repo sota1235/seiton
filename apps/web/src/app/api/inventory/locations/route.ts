@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { and, eq, isNull, like, desc, asc } from 'drizzle-orm'
+import { and, eq, isNull, isNotNull, like, desc, asc } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityLocations, createManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -10,6 +10,8 @@ import { idSchema, createManualLocationBodySchema } from '@/lib/schemas'
 const querySchema = z.object({
   serviceId: idSchema.optional(),
   linkStatus: z.enum(['linked', 'unlinked']).optional(),
+  // デフォルトは active のみ。'archived' でアーカイブのみ、'all' で両方
+  status: z.enum(['active', 'archived', 'all']).optional(),
   search: z.string().max(200).optional(),
   sort: z.enum(['identifier', 'lastSeenAt', 'firstDetectedAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
@@ -22,12 +24,15 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { serviceId, linkStatus, search, sort, order } = parsed.data
+  const { serviceId, linkStatus, status, search, sort, order } = parsed.data
 
-  const conditions = [
-    eq(identityLocations.organizationId, organizationId),
-    isNull(identityLocations.deletedAt),
-  ]
+  const conditions = [eq(identityLocations.organizationId, organizationId)]
+
+  if (status === 'archived') {
+    conditions.push(isNotNull(identityLocations.archivedAt))
+  } else if (status !== 'all') {
+    conditions.push(isNull(identityLocations.archivedAt))
+  }
 
   if (serviceId) {
     conditions.push(eq(identityLocations.serviceId, serviceId))
@@ -82,6 +87,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
           : null,
         isLinked,
         credentialName: isLinked ? loc.nhiLinks[0]?.credential?.service?.name ?? null : null,
+        archivedAt: loc.archivedAt,
         lastSeenAt: loc.lastSeenAt,
         firstDetectedAt: loc.firstDetectedAt,
       }

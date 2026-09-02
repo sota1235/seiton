@@ -489,8 +489,10 @@ function DeleteIntegrationDialog({
         </p>
 
         <p className="text-xs text-gray-500">
-          seiton が預かっていた認証情報のインベントリ記録は残ります（seiton への格納を表す
-          Location は解消されます）。連携先サービス側のキーの失効を忘れずに行ってください。
+          スキャンで検出した Location / Credential と、seiton が預かっていた認証情報の
+          インベントリ記録は残ります（seiton への格納を表す Location は解消されます）。
+          残った記録は「切断済み連携由来」の要対応として表示され、掃除やアーカイブの
+          判断はあとから行えます。連携先サービス側のキーの失効を忘れずに行ってください。
         </p>
 
         <DocsLink slug="integrations/disconnect" label="連携先でのキー失効手順を見る" />

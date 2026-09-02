@@ -22,7 +22,7 @@ export const identityLocations = pgTable('identity_locations', {
   rawMetadata: jsonb('raw_metadata'),
   setterEmail: varchar('setter_email', { length: 254 }),
   note: varchar('note', { length: 5000 }),
-  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
   firstDetectedAt: timestamp('first_detected_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -32,7 +32,7 @@ export const identityLocations = pgTable('identity_locations', {
   integrationIdx: index('idx_identity_locations_integration').on(table.integrationId),
   serviceIdx: index('idx_identity_locations_service').on(table.serviceId),
   typeIdx: index('idx_identity_locations_type').on(table.typeId),
-  deletedIdx: index('idx_identity_locations_deleted').on(table.deletedAt),
+  archivedIdx: index('idx_identity_locations_archived').on(table.archivedAt),
   // スキャナ由来（integration_id あり）の一意性
   integrationTypeIdentifierUniq: uniqueIndex('identity_locations_integration_type_identifier_unique')
     .on(table.integrationId, table.typeId, table.identifier),
@@ -40,7 +40,7 @@ export const identityLocations = pgTable('identity_locations', {
   // soft-delete 済みの行は UI に表示されずユーザーが解消できないため対象外
   manualServiceIdentifierUniq: uniqueIndex('identity_locations_manual_service_identifier_unique')
     .on(table.organizationId, table.serviceId, table.identifier)
-    .where(sql`integration_id IS NULL AND deleted_at IS NULL AND managed_integration_id IS NULL`),
+    .where(sql`integration_id IS NULL AND archived_at IS NULL AND managed_integration_id IS NULL`),
   // 1 インテグレーションにつき管理 Location は 1 行
   managedIntegrationUniq: uniqueIndex('identity_locations_managed_integration_unique')
     .on(table.managedIntegrationId),

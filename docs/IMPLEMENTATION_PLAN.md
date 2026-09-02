@@ -622,8 +622,15 @@ credential_services / location_services に分離しているサービス定義�
 > **このセクションは作業のたびに更新すること**
 
 ### 現在のステータス
-- 現在フェーズ: **Phase 13（サービス定義の Credential / Location 統合）完了 + Phase 7 の AWS スキャン実装済み**
-- 最終更新: 2026-08-17
+- 現在フェーズ: **Phase 13 完了 + インベントリのライフサイクル再編（spec-inventory-lifecycle.md Phase A〜C）実装済み**
+- 最終更新: 2026-08-27
+
+### 直近の完了（インベントリのライフサイクル再編）
+- Credential / Location を active / archived の 2 状態 + 発行元同期列（issuer_*）+ 意思列（planned_action）に再編（`docs/spec-inventory-lifecycle.md`。マイグレーション 0026 / 0027）
+- 要対応は保存せず導出（Task に 6 種追加）。revoke/削除は「アーカイブ」に統一し、nhi_links はどの操作でも削除しない
+- インテグレーション切断（データ保持）は integrations の soft delete（status='disconnected'）になり、検出データとスキャン履歴が残る
+- GitHub スキャナのリポジトリ一覧取得失敗時の誤アーカイブを修正（中止方式）。AWS の soft delete を共通ヘルパーに統一
+- 次: 同 spec Phase D（Anthropic Admin API インテグレーション）を別 PR で実装する
 
 ### 直近の完了（Phase 7: AWS スキャン）
 - AWS インテグレーションは AssumeRole ベース（キーを預からない）。接続設定は `integrations.config` の `roleArn` / `region`（非秘密）で、credentials DB・セルフインベントリの対象外

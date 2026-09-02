@@ -20,7 +20,7 @@ vi.mock('@seiton/db', () => ({
   users: { id: 'id' },
   identityLocations: {
     organizationId: 'organizationId',
-    deletedAt: 'deletedAt',
+    archivedAt: 'archivedAt',
     serviceId: 'serviceId',
     identifier: 'identifier',
     lastSeenAt: 'lastSeenAt',

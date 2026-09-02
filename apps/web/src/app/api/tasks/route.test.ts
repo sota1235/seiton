@@ -6,9 +6,23 @@ const mocks = vi.hoisted(() => ({
   getUnlinkedTasks: vi.fn(),
   getRotationDueTasks: vi.fn(),
   getNoteUnattachedTasks: vi.fn(),
+  getRevokePendingTasks: vi.fn(),
+  getIssuerDeadTasks: vi.fn(),
+  getIssuerMissingTasks: vi.fn(),
+  getLinksAllDeadTasks: vi.fn(),
+  getDeadKeyDeployedTasks: vi.fn(),
   countUnlinkedTasks: vi.fn(),
   countRotationDueTasks: vi.fn(),
   countNoteUnattachedTasks: vi.fn(),
+  countRevokePendingTasks: vi.fn(),
+  countIssuerDeadTasks: vi.fn(),
+  countIssuerMissingTasks: vi.fn(),
+  countLinksAllDeadTasks: vi.fn(),
+  countDeadKeyDeployedTasks: vi.fn(),
+  getIntegrationDisconnectedTasks: vi.fn(),
+  countIntegrationDisconnectedTasks: vi.fn(),
+  getArchivedButPresentTasks: vi.fn(),
+  countArchivedButPresentTasks: vi.fn(),
 }))
 
 vi.mock('@seiton/db', () => ({
@@ -26,9 +40,23 @@ vi.mock('./task-queries', () => ({
   getUnlinkedTasks: mocks.getUnlinkedTasks,
   getRotationDueTasks: mocks.getRotationDueTasks,
   getNoteUnattachedTasks: mocks.getNoteUnattachedTasks,
+  getRevokePendingTasks: mocks.getRevokePendingTasks,
+  getIssuerDeadTasks: mocks.getIssuerDeadTasks,
+  getIssuerMissingTasks: mocks.getIssuerMissingTasks,
+  getLinksAllDeadTasks: mocks.getLinksAllDeadTasks,
+  getDeadKeyDeployedTasks: mocks.getDeadKeyDeployedTasks,
   countUnlinkedTasks: mocks.countUnlinkedTasks,
   countRotationDueTasks: mocks.countRotationDueTasks,
   countNoteUnattachedTasks: mocks.countNoteUnattachedTasks,
+  countRevokePendingTasks: mocks.countRevokePendingTasks,
+  countIssuerDeadTasks: mocks.countIssuerDeadTasks,
+  countIssuerMissingTasks: mocks.countIssuerMissingTasks,
+  countLinksAllDeadTasks: mocks.countLinksAllDeadTasks,
+  countDeadKeyDeployedTasks: mocks.countDeadKeyDeployedTasks,
+  getIntegrationDisconnectedTasks: mocks.getIntegrationDisconnectedTasks,
+  countIntegrationDisconnectedTasks: mocks.countIntegrationDisconnectedTasks,
+  getArchivedButPresentTasks: mocks.getArchivedButPresentTasks,
+  countArchivedButPresentTasks: mocks.countArchivedButPresentTasks,
 }))
 
 vi.mock('@/lib/auth', () => ({
@@ -66,6 +94,70 @@ const noteUnattachedTask = {
   createdAt: '2026-02-01T00:00:00.000Z',
 }
 
+const revokePendingTask = {
+  taskType: 'revoke_pending',
+  credentialId: 'cred-3',
+  serviceName: 'Claude',
+  keyTypeName: 'API Key',
+  identifierHint: 'igAA',
+  createdAt: '2026-03-01T00:00:00.000Z',
+}
+
+const issuerDeadTask = {
+  taskType: 'issuer_dead',
+  credentialId: 'cred-4',
+  serviceName: 'Claude',
+  keyTypeName: 'API Key',
+  identifierHint: 'igAB',
+  issuerStatus: 'expired',
+  activeLocationCount: 2,
+}
+
+const issuerMissingTask = {
+  taskType: 'issuer_missing',
+  credentialId: 'cred-5',
+  serviceName: 'Claude',
+  keyTypeName: 'API Key',
+  identifierHint: 'igAC',
+  issuerMissingSince: '2026-03-01T00:00:00.000Z',
+}
+
+const linksAllDeadTask = {
+  taskType: 'links_all_dead',
+  credentialId: 'cred-6',
+  serviceName: 'GitHub',
+  keyTypeName: 'PAT (classic)',
+  identifierHint: 'abcd',
+  createdAt: '2026-03-01T00:00:00.000Z',
+}
+
+const deadKeyDeployedTask = {
+  taskType: 'dead_key_deployed',
+  locationId: 'loc-2',
+  identifier: 'github_repo_secret:org/repo:API_KEY',
+  serviceName: 'GitHub',
+  typeName: 'Repository Secret',
+  path: 'org/repo',
+}
+
+const integrationDisconnectedTask = {
+  taskType: 'integration_disconnected',
+  entity: 'location',
+  entityId: 'loc-3',
+  displayName: 'github_repo_secret:org/repo:OLD_KEY',
+  serviceName: 'GitHub',
+  integrationName: '旧 GitHub 連携',
+}
+
+const archivedButPresentTask = {
+  taskType: 'archived_but_present',
+  credentialId: 'cred-9',
+  serviceName: 'Google Cloud',
+  keyTypeName: 'Service Account Key',
+  identifierHint: '60d3bf5b',
+  issuerSyncedAt: '2026-09-01T00:00:00.000Z',
+}
+
 function createRequest(url: string) {
   return new Request(url) as unknown as import('next/server').NextRequest
 }
@@ -80,9 +172,23 @@ describe('GET /api/tasks', () => {
     mocks.getUnlinkedTasks.mockResolvedValue([unlinkedTask])
     mocks.getRotationDueTasks.mockResolvedValue([rotationDueTask])
     mocks.getNoteUnattachedTasks.mockResolvedValue([noteUnattachedTask])
+    mocks.getRevokePendingTasks.mockResolvedValue([revokePendingTask])
+    mocks.getIssuerDeadTasks.mockResolvedValue([issuerDeadTask])
+    mocks.getIssuerMissingTasks.mockResolvedValue([issuerMissingTask])
+    mocks.getLinksAllDeadTasks.mockResolvedValue([linksAllDeadTask])
+    mocks.getDeadKeyDeployedTasks.mockResolvedValue([deadKeyDeployedTask])
+    mocks.getIntegrationDisconnectedTasks.mockResolvedValue([integrationDisconnectedTask])
+    mocks.getArchivedButPresentTasks.mockResolvedValue([archivedButPresentTask])
     mocks.countUnlinkedTasks.mockResolvedValue(5)
     mocks.countRotationDueTasks.mockResolvedValue(7)
     mocks.countNoteUnattachedTasks.mockResolvedValue(9)
+    mocks.countRevokePendingTasks.mockResolvedValue(1)
+    mocks.countIssuerDeadTasks.mockResolvedValue(2)
+    mocks.countIssuerMissingTasks.mockResolvedValue(3)
+    mocks.countLinksAllDeadTasks.mockResolvedValue(4)
+    mocks.countDeadKeyDeployedTasks.mockResolvedValue(6)
+    mocks.countIntegrationDisconnectedTasks.mockResolvedValue(2)
+    mocks.countArchivedButPresentTasks.mockResolvedValue(1)
   })
 
   it('認証されていない場合 401 を返す', async () => {
@@ -113,12 +219,36 @@ describe('GET /api/tasks', () => {
 
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body.tasks).toEqual([unlinkedTask, rotationDueTask, noteUnattachedTask])
-    expect(body.counts).toEqual({ all: 3, unlinked: 1, rotation_due: 1, note_unattached: 1 })
+    expect(body.tasks).toEqual([
+      unlinkedTask,
+      rotationDueTask,
+      noteUnattachedTask,
+      revokePendingTask,
+      issuerDeadTask,
+      issuerMissingTask,
+      linksAllDeadTask,
+      deadKeyDeployedTask,
+      integrationDisconnectedTask,
+      archivedButPresentTask,
+    ])
+    expect(body.counts).toEqual({
+      all: 10,
+      unlinked: 1,
+      rotation_due: 1,
+      note_unattached: 1,
+      revoke_pending: 1,
+      issuer_dead: 1,
+      issuer_missing: 1,
+      links_all_dead: 1,
+      dead_key_deployed: 1,
+      integration_disconnected: 1,
+      archived_but_present: 1,
+    })
     // 全種別の行を取得しているため件数専用クエリは呼ばれない
     expect(mocks.countUnlinkedTasks).not.toHaveBeenCalled()
     expect(mocks.countRotationDueTasks).not.toHaveBeenCalled()
     expect(mocks.countNoteUnattachedTasks).not.toHaveBeenCalled()
+    expect(mocks.countRevokePendingTasks).not.toHaveBeenCalled()
   })
 
   it('type=note_unattached は該当行のみ返し、他タイプは件数専用クエリを使う', async () => {
@@ -138,7 +268,19 @@ describe('GET /api/tasks', () => {
       keyTypeName: 'IAM Access Key',
       identifierHint: 'abcd',
     })
-    expect(body.counts).toEqual({ all: 13, unlinked: 5, rotation_due: 7, note_unattached: 1 })
+    expect(body.counts).toEqual({
+      all: 32,
+      unlinked: 5,
+      rotation_due: 7,
+      note_unattached: 1,
+      revoke_pending: 1,
+      issuer_dead: 2,
+      issuer_missing: 3,
+      links_all_dead: 4,
+      dead_key_deployed: 6,
+      integration_disconnected: 2,
+      archived_but_present: 1,
+    })
     expect(mocks.getUnlinkedTasks).not.toHaveBeenCalled()
     expect(mocks.getRotationDueTasks).not.toHaveBeenCalled()
     expect(mocks.countNoteUnattachedTasks).not.toHaveBeenCalled()
@@ -153,7 +295,19 @@ describe('GET /api/tasks', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.tasks).toEqual([rotationDueTask])
-    expect(body.counts).toEqual({ all: 15, unlinked: 5, rotation_due: 1, note_unattached: 9 })
+    expect(body.counts).toEqual({
+      all: 34,
+      unlinked: 5,
+      rotation_due: 1,
+      note_unattached: 9,
+      revoke_pending: 1,
+      issuer_dead: 2,
+      issuer_missing: 3,
+      links_all_dead: 4,
+      dead_key_deployed: 6,
+      integration_disconnected: 2,
+      archived_but_present: 1,
+    })
   })
 
   it('myTask=true の場合は userId が各クエリに渡される', async () => {
@@ -166,6 +320,8 @@ describe('GET /api/tasks', () => {
     expect(mocks.getUnlinkedTasks).toHaveBeenCalledWith('org-1', 'user-1')
     expect(mocks.getRotationDueTasks).toHaveBeenCalledWith('org-1', 'user-1')
     expect(mocks.getNoteUnattachedTasks).toHaveBeenCalledWith('org-1', 'user-1')
+    expect(mocks.getRevokePendingTasks).toHaveBeenCalledWith('org-1', 'user-1')
+    expect(mocks.getDeadKeyDeployedTasks).toHaveBeenCalledWith('org-1', 'user-1')
   })
 
   it('myTask=false の場合は userId を渡さない', async () => {

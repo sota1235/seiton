@@ -45,7 +45,7 @@ vi.mock('../schema/identity-locations', () => ({
     serviceId: 'identity_locations.service_id',
     identifier: 'identity_locations.identifier',
     integrationId: 'identity_locations.integration_id',
-    deletedAt: 'identity_locations.deleted_at',
+    archivedAt: 'identity_locations.archived_at',
   },
 }))
 vi.mock('../schema/integrations', () => ({ integrations: {} }))

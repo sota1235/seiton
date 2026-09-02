@@ -11,9 +11,11 @@ const mocks = vi.hoisted(() => {
 // DB 接続の副作用を避けるためモックする（テーブル定義のみ参照される）
 vi.mock('@seiton/db', () => ({
   identityLocations: {},
+  identityCredentials: {},
+  integrations: {},
 }))
 
-import { escapeLikePattern, softDeleteMissingLocations, shouldUpdateLastUsedAt } from './scan-helpers'
+import { escapeLikePattern, softDeleteMissingLocations, shouldUpdateLastUsedAt, syncCredentialPresence } from './scan-helpers'
 
 describe('escapeLikePattern', () => {
   it('LIKE のメタ文字（_ % \\）をエスケープする', () => {
@@ -36,7 +38,7 @@ describe('softDeleteMissingLocations', () => {
     mocks.txReturningMock.mockResolvedValue([])
   })
 
-  it('deletedAt / updatedAt を設定して削除件数を返す', async () => {
+  it('archivedAt / updatedAt を設定して削除件数を返す', async () => {
     mocks.txReturningMock.mockResolvedValue([{ id: 'loc-1' }, { id: 'loc-2' }])
 
     const deleted = await softDeleteMissingLocations(tx, {
@@ -47,7 +49,7 @@ describe('softDeleteMissingLocations', () => {
     expect(deleted).toBe(2)
     expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
     expect(mocks.txSetMock).toHaveBeenCalledWith({
-      deletedAt: expect.any(Date),
+      archivedAt: expect.any(Date),
       updatedAt: expect.any(Date),
     })
   })
@@ -82,5 +84,66 @@ describe('shouldUpdateLastUsedAt', () => {
     expect(shouldUpdateLastUsedAt(older, newer)).toBe(true)
     expect(shouldUpdateLastUsedAt(newer, older)).toBe(false)
     expect(shouldUpdateLastUsedAt(newer, new Date(newer))).toBe(false)
+  })
+})
+
+describe('syncCredentialPresence', () => {
+  const tx = { update: mocks.txUpdateMock } as unknown as Parameters<typeof syncCredentialPresence>[0]
+  const base = {
+    organizationId: 'org-1',
+    integrationId: 'int-1',
+    keyTypeId: 'kt-1',
+    now: new Date('2026-09-02T00:00:00Z'),
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('居た行を「存在」として更新し、居なかった行に消失時刻を付ける', async () => {
+    await syncCredentialPresence(tx, { ...base, seenCredentialIds: ['c-1', 'c-2'], complete: true })
+
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(2)
+    // 1 回目: 居た行（消失をクリア・同期時刻を更新。source_integration_id は COALESCE で未設定時のみ付与）
+    const seenSet = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
+    expect(seenSet['issuerMissingSince']).toBeNull()
+    expect(seenSet['issuerSyncedAt']).toEqual(base.now)
+    expect(seenSet['sourceIntegrationId']).toBeDefined()
+    // 2 回目: 居なかった行（消失時刻をセット）
+    const missingSet = mocks.txSetMock.mock.calls[1]![0] as Record<string, unknown>
+    expect(missingSet['issuerMissingSince']).toEqual(base.now)
+    expect(missingSet['issuerSyncedAt']).toEqual(base.now)
+  })
+
+  it('取得が不完全（complete=false）なら消失判定を行わず、居た行の更新だけを行う', async () => {
+    await syncCredentialPresence(tx, { ...base, seenCredentialIds: ['c-1'], complete: false })
+
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+    const seenSet = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
+    expect(seenSet['issuerMissingSince']).toBeNull()
+  })
+
+  it('居た行が 0 件でも取得が完全なら、同期中の行はすべて消失として扱う', async () => {
+    await syncCredentialPresence(tx, { ...base, seenCredentialIds: [], complete: true })
+
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+    const missingSet = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
+    expect(missingSet['issuerMissingSince']).toEqual(base.now)
+  })
+
+  it('居た行が 0 件かつ取得が不完全なら何もしない', async () => {
+    await syncCredentialPresence(tx, { ...base, seenCredentialIds: [], complete: false })
+
+    expect(mocks.txUpdateMock).not.toHaveBeenCalled()
+  })
+
+  it('status / issuer_status には触れない', async () => {
+    await syncCredentialPresence(tx, { ...base, seenCredentialIds: ['c-1'], complete: true })
+
+    for (const call of mocks.txSetMock.mock.calls) {
+      const values = call[0] as Record<string, unknown>
+      expect(values).not.toHaveProperty('status')
+      expect(values).not.toHaveProperty('issuerStatus')
+    }
   })
 })

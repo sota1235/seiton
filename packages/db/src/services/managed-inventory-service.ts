@@ -361,7 +361,7 @@ async function adoptOrCreateManagedCredential(
 
   if (existing) {
     // 採用: 人手で入力済みのメタデータは保持し、スキャナ生成のデフォルト値のみ上書きする。
-    // 過去に revoke されていた行でも、seiton が現に使用中のキーになるため active へ戻す
+    // 過去にアーカイブされていた行でも、seiton が現に使用中のキーになるため active へ戻す
     const overwrite = isScannerDefaultRow(existing)
     await tx
       .update(identityCredentials)
@@ -597,14 +597,14 @@ async function ensureManagedLocation(
     if (
       existing.identifier !== identifier ||
       existing.path !== path ||
-      existing.deletedAt !== null
+      existing.archivedAt !== null
     ) {
       await tx
         .update(identityLocations)
         .set({
           identifier,
           path,
-          deletedAt: null,
+          archivedAt: null,
           lastSeenAt: new Date(),
           updatedAt: new Date(),
         })
@@ -907,7 +907,7 @@ export async function releaseManagedInventoryInTx(
           typeId: managedLocation.typeId,
           managedIntegrationId: params.integrationId,
         },
-        after: { deletedAt: now },
+        after: { archivedAt: now },
       },
       tx,
     )

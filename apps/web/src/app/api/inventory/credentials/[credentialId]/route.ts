@@ -6,7 +6,8 @@ import {
   identityCredentials,
   auditLogs,
   updateCredential,
-  revokeCredential,
+  archiveCredential,
+  integrations,
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -65,7 +66,12 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       },
       ownerTeam: true,
       service: true,
-      keyType: true,
+      // preset は廃止方法ガイド（プリセットキータイプのみ持つ）の解決に使う
+      keyType: {
+        with: {
+          preset: { columns: { revocationGuideUrl: true, revocationGuideText: true } },
+        },
+      },
       managedIntegration: { columns: { id: true, displayName: true } },
     },
   })
@@ -84,12 +90,17 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       lastSeenAt: link.location.lastSeenAt,
       // 管理 Location（seiton への格納事実）とのリンクは接続中は解除できない（UI で無効化）
       isManaged: link.location.managedIntegrationId !== null,
+      // リンクは Location のアーカイブ後も保持される（spec-inventory-lifecycle.md §5）ため、
+      // 設置先として現役かどうかを UI で区別できるように返す
+      archivedAt: link.location.archivedAt,
     }))
 
   const HISTORY_PREVIEW_LIMIT = 5
   // LIMIT+1 件取得し、超過分があれば「もっと見る」を表示する判定に使う
-  // OR句を避けるため、2つのクエリに分けて結合する
-  const [credentialLogs, linkLogs] = await Promise.all([
+  // OR句を避けるため、2つのクエリに分けて結合する。
+  // 発行元を同期しているインテグレーション（表示と §7 ガード判定に使う）も独立なので同時に引く
+  // （managedIntegration とは別の関係のためリレーションではなく個別に引く）
+  const [credentialLogs, linkLogs, sourceIntegration] = await Promise.all([
     db.query.auditLogs.findMany({
       where: and(
         eq(auditLogs.organizationId, organizationId),
@@ -108,6 +119,15 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       orderBy: [desc(auditLogs.createdAt)],
       limit: HISTORY_PREVIEW_LIMIT + 1,
     }),
+    credential.sourceIntegrationId
+      ? db.query.integrations.findFirst({
+          where: and(
+            eq(integrations.id, credential.sourceIntegrationId),
+            eq(integrations.organizationId, organizationId),
+          ),
+          columns: { id: true, displayName: true, status: true },
+        })
+      : Promise.resolve(null),
   ])
   const fetchedLogs = [...credentialLogs, ...linkLogs]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -133,6 +153,25 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       lastUsedAt: credential.lastUsedAt,
       rotationPeriodDays: credential.rotationPeriodDays,
       status: credential.status,
+      // 発行元同期の状態（スキャナ専用列）。表示ステータスの導出に使う
+      issuerStatus: credential.issuerStatus,
+      issuerMissingSince: credential.issuerMissingSince,
+      issuerSyncedAt: credential.issuerSyncedAt,
+      plannedAction: credential.plannedAction,
+      plannedActionNote: credential.plannedActionNote,
+      sourceIntegrationId: credential.sourceIntegrationId,
+      sourceIntegration: sourceIntegration
+        ? { id: sourceIntegration.id, displayName: sourceIntegration.displayName, status: sourceIntegration.status }
+        : null,
+      // 廃止方法ガイド（プリセット由来のキータイプのみ。カスタムは null）
+      revocationGuide:
+        credential.keyType.preset &&
+        (credential.keyType.preset.revocationGuideUrl || credential.keyType.preset.revocationGuideText)
+          ? {
+              url: credential.keyType.preset.revocationGuideUrl,
+              text: credential.keyType.preset.revocationGuideText,
+            }
+          : null,
       enrichedAt: credential.enrichedAt,
       enrichmentSource: credential.enrichmentSource,
       createdAt: credential.createdAt,
@@ -201,7 +240,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const { credentialId } = parsedParams.data
 
   try {
-    await revokeCredential({
+    await archiveCredential({
       credentialId,
       organizationId,
       actorType: 'user',

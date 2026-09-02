@@ -31,6 +31,8 @@ export type LocationInfo = {
   managedIntegration?: { id: string; displayName: string } | null
   /** 手動作成の Location（スキャナ由来・システム管理のいずれでもない） */
   isManual: boolean
+  /** アーカイブ済みの場合の時刻（null = 稼働中） */
+  archivedAt?: string | null
 }
 
 export type LocationInfoSectionProps = {

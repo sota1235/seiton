@@ -36,7 +36,7 @@ describe('credentialErrorResponse', () => {
 
     await expect(statusAndBody(res)).resolves.toEqual({
       status: 409,
-      body: { error: '重複しています' },
+      body: { error: '重複しています', code: 'DUPLICATE' },
     })
   })
 
@@ -45,7 +45,7 @@ describe('credentialErrorResponse', () => {
 
     await expect(statusAndBody(res)).resolves.toEqual({
       status: 409,
-      body: { error: 'Already linked' },
+      body: { error: 'Already linked', code: 'ALREADY_LINKED' },
     })
   })
 
@@ -56,7 +56,7 @@ describe('credentialErrorResponse', () => {
 
     await expect(statusAndBody(res)).resolves.toEqual({
       status: 400,
-      body: { error: '管理者に指定したユーザーが見つかりません' },
+      body: { error: '管理者に指定したユーザーが見つかりません', code: 'INVALID_ADMIN' },
     })
   })
 
@@ -65,7 +65,7 @@ describe('credentialErrorResponse', () => {
 
     await expect(statusAndBody(res)).resolves.toEqual({
       status: 400,
-      body: { error: 'スキャナ管理' },
+      body: { error: 'スキャナ管理', code: 'SCANNER_MANAGED' },
     })
   })
 

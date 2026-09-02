@@ -49,16 +49,23 @@ export function credentialErrorResponse(
 
   if (!(err instanceof CredentialServiceError)) return null
 
+  // code を併せて返し、クライアントやテストが文言ではなく安定した識別子で分岐できるようにする
   switch (err.code) {
     case 'NOT_FOUND':
       return notFoundResponse(notFoundStatus, err.message)
     case 'DUPLICATE':
-      return NextResponse.json({ error: err.message }, { status: 409 })
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 409 })
     case 'ALREADY_LINKED':
-      return NextResponse.json({ error: 'Already linked' }, { status: 409 })
+      return NextResponse.json({ error: 'Already linked', code: err.code }, { status: 409 })
     case 'SCANNER_MANAGED':
     case 'INVALID_ADMIN':
-      return NextResponse.json({ error: err.message }, { status: 400 })
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 400 })
+    // 発行元に存在する同期対象のアーカイブ / 非アーカイブ行の復元 / アーカイブ済みへの宣言は、
+    // 現在の状態との競合として 409
+    case 'ISSUER_STILL_ACTIVE':
+    case 'NOT_ARCHIVED':
+    case 'ARCHIVED':
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 409 })
     default:
       return null
   }

@@ -91,9 +91,9 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving, 
                         ••••{cred.identifierHint}
                       </span>
                     )}
-                    {cred.status === 'revoked' && (
+                    {cred.status === 'archived' && (
                       <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
-                        revoked
+                        アーカイブ
                       </span>
                     )}
                     {cred.managedIntegration && (

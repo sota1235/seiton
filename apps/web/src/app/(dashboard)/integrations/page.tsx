@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { and, count, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, count, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { db, integrations, identityCredentials, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
@@ -28,7 +28,12 @@ export default async function IntegrationsPage() {
   const organizationId = session.user.organizationId
 
   const items = await db.query.integrations.findMany({
-    where: eq(integrations.organizationId, organizationId),
+    // 切断済み（disconnected）の行は接続履歴として DB に残るが、一覧には出さない
+    //（API の GET /api/integrations と同じ条件。spec-inventory-lifecycle.md §8）
+    where: and(
+      eq(integrations.organizationId, organizationId),
+      ne(integrations.status, 'disconnected'),
+    ),
     orderBy: (t, { desc }) => [desc(t.createdAt)],
   })
 

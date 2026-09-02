@@ -99,6 +99,8 @@ export async function hasOtherGCPIntegrations(
       eq(integrations.organizationId, organizationId),
       eq(integrations.type, 'gcp'),
       ne(integrations.id, excludeIntegrationId),
+      // 切断済み（disconnected）の行は接続として数えない（SA を無効化してよい）
+      ne(integrations.status, 'disconnected'),
     ),
   })
   return row !== undefined

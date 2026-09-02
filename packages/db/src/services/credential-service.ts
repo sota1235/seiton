@@ -6,12 +6,14 @@ import { identityLocations } from '../schema/identity-locations'
 import { credentialAdmins } from '../schema/credential-admins'
 import { locationAdmins } from '../schema/location-admins'
 import { nhiLinks } from '../schema/nhi-links'
+import { integrations } from '../schema/integrations'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg, validateLocationServiceTypeBelongsToOrg } from './service-config-service'
 import { assertNotManagedByIntegration } from './managed-inventory-service'
 import { isUniqueViolation } from './db-errors'
 import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
+import { ARCHIVE_BLOCKED_BY_ISSUER_MESSAGE, isArchiveBlockedByIssuer } from '@seiton/shared'
 
 export type CreateCredentialParams = {
   organizationId: string
@@ -50,25 +52,34 @@ export type UpdateCredentialParams = {
   actorId: string | null
 }
 
-export type RevokeCredentialParams = {
+export type ArchiveCredentialParams = {
   credentialId: string
   organizationId: string
   actorType: 'user' | 'slack_user'
   actorId: string | null
 }
 
+export type RestoreCredentialParams = ArchiveCredentialParams
+
 export class CredentialServiceError extends Error {
   constructor(
     message: string,
     // SCANNER_MANAGED: スキャナ由来の Location への手動編集・削除。次回スキャンの
-    // upsert で識別子が復元・deleted_at がクリアされるため受け付けない
+    // upsert で識別子が復元・archived_at がクリアされるため受け付けない
     // INVALID_ADMIN: 作成時に指定された管理者が組織のユーザーとして存在しない
     public readonly code:
       | 'NOT_FOUND'
       | 'ALREADY_LINKED'
       | 'DUPLICATE'
       | 'SCANNER_MANAGED'
-      | 'INVALID_ADMIN',
+      | 'INVALID_ADMIN'
+      // 発行元同期対象の Credential が発行元でまだ有効なうちはアーカイブできない
+      //（「revoke したことにして忘れる」防止。spec-inventory-lifecycle.md §7）
+      | 'ISSUER_STILL_ACTIVE'
+      // 復元しようとした Credential がアーカイブ状態でない
+      | 'NOT_ARCHIVED'
+      // アーカイブ済みの Credential に対する、稼働中を前提とした操作（廃止予定の設定等）
+      | 'ARCHIVED',
   ) {
     super(message)
     this.name = 'CredentialServiceError'
@@ -321,7 +332,7 @@ export async function updateCredential(params: UpdateCredentialParams) {
   return updated!
 }
 
-export async function revokeCredential(params: RevokeCredentialParams) {
+export async function archiveCredential(params: ArchiveCredentialParams) {
   const existing = await db.query.identityCredentials.findFirst({
     where: and(
       eq(identityCredentials.id, params.credentialId),
@@ -333,32 +344,151 @@ export async function revokeCredential(params: RevokeCredentialParams) {
     throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
   }
 
-  // seiton が現に使用中のキーを「失効済み」と記録するのは実態と矛盾するため、
+  // seiton が現に使用中のキーをアーカイブするのは実態と矛盾するため、
   // 接続中はロックする（spec-integration-credential-self-management.md §5.3）
-  await assertNotManagedByIntegration(existing.managedIntegrationId, 'この Credential を削除・Revoke')
+  await assertNotManagedByIntegration(existing.managedIntegrationId, 'この Credential を削除・アーカイブ')
+
+  // 発行元同期対象は、発行元で失効または消失が確認できるまでアーカイブさせない。
+  // 台帳から隠した後に実際の失効作業を忘れる事故を防ぐ（spec-inventory-lifecycle.md §7）。
+  // 由来のインテグレーションが切断済みなら同期が止まっているため、手動管理と同じく許可する
+  if (existing.sourceIntegrationId) {
+    const sourceIntegration = await db.query.integrations.findFirst({
+      where: eq(integrations.id, existing.sourceIntegrationId),
+      columns: { status: true },
+    })
+    const blocked = isArchiveBlockedByIssuer({
+      sourceIntegrationId: existing.sourceIntegrationId,
+      sourceIntegrationStatus: sourceIntegration?.status ?? null,
+      issuerStatus: existing.issuerStatus ?? null,
+      issuerMissingSince: existing.issuerMissingSince ?? null,
+    })
+    if (blocked) {
+      throw new CredentialServiceError(ARCHIVE_BLOCKED_BY_ISSUER_MESSAGE, 'ISSUER_STILL_ACTIVE')
+    }
+  }
 
   const now = new Date()
 
-  // status を revoked に更新
-  await db
-    .update(identityCredentials)
-    .set({ status: 'revoked', updatedAt: now })
-    .where(eq(identityCredentials.id, params.credentialId))
+  // status のみ archived に更新する。nhi_links は削除しない —
+  // 「失効した鍵がどこに残っているか」の導出（spec-inventory-lifecycle.md §5）に必要。
+  // 状態変更と監査ログは同一トランザクションで書く（片方だけ残さない）
+  await db.transaction(async (tx) => {
+    await tx
+      .update(identityCredentials)
+      .set({ status: 'archived', updatedAt: now })
+      .where(eq(identityCredentials.id, params.credentialId))
 
-  // nhiLinks を削除
-  await db
-    .delete(nhiLinks)
-    .where(eq(nhiLinks.credentialId, params.credentialId))
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actorType: params.actorType,
+      actorId: params.actorId,
+      action: AUDIT_ACTIONS.CREDENTIAL_ARCHIVE,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: params.credentialId,
+      before: { status: existing.status },
+      after: { status: 'archived' },
+    }, tx)
+  })
+}
 
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actorType: params.actorType,
-    actorId: params.actorId,
-    action: AUDIT_ACTIONS.CREDENTIAL_REVOKE,
-    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-    resourceId: params.credentialId,
-    before: { status: existing.status },
-    after: { status: 'revoked' },
+export async function restoreCredential(params: RestoreCredentialParams) {
+  const existing = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, params.credentialId),
+      eq(identityCredentials.organizationId, params.organizationId),
+    ),
+  })
+
+  if (!existing) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  if (existing.status !== 'archived') {
+    throw new CredentialServiceError('Credential is not archived', 'NOT_ARCHIVED')
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(identityCredentials)
+      .set({ status: 'active', updatedAt: new Date() })
+      .where(eq(identityCredentials.id, params.credentialId))
+
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actorType: params.actorType,
+      actorId: params.actorId,
+      action: AUDIT_ACTIONS.CREDENTIAL_RESTORE,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: params.credentialId,
+      before: { status: existing.status },
+      after: { status: 'active' },
+    }, tx)
+  })
+}
+
+export type SetCredentialPlannedActionParams = {
+  credentialId: string
+  organizationId: string
+  /** null で宣言を取り消す */
+  plannedAction: 'revoke' | null
+  /**
+   * 廃止予定の理由メモ。undefined = 変更しない（宣言済みのまま維持）。
+   * plannedAction が null の場合は指定に関わらず削除される（監査ログには残る）
+   */
+  note?: string | null
+  actorType: 'user' | 'slack_user'
+  actorId: string | null
+}
+
+/**
+ * 廃止予定の宣言を設定・解除する（人間専用列。spec-inventory-lifecycle.md §3.2）。
+ * 台帳上の予約であり実態と矛盾しないため、発行元同期対象にも設定できる（§7）
+ */
+export async function setCredentialPlannedAction(params: SetCredentialPlannedActionParams) {
+  const existing = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, params.credentialId),
+      eq(identityCredentials.organizationId, params.organizationId),
+    ),
+  })
+
+  if (!existing) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+
+  // アーカイブ済みに宣言を付けると UI に取り消し導線がなく、復元した瞬間に督促タスクへ出てしまう
+  if (params.plannedAction !== null && existing.status !== 'active') {
+    throw new CredentialServiceError(
+      'アーカイブ済みの Credential には廃止予定を設定できません。先に復元してください',
+      'ARCHIVED',
+    )
+  }
+
+  // 宣言の取り消しではメモも必ず削除する（宣言なしのメモは意味を持たないため）。
+  // 監査ログの before に残るので、取り消し後も履歴からは追える
+  const nextNote =
+    params.plannedAction === null
+      ? null
+      : params.note !== undefined
+        ? params.note
+        : (existing.plannedActionNote ?? null)
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(identityCredentials)
+      .set({ plannedAction: params.plannedAction, plannedActionNote: nextNote, updatedAt: new Date() })
+      .where(eq(identityCredentials.id, params.credentialId))
+
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actorType: params.actorType,
+      actorId: params.actorId,
+      action: AUDIT_ACTIONS.CREDENTIAL_PLANNED_ACTION_UPDATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: params.credentialId,
+      before: { plannedAction: existing.plannedAction, plannedActionNote: existing.plannedActionNote },
+      after: { plannedAction: params.plannedAction, plannedActionNote: nextNote },
+    }, tx)
   })
 }
 
@@ -387,7 +517,7 @@ export async function linkLocationToCredential(params: LinkLocationToCredentialP
     where: and(
       eq(identityLocations.id, params.locationId),
       eq(identityLocations.organizationId, params.organizationId),
-      isNull(identityLocations.deletedAt),
+      isNull(identityLocations.archivedAt),
     ),
   })
   if (!location) {
@@ -519,7 +649,7 @@ async function validateManualLocationCreatable(params: CreateManualLocationParam
       eq(identityLocations.serviceId, params.serviceId),
       eq(identityLocations.identifier, params.identifier),
       isNull(identityLocations.integrationId),
-      isNull(identityLocations.deletedAt),
+      isNull(identityLocations.archivedAt),
     ),
   })
   if (duplicate) {
@@ -679,7 +809,7 @@ export type DeleteManualLocationParams = {
 
 /**
  * 手動 Location（integration_id IS NULL かつ managed_integration_id IS NULL）のみを取得する。
- * スキャナ由来の Location は次回スキャンの upsert で識別子・deleted_at が
+ * スキャナ由来の Location は次回スキャンの upsert で識別子・archived_at が
  * 元に戻るため、手動での編集・削除の対象外とする。
  * セルフインベントリの管理 Location はインテグレーション切断時に自動解消されるため、
  * 接続中の編集・削除はロックする（spec-integration-credential-self-management.md §5.3）
@@ -689,14 +819,14 @@ async function findEditableManualLocation(locationId: string, organizationId: st
     where: and(
       eq(identityLocations.id, locationId),
       eq(identityLocations.organizationId, organizationId),
-      isNull(identityLocations.deletedAt),
+      isNull(identityLocations.archivedAt),
     ),
   })
 
   if (!existing) {
     throw new CredentialServiceError('Location not found', 'NOT_FOUND')
   }
-  if (existing.integrationId !== null) {
+  if (await isOwnedByConnectedScanner(existing.integrationId)) {
     throw new CredentialServiceError(
       'スキャナが検出した Location は編集・削除できません',
       'SCANNER_MANAGED',
@@ -705,6 +835,21 @@ async function findEditableManualLocation(locationId: string, organizationId: st
   await assertNotManagedByIntegration(existing.managedIntegrationId, 'この Location を編集・削除')
 
   return existing
+}
+
+/**
+ * スキャナ由来の Location を接続中のインテグレーションが所有しているか。
+ * 切断済み（disconnected）ならスキャナは二度と動かず、手動操作を拒否する理由がなくなる
+ * （要対応「切断済み連携由来」がアーカイブを促す前提。spec-inventory-lifecycle.md §7 / §8）。
+ * 行が見つからない（不整合）場合は安全側に倒して所有中とみなす
+ */
+async function isOwnedByConnectedScanner(integrationId: string | null): Promise<boolean> {
+  if (integrationId === null) return false
+  const integration = await db.query.integrations.findFirst({
+    where: eq(integrations.id, integrationId),
+    columns: { status: true },
+  })
+  return integration?.status !== 'disconnected'
 }
 
 export async function updateManualLocation(params: UpdateManualLocationParams) {
@@ -727,7 +872,7 @@ export async function updateManualLocation(params: UpdateManualLocationParams) {
         eq(identityLocations.serviceId, nextServiceId),
         eq(identityLocations.identifier, nextIdentifier),
         isNull(identityLocations.integrationId),
-        isNull(identityLocations.deletedAt),
+        isNull(identityLocations.archivedAt),
         ne(identityLocations.id, params.locationId),
       ),
     })
@@ -805,35 +950,15 @@ export async function deleteManualLocation(params: DeleteManualLocationParams) {
   await db.transaction(async (tx) => {
     await tx
       .update(identityLocations)
-      .set({ deletedAt: now, updatedAt: now })
+      .set({ archivedAt: now, updatedAt: now })
       // 取得時に組織を検証済みだが、書き込みにもテナント条件を付ける（多層防御）
       .where(and(
         eq(identityLocations.id, params.locationId),
         eq(identityLocations.organizationId, params.organizationId),
       ))
 
-    // 解除する紐付けを先に読み、unlinkLocationFromCredential と同じ粒度で
-    // 監査ログに残す（残さないと Credential 側の変更履歴から解除が消える）
-    const links = await tx.query.nhiLinks.findMany({
-      where: eq(nhiLinks.locationId, params.locationId),
-    })
-
-    await tx.delete(nhiLinks).where(eq(nhiLinks.locationId, params.locationId))
-
-    for (const link of links) {
-      await createAuditLog({
-        organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
-        action: AUDIT_ACTIONS.NHI_LINK_DELETE,
-        resourceType: RESOURCE_TYPES.NHI_LINK,
-        resourceId: link.id,
-        before: {
-          credentialId: link.credentialId,
-          locationId: params.locationId,
-        },
-      }, tx)
-    }
+    // nhi_links は削除しない — 「失効した鍵がどこに残っているか」の導出と
+    // 復元時の紐付け復帰に必要（spec-inventory-lifecycle.md §5）
 
     await createAuditLog({
       organizationId: params.organizationId,
@@ -847,7 +972,87 @@ export async function deleteManualLocation(params: DeleteManualLocationParams) {
         serviceId: existing.serviceId,
         typeId: existing.typeId,
       },
-      after: { deletedAt: now },
+      after: { archivedAt: now },
     }, tx)
   })
+}
+
+export type RestoreManualLocationParams = DeleteManualLocationParams
+
+/**
+ * アーカイブ済みの手動 Location を復元する（spec-inventory-lifecycle.md §9）。
+ * 同一の一意キー（organization + service + identifier）の active 行が既にある場合は
+ * 拒否する（部分一意インデックスは archived 行を対象外にしているため、
+ * 復元時の衝突はサービス層で検知する）
+ */
+export async function restoreManualLocation(params: RestoreManualLocationParams) {
+  const existing = await db.query.identityLocations.findFirst({
+    where: and(
+      eq(identityLocations.id, params.locationId),
+      eq(identityLocations.organizationId, params.organizationId),
+    ),
+  })
+
+  if (!existing || existing.archivedAt === null) {
+    throw new CredentialServiceError('Location not found', 'NOT_FOUND')
+  }
+
+  // 接続中のスキャナが所有する Location は手動復元不可（再検出時に自動復活する）。
+  // 切断済みなら復活経路が無いため人間の判断に委ねる
+  if (await isOwnedByConnectedScanner(existing.integrationId)) {
+    throw new CredentialServiceError(
+      'スキャナが検出した Location は手動で復元できません（再検出時に自動で復元されます）',
+      'SCANNER_MANAGED',
+    )
+  }
+
+  // 衝突判定は手動 Location の部分一意インデックス
+  // （organization_id, service_id, identifier WHERE integration_id IS NULL AND archived_at IS NULL
+  //   AND managed_integration_id IS NULL）と同じ条件にそろえる。
+  // 切断済みスキャナ由来の行はこのインデックスの対象外なので衝突しない
+  if (existing.integrationId === null) {
+    const conflict = await db.query.identityLocations.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(identityLocations.organizationId, params.organizationId),
+        eq(identityLocations.serviceId, existing.serviceId),
+        eq(identityLocations.identifier, existing.identifier),
+        isNull(identityLocations.integrationId),
+        isNull(identityLocations.managedIntegrationId),
+        isNull(identityLocations.archivedAt),
+      ),
+    })
+    if (conflict) {
+      throw new CredentialServiceError(
+        '同じ識別子の location が既に存在するため復元できません',
+        'DUPLICATE',
+      )
+    }
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(identityLocations)
+        .set({ archivedAt: null, updatedAt: new Date() })
+        .where(eq(identityLocations.id, params.locationId))
+
+      await createAuditLog({
+        organizationId: params.organizationId,
+        actorType: params.actorType,
+        actorId: params.actorId,
+        action: AUDIT_ACTIONS.LOCATION_RESTORE,
+        resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+        resourceId: params.locationId,
+        before: { archivedAt: existing.archivedAt },
+        after: { archivedAt: null },
+      }, tx)
+    })
+  } catch (err) {
+    // 事前チェックと UPDATE の間に同一識別子が作られた競合は、生の 23505 を 500 にせず DUPLICATE として扱う
+    if (isUniqueViolation(err)) {
+      throw new CredentialServiceError('同じ識別子の location が既に存在するため復元できません', 'DUPLICATE')
+    }
+    throw err
+  }
 }
