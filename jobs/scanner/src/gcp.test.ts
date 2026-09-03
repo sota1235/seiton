@@ -582,7 +582,7 @@ describe('scanGCPIntegration', () => {
     expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, credentialsCreated: 0 })
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
     const setCall = mocks.txSetMock.mock.calls[0]?.[0]
-    expect(setCall).toMatchObject({ deletedAt: null })
+    expect(setCall).toMatchObject({ archivedAt: null })
   })
 
   it('既存シークレットの UPDATE でも configUrl を書き込む（未設定レコードのバックフィル）', async () => {
@@ -609,7 +609,7 @@ describe('scanGCPIntegration', () => {
 
     expect(result.deleted).toBe(1)
     const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
-    expect(softDeleteSetCall).toMatchObject({ deletedAt: expect.any(Date) })
+    expect(softDeleteSetCall).toMatchObject({ archivedAt: expect.any(Date) })
   })
 
   it('シークレットが 0 件の場合、既存のすべての location を soft-delete する', async () => {
@@ -959,8 +959,12 @@ describe('scanGCPIntegration', () => {
 
     expect(result.credentialsCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
-    // permissions が同一かつ configUrl も設定済みなので credentials の update は呼ばれない（soft-delete の1回のみ）
-    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+    // permissions が同一かつ configUrl も設定済みなので credentials の内容更新は呼ばれない
+    // （soft-delete と存在同期の update は内容更新ではないため除外して数える）
+    const contentUpdates = mocks.txSetMock.mock.calls
+      .map((call) => call[0] as Record<string, unknown>)
+      .filter((values) => 'permissions' in values || 'configUrl' in values)
+    expect(contentUpdates).toHaveLength(0)
   })
 
   it('既存 API Key Credential に configUrl が未設定の場合バックフィルする', async () => {
@@ -981,9 +985,10 @@ describe('scanGCPIntegration', () => {
     const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
-    // configUrl バックフィル + soft-delete = 2回の update
-    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(2)
-    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    // configUrl のバックフィル update が 1 回（soft-delete・存在同期の update とは別）
+    const setCall = mocks.txSetMock.mock.calls
+      .map((call) => call[0] as Record<string, unknown>)
+      .find((values) => 'configUrl' in values)
     expect(setCall).toMatchObject({
       configUrl: 'https://console.cloud.google.com/apis/credentials/key/api-key-uuid-1?project=test-project',
     })
@@ -1023,10 +1028,10 @@ describe('scanGCPIntegration', () => {
     const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.credentialsCreated).toBe(0)
-    // permissions の update + soft-delete の update = 2回
-    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(2)
-    // 1回目が permissions の更新
-    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
+    // permissions の update が 1 回（soft-delete・存在同期の update とは別）
+    const setCall = mocks.txSetMock.mock.calls
+      .map((call) => call[0] as Record<string, unknown>)
+      .find((values) => 'permissions' in values)
     expect(setCall).toMatchObject({
       permissions: {
         source: 'scanner',

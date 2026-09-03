@@ -1,5 +1,5 @@
 /**
- * integrations.config（非秘密の表示用情報）からカード表示用の情報を抽出する。
+ * integrations.config（非秘密の表示用情報）から一覧の行・詳細の概要に表示する情報を抽出する。
  * config は外部入力由来のため、型ガードを通した値のみを返す。
  * サーバーコンポーネント（page.tsx）から呼ぶが、DB 等に依存しない純粋関数のため
  * 単体テスト可能なようにここへ分離している。
@@ -94,4 +94,27 @@ export function extractOnePasswordInfoFromConfig(
   if (!syncTag && !accountUrl) return null
 
   return { syncTag, accountUrl }
+}
+
+/** 種別ごとの表示情報をまとめたもの。種別に該当しないキーは null */
+export type IntegrationInfoBundle = {
+  gitHubInfo: GitHubIntegrationInfo | null
+  gcpInfo: GCPIntegrationInfo | null
+  cloudflareInfo: CloudflareIntegrationInfo | null
+  awsInfo: AWSIntegrationInfo | null
+  onePasswordInfo: OnePasswordIntegrationInfo | null
+}
+
+/**
+ * 種別に応じた抽出関数を呼び分ける。一覧ページ・詳細 layout・概要ページが同じ結果を
+ * 使うよう、種別と抽出関数の対応はここだけに置く
+ */
+export function extractIntegrationInfo(type: string, config: Record<string, unknown>): IntegrationInfoBundle {
+  return {
+    gitHubInfo: type === 'github' ? extractGitHubInfoFromConfig(config) : null,
+    gcpInfo: type === 'gcp' ? extractGCPInfoFromConfig(config) : null,
+    cloudflareInfo: type === 'cloudflare' ? extractCloudflareInfoFromConfig(config) : null,
+    awsInfo: type === 'aws' ? extractAWSInfoFromConfig(config) : null,
+    onePasswordInfo: type === 'onepassword' ? extractOnePasswordInfoFromConfig(config) : null,
+  }
 }

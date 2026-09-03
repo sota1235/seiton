@@ -9,6 +9,7 @@
     "test": "pnpm -r run test",
     "test:coverage": "pnpm -r run test:coverage",
     "test:e2e": "pnpm --filter @seiton/web run test:e2e",
+    "test:integration": "pnpm --filter @seiton/scanner run test:integration",
     "lint:docs": "textlint 'apps/web/content/docs/**/*.md'",
     "lint:docs:fix": "textlint --fix 'apps/web/content/docs/**/*.md'",
     "db:generate": "pnpm --filter @seiton/db run generate",

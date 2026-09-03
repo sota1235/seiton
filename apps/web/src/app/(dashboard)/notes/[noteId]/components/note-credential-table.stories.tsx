@@ -51,7 +51,7 @@ export const Default: Story = {
         sensitivityLevel: 'medium',
         rotationPeriodDays: 30,
         lastRotatedAt: '2026-07-20T00:00:00Z',
-        status: 'revoked',
+        status: 'archived',
         locationCount: 1,
       },
     ],

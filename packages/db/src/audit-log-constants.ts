@@ -18,7 +18,10 @@ export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
 export const AUDIT_ACTIONS = {
   CREDENTIAL_CREATE: 'credential.create',
   CREDENTIAL_UPDATE: 'credential.update',
-  CREDENTIAL_REVOKE: 'credential.revoke',
+  CREDENTIAL_REVOKE: 'credential.revoke', // 旧アクション。既存の監査ログ表示のために残す（新規記録には使わない）
+  CREDENTIAL_ARCHIVE: 'credential.archive',
+  CREDENTIAL_RESTORE: 'credential.restore',
+  CREDENTIAL_PLANNED_ACTION_UPDATE: 'credential.planned_action_update',
   ENRICHMENT_CREATE: 'enrichment.create',
   NHI_LINK_CREATE: 'nhi_link.create',
   NHI_LINK_DELETE: 'nhi_link.delete',
@@ -32,7 +35,8 @@ export const AUDIT_ACTIONS = {
   TEAM_MEMBER_REMOVE: 'team_member.remove',
   LOCATION_CREATE: 'location.create',
   LOCATION_UPDATE: 'location.update',
-  LOCATION_DELETE: 'location.delete',
+  LOCATION_DELETE: 'location.delete', // アーカイブ（soft delete）。表示名は「アーカイブ」
+  LOCATION_RESTORE: 'location.restore',
   CREDENTIAL_ADMIN_ADD: 'credential_admin.add',
   CREDENTIAL_ADMIN_REMOVE: 'credential_admin.remove',
   LOCATION_ADMIN_ADD: 'location_admin.add',

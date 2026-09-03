@@ -17,7 +17,7 @@ import {
   fetchAPIKeys,
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
-import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
+import { escapeLikePattern, scannedDetailsChanged, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
 import { createGCPClients, type GCPAuthConfig } from './gcp-clients'
 
 export { createGCPClients } from './gcp-clients'
@@ -62,6 +62,10 @@ type DiscoveryResult = {
    * 該当プロジェクトは soft-delete の対象から除外し、原因は scan_log_entries の警告に含める
    */
   secretFetchFailures: { projectId: string; message: string }[]
+  /** SA 一覧 / SA キー取得のいずれかが失敗した。true なら SA キーの消失判定を行わない */
+  serviceAccountKeyFetchFailed: boolean
+  /** API キー取得が失敗した。true なら API キーの消失判定を行わない */
+  apiKeyFetchFailed: boolean
 }
 
 type ScanResult = {
@@ -94,14 +98,20 @@ export async function discoverGCPResources(
         }
       }
 
+      // Credential の消失判定は「一覧を完全に取得できた」ときだけ行うため、
+      // 握りつぶされる取得失敗をここで記録する
+      let serviceAccountKeyFetchFailed = false
+      let apiKeyFetchFailed = false
       const [secretsResult, serviceAccountList, apiKeys] = await Promise.all([
         fetchSecrets(),
-        fetchServiceAccounts(iam, projectId, collector),
-        fetchAPIKeys(apiKeysClient, projectId, collector),
+        fetchServiceAccounts(iam, projectId, collector, () => { serviceAccountKeyFetchFailed = true }),
+        fetchAPIKeys(apiKeysClient, projectId, collector, () => { apiKeyFetchFailed = true }),
       ])
 
       const keyResults = await Promise.all(
-        serviceAccountList.map((sa) => fetchServiceAccountKeys(iam, projectId, sa.email, sa.uniqueId, collector)),
+        serviceAccountList.map((sa) =>
+          fetchServiceAccountKeys(iam, projectId, sa.email, sa.uniqueId, collector, () => { serviceAccountKeyFetchFailed = true }),
+        ),
       )
 
       return {
@@ -110,6 +120,8 @@ export async function discoverGCPResources(
         serviceAccountKeys: keyResults.flat(),
         apiKeys,
         projectId,
+        serviceAccountKeyFetchFailed,
+        apiKeyFetchFailed,
       }
     }),
   )
@@ -121,6 +133,8 @@ export async function discoverGCPResources(
     secretFetchFailures: projectResults
       .filter((r) => r.secretFetchErrorMessage !== null)
       .map((r) => ({ projectId: r.projectId, message: r.secretFetchErrorMessage ?? 'unknown error' })),
+    serviceAccountKeyFetchFailed: projectResults.some((r) => r.serviceAccountKeyFetchFailed),
+    apiKeyFetchFailed: projectResults.some((r) => r.apiKeyFetchFailed),
   }
 }
 
@@ -205,7 +219,7 @@ export async function scanGCPIntegration(
   }
 
   collector.info(`Google Cloud インテグレーション「${integration.displayName}」をスキャンします（プロジェクト: ${projectIds.join(', ')}）`)
-  const { secrets: discovered, serviceAccountKeys, apiKeys: allAPIKeys, secretFetchFailures } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds, collector)
+  const { secrets: discovered, serviceAccountKeys, apiKeys: allAPIKeys, secretFetchFailures, serviceAccountKeyFetchFailed, apiKeyFetchFailed } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds, collector)
   const secretFetchFailedProjectIds = secretFetchFailures.map((failure) => failure.projectId)
 
   // 失敗理由は「全プロジェクト失敗でスキャン全体を失敗させる」場合にも詳細を残したいため、
@@ -285,7 +299,7 @@ export async function scanGCPIntegration(
             configUrl,
             rawMetadata: secret.rawMetadata,
             setterEmail,
-            deletedAt: null,
+            archivedAt: null,
             updatedAt: new Date(),
           })
           .where(eq(identityLocations.id, existing.id))
@@ -297,6 +311,9 @@ export async function scanGCPIntegration(
     // NOTE: SA キーの Credential は soft-delete の対象外。Google Cloud IAM API でキーが削除されたことを検知しても
     // Credential の削除判断はユーザーが行うべきため、スキャナーでは作成のみ行う
     const gcpSaKeyResolved = await resolveServiceKeyType(organizationId, 'Google Cloud', 'Service Account Key')
+
+    // 発行元に存在すると確認できた Credential の id（存在の同期に使う）
+    const seenSaKeyCredentialIds: string[] = []
 
     if (gcpSaKeyResolved) {
       for (const saKey of serviceAccountKeys) {
@@ -310,12 +327,16 @@ export async function scanGCPIntegration(
           ),
         })
 
-        if (!existingCredential) {
+        if (existingCredential) {
+          seenSaKeyCredentialIds.push(existingCredential.id)
+        } else {
           const configUrl = saKey.serviceAccountUniqueId
             ? `https://console.cloud.google.com/iam-admin/serviceaccounts/details/${encodeURIComponent(saKey.serviceAccountUniqueId)}?project=${encodeURIComponent(saKey.projectId)}`
             : `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(saKey.projectId)}`
+          const credentialId = createId()
+          seenSaKeyCredentialIds.push(credentialId)
           await tx.insert(identityCredentials).values({
-            id: createId(),
+            id: credentialId,
             organizationId,
             serviceId: gcpSaKeyResolved.serviceId,
             keyTypeId: gcpSaKeyResolved.keyTypeId,
@@ -331,12 +352,23 @@ export async function scanGCPIntegration(
           saKeyCredentialsCreated++
         }
       }
+
+      // SA キーの存在の同期（spec-inventory-lifecycle.md §6.1）。
+      // SA 一覧 / キー取得が 1 件でも失敗していれば「消えた」判定は行わない
+      await syncCredentialPresence(tx, {
+        organizationId,
+        integrationId,
+        keyTypeId: gcpSaKeyResolved.keyTypeId,
+        seenCredentialIds: seenSaKeyCredentialIds,
+        complete: !serviceAccountKeyFetchFailed,
+      })
     } else {
       collector.warn('Google Cloud サービスが有効化されていないため、SA キーの Credential 作成をスキップします')
     }
 
     // API Key 処理: Credential のみ作成（SA Key と同じパターン）
     const gcpApiKeyResolved = await resolveServiceKeyType(organizationId, 'Google Cloud', 'API Key')
+    const seenApiKeyCredentialIds: string[] = []
 
     if (gcpApiKeyResolved) {
       for (const apiKey of discoveredAPIKeys) {
@@ -349,6 +381,7 @@ export async function scanGCPIntegration(
             eq(identityCredentials.identifierHint, identifierHint),
           ),
         })
+        if (existingCredential) seenApiKeyCredentialIds.push(existingCredential.id)
 
         const newPermissions = {
           source: 'scanner',
@@ -362,8 +395,10 @@ export async function scanGCPIntegration(
           const displayLabel = apiKey.displayName
             ? `${apiKey.displayName} (${apiKey.projectId})`
             : apiKey.projectId
+          const credentialId = createId()
+          seenApiKeyCredentialIds.push(credentialId)
           await tx.insert(identityCredentials).values({
-            id: createId(),
+            id: credentialId,
             organizationId,
             serviceId: gcpApiKeyResolved.serviceId,
             keyTypeId: gcpApiKeyResolved.keyTypeId,
@@ -379,8 +414,7 @@ export async function scanGCPIntegration(
           apiKeyCredentialsCreated++
         } else {
           // permissions に変更があれば上書き。configUrl が未設定ならバックフィル
-          const existingPermissions = existingCredential.permissions as Record<string, unknown> | null
-          const permissionsChanged = JSON.stringify(existingPermissions?.details) !== JSON.stringify(newPermissions.details)
+          const permissionsChanged = scannedDetailsChanged(existingCredential.permissions, newPermissions.details)
           const needsConfigUrlBackfill = !existingCredential.configUrl
 
           if (permissionsChanged || needsConfigUrlBackfill) {
@@ -395,6 +429,15 @@ export async function scanGCPIntegration(
           }
         }
       }
+
+      // API キーの存在の同期。取得失敗があれば「消えた」判定は行わない
+      await syncCredentialPresence(tx, {
+        organizationId,
+        integrationId,
+        keyTypeId: gcpApiKeyResolved.keyTypeId,
+        seenCredentialIds: seenApiKeyCredentialIds,
+        complete: !apiKeyFetchFailed,
+      })
     } else {
       collector.warn('Google Cloud サービスが有効化されていないため、API キーの Credential 作成をスキップします')
     }

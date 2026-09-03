@@ -82,10 +82,15 @@ vi.mock('./aws', () => ({
   scanAWSIntegration: vi.fn(),
 }))
 
+vi.mock('./anthropic', () => ({
+  scanAnthropicIntegration: vi.fn(),
+}))
+
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
 import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
+import { scanAnthropicIntegration } from './anthropic'
 import { runScan } from './index'
 
 describe('runScan', () => {
@@ -229,6 +234,25 @@ describe('runScan', () => {
     await runScan('int-1', 'org-1')
 
     expect(scanCloudflareIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
+  })
+
+  it('Anthropic インテグレーションの場合 scanAnthropicIntegration を呼び出す', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'anthropic',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanAnthropicIntegration).mockResolvedValueOnce({
+      found: 3,
+      created: 0,
+      updated: 0,
+      deleted: 0,
+      credentialsCreated: 3,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(scanAnthropicIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
   })
 
   it('AWS インテグレーションの場合 scanAWSIntegration を呼び出す', async () => {

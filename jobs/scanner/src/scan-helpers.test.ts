@@ -11,9 +11,11 @@ const mocks = vi.hoisted(() => {
 // DB 接続の副作用を避けるためモックする（テーブル定義のみ参照される）
 vi.mock('@seiton/db', () => ({
   identityLocations: {},
+  identityCredentials: {},
+  integrations: {},
 }))
 
-import { escapeLikePattern, softDeleteMissingLocations, shouldUpdateLastUsedAt } from './scan-helpers'
+import { escapeLikePattern, scannedDetailsChanged, softDeleteMissingLocations, shouldUpdateLastUsedAt, stableStringify, syncCredentialPresence } from './scan-helpers'
 
 describe('escapeLikePattern', () => {
   it('LIKE のメタ文字（_ % \\）をエスケープする', () => {
@@ -36,7 +38,7 @@ describe('softDeleteMissingLocations', () => {
     mocks.txReturningMock.mockResolvedValue([])
   })
 
-  it('deletedAt / updatedAt を設定して削除件数を返す', async () => {
+  it('archivedAt / updatedAt を設定して削除件数を返す', async () => {
     mocks.txReturningMock.mockResolvedValue([{ id: 'loc-1' }, { id: 'loc-2' }])
 
     const deleted = await softDeleteMissingLocations(tx, {
@@ -47,7 +49,7 @@ describe('softDeleteMissingLocations', () => {
     expect(deleted).toBe(2)
     expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
     expect(mocks.txSetMock).toHaveBeenCalledWith({
-      deletedAt: expect.any(Date),
+      archivedAt: expect.any(Date),
       updatedAt: expect.any(Date),
     })
   })
@@ -82,5 +84,111 @@ describe('shouldUpdateLastUsedAt', () => {
     expect(shouldUpdateLastUsedAt(older, newer)).toBe(true)
     expect(shouldUpdateLastUsedAt(newer, older)).toBe(false)
     expect(shouldUpdateLastUsedAt(newer, new Date(newer))).toBe(false)
+  })
+})
+
+describe('syncCredentialPresence', () => {
+  const tx = { update: mocks.txUpdateMock } as unknown as Parameters<typeof syncCredentialPresence>[0]
+  const base = {
+    organizationId: 'org-1',
+    integrationId: 'int-1',
+    keyTypeId: 'kt-1',
+    now: new Date('2026-09-02T00:00:00Z'),
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('居た行を「存在」として更新し、居なかった行に消失時刻を付ける', async () => {
+    await syncCredentialPresence(tx, { ...base, seenCredentialIds: ['c-1', 'c-2'], complete: true })
+
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(2)
+    // 1 回目: 居た行（消失をクリア・同期時刻を更新。source_integration_id は COALESCE で未設定時のみ付与）
+    const seenSet = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
+    expect(seenSet['issuerMissingSince']).toBeNull()
+    expect(seenSet['issuerSyncedAt']).toEqual(base.now)
+    expect(seenSet['sourceIntegrationId']).toBeDefined()
+    // 2 回目: 居なかった行（消失時刻をセット）
+    const missingSet = mocks.txSetMock.mock.calls[1]![0] as Record<string, unknown>
+    expect(missingSet['issuerMissingSince']).toEqual(base.now)
+    expect(missingSet['issuerSyncedAt']).toEqual(base.now)
+  })
+
+  it('取得が不完全（complete=false）なら消失判定を行わず、居た行の更新だけを行う', async () => {
+    await syncCredentialPresence(tx, { ...base, seenCredentialIds: ['c-1'], complete: false })
+
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+    const seenSet = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
+    expect(seenSet['issuerMissingSince']).toBeNull()
+  })
+
+  it('居た行が 0 件でも取得が完全なら、同期中の行はすべて消失として扱う', async () => {
+    await syncCredentialPresence(tx, { ...base, seenCredentialIds: [], complete: true })
+
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
+    const missingSet = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
+    expect(missingSet['issuerMissingSince']).toEqual(base.now)
+  })
+
+  it('居た行が 0 件かつ取得が不完全なら何もしない', async () => {
+    await syncCredentialPresence(tx, { ...base, seenCredentialIds: [], complete: false })
+
+    expect(mocks.txUpdateMock).not.toHaveBeenCalled()
+  })
+
+  it('status / issuer_status には触れない', async () => {
+    await syncCredentialPresence(tx, { ...base, seenCredentialIds: ['c-1'], complete: true })
+
+    for (const call of mocks.txSetMock.mock.calls) {
+      const values = call[0] as Record<string, unknown>
+      expect(values).not.toHaveProperty('status')
+      expect(values).not.toHaveProperty('issuerStatus')
+    }
+  })
+
+  it('issuerStatusById を渡した行は発行元の状態ごとにまとめて issuer_status も更新し、残りは状態に触れずまとめて更新する', async () => {
+    await syncCredentialPresence(tx, {
+      ...base,
+      seenCredentialIds: ['c-1', 'c-2', 'c-3', 'c-4'],
+      issuerStatusById: new Map([
+        ['c-1', 'active'],
+        ['c-2', 'inactive'],
+        ['c-3', 'active'],
+      ]),
+      complete: true,
+    })
+
+    // active（c-1, c-3）・inactive（c-2）の状態別更新 + c-4 の一括更新 + 消失判定 = 4 回
+    expect(mocks.txUpdateMock).toHaveBeenCalledTimes(4)
+    const sets = mocks.txSetMock.mock.calls.map((call) => call[0] as Record<string, unknown>)
+    expect(sets[0]).toMatchObject({ issuerStatus: 'active', issuerMissingSince: null })
+    expect(sets[1]).toMatchObject({ issuerStatus: 'inactive', issuerMissingSince: null })
+    expect(sets[2]).not.toHaveProperty('issuerStatus')
+    expect(sets[2]).toMatchObject({ issuerMissingSince: null, issuerSyncedAt: base.now })
+    expect(sets[3]).toMatchObject({ issuerMissingSince: base.now })
+    // 突合キー（issuer_credential_id）と台帳の status はどの経路でも書かない
+    for (const values of sets) {
+      expect(values).not.toHaveProperty('status')
+      expect(values).not.toHaveProperty('issuerCredentialId')
+    }
+  })
+})
+
+describe('scannedDetailsChanged', () => {
+  it('jsonb で並び替えられたキー順の違いは差分とみなさない', () => {
+    const stored = { source: 'scanner', details: { status: 'active', createdAt: 'x', workspaceId: 'w', workspaceName: 'P', createdByUserId: 'u' } }
+    const next = { status: 'active', workspaceId: 'w', workspaceName: 'P', createdAt: 'x', createdByUserId: 'u' }
+    expect(scannedDetailsChanged(stored, next)).toBe(false)
+  })
+
+  it('値の違い・details の欠落は差分とみなす', () => {
+    expect(scannedDetailsChanged({ details: { status: 'active' } }, { status: 'inactive' })).toBe(true)
+    expect(scannedDetailsChanged(null, { status: 'active' })).toBe(true)
+    expect(scannedDetailsChanged({ source: 'manual', freeText: 'x' }, { status: 'active' })).toBe(true)
+  })
+
+  it('stableStringify はネストした配列・オブジェクトもキー順を正規化する', () => {
+    expect(stableStringify({ b: [{ y: 1, x: 2 }], a: null })).toBe('{"a":null,"b":[{"x":2,"y":1}]}')
   })
 })

@@ -17,7 +17,9 @@ import {
   releaseManagedInventoryInTx,
   IntegrationServiceError,
   hasOtherGCPIntegrations,
+  findActiveScanLog,
 } from '@seiton/db'
+import { SCAN_ACTIVE_WINDOW_MINUTES } from '@seiton/queue'
 import { onepasswordServiceAccountsUrl } from '@seiton/shared'
 import { deleteCredential } from '@seiton/credentials-db'
 import { disableTenantServiceAccount } from '@/lib/gcp-tenant-provisioning'
@@ -179,6 +181,18 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
 
   const deleteAssociatedData = req.nextUrl.searchParams.get('deleteAssociatedData') === 'true'
 
+  // スキャン中の切断は拒否する。worker が scan_logs / identity_locations に書き込んでいる最中に
+  // 接続を消すと FK エラーや切断済み接続への検出データの追加が起きるため。
+  // 「進行中」の判定はスキャン投入時の二重実行防止（requestScan）と同じ窓を使い、
+  // worker のクラッシュで残留した queued / running が切断を永久に塞がないようにする
+  const activeScan = await findActiveScanLog(id, organizationId, SCAN_ACTIVE_WINDOW_MINUTES)
+  if (activeScan) {
+    return NextResponse.json(
+      { error: 'スキャンの実行中は切断できません。完了後にやり直してください' },
+      { status: 409 },
+    )
+  }
+
   const deleted = await db.transaction(async (tx) => {
     // セルフインベントリの管理レコードを先に解除する（managed_integration_id の FK 制約のため、
     // integrations 行の削除より前に実行する。deleteAssociatedData 時は管理 Credential も削除。
@@ -198,82 +212,113 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
       .where(eq(identityLocations.integrationId, id))
     const locationIds = locations.map((l) => l.id)
 
-    if (locationIds.length > 0) {
-      if (deleteAssociatedData) {
-        // nhi_links から対象の credential ID を取得
-        const links = await tx
-          .select({ credentialId: nhiLinks.credentialId })
-          .from(nhiLinks)
-          .where(inArray(nhiLinks.locationId, locationIds))
-        const candidateIds = [...new Set(links.map((l) => l.credentialId))]
-
-        // 「このインテグレーションのスキャンが検出したデータ」だけを削除する
-        // （切断ダイアログの文言「スキャンで検出された Location / Credential も削除する」）。
-        // 以下はサービス層のロック・他データの参照を迂回して消してしまうため除外する:
-        // - スキャナ以外が登録した Credential（enrichment_source が scanner でない手動登録等。
-        //   1Password のようにスキャンが Credential を作らない連携では、Location にリンク
-        //   された Credential はすべて手動登録のため、この条件がないと全て消えてしまう）
-        // - 他のインテグレーションの管理 Credential（自分の分は releaseManagedInventoryInTx が
-        //   処理済みのため、この時点で managed_integration_id が残っている行は他所有）
-        // - このインテグレーション以外の Location にもリンクされている Credential
-        //   （キーが他所にも設置されている事実ごと消えてしまう）
-        let credentialIds: string[] = []
-        if (candidateIds.length > 0) {
-          const [scannerRows, managedRows, externalLinks] = await Promise.all([
-            tx
-              .select({ id: identityCredentials.id })
-              .from(identityCredentials)
-              .where(and(
-                inArray(identityCredentials.id, candidateIds),
-                eq(identityCredentials.enrichmentSource, 'scanner'),
-              )),
-            tx
-              .select({ id: identityCredentials.id })
-              .from(identityCredentials)
-              .where(and(
-                inArray(identityCredentials.id, candidateIds),
-                isNotNull(identityCredentials.managedIntegrationId),
-              )),
-            tx
+    if (deleteAssociatedData) {
+      // 削除候補の Credential:
+      // - このインテグレーションの Location にリンクされているもの
+      // - このインテグレーションが発行元同期している（source_integration_id）もの。
+      //   IAM アクセスキー等は Location を持たないため、リンク経由では拾えない
+      const [links, sourced] = await Promise.all([
+        locationIds.length > 0
+          ? tx
               .select({ credentialId: nhiLinks.credentialId })
               .from(nhiLinks)
-              .where(and(
-                inArray(nhiLinks.credentialId, candidateIds),
-                notInArray(nhiLinks.locationId, locationIds),
-              )),
-          ])
-          const scannerCreated = new Set(scannerRows.map((r) => r.id))
-          const excluded = new Set([
-            ...managedRows.map((r) => r.id),
-            ...externalLinks.map((l) => l.credentialId),
-          ])
-          credentialIds = candidateIds.filter((id) => scannerCreated.has(id) && !excluded.has(id))
-        }
+              .where(inArray(nhiLinks.locationId, locationIds))
+          : Promise.resolve([] as { credentialId: string }[]),
+        tx
+          .select({ credentialId: identityCredentials.id })
+          .from(identityCredentials)
+          .where(eq(identityCredentials.sourceIntegrationId, id)),
+      ])
+      const candidateIds = [...new Set([...links, ...sourced].map((l) => l.credentialId))]
 
-        // FK 順に削除: credential_admins → note_credentials → location_admins → nhi_links → identity_credentials → identity_locations
-        if (credentialIds.length > 0) {
-          await tx.delete(credentialAdmins).where(inArray(credentialAdmins.credentialId, credentialIds))
-          // ノートに紐付いた Credential は note_credentials の FK が残ると削除できない
-          await tx.delete(noteCredentials).where(inArray(noteCredentials.credentialId, credentialIds))
-        }
-        await tx.delete(locationAdmins).where(inArray(locationAdmins.locationId, locationIds))
-        await tx.delete(nhiLinks).where(inArray(nhiLinks.locationId, locationIds))
-        if (credentialIds.length > 0) {
-          await tx.delete(identityCredentials).where(inArray(identityCredentials.id, credentialIds))
-        }
-      } else {
-        // 関連データ保持: location_admins → nhi_links → identity_locations のみ削除
+      // 「このインテグレーションのスキャンが検出したデータ」だけを削除する
+      // （切断ダイアログの文言「スキャンで検出された Location / Credential も削除する」）。
+      // 以下はサービス層のロック・他データの参照を迂回して消してしまうため除外する:
+      // - スキャナ以外が登録した Credential（enrichment_source が scanner でない手動登録等。
+      //   1Password のようにスキャンが Credential を作らない連携では、Location にリンク
+      //   された Credential はすべて手動登録のため、この条件がないと全て消えてしまう）
+      // - 他のインテグレーションの管理 Credential（自分の分は releaseManagedInventoryInTx が
+      //   処理済みのため、この時点で managed_integration_id が残っている行は他所有）
+      // - このインテグレーション以外の Location にもリンクされている Credential
+      //   （キーが他所にも設置されている事実ごと消えてしまう）
+      let credentialIds: string[] = []
+      if (candidateIds.length > 0) {
+        const [scannerRows, managedRows, externalLinks] = await Promise.all([
+          tx
+            .select({ id: identityCredentials.id })
+            .from(identityCredentials)
+            .where(and(
+              inArray(identityCredentials.id, candidateIds),
+              eq(identityCredentials.enrichmentSource, 'scanner'),
+            )),
+          tx
+            .select({ id: identityCredentials.id })
+            .from(identityCredentials)
+            .where(and(
+              inArray(identityCredentials.id, candidateIds),
+              isNotNull(identityCredentials.managedIntegrationId),
+            )),
+          tx
+            .select({ credentialId: nhiLinks.credentialId })
+            .from(nhiLinks)
+            .where(and(
+              inArray(nhiLinks.credentialId, candidateIds),
+              ...(locationIds.length > 0 ? [notInArray(nhiLinks.locationId, locationIds)] : []),
+            )),
+        ])
+        const scannerCreated = new Set(scannerRows.map((r) => r.id))
+        const excluded = new Set([
+          ...managedRows.map((r) => r.id),
+          ...externalLinks.map((l) => l.credentialId),
+        ])
+        credentialIds = candidateIds.filter((id) => scannerCreated.has(id) && !excluded.has(id))
+      }
+
+      // FK 順に削除: credential_admins → note_credentials → location_admins → nhi_links → identity_credentials → identity_locations
+      if (credentialIds.length > 0) {
+        await tx.delete(credentialAdmins).where(inArray(credentialAdmins.credentialId, credentialIds))
+        // ノートに紐付いた Credential は note_credentials の FK が残ると削除できない
+        await tx.delete(noteCredentials).where(inArray(noteCredentials.credentialId, credentialIds))
+        // 削除対象がリンクされている nhi_links（他インテグレーションの Location 側は除外済みなので、
+        // ここで消えるのは自分の Location 側のみ）
+        await tx.delete(nhiLinks).where(inArray(nhiLinks.credentialId, credentialIds))
+      }
+      if (locationIds.length > 0) {
         await tx.delete(locationAdmins).where(inArray(locationAdmins.locationId, locationIds))
         await tx.delete(nhiLinks).where(inArray(nhiLinks.locationId, locationIds))
       }
-
+      if (credentialIds.length > 0) {
+        await tx.delete(identityCredentials).where(inArray(identityCredentials.id, credentialIds))
+      }
       await tx.delete(identityLocations).where(eq(identityLocations.integrationId, id))
+
+      // 除外により残った Credential（手動登録・他所にも設置されているもの等）は、
+      // source_integration_id の FK が integrations 行の削除を妨げるため同期元を外す。
+      // 発行元同期の対象外（手動管理と同じ扱い）に戻る
+      await tx
+        .update(identityCredentials)
+        .set({ sourceIntegrationId: null, updatedAt: new Date() })
+        .where(eq(identityCredentials.sourceIntegrationId, id))
+    }
+    // 関連データ保持の場合は Location・nhi_links・管理者・Credential の同期元を変更しない
+    // （spec-inventory-lifecycle.md §8。要対応「切断済み連携由来」として表示され、
+    // 掃除やアーカイブの判断は利用者に委ねる）
+
+    if (deleteAssociatedData) {
+      // 完全削除: スキャン履歴ごと行を消す（サービス解約・作り直し用のエスケープハッチ）
+      await tx.delete(scanLogs).where(eq(scanLogs.integrationId, id))
+      const [row] = await tx
+        .delete(integrations)
+        .where(and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)))
+        .returning()
+      return row
     }
 
-    await tx.delete(scanLogs).where(eq(scanLogs.integrationId, id))
-
+    // データ保持: 行を disconnected にして接続履歴として残す（Location の FK も維持される。
+    // スキャン履歴もトラブルシュート用に残す）
     const [row] = await tx
-      .delete(integrations)
+      .update(integrations)
+      .set({ status: 'disconnected', updatedAt: new Date() })
       .where(and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)))
       .returning()
     return row

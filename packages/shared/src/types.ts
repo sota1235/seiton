@@ -4,7 +4,7 @@ export type InboxItemStatus = 'open' | 'in_progress' | 'resolved' | 'snoozed' | 
 export type RiskSeverity = 'critical' | 'high' | 'medium' | 'low'
 export type RiskStatus = 'open' | 'resolved'
 
-export type IntegrationType = 'github' | 'gcp' | 'aws' | 'cloudflare' | 'onepassword'
+export type IntegrationType = 'github' | 'gcp' | 'aws' | 'cloudflare' | 'onepassword' | 'anthropic'
 export type IntegrationStatus = 'active' | 'error' | 'disconnected'
 
 export type SensitivityLevel = 'critical' | 'high' | 'medium' | 'low'
@@ -26,6 +26,11 @@ export type KeyType =
 
 export type EnrichmentSource = 'slack' | 'manual' | 'scanner' | 'extension'
 
-export type CredentialStatus = 'active' | 'inactive' | 'revoked'
+// 台帳ライフサイクル（spec-inventory-lifecycle.md）。「発行元での事実」は issuer_status に分離し、
+// この 2 値には発行元の状態を混ぜない
+export type CredentialStatus = 'active' | 'archived'
+
+// 人間による廃止予定の宣言
+export type CredentialPlannedAction = 'revoke'
 
 export type ScanStatus = 'success' | 'partial' | 'failed'

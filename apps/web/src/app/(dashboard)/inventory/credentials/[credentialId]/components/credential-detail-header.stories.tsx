@@ -23,17 +23,67 @@ export const Active: Story = {
     keyTypeName: 'PAT',
     status: 'active',
     onEdit: () => {},
-    onDelete: () => {},
+    onArchive: () => {},
+    onRestore: () => {},
+    onSetPlannedAction: () => {},
   },
 }
 
-export const Revoked: Story = {
+export const Archived: Story = {
   args: {
     serviceName: 'Legacy CI Token',
     keyTypeName: 'API Key',
-    status: 'revoked',
+    status: 'archived',
     onEdit: () => {},
-    onDelete: () => {},
+    onArchive: () => {},
+    onRestore: () => {},
+    onSetPlannedAction: () => {},
+  },
+}
+
+/** 発行元で失効を検知した Credential。設置先の掃除 → アーカイブを促す状態 */
+export const IssuerDead: Story = {
+  args: {
+    serviceName: 'Claude',
+    keyTypeName: 'API Key',
+    status: 'active',
+    issuerStatus: 'expired',
+    sourceIntegrationId: 'int-1',
+    onEdit: () => {},
+    onArchive: () => {},
+    onRestore: () => {},
+    onSetPlannedAction: () => {},
+  },
+}
+
+/** 発行元同期対象で、発行元でまだ有効なためアーカイブ不可の状態 */
+export const IssuerStillActive: Story = {
+  args: {
+    serviceName: 'Claude',
+    keyTypeName: 'API Key',
+    status: 'active',
+    issuerStatus: 'active',
+    sourceIntegrationId: 'int-1',
+    onEdit: () => {},
+    onArchive: () => {},
+    onRestore: () => {},
+    onSetPlannedAction: () => {},
+  },
+}
+
+/** 廃止予定を宣言済みで、発行元の一覧からも消えている複合状態（バッジ併記） */
+export const PlannedRevokeAndMissing: Story = {
+  args: {
+    serviceName: 'Claude',
+    keyTypeName: 'Admin API Key',
+    status: 'active',
+    issuerMissingSince: '2026-08-01T00:00:00Z',
+    plannedAction: 'revoke',
+    sourceIntegrationId: 'int-1',
+    onEdit: () => {},
+    onArchive: () => {},
+    onRestore: () => {},
+    onSetPlannedAction: () => {},
   },
 }
 
@@ -43,6 +93,8 @@ export const LongServiceName: Story = {
     keyTypeName: 'Service Account',
     status: 'active',
     onEdit: () => {},
-    onDelete: () => {},
+    onArchive: () => {},
+    onRestore: () => {},
+    onSetPlannedAction: () => {},
   },
 }

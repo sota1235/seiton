@@ -17,6 +17,10 @@ import {
   ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_ERROR_MESSAGES,
   normalizeOnePasswordServiceAccountTokenDetailed,
 } from '@seiton/shared/onepassword-service-account-token'
+import {
+  ANTHROPIC_ADMIN_API_KEY_ERROR_MESSAGES,
+  normalizeAnthropicAdminApiKeyDetailed,
+} from '@seiton/shared'
 import type { CredentialPayload, GCPCredentialPayload } from '@seiton/credentials-db'
 import type { credentialSchema } from './integration-schemas'
 
@@ -126,6 +130,13 @@ export function normalizeCredentialInput(
         ok: true,
         credential: { ...credential, serviceAccountToken: normalizedToken.token },
       }
+    }
+    case 'anthropic': {
+      const normalizedKey = normalizeAnthropicAdminApiKeyDetailed(credential.adminApiKey)
+      if (!normalizedKey.ok) {
+        return { ok: false, error: ANTHROPIC_ADMIN_API_KEY_ERROR_MESSAGES[normalizedKey.error] }
+      }
+      return { ok: true, credential: { ...credential, adminApiKey: normalizedKey.key } }
     }
   }
 }

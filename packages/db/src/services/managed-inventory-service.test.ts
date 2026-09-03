@@ -311,7 +311,7 @@ describe('syncManagedInventory: ローテーション', () => {
         id: 'loc-1',
         identifier: 'seiton / Google Cloud (production)',
         path: 'integrations/int-1',
-        deletedAt: null,
+        archivedAt: null,
       }) // ensureManagedLocation
     mocks.linkFindFirst.mockResolvedValueOnce(undefined) // 新行とのリンクは未作成
     mocks.notesFindFirst.mockResolvedValueOnce({ id: 'note-1', title: 't' })
@@ -363,7 +363,7 @@ describe('syncManagedInventory: ローテーション', () => {
       id: 'loc-1',
       identifier: 'seiton / Google Cloud (production)',
       path: 'integrations/int-1',
-      deletedAt: null,
+      archivedAt: null,
     })
     mocks.linkFindFirst.mockResolvedValueOnce({ id: 'link-1' })
     mocks.notesFindFirst
@@ -408,7 +408,7 @@ describe('syncManagedInventory: ローテーション', () => {
       id: 'loc-1',
       identifier: 'seiton / Google Cloud (production)',
       path: 'integrations/int-1',
-      deletedAt: null,
+      archivedAt: null,
     })
     mocks.linkFindFirst.mockResolvedValueOnce({ id: 'link-1' })
     mocks.notesFindFirst.mockResolvedValueOnce({ id: 'note-1', title: 't' })

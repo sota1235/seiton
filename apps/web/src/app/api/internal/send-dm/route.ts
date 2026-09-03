@@ -31,7 +31,7 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
     where: and(
       eq(identityLocations.id, locationId),
       eq(identityLocations.organizationId, organizationId),
-      isNull(identityLocations.deletedAt),
+      isNull(identityLocations.archivedAt),
     ),
     with: {
       service: true,

@@ -76,6 +76,7 @@
 | `gcp` | サービスアカウントキー JSON | ✅ | UI から接続・切断・上書き |
 | `github` | GitHub App 秘密鍵 | ✅ | 環境変数ベース。起動時同期（`sync-github-integration.ts`）で upsert |
 | `cloudflare` | API トークン | ✅ | UI から接続・切断・上書き。keyType = `API Token`、`identifier_hint` = **トークン値の SHA-256 フィンガープリント**（base64・44 文字）、`config_url` = `https://dash.cloudflare.com/{accountId}/api-tokens`。トークン ID は値からオフラインで導出できないため、スキャナが列挙する Account API Token（hint = トークン ID）とは §5.7 の dedupe では収束しない。代わりにスキャナが verify API で自身のトークン ID を特定し、列挙結果から自分自身を除外することで二重登録を防ぐ。verify で特定できなかった回はトークン Credential の作成自体を見送る（作成専用のため誤登録が恒久化する）。既知の制約: 同一アカウントに複数の Cloudflare インテグレーションを接続した場合、他の接続が預けたトークンは除外されず列挙・登録される（`jobs/scanner/src/cloudflare.ts`） |
+| `anthropic` | Admin API Key | ✅ | UI から接続・切断・上書き。keyType = `Admin API Key`、`identifier_hint` = **Claude Console と同じ部分ヒント**（`sk-ant-admin01-abc...wxyz`。プレフィックス + 先頭 3 文字 + 末尾 4 文字）、`config_url` = `https://console.anthropic.com/settings/admin-keys`。Admin API Key 自身を列挙する API は無く、スキャナが列挙するのは通常の API キー（keyType `API Key`）のみのため、Cloudflare のような自己除外は不要 |
 | `aws`（将来） | IAM ロール ARN | ❌ | ロール ARN は秘密情報ではなくキーを預からないため対象外。AssumeRole ベースの連携は「seiton に格納されたキー」が存在しない |
 
 今後インテグレーションを追加する際は、**秘密情報を預かるものはすべて管理レコード生成の対象とする**ことを原則とする。
@@ -349,7 +350,7 @@ GCP スキャナは IAM API で**全サービスアカウントの全キーを�
 
 ### 7.2 インテグレーション管理（`/integrations`）
 
-- 接続済みカードに「インベントリで見る」リンクを追加し、管理 Credential 詳細（`/inventory/credentials/:id`）へ遷移できるようにする
+- インテグレーション詳細ページの「認証情報」の項目に「インベントリで見る」リンクを追加し、管理 Credential 詳細（`/inventory/credentials/:id`）へ遷移できるようにする
 - 切断ダイアログの説明文に追記:
   - デフォルト: 「seiton が預かっていた認証情報のインベントリ記録は残ります（Location は解消されます）。連携先サービス側のキーの失効を忘れずに行ってください」
   - `deleteAssociatedData=true`: 「自動登録された Credential も削除されます」
@@ -401,7 +402,7 @@ AUDIT_ACTIONS = {
 
 **一括バックフィルは提供しない。** 本機能は正式リリース前に導入するため移行対象の実データが存在せず、バックフィルは「credentials DB を復号できる実行環境」を migration job に用意する必要がある（`CREDENTIAL_ENCRYPTION_KEY` の付与）割に、リリース後は不要になるコードだからである。
 
-本機能の導入前から接続済みのインテグレーションには管理レコードが無い状態になるが、**カードの「認証情報を更新」から認証情報を保存し直せば、その時点で §5.2 の自己修復パスが走り生成される**（切断・再接続は不要）。既にスキャナが同じキーを Credential 化していれば §5.7 の採用ロジックが働き、二重登録にはならない。
+本機能の導入前から接続済みのインテグレーションには管理レコードが無い状態になるが、**詳細ページの「認証情報」の **更新** から認証情報を保存し直せば、その時点で §5.2 の自己修復パスが走り生成される**（切断・再接続は不要）。既にスキャナが同じキーを Credential 化していれば §5.7 の採用ロジックが働き、二重登録にはならない。
 
 staging へのデプロイ時は `skip_migration=false` で実行すること（シードに `seiton` プリセット追加を含むため。`CLAUDE.md` の注意事項参照）。
 

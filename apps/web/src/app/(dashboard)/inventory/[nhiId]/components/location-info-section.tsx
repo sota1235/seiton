@@ -1,6 +1,7 @@
 'use client'
 
 import { isValidConfigUrl } from '@/lib/utils'
+import { ServiceIcon } from '@/components/icons'
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('ja-JP', {
@@ -30,6 +31,8 @@ export type LocationInfo = {
   managedIntegration?: { id: string; displayName: string } | null
   /** 手動作成の Location（スキャナ由来・システム管理のいずれでもない） */
   isManual: boolean
+  /** アーカイブ済みの場合の時刻（null = 稼働中） */
+  archivedAt?: string | null
 }
 
 export type LocationInfoSectionProps = {
@@ -48,7 +51,10 @@ export function LocationInfoSection({ location }: LocationInfoSectionProps) {
         <div>
           <dt className="text-gray-500">サービス</dt>
           <dd className="text-gray-900 mt-0.5">
-            {location.service.name}
+            <span className="inline-flex items-center gap-1.5">
+              <ServiceIcon serviceName={location.service.name} />
+              {location.service.name}
+            </span>
             {location.integrationName && (
               <span className="text-gray-400 ml-1">({location.integrationName})</span>
             )}

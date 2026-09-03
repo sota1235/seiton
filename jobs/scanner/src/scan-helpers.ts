@@ -1,6 +1,6 @@
-import { and, eq, isNull, notInArray, type SQL } from 'drizzle-orm'
+import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
 // DB 接続はトランザクション経由で受け取るため、ここではテーブル定義のみ import する
-import { identityLocations } from '@seiton/db'
+import { identityCredentials, identityLocations, integrations } from '@seiton/db'
 
 /**
  * LIKE / NOT LIKE パターンに埋め込む値のメタ文字（\ % _）をエスケープする。
@@ -17,7 +17,7 @@ export function escapeLikePattern(value: string): string {
 /** softDeleteMissingLocations が必要とする最小限のトランザクション形状 */
 type SoftDeleteTx = {
   update(table: typeof identityLocations): {
-    set(values: { deletedAt: Date; updatedAt: Date }): {
+    set(values: { archivedAt: Date; updatedAt: Date }): {
       where(condition: SQL | undefined): { returning(): Promise<unknown[]> }
     }
   }
@@ -45,7 +45,7 @@ export async function softDeleteMissingLocations(
 ): Promise<number> {
   const conditions: (SQL | undefined)[] = [
     eq(identityLocations.integrationId, params.integrationId),
-    isNull(identityLocations.deletedAt),
+    isNull(identityLocations.archivedAt),
     ...(params.excludeConditions ?? []),
   ]
   if (params.seenIdentifiers.length > 0) {
@@ -54,7 +54,7 @@ export async function softDeleteMissingLocations(
 
   const deleted = await tx
     .update(identityLocations)
-    .set({ deletedAt: new Date(), updatedAt: new Date() })
+    .set({ archivedAt: new Date(), updatedAt: new Date() })
     .where(and(...conditions))
     .returning()
   return deleted.length
@@ -71,4 +71,150 @@ export function shouldUpdateLastUsedAt(stored: Date | null, fetched: Date | null
   if (!fetched) return false
   if (!stored) return true
   return fetched.getTime() > stored.getTime()
+}
+
+/** syncCredentialPresence が必要とする最小限のトランザクション形状 */
+type PresenceSyncTx = {
+  update(table: typeof identityCredentials): {
+    set(values: Record<string, unknown>): {
+      where(condition: SQL | undefined): PromiseLike<unknown>
+    }
+  }
+}
+
+/**
+ * キー順に依存しない JSON 文字列化（jsonb は保存時にキー順を正規化するため、
+ * 読み戻した値と組み立てた値を JSON.stringify で比べると値が同じでも差分になる）
+ */
+export function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`)
+    return `{${entries.join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'undefined'
+}
+
+/**
+ * スキャナが permissions.details に記録した内容が今回の取得結果と異なるか（全スキャナ共通）。
+ * jsonb から読み戻した既存値はキー順が保存時に並び替えられているため、順序に依存せず比較する
+ */
+export function scannedDetailsChanged(existingPermissions: unknown, nextDetails: unknown): boolean {
+  const existingDetails = (existingPermissions as { details?: unknown } | null | undefined)?.details
+  return stableStringify(existingDetails) !== stableStringify(nextDetails)
+}
+
+export type SyncCredentialPresenceParams = {
+  organizationId: string
+  integrationId: string
+  /** 同期対象のキータイプ（このインテグレーションが列挙する種別） */
+  keyTypeId: string
+  /** 今回のスキャンで発行元の一覧に居た Credential の id */
+  seenCredentialIds: string[]
+  /**
+   * 発行元が状態を返す連携（§6.1「状態が取れる」クラス）のみ指定する。
+   * 指定した行は存在の同期に加えて issuer_status も発行元の値で上書きする。
+   * 未指定の行（「存在が取れる」クラス）の issuer_status には触れない。
+   * issuer_credential_id は突合キーであり、作成・引き取り時にスキャナが書く（ここでは触れない）
+   */
+  issuerStatusById?: Map<string, string | null>
+  /**
+   * この種別の取得が完全だったか。false（部分失敗あり）の場合は「居なかった」判定を
+   * 行わない — 見えなかっただけの可能性があり、消失を誤記録すると §7 のガードが
+   * 外れて生きたキーをアーカイブできてしまうため（spec-inventory-lifecycle.md §6.2）
+   */
+  complete: boolean
+  now?: Date
+}
+
+/**
+ * 自動検出した Credential の「発行元に存在するか」を同期する（全スキャナ共通。
+ * spec-inventory-lifecycle.md §6.1 の「存在の同期」）。
+ *
+ * - 居た行: source_integration_id を付与（未設定、または同期元が切断済みの場合。接続中の
+ *   他インテグレーションが同期中の行と管理行は奪わない）、issuer_synced_at 更新、
+ *   issuer_missing_since クリア
+ * - 居なかった行（このインテグレーションが同期している同種別の行のうち今回見えなかったもの）:
+ *   issuer_missing_since を初回のみセット
+ *
+ * - issuerStatusById を渡された行: 上記に加えて issuer_status を発行元の値で上書き
+ *   （「状態が取れる」クラス。発行元の状態の書き込み経路をこのヘルパーに一本化する）
+ *
+ * status（台帳）/ issuer_credential_id / ユーザー編集項目には一切触れない。issuer_status も
+ * issuerStatusById が無い行には触れない。archived の行も同期する（アーカイブ後に発行元へ
+ * 残っている検知に使う）。
+ */
+export async function syncCredentialPresence(
+  tx: PresenceSyncTx,
+  params: SyncCredentialPresenceParams,
+): Promise<void> {
+  const now = params.now ?? new Date()
+  const seen = [...new Set(params.seenCredentialIds)]
+
+  if (seen.length > 0) {
+    // 同期元の引き取りルール:
+    // - セルフインベントリの管理行（managed_integration_id あり）は所有者が固定なので付けない
+    //   （別インテグレーションが同じアカウントを列挙しても奪わない）
+    // - 未設定なら付与する
+    // - 切断済みインテグレーションが同期元のままなら引き取る（切断→再接続で新しい行になるため）
+    // - それ以外（接続中の別インテグレーションが同期中）は奪わない
+    const disconnectedIntegrationIds = sql`(SELECT ${integrations.id} FROM ${integrations} WHERE ${integrations.status} = 'disconnected')`
+    const presenceValues = {
+      sourceIntegrationId: sql`CASE
+        WHEN ${identityCredentials.managedIntegrationId} IS NOT NULL THEN ${identityCredentials.sourceIntegrationId}
+        WHEN ${identityCredentials.sourceIntegrationId} IS NULL THEN ${params.integrationId}
+        WHEN ${identityCredentials.sourceIntegrationId} IN ${disconnectedIntegrationIds} THEN ${params.integrationId}
+        ELSE ${identityCredentials.sourceIntegrationId}
+      END`,
+      issuerMissingSince: null,
+      issuerSyncedAt: now,
+      updatedAt: now,
+    }
+
+    // 発行元の状態は取り得る値が少数（active / inactive / archived 等）なので、状態ごとに
+    // まとめて更新する（行ごとの UPDATE にしない）。状態を持たない行はひとまとめに更新する
+    const statusById = params.issuerStatusById ?? new Map<string, string | null>()
+    const idsByStatus = new Map<string | null, string[]>()
+    const withoutStatus: string[] = []
+    for (const id of seen) {
+      if (statusById.has(id)) {
+        const status = statusById.get(id) ?? null
+        idsByStatus.set(status, [...(idsByStatus.get(status) ?? []), id])
+      } else {
+        withoutStatus.push(id)
+      }
+    }
+
+    for (const [issuerStatus, ids] of idsByStatus) {
+      await tx
+        .update(identityCredentials)
+        .set({ ...presenceValues, issuerStatus })
+        .where(inArray(identityCredentials.id, ids))
+    }
+    if (withoutStatus.length > 0) {
+      await tx
+        .update(identityCredentials)
+        .set(presenceValues)
+        .where(inArray(identityCredentials.id, withoutStatus))
+    }
+  }
+
+  if (!params.complete) return
+
+  const missingConditions: (SQL | undefined)[] = [
+    eq(identityCredentials.organizationId, params.organizationId),
+    eq(identityCredentials.sourceIntegrationId, params.integrationId),
+    eq(identityCredentials.keyTypeId, params.keyTypeId),
+    isNull(identityCredentials.issuerMissingSince),
+  ]
+  if (seen.length > 0) {
+    missingConditions.push(notInArray(identityCredentials.id, seen))
+  }
+
+  await tx
+    .update(identityCredentials)
+    .set({ issuerMissingSince: now, issuerSyncedAt: now, updatedAt: now })
+    .where(and(...missingConditions))
 }

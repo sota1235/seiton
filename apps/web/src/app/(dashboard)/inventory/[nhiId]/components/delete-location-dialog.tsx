@@ -24,12 +24,12 @@ export function DeleteLocationDialog({
   return (
     <Dialog open={open} onClose={onCancel} className="max-w-md">
       <div className="p-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-2">Location を削除しますか？</h3>
+        <h3 className="text-lg font-semibold text-gray-900 mb-2">Location をアーカイブしますか？</h3>
         <p className="text-sm text-gray-600 mb-1">
-          <span className="font-mono font-medium break-all">{identifier}</span> を削除します。
+          <span className="font-mono font-medium break-all">{identifier}</span> をアーカイブします。
         </p>
         <p className="text-sm text-gray-500 mb-6">
-          この操作により、Credential との紐付けが解除されます。この操作は元に戻せません。
+          アーカイブすると一覧のデフォルト表示から外れます。Credential との紐付けは保持され、あとから復元できます。
         </p>
         {error && (
           <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2 mb-4">
@@ -54,10 +54,10 @@ export function DeleteLocationDialog({
             {isDeleting ? (
               <span className="flex items-center gap-1.5">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                削除中...
+                アーカイブ中...
               </span>
             ) : (
-              '削除する'
+              'アーカイブする'
             )}
           </button>
         </div>

@@ -68,6 +68,8 @@ export async function fetchServiceAccounts(
   iamClient: iam_v1.Iam,
   projectId: string,
   collector?: ScanLogCollector,
+  /** 取得失敗を呼び出し側へ通知する（SA キーの消失判定をスキップする根拠） */
+  onFailure?: () => void,
 ): Promise<Array<{ email: string; displayName: string | null; uniqueId: string | null }>> {
   try {
     const results: Array<{ email: string; displayName: string | null; uniqueId: string | null }> = []
@@ -103,6 +105,7 @@ export async function fetchServiceAccounts(
     return results
   } catch (err) {
     logScannerError(`fetching service accounts for project ${projectId}`, err, collector)
+    onFailure?.()
     return []
   }
 }
@@ -113,6 +116,8 @@ export async function fetchServiceAccountKeys(
   saEmail: string,
   saUniqueId: string | null,
   collector?: ScanLogCollector,
+  /** 取得失敗を呼び出し側へ通知する（SA キーの消失判定をスキップする根拠） */
+  onFailure?: () => void,
 ): Promise<DiscoveredServiceAccountKey[]> {
   try {
     const response = await iamClient.projects.serviceAccounts.keys.list({
@@ -147,6 +152,7 @@ export async function fetchServiceAccountKeys(
     return results
   } catch (err) {
     logScannerError(`fetching SA keys for ${saEmail} in project ${projectId}`, err, collector)
+    onFailure?.()
     return []
   }
 }
@@ -244,6 +250,8 @@ export async function fetchAPIKeys(
   apiKeysClient: apikeys_v2.Apikeys,
   projectId: string,
   collector?: ScanLogCollector,
+  /** 取得失敗を呼び出し側へ通知する（API キーの消失判定をスキップする根拠） */
+  onFailure?: () => void,
 ): Promise<DiscoveredAPIKey[]> {
   try {
     const results: DiscoveredAPIKey[] = []
@@ -287,6 +295,7 @@ export async function fetchAPIKeys(
     return results
   } catch (err) {
     logScannerError(`fetching API keys for project ${projectId}`, err, collector)
+    onFailure?.()
     return []
   }
 }

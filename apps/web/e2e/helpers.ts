@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext } from '@playwright/test'
+import { count, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_ORG } from './env'
@@ -264,4 +265,134 @@ export async function seedIntegrationWithScanLogs(displayName: string): Promise<
   })
 
   return { integrationId, failedLogId, failedErrorMessage }
+}
+
+/**
+ * Credential の発行元同期列（issuer_* / source_integration_id）を DB へ直接設定する。
+ * これらの列はスキャナ専用でアプリの API からは書き込めないため、
+ * 発行元同期の状態を前提とするテスト（アーカイブガード・発行元系タスク等）は
+ * スキャナが書くのと同じ列を直接更新して再現する。
+ * undefined のフィールドは変更しない（null は NULL として書き込む）。
+ */
+export async function seedCredentialIssuerState(
+  credentialId: string,
+  state: {
+    sourceIntegrationId?: string | null
+    issuerStatus?: string | null
+    issuerMissingSince?: Date | null
+  },
+): Promise<void> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { identityCredentials } = await import('@seiton/db')
+
+  await withDirectDb(async (db) => {
+    await db
+      .update(identityCredentials)
+      .set({
+        ...(state.sourceIntegrationId !== undefined
+          ? { sourceIntegrationId: state.sourceIntegrationId }
+          : {}),
+        ...(state.issuerStatus !== undefined ? { issuerStatus: state.issuerStatus } : {}),
+        ...(state.issuerMissingSince !== undefined
+          ? { issuerMissingSince: state.issuerMissingSince }
+          : {}),
+        issuerSyncedAt: new Date(),
+      })
+      .where(eq(identityCredentials.id, credentialId))
+  })
+}
+
+/**
+ * 手動作成した Location をインテグレーション由来（integration_id あり）に付け替える。
+ * スキャナ検出の Location はアプリの API では作成できないため、
+ * 「切断済み連携由来」タスクなどの前提データ作成に使う。
+ */
+export async function assignLocationToIntegration(
+  locationId: string,
+  integrationId: string,
+): Promise<void> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { identityLocations } = await import('@seiton/db')
+
+  await withDirectDb(async (db) => {
+    await db
+      .update(identityLocations)
+      .set({ integrationId })
+      .where(eq(identityLocations.id, locationId))
+  })
+}
+
+/**
+ * インテグレーションに関する行数を DB から直接数える。
+ * 完全削除（deleteAssociatedData=true）で関連データが消えたことの検証に使う。
+ */
+export async function countIntegrationRows(integrationId: string): Promise<{
+  integrations: number
+  locations: number
+  scanLogs: number
+}> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { integrations, identityLocations, scanLogs } = await import('@seiton/db')
+
+  return withDirectDb(async (db) => {
+    const [integrationRows, locationRows, scanLogRows] = await Promise.all([
+      db.select({ value: count() }).from(integrations).where(eq(integrations.id, integrationId)),
+      db
+        .select({ value: count() })
+        .from(identityLocations)
+        .where(eq(identityLocations.integrationId, integrationId)),
+      db.select({ value: count() }).from(scanLogs).where(eq(scanLogs.integrationId, integrationId)),
+    ])
+    return {
+      integrations: integrationRows[0]?.value ?? 0,
+      locations: locationRows[0]?.value ?? 0,
+      scanLogs: scanLogRows[0]?.value ?? 0,
+    }
+  })
+}
+
+/**
+ * 進行中（queued）のスキャンログを直接投入する。
+ * 「スキャン中は切断できない」等、進行中スキャンがある状態の挙動を E2E で再現するために使う
+ */
+export async function seedActiveScanLog(integrationId: string): Promise<{ scanLogId: string }> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { scanLogs } = await import('@seiton/db')
+  const scanLogId = uniqueName('e2e-log-active')
+  await withDirectDb(async (db) => {
+    await db.insert(scanLogs).values({
+      id: scanLogId,
+      organizationId: E2E_ORG.id,
+      integrationId,
+      status: 'queued',
+      trigger: 'manual',
+      triggeredBy: E2E_ADMIN_USER.id,
+      startedAt: new Date(),
+    })
+  })
+  return { scanLogId }
+}
+
+/**
+ * scanner worker のスキャン完了を模して integrations の行を直接更新する。
+ * E2E では worker を動かさないため、Web 側の完了検知（ポーリング）をこれで駆動する。
+ * outcome が 'success' なら lastScannedAt も進め、'failed' なら updatedAt と lastError だけ更新する
+ */
+export async function simulateScanCompletion(
+  integrationId: string,
+  outcome: { result: 'success' } | { result: 'failed'; errorMessage: string },
+): Promise<void> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { integrations } = await import('@seiton/db')
+  const now = new Date()
+  await withDirectDb(async (db) => {
+    await db
+      .update(integrations)
+      .set(
+        outcome.result === 'success'
+          ? { updatedAt: now, lastScannedAt: now, lastError: null, status: 'active' }
+          : { updatedAt: now, lastError: outcome.errorMessage, status: 'error' },
+      )
+      .where(eq(integrations.id, integrationId))
+  })
 }

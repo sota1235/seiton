@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   findMany: vi.fn(),
   updateCredential: vi.fn(),
-  revokeCredential: vi.fn(),
+  archiveCredential: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -42,7 +42,7 @@ vi.mock('@seiton/db', () => {
       after: 'after',
     },
     updateCredential: mocks.updateCredential,
-    revokeCredential: mocks.revokeCredential,
+    archiveCredential: mocks.archiveCredential,
     CredentialServiceError,
     RESOURCE_TYPES: {
       IDENTITY_CREDENTIAL: 'identity_credential',
@@ -264,8 +264,8 @@ describe('DELETE /api/inventory/credentials/[credentialId]', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('Credential を論理削除する', async () => {
-    mocks.revokeCredential.mockResolvedValue(undefined)
+  it('Credential をアーカイブする', async () => {
+    mocks.archiveCredential.mockResolvedValue(undefined)
 
     const res = await DELETE(
       makeRequest('http://localhost/api/inventory/credentials/cred-1', { method: 'DELETE' }),
@@ -275,7 +275,7 @@ describe('DELETE /api/inventory/credentials/[credentialId]', () => {
 
     const body = await res.json()
     expect(body.success).toBe(true)
-    expect(mocks.revokeCredential).toHaveBeenCalledWith(
+    expect(mocks.archiveCredential).toHaveBeenCalledWith(
       expect.objectContaining({
         credentialId: 'cred-1',
         organizationId: 'org-1',

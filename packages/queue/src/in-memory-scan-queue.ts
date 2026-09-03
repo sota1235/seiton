@@ -1,4 +1,10 @@
-import type { EnqueueScanResult, ScanJobData, ScanQueue, ScanWorker } from './types'
+import type {
+  DrainResult,
+  EnqueueScanResult,
+  ScanJobData,
+  ScanQueue,
+  ScanWorker,
+} from './types'
 
 /**
  * テスト用のインメモリ実装。
@@ -12,10 +18,7 @@ export class InMemoryScanQueue implements ScanQueue, ScanWorker {
   readonly pendingJobs: ScanJobData[] = []
   /** これまでに投入された全ジョブ（テストの検証用） */
   readonly enqueuedJobs: ScanJobData[] = []
-  registeredDailySchedule = false
 
-  private scanHandler: ((data: ScanJobData) => Promise<void>) | undefined
-  private scheduleHandler: (() => Promise<void>) | undefined
   private started = false
 
   async start(): Promise<void> {
@@ -41,34 +44,26 @@ export class InMemoryScanQueue implements ScanQueue, ScanWorker {
     return { enqueued: true }
   }
 
-  async onScanJob(handler: (data: ScanJobData) => Promise<void>): Promise<void> {
-    this.scanHandler = handler
-  }
-
-  async onScheduledScanTick(handler: () => Promise<void>): Promise<void> {
-    this.scheduleHandler = handler
-  }
-
-  async registerDailyScanSchedule(): Promise<void> {
-    this.registeredDailySchedule = true
-  }
-
-  /** キュー待ちのジョブをすべて処理する（テストから明示的に呼ぶ） */
-  async processAll(): Promise<void> {
-    if (!this.scanHandler) {
-      throw new Error('onScanJob handler is not registered')
+  async drainScanQueue(
+    handler: (data: ScanJobData) => Promise<void>,
+    _options?: { maxMillis?: number },
+  ): Promise<DrainResult> {
+    if (!this.started) {
+      throw new Error('InMemoryScanQueue is not started')
     }
+    let processed = 0
+    let failed = 0
     while (this.pendingJobs.length > 0) {
       const job = this.pendingJobs.shift()
-      if (job) await this.scanHandler(job)
+      if (!job) break
+      try {
+        await handler(job)
+        processed++
+      } catch {
+        // 実実装では fail → リトライ。テスト用途では失敗件数の集計のみ行う
+        failed++
+      }
     }
-  }
-
-  /** 定期スキャンの発火をシミュレートする（テストから明示的に呼ぶ） */
-  async fireScheduledScanTick(): Promise<void> {
-    if (!this.scheduleHandler) {
-      throw new Error('onScheduledScanTick handler is not registered')
-    }
-    await this.scheduleHandler()
+    return { processed, failed, drained: true }
   }
 }

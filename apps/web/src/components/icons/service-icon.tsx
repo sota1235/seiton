@@ -1,19 +1,20 @@
-import type { ComponentType, SVGProps } from 'react'
-import { GitHubIcon } from './github-icon'
-import { GoogleCloudIcon } from './google-cloud-icon'
+import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
+import { IntegrationIcon } from './integration-icon'
 
-const SERVICE_ICON_MAP: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
-  GitHub: GitHubIcon,
-  'Google Cloud': GoogleCloudIcon,
-}
+// サービスプリセット（packages/db/src/seeds/service-presets-catalog.ts）の name は
+// INTEGRATION_TYPE_LABELS の表示名と一致しているため、逆引きでタイプに解決する。
+// Map なのでプロトタイプ継承キー（'constructor' 等のサービス名）を誤って拾わない
+const SERVICE_NAME_TO_TYPE = new Map(
+  Object.entries(INTEGRATION_TYPE_LABELS).map(([type, label]) => [label, type]),
+)
 
 type ServiceIconProps = {
   serviceName: string
   className?: string
 }
 
-export function ServiceIcon({ serviceName, className = 'w-4 h-4' }: ServiceIconProps) {
-  const Icon = SERVICE_ICON_MAP[serviceName]
-  if (!Icon) return null
-  return <Icon className={className} />
+export function ServiceIcon({ serviceName, className }: ServiceIconProps) {
+  const type = SERVICE_NAME_TO_TYPE.get(serviceName)
+  if (!type) return null
+  return <IntegrationIcon type={type} className={className} />
 }

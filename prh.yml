@@ -68,6 +68,18 @@ rules:
     patterns:
       - CloudFlare
       - クラウドフレア
+  - expected: Anthropic
+    patterns:
+      - アンソロピック
+  - expected: Claude Console
+    patterns:
+      - Anthropic Console
+      - Claude コンソール
+  - expected: Admin API Key
+    patterns:
+      - Admin APIキー
+      - 管理者 API キー
+      - Admin キー
   - expected: Workers
     patterns:
       - ワーカーズ
@@ -163,7 +175,7 @@ rules:
     patterns:
       - サービスアカウント JSON
       - SA キー JSON
-  # integrations/components/integration-card.tsx
+  # integrations/[id]/components/delete-integration-dialog.tsx
   - expected: インテグレーションの切断
     patterns:
       - インテグレーションの解除
@@ -179,12 +191,12 @@ rules:
     patterns:
       - Settings → サービス
       - 設定 → サービス
-  # integration-card.tsx のボタン名
+  # integration-list.tsx / integration-header.tsx のボタン名
   - expected: スキャン実行
     patterns:
       - スキャン開始
       - スキャンを実行する
-  # integration-card.tsx のボタン名・scan-logs ページのタイトル
+  # integration-tabs.tsx のタブ名・scan-logs ページのタイトル
   - expected: スキャン履歴
     patterns:
       - スキャンログ

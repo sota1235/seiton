@@ -1,7 +1,8 @@
 'use client'
+import { apiErrorMessage } from '@/lib/api-error'
 
 import { useEffect, useState, useCallback } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { LocationDetailHeader } from './components/location-detail-header'
@@ -30,7 +31,6 @@ type DetailData = {
 
 export default function InventoryDetailPage() {
   const params = useParams()
-  const router = useRouter()
   const nhiId = params.nhiId as string
 
   const [loading, setLoading] = useState(true)
@@ -43,6 +43,7 @@ export default function InventoryDetailPage() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [restoreError, setRestoreError] = useState<string | null>(null)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
@@ -130,18 +131,35 @@ export default function InventoryDetailPage() {
       if (!res.ok) {
         // 失敗を握りつぶすとダイアログだけ閉じ、削除できたと誤解される。
         // 理由（スキャナ由来・権限不足等）は API のメッセージをそのまま添える
-        const data = await res.json().catch(() => ({}))
-        const reason = typeof data.error === 'string' ? data.error : null
+        const reason = await apiErrorMessage(res, '')
         setDeleteError(reason ? `削除に失敗しました: ${reason}` : '削除に失敗しました。時間をおいて再度お試しください。')
         return
       }
       setShowDeleteDialog(false)
-      router.push('/inventory')
+      await fetchDetail()
     } catch (err) {
       console.error(err)
       setDeleteError('削除に失敗しました。通信環境を確認して再度お試しください。')
     } finally {
       setIsDeleting(false)
+    }
+  }
+
+  async function handleRestore() {
+    setRestoreError(null)
+    try {
+      const res = await fetch(`/api/inventory/locations/${nhiId}/restore`, { method: 'POST' })
+      if (res.ok) {
+        await fetchDetail()
+      } else {
+        // 削除ダイアログは閉じているため、ダイアログ用の deleteError ではなく
+        // ページ上のバナーに出す（同一識別子の衝突など、ユーザーが解消すべき理由を含む）
+        const reason = await apiErrorMessage(res, '')
+        setRestoreError(reason ? `復元に失敗しました: ${reason}` : '復元に失敗しました。時間をおいて再度お試しください。')
+      }
+    } catch (err) {
+      console.error(err)
+      setRestoreError('復元に失敗しました。通信環境を確認して再度お試しください。')
     }
   }
 
@@ -209,13 +227,21 @@ export default function InventoryDetailPage() {
         identifier={data.location.identifier}
         isLinked={data.credential !== null}
         isManual={data.location.isManual}
+        isArchived={data.location.archivedAt !== null}
         managedIntegration={data.location.managedIntegration}
         onEdit={() => setShowEditForm(!showEditForm)}
         onDelete={() => {
           setDeleteError(null)
           setShowDeleteDialog(true)
         }}
+        onRestore={handleRestore}
       />
+
+      {restoreError && (
+        <p role="alert" className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+          {restoreError}
+        </p>
+      )}
 
       <div className="space-y-6">
         {showEditForm ? (

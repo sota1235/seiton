@@ -96,6 +96,13 @@ const MANAGED_CREDENTIAL_DEFS: Record<
     keyTypeName: 'Service Account Token',
     purpose: 'seiton の 1Password 連携（自動スキャン）に使用',
   },
+  // NOTE: スキャナが列挙するのは通常の API キー（keyType「API Key」）で、Admin API Key 自身を
+  // 列挙する API は存在しないため、Cloudflare のような自己除外ロジックは不要
+  anthropic: {
+    serviceName: 'Claude',
+    keyTypeName: 'Admin API Key',
+    purpose: 'seiton の Claude 連携（自動スキャン）に使用',
+  },
 }
 
 /**
@@ -361,7 +368,7 @@ async function adoptOrCreateManagedCredential(
 
   if (existing) {
     // 採用: 人手で入力済みのメタデータは保持し、スキャナ生成のデフォルト値のみ上書きする。
-    // 過去に revoke されていた行でも、seiton が現に使用中のキーになるため active へ戻す
+    // 過去にアーカイブされていた行でも、seiton が現に使用中のキーになるため active へ戻す
     const overwrite = isScannerDefaultRow(existing)
     await tx
       .update(identityCredentials)
@@ -597,14 +604,14 @@ async function ensureManagedLocation(
     if (
       existing.identifier !== identifier ||
       existing.path !== path ||
-      existing.deletedAt !== null
+      existing.archivedAt !== null
     ) {
       await tx
         .update(identityLocations)
         .set({
           identifier,
           path,
-          deletedAt: null,
+          archivedAt: null,
           lastSeenAt: new Date(),
           updatedAt: new Date(),
         })
@@ -623,7 +630,8 @@ async function ensureManagedLocation(
     typeId: seitonType.typeId,
     identifier,
     path,
-    configUrl: '/integrations',
+    // 預け先の接続（詳細ページ）へ直接辿れるようにする
+    configUrl: `/integrations/${params.integrationId}`,
     setterEmail: params.userEmail ?? null,
     note: MANAGED_LOCATION_NOTE,
   })
@@ -907,7 +915,7 @@ export async function releaseManagedInventoryInTx(
           typeId: managedLocation.typeId,
           managedIntegrationId: params.integrationId,
         },
-        after: { deletedAt: now },
+        after: { archivedAt: now },
       },
       tx,
     )

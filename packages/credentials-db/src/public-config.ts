@@ -100,5 +100,8 @@ export function extractPublicIntegrationConfig(
       // Service Account トークンから抽出できる非秘密情報はない。
       // 同期タグ・アカウント URL はフォームの config 入力から保存される
       return pickPublicKeys({})
+    case 'anthropic':
+      // Admin API Key から抽出できる非秘密情報はない（組織 ID は接続時に API を呼ばないため不明）
+      return pickPublicKeys({})
   }
 }

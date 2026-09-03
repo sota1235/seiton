@@ -78,7 +78,7 @@ describe('GET /api/inventory/credentials', () => {
     expect(body).toEqual({ items: [] })
   })
 
-  it('Credential 一覧を設置場所数付きで返す', async () => {
+  it('Credential 一覧を設置場所数（アーカイブ済み Location を除く）付きで返す', async () => {
     mocks.findMany.mockResolvedValue([
       {
         id: 'cred-1',
@@ -91,7 +91,11 @@ describe('GET /api/inventory/credentials', () => {
         rotationPeriodDays: 90,
         status: 'active',
         createdAt: '2024-01-01T00:00:00Z',
-        nhiLinks: [{}, {}],
+        nhiLinks: [
+          { location: { archivedAt: null } },
+          { location: { archivedAt: null } },
+          { location: { archivedAt: '2024-06-01T00:00:00Z' } },
+        ],
         ownerTeam: { name: 'Platform' },
         service: { id: 'svc-1', name: 'Deploy Bot', iconUrl: null },
         keyType: { id: 'kt-1', name: 'pat' },

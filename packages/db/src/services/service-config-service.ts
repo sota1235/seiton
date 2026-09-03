@@ -316,7 +316,7 @@ export async function deactivatePreset(
 
   // 使用中チェック + UPDATE + 監査ログをトランザクションで実行。
   // credential / location の両方をチェックする。
-  // NOTE: soft-delete 済み（deleted_at あり）の location は使用中とみなさない
+  // NOTE: soft-delete 済み（archived_at あり）の location は使用中とみなさない
   await db.transaction(async (tx) => {
     const usedCredential = await tx.query.identityCredentials.findFirst({
       where: and(
@@ -336,7 +336,7 @@ export async function deactivatePreset(
       where: and(
         eq(identityLocations.organizationId, organizationId),
         eq(identityLocations.serviceId, serviceId),
-        isNull(identityLocations.deletedAt),
+        isNull(identityLocations.archivedAt),
       ),
     })
 

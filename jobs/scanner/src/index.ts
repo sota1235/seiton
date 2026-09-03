@@ -16,6 +16,7 @@ import { scanGCPIntegration } from './gcp'
 import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 import { scanOnePasswordIntegration } from './onepassword'
+import { scanAnthropicIntegration } from './anthropic'
 
 export type RunScanOptions = {
   /** どう起動されたか。web からの手動実行は 'manual'、定期スキャンは 'scheduled' */
@@ -87,6 +88,12 @@ export async function runScan(
       throw new Error(`Integration ${integrationId} not found`)
     }
 
+    // 切断済みインテグレーションは走らせない（切断前に投入された stale なジョブへの防御。
+    // 走らせるとアーカイブ済み Location を復活させてしまう）
+    if (integration.status === 'disconnected') {
+      throw new Error(`Integration ${integrationId} is disconnected`)
+    }
+
     let result: {
       found: number
       created: number
@@ -105,6 +112,8 @@ export async function runScan(
       result = await scanAWSIntegration(integrationId, organizationId, collector)
     } else if (integration.type === 'onepassword') {
       result = await scanOnePasswordIntegration(integrationId, organizationId, collector)
+    } else if (integration.type === 'anthropic') {
+      result = await scanAnthropicIntegration(integrationId, organizationId, collector)
     } else {
       throw new Error(`Unsupported integration type: ${integration.type}`)
     }

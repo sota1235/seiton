@@ -1,6 +1,9 @@
 'use client'
 
+import NextLink from 'next/link'
 import { formatDate, isValidConfigUrl } from '@/lib/utils'
+import { ServiceIcon } from '@/components/icons'
+import { InlineCodeText } from '@/components/inline-code-text'
 
 const SENSITIVITY_LABELS: Record<string, string> = {
   critical: 'Critical',
@@ -25,6 +28,22 @@ export type CredentialInfo = {
   lastUsedAt: string | null
   rotationPeriodDays: number | null
   status: string
+  /** 発行元が返した状態（スキャナ専用列）。手動管理では null */
+  issuerStatus?: string | null
+  /** 発行元の一覧から消えていた最初の時刻。null = 直近のスキャンで確認済みか同期対象外 */
+  issuerMissingSince?: string | null
+  /** 人間による廃止予定の宣言 */
+  plannedAction?: string | null
+  /** 廃止予定の理由メモ。宣言の取り消しで削除される */
+  plannedActionNote?: string | null
+  /** 発行元同期しているインテグレーション。null = 手動管理 */
+  sourceIntegrationId?: string | null
+  /** 発行元同期しているインテグレーションの表示情報（存在の同期の状況表示に使う） */
+  sourceIntegration?: { id: string; displayName: string; status: string } | null
+  /** 発行元の情報を最後に正常取得できた時刻 */
+  issuerSyncedAt?: string | null
+  /** キータイプの廃止方法ガイド（プリセット由来のみ。カスタムは null） */
+  revocationGuide?: { url: string | null; text: string | null } | null
   enrichedAt: string | null
   enrichmentSource: string | null
   createdAt?: string | null
@@ -63,9 +82,12 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
         <p className="mb-4 text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-md px-3 py-2">
           このキーはインテグレーション「{credential.managedIntegration.displayName}」で使用中です。
           ローテーション・切断は{' '}
-          <a href="/integrations" className="underline hover:text-indigo-900">
-            インテグレーション管理
-          </a>{' '}
+          <NextLink
+            href={`/integrations/${credential.managedIntegration.id}`}
+            className="underline hover:text-indigo-900"
+          >
+            インテグレーションの詳細
+          </NextLink>{' '}
           から行えます。
         </p>
       )}
@@ -73,7 +95,10 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
         <div>
           <dt className="text-gray-500">サービス名</dt>
           <dd className="text-gray-900 mt-0.5">
-            {credential.service.name}
+            <span className="inline-flex items-center gap-1.5">
+              <ServiceIcon serviceName={credential.service.name} />
+              {credential.service.name}
+            </span>
           </dd>
         </div>
         <div>
@@ -136,6 +161,47 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
           <div>
             <dt className="text-gray-500">ローテーション間隔</dt>
             <dd className="text-gray-900 mt-0.5">{credential.rotationPeriodDays}日</dd>
+          </div>
+        )}
+        {/* 発行元の同期状況（自動検出 Credential のみ）。ガードの根拠を利用者が確認できるようにする */}
+        {credential.sourceIntegration && (
+          <div className="sm:col-span-2">
+            <dt className="text-gray-500">発行元との同期</dt>
+            <dd className="text-gray-900 mt-0.5">
+              {credential.sourceIntegration.displayName}
+              {credential.sourceIntegration.status === 'disconnected' ? (
+                <span className="ml-1.5 text-xs text-gray-500">（切断済み。同期は停止しています）</span>
+              ) : credential.issuerMissingSince ? (
+                <span className="ml-1.5 text-xs text-amber-700">
+                  {formatDate(credential.issuerMissingSince)} から発行元の一覧に見当たりません
+                </span>
+              ) : credential.issuerSyncedAt ? (
+                <span className="ml-1.5 text-xs text-gray-500">
+                  （発行元に存在することを {formatDate(credential.issuerSyncedAt)} に確認）
+                </span>
+              ) : null}
+            </dd>
+          </div>
+        )}
+        {/* 廃止方法（発行元でのキー失効手順）。プリセットキータイプのみ持つ */}
+        {credential.revocationGuide && (
+          <div className="sm:col-span-2">
+            <dt className="text-gray-500">廃止方法</dt>
+            <dd className="text-gray-900 mt-0.5">
+              {credential.revocationGuide.text && (
+                <InlineCodeText className="whitespace-pre-wrap" text={credential.revocationGuide.text} />
+              )}
+              {credential.revocationGuide.url && (
+                <a
+                  href={credential.revocationGuide.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-1.5 text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+                >
+                  公式ドキュメントを開く ↗
+                </a>
+              )}
+            </dd>
           </div>
         )}
         {/* null の理由（未使用 / seiton が取得していない / 権限不足）は区別できないため断定しない文言で出す */}

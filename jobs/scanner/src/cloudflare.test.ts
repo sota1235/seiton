@@ -270,14 +270,14 @@ describe('scanCloudflareIntegration', () => {
     expect(result.found).toBe(2) // シークレット 1 件 + トークン 1 件
   })
 
-  it('既存の Workers シークレットは lastSeenAt を更新し deletedAt を解除する', async () => {
+  it('既存の Workers シークレットは lastSeenAt を更新し archivedAt を解除する', async () => {
     mocks.txFindFirstMock.mockResolvedValue({ id: 'loc-1' })
 
     const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
 
     expect(result.updated).toBe(1)
     expect(mocks.txSetMock).toHaveBeenCalledWith(
-      expect.objectContaining({ deletedAt: null, lastSeenAt: expect.any(Date) }),
+      expect.objectContaining({ archivedAt: null, lastSeenAt: expect.any(Date) }),
     )
   })
 

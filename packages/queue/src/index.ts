@@ -1,12 +1,9 @@
 export {
   SCAN_QUEUE,
-  SCAN_SCHEDULE_QUEUE,
   SCAN_JOB_EXPIRE_SECONDS,
   SCAN_JOB_RETRY_LIMIT,
   SCAN_JOB_BATCH_SIZE,
   SCAN_ACTIVE_WINDOW_MINUTES,
-  DAILY_SCAN_CRON,
-  DAILY_SCAN_TIMEZONE,
 } from './types'
 export type {
   ScanTrigger,
@@ -14,6 +11,7 @@ export type {
   EnqueueScanResult,
   ScanQueue,
   ScanWorker,
+  DrainResult,
 } from './types'
 export { PgBossScanQueue, getScanQueue } from './pg-boss-scan-queue'
 export type { PgBossScanQueueOptions } from './pg-boss-scan-queue'

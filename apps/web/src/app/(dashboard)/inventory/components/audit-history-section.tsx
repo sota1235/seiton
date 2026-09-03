@@ -23,14 +23,31 @@ const ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTIONS.CREDENTIAL_CREATE]: 'Credential を作成',
   [AUDIT_ACTIONS.ENRICHMENT_CREATE]: 'Credential を登録',
   [AUDIT_ACTIONS.CREDENTIAL_UPDATE]: 'Credential を更新',
-  [AUDIT_ACTIONS.CREDENTIAL_REVOKE]: 'Credential を無効化',
+  [AUDIT_ACTIONS.CREDENTIAL_REVOKE]: 'Credential を無効化', // 旧アクションの表示（過去ログ用）
+  [AUDIT_ACTIONS.CREDENTIAL_ARCHIVE]: 'Credential をアーカイブ',
+  [AUDIT_ACTIONS.CREDENTIAL_RESTORE]: 'Credential を復元',
+  // CREDENTIAL_PLANNED_ACTION_UPDATE は after の内容で resolveActionLabel が出し分ける
   [AUDIT_ACTIONS.NHI_LINK_CREATE]: 'Location を紐付け',
   [AUDIT_ACTIONS.NHI_LINK_DELETE]: 'Location の紐付けを解除',
   [AUDIT_ACTIONS.LOCATION_CREATE]: 'Location を作成',
   [AUDIT_ACTIONS.LOCATION_UPDATE]: 'Location を更新',
-  [AUDIT_ACTIONS.LOCATION_DELETE]: 'Location を削除',
+  [AUDIT_ACTIONS.LOCATION_DELETE]: 'Location をアーカイブ',
+  [AUDIT_ACTIONS.LOCATION_RESTORE]: 'Location を復元',
   [AUDIT_ACTIONS.RISK_DETECT]: 'リスクを検出',
   [AUDIT_ACTIONS.RISK_RESOLVE]: 'リスクを解決',
+}
+
+/**
+ * アクションの表示ラベルを解決する。廃止予定の変更は同一アクションで
+ * 設定・取り消しの両方を記録しているため、after の内容で文言を出し分ける
+ */
+function resolveActionLabel(log: AuditLogEntry): string {
+  if (log.action === AUDIT_ACTIONS.CREDENTIAL_PLANNED_ACTION_UPDATE) {
+    if (log.after?.['plannedAction'] !== 'revoke') return '廃止予定から元に戻した'
+    // 宣言済みのまま再設定された場合はメモの変更
+    return log.before?.['plannedAction'] === 'revoke' ? '廃止予定のメモを変更した' : '廃止予定に変更した'
+  }
+  return ACTION_LABELS[log.action] ?? log.action
 }
 
 const ACTOR_TYPE_LABELS: Record<string, string> = {
@@ -68,7 +85,7 @@ export function AuditHistorySection({ logs }: AuditHistorySectionProps) {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 text-sm">
                   <span className="font-medium text-gray-900">
-                    {ACTION_LABELS[log.action] ?? log.action}
+                    {resolveActionLabel(log)}
                   </span>
                   <span className="text-xs text-gray-400">
                     {ACTOR_TYPE_LABELS[log.actorType] ?? log.actorType}

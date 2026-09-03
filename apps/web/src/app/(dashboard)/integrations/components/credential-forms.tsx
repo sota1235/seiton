@@ -395,7 +395,7 @@ export function GCPKeylessSetupGuide({ tenantEmail, scope, scopeId, onClose }: G
         </div>
         <div>
           <p className="text-xs font-medium text-gray-600">
-            2. インテグレーションカードの「スキャン」を実行する
+            2. インテグレーションの詳細ページで「スキャン実行」をクリックする
           </p>
           <p className="text-xs text-gray-400 mt-0.5">
             IAM の変更は反映に数十秒かかることがあります。権限エラーになった場合は少し待ってから再実行してください
@@ -475,6 +475,67 @@ export function AWSConfigForm({
           className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
         />
         <p className="text-xs text-gray-400 mt-0.5">Secrets Manager をスキャンするリージョン</p>
+      </div>
+      {error && <p className="text-xs text-red-600">{error}</p>}
+      <div className="flex items-center gap-2 justify-end pt-2">
+        <button
+          type="submit"
+          disabled={isSaving}
+          className="px-4 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
+        >
+          {isSaving ? '保存中...' : submitLabel}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+export function AnthropicCredentialForm({
+  onSubmit,
+  isSaving,
+  error,
+  submitLabel = '保存する',
+}: CredentialFormProps) {
+  const [adminApiKey, setAdminApiKey] = useState('')
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    onSubmit({
+      type: 'anthropic',
+      adminApiKey,
+    })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <DocsLink
+        slug="integrations/anthropic"
+        label="Admin API Key の発行とセットアップ手順を見る"
+      />
+      <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 space-y-1">
+        <p>
+          Admin API Key は組織全体を操作できる最高権限級のキーです。seiton はキーの一覧取得にしか使いませんが、
+          預ける前に組織の管理者と共有の可否を確認してください。
+        </p>
+        <p>
+          Admin API は個人アカウント・Claude for Enterprise・Claude Platform on AWS では利用できません。
+        </p>
+      </div>
+      <div>
+        <label className="block text-xs font-medium text-gray-600 mb-1">
+          Admin API Key <span className="text-red-500">*</span>
+        </label>
+        <input
+          required
+          type="password"
+          value={adminApiKey}
+          onChange={(e) => setAdminApiKey(e.target.value)}
+          placeholder="sk-ant-admin01-..."
+          className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
+        />
+        <p className="text-xs text-gray-400 mt-0.5">
+          通常の API キー（sk-ant-api…）ではなく、Claude Console の Settings → Admin keys で発行したキーを貼り付けてください
+        </p>
       </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
       <div className="flex items-center gap-2 justify-end pt-2">

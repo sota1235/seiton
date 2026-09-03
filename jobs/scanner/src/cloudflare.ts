@@ -14,7 +14,7 @@ import {
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanSummaryItem } from '@seiton/shared'
 import { logScannerError } from './scanner-error'
-import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
+import { escapeLikePattern, scannedDetailsChanged, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
 import type { ScanLogCollector } from './scan-log-collector'
 
 type DiscoveryResult = {
@@ -26,6 +26,8 @@ type DiscoveryResult = {
   secretFetchFailedScriptNames: string[]
   /** Workers スクリプトの総数（全滅判定に使う） */
   scriptCount: number
+  /** Account API Token 一覧の取得に失敗した。true ならトークンの消失判定を行わない */
+  accountTokenFetchFailed: boolean
 }
 
 type ScanResult = {
@@ -45,8 +47,9 @@ export async function discoverCloudflareResources(
 ): Promise<DiscoveryResult> {
   // トークン列挙・verify はスクリプト / シークレット取得と独立なので並行で開始する
   // （どちらの関数もエラーを内部で処理して reject しないため、await を遅らせても安全）
+  let accountTokenFetchFailed = false
   const tokensPromise = Promise.all([
-    fetchAccountApiTokens(apiToken, accountId),
+    fetchAccountApiTokens(apiToken, accountId, () => { accountTokenFetchFailed = true }),
     fetchSelfTokenId(apiToken, accountId),
   ])
 
@@ -78,6 +81,7 @@ export async function discoverCloudflareResources(
     accountTokens,
     selfTokenId,
     secretFetchFailedScriptNames: scriptResults.filter((r) => r.failed).map((r) => r.scriptName),
+    accountTokenFetchFailed,
     scriptCount: scripts.length,
   }
 }
@@ -124,7 +128,7 @@ export async function scanCloudflareIntegration(
   }
 
   collector.info(`Cloudflare インテグレーション「${integration.displayName}」をスキャンします（アカウント: ${accountId}）`)
-  const { secrets: discovered, accountTokens, selfTokenId, secretFetchFailedScriptNames, scriptCount } =
+  const { secrets: discovered, accountTokens, selfTokenId, secretFetchFailedScriptNames, scriptCount, accountTokenFetchFailed } =
     await discoverCloudflareResources(apiToken, accountId, collector)
 
   // 全スクリプトでシークレット取得に失敗した場合は、個別スクリプトの問題ではなく
@@ -203,7 +207,7 @@ export async function scanCloudflareIntegration(
             lastSeenAt: new Date(),
             configUrl,
             rawMetadata: secret.rawMetadata,
-            deletedAt: null,
+            archivedAt: null,
             updatedAt: new Date(),
           })
           .where(eq(identityLocations.id, existing.id))
@@ -217,6 +221,9 @@ export async function scanCloudflareIntegration(
     // ことを検知しても Credential の削除判断はユーザーが行うべきため、スキャナーでは作成のみ行う
     const cfTokenResolved = await resolveServiceKeyType(organizationId, 'Cloudflare', 'Account API Token')
 
+    // 発行元に存在すると確認できた Credential の id（存在の同期に使う）
+    const seenTokenCredentialIds: string[] = []
+
     if (cfTokenResolved) {
       for (const token of discoveredTokens) {
         // トークン ID は Cloudflare ダッシュボードでも公開表示される識別子であり、シークレット値ではないため全体を格納する
@@ -228,6 +235,7 @@ export async function scanCloudflareIntegration(
             eq(identityCredentials.identifierHint, identifierHint),
           ),
         })
+        if (existingCredential) seenTokenCredentialIds.push(existingCredential.id)
 
         const newPermissions = {
           source: 'scanner',
@@ -243,8 +251,10 @@ export async function scanCloudflareIntegration(
         const configUrl = cloudflareApiTokensUrl(accountId)
 
         if (!existingCredential) {
+          const credentialId = createId()
+          seenTokenCredentialIds.push(credentialId)
           await tx.insert(identityCredentials).values({
-            id: createId(),
+            id: credentialId,
             organizationId,
             serviceId: cfTokenResolved.serviceId,
             keyTypeId: cfTokenResolved.keyTypeId,
@@ -259,8 +269,7 @@ export async function scanCloudflareIntegration(
           result.credentialsCreated++
         } else {
           // ステータス・権限に変更があれば上書き。configUrl が未設定ならバックフィル
-          const existingPermissions = existingCredential.permissions as Record<string, unknown> | null
-          const permissionsChanged = JSON.stringify(existingPermissions?.details) !== JSON.stringify(newPermissions.details)
+          const permissionsChanged = scannedDetailsChanged(existingCredential.permissions, newPermissions.details)
           const needsConfigUrlBackfill = !existingCredential.configUrl
 
           if (permissionsChanged || needsConfigUrlBackfill) {
@@ -275,6 +284,16 @@ export async function scanCloudflareIntegration(
           }
         }
       }
+
+      // Account API Token の存在の同期（spec-inventory-lifecycle.md §6.1）。
+      // 一覧取得の失敗時と、自身のトークンを特定できず作成を見送った回は「消えた」判定を行わない
+      await syncCredentialPresence(tx, {
+        organizationId,
+        integrationId,
+        keyTypeId: cfTokenResolved.keyTypeId,
+        seenCredentialIds: seenTokenCredentialIds,
+        complete: !accountTokenFetchFailed && !selfTokenUnresolved,
+      })
     } else {
       collector.warn('Cloudflare サービスが有効化されていないため、Account API Token の Credential 作成をスキップします')
     }

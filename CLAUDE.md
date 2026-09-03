@@ -25,7 +25,7 @@ seiton/
 │   ├── db/           # Drizzle ORM スキーマ・クエリ（全サービス共通）
 │   └── shared/       # 共通型定義・ユーティリティ
 └── jobs/
-    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（常駐 worker。Cloud Run Service）
+    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（呼び出し駆動ドレイン。Cloud Run Service・min=0）
     ├── risk-assessment/ # リスク判定バッチ
     └── migration/     # DB マイグレーション実行
 ```
@@ -37,7 +37,7 @@ seiton/
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
 | `extension` | API スキャン不可の SaaS（Notion 等）の管理画面から credential を半自動同期。web の `/api/extension/*` を利用 |
-| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存。PostgreSQL キュー（pg-boss）を購読する常駐 worker で、手動スキャン（web からのジョブ投入）と定期スキャン（毎日 2:00 JST）を実行する（`docs/spec-scan-async-execution.md`） |
+| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、待機中は min=0 に縮小する（`docs/spec-scan-async-execution.md` §7） |
 | `risk-assessment-job` | ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
 
 ### Pub/Sub トピック
@@ -49,7 +49,7 @@ seiton/
 | `enrichment-completed` | slack-app → risk-assessment-job |
 | `note-updated` | web → risk-assessment-job |
 
-※ 上記トピックはいずれも未実装。スキャンの非同期実行・定期実行は Pub/Sub / Cloud Scheduler ではなく **PostgreSQL キュー（pg-boss）** で実装済み（`docs/spec-scan-async-execution.md`）。risk-assessment 連携を実装する際も同方式に揃えることを推奨する。
+※ 上記トピックはいずれも未実装。スキャンの非同期実行は Pub/Sub ではなく **PostgreSQL キュー（pg-boss）** で実装済み（`docs/spec-scan-async-execution.md`）。定期実行と、キューのドレイン起動のみ **Cloud Scheduler** が担う（min=0 の Cloud Run では常駐ポーリング・プロセス内 cron が維持できないため）。risk-assessment 連携を実装する際もキューは同方式に揃えることを推奨する。
 
 ## 技術スタック
 
@@ -154,8 +154,10 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `integrations/components/credential-forms.tsx`（Cloudflare フォーム） | `integrations/cloudflare.md` |
 | `integrations/components/credential-forms.tsx`（AWS フォーム） | `integrations/aws.md` |
 | `integrations/components/credential-forms.tsx`（1Password フォーム） | `integrations/1password.md` |
+| `integrations/components/credential-forms.tsx`（Claude フォーム） | `integrations/anthropic.md` |
 | `integrations/components/onepassword-sync-targets-dialog.tsx`（同期対象の管理） | `integrations/1password.md` |
-| `integrations/components/integration-card.tsx`（切断ダイアログ） | `integrations/disconnect.md` |
+| `integrations/[id]/components/delete-integration-dialog.tsx`（切断ダイアログ）・`integration-overview.tsx`（切断セクション） | `integrations/disconnect.md` |
+| `integrations/components/integration-list.tsx`（一覧の行）・`integrations/[id]/components/integration-header.tsx`（詳細ヘッダー） | `integrations/github.md` ほか各サービスの「接続後」の手順・`integrations/scan-logs.md` |
 | `integrations/components/aws-config-dialog.tsx`（接続設定の編集） | `integrations/aws.md` |
 | `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
 | `jobs/scanner/src/github*.ts`（スキャン対象・呼び出す API） | `integrations/github.md` |
@@ -163,6 +165,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `jobs/scanner/src/cloudflare*.ts`（スキャン対象・呼び出す API） | `integrations/cloudflare.md` |
 | `jobs/scanner/src/aws*.ts`（スキャン対象・必要な IAM 権限） | `integrations/aws.md` |
 | `jobs/scanner/src/onepassword*.ts`（スキャン対象・同期候補の検出挙動） | `integrations/1password.md` |
+| `jobs/scanner/src/anthropic*.ts`（スキャン対象・呼び出す API・状態同期） | `integrations/anthropic.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
 | `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
@@ -344,5 +347,6 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 | `docs/spec-gcp-keyless.md` | Google Cloud 連携のキーレス化検討（方式比較・推奨案） |
 | `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | `docs/spec-scan-logs.md` | スキャン実行ログの閲覧機能仕様（scan_logs / scan_log_entries・履歴 UI） |
+| `docs/spec-inventory-lifecycle.md` | Credential / Location のライフサイクル・ステータス管理仕様（active/archived の 2 状態 + 発行元ステータス同期・要対応の導出） |
 | `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
 | `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |
