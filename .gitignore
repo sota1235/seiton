@@ -53,3 +53,7 @@ postgres_data/
 # Google Cloud サービスアカウントキー（診断スクリプト用にローカルへ置くもの）
 *-key.json
 service-account*.json
+
+# ローカルツールの作業ディレクトリ
+.playwright-mcp/
+.code-improver/
