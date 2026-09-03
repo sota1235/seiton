@@ -1,46 +1,125 @@
 import http from 'node:http'
 import { PgBossScanQueue } from '@seiton/queue'
-import { handleScanJob, handleScheduledScanTick } from './worker-handlers'
+import type { DrainResult } from '@seiton/queue'
+import { enqueueDailyScans, handleScanJob } from './worker-handlers'
 
 /**
- * scanner 常駐 worker のエントリーポイント。
+ * scanner のエントリーポイント（呼び出し駆動ドレイン）。
  *
- * - scan キューを購読してスキャンを実行する
- * - 毎日 2:00 JST に全テナントのスキャンジョブを投入する（scan-schedule）
- * - Cloud Run Service として動かすため /healthz で 200 を返す HTTP リスナーを持つ
+ * min=0 の Cloud Run Service では常駐ポーリング（pg-boss の work）が維持できない
+ * ため、HTTP で叩かれたときだけ scan キューを空になるまで処理して返す。
+ * 待機中はインスタンスが 0 に縮小し、待機コストが発生しない。
+ *
+ * - POST /drain         : scan キューを空になるまで処理する（Cloud Scheduler の
+ *                         ハートビート・日次処理の後段から呼ばれる）
+ * - POST /enqueue/daily : 全テナントの scan ジョブを投入してから drain する
+ *                         （Cloud Scheduler の日次トリガー 2:00 JST）
+ * - GET  /healthz       : Cloud Run のヘルスチェック
+ *
+ * 認証は Cloud Run の内部 ingress + IAM invoker で担保するため、
+ * コンテナ側でのトークン検証は行わない。
  *
  * 詳細: docs/spec-scan-async-execution.md
  */
 
-function startHealthServer(): http.Server {
-  // Cloud Run Service はポート待ち受けが必須のため、ヘルスチェック専用の
-  // 最小限のリスナーを立てる（それ以外の HTTP インターフェースは持たない）
-  const port = Number(process.env['PORT'] ?? 8080)
-  const server = http.createServer((req, res) => {
-    if (req.method === 'GET' && (req.url === '/healthz' || req.url === '/')) {
+/**
+ * ドレインの経過時間上限（秒）。Cloud Scheduler の attempt_deadline（heartbeat=320s）
+ * より短くし、スケジューラが接続を切る前に drainScanQueue が drained=false で綺麗に
+ * 返せるようにする（残ジョブは次の heartbeat で継続）。値は terraform 側の
+ * SCANNER_DRAIN_MAX_SECONDS 環境変数で上書きできる。
+ */
+const DRAIN_MAX_SECONDS = Number(process.env['SCANNER_DRAIN_MAX_SECONDS'] ?? 300)
+
+// 同一インスタンス内でのドレイン多重起動を防ぐ。max-instances=1 と併せて
+// 「同時に走るドレインは常に 1 本」を保証する。ドレイン中に届いたトリガーは
+// rerun フラグを立て、現在のドレイン完了後にもう一度だけ流し直す
+//（最後の fetch 後に投入されたジョブの取りこぼしを防ぐ）
+let draining = false
+let rerun = false
+
+async function drainUntilEmpty(queue: PgBossScanQueue): Promise<DrainResult & { reran: boolean }> {
+  if (draining) {
+    rerun = true
+    return { processed: 0, failed: 0, drained: false, reran: false }
+  }
+  draining = true
+  let processed = 0
+  let failed = 0
+  let drained = true
+  let reran = false
+  try {
+    do {
+      rerun = false
+      const result = await queue.drainScanQueue(handleScanJob, {
+        maxMillis: DRAIN_MAX_SECONDS * 1000,
+      })
+      processed += result.processed
+      failed += result.failed
+      drained = result.drained
+      if (rerun) reran = true
+    } while (rerun && drained)
+  } finally {
+    draining = false
+  }
+  return { processed, failed, drained, reran }
+}
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body)
+  res.writeHead(status, { 'content-type': 'application/json' })
+  res.end(payload)
+}
+
+function createServer(queue: PgBossScanQueue): http.Server {
+  return http.createServer((req, res) => {
+    const url = req.url ?? '/'
+
+    if (req.method === 'GET' && (url === '/healthz' || url === '/')) {
       res.writeHead(200, { 'content-type': 'text/plain' })
       res.end('ok')
       return
     }
+
+    if (req.method === 'POST' && url === '/drain') {
+      // リクエストを開いたまま drain する（min=0 でも実行中は CPU が保証される）
+      drainUntilEmpty(queue)
+        .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
+        .catch((err: unknown) => {
+          console.error('[worker] /drain failed:', err)
+          sendJson(res, 500, { status: 'error' })
+        })
+      return
+    }
+
+    if (req.method === 'POST' && url === '/enqueue/daily') {
+      enqueueDailyScans(queue)
+        .then(() => drainUntilEmpty(queue))
+        .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
+        .catch((err: unknown) => {
+          console.error('[worker] /enqueue/daily failed:', err)
+          sendJson(res, 500, { status: 'error' })
+        })
+      return
+    }
+
     res.writeHead(404).end()
   })
-  server.listen(port, () => {
-    console.log(`[worker] Health server listening on :${port}`)
-  })
-  return server
 }
 
 async function main(): Promise<void> {
-  // Cloud Run の startup probe が初期化（DB 接続・pg-boss スキーマ作成）中に
-  // 失敗しないよう、ヘルスサーバーはキュー接続より先に立てる。
-  // キューの起動に失敗した場合は exit(1) でコンテナごと再起動させる
-  const server = startHealthServer()
-
   const queue = new PgBossScanQueue({ role: 'worker' })
+
+  // Cloud Run の startup probe（/healthz）が pg-boss の初期化（DB接続・スキーマ作成）中に
+  // connection-refused で失敗しないよう、HTTP サーバーはキュー接続より先に立てる。
+  // 初期化完了前に /drain が来た場合は drainScanQueue が not-started で弾き（500）、
+  // Cloud Scheduler が次のトリガーで再試行する
+  const port = Number(process.env['PORT'] ?? 8080)
+  const server = createServer(queue)
+  server.listen(port, () => {
+    console.log(`[worker] Scanner listening on :${port} (drain-on-request)`)
+  })
+
   await queue.start()
-  await queue.registerDailyScanSchedule()
-  await queue.onScanJob(handleScanJob)
-  await queue.onScheduledScanTick(() => handleScheduledScanTick(queue))
 
   let shuttingDown = false
   const shutdown = async (signal: string) => {
@@ -48,8 +127,8 @@ async function main(): Promise<void> {
     shuttingDown = true
     console.log(`[worker] Received ${signal}, shutting down...`)
     server.close()
-    // 実行中ジョブの完了を待って停止する。Cloud Run の猶予内に完了しない
-    // 場合はジョブが expire → リトライで自己回復する
+    // 実行中の drain の完了を待って停止する。Cloud Run の猶予内に終わらない
+    // 場合はジョブが expire → 次のトリガーで再処理される
     await queue.stop()
     process.exit(0)
   }

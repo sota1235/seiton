@@ -24,7 +24,7 @@ seiton/
 │   ├── db/           # Drizzle ORM スキーマ・クエリ（全サービス共通）
 │   └── shared/       # 共通型定義・ユーティリティ
 └── jobs/
-    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（常駐 worker。Cloud Run Service）
+    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（呼び出し駆動ドレイン。Cloud Run Service・min=0）
     ├── risk-assessment/ # リスク判定バッチ
     └── migration/     # DB マイグレーション実行
 ```
@@ -35,7 +35,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
-| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存。PostgreSQL キュー（pg-boss）を購読する常駐 worker で、手動スキャン（web からのジョブ投入）と定期スキャン（毎日 2:00 JST）を実行する（`docs/spec-scan-async-execution.md`） |
+| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、待機中は min=0 に縮小する（`docs/spec-scan-async-execution.md` §7） |
 | `risk-assessment-job` | ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
 
 ### Pub/Sub トピック
@@ -47,7 +47,7 @@ seiton/
 | `enrichment-completed` | slack-app → risk-assessment-job |
 | `note-updated` | web → risk-assessment-job |
 
-※ 上記トピックはいずれも未実装。スキャンの非同期実行・定期実行は Pub/Sub / Cloud Scheduler ではなく **PostgreSQL キュー（pg-boss）** で実装済み（`docs/spec-scan-async-execution.md`）。risk-assessment 連携を実装する際も同方式に揃えることを推奨する。
+※ 上記トピックはいずれも未実装。スキャンの非同期実行は Pub/Sub ではなく **PostgreSQL キュー（pg-boss）** で実装済み（`docs/spec-scan-async-execution.md`）。定期実行と、キューのドレイン起動のみ **Cloud Scheduler** が担う（min=0 の Cloud Run では常駐ポーリング・プロセス内 cron が維持できないため）。risk-assessment 連携を実装する際もキューは同方式に揃えることを推奨する。
 
 ## 技術スタック
 

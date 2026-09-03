@@ -22,10 +22,13 @@ export async function handleScanJob(data: ScanJobData): Promise<void> {
   }
 }
 
-/** 定期スキャンの発火: 全テナント・全インテグレーションの scan ジョブを投入する */
-export async function handleScheduledScanTick(queue: ScanQueue): Promise<void> {
+/**
+ * 日次スキャンの発火: 全テナント・全インテグレーションの scan ジョブを投入する。
+ * Cloud Scheduler の日次トリガー（POST /enqueue/daily）から呼ばれる。
+ */
+export async function enqueueDailyScans(queue: ScanQueue): Promise<void> {
   const targets = await listScanTargets()
-  console.log(`[worker] Scheduled scan tick — ${targets.length} integration(s)`)
+  console.log(`[worker] Daily scan enqueue — ${targets.length} integration(s)`)
   for (const target of targets) {
     try {
       const result = await requestScan(queue, {

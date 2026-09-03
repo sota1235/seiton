@@ -33,22 +33,42 @@ export interface ScanQueue {
   enqueueScan(data: ScanJobData, options?: { tx?: DbTransaction }): Promise<EnqueueScanResult>
 }
 
-/** ジョブ処理側（scanner worker）が使うインターフェース */
+/** ドレイン（呼び出し駆動での scan キュー処理）の結果 */
+export type DrainResult = {
+  /** 正常完了したジョブ数 */
+  processed: number
+  /** 失敗（リトライ対象）にしたジョブ数 */
+  failed: number
+  /** true = キューが空になった / false = maxMillis 到達で打ち切り */
+  drained: boolean
+}
+
+/**
+ * ジョブ処理側（scanner worker）が使うインターフェース。
+ *
+ * min=0 の Cloud Run では常駐購読（pg-boss の work）が維持できないため、
+ * HTTP トリガー（Cloud Scheduler のハートビート）から呼ばれるたびに
+ * scan キューを空になるまで処理する「呼び出し駆動ドレイン」を採る
+ * （docs/spec-scan-async-execution.md）。
+ */
 export interface ScanWorker {
   start(): Promise<void>
   stop(): Promise<void>
-  /** scan キューの購読を開始する */
-  onScanJob(handler: (data: ScanJobData) => Promise<void>): Promise<void>
-  /** 定期スキャンの発火（scan-schedule キュー）の購読を開始する */
-  onScheduledScanTick(handler: () => Promise<void>): Promise<void>
-  /** 日次スキャンのスケジュールを登録する（冪等） */
-  registerDailyScanSchedule(): Promise<void>
+  /**
+   * scan キューを空になるまで処理する。
+   *
+   * @param handler ジョブ 1 件の処理
+   * @param options.maxMillis 経過時間の上限（Cloud Run のリクエストタイムアウト対策）。
+   *   到達した場合は未処理を残したまま drained=false で返し、次のトリガーで継続する
+   */
+  drainScanQueue(
+    handler: (data: ScanJobData) => Promise<void>,
+    options?: { maxMillis?: number },
+  ): Promise<DrainResult>
 }
 
 /** scan キュー名 */
 export const SCAN_QUEUE = 'scan'
-/** 定期スキャン発火用キュー名 */
-export const SCAN_SCHEDULE_QUEUE = 'scan-schedule'
 
 /** スキャンジョブの実行タイムアウト（秒）。超えるとリトライ対象になる */
 export const SCAN_JOB_EXPIRE_SECONDS = 30 * 60
@@ -64,7 +84,3 @@ export const SCAN_JOB_BATCH_SIZE = 3
  */
 export const SCAN_ACTIVE_WINDOW_MINUTES =
   (SCAN_JOB_EXPIRE_SECONDS * (SCAN_JOB_RETRY_LIMIT + 1)) / 60 + 10
-
-/** 定期スキャンのスケジュール（cron 式・タイムゾーン） */
-export const DAILY_SCAN_CRON = '0 2 * * *'
-export const DAILY_SCAN_TIMEZONE = 'Asia/Tokyo'
