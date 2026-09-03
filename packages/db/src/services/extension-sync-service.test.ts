@@ -20,9 +20,34 @@ vi.mock('../index', () => ({
     transaction: mocks.transaction,
   },
 }))
-vi.mock('../schema/identity-credentials', () => ({ identityCredentials: {} }))
-vi.mock('../schema/credential-sync-records', () => ({ credentialSyncRecords: {} }))
-vi.mock('../schema/services', () => ({ services: {} }))
+vi.mock('drizzle-orm', () => ({
+  and: (...conditions: unknown[]) => ({ op: 'and', conditions }),
+  eq: (column: unknown, value: unknown) => ({ op: 'eq', column, value }),
+  inArray: (column: unknown, values: unknown) => ({ op: 'inArray', column, values }),
+}))
+vi.mock('../schema/identity-credentials', () => ({
+  identityCredentials: {
+    id: 'identity_credentials.id',
+    organizationId: 'identity_credentials.organization_id',
+    serviceId: 'identity_credentials.service_id',
+    identifierHint: 'identity_credentials.identifier_hint',
+  },
+}))
+vi.mock('../schema/credential-sync-records', () => ({
+  credentialSyncRecords: {
+    id: 'credential_sync_records.id',
+    organizationId: 'credential_sync_records.organization_id',
+    serviceId: 'credential_sync_records.service_id',
+    source: 'credential_sync_records.source',
+  },
+}))
+vi.mock('../schema/services', () => ({
+  services: {
+    organizationId: 'services.organization_id',
+    name: 'services.name',
+    isActive: 'services.is_active',
+  },
+}))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
@@ -70,6 +95,23 @@ function makeTx() {
     update: vi.fn().mockReturnValue({ set: updateSet }),
   }
   return { tx, insertValues, updateSet, updateWhere }
+}
+
+type Condition = { op: string; column?: unknown; value?: unknown; conditions?: Condition[] }
+
+// and() でネストされた条件木を平坦化して個々の比較条件を取り出す
+function flattenConditions(condition: Condition | undefined): Condition[] {
+  if (!condition) return []
+  if (condition.op === 'and') return (condition.conditions ?? []).flatMap(flattenConditions)
+  return [condition]
+}
+
+function expectOrgScoped(condition: Condition | undefined, column: string, organizationId: string) {
+  expect(flattenConditions(condition)).toContainEqual({
+    op: 'eq',
+    column,
+    value: organizationId,
+  })
 }
 
 beforeEach(() => {
@@ -168,6 +210,25 @@ describe('previewCredentialSync', () => {
       disposition: 'possible_duplicate',
       existingCredentialId: 'cred-manual',
       changedFields: [],
+    })
+  })
+
+  it('linked credential の読み取りを organization_id で絞る', async () => {
+    mocks.findManySyncRecords.mockResolvedValue([
+      { id: 'rec-1', externalId: 'ext-1', credentialId: 'cred-1', displayName: 'My Integration', disappearedAt: null },
+    ])
+    mocks.findManyCredentials.mockResolvedValue([
+      { id: 'cred-1', identifierHint: 'abcd', configUrl: candidate().configUrl },
+    ])
+
+    await previewCredentialSync({ ...BASE_PARAMS, candidates: [candidate()] })
+
+    const where = mocks.findManyCredentials.mock.calls[0]![0].where as Condition
+    expectOrgScoped(where, 'identity_credentials.organization_id', 'org-1')
+    expect(flattenConditions(where)).toContainEqual({
+      op: 'inArray',
+      column: 'identity_credentials.id',
+      values: ['cred-1'],
     })
   })
 
@@ -275,6 +336,43 @@ describe('applyCredentialSync', () => {
       expect.objectContaining({ action: AUDIT_ACTIONS.EXTENSION_SYNC_UPDATE }),
       tx,
     )
+  })
+
+  it('linked credential の読み取りと identityCredentials の UPDATE を organization_id で絞る', async () => {
+    mocks.findManySyncRecords.mockResolvedValue([
+      { id: 'rec-1', externalId: 'ext-1', credentialId: 'cred-1', displayName: 'My Integration', disappearedAt: null },
+    ])
+    mocks.findManyCredentials.mockResolvedValue([
+      { id: 'cred-1', identifierHint: 'zzzz', configUrl: candidate().configUrl },
+    ])
+    const { tx, updateWhere } = makeTx()
+    mocks.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => fn(tx))
+
+    await applyCredentialSync({
+      ...APPLY_PARAMS,
+      candidates: [candidate()],
+      approvedExternalIds: ['ext-1'],
+    })
+
+    const readWhere = mocks.findManyCredentials.mock.calls[0]![0].where as Condition
+    expectOrgScoped(readWhere, 'identity_credentials.organization_id', 'org-1')
+
+    const credentialUpdateWhere = updateWhere.mock.calls
+      .map((call) => flattenConditions(call[0] as Condition))
+      .find((conditions) =>
+        conditions.some((c) => c.op === 'eq' && c.column === 'identity_credentials.id'),
+      )
+    expect(credentialUpdateWhere).toBeDefined()
+    expect(credentialUpdateWhere).toContainEqual({
+      op: 'eq',
+      column: 'identity_credentials.id',
+      value: 'cred-1',
+    })
+    expect(credentialUpdateWhere).toContainEqual({
+      op: 'eq',
+      column: 'identity_credentials.organization_id',
+      value: 'org-1',
+    })
   })
 
   it('差分がない既存レコードは lastSeenAt のみ更新し audit log を記録しない', async () => {

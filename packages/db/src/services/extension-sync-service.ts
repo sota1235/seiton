@@ -164,7 +164,10 @@ export async function previewCredentialSync(
   const linkedCredentialIds = records.map((r) => r.credentialId)
   const linkedCredentials = linkedCredentialIds.length
     ? await db.query.identityCredentials.findMany({
-        where: inArray(identityCredentials.id, linkedCredentialIds),
+        where: and(
+          eq(identityCredentials.organizationId, params.organizationId),
+          inArray(identityCredentials.id, linkedCredentialIds),
+        ),
       })
     : []
   const credentialById = new Map(linkedCredentials.map((c) => [c.id, c]))
@@ -260,7 +263,10 @@ export async function applyCredentialSync(
   const linkedCredentialIds = records.map((r) => r.credentialId)
   const linkedCredentials = linkedCredentialIds.length
     ? await db.query.identityCredentials.findMany({
-        where: inArray(identityCredentials.id, linkedCredentialIds),
+        where: and(
+          eq(identityCredentials.organizationId, params.organizationId),
+          inArray(identityCredentials.id, linkedCredentialIds),
+        ),
       })
     : []
   const credentialById = new Map(linkedCredentials.map((c) => [c.id, c]))
@@ -340,7 +346,12 @@ export async function applyCredentialSync(
           await tx
             .update(identityCredentials)
             .set(updates)
-            .where(eq(identityCredentials.id, record.credentialId))
+            .where(
+              and(
+                eq(identityCredentials.id, record.credentialId),
+                eq(identityCredentials.organizationId, params.organizationId),
+              ),
+            )
         }
 
         await tx
