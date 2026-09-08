@@ -1,7 +1,7 @@
 # 仕様書: seiton CLI（ローカル AI エージェント向けインターフェース）
 
 > ステータス: **検討中（未実装）** — 論点は §12 に整理。決定後に `docs/IMPLEMENTATION_PLAN.md` へフェーズを追加する
-> 最終更新: 2026-09-05（キーチェーン保管・IAP 経路の詳細化）
+> 最終更新: 2026-09-05（キーチェーン保管・前段プロキシ非依存の原則と IAP 通過方式を既存実装に整合）
 > 関連: `docs/spec-web.md` §3（Internal API）、`docs/spec-inventory-lifecycle.md`、`docs/spec-integration-credential-self-management.md`、`docs/spec-user-docs.md`
 
 ## 1. 背景と目的
@@ -114,67 +114,74 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 - CSRF: Bearer ヘッダはブラウザが自動付与しないため、PAT 経路に CSRF 対策は不要
 - 失敗時のレスポンスは既存と同じ `{ error: string }` に `code` を追加する（`TOKEN_EXPIRED` / `TOKEN_REVOKED` / `TOKEN_SCOPE` / `TOKEN_INVALID`）。CLI はこの `code` でヒントを出し分ける（§8.4）
 
-### 5.3 Cloud IAP との共存
+### 5.3 前段プロキシ（Cloud IAP 等）との共存
 
-現在の staging の web は **Cloud IAP 配下**にある（`docs/spec-user-docs.md` §2）。IAP はロードバランサの手前で Google アカウントの認証を要求し、通過できないリクエストは Google のログイン画面へ 302 するか、`X-Goog-IAP-Generated-Response: true` 付きの HTML を返す。PAT は seiton のアプリ層が検証するものなので、**PAT だけでは CLI のリクエストは web に到達しない**。
+**設計原則: seiton は前段のプロキシを前提にしない。ただし対応はする。**
 
-IAP がブラウザ外のクライアントを通す条件は「Google が署名した OIDC ID トークンを Bearer で提示すること」で、要件は次の 3 つ。
+- アプリ層の認証（セッション Cookie / PAT / `INTERNAL_API_SECRET`）は seiton 自身で完結し、IAP のヘッダ（`X-Goog-Authenticated-User-*` / `x-goog-iap-jwt-assertion`）を**読まない・信用しない**。IAP は「追加の防御層」であり、外しても seiton の認可は変わらない
+- `Authorization` ヘッダは seiton 用に予約する。前段プロキシへの資格情報は **`Proxy-Authorization`** に載せる（IAP はこのヘッダを受け付ける。既存の slack-app → web・デプロイ時のヘルスチェックと同じ流儀）
+- クライアント側のプロキシ通過は **opt-in の設定**で有効化し、既定は「何もしない」。slack-app の `WEB_API_ID_TOKEN_AUDIENCE`（未設定なら付与しない）と同じ扱いにする
 
-1. トークンの `aud` が、その IAP に紐づく OAuth クライアント ID（または IAP 設定の `programmatic_clients` に登録したクライアント ID）と一致する
-2. トークンに `email` クレームが入っている
-3. その主体（ユーザーまたはサービスアカウント）が IAP のリソースに対して `roles/iap.httpsResourceAccessor` を持つ（ブラウザで使えている人は既に持っている）
+この原則は既存コードでは暗黙になっているため、`docs/TECH_SPEC.md` §5 に明文化することを提案する（§12-2）。
 
-#### gcloud を使う場合の流れ
+#### 現在の staging の事実（リポジトリから確認できること）
 
-CLI が `gcloud` を子プロセスとして呼び、ユーザー本人の Google 認証情報から ID トークンを取り、IAP 向けに併送する。ヘッダは `Authorization` を PAT に使うため、IAP には **`Proxy-Authorization`** で渡す（IAP は `Authorization` に有効な OIDC トークンが無ければ `Proxy-Authorization` を見る）。
+- web は Cloud IAP 配下で、IAP の OAuth クライアントは **Google 管理**。この構成では OIDC ID トークンによるプログラマティック認証（`gcloud auth print-identity-token` を含む）を**受け付けない**（`apps/slack-app/src/client/web-api.ts`・`sota1235_terraform#52`）
+- そのため slack-app と `deploy-staging.yml` のヘルスチェックは、サービスアカウント（SA）の **self-signed JWT**（`iamcredentials.googleapis.com/...:signJwt` で署名。`iss` = `sub` = SA）を `Proxy-Authorization` に載せて通している
+- IAP は `aud` に**リクエストの完全な URL（スキーム + ホスト + パス）との完全一致**を要求する（前方一致不可。実測で確認済み）。slack-app はパスごとにトークンを発行してキャッシュしている
+
+前回の仕様で書いた「gcloud のユーザー資格情報 + `programmatic_clients`」は、IAP をカスタム OAuth クライアントに切り替えない限り使えない。CLI も slack-app と同じ方式に揃える。
+
+#### CLI のプロキシ通過（opt-in）
+
+`config.json` の `proxyAuth.mode` で切り替える。既定は `none`。
+
+| mode | 動作 | 必要なもの |
+|---|---|---|
+| `none`（既定） | 何も付けない | - |
+| `gcp-iap-self-signed-jwt` | リクエストごとに `aud = <baseUrl><path>` の JWT を `proxyAuth.serviceAccount` の signJwt API で署名し、`Proxy-Authorization: Bearer` に載せる。パス単位で 1 時間キャッシュ（期限 5 分前に再取得） | ユーザーが `gcloud auth login` 済みで、その SA に対する `roles/iam.serviceAccountTokenCreator` を持つこと。SA は IAP の `roles/iap.httpsResourceAccessor` を持つこと（例: `seiton-cli-iap@...`。Terraform で作成） |
+| `static` | `--proxy-token` / `SEITON_PROXY_TOKEN` の値をそのまま `Proxy-Authorization` に載せる | 別の手段で取ったトークン（IAP を将来カスタムクライアントにした場合の `gcloud auth print-identity-token` や、IAP 以外のプロキシ用） |
 
 ```
-開発者の端末                                     Google Cloud
-┌───────────────┐   ① gcloud auth login（初回のみ・ブラウザ）
-│ gcloud        │◀──────────────────────────── Google アカウント認証
-│  refresh token│      （gcloud が refresh token を自身の保管領域に持つ）
+開発者の端末                                         Google Cloud
+┌───────────────┐  ① gcloud auth login（初回のみ）
+│ gcloud        │◀──────────────────────────────── Google アカウント認証
 └──────▲────────┘
-       │ ② gcloud auth print-identity-token   ← seiton CLI が毎回子プロセスで実行
-       │    → ID トークン（有効 1 時間、aud = gcloud の OAuth クライアント ID）
-┌──────┴────────┐
-│ seiton CLI    │  ③ GET https://seiton.example/api/me
-│               │     Authorization:       Bearer seiton_pat_...   （seiton が検証）
-│               │     Proxy-Authorization: Bearer <ID トークン>     （IAP が検証）
+       │ ② gcloud auth print-access-token（CLI が子プロセスで実行。IAM API 呼び出し用）
+┌──────┴────────┐  ③ POST iamcredentials …/serviceAccounts/<SA>:signJwt
+│ seiton CLI    │     payload: { iss: SA, sub: SA, aud: "https://seiton…/api/me", exp: +1h }
+│               │     → 署名済み JWT（パスごとにキャッシュ）
+│               │  ④ GET https://seiton…/api/me
+│               │     Authorization:       Bearer seiton_pat_…   （seiton が検証）
+│               │     Proxy-Authorization: Bearer <JWT>           （IAP が検証）
 └──────┬────────┘
        ▼
-┌───────────────┐  ④ aud が許可リストにあるか / email / IAM ロールを検証
-│ Cloud IAP     │     OK → Proxy-Authorization を外して転送、NG → 401/403（HTML）
+┌───────────────┐  ⑤ aud の完全一致・SA の IAM ロールを検証し、OK なら転送
+│ Cloud IAP     │
 └──────┬────────┘
        ▼
-┌───────────────┐  ⑤ withAuth が Authorization の PAT を検証
-│ Cloud Run web │     → 組織・ユーザー・ロール・スコープを解決
+┌───────────────┐  ⑥ withAuth が Authorization の PAT を検証（IAP のヘッダは見ない）
+│ Cloud Run web │
 └───────────────┘
 ```
 
-ユーザーの手順は **`gcloud auth login` を一度やっておく**だけで、以後は CLI が ② を自動で行う。ID トークンは 1 時間で切れるが、gcloud が refresh token から再発行するので再ログインは不要。CLI 側では取得した ID トークンを保存せず、プロセス内でのみ使う（§5.5 のキーチェーンにも入れない）。
+- ユーザーの手順は `gcloud auth login` を一度だけ。以後は CLI が ②〜③ を自動で行う。署名済み JWT・アクセストークンは保存せずプロセス内でのみ扱う（§5.5 のキーチェーンにも入れない）
+- IAP 層での主体は SA になり「誰が」は seiton 層の PAT で識別する。IAP 側の監査で個人を追いたい場合は、ユーザーごとに SA を分けるか、IAP をカスタム OAuth クライアントへ移行して `static` / 将来の `gcp-iap-id-token` モードでユーザー自身の ID トークンを使う
+- `gcloud` が無い・未ログイン・signJwt が 403 のときは `PROXY_AUTH` エラー（exit 8）で必要な手順（`gcloud auth login`、SA への `serviceAccountTokenCreator`）を案内する
+- レスポンスに `X-Goog-IAP-Generated-Response: true` が付いていたら IAP に弾かれたと判定し、JSON でないボディをそのまま出さず `PROXY_AUTH` エラーにする（エージェントがログイン画面の HTML を読んで迷わないように）
+- `auth status` は `proxyAuth.mode` と、トークンが取得できるか（signJwt の疎通）を表示する
 
-このとき前提になる IAP 側の設定が 2 つある（いずれも `sota1235_terraform` 側の作業）。
+#### 実装の共有
 
-- **`programmatic_clients` に gcloud の OAuth クライアント ID を登録する**。ユーザーアカウントの `gcloud auth print-identity-token` は `--audiences` で任意の `aud` を指定できない（`--audiences` はサービスアカウント / 偽装時のみ）ため、発行されるトークンの `aud` は gcloud 自身のクライアント ID になる。IAP 設定（`accessSettings.oauthSettings.programmaticClients`）にこの ID を追加すると IAP がそのトークンを受け入れる
-- **IAP の OAuth クライアントがカスタム（自前作成）であること**。IAP OAuth Admin API の廃止（2025）以降、IAP は既定で Google 管理の OAuth クライアントを使う。Google 管理クライアントを使っている構成ではプログラムからのユーザーアクセスが使えないと案内されているため、staging の IAP がどちらで構成されているかを先に確認する必要がある
+self-signed JWT の組み立て（`aud` = 完全 URL、`iss` = `sub` = SA、1 時間、パス単位キャッシュ）は slack-app・デプロイワークフロー・CLI の 3 か所に同じ知識が散る。純粋関数の部分（ペイロード生成・キャッシュキー・期限判定）を `@seiton/shared` に切り出し、署名の呼び出し（`google-auth-library` または gcloud のアクセストークン + `fetch`）だけを各クライアントが持つ形を提案する（§12-2）。CLI は `google-auth-library` を依存に入れず、gcloud のアクセストークンと `fetch` で signJwt を呼ぶ。
 
-> この節の IAP の挙動（`Proxy-Authorization` の評価順・`programmatic_clients` と Google 管理クライアントの関係）は、本仕様の執筆環境から Google Cloud のドキュメントに到達できず**一次情報で再確認できていない**。Phase 1 着手時に `docs.cloud.google.com/iap/docs/authentication-howto` と `sharing-oauth-clients` で確認し、この注記を外すこと。
-
-#### gcloud 以外の選択肢
+#### 将来の選択肢
 
 | 方式 | 概要 | 評価 |
 |---|---|---|
-| サービスアカウントの偽装 | `gcloud auth print-identity-token --impersonate-service-account=<SA> --audiences=<IAP client ID> --include-email`。`aud` を IAP に合わせられる | IAP 層での主体が SA になり「誰が」が消える（seiton 層では PAT で分かる）。SA と偽装権限の配布が必要。人間用としては不採用、CI 用としては有力 |
-| CLI が自前で Google OAuth を実装 | IAP と同じプロジェクトにデスクトップ用 OAuth クライアントを作り、CLI が refresh token を取得して `audience=<IAP client ID>` でトークン交換する。IAP ドキュメントの「ユーザーアカウントからのプログラムアクセス」の正攻法 | gcloud への依存が無くなるが、OAuth クライアントシークレットを CLI に同梱する（デスクトップアプリでは許容される慣行）ことと実装量が増える。Phase 2 のブラウザログインと同時に検討 |
-| `/api/*` を IAP の外に出す | URL マップで `/api/*` を IAP 無効の別バックエンドサービス（同じ Cloud Run）へ振り分ける。IAP はパス単位の除外を持たないため、バックエンドを分ける必要がある | CLI は PAT だけで動き、gcloud が不要になる。公開時の本命。認証境界が PAT 一段になるため §5.1 のスコープ・期限・監査が前提 |
-
-#### CLI 側の仕様
-
-- `config.json` の `iap.mode` が `gcloud` のとき、リクエストごとに `gcloud auth print-identity-token` を実行して `Proxy-Authorization` を付ける（`--impersonate-service-account` は `iap.impersonate` で指定可能）。`none`（既定）のときは何もしない
-- `SEITON_IAP_ID_TOKEN` / `--iap-id-token` で外部から渡すこともできる（gcloud 以外の手段で取ったトークン用）
-- gcloud が見つからない・未ログインなら `IAP_AUTH` エラー（exit 8）で `gcloud auth login` を案内する
-- レスポンスに `X-Goog-IAP-Generated-Response: true` が付いていたら IAP に弾かれたと判定し、JSON でないボディをそのまま出さず `IAP_AUTH` エラーにする（エージェントがログイン画面の HTML を読んで迷わないように）
-- `auth status` は IAP モードと、ID トークンが取れるか（gcloud 実行結果）を表示する
+| `/api/*` を IAP の外に出す | URL マップで `/api/*` を IAP 無効の別バックエンドサービス（同じ Cloud Run）へ振り分ける。IAP はパス単位の除外を持たないためバックエンドを分ける | CLI は PAT だけで動き、gcloud も SA も不要。公開時の本命。認証境界が PAT 一段になるため §5.1 のスコープ・期限・監査が前提 |
+| IAP をカスタム OAuth クライアントへ移行 | `programmatic_clients` に gcloud のクライアント ID を登録でき、ユーザー自身の `gcloud auth print-identity-token` が通る | IAP 層でも個人を識別できる。Terraform 側の再構成が必要で、slack-app・デプロイの方式も見直しになる |
+| CLI が自前で Google OAuth を実装 | デスクトップ用 OAuth クライアントで refresh token を取り、`audience=<IAP client ID>` でトークン交換 | 上記のカスタムクライアント移行が前提。gcloud 依存は消えるが実装量が増える |
 
 ### 5.4 ブラウザログイン（Phase 2）
 
@@ -199,7 +206,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 
 - **実装**: `@napi-rs/keyring`（Rust 製、プラットフォーム別のプリビルドバイナリを npm 配布。`keytar` はメンテナンス終了のため使わない）。npm 配布と相性がよく、ユーザー側にビルド環境を要求しない
 - **格納単位**: service = `seiton-cli`、account = `<profile>`（既定 `default`）。値は PAT のみ。ID トークン等の短命な値は入れない
-- **メタデータはファイルに置く**: `~/.config/seiton/config.json` に `baseUrl` / `profile` / `iap` / トークン名・末尾 4 文字・期限・ユーザーのメールアドレス・`storage: keyring | file` を保存する。**秘密でない情報をキーチェーンの外に出すことで、`auth status` や `whoami` の表示にキーチェーンのアクセス確認が出ない**ようにする
+- **メタデータはファイルに置く**: `~/.config/seiton/config.json` に `baseUrl` / `profile` / `proxyAuth` / トークン名・末尾 4 文字・期限・ユーザーのメールアドレス・`storage: keyring | file` を保存する。**秘密でない情報をキーチェーンの外に出すことで、`auth status` や `whoami` の表示にキーチェーンのアクセス確認が出ない**ようにする
 - **フォールバック**: キーチェーンが使えない場合、`auth login` は `storage: file` に切り替えて `~/.config/seiton/credentials.json`（`0600`）に保存し、stderr に警告を出す。明示的に `--storage file` を渡したときも同様。パーミッションが緩いファイルは読み込み時に警告する
 - **CI・非対話環境**: `SEITON_TOKEN` 環境変数を使う。キーチェーンには触らない
 - **解決順序（先勝ち）**: `--token` > `SEITON_TOKEN` > キーチェーン > `credentials.json`。`--token` / 環境変数が使われたときは `--verbose` にその旨を出す
@@ -233,7 +240,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 | `--yes` / `-y` | false | 破壊的操作の確認を省略する（非対話ではこれが無いと exit 2） |
 | `--dry-run` | false | API を呼ばず、送るはずのメソッド・パス・ボディを JSON で出す |
 | `--token` / `--base-url` / `--profile` | - | §5.5 |
-| `--iap-id-token` | - | IAP 向け ID トークンを外部から渡す（§5.3。通常は `config.json` の `iap.mode = gcloud` で自動取得） |
+| `--proxy-token` | - | 前段プロキシ向けのトークンを外部から渡す（§5.3 の `static` モード。通常は `config.json` の `proxyAuth.mode` で自動取得） |
 | `--quiet` / `-q` | false | 成功時に stdout へ何も出さない（exit code だけ使う場合） |
 | `--verbose` / `-v` | false | リクエスト・レスポンスの要約を stderr に出す（トークンはマスク） |
 
@@ -247,7 +254,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 |---|---|---|
 | `auth login [--token] [--base-url]` | `GET /api/me`（新設） | Phase 1 は `--token` 必須（UI で発行した PAT を保存）。Phase 2 でブラウザログイン |
 | `auth logout` | - | キーチェーン / ファイルの保存トークンを削除する（サーバー側の失効は UI から） |
-| `auth status` | `GET /api/me` | 接続先・ログイン状態・保管先（keyring / file / env）・スコープ・期限・IAP モードと ID トークン取得可否 |
+| `auth status` | `GET /api/me` | 接続先・ログイン状態・保管先（keyring / file / env）・スコープ・期限・`proxyAuth.mode` とトークン取得可否 |
 | `whoami` | `GET /api/me` | ユーザー・組織・ロール・`authMethod`・トークン名 |
 
 #### Credential
@@ -352,7 +359,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 | 5 | 対象が見つからない（404） |
 | 6 | 競合・ガード（409。システム管理レコードのロック・進行中スキャン等） |
 | 7 | バリデーションエラー（400） |
-| 8 | ネットワーク・接続先設定・IAP 認証（`IAP_AUTH`）のエラー |
+| 8 | ネットワーク・接続先設定・前段プロキシ認証（`PROXY_AUTH`）のエラー |
 
 ---
 
@@ -463,7 +470,7 @@ Run `seiton schema` for the full argument reference.
 | `CONFLICT`（managed ロック） | `This record is managed by integration <name> and is locked while connected.` |
 | `VALIDATION` | `details.fieldErrors` をそのまま。`Fix the flags listed in details.fieldErrors.` |
 | `NETWORK` / `CONFIG` | `Cannot reach <base_url>. Check SEITON_BASE_URL (seiton auth status).` |
-| `IAP_AUTH` | `Blocked by Cloud IAP. Run \`gcloud auth login\` and make sure iap.mode is set (seiton auth status).` |
+| `PROXY_AUTH` | `Blocked by the proxy in front of seiton (Cloud IAP). Run \`gcloud auth login\` and check proxyAuth.mode (seiton auth status).` |
 
 ---
 
@@ -471,7 +478,7 @@ Run `seiton schema` for the full argument reference.
 
 - **秘密値の非受領（P3）**: `--hint` は 20 文字（`identifier_hint` の上限）を超える値を拒否し、`seiton_pat_` / `sk-` / `ghp_` / `AKIA` 等の既知プレフィックスで始まる値が渡されたときは「値そのものを渡している」とみなしてエラーにする（誤用のガード）。`--hint-from-stdin` は将来の検討（値をプロセスに通す時点で P3 に反するため Phase 1 では提供しない）
 - **トークンの保管**: OS キーチェーンが既定（§5.5）。フォールバックの `credentials.json` は `0600`。`--verbose` のログ・`--dry-run` の出力・エラーメッセージでトークン値をマスクする（末尾 4 文字のみ）
-- **トークンの露出経路**: 環境変数はエージェントの `env` 出力や子プロセスに伝播し、ファイルは `cat` で読めるため、どちらも既定にしない（§5.5）。IAP 用の ID トークンも保存せずプロセス内でのみ扱う
+- **トークンの露出経路**: 環境変数はエージェントの `env` 出力や子プロセスに伝播し、ファイルは `cat` で読めるため、どちらも既定にしない（§5.5）。前段プロキシ用のトークンも保存せずプロセス内でのみ扱う
 - **スコープと期限**: `read` 既定・最長 365 日・上限 10 個
 - **監査**: すべての書き込みがトークン ID 付きで `audit_logs` に残る（§7.4）。トークンの発行・失効自体も監査対象
 - **IAP**: PAT 単体で到達可能にする場合、IAP の除外パスを最小限（`/api/*` のうち PAT を受け付けるルート）にする（§12-2）
@@ -498,9 +505,9 @@ Run `seiton schema` for the full argument reference.
 - `api_tokens` テーブル・サービス・`/api/settings/api-tokens`・`/api/me`
 - `withAuth` の PAT 対応・スコープ強制・除外ルート・監査ログのトークン記録
 - `/settings` のトークン管理 UI + E2E + ユーザードキュメント（`cli/setup.md`）
-- `apps/cli`: キーチェーン保管（`@napi-rs/keyring`）とフォールバック、IAP の gcloud モード、`auth login --token` / `auth status` / `whoami` / `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration` / `schema` / `agent-guide`
+- `apps/cli`: キーチェーン保管（`@napi-rs/keyring`）とフォールバック、前段プロキシ通過（`gcp-iap-self-signed-jwt` / `static`）、`auth login --token` / `auth status` / `whoami` / `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration` / `schema` / `agent-guide`
 - 配布形態の決定と CI でのビルド（キーチェーンのネイティブバイナリを含むため、macOS / Linux / Windows でのインストール確認を CI に入れる）
-- IAP 設定（`programmatic_clients`・OAuth クライアント種別）の確認と Terraform 変更
+- CLI 用 SA（`seiton-cli-iap`）の作成と IAM 付与（`sota1235_terraform`）。self-signed JWT の純粋関数部分を `@seiton/shared` へ切り出し
 
 **完了の確認**: UI で発行したトークンを `seiton auth login --token` で保存し、エージェントが U1（発行したキーの登録と紐付け）を人間の介入なしに完了できる。CLI 経由の操作が監査ログにトークン名付きで残る。
 
@@ -527,7 +534,7 @@ Run `seiton schema` for the full argument reference.
 | # | 論点 | 選択肢 | 推奨 |
 |---|---|---|---|
 | 1 | **配布形態** | (a) npm 公開 `@seiton/cli`（リポジトリは private のまま、パッケージだけ公開）(b) GitHub Release に Node SEA の単一バイナリ (c) モノレポ内 `pnpm --filter @seiton/cli start` のみ | **(a)**。`npx @seiton/cli` で導入が 1 行になり、エージェントが自分でインストールできる。(b) は Node 不要だが署名・ビルドマトリクスの運用コストが高い。(c) は開発中の暫定として併用 |
-| 2 | **Cloud IAP との共存** | (a) URL マップで `/api/*` を IAP 無効の別バックエンドに分け、PAT 単体で到達可能にする (b) IAP を維持し、CLI が gcloud の ID トークンを `Proxy-Authorization` で併送（§5.3。`programmatic_clients` の設定が必要） (c) CLI が自前の OAuth クライアントで IAP 向け ID トークンを取る (d) IAP を外し Auth.js に一本化 | 短期は **(b)**（`sota1235_terraform` 側は IAP 設定の追加のみ。利用者に gcloud が必要）、公開時に **(a)** へ移行。ただし staging の IAP が Google 管理 OAuth クライアントなら (b) は使えないため、その場合は最初から (a)。(d) はセキュリティ境界を一段減らすため不採用 |
+| 2 | **前段プロキシ（IAP）との共存** | (a) URL マップで `/api/*` を IAP 無効の別バックエンドに分け、PAT 単体で到達可能にする (b) IAP を維持し、CLI が slack-app と同じ SA の self-signed JWT を `Proxy-Authorization` で併送（§5.3） (c) IAP をカスタム OAuth クライアントへ移行しユーザー自身の ID トークンを使う (d) IAP を外し Auth.js に一本化 | 短期は **(b)**（IAP の設定変更なし。CLI 用 SA と IAM 付与のみ。既存の slack-app・デプロイと同じ方式で実績がある）、公開時に **(a)** へ移行。あわせて「前段プロキシを前提にしない・対応は opt-in・`Authorization` は seiton 用に予約」を `docs/TECH_SPEC.md` §5 に明文化し、self-signed JWT の共通部分を `@seiton/shared` に置く。(d) はセキュリティ境界を一段減らすため不採用 |
 | 3 | **トークンのセルフインベントリ** | (a) Phase 1 から managed Credential を自動生成 (b) Phase 4 に後回し (c) しない | **(b)**。思想的には (a) だが、`seiton` プリセットの keyType 追加・ロック・日次アーカイブが絡み Phase 1 が膨らむ。`api_tokens` に必要な列（hint・期限）は最初から持たせ、後付けできるようにする |
 | 4 | **監査ログへのトークン記録** | (a) `audit_logs.api_token_id` + `AsyncLocalStorage` で自動付与 (b) 全サービス関数の actor 引数に `apiTokenId` を追加 (c) `actor_type = 'api_token'` として actorId にトークン ID | **(a)**。(b) は 180 か所超の変更、(c) は「誰が」の情報（userId）が落ちて既存の履歴表示・管理者判定が壊れる |
 | 5 | **API 契約型の共有** | (a) `@seiton/shared/api-types.ts` に手書きの型を置き、web 側は `satisfies` で整合 (b) OpenAPI を書いてクライアントと型を生成 (c) Route Handler から型を推論して export（Hono の `hc` のような RPC） | **(a)**。既存 Route Handler の構造を変えずに始められる。API が増えたら (b) を検討 |
