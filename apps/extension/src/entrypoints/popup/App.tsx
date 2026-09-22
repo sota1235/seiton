@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
 import type { SyncApplyResult, SyncPreviewResult } from '@seiton/shared'
 import { findAdapter } from '../../adapters/registry'
 import type { SessionInfo } from '../../lib/api-client'
@@ -90,12 +90,26 @@ export function App() {
 
   // popup 内のクリックもユーザー操作なので、ここから直接権限を要求できる
   const handleGrantPermission = useCallback(async () => {
-    const granted = await requestHostPermission(baseUrl)
-    if (granted) {
-      setSessionStatus('loading')
-      await loadSession()
+    setError(null)
+    let granted: boolean
+    try {
+      granted = await requestHostPermission(baseUrl)
+    } catch (err) {
+      setError(`アクセス許可を要求できませんでした: ${err instanceof Error ? err.message : String(err)}`)
+      return
     }
+    if (!granted) {
+      setError('アクセスが許可されませんでした。もう一度「アクセスを許可」を押すか、設定から接続先を見直してください')
+      return
+    }
+    setSessionStatus('loading')
+    await loadSession()
   }, [baseUrl, loadSession])
+
+  const openOptions = useCallback((e: MouseEvent) => {
+    e.preventDefault()
+    void chrome.runtime.openOptionsPage()
+  }, [])
 
   const adapter = useMemo(() => (tabInfo ? findAdapter(tabInfo.url) : null), [tabInfo])
 
@@ -173,11 +187,12 @@ export function App() {
     return (
       <div style={styles.container}>
         <p>接続先 {baseUrl} へのアクセスがまだ許可されていません。</p>
+        {error && <div style={{ ...styles.section, ...styles.error }}>{error}</div>}
         <button style={styles.button} onClick={() => void handleGrantPermission()}>
           アクセスを許可
         </button>
         <p style={styles.muted}>
-          接続先を変更する場合は<a href="#" onClick={() => void chrome.runtime.openOptionsPage()}>設定</a>から
+          接続先を変更する場合は<a href="#" onClick={openOptions}>設定</a>から
         </p>
       </div>
     )
@@ -191,7 +206,7 @@ export function App() {
           seiton にログイン
         </button>
         <p style={styles.muted}>
-          接続先: {baseUrl}（<a href="#" onClick={() => void chrome.runtime.openOptionsPage()}>変更</a>）
+          接続先: {baseUrl}（<a href="#" onClick={openOptions}>変更</a>）
         </p>
       </div>
     )

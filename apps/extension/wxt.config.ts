@@ -1,4 +1,5 @@
 import { defineConfig } from 'wxt'
+import { LOCAL_HTTP_HOSTNAMES } from './src/lib/origin'
 
 // ビルド時に事前付与しておく seiton の Origin（省略可）。
 // 通常は optional_host_permissions により options ページで接続先を保存した時点で
@@ -21,8 +22,13 @@ export default defineConfig({
     host_permissions: seitonOrigins,
     // 接続先（staging / prod / ローカル）を実行時に切り替えるための任意権限。
     // インストール時の警告には出ず、options ページで URL を保存したときに
-    // その Origin に限って許可ダイアログが出る（lib/permissions.ts）
-    optional_host_permissions: ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'],
+    // その Origin に限って許可ダイアログが出る（lib/permissions.ts）。
+    // 平文 http を許すホストは lib/origin.ts の入力検証と同じ一覧から生成し、
+    // 検証を通った URL が request 時に manifest 外で拒否されないようにする
+    optional_host_permissions: [
+      'https://*/*',
+      ...LOCAL_HTTP_HOSTNAMES.map((hostname) => `http://${hostname}/*`),
+    ],
     // 拡張 ID を dev / リリースビルドで固定するための公開鍵。
     // 未設定の場合は unpacked 読み込みのディレクトリごとに ID が変わるため、
     // staging の EXTENSION_ALLOWED_ORIGINS と合わせる際は設定すること。

@@ -53,7 +53,7 @@ pnpm --filter @seiton/extension run test         # Vitest（アダプタは fixt
 2. Chrome がその Origin へのアクセス許可ダイアログを出すので許可する（`lib/permissions.ts`。許可は永続し、静的な host_permissions と同じく Cookie 送信・CORS 免除が効く）
 3. popup 側でも未許可を検知すると「アクセスを許可」ボタンを出す
 
-`optional_host_permissions` は `https://*/*` / `http://localhost/*` / `http://127.0.0.1/*` を宣言しているが、任意権限はインストール時の警告には出ず、実際に要求した Origin だけが許可される。
+`optional_host_permissions` は `https://*/*` / `http://localhost/*` / `http://127.0.0.1/*` を宣言しているが、任意権限はインストール時の警告には出ず、実際に要求した Origin だけが許可される。これに合わせて、オプションページの URL 検証（`lib/origin.ts`）も平文 http は localhost / 127.0.0.1 のみ受け付ける（manifest 側の一覧は同ファイルの `LOCAL_HTTP_HOSTNAMES` から生成される）。
 
 ## 手動 E2E（staging）
 

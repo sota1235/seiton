@@ -11,8 +11,15 @@ export class InvalidBaseUrlError extends Error {
 }
 
 /**
+ * 平文 http を許可するホスト名。
+ * manifest の optional_host_permissions（wxt.config.ts）はここから生成するため、
+ * ここで許可した URL は必ず chrome.permissions.request できる
+ */
+export const LOCAL_HTTP_HOSTNAMES = ['localhost', '127.0.0.1'] as const
+
+/**
  * ユーザー入力を Origin（scheme://host[:port]）に正規化する。
- * パス・クエリ・末尾スラッシュは落とす。http / https 以外は拒否
+ * パス・クエリ・末尾スラッシュは落とす。https、または localhost / 127.0.0.1 への http のみ許可
  */
 export function normalizeBaseUrl(input: string): string {
   const trimmed = input.trim()
@@ -29,6 +36,12 @@ export function normalizeBaseUrl(input: string): string {
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new InvalidBaseUrlError('http または https の URL を指定してください')
+  }
+
+  if (url.protocol === 'http:' && !(LOCAL_HTTP_HOSTNAMES as readonly string[]).includes(url.hostname)) {
+    throw new InvalidBaseUrlError(
+      `http は ${LOCAL_HTTP_HOSTNAMES.join(' / ')} にのみ使えます。それ以外は https の URL を指定してください`,
+    )
   }
 
   return url.origin

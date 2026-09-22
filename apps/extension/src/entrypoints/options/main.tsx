@@ -20,8 +20,37 @@ function Options() {
     })
   }, [])
 
-  // 保存とアクセス許可の要求を1つのクリックで行う。
-  // chrome.permissions.request はユーザー操作のハンドラ内でしか呼べない
+  /**
+   * 接続先への host permission を要求し、結果を状態とメッセージに反映する。
+   * chrome.permissions.request はユーザー操作のハンドラ内でしか呼べないため、
+   * 保存ボタン・許可ボタンのクリックから直接呼ぶ
+   */
+  const grant = async (url: string, afterSave: boolean) => {
+    let granted: boolean
+    try {
+      granted = await requestHostPermission(url)
+    } catch (err) {
+      setPermission('missing')
+      setMessage({
+        kind: 'error',
+        text: `${afterSave ? '保存しましたが、' : ''}アクセス許可を要求できませんでした: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      })
+      return
+    }
+    setPermission(granted ? 'granted' : 'missing')
+    if (granted) {
+      setMessage({ kind: 'ok', text: `${afterSave ? '保存し、' : ''}接続先へのアクセスを許可しました` })
+    } else {
+      setMessage({
+        kind: 'error',
+        text: `${afterSave ? '保存しましたが、' : ''}接続先へのアクセスが許可されませんでした。「アクセスを許可」を押してください`,
+      })
+    }
+  }
+
+  // 保存とアクセス許可の要求を1つのクリックで行う
   const handleSave = async () => {
     setMessage(null)
     let normalized: string
@@ -36,25 +65,10 @@ function Options() {
     }
     setValue(normalized)
     setSavedUrl(normalized)
-
-    const granted = await requestHostPermission(normalized)
-    setPermission(granted ? 'granted' : 'missing')
-    setMessage(
-      granted
-        ? { kind: 'ok', text: '保存し、接続先へのアクセスを許可しました' }
-        : { kind: 'error', text: '保存しましたが、接続先へのアクセスが許可されていません。「アクセスを許可」を押してください' },
-    )
+    await grant(normalized, true)
   }
 
-  const handleGrant = async () => {
-    const granted = await requestHostPermission(savedUrl)
-    setPermission(granted ? 'granted' : 'missing')
-    setMessage(
-      granted
-        ? { kind: 'ok', text: '接続先へのアクセスを許可しました' }
-        : { kind: 'error', text: 'アクセスが許可されませんでした' },
-    )
-  }
+  const handleGrant = () => grant(savedUrl, false)
 
   return (
     <div style={{ padding: 24, maxWidth: 560 }}>
