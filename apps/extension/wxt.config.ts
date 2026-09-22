@@ -1,7 +1,10 @@
 import { defineConfig } from 'wxt'
 
-// seiton の接続先 Origin（Cookie 認証のための host_permissions）。
-// ビルド時に環境変数で差し替える: WXT_SEITON_ORIGINS="https://<staging>/*,https://<prod>/*"
+// ビルド時に事前付与しておく seiton の Origin（省略可）。
+// 通常は optional_host_permissions により options ページで接続先を保存した時点で
+// 実行時に権限を要求するため、ビルドし直しは不要。ローカル開発の利便性のため
+// デフォルトで localhost:3000 だけは静的に付与しておく。
+// 例: WXT_SEITON_ORIGINS="https://<staging>/*,https://<prod>/*"
 // SaaS 側ドメインの host_permissions は不要（activeTab + ユーザー起点の scripting 注入で足りる）
 const seitonOrigins = (process.env['WXT_SEITON_ORIGINS'] ?? 'http://localhost:3000/*')
   .split(',')
@@ -16,6 +19,10 @@ export default defineConfig({
     description: 'SaaS 管理画面から seiton へ credential を半自動同期する',
     permissions: ['scripting', 'activeTab', 'storage'],
     host_permissions: seitonOrigins,
+    // 接続先（staging / prod / ローカル）を実行時に切り替えるための任意権限。
+    // インストール時の警告には出ず、options ページで URL を保存したときに
+    // その Origin に限って許可ダイアログが出る（lib/permissions.ts）
+    optional_host_permissions: ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'],
     // 拡張 ID を dev / リリースビルドで固定するための公開鍵。
     // 未設定の場合は unpacked 読み込みのディレクトリごとに ID が変わるため、
     // staging の EXTENSION_ALLOWED_ORIGINS と合わせる際は設定すること。

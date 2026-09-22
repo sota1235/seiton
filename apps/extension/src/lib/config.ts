@@ -1,3 +1,5 @@
+import { normalizeBaseUrl } from './origin'
+
 const DEFAULT_BASE_URL = 'http://localhost:3000'
 const STORAGE_KEY = 'seitonBaseUrl'
 
@@ -8,8 +10,9 @@ export async function getBaseUrl(): Promise<string> {
   return typeof value === 'string' && value.length > 0 ? value : DEFAULT_BASE_URL
 }
 
-export async function setBaseUrl(baseUrl: string): Promise<void> {
-  // 末尾スラッシュを正規化して保存
-  const normalized = baseUrl.replace(/\/+$/, '')
+/** 接続先を Origin に正規化して保存する。不正な URL は InvalidBaseUrlError */
+export async function setBaseUrl(baseUrl: string): Promise<string> {
+  const normalized = normalizeBaseUrl(baseUrl)
   await chrome.storage.local.set({ [STORAGE_KEY]: normalized })
+  return normalized
 }

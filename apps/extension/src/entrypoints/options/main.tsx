@@ -1,26 +1,66 @@
 import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { getBaseUrl, setBaseUrl } from '../../lib/config'
+import { InvalidBaseUrlError } from '../../lib/origin'
+import { hasHostPermission, requestHostPermission } from '../../lib/permissions'
+
+type PermissionState = 'unknown' | 'granted' | 'missing'
 
 function Options() {
   const [value, setValue] = useState('')
-  const [saved, setSaved] = useState(false)
+  const [savedUrl, setSavedUrl] = useState('')
+  const [permission, setPermission] = useState<PermissionState>('unknown')
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
 
   useEffect(() => {
-    void getBaseUrl().then(setValue)
+    void getBaseUrl().then(async (url) => {
+      setValue(url)
+      setSavedUrl(url)
+      setPermission((await hasHostPermission(url)) ? 'granted' : 'missing')
+    })
   }, [])
 
+  // 保存とアクセス許可の要求を1つのクリックで行う。
+  // chrome.permissions.request はユーザー操作のハンドラ内でしか呼べない
   const handleSave = async () => {
-    await setBaseUrl(value)
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
+    setMessage(null)
+    let normalized: string
+    try {
+      normalized = await setBaseUrl(value)
+    } catch (err) {
+      if (err instanceof InvalidBaseUrlError) {
+        setMessage({ kind: 'error', text: err.message })
+        return
+      }
+      throw err
+    }
+    setValue(normalized)
+    setSavedUrl(normalized)
+
+    const granted = await requestHostPermission(normalized)
+    setPermission(granted ? 'granted' : 'missing')
+    setMessage(
+      granted
+        ? { kind: 'ok', text: '保存し、接続先へのアクセスを許可しました' }
+        : { kind: 'error', text: '保存しましたが、接続先へのアクセスが許可されていません。「アクセスを許可」を押してください' },
+    )
+  }
+
+  const handleGrant = async () => {
+    const granted = await requestHostPermission(savedUrl)
+    setPermission(granted ? 'granted' : 'missing')
+    setMessage(
+      granted
+        ? { kind: 'ok', text: '接続先へのアクセスを許可しました' }
+        : { kind: 'error', text: 'アクセスが許可されませんでした' },
+    )
   }
 
   return (
     <div style={{ padding: 24, maxWidth: 560 }}>
       <h1 style={{ fontSize: 18 }}>seiton sync 設定</h1>
       <label>
-        seiton の URL（staging / production の切り替え）
+        seiton の URL（staging / production / ローカルの切り替え）
         <input
           type="url"
           value={value}
@@ -30,13 +70,29 @@ function Options() {
         />
       </label>
       <p style={{ color: '#6b7280', fontSize: 12 }}>
-        注意: 接続先はビルド時の host_permissions（WXT_SEITON_ORIGINS）に含まれ、かつ seiton 側の
-        EXTENSION_ALLOWED_ORIGINS にこの拡張の ID が登録されている必要があります。
+        保存時に、この URL へのアクセス許可を Chrome が確認します（ビルドし直しは不要）。
+        あわせて seiton 側の EXTENSION_ALLOWED_ORIGINS にこの拡張の ID（
+        <code>{chrome.runtime.id}</code>）が登録されている必要があります。
       </p>
-      <button onClick={() => void handleSave()} style={{ padding: '6px 14px' }}>
-        保存
-      </button>
-      {saved && <span style={{ marginLeft: 8, color: '#047857' }}>保存しました</span>}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <button onClick={() => void handleSave()} style={{ padding: '6px 14px' }}>
+          保存
+        </button>
+        {permission === 'missing' && (
+          <button onClick={() => void handleGrant()} style={{ padding: '6px 14px' }}>
+            アクセスを許可
+          </button>
+        )}
+        <span style={{ fontSize: 12, color: permission === 'granted' ? '#047857' : '#b45309' }}>
+          {permission === 'granted' && `アクセス許可済み: ${savedUrl}`}
+          {permission === 'missing' && `未許可: ${savedUrl}`}
+        </span>
+      </div>
+      {message && (
+        <p style={{ color: message.kind === 'ok' ? '#047857' : '#b91c1c', fontSize: 13 }}>
+          {message.text}
+        </p>
+      )}
     </div>
   )
 }

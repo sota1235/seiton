@@ -3,6 +3,7 @@ import type { SyncApplyResult, SyncPreviewResult } from '@seiton/shared'
 import { findAdapter } from '../../adapters/registry'
 import type { SessionInfo } from '../../lib/api-client'
 import { getBaseUrl } from '../../lib/config'
+import { hasHostPermission, requestHostPermission } from '../../lib/permissions'
 import type {
   ApplyResponse,
   BackgroundRequest,
@@ -46,7 +47,9 @@ const styles = {
 export function App() {
   const [baseUrl, setBaseUrlState] = useState('')
   const [session, setSession] = useState<SessionInfo | null>(null)
-  const [sessionStatus, setSessionStatus] = useState<'loading' | 'ok' | 'unauthenticated' | 'error'>('loading')
+  const [sessionStatus, setSessionStatus] = useState<
+    'loading' | 'ok' | 'unauthenticated' | 'no_permission' | 'error'
+  >('loading')
   const [tabInfo, setTabInfo] = useState<{ id: number; url: string } | null>(null)
   const [scan, setScan] = useState<ScanSuccess | null>(null)
   const [payload, setPayload] = useState<SyncPayload | null>(null)
@@ -56,23 +59,43 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const loadSession = useCallback(async () => {
+    const res: SessionResponse = await send<SessionInfo>({ type: 'seiton:session' })
+    if (res.ok) {
+      setSession(res.data)
+      setSessionStatus('ok')
+    } else if (res.error.status === 401) {
+      setSessionStatus('unauthenticated')
+    } else {
+      setSessionStatus('error')
+      setError(res.error.message)
+    }
+  }, [])
+
   useEffect(() => {
-    void getBaseUrl().then(setBaseUrlState)
-    void send<SessionInfo>({ type: 'seiton:session' }).then((res: SessionResponse) => {
-      if (res.ok) {
-        setSession(res.data)
-        setSessionStatus('ok')
-      } else if (res.error.status === 401) {
-        setSessionStatus('unauthenticated')
+    void getBaseUrl().then(async (url) => {
+      setBaseUrlState(url)
+      // 接続先への host permission が未付与だと fetch 自体が失敗するため、
+      // セッション取得の前に確認して許可ボタンを出す
+      if (await hasHostPermission(url)) {
+        await loadSession()
       } else {
-        setSessionStatus('error')
-        setError(res.error.message)
+        setSessionStatus('no_permission')
       }
     })
     void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
       if (tab?.id !== undefined && tab.url) setTabInfo({ id: tab.id, url: tab.url })
     })
-  }, [])
+  }, [loadSession])
+
+  // popup 内のクリックもユーザー操作なので、ここから直接権限を要求できる
+  const handleGrantPermission = useCallback(async () => {
+    const granted = await requestHostPermission(baseUrl)
+    if (granted) {
+      setSessionStatus('loading')
+      await loadSession()
+    }
+  }, [baseUrl, loadSession])
 
   const adapter = useMemo(() => (tabInfo ? findAdapter(tabInfo.url) : null), [tabInfo])
 
@@ -144,6 +167,20 @@ export function App() {
 
   if (sessionStatus === 'loading') {
     return <div style={styles.container}>読み込み中…</div>
+  }
+
+  if (sessionStatus === 'no_permission') {
+    return (
+      <div style={styles.container}>
+        <p>接続先 {baseUrl} へのアクセスがまだ許可されていません。</p>
+        <button style={styles.button} onClick={() => void handleGrantPermission()}>
+          アクセスを許可
+        </button>
+        <p style={styles.muted}>
+          接続先を変更する場合は<a href="#" onClick={() => void chrome.runtime.openOptionsPage()}>設定</a>から
+        </p>
+      </div>
+    )
   }
 
   if (sessionStatus === 'unauthenticated') {
