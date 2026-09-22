@@ -1,7 +1,7 @@
 # 仕様書: seiton CLI（ローカル AI エージェント向けインターフェース）
 
-> ステータス: **検討中（未実装）** — 論点は §12 に整理（1 / 3 / 6 は決定済み。4 は §7.4 の説明を踏まえて要決定）。決定後に `docs/IMPLEMENTATION_PLAN.md` へフェーズを追加する
-> 最終更新: 2026-09-22（論点 1 / 3 / 6 を決定。§7.4 の監査ログ記録方式を詳細化）
+> ステータス: **設計確定・未実装** — 主要論点（§12-1 / 3 / 4 / 6）は決定済み。実装計画は `docs/IMPLEMENTATION_PLAN.md` Phase 14
+> 最終更新: 2026-09-22（論点 1 / 3 / 4 / 6 を決定。§7.4 を `Actor` 判別共用体方式に確定）
 > 関連: `docs/spec-web.md` §3（Internal API）、`docs/spec-inventory-lifecycle.md`、`docs/spec-integration-credential-self-management.md`、`docs/spec-user-docs.md`
 
 ## 1. 背景と目的
@@ -401,44 +401,49 @@ Phase 2 で `cli_auth_codes`（`code_hash` / `api_token_id` / `code_challenge` /
 
 `apps/web/src/lib/api-auth.ts` を §5.2 の通り拡張する。既存の全ルートは変更なしで PAT を受け付けるようになるため、**PAT を受け付けてはいけないルートを明示的に除外する**（`withAuth({ allowToken: false })` のオプション、または別ラッパー `withSessionOnlyAuth`）。既存の `api-auth.test.ts` に PAT 経路のテストを追加する。
 
-### 7.4 監査ログへのトークン記録
+### 7.4 監査ログへのトークン記録（決定: `Actor` 判別共用体を書き込み層で強制）
 
 **目的**: 「誰が」（`actor_id` = ユーザー）に加えて「どの経路で」（Web UI か、どの CLI トークンか）を監査ログに残す。同じユーザーでも、本人がブラウザで操作したのか、手元のエージェントが CLI で操作したのかを後から区別できるようにする。
 
-**課題**: 監査ログの書き込みは `createAuditLog()`（`packages/db/src/audit-log-helper.ts`）の 1 関数に集約されているが、そこに渡す `actorType` / `actorId` は各サービス関数（`createCredential` 等、25 ファイル）が引数として受け取り、Route Handler（180 か所超）が `actorType: 'user', actorId: userId` を明示的に渡している。トークン ID を同じ流儀で通すと、**Route Handler → サービス関数 → `createAuditLog` の全経路に `apiTokenId` 引数を足す**ことになり、変更範囲が全 API に及ぶ。
+**現状**: 監査ログの `INSERT` は `createAuditLog()`（`packages/db/src/audit-log-helper.ts`）の 1 か所に集約されている（呼び出しはサービス層 11 ファイル + Route Handler 1 か所で 66 件）。ただし「誰が」は Route Handler が `actorType: 'user', actorId: userId` をリテラルで書いてサービス関数へ渡しており（180 か所）、`actorType` の型 `'user' | 'system' | 'slack_user'` は共有型ではなく 11 ファイルに重複定義されている。認証方式を知っているのは `withAuth` だけなのに、経路の種別を Route Handler が決め打ちしている状態になっている。
 
-**採用案: `AsyncLocalStorage` によるリクエストコンテキスト**
+**設計**
 
-Node.js 標準の `AsyncLocalStorage`（`node:async_hooks`）は、「ある関数の実行中（その中で呼ばれる非同期処理も含む）だけ有効な、暗黙の変数置き場」を提供する。Web フレームワークの「リクエストスコープ」と同じ概念で、Next.js 自身も `headers()` / `cookies()` の実装に使っている。
+`@seiton/db` に共有型 `Actor` を置き、`createAuditLog` はこれを受け取る。
 
-```
-withAuth（apps/web/src/lib/api-auth.ts）
-  │ PAT を検証し tokenId を得る
-  │
-  └─ requestContext.run({ apiTokenId }, () => handler(req, ctx, authCtx))
-        │                                      ↑ この呼び出しの内側でだけ有効
-        ├─ Route Handler（変更なし）
-        │    └─ createCredential({ actorType: 'user', actorId })（変更なし）
-        │         └─ createAuditLog(params, tx)
-        │              └─ requestContext.getStore()?.apiTokenId  ← ここで取り出して列に入れる
-        │
-        └─ 並行して処理中の別リクエストからは見えない（リクエストごとに独立）
+```ts
+// packages/db/src/actor.ts
+export type Actor =
+  | { actorType: 'user';       actorId: string }                       // ブラウザ（セッション Cookie）
+  | { actorType: 'api_token';  actorId: string; apiTokenId: string }   // CLI。actorId はユーザー ID のまま
+  | { actorType: 'slack_user'; actorId: string | null }
+  | { actorType: 'system';     actorId: null }
+
+/** 人間の操作か（承認者の記録など、userId を残す判断に使う） */
+export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType: 'user' | 'api_token' }>
 ```
 
-- **変更箇所は 2 つだけ**: `withAuth` が `run()` で包む側と、`createAuditLog` が `getStore()` で読む側。Route Handler とサービス関数の引数は一切変えない
-- **セッション認証時は store が空**（または `apiTokenId: null`）なので、既存の挙動と完全に同じになる。slack-app 経由（`withInternalAuth`）・スキャナ（`actorType: 'system'`）は `run()` の外なので `getStore()` は `undefined` を返し、null が入る
-- `AsyncLocalStorage` のインスタンスは `@seiton/db` に置く（`packages/db/src/request-context.ts`）。`withAuth` は web 側だが `@seiton/db` に依存しているので import できる
-- 型は `{ apiTokenId: string | null }` に限定し、「便利だから」と userId や organizationId を入れない。それらは既存通り明示的な引数で渡す（暗黙の引き回しはこの 1 項目だけに留める）
+- **`actor_id` は常にユーザー ID**。トークン ID は `audit_logs.api_token_id varchar(36)`（nullable。FK は張らず、トークン削除後も履歴を残す）に入れる。`actor_id` にトークン ID を入れる案は、1Password 承認の `approvedByUserId: actorId` のように `actor_id` をユーザーとして使う既存ロジックを壊すため不採用
+- **`createAuditLog` が書き込み層で強制する**: 型で `api_token` に `apiTokenId` を必須にし、加えて実行時にも `actorType === 'api_token' && !apiTokenId` なら throw する（`as` で型を誤魔化された場合の防御）。逆に `api_token` 以外で `apiTokenId` が来たら throw する
+- **`withAuth` が唯一の決定点**: 認証方式に応じて `Actor` を組み立て `authCtx.actor` として渡す（セッションなら `user`、PAT なら `api_token`）。Route Handler は `actorType: 'user'` をリテラルで書く代わりに `actor: authCtx.actor` をサービス関数に渡す。`withInternalAuth`（slack-app）・スキャナは従来通り `slack_user` / `system` を自分で組み立てる
+- **サービス関数の引数**は `actorType` / `actorId` の 2 引数を `actor: Actor` の 1 引数に統一し、11 ファイルの重複型定義を消す
+- **読み取り側**: 1Password 承認の `actorType === 'user'` 分岐は `isHumanActor(actor)` に置き換え、CLI 経由の承認でも `approvedByUserId` が残るようにする。履歴 UI は `api_token` を「CLI」と表示し、`api_tokens` を JOIN してトークン名を併記する（失効・削除済みなら「CLI（削除済みトークン）」）
 
-**却下した案との比較**
+**実装の切り出し**: この変更は CLI が無くても価値がある（Route Handler の決め打ちの解消・型の重複解消）ため、**Phase 1 の前段として独立した PR で行う**（`docs/IMPLEMENTATION_PLAN.md` Phase 14-0）。この PR の時点では `api_token` を生成する経路は存在しないが、型と `createAuditLog` の検査・列の追加までを含める。変更は機械的で、型エラーが漏れを検出する。
 
-| 案 | 変更範囲 | 問題 |
-|---|---|---|
-| (a) `AsyncLocalStorage`（採用） | 2 か所 + テスト | 暗黙の依存が 1 つ増える。`createAuditLog` の単体テストでは `run()` で包んで検証する |
-| (b) 全サービス関数の引数に `apiTokenId` を追加 | Route Handler 180 か所超 + サービス 25 ファイル | 明示的で分かりやすいが、変更量が多く、追加し忘れると静かに null になる（型で必須にすれば防げるが今度は slack-app・スキャナ側も全部触る） |
-| (c) `actor_type = 'api_token'`、`actor_id = トークン ID` | `withAuth` のみ | `actor_id` からユーザーが消える。履歴 UI の「誰が」表示・ノート管理者判定など `actor_id = userId` を前提にした既存ロジックが壊れる |
+| 変更 | 規模 |
+|---|---|
+| Route Handler の `actorType: 'user', actorId: userId` → `actor: authCtx.actor` | 180 か所 |
+| サービス関数の引数型を共有 `Actor` に統一 | 11 ファイル、66 呼び出し |
+| `createAuditLog` の型・実行時チェック・テスト、`audit_logs.api_token_id` のマイグレーション | 1 ファイル + マイグレーション 1 本 |
+| `api/inventory/[nhiId]/route.ts` の直接呼び出しをサービス層へ移す | 1 か所（「サービス層に集約」ルールの違反解消を同時に行う） |
 
-**スキーマ**: `audit_logs.api_token_id varchar(36)`（nullable。FK は張らない。トークン削除後も履歴を残すため）。履歴 UI では `api_token_id` があれば「CLI（トークン名）経由」と表示する。トークン名は `api_tokens` を JOIN して引く（失効済み・削除済みなら「CLI（削除済みトークン）」）。
+**却下した案**
+
+| 案 | 問題 |
+|---|---|
+| `AsyncLocalStorage` でリクエストコンテキストに `apiTokenId` を置き `createAuditLog` が暗黙に読む | 変更は 2 か所で済むが、値の出所がコードから読めない暗黙の依存になる。Route Handler の決め打ちも残る |
+| `actor_type = 'api_token'`、`actor_id = トークン ID` | `actor_id` からユーザーが消え、`actor_id = userId` 前提の既存ロジックが壊れる |
 
 ### 7.5 UI・ドキュメント
 
@@ -535,10 +540,16 @@ Run `seiton schema` for the full argument reference.
 
 ## 11. 段階的実装計画
 
+### Phase 0（独立 PR）: 監査ログの `Actor` 型リファクタリング
+
+- §7.4 の `Actor` 共有型・`isHumanActor`・`createAuditLog` の型 + 実行時チェック・`audit_logs.api_token_id` 列
+- `withAuth` が `authCtx.actor` を提供し、Route Handler 180 か所とサービス 11 ファイルを機械的に置換
+- CLI の他の要素は含めない（この PR 単体でレビュー・マージできる粒度にする）
+
 ### Phase 1: PAT 認証 + 読み取り / 書き込みの基本コマンド
 
 - `api_tokens` テーブル・サービス・`/api/settings/api-tokens`・`/api/me`
-- `withAuth` の PAT 対応・スコープ強制・除外ルート・監査ログのトークン記録
+- `withAuth` の PAT 対応（`actor` を `api_token` で組み立てる）・スコープ強制・除外ルート
 - `/settings` のトークン管理 UI + E2E + ユーザードキュメント（`cli/setup.md`）
 - `apps/cli`: キーチェーン保管（`@napi-rs/keyring`）とフォールバック、前段プロキシ通過（`gcp-iap-self-signed-jwt` / `static`）、`auth login --token` / `auth status` / `whoami` / `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration` / `schema` / `agent-guide`
 - 配布はしない。`pnpm link --global` での動作確認手順をユーザードキュメントに書く
@@ -571,7 +582,7 @@ Run `seiton schema` for the full argument reference.
 | 1 | **配布形態** | (a) npm 公開 `@seiton/cli` (b) GitHub Release に単一バイナリ (c) モノレポ内からのみ実行 | **決定: 初期は (c)**。どこにも配布せず、`pnpm --filter @seiton/cli start -- <args>` またはリポジトリ内で `pnpm link` した `seiton` を使う。エージェントには `agent-guide` でこの起動方法を案内する。配布は利用者が増えた時点で (a) を再検討 |
 | 2 | **前段プロキシ（IAP）との共存** | (a) URL マップで `/api/*` を IAP 無効の別バックエンドに分け、PAT 単体で到達可能にする (b) IAP を維持し、CLI が slack-app と同じ SA の self-signed JWT を `Proxy-Authorization` で併送（§5.3） (c) IAP をカスタム OAuth クライアントへ移行しユーザー自身の ID トークンを使う (d) IAP を外し Auth.js に一本化 | 短期は **(b)**（IAP の設定変更なし。CLI 用 SA と IAM 付与のみ。既存の slack-app・デプロイと同じ方式で実績がある）、公開時に **(a)** へ移行。あわせて「前段プロキシを前提にしない・対応は opt-in・`Authorization` は seiton 用に予約」を `docs/TECH_SPEC.md` §5 に明文化し、self-signed JWT の共通部分を `@seiton/shared` に置く。(d) はセキュリティ境界を一段減らすため不採用 |
 | 3 | **トークンのセルフインベントリ** | (a) Phase 1 から managed Credential を自動生成 (b) Phase 4 に後回し (c) しない | **決定: (b)**。`api_tokens` に必要な列（hint・期限）は最初から持たせ、後付けできるようにする |
-| 4 | **監査ログへのトークン記録** | (a) `audit_logs.api_token_id` + `AsyncLocalStorage` で自動付与 (b) 全サービス関数の actor 引数に `apiTokenId` を追加 (c) `actor_type = 'api_token'` として actorId にトークン ID | **(a)** を推奨（詳細と比較は §7.4）。(b) は 180 か所超の変更、(c) は「誰が」の情報（userId）が落ちて既存の履歴表示・管理者判定が壊れる |
+| 4 | **監査ログへのトークン記録** | (a) `AsyncLocalStorage` で暗黙に付与 (b) 共有 `Actor` 判別共用体を `createAuditLog` が型 + 実行時で強制し、`withAuth` が組み立てて明示的に渡す (c) `actor_type = 'api_token'` として actorId にトークン ID | **決定: (b)**（§7.4）。独立した PR（Phase 14-0）として先に実施する |
 | 5 | **API 契約型の共有** | (a) `@seiton/shared/api-types.ts` に手書きの型を置き、web 側は `satisfies` で整合 (b) OpenAPI を書いてクライアントと型を生成 (c) Route Handler から型を推論して export（Hono の `hc` のような RPC） | **(a)**。既存 Route Handler の構造を変えずに始められる。API が増えたら (b) を検討 |
 | 6 | **member のトークン発行** | (a) 許可（ロールはそのまま）(b) admin のみ | **決定: (a)**。エージェントを使うのは主に member（開発者）であり、RBAC で権限は変わらない。`write` スコープの承認制は公開時に再検討 |
 | 7 | **API のバージョニング** | (a) パスは `/api/*` のまま、`/api/me` の `minCliVersion` で古い CLI に更新を促す (b) `/api/v1/*` を切る | **(a)**。破壊的変更が出た時点で (b) へ。CLI 側は `X-Seiton-CLI-Version` ヘッダを送り、サーバーは互換性のない場合 426 を返す |
