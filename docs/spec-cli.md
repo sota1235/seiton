@@ -1,7 +1,7 @@
 # 仕様書: seiton CLI（ローカル AI エージェント向けインターフェース）
 
-> ステータス: **検討中（未実装）** — 論点は §12 に整理。決定後に `docs/IMPLEMENTATION_PLAN.md` へフェーズを追加する
-> 最終更新: 2026-09-05（キーチェーン保管・前段プロキシ非依存の原則と IAP 通過方式を既存実装に整合）
+> ステータス: **検討中（未実装）** — 論点は §12 に整理（1 / 3 / 6 は決定済み。4 は §7.4 の説明を踏まえて要決定）。決定後に `docs/IMPLEMENTATION_PLAN.md` へフェーズを追加する
+> 最終更新: 2026-09-22（論点 1 / 3 / 6 を決定。§7.4 の監査ログ記録方式を詳細化）
 > 関連: `docs/spec-web.md` §3（Internal API）、`docs/spec-inventory-lifecycle.md`、`docs/spec-integration-credential-self-management.md`、`docs/spec-user-docs.md`
 
 ## 1. 背景と目的
@@ -82,8 +82,8 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 
 - **パッケージ**: `apps/cli`（`@seiton/cli`、bin 名 `seiton`）。モノレポの他パッケージと同じく TypeScript / Node 22 / Vitest / oxlint
 - **依存**: `@seiton/shared` のみ。**`@seiton/db` に依存しない**（DB へ直接つながない。CLI は必ず API を経由する）
-- **実装スタック**: `commander`（コマンド定義）+ `zod`（引数検証・`schema` 出力）+ `tsup`（単一ファイル ESM にバンドル）。追加の依存は最小限にする（`node:` 標準の `fetch` を使う）
-- **配布**: §12-1 で決定。第一候補は npm 公開（`npx @seiton/cli`）
+- **実装スタック**: `commander`（コマンド定義）+ `zod`（引数検証・`schema` 出力）。追加の依存は最小限にする（`node:` 標準の `fetch` を使う）
+- **配布**: 初期は配布しない（§12-1）。モノレポを clone した開発者が `pnpm --filter @seiton/cli start -- <args>` か `pnpm link --global` で使う。`tsup` でのバンドルは配布を始める時点まで不要（`tsx` で直接実行）
 - **API 契約型**: API のレスポンス型を `@seiton/shared` に切り出し（`api-types.ts`）、web の Route Handler と CLI の両方が同じ型を参照する。型が乖離すると P5 / P6 が崩れるため、web 側のレスポンス組み立てもこの型で `satisfies` する（§12-5）
 
 ---
@@ -403,7 +403,42 @@ Phase 2 で `cli_auth_codes`（`code_hash` / `api_token_id` / `code_challenge` /
 
 ### 7.4 監査ログへのトークン記録
 
-`audit_logs` に `api_token_id varchar(36)`（nullable。FK は張らない: トークン削除後も履歴を残す）を追加する。書き込み側は `actorType: 'user', actorId: userId` を渡すサービス呼び出しが 180 か所以上あるため、全呼び出しに引数を足すのではなく、**`withAuth` が `AsyncLocalStorage` にリクエストコンテキスト（`tokenId`）を置き、`recordAuditLog` が自動で付与する**方式を推奨する（§12-4）。UI の履歴表示では「CLI（トークン名）経由」と表示する。
+**目的**: 「誰が」（`actor_id` = ユーザー）に加えて「どの経路で」（Web UI か、どの CLI トークンか）を監査ログに残す。同じユーザーでも、本人がブラウザで操作したのか、手元のエージェントが CLI で操作したのかを後から区別できるようにする。
+
+**課題**: 監査ログの書き込みは `createAuditLog()`（`packages/db/src/audit-log-helper.ts`）の 1 関数に集約されているが、そこに渡す `actorType` / `actorId` は各サービス関数（`createCredential` 等、25 ファイル）が引数として受け取り、Route Handler（180 か所超）が `actorType: 'user', actorId: userId` を明示的に渡している。トークン ID を同じ流儀で通すと、**Route Handler → サービス関数 → `createAuditLog` の全経路に `apiTokenId` 引数を足す**ことになり、変更範囲が全 API に及ぶ。
+
+**採用案: `AsyncLocalStorage` によるリクエストコンテキスト**
+
+Node.js 標準の `AsyncLocalStorage`（`node:async_hooks`）は、「ある関数の実行中（その中で呼ばれる非同期処理も含む）だけ有効な、暗黙の変数置き場」を提供する。Web フレームワークの「リクエストスコープ」と同じ概念で、Next.js 自身も `headers()` / `cookies()` の実装に使っている。
+
+```
+withAuth（apps/web/src/lib/api-auth.ts）
+  │ PAT を検証し tokenId を得る
+  │
+  └─ requestContext.run({ apiTokenId }, () => handler(req, ctx, authCtx))
+        │                                      ↑ この呼び出しの内側でだけ有効
+        ├─ Route Handler（変更なし）
+        │    └─ createCredential({ actorType: 'user', actorId })（変更なし）
+        │         └─ createAuditLog(params, tx)
+        │              └─ requestContext.getStore()?.apiTokenId  ← ここで取り出して列に入れる
+        │
+        └─ 並行して処理中の別リクエストからは見えない（リクエストごとに独立）
+```
+
+- **変更箇所は 2 つだけ**: `withAuth` が `run()` で包む側と、`createAuditLog` が `getStore()` で読む側。Route Handler とサービス関数の引数は一切変えない
+- **セッション認証時は store が空**（または `apiTokenId: null`）なので、既存の挙動と完全に同じになる。slack-app 経由（`withInternalAuth`）・スキャナ（`actorType: 'system'`）は `run()` の外なので `getStore()` は `undefined` を返し、null が入る
+- `AsyncLocalStorage` のインスタンスは `@seiton/db` に置く（`packages/db/src/request-context.ts`）。`withAuth` は web 側だが `@seiton/db` に依存しているので import できる
+- 型は `{ apiTokenId: string | null }` に限定し、「便利だから」と userId や organizationId を入れない。それらは既存通り明示的な引数で渡す（暗黙の引き回しはこの 1 項目だけに留める）
+
+**却下した案との比較**
+
+| 案 | 変更範囲 | 問題 |
+|---|---|---|
+| (a) `AsyncLocalStorage`（採用） | 2 か所 + テスト | 暗黙の依存が 1 つ増える。`createAuditLog` の単体テストでは `run()` で包んで検証する |
+| (b) 全サービス関数の引数に `apiTokenId` を追加 | Route Handler 180 か所超 + サービス 25 ファイル | 明示的で分かりやすいが、変更量が多く、追加し忘れると静かに null になる（型で必須にすれば防げるが今度は slack-app・スキャナ側も全部触る） |
+| (c) `actor_type = 'api_token'`、`actor_id = トークン ID` | `withAuth` のみ | `actor_id` からユーザーが消える。履歴 UI の「誰が」表示・ノート管理者判定など `actor_id = userId` を前提にした既存ロジックが壊れる |
+
+**スキーマ**: `audit_logs.api_token_id varchar(36)`（nullable。FK は張らない。トークン削除後も履歴を残すため）。履歴 UI では `api_token_id` があれば「CLI（トークン名）経由」と表示する。トークン名は `api_tokens` を JOIN して引く（失効済み・削除済みなら「CLI（削除済みトークン）」）。
 
 ### 7.5 UI・ドキュメント
 
@@ -506,7 +541,7 @@ Run `seiton schema` for the full argument reference.
 - `withAuth` の PAT 対応・スコープ強制・除外ルート・監査ログのトークン記録
 - `/settings` のトークン管理 UI + E2E + ユーザードキュメント（`cli/setup.md`）
 - `apps/cli`: キーチェーン保管（`@napi-rs/keyring`）とフォールバック、前段プロキシ通過（`gcp-iap-self-signed-jwt` / `static`）、`auth login --token` / `auth status` / `whoami` / `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration` / `schema` / `agent-guide`
-- 配布形態の決定と CI でのビルド（キーチェーンのネイティブバイナリを含むため、macOS / Linux / Windows でのインストール確認を CI に入れる）
+- 配布はしない。`pnpm link --global` での動作確認手順をユーザードキュメントに書く
 - CLI 用 SA（`seiton-cli-iap`）の作成と IAM 付与（`sota1235_terraform`）。self-signed JWT の純粋関数部分を `@seiton/shared` へ切り出し
 
 **完了の確認**: UI で発行したトークンを `seiton auth login --token` で保存し、エージェントが U1（発行したキーの登録と紐付け）を人間の介入なしに完了できる。CLI 経由の操作が監査ログにトークン名付きで残る。
@@ -533,12 +568,12 @@ Run `seiton schema` for the full argument reference.
 
 | # | 論点 | 選択肢 | 推奨 |
 |---|---|---|---|
-| 1 | **配布形態** | (a) npm 公開 `@seiton/cli`（リポジトリは private のまま、パッケージだけ公開）(b) GitHub Release に Node SEA の単一バイナリ (c) モノレポ内 `pnpm --filter @seiton/cli start` のみ | **(a)**。`npx @seiton/cli` で導入が 1 行になり、エージェントが自分でインストールできる。(b) は Node 不要だが署名・ビルドマトリクスの運用コストが高い。(c) は開発中の暫定として併用 |
+| 1 | **配布形態** | (a) npm 公開 `@seiton/cli` (b) GitHub Release に単一バイナリ (c) モノレポ内からのみ実行 | **決定: 初期は (c)**。どこにも配布せず、`pnpm --filter @seiton/cli start -- <args>` またはリポジトリ内で `pnpm link` した `seiton` を使う。エージェントには `agent-guide` でこの起動方法を案内する。配布は利用者が増えた時点で (a) を再検討 |
 | 2 | **前段プロキシ（IAP）との共存** | (a) URL マップで `/api/*` を IAP 無効の別バックエンドに分け、PAT 単体で到達可能にする (b) IAP を維持し、CLI が slack-app と同じ SA の self-signed JWT を `Proxy-Authorization` で併送（§5.3） (c) IAP をカスタム OAuth クライアントへ移行しユーザー自身の ID トークンを使う (d) IAP を外し Auth.js に一本化 | 短期は **(b)**（IAP の設定変更なし。CLI 用 SA と IAM 付与のみ。既存の slack-app・デプロイと同じ方式で実績がある）、公開時に **(a)** へ移行。あわせて「前段プロキシを前提にしない・対応は opt-in・`Authorization` は seiton 用に予約」を `docs/TECH_SPEC.md` §5 に明文化し、self-signed JWT の共通部分を `@seiton/shared` に置く。(d) はセキュリティ境界を一段減らすため不採用 |
-| 3 | **トークンのセルフインベントリ** | (a) Phase 1 から managed Credential を自動生成 (b) Phase 4 に後回し (c) しない | **(b)**。思想的には (a) だが、`seiton` プリセットの keyType 追加・ロック・日次アーカイブが絡み Phase 1 が膨らむ。`api_tokens` に必要な列（hint・期限）は最初から持たせ、後付けできるようにする |
-| 4 | **監査ログへのトークン記録** | (a) `audit_logs.api_token_id` + `AsyncLocalStorage` で自動付与 (b) 全サービス関数の actor 引数に `apiTokenId` を追加 (c) `actor_type = 'api_token'` として actorId にトークン ID | **(a)**。(b) は 180 か所超の変更、(c) は「誰が」の情報（userId）が落ちて既存の履歴表示・管理者判定が壊れる |
+| 3 | **トークンのセルフインベントリ** | (a) Phase 1 から managed Credential を自動生成 (b) Phase 4 に後回し (c) しない | **決定: (b)**。`api_tokens` に必要な列（hint・期限）は最初から持たせ、後付けできるようにする |
+| 4 | **監査ログへのトークン記録** | (a) `audit_logs.api_token_id` + `AsyncLocalStorage` で自動付与 (b) 全サービス関数の actor 引数に `apiTokenId` を追加 (c) `actor_type = 'api_token'` として actorId にトークン ID | **(a)** を推奨（詳細と比較は §7.4）。(b) は 180 か所超の変更、(c) は「誰が」の情報（userId）が落ちて既存の履歴表示・管理者判定が壊れる |
 | 5 | **API 契約型の共有** | (a) `@seiton/shared/api-types.ts` に手書きの型を置き、web 側は `satisfies` で整合 (b) OpenAPI を書いてクライアントと型を生成 (c) Route Handler から型を推論して export（Hono の `hc` のような RPC） | **(a)**。既存 Route Handler の構造を変えずに始められる。API が増えたら (b) を検討 |
-| 6 | **member のトークン発行** | (a) 許可（ロールはそのまま）(b) admin のみ | **(a)**。エージェントを使うのは主に member（開発者）であり、RBAC で権限は変わらない。ただし `write` スコープの発行を admin の承認制にするかは公開時に再検討 |
+| 6 | **member のトークン発行** | (a) 許可（ロールはそのまま）(b) admin のみ | **決定: (a)**。エージェントを使うのは主に member（開発者）であり、RBAC で権限は変わらない。`write` スコープの承認制は公開時に再検討 |
 | 7 | **API のバージョニング** | (a) パスは `/api/*` のまま、`/api/me` の `minCliVersion` で古い CLI に更新を促す (b) `/api/v1/*` を切る | **(a)**。破壊的変更が出た時点で (b) へ。CLI 側は `X-Seiton-CLI-Version` ヘッダを送り、サーバーは互換性のない場合 426 を返す |
 | 8 | **ブラウザログインの方式** | (a) loopback リダイレクト + PKCE（§5.4）(b) Device Authorization Grant（コード表示 + ポーリング） | **(a)**。ブラウザのある端末では往復が 1 回で済む。SSH 先など loopback が使えない環境向けに (b) を後から足せる設計にする（`--no-browser`） |
 | 9 | **MCP の同梱** | (a) `@seiton/cli` に同梱し `seiton mcp` で起動 (b) `@seiton/mcp` を別パッケージ | **(a)**。レジストリを共有する前提なら同一パッケージが自然。MCP SDK の依存サイズが問題になれば dynamic import で遅延読み込み |
