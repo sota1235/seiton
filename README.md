@@ -128,25 +128,6 @@ staging は共有環境が 1 つのみです。他の人のデプロイを上書
 
 ## ドキュメント
 
-開発者向けスペックは `docs/` に、利用者向けのセットアップ手順・機能ガイドは `apps/web/content/docs/` に置いています。開発時の規約（テスト方針・DB 処理の指針・ドキュメント更新ルール等）は [CLAUDE.md](CLAUDE.md) にまとめています。
-
-| ファイル | 内容 |
-|---|---|
-| [docs/SPEC.md](docs/SPEC.md) | プロダクト概要・データモデル・主要機能 |
-| [docs/TECH_SPEC.md](docs/TECH_SPEC.md) | 技術スタック・アーキテクチャ・リポジトリ構成 |
-| [docs/spec-database.md](docs/spec-database.md) | DB スキーマ詳細（ER 図: [docs/erd.svg](docs/erd.svg)） |
-| [docs/spec-web.md](docs/spec-web.md) | Web アプリ仕様（画面・API） |
-| [docs/spec-slack-app.md](docs/spec-slack-app.md) | Slack App 仕様 |
-| [docs/spec-jobs.md](docs/spec-jobs.md) | Cloud Run Jobs 仕様 |
-| [docs/spec-scan-async-execution.md](docs/spec-scan-async-execution.md) | スキャン非同期実行・定期実行アーキテクチャ |
-| [docs/spec-scan-logs.md](docs/spec-scan-logs.md) | スキャン実行ログの閲覧機能 |
-| [docs/spec-inventory-lifecycle.md](docs/spec-inventory-lifecycle.md) | Credential / Location のライフサイクル・ステータス管理 |
-| [docs/spec-note.md](docs/spec-note.md) | ノート（Note）による Credential / Location の束ね管理 |
-| [docs/spec-unified-service.md](docs/spec-unified-service.md) | サービス定義の Credential / Location 統合 |
-| [docs/spec-location-service-type.md](docs/spec-location-service-type.md) | Location のサービス / タイプ・Manual インテグレーション廃止 |
-| [docs/spec-integration-credential-self-management.md](docs/spec-integration-credential-self-management.md) | インテグレーション認証情報のセルフインベントリ |
-| [docs/spec-integration-1password.md](docs/spec-integration-1password.md) | 1Password インテグレーション（選択的アイテム同期） |
-| [docs/spec-gcp-keyless.md](docs/spec-gcp-keyless.md) | Google Cloud 連携のキーレス化検討 |
-| [docs/spec-user-docs.md](docs/spec-user-docs.md) | ユーザー向けドキュメントのホスティング方針 |
-| [docs/STORYBOOK.md](docs/STORYBOOK.md) | Storybook ガイド |
-| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | フェーズ別実装計画・進捗管理 |
+- **開発者向けスペック**: [docs/README.md](docs/README.md) に一覧がある
+- **利用者向けガイド**: `apps/web/content/docs/` に置き、web アプリの `/docs` で配信する
+- **開発規約**（テスト方針・DB 処理の指針・ドキュメント更新ルール等）: [CLAUDE.md](CLAUDE.md)
