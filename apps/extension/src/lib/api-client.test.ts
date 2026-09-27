@@ -49,6 +49,21 @@ describe('SeitonApiClient', () => {
     })
   })
 
+  it('リダイレクト（IAP 等の認証ページ）を REDIRECTED の ApiError にする', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({ type: 'opaqueredirect', ok: false, status: 0 })
+    const client = new SeitonApiClient('https://seiton.example.com', fetchFn)
+
+    await expect(client.getSession()).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+      code: 'REDIRECTED',
+    })
+    expect(fetchFn).toHaveBeenCalledWith(
+      'https://seiton.example.com/api/extension/session',
+      expect.objectContaining({ redirect: 'manual' }),
+    )
+  })
+
   it('ネットワークエラーを status 0 の ApiError にする', async () => {
     const fetchFn = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
     const client = new SeitonApiClient('http://localhost:3000', fetchFn)

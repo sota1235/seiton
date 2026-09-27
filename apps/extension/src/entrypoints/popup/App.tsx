@@ -48,7 +48,7 @@ export function App() {
   const [baseUrl, setBaseUrlState] = useState('')
   const [session, setSession] = useState<SessionInfo | null>(null)
   const [sessionStatus, setSessionStatus] = useState<
-    'loading' | 'ok' | 'unauthenticated' | 'no_permission' | 'error'
+    'loading' | 'ok' | 'unauthenticated' | 'no_permission' | 'redirected' | 'error'
   >('loading')
   const [tabInfo, setTabInfo] = useState<{ id: number; url: string } | null>(null)
   const [scan, setScan] = useState<ScanSuccess | null>(null)
@@ -66,6 +66,8 @@ export function App() {
       setSessionStatus('ok')
     } else if (res.error.status === 401) {
       setSessionStatus('unauthenticated')
+    } else if (res.error.code === 'REDIRECTED') {
+      setSessionStatus('redirected')
     } else {
       setSessionStatus('error')
       setError(res.error.message)
@@ -194,6 +196,21 @@ export function App() {
         <p style={styles.muted}>
           接続先を変更する場合は<a href="#" onClick={openOptions}>設定</a>から
         </p>
+      </div>
+    )
+  }
+
+  if (sessionStatus === 'redirected') {
+    return (
+      <div style={styles.container}>
+        <p>
+          {baseUrl} が認証ページへリダイレクトしました。seiton の手前にある認証（Cloud IAP 等）の
+          セッションが切れているか、まだ通過していない可能性があります。
+        </p>
+        <button style={styles.button} onClick={() => void chrome.tabs.create({ url: baseUrl })}>
+          seiton を開いて認証を通す
+        </button>
+        <p style={styles.muted}>認証後にこの popup を開き直してください。</p>
       </div>
     )
   }

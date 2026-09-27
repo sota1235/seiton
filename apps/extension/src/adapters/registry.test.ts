@@ -6,6 +6,8 @@ describe('findAdapter', () => {
   it('Notion の My integrations ページに対応するアダプタを返す', () => {
     expect(findAdapter('https://www.notion.so/my-integrations')?.id).toBe('notion')
     expect(findAdapter('https://www.notion.so/my-integrations/internal/abc')?.id).toBe('notion')
+    expect(findAdapter('https://app.notion.com/developers/connections')?.id).toBe('notion')
+    expect(findAdapter('https://app.notion.com/developers/connections/abc')?.id).toBe('notion')
   })
 
   it('未対応の URL には null を返す', () => {

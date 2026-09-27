@@ -6,7 +6,9 @@ import { notionAdapter } from './index'
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__')
 
-function loadFixture(name: string): Document {
+// configUrl は表示中ページの Origin で相対 href を解決するため、fixture ごとにページ URL を設定する
+function loadFixture(name: string, pageUrl = 'https://www.notion.so/my-integrations'): Document {
+  ;(window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(pageUrl)
   const html = readFileSync(join(fixturesDir, name), 'utf-8')
   document.body.innerHTML = html
   return document
@@ -37,6 +39,29 @@ describe('notionAdapter', () => {
       externalId: '99999999-8888-7777-6666-555555555555',
       displayName: 'Analytics Reader',
       identifierHint: null,
+    })
+    expect(result.warnings).toEqual([])
+  })
+
+  it('新 URL（app.notion.com/developers/connections）のページからも抽出する', () => {
+    const result = notionAdapter.extract(
+      loadFixture('developers-connections-v1.html', 'https://app.notion.com/developers/connections'),
+    )
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    // ナビの /developers/connections（ID なし）は候補にしない
+    expect(result.credentials).toHaveLength(2)
+    expect(result.credentials[0]).toMatchObject({
+      externalId: '21c8d3f0-0a1b-4c2d-8e3f-abcdefabcdef',
+      displayName: 'CI Deploy Bot',
+      identifierHint: '7Qz2',
+      configUrl: 'https://app.notion.com/developers/connections/21c8d3f0-0a1b-4c2d-8e3f-abcdefabcdef',
+    })
+    // 絶対 URL の href はそのまま使う
+    expect(result.credentials[1]).toMatchObject({
+      externalId: '9f8e7d6c-5b4a-4321-8765-0fedcba98765',
+      configUrl: 'https://app.notion.com/developers/connections/9f8e7d6c-5b4a-4321-8765-0fedcba98765',
     })
     expect(result.warnings).toEqual([])
   })

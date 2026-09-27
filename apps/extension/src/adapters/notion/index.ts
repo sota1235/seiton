@@ -1,12 +1,22 @@
 import { sanitizeHint } from '../../lib/sanitize'
 import type { CredentialCandidate, ExtractionResult, SiteAdapter } from '../types'
 
-// Notion「My integrations」ページのアダプタ。
-// 各インテグレーションカードは /my-integrations/internal/<uuid> へのリンクを持ち、
-// この UUID を externalId として使う。
+// Notion のインテグレーション一覧ページのアダプタ。
+// 旧: https://www.notion.so/my-integrations（カードは /my-integrations/internal/<uuid> へリンク）
+// 新: https://app.notion.com/developers/connections（カードは /developers/connections/<id> へリンク）
+// リンク末尾の ID を externalId として使う。
 // セレクタは表示文言に依存しない構造属性（href）を使う（Notion UI はローカライズされるため）
 
-const INTERNAL_INTEGRATION_PATH = '/my-integrations/internal/'
+const INTEGRATION_LINK_PATHS = ['/my-integrations/internal/', '/developers/connections/'] as const
+const INTEGRATION_LINK_SELECTOR = INTEGRATION_LINK_PATHS.map((p) => `a[href*="${p}"]`).join(', ')
+const INTEGRATION_ID_PATTERN = /\/(?:my-integrations\/internal|developers\/connections)\/([^/?#]+)/
+
+/** 相対 href を絶対 URL にする。ページの Origin が取れなければ Notion の既定ホストで補う */
+function resolveConfigUrl(doc: Document, href: string): string {
+  const base = doc.location?.origin
+  const fallback = base && base !== 'null' && base.startsWith('http') ? base : 'https://www.notion.so'
+  return new URL(href, fallback).toString()
+}
 // シークレットのマスク表示（例: "secret_…3kfa" / "ntn_••••abcd"）だけを拾うための
 // パターン。マスク文字を含まない文字列（＝reveal 済みの可能性がある表示）は無視する
 const MASKED_SECRET_PATTERN = /(?:secret_|ntn_)[^A-Za-z0-9]*[•·*…]+[^•·*…]{0,8}$/
@@ -43,16 +53,16 @@ function extractMaskedHint(card: Element): ReturnType<typeof sanitizeHint> {
 
 export const notionAdapter: SiteAdapter = {
   id: 'notion',
-  version: 1,
+  version: 2,
   servicePresetName: 'Notion',
   urlPrefixes: [
+    'https://app.notion.com/developers/connections',
+    'https://www.notion.so/developers/connections',
     'https://www.notion.so/my-integrations',
     'https://www.notion.so/profile/integrations',
   ],
   extract(doc: Document): ExtractionResult {
-    const links = Array.from(
-      doc.querySelectorAll<HTMLAnchorElement>(`a[href*="${INTERNAL_INTEGRATION_PATH}"]`),
-    )
+    const links = Array.from(doc.querySelectorAll<HTMLAnchorElement>(INTEGRATION_LINK_SELECTOR))
 
     if (links.length === 0) {
       // ログイン画面へリダイレクトされている場合はログインフォームが存在する
@@ -72,7 +82,7 @@ export const notionAdapter: SiteAdapter = {
 
     for (const link of links) {
       const href = link.getAttribute('href') ?? ''
-      const idPart = href.split(INTERNAL_INTEGRATION_PATH)[1]?.split(/[/?#]/)[0] ?? ''
+      const idPart = INTEGRATION_ID_PATTERN.exec(href)?.[1] ?? ''
       if (!idPart) {
         warnings.push(`Skipped a card with unparseable href: ${href.slice(0, 80)}`)
         continue
@@ -94,7 +104,7 @@ export const notionAdapter: SiteAdapter = {
         displayName,
         keyTypeName: 'Internal Integration Secret',
         identifierHint: extractMaskedHint(card),
-        configUrl: new URL(href, 'https://www.notion.so').toString(),
+        configUrl: resolveConfigUrl(doc, href),
         metadata: {},
       })
     }

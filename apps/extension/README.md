@@ -4,7 +4,7 @@ API による自動スキャンが困難な SaaS（例: Notion）の管理画面
 
 ## 仕組み
 
-1. 管理者が対象 SaaS の管理画面（例: Notion の My integrations）を開き、拡張 popup の「このページをスキャン」を押す
+1. 管理者が対象 SaaS の管理画面（例: Notion の Connections `https://app.notion.com/developers/connections`。旧 My integrations も可）を開き、拡張 popup の「このページをスキャン」を押す
 2. background が extractor content script をそのタブにオンデマンド注入し、サイトアダプタが DOM から候補（表示名・外部 ID・マスクヒント）を抽出する
 3. popup が `POST /api/extension/sync/preview` の差分（新規 / 更新 / 変更なし / 重複疑い / 消失）を表示し、ユーザーが同期対象を承認する
 4. 承認された候補のみ `POST /api/extension/sync/apply` で書き込まれる
@@ -61,4 +61,4 @@ pnpm --filter @seiton/extension run test         # Vitest（アダプタは fixt
 2. `chrome://extensions` → デベロッパーモード → 「パッケージ化されていない拡張機能を読み込む」→ `.output/chrome-mv3/` を選択し、表示された拡張 ID を控える
 3. staging の Cloud Run に `EXTENSION_ALLOWED_ORIGINS=chrome-extension://<拡張ID>` を設定
 4. 拡張のオプションページで接続先を staging の URL に変更して保存し、アクセス許可ダイアログを許可する
-5. seiton にログイン → Settings で Notion プリセットを有効化 → Notion の My integrations を開き popup からスキャン → プレビュー → 同期 → seiton の Inventory に反映されることを確認
+5. seiton にログイン → Settings で Notion プリセットを有効化 → Notion の Connections（`app.notion.com/developers/connections`）を開き popup からスキャン → プレビュー → 同期 → seiton の Inventory に反映されることを確認

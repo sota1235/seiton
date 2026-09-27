@@ -42,6 +42,11 @@ export class SeitonApiClient {
       res = await this.fetchFn(`${this.baseUrl}${path}`, {
         ...init,
         credentials: 'include',
+        // /api/extension/* は正常系でリダイレクトしない。リダイレクトが返るのは
+        // 手前の Cloud IAP 等が認証ページへ飛ばしているときで、追従すると拡張に権限のない
+        // accounts.google.com への cross-origin fetch となり「ネットワークエラー」に見えてしまう。
+        // 追従せず opaqueredirect として受け取り、判別可能なエラーにする
+        redirect: 'manual',
         headers: {
           [EXTENSION_CLIENT_HEADER]: EXTENSION_CLIENT_HEADER_VALUE,
           ...(init?.body !== undefined ? { 'content-type': 'application/json' } : {}),
@@ -50,6 +55,14 @@ export class SeitonApiClient {
       })
     } catch {
       throw new ApiError(`Could not reach ${this.baseUrl}`, 0, 'NETWORK_ERROR')
+    }
+
+    if (res.type === 'opaqueredirect') {
+      throw new ApiError(
+        `${this.baseUrl} が認証ページへリダイレクトしました（IAP 等のセッション切れの可能性）`,
+        0,
+        'REDIRECTED',
+      )
     }
 
     if (!res.ok) {
