@@ -2,7 +2,7 @@ import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
-import type { ScanSummaryItem } from '@seiton/shared'
+import { toCredentialName, type ScanSummaryItem } from '@seiton/shared'
 import { and, eq, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
@@ -340,6 +340,8 @@ export async function scanGCPIntegration(
             organizationId,
             serviceId: gcpSaKeyResolved.serviceId,
             keyTypeId: gcpSaKeyResolved.keyTypeId,
+            // 名前は作成時のみ自動生成する（以後はユーザーの編集を尊重し、スキャナは上書きしない）
+            name: toCredentialName(saKey.serviceAccountEmail),
             purpose: `Google Cloud Service Account Key for ${saKey.serviceAccountEmail}`,
             permissions: { source: 'scanner', summary: 'service-account' },
             sensitivityLevel: 'high',
@@ -402,6 +404,8 @@ export async function scanGCPIntegration(
             organizationId,
             serviceId: gcpApiKeyResolved.serviceId,
             keyTypeId: gcpApiKeyResolved.keyTypeId,
+            // 名前は作成時のみ自動生成する（以後はユーザーの編集を尊重し、スキャナは上書きしない）
+            name: toCredentialName(displayLabel),
             purpose: `Google Cloud API Key: ${displayLabel}`,
             permissions: newPermissions,
             sensitivityLevel: 'high',

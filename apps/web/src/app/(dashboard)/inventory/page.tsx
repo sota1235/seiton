@@ -107,6 +107,7 @@ export default function InventoryPage() {
         body: JSON.stringify({
           serviceId: data.serviceId,
           keyTypeId: data.keyTypeId,
+          name: data.name.trim() || undefined,
           purpose: data.purpose || undefined,
           permissions: toManualPermissions(data.permissions),
           ownerTeamId: data.ownerTeamId || undefined,

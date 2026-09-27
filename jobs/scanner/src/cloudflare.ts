@@ -2,7 +2,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
 import { readCloudflareCredential } from '@seiton/credentials-db/reader'
-import { cloudflareApiTokensUrl } from '@seiton/shared'
+import { cloudflareApiTokensUrl, toCredentialName } from '@seiton/shared'
 import {
   type DiscoveredCloudflareAccountToken,
   type DiscoveredWorkersSecret,
@@ -258,6 +258,8 @@ export async function scanCloudflareIntegration(
             organizationId,
             serviceId: cfTokenResolved.serviceId,
             keyTypeId: cfTokenResolved.keyTypeId,
+            // 名前は作成時のみ自動生成する（以後はユーザーの編集を尊重し、スキャナは上書きしない）
+            name: toCredentialName(token.name ?? token.tokenId),
             purpose: `Cloudflare Account API Token: ${token.name ?? token.tokenId}`,
             permissions: newPermissions,
             sensitivityLevel: 'high',

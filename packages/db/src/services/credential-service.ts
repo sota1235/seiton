@@ -19,6 +19,8 @@ export type CreateCredentialParams = {
   organizationId: string
   serviceId: string
   keyTypeId: string
+  /** 一覧で見分けるための任意の表示名 */
+  name?: string
   purpose?: string
   permissions?: Record<string, unknown> | null
   ownerTeamId?: string
@@ -40,6 +42,8 @@ export type UpdateCredentialParams = {
   updates: {
     serviceId?: string
     keyTypeId?: string
+    /** null で名前を消す */
+    name?: string | null
     purpose?: string
     permissions?: Record<string, unknown> | null
     ownerTeamId?: string | null
@@ -92,6 +96,7 @@ type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
 export type CredentialValues = {
   serviceId: string
   keyTypeId: string
+  name?: string
   purpose?: string
   permissions?: Record<string, unknown> | null
   ownerTeamId?: string
@@ -125,6 +130,8 @@ export async function insertCredentialInTx(
       organizationId,
       serviceId: values.serviceId,
       keyTypeId: values.keyTypeId,
+      // 空文字は名前なしとして扱う
+      name: values.name?.trim() || null,
       purpose: values.purpose ?? null,
       permissions: values.permissions ?? null,
       ownerTeamId: values.ownerTeamId ?? null,

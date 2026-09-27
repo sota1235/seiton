@@ -95,6 +95,10 @@ export default function CredentialDetailPage() {
         serviceId: formData.serviceId,
         keyTypeId: formData.keyTypeId,
       }
+      // 名前は変更したときだけ送る（空にした場合は null で名前を消す）。
+      // 変更していない項目を送ると監査ログに変更として残るため
+      const name = formData.name.trim()
+      if (name !== (data?.credential.name ?? '')) body.name = name === '' ? null : name
       if (formData.purpose) body.purpose = formData.purpose
       if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
@@ -261,6 +265,7 @@ export default function CredentialDetailPage() {
   }
 
   const editInitialData: CredentialEditFormData = {
+    name: data.credential.name ?? '',
     serviceId: data.credential.service.id,
     keyTypeId: data.credential.keyType.id,
     purpose: data.credential.purpose ?? '',
@@ -278,6 +283,7 @@ export default function CredentialDetailPage() {
       </NextLink>
 
       <CredentialDetailHeader
+        name={data.credential.name ?? null}
         serviceName={data.credential.service.name}
         keyTypeName={data.credential.keyType.name}
         status={data.credential.status}

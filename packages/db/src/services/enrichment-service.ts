@@ -15,6 +15,7 @@ export type EnrichmentParams = {
   enrichment: {
     serviceId: string
     keyTypeId: string
+    name?: string
     purpose?: string
     permissions?: Record<string, unknown> | null
     ownerTeamId?: string

@@ -175,6 +175,8 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `jobs/scanner/src/anthropic*.ts`（スキャン対象・呼び出す API・状態同期） | `integrations/anthropic.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
+| `inventory/components/credential-table.tsx`（一覧の名前列・検索）・`inventory/credentials/[credentialId]/components/credential-edit-form.tsx`（名前の編集） | `inventory/manual-registration.md`（Credential の名前） |
+| `jobs/scanner/src/*.ts` / `packages/db/src/services/managed-inventory-service.ts`（Credential 名の自動生成規則） | `inventory/manual-registration.md`（自動検出された Credential の名前） |
 | `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
 | `jobs/scanner/src/scan-log-collector.ts` / `packages/db/src/services/scan-log-service.ts`（ステータス・保持期間） | `integrations/scan-logs.md` |
 

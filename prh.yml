@@ -150,6 +150,11 @@ rules:
       - ローテーション期限
       - ローテーション期間
       - ローテーション日数
+  # inventory/components/credential-table.tsx の表示文言（名前が付いていない Credential）
+  - expected: 名前未設定
+    patterns:
+      - 名称未設定
+      - 名前なし
   # inventory/[nhiId]/components/credential-info-section.tsx のラベルと表示文言
   - expected: 最終使用
     patterns:

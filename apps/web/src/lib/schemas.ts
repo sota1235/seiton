@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CREDENTIAL_NAME_MAX_LENGTH } from '@seiton/shared'
 
 /** CUID2 ID スキーマ（全リソースの ID 共通） */
 export const idSchema = z.string().min(1).max(36)
@@ -8,6 +9,9 @@ export const userIdSchema = idSchema
 
 /** Slack User ID スキーマ */
 export const slackUserIdSchema = z.string().min(1).max(50)
+
+/** Credential 名スキーマ（一覧で見分けるための任意の表示名） */
+export const credentialNameSchema = z.string().trim().max(CREDENTIAL_NAME_MAX_LENGTH)
 
 /** 用途スキーマ */
 export const purposeSchema = z.string().max(500)
@@ -68,6 +72,7 @@ export const adminUserIdsSchema = z.array(userIdSchema).max(MAX_ADMIN_USER_IDS)
 export const credentialInputSchema = z.object({
   serviceId: serviceIdSchema,
   keyTypeId: keyTypeIdSchema,
+  name: credentialNameSchema.optional(),
   purpose: purposeSchema.optional(),
   permissions: permissionsSchema.optional(),
   ownerTeamId: idSchema.optional(),

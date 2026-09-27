@@ -138,6 +138,7 @@ export function AddCredentialDialog({
         serviceId: formData.serviceId,
         keyTypeId: formData.keyTypeId,
       }
+      if (formData.name.trim()) body.name = formData.name.trim()
       if (formData.purpose) body.purpose = formData.purpose
       // 権限欄は自由入力だが、API は permissions jsonb オブジェクトを受け取る
       const permissions = toManualPermissions(formData.permissions)

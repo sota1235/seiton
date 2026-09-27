@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId } from 'react'
 import { Loader2 } from 'lucide-react'
+import { CREDENTIAL_NAME_MAX_LENGTH } from '@seiton/shared'
 import { SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { TeamCombobox } from '../../../components/team-combobox'
 
@@ -12,6 +13,7 @@ type ServiceOption = {
 }
 
 export type CredentialEditFormData = {
+  name: string
   serviceId: string
   keyTypeId: string
   purpose: string
@@ -36,6 +38,7 @@ type TeamOption = {
 }
 
 export function CredentialEditForm({ initialData, initialServiceName, initialKeyTypeName, onSubmit, onCancel, isSubmitting }: CredentialEditFormProps) {
+  const nameInputId = useId()
   const [form, setForm] = useState<CredentialEditFormData>(initialData)
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
@@ -94,6 +97,18 @@ export function CredentialEditForm({ initialData, initialServiceName, initialKey
       <h3 className="text-sm font-semibold text-gray-900">Credential 編集</h3>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="sm:col-span-2">
+          <label htmlFor={nameInputId} className="block text-xs font-medium text-gray-600 mb-1">名前</label>
+          <input
+            id={nameInputId}
+            type="text"
+            value={form.name}
+            maxLength={CREDENTIAL_NAME_MAX_LENGTH}
+            onChange={(e) => handleChange('name', e.target.value)}
+            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+            placeholder="例: 本番デプロイ用 GitHub PAT"
+          />
+        </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
             サービス <span className="text-red-500">*</span>

@@ -144,6 +144,8 @@ CREATE TABLE identity_credentials (
   organization_id  TEXT NOT NULL REFERENCES organizations(id),
   service_id       TEXT NOT NULL REFERENCES services(id),
   key_type_id      TEXT NOT NULL REFERENCES credential_key_types(id),
+  name             VARCHAR(200),           -- 一覧で見分けるための任意の表示名。人間が編集（member も可・監査ログに記録）。
+                                           -- 自動同期（スキャナ・インテグレーション）で作成された行は作成時のみ自動生成し、以後は上書きしない
   purpose          TEXT,                   -- 用途・目的
   permissions      JSONB,                  -- 権限・スコープ（スキャナ由来 / 手動入力）
   sensitivity_level TEXT NOT NULL DEFAULT 'medium', -- 'critical' | 'high' | 'medium' | 'low'

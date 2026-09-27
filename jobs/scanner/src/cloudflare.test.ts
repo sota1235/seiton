@@ -289,6 +289,8 @@ describe('scanCloudflareIntegration', () => {
       expect.objectContaining({
         organizationId: 'org-1',
         keyTypeId: 'kt-1',
+        // 名前は作成時にトークン名から自動生成する
+        name: 'ci-token',
         purpose: 'Cloudflare Account API Token: ci-token',
         identifierHint: 'token-1',
         sensitivityLevel: 'high',

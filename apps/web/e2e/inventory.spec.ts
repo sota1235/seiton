@@ -23,16 +23,52 @@ test.describe('Inventory', () => {
   test('Credential を追加できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
 
+    const credentialName = uniqueName('cred')
+
     await page.goto('/inventory?tab=credentials')
     await page.getByRole('button', { name: 'Credential を追加' }).click()
     const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('名前', { exact: true }).fill(credentialName)
     await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
     await dialog.getByLabel('キータイプ').selectOption({ label: fixture.keyTypeName })
     await dialog.getByPlaceholder('例: CI/CD デプロイ用').fill('E2E テスト用キー')
     await dialog.getByRole('button', { name: '追加する' }).click()
 
-    await page.getByPlaceholder('サービス名で検索...').fill(fixture.serviceName)
-    await expect(page.getByRole('row').filter({ hasText: fixture.serviceName })).toBeVisible()
+    // 一覧の名前列に表示され、名前で検索できる
+    await page.getByPlaceholder('名前で検索...').fill(credentialName)
+    const row = page.getByRole('row').filter({ hasText: credentialName })
+    await expect(row).toBeVisible()
+    await expect(row.getByText(fixture.serviceName)).toBeVisible()
+  })
+
+  test('名前が付いていない Credential は一覧で名前未設定と表示される', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    await createCredential(request, fixture)
+
+    await page.goto('/inventory?tab=credentials')
+    const row = page.getByRole('row').filter({ hasText: fixture.serviceName })
+    await expect(row.getByRole('link', { name: '名前未設定' })).toBeVisible()
+  })
+
+  test('Credential の名前を編集すると一覧・詳細に反映され、変更履歴に残る', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const oldName = uniqueName('cred-old')
+    const newName = uniqueName('cred-new')
+    const credential = await createCredential(request, fixture, { name: oldName })
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await expect(page.getByRole('heading', { name: oldName })).toBeVisible()
+    await page.getByRole('button', { name: '編集' }).click()
+    await page.getByLabel('名前', { exact: true }).fill(newName)
+    await page.getByRole('button', { name: '保存する' }).click()
+
+    await expect(page.getByRole('heading', { name: newName })).toBeVisible()
+    // 変更履歴に変更後の名前が記録される
+    await expect(page.getByText(`name: ${newName}`)).toBeVisible()
+
+    await page.goto('/inventory?tab=credentials')
+    await page.getByPlaceholder('名前で検索...').fill(newName)
+    await expect(page.getByRole('link', { name: newName })).toBeVisible()
   })
 
   test('Location の作成に失敗するとサーバーのエラーメッセージが表示される', async ({ page, request }) => {

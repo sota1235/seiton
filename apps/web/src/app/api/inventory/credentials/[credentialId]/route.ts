@@ -18,6 +18,7 @@ import {
   serviceIdSchema,
   keyTypeIdSchema,
   purposeSchema,
+  credentialNameSchema,
   permissionsSchema,
   sensitivityLevelSchema,
   rotationPeriodDaysSchema,
@@ -29,6 +30,8 @@ const paramsSchema = z.object({ credentialId: idSchema })
 const patchSchema = z.object({
   serviceId: serviceIdSchema.optional(),
   keyTypeId: keyTypeIdSchema.optional(),
+  // 空文字（入力欄を空にして保存）は名前を消す指定として null に揃える
+  name: credentialNameSchema.nullable().optional().transform((v) => (v === '' ? null : v)),
   purpose: purposeSchema.optional(),
   permissions: permissionsSchema.optional(),
   ownerTeamId: idSchema.nullable().optional(),
@@ -141,6 +144,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       id: credential.id,
       service: { id: credential.service.id, name: credential.service.name, iconUrl: credential.service.iconUrl },
       keyType: { id: credential.keyType.id, name: credential.keyType.name },
+      name: credential.name,
       purpose: credential.purpose,
       permissions: credential.permissions,
       sensitivityLevel: credential.sensitivityLevel,

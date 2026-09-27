@@ -11,6 +11,9 @@ export const identityCredentials = pgTable('identity_credentials', {
   organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
   serviceId: varchar('service_id', { length: 36 }).notNull().references(() => services.id),
   keyTypeId: varchar('key_type_id', { length: 36 }).notNull().references(() => credentialKeyTypes.id),
+  // 一覧で「何の Credential か」を見分けるための任意の表示名。人間が自由に編集できる。
+  // 自動同期（スキャナ・インテグレーション）で作成された行は作成時のみ自動生成し、以後スキャナは上書きしない
+  name: varchar('name', { length: 200 }),
   purpose: varchar('purpose', { length: 500 }),
   permissions: jsonb('permissions'),
   sensitivityLevel: varchar('sensitivity_level', { length: 50 }).notNull().default('medium'),
