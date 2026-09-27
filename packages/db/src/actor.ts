@@ -2,12 +2,13 @@
  * 監査ログの「誰が・どの経路で」を表す判別共用体。
  *
  * サービス関数はこれを 1 引数（`actor`）で受け取り、`createAuditLog` に渡す。
- * 経路の種別を決めるのは認証ラッパー（web の `withAuth` / `withInternalAuth`、
- * スキャナ等のシステム処理）だけで、Route Handler が `'user'` を決め打ちしない。
+ * 経路の種別を決めるのは入口（web の `withAuth`、Slack からの Internal API の Route Handler、
+ * スキャナ等のシステム処理）だけで、それ以外の Route Handler が `'user'` を決め打ちしない。
  *
  * - `user`:       Web UI（セッション Cookie）からの操作
  * - `api_token`:  CLI 等が Personal Access Token で行った操作。`actorId` はユーザー ID のまま、
- *                 どのトークン経由かを `apiTokenId` で持つ（docs/spec-cli.md §7.4）
+ *                 どのトークン経由かを `apiTokenId` で持つ（CLI 仕様 docs/spec-cli.md §7.4。
+ *                 同ファイルは CLI ブランチで追加予定）
  * - `slack_user`: Slack App 経由。Slack ユーザーを users に解決できなければ null
  * - `system`:     スキャナ・起動時同期などの自動処理
  */
@@ -71,6 +72,10 @@ export function assertValidActor(actor: Actor): void {
       }
       break
     case 'slack_user':
+      // Slack ユーザーを users に解決できなければ null。空文字は「解決できた」とも「できなかった」とも読めないので落とす
+      if (actor.actorId === '') {
+        throw new InvalidActorError('slack_user actor requires actorId to be a user id or null')
+      }
       break
     default: {
       const unknown: never = actorType

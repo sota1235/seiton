@@ -44,6 +44,11 @@ describe('assertValidActor', () => {
     expect(() => assertValidActor(asActor({ actorType: 'system', actorId: 'x' }))).toThrow(InvalidActorError)
   })
 
+  it('slack_user の actorId が空文字なら InvalidActorError（null は許容）', () => {
+    expect(() => assertValidActor(asActor({ actorType: 'slack_user', actorId: '' }))).toThrow(InvalidActorError)
+    expect(() => assertValidActor({ actorType: 'slack_user', actorId: null })).not.toThrow()
+  })
+
   it('未知の actorType は InvalidActorError', () => {
     expect(() => assertValidActor(asActor({ actorType: 'robot', actorId: null }))).toThrow(InvalidActorError)
   })
