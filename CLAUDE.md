@@ -8,8 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 現在の状況
 
-- **Phase 0 未着手**（ドキュメント整備完了）
-- 実装計画は `docs/IMPLEMENTATION_PLAN.md` で管理。フェーズ完了時に「現在地・引き継ぎメモ」セクションを更新すること。
+- 進捗と次にやることは `docs/IMPLEMENTATION_PLAN.md` の「現在地・引き継ぎメモ」セクションを正とする（ここには書かない）。フェーズ完了時に同セクションを更新すること。
 
 ## アーキテクチャ
 
@@ -22,13 +21,16 @@ seiton/
 │   ├── slack-app/    # Slack Bolt for Node.js (HTTP モード)
 │   └── extension/    # Chrome 拡張 (WXT / MV3)。SaaS 管理画面からの半自動同期
 ├── packages/
-│   ├── db/           # Drizzle ORM スキーマ・クエリ（全サービス共通）
+│   ├── db/           # Drizzle ORM スキーマ・サービス層（全サービス共通）
+│   ├── credentials-db/ # インテグレーション認証情報を暗号化保存する分離 DB
+│   ├── queue/        # スキャンキュー（pg-boss / PostgreSQL）
 │   └── shared/       # 共通型定義・ユーティリティ
 └── jobs/
-    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（呼び出し駆動ドレイン。Cloud Run Service・min=0）
-    ├── risk-assessment/ # リスク判定バッチ
-    └── migration/     # DB マイグレーション実行
+    ├── scanner/      # 外部サービスのスキャン worker（呼び出し駆動ドレイン。Cloud Run Service・min=0）
+    └── migration/    # DB マイグレーション + シード実行（Cloud Run Job）
 ```
+
+※ `jobs/risk-assessment`（リスク判定バッチ）は計画のみで未実装。
 
 ### サービス間の責務
 
@@ -37,8 +39,8 @@ seiton/
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
 | `extension` | API スキャン不可の SaaS（Notion 等）の管理画面から credential を半自動同期。web の `/api/extension/*` を利用 |
-| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、待機中は min=0 に縮小する（`docs/spec-scan-async-execution.md` §7） |
-| `risk-assessment-job` | ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
+| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、待機中は min=0 に縮小する（`docs/spec-scan-async-execution.md` §7） |
+| `risk-assessment-job` | （未実装）ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
 
 ### Pub/Sub トピック
 
@@ -57,22 +59,27 @@ seiton/
 - **言語**: TypeScript
 - **UI**: Tailwind CSS + shadcn/ui
 - **ORM**: Drizzle ORM（スキーマ定義は `packages/db/schema/`）
-- **DB**: PostgreSQL 16（ローカルは Docker）
-- **認証**: Auth.js (NextAuth v5) + Google OAuth / GitHub OAuth
+- **DB**: PostgreSQL 16（ローカルは Docker。アプリ DB `seiton_dev` と credentials DB `seiton_credentials` の 2 つ）
+- **キュー**: pg-boss（PostgreSQL）
+- **認証**: Auth.js (NextAuth v5) + Google OAuth（GitHub OAuth は未使用）
 - **バリデーション**: Zod
 - **Slack**: Slack Bolt for Node.js（Socket Mode 不使用・HTTP モード）
 - **パッケージマネージャ**: pnpm workspaces
 
-## 開発コマンド（Phase 0 セットアップ後）
+## 開発コマンド
 
 ```bash
-# ローカル DB 起動
+# 環境変数（初回のみ。値は .env.example のコメントを参照）
+cp .env.example .env
+
+# ローカル DB 起動（seiton_dev / seiton_credentials の 2 つが作成される）
 docker compose up -d
 
-# DB マイグレーション
+# DB マイグレーション（アプリ DB / credentials DB）
 pnpm db:migrate
+pnpm credentials-db:migrate
 
-# DB シード（ベースラインポリシー登録）
+# DB シード（サービスプリセット登録）
 pnpm db:seed
 
 # 全サービス開発サーバー起動
@@ -81,8 +88,10 @@ pnpm dev
 # ビルド
 pnpm build
 
-# Lint
+# Lint / 型チェック / 単体テスト
 pnpm lint
+pnpm typecheck
+pnpm test
 
 # Storybook 開発サーバー起動
 pnpm storybook
@@ -116,7 +125,7 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 
 **デプロイの流れ**（詳細は `deploy-staging.yml` を参照）
 
-1. web / migration の Docker イメージをビルドし Artifact Registry に push
+1. web / migration / scanner / slack-app の Docker イメージをビルドし Artifact Registry に push
 2. migration job（`seiton-migration-staging`）をデプロイ・実行（スキーマを先に更新してから新コードを出す。マイグレーション後にシード＝サービスプリセット等も冪等に投入される）
 3. web service（`seiton-web-staging`、リージョン: asia-northeast1）をデプロイ
 4. `/api/health` でヘルスチェック
@@ -329,24 +338,5 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 
 ## ドキュメント
 
-| ファイル | 内容 |
-|---|---|
-| `docs/SPEC.md` | プロダクト概要・データモデル・主要機能 |
-| `docs/TECH_SPEC.md` | 技術スタック・アーキテクチャ・リポジトリ構成 |
-| `docs/spec-database.md` | DB スキーマ詳細（全テーブル定義・インデックス） |
-| `docs/spec-web.md` | Web アプリ仕様（画面・API） |
-| `docs/spec-slack-app.md` | Slack App 仕様（イベント・インタラクション） |
-| `docs/spec-jobs.md` | Cloud Run Jobs 仕様 |
-| `docs/spec-scan-async-execution.md` | スキャン非同期実行・定期実行アーキテクチャ仕様（PostgreSQL キュー採用の経緯） |
-| `docs/spec-note.md` | ノート（Note）仕様（Credential / Location の束ね管理） |
-| `docs/spec-location-service-type.md` | Location のサービス / タイプ仕様・Manual インテグレーション廃止 |
-| `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
-| `docs/spec-extension-sync.md` | Chrome 拡張による SaaS credential 半自動同期仕様 |
-| `docs/spec-integration-credential-self-management.md` | インテグレーション認証情報のセルフインベントリ（自動管理）仕様 |
-| `docs/spec-integration-1password.md` | 1Password インテグレーション（選択的アイテム同期）仕様 |
-| `docs/spec-gcp-keyless.md` | Google Cloud 連携のキーレス化検討（方式比較・推奨案） |
-| `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
-| `docs/spec-scan-logs.md` | スキャン実行ログの閲覧機能仕様（scan_logs / scan_log_entries・履歴 UI） |
-| `docs/spec-inventory-lifecycle.md` | Credential / Location のライフサイクル・ステータス管理仕様（active/archived の 2 状態 + 発行元ステータス同期・要対応の導出） |
-| `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
-| `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |
+- 開発者向けスペックの一覧は `docs/README.md` を参照する。`docs/` にドキュメントを追加したら同ファイルの一覧にも行を追加すること
+- 利用者向けドキュメントは `apps/web/content/docs/`（上記「ユーザー向けドキュメント」を参照）
