@@ -12,6 +12,7 @@ import {
   autoActivateForIntegration,
   resolveLocationType,
   LOCATION_TYPE_KEYS,
+  SYSTEM_ACTOR,
 } from '@seiton/db'
 import {
   type DiscoveredAWSSecret,
@@ -164,10 +165,7 @@ export async function scanAWSIntegration(
   const { iam, secretsManager } = createAWSClients(config)
 
   // AWS プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'aws', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'aws', SYSTEM_ACTOR)
 
   // Secrets Manager location のタイプを組織の serviceId / typeId に解決する
   const secretsManagerType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER)

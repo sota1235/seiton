@@ -35,8 +35,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
       organizationId,
       requesterUserId: userId,
       requesterRole: role,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     return NextResponse.json({ admin }, { status: 201 })

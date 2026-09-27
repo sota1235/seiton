@@ -35,8 +35,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
       credentialIds: parsed.data.credentialIds,
       requesterUserId: userId,
       requesterRole: role,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     return NextResponse.json({ added: result.added, skipped: result.skipped })

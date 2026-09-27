@@ -5,6 +5,7 @@ import { identityLocations } from '../schema/identity-locations'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { buildManagedLocationIdentifier } from './managed-inventory-service'
+import type { Actor } from '../actor'
 
 /**
  * インテグレーション（接続設定）のサービス層。
@@ -23,8 +24,7 @@ export class IntegrationServiceError extends Error {
 }
 
 type ActorParams = {
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
+  actor: Actor
 }
 
 async function findOwnedIntegration(integrationId: string, organizationId: string) {
@@ -55,7 +55,7 @@ export type UpdateIntegrationConfigParams = {
  * 内容に変化がない場合は更新も監査ログの記録も行わない。
  */
 export async function updateIntegrationConfig(params: UpdateIntegrationConfigParams) {
-  const { integrationId, organizationId, config, actorType, actorId } = params
+  const { integrationId, organizationId, config, actor } = params
 
   const existing = await findOwnedIntegration(integrationId, organizationId)
   const before = (existing.config ?? {}) as Record<string, unknown>
@@ -80,8 +80,7 @@ export async function updateIntegrationConfig(params: UpdateIntegrationConfigPar
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.INTEGRATION_CONFIG_UPDATE,
         resourceType: RESOURCE_TYPES.INTEGRATION,
         resourceId: integrationId,
@@ -106,7 +105,7 @@ export type RenameIntegrationParams = {
  * 名前が変わらない場合は更新も監査ログの記録も行わない。
  */
 export async function renameIntegration(params: RenameIntegrationParams) {
-  const { integrationId, organizationId, displayName, actorType, actorId } = params
+  const { integrationId, organizationId, displayName, actor } = params
 
   const existing = await findOwnedIntegration(integrationId, organizationId)
 
@@ -143,8 +142,7 @@ export async function renameIntegration(params: RenameIntegrationParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.INTEGRATION_RENAME,
         resourceType: RESOURCE_TYPES.INTEGRATION,
         resourceId: integrationId,
@@ -178,7 +176,7 @@ export type RecordIntegrationCredentialUpdateParams = {
 export async function recordIntegrationCredentialUpdate(
   params: RecordIntegrationCredentialUpdateParams,
 ) {
-  const { integrationId, organizationId, publicConfig, actorType, actorId } = params
+  const { integrationId, organizationId, publicConfig, actor } = params
 
   const existing = await findOwnedIntegration(integrationId, organizationId)
   const currentConfig = (existing.config ?? {}) as Record<string, unknown>
@@ -203,8 +201,7 @@ export async function recordIntegrationCredentialUpdate(
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.INTEGRATION_CREDENTIAL_UPDATE,
         resourceType: RESOURCE_TYPES.INTEGRATION,
         resourceId: integrationId,
@@ -230,14 +227,13 @@ export type RecordIntegrationCredentialDeletionParams = {
 export async function recordIntegrationCredentialDeletion(
   params: RecordIntegrationCredentialDeletionParams,
 ) {
-  const { integrationId, organizationId, actorType, actorId } = params
+  const { integrationId, organizationId, actor } = params
 
   const existing = await findOwnedIntegration(integrationId, organizationId)
 
   await createAuditLog({
     organizationId,
-    actorType,
-    actorId,
+    actor,
     action: AUDIT_ACTIONS.INTEGRATION_CREDENTIAL_DELETE,
     resourceType: RESOURCE_TYPES.INTEGRATION,
     resourceId: integrationId,

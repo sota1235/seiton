@@ -73,8 +73,7 @@ import { AUDIT_ACTIONS } from '../audit-log-constants'
 const baseParams = {
   integrationId: 'int-1',
   organizationId: 'org-1',
-  actorType: 'user' as const,
-  actorId: 'user-1',
+  actor: { actorType: 'user' as const, actorId: 'user-1' },
 }
 
 function targetRow(overrides: Record<string, unknown> = {}) {

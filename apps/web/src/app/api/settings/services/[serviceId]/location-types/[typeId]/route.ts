@@ -15,17 +15,14 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'settings', 'delete')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   }
 
   try {
-    await deleteCustomLocationType(organizationId, parsedParams.data.serviceId, parsedParams.data.typeId, {
-      actorType: 'user',
-      actorId: userId,
-    })
+    await deleteCustomLocationType(organizationId, parsedParams.data.serviceId, parsedParams.data.typeId, authCtx.actor)
     return NextResponse.json({ success: true })
   } catch (err) {
     const errorResponse = serviceConfigErrorResponse(err)

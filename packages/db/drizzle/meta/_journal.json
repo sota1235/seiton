@@ -211,6 +211,13 @@
       "when": 1788327785131,
       "tag": "0029_identity_credentials_org_status_index",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1790475065107,
+      "tag": "0030_audit_logs_api_token_id",
+      "breakpoints": true
     }
   ]
 }

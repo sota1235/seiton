@@ -8,6 +8,7 @@ import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg } from './service-config-service'
 import { insertCredentialInTx, insertCredentialAdminsInTx, resolveAdminUserIds } from './credential-service'
 import { teamBelongsToOrg } from './tenant-validation'
+import type { NonSystemActor } from '../actor'
 
 export type EnrichmentParams = {
   locationId: string
@@ -28,8 +29,7 @@ export type EnrichmentParams = {
   /** 作成者。adminUserIds 未指定時の既定の管理者（Slack 経由でユーザーを特定できない場合は null） */
   createdByUserId: string | null
   enrichmentSource: 'web' | 'slack'
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
+  actor: NonSystemActor
 }
 
 export type EnrichmentResult = {
@@ -38,7 +38,7 @@ export type EnrichmentResult = {
 }
 
 export async function performEnrichment(params: EnrichmentParams): Promise<EnrichmentResult> {
-  const { locationId, organizationId, enrichment, createdByUserId, enrichmentSource, actorType, actorId } = params
+  const { locationId, organizationId, enrichment, createdByUserId, enrichmentSource, actor } = params
 
   // 未指定なら作成者を既定の管理者とする（明示的に [] を渡した場合のみ管理者なし）。
   // 他組織のユーザーを指定した場合は CredentialServiceError('INVALID_ADMIN') が投げられる
@@ -89,7 +89,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       id: credentialId,
       organizationId,
       values: enrichment,
-      enrichedBy: actorId,
+      enrichedBy: actor.actorId,
       enrichmentSource,
     })
 
@@ -104,8 +104,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
     // 監査ログ
     await createAuditLog({
       organizationId,
-      actorType,
-      actorId,
+      actor,
       action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: credentialId,
@@ -121,8 +120,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       organizationId,
       credentialId,
       adminUserIds,
-      actorType,
-      actorId,
+      actor,
     })
 
     return {

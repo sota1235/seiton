@@ -84,8 +84,7 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
       integrationId: parsed.data.id,
       organizationId,
       updates: bodyParsed.data.updates,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     // Location に影響する変更（承認・承認済みの同期解除）は、次回スキャンを待たずに

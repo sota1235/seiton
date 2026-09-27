@@ -16,7 +16,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'settings', 'update')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
@@ -29,10 +29,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
   }
 
   try {
-    const result = await renameCustomService(organizationId, parsedParams.data.serviceId, parsed.data.name, {
-      actorType: 'user',
-      actorId: userId,
-    })
+    const result = await renameCustomService(organizationId, parsedParams.data.serviceId, parsed.data.name, authCtx.actor)
     return NextResponse.json({ service: result })
   } catch (err) {
     const errorResponse = serviceConfigErrorResponse(err)
@@ -45,17 +42,14 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'settings', 'delete')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   }
 
   try {
-    await deleteCustomService(organizationId, parsedParams.data.serviceId, {
-      actorType: 'user',
-      actorId: userId,
-    })
+    await deleteCustomService(organizationId, parsedParams.data.serviceId, authCtx.actor)
     return NextResponse.json({ success: true })
   } catch (err) {
     const errorResponse = serviceConfigErrorResponse(err)

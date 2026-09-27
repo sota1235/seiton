@@ -57,7 +57,7 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'update')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
 
@@ -114,8 +114,7 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
         integrationId: parsed.data.id,
         organizationId,
         config: validatedConfig,
-        actorType: 'user',
-        actorId: userId,
+        actor: authCtx.actor,
       })
 
       // 1Password の管理 Credential（セルフインベントリ）の config_url はアカウント URL
@@ -143,8 +142,7 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
         integrationId: parsed.data.id,
         organizationId,
         displayName: bodyParsed.data.displayName,
-        actorType: 'user',
-        actorId: userId,
+        actor: authCtx.actor,
       })
     }
 
@@ -201,8 +199,7 @@ export const DELETE = withAuth(async (req: NextRequest, ctx, authCtx) => {
       integrationId: id,
       organizationId,
       deleteCredential: deleteAssociatedData,
-      actorType: 'user',
-      actorId: authCtx.userId,
+      actor: authCtx.actor,
     })
 
     // 対象の identity_locations ID を取得

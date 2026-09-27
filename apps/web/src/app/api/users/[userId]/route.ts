@@ -15,7 +15,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'user', 'manage_roles')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
@@ -32,7 +32,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
       targetUserId: parsedParams.data.userId,
       organizationId,
       newRole: parsed.data.role,
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     return NextResponse.json({ user })

@@ -163,7 +163,7 @@ describe('syncManagedInventoryForIntegration', () => {
         organizationId: null,
         projectId: 'p1',
       },
-      userId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.syncManagedInventory).toHaveBeenCalledWith(
@@ -174,8 +174,7 @@ describe('syncManagedInventoryForIntegration', () => {
         identifierHint: 'key-id-1',
         userId: 'user-1',
         userEmail: 'user@example.com',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })
@@ -228,7 +227,7 @@ describe('syncManagedInventoryForIntegration（キーレス方式）', () => {
         organizationId: null,
         projectId: 'customer-project',
       },
-      userId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // 預かるキーが存在しないため、セルフインベントリの登録は行わない
@@ -239,8 +238,7 @@ describe('syncManagedInventoryForIntegration（キーレス方式）', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: 'phantom-only',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
   })
 
@@ -262,7 +260,7 @@ describe('syncManagedInventoryForIntegration（キーレス方式）', () => {
         organizationId: null,
         projectId: 'p',
       },
-      userId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.releaseManagedInventory).not.toHaveBeenCalled()

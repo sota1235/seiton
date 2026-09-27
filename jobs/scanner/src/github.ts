@@ -3,7 +3,7 @@ import { Octokit } from '@octokit/core'
 import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notLike } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, SYSTEM_ACTOR } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
 import type { ScanSummaryItem } from '@seiton/shared'
@@ -180,10 +180,7 @@ export async function scanGitHubIntegration(
   const orgName = await fetchOrgName(app, config.installationId)
 
   // GitHub プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'github', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'github', SYSTEM_ACTOR)
 
   collector.info(`GitHub インテグレーション「${integration.displayName}」をスキャンします（org: ${orgName}）`)
   const { secrets: discovered, deployKeys, fetchFailedRepoPaths, deployKeyFetchFailedRepoPaths } = await discoverSecrets(app, config.installationId, orgName, collector)

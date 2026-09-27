@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
-import { db, users, syncManagedInventory, releaseManagedInventory } from '@seiton/db'
+import { db, users, syncManagedInventory, releaseManagedInventory, type HumanActor } from '@seiton/db'
 import {
   anthropicAdminKeysUrl,
   anthropicPartialKeyHint,
@@ -93,7 +93,8 @@ export async function syncManagedInventoryForIntegration(params: {
   credential: CredentialPayload
   /** integrations.config（非秘密）。1Password の config_url 導出に使う */
   integrationConfig?: Record<string, unknown> | null
-  userId: string
+  /** 接続・更新を行ったユーザー。管理レコードの管理者と監査ログの操作者になる */
+  actor: HumanActor
 }): Promise<void> {
   // キーレス方式（impersonation）は秘密を預からないため、セルフインベントリの
   // 対象外（登録すべき「預かったキー」が存在しない）。残っている管理レコードは解除する:
@@ -107,8 +108,7 @@ export async function syncManagedInventoryForIntegration(params: {
       integrationId: params.integrationId,
       organizationId: params.organizationId,
       deleteCredential: 'phantom-only',
-      actorType: 'user',
-      actorId: params.userId,
+      actor: params.actor,
     })
     return
   }
@@ -121,7 +121,7 @@ export async function syncManagedInventoryForIntegration(params: {
 
   const user = await db.query.users.findFirst({
     columns: { email: true },
-    where: eq(users.id, params.userId),
+    where: eq(users.id, params.actor.actorId),
   })
 
   await syncManagedInventory({
@@ -131,10 +131,9 @@ export async function syncManagedInventoryForIntegration(params: {
     integrationDisplayName: params.integrationDisplayName,
     identifierHint,
     credentialConfigUrl: configUrl,
-    userId: params.userId,
+    userId: params.actor.actorId,
     userEmail: user?.email ?? null,
-    actorType: 'user',
-    actorId: params.userId,
+    actor: params.actor,
   })
 }
 

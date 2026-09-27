@@ -54,7 +54,7 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'update')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   const { id } = parsed.data
@@ -108,7 +108,7 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
       integrationDisplayName: integration.displayName,
       credential: payload,
       integrationConfig: (integration.config ?? {}) as Record<string, unknown>,
-      userId,
+      actor: authCtx.actor,
     })
   } catch (err) {
     console.error('[integrations] 管理レコードの同期に失敗しました', err)
@@ -125,8 +125,7 @@ export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {
       integrationId: id,
       organizationId,
       publicConfig: extractPublicIntegrationConfig(payload),
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
   } catch (err) {
     console.error('[integrations] credential 上書き後の config 更新・監査ログ記録に失敗しました', err)
@@ -145,7 +144,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'update')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   const { id } = parsed.data
@@ -170,8 +169,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
     integrationId: id,
     organizationId,
     deleteCredential: false,
-    actorType: 'user',
-    actorId: userId,
+    actor: authCtx.actor,
   })
 
   await deleteCredential(id, organizationId)
@@ -181,8 +179,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
     await recordIntegrationCredentialDeletion({
       integrationId: id,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
   } catch (err) {
     console.error('[integrations] credential 削除の監査ログ記録に失敗しました', err)

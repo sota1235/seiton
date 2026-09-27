@@ -1,6 +1,6 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq } from 'drizzle-orm'
-import { db, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
+import { db, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, SYSTEM_ACTOR } from '@seiton/db'
 import { readAnthropicCredential } from '@seiton/credentials-db/reader'
 import { anthropicApiKeysUrl } from '@seiton/shared'
 import type { ScanSummaryItem } from '@seiton/shared'
@@ -107,10 +107,7 @@ export async function scanAnthropicIntegration(
   const { adminApiKey } = dbCred
 
   // Claude プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'anthropic', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'anthropic', SYSTEM_ACTOR)
 
   collector.info(`Anthropic インテグレーション「${integration.displayName}」をスキャンします`)
 
