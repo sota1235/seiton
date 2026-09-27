@@ -123,6 +123,7 @@ describe('withAuth', () => {
       organizationId: 'org-1',
       userId: 'user-1',
       role: 'admin',
+      actor: { actorType: 'user', actorId: 'user-1' },
     } satisfies AuthContext)
   })
 

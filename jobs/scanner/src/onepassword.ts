@@ -9,6 +9,7 @@ import {
   resolveLocationType,
   LOCATION_TYPE_KEYS,
   ONEPASSWORD_SYNC_TARGET_MAX_ROWS,
+  SYSTEM_ACTOR,
 } from '@seiton/db'
 import { readOnePasswordCredential } from '@seiton/credentials-db/reader'
 import {
@@ -145,10 +146,7 @@ export async function scanOnePasswordIntegration(
       : null
 
   // 1Password プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'onepassword', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'onepassword', SYSTEM_ACTOR)
 
   const vaultItemType = await resolveLocationType(
     organizationId,

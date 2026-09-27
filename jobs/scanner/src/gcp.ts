@@ -4,7 +4,7 @@ import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
 import type { ScanSummaryItem } from '@seiton/shared'
 import { and, eq, notLike } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy, SYSTEM_ACTOR } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredGCPSecret,
@@ -207,10 +207,7 @@ export async function scanGCPIntegration(
   }
 
   // Google Cloud プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'gcp', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'gcp', SYSTEM_ACTOR)
 
   // Secret Manager location のタイプを組織の serviceId / typeId に解決する
   const secretManagerType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER)

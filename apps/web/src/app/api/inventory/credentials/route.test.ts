@@ -182,8 +182,7 @@ describe('POST /api/inventory/credentials', () => {
         serviceId: 'svc-1',
         keyTypeId: 'kt-1',
         createdByUserId: 'user-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })

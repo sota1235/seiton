@@ -4,6 +4,7 @@ import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
 import { db } from './index'
 import { integrations } from './schema/index'
 import { syncManagedInventory } from './services/managed-inventory-service'
+import { SYSTEM_ACTOR } from './actor'
 
 function buildIntegrationId(installationId: number): string {
   return `github-${installationId}`
@@ -79,8 +80,7 @@ export async function syncGitHubIntegration(organizationId: string): Promise<voi
       credentialConfigUrl: 'https://github.com/settings/apps',
       userId: null,
       userEmail: null,
-      actorType: 'system',
-      actorId: null,
+      actor: SYSTEM_ACTOR,
     })
   } catch (err) {
     console.error('[sync-github-integration] 管理レコードの同期に失敗しました', err)

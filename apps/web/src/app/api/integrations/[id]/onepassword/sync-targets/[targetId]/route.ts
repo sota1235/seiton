@@ -18,7 +18,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'integration', 'update')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsed = paramsSchema.safeParse(await ctx.params)
   if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
 
@@ -27,8 +27,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
       integrationId: parsed.data.id,
       organizationId,
       targetId: parsed.data.targetId,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
     return new NextResponse(null, { status: 204 })
   } catch (err) {

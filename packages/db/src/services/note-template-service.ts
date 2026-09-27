@@ -4,6 +4,7 @@ import { db } from '../index'
 import { noteTemplates } from '../schema/note-templates'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import type { Actor } from '../actor'
 
 export class NoteTemplateServiceError extends Error {
   constructor(
@@ -16,8 +17,7 @@ export class NoteTemplateServiceError extends Error {
 }
 
 type ActorParams = {
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
+  actor: Actor
 }
 
 export async function listNoteTemplates(organizationId: string) {
@@ -35,7 +35,7 @@ export type CreateNoteTemplateParams = {
 } & ActorParams
 
 export async function createNoteTemplate(params: CreateNoteTemplateParams) {
-  const { organizationId, name, body, createdByUserId, actorType, actorId } = params
+  const { organizationId, name, body, createdByUserId, actor } = params
 
   const existing = await db.query.noteTemplates.findFirst({
     columns: { id: true },
@@ -66,8 +66,7 @@ export async function createNoteTemplate(params: CreateNoteTemplateParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_TEMPLATE_CREATE,
         resourceType: RESOURCE_TYPES.NOTE_TEMPLATE,
         resourceId: templateId,
@@ -91,7 +90,7 @@ export type UpdateNoteTemplateParams = {
 } & ActorParams
 
 export async function updateNoteTemplate(params: UpdateNoteTemplateParams) {
-  const { templateId, organizationId, updates, updatedByUserId, actorType, actorId } = params
+  const { templateId, organizationId, updates, updatedByUserId, actor } = params
 
   const existing = await db.query.noteTemplates.findFirst({
     where: and(
@@ -139,8 +138,7 @@ export async function updateNoteTemplate(params: UpdateNoteTemplateParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_TEMPLATE_UPDATE,
         resourceType: RESOURCE_TYPES.NOTE_TEMPLATE,
         resourceId: templateId,
@@ -160,7 +158,7 @@ export type DeleteNoteTemplateParams = {
 } & ActorParams
 
 export async function deleteNoteTemplate(params: DeleteNoteTemplateParams) {
-  const { templateId, organizationId, actorType, actorId } = params
+  const { templateId, organizationId, actor } = params
 
   const existing = await db.query.noteTemplates.findFirst({
     where: and(
@@ -178,8 +176,7 @@ export async function deleteNoteTemplate(params: DeleteNoteTemplateParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_TEMPLATE_DELETE,
         resourceType: RESOURCE_TYPES.NOTE_TEMPLATE,
         resourceId: templateId,

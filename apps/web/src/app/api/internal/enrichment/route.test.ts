@@ -122,8 +122,7 @@ describe('POST /api/internal/enrichment', () => {
         enrichmentSource: 'slack',
         // Slack から入力したユーザーが既定の管理者になる
         createdByUserId: 'user-1',
-        actorType: 'slack_user',
-        actorId: 'user-1',
+        actor: { actorType: 'slack_user', actorId: 'user-1' },
       }),
     )
   })
@@ -205,7 +204,7 @@ describe('slackUserId の検索スコープ', () => {
     )
 
     expect(mocks.performEnrichment).toHaveBeenCalledWith(
-      expect.objectContaining({ actorId: null, createdByUserId: null }),
+      expect.objectContaining({ actor: { actorType: 'slack_user', actorId: null }, createdByUserId: null }),
     )
   })
 })

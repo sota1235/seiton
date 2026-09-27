@@ -220,8 +220,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
         adminUserIds,
         createdByUserId: userId,
         enrichmentSource: 'web',
-        actorType: 'user',
-        actorId: userId,
+        actor: authCtx.actor,
       })
 
       return NextResponse.json({
@@ -276,8 +275,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
 
   await createAuditLog({
     organizationId,
-    actorType: 'user',
-    actorId: userId,
+    actor: authCtx.actor,
     action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
     resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
     resourceId: existingCredential.id,

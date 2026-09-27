@@ -103,6 +103,7 @@ vi.mock('@seiton/db', () => {
     identityLocations: mocks.identityLocationsTable,
     onepasswordSyncTargets: mocks.onepasswordSyncTargetsTable,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
+    SYSTEM_ACTOR: { actorType: 'system', actorId: null },
     resolveLocationType: mocks.resolveLocationTypeMock,
   }
 })

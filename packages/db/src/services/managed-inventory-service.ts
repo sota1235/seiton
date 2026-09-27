@@ -24,6 +24,7 @@ import { servicePresets } from '../schema/service-presets'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { LOCATION_TYPE_KEYS } from '../location-type-keys'
+import type { NonSlackActor } from '../actor'
 import {
   activatePreset,
   resolveLocationType,
@@ -56,8 +57,7 @@ export class ManagedInventoryError extends Error {
 type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
 
 type ManagedActor = {
-  actorType: 'user' | 'system'
-  actorId: string | null
+  actor: NonSlackActor
 }
 
 /**
@@ -243,8 +243,7 @@ export async function syncManagedInventory(
       await createAuditLog(
         {
           organizationId: params.organizationId,
-          actorType: params.actorType,
-          actorId: params.actorId,
+          actor: params.actor,
           action:
             outcome === 'rotated'
               ? AUDIT_ACTIONS.INTEGRATION_MANAGED_INVENTORY_UPDATE
@@ -267,7 +266,7 @@ export async function syncManagedInventory(
  */
 async function resolveSeitonLocationType(
   organizationId: string,
-  actor: ManagedActor,
+  { actor }: ManagedActor,
 ): Promise<{ serviceId: string; typeId: string } | null> {
   const resolved = await resolveLocationType(
     organizationId,
@@ -281,10 +280,7 @@ async function resolveSeitonLocationType(
   if (!preset) return null
 
   try {
-    await activatePreset(organizationId, preset.id, {
-      actorType: actor.actorType,
-      actorId: actor.actorId,
-    })
+    await activatePreset(organizationId, preset.id, actor)
   } catch (err) {
     // 既に有効（無効化→再有効化の競合等）なら解決だけやり直す
     if (!(err instanceof ServiceConfigError && err.code === 'DUPLICATE')) {
@@ -417,8 +413,7 @@ async function adoptOrCreateManagedCredential(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: credentialId,
@@ -436,8 +431,7 @@ async function adoptOrCreateManagedCredential(
       organizationId: params.organizationId,
       credentialId,
       userIds: [params.userId],
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
     })
   }
 
@@ -468,8 +462,7 @@ async function insertCredentialAdminsWithAudit(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: params.credentialId,
@@ -559,8 +552,7 @@ async function rotateManagedCredential(
         organizationId: params.organizationId,
         credentialId: newCredentialId,
         userIds: toCopy.map((a) => a.userId),
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
       })
     }
   }
@@ -639,8 +631,7 @@ async function ensureManagedLocation(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.LOCATION_CREATE,
       resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
       resourceId: locationId,
@@ -676,8 +667,7 @@ async function ensureLink(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.NHI_LINK_CREATE,
       resourceType: RESOURCE_TYPES.NHI_LINK,
       resourceId: linkId,
@@ -730,8 +720,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_UPDATE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: note.id,
@@ -798,8 +787,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_CREATE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: noteId,
@@ -828,8 +816,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: note.id,
@@ -840,8 +827,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: credentialId,
@@ -904,8 +890,7 @@ export async function releaseManagedInventoryInTx(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.LOCATION_DELETE,
         resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
         resourceId: managedLocation.id,
@@ -949,8 +934,7 @@ export async function releaseManagedInventoryInTx(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.INTEGRATION_MANAGED_INVENTORY_RELEASE,
       resourceType: RESOURCE_TYPES.INTEGRATION,
       resourceId: params.integrationId,

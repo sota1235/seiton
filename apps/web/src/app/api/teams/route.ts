@@ -32,7 +32,7 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'team', 'create')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const body = await req.json()
   const parsed = createTeamSchema.safeParse(body)
   if (!parsed.success) {
@@ -44,8 +44,7 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
       organizationId,
       name: parsed.data.name,
       description: parsed.data.description,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     return NextResponse.json({ team }, { status: 201 })

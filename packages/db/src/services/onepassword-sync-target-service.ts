@@ -5,6 +5,7 @@ import { onepasswordSyncTargets } from '../schema/onepassword-sync-targets'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import type { AuditAction } from '../audit-log-constants'
+import { isHumanActor, type Actor } from '../actor'
 
 /**
  * 1Password の同期対象（onepassword_sync_targets）のサービス層
@@ -53,8 +54,7 @@ export class OnePasswordSyncTargetError extends Error {
 }
 
 type ActorParams = {
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
+  actor: Actor
 }
 
 async function findOwnedOnePasswordIntegration(integrationId: string, organizationId: string) {
@@ -101,7 +101,7 @@ export type UpdateOnePasswordSyncTargetStatusesParams = {
 export async function updateOnePasswordSyncTargetStatuses(
   params: UpdateOnePasswordSyncTargetStatusesParams,
 ) {
-  const { integrationId, organizationId, actorType, actorId } = params
+  const { integrationId, organizationId, actor } = params
   // 同一 id の重複エントリは「最後に指定された状態」を採用する。重複を残したまま
   // 処理すると、各エントリが更新前のスナップショットで検証され、承認上限の増減
   // （approvedDelta）が二重計上されて上限のバイパス・誤検知や、実際には片方しか
@@ -183,8 +183,9 @@ export async function updateOnePasswordSyncTargetStatuses(
         .set({
           status: to,
           // 承認の記録は履歴として残す（却下・再検討でクリアしない）
-          ...(to === 'approved' && actorType === 'user'
-            ? { approvedByUserId: actorId, approvedAt: now }
+          // CLI（api_token）経由の承認もユーザーの操作なので承認者を残す
+          ...(to === 'approved' && isHumanActor(actor)
+            ? { approvedByUserId: actor.actorId, approvedAt: now }
             : to === 'approved'
               ? { approvedAt: now }
               : {}),
@@ -205,8 +206,7 @@ export async function updateOnePasswordSyncTargetStatuses(
       await createAuditLog(
         {
           organizationId,
-          actorType,
-          actorId,
+          actor,
           action,
           resourceType: RESOURCE_TYPES.INTEGRATION,
           resourceId: integrationId,
@@ -258,7 +258,7 @@ export type DeleteOnePasswordSyncTargetParams = {
  * （先に同期解除 = dismissed への遷移を要求する）。
  */
 export async function deleteOnePasswordSyncTarget(params: DeleteOnePasswordSyncTargetParams) {
-  const { integrationId, organizationId, targetId, actorType, actorId } = params
+  const { integrationId, organizationId, targetId, actor } = params
 
   await findOwnedOnePasswordIntegration(integrationId, organizationId)
 
@@ -285,8 +285,7 @@ export async function deleteOnePasswordSyncTarget(params: DeleteOnePasswordSyncT
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_DELETE,
         resourceType: RESOURCE_TYPES.INTEGRATION,
         resourceId: integrationId,

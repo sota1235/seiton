@@ -108,8 +108,7 @@ describe('手動 Location の書き込みは organization_id でスコープす�
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'new-key' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateWhere).toHaveBeenCalledTimes(1)
@@ -122,8 +121,7 @@ describe('手動 Location の書き込みは organization_id でスコープす�
     await deleteManualLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateWhere).toHaveBeenCalledTimes(1)

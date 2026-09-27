@@ -123,10 +123,7 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
   }
 
   // インテグレーションに対応するプリセットサービス（Credential / Location）を自動有効化
-  await autoActivateForIntegration(organizationId, type, {
-    actorType: 'user',
-    actorId: authCtx.userId,
-  })
+  await autoActivateForIntegration(organizationId, type, authCtx.actor)
 
   // 預かった認証情報を表す管理レコード（Credential / Location / システムノート）を自動生成する
   // （spec-integration-credential-self-management.md §5.1）。接続自体は成立しているため、
@@ -140,7 +137,7 @@ export const POST = withAuth(async (req: NextRequest, _ctx, authCtx) => {
         integrationDisplayName: created.displayName,
         credential,
         integrationConfig: mergedConfig,
-        userId: authCtx.userId,
+        actor: authCtx.actor,
       })
     } catch (err) {
       console.error('[integrations] 管理レコードの自動生成に失敗しました', err)

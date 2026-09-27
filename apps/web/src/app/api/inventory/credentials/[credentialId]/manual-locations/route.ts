@@ -36,8 +36,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
       note: parsed.data.note,
       adminUserIds: parsed.data.adminUserIds,
       createdByUserId: userId,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     return NextResponse.json({ location }, { status: 201 })

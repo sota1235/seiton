@@ -1,13 +1,18 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import type { UserRole } from '@seiton/shared'
 import { eq } from 'drizzle-orm'
-import { db, organizations, users } from '@seiton/db'
+import { db, organizations, users, type HumanActor } from '@seiton/db'
 import { auth } from './auth'
 
 export type AuthContext = {
   organizationId: string
   userId: string
   role: UserRole
+  /**
+   * 監査ログに記録する操作者。認証方式（セッション / 将来の API トークン）を知っているのは
+   * このラッパーだけなので、ここで組み立てて Route Handler は `actor` をそのままサービスに渡す
+   */
+  actor: HumanActor
 }
 
 type RouteContext = { params: Promise<Record<string, string>> }
@@ -56,6 +61,7 @@ export function withAuth(handler: AuthedHandler) {
       organizationId: session.user.organizationId,
       userId: session.user.id,
       role: dbUser.role,
+      actor: { actorType: 'user', actorId: session.user.id },
     })
   }
 }

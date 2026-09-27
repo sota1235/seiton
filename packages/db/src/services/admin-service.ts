@@ -8,6 +8,7 @@ import { locationAdmins } from '../schema/location-admins'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { userBelongsToOrg } from './tenant-validation'
+import type { Actor } from '../actor'
 
 export class AdminServiceError extends Error {
   constructor(
@@ -23,36 +24,32 @@ export type AddCredentialAdminParams = {
   credentialId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
+  actor: Actor
 }
 
 export type RemoveCredentialAdminParams = {
   credentialId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
+  actor: Actor
 }
 
 export type AddLocationAdminParams = {
   locationId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
+  actor: Actor
 }
 
 export type RemoveLocationAdminParams = {
   locationId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
+  actor: Actor
 }
 
 export async function addCredentialAdmin(params: AddCredentialAdminParams) {
-  const { credentialId, userId, organizationId, actorType, actorId } = params
+  const { credentialId, userId, organizationId, actor } = params
 
   const credential = await db.query.identityCredentials.findFirst({
     where: and(
@@ -93,8 +90,7 @@ export async function addCredentialAdmin(params: AddCredentialAdminParams) {
 
   await createAuditLog({
     organizationId,
-    actorType,
-    actorId,
+    actor,
     action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
     resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
     resourceId: credentialId,
@@ -105,7 +101,7 @@ export async function addCredentialAdmin(params: AddCredentialAdminParams) {
 }
 
 export async function removeCredentialAdmin(params: RemoveCredentialAdminParams) {
-  const { credentialId, userId, organizationId, actorType, actorId } = params
+  const { credentialId, userId, organizationId, actor } = params
 
   const credential = await db.query.identityCredentials.findFirst({
     where: and(
@@ -140,8 +136,7 @@ export async function removeCredentialAdmin(params: RemoveCredentialAdminParams)
 
   await createAuditLog({
     organizationId,
-    actorType,
-    actorId,
+    actor,
     action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_REMOVE,
     resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
     resourceId: credentialId,
@@ -150,7 +145,7 @@ export async function removeCredentialAdmin(params: RemoveCredentialAdminParams)
 }
 
 export async function addLocationAdmin(params: AddLocationAdminParams) {
-  const { locationId, userId, organizationId, actorType, actorId } = params
+  const { locationId, userId, organizationId, actor } = params
 
   const location = await db.query.identityLocations.findFirst({
     where: and(
@@ -191,8 +186,7 @@ export async function addLocationAdmin(params: AddLocationAdminParams) {
 
   await createAuditLog({
     organizationId,
-    actorType,
-    actorId,
+    actor,
     action: AUDIT_ACTIONS.LOCATION_ADMIN_ADD,
     resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
     resourceId: locationId,
@@ -203,7 +197,7 @@ export async function addLocationAdmin(params: AddLocationAdminParams) {
 }
 
 export async function removeLocationAdmin(params: RemoveLocationAdminParams) {
-  const { locationId, userId, organizationId, actorType, actorId } = params
+  const { locationId, userId, organizationId, actor } = params
 
   const location = await db.query.identityLocations.findFirst({
     where: and(
@@ -238,8 +232,7 @@ export async function removeLocationAdmin(params: RemoveLocationAdminParams) {
 
   await createAuditLog({
     organizationId,
-    actorType,
-    actorId,
+    actor,
     action: AUDIT_ACTIONS.LOCATION_ADMIN_REMOVE,
     resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
     resourceId: locationId,

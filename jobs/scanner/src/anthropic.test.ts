@@ -74,6 +74,7 @@ vi.mock('@seiton/db', () => {
     identityCredentials: {},
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
+    SYSTEM_ACTOR: { actorType: 'system', actorId: null },
   }
 })
 

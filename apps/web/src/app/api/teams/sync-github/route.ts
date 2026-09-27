@@ -107,7 +107,7 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
     )
   }
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const data = parsed.data
 
   const result = await syncTeamsFromGitHub({
@@ -115,8 +115,7 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
     mode: data.mode,
     gitHubTeams,
     selectedTeamNames: data.mode === 'selected' ? data.teamNames : undefined,
-    actorType: 'user',
-    actorId: userId,
+    actor: authCtx.actor,
   })
 
   return NextResponse.json(result)

@@ -100,8 +100,7 @@ const baseParams = {
   credentialConfigUrl: 'https://console.cloud.google.com/iam-admin/serviceaccounts?project=p1',
   userId: 'user-1',
   userEmail: 'user@example.com',
-  actorType: 'user' as const,
-  actorId: 'user-1',
+  actor: { actorType: 'user' as const, actorId: 'user-1' },
 }
 
 /** テーブルオブジェクトごとの insert().values() 呼び出しを取り出す */
@@ -440,8 +439,7 @@ describe('releaseManagedInventoryInTx: 解除', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: false,
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // Location（リンク・管理者含む）は物理削除、Credential は managed フラグのみ解除
@@ -467,8 +465,7 @@ describe('releaseManagedInventoryInTx: 解除', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: true,
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // location 側 3 回 + credential 側 4 回（admins / note_credentials / nhi_links / 本体）
@@ -484,8 +481,7 @@ describe('releaseManagedInventoryInTx: 解除', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: 'phantom-only',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // 実体（預かったキー）を指さないレコードなので削除する
@@ -508,8 +504,7 @@ describe('releaseManagedInventoryInTx: 解除', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: 'phantom-only',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // 物理キーは失効していないため棚卸し対象として残す（キー方式→キーレス切り替え）
@@ -531,8 +526,7 @@ describe('releaseManagedInventoryInTx: 解除', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: false,
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.del).not.toHaveBeenCalled()

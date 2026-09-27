@@ -25,8 +25,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
       organizationId,
       requesterUserId: userId,
       requesterRole: role,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     return NextResponse.json({ success: true })

@@ -16,7 +16,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'settings', 'create')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
@@ -33,7 +33,7 @@ export const POST = withAuth(async (req, ctx, authCtx) => {
       organizationId,
       parsedParams.data.serviceId,
       parsed.data.name,
-      { actorType: 'user', actorId: userId },
+      authCtx.actor,
     )
     return NextResponse.json({ keyType: result }, { status: 201 })
   } catch (err) {

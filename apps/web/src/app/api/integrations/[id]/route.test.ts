@@ -379,8 +379,7 @@ describe('PATCH /api/integrations/[id]', () => {
         integrationId: 'int-1',
         organizationId: 'org-1',
         displayName: '新しい名前',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
     const body = await res.json()

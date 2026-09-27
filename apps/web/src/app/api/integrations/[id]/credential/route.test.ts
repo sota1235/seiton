@@ -220,8 +220,7 @@ describe('PUT /api/integrations/[id]/credential', () => {
         integrationId: 'int-1',
         organizationId: 'org-1',
         publicConfig: { appId: '12345', installationId: 678 },
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })

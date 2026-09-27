@@ -24,7 +24,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'inventory', 'update')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
@@ -41,8 +41,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
       locationId: parsedParams.data.locationId,
       organizationId,
       updates: parsed.data,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     return NextResponse.json({ location })
@@ -57,7 +56,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'inventory', 'delete')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
@@ -67,8 +66,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
     await deleteManualLocation({
       locationId: parsedParams.data.locationId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     return NextResponse.json({ success: true })

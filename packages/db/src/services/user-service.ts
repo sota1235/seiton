@@ -4,6 +4,7 @@ import { db } from '../index'
 import { users } from '../schema/users'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import type { HumanActor } from '../actor'
 
 export class UserServiceError extends Error {
   constructor(
@@ -19,13 +20,14 @@ export type UpdateUserRoleParams = {
   targetUserId: string
   organizationId: string
   newRole: UserRole
-  actorId: string
+  /** 操作者。自分自身のロール変更を禁止する判定にもユーザー ID を使う */
+  actor: HumanActor
 }
 
 export async function updateUserRole(params: UpdateUserRoleParams) {
-  const { targetUserId, organizationId, newRole, actorId } = params
+  const { targetUserId, organizationId, newRole, actor } = params
 
-  if (actorId === targetUserId) {
+  if (actor.actorId === targetUserId) {
     throw new UserServiceError('自分自身のロールは変更できません', 'SELF_ROLE_CHANGE')
   }
 
@@ -68,8 +70,7 @@ export async function updateUserRole(params: UpdateUserRoleParams) {
 
     await createAuditLog({
       organizationId,
-      actorType: 'user',
-      actorId,
+      actor,
       action: AUDIT_ACTIONS.USER_ROLE_UPDATE,
       resourceType: RESOURCE_TYPES.USER,
       resourceId: targetUserId,

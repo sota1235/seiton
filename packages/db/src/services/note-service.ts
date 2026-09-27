@@ -11,6 +11,7 @@ import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { userBelongsToOrg, usersBelongToOrg, teamBelongsToOrg } from './tenant-validation'
 import { assertNotManagedByIntegration } from './managed-inventory-service'
+import type { Actor } from '../actor'
 
 export class NoteServiceError extends Error {
   constructor(
@@ -28,8 +29,7 @@ export class NoteServiceError extends Error {
 }
 
 type ActorParams = {
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
+  actor: Actor
 }
 
 export type NoteCategory = 'system' | 'project' | 'team' | 'audit' | 'other'
@@ -133,7 +133,7 @@ export async function createNote(params: CreateNoteParams) {
     organizationId, title, description, body, category,
     ownerTeamId,
     credentialIds = [], adminUserIds = [],
-    createdByUserId, actorType, actorId,
+    createdByUserId, actor,
   } = params
 
   if (await findActiveTitleConflict(organizationId, title)) {
@@ -184,8 +184,7 @@ export async function createNote(params: CreateNoteParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_CREATE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: noteId,
@@ -204,8 +203,7 @@ export async function createNote(params: CreateNoteParams) {
       await createAuditLog(
         {
           organizationId,
-          actorType,
-          actorId,
+          actor,
           action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
           resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
           resourceId: credentialId,
@@ -239,7 +237,7 @@ export type UpdateNoteParams = {
 const EFFECTIVE_VALUE_FIELDS = ['ownerTeamId', 'status'] as const
 
 export async function updateNote(params: UpdateNoteParams) {
-  const { noteId, organizationId, requesterUserId, requesterRole, updates, actorType, actorId } = params
+  const { noteId, organizationId, requesterUserId, requesterRole, updates, actor } = params
 
   const existing = await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
 
@@ -298,8 +296,7 @@ export async function updateNote(params: UpdateNoteParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_UPDATE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: noteId,
@@ -321,7 +318,7 @@ export type DeleteNoteParams = {
 } & ActorParams
 
 export async function deleteNote(params: DeleteNoteParams) {
-  const { noteId, organizationId, actorType, actorId } = params
+  const { noteId, organizationId, actor } = params
 
   const existing = await db.query.notes.findFirst({
     where: and(eq(notes.id, noteId), eq(notes.organizationId, organizationId)),
@@ -350,8 +347,7 @@ export async function deleteNote(params: DeleteNoteParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_DELETE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: noteId,
@@ -377,7 +373,7 @@ export type AddNoteMembersParams = {
 } & ActorParams
 
 export async function addNoteCredentials(params: AddNoteMembersParams & { credentialIds: string[] }) {
-  const { noteId, organizationId, credentialIds, requesterUserId, requesterRole, actorType, actorId } = params
+  const { noteId, organizationId, credentialIds, requesterUserId, requesterRole, actor } = params
 
   const note = await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
 
@@ -406,8 +402,7 @@ export async function addNoteCredentials(params: AddNoteMembersParams & { creden
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: noteId,
@@ -420,8 +415,7 @@ export async function addNoteCredentials(params: AddNoteMembersParams & { creden
       await createAuditLog(
         {
           organizationId,
-          actorType,
-          actorId,
+          actor,
           action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
           resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
           resourceId: credentialId,
@@ -436,7 +430,7 @@ export async function addNoteCredentials(params: AddNoteMembersParams & { creden
 }
 
 export async function removeNoteCredential(params: AddNoteMembersParams & { credentialId: string }) {
-  const { noteId, organizationId, credentialId, requesterUserId, requesterRole, actorType, actorId } = params
+  const { noteId, organizationId, credentialId, requesterUserId, requesterRole, actor } = params
 
   const note = await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
 
@@ -468,8 +462,7 @@ export async function removeNoteCredential(params: AddNoteMembersParams & { cred
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_CREDENTIAL_REMOVE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: noteId,
@@ -480,8 +473,7 @@ export async function removeNoteCredential(params: AddNoteMembersParams & { cred
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_CREDENTIAL_REMOVE,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: credentialId,
@@ -501,7 +493,7 @@ export type NoteAdminParams = {
 } & ActorParams
 
 export async function addNoteAdmin(params: NoteAdminParams) {
-  const { noteId, userId, organizationId, requesterUserId, requesterRole, actorType, actorId } = params
+  const { noteId, userId, organizationId, requesterUserId, requesterRole, actor } = params
 
   await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
 
@@ -525,8 +517,7 @@ export async function addNoteAdmin(params: NoteAdminParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_ADMIN_ADD,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: noteId,
@@ -540,7 +531,7 @@ export async function addNoteAdmin(params: NoteAdminParams) {
 }
 
 export async function removeNoteAdmin(params: NoteAdminParams) {
-  const { noteId, userId, organizationId, requesterUserId, requesterRole, actorType, actorId } = params
+  const { noteId, userId, organizationId, requesterUserId, requesterRole, actor } = params
 
   await assertNoteManageable(noteId, organizationId, requesterUserId, requesterRole)
 
@@ -565,8 +556,7 @@ export async function removeNoteAdmin(params: NoteAdminParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.NOTE_ADMIN_REMOVE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: noteId,

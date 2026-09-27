@@ -1,6 +1,6 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notLike } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
+import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, SYSTEM_ACTOR } from '@seiton/db'
 import { readCloudflareCredential } from '@seiton/credentials-db/reader'
 import { cloudflareApiTokensUrl } from '@seiton/shared'
 import {
@@ -116,10 +116,7 @@ export async function scanCloudflareIntegration(
   }
 
   // Cloudflare プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'cloudflare', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'cloudflare', SYSTEM_ACTOR)
 
   // Workers Secret location のタイプを組織の serviceId / typeId に解決する
   const workersSecretType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET)

@@ -102,8 +102,7 @@ export const PATCH = withAuth(async (req, ctx, authCtx) => {
       requesterUserId: userId,
       requesterRole: role,
       updates: parsed.data,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     return NextResponse.json({ note: result.note })
@@ -118,7 +117,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'note', 'delete')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const parsedParams = paramsSchema.safeParse(await ctx.params)
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
@@ -128,8 +127,7 @@ export const DELETE = withAuth(async (_req, ctx, authCtx) => {
     await deleteNote({
       noteId: parsedParams.data.noteId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor: authCtx.actor,
     })
 
     return NextResponse.json({ success: true })

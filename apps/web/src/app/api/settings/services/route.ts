@@ -18,7 +18,7 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'settings', 'create')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId } = authCtx
   const body = await req.json()
   const parsed = postSchema.safeParse(body)
   if (!parsed.success) {
@@ -26,10 +26,7 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
   }
 
   try {
-    const result = await createCustomService(organizationId, parsed.data.name, {
-      actorType: 'user',
-      actorId: userId,
-    })
+    const result = await createCustomService(organizationId, parsed.data.name, authCtx.actor)
     return NextResponse.json({ service: result }, { status: 201 })
   } catch (err) {
     const errorResponse = serviceConfigErrorResponse(err)

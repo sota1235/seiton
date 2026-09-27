@@ -334,8 +334,9 @@ CREATE TABLE policies (
 CREATE TABLE audit_logs (
   id              TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id),
-  actor_type      TEXT NOT NULL,           -- 'user' | 'system' | 'slack_user'
-  actor_id        TEXT,                    -- user_id または slack_user_id
+  actor_type      TEXT NOT NULL,           -- 'user' | 'api_token' | 'system' | 'slack_user'
+  actor_id        TEXT,                    -- 操作したユーザーの user_id（api_token 経由でもユーザー ID）
+  api_token_id    TEXT,                    -- actor_type = 'api_token' のときの API トークン ID（FK なし。トークン削除後も履歴を残す）
   action          TEXT NOT NULL,           -- 例: 'enrichment.completed', 'risk.resolved', 'policy.created'
   resource_type   TEXT NOT NULL,           -- 'nhi' | 'inbox_item' | 'policy' | 'integration'
   resource_id     TEXT NOT NULL,

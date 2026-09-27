@@ -7,6 +7,8 @@ export type AuditLogEntry = {
   id: string
   actorType: string
   actorId: string | null
+  /** actorType が api_token のときのトークン ID（CLI 経由の操作） */
+  apiTokenId?: string | null
   action: string
   resourceType: string
   resourceId: string
@@ -52,6 +54,7 @@ function resolveActionLabel(log: AuditLogEntry): string {
 
 const ACTOR_TYPE_LABELS: Record<string, string> = {
   user: 'ユーザー',
+  api_token: 'CLI',
   system: 'システム',
   slack_user: 'Slack ユーザー',
 }
