@@ -2,6 +2,7 @@ import { defineBackground } from 'wxt/utils/define-background'
 import { findAdapter } from '../adapters/registry'
 import { ApiError, SeitonApiClient } from '../lib/api-client'
 import { getBaseUrl } from '../lib/config'
+import { runDiagnostics } from '../lib/diagnostics'
 import {
   isExtractionResultMessage,
   type BackgroundRequest,
@@ -83,6 +84,21 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
       case 'seiton:apply': {
         const client = await makeClient()
         return { ok: true, data: await client.applySync(request.payload) }
+      }
+      case 'seiton:diagnose': {
+        const baseUrl = await getBaseUrl()
+        const report = await runDiagnostics(baseUrl, {
+          fetchFn: fetch,
+          permissionsContains: (origins) => chrome.permissions.contains({ origins }),
+          // 未分割の Cookie と、接続先サイト自身を top-level とする分割 Cookie の両方を見る
+          getCookies: async (url) => {
+            const plain = await chrome.cookies.getAll({ url })
+            const partitioned = await chrome.cookies.getAll({ url, partitionKey: { topLevelSite: new URL(url).origin } })
+            return [...plain, ...partitioned]
+          },
+          extensionVersion: chrome.runtime.getManifest().version,
+        })
+        return { ok: true, data: report }
       }
     }
   } catch (err) {

@@ -1,6 +1,7 @@
 import type { SyncApplyResult, SyncPreviewResult } from '@seiton/shared'
 import type { ExtractionResult } from '../adapters/types'
 import type { SessionInfo } from './api-client'
+import type { DiagnosticsReport } from './diagnostics'
 import type { SyncApplyPayload, SyncPayload } from '../schemas/sync-payload'
 
 // popup ↔ background の型付きメッセージ。
@@ -11,6 +12,7 @@ export type BackgroundRequest =
   | { type: 'seiton:scan'; tabId: number }
   | { type: 'seiton:preview'; payload: SyncPayload }
   | { type: 'seiton:apply'; payload: SyncApplyPayload }
+  | { type: 'seiton:diagnose' }
 
 export type ScanSuccess = {
   extraction: ExtractionResult
@@ -25,6 +27,7 @@ export type SessionResponse = BackgroundResponse<SessionInfo>
 export type ScanResponse = BackgroundResponse<ScanSuccess>
 export type PreviewResponse = BackgroundResponse<SyncPreviewResult>
 export type ApplyResponse = BackgroundResponse<{ result: SyncApplyResult }>
+export type DiagnoseResponse = BackgroundResponse<DiagnosticsReport>
 
 /** 注入された extractor content script が background へ返す結果メッセージ */
 export type ExtractionResultMessage = {

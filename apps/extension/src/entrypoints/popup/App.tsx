@@ -11,8 +11,10 @@ import type {
   ScanResponse,
   ScanSuccess,
   SessionResponse,
+  DiagnoseResponse,
 } from '../../lib/messages'
 import { buildSyncPayload } from '../../lib/payload'
+import { formatDiagnostics } from '../../lib/diagnostics'
 import type { SyncPayload } from '../../schemas/sync-payload'
 
 function send<T>(request: BackgroundRequest): Promise<BackgroundResponse<T>> {
@@ -107,6 +109,29 @@ export function App() {
     setSessionStatus('loading')
     await loadSession()
   }, [baseUrl, loadSession])
+
+  const [diagnostics, setDiagnostics] = useState<string | null>(null)
+  const handleDiagnose = useCallback(async () => {
+    setDiagnostics('診断中…')
+    const res: DiagnoseResponse = await send({ type: 'seiton:diagnose' })
+    setDiagnostics(res.ok ? formatDiagnostics(res.data) : `診断に失敗しました: ${res.error.message}`)
+  }, [])
+
+  // 接続トラブル時の切り分け用。レポートは Cookie の値を含まない（lib/diagnostics.ts）
+  const diagnosticsPanel = (
+    <div style={{ marginTop: 12 }}>
+      <button style={{ ...styles.button, background: '#4b5563' }} onClick={() => void handleDiagnose()}>
+        接続を診断
+      </button>
+      {diagnostics && (
+        <textarea
+          readOnly
+          value={diagnostics}
+          style={{ display: 'block', width: '100%', height: 160, marginTop: 8, fontSize: 11, fontFamily: 'monospace' }}
+        />
+      )}
+    </div>
+  )
 
   const openOptions = useCallback((e: MouseEvent) => {
     e.preventDefault()
@@ -211,6 +236,7 @@ export function App() {
           seiton を開いて認証を通す
         </button>
         <p style={styles.muted}>認証後にこの popup を開き直してください。</p>
+        {diagnosticsPanel}
       </div>
     )
   }
@@ -225,6 +251,19 @@ export function App() {
         <p style={styles.muted}>
           接続先: {baseUrl}（<a href="#" onClick={openOptions}>変更</a>）
         </p>
+        {diagnosticsPanel}
+      </div>
+    )
+  }
+
+  if (sessionStatus === 'error') {
+    return (
+      <div style={styles.container}>
+        <div style={{ ...styles.section, ...styles.error }}>{error}</div>
+        <p style={styles.muted}>
+          接続先: {baseUrl}（<a href="#" onClick={openOptions}>変更</a>）
+        </p>
+        {diagnosticsPanel}
       </div>
     )
   }
