@@ -92,7 +92,8 @@ test.describe('Inventory', () => {
 
   test('未紐付けの Location に既存の Credential を紐付けできる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
-    await createCredential(request, fixture)
+    const credentialName = uniqueName('cred')
+    await createCredential(request, fixture, { name: credentialName })
     const location = await createLocation(request, fixture, uniqueName('loc'))
 
     await page.goto(`/inventory/${location.id}`)
@@ -100,12 +101,11 @@ test.describe('Inventory', () => {
       page.getByText('この NHI にはまだ Credential が紐付けられていません。'),
     ).toBeVisible()
 
-    // 既存の Credential を選択して紐付け
+    // 既存の Credential を名前で検索して選択し、紐付ける
     await page.getByRole('button', { name: 'Credential を登録する' }).click()
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: new RegExp(fixture.serviceName) })
-      .click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('名前で検索...').fill(credentialName)
+    await dialog.getByRole('button', { name: new RegExp(credentialName) }).click()
 
     await expect(page.getByText('紐付けされた Credential')).toBeVisible()
   })

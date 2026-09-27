@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { Loader2, Plus } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
@@ -79,7 +79,11 @@ export default function InventoryPage() {
     }
   }, [locationFilters])
 
+  // 検索欄の入力ごとに取得するため、後から出したリクエストの結果だけを反映する
+  // （応答が前後すると古い検索条件の結果で一覧が上書きされる）
+  const credentialsRequestSeq = useRef(0)
   const fetchCredentials = useCallback(async () => {
+    const seq = ++credentialsRequestSeq.current
     setLoading(true)
     try {
       const params = new URLSearchParams()
@@ -90,11 +94,12 @@ export default function InventoryPage() {
       const res = await fetch(`/api/inventory/credentials?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (seq !== credentialsRequestSeq.current) return
       setCredentialItems(data.items)
     } catch (err) {
       console.error(err)
     } finally {
-      setLoading(false)
+      if (seq === credentialsRequestSeq.current) setLoading(false)
     }
   }, [credentialFilters])
 
