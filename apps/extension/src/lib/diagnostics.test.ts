@@ -25,6 +25,7 @@ function deps(overrides: Partial<DiagnosticsDeps> = {}): DiagnosticsDeps {
     permissionsContains: vi.fn().mockResolvedValue(true),
     getCookies: vi.fn().mockResolvedValue([]),
     extensionVersion: '0.0.2',
+    extensionOrigin: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop',
     now: () => 1_000_000,
     ...overrides,
   }
@@ -60,6 +61,7 @@ describe('runDiagnostics', () => {
       'https://seiton.example.com/api/extension/session',
       expect.objectContaining({ credentials: 'include', redirect: 'manual' }),
     )
+    expect(text).toContain('extensionOrigin: chrome-extension://abcdefghijklmnopabcdefghijklmnop')
     expect(text).toContain('hostPermission: granted')
     expect(text).toContain('EXCEPTION TypeError: Failed to fetch')
     expect(text).toContain('cookies: (none visible to the extension)')

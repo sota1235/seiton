@@ -33,13 +33,19 @@ export function withExtensionAuth(handler: AuthedHandler) {
       return NextResponse.json({ error: 'Extension API is not configured' }, { status: 500 })
     }
 
+    // どのチェックで拒否したかを code で返す。allowlist 自体は返さないが、
+    // クライアントが送った Origin は本人の値なので echo して設定ミスの切り分けに使う
     const origin = req.headers.get('origin')
     if (!origin || !allowedOrigins.includes(origin)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      console.warn(`extension auth: origin not allowed: ${origin ?? '(none)'}`)
+      return NextResponse.json(
+        { error: 'Forbidden', code: 'ORIGIN_NOT_ALLOWED', receivedOrigin: origin },
+        { status: 403 },
+      )
     }
 
     if (req.headers.get(EXTENSION_CLIENT_HEADER) !== EXTENSION_CLIENT_HEADER_VALUE) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      return NextResponse.json({ error: 'Forbidden', code: 'CLIENT_HEADER_MISSING' }, { status: 403 })
     }
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {

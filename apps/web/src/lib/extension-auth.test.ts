@@ -82,19 +82,25 @@ describe('withExtensionAuth', () => {
     expect(res.status).toBe(403)
   })
 
-  it('許可リストにない Origin は 403 を返す', async () => {
+  it('許可リストにない Origin は 403 を返し、受け取った Origin を code 付きで echo する', async () => {
     const res = await withExtensionAuth(okHandler)(
       makeRequest({ origin: 'https://evil.example.com' }),
       mockCtx,
     )
 
     expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({
+      error: 'Forbidden',
+      code: 'ORIGIN_NOT_ALLOWED',
+      receivedOrigin: 'https://evil.example.com',
+    })
   })
 
   it('カスタムヘッダがない場合 403 を返す（CSRF 防御）', async () => {
     const res = await withExtensionAuth(okHandler)(makeRequest({ clientHeader: null }), mockCtx)
 
     expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ code: 'CLIENT_HEADER_MISSING' })
     expect(mocks.auth).not.toHaveBeenCalled()
   })
 

@@ -21,6 +21,8 @@ export type CookieSummary = {
 
 export type DiagnosticsReport = {
   extensionVersion: string
+  /** この拡張が Origin ヘッダとして送る値。サーバーの EXTENSION_ALLOWED_ORIGINS と突き合わせる */
+  extensionOrigin: string
   baseUrl: string
   hostPermissionGranted: boolean
   health: ProbeResult
@@ -33,6 +35,7 @@ export type DiagnosticsDeps = {
   permissionsContains: (origins: string[]) => Promise<boolean>
   getCookies: (baseUrl: string) => Promise<chrome.cookies.Cookie[]>
   extensionVersion: string
+  extensionOrigin: string
   now?: () => number
 }
 
@@ -100,7 +103,15 @@ export async function runDiagnostics(baseUrl: string, deps: DiagnosticsDeps): Pr
     cookies = { error: err instanceof Error ? err.message : String(err) }
   }
 
-  return { extensionVersion: deps.extensionVersion, baseUrl, hostPermissionGranted, health, session, cookies }
+  return {
+    extensionVersion: deps.extensionVersion,
+    extensionOrigin: deps.extensionOrigin,
+    baseUrl,
+    hostPermissionGranted,
+    health,
+    session,
+    cookies,
+  }
 }
 
 function formatProbe(label: string, p: ProbeResult): string {
@@ -115,6 +126,7 @@ function formatProbe(label: string, p: ProbeResult): string {
 export function formatDiagnostics(r: DiagnosticsReport): string {
   const lines = [
     `seiton sync ${r.extensionVersion}`,
+    `extensionOrigin: ${r.extensionOrigin}  ← EXTENSION_ALLOWED_ORIGINS に完全一致で含める値`,
     `baseUrl: ${r.baseUrl}`,
     `hostPermission: ${r.hostPermissionGranted ? 'granted' : 'MISSING'}`,
     formatProbe('GET /api/health (no cookies)', r.health),

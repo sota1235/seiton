@@ -97,6 +97,7 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
             return [...plain, ...partitioned]
           },
           extensionVersion: chrome.runtime.getManifest().version,
+          extensionOrigin: new URL(chrome.runtime.getURL('/')).origin,
         })
         return { ok: true, data: report }
       }

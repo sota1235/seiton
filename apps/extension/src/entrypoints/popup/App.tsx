@@ -60,6 +60,7 @@ export function App() {
   const [applyResult, setApplyResult] = useState<SyncApplyResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const extensionOrigin = new URL(chrome.runtime.getURL('/')).origin
 
   const loadSession = useCallback(async () => {
     const res: SessionResponse = await send<SessionInfo>({ type: 'seiton:session' })
@@ -70,11 +71,17 @@ export function App() {
       setSessionStatus('unauthenticated')
     } else if (res.error.code === 'REDIRECTED') {
       setSessionStatus('redirected')
+    } else if (res.error.code === 'ORIGIN_NOT_ALLOWED') {
+      setSessionStatus('error')
+      setError(
+        `seiton がこの拡張からのアクセスを許可していません。サーバーの EXTENSION_ALLOWED_ORIGINS に ` +
+          `${extensionOrigin} を（末尾スラッシュなし・完全一致で）含めてください`,
+      )
     } else {
       setSessionStatus('error')
-      setError(res.error.message)
+      setError(res.error.code ? `${res.error.message} (${res.error.code})` : res.error.message)
     }
-  }, [])
+  }, [extensionOrigin])
 
   useEffect(() => {
     void getBaseUrl().then(async (url) => {
