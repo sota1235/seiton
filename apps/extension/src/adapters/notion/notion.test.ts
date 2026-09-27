@@ -43,27 +43,50 @@ describe('notionAdapter', () => {
     expect(result.warnings).toEqual([])
   })
 
-  it('新 URL（app.notion.com/developers/connections）のページからも抽出する', () => {
+  it('現行の Connections ページ（テーブル構造）から抽出する', () => {
     const result = notionAdapter.extract(
-      loadFixture('developers-connections-v1.html', 'https://app.notion.com/developers/connections'),
+      loadFixture('developers-connections-v1.html', 'https://app.notion.com/developers/connections#main'),
     )
 
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    // ナビの /developers/connections（ID なし）は候補にしない
     expect(result.credentials).toHaveLength(2)
-    expect(result.credentials[0]).toMatchObject({
-      externalId: '21c8d3f0-0a1b-4c2d-8e3f-abcdefabcdef',
+    // DOM に ID がないため externalId は「ワークスペース/名前」、hint は null、
+    // configUrl は一覧ページ（hash なし）
+    expect(result.credentials[0]).toEqual({
+      externalId: 'Example Workspace/CI Deploy Bot',
       displayName: 'CI Deploy Bot',
-      identifierHint: '7Qz2',
-      configUrl: 'https://app.notion.com/developers/connections/21c8d3f0-0a1b-4c2d-8e3f-abcdefabcdef',
+      keyTypeName: 'Internal Integration Secret',
+      identifierHint: null,
+      configUrl: 'https://app.notion.com/developers/connections',
+      metadata: {
+        workspace: 'Example Workspace',
+        authType: 'アクセストークン',
+        owner: 'Alice',
+        capabilities: 'コンテンツを読み取る、更新、挿入、ユーザー情報を読み取る',
+      },
     })
-    // 絶対 URL の href はそのまま使う
+    // OAuth 型・画像アバター（頭文字なし）の行
     expect(result.credentials[1]).toMatchObject({
-      externalId: '9f8e7d6c-5b4a-4321-8765-0fedcba98765',
-      configUrl: 'https://app.notion.com/developers/connections/9f8e7d6c-5b4a-4321-8765-0fedcba98765',
+      externalId: 'Another Workspace/Public Sync App',
+      displayName: 'Public Sync App',
+      keyTypeName: 'OAuth Access Token',
+      metadata: { owner: 'Bob' },
     })
     expect(result.warnings).toEqual([])
+  })
+
+  it('テーブルの行が壊れていても他の行は抽出する', () => {
+    loadFixture('developers-connections-v1.html', 'https://app.notion.com/developers/connections')
+    const tbody = document.querySelector('tbody')!
+    tbody.insertAdjacentHTML('beforeend', '<tr><td><div></div></td><td></td><td></td><td></td><td></td></tr>')
+
+    const result = notionAdapter.extract(document)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.credentials).toHaveLength(2)
+    expect(result.warnings).toHaveLength(1)
   })
 
   it('reveal 済みシークレット全文が DOM にあっても絶対に出力へ含めない（重要）', () => {

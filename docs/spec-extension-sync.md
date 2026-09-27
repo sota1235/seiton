@@ -88,6 +88,17 @@ UNIQUE (organization_id, service_id, source, external_id)。
 - 全件スキャンに含まれない既知レコード → `disappeared_at` 記録のみ（**自動 revoke しない**）。監査ログ `extension_sync.disappeared`
 - 手動登録済み credential との重複疑い（同一サービス・keyType・hint）は preview の `possible_duplicate` として警告し人が判断
 
+## 5.3 Notion アダプタの制約（実ページ確認結果、2026-09）
+
+現行の一覧ページ `https://app.notion.com/developers/connections` は `<table>`（列: コネクト / インストール可能なワークスペース / 認証の種類 / オーナー / 作成済み）で、**行ごとのリンクや ID が DOM に存在せず、シークレットのマスク表示も一覧には出ない**。このため:
+
+- `externalId` は「ワークスペース/名前」の合成キー。名前を変更すると別キー扱い（新規 + 消失）になり、プレビューで人が判断する
+- `identifierHint` は null（一覧からは取れない）。`configUrl` は一覧ページの URL
+- `keyTypeName` は「認証の種類」列の表示から決める（OAuth 系の文言なら `OAuth Access Token`、それ以外は `Internal Integration Secret`）
+- 列見出しはロケール依存のため列の位置で扱う
+
+安定 ID とヒントが必要になった場合の改善案: 詳細ページ（`/developers/connections/<id>`、URL に ID・マスク済みシークレットあり）用アダプタを追加し、同期レコードを ID ベースに引き上げる。
+
 ## 6. 今後のフェーズ
 
 - Phase B: 2つ目のアダプタ（汎用性検証）、パース失敗テレメトリ、CI での zip 生成

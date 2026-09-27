@@ -31,6 +31,8 @@ API による自動スキャンが困難な SaaS（例: Notion）の管理画面
 
 セレクタを変更したら `version` を bump し、日付付きの新 fixture を追加して旧 fixture は回帰テストとして残す。
 
+Notion の現行一覧ページ（`app.notion.com/developers/connections`）はテーブル構造で、行に ID もマスク済みシークレットも出ない。そのため externalId は「ワークスペース/名前」、identifierHint は null になる（`docs/spec-extension-sync.md` §5.3）。
+
 ## 開発
 
 ```bash

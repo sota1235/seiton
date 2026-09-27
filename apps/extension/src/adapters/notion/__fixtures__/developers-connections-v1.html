@@ -1,22 +1,36 @@
-<!-- 新 URL https://app.notion.com/developers/connections の想定構造（2026-09 時点、実ページ未検証） -->
+<!-- https://app.notion.com/developers/connections の実ページ構造（2026-09-27 に取得した HTML から
+     class / style / svg を落として整形。1 行目は実データを元にした構造、2 行目は OAuth 型・画像アバターの
+     バリエーションを想定して追加した合成行）。行にリンクも ID もなく、シークレットも表示されない -->
 <div id="root">
+  <nav><a href="https://app.notion.com/developers">Notion開発者</a><a href="https://app.notion.com/developers/connections">コネクト</a></nav>
   <main>
-    <h1>Connections</h1>
-    <nav><a href="/developers/connections">Connections</a></nav>
-    <ul>
-      <li>
-        <a href="/developers/connections/21c8d3f0-0a1b-4c2d-8e3f-abcdefabcdef">
-          <h3>CI Deploy Bot</h3>
-          <p>Internal</p>
-          <span>ntn_••••••••••••7Qz2</span>
-        </a>
-      </li>
-      <li>
-        <a href="https://app.notion.com/developers/connections/9f8e7d6c-5b4a-4321-8765-0fedcba98765">
-          <h3>Wiki Sync</h3>
-          <p>Internal</p>
-        </a>
-      </li>
-    </ul>
+    <h1>コネクト</h1>
+    <table>
+      <thead>
+        <tr>
+          <th><div><div role="button" tabindex="0"><div>コネクト</div></div></div></th>
+          <th><div><div role="button" tabindex="0"><div>インストール可能なワークスペース：</div></div></div></th>
+          <th><div><div role="button" tabindex="0"><div>認証の種類</div></div></div></th>
+          <th><div><div role="button" tabindex="0"><div>オーナー</div></div></div></th>
+          <th><div><div role="button" tabindex="0"><div>作成済み</div><svg></svg></div></div></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><div><div><div><div>C</div></div><div><div><div><div>CI Deploy Bot</div></div></div><div>コンテンツを読み取る、更新、挿入、ユーザー情報を読み取る</div></div></div></div></td>
+          <td><div><div><div data-popup-origin="true"><div><div><div><div><span>🏠</span></div></div></div><div>Example Workspace</div></div></div></div></div></td>
+          <td><div><div>アクセストークン</div></div></td>
+          <td><div><div><div><div><div><div><div><div><div>A</div></div></div></div></div><div>Alice</div><div>（あなた）</div></div></div></div></div></td>
+          <td><div><div>たった今</div></div></td>
+        </tr>
+        <tr>
+          <td><div><div><div><img alt="" src="data:image/png;base64,"></div><div><div><div><div>Public Sync App</div></div></div><div>コンテンツを読み取る</div></div></div></div></td>
+          <td><div><div><div data-popup-origin="true"><div><div><div><div><span>🏢</span></div></div></div><div>Another Workspace</div></div></div></div></div></td>
+          <td><div><div>OAuth</div></div></td>
+          <td><div><div><div><div><div><div><div><div><div>B</div></div></div></div></div><div>Bob</div></div></div></div></div></td>
+          <td><div><div>3日前</div></div></td>
+        </tr>
+      </tbody>
+    </table>
   </main>
 </div>
