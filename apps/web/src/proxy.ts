@@ -21,5 +21,7 @@ export default auth((req) => {
 })
 
 export const config = {
-  matcher: ['/((?!api/auth|api/health|_next/static|_next/image|favicon.ico).*)'],
+  // api/extension は Chrome 拡張からの fetch 用。未ログイン時に /login へ 307 させず
+  // withExtensionAuth が JSON 401 を返せるよう middleware から除外する
+  matcher: ['/((?!api/auth|api/health|api/extension|_next/static|_next/image|favicon.ico).*)'],
 }

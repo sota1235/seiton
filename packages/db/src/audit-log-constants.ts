@@ -9,6 +9,7 @@ export const RESOURCE_TYPES = {
   NOTE: 'note',
   NOTE_TEMPLATE: 'note_template',
   INTEGRATION: 'integration',
+  CREDENTIAL_SYNC_RECORD: 'credential_sync_record',
 } as const
 
 export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
@@ -79,6 +80,10 @@ export const AUDIT_ACTIONS = {
   ONEPASSWORD_SYNC_TARGET_DISMISS: 'integration.onepassword.sync_target.dismiss',
   ONEPASSWORD_SYNC_TARGET_RESTORE: 'integration.onepassword.sync_target.restore',
   ONEPASSWORD_SYNC_TARGET_DELETE: 'integration.onepassword.sync_target.delete',
+  // Chrome 拡張による半自動同期
+  EXTENSION_SYNC_CREATE: 'extension_sync.create',
+  EXTENSION_SYNC_UPDATE: 'extension_sync.update',
+  EXTENSION_SYNC_DISAPPEARED: 'extension_sync.disappeared',
 } as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]

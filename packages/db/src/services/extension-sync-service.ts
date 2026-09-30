@@ -1,0 +1,428 @@
+import { and, eq, inArray } from 'drizzle-orm'
+import { createId } from '@paralleldrive/cuid2'
+import type {
+  SyncCandidate,
+  SyncPreviewItem,
+  SyncPreviewResult,
+  SyncApplyResult,
+} from '@seiton/shared'
+import { EXTENSION_SYNC_LIMITS } from '@seiton/shared'
+import { db } from '../index'
+import { identityCredentials } from '../schema/identity-credentials'
+import { credentialSyncRecords } from '../schema/credential-sync-records'
+import { services } from '../schema/services'
+import { createAuditLog } from '../audit-log-helper'
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { isUniqueViolation } from './db-errors'
+
+export type PreviewCredentialSyncParams = {
+  organizationId: string
+  servicePresetName: string
+  source: string
+  candidates: SyncCandidate[]
+}
+
+export type ApplyCredentialSyncParams = PreviewCredentialSyncParams & {
+  actorId: string
+  adapterVersion: number
+  approvedExternalIds: string[]
+}
+
+export class ExtensionSyncError extends Error {
+  constructor(
+    message: string,
+    public readonly code:
+      | 'SERVICE_NOT_ACTIVATED'
+      | 'KEY_TYPE_NOT_FOUND'
+      | 'HINT_REJECTED'
+      | 'BATCH_TOO_LARGE'
+      | 'DUPLICATE',
+  ) {
+    super(message)
+    this.name = 'ExtensionSyncError'
+  }
+}
+
+// identifier_hint はサニタイズ済みの末尾数文字（英数字のみ・最大8文字）しか受け付けない。
+// シークレット全文が混入するバグ・攻撃への最終防衛線（拡張側の branded type /
+// sanitize / Zod strict に続く4層目）
+const SAFE_HINT_PATTERN = /^[A-Za-z0-9]{1,8}$/
+
+function assertHintsSafe(candidates: SyncCandidate[]): void {
+  for (const candidate of candidates) {
+    if (candidate.identifierHint !== null && !SAFE_HINT_PATTERN.test(candidate.identifierHint)) {
+      throw new ExtensionSyncError(
+        `identifierHint rejected for externalId=${candidate.externalId}: hints must be short masked suffixes`,
+        'HINT_REJECTED',
+      )
+    }
+  }
+}
+
+function assertBatchSize(candidates: SyncCandidate[]): void {
+  if (candidates.length > EXTENSION_SYNC_LIMITS.MAX_CANDIDATES) {
+    throw new ExtensionSyncError(
+      `Too many candidates: ${candidates.length} > ${EXTENSION_SYNC_LIMITS.MAX_CANDIDATES}`,
+      'BATCH_TOO_LARGE',
+    )
+  }
+}
+
+async function resolveActiveService(organizationId: string, servicePresetName: string) {
+  const service = await db.query.services.findFirst({
+    where: and(
+      eq(services.organizationId, organizationId),
+      eq(services.name, servicePresetName),
+      eq(services.isActive, true),
+    ),
+    with: {
+      keyTypes: true,
+    },
+  })
+
+  if (!service) {
+    throw new ExtensionSyncError(
+      `Service "${servicePresetName}" is not activated for this organization`,
+      'SERVICE_NOT_ACTIVATED',
+    )
+  }
+
+  return service
+}
+
+/** 候補中の keyTypeName をすべて keyTypeId に解決する。未知の keyType はエラー */
+function resolveKeyTypeIds(
+  service: Awaited<ReturnType<typeof resolveActiveService>>,
+  candidates: SyncCandidate[],
+): Map<string, string> {
+  const keyTypeIdByName = new Map<string, string>()
+  for (const candidate of candidates) {
+    if (keyTypeIdByName.has(candidate.keyTypeName)) continue
+    const keyType = service.keyTypes.find((kt) => kt.name === candidate.keyTypeName)
+    if (!keyType) {
+      throw new ExtensionSyncError(
+        `Key type "${candidate.keyTypeName}" not found for service "${service.name}"`,
+        'KEY_TYPE_NOT_FOUND',
+      )
+    }
+    keyTypeIdByName.set(candidate.keyTypeName, keyType.id)
+  }
+  return keyTypeIdByName
+}
+
+type SyncRecordRow = typeof credentialSyncRecords.$inferSelect
+
+async function loadSyncRecords(
+  organizationId: string,
+  serviceId: string,
+  source: string,
+): Promise<SyncRecordRow[]> {
+  return db.query.credentialSyncRecords.findMany({
+    where: and(
+      eq(credentialSyncRecords.organizationId, organizationId),
+      eq(credentialSyncRecords.serviceId, serviceId),
+      eq(credentialSyncRecords.source, source),
+    ),
+  })
+}
+
+/** 同期済み credential の機械管理フィールド差分。人が編集する purpose 等は対象外 */
+function diffMachineFields(
+  candidate: SyncCandidate,
+  credential: { identifierHint: string | null; configUrl: string | null },
+  record: SyncRecordRow,
+): string[] {
+  const changed: string[] = []
+  if (candidate.identifierHint !== null && candidate.identifierHint !== credential.identifierHint) {
+    changed.push('identifierHint')
+  }
+  if (candidate.configUrl !== null && candidate.configUrl !== credential.configUrl) {
+    changed.push('configUrl')
+  }
+  if (candidate.displayName !== record.displayName) {
+    changed.push('displayName')
+  }
+  return changed
+}
+
+/**
+ * 同期候補と既存データの差分を計算する（読み取り専用）。
+ * 拡張の popup がこの結果をプレビュー表示し、ユーザーが承認した候補のみ
+ * applyCredentialSync で書き込む
+ */
+export async function previewCredentialSync(
+  params: PreviewCredentialSyncParams,
+): Promise<SyncPreviewResult> {
+  assertBatchSize(params.candidates)
+  assertHintsSafe(params.candidates)
+
+  const service = await resolveActiveService(params.organizationId, params.servicePresetName)
+  const keyTypeIdByName = resolveKeyTypeIds(service, params.candidates)
+  const records = await loadSyncRecords(params.organizationId, service.id, params.source)
+  const recordByExternalId = new Map(records.map((r) => [r.externalId, r]))
+
+  const linkedCredentialIds = records.map((r) => r.credentialId)
+  const linkedCredentials = linkedCredentialIds.length
+    ? await db.query.identityCredentials.findMany({
+        where: and(
+          eq(identityCredentials.organizationId, params.organizationId),
+          inArray(identityCredentials.id, linkedCredentialIds),
+        ),
+      })
+    : []
+  const credentialById = new Map(linkedCredentials.map((c) => [c.id, c]))
+
+  // 手動登録済み credential との重複疑いヒューリスティック:
+  // 同一サービス・同一 keyType・同一 identifier_hint の未同期 credential を警告する。
+  // hint は衝突し得るため正本にはせず、あくまで人が判断するための警告に留める
+  const newCandidateHints = params.candidates
+    .filter((c) => !recordByExternalId.has(c.externalId) && c.identifierHint !== null)
+    .map((c) => c.identifierHint as string)
+  const hintMatches = newCandidateHints.length
+    ? await db.query.identityCredentials.findMany({
+        where: and(
+          eq(identityCredentials.organizationId, params.organizationId),
+          eq(identityCredentials.serviceId, service.id),
+          inArray(identityCredentials.identifierHint, newCandidateHints),
+        ),
+      })
+    : []
+  const syncedCredentialIds = new Set(linkedCredentialIds)
+
+  const items: SyncPreviewItem[] = params.candidates.map((candidate) => {
+    const record = recordByExternalId.get(candidate.externalId)
+
+    if (record) {
+      const credential = credentialById.get(record.credentialId)
+      const changedFields = credential ? diffMachineFields(candidate, credential, record) : []
+      return {
+        externalId: candidate.externalId,
+        disposition: changedFields.length > 0 ? ('update' as const) : ('unchanged' as const),
+        existingCredentialId: record.credentialId,
+        changedFields,
+      }
+    }
+
+    const keyTypeId = keyTypeIdByName.get(candidate.keyTypeName)
+    const duplicate = hintMatches.find(
+      (c) =>
+        !syncedCredentialIds.has(c.id) &&
+        c.keyTypeId === keyTypeId &&
+        c.identifierHint === candidate.identifierHint,
+    )
+    if (duplicate) {
+      return {
+        externalId: candidate.externalId,
+        disposition: 'possible_duplicate' as const,
+        existingCredentialId: duplicate.id,
+        changedFields: [],
+      }
+    }
+
+    return {
+      externalId: candidate.externalId,
+      disposition: 'create' as const,
+      existingCredentialId: null,
+      changedFields: [],
+    }
+  })
+
+  const candidateExternalIds = new Set(params.candidates.map((c) => c.externalId))
+  const disappeared = records
+    .filter((r) => !candidateExternalIds.has(r.externalId))
+    .map((r) => ({
+      externalId: r.externalId,
+      credentialId: r.credentialId,
+      displayName: r.displayName,
+    }))
+
+  return { items, disappeared }
+}
+
+/**
+ * ユーザーが承認した同期候補を書き込む（1トランザクション）。
+ * - sync record がない候補: credential + sync record を新規作成
+ * - sync record がある候補: 機械管理フィールド（identifier_hint / config_url）のみ更新。
+ *   人が編集した purpose / owner / sensitivity_level は上書きしない
+ * - 今回の全件スキャンに含まれない既知レコード: disappeared_at を記録するのみ
+ *   （自動 revoke はしない。人のレビューに委ねる）
+ */
+export async function applyCredentialSync(
+  params: ApplyCredentialSyncParams,
+): Promise<SyncApplyResult> {
+  assertBatchSize(params.candidates)
+  assertHintsSafe(params.candidates)
+
+  const service = await resolveActiveService(params.organizationId, params.servicePresetName)
+  const approvedSet = new Set(params.approvedExternalIds)
+  const approvedCandidates = params.candidates.filter((c) => approvedSet.has(c.externalId))
+  const keyTypeIdByName = resolveKeyTypeIds(service, approvedCandidates)
+  const records = await loadSyncRecords(params.organizationId, service.id, params.source)
+  const recordByExternalId = new Map(records.map((r) => [r.externalId, r]))
+
+  const linkedCredentialIds = records.map((r) => r.credentialId)
+  const linkedCredentials = linkedCredentialIds.length
+    ? await db.query.identityCredentials.findMany({
+        where: and(
+          eq(identityCredentials.organizationId, params.organizationId),
+          inArray(identityCredentials.id, linkedCredentialIds),
+        ),
+      })
+    : []
+  const credentialById = new Map(linkedCredentials.map((c) => [c.id, c]))
+
+  const now = new Date()
+  const result: SyncApplyResult = { created: 0, updated: 0, unchanged: 0, disappeared: 0 }
+
+  try {
+    await db.transaction(async (tx) => {
+      for (const candidate of approvedCandidates) {
+        const record = recordByExternalId.get(candidate.externalId)
+
+        if (!record) {
+          const credentialId = createId()
+          await tx.insert(identityCredentials).values({
+            id: credentialId,
+            organizationId: params.organizationId,
+            serviceId: service.id,
+            keyTypeId: keyTypeIdByName.get(candidate.keyTypeName)!,
+            // purpose の初期値として SaaS 側の表示名を入れる（以後は人が編集）
+            purpose: candidate.displayName,
+            identifierHint: candidate.identifierHint,
+            configUrl: candidate.configUrl,
+            enrichedBy: params.actorId,
+            enrichedAt: now,
+            enrichmentSource: 'extension',
+          })
+
+          await tx.insert(credentialSyncRecords).values({
+            id: createId(),
+            organizationId: params.organizationId,
+            serviceId: service.id,
+            credentialId,
+            source: params.source,
+            externalId: candidate.externalId,
+            displayName: candidate.displayName,
+            adapterVersion: params.adapterVersion,
+            lastSeenAt: now,
+          })
+
+          await createAuditLog({
+            organizationId: params.organizationId,
+            actorType: 'user',
+            actorId: params.actorId,
+            action: AUDIT_ACTIONS.EXTENSION_SYNC_CREATE,
+            resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+            resourceId: credentialId,
+            after: {
+              source: params.source,
+              externalId: candidate.externalId,
+              displayName: candidate.displayName,
+              keyTypeName: candidate.keyTypeName,
+            },
+          }, tx)
+
+          result.created += 1
+          continue
+        }
+
+        const credential = credentialById.get(record.credentialId)
+        const changedFields = credential ? diffMachineFields(candidate, credential, record) : []
+
+        if (changedFields.length === 0) {
+          // 変更なしでも「まだ SaaS 側に存在する」事実は記録する
+          await tx
+            .update(credentialSyncRecords)
+            .set({ lastSeenAt: now, disappearedAt: null, adapterVersion: params.adapterVersion, updatedAt: now })
+            .where(eq(credentialSyncRecords.id, record.id))
+          result.unchanged += 1
+          continue
+        }
+
+        if (changedFields.includes('identifierHint') || changedFields.includes('configUrl')) {
+          const updates: Partial<typeof identityCredentials.$inferInsert> = { updatedAt: now }
+          if (changedFields.includes('identifierHint')) updates.identifierHint = candidate.identifierHint
+          if (changedFields.includes('configUrl')) updates.configUrl = candidate.configUrl
+          await tx
+            .update(identityCredentials)
+            .set(updates)
+            .where(
+              and(
+                eq(identityCredentials.id, record.credentialId),
+                eq(identityCredentials.organizationId, params.organizationId),
+              ),
+            )
+        }
+
+        await tx
+          .update(credentialSyncRecords)
+          .set({
+            displayName: candidate.displayName,
+            adapterVersion: params.adapterVersion,
+            lastSeenAt: now,
+            disappearedAt: null,
+            updatedAt: now,
+          })
+          .where(eq(credentialSyncRecords.id, record.id))
+
+        await createAuditLog({
+          organizationId: params.organizationId,
+          actorType: 'user',
+          actorId: params.actorId,
+          action: AUDIT_ACTIONS.EXTENSION_SYNC_UPDATE,
+          resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+          resourceId: record.credentialId,
+          before: credential
+            ? { identifierHint: credential.identifierHint, configUrl: credential.configUrl, displayName: record.displayName }
+            : null,
+          after: {
+            identifierHint: candidate.identifierHint,
+            configUrl: candidate.configUrl,
+            displayName: candidate.displayName,
+            changedFields,
+          },
+        }, tx)
+
+        result.updated += 1
+      }
+
+      // 全件スキャンに含まれない既知レコード → disappeared_at を記録
+      // （candidates はページ全体の抽出結果なので、承認有無に関わらず存在確認として使える）
+      const candidateExternalIds = new Set(params.candidates.map((c) => c.externalId))
+      for (const record of records) {
+        if (candidateExternalIds.has(record.externalId)) continue
+        if (record.disappearedAt !== null) continue
+
+        await tx
+          .update(credentialSyncRecords)
+          .set({ disappearedAt: now, updatedAt: now })
+          .where(eq(credentialSyncRecords.id, record.id))
+
+        await createAuditLog({
+          organizationId: params.organizationId,
+          actorType: 'user',
+          actorId: params.actorId,
+          action: AUDIT_ACTIONS.EXTENSION_SYNC_DISAPPEARED,
+          resourceType: RESOURCE_TYPES.CREDENTIAL_SYNC_RECORD,
+          resourceId: record.id,
+          after: {
+            source: params.source,
+            externalId: record.externalId,
+            credentialId: record.credentialId,
+          },
+        }, tx)
+
+        result.disappeared += 1
+      }
+    })
+  } catch (err) {
+    // 並行する同期が同じ externalId を先に作成した場合、ユニークインデックス違反を
+    // DUPLICATE として扱う（生の 23505 を 500 にしない）
+    if (isUniqueViolation(err)) {
+      throw new ExtensionSyncError('同じ externalId の同期レコードが既に存在します', 'DUPLICATE')
+    }
+    throw err
+  }
+
+  return result
+}

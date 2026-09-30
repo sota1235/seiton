@@ -1,0 +1,57 @@
+// Chrome 拡張同期の入力上限。
+// DB カラム長（credential_sync_records / identity_credentials）と乖離させないこと。
+// IDENTIFIER_HINT は DB の identity_credentials.identifier_hint varchar(50) より
+// 意図的に厳しい値（末尾4文字のみ送る設計のため、シークレット全文の混入を弾く）。
+export const EXTENSION_SYNC_LIMITS = {
+  SOURCE: 50,
+  EXTERNAL_ID: 200,
+  DISPLAY_NAME: 200,
+  KEY_TYPE_NAME: 100,
+  IDENTIFIER_HINT: 8,
+  CONFIG_URL: 2048,
+  METADATA_KEY: 50,
+  METADATA_VALUE: 200,
+  MAX_CANDIDATES: 200,
+  SERVICE_PRESET_NAME: 100,
+} as const
+
+// 拡張からのリクエストに必須のクライアント識別ヘッダ（CSRF 多層防御の一部）
+export const EXTENSION_CLIENT_HEADER = 'x-seiton-client'
+export const EXTENSION_CLIENT_HEADER_VALUE = 'extension'
+
+export type SyncDisposition = 'create' | 'update' | 'unchanged' | 'possible_duplicate'
+
+// サーバーに送る同期候補。ペイロード最小化のため、拡張内部でのみ使う表示用
+// メタデータ（adapters/types.ts 側）はこの型に含めない
+export type SyncCandidate = {
+  externalId: string
+  displayName: string
+  keyTypeName: string
+  identifierHint: string | null
+  configUrl: string | null
+}
+
+export type SyncPreviewItem = {
+  externalId: string
+  disposition: SyncDisposition
+  existingCredentialId: string | null
+  changedFields: string[]
+}
+
+export type SyncDisappearedItem = {
+  externalId: string
+  credentialId: string
+  displayName: string | null
+}
+
+export type SyncPreviewResult = {
+  items: SyncPreviewItem[]
+  disappeared: SyncDisappearedItem[]
+}
+
+export type SyncApplyResult = {
+  created: number
+  updated: number
+  unchanged: number
+  disappeared: number
+}

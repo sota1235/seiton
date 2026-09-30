@@ -24,7 +24,7 @@ export type KeyType =
   | 'deploy_key'
   | 'other'
 
-export type EnrichmentSource = 'slack' | 'manual' | 'scanner'
+export type EnrichmentSource = 'slack' | 'manual' | 'scanner' | 'extension'
 
 // 台帳ライフサイクル（spec-inventory-lifecycle.md）。「発行元での事実」は issuer_status に分離し、
 // この 2 値には発行元の状態を混ぜない

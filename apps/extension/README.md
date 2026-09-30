@@ -1,0 +1,66 @@
+# @seiton/extension — seiton sync
+
+API による自動スキャンが困難な SaaS（例: Notion）の管理画面から、credential を seiton へ半自動同期する Chrome 拡張（Manifest V3 / [WXT](https://wxt.dev)）。
+
+## 仕組み
+
+1. 管理者が対象 SaaS の管理画面（例: Notion の Connections `https://app.notion.com/developers/connections`。旧 My integrations も可）を開き、拡張 popup の「このページをスキャン」を押す
+2. background が extractor content script をそのタブにオンデマンド注入し、サイトアダプタが DOM から候補（表示名・外部 ID・マスクヒント）を抽出する
+3. popup が `POST /api/extension/sync/preview` の差分（新規 / 更新 / 変更なし / 重複疑い / 消失）を表示し、ユーザーが同期対象を承認する
+4. 承認された候補のみ `POST /api/extension/sync/apply` で書き込まれる
+
+常駐 content script は持たない（`activeTab` + ユーザー起点の注入のみ）。認証は seiton の NextAuth セッション Cookie に相乗りし、サーバー側は Origin allowlist（`EXTENSION_ALLOWED_ORIGINS`）+ カスタムヘッダで CSRF を防ぐ。seiton の接続先はオプションページで実行時に切り替えられる（`optional_host_permissions`、後述）。
+
+## セキュリティ契約（最重要）
+
+**シークレット全文を送信・保存してはならない。** 多層防御:
+
+1. `identifierHint` は branded type `MaskedHint`。`lib/sanitize.ts` の `sanitizeHint()`（末尾4英数字のみ）だけが生成できる
+2. アダプタは reveal ボタンを操作しない・input の `.value` を読まない・マスク表示（`•` 等を含む）のテキストしか拾わない
+3. 送信前に Zod スキーマ（`schemas/sync-payload.ts`、`.strict()` + hint 最大8文字）で検証
+4. サーバー側でも同じ検証 + シークレット形状パターンの拒否（422）
+
+新しいアダプタを書くときは、この契約を守っていることを fixture テスト（reveal 済みシークレットを含む DOM でも全文が出力に含まれない）で必ず証明すること。
+
+## アダプタの追加方法
+
+1. `src/adapters/<id>/index.ts` に `SiteAdapter` を実装（`src/adapters/types.ts` の契約コメント参照）
+2. `__fixtures__/*.html` と `<id>.test.ts` を追加
+3. `src/adapters/registry.ts` に1行追加
+4. 対象サービスがプリセットにない場合は `packages/db/src/seeds/service-presets-catalog.ts` に追加
+
+セレクタを変更したら `version` を bump し、日付付きの新 fixture を追加して旧 fixture は回帰テストとして残す。
+
+Notion の現行一覧ページ（`app.notion.com/developers/connections`）はテーブル構造で、行に ID もマスク済みシークレットも出ない。そのため externalId は「ワークスペース/名前」、identifierHint は null になる（`docs/spec-extension-sync.md` §5.3）。
+
+## 開発
+
+```bash
+pnpm --filter @seiton/extension run dev:chrome   # HMR 付き開発（Chrome が起動する）
+pnpm --filter @seiton/extension run build        # .output/chrome-mv3/ に本番ビルド
+pnpm --filter @seiton/extension run zip          # 配布用 zip
+pnpm --filter @seiton/extension run test         # Vitest（アダプタは fixture ベース）
+```
+
+ビルド時の環境変数（いずれも省略可）:
+
+| 変数 | 説明 |
+|---|---|
+| `WXT_SEITON_ORIGINS` | ビルド時に事前付与しておく seiton の Origin（カンマ区切り）。デフォルト `http://localhost:3000/*`。**通常は不要** — 接続先はオプションページで保存した時点で `optional_host_permissions` により実行時に許可を要求するため、staging / prod へ切り替えるのにビルドし直す必要はない |
+| `WXT_EXTENSION_KEY` | 拡張 ID を固定する manifest `key`。staging / prod の `EXTENSION_ALLOWED_ORIGINS` と突き合わせる場合は必須 |
+
+### 接続先の切り替え（実行時）
+
+1. 拡張のオプションページで seiton の URL を入力して「保存」
+2. Chrome がその Origin へのアクセス許可ダイアログを出すので許可する（`lib/permissions.ts`。許可は永続し、静的な host_permissions と同じく Cookie 送信・CORS 免除が効く）
+3. popup 側でも未許可を検知すると「アクセスを許可」ボタンを出す
+
+`optional_host_permissions` は `https://*/*` / `http://localhost/*` / `http://127.0.0.1/*` を宣言しているが、任意権限はインストール時の警告には出ず、実際に要求した Origin だけが許可される。これに合わせて、オプションページの URL 検証（`lib/origin.ts`）も平文 http は localhost / 127.0.0.1 のみ受け付ける（manifest 側の一覧は同ファイルの `LOCAL_HTTP_HOSTNAMES` から生成される）。
+
+## 手動 E2E（staging）
+
+1. `pnpm --filter @seiton/extension run build`
+2. `chrome://extensions` → デベロッパーモード → 「パッケージ化されていない拡張機能を読み込む」→ `.output/chrome-mv3/` を選択し、表示された拡張 ID を控える
+3. staging の Cloud Run に `EXTENSION_ALLOWED_ORIGINS=chrome-extension://<拡張ID>` を設定
+4. 拡張のオプションページで接続先を staging の URL に変更して保存し、アクセス許可ダイアログを許可する
+5. seiton にログイン → Settings で Notion プリセットを有効化 → Notion の Connections（`app.notion.com/developers/connections`）を開き popup からスキャン → プレビュー → 同期 → seiton の Inventory に反映されることを確認

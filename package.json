@@ -24,7 +24,10 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "@webext-core/isolated-element": "1.1.4"
+    }
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^4.0.18",
