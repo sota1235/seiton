@@ -16,6 +16,17 @@ const nextConfig: NextConfig = {
     '/docs': ['./content/docs/**/*'],
     '/docs/[...slug]': ['./content/docs/**/*'],
   },
+  // 社内向けツールのため検索エンジンにインデックスさせない。
+  // HTML 以外（API・ファイル等）も対象にするため meta タグに加えてヘッダーでも指定する。
+  // robots.txt の Disallow はクロール自体を止めて noindex が読まれなくなるため使わない
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
+    ]
+  },
 }
 
 export default nextConfig
