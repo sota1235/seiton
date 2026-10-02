@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## プロジェクト概要
 
-**seiton** は Non-Human Identity (NHI)（APIキー・サービスアカウント等）のライフサイクルを管理するプラットフォーム。GitHub / AWS / Google Cloud をスキャンし、発見した NHI を半自動で棚卸し・リスク評価する。
+**seiton** は Non-Human Identity (NHI)（APIキー・サービスアカウント等）のライフサイクルを管理するプラットフォーム。外部サービス（対応サービスは下記 `scanner-job` を参照）をスキャンし、発見した NHI を半自動で棚卸しする。
 
 ## 現在の状況
 
@@ -29,8 +29,6 @@ seiton/
     └── migration/    # DB マイグレーション + シード実行（Cloud Run Job）
 ```
 
-※ `jobs/risk-assessment`（リスク判定バッチ）は計画のみで未実装。
-
 ### サービス間の責務
 
 | サービス | 役割 |
@@ -38,25 +36,13 @@ seiton/
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
 | `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、待機中は min=0 に縮小する（`docs/spec-scan-async-execution.md` §7） |
-| `risk-assessment-job` | （未実装）ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
-
-### Pub/Sub トピック
-
-| トピック | 発行者 → 購読者 |
-|---|---|
-| `nhi-detected` | scanner-job → risk-assessment-job |
-| `risk-flagged` | risk-assessment-job → slack-app |
-| `enrichment-completed` | slack-app → risk-assessment-job |
-| `note-updated` | web → risk-assessment-job |
-
-※ 上記トピックはいずれも未実装。スキャンの非同期実行は Pub/Sub ではなく **PostgreSQL キュー（pg-boss）** で実装済み（`docs/spec-scan-async-execution.md`）。定期実行と、キューのドレイン起動のみ **Cloud Scheduler** が担う（min=0 の Cloud Run では常駐ポーリング・プロセス内 cron が維持できないため）。risk-assessment 連携を実装する際もキューは同方式に揃えることを推奨する。
 
 ## 技術スタック
 
 - **フレームワーク**: Next.js 16 (App Router)
 - **言語**: TypeScript
 - **UI**: Tailwind CSS + shadcn/ui
-- **ORM**: Drizzle ORM（スキーマ定義は `packages/db/schema/`）
+- **ORM**: Drizzle ORM（スキーマ定義は `packages/db/src/schema/`）
 - **DB**: PostgreSQL 16（ローカルは Docker。アプリ DB `seiton_dev` と credentials DB `seiton_credentials` の 2 つ）
 - **キュー**: pg-boss（PostgreSQL）
 - **認証**: Auth.js (NextAuth v5) + Google OAuth（GitHub OAuth は未使用）
