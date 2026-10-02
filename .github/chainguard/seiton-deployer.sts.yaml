@@ -1,0 +1,14 @@
+# Octo STS の信頼ポリシー（https://github.com/octo-sts/app）。
+# sota1235/seiton-deployer の Deploy to Staging ワークフローが、デプロイ対象のコードを
+# checkout するためにこのリポジトリの読み取りトークンを発行できるようにする。
+# main ブランチの build ジョブ（environment: staging-build）以外からは発行できない
+issuer: https://token.actions.githubusercontent.com
+subject: repo:sota1235/seiton-deployer:environment:staging-build
+claim_pattern:
+  job_workflow_ref: sota1235/seiton-deployer/\.github/workflows/deploy-staging\.yml@refs/heads/main
+  # リポジトリ名は削除後に同名で再作成できるため、変更不能な ID でも縛る
+  repository_id: "1401593278"
+  repository_owner_id: "2968860"
+
+permissions:
+  contents: read
