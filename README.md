@@ -57,7 +57,7 @@ seiton/
 ### 前提条件
 
 - Node.js 24
-- pnpm 10
+- pnpm 12（バージョンは `mise.toml` / `package.json` の `packageManager` で固定。[mise](https://mise.jdx.dev/) を使う場合は `mise install` で揃う）
 - Docker
 
 ### 手順
