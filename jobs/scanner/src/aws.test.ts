@@ -367,6 +367,8 @@ describe('scanAWSIntegration', () => {
     const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
     expect(insertValues).toMatchObject({
       identifierHint: 'AKIAEXAMPLE1234567',
+      // 名前は作成時に IAM ユーザー名から自動生成する
+      name: 'ci-user',
       purpose: 'AWS IAM Access Key for ci-user',
       configUrl:
         'https://console.aws.amazon.com/iam/home#/users/details/ci-user?section=security_credentials',

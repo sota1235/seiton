@@ -388,6 +388,8 @@ describe('scanGitHubIntegration', () => {
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
     const credentialValues = mocks.txValuesMock.mock.calls[0]?.[0]
     expect(credentialValues).toMatchObject({
+      // 名前は作成時にリポジトリとキーのタイトルから自動生成する
+      name: 'test-org/repo1: CI Key',
       configUrl: 'https://github.com/test-org/repo1/settings/keys/42',
     })
   })

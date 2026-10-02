@@ -20,7 +20,7 @@ import {
   fetchIAMUsers,
   fetchIAMAccessKeys,
 } from './aws-fetch'
-import type { ScanSummaryItem } from '@seiton/shared'
+import { toCredentialName, type ScanSummaryItem } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
 import { shouldUpdateLastUsedAt, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
@@ -307,6 +307,8 @@ export async function scanAWSIntegration(
             organizationId,
             serviceId: awsAccessKeyResolved.serviceId,
             keyTypeId: awsAccessKeyResolved.keyTypeId,
+            // 名前は作成時のみ自動生成する（以後はユーザーの編集を尊重し、スキャナは上書きしない）
+            name: toCredentialName(accessKey.userName),
             purpose: `AWS IAM Access Key for ${accessKey.userName}`,
             permissions: { source: 'scanner', summary: 'iam-access-key' },
             sensitivityLevel: 'high',

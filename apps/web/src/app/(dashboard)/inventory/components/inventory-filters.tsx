@@ -100,7 +100,7 @@ export function InventoryFilters({
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
         <input
           type="text"
-          placeholder="サービス名で検索..."
+          placeholder="名前で検索..."
           value={credentialFilters.search}
           onChange={(e) =>
             onCredentialFilterChange({ ...credentialFilters, search: e.target.value })

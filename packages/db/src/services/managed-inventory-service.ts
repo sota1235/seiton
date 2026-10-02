@@ -8,6 +8,7 @@ import {
   MANAGED_CREDENTIAL_DEFAULT_SENSITIVITY,
   MANAGED_CREDENTIAL_DEFAULT_ROTATION_PERIOD_DAYS,
   MANAGED_LOCATION_NOTE,
+  toCredentialName,
 } from '@seiton/shared'
 import { db } from '../index'
 import { identityCredentials } from '../schema/identity-credentials'
@@ -338,6 +339,11 @@ export function buildManagedLocationPath(integrationId: string): string {
   return `integrations/${integrationId}`
 }
 
+/** 管理 Credential の自動生成名。どのインテグレーションの認証情報かを一覧で見分けられるようにする */
+function managedCredentialName(params: SyncManagedInventoryParams): string | null {
+  return toCredentialName(`seiton 連携: ${params.integrationDisplayName}`)
+}
+
 /** スキャナ生成のデフォルト値のまま（人手の enrichment が入っていない）行か */
 function isScannerDefaultRow(row: typeof identityCredentials.$inferSelect): boolean {
   return row.enrichmentSource === 'scanner' && row.enrichedBy === null
@@ -375,6 +381,8 @@ async function adoptOrCreateManagedCredential(
       .set({
         managedIntegrationId: params.integrationId,
         status: 'active',
+        // 名前は未設定のときだけ補う（スキャナが付けた名前・ユーザーが付けた名前は保持する）
+        ...(existing.name === null ? { name: managedCredentialName(params) } : {}),
         ...(overwrite
           ? {
               purpose: def.purpose,
@@ -402,6 +410,8 @@ async function adoptOrCreateManagedCredential(
     organizationId: params.organizationId,
     serviceId: keyType.serviceId,
     keyTypeId: keyType.keyTypeId,
+    // 名前は作成時のみ自動生成する（以後はユーザーの編集を尊重する）
+    name: managedCredentialName(params),
     purpose: def.purpose,
     sensitivityLevel: MANAGED_CREDENTIAL_DEFAULT_SENSITIVITY,
     rotationPeriodDays: MANAGED_CREDENTIAL_DEFAULT_ROTATION_PERIOD_DAYS,

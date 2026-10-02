@@ -6,7 +6,7 @@ import { and, eq, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
-import type { ScanSummaryItem } from '@seiton/shared'
+import { toCredentialName, type ScanSummaryItem } from '@seiton/shared'
 import { LOCATION_TYPE_KEYS } from '@seiton/db'
 import {
   type DiscoveredSecret,
@@ -287,6 +287,8 @@ export async function scanGitHubIntegration(
           organizationId,
           serviceId: ghDeployKeyResolved.serviceId,
           keyTypeId: ghDeployKeyResolved.keyTypeId,
+          // 名前は作成時のみ自動生成する（以後はユーザーの編集を尊重し、スキャナは上書きしない）
+          name: toCredentialName(dk.keyTitle ? `${dk.repoPath}: ${dk.keyTitle}` : dk.repoPath),
           purpose: `GitHub Deploy Key for ${dk.repoPath}`,
           permissions: { source: 'scanner', summary: readOnly ? 'read-only' : 'read-write' },
           sensitivityLevel: 'medium',

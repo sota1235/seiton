@@ -1,5 +1,7 @@
 'use client'
 
+import { useId } from 'react'
+import { CREDENTIAL_NAME_MAX_LENGTH } from '@seiton/shared'
 import { SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceTypeSelect } from '@/components/service-type-select'
@@ -13,6 +15,7 @@ import { AdminSelectField } from './admin-select-field'
 export type CredentialFieldValues = {
   serviceId: string
   keyTypeId: string
+  name: string
   purpose: string
   permissions: string
   ownerTeamId: string
@@ -24,6 +27,7 @@ export type CredentialFieldValues = {
 export const EMPTY_CREDENTIAL_FIELDS: CredentialFieldValues = {
   serviceId: '',
   keyTypeId: '',
+  name: '',
   purpose: '',
   permissions: '',
   ownerTeamId: '',
@@ -65,6 +69,7 @@ export function CredentialFields({
   currentUserId,
   usersError,
 }: CredentialFieldsProps) {
+  const nameInputId = useId()
   const { can } = usePermission()
   const { services, reload: reloadServices } = useCredentialServiceOptions(enabled)
   const { teams, error: teamsError } = useTeamOptions(enabled)
@@ -76,6 +81,18 @@ export function CredentialFields({
   return (
     <>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="sm:col-span-2">
+          <label htmlFor={nameInputId} className="block text-xs font-medium text-gray-600 mb-1">名前</label>
+          <input
+            id={nameInputId}
+            type="text"
+            value={values.name}
+            maxLength={CREDENTIAL_NAME_MAX_LENGTH}
+            onChange={(e) => handleChange('name', e.target.value)}
+            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+            placeholder="例: 本番デプロイ用 GitHub PAT"
+          />
+        </div>
         <ServiceTypeSelect
           services={services}
           serviceId={values.serviceId}

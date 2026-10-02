@@ -5,7 +5,14 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   findMany: vi.fn(),
   createCredential: vi.fn(),
+  ilike: vi.fn(),
 }))
+
+vi.mock('drizzle-orm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('drizzle-orm')>()
+  mocks.ilike.mockImplementation(actual.ilike)
+  return { ...actual, ilike: mocks.ilike }
+})
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
 vi.mock('@seiton/db', () => ({
@@ -21,6 +28,7 @@ vi.mock('@seiton/db', () => ({
   identityCredentials: {
     organizationId: 'organizationId',
     serviceId: 'serviceId',
+    name: 'name',
     createdAt: 'createdAt',
     status: 'status',
   },
@@ -124,6 +132,45 @@ describe('GET /api/inventory/credentials', () => {
         where: expect.anything(),
       }),
     )
+  })
+
+  it('search で名前を部分一致検索する（LIKE のメタ文字はエスケープする）', async () => {
+    const res = await GET(
+      makeRequest('http://localhost/api/inventory/credentials?search=deploy_100%25'),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(200)
+    expect(mocks.ilike).toHaveBeenCalledWith('name', '%deploy\\_100\\%%')
+  })
+
+  it('一覧の各行に名前を含める', async () => {
+    mocks.findMany.mockResolvedValue([
+      {
+        id: 'cred-1',
+        name: '本番デプロイ用',
+        service: { id: 'svc-1', name: 'GitHub', iconUrl: null },
+        keyType: { id: 'kt-1', name: 'PAT' },
+        purpose: null,
+        ownerTeam: null,
+        ownerTeamId: null,
+        sensitivityLevel: 'medium',
+        lastRotatedAt: null,
+        rotationPeriodDays: null,
+        status: 'active',
+        issuerStatus: null,
+        issuerMissingSince: null,
+        plannedAction: null,
+        sourceIntegrationId: null,
+        nhiLinks: [],
+        createdAt: '2025-01-01T00:00:00Z',
+        managedIntegration: null,
+      },
+    ])
+
+    const res = await GET(makeRequest('http://localhost/api/inventory/credentials'), mockCtx)
+    const body = await res.json()
+    expect(body.items[0].name).toBe('本番デプロイ用')
   })
 
   it('status=all で全件取得する', async () => {

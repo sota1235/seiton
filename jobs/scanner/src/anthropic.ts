@@ -2,7 +2,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq } from 'drizzle-orm'
 import { db, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
 import { readAnthropicCredential } from '@seiton/credentials-db/reader'
-import { anthropicApiKeysUrl } from '@seiton/shared'
+import { anthropicApiKeysUrl, toCredentialName } from '@seiton/shared'
 import type { ScanSummaryItem } from '@seiton/shared'
 import { type DiscoveredAnthropicApiKey, fetchOrganizationApiKeys, fetchWorkspaceNames } from './anthropic-fetch'
 import { scannedDetailsChanged, syncCredentialPresence } from './scan-helpers'
@@ -175,6 +175,8 @@ export async function scanAnthropicIntegration(
           organizationId,
           serviceId: resolved.serviceId,
           keyTypeId: resolved.keyTypeId,
+          // 名前は作成時のみ自動生成する（以後はユーザーの編集を尊重し、スキャナは上書きしない）
+          name: toCredentialName(key.name ?? key.apiKeyId),
           purpose: `Claude API Key: ${key.name ?? key.apiKeyId}`,
           permissions: newPermissions,
           sensitivityLevel: 'high',

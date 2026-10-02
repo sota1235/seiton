@@ -7,9 +7,14 @@ const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
   updateCredential: vi.fn(),
   archiveCredential: vi.fn(),
+  usersFindFirst: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
+
+beforeEach(() => {
+  mocks.usersFindFirst.mockResolvedValue({ role: 'admin' })
+})
 vi.mock('@seiton/db', () => {
   class CredentialServiceError extends Error {
     constructor(message: string, public readonly code: string) {
@@ -23,7 +28,7 @@ vi.mock('@seiton/db', () => {
         identityCredentials: { findFirst: mocks.findFirst },
         auditLogs: { findMany: mocks.findMany },
         organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
-        users: { findFirst: vi.fn().mockResolvedValue({ role: 'admin' }) },
+        users: { findFirst: mocks.usersFindFirst },
       },
     },
     organizations: { id: 'id' },
@@ -183,6 +188,28 @@ describe('PATCH /api/inventory/credentials/[credentialId]', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
+  it('member 権限でも名前を編集でき、操作者として監査ログ用の actor を渡す', async () => {
+    mocks.usersFindFirst.mockResolvedValueOnce({ role: 'member' })
+    mocks.updateCredential.mockResolvedValue({ id: 'cred-1', name: 'メンバーが付けた名前' })
+
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/credentials/cred-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'メンバーが付けた名前' }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+    expect(mocks.updateCredential).toHaveBeenCalledWith(
+      expect.objectContaining({
+        updates: { name: 'メンバーが付けた名前' },
+        actorType: 'user',
+        actorId: 'user-1',
+      }),
+    )
+  })
+
   it('バリデーションエラーで 400 を返す', async () => {
     const res = await PATCH(
       makeRequest('http://localhost/api/inventory/credentials/cred-1', {
@@ -210,6 +237,53 @@ describe('PATCH /api/inventory/credentials/[credentialId]', () => {
 
     const body = await res.json()
     expect(body.credential.serviceId).toBe('svc-2')
+  })
+
+  it('名前を更新する（前後の空白は除く）', async () => {
+    mocks.updateCredential.mockResolvedValue({ id: 'cred-1', name: '本番デプロイ用' })
+
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/credentials/cred-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: '  本番デプロイ用  ' }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+    expect(mocks.updateCredential).toHaveBeenCalledWith(
+      expect.objectContaining({ updates: { name: '本番デプロイ用' }, actorType: 'user', actorId: 'user-1' }),
+    )
+  })
+
+  it('空文字の名前は null（名前を消す）としてサービス層に渡す', async () => {
+    mocks.updateCredential.mockResolvedValue({ id: 'cred-1', name: null })
+
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/credentials/cred-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: '   ' }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+    expect(mocks.updateCredential).toHaveBeenCalledWith(
+      expect.objectContaining({ updates: { name: null } }),
+    )
+  })
+
+  it('上限を超える名前は 400 を返す', async () => {
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/credentials/cred-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'a'.repeat(201) }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(400)
+    expect(mocks.updateCredential).not.toHaveBeenCalled()
   })
 
   it('lastRotatedAt を更新する', async () => {

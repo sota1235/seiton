@@ -13,6 +13,7 @@ type CredentialSearchResult = {
   id: string
   service: { id: string; name: string }
   keyType: { id: string; name: string }
+  name?: string | null
   ownerTeamName: string | null
   ownerTeamId: string | null
   locationCount: number
@@ -138,6 +139,7 @@ export function AddCredentialDialog({
         serviceId: formData.serviceId,
         keyTypeId: formData.keyTypeId,
       }
+      if (formData.name.trim()) body.name = formData.name.trim()
       if (formData.purpose) body.purpose = formData.purpose
       // 権限欄は自由入力だが、API は permissions jsonb オブジェクトを受け取る
       const permissions = toManualPermissions(formData.permissions)
@@ -200,7 +202,7 @@ export function AddCredentialDialog({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
-              placeholder="サービス名で検索..."
+              placeholder="名前で検索..."
             />
           </div>
 
@@ -222,8 +224,11 @@ export function AddCredentialDialog({
                   disabled={isSubmitting}
                   className="w-full text-left p-3 border rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50"
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-gray-900">{sub.service.name}</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-sm font-medium text-gray-900 break-all">
+                      {sub.name ?? <span className="text-gray-400 font-normal">名前未設定</span>}
+                    </span>
+                    <span className="text-xs text-gray-500 shrink-0">{sub.service.name}</span>
                     <span className="text-xs text-gray-400">
                       {sub.keyType.name}
                     </span>
