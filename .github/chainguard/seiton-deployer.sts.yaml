@@ -1,7 +1,9 @@
 # Octo STS の信頼ポリシー（https://github.com/octo-sts/app）。
 # sota1235/seiton-deployer の Deploy to Staging ワークフローが、デプロイ対象のコードを
 # checkout するためにこのリポジトリの読み取りトークンを発行できるようにする。
-# main ブランチの build ジョブ（environment: staging-build）以外からは発行できない
+# main ブランチの build ジョブ（environment: staging-build）以外からは発行できない。
+# public リポジトリなら checkout にトークンは不要なため、public 化する前に
+# このファイルと deployer 側の Octo STS ステップを削除する
 issuer: https://token.actions.githubusercontent.com
 subject: repo:sota1235/seiton-deployer:environment:staging-build
 claim_pattern:
