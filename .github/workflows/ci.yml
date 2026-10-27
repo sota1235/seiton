@@ -1,10 +1,23 @@
 name: CI
 
+# lint / test / E2E の結果に影響しないファイルだけの変更では走らせない（Actions 実行時間の節約）。
+# 変更ファイルが「すべて」ここに該当する場合のみスキップされる。
+# ユーザー向けドキュメント（apps/web/content/docs/）は lint:docs と web の表示に関わるため対象外にしないこと。
+# NOTE: main に必須ステータスチェックを設定する場合、ワークフローごとスキップされると
+# チェックが pending のままになるため、ジョブ単位の判定に切り替えること
 on:
   push:
     branches: [main]
+    paths-ignore: &ci-paths-ignore
+      - 'docs/**'
+      - 'README.md'
+      - 'CLAUDE.md'
+      - '.claude/**'
+      - '.github/chainguard/**'
+      - '.github/workflows/lint-workflows.yml'
   pull_request:
     branches: [main]
+    paths-ignore: *ci-paths-ignore
 
 # 既定を無権限にし、必要な権限はジョブごとに与える
 permissions: {}
