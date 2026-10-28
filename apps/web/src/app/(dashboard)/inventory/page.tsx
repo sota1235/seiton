@@ -59,7 +59,11 @@ export default function InventoryPage() {
   const [createLocationDialogOpen, setCreateLocationDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  // 検索欄の入力・フィルタ変更ごとに取得するため、後から出したリクエストの結果だけを反映する
+  // （応答が前後すると古い検索条件の結果で一覧が上書きされる）
+  const locationsRequestSeq = useRef(0)
   const fetchLocations = useCallback(async () => {
+    const seq = ++locationsRequestSeq.current
     setLoading(true)
     try {
       const params = new URLSearchParams()
@@ -71,16 +75,15 @@ export default function InventoryPage() {
       const res = await fetch(`/api/inventory/locations?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (seq !== locationsRequestSeq.current) return
       setLocationItems(data.items)
     } catch (err) {
       console.error(err)
     } finally {
-      setLoading(false)
+      if (seq === locationsRequestSeq.current) setLoading(false)
     }
   }, [locationFilters])
 
-  // 検索欄の入力ごとに取得するため、後から出したリクエストの結果だけを反映する
-  // （応答が前後すると古い検索条件の結果で一覧が上書きされる）
   const credentialsRequestSeq = useRef(0)
   const fetchCredentials = useCallback(async () => {
     const seq = ++credentialsRequestSeq.current
