@@ -2,7 +2,7 @@
  * デプロイされているバージョン情報。
  *
  * 値は Docker イメージのビルド時に build-arg → ENV として焼き込まれる
- * （`apps/web/Dockerfile` と `.github/workflows/deploy-staging.yml`）。
+ * （`apps/web/Dockerfile` と sota1235/seiton-deployer の `deploy-staging.yml`）。
  * イメージ自身がバージョンを持つため、Cloud Run の環境変数設定とズレることがない。
  *
  * ローカル開発では未設定になり、`isBuilt: false` として扱う。
