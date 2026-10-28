@@ -11,7 +11,9 @@ COPY packages/shared/package.json ./packages/shared/
 COPY packages/credentials-db/package.json ./packages/credentials-db/
 COPY packages/queue/package.json ./packages/queue/
 COPY apps/web/package.json ./apps/web/
-RUN pnpm install --frozen-lockfile
+# 一部の package.json しかコピーしていないため、--filter で対象を絞る。
+# pnpm 12 は未指定だと lockfile 上の全 importer の package.json を要求して失敗する
+RUN pnpm install --frozen-lockfile --filter @seiton/web...
 
 # --- Builder ---
 FROM base AS builder
