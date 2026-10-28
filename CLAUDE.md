@@ -86,40 +86,28 @@ pnpm storybook:build
 
 ## ステージング環境へのデプロイ
 
-任意のブランチを共有 staging 環境（Cloud Run）にデプロイできる。GitHub Actions の `Deploy to Staging` ワークフロー（`.github/workflows/deploy-staging.yml`）を `workflow_dispatch` で起動する。
+任意のブランチを共有 staging 環境（Cloud Run）にデプロイできる。デプロイは別リポジトリ **`sota1235/seiton-deployer`**（private）の `Deploy to Staging` ワークフローで行い、このリポジトリには GCP への認証経路を置かない（このリポジトリを将来 public にするため）。
 
 ```bash
-# gh CLI から起動する場合
-gh workflow run deploy-staging.yml \
+gh workflow run deploy-staging.yml -R sota1235/seiton-deployer \
   -f branch=<デプロイするブランチ名> \
   -f skip_migration=false
 
 # 実行状況の確認
-gh run list --workflow=deploy-staging.yml
+gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 ```
 
-GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run workflow` でブランチ名を入力して実行する。
-
-**ワークフローの入力**
-
-| 入力 | 必須 | 説明 |
-|---|---|---|
-| `branch` | ✅ | デプロイするブランチ名 |
-| `skip_migration` | - | DB マイグレーションをスキップする。**シード（プリセット投入）もスキップされる**ため、プリセット追加を含むブランチでは false にすること（デフォルト: false） |
-
-**デプロイの流れ**（詳細は `deploy-staging.yml` を参照）
-
-1. web / migration / scanner / slack-app の Docker イメージをビルドし Artifact Registry に push
-2. migration job（`seiton-migration-staging`）をデプロイ・実行（スキーマを先に更新してから新コードを出す。マイグレーション後にシード＝サービスプリセット等も冪等に投入される）
-3. web service（`seiton-web-staging`、リージョン: asia-northeast1）をデプロイ
-4. `/api/health` でヘルスチェック
+ワークフローの入力・処理の流れ・権限の構成は seiton-deployer の README を参照。
 
 **注意事項**
 
-- staging は共有環境が 1 つのみ。`concurrency` で同時デプロイは直列化されるが、他の人のデプロイを上書きするため実行前に確認すること
+- staging は共有環境が 1 つのみ。同時デプロイは直列化されるが、他の人のデプロイを上書きするため実行前に確認すること
 - 破壊的な DB マイグレーションを含むブランチをデプロイすると、他ブランチの動作確認に影響する
-- このワークフローは web / migration / scanner / slack-app の 4 イメージをビルドし、同じコミットのイメージを一括デプロイする（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。scanner worker service（`seiton-scanner-staging`）と slack-app service（`seiton-slack-app-staging`）は Cloud Run リソースが未作成の場合スキップされる
-- インフラ（GCP プロジェクト・Cloud Run・Cloud SQL 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
+- web / migration / scanner / slack-app の 4 イメージは同じコミットから一括でビルド・デプロイされる（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。migration job の実行後に web 等を出すため、新しいコードが古いスキーマに当たる時間はない
+- `skip_migration=true` にすると**シード（プリセット投入）もスキップされる**ため、プリセット追加を含むブランチでは false にすること
+- 各 Dockerfile（`apps/web/Dockerfile` ほか）はこのリポジトリで管理している。ビルドの build-arg（`GIT_COMMIT_SHA` 等）を変更する場合は seiton-deployer 側も合わせて修正する
+- `.github/chainguard/seiton-deployer.sts.yaml` は seiton-deployer がこのリポジトリを checkout するための Octo STS 信頼ポリシー。public 化の前に削除する
+- インフラ（GCP プロジェクト・Cloud Run・Cloud SQL・Workload Identity 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
 
 ## ユーザー向けドキュメント
 

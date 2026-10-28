@@ -118,10 +118,10 @@ pnpm db:erd
 
 ## ステージング環境へのデプロイ
 
-任意のブランチを共有 staging 環境（Cloud Run）にデプロイできます。GitHub Actions の `Deploy to Staging` ワークフロー（[.github/workflows/deploy-staging.yml](.github/workflows/deploy-staging.yml)）を `workflow_dispatch` で起動してください。
+任意のブランチを共有 staging 環境（Cloud Run）にデプロイできます。デプロイは別リポジトリ `sota1235/seiton-deployer`（private）の `Deploy to Staging` ワークフローで行います。
 
 ```bash
-gh workflow run deploy-staging.yml -f branch=<デプロイするブランチ名>
+gh workflow run deploy-staging.yml -R sota1235/seiton-deployer -f branch=<デプロイするブランチ名>
 ```
 
 staging は共有環境が 1 つのみです。他の人のデプロイを上書きするため、実行前に確認してください。
