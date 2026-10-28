@@ -13,6 +13,20 @@ import {
 // Playwright 管理外の Chromium を使う場合（サンドボックス環境等）にバイナリパスを指定する
 const chromiumExecutablePath = process.env['E2E_CHROMIUM_PATH']
 
+// テスト対象の web サーバー。CI は事前にビルドした本番サーバー（next start）で実行する。
+// next dev はページ・API の初回アクセス時のコンパイルと StrictMode による effect の二重実行で
+// 応答が遅れたり前後したりし、それがタイムアウトや取得結果の競合として flaky の主因になっていた。
+// ローカルは編集をすぐ反映できる next dev を既定とし、E2E_SERVER_MODE=start で CI と同じ構成にできる
+// （その場合は事前に pnpm --filter @seiton/web build が必要）
+const serverMode = process.env['E2E_SERVER_MODE'] ?? (process.env['CI'] ? 'start' : 'dev')
+const webServerCommand =
+  serverMode === 'start'
+    ? // keep-alive の待ち時間を Node の既定（5 秒）から延ばす。クライアント（Playwright）側の
+      // アイドル接続の破棄とサーバー側の切断が同時に起きると、再利用した接続へのリクエストが
+      // ECONNRESET で失敗するため、サーバー側が先に切断しないようにする
+      `pnpm start --port ${E2E_PORT} --keepAliveTimeout 70000`
+    : `pnpm dev --port ${E2E_PORT}`
+
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
@@ -20,8 +34,8 @@ export default defineConfig({
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 2 : 0,
   // fullyParallel かつ前提データを uniqueName() で一意にしているため並列実行できる。
-  // ただし next dev の初回コンパイルが CPU を占有するため、コア数を超えて広げると
-  // コンパイル待ちのタイムアウトとリトライで却って遅くなる。
+  // ただしコア数を超えて広げると、ブラウザと web サーバーが CPU を奪い合って却って遅くなる
+  // （next dev の場合は初回コンパイルも CPU を占有する）。
   // CI runner は Linux 2 コア（private リポジトリの標準 runner）。
   // 実測（E2E 80 件・taskset で 2 コアに固定）: 1 workers=4.6 分 / 2 workers=3.9 分。
   // 参考: 4 コア機では 1=3.2 分 / 2=2.4 分 / 4=3.1 分（4 は 1 failed + 7 flaky）
@@ -46,7 +60,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm dev --port ${E2E_PORT}`,
+    command: webServerCommand,
     url: `${E2E_BASE_URL}/api/health`,
     reuseExistingServer: !process.env['CI'],
     timeout: 180_000,
