@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Archive, ArchiveRestore, ArrowLeft, Loader2, NotebookText, Pencil, Trash2 } from 'lucide-react'
@@ -71,25 +71,33 @@ export default function NoteDetailPage() {
   const [candidates, setCandidates] = useState<PickerCandidate[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(false)
 
+  // 初回表示と更新後の再取得が並走しうるため、後から出したリクエストの結果だけを反映する
+  // （応答が前後すると、追加・削除の前に取得した古い内容で表示が上書きされる）
+  const noteRequestSeq = useRef(0)
   const fetchNote = useCallback(async () => {
+    const seq = ++noteRequestSeq.current
     try {
       const res = await fetch(`/api/notes/${noteId}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (seq !== noteRequestSeq.current) return
       setNote(data.note)
     } catch (err) {
       console.error(err)
-      setNote(null)
+      if (seq === noteRequestSeq.current) setNote(null)
     } finally {
-      setLoading(false)
+      if (seq === noteRequestSeq.current) setLoading(false)
     }
   }, [noteId])
 
+  const historyRequestSeq = useRef(0)
   const fetchHistory = useCallback(async () => {
+    const seq = ++historyRequestSeq.current
     try {
       const res = await fetch(`/api/notes/${noteId}/history?limit=20`)
       if (!res.ok) return
       const data = await res.json()
+      if (seq !== historyRequestSeq.current) return
       setHistory(data.logs)
     } catch (err) {
       console.error(err)

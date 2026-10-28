@@ -153,6 +153,11 @@ jobs:
       - name: Run scanner integration tests
         run: pnpm test:integration
 
+      # CI の E2E は next dev ではなく本番ビルド（next start）に対して実行する
+      # （apps/web/playwright.config.ts の E2E_SERVER_MODE を参照）
+      - name: Build web app for E2E
+        run: pnpm --filter @seiton/web build
+
       - name: Run E2E tests
         run: pnpm test:e2e
 

@@ -288,6 +288,7 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
   pnpm test:e2e        # ルートから実行（apps/web 内では pnpm test:e2e / test:e2e:ui）
   ```
 - 接続先等は環境変数で上書き可能: `E2E_DATABASE_URL` / `E2E_CREDENTIALS_DB_URL` / `E2E_PORT` / `E2E_AUTH_SECRET` / `E2E_CHROMIUM_PATH`（Playwright 管理外の Chromium バイナリを使う場合）
+- **CI は本番ビルド（`next start`）に対して実行する**。`next dev` は初回コンパイルの遅延と StrictMode による effect の二重実行で flaky の原因になるため。ローカルの既定は `next dev` で、CI と同じ構成で再現するには `pnpm --filter @seiton/web build` の後に `E2E_SERVER_MODE=start pnpm test:e2e` を実行する
 - テストの前提データ（サービス・Credential 等）は `e2e/helpers.ts` の API ヘルパーで作成し、テスト対象の操作のみを UI で実行する。並列実行で干渉しないよう、エンティティ名は `uniqueName()` で一意にすること
 - CI では `.github/workflows/ci.yml` の `E2E Test` ジョブ（Postgres サービスコンテナ使用）で実行される
 - E2E は `pnpm test`（単体テスト）には含まれない

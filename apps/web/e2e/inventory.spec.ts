@@ -209,6 +209,47 @@ test.describe('Inventory', () => {
     await expect(page.getByRole('link', { name: identifier })).toBeVisible()
   })
 
+  test('古い絞り込み条件の応答が後から返っても、Location 一覧は最新の条件の結果を表示する', async ({
+    page,
+    request,
+  }) => {
+    const fixture = await createServiceFixture(request)
+    const identifier = uniqueName('loc')
+    const location = await createLocation(request, fixture, identifier)
+    const deleteRes = await request.delete(`/api/inventory/locations/${location.id}`)
+    expect(deleteRes.status()).toBe(200)
+
+    // 「アーカイブのみ」以外の条件（初期表示・検索のみ）の応答を遅らせ、
+    // 最後に出した「アーカイブのみ」の応答より後に届くようにする
+    const isLocationList = (url: URL) => url.pathname === '/api/inventory/locations'
+    const isStaleCondition = (url: URL) => url.searchParams.get('status') !== 'archived'
+    await page.route(isLocationList, async (route) => {
+      if (!isStaleCondition(new URL(route.request().url()))) {
+        await route.continue()
+        return
+      }
+      const response = await route.fetch()
+      await new Promise((resolve) => setTimeout(resolve, 1_500))
+      await route.fulfill({ response })
+    })
+    const lastStaleResponse = page.waitForResponse((res) => {
+      const url = new URL(res.url())
+      return isLocationList(url) && url.searchParams.get('search') === identifier && isStaleCondition(url)
+    })
+
+    await page.goto('/inventory')
+    await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await page.getByRole('combobox').last().selectOption('archived')
+    await expect(page.getByRole('link', { name: identifier })).toBeVisible()
+
+    // 遅らせた古い条件の応答が届いて描画まで終わった後も、一覧が上書きされていない
+    await (await lastStaleResponse).finished()
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+    await expect(page.getByRole('link', { name: identifier })).toBeVisible()
+  })
+
   test('Credential の情報を編集できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)
