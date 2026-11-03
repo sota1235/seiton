@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations, nhiLinks } from '@seiton/db'
+import { db, identityLocations } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
 import { idSchema } from '@/lib/schemas'
 
@@ -63,18 +63,7 @@ export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
       integrationName: loc.integration?.displayName ?? null,
     }))
 
-  const linkedNhiLinks = await db.query.nhiLinks.findMany({
-    where: eq(nhiLinks.locationId, locationId),
-    with: {
-      credential: {
-        with: {
-          service: true,
-        },
-      },
-    },
-  })
-
-  const linkedCredential = linkedNhiLinks[0]?.credential ?? null
+  const linkedCredential = location.nhiLinks[0]?.credential ?? null
 
   return NextResponse.json({
     location: {

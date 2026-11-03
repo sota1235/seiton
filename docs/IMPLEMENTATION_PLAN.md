@@ -136,8 +136,8 @@ GitHub App を接続し、スキャンを実行すると GitHub Actions Secrets 
 - [x] `/integrations` ページを作成（一覧表示）
 - [x] GitHub 連携を環境変数ベースに移行（`GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID`）
 - [x] `packages/shared/src/github-config.ts` — GitHub 設定ユーティリティ
-- [x] `packages/db/src/sync-github-integration.ts` — 起動時の integrations レコード自動同期
-- [x] `GET /api/integrations/github/app-info` — GitHub App 情報取得 API
+- [x] `packages/db/src/sync-github-integration.ts` — 起動時の integrations レコード自動同期（その後 UI からの接続に置き換わり未使用となったため削除済み）
+- [x] `GET /api/integrations/github/app-info` — GitHub App 情報取得 API（呼び出し元がなくなったため削除済み）
 - [x] GitHub Integration カードに Organization 名・App 名をリンク付きで表示
 
 #### scanner-job（GitHub のみ）

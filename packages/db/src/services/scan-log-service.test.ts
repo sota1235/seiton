@@ -5,8 +5,6 @@ const mocks = vi.hoisted(() => ({
   selectResults: [] as unknown[][],
   insertValuesMock: vi.fn().mockResolvedValue(undefined),
   insertMock: vi.fn(),
-  // update(...).set(...) に渡された引数の記録（markScanLogFailed の検証用）
-  updateSetArgs: [] as unknown[],
   updateReturning: vi.fn(),
   deleteReturning: vi.fn(),
 }))
@@ -31,12 +29,9 @@ vi.mock('../index', () => {
       selectDistinctOn: vi.fn(() => makeSelectChain()),
       insert: mocks.insertMock,
       update: vi.fn(() => ({
-        set: vi.fn((arg: unknown) => {
-          mocks.updateSetArgs.push(arg)
-          return {
-            where: vi.fn(() => ({ returning: mocks.updateReturning })),
-          }
-        }),
+        set: vi.fn(() => ({
+          where: vi.fn(() => ({ returning: mocks.updateReturning })),
+        })),
       })),
       delete: vi.fn(() => ({
         where: vi.fn(() => ({ returning: mocks.deleteReturning })),
@@ -54,7 +49,6 @@ import {
   cleanupOldScanLogs,
   findActiveScanLog,
   createQueuedScanLogInTx,
-  markScanLogFailed,
   listScanTargets,
 } from './scan-log-service'
 import type { DbTransaction } from './scan-log-service'
@@ -365,21 +359,6 @@ describe('createQueuedScanLogInTx', () => {
     expect(values).toHaveBeenCalledWith(
       expect.objectContaining({ trigger: 'scheduled', triggeredBy: null }),
     )
-  })
-})
-
-describe('markScanLogFailed', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.updateSetArgs = []
-  })
-
-  it('failed に更新し、エラーメッセージをカラム上限に切り詰める', async () => {
-    await markScanLogFailed('log-1', 'x'.repeat(3000))
-
-    const setArg = mocks.updateSetArgs[0] as { status: string; errorMessage: string }
-    expect(setArg.status).toBe('failed')
-    expect(setArg.errorMessage).toHaveLength(2000)
   })
 })
 

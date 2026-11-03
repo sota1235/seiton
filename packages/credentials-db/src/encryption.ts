@@ -20,8 +20,3 @@ export function getEncryptionProvider(): EncryptionProvider {
       throw new Error(`Unsupported encryption method: ${method}`)
   }
 }
-
-/** テスト用にプロバイダーをリセット */
-export function resetEncryptionProvider(): void {
-  provider = null
-}

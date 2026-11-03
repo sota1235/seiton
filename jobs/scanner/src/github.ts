@@ -135,15 +135,11 @@ export async function discoverSecrets(
   const secrets: DiscoveredSecret[] = [...orgSecrets]
   const deployKeys: DiscoveredDeployKey[] = []
 
-  for (const result of perRepoResults) {
-    if (Array.isArray(result)) {
-      for (const item of result) {
-        if ('keyTitle' in item) {
-          deployKeys.push(item as DiscoveredDeployKey)
-        } else {
-          secrets.push(item as DiscoveredSecret)
-        }
-      }
+  for (const item of perRepoResults.flat()) {
+    if ('keyTitle' in item) {
+      deployKeys.push(item as DiscoveredDeployKey)
+    } else {
+      secrets.push(item as DiscoveredSecret)
     }
   }
 

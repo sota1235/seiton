@@ -13,7 +13,6 @@ import {
   deleteCredential,
   extractPublicIntegrationConfig,
 } from '@seiton/credentials-db'
-import { hasCredential } from '@seiton/credentials-db/reader'
 import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
 import { requirePermission } from '@/lib/api-authz'
@@ -23,31 +22,10 @@ import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
 
 const paramsSchema = z.object({ id: idSchema })
 
-/**
- * GET: credential の「設定済みかどうか」だけを返す。
- *
- * 保存済みの認証情報を読み出す API は意図的に存在しない。復号値を参照できるのは
- * スキャン実行時の scanner job のみで、Web の如何なるルートからも返さない。
- * 上書き時もフォームには既存値を出さず、常に全項目を入力し直させる。
- */
-export const GET = withAuth(async (_req, ctx, authCtx) => {
-  const { organizationId } = authCtx
-  const parsed = paramsSchema.safeParse(await ctx.params)
-  if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  const { id } = parsed.data
-
-  // Integration の所有確認
-  const integration = await db.query.integrations.findFirst({
-    columns: { id: true },
-    where: and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)),
-  })
-  if (!integration) {
-    return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  }
-
-  const exists = await hasCredential(id, organizationId)
-  return NextResponse.json({ hasCredential: exists })
-})
+// 保存済みの認証情報を読み出す API は意図的に存在しない。復号値を参照できるのは
+// スキャン実行時の scanner job のみで、Web の如何なるルートからも返さない。
+// 上書き時もフォームには既存値を出さず、常に全項目を入力し直させる。
+// （「設定済みかどうか」は画面側がサーバーコンポーネントで hasCredential を直接参照する）
 
 /** PUT: credential 更新（全置換）。既存の認証情報は上書きされる */
 export const PUT = withAuth(async (req: NextRequest, ctx, authCtx) => {

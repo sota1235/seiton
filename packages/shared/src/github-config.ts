@@ -24,7 +24,3 @@ export function getGitHubConfig(): GitHubConfig | null {
 
   return { method, appId, privateKey, installationId }
 }
-
-export function isGitHubIntegrationConfigured(): boolean {
-  return getGitHubConfig() !== null
-}
