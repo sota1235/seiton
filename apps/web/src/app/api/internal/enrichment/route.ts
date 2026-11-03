@@ -13,22 +13,17 @@ const bodySchema = z.object({
   credential: credentialInputSchema,
 })
 
-export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
-  const body = await req.json()
-  const parsed = bodySchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
+export const POST = withInternalAuth(
+  { body: bodySchema, mapError: credentialErrorResponse },
+  async ({ organizationId, body }) => {
+    const { locationId, slackUserId, credential } = body
 
-  const { locationId, slackUserId, credential } = parsed.data
+    // slackUserId → users テーブルから users.id を検索
+    // organizationId で絞らないと他組織のユーザーが監査ログの actor として記録されうる
+    const user = await db.query.users.findFirst({
+      where: and(eq(users.slackUserId, slackUserId), eq(users.organizationId, organizationId)),
+    })
 
-  // slackUserId → users テーブルから users.id を検索
-  // organizationId で絞らないと他組織のユーザーが監査ログの actor として記録されうる
-  const user = await db.query.users.findFirst({
-    where: and(eq(users.slackUserId, slackUserId), eq(users.organizationId, organizationId)),
-  })
-
-  try {
     const result = await performEnrichment({
       locationId,
       organizationId,
@@ -52,9 +47,5 @@ export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
       },
       linkedLocationCount: result.linkedLocationCount,
     })
-  } catch (err) {
-    const errorResponse = credentialErrorResponse(err)
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)

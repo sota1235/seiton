@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { deleteOnePasswordSyncTarget } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { idSchema } from '@/lib/schemas'
 import { onepasswordSyncTargetErrorResponse } from '@/lib/onepassword-sync-target-errors'
 
@@ -14,26 +13,16 @@ const paramsSchema = z.object({ id: idSchema, targetId: idSchema })
  * NOTE: 同期タグが付いたままのアイテムの行を削除すると、次回スキャンで候補として
  * 再検出される（行 = 却下の記憶のため）。UI 側は未検出・タグ外れの行のみに削除を出す
  */
-export const DELETE = withAuth(async (_req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'integration', 'update')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsed = paramsSchema.safeParse(await ctx.params)
-  if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-
-  try {
+export const DELETE = withAuth(
+  { permission: ['integration', 'update'], params: paramsSchema, mapError: onepasswordSyncTargetErrorResponse },
+  async ({ organizationId, userId, params }) => {
     await deleteOnePasswordSyncTarget({
-      integrationId: parsed.data.id,
+      integrationId: params.id,
       organizationId,
-      targetId: parsed.data.targetId,
+      targetId: params.targetId,
       actorType: 'user',
       actorId: userId,
     })
     return new NextResponse(null, { status: 204 })
-  } catch (err) {
-    const response = onepasswordSyncTargetErrorResponse(err)
-    if (response) return response
-    throw err
-  }
-})
+  },
+)

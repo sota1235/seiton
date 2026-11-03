@@ -14,12 +14,8 @@ const querySchema = z.object({
 
 const DEFAULT_PAGE_SIZE = 20
 
-export const GET = withAuth(async (req, ctx, { organizationId }) => {
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { noteId } = parsedParams.data
+export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, params, req }) => {
+  const { noteId } = params
 
   const { searchParams } = new URL(req.url)
   const parsedQuery = querySchema.safeParse(Object.fromEntries(searchParams))

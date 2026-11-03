@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, teams, createTeam, TeamServiceError } from '@seiton/db'
+import { db, teams, createTeam } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
+import { teamErrorResponse } from '@/lib/team-errors'
 import { teamNameSchema, teamDescriptionSchema } from '@/lib/schemas'
 
 const createTeamSchema = z.object({
@@ -28,31 +28,17 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
   return NextResponse.json({ items })
 })
 
-export const POST = withAuth(async (req, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'team', 'create')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const body = await req.json()
-  const parsed = createTeamSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const POST = withAuth(
+  { permission: ['team', 'create'], body: createTeamSchema, mapError: teamErrorResponse },
+  async ({ organizationId, userId, body }) => {
     const team = await createTeam({
       organizationId,
-      name: parsed.data.name,
-      description: parsed.data.description,
+      name: body.name,
+      description: body.description,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ team }, { status: 201 })
-  } catch (err) {
-    if (err instanceof TeamServiceError && err.code === 'DUPLICATE_NAME') {
-      return NextResponse.json({ error: err.message }, { status: 409 })
-    }
-    throw err
-  }
-})
+  },
+)

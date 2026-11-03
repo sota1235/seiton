@@ -11,7 +11,6 @@ import {
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
@@ -40,12 +39,8 @@ const patchSchema = z.object({
   lastRotatedAt: lastRotatedAtSchema.nullable().optional(),
 })
 
-export const GET = withAuth(async (_req, ctx, { organizationId }) => {
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { credentialId } = parsedParams.data
+export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, params }) => {
+  const { credentialId } = params
 
   const credential = await db.query.identityCredentials.findFirst({
     where: and(
@@ -197,65 +192,42 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
   })
 })
 
-export const PATCH = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'update')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { credentialId } = parsedParams.data
-
-  const body = await req.json()
-  const parsed = patchSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const PATCH = withAuth(
+  {
+    permission: ['inventory', 'update'],
+    params: paramsSchema,
+    body: patchSchema,
+    // NOT_FOUND → 404、管理 Credential の service / keyType 変更ロック → 409 を含む共通変換
+    mapError: credentialErrorResponse,
+  },
+  async ({ organizationId, userId, params, body }) => {
     const updated = await updateCredential({
-      credentialId,
+      credentialId: params.credentialId,
       organizationId,
-      updates: parsed.data,
+      updates: body,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ credential: updated })
-  } catch (err) {
-    // NOT_FOUND → 404、管理 Credential の service / keyType 変更ロック → 409 を含む共通変換
-    const errorResponse = credentialErrorResponse(err)
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)
 
-export const DELETE = withAuth(async (_req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'delete')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { credentialId } = parsedParams.data
-
-  try {
+export const DELETE = withAuth(
+  {
+    permission: ['inventory', 'delete'],
+    params: paramsSchema,
+    // NOT_FOUND → 404、システム管理 Credential のロック → 409 を含む共通変換
+    mapError: credentialErrorResponse,
+  },
+  async ({ organizationId, userId, params }) => {
     await archiveCredential({
-      credentialId,
+      credentialId: params.credentialId,
       organizationId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ success: true })
-  } catch (err) {
-    // NOT_FOUND → 404、システム管理 Credential のロック → 409 を含む共通変換
-    const errorResponse = credentialErrorResponse(err)
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)

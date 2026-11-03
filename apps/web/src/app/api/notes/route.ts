@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createNote, listNotes } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { noteErrorResponse } from '@/lib/note-errors'
 import {
   idSchema,
@@ -49,30 +48,17 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   return NextResponse.json(result)
 })
 
-export const POST = withAuth(async (req, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'note', 'create')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const body = await req.json()
-  const parsed = createNoteSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const POST = withAuth(
+  { permission: ['note', 'create'], body: createNoteSchema, mapError: noteErrorResponse },
+  async ({ organizationId, userId, body }) => {
     const note = await createNote({
       organizationId,
-      ...parsed.data,
+      ...body,
       createdByUserId: userId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ note }, { status: 201 })
-  } catch (err) {
-    const res = noteErrorResponse(err)
-    if (res) return res
-    throw err
-  }
-})
+  },
+)

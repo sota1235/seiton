@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getNoteDetail, updateNote, deleteNote } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { noteErrorResponse } from '@/lib/note-errors'
 import {
   idSchema,
@@ -24,14 +23,10 @@ const updateNoteSchema = z.object({
   status: noteStatusSchema.optional(),
 })
 
-export const GET = withAuth(async (_req, ctx, { organizationId }) => {
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
-  try {
-    const note = await getNoteDetail(parsedParams.data.noteId, organizationId)
+export const GET = withAuth(
+  { params: paramsSchema, mapError: noteErrorResponse },
+  async ({ organizationId, params }) => {
+    const note = await getNoteDetail(params.noteId, organizationId)
 
     return NextResponse.json({
       note: {
@@ -72,70 +67,41 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
         updatedAt: note.updatedAt,
       },
     })
-  } catch (err) {
-    const res = noteErrorResponse(err)
-    if (res) return res
-    throw err
-  }
-})
+  },
+)
 
-export const PATCH = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'note', 'update')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId, role } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
-  const body = await req.json()
-  const parsed = updateNoteSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const PATCH = withAuth(
+  {
+    permission: ['note', 'update'],
+    params: paramsSchema,
+    body: updateNoteSchema,
+    mapError: noteErrorResponse,
+  },
+  async ({ organizationId, userId, role, params, body }) => {
     const result = await updateNote({
-      noteId: parsedParams.data.noteId,
+      noteId: params.noteId,
       organizationId,
       requesterUserId: userId,
       requesterRole: role,
-      updates: parsed.data,
+      updates: body,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ note: result.note })
-  } catch (err) {
-    const res = noteErrorResponse(err)
-    if (res) return res
-    throw err
-  }
-})
+  },
+)
 
-export const DELETE = withAuth(async (_req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'note', 'delete')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
-  try {
+export const DELETE = withAuth(
+  { permission: ['note', 'delete'], params: paramsSchema, mapError: noteErrorResponse },
+  async ({ organizationId, userId, params }) => {
     await deleteNote({
-      noteId: parsedParams.data.noteId,
+      noteId: params.noteId,
       organizationId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ success: true })
-  } catch (err) {
-    const res = noteErrorResponse(err)
-    if (res) return res
-    throw err
-  }
-})
+  },
+)

@@ -186,6 +186,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 | --- | --- | --- |
 | 共通定義 | `packages/shared/src/authorization.ts` | `hasPermission()`, `getPermissions()` |
 | API 認可 | `apps/web/src/lib/api-authz.ts` | `requirePermission()` — 403 レスポンスを返す early return ヘルパー |
+| Route Handler 共通処理 | `apps/web/src/lib/api-auth.ts` / `api-route.ts` | `withAuth(options, handler)` — 認証に加え、`permission` / `params` / `body` / `mapError` の宣言で権限チェック・Zod 検証・サービス層エラー変換をまとめて行う |
 | クライアント | `apps/web/src/components/auth/permission-provider.tsx` | `PermissionProvider` + `usePermission()` フック |
 
 ---

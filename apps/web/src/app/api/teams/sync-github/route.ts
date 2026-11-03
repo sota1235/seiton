@@ -5,7 +5,6 @@ import { getGitHubConfig } from '@seiton/shared'
 import { syncTeamsFromGitHub } from '@seiton/db'
 import type { GitHubTeamInput } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 
 const syncAllSchema = z.object({
   mode: z.literal('all'),
@@ -62,16 +61,11 @@ async function fetchGitHubTeams(app: App, installationId: number): Promise<GitHu
   return allTeams
 }
 
-export const POST = withAuth(async (req, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'team', 'create')
-  if (forbidden) return forbidden
-
-  const body = await req.json()
-  const parsed = syncGitHubTeamsSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
+/**
+ * GitHub App の設定を読み、インストール先 Organization のチーム一覧を取得する。
+ * 設定がなければ 400、GitHub API に失敗すれば 502 のレスポンスを返す。
+ */
+async function loadGitHubTeams(): Promise<GitHubTeamInput[] | NextResponse> {
   const config = getGitHubConfig()
   if (!config) {
     return NextResponse.json(
@@ -85,9 +79,8 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
     privateKey: config.privateKey.replace(/\\n/g, '\n'),
   })
 
-  let gitHubTeams: GitHubTeamInput[]
   try {
-    gitHubTeams = await fetchGitHubTeams(app, config.installationId)
+    return await fetchGitHubTeams(app, config.installationId)
   } catch (err) {
     console.error('[sync-github-teams] Failed to fetch GitHub teams:', err)
     const message = err instanceof Error ? err.message : 'Failed to fetch teams from GitHub'
@@ -96,50 +89,30 @@ export const POST = withAuth(async (req, _ctx, authCtx) => {
       { status: 502 },
     )
   }
+}
 
-  const { organizationId, userId } = authCtx
-  const data = parsed.data
+export const POST = withAuth(
+  { permission: ['team', 'create'], body: syncGitHubTeamsSchema },
+  async ({ organizationId, userId, body }) => {
+    const gitHubTeams = await loadGitHubTeams()
+    if (gitHubTeams instanceof NextResponse) return gitHubTeams
 
-  const result = await syncTeamsFromGitHub({
-    organizationId,
-    mode: data.mode,
-    gitHubTeams,
-    selectedTeamNames: data.mode === 'selected' ? data.teamNames : undefined,
-    actorType: 'user',
-    actorId: userId,
-  })
+    const result = await syncTeamsFromGitHub({
+      organizationId,
+      mode: body.mode,
+      gitHubTeams,
+      selectedTeamNames: body.mode === 'selected' ? body.teamNames : undefined,
+      actorType: 'user',
+      actorId: userId,
+    })
 
-  return NextResponse.json(result)
-})
+    return NextResponse.json(result)
+  },
+)
 
-export const GET = withAuth(async (_req, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'team', 'create')
-  if (forbidden) return forbidden
-
-  const config = getGitHubConfig()
-  if (!config) {
-    return NextResponse.json(
-      { error: 'GitHub integration is not configured' },
-      { status: 400 },
-    )
-  }
-
-  const app = new App({
-    appId: config.appId,
-    privateKey: config.privateKey.replace(/\\n/g, '\n'),
-  })
-
-  let gitHubTeams: GitHubTeamInput[]
-  try {
-    gitHubTeams = await fetchGitHubTeams(app, config.installationId)
-  } catch (err) {
-    console.error('[sync-github-teams] Failed to fetch GitHub teams:', err)
-    const message = err instanceof Error ? err.message : 'Failed to fetch teams from GitHub'
-    return NextResponse.json(
-      { error: message },
-      { status: 502 },
-    )
-  }
+export const GET = withAuth({ permission: ['team', 'create'] }, async () => {
+  const gitHubTeams = await loadGitHubTeams()
+  if (gitHubTeams instanceof NextResponse) return gitHubTeams
 
   return NextResponse.json({ teams: gitHubTeams })
 })

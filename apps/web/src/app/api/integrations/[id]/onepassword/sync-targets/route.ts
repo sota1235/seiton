@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import {
   ONEPASSWORD_SYNC_TARGET_MAX_ROWS,
@@ -35,14 +35,11 @@ const patchBodySchema = z
  * 1Password への live 呼び出しは行わず DB のみを参照する
  * （spec-integration-1password.md §7。レートを消費せず、トークンもブラウザに渡らない）
  */
-export const GET = withAuth(async (_req, ctx, authCtx) => {
-  const { organizationId } = authCtx
-  const parsed = paramsSchema.safeParse(await ctx.params)
-  if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-
-  try {
+export const GET = withAuth(
+  { params: paramsSchema, mapError: onepasswordSyncTargetErrorResponse },
+  async ({ organizationId, params }) => {
     const targets = await listOnePasswordSyncTargets({
-      integrationId: parsed.data.id,
+      integrationId: params.id,
       organizationId,
     })
     return NextResponse.json({
@@ -58,30 +55,23 @@ export const GET = withAuth(async (_req, ctx, authCtx) => {
         warnings: deriveOnePasswordSyncTargetWarnings(target),
       })),
     })
-  } catch (err) {
-    const response = onepasswordSyncTargetErrorResponse(err)
-    if (response) return response
-    throw err
-  }
-})
+  },
+)
 
 /** PATCH: 状態遷移の一括適用（候補の承認 / 却下・同期解除 / 再検討） */
-export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'integration', 'update')
-  if (forbidden) return forbidden
+export const PATCH = withAuth(
+  { permission: ['integration', 'update'], params: paramsSchema, mapError: onepasswordSyncTargetErrorResponse },
+  async (input) => {
+    const { organizationId, userId, params, req } = input
 
-  const { organizationId, userId } = authCtx
-  const parsed = paramsSchema.safeParse(await ctx.params)
-  if (!parsed.success) return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
+    // body は JSON でない場合も含めて独自メッセージの 400 にするため手書きで検証する
+    const bodyParsed = patchBodySchema.safeParse(await req.json().catch(() => null))
+    if (!bodyParsed.success) {
+      return NextResponse.json({ error: '変更内容の形式が正しくありません' }, { status: 400 })
+    }
 
-  const bodyParsed = patchBodySchema.safeParse(await req.json().catch(() => null))
-  if (!bodyParsed.success) {
-    return NextResponse.json({ error: '変更内容の形式が正しくありません' }, { status: 400 })
-  }
-
-  try {
     const applied = await updateOnePasswordSyncTargetStatuses({
-      integrationId: parsed.data.id,
+      integrationId: params.id,
       organizationId,
       updates: bodyParsed.data.updates,
       actorType: 'user',
@@ -94,12 +84,12 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
     let scanQueued = false
     if (
       onepasswordSyncTargetChangesAffectLocations(applied) &&
-      !requirePermission(authCtx, 'integration', 'trigger_scan')
+      !requirePermission(input, 'integration', 'trigger_scan')
     ) {
       try {
         const queue = await getScanQueue()
         const result = await requestScan(queue, {
-          integrationId: parsed.data.id,
+          integrationId: params.id,
           organizationId,
           trigger: 'manual',
           triggeredBy: userId,
@@ -111,9 +101,5 @@ export const PATCH = withAuth(async (req: NextRequest, ctx, authCtx) => {
     }
 
     return NextResponse.json({ updated: applied, scanQueued })
-  } catch (err) {
-    const response = onepasswordSyncTargetErrorResponse(err)
-    if (response) return response
-    throw err
-  }
-})
+  },
+)
