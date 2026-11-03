@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyState } from '@/components/empty-state'
 import Link from 'next/link'
 import { formatDate } from '@/lib/utils'
 
@@ -16,11 +17,7 @@ export type TeamTableProps = {
 
 export function TeamTable({ items }: TeamTableProps) {
   if (items.length === 0) {
-    return (
-      <div className="text-center py-12 text-muted-foreground">
-        <p>チームが見つかりませんでした。</p>
-      </div>
-    )
+    return <EmptyState message="チームが見つかりませんでした。" />
   }
 
   return (

@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Loader2, Plus, RefreshCw } from 'lucide-react'
+import { Plus, RefreshCw } from 'lucide-react'
+import { LoadingIndicator } from '@/components/loading-indicator'
+import { mutateOrAlert } from '@/lib/api-error'
 import { TeamTable } from './components/team-table'
 import { CreateTeamDialog } from './components/create-team-dialog'
 import { SyncGitHubTeamsDialog } from './components/sync-github-teams-dialog'
@@ -35,20 +37,10 @@ export default function TeamsPage() {
   async function handleCreate(data: { name: string; description: string }) {
     setIsSubmitting(true)
     try {
-      const res = await fetch('/api/teams', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(errBody.error ?? 'Failed to create team')
-      }
+      const res = await mutateOrAlert('/api/teams', { method: 'POST', json: data }, 'チームの作成に失敗しました')
+      if (!res) return
       setDialogOpen(false)
       await fetchTeams()
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'チームの作成に失敗しました')
     } finally {
       setIsSubmitting(false)
     }
@@ -82,10 +74,7 @@ export default function TeamsPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
       ) : (
         <TeamTable items={items} />
       )}
