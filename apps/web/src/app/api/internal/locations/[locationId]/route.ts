@@ -7,12 +7,8 @@ import { idSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ locationId: idSchema })
 
-export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { locationId } = parsedParams.data
+export const GET = withInternalAuth({ params: paramsSchema }, async ({ organizationId, params }) => {
+  const { locationId } = params
 
   const location = await db.query.identityLocations.findFirst({
     where: and(

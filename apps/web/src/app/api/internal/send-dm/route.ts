@@ -19,13 +19,8 @@ const bodySchema = z.object({
  * Slack の「わからない / 担当者でない」から転送先を選んだときに slack-app が呼ぶ。
  * 転送先ユーザーに対して、同じ Location の enrichment 依頼 DM を送り直す。
  */
-export const POST = withInternalAuth(async (req, _ctx, { organizationId }) => {
-  const parsed = bodySchema.safeParse(await req.json())
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  const { inboxItemId, locationId, targetSlackUserId } = parsed.data
+export const POST = withInternalAuth({ body: bodySchema }, async ({ organizationId, body }) => {
+  const { inboxItemId, locationId, targetSlackUserId } = body
 
   const location = await db.query.identityLocations.findFirst({
     where: and(
