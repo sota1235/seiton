@@ -46,8 +46,7 @@ export default function InventoryPage() {
     serviceId: '',
     status: '',
   })
-  const [services, setServices] = useState<{ id: string; name: string }[]>([])
-  const { services: locationServices } = useLocationOptions(true)
+  const { services } = useLocationOptions(true)
   const handleTabChange = useCallback((tab: InventoryTab) => {
     setActiveTab(tab)
     const params = new URLSearchParams(searchParams.toString())
@@ -170,13 +169,6 @@ export default function InventoryPage() {
   }
 
   useEffect(() => {
-    fetch('/api/settings/services')
-      .then((res) => res.json())
-      .then((data) => setServices(data.services.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name }))))
-      .catch(console.error)
-  }, [])
-
-  useEffect(() => {
     if (activeTab === 'locations') {
       fetchLocations()
     } else {
@@ -226,7 +218,7 @@ export default function InventoryPage() {
           onLocationFilterChange={setLocationFilters}
           onCredentialFilterChange={setCredentialFilters}
           services={services}
-          locationServices={locationServices}
+          locationServices={services}
         />
       </div>
 

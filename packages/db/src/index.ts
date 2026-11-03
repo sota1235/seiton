@@ -200,7 +200,6 @@ export type {
 export {
   findActiveScanLog,
   createQueuedScanLogInTx,
-  markScanLogFailed,
   listScanTargets,
 } from './services/scan-log-service'
 export type {

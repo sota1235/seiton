@@ -390,21 +390,6 @@ export async function createQueuedScanLogInTx(
   })
 }
 
-/**
- * スキャンログを `failed` に更新する。ジョブの投入失敗や、リトライ上限
- * 到達後もログが `queued` / `running` のまま残った場合の後始末に使う。
- */
-export async function markScanLogFailed(scanLogId: string, errorMessage: string): Promise<void> {
-  await db
-    .update(scanLogs)
-    .set({
-      status: 'failed',
-      errorMessage: errorMessage.slice(0, SCAN_LOG_MESSAGE_MAX_LENGTH),
-      finishedAt: new Date(),
-    })
-    .where(eq(scanLogs.id, scanLogId))
-}
-
 export type ScanTarget = {
   integrationId: string
   organizationId: string

@@ -9,7 +9,6 @@ import { idSchema, createCredentialBodySchema } from '@/lib/schemas'
 
 const querySchema = z.object({
   status: z.enum(['active', 'archived', 'all']).optional(),
-  sort: z.enum(['createdAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
   serviceId: idSchema.optional(),
   // 名前の部分一致（大文字小文字を区別しない）

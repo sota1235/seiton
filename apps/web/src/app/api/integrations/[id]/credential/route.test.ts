@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   integrationFindFirst: vi.fn(),
   storeCredential: vi.fn(),
   deleteCredential: vi.fn(),
-  hasCredential: vi.fn(),
   recordIntegrationCredentialUpdate: vi.fn(),
   recordIntegrationCredentialDeletion: vi.fn(),
   syncManagedInventory: vi.fn(),
@@ -50,9 +49,8 @@ vi.mock('@seiton/credentials-db', async () => {
     extractPublicIntegrationConfig: actual.extractPublicIntegrationConfig,
   }
 })
-vi.mock('@seiton/credentials-db/reader', () => ({ hasCredential: mocks.hasCredential }))
 
-import { GET, PUT, DELETE } from './route'
+import { PUT, DELETE } from './route'
 
 const ADMIN_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
 const MEMBER_SESSION = { user: { id: 'user-2', organizationId: 'org-1', role: 'member' } }
@@ -115,34 +113,10 @@ beforeEach(() => {
   mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'github' })
   mocks.storeCredential.mockResolvedValue(undefined)
   mocks.deleteCredential.mockResolvedValue(undefined)
-  mocks.hasCredential.mockResolvedValue(true)
   mocks.recordIntegrationCredentialUpdate.mockResolvedValue(undefined)
   mocks.recordIntegrationCredentialDeletion.mockResolvedValue(undefined)
   mocks.syncManagedInventory.mockResolvedValue({ outcome: 'repaired' })
   mocks.releaseManagedInventory.mockResolvedValue(undefined)
-})
-
-describe('GET /api/integrations/[id]/credential', () => {
-  it('存在有無のみを返し、credential の値は返さない', async () => {
-    const res = await GET(makeRequest('GET'), mockCtx)
-
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ hasCredential: true })
-  })
-
-  it('他組織のインテグレーションは 404 を返す', async () => {
-    mocks.integrationFindFirst.mockResolvedValue(undefined)
-
-    const res = await GET(makeRequest('GET'), mockCtx)
-    expect(res.status).toBe(404)
-    expect(mocks.hasCredential).not.toHaveBeenCalled()
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await GET(makeRequest('GET'), mockCtx)
-    expect(res.status).toBe(401)
-  })
 })
 
 describe('PUT /api/integrations/[id]/credential', () => {

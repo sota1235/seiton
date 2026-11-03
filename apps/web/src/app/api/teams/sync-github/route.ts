@@ -18,12 +18,6 @@ const syncSelectedSchema = z.object({
 
 const syncGitHubTeamsSchema = z.union([syncAllSchema, syncSelectedSchema])
 
-type GitHubTeamResponse = {
-  name: string
-  description: string | null
-  slug: string
-}
-
 async function fetchGitHubTeams(app: App, installationId: number): Promise<GitHubTeamInput[]> {
   const octokit = await app.getInstallationOctokit(installationId)
 
@@ -44,7 +38,7 @@ async function fetchGitHubTeams(app: App, installationId: number): Promise<GitHu
     )
   }
 
-  const allTeams: GitHubTeamResponse[] = []
+  const allTeams: GitHubTeamInput[] = []
   let page = 1
 
   while (true) {
@@ -58,7 +52,6 @@ async function fetchGitHubTeams(app: App, installationId: number): Promise<GitHu
       allTeams.push({
         name: team.name,
         description: team.description ?? null,
-        slug: team.slug,
       })
     }
 
@@ -66,10 +59,7 @@ async function fetchGitHubTeams(app: App, installationId: number): Promise<GitHu
     page++
   }
 
-  return allTeams.map((t) => ({
-    name: t.name,
-    description: t.description,
-  }))
+  return allTeams
 }
 
 export const POST = withAuth(async (req, _ctx, authCtx) => {

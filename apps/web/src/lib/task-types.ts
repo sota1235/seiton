@@ -16,7 +16,6 @@ export const TASK_TYPES = [
   'integration_disconnected',
   'archived_but_present',
 ] as const
-export type TaskType = (typeof TASK_TYPES)[number]
 
 export const TASK_TAB_VALUES = ['all', ...TASK_TYPES] as const
 export type TaskTabType = (typeof TASK_TAB_VALUES)[number]
