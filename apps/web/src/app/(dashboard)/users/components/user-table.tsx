@@ -2,9 +2,12 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { MoreHorizontal, Loader2 } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 import { Dialog } from '@/components/dialog'
+import { EmptyState } from '@/components/empty-state'
+import { ErrorBanner } from '@/components/error-banner'
+import { FormFooter } from '@/components/form-footer'
 
 export type UserTeam = {
   id: string
@@ -115,11 +118,7 @@ function ChangeRoleDialog({
     <Dialog open={open} onClose={onClose} title="ロールを変更" className="max-w-sm">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        {errorMessage && (
-          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-            {errorMessage}
-          </div>
-        )}
+        {errorMessage && <ErrorBanner message={errorMessage} />}
         <div>
           <p className="text-sm text-gray-600 mb-3">
             <span className="font-medium text-gray-900">{user?.name}</span> のロールを変更します。
@@ -137,29 +136,14 @@ function ChangeRoleDialog({
           </select>
         </div>
 
-        <div className="flex items-center gap-2 justify-end pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            キャンセル
-          </button>
-          <button
-            type="submit"
-            disabled={updating || !user || selectedRole === user.role}
-            className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-          >
-            {updating ? (
-              <span className="flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                変更中...
-              </span>
-            ) : (
-              '変更する'
-            )}
-          </button>
-        </div>
+        <FormFooter
+          onCancel={onClose}
+          submitLabel="変更する"
+          busyLabel="変更中..."
+          isSubmitting={updating}
+          disabled={!user || selectedRole === user.role}
+          className="pt-2"
+        />
       </form>
     </Dialog>
   )
@@ -214,11 +198,7 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
   }
 
   if (items.length === 0) {
-    return (
-      <div className="text-center py-12 text-muted-foreground">
-        <p>ユーザーが見つかりませんでした。</p>
-      </div>
-    )
+    return <EmptyState message="ユーザーが見つかりませんでした。" />
   }
 
   return (

@@ -3,7 +3,9 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
+import { LoadingIndicator } from '@/components/loading-indicator'
+import { mutateOrAlert } from '@/lib/api-error'
 import { TeamMemberList } from './components/team-member-list'
 import { AddMemberDialog } from './components/add-member-dialog'
 import type { TeamMember } from './components/team-member-list'
@@ -68,20 +70,14 @@ export default function TeamDetailPage() {
   async function handleAddMember(userId: string) {
     setIsAddingMember(true)
     try {
-      const res = await fetch(`/api/teams/${teamId}/members`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(errBody.error ?? 'Failed to add member')
-      }
+      const res = await mutateOrAlert(
+        `/api/teams/${teamId}/members`,
+        { method: 'POST', json: { userId } },
+        'メンバーの追加に失敗しました',
+      )
+      if (!res) return
       setAddDialogOpen(false)
       await fetchTeam()
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'メンバーの追加に失敗しました')
     } finally {
       setIsAddingMember(false)
     }
@@ -92,16 +88,13 @@ export default function TeamDetailPage() {
 
     setIsRemovingMember(true)
     try {
-      const res = await fetch(`/api/teams/${teamId}/members`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      })
-      if (!res.ok) throw new Error('Failed to remove member')
+      const res = await mutateOrAlert(
+        `/api/teams/${teamId}/members`,
+        { method: 'DELETE', json: { userId } },
+        'メンバーの削除に失敗しました',
+      )
+      if (!res) return
       await fetchTeam()
-    } catch (err) {
-      console.error(err)
-      alert('メンバーの削除に失敗しました')
     } finally {
       setIsRemovingMember(false)
     }
@@ -117,23 +110,14 @@ export default function TeamDetailPage() {
   async function handleSave() {
     setIsSaving(true)
     try {
-      const res = await fetch(`/api/teams/${teamId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: editName,
-          description: editDescription || null,
-        }),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(errBody.error ?? 'Failed to update team')
-      }
+      const res = await mutateOrAlert(
+        `/api/teams/${teamId}`,
+        { method: 'PATCH', json: { name: editName, description: editDescription || null } },
+        'チームの更新に失敗しました',
+      )
+      if (!res) return
       setIsEditing(false)
       await fetchTeam()
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'チームの更新に失敗しました')
     } finally {
       setIsSaving(false)
     }
@@ -144,12 +128,9 @@ export default function TeamDetailPage() {
 
     setIsDeleting(true)
     try {
-      const res = await fetch(`/api/teams/${teamId}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error('Failed to delete team')
+      const res = await mutateOrAlert(`/api/teams/${teamId}`, { method: 'DELETE' }, 'チームの削除に失敗しました')
+      if (!res) return
       router.push('/teams')
-    } catch (err) {
-      console.error(err)
-      alert('チームの削除に失敗しました')
     } finally {
       setIsDeleting(false)
     }
@@ -158,10 +139,7 @@ export default function TeamDetailPage() {
   if (loading) {
     return (
       <div className="p-4 sm:p-8 max-w-4xl">
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
       </div>
     )
   }
