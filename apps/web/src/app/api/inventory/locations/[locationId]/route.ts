@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { updateManualLocation, deleteManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import { idSchema, locationIdentifierSchema, noteSchema } from '@/lib/schemas'
 
@@ -19,62 +18,36 @@ const patchSchema = z
     message: '更新する項目を指定してください',
   })
 
-
-export const PATCH = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'update')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
-  const body = await req.json()
-  const parsed = patchSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const PATCH = withAuth(
+  {
+    permission: ['inventory', 'update'],
+    params: paramsSchema,
+    body: patchSchema,
+    mapError: credentialErrorResponse,
+  },
+  async ({ organizationId, userId, params, body }) => {
     const location = await updateManualLocation({
-      locationId: parsedParams.data.locationId,
+      locationId: params.locationId,
       organizationId,
-      updates: parsed.data,
+      updates: body,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ location })
-  } catch (err) {
-    const errorResponse = credentialErrorResponse(err)
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)
 
-export const DELETE = withAuth(async (_req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'delete')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
-  try {
+export const DELETE = withAuth(
+  { permission: ['inventory', 'delete'], params: paramsSchema, mapError: credentialErrorResponse },
+  async ({ organizationId, userId, params }) => {
     await deleteManualLocation({
-      locationId: parsedParams.data.locationId,
+      locationId: params.locationId,
       organizationId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ success: true })
-  } catch (err) {
-    const errorResponse = credentialErrorResponse(err)
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)

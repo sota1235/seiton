@@ -3,7 +3,6 @@ import { and, eq, isNull, isNotNull, like, desc, asc } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityLocations, createManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import { idSchema, createManualLocationBodySchema } from '@/lib/schemas'
 
@@ -101,34 +100,26 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   return NextResponse.json({ items })
 })
 
-export const POST = withAuth(async (req, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'create')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const body = await req.json()
-  const parsed = createManualLocationBodySchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const POST = withAuth(
+  {
+    permission: ['inventory', 'create'],
+    body: createManualLocationBodySchema,
+    // 作成時の NOT_FOUND は body で指定した serviceId / typeId 等の誤りなので 400 で返す
+    mapError: (err) => credentialErrorResponse(err, { notFoundStatus: 400 }),
+  },
+  async ({ organizationId, userId, body }) => {
     const location = await createManualLocation({
       organizationId,
-      identifier: parsed.data.identifier,
-      serviceId: parsed.data.serviceId,
-      typeId: parsed.data.typeId,
-      note: parsed.data.note,
-      adminUserIds: parsed.data.adminUserIds,
+      identifier: body.identifier,
+      serviceId: body.serviceId,
+      typeId: body.typeId,
+      note: body.note,
+      adminUserIds: body.adminUserIds,
       createdByUserId: userId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ location }, { status: 201 })
-  } catch (err) {
-    const errorResponse = credentialErrorResponse(err, { notFoundStatus: 400 })
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)

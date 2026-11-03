@@ -12,7 +12,6 @@ import {
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
@@ -45,12 +44,8 @@ const metadataSchema = z.object({
 
 const patchBodySchema = z.union([enrichmentSchema, metadataSchema])
 
-export const GET = withAuth(async (_req, ctx, { organizationId }) => {
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { nhiId } = parsedParams.data
+export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, params }) => {
+  const { nhiId } = params
 
   const location = await db.query.identityLocations.findFirst({
     where: and(
@@ -177,113 +172,104 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
   })
 })
 
-export const PATCH = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'update')
-  if (forbidden) return forbidden
+// Enrichment モードだけがサービス層の例外を変換する（メタデータ更新は Route 内で完結する）ため、
+// mapError は使わず Enrichment 分岐の中で try/catch する
+export const PATCH = withAuth(
+  { permission: ['inventory', 'update'], params: paramsSchema, body: patchBodySchema },
+  async ({ organizationId, userId, params, body }) => {
+    const { nhiId } = params
 
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { nhiId } = parsedParams.data
+    const location = await db.query.identityLocations.findFirst({
+      where: and(
+        eq(identityLocations.id, nhiId),
+        eq(identityLocations.organizationId, organizationId),
+        // 削除済みの Location に Enrichment / メタデータ更新を行わせない
+        isNull(identityLocations.archivedAt),
+      ),
+      with: {
+        nhiLinks: true,
+      },
+    })
 
-  const body = await req.json()
-  const parsedBody = patchBodySchema.safeParse(body)
-  if (!parsedBody.success) {
-    return NextResponse.json({ error: parsedBody.error.flatten() }, { status: 400 })
-  }
-
-  const location = await db.query.identityLocations.findFirst({
-    where: and(
-      eq(identityLocations.id, nhiId),
-      eq(identityLocations.organizationId, organizationId),
-      // 削除済みの Location に Enrichment / メタデータ更新を行わせない
-      isNull(identityLocations.archivedAt),
-    ),
-    with: {
-      nhiLinks: true,
-    },
-  })
-
-  if (!location) {
-    return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-  }
-
-  if ('enrichment' in parsedBody.data) {
-    try {
-      const { adminUserIds, ...enrichmentData } = parsedBody.data.enrichment
-      const result = await performEnrichment({
-        locationId: nhiId,
-        organizationId,
-        enrichment: enrichmentData,
-        adminUserIds,
-        createdByUserId: userId,
-        enrichmentSource: 'web',
-        actorType: 'user',
-        actorId: userId,
-      })
-
-      return NextResponse.json({
-        credential: result.credential,
-        linkedCount: result.linkedLocationCount,
-      })
-    } catch (err) {
-      const errorResponse = credentialErrorResponse(err)
-      if (errorResponse) return errorResponse
-      throw err
+    if (!location) {
+      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
     }
-  }
 
-  // metadata mode
-  const { metadata } = parsedBody.data
-  const existingLink = location.nhiLinks[0]
-  if (!existingLink) {
-    return NextResponse.json(
-      { error: 'Credential が紐付けられていません。先に Enrichment を行ってください' },
-      { status: 400 },
-    )
-  }
+    if ('enrichment' in body) {
+      try {
+        const { adminUserIds, ...enrichmentData } = body.enrichment
+        const result = await performEnrichment({
+          locationId: nhiId,
+          organizationId,
+          enrichment: enrichmentData,
+          adminUserIds,
+          createdByUserId: userId,
+          enrichmentSource: 'web',
+          actorType: 'user',
+          actorId: userId,
+        })
 
-  const existingCredential = await db.query.identityCredentials.findFirst({
-    where: eq(identityCredentials.id, existingLink.credentialId),
-  })
-
-  if (!existingCredential) {
-    return NextResponse.json({ error: 'Credential が見つかりません' }, { status: 404 })
-  }
-
-  const before: Record<string, unknown> = {}
-  const after: Record<string, unknown> = {}
-  const updates: Partial<typeof identityCredentials.$inferInsert> = {
-    updatedAt: new Date(),
-  }
-
-  for (const [key, value] of Object.entries(metadata)) {
-    if (value !== undefined) {
-      const existingValue = existingCredential[key as keyof typeof existingCredential]
-      before[key] = existingValue
-      after[key] = value
-      ;(updates as Record<string, unknown>)[key] = value
+        return NextResponse.json({
+          credential: result.credential,
+          linkedCount: result.linkedLocationCount,
+        })
+      } catch (err) {
+        const errorResponse = credentialErrorResponse(err)
+        if (errorResponse) return errorResponse
+        throw err
+      }
     }
-  }
 
-  const [updated] = await db
-    .update(identityCredentials)
-    .set(updates)
-    .where(eq(identityCredentials.id, existingCredential.id))
-    .returning()
+    // metadata mode
+    const { metadata } = body
+    const existingLink = location.nhiLinks[0]
+    if (!existingLink) {
+      return NextResponse.json(
+        { error: 'Credential が紐付けられていません。先に Enrichment を行ってください' },
+        { status: 400 },
+      )
+    }
 
-  await createAuditLog({
-    organizationId,
-    actorType: 'user',
-    actorId: userId,
-    action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
-    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-    resourceId: existingCredential.id,
-    before,
-    after,
-  })
+    const existingCredential = await db.query.identityCredentials.findFirst({
+      where: eq(identityCredentials.id, existingLink.credentialId),
+    })
 
-  return NextResponse.json({ credential: updated })
-})
+    if (!existingCredential) {
+      return NextResponse.json({ error: 'Credential が見つかりません' }, { status: 404 })
+    }
+
+    const before: Record<string, unknown> = {}
+    const after: Record<string, unknown> = {}
+    const updates: Partial<typeof identityCredentials.$inferInsert> = {
+      updatedAt: new Date(),
+    }
+
+    for (const [key, value] of Object.entries(metadata)) {
+      if (value !== undefined) {
+        const existingValue = existingCredential[key as keyof typeof existingCredential]
+        before[key] = existingValue
+        after[key] = value
+        ;(updates as Record<string, unknown>)[key] = value
+      }
+    }
+
+    const [updated] = await db
+      .update(identityCredentials)
+      .set(updates)
+      .where(eq(identityCredentials.id, existingCredential.id))
+      .returning()
+
+    await createAuditLog({
+      organizationId,
+      actorType: 'user',
+      actorId: userId,
+      action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: existingCredential.id,
+      before,
+      after,
+    })
+
+    return NextResponse.json({ credential: updated })
+  },
+)
