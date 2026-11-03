@@ -127,9 +127,12 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
   const canSync = mode === 'all' || selectedNames.size > 0
 
   return (
-    <Dialog open={open} onClose={handleClose} title="
-          {step === 'select' ? 'GitHub からチームを同期' : '同期結果'}
-        " className="max-w-lg">
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      title={step === 'select' ? 'GitHub からチームを同期' : '同期結果'}
+      className="max-w-lg"
+    >
 
       <div className="p-5">
         {step === 'select' && (
