@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { type NextRequest } from 'next/server'
+import { z } from 'zod'
 import { withAuth, type AuthContext } from './api-auth'
 
 const mockOrgFindFirst = vi.hoisted(() => vi.fn())
@@ -154,5 +155,76 @@ describe('withAuth', () => {
     const res = await wrapped(makeRequest(), mockCtx)
 
     expect(res).toBe(expected)
+  })
+})
+
+describe('withAuth（options 付き）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockOrgFindFirst.mockResolvedValue({ id: 'org-1' })
+    mockAuth.mockResolvedValue({ user: { id: 'user-1', organizationId: 'org-1' } } as any)
+  })
+
+  it('認証に失敗した場合は権限チェックやハンドラに進まない', async () => {
+    mockAuth.mockResolvedValue(null as any)
+    const handler = vi.fn()
+
+    const res = await withAuth({ permission: ['team', 'create'] }, handler)(makeRequest(), mockCtx)
+
+    expect(res.status).toBe(401)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('permission を満たさない role には 403 を返し、params の検証より先に判定する', async () => {
+    mockUserFindFirst.mockResolvedValue({ role: 'member' })
+    const handler = vi.fn()
+
+    const res = await withAuth(
+      { permission: ['team', 'create'], params: z.object({ id: z.string().min(1) }) },
+      handler,
+    )(makeRequest(), { params: Promise.resolve({ id: '' }) })
+
+    expect(res.status).toBe(403)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('permission を満たす role では検証済みの params / body と認証コンテキストをハンドラへ渡す', async () => {
+    mockUserFindFirst.mockResolvedValue({ role: 'admin' })
+    const handler = vi.fn().mockResolvedValue(new Response('ok'))
+    const req = new Request('http://localhost/api/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Team' }),
+    }) as unknown as NextRequest
+
+    await withAuth(
+      {
+        permission: ['team', 'create'],
+        params: z.object({ id: z.string() }),
+        body: z.object({ name: z.string() }),
+      },
+      handler,
+    )(req, { params: Promise.resolve({ id: 'team-1' }) })
+
+    expect(handler).toHaveBeenCalledWith({
+      organizationId: 'org-1',
+      userId: 'user-1',
+      role: 'admin',
+      req,
+      params: { id: 'team-1' },
+      body: { name: 'Team' },
+    })
+  })
+
+  it('permission 未指定なら role に関わらずハンドラを呼ぶ', async () => {
+    mockUserFindFirst.mockResolvedValue({ role: 'member' })
+    const handler = vi.fn().mockResolvedValue(new Response('ok'))
+
+    const res = await withAuth({}, handler)(makeRequest(), mockCtx)
+
+    expect(res.status).toBe(200)
+    expect(handler).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'org-1', userId: 'user-1', role: 'member' }),
+    )
   })
 })

@@ -333,7 +333,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 - **Web UI → API**: Auth.js のセッション Cookie
 - **slack-app → API**: Google-signed ID Token（`Authorization: Bearer <token>` ヘッダー）
-- **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。`requirePermission(authCtx, resource, action)` による early return パターンで、権限不足時は 403 を返す
+- **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。権限不足時は 403 を返す。各ルートは `withAuth({ permission: [resource, action], params, body, mapError }, handler)` で権限チェック・パスパラメータ／ボディの Zod 検証・サービス層エラーの HTTP 変換を宣言し、ハンドラには検証済みの入力だけが渡る（`apps/web/src/lib/api-auth.ts` / `api-route.ts`）。宣言に収まらない独自フローを持つルートは `requirePermission(authCtx, resource, action)` の early return を直接使う
 
 ### 3.1 認証
 

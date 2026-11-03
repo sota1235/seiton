@@ -1,89 +1,52 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { addLocationAdmin, removeLocationAdmin, AdminServiceError } from '@seiton/db'
+import { addLocationAdmin, removeLocationAdmin } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
+import { adminErrorResponse } from '@/lib/admin-errors'
 import { idSchema, userIdSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ nhiId: idSchema })
 
-const addAdminSchema = z.object({
+const adminSchema = z.object({
   userId: userIdSchema,
 })
 
-const removeAdminSchema = z.object({
-  userId: userIdSchema,
-})
-
-export const POST = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'manage_admins')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
-  const body = await req.json()
-  const parsed = addAdminSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const POST = withAuth(
+  {
+    permission: ['inventory', 'manage_admins'],
+    params: paramsSchema,
+    body: adminSchema,
+    mapError: adminErrorResponse,
+  },
+  async ({ organizationId, userId, params, body }) => {
     const admin = await addLocationAdmin({
-      locationId: parsedParams.data.nhiId,
-      userId: parsed.data.userId,
+      locationId: params.nhiId,
+      userId: body.userId,
       organizationId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ admin }, { status: 201 })
-  } catch (err) {
-    if (err instanceof AdminServiceError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-      }
-      if (err.code === 'ALREADY_ADMIN') {
-        return NextResponse.json({ error: err.message }, { status: 409 })
-      }
-    }
-    throw err
-  }
-})
+  },
+)
 
-export const DELETE = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'manage_admins')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
-  const body = await req.json()
-  const parsed = removeAdminSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const DELETE = withAuth(
+  {
+    permission: ['inventory', 'manage_admins'],
+    params: paramsSchema,
+    body: adminSchema,
+    mapError: adminErrorResponse,
+  },
+  async ({ organizationId, userId, params, body }) => {
     await removeLocationAdmin({
-      locationId: parsedParams.data.nhiId,
-      userId: parsed.data.userId,
+      locationId: params.nhiId,
+      userId: body.userId,
       organizationId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ success: true })
-  } catch (err) {
-    if (err instanceof AdminServiceError && err.code === 'NOT_FOUND') {
-      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-    }
-    throw err
-  }
-})
+  },
+)
