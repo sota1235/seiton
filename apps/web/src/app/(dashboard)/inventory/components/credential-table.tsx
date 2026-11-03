@@ -3,6 +3,7 @@
 import NextLink from 'next/link'
 import { deriveCredentialDisplayStatus } from '@seiton/shared'
 import { formatDate } from '@/lib/utils'
+import { EmptyState } from '@/components/empty-state'
 import { ServiceIcon } from '@/components/icons'
 import { LinkStatusBadge } from './link-status-badge'
 
@@ -48,11 +49,7 @@ export type CredentialTableProps = {
 
 export function CredentialTable({ items }: CredentialTableProps) {
   if (items.length === 0) {
-    return (
-      <div className="text-center py-12 text-muted-foreground">
-        <p>Credential が見つかりませんでした。</p>
-      </div>
-    )
+    return <EmptyState message="Credential が見つかりませんでした。" />
   }
 
   return (

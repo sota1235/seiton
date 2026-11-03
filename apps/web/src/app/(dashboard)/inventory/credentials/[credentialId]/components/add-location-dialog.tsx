@@ -1,12 +1,15 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Loader2, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useLocationOptions } from '@/hooks/use-service-options'
 import { useAdminSelection } from '@/hooks/use-organization-users'
 import { Dialog } from '@/components/dialog'
+import { ErrorBanner } from '@/components/error-banner'
+import { FormFooter } from '@/components/form-footer'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { AdminSelectField } from '../../../components/admin-select-field'
 
 type Tab = 'existing' | 'manual'
@@ -202,10 +205,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
 
           <div className="max-h-64 overflow-y-auto space-y-1">
             {loadingLocations ? (
-              <div className="flex items-center justify-center py-8 text-gray-400">
-                <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                <span className="text-sm">読み込み中...</span>
-              </div>
+              <LoadingIndicator className="py-8 text-sm text-gray-400" />
             ) : locations.length === 0 ? (
               <p className="text-sm text-gray-500 py-4 text-center">
                 未リンクの Location がありません。
@@ -234,11 +234,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
         </div>
       ) : (
         <form onSubmit={handleManualSubmit} className="p-5 space-y-4">
-          {submitError && (
-            <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-              {submitError}
-            </div>
-          )}
+          {submitError && <ErrorBanner message={submitError} />}
 
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
@@ -290,29 +286,14 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
             error={usersError}
           />
 
-          <div className="flex items-center gap-2 justify-end pt-2">
-            <button
-              type="button"
-              onClick={handleClose}
-              className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-            >
-              キャンセル
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting || !identifier.trim() || !serviceId || !typeId}
-              className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <span className="flex items-center gap-1.5">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  追加中...
-                </span>
-              ) : (
-                '追加する'
-              )}
-            </button>
-          </div>
+          <FormFooter
+            onCancel={handleClose}
+            submitLabel="追加する"
+            busyLabel="追加中..."
+            isSubmitting={isSubmitting}
+            disabled={!identifier.trim() || !serviceId || !typeId}
+            className="pt-2"
+          />
         </form>
       )}
     </Dialog>

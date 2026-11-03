@@ -3,7 +3,8 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { CredentialDetailHeader } from './components/credential-detail-header'
 import { CredentialInfoSection } from '../../[nhiId]/components/credential-info-section'
 import { PermissionsSection } from '../../components/permissions-section'
@@ -245,10 +246,7 @@ export default function CredentialDetailPage() {
 
   if (loading) {
     return (
-      <div className="p-4 sm:p-8 flex items-center justify-center py-16 text-muted-foreground">
-        <Loader2 className="w-5 h-5 animate-spin mr-2" />
-        <span>読み込み中...</span>
-      </div>
+      <LoadingIndicator className="p-4 sm:p-8 py-16" />
     )
   }
 
