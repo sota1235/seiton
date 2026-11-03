@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { Loader2, User } from 'lucide-react'
+import { User } from 'lucide-react'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { TaskCard } from './components/task-card'
 import type { TaskItem } from './components/task-card'
 import { TASK_TAB_VALUES, type TaskTabType } from '@/lib/task-types'
@@ -133,10 +134,7 @@ export default function InboxPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
       ) : tasks.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground">
           <p>No open tasks.</p>

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Loader2, Trash2, Plus } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
+import { ErrorBanner } from '@/components/error-banner'
 import { ServiceIcon } from '@/components/icons'
 import type { ServiceSettingsService } from './service-settings-view'
 
@@ -232,11 +233,7 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
     >
 
       <div className="p-5 space-y-6">
-        {error && (
-          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-            {error}
-          </div>
-        )}
+        {error && <ErrorBanner message={error} />}
 
         <TypeSection
           label="キータイプ"
