@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { listNoteTemplates, createNoteTemplate } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { noteTemplateErrorResponse } from '@/lib/note-errors'
 import { noteTemplateNameSchema, noteBodySchema } from '@/lib/schemas'
 
@@ -23,31 +22,22 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
   })
 })
 
-export const POST = withAuth(async (req, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'note', 'manage_templates')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const body = await req.json()
-  const parsed = createTemplateSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const POST = withAuth(
+  {
+    permission: ['note', 'manage_templates'],
+    body: createTemplateSchema,
+    mapError: noteTemplateErrorResponse,
+  },
+  async ({ organizationId, userId, body }) => {
     const template = await createNoteTemplate({
       organizationId,
-      name: parsed.data.name,
-      body: parsed.data.body,
+      name: body.name,
+      body: body.body,
       createdByUserId: userId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ template }, { status: 201 })
-  } catch (err) {
-    const res = noteTemplateErrorResponse(err)
-    if (res) return res
-    throw err
-  }
-})
+  },
+)
