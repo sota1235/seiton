@@ -1,5 +1,7 @@
 import { and, eq, isNull, ne, sql, lte, inArray, notInArray } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
+import type { SelectedFields } from 'drizzle-orm/pg-core'
+import type { SelectResultFields } from 'drizzle-orm/query-builders/select.types'
 import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes, noteCredentials, notes, integrations } from '@seiton/db'
 
 export type UnlinkedTask = {
@@ -43,6 +45,22 @@ export type TaskItem =
   | IntegrationDisconnectedTask
   | ArchivedButPresentTask
 
+/**
+ * 行に taskType を付与するだけの変換を作る。
+ * select の列名・型を Task 型と一致させておく前提（列の写経を各タスクで繰り返さないため）
+ */
+function withTaskType<T extends TaskItem['taskType']>(taskType: T) {
+  return <Row extends object>(row: Row) => ({ taskType, ...row })
+}
+
+/** myTask フィルタ: 自分が管理者になっている Location の id */
+function myLocationIdsSubquery(userId: string) {
+  return db
+    .select({ locationId: locationAdmins.locationId })
+    .from(locationAdmins)
+    .where(eq(locationAdmins.userId, userId))
+}
+
 function unlinkedConditions(organizationId: string, userId?: string): SQL[] {
   const conditions = [
     eq(identityLocations.organizationId, organizationId),
@@ -51,11 +69,7 @@ function unlinkedConditions(organizationId: string, userId?: string): SQL[] {
   ]
 
   if (userId) {
-    const myLocationIds = db
-      .select({ locationId: locationAdmins.locationId })
-      .from(locationAdmins)
-      .where(eq(locationAdmins.userId, userId))
-    conditions.push(inArray(identityLocations.id, myLocationIds))
+    conditions.push(inArray(identityLocations.id, myLocationIdsSubquery(userId)))
   }
 
   return conditions
@@ -77,15 +91,7 @@ export async function getUnlinkedTasks(organizationId: string, userId?: string):
     .leftJoin(nhiLinks, eq(identityLocations.id, nhiLinks.locationId))
     .where(and(...unlinkedConditions(organizationId, userId)))
 
-  return rows.map((row) => ({
-    taskType: 'unlinked' as const,
-    locationId: row.locationId,
-    identifier: row.identifier,
-    serviceName: row.serviceName,
-    typeName: row.typeName,
-    path: row.path,
-    firstDetectedAt: row.firstDetectedAt,
-  }))
+  return rows.map(withTaskType('unlinked'))
 }
 
 export async function countUnlinkedTasks(organizationId: string, userId?: string): Promise<number> {
@@ -152,6 +158,36 @@ export async function queryCredentialTaskRows<Row extends { credentialId: string
   return mergeByCredentialId([byAdmin, byTeam])
 }
 
+/** Credential 系タスクの select 定義。credentialId は queryCredentialTaskRows の重複排除キーとして必須 */
+type CredentialTaskSelection = SelectedFields & { credentialId: typeof identityCredentials.id }
+
+/**
+ * Credential 系タスクの行取得。表示列用に services / credentialKeyTypes を JOIN し
+ * （FK は NOT NULL なので INNER JOIN で行は減らない）、queryCredentialTaskRows で myTask フィルタを適用する。
+ *
+ * drizzle のクエリビルダは選択列をジェネリックにしたままメソッドチェーンできない
+ * （from() の戻り型が未解決の条件型になり innerJoin が見えなくなる）ため、
+ * 具象型（CredentialTaskSelection）で実行し、行の型だけを選択列から導出してキャストする。
+ * JOIN がすべて INNER である前提で SelectResultFields<TSelection> が正確な行型になる
+ */
+async function queryCredentialTaskList<TSelection extends CredentialTaskSelection>(
+  selectFields: TSelection,
+  baseConditions: SQL[],
+  userId?: string,
+): Promise<SelectResultFields<TSelection>[]> {
+  const rows = await queryCredentialTaskRows(
+    (conditions) => db
+      .select(selectFields as CredentialTaskSelection)
+      .from(identityCredentials)
+      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
+      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
+      .where(and(...conditions)),
+    baseConditions,
+    userId,
+  )
+  return rows as SelectResultFields<TSelection>[]
+}
+
 // Credential 系タスクの件数取得。base 条件は identityCredentials の列しか参照しないため
 // 表示列用の services / credentialKeyTypes JOIN（FK は NOT NULL）を省く
 async function countCredentialTasks(baseConditions: SQL[], userId?: string): Promise<number> {
@@ -175,6 +211,36 @@ async function countCredentialTasks(baseConditions: SQL[], userId?: string): Pro
   return rows.length
 }
 
+/** Credential 系タスクの base 条件の共通部分: 組織内の active な Credential */
+function activeCredentialConditions(organizationId: string): SQL[] {
+  return [
+    eq(identityCredentials.organizationId, organizationId),
+    eq(identityCredentials.status, 'active'),
+  ]
+}
+
+/** Credential 系タスク全種別で共通の表示列 */
+const credentialTaskBaseSelectFields = {
+  credentialId: identityCredentials.id,
+  serviceName: services.name,
+  keyTypeName: credentialKeyTypes.name,
+}
+
+/** note_unattached / revoke_pending / links_all_dead で使う表示列 */
+const credentialTaskSelectFields = {
+  ...credentialTaskBaseSelectFields,
+  identifierHint: identityCredentials.identifierHint,
+  createdAt: identityCredentials.createdAt,
+}
+
+type CredentialTaskRow = {
+  credentialId: string
+  serviceName: string
+  keyTypeName: string
+  identifierHint: string | null
+  createdAt: Date
+}
+
 export function countRotationDueTasks(organizationId: string, userId?: string): Promise<number> {
   return countCredentialTasks(rotationDueBaseConditions(organizationId), userId)
 }
@@ -184,9 +250,7 @@ export function countNoteUnattachedTasks(organizationId: string, userId?: string
 }
 
 const rotationDueSelectFields = {
-  credentialId: identityCredentials.id,
-  serviceName: services.name,
-  keyTypeName: credentialKeyTypes.name,
+  ...credentialTaskBaseSelectFields,
   lastRotatedAt: identityCredentials.lastRotatedAt,
   rotationPeriodDays: identityCredentials.rotationPeriodDays,
   createdAt: identityCredentials.createdAt,
@@ -194,8 +258,7 @@ const rotationDueSelectFields = {
 
 function rotationDueBaseConditions(organizationId: string): SQL[] {
   return [
-    eq(identityCredentials.organizationId, organizationId),
-    eq(identityCredentials.status, 'active'),
+    ...activeCredentialConditions(organizationId),
     sql`${identityCredentials.rotationPeriodDays} IS NOT NULL`,
     lte(
       sql`COALESCE(${identityCredentials.lastRotatedAt}, ${identityCredentials.createdAt}) + (${identityCredentials.rotationPeriodDays} || ' days')::interval`,
@@ -204,6 +267,7 @@ function rotationDueBaseConditions(organizationId: string): SQL[] {
   ]
 }
 
+// rotationPeriodDays は base 条件（IS NOT NULL）で絞っているため非 null として扱う
 export function toRotationDueTask(row: {
   credentialId: string
   serviceName: string
@@ -214,41 +278,19 @@ export function toRotationDueTask(row: {
 }): RotationDueTask {
   return {
     taskType: 'rotation_due' as const,
-    credentialId: row.credentialId,
-    serviceName: row.serviceName,
-    keyTypeName: row.keyTypeName,
-    lastRotatedAt: row.lastRotatedAt,
+    ...row,
     rotationPeriodDays: row.rotationPeriodDays!,
-    createdAt: row.createdAt,
   }
 }
 
 export async function getRotationDueTasks(organizationId: string, userId?: string): Promise<RotationDueTask[]> {
-  const rows = await queryCredentialTaskRows(
-    (conditions) => db
-      .select(rotationDueSelectFields)
-      .from(identityCredentials)
-      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
-      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
-      .where(and(...conditions)),
-    rotationDueBaseConditions(organizationId),
-    userId,
-  )
+  const rows = await queryCredentialTaskList(rotationDueSelectFields, rotationDueBaseConditions(organizationId), userId)
   return rows.map(toRotationDueTask)
-}
-
-const noteUnattachedSelectFields = {
-  credentialId: identityCredentials.id,
-  serviceName: services.name,
-  keyTypeName: credentialKeyTypes.name,
-  identifierHint: identityCredentials.identifierHint,
-  createdAt: identityCredentials.createdAt,
 }
 
 function noteUnattachedBaseConditions(organizationId: string): SQL[] {
   return [
-    eq(identityCredentials.organizationId, organizationId),
-    eq(identityCredentials.status, 'active'),
+    ...activeCredentialConditions(organizationId),
     // active なノートに 1 つも紐付いていない Credential を対象とする
     // （archived ノートのみに所属している場合も未紐付けとして扱う）
     notInArray(
@@ -265,34 +307,10 @@ function noteUnattachedBaseConditions(organizationId: string): SQL[] {
   ]
 }
 
-export function toNoteUnattachedTask(row: {
-  credentialId: string
-  serviceName: string
-  keyTypeName: string
-  identifierHint: string | null
-  createdAt: Date
-}): NoteUnattachedTask {
-  return {
-    taskType: 'note_unattached' as const,
-    credentialId: row.credentialId,
-    serviceName: row.serviceName,
-    keyTypeName: row.keyTypeName,
-    identifierHint: row.identifierHint,
-    createdAt: row.createdAt,
-  }
-}
+export const toNoteUnattachedTask: (row: CredentialTaskRow) => NoteUnattachedTask = withTaskType('note_unattached')
 
 export async function getNoteUnattachedTasks(organizationId: string, userId?: string): Promise<NoteUnattachedTask[]> {
-  const rows = await queryCredentialTaskRows(
-    (conditions) => db
-      .select(noteUnattachedSelectFields)
-      .from(identityCredentials)
-      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
-      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
-      .where(and(...conditions)),
-    noteUnattachedBaseConditions(organizationId),
-    userId,
-  )
+  const rows = await queryCredentialTaskList(credentialTaskSelectFields, noteUnattachedBaseConditions(organizationId), userId)
   return rows.map(toNoteUnattachedTask)
 }
 
@@ -360,8 +378,7 @@ const issuerPresentSql = sql`(${issuerAliveSql}) AND ${identityCredentials.issue
 // 発行元で失効または消失が確認されると条件が自動的に偽になり、issuer_dead / issuer_missing に引き継がれる
 function revokePendingBaseConditions(organizationId: string): SQL[] {
   return [
-    eq(identityCredentials.organizationId, organizationId),
-    eq(identityCredentials.status, 'active'),
+    ...activeCredentialConditions(organizationId),
     eq(identityCredentials.plannedAction, 'revoke'),
     sql`(${issuerPresentSql})`,
   ]
@@ -370,8 +387,7 @@ function revokePendingBaseConditions(organizationId: string): SQL[] {
 // #2 発行元で失効: 掃除（active な設置先の除去）→ アーカイブを促す
 function issuerDeadBaseConditions(organizationId: string): SQL[] {
   return [
-    eq(identityCredentials.organizationId, organizationId),
-    eq(identityCredentials.status, 'active'),
+    ...activeCredentialConditions(organizationId),
     sql`(${issuerDeadSql})`,
   ]
 }
@@ -379,8 +395,7 @@ function issuerDeadBaseConditions(organizationId: string): SQL[] {
 // #3 発行元で未確認: 正常なスキャンで一覧から消えた（権限変更・削除の可能性を確認）
 function issuerMissingBaseConditions(organizationId: string): SQL[] {
   return [
-    eq(identityCredentials.organizationId, organizationId),
-    eq(identityCredentials.status, 'active'),
+    ...activeCredentialConditions(organizationId),
     sql`${identityCredentials.issuerMissingSince} IS NOT NULL`,
   ]
 }
@@ -389,8 +404,7 @@ function issuerMissingBaseConditions(organizationId: string): SQL[] {
 // 「一度も設置先が登録されていない」ものは含めない（Location を作らない連携の誤検知防止）
 function linksAllDeadBaseConditions(organizationId: string): SQL[] {
   return [
-    eq(identityCredentials.organizationId, organizationId),
-    eq(identityCredentials.status, 'active'),
+    ...activeCredentialConditions(organizationId),
     inArray(
       identityCredentials.id,
       db.select({ credentialId: nhiLinks.credentialId }).from(nhiLinks),
@@ -436,72 +450,18 @@ function deadKeyDeployedConditions(organizationId: string, userId?: string): SQL
   ]
 
   if (userId) {
-    const myLocationIds = db
-      .select({ locationId: locationAdmins.locationId })
-      .from(locationAdmins)
-      .where(eq(locationAdmins.userId, userId))
-    conditions.push(inArray(identityLocations.id, myLocationIds))
+    conditions.push(inArray(identityLocations.id, myLocationIdsSubquery(userId)))
   }
 
   return conditions
 }
 
-const credentialTaskSelectFields = {
-  credentialId: identityCredentials.id,
-  serviceName: services.name,
-  keyTypeName: credentialKeyTypes.name,
-  identifierHint: identityCredentials.identifierHint,
-  createdAt: identityCredentials.createdAt,
-}
+export const toRevokePendingTask: (row: CredentialTaskRow) => RevokePendingTask = withTaskType('revoke_pending')
 
-type CredentialTaskRow = {
-  credentialId: string
-  serviceName: string
-  keyTypeName: string
-  identifierHint: string | null
-  createdAt: Date
-}
-
-function queryCredentialTaskList(
-  baseConditions: SQL[],
-  userId?: string,
-): Promise<CredentialTaskRow[]> {
-  return queryCredentialTaskRows(
-    (conditions) => db
-      .select(credentialTaskSelectFields)
-      .from(identityCredentials)
-      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
-      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
-      .where(and(...conditions)),
-    baseConditions,
-    userId,
-  )
-}
-
-export function toRevokePendingTask(row: CredentialTaskRow): RevokePendingTask {
-  return {
-    taskType: 'revoke_pending' as const,
-    credentialId: row.credentialId,
-    serviceName: row.serviceName,
-    keyTypeName: row.keyTypeName,
-    identifierHint: row.identifierHint,
-    createdAt: row.createdAt,
-  }
-}
-
-export function toLinksAllDeadTask(row: CredentialTaskRow): LinksAllDeadTask {
-  return {
-    taskType: 'links_all_dead' as const,
-    credentialId: row.credentialId,
-    serviceName: row.serviceName,
-    keyTypeName: row.keyTypeName,
-    identifierHint: row.identifierHint,
-    createdAt: row.createdAt,
-  }
-}
+export const toLinksAllDeadTask: (row: CredentialTaskRow) => LinksAllDeadTask = withTaskType('links_all_dead')
 
 export async function getRevokePendingTasks(organizationId: string, userId?: string): Promise<RevokePendingTask[]> {
-  const rows = await queryCredentialTaskList(revokePendingBaseConditions(organizationId), userId)
+  const rows = await queryCredentialTaskList(credentialTaskSelectFields, revokePendingBaseConditions(organizationId), userId)
   return rows.map(toRevokePendingTask)
 }
 
@@ -510,39 +470,24 @@ export function countRevokePendingTasks(organizationId: string, userId?: string)
 }
 
 export async function getIssuerDeadTasks(organizationId: string, userId?: string): Promise<IssuerDeadTask[]> {
-  const rows = await queryCredentialTaskRows(
-    (conditions) => db
-      .select({
-        credentialId: identityCredentials.id,
-        serviceName: services.name,
-        keyTypeName: credentialKeyTypes.name,
-        identifierHint: identityCredentials.identifierHint,
-        issuerStatus: identityCredentials.issuerStatus,
-        // 掃除が必要な設置先の数（active な Location へのリンク数）
-        activeLocationCount: sql<number>`(
-          SELECT count(*)::int FROM ${nhiLinks}
-          INNER JOIN ${identityLocations}
-            ON ${nhiLinks.locationId} = ${identityLocations.id}
-            AND ${identityLocations.archivedAt} IS NULL
-          WHERE ${nhiLinks.credentialId} = ${identityCredentials.id}
-        )`,
-      })
-      .from(identityCredentials)
-      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
-      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
-      .where(and(...conditions)),
+  const rows = await queryCredentialTaskList(
+    {
+      ...credentialTaskBaseSelectFields,
+      identifierHint: identityCredentials.identifierHint,
+      issuerStatus: identityCredentials.issuerStatus,
+      // 掃除が必要な設置先の数（active な Location へのリンク数）
+      activeLocationCount: sql<number>`(
+        SELECT count(*)::int FROM ${nhiLinks}
+        INNER JOIN ${identityLocations}
+          ON ${nhiLinks.locationId} = ${identityLocations.id}
+          AND ${identityLocations.archivedAt} IS NULL
+        WHERE ${nhiLinks.credentialId} = ${identityCredentials.id}
+      )`,
+    },
     issuerDeadBaseConditions(organizationId),
     userId,
   )
-  return rows.map((row) => ({
-    taskType: 'issuer_dead' as const,
-    credentialId: row.credentialId,
-    serviceName: row.serviceName,
-    keyTypeName: row.keyTypeName,
-    identifierHint: row.identifierHint,
-    issuerStatus: row.issuerStatus,
-    activeLocationCount: row.activeLocationCount,
-  }))
+  return rows.map(withTaskType('issuer_dead'))
 }
 
 export function countIssuerDeadTasks(organizationId: string, userId?: string): Promise<number> {
@@ -550,30 +495,16 @@ export function countIssuerDeadTasks(organizationId: string, userId?: string): P
 }
 
 export async function getIssuerMissingTasks(organizationId: string, userId?: string): Promise<IssuerMissingTask[]> {
-  const rows = await queryCredentialTaskRows(
-    (conditions) => db
-      .select({
-        credentialId: identityCredentials.id,
-        serviceName: services.name,
-        keyTypeName: credentialKeyTypes.name,
-        identifierHint: identityCredentials.identifierHint,
-        issuerMissingSince: identityCredentials.issuerMissingSince,
-      })
-      .from(identityCredentials)
-      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
-      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
-      .where(and(...conditions)),
+  const rows = await queryCredentialTaskList(
+    {
+      ...credentialTaskBaseSelectFields,
+      identifierHint: identityCredentials.identifierHint,
+      issuerMissingSince: identityCredentials.issuerMissingSince,
+    },
     issuerMissingBaseConditions(organizationId),
     userId,
   )
-  return rows.map((row) => ({
-    taskType: 'issuer_missing' as const,
-    credentialId: row.credentialId,
-    serviceName: row.serviceName,
-    keyTypeName: row.keyTypeName,
-    identifierHint: row.identifierHint,
-    issuerMissingSince: row.issuerMissingSince,
-  }))
+  return rows.map(withTaskType('issuer_missing'))
 }
 
 export function countIssuerMissingTasks(organizationId: string, userId?: string): Promise<number> {
@@ -581,7 +512,7 @@ export function countIssuerMissingTasks(organizationId: string, userId?: string)
 }
 
 export async function getLinksAllDeadTasks(organizationId: string, userId?: string): Promise<LinksAllDeadTask[]> {
-  const rows = await queryCredentialTaskList(linksAllDeadBaseConditions(organizationId), userId)
+  const rows = await queryCredentialTaskList(credentialTaskSelectFields, linksAllDeadBaseConditions(organizationId), userId)
   return rows.map(toLinksAllDeadTask)
 }
 
@@ -603,14 +534,7 @@ export async function getDeadKeyDeployedTasks(organizationId: string, userId?: s
     .innerJoin(locationTypes, eq(identityLocations.typeId, locationTypes.id))
     .where(and(...deadKeyDeployedConditions(organizationId, userId)))
 
-  return rows.map((row) => ({
-    taskType: 'dead_key_deployed' as const,
-    locationId: row.locationId,
-    identifier: row.identifier,
-    serviceName: row.serviceName,
-    typeName: row.typeName,
-    path: row.path,
-  }))
+  return rows.map(withTaskType('dead_key_deployed'))
 }
 
 export async function countDeadKeyDeployedTasks(organizationId: string, userId?: string): Promise<number> {
@@ -633,25 +557,51 @@ export type IntegrationDisconnectedTask = {
   integrationName: string
 }
 
-export async function getIntegrationDisconnectedTasks(
-  organizationId: string,
-  userId?: string,
-): Promise<IntegrationDisconnectedTask[]> {
-  const disconnectedIntegrations = disconnectedIntegrationIds(organizationId)
+function disconnectedIntegrationIds(organizationId: string) {
+  return db
+    .select({ id: integrations.id })
+    .from(integrations)
+    .where(and(
+      eq(integrations.organizationId, organizationId),
+      eq(integrations.status, 'disconnected'),
+    ))
+}
 
-  const locationConditions: SQL[] = [
+type DisconnectedIntegrationIds = ReturnType<typeof disconnectedIntegrationIds>
+
+// Location 側は Credential 系と所有権ルールが異なる（location_admins のみ）ため、
+// queryCredentialTaskRows を通さず条件に直接 myTask フィルタを足す
+function integrationDisconnectedLocationConditions(
+  organizationId: string,
+  disconnectedIntegrations: DisconnectedIntegrationIds,
+  userId?: string,
+): SQL[] {
+  const conditions: SQL[] = [
     eq(identityLocations.organizationId, organizationId),
     isNull(identityLocations.archivedAt),
     inArray(identityLocations.integrationId, disconnectedIntegrations),
   ]
   if (userId) {
-    locationConditions.push(inArray(
-      identityLocations.id,
-      db.select({ locationId: locationAdmins.locationId })
-        .from(locationAdmins)
-        .where(eq(locationAdmins.userId, userId)),
-    ))
+    conditions.push(inArray(identityLocations.id, myLocationIdsSubquery(userId)))
   }
+  return conditions
+}
+
+function integrationDisconnectedCredentialBaseConditions(
+  organizationId: string,
+  disconnectedIntegrations: DisconnectedIntegrationIds,
+): SQL[] {
+  return [
+    ...activeCredentialConditions(organizationId),
+    inArray(identityCredentials.sourceIntegrationId, disconnectedIntegrations),
+  ]
+}
+
+export async function getIntegrationDisconnectedTasks(
+  organizationId: string,
+  userId?: string,
+): Promise<IntegrationDisconnectedTask[]> {
+  const disconnectedIntegrations = disconnectedIntegrationIds(organizationId)
 
   // Location 側と Credential 側は独立しているため並行に取得する
   const [locationRows, credentialRows] = await Promise.all([
@@ -665,7 +615,8 @@ export async function getIntegrationDisconnectedTasks(
       .from(identityLocations)
       .innerJoin(services, eq(identityLocations.serviceId, services.id))
       .innerJoin(integrations, eq(identityLocations.integrationId, integrations.id))
-      .where(and(...locationConditions)),
+      .where(and(...integrationDisconnectedLocationConditions(organizationId, disconnectedIntegrations, userId))),
+    // integrations の JOIN が追加で必要なため queryCredentialTaskList は使わず直接組む
     queryCredentialTaskRows(
       (conditions) => db
         .select({
@@ -688,41 +639,16 @@ export async function getIntegrationDisconnectedTasks(
     ...locationRows.map((row) => ({
       taskType: 'integration_disconnected' as const,
       entity: 'location' as const,
-      entityId: row.entityId,
-      displayName: row.displayName,
-      serviceName: row.serviceName,
-      integrationName: row.integrationName,
+      ...row,
     })),
-    ...credentialRows.map((row) => ({
+    // credentialId は queryCredentialTaskRows の重複排除キーとして取得しており、Task 上では entityId に載せ替える
+    ...credentialRows.map(({ credentialId, ...row }) => ({
       taskType: 'integration_disconnected' as const,
       entity: 'credential' as const,
-      entityId: row.credentialId,
-      displayName: row.displayName,
-      serviceName: row.serviceName,
-      integrationName: row.integrationName,
+      entityId: credentialId,
+      ...row,
     })),
   ]
-}
-
-function integrationDisconnectedCredentialBaseConditions(
-  organizationId: string,
-  disconnectedIntegrations: ReturnType<typeof disconnectedIntegrationIds>,
-): SQL[] {
-  return [
-    eq(identityCredentials.organizationId, organizationId),
-    eq(identityCredentials.status, 'active'),
-    inArray(identityCredentials.sourceIntegrationId, disconnectedIntegrations),
-  ]
-}
-
-function disconnectedIntegrationIds(organizationId: string) {
-  return db
-    .select({ id: integrations.id })
-    .from(integrations)
-    .where(and(
-      eq(integrations.organizationId, organizationId),
-      eq(integrations.status, 'disconnected'),
-    ))
 }
 
 // 件数は行を取らずに count(*) で数える（タブのバッジ表示のために毎回全行を転送しない）
@@ -732,25 +658,11 @@ export async function countIntegrationDisconnectedTasks(
 ): Promise<number> {
   const disconnected = disconnectedIntegrationIds(organizationId)
 
-  const locationConditions: SQL[] = [
-    eq(identityLocations.organizationId, organizationId),
-    isNull(identityLocations.archivedAt),
-    inArray(identityLocations.integrationId, disconnected),
-  ]
-  if (userId) {
-    locationConditions.push(inArray(
-      identityLocations.id,
-      db.select({ locationId: locationAdmins.locationId })
-        .from(locationAdmins)
-        .where(eq(locationAdmins.userId, userId)),
-    ))
-  }
-
   const [locationRows, credentialCount] = await Promise.all([
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(identityLocations)
-      .where(and(...locationConditions)),
+      .where(and(...integrationDisconnectedLocationConditions(organizationId, disconnected, userId))),
     countCredentialTasks(integrationDisconnectedCredentialBaseConditions(organizationId, disconnected), userId),
   ])
   return (locationRows[0]?.count ?? 0) + credentialCount
@@ -768,6 +680,7 @@ export type ArchivedButPresentTask = {
   issuerSyncedAt: Date | null
 }
 
+// 他の Credential 系タスクと違い archived な Credential が対象なので activeCredentialConditions は使わない
 function archivedButPresentBaseConditions(organizationId: string): SQL[] {
   return [
     eq(identityCredentials.organizationId, organizationId),
@@ -792,30 +705,16 @@ export async function getArchivedButPresentTasks(
   organizationId: string,
   userId?: string,
 ): Promise<ArchivedButPresentTask[]> {
-  const rows = await queryCredentialTaskRows(
-    (conditions) => db
-      .select({
-        credentialId: identityCredentials.id,
-        serviceName: services.name,
-        keyTypeName: credentialKeyTypes.name,
-        identifierHint: identityCredentials.identifierHint,
-        issuerSyncedAt: identityCredentials.issuerSyncedAt,
-      })
-      .from(identityCredentials)
-      .innerJoin(services, eq(identityCredentials.serviceId, services.id))
-      .innerJoin(credentialKeyTypes, eq(identityCredentials.keyTypeId, credentialKeyTypes.id))
-      .where(and(...conditions)),
+  const rows = await queryCredentialTaskList(
+    {
+      ...credentialTaskBaseSelectFields,
+      identifierHint: identityCredentials.identifierHint,
+      issuerSyncedAt: identityCredentials.issuerSyncedAt,
+    },
     archivedButPresentBaseConditions(organizationId),
     userId,
   )
-  return rows.map((row) => ({
-    taskType: 'archived_but_present' as const,
-    credentialId: row.credentialId,
-    serviceName: row.serviceName,
-    keyTypeName: row.keyTypeName,
-    identifierHint: row.identifierHint,
-    issuerSyncedAt: row.issuerSyncedAt,
-  }))
+  return rows.map(withTaskType('archived_but_present'))
 }
 
 export function countArchivedButPresentTasks(organizationId: string, userId?: string): Promise<number> {

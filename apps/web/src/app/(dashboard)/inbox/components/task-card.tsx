@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Link as LinkIcon, RotateCcw, NotebookText, ArchiveX, AlertTriangle, HelpCircle, Unplug, Skull, PlugZap, Archive } from 'lucide-react'
 import { ServiceIcon } from '@/components/icons'
 import type { TaskItem as ServerTaskItem } from '@/app/api/tasks/task-queries'
+import type { TaskType } from '@/lib/task-types'
 
 /** API は Date を JSON で文字列として返すため、サーバー側の型の Date を string に置き換えたもの */
 type Serialized<T> = {
@@ -13,7 +14,6 @@ type Serialized<T> = {
 type SerializeUnion<T> = T extends object ? Serialized<T> : never
 
 export type TaskItem = SerializeUnion<ServerTaskItem>
-export type TaskType = TaskItem['taskType']
 
 function formatRelativeTime(dateStr: string): string {
   const date = new Date(dateStr)
