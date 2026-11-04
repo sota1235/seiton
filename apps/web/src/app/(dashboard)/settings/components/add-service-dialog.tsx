@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
+import { ErrorBanner } from '@/components/error-banner'
+import { FormFooter } from '@/components/form-footer'
 
 const API_BASE = '/api/settings/services'
 
@@ -51,11 +52,7 @@ export function AddServiceDialog({ open, onClose, onCreated }: AddServiceDialogP
     <Dialog open={open} onClose={handleClose} title="カスタムサービスを追加" className="max-w-sm">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        {error && (
-          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-            {error}
-          </div>
-        )}
+        {error && <ErrorBanner message={error} />}
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -72,23 +69,13 @@ export function AddServiceDialog({ open, onClose, onCreated }: AddServiceDialogP
           />
         </div>
 
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={handleClose}
-            className="text-sm px-3 py-1.5 rounded-md border text-gray-700 hover:bg-gray-50 transition-colors"
-          >
-            キャンセル
-          </button>
-          <button
-            type="submit"
-            disabled={submitting || !name.trim()}
-            className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-50 transition-colors"
-          >
-            {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            作成
-          </button>
-        </div>
+        <FormFooter
+          onCancel={handleClose}
+          submitLabel="作成"
+          busyLabel="作成"
+          isSubmitting={submitting}
+          disabled={!name.trim()}
+        />
       </form>
     </Dialog>
   )

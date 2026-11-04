@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import Link from 'next/link'
 import { NotebookText, Link as LinkIcon, Plus } from 'lucide-react'
 import { MultiSelectPickerDialog, type PickerCandidate } from '@/components/multi-select-picker-dialog'
+import { mutateOrAlert } from '@/lib/api-error'
 import {
   CreateNoteDialog,
   type CreateNoteInput,
@@ -173,29 +174,25 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
   async function handleCreate(data: CreateNoteInput): Promise<boolean> {
     setIsCreating(true)
     try {
-      const res = await fetch('/api/notes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: data.title,
-          description: data.description || undefined,
-          category: data.category,
-          body: data.body || undefined,
-          credentialIds: [credentialId],
-        }),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : 'ノートの作成に失敗しました')
-      }
+      const res = await mutateOrAlert(
+        '/api/notes',
+        {
+          method: 'POST',
+          json: {
+            title: data.title,
+            description: data.description || undefined,
+            category: data.category,
+            body: data.body || undefined,
+            credentialIds: [credentialId],
+          },
+        },
+        'ノートの作成に失敗しました',
+      )
+      // 失敗時は Dialog 側が入力を保持できるよう false を返す
+      if (!res) return false
       setCreateDialogOpen(false)
       await fetchNotes()
       return true
-    } catch (err) {
-      // 失敗時は Dialog 側が入力を保持できるよう false を返す
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'ノートの作成に失敗しました')
-      return false
     } finally {
       setIsCreating(false)
     }

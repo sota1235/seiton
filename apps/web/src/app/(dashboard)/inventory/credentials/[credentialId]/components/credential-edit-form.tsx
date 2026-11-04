@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, useEffect, useId } from 'react'
-import { Loader2 } from 'lucide-react'
 import { CREDENTIAL_NAME_MAX_LENGTH } from '@seiton/shared'
+import { FormFooter } from '@/components/form-footer'
 import { SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { TeamCombobox } from '../../../components/team-combobox'
 
@@ -222,29 +222,14 @@ export function CredentialEditForm({ initialData, initialServiceName, initialKey
         </div>
       </div>
 
-      <div className="flex items-center gap-2 justify-end pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-        >
-          キャンセル
-        </button>
-        <button
-          type="submit"
-          disabled={isSubmitting || !form.serviceId || !form.keyTypeId}
-          className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-        >
-          {isSubmitting ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              保存中...
-            </span>
-          ) : (
-            '保存する'
-          )}
-        </button>
-      </div>
+      <FormFooter
+        onCancel={onCancel}
+        submitLabel="保存する"
+        busyLabel="保存中..."
+        isSubmitting={isSubmitting}
+        disabled={!form.serviceId || !form.keyTypeId}
+        className="pt-2"
+      />
     </form>
   )
 }

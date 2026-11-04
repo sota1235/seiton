@@ -3,7 +3,8 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
-import { ArrowLeft, Loader2, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { AuditHistorySection } from '../../../components/audit-history-section'
 import type { AuditLogEntry } from '../../../components/audit-history-section'
 
@@ -58,10 +59,7 @@ export default function CredentialHistoryPage() {
       <h2 className="text-xl font-bold mb-6">変更履歴</h2>
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
       ) : (
         <>
           <AuditHistorySection logs={logs} />

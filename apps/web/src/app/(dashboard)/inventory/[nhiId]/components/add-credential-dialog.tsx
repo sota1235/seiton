@@ -1,9 +1,10 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Loader2, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
 import { Dialog } from '@/components/dialog'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { EnrichmentForm } from './enrichment-form'
 import type { EnrichmentFormData } from './enrichment-form'
 
@@ -208,10 +209,7 @@ export function AddCredentialDialog({
 
           <div className="max-h-64 overflow-y-auto space-y-1">
             {loadingCredentials ? (
-              <div className="flex items-center justify-center py-8 text-gray-400">
-                <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                <span className="text-sm">読み込み中...</span>
-              </div>
+              <LoadingIndicator className="py-8 text-sm text-gray-400" />
             ) : credentials.length === 0 ? (
               <p className="text-sm text-gray-500 py-4 text-center">
                 {searchQuery ? '該当する Credential がありません。' : 'Credential がありません。'}

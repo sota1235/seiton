@@ -5,6 +5,7 @@ import { Loader2, Plus, ChevronRight, Check } from 'lucide-react'
 import { ServiceIcon } from '@/components/icons'
 import { usePermission } from '@/components/auth/permission-provider'
 import { DocsLink } from '@/components/docs-link'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { ServiceDetailDialog } from './service-detail-dialog'
 import { AddServiceDialog } from './add-service-dialog'
 
@@ -112,12 +113,7 @@ export function ServiceSettingsView() {
   const customServices = services.filter((s) => !s.isPreset)
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-16 text-muted-foreground">
-        <Loader2 className="w-5 h-5 animate-spin mr-2" />
-        <span>読み込み中...</span>
-      </div>
-    )
+    return <LoadingIndicator />
   }
 
   return (

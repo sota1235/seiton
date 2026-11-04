@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { Loader2, Check } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
+import { FormFooter } from '@/components/form-footer'
 
 type GitHubTeam = {
   name: string
@@ -241,32 +242,19 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
                 )}
 
                 {/* Actions */}
-                <div className="flex items-center gap-2 justify-end pt-2">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-                  >
-                    キャンセル
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSync}
-                    disabled={isSyncing || !canSync}
-                    className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-                  >
-                    {isSyncing ? (
-                      <span className="flex items-center gap-1.5">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        同期中...
-                      </span>
-                    ) : (
-                      mode === 'all'
-                        ? `${gitHubTeams.length}件を同期する`
-                        : `${selectedNames.size}件を同期する`
-                    )}
-                  </button>
-                </div>
+                <FormFooter
+                  onCancel={handleClose}
+                  onSubmit={handleSync}
+                  submitLabel={
+                    mode === 'all'
+                      ? `${gitHubTeams.length}件を同期する`
+                      : `${selectedNames.size}件を同期する`
+                  }
+                  busyLabel="同期中..."
+                  isSubmitting={isSyncing}
+                  disabled={!canSync}
+                  className="pt-2"
+                />
               </div>
             )}
           </>
