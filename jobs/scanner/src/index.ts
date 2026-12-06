@@ -1,7 +1,7 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, sql } from 'drizzle-orm'
 import { SCAN_LOG_MESSAGE_MAX_LENGTH } from '@seiton/shared'
-import type { ScanLogTrigger, ScanSummaryItem } from '@seiton/shared'
+import type { IntegrationType, ScanLogTrigger } from '@seiton/shared'
 import {
   db,
   integrations,
@@ -10,13 +10,26 @@ import {
   recoverStaleRunningScanLogs,
   cleanupOldScanLogs,
 } from '@seiton/db'
-import { createScanLogCollector } from './scan-log-collector'
+import { createScanLogCollector, type ScanLogCollector } from './scan-log-collector'
+import type { ScanResult } from './scan-helpers'
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
 import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 import { scanOnePasswordIntegration } from './onepassword'
 import { scanAnthropicIntegration } from './anthropic'
+
+type Scanner = (integrationId: string, organizationId: string, collector: ScanLogCollector) => Promise<ScanResult>
+
+// Record で網羅することで、インテグレーション種別を追加した際のスキャナ登録漏れをコンパイルエラーにする
+const SCANNERS: Record<IntegrationType, Scanner> = {
+  github: scanGitHubIntegration,
+  gcp: scanGCPIntegration,
+  cloudflare: scanCloudflareIntegration,
+  aws: scanAWSIntegration,
+  onepassword: scanOnePasswordIntegration,
+  anthropic: scanAnthropicIntegration,
+}
 
 export type RunScanOptions = {
   /** どう起動されたか。web からの手動実行は 'manual'、定期スキャンは 'scheduled' */
@@ -94,29 +107,10 @@ export async function runScan(
       throw new Error(`Integration ${integrationId} is disconnected`)
     }
 
-    let result: {
-      found: number
-      created: number
-      updated: number
-      deleted: number
-      summary?: ScanSummaryItem[]
-    }
-
-    if (integration.type === 'github') {
-      result = await scanGitHubIntegration(integrationId, organizationId, collector)
-    } else if (integration.type === 'gcp') {
-      result = await scanGCPIntegration(integrationId, organizationId, collector)
-    } else if (integration.type === 'cloudflare') {
-      result = await scanCloudflareIntegration(integrationId, organizationId, collector)
-    } else if (integration.type === 'aws') {
-      result = await scanAWSIntegration(integrationId, organizationId, collector)
-    } else if (integration.type === 'onepassword') {
-      result = await scanOnePasswordIntegration(integrationId, organizationId, collector)
-    } else if (integration.type === 'anthropic') {
-      result = await scanAnthropicIntegration(integrationId, organizationId, collector)
-    } else {
+    if (!Object.hasOwn(SCANNERS, integration.type)) {
       throw new Error(`Unsupported integration type: ${integration.type}`)
     }
+    const result = await SCANNERS[integration.type as IntegrationType](integrationId, organizationId, collector)
 
     const finishedAt = new Date()
     // 完走したが警告があった場合は partial として区別する

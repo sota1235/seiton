@@ -1,6 +1,6 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notLike } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
+import { db, identityLocations, identityCredentials, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
 import { readCloudflareCredential } from '@seiton/credentials-db/reader'
 import { cloudflareApiTokensUrl, toCredentialName } from '@seiton/shared'
 import {
@@ -12,9 +12,17 @@ import {
   fetchWorkersScriptSecrets,
 } from './cloudflare-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
-import type { ScanSummaryItem } from '@seiton/shared'
 import { logScannerError } from './scanner-error'
-import { escapeLikePattern, scannedDetailsChanged, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
+import {
+  escapeLikePattern,
+  scannedDetailsChanged,
+  softDeleteMissingLocations,
+  syncCredentialPresence,
+  loadIntegrationOfType,
+  SYSTEM_ACTOR,
+  type ScanResult as BaseScanResult,
+  upsertScannedLocation,
+} from './scan-helpers'
 import type { ScanLogCollector } from './scan-log-collector'
 
 type DiscoveryResult = {
@@ -30,15 +38,7 @@ type DiscoveryResult = {
   accountTokenFetchFailed: boolean
 }
 
-type ScanResult = {
-  found: number
-  created: number
-  updated: number
-  deleted: number
-  credentialsCreated: number
-  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
-  summary?: ScanSummaryItem[]
-}
+type ScanResult = BaseScanResult & { credentialsCreated: number }
 
 export async function discoverCloudflareResources(
   apiToken: string,
@@ -91,20 +91,7 @@ export async function scanCloudflareIntegration(
   organizationId: string,
   collector: ScanLogCollector,
 ): Promise<ScanResult> {
-  const integration = await db.query.integrations.findFirst({
-    where: and(
-      eq(integrations.id, integrationId),
-      eq(integrations.organizationId, organizationId),
-    ),
-  })
-
-  if (!integration) {
-    throw new Error(`Integration ${integrationId} not found`)
-  }
-
-  if (integration.type !== 'cloudflare') {
-    throw new Error(`Integration ${integrationId} is not a Cloudflare integration`)
-  }
+  const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'cloudflare', label: 'a Cloudflare' })
 
   const dbCred = await readCloudflareCredential(integrationId, organizationId)
   if (!dbCred) {
@@ -116,10 +103,7 @@ export async function scanCloudflareIntegration(
   }
 
   // Cloudflare プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'cloudflare', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'cloudflare', SYSTEM_ACTOR)
 
   // Workers Secret location のタイプを組織の serviceId / typeId に解決する
   const workersSecretType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET)
@@ -177,42 +161,16 @@ export async function scanCloudflareIntegration(
       // （リンク未設定のレコードのバックフィルと、URL 形式変更時の追随を兼ねる）
       const configUrl = buildLocationConfigUrl(LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET, path)
 
-      const existing = await tx.query.identityLocations.findFirst({
-        where: and(
-          eq(identityLocations.integrationId, integrationId),
-          eq(identityLocations.typeId, workersSecretType.typeId),
-          eq(identityLocations.identifier, identifier),
-        ),
+      const outcome = await upsertScannedLocation(tx, {
+        organizationId,
+        integrationId,
+        type: workersSecretType,
+        identifier,
+        path,
+        configUrl,
+        rawMetadata: secret.rawMetadata,
       })
-
-      if (!existing) {
-        await tx.insert(identityLocations).values({
-          id: createId(),
-          organizationId,
-          integrationId,
-          serviceId: workersSecretType.serviceId,
-          typeId: workersSecretType.typeId,
-          identifier,
-          path,
-          configUrl,
-          rawMetadata: secret.rawMetadata,
-          firstDetectedAt: new Date(),
-          lastSeenAt: new Date(),
-        })
-        result.created++
-      } else {
-        await tx
-          .update(identityLocations)
-          .set({
-            lastSeenAt: new Date(),
-            configUrl,
-            rawMetadata: secret.rawMetadata,
-            archivedAt: null,
-            updatedAt: new Date(),
-          })
-          .where(eq(identityLocations.id, existing.id))
-        result.updated++
-      }
+      result[outcome]++
     }
 
     // Account API Token 処理: Credential のみ作成（location は作成しない。トークンの実態が

@@ -2,9 +2,9 @@ import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
-import { toCredentialName, type ScanSummaryItem } from '@seiton/shared'
+import { toCredentialName } from '@seiton/shared'
 import { and, eq, notLike } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy } from '@seiton/db'
+import { db, identityLocations, identityCredentials, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
   type DiscoveredGCPSecret,
@@ -17,7 +17,17 @@ import {
   fetchAPIKeys,
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
-import { escapeLikePattern, scannedDetailsChanged, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
+import {
+  escapeLikePattern,
+  scannedDetailsChanged,
+  softDeleteMissingLocations,
+  syncCredentialPresence,
+  loadIntegrationOfType,
+  SYSTEM_ACTOR,
+  type ScanResult as BaseScanResult,
+  upsertScannedLocation,
+  extractSetterEmail,
+} from './scan-helpers'
 import { createGCPClients, type GCPAuthConfig } from './gcp-clients'
 
 export { createGCPClients } from './gcp-clients'
@@ -68,15 +78,7 @@ type DiscoveryResult = {
   apiKeyFetchFailed: boolean
 }
 
-type ScanResult = {
-  found: number
-  created: number
-  updated: number
-  deleted: number
-  credentialsCreated: number
-  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
-  summary?: ScanSummaryItem[]
-}
+type ScanResult = BaseScanResult & { credentialsCreated: number }
 
 export async function discoverGCPResources(
   secretManager: SecretManagerServiceClient,
@@ -138,30 +140,13 @@ export async function discoverGCPResources(
   }
 }
 
-function extractSetterEmail(labels: Record<string, string> | null | undefined): string | null {
-  if (!labels) return null
-  return labels['created_by'] ?? labels['owner'] ?? labels['creator'] ?? null
-}
 
 export async function scanGCPIntegration(
   integrationId: string,
   organizationId: string,
   collector: ScanLogCollector,
 ): Promise<ScanResult> {
-  const integration = await db.query.integrations.findFirst({
-    where: and(
-      eq(integrations.id, integrationId),
-      eq(integrations.organizationId, organizationId),
-    ),
-  })
-
-  if (!integration) {
-    throw new Error(`Integration ${integrationId} not found`)
-  }
-
-  if (integration.type !== 'gcp') {
-    throw new Error(`Integration ${integrationId} is not a Google Cloud integration`)
-  }
+  const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'gcp', label: 'a Google Cloud' })
 
   const dbCred = await readGCPCredential(integrationId, organizationId)
   if (!dbCred) {
@@ -207,10 +192,7 @@ export async function scanGCPIntegration(
   }
 
   // Google Cloud プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'gcp', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'gcp', SYSTEM_ACTOR)
 
   // Secret Manager location のタイプを組織の serviceId / typeId に解決する
   const secretManagerType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER)
@@ -267,44 +249,17 @@ export async function scanGCPIntegration(
       // （リンク未設定のレコードのバックフィルと、URL 形式変更時の追随を兼ねる）
       const configUrl = buildLocationConfigUrl(LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, path)
 
-      const existing = await tx.query.identityLocations.findFirst({
-        where: and(
-          eq(identityLocations.integrationId, integrationId),
-          eq(identityLocations.typeId, secretManagerType.typeId),
-          eq(identityLocations.identifier, identifier),
-        ),
+      const outcome = await upsertScannedLocation(tx, {
+        organizationId,
+        integrationId,
+        type: secretManagerType,
+        identifier,
+        path,
+        configUrl,
+        rawMetadata: secret.rawMetadata,
+        setterEmail,
       })
-
-      if (!existing) {
-        await tx.insert(identityLocations).values({
-          id: createId(),
-          organizationId,
-          integrationId,
-          serviceId: secretManagerType.serviceId,
-          typeId: secretManagerType.typeId,
-          identifier,
-          path,
-          configUrl,
-          rawMetadata: secret.rawMetadata,
-          setterEmail,
-          firstDetectedAt: new Date(),
-          lastSeenAt: new Date(),
-        })
-        result.created++
-      } else {
-        await tx
-          .update(identityLocations)
-          .set({
-            lastSeenAt: new Date(),
-            configUrl,
-            rawMetadata: secret.rawMetadata,
-            setterEmail,
-            archivedAt: null,
-            updatedAt: new Date(),
-          })
-          .where(eq(identityLocations.id, existing.id))
-        result.updated++
-      }
+      result[outcome]++
     }
 
     // SA キー処理: Credential のみ作成（location は作成しない。SA key の実態がどこにあるかはスキャナーでは特定できないため）

@@ -3,7 +3,6 @@ import { and, eq, inArray, notLike } from 'drizzle-orm'
 import {
   db,
   identityLocations,
-  integrations,
   onepasswordSyncTargets,
   autoActivateForIntegration,
   resolveLocationType,
@@ -18,7 +17,6 @@ import {
   onepasswordTagMatches,
   onepasswordVaultItemUrl,
 } from '@seiton/shared'
-import type { ScanSummaryItem } from '@seiton/shared'
 import {
   type OnePasswordClient,
   type OnePasswordItem,
@@ -29,7 +27,13 @@ import {
 import { mapWithConcurrency } from './concurrency'
 import type { ScanLogCollector } from './scan-log-collector'
 import { logScannerError } from './scanner-error'
-import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
+import {
+  escapeLikePattern,
+  softDeleteMissingLocations,
+  loadIntegrationOfType,
+  SYSTEM_ACTOR,
+  type ScanResult as BaseScanResult,
+} from './scan-helpers'
 
 /**
  * Vault ごとの items.list の並列数。1Password Service Account にはプラン別の
@@ -49,15 +53,7 @@ type DiscoveryResult = {
   vaultCount: number
 }
 
-type ScanResult = {
-  found: number
-  created: number
-  updated: number
-  deleted: number
-  credentialsCreated: number
-  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
-  summary?: ScanSummaryItem[]
-}
+type ScanResult = BaseScanResult & { credentialsCreated: number }
 
 /** varchar(200) の表示用キャッシュに収める（1Password 側の名称は上限が長い） */
 function truncateName(value: string): string {
@@ -112,20 +108,7 @@ export async function scanOnePasswordIntegration(
   organizationId: string,
   collector: ScanLogCollector,
 ): Promise<ScanResult> {
-  const integration = await db.query.integrations.findFirst({
-    where: and(
-      eq(integrations.id, integrationId),
-      eq(integrations.organizationId, organizationId),
-    ),
-  })
-
-  if (!integration) {
-    throw new Error(`Integration ${integrationId} not found`)
-  }
-
-  if (integration.type !== 'onepassword') {
-    throw new Error(`Integration ${integrationId} is not a 1Password integration`)
-  }
+  const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'onepassword', label: 'a 1Password' })
 
   const dbCred = await readOnePasswordCredential(integrationId, organizationId)
   if (!dbCred) {
@@ -145,10 +128,7 @@ export async function scanOnePasswordIntegration(
       : null
 
   // 1Password プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'onepassword', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'onepassword', SYSTEM_ACTOR)
 
   const vaultItemType = await resolveLocationType(
     organizationId,

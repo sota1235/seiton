@@ -5,9 +5,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq } from 'drizzle-orm'
 import {
   db,
-  identityLocations,
   identityCredentials,
-  integrations,
   resolveServiceKeyType,
   autoActivateForIntegration,
   resolveLocationType,
@@ -20,10 +18,19 @@ import {
   fetchIAMUsers,
   fetchIAMAccessKeys,
 } from './aws-fetch'
-import { toCredentialName, type ScanSummaryItem } from '@seiton/shared'
+import { toCredentialName } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
-import { shouldUpdateLastUsedAt, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
+import {
+  shouldUpdateLastUsedAt,
+  softDeleteMissingLocations,
+  syncCredentialPresence,
+  loadIntegrationOfType,
+  SYSTEM_ACTOR,
+  type ScanResult as BaseScanResult,
+  upsertScannedLocation,
+  extractSetterEmail,
+} from './scan-helpers'
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanLogCollector } from './scan-log-collector'
 
@@ -57,16 +64,10 @@ type DiscoveryResult = {
   accessKeyFailures: number
 }
 
-type ScanResult = {
-  found: number
-  created: number
-  updated: number
-  deleted: number
+type ScanResult = BaseScanResult & {
   credentialsCreated: number
   /** 最終使用日時を更新した Credential の件数 */
   credentialsUpdated: number
-  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
-  summary?: ScanSummaryItem[]
 }
 
 /**
@@ -136,38 +137,19 @@ export async function discoverAWSResources(
   }
 }
 
-function extractSetterEmail(tags: Record<string, string>): string | null {
-  return tags['created_by'] ?? tags['owner'] ?? tags['creator'] ?? null
-}
 
 export async function scanAWSIntegration(
   integrationId: string,
   organizationId: string,
   collector: ScanLogCollector,
 ): Promise<ScanResult> {
-  const integration = await db.query.integrations.findFirst({
-    where: and(
-      eq(integrations.id, integrationId),
-      eq(integrations.organizationId, organizationId),
-    ),
-  })
-
-  if (!integration) {
-    throw new Error(`Integration ${integrationId} not found`)
-  }
-
-  if (integration.type !== 'aws') {
-    throw new Error(`Integration ${integrationId} is not an AWS integration`)
-  }
+  const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'aws', label: 'an AWS' })
 
   const config = parseAWSIntegrationConfig(integration.config)
   const { iam, secretsManager } = createAWSClients(config)
 
   // AWS プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'aws', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'aws', SYSTEM_ACTOR)
 
   // Secrets Manager location のタイプを組織の serviceId / typeId に解決する
   const secretsManagerType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER)
@@ -234,44 +216,17 @@ export async function scanAWSIntegration(
       // （リンク未設定のレコードのバックフィルと、URL 形式変更時の追随を兼ねる）
       const configUrl = buildLocationConfigUrl(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, path)
 
-      const existing = await tx.query.identityLocations.findFirst({
-        where: and(
-          eq(identityLocations.integrationId, integrationId),
-          eq(identityLocations.typeId, secretsManagerType.typeId),
-          eq(identityLocations.identifier, identifier),
-        ),
+      const outcome = await upsertScannedLocation(tx, {
+        organizationId,
+        integrationId,
+        type: secretsManagerType,
+        identifier,
+        path,
+        configUrl,
+        rawMetadata: secret.rawMetadata,
+        setterEmail,
       })
-
-      if (!existing) {
-        await tx.insert(identityLocations).values({
-          id: createId(),
-          organizationId,
-          integrationId,
-          serviceId: secretsManagerType.serviceId,
-          typeId: secretsManagerType.typeId,
-          identifier,
-          path,
-          configUrl,
-          rawMetadata: secret.rawMetadata,
-          setterEmail,
-          firstDetectedAt: new Date(),
-          lastSeenAt: new Date(),
-        })
-        result.created++
-      } else {
-        await tx
-          .update(identityLocations)
-          .set({
-            lastSeenAt: new Date(),
-            configUrl,
-            rawMetadata: secret.rawMetadata,
-            setterEmail,
-            archivedAt: null,
-            updatedAt: new Date(),
-          })
-          .where(eq(identityLocations.id, existing.id))
-        result.updated++
-      }
+      result[outcome]++
     }
 
     // IAM Access Key 処理: Credential のみ作成（location は作成しない。キーの実態がどこに
