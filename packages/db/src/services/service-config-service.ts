@@ -312,7 +312,7 @@ export async function deactivatePreset(
   serviceId: string,
   actor: AuditActor,
 ) {
-  const service = await findOwnedService(serviceId, organizationId)
+  await findOwnedService(serviceId, organizationId)
 
   // 使用中チェック + UPDATE + 監査ログをトランザクションで実行。
   // credential / location の両方をチェックする。
