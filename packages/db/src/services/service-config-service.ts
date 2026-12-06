@@ -25,6 +25,19 @@ export class ServiceConfigError extends Error {
   }
 }
 
+async function findOwnedService(serviceId: string, organizationId: string) {
+  const service = await db.query.services.findFirst({
+    where: and(
+      eq(services.id, serviceId),
+      eq(services.organizationId, organizationId),
+    ),
+  })
+  if (!service) {
+    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
+  }
+  return service
+}
+
 
 // ---------- Presets ----------
 
@@ -299,16 +312,7 @@ export async function deactivatePreset(
   serviceId: string,
   actor: AuditActor,
 ) {
-  const service = await db.query.services.findFirst({
-    where: and(
-      eq(services.id, serviceId),
-      eq(services.organizationId, organizationId),
-    ),
-  })
-
-  if (!service) {
-    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
-  }
+  const service = await findOwnedService(serviceId, organizationId)
 
   // 使用中チェック + UPDATE + 監査ログをトランザクションで実行。
   // credential / location の両方をチェックする。
@@ -410,16 +414,7 @@ export async function renameCustomService(
   name: string,
   actor: AuditActor,
 ) {
-  const service = await db.query.services.findFirst({
-    where: and(
-      eq(services.id, serviceId),
-      eq(services.organizationId, organizationId),
-    ),
-  })
-
-  if (!service) {
-    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
-  }
+  const service = await findOwnedService(serviceId, organizationId)
 
   if (service.presetId !== null) {
     throw new ServiceConfigError('プリセットサービスは変更できません', 'PRESET_IMMUTABLE')
@@ -467,16 +462,7 @@ export async function deleteCustomService(
   serviceId: string,
   actor: AuditActor,
 ) {
-  const service = await db.query.services.findFirst({
-    where: and(
-      eq(services.id, serviceId),
-      eq(services.organizationId, organizationId),
-    ),
-  })
-
-  if (!service) {
-    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
-  }
+  const service = await findOwnedService(serviceId, organizationId)
 
   if (service.presetId !== null) {
     throw new ServiceConfigError('プリセットサービスは削除できません。無効化を使用してください', 'PRESET_IMMUTABLE')
@@ -532,16 +518,7 @@ export async function createCustomKeyType(
   name: string,
   actor: AuditActor,
 ) {
-  const service = await db.query.services.findFirst({
-    where: and(
-      eq(services.id, serviceId),
-      eq(services.organizationId, organizationId),
-    ),
-  })
-
-  if (!service) {
-    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
-  }
+  const service = await findOwnedService(serviceId, organizationId)
 
   if (!service.isActive) {
     throw new ServiceConfigError('無効化されたサービスにはキータイプを追加できません', 'INACTIVE_SERVICE')
@@ -645,16 +622,7 @@ export async function createCustomLocationType(
   name: string,
   actor: AuditActor,
 ) {
-  const service = await db.query.services.findFirst({
-    where: and(
-      eq(services.id, serviceId),
-      eq(services.organizationId, organizationId),
-    ),
-  })
-
-  if (!service) {
-    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
-  }
+  const service = await findOwnedService(serviceId, organizationId)
 
   if (!service.isActive) {
     throw new ServiceConfigError('無効化されたサービスにはタイプを追加できません', 'INACTIVE_SERVICE')

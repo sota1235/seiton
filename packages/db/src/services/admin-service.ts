@@ -19,6 +19,32 @@ export class AdminServiceError extends Error {
   }
 }
 
+async function findOwnedCredential(credentialId: string, organizationId: string) {
+  const credential = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, credentialId),
+      eq(identityCredentials.organizationId, organizationId),
+    ),
+  })
+  if (!credential) {
+    throw new AdminServiceError('Credential が見つかりません', 'NOT_FOUND')
+  }
+  return credential
+}
+
+async function findOwnedLocation(locationId: string, organizationId: string) {
+  const location = await db.query.identityLocations.findFirst({
+    where: and(
+      eq(identityLocations.id, locationId),
+      eq(identityLocations.organizationId, organizationId),
+    ),
+  })
+  if (!location) {
+    throw new AdminServiceError('Location が見つかりません', 'NOT_FOUND')
+  }
+  return location
+}
+
 export type AddCredentialAdminParams = AuditActor & {
   credentialId: string
   userId: string
@@ -46,16 +72,7 @@ export type RemoveLocationAdminParams = AuditActor & {
 export async function addCredentialAdmin(params: AddCredentialAdminParams) {
   const { credentialId, userId, organizationId, actorType, actorId } = params
 
-  const credential = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, credentialId),
-      eq(identityCredentials.organizationId, organizationId),
-    ),
-  })
-
-  if (!credential) {
-    throw new AdminServiceError('Credential が見つかりません', 'NOT_FOUND')
-  }
+  await findOwnedCredential(credentialId, organizationId)
 
   // 他組織のユーザーを管理者に指定できないようにする
   if (!(await userBelongsToOrg(userId, organizationId))) {
@@ -99,16 +116,7 @@ export async function addCredentialAdmin(params: AddCredentialAdminParams) {
 export async function removeCredentialAdmin(params: RemoveCredentialAdminParams) {
   const { credentialId, userId, organizationId, actorType, actorId } = params
 
-  const credential = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, credentialId),
-      eq(identityCredentials.organizationId, organizationId),
-    ),
-  })
-
-  if (!credential) {
-    throw new AdminServiceError('Credential が見つかりません', 'NOT_FOUND')
-  }
+  await findOwnedCredential(credentialId, organizationId)
 
   const existing = await db.query.credentialAdmins.findFirst({
     where: and(
@@ -144,16 +152,7 @@ export async function removeCredentialAdmin(params: RemoveCredentialAdminParams)
 export async function addLocationAdmin(params: AddLocationAdminParams) {
   const { locationId, userId, organizationId, actorType, actorId } = params
 
-  const location = await db.query.identityLocations.findFirst({
-    where: and(
-      eq(identityLocations.id, locationId),
-      eq(identityLocations.organizationId, organizationId),
-    ),
-  })
-
-  if (!location) {
-    throw new AdminServiceError('Location が見つかりません', 'NOT_FOUND')
-  }
+  await findOwnedLocation(locationId, organizationId)
 
   // 他組織のユーザーを管理者に指定できないようにする
   if (!(await userBelongsToOrg(userId, organizationId))) {
@@ -197,16 +196,7 @@ export async function addLocationAdmin(params: AddLocationAdminParams) {
 export async function removeLocationAdmin(params: RemoveLocationAdminParams) {
   const { locationId, userId, organizationId, actorType, actorId } = params
 
-  const location = await db.query.identityLocations.findFirst({
-    where: and(
-      eq(identityLocations.id, locationId),
-      eq(identityLocations.organizationId, organizationId),
-    ),
-  })
-
-  if (!location) {
-    throw new AdminServiceError('Location が見つかりません', 'NOT_FOUND')
-  }
+  await findOwnedLocation(locationId, organizationId)
 
   const existing = await db.query.locationAdmins.findFirst({
     where: and(

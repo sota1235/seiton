@@ -19,6 +19,19 @@ export class TeamServiceError extends Error {
   }
 }
 
+async function findOwnedTeam(teamId: string, organizationId: string) {
+  const team = await db.query.teams.findFirst({
+    where: and(
+      eq(teams.id, teamId),
+      eq(teams.organizationId, organizationId),
+    ),
+  })
+  if (!team) {
+    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
+  }
+  return team
+}
+
 export type CreateTeamParams = AuditActor & {
   organizationId: string
   name: string
@@ -121,16 +134,7 @@ export async function createTeam(params: CreateTeamParams) {
 export async function updateTeam(params: UpdateTeamParams) {
   const { teamId, organizationId, updates, actorType, actorId } = params
 
-  const existing = await db.query.teams.findFirst({
-    where: and(
-      eq(teams.id, teamId),
-      eq(teams.organizationId, organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
-  }
+  const existing = await findOwnedTeam(teamId, organizationId)
 
   // Check for duplicate name if name is being updated
   if (updates.name && updates.name !== existing.name) {
@@ -189,16 +193,7 @@ export async function updateTeam(params: UpdateTeamParams) {
 export async function deleteTeam(params: DeleteTeamParams) {
   const { teamId, organizationId, actorType, actorId } = params
 
-  const existing = await db.query.teams.findFirst({
-    where: and(
-      eq(teams.id, teamId),
-      eq(teams.organizationId, organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
-  }
+  const existing = await findOwnedTeam(teamId, organizationId)
 
   await db.transaction(async (tx) => {
     // Clear ownerTeamId on credentials that reference this team
@@ -241,16 +236,7 @@ export async function deleteTeam(params: DeleteTeamParams) {
 export async function addTeamMember(params: AddTeamMemberParams) {
   const { teamId, userId, organizationId, actorType, actorId } = params
 
-  const team = await db.query.teams.findFirst({
-    where: and(
-      eq(teams.id, teamId),
-      eq(teams.organizationId, organizationId),
-    ),
-  })
-
-  if (!team) {
-    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
-  }
+  await findOwnedTeam(teamId, organizationId)
 
   // 他組織のユーザーをチームメンバーに追加できないようにする
   if (!(await userBelongsToOrg(userId, organizationId))) {
@@ -301,16 +287,7 @@ export async function addTeamMember(params: AddTeamMemberParams) {
 export async function removeTeamMember(params: RemoveTeamMemberParams) {
   const { teamId, userId, organizationId, actorType, actorId } = params
 
-  const team = await db.query.teams.findFirst({
-    where: and(
-      eq(teams.id, teamId),
-      eq(teams.organizationId, organizationId),
-    ),
-  })
-
-  if (!team) {
-    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
-  }
+  await findOwnedTeam(teamId, organizationId)
 
   const existingMember = await db.query.teamMembers.findFirst({
     where: and(
