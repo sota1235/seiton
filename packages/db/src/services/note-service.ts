@@ -7,7 +7,7 @@ import { noteAdmins } from '../schema/note-admins'
 import { identityCredentials } from '../schema/identity-credentials'
 import { credentialAdmins } from '../schema/credential-admins'
 import { teams } from '../schema/teams'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { userBelongsToOrg, usersBelongToOrg, teamBelongsToOrg } from './tenant-validation'
 import { assertNotManagedByIntegration } from './managed-inventory-service'
@@ -27,10 +27,6 @@ export class NoteServiceError extends Error {
   }
 }
 
-type ActorParams = {
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
-}
 
 export type NoteCategory = 'system' | 'project' | 'team' | 'audit' | 'other'
 export type NoteStatus = 'active' | 'archived'
@@ -126,7 +122,7 @@ export type CreateNoteParams = {
   adminUserIds?: string[]
   /** 作成者。自動的にノート管理者に追加される */
   createdByUserId: string
-} & ActorParams
+} & AuditActor
 
 export async function createNote(params: CreateNoteParams) {
   const {
@@ -233,7 +229,7 @@ export type UpdateNoteParams = {
     ownerTeamId?: string | null
     status?: NoteStatus
   }
-} & ActorParams
+} & AuditActor
 
 /** 実効値（通知先の解決）に影響するカラム。note-updated イベントの発行判定に使う */
 const EFFECTIVE_VALUE_FIELDS = ['ownerTeamId', 'status'] as const
@@ -318,7 +314,7 @@ export async function updateNote(params: UpdateNoteParams) {
 export type DeleteNoteParams = {
   noteId: string
   organizationId: string
-} & ActorParams
+} & AuditActor
 
 export async function deleteNote(params: DeleteNoteParams) {
   const { noteId, organizationId, actorType, actorId } = params
@@ -374,7 +370,7 @@ export type AddNoteMembersParams = {
   organizationId: string
   requesterUserId: string | null
   requesterRole: 'admin' | 'member'
-} & ActorParams
+} & AuditActor
 
 export async function addNoteCredentials(params: AddNoteMembersParams & { credentialIds: string[] }) {
   const { noteId, organizationId, credentialIds, requesterUserId, requesterRole, actorType, actorId } = params
@@ -498,7 +494,7 @@ export type NoteAdminParams = {
   organizationId: string
   requesterUserId: string | null
   requesterRole: 'admin' | 'member'
-} & ActorParams
+} & AuditActor
 
 export async function addNoteAdmin(params: NoteAdminParams) {
   const { noteId, userId, organizationId, requesterUserId, requesterRole, actorType, actorId } = params

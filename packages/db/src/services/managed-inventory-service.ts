@@ -22,7 +22,7 @@ import { noteAdmins } from '../schema/note-admins'
 import { integrations } from '../schema/integrations'
 import { users } from '../schema/users'
 import { servicePresets } from '../schema/service-presets'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { LOCATION_TYPE_KEYS } from '../location-type-keys'
 import {
@@ -56,10 +56,6 @@ export class ManagedInventoryError extends Error {
 
 type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
 
-type ManagedActor = {
-  actorType: 'user' | 'system'
-  actorId: string | null
-}
 
 /**
  * インテグレーション種別 → 管理 Credential の service / keyType / purpose の対応。
@@ -147,7 +143,7 @@ export type SyncManagedInventoryParams = {
   userId?: string | null
   /** 接続操作を行ったユーザーのメールアドレス（Location の setter_email 用） */
   userEmail?: string | null
-} & ManagedActor
+} & AuditActor<'user' | 'system'>
 
 export type SyncManagedInventoryResult = {
   credentialId: string
@@ -268,7 +264,7 @@ export async function syncManagedInventory(
  */
 async function resolveSeitonLocationType(
   organizationId: string,
-  actor: ManagedActor,
+  actor: AuditActor<'user' | 'system'>,
 ): Promise<{ serviceId: string; typeId: string } | null> {
   const resolved = await resolveLocationType(
     organizationId,
@@ -466,7 +462,7 @@ async function insertCredentialAdminsWithAudit(
     organizationId: string
     credentialId: string
     userIds: string[]
-  } & ManagedActor,
+  } & AuditActor<'user' | 'system'>,
 ): Promise<void> {
   if (params.userIds.length === 0) return
 
@@ -877,7 +873,7 @@ export type ReleaseManagedInventoryParams = {
    *   キーレス接続で誤登録された実体のないレコードは残しても意味がないため削除する
    */
   deleteCredential: boolean | 'phantom-only'
-} & ManagedActor
+} & AuditActor<'user' | 'system'>
 
 /**
  * 解除（§5.4）: 管理 Location を物理削除し、管理 Credential を通常化（または削除）する。

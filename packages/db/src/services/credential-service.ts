@@ -7,7 +7,7 @@ import { credentialAdmins } from '../schema/credential-admins'
 import { locationAdmins } from '../schema/location-admins'
 import { nhiLinks } from '../schema/nhi-links'
 import { integrations } from '../schema/integrations'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg, validateLocationServiceTypeBelongsToOrg } from './service-config-service'
 import { assertNotManagedByIntegration } from './managed-inventory-service'
@@ -15,7 +15,7 @@ import { isUniqueViolation } from './db-errors'
 import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
 import { ARCHIVE_BLOCKED_BY_ISSUER_MESSAGE, isArchiveBlockedByIssuer } from '@seiton/shared'
 
-export type CreateCredentialParams = {
+export type CreateCredentialParams = AuditActor<'user' | 'slack_user'> & {
   organizationId: string
   serviceId: string
   keyTypeId: string
@@ -32,11 +32,9 @@ export type CreateCredentialParams = {
   adminUserIds?: string[]
   /** 作成者。adminUserIds 未指定時の既定の管理者 */
   createdByUserId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
-export type UpdateCredentialParams = {
+export type UpdateCredentialParams = AuditActor<'user' | 'slack_user'> & {
   credentialId: string
   organizationId: string
   updates: {
@@ -52,15 +50,11 @@ export type UpdateCredentialParams = {
     lastRotatedAt?: Date | null
     configUrl?: string | null
   }
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
-export type ArchiveCredentialParams = {
+export type ArchiveCredentialParams = AuditActor<'user' | 'slack_user'> & {
   credentialId: string
   organizationId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 export type RestoreCredentialParams = ArchiveCredentialParams
@@ -88,6 +82,20 @@ export class CredentialServiceError extends Error {
     super(message)
     this.name = 'CredentialServiceError'
   }
+}
+
+/** 組織に属する Credential を取得する。見つからなければ NOT_FOUND を投げる */
+async function findOwnedCredential(credentialId: string, organizationId: string) {
+  const credential = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, credentialId),
+      eq(identityCredentials.organizationId, organizationId),
+    ),
+  })
+  if (!credential) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+  return credential
 }
 
 type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
@@ -154,12 +162,10 @@ export async function insertCredentialInTx(
  */
 export async function insertCredentialAdminsInTx(
   tx: Tx,
-  params: {
+  params: AuditActor & {
     organizationId: string
     credentialId: string
     adminUserIds: string[]
-    actorType: 'user' | 'system' | 'slack_user'
-    actorId: string | null
   },
 ) {
   const { organizationId, credentialId, adminUserIds, actorType, actorId } = params
@@ -262,16 +268,7 @@ export async function createCredential(params: CreateCredentialParams) {
 }
 
 export async function updateCredential(params: UpdateCredentialParams) {
-  const existing = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  const existing = await findOwnedCredential(params.credentialId, params.organizationId)
 
   // 管理 Credential の service / keyType は (org, keyType, identifier_hint) による
   // スキャナ・同期処理との重複排除の同一性キーであり、接続中の変更は許可しない
@@ -340,16 +337,7 @@ export async function updateCredential(params: UpdateCredentialParams) {
 }
 
 export async function archiveCredential(params: ArchiveCredentialParams) {
-  const existing = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  const existing = await findOwnedCredential(params.credentialId, params.organizationId)
 
   // seiton が現に使用中のキーをアーカイブするのは実態と矛盾するため、
   // 接続中はロックする（spec-integration-credential-self-management.md §5.3）
@@ -399,16 +387,7 @@ export async function archiveCredential(params: ArchiveCredentialParams) {
 }
 
 export async function restoreCredential(params: RestoreCredentialParams) {
-  const existing = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  const existing = await findOwnedCredential(params.credentialId, params.organizationId)
 
   if (existing.status !== 'archived') {
     throw new CredentialServiceError('Credential is not archived', 'NOT_ARCHIVED')
@@ -433,7 +412,7 @@ export async function restoreCredential(params: RestoreCredentialParams) {
   })
 }
 
-export type SetCredentialPlannedActionParams = {
+export type SetCredentialPlannedActionParams = AuditActor<'user' | 'slack_user'> & {
   credentialId: string
   organizationId: string
   /** null で宣言を取り消す */
@@ -443,8 +422,6 @@ export type SetCredentialPlannedActionParams = {
    * plannedAction が null の場合は指定に関わらず削除される（監査ログには残る）
    */
   note?: string | null
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 /**
@@ -452,16 +429,7 @@ export type SetCredentialPlannedActionParams = {
  * 台帳上の予約であり実態と矛盾しないため、発行元同期対象にも設定できる（§7）
  */
 export async function setCredentialPlannedAction(params: SetCredentialPlannedActionParams) {
-  const existing = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  const existing = await findOwnedCredential(params.credentialId, params.organizationId)
 
   // アーカイブ済みに宣言を付けると UI に取り消し導線がなく、復元した瞬間に督促タスクへ出てしまう
   if (params.plannedAction !== null && existing.status !== 'active') {
@@ -499,25 +467,15 @@ export async function setCredentialPlannedAction(params: SetCredentialPlannedAct
   })
 }
 
-export type LinkLocationToCredentialParams = {
+export type LinkLocationToCredentialParams = AuditActor<'user' | 'slack_user'> & {
   credentialId: string
   locationId: string
   organizationId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 export async function linkLocationToCredential(params: LinkLocationToCredentialParams) {
   // Credential が存在し、同一 org に属すこと
-  const credential = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-  if (!credential) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  await findOwnedCredential(params.credentialId, params.organizationId)
 
   // Location が存在し、同一 org に属し、削除済みでないこと
   const location = await db.query.identityLocations.findFirst({
@@ -563,25 +521,15 @@ export async function linkLocationToCredential(params: LinkLocationToCredentialP
   })
 }
 
-export type UnlinkLocationFromCredentialParams = {
+export type UnlinkLocationFromCredentialParams = AuditActor<'user' | 'slack_user'> & {
   credentialId: string
   locationId: string
   organizationId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 export async function unlinkLocationFromCredential(params: UnlinkLocationFromCredentialParams) {
   // Credential が存在し、同一 org に属すこと
-  const credential = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-  if (!credential) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  await findOwnedCredential(params.credentialId, params.organizationId)
 
   // 該当の nhiLink が存在すること
   const existingLink = await db.query.nhiLinks.findFirst({
@@ -627,7 +575,7 @@ export async function unlinkLocationFromCredential(params: UnlinkLocationFromCre
   })
 }
 
-export type CreateManualLocationParams = {
+export type CreateManualLocationParams = AuditActor<'user' | 'slack_user'> & {
   organizationId: string
   identifier: string
   serviceId: string
@@ -637,8 +585,6 @@ export type CreateManualLocationParams = {
   adminUserIds?: string[]
   /** 作成者。adminUserIds 未指定時の既定の管理者 */
   createdByUserId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 async function validateManualLocationCreatable(params: CreateManualLocationParams) {
@@ -740,15 +686,7 @@ export type CreateManualLocationForCredentialParams = CreateManualLocationParams
  */
 export async function createManualLocationForCredential(params: CreateManualLocationForCredentialParams) {
   // Location を作る前に Credential の存在を確認する
-  const credential = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-  if (!credential) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  await findOwnedCredential(params.credentialId, params.organizationId)
 
   await validateManualLocationCreatable(params)
 
@@ -794,7 +732,7 @@ export async function createManualLocationForCredential(params: CreateManualLoca
   }
 }
 
-export type UpdateManualLocationParams = {
+export type UpdateManualLocationParams = AuditActor<'user' | 'slack_user'> & {
   locationId: string
   organizationId: string
   updates: {
@@ -803,15 +741,11 @@ export type UpdateManualLocationParams = {
     typeId?: string
     note?: string | null
   }
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
-export type DeleteManualLocationParams = {
+export type DeleteManualLocationParams = AuditActor<'user' | 'slack_user'> & {
   locationId: string
   organizationId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 /**
