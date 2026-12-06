@@ -1,22 +1,20 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq } from 'drizzle-orm'
-import { db, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
+import { db, identityCredentials, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
 import { readAnthropicCredential } from '@seiton/credentials-db/reader'
 import { anthropicApiKeysUrl, toCredentialName } from '@seiton/shared'
 import type { ScanSummaryItem } from '@seiton/shared'
 import { type DiscoveredAnthropicApiKey, fetchOrganizationApiKeys, fetchWorkspaceNames } from './anthropic-fetch'
-import { scannedDetailsChanged, syncCredentialPresence } from './scan-helpers'
+import {
+  scannedDetailsChanged,
+  syncCredentialPresence,
+  loadIntegrationOfType,
+  SYSTEM_ACTOR,
+  type ScanResult as BaseScanResult,
+} from './scan-helpers'
 import type { ScanLogCollector } from './scan-log-collector'
 
-type ScanResult = {
-  found: number
-  created: number
-  updated: number
-  deleted: number
-  credentialsCreated: number
-  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
-  summary?: ScanSummaryItem[]
-}
+type ScanResult = BaseScanResult & { credentialsCreated: number }
 
 /** サービスプリセット `Claude` の名前と、スキャナが列挙するキータイプ名（seed と一致させる） */
 const ANTHROPIC_SERVICE_NAME = 'Claude'
@@ -85,20 +83,7 @@ export async function scanAnthropicIntegration(
   organizationId: string,
   collector: ScanLogCollector,
 ): Promise<ScanResult> {
-  const integration = await db.query.integrations.findFirst({
-    where: and(
-      eq(integrations.id, integrationId),
-      eq(integrations.organizationId, organizationId),
-    ),
-  })
-
-  if (!integration) {
-    throw new Error(`Integration ${integrationId} not found`)
-  }
-
-  if (integration.type !== 'anthropic') {
-    throw new Error(`Integration ${integrationId} is not an Anthropic integration`)
-  }
+  const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'anthropic', label: 'an Anthropic' })
 
   const dbCred = await readAnthropicCredential(integrationId, organizationId)
   if (!dbCred) {
@@ -107,10 +92,7 @@ export async function scanAnthropicIntegration(
   const { adminApiKey } = dbCred
 
   // Claude プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'anthropic', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'anthropic', SYSTEM_ACTOR)
 
   collector.info(`Anthropic インテグレーション「${integration.displayName}」をスキャンします`)
 
