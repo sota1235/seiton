@@ -84,6 +84,20 @@ export class CredentialServiceError extends Error {
   }
 }
 
+/** 組織に属する Credential を取得する。見つからなければ NOT_FOUND を投げる */
+async function findOwnedCredential(credentialId: string, organizationId: string) {
+  const credential = await db.query.identityCredentials.findFirst({
+    where: and(
+      eq(identityCredentials.id, credentialId),
+      eq(identityCredentials.organizationId, organizationId),
+    ),
+  })
+  if (!credential) {
+    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
+  }
+  return credential
+}
+
 type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
 
 /** Credential 本体に書き込む列。作成経路（直接作成 / Enrichment）で共通 */
@@ -254,16 +268,7 @@ export async function createCredential(params: CreateCredentialParams) {
 }
 
 export async function updateCredential(params: UpdateCredentialParams) {
-  const existing = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  const existing = await findOwnedCredential(params.credentialId, params.organizationId)
 
   // 管理 Credential の service / keyType は (org, keyType, identifier_hint) による
   // スキャナ・同期処理との重複排除の同一性キーであり、接続中の変更は許可しない
@@ -332,16 +337,7 @@ export async function updateCredential(params: UpdateCredentialParams) {
 }
 
 export async function archiveCredential(params: ArchiveCredentialParams) {
-  const existing = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  const existing = await findOwnedCredential(params.credentialId, params.organizationId)
 
   // seiton が現に使用中のキーをアーカイブするのは実態と矛盾するため、
   // 接続中はロックする（spec-integration-credential-self-management.md §5.3）
@@ -391,16 +387,7 @@ export async function archiveCredential(params: ArchiveCredentialParams) {
 }
 
 export async function restoreCredential(params: RestoreCredentialParams) {
-  const existing = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  const existing = await findOwnedCredential(params.credentialId, params.organizationId)
 
   if (existing.status !== 'archived') {
     throw new CredentialServiceError('Credential is not archived', 'NOT_ARCHIVED')
@@ -442,16 +429,7 @@ export type SetCredentialPlannedActionParams = AuditActor<'user' | 'slack_user'>
  * 台帳上の予約であり実態と矛盾しないため、発行元同期対象にも設定できる（§7）
  */
 export async function setCredentialPlannedAction(params: SetCredentialPlannedActionParams) {
-  const existing = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  const existing = await findOwnedCredential(params.credentialId, params.organizationId)
 
   // アーカイブ済みに宣言を付けると UI に取り消し導線がなく、復元した瞬間に督促タスクへ出てしまう
   if (params.plannedAction !== null && existing.status !== 'active') {
@@ -497,15 +475,7 @@ export type LinkLocationToCredentialParams = AuditActor<'user' | 'slack_user'> &
 
 export async function linkLocationToCredential(params: LinkLocationToCredentialParams) {
   // Credential が存在し、同一 org に属すこと
-  const credential = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-  if (!credential) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  await findOwnedCredential(params.credentialId, params.organizationId)
 
   // Location が存在し、同一 org に属し、削除済みでないこと
   const location = await db.query.identityLocations.findFirst({
@@ -559,15 +529,7 @@ export type UnlinkLocationFromCredentialParams = AuditActor<'user' | 'slack_user
 
 export async function unlinkLocationFromCredential(params: UnlinkLocationFromCredentialParams) {
   // Credential が存在し、同一 org に属すこと
-  const credential = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-  if (!credential) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  await findOwnedCredential(params.credentialId, params.organizationId)
 
   // 該当の nhiLink が存在すること
   const existingLink = await db.query.nhiLinks.findFirst({
@@ -724,15 +686,7 @@ export type CreateManualLocationForCredentialParams = CreateManualLocationParams
  */
 export async function createManualLocationForCredential(params: CreateManualLocationForCredentialParams) {
   // Location を作る前に Credential の存在を確認する
-  const credential = await db.query.identityCredentials.findFirst({
-    where: and(
-      eq(identityCredentials.id, params.credentialId),
-      eq(identityCredentials.organizationId, params.organizationId),
-    ),
-  })
-  if (!credential) {
-    throw new CredentialServiceError('Credential not found', 'NOT_FOUND')
-  }
+  await findOwnedCredential(params.credentialId, params.organizationId)
 
   await validateManualLocationCreatable(params)
 
