@@ -7,7 +7,7 @@ import { credentialKeyTypes } from '../schema/credential-key-types'
 import { locationTypes } from '../schema/location-types'
 import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { isUniqueViolation } from './db-errors'
 
@@ -25,10 +25,6 @@ export class ServiceConfigError extends Error {
   }
 }
 
-type ActorInfo = {
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
-}
 
 // ---------- Presets ----------
 
@@ -113,7 +109,7 @@ export async function getActiveServices(organizationId: string) {
 export async function activatePreset(
   organizationId: string,
   presetId: string,
-  actor: ActorInfo,
+  actor: AuditActor,
 ) {
   const preset = await db.query.servicePresets.findFirst({
     where: eq(servicePresets.id, presetId),
@@ -301,7 +297,7 @@ async function syncMissingPresetTypes(
 export async function deactivatePreset(
   organizationId: string,
   serviceId: string,
-  actor: ActorInfo,
+  actor: AuditActor,
 ) {
   const service = await db.query.services.findFirst({
     where: and(
@@ -369,7 +365,7 @@ export async function deactivatePreset(
 export async function createCustomService(
   organizationId: string,
   name: string,
-  actor: ActorInfo,
+  actor: AuditActor,
 ) {
   const existing = await db.query.services.findFirst({
     where: and(
@@ -412,7 +408,7 @@ export async function renameCustomService(
   organizationId: string,
   serviceId: string,
   name: string,
-  actor: ActorInfo,
+  actor: AuditActor,
 ) {
   const service = await db.query.services.findFirst({
     where: and(
@@ -469,7 +465,7 @@ export async function renameCustomService(
 export async function deleteCustomService(
   organizationId: string,
   serviceId: string,
-  actor: ActorInfo,
+  actor: AuditActor,
 ) {
   const service = await db.query.services.findFirst({
     where: and(
@@ -534,7 +530,7 @@ export async function createCustomKeyType(
   organizationId: string,
   serviceId: string,
   name: string,
-  actor: ActorInfo,
+  actor: AuditActor,
 ) {
   const service = await db.query.services.findFirst({
     where: and(
@@ -591,7 +587,7 @@ export async function deleteCustomKeyType(
   organizationId: string,
   serviceId: string,
   keyTypeId: string,
-  actor: ActorInfo,
+  actor: AuditActor,
 ) {
   const keyType = await db.query.credentialKeyTypes.findFirst({
     where: eq(credentialKeyTypes.id, keyTypeId),
@@ -647,7 +643,7 @@ export async function createCustomLocationType(
   organizationId: string,
   serviceId: string,
   name: string,
-  actor: ActorInfo,
+  actor: AuditActor,
 ) {
   const service = await db.query.services.findFirst({
     where: and(
@@ -705,7 +701,7 @@ export async function deleteCustomLocationType(
   organizationId: string,
   serviceId: string,
   typeId: string,
-  actor: ActorInfo,
+  actor: AuditActor,
 ) {
   const type = await db.query.locationTypes.findFirst({
     where: eq(locationTypes.id, typeId),
@@ -872,7 +868,7 @@ export async function validateLocationServiceTypeBelongsToOrg(
 export async function autoActivateForIntegration(
   organizationId: string,
   integrationType: string,
-  actor: ActorInfo,
+  actor: AuditActor,
 ) {
   const matchingPreset = await db.query.servicePresets.findFirst({
     where: eq(servicePresets.integrationType, integrationType),

@@ -5,7 +5,7 @@ import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
 import { credentialAdmins } from '../schema/credential-admins'
 import { locationAdmins } from '../schema/location-admins'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { userBelongsToOrg } from './tenant-validation'
 
@@ -19,36 +19,28 @@ export class AdminServiceError extends Error {
   }
 }
 
-export type AddCredentialAdminParams = {
+export type AddCredentialAdminParams = AuditActor & {
   credentialId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type RemoveCredentialAdminParams = {
+export type RemoveCredentialAdminParams = AuditActor & {
   credentialId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type AddLocationAdminParams = {
+export type AddLocationAdminParams = AuditActor & {
   locationId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type RemoveLocationAdminParams = {
+export type RemoveLocationAdminParams = AuditActor & {
   locationId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
 export async function addCredentialAdmin(params: AddCredentialAdminParams) {

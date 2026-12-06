@@ -5,10 +5,20 @@ import type { ResourceType, AuditAction } from './audit-log-constants'
 
 type DbExecutor = { insert: typeof db.insert }
 
-export type CreateAuditLogParams = {
-  organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
+/** 監査ログの操作者の種別 */
+export type AuditActorType = 'user' | 'system' | 'slack_user'
+
+/**
+ * 監査ログに記録する操作者。サービス関数の引数に交差型で含める。
+ * 呼び出し経路によって操作者の種別が限られる場合（画面・Slack からのみ等）は型引数で絞る
+ */
+export type AuditActor<T extends AuditActorType = AuditActorType> = {
+  actorType: T
   actorId: string | null
+}
+
+export type CreateAuditLogParams = AuditActor & {
+  organizationId: string
   action: AuditAction
   resourceType: ResourceType
   resourceId: string

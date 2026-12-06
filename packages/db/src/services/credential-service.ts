@@ -7,7 +7,7 @@ import { credentialAdmins } from '../schema/credential-admins'
 import { locationAdmins } from '../schema/location-admins'
 import { nhiLinks } from '../schema/nhi-links'
 import { integrations } from '../schema/integrations'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg, validateLocationServiceTypeBelongsToOrg } from './service-config-service'
 import { assertNotManagedByIntegration } from './managed-inventory-service'
@@ -15,7 +15,7 @@ import { isUniqueViolation } from './db-errors'
 import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
 import { ARCHIVE_BLOCKED_BY_ISSUER_MESSAGE, isArchiveBlockedByIssuer } from '@seiton/shared'
 
-export type CreateCredentialParams = {
+export type CreateCredentialParams = AuditActor<'user' | 'slack_user'> & {
   organizationId: string
   serviceId: string
   keyTypeId: string
@@ -32,11 +32,9 @@ export type CreateCredentialParams = {
   adminUserIds?: string[]
   /** 作成者。adminUserIds 未指定時の既定の管理者 */
   createdByUserId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
-export type UpdateCredentialParams = {
+export type UpdateCredentialParams = AuditActor<'user' | 'slack_user'> & {
   credentialId: string
   organizationId: string
   updates: {
@@ -52,15 +50,11 @@ export type UpdateCredentialParams = {
     lastRotatedAt?: Date | null
     configUrl?: string | null
   }
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
-export type ArchiveCredentialParams = {
+export type ArchiveCredentialParams = AuditActor<'user' | 'slack_user'> & {
   credentialId: string
   organizationId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 export type RestoreCredentialParams = ArchiveCredentialParams
@@ -154,12 +148,10 @@ export async function insertCredentialInTx(
  */
 export async function insertCredentialAdminsInTx(
   tx: Tx,
-  params: {
+  params: AuditActor & {
     organizationId: string
     credentialId: string
     adminUserIds: string[]
-    actorType: 'user' | 'system' | 'slack_user'
-    actorId: string | null
   },
 ) {
   const { organizationId, credentialId, adminUserIds, actorType, actorId } = params
@@ -433,7 +425,7 @@ export async function restoreCredential(params: RestoreCredentialParams) {
   })
 }
 
-export type SetCredentialPlannedActionParams = {
+export type SetCredentialPlannedActionParams = AuditActor<'user' | 'slack_user'> & {
   credentialId: string
   organizationId: string
   /** null で宣言を取り消す */
@@ -443,8 +435,6 @@ export type SetCredentialPlannedActionParams = {
    * plannedAction が null の場合は指定に関わらず削除される（監査ログには残る）
    */
   note?: string | null
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 /**
@@ -499,12 +489,10 @@ export async function setCredentialPlannedAction(params: SetCredentialPlannedAct
   })
 }
 
-export type LinkLocationToCredentialParams = {
+export type LinkLocationToCredentialParams = AuditActor<'user' | 'slack_user'> & {
   credentialId: string
   locationId: string
   organizationId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 export async function linkLocationToCredential(params: LinkLocationToCredentialParams) {
@@ -563,12 +551,10 @@ export async function linkLocationToCredential(params: LinkLocationToCredentialP
   })
 }
 
-export type UnlinkLocationFromCredentialParams = {
+export type UnlinkLocationFromCredentialParams = AuditActor<'user' | 'slack_user'> & {
   credentialId: string
   locationId: string
   organizationId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 export async function unlinkLocationFromCredential(params: UnlinkLocationFromCredentialParams) {
@@ -627,7 +613,7 @@ export async function unlinkLocationFromCredential(params: UnlinkLocationFromCre
   })
 }
 
-export type CreateManualLocationParams = {
+export type CreateManualLocationParams = AuditActor<'user' | 'slack_user'> & {
   organizationId: string
   identifier: string
   serviceId: string
@@ -637,8 +623,6 @@ export type CreateManualLocationParams = {
   adminUserIds?: string[]
   /** 作成者。adminUserIds 未指定時の既定の管理者 */
   createdByUserId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 async function validateManualLocationCreatable(params: CreateManualLocationParams) {
@@ -794,7 +778,7 @@ export async function createManualLocationForCredential(params: CreateManualLoca
   }
 }
 
-export type UpdateManualLocationParams = {
+export type UpdateManualLocationParams = AuditActor<'user' | 'slack_user'> & {
   locationId: string
   organizationId: string
   updates: {
@@ -803,15 +787,11 @@ export type UpdateManualLocationParams = {
     typeId?: string
     note?: string | null
   }
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
-export type DeleteManualLocationParams = {
+export type DeleteManualLocationParams = AuditActor<'user' | 'slack_user'> & {
   locationId: string
   organizationId: string
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 /**

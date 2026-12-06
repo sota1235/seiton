@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { db } from '../index'
 import { integrations } from '../schema/integrations'
 import { identityLocations } from '../schema/identity-locations'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { buildManagedLocationIdentifier } from './managed-inventory-service'
 
@@ -22,10 +22,6 @@ export class IntegrationServiceError extends Error {
   }
 }
 
-type ActorParams = {
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
-}
 
 async function findOwnedIntegration(integrationId: string, organizationId: string) {
   const existing = await db.query.integrations.findFirst({
@@ -45,7 +41,7 @@ export type UpdateIntegrationConfigParams = {
   organizationId: string
   /** 非秘密の接続設定のみ。credential の値は絶対に渡さないこと */
   config: Record<string, unknown>
-} & ActorParams
+} & AuditActor
 
 /**
  * インテグレーションの接続設定（config）を更新する。
@@ -99,7 +95,7 @@ export type RenameIntegrationParams = {
   integrationId: string
   organizationId: string
   displayName: string
-} & ActorParams
+} & AuditActor
 
 /**
  * インテグレーションの表示名を変更する。
@@ -166,7 +162,7 @@ export type RecordIntegrationCredentialUpdateParams = {
    * `extractPublicIntegrationConfig()` の戻り値を渡すこと（許可リストで絞られている）。
    */
   publicConfig: Record<string, unknown>
-} & ActorParams
+} & AuditActor
 
 /**
  * credential 上書き後の後処理。
@@ -221,7 +217,7 @@ export async function recordIntegrationCredentialUpdate(
 export type RecordIntegrationCredentialDeletionParams = {
   integrationId: string
   organizationId: string
-} & ActorParams
+} & AuditActor
 
 /**
  * credential 削除の監査ログを記録する。

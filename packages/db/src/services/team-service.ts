@@ -5,7 +5,7 @@ import { teams } from '../schema/teams'
 import { teamMembers } from '../schema/team-members'
 import { identityCredentials } from '../schema/identity-credentials'
 import { notes } from '../schema/notes'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { userBelongsToOrg } from './tenant-validation'
 
@@ -19,46 +19,36 @@ export class TeamServiceError extends Error {
   }
 }
 
-export type CreateTeamParams = {
+export type CreateTeamParams = AuditActor & {
   organizationId: string
   name: string
   description?: string | null
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type UpdateTeamParams = {
+export type UpdateTeamParams = AuditActor & {
   teamId: string
   organizationId: string
   updates: {
     name?: string
     description?: string | null
   }
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type DeleteTeamParams = {
+export type DeleteTeamParams = AuditActor & {
   teamId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type AddTeamMemberParams = {
+export type AddTeamMemberParams = AuditActor & {
   teamId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type RemoveTeamMemberParams = {
+export type RemoveTeamMemberParams = AuditActor & {
   teamId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
 export type GitHubTeamInput = {
@@ -66,7 +56,7 @@ export type GitHubTeamInput = {
   description: string | null
 }
 
-export type SyncTeamsFromGitHubParams = {
+export type SyncTeamsFromGitHubParams = AuditActor & {
   organizationId: string
   /** "all" = sync all teams, "selected" = sync only specified teams */
   mode: 'all' | 'selected'
@@ -74,8 +64,6 @@ export type SyncTeamsFromGitHubParams = {
   gitHubTeams: GitHubTeamInput[]
   /** mode=selected の場合、同期対象のチーム名リスト */
   selectedTeamNames?: string[]
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
 export type SyncTeamsFromGitHubResult = {
