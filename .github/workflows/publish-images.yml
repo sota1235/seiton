@@ -1,25 +1,12 @@
 name: Publish Images
 
-# web / migration / scanner / slack-app のイメージを GHCR に公開し、ビルドの出所を示す
-# attestation（SLSA provenance）を付ける。デプロイする側は、イメージを digest で指定し、
-# このワークフローがビルドしたものであることを検証してから使う:
-#
-#   gh attestation verify oci://ghcr.io/sota1235/seiton/web@sha256:... \
-#     --repo sota1235/seiton \
-#     --signer-workflow sota1235/seiton/.github/workflows/publish-images.yml \
-#     --source-ref refs/heads/main
-#
-# このリポジトリにはデプロイ先への認証経路を置かない。ここで行うのは公開までで、
-# どの環境に出すかは利用側が決める
 on:
   push:
     branches: [main]
     tags: ['v*']
 
-# 既定を無権限にし、必要な権限はジョブごとに与える
 permissions: {}
 
-# 同じ ref の公開を直列にする。途中で止めるとタグと attestation が食い違うためキャンセルしない
 concurrency:
   group: publish-images-${{ github.ref }}
   cancel-in-progress: false
@@ -34,12 +21,10 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      packages: write # GHCR への push
-      id-token: write # attestation の署名（Sigstore の keyless 署名）
-      attestations: write # attestation の保存
+      packages: write
+      id-token: write
+      attestations: write
     strategy:
-      # 4 イメージは同じコミットから揃えて公開する。1 つ落ちても残りは公開し、
-      # 落ちたものだけ再実行できるようにする
       fail-fast: false
       matrix:
         include:
@@ -61,8 +46,6 @@ jobs:
         run: |
           image="ghcr.io/$(echo "$REPOSITORY" | tr '[:upper:]' '[:lower:]')/${IMAGE_NAME}"
 
-          # コミットを一意に指すタグは常に付ける。main とバージョンタグは動くタグなので、
-          # デプロイする側はタグではなく digest で指定すること
           tags="${image}:sha-${COMMIT_SHA}"
           if [ "$REF_TYPE" = "tag" ]; then
             tags="${tags},${image}:${REF_NAME}"
@@ -73,7 +56,6 @@ jobs:
           {
             echo "image=${image}"
             echo "tags=${tags}"
-            # Settings 画面に表示するデプロイ情報。受け取るのは web の Dockerfile だけ
             if [ "$IMAGE_NAME" = "web" ]; then
               echo "build_args<<EOF"
               echo "GIT_COMMIT_SHA=${COMMIT_SHA}"
@@ -98,8 +80,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # 公開物のビルドにレイヤキャッシュは使わない（PR などから書き込まれたキャッシュを
-      # 公開イメージに取り込まないため）
       - name: Build and push
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -113,8 +93,8 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          # BuildKit が付ける署名なしの provenance は使わない。付けると digest が
-          # イメージ本体ではなく index を指す。出所の証明は次のステップの attestation で行う
+          # BuildKit の provenance を付けると、digest がイメージ本体ではなく index を指す。
+          # attestation の対象をイメージ本体にするため無効にする
           provenance: false
           sbom: false
 
@@ -123,7 +103,6 @@ jobs:
         with:
           subject-name: ${{ steps.meta.outputs.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
-          # registry にも置き、利用側が --bundle-from-oci で取得できるようにする
           push-to-registry: true
 
       - name: Summary
