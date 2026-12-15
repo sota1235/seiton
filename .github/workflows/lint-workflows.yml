@@ -19,8 +19,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # 3 つとも役割が異なるため併用する:
-  # - jactionlint: 構文・式・shell の静的検査（correctness プロファイルで actionlint 相当に絞る）
+  # - jactionlint: 構文・式・shell の静的検査と、既定プロファイルのセキュリティ・ポリシー検査
   # - ghalint:     権限・タイムアウト・SHA 固定などの運用ポリシー
   # - zizmor:      スクリプトインジェクション等のセキュリティ監査
   JACTIONLINT_VERSION: v2.7.1
@@ -63,7 +62,7 @@ jobs:
 
       # 3 つの結果を一度に見られるよう、先行ステップが落ちても後続を実行する
       - name: Run jactionlint
-        run: jactionlint --profile correctness --color
+        run: jactionlint --color
 
       - name: Run ghalint
         if: ${{ !cancelled() }}
