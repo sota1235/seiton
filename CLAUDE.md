@@ -86,7 +86,7 @@ pnpm storybook:build
 
 ## ステージング環境へのデプロイ
 
-任意のブランチを共有 staging 環境（Cloud Run）にデプロイできる。デプロイは別リポジトリ **`sota1235/seiton-deployer`**（private）の `Deploy to Staging` ワークフローで行い、このリポジトリには GCP への認証経路を置かない（このリポジトリを将来 public にするため）。
+任意のブランチを共有 staging 環境（Cloud Run）にデプロイできる。デプロイは別リポジトリ **`sota1235/seiton-deployer`**（private）の `Deploy to Staging` ワークフローで行い、このリポジトリには GCP への認証経路を置かない（このリポジトリは public のため）。
 
 ```bash
 gh workflow run deploy-staging.yml -R sota1235/seiton-deployer \
@@ -106,7 +106,6 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 - web / migration / scanner / slack-app の 4 イメージは同じコミットから一括でビルド・デプロイされる（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。migration job の実行後に web 等を出すため、新しいコードが古いスキーマに当たる時間はない
 - `skip_migration=true` にすると**シード（プリセット投入）もスキップされる**ため、プリセット追加を含むブランチでは false にすること
 - 各 Dockerfile（`apps/web/Dockerfile` ほか）はこのリポジトリで管理している。ビルドの build-arg（`GIT_COMMIT_SHA` 等）を変更する場合は seiton-deployer 側と、GHCR に公開する `.github/workflows/publish-images.yml` も合わせて修正する
-- `.github/chainguard/seiton-deployer.sts.yaml` は seiton-deployer がこのリポジトリを checkout するための Octo STS 信頼ポリシー。public 化の前に削除する
 - インフラ（GCP プロジェクト・Cloud Run・Cloud SQL・Workload Identity 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
 
 ## ユーザー向けドキュメント

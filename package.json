@@ -1,6 +1,7 @@
 {
   "name": "seiton",
   "private": true,
+  "license": "MIT",
   "packageManager": "pnpm@12.8.1",
   "scripts": {
     "dev": "pnpm --parallel -r run dev",

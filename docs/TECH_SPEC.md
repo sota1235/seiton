@@ -220,7 +220,7 @@ push to main
 
 上記の `push to main` トリガーとは別に、`sota1235/seiton-deployer` の `deploy-staging.yml`（`workflow_dispatch`）で**任意のブランチを staging 環境に手動デプロイ**できる。レビュー目的で PR ブランチの内容を素早く確認するための仕組みで、web / migration / scanner / slack-app を同じコミットから一括デプロイする（DBマイグレーションは `jobs/migration` を Cloud Run Job として実行）。
 
-- デプロイは本リポジトリから分離している（本リポジトリを将来 public にする際、GCP への認証経路を露出させないため）。Workload Identity Federation は seiton-deployer の main ブランチのワークフローだけを許可し、seiton のコードを実行するビルドジョブ（Artifact Registry への push のみ）と Cloud Run を更新するデプロイジョブで SA を分けている
+- デプロイは本リポジトリから分離している（本リポジトリは public のため、GCP への認証経路を置かない）。Workload Identity Federation は seiton-deployer の main ブランチのワークフローだけを許可し、seiton のコードを実行するビルドジョブ（Artifact Registry への push のみ）と Cloud Run を更新するデプロイジョブで SA を分けている
 
 - staging は**単一の共有環境**であり、ブランチごとに隔離された環境は作らない。デプロイすると既存の内容を上書きする
 - 単一環境を採用した理由: PRごとに環境を隔離すると、Google OAuth のリダイレクトURI事前登録制や Slack App の Webhook URL 固定制への対応、DB分離のコストが大きいため。staging URL が固定であれば OAuth/Slack の設定は一度きりで済む

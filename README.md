@@ -131,3 +131,7 @@ staging は共有環境が 1 つのみです。他の人のデプロイを上書
 - **開発者向けスペック**: [docs/README.md](docs/README.md) に一覧がある
 - **利用者向けガイド**: `apps/web/content/docs/` に置き、web アプリの `/docs` で配信する
 - **開発規約**（テスト方針・DB 処理の指針・ドキュメント更新ルール等）: [CLAUDE.md](CLAUDE.md)
+
+## ライセンス
+
+[MIT](LICENSE)
