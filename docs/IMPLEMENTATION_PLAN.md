@@ -478,6 +478,7 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 
 #### GitHub Actions
 - [ ] `main` への push / タグ push での自動デプロイワークフロー（staging / production）
+- [x] `main` への push / `v*` タグ push で web / migration / scanner / slack-app の 4 イメージを GHCR に公開する（`.github/workflows/publish-images.yml`。build provenance の attestation 付き。デプロイ側は `gh attestation verify` で検証して取り込む）
 - [ ] `apps/slack-app` の build / push / deploy ワークフローを作成
 - [ ] `jobs/scanner` `jobs/risk-assessment` の build / push ワークフローを作成
 - [ ] 変更差分検知（変更のあったアプリのみビルド）を設定
