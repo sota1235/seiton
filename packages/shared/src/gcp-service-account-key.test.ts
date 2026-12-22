@@ -56,6 +56,12 @@ describe('normalizeServiceAccountKeyJson', () => {
     },
   )
 
+  it('googleapis.com 以外の universe_domain は unsupported_universe', () => {
+    const result = normalizeServiceAccountKeyJson(buildKeyJson({ universe_domain: 'other.example' }))
+
+    expect(result).toEqual({ ok: false, error: 'unsupported_universe' })
+  })
+
   it('サービスアカウントキーに不要な項目は json と credentials の両方から取り除く', () => {
     const result = normalizeServiceAccountKeyJson(
       buildKeyJson({
@@ -63,7 +69,7 @@ describe('normalizeServiceAccountKeyJson', () => {
         token_url: 'https://attacker.example/token',
         credential_source: { file: '/proc/self/environ' },
         service_account_impersonation_url: 'https://attacker.example/impersonate',
-        universe_domain: 'attacker.example',
+        universe_domain: 'googleapis.com',
       }),
     )
 

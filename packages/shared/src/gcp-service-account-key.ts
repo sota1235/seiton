@@ -16,6 +16,7 @@ export type ServiceAccountKeyError =
   | 'too_long'
   | 'invalid_json'
   | 'not_service_account'
+  | 'unsupported_universe'
   | 'missing_client_email'
   | 'missing_private_key'
   | 'not_rsa_key'
@@ -39,6 +40,7 @@ export const SERVICE_ACCOUNT_KEY_ERROR_MESSAGES: Record<ServiceAccountKeyError, 
   invalid_json: 'サービスアカウントキー JSON をパースできません。ダウンロードした JSON ファイルの内容をそのまま貼り付けてください',
   not_service_account:
     'サービスアカウントキーの JSON ではありません（type が service_account である必要があります）',
+  unsupported_universe: 'googleapis.com 以外の universe_domain を使うキーには対応していません',
   missing_client_email: 'サービスアカウントキー JSON に client_email がありません',
   missing_private_key: 'サービスアカウントキー JSON に private_key がありません',
   not_rsa_key: 'private_key が RSA 鍵ではありません',
@@ -49,7 +51,10 @@ export const SERVICE_ACCOUNT_KEY_ERROR_MESSAGES: Record<ServiceAccountKeyError, 
   private_key_unparsable: 'private_key をパースできません。鍵が壊れているか、パスフレーズ付きの鍵の可能性があります',
 }
 
-/** 必須項目のほかに引き継ぐ項目。接続先を変えられる universe_domain などは引き継がない */
+/** 対応する universe（通常の Google Cloud）。キー JSON に無い場合も同じ扱いになる */
+const DEFAULT_UNIVERSE_DOMAIN = 'googleapis.com'
+
+/** 必須項目のほかに引き継ぐ項目 */
 const OPTIONAL_KEY_FIELDS = ['project_id', 'private_key_id', 'client_id'] as const
 
 function pickOptionalStringFields(parsed: Record<string, unknown>): Record<string, string> {
@@ -89,6 +94,12 @@ export function normalizeServiceAccountKeyJson(json: string): ServiceAccountKeyR
   // JSON に書かれた任意のファイル・URL を読みに行く。入力値にそれを選ばせない
   if (parsed['type'] !== 'service_account') {
     return { ok: false, error: 'not_service_account' }
+  }
+
+  // universe_domain は API の接続先を変えるため、既定以外は受け付けない
+  const universeDomain = parsed['universe_domain']
+  if (universeDomain !== undefined && universeDomain !== DEFAULT_UNIVERSE_DOMAIN) {
+    return { ok: false, error: 'unsupported_universe' }
   }
 
   const clientEmail = parsed['client_email']
