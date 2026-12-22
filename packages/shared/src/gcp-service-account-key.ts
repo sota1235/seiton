@@ -15,6 +15,7 @@ export const SERVICE_ACCOUNT_KEY_JSON_MAX_LENGTH = PRIVATE_KEY_MAX_LENGTH + 4096
 export type ServiceAccountKeyError =
   | 'too_long'
   | 'invalid_json'
+  | 'not_service_account'
   | 'missing_client_email'
   | 'missing_private_key'
   | 'not_rsa_key'
@@ -36,6 +37,8 @@ export type ServiceAccountKeyResult =
 export const SERVICE_ACCOUNT_KEY_ERROR_MESSAGES: Record<ServiceAccountKeyError, string> = {
   too_long: 'サービスアカウントキー JSON が長すぎます。ダウンロードした JSON ファイルの内容だけを貼り付けてください',
   invalid_json: 'サービスアカウントキー JSON をパースできません。ダウンロードした JSON ファイルの内容をそのまま貼り付けてください',
+  not_service_account:
+    'サービスアカウントキーの JSON ではありません（type が service_account である必要があります）',
   missing_client_email: 'サービスアカウントキー JSON に client_email がありません',
   missing_private_key: 'サービスアカウントキー JSON に private_key がありません',
   not_rsa_key: 'private_key が RSA 鍵ではありません',
@@ -44,6 +47,18 @@ export const SERVICE_ACCOUNT_KEY_ERROR_MESSAGES: Record<ServiceAccountKeyError, 
   private_key_missing_end_marker: 'private_key に "-----END ... -----" がありません。途中で切れている可能性があります',
   private_key_invalid_body: 'private_key の本文が壊れています。JSON をダウンロードしたまま貼り付けてください',
   private_key_unparsable: 'private_key をパースできません。鍵が壊れているか、パスフレーズ付きの鍵の可能性があります',
+}
+
+/** 必須項目のほかに引き継ぐ項目。接続先を変えられる universe_domain などは引き継がない */
+const OPTIONAL_KEY_FIELDS = ['project_id', 'private_key_id', 'client_id'] as const
+
+function pickOptionalStringFields(parsed: Record<string, unknown>): Record<string, string> {
+  const picked: Record<string, string> = {}
+  for (const field of OPTIONAL_KEY_FIELDS) {
+    const value = parsed[field]
+    if (typeof value === 'string') picked[field] = value
+  }
+  return picked
 }
 
 /**
@@ -70,6 +85,12 @@ export function normalizeServiceAccountKeyJson(json: string): ServiceAccountKeyR
     return { ok: false, error: 'invalid_json' }
   }
 
+  // google-auth-library は type に応じて使うクライアントを変え、external_account では
+  // JSON に書かれた任意のファイル・URL を読みに行く。入力値にそれを選ばせない
+  if (parsed['type'] !== 'service_account') {
+    return { ok: false, error: 'not_service_account' }
+  }
+
   const clientEmail = parsed['client_email']
   if (typeof clientEmail !== 'string' || !clientEmail) {
     return { ok: false, error: 'missing_client_email' }
@@ -90,7 +111,12 @@ export function normalizeServiceAccountKeyJson(json: string): ServiceAccountKeyR
   }
 
   const privateKeyId = parsed['private_key_id']
-  const credentials = { ...parsed, private_key: result.pem }
+  const credentials = {
+    ...pickOptionalStringFields(parsed),
+    type: 'service_account',
+    client_email: clientEmail,
+    private_key: result.pem,
+  }
 
   return {
     ok: true,
