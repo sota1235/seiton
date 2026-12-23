@@ -11,9 +11,9 @@ function generateTestPrivateKey(): string {
 }
 
 // Google Cloud のサービスアカウントキー JSON（private_key は PKCS#8）
-function buildServiceAccountKeyJson(privateKeyPem: string): string {
+function buildServiceAccountKeyJson(privateKeyPem: string, type = 'service_account'): string {
   return JSON.stringify({
-    type: 'service_account',
+    type,
     project_id: 'admin-seiton',
     private_key_id: 'e2e-key-id',
     private_key: privateKeyPem,
@@ -102,6 +102,30 @@ test.describe('インテグレーション', () => {
     await expect(dialog.getByText('private_key', { exact: false })).toBeVisible()
 
     // 壊れた鍵で作成されていないことをサーバーから取得し直した一覧で確認する
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
+  })
+
+  test('type が service_account でない JSON はエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('GCP-E2E-WrongType')
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
+
+    await page.goto('/integrations')
+    await openGCPConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
+    await selectGCPKeyMethod(dialog)
+    await dialog
+      .getByPlaceholder('{"type":"service_account"', { exact: false })
+      .fill(buildServiceAccountKeyJson(pem, 'external_account'))
+    await selectGCPOrganizationScope(dialog, '761723565559')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    await expect(dialog.getByText('サービスアカウントキーの JSON ではありません', { exact: false })).toBeVisible()
+
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
     await expect(integrationRow(page, displayName)).toHaveCount(0)
