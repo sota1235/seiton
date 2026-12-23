@@ -352,6 +352,61 @@ export async function countIntegrationRows(integrationId: string): Promise<{
 }
 
 /**
+ * E2E 組織とは別の組織に、検出データとスキャン履歴を持つ接続を作る。
+ * 他組織のデータを操作できないことの検証に使う
+ */
+export async function seedOtherOrganizationIntegration(): Promise<{ integrationId: string }> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { organizations, services, locationTypes, integrations, identityLocations, scanLogs } =
+    await import('@seiton/db')
+
+  const organizationId = uniqueName('e2e-org')
+  const serviceId = uniqueName('e2e-svc')
+  const typeId = uniqueName('e2e-lt')
+  const integrationId = uniqueName('e2e-int')
+
+  await withDirectDb(async (db) => {
+    await db.transaction(async (tx) => {
+      await tx.insert(organizations).values({
+        id: organizationId,
+        name: organizationId,
+        domain: `${organizationId}.example.com`,
+      })
+      await tx.insert(services).values({ id: serviceId, organizationId, name: 'Other Org Service' })
+      await tx.insert(locationTypes).values({ id: typeId, serviceId, name: 'Repository' })
+      await tx.insert(integrations).values({
+        id: integrationId,
+        organizationId,
+        type: 'github',
+        status: 'active',
+        displayName: 'Other Org GitHub',
+        config: {},
+      })
+      await tx.insert(identityLocations).values({
+        id: uniqueName('e2e-loc'),
+        organizationId,
+        integrationId,
+        serviceId,
+        typeId,
+        identifier: 'OTHER_ORG_SECRET',
+        path: 'other-org/repo',
+      })
+      await tx.insert(scanLogs).values({
+        id: uniqueName('e2e-log'),
+        organizationId,
+        integrationId,
+        status: 'success',
+        trigger: 'scheduled',
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      })
+    })
+  })
+
+  return { integrationId }
+}
+
+/**
  * 進行中（queued）のスキャンログを直接投入する。
  * 「スキャン中は切断できない」等、進行中スキャンがある状態の挙動を E2E で再現するために使う
  */

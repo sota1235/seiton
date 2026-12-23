@@ -36,7 +36,7 @@ vi.mock('@seiton/db', () => ({
   },
   organizations: { id: 'id' },
   users: { id: 'id' },
-  integrations: { id: 'id' },
+  integrations: { id: 'id', organizationId: 'organizationId' },
   identityLocations: { id: 'id', integrationId: 'integrationId' },
   identityCredentials: { id: 'id' },
   nhiLinks: { locationId: 'locationId', credentialId: 'credentialId' },
@@ -118,8 +118,29 @@ describe('DELETE /api/integrations/[id]', () => {
     mocks.deleteCredential.mockResolvedValue(undefined)
     mocks.hasOtherGCPIntegrations.mockResolvedValue(false)
     mocks.findActiveScanLog.mockResolvedValue(undefined)
+    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1' })
     mocks.disableTenantServiceAccount.mockResolvedValue(true)
   })
+
+  it.each(['', '?deleteAssociatedData=true'])(
+    '自組織にない接続は 404 を返し、何も変更しない（%s）',
+    async (query) => {
+      mocks.integrationFindFirst.mockResolvedValue(undefined)
+
+      const res = await DELETE(
+        makeRequest(`http://localhost/api/integrations/int-1${query}`),
+        mockCtx,
+      )
+
+      expect(res.status).toBe(404)
+      expect(mocks.integrationFindFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: [['id', 'int-1'], ['organizationId', 'org-1']] }),
+      )
+      expect(mocks.dbTransaction).not.toHaveBeenCalled()
+      expect(mocks.deleteCredential).not.toHaveBeenCalled()
+      expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
+    },
+  )
 
   it('スキャンの実行中（queued / running のログがある）は 409 で切断を拒否し、何も変更しない', async () => {
     mocks.findActiveScanLog.mockResolvedValue({ id: 'log-1', status: 'running', createdAt: new Date() })

@@ -167,6 +167,15 @@ export const DELETE = withAuth(
 
     const deleteAssociatedData = req.nextUrl.searchParams.get('deleteAssociatedData') === 'true'
 
+    // 以降は関連テーブルを integration の ID で削除・更新するため、先に自組織の接続か確かめる
+    const owned = await db.query.integrations.findFirst({
+      columns: { id: true },
+      where: and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)),
+    })
+    if (!owned) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
+
     // スキャン中の切断は拒否する。worker が scan_logs / identity_locations に書き込んでいる最中に
     // 接続を消すと FK エラーや切断済み接続への検出データの追加が起きるため。
     // 「進行中」の判定はスキャン投入時の二重実行防止（requestScan）と同じ窓を使い、
@@ -195,7 +204,10 @@ export const DELETE = withAuth(
       const locations = await tx
         .select({ id: identityLocations.id })
         .from(identityLocations)
-        .where(eq(identityLocations.integrationId, id))
+        .where(and(
+          eq(identityLocations.integrationId, id),
+          eq(identityLocations.organizationId, organizationId),
+        ))
       const locationIds = locations.map((l) => l.id)
 
       if (deleteAssociatedData) {
@@ -213,7 +225,10 @@ export const DELETE = withAuth(
           tx
             .select({ credentialId: identityCredentials.id })
             .from(identityCredentials)
-            .where(eq(identityCredentials.sourceIntegrationId, id)),
+            .where(and(
+              eq(identityCredentials.sourceIntegrationId, id),
+              eq(identityCredentials.organizationId, organizationId),
+            )),
         ])
         const candidateIds = [...new Set([...links, ...sourced].map((l) => l.credentialId))]
 
@@ -276,7 +291,10 @@ export const DELETE = withAuth(
         if (credentialIds.length > 0) {
           await tx.delete(identityCredentials).where(inArray(identityCredentials.id, credentialIds))
         }
-        await tx.delete(identityLocations).where(eq(identityLocations.integrationId, id))
+        await tx.delete(identityLocations).where(and(
+          eq(identityLocations.integrationId, id),
+          eq(identityLocations.organizationId, organizationId),
+        ))
 
         // 除外により残った Credential（手動登録・他所にも設置されているもの等）は、
         // source_integration_id の FK が integrations 行の削除を妨げるため同期元を外す。
@@ -284,7 +302,10 @@ export const DELETE = withAuth(
         await tx
           .update(identityCredentials)
           .set({ sourceIntegrationId: null, updatedAt: new Date() })
-          .where(eq(identityCredentials.sourceIntegrationId, id))
+          .where(and(
+            eq(identityCredentials.sourceIntegrationId, id),
+            eq(identityCredentials.organizationId, organizationId),
+          ))
       }
       // 関連データ保持の場合は Location・nhi_links・管理者・Credential の同期元を変更しない
       // （spec-inventory-lifecycle.md §8。要対応「切断済み連携由来」として表示され、
@@ -292,7 +313,10 @@ export const DELETE = withAuth(
 
       if (deleteAssociatedData) {
         // 完全削除: スキャン履歴ごと行を消す（サービス解約・作り直し用のエスケープハッチ）
-        await tx.delete(scanLogs).where(eq(scanLogs.integrationId, id))
+        await tx.delete(scanLogs).where(and(
+          eq(scanLogs.integrationId, id),
+          eq(scanLogs.organizationId, organizationId),
+        ))
         const [row] = await tx
           .delete(integrations)
           .where(and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)))
