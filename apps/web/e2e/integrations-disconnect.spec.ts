@@ -7,6 +7,7 @@ import {
   seedActiveScanLog,
   seedIntegrationOnly,
   seedIntegrationWithScanLogs,
+  seedOtherOrganizationIntegration,
   uniqueName,
 } from './helpers'
 
@@ -58,6 +59,21 @@ test.describe('インテグレーションの切断', () => {
     expect(scanRes.status()).toBe(409)
     const scanBody = await scanRes.json()
     expect(scanBody.error).toBe('このインテグレーションは切断済みです')
+  })
+
+  test('他の組織の接続は切断できず、検出データとスキャン履歴も残る', async ({ request }) => {
+    const { integrationId } = await seedOtherOrganizationIntegration()
+
+    const res = await request.delete(
+      `/api/integrations/${integrationId}?deleteAssociatedData=true`,
+    )
+
+    expect(res.status()).toBe(404)
+    expect(await countIntegrationRows(integrationId)).toEqual({
+      integrations: 1,
+      locations: 1,
+      scanLogs: 1,
+    })
   })
 
   test('スキャンの実行中は切断できず、エラーが表示されて接続が残る', async ({ page, request }) => {
