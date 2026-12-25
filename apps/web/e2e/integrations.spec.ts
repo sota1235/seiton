@@ -1,10 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { seedIntegrationOnly, simulateScanCompletion, uniqueName } from './helpers'
-import { E2E_GCP_TENANT_SERVICE_ACCOUNT, E2E_ORG } from './env'
-
-/** E2E 用の組織の AWS 外部 ID（組織ごとに固定。seiton-<組織 ID>） */
-const E2E_AWS_EXTERNAL_ID = `seiton-${E2E_ORG.id}`
+import { E2E_GCP_TENANT_SERVICE_ACCOUNT } from './env'
 
 // GitHub からダウンロードできる .pem と同じ PKCS#1 形式のテスト用鍵
 // （インテグレーション作成時は外部 API を呼ばないため、パース可能な鍵であればよい）
@@ -526,9 +523,6 @@ test.describe('インテグレーション', () => {
 
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByText('AWS を接続')).toBeVisible()
-    // 外部 ID は入力項目ではない。IAM ロールの信頼ポリシーに書き写す、組織ごとに固定の値が表示される
-    await expect(dialog.getByLabel('外部 ID')).toHaveValue(E2E_AWS_EXTERNAL_ID)
-    await expect(dialog.getByLabel('外部 ID')).not.toBeEditable()
     await dialog.getByPlaceholder('AWS', { exact: true }).fill(displayName)
     await dialog
       .getByPlaceholder('arn:aws:iam::123456789012:role/seiton-scanner')
@@ -548,8 +542,6 @@ test.describe('インテグレーション', () => {
       'arn:aws:iam::123456789012:role/seiton-e2e-scanner',
     )
     await expect(settingRow(page, 'リージョン')).toContainText('ap-northeast-1')
-    // 接続後も、信頼ポリシーに指定する外部 ID を確認できる
-    await expect(settingRow(page, '外部 ID')).toContainText(E2E_AWS_EXTERNAL_ID)
     // 認証情報の設定ボタンは表示されない
     await expect(settingRow(page, '認証情報').getByRole('button')).toHaveCount(0)
 
@@ -573,8 +565,6 @@ test.describe('インテグレーション', () => {
     // 非秘密の値なので現在の設定が初期表示される
     await expect(dialog.getByLabel('IAM ロール ARN')).toHaveValue('arn:aws:iam::123456789012:role/seiton-before')
     await expect(dialog.getByLabel('リージョン')).toHaveValue('ap-northeast-1')
-    // ロールを差し替える場合も同じ外部 ID を新しいロールに指定するため、編集時にも表示する
-    await expect(dialog.getByLabel('外部 ID')).toHaveValue(E2E_AWS_EXTERNAL_ID)
 
     await dialog.getByLabel('IAM ロール ARN').fill('arn:aws:iam::123456789012:role/seiton-after')
     await dialog.getByLabel('リージョン').fill('us-east-1')

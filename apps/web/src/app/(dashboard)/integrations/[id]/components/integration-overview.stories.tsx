@@ -7,10 +7,6 @@ const meta = {
   title: 'Dashboard/Integrations/Detail/IntegrationOverview',
   component: IntegrationOverview,
   tags: ['autodocs'],
-  // 外部 ID は AWS のストーリーだけが上書きする
-  args: {
-    awsExternalId: null,
-  },
   decorators: [
     (Story) => (
       <IntegrationScanProvider integrationId="int_test001" updatedAt="2026-09-02T04:08:00Z" lastScannedAt={null}>
@@ -93,7 +89,6 @@ export const AWSWithRole: Story = {
     info: bundle({ awsInfo: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' } }),
     hasCredential: false,
     managedCredentialId: null,
-    awsExternalId: 'seiton-tz4a98xxat96iws9zmbrgj3a',
     canUpdate: true,
     canDelete: true,
   },

@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { and, count, eq, inArray, ne } from 'drizzle-orm'
 import { db, integrations, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
-import { awsExternalIdForOrganization, hasPermission } from '@seiton/shared'
+import { hasPermission } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { auth } from '@/lib/auth'
 import { loadCurrentRole } from '@/lib/current-role'
@@ -106,10 +106,7 @@ export default async function IntegrationsPage() {
         )}
       </div>
 
-      {canCreate && (
-        // 外部 ID はセッションの組織から導出する（クライアントの入力からは受け取らない）
-        <AvailableIntegrationsSection awsExternalId={awsExternalIdForOrganization(organizationId)} />
-      )}
+      {canCreate && <AvailableIntegrationsSection />}
     </div>
   )
 }

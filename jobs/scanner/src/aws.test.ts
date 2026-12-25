@@ -7,23 +7,7 @@ const mocks = vi.hoisted(() => {
   const paginateListUsersMock = vi.fn()
   const paginateListAccessKeysMock = vi.fn()
   const iamSendMock = vi.fn()
-  // STS の代役。ロールの信頼ポリシーが受け入れる外部 ID を trustPolicy で差し替える
-  // （acceptedExternalId: null = 外部 ID を検証しないロール）
-  const trustPolicy: { acceptedExternalId: string | null } = { acceptedExternalId: 'seiton-org-1' }
-  const assumeRoleMock = vi.fn(async (params: { ExternalId?: string }) => {
-    if (trustPolicy.acceptedExternalId === null || params.ExternalId === trustPolicy.acceptedExternalId) {
-      return { accessKeyId: 'ASIAEXAMPLE', secretAccessKey: 'secret', sessionToken: 'token' }
-    }
-    // STS は信頼ポリシーの条件を満たさない AssumeRole を AccessDenied で拒否する
-    throw Object.assign(
-      new Error('User: arn:aws:sts::111111111111:assumed-role/seiton-scanner-runtime/seiton-scanner-runtime is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123456789012:role/seiton-scanner'),
-      { name: 'AccessDenied' },
-    )
-  })
-  // fromTemporaryCredentials は「呼び出すと AssumeRole する関数」を返す
-  const fromTemporaryCredentialsMock = vi.fn(
-    (options: { params: { ExternalId?: string } }) => () => assumeRoleMock(options.params),
-  )
+  const fromTemporaryCredentialsMock = vi.fn(() => ({}))
 
   // DB transaction 内部のモック（identityLocations 用）
   const txFindFirstMock = vi.fn()
@@ -51,8 +35,6 @@ const mocks = vi.hoisted(() => {
     paginateListUsersMock,
     paginateListAccessKeysMock,
     iamSendMock,
-    trustPolicy,
-    assumeRoleMock,
     fromTemporaryCredentialsMock,
     txFindFirstMock,
     txReturningMock,
@@ -128,12 +110,7 @@ vi.mock('@seiton/db', () => {
   }
 })
 
-import {
-  AWSExternalIdNotEnforcedError,
-  assertRoleRejectsForeignExternalId,
-  parseAWSIntegrationConfig,
-  scanAWSIntegration,
-} from './aws'
+import { parseAWSIntegrationConfig, scanAWSIntegration } from './aws'
 
 function asyncPages<T>(pages: T[]): AsyncIterable<T> {
   return (async function* () {
@@ -192,8 +169,6 @@ describe('scanAWSIntegration', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    // 既定は「この組織（org-1）の外部 ID を必須にした、正しく設定されたロール」
-    mocks.trustPolicy.acceptedExternalId = 'seiton-org-1'
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-aws', keyTypeId: 'kt-iam-access-key' })
     mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-aws', typeId: 'ltype-aws-sm' })
   })
@@ -532,146 +507,5 @@ describe('scanAWSIntegration', () => {
     // （notInArray 付きの soft-delete が 1 回呼ばれる。存在同期の update は別途走る）
     const softDeleteCalls = mocks.txSetMock.mock.calls.filter((call) => 'archivedAt' in (call[0] as object))
     expect(softDeleteCalls).toHaveLength(1)
-  })
-})
-
-describe('外部 ID による他テナントのロール引き受け防止（confused deputy 対策）', () => {
-  const config = {
-    roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-    region: 'ap-northeast-1',
-  }
-  const mockIntegration = {
-    id: 'integration-1',
-    organizationId: 'org-1',
-    type: 'aws' as const,
-    config,
-    displayName: 'Test AWS',
-  }
-
-  /** fromTemporaryCredentials に渡された AssumeRole のパラメータ（呼び出し順） */
-  function assumeRoleParams(): Array<{ RoleArn: string; RoleSessionName: string; ExternalId?: string }> {
-    return mocks.fromTemporaryCredentialsMock.mock.calls.map(([options]) => options.params as never)
-  }
-
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.trustPolicy.acceptedExternalId = 'seiton-org-1'
-    mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-aws', keyTypeId: 'kt-iam-access-key' })
-    mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-aws', typeId: 'ltype-aws-sm' })
-    mocks.paginateListSecretsMock.mockReturnValue(asyncPages([{ SecretList: [] }]))
-    mocks.paginateListUsersMock.mockReturnValue(asyncPages([{ Users: [] }]))
-  })
-
-  describe('scanAWSIntegration', () => {
-    it('スキャンに使う AssumeRole には、インテグレーションを所有する組織の外部 ID を付ける', async () => {
-      mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-
-      await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
-
-      // 最後に作られるのが IAM / Secrets Manager クライアント用の認証情報
-      expect(assumeRoleParams().at(-1)).toEqual({
-        RoleArn: config.roleArn,
-        RoleSessionName: 'seiton-scanner',
-        ExternalId: 'seiton-org-1',
-      })
-    })
-
-    it('外部 ID は DB の所有組織から導出する（別の組織の外部 ID は使われない）', async () => {
-      mocks.integrationsFindFirstMock.mockResolvedValueOnce({ ...mockIntegration, organizationId: 'org-2' })
-      mocks.trustPolicy.acceptedExternalId = 'seiton-org-2'
-
-      await scanAWSIntegration('integration-1', 'org-2', createScanLogCollector())
-
-      expect(assumeRoleParams().at(-1)?.ExternalId).toBe('seiton-org-2')
-    })
-
-    it('外部 ID を検証しないロールはスキャンせず、DB も変更しない', async () => {
-      mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-      // 信頼ポリシーに sts:ExternalId の条件が無いロール（どの外部 ID でも引き受けられる）
-      mocks.trustPolicy.acceptedExternalId = null
-
-      await expect(
-        scanAWSIntegration('integration-1', 'org-1', createScanLogCollector()),
-      ).rejects.toBeInstanceOf(AWSExternalIdNotEnforcedError)
-
-      // 保護されていないロールから一覧を取得しない・インベントリへ書き込まない
-      expect(mocks.paginateListSecretsMock).not.toHaveBeenCalled()
-      expect(mocks.paginateListUsersMock).not.toHaveBeenCalled()
-      expect(mocks.transactionMock).not.toHaveBeenCalled()
-    })
-
-    it('他組織の外部 ID を必須にしているロール（他テナントのロール ARN を登録した場合）は読めない', async () => {
-      mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-      // 被害者（org-victim）が正しく設定したロール。攻撃側（org-1）の外部 ID では引き受けられない
-      mocks.trustPolicy.acceptedExternalId = 'seiton-org-victim'
-      // 認証情報の解決（AssumeRole）は API 呼び出し時に行われる。拒否されたら一覧取得が失敗する
-      const denied = (): AsyncIterable<never> => ({
-        [Symbol.asyncIterator]() {
-          return {
-            next: async () => {
-              await mocks.fromTemporaryCredentialsMock.mock.results.at(-1)?.value()
-              throw new Error('unreachable: AssumeRole must be denied')
-            },
-          }
-        },
-      } as AsyncIterable<never>)
-      mocks.paginateListSecretsMock.mockReturnValue(denied())
-      mocks.paginateListUsersMock.mockReturnValue(denied())
-
-      await expect(
-        scanAWSIntegration('integration-1', 'org-1', createScanLogCollector()),
-      ).rejects.toThrow(/not authorized to perform: sts:AssumeRole/)
-
-      expect(mocks.assumeRoleMock).not.toHaveBeenCalledWith(
-        expect.objectContaining({ ExternalId: 'seiton-org-victim' }),
-      )
-      expect(mocks.transactionMock).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('assertRoleRejectsForeignExternalId', () => {
-    it('別の外部 ID を拒否するロールは検証を通る', async () => {
-      await expect(assertRoleRejectsForeignExternalId(config)).resolves.toBeUndefined()
-    })
-
-    it('検証は、外部 ID だけを別組織のものに変えた AssumeRole で行う', async () => {
-      await assertRoleRejectsForeignExternalId(config)
-
-      const [probe] = assumeRoleParams()
-      expect(probe).toMatchObject({ RoleArn: config.roleArn, RoleSessionName: 'seiton-scanner' })
-      // 本物と同じ形式（seiton-<組織 ID>）で、どの組織のものでもない値
-      expect(probe?.ExternalId).toMatch(/^seiton-[a-z0-9]{20,}$/)
-      expect(probe?.ExternalId).not.toBe('seiton-org-1')
-    })
-
-    it('検証のたびに違う外部 ID を使う', async () => {
-      // 固定値だと、その値だけを拒否する条件のロールでも検証を通ってしまう
-      await assertRoleRejectsForeignExternalId(config)
-      await assertRoleRejectsForeignExternalId(config)
-
-      const [first, second] = assumeRoleParams()
-      expect(first?.ExternalId).not.toBe(second?.ExternalId)
-    })
-
-    it('外部 ID の条件が無いロールは AWSExternalIdNotEnforcedError になる', async () => {
-      mocks.trustPolicy.acceptedExternalId = null
-
-      await expect(assertRoleRejectsForeignExternalId(config)).rejects.toThrow(
-        'IAM ロールの信頼ポリシーが外部 ID を検証していないため、スキャンを中止しました',
-      )
-    })
-
-    it('拒否以外の失敗（認証情報が無い等）では検証できていないため、エラーにして続行しない', async () => {
-      mocks.assumeRoleMock.mockRejectedValueOnce(
-        Object.assign(new Error('Could not load credentials from any providers'), {
-          name: 'CredentialsProviderError',
-        }),
-      )
-
-      // 利用者向けドキュメントのトラブルシューティングが参照する文言を残すこと
-      await expect(assertRoleRejectsForeignExternalId(config)).rejects.toThrow(
-        /Failed to verify that the IAM role requires the external ID.*Could not load credentials from any providers/,
-      )
-    })
   })
 })

@@ -631,8 +631,8 @@ credential_services / location_services に分離しているサービス定義�
 - 既知の脆弱性がある依存を更新（pnpm 12.30.1・zod 4 系ほか）。Storybook 9.1.21 以降は `trustPolicy: no-downgrade` に阻まれるため未更新（`trustPolicyExclude` に入れるかの判断が必要）
 - GitHub の Organization Secret の取得に失敗したとき、既存の Location をアーカイブしないようにした
 - スキャンに時間上限を設けた（外部 API 30 秒・ジョブ 25 分。打ち切り後は worker を再起動する）。詳細は `docs/spec-scan-async-execution.md` §4.6
-- AWS: AssumeRole に組織ごとの外部 ID を付け、外部 ID を必須にしていないロールはスキャンしないようにした（`docs/spec-jobs.md` の「外部 ID」）
-  - **デプロイ時の注意**: 既存の AWS インテグレーションは、接続先ロールの信頼ポリシーに `sts:ExternalId`（詳細ページの **接続設定** に表示される値）の条件を追加するまでスキャンが失敗する。staging の接続先ロール（`sota1235_terraform`）も対象
+- AWS: AssumeRole に組織ごとの ExternalId を付ける対応は、main に入った実装（PR #230）を採用した。ExternalId は組織 ID で、信頼ポリシーに ExternalId の条件が無いロールは、スキャン履歴に警告を残してスキャンを続ける（`docs/spec-jobs.md`）。このブランチで先に入れていた実装（値は `seiton-<組織 ID>`、条件の無いロールはスキャンしない）は取り消した
+  - **未対応**: 条件を追加していないロールは、ロールの ARN を知っている他の組織が自分のインテグレーションに登録すれば読める状態が残る（confused deputy）。条件の無いロールのスキャンを拒否するかは未決
 - サインイン: 所属する組織をメールアドレスのドメインではなく ID トークンの `hd`（Google Workspace 組織のドメイン）で決め、`hd` の無い個人の Google アカウントは受け入れないようにした（`docs/spec-web.md` §2.1）
   - **デプロイ時の注意**: 個人の Google アカウントで登録済みの利用者はサインインできなくなる（データは残る）。以前の判定で作られた gmail.com などの組織も DB に残るため、不要なら個別に削除する
 - GitHub からのチーム同期: 全組織共通の環境変数の GitHub App（`GITHUB_APP_*`）をやめ、その組織が接続している GitHub インテグレーションの認証情報で取得するようにした（`docs/spec-web.md` §2.7）

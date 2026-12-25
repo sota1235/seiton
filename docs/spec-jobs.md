@@ -85,27 +85,6 @@
 - 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）。キーを預からないため接続設定
   （`integrations.config` の `roleArn` / `region`、いずれも非秘密）だけで完結する
 
-**外部 ID（confused deputy 対策）**
-
-全テナントのスキャンを同じ AWS プリンシパルから AssumeRole するため、信頼ポリシーが
-プリンシパルしか見ていないロールは、ロール ARN を知っている他テナントが自分の
-インテグレーションに登録するだけで seiton 経由で読めてしまう。これを防ぐため:
-
-- AssumeRole には必ず**組織ごとに固有の外部 ID**（`sts:ExternalId`）を付ける。値は
-  `awsExternalIdForOrganization(organizationId)`（`packages/shared/src/aws-external-id.ts`、
-  `seiton-<組織 ID>`）で、**インテグレーションを所有する組織（DB の行）から導出する**。
-  設定値（`integrations.config`）やクライアントの入力からは受け取らない
-- 利用者は、ロールの信頼ポリシーで自組織の外部 ID を必須にする（web が接続フォームと
-  接続設定に表示する。秘密情報ではない）
-- 条件の有無は seiton の側から見えないため、スキャンのたびに**別組織の形をした外部 ID での
-  AssumeRole が拒否されること**を実際に試す（`assertRoleRejectsForeignExternalId`）。通ってしまう
-  ロールは `AWSExternalIdNotEnforcedError` でスキャンを中止する（fail closed）。検証用の呼び出しは
-  外部 ID 以外を本番の呼び出しと同一にし、外部 ID は毎回ランダムに生成する
-- 拒否（`AccessDenied`）以外で検証に失敗した場合（認証情報が無い・STS に届かない等）も、
-  検証できていないため続行しない
-- 検証は scanner でしか行えない（web は AWS の認証情報を持たない）。そのため接続時ではなく
-  スキャン時に判明し、スキャン履歴に失敗として表示される
-
 **AssumeRole の元になる認証情報（source credentials）の解決**（`jobs/scanner/src/aws-credentials.ts`）
 
 既定では何も指定せず、AWS SDK のデフォルト認証チェーン（環境変数 → `~/.aws` →

@@ -18,7 +18,7 @@ import {
   fetchIAMUsers,
   fetchIAMAccessKeys,
 } from './aws-fetch'
-import { awsExternalIdForOrganization, toCredentialName } from '@seiton/shared'
+import { toCredentialName } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
 import {
@@ -87,95 +87,25 @@ export function parseAWSIntegrationConfig(config: unknown): AWSIntegrationConfig
   return { roleArn, region }
 }
 
-/** AssumeRole のセッション名（CloudTrail に記録される） */
-const ROLE_SESSION_NAME = 'seiton-scanner'
-
-/**
- * 指定した外部 ID でロールを AssumeRole する認証情報プロバイダを作る。
- * 呼び出すまで AWS へはアクセスしない
- */
-function assumeRoleCredentials(config: AWSIntegrationConfig, externalId: string) {
+export function createAWSClients(config: AWSIntegrationConfig): AWSClients {
   // AssumeRole の「元」になる認証情報。undefined のときは AWS SDK の
   // デフォルト認証チェーン（環境変数 / ~/.aws / web identity / ECS / EC2）が使われる
   const sourceCredentials = resolveAWSSourceCredentials(config.region)
 
-  return fromTemporaryCredentials({
+  const credentials = fromTemporaryCredentials({
     params: {
       RoleArn: config.roleArn,
-      RoleSessionName: ROLE_SESSION_NAME,
-      ExternalId: externalId,
+      RoleSessionName: 'seiton-scanner',
     },
     // exactOptionalPropertyTypes のため undefined を直接渡さず、ある場合だけ足す
     ...(sourceCredentials ? { masterCredentials: sourceCredentials } : {}),
     clientConfig: { region: config.region },
   })
-}
-
-/**
- * @param externalId インテグレーションを所有する組織の外部 ID（awsExternalIdForOrganization）。
- *   必ず組織から導出した値を渡すこと。他テナントのロールを引き受けない（confused deputy 対策の）要
- */
-export function createAWSClients(config: AWSIntegrationConfig, externalId: string): AWSClients {
-  const credentials = assumeRoleCredentials(config, externalId)
 
   return {
     iam: new IAMClient({ region: config.region, credentials }),
     secretsManager: new SecretsManagerClient({ region: config.region, credentials }),
   }
-}
-
-/** ロールの信頼ポリシーが外部 ID を検証していないことを表すエラー */
-export class AWSExternalIdNotEnforcedError extends Error {
-  constructor() {
-    // スキャン履歴のエラー内容としてそのまま表示されるため、利用者が対処できる文言にする
-    super(
-      'IAM ロールの信頼ポリシーが外部 ID を検証していないため、スキャンを中止しました。' +
-        '信頼ポリシーに sts:ExternalId の条件を追加し、接続設定に表示される外部 ID を指定してください',
-    )
-    this.name = 'AWSExternalIdNotEnforcedError'
-  }
-}
-
-/** STS が AssumeRole を拒否したときのエラーか（信頼ポリシーの条件を満たさない場合を含む） */
-function isAssumeRoleDenied(err: unknown): boolean {
-  return err instanceof Error && err.name === 'AccessDenied'
-}
-
-/**
- * ロールの信頼ポリシーが、この組織の外部 ID を必須にしていることを確かめる。
- *
- * 外部 ID は、利用者が信頼ポリシーの条件に書いて初めて効く。条件の無いロールは、
- * ロール ARN を知っている他の利用者が自分のインテグレーションに登録するだけで
- * seiton 経由で読めてしまう（confused deputy）。条件が無いことは seiton の側からは
- * 見えないため、**別組織の外部 ID を付けた AssumeRole が拒否されること**を実際に試して確かめる
- * （seiton は常に所有組織の外部 ID を付けるので、他テナントのスキャンがこのロールに
- * 届くときの呼び出しはこの形になる）。
- *
- * 通ってしまうロールはスキャンしない。条件の追加は利用者にしかできないため、
- * 黙って続行すると保護されていない状態が気づかれないまま残る。
- *
- * 検証用の呼び出しは、外部 ID 以外を本番の呼び出しと同一にする（セッション名など
- * 別の条件で検証だけが拒否され、外部 ID を見ていないロールを見逃すことがないように）。
- */
-export async function assertRoleRejectsForeignExternalId(
-  config: AWSIntegrationConfig,
-): Promise<void> {
-  // 実在しない組織の外部 ID。形式は本物と同じにする（`seiton-*` のような緩い条件も検出するため）
-  const foreignExternalId = awsExternalIdForOrganization(createId())
-
-  try {
-    await assumeRoleCredentials(config, foreignExternalId)()
-  } catch (err) {
-    if (isAssumeRoleDenied(err)) return
-    // 拒否以外の失敗（認証情報が無い・STS に届かない等）では検証できていないため続行しない
-    const reason = err instanceof Error ? err.message : String(err)
-    throw new Error(
-      `Failed to verify that the IAM role requires the external ID, aborting the scan. ${reason}`,
-      { cause: err },
-    )
-  }
-
-  throw new AWSExternalIdNotEnforcedError()
 }
 
 export async function discoverAWSResources(
@@ -216,11 +146,7 @@ export async function scanAWSIntegration(
   const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'aws', label: 'an AWS' })
 
   const config = parseAWSIntegrationConfig(integration.config)
-
-  // 外部 ID は必ず「インテグレーションを所有する組織」から導出する（設定値や入力からは取らない）
-  const externalId = awsExternalIdForOrganization(integration.organizationId)
-  await assertRoleRejectsForeignExternalId(config)
-  const { iam, secretsManager } = createAWSClients(config, externalId)
+  const { iam, secretsManager } = createAWSClients(config)
 
   // AWS プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
   await autoActivateForIntegration(organizationId, 'aws', SYSTEM_ACTOR)

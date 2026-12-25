@@ -10,7 +10,6 @@ const meta = {
     integrationId: 'int_test001',
     currentRoleArn: 'arn:aws:iam::123456789012:role/seiton-scanner-readonly',
     currentRegion: 'ap-northeast-1',
-    externalId: 'seiton-tz4a98xxat96iws9zmbrgj3a',
     onClose: () => {},
     onSaved: () => {},
   },

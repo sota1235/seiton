@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { db, identityCredentials } from '@seiton/db'
-import { awsExternalIdForOrganization, hasPermission } from '@seiton/shared'
+import { hasPermission } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { extractIntegrationInfo } from '../integration-info'
 import { usesStoredCredential } from '../integration-summary'
@@ -44,8 +44,6 @@ export default async function IntegrationOverviewPage({
       info={info}
       hasCredential={hasDbCredential}
       managedCredentialId={managedCredential?.id ?? null}
-      // 外部 ID はセッションの組織から導出する（クライアントの入力からは受け取らない）
-      awsExternalId={integration.type === 'aws' ? awsExternalIdForOrganization(organizationId) : null}
       canUpdate={hasPermission(role, 'integration', 'update')}
       canDelete={hasPermission(role, 'integration', 'delete')}
     />

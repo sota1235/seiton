@@ -139,7 +139,6 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `integrations/[id]/components/delete-integration-dialog.tsx`（切断ダイアログ）・`integration-overview.tsx`（切断セクション） | `integrations/disconnect.md` |
 | `integrations/components/integration-list.tsx`（一覧の行）・`integrations/[id]/components/integration-header.tsx`（詳細ヘッダー） | `integrations/github.md` ほか各サービスの「接続後」の手順・`integrations/scan-logs.md` |
 | `integrations/components/aws-config-dialog.tsx`（接続設定の編集） | `integrations/aws.md` |
-| `integrations/components/aws-external-id-field.tsx`（外部 ID の項目）・`packages/shared/src/aws-external-id.ts`（外部 ID の形式） | `integrations/aws.md` |
 | `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
 | `jobs/scanner/src/github*.ts`（スキャン対象・呼び出す API） | `integrations/github.md` |
 | `teams/components/sync-github-teams-dialog.tsx`（GitHub からのチーム同期）・`apps/web/src/lib/github-teams.ts`（必要な権限・エラー文言） | `integrations/github.md`（GitHub のチームを取り込む） |

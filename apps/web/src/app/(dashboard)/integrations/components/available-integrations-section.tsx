@@ -35,12 +35,7 @@ const availableIntegrations: { type: IntegrationType; description: string }[] = 
   },
 ]
 
-export function AvailableIntegrationsSection({
-  awsExternalId,
-}: {
-  /** この組織の AWS 外部 ID（サーバがセッションの組織から導出した値） */
-  awsExternalId: string
-}) {
+export function AvailableIntegrationsSection() {
   const router = useRouter()
   const [dialogType, setDialogType] = useState<IntegrationType | null>(null)
 
@@ -77,7 +72,6 @@ export function AvailableIntegrationsSection({
           onClose={() => setDialogType(null)}
           integrationType={dialogType}
           onCreated={() => router.refresh()}
-          awsExternalId={awsExternalId}
         />
       )}
     </div>
