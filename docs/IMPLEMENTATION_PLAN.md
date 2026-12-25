@@ -633,6 +633,8 @@ credential_services / location_services に分離しているサービス定義�
 - スキャンに時間上限を設けた（外部 API 30 秒・ジョブ 25 分。打ち切り後は worker を再起動する）。詳細は `docs/spec-scan-async-execution.md` §4.6
 - AWS: AssumeRole に組織ごとの外部 ID を付け、外部 ID を必須にしていないロールはスキャンしないようにした（`docs/spec-jobs.md` の「外部 ID」）
   - **デプロイ時の注意**: 既存の AWS インテグレーションは、接続先ロールの信頼ポリシーに `sts:ExternalId`（詳細ページの **接続設定** に表示される値）の条件を追加するまでスキャンが失敗する。staging の接続先ロール（`sota1235_terraform`）も対象
+- サインイン: 所属する組織をメールアドレスのドメインではなく ID トークンの `hd`（Google Workspace 組織のドメイン）で決め、`hd` の無い個人の Google アカウントは受け入れないようにした（`docs/spec-web.md` §2.1）
+  - **デプロイ時の注意**: 個人の Google アカウントで登録済みの利用者はサインインできなくなる（データは残る）。以前の判定で作られた gmail.com などの組織も DB に残るため、不要なら個別に削除する
 
 ### 直近の完了（インベントリのライフサイクル再編）
 - Credential / Location を active / archived の 2 状態 + 発行元同期列（issuer_*）+ 意思列（planned_action）に再編（`docs/spec-inventory-lifecycle.md`。マイグレーション 0026 / 0027）

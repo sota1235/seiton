@@ -25,15 +25,19 @@
 ### 2.1 ログイン画面（`/login`）
 
 **概要**
-MVP では Google OAuth のみでサインイン。初回ログイン時は organization を自動作成（Google ドメイン単位）。
+MVP では Google OAuth のみでサインイン。初回ログイン時は organization を自動作成（Google Workspace の組織単位）。
 
 **UI 要素**
 - ロゴ・キャッチコピー
 - "Google でサインイン" ボタン
+- サインインを拒否したときのエラー表示（`error` クエリのコードから固定の文言を引く。`apps/web/src/lib/login-error.ts`）
 
-**ロジック**
-1. Google OAuth 認証成功後、`users` テーブルに upsert（初回のみ `organization` を作成）
-2. 組織の判定: Google アカウントのドメイン（`@example.com`）を `organization.domain` として登録
+**ロジック**（`apps/web/src/lib/sign-in-callback.ts`）
+1. Google OAuth 認証成功後、未登録の利用者を `users` テーブルに登録する（組織が無ければ `organization` を作成し、その最初の利用者を admin にする）
+2. 組織の判定: ID トークンの `hd` クレーム（利用者が属する Google Workspace / Cloud Identity の組織のドメイン）を `organization.domain` として登録・照合する
+   - **メールアドレスのドメインでは判定しない**。gmail.com などの個人アカウントは互いに無関係な利用者が同じドメインを共有し、会社のアドレスで作った個人の Google アカウントはその会社の管理下に無い（退職後も本人が使い続けられる）ため
+   - `hd` の無いアカウント（個人の Google アカウント）は受け入れない。`/login?error=WorkspaceAccountRequired` へ戻し、ログイン画面に理由を表示する
+   - 登録済みの利用者は所属する組織を変えない（`hd` があることは毎回確認する）
 3. 認証後は `/inbox` にリダイレクト
 
 ---

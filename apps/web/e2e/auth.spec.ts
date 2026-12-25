@@ -18,6 +18,32 @@ test.describe('未認証', () => {
     await expect(page).toHaveURL(/\/login$/)
   })
 
+  test('個人の Google アカウントを拒否したときは、ログイン画面に理由が表示される', async ({ page }) => {
+    // サインインのコールバックが拒否時に返すリダイレクト先（apps/web/src/lib/sign-in-callback.ts）。
+    // Google の OAuth フロー自体は E2E では通さない
+    await page.goto('/login?error=WorkspaceAccountRequired')
+
+    await expect(
+      page.getByText('個人の Google アカウントではサインインできません'),
+    ).toBeVisible()
+    // そのまま別のアカウントでやり直せる
+    await expect(page.getByRole('button', { name: 'Google でサインイン' })).toBeVisible()
+  })
+
+  test('エラーが無いときは、ログイン画面にエラーを表示しない', async ({ page }) => {
+    await page.goto('/login')
+
+    await expect(page.getByRole('button', { name: 'Google でサインイン' })).toBeVisible()
+    await expect(page.getByText('サインインできません')).toHaveCount(0)
+  })
+
+  test('URL の error の値は画面にそのまま表示しない', async ({ page }) => {
+    await page.goto('/login?error=%3Cb%3Einjected%3C%2Fb%3E')
+
+    await expect(page.getByText('サインインできませんでした。もう一度お試しください。')).toBeVisible()
+    await expect(page.getByText('injected')).toHaveCount(0)
+  })
+
   test('保護 API はログインへのリダイレクトを返す', async ({ request }) => {
     const res = await request.get('/api/tasks', { maxRedirects: 0 })
 

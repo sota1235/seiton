@@ -42,7 +42,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 CREATE TABLE organizations (
   id            TEXT PRIMARY KEY,          -- cuid2
   name          TEXT NOT NULL,
-  domain        TEXT NOT NULL UNIQUE,      -- Google OAuth のドメイン (例: example.com)
+  domain        TEXT NOT NULL UNIQUE,      -- Google Workspace 組織のドメイン。ID トークンの hd クレーム (例: example.com)
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

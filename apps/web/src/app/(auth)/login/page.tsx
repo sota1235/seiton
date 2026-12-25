@@ -1,6 +1,15 @@
 import { signIn } from '@/lib/auth'
+import { loginErrorMessage } from '@/lib/login-error'
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string | string[] }>
+}) {
+  // サインインを拒否したとき（個人の Google アカウントなど）は error クエリ付きで戻ってくる
+  const { error } = await searchParams
+  const errorMessage = loginErrorMessage(error)
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
       <div className="max-w-sm w-full space-y-8 p-8">
@@ -10,6 +19,15 @@ export default function LoginPage() {
             Non-Human Identity ライフサイクル管理プラットフォーム
           </p>
         </div>
+
+        {errorMessage && (
+          <p
+            role="alert"
+            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2"
+          >
+            {errorMessage}
+          </p>
+        )}
 
         <form
           action={async () => {
