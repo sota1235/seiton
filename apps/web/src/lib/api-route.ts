@@ -16,7 +16,10 @@ type Output<S> = S extends AnySchema ? z.output<S> : undefined
 export type RouteOptions<P extends AnySchema | undefined, B extends AnySchema | undefined> = {
   /** パスパラメータのスキーマ。検証に失敗すると 400 `{ error: 'Bad Request' }` */
   params?: P
-  /** リクエストボディのスキーマ。検証に失敗すると 400 `{ error: <flatten()> }` */
+  /**
+   * リクエストボディのスキーマ。検証に失敗すると 400 `{ error: <flatten()> }`。
+   * ボディが JSON として読めない場合（不正な JSON・空のボディ）は 400 `{ error: 'Invalid JSON' }`
+   */
   body?: B
   /**
    * サービス層の例外を HTTP レスポンスに変換する（`credentialErrorResponse` 等）。
@@ -54,7 +57,15 @@ export async function runRoute<Ctx, P extends AnySchema | undefined, B extends A
 
   let body: unknown = undefined
   if (options.body) {
-    const parsed = options.body.safeParse(await req.json())
+    // JSON として読めないボディは呼び出し側の誤りなので 400 にする
+    //（例外のままにすると 500 になり、サーバー側の障害と区別できない）
+    let json: unknown
+    try {
+      json = await req.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+    }
+    const parsed = options.body.safeParse(json)
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
     }

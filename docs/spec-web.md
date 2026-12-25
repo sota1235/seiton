@@ -343,6 +343,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 - **Web UI → API**: Auth.js のセッション Cookie
 - **slack-app → API**（`/api/internal/*`）: 共有シークレット（`Authorization: Bearer <INTERNAL_API_SECRET>`）。操作対象の組織は web 側の設定で固定する（§3.8）。アプリ層での Google-signed ID Token の検証は**未実装**で、デプロイ環境では web の前段の IAP が slack-app のサービスアカウントだけを通す
 - **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。権限不足時は 403 を返す。各ルートは `withAuth({ permission: [resource, action], params, body, mapError }, handler)` で権限チェック・パスパラメータ／ボディの Zod 検証・サービス層エラーの HTTP 変換を宣言し、ハンドラには検証済みの入力だけが渡る（`apps/web/src/lib/api-auth.ts` / `api-route.ts`）。宣言に収まらない独自フローを持つルートは `requirePermission(authCtx, resource, action)` の early return を直接使う
+- **ボディの検証**: `body` を宣言したルートは、ボディが JSON として読めない（不正な JSON・空）場合に `400 { "error": "Invalid JSON" }` を返し、スキーマに合わない場合に `400 { "error": <Zod の flatten()> }` を返す。ボディを手書きで検証するルートも、JSON として読めないボディは 400 にする（例外のままにすると 500 になり、サーバー側の障害と区別できない）
 
 ### 3.1 認証
 

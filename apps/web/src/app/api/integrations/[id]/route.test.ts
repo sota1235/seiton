@@ -428,6 +428,24 @@ describe('PATCH /api/integrations/[id]', () => {
     expect(mocks.renameIntegration).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['不正な JSON', '{"displayName": '],
+    ['空', ''],
+  ])('body が%sの場合は 400 を返す（500 にしない）', async (_label, raw) => {
+    const url = 'http://localhost/api/integrations/int-1'
+    const req = new Request(url, {
+      method: 'PATCH',
+      body: raw,
+      headers: { 'Content-Type': 'application/json' },
+    }) as unknown as NextRequest
+    Object.defineProperty(req, 'nextUrl', { value: new URL(url), writable: false })
+
+    const res = await PATCH(req, mockCtx)
+
+    expect(res.status).toBe(400)
+    expect(mocks.renameIntegration).not.toHaveBeenCalled()
+  })
+
   it('credential を含むリクエストは 400 で拒否する（表示名以外は受け付けない）', async () => {
     const res = await PATCH(
       makePatchRequest({

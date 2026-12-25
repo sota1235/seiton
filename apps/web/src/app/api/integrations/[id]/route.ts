@@ -55,8 +55,9 @@ const patchBodySchema = z
 export const PATCH = withAuth(
   { permission: ['integration', 'update'], params: paramsSchema, mapError: integrationErrorResponse },
   async ({ organizationId, userId, params, req }) => {
-    // body の検証失敗は flatten ではなく固定メッセージで返すため手書きで検証する
-    const bodyParsed = patchBodySchema.safeParse(await req.json())
+    // body の検証失敗は flatten ではなく固定メッセージで返すため手書きで検証する。
+    // JSON として読めない body も同じ 400 にする（例外のままだと 500 になる）
+    const bodyParsed = patchBodySchema.safeParse(await req.json().catch(() => null))
     if (!bodyParsed.success) {
       return NextResponse.json({ error: '表示名は 1〜200 文字で入力してください' }, { status: 400 })
     }

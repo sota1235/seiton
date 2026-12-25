@@ -82,6 +82,44 @@ describe('runRoute', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['不正な JSON', '{"name": '],
+    ['JSON でない文字列', 'name=x'],
+    ['空のボディ', ''],
+  ])('body が%sなら 400 Invalid JSON を返し、ハンドラは呼ばない', async (_label, raw) => {
+    const handler = vi.fn()
+    const req = new Request('http://localhost/api/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: raw,
+    }) as unknown as NextRequest
+
+    const res = await runRoute(req, { params: Promise.resolve({}) }, authCtx, { body: bodySchema }, handler)
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'Invalid JSON' })
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('body が無いリクエストでも、body のスキーマを指定していなければ読まずに通す', async () => {
+    const handler = vi.fn().mockResolvedValue(NextResponse.json({ ok: true }))
+    const req = new Request('http://localhost/api/test', { method: 'POST' }) as unknown as NextRequest
+
+    const res = await runRoute(req, { params: Promise.resolve({}) }, authCtx, {}, handler)
+
+    expect(res.status).toBe(200)
+  })
+
+  it('JSON としては正しいがオブジェクトでない body は、スキーマの検証で 400 になる', async () => {
+    const handler = vi.fn()
+
+    const res = await runRoute(makeRequest(null), { params: Promise.resolve({}) }, authCtx, { body: bodySchema }, handler)
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).not.toEqual({ error: 'Invalid JSON' })
+    expect(handler).not.toHaveBeenCalled()
+  })
+
   it('mapError がレスポンスを返した例外はそのレスポンスになる', async () => {
     const handler = vi.fn().mockRejectedValue(new Error('conflict'))
     const mapError = vi.fn((err: unknown) =>
