@@ -28,6 +28,7 @@ export type IntegrationOverviewIntegration = {
 export function IntegrationOverview({
   integration,
   info,
+  awsExternalId,
   hasCredential,
   managedCredentialId,
   canUpdate,
@@ -35,6 +36,8 @@ export function IntegrationOverview({
 }: {
   integration: IntegrationOverviewIntegration
   info: IntegrationInfoBundle
+  /** AWS のロールの信頼ポリシーに設定してもらう ExternalId */
+  awsExternalId: string
   hasCredential: boolean
   /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
   managedCredentialId: string | null
@@ -193,6 +196,7 @@ export function IntegrationOverview({
               {awsInfo?.roleArn ? <Mono>{awsInfo.roleArn}</Mono> : <Unset />}
             </Row>
             <Row label="リージョン">{awsInfo?.region ? <Mono>{awsInfo.region}</Mono> : <Unset />}</Row>
+            <Row label="ExternalId"><Mono>{awsExternalId}</Mono></Row>
           </>
         )}
 
@@ -253,6 +257,7 @@ export function IntegrationOverview({
         integrationId={integration.id}
         currentRoleArn={awsInfo?.roleArn ?? null}
         currentRegion={awsInfo?.region ?? null}
+        externalId={awsExternalId}
         onSaved={() => router.refresh()}
       />
 

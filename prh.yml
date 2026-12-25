@@ -33,6 +33,11 @@ rules:
       - secret manager
       - Secret manager
       - シークレットマネージャー
+  # AWS 接続の画面ラベルに合わせる
+  - expected: ExternalId
+    patterns:
+      - /[Ee]xternal ID/
+      - 外部 ID
   # Google Cloud 接続の認証方式（UI ラベル「キーレス（推奨）」に合わせる）
   - expected: キーレス
     patterns:
