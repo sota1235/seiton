@@ -1,6 +1,6 @@
 FROM node:24-alpine AS base
 # package.json の packageManager・CI・ローカル（mise.toml）と挙動を揃えるためバージョンを固定する
-RUN corepack enable pnpm && corepack prepare pnpm@12.8.1 --activate
+RUN corepack enable pnpm && corepack prepare pnpm@12.30.1 --activate
 
 FROM base AS deps
 WORKDIR /app

@@ -15,20 +15,15 @@ allowBuilds:
   sharp: false # Next.js の画像最適化
   unrs-resolver: false # eslint-import-resolver-typescript の napi バインディング
 
-# undici-types@6.21.0 は @types/node の依存先。provenance欠落はundiciメンテナー自身が認めた
-# CI公開ツールの一時的な不具合が原因（悪意あるものではない、6.23.0で修正済み・Issueもクローズ済み）
-# https://github.com/nodejs/undici/issues/4666
-#
-# 以下4件は CI（.npmrc がなく素の npmjs.com を直接参照）で ERR_PNPM_TRUST_DOWNGRADE として
+# 以下3件は CI（.npmrc がなく素の npmjs.com を直接参照）で ERR_PNPM_TRUST_DOWNGRADE として
 # 検知されたが、いずれも調査の結果、悪意のない正規のリリースと確認できたため除外する
 # - tailwind-merge@2.6.1: 実メンテナー(dcastil)によるGitHub Release。PR #591のバックポート修正
 # - eslint-import-resolver-typescript@3.10.1: Changesets botによる自動リリース（PR #439）
 # - next-auth@5.0.0-beta.32: GPG署名済み(verified)コミット。作者はAuth.jsコアメンバー
-# - semver@6.3.1: npm公式チームがメンテナンスする基幹パッケージ。6.x系は元々provenance未対応
+#
+# 除外は「その版が lockfile にある間」だけ残す。依存の更新で版が入れ替わったら、ここからも外すこと
 trustPolicy: no-downgrade
 trustPolicyExclude:
-  - undici-types@6.21.0
   - tailwind-merge@2.6.1
   - eslint-import-resolver-typescript@3.10.1
   - next-auth@5.0.0-beta.32
-  - semver@6.3.1
