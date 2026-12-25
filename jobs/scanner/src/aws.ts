@@ -89,7 +89,7 @@ export function parseAWSIntegrationConfig(config: unknown): AWSIntegrationConfig
 }
 
 /** 利用者のロールを、指定した ExternalId で引き受ける認証情報プロバイダを作る */
-function assumeIntegrationRole(config: AWSIntegrationConfig, externalId: string, roleSessionName: string) {
+function assumeIntegrationRole(config: AWSIntegrationConfig, externalId: string) {
   // AssumeRole の「元」になる認証情報。undefined のときは AWS SDK の
   // デフォルト認証チェーン（環境変数 / ~/.aws / web identity / ECS / EC2）が使われる
   const sourceCredentials = resolveAWSSourceCredentials(config.region)
@@ -97,7 +97,7 @@ function assumeIntegrationRole(config: AWSIntegrationConfig, externalId: string,
   return fromTemporaryCredentials({
     params: {
       RoleArn: config.roleArn,
-      RoleSessionName: roleSessionName,
+      RoleSessionName: 'seiton-scanner',
       ExternalId: externalId,
     },
     // exactOptionalPropertyTypes のため undefined を直接渡さず、ある場合だけ足す
@@ -115,12 +115,13 @@ export type ExternalIdCheckResult =
  * ロールの信頼ポリシーが ExternalId を条件にしているかを確かめる。
  *
  * 条件が無いロールは、どの ExternalId を渡しても引き受けられる。そこで毎回ランダムな値で
- * 引き受けを試し、拒否されれば条件があると判断する。
+ * 引き受けを試し、拒否されれば条件があると判断する。ほかの条件で拒否されたものと
+ * 混同しないよう、ExternalId 以外はスキャン本体と同じ内容で試す。
  * 通信エラーなど、拒否以外の失敗では判断できないため unknown を返す。
  */
 export async function checkExternalIdRequired(config: AWSIntegrationConfig): Promise<ExternalIdCheckResult> {
   try {
-    await assumeIntegrationRole(config, randomUUID(), 'seiton-external-id-check')()
+    await assumeIntegrationRole(config, randomUUID())()
     return { status: 'not_required' }
   } catch (err) {
     if (err instanceof Error && err.name === 'AccessDenied') return { status: 'required' }
@@ -129,7 +130,7 @@ export async function checkExternalIdRequired(config: AWSIntegrationConfig): Pro
 }
 
 export function createAWSClients(config: AWSIntegrationConfig, externalId: string): AWSClients {
-  const credentials = assumeIntegrationRole(config, externalId, 'seiton-scanner')
+  const credentials = assumeIntegrationRole(config, externalId)
 
   return {
     iam: new IAMClient({ region: config.region, credentials }),

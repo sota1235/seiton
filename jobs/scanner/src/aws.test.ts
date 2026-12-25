@@ -181,12 +181,11 @@ describe('scanAWSIntegration', () => {
     return Object.assign(new Error('User is not authorized to perform: sts:AssumeRole'), { name: 'AccessDenied' })
   }
 
-  /** AssumeRole に渡した ExternalId（スキャン本体の分） */
-  function scanExternalIds() {
-    return mocks.fromTemporaryCredentialsMock.mock.calls
-      .map(([options]) => options.params)
-      .filter((params) => params['RoleSessionName'] === 'seiton-scanner')
-      .map((params) => params['ExternalId'])
+  /** AssumeRole に渡した引数。1 件目がスキャン本体、2 件目が ExternalId の確認 */
+  function assumeRoleParams() {
+    const params = mocks.fromTemporaryCredentialsMock.mock.calls.map(([options]) => options.params)
+    expect(params).toHaveLength(2)
+    return { scan: params[0]!, check: params[1]! }
   }
 
   it('組織 ID を ExternalId として渡し、config の値は使わない', async () => {
@@ -198,7 +197,7 @@ describe('scanAWSIntegration', () => {
 
     await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
 
-    expect(scanExternalIds()).toEqual(['org-1'])
+    expect(assumeRoleParams().scan['ExternalId']).toBe('org-1')
   })
 
   it('信頼ポリシーに ExternalId の条件があれば警告しない', async () => {
@@ -210,11 +209,11 @@ describe('scanAWSIntegration', () => {
 
     expect(collector.hasWarnings()).toBe(false)
     // 確認では組織の正しい値を渡さない（渡すと条件の有無を区別できない）
-    const check = mocks.fromTemporaryCredentialsMock.mock.calls
-      .map(([options]) => options.params)
-      .find((params) => params['RoleSessionName'] === 'seiton-external-id-check')
-    expect(check?.['ExternalId']).toEqual(expect.any(String))
-    expect(check?.['ExternalId']).not.toBe('org-1')
+    const { scan, check } = assumeRoleParams()
+    expect(check['ExternalId']).toEqual(expect.any(String))
+    expect(check['ExternalId']).not.toBe('org-1')
+    // ExternalId 以外の条件で拒否された場合と混同しないよう、残りの引数は揃える
+    expect({ ...check, ExternalId: null }).toEqual({ ...scan, ExternalId: null })
   })
 
   it('別の ExternalId でも引き受けられるロールは警告し、スキャンは続ける', async () => {
