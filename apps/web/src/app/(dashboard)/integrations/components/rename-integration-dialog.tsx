@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useId, useState } from 'react'
-import { INTEGRATION_DISPLAY_NAME_MAX } from '@/lib/integration-schemas'
+// NOTE: integration-schemas（サーバー向け。node:crypto に依存する）からは import しない
+import { INTEGRATION_DISPLAY_NAME_MAX } from '@/lib/integration-limits'
 import { Dialog } from '@/components/dialog'
 
 type RenameIntegrationDialogProps = {

@@ -1,7 +1,10 @@
 import path from 'node:path'
 import type { NextConfig } from 'next'
+import { securityHeaders } from './src/lib/security-headers'
 
 const nextConfig: NextConfig = {
+  // 使っているフレームワークを X-Powered-By で知らせない
+  poweredByHeader: false,
   transpilePackages: ['@seiton/db', '@seiton/shared', '@seiton/queue'],
   // pg-boss は動的 require を含むためバンドルせず外部依存のまま読み込む
   serverExternalPackages: ['pg-boss'],
@@ -19,11 +22,17 @@ const nextConfig: NextConfig = {
   // 社内向けツールのため検索エンジンにインデックスさせない。
   // HTML 以外（API・ファイル等）も対象にするため meta タグに加えてヘッダーでも指定する。
   // robots.txt の Disallow はクロール自体を止めて noindex が読まれなくなるため使わない
+  //
+  // あわせて、すべてのレスポンスにセキュリティ関連のヘッダー（CSP・HSTS 等）を付ける。
+  // 内容と理由は src/lib/security-headers.ts を参照
   async headers() {
     return [
       {
         source: '/:path*',
-        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          ...securityHeaders({ isDevelopment: process.env.NODE_ENV === 'development' }),
+        ],
       },
     ]
   },

@@ -283,7 +283,7 @@ seiton/
 
 | 項目 | 方針 |
 | --- | --- |
-| セキュリティ | Secret Manager によるシークレット管理。NHI 本体の値は保存しない（ハッシュのみ）。サービス間通信は Google-signed ID Token で認証 |
+| セキュリティ | Secret Manager によるシークレット管理。NHI 本体の値は保存しない（ハッシュのみ）。サービス間通信は Google-signed ID Token で認証。web はすべてのレスポンスに CSP・HSTS 等のヘッダーを付ける（`docs/spec-web.md` §4） |
 | 可観測性 | Cloud Logging + Cloud Trace。web・slack-app に OpenTelemetry を組み込む |
 | スケーラビリティ | Cloud Run のオートスケールで対応。スキャン処理は Cloud Run Jobs で水平分散 |
 | コスト | Cloud Run・Cloud SQL ともに小規模スタートし、使用量に応じてスケールアップ |

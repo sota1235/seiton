@@ -586,3 +586,39 @@ web から Slack への呼び出し（`apps/web/src/lib/slack.ts` の `SLACK_CLI
   "targetSlackUserId": "U012ABCDEF"
 }
 ```
+
+---
+
+## 4. レスポンスヘッダー
+
+すべてのレスポンス（ページ・API・静的ファイル・リダイレクト）に、`apps/web/next.config.ts` の `headers()` で次のヘッダーを付ける。セキュリティ関連の値は `apps/web/src/lib/security-headers.ts` で組み立てる。
+
+| ヘッダー | 値 | 目的 |
+| --- | --- | --- |
+| `X-Robots-Tag` | `noindex, nofollow` | 社内向けツールのため検索エンジンにインデックスさせない |
+| `Content-Security-Policy` | 下記 | 読み込めるリソースと、埋め込み・フォーム送信先の制限 |
+| `X-Frame-Options` | `DENY` | 他サイトへの iframe 埋め込みの禁止（`frame-ancestors` に対応していないブラウザ向け） |
+| `X-Content-Type-Options` | `nosniff` | `Content-Type` と異なる種類として解釈させない |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | 外部サイトへはオリジンだけを送る |
+| `Strict-Transport-Security` | `max-age=31536000` | 以後 1 年間は HTTPS でだけ接続させる |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | 使っていないブラウザ機能の無効化 |
+
+`X-Powered-By` は出さない（`poweredByHeader: false`）。
+
+### 4.1 Content-Security-Policy
+
+```
+default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;
+font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self';
+form-action 'self' https://accounts.google.com; frame-ancestors 'none'
+```
+
+- このアプリは外部のスクリプト・スタイル・フォント・画像・iframe を読み込まないため、読み込み元は `'self'` に限定している。**外部のリソースを使う機能を足すときは、ポリシーで読み込み元を許可すること**（許可しないとブラウザが黙って遮断し、画面の一部だけが動かなくなる）
+- `script-src` の `'unsafe-inline'` は外せていない。Next.js はページのデータをインラインスクリプトで埋め込むため、外すには nonce が必要で、nonce はリクエストごとに変わるので全ページを動的に描画しなければならない（`/docs` は静的に生成している）。このため、**インラインスクリプトの実行は防げない**。効いているのは、外部スクリプトの読み込み・外部への `fetch`・埋め込み・`<base>` の差し替え・フォーム送信先の制限である
+- `'unsafe-eval'` は開発時（`next dev`）だけ許可する。本番で eval を使うコードを読み込むと違反になる
+- `form-action` に Google のサインイン画面を含めているのは、ログインボタン（Server Action のフォーム）を JavaScript の読み込み前に押すと、フォーム送信への応答が Google へのリダイレクトになるため。`form-action` はリダイレクト先にも適用され、`'self'` だけではサインインできなくなる
+- `Strict-Transport-Security` に `includeSubDomains` を付けていないのは、配信するホストのサブドメインすべてに HTTPS を強制することになり、どのドメインで配信するかを知らないアプリ側では決められないため
+
+### 4.2 クライアントに配信するモジュール
+
+クライアントコンポーネントから辿れるモジュールは、Node.js の組み込みモジュール（`node:crypto` 等）を import してはならない。1 か所でも辿れるとバンドラがブラウザ用のポリフィルを同梱し、ポリフィルが読み込み時に eval を試すため CSP の違反にもなる。`apps/web/src/lib/client-bundle.test.ts` が import を辿って検査する。クライアントとサーバーの両方が使う定数は、依存のないモジュール（例: `apps/web/src/lib/integration-limits.ts`）に置く。

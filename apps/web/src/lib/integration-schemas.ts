@@ -12,15 +12,13 @@ import {
   normalizeOnePasswordAccountUrl,
   normalizeOnePasswordSyncTag,
 } from '@seiton/shared'
+import { INTEGRATION_DISPLAY_NAME_MAX } from './integration-limits'
 
 /** Google Cloud のプロジェクト ID の最大長（GCP の仕様は 6〜30 文字） */
 export const GCP_PROJECT_ID_MAX_LENGTH = 30
 
 /** Google Cloud の組織 ID は数値のみ（例: 123456789012） */
 export const GCP_ORGANIZATION_ID_REGEX = /^\d{1,25}$/
-
-/** integrations.display_name のカラム長と一致させること */
-export const INTEGRATION_DISPLAY_NAME_MAX = 200
 
 /** インテグレーション表示名スキーマ（前後の空白は落とす） */
 export const integrationDisplayNameSchema = z
