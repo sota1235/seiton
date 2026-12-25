@@ -369,6 +369,38 @@ describe('handleSignIn', () => {
       expect(mocks.insert).not.toHaveBeenCalled()
     })
 
+    it('無効化されたユーザーは、Google の認証を通っていてもサインインできない', async () => {
+      mocks.organizationsFindFirst.mockResolvedValue({ id: 'org-1', domain: 'example.com' })
+      mocks.usersFindFirst.mockResolvedValue({
+        id: 'user-1',
+        email: 'user@example.com',
+        deactivatedAt: new Date('2026-01-01T00:00:00Z'),
+      })
+
+      const result = await handleSignIn({
+        user: { email: 'user@example.com', name: 'User' },
+        account: googleAccount,
+        profile: workspaceProfile,
+      })
+
+      // 理由が分かるよう、ログイン画面へエラーコード付きで戻す
+      expect(result).toBe('/login?error=AccountDeactivated')
+      // 新しいユーザーとして登録し直されない
+      expect(mocks.insert).not.toHaveBeenCalled()
+    })
+
+    it('無効化されていない登録済みのユーザー（deactivatedAt が null）はサインインできる', async () => {
+      mocks.usersFindFirst.mockResolvedValue({ id: 'user-1', email: 'user@example.com', deactivatedAt: null })
+
+      const result = await handleSignIn({
+        user: { email: 'user@example.com', name: 'User' },
+        account: googleAccount,
+        profile: workspaceProfile,
+      })
+
+      expect(result).toBe(true)
+    })
+
     it('登録済みの利用者のサインインでは、管理者のいない組織を作らない', async () => {
       // 以前の判定で sub.example.com の組織に入った利用者。hd（example.com）の組織はまだ無い。
       // ここで組織だけ作ると、次に来た example.com の最初の利用者が admin になれない

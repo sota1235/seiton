@@ -21,17 +21,34 @@ export type SessionUser = {
   organizationId: string
 }
 
+/**
+ * セッションの検証（src/lib/session-token.ts）が参照するクレームの上書き。
+ * 期限切れや、無効化より前に発行されたセッションを再現するために使う
+ */
+export type SessionOptions = {
+  /** サインインした時刻（UNIX 秒）。既定は現在。null を渡すとクレームごと省く */
+  signedInAt?: number | null
+  /** サインイン時点の users.session_version。既定は 0（作成直後のユーザーの値） */
+  sessionVersion?: number
+}
+
 /** セッション JWT を発行する */
-export async function encodeSessionToken(user: SessionUser): Promise<string> {
+export async function encodeSessionToken(
+  user: SessionUser,
+  options: SessionOptions = {},
+): Promise<string> {
+  const signedInAt = options.signedInAt === undefined ? Math.floor(Date.now() / 1000) : options.signedInAt
   return encode({
     token: {
       sub: user.id,
       name: user.name,
       email: user.email,
-      // session callback（src/lib/auth.ts）が参照するカスタムクレーム
+      // アプリがサインイン時に持たせるカスタムクレーム（src/lib/session-token.ts）
       userId: user.id,
       organizationId: user.organizationId,
       role: user.role,
+      sessionVersion: options.sessionVersion ?? 0,
+      ...(signedInAt === null ? {} : { signedInAt }),
     },
     secret: E2E_AUTH_SECRET,
     salt: SESSION_COOKIE_NAME,
@@ -59,6 +76,6 @@ export function sessionStorageState(sessionToken: string) {
 }
 
 /** そのユーザーとしてログイン済みの storageState を返す（ユーザーは DB に存在している必要がある） */
-export async function storageStateFor(user: SessionUser) {
-  return sessionStorageState(await encodeSessionToken(user))
+export async function storageStateFor(user: SessionUser, options: SessionOptions = {}) {
+  return sessionStorageState(await encodeSessionToken(user, options))
 }

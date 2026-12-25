@@ -73,7 +73,37 @@ export const WithRoleManagement: Story = {
     items: sampleItems,
     currentUserId: 'user-1',
     canManageRoles: true,
-    onRoleChange: () => console.log('role changed'),
+    onUsersChange: () => console.log('users changed'),
+  },
+}
+
+const deactivatedItem: UserItem = {
+  id: 'user-4',
+  name: '高橋 四郎',
+  email: 'takahashi@example.com',
+  role: 'admin',
+  deactivatedAt: new Date(now.getTime() - 7 * 86400000).toISOString(),
+  createdAt: new Date(now.getTime() - 200 * 86400000).toISOString(),
+  teams: [{ id: 'team-2', name: 'SRE' }],
+}
+
+/** 管理者として表示した状態。"…" メニューからロールの変更・無効化・有効化ができる */
+export const WithUserManagement: Story = {
+  args: {
+    // 無効化されたユーザーは、API の並び順に関わらず一覧の後ろにまとめて表示される
+    items: [deactivatedItem, ...sampleItems],
+    currentUserId: 'user-1',
+    canManageRoles: true,
+    canDeactivate: true,
+    onUsersChange: () => console.log('users changed'),
+  },
+}
+
+/** メンバーとして表示した状態。無効化されたユーザーは見えるが、操作はできない */
+export const WithDeactivatedUserReadOnly: Story = {
+  args: {
+    items: [...sampleItems, deactivatedItem],
+    currentUserId: 'user-2',
   },
 }
 

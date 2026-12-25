@@ -19,6 +19,8 @@ export type UserItem = {
   name: string
   email: string
   role: string
+  /** 無効化した時刻（ISO 8601）。有効なユーザーは null */
+  deactivatedAt?: string | null
   createdAt: string
   teams: UserTeam[]
 }
@@ -27,7 +29,16 @@ export type UserTableProps = {
   items: UserItem[]
   currentUserId?: string
   canManageRoles?: boolean
-  onRoleChange?: () => void
+  /** 無効化・有効化の操作を表示する */
+  canDeactivate?: boolean
+  /** ロールの変更・無効化・有効化が成功したときに呼ばれる（一覧の再取得用） */
+  onUsersChange?: () => void
+}
+
+type StatusAction = 'deactivate' | 'reactivate'
+
+function roleLabel(role: string): string {
+  return role === 'admin' ? '管理者' : 'メンバー'
 }
 
 function RoleBadge({ role }: { role: string }) {
@@ -40,7 +51,18 @@ function RoleBadge({ role }: { role: string }) {
           : 'bg-gray-100 text-gray-700'
       }`}
     >
-      {isAdmin ? '管理者' : 'メンバー'}
+      {roleLabel(role)}
+    </span>
+  )
+}
+
+function DeactivatedBadge({ deactivatedAt }: { deactivatedAt: string }) {
+  return (
+    <span
+      title={`${formatDate(deactivatedAt)} に無効化`}
+      className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap bg-red-100 text-red-800"
+    >
+      無効
     </span>
   )
 }
@@ -68,12 +90,12 @@ function ChangeRoleDialog({
   open,
   user,
   onClose,
-  onRoleChange,
+  onUsersChange,
 }: {
   open: boolean
   user: UserItem | null
   onClose: () => void
-  onRoleChange?: () => void
+  onUsersChange?: () => void
 }) {
   const router = useRouter()
   const [selectedRole, setSelectedRole] = useState('')
@@ -104,7 +126,7 @@ function ChangeRoleDialog({
         setErrorMessage(body.error || 'ロールの変更に失敗しました')
         return
       }
-      onRoleChange?.()
+      onUsersChange?.()
       router.refresh()
       onClose()
     } catch {
@@ -149,17 +171,129 @@ function ChangeRoleDialog({
   )
 }
 
+const STATUS_DIALOG_TEXT = {
+  deactivate: {
+    title: 'ユーザーを無効化',
+    submitLabel: '無効化する',
+    busyLabel: '無効化中...',
+    failed: 'ユーザーの無効化に失敗しました',
+  },
+  reactivate: {
+    title: 'ユーザーを有効化',
+    submitLabel: '有効化する',
+    busyLabel: '有効化中...',
+    failed: 'ユーザーの有効化に失敗しました',
+  },
+} as const
+
+/** 無効化・有効化の確認ダイアログ */
+function UserStatusDialog({
+  open,
+  user,
+  action,
+  onClose,
+  onUsersChange,
+}: {
+  open: boolean
+  user: UserItem | null
+  action: StatusAction
+  onClose: () => void
+  onUsersChange?: () => void
+}) {
+  const [submitting, setSubmitting] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+  const text = STATUS_DIALOG_TEXT[action]
+
+  useEffect(() => {
+    if (open) setErrorMessage('')
+  }, [open, user, action])
+
+  async function handleSubmit() {
+    if (!user) return
+
+    setSubmitting(true)
+    setErrorMessage('')
+    try {
+      const res = await fetch(`/api/users/${user.id}/${action}`, { method: 'POST' })
+      // セッション切れでログイン画面へ転送された場合は JSON が返らないため、成功として扱わない
+      const body = await res.json().catch(() => null)
+      if (!res.ok || !body?.user) {
+        // 入力の検証エラーは error がオブジェクトで返るため、文字列のときだけ表示する
+        setErrorMessage(typeof body?.error === 'string' && body.error ? body.error : text.failed)
+        return
+      }
+      onUsersChange?.()
+      onClose()
+    } catch {
+      setErrorMessage(text.failed)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} title={text.title} className="max-w-md">
+      <div className="p-5 space-y-4">
+        {errorMessage && <ErrorBanner message={errorMessage} />}
+        <p className="text-sm text-gray-600">
+          <span className="font-medium text-gray-900">{user?.name}</span>
+          （{user?.email}）を{action === 'deactivate' ? '無効化' : '有効化'}します。
+        </p>
+        {action === 'deactivate' ? (
+          <ul className="list-disc pl-5 space-y-1 text-sm text-gray-600">
+            <li>seiton にサインインできなくなります。サインイン中の場合は、次の操作から使えなくなります。</li>
+            <li>Credential の管理者やチームの所属などの登録内容は、そのまま残ります。</li>
+            <li>あとから有効化できます。</li>
+          </ul>
+        ) : (
+          <ul className="list-disc pl-5 space-y-1 text-sm text-gray-600">
+            <li>再び seiton にサインインできるようになります。</li>
+            <li>ロールは無効化の前と同じ（{roleLabel(user?.role ?? '')}）です。</li>
+          </ul>
+        )}
+
+        <FormFooter
+          onCancel={onClose}
+          onSubmit={handleSubmit}
+          submitLabel={text.submitLabel}
+          busyLabel={text.busyLabel}
+          isSubmitting={submitting}
+          cancelDisabled={submitting}
+          disabled={!user}
+          variant={action === 'deactivate' ? 'danger' : 'primary'}
+          className="pt-2"
+        />
+      </div>
+    </Dialog>
+  )
+}
+
 type ActionMenu = {
   user: UserItem
   top: number
   left: number
 }
 
-export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }: UserTableProps) {
+export function UserTable({
+  items,
+  currentUserId,
+  canManageRoles,
+  canDeactivate,
+  onUsersChange,
+}: UserTableProps) {
   const [dialogUser, setDialogUser] = useState<UserItem | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  // 無効化・有効化の確認ダイアログ。閉じた後も文言が変わらないよう、対象と操作は開くときにだけ更新する
+  const [statusDialog, setStatusDialog] = useState<{ user: UserItem; action: StatusAction } | null>(null)
+  const [statusDialogOpen, setStatusDialogOpen] = useState(false)
   const [actionMenu, setActionMenu] = useState<ActionMenu | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const showActions = canManageRoles || canDeactivate
+  // 有効なユーザーを先に、無効化されたユーザーを後ろにまとめる（それぞれの中の順序は変えない）
+  const orderedItems = [
+    ...items.filter((item) => !item.deactivatedAt),
+    ...items.filter((item) => item.deactivatedAt),
+  ]
 
   useEffect(() => {
     if (!actionMenu) return
@@ -197,6 +331,12 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
     setDialogOpen(false)
   }
 
+  function handleOpenStatusDialog(user: UserItem, action: StatusAction) {
+    setActionMenu(null)
+    setStatusDialog({ user, action })
+    setStatusDialogOpen(true)
+  }
+
   if (items.length === 0) {
     return <EmptyState message="ユーザーが見つかりませんでした。" />
   }
@@ -212,18 +352,19 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
               <th className="text-left px-4 py-3 font-medium text-gray-600">ロール</th>
               <th className="text-left px-4 py-3 font-medium text-gray-600">所属チーム</th>
               <th className="text-left px-4 py-3 font-medium text-gray-600">作成日</th>
-              {canManageRoles && (
+              {showActions && (
                 <th className="px-4 py-3 w-10" />
               )}
             </tr>
           </thead>
           <tbody className="divide-y">
-            {items.map((item) => (
+            {orderedItems.map((item) => (
               <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-                <td className="px-4 py-3 font-medium text-gray-900">
+                <td className={`px-4 py-3 font-medium ${item.deactivatedAt ? 'text-gray-400' : 'text-gray-900'}`}>
                   {item.name}
+                  {item.deactivatedAt && <DeactivatedBadge deactivatedAt={item.deactivatedAt} />}
                 </td>
-                <td className="px-4 py-3 text-gray-600">
+                <td className={`px-4 py-3 ${item.deactivatedAt ? 'text-gray-400' : 'text-gray-600'}`}>
                   {item.email}
                 </td>
                 <td className="px-4 py-3">
@@ -235,11 +376,12 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
                 <td className="px-4 py-3 text-gray-500 text-xs">
                   {formatDate(item.createdAt)}
                 </td>
-                {canManageRoles && (
+                {showActions && (
                   <td className="px-4 py-3">
                     {item.id !== currentUserId && (
                       <button
                         onClick={(e) => handleToggleMenu(item, e.currentTarget)}
+                        aria-label={`${item.name} の操作`}
                         className="p-1 rounded hover:bg-gray-100 transition-colors text-gray-400 hover:text-gray-600"
                       >
                         <MoreHorizontal className="w-4 h-4" />
@@ -259,12 +401,30 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
           className="fixed w-40 bg-white border rounded-md shadow-lg z-50"
           style={{ top: actionMenu.top, left: actionMenu.left }}
         >
-          <button
-            onClick={() => handleOpenChangeRole(actionMenu.user)}
-            className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-          >
-            ロールを変更する
-          </button>
+          {canManageRoles && (
+            <button
+              onClick={() => handleOpenChangeRole(actionMenu.user)}
+              className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+            >
+              ロールを変更する
+            </button>
+          )}
+          {canDeactivate &&
+            (actionMenu.user.deactivatedAt ? (
+              <button
+                onClick={() => handleOpenStatusDialog(actionMenu.user, 'reactivate')}
+                className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+              >
+                有効化する
+              </button>
+            ) : (
+              <button
+                onClick={() => handleOpenStatusDialog(actionMenu.user, 'deactivate')}
+                className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"
+              >
+                無効化する
+              </button>
+            ))}
         </div>
       )}
 
@@ -272,7 +432,15 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
         open={dialogOpen}
         user={dialogUser}
         onClose={handleCloseDialog}
-        onRoleChange={onRoleChange}
+        onUsersChange={onUsersChange}
+      />
+
+      <UserStatusDialog
+        open={statusDialogOpen}
+        user={statusDialog?.user ?? null}
+        action={statusDialog?.action ?? 'deactivate'}
+        onClose={() => setStatusDialogOpen(false)}
+        onUsersChange={onUsersChange}
       />
     </div>
   )

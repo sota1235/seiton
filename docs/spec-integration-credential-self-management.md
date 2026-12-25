@@ -283,7 +283,7 @@ openssl rsa -in PATH_TO_PEM_FILE -pubout -outform DER | openssl sha256 -binary |
 
 環境変数ベースの起動時同期（`sync-github-integration.ts`）にも同じ管理レコード同期を実装してあるが、**この関数は現状呼び出し元が存在しない**（web の instrumentation が noop のまま）。将来配線した場合の挙動:
 
-- 管理レコードが存在しない → §5.1 と同様に生成。actor は `system`。`owner_user_id` / `setter_email` は NULL、ノート管理者は org admin 全員を初期設定
+- 管理レコードが存在しない → §5.1 と同様に生成。actor は `system`。`owner_user_id` / `setter_email` は NULL、ノート管理者は org admin 全員（無効化されたユーザーを除く）を初期設定
 - 存在する → 環境変数の秘密鍵からフィンガープリントを計算し、保存済み `identifier_hint` と比較する。**異なっていれば鍵がローテーションされたとみなし**、§5.2 のローテーションフローを実行する。同じなら no-op
 
 ### 5.6 冪等性・自己修復

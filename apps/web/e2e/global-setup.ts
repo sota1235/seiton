@@ -46,8 +46,12 @@ async function seedTestData(): Promise<void> {
           name: user.name,
           role: user.role,
         })
-        // ロール変更テストが途中で失敗しても、次回実行時にベースラインへ戻す
-        .onConflictDoUpdate({ target: users.id, set: { role: user.role } })
+        // ロール変更テストが途中で失敗しても、次回実行時にベースラインへ戻す。
+        // session.ts が発行するセッションは「有効・世代 0」を前提にするため、その状態にも戻す
+        .onConflictDoUpdate({
+          target: users.id,
+          set: { role: user.role, deactivatedAt: null, sessionVersion: 0 },
+        })
     }
 
     // キーレス連携のテナント SA 台帳。接続 API は「入力ではなくこの台帳から」

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { PgDialect } from 'drizzle-orm/pg-core'
 
 const mocks = vi.hoisted(() => {
   const insertReturning = vi.fn()
@@ -90,6 +91,7 @@ import { AUDIT_ACTIONS } from '../audit-log-constants'
 import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
 import { notes } from '../schema/notes'
+import { noteAdmins } from '../schema/note-admins'
 
 const baseParams = {
   organizationId: 'org-1',
@@ -195,6 +197,36 @@ describe('syncManagedInventory: 生成', () => {
       }),
       tx,
     )
+  })
+
+  it('system 操作で作るシステムノートの管理者は、組織の有効な管理者だけにする', async () => {
+    mocks.credFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined)
+    mocks.locFindFirst.mockResolvedValueOnce(undefined)
+    mocks.linkFindFirst.mockResolvedValueOnce(undefined)
+    mocks.notesFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined)
+    mocks.noteCredFindFirst.mockResolvedValueOnce(undefined)
+    mocks.usersFindMany.mockResolvedValue([{ id: 'admin-1' }, { id: 'admin-2' }])
+
+    await syncManagedInventory({
+      ...baseParams,
+      userId: null,
+      userEmail: null,
+      actorType: 'system',
+      actorId: 'system',
+    })
+
+    // 検索条件: 自組織・admin ロール・無効化されていない
+    // （無効化されたユーザーはサインインできず、ノートを管理できない）
+    const findManyCalls = mocks.usersFindMany.mock.calls as unknown as Array<[{ where: never }]>
+    const query = new PgDialect().sqlToQuery(findManyCalls[0]![0].where)
+    expect(query.sql).toBe(
+      '("users"."organization_id" = $1 and "users"."role" = $2 and "users"."deactivated_at" is null)',
+    )
+    expect(query.params).toEqual(['org-1', 'admin'])
+
+    // 検索で返ったユーザー全員を、ノートの管理者にする
+    const adminRows = insertedValuesFor(noteAdmins)[0] as unknown as Array<{ userId: string }>
+    expect(adminRows.map((row) => row.userId)).toEqual(['admin-1', 'admin-2'])
   })
 
   it('同名の active なノートがあればタイトルに連番を付ける', async () => {

@@ -60,10 +60,15 @@ CREATE TABLE users (
   name            TEXT NOT NULL,
   slack_user_id   TEXT,                    -- Slack との紐付け用（メール照合で設定）
   role            TEXT NOT NULL DEFAULT 'member', -- 'admin' | 'member'
+  deactivated_at  TIMESTAMPTZ,             -- 無効化した時刻。NULL は有効
+  session_version INTEGER NOT NULL DEFAULT 0, -- セッションの世代。無効化のたびに 1 増やす
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
+
+- `deactivated_at`: 無効化されたユーザーはサインインできず、発行済みのセッションも使えない。行は削除しない（Credential の管理者・チームの所属・監査ログなど、他のテーブルからの参照を残すため）。`docs/spec-web.md` §2.8
+- `session_version`: サインイン時にセッション（JWT）へ写し、値が一致しないセッションを無効として扱う。無効化のたびに増やすことで、無効化より前に発行されたセッションを、有効化した後も使えないままにする。`docs/spec-web.md` §3「セッション」
 
 ---
 

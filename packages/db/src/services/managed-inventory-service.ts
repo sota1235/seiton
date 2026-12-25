@@ -769,13 +769,18 @@ async function ensureSystemNote(
     }
 
     // ノート管理者: 接続したユーザー。system 操作（起動時同期・バックフィル）では
-    // 管理者不在を避けるため org admin 全員を設定する
+    // 管理者不在を避けるため org admin 全員を設定する。無効化されたユーザーは
+    // サインインできず管理できないため含めない
     const adminUserIds = params.userId
       ? [params.userId]
       : (
           await tx.query.users.findMany({
             columns: { id: true },
-            where: and(eq(users.organizationId, params.organizationId), eq(users.role, 'admin')),
+            where: and(
+              eq(users.organizationId, params.organizationId),
+              eq(users.role, 'admin'),
+              isNull(users.deactivatedAt),
+            ),
           })
         ).map((u) => u.id)
 

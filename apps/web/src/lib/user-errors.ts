@@ -12,11 +12,12 @@ export function userErrorResponse(err: unknown): NextResponse | null {
     case 'NOT_FOUND':
       return NextResponse.json({ error: 'Not Found' }, { status: 404 })
     case 'SELF_ROLE_CHANGE':
+    case 'SELF_DEACTIVATE':
       return NextResponse.json({ error: err.message }, { status: 400 })
-    // リクエスト自体は正しいが、いまの組織の状態では受け付けられない
-    //（画面からは、複数の管理者が同時に互いを降格したときにだけ起きる）
-    case 'LAST_ADMIN':
-      return NextResponse.json({ error: err.message }, { status: 409 })
+    // リクエストを受け付けた後、処理するまでの間に操作者が権限を失っていた
+    //（他の管理者が、同時に操作者を降格・無効化した場合）
+    case 'FORBIDDEN':
+      return NextResponse.json({ error: err.message }, { status: 403 })
     default:
       return null
   }

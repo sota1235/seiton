@@ -157,6 +157,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 ## 5. 認証・認可・マルチテナント
 
 - **認証:** Auth.js (NextAuth v5) + Google OAuth / GitHub OAuth（web のみ）
+  - セッションは Cookie の JWT。読むたびに DB のユーザーと照らし合わせ、無効化されたユーザー・サインインから 7 日を過ぎたセッションは破棄する（`docs/spec-web.md` §3「セッション」）
 - **マルチテナント:** `organizations` テーブルによる論理分離。全クエリに `organization_id` を付与
 - **サービス間認証:** slack-app → web の API 呼び出しには Google-signed ID Token を使用（Cloud Run サービス間認証）。**現状は未実装**で、共有シークレット（`INTERNAL_API_SECRET`）と web の前段の IAP で保護している（`docs/spec-web.md` §3.8）
 - **認可:** Subject-Action-Resource パターンによる RBAC。`packages/shared/src/authorization.ts` に一元定義
@@ -179,7 +180,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 | `integration` | `create`, `delete`, `trigger_scan` | ✅ | ❌ |
 | `team` | `create`, `update`, `delete`, `manage_members` | ✅ | ❌ |
 | `inventory` | `create`, `update`, `delete`, `manage_links`, `manage_admins` | ✅ | ✅ |
-| `user` | `manage_roles` | ✅ | ❌ |
+| `user` | `manage_roles`, `deactivate` | ✅ | ❌ |
 
 **実装レイヤー:**
 

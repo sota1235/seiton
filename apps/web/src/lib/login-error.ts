@@ -10,12 +10,19 @@ export const WORKSPACE_ACCOUNT_REQUIRED_ERROR = 'WorkspaceAccountRequired'
 const WORKSPACE_ACCOUNT_REQUIRED_MESSAGE =
   '個人の Google アカウントではサインインできません。会社や組織で管理されている Google アカウント（Google Workspace など）でサインインしてください。'
 
+/** 管理者が無効化したユーザーのサインインを拒否したとき */
+export const ACCOUNT_DEACTIVATED_ERROR = 'AccountDeactivated'
+
+const ACCOUNT_DEACTIVATED_MESSAGE =
+  'このアカウントは無効化されているため、サインインできません。組織の管理者にお問い合わせください。'
+
 /** 上記以外（Google 側での中断など、Auth.js が付けるコード）のとき */
 const GENERIC_LOGIN_ERROR_MESSAGE = 'サインインできませんでした。もう一度お試しください。'
 
 // NOTE: オブジェクトではなく Map で引く（'constructor' などプロトタイプ由来のキーを拾わないため）
 const LOGIN_ERROR_MESSAGES = new Map<string, string>([
   [WORKSPACE_ACCOUNT_REQUIRED_ERROR, WORKSPACE_ACCOUNT_REQUIRED_MESSAGE],
+  [ACCOUNT_DEACTIVATED_ERROR, ACCOUNT_DEACTIVATED_MESSAGE],
 ])
 
 /**

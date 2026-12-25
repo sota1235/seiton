@@ -41,6 +41,9 @@ export const AUDIT_ACTIONS = {
   LOCATION_ADMIN_ADD: 'location_admin.add',
   LOCATION_ADMIN_REMOVE: 'location_admin.remove',
   USER_ROLE_UPDATE: 'user.role_update',
+  // ユーザーの無効化・有効化（無効化するとサインインできず、サインイン中のセッションも使えなくなる）
+  USER_DEACTIVATE: 'user.deactivate',
+  USER_REACTIVATE: 'user.reactivate',
   // Slack のユーザー ID を seiton のユーザーに対応付けた（Slack からの操作者を特定するため）
   USER_SLACK_LINK: 'user.slack_link',
   // サービス（Credential / Location 共有）操作。

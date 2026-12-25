@@ -2,7 +2,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { eq } from 'drizzle-orm'
 import { DEFAULT_NOTE_TEMPLATE } from '@seiton/shared'
 import { db, organizations, users, noteTemplates } from '@seiton/db'
-import { WORKSPACE_ACCOUNT_REQUIRED_ERROR } from './login-error'
+import { ACCOUNT_DEACTIVATED_ERROR, WORKSPACE_ACCOUNT_REQUIRED_ERROR } from './login-error'
 
 /**
  * Google OAuth の profile（検証済みの ID トークンのクレーム）のうち、サインイン判定に使うフィールド。
@@ -28,6 +28,9 @@ export type SignInCallbackArgs = {
  * ログイン画面が error クエリのコードから文言を引いて表示する（login-error.ts）
  */
 export const WORKSPACE_ACCOUNT_REQUIRED_REDIRECT = `/login?error=${WORKSPACE_ACCOUNT_REQUIRED_ERROR}`
+
+/** 無効化されたユーザーを拒否したときのリダイレクト先 */
+export const ACCOUNT_DEACTIVATED_REDIRECT = `/login?error=${ACCOUNT_DEACTIVATED_ERROR}`
 
 /** organizations.domain / organizations.name の上限（DB のカラム長と同じ） */
 const ORGANIZATION_DOMAIN_MAX_LENGTH = 253
@@ -58,6 +61,9 @@ function workspaceDomain(profile: GoogleProfileFields | undefined): string | nul
  * hd は Google が「その Workspace 組織の管理下にあるアカウント」にだけ付けるため、
  * 同じ hd の利用者だけを同じテナントに入れてよい。hd の無いアカウントは受け入れない。
  *
+ * 管理者が無効化したユーザーは、Google の認証を通っていても受け入れない
+ * （行は残っているため、新しいユーザーとして登録し直されることもない）。
+ *
  * @returns true: サインインを許可 / false: 拒否 / 文字列: 拒否して、その URL へリダイレクト
  */
 export async function handleSignIn({
@@ -78,6 +84,7 @@ export async function handleSignIn({
   const domain = workspaceDomain(profile)
   if (!domain) return WORKSPACE_ACCOUNT_REQUIRED_REDIRECT
 
+  let deactivated = false
   try {
     await db.transaction(async (tx) => {
       // 登録済みの利用者は所属を変えない（組織も作らない）。先に組織を upsert すると、
@@ -85,7 +92,10 @@ export async function handleSignIn({
       const existing = await tx.query.users.findFirst({
         where: eq(users.email, email),
       })
-      if (existing) return
+      if (existing) {
+        deactivated = Boolean(existing.deactivatedAt)
+        return
+      }
 
       // Workspace 組織のドメイン（hd）で組織を upsert する
       let org = await tx.query.organizations.findFirst({
@@ -128,6 +138,9 @@ export async function handleSignIn({
   } catch {
     return false
   }
+
+  // 理由が分かるようログイン画面で案内する
+  if (deactivated) return ACCOUNT_DEACTIVATED_REDIRECT
 
   return true
 }

@@ -12,6 +12,8 @@ export type Action =
   | 'manage_links'
   | 'manage_admins'
   | 'manage_roles'
+  // ユーザーの無効化・有効化（無効化するとサインインできず、サインイン中のセッションも使えなくなる）
+  | 'deactivate'
   | 'manage_templates'
 
 type PermissionKey = `${Resource}:${Action}`
@@ -34,6 +36,7 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'inventory:manage_links',
     'inventory:manage_admins',
     'user:manage_roles',
+    'user:deactivate',
     'settings:create',
     'settings:update',
     'settings:delete',

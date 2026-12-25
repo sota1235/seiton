@@ -22,6 +22,7 @@ vi.mock('@seiton/db', () => ({
   recordTenantServiceAccount: vi.fn(),
 }))
 vi.mock('drizzle-orm', () => ({
+  and: (...conditions: unknown[]) => conditions,
   eq: (a: unknown, b: unknown) => [a, b],
 }))
 // エラーコード→ステータスの対応を検証したいので、モジュールは実物を使い

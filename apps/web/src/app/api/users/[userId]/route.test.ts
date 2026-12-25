@@ -69,6 +69,33 @@ describe('PATCH /api/users/:userId', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.user.role).toBe('admin')
+    expect(mocks.updateUserRole).toHaveBeenCalledWith({
+      targetUserId: 'user-2',
+      organizationId: 'org-1',
+      newRole: 'admin',
+      actorId: 'user-1',
+    })
+  })
+
+  it('users の行の内部の列（セッションの世代など）は返さない', async () => {
+    mocks.updateUserRole.mockResolvedValue({
+      id: 'user-2',
+      organizationId: 'org-1',
+      name: 'Bob',
+      email: 'bob@example.com',
+      slackUserId: 'UBOB000001',
+      role: 'admin',
+      deactivatedAt: null,
+      sessionVersion: 4,
+      createdAt: new Date('2025-01-01T00:00:00Z'),
+      updatedAt: new Date('2025-01-02T00:00:00Z'),
+    })
+
+    const res = await PATCH(makeRequest({ role: 'admin' }), mockCtx)
+
+    expect(await res.json()).toEqual({
+      user: { id: 'user-2', name: 'Bob', email: 'bob@example.com', role: 'admin', deactivatedAt: null },
+    })
   })
 
   it('無効なロール値の場合 400 を返す', async () => {
@@ -92,13 +119,14 @@ describe('PATCH /api/users/:userId', () => {
     expect(res.status).toBe(400)
   })
 
-  it('最後の管理者を降格しようとした場合 409 と理由を返す（500 にしない）', async () => {
+  it('処理するまでの間に操作者が権限を失っていた場合 403 と理由を返す（500 にしない）', async () => {
+    // 他の管理者が、同時に操作者を降格・無効化した場合（サービス層がロックを取った後に確かめる）
     const { UserServiceError } = await import('@seiton/db')
-    mocks.updateUserRole.mockRejectedValue(new UserServiceError('組織に最低1人の管理者が必要です', 'LAST_ADMIN'))
+    mocks.updateUserRole.mockRejectedValue(new UserServiceError('この操作を行う権限がありません', 'FORBIDDEN'))
 
     const res = await PATCH(makeRequest({ role: 'member' }), mockCtx)
 
-    expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: '組織に最低1人の管理者が必要です' })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'この操作を行う権限がありません' })
   })
 })

@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { WORKSPACE_ACCOUNT_REQUIRED_ERROR, loginErrorMessage } from './login-error'
+import {
+  ACCOUNT_DEACTIVATED_ERROR,
+  WORKSPACE_ACCOUNT_REQUIRED_ERROR,
+  loginErrorMessage,
+} from './login-error'
 
 describe('loginErrorMessage', () => {
   it('error が無ければ何も表示しない', () => {
@@ -13,6 +17,13 @@ describe('loginErrorMessage', () => {
 
     expect(message).toContain('個人の Google アカウントではサインインできません')
     expect(message).toContain('Google Workspace')
+  })
+
+  it('無効化されたユーザーを拒否したときは、理由と問い合わせ先を案内する', () => {
+    const message = loginErrorMessage(ACCOUNT_DEACTIVATED_ERROR)
+
+    expect(message).toContain('このアカウントは無効化されている')
+    expect(message).toContain('組織の管理者')
   })
 
   it('Auth.js が付けるその他のコードは、汎用の文言にする', () => {

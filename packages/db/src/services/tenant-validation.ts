@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { db } from '../index'
 import { users } from '../schema/users'
 import { teams } from '../schema/teams'
@@ -12,21 +12,32 @@ import { teams } from '../schema/teams'
  *
  * 例外の型はサービスごとに異なる（AdminServiceError / TeamServiceError など）ため、
  * ここでは真偽値のみを返し、エラー生成は呼び出し側に任せる。
+ *
+ * ユーザーの検証（userBelongsToOrg / usersBelongToOrg）は、管理者やチームメンバーとして
+ * 「これから紐付ける相手」を確かめるためのもの。無効化されたユーザーは、組織に属していない
+ * ものとして扱う（サインインできない人を新たに管理者・メンバーにしない。選択肢からは
+ * GET /api/users が外しているが、API を直接呼ばれた場合や、無効化の前に開いていた
+ * 選択肢から選ばれた場合もここで止める）。
+ * すでにある紐付けは無効化しても残すため、既存の紐付けの確認にこれらを使わないこと。
  */
 
-/** userId が organizationId に属するユーザーかどうか */
+/** userId が organizationId に属する、有効なユーザーかどうか */
 export async function userBelongsToOrg(
   userId: string,
   organizationId: string,
 ): Promise<boolean> {
   const user = await db.query.users.findFirst({
     columns: { id: true },
-    where: and(eq(users.id, userId), eq(users.organizationId, organizationId)),
+    where: and(
+      eq(users.id, userId),
+      eq(users.organizationId, organizationId),
+      isNull(users.deactivatedAt),
+    ),
   })
   return user !== undefined
 }
 
-/** userIds がすべて organizationId に属するユーザーかどうか（一括版。N+1 回避用） */
+/** userIds がすべて organizationId に属する、有効なユーザーかどうか（一括版。N+1 回避用） */
 export async function usersBelongToOrg(
   userIds: string[],
   organizationId: string,
@@ -35,7 +46,11 @@ export async function usersBelongToOrg(
   if (uniqueIds.length === 0) return true
   const rows = await db.query.users.findMany({
     columns: { id: true },
-    where: and(inArray(users.id, uniqueIds), eq(users.organizationId, organizationId)),
+    where: and(
+      inArray(users.id, uniqueIds),
+      eq(users.organizationId, organizationId),
+      isNull(users.deactivatedAt),
+    ),
   })
   return rows.length === uniqueIds.length
 }

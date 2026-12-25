@@ -12,6 +12,7 @@ type UserRow = {
   organizationId: string
   email: string
   slackUserId: string | null
+  deactivatedAt: Date | null
   updatedAt: Date
 }
 
@@ -27,10 +28,20 @@ vi.mock('drizzle-orm', () => ({
     (...predicates: Array<(row: Record<string, unknown>) => boolean>) =>
     (row: Record<string, unknown>) =>
       predicates.every((predicate) => predicate(row)),
+  isNull: (column: string) => (row: Record<string, unknown>) => (row[column] ?? null) === null,
+  // このファイルで扱う関数は使わないが、user-service が import するため定義しておく
+  isNotNull: (column: string) => (row: Record<string, unknown>) => (row[column] ?? null) !== null,
+  asc: (column: string) => column,
 }))
 
 vi.mock('../schema/users', () => ({
-  users: { id: 'id', organizationId: 'organizationId', email: 'email', slackUserId: 'slackUserId' },
+  users: {
+    id: 'id',
+    organizationId: 'organizationId',
+    email: 'email',
+    slackUserId: 'slackUserId',
+    deactivatedAt: 'deactivatedAt',
+  },
 }))
 
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
@@ -62,11 +73,12 @@ import { findUserBySlackUserId, linkSlackUserByEmail } from './user-service'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 const EPOCH = new Date(0)
+const DEACTIVATED_AT = new Date('2026-01-01T00:00:00.000Z')
 
 function seed(rows: Array<Partial<UserRow> & Pick<UserRow, 'id' | 'organizationId' | 'email'>>) {
   mocks.rows.length = 0
   for (const row of rows) {
-    mocks.rows.push({ slackUserId: null, updatedAt: EPOCH, ...row })
+    mocks.rows.push({ slackUserId: null, deactivatedAt: null, updatedAt: EPOCH, ...row })
   }
 }
 
@@ -81,6 +93,15 @@ beforeEach(() => {
     { id: 'user-a1', organizationId: 'org-a', email: 'alice@a.example', slackUserId: 'UALICE0001' },
     { id: 'user-a2', organizationId: 'org-a', email: 'bob@a.example' },
     { id: 'user-b1', organizationId: 'org-b', email: 'carol@b.example', slackUserId: 'UCAROL0001' },
+    // 無効化されたユーザー（対応付け済み / 未対応付け）
+    {
+      id: 'user-a3',
+      organizationId: 'org-a',
+      email: 'dave@a.example',
+      slackUserId: 'UDAVE00001',
+      deactivatedAt: DEACTIVATED_AT,
+    },
+    { id: 'user-a4', organizationId: 'org-a', email: 'erin@a.example', deactivatedAt: DEACTIVATED_AT },
   ])
 })
 
@@ -96,6 +117,11 @@ describe('findUserBySlackUserId', () => {
   it('他の組織で対応付いているユーザーは返さない', async () => {
     expect(await findUserBySlackUserId('org-a', 'UCAROL0001')).toBeNull()
     expect(await findUserBySlackUserId('org-b', 'UALICE0001')).toBeNull()
+  })
+
+  it('無効化されたユーザーは、対応付いていても返さない', async () => {
+    // Slack には残っている人の操作を、seiton の利用者の操作として記録しない
+    expect(await findUserBySlackUserId('org-a', 'UDAVE00001')).toBeNull()
   })
 })
 
@@ -163,6 +189,27 @@ describe('linkSlackUserByEmail', () => {
 
     expect(result).toBeNull()
     expect(row('user-b1').slackUserId).toBe('UCAROL0001')
+    expect(mocks.createAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('メールアドレスが一致しても、無効化されたユーザーには対応付けない', async () => {
+    const unlinked = await linkSlackUserByEmail({
+      organizationId: 'org-a',
+      email: 'erin@a.example',
+      slackUserId: 'UERIN00001',
+    })
+    // すでに対応付いている場合も、そのユーザーを返さない
+    const linked = await linkSlackUserByEmail({
+      organizationId: 'org-a',
+      email: 'dave@a.example',
+      slackUserId: 'UDAVE00001',
+    })
+
+    expect(unlinked).toBeNull()
+    expect(linked).toBeNull()
+    expect(row('user-a4').slackUserId).toBeNull()
+    expect(row('user-a4').updatedAt).toBe(EPOCH)
+    expect(row('user-a3').updatedAt).toBe(EPOCH)
     expect(mocks.createAuditLog).not.toHaveBeenCalled()
   })
 

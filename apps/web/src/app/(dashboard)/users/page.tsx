@@ -12,18 +12,20 @@ export default function UsersPage() {
   const [items, setItems] = useState<UserItem[]>([])
   const [currentUserId, setCurrentUserId] = useState<string>()
   const [canManageRoles, setCanManageRoles] = useState(false)
+  const [canDeactivate, setCanDeactivate] = useState(false)
 
   const fetchUsers = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/users')
+      // 既定では有効なユーザーだけが返る。この画面は無効化されたユーザーも表示する
+      const res = await fetch('/api/users?includeDeactivated=true')
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      const role = data.currentUserRole as UserRole
       setItems(data.items)
       setCurrentUserId(data.currentUserId)
-      setCanManageRoles(
-        hasPermission(data.currentUserRole as UserRole, 'user', 'manage_roles'),
-      )
+      setCanManageRoles(hasPermission(role, 'user', 'manage_roles'))
+      setCanDeactivate(hasPermission(role, 'user', 'deactivate'))
     } catch (err) {
       console.error(err)
     } finally {
@@ -53,7 +55,8 @@ export default function UsersPage() {
           items={items}
           currentUserId={currentUserId}
           canManageRoles={canManageRoles}
-          onRoleChange={fetchUsers}
+          canDeactivate={canDeactivate}
+          onUsersChange={fetchUsers}
         />
       )}
     </div>

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { updateUserRole } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { userErrorResponse } from '@/lib/user-errors'
+import { toUserResponse } from '@/lib/user-response'
 import { idSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ userId: idSchema })
@@ -26,6 +27,6 @@ export const PATCH = withAuth(
       actorId: userId,
     })
 
-    return NextResponse.json({ user })
+    return NextResponse.json({ user: toUserResponse(user) })
   },
 )
