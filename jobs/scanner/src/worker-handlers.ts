@@ -1,6 +1,6 @@
 import { listScanTargets } from '@seiton/db'
 import { requestScan } from '@seiton/queue'
-import type { ScanJobData, ScanQueue } from '@seiton/queue'
+import type { ScanJobContext, ScanJobData, ScanQueue } from '@seiton/queue'
 import { runScan } from './index'
 
 /**
@@ -8,13 +8,22 @@ import { runScan } from './index'
  * 分離してテスト可能にしている。
  */
 
-/** scan キューのジョブ 1 件を処理する */
-export async function handleScanJob(data: ScanJobData): Promise<void> {
+/**
+ * scan キューのジョブ 1 件を処理する。
+ *
+ * context.signal はジョブの時間上限で abort される。runScan へ渡し、上限を超えた
+ * スキャンを失敗として記録させる（渡さないと scan_logs が running のまま残る）
+ */
+export async function handleScanJob(data: ScanJobData, context?: ScanJobContext): Promise<void> {
   console.log(
     `[worker] Scan job started — integration: ${data.integrationId}, trigger: ${data.trigger}`,
   )
   try {
-    await runScan(data.integrationId, data.organizationId, { scanLogId: data.scanLogId })
+    await runScan(data.integrationId, data.organizationId, {
+      scanLogId: data.scanLogId,
+      // exactOptionalPropertyTypes のため undefined を直接渡さず、ある場合だけ足す
+      ...(context?.signal ? { signal: context.signal } : {}),
+    })
   } catch (err) {
     // runScan 内で scan_logs は failed 済み。ジョブ側のリトライに委ねるため再スロー
     console.error(`[worker] Scan job failed — integration: ${data.integrationId}`, err)

@@ -117,7 +117,7 @@ export interface ScanQueue {
 | ペイロード | `{ integrationId, organizationId, trigger: 'manual' \| 'scheduled', scanLogId }` |
 | singletonKey | `integrationId`（キュー待ち中の同一インテグレーションの重複投入を防ぐ） |
 | リトライ | 2 回、指数バックオフ。スキャンは差分同期のため再実行安全（冪等） |
-| タイムアウト（expireIn） | 30 分 |
+| タイムアウト | worker 側の時間上限 25 分。キュー側の expire（expireIn）は 30 分で、worker が落ちた場合の保険（§4.6） |
 
 定期実行は**キューを介さず** Cloud Scheduler が `POST /enqueue/daily`（`0 2 * * *`、`Asia/Tokyo`）を直接叩き、ハンドラが全テナント・全インテグレーションを列挙して `scan` キューへ投入する。当初案の第 2 キュー `scan-schedule` は、pg-boss 内蔵 cron の廃止に伴い削除した（§7 参照）。
 
@@ -132,7 +132,8 @@ export interface ScanQueue {
 | `success` / `failed` | worker がスキャン完了時に UPDATE（現行どおり） |
 
 - ジョブ投入と `queued` 行の INSERT は**同一トランザクション**で行う（案 A の利点。キューだけ入って行がない/行だけあってキューにない、という不整合が起きない）
-- 最終リトライも失敗した場合とジョブ expire 時は pg-boss の失敗フックで `failed` に更新する（`queued`/`running` のまま宙に浮かせない）
+- 失敗した試行は、その都度 worker（`runScan`）が `failed` に更新する（リトライで再実行されると同じ行が `running` に戻り、最終試行の結果が残る）。worker 側の時間上限で打ち切った場合も同じく `failed` になる（§4.6）
+- worker が落ちてキュー側の expire でジョブが失敗になった場合は、`scan_logs` を更新する主体がいないため `running` のまま残る。開始から 1 時間（`SCAN_LOG_RUNNING_TIMEOUT_MS`）を過ぎた `running` の行は、同じインテグレーションの次回スキャン開始時に `interrupted` へ回収される（`recoverStaleRunningScanLogs`）。当初案の「pg-boss の失敗フックで `failed` に更新する」は実装していない
 
 ### 4.3 API の変更
 
@@ -157,6 +158,23 @@ UI（Integrations 画面）は実行結果の同期待ちをやめ、scan_logs �
 
 - worker のジョブ並列度（`batchSize`）は 2〜3 程度から開始（外部 API のレート制限が実質の上限）
 - worker を複数インスタンスにしても SKIP LOCKED により同一ジョブの二重実行は起きない。当面は 1 インスタンスで十分
+
+### 4.6 タイムアウトと打ち切り
+
+応答しない外部 API やスキャンが 1 件あるだけでドレインが終わらなくなり、同じドレインで順番を待つ他テナントのスキャンまで止まる、という事態を防ぐため、次の 3 層で時間を区切る。
+
+| 層 | 上限 | 超えたとき |
+| --- | --- | --- |
+| 外部 API へのリクエスト 1 回（`fetch` で直接叩く Cloudflare / Anthropic） | 30 秒（`EXTERNAL_API_TIMEOUT_MS`） | そのリクエストを失敗にする。以降は通常の取得失敗と同じ扱い（取得対象に応じてスキャン全体の失敗または部分失敗として記録し、取得できなかった範囲の既存データは削除扱いにしない） |
+| ジョブ 1 件（worker 側） | 25 分（`SCAN_JOB_TIMEOUT_SECONDS`） | worker がジョブを失敗（リトライ対象）にし、`scan_logs` を `failed`（エラー内容は「制限時間（25 分）を超えたため打ち切りました」）に更新する。そのドレインは続きを取得せずに `drained=false` で終了し、worker はプロセスを再起動する |
+| ジョブ 1 件（キュー側の expire） | 30 分（`SCAN_JOB_EXPIRE_SECONDS`） | pg-boss が失敗（リトライ対象）にする。worker が落ちてジョブが `active` のまま残った場合の保険 |
+
+- **worker 側の上限を expire より短くする理由**: expire が先に発火すると、worker が後から同じジョブを `fail` して二重に失敗させ、リトライ回数を余分に消費するため
+- **打ち切り後に再起動する理由**: Promise はキャンセルできず、打ち切ったスキャンの処理（応答待ちの接続・その後の DB 書き込み）はプロセス内に残る。同じプロセスでリトライを始めると同一インテグレーションのスキャンが二重に走り得るため、プロセスごと終了して確実に止める。Cloud Run は次の heartbeat で新しいインスタンスを起動し、失敗にしたジョブはキューのリトライで再実行される。再起動までの間、worker は新しいドレインを始めない
+- **バッチ内の他のジョブ**: 成否はジョブごとに、終わった時点で `complete` / `fail` する（バッチ全体の決着を待ってから記録すると、応答しないジョブを待つ間に完了済みのジョブまで expire して再実行される）
+- **SDK 経由の呼び出し**（GitHub / AWS / Google Cloud / 1Password）にはリクエスト単位の上限を設けていない。ジョブ単位の上限が最後の歯止めになる
+- **GitHub のレート制限**: 解除までの待ち時間が 60 秒（`MAX_RATE_LIMIT_WAIT_SECONDS`）以内のときだけ待って再試行する。それより長い場合（primary rate limit は最長 1 時間）は待たずに失敗として返し、スキャンを待たせ続けない
+- **既知の制約**: 打ち切りからプロセス終了までの短い間（処理中のリクエストの応答待ちを含めて 10 秒強）は、打ち切ったスキャンの処理が動き続ける。この間に取得が終わって保存トランザクションがコミットされると、スキャン履歴は `failed` のままインベントリだけが更新される（内容は完走したスキャンの結果であり、リトライで履歴も追いつく）
 
 ## 5. デプロイ形態の変更
 
@@ -201,7 +219,7 @@ min=0 の Cloud Run は**リクエスト処理中しか CPU とインスタン�
 
 **多重実行の防止**: Cloud Run の `max-instances=1` と、worker 内の in-process ガード（`draining` フラグ）で「同時に走るドレインは常に 1 本」を保証する。ジョブ単位の重複は従来どおり `SKIP LOCKED` と `singletonKey` が担う。
 
-**運用上の注意**: 1 回のドレインの時間上限（`SCANNER_DRAIN_MAX_SECONDS`、既定 300 秒）は、Cloud Scheduler の heartbeat の `attempt_deadline`（320 秒）より短くすること。超過分は `drained=false` で返し、次の heartbeat が継続する。
+**運用上の注意**: 1 回のドレインの時間上限（`SCANNER_DRAIN_MAX_SECONDS`、既定 300 秒）は、Cloud Scheduler の heartbeat の `attempt_deadline`（320 秒）より短くすること。超過分は `drained=false` で返し、次の heartbeat が継続する。この上限は次のジョブを取得する前に判定し、実行中のジョブは打ち切らない（ジョブ単位の上限は §4.6）。正の数値以外（数値でない文字列・0 以下）が設定されている場合は、警告を出して既定値を使う（そのまま使うと、上限が効かなくなる・何も処理せずに毎回終了する、のどちらかになるため）。
 
 ## 8. 既存ドキュメントへの影響
 

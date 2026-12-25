@@ -152,6 +152,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `jobs/scanner/src/*.ts` / `packages/db/src/services/managed-inventory-service.ts`（Credential 名の自動生成規則） | `inventory/manual-registration.md`（自動検出された Credential の名前） |
 | `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
 | `jobs/scanner/src/scan-log-collector.ts` / `packages/db/src/services/scan-log-service.ts`（ステータス・保持期間） | `integrations/scan-logs.md` |
+| `packages/queue/src/types.ts`（`SCAN_JOB_TIMEOUT_SECONDS`）/ `packages/queue/src/run-job-with-timeout.ts`（制限時間を超えたときのエラー文言） | `integrations/scan-logs.md`（「失敗」のときは） |
 
 （パスは `apps/web/src/app/(dashboard)/` および `apps/web/content/docs/` 起点）
 

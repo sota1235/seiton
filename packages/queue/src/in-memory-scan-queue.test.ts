@@ -36,7 +36,7 @@ describe('InMemoryScanQueue', () => {
     })
 
     expect(processed).toEqual(['log-1', 'log-2'])
-    expect(result).toEqual({ processed: 2, failed: 0, drained: true })
+    expect(result).toEqual({ processed: 2, failed: 0, timedOut: 0, drained: true })
     expect(queue.pendingJobs).toHaveLength(0)
     // 処理後は同じインテグレーションに再投入できる
     expect(await queue.enqueueScan(job('int-1', 'log-3'))).toEqual({ enqueued: true })
@@ -52,7 +52,30 @@ describe('InMemoryScanQueue', () => {
       if (data.integrationId === 'int-1') throw new Error('boom')
     })
 
-    expect(result).toEqual({ processed: 1, failed: 1, drained: true })
+    expect(result).toEqual({ processed: 1, failed: 1, timedOut: 0, drained: true })
     expect(queue.pendingJobs).toHaveLength(0)
+  })
+
+  it('drainScanQueue は時間上限を超えたジョブを打ち切り、以降のジョブを処理しない（実実装と同じ契約）', async () => {
+    const queue = new InMemoryScanQueue()
+    await queue.start()
+    await queue.enqueueScan(job('int-1', 'log-1'))
+    await queue.enqueueScan(job('int-2', 'log-2'))
+    const started: string[] = []
+
+    const result = await queue.drainScanQueue(
+      (data, { signal }) => {
+        started.push(data.scanLogId)
+        // 中断されるまで終わらないスキャン
+        return new Promise<void>((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason))
+        })
+      },
+      { jobTimeoutMillis: 10 },
+    )
+
+    expect(result).toEqual({ processed: 0, failed: 1, timedOut: 1, drained: false })
+    expect(started).toEqual(['log-1'])
+    expect(queue.pendingJobs.map((j) => j.scanLogId)).toEqual(['log-2'])
   })
 })

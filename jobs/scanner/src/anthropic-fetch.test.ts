@@ -71,6 +71,8 @@ describe('fetchOrganizationApiKeys', () => {
     expect(headers['x-api-key']).toBe('sk-ant-admin01-secret')
     expect(headers['anthropic-version']).toBe('2023-06-01')
     expect(headers['authorization']).toBeUndefined()
+    // 応答しない相手でスキャンが止まらないよう、リクエストに制限時間を付ける
+    expect(init.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('has_more の間は last_id を after_id にしてページングする', async () => {

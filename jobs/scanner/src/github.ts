@@ -45,6 +45,25 @@ type DiscoveryResult = {
 
 type ScanResult = BaseScanResult & { deployKeysCreated: number }
 
+/**
+ * レート制限の解除を待って再試行する待ち時間の上限（秒）。
+ *
+ * GitHub の primary rate limit は解除まで最長 1 時間かかる。その間 sleep して待つと、
+ * ジョブの時間上限を超えるうえ、同じドレインで順番を待つ他のスキャンも止めてしまう。
+ * 短い待ちで済むときだけ再試行し、長いときは失敗として返す（取得できなかった範囲は
+ * 「一部失敗」として記録され、既存データは削除扱いにならない）
+ */
+export const MAX_RATE_LIMIT_WAIT_SECONDS = 60
+
+/** レート制限に当たったリクエストを、解除を待って再試行するか */
+export function shouldRetryAfterRateLimit(
+  retryAfterSeconds: number,
+  retryCount: number,
+  maxRetries: number,
+): boolean {
+  return retryCount < maxRetries && retryAfterSeconds <= MAX_RATE_LIMIT_WAIT_SECONDS
+}
+
 export function createOctokit(config: { appId: string; privateKey: string }) {
   // 保存済みの秘密鍵が壊れた PEM（改行の欠落・スペース化等）でも、ここで修復してから使う。
   // 修復できない場合は octokit 内部の `DECODER routines::unsupported` ではなく
@@ -62,16 +81,22 @@ export function createOctokit(config: { appId: string; privateKey: string }) {
     Octokit: ThrottledOctokit.defaults({
       throttle: {
         onRateLimit: (retryAfter, options, _octokit, retryCount) => {
+          const retry = shouldRetryAfterRateLimit(retryAfter, retryCount, 2)
           console.warn(
-            `[scanner] Rate limit hit for ${options.method} ${options.url}, retrying after ${retryAfter}s (attempt ${retryCount + 1})`,
+            `[scanner] Rate limit hit for ${options.method} ${options.url}, ` +
+              (retry
+                ? `retrying after ${retryAfter}s (attempt ${retryCount + 1})`
+                : `not retrying (retry after ${retryAfter}s, attempt ${retryCount + 1})`),
           )
-          return retryCount < 2
+          return retry
         },
         onSecondaryRateLimit: (retryAfter, options, _octokit, retryCount) => {
+          const retry = shouldRetryAfterRateLimit(retryAfter, retryCount, 1)
           console.warn(
-            `[scanner] Secondary rate limit hit for ${options.method} ${options.url}, retrying after ${retryAfter}s`,
+            `[scanner] Secondary rate limit hit for ${options.method} ${options.url}, ` +
+              (retry ? `retrying after ${retryAfter}s` : `not retrying (retry after ${retryAfter}s)`),
           )
-          return retryCount < 1
+          return retry
         },
       },
     }),

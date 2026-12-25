@@ -1,3 +1,4 @@
+import { fetchJsonWithTimeout } from './external-api'
 import { logScannerError } from './scanner-error'
 
 const ANTHROPIC_API_BASE = 'https://api.anthropic.com'
@@ -51,20 +52,14 @@ async function anthropicGet<T>(
     url.searchParams.set(key, value)
   }
 
-  const response = await fetch(url, {
+  // JSON でないレスポンス（ゲートウェイエラー等）は body が null になり、下の status 判定に任せる
+  const { response, body } = await fetchJsonWithTimeout(url, {
     headers: {
       'x-api-key': adminApiKey,
       'anthropic-version': ANTHROPIC_VERSION,
       accept: 'application/json',
     },
   })
-
-  let body: unknown = null
-  try {
-    body = await response.json()
-  } catch {
-    // JSON でないレスポンス（ゲートウェイエラー等）は下の status 判定に任せる
-  }
 
   if (!response.ok) {
     const apiError = (body as AnthropicErrorResponse | null)?.error

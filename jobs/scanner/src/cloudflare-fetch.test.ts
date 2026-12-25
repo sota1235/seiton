@@ -70,6 +70,8 @@ describe('fetchAccountApiTokens', () => {
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit]
     expect(String(url)).toContain('/accounts/account-1/tokens')
     expect((init.headers as Record<string, string>)['authorization']).toBe('Bearer secret-token')
+    // 応答しない相手でスキャンが止まらないよう、リクエストに制限時間を付ける
+    expect(init.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('total_count に達するまでページングして全件取得する', async () => {

@@ -3,16 +3,20 @@ import type { Job } from 'pg-boss'
 import { buildPgConnectionConfig } from './connection-config'
 import { sql } from 'drizzle-orm'
 import type { DbTransaction } from '@seiton/db'
+import { runJobWithTimeout } from './run-job-with-timeout'
 import {
   SCAN_JOB_BATCH_SIZE,
   SCAN_JOB_EXPIRE_SECONDS,
   SCAN_JOB_RETRY_LIMIT,
+  SCAN_JOB_TIMEOUT_SECONDS,
   SCAN_QUEUE,
 } from './types'
 import type {
+  DrainOptions,
   DrainResult,
   EnqueueScanResult,
   ScanJobData,
+  ScanJobHandler,
   ScanQueue,
   ScanWorker,
 } from './types'
@@ -119,49 +123,92 @@ export class PgBossScanQueue implements ScanQueue, ScanWorker {
     return { enqueued: jobId !== null }
   }
 
-  async drainScanQueue(
-    handler: (data: ScanJobData) => Promise<void>,
-    options?: { maxMillis?: number },
-  ): Promise<DrainResult> {
+  async drainScanQueue(handler: ScanJobHandler, options?: DrainOptions): Promise<DrainResult> {
     if (!this.started) {
       throw new Error('PgBossScanQueue is not started')
     }
     const deadline = options?.maxMillis !== undefined ? Date.now() + options.maxMillis : null
+    const jobTimeoutMillis = options?.jobTimeoutMillis ?? SCAN_JOB_TIMEOUT_SECONDS * 1000
     let processed = 0
     let failed = 0
+    let timedOut = 0
 
     for (;;) {
       if (deadline !== null && Date.now() >= deadline) {
         // 時間切れ。未処理はキューに残るため、次のトリガー（ハートビート）で継続される
-        return { processed, failed, drained: false }
+        return { processed, failed, timedOut, drained: false }
       }
 
       const jobs = await this.boss.fetch<ScanJobData>(SCAN_QUEUE, {
         batchSize: SCAN_JOB_BATCH_SIZE,
       })
       if (jobs.length === 0) {
-        return { processed, failed, drained: true }
+        return { processed, failed, timedOut, drained: true }
       }
 
-      // バッチ内は並走させる（スキャンは I/O バウンド）。個々の成否は
-      // ジョブ単位で complete / fail する（失敗は冪等なのでリトライで回復）
-      const results = await Promise.allSettled(
-        jobs.map((job: Job<ScanJobData>) => handler(job.data)),
+      // バッチ内は並走させる（スキャンは I/O バウンド）。allSettled で全ジョブの決着を待ち、
+      // ドレインから戻った後にこのバッチのハンドラが動き続けることがないようにする
+      const settlements = await Promise.allSettled(
+        jobs.map((job: Job<ScanJobData>) => this.runJob(job, handler, jobTimeoutMillis)),
       )
-      for (let i = 0; i < jobs.length; i++) {
-        const job = jobs[i]!
-        const result = results[i]!
-        if (result.status === 'fulfilled') {
-          await this.boss.complete(SCAN_QUEUE, job.id)
+
+      let bookkeepingFailure: { reason: unknown } | undefined
+      for (const settlement of settlements) {
+        if (settlement.status === 'rejected') {
+          bookkeepingFailure ??= { reason: settlement.reason }
+        } else if (settlement.value === 'completed') {
           processed++
         } else {
-          const reason = result.reason
-          const message = reason instanceof Error ? reason.message : String(reason)
-          await this.boss.fail(SCAN_QUEUE, job.id, { message })
           failed++
+          if (settlement.value === 'timed_out') timedOut++
         }
       }
+      // complete / fail の書き込み自体の失敗（DB 障害等）は従来どおり呼び出し元へ伝える
+      if (bookkeepingFailure) throw bookkeepingFailure.reason
+
+      if (timedOut > 0) {
+        // 打ち切ったハンドラの処理がプロセス内に残っている可能性があるため、続きは取得しない。
+        // 残りは worker の再起動後、次のトリガーで処理される
+        return { processed, failed, timedOut, drained: false }
+      }
     }
+  }
+
+  /**
+   * ジョブ 1 件を時間上限付きで実行し、決着した時点で complete / fail する
+   * （失敗は冪等なのでリトライで回復する）。
+   *
+   * バッチの全ジョブが終わるまで待ってから記録すると、応答しないジョブが 1 件あるだけで
+   * 完了済みのジョブまで active のまま expire し、無駄に再実行されてしまう。
+   */
+  private async runJob(
+    job: Job<ScanJobData>,
+    handler: ScanJobHandler,
+    timeoutMillis: number,
+  ): Promise<'completed' | 'failed' | 'timed_out'> {
+    const outcome = await runJobWithTimeout((signal) => handler(job.data, { signal }), {
+      timeoutMillis,
+    })
+    if (outcome.status === 'fulfilled') {
+      await this.boss.complete(SCAN_QUEUE, job.id)
+      return 'completed'
+    }
+
+    const reason = outcome.reason
+    const message = reason instanceof Error ? reason.message : String(reason)
+    if (outcome.status === 'rejected') {
+      await this.boss.fail(SCAN_QUEUE, job.id, { message })
+      return 'failed'
+    }
+
+    try {
+      await this.boss.fail(SCAN_QUEUE, job.id, { message })
+    } catch (err) {
+      // 記録に失敗しても、打ち切った事実は呼び出し元へ返す（worker の再起動が必要なため）。
+      // ジョブは active のまま残るが、キュー側の expire が回収してリトライに回す
+      console.error('[queue] Failed to mark a timed-out scan job as failed:', err)
+    }
+    return 'timed_out'
   }
 }
 

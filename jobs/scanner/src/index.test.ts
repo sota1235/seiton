@@ -479,6 +479,64 @@ describe('runScan', () => {
     expect(lastErrorCall.lastError).toHaveLength(2000)
   })
 
+  it('スキャナが応答しないまま中断された場合、完了を待たずに failed を記録して中断の理由で reject する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    // 外部 API が応答せず、決着しないスキャナ
+    vi.mocked(scanGitHubIntegration).mockReturnValueOnce(new Promise(() => {}))
+    const controller = new AbortController()
+
+    const running = runScan('int-1', 'org-1', { scanLogId: 'log-1', signal: controller.signal })
+    // スキャナの起動まで進んでから中断する
+    await vi.waitFor(() => expect(scanGitHubIntegration).toHaveBeenCalled())
+    controller.abort(new Error('制限時間（25 分）を超えたため打ち切りました'))
+
+    await expect(running).rejects.toThrow('制限時間（25 分）を超えたため打ち切りました')
+    // running のまま残さず、失敗として記録する
+    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({
+      status: 'failed',
+      errorMessage: '制限時間（25 分）を超えたため打ち切りました',
+    })
+    expect(mocks.txSetMock.mock.calls[1]?.[0]).toMatchObject({
+      lastError: '制限時間（25 分）を超えたため打ち切りました',
+    })
+  })
+
+  it('開始時点で既に中断されている場合はスキャナを起動しない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    const controller = new AbortController()
+    controller.abort(new Error('aborted before start'))
+
+    await expect(runScan('int-1', 'org-1', { signal: controller.signal })).rejects.toThrow(
+      'aborted before start',
+    )
+    expect(scanGitHubIntegration).not.toHaveBeenCalled()
+    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({ status: 'failed' })
+  })
+
+  it('中断されなければ signal を渡しても通常どおり完了する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'github',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
+      found: 1, created: 1, updated: 0, deleted: 0, deployKeysCreated: 0,
+    })
+
+    await expect(
+      runScan('int-1', 'org-1', { signal: new AbortController().signal }),
+    ).resolves.toBeUndefined()
+    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({ status: 'success' })
+  })
+
   it('履歴の掃除に失敗してもスキャン自体は成功する', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce({
       id: 'int-1',

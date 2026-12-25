@@ -1,7 +1,11 @@
+import { runJobWithTimeout } from './run-job-with-timeout'
+import { SCAN_JOB_TIMEOUT_SECONDS } from './types'
 import type {
+  DrainOptions,
   DrainResult,
   EnqueueScanResult,
   ScanJobData,
+  ScanJobHandler,
   ScanQueue,
   ScanWorker,
 } from './types'
@@ -44,26 +48,32 @@ export class InMemoryScanQueue implements ScanQueue, ScanWorker {
     return { enqueued: true }
   }
 
-  async drainScanQueue(
-    handler: (data: ScanJobData) => Promise<void>,
-    _options?: { maxMillis?: number },
-  ): Promise<DrainResult> {
+  async drainScanQueue(handler: ScanJobHandler, options?: DrainOptions): Promise<DrainResult> {
     if (!this.started) {
       throw new Error('InMemoryScanQueue is not started')
     }
+    const jobTimeoutMillis = options?.jobTimeoutMillis ?? SCAN_JOB_TIMEOUT_SECONDS * 1000
     let processed = 0
     let failed = 0
+    let timedOut = 0
     while (this.pendingJobs.length > 0) {
       const job = this.pendingJobs.shift()
       if (!job) break
-      try {
-        await handler(job)
+      const outcome = await runJobWithTimeout((signal) => handler(job, { signal }), {
+        timeoutMillis: jobTimeoutMillis,
+      })
+      if (outcome.status === 'fulfilled') {
         processed++
-      } catch {
-        // 実実装では fail → リトライ。テスト用途では失敗件数の集計のみ行う
-        failed++
+        continue
+      }
+      // 実実装では fail → リトライ。テスト用途では失敗件数の集計のみ行う
+      failed++
+      if (outcome.status === 'timed_out') {
+        // 実実装と同じく、時間上限で打ち切ったら続きは処理しない
+        timedOut++
+        return { processed, failed, timedOut, drained: false }
       }
     }
-    return { processed, failed, drained: true }
+    return { processed, failed, timedOut, drained: true }
   }
 }

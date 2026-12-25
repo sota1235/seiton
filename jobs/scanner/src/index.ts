@@ -10,6 +10,7 @@ import {
   recoverStaleRunningScanLogs,
   cleanupOldScanLogs,
 } from '@seiton/db'
+import { rejectOnAbort } from './abort'
 import { createScanLogCollector, type ScanLogCollector } from './scan-log-collector'
 import type { ScanResult } from './scan-helpers'
 import { scanGitHubIntegration } from './github'
@@ -43,6 +44,12 @@ export type RunScanOptions = {
    * 記録済みのため上書きしない
    */
   scanLogId?: string
+  /**
+   * 中断の合図（worker がジョブの時間上限で abort する）。abort されるとスキャナの完了を
+   * 待たずに、signal.reason を原因とする失敗として scan_logs に記録して reject する。
+   * スキャナの処理自体は止められないため、呼び出し側はプロセスを再起動して止めること
+   */
+  signal?: AbortSignal
 }
 
 /**
@@ -110,7 +117,12 @@ export async function runScan(
     if (!Object.hasOwn(SCANNERS, integration.type)) {
       throw new Error(`Unsupported integration type: ${integration.type}`)
     }
-    const result = await SCANNERS[integration.type as IntegrationType](integrationId, organizationId, collector)
+    // 既に中断されていたらスキャナを起動しない（起動すると止められない処理が残る）
+    options.signal?.throwIfAborted()
+    const result = await rejectOnAbort(
+      SCANNERS[integration.type as IntegrationType](integrationId, organizationId, collector),
+      options.signal,
+    )
 
     const finishedAt = new Date()
     // 完走したが警告があった場合は partial として区別する

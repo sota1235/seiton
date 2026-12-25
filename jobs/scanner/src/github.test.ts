@@ -103,7 +103,13 @@ vi.mock('@seiton/db', () => {
   }
 })
 
-import { createOctokit, discoverSecrets, scanGitHubIntegration } from './github'
+import {
+  MAX_RATE_LIMIT_WAIT_SECONDS,
+  createOctokit,
+  discoverSecrets,
+  scanGitHubIntegration,
+  shouldRetryAfterRateLimit,
+} from './github'
 import { App } from '@octokit/app'
 import { generateKeyPairSync } from 'node:crypto'
 
@@ -131,6 +137,24 @@ describe('createOctokit', () => {
     expect(() => createOctokit({ appId: '1', privateKey: 'broken-key' })).toThrow(
       /秘密鍵をパースできませんでした/,
     )
+  })
+})
+
+describe('shouldRetryAfterRateLimit', () => {
+  it('短い待ちで解除されるなら、上限回数まで再試行する', () => {
+    expect(shouldRetryAfterRateLimit(30, 0, 2)).toBe(true)
+    expect(shouldRetryAfterRateLimit(MAX_RATE_LIMIT_WAIT_SECONDS, 1, 2)).toBe(true)
+  })
+
+  it('再試行の上限回数に達したら再試行しない', () => {
+    expect(shouldRetryAfterRateLimit(30, 2, 2)).toBe(false)
+    expect(shouldRetryAfterRateLimit(30, 1, 1)).toBe(false)
+  })
+
+  it('解除まで長く待つ必要があるときは再試行しない（スキャンを待たせ続けないため）', () => {
+    expect(shouldRetryAfterRateLimit(MAX_RATE_LIMIT_WAIT_SECONDS + 1, 0, 2)).toBe(false)
+    // primary rate limit の解除待ちは最長 1 時間
+    expect(shouldRetryAfterRateLimit(3600, 0, 2)).toBe(false)
   })
 })
 

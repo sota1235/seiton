@@ -41,6 +41,26 @@ describe('handleScanJob', () => {
     expect(mocks.runScan).toHaveBeenCalledWith('int-1', 'org-1', { scanLogId: 'log-1' })
   })
 
+  it('ジョブの中断 signal を runScan へ渡す（時間上限で打ち切られたスキャンを失敗として記録させる）', async () => {
+    mocks.runScan.mockResolvedValue(undefined)
+    const controller = new AbortController()
+
+    await handleScanJob(
+      {
+        scanLogId: 'log-1',
+        integrationId: 'int-1',
+        organizationId: 'org-1',
+        trigger: 'scheduled',
+      },
+      { signal: controller.signal },
+    )
+
+    expect(mocks.runScan).toHaveBeenCalledWith('int-1', 'org-1', {
+      scanLogId: 'log-1',
+      signal: controller.signal,
+    })
+  })
+
   it('runScan の失敗はリトライさせるため再スローする', async () => {
     mocks.runScan.mockRejectedValue(new Error('scan failed'))
 
