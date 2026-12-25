@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { seedIntegrationOnly, simulateScanCompletion, uniqueName } from './helpers'
-import { E2E_GCP_TENANT_SERVICE_ACCOUNT } from './env'
+import { E2E_GCP_TENANT_SERVICE_ACCOUNT, E2E_ORG } from './env'
 
 // GitHub からダウンロードできる .pem と同じ PKCS#1 形式のテスト用鍵
 // （インテグレーション作成時は外部 API を呼ばないため、パース可能な鍵であればよい）
@@ -527,6 +527,8 @@ test.describe('インテグレーション', () => {
     await dialog
       .getByPlaceholder('arn:aws:iam::123456789012:role/seiton-scanner')
       .fill('arn:aws:iam::123456789012:role/seiton-e2e-scanner')
+    // ロールを作る前に信頼ポリシーへ設定できるよう、接続前から自組織の値が表示される
+    await expect(dialog.getByTestId('aws-external-id')).toHaveText(E2E_ORG.id)
     await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill('ap-northeast-1')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
@@ -542,6 +544,7 @@ test.describe('インテグレーション', () => {
       'arn:aws:iam::123456789012:role/seiton-e2e-scanner',
     )
     await expect(settingRow(page, 'リージョン')).toContainText('ap-northeast-1')
+    await expect(settingRow(page, 'ExternalId')).toContainText(E2E_ORG.id)
     // 認証情報の設定ボタンは表示されない
     await expect(settingRow(page, '認証情報').getByRole('button')).toHaveCount(0)
 
@@ -565,6 +568,7 @@ test.describe('インテグレーション', () => {
     // 非秘密の値なので現在の設定が初期表示される
     await expect(dialog.getByLabel('IAM ロール ARN')).toHaveValue('arn:aws:iam::123456789012:role/seiton-before')
     await expect(dialog.getByLabel('リージョン')).toHaveValue('ap-northeast-1')
+    await expect(dialog.getByTestId('aws-external-id')).toHaveText(E2E_ORG.id)
 
     await dialog.getByLabel('IAM ロール ARN').fill('arn:aws:iam::123456789012:role/seiton-after')
     await dialog.getByLabel('リージョン').fill('us-east-1')

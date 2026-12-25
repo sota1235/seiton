@@ -1,5 +1,6 @@
 import { IAMClient } from '@aws-sdk/client-iam'
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
+import { randomUUID } from 'node:crypto'
 import { fromTemporaryCredentials } from '@aws-sdk/credential-providers'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq } from 'drizzle-orm'
@@ -18,7 +19,7 @@ import {
   fetchIAMUsers,
   fetchIAMAccessKeys,
 } from './aws-fetch'
-import { toCredentialName } from '@seiton/shared'
+import { awsExternalIdForOrganization, toCredentialName } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
 import {
@@ -87,20 +88,48 @@ export function parseAWSIntegrationConfig(config: unknown): AWSIntegrationConfig
   return { roleArn, region }
 }
 
-export function createAWSClients(config: AWSIntegrationConfig): AWSClients {
+/** 利用者のロールを、指定した ExternalId で引き受ける認証情報プロバイダを作る */
+function assumeIntegrationRole(config: AWSIntegrationConfig, externalId: string, roleSessionName: string) {
   // AssumeRole の「元」になる認証情報。undefined のときは AWS SDK の
   // デフォルト認証チェーン（環境変数 / ~/.aws / web identity / ECS / EC2）が使われる
   const sourceCredentials = resolveAWSSourceCredentials(config.region)
 
-  const credentials = fromTemporaryCredentials({
+  return fromTemporaryCredentials({
     params: {
       RoleArn: config.roleArn,
-      RoleSessionName: 'seiton-scanner',
+      RoleSessionName: roleSessionName,
+      ExternalId: externalId,
     },
     // exactOptionalPropertyTypes のため undefined を直接渡さず、ある場合だけ足す
     ...(sourceCredentials ? { masterCredentials: sourceCredentials } : {}),
     clientConfig: { region: config.region },
   })
+}
+
+export type ExternalIdCheckResult =
+  | { status: 'required' }
+  | { status: 'not_required' }
+  | { status: 'unknown'; reason: string }
+
+/**
+ * ロールの信頼ポリシーが ExternalId を条件にしているかを確かめる。
+ *
+ * 条件が無いロールは、どの ExternalId を渡しても引き受けられる。そこで毎回ランダムな値で
+ * 引き受けを試し、拒否されれば条件があると判断する。
+ * 通信エラーなど、拒否以外の失敗では判断できないため unknown を返す。
+ */
+export async function checkExternalIdRequired(config: AWSIntegrationConfig): Promise<ExternalIdCheckResult> {
+  try {
+    await assumeIntegrationRole(config, randomUUID(), 'seiton-external-id-check')()
+    return { status: 'not_required' }
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AccessDenied') return { status: 'required' }
+    return { status: 'unknown', reason: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+export function createAWSClients(config: AWSIntegrationConfig, externalId: string): AWSClients {
+  const credentials = assumeIntegrationRole(config, externalId, 'seiton-scanner')
 
   return {
     iam: new IAMClient({ region: config.region, credentials }),
@@ -146,7 +175,7 @@ export async function scanAWSIntegration(
   const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'aws', label: 'an AWS' })
 
   const config = parseAWSIntegrationConfig(integration.config)
-  const { iam, secretsManager } = createAWSClients(config)
+  const { iam, secretsManager } = createAWSClients(config, awsExternalIdForOrganization(organizationId))
 
   // AWS プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
   await autoActivateForIntegration(organizationId, 'aws', SYSTEM_ACTOR)
@@ -158,6 +187,20 @@ export async function scanAWSIntegration(
   }
 
   collector.info(`AWS インテグレーション「${integration.displayName}」をスキャンします（リージョン: ${config.region}）`)
+
+  const externalIdCheck = await checkExternalIdRequired(config)
+  if (externalIdCheck.status === 'not_required') {
+    collector.warn(
+      'IAM ロールの信頼ポリシーに ExternalId の条件がありません。接続設定に表示されている ExternalId を条件に追加してください',
+      { roleArn: config.roleArn },
+    )
+  } else if (externalIdCheck.status === 'unknown') {
+    collector.warn(
+      `IAM ロールの信頼ポリシーに ExternalId の条件があるかを確認できませんでした: ${externalIdCheck.reason}`,
+      { roleArn: config.roleArn },
+    )
+  }
+
   const { secrets: discovered, accessKeys, secretsFailed, usersFailed, accessKeyFailures, failureReasons } =
     await discoverAWSResources(iam, secretsManager, config.region)
 

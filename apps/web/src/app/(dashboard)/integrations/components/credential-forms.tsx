@@ -36,17 +36,13 @@ function rolesForGCPScope(scope: GCPScanScope) {
   return [...GCP_REQUIRED_ROLES, ...(scope === 'organization' ? [GCP_ORGANIZATION_SCOPE_ROLE] : [])]
 }
 
-/**
- * テナント SA のメールアドレス表示＋コピー。
- * フォームの方式選択パネルと作成後のセットアップ手順の両方で使い、表示・testid・
- * コピー動作が 2 画面でずれないようにする
- */
-function TenantServiceAccountEmail({ email }: { email: string }) {
+/** 連携先の設定に貼り付けてもらう値の表示＋コピー */
+export function CopyableValue({ value, testId }: { value: string; testId: string }) {
   const [copied, setCopied] = useState(false)
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(email)
+      await navigator.clipboard.writeText(value)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
@@ -57,10 +53,10 @@ function TenantServiceAccountEmail({ email }: { email: string }) {
   return (
     <div className="flex items-center gap-2">
       <code
-        data-testid="gcp-tenant-service-account"
+        data-testid={testId}
         className="flex-1 text-xs font-mono bg-white border rounded px-2 py-1.5 text-gray-700 break-all"
       >
-        {email}
+        {value}
       </code>
       <button
         type="button"
@@ -69,6 +65,28 @@ function TenantServiceAccountEmail({ email }: { email: string }) {
       >
         {copied ? 'コピーしました' : 'コピー'}
       </button>
+    </div>
+  )
+}
+
+/**
+ * テナント SA のメールアドレス表示＋コピー。
+ * フォームの方式選択パネルと作成後のセットアップ手順の両方で使い、表示・testid・
+ * コピー動作が 2 画面でずれないようにする
+ */
+function TenantServiceAccountEmail({ email }: { email: string }) {
+  return <CopyableValue value={email} testId="gcp-tenant-service-account" />
+}
+
+/** AWS のロールの信頼ポリシーに設定してもらう ExternalId（接続フォームと編集ダイアログで共用） */
+export function AWSExternalIdField({ externalId }: { externalId: string }) {
+  return (
+    <div>
+      <p className="text-xs font-medium text-gray-600 mb-1">ExternalId</p>
+      <CopyableValue value={externalId} testId="aws-external-id" />
+      <p className="text-xs text-gray-400 mt-0.5">
+        IAM ロールの信頼ポリシーに、この値を sts:ExternalId の条件として設定してください
+      </p>
     </div>
   )
 }
@@ -428,7 +446,8 @@ export function AWSConfigForm({
   isSaving,
   error,
   submitLabel = '保存する',
-}: CredentialFormProps) {
+  externalId,
+}: CredentialFormProps & { externalId: string }) {
   const [roleArn, setRoleArn] = useState('')
   const [region, setRegion] = useState('')
 
@@ -446,6 +465,7 @@ export function AWSConfigForm({
         slug="integrations/aws"
         label="IAM ロールの作成とセットアップ手順を見る"
       />
+      <AWSExternalIdField externalId={externalId} />
       <div>
         <label className="block text-xs font-medium text-gray-600 mb-1">
           IAM ロール ARN <span className="text-red-500">*</span>
