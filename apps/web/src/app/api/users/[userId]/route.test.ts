@@ -91,4 +91,14 @@ describe('PATCH /api/users/:userId', () => {
     const res = await PATCH(makeRequest({ role: 'member' }), mockCtx)
     expect(res.status).toBe(400)
   })
+
+  it('最後の管理者を降格しようとした場合 409 と理由を返す（500 にしない）', async () => {
+    const { UserServiceError } = await import('@seiton/db')
+    mocks.updateUserRole.mockRejectedValue(new UserServiceError('組織に最低1人の管理者が必要です', 'LAST_ADMIN'))
+
+    const res = await PATCH(makeRequest({ role: 'member' }), mockCtx)
+
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: '組織に最低1人の管理者が必要です' })
+  })
 })

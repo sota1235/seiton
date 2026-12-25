@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import type { UserRole } from '@seiton/shared'
 import { db } from '../index'
 import { users } from '../schema/users'
@@ -22,6 +22,33 @@ export type UpdateUserRoleParams = {
   actorId: string
 }
 
+/** トランザクション内で users を読み書きするための最小限のインターフェース */
+type UserTx = Pick<typeof db, 'select' | 'update' | 'insert' | 'query'>
+
+/**
+ * その組織の管理者の行をロックし、ID を返す（トランザクション内で呼ぶ）。
+ *
+ * 「管理者が 1 人以上残るか」は、必ずこの結果で判定すること。ロックせずに数えると、
+ * 2 人の管理者が同時に互いを降格したとき、どちらの確認も「管理者は 2 人いる」で通り、
+ * 管理者が 0 人の組織ができる（ロールを変更できる人がいなくなり、画面からは復旧できない）。
+ *
+ * 行ロック（FOR UPDATE）を取ると、後から来たトランザクションは先の変更が確定するまで待ち、
+ * 待った後は最新の行で条件を評価し直した結果（降格済みの行を除いたもの）を受け取る。
+ * 互いに逆順でロックを取り合ってデッドロックしないよう、ロックの順序は ID 順に固定する
+ */
+async function lockAdminIds(tx: UserTx, organizationId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(
+      eq(users.organizationId, organizationId),
+      eq(users.role, 'admin'),
+    ))
+    .orderBy(asc(users.id))
+    .for('update')
+  return rows.map((row) => row.id)
+}
+
 export async function updateUserRole(params: UpdateUserRoleParams) {
   const { targetUserId, organizationId, newRole, actorId } = params
 
@@ -29,41 +56,41 @@ export async function updateUserRole(params: UpdateUserRoleParams) {
     throw new UserServiceError('自分自身のロールは変更できません', 'SELF_ROLE_CHANGE')
   }
 
-  const existing = await db.query.users.findFirst({
-    where: and(
-      eq(users.id, targetUserId),
-      eq(users.organizationId, organizationId),
-    ),
-  })
+  return db.transaction(async (tx) => {
+    // 管理者を減らしうる変更では、対象を読む前に管理者の行をロックする。
+    // 対象の行を先にロックすると、互いを降格する 2 つのトランザクションが
+    // 相手の持つ行を待ち合ってデッドロックする
+    const lockedAdminIds = newRole === 'admin' ? null : await lockAdminIds(tx, organizationId)
 
-  if (!existing) {
-    throw new UserServiceError('ユーザーが見つかりません', 'NOT_FOUND')
-  }
-
-  if (existing.role === 'admin' && newRole !== 'admin') {
-    const admins = await db.query.users.findMany({
+    const existing = await tx.query.users.findFirst({
       where: and(
+        eq(users.id, targetUserId),
         eq(users.organizationId, organizationId),
-        eq(users.role, 'admin'),
       ),
-      columns: { id: true },
     })
-    if (admins.length <= 1) {
+
+    if (!existing) {
+      throw new UserServiceError('ユーザーが見つかりません', 'NOT_FOUND')
+    }
+
+    // ロックした結果で判定する（existing.role はロックの外で変わりうる）
+    if (lockedAdminIds?.includes(targetUserId) && lockedAdminIds.length <= 1) {
       throw new UserServiceError(
         '組織に最低1人の管理者が必要です',
         'LAST_ADMIN',
       )
     }
-  }
 
-  return db.transaction(async (tx) => {
     const [updated] = await tx
       .update(users)
       .set({
         role: newRole,
         updatedAt: new Date(),
       })
-      .where(eq(users.id, targetUserId))
+      .where(and(
+        eq(users.id, targetUserId),
+        eq(users.organizationId, organizationId),
+      ))
       .returning()
 
     await createAuditLog({

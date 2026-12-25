@@ -2,7 +2,9 @@ import { expect, type APIRequestContext } from '@playwright/test'
 import { count, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
+import type { UserRole } from '@seiton/shared'
 import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_ORG } from './env'
+import type { SessionUser } from './session'
 
 /**
  * E2E テスト用ヘルパー。
@@ -537,4 +539,47 @@ export async function seedOtherOrganizationLocation(): Promise<{
   })
 
   return { organizationId, locationId, identifier }
+}
+
+/**
+ * E2E 組織とは別の組織と、そのユーザーを DB へ直接投入する。
+ *
+ * 管理者の降格のように組織のユーザー構成そのものを変える操作は、共有の E2E 組織で行うと
+ * 並列実行中の他のテスト（E2E 管理者のセッションに依存する）を壊すため、専用の組織で確かめる。
+ * 返したユーザーは storageStateFor（session.ts）でログイン済みの状態にできる
+ */
+export async function seedOrganizationWithUsers(roles: readonly UserRole[]): Promise<{
+  organizationId: string
+  users: SessionUser[]
+}> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { organizations, users } = await import('@seiton/db')
+
+  const organizationId = uniqueName('e2e-users-org')
+  const seeded: SessionUser[] = roles.map((role, index) => {
+    const id = uniqueName(`e2e-u${index}`)
+    return {
+      id,
+      organizationId,
+      // users.email は全体で一意のため、呼び出しごとに変える
+      email: `${id}@${organizationId}.example.com`,
+      name: `${role === 'admin' ? 'Admin' : 'Member'} ${index + 1}`,
+      role,
+    }
+  })
+
+  await withDirectDb(async (db) => {
+    // 複数テーブルへの書き込みのため、途中で失敗しても中途半端な行が残らないようにする
+    await db.transaction(async (tx) => {
+      await tx.insert(organizations).values({
+        id: organizationId,
+        name: 'E2E Users Organization',
+        // organizations.domain は一意制約があるため、呼び出しごとに変える
+        domain: `${organizationId}.example.com`,
+      })
+      await tx.insert(users).values(seeded)
+    })
+  })
+
+  return { organizationId, users: seeded }
 }

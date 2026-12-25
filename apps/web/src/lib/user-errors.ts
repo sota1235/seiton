@@ -13,6 +13,10 @@ export function userErrorResponse(err: unknown): NextResponse | null {
       return NextResponse.json({ error: 'Not Found' }, { status: 404 })
     case 'SELF_ROLE_CHANGE':
       return NextResponse.json({ error: err.message }, { status: 400 })
+    // リクエスト自体は正しいが、いまの組織の状態では受け付けられない
+    //（画面からは、複数の管理者が同時に互いを降格したときにだけ起きる）
+    case 'LAST_ADMIN':
+      return NextResponse.json({ error: err.message }, { status: 409 })
     default:
       return null
   }

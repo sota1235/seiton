@@ -51,12 +51,15 @@ describe('userErrorResponse', () => {
   it.each([
     ['NOT_FOUND', 404, 'Not Found'],
     ['SELF_ROLE_CHANGE', 400, 'msg'],
+    // 500 にしない（null を返すと rethrow されて 500 になる）
+    ['LAST_ADMIN', 409, 'msg'],
   ])('%s → %d', async (code, status, error) => {
     const res = await statusAndBody(userErrorResponse(new UserServiceError('msg', code as never)))
     expect(res).toEqual({ status, body: { error } })
   })
 
-  it('無関係なエラーは null', () => {
+  it('未知のコードと無関係なエラーは null', () => {
+    expect(userErrorResponse(new UserServiceError('x', 'UNKNOWN' as never))).toBeNull()
     expect(userErrorResponse(new Error('x'))).toBeNull()
   })
 })
