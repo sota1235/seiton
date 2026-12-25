@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { and, count, eq, inArray, ne } from 'drizzle-orm'
 import { db, integrations, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
-import { hasPermission } from '@seiton/shared'
+import { awsExternalIdForOrganization, hasPermission } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { auth } from '@/lib/auth'
 import { loadCurrentRole } from '@/lib/current-role'
@@ -106,7 +106,7 @@ export default async function IntegrationsPage() {
         )}
       </div>
 
-      {canCreate && <AvailableIntegrationsSection />}
+      {canCreate && <AvailableIntegrationsSection awsExternalId={awsExternalIdForOrganization(organizationId)} />}
     </div>
   )
 }

@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => {
   const paginateListUsersMock = vi.fn()
   const paginateListAccessKeysMock = vi.fn()
   const iamSendMock = vi.fn()
-  const fromTemporaryCredentialsMock = vi.fn(() => ({}))
+  // ExternalId の確認で呼ばれる AssumeRole。既定は「条件があるため拒否」
+  const assumeRoleMock = vi.fn()
+  const fromTemporaryCredentialsMock = vi.fn((_: { params: Record<string, unknown> }) => assumeRoleMock)
 
   // DB transaction 内部のモック（identityLocations 用）
   const txFindFirstMock = vi.fn()
@@ -35,6 +37,7 @@ const mocks = vi.hoisted(() => {
     paginateListUsersMock,
     paginateListAccessKeysMock,
     iamSendMock,
+    assumeRoleMock,
     fromTemporaryCredentialsMock,
     txFindFirstMock,
     txReturningMock,
@@ -171,6 +174,74 @@ describe('scanAWSIntegration', () => {
     vi.clearAllMocks()
     mocks.resolveServiceKeyTypeMock.mockResolvedValue({ serviceId: 'svc-aws', keyTypeId: 'kt-iam-access-key' })
     mocks.resolveLocationTypeMock.mockResolvedValue({ serviceId: 'lsvc-aws', typeId: 'ltype-aws-sm' })
+    mocks.assumeRoleMock.mockRejectedValue(accessDenied())
+  })
+
+  function accessDenied(): Error {
+    return Object.assign(new Error('User is not authorized to perform: sts:AssumeRole'), { name: 'AccessDenied' })
+  }
+
+  /** AssumeRole に渡した引数。1 件目がスキャン本体、2 件目が ExternalId の確認 */
+  function assumeRoleParams() {
+    const params = mocks.fromTemporaryCredentialsMock.mock.calls.map(([options]) => options.params)
+    expect(params).toHaveLength(2)
+    return { scan: params[0]!, check: params[1]! }
+  }
+
+  it('組織 ID を ExternalId として渡し、config の値は使わない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      ...mockIntegration,
+      config: { ...mockIntegration.config, externalId: 'org-2', ExternalId: 'org-2' },
+    })
+    setupDiscovery({})
+
+    await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(assumeRoleParams().scan['ExternalId']).toBe('org-1')
+  })
+
+  it('信頼ポリシーに ExternalId の条件があれば警告しない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({})
+    const collector = createScanLogCollector()
+
+    await scanAWSIntegration('integration-1', 'org-1', collector)
+
+    expect(collector.hasWarnings()).toBe(false)
+    // 確認では組織の正しい値を渡さない（渡すと条件の有無を区別できない）
+    const { scan, check } = assumeRoleParams()
+    expect(check['ExternalId']).toEqual(expect.any(String))
+    expect(check['ExternalId']).not.toBe('org-1')
+    // ExternalId 以外の条件で拒否された場合と混同しないよう、残りの引数は揃える
+    expect({ ...check, ExternalId: null }).toEqual({ ...scan, ExternalId: null })
+  })
+
+  it('別の ExternalId でも引き受けられるロールは警告し、スキャンは続ける', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.assumeRoleMock.mockResolvedValue({ accessKeyId: 'x', secretAccessKey: 'x' })
+    setupDiscovery({ secrets: [{ name: 'secret-a' }] })
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+    const collector = createScanLogCollector()
+
+    const result = await scanAWSIntegration('integration-1', 'org-1', collector)
+
+    expect(result.created).toBe(1)
+    expect(collector.drain()).toContainEqual(
+      expect.objectContaining({ level: 'warn', message: expect.stringContaining('ExternalId の条件がありません') }),
+    )
+  })
+
+  it('拒否以外の理由で確認に失敗した場合は、条件があるとはみなさず警告する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    mocks.assumeRoleMock.mockRejectedValue(new Error('socket hang up'))
+    setupDiscovery({})
+    const collector = createScanLogCollector()
+
+    await scanAWSIntegration('integration-1', 'org-1', collector)
+
+    expect(collector.drain()).toContainEqual(
+      expect.objectContaining({ level: 'warn', message: expect.stringMatching(/確認できませんでした.*socket hang up/) }),
+    )
   })
 
   /** iteration 開始時に投げる AsyncIterable。AWS SDK の paginator の失敗を模す */
