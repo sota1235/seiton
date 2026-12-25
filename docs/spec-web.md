@@ -275,7 +275,7 @@ type PolicyCondition = {
 
 - ヘッダー: 表示名・種別・最終スキャン（最新の実行が完走していなければその状態を併記）と、日常操作（**スキャン実行**、1Password は **同期対象を管理** + 未承認候補の件数バッジ）
 - タブ: **概要**（`/integrations/:id`）・**スキャン履歴**（`/integrations/:id/scan-logs`。`integration:view_scan_logs` のみ）
-- 概要タブ「接続設定」: 表示名（**変更**）・認証情報（**更新** / **設定**、「インベントリで見る」リンク）・種別ごとの接続先情報（GitHub: App ID / Installation ID、Google Cloud: 認証方式 / Organization / Project ID / Service Account、Cloudflare: Account ID、AWS: IAM ロール ARN / リージョン（**接続設定を編集**）、1Password: 同期タグ / アカウント URL）
+- 概要タブ「接続設定」: 表示名（**変更**）・認証情報（**更新** / **設定**、「インベントリで見る」リンク）・種別ごとの接続先情報（GitHub: App ID / Installation ID、Google Cloud: 認証方式 / Organization / Project ID / Service Account、Cloudflare: Account ID、AWS: IAM ロール ARN / リージョン（**接続設定を編集**）/ ExternalId（表示のみ）、1Password: 同期タグ / アカウント URL）
 - 概要タブ「切断」: 切断の説明とキー失効手順への導線、**切断** ボタン（`integration:delete`）。日常操作から離して置く
 - 切断済み（disconnected）の接続は一覧に出ないが、詳細ページは参照できる（操作は出さず、スキャン履歴を接続の記録として確認できる）
 
@@ -296,8 +296,9 @@ type PolicyCondition = {
 - GitHub App に Organization permissions の **Members: Read-only** が必要（スキャンには不要）
 
 **AWS 接続フロー**
-1. IAM ロール ARN を入力（読み取り専用ポリシーをアタッチ済みのロール）
-2. 接続テストを実行し、成功したら保存
+1. 接続フォームに、組織の **ExternalId**（`awsExternalIdForOrganization`。サーバーがセッションの組織から決める表示専用の値で、組織 ID と同じ）を表示する。利用者はこれを IAM ロールの信頼ポリシーの `sts:ExternalId` の条件に設定する
+2. IAM ロール ARN（読み取り専用ポリシーをアタッチ済みのロール）とリージョンを入力して保存する
+3. web は AWS の認証情報を持たないため、接続時の接続テストは行わない。ロールを引き受けられるかは、スキャン時に scanner が確かめる。信頼ポリシーに ExternalId の条件が無いロールは、スキャン履歴に警告を残してスキャンを続ける（`docs/spec-jobs.md`）
 
 **Google Cloud 接続フロー**
 1. Google Cloud プロジェクト ID を入力
