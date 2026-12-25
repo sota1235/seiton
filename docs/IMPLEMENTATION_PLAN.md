@@ -635,6 +635,9 @@ credential_services / location_services に分離しているサービス定義�
   - **デプロイ時の注意**: 既存の AWS インテグレーションは、接続先ロールの信頼ポリシーに `sts:ExternalId`（詳細ページの **接続設定** に表示される値）の条件を追加するまでスキャンが失敗する。staging の接続先ロール（`sota1235_terraform`）も対象
 - サインイン: 所属する組織をメールアドレスのドメインではなく ID トークンの `hd`（Google Workspace 組織のドメイン）で決め、`hd` の無い個人の Google アカウントは受け入れないようにした（`docs/spec-web.md` §2.1）
   - **デプロイ時の注意**: 個人の Google アカウントで登録済みの利用者はサインインできなくなる（データは残る）。以前の判定で作られた gmail.com などの組織も DB に残るため、不要なら個別に削除する
+- GitHub からのチーム同期: 全組織共通の環境変数の GitHub App（`GITHUB_APP_*`）をやめ、その組織が接続している GitHub インテグレーションの認証情報で取得するようにした（`docs/spec-web.md` §2.7）
+  - **デプロイ時の注意**: web の環境変数 `GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY` / `GITHUB_APP_INSTALLATION_ID` / `GITHUB_INTEGRATION_METHOD` は使われなくなった（`sota1235_terraform` と Secret Manager から削除してよい）。チーム同期を使う組織は、接続している GitHub App に Organization permissions の Members: Read-only を付ける
+  - web が credentials DB の認証情報を復号する経路がこの 1 つだけ増えた（値は返さない）。web での復号を避けたい場合は、scanner がスキャン時にチーム候補を集める方式への置き換えを検討する
 
 ### 直近の完了（インベントリのライフサイクル再編）
 - Credential / Location を active / archived の 2 状態 + 発行元同期列（issuer_*）+ 意思列（planned_action）に再編（`docs/spec-inventory-lifecycle.md`。マイグレーション 0026 / 0027）

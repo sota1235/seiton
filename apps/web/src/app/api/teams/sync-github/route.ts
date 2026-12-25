@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { App } from '@octokit/app'
-import { getGitHubConfig } from '@seiton/shared'
 import { syncTeamsFromGitHub } from '@seiton/db'
-import type { GitHubTeamInput } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { loadGitHubTeams } from '@/lib/github-teams'
 
 const syncAllSchema = z.object({
   mode: z.literal('all'),
@@ -17,90 +15,25 @@ const syncSelectedSchema = z.object({
 
 const syncGitHubTeamsSchema = z.union([syncAllSchema, syncSelectedSchema])
 
-async function fetchGitHubTeams(app: App, installationId: number): Promise<GitHubTeamInput[]> {
-  const octokit = await app.getInstallationOctokit(installationId)
-
-  const { data: installation } = await octokit.request('GET /app/installations/{installation_id}', {
-    installation_id: installationId,
-  })
-
-  const account = installation.account as { login?: string; type?: string } | null
-  const orgName = account?.login
-
-  if (!orgName) {
-    throw new Error('GitHub App installation is not associated with an account')
-  }
-
-  if (account?.type !== 'Organization') {
-    throw new Error(
-      `GitHub App is installed on a ${account?.type ?? 'unknown'} account "${orgName}", not an Organization. Team sync requires an Organization account.`,
-    )
-  }
-
-  const allTeams: GitHubTeamInput[] = []
-  let page = 1
-
-  while (true) {
-    const { data } = await octokit.request('GET /orgs/{org}/teams', {
-      org: orgName,
-      per_page: 100,
-      page,
-    })
-
-    for (const team of data) {
-      allTeams.push({
-        name: team.name,
-        description: team.description ?? null,
-      })
-    }
-
-    if (data.length < 100) break
-    page++
-  }
-
-  return allTeams
-}
-
 /**
- * GitHub App の設定を読み、インストール先 Organization のチーム一覧を取得する。
- * 設定がなければ 400、GitHub API に失敗すれば 502 のレスポンスを返す。
+ * GitHub からのチーム同期。
+ *
+ * チーム一覧は、セッションの組織が接続している GitHub インテグレーションから取得する
+ * （apps/web/src/lib/github-teams.ts）。同期するチームの内容はリクエストから受け取らず、
+ * 必ずサーバー側で GitHub から取り直す（body で受け取るのは「どの名前を選んだか」だけ）。
  */
-async function loadGitHubTeams(): Promise<GitHubTeamInput[] | NextResponse> {
-  const config = getGitHubConfig()
-  if (!config) {
-    return NextResponse.json(
-      { error: 'GitHub integration is not configured' },
-      { status: 400 },
-    )
-  }
-
-  const app = new App({
-    appId: config.appId,
-    privateKey: config.privateKey.replace(/\\n/g, '\n'),
-  })
-
-  try {
-    return await fetchGitHubTeams(app, config.installationId)
-  } catch (err) {
-    console.error('[sync-github-teams] Failed to fetch GitHub teams:', err)
-    const message = err instanceof Error ? err.message : 'Failed to fetch teams from GitHub'
-    return NextResponse.json(
-      { error: message },
-      { status: 502 },
-    )
-  }
-}
-
 export const POST = withAuth(
   { permission: ['team', 'create'], body: syncGitHubTeamsSchema },
   async ({ organizationId, userId, body }) => {
-    const gitHubTeams = await loadGitHubTeams()
-    if (gitHubTeams instanceof NextResponse) return gitHubTeams
+    const loaded = await loadGitHubTeams(organizationId)
+    if (!loaded.ok) {
+      return NextResponse.json({ error: loaded.error }, { status: loaded.status })
+    }
 
     const result = await syncTeamsFromGitHub({
       organizationId,
       mode: body.mode,
-      gitHubTeams,
+      gitHubTeams: loaded.teams,
       selectedTeamNames: body.mode === 'selected' ? body.teamNames : undefined,
       actorType: 'user',
       actorId: userId,
@@ -110,9 +43,11 @@ export const POST = withAuth(
   },
 )
 
-export const GET = withAuth({ permission: ['team', 'create'] }, async () => {
-  const gitHubTeams = await loadGitHubTeams()
-  if (gitHubTeams instanceof NextResponse) return gitHubTeams
+export const GET = withAuth({ permission: ['team', 'create'] }, async ({ organizationId }) => {
+  const loaded = await loadGitHubTeams(organizationId)
+  if (!loaded.ok) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status })
+  }
 
-  return NextResponse.json({ teams: gitHubTeams })
+  return NextResponse.json({ teams: loaded.teams })
 })

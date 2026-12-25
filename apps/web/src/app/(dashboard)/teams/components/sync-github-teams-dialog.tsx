@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { Loader2, Check } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
+import { DocsLink } from '@/components/docs-link'
 import { FormFooter } from '@/components/form-footer'
 
 type GitHubTeam = {
@@ -148,6 +149,10 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
             {fetchError && (
               <div className="py-8 text-center">
                 <p className="text-sm text-red-600 mb-3">{fetchError}</p>
+                {/* GitHub インテグレーションの接続や App の権限が原因のことが多いため、設定手順へ案内する */}
+                <div className="mb-4">
+                  <DocsLink slug="integrations/github" label="チームの同期に必要な設定を見る" />
+                </div>
                 <button
                   onClick={fetchGitHubTeams}
                   className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"

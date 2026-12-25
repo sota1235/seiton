@@ -284,11 +284,15 @@ type PolicyCondition = {
 - **認証情報の更新**: 設定済みの認証情報を上書きする（ローテーション時に使用）。保存済みの値は表示できないため、全項目を入力し直す。上書き後は App ID 等の表示情報も新しい認証情報の内容に更新される
 
 **GitHub App 接続フロー**
-- GitHub 連携は環境変数ベースで管理する（UI からの接続・切断は行わない）
-- 必要な環境変数: `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID`
-- 環境変数が設定されている場合、アプリ起動時に `integrations` テーブルへ自動同期される
-- 接続済みの場合、GitHub API（`GET /app`, `GET /app/installations/{id}`）から Organization 名・App 名を取得して詳細ページに表示
-- GitHub integration は環境変数で管理するため、UI の「切断」ボタンは表示しない
+- 接続ダイアログで App ID・Installation ID・Private Key を入力して保存する（認証情報は credentials DB に暗号化して保存する。秘密鍵の検証は §3.7）
+- GitHub App は組織ごとのインテグレーションとしてのみ登録する。プロセス共通の環境変数（`GITHUB_APP_*`）による連携は廃止した（全組織が同じ App を共有することになり、テナントを分離できないため）
+- web は接続時に GitHub への接続テストを行わない。App ID / Installation ID / Private Key の組み合わせが正しいかは、スキャン時に scanner が検証する
+
+**GitHub からのチーム同期**（`/teams` の **GitHub から同期**。`team:create` のみ）
+- `GET /api/teams/sync-github` が GitHub のチーム一覧を返し、`POST /api/teams/sync-github`（body: `{ mode: 'all' }` / `{ mode: 'selected', teamNames }`）が同名のチームを作成する（既存の同名チームはスキップ。メンバーは取り込まない）
+- チームは必ず **セッションの組織が接続している GitHub インテグレーション**（切断済みを除く）の認証情報で取得する（`apps/web/src/lib/github-teams.ts`）。複数ある場合は名前でまとめる。同期する内容はリクエストから受け取らず、`POST` でもサーバー側で GitHub から取り直す
+- 未接続・認証情報未設定は 400、GitHub からの取得失敗は 502 で、利用者にそのまま表示できる文言を返す。GitHub のエラーメッセージ自体は返さずログに残す
+- GitHub App に Organization permissions の **Members: Read-only** が必要（スキャンには不要）
 
 **AWS 接続フロー**
 1. 接続ダイアログに、組織の**外部 ID**（`awsExternalIdForOrganization`。サーバがセッションの組織から導出する表示専用の値）を表示する。利用者はこれを IAM ロールの信頼ポリシーの `sts:ExternalId` 条件に指定する
@@ -492,7 +496,8 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 
 **認証情報の取り扱い**
 
-- 保存済みの認証情報を**読み出す API は存在しない**。復号できるのはスキャン実行時の scanner-job のみで、Web の如何なるルートからも値を返さない
+- 保存済みの認証情報を**読み出す API は存在しない**。Web の如何なるルートからも値を返さない
+- 復号するのは、スキャンを実行する scanner-job と、web の GitHub からのチーム同期（§2.7）だけである。後者は復号した GitHub App の認証情報を GitHub API の呼び出しにのみ使い、モジュールの外へ値を渡さない
 - したがって更新は部分更新ではなく**全置換**とし、UI のフォームも既存値を出さず常に空で開く
 - 認証情報から抽出した非秘密情報（App ID / Installation ID / SA のメールアドレス等）のみ `integrations.config` に保存し、一覧の行の要約・詳細ページの表示に使う。抽出は `@seiton/credentials-db` の `extractPublicIntegrationConfig()` が許可リストで行う
 - 表示名変更・認証情報の上書き / 削除は `audit_logs`（`resourceType: integration`）に記録する。記録するのは非秘密情報のみ

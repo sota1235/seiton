@@ -87,4 +87,38 @@ test.describe('GitHub からの同期ダイアログ', () => {
     await dialog.getByText('閉じる', { exact: true }).click()
     await expect(dialog).toBeHidden()
   })
+
+  test('チームを取得できないときは理由と設定手順への導線が表示され、再試行できる', async ({ page }) => {
+    const teamName = uniqueName('GitHubTeam')
+    // GitHub インテグレーションを接続していない組織に API が返すエラー（apps/web/src/lib/github-teams.ts）
+    const notConnected =
+      'GitHub インテグレーションが接続されていません。Integrations 画面で GitHub を接続すると、その Organization のチームを同期できます。'
+    let connected = false
+    await page.route('**/api/teams/sync-github', (route) =>
+      connected
+        ? route.fulfill({ json: { teams: [{ name: teamName, description: null }] } })
+        : route.fulfill({ status: 400, json: { error: notConnected } }),
+    )
+
+    await page.goto('/teams')
+    await page.getByRole('button', { name: 'GitHub から同期' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText(notConnected)).toBeVisible()
+    // 取得できていないのに「同期する」ボタンを出さない
+    await expect(dialog.getByRole('button', { name: /件を同期する/ })).toHaveCount(0)
+
+    const docsLink = dialog.getByRole('link', { name: 'チームの同期に必要な設定を見る' })
+    await expect(docsLink).toHaveAttribute('href', '/docs/integrations/github')
+    const popupPromise = page.waitForEvent('popup')
+    await docsLink.click()
+    const docsPage = await popupPromise
+    await expect(docsPage.getByRole('heading', { name: 'GitHub のチームを取り込む' })).toBeVisible()
+
+    // 接続を済ませてから再試行すると、ダイアログを開き直さなくてもチームが表示される
+    connected = true
+    await dialog.getByRole('button', { name: '再試行' }).click()
+    await expect(dialog.getByText(teamName)).toBeVisible()
+    await expect(dialog.getByText(notConnected)).toBeHidden()
+  })
 })

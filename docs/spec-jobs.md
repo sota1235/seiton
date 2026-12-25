@@ -37,7 +37,7 @@
 | Environment Secrets | Secret 名、環境名、リポジトリ名、作成日、更新日 |
 
 - 使用 API: GitHub Apps REST API（`/orgs/{org}/actions/secrets`, `/repos/{owner}/{repo}/actions/secrets`）
-- 認証: GitHub App Installation Token（環境変数 `GITHUB_APP_INSTALLATION_ID` で指定された Installation ID から取得）
+- 認証: GitHub App Installation Token（インテグレーションごとに credentials DB へ保存した App ID・Private Key・Installation ID から取得。環境変数の GitHub App は使わない）
 - Organization 名: `GET /app/installations/{installation_id}` の `account.login` から動的に取得
 
 #### Google Cloud

@@ -142,6 +142,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `integrations/components/aws-external-id-field.tsx`（外部 ID の項目）・`packages/shared/src/aws-external-id.ts`（外部 ID の形式） | `integrations/aws.md` |
 | `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
 | `jobs/scanner/src/github*.ts`（スキャン対象・呼び出す API） | `integrations/github.md` |
+| `teams/components/sync-github-teams-dialog.tsx`（GitHub からのチーム同期）・`apps/web/src/lib/github-teams.ts`（必要な権限・エラー文言） | `integrations/github.md`（GitHub のチームを取り込む） |
 | `jobs/scanner/src/gcp*.ts`（スキャン対象・呼び出す API） | `integrations/google-cloud.md` |
 | `jobs/scanner/src/cloudflare*.ts`（スキャン対象・呼び出す API） | `integrations/cloudflare.md` |
 | `jobs/scanner/src/aws*.ts`（スキャン対象・必要な IAM 権限） | `integrations/aws.md` |

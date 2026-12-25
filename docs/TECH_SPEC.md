@@ -119,7 +119,6 @@
 
 | シークレット | 参照サービス |
 | --- | --- |
-| GitHub App Private Key | scanner-job / web |
 | Slack Bot Token / Signing Secret | slack-app |
 | AWS Access Key（スキャン用） | scanner-job |
 | Database 接続文字列（`DATABASE_URL` / `CREDENTIALS_DB_URL`） | web・slack-app・Jobs |
