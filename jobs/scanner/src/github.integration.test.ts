@@ -14,6 +14,10 @@ import { createScanLogCollector } from './scan-log-collector'
  */
 
 const state = vi.hoisted(() => ({
+  /** Organization Secret の名前 */
+  orgSecrets: [] as string[],
+  /** Organization Secret の一覧取得を失敗させる */
+  failOrgSecrets: false,
   /** GET /installation/repositories が返すリポジトリ */
   repos: [] as { name: string; full_name: string }[],
   /** リポジトリ一覧の取得自体を失敗させる */
@@ -66,7 +70,20 @@ vi.mock('@octokit/app', () => ({
 }))
 
 vi.mock('./github-fetch', () => ({
-  fetchOrgSecrets: async () => [],
+  fetchOrgSecrets: async (_octokit: unknown, orgName: string) => {
+    if (state.failOrgSecrets) {
+      return { secrets: [], failed: true }
+    }
+    return {
+      secrets: state.orgSecrets.map((name) => ({
+        name,
+        path: orgName,
+        locationType: 'github_org_secret',
+        rawMetadata: {},
+      })),
+      failed: false,
+    }
+  },
   fetchRepoSecrets: async (
     _octokit: unknown,
     _orgName: string,
@@ -158,6 +175,8 @@ describe('scanGitHubIntegration（実 DB）', () => {
   })
 
   beforeEach(() => {
+    state.orgSecrets = []
+    state.failOrgSecrets = false
     state.repos = []
     state.failListing = false
     state.repoSecrets.clear()
@@ -225,6 +244,44 @@ describe('scanGitHubIntegration（実 DB）', () => {
     const webRow = rows.find((r) => r.identifier.includes(':test-org/web:'))
     expect(appRow?.archivedAt).toBeNull()
     expect(webRow?.archivedAt).not.toBeNull()
+  })
+
+  it('Organization Secret の取得失敗は「見えなかっただけ」として、Organization Secret をアーカイブしない', async () => {
+    const fixture = await createIntegrationFixture()
+    state.orgSecrets = ['ORG_SECRET_A', 'ORG_SECRET_B']
+    state.repos = [{ name: 'app', full_name: 'test-org/app' }]
+    state.repoSecrets.set('test-org/app', ['APP_SECRET'])
+    const first = await scan(fixture)
+    expect(first.created).toBe(3)
+
+    // Organization Secret は取得失敗（見えないだけ）、リポジトリのシークレットは本当に消えた
+    state.failOrgSecrets = true
+    state.repoSecrets.set('test-org/app', [])
+    const result = await scan(fixture)
+    expect(result.deleted).toBe(1)
+
+    const rows = await listLocations(fixture.integrationId)
+    const orgRows = rows.filter((r) => r.identifier.startsWith('github_org_secret:'))
+    const appRow = rows.find((r) => r.identifier.includes(':test-org/app:'))
+    expect(orgRows).toHaveLength(2)
+    expect(orgRows.every((r) => r.archivedAt === null)).toBe(true)
+    expect(appRow?.archivedAt).not.toBeNull()
+  })
+
+  it('Organization Secret を取得できたスキャンでは、消えた Organization Secret だけをアーカイブする', async () => {
+    const fixture = await createIntegrationFixture()
+    state.orgSecrets = ['KEPT_ORG_SECRET', 'OLD_ORG_SECRET']
+    await scan(fixture)
+
+    state.orgSecrets = ['KEPT_ORG_SECRET']
+    const result = await scan(fixture)
+    expect(result.deleted).toBe(1)
+
+    const rows = await listLocations(fixture.integrationId)
+    const kept = rows.find((r) => r.identifier.endsWith(':KEPT_ORG_SECRET'))
+    const gone = rows.find((r) => r.identifier.endsWith(':OLD_ORG_SECRET'))
+    expect(kept?.archivedAt).toBeNull()
+    expect(gone?.archivedAt).not.toBeNull()
   })
 
   it('Deploy Key の存在を同期する: 検出元を付与し、消えたら消失時刻を付け、再検出でクリアする', async () => {

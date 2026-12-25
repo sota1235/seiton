@@ -188,6 +188,34 @@ describe('discoverSecrets', () => {
     expect(mocks.request).toHaveBeenCalledTimes(306)
   })
 
+  it('Organization Secret の取得に失敗しても続行し、失敗したことを呼び出し側へ伝える', async () => {
+    mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
+    mocks.request
+      .mockRejectedValueOnce(Object.assign(new Error('Resource not accessible by integration'), { status: 403 }))
+      .mockResolvedValueOnce({ data: { repositories: [{ name: 'repo1', full_name: 'org/repo1' }] } })
+      .mockResolvedValueOnce({ data: { secrets: [{ name: 'REPO_S', created_at: '', updated_at: '' }] } })
+      .mockResolvedValueOnce({ data: { environments: [] } })
+      .mockResolvedValueOnce({ data: [] })
+
+    const app = new App({ appId: 'x', privateKey: 'x' }) as any
+    const result = await discoverSecrets(app, 123, 'my-org')
+
+    expect(result.orgSecretsFetchFailed).toBe(true)
+    expect(result.secrets.map((s) => s.name)).toEqual(['REPO_S'])
+  })
+
+  it('Organization Secret を取得できた場合は失敗として扱わない', async () => {
+    mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
+    mocks.request
+      .mockResolvedValueOnce({ data: { secrets: [] } })
+      .mockResolvedValueOnce({ data: { repositories: [] } })
+
+    const app = new App({ appId: 'x', privateKey: 'x' }) as any
+    const result = await discoverSecrets(app, 123, 'my-org')
+
+    expect(result.orgSecretsFetchFailed).toBe(false)
+  })
+
   it('リポジトリ一覧の取得エラー時は DB を触らずに中止する（0 件と区別できないため）', async () => {
     mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
     mocks.request
