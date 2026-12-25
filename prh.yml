@@ -56,6 +56,18 @@ rules:
     patterns:
       - IAMロール
       - IAM Role
+  # AWS 接続フォーム・接続設定のラベル「外部 ID」に合わせる。
+  # 条件キーの sts:ExternalId（空白なし）は壊さないよう、誤記のパターンだけを列挙する
+  - expected: 外部 ID
+    patterns:
+      - 外部ID
+      - External ID
+      - エクスターナル ID
+  # AWS コンソール（日本語）の表記に合わせる
+  - expected: 信頼ポリシー
+    patterns:
+      - トラストポリシー
+      - 信頼関係ポリシー
   - expected: Cloud Run
     patterns:
       - cloud run

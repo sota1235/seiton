@@ -624,7 +624,15 @@ credential_services / location_services に分離しているサービス定義�
 
 ### 現在のステータス
 - 現在フェーズ: **Phase 13 完了 + インベントリのライフサイクル再編（spec-inventory-lifecycle.md Phase A〜C）実装済み**
-- 最終更新: 2026-08-27
+- 最終更新: 2026-12-25
+
+### 直近の完了（セキュリティ・堅牢性の監査指摘への対応）
+- Location のメタデータ更新（`PATCH /api/inventory/:nhiId`）をサービス層に通し、他組織の ID を拒否するようにした
+- 既知の脆弱性がある依存を更新（pnpm 12.30.1・zod 4 系ほか）。Storybook 9.1.21 以降は `trustPolicy: no-downgrade` に阻まれるため未更新（`trustPolicyExclude` に入れるかの判断が必要）
+- GitHub の Organization Secret の取得に失敗したとき、既存の Location をアーカイブしないようにした
+- スキャンに時間上限を設けた（外部 API 30 秒・ジョブ 25 分。打ち切り後は worker を再起動する）。詳細は `docs/spec-scan-async-execution.md` §4.6
+- AWS: AssumeRole に組織ごとの外部 ID を付け、外部 ID を必須にしていないロールはスキャンしないようにした（`docs/spec-jobs.md` の「外部 ID」）
+  - **デプロイ時の注意**: 既存の AWS インテグレーションは、接続先ロールの信頼ポリシーに `sts:ExternalId`（詳細ページの **接続設定** に表示される値）の条件を追加するまでスキャンが失敗する。staging の接続先ロール（`sota1235_terraform`）も対象
 
 ### 直近の完了（インベントリのライフサイクル再編）
 - Credential / Location を active / archived の 2 状態 + 発行元同期列（issuer_*）+ 意思列（planned_action）に再編（`docs/spec-inventory-lifecycle.md`。マイグレーション 0026 / 0027）

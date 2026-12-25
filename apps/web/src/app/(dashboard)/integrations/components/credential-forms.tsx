@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { DocsLink } from '@/components/docs-link'
 import { apiErrorMessage } from '@/lib/api-error'
+import { AWSExternalIdField } from './aws-external-id-field'
 
 type CredentialFormProps = {
   /**
@@ -428,7 +429,11 @@ export function AWSConfigForm({
   isSaving,
   error,
   submitLabel = '保存する',
-}: CredentialFormProps) {
+  externalId,
+}: CredentialFormProps & {
+  /** この組織の外部 ID（サーバがセッションの組織から導出した値） */
+  externalId: string
+}) {
   const [roleArn, setRoleArn] = useState('')
   const [region, setRegion] = useState('')
 
@@ -446,6 +451,7 @@ export function AWSConfigForm({
         slug="integrations/aws"
         label="IAM ロールの作成とセットアップ手順を見る"
       />
+      <AWSExternalIdField externalId={externalId} />
       <div>
         <label className="block text-xs font-medium text-gray-600 mb-1">
           IAM ロール ARN <span className="text-red-500">*</span>

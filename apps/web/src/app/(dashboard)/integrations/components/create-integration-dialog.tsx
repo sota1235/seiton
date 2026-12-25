@@ -11,6 +11,8 @@ type CreateIntegrationDialogProps = {
   onClose: () => void
   integrationType: IntegrationType
   onCreated: () => void
+  /** この組織の AWS 外部 ID。AWS の接続フォームに表示する */
+  awsExternalId: string
 }
 
 const defaultDisplayNames = INTEGRATION_TYPE_LABELS
@@ -20,6 +22,7 @@ export function CreateIntegrationDialog({
   onClose,
   integrationType,
   onCreated,
+  awsExternalId,
 }: CreateIntegrationDialogProps) {
   const [displayName, setDisplayName] = useState(defaultDisplayNames[integrationType] ?? '')
   const [isSaving, setIsSaving] = useState(false)
@@ -127,6 +130,7 @@ export function CreateIntegrationDialog({
             isSaving={isSaving}
             error={error}
             submitLabel="作成する"
+            externalId={awsExternalId}
           />
         )}
         {integrationType === 'cloudflare' && (

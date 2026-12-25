@@ -30,6 +30,7 @@ export function IntegrationOverview({
   info,
   hasCredential,
   managedCredentialId,
+  awsExternalId,
   canUpdate,
   canDelete,
 }: {
@@ -38,6 +39,8 @@ export function IntegrationOverview({
   hasCredential: boolean
   /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
   managedCredentialId: string | null
+  /** この組織の AWS 外部 ID（サーバがセッションの組織から導出した値）。AWS 以外では null */
+  awsExternalId: string | null
   canUpdate: boolean
   canDelete: boolean
 }) {
@@ -193,6 +196,11 @@ export function IntegrationOverview({
               {awsInfo?.roleArn ? <Mono>{awsInfo.roleArn}</Mono> : <Unset />}
             </Row>
             <Row label="リージョン">{awsInfo?.region ? <Mono>{awsInfo.region}</Mono> : <Unset />}</Row>
+            {awsExternalId && (
+              <Row label="外部 ID">
+                <Mono>{awsExternalId}</Mono>
+              </Row>
+            )}
           </>
         )}
 
@@ -247,14 +255,17 @@ export function IntegrationOverview({
         onRenamed={() => router.refresh()}
       />
 
-      <AWSConfigDialog
-        open={showAWSConfigDialog}
-        onClose={() => setShowAWSConfigDialog(false)}
-        integrationId={integration.id}
-        currentRoleArn={awsInfo?.roleArn ?? null}
-        currentRegion={awsInfo?.region ?? null}
-        onSaved={() => router.refresh()}
-      />
+      {awsExternalId && (
+        <AWSConfigDialog
+          open={showAWSConfigDialog}
+          onClose={() => setShowAWSConfigDialog(false)}
+          integrationId={integration.id}
+          currentRoleArn={awsInfo?.roleArn ?? null}
+          currentRegion={awsInfo?.region ?? null}
+          externalId={awsExternalId}
+          onSaved={() => router.refresh()}
+        />
+      )}
 
       <CredentialDialog
         open={showCredentialDialog}
