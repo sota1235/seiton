@@ -638,6 +638,12 @@ credential_services / location_services に分離しているサービス定義�
 - GitHub からのチーム同期: 全組織共通の環境変数の GitHub App（`GITHUB_APP_*`）をやめ、その組織が接続している GitHub インテグレーションの認証情報で取得するようにした（`docs/spec-web.md` §2.7）
   - **デプロイ時の注意**: web の環境変数 `GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY` / `GITHUB_APP_INSTALLATION_ID` / `GITHUB_INTEGRATION_METHOD` は使われなくなった（`sota1235_terraform` と Secret Manager から削除してよい）。チーム同期を使う組織は、接続している GitHub App に Organization permissions の Members: Read-only を付ける
   - web が credentials DB の認証情報を復号する経路がこの 1 つだけ増えた（値は返さない）。web での復号を避けたい場合は、scanner がスキャン時にチーム候補を集める方式への置き換えを検討する
+- Slack 連携の Internal API（`/api/internal/*`）: セッション認証のリダイレクト対象から外して slack-app から呼べるようにし、同時に操作対象の組織を web の設定（`SLACK_ORGANIZATION_ID`）で固定した。呼び出し側が `x-organization-id` で組織を選ぶ方式は廃止（`docs/spec-web.md` §3.8・`docs/spec-slack-app.md` §7）
+  - DM の宛先を Slack のユーザー ID に限定、DM・モーダル・完了メッセージに出す外部由来の値をエスケープ、使われていなかった `inboxItemId` をプロトコルから削除、web → Slack の呼び出しは 10 秒・再試行なしに変更
+  - 回答した Slack ユーザーを seiton のユーザーに対応付けるようにした（`users.slack_user_id`。無ければ Slack が確認済みのメールアドレスで照合して書き込み、監査ログ `user.slack_link` を残す）。これまでは `slack_user_id` を書き込む処理が無く、Slack からの操作は常に操作者不明で記録されていた
+  - Slack への通信がタイムアウト・切断したとき、エラーログに Slack のボットトークン（`Authorization` ヘッダ）が出力されていたのを止めた（web・slack-app とも `attachOriginalToWebAPIRequestError: false`）。**過去に web / slack-app のログへトークンが出ていないか確認し、出ていればボットトークンを再発行する**
+  - **デプロイ時の注意**: web に `SLACK_ORGANIZATION_ID`（連携する組織の `organizations.id`）を設定する。未設定だと Internal API は 500 を返す。slack-app の `DEFAULT_ORGANIZATION_ID` は使われなくなった。Slack アプリの Bot Token Scopes に `users:read.email` が必要（無い場合も登録はできるが、操作者が記録されない）
+  - **未対応**: アプリ層での Google-signed ID Token / IAP アサーションの検証（現状は共有シークレット + 前段の IAP）、最初の依頼 DM を送る契機（転送の `send-dm` しか呼び出し元が無い）、転送回数の上限（spec の「最大 2 回」）、複数組織での Slack 連携
 
 ### 直近の完了（インベントリのライフサイクル再編）
 - Credential / Location を active / archived の 2 状態 + 発行元同期列（issuer_*）+ 意思列（planned_action）に再編（`docs/spec-inventory-lifecycle.md`。マイグレーション 0026 / 0027）
@@ -721,7 +727,7 @@ Phase 11（ノートによる束ね管理）は PR #121 でマージ済み：
 - `vitest.config.ts` に `@/` エイリアスを追加済み（`apps/web/vitest.config.ts`）
 - `apps/slack-app` は `@seiton/db` に依存しない（全て Web Internal API 経由）
 - DM 送信は Web 側（`@slack/web-api`）で行い、slack-app はインタラクションのみ処理する
-- Internal API 認証は開発環境で Bearer トークン（`INTERNAL_API_SECRET`）、本番は Google-signed ID Token（Phase 10 で対応）
+- Internal API 認証は共有シークレット（`INTERNAL_API_SECRET` の Bearer トークン）で、操作対象の組織は web の `SLACK_ORGANIZATION_ID` で固定する。Google-signed ID Token の検証は未実装（デプロイ環境では前段の IAP が slack-app のサービスアカウントだけを通す）
 - `enrichment-completed` Pub/Sub 発行は Phase 6 で対応
 - staging インフラ（`terraform/google/seiton-staging/`）は `terraform apply` 済み・Secret Manager にも値投入済み。残タスクは Google OAuth staging用クライアントの発行（プレースホルダーからの差し替え）と GitHub repository variables 設定
 - `google_sql_database_instance` は `db-f1-micro` のような shared-core tier を使う場合 `settings.edition = "ENTERPRISE"` を明示すること（新規プロジェクトのデフォルト `ENTERPRISE_PLUS` では非対応でエラーになる）

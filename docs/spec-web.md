@@ -341,7 +341,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 ### 認証・認可
 
 - **Web UI → API**: Auth.js のセッション Cookie
-- **slack-app → API**: Google-signed ID Token（`Authorization: Bearer <token>` ヘッダー）
+- **slack-app → API**（`/api/internal/*`）: 共有シークレット（`Authorization: Bearer <INTERNAL_API_SECRET>`）。操作対象の組織は web 側の設定で固定する（§3.8）。アプリ層での Google-signed ID Token の検証は**未実装**で、デプロイ環境では web の前段の IAP が slack-app のサービスアカウントだけを通す
 - **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。権限不足時は 403 を返す。各ルートは `withAuth({ permission: [resource, action], params, body, mapError }, handler)` で権限チェック・パスパラメータ／ボディの Zod 検証・サービス層エラーの HTTP 変換を宣言し、ハンドラには検証済みの入力だけが渡る（`apps/web/src/lib/api-auth.ts` / `api-route.ts`）。宣言に収まらない独自フローを持つルートは `requirePermission(authCtx, resource, action)` の early return を直接使う
 
 ### 3.1 認証
@@ -401,7 +401,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 
 - **未指定の場合は作成者自身が管理者になる**（管理者不在のリソースを作らないための既定値）。明示的に `[]` を渡した場合のみ管理者なしで作成される
 - 作成 UI（Location 追加ダイアログ / Credential 追加ダイアログ）はログイン中のユーザーを初期値として表示し、他のメンバーを追加・削除できる。ユーザー一覧（`GET /api/users`）の取得前・取得失敗時は `adminUserIds` を送らず、サーバー側の既定値に委ねる（管理者不在で作成されるのを防ぐため、UI 側で `[]` にフォールバックしてはならない）
-- Slack 経由の Enrichment（`POST /api/internal/enrichment`）では、`slackUserId` から解決したユーザーが既定の管理者になる。解決できない場合のみ管理者なしで作成される
+- Slack 経由の Enrichment（`POST /api/internal/enrichment`）では、`slackUserId` から解決したユーザー（解決方法は §3.8）が既定の管理者になる。解決できない場合のみ管理者なしで作成される。Slack からは `adminUserIds` を指定できない
 - 他組織のユーザーを指定した場合は 400（`INVALID_ADMIN`）を返す
 - 本体レコードと管理者は同一トランザクションで登録し、監査ログの `after.adminUserIds` に記録する
 - 作成後の追加・削除は各詳細画面の管理者セクション（`/api/inventory/:nhiId/admins`・`/api/inventory/credentials/:credentialId/admins`）から行う
@@ -507,26 +507,75 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
-| `GET` | `/api/internal/locations/:locationId` | Enrichment 用の Location 情報取得 |
-| `POST` | `/api/internal/enrichment` | Slack での Enrichment 完了データを受け取り NHI を更新 |
-| `POST` | `/api/internal/inbox` | slack-app が Inbox アイテムを作成する |
-| `GET` | `/api/internal/notes` | Slack の `external_select` 用ノート検索（クエリ: `q` / `limit`。active のみ） |
+| `GET` | `/api/internal/locations/:locationId` | Enrichment 用の Location 情報取得（同じ識別子の未紐付け Location を含む） |
+| `GET` | `/api/internal/teams` | Enrichment モーダルの管理チーム選択肢 |
+| `GET` | `/api/internal/credential-options` | Enrichment モーダルのサービス・キータイプ選択肢 |
+| `POST` | `/api/internal/enrichment` | Slack での Enrichment 完了データを受け取り Credential を登録して Location と紐付ける |
+| `POST` | `/api/internal/send-dm` | Enrichment の依頼 DM を指定した Slack ユーザーへ送る（「担当者でない」からの転送で使う） |
+| `POST` | `/api/internal/inbox` | slack-app が Inbox アイテムを作成する（未実装） |
+| `GET` | `/api/internal/notes` | Slack の `external_select` 用ノート検索（クエリ: `q` / `limit`。active のみ）（未実装） |
+
+#### 認証と、操作対象の組織
+
+`/api/internal/*` はセッション Cookie を使わない（`apps/web/src/proxy.ts` の matcher から除外している。除外しないと、Cookie を持たない slack-app の呼び出しがすべて `/login` へリダイレクトされる）。代わりに、配下の全ルートを `withInternalAuth`（`apps/web/src/lib/internal-api-auth.ts`）で包む。包み忘れは `apps/web/src/app/api/internal/internal-routes.test.ts` が検出する。
+
+| 順 | 検査 | 失敗時 |
+| --- | --- | --- |
+| 1 | `INTERNAL_API_SECRET` が 32 文字以上で設定されている | 500 |
+| 2 | `Authorization: Bearer <INTERNAL_API_SECRET>` が一致する（タイミング安全な比較） | 401 |
+| 3 | `SLACK_ORGANIZATION_ID`（web の環境変数。`organizations.id`）が設定されている | 500 |
+| 4 | `x-organization-id` ヘッダが付いている場合、3 の値と一致する | 403 |
+
+- **操作対象の組織は 3 の設定値だけで決まる。** 呼び出し側は組織を指定できない（以前は `x-organization-id` ヘッダの値をそのまま使っており、共有シークレットを持つ呼び出し元が任意の組織を読み書きできた）。4 は、古い slack-app が別の組織を名指しして呼んだ場合に、黙って設定値の組織を操作してしまわないための検査で、ヘッダは無くてよい
+- Slack アプリは 1 つのワークスペースにインストールする前提のため、web 1 デプロイにつき Slack と連携できる組織は 1 つ。複数の組織で使うには、Slack のチーム ID と組織の対応をデータとして持つ変更が要る（未対応）
+- 共有シークレットは web と slack-app の双方が持つ。デプロイ環境では web の前段に IAP があり、slack-app はサービスアカウントの自己署名 JWT を `Proxy-Authorization` に付けて IAP を通過する。IAP が検証済みであることを示すヘッダ（`x-goog-iap-jwt-assertion`）や Google-signed ID Token の、アプリ層での検証は未実装
+
+#### 入力の制限
+
+- `slackUserId` / `targetSlackUserId` は Slack のユーザー ID（`U` か `W` で始まる英大文字と数字）だけを受け付ける。`chat.postMessage` の `channel` はチャンネル ID やチャンネル名も受け付けるため、形式を絞らないと DM の宛先としてチャンネルを指定できてしまう
+- DM の本文は `locationId` から引いた Location の内容だけで組み立てる。呼び出し側から文面は渡せない
+- Location の識別子・パス・サービス名は外部サービスから取り込んだ値のため、Slack の mrkdwn として解釈されないようエスケープする（`@seiton/shared` の `escapeSlackMrkdwn` / `slackInlineCode`）。あわせて `verbatim: true` を指定し、素の URL やチャンネル名が自動でリンクに変換されないようにする
+- DM のボタンが持つ値は `{ "locationId": "..." }` のみ
+
+#### Slack ユーザーと seiton ユーザーの対応付け
+
+`POST /api/internal/enrichment` は、回答した Slack ユーザーを次の順で seiton のユーザーに対応付ける（`apps/web/src/lib/slack-users.ts`）。対応付いたユーザーが監査ログの操作者・`enriched_by`・既定の管理者になる。
+
+1. `users.slack_user_id` が一致する、設定された組織のユーザー
+2. いなければ Slack の `users.info` でメールアドレスを取得し、**Slack が確認済みとしている場合に限り**、同じメールアドレスを持つ設定された組織のユーザー。見つかれば `users.slack_user_id` に書き込み、監査ログ `user.slack_link`（`actorType: system`）を残す
+3. どちらでも見つからない場合（seiton にサインインしたことがない人・ボット・ゲスト・Slack の呼び出しに失敗した場合）は対応付けずに登録を続ける。操作者は不明として記録される
+
+2 には Bot Token Scope `users:read.email` が必要。
+
+#### Slack クライアントの設定
+
+web から Slack への呼び出し（`apps/web/src/lib/slack.ts` の `SLACK_CLIENT_OPTIONS`）は次のとおり。設定が実際の SDK でどう働くかは `slack-client-options.test.ts` がモックなしで確かめる。
+
+- タイムアウト 10 秒・再試行なし・レート制限時は待たずに失敗。失敗時は `send-dm` が 502 を返す（`@slack/web-api` の既定は最大 10 回・約 30 分の再試行で、その間 web のリクエストが返らなくなるため）
+- `attachOriginalToWebAPIRequestError: false`。既定では、通信エラー（タイムアウト・接続断）のエラーに HTTP クライアントの元のエラーが付き、そこにリクエストヘッダ（`Authorization: Bearer <ボットトークン>`）が含まれる。エラーをログに出すとトークンがログに残るため、付けさせない。slack-app の Bolt クライアントにも同じ設定を入れている（`apps/slack-app/src/app.ts`）
 
 **POST /api/internal/enrichment リクエスト例**
 ```json
 {
   "locationId": "loc_xxx",
-  "slackUserId": "U12345",
+  "slackUserId": "U012ABCDEF",
   "credential": {
-    "serviceName": "Stripe",
-    "keyType": "API Key",
+    "serviceId": "svc_xxx",
+    "keyTypeId": "kt_xxx",
     "purpose": "本番決済処理",
-    "permissions": "全決済データの読み書き・払い戻し",
-    "teamId": "team_xxx",
+    "permissions": { "source": "manual", "freeText": "全決済データの読み書き・払い戻し" },
+    "ownerTeamId": "team_xxx",
     "sensitivityLevel": "critical"
-  },
-  "noteId": "note_xxx"
+  }
 }
 ```
 
-`noteId` は任意。指定された場合、作成された Credential を該当ノートに追加する（`note_credentials`）。
+`credential` の項目は Credential 作成 API と共通（`credentialInputSchema`）。同じ識別子を持つ未紐付けの Location は、指定しなくても同じ Credential に紐付く。ノートへの追加（`noteId`）は未実装。
+
+**POST /api/internal/send-dm リクエスト例**
+```json
+{
+  "locationId": "loc_xxx",
+  "targetSlackUserId": "U012ABCDEF"
+}
+```

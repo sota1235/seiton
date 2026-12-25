@@ -7,8 +7,15 @@ export const idSchema = z.string().min(1).max(36)
 /** 再利用可能な userId スキーマ */
 export const userIdSchema = idSchema
 
-/** Slack User ID スキーマ */
-export const slackUserIdSchema = z.string().min(1).max(50)
+/**
+ * Slack User ID スキーマ。
+ *
+ * ユーザー ID の形式（`U` または `W` で始まる英大文字と数字）だけを通す。
+ * この値は `chat.postMessage` の宛先にそのまま渡すため、形式を見ないと
+ * チャンネル ID（`C…`）やチャンネル名（`#general`）を渡して、bot にチャンネルへ
+ * 投稿させることができてしまう。全体の長さは DB カラム（users.slack_user_id）の上限に合わせる
+ */
+export const slackUserIdSchema = z.string().regex(/^[UW][A-Z0-9]{2,49}$/)
 
 /** Credential 名スキーマ（一覧で見分けるための任意の表示名） */
 export const credentialNameSchema = z.string().trim().max(CREDENTIAL_NAME_MAX_LENGTH)

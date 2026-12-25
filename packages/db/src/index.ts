@@ -85,10 +85,13 @@ export {
 } from './services/tenant-validation'
 export {
   updateUserRole,
+  findUserBySlackUserId,
+  linkSlackUserByEmail,
   UserServiceError,
 } from './services/user-service'
 export type {
   UpdateUserRoleParams,
+  LinkSlackUserByEmailParams,
 } from './services/user-service'
 export {
   createNote,

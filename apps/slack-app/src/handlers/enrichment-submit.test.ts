@@ -36,11 +36,7 @@ describe('enrichment_submit handler', () => {
     await handler({
       ack,
       view: {
-        private_metadata: JSON.stringify({
-          locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
-        }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
         state: {
           values: {
             service: { service_select: { selected_option: { value: 'svc-1' } } },
@@ -66,8 +62,10 @@ describe('enrichment_submit handler', () => {
           keyTypeId: 'kt-1',
         }),
       }),
-      'org-1',
     )
+    // 操作対象の組織は渡さない（web が自身の設定で決める）
+    expect(mocks.submitEnrichment.mock.calls[0]).toHaveLength(1)
+    expect(mocks.submitEnrichment.mock.calls[0]?.[0]).not.toHaveProperty('organizationId')
     expect(mocks.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         channel: 'U12345',
@@ -81,11 +79,7 @@ describe('enrichment_submit handler', () => {
     await handler({
       ack,
       view: {
-        private_metadata: JSON.stringify({
-          locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
-        }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
         state: {
           values: {
             service: { service_select: { selected_option: { value: 'svc-1' } } },
@@ -104,7 +98,6 @@ describe('enrichment_submit handler', () => {
           permissions: { source: 'manual', freeText: 'repo, write:packages' },
         }),
       }),
-      'org-1',
     )
   })
 
@@ -114,11 +107,7 @@ describe('enrichment_submit handler', () => {
     await handler({
       ack,
       view: {
-        private_metadata: JSON.stringify({
-          locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
-        }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
         state: {
           values: {
             service: { service_select: { selected_option: { value: 'svc-1' } } },
@@ -135,6 +124,101 @@ describe('enrichment_submit handler', () => {
     expect(arg.credential).not.toHaveProperty('permissions')
   })
 
+  it('モーダルに預けた値に組織が書かれていても、API には渡さない', async () => {
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      view: {
+        // 以前のバージョンが開いたモーダルには organizationId と inboxItemId が入っている
+        private_metadata: JSON.stringify({
+          locationId: 'loc-1',
+          inboxItemId: 'inbox-1',
+          organizationId: 'org-other',
+        }),
+        state: {
+          values: {
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(mocks.submitEnrichment).toHaveBeenCalledTimes(1)
+    expect(mocks.submitEnrichment.mock.calls[0]).toHaveLength(1)
+    expect(JSON.stringify(mocks.submitEnrichment.mock.calls[0])).not.toContain('org-other')
+  })
+
+  it('回答した人は Slack のペイロードの user から取り、フォームの値からは取らない', async () => {
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      view: {
+        private_metadata: JSON.stringify({ locationId: 'loc-1', slackUserId: 'UATTACKER1' }),
+        state: {
+          values: {
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
+            slack_user: { slack_user_input: { value: 'UATTACKER1' } },
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(mocks.submitEnrichment.mock.calls[0]?.[0].slackUserId).toBe('U12345')
+  })
+
+  it('完了メッセージのサービス名は mrkdwn として解釈されないようエスケープする', async () => {
+    mocks.submitEnrichment.mockResolvedValueOnce({
+      credential: { id: 'sub-1', serviceName: '<!channel> `*重要*` <https://evil.example|確認>' },
+      linkedLocationCount: 1,
+    })
+
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      view: {
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
+        state: {
+          values: {
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    const text = mocks.postMessage.mock.calls[0]?.[0].text as string
+    expect(text).toBe(
+      "✅ `&lt;!channel&gt; '*重要*' &lt;https://evil.example|確認&gt;` の情報が登録されました。ご協力ありがとうございます！",
+    )
+    expect(text).not.toMatch(/[<>]/)
+  })
+
+  it('通常のサービス名はそのまま表示する', async () => {
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      view: {
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
+        state: {
+          values: {
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(mocks.postMessage.mock.calls[0]?.[0].text).toBe(
+      '✅ `My Service` の情報が登録されました。ご協力ありがとうございます！',
+    )
+  })
+
   it('API が失敗した場合、ユーザーにエラーを DM で通知する', async () => {
     const ack = vi.fn().mockResolvedValue(undefined)
     mocks.submitEnrichment.mockRejectedValueOnce(new Error('API request failed: 400'))
@@ -143,11 +227,7 @@ describe('enrichment_submit handler', () => {
     await handler({
       ack,
       view: {
-        private_metadata: JSON.stringify({
-          locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
-        }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
         state: {
           values: {
             service: { service_select: { selected_option: { value: 'svc-1' } } },

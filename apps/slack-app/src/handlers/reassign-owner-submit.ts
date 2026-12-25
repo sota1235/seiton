@@ -1,6 +1,5 @@
 import type { App } from '@slack/bolt'
 import type { WebApiClient } from '../client/web-api'
-import { config } from '../config'
 import { parseReassignModalMetadata } from './payload'
 import { notifyHandlerError, type MessagePoster } from './error-notice'
 
@@ -23,17 +22,11 @@ export function registerReassignOwnerSubmit(app: App, webApiClient: WebApiClient
     if (!targetUserId) return
 
     try {
-      const organizationId = config.DEFAULT_ORGANIZATION_ID
-
       // DM 転送
-      await webApiClient.sendDm(
-        {
-          inboxItemId: metadata.inboxItemId,
-          locationId: metadata.locationId,
-          targetSlackUserId: targetUserId,
-        },
-        organizationId,
-      )
+      await webApiClient.sendDm({
+        locationId: metadata.locationId,
+        targetSlackUserId: targetUserId,
+      })
 
       // 元ユーザーに転送完了メッセージを送信
       await client.chat.postMessage({

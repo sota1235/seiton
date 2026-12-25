@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { and, eq } from 'drizzle-orm'
-import { db, users, services, performEnrichment } from '@seiton/db'
+import { eq } from 'drizzle-orm'
+import { db, services, performEnrichment } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
+import { resolveSlackUser } from '@/lib/slack-users'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import { idSchema, slackUserIdSchema, credentialInputSchema } from '@/lib/schemas'
 
@@ -18,11 +19,9 @@ export const POST = withInternalAuth(
   async ({ organizationId, body }) => {
     const { locationId, slackUserId, credential } = body
 
-    // slackUserId → users テーブルから users.id を検索
-    // organizationId で絞らないと他組織のユーザーが監査ログの actor として記録されうる
-    const user = await db.query.users.findFirst({
-      where: and(eq(users.slackUserId, slackUserId), eq(users.organizationId, organizationId)),
-    })
+    // Slack で回答した人を、この組織の seiton ユーザーに対応付ける（監査ログの操作者と既定の管理者）。
+    // 対応するユーザーがいない場合（seiton にサインインしたことがない人）は null になる
+    const user = await resolveSlackUser({ organizationId, slackUserId })
 
     const result = await performEnrichment({
       locationId,

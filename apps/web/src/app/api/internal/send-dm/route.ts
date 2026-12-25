@@ -8,8 +8,8 @@ import { buildEnrichmentDmBlocks } from '@/lib/slack-messages'
 import { idSchema, slackUserIdSchema } from '@/lib/schemas'
 
 const bodySchema = z.object({
-  inboxItemId: idSchema,
   locationId: idSchema,
+  // ユーザー ID の形式だけを通す（チャンネル ID やチャンネル名を宛先にさせない）
   targetSlackUserId: slackUserIdSchema,
 })
 
@@ -18,9 +18,11 @@ const bodySchema = z.object({
  *
  * Slack の「わからない / 担当者でない」から転送先を選んだときに slack-app が呼ぶ。
  * 転送先ユーザーに対して、同じ Location の enrichment 依頼 DM を送り直す。
+ *
+ * 送る内容は、この組織に実在する Location の情報だけ（本文を呼び出し側から受け取らない）。
  */
 export const POST = withInternalAuth({ body: bodySchema }, async ({ organizationId, body }) => {
-  const { inboxItemId, locationId, targetSlackUserId } = body
+  const { locationId, targetSlackUserId } = body
 
   const location = await db.query.identityLocations.findFirst({
     where: and(
@@ -45,7 +47,6 @@ export const POST = withInternalAuth({ body: bodySchema }, async ({ organization
         locationIdentifier: location.identifier,
         locationPath: location.path,
         serviceName: location.service.name,
-        inboxItemId,
         locationId,
       }),
     })

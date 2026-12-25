@@ -1,23 +1,32 @@
 import type { KnownBlock } from '@slack/web-api'
+import { escapeSlackMrkdwn, slackInlineCode } from '@seiton/shared'
 
 export type EnrichmentDmBlocksParams = {
   locationIdentifier: string
   locationPath: string
   serviceName: string
-  inboxItemId: string
   locationId: string
 }
 
+/**
+ * enrichment 依頼 DM の本文。
+ *
+ * 識別子・パス・サービス名は外部サービスのスキャン結果や利用者の入力から来る値なので、
+ * mrkdwn に埋め込む前に必ずエスケープする（bot の発言として偽装リンクやメンションを
+ * 出させないため）。`verbatim: true` は、エスケープの対象にならない素の文字列
+ * （URL・`#channel`・`@here` など）を Slack が自動でリンクやメンションに変換するのを止める。
+ */
 export function buildEnrichmentDmBlocks(params: EnrichmentDmBlocksParams): KnownBlock[] {
-  const { locationIdentifier, locationPath, serviceName, inboxItemId, locationId } = params
-  const actionValue = JSON.stringify({ inboxItemId, locationId })
+  const { locationIdentifier, locationPath, serviceName, locationId } = params
+  // ボタンに預ける値。押されたときに slack-app が Location を引くための ID だけを持たせる
+  const actionValue = JSON.stringify({ locationId })
 
   return [
     {
       type: 'header',
       text: {
         type: 'plain_text',
-        text: '\ud83d\udd11 NHI \u306e\u60c5\u5831\u767b\u9332\u3092\u304a\u9858\u3044\u3057\u307e\u3059',
+        text: '🔑 NHI の情報登録をお願いします',
         emoji: true,
       },
     },
@@ -26,15 +35,18 @@ export function buildEnrichmentDmBlocks(params: EnrichmentDmBlocksParams): Known
       fields: [
         {
           type: 'mrkdwn',
-          text: `*\u8b58\u5225\u5b50:*\n\`${locationIdentifier}\``,
+          text: `*識別子:*\n${slackInlineCode(locationIdentifier)}`,
+          verbatim: true,
         },
         {
           type: 'mrkdwn',
-          text: `*\u30d1\u30b9:*\n\`${locationPath}\``,
+          text: `*パス:*\n${slackInlineCode(locationPath)}`,
+          verbatim: true,
         },
         {
           type: 'mrkdwn',
-          text: `*\u30b5\u30fc\u30d3\u30b9:*\n${serviceName}`,
+          text: `*サービス:*\n${escapeSlackMrkdwn(serviceName)}`,
+          verbatim: true,
         },
       ],
     },
@@ -48,7 +60,7 @@ export function buildEnrichmentDmBlocks(params: EnrichmentDmBlocksParams): Known
           type: 'button',
           text: {
             type: 'plain_text',
-            text: '\u270f\ufe0f \u5165\u529b\u3057\u3066\u56de\u7b54\u3059\u308b',
+            text: '✏️ 入力して回答する',
             emoji: true,
           },
           style: 'primary',
@@ -59,7 +71,7 @@ export function buildEnrichmentDmBlocks(params: EnrichmentDmBlocksParams): Known
           type: 'button',
           text: {
             type: 'plain_text',
-            text: '\u2753 \u308f\u304b\u3089\u306a\u3044 / \u62c5\u5f53\u8005\u3067\u306a\u3044',
+            text: '❓ わからない / 担当者でない',
             emoji: true,
           },
           action_id: 'enrichment_not_owner',

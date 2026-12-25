@@ -29,7 +29,6 @@ export const config = {
   get PORT() {
     return parseInt(process.env['PORT'] ?? '3001', 10)
   },
-  get DEFAULT_ORGANIZATION_ID() {
-    return requireEnv('DEFAULT_ORGANIZATION_ID')
-  },
+  // NOTE: 操作対象の組織は slack-app では持たない。web が自身の設定（SLACK_ORGANIZATION_ID）で
+  // 決めるため、slack-app から組織を指定することはできない（docs/spec-web.md §3.8）
 }

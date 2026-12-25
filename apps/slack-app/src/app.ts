@@ -19,6 +19,12 @@ export function createApp() {
   const app = new App({
     token: config.SLACK_BOT_TOKEN,
     receiver,
+    clientOptions: {
+      // Slack への通信エラー（タイムアウト・接続断）のとき、SDK は既定で元のエラーを付けて投げる。
+      // そこにはリクエストヘッダ（Authorization: Bearer <ボットトークン>）が含まれ、
+      // ハンドラがエラーをログに出すとトークンがログに残るため、付けさせない
+      attachOriginalToWebAPIRequestError: false,
+    },
   })
 
   const webApiClient = new WebApiClient(

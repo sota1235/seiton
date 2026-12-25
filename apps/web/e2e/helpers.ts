@@ -494,3 +494,47 @@ export async function seedOtherOrganizationFixture(): Promise<{
 
   return { organizationId, teamId, teamName, serviceId, serviceName, keyTypeId }
 }
+
+/**
+ * E2E 組織とは別の組織に、未紐付けの Location を 1 件作る。
+ * Internal API（slack-app → web）から、他組織の Location を読んだり
+ * 登録に使えたりしないことの検証に使う
+ */
+export async function seedOtherOrganizationLocation(): Promise<{
+  organizationId: string
+  locationId: string
+  identifier: string
+}> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { organizations, services, locationTypes, identityLocations } = await import('@seiton/db')
+
+  const organizationId = uniqueName('e2e-other-org')
+  const serviceId = uniqueName('e2e-other-svc')
+  const typeId = uniqueName('e2e-other-lt')
+  const locationId = uniqueName('e2e-other-loc')
+  const identifier = uniqueName('OTHER_ORG_SECRET')
+
+  await withDirectDb(async (db) => {
+    // 複数テーブルへの書き込みのため、途中で失敗しても中途半端な行が残らないようにする
+    await db.transaction(async (tx) => {
+      await tx.insert(organizations).values({
+        id: organizationId,
+        name: 'E2E Other Organization',
+        // organizations.domain は一意制約があるため、呼び出しごとに変える
+        domain: `${organizationId}.example.com`,
+      })
+      await tx.insert(services).values({ id: serviceId, organizationId, name: uniqueName('OtherOrgSvc') })
+      await tx.insert(locationTypes).values({ id: typeId, serviceId, name: 'Repository' })
+      await tx.insert(identityLocations).values({
+        id: locationId,
+        organizationId,
+        serviceId,
+        typeId,
+        identifier,
+        path: 'other-org/repo',
+      })
+    })
+  })
+
+  return { organizationId, locationId, identifier }
+}

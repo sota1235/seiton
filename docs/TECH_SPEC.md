@@ -119,13 +119,15 @@
 
 | シークレット | 参照サービス |
 | --- | --- |
-| Slack Bot Token / Signing Secret | slack-app |
+| Slack Bot Token / Signing Secret | slack-app（Bot Token は web も参照する。DM の送信と、回答者の特定に使う） |
 | AWS Access Key（スキャン用） | scanner-job |
 | Database 接続文字列（`DATABASE_URL` / `CREDENTIALS_DB_URL`） | web・slack-app・Jobs |
 | `AUTH_SECRET` / `AUTH_URL` | web |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | web |
 | `CREDENTIAL_ENCRYPTION_KEY` | web・Jobs |
 | `INTERNAL_API_SECRET` | web・slack-app |
+
+Slack と連携する組織は、シークレットではない環境変数 `SLACK_ORGANIZATION_ID`（web。`organizations.id`）で指定する。Internal API が読み書きできるのはこの組織だけで、slack-app からは指定できない（`docs/spec-web.md` §3.8）。
 
 ---
 
@@ -156,7 +158,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 
 - **認証:** Auth.js (NextAuth v5) + Google OAuth / GitHub OAuth（web のみ）
 - **マルチテナント:** `organizations` テーブルによる論理分離。全クエリに `organization_id` を付与
-- **サービス間認証:** slack-app → web の API 呼び出しには Google-signed ID Token を使用（Cloud Run サービス間認証）
+- **サービス間認証:** slack-app → web の API 呼び出しには Google-signed ID Token を使用（Cloud Run サービス間認証）。**現状は未実装**で、共有シークレット（`INTERNAL_API_SECRET`）と web の前段の IAP で保護している（`docs/spec-web.md` §3.8）
 - **認可:** Subject-Action-Resource パターンによる RBAC。`packages/shared/src/authorization.ts` に一元定義
 
 ### 認可モデル（RBAC）

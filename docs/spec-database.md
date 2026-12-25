@@ -337,7 +337,7 @@ CREATE TABLE audit_logs (
   id              TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id),
   actor_type      TEXT NOT NULL,           -- 'user' | 'system' | 'slack_user'
-  actor_id        TEXT,                    -- user_id または slack_user_id
+  actor_id        TEXT,                    -- users.id。slack_user の場合は対応付いた seiton ユーザーの ID（対応付かなければ NULL）
   action          TEXT NOT NULL,           -- 例: 'enrichment.completed', 'risk.resolved', 'policy.created'
   resource_type   TEXT NOT NULL,           -- 'nhi' | 'inbox_item' | 'policy' | 'integration'
   resource_id     TEXT NOT NULL,

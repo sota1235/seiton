@@ -9,6 +9,7 @@ vi.mock('../views/reassign-modal', () => ({
 }))
 
 import { registerEnrichmentNotOwner } from './enrichment-not-owner'
+import { buildReassignModal } from '../views/reassign-modal'
 import type { WebApiClient } from '../client/web-api'
 
 describe('enrichment_not_owner handler', () => {
@@ -38,7 +39,7 @@ describe('enrichment_not_owner handler', () => {
         trigger_id: 'trigger-456',
         actions: [{
           type: 'button',
-          value: JSON.stringify({ inboxItemId: 'inbox-1', locationId: 'loc-1' }),
+          value: JSON.stringify({ locationId: 'loc-1' }),
         }],
       },
       client: { views: { open: mocks.viewsOpen } },
@@ -50,6 +51,28 @@ describe('enrichment_not_owner handler', () => {
         trigger_id: 'trigger-456',
       }),
     )
+    // モーダルに預けるのは Location の ID だけ
+    const privateMetadata = vi.mocked(buildReassignModal).mock.calls[0]?.[0] as string
+    expect(JSON.parse(privateMetadata)).toEqual({ locationId: 'loc-1' })
+  })
+
+  it('以前の形式のボタン（inboxItemId 付き）からも開け、inboxItemId は引き継がない', async () => {
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      body: {
+        type: 'block_actions',
+        trigger_id: 'trigger-456',
+        actions: [{
+          type: 'button',
+          value: JSON.stringify({ inboxItemId: 'inbox-1', locationId: 'loc-1' }),
+        }],
+      },
+      client: { views: { open: mocks.viewsOpen } },
+    })
+
+    expect(mocks.viewsOpen).toHaveBeenCalledTimes(1)
+    const privateMetadata = vi.mocked(buildReassignModal).mock.calls[0]?.[0] as string
+    expect(JSON.parse(privateMetadata)).toEqual({ locationId: 'loc-1' })
   })
 
   it('action value が不正な場合はモーダルを開かない', async () => {
@@ -86,7 +109,7 @@ describe('enrichment_not_owner handler', () => {
         user: { id: 'U12345' },
         actions: [{
           type: 'button',
-          value: JSON.stringify({ inboxItemId: 'inbox-1', locationId: 'loc-1' }),
+          value: JSON.stringify({ locationId: 'loc-1' }),
         }],
       },
       client: { views: { open: mocks.viewsOpen }, chat: { postMessage } },

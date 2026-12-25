@@ -19,11 +19,11 @@ export function registerEnrichmentNotOwner(app: App, _webApiClient: WebApiClient
       return
     }
 
-    const { inboxItemId, locationId } = payload
+    const { locationId } = payload
 
     try {
       // 転送先選択モーダルを表示
-      const privateMetadata = JSON.stringify({ inboxItemId, locationId })
+      const privateMetadata = JSON.stringify({ locationId })
 
       await client.views.open({
         trigger_id: (body as { trigger_id: string }).trigger_id,

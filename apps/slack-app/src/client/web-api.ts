@@ -62,7 +62,6 @@ export type TeamItem = {
 }
 
 export type SendDmRequest = {
-  inboxItemId: string
   /** 転送先ユーザーに送り直す enrichment 依頼 DM の対象 Location */
   locationId: string
   targetSlackUserId: string
@@ -136,18 +135,22 @@ export class WebApiClient {
     return res.data.signedJwt
   }
 
-  private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  private async request<T>(path: string, options: { method?: string; body?: string } = {}): Promise<T> {
     const iapHeaders: Record<string, string> = this.idTokenAudience
       ? { 'proxy-authorization': `Bearer ${await this.fetchIapToken(`${this.baseUrl}${path}`)}` }
       : {}
 
     const res = await fetch(`${this.baseUrl}${path}`, {
       ...options,
+      // リダイレクトには従わない。Internal API がリダイレクトを返すのは設定や経路の誤り
+      //（web のログイン画面や IAP のサインインへの誘導）で、従うと共有シークレットを載せた
+      // リクエストを別の宛先へ送り直すことになる。3xx はそのままエラーとして扱う
+      redirect: 'manual',
+      // 操作対象の組織は送らない。web が自身の設定で決める
       headers: {
         'Content-Type': 'application/json',
         authorization: `Bearer ${this.token}`,
         ...iapHeaders,
-        ...options.headers,
       },
     })
 
@@ -159,36 +162,28 @@ export class WebApiClient {
     return res.json() as Promise<T>
   }
 
-  async getLocation(locationId: string, organizationId: string): Promise<LocationDetail> {
-    return this.request(`/api/internal/locations/${locationId}`, {
-      headers: { 'x-organization-id': organizationId },
-    })
+  async getLocation(locationId: string): Promise<LocationDetail> {
+    return this.request(`/api/internal/locations/${encodeURIComponent(locationId)}`)
   }
 
-  async submitEnrichment(data: EnrichmentRequest, organizationId: string): Promise<EnrichmentResponse> {
+  async submitEnrichment(data: EnrichmentRequest): Promise<EnrichmentResponse> {
     return this.request('/api/internal/enrichment', {
       method: 'POST',
-      headers: { 'x-organization-id': organizationId },
       body: JSON.stringify(data),
     })
   }
 
-  async getTeams(organizationId: string): Promise<{ items: TeamItem[] }> {
-    return this.request('/api/internal/teams', {
-      headers: { 'x-organization-id': organizationId },
-    })
+  async getTeams(): Promise<{ items: TeamItem[] }> {
+    return this.request('/api/internal/teams')
   }
 
-  async getCredentialOptions(organizationId: string): Promise<{ services: CredentialServiceOption[] }> {
-    return this.request('/api/internal/credential-options', {
-      headers: { 'x-organization-id': organizationId },
-    })
+  async getCredentialOptions(): Promise<{ services: CredentialServiceOption[] }> {
+    return this.request('/api/internal/credential-options')
   }
 
-  async sendDm(data: SendDmRequest, organizationId: string): Promise<void> {
+  async sendDm(data: SendDmRequest): Promise<void> {
     await this.request('/api/internal/send-dm', {
       method: 'POST',
-      headers: { 'x-organization-id': organizationId },
       body: JSON.stringify(data),
     })
   }

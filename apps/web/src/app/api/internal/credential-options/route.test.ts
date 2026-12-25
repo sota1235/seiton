@@ -19,7 +19,6 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
   return new Request('http://localhost/api/internal/credential-options', {
     headers: {
       authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
-      'x-organization-id': 'org-1',
       ...headers,
     },
   }) as unknown as NextRequest
@@ -28,7 +27,12 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
 describe('GET /api/internal/credential-options', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
+    process.env = {
+      ...originalEnv,
+      INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789',
+      // Internal API が操作する組織は、リクエストではなくサーバー側の設定で決まる
+      SLACK_ORGANIZATION_ID: 'org-1',
+    }
     mocks.getActiveServices.mockResolvedValue([])
   })
 
@@ -46,15 +50,10 @@ describe('GET /api/internal/credential-options', () => {
     expect(mocks.getActiveServices).not.toHaveBeenCalled()
   })
 
-  it('x-organization-id が無い場合 400 を返す', async () => {
-    const res = await GET(
-      new Request('http://localhost/api/internal/credential-options', {
-        headers: { authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789' },
-      }) as unknown as NextRequest,
-      mockCtx,
-    )
+  it('別の組織を指定した呼び出しは 403 で拒否し、サービスを検索しない', async () => {
+    const res = await GET(makeRequest({ 'x-organization-id': 'org-42' }), mockCtx)
 
-    expect(res.status).toBe(400)
+    expect(res.status).toBe(403)
     expect(mocks.getActiveServices).not.toHaveBeenCalled()
   })
 
@@ -78,9 +77,10 @@ describe('GET /api/internal/credential-options', () => {
     expect(body.services[0].keyTypes[0].name).toBe('Personal Access Token')
   })
 
-  it('x-organization-id ヘッダの値をそのまま渡す', async () => {
-    await GET(makeRequest({ 'x-organization-id': 'org-42' }), mockCtx)
+  it('サーバー側で設定された組織のサービスを取得する', async () => {
+    await GET(makeRequest(), mockCtx)
 
-    expect(mocks.getActiveServices).toHaveBeenCalledWith('org-42')
+    expect(mocks.getActiveServices).toHaveBeenCalledTimes(1)
+    expect(mocks.getActiveServices).toHaveBeenCalledWith('org-1')
   })
 })

@@ -7,6 +7,11 @@ const mocks = vi.hoisted(() => ({
   teamsFindMany: vi.fn(),
 }))
 
+// 絞り込み条件を「どの列をどの値で絞ったか」として検査できる形にする
+vi.mock('drizzle-orm', () => ({
+  eq: (column: unknown, value: unknown) => ({ op: 'eq', column, value }),
+}))
+
 vi.mock('@seiton/db', () => ({
   db: {
     query: {
@@ -24,7 +29,6 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
   return new Request('http://localhost/api/internal/teams', {
     headers: {
       authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
-      'x-organization-id': 'org-1',
       ...headers,
     },
   }) as unknown as NextRequest
@@ -33,7 +37,12 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
 describe('GET /api/internal/teams', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
+    process.env = {
+      ...originalEnv,
+      INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789',
+      // Internal API が操作する組織は、リクエストではなくサーバー側の設定で決まる
+      SLACK_ORGANIZATION_ID: 'org-1',
+    }
     mocks.teamsFindMany.mockResolvedValue([])
   })
 
@@ -58,15 +67,10 @@ describe('GET /api/internal/teams', () => {
     expect(mocks.teamsFindMany).not.toHaveBeenCalled()
   })
 
-  it('x-organization-id が無い場合 400 を返す', async () => {
-    const res = await GET(
-      new Request('http://localhost/api/internal/teams', {
-        headers: { authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789' },
-      }) as unknown as NextRequest,
-      mockCtx,
-    )
+  it('別の組織を指定した呼び出しは 403 で拒否し、チームを検索しない', async () => {
+    const res = await GET(makeRequest({ 'x-organization-id': 'org-victim' }), mockCtx)
 
-    expect(res.status).toBe(400)
+    expect(res.status).toBe(403)
     expect(mocks.teamsFindMany).not.toHaveBeenCalled()
   })
 
@@ -86,10 +90,26 @@ describe('GET /api/internal/teams', () => {
     ])
   })
 
-  it('organizationId で絞り込んで検索する', async () => {
+  it('サーバー側で設定された組織で絞り込んで検索する', async () => {
     await GET(makeRequest(), mockCtx)
 
     expect(mocks.teamsFindMany).toHaveBeenCalledTimes(1)
-    expect(mocks.teamsFindMany.mock.calls[0]?.[0]).toHaveProperty('where')
+    expect(mocks.teamsFindMany.mock.calls[0]?.[0]?.where).toEqual({
+      op: 'eq',
+      column: 'organizationId',
+      value: 'org-1',
+    })
+  })
+
+  it('設定された組織が変われば、その組織で絞り込む', async () => {
+    process.env['SLACK_ORGANIZATION_ID'] = 'org-2'
+
+    await GET(makeRequest(), mockCtx)
+
+    expect(mocks.teamsFindMany.mock.calls[0]?.[0]?.where).toEqual({
+      op: 'eq',
+      column: 'organizationId',
+      value: 'org-2',
+    })
   })
 })

@@ -1,4 +1,5 @@
 import type { View, KnownBlock } from '@slack/web-api'
+import { escapeSlackMrkdwn, slackInlineCode } from '@seiton/shared'
 import type { LocationDetail, TeamItem, CredentialServiceOption } from '../client/web-api'
 
 const SENSITIVITY_OPTIONS = [
@@ -23,9 +24,12 @@ export function buildEnrichmentModal(
   const blocks: KnownBlock[] = [
     {
       type: 'section',
+      // 識別子・パス・サービス名は外部サービスや利用者の入力から来る値。mrkdwn として
+      // 解釈されないようエスケープし、素の URL 等の自動リンクも止める（verbatim）
       text: {
         type: 'mrkdwn',
-        text: `*対象:* \`${locationDetail.location.identifier}\`\n*パス:* \`${locationDetail.location.path}\`\n*サービス:* ${locationDetail.location.serviceName}`,
+        text: `*対象:* ${slackInlineCode(locationDetail.location.identifier)}\n*パス:* ${slackInlineCode(locationDetail.location.path)}\n*サービス:* ${escapeSlackMrkdwn(locationDetail.location.serviceName)}`,
+        verbatim: true,
       },
     },
     {
@@ -200,7 +204,8 @@ export function buildEnrichmentModal(
           options: locationDetail.unlinkedLocations.map((loc) => ({
             text: {
               type: 'mrkdwn' as const,
-              text: `\`${loc.path}\` (${loc.serviceName})`,
+              text: `${slackInlineCode(loc.path)} (${escapeSlackMrkdwn(loc.serviceName)})`,
+              verbatim: true,
             },
             value: loc.id,
           })),

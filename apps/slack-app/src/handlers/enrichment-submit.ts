@@ -1,5 +1,5 @@
 import type { App } from '@slack/bolt'
-import { toManualPermissions, type ManualPermissions } from '@seiton/shared'
+import { slackInlineCode, toManualPermissions, type ManualPermissions } from '@seiton/shared'
 import type { WebApiClient } from '../client/web-api'
 import { parseEnrichmentModalMetadata } from './payload'
 import { notifyHandlerError, type MessagePoster } from './error-notice'
@@ -19,7 +19,7 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
       return
     }
 
-    const { locationId, organizationId } = metadata
+    const { locationId } = metadata
     const values = view.state.values
 
     const serviceId = values['service']?.['service_select']?.selected_option?.value ?? ''
@@ -46,16 +46,14 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
     if (sensitivityLevel) credential.sensitivityLevel = sensitivityLevel
 
     try {
-      const result = await webApiClient.submitEnrichment(
-        { locationId, slackUserId, credential },
-        organizationId,
-      )
+      const result = await webApiClient.submitEnrichment({ locationId, slackUserId, credential })
 
-      // 元の DM に完了メッセージを送信
+      // 元の DM に完了メッセージを送信。
+      // サービス名は利用者が自由に付けられる値なので、mrkdwn として解釈されないようエスケープする
       const serviceName = result.credential.serviceName
       await client.chat.postMessage({
         channel: slackUserId,
-        text: `✅ \`${serviceName}\` の情報が登録されました。ご協力ありがとうございます！`,
+        text: `✅ ${slackInlineCode(serviceName)} の情報が登録されました。ご協力ありがとうございます！`,
       })
     } catch (error) {
       await notifyHandlerError({

@@ -11,13 +11,8 @@ vi.mock('../views/enrichment-modal', () => ({
   buildEnrichmentModal: vi.fn().mockReturnValue({ type: 'modal', callback_id: 'enrichment_submit' }),
 }))
 
-vi.mock('../config', () => ({
-  config: {
-    DEFAULT_ORGANIZATION_ID: 'org-1',
-  },
-}))
-
 import { registerEnrichmentOpenModal } from './enrichment-open-modal'
+import { buildEnrichmentModal } from '../views/enrichment-modal'
 import type { WebApiClient } from '../client/web-api'
 
 describe('enrichment_open_modal handler', () => {
@@ -63,19 +58,78 @@ describe('enrichment_open_modal handler', () => {
         trigger_id: 'trigger-123',
         actions: [{
           type: 'button',
-          value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
+          value: JSON.stringify({ locationId: 'loc-1' }),
         }],
       },
       client: { views: { open: mocks.viewsOpen } },
     })
 
     expect(ack).toHaveBeenCalled()
-    expect(mocks.getLocation).toHaveBeenCalledWith('loc-1', 'org-1')
+    // 操作対象の組織は渡さない（web が自身の設定で決める）
+    expect(mocks.getLocation).toHaveBeenCalledWith('loc-1')
+    expect(mocks.getTeams).toHaveBeenCalledWith()
+    expect(mocks.getCredentialOptions).toHaveBeenCalledWith()
     expect(mocks.viewsOpen).toHaveBeenCalledWith(
       expect.objectContaining({
         trigger_id: 'trigger-123',
       }),
     )
+  })
+
+  it('モーダルに預ける値は Location の ID と表示用のキャッシュだけ', async () => {
+    const locationDetail = {
+      location: { id: 'loc-1', identifier: 'ghp_****abcd' },
+      credential: null,
+      unlinkedLocations: [],
+    }
+    mocks.getLocation.mockResolvedValue(locationDetail)
+    mocks.getTeams.mockResolvedValue({ items: [{ id: 'team-1', name: 'Platform' }] })
+    mocks.getCredentialOptions.mockResolvedValue({ services: [] })
+
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      body: {
+        type: 'block_actions',
+        trigger_id: 'trigger-123',
+        actions: [{ type: 'button', value: JSON.stringify({ locationId: 'loc-1' }) }],
+      },
+      client: { views: { open: mocks.viewsOpen } },
+    })
+
+    const privateMetadata = vi.mocked(buildEnrichmentModal).mock.calls[0]?.[1] as string
+    expect(JSON.parse(privateMetadata)).toEqual({
+      locationId: 'loc-1',
+      cachedLocationDetail: locationDetail,
+      cachedTeams: [{ id: 'team-1', name: 'Platform' }],
+    })
+  })
+
+  it('以前の形式のボタン（inboxItemId 付き）からも開ける', async () => {
+    mocks.getLocation.mockResolvedValue({
+      location: { id: 'loc-1', identifier: 'ghp_****abcd' },
+      credential: null,
+      unlinkedLocations: [],
+    })
+    mocks.getTeams.mockResolvedValue({ items: [] })
+    mocks.getCredentialOptions.mockResolvedValue({ services: [] })
+
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      body: {
+        type: 'block_actions',
+        trigger_id: 'trigger-123',
+        actions: [{
+          type: 'button',
+          value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
+        }],
+      },
+      client: { views: { open: mocks.viewsOpen } },
+    })
+
+    expect(mocks.getLocation).toHaveBeenCalledWith('loc-1')
+    expect(mocks.viewsOpen).toHaveBeenCalledTimes(1)
+    const privateMetadata = vi.mocked(buildEnrichmentModal).mock.calls[0]?.[1] as string
+    expect(JSON.parse(privateMetadata)).not.toHaveProperty('inboxItemId')
   })
 
   it('Web API が失敗した場合、ユーザーにエラーを DM で通知する', async () => {
@@ -92,7 +146,7 @@ describe('enrichment_open_modal handler', () => {
         user: { id: 'U12345' },
         actions: [{
           type: 'button',
-          value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
+          value: JSON.stringify({ locationId: 'loc-1' }),
         }],
       },
       client: { views: { open: mocks.viewsOpen }, chat: { postMessage } },
@@ -118,7 +172,7 @@ describe('enrichment_open_modal handler', () => {
         type: 'block_actions',
         trigger_id: 'trigger-123',
         user: { id: 'U12345' },
-        actions: [{ type: 'button', value: JSON.stringify({ locationId: 'loc-1' }) }],
+        actions: [{ type: 'button', value: JSON.stringify({ inboxItemId: 'inbox-1' }) }],
       },
       client: { views: { open: mocks.viewsOpen } },
     })

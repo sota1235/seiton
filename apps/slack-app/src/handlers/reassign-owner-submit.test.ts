@@ -5,12 +5,6 @@ const mocks = vi.hoisted(() => ({
   postMessage: vi.fn().mockResolvedValue({ ok: true }),
 }))
 
-vi.mock('../config', () => ({
-  config: {
-    DEFAULT_ORGANIZATION_ID: 'org-1',
-  },
-}))
-
 import { registerReassignOwnerSubmit } from './reassign-owner-submit'
 import type { WebApiClient } from '../client/web-api'
 
@@ -39,10 +33,7 @@ describe('reassign_owner_submit handler', () => {
     await handler({
       ack,
       view: {
-        private_metadata: JSON.stringify({
-          inboxItemId: 'inbox-1',
-          locationId: 'loc-1',
-        }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
         state: {
           values: {
             target_user: { target_user_select: { selected_user: 'U67890' } },
@@ -54,10 +45,9 @@ describe('reassign_owner_submit handler', () => {
     })
 
     expect(ack).toHaveBeenCalled()
-    expect(mocks.sendDm).toHaveBeenCalledWith(
-      { inboxItemId: 'inbox-1', locationId: 'loc-1', targetSlackUserId: 'U67890' },
-      'org-1',
-    )
+    // 送るのは Location と転送先だけ。操作対象の組織は渡さない（web が自身の設定で決める）
+    expect(mocks.sendDm).toHaveBeenCalledTimes(1)
+    expect(mocks.sendDm.mock.calls[0]).toEqual([{ locationId: 'loc-1', targetSlackUserId: 'U67890' }])
     expect(mocks.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         channel: 'U12345',
@@ -73,7 +63,7 @@ describe('reassign_owner_submit handler', () => {
     await handler({
       ack,
       view: {
-        private_metadata: JSON.stringify({ inboxItemId: 'inbox-1', locationId: 'loc-1' }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
         state: {
           values: {
             target_user: { target_user_select: { selected_user: 'U67890' } },

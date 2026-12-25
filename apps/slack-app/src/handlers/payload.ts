@@ -26,50 +26,39 @@ function nonEmptyString(value: unknown): value is string {
 
 /** enrichment 依頼 DM のボタンに載せた値 */
 export type EnrichmentActionValue = {
-  inboxItemId: string
   locationId: string
 }
 
 export function parseEnrichmentActionValue(raw: string): EnrichmentActionValue | null {
   const obj = parseJsonObject(raw)
   if (!obj) return null
-  if (!nonEmptyString(obj['inboxItemId']) || !nonEmptyString(obj['locationId'])) return null
-  return { inboxItemId: obj['inboxItemId'], locationId: obj['locationId'] }
+  if (!nonEmptyString(obj['locationId'])) return null
+  return { locationId: obj['locationId'] }
 }
 
-/** enrichment モーダルの private_metadata */
+/**
+ * enrichment モーダルの private_metadata。
+ * 操作対象の組織は含めない（web が自身の設定で決める）
+ */
 export type EnrichmentModalMetadata = {
   locationId: string
-  inboxItemId: string
-  organizationId: string
 }
 
 export function parseEnrichmentModalMetadata(raw: string): EnrichmentModalMetadata | null {
   const obj = parseJsonObject(raw)
   if (!obj) return null
-  if (
-    !nonEmptyString(obj['locationId']) ||
-    !nonEmptyString(obj['inboxItemId']) ||
-    !nonEmptyString(obj['organizationId'])
-  ) {
-    return null
-  }
-  return {
-    locationId: obj['locationId'],
-    inboxItemId: obj['inboxItemId'],
-    organizationId: obj['organizationId'],
-  }
+  if (!nonEmptyString(obj['locationId'])) return null
+  return { locationId: obj['locationId'] }
 }
 
 /** 転送先選択モーダルの private_metadata */
 export type ReassignModalMetadata = {
-  inboxItemId: string
   locationId: string
 }
 
 export function parseReassignModalMetadata(raw: string): ReassignModalMetadata | null {
   const obj = parseJsonObject(raw)
   if (!obj) return null
-  if (!nonEmptyString(obj['inboxItemId']) || !nonEmptyString(obj['locationId'])) return null
-  return { inboxItemId: obj['inboxItemId'], locationId: obj['locationId'] }
+  if (!nonEmptyString(obj['locationId'])) return null
+  return { locationId: obj['locationId'] }
 }

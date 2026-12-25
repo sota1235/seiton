@@ -14,7 +14,7 @@ Slack との双方向通信を一手に担うサービス。
 
 | 項目 | 設定値 |
 | --- | --- |
-| Bot Scopes | `chat:write`, `im:write`, `users:read`, `users:read.email` |
+| Bot Scopes | `chat:write`, `im:write`, `users:read`, `users:read.email`（`users:read.email` は、回答した人を seiton のユーザーに対応付けるために web が使う。§7） |
 | Event Subscriptions | `message.im`（DM返信受信） |
 | Interactivity & Shortcuts | 有効（Request URL: `https://<slack-app-url>/slack/events`） |
 | エンドポイント | `POST /slack/events`（Bolt.js が Events API・Interactivity を統合処理） |
@@ -141,9 +141,9 @@ seitonが新しいシークレットを検知しました 🔍
    [Slack ユーザー選択]
                 [キャンセル] [送信する]
    ```
-2. 担当者を選択 → 選択されたユーザーに同じ DM を転送
+2. 担当者を選択 → 選択されたユーザーに同じ DM を転送（`POST /api/internal/send-dm`。宛先にできるのは Slack のユーザーだけで、チャンネルは指定できない）
 3. 元の送信先ユーザーには「転送しました」メッセージを送信
-4. 転送は最大 2 回（無限ループ防止）。2 回目でも未回答 → Inbox アイテムをエスカレーション状態に更新
+4. 転送は最大 2 回（無限ループ防止）。2 回目でも未回答 → Inbox アイテムをエスカレーション状態に更新（**未実装**。現状は転送回数を数えていない）
 
 ---
 
@@ -202,3 +202,40 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | --- | --- | --- |
 | `POST` | `/slack/events` | Bolt.js のメインハンドラ（Events API + Interactivity の統合受付） |
 | `GET` | `/health` | ヘルスチェック |
+
+---
+
+## 7. web との通信（Internal API）
+
+slack-app は DB に接続せず、すべて web の Internal API（`/api/internal/*`。`docs/spec-web.md` §3.8）を呼ぶ。接続先は `WEB_API_BASE_URL` で指定する。
+
+### 7.1 認証
+
+- `Authorization: Bearer <INTERNAL_API_SECRET>`（web と同じ値を設定する）
+- デプロイ環境では web の前段に IAP があるため、`WEB_API_ID_TOKEN_AUDIENCE` が設定されている場合は、サービスアカウントの自己署名 JWT（audience はリクエストの完全な URL）を `Proxy-Authorization` に付ける
+- リダイレクトには従わない（`redirect: 'manual'`）。ログイン画面などへのリダイレクトを成功と取り違えず、共有シークレットを別の URL へ送らないため。3xx はエラーとして扱う
+
+### 7.1.1 Slack クライアントの設定
+
+Bolt に渡す `clientOptions` で `attachOriginalToWebAPIRequestError: false` を指定する。既定のままだと、Slack への通信エラーのエラーオブジェクトにリクエストヘッダ（ボットトークン）が含まれ、ハンドラがエラーをログに出したときにトークンがログに残る（`docs/spec-web.md` §3.8「Slack クライアントの設定」）。
+
+### 7.2 操作対象の組織
+
+**slack-app は組織を指定しない。** 操作対象の組織は web の `SLACK_ORGANIZATION_ID` で決まる。以前 slack-app が持っていた `DEFAULT_ORGANIZATION_ID` と、リクエストの `x-organization-id` ヘッダは廃止した（共有シークレットを持つ呼び出し元が任意の組織を指定できたため）。
+
+### 7.3 ボタン・モーダルが持つ値
+
+Slack のボタンの `value` とモーダルの `private_metadata` は、利用者の端末を経由して戻ってくる値である。書き換えられても越権にならないよう、持たせるのは Location の ID だけにする（組織は持たせない）。
+
+| 場所 | 値 |
+| --- | --- |
+| DM のボタン（`enrichment_open_modal` / `enrichment_not_owner`）の `value` | `{ "locationId": "..." }` |
+| Enrichment モーダルの `private_metadata` | `{ "locationId": "...", "cachedLocationDetail": {...}, "cachedTeams": [...] }`（`cached*` はサービス切り替え時の再描画用で、送信時には使わない） |
+| 担当者変更モーダルの `private_metadata` | `{ "locationId": "..." }` |
+
+- 以前の形式（`inboxItemId` や `organizationId` を含む値）のボタン・モーダルも受け付けるが、余分なキーは無視する
+- 回答した人は Slack が署名したペイロードの `user.id` から取る（フォームや `private_metadata` の値は使わない）
+
+### 7.4 表示する値のエスケープ
+
+Location の識別子・パス・サービス名は外部サービスから取り込んだ値で、`<!channel>` のようなメンションやリンクの記法を含みうる。mrkdwn として表示する箇所では `@seiton/shared` の `escapeSlackMrkdwn` / `slackInlineCode` を通し、`verbatim: true` を指定する（Enrichment モーダルの対象表示・同じ識別子の Location の選択肢・完了メッセージ）。選択肢の `plain_text` はそのまま渡してよい。

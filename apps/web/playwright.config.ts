@@ -5,6 +5,8 @@ import {
   E2E_CREDENTIAL_ENCRYPTION_KEY,
   E2E_CREDENTIALS_DB_URL,
   E2E_DATABASE_URL,
+  E2E_INTERNAL_API_SECRET,
+  E2E_ORG,
   E2E_PORT,
   STORAGE_STATE_PATH,
   E2E_GCP_AGENTS_PROJECT_ID,
@@ -78,6 +80,12 @@ export default defineConfig({
       // リクエストしか遮断できず、これがないと開発者の gcloud ADC で実 IAM API を
       // 呼んだり、CI でメタデータサーバのプローブ待ちが発生したりする
       GOOGLE_APPLICATION_CREDENTIALS: '/nonexistent/e2e-no-adc.json',
+      // Internal API（slack-app → web）。操作対象の組織はサーバー側のこの設定で決まる
+      INTERNAL_API_SECRET: E2E_INTERNAL_API_SECRET,
+      SLACK_ORGANIZATION_ID: E2E_ORG.id,
+      // 実際の Slack API を呼ばせない。空にしておくとサーバーは Slack を呼ぶ前に失敗する
+      //（開発者のシェルや .env に本物のトークンがあっても E2E では使わせない）
+      SLACK_BOT_TOKEN: '',
     },
   },
 })
