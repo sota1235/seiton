@@ -21,7 +21,7 @@ export const permissionsSchema = z.object({
   source: z.enum(['scanner', 'manual']),
   summary: z.string().max(200).optional(),
   freeText: z.string().max(5000).optional(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 }).nullable()
 
 /** 機密レベルスキーマ */
