@@ -11,12 +11,25 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   performEnrichment: vi.fn(),
+  updateCredential: vi.fn(),
   EnrichmentError: class EnrichmentError extends Error {
     code: string
     constructor(message: string, code: string) {
       super(message)
       this.name = 'EnrichmentError'
       this.code = code
+    }
+  },
+  CredentialServiceError: class CredentialServiceError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'CredentialServiceError'
+    }
+  },
+  ServiceConfigError: class ServiceConfigError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'ServiceConfigError'
     }
   },
 }))
@@ -44,19 +57,10 @@ vi.mock('@seiton/db', () => ({
   nhiLinks: {},
   createAuditLog: mocks.createAuditLog,
   performEnrichment: mocks.performEnrichment,
+  updateCredential: mocks.updateCredential,
   EnrichmentError: mocks.EnrichmentError,
-  CredentialServiceError: class CredentialServiceError extends Error {
-    constructor(message: string, public readonly code: string) {
-      super(message)
-      this.name = 'CredentialServiceError'
-    }
-  },
-  ServiceConfigError: class ServiceConfigError extends Error {
-    constructor(message: string, public readonly code: string) {
-      super(message)
-      this.name = 'ServiceConfigError'
-    }
-  },
+  CredentialServiceError: mocks.CredentialServiceError,
+  ServiceConfigError: mocks.ServiceConfigError,
 }))
 
 import { GET, PATCH } from './route'
@@ -233,5 +237,86 @@ describe('PATCH /api/inventory/:nhiId', () => {
     )
 
     expect(res.status).toBe(400)
+    expect(mocks.updateCredential).not.toHaveBeenCalled()
+  })
+
+  describe('metadata: サービス層への委譲', () => {
+    const LINKED_LOCATION = {
+      id: 'loc-1',
+      organizationId: 'org-1',
+      nhiLinks: [{ credentialId: 'cred-1' }],
+    }
+
+    it('セッションの組織 ID を付けて updateCredential に委譲し、Route 内で直接 UPDATE しない', async () => {
+      mocks.findFirst.mockResolvedValue(LINKED_LOCATION)
+      mocks.updateCredential.mockResolvedValue({ id: 'cred-1', purpose: 'CI 用' })
+
+      const res = await PATCH(
+        makePatchRequest({ metadata: { purpose: 'CI 用', ownerTeamId: 'team-1' } }),
+        mockCtx,
+      )
+
+      expect(res.status).toBe(200)
+      expect((await res.json()).credential).toEqual({ id: 'cred-1', purpose: 'CI 用' })
+      expect(mocks.updateCredential).toHaveBeenCalledWith({
+        credentialId: 'cred-1',
+        organizationId: 'org-1',
+        updates: { purpose: 'CI 用', ownerTeamId: 'team-1' },
+        actorType: 'user',
+        actorId: 'user-1',
+      })
+      // 所有確認を迂回する経路（identity_credentials の直接 UPDATE・監査ログの直接記録）を使わない
+      expect(mocks.update).not.toHaveBeenCalled()
+      expect(mocks.createAuditLog).not.toHaveBeenCalled()
+    })
+
+    it('他組織のオーナーチームを指定した場合（サービス層が NOT_FOUND）404 を返す', async () => {
+      mocks.findFirst.mockResolvedValue(LINKED_LOCATION)
+      mocks.updateCredential.mockRejectedValue(
+        new mocks.CredentialServiceError('Team not found', 'NOT_FOUND'),
+      )
+
+      const res = await PATCH(
+        makePatchRequest({ metadata: { ownerTeamId: 'other-org-team' } }),
+        mockCtx,
+      )
+
+      expect(res.status).toBe(404)
+    })
+
+    it('他組織のサービス・キータイプを指定した場合（サービス層が TENANT_MISMATCH）400 を返す', async () => {
+      mocks.findFirst.mockResolvedValue(LINKED_LOCATION)
+      mocks.updateCredential.mockRejectedValue(
+        new mocks.ServiceConfigError(
+          'Service not found or does not belong to this organization',
+          'TENANT_MISMATCH',
+        ),
+      )
+
+      const res = await PATCH(
+        makePatchRequest({ metadata: { serviceId: 'other-org-svc', keyTypeId: 'other-org-kt' } }),
+        mockCtx,
+      )
+
+      expect(res.status).toBe(400)
+    })
+
+    it('接続中インテグレーションの管理 Credential の service / keyType 変更は 409 を返す', async () => {
+      mocks.findFirst.mockResolvedValue(LINKED_LOCATION)
+      const locked = Object.assign(new Error('接続中は変更できません'), {
+        name: 'ManagedInventoryError',
+        code: 'MANAGED_BY_INTEGRATION',
+        integrationId: 'int-1',
+      })
+      mocks.updateCredential.mockRejectedValue(locked)
+
+      const res = await PATCH(
+        makePatchRequest({ metadata: { serviceId: 'svc-2', keyTypeId: 'kt-2' } }),
+        mockCtx,
+      )
+
+      expect(res.status).toBe(409)
+      expect((await res.json()).code).toBe('MANAGED_BY_INTEGRATION')
+    })
   })
 })

@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { createCredential, createLocation, createServiceFixture, uniqueName } from './helpers'
+import {
+  createCredential,
+  createLocation,
+  createServiceFixture,
+  seedOtherOrganizationFixture,
+  uniqueName,
+} from './helpers'
 
 test.describe('Inventory', () => {
   test('Location を手動追加できる', async ({ page, request }) => {
@@ -372,5 +378,48 @@ test.describe('Inventory', () => {
     await expect(page.getByText('アーカイブ', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: '復元' }).click()
     await expect(page.getByText('稼働中', { exact: true })).toBeVisible()
+  })
+
+  test('メタデータ更新 API で他組織のチーム・サービスを Credential に設定できない', async ({ request }) => {
+    // 回帰テスト: PATCH /api/inventory/:nhiId の metadata モードがサービス層を通さず
+    // identity_credentials を直接 UPDATE していたため、他組織のチームやサービスの ID を
+    // 設定でき、その名前を詳細 API から読み出せた
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+    const enrichRes = await request.patch(`/api/inventory/${location.id}`, {
+      data: { enrichment: { serviceId: fixture.serviceId, keyTypeId: fixture.keyTypeId } },
+    })
+    expect(enrichRes.status()).toBe(200)
+
+    const other = await seedOtherOrganizationFixture()
+
+    const teamRes = await request.patch(`/api/inventory/${location.id}`, {
+      data: { metadata: { ownerTeamId: other.teamId } },
+    })
+    expect(teamRes.status()).toBe(404)
+
+    const serviceRes = await request.patch(`/api/inventory/${location.id}`, {
+      data: { metadata: { serviceId: other.serviceId, keyTypeId: other.keyTypeId } },
+    })
+    expect(serviceRes.status()).toBe(400)
+
+    // 他組織のリソースが紐付いておらず、名前も返らない
+    const detailRes = await request.get(`/api/inventory/${location.id}`)
+    expect(detailRes.status()).toBe(200)
+    const detail = (await detailRes.json()) as {
+      credential: { ownerTeamId: string | null; ownerTeamName: string | null; service: { id: string; name: string } }
+    }
+    expect(detail.credential.ownerTeamId).toBeNull()
+    expect(detail.credential.ownerTeamName).toBeNull()
+    expect(detail.credential.service).toMatchObject({ id: fixture.serviceId, name: fixture.serviceName })
+
+    // 自組織の値は従来どおり更新できる
+    const purpose = uniqueName('purpose')
+    const okRes = await request.patch(`/api/inventory/${location.id}`, {
+      data: { metadata: { purpose, sensitivityLevel: 'high' } },
+    })
+    expect(okRes.status()).toBe(200)
+    const updated = (await okRes.json()) as { credential: { purpose: string; sensitivityLevel: string } }
+    expect(updated.credential).toMatchObject({ purpose, sensitivityLevel: 'high' })
   })
 })

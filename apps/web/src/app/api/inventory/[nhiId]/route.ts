@@ -4,12 +4,9 @@ import { z } from 'zod'
 import {
   db,
   identityLocations,
-  identityCredentials,
   nhiLinks,
-  createAuditLog,
   performEnrichment,
-  AUDIT_ACTIONS,
-  RESOURCE_TYPES,
+  updateCredential,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { credentialErrorResponse } from '@/lib/credential-errors'
@@ -172,10 +169,16 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
   })
 })
 
-// Enrichment モードだけがサービス層の例外を変換する（メタデータ更新は Route 内で完結する）ため、
-// mapError は使わず Enrichment 分岐の中で try/catch する
+// Enrichment / メタデータ更新のどちらもサービス層に委譲する。サービス層の例外
+// （NOT_FOUND → 404、他組織のサービス・キータイプ → 400、管理 Credential の
+// service / keyType 変更ロック → 409 等）は mapError でまとめて変換する
 export const PATCH = withAuth(
-  { permission: ['inventory', 'update'], params: paramsSchema, body: patchBodySchema },
+  {
+    permission: ['inventory', 'update'],
+    params: paramsSchema,
+    body: patchBodySchema,
+    mapError: credentialErrorResponse,
+  },
   async ({ organizationId, userId, params, body }) => {
     const { nhiId } = params
 
@@ -196,32 +199,25 @@ export const PATCH = withAuth(
     }
 
     if ('enrichment' in body) {
-      try {
-        const { adminUserIds, ...enrichmentData } = body.enrichment
-        const result = await performEnrichment({
-          locationId: nhiId,
-          organizationId,
-          enrichment: enrichmentData,
-          adminUserIds,
-          createdByUserId: userId,
-          enrichmentSource: 'web',
-          actorType: 'user',
-          actorId: userId,
-        })
+      const { adminUserIds, ...enrichmentData } = body.enrichment
+      const result = await performEnrichment({
+        locationId: nhiId,
+        organizationId,
+        enrichment: enrichmentData,
+        adminUserIds,
+        createdByUserId: userId,
+        enrichmentSource: 'web',
+        actorType: 'user',
+        actorId: userId,
+      })
 
-        return NextResponse.json({
-          credential: result.credential,
-          linkedCount: result.linkedLocationCount,
-        })
-      } catch (err) {
-        const errorResponse = credentialErrorResponse(err)
-        if (errorResponse) return errorResponse
-        throw err
-      }
+      return NextResponse.json({
+        credential: result.credential,
+        linkedCount: result.linkedLocationCount,
+      })
     }
 
     // metadata mode
-    const { metadata } = body
     const existingLink = location.nhiLinks[0]
     if (!existingLink) {
       return NextResponse.json(
@@ -230,44 +226,16 @@ export const PATCH = withAuth(
       )
     }
 
-    const existingCredential = await db.query.identityCredentials.findFirst({
-      where: eq(identityCredentials.id, existingLink.credentialId),
-    })
-
-    if (!existingCredential) {
-      return NextResponse.json({ error: 'Credential が見つかりません' }, { status: 404 })
-    }
-
-    const before: Record<string, unknown> = {}
-    const after: Record<string, unknown> = {}
-    const updates: Partial<typeof identityCredentials.$inferInsert> = {
-      updatedAt: new Date(),
-    }
-
-    for (const [key, value] of Object.entries(metadata)) {
-      if (value !== undefined) {
-        const existingValue = existingCredential[key as keyof typeof existingCredential]
-        before[key] = existingValue
-        after[key] = value
-        ;(updates as Record<string, unknown>)[key] = value
-      }
-    }
-
-    const [updated] = await db
-      .update(identityCredentials)
-      .set(updates)
-      .where(eq(identityCredentials.id, existingCredential.id))
-      .returning()
-
-    await createAuditLog({
+    // Route 内で identity_credentials を直接 UPDATE しない。
+    // updateCredential が「Credential・サービス・キータイプ・オーナーチームが自組織のものか」
+    // と「接続中インテグレーションの管理 Credential の service / keyType 変更ロック」を検証する。
+    // ここを迂回すると、他組織のチームやサービスの ID を設定して名前を読み出せてしまう
+    const updated = await updateCredential({
+      credentialId: existingLink.credentialId,
       organizationId,
+      updates: body.metadata,
       actorType: 'user',
       actorId: userId,
-      action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
-      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-      resourceId: existingCredential.id,
-      before,
-      after,
     })
 
     return NextResponse.json({ credential: updated })

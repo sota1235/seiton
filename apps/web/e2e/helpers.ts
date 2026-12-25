@@ -451,3 +451,46 @@ export async function simulateScanCompletion(
       .where(eq(integrations.id, integrationId))
   })
 }
+
+/**
+ * E2E 組織とは別の組織と、その配下のチーム・カスタムサービス・キータイプを DB へ直接投入する。
+ *
+ * E2E のセッションは E2E 組織に固定のため、他組織のリソースは API では作れない。
+ * テナント分離（他組織の ID を指定しても操作・参照できないこと）の検証に使う。
+ * 名前は呼び出しごとに一意なので、並列実行でも干渉しない
+ */
+export async function seedOtherOrganizationFixture(): Promise<{
+  organizationId: string
+  teamId: string
+  teamName: string
+  serviceId: string
+  serviceName: string
+  keyTypeId: string
+}> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { organizations, teams, services, credentialKeyTypes } = await import('@seiton/db')
+
+  const organizationId = uniqueName('e2e-other-org')
+  const teamId = uniqueName('e2e-other-team')
+  const teamName = uniqueName('OtherOrgTeam')
+  const serviceId = uniqueName('e2e-other-svc')
+  const serviceName = uniqueName('OtherOrgSvc')
+  const keyTypeId = uniqueName('e2e-other-kt')
+
+  await withDirectDb(async (db) => {
+    // 複数テーブルへの書き込みのため、途中で失敗しても中途半端な行が残らないようにする
+    await db.transaction(async (tx) => {
+      await tx.insert(organizations).values({
+        id: organizationId,
+        name: 'E2E Other Organization',
+        // organizations.domain は一意制約があるため、呼び出しごとに変える
+        domain: `${organizationId}.example.com`,
+      })
+      await tx.insert(teams).values({ id: teamId, organizationId, name: teamName })
+      await tx.insert(services).values({ id: serviceId, organizationId, name: serviceName })
+      await tx.insert(credentialKeyTypes).values({ id: keyTypeId, serviceId, name: 'API Key' })
+    })
+  })
+
+  return { organizationId, teamId, teamName, serviceId, serviceName, keyTypeId }
+}
