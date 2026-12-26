@@ -3241,8 +3241,8 @@ packages:
     resolution: {integrity: sha512-yki5XnKuf750l50uGTllt6kKILY4nQ1eNIQatoXEByZ5dWgnKqbnqmTrBE5B4N7lrMJKQ2ytWMiTO2o0v6Ew/w==}
     engines: {node: '>= 0.6'}
 
-  cron-parser@5.10.0:
-    resolution: {integrity: sha512-izNAxJyRWUP8ljBoDSub5WyrVOUlT4SLGShswE7eoRBpp6QUsSycYxLBMJlbshgPBMcPT/nrfgjNY2918ayv2A==}
+  cron-parser@5.11.0:
+    resolution: {integrity: sha512-xdyeE3iQWwgRPaS3DJfVD/ZJ5doAdR6xZ8nSXxwWhfupKAUJ32kJKSYGycYl7BWNWoZUXsXKnizs/GcR2DkHyA==}
     engines: {node: '>=18'}
 
   cross-spawn@7.1.2:
@@ -8930,7 +8930,7 @@ snapshots:
 
   cookie@0.7.2: {}
 
-  cron-parser@5.10.0:
+  cron-parser@5.11.0:
     dependencies:
       luxon: 3.7.2
 
@@ -11283,7 +11283,7 @@ snapshots:
 
   pg-boss@12.27.0:
     dependencies:
-      cron-parser: 5.10.0
+      cron-parser: 5.11.0
       pg: 8.23.0
       serialize-error: 13.0.1
     transitivePeerDependencies:
