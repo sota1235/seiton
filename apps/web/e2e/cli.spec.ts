@@ -134,10 +134,12 @@ test.describe('seiton CLI', () => {
 
     const { note } = await runJson<{ note: Entity }>('note', 'create', '--title', uniqueName('note'))
     await runJson('note', 'credentials', 'add', note.id, '--credential', id)
-    await runJson('note', 'credentials', 'remove', note.id, '--credential', id)
-    await runJson('note', 'update', note.id, '--description', 'done', '--status', 'archived')
+    await runJson('note', 'credentials', 'remove', note.id, '--credential', id, '--yes')
+    await runJson('note', 'update', note.id, '--description', 'done')
+    await runJson('note', 'archive', note.id, '--yes')
+    await runJson('note', 'restore', note.id)
 
-    await runJson('credential', 'admins', 'remove', id, '--user', E2E_ADMIN_USER.id)
+    await runJson('credential', 'admins', 'remove', id, '--user', E2E_ADMIN_USER.id, '--yes')
     await runJson('credential', 'admins', 'add', id, '--user', E2E_ADMIN_USER.id)
     await runJson('credential', 'update', id, '--last-rotated-at', 'now', '--rotation-days', '90', '--name', 'cli')
     await runJson('credential', 'plan-revoke', id, '--note', 'unused', '--yes')

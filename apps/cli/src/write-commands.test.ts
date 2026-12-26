@@ -33,7 +33,7 @@ describe('登録・更新系コマンドのリクエスト', () => {
       { identifier: 'here', serviceId: 's', typeId: 't', note: 'n' },
     ],
     ['credential admins add c --user u', 'POST', `${C}/c/admins`, { userId: 'u' }],
-    ['credential admins remove c --user u', 'DELETE', `${C}/c/admins`, { userId: 'u' }],
+    ['credential admins remove c --user u --yes', 'DELETE', `${C}/c/admins`, { userId: 'u' }],
     [
       'location create --identifier here --service s --type t',
       'POST',
@@ -46,9 +46,10 @@ describe('登録・更新系コマンドのリクエスト', () => {
     ['link create --credential c --location l', 'POST', `${C}/c/links`, { locationId: 'l' }],
     ['link delete --credential c --location l --yes', 'DELETE', `${C}/c/links`, { locationId: 'l' }],
     ['note create --title t --credential c1 --credential c2', 'POST', '/api/notes', { title: 't', credentialIds: ['c1', 'c2'] }],
-    ['note update n --status archived', 'PATCH', '/api/notes/n', { status: 'archived' }],
+    ['note archive n --yes', 'PATCH', '/api/notes/n', { status: 'archived' }],
+    ['note restore n', 'PATCH', '/api/notes/n', { status: 'active' }],
     ['note credentials add n --credential c1 --credential c2', 'POST', '/api/notes/n/credentials', { credentialIds: ['c1', 'c2'] }],
-    ['note credentials remove n --credential c', 'DELETE', '/api/notes/n/credentials/c', undefined],
+    ['note credentials remove n --credential c --yes', 'DELETE', '/api/notes/n/credentials/c', undefined],
     ['integration scan i', 'POST', '/api/integrations/i/scan', undefined],
   ])('%s', async (command, method, apiPath, body) => {
     const cli = createTestCli(loggedInEnv)
@@ -72,11 +73,19 @@ describe('実行前の検査', () => {
     ['--yes の無い破壊的操作', 'location archive l'],
     ['--yes の無い破壊的操作', 'link delete --credential c --location l'],
     ['--yes の無い破壊的操作', 'credential plan-revoke c'],
+    ['--yes の無い破壊的操作', 'note archive n'],
+    ['--yes の無い破壊的操作', 'note credentials remove n --credential c'],
+    ['--yes の無い破壊的操作', 'credential admins remove c --user u'],
     ['変更する項目が無い', 'credential update c'],
     ['必須の項目が無い', 'credential create --service s'],
     ['整数でない', 'credential update c --rotation-days 1.5'],
     ['日付でない', 'credential update c --last-rotated-at yesterday'],
     ['存在しない日付', 'credential update c --last-rotated-at 2026-13-01'],
+    ['存在しない日付', 'credential update c --last-rotated-at 2026-02-30'],
+    ['1 つしか指定できない', 'note credentials remove n --credential c1 --credential c2 --yes'],
+    ['--wait が無い', 'integration scan i --timeout 10'],
+    ['待ち時間が 0', 'integration scan i --wait --timeout 0'],
+    ['通常のファイルでない', 'note update n --body-file /dev/zero'],
     ['同時に使えない', 'credential plan-revoke c --clear --note n --yes'],
     ['ID が不正', 'link create --credential ../x --location l'],
     ['--hint が無い', 'credential create --service s --key-type k --if-not-exists'],
@@ -99,6 +108,19 @@ describe('実行前の検査', () => {
       expect(result.stdout + result.stderr).not.toContain(hint)
     },
   )
+})
+
+it.each([
+  ['位置引数', ['credential', 'create', 'ghp_SECRET']],
+  ['存在しないフラグ', ['credential', 'create', '--hinty=ghp_SECRET']],
+  ['選択肢', ['credential', 'create', '--sensitivity', "ghp_'SECRET"]],
+  ['ID', ['credential', 'get', 'ghp.SECRET']],
+  ['前に空白のある --hint', ['credential', 'create', '--service', 's', '--key-type', 'k', '--hint', ' ghp_SECRET']],
+])('誤った位置に渡した値をエラーに出さない: %s', async (_place, argv) => {
+  const cli = createTestCli(loggedInEnv)
+  const { exitCode, stdout, stderr } = await cli.run(...argv)
+  expect(exitCode).toBe(2)
+  expect(stdout + stderr).not.toContain('SECRET')
 })
 
 describe('note の本文', () => {
@@ -125,6 +147,13 @@ describe('credential create --if-not-exists', () => {
     const { stdout } = await cli.run(...argv)
     expect(JSON.parse(stdout)).toEqual({ credential: match, created: false })
     expect(cli.request().url).toBe(`${BASE_URL}${C}?status=active&serviceId=s`)
+    expect(cli.fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('末尾を返さないサーバーでは、重複を作らずにエラーにする', async () => {
+    const cli = createTestCli(loggedInEnv)
+    cli.fetchMock.mockResolvedValue(jsonResponse({ items: [{ id: 'c1', keyType: { id: 'k' } }] }))
+    expect((await cli.run(...argv)).exitCode).toBe(1)
     expect(cli.fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -164,7 +193,8 @@ describe('integration scan --wait', () => {
   })
 
   it('時間内に終わらなければ exit 1', async () => {
-    const { cli, exitCode, stderr } = await scan(['running', 'running'], '--timeout', '10')
+    const { cli, exitCode, stderr } = await scan(['running', 'running'], '--timeout', '7')
+    expect(vi.mocked(cli.deps.sleep).mock.calls).toEqual([[5000], [2000]])
     expect(exitCode).toBe(1)
     expect(stderr).toContain('TIMEOUT')
     expect(cli.fetchMock).toHaveBeenCalledTimes(3)

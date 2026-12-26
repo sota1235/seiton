@@ -35,11 +35,13 @@ seiton location list --search <リポジトリ名>             # 設置先を探
 seiton link create --credential <id> --location <id>
 seiton credential update <id> --last-rotated-at now   # ローテーションした
 seiton credential archive <id> --yes                  # 使わなくなった
-seiton note update <id> --body-file note.md
+seiton note update <id> --body-file note.md           # 本文は Markdown で 5000 文字まで
 seiton integration scan <id> --wait
 ```
 
-`--if-not-exists` を付けると、サービス・キータイプ・末尾が同じ稼働中の Credential があれば、作らずにそれを返します。アーカイブや紐付けの解除など影響の大きい操作は、`--yes` を付けないと実行されません。
+`--if-not-exists` を付けると、サービス・キータイプ・末尾が同じ稼働中の Credential があれば、作らずにそれを返します。アーカイブや、紐付け・管理者の解除など影響の大きい操作は、`--yes` を付けないと実行されません。
+
+`integration scan --wait` は、スキャンが失敗または中断したときに exit code 1 で終わります。一部だけ失敗したとき（`partial`）は 0 で終わるため、必要なら出力の `status` を確認してください。
 
 すべてのコマンドは `seiton --help`、引数は `seiton <コマンド> --help` で確認できます。
 

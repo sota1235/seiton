@@ -57,12 +57,25 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
   }
 }
 
+/** キーの値を誤った位置に渡しても出力に残らないよう、commander のメッセージから入力された値を除く */
+function usageMessage(err: CommanderError): string {
+  switch (err.code) {
+    case 'commander.help':
+      return 'Specify a command. See --help.'
+    case 'commander.excessArguments':
+      return 'Too many arguments. See --help.'
+    default:
+      return err.message
+        .replace(/^error: /, '')
+        .replace(/ argument '[\s\S]*' is invalid\./, ' argument is invalid.')
+        .replace(/^(unknown option '[^'=]*)=[\s\S]*$/, "$1'")
+  }
+}
+
 function toCliError(err: unknown): CliError {
   if (err instanceof CliError) return err
   if (err instanceof CommanderError) {
-    const message =
-      err.code === 'commander.help' ? 'Specify a command. See --help.' : err.message.replace(/^error: /, '')
-    return new CliError('USAGE', message, EXIT_CODES.USAGE)
+    return new CliError('USAGE', usageMessage(err), EXIT_CODES.USAGE)
   }
   return new CliError('UNEXPECTED', err instanceof Error ? err.message : String(err), EXIT_CODES.FAILURE)
 }

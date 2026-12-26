@@ -48,6 +48,13 @@ function registerApiCommand(program: Command, definition: CommandDefinition, dep
     if (optionDefinition.required) option.makeOptionMandatory()
     if (optionDefinition.repeatable) {
       option.argParser<string[]>((value, previous) => [...(previous ?? []), value])
+    } else if (option.required) {
+      // 既定では最後の値だけが使われ、残りが黙って捨てられる
+      const { parseArg } = option
+      option.argParser<unknown>((value, previous) => {
+        if (previous !== undefined) throw usageError(`${option.long} can be specified only once.`)
+        return parseArg ? parseArg(value, previous) : value
+      })
     }
     command.addOption(option)
     return { definition: optionDefinition, key: option.attributeName(), flag: option.long ?? option.flags }
@@ -102,7 +109,7 @@ function resolvePath(definition: CommandDefinition, params: Record<string, strin
     const value = params[name] ?? ''
     // '.' や '..' は URL の正規化で別のパスになるため、ID として送らない
     if (!/^[A-Za-z0-9_-]+$/.test(value) || definition.reservedIds?.includes(value)) {
-      throw usageError(`Invalid ${name === 'id' ? 'id' : `${name} id`}: "${value}"`)
+      throw usageError(`Invalid ${name === 'id' ? 'id' : `${name} id`}. Use the matching \`list\` command to find it.`)
     }
     return value
   })
