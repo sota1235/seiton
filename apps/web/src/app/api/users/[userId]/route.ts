@@ -18,12 +18,12 @@ export const PATCH = withAuth(
     body: updateRoleSchema,
     mapError: userErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, actor, params, body }) => {
     const user = await updateUserRole({
       targetUserId: params.userId,
       organizationId,
       newRole: body.role,
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ user })

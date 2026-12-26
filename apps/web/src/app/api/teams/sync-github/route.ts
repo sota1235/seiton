@@ -93,7 +93,7 @@ async function loadGitHubTeams(): Promise<GitHubTeamInput[] | NextResponse> {
 
 export const POST = withAuth(
   { permission: ['team', 'create'], body: syncGitHubTeamsSchema },
-  async ({ organizationId, userId, body }) => {
+  async ({ organizationId, actor, body }) => {
     const gitHubTeams = await loadGitHubTeams()
     if (gitHubTeams instanceof NextResponse) return gitHubTeams
 
@@ -102,8 +102,7 @@ export const POST = withAuth(
       mode: body.mode,
       gitHubTeams,
       selectedTeamNames: body.mode === 'selected' ? body.teamNames : undefined,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json(result)

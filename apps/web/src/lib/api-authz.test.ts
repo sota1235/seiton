@@ -4,7 +4,7 @@ import type { AuthContext } from './api-auth'
 import { requirePermission } from './api-authz'
 
 function makeAuthCtx(role: 'admin' | 'member'): AuthContext {
-  return { organizationId: 'org-1', userId: 'user-1', role }
+  return { organizationId: 'org-1', userId: 'user-1', role, actor: { actorType: 'user', actorId: 'user-1' } }
 }
 
 type PermEntry = { resource: Resource; action: Action }

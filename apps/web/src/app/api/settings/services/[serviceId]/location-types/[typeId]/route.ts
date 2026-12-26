@@ -12,11 +12,8 @@ const paramsSchema = z.object({
 
 export const DELETE = withAuth(
   { permission: ['settings', 'delete'], params: paramsSchema, mapError: serviceConfigErrorResponse },
-  async ({ organizationId, userId, params }) => {
-    await deleteCustomLocationType(organizationId, params.serviceId, params.typeId, {
-      actorType: 'user',
-      actorId: userId,
-    })
+  async ({ organizationId, actor, params }) => {
+    await deleteCustomLocationType(organizationId, params.serviceId, params.typeId, actor)
     return NextResponse.json({ success: true })
   },
 )

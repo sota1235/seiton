@@ -50,13 +50,12 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
 
 export const POST = withAuth(
   { permission: ['note', 'create'], body: createNoteSchema, mapError: noteErrorResponse },
-  async ({ organizationId, userId, body }) => {
+  async ({ organizationId, userId, actor, body }) => {
     const note = await createNote({
       organizationId,
       ...body,
       createdByUserId: userId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ note }, { status: 201 })

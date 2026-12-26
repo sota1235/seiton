@@ -18,11 +18,8 @@ export const POST = withAuth(
     body: postSchema,
     mapError: serviceConfigErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
-    const result = await createCustomLocationType(organizationId, params.serviceId, body.name, {
-      actorType: 'user',
-      actorId: userId,
-    })
+  async ({ organizationId, actor, params, body }) => {
+    const result = await createCustomLocationType(organizationId, params.serviceId, body.name, actor)
     return NextResponse.json({ type: result }, { status: 201 })
   },
 )

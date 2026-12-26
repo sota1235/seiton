@@ -218,6 +218,13 @@
       "when": 1790508093448,
       "tag": "0030_identity_credentials_name",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798249210792,
+      "tag": "0031_audit_logs_api_token_id",
+      "breakpoints": true
     }
   ]
 }

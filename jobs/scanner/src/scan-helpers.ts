@@ -2,7 +2,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
 // DB 接続は引数（db / トランザクション）で受け取るため、ここではテーブル定義と型のみ import する
 import { identityCredentials, identityLocations, integrations } from '@seiton/db'
-import type { db as Db } from '@seiton/db'
+import type { Actor, db as Db } from '@seiton/db'
 import type { ScanSummaryItem } from '@seiton/shared'
 
 type Tx = Parameters<Parameters<(typeof Db)['transaction']>[0]>[0]
@@ -21,7 +21,7 @@ export type ScanResult = {
 }
 
 /** スキャナが行う操作の監査ログ上の操作者 */
-export const SYSTEM_ACTOR = { actorType: 'system', actorId: null } as const
+export const SYSTEM_ACTOR = { actorType: 'system', actorId: null } as const satisfies Actor
 
 /**
  * スキャン対象のインテグレーションを取得し、組織と種別を確認する。

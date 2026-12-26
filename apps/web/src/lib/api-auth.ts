@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import type { UserRole, Resource, Action } from '@seiton/shared'
 import type { z } from 'zod'
 import { eq } from 'drizzle-orm'
-import { db, organizations, users } from '@seiton/db'
+import { db, organizations, users, type HumanActor } from '@seiton/db'
 import { auth } from './auth'
 import { requirePermission } from './api-authz'
 import { runRoute, type RouteContext, type RouteHandler, type RouteInput, type RouteOptions } from './api-route'
@@ -11,6 +11,11 @@ export type AuthContext = {
   organizationId: string
   userId: string
   role: UserRole
+  /**
+   * 監査ログに記録する操作者。認証方式を知っているのはこのラッパーだけなので、
+   * ここで組み立て、Route Handler はそのままサービスに渡す
+   */
+  actor: HumanActor
 }
 
 type AuthedHandler = (req: NextRequest, ctx: RouteContext, authCtx: AuthContext) => Promise<Response>
@@ -68,6 +73,7 @@ async function resolveAuthContext(): Promise<AuthContext | NextResponse> {
     organizationId: session.user.organizationId,
     userId: session.user.id,
     role: dbUser.role,
+    actor: { actorType: 'user', actorId: session.user.id },
   }
 }
 

@@ -111,7 +111,7 @@ describe('PATCH /api/inventory/locations/[locationId]', () => {
         locationId: 'loc-1',
         organizationId: 'org-1',
         updates: { identifier: 'new-key', serviceId: 'lsvc-1', typeId: 'ltype-1', note: 'メモ' },
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })
@@ -191,7 +191,7 @@ describe('DELETE /api/inventory/locations/[locationId]', () => {
       expect.objectContaining({
         locationId: 'loc-1',
         organizationId: 'org-1',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })

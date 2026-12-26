@@ -107,7 +107,7 @@ export const POST = withAuth(
     // 作成時の NOT_FOUND は body で指定した serviceId / typeId 等の誤りなので 400 で返す
     mapError: (err) => credentialErrorResponse(err, { notFoundStatus: 400 }),
   },
-  async ({ organizationId, userId, body }) => {
+  async ({ organizationId, userId, actor, body }) => {
     const location = await createManualLocation({
       organizationId,
       identifier: body.identifier,
@@ -116,8 +116,7 @@ export const POST = withAuth(
       note: body.note,
       adminUserIds: body.adminUserIds,
       createdByUserId: userId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ location }, { status: 201 })

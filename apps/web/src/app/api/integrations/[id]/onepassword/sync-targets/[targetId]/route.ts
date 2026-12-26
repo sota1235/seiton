@@ -15,13 +15,12 @@ const paramsSchema = z.object({ id: idSchema, targetId: idSchema })
  */
 export const DELETE = withAuth(
   { permission: ['integration', 'update'], params: paramsSchema, mapError: onepasswordSyncTargetErrorResponse },
-  async ({ organizationId, userId, params }) => {
+  async ({ organizationId, actor, params }) => {
     await deleteOnePasswordSyncTarget({
       integrationId: params.id,
       organizationId,
       targetId: params.targetId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
     return new NextResponse(null, { status: 204 })
   },

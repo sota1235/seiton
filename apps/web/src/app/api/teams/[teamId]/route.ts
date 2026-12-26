@@ -49,13 +49,12 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
 
 export const PATCH = withAuth(
   { permission: ['team', 'update'], params: paramsSchema, body: updateTeamSchema, mapError: teamErrorResponse },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, actor, params, body }) => {
     const team = await updateTeam({
       teamId: params.teamId,
       organizationId,
       updates: body,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ team })
@@ -64,12 +63,11 @@ export const PATCH = withAuth(
 
 export const DELETE = withAuth(
   { permission: ['team', 'delete'], params: paramsSchema, mapError: teamErrorResponse },
-  async ({ organizationId, userId, params }) => {
+  async ({ organizationId, actor, params }) => {
     await deleteTeam({
       teamId: params.teamId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true })

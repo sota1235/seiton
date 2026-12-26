@@ -18,11 +18,8 @@ export const POST = withAuth(
     body: postSchema,
     mapError: serviceConfigErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
-    const result = await createCustomKeyType(organizationId, params.serviceId, body.name, {
-      actorType: 'user',
-      actorId: userId,
-    })
+  async ({ organizationId, actor, params, body }) => {
+    const result = await createCustomKeyType(organizationId, params.serviceId, body.name, actor)
     return NextResponse.json({ keyType: result }, { status: 201 })
   },
 )

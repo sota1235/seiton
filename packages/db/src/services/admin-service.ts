@@ -5,7 +5,8 @@ import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
 import { credentialAdmins } from '../schema/credential-admins'
 import { locationAdmins } from '../schema/location-admins'
-import { createAuditLog, type AuditActor } from '../audit-log-helper'
+import { createAuditLog } from '../audit-log-helper'
+import type { Actor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { userBelongsToOrg } from './tenant-validation'
 
@@ -45,32 +46,36 @@ async function findOwnedLocation(locationId: string, organizationId: string) {
   return location
 }
 
-export type AddCredentialAdminParams = AuditActor & {
+export type AddCredentialAdminParams = {
+  actor: Actor
   credentialId: string
   userId: string
   organizationId: string
 }
 
-export type RemoveCredentialAdminParams = AuditActor & {
+export type RemoveCredentialAdminParams = {
+  actor: Actor
   credentialId: string
   userId: string
   organizationId: string
 }
 
-export type AddLocationAdminParams = AuditActor & {
+export type AddLocationAdminParams = {
+  actor: Actor
   locationId: string
   userId: string
   organizationId: string
 }
 
-export type RemoveLocationAdminParams = AuditActor & {
+export type RemoveLocationAdminParams = {
+  actor: Actor
   locationId: string
   userId: string
   organizationId: string
 }
 
 export async function addCredentialAdmin(params: AddCredentialAdminParams) {
-  const { credentialId, userId, organizationId, actorType, actorId } = params
+  const { credentialId, userId, organizationId, actor } = params
 
   await findOwnedCredential(credentialId, organizationId)
 
@@ -102,8 +107,7 @@ export async function addCredentialAdmin(params: AddCredentialAdminParams) {
 
   await createAuditLog({
     organizationId,
-    actorType,
-    actorId,
+    actor,
     action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
     resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
     resourceId: credentialId,
@@ -114,7 +118,7 @@ export async function addCredentialAdmin(params: AddCredentialAdminParams) {
 }
 
 export async function removeCredentialAdmin(params: RemoveCredentialAdminParams) {
-  const { credentialId, userId, organizationId, actorType, actorId } = params
+  const { credentialId, userId, organizationId, actor } = params
 
   await findOwnedCredential(credentialId, organizationId)
 
@@ -140,8 +144,7 @@ export async function removeCredentialAdmin(params: RemoveCredentialAdminParams)
 
   await createAuditLog({
     organizationId,
-    actorType,
-    actorId,
+    actor,
     action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_REMOVE,
     resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
     resourceId: credentialId,
@@ -150,7 +153,7 @@ export async function removeCredentialAdmin(params: RemoveCredentialAdminParams)
 }
 
 export async function addLocationAdmin(params: AddLocationAdminParams) {
-  const { locationId, userId, organizationId, actorType, actorId } = params
+  const { locationId, userId, organizationId, actor } = params
 
   await findOwnedLocation(locationId, organizationId)
 
@@ -182,8 +185,7 @@ export async function addLocationAdmin(params: AddLocationAdminParams) {
 
   await createAuditLog({
     organizationId,
-    actorType,
-    actorId,
+    actor,
     action: AUDIT_ACTIONS.LOCATION_ADMIN_ADD,
     resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
     resourceId: locationId,
@@ -194,7 +196,7 @@ export async function addLocationAdmin(params: AddLocationAdminParams) {
 }
 
 export async function removeLocationAdmin(params: RemoveLocationAdminParams) {
-  const { locationId, userId, organizationId, actorType, actorId } = params
+  const { locationId, userId, organizationId, actor } = params
 
   await findOwnedLocation(locationId, organizationId)
 
@@ -220,8 +222,7 @@ export async function removeLocationAdmin(params: RemoveLocationAdminParams) {
 
   await createAuditLog({
     organizationId,
-    actorType,
-    actorId,
+    actor,
     action: AUDIT_ACTIONS.LOCATION_ADMIN_REMOVE,
     resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
     resourceId: locationId,

@@ -18,15 +18,14 @@ export const POST = withAuth(
     body: addCredentialsSchema,
     mapError: noteErrorResponse,
   },
-  async ({ organizationId, userId, role, params, body }) => {
+  async ({ organizationId, userId, actor, role, params, body }) => {
     const result = await addNoteCredentials({
       noteId: params.noteId,
       organizationId,
       credentialIds: body.credentialIds,
       requesterUserId: userId,
       requesterRole: role,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ added: result.added, skipped: result.skipped })
