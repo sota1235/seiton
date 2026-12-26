@@ -79,7 +79,8 @@ async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
       if (options.browser) deps.openBrowser(url)
     })
     const { code, codeVerifier, iapServiceAccount } = approval
-    // 利用者が決めた設定（フラグ・static）は、サーバーからの案内で上書きしない
+    // フラグと static は利用者が決めたものなので優先する。保存済みのサービスアカウントは、
+    // 管理者が変更したときに追随できるよう、サーバーから渡されたもので置き換える
     if (iapServiceAccount && !options.proxyAuth && !options.proxyServiceAccount && proxyAuth.mode !== 'static') {
       proxyAuth = { mode: 'gcp-iap-self-signed-jwt', serviceAccount: iapServiceAccount }
       deps.stderr(`This seiton is behind Cloud IAP. Passing it as ${iapServiceAccount} (uses your gcloud login).`)

@@ -305,6 +305,26 @@ describe('前段プロキシの通過', () => {
     expect(savedProxyAuth(cli)).toEqual(expected)
   })
 
+  it('IAP: 保存済みのサービスアカウントは、承認時に渡されたもので置き換える', async () => {
+    const cli = createTestCli()
+    respondWithSigning(cli)
+    cli.deps.readStdin = async () => TOKEN
+    const old = ['--proxy-auth', 'gcp-iap-self-signed-jwt', '--proxy-service-account', 'old@example.iam.gserviceaccount.com']
+    await cli.run('auth', 'login', '--with-token', '--base-url', BASE_URL, ...old)
+    approveInBrowser(cli, { iap_service_account: SA })
+    expect((await cli.run('auth', 'login')).exitCode).toBe(0)
+    expect(savedProxyAuth(cli)).toEqual({ mode: 'gcp-iap-self-signed-jwt', serviceAccount: SA })
+  })
+
+  it('IAP: 保存済みの static は、渡された値で置き換えない', async () => {
+    const cli = createTestCli({ SEITON_PROXY_TOKEN: 'proxy' })
+    await loginWithToken(cli, '--proxy-auth', 'static')
+    respondWithSigning(cli)
+    approveInBrowser(cli, { iap_service_account: SA })
+    expect((await cli.run('auth', 'login')).exitCode).toBe(0)
+    expect(savedProxyAuth(cli)).toEqual({ mode: 'static' })
+  })
+
   it('保存した設定を、別の接続先には使わない', async () => {
     const cli = createTestCli({ SEITON_PROXY_TOKEN: 'proxy' })
     await loginWithToken(cli, '--proxy-auth', 'static')

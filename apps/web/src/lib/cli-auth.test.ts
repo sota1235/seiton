@@ -27,6 +27,11 @@ describe('cliCallbackUrl', () => {
     expect(cliCallbackUrl(51234, { code: 'abc', state: 'xyz' })).toBe(
       'http://127.0.0.1:51234/callback?code=abc&state=xyz',
     )
+    expect(
+      cliCallbackUrl(51234, { code: 'abc', state: 'xyz', iap_service_account: 'cli@example.iam.gserviceaccount.com' }),
+    ).toBe(
+      'http://127.0.0.1:51234/callback?code=abc&state=xyz&iap_service_account=cli%40example.iam.gserviceaccount.com',
+    )
   })
 })
 
