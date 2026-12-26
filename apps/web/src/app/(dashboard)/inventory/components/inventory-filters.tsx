@@ -5,6 +5,7 @@ import { Search, ChevronDown } from 'lucide-react'
 import { ServiceIcon } from '@/components/icons'
 import type { ServiceTypeOption } from '@/components/service-type-select'
 import type { InventoryTab } from './inventory-tabs'
+import { TypeFilterSelect } from './type-filter-select'
 
 export type LocationFilters = {
   search: string
@@ -76,7 +77,7 @@ export function InventoryFilters({
             </option>
           ))}
         </select>
-        <TypeSelect
+        <TypeFilterSelect
           label="タイプ"
           value={locationFilters.typeId}
           onChange={(typeId) => onLocationFilterChange({ ...locationFilters, typeId })}
@@ -132,7 +133,7 @@ export function InventoryFilters({
         }
         services={services}
       />
-      <TypeSelect
+      <TypeFilterSelect
         label="キータイプ"
         value={credentialFilters.typeId}
         onChange={(typeId) => onCredentialFilterChange({ ...credentialFilters, typeId })}
@@ -152,39 +153,6 @@ export function InventoryFilters({
         <option value="all">すべて</option>
       </select>
     </div>
-  )
-}
-
-/** タイプはサービスごとに異なるため、サービスを選ぶまでは操作できない */
-function TypeSelect({
-  label,
-  value,
-  onChange,
-  serviceSelected,
-  types,
-}: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  serviceSelected: boolean
-  types: { id: string; name: string }[]
-}) {
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={!serviceSelected}
-      title={serviceSelected ? undefined : `サービスを選ぶと${label}で絞り込めます`}
-      className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 max-w-full disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400"
-    >
-      <option value="">すべての{label}</option>
-      {types.map((type) => (
-        <option key={type.id} value={type.id}>
-          {type.name}
-        </option>
-      ))}
-    </select>
   )
 }
 

@@ -1,10 +1,14 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { Search } from 'lucide-react'
+import { useState } from 'react'
 import { toManualPermissions } from '@seiton/shared'
 import { Dialog } from '@/components/dialog'
-import { LoadingIndicator } from '@/components/loading-indicator'
+import { useCredentialServiceOptions } from '@/hooks/use-service-options'
+import {
+  EMPTY_LINK_CANDIDATE_FILTERS,
+  LinkCandidatePicker,
+  type LinkCandidateFilters,
+} from '../../components/link-candidate-picker'
 import { EnrichmentForm } from './enrichment-form'
 import type { EnrichmentFormData } from './enrichment-form'
 
@@ -48,67 +52,18 @@ export function AddCredentialDialog({
   const [tab, setTab] = useState<Tab>('existing')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Existing tab state
-  const [credentials, setCredentials] = useState<CredentialSearchResult[]>([])
-  const [searchQuery, setSearchQuery] = useState('')
-  const [loadingCredentials, setLoadingCredentials] = useState(true)
+  // Existing tab state（タブを切り替えても絞り込みを保持するためダイアログ側で持つ）
+  const [filters, setFilters] = useState<LinkCandidateFilters>(EMPTY_LINK_CANDIDATE_FILTERS)
+  const { services } = useCredentialServiceOptions(open)
 
   // New tab state
   const [enrichSubmitting, setEnrichSubmitting] = useState(false)
 
-  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isInitialLoad = useRef(true)
-
-  const fetchCredentials = useCallback(async (search: string, showLoading = true) => {
-    if (showLoading) setLoadingCredentials(true)
-    try {
-      const params = new URLSearchParams({ status: 'active' })
-      if (search) params.set('search', search)
-      const res = await fetch(`/api/inventory/credentials?${params}`)
-      if (res.ok) {
-        const data = await res.json()
-        setCredentials(data.items ?? [])
-      }
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoadingCredentials(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (open) {
-      isInitialLoad.current = true
-      fetchCredentials(searchQuery)
-    }
-    // searchQuery の変更はデバウンスで処理するため依存に含めない
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, fetchCredentials])
-
-  useEffect(() => {
-    if (isInitialLoad.current) {
-      isInitialLoad.current = false
-      return
-    }
-    if (!open || tab !== 'existing') return
-
-    if (debounceTimer.current) clearTimeout(debounceTimer.current)
-    debounceTimer.current = setTimeout(() => {
-      fetchCredentials(searchQuery, false)
-    }, 300)
-
-    return () => {
-      if (debounceTimer.current) clearTimeout(debounceTimer.current)
-    }
-  }, [searchQuery, open, tab, fetchCredentials])
-
   function resetState() {
     setTab('existing')
-    setSearchQuery('')
-    setCredentials([])
+    setFilters(EMPTY_LINK_CANDIDATE_FILTERS)
     setIsSubmitting(false)
     setEnrichSubmitting(false)
-    setLoadingCredentials(true)
   }
 
   function handleClose() {
@@ -195,55 +150,40 @@ export function AddCredentialDialog({
       </div>
 
       {tab === 'existing' ? (
-        <div className="p-5">
-          <div className="relative mb-3">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
-              placeholder="名前で検索..."
-            />
-          </div>
-
-          <div className="max-h-64 overflow-y-auto space-y-1">
-            {loadingCredentials ? (
-              <LoadingIndicator className="py-8 text-sm text-gray-400" />
-            ) : credentials.length === 0 ? (
-              <p className="text-sm text-gray-500 py-4 text-center">
-                {searchQuery ? '該当する Credential がありません。' : 'Credential がありません。'}
-              </p>
-            ) : (
-              credentials.map((sub) => (
-                <button
-                  key={sub.id}
-                  onClick={() => handleLinkExisting(sub.id)}
-                  disabled={isSubmitting}
-                  className="w-full text-left p-3 border rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-medium text-gray-900 break-all">
-                      {sub.name ?? <span className="text-gray-400 font-normal">名前未設定</span>}
-                    </span>
-                    <span className="text-xs text-gray-500 shrink-0">{sub.service.name}</span>
-                    <span className="text-xs text-gray-400">
-                      {sub.keyType.name}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 mt-0.5">
-                    {sub.ownerTeamName && (
-                      <span className="text-xs text-gray-500">{sub.ownerTeamName}</span>
-                    )}
-                    <span className="text-xs text-gray-400">
-                      {sub.locationCount} Location{sub.locationCount !== 1 ? 's' : ''}
-                    </span>
-                  </div>
-                </button>
-              ))
+        open && (
+          <LinkCandidatePicker<CredentialSearchResult>
+            endpoint="/api/inventory/credentials?status=active"
+            typeParam="keyTypeId"
+            typeLabel="キータイプ"
+            services={services}
+            filters={filters}
+            onFiltersChange={setFilters}
+            searchPlaceholder="名前で検索..."
+            itemLabel="Credential"
+            emptyMessage="Credential がありません。"
+            disabled={isSubmitting}
+            onSelect={handleLinkExisting}
+            renderItem={(sub) => (
+              <>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm font-medium text-gray-900 break-all">
+                    {sub.name ?? <span className="text-gray-400 font-normal">名前未設定</span>}
+                  </span>
+                  <span className="text-xs text-gray-500 shrink-0">{sub.service.name}</span>
+                  <span className="text-xs text-gray-400">{sub.keyType.name}</span>
+                </div>
+                <div className="flex items-center gap-3 mt-0.5">
+                  {sub.ownerTeamName && (
+                    <span className="text-xs text-gray-500">{sub.ownerTeamName}</span>
+                  )}
+                  <span className="text-xs text-gray-400">
+                    {sub.locationCount} Location{sub.locationCount !== 1 ? 's' : ''}
+                  </span>
+                </div>
+              </>
             )}
-          </div>
-        </div>
+          />
+        )
       ) : (
         <div className="p-5">
           <EnrichmentForm
