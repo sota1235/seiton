@@ -36,9 +36,12 @@ seiton --version
 
 ```bash
 seiton auth login --base-url https://<seiton の URL> --with-token < token.txt
+rm token.txt
 ```
 
-CI では、環境変数 `SEITON_BASE_URL` と `SEITON_TOKEN` を設定すればログインは不要です。
+キーチェーンを使えない環境では、警告を表示したうえで、トークンを `~/.config/seiton/credentials.json`（本人だけが読めるファイル）に保存します。
+
+CI では、環境変数 `SEITON_BASE_URL` と `SEITON_TOKEN` を設定すればログインは不要です。トークンは CI のシークレットに登録し、変更をしないなら **読み取りのみ** のスコープで発行してください。
 
 ### Identity-Aware Proxy の内側にある場合
 

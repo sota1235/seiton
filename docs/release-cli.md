@@ -16,20 +16,24 @@ Trusted Publishing は npm に存在するパッケージにしか設定でき�
 
    ```bash
    git switch main && git pull && pnpm install --frozen-lockfile
+   pnpm --filter @seiton/cli run package:check
    out=$(mktemp -d)
-   pnpm --filter @seiton/cli run package:check "$out"
+   pnpm --filter @seiton/cli pack --pack-destination "$out"
    npm login
    npm publish "$out"/*.tgz --access public
    ```
 
-3. Trusted Publishing を設定する。CI には仮置きだけを許可し、直接の公開（`--allow-publish`）は許可しない
+3. GitHub のリポジトリ設定で、公開を始められる人と場所を絞る
+   - **Environments** に `npm` を作り、Deployment branches and tags を `cli-v*` のタグだけに限定する
+   - **Rulesets** でタグ `cli-v*` の作成・更新・削除を管理者だけに限定する。これが無いと、書き込み権限を持つ人なら誰でも `main` にないコードを仮置きできる
+4. Trusted Publishing を設定する。CI には仮置きだけを許可し、直接の公開（`--allow-publish`）は許可しない
 
    ```bash
-   npm trust github @seiton/cli --file publish-cli.yml --repo sota1235/seiton --allow-stage-publish
+   npm trust github @seiton/cli --file publish-cli.yml --repo sota1235/seiton --env npm --allow-stage-publish
    ```
 
    設定は 2 日以内に一度使わないと失効する。すぐに次のバージョンを出さない場合は、出す直前に設定する
-4. npmjs.com のパッケージ設定の Publishing access で、トークンによる公開を禁止する（**Require two-factor authentication and disallow tokens**）
+5. npmjs.com のパッケージ設定の Publishing access で、トークンによる公開を禁止する（**Require two-factor authentication and disallow tokens**）
 
 ## 新しいバージョンを公開する
 
@@ -41,15 +45,23 @@ Trusted Publishing は npm に存在するパッケージにしか設定でき�
    git tag cli-v0.2.0 && git push origin cli-v0.2.0
    ```
 
-3. `Publish CLI` ワークフローの完了後、内容を確認して承認する
+3. `Publish CLI` ワークフローの完了後、仮置きされたものが意図したコードから作られたことを確かめる。**承認は不正な公開を止める最後の機会なので、省略しない**
 
    ```bash
+   git fetch origin main --tags --force
+   git merge-base --is-ancestor cli-v0.2.0 origin/main && echo OK   # タグが main のコミットを指している
    npm stage list @seiton/cli
-   npm stage download <stage-id>   # 中身を確認する場合
-   npm stage approve <stage-id>    # 2 要素認証のあと公開される。取りやめるなら reject
+   npm stage download <stage-id>
+   sha256sum seiton-cli-0.2.0.tgz   # ワークフローの Summary に出ている値と一致する（macOS は shasum -a 256）
    ```
 
-`0.2.0-beta.1` のようなプレリリースは `next` タグで仮置きされ、`npm install -g @seiton/cli` の対象にはならない。
+4. 承認する。2 要素認証のあと公開される（取りやめるなら `npm stage reject <stage-id>`）
+
+   ```bash
+   npm stage approve <stage-id>
+   ```
+
+`0.2.0-beta.1` のようなプレリリースは `next` タグで仮置きされ、`npm install -g @seiton/cli` の対象にはならない。公開済みより古いバージョンを出そうとすると、`latest` が巻き戻らないよう npm がエラーにする。
 
 ## 社内の registry で配布する
 

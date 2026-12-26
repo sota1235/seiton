@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 依存パッケージのコードが動くジョブには、npm に書き込める権限（id-token）を渡さない
+  # 依存パッケージのコードが動くジョブには、npm に書き込める権限（id-token）を渡さない。
+  # このジョブで動くのは lockfile で固定したものだけ
   pack:
     name: Pack CLI
     runs-on: ubuntu-latest
@@ -50,8 +51,15 @@ jobs:
       - name: Run tests
         run: pnpm --filter @seiton/cli run test
 
-      - name: Pack and check the package
-        run: pnpm --filter @seiton/cli run package:check "$RUNNER_TEMP/package"
+      - name: Pack
+        run: |
+          pnpm --filter @seiton/cli pack --pack-destination "$RUNNER_TEMP/package"
+          {
+            echo '承認する前に、仮置きされたファイルと一致することを確かめる（docs/release-cli.md）'
+            echo '```'
+            (cd "$RUNNER_TEMP/package" && sha256sum -- *.tgz)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -60,11 +68,40 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  stage:
-    name: Stage on npm
+  # npm install は lockfile に無い最新の依存も実行するため、公開するファイルを書き換えられない別のジョブで行う
+  check:
+    name: Check the package
     needs: pack
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/cli
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: package
+
+      - name: Install and run the package
+        run: node apps/cli/check-package.mjs ./package/*.tgz
+
+  stage:
+    name: Stage on npm
+    needs: [pack, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # cli-v* のタグ以外からは使えないように制限する（docs/release-cli.md）
+    environment: npm
     permissions:
       contents: read
       # npm の Trusted Publishing に使う。長期トークンは置かない
@@ -93,12 +130,12 @@ jobs:
 
       - name: Stage the package
         run: |
-          # 1.0.0-beta.1 のようなプレリリースを latest にしない
+          # 1.0.0-beta.1 のようなプレリリースを latest にしない。
+          # latest は明示しない。明示すると、公開済みより古いバージョンを latest にする誤りを npm が止めなくなる
+          args=(--access public)
           case "$REF_NAME" in
-            *-v*-*) dist_tag=next ;;
-            *) dist_tag=latest ;;
+            *-v*-*) args+=(--tag next) ;;
           esac
-          .github/npm/node_modules/.bin/npm stage publish ./package/*.tgz --access public --tag "$dist_tag"
-          echo "Staged with the \`${dist_tag}\` tag. Approve it with \`npm stage approve\` to publish (docs/release-cli.md)." >> "$GITHUB_STEP_SUMMARY"
+          .github/npm/node_modules/.bin/npm stage publish ./package/*.tgz "${args[@]}"
         env:
           REF_NAME: ${{ github.ref_name }}
