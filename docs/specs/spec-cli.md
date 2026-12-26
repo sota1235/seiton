@@ -1,6 +1,6 @@
 # 仕様書: seiton CLI（ローカル AI エージェント向けインターフェース）
 
-> ステータス: **Phase 0・1 実装済み**（npm への最初の公開は未実施）。Phase 3（MCP）・Phase 4 は未着手。進捗は `docs/IMPLEMENTATION_PLAN.md` Phase 14
+> ステータス: **Phase 0・1 実装済み**（npm に 0.1.0 を公開済み）。Phase 3（MCP）・Phase 4 は未着手。進捗は `docs/IMPLEMENTATION_PLAN.md` Phase 14
 > 最終更新: 2026-12-26（実装に合わせて更新。設計時から変えた点は §14）
 > 関連: `apps/cli/README.md`（使い方）、`docs/guides/release-cli.md`（公開手順）、`docs/specs/spec-web.md` §3（Internal API）、`docs/specs/spec-inventory-lifecycle.md`、`docs/specs/spec-integration-credential-self-management.md`、`docs/specs/spec-user-docs.md`
 
@@ -567,7 +567,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 - ブラウザログイン: `cli_auth_codes`・`/cli/authorize` ページ・`/api/cli/auth/exchange`・`seiton auth login`（PKCE + loopback）
 - `/settings` のトークン管理 UI + E2E + ユーザードキュメント（`cli/setup.md`）
 - `apps/cli`: キーチェーン保管（`@napi-rs/keyring`）とフォールバック、前段プロキシ通過（`gcp-iap-self-signed-jwt` / `static`）、`auth login`（ブラウザ / `--with-token`）/ `auth status` / `whoami` / `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration` / `schema` / `agent-guide`
-- npm registry への公開ワークフローと手順（§4.1）。**最初のバージョンの公開と npm・GitHub の設定は未実施**（`docs/guides/release-cli.md`）
+- npm registry への公開ワークフローと手順（§4.1）。最初のバージョン 0.1.0 は 2026-12-26 に公開した。**Trusted Publishing と GitHub の設定が済んでいるかは未確認**（`docs/guides/release-cli.md`）
 - **未対応**: 実際の IAP 環境と各 OS のキーチェーンでの動作確認、self-signed JWT の純粋関数部分の `@seiton/shared` への切り出し
 
 **完了の確認**: npm からインストールした CLI で `seiton auth login` をブラウザ承認し、エージェントが U1（発行したキーの登録と紐付け）を人間の介入なしに完了できる。CLI 経由の操作が監査ログにトークン名付きで残る。

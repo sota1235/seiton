@@ -40,7 +40,7 @@ Trusted Publishing は npm に存在するパッケージにしか設定でき�
    npm view @sota1235/seiton-cli version --registry=https://registry.npmjs.org/   # 公開したバージョン
    ```
 
-   `0.0.0-stage` と出るときは、仮置きされて承認を待っている。`npm stage list @sota1235/seiton-cli` で ID を調べ、`npm stage download <stage-id>` で中身を確かめてから `npm stage approve <stage-id>` で公開する
+   公開の直後は、404 や仮のバージョン `0.0.0-stage` が返ることがある。数分待っても変わらないときは、仮置きされて承認を待っていないかを `npm stage list @sota1235/seiton-cli` で確かめる。一覧にあれば、`npm stage download <stage-id>` で中身を確かめてから `npm stage approve <stage-id>` で公開する
 4. GitHub のリポジトリ設定で、公開を始められる人と場所を絞る
    - **Environments** に `npm` を作り、Deployment branches and tags を `cli-v*` のタグだけに限定する
    - **Rulesets** でタグ `cli-v*` の作成・更新・削除を管理者だけに限定する。これが無いと、書き込み権限を持つ人なら誰でも `main` にないコードを仮置きできる
