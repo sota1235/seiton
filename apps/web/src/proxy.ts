@@ -6,6 +6,12 @@ export default auth((req) => {
   const isLoggedIn = !!req.auth
   const { pathname } = req.nextUrl
 
+  // slack-app 専用の Internal API。セッションではなく共有シークレットで認証するため、
+  // ログイン画面へリダイレクトせずに通す。検証は各 API の withInternalAuth が行う
+  if (pathname.startsWith('/api/internal/')) {
+    return
+  }
+
   // API トークン（CLI）のリクエストはセッションを持たないため、ログイン画面へリダイレクトせずに通す。
   // ここではヘッダの有無しか見ておらず、トークンの検証は各 API の withAuth が行う
   if (pathname.startsWith('/api/') && parseApiTokenHeader(req.headers.get('authorization')) !== null) {
