@@ -25,6 +25,11 @@ const nextConfig: NextConfig = {
         source: '/:path*',
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       },
+      {
+        // CLI の承認画面を他サイトの iframe に埋め込んで押させる攻撃（クリックジャッキング）を防ぐ
+        source: '/cli/authorize',
+        headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }],
+      },
     ]
   },
 }

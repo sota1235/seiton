@@ -2,36 +2,22 @@
 
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
-import {
-  API_TOKEN_DEFAULT_EXPIRES_IN_DAYS,
-  API_TOKEN_MAX_EXPIRES_IN_DAYS,
-  API_TOKEN_NAME_MAX_LENGTH,
-  API_TOKEN_SCOPES,
-  type ApiTokenScope,
-} from '@seiton/shared'
+import { ApiTokenFields, INITIAL_API_TOKEN_INPUT, type ApiTokenInput } from '@/components/api-token-fields'
 import { Dialog } from '@/components/dialog'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
-import { API_TOKEN_SCOPE_LABELS } from './api-token-list'
 
-const EXPIRES_IN_DAYS_OPTIONS = [30, API_TOKEN_DEFAULT_EXPIRES_IN_DAYS, 180, API_TOKEN_MAX_EXPIRES_IN_DAYS]
-const FIELD_CLASS = 'w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700'
-const LABEL_CLASS = 'block text-sm font-medium text-gray-700 mb-1'
-
-export type CreateApiTokenInput = { name: string; scope: ApiTokenScope; expiresInDays: number }
 export type CreateApiTokenResult = { ok: true; value: string } | { ok: false; error: string }
 
 export type CreateApiTokenDialogProps = {
   open: boolean
   onClose: () => void
-  onCreate: (input: CreateApiTokenInput) => Promise<CreateApiTokenResult>
+  onCreate: (input: ApiTokenInput) => Promise<CreateApiTokenResult>
 }
 
 /** API トークンの発行ダイアログ。発行後は同じダイアログの中で値を 1 回だけ表示する */
 export function CreateApiTokenDialog({ open, onClose, onCreate }: CreateApiTokenDialogProps) {
-  const [name, setName] = useState('')
-  const [scope, setScope] = useState<ApiTokenScope>('read')
-  const [expiresInDays, setExpiresInDays] = useState(API_TOKEN_DEFAULT_EXPIRES_IN_DAYS)
+  const [input, setInput] = useState(INITIAL_API_TOKEN_INPUT)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [createdValue, setCreatedValue] = useState<string | null>(null)
@@ -40,9 +26,7 @@ export function CreateApiTokenDialog({ open, onClose, onCreate }: CreateApiToken
   function handleClose() {
     // 発行中に閉じると、値を見られないままトークンだけが残る
     if (submitting) return
-    setName('')
-    setScope('read')
-    setExpiresInDays(API_TOKEN_DEFAULT_EXPIRES_IN_DAYS)
+    setInput(INITIAL_API_TOKEN_INPUT)
     setError(null)
     setCreatedValue(null)
     setCopied(false)
@@ -53,7 +37,7 @@ export function CreateApiTokenDialog({ open, onClose, onCreate }: CreateApiToken
     e.preventDefault()
     setSubmitting(true)
     setError(null)
-    const result = await onCreate({ name: name.trim(), scope, expiresInDays })
+    const result = await onCreate({ ...input, name: input.name.trim() })
     setSubmitting(false)
     if (result.ok) setCreatedValue(result.value)
     else setError(result.error)
@@ -110,51 +94,14 @@ export function CreateApiTokenDialog({ open, onClose, onCreate }: CreateApiToken
     <Dialog open={open} onClose={handleClose} title="API トークンを発行">
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         {error && <ErrorBanner message={error} />}
-        <div>
-          <label htmlFor="api-token-name" className={LABEL_CLASS}>名前</label>
-          <input
-            id="api-token-name"
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="例: claude-code on macbook"
-            className={FIELD_CLASS}
-            maxLength={API_TOKEN_NAME_MAX_LENGTH}
-          />
-        </div>
-        <div>
-          <label htmlFor="api-token-scope" className={LABEL_CLASS}>スコープ</label>
-          <select
-            id="api-token-scope"
-            value={scope}
-            onChange={(e) => setScope(e.target.value as ApiTokenScope)}
-            className={FIELD_CLASS}
-          >
-            {API_TOKEN_SCOPES.map((s) => (
-              <option key={s} value={s}>{API_TOKEN_SCOPE_LABELS[s]}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="api-token-expires" className={LABEL_CLASS}>有効期限</label>
-          <select
-            id="api-token-expires"
-            value={expiresInDays}
-            onChange={(e) => setExpiresInDays(Number(e.target.value))}
-            className={FIELD_CLASS}
-          >
-            {EXPIRES_IN_DAYS_OPTIONS.map((days) => (
-              <option key={days} value={days}>{days} 日</option>
-            ))}
-          </select>
-        </div>
+        <ApiTokenFields value={input} onChange={setInput} />
         <FormFooter
           onCancel={handleClose}
           submitLabel="発行"
           busyLabel="発行中..."
           isSubmitting={submitting}
           cancelDisabled={submitting}
-          disabled={!name.trim()}
+          disabled={!input.name.trim()}
         />
       </form>
     </Dialog>

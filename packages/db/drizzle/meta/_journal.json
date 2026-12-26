@@ -232,6 +232,13 @@
       "when": 1798250402628,
       "tag": "0032_api_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798253726521,
+      "tag": "0033_cli_auth_codes",
+      "breakpoints": true
     }
   ]
 }

@@ -20,8 +20,13 @@ vi.mock('@seiton/db', async (importOriginal) => ({
 const API_DIR = path.resolve(__dirname, '../app/api')
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 
-/** proxy.ts の対象外で、認証なしで公開しているルート */
-const PUBLIC_ROUTES = ['auth/[...nextauth]', 'health']
+/** セッション・API トークン以外の方法で認証する、または認証なしで公開しているルート */
+const PUBLIC_ROUTES = [
+  'auth/[...nextauth]',
+  'health',
+  // コードと PKCE の code_verifier で認証する
+  'cli/auth/exchange',
+]
 
 /**
  * API トークン（write スコープ）で呼べる変更系ルート。docs/spec-cli.md §13 に対応する。

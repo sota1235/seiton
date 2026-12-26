@@ -55,81 +55,94 @@ export type CreateApiTokenParams = {
   actor: HumanActor
 }
 
+type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
+
 /**
- * API トークンを発行する。値（`value`）を返すのはこの 1 回だけで、DB にはハッシュしか残さない
+ * ユーザーが組織に所属し、有効なトークンの上限に達していないことを確かめる。
+ * 同時発行で上限を超えないよう、ユーザーの行をロックしてから数える
  */
-export async function createApiToken(params: CreateApiTokenParams) {
+export async function assertCanIssueApiToken(tx: Tx, organizationId: string, userId: string): Promise<void> {
+  const [user] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.organizationId, organizationId)))
+    .for('update')
+  if (!user) {
+    throw new ApiTokenServiceError('ユーザーが見つかりません', 'NOT_FOUND')
+  }
+
+  const active = await tx
+    .select({ id: apiTokens.id })
+    .from(apiTokens)
+    .where(
+      and(
+        eq(apiTokens.organizationId, organizationId),
+        eq(apiTokens.userId, userId),
+        isNull(apiTokens.revokedAt),
+        gt(apiTokens.expiresAt, new Date()),
+      ),
+    )
+  if (active.length >= API_TOKEN_MAX_ACTIVE_PER_USER) {
+    throw new ApiTokenServiceError(
+      `有効な API トークンは 1 人 ${API_TOKEN_MAX_ACTIVE_PER_USER} 個までです。使っていないトークンを失効してください`,
+      'LIMIT_EXCEEDED',
+    )
+  }
+}
+
+/**
+ * トランザクションの中で API トークンを発行する。
+ * 値（`value`）を返すのはこの 1 回だけで、DB にはハッシュしか残さない
+ */
+export async function issueApiToken(tx: Tx, params: CreateApiTokenParams) {
   const { organizationId, name, scope, expiresInDays, actor } = params
   const userId = actor.actorId
+  await assertCanIssueApiToken(tx, organizationId, userId)
+
   const value = `${API_TOKEN_PREFIX}${randomBytes(32).toString('base64url')}`
   const now = new Date()
 
-  return db.transaction(async (tx) => {
-    // 同時発行で上限を超えないよう、ユーザーの行をロックしてから有効なトークンを数える
-    const [user] = await tx
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.id, userId), eq(users.organizationId, organizationId)))
-      .for('update')
-    if (!user) {
-      throw new ApiTokenServiceError('ユーザーが見つかりません', 'NOT_FOUND')
-    }
-
-    const active = await tx
-      .select({ id: apiTokens.id })
-      .from(apiTokens)
-      .where(
-        and(
-          eq(apiTokens.organizationId, organizationId),
-          eq(apiTokens.userId, userId),
-          isNull(apiTokens.revokedAt),
-          gt(apiTokens.expiresAt, now),
-        ),
-      )
-    if (active.length >= API_TOKEN_MAX_ACTIVE_PER_USER) {
-      throw new ApiTokenServiceError(
-        `有効な API トークンは 1 人 ${API_TOKEN_MAX_ACTIVE_PER_USER} 個までです。使っていないトークンを失効してください`,
-        'LIMIT_EXCEEDED',
-      )
-    }
-
-    const token = {
-      id: createId(),
-      userId,
-      name,
-      identifierHint: value.slice(-4),
-      scope,
-      expiresAt: new Date(now.getTime() + expiresInDays * DAY_MS),
-      lastUsedAt: null,
-      revokedAt: null,
-      createdAt: now,
-    }
-    await tx.insert(apiTokens).values({
-      ...token,
-      organizationId,
-      tokenHash: hashToken(value),
-      updatedAt: now,
-    })
-
-    await createAuditLog(
-      {
-        organizationId,
-        actor,
-        action: AUDIT_ACTIONS.API_TOKEN_CREATE,
-        resourceType: RESOURCE_TYPES.API_TOKEN,
-        resourceId: token.id,
-        after: {
-          name,
-          scope,
-          identifierHint: token.identifierHint,
-          expiresAt: token.expiresAt.toISOString(),
-        },
-      },
-      tx,
-    )
-
-    return { token, value }
+  const token = {
+    id: createId(),
+    userId,
+    name,
+    identifierHint: value.slice(-4),
+    scope,
+    expiresAt: new Date(now.getTime() + expiresInDays * DAY_MS),
+    lastUsedAt: null,
+    revokedAt: null,
+    createdAt: now,
+  }
+  await tx.insert(apiTokens).values({
+    ...token,
+    organizationId,
+    tokenHash: hashToken(value),
+    updatedAt: now,
   })
+
+  await createAuditLog(
+    {
+      organizationId,
+      actor,
+      action: AUDIT_ACTIONS.API_TOKEN_CREATE,
+      resourceType: RESOURCE_TYPES.API_TOKEN,
+      resourceId: token.id,
+      after: {
+        name,
+        scope,
+        identifierHint: token.identifierHint,
+        expiresAt: token.expiresAt.toISOString(),
+      },
+    },
+    tx,
+  )
+
+  return { token, value }
+}
+
+/** API トークンを発行する */
+export async function createApiToken(params: CreateApiTokenParams) {
+  return db.transaction((tx) => issueApiToken(tx, params))
 }
 
 export type ListApiTokensParams = {
