@@ -776,7 +776,7 @@ export type ResolveEffectiveMetadataResult = {
 
 /**
  * 複数の Credential の実効メタデータ（通知先）を一括で解決する。
- * N+1 を避けるため、リスク評価バッチや一覧 API からはこの一括版を使うこと。
+ * N+1 を避けるため、通知や一覧 API からはこの一括版を使うこと。
  */
 export async function resolveEffectiveMetadataBulk(
   credentialIds: string[],

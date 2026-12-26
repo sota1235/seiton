@@ -8,7 +8,7 @@ Slack との双方向通信を一手に担うサービス。
 - **送信**: JIT Enrichment DM の完了・転送メッセージ
 - **内部連携**: 受信したイベント・インタラクションのデータを `web` の Internal API に委譲
 
-> **未実装の部分**: 最初の DM を送る導線（§3.1・§3.2 の自動特定）、関連ノートの選択（§3.4）、リスク通知（§4 と `risk_*` / `enrichment_note_select` ハンドラ）は構想で、今のコードにはない。本文に出てくる Pub/Sub と Inbox アイテムは、実装するときに pg-boss のキュー（[ADR 005](../adr/005-postgres-scan-queue.md)）と導出タスク（[ADR 008](../adr/008-two-state-inventory-lifecycle.md)）に合わせて見直す。
+> **未実装の部分**: 最初の DM を送る導線（§3.1・§3.2 の自動特定）、関連ノートの選択（§3.4 と `enrichment_note_select` ハンドラ）は今のコードにない。本文に出てくる Pub/Sub と Inbox アイテムは、実装するときに pg-boss のキュー（[ADR 005](../adr/005-postgres-scan-queue.md)）と導出タスク（[ADR 008](../adr/008-two-state-inventory-lifecycle.md)）に合わせて見直す。
 
 ---
 
@@ -31,7 +31,7 @@ Slack との双方向通信を一手に担うサービス。
 
 以下いずれかの契機で送信する。
 
-1. **自動**: scanner-job が新たな Location を検知 → Pub/Sub `risk-flagged` → slack-app が送信
+1. **自動**: scanner-job が新たな Location を検知 → slack-app が送信
 2. **手動**: Web UI の Inbox から「Slack で確認を送る」ボタン → `POST /api/internal/inbox` 経由でトリガー
 
 ### 3.2 送信先の特定
@@ -148,36 +148,9 @@ seitonが新しいシークレットを検知しました 🔍
 
 ---
 
-## 4. リスク通知フロー（未実装）
+## 4. リスク通知フロー（廃止）
 
-Pub/Sub `risk-flagged` トピックを購読し、リスク検知時に関係者へ通知する。
-
-### 4.1 通知メッセージフォーマット
-
-通知先: NHI の実効的な管理チーム・管理者（未登録の場合は送信スキップ、Inbox のみ更新）
-
-```
-⚠️ リスクが検知されました
-
-📍 GitHub Actions Secret — `STRIPE_KEY` (repo-A)
-📓 ノート: 決済基盤
-🚨 重要度: High
-📋 内容: ローテーションから 180 日が経過しています
-
-対応をお願いします:
-[対応済みにする]  [詳細を見る]  [スヌーズ (7日)]
-```
-
-`📓 ノート:` 行は、対象 NHI がノートに所属している場合のみ表示する。
-
-### 4.2 通知先の決定ロジック
-
-実効値（`docs/specs/spec-note.md` §5）で解決した管理チーム・管理者の**和集合**に通知する。
-
-1. NHI に管理チームが登録されている → チームメンバー全員（または DM ではなくチャンネル投稿）
-2. NHI の管理者（`credential_admins` / `location_admins`）→ 各ユーザーに DM
-3. 所属ノートの管理チーム・管理者（`note_admins`）→ 同上。NHI 側が未登録でもノート側に登録があれば通知される
-4. いずれも未登録 → 送信スキップ（Inbox アイテムのみ作成）
+リスク評価をやめたため、通知もない（[ADR 014](../adr/014-retire-risk-engine.md)）。対応が必要なタスクを通知するときの宛先は、`docs/specs/spec-note.md` §5 の実効値で決める。
 
 ---
 
@@ -192,8 +165,6 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | モーダル送信 | `enrichment_submit` | Enrichment データを web API に送信 |
 | options（external_select） | `enrichment_note_select` | 入力値で `GET /api/internal/notes?q=` を呼び、ノート候補を返す |
 | モーダル送信 | `reassign_owner_submit` | 担当者変更・DM 転送処理 |
-| ボタン | `risk_resolved` | リスクを対応済みにする（`PATCH /api/inbox/:id`） |
-| ボタン | `risk_snooze` | リスクをスヌーズ（`POST /api/inbox/:id/snooze`） |
 
 ---
 

@@ -6,7 +6,6 @@
 | --- | --- | --- |
 | `scanner-job` | Cloud Scheduler からの HTTP 呼び出し / 手動スキャン（キュー経由） | 外部インテグレーションを横断してNHIの所在をスキャン |
 | `migration-job` | デプロイ時 | Drizzleマイグレーション + シード（プリセット）の実行 |
-| `risk-assessment-job` | — | **未実装**（§3 は構想） |
 
 ---
 
@@ -219,73 +218,9 @@ gcloud logging read \
 
 ---
 
-## 3. risk-assessment-job（未実装）
+## 3. risk-assessment-job（廃止）
 
-> この章は構想で、対応するコードはない。初期に作った `policies` / `risks` / `inbox_items` テーブルは、マイグレーション 0005 で削除した。実装するときは次の 2 点を前提に見直す。
->
-> - 要対応は保存せず導出する（[ADR 008](../adr/008-two-state-inventory-lifecycle.md)）
-> - ジョブの起動は Pub/Sub ではなく pg-boss のキューを使う（[ADR 005](../adr/005-postgres-scan-queue.md)）
-
-### 3.1 概要
-
-対象の NHI に対して、登録されているすべてのポリシールールを評価し、違反があれば `risks` テーブルへ記録し、Inbox アイテムと Pub/Sub 通知を発行する。
-
-### 3.2 トリガー
-
-| トリガー | モード | 評価対象 |
-| --- | --- | --- |
-| Pub/Sub `nhi-detected` | イベント駆動 | メッセージに含まれる `locationId` に紐づく NHI |
-| Pub/Sub `enrichment-completed` | イベント駆動 | Enrichment で更新された NHI（Credential が追加されたため再評価） |
-| Pub/Sub `note-updated` | イベント駆動 | メッセージに含まれる `credentialIds` / `locationIds`（ノート変更で実効値が変わったメンバーのみ再評価。`docs/specs/spec-note.md` §5.4 参照） |
-| Cloud Scheduler（毎日 3:00 JST） | 定期バッチ | 全テナントの全 NHI（ローテーション期限チェック用） |
-
-### 3.3 評価ロジック
-
-```
-1. 対象 NHI の Location + Credential + メタデータを取得
-2. organizations の policies（enabled=true のもの）を取得
-3. 各ポリシールールを評価:
-   - condition.field に対応する NHI の属性値を取得
-   - operator に従い condition.value と比較
-   - 違反あり → risks テーブルに UPSERT（同一 nhi + policy の重複作成を防ぐ）
-4. 新規リスクが生成された場合:
-   a. inbox_items に type=risk のアイテムを INSERT
-   b. Pub/Sub `risk-flagged` を発行（slack-app が購読）
-5. 既存リスクが解消されていた場合（再評価で条件不成立）:
-   - risks テーブルの status を resolved に更新
-   - inbox_items の status を resolved に更新
-```
-
-### 3.4 ローテーション期限チェック（定期バッチ）
-
-Cloud Scheduler トリガー時は、**ポリシー評価とは独立して** 全 NHI のローテーション期限を確認し、`rotation_due` 型の Inbox アイテムを生成する。
-
-```
-1. credential.rotation_period_days が設定されている全 Credential を取得
-2. 各 Credential に対して判定:
-   - days_until_due = (last_rotated_at + rotation_period_days) - today
-   - days_until_due <= 0  → 期限超過: severity=high
-   - days_until_due <= 7  → 期限近接: severity=medium
-   - days_until_due > 7   → スキップ
-3. 該当する Credential に対して:
-   a. 既存の open/snoozed な rotation_due アイテムがあればスキップ（重複作成しない）
-   b. なければ inbox_items に type=rotation_due で INSERT
-   c. Pub/Sub `risk-flagged` を発行（slack-app が通知）
-```
-
-**ローテーション周期の設定箇所**
-- NHI 単位: `identity_credentials.rotation_period_days`（Identity Detail 画面でインライン編集）
-- 組織デフォルト: ポリシーのベースラインルール `days_since_rotation >= 90` が fallback として機能
-
-### 3.5 ポリシー条件フィールドと評価方法
-
-| field | 対象データ | 評価例 |
-| --- | --- | --- |
-| `permission` | credential.permissions（文字列） | `contains "roles/owner"` |
-| `days_since_rotation` | `today - credential.last_rotated_at` | `greater_than 90` |
-| `sensitivity_level` | credential.sensitivity_level | `equals "critical"` |
-| `credential_linked` | nhi_links の存在有無 | `equals false` |
-| `key_status` | credential.status（active/inactive） | `equals "inactive"` |
+ポリシーで NHI を評価し、違反を保存するジョブ。今はなく、対応が必要なものは Inbox のタスクとして導出する。理由は [ADR 014](../adr/014-retire-risk-engine.md) を参照。
 
 ---
 

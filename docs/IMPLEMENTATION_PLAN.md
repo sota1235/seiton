@@ -30,12 +30,12 @@
 | 0 | リポジトリ基盤・DB 環境 | 完了 |
 | 1 | Web 基盤・認証 | 完了 |
 | 2 | インテグレーション管理・GitHub スキャン | 完了 |
-| 3 | Inbox・リスク評価 | Inbox は完了（要対応を導出する方式）。リスク評価は未実装 |
+| 3 | Inbox・リスク評価 | Inbox は完了。リスク評価は廃止（[ADR 014](adr/014-retire-risk-engine.md)） |
 | 4 | インベントリ・アイデンティティ詳細 | 完了 |
 | 5 | Slack App・JIT Enrichment | 一部。最初の DM を送る導線がない |
-| 6 | Slack リスク通知 | 未着手 |
+| 6 | Slack リスク通知 | 廃止（同上） |
 | 7 | Google Cloud / AWS スキャン | 完了 |
-| 8 | ポリシー管理画面 | 未着手 |
+| 8 | ポリシー管理画面 | 廃止（同上） |
 | 9 | ローテーション監視 | 期限切れの表示は完了。期限前の通知は未着手 |
 | 10-A | 手動の staging デプロイ | 完了 |
 | 10-B | 本番環境・自動デプロイ | 未着手（スキャンの定期実行とイメージの公開は完了） |
@@ -48,19 +48,9 @@ Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てず
 
 ## 残っている作業
 
-### Phase 3・6・8: リスク評価とポリシー
-
-`policies` / `risks` / `inbox_items` テーブルは初期に作ったが、マイグレーション 0005 で削除した。今の Inbox は、要対応タスクをインベントリから導出する（[ADR 008](adr/008-two-state-inventory-lifecycle.md)）。作るときは、保存するものから設計し直す。
-
-- [ ] ポリシーの保存と評価（構想は [spec-jobs.md §3](specs/spec-jobs.md)）
-- [ ] ポリシーの管理画面と API（構想は [spec-web.md §2.6・§3.5](specs/spec-web.md)。`/policies` は空のページだけがある）
-- [ ] リスク検知時の Slack 通知（構想は [spec-slack-app.md §4](specs/spec-slack-app.md)）
-
-ジョブの起動には Pub/Sub ではなく、スキャンと同じ pg-boss のキューを使う（[ADR 005](adr/005-postgres-scan-queue.md)）。
-
 ### Phase 5: Slack App
 
-- [ ] 情報の入力を依頼する最初の DM を送る導線。DM の本文、入力モーダル、担当者の変更は実装済みだが、送信元になる画面や処理が今のコードにない
+- [ ] 情報の入力を依頼する最初の DM を送る導線。DM の本文、入力モーダル、担当者の変更は残っているが、最初の DM を送る処理はリスク評価の廃止と一緒に削除された（[ADR 014](adr/014-retire-risk-engine.md)）
 
 ### Phase 9: ローテーション監視
 
@@ -74,7 +64,7 @@ Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てず
 
 ### Phase 11: ノートの Slack 連携
 
-- [ ] Slack 通知の宛先に、ノートの管理者・管理チームを含める（Phase 6 が前提）
+- Slack 通知の宛先にノートの管理者・管理チームを含める案は、通知そのものがないため保留
 - [ ] Slack の入力モーダルでノートを選べるようにする
 
 ### Phase 14: seiton CLI
@@ -99,6 +89,16 @@ Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てず
 - [ ] Credential 側のスキャナ解決を、名前ではなく key で行う（[spec-location-service-type.md §11](specs/spec-location-service-type.md)）
 
 スキャナの改善や不具合は [GitHub の issue](https://github.com/sota1235/seiton/issues) で管理する。
+
+## 検知の候補
+
+Inbox のタスクに種別を足す案。やるかどうかは決めていない。
+
+| 候補 | 前提 |
+| --- | --- |
+| 長期間使われていない鍵 | AWS は最終使用日時を取得済み。Cloudflare は issue #160、Anthropic は Phase D-2 が先 |
+| 機密性が高いのに、ローテーション周期が未設定の鍵 | なし（データはそろっている） |
+| 過剰な権限 | scanner で権限を集める必要があり、接続先に求める権限も増える |
 
 ## 既知の注意点
 

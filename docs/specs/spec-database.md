@@ -35,7 +35,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `scan_logs` | スキャン実行ログ |
 | `scan_log_entries` | スキャン実行中の警告・エラーの明細（`docs/specs/spec-scan-logs.md`） |
 
-`policies` / `risks` / `inbox_items` はマイグレーション 0005 で削除した。Inbox のタスクは保存せず導出する（[ADR 008](../adr/008-two-state-inventory-lifecycle.md)）。
+`policies` / `risks` / `inbox_items` はマイグレーション 0005 で削除した。Inbox のタスクは保存せず導出する（[ADR 014](../adr/014-retire-risk-engine.md)）。
 
 ---
 
@@ -325,8 +325,8 @@ CREATE TABLE audit_logs (
   actor_type      TEXT NOT NULL,           -- 'user' | 'api_token' | 'system' | 'slack_user'
   actor_id        TEXT,                    -- 操作したユーザーの user_id（api_token 経由でもユーザー ID）
   api_token_id    TEXT,                    -- actor_type = 'api_token' のときの API トークン ID（FK なし。トークン削除後も履歴を残す）
-  action          TEXT NOT NULL,           -- 例: 'enrichment.completed', 'risk.resolved', 'policy.created'
-  resource_type   TEXT NOT NULL,           -- 'nhi' | 'inbox_item' | 'policy' | 'integration'
+  action          TEXT NOT NULL,           -- 例: 'enrichment.create', 'location.update', 'api_token.create'
+  resource_type   TEXT NOT NULL,           -- 'integration' | 'note' | 'service' など（packages/db/src/audit-log-constants.ts）
   resource_id     TEXT NOT NULL,
   before          JSONB,                   -- 変更前の状態
   after           JSONB,                   -- 変更後の状態
