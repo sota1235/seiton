@@ -321,11 +321,53 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [],
   },
   {
+    name: 'Datadog',
+    displayOrder: 10,
+    keyTypes: [
+      {
+        name: 'API Key',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://docs.datadoghq.com/account_management/api-app-keys/',
+        revocationGuideText:
+          'Datadog の Organization Settings → API Keys から対象のキーを Revoke する。Agent のメトリクス送信などが止まるため、使用中なら先に新しいキーへ切り替える。誤って失効させた場合は、7 日以内なら元に戻せる。',
+      },
+      {
+        name: 'Application Key',
+        displayOrder: 1,
+        revocationGuideUrl: 'https://docs.datadoghq.com/account_management/api-app-keys/',
+        revocationGuideText:
+          'Datadog の Organization Settings → Application Keys（自分のキーは Personal Settings → Application Keys）から対象のキーを Revoke する。サービスアカウントのキーは、Organization Settings → Service Accounts → 対象アカウントの詳細から失効させる。',
+      },
+      {
+        name: 'Service Access Token',
+        displayOrder: 2,
+        revocationGuideUrl: 'https://docs.datadoghq.com/account_management/service-access-tokens/',
+        revocationGuideText:
+          'Datadog の Organization Settings → Service Accounts → 対象アカウントの Access Tokens から該当トークンを Revoke する。',
+      },
+      {
+        name: 'Personal Access Token',
+        displayOrder: 3,
+        revocationGuideUrl: 'https://docs.datadoghq.com/account_management/personal-access-tokens/',
+        revocationGuideText:
+          'Datadog の Personal Settings → Access Tokens から対象のトークンを Revoke する。ほかのユーザーのトークンは、権限を持つ管理者が Organization Settings → Access Tokens から失効させる。',
+      },
+      {
+        name: 'Client Token',
+        displayOrder: 4,
+        revocationGuideUrl: 'https://docs.datadoghq.com/account_management/api-app-keys/',
+        revocationGuideText:
+          'Datadog の Organization Settings → Client Tokens から対象のトークンを削除する。ブラウザやモバイルアプリに埋め込む公開前提の値だが、削除するとそのトークンを使うアプリからデータが届かなくなり、元に戻せない。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
     // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 10,
+    displayOrder: 11,
     keyTypes: [],
     locationTypes: [
       {
