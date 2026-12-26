@@ -1,12 +1,17 @@
 import type { ComponentType, SVGProps } from 'react'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
+import { BrazeIcon } from './braze-icon'
 import { DatadogIcon } from './datadog-icon'
+import { ElasticCloudIcon } from './elastic-cloud-icon'
 import { IntegrationIcon } from './integration-icon'
+import { LaunchDarklyIcon } from './launchdarkly-icon'
+import { NetlifyIcon } from './netlify-icon'
 import { NotionIcon } from './notion-icon'
 import { SeitonIcon } from './seiton-icon'
 import { SentryIcon } from './sentry-icon'
 import { SlackIcon } from './slack-icon'
 import { StripeIcon } from './stripe-icon'
+import { ZendeskIcon } from './zendesk-icon'
 
 // サービスプリセット（packages/db/src/seeds/service-presets-catalog.ts）の name は
 // INTEGRATION_TYPE_LABELS の表示名と一致しているため、逆引きでタイプに解決する。
@@ -22,6 +27,11 @@ const SERVICE_ICON_COMPONENTS: Record<string, ComponentType<SVGProps<SVGSVGEleme
   Notion: NotionIcon,
   Sentry: SentryIcon,
   Datadog: DatadogIcon,
+  LaunchDarkly: LaunchDarklyIcon,
+  Zendesk: ZendeskIcon,
+  Braze: BrazeIcon,
+  Netlify: NetlifyIcon,
+  'Elastic Cloud': ElasticCloudIcon,
   seiton: SeitonIcon,
 }
 

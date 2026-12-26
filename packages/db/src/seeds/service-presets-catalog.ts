@@ -363,11 +363,163 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [],
   },
   {
+    name: 'LaunchDarkly',
+    displayOrder: 11,
+    keyTypes: [
+      {
+        name: 'SDK Key',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://launchdarkly.com/docs/home/account/environment/keys',
+        revocationGuideText:
+          'LaunchDarkly の Organization settings → SDK keys で対象のプロジェクトと環境を選び、該当キーのメニューから Delete key を選ぶ。使用中のキーを消すとアプリの認証が失敗し、フラグが既定値に戻るため、先に新しいキーへ切り替える。',
+      },
+      {
+        name: 'Service Token',
+        displayOrder: 1,
+        revocationGuideUrl: 'https://launchdarkly.com/docs/home/account/api-clone-delete',
+        revocationGuideText:
+          'LaunchDarkly の Organization settings → Authorization → Tokens から、対象トークンのメニューで Delete token を選ぶ。',
+      },
+      {
+        name: 'Personal Access Token',
+        displayOrder: 2,
+        revocationGuideUrl: 'https://launchdarkly.com/docs/home/account/api-clone-delete',
+        revocationGuideText:
+          'LaunchDarkly の Organization settings → Authorization → Tokens から、対象トークンのメニューで Delete token を選ぶ。ほかのメンバーのトークンも管理者なら削除できる。作成者をメンバーから外した場合も無効になる。',
+      },
+      {
+        name: 'Relay Proxy Configuration Key',
+        displayOrder: 3,
+        revocationGuideUrl: 'https://launchdarkly.com/docs/sdk/relay-proxy/automatic-configuration',
+        revocationGuideText:
+          'LaunchDarkly の Organization settings → Relay proxy から対象の設定を探し、キーをリセットするか設定ごと削除する（API なら Reset Relay Proxy configuration key）。リセットしたら Relay Proxy 側のキーも差し替える。',
+      },
+      {
+        name: 'Mobile Key',
+        displayOrder: 4,
+        revocationGuideUrl: 'https://launchdarkly.com/docs/home/account/environment/keys',
+        revocationGuideText:
+          'LaunchDarkly の Organization settings → SDK keys で対象のプロジェクトと環境を選び、該当キーのメニューから Delete key を選ぶ。モバイルアプリに埋め込む公開前提の値だが、削除するとそのキーを使うアプリのフラグが既定値に戻る。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: 'Zendesk',
+    displayOrder: 12,
+    keyTypes: [
+      {
+        name: 'API Token',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://support.zendesk.com/hc/en-us/articles/4408889192858',
+        revocationGuideText:
+          'Zendesk の Admin Center → Apps and integrations → APIs → API tokens から対象のトークンを Deactivate し、影響がないことを確認してから Delete する（削除は元に戻せない）。API トークンは 2027 年 4 月 30 日までにすべて使えなくなるため、使用中なら OAuth アクセストークンへ移行する。',
+      },
+      {
+        name: 'OAuth Access Token',
+        displayOrder: 1,
+        revocationGuideUrl: 'https://support.zendesk.com/hc/en-us/articles/8889508417946',
+        revocationGuideText:
+          'Zendesk の Admin Center → Apps and integrations → APIs → OAuth clients → 対象クライアントの View tokens から該当トークンを Delete する。クライアントごと削除すると、発行済みのトークンもすべて失効する。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: 'Braze',
+    displayOrder: 13,
+    keyTypes: [
+      {
+        name: 'REST API Key',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://www.braze.com/docs/api/basics',
+        revocationGuideText:
+          'Braze の Settings → APIs and Identifiers → API Keys から対象のキーを削除する。権限は作成後に変更できないため、継続利用する場合は新しいキーを作って切り替えてから古いキーを消す。',
+      },
+      {
+        name: 'SDK Authentication Key',
+        displayOrder: 1,
+        revocationGuideUrl:
+          'https://www.braze.com/docs/developer_guide/sdk_integration/authentication',
+        revocationGuideText:
+          'Braze の Settings → App Settings → 対象アプリの SDK Authentication から、該当する公開鍵の Manage → Delete Public Key を選ぶ。プライマリの鍵は削除できないため、先に別の鍵を Make Primary Key でプライマリにする。自社サーバーに置いた秘密鍵も破棄する。',
+      },
+      {
+        name: 'SDK API Key',
+        displayOrder: 2,
+        revocationGuideUrl: 'https://www.braze.com/docs/api/basics',
+        revocationGuideText:
+          'アプリやサイトに埋め込む公開前提の値で、データの送信とアプリ内メッセージなどの取得にしか使えないため、漏洩しても失効は不要。なりすましを防ぐには SDK Authentication を有効にする。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: 'Netlify',
+    displayOrder: 14,
+    keyTypes: [
+      {
+        name: 'Personal Access Token',
+        displayOrder: 0,
+        revocationGuideUrl:
+          'https://docs.netlify.com/manage/workspaces-and-account/personal-user-settings/overview/',
+        revocationGuideText:
+          'Netlify の User settings → Applications → Personal access tokens から対象のトークンを削除する。トークンを作成した本人が操作する。パスワードをリセットすると、それ以前に作ったトークンはすべて無効になる。',
+      },
+      {
+        name: 'OAuth Application Secret',
+        displayOrder: 1,
+        revocationGuideUrl:
+          'https://docs.netlify.com/manage/workspaces-and-account/personal-user-settings/overview/',
+        revocationGuideText:
+          'Netlify の User settings → Applications → OAuth applications から対象のアプリを削除する。使用中のアプリは Netlify で認証できなくなるため、継続利用する場合は先に別のアプリを登録して切り替える。',
+      },
+      {
+        name: 'Build Hook URL',
+        displayOrder: 2,
+        revocationGuideUrl: 'https://docs.netlify.com/build/configure-builds/build-hooks/',
+        revocationGuideText:
+          'Netlify の対象プロジェクトの Project configuration → Developer settings → Continuous deployment → Build hooks から該当のフックを削除する。URL を知っていれば誰でもビルドを開始できる。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: 'Elastic Cloud',
+    displayOrder: 15,
+    keyTypes: [
+      {
+        name: 'Elastic Cloud API Key',
+        displayOrder: 0,
+        revocationGuideUrl:
+          'https://www.elastic.co/docs/deploy-manage/api-keys/elastic-cloud-api-keys',
+        revocationGuideText:
+          'Elastic Cloud の Organization → API keys から対象のキーを探し、Actions のゴミ箱アイコンで失効させる。キーは組織に属するため、作成者が組織を離れても有効なまま残る。',
+      },
+      {
+        name: 'Elasticsearch API Key',
+        displayOrder: 1,
+        revocationGuideUrl:
+          'https://www.elastic.co/docs/deploy-manage/api-keys/elasticsearch-api-keys',
+        revocationGuideText:
+          '対象のデプロイの Kibana で API keys の管理画面を開き、該当キーを Delete する。既定では期限がないため、不要になったものは必ず削除する。サーバーレスのプロジェクトも同じ画面で操作する。',
+      },
+      {
+        name: 'Fleet Enrollment Token',
+        displayOrder: 2,
+        revocationGuideUrl: 'https://www.elastic.co/docs/reference/fleet/fleet-enrollment-tokens',
+        revocationGuideText:
+          'Kibana の Fleet → Enrollment tokens から対象のトークンを Revoke する。新しい Elastic Agent を登録できなくなるが、登録済みの Agent はそのまま動き続ける。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
     // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 11,
+    displayOrder: 16,
     keyTypes: [],
     locationTypes: [
       {
