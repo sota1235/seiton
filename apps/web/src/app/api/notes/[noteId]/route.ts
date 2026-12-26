@@ -77,15 +77,14 @@ export const PATCH = withAuth(
     body: updateNoteSchema,
     mapError: noteErrorResponse,
   },
-  async ({ organizationId, userId, role, params, body }) => {
+  async ({ organizationId, userId, actor, role, params, body }) => {
     const result = await updateNote({
       noteId: params.noteId,
       organizationId,
       requesterUserId: userId,
       requesterRole: role,
       updates: body,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ note: result.note })
@@ -94,12 +93,11 @@ export const PATCH = withAuth(
 
 export const DELETE = withAuth(
   { permission: ['note', 'delete'], params: paramsSchema, mapError: noteErrorResponse },
-  async ({ organizationId, userId, params }) => {
+  async ({ organizationId, actor, params }) => {
     await deleteNote({
       noteId: params.noteId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true })

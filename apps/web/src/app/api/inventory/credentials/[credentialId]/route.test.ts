@@ -204,8 +204,7 @@ describe('PATCH /api/inventory/credentials/[credentialId]', () => {
     expect(mocks.updateCredential).toHaveBeenCalledWith(
       expect.objectContaining({
         updates: { name: 'メンバーが付けた名前' },
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })
@@ -252,7 +251,7 @@ describe('PATCH /api/inventory/credentials/[credentialId]', () => {
     )
     expect(res.status).toBe(200)
     expect(mocks.updateCredential).toHaveBeenCalledWith(
-      expect.objectContaining({ updates: { name: '本番デプロイ用' }, actorType: 'user', actorId: 'user-1' }),
+      expect.objectContaining({ updates: { name: '本番デプロイ用' }, actor: { actorType: 'user', actorId: 'user-1' } }),
     )
   })
 

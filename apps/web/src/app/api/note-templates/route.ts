@@ -28,14 +28,13 @@ export const POST = withAuth(
     body: createTemplateSchema,
     mapError: noteTemplateErrorResponse,
   },
-  async ({ organizationId, userId, body }) => {
+  async ({ organizationId, userId, actor, body }) => {
     const template = await createNoteTemplate({
       organizationId,
       name: body.name,
       body: body.body,
       createdByUserId: userId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ template }, { status: 201 })

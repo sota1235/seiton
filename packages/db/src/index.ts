@@ -24,6 +24,8 @@ const client = postgres(connectionString, {
 export const db = drizzle(client, { schema })
 export * from './schema/index'
 export { createAuditLog } from './audit-log-helper'
+export { isHumanActor, assertValidActor, InvalidActorError } from './actor'
+export type { Actor, ActorType, HumanActor, NonSystemActor, NonSlackActor } from './actor'
 export type { CreateAuditLogParams } from './audit-log-helper'
 export { RESOURCE_TYPES, AUDIT_ACTIONS } from './audit-log-constants'
 export type { ResourceType, AuditAction } from './audit-log-constants'

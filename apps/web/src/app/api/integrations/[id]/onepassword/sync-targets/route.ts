@@ -62,7 +62,7 @@ export const GET = withAuth(
 export const PATCH = withAuth(
   { permission: ['integration', 'update'], params: paramsSchema, mapError: onepasswordSyncTargetErrorResponse },
   async (input) => {
-    const { organizationId, userId, params, req } = input
+    const { organizationId, userId, actor, params, req } = input
 
     // body は JSON でない場合も含めて独自メッセージの 400 にするため手書きで検証する
     const bodyParsed = patchBodySchema.safeParse(await req.json().catch(() => null))
@@ -74,8 +74,7 @@ export const PATCH = withAuth(
       integrationId: params.id,
       organizationId,
       updates: bodyParsed.data.updates,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     // Location に影響する変更（承認・承認済みの同期解除）は、次回スキャンを待たずに

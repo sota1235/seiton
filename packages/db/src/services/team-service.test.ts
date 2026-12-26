@@ -60,8 +60,7 @@ import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 const baseActorParams = {
   organizationId: 'org-1',
-  actorType: 'user' as const,
-  actorId: 'user-1',
+  actor: { actorType: 'user' as const, actorId: 'user-1' },
 }
 
 describe('createTeam', () => {

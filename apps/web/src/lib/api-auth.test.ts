@@ -124,6 +124,7 @@ describe('withAuth', () => {
       organizationId: 'org-1',
       userId: 'user-1',
       role: 'admin',
+      actor: { actorType: 'user', actorId: 'user-1' },
     } satisfies AuthContext)
   })
 
@@ -210,6 +211,7 @@ describe('withAuth（options 付き）', () => {
       organizationId: 'org-1',
       userId: 'user-1',
       role: 'admin',
+      actor: { actorType: 'user', actorId: 'user-1' },
       req,
       params: { id: 'team-1' },
       body: { name: 'Team' },

@@ -19,14 +19,13 @@ export const PATCH = withAuth(
     body: updateTemplateSchema,
     mapError: noteTemplateErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, userId, actor, params, body }) => {
     const template = await updateNoteTemplate({
       templateId: params.templateId,
       organizationId,
       updates: body,
       updatedByUserId: userId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ template })
@@ -39,12 +38,11 @@ export const DELETE = withAuth(
     params: paramsSchema,
     mapError: noteTemplateErrorResponse,
   },
-  async ({ organizationId, userId, params }) => {
+  async ({ organizationId, actor, params }) => {
     await deleteNoteTemplate({
       templateId: params.templateId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true })

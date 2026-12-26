@@ -10,12 +10,11 @@ const paramsSchema = z.object({ credentialId: idSchema })
 /** アーカイブ済み Credential を稼働中に戻す（spec-inventory-lifecycle.md §3.1） */
 export const POST = withAuth(
   { permission: ['inventory', 'update'], params: paramsSchema, mapError: credentialErrorResponse },
-  async ({ organizationId, userId, params }) => {
+  async ({ organizationId, actor, params }) => {
     await restoreCredential({
       credentialId: params.credentialId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
     return NextResponse.json({ success: true })
   },

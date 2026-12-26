@@ -115,8 +115,7 @@ describe('POST /api/notes', () => {
         organizationId: 'org-1',
         title: '決済基盤',
         createdByUserId: 'user-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })

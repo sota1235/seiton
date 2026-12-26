@@ -200,13 +200,12 @@ export const PATCH = withAuth(
     // NOT_FOUND → 404、管理 Credential の service / keyType 変更ロック → 409 を含む共通変換
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, actor, params, body }) => {
     const updated = await updateCredential({
       credentialId: params.credentialId,
       organizationId,
       updates: body,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ credential: updated })
@@ -220,12 +219,11 @@ export const DELETE = withAuth(
     // NOT_FOUND → 404、システム管理 Credential のロック → 409 を含む共通変換
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params }) => {
+  async ({ organizationId, actor, params }) => {
     await archiveCredential({
       credentialId: params.credentialId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true })

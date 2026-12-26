@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import type { Resource, Action } from '@seiton/shared'
+import type { HumanActor } from '@seiton/db'
 import { withAuth } from './api-auth'
 import { idSchema, userIdSchema } from './schemas'
 
@@ -9,7 +10,7 @@ export type MembershipChange = {
   targetId: string
   userId: string
   organizationId: string
-  actorId: string
+  actor: HumanActor
 }
 
 export type UserMembershipRouteConfig = {
@@ -40,7 +41,7 @@ export function createUserMembershipRoutes(config: UserMembershipRouteConfig) {
 
   const toChange = (input: {
     organizationId: string
-    userId: string
+    actor: HumanActor
     params: Record<string, string>
     body: { userId: string }
   }): MembershipChange => ({
@@ -48,7 +49,7 @@ export function createUserMembershipRoutes(config: UserMembershipRouteConfig) {
     targetId: input.params[config.paramKey]!,
     userId: input.body.userId,
     organizationId: input.organizationId,
-    actorId: input.userId,
+    actor: input.actor,
   })
 
   return {

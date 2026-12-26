@@ -25,13 +25,12 @@ export const PATCH = withAuth(
     body: patchSchema,
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, actor, params, body }) => {
     const location = await updateManualLocation({
       locationId: params.locationId,
       organizationId,
       updates: body,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ location })
@@ -40,12 +39,11 @@ export const PATCH = withAuth(
 
 export const DELETE = withAuth(
   { permission: ['inventory', 'delete'], params: paramsSchema, mapError: credentialErrorResponse },
-  async ({ organizationId, userId, params }) => {
+  async ({ organizationId, actor, params }) => {
     await deleteManualLocation({
       locationId: params.locationId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true })

@@ -7,8 +7,8 @@ const routes = createUserMembershipRoutes({
   permission: ['team', 'manage_members'],
   mapError: teamErrorResponse,
   createdKey: 'member',
-  add: ({ targetId, ...rest }) => addTeamMember({ teamId: targetId, ...rest, actorType: 'user' }),
-  remove: ({ targetId, ...rest }) => removeTeamMember({ teamId: targetId, ...rest, actorType: 'user' }),
+  add: ({ targetId, ...rest }) => addTeamMember({ teamId: targetId, ...rest }),
+  remove: ({ targetId, ...rest }) => removeTeamMember({ teamId: targetId, ...rest }),
 })
 
 export const POST = routes.POST

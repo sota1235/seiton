@@ -11,11 +11,8 @@ const bodySchema = z.object({
 
 export const POST = withAuth(
   { permission: ['settings', 'create'], body: bodySchema, mapError: serviceConfigErrorResponse },
-  async ({ organizationId, userId, body }) => {
-    const result = await activatePreset(organizationId, body.presetId, {
-      actorType: 'user',
-      actorId: userId,
-    })
+  async ({ organizationId, actor, body }) => {
+    const result = await activatePreset(organizationId, body.presetId, actor)
     return NextResponse.json(result, { status: 201 })
   },
 )
