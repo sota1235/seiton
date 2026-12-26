@@ -186,6 +186,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 | --- | --- | --- |
 | 共通定義 | `packages/shared/src/authorization.ts` | `hasPermission()`, `getPermissions()` |
 | API 認可 | `apps/web/src/lib/api-authz.ts` | `requirePermission()` — 403 レスポンスを返す early return ヘルパー |
+| Route Handler 共通処理 | `apps/web/src/lib/api-auth.ts` / `api-route.ts` | `withAuth(options, handler)` — 認証に加え、`permission` / `params` / `body` / `mapError` の宣言で権限チェック・Zod 検証・サービス層エラー変換をまとめて行う |
 | クライアント | `apps/web/src/components/auth/permission-provider.tsx` | `PermissionProvider` + `usePermission()` フック |
 
 ---
@@ -217,7 +218,9 @@ push to main
 
 ### 任意ブランチの手動 staging デプロイ
 
-上記の `push to main` トリガーとは別に、`.github/workflows/deploy-staging.yml`（`workflow_dispatch`）で**任意のブランチを staging 環境に手動デプロイ**できる。レビュー目的で PR ブランチの内容を素早く確認するための仕組みで、対象は `apps/web` のみ（DBマイグレーションは `jobs/migration` を Cloud Run Job として実行）。
+上記の `push to main` トリガーとは別に、`sota1235/seiton-deployer` の `deploy-staging.yml`（`workflow_dispatch`）で**任意のブランチを staging 環境に手動デプロイ**できる。レビュー目的で PR ブランチの内容を素早く確認するための仕組みで、web / migration / scanner / slack-app を同じコミットから一括デプロイする（DBマイグレーションは `jobs/migration` を Cloud Run Job として実行）。
+
+- デプロイは本リポジトリから分離している（本リポジトリは public のため、GCP への認証経路を置かない）。Workload Identity Federation は seiton-deployer の main ブランチのワークフローだけを許可し、seiton のコードを実行するビルドジョブ（Artifact Registry への push のみ）と Cloud Run を更新するデプロイジョブで SA を分けている
 
 - staging は**単一の共有環境**であり、ブランチごとに隔離された環境は作らない。デプロイすると既存の内容を上書きする
 - 単一環境を採用した理由: PRごとに環境を隔離すると、Google OAuth のリダイレクトURI事前登録制や Slack App の Webhook URL 固定制への対応、DB分離のコストが大きいため。staging URL が固定であれば OAuth/Slack の設定は一度きりで済む

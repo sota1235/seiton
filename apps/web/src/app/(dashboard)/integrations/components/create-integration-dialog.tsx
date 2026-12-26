@@ -11,6 +11,8 @@ type CreateIntegrationDialogProps = {
   onClose: () => void
   integrationType: IntegrationType
   onCreated: () => void
+  /** AWS の接続フォームに表示する ExternalId */
+  awsExternalId: string
 }
 
 const defaultDisplayNames = INTEGRATION_TYPE_LABELS
@@ -20,6 +22,7 @@ export function CreateIntegrationDialog({
   onClose,
   integrationType,
   onCreated,
+  awsExternalId,
 }: CreateIntegrationDialogProps) {
   const [displayName, setDisplayName] = useState(defaultDisplayNames[integrationType] ?? '')
   const [isSaving, setIsSaving] = useState(false)
@@ -124,6 +127,7 @@ export function CreateIntegrationDialog({
         {integrationType === 'aws' && (
           <AWSConfigForm
             onSubmit={handleAWSConfigSubmit}
+            externalId={awsExternalId}
             isSaving={isSaving}
             error={error}
             submitLabel="作成する"

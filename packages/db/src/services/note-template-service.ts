@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { noteTemplates } from '../schema/note-templates'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 export class NoteTemplateServiceError extends Error {
@@ -15,10 +15,6 @@ export class NoteTemplateServiceError extends Error {
   }
 }
 
-type ActorParams = {
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
-}
 
 export async function listNoteTemplates(organizationId: string) {
   return db.query.noteTemplates.findMany({
@@ -32,7 +28,7 @@ export type CreateNoteTemplateParams = {
   name: string
   body: string
   createdByUserId: string | null
-} & ActorParams
+} & AuditActor
 
 export async function createNoteTemplate(params: CreateNoteTemplateParams) {
   const { organizationId, name, body, createdByUserId, actorType, actorId } = params
@@ -88,7 +84,7 @@ export type UpdateNoteTemplateParams = {
     body?: string
   }
   updatedByUserId: string | null
-} & ActorParams
+} & AuditActor
 
 export async function updateNoteTemplate(params: UpdateNoteTemplateParams) {
   const { templateId, organizationId, updates, updatedByUserId, actorType, actorId } = params
@@ -157,7 +153,7 @@ export async function updateNoteTemplate(params: UpdateNoteTemplateParams) {
 export type DeleteNoteTemplateParams = {
   templateId: string
   organizationId: string
-} & ActorParams
+} & AuditActor
 
 export async function deleteNoteTemplate(params: DeleteNoteTemplateParams) {
   const { templateId, organizationId, actorType, actorId } = params

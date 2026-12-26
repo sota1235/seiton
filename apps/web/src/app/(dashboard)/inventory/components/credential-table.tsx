@@ -3,6 +3,7 @@
 import NextLink from 'next/link'
 import { deriveCredentialDisplayStatus } from '@seiton/shared'
 import { formatDate } from '@/lib/utils'
+import { EmptyState } from '@/components/empty-state'
 import { ServiceIcon } from '@/components/icons'
 import { LinkStatusBadge } from './link-status-badge'
 
@@ -10,6 +11,8 @@ export type CredentialItem = {
   id: string
   service: { id: string; name: string; iconUrl?: string | null }
   keyType: { id: string; name: string }
+  /** 一覧で見分けるための任意の表示名。未設定なら null */
+  name?: string | null
   purpose: string | null
   ownerTeamName: string | null
   ownerTeamId: string | null
@@ -46,11 +49,7 @@ export type CredentialTableProps = {
 
 export function CredentialTable({ items }: CredentialTableProps) {
   if (items.length === 0) {
-    return (
-      <div className="text-center py-12 text-muted-foreground">
-        <p>Credential が見つかりませんでした。</p>
-      </div>
-    )
+    return <EmptyState message="Credential が見つかりませんでした。" />
   }
 
   return (
@@ -59,6 +58,7 @@ export function CredentialTable({ items }: CredentialTableProps) {
         <thead className="bg-gray-50 border-b">
           <tr>
             <th className="text-left px-4 py-3 font-medium text-gray-600">ステータス</th>
+            <th className="text-left px-4 py-3 font-medium text-gray-600">名前</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">サービス名</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">種別</th>
             <th className="text-left px-4 py-3 font-medium text-gray-600">設置場所</th>
@@ -77,12 +77,17 @@ export function CredentialTable({ items }: CredentialTableProps) {
                 <span className="flex items-center gap-1.5">
                   <NextLink
                     href={`/inventory/credentials/${item.id}`}
-                    className="text-blue-600 hover:underline inline-flex items-center gap-1.5"
+                    className="text-blue-600 hover:underline break-all"
                   >
-                    <ServiceIcon serviceName={item.service.name} />
-                    {item.service.name}
+                    {item.name ?? <span className="text-gray-400 font-normal">名前未設定</span>}
                   </NextLink>
                   <DisplayStatusBadge item={item} />
+                </span>
+              </td>
+              <td className="px-4 py-3 text-gray-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <ServiceIcon serviceName={item.service.name} />
+                  {item.service.name}
                 </span>
               </td>
               <td className="px-4 py-3 text-gray-600">

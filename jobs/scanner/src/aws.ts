@@ -1,13 +1,12 @@
 import { IAMClient } from '@aws-sdk/client-iam'
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
+import { randomUUID } from 'node:crypto'
 import { fromTemporaryCredentials } from '@aws-sdk/credential-providers'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq } from 'drizzle-orm'
 import {
   db,
-  identityLocations,
   identityCredentials,
-  integrations,
   resolveServiceKeyType,
   autoActivateForIntegration,
   resolveLocationType,
@@ -20,10 +19,19 @@ import {
   fetchIAMUsers,
   fetchIAMAccessKeys,
 } from './aws-fetch'
-import type { ScanSummaryItem } from '@seiton/shared'
+import { awsExternalIdForOrganization, toCredentialName } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
-import { shouldUpdateLastUsedAt, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
+import {
+  shouldUpdateLastUsedAt,
+  softDeleteMissingLocations,
+  syncCredentialPresence,
+  loadIntegrationOfType,
+  SYSTEM_ACTOR,
+  type ScanResult as BaseScanResult,
+  upsertScannedLocation,
+  extractSetterEmail,
+} from './scan-helpers'
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanLogCollector } from './scan-log-collector'
 
@@ -57,16 +65,10 @@ type DiscoveryResult = {
   accessKeyFailures: number
 }
 
-type ScanResult = {
-  found: number
-  created: number
-  updated: number
-  deleted: number
+type ScanResult = BaseScanResult & {
   credentialsCreated: number
   /** 最終使用日時を更新した Credential の件数 */
   credentialsUpdated: number
-  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
-  summary?: ScanSummaryItem[]
 }
 
 /**
@@ -86,20 +88,49 @@ export function parseAWSIntegrationConfig(config: unknown): AWSIntegrationConfig
   return { roleArn, region }
 }
 
-export function createAWSClients(config: AWSIntegrationConfig): AWSClients {
+/** 利用者のロールを、指定した ExternalId で引き受ける認証情報プロバイダを作る */
+function assumeIntegrationRole(config: AWSIntegrationConfig, externalId: string) {
   // AssumeRole の「元」になる認証情報。undefined のときは AWS SDK の
   // デフォルト認証チェーン（環境変数 / ~/.aws / web identity / ECS / EC2）が使われる
   const sourceCredentials = resolveAWSSourceCredentials(config.region)
 
-  const credentials = fromTemporaryCredentials({
+  return fromTemporaryCredentials({
     params: {
       RoleArn: config.roleArn,
       RoleSessionName: 'seiton-scanner',
+      ExternalId: externalId,
     },
     // exactOptionalPropertyTypes のため undefined を直接渡さず、ある場合だけ足す
     ...(sourceCredentials ? { masterCredentials: sourceCredentials } : {}),
     clientConfig: { region: config.region },
   })
+}
+
+export type ExternalIdCheckResult =
+  | { status: 'required' }
+  | { status: 'not_required' }
+  | { status: 'unknown'; reason: string }
+
+/**
+ * ロールの信頼ポリシーが ExternalId を条件にしているかを確かめる。
+ *
+ * 条件が無いロールは、どの ExternalId を渡しても引き受けられる。そこで毎回ランダムな値で
+ * 引き受けを試し、拒否されれば条件があると判断する。ほかの条件で拒否されたものと
+ * 混同しないよう、ExternalId 以外はスキャン本体と同じ内容で試す。
+ * 通信エラーなど、拒否以外の失敗では判断できないため unknown を返す。
+ */
+export async function checkExternalIdRequired(config: AWSIntegrationConfig): Promise<ExternalIdCheckResult> {
+  try {
+    await assumeIntegrationRole(config, randomUUID())()
+    return { status: 'not_required' }
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AccessDenied') return { status: 'required' }
+    return { status: 'unknown', reason: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+export function createAWSClients(config: AWSIntegrationConfig, externalId: string): AWSClients {
+  const credentials = assumeIntegrationRole(config, externalId)
 
   return {
     iam: new IAMClient({ region: config.region, credentials }),
@@ -136,38 +167,19 @@ export async function discoverAWSResources(
   }
 }
 
-function extractSetterEmail(tags: Record<string, string>): string | null {
-  return tags['created_by'] ?? tags['owner'] ?? tags['creator'] ?? null
-}
 
 export async function scanAWSIntegration(
   integrationId: string,
   organizationId: string,
   collector: ScanLogCollector,
 ): Promise<ScanResult> {
-  const integration = await db.query.integrations.findFirst({
-    where: and(
-      eq(integrations.id, integrationId),
-      eq(integrations.organizationId, organizationId),
-    ),
-  })
-
-  if (!integration) {
-    throw new Error(`Integration ${integrationId} not found`)
-  }
-
-  if (integration.type !== 'aws') {
-    throw new Error(`Integration ${integrationId} is not an AWS integration`)
-  }
+  const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'aws', label: 'an AWS' })
 
   const config = parseAWSIntegrationConfig(integration.config)
-  const { iam, secretsManager } = createAWSClients(config)
+  const { iam, secretsManager } = createAWSClients(config, awsExternalIdForOrganization(organizationId))
 
   // AWS プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'aws', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'aws', SYSTEM_ACTOR)
 
   // Secrets Manager location のタイプを組織の serviceId / typeId に解決する
   const secretsManagerType = await resolveLocationType(organizationId, LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER)
@@ -176,6 +188,20 @@ export async function scanAWSIntegration(
   }
 
   collector.info(`AWS インテグレーション「${integration.displayName}」をスキャンします（リージョン: ${config.region}）`)
+
+  const externalIdCheck = await checkExternalIdRequired(config)
+  if (externalIdCheck.status === 'not_required') {
+    collector.warn(
+      'IAM ロールの信頼ポリシーに ExternalId の条件がありません。接続設定に表示されている ExternalId を条件に追加してください',
+      { roleArn: config.roleArn },
+    )
+  } else if (externalIdCheck.status === 'unknown') {
+    collector.warn(
+      `IAM ロールの信頼ポリシーに ExternalId の条件があるかを確認できませんでした: ${externalIdCheck.reason}`,
+      { roleArn: config.roleArn },
+    )
+  }
+
   const { secrets: discovered, accessKeys, secretsFailed, usersFailed, accessKeyFailures, failureReasons } =
     await discoverAWSResources(iam, secretsManager, config.region)
 
@@ -234,44 +260,17 @@ export async function scanAWSIntegration(
       // （リンク未設定のレコードのバックフィルと、URL 形式変更時の追随を兼ねる）
       const configUrl = buildLocationConfigUrl(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, path)
 
-      const existing = await tx.query.identityLocations.findFirst({
-        where: and(
-          eq(identityLocations.integrationId, integrationId),
-          eq(identityLocations.typeId, secretsManagerType.typeId),
-          eq(identityLocations.identifier, identifier),
-        ),
+      const outcome = await upsertScannedLocation(tx, {
+        organizationId,
+        integrationId,
+        type: secretsManagerType,
+        identifier,
+        path,
+        configUrl,
+        rawMetadata: secret.rawMetadata,
+        setterEmail,
       })
-
-      if (!existing) {
-        await tx.insert(identityLocations).values({
-          id: createId(),
-          organizationId,
-          integrationId,
-          serviceId: secretsManagerType.serviceId,
-          typeId: secretsManagerType.typeId,
-          identifier,
-          path,
-          configUrl,
-          rawMetadata: secret.rawMetadata,
-          setterEmail,
-          firstDetectedAt: new Date(),
-          lastSeenAt: new Date(),
-        })
-        result.created++
-      } else {
-        await tx
-          .update(identityLocations)
-          .set({
-            lastSeenAt: new Date(),
-            configUrl,
-            rawMetadata: secret.rawMetadata,
-            setterEmail,
-            archivedAt: null,
-            updatedAt: new Date(),
-          })
-          .where(eq(identityLocations.id, existing.id))
-        result.updated++
-      }
+      result[outcome]++
     }
 
     // IAM Access Key 処理: Credential のみ作成（location は作成しない。キーの実態がどこに
@@ -307,6 +306,8 @@ export async function scanAWSIntegration(
             organizationId,
             serviceId: awsAccessKeyResolved.serviceId,
             keyTypeId: awsAccessKeyResolved.keyTypeId,
+            // 名前は作成時のみ自動生成する（以後はユーザーの編集を尊重し、スキャナは上書きしない）
+            name: toCredentialName(accessKey.userName),
             purpose: `AWS IAM Access Key for ${accessKey.userName}`,
             permissions: { source: 'scanner', summary: 'iam-access-key' },
             sensitivityLevel: 'high',

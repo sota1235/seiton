@@ -45,8 +45,3 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
 })
-
-export async function requireAuth() {
-  const session = await auth()
-  return session
-}

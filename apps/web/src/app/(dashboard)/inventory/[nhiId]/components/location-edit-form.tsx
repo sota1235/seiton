@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
+import { ErrorBanner } from '@/components/error-banner'
+import { FormFooter } from '@/components/form-footer'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useLocationOptions } from '@/hooks/use-service-options'
 
@@ -63,11 +64,7 @@ export function LocationEditForm({
     <form onSubmit={handleSubmit} className="border rounded-lg p-5 bg-white space-y-4">
       <h3 className="text-sm font-semibold text-gray-900">Location 編集</h3>
 
-      {submitError && (
-        <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-          {submitError}
-        </div>
-      )}
+      {submitError && <ErrorBanner message={submitError} />}
 
       <div>
         <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor="location-identifier">
@@ -112,29 +109,14 @@ export function LocationEditForm({
         />
       </div>
 
-      <div className="flex items-center gap-2 justify-end pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-        >
-          キャンセル
-        </button>
-        <button
-          type="submit"
-          disabled={isSubmitting || !form.identifier.trim() || !form.serviceId || !form.typeId}
-          className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-        >
-          {isSubmitting ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              保存中...
-            </span>
-          ) : (
-            '保存する'
-          )}
-        </button>
-      </div>
+      <FormFooter
+        onCancel={onCancel}
+        submitLabel="保存する"
+        busyLabel="保存中..."
+        isSubmitting={isSubmitting}
+        disabled={!form.identifier.trim() || !form.serviceId || !form.typeId}
+        className="pt-2"
+      />
     </form>
   )
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { FormFooter } from '@/components/form-footer'
 import { useAdminDefault, type OrganizationUserOption } from '@/hooks/use-organization-users'
 import {
   CredentialFields,
@@ -47,29 +47,14 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
         currentUserId={currentUserId}
       />
 
-      <div className="flex items-center gap-2 justify-end pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-        >
-          キャンセル
-        </button>
-        <button
-          type="submit"
-          disabled={isSubmitting || !isCredentialFieldsComplete(fields)}
-          className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-        >
-          {isSubmitting ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              登録中...
-            </span>
-          ) : (
-            '登録する'
-          )}
-        </button>
-      </div>
+      <FormFooter
+        onCancel={onCancel}
+        submitLabel="登録する"
+        busyLabel="登録中..."
+        isSubmitting={isSubmitting}
+        disabled={!isCredentialFieldsComplete(fields)}
+        className="pt-2"
+      />
     </form>
   )
 }

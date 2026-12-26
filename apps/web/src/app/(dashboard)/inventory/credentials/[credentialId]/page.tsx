@@ -3,7 +3,8 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { CredentialDetailHeader } from './components/credential-detail-header'
 import { CredentialInfoSection } from '../../[nhiId]/components/credential-info-section'
 import { PermissionsSection } from '../../components/permissions-section'
@@ -95,6 +96,10 @@ export default function CredentialDetailPage() {
         serviceId: formData.serviceId,
         keyTypeId: formData.keyTypeId,
       }
+      // 名前は変更したときだけ送る（空にした場合は null で名前を消す）。
+      // 変更していない項目を送ると監査ログに変更として残るため
+      const name = formData.name.trim()
+      if (name !== (data?.credential.name ?? '')) body.name = name === '' ? null : name
       if (formData.purpose) body.purpose = formData.purpose
       if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
@@ -241,10 +246,7 @@ export default function CredentialDetailPage() {
 
   if (loading) {
     return (
-      <div className="p-4 sm:p-8 flex items-center justify-center py-16 text-muted-foreground">
-        <Loader2 className="w-5 h-5 animate-spin mr-2" />
-        <span>読み込み中...</span>
-      </div>
+      <LoadingIndicator className="p-4 sm:p-8 py-16" />
     )
   }
 
@@ -261,6 +263,7 @@ export default function CredentialDetailPage() {
   }
 
   const editInitialData: CredentialEditFormData = {
+    name: data.credential.name ?? '',
     serviceId: data.credential.service.id,
     keyTypeId: data.credential.keyType.id,
     purpose: data.credential.purpose ?? '',
@@ -278,6 +281,7 @@ export default function CredentialDetailPage() {
       </NextLink>
 
       <CredentialDetailHeader
+        name={data.credential.name ?? null}
         serviceName={data.credential.service.name}
         keyTypeName={data.credential.keyType.name}
         status={data.credential.status}

@@ -1,6 +1,7 @@
 'use client'
 
 import NextLink from 'next/link'
+import { EmptyState } from '@/components/empty-state'
 import { ServiceIcon } from '@/components/icons'
 import { LinkStatusBadge } from './link-status-badge'
 import { formatDate } from '@/lib/utils'
@@ -26,11 +27,7 @@ export type LocationTableProps = {
 
 export function LocationTable({ items }: LocationTableProps) {
   if (items.length === 0) {
-    return (
-      <div className="text-center py-12 text-muted-foreground">
-        <p>Location が見つかりませんでした。</p>
-      </div>
-    )
+    return <EmptyState message="Location が見つかりませんでした。" />
   }
 
   return (

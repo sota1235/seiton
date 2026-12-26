@@ -1,13 +1,12 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Loader2, Search } from 'lucide-react'
-import { usePermission } from '@/components/auth/permission-provider'
-import { ServiceTypeSelect } from '@/components/service-type-select'
-import { useLocationOptions } from '@/hooks/use-service-options'
-import { useAdminSelection } from '@/hooks/use-organization-users'
+import { Search } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
-import { AdminSelectField } from '../../../components/admin-select-field'
+import { ErrorBanner } from '@/components/error-banner'
+import { FormFooter } from '@/components/form-footer'
+import { LoadingIndicator } from '@/components/loading-indicator'
+import { ManualLocationFields, useManualLocationForm } from '../../../components/manual-location-fields'
 
 type Tab = 'existing' | 'manual'
 
@@ -27,7 +26,6 @@ export type AddLocationDialogProps = {
 }
 
 export function AddLocationDialog({ open, onClose, credentialId, onLinked }: AddLocationDialogProps) {
-  const { can } = usePermission()
   const [tab, setTab] = useState<Tab>('existing')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -36,13 +34,8 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
   const [searchQuery, setSearchQuery] = useState('')
   const [loadingLocations, setLoadingLocations] = useState(true)
 
-  // Manual tab state
-  const [identifier, setIdentifier] = useState('')
-  const [serviceId, setServiceId] = useState('')
-  const [typeId, setTypeId] = useState('')
-  const [note, setNote] = useState('')
-  const { services, reload: reloadOptions } = useLocationOptions(open)
-  const { users, currentUserId, adminUserIds, setAdminUserIds, usersError } = useAdminSelection(open)
+  // Manual tab state（タブを切り替えても入力を保持するためダイアログ側で持つ）
+  const manualForm = useManualLocationForm(open)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -98,10 +91,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     setTab('existing')
     setSearchQuery('')
     setLocations([])
-    setIdentifier('')
-    setServiceId('')
-    setTypeId('')
-    setNote('')
+    manualForm.reset()
     setSubmitError(null)
     setIsSubmitting(false)
     setLoadingLocations(true)
@@ -134,6 +124,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     setIsSubmitting(true)
     setSubmitError(null)
     try {
+      const { identifier, serviceId, typeId, note, adminUserIds } = manualForm.values
       const body: Record<string, unknown> = { identifier, serviceId, typeId }
       if (note) body.note = note
       // 未確定（ユーザー一覧の取得前・取得失敗）のときは送らず、作成者を管理者にする
@@ -202,10 +193,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
 
           <div className="max-h-64 overflow-y-auto space-y-1">
             {loadingLocations ? (
-              <div className="flex items-center justify-center py-8 text-gray-400">
-                <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                <span className="text-sm">読み込み中...</span>
-              </div>
+              <LoadingIndicator className="py-8 text-sm text-gray-400" />
             ) : locations.length === 0 ? (
               <p className="text-sm text-gray-500 py-4 text-center">
                 未リンクの Location がありません。
@@ -234,85 +222,18 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
         </div>
       ) : (
         <form onSubmit={handleManualSubmit} className="p-5 space-y-4">
-          {submitError && (
-            <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-              {submitError}
-            </div>
-          )}
+          {submitError && <ErrorBanner message={submitError} />}
 
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">
-              識別子 <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              maxLength={500}
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-              placeholder="例: ghp_****abcd"
-            />
-          </div>
+          <ManualLocationFields form={manualForm} />
 
-          <ServiceTypeSelect
-            services={services}
-            serviceId={serviceId}
-            typeId={typeId}
-            onChange={(svc, type) => {
-              setServiceId(svc)
-              setTypeId(type)
-            }}
-            canCreate={can('settings', 'create')}
-            createServicePath="/api/settings/services"
-            createTypePath={(svc) => `/api/settings/services/${svc}/location-types`}
-            onOptionsReload={reloadOptions}
-            typeLabel="タイプ"
+          <FormFooter
+            onCancel={handleClose}
+            submitLabel="追加する"
+            busyLabel="追加中..."
+            isSubmitting={isSubmitting}
+            disabled={!manualForm.isComplete}
+            className="pt-2"
           />
-
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Note</label>
-            <textarea
-              maxLength={1000}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"
-              rows={3}
-              placeholder="メモ（任意）"
-            />
-          </div>
-
-          <AdminSelectField
-            users={users}
-            currentUserId={currentUserId}
-            selectedUserIds={adminUserIds ?? []}
-            onChange={setAdminUserIds}
-            error={usersError}
-          />
-
-          <div className="flex items-center gap-2 justify-end pt-2">
-            <button
-              type="button"
-              onClick={handleClose}
-              className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-            >
-              キャンセル
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting || !identifier.trim() || !serviceId || !typeId}
-              className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <span className="flex items-center gap-1.5">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  追加中...
-                </span>
-              ) : (
-                '追加する'
-              )}
-            </button>
-          </div>
         </form>
       )}
     </Dialog>

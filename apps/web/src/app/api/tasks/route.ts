@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { withAuth } from '@/lib/api-auth'
-import { TASK_TAB_VALUES } from '@/lib/task-types'
+import { TASK_TAB_VALUES, TASK_TYPES, type TaskType } from '@/lib/task-types'
 import {
   getUnlinkedTasks,
   getRotationDueTasks,
@@ -26,17 +26,39 @@ import {
   type TaskItem,
 } from './task-queries'
 
+type TaskLoader = {
+  get: (organizationId: string, userId?: string) => Promise<TaskItem[]>
+  count: (organizationId: string, userId?: string) => Promise<number>
+}
+
+// 種別ごとの行取得・件数取得。TASK_TYPES に種別を追加したときの登録漏れは
+// satisfies でコンパイルエラーになる。tasks の並び順・counts のキー順は TASK_TYPES の順に従う
+const TASK_LOADERS = {
+  unlinked: { get: getUnlinkedTasks, count: countUnlinkedTasks },
+  rotation_due: { get: getRotationDueTasks, count: countRotationDueTasks },
+  note_unattached: { get: getNoteUnattachedTasks, count: countNoteUnattachedTasks },
+  revoke_pending: { get: getRevokePendingTasks, count: countRevokePendingTasks },
+  issuer_dead: { get: getIssuerDeadTasks, count: countIssuerDeadTasks },
+  issuer_missing: { get: getIssuerMissingTasks, count: countIssuerMissingTasks },
+  links_all_dead: { get: getLinksAllDeadTasks, count: countLinksAllDeadTasks },
+  dead_key_deployed: { get: getDeadKeyDeployedTasks, count: countDeadKeyDeployedTasks },
+  integration_disconnected: { get: getIntegrationDisconnectedTasks, count: countIntegrationDisconnectedTasks },
+  archived_but_present: { get: getArchivedButPresentTasks, count: countArchivedButPresentTasks },
+} satisfies Record<TaskType, TaskLoader>
+
 // 選択されたタイプは行を取得し、それ以外は counts 用に件数だけを取得する
-async function loadTaskType<T extends TaskItem>(
+async function loadTaskType(
+  taskType: TaskType,
   includeRows: boolean,
-  fetchRows: () => Promise<T[]>,
-  fetchCount: () => Promise<number>,
-): Promise<{ rows: T[]; count: number }> {
+  organizationId: string,
+  userId?: string,
+): Promise<{ taskType: TaskType; rows: TaskItem[]; count: number }> {
+  const { get, count } = TASK_LOADERS[taskType]
   if (includeRows) {
-    const rows = await fetchRows()
-    return { rows, count: rows.length }
+    const rows = await get(organizationId, userId)
+    return { taskType, rows, count: rows.length }
   }
-  return { rows: [], count: await fetchCount() }
+  return { taskType, rows: [], count: await count(organizationId, userId) }
 }
 
 const querySchema = z.object({
@@ -56,97 +78,20 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
   const { type, myTask } = parsed.data
   const filterUserId = myTask === 'true' ? userId : undefined
 
-  const [unlinked, rotationDue, noteUnattached, revokePending, issuerDead, issuerMissing, linksAllDead, deadKeyDeployed, integrationDisconnected, archivedButPresent] = await Promise.all([
-    loadTaskType(
-      type === 'all' || type === 'unlinked',
-      () => getUnlinkedTasks(organizationId, filterUserId),
-      () => countUnlinkedTasks(organizationId, filterUserId),
+  const results = await Promise.all(
+    TASK_TYPES.map((taskType) =>
+      loadTaskType(taskType, type === 'all' || type === taskType, organizationId, filterUserId),
     ),
-    loadTaskType(
-      type === 'all' || type === 'rotation_due',
-      () => getRotationDueTasks(organizationId, filterUserId),
-      () => countRotationDueTasks(organizationId, filterUserId),
-    ),
-    loadTaskType(
-      type === 'all' || type === 'note_unattached',
-      () => getNoteUnattachedTasks(organizationId, filterUserId),
-      () => countNoteUnattachedTasks(organizationId, filterUserId),
-    ),
-    loadTaskType(
-      type === 'all' || type === 'revoke_pending',
-      () => getRevokePendingTasks(organizationId, filterUserId),
-      () => countRevokePendingTasks(organizationId, filterUserId),
-    ),
-    loadTaskType(
-      type === 'all' || type === 'issuer_dead',
-      () => getIssuerDeadTasks(organizationId, filterUserId),
-      () => countIssuerDeadTasks(organizationId, filterUserId),
-    ),
-    loadTaskType(
-      type === 'all' || type === 'issuer_missing',
-      () => getIssuerMissingTasks(organizationId, filterUserId),
-      () => countIssuerMissingTasks(organizationId, filterUserId),
-    ),
-    loadTaskType(
-      type === 'all' || type === 'links_all_dead',
-      () => getLinksAllDeadTasks(organizationId, filterUserId),
-      () => countLinksAllDeadTasks(organizationId, filterUserId),
-    ),
-    loadTaskType(
-      type === 'all' || type === 'dead_key_deployed',
-      () => getDeadKeyDeployedTasks(organizationId, filterUserId),
-      () => countDeadKeyDeployedTasks(organizationId, filterUserId),
-    ),
-    loadTaskType(
-      type === 'all' || type === 'integration_disconnected',
-      () => getIntegrationDisconnectedTasks(organizationId, filterUserId),
-      () => countIntegrationDisconnectedTasks(organizationId, filterUserId),
-    ),
-    loadTaskType(
-      type === 'all' || type === 'archived_but_present',
-      () => getArchivedButPresentTasks(organizationId, filterUserId),
-      () => countArchivedButPresentTasks(organizationId, filterUserId),
-    ),
-  ])
+  )
 
   // 非選択タイプの rows は空配列のため、単純結合で選択タイプの行だけが残る
-  const tasks: TaskItem[] = [
-    ...unlinked.rows,
-    ...rotationDue.rows,
-    ...noteUnattached.rows,
-    ...revokePending.rows,
-    ...issuerDead.rows,
-    ...issuerMissing.rows,
-    ...linksAllDead.rows,
-    ...deadKeyDeployed.rows,
-    ...integrationDisconnected.rows,
-    ...archivedButPresent.rows,
-  ]
+  const tasks: TaskItem[] = results.flatMap((result) => result.rows)
 
   return NextResponse.json({
     tasks,
     counts: {
-      all:
-        unlinked.count +
-        rotationDue.count +
-        noteUnattached.count +
-        revokePending.count +
-        issuerDead.count +
-        issuerMissing.count +
-        linksAllDead.count +
-        deadKeyDeployed.count +
-        integrationDisconnected.count +
-        archivedButPresent.count,
-      unlinked: unlinked.count,
-      rotation_due: rotationDue.count,
-      note_unattached: noteUnattached.count,
-      revoke_pending: revokePending.count,
-      issuer_dead: issuerDead.count,
-      issuer_missing: issuerMissing.count,
-      links_all_dead: linksAllDead.count,
-      dead_key_deployed: deadKeyDeployed.count,
-      integration_disconnected: integrationDisconnected.count,
-      archived_but_present: archivedButPresent.count,
+      all: results.reduce((sum, result) => sum + result.count, 0),
+      ...Object.fromEntries(results.map((result) => [result.taskType, result.count])),
     },
   })
 })

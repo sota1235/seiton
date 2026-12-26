@@ -1,6 +1,121 @@
+import { createId } from '@paralleldrive/cuid2'
 import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
-// DB 接続はトランザクション経由で受け取るため、ここではテーブル定義のみ import する
+// DB 接続は引数（db / トランザクション）で受け取るため、ここではテーブル定義と型のみ import する
 import { identityCredentials, identityLocations, integrations } from '@seiton/db'
+import type { db as Db } from '@seiton/db'
+import type { ScanSummaryItem } from '@seiton/shared'
+
+type Tx = Parameters<Parameters<(typeof Db)['transaction']>[0]>[0]
+
+/**
+ * 各スキャナの結果のうち index.ts が scan_logs に記録する件数。
+ * スキャナ固有の件数（作成した Credential 数など）は交差型で足す
+ */
+export type ScanResult = {
+  found: number
+  created: number
+  updated: number
+  deleted: number
+  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
+  summary?: ScanSummaryItem[]
+}
+
+/** スキャナが行う操作の監査ログ上の操作者 */
+export const SYSTEM_ACTOR = { actorType: 'system', actorId: null } as const
+
+/**
+ * スキャン対象のインテグレーションを取得し、組織と種別を確認する。
+ * 見つからない・種別が違う場合はスキャンを始めずに例外にする
+ */
+export async function loadIntegrationOfType(
+  database: Pick<typeof Db, 'query'>,
+  params: { integrationId: string; organizationId: string; type: string; label: string },
+) {
+  const integration = await database.query.integrations.findFirst({
+    where: and(
+      eq(integrations.id, params.integrationId),
+      eq(integrations.organizationId, params.organizationId),
+    ),
+  })
+
+  if (!integration) {
+    throw new Error(`Integration ${params.integrationId} not found`)
+  }
+
+  if (integration.type !== params.type) {
+    throw new Error(`Integration ${params.integrationId} is not ${params.label} integration`)
+  }
+
+  return integration
+}
+
+/** ラベル / タグから設置者のメールアドレスを推定する（created_by → owner → creator の順） */
+export function extractSetterEmail(tags: Record<string, string> | null | undefined): string | null {
+  if (!tags) return null
+  return tags['created_by'] ?? tags['owner'] ?? tags['creator'] ?? null
+}
+
+/**
+ * スキャンで検出した Location を登録する。既存（同じインテグレーション・タイプ・識別子）なら
+ * 最終検出日時と付帯情報を更新し、アーカイブ済みなら復活させる。
+ *
+ * `setterEmail` は渡したときだけ書き込む（null を渡すと null で上書きする）。
+ * 設置者を取得できないスキャナは省略し、既存の値に触れない
+ */
+export async function upsertScannedLocation(
+  tx: Tx,
+  params: {
+    organizationId: string
+    integrationId: string
+    type: { serviceId: string; typeId: string }
+    identifier: string
+    path: string
+    configUrl: string | null
+    rawMetadata: Record<string, unknown>
+    setterEmail?: string | null
+  },
+): Promise<'created' | 'updated'> {
+  const setter = params.setterEmail !== undefined ? { setterEmail: params.setterEmail } : {}
+
+  const existing = await tx.query.identityLocations.findFirst({
+    where: and(
+      eq(identityLocations.integrationId, params.integrationId),
+      eq(identityLocations.typeId, params.type.typeId),
+      eq(identityLocations.identifier, params.identifier),
+    ),
+  })
+
+  if (!existing) {
+    await tx.insert(identityLocations).values({
+      id: createId(),
+      organizationId: params.organizationId,
+      integrationId: params.integrationId,
+      serviceId: params.type.serviceId,
+      typeId: params.type.typeId,
+      identifier: params.identifier,
+      path: params.path,
+      configUrl: params.configUrl,
+      rawMetadata: params.rawMetadata,
+      ...setter,
+      firstDetectedAt: new Date(),
+      lastSeenAt: new Date(),
+    })
+    return 'created'
+  }
+
+  await tx
+    .update(identityLocations)
+    .set({
+      lastSeenAt: new Date(),
+      configUrl: params.configUrl,
+      rawMetadata: params.rawMetadata,
+      ...setter,
+      archivedAt: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(identityLocations.id, existing.id))
+  return 'updated'
+}
 
 /**
  * LIKE / NOT LIKE パターンに埋め込む値のメタ文字（\ % _）をエスケープする。

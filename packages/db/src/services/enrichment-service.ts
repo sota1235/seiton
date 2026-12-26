@@ -3,18 +3,19 @@ import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { identityLocations } from '../schema/identity-locations'
 import { nhiLinks } from '../schema/nhi-links'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg } from './service-config-service'
 import { insertCredentialInTx, insertCredentialAdminsInTx, resolveAdminUserIds } from './credential-service'
 import { teamBelongsToOrg } from './tenant-validation'
 
-export type EnrichmentParams = {
+export type EnrichmentParams = AuditActor<'user' | 'slack_user'> & {
   locationId: string
   organizationId: string
   enrichment: {
     serviceId: string
     keyTypeId: string
+    name?: string
     purpose?: string
     permissions?: Record<string, unknown> | null
     ownerTeamId?: string
@@ -28,8 +29,6 @@ export type EnrichmentParams = {
   /** 作成者。adminUserIds 未指定時の既定の管理者（Slack 経由でユーザーを特定できない場合は null） */
   createdByUserId: string | null
   enrichmentSource: 'web' | 'slack'
-  actorType: 'user' | 'slack_user'
-  actorId: string | null
 }
 
 export type EnrichmentResult = {

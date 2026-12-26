@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Loader2 } from 'lucide-react'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { UserTable } from './components/user-table'
@@ -47,10 +47,7 @@ export default function UsersPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
       ) : (
         <UserTable
           items={items}

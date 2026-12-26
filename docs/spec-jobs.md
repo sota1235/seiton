@@ -84,6 +84,10 @@
 - 使用 SDK: AWS SDK v3（`@aws-sdk/client-iam`, `@aws-sdk/client-secrets-manager`）
 - 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）。キーを預からないため接続設定
   （`integrations.config` の `roleArn` / `region`、いずれも非秘密）だけで完結する
+- ExternalId: AssumeRole には常に組織 ID を渡す（`packages/shared/src/aws-external-id.ts`）。
+  値はサーバー側で決め、API の入力や `integrations.config` からは受け取らない
+- 信頼ポリシーの確認: スキャンの最初にランダムな ExternalId で AssumeRole を試す。
+  成功した場合は条件が無いとみなし、スキャン履歴に警告を残して続行する
 
 **AssumeRole の元になる認証情報（source credentials）の解決**（`jobs/scanner/src/aws-credentials.ts`）
 

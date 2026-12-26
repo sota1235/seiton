@@ -35,15 +35,12 @@ export type EnrichmentRequest = {
     permissions?: ManualPermissions
     ownerTeamId?: string
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
-    rotationPeriodDays?: number
-    identifierHint?: string
   }
 }
 
 export type EnrichmentResponse = {
   credential: { id: string; serviceName: string }
   linkedLocationCount: number
-  resolvedInboxCount: number
 }
 
 export type CredentialServiceOption = {

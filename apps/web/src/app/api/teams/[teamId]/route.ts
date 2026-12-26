@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, teams, updateTeam, deleteTeam, TeamServiceError } from '@seiton/db'
+import { db, teams, updateTeam, deleteTeam } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
+import { teamErrorResponse } from '@/lib/team-errors'
 import { idSchema, teamNameSchema, teamDescriptionSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ teamId: idSchema })
@@ -13,17 +13,9 @@ const updateTeamSchema = z.object({
   description: teamDescriptionSchema.nullable().optional(),
 })
 
-export const GET = withAuth(async (_req, ctx, { organizationId }) => {
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
+export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, params }) => {
   const team = await db.query.teams.findFirst({
-    where: and(
-      eq(teams.id, parsedParams.data.teamId),
-      eq(teams.organizationId, organizationId),
-    ),
+    where: and(eq(teams.id, params.teamId), eq(teams.organizationId, organizationId)),
     with: {
       teamMembers: {
         with: {
@@ -55,68 +47,31 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
   })
 })
 
-export const PATCH = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'team', 'update')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
-  const body = await req.json()
-  const parsed = updateTeamSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const PATCH = withAuth(
+  { permission: ['team', 'update'], params: paramsSchema, body: updateTeamSchema, mapError: teamErrorResponse },
+  async ({ organizationId, userId, params, body }) => {
     const team = await updateTeam({
-      teamId: parsedParams.data.teamId,
+      teamId: params.teamId,
       organizationId,
-      updates: parsed.data,
+      updates: body,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ team })
-  } catch (err) {
-    if (err instanceof TeamServiceError) {
-      if (err.code === 'NOT_FOUND') {
-        return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-      }
-      if (err.code === 'DUPLICATE_NAME') {
-        return NextResponse.json({ error: err.message }, { status: 409 })
-      }
-    }
-    throw err
-  }
-})
+  },
+)
 
-export const DELETE = withAuth(async (_req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'team', 'delete')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-
-  try {
+export const DELETE = withAuth(
+  { permission: ['team', 'delete'], params: paramsSchema, mapError: teamErrorResponse },
+  async ({ organizationId, userId, params }) => {
     await deleteTeam({
-      teamId: parsedParams.data.teamId,
+      teamId: params.teamId,
       organizationId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ success: true })
-  } catch (err) {
-    if (err instanceof TeamServiceError && err.code === 'NOT_FOUND') {
-      return NextResponse.json({ error: 'Not Found' }, { status: 404 })
-    }
-    throw err
-  }
-})
+  },
+)

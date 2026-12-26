@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { Loader2, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { useLocationOptions } from '@/hooks/use-service-options'
 import { apiErrorMessage, type SubmitResult } from '@/lib/api-error'
 import { InventoryTabs } from './components/inventory-tabs'
@@ -46,8 +47,7 @@ export default function InventoryPage() {
     serviceId: '',
     status: '',
   })
-  const [services, setServices] = useState<{ id: string; name: string }[]>([])
-  const { services: locationServices } = useLocationOptions(true)
+  const { services } = useLocationOptions(true)
   const handleTabChange = useCallback((tab: InventoryTab) => {
     setActiveTab(tab)
     const params = new URLSearchParams(searchParams.toString())
@@ -59,7 +59,11 @@ export default function InventoryPage() {
   const [createLocationDialogOpen, setCreateLocationDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  // 検索欄の入力・フィルタ変更ごとに取得するため、後から出したリクエストの結果だけを反映する
+  // （応答が前後すると古い検索条件の結果で一覧が上書きされる）
+  const locationsRequestSeq = useRef(0)
   const fetchLocations = useCallback(async () => {
+    const seq = ++locationsRequestSeq.current
     setLoading(true)
     try {
       const params = new URLSearchParams()
@@ -71,15 +75,18 @@ export default function InventoryPage() {
       const res = await fetch(`/api/inventory/locations?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (seq !== locationsRequestSeq.current) return
       setLocationItems(data.items)
     } catch (err) {
       console.error(err)
     } finally {
-      setLoading(false)
+      if (seq === locationsRequestSeq.current) setLoading(false)
     }
   }, [locationFilters])
 
+  const credentialsRequestSeq = useRef(0)
   const fetchCredentials = useCallback(async () => {
+    const seq = ++credentialsRequestSeq.current
     setLoading(true)
     try {
       const params = new URLSearchParams()
@@ -90,11 +97,12 @@ export default function InventoryPage() {
       const res = await fetch(`/api/inventory/credentials?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (seq !== credentialsRequestSeq.current) return
       setCredentialItems(data.items)
     } catch (err) {
       console.error(err)
     } finally {
-      setLoading(false)
+      if (seq === credentialsRequestSeq.current) setLoading(false)
     }
   }, [credentialFilters])
 
@@ -107,6 +115,7 @@ export default function InventoryPage() {
         body: JSON.stringify({
           serviceId: data.serviceId,
           keyTypeId: data.keyTypeId,
+          name: data.name.trim() || undefined,
           purpose: data.purpose || undefined,
           permissions: toManualPermissions(data.permissions),
           ownerTeamId: data.ownerTeamId || undefined,
@@ -161,13 +170,6 @@ export default function InventoryPage() {
   }
 
   useEffect(() => {
-    fetch('/api/settings/services')
-      .then((res) => res.json())
-      .then((data) => setServices(data.services.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name }))))
-      .catch(console.error)
-  }, [])
-
-  useEffect(() => {
     if (activeTab === 'locations') {
       fetchLocations()
     } else {
@@ -217,15 +219,12 @@ export default function InventoryPage() {
           onLocationFilterChange={setLocationFilters}
           onCredentialFilterChange={setCredentialFilters}
           services={services}
-          locationServices={locationServices}
+          locationServices={services}
         />
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
       ) : activeTab === 'locations' ? (
         <LocationTable items={locationItems} />
       ) : (

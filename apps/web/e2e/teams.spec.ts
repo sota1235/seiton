@@ -52,3 +52,39 @@ test.describe('チーム管理', () => {
     await expect(page.getByText(E2E_MEMBER_USER.email)).toBeHidden()
   })
 })
+
+test.describe('GitHub からの同期ダイアログ', () => {
+  // GitHub API には接続しないため、チーム取得と同期の API はブラウザ側でモックする
+  test('ダイアログの見出しが手順に応じて表示される', async ({ page }) => {
+    const teamName = uniqueName('GitHubTeam')
+    await page.route('**/api/teams/sync-github', (route) => {
+      if (route.request().method() === 'POST') {
+        return route.fulfill({
+          json: {
+            created: 1,
+            skipped: 0,
+            createdTeams: [{ id: 'gh-team-1', name: teamName }],
+            skippedTeams: [],
+          },
+        })
+      }
+      return route.fulfill({ json: { teams: [{ name: teamName, description: null }] } })
+    })
+
+    await page.goto('/teams')
+    await page.getByRole('button', { name: 'GitHub から同期' }).click()
+
+    const dialog = page.getByRole('dialog')
+    // 見出しの式が文字列として表示される退行（見出しに期待文言が「含まれる」）を検知するため exact で照合する
+    await expect(dialog.getByRole('heading', { name: 'GitHub からチームを同期', exact: true })).toBeVisible()
+    await expect(dialog.getByText(teamName)).toBeVisible()
+
+    await dialog.getByRole('button', { name: '1件を同期する' }).click()
+    await expect(dialog.getByRole('heading', { name: '同期結果', exact: true })).toBeVisible()
+    await expect(dialog.getByText(teamName)).toBeVisible()
+
+    // ヘッダーの × アイコンも aria-label が「閉じる」のため、表示テキストで結果画面のボタンを特定する
+    await dialog.getByText('閉じる', { exact: true }).click()
+    await expect(dialog).toBeHidden()
+  })
+})

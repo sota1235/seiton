@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { seedIntegrationOnly, simulateScanCompletion, uniqueName } from './helpers'
-import { E2E_GCP_TENANT_SERVICE_ACCOUNT } from './env'
+import { E2E_GCP_TENANT_SERVICE_ACCOUNT, E2E_ORG } from './env'
 
 // GitHub からダウンロードできる .pem と同じ PKCS#1 形式のテスト用鍵
 // （インテグレーション作成時は外部 API を呼ばないため、パース可能な鍵であればよい）
@@ -11,9 +11,9 @@ function generateTestPrivateKey(): string {
 }
 
 // Google Cloud のサービスアカウントキー JSON（private_key は PKCS#8）
-function buildServiceAccountKeyJson(privateKeyPem: string): string {
+function buildServiceAccountKeyJson(privateKeyPem: string, type = 'service_account'): string {
   return JSON.stringify({
-    type: 'service_account',
+    type,
     project_id: 'admin-seiton',
     private_key_id: 'e2e-key-id',
     private_key: privateKeyPem,
@@ -102,6 +102,30 @@ test.describe('インテグレーション', () => {
     await expect(dialog.getByText('private_key', { exact: false })).toBeVisible()
 
     // 壊れた鍵で作成されていないことをサーバーから取得し直した一覧で確認する
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
+  })
+
+  test('type が service_account でない JSON はエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('GCP-E2E-WrongType')
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
+
+    await page.goto('/integrations')
+    await openGCPConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
+    await selectGCPKeyMethod(dialog)
+    await dialog
+      .getByPlaceholder('{"type":"service_account"', { exact: false })
+      .fill(buildServiceAccountKeyJson(pem, 'external_account'))
+    await selectGCPOrganizationScope(dialog, '761723565559')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    await expect(dialog.getByText('サービスアカウントキーの JSON ではありません', { exact: false })).toBeVisible()
+
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
     await expect(integrationRow(page, displayName)).toHaveCount(0)
@@ -503,6 +527,8 @@ test.describe('インテグレーション', () => {
     await dialog
       .getByPlaceholder('arn:aws:iam::123456789012:role/seiton-scanner')
       .fill('arn:aws:iam::123456789012:role/seiton-e2e-scanner')
+    // ロールを作る前に信頼ポリシーへ設定できるよう、接続前から自組織の値が表示される
+    await expect(dialog.getByTestId('aws-external-id')).toHaveText(E2E_ORG.id)
     await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill('ap-northeast-1')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
@@ -518,6 +544,7 @@ test.describe('インテグレーション', () => {
       'arn:aws:iam::123456789012:role/seiton-e2e-scanner',
     )
     await expect(settingRow(page, 'リージョン')).toContainText('ap-northeast-1')
+    await expect(settingRow(page, 'ExternalId')).toContainText(E2E_ORG.id)
     // 認証情報の設定ボタンは表示されない
     await expect(settingRow(page, '認証情報').getByRole('button')).toHaveCount(0)
 
@@ -541,6 +568,7 @@ test.describe('インテグレーション', () => {
     // 非秘密の値なので現在の設定が初期表示される
     await expect(dialog.getByLabel('IAM ロール ARN')).toHaveValue('arn:aws:iam::123456789012:role/seiton-before')
     await expect(dialog.getByLabel('リージョン')).toHaveValue('ap-northeast-1')
+    await expect(dialog.getByTestId('aws-external-id')).toHaveText(E2E_ORG.id)
 
     await dialog.getByLabel('IAM ロール ARN').fill('arn:aws:iam::123456789012:role/seiton-after')
     await dialog.getByLabel('リージョン').fill('us-east-1')

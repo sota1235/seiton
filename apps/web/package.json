@@ -16,7 +16,6 @@
     "storybook:build": "storybook build -o storybook-static"
   },
   "dependencies": {
-    "@google-cloud/resource-manager": "^6.2.1",
     "@octokit/app": "^15.1.0",
     "@paralleldrive/cuid2": "^2.2.2",
     "@seiton/credentials-db": "workspace:*",
@@ -24,12 +23,11 @@
     "@seiton/queue": "workspace:*",
     "@seiton/shared": "workspace:*",
     "@slack/web-api": "^7.14.1",
-    "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
     "drizzle-orm": "^0.45.2",
     "google-auth-library": "^11.0.2",
     "lucide-react": "^0.400.0",
-    "next": "^16.2.11",
+    "next": "^16.5.0",
     "next-auth": "^5.0.0-beta.32",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -41,10 +39,9 @@
     "zod": "^3.22.0"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3.3.3",
     "@playwright/test": "^1.62.1",
     "@storybook/nextjs-vite": "^9.1.19",
-    "@types/node": "^20.0.0",
+    "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "autoprefixer": "^10.0.0",
@@ -57,6 +54,6 @@
     "storybook": "^9.1.19",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.0.0",
-    "vite": "^6.4.3"
+    "vite": "^6.4.6"
   }
 }

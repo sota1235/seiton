@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
+import { FormFooter } from '@/components/form-footer'
 import { InlineCodeText } from '@/components/inline-code-text'
 
 export type RevocationGuide = {
@@ -87,33 +87,15 @@ export function PlannedActionDialog({
           </div>
         )}
 
-        <div className="flex items-center gap-2 justify-end">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={isSubmitting}
-            className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
-          >
-            キャンセル
-          </button>
-          <button
-            type="button"
-            onClick={() => onSubmit(note)}
-            disabled={isSubmitting}
-            className="text-sm px-4 py-2 rounded bg-orange-600 text-white hover:bg-orange-700 transition-colors disabled:opacity-50"
-          >
-            {isSubmitting ? (
-              <span className="flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                保存中...
-              </span>
-            ) : mode === 'declare' ? (
-              '廃止予定にする'
-            ) : (
-              '保存する'
-            )}
-          </button>
-        </div>
+        <FormFooter
+          onCancel={onCancel}
+          onSubmit={() => onSubmit(note)}
+          submitLabel={mode === 'declare' ? '廃止予定にする' : '保存する'}
+          busyLabel="保存中..."
+          isSubmitting={isSubmitting}
+          cancelDisabled={isSubmitting}
+          variant="warning"
+        />
       </div>
     </Dialog>
   )

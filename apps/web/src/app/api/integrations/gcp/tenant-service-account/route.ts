@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import {
   KEYLESS_GCP_UNAVAILABLE_MESSAGE,
   TenantProvisioningError,
@@ -19,12 +18,9 @@ import {
  *
  * GET ではなく POST なのは、副作用（GCP 側の SA 作成）を伴うため。
  */
-export const POST = withAuth(async (_req, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'integration', 'create')
-  if (forbidden) return forbidden
-
+export const POST = withAuth({ permission: ['integration', 'create'] }, async ({ organizationId }) => {
   try {
-    const serviceAccount = await provisionTenantServiceAccount(authCtx.organizationId)
+    const serviceAccount = await provisionTenantServiceAccount(organizationId)
     return NextResponse.json({ email: serviceAccount.email })
   } catch (err) {
     if (err instanceof TenantProvisioningError) {

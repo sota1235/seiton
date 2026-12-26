@@ -137,8 +137,8 @@ GitHub App を接続し、スキャンを実行すると GitHub Actions Secrets 
 - [x] `/integrations` ページを作成（一覧表示）
 - [x] GitHub 連携を環境変数ベースに移行（`GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID`）
 - [x] `packages/shared/src/github-config.ts` — GitHub 設定ユーティリティ
-- [x] `packages/db/src/sync-github-integration.ts` — 起動時の integrations レコード自動同期
-- [x] `GET /api/integrations/github/app-info` — GitHub App 情報取得 API
+- [x] `packages/db/src/sync-github-integration.ts` — 起動時の integrations レコード自動同期（その後 UI からの接続に置き換わり未使用となったため削除済み）
+- [x] `GET /api/integrations/github/app-info` — GitHub App 情報取得 API（呼び出し元がなくなったため削除済み）
 - [x] GitHub Integration カードに Organization 名・App 名をリンク付きで表示
 
 #### scanner-job（GitHub のみ）
@@ -438,14 +438,14 @@ NHI ごとにローテーション期限を設定でき、期限切れ・近接�
 
 #### 手動セットアップ（apply後）
 - [x] Secret Manager への値投入（`DATABASE_URL` / `CREDENTIALS_DB_URL` / `AUTH_SECRET` / `AUTH_URL` / `CREDENTIAL_ENCRYPTION_KEY` / `INTERNAL_API_SECRET` は実値、`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` はプレースホルダーを投入済み。OAuth値は下記の本物のクライアント発行後に差し替えが必要）
-- [x] Google OAuth staging専用クライアントの発行・リダイレクトURI登録（`https://seiton-web-staging-119817945198.asia-northeast1.run.app/api/auth/callback/google`）。`seiton-web-google-client-id` / `seiton-web-google-client-secret` を本物の値に差し替え済み
+- [x] Google OAuth staging専用クライアントの発行・リダイレクトURI登録。`seiton-web-google-client-id` / `seiton-web-google-client-secret` を本物の値に差し替え済み
 - [x] Cloud SQL アプリ用ユーザーのパスワード設定（`random_password` でterraform管理。`terraform output -raw seiton_app_db_password` で参照可能）
-- [x] GitHub repository variables 設定（`GCP_PROJECT_ID` / `GCP_WORKLOAD_IDENTITY_PROVIDER` / `GCP_DEPLOY_SA_EMAIL`、`gh variable set` で設定済み）
+- [x] GitHub repository variables 設定（`GCP_PROJECT_ID` / `GCP_WORKLOAD_IDENTITY_PROVIDER` / `GCP_DEPLOY_SA_EMAIL`、`gh variable set` で設定済み）※ 2026-10 のデプロイ移管に伴い本リポジトリからは削除し、`sota1235/seiton-deployer` に設定
 
 #### seiton リポジトリ側
 - [x] `apps/web/src/app/api/health/route.ts`（Cloud Run ヘルスチェック用）
 - [x] `jobs/migration`（`@seiton/db` + `@seiton/credentials-db` のマイグレーションを実行する Cloud Run Job 実装）
-- [x] `.github/workflows/deploy-staging.yml`（`workflow_dispatch` による任意ブランチの手動デプロイ）
+- [x] `.github/workflows/deploy-staging.yml`（`workflow_dispatch` による任意ブランチの手動デプロイ）※ 2026-10 に `sota1235/seiton-deployer` へ移管し、本リポジトリからは削除済み
 - [x] 実際のデプロイ実行（`workflow_dispatch` で `main` をデプロイ。Build → Push → migration job → Cloud Run deploy → ヘルスチェックまで全ステップ成功。`/api/health` `/login` ともに200を確認済み）
 - [ ] ブラウザでの実動作確認（Google ログイン → DB書き込みまで一連の動作。人間による手動確認が必要）
 
@@ -479,6 +479,7 @@ Google Cloud 上に本番相当の環境を構築し、CI/CD で自動デプロ�
 
 #### GitHub Actions
 - [ ] `main` への push / タグ push での自動デプロイワークフロー（staging / production）
+- [x] `main` への push / `v*` タグ push で web / migration / scanner / slack-app の 4 イメージを GHCR に公開する（`.github/workflows/publish-images.yml`。build provenance の attestation 付き。デプロイ側は `gh attestation verify` で検証して取り込む）
 - [ ] `apps/slack-app` の build / push / deploy ワークフローを作成
 - [ ] `jobs/scanner` `jobs/risk-assessment` の build / push ワークフローを作成
 - [ ] 変更差分検知（変更のあったアプリのみビルド）を設定
@@ -623,7 +624,7 @@ credential_services / location_services に分離しているサービス定義�
 ### 目的
 ローカルで動く AI エージェント（Claude Code 等）が seiton を読み書きできる CLI を提供し、「キーを触った直後に台帳を更新する」をエージェントの手順に組み込めるようにする。
 
-> 詳細仕様: `docs/spec-cli.md`（主要論点は決定済み: 初期は配布しない・member もトークン発行可・トークンのセルフインベントリは後回し・監査ログは `Actor` 判別共用体で記録）
+> 詳細仕様: `docs/spec-cli.md`（主要論点は決定済み: npm registry で配布し private registry にも出せる・ブラウザログインを 14-1 で提供・member もトークン発行可・トークンのセルフインベントリは後回し・監査ログは `Actor` 判別共用体で記録）
 
 ### Phase 14-0: 監査ログの `Actor` 型リファクタリング（**独立 PR**）
 
@@ -643,23 +644,26 @@ CLI の他の要素を含めず、この変更単体でレビュー・マージ�
 - [ ] 履歴 UI（`audit-history-section.tsx`）のラベルに `api_token` → 「CLI」を追加
 - [ ] `withInternalAuth` 経由（slack-app）・スキャナの `slack_user` / `system` は各自で `Actor` を組み立てる形に揃える
 
-### Phase 14-1: PAT 認証 + 基本コマンド
+### Phase 14-1: PAT 認証・ブラウザログイン + 基本コマンド
 
 #### packages/db
 - [ ] `api_tokens` テーブル（`token_hash` unique・`identifier_hint`・`scope`・`expires_at`・`last_used_at`・`revoked_at`）+ マイグレーション + ERD
+- [ ] `cli_auth_codes` テーブル（コードのハッシュ・承認内容・`code_challenge`・期限・消費日時）
 - [ ] `services/api-token-service.ts`（発行・失効・検証・上限 10 個・`last_used_at` の 5 分間引き更新・監査ログ `api_token.create` / `api_token.revoke`）+ テスト
 - [ ] `@seiton/shared` に API レスポンス型（`api-types.ts`）を切り出し、web 側で `satisfies`
 
 #### apps/web
 - [ ] `withAuth` の PAT 対応（`Authorization: Bearer seiton_pat_...` → `actor: api_token`）・`read` スコープでの書き込み拒否（`TOKEN_SCOPE`）・PAT を受け付けないルートの除外（`/api/auth/*`・`/api/internal/*`・`/api/settings/api-tokens`）+ テスト
 - [ ] `GET /api/me`、`GET / POST /api/settings/api-tokens`、`DELETE /api/settings/api-tokens/:id`
+- [ ] ブラウザログイン: `/cli/authorize` ページ、`POST /api/cli/auth/exchange`（PKCE。トークンは交換時に作成）+ テスト・E2E
 - [ ] `/settings` に「API トークン」セクション（一覧・発行ダイアログ（値は 1 回だけ表示）・失効）+ Storybook + E2E（`e2e/api-tokens.spec.ts`）
 - [ ] 履歴 UI で `api_tokens` を JOIN してトークン名を表示
 - [ ] ユーザードキュメント `content/docs/cli/setup.md`・`DOC_SECTIONS` に `cli`・`prh.yml` に「API トークン」
 
-#### apps/cli（新規 `@seiton/cli`。配布はしない）
-- [ ] パッケージ雛形（`commander` + `zod`、`tsx` 実行、Vitest、oxlint）と `pnpm link --global` 手順
-- [ ] 設定・認証: `config.json`（メタデータ・`proxyAuth`）、キーチェーン保管（`@napi-rs/keyring`）+ ファイルフォールバック、`SEITON_TOKEN`、`auth login --token` / `auth logout` / `auth status` / `whoami`
+#### apps/cli（新規 `@seiton/cli`。npm registry で配布）
+- [ ] パッケージ雛形（`commander` + `zod`、`tsx` 実行、Vitest、oxlint）と `pnpm link --global` での開発手順
+- [ ] 配布: `tsup` でのバンドル（`@seiton/shared` を含める）・`files` の限定・`publishConfig.registry` を固定しない・公開ワークフロー（Trusted Publishing）・private registry からのインストール手順。npm の `seiton` スコープの確保
+- [ ] 設定・認証: `config.json`（メタデータ・`proxyAuth`）、キーチェーン保管（`@napi-rs/keyring`）+ ファイルフォールバック、`SEITON_TOKEN`、`auth login`（ブラウザ: PKCE + loopback / `--token`）/ `auth logout` / `auth status` / `whoami`
 - [ ] 前段プロキシ通過（opt-in）: `proxyAuth.mode = gcp-iap-self-signed-jwt`（gcloud のアクセストークンで signJwt・パス単位キャッシュ）/ `static`。`X-Goog-IAP-Generated-Response` の検知 → `PROXY_AUTH`
 - [ ] 出力・エラー契約: `--format json|table|ndjson`（非 TTY は json）・stderr の `{ error: { code, message, status, details } }`・exit code 0〜8・`--yes` / `--dry-run` / `--quiet` / `--verbose`
 - [ ] コマンド: `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration`（一覧・スキャン・履歴のみ）
@@ -669,9 +673,8 @@ CLI の他の要素を含めず、この変更単体でレビュー・マージ�
 #### インフラ（`sota1235_terraform`）
 - [ ] CLI 用 SA（`seiton-cli-iap`）の作成、IAP の `roles/iap.httpsResourceAccessor`、利用者への `roles/iam.serviceAccountTokenCreator`
 
-### Phase 14-2: ブラウザログイン
-- [ ] `cli_auth_codes` テーブル、`/cli/authorize` ページ、`POST /api/cli/auth/exchange`（PKCE）
-- [ ] `seiton auth login`（loopback リダイレクト）・`--no-browser` の設計余地
+### Phase 14-2: ブラウザログイン（14-1 に統合）
+npm 配布の CLI の最初の体験になるため 14-1 に前倒しした。以降の番号は変えない。
 
 ### Phase 14-3: MCP サーバー
 - [ ] コマンドレジストリ（CLI / `schema` / MCP ツール定義の単一ソース）
@@ -684,7 +687,7 @@ CLI の他の要素を含めず、この変更単体でレビュー・マージ�
 
 ### ✅ フェーズ完了の確認
 - 14-0: 既存の全テスト・E2E が通り、監査ログの `actor_type` / `actor_id` の値が変更前と同じ
-- 14-1: UI で発行したトークンを `seiton auth login --token` で保存し、エージェントが「キー発行 → `credential create` → `link create`」を人手なしに完了できる。CLI 経由の操作が履歴に「CLI（トークン名）」と表示される
+- 14-1: npm からインストールした CLI で `seiton auth login` をブラウザ承認し、エージェントが「キー発行 → `credential create` → `link create`」を人手なしに完了できる。CLI 経由の操作が履歴に「CLI（トークン名）」と表示される
 
 ---
 

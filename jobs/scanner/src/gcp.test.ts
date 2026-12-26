@@ -637,6 +637,8 @@ describe('scanGCPIntegration', () => {
     // configUrl が SA 詳細ページを指すこと
     const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
     expect(insertValues).toMatchObject({
+      // 名前は作成時に SA のメールアドレスから自動生成する
+      name: 'sa@test.iam.gserviceaccount.com',
       configUrl: 'https://console.cloud.google.com/iam-admin/serviceaccounts/details/101308040572104320377?project=test-project',
     })
   })

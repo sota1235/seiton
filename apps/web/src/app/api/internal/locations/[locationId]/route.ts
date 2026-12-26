@@ -1,18 +1,14 @@
 import { NextResponse } from 'next/server'
 import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
-import { db, identityLocations, nhiLinks } from '@seiton/db'
+import { db, identityLocations } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
 import { idSchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ locationId: idSchema })
 
-export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { locationId } = parsedParams.data
+export const GET = withInternalAuth({ params: paramsSchema }, async ({ organizationId, params }) => {
+  const { locationId } = params
 
   const location = await db.query.identityLocations.findFirst({
     where: and(
@@ -63,18 +59,7 @@ export const GET = withInternalAuth(async (_req, ctx, { organizationId }) => {
       integrationName: loc.integration?.displayName ?? null,
     }))
 
-  const linkedNhiLinks = await db.query.nhiLinks.findMany({
-    where: eq(nhiLinks.locationId, locationId),
-    with: {
-      credential: {
-        with: {
-          service: true,
-        },
-      },
-    },
-  })
-
-  const linkedCredential = linkedNhiLinks[0]?.credential ?? null
+  const linkedCredential = location.nhiLinks[0]?.credential ?? null
 
   return NextResponse.json({
     location: {

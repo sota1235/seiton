@@ -2,8 +2,10 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Loader2, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
+import { LoadingIndicator } from '@/components/loading-indicator'
+import { mutateOrAlert } from '@/lib/api-error'
 import { NoteList } from './components/note-list'
 import { CreateNoteDialog, NOTE_CATEGORY_OPTIONS } from './components/create-note-dialog'
 import { NoteTemplateManagerDialog } from './components/note-template-manager-dialog'
@@ -77,29 +79,25 @@ export default function NotesPage() {
   async function handleCreate(data: CreateNoteInput): Promise<boolean> {
     setIsSubmitting(true)
     try {
-      const res = await fetch('/api/notes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: data.title,
-          description: data.description || undefined,
-          category: data.category,
-          body: data.body || undefined,
-        }),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : 'ノートの作成に失敗しました')
-      }
+      const res = await mutateOrAlert(
+        '/api/notes',
+        {
+          method: 'POST',
+          json: {
+            title: data.title,
+            description: data.description || undefined,
+            category: data.category,
+            body: data.body || undefined,
+          },
+        },
+        'ノートの作成に失敗しました',
+      )
+      // 失敗時は Dialog 側が入力を保持できるよう false を返す
+      if (!res) return false
       const { note } = await res.json()
       setDialogOpen(false)
       router.push(`/notes/${note.id}`)
       return true
-    } catch (err) {
-      // 失敗時は Dialog 側が入力を保持できるよう false を返す
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'ノートの作成に失敗しました')
-      return false
     } finally {
       setIsSubmitting(false)
     }
@@ -108,21 +106,10 @@ export default function NotesPage() {
   async function handleCreateTemplate(data: { name: string; body: string }): Promise<boolean> {
     setIsSubmitting(true)
     try {
-      const res = await fetch('/api/note-templates', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : 'テンプレートの作成に失敗しました')
-      }
+      const res = await mutateOrAlert('/api/note-templates', { method: 'POST', json: data }, 'テンプレートの作成に失敗しました')
+      if (!res) return false
       await fetchTemplates()
       return true
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'テンプレートの作成に失敗しました')
-      return false
     } finally {
       setIsSubmitting(false)
     }
@@ -131,21 +118,14 @@ export default function NotesPage() {
   async function handleUpdateTemplate(templateId: string, data: { name: string; body: string }): Promise<boolean> {
     setIsSubmitting(true)
     try {
-      const res = await fetch(`/api/note-templates/${templateId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : 'テンプレートの更新に失敗しました')
-      }
+      const res = await mutateOrAlert(
+        `/api/note-templates/${templateId}`,
+        { method: 'PATCH', json: data },
+        'テンプレートの更新に失敗しました',
+      )
+      if (!res) return false
       await fetchTemplates()
       return true
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'テンプレートの更新に失敗しました')
-      return false
     } finally {
       setIsSubmitting(false)
     }
@@ -154,15 +134,9 @@ export default function NotesPage() {
   async function handleDeleteTemplate(templateId: string) {
     setIsSubmitting(true)
     try {
-      const res = await fetch(`/api/note-templates/${templateId}`, { method: 'DELETE' })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : 'テンプレートの削除に失敗しました')
-      }
+      const res = await mutateOrAlert(`/api/note-templates/${templateId}`, { method: 'DELETE' }, 'テンプレートの削除に失敗しました')
+      if (!res) return
       await fetchTemplates()
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'テンプレートの削除に失敗しました')
     } finally {
       setIsSubmitting(false)
     }
@@ -230,10 +204,7 @@ export default function NotesPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
       ) : (
         <>
           <NoteList notes={notes} />

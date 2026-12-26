@@ -1,17 +1,17 @@
 import { NextResponse } from 'next/server'
-import { and, eq, desc, asc } from 'drizzle-orm'
+import { and, eq, ilike, desc, asc } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityCredentials, createCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import { idSchema, createCredentialBodySchema } from '@/lib/schemas'
 
 const querySchema = z.object({
   status: z.enum(['active', 'archived', 'all']).optional(),
-  sort: z.enum(['createdAt']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
   serviceId: idSchema.optional(),
+  // 名前の部分一致（大文字小文字を区別しない）
+  search: z.string().max(200).optional(),
 })
 
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {
@@ -21,12 +21,18 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { status, order, serviceId } = parsed.data
+  const { status, order, serviceId, search } = parsed.data
 
   const conditions = [eq(identityCredentials.organizationId, organizationId)]
 
   if (serviceId) {
     conditions.push(eq(identityCredentials.serviceId, serviceId))
+  }
+
+  if (search) {
+    // LIKE のメタ文字（% _ \）をエスケープし、部分一致として扱う
+    const pattern = `%${search.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`
+    conditions.push(ilike(identityCredentials.name, pattern))
   }
 
   // デフォルトは active のみ表示（status は active / archived の 2 値。spec-inventory-lifecycle.md）
@@ -56,6 +62,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     id: cred.id,
     service: { id: cred.service.id, name: cred.service.name, iconUrl: cred.service.iconUrl },
     keyType: { id: cred.keyType.id, name: cred.keyType.name },
+    name: cred.name,
     purpose: cred.purpose,
     ownerTeamName: cred.ownerTeam?.name ?? null,
     ownerTeamId: cred.ownerTeamId,
@@ -77,31 +84,22 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   return NextResponse.json({ items })
 })
 
-export const POST = withAuth(async (req, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'create')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const body = await req.json()
-  const parsed = createCredentialBodySchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const POST = withAuth(
+  {
+    permission: ['inventory', 'create'],
+    body: createCredentialBodySchema,
+    // 作成時の NOT_FOUND は body で指定された ownerTeamId 等の誤りなので 400 で返す
+    mapError: (err) => credentialErrorResponse(err, { notFoundStatus: 400 }),
+  },
+  async ({ organizationId, userId, body }) => {
     const credential = await createCredential({
       organizationId,
-      ...parsed.data,
+      ...body,
       createdByUserId: userId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ credential }, { status: 201 })
-  } catch (err) {
-    // 作成時の NOT_FOUND は body で指定された ownerTeamId 等の誤りなので 400 で返す
-    const errorResponse = credentialErrorResponse(err, { notFoundStatus: 400 })
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)

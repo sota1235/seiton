@@ -5,7 +5,7 @@ import { teams } from '../schema/teams'
 import { teamMembers } from '../schema/team-members'
 import { identityCredentials } from '../schema/identity-credentials'
 import { notes } from '../schema/notes'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { userBelongsToOrg } from './tenant-validation'
 
@@ -19,46 +19,49 @@ export class TeamServiceError extends Error {
   }
 }
 
-export type CreateTeamParams = {
+async function findOwnedTeam(teamId: string, organizationId: string) {
+  const team = await db.query.teams.findFirst({
+    where: and(
+      eq(teams.id, teamId),
+      eq(teams.organizationId, organizationId),
+    ),
+  })
+  if (!team) {
+    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
+  }
+  return team
+}
+
+export type CreateTeamParams = AuditActor & {
   organizationId: string
   name: string
   description?: string | null
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type UpdateTeamParams = {
+export type UpdateTeamParams = AuditActor & {
   teamId: string
   organizationId: string
   updates: {
     name?: string
     description?: string | null
   }
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type DeleteTeamParams = {
+export type DeleteTeamParams = AuditActor & {
   teamId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type AddTeamMemberParams = {
+export type AddTeamMemberParams = AuditActor & {
   teamId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
-export type RemoveTeamMemberParams = {
+export type RemoveTeamMemberParams = AuditActor & {
   teamId: string
   userId: string
   organizationId: string
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
 export type GitHubTeamInput = {
@@ -66,7 +69,7 @@ export type GitHubTeamInput = {
   description: string | null
 }
 
-export type SyncTeamsFromGitHubParams = {
+export type SyncTeamsFromGitHubParams = AuditActor & {
   organizationId: string
   /** "all" = sync all teams, "selected" = sync only specified teams */
   mode: 'all' | 'selected'
@@ -74,8 +77,6 @@ export type SyncTeamsFromGitHubParams = {
   gitHubTeams: GitHubTeamInput[]
   /** mode=selected の場合、同期対象のチーム名リスト */
   selectedTeamNames?: string[]
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
 }
 
 export type SyncTeamsFromGitHubResult = {
@@ -133,16 +134,7 @@ export async function createTeam(params: CreateTeamParams) {
 export async function updateTeam(params: UpdateTeamParams) {
   const { teamId, organizationId, updates, actorType, actorId } = params
 
-  const existing = await db.query.teams.findFirst({
-    where: and(
-      eq(teams.id, teamId),
-      eq(teams.organizationId, organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
-  }
+  const existing = await findOwnedTeam(teamId, organizationId)
 
   // Check for duplicate name if name is being updated
   if (updates.name && updates.name !== existing.name) {
@@ -201,16 +193,7 @@ export async function updateTeam(params: UpdateTeamParams) {
 export async function deleteTeam(params: DeleteTeamParams) {
   const { teamId, organizationId, actorType, actorId } = params
 
-  const existing = await db.query.teams.findFirst({
-    where: and(
-      eq(teams.id, teamId),
-      eq(teams.organizationId, organizationId),
-    ),
-  })
-
-  if (!existing) {
-    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
-  }
+  const existing = await findOwnedTeam(teamId, organizationId)
 
   await db.transaction(async (tx) => {
     // Clear ownerTeamId on credentials that reference this team
@@ -253,16 +236,7 @@ export async function deleteTeam(params: DeleteTeamParams) {
 export async function addTeamMember(params: AddTeamMemberParams) {
   const { teamId, userId, organizationId, actorType, actorId } = params
 
-  const team = await db.query.teams.findFirst({
-    where: and(
-      eq(teams.id, teamId),
-      eq(teams.organizationId, organizationId),
-    ),
-  })
-
-  if (!team) {
-    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
-  }
+  await findOwnedTeam(teamId, organizationId)
 
   // 他組織のユーザーをチームメンバーに追加できないようにする
   if (!(await userBelongsToOrg(userId, organizationId))) {
@@ -313,16 +287,7 @@ export async function addTeamMember(params: AddTeamMemberParams) {
 export async function removeTeamMember(params: RemoveTeamMemberParams) {
   const { teamId, userId, organizationId, actorType, actorId } = params
 
-  const team = await db.query.teams.findFirst({
-    where: and(
-      eq(teams.id, teamId),
-      eq(teams.organizationId, organizationId),
-    ),
-  })
-
-  if (!team) {
-    throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
-  }
+  await findOwnedTeam(teamId, organizationId)
 
   const existingMember = await db.query.teamMembers.findFirst({
     where: and(

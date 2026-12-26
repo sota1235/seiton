@@ -4,31 +4,15 @@ import { z } from 'zod'
 import { db, notes, auditLogs, RESOURCE_TYPES } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { idSchema } from '@/lib/schemas'
+import { paginationOf, parsePageQuery } from '@/lib/pagination'
 
 const paramsSchema = z.object({ noteId: idSchema })
 
-const querySchema = z.object({
-  page: z.coerce.number().int().positive().optional(),
-  limit: z.coerce.number().int().positive().max(100).optional(),
-})
+export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, params, req }) => {
+  const { noteId } = params
 
-const DEFAULT_PAGE_SIZE = 20
-
-export const GET = withAuth(async (req, ctx, { organizationId }) => {
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { noteId } = parsedParams.data
-
-  const { searchParams } = new URL(req.url)
-  const parsedQuery = querySchema.safeParse(Object.fromEntries(searchParams))
-  if (!parsedQuery.success) {
-    return NextResponse.json({ error: parsedQuery.error.flatten() }, { status: 400 })
-  }
-
-  const page = parsedQuery.data.page ?? 1
-  const limit = parsedQuery.data.limit ?? DEFAULT_PAGE_SIZE
+  const pageQuery = parsePageQuery(req)
+  if (pageQuery instanceof NextResponse) return pageQuery
 
   const note = await db.query.notes.findFirst({
     columns: { id: true },
@@ -50,20 +34,10 @@ export const GET = withAuth(async (req, ctx, { organizationId }) => {
     db.query.auditLogs.findMany({
       where: whereClause,
       orderBy: [desc(auditLogs.createdAt)],
-      limit,
-      offset: (page - 1) * limit,
+      limit: pageQuery.limit,
+      offset: (pageQuery.page - 1) * pageQuery.limit,
     }),
   ])
 
-  const totalCount = countRows[0]?.count ?? 0
-
-  return NextResponse.json({
-    logs,
-    pagination: {
-      page,
-      limit,
-      totalCount,
-      totalPages: Math.ceil(totalCount / limit),
-    },
-  })
+  return NextResponse.json({ logs, pagination: paginationOf(pageQuery, countRows[0]?.count ?? 0) })
 })

@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Archive, ArchiveRestore, ArrowLeft, Loader2, NotebookText, Pencil, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowLeft, NotebookText, Pencil, Trash2 } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
+import { mutateOrAlert } from '@/lib/api-error'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { NoteMetadataPanel } from './components/note-metadata-panel'
 import { NoteBodySection } from './components/note-body-section'
 import { NoteCredentialTable } from './components/note-credential-table'
@@ -71,25 +73,33 @@ export default function NoteDetailPage() {
   const [candidates, setCandidates] = useState<PickerCandidate[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(false)
 
+  // 初回表示と更新後の再取得が並走しうるため、後から出したリクエストの結果だけを反映する
+  // （応答が前後すると、追加・削除の前に取得した古い内容で表示が上書きされる）
+  const noteRequestSeq = useRef(0)
   const fetchNote = useCallback(async () => {
+    const seq = ++noteRequestSeq.current
     try {
       const res = await fetch(`/api/notes/${noteId}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (seq !== noteRequestSeq.current) return
       setNote(data.note)
     } catch (err) {
       console.error(err)
-      setNote(null)
+      if (seq === noteRequestSeq.current) setNote(null)
     } finally {
-      setLoading(false)
+      if (seq === noteRequestSeq.current) setLoading(false)
     }
   }, [noteId])
 
+  const historyRequestSeq = useRef(0)
   const fetchHistory = useCallback(async () => {
+    const seq = ++historyRequestSeq.current
     try {
       const res = await fetch(`/api/notes/${noteId}/history?limit=20`)
       if (!res.ok) return
       const data = await res.json()
+      if (seq !== historyRequestSeq.current) return
       setHistory(data.logs)
     } catch (err) {
       console.error(err)
@@ -122,22 +132,11 @@ export default function NoteDetailPage() {
   async function patchNote(updates: Record<string, unknown>, errorMessage: string): Promise<boolean> {
     setIsSaving(true)
     try {
-      const res = await fetch(`/api/notes/${noteId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : errorMessage)
-      }
+      const res = await mutateOrAlert(`/api/notes/${noteId}`, { method: 'PATCH', json: updates }, errorMessage)
+      // 失敗時は編集 UI 側が入力を保持できるよう false を返す
+      if (!res) return false
       await refresh()
       return true
-    } catch (err) {
-      // 失敗時は編集 UI 側が入力を保持できるよう false を返す
-      console.error(err)
-      alert(err instanceof Error ? err.message : errorMessage)
-      return false
     } finally {
       setIsSaving(false)
     }
@@ -175,18 +174,12 @@ export default function NoteDetailPage() {
     )) return
 
     setIsDeleting(true)
-    try {
-      const res = await fetch(`/api/notes/${noteId}`, { method: 'DELETE' })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : 'ノートの削除に失敗しました')
-      }
-      router.push('/notes')
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'ノートの削除に失敗しました')
+    const res = await mutateOrAlert(`/api/notes/${noteId}`, { method: 'DELETE' }, 'ノートの削除に失敗しました')
+    if (!res) {
       setIsDeleting(false)
+      return
     }
+    router.push('/notes')
   }
 
   async function openAddDialog() {
@@ -220,22 +213,15 @@ export default function NoteDetailPage() {
   async function handleAddMembers(ids: string[]): Promise<boolean> {
     setIsMutatingMember(true)
     try {
-      const res = await fetch(`/api/notes/${noteId}/credentials`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credentialIds: ids }),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : '追加に失敗しました')
-      }
+      const res = await mutateOrAlert(
+        `/api/notes/${noteId}/credentials`,
+        { method: 'POST', json: { credentialIds: ids } },
+        '追加に失敗しました',
+      )
+      if (!res) return false
       setAddDialogOpen(false)
       await refresh()
       return true
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : '追加に失敗しました')
-      return false
     } finally {
       setIsMutatingMember(false)
     }
@@ -245,15 +231,9 @@ export default function NoteDetailPage() {
     if (!confirm('この Credential をノートから外しますか?')) return
     setIsMutatingMember(true)
     try {
-      const res = await fetch(`/api/notes/${noteId}/credentials/${id}`, { method: 'DELETE' })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : '除外に失敗しました')
-      }
+      const res = await mutateOrAlert(`/api/notes/${noteId}/credentials/${id}`, { method: 'DELETE' }, '除外に失敗しました')
+      if (!res) return
       await refresh()
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : '除外に失敗しました')
     } finally {
       setIsMutatingMember(false)
     }
@@ -262,21 +242,14 @@ export default function NoteDetailPage() {
   async function handleAddAdmin(userId: string): Promise<boolean> {
     setIsMutatingMember(true)
     try {
-      const res = await fetch(`/api/notes/${noteId}/admins`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : '管理者の追加に失敗しました')
-      }
+      const res = await mutateOrAlert(
+        `/api/notes/${noteId}/admins`,
+        { method: 'POST', json: { userId } },
+        '管理者の追加に失敗しました',
+      )
+      if (!res) return false
       await refresh()
       return true
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : '管理者の追加に失敗しました')
-      return false
     } finally {
       setIsMutatingMember(false)
     }
@@ -286,15 +259,9 @@ export default function NoteDetailPage() {
     if (!confirm('このユーザーを管理者から外しますか?')) return
     setIsMutatingMember(true)
     try {
-      const res = await fetch(`/api/notes/${noteId}/admins/${userId}`, { method: 'DELETE' })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(typeof errBody.error === 'string' ? errBody.error : '管理者の削除に失敗しました')
-      }
+      const res = await mutateOrAlert(`/api/notes/${noteId}/admins/${userId}`, { method: 'DELETE' }, '管理者の削除に失敗しました')
+      if (!res) return
       await refresh()
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : '管理者の削除に失敗しました')
     } finally {
       setIsMutatingMember(false)
     }
@@ -303,10 +270,7 @@ export default function NoteDetailPage() {
   if (loading) {
     return (
       <div className="p-4 sm:p-8 max-w-4xl">
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
       </div>
     )
   }

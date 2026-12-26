@@ -1,6 +1,8 @@
 {
   "name": "seiton",
   "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@12.8.1",
   "scripts": {
     "dev": "pnpm --parallel -r run dev",
     "build": "pnpm -r run build",
@@ -21,11 +23,6 @@
     "credentials-db:generate": "pnpm --filter @seiton/credentials-db run generate",
     "credentials-db:migrate": "pnpm --filter @seiton/credentials-db run migrate"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ]
-  },
   "devDependencies": {
     "@vitest/coverage-v8": "^4.0.18",
     "drizzle-erd": "0.0.1-alpha.11",
@@ -33,6 +30,6 @@
     "textlint": "^15.8.0",
     "textlint-rule-prh": "^6.1.0",
     "typescript": "^5.0.0",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.11"
   }
 }

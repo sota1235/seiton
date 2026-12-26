@@ -1,7 +1,7 @@
 # 仕様書: seiton CLI（ローカル AI エージェント向けインターフェース）
 
-> ステータス: **設計確定・未実装** — 主要論点（§12-1 / 3 / 4 / 6）は決定済み。実装計画は `docs/IMPLEMENTATION_PLAN.md` Phase 14
-> 最終更新: 2026-09-22（論点 1 / 3 / 4 / 6 を決定。§7.4 を `Actor` 判別共用体方式に確定）
+> ステータス: **設計確定・未実装** — 主要論点（§12-1 / 3 / 4 / 6 / 8）は決定済み。実装計画は `docs/IMPLEMENTATION_PLAN.md` Phase 14
+> 最終更新: 2026-12-26（配布を npm registry 経由に変更し §4.1 を追加。ブラウザログインを Phase 1 に前倒し）
 > 関連: `docs/spec-web.md` §3（Internal API）、`docs/spec-inventory-lifecycle.md`、`docs/spec-integration-credential-self-management.md`、`docs/spec-user-docs.md`
 
 ## 1. 背景と目的
@@ -80,11 +80,25 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
                                                         PostgreSQL
 ```
 
-- **パッケージ**: `apps/cli`（`@seiton/cli`、bin 名 `seiton`）。モノレポの他パッケージと同じく TypeScript / Node 22 / Vitest / oxlint
-- **依存**: `@seiton/shared` のみ。**`@seiton/db` に依存しない**（DB へ直接つながない。CLI は必ず API を経由する）
+- **パッケージ**: `apps/cli`（`@seiton/cli`、bin 名 `seiton`）。モノレポの他パッケージと同じく TypeScript / Node 24 / Vitest / oxlint
+- **依存**: ワークスペース内は `@seiton/shared` のみ（配布時はバンドルする）。**`@seiton/db` に依存しない**（DB へ直接つながない。CLI は必ず API を経由する）
 - **実装スタック**: `commander`（コマンド定義）+ `zod`（引数検証・`schema` 出力）。追加の依存は最小限にする（`node:` 標準の `fetch` を使う）
-- **配布**: 初期は配布しない（§12-1）。モノレポを clone した開発者が `pnpm --filter @seiton/cli start -- <args>` か `pnpm link --global` で使う。`tsup` でのバンドルは配布を始める時点まで不要（`tsx` で直接実行）
+- **配布**: npm registry に公開する。社内では同じパッケージを private registry にも出せる（§4.1）
 - **API 契約型**: API のレスポンス型を `@seiton/shared` に切り出し（`api-types.ts`）、web の Route Handler と CLI の両方が同じ型を参照する。型が乖離すると P5 / P6 が崩れるため、web 側のレスポンス組み立てもこの型で `satisfies` する（§12-5）
+
+### 4.1 配布
+
+公開 npm registry を既定の配布先とし、同じ成果物を private registry（GitHub Packages・Artifact Registry 等）にも公開できるようにする。
+
+- **公開先を固定しない**: `package.json` に `publishConfig.registry` を書かず、公開時に `npm publish --registry <url>` で指定する。公開先ごとに別のソース・別のビルドを持たない
+- **利用側の切り替え**: private registry から入れる場合は `.npmrc` に `@seiton:registry=<url>` を書く。スコープ単位の指定なので、他のパッケージの取得先には影響しない
+- **単体で動く成果物**: `tsup` でバンドルし、`@seiton/shared` を含める（`workspace:*` の依存を公開物に残さない）。`@napi-rs/keyring` はプラットフォーム別バイナリを持つためバンドルせず、通常の依存にする。private registry 側では、公開 npm へのプロキシ設定か `.npmrc` のスコープ指定により、この依存を取得できる必要がある
+- **環境に依存する値を埋め込まない**: 接続先 URL・組織・`proxyAuth` の設定は成果物に含めない。`--base-url` / `SEITON_BASE_URL` / `config.json` で指定する（§5.5）
+- **公開物の範囲**: `files` で `dist` と README・LICENSE に限定し、公開前に `npm pack --dry-run` の一覧を CI で確認する
+- **公開のしかた**: 公開 npm へは GitHub Actions の Trusted Publishing（OIDC）で出し、長期の npm トークンを持たない。private registry への公開は、そちらの認証情報を持つ別のリポジトリ・ワークフローから行う（このリポジトリは public のため）
+- **開発時**: `pnpm --filter @seiton/cli start -- <args>` か `pnpm link --global` で実行する
+
+パッケージ名は `@seiton/cli` とする。npm の `seiton` スコープ（organization）を取得できることが前提で、取得できなければ別のスコープに変える（§12-12）。
 
 ---
 
@@ -183,14 +197,19 @@ self-signed JWT の組み立て（`aud` = 完全 URL、`iss` = `sub` = SA、1 �
 | IAP をカスタム OAuth クライアントへ移行 | `programmatic_clients` に gcloud のクライアント ID を登録でき、ユーザー自身の `gcloud auth print-identity-token` が通る | IAP 層でも個人を識別できる。Terraform 側の再構成が必要で、slack-app・デプロイの方式も見直しになる |
 | CLI が自前で Google OAuth を実装 | デスクトップ用 OAuth クライアントで refresh token を取り、`audience=<IAP client ID>` でトークン交換 | 上記のカスタムクライアント移行が前提。gcloud 依存は消えるが実装量が増える |
 
-### 5.4 ブラウザログイン（Phase 2）
+### 5.4 ブラウザログイン（Phase 1）
 
-PAT を UI からコピーして貼る運用は初回セットアップでは十分だが、期限切れのたびに UI を往復するのは手間である。`gh auth login` / `gcloud auth login` と同様のブラウザログインを Phase 2 で提供する。
+`gh auth login` / `gcloud auth login` と同様に、ブラウザで承認して CLI にトークンを渡す。npm で配布する CLI の最初の体験になるため、**既定のログイン手段として Phase 1 で提供する**。UI で発行した PAT を貼る `auth login --token` は、CI や SSH 先など loopback が使えない環境向けに残す。
 
-1. `seiton auth login` が `127.0.0.1` の空きポートで一時 HTTP サーバーを起動し、PKCE の `code_verifier` を生成する
-2. ブラウザで `<base_url>/cli/authorize?port=<port>&state=<state>&code_challenge=<challenge>` を開く（IAP・Google ログインを通過するのはブラウザ）
-3. ユーザーがページで「このトークンの名前・スコープ・期限」を確認して承認すると、web は `api_tokens` を作成し、`cli_auth_codes` に一時コード（10 分）を保存して `http://127.0.0.1:<port>/callback?code=...&state=...` にリダイレクトする
-4. CLI が `POST /api/cli/auth/exchange`（`code` + `code_verifier`）で PAT の値を受け取り、`credentials.json` に保存する。コードは一度で無効化する
+1. `seiton auth login` が `127.0.0.1` の空きポートで一時 HTTP サーバーを起動し、`state` と PKCE の `code_verifier` を生成する
+2. ブラウザで `<base_url>/cli/authorize?port=<port>&state=<state>&code_challenge=<challenge>` を開く（IAP・Google ログインを通過するのはブラウザ）。開けない場合に備えて URL を stderr にも出す
+3. ユーザーがページで「トークンの名前・スコープ・期限」を確認して承認すると、web は承認内容と `code_challenge` を `cli_auth_codes` に保存し（コードはハッシュのみ・有効期限 10 分）、`http://127.0.0.1:<port>/callback?code=...&state=...` にリダイレクトする。リダイレクト先のホストは `127.0.0.1` に固定し、`port` だけを受け取る
+4. CLI が `state` を照合し、`POST /api/cli/auth/exchange`（`code` + `code_verifier`）を呼ぶ。web は検証に成功した時点で初めて `api_tokens` を作成し、PAT の値をレスポンスで 1 回だけ返す。コードの消費とトークンの作成は同じトランザクションで行い、コードは一度で無効化する
+5. CLI が PAT を §5.5 の保管先（既定はキーチェーン）に保存する
+
+PAT の値はサーバーに保存しない（§5.1）ため、承認時ではなく交換時に生成する。承認後に CLI が交換しなければトークンは作られない。
+
+前段プロキシがある環境では、手順 4 は CLI からの直接のリクエストなので §5.3 の `proxyAuth` が必要になる。
 
 Device Authorization Grant（コード表示 + ポーリング）との比較は §12-8。
 
@@ -252,7 +271,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 
 | コマンド | 対応 API | 説明 |
 |---|---|---|
-| `auth login [--token] [--base-url]` | `GET /api/me`（新設） | Phase 1 は `--token` 必須（UI で発行した PAT を保存）。Phase 2 でブラウザログイン |
+| `auth login [--token] [--base-url]` | `POST /api/cli/auth/exchange`・`GET /api/me`（新設） | 既定はブラウザログイン（§5.4）。`--token` は UI で発行した PAT を保存する（CI・SSH 先向け） |
 | `auth logout` | - | キーチェーン / ファイルの保存トークンを削除する（サーバー側の失効は UI から） |
 | `auth status` | `GET /api/me` | 接続先・ログイン状態・保管先（keyring / file / env）・スコープ・期限・`proxyAuth.mode` とトークン取得可否 |
 | `whoami` | `GET /api/me` | ユーザー・組織・ロール・`authMethod`・トークン名 |
@@ -383,7 +402,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 
 インデックス: `token_hash`（unique）、`(organization_id, user_id)`。マイグレーションは手書きで追加し、journal の `when` は作成時点の実タイムスタンプを使う（`CLAUDE.md`「DB 処理の指針」）。追加後に `pnpm db:erd` を実行する。
 
-Phase 2 で `cli_auth_codes`（`code_hash` / `api_token_id` / `code_challenge` / `expires_at` / `consumed_at`）を追加する。
+あわせて `cli_auth_codes`（`code_hash` / `organization_id` / `user_id` / 承認された `name`・`scope`・トークンの有効日数 / `code_challenge` / `expires_at` / `consumed_at`）を追加する（§5.4）。
 
 ### 7.2 API
 
@@ -393,7 +412,7 @@ Phase 2 で `cli_auth_codes`（`code_hash` / `api_token_id` / `code_challenge` /
 | `GET` | `/api/settings/api-tokens` | セッションのみ | 自分のトークン一覧（admin は `?all=true` で組織内全件）。値は返さない |
 | `POST` | `/api/settings/api-tokens` | セッションのみ | 発行。body: `{ name, scope, expiresInDays }`。**レスポンスにだけ値を含める** |
 | `DELETE` | `/api/settings/api-tokens/:id` | セッションのみ | 失効。admin は他人のトークンも失効できる |
-| `POST` | `/api/cli/auth/exchange` | なし（コードで認証） | Phase 2。§5.4 |
+| `POST` | `/api/cli/auth/exchange` | なし（コード + PKCE で認証） | ブラウザログインのコード交換。トークンを作成し、**レスポンスにだけ値を含める**。§5.4 |
 
 `/api/me` はサービス層を通さない読み取りのみだが、トークン発行・失効は `packages/db/src/services/api-token-service.ts` に集約し、監査ログ（`api_token.create` / `api_token.revoke`）を記録する。ハッシュ化・乱数生成もサービス層に置き、Route Handler は入力検証だけを行う。
 
@@ -546,21 +565,21 @@ Run `seiton schema` for the full argument reference.
 - `withAuth` が `authCtx.actor` を提供し、Route Handler 180 か所とサービス 11 ファイルを機械的に置換
 - CLI の他の要素は含めない（この PR 単体でレビュー・マージできる粒度にする）
 
-### Phase 1: PAT 認証 + 読み取り / 書き込みの基本コマンド
+### Phase 1: PAT 認証・ブラウザログイン + 読み取り / 書き込みの基本コマンド
 
 - `api_tokens` テーブル・サービス・`/api/settings/api-tokens`・`/api/me`
 - `withAuth` の PAT 対応（`actor` を `api_token` で組み立てる）・スコープ強制・除外ルート
+- ブラウザログイン: `cli_auth_codes`・`/cli/authorize` ページ・`/api/cli/auth/exchange`・`seiton auth login`（PKCE + loopback）
 - `/settings` のトークン管理 UI + E2E + ユーザードキュメント（`cli/setup.md`）
-- `apps/cli`: キーチェーン保管（`@napi-rs/keyring`）とフォールバック、前段プロキシ通過（`gcp-iap-self-signed-jwt` / `static`）、`auth login --token` / `auth status` / `whoami` / `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration` / `schema` / `agent-guide`
-- 配布はしない。`pnpm link --global` での動作確認手順をユーザードキュメントに書く
+- `apps/cli`: キーチェーン保管（`@napi-rs/keyring`）とフォールバック、前段プロキシ通過（`gcp-iap-self-signed-jwt` / `static`）、`auth login`（ブラウザ / `--token`）/ `auth status` / `whoami` / `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration` / `schema` / `agent-guide`
+- npm registry への公開（§4.1）。インストール手順をユーザードキュメントに書く
 - CLI 用 SA（`seiton-cli-iap`）の作成と IAM 付与（`sota1235_terraform`）。self-signed JWT の純粋関数部分を `@seiton/shared` へ切り出し
 
-**完了の確認**: UI で発行したトークンを `seiton auth login --token` で保存し、エージェントが U1（発行したキーの登録と紐付け）を人間の介入なしに完了できる。CLI 経由の操作が監査ログにトークン名付きで残る。
+**完了の確認**: npm からインストールした CLI で `seiton auth login` をブラウザ承認し、エージェントが U1（発行したキーの登録と紐付け）を人間の介入なしに完了できる。CLI 経由の操作が監査ログにトークン名付きで残る。
 
-### Phase 2: ブラウザログイン
+### Phase 2: ブラウザログイン（Phase 1 に統合）
 
-- `cli_auth_codes`・`/cli/authorize` ページ・`/api/cli/auth/exchange`・`seiton auth login`（PKCE + loopback）
-- 期限切れ時の `auth login` 再実行を `TOKEN_EXPIRED` のヒントに載せる
+npm で配布する CLI の最初の体験になるため、Phase 1 に前倒しした。以降のフェーズ番号は変えない。
 
 ### Phase 3: MCP サーバー
 
@@ -579,17 +598,18 @@ Run `seiton schema` for the full argument reference.
 
 | # | 論点 | 選択肢 | 推奨 |
 |---|---|---|---|
-| 1 | **配布形態** | (a) npm 公開 `@seiton/cli` (b) GitHub Release に単一バイナリ (c) モノレポ内からのみ実行 | **決定: 初期は (c)**。どこにも配布せず、`pnpm --filter @seiton/cli start -- <args>` またはリポジトリ内で `pnpm link` した `seiton` を使う。エージェントには `agent-guide` でこの起動方法を案内する。配布は利用者が増えた時点で (a) を再検討 |
+| 1 | **配布形態** | (a) npm 公開 `@seiton/cli` (b) GitHub Release に単一バイナリ (c) モノレポ内からのみ実行 | **決定: (a)**（2026-12-26 に (c) から変更）。公開 npm を既定とし、同じ成果物を社内の private registry にも公開できるようにする。公開先は成果物に固定しない（§4.1） |
 | 2 | **前段プロキシ（IAP）との共存** | (a) URL マップで `/api/*` を IAP 無効の別バックエンドに分け、PAT 単体で到達可能にする (b) IAP を維持し、CLI が slack-app と同じ SA の self-signed JWT を `Proxy-Authorization` で併送（§5.3） (c) IAP をカスタム OAuth クライアントへ移行しユーザー自身の ID トークンを使う (d) IAP を外し Auth.js に一本化 | 短期は **(b)**（IAP の設定変更なし。CLI 用 SA と IAM 付与のみ。既存の slack-app・デプロイと同じ方式で実績がある）、公開時に **(a)** へ移行。あわせて「前段プロキシを前提にしない・対応は opt-in・`Authorization` は seiton 用に予約」を `docs/TECH_SPEC.md` §5 に明文化し、self-signed JWT の共通部分を `@seiton/shared` に置く。(d) はセキュリティ境界を一段減らすため不採用 |
 | 3 | **トークンのセルフインベントリ** | (a) Phase 1 から managed Credential を自動生成 (b) Phase 4 に後回し (c) しない | **決定: (b)**。`api_tokens` に必要な列（hint・期限）は最初から持たせ、後付けできるようにする |
 | 4 | **監査ログへのトークン記録** | (a) `AsyncLocalStorage` で暗黙に付与 (b) 共有 `Actor` 判別共用体を `createAuditLog` が型 + 実行時で強制し、`withAuth` が組み立てて明示的に渡す (c) `actor_type = 'api_token'` として actorId にトークン ID | **決定: (b)**（§7.4）。独立した PR（Phase 14-0）として先に実施する |
 | 5 | **API 契約型の共有** | (a) `@seiton/shared/api-types.ts` に手書きの型を置き、web 側は `satisfies` で整合 (b) OpenAPI を書いてクライアントと型を生成 (c) Route Handler から型を推論して export（Hono の `hc` のような RPC） | **(a)**。既存 Route Handler の構造を変えずに始められる。API が増えたら (b) を検討 |
 | 6 | **member のトークン発行** | (a) 許可（ロールはそのまま）(b) admin のみ | **決定: (a)**。エージェントを使うのは主に member（開発者）であり、RBAC で権限は変わらない。`write` スコープの承認制は公開時に再検討 |
 | 7 | **API のバージョニング** | (a) パスは `/api/*` のまま、`/api/me` の `minCliVersion` で古い CLI に更新を促す (b) `/api/v1/*` を切る | **(a)**。破壊的変更が出た時点で (b) へ。CLI 側は `X-Seiton-CLI-Version` ヘッダを送り、サーバーは互換性のない場合 426 を返す |
-| 8 | **ブラウザログインの方式** | (a) loopback リダイレクト + PKCE（§5.4）(b) Device Authorization Grant（コード表示 + ポーリング） | **(a)**。ブラウザのある端末では往復が 1 回で済む。SSH 先など loopback が使えない環境向けに (b) を後から足せる設計にする（`--no-browser`） |
+| 8 | **ブラウザログインの方式** | (a) loopback リダイレクト + PKCE（§5.4）(b) Device Authorization Grant（コード表示 + ポーリング） | **決定: (a)**。Phase 1 で提供する。ブラウザのある端末では往復が 1 回で済む。SSH 先など loopback が使えない環境向けに (b) を後から足せる設計にする（`--no-browser`） |
 | 9 | **MCP の同梱** | (a) `@seiton/cli` に同梱し `seiton mcp` で起動 (b) `@seiton/mcp` を別パッケージ | **(a)**。レジストリを共有する前提なら同一パッケージが自然。MCP SDK の依存サイズが問題になれば dynamic import で遅延読み込み |
 | 10 | **`credential archive` の語彙** | UI の「アーカイブ」に合わせる（`delete` にしない） | UI・ドキュメント・CLI で用語を揃える（`CLAUDE.md`「用語・表記の統一」）。`plan-revoke` も UI の「廃止予定」に対応する語をドキュメントで併記する |
 | 11 | **キーチェーンのネイティブ依存** | (a) `@napi-rs/keyring`（プリビルド同梱） (b) OS 標準コマンド（`security` / `secret-tool` / PowerShell）を子プロセスで呼ぶ (c) ファイル保管のみ | **(a)**。(b) は依存ゼロだが OS ごとの分岐とエスケープ処理を自前で持つことになる。(c) は §5.5 の目的（エージェントに値を見せない）を満たさない |
+| 12 | **npm のスコープ** | (a) `@seiton` を取得する (b) 取得できなければ別のスコープ・名前にする | **(a)**。公開前に npm の organization を確保する。2026-12-26 時点で `@seiton/cli` というパッケージは公開 npm に存在しないが、スコープ自体の空きは未確認 |
 
 ---
 

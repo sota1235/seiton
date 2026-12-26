@@ -4,12 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## プロジェクト概要
 
-**seiton** は Non-Human Identity (NHI)（APIキー・サービスアカウント等）のライフサイクルを管理するプラットフォーム。GitHub / AWS / Google Cloud をスキャンし、発見した NHI を半自動で棚卸し・リスク評価する。
+**seiton** は Non-Human Identity (NHI)（APIキー・サービスアカウント等）のライフサイクルを管理するプラットフォーム。外部サービス（対応サービスは下記 `scanner-job` を参照）をスキャンし、発見した NHI を半自動で棚卸しする。
 
 ## 現在の状況
 
-- **Phase 0 未着手**（ドキュメント整備完了）
-- 実装計画は `docs/IMPLEMENTATION_PLAN.md` で管理。フェーズ完了時に「現在地・引き継ぎメモ」セクションを更新すること。
+- 進捗と次にやることは `docs/IMPLEMENTATION_PLAN.md` の「現在地・引き継ぎメモ」セクションを正とする（ここには書かない）。フェーズ完了時に同セクションを更新すること。
 
 ## アーキテクチャ
 
@@ -21,12 +20,13 @@ seiton/
 │   ├── web/          # Next.js 16 (App Router) + Tailwind CSS + shadcn/ui
 │   └── slack-app/    # Slack Bolt for Node.js (HTTP モード)
 ├── packages/
-│   ├── db/           # Drizzle ORM スキーマ・クエリ（全サービス共通）
+│   ├── db/           # Drizzle ORM スキーマ・サービス層（全サービス共通）
+│   ├── credentials-db/ # インテグレーション認証情報を暗号化保存する分離 DB
+│   ├── queue/        # スキャンキュー（pg-boss / PostgreSQL）
 │   └── shared/       # 共通型定義・ユーティリティ
 └── jobs/
-    ├── scanner/       # GitHub/AWS/Google Cloud スキャン（呼び出し駆動ドレイン。Cloud Run Service・min=0）
-    ├── risk-assessment/ # リスク判定バッチ
-    └── migration/     # DB マイグレーション実行
+    ├── scanner/      # 外部サービスのスキャン worker（呼び出し駆動ドレイン。Cloud Run Service・min=0）
+    └── migration/    # DB マイグレーション + シード実行（Cloud Run Job）
 ```
 
 ### サービス間の責務
@@ -35,42 +35,35 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
-| `scanner-job` | 外部サービス（GitHub/AWS/Google Cloud）を横断スキャンし `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、待機中は min=0 に縮小する（`docs/spec-scan-async-execution.md` §7） |
-| `risk-assessment-job` | ポリシー評価エンジン。リスクを `risks` / `inbox_items` に書き込む |
-
-### Pub/Sub トピック
-
-| トピック | 発行者 → 購読者 |
-|---|---|
-| `nhi-detected` | scanner-job → risk-assessment-job |
-| `risk-flagged` | risk-assessment-job → slack-app |
-| `enrichment-completed` | slack-app → risk-assessment-job |
-| `note-updated` | web → risk-assessment-job |
-
-※ 上記トピックはいずれも未実装。スキャンの非同期実行は Pub/Sub ではなく **PostgreSQL キュー（pg-boss）** で実装済み（`docs/spec-scan-async-execution.md`）。定期実行と、キューのドレイン起動のみ **Cloud Scheduler** が担う（min=0 の Cloud Run では常駐ポーリング・プロセス内 cron が維持できないため）。risk-assessment 連携を実装する際もキューは同方式に揃えることを推奨する。
+| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、待機中は min=0 に縮小する（`docs/spec-scan-async-execution.md` §7） |
 
 ## 技術スタック
 
 - **フレームワーク**: Next.js 16 (App Router)
 - **言語**: TypeScript
 - **UI**: Tailwind CSS + shadcn/ui
-- **ORM**: Drizzle ORM（スキーマ定義は `packages/db/schema/`）
-- **DB**: PostgreSQL 16（ローカルは Docker）
-- **認証**: Auth.js (NextAuth v5) + Google OAuth / GitHub OAuth
+- **ORM**: Drizzle ORM（スキーマ定義は `packages/db/src/schema/`）
+- **DB**: PostgreSQL 16（ローカルは Docker。アプリ DB `seiton_dev` と credentials DB `seiton_credentials` の 2 つ）
+- **キュー**: pg-boss（PostgreSQL）
+- **認証**: Auth.js (NextAuth v5) + Google OAuth（GitHub OAuth は未使用）
 - **バリデーション**: Zod
 - **Slack**: Slack Bolt for Node.js（Socket Mode 不使用・HTTP モード）
 - **パッケージマネージャ**: pnpm workspaces
 
-## 開発コマンド（Phase 0 セットアップ後）
+## 開発コマンド
 
 ```bash
-# ローカル DB 起動
+# 環境変数（初回のみ。値は .env.example のコメントを参照）
+cp .env.example .env
+
+# ローカル DB 起動（seiton_dev / seiton_credentials の 2 つが作成される）
 docker compose up -d
 
-# DB マイグレーション
+# DB マイグレーション（アプリ DB / credentials DB）
 pnpm db:migrate
+pnpm credentials-db:migrate
 
-# DB シード（ベースラインポリシー登録）
+# DB シード（サービスプリセット登録）
 pnpm db:seed
 
 # 全サービス開発サーバー起動
@@ -79,8 +72,10 @@ pnpm dev
 # ビルド
 pnpm build
 
-# Lint
+# Lint / 型チェック / 単体テスト
 pnpm lint
+pnpm typecheck
+pnpm test
 
 # Storybook 開発サーバー起動
 pnpm storybook
@@ -91,40 +86,27 @@ pnpm storybook:build
 
 ## ステージング環境へのデプロイ
 
-任意のブランチを共有 staging 環境（Cloud Run）にデプロイできる。GitHub Actions の `Deploy to Staging` ワークフロー（`.github/workflows/deploy-staging.yml`）を `workflow_dispatch` で起動する。
+任意のブランチを共有 staging 環境（Cloud Run）にデプロイできる。デプロイは別リポジトリ **`sota1235/seiton-deployer`**（private）の `Deploy to Staging` ワークフローで行い、このリポジトリには GCP への認証経路を置かない（このリポジトリは public のため）。
 
 ```bash
-# gh CLI から起動する場合
-gh workflow run deploy-staging.yml \
+gh workflow run deploy-staging.yml -R sota1235/seiton-deployer \
   -f branch=<デプロイするブランチ名> \
   -f skip_migration=false
 
 # 実行状況の確認
-gh run list --workflow=deploy-staging.yml
+gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 ```
 
-GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run workflow` でブランチ名を入力して実行する。
-
-**ワークフローの入力**
-
-| 入力 | 必須 | 説明 |
-|---|---|---|
-| `branch` | ✅ | デプロイするブランチ名 |
-| `skip_migration` | - | DB マイグレーションをスキップする。**シード（プリセット投入）もスキップされる**ため、プリセット追加を含むブランチでは false にすること（デフォルト: false） |
-
-**デプロイの流れ**（詳細は `deploy-staging.yml` を参照）
-
-1. web / migration の Docker イメージをビルドし Artifact Registry に push
-2. migration job（`seiton-migration-staging`）をデプロイ・実行（スキーマを先に更新してから新コードを出す。マイグレーション後にシード＝サービスプリセット等も冪等に投入される）
-3. web service（`seiton-web-staging`、リージョン: asia-northeast1）をデプロイ
-4. `/api/health` でヘルスチェック
+ワークフローの入力・処理の流れ・権限の構成は seiton-deployer の README を参照。
 
 **注意事項**
 
-- staging は共有環境が 1 つのみ。`concurrency` で同時デプロイは直列化されるが、他の人のデプロイを上書きするため実行前に確認すること
+- staging は共有環境が 1 つのみ。同時デプロイは直列化されるが、他の人のデプロイを上書きするため実行前に確認すること
 - 破壊的な DB マイグレーションを含むブランチをデプロイすると、他ブランチの動作確認に影響する
-- このワークフローは web / migration / scanner / slack-app の 4 イメージをビルドし、同じコミットのイメージを一括デプロイする（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。scanner worker service（`seiton-scanner-staging`）と slack-app service（`seiton-slack-app-staging`）は Cloud Run リソースが未作成の場合スキップされる
-- インフラ（GCP プロジェクト・Cloud Run・Cloud SQL 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
+- web / migration / scanner / slack-app の 4 イメージは同じコミットから一括でビルド・デプロイされる（スキーマ非互換のマイグレーションで旧イメージが壊れるのを防ぐため）。migration job の実行後に web 等を出すため、新しいコードが古いスキーマに当たる時間はない
+- `skip_migration=true` にすると**シード（プリセット投入）もスキップされる**ため、プリセット追加を含むブランチでは false にすること
+- 各 Dockerfile（`apps/web/Dockerfile` ほか）はこのリポジトリで管理している。ビルドの build-arg（`GIT_COMMIT_SHA` 等）を変更する場合は seiton-deployer 側と、GHCR に公開する `.github/workflows/publish-images.yml` も合わせて修正する
+- インフラ（GCP プロジェクト・Cloud Run・Cloud SQL・Workload Identity 等）は `sota1235_terraform` リポジトリの `terraform/google/seiton-staging/` で管理されている
 
 ## ユーザー向けドキュメント
 
@@ -166,6 +148,8 @@ GitHub の Web UI からは Actions タブ → `Deploy to Staging` → `Run work
 | `jobs/scanner/src/anthropic*.ts`（スキャン対象・呼び出す API・状態同期） | `integrations/anthropic.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
+| `inventory/components/credential-table.tsx`（一覧の名前列・検索）・`inventory/credentials/[credentialId]/components/credential-edit-form.tsx`（名前の編集） | `inventory/manual-registration.md`（Credential の名前） |
+| `jobs/scanner/src/*.ts` / `packages/db/src/services/managed-inventory-service.ts`（Credential 名の自動生成規則） | `inventory/manual-registration.md`（自動検出された Credential の名前） |
 | `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
 | `jobs/scanner/src/scan-log-collector.ts` / `packages/db/src/services/scan-log-service.ts`（ステータス・保持期間） | `integrations/scan-logs.md` |
 
@@ -252,10 +236,10 @@ pnpm test:e2e
 pnpm lint:docs
 ```
 
-**`.github/workflows/` を変更した場合**は、`Lint Workflows` ワークフローが actionlint（構文・式・shell）・ghalint（権限やタイムアウト等の運用ポリシー）・zizmor（セキュリティ監査）で検査する。手元で確認するには：
+**`.github/workflows/` を変更した場合**は、`Lint Workflows` ワークフローが jactionlint（構文・式・shell、セキュリティ・ポリシー）・ghalint（権限やタイムアウト等の運用ポリシー）・zizmor（セキュリティ監査）で検査する。手元で確認するには：
 
 ```bash
-go install github.com/rhysd/actionlint/cmd/actionlint@latest && actionlint
+go install github.com/jdx/jactionlint/v2/cmd/jactionlint@latest && jactionlint
 go install github.com/suzuki-shunsuke/ghalint/cmd/ghalint@latest && ghalint run
 pipx run zizmor --persona=regular .github/workflows/
 ```
@@ -303,6 +287,7 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
   pnpm test:e2e        # ルートから実行（apps/web 内では pnpm test:e2e / test:e2e:ui）
   ```
 - 接続先等は環境変数で上書き可能: `E2E_DATABASE_URL` / `E2E_CREDENTIALS_DB_URL` / `E2E_PORT` / `E2E_AUTH_SECRET` / `E2E_CHROMIUM_PATH`（Playwright 管理外の Chromium バイナリを使う場合）
+- **CI は本番ビルド（`next start`）に対して実行する**。`next dev` は初回コンパイルの遅延と StrictMode による effect の二重実行で flaky の原因になるため。ローカルの既定は `next dev` で、CI と同じ構成で再現するには `pnpm --filter @seiton/web build` の後に `E2E_SERVER_MODE=start pnpm test:e2e` を実行する
 - テストの前提データ（サービス・Credential 等）は `e2e/helpers.ts` の API ヘルパーで作成し、テスト対象の操作のみを UI で実行する。並列実行で干渉しないよう、エンティティ名は `uniqueName()` で一意にすること
 - CI では `.github/workflows/ci.yml` の `E2E Test` ジョブ（Postgres サービスコンテナ使用）で実行される
 - E2E は `pnpm test`（単体テスト）には含まれない
@@ -327,24 +312,5 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 
 ## ドキュメント
 
-| ファイル | 内容 |
-|---|---|
-| `docs/SPEC.md` | プロダクト概要・データモデル・主要機能 |
-| `docs/TECH_SPEC.md` | 技術スタック・アーキテクチャ・リポジトリ構成 |
-| `docs/spec-database.md` | DB スキーマ詳細（全テーブル定義・インデックス） |
-| `docs/spec-web.md` | Web アプリ仕様（画面・API） |
-| `docs/spec-slack-app.md` | Slack App 仕様（イベント・インタラクション） |
-| `docs/spec-jobs.md` | Cloud Run Jobs 仕様 |
-| `docs/spec-scan-async-execution.md` | スキャン非同期実行・定期実行アーキテクチャ仕様（PostgreSQL キュー採用の経緯） |
-| `docs/spec-note.md` | ノート（Note）仕様（Credential / Location の束ね管理） |
-| `docs/spec-location-service-type.md` | Location のサービス / タイプ仕様・Manual インテグレーション廃止 |
-| `docs/spec-unified-service.md` | サービス定義の Credential / Location 統合仕様 |
-| `docs/spec-integration-credential-self-management.md` | インテグレーション認証情報のセルフインベントリ（自動管理）仕様 |
-| `docs/spec-integration-1password.md` | 1Password インテグレーション（選択的アイテム同期）仕様 |
-| `docs/spec-gcp-keyless.md` | Google Cloud 連携のキーレス化検討（方式比較・推奨案） |
-| `docs/spec-user-docs.md` | ユーザー向けドキュメントのホスティング方針・実装ルール |
-| `docs/spec-scan-logs.md` | スキャン実行ログの閲覧機能仕様（scan_logs / scan_log_entries・履歴 UI） |
-| `docs/spec-inventory-lifecycle.md` | Credential / Location のライフサイクル・ステータス管理仕様（active/archived の 2 状態 + 発行元ステータス同期・要対応の導出） |
-| `docs/spec-cli.md` | seiton CLI 仕様（ローカル AI エージェント向け。PAT 認証・コマンド体系・MCP 連携。検討中） |
-| `docs/IMPLEMENTATION_PLAN.md` | フェーズ別実装計画・進捗管理 |
-| `docs/STORYBOOK.md` | Storybook ガイド（書き方・モック方法） |
+- 開発者向けスペックの一覧は `docs/README.md` を参照する。`docs/` にドキュメントを追加したら同ファイルの一覧にも行を追加すること
+- 利用者向けドキュメントは `apps/web/content/docs/`（上記「ユーザー向けドキュメント」を参照）

@@ -147,7 +147,6 @@ describe('WebApiClient', () => {
       const mockResponse = {
         credential: { id: 'sub-1', serviceName: 'My Service' },
         linkedLocationCount: 1,
-        resolvedInboxCount: 1,
       }
       mockFetch.mockResolvedValue({
         ok: true,

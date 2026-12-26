@@ -16,6 +16,8 @@ export type CredentialInfo = {
   id: string
   service: { id: string; name: string; iconUrl?: string | null }
   keyType: { id: string; name: string }
+  /** 一覧で見分けるための任意の表示名。未設定なら null */
+  name?: string | null
   purpose: string | null
   permissions: unknown
   sensitivityLevel: string
@@ -92,6 +94,12 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
         </p>
       )}
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+        <div className="sm:col-span-2">
+          <dt className="text-gray-500">名前</dt>
+          <dd className="text-gray-900 mt-0.5 break-all">
+            {credential.name ?? <span className="text-gray-400">—</span>}
+          </dd>
+        </div>
         <div>
           <dt className="text-gray-500">サービス名</dt>
           <dd className="text-gray-900 mt-0.5">

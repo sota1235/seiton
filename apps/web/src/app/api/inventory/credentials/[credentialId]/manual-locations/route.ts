@@ -2,49 +2,34 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createManualLocationForCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import { idSchema, createManualLocationBodySchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ credentialId: idSchema })
 
-export const POST = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'create')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { credentialId } = parsedParams.data
-
-  const body = await req.json()
-  const parsed = createManualLocationBodySchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const POST = withAuth(
+  {
+    permission: ['inventory', 'create'],
+    params: paramsSchema,
+    body: createManualLocationBodySchema,
+    // 紐付け先 Credential が見つからない場合はパス上のリソース不在なので 404 のまま
+    mapError: credentialErrorResponse,
+  },
+  async ({ organizationId, userId, params, body }) => {
     // Location 作成と紐付けはサービス層で 1 トランザクションとして実行される
     const location = await createManualLocationForCredential({
       organizationId,
-      credentialId,
-      identifier: parsed.data.identifier,
-      serviceId: parsed.data.serviceId,
-      typeId: parsed.data.typeId,
-      note: parsed.data.note,
-      adminUserIds: parsed.data.adminUserIds,
+      credentialId: params.credentialId,
+      identifier: body.identifier,
+      serviceId: body.serviceId,
+      typeId: body.typeId,
+      note: body.note,
+      adminUserIds: body.adminUserIds,
       createdByUserId: userId,
       actorType: 'user',
       actorId: userId,
     })
 
     return NextResponse.json({ location }, { status: 201 })
-  } catch (err) {
-    // 紐付け先 Credential が見つからない場合はパス上のリソース不在なので 404 のまま
-    const errorResponse = credentialErrorResponse(err)
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)

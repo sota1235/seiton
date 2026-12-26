@@ -96,6 +96,31 @@ describe('createCredential', () => {
     )
   })
 
+  it('名前は前後の空白を除いて保存し、空なら null（名前なし）にする', async () => {
+    await createCredential({
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      name: '  本番デプロイ用  ',
+      createdByUserId: 'user-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+    expect(mocks.insertValues).toHaveBeenNthCalledWith(1, expect.objectContaining({ name: '本番デプロイ用' }))
+
+    mocks.insertValues.mockClear()
+    await createCredential({
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      name: '   ',
+      createdByUserId: 'user-1',
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+    expect(mocks.insertValues).toHaveBeenNthCalledWith(1, expect.objectContaining({ name: null }))
+  })
+
   it('adminUserIds 未指定なら作成者を管理者に登録する', async () => {
     await createCredential({
       organizationId: 'org-1',
@@ -225,6 +250,40 @@ describe('updateCredential', () => {
         before: { serviceId: 'svc-1' },
         after: { serviceId: 'svc-2' },
       }),
+    )
+  })
+
+  it('名前の変更・削除を audit log に変更前後の値つきで記録する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', serviceId: 'svc-1', keyTypeId: 'kt-1', name: '旧名' })
+
+    await updateCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      updates: { name: '新しい名前' },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+    expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ name: '新しい名前' }))
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+        actorId: 'user-1',
+        before: { name: '旧名' },
+        after: { name: '新しい名前' },
+      }),
+    )
+
+    // null は「名前を消す」指定として保存・記録する（undefined のように無視しない）
+    await updateCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      updates: { name: null },
+      actorType: 'user',
+      actorId: 'user-1',
+    })
+    expect(mocks.updateSet).toHaveBeenLastCalledWith(expect.objectContaining({ name: null }))
+    expect(mocks.createAuditLog).toHaveBeenLastCalledWith(
+      expect.objectContaining({ before: { name: '旧名' }, after: { name: null } }),
     )
   })
 

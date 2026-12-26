@@ -167,7 +167,7 @@ UI（Integrations 画面）は実行結果の同期待ちをやめ、scan_logs �
 | Pub/Sub | （未構築） | 不要 | 不要 |
 
 - Terraform（`sota1235_terraform` の `terraform/google/seiton-staging/`）: `google_cloud_run_v2_service.seiton_scanner_worker` と `google_cloud_scheduler_job.tf`（heartbeat / daily の 2 本＋専用 SA＋`run.invoker`）で構成する
-- `deploy-staging.yml`: scanner のデプロイは `gcloud run deploy`（Service）
+- `deploy-staging.yml`（`sota1235/seiton-deployer`）: scanner のデプロイは `gcloud run deploy`（Service）
 - **ingress**: Cloud Scheduler は内部トラフィック扱いにならず internal-only の Cloud Run へ到達できないため `INGRESS_TRAFFIC_ALL`。未認証アクセスは許可せず、scheduler SA の OIDC トークン（`run.invoker`）でのみ起動できる
 - **コスト**: min=0 のため待機中の課金が発生しない（常駐構成では月約 $47 かかっていた）。実スキャン秒数のみ課金される
 

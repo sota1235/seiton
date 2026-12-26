@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyState } from '@/components/empty-state'
 import { NoteCard } from './note-card'
 import type { NoteListItem } from './note-card'
 
@@ -10,12 +11,11 @@ export type NoteListProps = {
 export function NoteList({ notes }: NoteListProps) {
   if (notes.length === 0) {
     return (
-      <div className="text-center py-12 text-muted-foreground">
-        <p>ノートが見つかりませんでした。</p>
+      <EmptyState message="ノートが見つかりませんでした。">
         <p className="text-xs mt-1">
           複数の Credential / Location を束ねて管理するにはノートを作成してください。
         </p>
-      </div>
+      </EmptyState>
     )
   }
 

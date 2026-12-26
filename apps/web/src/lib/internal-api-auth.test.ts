@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { type NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { withInternalAuth, MIN_INTERNAL_API_SECRET_LENGTH } from './internal-api-auth'
 
 const originalEnv = process.env
@@ -148,5 +149,69 @@ describe('withInternalAuth', () => {
 
       expect(res.status).toBe(200)
     })
+  })
+})
+
+describe('withInternalAuth（options 付き）', () => {
+  beforeEach(() => {
+    process.env = { ...originalEnv, INTERNAL_API_SECRET: VALID_SECRET }
+  })
+
+  afterEach(() => {
+    process.env = originalEnv
+  })
+
+  const authedHeaders = {
+    authorization: `Bearer ${VALID_SECRET}`,
+    'x-organization-id': 'org-1',
+  }
+
+  it('認証に失敗した場合はハンドラに進まない', async () => {
+    const inner = vi.fn()
+    const handler = withInternalAuth({ params: z.object({ id: z.string() }) }, inner)
+
+    const res = await handler(
+      new Request('http://localhost/api/internal/test') as unknown as NextRequest,
+      { params: Promise.resolve({ id: 'x' }) },
+    )
+
+    expect(res.status).toBe(401)
+    expect(inner).not.toHaveBeenCalled()
+  })
+
+  it('検証済みの params / body と organizationId をハンドラへ渡す', async () => {
+    const inner = vi.fn().mockResolvedValue(NextResponse.json({ ok: true }))
+    const handler = withInternalAuth(
+      { params: z.object({ id: z.string() }), body: z.object({ name: z.string() }) },
+      inner,
+    )
+    const req = new Request('http://localhost/api/internal/test', {
+      method: 'POST',
+      headers: { ...authedHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'x' }),
+    }) as unknown as NextRequest
+
+    const res = await handler(req, { params: Promise.resolve({ id: 'loc-1' }) })
+
+    expect(res.status).toBe(200)
+    expect(inner).toHaveBeenCalledWith({
+      organizationId: 'org-1',
+      req,
+      params: { id: 'loc-1' },
+      body: { name: 'x' },
+    })
+  })
+
+  it('params が不正なら 400 を返す', async () => {
+    const inner = vi.fn()
+    const handler = withInternalAuth({ params: z.object({ id: z.string().min(1) }) }, inner)
+
+    const res = await handler(
+      new Request('http://localhost/api/internal/test', { headers: authedHeaders }) as unknown as NextRequest,
+      { params: Promise.resolve({ id: '' }) },
+    )
+
+    expect(res.status).toBe(400)
+    expect(inner).not.toHaveBeenCalled()
   })
 })

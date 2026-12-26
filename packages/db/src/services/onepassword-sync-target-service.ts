@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '../index'
 import { integrations } from '../schema/integrations'
 import { onepasswordSyncTargets } from '../schema/onepassword-sync-targets'
-import { createAuditLog } from '../audit-log-helper'
+import { createAuditLog, type AuditActor } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import type { AuditAction } from '../audit-log-constants'
 
@@ -52,10 +52,6 @@ export class OnePasswordSyncTargetError extends Error {
   }
 }
 
-type ActorParams = {
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
-}
 
 async function findOwnedOnePasswordIntegration(integrationId: string, organizationId: string) {
   const integration = await db.query.integrations.findFirst({
@@ -91,7 +87,7 @@ export type UpdateOnePasswordSyncTargetStatusesParams = {
   integrationId: string
   organizationId: string
   updates: { id: string; status: OnePasswordSyncTargetStatus }[]
-} & ActorParams
+} & AuditActor
 
 /**
  * 状態遷移の一括適用。許可されない遷移が 1 つでも含まれる場合は全体を失敗させる
@@ -250,7 +246,7 @@ export type DeleteOnePasswordSyncTargetParams = {
   integrationId: string
   organizationId: string
   targetId: string
-} & ActorParams
+} & AuditActor
 
 /**
  * 未検出行などの整理用の行削除。

@@ -3,10 +3,10 @@ import { Octokit } from '@octokit/core'
 import { throttling } from '@octokit/plugin-throttling'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notLike } from 'drizzle-orm'
-import { db, identityLocations, identityCredentials, integrations, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
+import { db, identityLocations, identityCredentials, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType } from '@seiton/db'
 import { readGitHubCredential } from '@seiton/credentials-db/reader'
 import { normalizeGitHubAppPrivateKey } from '@seiton/shared/github-private-key'
-import type { ScanSummaryItem } from '@seiton/shared'
+import { toCredentialName } from '@seiton/shared'
 import { LOCATION_TYPE_KEYS } from '@seiton/db'
 import {
   type DiscoveredSecret,
@@ -20,7 +20,15 @@ import {
 import { logScannerError } from './scanner-error'
 import { buildLocationConfigUrl } from './location-config-url'
 import type { ScanLogCollector } from './scan-log-collector'
-import { escapeLikePattern, softDeleteMissingLocations, syncCredentialPresence } from './scan-helpers'
+import {
+  escapeLikePattern,
+  softDeleteMissingLocations,
+  syncCredentialPresence,
+  loadIntegrationOfType,
+  SYSTEM_ACTOR,
+  type ScanResult as BaseScanResult,
+  upsertScannedLocation,
+} from './scan-helpers'
 
 const ThrottledOctokit = Octokit.plugin(throttling)
 
@@ -33,15 +41,7 @@ type DiscoveryResult = {
   deployKeyFetchFailedRepoPaths: Set<string>
 }
 
-type ScanResult = {
-  found: number
-  created: number
-  updated: number
-  deleted: number
-  deployKeysCreated: number
-  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
-  summary?: ScanSummaryItem[]
-}
+type ScanResult = BaseScanResult & { deployKeysCreated: number }
 
 export function createOctokit(config: { appId: string; privateKey: string }) {
   // 保存済みの秘密鍵が壊れた PEM（改行の欠落・スペース化等）でも、ここで修復してから使う。
@@ -135,15 +135,11 @@ export async function discoverSecrets(
   const secrets: DiscoveredSecret[] = [...orgSecrets]
   const deployKeys: DiscoveredDeployKey[] = []
 
-  for (const result of perRepoResults) {
-    if (Array.isArray(result)) {
-      for (const item of result) {
-        if ('keyTitle' in item) {
-          deployKeys.push(item as DiscoveredDeployKey)
-        } else {
-          secrets.push(item as DiscoveredSecret)
-        }
-      }
+  for (const item of perRepoResults.flat()) {
+    if ('keyTitle' in item) {
+      deployKeys.push(item as DiscoveredDeployKey)
+    } else {
+      secrets.push(item as DiscoveredSecret)
     }
   }
 
@@ -155,20 +151,7 @@ export async function scanGitHubIntegration(
   organizationId: string,
   collector: ScanLogCollector,
 ): Promise<ScanResult> {
-  const integration = await db.query.integrations.findFirst({
-    where: and(
-      eq(integrations.id, integrationId),
-      eq(integrations.organizationId, organizationId),
-    ),
-  })
-
-  if (!integration) {
-    throw new Error(`Integration ${integrationId} not found`)
-  }
-
-  if (integration.type !== 'github') {
-    throw new Error(`Integration ${integrationId} is not a GitHub integration`)
-  }
+  const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'github', label: 'a GitHub' })
 
   const dbCred = await readGitHubCredential(integrationId, organizationId)
   if (!dbCred) {
@@ -180,10 +163,7 @@ export async function scanGitHubIntegration(
   const orgName = await fetchOrgName(app, config.installationId)
 
   // GitHub プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
-  await autoActivateForIntegration(organizationId, 'github', {
-    actorType: 'system',
-    actorId: null,
-  })
+  await autoActivateForIntegration(organizationId, 'github', SYSTEM_ACTOR)
 
   collector.info(`GitHub インテグレーション「${integration.displayName}」をスキャンします（org: ${orgName}）`)
   const { secrets: discovered, deployKeys, fetchFailedRepoPaths, deployKeyFetchFailedRepoPaths } = await discoverSecrets(app, config.installationId, orgName, collector)
@@ -215,42 +195,16 @@ export async function scanGitHubIntegration(
       // （リンク未設定のレコードのバックフィルと、URL 形式変更時の追随を兼ねる）
       const configUrl = buildLocationConfigUrl(secret.locationType, secret.path)
 
-      const existing = await tx.query.identityLocations.findFirst({
-        where: and(
-          eq(identityLocations.integrationId, integrationId),
-          eq(identityLocations.typeId, resolvedType.typeId),
-          eq(identityLocations.identifier, identifier),
-        ),
+      const outcome = await upsertScannedLocation(tx, {
+        organizationId,
+        integrationId,
+        type: resolvedType,
+        identifier,
+        path: secret.path,
+        configUrl,
+        rawMetadata: secret.rawMetadata,
       })
-
-      if (!existing) {
-        await tx.insert(identityLocations).values({
-          id: createId(),
-          organizationId,
-          integrationId,
-          serviceId: resolvedType.serviceId,
-          typeId: resolvedType.typeId,
-          identifier,
-          path: secret.path,
-          configUrl,
-          rawMetadata: secret.rawMetadata,
-          firstDetectedAt: new Date(),
-          lastSeenAt: new Date(),
-        })
-        result.created++
-      } else {
-        await tx
-          .update(identityLocations)
-          .set({
-            lastSeenAt: new Date(),
-            configUrl,
-            rawMetadata: secret.rawMetadata,
-            archivedAt: null,
-            updatedAt: new Date(),
-          })
-          .where(eq(identityLocations.id, existing.id))
-        result.updated++
-      }
+      result[outcome]++
     }
 
     // Deploy key 処理: Credential を生成
@@ -287,6 +241,8 @@ export async function scanGitHubIntegration(
           organizationId,
           serviceId: ghDeployKeyResolved.serviceId,
           keyTypeId: ghDeployKeyResolved.keyTypeId,
+          // 名前は作成時のみ自動生成する（以後はユーザーの編集を尊重し、スキャナは上書きしない）
+          name: toCredentialName(dk.keyTitle ? `${dk.repoPath}: ${dk.keyTitle}` : dk.repoPath),
           purpose: `GitHub Deploy Key for ${dk.repoPath}`,
           permissions: { source: 'scanner', summary: readOnly ? 'read-only' : 'read-write' },
           sensitivityLevel: 'medium',
