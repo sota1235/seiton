@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { cliAuthorizeQuerySchema, cliCallbackUrl } from './cli-auth'
+import { describe, expect, it, vi } from 'vitest'
+import { cliAuthorizeQuerySchema, cliCallbackUrl, cliIapServiceAccount } from './cli-auth'
 
 const valid = { port: '51234', state: 's'.repeat(22), code_challenge: 'c'.repeat(43) }
 
@@ -27,5 +27,23 @@ describe('cliCallbackUrl', () => {
     expect(cliCallbackUrl(51234, { code: 'abc', state: 'xyz' })).toBe(
       'http://127.0.0.1:51234/callback?code=abc&state=xyz',
     )
+  })
+})
+
+describe('cliIapServiceAccount', () => {
+  it.each([undefined, '', ' '])('未設定なら null（%j）', (value) => {
+    expect(cliIapServiceAccount({ CLI_IAP_SERVICE_ACCOUNT: value })).toBeNull()
+  })
+
+  it('設定されたサービスアカウントを返す', () => {
+    const email = 'seiton-cli-iap@example.iam.gserviceaccount.com'
+    expect(cliIapServiceAccount({ CLI_IAP_SERVICE_ACCOUNT: `${email}\n` })).toBe(email)
+  })
+
+  it('サービスアカウントでない値は、記録を残して無視する', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(cliIapServiceAccount({ CLI_IAP_SERVICE_ACCOUNT: 'alice@example.com' })).toBeNull()
+    expect(log).toHaveBeenCalledOnce()
+    log.mockRestore()
   })
 })

@@ -46,7 +46,8 @@ test.describe('seiton CLI', () => {
   })
 
   async function loginAndApprove(page: Page, scope: '読み取りのみ' | '読み取りと書き込み') {
-    const login = startCli(configDir, 'auth', 'login', '--no-browser', '--storage', 'file')
+    // テスト用サーバーは IAP の設定を案内するが、実際には IAP がないため使わない
+    const login = startCli(configDir, 'auth', 'login', '--no-browser', '--storage', 'file', '--proxy-auth', 'none')
     try {
       await expect.poll(() => login.output.stderr).toContain('/cli/authorize?')
       await page.goto(/https?:\/\/\S+\/cli\/authorize\?\S+/.exec(login.output.stderr)![0])

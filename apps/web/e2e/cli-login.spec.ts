@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, request as playwrightRequest, test } from '@playwright/test'
-import { E2E_ADMIN_USER, E2E_BASE_URL, E2E_ORG } from './env'
+import { E2E_ADMIN_USER, E2E_BASE_URL, E2E_CLI_IAP_SERVICE_ACCOUNT, E2E_ORG } from './env'
 import { uniqueName } from './helpers'
 
 /** CLI の代わりに 127.0.0.1 で待ち受け、受け取ったコールバックの URL を返す */
@@ -71,6 +71,8 @@ test.describe('CLI のブラウザログイン', () => {
       await expect(page.getByRole('heading', { name: 'CLI callback' })).toBeVisible()
       const callback = await loopback.callback
       expect(callback.searchParams.get('state')).toBe(login.state)
+      // IAP の内側にある環境では、通過に使うサービスアカウントも渡す
+      expect(callback.searchParams.get('iap_service_account')).toBe(E2E_CLI_IAP_SERVICE_ACCOUNT)
       const code = callback.searchParams.get('code')
 
       // code_verifier を知らなければ、コードだけでは交換できない

@@ -79,3 +79,6 @@ export const E2E_MEMBER_USER = {
   name: 'E2E Member',
   role: 'member',
 } as const satisfies E2EUser
+
+/** CLI が Cloud IAP を通過するためのサービスアカウント（承認時に CLI へ渡されることの検証用。実在しない） */
+export const E2E_CLI_IAP_SERVICE_ACCOUNT = 'seiton-cli-iap@e2e-example.iam.gserviceaccount.com'

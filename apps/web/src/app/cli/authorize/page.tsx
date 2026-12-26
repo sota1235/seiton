@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { and, eq } from 'drizzle-orm'
 import { db, organizations, users } from '@seiton/db'
 import { auth } from '@/lib/auth'
-import { cliAuthorizeQuerySchema } from '@/lib/cli-auth'
+import { cliAuthorizeQuerySchema, cliIapServiceAccount } from '@/lib/cli-auth'
 import { CliAuthorizeForm } from './cli-authorize-form'
 
 /** `seiton auth login` が開く承認画面（docs/spec-cli.md §5.4） */
@@ -43,6 +43,7 @@ export default async function CliAuthorizePage({
             port={query.data.port}
             state={query.data.state}
             codeChallenge={query.data.code_challenge}
+            iapServiceAccount={cliIapServiceAccount()}
           />
         ) : (
           <p className="text-sm text-gray-600">

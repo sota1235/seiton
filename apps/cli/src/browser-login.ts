@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { normalizeGCPServiceAccountEmail } from '@seiton/shared/gcp-service-account-email'
 import { CliError, EXIT_CODES } from './errors'
 
 /** ブラウザで承認し、loopback で一度きりのコードを受け取る（docs/spec-cli.md §5.4） */
@@ -9,7 +10,12 @@ import { CliError, EXIT_CODES } from './errors'
 /** 承認待ちの上限。コードの有効期限（10 分）に合わせる */
 const APPROVAL_TIMEOUT_MS = 10 * 60 * 1000
 
-export type BrowserLoginResult = { code: string; codeVerifier: string }
+type Approval = {
+  code: string
+  /** seiton が Cloud IAP の内側にあるとき、通過に使うサービスアカウント */
+  iapServiceAccount: string | null
+}
+export type BrowserLoginResult = Approval & { codeVerifier: string }
 
 /** 既定のブラウザで URL を開く。開けなくても、画面に出した URL を使えるため失敗は無視する */
 export function openBrowser(url: string): void {
@@ -38,9 +44,9 @@ export async function waitForApproval(
   const codeVerifier = randomBytes(32).toString('base64url')
   const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url')
 
-  let resolve!: (code: string) => void
+  let resolve!: (approval: Approval) => void
   let reject!: (error: CliError) => void
-  const approval = new Promise<string>((onApproved, onFailed) => {
+  const approval = new Promise<Approval>((onApproved, onFailed) => {
     resolve = onApproved
     reject = onFailed
   })
@@ -63,7 +69,10 @@ export async function waitForApproval(
     }
     const code = url.searchParams.get('code')
     if (code) {
-      respond(200, '承認を受け付けました。このタブを閉じて、ターミナルに戻ってください。', () => resolve(code))
+      const iapServiceAccount = normalizeGCPServiceAccountEmail(url.searchParams.get('iap_service_account'))
+      respond(200, '承認を受け付けました。このタブを閉じて、ターミナルに戻ってください。', () =>
+        resolve({ code, iapServiceAccount }),
+      )
       return
     }
     respond(200, 'ログインをキャンセルしました。このタブを閉じてください。', () =>
@@ -90,7 +99,7 @@ export async function waitForApproval(
       code_challenge: codeChallenge,
     }).toString()
     onUrl(url.toString())
-    return { code: await approval, codeVerifier }
+    return { ...(await approval), codeVerifier }
   } finally {
     clearTimeout(timer)
     server.close()

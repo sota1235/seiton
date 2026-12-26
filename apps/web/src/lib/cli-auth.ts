@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { normalizeGCPServiceAccountEmail } from '@seiton/shared/gcp-service-account-email'
 
 /**
  * CLI のブラウザログイン（docs/spec-cli.md §5.4）の入力検証とリダイレクト先の組み立て。
@@ -21,12 +22,25 @@ export const cliExchangeSchema = z.object({
 })
 
 /**
+ * seiton が Cloud IAP の内側にあるとき、CLI が IAP を通過するために使うサービスアカウント。
+ * 承認画面はブラウザで IAP を通過した人だけが開けるため、ここから CLI に渡せば利用者が指定しなくて済む。
+ * IAP を使わない環境では未設定にする
+ */
+export function cliIapServiceAccount(env: Record<string, string | undefined> = process.env): string | null {
+  const value = env['CLI_IAP_SERVICE_ACCOUNT']?.trim()
+  if (!value) return null
+  const email = normalizeGCPServiceAccountEmail(value)
+  if (!email) console.error('CLI_IAP_SERVICE_ACCOUNT is not a service account email. Ignoring it.')
+  return email
+}
+
+/**
  * CLI が待ち受けている URL。コードを第三者のサーバーに渡さないよう、
  * ホストは 127.0.0.1 に固定し、CLI からはポート番号だけを受け取る
  */
 export function cliCallbackUrl(
   port: number,
-  params: { state: string } & ({ code: string } | { error: 'access_denied' }),
+  params: { state: string } & ({ code: string; iap_service_account?: string } | { error: 'access_denied' }),
 ): string {
   return `http://127.0.0.1:${port}/callback?${new URLSearchParams(params)}`
 }

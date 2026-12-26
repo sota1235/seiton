@@ -70,7 +70,7 @@ export class ApiClient {
     if (isBlockedByIap(res)) {
       throw proxyAuthError(
         `Blocked by the proxy in front of seiton (Cloud IAP, HTTP ${res.status}). ` +
-          `The current proxy auth mode is "${proxyAuth.mode}". Set it with \`seiton auth login --proxy-auth\`.`,
+          `The current proxy auth mode is "${proxyAuth.mode}". Run \`seiton auth login\` in a browser to set it up, or ask the admin which service account to use with --proxy-auth.`,
       )
     }
 

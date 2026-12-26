@@ -63,7 +63,9 @@ export class CliContext {
   }
 
   get proxyAuth(): ProxyAuth {
-    return this.profile?.proxyAuth ?? { mode: 'none' }
+    // 設定は接続先ごとのもの。別の接続先に、プロキシ用の資格情報を送らない
+    if (!this.profile?.proxyAuth || this.baseUrl !== this.profile.baseUrl) return { mode: 'none' }
+    return this.profile.proxyAuth
   }
 
   async token(): Promise<{ value: string; source: TokenSource }> {
