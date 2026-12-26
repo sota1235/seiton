@@ -13,7 +13,7 @@
 | `/notes/:noteId` | ノート詳細 | メタデータ・メモ・Credential テーブル・管理者・履歴 |
 | `/teams` | チーム管理 | チームの作成・メンバー管理 |
 | `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
-| `/policies` | ポリシー設定 | **未実装**（空のページだけがある。ナビゲーションには出していない） |
+| `/policies` | ポリシー設定 | 廃止。空のページだけが残っている（[ADR 014](../adr/014-retire-risk-engine.md)） |
 | `/settings/services` | 設定 | サービス定義（`docs/specs/spec-unified-service.md`）と API トークン（`docs/specs/spec-cli.md`）の管理 |
 | `/docs` | ドキュメント | 利用者向けドキュメント（`docs/specs/spec-user-docs.md`） |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
@@ -111,7 +111,6 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 ┌───────────────────────────────────────────────────────┐
 │ ← インベントリ                                         │
 │ GitHub Actions Secret: STRIPE_KEY                     │
-│ ⚠️ High Risk                         [対応済みにする]  │
 ├──────────────────┬────────────────────────────────────┤
 │ Location         │ repo-A / GitHub Actions             │
 │ Credential       │ Stripe API Key (sk_live_xxxx••••)   │
@@ -122,10 +121,6 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 │ 最終ローテーション│ 2024-08-01（180日超過）            │
 │ ローテーション周期│ 90日                               │
 ├──────────────────┴────────────────────────────────────┤
-│ リスク                                                 │
-│  ⚠️ ローテーション期限超過（180日）                    │
-│  ℹ️ 本番環境キー                                      │
-├───────────────────────────────────────────────────────┤
 │ 設置場所 (Locations)                                   │
 │  ・repo-A / GitHub Actions                            │
 │  ・repo-B / GitHub Actions                            │
@@ -172,46 +167,9 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 
 ---
 
-### 2.6 ポリシー設定（`/policies`・未実装）
+### 2.6 ポリシー設定（廃止）
 
-> この節は構想で、画面も API もない。実装するときの前提は `docs/specs/spec-jobs.md` §3 を参照。
-
-**概要**
-組織のガバナンスルールを定義する。ベースライン（標準）ルールと組織独自のカスタムルールを管理。
-
-**ルールの構造**
-
-```typescript
-type PolicyRule = {
-  id: string
-  name: string           // ルール名
-  type: 'baseline' | 'custom'
-  enabled: boolean
-  severity: 'critical' | 'high' | 'medium' | 'low'
-  condition: PolicyCondition
-  description: string
-}
-
-type PolicyCondition = {
-  field: string          // 例: 'permission', 'days_since_rotation', 'sensitivity'
-  operator: 'equals' | 'contains' | 'greater_than' | 'less_than' | 'includes'
-  value: string | number
-}
-```
-
-**ベースライン・ルール（編集不可、有効/無効のみ切り替え可）**
-
-| ルール名 | 条件 | デフォルト severity |
-| --- | --- | --- |
-| Owner権限禁止 | permission contains `roles/owner` | critical |
-| Admin権限禁止 | permission contains `admin` | high |
-| 90日以上ローテーション未実施 | days_since_rotation >= 90 | medium |
-| 未紐付け NHI | credential_linked = false | low |
-
-**カスタムルール**
-- 条件フィールド: `permission` / `days_since_rotation` / `sensitivity_level` / `service_type`
-- 演算子: `equals` / `contains` / `greater_than` / `less_than`
-- アクション: Inbox へ追加 + Slack 通知（将来: 自動 Revoke）
+理由は [ADR 014](../adr/014-retire-risk-engine.md) を参照。
 
 ---
 
@@ -318,14 +276,14 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
-| `GET` | `/api/inventory/locations` | Location 一覧（クエリ: integration/status/risk_level） |
+| `GET` | `/api/inventory/locations` | Location 一覧（クエリ: integration/status） |
 | `POST` | `/api/inventory/locations` | 手動 Location の作成（`inventory:create`） |
 | `PATCH` | `/api/inventory/locations/:locationId` | 手動 Location の更新（識別子・サービス・タイプ・Note、`inventory:update`）。スキャナ由来は 400 |
 | `DELETE` | `/api/inventory/locations/:locationId` | 手動 Location の削除（soft-delete + 紐付け解除、`inventory:delete`）。スキャナ由来は 400 |
-| `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: service_type/risk_level） |
+| `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: service_type） |
 | `POST` | `/api/inventory/credentials` | Credential を作成（`inventory:create`） |
 | `POST` | `/api/inventory/credentials/:credentialId/manual-locations` | Location を手動作成して Credential に紐付け（`inventory:create`） |
-| `GET` | `/api/inventory/:nhiId` | NHI 詳細（Location + Credential + リスク + 履歴） |
+| `GET` | `/api/inventory/:nhiId` | NHI 詳細（Location + Credential + 履歴） |
 | `PATCH` | `/api/inventory/:nhiId` | NHI メタデータ更新（用途・オーナー・機密性等） |
 | `GET` | `/api/inventory/:nhiId/history` | アクション履歴一覧 |
 
@@ -369,15 +327,9 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 
 リクエスト・レスポンスの詳細は `docs/specs/spec-note.md` §7 を参照。
 
-### 3.5 ポリシー（未実装）
+### 3.5 ポリシー（廃止）
 
-| メソッド | パス | 概要 |
-| --- | --- | --- |
-| `GET` | `/api/policies` | ポリシー一覧（baseline + custom） |
-| `POST` | `/api/policies` | カスタムポリシー作成 |
-| `PUT` | `/api/policies/:id` | カスタムポリシー更新 |
-| `DELETE` | `/api/policies/:id` | カスタムポリシー削除 |
-| `PATCH` | `/api/policies/:id/toggle` | enabled フラグの切り替え（baseline を含む） |
+理由は [ADR 014](../adr/014-retire-risk-engine.md) を参照。
 
 ### 3.6 ユーザー
 

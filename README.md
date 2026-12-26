@@ -2,7 +2,7 @@
 
 Non-Human Identity (NHI) ライフサイクル管理プラットフォーム。
 
-APIキーやサービスアカウントなどの NHI を半自動で棚卸し・リスク評価し、ライフサイクル全体（発行・棚卸し・リスク是正・削除）を統制します。
+APIキーやサービスアカウントなどの NHI を半自動で棚卸しし、ライフサイクル全体（発行・棚卸し・是正・削除）を統制します。
 
 GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic (Claude) を横断スキャンして NHI を発見し、Credential / Location として一元管理します。
 
@@ -33,7 +33,7 @@ seiton/
 | `scanner` | 外部サービスをスキャンし `identity_credentials` / `identity_locations` に保存する。PostgreSQL キュー（pg-boss）を Cloud Scheduler からの呼び出しでドレインする（常駐ポーリングはしない） |
 | `migration` | デプロイ時に DB マイグレーションとシードを実行する |
 
-リスク評価とポリシー管理は未実装です。構成の詳細は [docs/TECH_SPEC.md](docs/TECH_SPEC.md) と [docs/specs/spec-scan-async-execution.md](docs/specs/spec-scan-async-execution.md) を参照してください。
+構成の詳細は [docs/TECH_SPEC.md](docs/TECH_SPEC.md) と [docs/specs/spec-scan-async-execution.md](docs/specs/spec-scan-async-execution.md) を参照してください。
 
 ## 技術スタック
 

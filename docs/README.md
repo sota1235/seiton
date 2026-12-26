@@ -32,7 +32,7 @@
 | [spec-database.md](specs/spec-database.md) | DB スキーマ詳細（全テーブル定義・インデックス）。ER 図は [erd.svg](erd.svg)（`pnpm db:erd` で再生成） |
 | [spec-web.md](specs/spec-web.md) | Web アプリ仕様（画面・API） |
 | [spec-slack-app.md](specs/spec-slack-app.md) | Slack App 仕様（イベント・インタラクション） |
-| [spec-jobs.md](specs/spec-jobs.md) | scanner・migration の仕様（取得する項目・エラー処理）。リスク評価は構想のみ |
+| [spec-jobs.md](specs/spec-jobs.md) | scanner・migration の仕様（取得する項目・エラー処理） |
 | [spec-scan-async-execution.md](specs/spec-scan-async-execution.md) | スキャン非同期実行・定期実行アーキテクチャ |
 | [spec-scan-logs.md](specs/spec-scan-logs.md) | スキャン実行ログの閲覧機能（scan_logs / scan_log_entries・履歴 UI） |
 

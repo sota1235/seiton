@@ -269,6 +269,8 @@ archived ノートは解決対象から除外する。
 
 ### 5.4 実効値変更時の再評価（`note-updated` イベント）
 
+> リスク評価は廃止した（[ADR 014](../adr/014-retire-risk-engine.md)）。§5.4 と §10 のうち、リスク評価とリスク通知に関わる部分は当初の設計の記録として残す。
+
 ノートの操作は通知先を変えるため、Pub/Sub トピック **`note-updated`**（発行者: web、購読者: risk-assessment-job）で即時再評価する。
 
 **発行タイミング**（いずれもサービス層のトランザクションコミット後）:
@@ -291,7 +293,7 @@ archived ノートは解決対象から除外する。
 
 `title` / `description` / `body` / `category` の変更は実効値に影響しないため発行しない。
 
-> 未実装。Pub/Sub は使わない方針になったため、実装するときは pg-boss のキューに置き換える（[ADR 005](../adr/005-postgres-scan-queue.md)）。現状は `updateNote()` が `effectiveValueChanged` フラグを返すところまで実装済み。
+> イベントの発行は実装していない。現状は `updateNote()` が `effectiveValueChanged` フラグを返すところまで実装済み。
 
 ---
 
