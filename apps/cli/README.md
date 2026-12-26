@@ -2,6 +2,15 @@
 
 [seiton](https://github.com/sota1235/seiton) を端末・スクリプト・AI エージェントから使うためのコマンドラインツールです。API キーなどの登録・更新と、一覧・詳細の表示ができます。インテグレーションの接続や各種設定は画面から行います。
 
+## インストール
+
+Node.js 22.12 以上が必要です。
+
+```bash
+npm install -g @seiton/cli
+seiton --version
+```
+
 ## ログイン
 
 ```bash
@@ -89,6 +98,7 @@ seiton auth login --base-url https://<seiton の URL> \
 ```bash
 pnpm --filter @seiton/cli start whoami   # ソースから実行
 pnpm --filter @seiton/cli build          # dist/index.js を生成
+pnpm --filter @seiton/cli package:check  # 公開物を作り、インストールして動くことを確かめる
 ```
 
-コマンドは `src/commands/read-commands.ts`（参照系）と `src/commands/write-commands.ts`（登録・更新系）の定義から作られ、`seiton schema` の出力にも反映されます。
+コマンドは `src/commands/read-commands.ts`（参照系）と `src/commands/write-commands.ts`（登録・更新系）の定義から作られ、`seiton schema` の出力にも反映されます。npm への公開手順は [docs/release-cli.md](https://github.com/sota1235/seiton/blob/main/docs/release-cli.md) を参照してください。

@@ -1,8 +1,20 @@
 {
   "name": "@seiton/cli",
   "version": "0.1.0",
-  "private": true,
   "description": "Command line client for seiton, the inventory of non-human identities",
+  "keywords": [
+    "api-key",
+    "service-account",
+    "non-human-identity",
+    "inventory"
+  ],
+  "homepage": "https://github.com/sota1235/seiton/tree/main/apps/cli#readme",
+  "bugs": "https://github.com/sota1235/seiton/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sota1235/seiton.git",
+    "directory": "apps/cli"
+  },
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -17,6 +29,8 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "build": "node build.mjs",
+    "prepack": "node build.mjs",
+    "package:check": "node check-package.mjs",
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

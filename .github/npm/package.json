@@ -1,0 +1,8 @@
+{
+  "name": "seiton-publish-tools",
+  "private": true,
+  "description": "npm used by publish-cli.yml, pinned with its integrity hash",
+  "dependencies": {
+    "npm": "12.2.3"
+  }
+}
