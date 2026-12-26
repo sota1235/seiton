@@ -137,6 +137,10 @@ async function status(ctx: CliContext): Promise<void> {
 
 export function registerAuthCommands(program: Command, deps: CliDeps): void {
   const auth = program.command('auth').description('Log in to seiton and check the login state')
+  // 黙って実際にログイン・ログアウトしないようにする
+  auth.hook('preAction', (_auth, action) => {
+    if (action.optsWithGlobals()['dryRun']) throw usageError('--dry-run is not supported by auth commands.')
+  })
 
   auth
     .command('login')

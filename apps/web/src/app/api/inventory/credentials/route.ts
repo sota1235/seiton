@@ -63,6 +63,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     service: { id: cred.service.id, name: cred.service.name, iconUrl: cred.service.iconUrl },
     keyType: { id: cred.keyType.id, name: cred.keyType.name },
     name: cred.name,
+    identifierHint: cred.identifierHint,
     purpose: cred.purpose,
     ownerTeamName: cred.ownerTeam?.name ?? null,
     ownerTeamId: cred.ownerTeamId,

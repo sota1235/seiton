@@ -271,6 +271,24 @@ describe('前段プロキシの通過', () => {
     expect(request.headers.get('authorization')).toBe(`Bearer ${TOKEN}`)
   })
 
+  it('IAP: 同じ宛先への繰り返しでは署名し直さない', async () => {
+    const cli = createTestCli()
+    cli.deps.readStdin = async () => TOKEN
+    cli.fetchMock.mockImplementation(async (url) =>
+      String(url).includes(':signJwt')
+        ? jsonResponse({ signedJwt: 'signed' })
+        : String(url).endsWith('/scan')
+          ? jsonResponse({ scanLogId: 'log-1' })
+          : jsonResponse({ ...ME, status: cli.fetchMock.mock.calls.length < 8 ? 'running' : 'success' }),
+    )
+    await cli.run('auth', 'login', '--with-token', '--base-url', BASE_URL, ...iapOptions)
+    cli.fetchMock.mockClear()
+    expect((await cli.run('integration', 'scan', 'i', '--wait')).exitCode).toBe(0)
+    const urls = cli.fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls.filter((url) => url.includes(':signJwt'))).toHaveLength(2)
+    expect(urls.filter((url) => url.endsWith('/log-1')).length).toBeGreaterThan(2)
+  })
+
   it('IAP: 署名できなければ必要な権限を案内する', async () => {
     const cli = createTestCli()
     cli.deps.readStdin = async () => TOKEN

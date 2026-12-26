@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import type { Env, ProxyAuth } from './config'
 import { apiError, CliError, EXIT_CODES } from './errors'
-import { proxyAuthError, proxyAuthorization, type ProxyAuthDeps } from './proxy-auth'
+import { PROXY_TOKEN_REUSE_MS, proxyAuthError, proxyAuthorization, type ProxyAuthDeps } from './proxy-auth'
 
 // src/（tsx で実行）と dist/（公開物）のどちらからも package.json は 1 つ上にある
 export const CLI_VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version
@@ -20,21 +20,24 @@ export type ApiClientOptions = {
 }
 
 export type ApiRequest = {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   query?: Record<string, string>
   body?: unknown
 }
 
 export class ApiClient {
+  /** 宛先ごとの Proxy-Authorization。スキャンの完了待ちなど、同じ宛先への繰り返しで署名し直さない */
+  private readonly proxyHeaders = new Map<string, { value: string | null; refreshAt: number }>()
+
   constructor(private readonly options: ApiClientOptions) {}
 
   async request(path: string, { method = 'GET', query = {}, body }: ApiRequest = {}): Promise<unknown> {
-    const { baseUrl, token, proxyAuth, env, deps, log } = this.options
+    const { baseUrl, token, proxyAuth, deps, log } = this.options
     const audience = `${baseUrl}${path}`
     const url = new URL(audience)
     url.search = new URLSearchParams(query).toString()
 
-    const proxyHeader = await proxyAuthorization(proxyAuth, audience, env, deps)
+    const proxyHeader = await this.proxyHeader(audience)
     const headers = {
       Accept: 'application/json',
       'User-Agent': `seiton-cli/${CLI_VERSION}`,
@@ -77,6 +80,16 @@ export class ApiClient {
       throw apiError(res.status, isRecord(json) ? json : null, baseUrl)
     }
     throw this.connectionError(`${baseUrl} did not respond like seiton (HTTP ${res.status}, not JSON).`)
+  }
+
+  private async proxyHeader(audience: string): Promise<string | null> {
+    const cached = this.proxyHeaders.get(audience)
+    if (cached && Date.now() < cached.refreshAt) return cached.value
+    const { proxyAuth, env, deps } = this.options
+    const refreshAt = Date.now() + PROXY_TOKEN_REUSE_MS
+    const value = await proxyAuthorization(proxyAuth, audience, env, deps)
+    this.proxyHeaders.set(audience, { value, refreshAt })
+    return value
   }
 
   private connectionError(message: string): CliError {

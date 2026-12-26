@@ -44,6 +44,7 @@ export function createTestCli(env: Record<string, string> = {}) {
     stderr: (text) => err.push(text),
     readStdin: async () => '',
     openBrowser: vi.fn(),
+    sleep: vi.fn(async () => {}),
     fetch: fetchMock,
     gcloudAccessToken: async () => 'gcloud-access-token',
     stores: { keyring, file: fileStore(fullEnv, (message) => err.push(`warning: ${message}`)) },

@@ -8,6 +8,8 @@ import { CliError, configError, EXIT_CODES } from './errors'
 /** seiton の前段にあるプロキシ（Cloud IAP 等）を通過するための資格情報（docs/spec-cli.md §5.3） */
 
 const JWT_LIFETIME_SECONDS = 3600
+/** 発行したトークンを使い回す時間。期限の 5 分前に取り直す */
+export const PROXY_TOKEN_REUSE_MS = (JWT_LIFETIME_SECONDS - 5 * 60) * 1000
 const REQUEST_TIMEOUT_MS = 30_000
 
 export const proxyAuthError = (message: string) => new CliError('PROXY_AUTH', message, EXIT_CODES.CONNECTION)
