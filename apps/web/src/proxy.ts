@@ -1,6 +1,7 @@
 import { auth } from '@/lib/auth'
 import { NextResponse } from 'next/server'
 import { parseApiTokenHeader } from '@seiton/shared/api-token'
+import { CLI_AUTHORIZE_PATH, loginRedirectTarget } from '@/lib/login-redirect'
 
 export default auth((req) => {
   const isLoggedIn = !!req.auth
@@ -9,6 +10,11 @@ export default auth((req) => {
   // slack-app 専用の Internal API。セッションではなく共有シークレットで認証するため、
   // ログイン画面へリダイレクトせずに通す。検証は各 API の withInternalAuth が行う
   if (pathname.startsWith('/api/internal/')) {
+    return
+  }
+
+  // CLI のブラウザログインの最後の手順。CLI はまだ認証手段を持たず、コードと PKCE で認証する
+  if (pathname === '/api/cli/auth/exchange') {
     return
   }
 
@@ -25,11 +31,17 @@ export default auth((req) => {
 
   if (!isLoggedIn && !isPublic) {
     const loginUrl = new URL('/login', req.url)
+    // CLI の承認画面は、ログイン後に同じ URL へ戻れないと CLI 側のログインが完了しない
+    if (pathname === CLI_AUTHORIZE_PATH) {
+      loginUrl.searchParams.set('callbackUrl', `${pathname}${req.nextUrl.search}`)
+    }
     return NextResponse.redirect(loginUrl)
   }
 
   if (isLoggedIn && pathname === '/login') {
-    return NextResponse.redirect(new URL('/inbox', req.url))
+    return NextResponse.redirect(
+      new URL(loginRedirectTarget(req.nextUrl.searchParams.get('callbackUrl')), req.url),
+    )
   }
 })
 

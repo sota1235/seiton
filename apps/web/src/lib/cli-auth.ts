@@ -1,0 +1,32 @@
+import { z } from 'zod'
+
+/**
+ * CLI のブラウザログイン（docs/spec-cli.md §5.4）の入力検証とリダイレクト先の組み立て。
+ */
+
+/** PKCE（S256）の code_challenge。SHA-256 の base64url は 43 文字 */
+export const codeChallengeSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
+
+/** `/cli/authorize` のクエリ。CLI が生成する */
+export const cliAuthorizeQuerySchema = z.object({
+  port: z.string().regex(/^\d{1,5}$/).transform(Number).pipe(z.number().min(1024).max(65535)),
+  state: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+  code_challenge: codeChallengeSchema,
+})
+
+export const cliExchangeSchema = z.object({
+  code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  // RFC 7636 §4.1
+  codeVerifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
+})
+
+/**
+ * CLI が待ち受けている URL。コードを第三者のサーバーに渡さないよう、
+ * ホストは 127.0.0.1 に固定し、CLI からはポート番号だけを受け取る
+ */
+export function cliCallbackUrl(
+  port: number,
+  params: { state: string } & ({ code: string } | { error: 'access_denied' }),
+): string {
+  return `http://127.0.0.1:${port}/callback?${new URLSearchParams(params)}`
+}

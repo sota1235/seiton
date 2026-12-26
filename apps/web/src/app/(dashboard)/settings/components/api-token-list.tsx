@@ -2,6 +2,7 @@
 
 import { KeyRound } from 'lucide-react'
 import type { ApiTokenScope } from '@seiton/shared'
+import { API_TOKEN_SCOPE_LABELS } from '@/components/api-token-fields'
 
 export type ApiTokenItem = {
   id: string
@@ -12,11 +13,6 @@ export type ApiTokenItem = {
   lastUsedAt: string | null
   revokedAt: string | null
   user: { id: string; name: string }
-}
-
-export const API_TOKEN_SCOPE_LABELS: Record<ApiTokenScope, string> = {
-  read: '読み取りのみ',
-  write: '読み取りと書き込み',
 }
 
 export type ApiTokenListProps = {

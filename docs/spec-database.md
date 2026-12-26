@@ -353,6 +353,30 @@ CREATE INDEX idx_api_tokens_org_user ON api_tokens(organization_id, user_id);
 
 ---
 
+### cli_auth_codes
+
+CLI のブラウザログインで、承認画面から CLI に渡す一度きりのコード（有効期限 10 分）。コードはハッシュのみ保存し、API トークンは交換時に作成する。期限切れの行は、同じユーザーが次に承認したときに削除する。
+
+```sql
+CREATE TABLE cli_auth_codes (
+  id                    VARCHAR(36) PRIMARY KEY,
+  organization_id       VARCHAR(36) NOT NULL REFERENCES organizations(id),
+  user_id               VARCHAR(36) NOT NULL REFERENCES users(id),
+  code_hash             VARCHAR(64) NOT NULL,   -- SHA-256 hex（unique）
+  code_challenge        VARCHAR(43) NOT NULL,   -- PKCE（S256）
+  token_name            VARCHAR(100) NOT NULL,  -- 以下 3 つは承認されたトークンの内容
+  token_scope           VARCHAR(50) NOT NULL,
+  token_expires_in_days INTEGER NOT NULL,
+  expires_at            TIMESTAMPTZ NOT NULL,
+  consumed_at           TIMESTAMPTZ,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX cli_auth_codes_code_hash_unique ON cli_auth_codes(code_hash);
+CREATE INDEX idx_cli_auth_codes_org_user ON cli_auth_codes(organization_id, user_id);
+```
+
+---
+
 ### audit_logs
 
 すべての変更操作を記録する。

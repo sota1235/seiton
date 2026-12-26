@@ -16,6 +16,7 @@
 | `/policies` | ポリシー設定 | ガバナンスルールの管理 |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
 | `/integrations/:id` | インテグレーション詳細 | 接続設定の確認・変更、認証情報の更新、切断 |
+| `/cli/authorize` | CLI のログイン承認 | `seiton auth login` が開く画面。トークンの名前・スコープ・有効期限を確認して承認すると、`127.0.0.1` で待つ CLI にコードを渡す |
 | `/integrations/:id/scan-logs` | スキャン履歴 | 詳細ページの「スキャン履歴」タブ。スキャン実行履歴の一覧・詳細（admin のみ。`docs/spec-scan-logs.md`） |
 
 ---
@@ -345,6 +346,8 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `GET` | `/api/settings/api-tokens` | 自分の API トークン一覧（admin は `?all=true` で組織内の全件）。セッション専用 |
 | `POST` | `/api/settings/api-tokens` | API トークンの発行（body: `{ name, scope, expiresInDays }`）。値はこのレスポンスにだけ含まれる。セッション専用 |
 | `DELETE` | `/api/settings/api-tokens/:id` | API トークンの失効（admin は他人の分も可）。セッション専用 |
+| `POST` | `/api/cli/auth/authorize` | CLI のブラウザログインの承認（body: `{ name, scope, expiresInDays, codeChallenge }`）。一度きりのコードを返す。セッション専用 |
+| `POST` | `/api/cli/auth/exchange` | コードを API トークンに交換（body: `{ code, codeVerifier }`）。セッション不要で、コードと PKCE で認証する。無効なら 400（`code`: `INVALID_CODE`） |
 
 ### 3.2 Inbox
 

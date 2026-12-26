@@ -3,17 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
+import type { ApiTokenInput } from '@/components/api-token-fields'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { apiErrorMessage } from '@/lib/api-error'
 import { ApiTokenList, type ApiTokenItem } from './api-token-list'
-import {
-  CreateApiTokenDialog,
-  type CreateApiTokenInput,
-  type CreateApiTokenResult,
-} from './create-api-token-dialog'
+import { CreateApiTokenDialog, type CreateApiTokenResult } from './create-api-token-dialog'
 
 const API_BASE = '/api/settings/api-tokens'
 const LOAD_ERROR = 'API トークンの取得に失敗しました。'
@@ -54,7 +51,7 @@ export function ApiTokensSection() {
     void load()
   }, [load])
 
-  async function handleCreate(input: CreateApiTokenInput): Promise<CreateApiTokenResult> {
+  async function handleCreate(input: ApiTokenInput): Promise<CreateApiTokenResult> {
     try {
       const res = await fetch(API_BASE, {
         method: 'POST',
