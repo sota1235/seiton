@@ -5,7 +5,8 @@ import { teams } from '../schema/teams'
 import { teamMembers } from '../schema/team-members'
 import { identityCredentials } from '../schema/identity-credentials'
 import { notes } from '../schema/notes'
-import { createAuditLog, type AuditActor } from '../audit-log-helper'
+import { createAuditLog } from '../audit-log-helper'
+import type { Actor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { userBelongsToOrg } from './tenant-validation'
 
@@ -32,13 +33,15 @@ async function findOwnedTeam(teamId: string, organizationId: string) {
   return team
 }
 
-export type CreateTeamParams = AuditActor & {
+export type CreateTeamParams = {
+  actor: Actor
   organizationId: string
   name: string
   description?: string | null
 }
 
-export type UpdateTeamParams = AuditActor & {
+export type UpdateTeamParams = {
+  actor: Actor
   teamId: string
   organizationId: string
   updates: {
@@ -47,18 +50,21 @@ export type UpdateTeamParams = AuditActor & {
   }
 }
 
-export type DeleteTeamParams = AuditActor & {
+export type DeleteTeamParams = {
+  actor: Actor
   teamId: string
   organizationId: string
 }
 
-export type AddTeamMemberParams = AuditActor & {
+export type AddTeamMemberParams = {
+  actor: Actor
   teamId: string
   userId: string
   organizationId: string
 }
 
-export type RemoveTeamMemberParams = AuditActor & {
+export type RemoveTeamMemberParams = {
+  actor: Actor
   teamId: string
   userId: string
   organizationId: string
@@ -69,7 +75,8 @@ export type GitHubTeamInput = {
   description: string | null
 }
 
-export type SyncTeamsFromGitHubParams = AuditActor & {
+export type SyncTeamsFromGitHubParams = {
+  actor: Actor
   organizationId: string
   /** "all" = sync all teams, "selected" = sync only specified teams */
   mode: 'all' | 'selected'
@@ -87,7 +94,7 @@ export type SyncTeamsFromGitHubResult = {
 }
 
 export async function createTeam(params: CreateTeamParams) {
-  const { organizationId, name, description, actorType, actorId } = params
+  const { organizationId, name, description, actor } = params
 
   // Check for duplicate name within organization
   const existing = await db.query.teams.findFirst({
@@ -117,8 +124,7 @@ export async function createTeam(params: CreateTeamParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.TEAM_CREATE,
         resourceType: RESOURCE_TYPES.TEAM,
         resourceId: teamId,
@@ -132,7 +138,7 @@ export async function createTeam(params: CreateTeamParams) {
 }
 
 export async function updateTeam(params: UpdateTeamParams) {
-  const { teamId, organizationId, updates, actorType, actorId } = params
+  const { teamId, organizationId, updates, actor } = params
 
   const existing = await findOwnedTeam(teamId, organizationId)
 
@@ -175,8 +181,7 @@ export async function updateTeam(params: UpdateTeamParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.TEAM_UPDATE,
         resourceType: RESOURCE_TYPES.TEAM,
         resourceId: teamId,
@@ -191,7 +196,7 @@ export async function updateTeam(params: UpdateTeamParams) {
 }
 
 export async function deleteTeam(params: DeleteTeamParams) {
-  const { teamId, organizationId, actorType, actorId } = params
+  const { teamId, organizationId, actor } = params
 
   const existing = await findOwnedTeam(teamId, organizationId)
 
@@ -221,8 +226,7 @@ export async function deleteTeam(params: DeleteTeamParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.TEAM_DELETE,
         resourceType: RESOURCE_TYPES.TEAM,
         resourceId: teamId,
@@ -234,7 +238,7 @@ export async function deleteTeam(params: DeleteTeamParams) {
 }
 
 export async function addTeamMember(params: AddTeamMemberParams) {
-  const { teamId, userId, organizationId, actorType, actorId } = params
+  const { teamId, userId, organizationId, actor } = params
 
   await findOwnedTeam(teamId, organizationId)
 
@@ -270,8 +274,7 @@ export async function addTeamMember(params: AddTeamMemberParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.TEAM_MEMBER_ADD,
         resourceType: RESOURCE_TYPES.TEAM,
         resourceId: teamId,
@@ -285,7 +288,7 @@ export async function addTeamMember(params: AddTeamMemberParams) {
 }
 
 export async function removeTeamMember(params: RemoveTeamMemberParams) {
-  const { teamId, userId, organizationId, actorType, actorId } = params
+  const { teamId, userId, organizationId, actor } = params
 
   await findOwnedTeam(teamId, organizationId)
 
@@ -313,8 +316,7 @@ export async function removeTeamMember(params: RemoveTeamMemberParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.TEAM_MEMBER_REMOVE,
         resourceType: RESOURCE_TYPES.TEAM,
         resourceId: teamId,
@@ -326,7 +328,7 @@ export async function removeTeamMember(params: RemoveTeamMemberParams) {
 }
 
 export async function syncTeamsFromGitHub(params: SyncTeamsFromGitHubParams): Promise<SyncTeamsFromGitHubResult> {
-  const { organizationId, mode, gitHubTeams, selectedTeamNames, actorType, actorId } = params
+  const { organizationId, mode, gitHubTeams, selectedTeamNames, actor } = params
 
   // Determine which teams to sync
   const teamsToSync = mode === 'selected' && selectedTeamNames
@@ -374,8 +376,7 @@ export async function syncTeamsFromGitHub(params: SyncTeamsFromGitHubParams): Pr
       await createAuditLog(
         {
           organizationId,
-          actorType,
-          actorId,
+          actor,
           action: AUDIT_ACTIONS.TEAM_SYNC_GITHUB,
           resourceType: RESOURCE_TYPES.TEAM,
           resourceId: teamId,

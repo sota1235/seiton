@@ -13,27 +13,22 @@ const patchSchema = z.object({
 
 export const PATCH = withAuth(
   {
+    sessionOnly: true,
     permission: ['settings', 'update'],
     params: paramsSchema,
     body: patchSchema,
     mapError: serviceConfigErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
-    const result = await renameCustomService(organizationId, params.serviceId, body.name, {
-      actorType: 'user',
-      actorId: userId,
-    })
+  async ({ organizationId, actor, params, body }) => {
+    const result = await renameCustomService(organizationId, params.serviceId, body.name, actor)
     return NextResponse.json({ service: result })
   },
 )
 
 export const DELETE = withAuth(
-  { permission: ['settings', 'delete'], params: paramsSchema, mapError: serviceConfigErrorResponse },
-  async ({ organizationId, userId, params }) => {
-    await deleteCustomService(organizationId, params.serviceId, {
-      actorType: 'user',
-      actorId: userId,
-    })
+  { sessionOnly: true, permission: ['settings', 'delete'], params: paramsSchema, mapError: serviceConfigErrorResponse },
+  async ({ organizationId, actor, params }) => {
+    await deleteCustomService(organizationId, params.serviceId, actor)
     return NextResponse.json({ success: true })
   },
 )

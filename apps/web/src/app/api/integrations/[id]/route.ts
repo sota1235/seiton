@@ -53,8 +53,8 @@ const patchBodySchema = z
 
 /** PATCH: 表示名 / 接続設定の変更 */
 export const PATCH = withAuth(
-  { permission: ['integration', 'update'], params: paramsSchema, mapError: integrationErrorResponse },
-  async ({ organizationId, userId, params, req }) => {
+  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema, mapError: integrationErrorResponse },
+  async ({ organizationId, actor, params, req }) => {
     // body の検証失敗は flatten ではなく固定メッセージで返すため手書きで検証する
     const bodyParsed = patchBodySchema.safeParse(await req.json())
     if (!bodyParsed.success) {
@@ -109,8 +109,7 @@ export const PATCH = withAuth(
         integrationId: params.id,
         organizationId,
         config: validatedConfig,
-        actorType: 'user',
-        actorId: userId,
+        actor,
       })
 
       // 1Password の管理 Credential（セルフインベントリ）の config_url はアカウント URL
@@ -138,8 +137,7 @@ export const PATCH = withAuth(
         integrationId: params.id,
         organizationId,
         displayName: body.displayName,
-        actorType: 'user',
-        actorId: userId,
+        actor,
       })
     }
 
@@ -161,8 +159,8 @@ export const PATCH = withAuth(
 )
 
 export const DELETE = withAuth(
-  { permission: ['integration', 'delete'], params: paramsSchema },
-  async ({ organizationId, userId, params, req }) => {
+  { sessionOnly: true, permission: ['integration', 'delete'], params: paramsSchema },
+  async ({ organizationId, actor, params, req }) => {
     const { id } = params
 
     const deleteAssociatedData = req.nextUrl.searchParams.get('deleteAssociatedData') === 'true'
@@ -196,8 +194,7 @@ export const DELETE = withAuth(
         integrationId: id,
         organizationId,
         deleteCredential: deleteAssociatedData,
-        actorType: 'user',
-        actorId: userId,
+        actor,
       })
 
       // 対象の identity_locations ID を取得

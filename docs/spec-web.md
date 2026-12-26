@@ -16,6 +16,7 @@
 | `/policies` | ポリシー設定 | ガバナンスルールの管理 |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
 | `/integrations/:id` | インテグレーション詳細 | 接続設定の確認・変更、認証情報の更新、切断 |
+| `/cli/authorize` | CLI のログイン承認 | `seiton auth login` が開く画面。トークンの名前・スコープ・有効期限を確認して承認すると、`127.0.0.1` で待つ CLI にコードを渡す |
 | `/integrations/:id/scan-logs` | スキャン履歴 | 詳細ページの「スキャン履歴」タブ。スキャン実行履歴の一覧・詳細（admin のみ。`docs/spec-scan-logs.md`） |
 
 ---
@@ -332,6 +333,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 ### 認証・認可
 
 - **Web UI → API**: Auth.js のセッション Cookie
+- **CLI 等 → API**: API トークン（`Authorization: Bearer seiton_pat_...`）。`withAuth` がセッションより優先して検証し、無効なら 401（`code`: `TOKEN_INVALID` / `TOKEN_EXPIRED` / `TOKEN_REVOKED`）を返す。`read` スコープの変更系リクエストは 403（`TOKEN_SCOPE`）、`withAuth({ sessionOnly: true })` のルート（トークン管理、ロール・チームの変更、サービス設定、インテグレーションの接続・認証情報・切断）は 403（`TOKEN_NOT_ALLOWED`）。ロールの権限チェックはセッションと同じ
 - **slack-app → API**: Google-signed ID Token（`Authorization: Bearer <token>` ヘッダー）
 - **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。権限不足時は 403 を返す。各ルートは `withAuth({ permission: [resource, action], params, body, mapError }, handler)` で権限チェック・パスパラメータ／ボディの Zod 検証・サービス層エラーの HTTP 変換を宣言し、ハンドラには検証済みの入力だけが渡る（`apps/web/src/lib/api-auth.ts` / `api-route.ts`）。宣言に収まらない独自フローを持つルートは `requirePermission(authCtx, resource, action)` の early return を直接使う
 
@@ -340,6 +342,12 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | メソッド | パス | 概要 |
 | --- | --- | --- |
 | `GET` | `/api/auth/session` | 現在のセッション情報 |
+| `GET` | `/api/me` | 呼び出し元のユーザー・組織・ロール・認証方式（API トークンならその名前・スコープ・期限） |
+| `GET` | `/api/settings/api-tokens` | 自分の API トークン一覧（admin は `?all=true` で組織内の全件）。セッション専用 |
+| `POST` | `/api/settings/api-tokens` | API トークンの発行（body: `{ name, scope, expiresInDays }`）。値はこのレスポンスにだけ含まれる。セッション専用 |
+| `DELETE` | `/api/settings/api-tokens/:id` | API トークンの失効（admin は他人の分も可）。セッション専用 |
+| `POST` | `/api/cli/auth/authorize` | CLI のブラウザログインの承認（body: `{ name, scope, expiresInDays, codeChallenge }`）。一度きりのコードを返す。セッション専用 |
+| `POST` | `/api/cli/auth/exchange` | コードを API トークンに交換（body: `{ code, codeVerifier }`）。セッション不要で、コードと PKCE で認証する。無効なら 400（`code`: `INVALID_CODE`）、有効なトークンの上限に達していれば 409 |
 
 ### 3.2 Inbox
 

@@ -17,13 +17,12 @@ export const POST = withAuth(
     body: linkSchema,
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, actor, params, body }) => {
     await linkLocationToCredential({
       credentialId: params.credentialId,
       locationId: body.locationId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true }, { status: 201 })
@@ -37,13 +36,12 @@ export const DELETE = withAuth(
     body: linkSchema,
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, actor, params, body }) => {
     await unlinkLocationFromCredential({
       credentialId: params.credentialId,
       locationId: body.locationId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true }, { status: 200 })

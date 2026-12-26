@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import type { Resource, Action } from '@seiton/shared'
+import type { HumanActor } from '@seiton/db'
 import { withAuth } from './api-auth'
 import { idSchema, userIdSchema } from './schemas'
 
@@ -9,13 +10,15 @@ export type MembershipChange = {
   targetId: string
   userId: string
   organizationId: string
-  actorId: string
+  actor: HumanActor
 }
 
 export type UserMembershipRouteConfig = {
   /** パスパラメータ名（例: credentialId / nhiId / teamId） */
   paramKey: string
   permission: readonly [Resource, Action]
+  /** API トークンからの呼び出しを拒否する（withAuth の sessionOnly） */
+  sessionOnly?: boolean
   /** サービス層の例外を HTTP レスポンスに変換する */
   mapError: (err: unknown) => NextResponse | null
   /** POST のレスポンスで追加した行を入れるキー（例: admin / member） */
@@ -33,6 +36,7 @@ const membershipBodySchema = z.object({ userId: userIdSchema })
 export function createUserMembershipRoutes(config: UserMembershipRouteConfig) {
   const options = {
     permission: config.permission,
+    sessionOnly: config.sessionOnly ?? false,
     params: z.object({ [config.paramKey]: idSchema }),
     body: membershipBodySchema,
     mapError: config.mapError,
@@ -40,7 +44,7 @@ export function createUserMembershipRoutes(config: UserMembershipRouteConfig) {
 
   const toChange = (input: {
     organizationId: string
-    userId: string
+    actor: HumanActor
     params: Record<string, string>
     body: { userId: string }
   }): MembershipChange => ({
@@ -48,7 +52,7 @@ export function createUserMembershipRoutes(config: UserMembershipRouteConfig) {
     targetId: input.params[config.paramKey]!,
     userId: input.body.userId,
     organizationId: input.organizationId,
-    actorId: input.userId,
+    actor: input.actor,
   })
 
   return {

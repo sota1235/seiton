@@ -9,6 +9,7 @@ export const RESOURCE_TYPES = {
   NOTE: 'note',
   NOTE_TEMPLATE: 'note_template',
   INTEGRATION: 'integration',
+  API_TOKEN: 'api_token',
 } as const
 
 export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
@@ -79,6 +80,8 @@ export const AUDIT_ACTIONS = {
   ONEPASSWORD_SYNC_TARGET_DISMISS: 'integration.onepassword.sync_target.dismiss',
   ONEPASSWORD_SYNC_TARGET_RESTORE: 'integration.onepassword.sync_target.restore',
   ONEPASSWORD_SYNC_TARGET_DELETE: 'integration.onepassword.sync_target.delete',
+  API_TOKEN_CREATE: 'api_token.create',
+  API_TOKEN_REVOKE: 'api_token.revoke',
 } as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]

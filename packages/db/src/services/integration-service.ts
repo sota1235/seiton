@@ -2,7 +2,8 @@ import { and, eq } from 'drizzle-orm'
 import { db } from '../index'
 import { integrations } from '../schema/integrations'
 import { identityLocations } from '../schema/identity-locations'
-import { createAuditLog, type AuditActor } from '../audit-log-helper'
+import { createAuditLog } from '../audit-log-helper'
+import type { Actor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { buildManagedLocationIdentifier } from './managed-inventory-service'
 
@@ -41,7 +42,8 @@ export type UpdateIntegrationConfigParams = {
   organizationId: string
   /** 非秘密の接続設定のみ。credential の値は絶対に渡さないこと */
   config: Record<string, unknown>
-} & AuditActor
+  actor: Actor
+}
 
 /**
  * インテグレーションの接続設定（config）を更新する。
@@ -51,7 +53,7 @@ export type UpdateIntegrationConfigParams = {
  * 内容に変化がない場合は更新も監査ログの記録も行わない。
  */
 export async function updateIntegrationConfig(params: UpdateIntegrationConfigParams) {
-  const { integrationId, organizationId, config, actorType, actorId } = params
+  const { integrationId, organizationId, config, actor } = params
 
   const existing = await findOwnedIntegration(integrationId, organizationId)
   const before = (existing.config ?? {}) as Record<string, unknown>
@@ -76,8 +78,7 @@ export async function updateIntegrationConfig(params: UpdateIntegrationConfigPar
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.INTEGRATION_CONFIG_UPDATE,
         resourceType: RESOURCE_TYPES.INTEGRATION,
         resourceId: integrationId,
@@ -95,14 +96,15 @@ export type RenameIntegrationParams = {
   integrationId: string
   organizationId: string
   displayName: string
-} & AuditActor
+  actor: Actor
+}
 
 /**
  * インテグレーションの表示名を変更する。
  * 名前が変わらない場合は更新も監査ログの記録も行わない。
  */
 export async function renameIntegration(params: RenameIntegrationParams) {
-  const { integrationId, organizationId, displayName, actorType, actorId } = params
+  const { integrationId, organizationId, displayName, actor } = params
 
   const existing = await findOwnedIntegration(integrationId, organizationId)
 
@@ -139,8 +141,7 @@ export async function renameIntegration(params: RenameIntegrationParams) {
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.INTEGRATION_RENAME,
         resourceType: RESOURCE_TYPES.INTEGRATION,
         resourceId: integrationId,
@@ -162,7 +163,8 @@ export type RecordIntegrationCredentialUpdateParams = {
    * `extractPublicIntegrationConfig()` の戻り値を渡すこと（許可リストで絞られている）。
    */
   publicConfig: Record<string, unknown>
-} & AuditActor
+  actor: Actor
+}
 
 /**
  * credential 上書き後の後処理。
@@ -174,7 +176,7 @@ export type RecordIntegrationCredentialUpdateParams = {
 export async function recordIntegrationCredentialUpdate(
   params: RecordIntegrationCredentialUpdateParams,
 ) {
-  const { integrationId, organizationId, publicConfig, actorType, actorId } = params
+  const { integrationId, organizationId, publicConfig, actor } = params
 
   const existing = await findOwnedIntegration(integrationId, organizationId)
   const currentConfig = (existing.config ?? {}) as Record<string, unknown>
@@ -199,8 +201,7 @@ export async function recordIntegrationCredentialUpdate(
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.INTEGRATION_CREDENTIAL_UPDATE,
         resourceType: RESOURCE_TYPES.INTEGRATION,
         resourceId: integrationId,
@@ -217,7 +218,8 @@ export async function recordIntegrationCredentialUpdate(
 export type RecordIntegrationCredentialDeletionParams = {
   integrationId: string
   organizationId: string
-} & AuditActor
+  actor: Actor
+}
 
 /**
  * credential 削除の監査ログを記録する。
@@ -226,14 +228,13 @@ export type RecordIntegrationCredentialDeletionParams = {
 export async function recordIntegrationCredentialDeletion(
   params: RecordIntegrationCredentialDeletionParams,
 ) {
-  const { integrationId, organizationId, actorType, actorId } = params
+  const { integrationId, organizationId, actor } = params
 
   const existing = await findOwnedIntegration(integrationId, organizationId)
 
   await createAuditLog({
     organizationId,
-    actorType,
-    actorId,
+    actor,
     action: AUDIT_ACTIONS.INTEGRATION_CREDENTIAL_DELETE,
     resourceType: RESOURCE_TYPES.INTEGRATION,
     resourceId: integrationId,

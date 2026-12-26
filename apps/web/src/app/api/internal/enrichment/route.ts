@@ -31,8 +31,7 @@ export const POST = withInternalAuth(
       // Slack から入力したユーザーを既定の管理者にする（特定できない場合は管理者なし）
       createdByUserId: user?.id ?? null,
       enrichmentSource: 'slack',
-      actorType: 'slack_user',
-      actorId: user?.id ?? null,
+      actor: { actorType: 'slack_user', actorId: user?.id ?? null },
     })
 
     // レスポンスにサービス名を含める（Slack App がメッセージ表示に使用）

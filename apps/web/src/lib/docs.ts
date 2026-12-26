@@ -30,6 +30,7 @@ export const DOC_SECTIONS = [
   { key: 'integrations', title: 'インテグレーション' },
   { key: 'settings', title: '設定' },
   { key: 'inventory', title: 'インベントリ' },
+  { key: 'cli', title: 'CLI' },
 ] as const
 
 /** その他: DOC_SECTIONS に未登録のディレクトリに置かれたドキュメントの受け皿 */

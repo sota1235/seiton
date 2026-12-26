@@ -28,8 +28,8 @@ const paramsSchema = z.object({ id: idSchema })
 
 /** PUT: credential 更新（全置換）。既存の認証情報は上書きされる */
 export const PUT = withAuth(
-  { permission: ['integration', 'update'], params: paramsSchema, body: credentialSchema },
-  async ({ organizationId, userId, params, body }) => {
+  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema, body: credentialSchema },
+  async ({ organizationId, actor, params, body }) => {
     const { id } = params
 
     // Integration の所有確認と type 取得
@@ -76,7 +76,7 @@ export const PUT = withAuth(
         integrationDisplayName: integration.displayName,
         credential: payload,
         integrationConfig: (integration.config ?? {}) as Record<string, unknown>,
-        userId,
+        actor,
       })
     } catch (err) {
       console.error('[integrations] 管理レコードの同期に失敗しました', err)
@@ -93,8 +93,7 @@ export const PUT = withAuth(
         integrationId: id,
         organizationId,
         publicConfig: extractPublicIntegrationConfig(payload),
-        actorType: 'user',
-        actorId: userId,
+        actor,
       })
     } catch (err) {
       console.error('[integrations] credential 上書き後の config 更新・監査ログ記録に失敗しました', err)
@@ -111,8 +110,8 @@ export const PUT = withAuth(
 
 /** DELETE: credential 削除 */
 export const DELETE = withAuth(
-  { permission: ['integration', 'update'], params: paramsSchema },
-  async ({ organizationId, userId, params }) => {
+  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema },
+  async ({ organizationId, actor, params }) => {
     const { id } = params
 
     // Integration の所有確認
@@ -135,8 +134,7 @@ export const DELETE = withAuth(
       integrationId: id,
       organizationId,
       deleteCredential: false,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     await deleteCredential(id, organizationId)
@@ -146,8 +144,7 @@ export const DELETE = withAuth(
       await recordIntegrationCredentialDeletion({
         integrationId: id,
         organizationId,
-        actorType: 'user',
-        actorId: userId,
+        actor,
       })
     } catch (err) {
       console.error('[integrations] credential 削除の監査ログ記録に失敗しました', err)

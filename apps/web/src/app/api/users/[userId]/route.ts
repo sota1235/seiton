@@ -13,17 +13,18 @@ const updateRoleSchema = z.object({
 
 export const PATCH = withAuth(
   {
+    sessionOnly: true,
     permission: ['user', 'manage_roles'],
     params: paramsSchema,
     body: updateRoleSchema,
     mapError: userErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, actor, params, body }) => {
     const user = await updateUserRole({
       targetUserId: params.userId,
       organizationId,
       newRole: body.role,
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ user })

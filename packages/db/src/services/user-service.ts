@@ -3,6 +3,7 @@ import type { UserRole } from '@seiton/shared'
 import { db } from '../index'
 import { users } from '../schema/users'
 import { createAuditLog } from '../audit-log-helper'
+import type { HumanActor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 export class UserServiceError extends Error {
@@ -19,13 +20,14 @@ export type UpdateUserRoleParams = {
   targetUserId: string
   organizationId: string
   newRole: UserRole
-  actorId: string
+  /** ロールを変更する本人。自分自身のロールは変更できない */
+  actor: HumanActor
 }
 
 export async function updateUserRole(params: UpdateUserRoleParams) {
-  const { targetUserId, organizationId, newRole, actorId } = params
+  const { targetUserId, organizationId, newRole, actor } = params
 
-  if (actorId === targetUserId) {
+  if (actor.actorId === targetUserId) {
     throw new UserServiceError('自分自身のロールは変更できません', 'SELF_ROLE_CHANGE')
   }
 
@@ -68,8 +70,7 @@ export async function updateUserRole(params: UpdateUserRoleParams) {
 
     await createAuditLog({
       organizationId,
-      actorType: 'user',
-      actorId,
+      actor,
       action: AUDIT_ACTIONS.USER_ROLE_UPDATE,
       resourceType: RESOURCE_TYPES.USER,
       resourceId: targetUserId,

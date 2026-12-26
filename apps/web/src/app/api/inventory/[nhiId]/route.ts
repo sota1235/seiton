@@ -176,7 +176,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
 // mapError は使わず Enrichment 分岐の中で try/catch する
 export const PATCH = withAuth(
   { permission: ['inventory', 'update'], params: paramsSchema, body: patchBodySchema },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, userId, actor, params, body }) => {
     const { nhiId } = params
 
     const location = await db.query.identityLocations.findFirst({
@@ -205,8 +205,7 @@ export const PATCH = withAuth(
           adminUserIds,
           createdByUserId: userId,
           enrichmentSource: 'web',
-          actorType: 'user',
-          actorId: userId,
+          actor,
         })
 
         return NextResponse.json({
@@ -261,8 +260,7 @@ export const PATCH = withAuth(
 
     await createAuditLog({
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
       action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: existingCredential.id,

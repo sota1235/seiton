@@ -38,6 +38,9 @@ export const E2E_CREDENTIAL_ENCRYPTION_KEY =
 export const E2E_AUTH_SECRET =
   process.env['E2E_AUTH_SECRET'] ?? 'e2e-only-auth-secret-0000000000000000'
 
+// E2E 専用のダミーシークレット（slack-app → web の Internal API 用。32 文字以上が必要）
+export const E2E_INTERNAL_API_SECRET = 'e2e-only-internal-secret-000000000000000'
+
 // 認証済みブラウザ状態（セッション Cookie）の保存先。global-setup が生成する
 export const STORAGE_STATE_PATH = path.join(__dirname, '.auth', 'admin.json')
 

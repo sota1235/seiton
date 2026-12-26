@@ -1,0 +1,77 @@
+---
+title: CLI のセットアップ
+description: 端末や AI エージェントから seiton を操作する CLI のインストールとログイン
+order: 1
+---
+
+# CLI のセットアップ
+
+seiton CLI を使うと、Credential の登録・更新や一覧の確認を、端末・スクリプト・AI エージェントから行えます。
+
+## インストールする
+
+Node.js 22.12 以上が必要です。
+
+```bash
+npm install -g @sota1235/seiton-cli
+seiton --version
+```
+
+社内の registry から配布している環境では、先に取得先の設定が必要です。seiton の管理者に確認してください。
+
+## ログインする
+
+1. 次のコマンドを実行します
+
+   ```bash
+   seiton auth login --base-url https://<seiton の URL>
+   ```
+
+2. ブラウザに **CLI のログインを承認** 画面が開きます。**スコープ** と **有効期限** を確認して承認します。登録や更新をするなら、スコープは **読み取りと書き込み** を選びます
+3. 端末に戻り、`seiton whoami` で自分の名前が表示されることを確認します
+
+承認すると API トークンが発行され、OS のキーチェーンに保存されます。トークンは **Settings** 画面の **API トークン** に表示されます。
+
+ブラウザのない環境では、[API トークンを発行](/docs/settings/api-tokens)して標準入力から渡します。
+
+```bash
+seiton auth login --base-url https://<seiton の URL> --with-token < token.txt
+rm token.txt
+```
+
+キーチェーンを使えない環境では、警告を表示したうえで、トークンを `~/.config/seiton/credentials.json`（本人だけが読めるファイル）に保存します。
+
+CI では、環境変数 `SEITON_BASE_URL` と `SEITON_TOKEN` を設定すればログインは不要です。トークンは CI のシークレットに登録し、変更をしないなら **読み取りのみ** のスコープで発行してください。
+
+### Identity-Aware Proxy の内側にある場合
+
+`gcloud auth login` を済ませ、seiton の管理者から案内されたサービスアカウントを指定してログインします。
+
+```bash
+seiton auth login --base-url https://<seiton の URL> \
+  --proxy-auth gcp-iap-self-signed-jwt \
+  --proxy-service-account <サービスアカウントのメールアドレス>
+```
+
+## キーを登録する
+
+発行したキーを登録し、設置先の Location と紐付ける例です。
+
+```bash
+seiton service list
+seiton credential create --service <サービスの ID> --key-type <キータイプの ID> --hint ab12 --purpose "本番デプロイ"
+seiton location list --search <設置先の名前>
+seiton link create --credential <Credential の ID> --location <Location の ID>
+```
+
+**キーの値そのものは渡さないでください。** `--hint` に渡すのは末尾の 4 文字だけです。
+
+アーカイブや紐付けの解除など影響の大きい操作には `--yes` が必要です。`--dry-run` を付けると、送信せずに内容を確認できます。すべてのコマンドは `seiton --help` で確認できます。
+
+## AI エージェントから使う
+
+`seiton agent-guide` の出力を `AGENTS.md` や `CLAUDE.md` に貼ると、エージェントが CLI の使い方を把握できます。Claude Code のスキルとして使う場合は `seiton agent-guide --skill` の出力を `SKILL.md` に保存します。
+
+## 使うのをやめる
+
+`seiton auth logout` は、手元に保存したトークンを消すだけです。トークンを無効にするには、**Settings** 画面の **API トークン** で **失効** を選びます。

@@ -22,7 +22,8 @@ import { noteAdmins } from '../schema/note-admins'
 import { integrations } from '../schema/integrations'
 import { users } from '../schema/users'
 import { servicePresets } from '../schema/service-presets'
-import { createAuditLog, type AuditActor } from '../audit-log-helper'
+import { createAuditLog } from '../audit-log-helper'
+import type { NonSlackActor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { LOCATION_TYPE_KEYS } from '../location-type-keys'
 import {
@@ -143,7 +144,8 @@ export type SyncManagedInventoryParams = {
   userId?: string | null
   /** 接続操作を行ったユーザーのメールアドレス（Location の setter_email 用） */
   userEmail?: string | null
-} & AuditActor<'user' | 'system'>
+  actor: NonSlackActor
+}
 
 export type SyncManagedInventoryResult = {
   credentialId: string
@@ -179,7 +181,7 @@ export async function syncManagedInventory(
     return null
   }
 
-  const seitonType = await resolveSeitonLocationType(params.organizationId, params)
+  const seitonType = await resolveSeitonLocationType(params.organizationId, params.actor)
   if (!seitonType) {
     console.warn(
       '[managed-inventory] seiton location type could not be resolved, skipping managed record sync',
@@ -240,8 +242,7 @@ export async function syncManagedInventory(
       await createAuditLog(
         {
           organizationId: params.organizationId,
-          actorType: params.actorType,
-          actorId: params.actorId,
+          actor: params.actor,
           action:
             outcome === 'rotated'
               ? AUDIT_ACTIONS.INTEGRATION_MANAGED_INVENTORY_UPDATE
@@ -264,7 +265,7 @@ export async function syncManagedInventory(
  */
 async function resolveSeitonLocationType(
   organizationId: string,
-  actor: AuditActor<'user' | 'system'>,
+  actor: NonSlackActor,
 ): Promise<{ serviceId: string; typeId: string } | null> {
   const resolved = await resolveLocationType(
     organizationId,
@@ -278,10 +279,7 @@ async function resolveSeitonLocationType(
   if (!preset) return null
 
   try {
-    await activatePreset(organizationId, preset.id, {
-      actorType: actor.actorType,
-      actorId: actor.actorId,
-    })
+    await activatePreset(organizationId, preset.id, actor)
   } catch (err) {
     // 既に有効（無効化→再有効化の競合等）なら解決だけやり直す
     if (!(err instanceof ServiceConfigError && err.code === 'DUPLICATE')) {
@@ -423,8 +421,7 @@ async function adoptOrCreateManagedCredential(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: credentialId,
@@ -442,8 +439,7 @@ async function adoptOrCreateManagedCredential(
       organizationId: params.organizationId,
       credentialId,
       userIds: [params.userId],
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
     })
   }
 
@@ -462,7 +458,8 @@ async function insertCredentialAdminsWithAudit(
     organizationId: string
     credentialId: string
     userIds: string[]
-  } & AuditActor<'user' | 'system'>,
+    actor: NonSlackActor
+  },
 ): Promise<void> {
   if (params.userIds.length === 0) return
 
@@ -474,8 +471,7 @@ async function insertCredentialAdminsWithAudit(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: params.credentialId,
@@ -565,8 +561,7 @@ async function rotateManagedCredential(
         organizationId: params.organizationId,
         credentialId: newCredentialId,
         userIds: toCopy.map((a) => a.userId),
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
       })
     }
   }
@@ -645,8 +640,7 @@ async function ensureManagedLocation(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.LOCATION_CREATE,
       resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
       resourceId: locationId,
@@ -682,8 +676,7 @@ async function ensureLink(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.NHI_LINK_CREATE,
       resourceType: RESOURCE_TYPES.NHI_LINK,
       resourceId: linkId,
@@ -736,8 +729,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_UPDATE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: note.id,
@@ -804,8 +796,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_CREATE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: noteId,
@@ -834,8 +825,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: note.id,
@@ -846,8 +836,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: credentialId,
@@ -873,7 +862,8 @@ export type ReleaseManagedInventoryParams = {
    *   キーレス接続で誤登録された実体のないレコードは残しても意味がないため削除する
    */
   deleteCredential: boolean | 'phantom-only'
-} & AuditActor<'user' | 'system'>
+  actor: NonSlackActor
+}
 
 /**
  * 解除（§5.4）: 管理 Location を物理削除し、管理 Credential を通常化（または削除）する。
@@ -910,8 +900,7 @@ export async function releaseManagedInventoryInTx(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.LOCATION_DELETE,
         resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
         resourceId: managedLocation.id,
@@ -955,8 +944,7 @@ export async function releaseManagedInventoryInTx(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.INTEGRATION_MANAGED_INVENTORY_RELEASE,
       resourceType: RESOURCE_TYPES.INTEGRATION,
       resourceId: params.integrationId,

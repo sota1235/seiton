@@ -7,7 +7,8 @@ import { credentialKeyTypes } from '../schema/credential-key-types'
 import { locationTypes } from '../schema/location-types'
 import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
-import { createAuditLog, type AuditActor } from '../audit-log-helper'
+import { createAuditLog } from '../audit-log-helper'
+import type { Actor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { isUniqueViolation } from './db-errors'
 
@@ -122,7 +123,7 @@ export async function getActiveServices(organizationId: string) {
 export async function activatePreset(
   organizationId: string,
   presetId: string,
-  actor: AuditActor,
+  actor: Actor,
 ) {
   const preset = await db.query.servicePresets.findFirst({
     where: eq(servicePresets.id, presetId),
@@ -155,7 +156,7 @@ export async function activatePreset(
 
         await createAuditLog({
           organizationId,
-          ...actor,
+          actor,
           action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
           resourceType: RESOURCE_TYPES.SERVICE,
           resourceId: existing.id,
@@ -205,7 +206,7 @@ export async function activatePreset(
 
       await createAuditLog({
         organizationId,
-        ...actor,
+        actor,
         action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
         resourceType: RESOURCE_TYPES.SERVICE,
         resourceId: serviceId,
@@ -310,7 +311,7 @@ async function syncMissingPresetTypes(
 export async function deactivatePreset(
   organizationId: string,
   serviceId: string,
-  actor: AuditActor,
+  actor: Actor,
 ) {
   await findOwnedService(serviceId, organizationId)
 
@@ -354,7 +355,7 @@ export async function deactivatePreset(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.SERVICE_PRESET_DEACTIVATE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: serviceId,
@@ -369,7 +370,7 @@ export async function deactivatePreset(
 export async function createCustomService(
   organizationId: string,
   name: string,
-  actor: AuditActor,
+  actor: Actor,
 ) {
   const existing = await db.query.services.findFirst({
     where: and(
@@ -395,7 +396,7 @@ export async function createCustomService(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_SERVICE_CREATE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: id,
@@ -412,7 +413,7 @@ export async function renameCustomService(
   organizationId: string,
   serviceId: string,
   name: string,
-  actor: AuditActor,
+  actor: Actor,
 ) {
   const service = await findOwnedService(serviceId, organizationId)
 
@@ -443,7 +444,7 @@ export async function renameCustomService(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_SERVICE_UPDATE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: serviceId,
@@ -460,7 +461,7 @@ export async function renameCustomService(
 export async function deleteCustomService(
   organizationId: string,
   serviceId: string,
-  actor: AuditActor,
+  actor: Actor,
 ) {
   const service = await findOwnedService(serviceId, organizationId)
 
@@ -501,7 +502,7 @@ export async function deleteCustomService(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_SERVICE_DELETE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: serviceId,
@@ -516,7 +517,7 @@ export async function createCustomKeyType(
   organizationId: string,
   serviceId: string,
   name: string,
-  actor: AuditActor,
+  actor: Actor,
 ) {
   const service = await findOwnedService(serviceId, organizationId)
 
@@ -547,7 +548,7 @@ export async function createCustomKeyType(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_CREATE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: id,
@@ -564,7 +565,7 @@ export async function deleteCustomKeyType(
   organizationId: string,
   serviceId: string,
   keyTypeId: string,
-  actor: AuditActor,
+  actor: Actor,
 ) {
   const keyType = await db.query.credentialKeyTypes.findFirst({
     where: eq(credentialKeyTypes.id, keyTypeId),
@@ -605,7 +606,7 @@ export async function deleteCustomKeyType(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_DELETE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: keyTypeId,
@@ -620,7 +621,7 @@ export async function createCustomLocationType(
   organizationId: string,
   serviceId: string,
   name: string,
-  actor: AuditActor,
+  actor: Actor,
 ) {
   const service = await findOwnedService(serviceId, organizationId)
 
@@ -652,7 +653,7 @@ export async function createCustomLocationType(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_LOCATION_TYPE_CREATE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: id,
@@ -669,7 +670,7 @@ export async function deleteCustomLocationType(
   organizationId: string,
   serviceId: string,
   typeId: string,
-  actor: AuditActor,
+  actor: Actor,
 ) {
   const type = await db.query.locationTypes.findFirst({
     where: eq(locationTypes.id, typeId),
@@ -710,7 +711,7 @@ export async function deleteCustomLocationType(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_LOCATION_TYPE_DELETE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: typeId,
@@ -836,7 +837,7 @@ export async function validateLocationServiceTypeBelongsToOrg(
 export async function autoActivateForIntegration(
   organizationId: string,
   integrationType: string,
-  actor: AuditActor,
+  actor: Actor,
 ) {
   const matchingPreset = await db.query.servicePresets.findFirst({
     where: eq(servicePresets.integrationType, integrationType),

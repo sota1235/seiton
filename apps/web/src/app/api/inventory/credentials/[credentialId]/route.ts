@@ -11,6 +11,7 @@ import {
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { withApiTokenNames } from '@/lib/audit-log-token-names'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
@@ -132,7 +133,10 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
     .slice(0, HISTORY_PREVIEW_LIMIT + 1)
 
   const hasMore = fetchedLogs.length > HISTORY_PREVIEW_LIMIT
-  const logs = hasMore ? fetchedLogs.slice(0, HISTORY_PREVIEW_LIMIT) : fetchedLogs
+  const logs = await withApiTokenNames(
+    organizationId,
+    hasMore ? fetchedLogs.slice(0, HISTORY_PREVIEW_LIMIT) : fetchedLogs,
+  )
 
   return NextResponse.json({
     credential: {
@@ -200,13 +204,12 @@ export const PATCH = withAuth(
     // NOT_FOUND → 404、管理 Credential の service / keyType 変更ロック → 409 を含む共通変換
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, actor, params, body }) => {
     const updated = await updateCredential({
       credentialId: params.credentialId,
       organizationId,
       updates: body,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ credential: updated })
@@ -220,12 +223,11 @@ export const DELETE = withAuth(
     // NOT_FOUND → 404、システム管理 Credential のロック → 409 を含む共通変換
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params }) => {
+  async ({ organizationId, actor, params }) => {
     await archiveCredential({
       credentialId: params.credentialId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true })

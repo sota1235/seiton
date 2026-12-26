@@ -45,6 +45,18 @@ const sampleLogs: AuditLogEntry[] = [
     createdAt: new Date(now.getTime() - 10 * 86400000).toISOString(),
   },
   {
+    id: 'log-4',
+    actorType: 'api_token',
+    actorId: 'user-1',
+    apiTokenName: 'claude-code on macbook',
+    action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+    resourceId: 'sub-1',
+    before: { lastRotatedAt: null },
+    after: { lastRotatedAt: now.toISOString() },
+    createdAt: new Date(now.getTime() - 3600000).toISOString(),
+  },
+  {
     id: 'log-3',
     actorType: 'system',
     actorId: null,

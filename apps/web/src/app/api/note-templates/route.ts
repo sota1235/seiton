@@ -24,18 +24,18 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
 
 export const POST = withAuth(
   {
+    sessionOnly: true,
     permission: ['note', 'manage_templates'],
     body: createTemplateSchema,
     mapError: noteTemplateErrorResponse,
   },
-  async ({ organizationId, userId, body }) => {
+  async ({ organizationId, userId, actor, body }) => {
     const template = await createNoteTemplate({
       organizationId,
       name: body.name,
       body: body.body,
       createdByUserId: userId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ template }, { status: 201 })

@@ -1,0 +1,78 @@
+'use client'
+
+import { useState } from 'react'
+import { ApiTokenFields, INITIAL_API_TOKEN_INPUT } from '@/components/api-token-fields'
+import { ErrorBanner } from '@/components/error-banner'
+import { FormFooter } from '@/components/form-footer'
+import { apiErrorMessage } from '@/lib/api-error'
+import { cliCallbackUrl } from '@/lib/cli-auth'
+
+const APPROVE_ERROR = '承認に失敗しました。'
+
+export type CliAuthorizeFormProps = {
+  email: string
+  organizationName: string
+  /** CLI が 127.0.0.1 で待ち受けているポート */
+  port: number
+  state: string
+  codeChallenge: string
+}
+
+export function CliAuthorizeForm({ email, organizationName, port, state, codeChallenge }: CliAuthorizeFormProps) {
+  const [input, setInput] = useState({ ...INITIAL_API_TOKEN_INPUT, name: 'seiton CLI' })
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    setSubmitting(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/cli/auth/authorize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...input, name: input.name.trim(), codeChallenge }),
+      })
+      // 画面を開いている間にログインが切れた。読み込み直すと、ログイン後にこの画面へ戻る
+      if (res.redirected) {
+        window.location.reload()
+        return
+      }
+      if (!res.ok) {
+        setError(await apiErrorMessage(res, APPROVE_ERROR))
+        setSubmitting(false)
+        return
+      }
+      const { code } = (await res.json()) as { code: string }
+      // 以降の案内は CLI 側のページが表示する。遷移が終わるまでボタンは無効のままにする
+      window.location.assign(cliCallbackUrl(port, { code, state }))
+    } catch (err) {
+      console.error(err)
+      setError(APPROVE_ERROR)
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <p className="text-sm text-gray-600">
+        <span className="font-medium text-gray-900">{organizationName}</span> の{' '}
+        <span className="font-medium text-gray-900 break-all">{email}</span>{' '}
+        として操作できる API トークンを、このパソコンの CLI に発行します。
+      </p>
+      <p className="text-sm text-orange-700 bg-orange-50 border border-orange-200 rounded-md px-3 py-2">
+        自分で <code>seiton auth login</code> を実行した場合だけ承認してください。
+      </p>
+      {error && <ErrorBanner message={error} />}
+      <ApiTokenFields value={input} onChange={setInput} />
+      <FormFooter
+        onCancel={() => window.location.assign(cliCallbackUrl(port, { error: 'access_denied', state }))}
+        submitLabel="承認"
+        busyLabel="承認中..."
+        isSubmitting={submitting}
+        cancelDisabled={submitting}
+        disabled={!input.name.trim()}
+      />
+    </form>
+  )
+}

@@ -63,6 +63,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     service: { id: cred.service.id, name: cred.service.name, iconUrl: cred.service.iconUrl },
     keyType: { id: cred.keyType.id, name: cred.keyType.name },
     name: cred.name,
+    identifierHint: cred.identifierHint,
     purpose: cred.purpose,
     ownerTeamName: cred.ownerTeam?.name ?? null,
     ownerTeamId: cred.ownerTeamId,
@@ -91,13 +92,12 @@ export const POST = withAuth(
     // 作成時の NOT_FOUND は body で指定された ownerTeamId 等の誤りなので 400 で返す
     mapError: (err) => credentialErrorResponse(err, { notFoundStatus: 400 }),
   },
-  async ({ organizationId, userId, body }) => {
+  async ({ organizationId, userId, actor, body }) => {
     const credential = await createCredential({
       organizationId,
       ...body,
       createdByUserId: userId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ credential }, { status: 201 })

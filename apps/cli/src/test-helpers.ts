@@ -1,0 +1,77 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { vi } from 'vitest'
+import type { CliDeps } from './context'
+import { run } from './program'
+import { fileStore, type TokenStore } from './token-store'
+
+export const TOKEN = `seiton_pat_${'a'.repeat(39)}WXYZ`
+export const BASE_URL = 'https://seiton.example.com'
+export const TOKEN_INFO = { id: 'tok-1', name: 'laptop', scope: 'read', expiresAt: '2027-03-01T00:00:00.000Z' }
+export const ME = { user: { id: 'u1', name: 'Alice' }, role: 'member', authMethod: 'token', token: TOKEN_INFO }
+
+export function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), { status, headers })
+}
+
+export function memoryStore(): TokenStore & { values: Map<string, string> } {
+  const values = new Map<string, string>()
+  return {
+    values,
+    get: async (profile) => values.get(profile) ?? null,
+    set: async (profile, value) => {
+      values.set(profile, value)
+    },
+    delete: async (profile) => {
+      values.delete(profile)
+    },
+  }
+}
+
+/** 外部とのやりとりを差し替えた CLI。設定ファイルだけは一時ディレクトリに実際に書く */
+export function createTestCli(env: Record<string, string> = {}) {
+  const configDir = mkdtempSync(path.join(tmpdir(), 'seiton-cli-'))
+  const fullEnv = { SEITON_CONFIG_DIR: configDir, ...env }
+  const out: string[] = []
+  const err: string[] = []
+  const keyring = memoryStore()
+  const fetchMock = vi.fn<typeof fetch>()
+  const deps: CliDeps = {
+    env: fullEnv,
+    isTTY: false,
+    stdout: (text) => out.push(text),
+    stderr: (text) => err.push(text),
+    readStdin: async () => '',
+    openBrowser: vi.fn(),
+    sleep: vi.fn(async () => {}),
+    fetch: fetchMock,
+    gcloudAccessToken: async () => 'gcloud-access-token',
+    stores: { keyring, file: fileStore(fullEnv, (message) => err.push(`warning: ${message}`)) },
+  }
+
+  return {
+    configDir,
+    deps,
+    keyring,
+    fetchMock,
+    async run(...argv: string[]) {
+      out.length = 0
+      err.length = 0
+      const exitCode = await run(argv, deps)
+      return { exitCode, stdout: out.join('\n'), stderr: err.join('\n') }
+    },
+    /** n 回目のリクエスト */
+    request(index = 0) {
+      const [url, init] = fetchMock.mock.calls[index]!
+      return {
+        url: String(url),
+        method: init?.method,
+        headers: new Headers(init?.headers),
+        body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
+      }
+    },
+  }
+}
+
+export const loggedInEnv = { SEITON_TOKEN: TOKEN, SEITON_BASE_URL: BASE_URL }

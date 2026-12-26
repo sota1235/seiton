@@ -18,7 +18,7 @@ import {
  *
  * GET ではなく POST なのは、副作用（GCP 側の SA 作成）を伴うため。
  */
-export const POST = withAuth({ permission: ['integration', 'create'] }, async ({ organizationId }) => {
+export const POST = withAuth({ sessionOnly: true, permission: ['integration', 'create'] }, async ({ organizationId }) => {
   try {
     const serviceAccount = await provisionTenantServiceAccount(organizationId)
     return NextResponse.json({ email: serviceAccount.email })

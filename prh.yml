@@ -240,3 +240,8 @@ rules:
   - expected: ユーザー
     patterns:
       - /ユーザ(?![ー])/
+  # 設定画面のラベルに合わせる
+  - expected: API トークン
+    patterns:
+      - APIトークン
+      - パーソナルアクセストークン

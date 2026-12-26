@@ -17,7 +17,7 @@ const bodySchema = z.object({
 /** 廃止予定の宣言を設定・解除する（spec-inventory-lifecycle.md §5 #1） */
 export const POST = withAuth(
   { permission: ['inventory', 'update'], params: paramsSchema, mapError: credentialErrorResponse },
-  async ({ organizationId, userId, params, req }) => {
+  async ({ organizationId, actor, params, req }) => {
     // JSON でない body も 400 'Bad Request' に揃えるため、body の検証は options に寄せず手書きのまま
     const parsedBody = bodySchema.safeParse(await req.json().catch(() => null))
     if (!parsedBody.success) {
@@ -31,8 +31,7 @@ export const POST = withAuth(
       ...(parsedBody.data.note !== undefined
         ? { note: parsedBody.data.note?.trim() ? parsedBody.data.note.trim() : null }
         : {}),
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
     return NextResponse.json({ success: true })
   },

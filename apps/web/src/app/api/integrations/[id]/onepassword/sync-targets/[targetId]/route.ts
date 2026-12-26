@@ -14,14 +14,13 @@ const paramsSchema = z.object({ id: idSchema, targetId: idSchema })
  * 再検出される（行 = 却下の記憶のため）。UI 側は未検出・タグ外れの行のみに削除を出す
  */
 export const DELETE = withAuth(
-  { permission: ['integration', 'update'], params: paramsSchema, mapError: onepasswordSyncTargetErrorResponse },
-  async ({ organizationId, userId, params }) => {
+  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema, mapError: onepasswordSyncTargetErrorResponse },
+  async ({ organizationId, actor, params }) => {
     await deleteOnePasswordSyncTarget({
       integrationId: params.id,
       organizationId,
       targetId: params.targetId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
     return new NextResponse(null, { status: 204 })
   },

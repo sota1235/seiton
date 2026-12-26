@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { CREDENTIAL_NAME_MAX_LENGTH } from '@seiton/shared'
+import {
+  API_TOKEN_MAX_EXPIRES_IN_DAYS,
+  API_TOKEN_NAME_MAX_LENGTH,
+  API_TOKEN_SCOPES,
+  CREDENTIAL_NAME_MAX_LENGTH,
+} from '@seiton/shared'
 
 /** CUID2 ID スキーマ（全リソースの ID 共通） */
 export const idSchema = z.string().min(1).max(36)
@@ -126,3 +131,10 @@ export const noteMemberIdsSchema = z.array(idSchema).min(1).max(200)
 
 /** ノートテンプレート名スキーマ */
 export const noteTemplateNameSchema = z.string().min(1).max(100)
+
+/** API トークンの発行内容（設定画面での発行と CLI の承認で共通） */
+export const apiTokenInputSchema = z.object({
+  name: z.string().trim().min(1).max(API_TOKEN_NAME_MAX_LENGTH),
+  scope: z.enum(API_TOKEN_SCOPES),
+  expiresInDays: z.number().int().min(1).max(API_TOKEN_MAX_EXPIRES_IN_DAYS),
+})
