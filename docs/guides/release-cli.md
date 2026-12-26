@@ -14,31 +14,44 @@ Trusted Publishing は npm に存在するパッケージにしか設定でき�
 1. npm にログインし、`sota1235` のアカウントであることを確かめる（`@seiton` スコープは別の利用者のものなので使えない）
 
    ```bash
-   npm login
-   npm whoami   # sota1235
+   npm login --registry=https://registry.npmjs.org/
+   npm whoami --registry=https://registry.npmjs.org/   # sota1235
    ```
+
+   ユーザー名とパスワードを聞かれて 403 になるときは、`npm config get registry` が `https://registry.npmjs.org/` 以外を指していないかを確かめる
 
 2. 最初のバージョンを公開する
 
    ```bash
    git switch main && git pull && pnpm install --frozen-lockfile
+   pnpm --filter @sota1235/seiton-cli run build
    pnpm --filter @sota1235/seiton-cli run package:check
    out=$(mktemp -d)
    pnpm --filter @sota1235/seiton-cli pack --pack-destination "$out"
-   npm publish "$out"/*.tgz --access public
+   tar tzf "$out"/*.tgz   # package/dist/index.js が入っていること
+   npm publish "$out"/*.tgz --access public --registry=https://registry.npmjs.org/
    ```
 
-3. GitHub のリポジトリ設定で、公開を始められる人と場所を絞る
+   `build` を先に実行するのは、pnpm で `ignoreScripts` を有効にしていると `pack` のときに自動でビルドされず、`dist` が入らないため
+
+3. 公開されたことを確かめる
+
+   ```bash
+   npm view @sota1235/seiton-cli version --registry=https://registry.npmjs.org/   # 公開したバージョン
+   ```
+
+   `0.0.0-stage` と出るときは、仮置きされて承認を待っている。`npm stage list @sota1235/seiton-cli` で ID を調べ、`npm stage download <stage-id>` で中身を確かめてから `npm stage approve <stage-id>` で公開する
+4. GitHub のリポジトリ設定で、公開を始められる人と場所を絞る
    - **Environments** に `npm` を作り、Deployment branches and tags を `cli-v*` のタグだけに限定する
    - **Rulesets** でタグ `cli-v*` の作成・更新・削除を管理者だけに限定する。これが無いと、書き込み権限を持つ人なら誰でも `main` にないコードを仮置きできる
-4. Trusted Publishing を設定する。CI には仮置きだけを許可し、直接の公開（`--allow-publish`）は許可しない
+5. Trusted Publishing を設定する。CI には仮置きだけを許可し、直接の公開（`--allow-publish`）は許可しない
 
    ```bash
    npm trust github @sota1235/seiton-cli --file publish-cli.yml --repo sota1235/seiton --env npm --allow-stage-publish
    ```
 
    設定は 2 日以内に一度使わないと失効する。すぐに次のバージョンを出さない場合は、出す直前に設定する
-5. npmjs.com のパッケージ設定の Publishing access で、トークンによる公開を禁止する（**Require two-factor authentication and disallow tokens**）
+6. npmjs.com のパッケージ設定の Publishing access で、トークンによる公開を禁止する（**Require two-factor authentication and disallow tokens**）
 
 ## 新しいバージョンを公開する
 
