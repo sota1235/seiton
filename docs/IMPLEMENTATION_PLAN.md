@@ -28,6 +28,7 @@
 | **Phase 11** | ノート（Note）による束ね管理 | 複数の Credential / Location を 1 つのノートにまとめ、メモ・管理者・機密性をグループ単位で管理できる |
 | **Phase 12** | Location サービス / タイプ・Manual インテグレーション廃止 | Integrations に自動連携のみが表示され、Location にカスタムサービス / タイプを設定できる |
 | **Phase 13** | サービス定義の Credential / Location 統合 | 1 つのサービス（プリセット / カスタム）を Credential のキータイプと Location のロケーションタイプの両方で共有できる |
+| **Phase 14** | seiton CLI（ローカル AI エージェント向け） | 手元のエージェントが CLI で Credential の登録・紐付け・ローテーション記録を人手なしに完了でき、監査ログにトークン経由と記録される |
 
 ---
 
@@ -618,13 +619,90 @@ credential_services / location_services に分離しているサービス定義�
 
 ---
 
+## Phase 14: seiton CLI（ローカル AI エージェント向け）
+
+### 目的
+ローカルで動く AI エージェント（Claude Code 等）が seiton を読み書きできる CLI を提供し、「キーを触った直後に台帳を更新する」をエージェントの手順に組み込めるようにする。
+
+> 詳細仕様: `docs/spec-cli.md`（設計時からの変更点は同 §14。主要論点: npm registry で配布し private registry にも出せる・ブラウザログインを 14-1 で提供・member もトークン発行可・トークンのセルフインベントリは後回し・監査ログは `Actor` 判別共用体で記録）
+
+### Phase 14-0: 監査ログの `Actor` 型リファクタリング（完了・#231）
+
+CLI の他の要素を含めず、この変更単体でレビュー・マージできる粒度にする（`docs/spec-cli.md` §7.4）。
+
+#### packages/db
+- [x] `src/actor.ts` に共有型 `Actor`（`user` / `api_token` / `slack_user` / `system` の判別共用体）と `isHumanActor()` を追加 + テスト
+- [x] `createAuditLog` の引数を `actor: Actor` に変更し、`api_token` に `apiTokenId` が無い / それ以外にある場合は throw する実行時チェック + テスト
+- [x] `audit_logs.api_token_id varchar(36)`（nullable・FK なし）のマイグレーション（手書き・journal の `when` は実タイムスタンプ）+ `pnpm db:erd`
+- [x] サービス 11 ファイルの `actorType` / `actorId` 引数を `actor: Actor` に統一（重複型定義を削除）
+- [x] `onepassword-sync-target-service.ts` の `actorType === 'user'` 分岐を `isHumanActor(actor)` に置換
+
+#### apps/web
+- [x] `withAuth` が `authCtx.actor`（この時点では常に `{ actorType: 'user', actorId }`）を提供
+- [x] Route Handler の `actorType: 'user', actorId: userId`（約 180 か所）を `actor: authCtx.actor` に置換
+- [x] `api/inventory/[nhiId]/route.ts` の `createAuditLog` 直接呼び出しをサービス層へ移す
+- [x] 履歴 UI（`audit-history-section.tsx`）のラベルに `api_token` → 「CLI」を追加
+- [x] `withInternalAuth` 経由（slack-app）・スキャナの `slack_user` / `system` は各自で `Actor` を組み立てる形に揃える
+
+### Phase 14-1: PAT 認証・ブラウザログイン + 基本コマンド（実装完了・#233 / #235〜#238。公開は未実施）
+
+#### packages/db
+- [x] `api_tokens` テーブル（`token_hash` unique・`identifier_hint`・`scope`・`expires_at`・`last_used_at`・`revoked_at`）+ マイグレーション + ERD
+- [x] `cli_auth_codes` テーブル（コードのハッシュ・承認内容・`code_challenge`・期限・消費日時）
+- [x] `services/api-token-service.ts`（発行・失効・検証・上限 10 個・`last_used_at` の 5 分間引き更新・監査ログ `api_token.create` / `api_token.revoke`）+ テスト
+- 見送り: `@seiton/shared` への API レスポンス型の切り出し（`docs/spec-cli.md` §12-5）
+
+#### apps/web
+- [x] `withAuth` の PAT 対応（`Authorization: Bearer seiton_pat_...` → `actor: api_token`）・`read` スコープでの書き込み拒否（`TOKEN_SCOPE`）・画面からだけ行う操作の除外（`sessionOnly` → `TOKEN_NOT_ALLOWED`）+ テスト
+- [x] `GET /api/me`、`GET / POST /api/settings/api-tokens`、`DELETE /api/settings/api-tokens/:id`
+- [x] ブラウザログイン: `/cli/authorize` ページ、`POST /api/cli/auth/authorize` / `exchange`（PKCE。トークンは交換時に作成）+ テスト・E2E
+- [x] `/settings` に「API トークン」セクション（一覧・発行ダイアログ（値は 1 回だけ表示）・失効）+ Storybook + E2E（`e2e/api-tokens.spec.ts`）
+- [x] 履歴 UI で `api_tokens` を JOIN してトークン名を表示
+- [x] ユーザードキュメント `content/docs/cli/setup.md`・`DOC_SECTIONS` に `cli`・`prh.yml` に「API トークン」
+
+#### apps/cli（新規 `@sota1235/seiton-cli`。npm registry で配布）
+- [x] パッケージ雛形（`commander` + `zod`、`tsx` 実行、Vitest、oxlint）
+- [x] 配布の準備: `esbuild` でのバンドル・公開物の動作確認（`check-package.mjs`）・公開ワークフロー（`publish-cli.yml`。Trusted Publishing で仮置きし、承認後に公開）・公開手順（`docs/release-cli.md`）
+- [ ] npm と GitHub の初回設定、最初のバージョンの公開
+- [ ] 実際の IAP 環境と、macOS / Windows のキーチェーン・ブラウザ起動での動作確認
+- [x] 設定・認証: `config.json`（メタデータ・`proxyAuth`）、キーチェーン保管（`@napi-rs/keyring`）+ ファイルフォールバック、`SEITON_TOKEN`、`auth login`（ブラウザ: PKCE + loopback / `--with-token`）/ `auth logout` / `auth status` / `whoami`
+- [x] 前段プロキシ通過（opt-in）: `proxyAuth.mode = gcp-iap-self-signed-jwt`（gcloud のアクセストークンで signJwt・パス単位キャッシュ）/ `static`。`X-Goog-IAP-Generated-Response` の検知 → `PROXY_AUTH`
+- [x] 出力・エラー契約: `--format json|table|ndjson`（非 TTY は json）・stderr の `{ error: { code, message, status, details } }`・exit code 0〜8・`--yes` / `--dry-run` / `--quiet` / `--verbose`
+- [x] コマンド: `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration`（一覧・スキャン・履歴のみ）
+- [x] `schema`・`agent-guide [--skill]`
+- [x] `fetch` モックによる単体テスト、E2E での契約テスト（起動した web に対して主要コマンドを実行）
+
+#### インフラ（`sota1235_terraform`）
+- [ ] CLI 用 SA（`seiton-cli-iap`）の作成、IAP の `roles/iap.httpsResourceAccessor`、利用者への `roles/iam.serviceAccountTokenCreator`
+
+### Phase 14-2: ブラウザログイン（14-1 に統合）
+npm 配布の CLI の最初の体験になるため 14-1 に前倒しした。以降の番号は変えない。
+
+### Phase 14-3: MCP サーバー
+- [ ] `seiton mcp`（stdio）。ツールは CLI / `schema` と同じ `CommandDefinition` から作る。`read` スコープ時は書き込みツールを登録しない
+- [ ] ユーザードキュメント `content/docs/cli/agents.md`
+
+### Phase 14-4: 運用機能
+- [ ] トークンのセルフインベントリ（`seiton` プリセットに keyType `Personal Access Token`、managed Credential、日次アーカイブ）
+- [ ] `credential list` の `identifierHint` フィルタ、レート制限
+
+### ✅ フェーズ完了の確認
+- 14-0: 既存の全テスト・E2E が通り、監査ログの `actor_type` / `actor_id` の値が変更前と同じ
+- 14-1: npm からインストールした CLI で `seiton auth login` をブラウザ承認し、エージェントが「キー発行 → `credential create` → `link create`」を人手なしに完了できる。CLI 経由の操作が履歴に「CLI（トークン名）」と表示される
+
+---
+
 ## 現在地・引き継ぎメモ
 
 > **このセクションは作業のたびに更新すること**
 
 ### 現在のステータス
 - 現在フェーズ: **Phase 13 完了 + インベントリのライフサイクル再編（spec-inventory-lifecycle.md Phase A〜C）実装済み**
-- 最終更新: 2026-08-27
+- 最終更新: 2026-12-26
+
+### 直近の完了（Phase 14-0 / 14-1: seiton CLI）
+- API トークン・ブラウザログイン・CLI（参照 / 登録・更新 / `schema` / `agent-guide`）・npm 公開ワークフローを実装済み（`docs/spec-cli.md`。設計時からの変更点は同 §14）
+- 次: `docs/release-cli.md` の初回設定と最初のバージョンの公開、CLI 用 SA の作成（`sota1235_terraform`）、IAP 環境と各 OS のキーチェーンでの動作確認。その後 Phase 14-3（MCP サーバー）
 
 ### 直近の完了（インベントリのライフサイクル再編）
 - Credential / Location を active / archived の 2 状態 + 発行元同期列（issuer_*）+ 意思列（planned_action）に再編（`docs/spec-inventory-lifecycle.md`。マイグレーション 0026 / 0027）
