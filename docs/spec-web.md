@@ -332,7 +332,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 ### 認証・認可
 
 - **Web UI → API**: Auth.js のセッション Cookie
-- **CLI 等 → API**: API トークン（`Authorization: Bearer seiton_pat_...`）。`withAuth` がセッションより優先して検証し、無効なら 401（`code`: `TOKEN_INVALID` / `TOKEN_EXPIRED` / `TOKEN_REVOKED`）を返す。`read` スコープの変更系リクエストは 403（`TOKEN_SCOPE`）、`withAuth({ sessionOnly: true })` のルートは 403（`TOKEN_NOT_ALLOWED`）。ロールの権限チェックはセッションと同じ
+- **CLI 等 → API**: API トークン（`Authorization: Bearer seiton_pat_...`）。`withAuth` がセッションより優先して検証し、無効なら 401（`code`: `TOKEN_INVALID` / `TOKEN_EXPIRED` / `TOKEN_REVOKED`）を返す。`read` スコープの変更系リクエストは 403（`TOKEN_SCOPE`）、`withAuth({ sessionOnly: true })` のルート（トークン管理、ロール・チームの変更、サービス設定、インテグレーションの接続・認証情報・切断）は 403（`TOKEN_NOT_ALLOWED`）。ロールの権限チェックはセッションと同じ
 - **slack-app → API**: Google-signed ID Token（`Authorization: Bearer <token>` ヘッダー）
 - **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。権限不足時は 403 を返す。各ルートは `withAuth({ permission: [resource, action], params, body, mapError }, handler)` で権限チェック・パスパラメータ／ボディの Zod 検証・サービス層エラーの HTTP 変換を宣言し、ハンドラには検証済みの入力だけが渡る（`apps/web/src/lib/api-auth.ts` / `api-route.ts`）。宣言に収まらない独自フローを持つルートは `requirePermission(authCtx, resource, action)` の early return を直接使う
 

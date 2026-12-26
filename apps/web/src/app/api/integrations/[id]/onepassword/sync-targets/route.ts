@@ -60,7 +60,7 @@ export const GET = withAuth(
 
 /** PATCH: 状態遷移の一括適用（候補の承認 / 却下・同期解除 / 再検討） */
 export const PATCH = withAuth(
-  { permission: ['integration', 'update'], params: paramsSchema, mapError: onepasswordSyncTargetErrorResponse },
+  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema, mapError: onepasswordSyncTargetErrorResponse },
   async (input) => {
     const { organizationId, userId, actor, params, req } = input
 

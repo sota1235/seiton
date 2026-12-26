@@ -14,7 +14,7 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
 })
 
 export const POST = withAuth(
-  { permission: ['settings', 'create'], body: postSchema, mapError: serviceConfigErrorResponse },
+  { sessionOnly: true, permission: ['settings', 'create'], body: postSchema, mapError: serviceConfigErrorResponse },
   async ({ organizationId, actor, body }) => {
     const result = await createCustomService(organizationId, body.name, actor)
     return NextResponse.json({ service: result }, { status: 201 })

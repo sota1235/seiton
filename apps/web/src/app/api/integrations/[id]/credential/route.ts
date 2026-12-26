@@ -28,7 +28,7 @@ const paramsSchema = z.object({ id: idSchema })
 
 /** PUT: credential 更新（全置換）。既存の認証情報は上書きされる */
 export const PUT = withAuth(
-  { permission: ['integration', 'update'], params: paramsSchema, body: credentialSchema },
+  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema, body: credentialSchema },
   async ({ organizationId, actor, params, body }) => {
     const { id } = params
 
@@ -110,7 +110,7 @@ export const PUT = withAuth(
 
 /** DELETE: credential 削除 */
 export const DELETE = withAuth(
-  { permission: ['integration', 'update'], params: paramsSchema },
+  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema },
   async ({ organizationId, actor, params }) => {
     const { id } = params
 

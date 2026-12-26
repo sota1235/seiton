@@ -21,10 +21,11 @@ vi.mock('@seiton/db', () => ({
   authenticateApiToken: mockAuthenticateApiToken,
   assertValidActor: vi.fn(),
   organizations: { id: 'id' },
-  users: { id: 'id' },
+  users: { id: 'id', organizationId: 'organizationId' },
 }))
 
 vi.mock('drizzle-orm', () => ({
+  and: vi.fn((...conditions: unknown[]) => conditions),
   eq: vi.fn((_col: unknown, val: unknown) => val),
 }))
 
@@ -277,6 +278,17 @@ describe('withAuth（API トークン）', () => {
       token: { id: 'tok-1', name: 'laptop', scope: 'write', expiresAt },
     } satisfies AuthContext)
     expect(mockAuth).not.toHaveBeenCalled()
+  })
+
+  it('トークンの組織に所属するユーザーとして引けなければ 401', async () => {
+    mockToken('write')
+    mockUserFindFirst.mockResolvedValue(undefined)
+    const handler = vi.fn()
+    const res = await withAuth(handler)(tokenRequest(), mockCtx)
+
+    expect(mockUserFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: ['user-1', 'org-1'] }))
+    expect(res.status).toBe(401)
+    expect(handler).not.toHaveBeenCalled()
   })
 
   it.each(['TOKEN_INVALID', 'TOKEN_EXPIRED', 'TOKEN_REVOKED'])(

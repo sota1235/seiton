@@ -13,6 +13,7 @@ const patchSchema = z.object({
 
 export const PATCH = withAuth(
   {
+    sessionOnly: true,
     permission: ['settings', 'update'],
     params: paramsSchema,
     body: patchSchema,
@@ -25,7 +26,7 @@ export const PATCH = withAuth(
 )
 
 export const DELETE = withAuth(
-  { permission: ['settings', 'delete'], params: paramsSchema, mapError: serviceConfigErrorResponse },
+  { sessionOnly: true, permission: ['settings', 'delete'], params: paramsSchema, mapError: serviceConfigErrorResponse },
   async ({ organizationId, actor, params }) => {
     await deleteCustomService(organizationId, params.serviceId, actor)
     return NextResponse.json({ success: true })

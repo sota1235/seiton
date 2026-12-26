@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { parseApiTokenHeader } from '@seiton/shared'
 import type { ApiTokenErrorCode, ApiTokenScope, UserRole, Resource, Action } from '@seiton/shared'
 import type { z } from 'zod'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { assertValidActor, authenticateApiToken, db, organizations, users, type HumanActor } from '@seiton/db'
 import { auth } from './auth'
 import { requirePermission } from './api-authz'
@@ -33,7 +33,9 @@ export type AuthRouteOptions<
   permission?: readonly [Resource, Action]
   /**
    * ブラウザのセッションでのみ呼べるようにし、API トークンは 403 で拒否する。
-   * トークンの発行・失効のように、トークン自身に行わせてはいけない操作に指定する
+   * トークンの発行・失効、ロールやチームの変更、サービス設定、インテグレーションの接続と認証情報など、
+   * 画面からのみ行う操作に指定する（docs/spec-cli.md §6.2・§13）。
+   * トークンで呼べる変更系ルートは api-token-access.test.ts で一覧管理している
    */
   sessionOnly?: boolean
 }
@@ -114,7 +116,7 @@ async function resolveAuthContext(req: NextRequest, sessionOnly: boolean): Promi
   }
 
   const dbUser = await db.query.users.findFirst({
-    where: eq(users.id, subject.userId),
+    where: and(eq(users.id, subject.userId), eq(users.organizationId, subject.organizationId)),
     columns: { role: true },
   })
 

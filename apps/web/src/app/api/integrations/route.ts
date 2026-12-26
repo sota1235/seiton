@@ -35,7 +35,7 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
 })
 
 export const POST = withAuth(
-  { permission: ['integration', 'create'], body: createIntegrationSchema },
+  { sessionOnly: true, permission: ['integration', 'create'], body: createIntegrationSchema },
   async ({ organizationId, actor, body }) => {
     const { type, displayName } = body
     let config: Record<string, unknown> = { ...body.config }

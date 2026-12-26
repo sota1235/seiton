@@ -12,8 +12,23 @@ function tokenClient(token: string) {
 }
 
 test.describe('API トークン', () => {
+  // 途中で失敗しても有効なトークンを残さない（残ると 1 人 10 個の上限に達し、以後の発行が失敗する）
+  let tokenName: string
+
+  test.beforeEach(() => {
+    tokenName = uniqueName('token')
+  })
+
+  test.afterEach(async ({ request }) => {
+    const res = await request.get('/api/settings/api-tokens')
+    const { tokens } = (await res.json()) as { tokens: { id: string; name: string }[] }
+    for (const token of tokens.filter((t) => t.name === tokenName)) {
+      await request.delete(`/api/settings/api-tokens/${token.id}`)
+    }
+  })
+
   test('画面で発行したトークンで API を呼び出せ、失効すると使えなくなる', async ({ page }) => {
-    const name = uniqueName('token')
+    const name = tokenName
     await page.goto('/settings/services')
     const section = page.getByTestId('api-tokens-section')
 
@@ -41,7 +56,7 @@ test.describe('API トークン', () => {
       token: { name, scope: 'read' },
     })
 
-    const write = await client.post('/api/settings/services', { data: { name: uniqueName('Svc') } })
+    const write = await client.post('/api/notes', { data: { title: uniqueName('Note') } })
     expect(write.status()).toBe(403)
     expect(await write.json()).toMatchObject({ code: 'TOKEN_SCOPE' })
 
@@ -56,13 +71,13 @@ test.describe('API トークン', () => {
   })
 
   test('トークンで登録した Credential の変更履歴に、トークンの名前が表示される', async ({ page, request }) => {
-    const name = uniqueName('token')
+    const name = tokenName
     const fixture = await createServiceFixture(request)
     const created = await request.post('/api/settings/api-tokens', {
       data: { name, scope: 'write', expiresInDays: 30 },
     })
     expect(created.status()).toBe(201)
-    const { token, value } = await created.json()
+    const { value } = await created.json()
 
     const client = await tokenClient(value)
     const res = await client.post('/api/inventory/credentials', {
@@ -80,9 +95,6 @@ test.describe('API トークン', () => {
 
     await page.goto(`/inventory/credentials/${credential.id}`)
     await expect(page.getByText(`CLI（${name}）`).first()).toBeVisible()
-
-    // 有効なトークンの上限に達しないよう後始末する
-    await request.delete(`/api/settings/api-tokens/${token.id}`)
   })
 
   test('無効なトークンはログイン画面へリダイレクトせず 401 を返す', async () => {

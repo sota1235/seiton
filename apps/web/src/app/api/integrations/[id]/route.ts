@@ -53,7 +53,7 @@ const patchBodySchema = z
 
 /** PATCH: 表示名 / 接続設定の変更 */
 export const PATCH = withAuth(
-  { permission: ['integration', 'update'], params: paramsSchema, mapError: integrationErrorResponse },
+  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema, mapError: integrationErrorResponse },
   async ({ organizationId, actor, params, req }) => {
     // body の検証失敗は flatten ではなく固定メッセージで返すため手書きで検証する
     const bodyParsed = patchBodySchema.safeParse(await req.json())
@@ -159,7 +159,7 @@ export const PATCH = withAuth(
 )
 
 export const DELETE = withAuth(
-  { permission: ['integration', 'delete'], params: paramsSchema },
+  { sessionOnly: true, permission: ['integration', 'delete'], params: paramsSchema },
   async ({ organizationId, actor, params, req }) => {
     const { id } = params
 

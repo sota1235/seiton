@@ -5,6 +5,7 @@ import { createUserMembershipRoutes } from '@/lib/user-membership-routes'
 const routes = createUserMembershipRoutes({
   paramKey: 'teamId',
   permission: ['team', 'manage_members'],
+  sessionOnly: true,
   mapError: teamErrorResponse,
   createdKey: 'member',
   add: ({ targetId, ...rest }) => addTeamMember({ teamId: targetId, ...rest }),

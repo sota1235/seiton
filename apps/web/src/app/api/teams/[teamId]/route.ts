@@ -48,7 +48,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
 })
 
 export const PATCH = withAuth(
-  { permission: ['team', 'update'], params: paramsSchema, body: updateTeamSchema, mapError: teamErrorResponse },
+  { sessionOnly: true, permission: ['team', 'update'], params: paramsSchema, body: updateTeamSchema, mapError: teamErrorResponse },
   async ({ organizationId, actor, params, body }) => {
     const team = await updateTeam({
       teamId: params.teamId,
@@ -62,7 +62,7 @@ export const PATCH = withAuth(
 )
 
 export const DELETE = withAuth(
-  { permission: ['team', 'delete'], params: paramsSchema, mapError: teamErrorResponse },
+  { sessionOnly: true, permission: ['team', 'delete'], params: paramsSchema, mapError: teamErrorResponse },
   async ({ organizationId, actor, params }) => {
     await deleteTeam({
       teamId: params.teamId,

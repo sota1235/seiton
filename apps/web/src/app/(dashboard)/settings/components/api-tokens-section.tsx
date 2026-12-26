@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -31,25 +31,27 @@ export function ApiTokensSection() {
   const [revokeError, setRevokeError] = useState<string | null>(null)
   const [revoking, setRevoking] = useState(false)
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  // 発行・失効後の再取得と表示切り替えが重なっても、最後に始めた取得の結果だけを使う
+  const latestLoad = useRef(0)
+
+  const load = useCallback(async () => {
+    const loadId = ++latestLoad.current
     try {
-      const res = await fetch(showAll ? `${API_BASE}?all=true` : API_BASE, { signal })
+      const res = await fetch(showAll ? `${API_BASE}?all=true` : API_BASE)
       if (!res.ok) throw new Error(await apiErrorMessage(res, LOAD_ERROR))
       const data = (await res.json()) as { tokens: ApiTokenItem[] }
-      if (signal?.aborted) return
+      if (loadId !== latestLoad.current) return
       setLoaded({ all: showAll, tokens: data.tokens })
       setLoadError(null)
     } catch (err) {
-      if (signal?.aborted) return
+      if (loadId !== latestLoad.current) return
       console.error(err)
       setLoadError(LOAD_ERROR)
     }
   }, [showAll])
 
   useEffect(() => {
-    const controller = new AbortController()
-    load(controller.signal)
-    return () => controller.abort()
+    void load()
   }, [load])
 
   async function handleCreate(input: CreateApiTokenInput): Promise<CreateApiTokenResult> {
