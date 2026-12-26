@@ -29,7 +29,7 @@
 | ファイル | 内容 |
 |---|---|
 | [spec-inventory-lifecycle.md](spec-inventory-lifecycle.md) | Credential / Location のライフサイクル・ステータス管理（active/archived の 2 状態 + 発行元ステータス同期・要対応の導出） |
-| [spec-cli.md](spec-cli.md) | seiton CLI（ローカル AI エージェント向け。認証・コマンド体系・npm 配布・MCP 連携。設計確定・未実装） |
+| [spec-cli.md](spec-cli.md) | seiton CLI（ローカル AI エージェント向け。認証・コマンド体系・npm 配布・MCP 連携） |
 | [spec-note.md](spec-note.md) | ノート（Note）による Credential / Location の束ね管理 |
 | [spec-unified-service.md](spec-unified-service.md) | サービス定義の Credential / Location 統合 |
 | [spec-location-service-type.md](spec-location-service-type.md) | Location のサービス / タイプ・Manual インテグレーション廃止 |
