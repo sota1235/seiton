@@ -250,6 +250,66 @@ test.describe('Inventory', () => {
     await expect(page.getByRole('link', { name: identifier })).toBeVisible()
   })
 
+  test('Credential 一覧の絞り込みは、詳細画面から戻っても再読み込みしても保たれる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const name = uniqueName('cred')
+    const credential = await createCredential(request, fixture, { name })
+    const archiveRes = await request.delete(`/api/inventory/credentials/${credential.id}`)
+    expect(archiveRes.status()).toBe(200)
+
+    const search = page.getByPlaceholder('名前で検索...')
+    const status = page.getByRole('combobox')
+    const link = page.getByRole('link', { name })
+    const expectFiltered = async () => {
+      await expect(link).toBeVisible()
+      await expect(search).toHaveValue(name)
+      await expect(status).toHaveValue('archived')
+    }
+
+    await page.goto('/inventory?tab=credentials')
+    await search.fill(name)
+    await status.selectOption('archived')
+    await expectFiltered()
+    await expect(page).toHaveURL(/tab=credentials&search=.+&status=archived$/)
+
+    // ブラウザの戻る
+    await link.click()
+    await expect(page.getByRole('heading', { name })).toBeVisible()
+    await page.goBack()
+    await expectFiltered()
+
+    // 詳細画面の「Inventory に戻る」
+    await link.click()
+    await expect(page.getByRole('heading', { name })).toBeVisible()
+    await page.getByRole('link', { name: 'Inventory に戻る' }).click()
+    await expectFiltered()
+
+    await page.reload()
+    await expectFiltered()
+
+    // サイドバーからは初期表示に戻る
+    await page.getByRole('link', { name: 'Inventory', exact: true }).click()
+    await expect(page.getByPlaceholder('識別子で検索...')).toHaveValue('')
+  })
+
+  test('Location 一覧の絞り込みは、詳細画面から戻っても保たれる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const identifier = uniqueName('loc')
+    await createLocation(request, fixture, identifier)
+
+    await page.goto('/inventory')
+    const search = page.getByPlaceholder('識別子で検索...')
+    await search.fill(identifier)
+    await page.getByRole('combobox').nth(1).selectOption('unlinked')
+    await page.getByRole('link', { name: identifier }).click()
+    await expect(page.getByRole('link', { name: 'Inventory に戻る' })).toBeVisible()
+    await page.goBack()
+
+    await expect(page.getByRole('link', { name: identifier })).toBeVisible()
+    await expect(search).toHaveValue(identifier)
+    await expect(page.getByRole('combobox').nth(1)).toHaveValue('unlinked')
+  })
+
   test('Credential の情報を編集できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
@@ -13,47 +13,40 @@ import { LocationTable } from './components/location-table'
 import { CredentialTable } from './components/credential-table'
 import { CreateCredentialDialog } from './components/create-credential-dialog'
 import { CreateLocationDialog } from './components/create-location-dialog'
+import { parseInventoryView, rememberInventoryQuery, toInventoryQuery, type InventoryView } from './inventory-view'
 import type { CreateCredentialFormData } from './components/create-credential-dialog'
 import type { CreateLocationFormData } from './components/create-location-dialog'
-import type { InventoryTab } from './components/inventory-tabs'
-import type { LocationFilters, CredentialFilters } from './components/inventory-filters'
 import type { LocationItem } from './components/location-table'
 import type { CredentialItem } from './components/credential-table'
 
-const validTabs: InventoryTab[] = ['locations', 'credentials']
-
-function parseTab(value: string | null): InventoryTab {
-  if (value && validTabs.includes(value as InventoryTab)) {
-    return value as InventoryTab
-  }
-  return 'locations'
-}
-
 export default function InventoryPage() {
   const searchParams = useSearchParams()
-  const router = useRouter()
-  const [activeTab, setActiveTab] = useState<InventoryTab>(() => parseTab(searchParams.get('tab')))
+  const [view, setView] = useState<InventoryView>(() => parseInventoryView(searchParams))
+  const { tab: activeTab, locationFilters, credentialFilters } = view
   const [loading, setLoading] = useState(true)
   const [locationItems, setLocationItems] = useState<LocationItem[]>([])
   const [credentialItems, setCredentialItems] = useState<CredentialItem[]>([])
-  const [locationFilters, setLocationFilters] = useState<LocationFilters>({
-    search: '',
-    serviceId: '',
-    linkStatus: '',
-    status: '',
-  })
-  const [credentialFilters, setCredentialFilters] = useState<CredentialFilters>({
-    search: '',
-    serviceId: '',
-    status: '',
-  })
   const { services } = useLocationOptions(true)
-  const handleTabChange = useCallback((tab: InventoryTab) => {
-    setActiveTab(tab)
-    const params = new URLSearchParams(searchParams.toString())
-    params.set('tab', tab)
-    router.replace(`?${params.toString()}`)
-  }, [searchParams, router])
+
+  // 詳細画面へ移動して戻ったときに同じ表示へ戻れるよう、表示状態を URL に残す。
+  // 入力中の値（特に日本語の変換中）が URL の反映待ちで遅れないよう、画面の状態は state を正とする。
+  // router.replace は 1 文字ごとにサーバーへ問い合わせるため、履歴の書き換えだけを行う
+  const updateView = useCallback((patch: Partial<InventoryView>) => {
+    const next = { ...view, ...patch }
+    setView(next)
+    window.history.replaceState(null, '', `?${toInventoryQuery(next)}`)
+  }, [view])
+
+  // サイドバーの Inventory など、この画面の外から URL が変わったときは URL に合わせる。
+  // searchParams は自分の書き換えより遅れて届くことがあるため、実際の URL と比べる
+  useEffect(() => {
+    const current = parseInventoryView(new URLSearchParams(window.location.search))
+    setView((prev) => (toInventoryQuery(prev) === toInventoryQuery(current) ? prev : current))
+  }, [searchParams])
+
+  useEffect(() => {
+    rememberInventoryQuery(toInventoryQuery(view))
+  }, [view])
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [createLocationDialogOpen, setCreateLocationDialogOpen] = useState(false)
@@ -208,7 +201,7 @@ export default function InventoryPage() {
 
       <InventoryTabs
         activeTab={activeTab}
-        onTabChange={handleTabChange}
+        onTabChange={(tab) => updateView({ tab })}
       />
 
       <div className="mt-4 mb-4">
@@ -216,8 +209,8 @@ export default function InventoryPage() {
           tab={activeTab}
           locationFilters={locationFilters}
           credentialFilters={credentialFilters}
-          onLocationFilterChange={setLocationFilters}
-          onCredentialFilterChange={setCredentialFilters}
+          onLocationFilterChange={(filters) => updateView({ locationFilters: filters })}
+          onCredentialFilterChange={(filters) => updateView({ credentialFilters: filters })}
           services={services}
           locationServices={services}
         />

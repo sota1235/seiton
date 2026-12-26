@@ -102,6 +102,7 @@ Google Cloud / AWS が両側に重複定義されている。
 | Claude | - | API Key, Admin API Key | （なし） |
 | 1Password | - | Service Account Token, Connect Token, Events API Token | Vault Item / `onepassword_vault_item` |
 | Notion | - | Internal Integration Secret, OAuth Access Token | （なし） |
+| Sentry | - | Organization Token, Service Account Token, Internal Integration Token, Personal Token, DSN | （なし） |
 
 ---
 

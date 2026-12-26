@@ -4,8 +4,8 @@ import { apiErrorMessage } from '@/lib/api-error'
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
-import { ArrowLeft } from 'lucide-react'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { InventoryBackLink } from '../components/inventory-back-link'
 import { LocationDetailHeader } from './components/location-detail-header'
 import { LocationInfoSection } from './components/location-info-section'
 import { LocationEditForm } from './components/location-edit-form'
@@ -205,10 +205,7 @@ export default function InventoryDetailPage() {
   if (!data) {
     return (
       <div className="p-4 sm:p-8">
-        <NextLink href="/inventory" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-          <ArrowLeft className="w-4 h-4" />
-          Inventory に戻る
-        </NextLink>
+        <InventoryBackLink fallbackTab="locations" />
         <p className="text-muted-foreground">データが見つかりませんでした。</p>
       </div>
     )
@@ -216,10 +213,7 @@ export default function InventoryDetailPage() {
 
   return (
     <div className="p-4 sm:p-8 max-w-4xl">
-      <NextLink href="/inventory" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-        <ArrowLeft className="w-4 h-4" />
-        Inventory に戻る
-      </NextLink>
+      <InventoryBackLink fallbackTab="locations" />
 
       <LocationDetailHeader
         identifier={data.location.identifier}

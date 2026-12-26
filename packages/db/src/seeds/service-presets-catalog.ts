@@ -278,11 +278,54 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [],
   },
   {
+    name: 'Sentry',
+    displayOrder: 9,
+    keyTypes: [
+      {
+        name: 'Organization Token',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://docs.sentry.io/account/auth-tokens/',
+        revocationGuideText:
+          'Sentry の Organization Settings → Developer Settings → Organization Tokens から対象のトークンを Revoke する。失効できるのは組織の Owner と Manager のみ。',
+      },
+      {
+        name: 'Service Account Token',
+        displayOrder: 1,
+        revocationGuideUrl: 'https://docs.sentry.io/organization/service-accounts/',
+        revocationGuideText:
+          'Sentry の Organization Settings → Service Accounts → 対象アカウントの Access Tokens から該当トークンを Revoke する。操作できるのは組織の Owner と Manager のみ。',
+      },
+      {
+        name: 'Internal Integration Token',
+        displayOrder: 2,
+        revocationGuideUrl:
+          'https://docs.sentry.io/integrations/integration-platform/internal-integration/',
+        revocationGuideText:
+          'Sentry の Organization Settings → Integrations → Custom Integrations → 対象の Internal Integration のトークン一覧から該当トークンを Revoke する。',
+      },
+      {
+        name: 'Personal Token',
+        displayOrder: 3,
+        revocationGuideUrl: 'https://docs.sentry.io/account/auth-tokens/',
+        revocationGuideText:
+          'Sentry の Account Settings → Developer Settings → Personal Tokens から対象のトークンを Revoke する。トークンを作成した本人が操作する。',
+      },
+      {
+        name: 'DSN',
+        displayOrder: 4,
+        revocationGuideUrl: 'https://docs.sentry.io/concepts/key-terms/dsn-explainer/',
+        revocationGuideText:
+          'Sentry の対象プロジェクトの設定 → Client Keys (DSN) から該当キーを無効化または削除する。DSN はイベントの送信だけができる公開可能な値だが、無効にするとその DSN を使うアプリのイベントが届かなくなる。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
     // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 9,
+    displayOrder: 10,
     keyTypes: [],
     locationTypes: [
       {
