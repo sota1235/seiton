@@ -134,7 +134,7 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 
 - アプリ層の認証（セッション Cookie / PAT / `INTERNAL_API_SECRET`）は seiton 自身で完結し、IAP のヘッダ（`X-Goog-Authenticated-User-*` / `x-goog-iap-jwt-assertion`）を**読まない・信用しない**。IAP は「追加の防御層」であり、外しても seiton の認可は変わらない
 - `Authorization` ヘッダは seiton 用に予約する。前段プロキシへの資格情報は **`Proxy-Authorization`** に載せる（IAP はこのヘッダを受け付ける。既存の slack-app → web・デプロイ時のヘルスチェックと同じ流儀）
-- クライアント側のプロキシ通過は **opt-in の設定**で有効化し、既定は「何もしない」。slack-app の `WEB_API_ID_TOKEN_AUDIENCE`（未設定なら付与しない）と同じ扱いにする
+- クライアント側のプロキシ通過は **opt-in の設定**で有効化し、既定は「何もしない」。slack-app の `WEB_API_ID_TOKEN_AUDIENCE`（未設定なら付与しない）と同じ扱いにする。ただし、seiton 自身が IAP の内側にあると分かっている環境では、ブラウザログイン時に web から CLI へ設定を渡す（下記「自動設定」）
 
 この原則は既存コードでは暗黙になっているため、`docs/TECH_SPEC.md` §5 に明文化する（§12-2。未対応）。
 
@@ -148,7 +148,7 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 
 #### CLI のプロキシ通過（opt-in）
 
-`auth login` の `--proxy-auth` / `--proxy-service-account` で指定し、`config.json` の `proxyAuth` に保存する。既定は `none`。
+`auth login` の `--proxy-auth` / `--proxy-service-account` で指定するか、下記の自動設定で受け取り、`config.json` の `proxyAuth` に保存する。既定は `none`。設定は接続先（`baseUrl`）と組で扱い、別の接続先には使わない。
 
 | mode | 動作 | 必要なもの |
 |---|---|---|
@@ -180,6 +180,9 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 ```
 
 - ユーザーの手順は `gcloud auth login` を一度だけ。以後は CLI が ②〜③ を自動で行う。署名済み JWT・アクセストークンは保存せずプロセス内でのみ扱う（§5.5 のキーチェーンにも入れない）
+- **自動設定**: web に環境変数 `CLI_IAP_SERVICE_ACCOUNT` を設定すると、承認画面（§5.4）がコールバックの `iap_service_account` で SA を CLI に渡し、CLI は `gcp-iap-self-signed-jwt` として保存する。承認画面を開けるのは IAP を通過したブラウザだけなので、利用者は IAP の有無を意識せず `seiton auth login --base-url <URL>` だけで済む。未設定（IAP のない環境）なら何も渡さない
+  - `--proxy-auth` / `--proxy-service-account` の指定と、保存済みの `static` を優先する。保存済みの SA は、管理者の変更に追随できるよう、渡された SA で置き換える。`--with-token` はブラウザを通らないため対象外
+  - CLI は `state` が一致するコールバックからだけ受け取り、SA のメールアドレスの形式を検証する。JWT の `aud` は利用者が指定した接続先の URL に固定されるため、不正なサーバーが別の SA を渡しても、他のサイトで使える JWT は得られない
 - IAP 層での主体は SA になり「誰が」は seiton 層の PAT で識別する。IAP 側の監査で個人を追いたい場合は、ユーザーごとに SA を分けるか、IAP をカスタム OAuth クライアントへ移行して `static` / 将来の `gcp-iap-id-token` モードでユーザー自身の ID トークンを使う
 - `gcloud` が無い・未ログイン・signJwt が 403 のときは `PROXY_AUTH` エラー（exit 8）で必要な手順（`gcloud auth login`、SA への `serviceAccountTokenCreator`）を案内する
 - レスポンスに `X-Goog-IAP-Generated-Response: true` が付いていたら IAP に弾かれたと判定し、JSON でないボディをそのまま出さず `PROXY_AUTH` エラーにする（エージェントがログイン画面の HTML を読んで迷わないように）
@@ -565,7 +568,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 - `/settings` のトークン管理 UI + E2E + ユーザードキュメント（`cli/setup.md`）
 - `apps/cli`: キーチェーン保管（`@napi-rs/keyring`）とフォールバック、前段プロキシ通過（`gcp-iap-self-signed-jwt` / `static`）、`auth login`（ブラウザ / `--with-token`）/ `auth status` / `whoami` / `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration` / `schema` / `agent-guide`
 - npm registry への公開ワークフローと手順（§4.1）。**最初のバージョンの公開と npm・GitHub の設定は未実施**（`docs/release-cli.md`）
-- **未対応**: CLI 用 SA（`seiton-cli-iap`）の作成と IAM 付与（`sota1235_terraform`）、実際の IAP 環境と各 OS のキーチェーンでの動作確認、self-signed JWT の純粋関数部分の `@seiton/shared` への切り出し
+- **未対応**: 実際の IAP 環境と各 OS のキーチェーンでの動作確認、self-signed JWT の純粋関数部分の `@seiton/shared` への切り出し
 
 **完了の確認**: npm からインストールした CLI で `seiton auth login` をブラウザ承認し、エージェントが U1（発行したキーの登録と紐付け）を人間の介入なしに完了できる。CLI 経由の操作が監査ログにトークン名付きで残る。
 
