@@ -48,7 +48,7 @@ const sampleLogs: AuditLogEntry[] = [
     id: 'log-4',
     actorType: 'api_token',
     actorId: 'user-1',
-    apiTokenId: 'token-1',
+    apiTokenName: 'claude-code on macbook',
     action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
     resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
     resourceId: 'sub-1',

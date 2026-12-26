@@ -11,6 +11,7 @@ import {
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { withApiTokenNames } from '@/lib/audit-log-token-names'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
@@ -132,7 +133,10 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
     .slice(0, HISTORY_PREVIEW_LIMIT + 1)
 
   const hasMore = fetchedLogs.length > HISTORY_PREVIEW_LIMIT
-  const logs = hasMore ? fetchedLogs.slice(0, HISTORY_PREVIEW_LIMIT) : fetchedLogs
+  const logs = await withApiTokenNames(
+    organizationId,
+    hasMore ? fetchedLogs.slice(0, HISTORY_PREVIEW_LIMIT) : fetchedLogs,
+  )
 
   return NextResponse.json({
     credential: {
