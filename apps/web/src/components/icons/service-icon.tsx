@@ -1,5 +1,6 @@
 import type { ComponentType, SVGProps } from 'react'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
+import { DatadogIcon } from './datadog-icon'
 import { IntegrationIcon } from './integration-icon'
 import { NotionIcon } from './notion-icon'
 import { SeitonIcon } from './seiton-icon'
@@ -20,6 +21,7 @@ const SERVICE_ICON_COMPONENTS: Record<string, ComponentType<SVGProps<SVGSVGEleme
   Stripe: StripeIcon,
   Notion: NotionIcon,
   Sentry: SentryIcon,
+  Datadog: DatadogIcon,
   seiton: SeitonIcon,
 }
 

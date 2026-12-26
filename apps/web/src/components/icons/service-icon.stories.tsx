@@ -25,6 +25,7 @@ const PRESET_NAMES = [
   'Stripe',
   'Notion',
   'Sentry',
+  'Datadog',
   'seiton',
 ]
 
