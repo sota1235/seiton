@@ -110,6 +110,82 @@ test.describe('Inventory', () => {
     await expect(page.getByText('紐付けされた Credential')).toBeVisible()
   })
 
+  test('紐付ける Credential をサービスとキータイプで絞り込める', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const otherFixture = await createServiceFixture(request)
+    const otherTypeName = 'Access Token'
+    const typeRes = await request.post(`/api/settings/services/${fixture.serviceId}/key-types`, {
+      data: { name: otherTypeName },
+    })
+    expect(typeRes.status()).toBe(201)
+    const { keyType } = (await typeRes.json()) as { keyType: { id: string } }
+    const name = uniqueName('cred')
+    const otherTypeCredential = uniqueName('cred')
+    const otherServiceCredential = uniqueName('cred')
+    await createCredential(request, fixture, { name })
+    await createCredential(request, fixture, { name: otherTypeCredential, keyTypeId: keyType.id })
+    await createCredential(request, otherFixture, { name: otherServiceCredential })
+    const location = await createLocation(request, otherFixture, uniqueName('loc'))
+
+    await page.goto(`/inventory/${location.id}`)
+    await page.getByRole('button', { name: 'Credential を登録する' }).click()
+    const dialog = page.getByRole('dialog')
+    const candidate = (text: string) => dialog.getByRole('button', { name: new RegExp(text) })
+    await expect(candidate(otherServiceCredential)).toBeVisible()
+    await expect(dialog.getByLabel('キータイプ')).toBeDisabled()
+
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await expect(candidate(otherServiceCredential)).toBeHidden()
+    await expect(candidate(name)).toBeVisible()
+    await expect(candidate(otherTypeCredential)).toBeVisible()
+
+    await dialog.getByLabel('キータイプ').selectOption({ label: otherTypeName })
+    await expect(candidate(name)).toBeHidden()
+
+    // タブを切り替えても絞り込みは保たれる
+    await dialog.getByRole('button', { name: '新規の Credential を作成する' }).click()
+    await dialog.getByRole('button', { name: '既存の Credential を紐づける' }).click()
+    await expect(dialog.getByLabel('キータイプ')).toHaveValue(keyType.id)
+    await expect(candidate(name)).toBeHidden()
+
+    await candidate(otherTypeCredential).click()
+    await expect(page.getByText('紐付けされた Credential')).toBeVisible()
+  })
+
+  test('紐付ける Location をサービスとタイプで絞り込める', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const otherFixture = await createServiceFixture(request)
+    const otherTypeName = 'Server'
+    const typeRes = await request.post(`/api/settings/services/${fixture.serviceId}/location-types`, {
+      data: { name: otherTypeName },
+    })
+    expect(typeRes.status()).toBe(201)
+    const { type } = (await typeRes.json()) as { type: { id: string } }
+    const identifier = uniqueName('loc')
+    const otherTypeLocation = uniqueName('loc')
+    const otherServiceLocation = uniqueName('loc')
+    await createLocation(request, fixture, identifier)
+    await createLocation(request, fixture, otherTypeLocation, { typeId: type.id })
+    await createLocation(request, otherFixture, otherServiceLocation)
+    const credential = await createCredential(request, fixture, { name: uniqueName('cred') })
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await page.getByRole('button', { name: 'Location を追加' }).click()
+    const dialog = page.getByRole('dialog')
+    const candidate = (text: string) => dialog.getByRole('button', { name: new RegExp(text) })
+    await expect(candidate(otherServiceLocation)).toBeVisible()
+
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await expect(candidate(otherServiceLocation)).toBeHidden()
+    await expect(candidate(identifier)).toBeVisible()
+
+    await dialog.getByLabel('タイプ').selectOption({ label: otherTypeName })
+    await expect(candidate(identifier)).toBeHidden()
+    await candidate(otherTypeLocation).click()
+
+    await expect(page.getByTestId('linked-locations-section').getByText(otherTypeLocation)).toBeVisible()
+  })
+
   test('Location の情報を編集できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const location = await createLocation(request, fixture, uniqueName('loc'))

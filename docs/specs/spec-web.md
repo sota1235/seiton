@@ -142,6 +142,10 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 - 削除は soft-delete（`deleted_at`）で、同一トランザクションで `nhi_links` を削除して Credential との紐付けを解除する
 - いずれも `location.update` / `location.delete` として audit_log に記録
 
+**紐付ける対象の検索**
+- 「Credential を登録」「Location を追加」のダイアログでは、既存の候補を名前（識別子）・サービス・タイプで絞り込んで選ぶ。タイプはサービスを選ぶと指定できる
+- Location の候補は未紐付けのものだけを出す
+
 **ローテーション周期の設定**
 - `rotation_period_days` を Credential ごとに設定する。未設定の場合は期限を見ない
 - 最終ローテーション日時（なければ作成日時）から周期を過ぎると、Inbox に `rotation_due` として出る

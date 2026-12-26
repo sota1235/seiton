@@ -1,11 +1,14 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { Search } from 'lucide-react'
+import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
-import { LoadingIndicator } from '@/components/loading-indicator'
+import {
+  EMPTY_LINK_CANDIDATE_FILTERS,
+  LinkCandidatePicker,
+  type LinkCandidateFilters,
+} from '../../../components/link-candidate-picker'
 import { ManualLocationFields, useManualLocationForm } from '../../../components/manual-location-fields'
 
 type Tab = 'existing' | 'manual'
@@ -14,6 +17,7 @@ type UnlinkedLocation = {
   id: string
   identifier: string
   service: { id: string; name: string }
+  type: { id: string; name: string }
   path: string
   lastSeenAt: string
 }
@@ -29,72 +33,19 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
   const [tab, setTab] = useState<Tab>('existing')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Existing tab state
-  const [locations, setLocations] = useState<UnlinkedLocation[]>([])
-  const [searchQuery, setSearchQuery] = useState('')
-  const [loadingLocations, setLoadingLocations] = useState(true)
+  // Existing tab state（タブを切り替えても絞り込みを保持するためダイアログ側で持つ）
+  const [filters, setFilters] = useState<LinkCandidateFilters>(EMPTY_LINK_CANDIDATE_FILTERS)
 
   // Manual tab state（タブを切り替えても入力を保持するためダイアログ側で持つ）
   const manualForm = useManualLocationForm(open)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
-  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isInitialLoad = useRef(true)
-
-  const fetchUnlinkedLocations = useCallback(async (search: string, showLoading = true) => {
-    if (showLoading) setLoadingLocations(true)
-    try {
-      const params = new URLSearchParams({ linkStatus: 'unlinked' })
-      if (search) params.set('search', search)
-      const res = await fetch(`/api/inventory/locations?${params}`)
-      if (res.ok) {
-        const data = await res.json()
-        setLocations(data.items ?? [])
-      }
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoadingLocations(false)
-    }
-  }, [])
-
-  // ダイアログが開いたときのみフェッチ（タブ切替時は再フェッチしない）
-  // サービス / タイプの選択肢は useLocationOptions が open に連動してフェッチする
-  useEffect(() => {
-    if (open) {
-      isInitialLoad.current = true
-      fetchUnlinkedLocations(searchQuery)
-    }
-    // searchQuery の変更はデバウンスで処理するため依存に含めない
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, fetchUnlinkedLocations])
-
-  // searchQuery の変更はデバウンスして fetch（初回ロードはスキップ）
-  useEffect(() => {
-    if (isInitialLoad.current) {
-      isInitialLoad.current = false
-      return
-    }
-    if (!open || tab !== 'existing') return
-
-    if (debounceTimer.current) clearTimeout(debounceTimer.current)
-    debounceTimer.current = setTimeout(() => {
-      fetchUnlinkedLocations(searchQuery, false)
-    }, 300)
-
-    return () => {
-      if (debounceTimer.current) clearTimeout(debounceTimer.current)
-    }
-  }, [searchQuery, open, tab, fetchUnlinkedLocations])
-
   function resetState() {
     setTab('existing')
-    setSearchQuery('')
-    setLocations([])
+    setFilters(EMPTY_LINK_CANDIDATE_FILTERS)
     manualForm.reset()
     setSubmitError(null)
     setIsSubmitting(false)
-    setLoadingLocations(true)
   }
 
   function handleClose() {
@@ -179,47 +130,35 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
       </div>
 
       {tab === 'existing' ? (
-        <div className="p-5">
-          <div className="relative mb-3">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
-              placeholder="識別子で検索..."
-            />
-          </div>
-
-          <div className="max-h-64 overflow-y-auto space-y-1">
-            {loadingLocations ? (
-              <LoadingIndicator className="py-8 text-sm text-gray-400" />
-            ) : locations.length === 0 ? (
-              <p className="text-sm text-gray-500 py-4 text-center">
-                未リンクの Location がありません。
-              </p>
-            ) : (
-              locations.map((loc) => (
-                <button
-                  key={loc.id}
-                  onClick={() => handleLinkExisting(loc.id)}
-                  disabled={isSubmitting}
-                  className="w-full text-left p-3 border rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400">{loc.service.name}</span>
-                    <span className="text-sm text-gray-900">{loc.identifier}</span>
-                  </div>
-                  {loc.path && (
-                    <span className="text-xs text-gray-400 font-mono truncate block mt-0.5">
-                      {loc.path}
-                    </span>
-                  )}
-                </button>
-              ))
+        open && (
+          <LinkCandidatePicker<UnlinkedLocation>
+            endpoint="/api/inventory/locations?linkStatus=unlinked"
+            typeParam="typeId"
+            typeLabel="タイプ"
+            services={manualForm.fields.services}
+            filters={filters}
+            onFiltersChange={setFilters}
+            searchPlaceholder="識別子で検索..."
+            itemLabel="Location"
+            emptyMessage="未リンクの Location がありません。"
+            disabled={isSubmitting}
+            onSelect={handleLinkExisting}
+            renderItem={(loc) => (
+              <>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm text-gray-900 break-all">{loc.identifier}</span>
+                  <span className="text-xs text-gray-500 shrink-0">{loc.service.name}</span>
+                  <span className="text-xs text-gray-400">{loc.type.name}</span>
+                </div>
+                {loc.path && (
+                  <span className="text-xs text-gray-400 font-mono truncate block mt-0.5">
+                    {loc.path}
+                  </span>
+                )}
+              </>
             )}
-          </div>
-        </div>
+          />
+        )
       ) : (
         <form onSubmit={handleManualSubmit} className="p-5 space-y-4">
           {submitError && <ErrorBanner message={submitError} />}
