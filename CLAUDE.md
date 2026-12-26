@@ -147,6 +147,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `jobs/scanner/src/onepassword*.ts`（スキャン対象・同期候補の検出挙動） | `integrations/1password.md` |
 | `jobs/scanner/src/anthropic*.ts`（スキャン対象・呼び出す API・状態同期） | `integrations/anthropic.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
+| `settings/components/api-token*.tsx`・`create-api-token-dialog.tsx`（API トークンの発行・失効）・`apps/web/src/lib/api-auth.ts`（トークンのエラーコード・スコープ） | `settings/api-tokens.md` |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
 | `inventory/components/credential-table.tsx`（一覧の名前列・検索）・`inventory/credentials/[credentialId]/components/credential-edit-form.tsx`（名前の編集） | `inventory/manual-registration.md`（Credential の名前） |
 | `jobs/scanner/src/*.ts` / `packages/db/src/services/managed-inventory-service.ts`（Credential 名の自動生成規則） | `inventory/manual-registration.md`（自動検出された Credential の名前） |

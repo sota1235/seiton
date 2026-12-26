@@ -10,7 +10,7 @@ const bodySchema = z.object({
 })
 
 export const POST = withAuth(
-  { permission: ['settings', 'delete'], body: bodySchema, mapError: serviceConfigErrorResponse },
+  { sessionOnly: true, permission: ['settings', 'delete'], body: bodySchema, mapError: serviceConfigErrorResponse },
   async ({ organizationId, actor, body }) => {
     await deactivatePreset(organizationId, body.serviceId, actor)
     return NextResponse.json({ success: true })

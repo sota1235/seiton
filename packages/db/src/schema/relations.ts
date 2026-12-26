@@ -19,6 +19,7 @@ import { noteCredentials } from './note-credentials'
 import { noteAdmins } from './note-admins'
 import { scanLogs } from './scan-logs'
 import { scanLogEntries } from './scan-log-entries'
+import { apiTokens } from './api-tokens'
 
 export const identityLocationsRelations = relations(identityLocations, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
@@ -231,5 +232,12 @@ export const locationTypesRelations = relations(locationTypes, ({ many, one }) =
   preset: one(locationTypePresets, {
     fields: [locationTypes.presetId],
     references: [locationTypePresets.id],
+  }),
+}))
+
+export const apiTokensRelations = relations(apiTokens, ({ one }) => ({
+  user: one(users, {
+    fields: [apiTokens.userId],
+    references: [users.id],
   }),
 }))

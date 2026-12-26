@@ -93,6 +93,19 @@ export type {
   UpdateUserRoleParams,
 } from './services/user-service'
 export {
+  createApiToken,
+  listApiTokens,
+  revokeApiToken,
+  authenticateApiToken,
+  ApiTokenServiceError,
+} from './services/api-token-service'
+export type {
+  CreateApiTokenParams,
+  ListApiTokensParams,
+  RevokeApiTokenParams,
+  ApiTokenAuthResult,
+} from './services/api-token-service'
+export {
   createNote,
   updateNote,
   deleteNote,

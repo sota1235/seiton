@@ -13,6 +13,7 @@ const updateRoleSchema = z.object({
 
 export const PATCH = withAuth(
   {
+    sessionOnly: true,
     permission: ['user', 'manage_roles'],
     params: paramsSchema,
     body: updateRoleSchema,

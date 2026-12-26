@@ -328,6 +328,31 @@ CREATE TABLE policies (
 
 ---
 
+### api_tokens
+
+CLI 等が `Authorization: Bearer seiton_pat_...` で送る API トークン。値は保存せず、SHA-256 ハッシュと末尾 4 文字だけを持つ。失効しても行は残す（監査ログの `api_token_id` からトークン名を引くため）。
+
+```sql
+CREATE TABLE api_tokens (
+  id              VARCHAR(36) PRIMARY KEY,
+  organization_id VARCHAR(36) NOT NULL REFERENCES organizations(id),
+  user_id         VARCHAR(36) NOT NULL REFERENCES users(id),  -- 発行者。トークンはこのユーザーとして動作する
+  name            VARCHAR(100) NOT NULL,
+  token_hash      VARCHAR(64) NOT NULL,        -- SHA-256 hex（unique）
+  identifier_hint VARCHAR(50) NOT NULL,        -- 末尾 4 文字
+  scope           VARCHAR(50) NOT NULL,        -- 'read' | 'write'
+  expires_at      TIMESTAMPTZ NOT NULL,
+  last_used_at    TIMESTAMPTZ,                 -- 5 分間隔で間引いて更新
+  revoked_at      TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX api_tokens_token_hash_unique ON api_tokens(token_hash);
+CREATE INDEX idx_api_tokens_org_user ON api_tokens(organization_id, user_id);
+```
+
+---
+
 ### audit_logs
 
 すべての変更操作を記録する。

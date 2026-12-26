@@ -14,6 +14,7 @@ const updateTemplateSchema = z.object({
 
 export const PATCH = withAuth(
   {
+    sessionOnly: true,
     permission: ['note', 'manage_templates'],
     params: paramsSchema,
     body: updateTemplateSchema,
@@ -34,6 +35,7 @@ export const PATCH = withAuth(
 
 export const DELETE = withAuth(
   {
+    sessionOnly: true,
     permission: ['note', 'manage_templates'],
     params: paramsSchema,
     mapError: noteTemplateErrorResponse,

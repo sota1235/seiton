@@ -7,8 +7,8 @@ export type AuditLogEntry = {
   id: string
   actorType: string
   actorId: string | null
-  /** actorType が api_token のときのトークン ID（CLI 経由の操作） */
-  apiTokenId?: string | null
+  /** actorType が api_token のときのトークン名（CLI 経由の操作） */
+  apiTokenName?: string | null
   action: string
   resourceType: string
   resourceId: string
@@ -59,6 +59,12 @@ const ACTOR_TYPE_LABELS: Record<string, string> = {
   slack_user: 'Slack ユーザー',
 }
 
+/** API トークン経由の操作は、どのトークンによるものかを併記する */
+function resolveActorLabel(log: AuditLogEntry): string {
+  const label = ACTOR_TYPE_LABELS[log.actorType] ?? log.actorType
+  return log.apiTokenName ? `${label}（${log.apiTokenName}）` : label
+}
+
 function formatDateTime(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('ja-JP', {
     year: 'numeric',
@@ -91,7 +97,7 @@ export function AuditHistorySection({ logs }: AuditHistorySectionProps) {
                     {resolveActionLabel(log)}
                   </span>
                   <span className="text-xs text-gray-400">
-                    {ACTOR_TYPE_LABELS[log.actorType] ?? log.actorType}
+                    {resolveActorLabel(log)}
                   </span>
                 </div>
                 {log.after && Object.keys(log.after).length > 0 && (

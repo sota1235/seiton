@@ -13,6 +13,7 @@ const postSchema = z.object({
 
 export const POST = withAuth(
   {
+    sessionOnly: true,
     permission: ['settings', 'create'],
     params: paramsSchema,
     body: postSchema,

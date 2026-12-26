@@ -17,6 +17,8 @@ export type UserMembershipRouteConfig = {
   /** パスパラメータ名（例: credentialId / nhiId / teamId） */
   paramKey: string
   permission: readonly [Resource, Action]
+  /** API トークンからの呼び出しを拒否する（withAuth の sessionOnly） */
+  sessionOnly?: boolean
   /** サービス層の例外を HTTP レスポンスに変換する */
   mapError: (err: unknown) => NextResponse | null
   /** POST のレスポンスで追加した行を入れるキー（例: admin / member） */
@@ -34,6 +36,7 @@ const membershipBodySchema = z.object({ userId: userIdSchema })
 export function createUserMembershipRoutes(config: UserMembershipRouteConfig) {
   const options = {
     permission: config.permission,
+    sessionOnly: config.sessionOnly ?? false,
     params: z.object({ [config.paramKey]: idSchema }),
     body: membershipBodySchema,
     mapError: config.mapError,

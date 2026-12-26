@@ -24,6 +24,7 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
 
 export const POST = withAuth(
   {
+    sessionOnly: true,
     permission: ['note', 'manage_templates'],
     body: createTemplateSchema,
     mapError: noteTemplateErrorResponse,

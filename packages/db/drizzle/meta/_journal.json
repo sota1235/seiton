@@ -225,6 +225,13 @@
       "when": 1798249210792,
       "tag": "0031_audit_logs_api_token_id",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798250402628,
+      "tag": "0032_api_tokens",
+      "breakpoints": true
     }
   ]
 }
