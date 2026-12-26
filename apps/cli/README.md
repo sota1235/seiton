@@ -84,7 +84,9 @@ seiton integration scan <id> --wait
 
 ## 認証プロキシの内側にある seiton に接続する
 
-Google Cloud の Identity-Aware Proxy の内側にある場合は、通過に使うサービスアカウントを指定してログインします。`gcloud auth login` 済みで、そのサービスアカウントに対する `roles/iam.serviceAccountTokenCreator` が必要です。
+Google Cloud の Identity-Aware Proxy の内側にある場合は、`gcloud auth login` 済みで、通過に使うサービスアカウントに対する `roles/iam.serviceAccountTokenCreator` を持っている必要があります。
+
+使うサービスアカウントは、seiton 側に設定されていれば（環境変数 `CLI_IAP_SERVICE_ACCOUNT`）、ブラウザで承認したときに CLI へ渡されて保存されます。設定されていないときや `--with-token` でログインするときは、次のように指定します。
 
 ```bash
 seiton auth login --base-url https://<seiton の URL> \

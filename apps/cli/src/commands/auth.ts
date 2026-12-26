@@ -41,7 +41,7 @@ function resolveProxyAuth(options: LoginOptions, current: ProxyAuth): ProxyAuth 
 
 async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
   const { deps, baseUrl } = ctx
-  const proxyAuth = resolveProxyAuth(options, ctx.proxyAuth)
+  let proxyAuth = resolveProxyAuth(options, ctx.proxyAuth)
 
   const save = async (value: string, token: z.infer<typeof tokenInfoSchema>) => {
     // 途中で失敗しても、新しいトークンが前の接続先と組み合わさって送られないよう、先に接続先だけを書き換える
@@ -78,11 +78,18 @@ async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
       deps.stderr(`Approve the login in your browser:\n  ${url}\nWaiting for approval...`)
       if (options.browser) deps.openBrowser(url)
     })
+    const { code, codeVerifier, iapServiceAccount } = approval
+    // フラグと static は利用者が決めたものなので優先する。保存済みのサービスアカウントは、
+    // 管理者が変更したときに追随できるよう、サーバーから渡されたもので置き換える
+    if (iapServiceAccount && !options.proxyAuth && !options.proxyServiceAccount && proxyAuth.mode !== 'static') {
+      proxyAuth = { mode: 'gcp-iap-self-signed-jwt', serviceAccount: iapServiceAccount }
+      deps.stderr(`This seiton is behind Cloud IAP. Passing it as ${iapServiceAccount} (uses your gcloud login).`)
+    }
     // 交換するとトークンが発行されるため、設定ファイルに書けることを先に確かめる
     await saveProfile(deps.env, ctx.profileName, ctx.profile ?? { baseUrl, proxyAuth })
     const exchanged = parseResponse(
       exchangeSchema,
-      await ctx.client(null, proxyAuth).request('/api/cli/auth/exchange', { method: 'POST', body: approval }),
+      await ctx.client(null, proxyAuth).request('/api/cli/auth/exchange', { method: 'POST', body: { code, codeVerifier } }),
     )
     value = exchanged.value
     // 値を受け取れるのはこの 1 回だけなので、他の通信より先に保存する

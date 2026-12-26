@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 import {
   E2E_AUTH_SECRET,
   E2E_BASE_URL,
+  E2E_CLI_IAP_SERVICE_ACCOUNT,
   E2E_CREDENTIAL_ENCRYPTION_KEY,
   E2E_CREDENTIALS_DB_URL,
   E2E_DATABASE_URL,
@@ -75,6 +76,7 @@ export default defineConfig({
       NEXTAUTH_URL: E2E_BASE_URL,
       // キーレス連携を有効にする（未設定だと方式選択でキーレスが 503 になる）
       GCP_AGENTS_PROJECT_ID: E2E_GCP_AGENTS_PROJECT_ID,
+      CLI_IAP_SERVICE_ACCOUNT: E2E_CLI_IAP_SERVICE_ACCOUNT,
       // サーバ側の GCP 呼び出し（切断時の disableTenantServiceAccount 等）が実 ADC を
       // 解決しないよう、存在しないパスで即時失敗させる。page.route はブラウザ発の
       // リクエストしか遮断できず、これがないと開発者の gcloud ADC で実 IAM API を

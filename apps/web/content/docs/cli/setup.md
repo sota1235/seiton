@@ -45,7 +45,12 @@ CI では、環境変数 `SEITON_BASE_URL` と `SEITON_TOKEN` を設定すれば
 
 ### Identity-Aware Proxy の内側にある場合
 
-`gcloud auth login` を済ませ、seiton の管理者から案内されたサービスアカウントを指定してログインします。
+先に `gcloud auth login` を済ませておけば、ログインの手順は同じです。IAP を通過するための設定は、ブラウザで承認したときに自動で保存されます。通過に必要な権限がないというエラーが出たら、seiton の管理者に付与を依頼してください。
+
+次の場合は自動で設定されないため、seiton の管理者に確認したサービスアカウントを指定してログインします。
+
+- ブラウザで承認しても、IAP に止められたというエラー（`PROXY_AUTH`）が出る（seiton 側で自動設定が有効になっていない）
+- `--with-token` でログインする
 
 ```bash
 seiton auth login --base-url https://<seiton の URL> \

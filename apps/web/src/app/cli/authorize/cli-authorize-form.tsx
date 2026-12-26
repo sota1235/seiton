@@ -16,9 +16,18 @@ export type CliAuthorizeFormProps = {
   port: number
   state: string
   codeChallenge: string
+  /** CLI が Cloud IAP を通過するために使うサービスアカウント。IAP を使わない環境では null */
+  iapServiceAccount: string | null
 }
 
-export function CliAuthorizeForm({ email, organizationName, port, state, codeChallenge }: CliAuthorizeFormProps) {
+export function CliAuthorizeForm({
+  email,
+  organizationName,
+  port,
+  state,
+  codeChallenge,
+  iapServiceAccount,
+}: CliAuthorizeFormProps) {
   const [input, setInput] = useState({ ...INITIAL_API_TOKEN_INPUT, name: 'seiton CLI' })
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -45,7 +54,13 @@ export function CliAuthorizeForm({ email, organizationName, port, state, codeCha
       }
       const { code } = (await res.json()) as { code: string }
       // 以降の案内は CLI 側のページが表示する。遷移が終わるまでボタンは無効のままにする
-      window.location.assign(cliCallbackUrl(port, { code, state }))
+      window.location.assign(
+        cliCallbackUrl(port, {
+          code,
+          state,
+          ...(iapServiceAccount ? { iap_service_account: iapServiceAccount } : {}),
+        }),
+      )
     } catch (err) {
       console.error(err)
       setError(APPROVE_ERROR)

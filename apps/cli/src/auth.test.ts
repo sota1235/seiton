@@ -11,12 +11,12 @@ const readConfig = (cli: TestCli) => readFileSync(path.join(cli.configDir, 'conf
 const credentialsFile = (cli: TestCli) => path.join(cli.configDir, 'credentials.json')
 
 /** ブラウザの代わりに、承認画面の URL を受け取ってコールバックを呼ぶ */
-function approveInBrowser(cli: TestCli) {
+function approveInBrowser(cli: TestCli, extra: Record<string, string> = {}) {
   const seen: { authorize?: URL } = {}
   cli.deps.openBrowser = (value) => {
     const url = new URL(value)
     seen.authorize = url
-    const query = new URLSearchParams({ code: 'the-code', state: url.searchParams.get('state')! })
+    const query = new URLSearchParams({ code: 'the-code', state: url.searchParams.get('state')!, ...extra })
     void fetch(`http://127.0.0.1:${url.searchParams.get('port')}/callback?${query}`)
   }
   return seen
@@ -269,6 +269,69 @@ describe('前段プロキシの通過', () => {
     const request = cli.request(1)
     expect(request.headers.get('proxy-authorization')).toBe('Bearer signed')
     expect(request.headers.get('authorization')).toBe(`Bearer ${TOKEN}`)
+  })
+
+  const respondWithSigning = (cli: TestCli) =>
+    cli.fetchMock.mockImplementation(async (url) =>
+      String(url).includes(':signJwt')
+        ? jsonResponse({ signedJwt: 'signed' })
+        : String(url).endsWith('/exchange')
+          ? jsonResponse({ token: TOKEN_INFO, value: TOKEN }, 201)
+          : jsonResponse(ME),
+    )
+  const savedProxyAuth = (cli: TestCli) => JSON.parse(readConfig(cli)).profiles.default.proxyAuth
+
+  it('IAP: 承認時に渡されたサービスアカウントを、指定なしで使う', async () => {
+    const cli = createTestCli()
+    approveInBrowser(cli, { iap_service_account: SA })
+    respondWithSigning(cli)
+    const { exitCode, stderr } = await cli.run('auth', 'login', '--base-url', BASE_URL)
+    expect(exitCode, stderr).toBe(0)
+    expect(cli.request(1).url).toBe(`${BASE_URL}/api/cli/auth/exchange`)
+    expect(cli.request(1).headers.get('proxy-authorization')).toBe('Bearer signed')
+    expect(Object.keys(cli.request(1).body as object).sort()).toEqual(['code', 'codeVerifier'])
+    expect(savedProxyAuth(cli)).toEqual({ mode: 'gcp-iap-self-signed-jwt', serviceAccount: SA })
+    expect(stderr).toContain(SA)
+  })
+
+  it.each([
+    ['サービスアカウントでない値', { iap_service_account: 'x@example.com/../y' }, [], { mode: 'none' }],
+    ['利用者が方式を指定した', { iap_service_account: SA }, ['--proxy-auth', 'none'], { mode: 'none' }],
+  ])('IAP: 渡された値を使わない（%s）', async (_name, extra, options, expected) => {
+    const cli = createTestCli()
+    approveInBrowser(cli, extra)
+    respondWithSigning(cli)
+    expect((await cli.run('auth', 'login', '--base-url', BASE_URL, ...options)).exitCode).toBe(0)
+    expect(savedProxyAuth(cli)).toEqual(expected)
+  })
+
+  it('IAP: 保存済みのサービスアカウントは、承認時に渡されたもので置き換える', async () => {
+    const cli = createTestCli()
+    respondWithSigning(cli)
+    cli.deps.readStdin = async () => TOKEN
+    const old = ['--proxy-auth', 'gcp-iap-self-signed-jwt', '--proxy-service-account', 'old@example.iam.gserviceaccount.com']
+    await cli.run('auth', 'login', '--with-token', '--base-url', BASE_URL, ...old)
+    approveInBrowser(cli, { iap_service_account: SA })
+    expect((await cli.run('auth', 'login')).exitCode).toBe(0)
+    expect(savedProxyAuth(cli)).toEqual({ mode: 'gcp-iap-self-signed-jwt', serviceAccount: SA })
+  })
+
+  it('IAP: 保存済みの static は、渡された値で置き換えない', async () => {
+    const cli = createTestCli({ SEITON_PROXY_TOKEN: 'proxy' })
+    await loginWithToken(cli, '--proxy-auth', 'static')
+    respondWithSigning(cli)
+    approveInBrowser(cli, { iap_service_account: SA })
+    expect((await cli.run('auth', 'login')).exitCode).toBe(0)
+    expect(savedProxyAuth(cli)).toEqual({ mode: 'static' })
+  })
+
+  it('保存した設定を、別の接続先には使わない', async () => {
+    const cli = createTestCli({ SEITON_PROXY_TOKEN: 'proxy' })
+    await loginWithToken(cli, '--proxy-auth', 'static')
+    cli.deps.env['SEITON_TOKEN'] = TOKEN
+    cli.fetchMock.mockClear()
+    expect((await cli.run('whoami', '--base-url', 'https://other.example.com')).exitCode).toBe(0)
+    expect(cli.request().headers.get('proxy-authorization')).toBeNull()
   })
 
   it('IAP: 同じ宛先への繰り返しでは署名し直さない', async () => {
