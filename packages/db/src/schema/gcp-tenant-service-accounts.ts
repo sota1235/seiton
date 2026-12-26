@@ -3,7 +3,7 @@ import { organizations } from './organizations'
 
 /**
  * Google Cloud キーレス連携（impersonation）のテナント専用サービスアカウント
- * （docs/spec-gcp-keyless.md 案 B）。
+ * （docs/specs/spec-gcp-keyless.md 案 B）。
  *
  * seiton が自身のエージェントプロジェクトに組織ごと 1 つ払い出す SA の台帳。
  * 顧客はこの SA に閲覧ロールを付与し、scanner は自身の実行 SA から impersonate する。

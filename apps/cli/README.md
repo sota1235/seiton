@@ -103,4 +103,4 @@ pnpm --filter @sota1235/seiton-cli build          # dist/index.js を生成
 pnpm --filter @sota1235/seiton-cli package:check  # 公開物を作り、インストールして動くことを確かめる
 ```
 
-コマンドは `src/commands/read-commands.ts`（参照系）と `src/commands/write-commands.ts`（登録・更新系）の定義から作られ、`seiton schema` の出力にも反映されます。npm への公開手順は [docs/release-cli.md](https://github.com/sota1235/seiton/blob/main/docs/release-cli.md) を参照してください。
+コマンドは `src/commands/read-commands.ts`（参照系）と `src/commands/write-commands.ts`（登録・更新系）の定義から作られ、`seiton schema` の出力にも反映されます。npm への公開手順は [docs/guides/release-cli.md](https://github.com/sota1235/seiton/blob/main/docs/guides/release-cli.md) を参照してください。

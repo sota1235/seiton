@@ -40,7 +40,7 @@ export type CredentialNormalizationOptions = {
   /**
    * キーレス方式（impersonation）で使うテナント SA のメールアドレス。
    * **クライアントの入力ではなく、呼び出し元がセッションの組織から解決した値**を渡すこと
-   * （confused deputy 対策。docs/spec-gcp-keyless.md §5）
+   * （confused deputy 対策。docs/specs/spec-gcp-keyless.md §5）
    */
   gcpTenantServiceAccountEmail?: string
 }

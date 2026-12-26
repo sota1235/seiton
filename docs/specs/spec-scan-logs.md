@@ -16,7 +16,7 @@
 - **部分的な失敗が DB に残らない** — GCP スキャンのプロジェクト単位の取得失敗や、
   権限エラーによる Location タイプのスキップ等は `console.warn` にしか出力されない。
   `scan_logs.status` は `success` のまま件数だけが欠落し、原因を知るには Cloud Run の
-  ログを `gcloud logging read` で漁るしかない（`docs/spec-jobs.md` §2.6 に案内がある状態）。
+  ログを `gcloud logging read` で漁るしかない（`docs/specs/spec-jobs.md` §2.6 に案内がある状態）。
   利用者（組織の admin）はそもそも Cloud Run にアクセスできない
 - スキャン実行中にプロセスが落ちると `status = 'running'` の行が残り続け、区別できない
 
@@ -30,7 +30,7 @@
 
 - スキャナの生ログ（`console.log` 全出力）の転送・全文検索
 - 実行中スキャンの進捗のリアルタイム表示（ポーリング・ストリーミング）
-- スキャン失敗の Slack 通知（`docs/spec-jobs.md` §2.5 の Inbox アイテム作成と合わせて別途検討）
+- スキャン失敗の Slack 通知（別途検討）
 - risk-assessment 等、scanner 以外のジョブの実行ログ（テーブル設計上の拡張余地は残す）
 
 ---
@@ -54,7 +54,7 @@ Web UI
 
 - 既存の `scan_logs` を実行サマリとして活かし、明細として **`scan_log_entries`** テーブルを新設する
 - `scan_logs.status` に **`partial`**（成功したが警告あり）を実際に使い始める
-  （`docs/spec-database.md` には既に記載があるが未使用だった）
+  （`docs/specs/spec-database.md` には既に記載があるが未使用だった）
 - 閲覧はダイアログではなく**専用ページ**とする。履歴一覧 + 明細の情報量がカード内ダイアログに
   収まらないこと、URL で特定インテグレーションの履歴を共有できること、E2E テストの安定性が理由
 
@@ -269,8 +269,8 @@ interface ScanLogCollector {
   （履歴の見方・各ステータスの意味・「一部失敗」時の対処・**閲覧できるのは管理者のみであること**・
   **履歴の保持期間が 90 日であること**）。ページからは `DocsLink` で誘導
 - `CLAUDE.md` の「コードとドキュメントの対応表」に行を追加
-- `docs/spec-database.md`（`scan_logs` の status 定義変更・`scan_log_entries` 追加）、
-  `docs/spec-web.md`（画面・API 追加）、`docs/spec-jobs.md`（§2.6 の「Cloud Run ログで確認」の
+- `docs/specs/spec-database.md`（`scan_logs` の status 定義変更・`scan_log_entries` 追加）、
+  `docs/specs/spec-web.md`（画面・API 追加）、`docs/specs/spec-jobs.md`（§2.6 の「Cloud Run ログで確認」の
   案内を「UI で確認できる。網羅的な生ログは Cloud Run」に更新）
 - `pnpm db:erd` で `docs/erd.svg` を再生成
 

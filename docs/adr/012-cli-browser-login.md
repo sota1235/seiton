@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-12-26
-- 関連: [spec-cli.md §5](../spec-cli.md)、[011](011-iap-independent-cli.md)、PR #233・#235・#236
+- 関連: [spec-cli.md §5](../specs/spec-cli.md)、[011](011-iap-independent-cli.md)、PR #233・#235・#236
 
 ## 背景
 

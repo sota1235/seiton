@@ -4,7 +4,7 @@ import { organizations } from './organizations'
 import { users } from './users'
 
 /**
- * CLI のブラウザログインで、承認画面から CLI に渡す一度きりのコード（docs/spec-cli.md §5.4）。
+ * CLI のブラウザログインで、承認画面から CLI に渡す一度きりのコード（docs/specs/spec-cli.md §5.4）。
  * コードはハッシュのみ保存する。API トークンは承認時ではなく、コードの交換時に作成する
  */
 export const cliAuthCodes = pgTable('cli_auth_codes', {

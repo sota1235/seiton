@@ -1,7 +1,7 @@
 /**
  * Google Cloud キーレス連携（impersonation）の credential を投入する管理スクリプト。
  *
- * K2 の接続 UI ができるまでの検証用（docs/spec-gcp-keyless.md §8 Phase K1）。
+ * K2 の接続 UI ができるまでの検証用（docs/specs/spec-gcp-keyless.md §8 Phase K1）。
  * credentials DB は AES 暗号化されており SQL の直接 INSERT ができないため、
  * migration イメージに同梱してサーバー環境の暗号鍵で storeCredential を実行する。
  *

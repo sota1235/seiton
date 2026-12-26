@@ -1,6 +1,6 @@
 /**
  * スキャン実行ログ（scan_logs / scan_log_entries）のステータスモデル。
- * scanner（記録側）と web（表示側）で共有する。仕様は docs/spec-scan-logs.md を参照。
+ * scanner（記録側）と web（表示側）で共有する。仕様は docs/specs/spec-scan-logs.md を参照。
  */
 
 export type ScanLogStatus = 'queued' | 'running' | 'success' | 'partial' | 'failed' | 'interrupted'

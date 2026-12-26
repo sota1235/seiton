@@ -15,22 +15,27 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `organizations` | テナント（組織）情報 |
 | `users` | ユーザー情報 |
 | `integrations` | 外部サービスとの接続設定 |
-| `identity_locations` | NHI の所在（サービス / タイプの FK 化は `docs/spec-location-service-type.md` 参照） |
-| `service_presets` / `services` | Credential / Location 共通のサービス定義（プリセット + 組織別）。詳細は `docs/spec-unified-service.md` |
-| `credential_key_type_presets` / `credential_key_types` | サービス配下のキータイプ（プリセット + 組織カスタム）。詳細は `docs/spec-unified-service.md` |
-| `location_type_presets` / `location_types` | サービス配下のロケーションタイプ（プリセット + 組織カスタム）。詳細は `docs/spec-unified-service.md` |
+| `identity_locations` | NHI の所在（サービス / タイプの FK 化は `docs/specs/spec-location-service-type.md` 参照） |
+| `service_presets` / `services` | Credential / Location 共通のサービス定義（プリセット + 組織別）。詳細は `docs/specs/spec-unified-service.md` |
+| `credential_key_type_presets` / `credential_key_types` | サービス配下のキータイプ（プリセット + 組織カスタム）。詳細は `docs/specs/spec-unified-service.md` |
+| `location_type_presets` / `location_types` | サービス配下のロケーションタイプ（プリセット + 組織カスタム）。詳細は `docs/specs/spec-unified-service.md` |
 | `identity_credentials` | NHI の実態 |
 | `nhi_links` | Location と Credential の紐付け |
 | `notes` | 複数の Credential を束ねる意味付けの単位 |
 | `note_credentials` | Note と Credential の紐付け |
 | `note_admins` | Note の管理者 |
 | `note_templates` | ノート作成時のメモテンプレート（組織作成時に「標準テンプレート」を初期投入） |
-| `risks` | 検知されたリスク情報 |
-| `inbox_items` | Inbox アイテム |
-| `policies` | ポリシールール |
+| `teams` / `team_members` | チームとメンバー |
+| `credential_admins` / `location_admins` | Credential / Location の管理者 |
+| `gcp_tenant_service_accounts` | Google Cloud 連携でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`） |
+| `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |
+| `api_tokens` | CLI などが使う API トークン（`docs/specs/spec-cli.md`） |
+| `cli_auth_codes` | CLI のブラウザログインで使う一度きりのコード |
 | `audit_logs` | 操作・変更履歴 |
 | `scan_logs` | スキャン実行ログ |
-| `scan_log_entries` | スキャン実行中の警告・エラーの明細（`docs/spec-scan-logs.md`） |
+| `scan_log_entries` | スキャン実行中の警告・エラーの明細（`docs/specs/spec-scan-logs.md`） |
+
+`policies` / `risks` / `inbox_items` はマイグレーション 0005 で削除した。Inbox のタスクは保存せず導出する（[ADR 008](../adr/008-two-state-inventory-lifecycle.md)）。
 
 ---
 
@@ -94,7 +99,7 @@ CREATE TABLE integrations (
 
 NHI が「どこに」置かれているかを表す。
 
-サービス / タイプは `services` / `location_types` への FK で持つ（`docs/spec-location-service-type.md`）。
+サービス / タイプは `services` / `location_types` への FK で持つ（`docs/specs/spec-location-service-type.md`）。
 
 ```sql
 CREATE TABLE identity_locations (
@@ -102,6 +107,8 @@ CREATE TABLE identity_locations (
   organization_id TEXT NOT NULL REFERENCES organizations(id),
   -- 手動 Location はインテグレーションに紐づかないため NULL（Manual インテグレーションは廃止）
   integration_id  TEXT REFERENCES integrations(id),
+  -- この認証情報を預かっているインテグレーション（システム管理の行だけ）
+  managed_integration_id TEXT UNIQUE REFERENCES integrations(id),
   service_id      TEXT NOT NULL REFERENCES services(id),
   type_id         TEXT NOT NULL REFERENCES location_types(id),
   identifier      TEXT NOT NULL,           -- Secret 名、キー ID など
@@ -110,7 +117,7 @@ CREATE TABLE identity_locations (
   raw_metadata    JSONB,                   -- スキャンで取得した生データ（更新日時等）
   setter_email    TEXT,                    -- 設置者のメールアドレス（特定できた場合）
   note            TEXT,                    -- 補足メモ（手動 Location のみ編集可能）
-  deleted_at      TIMESTAMPTZ,             -- soft delete
+  archived_at     TIMESTAMPTZ,             -- アーカイブ日時。NULL なら稼働中
   first_detected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_seen_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -120,10 +127,10 @@ CREATE TABLE identity_locations (
 );
 
 -- 手動 Location（integration_id なし）の一意性はサービス単位で担保する。
--- soft-delete 済みの行は UI に表示されずユーザーが解消できないため対象外
+-- アーカイブ済みの行は UI に表示されずユーザーが解消できないため対象外
 CREATE UNIQUE INDEX identity_locations_manual_service_identifier_unique
   ON identity_locations(organization_id, service_id, identifier)
-  WHERE integration_id IS NULL AND deleted_at IS NULL;
+  WHERE integration_id IS NULL AND archived_at IS NULL AND managed_integration_id IS NULL;
 ```
 
 `config_url` はロケーションタイプと `path` から導出できる値のため、スキャナが INSERT / UPDATE の
@@ -136,7 +143,7 @@ CREATE UNIQUE INDEX identity_locations_manual_service_identifier_unique
 
 NHI が「何であるか」を表す。Enrichment によって人間が入力する情報。
 
-サービス / キータイプは `services` / `credential_key_types` への FK で持つ（`docs/spec-unified-service.md`）。
+サービス / キータイプは `services` / `credential_key_types` への FK で持つ（`docs/specs/spec-unified-service.md`）。
 
 ```sql
 CREATE TABLE identity_credentials (
@@ -156,7 +163,17 @@ CREATE TABLE identity_credentials (
   last_rotated_at  TIMESTAMPTZ,
   last_used_at     TIMESTAMPTZ,            -- 最終使用日時。スキャナが取得できた場合のみ（手動入力では NULL）
   rotation_period_days INT,                -- ローテーション周期（日数）
-  status           TEXT NOT NULL DEFAULT 'active', -- 'active' | 'inactive' | 'revoked'
+  status           TEXT NOT NULL DEFAULT 'active', -- 'active' | 'archived'
+  -- 発行元での状態。書き手はスキャナだけ（docs/specs/spec-inventory-lifecycle.md）
+  source_integration_id TEXT REFERENCES integrations(id), -- この行を同期しているインテグレーション
+  issuer_status    TEXT,                   -- 発行元が返した状態そのまま
+  issuer_credential_id TEXT,               -- 発行元でのキー ID
+  issuer_missing_since TIMESTAMPTZ,        -- 発行元の一覧から消えた最初の時刻
+  issuer_synced_at TIMESTAMPTZ,
+  -- 廃止予定の宣言。書き手は人だけ
+  planned_action   TEXT,                   -- 'revoke'
+  planned_action_note TEXT,
+  managed_integration_id TEXT UNIQUE REFERENCES integrations(id), -- 預かっている認証情報を表すシステム管理の行
   enriched_by      TEXT REFERENCES users(id), -- Enrichment 実施者
   enriched_at      TIMESTAMPTZ,
   enrichment_source TEXT,                  -- 'slack' | 'web' | 'scanner'
@@ -185,7 +202,7 @@ CREATE TABLE nhi_links (
 
 ### notes
 
-複数の Credential を業務的な意味の単位で束ねるノート。詳細は `docs/spec-note.md` を参照。
+複数の Credential を業務的な意味の単位で束ねるノート。詳細は `docs/specs/spec-note.md` を参照。
 機密性・ローテーション周期はノートには持たせない（Credential 側で管理する）。
 
 ```sql
@@ -243,86 +260,6 @@ CREATE TABLE note_templates (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (organization_id, name)
-);
-```
-
----
-
-### risks
-
-ポリシー評価によって検知されたリスク。
-
-```sql
-CREATE TABLE risks (
-  id              TEXT PRIMARY KEY,
-  organization_id TEXT NOT NULL REFERENCES organizations(id),
-  location_id     TEXT REFERENCES identity_locations(id),
-  credential_id    TEXT REFERENCES identity_credentials(id),
-  policy_id       TEXT NOT NULL REFERENCES policies(id),
-  severity        TEXT NOT NULL,           -- 'critical' | 'high' | 'medium' | 'low'
-  status          TEXT NOT NULL DEFAULT 'open', -- 'open' | 'resolved'
-  detected_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  resolved_at     TIMESTAMPTZ,
-  resolved_by     TEXT REFERENCES users(id),
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (location_id, policy_id)          -- 同一 location + policy の重複リスクを防ぐ
-);
-```
-
----
-
-### inbox_items
-
-Inbox に表示されるアイテム。risks・unlinked NHI・ローテーション等に対応する。
-
-```sql
-CREATE TABLE inbox_items (
-  id              TEXT PRIMARY KEY,
-  organization_id TEXT NOT NULL REFERENCES organizations(id),
-  type            TEXT NOT NULL,           -- 'unlinked' | 'risk' | 'rotation_due' | 'audit'
-  status          TEXT NOT NULL DEFAULT 'open', -- 'open' | 'in_progress' | 'resolved' | 'snoozed' | 'dismissed'
-  severity        TEXT NOT NULL DEFAULT 'low', -- 'critical' | 'high' | 'medium' | 'low'
-  title           TEXT NOT NULL,
-  description     TEXT,
-  location_id     TEXT REFERENCES identity_locations(id),
-  credential_id    TEXT REFERENCES identity_credentials(id),
-  risk_id         TEXT REFERENCES risks(id),
-  snoozed_until   TIMESTAMPTZ,
-  resolved_at     TIMESTAMPTZ,
-  resolved_by     TEXT REFERENCES users(id),
-  slack_dm_sent_at TIMESTAMPTZ,           -- JIT Enrichment DM 送信日時
-  slack_dm_target_user_id TEXT,           -- DM 送信先 Slack User ID
-  slack_dm_forwarded_count INT NOT NULL DEFAULT 0,
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-```
-
----
-
-### policies
-
-ガバナンスポリシールール。
-
-```sql
-CREATE TABLE policies (
-  id              TEXT PRIMARY KEY,
-  organization_id TEXT NOT NULL REFERENCES organizations(id),
-  name            TEXT NOT NULL,
-  description     TEXT,
-  type            TEXT NOT NULL,           -- 'baseline' | 'custom'
-  enabled         BOOLEAN NOT NULL DEFAULT TRUE,
-  severity        TEXT NOT NULL,           -- 'critical' | 'high' | 'medium' | 'low'
-  condition       JSONB NOT NULL,
-  -- {
-  --   "field": "permission",
-  --   "operator": "contains",
-  --   "value": "roles/owner"
-  -- }
-  created_by      TEXT REFERENCES users(id),
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
 
@@ -401,7 +338,7 @@ CREATE TABLE audit_logs (
 
 ### scan_logs
 
-スキャン実行の記録。閲覧機能・ステータス遷移・保持期間（90 日）は `docs/spec-scan-logs.md` を参照。
+スキャン実行の記録。閲覧機能・ステータス遷移・保持期間（90 日）は `docs/specs/spec-scan-logs.md` を参照。
 
 ```sql
 CREATE TABLE scan_logs (
@@ -431,7 +368,7 @@ CREATE INDEX idx_scan_logs_org_integration_started
 
 ### scan_log_entries
 
-スキャン 1 回の中で起きた警告・エラー・主要イベントの明細。console にしか出ていなかった部分失敗の内訳の永続化先（`docs/spec-scan-logs.md`）。
+スキャン 1 回の中で起きた警告・エラー・主要イベントの明細。console にしか出ていなかった部分失敗の内訳の永続化先（`docs/specs/spec-scan-logs.md`）。
 
 ```sql
 CREATE TABLE scan_log_entries (
@@ -476,10 +413,7 @@ CREATE INDEX idx_note_admins_note ON note_admins(note_id);
 CREATE INDEX idx_note_admins_user ON note_admins(user_id);
 CREATE INDEX idx_note_templates_org ON note_templates(organization_id);
 
-CREATE INDEX idx_inbox_items_org_status ON inbox_items(organization_id, status);
-CREATE INDEX idx_inbox_items_snoozed ON inbox_items(snoozed_until) WHERE status = 'snoozed';
 
-CREATE INDEX idx_risks_org_status ON risks(organization_id, status);
 
 CREATE INDEX idx_audit_logs_resource ON audit_logs(resource_type, resource_id);
 CREATE INDEX idx_audit_logs_org ON audit_logs(organization_id, created_at DESC);

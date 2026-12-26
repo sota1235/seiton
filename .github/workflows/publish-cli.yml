@@ -1,7 +1,7 @@
 name: Publish CLI
 
 # cli-vX.Y.Z のタグで @sota1235/seiton-cli を npm に仮置き（stage）する。
-# 公開は、メンテナが 2 要素認証で承認したときに行われる（docs/release-cli.md）
+# 公開は、メンテナが 2 要素認証で承認したときに行われる（docs/guides/release-cli.md）
 on:
   push:
     tags: ['cli-v*']
@@ -55,7 +55,7 @@ jobs:
         run: |
           pnpm --filter @sota1235/seiton-cli pack --pack-destination "$RUNNER_TEMP/package"
           {
-            echo '承認する前に、仮置きされたファイルと一致することを確かめる（docs/release-cli.md）'
+            echo '承認する前に、仮置きされたファイルと一致することを確かめる（docs/guides/release-cli.md）'
             echo '```'
             (cd "$RUNNER_TEMP/package" && sha256sum -- *.tgz)
             echo '```'
@@ -100,7 +100,7 @@ jobs:
     needs: [pack, check]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # cli-v* のタグ以外からは使えないように制限する（docs/release-cli.md）
+    # cli-v* のタグ以外からは使えないように制限する（docs/guides/release-cli.md）
     environment: npm
     permissions:
       contents: read

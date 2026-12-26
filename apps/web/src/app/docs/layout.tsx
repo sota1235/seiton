@@ -7,7 +7,7 @@ import Link from 'next/link'
  * (dashboard) グループの外に置いているため NextAuth のセッションを要求しない。
  * IAP は通過済みだが Google ログイン・組織所属が未完了のユーザー
  * （オンボーディング中）でもセットアップ手順を読めるようにするための配置
- * （docs/spec-user-docs.md §5.1）。
+ * （docs/specs/spec-user-docs.md §5.1）。
  *
  * ここではヘッダーだけを提供し、コンテンツ幅は各ページが持つ。
  * 一覧ページは 3xl の 1 カラム、詳細ページは lg 以上で目次サイドバー付きの

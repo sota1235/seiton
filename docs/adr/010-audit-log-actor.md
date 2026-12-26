@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-09-22
-- 関連: [spec-cli.md §7.4](../spec-cli.md)、PR #231
+- 関連: [spec-cli.md §7.4](../specs/spec-cli.md)、PR #231
 
 ## 背景
 

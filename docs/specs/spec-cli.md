@@ -2,7 +2,7 @@
 
 > ステータス: **Phase 0・1 実装済み**（npm への最初の公開は未実施）。Phase 3（MCP）・Phase 4 は未着手。進捗は `docs/IMPLEMENTATION_PLAN.md` Phase 14
 > 最終更新: 2026-12-26（実装に合わせて更新。設計時から変えた点は §14）
-> 関連: `apps/cli/README.md`（使い方）、`docs/release-cli.md`（公開手順）、`docs/spec-web.md` §3（Internal API）、`docs/spec-inventory-lifecycle.md`、`docs/spec-integration-credential-self-management.md`、`docs/spec-user-docs.md`
+> 関連: `apps/cli/README.md`（使い方）、`docs/guides/release-cli.md`（公開手順）、`docs/specs/spec-web.md` §3（Internal API）、`docs/specs/spec-inventory-lifecycle.md`、`docs/specs/spec-integration-credential-self-management.md`、`docs/specs/spec-user-docs.md`
 
 ## 1. 背景と目的
 
@@ -95,7 +95,7 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 - **単体で動く成果物**: `esbuild` でバンドルし、`@seiton/shared` を含める（`workspace:*` の依存を公開物に残さない）。`commander` / `zod` はバンドルせず、通常の依存にする。`@napi-rs/keyring` はプラットフォーム別バイナリを持つためバンドルせず、通常の依存にする。private registry 側では、公開 npm へのプロキシ設定か `.npmrc` のスコープ指定により、この依存を取得できる必要がある
 - **環境に依存する値を埋め込まない**: 接続先 URL・組織・`proxyAuth` の設定は成果物に含めない。`--base-url` / `SEITON_BASE_URL` / `config.json` で指定する（§5.5）
 - **公開物の範囲**: `files` で `dist` と README・LICENSE に限定する。CI と公開時に `apps/cli/check-package.mjs` が、公開物を実際に `npm install` し、含まれるファイルと起動を確かめる
-- **公開のしかた**: `cli-v*` のタグで `.github/workflows/publish-cli.yml` が公開 npm に仮置き（`npm stage publish`）し、メンテナが 2 要素認証で承認すると公開される。認証は GitHub Actions の Trusted Publishing（OIDC）で、長期の npm トークンを持たない。手順は `docs/release-cli.md`。private registry への公開は、そちらの認証情報を持つ別のリポジトリ・ワークフローから行う（このリポジトリは public のため）
+- **公開のしかた**: `cli-v*` のタグで `.github/workflows/publish-cli.yml` が公開 npm に仮置き（`npm stage publish`）し、メンテナが 2 要素認証で承認すると公開される。認証は GitHub Actions の Trusted Publishing（OIDC）で、長期の npm トークンを持たない。手順は `docs/guides/release-cli.md`。private registry への公開は、そちらの認証情報を持つ別のリポジトリ・ワークフローから行う（このリポジトリは public のため）
 - **開発時**: `pnpm --filter @sota1235/seiton-cli start <args>` で実行する
 
 パッケージ名は `@sota1235/seiton-cli` とする。`@seiton` スコープは別の npm 利用者のもので使えない（§12-12）。
@@ -136,7 +136,7 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 - `Authorization` ヘッダは seiton 用に予約する。前段プロキシへの資格情報は **`Proxy-Authorization`** に載せる（IAP はこのヘッダを受け付ける。既存の slack-app → web・デプロイ時のヘルスチェックと同じ流儀）
 - クライアント側のプロキシ通過は **opt-in の設定**で有効化し、既定は「何もしない」。slack-app の `WEB_API_ID_TOKEN_AUDIENCE`（未設定なら付与しない）と同じ扱いにする。ただし、seiton 自身が IAP の内側にあると分かっている環境では、ブラウザログイン時に web から CLI へ設定を渡す（下記「自動設定」）
 
-この原則は既存コードでは暗黙になっているため、`docs/TECH_SPEC.md` §5 に明文化する（§12-2。未対応）。
+この原則は `docs/TECH_SPEC.md` §5 にも書いている（§12-2）。
 
 #### 現在の staging の事実（リポジトリから確認できること）
 
@@ -241,7 +241,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 
 ### 5.6 トークンのセルフインベントリ
 
-PAT は seiton 自身が発行する NHI であり、「seiton が管理対象とするものそのもの」である点はインテグレーション認証情報（`docs/spec-integration-credential-self-management.md`）と同じ。ドッグフーディングとして次を提案する（要否は §12-3）。
+PAT は seiton 自身が発行する NHI であり、「seiton が管理対象とするものそのもの」である点はインテグレーション認証情報（`docs/specs/spec-integration-credential-self-management.md`）と同じ。ドッグフーディングとして次を提案する（要否は §12-3）。
 
 - `seiton` サービスプリセットに keyType **`Personal Access Token`** を追加する（現在 `keyTypes: []` なのは「seiton が発行するキーを管理対象にしていないため」であり、この前提が変わる）
 - トークン発行時に managed な Credential を自動生成する: `service = seiton`、`keyType = Personal Access Token`、`identifier_hint = 末尾 4 文字`、`rotationPeriodDays = 有効期限の日数`、`purpose = トークン名`、管理者 = 発行者。`identity_credentials.managed_api_token_id`（新設・nullable・unique）でロックする
@@ -475,7 +475,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 - 設定画面に「API トークン」セクションを置く（一覧・発行ダイアログ・失効）。発行ダイアログは値を 1 回だけ表示し、コピー用ボタンを置く
 - E2E: トークンの発行から失効まで（`api-tokens.spec.ts`）、ブラウザログインの承認画面（`cli-login.spec.ts`）、CLI の実行（`cli.spec.ts`）
 - ユーザー向けドキュメント: `apps/web/content/docs/cli/setup.md`（インストール・ログイン・エージェントへの組み込み）、`settings/api-tokens.md`（トークンの発行・失効・エラーコード）。`cli/agents.md` は MCP（Phase 3）と合わせて用意する
-- 開発者向けは本仕様書と `docs/spec-web.md` §3 の認証節
+- 開発者向けは本仕様書と `docs/specs/spec-web.md` §3 の認証節
 
 ### 7.6 レート制限
 
@@ -567,7 +567,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 - ブラウザログイン: `cli_auth_codes`・`/cli/authorize` ページ・`/api/cli/auth/exchange`・`seiton auth login`（PKCE + loopback）
 - `/settings` のトークン管理 UI + E2E + ユーザードキュメント（`cli/setup.md`）
 - `apps/cli`: キーチェーン保管（`@napi-rs/keyring`）とフォールバック、前段プロキシ通過（`gcp-iap-self-signed-jwt` / `static`）、`auth login`（ブラウザ / `--with-token`）/ `auth status` / `whoami` / `credential` / `location` / `link` / `note` / `task` / `service` / `team` / `user` / `integration` / `schema` / `agent-guide`
-- npm registry への公開ワークフローと手順（§4.1）。**最初のバージョンの公開と npm・GitHub の設定は未実施**（`docs/release-cli.md`）
+- npm registry への公開ワークフローと手順（§4.1）。**最初のバージョンの公開と npm・GitHub の設定は未実施**（`docs/guides/release-cli.md`）
 - **未対応**: 実際の IAP 環境と各 OS のキーチェーンでの動作確認、self-signed JWT の純粋関数部分の `@seiton/shared` への切り出し
 
 **完了の確認**: npm からインストールした CLI で `seiton auth login` をブラウザ承認し、エージェントが U1（発行したキーの登録と紐付け）を人間の介入なしに完了できる。CLI 経由の操作が監査ログにトークン名付きで残る。
@@ -591,7 +591,7 @@ npm で配布する CLI の最初の体験になるため、Phase 1 に前倒し
 
 ## 12. 論点
 
-影響の大きい決定は ADR に記録している: 監査ログの操作者（[010](adr/010-audit-log-actor.md)）、前段プロキシ（[011](adr/011-iap-independent-cli.md)）、ログインとトークンの保管（[012](adr/012-cli-browser-login.md)）、npm での配布（[013](adr/013-cli-npm-distribution.md)）。
+影響の大きい決定は ADR に記録している: 監査ログの操作者（[010](../adr/010-audit-log-actor.md)）、前段プロキシ（[011](../adr/011-iap-independent-cli.md)）、ログインとトークンの保管（[012](../adr/012-cli-browser-login.md)）、npm での配布（[013](../adr/013-cli-npm-distribution.md)）。
 
 | # | 論点 | 選択肢 | 推奨 |
 |---|---|---|---|

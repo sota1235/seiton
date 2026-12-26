@@ -4,7 +4,7 @@ import type { CliError } from '../errors'
 import type { ListView } from '../output'
 
 /**
- * API を呼ぶコマンドの定義（docs/spec-cli.md §6.2）。
+ * API を呼ぶコマンドの定義（docs/specs/spec-cli.md §6.2）。
  * commander のコマンド・`seiton schema` の出力はどちらもここから作る
  */
 export type CommandDefinition = {

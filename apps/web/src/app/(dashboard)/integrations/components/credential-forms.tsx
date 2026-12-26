@@ -107,7 +107,7 @@ function GCPRolesList({ scope }: { scope: GCPScanScope }) {
 /**
  * Google Cloud 接続フォーム。
  *
- * 認証方式は 2 つある（docs/spec-gcp-keyless.md）。
+ * 認証方式は 2 つある（docs/specs/spec-gcp-keyless.md）。
  * - キーレス（推奨）: seiton が払い出すテナント SA に閲覧ロールを付与してもらう。
  *   キーはどこにも作られない。方式を選んだ時点で SA を発行し、メールアドレスを表示する
  * - サービスアカウントキー: 従来方式。キー作成が組織ポリシーで禁止されている場合や

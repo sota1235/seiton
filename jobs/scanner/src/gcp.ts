@@ -154,7 +154,7 @@ export async function scanGCPIntegration(
   }
 
   // キーレス方式では、impersonate するテナント SA がこの組織に払い出したものであることを
-  // 必ず確認する（confused deputy 対策の要。docs/spec-gcp-keyless.md §5）。
+  // 必ず確認する（confused deputy 対策の要。docs/specs/spec-gcp-keyless.md §5）。
   // 接続 API はサーバ側で SA を解決するため通常は一致するが、credentials DB へ
   // 直接投入する運用経路（管理スクリプト等）が残るため、実行時にも検証する
   if (dbCred.authMethod === 'impersonation') {

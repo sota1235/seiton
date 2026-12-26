@@ -5,8 +5,10 @@
 Slack との双方向通信を一手に担うサービス。
 
 - **受信**: Slack Events API（メッセージ・アプリメンション）、Slack Interactivity（ボタン・モーダル）
-- **送信**: JIT Enrichment DM、リスク通知
+- **送信**: JIT Enrichment DM の完了・転送メッセージ
 - **内部連携**: 受信したイベント・インタラクションのデータを `web` の Internal API に委譲
+
+> **未実装の部分**: 最初の DM を送る導線（§3.1・§3.2 の自動特定）、関連ノートの選択（§3.4）、リスク通知（§4 と `risk_*` / `enrichment_note_select` ハンドラ）は構想で、今のコードにはない。本文に出てくる Pub/Sub と Inbox アイテムは、実装するときに pg-boss のキュー（[ADR 005](../adr/005-postgres-scan-queue.md)）と導出タスク（[ADR 008](../adr/008-two-state-inventory-lifecycle.md)）に合わせて見直す。
 
 ---
 
@@ -25,7 +27,7 @@ Slack との双方向通信を一手に担うサービス。
 
 未紐付け NHI を検知した際に、Secret を設置したユーザーへ Slack DM で情報入力を依頼する。
 
-### 3.1 DM 送信トリガー
+### 3.1 DM 送信トリガー（未実装）
 
 以下いずれかの契機で送信する。
 
@@ -93,7 +95,7 @@ seitonが新しいシークレットを検知しました 🔍
 - `external_select`（検索型セレクト）で実装する。`static_select` は選択肢 100 件までという Slack の仕様上限があるため使用しない
 - Bolt の options ハンドラで `GET /api/internal/notes?q=<入力値>` を呼び、active なノートの候補を返す
 - 選択値は `POST /api/internal/enrichment` の `noteId` として送信し、web 側で `note_credentials` に追加する
-- ノートの詳細は `docs/spec-note.md` を参照
+- ノートの詳細は `docs/specs/spec-note.md` を参照
 
 ### 3.5 回答後の処理
 
@@ -101,8 +103,7 @@ seitonが新しいシークレットを検知しました 🔍
 2. web 側で:
    - `identity_credentials` テーブルに Credential を登録
    - `nhi_links` で **検知されているすべての同一 Credential の Location** と紐付け（後述）
-   - 対応する Inbox `unlinked` アイテムをすべて `resolved` に更新
-   - Pub/Sub `enrichment-completed` を発行（→ risk-assessment-job が再評価）
+   - 紐付いた Location は、Inbox の `unlinked` から自動で消える（導出のため更新は不要）
 3. slack-app が DM で完了メッセージを送信:
    ```
    ✅ 登録ありがとうございます！
@@ -147,7 +148,7 @@ seitonが新しいシークレットを検知しました 🔍
 
 ---
 
-## 4. リスク通知フロー
+## 4. リスク通知フロー（未実装）
 
 Pub/Sub `risk-flagged` トピックを購読し、リスク検知時に関係者へ通知する。
 
@@ -171,7 +172,7 @@ Pub/Sub `risk-flagged` トピックを購読し、リスク検知時に関係者
 
 ### 4.2 通知先の決定ロジック
 
-実効値（`docs/spec-note.md` §5）で解決した管理チーム・管理者の**和集合**に通知する。
+実効値（`docs/specs/spec-note.md` §5）で解決した管理チーム・管理者の**和集合**に通知する。
 
 1. NHI に管理チームが登録されている → チームメンバー全員（または DM ではなくチャンネル投稿）
 2. NHI の管理者（`credential_admins` / `location_admins`）→ 各ユーザーに DM

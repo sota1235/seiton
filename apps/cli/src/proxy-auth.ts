@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { Env, ProxyAuth } from './config'
 import { CliError, configError, EXIT_CODES } from './errors'
 
-/** seiton の前段にあるプロキシ（Cloud IAP 等）を通過するための資格情報（docs/spec-cli.md §5.3） */
+/** seiton の前段にあるプロキシ（Cloud IAP 等）を通過するための資格情報（docs/specs/spec-cli.md §5.3） */
 
 const JWT_LIFETIME_SECONDS = 3600
 /** 発行したトークンを使い回す時間。期限の 5 分前に取り直す */

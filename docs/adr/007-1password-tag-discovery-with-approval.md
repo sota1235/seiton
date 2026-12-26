@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-08-22
-- 関連: [spec-integration-1password.md](../spec-integration-1password.md)
+- 関連: [spec-integration-1password.md](../specs/spec-integration-1password.md)
 
 ## 背景
 

@@ -4,7 +4,7 @@ import type { DbTransaction } from '@seiton/db'
  * スキャンジョブキューの型定義。
  *
  * 本パッケージの外に pg-boss の型・API を漏らさないこと
- * （docs/spec-scan-async-execution.md §2.3 の脱却規律）。
+ * （docs/specs/spec-scan-async-execution.md §2.3 の脱却規律）。
  * インターフェースはキューの汎用語彙ではなく、本製品がキューに
  * 求める操作（ドメインの語彙）だけを狭く定義する。
  */
@@ -49,7 +49,7 @@ export type DrainResult = {
  * min=0 の Cloud Run では常駐購読（pg-boss の work）が維持できないため、
  * HTTP トリガー（Cloud Scheduler のハートビート）から呼ばれるたびに
  * scan キューを空になるまで処理する「呼び出し駆動ドレイン」を採る
- * （docs/spec-scan-async-execution.md）。
+ * （docs/specs/spec-scan-async-execution.md）。
  */
 export interface ScanWorker {
   start(): Promise<void>

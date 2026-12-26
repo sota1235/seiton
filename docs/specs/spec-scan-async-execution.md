@@ -2,11 +2,12 @@
 
 ## 1. 背景と課題
 
-### 1.1 現状の実装
+### 1.1 導入前の実装
+
+> この章は、本仕様を作った時点（2026-08）の状態と課題を書いている。今の構成は §3 以降を参照。
 
 - Web UI の「スキャン実行」（`POST /api/integrations/:id/scan`）は、**web サービスのプロセス内で `@seiton/scanner` の `runScan` を直接 import して同期実行**している
 - scanner の Cloud Run Job（`seiton-scanner-staging`）は存在するが、起動手段は手動の `gcloud run jobs execute` のみで、**定期実行（Cloud Scheduler）は未構築**
-- `docs/spec-jobs.md` に記載されている Pub/Sub トリガー・Cloud Scheduler トリガーはいずれも未実装（Pub/Sub 関連コードはリポジトリに存在しない）
 
 ### 1.2 同期実行の問題点
 
@@ -14,7 +15,7 @@
 | --- | --- |
 | リクエストタイムアウト | スキャンは対象が増えると数分かかる。Cloud Run のリクエストタイムアウトや LB のタイムアウトで途中終了するリスクがある |
 | スケールインで中断 | web サービスのインスタンスがスケールインすると実行中のスキャンが失われる |
-| 環境変数の二重管理 | scanner の実行環境設定（例: `SCANNER_AWS_CREDENTIAL_SOURCE`）を web にも設定する必要があり、片方だけ設定して失敗する事故が実際に起きている（`spec-jobs.md` §2.3 の注意書き） |
+| 環境変数の二重管理 | scanner の実行環境設定（例: `SCANNER_AWS_CREDENTIAL_SOURCE`）を web にも設定する必要があり、片方だけ設定して失敗する事故が実際に起きている |
 | リソース競合 | 重いスキャンが web の CPU/メモリを奪い、UI のレスポンスに影響する |
 | 多重実行 | 「スキャン実行」を連打すると同じインテグレーションのスキャンが並走する |
 
@@ -28,14 +29,14 @@
 
 ### 2.1 方式
 
-既存の PostgreSQL をジョブキューとして使い、scanner を web から切り離す。比較した案と理由は [ADR 005](adr/005-postgres-scan-queue.md) を参照。
+既存の PostgreSQL をジョブキューとして使い、scanner を web から切り離す。比較した案と理由は [ADR 005](../adr/005-postgres-scan-queue.md) を参照。
 
 ### 2.2 キューライブラリ: pg-boss
 
 自前実装ではなく **[pg-boss](https://github.com/timgit/pg-boss)**（MIT ライセンス）を採用する。
 
 - `SKIP LOCKED` ベースのジョブ取得・リトライ（指数バックオフ）・アーカイブを備えた実績あるライブラリ
-- **cron スケジュール機能を内蔵**（`schedule()`。タイムゾーン指定可）。~~ワーカーが複数インスタンスでも発火は 1 回に収束するため、**Cloud Scheduler が不要になる**~~ → **この利点は現行構成では使っていない**。min=0（呼び出し駆動ドレイン）へ移行した際、常駐プロセスを前提とする内蔵 cron は使えなくなったため、日次実行は Cloud Scheduler に委譲した（§7 参照）
+- **cron スケジュール機能を内蔵**（`schedule()`。タイムゾーン指定可）。ただし今の構成では使っておらず、日次実行は Cloud Scheduler に任せている（§7 参照）
 - `singletonKey` による重複ジョブ抑止を備え、「スキャン実行」連打対策が実装なしで手に入る
 - スキーマは専用スキーマ（`pgboss`）に自動作成され、アプリのスキーマ（Drizzle 管理）と衝突しない
 
@@ -159,7 +160,7 @@ UI（Integrations 画面）は実行結果の同期待ちをやめ、scan_logs �
 - **ingress**: Cloud Scheduler は内部トラフィック扱いにならず internal-only の Cloud Run へ到達できないため `INGRESS_TRAFFIC_ALL`。未認証アクセスは許可せず、scheduler SA の OIDC トークン（`run.invoker`）でのみ起動できる
 - **コスト**: min=0 のため待機中の課金が発生しない（常駐構成では月約 $47 かかっていた）。実スキャン秒数のみ課金される
 
-## 6. 段階的な実装計画
+## 6. 段階的な実装計画（完了）
 
 1. **Step 1: キュー基盤** — `packages/queue` 新設（pg-boss ラッパー + `ScanQueue` インターフェース + 単体テスト）。`scan_logs.status` に `queued` を追加
 2. **Step 2: worker 化** — `jobs/scanner` に worker エントリポイントと `/healthz` を追加。ローカルは `pnpm dev` で worker も起動
@@ -171,7 +172,7 @@ Step 1〜4 は本リポジトリのみで完結し、ローカルで検証でき
 
 ## 7. 改訂: 常駐 worker → 呼び出し駆動ドレイン（min=0）
 
-第1版では scanner を常駐 worker（min=1・CPU always allocated）とし、pg-boss 内蔵 cron で日次実行していた。しかし**待機中も 24 時間課金され続ける**ため（staging で月約 $47）、以下のとおり改訂した（理由は [ADR 009](adr/009-on-demand-scan-drain.md)）。
+第1版では scanner を常駐 worker（min=1・CPU always allocated）とし、pg-boss 内蔵 cron で日次実行していた。しかし**待機中も 24 時間課金され続ける**ため（staging で月約 $47）、以下のとおり改訂した（理由は [ADR 009](../adr/009-on-demand-scan-drain.md)）。
 
 **変更点**
 
@@ -191,8 +192,6 @@ min=0 の Cloud Run は**リクエスト処理中しか CPU とインスタン�
 
 **運用上の注意**: 1 回のドレインの時間上限（`SCANNER_DRAIN_MAX_SECONDS`、既定 300 秒）は、Cloud Scheduler の heartbeat の `attempt_deadline`（320 秒）より短くすること。超過分は `drained=false` で返し、次の heartbeat が継続する。
 
-## 8. 既存ドキュメントへの影響
+## 8. 他のジョブへの展開
 
-- `docs/spec-jobs.md` §2.2（Cloud Scheduler / Pub/Sub トリガー）は本仕様で**置き換える**。実装完了時に spec-jobs.md 側を更新すること
-- `docs/spec-jobs.md` §2.3 の「AWS 環境変数を web にも設定」の注意書きは、web から scanner 依存が消えるため**不要になる**（worker 側のみでよい）
-- `CLAUDE.md` / `docs/TECH_SPEC.md` の Pub/Sub トピック表のうち `nhi-detected` 等、**将来の risk-assessment-job 連携も同じ pg-boss キューで実現できる**（`nhi-detected` トピック → `risk-assessment` キュー）。risk-assessment-job 実装時に本方式へ揃えることを推奨する（そうすれば Pub/Sub 依存は完全にゼロになる）
+リスク評価などの非同期ジョブを足すときも、Pub/Sub ではなく同じ pg-boss のキューを使う（例: `risk-assessment` キュー）。

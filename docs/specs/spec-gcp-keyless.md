@@ -9,11 +9,11 @@
 
 この方式には構造的な問題がある。
 
-1. **NHI 管理プロダクトが長命キーを増やしている** — seiton は「サービスアカウントキーのような長命クレデンシャルを棚卸しし、減らす」ためのプロダクトなのに、接続のためにまさにそのキーを 1 本増やしている。セルフインベントリ（`docs/spec-integration-credential-self-management.md`）で「預かったキーも管理対象」とはしているが、キー自体を無くせるならその方が本質的な解決である
+1. **NHI 管理プロダクトが長命キーを増やしている** — seiton は「サービスアカウントキーのような長命クレデンシャルを棚卸しし、減らす」ためのプロダクトなのに、接続のためにまさにそのキーを 1 本増やしている。セルフインベントリ（`docs/specs/spec-integration-credential-self-management.md`）で「預かったキーも管理対象」とはしているが、キー自体を無くせるならその方が本質的な解決である
 2. **キー作成が組織ポリシーで禁止されている顧客に導入できない** — Google Cloud は新規組織に対して secure-by-default の組織ポリシーを適用しており、`constraints/iam.disableServiceAccountKeyCreation` が有効な組織では**サービスアカウントキーがそもそも作成できない**。セキュリティ意識の高い組織（= seiton のターゲット層）ほどこの制約を敷いており、現方式は導入の障壁になる
 3. **漏洩・ローテーションの負債** — 預かったキーは失効期限がなく、漏洩時の影響が大きい。ローテーションはユーザーの手作業に依存する
 
-一方で、**scanner は Cloud Run Jobs、つまり Google Cloud 上で動いている**（`docs/spec-jobs.md`、インフラは `sota1235_terraform` リポジトリ）。実行環境自体が Google の ID 基盤に乗っているため、GCP 連携こそキーを一切使わずに認証できる位置にある。実際、AWS 連携ではすでに「メタデータサーバから実行サービスアカウントの OIDC トークンを取得し AssumeRole する」キーレス経路が実装済みであり（`jobs/scanner/src/aws-credentials.ts` の `SCANNER_AWS_CREDENTIAL_SOURCE=gcp-oidc`）、本検討はその GCP 版に相当する。
+一方で、**scanner は Cloud Run Jobs、つまり Google Cloud 上で動いている**（`docs/specs/spec-jobs.md`、インフラは `sota1235_terraform` リポジトリ）。実行環境自体が Google の ID 基盤に乗っているため、GCP 連携こそキーを一切使わずに認証できる位置にある。実際、AWS 連携ではすでに「メタデータサーバから実行サービスアカウントの OIDC トークンを取得し AssumeRole する」キーレス経路が実装済みであり（`jobs/scanner/src/aws-credentials.ts` の `SCANNER_AWS_CREDENTIAL_SOURCE=gcp-oidc`）、本検討はその GCP 版に相当する。
 
 ## 2. 現状の実装（変更対象の整理）
 
@@ -29,7 +29,7 @@
 
 ## 3. 方式の選択肢
 
-**案 B（テナントごとの seiton 管理 SA + 直接ロール付与）を採用した。** 比較と理由は [ADR 006](adr/006-gcp-keyless-tenant-service-accounts.md) を参照。本書では、検討した案を次の名前で呼ぶ。
+**案 B（テナントごとの seiton 管理 SA + 直接ロール付与）を採用した。** 比較と理由は [ADR 006](../adr/006-gcp-keyless-tenant-service-accounts.md) を参照。本書では、検討した案を次の名前で呼ぶ。
 
 | 案 | 内容 |
 |---|---|

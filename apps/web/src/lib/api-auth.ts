@@ -34,7 +34,7 @@ export type AuthRouteOptions<
   /**
    * ブラウザのセッションでのみ呼べるようにし、API トークンは 403 で拒否する。
    * トークンの発行・失効、ロールやチームの変更、サービス設定、インテグレーションの接続と認証情報など、
-   * 画面からのみ行う操作に指定する（docs/spec-cli.md §6.2・§13）。
+   * 画面からのみ行う操作に指定する（docs/specs/spec-cli.md §6.2・§13）。
    * トークンで呼べる変更系ルートは api-token-access.test.ts で一覧管理している
    */
   sessionOnly?: boolean

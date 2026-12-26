@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { configDir, isReadableByOthers, readJsonFile, writePrivateJsonFile, type Env } from './config'
 import { configError } from './errors'
 
-/** API トークンの値の保管（docs/spec-cli.md §5.5）。既定は OS のキーチェーン */
+/** API トークンの値の保管（docs/specs/spec-cli.md §5.5）。既定は OS のキーチェーン */
 
 const KEYRING_SERVICE = 'seiton-cli'
 const credentialsSchema = z.object({ tokens: z.record(z.string()) })

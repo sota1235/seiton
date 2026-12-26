@@ -223,7 +223,7 @@ stateDiagram
 
 ## 12. 決定事項ログ（2026-08 対話レビュー）
 
-中心になる決定（2 状態・書き手の分離・導出）の背景は [ADR 008](adr/008-two-state-inventory-lifecycle.md) を参照。
+中心になる決定（2 状態・書き手の分離・導出）の背景は [ADR 008](../adr/008-two-state-inventory-lifecycle.md) を参照。
 
 | 論点 | 決定 | 理由 |
 |---|---|---|

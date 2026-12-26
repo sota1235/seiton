@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-08-27
-- 関連: [spec-inventory-lifecycle.md](../spec-inventory-lifecycle.md)
+- 関連: [spec-inventory-lifecycle.md](../specs/spec-inventory-lifecycle.md)
 
 ## 背景
 

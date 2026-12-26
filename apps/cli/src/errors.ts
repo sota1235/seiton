@@ -1,4 +1,4 @@
-/** exit code の一覧（docs/spec-cli.md §6.3） */
+/** exit code の一覧（docs/specs/spec-cli.md §6.3） */
 export const EXIT_CODES = {
   FAILURE: 1,
   USAGE: 2,

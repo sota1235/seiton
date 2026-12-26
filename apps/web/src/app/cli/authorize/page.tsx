@@ -5,7 +5,7 @@ import { auth } from '@/lib/auth'
 import { cliAuthorizeQuerySchema, cliIapServiceAccount } from '@/lib/cli-auth'
 import { CliAuthorizeForm } from './cli-authorize-form'
 
-/** `seiton auth login` が開く承認画面（docs/spec-cli.md §5.4） */
+/** `seiton auth login` が開く承認画面（docs/specs/spec-cli.md §5.4） */
 export default async function CliAuthorizePage({
   searchParams,
 }: {

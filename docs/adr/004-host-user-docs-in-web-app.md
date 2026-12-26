@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-08-17
-- 関連: [spec-user-docs.md](../spec-user-docs.md)
+- 関連: [spec-user-docs.md](../specs/spec-user-docs.md)
 
 ## 背景
 

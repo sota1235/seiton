@@ -128,7 +128,7 @@
 
 ### 4.3 手動 Location 判定の変更
 
-現在「手動 Location」は `integration_id IS NULL` で判定している（`docs/spec-location-service-type.md`）。管理 Location も `integration_id IS NULL` であるため、判定を以下へ変更する:
+現在「手動 Location」は `integration_id IS NULL` で判定している（`docs/specs/spec-location-service-type.md`）。管理 Location も `integration_id IS NULL` であるため、判定を以下へ変更する:
 
 > 手動 Location = `integration_id IS NULL AND managed_integration_id IS NULL`
 
@@ -394,7 +394,7 @@ AUDIT_ACTIONS = {
 
 - 管理 Credential は通常の Credential としてリスク評価の対象になる。これが本機能の主目的の一つであり、**seiton が預かるキー自体のローテーション期限超過（90 日ルール）を seiton 自身が検知・通知する**
 - `rotation_period_days = 90` の初期値と `last_rotated_at` の自動更新（§5.2）により、ローテーションフローが「インテグレーションの認証情報を上書き → リスク解消」として閉じる
-- Pub/Sub（`nhi-detected` / `note-updated`）基盤の整備後は、生成・解除時に該当トピックへ発行して即時再評価する（`docs/spec-note.md` §5.4 と同様、基盤整備までは発行しない）
+- リスク評価を作ったあとは、生成・解除時にも再評価する（`docs/specs/spec-note.md` §5.4 と同様、それまでは何も発行しない）
 
 ---
 
@@ -423,7 +423,7 @@ staging へのデプロイ時は `skip_migration=false` で実行すること（
 
 ## 13. 決定事項（2026-08-16 対話レビューで確定）
 
-自動登録とロックの背景は [ADR 003](adr/003-self-inventory-integration-credentials.md) を参照。
+自動登録とロックの背景は [ADR 003](../adr/003-self-inventory-integration-credentials.md) を参照。
 
 | # | 論点 | 決定 | 理由 |
 |---|---|---|---|

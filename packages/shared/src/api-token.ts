@@ -1,6 +1,6 @@
 /**
  * API トークン（CLI 等が Authorization ヘッダで送る Personal Access Token）の共通定義。
- * 仕様は docs/spec-cli.md §5.1
+ * 仕様は docs/specs/spec-cli.md §5.1
  */
 
 /** 固定プレフィックス。シークレットスキャナに登録でき、他の Bearer 値とも区別できる */
