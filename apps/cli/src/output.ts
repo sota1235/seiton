@@ -17,9 +17,9 @@ export type ListView = {
 export function formatOutput(body: unknown, format: OutputFormat, list?: ListView): string {
   const rows = list ? get(body, list.key) : undefined
 
-  if (format === 'json') return JSON.stringify(body, null, 2)
+  if (format === 'json') return toSafeJson(body, 2)
   if (format === 'ndjson') {
-    return Array.isArray(rows) ? rows.map((row) => JSON.stringify(row)).join('\n') : JSON.stringify(body)
+    return Array.isArray(rows) ? rows.map((row) => toSafeJson(row)).join('\n') : toSafeJson(body)
   }
   if (list && Array.isArray(rows)) {
     if (rows.length === 0) return '(no results)'
@@ -28,13 +28,21 @@ export function formatOutput(body: unknown, format: OutputFormat, list?: ListVie
       ...rows.map((row) => list.columns.map(([, path]) => formatCell(get(row, path)))),
     ])
   }
-  return formatTable(flatten(body).map(([key, value]) => [key, formatCell(value)]))
+  return formatTable(flatten(body).map(([key, value]) => [formatCell(key), formatCell(value)]))
+}
+
+/** JSON.stringify がエスケープしない制御文字（C1・書字方向の変更など）も \uXXXX にする。JSON としての値は変わらない */
+export function toSafeJson(value: unknown, indent?: number): string {
+  return JSON.stringify(value, null, indent).replace(/[\u007f-\u009f\u2028\u2029]|\p{Cf}/gu, (char) =>
+    // 補助平面の文字はサロゲートペアとして 2 つに分ける
+    Array.from({ length: char.length }, (_, i) => `\\u${char.charCodeAt(i).toString(16).padStart(4, '0')}`).join(''),
+  )
 }
 
 /** 一覧に続きがあるときの案内。json ではレスポンス自体にページ情報があるため、表と ndjson で使う */
 export function moreResultsHint(body: unknown): string | null {
   const cursor = get(body, 'nextCursor')
-  if (typeof cursor === 'string') return `More results are available. Use --cursor ${cursor}`
+  if (typeof cursor === 'string') return `More results are available. Use --cursor ${formatCell(cursor)}`
 
   const page = Number(get(body, 'pagination.page') ?? get(body, 'page'))
   const lastPage = Number(

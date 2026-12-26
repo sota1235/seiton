@@ -18,7 +18,8 @@ export function openBrowser(url: string): void {
       ? ['open', [url]]
       : process.platform === 'win32'
         ? // cmd の start は URL 中の & を区切りと解釈するため使わない
-          ['rundll32', ['url.dll,FileProtocolHandler', url]]
+          // 作業ディレクトリに置かれた同名のファイルを実行しないよう、絶対パスで指定する
+          [`${process.env['SystemRoot'] ?? 'C:\\Windows'}\\System32\\rundll32.exe`, ['url.dll,FileProtocolHandler', url]]
         : ['xdg-open', [url]]
   const child = spawn(command, args, { stdio: 'ignore', detached: true })
   child.on('error', () => {})

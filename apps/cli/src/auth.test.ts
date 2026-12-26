@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { waitForApproval } from './browser-login'
@@ -59,6 +59,19 @@ describe('auth login（ブラウザ）', () => {
       baseUrl: BASE_URL,
       token: { storage: 'keyring', name: 'laptop', identifierHint: 'WXYZ' },
     })
+  })
+
+  it('設定ファイルに書けないなら、トークンを発行させない', async () => {
+    const cli = createTestCli()
+    approveInBrowser(cli)
+    writeFileSync(path.join(cli.configDir, 'file'), '')
+    cli.deps.env['SEITON_CONFIG_DIR'] = path.join(cli.configDir, 'new')
+    cli.deps.openBrowser = ((open) => (url: string) => {
+      cli.deps.env['SEITON_CONFIG_DIR'] = path.join(cli.configDir, 'file', 'x')
+      open(url)
+    })(cli.deps.openBrowser)
+    expect((await cli.run('auth', 'login', '--base-url', BASE_URL)).exitCode).toBe(8)
+    expect(cli.fetchMock).not.toHaveBeenCalled()
   })
 
   it('state が違うコールバックは無視し、正しいものを待ち続ける', async () => {
@@ -153,6 +166,32 @@ describe('トークンの保管', () => {
     const { exitCode } = await cli.run('whoami', '--base-url', 'https://evil.example.com')
     expect(exitCode).toBe(3)
     expect(cli.fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('別のサーバーへのログインが途中で失敗しても、新しいトークンを前のサーバーに送らない', async () => {
+    const cli = createTestCli()
+    await loginWithToken(cli)
+    // トークンの保存までは成功し、その後の設定ファイルの書き込みに失敗する
+    cli.deps.stores.keyring.set = async (profile, value) => {
+      cli.keyring.values.set(profile, value)
+      cli.deps.env['SEITON_CONFIG_DIR'] = path.join(cli.configDir, 'config.json', 'broken')
+    }
+    const failed = await loginWithToken(cli, '--base-url', 'https://other.example.com')
+    expect(failed.exitCode).toBe(8)
+
+    cli.deps.env['SEITON_CONFIG_DIR'] = cli.configDir
+    cli.fetchMock.mockClear()
+    expect((await cli.run('whoami')).exitCode).toBe(3)
+    expect(cli.fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('SEITON_PROFILE で選べ、空なら既定の設定を使う', async () => {
+    const cli = createTestCli()
+    await loginWithToken(cli)
+    cli.deps.env['SEITON_PROFILE'] = ''
+    expect((await cli.run('whoami')).exitCode).toBe(0)
+    cli.deps.env['SEITON_PROFILE'] = 'staging'
+    expect((await cli.run('whoami')).exitCode).toBe(3)
   })
 
   it('--profile ごとに別のトークンを持つ', async () => {

@@ -4,7 +4,7 @@ import { registerAuthCommands } from './commands/auth'
 import { READ_COMMANDS, type ReadCommand } from './commands/read-commands'
 import { CliContext, type CliDeps } from './context'
 import { CliError, EXIT_CODES } from './errors'
-import { get, OUTPUT_FORMATS } from './output'
+import { get, OUTPUT_FORMATS, toSafeJson } from './output'
 
 const GROUP_DESCRIPTIONS: Record<string, string> = {
   credential: 'Credentials (API keys, service account keys, ...)',
@@ -71,7 +71,9 @@ function registerReadCommand(program: Command, definition: ReadCommand, deps: Cl
     }
     const args = Object.fromEntries(argNames.map((name, i) => [name, command.args[i] ?? '']))
     // '.' や '..' は URL の正規化で別のパスになるため、ID として送らない
-    const invalid = Object.values(args).find((value) => !/^[A-Za-z0-9_-]+$/.test(value))
+    const invalid = Object.values(args).find(
+      (value) => !/^[A-Za-z0-9_-]+$/.test(value) || definition.reservedIds?.includes(value),
+    )
     if (invalid !== undefined) throw new CliError('USAGE', `Invalid id: "${invalid}"`, EXIT_CODES.USAGE)
 
     await runReadCommand(await CliContext.create(deps, command), definition, args, query)
@@ -89,10 +91,9 @@ export function createProgram(deps: CliDeps): Command {
       ).choices(OUTPUT_FORMATS),
     )
     .option('--base-url <url>', 'URL of seiton (env: SEITON_BASE_URL)')
-    .addOption(
-      new Option('--profile <name>', 'settings to use when you work with several seiton servers')
-        .env('SEITON_PROFILE')
-        .default('default'),
+    .option(
+      '--profile <name>',
+      'settings to use when you work with several seiton servers (default: "default", env: SEITON_PROFILE)',
     )
     .option('-q, --quiet', 'print nothing to stdout on success')
     .option('-v, --verbose', 'print a summary of each request to stderr')
@@ -121,7 +122,7 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
   } catch (err) {
     if (err instanceof CommanderError && err.exitCode === 0) return 0
     const error = toCliError(err)
-    deps.stderr(JSON.stringify(error.toJSON(), null, 2))
+    deps.stderr(toSafeJson(error.toJSON(), 2))
     return error.exitCode
   }
 }

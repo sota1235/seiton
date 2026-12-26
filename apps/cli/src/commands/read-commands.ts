@@ -8,6 +8,8 @@ export type ReadCommand = {
   /** 位置引数の ID。パスの :name に入る */
   args?: readonly string[]
   path: string
+  /** 同じ階層に別の API があり、ID として送ると違う結果が返る値 */
+  reservedIds?: readonly string[]
   options?: readonly ReadOption[]
   list?: ListView
   /** 詳細 API が無いリソースで、一覧から ID が一致する 1 件を取り出す */
@@ -49,6 +51,8 @@ const HISTORY_VIEW: ListView = {
     ['TOKEN', 'apiTokenName'],
   ],
 }
+
+const LOCATION_RESERVED_IDS = ['credentials', 'locations']
 
 export const READ_COMMANDS: readonly ReadCommand[] = [
   { name: ['whoami'], description: 'Show the current user, organization, role and token', path: '/api/me' },
@@ -125,12 +129,13 @@ export const READ_COMMANDS: readonly ReadCommand[] = [
       ],
     },
   },
-  { name: ['location', 'get'], description: 'Show a location', args: ['id'], path: '/api/inventory/:id' },
+  { name: ['location', 'get'], description: 'Show a location', args: ['id'], path: '/api/inventory/:id', reservedIds: LOCATION_RESERVED_IDS },
   {
     name: ['location', 'history'],
     description: 'Show the change history of a location',
     args: ['id'],
     path: '/api/inventory/:id/history',
+    reservedIds: LOCATION_RESERVED_IDS,
     options: HISTORY_OPTIONS,
     list: HISTORY_VIEW,
   },
@@ -174,7 +179,24 @@ export const READ_COMMANDS: readonly ReadCommand[] = [
     description: 'List inventory tasks that need attention',
     path: '/api/tasks',
     options: [
-      { flags: '--type <type>', description: 'filter by task type (default: all)', query: 'type' },
+      {
+        flags: '--type <type>',
+        description: 'filter by task type (default: all)',
+        query: 'type',
+        choices: [
+          'all',
+          'unlinked',
+          'rotation_due',
+          'note_unattached',
+          'revoke_pending',
+          'issuer_dead',
+          'issuer_missing',
+          'links_all_dead',
+          'dead_key_deployed',
+          'integration_disconnected',
+          'archived_but_present',
+        ],
+      },
       { flags: '--my-task', description: 'only tasks assigned to you', query: 'myTask' },
     ],
     list: {

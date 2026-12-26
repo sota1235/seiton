@@ -44,6 +44,8 @@ async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
   const proxyAuth = resolveProxyAuth(options, ctx.proxyAuth)
 
   const save = async (value: string, token: z.infer<typeof tokenInfoSchema>) => {
+    // 途中で失敗しても、新しいトークンが前の接続先と組み合わさって送られないよう、先に接続先だけを書き換える
+    await saveProfile(deps.env, ctx.profileName, { baseUrl, proxyAuth })
     const storage = await saveToken(deps.stores, ctx.profileName, value, options.storage, ctx.warn)
     // 保管先を変えて再ログインしたときに、前の保管先に古いトークンを残さない
     const previous = ctx.profile?.token?.storage
@@ -76,13 +78,20 @@ async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
       deps.stderr(`Approve the login in your browser:\n  ${url}\nWaiting for approval...`)
       if (options.browser) deps.openBrowser(url)
     })
+    // 交換するとトークンが発行されるため、設定ファイルに書けることを先に確かめる
+    await saveProfile(deps.env, ctx.profileName, ctx.profile ?? { baseUrl, proxyAuth })
     const exchanged = parseResponse(
       exchangeSchema,
       await ctx.client(null, proxyAuth).request('/api/cli/auth/exchange', { method: 'POST', body: approval }),
     )
     value = exchanged.value
     // 値を受け取れるのはこの 1 回だけなので、他の通信より先に保存する
-    await save(value, exchanged.token)
+    await save(value, exchanged.token).catch((err: unknown) => {
+      ctx.warn(
+        `The token "${exchanged.token.name}" was issued but could not be saved. Revoke it at ${baseUrl}/settings/services.`,
+      )
+      throw err
+    })
   }
 
   if (deps.env['SEITON_TOKEN']) {

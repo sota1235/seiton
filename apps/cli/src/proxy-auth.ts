@@ -1,4 +1,5 @@
-import { execFile } from 'node:child_process'
+import { exec } from 'node:child_process'
+import { homedir } from 'node:os'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import type { Env, ProxyAuth } from './config'
@@ -18,9 +19,9 @@ export type ProxyAuthDeps = {
 
 export async function gcloudAccessToken(): Promise<string> {
   try {
-    const { stdout } = await promisify(execFile)('gcloud', ['auth', 'print-access-token'], {
-      // Windows の gcloud は .cmd のため、シェル経由でないと起動できない（引数は固定値のみ）
-      shell: process.platform === 'win32',
+    const { stdout } = await promisify(exec)('gcloud auth print-access-token', {
+      // Windows は PATH より先に作業ディレクトリから探すため、そこに置かれた gcloud.cmd を実行しないようにする
+      ...(process.platform === 'win32' ? { cwd: homedir() } : {}),
     })
     return stdout.trim()
   } catch {

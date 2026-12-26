@@ -72,14 +72,14 @@ export async function readJsonFile<S extends z.ZodTypeAny>(file: string, schema:
 /** 本人だけが読める JSON ファイルを書く。途中で落ちても壊れたファイルを残さない */
 export async function writePrivateJsonFile(file: string, data: unknown): Promise<void> {
   const dir = path.dirname(file)
-  await mkdir(dir, { recursive: true, mode: 0o700 })
   const temp = path.join(dir, `.${path.basename(file)}.${randomUUID()}`)
   try {
+    await mkdir(dir, { recursive: true, mode: 0o700 })
     await writeFile(temp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
     await chmod(temp, 0o600)
     await rename(temp, file)
   } catch (err) {
-    await rm(temp, { force: true })
+    await rm(temp, { force: true }).catch(() => {})
     throw configError(`Cannot write ${file}: ${(err as Error).message}`)
   }
 }

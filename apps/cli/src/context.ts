@@ -21,7 +21,7 @@ export type CliDeps = ProxyAuthDeps & {
 type GlobalOptions = {
   format?: OutputFormat
   baseUrl?: string
-  profile: string
+  profile?: string
   quiet?: boolean
   verbose?: boolean
 }
@@ -39,7 +39,7 @@ export class CliContext {
 
   static async create(deps: CliDeps, command: Command): Promise<CliContext> {
     const options = command.optsWithGlobals<GlobalOptions>()
-    const profileName = assertProfileName(options.profile)
+    const profileName = assertProfileName(options.profile ?? (deps.env['SEITON_PROFILE'] || 'default'))
     return new CliContext(deps, profileName, await loadProfile(deps.env, profileName), options)
   }
 
@@ -94,7 +94,9 @@ export class CliContext {
   print(body: unknown, list?: ListView): void {
     if (this.options.quiet) return
     const format = this.options.format ?? (this.deps.isTTY ? 'table' : 'json')
-    this.deps.stdout(formatOutput(body, format, list))
+    const text = formatOutput(body, format, list)
+    // 空の一覧の ndjson は 0 行なので、空行も出さない
+    if (text) this.deps.stdout(text)
     const hint = list && format !== 'json' ? moreResultsHint(body) : null
     if (hint) this.deps.stderr(hint)
   }

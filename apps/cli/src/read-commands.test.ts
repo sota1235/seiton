@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BASE_URL, createTestCli, jsonResponse, loggedInEnv, ME, TOKEN } from './test-helpers'
 
 describe('参照系コマンドのリクエスト', () => {
@@ -49,6 +49,12 @@ describe('参照系コマンドのリクエスト', () => {
   })
 })
 
+it.each(['get', 'history'])('location %s は別の API に当たる ID を送らない', async (verb) => {
+  const cli = createTestCli(loggedInEnv)
+  expect((await cli.run('location', verb, 'credentials')).exitCode).toBe(2)
+  expect(cli.fetchMock).not.toHaveBeenCalled()
+})
+
 describe('integration get', () => {
   const integrations = [{ id: 'i-1', type: 'github' }, { id: 'i-2', type: 'aws' }]
 
@@ -95,6 +101,24 @@ describe('出力形式', () => {
     cli.fetchMock.mockResolvedValue(jsonResponse({ items }))
     const { stdout } = await cli.run('team', 'list', '--format', 'ndjson')
     expect(stdout.split('\n').map((line) => JSON.parse(line))).toEqual(items)
+  })
+
+  it('空の一覧の ndjson は何も出さない', async () => {
+    const cli = createTestCli(loggedInEnv)
+    cli.deps.stdout = vi.fn()
+    cli.fetchMock.mockResolvedValue(jsonResponse({ items: [] }))
+    await cli.run('team', 'list', '--format', 'ndjson')
+    expect(cli.deps.stdout).not.toHaveBeenCalled()
+  })
+
+  it.each(['json', 'ndjson', 'table'])('%s は端末を操作する文字をそのまま出さない', async (format) => {
+    const control = '\u001b\u009b\u007f\u202e\u{e0001}'
+    const body = { [`key${control}`]: `value${control}` }
+    const cli = createTestCli(loggedInEnv)
+    cli.fetchMock.mockResolvedValue(jsonResponse(body))
+    const { stdout } = await cli.run('whoami', '--format', format)
+    expect(stdout).not.toMatch(/[^\P{Cc}\n]|\p{Cf}/u)
+    if (format !== 'table') expect(JSON.parse(stdout)).toEqual(body)
   })
 
   it.each([
