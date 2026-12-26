@@ -29,45 +29,14 @@
 
 ## 3. 方式の選択肢
 
-### 案 A: 共有スキャナ SA への直接ロール付与
+**案 B（テナントごとの seiton 管理 SA + 直接ロール付与）を採用した。** 比較と理由は [ADR 006](adr/006-gcp-keyless-tenant-service-accounts.md) を参照。本書では、検討した案を次の名前で呼ぶ。
 
-seiton の scanner 実行サービスアカウント（例: `seiton-scanner@<seiton-project>.iam.gserviceaccount.com`）を顧客がそのまま自組織の IAM に追加し、閲覧系ロールを付与する。顧客側の SA 作成もキーも不要で、手順は最短。
-
-**致命的な問題: confused deputy。** 全テナントが同一の SA を信頼するため、テナント B が「テナント A の Organization ID / Project ID」を自分のインテグレーションとして登録すると、seiton は（A が付与済みの権限で）A の環境をスキャンして B に見せてしまう。AWS の ExternalId に相当する仕組みが GCP の直接付与には存在しないため、登録された org / project が本当にそのテナントの所有物であることを seiton 側で検証する手段がない。**単独では採用不可。**
-
-### 案 B: テナントごとの seiton 管理 SA + 直接ロール付与（推奨）
-
-seiton が**テナント（organization）ごとに専用のサービスアカウントを seiton 側のプロジェクトに自動プロビジョニング**し（例: `tenant-<短縮ID>@seiton-agents.iam.gserviceaccount.com`）、顧客はその SA に対して閲覧系ロールを付与する。scanner は自身の実行 SA からテナント SA を impersonate（IAM Credentials API の `generateAccessToken`）してスキャンする。
-
-- 顧客側の作業は「表示された SA メールアドレスに、現行ドキュメントと同じ 3〜4 ロールを付与する」だけ。SA 作成もキー作成も不要
-- 信頼の対象がテナント固有なので、**confused deputy が構造的に発生しない**（テナント B が A の org ID を登録しても、B 用 SA には A が何も付与していないためスキャンは失敗する）
-- キーはどこにも存在しない。剥奪は顧客側の IAM からロールを外すだけで即時に効く
-- Datadog・Wiz 等の GCP インテグレーションが近年移行した方式と同型で、顧客側の受容性も実績がある
-
-### 案 C: 顧客側 SA + Token Creator 付与（impersonation）
-
-顧客が現行どおり自組織に SA を作成しロールを付与するが、キーは作らず、その SA に対して seiton 側プリンシパルへ `roles/iam.serviceAccountTokenCreator` を付与する。seiton は顧客 SA を impersonate する。
-
-- 保存する「クレデンシャル」が SA のメールアドレス（非機密）だけになる
-- スキャンが顧客所有の SA として実行されるため、顧客の監査ログ上の主体が自組織の SA になる（組織によってはガバナンス上好まれる）
-- ただし seiton 側プリンシパルが全テナント共有だと**案 A と同じ confused deputy が発生する**（テナント B が A の SA メールを登録できてしまう）。安全にするにはテナント固有プリンシパルが必要で、結局案 B の仕組みの上に顧客側 SA 作成という追加手順が乗る形になる
-
-### 案 D: Workload Identity Federation（WIF）
-
-WIF は「Google Cloud **外**のワークロードを外部 IdP のトークンで Google に連合させる」仕組みであり、scanner がすでに Google Cloud 上で動く本件では顧客側連携の手段としては不要。将来 scanner を GCP 外で動かす場合に、seiton 実行環境 → seiton の GCP プロジェクトの認証手段として意味を持つ（顧客側の手順は案 B のまま変わらない）。将来の AWS デプロイに備えた設計と作業リストは §6 を参照。
-
-### 比較表
-
-| | 案 A: 共有 SA 直接付与 | **案 B: テナント別 SA（推奨）** | 案 C: 顧客 SA impersonation |
-|---|---|---|---|
-| 顧客の手順 | 最短（ロール付与のみ） | 短い（ロール付与のみ） | 現行並み（SA 作成 + 2 種の付与） |
-| キーの有無 | なし | なし | なし |
-| confused deputy | **防げない** | 構造的に防止 | テナント固有プリンシパルが別途必要 |
-| seiton 側の追加インフラ | なし | SA プロビジョニング + クォータ管理 | （安全にするなら B と同じ） |
-| 剥奪の即時性 | 即時 | 即時 | 即時 |
-| 顧客監査ログの主体 | seiton の SA | seiton のテナント SA | 顧客自身の SA |
-
-**推奨: 案 B。** 案 C は顧客の監査要件が強い場合のオプションとして将来追加できる（認証コードは同じ impersonation 実装を共有できる）。
+| 案 | 内容 |
+|---|---|
+| 案 A | 全テナントで共有する scanner の SA に、顧客が直接ロールを付与する |
+| **案 B（採用）** | seiton がテナントごとに専用の SA を作り、顧客がその SA にロールを付与する |
+| 案 C | 顧客が自組織に作った SA を、seiton が impersonate する。顧客の監査要件が強い場合のオプションとして、将来追加できる（§7-5） |
+| 案 D | Workload Identity Federation。scanner を Google Cloud の外で動かすときに使う（§6） |
 
 ## 4. 推奨案（案 B)の設計スケッチ
 

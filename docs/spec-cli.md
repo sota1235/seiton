@@ -591,6 +591,8 @@ npm で配布する CLI の最初の体験になるため、Phase 1 に前倒し
 
 ## 12. 論点
 
+影響の大きい決定は ADR に記録している: 監査ログの操作者（[010](adr/010-audit-log-actor.md)）、前段プロキシ（[011](adr/011-iap-independent-cli.md)）、ログインとトークンの保管（[012](adr/012-cli-browser-login.md)）、npm での配布（[013](adr/013-cli-npm-distribution.md)）。
+
 | # | 論点 | 選択肢 | 推奨 |
 |---|---|---|---|
 | 1 | **配布形態** | (a) npm 公開 (b) GitHub Release に単一バイナリ (c) モノレポ内からのみ実行 | **決定: (a)**（2026-12-26 に (c) から変更）。公開 npm を既定とし、同じ成果物を社内の private registry にも公開できるようにする。公開先は成果物に固定しない（§4.1） |
