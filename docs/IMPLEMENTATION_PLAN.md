@@ -86,7 +86,7 @@ Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てず
 ### その他
 
 - [ ] Google Cloud キーレス連携のセルフインベントリ対応と移行導線（[spec-gcp-keyless.md](specs/spec-gcp-keyless.md) K3 以降）
-- [ ] Anthropic のキーレス連携（[spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md)、[ADR 015](adr/015-anthropic-workload-identity-federation.md) は提案中）。最初に Phase A0 の動作確認を行う
+- [ ] Anthropic のキーレス連携（[spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md)、[ADR 015](adr/015-anthropic-workload-identity-federation.md)）。最初に Phase A0 の動作確認を行う
 - [ ] Anthropic の Usage API による最終使用日時（[spec-inventory-lifecycle.md](specs/spec-inventory-lifecycle.md) Phase D-2）
 - [ ] Credential 側のスキャナ解決を、名前ではなく key で行う（[spec-location-service-type.md §11](specs/spec-location-service-type.md)）
 

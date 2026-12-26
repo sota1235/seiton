@@ -1,6 +1,6 @@
 # 015: Anthropic には Workload Identity Federation で接続する
 
-- 状態: 提案
+- 状態: 採用
 - 決定日: 2026-12-26
 - 関連: [spec-anthropic-keyless.md](../specs/spec-anthropic-keyless.md)、[006](006-gcp-keyless-tenant-service-accounts.md)、[003](003-self-inventory-integration-credentials.md)
 

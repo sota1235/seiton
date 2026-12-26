@@ -20,7 +20,7 @@
 | [012](012-cli-browser-login.md) | CLI はブラウザで承認してログインし、トークンをキーチェーンに置く | 採用 | 2026-12-26 |
 | [013](013-cli-npm-distribution.md) | CLI を npm で配布し、公開は人が承認する | 採用 | 2026-12-26 |
 | [014](014-retire-risk-engine.md) | リスク評価とポリシーをやめ、要対応はタスクとして導出する | 採用 | 2026-03-03 |
-| [015](015-anthropic-workload-identity-federation.md) | Anthropic には Workload Identity Federation で接続する | 提案 | 2026-12-26 |
+| [015](015-anthropic-workload-identity-federation.md) | Anthropic には Workload Identity Federation で接続する | 採用 | 2026-12-26 |
 
 002〜013 は、仕様書に書かれていた決定を 2026-12-26 に移したもの。決定日は元の仕様書に書かれた時点を指す。014 は、当時の PR をもとに後から書いた。
 

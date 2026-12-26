@@ -55,7 +55,7 @@
 | [spec-integration-credential-self-management.md](specs/spec-integration-credential-self-management.md) | インテグレーション認証情報のセルフインベントリ（自動管理） |
 | [spec-integration-1password.md](specs/spec-integration-1password.md) | 1Password インテグレーション（選択的アイテム同期） |
 | [spec-gcp-keyless.md](specs/spec-gcp-keyless.md) | Google Cloud のキーレス連携（テナントごとのサービスアカウント） |
-| [spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md) | Anthropic のキーレス連携（Workload Identity Federation。提案・未実装） |
+| [spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md) | Anthropic のキーレス連携（Workload Identity Federation。未実装） |
 
 ## 開発ガイド
 

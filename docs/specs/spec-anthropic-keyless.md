@@ -1,6 +1,6 @@
 # 設計書: Anthropic 連携のキーレス化
 
-> ステータス: **提案（未実装）**
+> ステータス: **未実装**（方式は ADR 015 で確定）
 > 最終更新: 2026-12-26
 
 Admin API キーを預からずに、Workload Identity Federation（WIF）で Anthropic に接続する。この方式を選んだ理由と採用しなかった案は [ADR 015](../adr/015-anthropic-workload-identity-federation.md)、土台になるテナント SA の仕組みは [spec-gcp-keyless.md](spec-gcp-keyless.md) を参照。
