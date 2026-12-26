@@ -104,6 +104,11 @@ Google Cloud / AWS が両側に重複定義されている。
 | Notion | - | Internal Integration Secret, OAuth Access Token | （なし） |
 | Sentry | - | Organization Token, Service Account Token, Internal Integration Token, Personal Token, DSN | （なし） |
 | Datadog | - | API Key, Application Key, Service Access Token, Personal Access Token, Client Token | （なし） |
+| LaunchDarkly | - | SDK Key, Service Token, Personal Access Token, Relay Proxy Configuration Key, Mobile Key | （なし） |
+| Zendesk | - | API Token, OAuth Access Token | （なし） |
+| Braze | - | REST API Key, SDK Authentication Key, SDK API Key | （なし） |
+| Netlify | - | Personal Access Token, OAuth Application Secret, Build Hook URL | （なし） |
+| Elastic Cloud | - | Elastic Cloud API Key, Elasticsearch API Key, Fleet Enrollment Token | （なし） |
 
 ---
 

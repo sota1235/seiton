@@ -26,6 +26,11 @@ const PRESET_NAMES = [
   'Notion',
   'Sentry',
   'Datadog',
+  'LaunchDarkly',
+  'Zendesk',
+  'Braze',
+  'Netlify',
+  'Elastic Cloud',
   'seiton',
 ]
 
