@@ -19,19 +19,25 @@ function oneOf(value: string | null, allowed: string[]): string {
   return value !== null && allowed.includes(value) ? value : ''
 }
 
+function idOrEmpty(value: string | null): string {
+  return value !== null && value.length <= MAX_ID_LENGTH ? value : ''
+}
+
 /**
  * URL のクエリから一覧の表示状態を復元する。不正な値は未指定として扱う。
  * クエリは開いているタブの絞り込みだけを表すため、もう一方のタブは初期状態になる
  */
 export function parseInventoryView(params: Pick<URLSearchParams, 'get'>): InventoryView {
   const tab: InventoryTab = params.get('tab') === 'credentials' ? 'credentials' : 'locations'
-  const serviceId = params.get('serviceId') ?? ''
+  const serviceId = idOrEmpty(params.get('serviceId'))
   const common = {
     search: (params.get('search') ?? '').slice(0, MAX_SEARCH_LENGTH),
-    serviceId: serviceId.length <= MAX_ID_LENGTH ? serviceId : '',
+    serviceId,
+    // タイプはサービスに属するため、サービスの指定がなければ無視する
+    typeId: serviceId ? idOrEmpty(params.get('typeId')) : '',
     status: oneOf(params.get('status'), STATUSES),
   }
-  const empty = { search: '', serviceId: '', status: '' }
+  const empty = { search: '', serviceId: '', typeId: '', status: '' }
 
   return {
     tab,

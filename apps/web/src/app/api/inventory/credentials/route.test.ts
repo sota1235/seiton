@@ -183,6 +183,15 @@ describe('GET /api/inventory/credentials', () => {
 
     expect(res.status).toBe(200)
   })
+
+  it('keyTypeId が ID の上限を超える場合 400 を返す', async () => {
+    const res = await GET(
+      makeRequest(`http://localhost/api/inventory/credentials?keyTypeId=${'a'.repeat(37)}`),
+      mockCtx,
+    )
+    expect(res.status).toBe(400)
+    expect(mocks.findMany).not.toHaveBeenCalled()
+  })
 })
 
 describe('POST /api/inventory/credentials', () => {

@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import { useLocationOptions } from '@/hooks/use-service-options'
+import { useCredentialServiceOptions, useLocationOptions } from '@/hooks/use-service-options'
 import { apiErrorMessage, type SubmitResult } from '@/lib/api-error'
 import { InventoryTabs } from './components/inventory-tabs'
 import { InventoryFilters } from './components/inventory-filters'
@@ -26,7 +26,8 @@ export default function InventoryPage() {
   const [loading, setLoading] = useState(true)
   const [locationItems, setLocationItems] = useState<LocationItem[]>([])
   const [credentialItems, setCredentialItems] = useState<CredentialItem[]>([])
-  const { services } = useLocationOptions(true)
+  const { services: locationServices } = useLocationOptions(activeTab === 'locations')
+  const { services: credentialServices } = useCredentialServiceOptions(activeTab === 'credentials')
 
   // 詳細画面へ移動して戻ったときに同じ表示へ戻れるよう、表示状態を URL に残す。
   // 入力中の値（特に日本語の変換中）が URL の反映待ちで遅れないよう、画面の状態は state を正とする。
@@ -62,6 +63,7 @@ export default function InventoryPage() {
       const params = new URLSearchParams()
       if (locationFilters.search) params.set('search', locationFilters.search)
       if (locationFilters.serviceId) params.set('serviceId', locationFilters.serviceId)
+      if (locationFilters.typeId) params.set('typeId', locationFilters.typeId)
       if (locationFilters.linkStatus) params.set('linkStatus', locationFilters.linkStatus)
       if (locationFilters.status) params.set('status', locationFilters.status)
 
@@ -85,6 +87,7 @@ export default function InventoryPage() {
       const params = new URLSearchParams()
       if (credentialFilters.search) params.set('search', credentialFilters.search)
       if (credentialFilters.serviceId) params.set('serviceId', credentialFilters.serviceId)
+      if (credentialFilters.typeId) params.set('keyTypeId', credentialFilters.typeId)
       if (credentialFilters.status) params.set('status', credentialFilters.status)
 
       const res = await fetch(`/api/inventory/credentials?${params}`)
@@ -211,8 +214,7 @@ export default function InventoryPage() {
           credentialFilters={credentialFilters}
           onLocationFilterChange={(filters) => updateView({ locationFilters: filters })}
           onCredentialFilterChange={(filters) => updateView({ credentialFilters: filters })}
-          services={services}
-          locationServices={services}
+          services={activeTab === 'locations' ? locationServices : credentialServices}
         />
       </div>
 

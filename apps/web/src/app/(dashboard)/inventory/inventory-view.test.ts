@@ -7,15 +7,15 @@ describe('parseInventoryView', () => {
   it('クエリがなければ Location タブの初期状態になる', () => {
     expect(parse('')).toEqual({
       tab: 'locations',
-      locationFilters: { search: '', serviceId: '', linkStatus: '', status: '' },
-      credentialFilters: { search: '', serviceId: '', status: '' },
+      locationFilters: { search: '', serviceId: '', typeId: '', linkStatus: '', status: '' },
+      credentialFilters: { search: '', serviceId: '', typeId: '', status: '' },
     })
   })
 
   it('開いているタブにだけ絞り込みを適用する', () => {
-    const view = parse('tab=credentials&search=deploy&serviceId=svc1&status=archived')
-    expect(view.credentialFilters).toEqual({ search: 'deploy', serviceId: 'svc1', status: 'archived' })
-    expect(view.locationFilters).toEqual({ search: '', serviceId: '', linkStatus: '', status: '' })
+    const view = parse('tab=credentials&search=deploy&serviceId=svc1&typeId=type1&status=archived')
+    expect(view.credentialFilters).toEqual({ search: 'deploy', serviceId: 'svc1', typeId: 'type1', status: 'archived' })
+    expect(view.locationFilters).toEqual({ search: '', serviceId: '', typeId: '', linkStatus: '', status: '' })
   })
 
   it('一覧 API が受け付けない値は未指定として扱う', () => {
@@ -24,9 +24,20 @@ describe('parseInventoryView', () => {
     expect(view.locationFilters).toEqual({
       search: 'b'.repeat(200),
       serviceId: '',
+      typeId: '',
       linkStatus: '',
       status: '',
     })
+  })
+})
+
+describe('タイプの絞り込み', () => {
+  it('サービスの指定がないタイプは無視する', () => {
+    expect(parse('tab=credentials&typeId=type1').credentialFilters.typeId).toBe('')
+  })
+
+  it('長すぎる ID は未指定として扱う', () => {
+    expect(parse(`serviceId=svc1&typeId=${'a'.repeat(37)}`).locationFilters.typeId).toBe('')
   })
 })
 
@@ -37,8 +48,8 @@ describe('toInventoryQuery', () => {
   })
 
   it.each([
-    'tab=locations&search=a%26b+c&serviceId=svc1&linkStatus=unlinked&status=all',
-    'tab=credentials&search=%E6%9C%AC%E7%95%AA&serviceId=svc1&status=archived',
+    'tab=locations&search=a%26b+c&serviceId=svc1&typeId=type1&linkStatus=unlinked&status=all',
+    'tab=credentials&search=%E6%9C%AC%E7%95%AA&serviceId=svc1&typeId=type1&status=archived',
   ])('クエリにして読み戻すと同じ状態になる: %s', (query) => {
     const view = parse(query)
     expect(parse(toInventoryQuery(view))).toEqual(view)

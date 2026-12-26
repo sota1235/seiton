@@ -191,6 +191,15 @@ describe('GET /api/inventory/locations', () => {
     expect(body.items).toHaveLength(1)
     expect(body.items[0].id).toBe('loc-2')
   })
+
+  it('typeId が ID の上限を超える場合 400 を返す', async () => {
+    const res = await GET(
+      makeRequest(`http://localhost/api/inventory/locations?typeId=${'a'.repeat(37)}`),
+      mockCtx,
+    )
+    expect(res.status).toBe(400)
+    expect(mocks.findMany).not.toHaveBeenCalled()
+  })
 })
 
 describe('POST /api/inventory/locations', () => {

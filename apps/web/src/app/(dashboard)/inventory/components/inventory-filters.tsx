@@ -3,11 +3,14 @@
 import { useState, useRef, useEffect } from 'react'
 import { Search, ChevronDown } from 'lucide-react'
 import { ServiceIcon } from '@/components/icons'
+import type { ServiceTypeOption } from '@/components/service-type-select'
 import type { InventoryTab } from './inventory-tabs'
 
 export type LocationFilters = {
   search: string
   serviceId: string
+  /** サービスに属するタイプ（Location はロケーションタイプ、Credential はキータイプ） */
+  typeId: string
   linkStatus: string
   /** '' = 稼働中のみ（デフォルト） / 'archived' = アーカイブのみ / 'all' = すべて */
   status: string
@@ -16,6 +19,8 @@ export type LocationFilters = {
 export type CredentialFilters = {
   search: string
   serviceId: string
+  /** サービスに属するタイプ（Location はロケーションタイプ、Credential はキータイプ） */
+  typeId: string
   /** '' = 稼働中のみ（デフォルト） / 'archived' = アーカイブのみ / 'all' = すべて */
   status: string
 }
@@ -26,8 +31,8 @@ type InventoryFiltersProps = {
   credentialFilters: CredentialFilters
   onLocationFilterChange: (filters: LocationFilters) => void
   onCredentialFilterChange: (filters: CredentialFilters) => void
-  services: { id: string; name: string }[]
-  locationServices: { id: string; name: string }[]
+  /** 開いているタブに合わせた選択肢（types は Location ならロケーションタイプ、Credential ならキータイプ） */
+  services: ServiceTypeOption[]
 }
 
 export function InventoryFilters({
@@ -37,8 +42,10 @@ export function InventoryFilters({
   onLocationFilterChange,
   onCredentialFilterChange,
   services,
-  locationServices,
 }: InventoryFiltersProps) {
+  const { serviceId } = tab === 'locations' ? locationFilters : credentialFilters
+  const types = services.find((svc) => svc.id === serviceId)?.types ?? []
+
   if (tab === 'locations') {
     return (
       <div className="flex items-center gap-3 flex-wrap">
@@ -55,20 +62,29 @@ export function InventoryFilters({
           />
         </div>
         <select
+          aria-label="サービス"
           value={locationFilters.serviceId}
           onChange={(e) =>
-            onLocationFilterChange({ ...locationFilters, serviceId: e.target.value })
+            onLocationFilterChange({ ...locationFilters, serviceId: e.target.value, typeId: '' })
           }
           className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 max-w-full"
         >
           <option value="">すべてのサービス</option>
-          {locationServices.map((svc) => (
+          {services.map((svc) => (
             <option key={svc.id} value={svc.id}>
               {svc.name}
             </option>
           ))}
         </select>
+        <TypeSelect
+          label="タイプ"
+          value={locationFilters.typeId}
+          onChange={(typeId) => onLocationFilterChange({ ...locationFilters, typeId })}
+          serviceSelected={serviceId !== ''}
+          types={types}
+        />
         <select
+          aria-label="紐付け状態"
           value={locationFilters.linkStatus}
           onChange={(e) =>
             onLocationFilterChange({ ...locationFilters, linkStatus: e.target.value })
@@ -80,6 +96,7 @@ export function InventoryFilters({
           <option value="unlinked">未紐付け</option>
         </select>
         <select
+          aria-label="ステータス"
           value={locationFilters.status}
           onChange={(e) =>
             onLocationFilterChange({ ...locationFilters, status: e.target.value })
@@ -111,11 +128,19 @@ export function InventoryFilters({
       <ServiceSelectDropdown
         value={credentialFilters.serviceId}
         onChange={(serviceId) =>
-          onCredentialFilterChange({ ...credentialFilters, serviceId })
+          onCredentialFilterChange({ ...credentialFilters, serviceId, typeId: '' })
         }
         services={services}
       />
+      <TypeSelect
+        label="キータイプ"
+        value={credentialFilters.typeId}
+        onChange={(typeId) => onCredentialFilterChange({ ...credentialFilters, typeId })}
+        serviceSelected={serviceId !== ''}
+        types={types}
+      />
       <select
+        aria-label="ステータス"
         value={credentialFilters.status}
         onChange={(e) =>
           onCredentialFilterChange({ ...credentialFilters, status: e.target.value })
@@ -127,6 +152,39 @@ export function InventoryFilters({
         <option value="all">すべて</option>
       </select>
     </div>
+  )
+}
+
+/** タイプはサービスごとに異なるため、サービスを選ぶまでは操作できない */
+function TypeSelect({
+  label,
+  value,
+  onChange,
+  serviceSelected,
+  types,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  serviceSelected: boolean
+  types: { id: string; name: string }[]
+}) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      disabled={!serviceSelected}
+      title={serviceSelected ? undefined : `サービスを選ぶと${label}で絞り込めます`}
+      className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 max-w-full disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400"
+    >
+      <option value="">すべての{label}</option>
+      {types.map((type) => (
+        <option key={type.id} value={type.id}>
+          {type.name}
+        </option>
+      ))}
+    </select>
   )
 }
 

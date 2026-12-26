@@ -311,7 +311,7 @@ test.describe('インテグレーション', () => {
     await dialog.getByRole('button', { name: '作成する' }).click()
 
     // ダイアログ内に原因別のエラーが表示される（= API が 400 を返した）
-    await expect(dialog.getByText('通常の API キー', { exact: false })).toBeVisible()
+    await expect(dialog.getByText('通常の API キー（sk-ant-api…）は使用できません')).toBeVisible()
 
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
