@@ -20,7 +20,7 @@
 1. CLI の公開（Phase 14-1 の残り）
    - `main` を staging にデプロイし、IAP 越しの `seiton auth login` を確かめる
    - macOS / Windows のキーチェーン保管とブラウザ起動を実機で確かめる
-   - npm と GitHub の初回設定をして、最初のバージョンを公開する（[release-cli.md](guides/release-cli.md)）
+   - npm と GitHub の初回設定をする。最初のバージョン 0.1.0 は公開済み（[release-cli.md](guides/release-cli.md)）
 2. Phase 14-3（MCP サーバー）
 
 ## フェーズの状態
@@ -42,7 +42,7 @@
 | 11 | ノートによる束ね管理 | 画面と API は完了。Slack 連携は未着手 |
 | 12 | Location のサービス / タイプ・Manual インテグレーション廃止 | 完了 |
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
-| 14 | seiton CLI | 14-1 まで実装済み。npm への公開は未実施 |
+| 14 | seiton CLI | 14-1 まで実装済み。npm に 0.1.0 を公開済み |
 
 Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てずに追加した。
 
@@ -72,7 +72,8 @@ Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てず
 詳細は [spec-cli.md](specs/spec-cli.md)。
 
 - 14-1（残り）
-  - [ ] npm と GitHub の初回設定、最初のバージョンの公開
+  - [x] 最初のバージョン 0.1.0 の公開（2026-12-26）
+  - [ ] npm と GitHub の初回設定
   - [ ] 実際の IAP 環境と、macOS / Windows のキーチェーン・ブラウザ起動での動作確認
 - 14-2: ブラウザログインは 14-1 に統合した（以降の番号は変えない）
 - 14-3: MCP サーバー

@@ -22,6 +22,8 @@ try {
   if (!tarball) {
     const outDir = join(work, 'package')
     await mkdir(outDir)
+    // pnpm の ignoreScripts が有効だと pack 時に prepack が動かず、dist が入らないため先にビルドする
+    run(process.execPath, ['build.mjs'], { cwd: packageDir })
     run('pnpm', ['pack', '--pack-destination', outDir], { cwd: packageDir })
     tarball = join(outDir, (await readdir(outDir))[0])
   }
