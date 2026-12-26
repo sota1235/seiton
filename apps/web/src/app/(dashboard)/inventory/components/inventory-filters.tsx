@@ -3,9 +3,9 @@
 import { useState, useRef, useEffect } from 'react'
 import { Search, ChevronDown } from 'lucide-react'
 import { ServiceIcon } from '@/components/icons'
+import { TypeFilterSelect } from '@/components/type-filter-select'
 import type { ServiceTypeOption } from '@/components/service-type-select'
 import type { InventoryTab } from './inventory-tabs'
-import { TypeFilterSelect } from './type-filter-select'
 
 export type LocationFilters = {
   search: string

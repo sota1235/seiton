@@ -98,6 +98,48 @@ test.describe('ノート管理', () => {
     await expect(credentialRow).toBeHidden()
   })
 
+  test('ノートに追加する Credential をサービスとキータイプで絞り込み、まとめて選べる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const otherFixture = await createServiceFixture(request)
+    const otherTypeName = 'Access Token'
+    const typeRes = await request.post(`/api/settings/services/${fixture.serviceId}/key-types`, {
+      data: { name: otherTypeName },
+    })
+    expect(typeRes.status()).toBe(201)
+    const { keyType } = (await typeRes.json()) as { keyType: { id: string } }
+    const name = uniqueName('cred')
+    const otherTypeCredential = uniqueName('cred')
+    const otherServiceCredential = uniqueName('cred')
+    await createCredential(request, fixture, { name })
+    await createCredential(request, fixture, { name: otherTypeCredential, keyTypeId: keyType.id })
+    await createCredential(request, otherFixture, { name: otherServiceCredential })
+    const note = await createNote(request, uniqueName('Note'))
+
+    await page.goto(`/notes/${note.id}`)
+    const credentialsSection = page.getByTestId('note-credentials-section')
+    await credentialsSection.getByRole('button', { name: '追加', exact: true }).click()
+    const picker = page.getByRole('dialog')
+    const candidate = (text: string) => picker.getByRole('checkbox', { name: new RegExp(text) })
+    await expect(candidate(otherServiceCredential)).toBeVisible()
+    await expect(picker.getByLabel('キータイプ')).toBeDisabled()
+
+    await picker.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await expect(candidate(otherServiceCredential)).toBeHidden()
+    await picker.getByLabel('キータイプ').selectOption({ label: otherTypeName })
+    await expect(candidate(name)).toBeHidden()
+    await candidate(otherTypeCredential).check()
+
+    // 絞り込みを変えても、選択済みの Credential は選ばれたまま残る
+    await picker.getByLabel('サービス').selectOption({ label: otherFixture.serviceName })
+    await expect(picker.getByLabel('キータイプ')).toHaveValue('')
+    await candidate(otherServiceCredential).check()
+    await expect(picker.getByText('2 件選択中')).toBeVisible()
+    await picker.getByRole('button', { name: '追加する' }).click()
+
+    await expect(credentialsSection.getByRole('row').filter({ hasText: fixture.serviceName })).toBeVisible()
+    await expect(credentialsSection.getByRole('row').filter({ hasText: otherFixture.serviceName })).toBeVisible()
+  })
+
   test('ノートに管理者を追加・削除できる（最後の管理者は削除不可）', async ({
     page,
     request,
