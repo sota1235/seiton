@@ -1,6 +1,6 @@
-# CLI（`@seiton/cli`）の公開手順
+# CLI（`@sota1235/seiton-cli`）の公開手順
 
-- 公開先: npm registry の [`@seiton/cli`](https://www.npmjs.com/package/@seiton/cli)
+- 公開先: npm registry の [`@sota1235/seiton-cli`](https://www.npmjs.com/package/@sota1235/seiton-cli)
 - ワークフロー: `.github/workflows/publish-cli.yml`
 
 `cli-vX.Y.Z` のタグを push すると、GitHub Actions がパッケージを作り、動作を確かめて npm に仮置き（`npm stage publish`）する。**この時点では公開されない。** メンテナが 2 要素認証で承認すると公開される。
@@ -11,15 +11,20 @@ npm への認証は Trusted Publishing（GitHub Actions の OIDC）で行い、�
 
 Trusted Publishing は npm に存在するパッケージにしか設定できないため、最初のバージョンは手元から公開する。npm 11.15.0 以上と、2 要素認証を有効にした npm アカウントが必要。
 
-1. npm で organization `seiton` を作成する（`@seiton` スコープの確保）
+1. npm にログインし、`sota1235` のアカウントであることを確かめる（`@seiton` スコープは別の利用者のものなので使えない）
+
+   ```bash
+   npm login
+   npm whoami   # sota1235
+   ```
+
 2. 最初のバージョンを公開する
 
    ```bash
    git switch main && git pull && pnpm install --frozen-lockfile
-   pnpm --filter @seiton/cli run package:check
+   pnpm --filter @sota1235/seiton-cli run package:check
    out=$(mktemp -d)
-   pnpm --filter @seiton/cli pack --pack-destination "$out"
-   npm login
+   pnpm --filter @sota1235/seiton-cli pack --pack-destination "$out"
    npm publish "$out"/*.tgz --access public
    ```
 
@@ -29,7 +34,7 @@ Trusted Publishing は npm に存在するパッケージにしか設定でき�
 4. Trusted Publishing を設定する。CI には仮置きだけを許可し、直接の公開（`--allow-publish`）は許可しない
 
    ```bash
-   npm trust github @seiton/cli --file publish-cli.yml --repo sota1235/seiton --env npm --allow-stage-publish
+   npm trust github @sota1235/seiton-cli --file publish-cli.yml --repo sota1235/seiton --env npm --allow-stage-publish
    ```
 
    設定は 2 日以内に一度使わないと失効する。すぐに次のバージョンを出さない場合は、出す直前に設定する
@@ -50,9 +55,9 @@ Trusted Publishing は npm に存在するパッケージにしか設定でき�
    ```bash
    git fetch origin main --tags --force
    git merge-base --is-ancestor cli-v0.2.0 origin/main && echo OK   # タグが main のコミットを指している
-   npm stage list @seiton/cli
+   npm stage list @sota1235/seiton-cli
    npm stage download <stage-id>
-   sha256sum seiton-cli-0.2.0.tgz   # ワークフローの Summary に出ている値と一致する（macOS は shasum -a 256）
+   sha256sum sota1235-seiton-cli-0.2.0.tgz   # ワークフローの Summary に出ている値と一致する（macOS は shasum -a 256）
    ```
 
 4. 承認する。2 要素認証のあと公開される（取りやめるなら `npm stage reject <stage-id>`）
@@ -61,23 +66,23 @@ Trusted Publishing は npm に存在するパッケージにしか設定でき�
    npm stage approve <stage-id>
    ```
 
-`0.2.0-beta.1` のようなプレリリースは `next` タグで仮置きされ、`npm install -g @seiton/cli` の対象にはならない。公開済みより古いバージョンを出そうとすると、`latest` が巻き戻らないよう npm がエラーにする。
+`0.2.0-beta.1` のようなプレリリースは `next` タグで仮置きされ、`npm install -g @sota1235/seiton-cli` の対象にはならない。公開済みより古いバージョンを出そうとすると、`latest` が巻き戻らないよう npm がエラーにする。
 
 ## 社内の registry で配布する
 
 公開物は公開先を固定していない（`publishConfig` を設定していない）ため、同じ tarball をそのまま別の registry に公開できる。
 
 ```bash
-npm pack @seiton/cli@0.2.0
-npm publish ./seiton-cli-0.2.0.tgz --registry https://<社内 registry の URL>
+npm pack @sota1235/seiton-cli@0.2.0
+npm publish ./sota1235-seiton-cli-0.2.0.tgz --registry https://<社内 registry の URL>
 ```
 
 npm registry をプロキシできる社内 registry なら、公開し直さずにプロキシ経由でインストールしてもよい。
 
-利用者は `.npmrc` で `@seiton` の取得先だけを切り替える。`commander` などの依存パッケージは通常の取得先から入る。
+利用者は `.npmrc` で `@sota1235` の取得先だけを切り替える。`commander` などの依存パッケージは通常の取得先から入る。
 
 ```ini
-@seiton:registry=https://<社内 registry の URL>
+@sota1235:registry=https://<社内 registry の URL>
 ```
 
 独自の変更を加えて配布する場合は、公開版と取り違えないよう `apps/cli/package.json` の `name` を自社のスコープに変える。

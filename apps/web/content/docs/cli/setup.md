@@ -13,7 +13,7 @@ seiton CLI を使うと、Credential の登録・更新や一覧の確認を、�
 Node.js 22.12 以上が必要です。
 
 ```bash
-npm install -g @seiton/cli
+npm install -g @sota1235/seiton-cli
 seiton --version
 ```
 

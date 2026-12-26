@@ -75,7 +75,7 @@ jobs:
       # 公開時に初めて壊れていると気づかないよう、npm からのインストールと同じ形で動かす
       - name: Check CLI package
         if: ${{ !cancelled() }}
-        run: pnpm --filter @seiton/cli run package:check
+        run: pnpm --filter @sota1235/seiton-cli run package:check
 
   e2e:
     name: E2E Test

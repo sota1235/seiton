@@ -1,6 +1,6 @@
 name: Publish CLI
 
-# cli-vX.Y.Z のタグで @seiton/cli を npm に仮置き（stage）する。
+# cli-vX.Y.Z のタグで @sota1235/seiton-cli を npm に仮置き（stage）する。
 # 公開は、メンテナが 2 要素認証で承認したときに行われる（docs/release-cli.md）
 on:
   push:
@@ -49,11 +49,11 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run tests
-        run: pnpm --filter @seiton/cli run test
+        run: pnpm --filter @sota1235/seiton-cli run test
 
       - name: Pack
         run: |
-          pnpm --filter @seiton/cli pack --pack-destination "$RUNNER_TEMP/package"
+          pnpm --filter @sota1235/seiton-cli pack --pack-destination "$RUNNER_TEMP/package"
           {
             echo '承認する前に、仮置きされたファイルと一致することを確かめる（docs/release-cli.md）'
             echo '```'
