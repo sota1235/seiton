@@ -10,6 +10,7 @@ const querySchema = z.object({
   status: z.enum(['active', 'archived', 'all']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
   serviceId: idSchema.optional(),
+  keyTypeId: idSchema.optional(),
   // 名前の部分一致（大文字小文字を区別しない）
   search: z.string().max(200).optional(),
 })
@@ -21,12 +22,16 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { status, order, serviceId, search } = parsed.data
+  const { status, order, serviceId, keyTypeId, search } = parsed.data
 
   const conditions = [eq(identityCredentials.organizationId, organizationId)]
 
   if (serviceId) {
     conditions.push(eq(identityCredentials.serviceId, serviceId))
+  }
+
+  if (keyTypeId) {
+    conditions.push(eq(identityCredentials.keyTypeId, keyTypeId))
   }
 
   if (search) {

@@ -205,7 +205,7 @@ test.describe('Inventory', () => {
     await expect(page.getByText(identifier)).toBeHidden()
 
     // アーカイブのみフィルタで表示される
-    await page.getByRole('combobox').last().selectOption('archived')
+    await page.getByLabel('ステータス').selectOption('archived')
     await expect(page.getByRole('link', { name: identifier })).toBeVisible()
   })
 
@@ -239,7 +239,7 @@ test.describe('Inventory', () => {
 
     await page.goto('/inventory')
     await page.getByPlaceholder('識別子で検索...').fill(identifier)
-    await page.getByRole('combobox').last().selectOption('archived')
+    await page.getByLabel('ステータス').selectOption('archived')
     await expect(page.getByRole('link', { name: identifier })).toBeVisible()
 
     // 遅らせた古い条件の応答が届いて描画まで終わった後も、一覧が上書きされていない
@@ -258,7 +258,7 @@ test.describe('Inventory', () => {
     expect(archiveRes.status()).toBe(200)
 
     const search = page.getByPlaceholder('名前で検索...')
-    const status = page.getByRole('combobox')
+    const status = page.getByLabel('ステータス')
     const link = page.getByRole('link', { name })
     const expectFiltered = async () => {
       await expect(link).toBeVisible()
@@ -300,14 +300,86 @@ test.describe('Inventory', () => {
     await page.goto('/inventory')
     const search = page.getByPlaceholder('識別子で検索...')
     await search.fill(identifier)
-    await page.getByRole('combobox').nth(1).selectOption('unlinked')
+    await page.getByLabel('紐付け状態').selectOption('unlinked')
     await page.getByRole('link', { name: identifier }).click()
     await expect(page.getByRole('link', { name: 'Inventory に戻る' })).toBeVisible()
     await page.goBack()
 
     await expect(page.getByRole('link', { name: identifier })).toBeVisible()
     await expect(search).toHaveValue(identifier)
-    await expect(page.getByRole('combobox').nth(1)).toHaveValue('unlinked')
+    await expect(page.getByLabel('紐付け状態')).toHaveValue('unlinked')
+  })
+
+  test('Credential 一覧をサービスのキータイプで絞り込める', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const otherTypeName = 'Access Token'
+    const typeRes = await request.post(`/api/settings/services/${fixture.serviceId}/key-types`, {
+      data: { name: otherTypeName },
+    })
+    expect(typeRes.status()).toBe(201)
+    const { keyType } = (await typeRes.json()) as { keyType: { id: string } }
+    const name = uniqueName('cred')
+    const otherName = uniqueName('cred')
+    await createCredential(request, fixture, { name })
+    await createCredential(request, fixture, { name: otherName, keyTypeId: keyType.id })
+
+    const typeSelect = page.getByLabel('キータイプ', { exact: true })
+    const link = page.getByRole('link', { name, exact: true })
+    const otherLink = page.getByRole('link', { name: otherName, exact: true })
+
+    // タイプはサービスごとに異なるため、サービスを選ぶまで操作できない
+    await page.goto('/inventory?tab=credentials')
+    await expect(typeSelect).toBeDisabled()
+
+    await page.getByRole('button', { name: 'すべてのサービス' }).click()
+    await page.getByRole('button', { name: fixture.serviceName }).click()
+    await expect(link).toBeVisible()
+    await expect(otherLink).toBeVisible()
+
+    await typeSelect.selectOption({ label: otherTypeName })
+    await expect(otherLink).toBeVisible()
+    await expect(link).toBeHidden()
+
+    // 詳細画面から戻っても保たれる
+    await otherLink.click()
+    await page.getByRole('link', { name: 'Inventory に戻る' }).click()
+    await expect(typeSelect).toHaveValue(keyType.id)
+    await expect(otherLink).toBeVisible()
+    await expect(link).toBeHidden()
+
+    // サービスを変えると、前のサービスのタイプは解除される
+    await page.getByRole('button', { name: fixture.serviceName }).click()
+    await page.getByRole('button', { name: 'すべてのサービス' }).click()
+    await expect(typeSelect).toHaveValue('')
+    await expect(typeSelect).toBeDisabled()
+  })
+
+  test('Location 一覧をサービスのタイプで絞り込める', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const otherTypeName = 'Server'
+    const typeRes = await request.post(`/api/settings/services/${fixture.serviceId}/location-types`, {
+      data: { name: otherTypeName },
+    })
+    expect(typeRes.status()).toBe(201)
+    const { type } = (await typeRes.json()) as { type: { id: string } }
+    const identifier = uniqueName('loc')
+    const otherIdentifier = uniqueName('loc')
+    await createLocation(request, fixture, identifier)
+    await createLocation(request, fixture, otherIdentifier, { typeId: type.id })
+
+    await page.goto('/inventory')
+    await page.getByLabel('サービス', { exact: true }).selectOption({ label: fixture.serviceName })
+    await expect(page.getByRole('link', { name: identifier })).toBeVisible()
+    await expect(page.getByRole('link', { name: otherIdentifier })).toBeVisible()
+
+    await page.getByLabel('タイプ', { exact: true }).selectOption({ label: otherTypeName })
+    await expect(page.getByRole('link', { name: otherIdentifier })).toBeVisible()
+    await expect(page.getByRole('link', { name: identifier })).toBeHidden()
+
+    await page.reload()
+    await expect(page.getByLabel('タイプ', { exact: true })).toHaveValue(type.id)
+    await expect(page.getByRole('link', { name: otherIdentifier })).toBeVisible()
+    await expect(page.getByRole('link', { name: identifier })).toBeHidden()
   })
 
   test('Credential の情報を編集できる', async ({ page, request }) => {

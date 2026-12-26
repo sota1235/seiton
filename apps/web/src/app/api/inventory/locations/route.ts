@@ -8,6 +8,7 @@ import { idSchema, createManualLocationBodySchema } from '@/lib/schemas'
 
 const querySchema = z.object({
   serviceId: idSchema.optional(),
+  typeId: idSchema.optional(),
   linkStatus: z.enum(['linked', 'unlinked']).optional(),
   // デフォルトは active のみ。'archived' でアーカイブのみ、'all' で両方
   status: z.enum(['active', 'archived', 'all']).optional(),
@@ -23,7 +24,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { serviceId, linkStatus, status, search, sort, order } = parsed.data
+  const { serviceId, typeId, linkStatus, status, search, sort, order } = parsed.data
 
   const conditions = [eq(identityLocations.organizationId, organizationId)]
 
@@ -35,6 +36,10 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
 
   if (serviceId) {
     conditions.push(eq(identityLocations.serviceId, serviceId))
+  }
+
+  if (typeId) {
+    conditions.push(eq(identityLocations.typeId, typeId))
   }
 
   if (search) {
