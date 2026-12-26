@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { ErrorBanner } from '@/components/error-banner'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { TypeFilterSelect } from '@/components/type-filter-select'
 import type { ServiceTypeOption } from '@/components/service-type-select'
-import { TypeFilterSelect } from './type-filter-select'
 
 export type LinkCandidateFilters = {
   search: string

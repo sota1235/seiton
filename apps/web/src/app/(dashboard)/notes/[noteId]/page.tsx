@@ -193,13 +193,16 @@ export default function NoteDetailPage() {
       const memberIds = new Set(note.credentials.map((c) => c.id))
       setCandidates(data.items.map((c: {
         id: string
-        service: { name: string }
-        keyType: { name: string }
+        name: string | null
+        service: { id: string; name: string }
+        keyType: { id: string; name: string }
         purpose: string | null
       }) => ({
         id: c.id,
-        label: `${c.service.name} / ${c.keyType.name}`,
-        sublabel: c.purpose,
+        label: c.name ?? '名前未設定',
+        sublabel: [`${c.service.name} / ${c.keyType.name}`, c.purpose].filter(Boolean).join(' ・ '),
+        service: c.service,
+        type: c.keyType,
         disabled: memberIds.has(c.id),
       })))
     } catch (err) {
@@ -448,7 +451,8 @@ export default function NoteDetailPage() {
       <MultiSelectPickerDialog
         open={addDialogOpen}
         title="Credential を追加"
-        searchPlaceholder="検索..."
+        searchPlaceholder="名前・用途で検索..."
+        typeFilterLabel="キータイプ"
         disabledLabel="追加済み"
         submitLabel="追加する"
         submittingLabel="追加中..."

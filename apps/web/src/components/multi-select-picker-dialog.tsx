@@ -3,6 +3,8 @@
 import { Dialog } from './dialog'
 import { useState, useEffect, useMemo } from 'react'
 import { Loader2, Search } from 'lucide-react'
+import { TypeFilterSelect } from './type-filter-select'
+import type { ServiceTypeOption } from './service-type-select'
 
 export type PickerCandidate = {
   id: string
@@ -10,6 +12,28 @@ export type PickerCandidate = {
   sublabel: string | null
   /** 選択不可（既に追加済み等）。右側に disabledLabel が表示される */
   disabled: boolean
+  /** typeFilterLabel を指定したときの絞り込みに使う */
+  service?: { id: string; name: string }
+  type?: { id: string; name: string }
+}
+
+/** 候補に含まれるサービスとタイプを、絞り込みの選択肢にする（該当のない選択肢は出さない） */
+export function serviceTypeOptions(candidates: PickerCandidate[]): ServiceTypeOption[] {
+  const services = new Map<string, { name: string; types: Map<string, string> }>()
+  for (const { service, type } of candidates) {
+    if (!service) continue
+    const entry = services.get(service.id) ?? { name: service.name, types: new Map() }
+    if (type) entry.types.set(type.id, type.name)
+    services.set(service.id, entry)
+  }
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'ja')
+  return [...services]
+    .map(([id, { name, types }]) => ({
+      id,
+      name,
+      types: [...types].map(([typeId, typeName]) => ({ id: typeId, name: typeName })).sort(byName),
+    }))
+    .sort(byName)
 }
 
 export type MultiSelectPickerDialogProps = {
@@ -32,14 +56,18 @@ export type MultiSelectPickerDialogProps = {
    * ダイアログを開いた直後にも空文字で 1 度呼ばれるため、初期ロードもこの関数が担う
    */
   onQueryChange?: (query: string) => void
+  /** 指定すると、候補の service / type での絞り込みを表示する。値はタイプの呼び名（例: キータイプ） */
+  typeFilterLabel?: string
 }
 
 /** 検索付きの複数選択ダイアログ。候補の追加系操作（ノート紐付け・メンバー追加等）で共用する */
 export function MultiSelectPickerDialog({
   open, title, searchPlaceholder, disabledLabel, submitLabel, submittingLabel,
-  candidates, loading, onClose, onSubmit, isSubmitting, onQueryChange,
+  candidates, loading, onClose, onSubmit, isSubmitting, onQueryChange, typeFilterLabel,
 }: MultiSelectPickerDialogProps) {
   const [query, setQuery] = useState('')
+  const [serviceId, setServiceId] = useState('')
+  const [typeId, setTypeId] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [prevOpen, setPrevOpen] = useState(false)
 
@@ -50,6 +78,8 @@ export function MultiSelectPickerDialog({
     setPrevOpen(open)
     if (open) {
       setQuery('')
+      setServiceId('')
+      setTypeId('')
       setSelected(new Set())
     }
   }
@@ -72,11 +102,14 @@ export function MultiSelectPickerDialog({
     // サーバー検索モードでは candidates が検索結果そのもの
     if (onQueryChange) return candidates
     const q = query.trim().toLowerCase()
-    if (!q) return candidates
     return candidates.filter((c) =>
-      c.label.toLowerCase().includes(q) || (c.sublabel?.toLowerCase().includes(q) ?? false),
+      (!serviceId || c.service?.id === serviceId) &&
+      (!typeId || c.type?.id === typeId) &&
+      (!q || c.label.toLowerCase().includes(q) || (c.sublabel?.toLowerCase().includes(q) ?? false)),
     )
-  }, [candidates, query, onQueryChange])
+  }, [candidates, query, serviceId, typeId, onQueryChange])
+
+  const services = useMemo(() => serviceTypeOptions(candidates), [candidates])
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -110,6 +143,34 @@ export function MultiSelectPickerDialog({
             className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
           />
         </div>
+
+        {typeFilterLabel && (
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              aria-label="サービス"
+              value={serviceId}
+              onChange={(e) => {
+                setServiceId(e.target.value)
+                setTypeId('')
+              }}
+              className="min-w-0 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+            >
+              <option value="">すべてのサービス</option>
+              {services.map((svc) => (
+                <option key={svc.id} value={svc.id}>
+                  {svc.name}
+                </option>
+              ))}
+            </select>
+            <TypeFilterSelect
+              label={typeFilterLabel}
+              value={typeId}
+              onChange={setTypeId}
+              serviceSelected={serviceId !== ''}
+              types={services.find((svc) => svc.id === serviceId)?.types ?? []}
+            />
+          </div>
+        )}
 
         <div className="border rounded-md max-h-72 overflow-y-auto">
           {loading ? (
