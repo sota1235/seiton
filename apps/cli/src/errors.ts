@@ -78,10 +78,12 @@ export function apiError(status: number, body: ApiErrorBody, baseUrl: string): C
     case 403: {
       const message =
         serverCode === 'TOKEN_SCOPE'
-          ? 'This API token is read-only. A token with write scope is required for this command.'
+          ? 'This API token is read-only. Run `seiton auth login` again and approve it with write scope.'
           : serverCode === 'TOKEN_NOT_ALLOWED'
             ? `This operation is only available in the web UI (${baseUrl}).`
-            : 'Your role is not allowed to do this. Ask an admin.'
+            : serverMessage && serverMessage !== 'Forbidden'
+              ? serverMessage
+              : 'Your role is not allowed to do this. Ask an admin.'
       return new CliError(serverCode ?? 'FORBIDDEN', message, EXIT_CODES.FORBIDDEN, extra)
     }
     case 404:

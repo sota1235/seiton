@@ -1,4 +1,5 @@
 import { text } from 'node:stream/consumers'
+import { setTimeout } from 'node:timers/promises'
 import { openBrowser } from './browser-login'
 import type { CliDeps } from './context'
 import { usageError } from './errors'
@@ -25,11 +26,12 @@ const deps: CliDeps = {
   stderr,
   readStdin: async () => {
     if (process.stdin.isTTY) {
-      throw usageError('Pipe the token to stdin, for example: seiton auth login --with-token < token.txt')
+      throw usageError('This command reads from stdin. Pipe the value in, for example: seiton ... < file.txt')
     }
     return text(process.stdin)
   },
   openBrowser,
+  sleep: setTimeout,
   fetch,
   gcloudAccessToken,
   stores: {

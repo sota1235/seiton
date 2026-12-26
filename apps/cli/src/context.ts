@@ -15,6 +15,7 @@ export type CliDeps = ProxyAuthDeps & {
   stderr: (text: string) => void
   readStdin: () => Promise<string>
   openBrowser: (url: string) => void
+  sleep: (ms: number) => Promise<void>
   stores: TokenStores
 }
 
@@ -24,6 +25,8 @@ type GlobalOptions = {
   profile?: string
   quiet?: boolean
   verbose?: boolean
+  yes?: boolean
+  dryRun?: boolean
 }
 
 export type TokenSource = 'env' | TokenStorage
@@ -49,6 +52,14 @@ export class CliContext {
       throw usageError('The seiton URL is not set. Run `seiton auth login --base-url https://<your seiton>`.')
     }
     return normalizeBaseUrl(value)
+  }
+
+  get confirmed(): boolean {
+    return this.options.yes === true
+  }
+
+  get dryRun(): boolean {
+    return this.options.dryRun === true
   }
 
   get proxyAuth(): ProxyAuth {

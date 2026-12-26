@@ -1,46 +1,23 @@
 import type { ListView } from '../output'
+import type { CommandDefinition, OptionDefinition } from './definition'
 
-/** 参照系コマンドの定義。1 件が 1 つの GET リクエストに対応する（docs/spec-cli.md §6.2） */
-export type ReadCommand = {
-  /** 例: ['credential', 'list'] */
-  name: readonly [string] | readonly [string, string]
-  description: string
-  /** 位置引数の ID。パスの :name に入る */
-  args?: readonly string[]
-  path: string
-  /** 同じ階層に別の API があり、ID として送ると違う結果が返る値 */
-  reservedIds?: readonly string[]
-  options?: readonly ReadOption[]
-  list?: ListView
-  /** 詳細 API が無いリソースで、一覧から ID が一致する 1 件を取り出す */
-  pickFromList?: { key: string; as: string }
-}
-
-type ReadOption = {
-  flags: string
-  description: string
-  /** API のクエリパラメータ名 */
-  query: string
-  choices?: readonly string[]
-}
-
-const STATUS: ReadOption = {
+const STATUS: OptionDefinition = {
   flags: '--status <status>',
   description: 'filter by status (default: active)',
   query: 'status',
   choices: ['active', 'archived', 'all'],
 }
-const SERVICE: ReadOption = { flags: '--service <id>', description: 'filter by service id', query: 'serviceId' }
-const ORDER: ReadOption = {
+const SERVICE: OptionDefinition = { flags: '--service <id>', description: 'filter by service id', query: 'serviceId' }
+const ORDER: OptionDefinition = {
   flags: '--order <order>',
   description: 'sort order',
   query: 'order',
   choices: ['asc', 'desc'],
 }
-const PAGE: ReadOption = { flags: '--page <n>', description: 'page number', query: 'page' }
-const HISTORY_OPTIONS: readonly ReadOption[] = [
+const PAGE: OptionDefinition = { flags: '--page <n>', description: 'page number', query: 'page', type: 'integer' }
+const HISTORY_OPTIONS: readonly OptionDefinition[] = [
   PAGE,
-  { flags: '--limit <n>', description: 'items per page (max 100)', query: 'limit' },
+  { flags: '--limit <n>', description: 'items per page (max 100)', query: 'limit', type: 'integer' },
 ]
 const HISTORY_VIEW: ListView = {
   key: 'logs',
@@ -52,9 +29,10 @@ const HISTORY_VIEW: ListView = {
   ],
 }
 
-const LOCATION_RESERVED_IDS = ['credentials', 'locations']
+export const LOCATION_RESERVED_IDS = ['credentials', 'locations']
 
-export const READ_COMMANDS: readonly ReadCommand[] = [
+/** 参照系コマンド。1 件が 1 つの GET リクエストに対応する */
+export const READ_COMMANDS: readonly CommandDefinition[] = [
   { name: ['whoami'], description: 'Show the current user, organization, role and token', path: '/api/me' },
 
   {
@@ -74,6 +52,7 @@ export const READ_COMMANDS: readonly ReadCommand[] = [
         ['SERVICE', 'service.name'],
         ['TYPE', 'keyType.name'],
         ['NAME', 'name'],
+        ['HINT', 'identifierHint'],
         ['STATUS', 'status'],
         ['TEAM', 'ownerTeamName'],
         ['LOCATIONS', 'locationCount'],
@@ -151,7 +130,7 @@ export const READ_COMMANDS: readonly ReadCommand[] = [
       { flags: '--team <id>', description: 'filter by owner team id', query: 'teamId' },
       { flags: '--credential <id>', description: 'filter by credential id', query: 'credentialId' },
       PAGE,
-      { flags: '--per-page <n>', description: 'items per page (max 100)', query: 'perPage' },
+      { flags: '--per-page <n>', description: 'items per page (max 100)', query: 'perPage', type: 'integer' },
     ],
     list: {
       key: 'notes',
@@ -197,7 +176,7 @@ export const READ_COMMANDS: readonly ReadCommand[] = [
           'archived_but_present',
         ],
       },
-      { flags: '--my-task', description: 'only tasks assigned to you', query: 'myTask' },
+      { flags: '--my-task', description: 'only tasks assigned to you', query: 'myTask', type: 'boolean' },
     ],
     list: {
       key: 'tasks',
@@ -278,7 +257,7 @@ export const READ_COMMANDS: readonly ReadCommand[] = [
     args: ['id'],
     path: '/api/integrations/:id/scan-logs',
     options: [
-      { flags: '--limit <n>', description: 'number of items (max 50)', query: 'limit' },
+      { flags: '--limit <n>', description: 'number of items (max 50)', query: 'limit', type: 'integer' },
       { flags: '--cursor <cursor>', description: 'nextCursor of the previous page', query: 'cursor' },
     ],
     list: {
