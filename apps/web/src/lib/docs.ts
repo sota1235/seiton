@@ -5,7 +5,7 @@ import { cache } from 'react'
 /**
  * ユーザー向けドキュメント（apps/web/content/docs/ 配下の Markdown）の読み込み。
  *
- * ホスティング方針は docs/spec-user-docs.md を参照。コンテンツはリポジトリに
+ * ホスティング方針は docs/specs/spec-user-docs.md を参照。コンテンツはリポジトリに
  * コミットされた第一者コンテンツで、ビルド時（generateStaticParams）に確定する。
  * slug は UI からリンクされる契約のため、リネイム時は next.config.ts の
  * redirects を必ず追加すること。

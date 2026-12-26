@@ -6,18 +6,20 @@
 | --- | --- | --- |
 | `/` | ルート | 未ログイン時はログイン画面へリダイレクト |
 | `/login` | ログイン | Google OAuth によるサインイン |
-| `/inbox` | インボックス | 未対応アイテムの一覧・処理 |
+| `/inbox` | インボックス | 要対応タスクの一覧 |
 | `/inventory` | インベントリ | 全 NHI の台帳（Location/Credential タブ切り替え） |
 | `/inventory/:nhiId` | アイデンティティ詳細 | 個別 NHI の詳細・履歴 |
 | `/notes` | ノート一覧 | Credential を束ねたノートの一覧・検索・テンプレート管理 |
 | `/notes/:noteId` | ノート詳細 | メタデータ・メモ・Credential テーブル・管理者・履歴 |
 | `/teams` | チーム管理 | チームの作成・メンバー管理 |
 | `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
-| `/policies` | ポリシー設定 | ガバナンスルールの管理 |
+| `/policies` | ポリシー設定 | **未実装**（空のページだけがある。ナビゲーションには出していない） |
+| `/settings/services` | 設定 | サービス定義（`docs/specs/spec-unified-service.md`）と API トークン（`docs/specs/spec-cli.md`）の管理 |
+| `/docs` | ドキュメント | 利用者向けドキュメント（`docs/specs/spec-user-docs.md`） |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
 | `/integrations/:id` | インテグレーション詳細 | 接続設定の確認・変更、認証情報の更新、切断 |
 | `/cli/authorize` | CLI のログイン承認 | `seiton auth login` が開く画面。トークンの名前・スコープ・有効期限を確認して承認すると、`127.0.0.1` で待つ CLI にコードを渡す |
-| `/integrations/:id/scan-logs` | スキャン履歴 | 詳細ページの「スキャン履歴」タブ。スキャン実行履歴の一覧・詳細（admin のみ。`docs/spec-scan-logs.md`） |
+| `/integrations/:id/scan-logs` | スキャン履歴 | 詳細ページの「スキャン履歴」タブ。スキャン実行履歴の一覧・詳細（admin のみ。`docs/specs/spec-scan-logs.md`） |
 
 ---
 
@@ -42,62 +44,22 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 ### 2.2 インボックス（`/inbox`）
 
 **概要**
-対応が必要なアイテムを一覧表示し、その場でアクションを実行する「初動」の画面。
+対応が必要なものを一覧する「初動」の画面。タスクは保存せず、開くたびにインベントリの状態から導出する。原因が解消されると自動で消えるため、「対応済み」「スヌーズ」などの操作はない（理由は [ADR 008](../adr/008-two-state-inventory-lifecycle.md)）。
 
-**アイテム種別**
+**タスク種別**（`apps/web/src/lib/task-types.ts`）
 
-| 種別 | トリガー | アイコン |
-| --- | --- | --- |
-| `unlinked` | スキャンで Location を検知したが Credential が未登録 | 🔗 未紐付け |
-| `risk` | ポリシー違反（過剰権限・長期未更新など）を検知 | ⚠️ リスク |
-| `rotation_due` | ローテーション期限切れ / 期限近接（7日前・当日・超過） | 🔄 ローテーション |
-| `note_unattached` | active なノートに 1 つも紐付いていない active な Credential が存在 | 📓 Note未紐付け |
-| `audit` | 定期棚卸しの確認依頼 | 📋 棚卸し |
-
-**画面レイアウト**
-
-```
-┌─────────────────────────────────────────────────────┐
-│ Inbox                              [フィルタ▼] [既読] │
-├─────────────────────────────────────────────────────┤
-│ ┌─────────────────────────────────────────────────┐ │
-│ │ ⚠️ リスク          2時間前                      │ │
-│ │ GitHub Actions Secret: STRIPE_KEY (repo-A)      │ │
-│ │ roles/owner 相当の過剰権限が検知されました        │ │
-│ │                     [詳細を見る] [対応済みにする] │ │
-│ └─────────────────────────────────────────────────┘ │
-│ ┌─────────────────────────────────────────────────┐ │
-│ │ 🔗 未紐付け        5時間前                      │ │
-│ │ Google Cloud Secret Manager: db-password (my-project)    │ │
-│ │ このシークレットの実態が未登録です                │ │
-│ │             [Slack で確認を送る] [手動で入力する] │ │
-│ └─────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────┘
-```
-
-**フィルタ**
-- 種別（unlinked / risk / rotation_due / note_unattached / audit）
-- インテグレーション（GitHub / Google Cloud / AWS）
-- リスクレベル（Critical / High / Medium / Low）
-
-**各アイテムのアクション**
-
-| 種別 | アクション |
+| 種別 | 出る条件 |
 | --- | --- |
-| `unlinked` | `Slack で確認を送る`（JIT Enrichment 開始）/ `手動で入力する`（詳細画面へ）/ `無視する`（dismiss） |
-| `risk` | `対応済みにする`（手動解消マーク）/ `詳細を見る`（詳細画面へ）/ `スヌーズ`（7日後に再通知） |
-| `rotation_due` | `ローテーション済みにする` / `スヌーズ`（7日後に再通知） |
-| `note_unattached` | Credential 詳細へ遷移し、既存ノートへの紐付けまたは新規作成を行う |
-| `audit` | `問題なし（継続）` / `削除済みにする` / `オーナー変更` |
+| `unlinked` | Credential に紐付いていない Location がある |
+| `rotation_due` | ローテーション周期を過ぎた Credential がある |
+| `note_unattached` | active なノートに 1 つも紐付いていない Credential がある |
+| `revoke_pending` / `issuer_dead` / `issuer_missing` / `links_all_dead` / `dead_key_deployed` / `integration_disconnected` / `archived_but_present` | ライフサイクルの要対応。条件は `docs/specs/spec-inventory-lifecycle.md` §5 |
 
-**ステータス遷移**
+**画面**
 
-```
-open → in_progress → resolved
-              ↓
-           snoozed（期限後に open に戻る）
-open → dismissed（無視。アイテムから非表示になるが記録は残る）
-```
+- 種別ごとのタブと件数。選んだタブは URL の `tab` に残る
+- 「自分のタスク」での絞り込み（URL の `myTask`）
+- 各タスクから、対象の Location / Credential の詳細へ移動して対応する
 
 ---
 
@@ -116,7 +78,6 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 | インテグレーション | GitHub / Google Cloud / AWS |
 | プロジェクト/リポジトリ | 所属するリポジトリ名、Google Cloud プロジェクト名など |
 | 紐付け状態 | 紐付け済み / 未紐付け |
-| リスクレベル | Critical / High / Medium / Low / None |
 | 最終スキャン | 最後にスキャンで確認された日時 |
 
 #### Credential ビュー（何のキーか）
@@ -131,12 +92,11 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 | 設置場所数 | 何箇所の Location にデプロイされているか |
 | オーナー / チーム | 管理者 |
 | 最終ローテーション | 最後にローテーションされた日時 |
-| リスクレベル | Critical / High / Medium / Low / None |
 
 **共通機能**
 - フリーワード検索（Secret 名・サービス名・リポジトリ名）
-- フィルタ: リスクレベル / インテグレーション / 紐付け状態
-- ソート: 最終スキャン日時 / リスクレベル / 名前
+- フィルタ: インテグレーション / 紐付け状態
+- ソート: 最終スキャン日時 / 名前
 
 ---
 
@@ -188,9 +148,9 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 - いずれも `location.update` / `location.delete` として audit_log に記録
 
 **ローテーション周期の設定**
-- `rotation_period_days` を NHI ごとに設定する。未設定の場合はポリシーのベースラインルール（デフォルト 90 日）が適用される
-- 設定すると risk-assessment-job の定期バッチが期限を監視し、期限切れ・近接時に `rotation_due` Inbox アイテムを自動生成する
-- 「ローテーション済みにする」ボタンを押すと `last_rotated_at` を現在日時で更新し、関連する `rotation_due` アイテムを `resolved` にする
+- `rotation_period_days` を Credential ごとに設定する。未設定の場合は期限を見ない
+- 最終ローテーション日時（なければ作成日時）から周期を過ぎると、Inbox に `rotation_due` として出る
+- `last_rotated_at` を更新すると、タスクは消える
 
 ---
 
@@ -208,11 +168,13 @@ open → dismissed（無視。アイテムから非表示になるが記録は�
 **Credential 詳細画面との連携**
 - `/inventory/credentials/:credentialId` に「所属ノート」セクションを表示（Location 詳細には表示しない）
 
-画面レイアウト・実効値の解決ルール・API 仕様の詳細は `docs/spec-note.md` を参照。
+画面レイアウト・実効値の解決ルール・API 仕様の詳細は `docs/specs/spec-note.md` を参照。
 
 ---
 
-### 2.6 ポリシー設定（`/policies`）
+### 2.6 ポリシー設定（`/policies`・未実装）
+
+> この節は構想で、画面も API もない。実装するときの前提は `docs/specs/spec-jobs.md` §3 を参照。
 
 **概要**
 組織のガバナンスルールを定義する。ベースライン（標準）ルールと組織独自のカスタムルールを管理。
@@ -257,7 +219,7 @@ type PolicyCondition = {
 
 **概要**
 外部サービスとの接続設定を管理する。一覧は「状態の見渡し」に絞り、1 行 = 1 接続で、行全体が詳細ページ（`/integrations/:id`）へのリンク。設定・認証情報・切断などの操作は詳細ページに置く（一覧に操作を並べると種別固有の操作が増えるたびに行が肥大化するため）。
-**自動で連携されるもの（GitHub / AWS / Google Cloud 等）のみを表示する**。手動 Location はインテグレーションを持たない（`docs/spec-location-service-type.md` 参照）。
+**自動で連携されるもの（GitHub / AWS / Google Cloud 等）のみを表示する**。手動 Location はインテグレーションを持たない（`docs/specs/spec-location-service-type.md` 参照）。
 
 **一覧の行**（`integration-list.tsx`）
 
@@ -280,21 +242,16 @@ type PolicyCondition = {
 - **表示名の変更**: 接続や認証情報には影響しない
 - **認証情報の更新**: 設定済みの認証情報を上書きする（ローテーション時に使用）。保存済みの値は表示できないため、全項目を入力し直す。上書き後は App ID 等の表示情報も新しい認証情報の内容に更新される
 
-**GitHub App 接続フロー**
-- GitHub 連携は環境変数ベースで管理する（UI からの接続・切断は行わない）
-- 必要な環境変数: `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID`
-- 環境変数が設定されている場合、アプリ起動時に `integrations` テーブルへ自動同期される
-- 接続済みの場合、GitHub API（`GET /app`, `GET /app/installations/{id}`）から Organization 名・App 名を取得して詳細ページに表示
-- GitHub integration は環境変数で管理するため、UI の「切断」ボタンは表示しない
+**接続フロー**
 
-**AWS 接続フロー**
-1. IAM ロール ARN を入力（読み取り専用ポリシーをアタッチ済みのロール）
-2. 接続テストを実行し、成功したら保存
+種別ごとのフォームに、接続先の情報と認証情報を入力して保存する。必要な権限と手順は、利用者向けドキュメント（`apps/web/content/docs/integrations/`）を正とする。
 
-**Google Cloud 接続フロー**
-1. Google Cloud プロジェクト ID を入力
-2. サービスアカウント JSON キーをアップロード（閲覧専用権限）
-3. 接続テストを実行し、成功したら保存
+- **GitHub**: GitHub App の App ID・秘密鍵・Installation ID
+- **Google Cloud**: seiton が払い出すサービスアカウントへのロール付与、またはサービスアカウントキー（`docs/specs/spec-gcp-keyless.md`）
+- **AWS**: 読み取り専用の IAM ロールの ARN とリージョン。信頼ポリシーに画面の ExternalId を設定してもらう
+- **Cloudflare / 1Password / Anthropic**: 各サービスのトークン（1Password は `docs/specs/spec-integration-1password.md`）
+
+> チーム画面の「GitHub から同期」（`POST /api/teams/sync-github`）だけは、画面で登録した接続ではなく環境変数（`GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY` / `GITHUB_APP_INSTALLATION_ID`）を使う。
 
 ---
 
@@ -334,7 +291,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 - **Web UI → API**: Auth.js のセッション Cookie
 - **CLI 等 → API**: API トークン（`Authorization: Bearer seiton_pat_...`）。`withAuth` がセッションより優先して検証し、無効なら 401（`code`: `TOKEN_INVALID` / `TOKEN_EXPIRED` / `TOKEN_REVOKED`）を返す。`read` スコープの変更系リクエストは 403（`TOKEN_SCOPE`）、`withAuth({ sessionOnly: true })` のルート（トークン管理、ロール・チームの変更、サービス設定、インテグレーションの接続・認証情報・切断）は 403（`TOKEN_NOT_ALLOWED`）。ロールの権限チェックはセッションと同じ
-- **slack-app → API**: Google-signed ID Token（`Authorization: Bearer <token>` ヘッダー）
+- **slack-app → API**: 共有シークレット `INTERNAL_API_SECRET`（`Authorization: Bearer <secret>`）と `x-organization-id` ヘッダー。Google-signed ID Token への置き換えは未実装
 - **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。権限不足時は 403 を返す。各ルートは `withAuth({ permission: [resource, action], params, body, mapError }, handler)` で権限チェック・パスパラメータ／ボディの Zod 検証・サービス層エラーの HTTP 変換を宣言し、ハンドラには検証済みの入力だけが渡る（`apps/web/src/lib/api-auth.ts` / `api-route.ts`）。宣言に収まらない独自フローを持つルートは `requirePermission(authCtx, resource, action)` の early return を直接使う
 
 ### 3.1 認証
@@ -353,31 +310,9 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
-| `GET` | `/api/inbox` | アイテム一覧取得（クエリ: type/status/integration/risk_level） |
-| `PATCH` | `/api/inbox/:id` | アイテムのステータス更新 |
-| `POST` | `/api/inbox/:id/snooze` | スヌーズ設定（body: `{ days: number }`） |
-| `POST` | `/api/inbox/:id/dismiss` | 無視（dismiss） |
+| `GET` | `/api/tasks` | 要対応タスクの一覧と種別ごとの件数（クエリ: `type`（種別または `all`）/ `myTask`） |
 
-**GET /api/inbox レスポンス例**
-```json
-{
-  "items": [
-    {
-      "id": "inbox_xxx",
-      "type": "risk",
-      "status": "open",
-      "severity": "high",
-      "title": "過剰権限の検知",
-      "description": "roles/owner が付与されています",
-      "locationId": "loc_xxx",
-      "nhiId": "nhi_xxx",
-      "createdAt": "2025-01-10T10:00:00Z"
-    }
-  ],
-  "total": 42,
-  "page": 1
-}
-```
+選んだ種別の行だけを `tasks` に返し、`counts` には全種別の件数を入れる。
 
 ### 3.3 インベントリ
 
@@ -432,9 +367,9 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | `PATCH` | `/api/note-templates/:templateId` | カスタムテンプレート更新（`note:manage_templates`） |
 | `DELETE` | `/api/note-templates/:templateId` | カスタムテンプレート削除（`note:manage_templates`） |
 
-リクエスト・レスポンスの詳細は `docs/spec-note.md` §7 を参照。
+リクエスト・レスポンスの詳細は `docs/specs/spec-note.md` §7 を参照。
 
-### 3.5 ポリシー
+### 3.5 ポリシー（未実装）
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
@@ -474,7 +409,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`。復号値は返さない） |
 | `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
 | `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |
-| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（scanner-job を起動。`trigger: 'manual'` と実行ユーザーを scan_logs に記録） |
+| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（キューに入れて 202 を返す。`trigger: 'manual'` と実行ユーザーを scan_logs に記録） |
 | `GET` | `/api/integrations/:id/scan-logs` | スキャン履歴一覧（`integration:view_scan_logs`。クエリ: `limit` / `cursor`） |
 | `GET` | `/api/integrations/:id/scan-logs/:logId` | スキャン実行の詳細（entries 含む。`integration:view_scan_logs`） |
 
@@ -507,8 +442,9 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | --- | --- | --- |
 | `GET` | `/api/internal/locations/:locationId` | Enrichment 用の Location 情報取得 |
 | `POST` | `/api/internal/enrichment` | Slack での Enrichment 完了データを受け取り NHI を更新 |
-| `POST` | `/api/internal/inbox` | slack-app が Inbox アイテムを作成する |
-| `GET` | `/api/internal/notes` | Slack の `external_select` 用ノート検索（クエリ: `q` / `limit`。active のみ） |
+| `POST` | `/api/internal/send-dm` | 情報入力を依頼する DM を別の担当者に転送する |
+| `GET` | `/api/internal/credential-options` | 入力モーダル用のサービス・キータイプの選択肢 |
+| `GET` | `/api/internal/teams` | 入力モーダル用のチーム一覧 |
 
 **POST /api/internal/enrichment リクエスト例**
 ```json

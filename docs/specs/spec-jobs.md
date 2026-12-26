@@ -1,12 +1,12 @@
-# Cloud Run Jobs 詳細仕様
+# ジョブ詳細仕様（scanner・migration）
 
 ## 1. Job 一覧
 
-| Job 名 | トリガー | 概要 |
+| 名前 | 起動 | 概要 |
 | --- | --- | --- |
-| `scanner-job` | Cloud Scheduler（定期）/ Pub/Sub（手動トリガー） | 外部インテグレーションを横断してNHIの所在をスキャン |
-| `risk-assessment-job` | Pub/Sub `nhi-detected` / `enrichment-completed` | 検知・更新されたNHIにポリシーを適用しリスクを評価 |
-| `migration-job` | デプロイ時（CI/CD） | Drizzleマイグレーション + シード（プリセット）の実行 |
+| `scanner-job` | Cloud Scheduler からの HTTP 呼び出し / 手動スキャン（キュー経由） | 外部インテグレーションを横断してNHIの所在をスキャン |
+| `migration-job` | デプロイ時 | Drizzleマイグレーション + シード（プリセット）の実行 |
+| `risk-assessment-job` | — | **未実装**（§3 は構想） |
 
 ---
 
@@ -18,10 +18,11 @@
 
 ### 2.2 実行モデル（非同期実行・定期実行）
 
-> 詳細: `docs/spec-scan-async-execution.md`（PostgreSQL キュー採用の経緯・設計規律）
+> 詳細: `docs/specs/spec-scan-async-execution.md`（キューの設計と規律）
 
-- scanner は **常駐 worker**（`jobs/scanner/src/worker.ts`）として動き、PostgreSQL 上のジョブキュー（pg-boss）の `scan` キューを購読して実行する。Cloud Run では **Service**（内部向け・`/healthz` でヘルスチェック）としてデプロイする
-- 定期実行: 毎日 2:00 JST（pg-boss の cron スケジュール。Cloud Scheduler は使わない）。worker が全テナント・全インテグレーションを列挙し、1 インテグレーション = 1 ジョブとして投入する
+- scanner は HTTP サーバー（`jobs/scanner/src/worker.ts`）で、**呼び出されたときだけ** PostgreSQL 上のキュー（pg-boss）の `scan` を空になるまで処理する。Cloud Run では Service（min=0）としてデプロイし、常駐はしない
+- キューの処理: Cloud Scheduler が 2 分ごとに `POST /drain` を呼ぶ
+- 定期実行: Cloud Scheduler が毎日 2:00 JST に `POST /enqueue/daily` を呼ぶ。scanner が全テナント・全インテグレーションを列挙し、1 インテグレーション = 1 ジョブとして投入してから処理する
 - 手動実行: Web UI の「スキャン実行」ボタン → `POST /api/integrations/:id/scan` → ジョブをキューに投入して **202 Accepted** を返す（web プロセス内ではスキャンしない）
 - scan_logs はジョブ投入時に `queued` で作成され、worker が `running` → `success` / `failed` に遷移させる。進行中（queued / running）のインテグレーションへの再投入は 409 で拒否される
 - 単発の手動実行（障害調査用）: `INTEGRATION_ID` / `ORGANIZATION_ID` を環境変数に指定して `src/index.ts` を直接実行する（従来どおり）
@@ -35,10 +36,11 @@
 | Organization Secrets | Secret 名、作成日、更新日、最終更新者 |
 | Repository Secrets | Secret 名、リポジトリ名、作成日、更新日、最終更新者 |
 | Environment Secrets | Secret 名、環境名、リポジトリ名、作成日、更新日 |
+| Deploy Keys | キー ID、タイトル、リポジトリ名、読み取り専用かどうか |
 
-- 使用 API: GitHub Apps REST API（`/orgs/{org}/actions/secrets`, `/repos/{owner}/{repo}/actions/secrets`）
-- 認証: GitHub App Installation Token（環境変数 `GITHUB_APP_INSTALLATION_ID` で指定された Installation ID から取得）
-- Organization 名: `GET /app/installations/{installation_id}` の `account.login` から動的に取得
+- 使用 API: GitHub Apps REST API（`/orgs/{org}/actions/secrets`, `/repos/{owner}/{repo}/actions/secrets`, `/repos/{owner}/{repo}/environments/{environment_name}/secrets`, `/repos/{owner}/{repo}/keys`）
+- 認証: GitHub App Installation Token（接続時に登録した App ID・秘密鍵・Installation ID から取得）
+- Organization 名: `GET /app/installations/{installation_id}` の `account.login` から取得
 
 #### Google Cloud
 
@@ -46,9 +48,10 @@
 | --- | --- |
 | Secret Manager | Secret 名、プロジェクト ID、作成日、更新日、最終更新者（labels から取得） |
 | Service Account Keys | SA メールアドレス、キー ID、作成日、有効期限 |
+| API Keys | キー ID、表示名、制限の内容 |
 
-- 使用 SDK: `@google-cloud/secret-manager`, Google Admin SDK
-- 認証: サービスアカウント JSON（閲覧専用）
+- 認証: テナント専用サービスアカウントの権限借用（キーレス）、またはサービスアカウントキー（`docs/specs/spec-gcp-keyless.md`）
+- 範囲: 組織全体（フォルダを再帰的にたどる）、または単一プロジェクト
 
 #### Cloudflare
 
@@ -114,21 +117,21 @@ fetch 層は例外を握りつぶして `{ items, failed }` を返す。一覧�
 ### 2.4 処理フロー
 
 ```
-1. organizations テーブルから全テナントを取得
-2. 各テナントの integrations を取得
-3. インテグレーションごとに並列スキャン実行
-4. 取得した Location を identity_locations テーブルと差分比較
-   a. 新規: INSERT → Pub/Sub `nhi-detected` を発行
-   b. 更新（更新日時変化）: UPDATE → Pub/Sub `nhi-detected` を発行
-   c. 削除（前回あったが今回なし）: soft delete（deleted_at を設定）
-5. スキャン結果をログに記録（scan_logs テーブル）
+1. キューからジョブを取り出し、scan_logs を running にする
+2. インテグレーションの種別に応じたスキャナで外部サービスから一覧を取得
+3. identity_locations / identity_credentials と差分比較
+   a. 新規・更新: INSERT / UPDATE
+   b. 前回あったが今回ない Location: アーカイブ（archived_at を設定）
+   c. 前回あったが今回ない Credential: issuer_missing_since を記録（アーカイブは人が行う）
+4. 結果を scan_logs / scan_log_entries に記録
 ```
 
 ### 2.5 エラーハンドリング
 
-- インテグレーションごとに独立して実行。1 つのインテグレーションが失敗しても他は継続。
-- 連続 3 回失敗でインテグレーションのステータスを `error` に更新し、Inbox アイテムを作成。
-- レート制限: GitHub API は 5,000 req/hour の制限を考慮し、リクエスト間に適切なインターバルを設ける。
+- 1 インテグレーション = 1 ジョブで、1 つの失敗は他に影響しない。失敗したジョブは 2 回までリトライする
+- 一覧の取得に失敗したときは「無くなった」と区別できないため、アーカイブしない
+- 一部だけ失敗したスキャンは `partial` とし、警告を `scan_log_entries` に残す（`docs/specs/spec-scan-logs.md`）
+- レート制限: GitHub は `@octokit/plugin-throttling` で待ってから再試行する
 
 ### 2.6 Google Cloud スキャンの診断
 
@@ -205,7 +208,7 @@ IAM / API Keys の取得失敗は Credential 作成（追加のみ）のスキ�
 
 プロジェクト単位の取得失敗やスキップは `scan_log_entries` に警告として記録され、`scan_logs` の
 ステータスは `partial` になる。原因は Web UI のスキャン履歴（`/integrations/:id/scan-logs`、admin のみ。
-`docs/spec-scan-logs.md`）で確認できる。網羅的な生ログが必要な場合は従来どおり Cloud Run のログ
+`docs/specs/spec-scan-logs.md`）で確認できる。網羅的な生ログが必要な場合は従来どおり Cloud Run のログ
 （スキャンは scanner worker が実行するため `seiton-scanner-staging` 側）の `[scanner]` 行を参照する。
 
 ```bash
@@ -216,7 +219,12 @@ gcloud logging read \
 
 ---
 
-## 3. risk-assessment-job
+## 3. risk-assessment-job（未実装）
+
+> この章は構想で、対応するコードはない。初期に作った `policies` / `risks` / `inbox_items` テーブルは、マイグレーション 0005 で削除した。実装するときは次の 2 点を前提に見直す。
+>
+> - 要対応は保存せず導出する（[ADR 008](../adr/008-two-state-inventory-lifecycle.md)）
+> - ジョブの起動は Pub/Sub ではなく pg-boss のキューを使う（[ADR 005](../adr/005-postgres-scan-queue.md)）
 
 ### 3.1 概要
 
@@ -228,7 +236,7 @@ gcloud logging read \
 | --- | --- | --- |
 | Pub/Sub `nhi-detected` | イベント駆動 | メッセージに含まれる `locationId` に紐づく NHI |
 | Pub/Sub `enrichment-completed` | イベント駆動 | Enrichment で更新された NHI（Credential が追加されたため再評価） |
-| Pub/Sub `note-updated` | イベント駆動 | メッセージに含まれる `credentialIds` / `locationIds`（ノート変更で実効値が変わったメンバーのみ再評価。`docs/spec-note.md` §5.4 参照） |
+| Pub/Sub `note-updated` | イベント駆動 | メッセージに含まれる `credentialIds` / `locationIds`（ノート変更で実効値が変わったメンバーのみ再評価。`docs/specs/spec-note.md` §5.4 参照） |
 | Cloud Scheduler（毎日 3:00 JST） | 定期バッチ | 全テナントの全 NHI（ローテーション期限チェック用） |
 
 ### 3.3 評価ロジック

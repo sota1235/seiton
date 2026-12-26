@@ -25,7 +25,7 @@ export default auth((req) => {
   }
 
   // /docs: ユーザー向けドキュメント。IAP は通過済みだがログイン・組織所属が
-  // 未完了のユーザー（オンボーディング中）でも読めるようにする（docs/spec-user-docs.md §5.1）
+  // 未完了のユーザー（オンボーディング中）でも読めるようにする（docs/specs/spec-user-docs.md §5.1）
   const publicPaths = ['/login', '/docs']
   const isPublic = publicPaths.some((p) => pathname.startsWith(p))
 

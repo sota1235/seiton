@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-08-16
-- 関連: [spec-integration-credential-self-management.md](../spec-integration-credential-self-management.md)
+- 関連: [spec-integration-credential-self-management.md](../specs/spec-integration-credential-self-management.md)
 
 ## 背景
 

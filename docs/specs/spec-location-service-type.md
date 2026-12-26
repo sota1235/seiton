@@ -39,7 +39,7 @@
 
 ## 2. 概要
 
-Credential のサービス / キータイプ（`docs/spec-credential-service-keytype.md`）と同型の構造を Location に導入する。
+Credential のサービス / キータイプ（`docs/specs/spec-credential-service-keytype.md`）と同型の構造を Location に導入する。
 
 ```
 [グローバルプリセット]              [組織ごとのデータ]
@@ -190,7 +190,7 @@ API の作成スキーマ（`github` / `aws` / `gcp`）に `manual` は元々含
 | 1Password | - | Vault Item / `onepassword_vault_item` |
 
 > 最新の一覧の正本は `packages/db/src/seeds/service-presets-catalog.ts`（および
-> `docs/spec-unified-service.md` §3 のカタログ表）。この表は仕様策定時のスナップショットに
+> `docs/specs/spec-unified-service.md` §3 のカタログ表）。この表は仕様策定時のスナップショットに
 > Cloudflare / 1Password 追加分を反映したもの。
 
 > NOTE: 当初は Service Account Key / `gcp_sa_key`・IAM Access Key / `aws_iam_key` も

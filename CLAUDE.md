@@ -36,7 +36,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
-| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、待機中は min=0 に縮小する（`docs/spec-scan-async-execution.md` §7） |
+| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、待機中は min=0 に縮小する（`docs/specs/spec-scan-async-execution.md` §7） |
 
 ## 技術スタック
 
@@ -111,11 +111,11 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 
 ## ユーザー向けドキュメント
 
-利用者向けのセットアップ手順・機能ガイドは `apps/web/content/docs/**/*.md` に置き、web アプリの `/docs` ルートで配信する（方針・詳細は `docs/spec-user-docs.md` を参照）。リポジトリルートの `docs/` は開発者向けスペック専用のため、ユーザー向けコンテンツを置かないこと。
+利用者向けのセットアップ手順・機能ガイドは `apps/web/content/docs/**/*.md` に置き、web アプリの `/docs` ルートで配信する（方針・詳細は `docs/specs/spec-user-docs.md` を参照）。リポジトリルートの `docs/` は開発者向けスペック専用のため、ユーザー向けコンテンツを置かないこと。
 
 ### ドキュメントの更新が必須になるケース
 
-**以下のいずれかに当てはまる変更を行った PR では、対応するドキュメントの更新を同じ PR に含めること。** ドキュメントは「今デプロイされている画面」の説明であり、コードと同一コミットでデプロイされる前提で運用している（`docs/spec-user-docs.md`）。片方だけ変わると利用者を誤った手順に誘導することになる。
+**以下のいずれかに当てはまる変更を行った PR では、対応するドキュメントの更新を同じ PR に含めること。** ドキュメントは「今デプロイされている画面」の説明であり、コードと同一コミットでデプロイされる前提で運用している（`docs/specs/spec-user-docs.md`）。片方だけ変わると利用者を誤った手順に誘導することになる。
 
 - 画面・ダイアログの**項目名やラベル**を変更した（ドキュメントは項目名で手順を説明している）
 - 入力項目の**追加・削除**、必須／任意の変更
@@ -188,7 +188,7 @@ pnpm lint:docs:fix    # 自動修正できるものを修正
 - **マルチテナント** — 全クエリに `organization_id` を付与して論理分離
 - **Slack App は HTTP モード** — Socket Mode は使用しない（Cloud Run スケールアウト対応のため）
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証
-- **スキーマ** — 詳細は `docs/spec-database.md` を参照
+- **スキーマ** — 詳細は `docs/specs/spec-database.md` を参照
 
 ## ローカル DB への接続
 
@@ -210,7 +210,7 @@ pnpm lint:docs:fix    # 自動修正できるものを修正
 - **フォーマット**: CSF3 + `tags: ['autodocs']`
 - **title 命名**: ページ階層に対応（例: `Dashboard/Integrations/ComponentName`）
 - **対象**: クライアントコンポーネント（`'use client'`）を優先。サーバーコンポーネントは presentational 部分を切り出した上でストーリー化
-- 詳細は `docs/STORYBOOK.md` を参照
+- 詳細は `docs/guides/storybook.md` を参照
 
 ## Push 前チェック
 
@@ -315,7 +315,7 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 
 ## ドキュメント
 
-- 開発者向けスペックの一覧は `docs/README.md` を参照する。`docs/` にドキュメントを追加したら同ファイルの一覧にも行を追加すること
+- 開発者向けスペックの一覧は `docs/README.md` を参照する。今の仕様は `docs/specs/`、作業手順は `docs/guides/`、設計上の決定は `docs/adr/` に置く。追加・移動したら同ファイルの一覧も更新すること
 - 複数の案を比べて選んだ、または後から変えにくい設計上の決定をしたら、同じ PR で `docs/adr/` に ADR を追加すること。書く基準・書き方・テンプレートは `docs/adr/README.md` を参照する
 - 採用済みの ADR に反する変更をするときは、先にユーザーへ確認し、新しい ADR を書いて古いものの状態を更新すること。過去の ADR の本文は書き換えない
 - 利用者向けドキュメントは `apps/web/content/docs/`（上記「ユーザー向けドキュメント」を参照）

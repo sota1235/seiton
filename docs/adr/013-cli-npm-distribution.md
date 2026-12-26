@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-12-26
-- 関連: [release-cli.md](../release-cli.md)、[spec-cli.md §4.1](../spec-cli.md)、PR #238
+- 関連: [release-cli.md](../guides/release-cli.md)、[spec-cli.md §4.1](../specs/spec-cli.md)、PR #238
 
 ## 背景
 

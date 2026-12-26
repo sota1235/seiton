@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-08-22
-- 関連: [spec-gcp-keyless.md](../spec-gcp-keyless.md)
+- 関連: [spec-gcp-keyless.md](../specs/spec-gcp-keyless.md)
 
 ## 背景
 

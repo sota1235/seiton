@@ -2,7 +2,7 @@
 
 - 状態: 採用（一部を [009](009-on-demand-scan-drain.md) で変更）
 - 決定日: 2026-08-22
-- 関連: [spec-scan-async-execution.md](../spec-scan-async-execution.md)
+- 関連: [spec-scan-async-execution.md](../specs/spec-scan-async-execution.md)
 
 ## 背景
 

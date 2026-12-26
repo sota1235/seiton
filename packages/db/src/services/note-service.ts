@@ -33,7 +33,7 @@ export type NoteCategory = 'system' | 'project' | 'team' | 'audit' | 'other'
 export type NoteStatus = 'active' | 'archived'
 
 /**
- * ノートの変更操作に対するリソースレベル認可（docs/spec-note.md §4.4）。
+ * ノートの変更操作に対するリソースレベル認可（docs/specs/spec-note.md §4.4）。
  * ロールベースの権限に加え、「そのノートの管理者 or org admin」のみ変更を許可する。
  * 取得したノート行を返すため、呼び出し側で再フェッチする必要はない。
  */
@@ -218,7 +218,7 @@ export async function createNote(params: CreateNoteParams) {
 export type UpdateNoteParams = {
   noteId: string
   organizationId: string
-  /** リソースレベル認可用（docs/spec-note.md §4.4） */
+  /** リソースレベル認可用（docs/specs/spec-note.md §4.4） */
   requesterUserId: string | null
   requesterRole: 'admin' | 'member'
   updates: {
@@ -755,7 +755,7 @@ export async function getNoteDetail(noteId: string, organizationId: string) {
 }
 
 // ---------------------------------------------------------------------------
-// 実効値（Effective Value）の解決 — docs/spec-note.md §5
+// 実効値（Effective Value）の解決 — docs/specs/spec-note.md §5
 // ノートは通知先（管理チーム・管理者）のみを補完する
 // ---------------------------------------------------------------------------
 

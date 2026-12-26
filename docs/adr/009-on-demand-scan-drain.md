@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-09-03
-- 関連: [005](005-postgres-scan-queue.md)（一部を変更）、[spec-scan-async-execution.md §7](../spec-scan-async-execution.md)
+- 関連: [005](005-postgres-scan-queue.md)（一部を変更）、[spec-scan-async-execution.md §7](../specs/spec-scan-async-execution.md)
 
 ## 背景
 

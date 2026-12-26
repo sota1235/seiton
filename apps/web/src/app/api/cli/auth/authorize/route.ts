@@ -7,7 +7,7 @@ import { apiTokenInputSchema } from '@/lib/schemas'
 
 const bodySchema = apiTokenInputSchema.extend({ codeChallenge: codeChallengeSchema })
 
-/** CLI のログインを承認し、CLI に渡す一度きりのコードを返す（docs/spec-cli.md §5.4） */
+/** CLI のログインを承認し、CLI に渡す一度きりのコードを返す（docs/specs/spec-cli.md §5.4） */
 export const POST = withAuth(
   { sessionOnly: true, body: bodySchema, mapError: apiTokenErrorResponse },
   async ({ organizationId, actor, body }) => {

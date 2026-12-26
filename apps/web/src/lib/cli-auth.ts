@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { normalizeGCPServiceAccountEmail } from '@seiton/shared/gcp-service-account-email'
 
 /**
- * CLI のブラウザログイン（docs/spec-cli.md §5.4）の入力検証とリダイレクト先の組み立て。
+ * CLI のブラウザログイン（docs/specs/spec-cli.md §5.4）の入力検証とリダイレクト先の組み立て。
  */
 
 /** PKCE（S256）の code_challenge。SHA-256 の base64url は 43 文字 */

@@ -341,7 +341,7 @@ export const DELETE = withAuth(
     // キーレス連携のテナント SA は、組織の Google Cloud 接続が 0 件になったときだけ
     // 無効化する（他の GCP 接続が残っていれば使い続けるため触らない）。
     // 削除ではなく無効化なのは、SA を削除すると 30 日間は同名で再作成できず、
-    // 誤って切断した場合に再接続できなくなるため（docs/spec-gcp-keyless.md §7）。
+    // 誤って切断した場合に再接続できなくなるため（docs/specs/spec-gcp-keyless.md §7）。
     // 切断自体は完了しているので、失敗しても 5xx にはしない
     if (deleted.type === 'gcp') {
       try {

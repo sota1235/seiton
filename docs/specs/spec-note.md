@@ -291,7 +291,7 @@ archived ノートは解決対象から除外する。
 
 `title` / `description` / `body` / `category` の変更は実効値に影響しないため発行しない。
 
-> Pub/Sub 基盤（Phase 6）の整備後に実装する。現状は `updateNote()` が `effectiveValueChanged` フラグを返すところまで実装済み。
+> 未実装。Pub/Sub は使わない方針になったため、実装するときは pg-boss のキューに置き換える（[ADR 005](../adr/005-postgres-scan-queue.md)）。現状は `updateNote()` が `effectiveValueChanged` フラグを返すところまで実装済み。
 
 ---
 

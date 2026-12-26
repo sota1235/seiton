@@ -12,7 +12,7 @@ const paramsSchema = z.object({ id: idSchema })
  * スキャン実行 API。
  *
  * スキャンは同期実行せず、ジョブキューへの投入のみを行い 202 を返す。
- * 実行は scanner worker が担う（docs/spec-scan-async-execution.md）。
+ * 実行は scanner worker が担う（docs/specs/spec-scan-async-execution.md）。
  */
 export const POST = withAuth(
   { permission: ['integration', 'trigger_scan'], params: paramsSchema },

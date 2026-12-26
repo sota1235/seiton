@@ -4,7 +4,7 @@ import { apiTokenErrorResponse } from '@/lib/api-token-errors'
 import { cliExchangeSchema } from '@/lib/cli-auth'
 
 /**
- * コードを API トークンに交換する（docs/spec-cli.md §5.4）。
+ * コードを API トークンに交換する（docs/specs/spec-cli.md §5.4）。
  * 呼び出し元の CLI はまだ認証手段を持たないため withAuth を使わず、コードと PKCE で認証する。
  * トークンの値はこのレスポンスにだけ含まれる
  */

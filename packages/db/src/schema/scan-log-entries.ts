@@ -3,7 +3,7 @@ import { organizations } from './organizations'
 import { scanLogs } from './scan-logs'
 
 /**
- * スキャン 1 回の中で起きた警告・エラー・主要イベントの明細（docs/spec-scan-logs.md）。
+ * スキャン 1 回の中で起きた警告・エラー・主要イベントの明細（docs/specs/spec-scan-logs.md）。
  * console にしか出ていなかった部分失敗の内訳を UI から確認できるようにする。
  */
 export const scanLogEntries = pgTable('scan_log_entries', {

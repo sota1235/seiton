@@ -4,7 +4,7 @@ import { organizations } from './organizations'
 import { users } from './users'
 
 /**
- * API トークン（docs/spec-cli.md §7.1）。値は保存せず、SHA-256 ハッシュと末尾 4 文字だけを持つ。
+ * API トークン（docs/specs/spec-cli.md §7.1）。値は保存せず、SHA-256 ハッシュと末尾 4 文字だけを持つ。
  * 失効しても行は消さない（監査ログの api_token_id からトークン名を引くため）
  */
 export const apiTokens = pgTable('api_tokens', {

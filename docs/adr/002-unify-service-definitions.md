@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-08-13
-- 関連: [spec-unified-service.md](../spec-unified-service.md)、[spec-credential-service-keytype.md](../spec-credential-service-keytype.md)、[spec-location-service-type.md](../spec-location-service-type.md)
+- 関連: [spec-unified-service.md](../specs/spec-unified-service.md)、[spec-credential-service-keytype.md](../specs/spec-credential-service-keytype.md)、[spec-location-service-type.md](../specs/spec-location-service-type.md)
 
 ## 背景
 

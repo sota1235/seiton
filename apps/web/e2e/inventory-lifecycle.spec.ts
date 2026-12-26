@@ -9,7 +9,7 @@ import {
 } from './helpers'
 
 /**
- * Credential / Location のライフサイクル再編（docs/spec-inventory-lifecycle.md）の E2E。
+ * Credential / Location のライフサイクル再編（docs/specs/spec-inventory-lifecycle.md）の E2E。
  * issuer_* 列はスキャナ専用でアプリの API からは書けないため、
  * seedCredentialIssuerState で DB を直接更新して発行元同期の状態を再現する。
  */

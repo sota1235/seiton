@@ -11,7 +11,7 @@ import type {
  *
  * pg-boss なしで ScanQueue / ScanWorker の契約を満たす。アプリ側の
  * 単体テストと、インターフェースだけに依存できていることの常時検証に使う
- * （docs/spec-scan-async-execution.md §2.3 の規律 5）。
+ * （docs/specs/spec-scan-async-execution.md §2.3 の規律 5）。
  */
 export class InMemoryScanQueue implements ScanQueue, ScanWorker {
   /** キュー待ちのジョブ（テストから参照可能） */

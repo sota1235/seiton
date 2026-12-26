@@ -1,7 +1,7 @@
 # ユーザー向けドキュメントのホスティング検討
 
 - ステータス: 実装済み（§5 の初期スコープ。案A を採用）
-- 関連: `docs/spec-web.md`, `docs/spec-credential-service-keytype.md`
+- 関連: `docs/specs/spec-web.md`, `docs/specs/spec-credential-service-keytype.md`
 
 ## 1. 背景・課題
 
@@ -37,7 +37,7 @@ seiton はセットアップの難易度が高い。特にインテグレーシ�
 
 ## 3. 選択肢の比較
 
-比較した案と理由、別の方式へ移る条件は [ADR 004](adr/004-host-user-docs-in-web-app.md) を参照。本書では、検討した案を次の名前で呼ぶ。
+比較した案と理由、別の方式へ移る条件は [ADR 004](../adr/004-host-user-docs-in-web-app.md) を参照。本書では、検討した案を次の名前で呼ぶ。
 
 | 案 | 内容 |
 |---|---|

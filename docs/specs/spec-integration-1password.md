@@ -30,7 +30,7 @@
 
 ### 2.1 連携方式
 
-Service Accounts と公式 SDK を使う。Connect Server・1Password CLI と比べた理由は [ADR 007](adr/007-1password-tag-discovery-with-approval.md) を参照。Events Reporting API は監査イベントの取得専用でアイテム一覧を取れないため対象外とし、将来のリスク評価の候補とする。
+Service Accounts と公式 SDK を使う。Connect Server・1Password CLI と比べた理由は [ADR 007](../adr/007-1password-tag-discovery-with-approval.md) を参照。Events Reporting API は監査イベントの取得専用でアイテム一覧を取れないため対象外とし、将来のリスク評価の候補とする。
 
 ### 2.2 Service Accounts の仕様（seiton に関係する範囲）
 
@@ -104,7 +104,7 @@ POST /api/integrations        棚卸ししたいアイテムに           全 Va
 
 ### 4.2 指定方式
 
-タグで候補を見つけ、seiton で承認したものだけを同期する。採用しなかった案と理由は [ADR 007](adr/007-1password-tag-discovery-with-approval.md) を参照。
+タグで候補を見つけ、seiton で承認したものだけを同期する。採用しなかった案と理由は [ADR 007](../adr/007-1password-tag-discovery-with-approval.md) を参照。
 
 ### 4.3 同期タグ
 
@@ -301,7 +301,7 @@ Service Account Token は seiton が預かる秘密情報であるため、`spec
 
 ### 6.5 エラー処理（部分失敗と soft-delete の安全性）
 
-`docs/spec-jobs.md` §2.5 の三層ルールに従う:
+`docs/specs/spec-jobs.md` §2.5 の三層ルールに従う:
 
 | 失敗 | 扱い |
 |---|---|
@@ -383,7 +383,7 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 
 ## 10. リスク評価との関係
 
-- Pub/Sub（`nhi-detected`）基盤は未整備のため、本連携も発行しない。基盤整備後にスキャナ共通の書き込みパスへ集約的に追加される想定であり、本連携固有の対応は不要
+- 検知時のイベントは発行しない。リスク評価を作るときに、スキャナ共通の書き込みパスへまとめて追加する想定で、本連携固有の対応は不要
 - 預かった Service Account Token の管理レコード（§6.2）は、リスク評価基盤の整備後、他の預かりキーと同様にローテーション期限等の評価対象となる
 - 将来: `inbox_items` 基盤の実装後は、同期候補の通知（「未承認の候補が N 件あります」）を Inbox / Slack 通知に統合することを検討する（現時点では一覧の行の「同期候補 n 件」と詳細ヘッダーのバッジ表示のみ）
 - 将来: Events Reporting API を使えば「同期対象アイテムが最近参照されているか」を取得でき、未使用 NHI の検出に活用できる（別トークン・別レート制限。§13）
@@ -392,7 +392,7 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 
 ## 11. ユーザー向けドキュメント
 
-実装 PR に以下を含める（`docs/spec-user-docs.md` に従う）:
+実装 PR に以下を含める（`docs/specs/spec-user-docs.md` に従う）:
 
 - `apps/web/content/docs/integrations/1password.md` を新設（`cloudflare.md` の構成を踏襲）
   1. Service Account の作成手順 — スキャン専用アカウントとし、**NHI を保管する Vault のみに読み取り権限**を付与することを推奨

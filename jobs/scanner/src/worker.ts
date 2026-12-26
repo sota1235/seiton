@@ -19,7 +19,7 @@ import { enqueueDailyScans, handleScanJob } from './worker-handlers'
  * 認証は Cloud Run の内部 ingress + IAM invoker で担保するため、
  * コンテナ側でのトークン検証は行わない。
  *
- * 詳細: docs/spec-scan-async-execution.md
+ * 詳細: docs/specs/spec-scan-async-execution.md
  */
 
 /**

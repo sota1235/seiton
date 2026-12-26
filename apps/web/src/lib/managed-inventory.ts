@@ -37,7 +37,7 @@ export function extractManagedCredentialInfo(
         : null
       // キーレス方式（impersonation）は預かるキーがないため、キー ID に相当する
       // 公開識別子を持たない。「キーを持たない SA」をインベントリ上どう表現するかは
-      // Phase K3 の検討事項（docs/spec-gcp-keyless.md §7）
+      // Phase K3 の検討事項（docs/specs/spec-gcp-keyless.md §7）
       if (credential.authMethod === 'impersonation') {
         return { identifierHint: null, configUrl }
       }
@@ -102,7 +102,7 @@ export async function syncManagedInventoryForIntegration(params: {
   //   いないため通常 Credential 化して棚卸しに残す（切断時の §5.4 と同じ扱い）
   // - キーレス接続で誤登録された実体のないレコード（identifier_hint なし）は削除する
   // 「キーを持たないテナント SA」を第一級の NHI として表現するかは
-  // Phase K3 の検討事項（docs/spec-gcp-keyless.md §7）
+  // Phase K3 の検討事項（docs/specs/spec-gcp-keyless.md §7）
   if (params.credential.type === 'gcp' && params.credential.authMethod === 'impersonation') {
     await releaseManagedInventory({
       integrationId: params.integrationId,

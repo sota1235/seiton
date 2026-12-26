@@ -13,13 +13,13 @@ import { integrations } from '../schema/integrations'
 
 /**
  * スキャン実行ログ（scan_logs / scan_log_entries）のサービス層。
- * 仕様は docs/spec-scan-logs.md を参照。
+ * 仕様は docs/specs/spec-scan-logs.md を参照。
  * ステータスの型・表示解決・タイムアウト定数は @seiton/shared に集約されている。
  *
  * 書き込み系（entries の一括 INSERT・running の回収・保持期間の掃除）は
  * scanner の runScan() から、読み取り系は web の API から利用する。
  * キュー投入系（queued 行の作成・進行中チェック）はスキャンの非同期実行
- * （docs/spec-scan-async-execution.md）で packages/queue から利用する。
+ * （docs/specs/spec-scan-async-execution.md）で packages/queue から利用する。
  */
 
 export type { ScanLogStatus, ScanLogTrigger, ScanLogEntryLevel } from '@seiton/shared'
@@ -319,7 +319,7 @@ export async function cleanupOldScanLogs(params: CleanupOldScanLogsParams): Prom
 }
 
 // ---------------------------------------------------------------------------
-// スキャンの非同期実行（ジョブキュー）向け（docs/spec-scan-async-execution.md）
+// スキャンの非同期実行（ジョブキュー）向け（docs/specs/spec-scan-async-execution.md）
 // ---------------------------------------------------------------------------
 
 export type DbTransaction = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]

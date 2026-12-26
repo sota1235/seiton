@@ -4,7 +4,7 @@ import { get } from '../output'
 import type { CommandDefinition, OptionDefinition, RunInput, RunResult } from './definition'
 
 const HINT_MAX_LENGTH = 20
-/** 値そのものを渡したとみなすプレフィックス（docs/spec-cli.md §9） */
+/** 値そのものを渡したとみなすプレフィックス（docs/specs/spec-cli.md §9） */
 const SECRET_PREFIXES = [
   'seiton_pat_',
   'sk-',

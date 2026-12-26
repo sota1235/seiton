@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { normalizeGCPServiceAccountEmail } from '@seiton/shared/gcp-service-account-email'
 import { CliError, EXIT_CODES } from './errors'
 
-/** ブラウザで承認し、loopback で一度きりのコードを受け取る（docs/spec-cli.md §5.4） */
+/** ブラウザで承認し、loopback で一度きりのコードを受け取る（docs/specs/spec-cli.md §5.4） */
 
 /** 承認待ちの上限。コードの有効期限（10 分）に合わせる */
 const APPROVAL_TIMEOUT_MS = 10 * 60 * 1000

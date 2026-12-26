@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { configError, usageError } from './errors'
 
 /**
- * 設定ファイル（docs/spec-cli.md §5.5）。
+ * 設定ファイル（docs/specs/spec-cli.md §5.5）。
  * 秘密でない情報だけを config.json に置き、トークンの値は token-store.ts が扱う
  */
 

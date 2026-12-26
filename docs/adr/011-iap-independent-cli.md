@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定日: 2026-09-08
-- 関連: [spec-cli.md §5.3](../spec-cli.md)、[012](012-cli-browser-login.md)、PR #239
+- 関連: [spec-cli.md §5.3](../specs/spec-cli.md)、[012](012-cli-browser-login.md)、PR #239
 
 ## 背景
 

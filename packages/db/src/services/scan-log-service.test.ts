@@ -293,7 +293,7 @@ describe('cleanupOldScanLogs', () => {
 })
 
 // ---------------------------------------------------------------------------
-// スキャンの非同期実行（ジョブキュー）向け（docs/spec-scan-async-execution.md）
+// スキャンの非同期実行（ジョブキュー）向け（docs/specs/spec-scan-async-execution.md）
 // ---------------------------------------------------------------------------
 
 describe('findActiveScanLog', () => {

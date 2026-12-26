@@ -29,7 +29,7 @@ const PUBLIC_ROUTES = [
 ]
 
 /**
- * API トークン（write スコープ）で呼べる変更系ルート。docs/spec-cli.md §13 に対応する。
+ * API トークン（write スコープ）で呼べる変更系ルート。docs/specs/spec-cli.md §13 に対応する。
  * ルートを追加してこのテストが落ちたら、トークンに許すならここへ追加し、許さないなら sessionOnly を付ける
  */
 const TOKEN_WRITABLE = [

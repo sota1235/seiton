@@ -38,7 +38,7 @@ export type RunScanOptions = {
   triggeredBy?: string | null
   /**
    * ジョブ投入時に作成済みの scan_logs 行を引き継ぐ場合に指定
-   * （docs/spec-scan-async-execution.md）。`queued` の行を `running` に
+   * （docs/specs/spec-scan-async-execution.md）。`queued` の行を `running` に
    * 遷移させる（新規 INSERT しない）。trigger / triggeredBy は投入時に
    * 記録済みのため上書きしない
    */
@@ -50,7 +50,7 @@ export type RunScanOptions = {
  *
  * @param integrationId  スキャン対象のインテグレーション ID
  * @param organizationId 所属する Organization ID
- * @param options        起動方法の記録（docs/spec-scan-logs.md）・引き継ぐ scan_logs 行
+ * @param options        起動方法の記録（docs/specs/spec-scan-logs.md）・引き継ぐ scan_logs 行
  */
 export async function runScan(
   integrationId: string,

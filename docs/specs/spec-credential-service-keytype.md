@@ -1,8 +1,8 @@
 # 仕様書: Credential にサービス + キータイプを設定できるようにする
 
 > GitHub Issue: #67
-> ステータス: Draft
-> 最終更新: 2026-03-15
+> ステータス: 実装済み。その後 [spec-unified-service.md](spec-unified-service.md) で Location のサービス定義と統合したため、**テーブル名・API・画面は同仕様を正とする**。本書は当初の設計の記録として残す
+> 最終更新: 2026-12-26
 
 ## 1. 背景と目的
 

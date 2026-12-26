@@ -33,7 +33,7 @@ seiton/
 | `scanner` | 外部サービスをスキャンし `identity_credentials` / `identity_locations` に保存する。PostgreSQL キュー（pg-boss）を Cloud Scheduler からの呼び出しでドレインする（常駐ポーリングはしない） |
 | `migration` | デプロイ時に DB マイグレーションとシードを実行する |
 
-リスク評価ジョブと Pub/Sub 連携は未実装です。詳細は [docs/TECH_SPEC.md](docs/TECH_SPEC.md) と [docs/spec-scan-async-execution.md](docs/spec-scan-async-execution.md) を参照してください。
+リスク評価とポリシー管理は未実装です。構成の詳細は [docs/TECH_SPEC.md](docs/TECH_SPEC.md) と [docs/specs/spec-scan-async-execution.md](docs/specs/spec-scan-async-execution.md) を参照してください。
 
 ## 技術スタック
 

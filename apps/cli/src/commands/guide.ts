@@ -5,7 +5,7 @@ import { toSafeJson } from '../output'
 import type { CommandDefinition, OptionDefinition } from './definition'
 import { API_COMMANDS } from './register'
 
-/** AI エージェントやスクリプトが使い方を知るためのコマンド（docs/spec-cli.md §8） */
+/** AI エージェントやスクリプトが使い方を知るためのコマンド（docs/specs/spec-cli.md §8） */
 
 const AGENT_GUIDE = `# seiton CLI
 
