@@ -115,6 +115,17 @@ test.describe('CLI のブラウザログイン', () => {
     }
   })
 
+  test('承認画面を開いている間にログインが切れたら、ログイン画面を経由して戻れる', async ({ page, context }) => {
+    const { path } = createLoginRequest(51234)
+    await page.goto(path)
+    await expect(page.getByLabel('名前')).toHaveValue('seiton CLI')
+    await context.clearCookies()
+    await page.getByRole('button', { name: '承認' }).click()
+
+    await expect(page.getByRole('button', { name: 'Google でサインイン' })).toBeVisible()
+    expect(new URL(page.url()).searchParams.get('callbackUrl')).toBe(path)
+  })
+
   test('パラメータが不正なら承認できない', async ({ page }) => {
     await page.goto('/cli/authorize?port=80&state=x')
 

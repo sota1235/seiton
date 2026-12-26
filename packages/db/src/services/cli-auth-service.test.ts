@@ -32,7 +32,12 @@ vi.mock('../index', () => {
       },
     }),
   }
-  return { db: { transaction: (fn: (t: unknown) => Promise<unknown>) => fn(tx) } }
+  return {
+    db: {
+      query: { cliAuthCodes: { findFirst: async () => mocks.row } },
+      transaction: (fn: (t: unknown) => Promise<unknown>) => fn(tx),
+    },
+  }
 })
 vi.mock('./api-token-service', () => ({
   assertCanIssueApiToken: mocks.assertCanIssueApiToken,
@@ -127,5 +132,12 @@ describe('exchangeCliAuthCode', () => {
     await expect(exchangeCliAuthCode({ code: 'c', codeVerifier })).rejects.toBeInstanceOf(CliAuthCodeError)
     expect(mocks.issueApiToken).not.toHaveBeenCalled()
     expect(mocks.updateSet).not.toHaveBeenCalled()
+  })
+
+  it('存在しないコードでは行ロックを取らない', async () => {
+    mocks.row = undefined
+
+    await expect(exchangeCliAuthCode({ code: 'c', codeVerifier: VERIFIER })).rejects.toBeInstanceOf(CliAuthCodeError)
+    expect(mocks.forUpdate).not.toHaveBeenCalled()
   })
 })

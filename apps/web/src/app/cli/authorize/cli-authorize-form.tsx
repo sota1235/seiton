@@ -33,6 +33,11 @@ export function CliAuthorizeForm({ email, organizationName, port, state, codeCha
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...input, name: input.name.trim(), codeChallenge }),
       })
+      // 画面を開いている間にログインが切れた。読み込み直すと、ログイン後にこの画面へ戻る
+      if (res.redirected) {
+        window.location.reload()
+        return
+      }
       if (!res.ok) {
         setError(await apiErrorMessage(res, APPROVE_ERROR))
         setSubmitting(false)

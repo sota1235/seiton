@@ -31,7 +31,12 @@ export default async function CliAuthorizePage({
     <main className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
       <div className="w-full max-w-md bg-white border rounded-lg shadow-sm p-6">
         <h1 className="text-lg font-semibold text-gray-900 mb-2">CLI のログインを承認</h1>
-        {query.success && user && organization ? (
+        {!user || !organization ? (
+          <p className="text-sm text-gray-600">
+            ログイン情報が古くなっています。seiton からサインアウトし、ログインし直してから、ターミナルで{' '}
+            <code>seiton auth login</code> をもう一度実行してください。
+          </p>
+        ) : query.success ? (
           <CliAuthorizeForm
             email={user.email}
             organizationName={organization.name}
