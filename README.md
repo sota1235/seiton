@@ -14,7 +14,8 @@ pnpm workspaces によるモノレポ構成：
 seiton/
 ├── apps/
 │   ├── web/              # Next.js 16 (App Router) - Web UI + Internal API + ユーザー向けドキュメント (/docs)
-│   └── slack-app/        # Slack Bolt (HTTP モード) - Slack 双方向通信
+│   ├── slack-app/        # Slack Bolt (HTTP モード) - Slack 双方向通信
+│   └── cli/              # seiton CLI - 端末やスクリプトから seiton を参照する（apps/cli/README.md）
 ├── packages/
 │   ├── db/               # Drizzle ORM スキーマ・マイグレーション・サービス層（全サービス共通）
 │   ├── credentials-db/   # インテグレーション認証情報を暗号化保存する分離 DB
