@@ -26,21 +26,9 @@
 
 ## 2. アーキテクチャ選定
 
-### 2.1 検討した選択肢
+### 2.1 方式
 
-| 案 | 概要 | 可搬性 | ローカル開発 | 追加インフラ | 評価 |
-| --- | --- | --- | --- | --- | --- |
-| **A. PostgreSQL キュー（採用）** | 既存の PostgreSQL をジョブキューとして使い、scanner を常駐ワーカー化。スケジュールも DB 内 cron で管理 | ◎ Postgres が動けばどこでも | ◎ docker compose のまま | なし | **採用** |
-| B. Cloud Pub/Sub + Eventarc | 仕様書の当初案。Pub/Sub push で Cloud Run を起動 | × GCP ロックイン | △ エミュレータが必要 | Pub/Sub, Eventarc | 不採用 |
-| C. Cloud Tasks + Cloud Scheduler | HTTP タスクキュー | × GCP ロックイン | × エミュレータが貧弱 | Cloud Tasks, Scheduler | 不採用 |
-| D. Redis + BullMQ | Redis ベースのジョブキュー | ○ Redis が動けば可搬 | △ Redis コンテナ追加 | Memorystore（有料）等 | 不採用 |
-
-**案 A を採用する。** 理由:
-
-- PostgreSQL は本プロダクトの必須依存であり、**新しいインフラコンポーネントを一切追加しない**。ローカル開発は現行の docker compose のまま、E2E テストもそのまま動く
-- `FOR UPDATE SKIP LOCKED` によるジョブ取得は PostgreSQL の標準機能で、本プロダクトの規模（テナントあたり数十インテグレーション、スキャン頻度は日次＋手動）に対して十分すぎるスループットを持つ
-- キューとアプリデータが同一 DB になるため、**ジョブ投入と業務データ更新を同一トランザクションで行える**（Pub/Sub では不可能な整合性保証）
-- GCP 依存が「コンテナを動かす場所」だけに縮退する。AWS ECS・Kubernetes・VPS への移行時もコード変更が不要
+既存の PostgreSQL をジョブキューとして使い、scanner を web から切り離す。比較した案と理由は [ADR 005](adr/005-postgres-scan-queue.md) を参照。
 
 ### 2.2 キューライブラリ: pg-boss
 
@@ -131,7 +119,7 @@ export interface ScanQueue {
 | `running` | worker がジョブ取得時に UPDATE |
 | `success` / `failed` | worker がスキャン完了時に UPDATE（現行どおり） |
 
-- ジョブ投入と `queued` 行の INSERT は**同一トランザクション**で行う（案 A の利点。キューだけ入って行がない/行だけあってキューにない、という不整合が起きない）
+- ジョブ投入と `queued` 行の INSERT は**同一トランザクション**で行う（PostgreSQL をキューに使う利点。キューだけ入って行がない/行だけあってキューにない、という不整合が起きない）
 - 最終リトライも失敗した場合とジョブ expire 時は pg-boss の失敗フックで `failed` に更新する（`queued`/`running` のまま宙に浮かせない）
 
 ### 4.3 API の変更
@@ -183,7 +171,7 @@ Step 1〜4 は本リポジトリのみで完結し、ローカルで検証でき
 
 ## 7. 改訂: 常駐 worker → 呼び出し駆動ドレイン（min=0）
 
-第1版では scanner を常駐 worker（min=1・CPU always allocated）とし、pg-boss 内蔵 cron で日次実行していた。しかし**待機中も 24 時間課金され続ける**ため（staging で月約 $47）、以下のとおり改訂した。
+第1版では scanner を常駐 worker（min=1・CPU always allocated）とし、pg-boss 内蔵 cron で日次実行していた。しかし**待機中も 24 時間課金され続ける**ため（staging で月約 $47）、以下のとおり改訂した（理由は [ADR 009](adr/009-on-demand-scan-drain.md)）。
 
 **変更点**
 

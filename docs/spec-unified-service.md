@@ -3,6 +3,7 @@
 > ステータス: Implemented（マイグレーション 0017 はスクラッチ DB で検証済み）
 > 最終更新: 2026-08-13
 > 前提: `docs/spec-credential-service-keytype.md`（#67）、`docs/spec-location-service-type.md`（Phase 12）
+> 決定の理由: [ADR 002](adr/002-unify-service-definitions.md)
 
 ## 1. 背景と目的
 
