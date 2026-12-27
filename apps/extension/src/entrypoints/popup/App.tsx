@@ -28,6 +28,14 @@ const DISPOSITION_LABELS: Record<string, string> = {
   possible_duplicate: '重複疑い',
 }
 
+const FIELD_LABELS: Record<string, string> = {
+  identifierHint: '識別子ヒント',
+  configUrl: '設定画面の URL',
+  permissions: '権限',
+  lastUsedAt: '最終使用日時',
+  displayName: '表示名',
+}
+
 const styles = {
   container: { padding: 12 },
   section: { marginBottom: 12 },
@@ -148,7 +156,7 @@ export function App() {
   const adapter = useMemo(() => (tabInfo ? findAdapter(tabInfo.url) : null), [tabInfo])
 
   const handleScan = useCallback(async () => {
-    if (!tabInfo) return
+    if (!tabInfo || !session) return
     setBusy(true)
     setError(null)
     setApplyResult(null)
@@ -161,7 +169,7 @@ export function App() {
       setScan(scanRes.data)
       if (!scanRes.data.extraction.ok) return
 
-      const built = buildSyncPayload(scanRes.data)
+      const built = buildSyncPayload(scanRes.data, session.user.id)
       setPayload(built)
       const previewRes = await send<SyncPreviewResult>({ type: 'seiton:preview', payload: built })
       if (!previewRes.ok) {
@@ -180,7 +188,7 @@ export function App() {
     } finally {
       setBusy(false)
     }
-  }, [tabInfo])
+  }, [tabInfo, session])
 
   const handleApply = useCallback(async () => {
     if (!payload) return
@@ -275,8 +283,8 @@ export function App() {
     )
   }
 
-  const displayNameByExternalId = new Map(
-    scan?.extraction.ok ? scan.extraction.credentials.map((c) => [c.externalId, c.displayName]) : [],
+  const candidateByExternalId = new Map(
+    scan?.extraction.ok ? scan.extraction.credentials.map((c) => [c.externalId, c]) : [],
   )
 
   return (
@@ -355,12 +363,18 @@ export function App() {
                     />
                   </td>
                   <td style={styles.cell}>
-                    {displayNameByExternalId.get(item.externalId) ?? item.externalId}
+                    {candidateByExternalId.get(item.externalId)?.displayName ?? item.externalId}
+                    {candidateByExternalId.get(item.externalId)?.metadata['status'] && (
+                      <span style={styles.muted}>
+                        {' '}
+                        （{candidateByExternalId.get(item.externalId)!.metadata['status']}）
+                      </span>
+                    )}
                   </td>
                   <td style={styles.cell}>
                     {DISPOSITION_LABELS[item.disposition] ?? item.disposition}
                     {item.disposition === 'update' && item.changedFields.length > 0 && (
-                      <span style={styles.muted}> ({item.changedFields.join(', ')})</span>
+                      <span style={styles.muted}> ({item.changedFields.map((f) => FIELD_LABELS[f] ?? f).join('、')})</span>
                     )}
                   </td>
                 </tr>

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import type { CredentialCandidate } from '../adapters/types'
 import type { MaskedHint } from './sanitize'
 import { buildSyncPayload } from './payload'
 import type { ScanSuccess } from './messages'
@@ -21,9 +22,17 @@ const SCAN: ScanSuccess = {
   },
 }
 
+function withCredential(fields: Partial<CredentialCandidate>): ScanSuccess {
+  if (!SCAN.extraction.ok) throw new Error('unreachable')
+  return {
+    ...SCAN,
+    extraction: { ...SCAN.extraction, credentials: [{ ...SCAN.extraction.credentials[0]!, ...fields }] },
+  }
+}
+
 describe('buildSyncPayload', () => {
   it('metadata を落としてサーバー送信用ペイロードを組み立てる', () => {
-    const payload = buildSyncPayload(SCAN)
+    const payload = buildSyncPayload(SCAN, 'user-1')
 
     expect(payload).toEqual({
       source: 'notion',
@@ -48,7 +57,7 @@ describe('buildSyncPayload', () => {
       extraction: { ok: false, error: 'PARSE_FAILED', detail: 'layout changed' },
     }
 
-    expect(() => buildSyncPayload(failed)).toThrow()
+    expect(() => buildSyncPayload(failed, 'user-1')).toThrow()
   })
 
   it('スキーマ違反のヒント（長すぎる等）は送信前に弾く', () => {
@@ -66,6 +75,29 @@ describe('buildSyncPayload', () => {
       },
     }
 
-    expect(() => buildSyncPayload(tampered)).toThrow()
+    expect(() => buildSyncPayload(tampered, 'user-1')).toThrow()
+  })
+
+  it('権限と最終使用日があれば送る', () => {
+    const scan = withCredential({ capabilities: ['Notion API'], lastUsedOn: '2026-12-20' })
+
+    expect(buildSyncPayload(scan, 'user-1').candidates[0]).toMatchObject({
+      capabilities: ['Notion API'],
+      lastUsedOn: '2026-12-20',
+    })
+  })
+
+  it('権限にシークレットらしい文字列が混ざっていれば送信前に弾く', () => {
+    const scan = withCredential({ capabilities: ['ntn_abcdefghijklmnopqrstuvwxyz'] })
+
+    expect(() => buildSyncPayload(scan, 'user-1')).toThrow()
+  })
+
+  it('本人の分しか表示されないページは、source を seiton のユーザーごとに分ける', () => {
+    const scan: ScanSuccess = { ...SCAN, adapter: { id: 'notion-pat', version: 1, servicePresetName: 'Notion' } }
+
+    expect(buildSyncPayload(scan, 'user-1').source).toBe('notion-pat:user-1')
+    // users.id は最大 36 文字。DB の source（50 文字）に収まること
+    expect(buildSyncPayload(scan, 'x'.repeat(36)).source).toHaveLength(47)
   })
 })

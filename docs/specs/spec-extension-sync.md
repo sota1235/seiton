@@ -64,7 +64,7 @@ Notion My integrations ←注入─ background (scripting API)
 
 ## 5. データモデル
 
-### 5.1 credential_sync_records（マイグレーション 0039）
+### 5.1 credential_sync_records（マイグレーション 0042）
 
 再同期の冪等性（重複 credential の作成防止）の正本。`identifier_hint` は衝突し得るためマッチングの正本にしない。
 
@@ -86,7 +86,9 @@ UNIQUE (organization_id, service_id, source, external_id)。
 ### 5.2 同期セマンティクス（`packages/db/src/services/extension-sync-service.ts`、1トランザクション）
 
 - sync record なし → `identity_credentials` INSERT（`name` と `purpose` の初期値 = 表示名、`enrichment_source: 'extension'`）+ sync record INSERT + 監査ログ `extension_sync.create`
-- sync record あり → 機械管理フィールド（`identifier_hint` / `config_url`）のみ更新。人が編集する `name` / `purpose` / owner / `sensitivity_level` は**上書きしない**。監査ログ `extension_sync.update`
+- sync record あり → 機械管理フィールド（`identifier_hint` / `config_url` / `permissions` / `last_used_at`）のみ更新。人が編集する `name` / `purpose` / owner / `sensitivity_level` は**上書きしない**。監査ログ `extension_sync.update`
+- `permissions` は `source: 'scanner'` の形で保存し、人が書いた権限（`source: 'manual'`）は上書きしない。`last_used_at` は前に進んだときだけ更新する。どちらも画面から読めなければ既存の値を残す
+- 権限にシークレットらしい文字列（英数字と記号の 20 文字以上の連続）があれば、拡張とサーバーの両方で拒否する
 - 全件スキャンに含まれない既知レコード → `disappeared_at` 記録のみ（**自動 revoke しない**）。監査ログ `extension_sync.disappeared`
 - 手動登録済み credential との重複疑い（同一サービス・keyType・hint）は preview の `possible_duplicate` として警告し人が判断
 
@@ -100,6 +102,17 @@ UNIQUE (organization_id, service_id, source, external_id)。
 - 列見出しはロケール依存のため列の位置で扱う
 
 安定 ID とヒントが必要になった場合の改善案: 詳細ページ（`/developers/connections/<id>`、URL に ID・マスク済みシークレットあり）用アダプタを追加し、同期レコードを ID ベースに引き上げる。
+
+- 権限は名前の下の説明文から読む。一覧には更新日も最終使用日も出ない（作成日のみ）
+
+### 個人用アクセストークン（`https://app.notion.com/developers/tokens`、2026-12 に確認）
+
+列は 名前 / ワークスペース / 機能 / ステータス / 作成済み / 最終使用日。別アダプタ（`notion-pat`）で扱う。
+
+- 「機能」を権限、「最終使用日」を `last_used_at` に同期する。キータイプは `Personal Access Token`
+- 日付は日本語・英語の表示だけを解釈し、読めなければ同期しない
+- 自分のトークンしか表示されないページのため、`source` を `notion-pat:<seiton の user ID>` にして利用者ごとに分ける。分けないと、別の人の同名トークンと混同し、別の人のトークンを「消失」と判定してしまう
+- ID がないため `externalId` は「ワークスペース/名前」。同名のトークンは 2 件目以降に `#2` のような番号を付ける
 
 ## 6. 今後のフェーズ
 

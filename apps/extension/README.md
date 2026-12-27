@@ -4,7 +4,7 @@ API による自動スキャンが困難な SaaS（例: Notion）の管理画面
 
 ## 仕組み
 
-1. 管理者が対象 SaaS の管理画面（例: Notion の Connections `https://app.notion.com/developers/connections`。旧 My integrations も可）を開き、拡張 popup の「このページをスキャン」を押す
+1. 管理者が対象 SaaS の管理画面（Notion の Connections `https://app.notion.com/developers/connections`、個人用アクセストークン `https://app.notion.com/developers/tokens`、旧 My integrations）を開き、拡張 popup の「このページをスキャン」を押す
 2. background が extractor content script をそのタブにオンデマンド注入し、サイトアダプタが DOM から候補（表示名・外部 ID・マスクヒント）を抽出する
 3. popup が `POST /api/extension/sync/preview` の差分（新規 / 更新 / 変更なし / 重複疑い / 消失）を表示し、ユーザーが同期対象を承認する
 4. 承認された候補のみ `POST /api/extension/sync/apply` で書き込まれる

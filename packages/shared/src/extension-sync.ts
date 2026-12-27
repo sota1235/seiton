@@ -11,6 +11,8 @@ export const EXTENSION_SYNC_LIMITS = {
   CONFIG_URL: 2048,
   METADATA_KEY: 50,
   METADATA_VALUE: 200,
+  CAPABILITY: 100,
+  MAX_CAPABILITIES: 20,
   MAX_CANDIDATES: 200,
   SERVICE_PRESET_NAME: 100,
 } as const
@@ -25,6 +27,12 @@ export const EXTENSION_CLIENT_HEADER_VALUE = 'extension'
  */
 export const DEFAULT_EXTENSION_ID = 'ooekohaokclpmkoofgilidblkdekfceb'
 
+/**
+ * 権限の表示文言に混ざってはならない、シークレットらしい文字列。
+ * 権限名は短い単語の並びなので、英数字と記号が 20 文字以上続くものを拒否する
+ */
+export const SECRET_LIKE_PATTERN = /[A-Za-z0-9_-]{20,}/
+
 export type SyncDisposition = 'create' | 'update' | 'unchanged' | 'possible_duplicate'
 
 // サーバーに送る同期候補。ペイロード最小化のため、拡張内部でのみ使う表示用
@@ -35,6 +43,10 @@ export type SyncCandidate = {
   keyTypeName: string
   identifierHint: string | null
   configUrl: string | null
+  /** SaaS の画面に表示されている権限。読み取れないページでは省略する */
+  capabilities?: string[]
+  /** 最終使用日（YYYY-MM-DD）。画面に日付しか出ないため時刻は持たない。不明なら省略する */
+  lastUsedOn?: string
 }
 
 export type SyncPreviewItem = {

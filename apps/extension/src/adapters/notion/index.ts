@@ -1,5 +1,6 @@
 import { sanitizeHint } from '../../lib/sanitize'
 import type { CredentialCandidate, ExtractionResult, SiteAdapter } from '../types'
+import { labelTexts, pageUrlWithoutHash, textNodes } from './dom'
 
 // Notion のインテグレーション一覧ページのアダプタ。
 //
@@ -13,9 +14,6 @@ import type { CredentialCandidate, ExtractionResult, SiteAdapter } from '../type
 //   こちらはリンクベースで抽出する（移行期の後方互換）
 //
 // セレクタは表示文言に依存しない構造（table 列順・href）を優先する（Notion UI はローカライズされるため）
-
-const TEXT_NODE = 3
-const ELEMENT_NODE = 1
 
 const INTEGRATION_LINK_PATHS = ['/my-integrations/internal/', '/developers/connections/'] as const
 const INTEGRATION_LINK_SELECTOR = INTEGRATION_LINK_PATHS.map((p) => `a[href*="${p}"]`).join(', ')
@@ -32,28 +30,6 @@ const KEY_TYPE_OAUTH = 'OAuth Access Token'
 // パターン。マスク文字を含まない文字列（＝reveal 済みの可能性がある表示）は無視する
 const MASKED_SECRET_PATTERN = /(?:secret_|ntn_)[^A-Za-z0-9]*[•·*…]+[^•·*…]{0,8}$/
 
-/** 要素配下のテキストノードを文書順で返す（空白のみは除外、svg 内は無視） */
-function textNodes(root: Element): string[] {
-  const out: string[] = []
-  const walk = (node: Node) => {
-    for (const child of Array.from(node.childNodes)) {
-      if (child.nodeType === TEXT_NODE) {
-        const text = (child.textContent ?? '').trim()
-        if (text) out.push(text)
-      } else if (child.nodeType === ELEMENT_NODE && (child as Element).tagName.toLowerCase() !== 'svg') {
-        walk(child)
-      }
-    }
-  }
-  walk(root)
-  return out
-}
-
-/** アバターの頭文字や絵文字アイコン（1 グラフェム）を除いたテキスト */
-function labelTexts(cell: Element): string[] {
-  return textNodes(cell).filter((t) => Array.from(t).length > 1)
-}
-
 /** 「認証の種類」列の表示からキータイプ名を決める（OAuth 系以外は Internal 扱い） */
 function keyTypeNameFor(authTypeText: string): string {
   return /oauth|public|パブリック|公開/i.test(authTypeText) ? KEY_TYPE_OAUTH : KEY_TYPE_INTERNAL
@@ -63,12 +39,6 @@ function keyTypeNameFor(authTypeText: string): string {
 function pageOrigin(doc: Document): string {
   const origin = doc.location?.origin
   return origin && origin !== 'null' && origin.startsWith('http') ? origin : 'https://www.notion.so'
-}
-
-function pageUrlWithoutHash(doc: Document): string | null {
-  const href = doc.location?.href
-  if (!href || !href.startsWith('http')) return null
-  return href.split('#')[0] ?? href
 }
 
 function extractMaskedHint(card: Element): ReturnType<typeof sanitizeHint> {
@@ -123,12 +93,9 @@ function extractFromTable(doc: Document): ExtractionResult | null {
       keyTypeName: keyTypeNameFor(authType),
       identifierHint: extractMaskedHint(row),
       configUrl,
-      metadata: {
-        workspace,
-        authType,
-        owner,
-        capabilities: capabilityTexts.join(' '),
-      },
+      // 例:「コンテンツを読み取る、更新、挿入、ユーザー情報を読み取る」。動詞が省略された文のため分割しない
+      ...(capabilityTexts.length > 0 ? { capabilities: capabilityTexts } : {}),
+      metadata: { workspace, authType, owner },
     })
   }
 
@@ -194,7 +161,7 @@ function extractFromLinks(doc: Document): ExtractionResult | null {
 
 export const notionAdapter: SiteAdapter = {
   id: 'notion',
-  version: 3,
+  version: 4,
   servicePresetName: 'Notion',
   urlPrefixes: [
     'https://app.notion.com/developers/connections',

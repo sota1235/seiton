@@ -301,6 +301,12 @@ export const PRESET_SERVICES: PresetDefinition[] = [
         revocationGuideText:
           'ワークスペースの 設定 → 接続済みアプリ（Connections）から対象インテグレーションの接続を解除する（解除でトークンは失効する）。',
       },
+      {
+        name: 'Personal Access Token',
+        displayOrder: 2,
+        revocationGuideText:
+          'トークンの発行者が Notion の開発者ツール（app.notion.com/developers/tokens）で対象トークンを削除する。',
+      },
     ],
     locationTypes: [],
   },

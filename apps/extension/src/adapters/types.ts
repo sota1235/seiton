@@ -16,6 +16,10 @@ export type CredentialCandidate = {
   identifierHint: MaskedHint | null
   /** SaaS 側の設定ページへのディープリンク */
   configUrl: string | null
+  /** 画面に表示されている権限 */
+  capabilities?: string[]
+  /** 最終使用日（YYYY-MM-DD） */
+  lastUsedOn?: string
   /** popup 表示専用の補足情報（サーバーに送らない） */
   metadata: Record<string, string>
 }
@@ -52,5 +56,10 @@ export interface SiteAdapter {
   servicePresetName: string
   /** このアダプタが対応するページの URL パターン（前方一致で判定） */
   urlPrefixes: string[]
+  /**
+   * ログイン中の本人の分しか一覧に出ないページか。true なら source を seiton のユーザーごとに分け、
+   * 他の人の同名のキーとの混同や、他の人のキーを「消失」と誤判定することを防ぐ
+   */
+  personal?: boolean
   extract(doc: Document): ExtractionResult
 }

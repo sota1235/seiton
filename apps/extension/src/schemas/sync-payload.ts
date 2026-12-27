@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { EXTENSION_SYNC_LIMITS } from '@seiton/shared'
+import { EXTENSION_SYNC_LIMITS, SECRET_LIKE_PATTERN } from '@seiton/shared'
 
 // サーバー（apps/web/src/app/api/extension/sync/schemas.ts）と同じ制約を
 // 送信前にクライアント側でも検証する。上限定数は @seiton/shared で共有
@@ -16,6 +16,17 @@ export const syncCandidateSchema = z
     keyTypeName: z.string().min(1).max(EXTENSION_SYNC_LIMITS.KEY_TYPE_NAME),
     identifierHint: identifierHintSchema.nullable(),
     configUrl: z.string().url().max(EXTENSION_SYNC_LIMITS.CONFIG_URL).nullable(),
+    capabilities: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(EXTENSION_SYNC_LIMITS.CAPABILITY)
+          .refine((text) => !SECRET_LIKE_PATTERN.test(text), 'capability looks like a secret'),
+      )
+      .max(EXTENSION_SYNC_LIMITS.MAX_CAPABILITIES)
+      .optional(),
+    lastUsedOn: z.string().date().optional(),
   })
   .strict()
 

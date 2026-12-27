@@ -6,7 +6,7 @@ import type {
   SyncPreviewResult,
   SyncApplyResult,
 } from '@seiton/shared'
-import { EXTENSION_SYNC_LIMITS, toCredentialName } from '@seiton/shared'
+import { EXTENSION_SYNC_LIMITS, SECRET_LIKE_PATTERN, toCredentialName } from '@seiton/shared'
 import { db } from '../index'
 import { identityCredentials } from '../schema/identity-credentials'
 import { credentialSyncRecords } from '../schema/credential-sync-records'
@@ -51,6 +51,12 @@ const SAFE_HINT_PATTERN = /^[A-Za-z0-9]{1,8}$/
 
 function assertHintsSafe(candidates: SyncCandidate[]): void {
   for (const candidate of candidates) {
+    if (candidate.capabilities?.some((text) => SECRET_LIKE_PATTERN.test(text))) {
+      throw new ExtensionSyncError(
+        `capabilities rejected for externalId=${candidate.externalId}: looks like a secret`,
+        'HINT_REJECTED',
+      )
+    }
     if (candidate.identifierHint !== null && !SAFE_HINT_PATTERN.test(candidate.identifierHint)) {
       throw new ExtensionSyncError(
         `identifierHint rejected for externalId=${candidate.externalId}: hints must be short masked suffixes`,
@@ -127,10 +133,37 @@ async function loadSyncRecords(
   })
 }
 
+/** permissions に記録する形。画面の表示に合わせ、スキャナが取得した権限と同じ構造にする */
+function toPermissions(capabilities: string[]) {
+  return {
+    source: 'scanner',
+    summary: capabilities.join('、').slice(0, 200),
+    details: { capabilities },
+  }
+}
+
+/** 権限が前回の同期から変わったか。人が書いた権限（source: manual）は上書きしない */
+function permissionsChanged(capabilities: string[] | undefined, existing: unknown): boolean {
+  if (!capabilities?.length) return false
+  if (existing === null || existing === undefined) return true
+  const { source, details } = existing as { source?: unknown; details?: { capabilities?: unknown } }
+  return source === 'scanner' && JSON.stringify(details?.capabilities) !== JSON.stringify(capabilities)
+}
+
+/** 最終使用日。タイムゾーンで日付がずれて毎回差分になるのを避け、UTC の 0 時に揃える */
+function toLastUsedAt(lastUsedOn: string | undefined): Date | null {
+  return lastUsedOn ? new Date(`${lastUsedOn}T00:00:00Z`) : null
+}
+
 /** 同期済み credential の機械管理フィールド差分。人が編集する purpose 等は対象外 */
 function diffMachineFields(
   candidate: SyncCandidate,
-  credential: { identifierHint: string | null; configUrl: string | null },
+  credential: {
+    identifierHint: string | null
+    configUrl: string | null
+    permissions: unknown
+    lastUsedAt: Date | null
+  },
   record: SyncRecordRow,
 ): string[] {
   const changed: string[] = []
@@ -139,6 +172,14 @@ function diffMachineFields(
   }
   if (candidate.configUrl !== null && candidate.configUrl !== credential.configUrl) {
     changed.push('configUrl')
+  }
+  if (permissionsChanged(candidate.capabilities, credential.permissions)) {
+    changed.push('permissions')
+  }
+  // 最終使用日は前に進んだときだけ更新する（巻き戻さない・消さない）
+  const lastUsedAt = toLastUsedAt(candidate.lastUsedOn)
+  if (lastUsedAt && (!credential.lastUsedAt || lastUsedAt > credential.lastUsedAt)) {
+    changed.push('lastUsedAt')
   }
   if (candidate.displayName !== record.displayName) {
     changed.push('displayName')
@@ -243,7 +284,8 @@ export async function previewCredentialSync(
 /**
  * ユーザーが承認した同期候補を書き込む（1トランザクション）。
  * - sync record がない候補: credential + sync record を新規作成
- * - sync record がある候補: 機械管理フィールド（identifier_hint / config_url）のみ更新。
+ * - sync record がある候補: 機械管理フィールド（identifier_hint / config_url / permissions /
+ *   last_used_at）のみ更新。
  *   人が編集した purpose / owner / sensitivity_level は上書きしない
  * - 今回の全件スキャンに含まれない既知レコード: disappeared_at を記録するのみ
  *   （自動 revoke はしない。人のレビューに委ねる）
@@ -293,6 +335,8 @@ export async function applyCredentialSync(
             purpose: candidate.displayName,
             identifierHint: candidate.identifierHint,
             configUrl: candidate.configUrl,
+            permissions: candidate.capabilities?.length ? toPermissions(candidate.capabilities) : null,
+            lastUsedAt: toLastUsedAt(candidate.lastUsedOn),
             enrichedBy: params.actor.actorId,
             enrichedAt: now,
             enrichmentSource: 'extension',
@@ -341,10 +385,12 @@ export async function applyCredentialSync(
           continue
         }
 
-        if (changedFields.includes('identifierHint') || changedFields.includes('configUrl')) {
+        if (changedFields.some((field) => field !== 'displayName')) {
           const updates: Partial<typeof identityCredentials.$inferInsert> = { updatedAt: now }
           if (changedFields.includes('identifierHint')) updates.identifierHint = candidate.identifierHint
           if (changedFields.includes('configUrl')) updates.configUrl = candidate.configUrl
+          if (changedFields.includes('permissions')) updates.permissions = toPermissions(candidate.capabilities!)
+          if (changedFields.includes('lastUsedAt')) updates.lastUsedAt = toLastUsedAt(candidate.lastUsedOn)
           await tx
             .update(identityCredentials)
             .set(updates)
@@ -374,12 +420,18 @@ export async function applyCredentialSync(
           resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
           resourceId: record.credentialId,
           before: credential
-            ? { identifierHint: credential.identifierHint, configUrl: credential.configUrl, displayName: record.displayName }
+            ? {
+                identifierHint: credential.identifierHint,
+                configUrl: credential.configUrl,
+                displayName: record.displayName,
+                ...(changedFields.includes('permissions') ? { permissions: credential.permissions } : {}),
+              }
             : null,
           after: {
             identifierHint: candidate.identifierHint,
             configUrl: candidate.configUrl,
             displayName: candidate.displayName,
+            ...(changedFields.includes('permissions') ? { permissions: toPermissions(candidate.capabilities!) } : {}),
             changedFields,
           },
         }, tx)

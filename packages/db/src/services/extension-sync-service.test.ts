@@ -68,6 +68,8 @@ function candidate(overrides: Partial<{
   keyTypeName: string
   identifierHint: string | null
   configUrl: string | null
+  capabilities: string[]
+  lastUsedOn: string
 }> = {}) {
   return {
     externalId: 'ext-1',
@@ -485,5 +487,72 @@ describe('applyCredentialSync', () => {
       }),
     ).rejects.toMatchObject({ code: 'HINT_REJECTED' })
     expect(mocks.transaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('権限と最終使用日の同期', () => {
+  const PERMISSIONS = { source: 'scanner', summary: 'Notion API', details: { capabilities: ['Notion API'] } }
+  const synced = candidate({ capabilities: ['Notion API'], lastUsedOn: '2026-12-20' })
+
+  function mockExisting(fields: { permissions: unknown; lastUsedAt: Date | null }) {
+    mocks.findManySyncRecords.mockResolvedValue([
+      { id: 'rec-1', externalId: 'ext-1', credentialId: 'cred-1', displayName: 'My Integration', disappearedAt: null },
+    ])
+    mocks.findManyCredentials.mockResolvedValue([
+      { id: 'cred-1', identifierHint: 'abcd', configUrl: candidate().configUrl, ...fields },
+    ])
+  }
+
+  async function apply() {
+    const { tx, insertValues, updateSet } = makeTx()
+    mocks.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => fn(tx))
+    await applyCredentialSync({
+      ...BASE_PARAMS,
+      actor: { actorType: 'user', actorId: 'user-1' },
+      adapterVersion: 1,
+      candidates: [synced],
+      approvedExternalIds: ['ext-1'],
+    })
+    return { insertValues, updateSet }
+  }
+
+  async function changedFields() {
+    return (await previewCredentialSync({ ...BASE_PARAMS, candidates: [synced] })).items[0]!.changedFields
+  }
+
+  it('新規作成時に保存する', async () => {
+    const { insertValues } = await apply()
+
+    expect(insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ permissions: PERMISSIONS, lastUsedAt: new Date('2026-12-20T00:00:00Z') }),
+    )
+  })
+
+  it('同期済みの Credential に後から補う', async () => {
+    mockExisting({ permissions: null, lastUsedAt: null })
+
+    expect(await changedFields()).toEqual(['permissions', 'lastUsedAt'])
+    const { updateSet } = await apply()
+    expect(updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ permissions: PERMISSIONS, lastUsedAt: new Date('2026-12-20T00:00:00Z') }),
+    )
+  })
+
+  it('同じ内容なら差分にしない', async () => {
+    mockExisting({ permissions: PERMISSIONS, lastUsedAt: new Date('2026-12-20T00:00:00Z') })
+
+    expect(await changedFields()).toEqual([])
+  })
+
+  it('人が書いた権限を上書きせず、最終使用日を巻き戻さない', async () => {
+    mockExisting({ permissions: { source: 'manual', freeText: '読み取りのみ' }, lastUsedAt: new Date('2026-12-25T00:00:00Z') })
+
+    expect(await changedFields()).toEqual([])
+  })
+
+  it('権限にシークレットらしい文字列があれば HINT_REJECTED で拒否する', async () => {
+    await expect(
+      previewCredentialSync({ ...BASE_PARAMS, candidates: [candidate({ capabilities: ['ntn_abcdefghijklmnopqrstuvwxyz'] })] }),
+    ).rejects.toMatchObject({ code: 'HINT_REJECTED' })
   })
 })

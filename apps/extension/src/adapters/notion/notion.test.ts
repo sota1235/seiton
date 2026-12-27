@@ -63,8 +63,8 @@ describe('notionAdapter', () => {
         workspace: 'Example Workspace',
         authType: 'アクセストークン',
         owner: 'Alice',
-        capabilities: 'コンテンツを読み取る、更新、挿入、ユーザー情報を読み取る',
       },
+      capabilities: ['コンテンツを読み取る、更新、挿入、ユーザー情報を読み取る'],
     })
     // OAuth 型・画像アバター（頭文字なし）の行
     expect(result.credentials[1]).toMatchObject({
