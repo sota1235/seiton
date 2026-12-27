@@ -1,6 +1,8 @@
-import { readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { withTokenLock } from './login-token'
 import {
   accessToken,
@@ -110,14 +112,17 @@ describe('アクセストークンの更新', () => {
     expect(refreshes()).toEqual([[BASE_URL, refreshToken(1)]])
   })
 
-  it('レスポンスが届かなければ、同じ値ですぐにやり直す', async () => {
+  it.each([
+    ['レスポンスが届かない', () => Promise.reject(new TypeError('fetch failed'))],
+    ['途中の 502', () => new Response('Bad Gateway', { status: 502 })],
+  ])('%sときは、同じ値ですぐにやり直す', async (_name, failure) => {
     const { cli, server, login, refreshes } = createLoginCli()
     await login()
     expireAccessToken(cli)
     const { refresh } = server
     server.refresh = () => {
       server.refresh = refresh
-      throw new TypeError('fetch failed')
+      return failure()
     }
 
     expect((await cli.run('whoami')).exitCode).toBe(0)
@@ -125,6 +130,19 @@ describe('アクセストークンの更新', () => {
       [BASE_URL, refreshToken(1)],
       [BASE_URL, refreshToken(1)],
     ])
+  })
+
+  it('先にほかのプロセスが更新して保存していたら、それを使う', async () => {
+    const { cli, server, login } = createLoginCli()
+    await login()
+    const latest = { ...saved(cli), accessToken: accessToken(2), refreshToken: refreshToken(2) }
+    expireAccessToken(cli)
+    server.refresh = () => {
+      server.issued = 2
+      cli.keyring.values.set('default', JSON.stringify(latest))
+      return jsonResponse({ code: 'TOKEN_INVALID' }, 401)
+    }
+    expect((await cli.run('whoami')).exitCode).toBe(0)
   })
 
   it.each([
@@ -280,6 +298,19 @@ describe('withTokenLock', () => {
     const past = new Date(Date.now() - 10 * 60_000)
     utimesSync(lockFile(cli), past, past)
     await expect(withTokenLock(cli.deps, async () => 'ok')).resolves.toBe('ok')
+  })
+
+  it('持ち主のプロセスが終わっていれば、すぐに奪う。動いていれば待つ', async () => {
+    const cli = createTestCli()
+    const { pid } = spawnSync(process.execPath, ['-e', ''])
+    writeFileSync(lockFile(cli), `x ${pid} ${hostname()}`)
+    await expect(withTokenLock(cli.deps, async () => 'ok')).resolves.toBe('ok')
+    expect(cli.deps.sleep).not.toHaveBeenCalled()
+
+    writeFileSync(lockFile(cli), `x ${process.pid} ${hostname()}`)
+    vi.mocked(cli.deps.sleep).mockImplementationOnce(async () => rmSync(lockFile(cli)))
+    await expect(withTokenLock(cli.deps, async () => 'ok')).resolves.toBe('ok')
+    expect(cli.deps.sleep).toHaveBeenCalledOnce()
   })
 
   it('奪われたロックは消さない', async () => {

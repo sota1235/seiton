@@ -49,7 +49,7 @@ async function refreshed(refreshToken: string) {
 }
 
 const daysFromNow = (date: Date) => Math.round((date.getTime() - Date.now()) / DAY_MS)
-/** 応答が届かなかったときのやり直しを認める時間を過ぎたことにする */
+/** 遅れて届いたリクエストとは考えられない時間が過ぎたことにする */
 const LONG_AGO = { refreshedAt: new Date(Date.now() - 10 * 60_000) }
 
 describe('CLI のログイン（実 DB）', () => {
@@ -93,6 +93,7 @@ describe('CLI のログイン（実 DB）', () => {
   it('使用済みの値が使われたら、ログインごと失効して理由を残す', async () => {
     const { login, row, update, revokeLogs } = await setup()
     const next = await refreshed(login.refreshToken)
+    await authenticateApiToken(next.accessToken)
     await update(LONG_AGO)
 
     await expect(refreshCliLogin(login.refreshToken)).resolves.toEqual({ ok: false, code: 'TOKEN_REUSED' })
@@ -110,16 +111,37 @@ describe('CLI のログイン（実 DB）', () => {
     expect((await row()).revokedAt).not.toBeNull()
   })
 
-  it('更新の直後だけ 1 つ前の値でやり直せ、猶予は延びない。先に渡した値を使うと失効する', async () => {
-    const { login, row } = await setup()
+  it('次の値がまだ使われていなければ、同じ組を返してやり直せる', async () => {
+    const { login, row, update } = await setup()
     const lost = await refreshed(login.refreshToken)
-    const { refreshedAt } = await row()
-    const retried = await refreshed(login.refreshToken)
+    await update({ ...LONG_AGO, accessExpiresAt: new Date(Date.now() - 1) })
 
-    expect((await row()).refreshedAt).toEqual(refreshedAt)
-    await expect(authenticateApiToken(retried.accessToken)).resolves.toMatchObject({ ok: true })
-    await expect(refreshCliLogin(lost.refreshToken)).resolves.toEqual({ ok: false, code: 'TOKEN_REUSED' })
-    await expect(authenticateApiToken(retried.accessToken)).resolves.toEqual({ ok: false, code: 'TOKEN_REVOKED' })
+    await expect(refreshed(login.refreshToken)).resolves.toMatchObject({
+      accessToken: lost.accessToken,
+      refreshToken: lost.refreshToken,
+      expiresIn: 3600,
+    })
+    await expect(authenticateApiToken(lost.accessToken)).resolves.toMatchObject({ ok: true })
+    expect(JSON.stringify(await row())).not.toContain(lost.refreshToken.slice(-43))
+  })
+
+  it('次の値が使われた直後に遅れて届いた古い値は、拒否するだけで失効しない', async () => {
+    const { login, row } = await setup()
+    const next = await refreshed(login.refreshToken)
+    await authenticateApiToken(next.accessToken)
+
+    await expect(refreshCliLogin(login.refreshToken)).resolves.toEqual({ ok: false, code: 'TOKEN_INVALID' })
+
+    expect((await row()).revokedAt).toBeNull()
+    await expect(authenticateApiToken(next.accessToken)).resolves.toMatchObject({ ok: true })
+    await refreshed(next.refreshToken)
+  })
+
+  it('同時に更新しても、どれも同じ組を受け取る', async () => {
+    const { login } = await setup()
+    const results = await Promise.all(Array.from({ length: 5 }, () => refreshed(login.refreshToken)))
+    expect(new Set(results.map(({ refreshToken }) => refreshToken)).size).toBe(1)
+    await refreshed(results[0]!.refreshToken)
   })
 
   it('期限が切れたログインや、組織から外れた人のログインは更新できない', async () => {

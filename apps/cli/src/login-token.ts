@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { link, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { hostname } from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
 import { configDir } from './config'
@@ -58,30 +59,65 @@ export const isStaleToken = (err: unknown) =>
 /** 通信の時間切れ（30 秒）とやり直しを含めても、更新がこれより長くかかることはない */
 const STALE_LOCK_MS = 2 * 60_000
 const LOCK_POLL_MS = 100
+const LOCK_NOTICE_MS = 3_000
+
+/** 強制終了したプロセスが残したロックか。同じ端末ならプロセスの有無で、分からなければ経過時間で判断する */
+function isAbandoned(content: string, mtimeMs: number): boolean {
+  if (Date.now() - mtimeMs > STALE_LOCK_MS) return true
+  const [, pid, ...host] = content.split(' ')
+  if (!Number(pid) || host.join(' ') !== hostname()) return false
+  try {
+    process.kill(Number(pid), 0)
+    return false
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ESRCH'
+  }
+}
+
+/** 確かめてから消すまでの間に、ほかのプロセスが作り直したロックを消さないよう、名前を変えてから中身を確かめる */
+async function removeAbandoned(file: string, content: string): Promise<void> {
+  const taken = `${file}.${randomUUID()}`
+  await rename(file, taken).catch(() => {})
+  const isExpected = (await readFile(taken, 'utf8').catch(() => content)) === content
+  if (!isExpected) await link(taken, file).catch(() => {})
+  await rm(taken, { force: true }).catch(() => {})
+}
 
 /**
  * 保管したトークンの読み書きを、同じ端末の CLI と MCP サーバーの間で 1 つずつにする。
- * 同じリフレッシュトークンが 2 回使われると、サーバーは盗難とみなしてログインを失効する。
+ * 使用済みのリフレッシュトークンを送ると、サーバーは盗難とみなしてログインを失効する。
  * 保管先のファイルはプロファイルで共用するため、ロックもプロファイルをまたいで 1 つにする
  */
-export async function withTokenLock<T>({ env, sleep }: CliDeps, fn: () => Promise<T>): Promise<T> {
+export async function withTokenLock<T>({ env, sleep, stderr }: CliDeps, fn: () => Promise<T>): Promise<T> {
   const file = path.join(configDir(env), 'token.lock')
-  const owner = randomUUID()
+  const owner = `${randomUUID()} ${process.pid} ${hostname()}`
+  const startedAt = Date.now()
+  let isNoticed = false
   for (;;) {
+    const waited = Date.now() - startedAt
+    let error: NodeJS.ErrnoException
     try {
       await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
       await writeFile(file, owner, { mode: 0o600, flag: 'wx' })
       break
     } catch (err) {
-      const { code, message } = err as NodeJS.ErrnoException
-      // Windows では、削除中のファイルを作ろうとすると EPERM になる
-      const isHeld = code === 'EEXIST' || (code === 'EPERM' && process.platform === 'win32')
-      if (!isHeld) throw configError(`Cannot write ${file}: ${message}`)
+      error = err as NodeJS.ErrnoException
     }
     const held = await stat(file).catch(() => null)
-    // 途中で強制終了したプロセスが残したもの
-    if (held && Date.now() - held.mtimeMs > STALE_LOCK_MS) await rm(file, { force: true })
-    else await sleep(LOCK_POLL_MS)
+    // Windows では、削除中のファイルを作ろうとすると EPERM になる。続くなら書き込む権限がない
+    const isBeingDeleted = error.code === 'EPERM' && process.platform === 'win32' && (held || waited < LOCK_NOTICE_MS)
+    if (error.code !== 'EEXIST' && !isBeingDeleted) throw configError(`Cannot write ${file}: ${error.message}`)
+
+    const content = held && (await readFile(file, 'utf8').catch(() => null))
+    if (held && content !== null && isAbandoned(content, held.mtimeMs)) {
+      await removeAbandoned(file, content)
+      continue
+    }
+    if (!isNoticed && waited > LOCK_NOTICE_MS) {
+      isNoticed = true
+      stderr('Waiting for another seiton process to finish updating the saved login...')
+    }
+    await sleep(LOCK_POLL_MS)
   }
   try {
     return await fn()

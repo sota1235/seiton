@@ -280,10 +280,15 @@ export async function authenticateApiToken(value: string): Promise<ApiTokenAuthR
   const now = Date.now()
   if ((row.accessExpiresAt ?? row.expiresAt).getTime() <= now) return { ok: false, code: 'TOKEN_EXPIRED' }
 
-  if (!row.lastUsedAt || now - row.lastUsedAt.getTime() >= LAST_USED_UPDATE_INTERVAL_MS) {
+  // CLI のログインでは、更新後の最初の使用を記録して、古いリフレッシュトークンでのやり直しを締め切る
+  if (row.refreshSalt || !row.lastUsedAt || now - row.lastUsedAt.getTime() >= LAST_USED_UPDATE_INTERVAL_MS) {
     // 最終使用日時は目安の情報なので、更新に失敗してもリクエストは通す
     try {
-      await db.update(apiTokens).set({ lastUsedAt: new Date(now) }).where(eq(apiTokens.id, row.id))
+      await db
+        .update(apiTokens)
+        .set({ lastUsedAt: new Date(now), ...(row.refreshSalt ? { refreshSalt: null } : {}) })
+        // 検証している間に更新されていたら、次の更新のやり直しまで締め切らないよう何もしない
+        .where(and(eq(apiTokens.id, row.id), eq(apiTokens.tokenHash, row.tokenHash)))
     } catch (err) {
       console.error('[api-token] Failed to update last_used_at', err)
     }
@@ -297,7 +302,7 @@ export async function authenticateApiToken(value: string): Promise<ApiTokenAuthR
       userId: row.userId,
       name: row.name,
       scope: row.scope,
-      expiresAt: row.expiresAt,
+      expiresAt: row.maxExpiresAt ?? row.expiresAt,
     },
   }
 }

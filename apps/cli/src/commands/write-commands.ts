@@ -7,6 +7,8 @@ const HINT_MAX_LENGTH = 20
 /** 値そのものを渡したとみなすプレフィックス（docs/specs/spec-cli.md §9） */
 const SECRET_PREFIXES = [
   'seiton_pat_',
+  'seiton_at_',
+  'seiton_rt_',
   'sk-',
   'ghp_',
   'gho_',

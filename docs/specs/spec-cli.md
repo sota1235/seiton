@@ -255,9 +255,10 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 
 - どちらのトークンも新しい値に入れ替え、古い値は使えなくする
 - 使用済みのリフレッシュトークンが使われたら、盗まれた疑いがあるためログインごと失効し、`TOKEN_REUSED` を返す。理由（`revoked_reason`）は API トークンの一覧に表示する
-- レスポンスが CLI に届かないことがあるため、更新から 2 分間だけは 1 つ前の値でのやり直しを認める。このとき、先に渡した値は使用済みの扱いになる
+- レスポンスが CLI に届かないことがあるため、新しいアクセストークンが一度も使われていない間は、1 つ前の値でのやり直しに同じ組を返す。値を保存せずに返せるよう、新しい組は 1 つ前の値と乱数（`refresh_salt`）から HMAC で導く。乱数は、新しいアクセストークンが初めて使われたときに消す
+- 時間切れになった最初のリクエストが、やり直しのあとに届くことがある。更新から 2 分以内に届いた 1 つ前の値は、拒否するだけで失効しない
 - CLI は、期限の 1 分前を過ぎているか、`TOKEN_EXPIRED` / `TOKEN_INVALID` で拒否されたときに更新し、1 度だけやり直す。期限は残り秒数（`expiresIn`）で受け取り、手元の時計のずれに影響されないようにする
-- 同じ端末の CLI と MCP サーバーが同時に更新しないよう、設定ディレクトリの `token.lock` で 1 つずつにする。ログインとログアウトの書き込みも同じロックを使う
+- 同じ端末の CLI と MCP サーバーが同時に更新しないよう、設定ディレクトリの `token.lock` で 1 つずつにする。持ち主のプロセスが終わっていれば、すぐに奪う。ログインとログアウトの書き込みも同じロックを使う
 
 **失効**
 
@@ -433,7 +434,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 | `revoked_at` | timestamptz | |
 | `revoked_reason` | varchar(50) | 自動で失効した理由（`refresh_token_reuse`） |
 | `access_expires_at` / `max_expires_at` | timestamptz | CLI のログインだけ（PAT は NULL）。アクセストークンの期限と、使い続けても切れる日時 |
-| `refresh_family_hash`（UNIQUE）/ `refresh_secret_hash` / `previous_refresh_secret_hash` / `refreshed_at` | varchar(64) ×3 / timestamptz | CLI のログインだけ。リフレッシュトークンの変わらない部分・今の値・1 つ前の値のハッシュと、最後に更新した日時 |
+| `refresh_family_hash`（UNIQUE）/ `refresh_secret_hash` / `previous_refresh_secret_hash` / `refresh_salt` / `refreshed_at` | varchar(64) ×3 / varchar(43) / timestamptz | CLI のログインだけ。リフレッシュトークンの変わらない部分・今の値・1 つ前の値のハッシュ、やり直しに同じ組を返すための乱数、最後に更新した日時 |
 | `created_at` / `updated_at` | timestamptz | |
 
 インデックス: `token_hash`（unique）、`(organization_id, user_id)`。マイグレーションは手書きで追加し、journal の `when` は作成時点の実タイムスタンプを使う（`CLAUDE.md`「DB 処理の指針」）。追加後に `pnpm db:erd` を実行する。

@@ -330,6 +330,7 @@ CREATE TABLE api_tokens (
   refresh_family_hash          VARCHAR(64),    -- リフレッシュトークンの変わらない部分（unique）
   refresh_secret_hash          VARCHAR(64),    -- 更新のたびに変わる部分
   previous_refresh_secret_hash VARCHAR(64),    -- 1 つ前の値。更新の直後のやり直しだけに使う
+  refresh_salt                 VARCHAR(43),    -- 1 つ前の値から今の値を導き直すための乱数。今の値が使われたら NULL
   refreshed_at                 TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()

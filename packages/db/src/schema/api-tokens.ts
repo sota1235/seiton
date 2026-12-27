@@ -31,6 +31,8 @@ export const apiTokens = pgTable('api_tokens', {
   refreshFamilyHash: varchar('refresh_family_hash', { length: 64 }),
   refreshSecretHash: varchar('refresh_secret_hash', { length: 64 }),
   previousRefreshSecretHash: varchar('previous_refresh_secret_hash', { length: 64 }),
+  // 1 つ前の値から今の値を導き直すための乱数。今のアクセストークンが初めて使われたら消し、やり直しをできなくする
+  refreshSalt: varchar('refresh_salt', { length: 43 }),
   refreshedAt: timestamp('refreshed_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

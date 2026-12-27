@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { and, eq, isNull } from 'drizzle-orm'
 import { CLI_ACCESS_TOKEN_PREFIX, CLI_REFRESH_TOKEN_PREFIX, type ApiTokenErrorCode } from '@seiton/shared'
 import { db } from '../index'
@@ -22,8 +23,8 @@ const ACCESS_TOKEN_LIFETIME_MS = 60 * 60 * 1000
 /** 使わないまま過ぎるとログインが切れるまでの長さ */
 const IDLE_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
-/** 更新のレスポンスが届かなかった CLI が、1 つ前のリフレッシュトークンでやり直せる長さ */
-const RETRY_WINDOW_MS = 2 * 60 * 1000
+/** 時間切れでやり直した CLI の最初のリクエストが、遅れて届きうる長さ。この間は、使用済みの値を拒否するだけで失効しない */
+const LATE_REQUEST_MS = 2 * 60 * 1000
 
 const REFRESH_TOKEN_PATTERN = new RegExp(`^${CLI_REFRESH_TOKEN_PREFIX}([A-Za-z0-9_-]{43})([A-Za-z0-9_-]{43})$`)
 
@@ -35,9 +36,9 @@ function parseRefreshToken(value: string): { family: string; secret: string } | 
 const earlier = (a: number, b: Date) => new Date(Math.min(a, b.getTime()))
 
 /** アクセストークンの期限は、CLI の時計がずれていても使えるよう残り秒数で返す */
-function issuedTokens(family: string, now: Date, maxExpiresAt: Date) {
-  const secret = randomTokenPart()
-  const accessToken = `${CLI_ACCESS_TOKEN_PREFIX}${randomTokenPart()}`
+function issuedTokens(family: string, now: Date, maxExpiresAt: Date, parts: { secret: string; access: string }) {
+  const { secret } = parts
+  const accessToken = `${CLI_ACCESS_TOKEN_PREFIX}${parts.access}`
   const accessExpiresAt = earlier(now.getTime() + ACCESS_TOKEN_LIFETIME_MS, maxExpiresAt)
   return {
     accessExpiresAt,
@@ -51,12 +52,24 @@ function issuedTokens(family: string, now: Date, maxExpiresAt: Date) {
   }
 }
 
+/**
+ * 次の値を、今の値と乱数から導く。レスポンスが届かずにやり直した CLI へ、DB に値を残さずに同じ組を返すため。
+ * どちらか片方だけでは導けない
+ */
+function nextParts(secret: string, salt: string) {
+  const derive = (use: string) => createHmac('sha256', salt).update(`${use}:${secret}`).digest('base64url')
+  return { secret: derive('refresh'), access: derive('access') }
+}
+
 /** トランザクションの中でログインを作る。値を返すのはこの 1 回だけで、DB にはハッシュしか残さない */
 export async function issueCliLogin(tx: Tx, params: CreateApiTokenParams) {
   const now = new Date()
   const maxExpiresAt = new Date(now.getTime() + params.expiresInDays * DAY_MS)
   const family = randomTokenPart()
-  const { accessExpiresAt, refreshSecretHash, expiresAt, values } = issuedTokens(family, now, maxExpiresAt)
+  const { accessExpiresAt, refreshSecretHash, expiresAt, values } = issuedTokens(family, now, maxExpiresAt, {
+    secret: randomTokenPart(),
+    access: randomTokenPart(),
+  })
 
   const token = await insertApiToken(tx, params, {
     kind: 'cli',
@@ -65,7 +78,7 @@ export async function issueCliLogin(tx: Tx, params: CreateApiTokenParams) {
     expiresAt,
     login: { accessExpiresAt, maxExpiresAt, refreshFamilyHash: hashToken(family), refreshSecretHash },
   })
-  return { token: { id: token.id, name: token.name, scope: token.scope, expiresAt }, ...values }
+  return { token: { id: token.id, name: token.name, scope: token.scope, expiresAt: maxExpiresAt }, ...values }
 }
 
 /** リフレッシュトークンに対応するログインを、行をロックして取り出す */
@@ -112,11 +125,13 @@ export async function refreshCliLogin(refreshToken: string): Promise<RefreshCliL
 
     const now = new Date()
     const secretHash = hashToken(parsed.secret)
-    const isRetry =
-      secretHash === row.previousRefreshSecretHash &&
-      row.refreshedAt !== null &&
-      now.getTime() - row.refreshedAt.getTime() < RETRY_WINDOW_MS
-    if (secretHash !== row.refreshSecretHash && !isRetry) {
+    const isPrevious = secretHash === row.previousRefreshSecretHash
+    // 次の値がまだ使われていないなら、レスポンスが届かなかった CLI のやり直しとみなして同じ組を返す
+    const retrySalt = isPrevious ? row.refreshSalt : null
+    if (secretHash !== row.refreshSecretHash && !retrySalt) {
+      if (isPrevious && row.refreshedAt && now.getTime() - row.refreshedAt.getTime() < LATE_REQUEST_MS) {
+        return { ok: false, code: 'TOKEN_INVALID' }
+      }
       await markRevoked(tx, row, { actorType: 'system', actorId: null }, 'refresh_token_reuse')
       return { ok: false, code: 'TOKEN_REUSED' }
     }
@@ -128,7 +143,13 @@ export async function refreshCliLogin(refreshToken: string): Promise<RefreshCliL
       .where(and(eq(users.id, row.userId), eq(users.organizationId, row.organizationId), isNull(users.removedAt)))
     if (!user) return { ok: false, code: 'TOKEN_INVALID' }
 
-    const { accessExpiresAt, refreshSecretHash, expiresAt, values } = issuedTokens(parsed.family, now, row.maxExpiresAt)
+    const salt = retrySalt ?? randomTokenPart()
+    const { accessExpiresAt, refreshSecretHash, expiresAt, values } = issuedTokens(
+      parsed.family,
+      now,
+      row.maxExpiresAt,
+      nextParts(parsed.secret, salt),
+    )
     await tx
       .update(apiTokens)
       .set({
@@ -138,11 +159,12 @@ export async function refreshCliLogin(refreshToken: string): Promise<RefreshCliL
         refreshSecretHash,
         expiresAt,
         updatedAt: now,
-        // やり直しでは、猶予が延び続けないよう最初の更新の記録を残す
-        ...(isRetry ? {} : { previousRefreshSecretHash: secretHash, refreshedAt: now }),
+        previousRefreshSecretHash: secretHash,
+        refreshSalt: salt,
+        refreshedAt: now,
       })
       .where(eq(apiTokens.id, row.id))
-    return { ok: true, login: { token: { id: row.id, name: row.name, scope: row.scope, expiresAt }, ...values } }
+    return { ok: true, login: { token: { id: row.id, name: row.name, scope: row.scope, expiresAt: row.maxExpiresAt }, ...values } }
   })
 }
 

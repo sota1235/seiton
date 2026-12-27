@@ -5,6 +5,7 @@ import { assertProfileName, loadProfile, normalizeBaseUrl, type Env, type Profil
 import { CliError, notLoggedInError, usageError } from './errors'
 import {
   issuedLoginSchema,
+  isStaleToken,
   isUsable,
   parseLoginTokens,
   toLoginTokens,
@@ -130,11 +131,19 @@ export class CliContext {
 
       const request = () =>
         this.client(null).request('/api/cli/auth/refresh', { method: 'POST', body: { refreshToken: login.refreshToken } })
-      // レスポンスだけが届かなかった場合も、すぐにやり直せばサーバーは同じ値を受け付ける
-      const response = await request().catch((err: unknown) => {
-        if (err instanceof CliError && err.code === 'NETWORK') return request()
+      let response: unknown
+      try {
+        // サーバーで更新が済んでいても、まだ使っていなければ、やり直しで同じトークンを受け取れる
+        response = await request().catch((err: unknown) => {
+          if (err instanceof CliError && (err.code === 'NETWORK' || err.code === 'SERVER')) return request()
+          throw err
+        })
+      } catch (err) {
+        // ロックを奪い合ったなどの理由で、ほかのプロセスが先に更新して保存していたら、それを使う
+        const latest = isStaleToken(err) ? this.parseSavedLogin(await this.readSaved(storage)) : null
+        if (latest && latest.refreshToken !== login.refreshToken && isUsable(latest, rejected)) return latest.accessToken
         throw err
-      })
+      }
       const refreshed = toLoginTokens(login.baseUrl, parseResponse(issuedLoginSchema, response))
       await this.deps.stores[storage].set(this.profileName, JSON.stringify(refreshed)).catch((err: unknown) => {
         this.warn(`Could not save the refreshed login (${(err as Error).message}). Run \`seiton auth login\` again.`)
