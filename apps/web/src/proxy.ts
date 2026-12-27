@@ -4,6 +4,8 @@ import { parseApiTokenHeader } from '@seiton/shared/api-token'
 import { decideDemoRequest, isDemoMode } from '@/lib/demo-mode'
 import { CLI_AUTHORIZE_PATH, loginRedirectTarget } from '@/lib/login-redirect'
 
+const CLI_AUTH_PATHS = ['/api/cli/auth/exchange', '/api/cli/auth/refresh', '/api/cli/auth/revoke']
+
 const authProxy = withSession((req) => {
   const isLoggedIn = !!req.auth
   const { pathname } = req.nextUrl
@@ -14,8 +16,9 @@ const authProxy = withSession((req) => {
     return
   }
 
-  // CLI のブラウザログインの最後の手順。CLI はまだ認証手段を持たず、コードと PKCE で認証する
-  if (pathname === '/api/cli/auth/exchange') {
+  // CLI のログイン・更新・ログアウト。使えるアクセストークンがない状態で呼ぶため、コードか
+  // リフレッシュトークンを各 API が検証する
+  if (CLI_AUTH_PATHS.includes(pathname)) {
     return
   }
 

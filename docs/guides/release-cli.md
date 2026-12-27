@@ -55,6 +55,8 @@ Trusted Publishing は npm に存在するパッケージにしか設定でき�
 
 ## 新しいバージョンを公開する
 
+CLI が新しい API を使う場合は、先に web をデプロイする（0.2.0 のログインには、リフレッシュトークンに対応した web が必要）。
+
 1. `apps/cli/package.json` の `version` を上げる PR を作り、`main` にマージする
 2. マージしたコミットにタグを付けて push する
 

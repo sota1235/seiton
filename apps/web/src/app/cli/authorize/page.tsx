@@ -28,11 +28,11 @@ export default async function CliAuthorizePage({
   ])
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-      <div className="w-full max-w-md bg-white border rounded-lg shadow-sm p-6">
-        <h1 className="text-lg font-semibold text-gray-900 mb-2">CLI のログインを承認</h1>
+    <main className="min-h-screen flex items-center justify-center bg-muted p-4">
+      <div className="w-full max-w-md bg-background border rounded-lg shadow-sm p-6">
+        <h1 className="text-lg font-semibold text-foreground mb-2">CLI のログインを承認</h1>
         {!user || !organization ? (
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-muted-foreground">
             ログイン情報が古くなっています。seiton からサインアウトし、ログインし直してから、ターミナルで{' '}
             <code>seiton auth login</code> をもう一度実行してください。
           </p>
@@ -46,8 +46,9 @@ export default async function CliAuthorizePage({
             iapServiceAccount={cliIapServiceAccount()}
           />
         ) : (
-          <p className="text-sm text-gray-600">
-            このリンクは正しくありません。ターミナルで <code>seiton auth login</code> をもう一度実行してください。
+          <p className="text-sm text-muted-foreground">
+            このリンクは正しくないか、CLI のバージョンが古い可能性があります。CLI を最新版に更新してから、ターミナルで{' '}
+            <code>seiton auth login</code> をもう一度実行してください。
           </p>
         )}
       </div>

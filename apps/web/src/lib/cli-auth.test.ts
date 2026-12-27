@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { cliAuthorizeQuerySchema, cliCallbackUrl, cliIapServiceAccount } from './cli-auth'
 
-const valid = { port: '51234', state: 's'.repeat(22), code_challenge: 'c'.repeat(43) }
+const valid = { port: '51234', state: 's'.repeat(22), code_challenge: 'c'.repeat(43), v: '2' }
 
 describe('cliAuthorizeQuerySchema', () => {
   it('ポートを数値にして返す', () => {
@@ -17,6 +17,8 @@ describe('cliAuthorizeQuerySchema', () => {
     { state: 'short' },
     { state: `${'s'.repeat(20)}&code=x` },
     { code_challenge: 'c'.repeat(42) },
+    // リフレッシュトークンを扱えない CLI 0.1.0
+    { v: undefined },
   ])('不正な値は拒否する（%j）', (override) => {
     expect(cliAuthorizeQuerySchema.safeParse({ ...valid, ...override }).success).toBe(false)
   })

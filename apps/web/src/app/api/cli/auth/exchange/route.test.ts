@@ -23,12 +23,13 @@ describe('POST /api/cli/auth/exchange', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('トークンの値を返し、キャッシュさせない', async () => {
-    exchangeCliAuthCode.mockResolvedValue({ token: { id: 't' }, value: 'seiton_pat_x' })
+    const login = { token: { id: 't' }, accessToken: 'seiton_at_x', expiresIn: 3600, refreshToken: 'seiton_rt_x' }
+    exchangeCliAuthCode.mockResolvedValue(login)
     const res = await post(JSON.stringify(body))
 
     expect(res.status).toBe(201)
     expect(res.headers.get('cache-control')).toBe('no-store')
-    expect(await res.json()).toEqual({ token: { id: 't' }, value: 'seiton_pat_x' })
+    expect(await res.json()).toEqual(login)
     expect(exchangeCliAuthCode).toHaveBeenCalledWith(body)
   })
 

@@ -41,3 +41,7 @@ seiton が発行する API トークンも NHI なので、インテグレーシ
 ## 実装メモ
 
 失効には、呼び出しに使ったトークン自身だけを失効する `DELETE /api/me/token` を使う。ほかのトークンの失効は、引き続き画面からだけ行える。
+
+## 追記
+
+- 2026-12-27: ブラウザログインがリフレッシュトークンを使うようになり（[029](029-cli-refresh-tokens.md)）、失効には `DELETE /api/me/token` の代わりに `POST /api/cli/auth/revoke` を使う

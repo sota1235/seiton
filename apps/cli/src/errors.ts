@@ -62,6 +62,14 @@ export function apiError(status: number, body: ApiErrorBody, baseUrl: string): C
           )
         : new CliError(serverCode ?? 'VALIDATION', serverMessage ?? 'Bad request.', EXIT_CODES.VALIDATION, extra)
     case 401:
+      if (serverCode === 'TOKEN_REUSED') {
+        return new CliError(
+          serverCode,
+          'This login was revoked because an old refresh token was used again. If you did not copy or restore the saved login yourself, it may have been stolen: tell the seiton admin. Run `seiton auth login` to log in again.',
+          EXIT_CODES.AUTH,
+          extra,
+        )
+      }
       return serverCode === 'TOKEN_EXPIRED' || serverCode === 'TOKEN_REVOKED'
         ? new CliError(
             serverCode,

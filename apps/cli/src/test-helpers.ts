@@ -11,6 +11,16 @@ export const BASE_URL = 'https://seiton.example.com'
 export const TOKEN_INFO = { id: 'tok-1', name: 'laptop', scope: 'read', expiresAt: '2027-03-01T00:00:00.000Z' }
 export const ME = { user: { id: 'u1', name: 'Alice' }, role: 'member', authMethod: 'token', token: TOKEN_INFO }
 
+/** n 回目に発行したブラウザログインのトークン */
+export const accessToken = (n: number) => `seiton_at_${String(n).repeat(43)}`
+export const refreshToken = (n: number) => `seiton_rt_${String(n).repeat(86)}`
+export const issuedLogin = (n: number) => ({
+  token: { ...TOKEN_INFO, name: `laptop-${n}` },
+  accessToken: accessToken(n),
+  expiresIn: 3600,
+  refreshToken: refreshToken(n),
+})
+
 export function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers })
 }
@@ -45,7 +55,8 @@ export function createTestCli(env: Record<string, string> = {}) {
     stderr: (text) => err.push(text),
     readStdin: async () => '',
     openBrowser: vi.fn(),
-    sleep: vi.fn(async () => {}),
+    // ロックを待つ間に、ほかの処理を進められるようにする
+    sleep: vi.fn(() => new Promise<void>((resolve) => setImmediate(resolve))),
     fetch: fetchMock,
     gcloudAccessToken: async () => 'gcloud-access-token',
     stores: { keyring, file: fileStore(fullEnv, (message) => err.push(`warning: ${message}`)) },
@@ -73,6 +84,18 @@ export function createTestCli(env: Record<string, string> = {}) {
       }
     },
   }
+}
+
+/** ブラウザの代わりに、承認画面の URL を受け取ってコールバックを呼ぶ */
+export function approveInBrowser(cli: ReturnType<typeof createTestCli>, extra: Record<string, string> = {}) {
+  const seen: { authorize?: URL } = {}
+  cli.deps.openBrowser = (value) => {
+    const url = new URL(value)
+    seen.authorize = url
+    const query = new URLSearchParams({ code: 'the-code', state: url.searchParams.get('state')!, ...extra })
+    void fetch(`http://127.0.0.1:${url.searchParams.get('port')}/callback?${query}`)
+  }
+  return seen
 }
 
 export const loggedInEnv = { SEITON_TOKEN: TOKEN, SEITON_BASE_URL: BASE_URL }

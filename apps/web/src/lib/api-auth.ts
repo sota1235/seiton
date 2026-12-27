@@ -1,11 +1,12 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { parseApiTokenHeader } from '@seiton/shared'
-import type { ApiTokenErrorCode, ApiTokenScope, UserRole, Resource, Action } from '@seiton/shared'
+import type { ApiTokenScope, UserRole, Resource, Action } from '@seiton/shared'
 import type { z } from 'zod'
 import { and, eq, isNull } from 'drizzle-orm'
 import { assertValidActor, authenticateApiToken, db, organizations, users, type HumanActor } from '@seiton/db'
 import { auth } from './auth'
 import { requirePermission } from './api-authz'
+import { tokenErrorResponse } from './api-token-errors'
 import { runRoute, type RouteContext, type RouteHandler, type RouteInput, type RouteOptions } from './api-route'
 
 export type AuthContext = {
@@ -38,44 +39,27 @@ export type AuthRouteOptions<
    * トークンで呼べる変更系ルートは api-token-access.test.ts で一覧管理している
    */
   sessionOnly?: boolean
-  /** read スコープのトークンでも変更系メソッドを呼べるようにする。トークン自身の失効にだけ使う */
-  allowReadToken?: boolean
 }
-
-type TokenAccess = { sessionOnly: boolean; allowReadToken: boolean }
 
 export type AuthRouteInput<P, B> = RouteInput<AuthContext, P, B>
 
 type AuthSubject = Pick<AuthContext, 'organizationId' | 'userId' | 'actor' | 'token'>
 
-const TOKEN_ERROR_MESSAGES: Record<ApiTokenErrorCode, string> = {
-  TOKEN_INVALID: 'Invalid API token',
-  TOKEN_EXPIRED: 'API token has expired',
-  TOKEN_REVOKED: 'API token has been revoked',
-  TOKEN_SCOPE: 'This API token is read-only',
-  TOKEN_NOT_ALLOWED: 'API tokens cannot be used for this endpoint',
-}
-
-/** API トークン起因の拒否。クライアントが次の行動を決められるよう `code` を付ける */
-function tokenErrorResponse(code: ApiTokenErrorCode, status: 401 | 403): NextResponse {
-  return NextResponse.json({ error: TOKEN_ERROR_MESSAGES[code], code }, { status })
-}
-
 /**
  * リクエストの認証方式を判定し、誰の操作かを返す。
  * API トークンのヘッダがあればそれだけで判定し、無効でもセッションにはフォールバックしない
  */
-async function resolveAuthSubject(req: NextRequest, access: TokenAccess): Promise<AuthSubject | NextResponse> {
+async function resolveAuthSubject(req: NextRequest, sessionOnly: boolean): Promise<AuthSubject | NextResponse> {
   const tokenValue = parseApiTokenHeader(req.headers.get('authorization'))
 
   if (tokenValue !== null) {
     const result = await authenticateApiToken(tokenValue)
     if (!result.ok) return tokenErrorResponse(result.code, 401)
-    if (access.sessionOnly) return tokenErrorResponse('TOKEN_NOT_ALLOWED', 403)
+    if (sessionOnly) return tokenErrorResponse('TOKEN_NOT_ALLOWED', 403)
 
     const { id, name, scope, expiresAt, userId, organizationId } = result.token
     // ルートごとの判定漏れを防ぐため、スコープはここで一律に強制する
-    if (scope !== 'write' && !access.allowReadToken && req.method !== 'GET' && req.method !== 'HEAD') {
+    if (scope !== 'write' && req.method !== 'GET' && req.method !== 'HEAD') {
       return tokenErrorResponse('TOKEN_SCOPE', 403)
     }
 
@@ -103,8 +87,8 @@ async function resolveAuthSubject(req: NextRequest, access: TokenAccess): Promis
  * 再ログインを促す 401 を返す。
  * role は DB から毎リクエスト取得し、ログイン後の role 変更を即時反映する。
  */
-async function resolveAuthContext(req: NextRequest, access: TokenAccess): Promise<AuthContext | NextResponse> {
-  const subject = await resolveAuthSubject(req, access)
+async function resolveAuthContext(req: NextRequest, sessionOnly: boolean): Promise<AuthContext | NextResponse> {
+  const subject = await resolveAuthSubject(req, sessionOnly)
   if (subject instanceof NextResponse) return subject
 
   const org = await db.query.organizations.findFirst({
@@ -161,9 +145,8 @@ export function withAuth<
   maybeHandler?: (input: AuthRouteInput<P, B>) => Promise<Response>,
 ): RouteHandler {
   return async (req: NextRequest, ctx: RouteContext) => {
-    const { sessionOnly = false, allowReadToken = false } =
-      typeof optionsOrHandler === 'function' ? {} : optionsOrHandler
-    const authCtx = await resolveAuthContext(req, { sessionOnly, allowReadToken })
+    const sessionOnly = typeof optionsOrHandler !== 'function' && optionsOrHandler.sessionOnly === true
+    const authCtx = await resolveAuthContext(req, sessionOnly)
     if (authCtx instanceof NextResponse) return authCtx
 
     if (typeof optionsOrHandler === 'function') {

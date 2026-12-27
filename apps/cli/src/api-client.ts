@@ -1,6 +1,8 @@
 import { createRequire } from 'node:module'
+import type { z } from 'zod'
 import type { Env, ProxyAuth } from './config'
 import { apiError, CliError, EXIT_CODES } from './errors'
+import { isStaleToken } from './login-token'
 import { PROXY_TOKEN_REUSE_MS, proxyAuthError, proxyAuthorization, type ProxyAuthDeps } from './proxy-auth'
 
 // src/（tsx で実行）と dist/（公開物）のどちらからも package.json は 1 つ上にある
@@ -10,8 +12,11 @@ const REQUEST_TIMEOUT_MS = 30_000
 
 export type ApiClientOptions = {
   baseUrl: string
-  /** ログイン前のリクエスト（コード交換）では null */
-  token: string | null
+  /**
+   * 送るトークンを返す。ログイン前のリクエスト（コード交換）では null。
+   * `rejected` には、期限切れなどでサーバーに拒否されたトークンを渡す。同じ値を返せば、やり直さない
+   */
+  getToken: (rejected: string | null) => Promise<string | null>
   proxyAuth: ProxyAuth
   env: Env
   deps: ProxyAuthDeps
@@ -31,8 +36,25 @@ export class ApiClient {
 
   constructor(private readonly options: ApiClientOptions) {}
 
-  async request(path: string, { method = 'GET', query = {}, body }: ApiRequest = {}): Promise<unknown> {
-    const { baseUrl, token, proxyAuth, deps, log } = this.options
+  async request(path: string, request: ApiRequest = {}): Promise<unknown> {
+    const token = await this.options.getToken(null)
+    try {
+      return await this.send(path, request, token)
+    } catch (err) {
+      if (!token || !isStaleToken(err)) throw err
+      const latest = await this.options.getToken(token)
+      if (latest === token) throw err
+      // 認証で拒否されたので、まだ何も実行されていない
+      return this.send(path, request, latest)
+    }
+  }
+
+  private async send(
+    path: string,
+    { method = 'GET', query = {}, body }: ApiRequest,
+    token: string | null,
+  ): Promise<unknown> {
+    const { baseUrl, proxyAuth, deps, log } = this.options
     const audience = `${baseUrl}${path}`
     const url = new URL(audience)
     url.search = new URLSearchParams(query).toString()
@@ -101,6 +123,19 @@ function isBlockedByIap(res: Response): boolean {
   if (res.headers.get('x-goog-iap-generated-response') === 'true') return true
   const location = res.headers.get('location')
   return location !== null && URL.canParse(location) && new URL(location).hostname === 'accounts.google.com'
+}
+
+/** CLI 自身が読むフィールドだけを検証する */
+export function parseResponse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.output<S> {
+  const parsed = schema.safeParse(body)
+  if (!parsed.success) {
+    throw new CliError(
+      'SERVER',
+      'The server returned an unexpected response. Its version may not match the CLI. Update the CLI, or ask the seiton admin to update the server.',
+      EXIT_CODES.FAILURE,
+    )
+  }
+  return parsed.data as z.output<S>
 }
 
 function parseJson(text: string): unknown {

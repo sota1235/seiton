@@ -28,14 +28,10 @@ const profileSchema = z.object({
     .object({
       storage: z.enum(['keyring', 'file']),
       name: z.string(),
-      identifierHint: z.string(),
       scope: z.string(),
-      expiresAt: z.string(),
-      /**
-       * ブラウザログインで発行したトークンか。この端末でしか使われていないと分かるので、不要になったら失効する。
-       * --with-token で渡されたものは、CI など別の場所でも使われているかもしれないため失効しない
-       */
-      issuedByLogin: z.boolean().optional(),
+      /** ブラウザログインでは、値と期限が更新のたびに変わるため持たない */
+      identifierHint: z.string().optional(),
+      expiresAt: z.string().optional(),
     })
     .optional(),
 })

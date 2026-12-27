@@ -93,8 +93,9 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 - 14-2: ブラウザログインは 14-1 に統合した（以降の番号は変えない）
 - 14-3: MCP サーバー
   - [x] `seiton mcp`（stdio）とユーザードキュメント（`cli/agents.md`）
-  - [ ] 0.2.0 の公開と、実際の MCP クライアント（Claude Code など）での動作確認
+  - [ ] 0.2.0 の公開（先に web をデプロイする。0.2.0 のログインには新しい API が必要）と、実際の MCP クライアント（Claude Code など）での動作確認
 - 14-4: 運用機能
+  - [x] ブラウザログインを短命なアクセストークン + リフレッシュトークンにする（[ADR 029](adr/029-cli-refresh-tokens.md)）
   - [x] 再ログインとログアウトでの古いトークンの失効（トークンのセルフインベントリは行わない。[ADR 028](adr/028-api-tokens-outside-inventory.md)）
   - [ ] `credential list` の `identifierHint` フィルタ、レート制限
 
