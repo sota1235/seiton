@@ -11,6 +11,7 @@ import { LaunchDarklyIcon } from './launchdarkly-icon'
 import { NetlifyIcon } from './netlify-icon'
 import { NotionIcon } from './notion-icon'
 import { SeitonIcon } from './seiton-icon'
+import { SendGridIcon } from './sendgrid-icon'
 import { SentryIcon } from './sentry-icon'
 import { SlackIcon } from './slack-icon'
 import { StripeIcon } from './stripe-icon'
@@ -38,6 +39,7 @@ const SERVICE_ICON_COMPONENTS: Record<string, ComponentType<SVGProps<SVGSVGEleme
   Atlassian: AtlassianIcon,
   Box: BoxIcon,
   'App Store Connect': AppStoreConnectIcon,
+  SendGrid: SendGridIcon,
   seiton: SeitonIcon,
 }
 

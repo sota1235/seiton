@@ -715,11 +715,27 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [],
   },
   {
+    name: 'SendGrid',
+    displayOrder: 21,
+    // Event Webhook の署名検証に使うのは公開鍵（秘密の値ではない）ため、キータイプに含めない
+    keyTypes: [
+      {
+        name: 'API Key',
+        displayOrder: 0,
+        revocationGuideUrl:
+          'https://www.twilio.com/docs/sendgrid/ui/account-and-settings/api-keys',
+        revocationGuideText:
+          'SendGrid の Settings → API Keys で対象のキーのアクションメニューから Delete を選び、削除する。元に戻せず、このキーを使う API の呼び出しは拒否される。SMTP 送信のパスワードにも同じキーを使うため、継続利用する場合は、先に新しいキーを作って API と SMTP の利用先を切り替える。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
     // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 21,
+    displayOrder: 22,
     keyTypes: [],
     locationTypes: [
       {
