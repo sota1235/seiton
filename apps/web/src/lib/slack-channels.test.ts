@@ -34,21 +34,21 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs())
 
 describe('listSlackChannels', () => {
-  it('参加していないものも含めて全ページを取得し、名前順に返す', async () => {
+  it('参加していないものも含めて（社外と共有しているものは除く）全ページを取得し、名前順に返す', async () => {
     mocks.list
       .mockResolvedValueOnce({
-        channels: [{ id: 'C2', name: 'security', is_member: false }, { id: 'C9' }],
+        channels: [{ id: 'C2', name: 'security', is_member: false }, { id: 'C9' }, { id: 'C3', name: 'partner', is_ext_shared: true }],
         response_metadata: { next_cursor: 'next' },
       })
       .mockResolvedValueOnce({
-        channels: [{ id: 'C1', name: 'alerts', is_private: true, is_member: true, is_ext_shared: true }],
+        channels: [{ id: 'C1', name: 'alerts', is_private: true, is_member: true }],
         response_metadata: { next_cursor: '' },
       })
 
     expect(await listSlackChannels()).toEqual({
       channels: [
-        { id: 'C1', name: 'alerts', isPrivate: true, isExternal: true, isMember: true },
-        { id: 'C2', name: 'security', isPrivate: false, isExternal: false, isMember: false },
+        { id: 'C1', name: 'alerts', isPrivate: true, isMember: true },
+        { id: 'C2', name: 'security', isPrivate: false, isMember: false },
       ],
       truncated: false,
     })
@@ -121,9 +121,13 @@ describe('ensureSlackChannelJoined', () => {
     },
   )
 
-  it('アーカイブ済みのチャンネルは拒否する', async () => {
-    mocks.info.mockResolvedValue({ channel: { is_archived: true, is_member: true } })
+  it.each([
+    ['アーカイブ済み', { is_archived: true, is_member: true }],
+    ['社外と共有している', { is_ext_shared: true, is_member: false }],
+  ])('%sチャンネルは、参加せずに拒否する', async (_label, channel) => {
+    mocks.info.mockResolvedValue({ channel })
     await expect(ensureSlackChannelJoined('C1')).rejects.toMatchObject({ code: 'INVALID_CHANNEL' })
+    expect(mocks.join).not.toHaveBeenCalled()
   })
 
   it.each([['missing_scope', 'MISSING_SCOPE'], ['restricted_action', 'SLACK_ERROR']])(

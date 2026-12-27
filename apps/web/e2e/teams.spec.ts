@@ -54,7 +54,7 @@ test.describe('チーム管理', () => {
 })
 
 test.describe('チームの通知チャンネル', () => {
-  const CHANNEL = { id: 'C0000000001', name: 'platform-alerts', isPrivate: false, isExternal: false, isMember: true }
+  const CHANNEL = { id: 'C0000000001', name: 'platform-alerts', isPrivate: false, isMember: true }
   const OPTIONS_API = '**/slack-channel-options*'
 
   test('admin がチャンネルを検索して追加し、削除できる', async ({ page, request }) => {

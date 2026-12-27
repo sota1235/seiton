@@ -30,7 +30,7 @@ test.describe('サービス設定', () => {
     test('チャンネルを検索して設定し、止められる', async ({ page }) => {
       // 前回の試行が残した値と同じだと保存できないため、毎回違う ID を使う
       const channelId = `C${Date.now()}`
-      const channels = [{ id: 'C0000000001', name: 'general', isPrivate: false, isExternal: false, isMember: true }]
+      const channels = [{ id: 'C0000000001', name: 'general', isPrivate: false, isMember: true }]
       await page.route(CHANNELS_API, (route) => route.fulfill({ json: { channels, truncated: false } }))
       await page.goto('/settings/services')
 
@@ -39,7 +39,7 @@ test.describe('サービス設定', () => {
       const save = section.getByRole('button', { name: '保存' })
       await expect(combobox).toBeVisible()
 
-      channels.push({ id: channelId, name: 'security-alerts', isPrivate: false, isExternal: false, isMember: false })
+      channels.push({ id: channelId, name: 'security-alerts', isPrivate: false, isMember: false })
       await section.getByRole('button', { name: '一覧を更新' }).click()
       await combobox.click()
       await expect(section.getByRole('option', { name: '#security-alerts' })).toBeVisible()

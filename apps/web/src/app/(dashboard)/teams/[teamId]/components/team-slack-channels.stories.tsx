@@ -13,9 +13,9 @@ const meta = {
     canEnterId: false,
     choices: {
       channels: [
-        { id: 'C0123456789', name: 'platform-alerts', isPrivate: false, isExternal: false, isMember: true },
-        { id: 'C0123456780', name: 'platform-team', isPrivate: true, isExternal: false, isMember: true },
-        { id: 'C0123456781', name: 'general', isPrivate: false, isExternal: false, isMember: false },
+        { id: 'C0123456789', name: 'platform-alerts', isPrivate: false, isMember: true },
+        { id: 'C0123456780', name: 'platform-team', isPrivate: true, isMember: true },
+        { id: 'C0123456781', name: 'general', isPrivate: false, isMember: false },
       ],
       truncated: false,
     },

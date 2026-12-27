@@ -17,8 +17,8 @@ export type SlackChannelComboboxProps = {
   onSelect: (channelId: string) => void
 }
 
-export function slackChannelLabel({ name, isPrivate, isExternal }: SlackChannel): string {
-  return `#${name}${isPrivate ? '（非公開）' : ''}${isExternal ? '（社外と共有）' : ''}`
+export function slackChannelLabel({ name, isPrivate }: SlackChannel): string {
+  return `#${name}${isPrivate ? '（非公開）' : ''}`
 }
 
 export function SlackChannelCombobox({ id, channels, value, noneLabel, onSelect }: SlackChannelComboboxProps) {

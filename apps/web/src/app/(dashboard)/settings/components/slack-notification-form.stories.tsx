@@ -4,9 +4,9 @@ import { SlackNotificationForm, type SlackNotificationFormProps } from './slack-
 const onSave: SlackNotificationFormProps['onSave'] = async () => null
 const choices: SlackNotificationFormProps['choices'] = {
   channels: [
-    { id: 'C0123456789', name: 'security-alerts', isPrivate: false, isExternal: false, isMember: true },
-    { id: 'C0123456780', name: 'security-team', isPrivate: true, isExternal: false, isMember: true },
-    { id: 'C0123456781', name: 'general', isPrivate: false, isExternal: false, isMember: false },
+    { id: 'C0123456789', name: 'security-alerts', isPrivate: false, isMember: true },
+    { id: 'C0123456780', name: 'security-team', isPrivate: true, isMember: true },
+    { id: 'C0123456781', name: 'general', isPrivate: false, isMember: false },
   ],
   truncated: false,
 }

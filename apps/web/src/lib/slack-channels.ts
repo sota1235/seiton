@@ -4,8 +4,6 @@ export type SlackChannel = {
   id: string
   name: string
   isPrivate: boolean
-  /** 他社のワークスペースと共有している（Slack コネクト） */
-  isExternal: boolean
   /** Slack App が参加している */
   isMember: boolean
 }
@@ -60,7 +58,8 @@ function slackErrorCode(err: unknown): string | null {
 
 /**
  * 通知先に選べるチャンネルを名前順に返す。
- * 公開チャンネルはすべて、非公開チャンネルは Slack App が参加しているものだけが Slack から返る
+ * 公開チャンネルはすべて、非公開チャンネルは Slack App が参加しているものだけが Slack から返る。
+ * 社外と共有しているチャンネルは除く
  */
 export async function listSlackChannels({ refresh = false } = {}): Promise<SlackChannelList> {
   if (!refresh && cache && cache.expiresAt > Date.now()) return cache.list
@@ -81,12 +80,12 @@ export async function listSlackChannels({ refresh = false } = {}): Promise<Slack
         ...(cursor ? { cursor } : {}),
       })
       for (const { id, name, is_private, is_member, is_ext_shared } of res.channels ?? []) {
-        if (!id || !name) continue
+        // Credential の名前が社外に見えないよう、他社と共有しているチャンネル（Slack コネクト）は選ばせない
+        if (!id || !name || is_ext_shared) continue
         channels.push({
           id,
           name,
           isPrivate: is_private ?? false,
-          isExternal: is_ext_shared ?? false,
           isMember: is_member ?? false,
         })
       }
@@ -191,6 +190,9 @@ export async function ensureSlackChannelJoined(
   }
   if (channel?.is_archived) {
     throw new SlackChannelError('アーカイブされたチャンネルには通知できません。', 'INVALID_CHANNEL')
+  }
+  if (channel?.is_ext_shared) {
+    throw new SlackChannelError('社外と共有しているチャンネルには通知できません。', 'INVALID_CHANNEL')
   }
   if (channel?.is_member) return
 
