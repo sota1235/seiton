@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => {
   }
   return {
     auth: vi.fn(),
+    endIssueLinksForIntegrationInTx: vi.fn(),
+    readGitHubIssuesCredential: vi.fn(),
+    verifyIssueIntegration: vi.fn(),
     dbTransaction: vi.fn(),
     userFindFirst: vi.fn(),
     deleteCredential: vi.fn(),
@@ -50,7 +53,11 @@ vi.mock('@seiton/db', () => ({
   hasOtherGCPIntegrations: mocks.hasOtherGCPIntegrations,
   findActiveScanLog: mocks.findActiveScanLog,
   IntegrationServiceError: mocks.IntegrationServiceError,
+  IssueLinkError: class extends Error {},
+  endIssueLinksForIntegrationInTx: mocks.endIssueLinksForIntegrationInTx,
 }))
+vi.mock('@seiton/credentials-db/reader', () => ({ readGitHubIssuesCredential: mocks.readGitHubIssuesCredential }))
+vi.mock('@/lib/issue-integration', () => ({ verifyIssueIntegration: mocks.verifyIssueIntegration }))
 vi.mock('@seiton/queue', () => ({ SCAN_ACTIVE_WINDOW_MINUTES: 30 }))
 vi.mock('@/lib/gcp-tenant-provisioning', () => ({
   disableTenantServiceAccount: mocks.disableTenantServiceAccount,
@@ -532,5 +539,53 @@ describe('DELETE /api/integrations/[id]（キーレス連携のテナント SA�
     const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
 
     expect(res.status).toBe(204)
+  })
+})
+
+describe('GitHub Issues の接続', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
+    mocks.auth.mockResolvedValue(ADMIN_SESSION)
+    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'github_issues' })
+    mocks.findActiveScanLog.mockResolvedValue(null)
+    mocks.updateIntegrationConfig.mockResolvedValue({ id: 'int-1', type: 'github_issues' })
+  })
+
+  it.each([
+    ['github_issues', 1],
+    ['github', 0],
+  ])('%s を切断したとき、紐付けを終えるのは %d 回', async (type, times) => {
+    const { tx } = makeTxMock([], [], type)
+    mocks.dbTransaction.mockImplementation((fn: (t: unknown) => unknown) => fn(tx))
+    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
+    expect(res.ok).toBe(true)
+    expect(mocks.endIssueLinksForIntegrationInTx).toHaveBeenCalledTimes(times)
+    if (times > 0) {
+      // 先に紐付けを終えると、その間に作られた紐付けが残る
+      expect(tx.update.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.endIssueLinksForIntegrationInTx.mock.invocationCallOrder[0]!,
+      )
+    }
+  })
+
+  it('リポジトリの変更は、保存済みの認証情報で確かめてから保存する', async () => {
+    const saved = { type: 'github_issues' }
+    mocks.readGitHubIssuesCredential.mockResolvedValue(saved)
+    mocks.verifyIssueIntegration.mockResolvedValue({ ok: true, repository: 'my-org/tasks' })
+    const res = await PATCH(makePatchRequest({ config: { issueRepository: 'my-org/old', appId: '9' } }), mockCtx)
+    expect(res.status).toBe(200)
+    expect(mocks.readGitHubIssuesCredential).toHaveBeenCalledWith('int-1', 'org-1')
+    expect(mocks.verifyIssueIntegration).toHaveBeenCalledWith(saved, 'my-org/old')
+    expect(mocks.updateIntegrationConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { issueRepository: 'my-org/tasks' } }),
+    )
+  })
+
+  it('確かめられなければ変更しない', async () => {
+    mocks.verifyIssueIntegration.mockResolvedValue({ ok: false, error: 'x' })
+    const res = await PATCH(makePatchRequest({ config: { issueRepository: 'bad' } }), mockCtx)
+    expect(res.status).toBe(400)
+    expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
   })
 })

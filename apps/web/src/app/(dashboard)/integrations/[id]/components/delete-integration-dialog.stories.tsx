@@ -15,6 +15,12 @@ export const Open: Story = {
     open: true,
     onClose: () => {},
     integrationName: 'GitHub (my-org)',
+    integrationType: 'github',
     onConfirm: () => {},
   },
+}
+
+/** Issue 用の接続には、スキャンで検出したデータの選択肢がない */
+export const IssueIntegration: Story = {
+  args: { ...Open.args, integrationName: 'GitHub Issues', integrationType: 'github_issues' },
 }

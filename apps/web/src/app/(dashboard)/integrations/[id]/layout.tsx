@@ -1,6 +1,6 @@
 import { and, count, eq } from 'drizzle-orm'
 import { db, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
-import { hasPermission } from '@seiton/shared'
+import { hasPermission, isScannableIntegrationType } from '@seiton/shared'
 import { BackLink } from '@/components/back-link'
 import { Page } from '@/components/ui/page'
 import { extractIntegrationInfo } from '../integration-info'
@@ -22,7 +22,9 @@ export default async function IntegrationDetailLayout({
 }) {
   const { organizationId, integration, role } = await loadIntegrationRouteContext(params)
 
-  const canScan = hasPermission(role, 'integration', 'trigger_scan')
+  // Issue 用の接続にはスキャンがなく、詳細は概要だけになる
+  const isScannable = isScannableIntegrationType(integration.type)
+  const canScan = isScannable && hasPermission(role, 'integration', 'trigger_scan')
   const canUpdate = hasPermission(role, 'integration', 'update')
   const canViewScanLogs = hasPermission(role, 'integration', 'view_scan_logs')
 
@@ -74,7 +76,7 @@ export default async function IntegrationDetailLayout({
             canUpdate={canUpdate}
             canViewScanLogs={canViewScanLogs}
           />
-          <IntegrationTabs integrationId={integration.id} canViewScanLogs={canViewScanLogs} />
+          {isScannable && <IntegrationTabs integrationId={integration.id} canViewScanLogs={canViewScanLogs} />}
         </div>
         {children}
       </Page>
