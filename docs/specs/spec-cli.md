@@ -342,6 +342,12 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 
 インテグレーションの接続・認証情報の更新・切断は CLI に**載せない**。秘密値を受け取る操作（P3 に反する）であり、頻度も低い。
 
+#### 漏洩したキー
+
+| コマンド | 対応 API |
+|---|---|
+| `leak import <report> [--repository]` | `POST /api/leaks/import`（新設）。手元の Git から ID を取り出して送る。値は送らない（[spec-leak-matching.md](spec-leak-matching.md) §2） |
+
 #### エージェント連携（§8）
 
 | コマンド | 説明 |
@@ -367,7 +373,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 }
 ```
 
-- `code` は API が返した `code`、無ければ HTTP ステータスから導出（`UNAUTHORIZED` / `FORBIDDEN` / `NOT_FOUND` / `CONFLICT` / `VALIDATION`）。ネットワーク・設定起因は CLI 側で `NETWORK` / `CONFIG` / `PROXY_AUTH` / `USAGE`。`integration scan --wait` は `SCAN_FAILED` / `TIMEOUT`
+- `code` は API が返した `code`、無ければ HTTP ステータスから導出（`UNAUTHORIZED` / `FORBIDDEN` / `NOT_FOUND` / `CONFLICT` / `VALIDATION`）。ネットワーク・設定起因は CLI 側で `NETWORK` / `CONFIG` / `PROXY_AUTH` / `USAGE`。`integration scan --wait` は `SCAN_FAILED` / `TIMEOUT`。`leak import` は `INCOMPLETE`
 - Zod のバリデーションエラー（`{ error: { fieldErrors, formErrors } }`）は `details` にそのまま入れる。エージェントがどのフラグを直せばよいか分かる
 - `message` は人間・エージェント向けの英語 1 文 + 次に取るべき行動（§8.4）
 
@@ -376,7 +382,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 | code | 意味 |
 |---|---|
 | 0 | 成功 |
-| 1 | サーバーが 5xx / 想定外のエラー / `integration scan --wait` の失敗・時間切れ |
+| 1 | サーバーが 5xx / 想定外のエラー / `integration scan --wait` の失敗・時間切れ / `leak import` で読めないコミットがあった |
 | 2 | 使い方の誤り（引数不正・`--yes` 欠落・非対話でのプロンプト要求） |
 | 3 | 認証エラー（401。未ログイン・期限切れ・失効） |
 | 4 | 権限エラー（403。RBAC またはトークンスコープ） |
@@ -625,6 +631,7 @@ npm で配布する CLI の最初の体験になるため、Phase 1 に前倒し
 | `/api/teams*`・`/api/users*` | 読み取りのみ | ロール変更・チーム編集は UI のみ |
 | `/api/integrations*` | 一覧・スキャン・履歴のみ | 接続・認証情報・切断は秘密値を伴うため載せない（§6.2） |
 | `/api/internal/*`・`/api/auth/*` | × | PAT を受け付けない（§5.2） |
+| `/api/leaks/import` | ○ | CLI のために新設 |
 | `/api/me`・`/api/settings/api-tokens*`・`/api/cli/auth/*` | 新設 | §7.2 |
 
 ---

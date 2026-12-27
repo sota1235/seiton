@@ -1,0 +1,187 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { parseRepository } from './git'
+import { createTestCli, jsonResponse, loggedInEnv } from './test-helpers'
+
+// リポジトリのシークレットスキャンに掛からないよう、キーの形の文字列は組み立てて作る
+const AWS_ID = ['AKIA', 'ABCDEFGH', '23456723'].join('')
+const TEMPORARY_ID = AWS_ID.replace('AKIA', 'ASIA')
+const GCP_ID = 'a1b2'.repeat(10)
+const PEM = ['-----BEGIN PRIVATE', ' KEY-----\nSECRETVALUE\n-----END PRIVATE', ' KEY-----\n'].join('')
+const SERVICE_ACCOUNT = { type: 'service_account', private_key_id: GCP_ID, private_key: PEM, client_email: 'a@example.com' }
+
+type Finding = { RuleID: string; File: string; StartLine: number; EndLine: number; Commit: string }
+
+/** 実際の Git リポジトリの中で動く CLI */
+function setup(files: Record<string, string>, remote = 'https://user:hunter2@github.com/owner/repo.git') {
+  const cli = createTestCli(loggedInEnv)
+  const cwd = path.join(cli.configDir, 'repo')
+  mkdirSync(cwd)
+  cli.deps.cwd = cwd
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+  git('init', '-q')
+  if (remote) git('remote', 'add', 'origin', remote)
+  for (const [name, content] of Object.entries(files)) writeFileSync(path.join(cwd, name), content)
+  git('add', '-A')
+  git('commit', '-q', '-m', 'add')
+  const commit = git('rev-parse', 'HEAD')
+  // 履歴にだけ残っている状態にする
+  git('rm', '-q', '-r', '.')
+  git('commit', '-q', '-m', 'remove')
+  mkdirSync(cwd, { recursive: true })
+
+  const finding = (RuleID: string, File: string, StartLine: number, over: Partial<Finding> = {}) => ({
+    RuleID, File, StartLine, EndLine: StartLine, Commit: commit, Secret: 'SECRETVALUE', Match: 'SECRETVALUE', ...over,
+  })
+  cli.fetchMock.mockImplementation(async (_url, init) => {
+    const { findings } = JSON.parse(init!.body as string) as { findings: { identifier: string }[] }
+    return jsonResponse({
+      created: findings.length,
+      updated: 0,
+      keys: findings.map(({ identifier }) => ({ identifier, inInventory: identifier === AWS_ID })),
+    })
+  })
+  return {
+    ...cli,
+    commit,
+    finding,
+    importReport: (report: unknown, ...args: string[]) => {
+      writeFileSync(path.join(cwd, 'report.json'), typeof report === 'string' ? report : JSON.stringify(report))
+      return cli.run('leak', 'import', 'report.json', ...args)
+    },
+  }
+}
+
+describe('seiton leak import', () => {
+  it('履歴から ID を取り出し、ID と場所だけを送る', async () => {
+    const cli = setup({ '設定.env': `A=1\nKEY=${AWS_ID}\n`, 'sa.json': JSON.stringify(SERVICE_ACCOUNT, null, 2) })
+    const result = await cli.importReport([
+      cli.finding('aws-access-token', '設定.env', 2),
+      cli.finding('private-key', 'sa.json', 4),
+      cli.finding('generic-api-key', '設定.env', 1),
+    ])
+
+    expect(result.exitCode, result.stderr).toBe(0)
+    const common = { repository: 'owner/repo', commitSha: cli.commit }
+    expect(cli.request()).toMatchObject({ method: 'POST', url: 'https://seiton.example.com/api/leaks/import' })
+    expect(cli.request().body).toEqual({
+      source: 'gitleaks',
+      findings: [
+        { ...common, kind: 'aws_access_key', identifier: AWS_ID, path: '設定.env', line: 2 },
+        { ...common, kind: 'gcp_service_account_key', identifier: GCP_ID, path: 'sa.json', line: 4 },
+      ],
+    })
+    expect(JSON.parse(result.stdout)).toEqual({
+      created: 2,
+      updated: 0,
+      keys: { inInventory: 1, notInInventory: 1 },
+      skipped: [],
+      unsupportedRules: { 'generic-api-key': 1 },
+    })
+  })
+
+  it('--dry-run は送信せず、値やリモートの認証情報を出さない', async () => {
+    const cli = setup({ 'sa.json': JSON.stringify(SERVICE_ACCOUNT) })
+    const result = await cli.importReport([cli.finding('private-key', 'sa.json', 1)], '--dry-run')
+
+    expect(result.exitCode, result.stderr).toBe(0)
+    expect(cli.fetchMock).not.toHaveBeenCalled()
+    expect(JSON.parse(result.stdout).body.findings).toMatchObject([{ identifier: GCP_ID, repository: 'owner/repo' }])
+    expect(result.stdout).not.toMatch(/SECRETVALUE|hunter2/)
+  })
+
+  it('文字列として埋め込まれたサービスアカウントキーも読み取る', async () => {
+    const cli = setup({ 'state.json': JSON.stringify({ key: JSON.stringify(SERVICE_ACCOUNT) }) })
+    await cli.importReport([cli.finding('private-key', 'state.json', 1)])
+    expect(cli.request().body).toMatchObject({ findings: [{ identifier: GCP_ID }] })
+  })
+
+  it('ID が分からないものは送らず、理由と場所を出す', async () => {
+    const far = JSON.stringify(SERVICE_ACCOUNT, null, 2) + '\n'.repeat(20) + PEM
+    const cli = setup({ 'key.pem': PEM, tmp: `T=${TEMPORARY_ID}`, far })
+    const result = await cli.importReport([
+      cli.finding('private-key', 'key.pem', 1),
+      cli.finding('aws-access-token', 'tmp', 1),
+      cli.finding('private-key', 'far', far.slice(0, far.lastIndexOf('-----BEGIN')).split('\n').length),
+    ])
+
+    expect(result.exitCode, result.stderr).toBe(0)
+    expect(cli.fetchMock).not.toHaveBeenCalled()
+    expect(JSON.parse(result.stdout).skipped).toMatchObject([
+      { reason: 'no_key_id', path: 'key.pem', line: 1 },
+      { reason: 'temporary_credential', path: 'tmp' },
+      { reason: 'no_key_id', path: 'far' },
+    ])
+  })
+
+  it('手元にないコミットがあれば、読めた分を送ったうえで失敗として終了する', async () => {
+    const cli = setup({ a: AWS_ID })
+    const result = await cli.importReport([
+      cli.finding('aws-access-token', 'a', 1),
+      cli.finding('aws-access-token', 'a', 1, { Commit: 'f'.repeat(40) }),
+      cli.finding('aws-access-token', 'missing', 1),
+    ])
+
+    expect(result.exitCode).toBe(1)
+    expect(JSON.parse(result.stderr).error).toMatchObject({ code: 'INCOMPLETE', message: expect.stringMatching(/^2 finding/) })
+    expect(cli.request().body).toMatchObject({ findings: [{ path: 'a' }] })
+  })
+
+  it('500 件ごとに分けて送り、キーを重複して数えない', async () => {
+    const names = Array.from({ length: 501 }, (_, i) => `f${i}`)
+    const cli = setup(Object.fromEntries(names.map((name) => [name, AWS_ID])))
+    const result = await cli.importReport(names.map((name) => cli.finding('aws-access-token', name, 1)))
+
+    expect(cli.fetchMock).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(result.stdout)).toMatchObject({ created: 501, keys: { inInventory: 1, notInInventory: 0 } })
+  }, 30_000)
+
+  it('漏洩が無ければ、何も送らず成功する', async () => {
+    const cli = setup({ a: 'a' }, '')
+    expect((await cli.importReport([])).exitCode).toBe(0)
+    expect(cli.fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, unknown, RegExp]>([
+    ['JSON でない', 'SECRETVALUE', /not valid JSON/],
+    ['別の形式', [{ Raw: 'SECRETVALUE' }], /not a gitleaks JSON report/],
+    ['gitleaks dir の結果', [{ RuleID: 'private-key', File: 'a', StartLine: 1, EndLine: 1, Commit: '' }], /gitleaks git/],
+    ['オプションに見えるコミット', [{ RuleID: 'private-key', File: 'a', StartLine: 1, EndLine: 1, Commit: '--help' }], /gitleaks git/],
+  ])('%sレポートは、中身を出さずに拒否する', async (_name, report, message) => {
+    const result = await setup({ a: 'a' }).importReport(report)
+    expect(result.exitCode).toBe(2)
+    expect(result.stderr).toMatch(message)
+    expect(result.stderr).not.toContain('SECRETVALUE')
+  })
+
+  it('リポジトリ名が分からなければ --repository を求める', async () => {
+    const cli = setup({ a: AWS_ID }, '')
+    const report = [cli.finding('aws-access-token', 'a', 1)]
+    expect((await cli.importReport(report)).stderr).toContain('--repository')
+
+    expect((await cli.importReport(report, '--repository', 'my-org/app')).exitCode).toBe(0)
+    expect(cli.request().body).toMatchObject({ findings: [{ repository: 'my-org/app' }] })
+  })
+})
+
+describe('parseRepository', () => {
+  it.each([
+    ['https://github.com/owner/repo.git', 'owner/repo'],
+    ['https://user:token@github.com/owner/repo', 'owner/repo'],
+    ['git@github.com:owner/repo.git', 'owner/repo'],
+    ['ssh://git@github.com:22/owner/repo.git', 'owner/repo'],
+    ['https://gitlab.com/group/sub/repo.git/', 'group/sub/repo'],
+    ['/srv/git/repo.git', null],
+    ['file:///srv/git/repo.git', null],
+    ['https://github.com/', null],
+  ])('%s -> %s', (remote, expected) => {
+    expect(parseRepository(remote)).toBe(expected)
+  })
+})

@@ -73,6 +73,31 @@ seiton link create --credential <Credential の ID> --location <Location の ID>
 
 アーカイブや紐付けの解除など影響の大きい操作には `--yes` が必要です。`--dry-run` を付けると、送信せずに内容を確認できます。すべてのコマンドは `seiton --help` で確認できます。
 
+## 漏洩したキーを取り込む
+
+[gitleaks](https://github.com/gitleaks/gitleaks) が Git の履歴から見つけたキーを、seiton に登録済みの Credential と突き合わせます。対象は AWS の IAM アクセスキーと、Google Cloud のサービスアカウントキーです。スコープが **読み取りと書き込み** のトークンが必要です。
+
+調べるリポジトリの中で、次のコマンドを実行します。
+
+```bash
+gitleaks git --redact --report-format json --report-path report.json
+seiton leak import report.json
+```
+
+seiton に送るのは、キーの ID と見つかった場所（リポジトリ・パス・行番号・コミット）だけです。**キーの値は送りません。** 送る内容は `--dry-run` で確認できます。
+
+| 出力の項目 | 内容 |
+| --- | --- |
+| `created` / `updated` | 新しく見つかった場所の数と、取り込み済みの場所の数 |
+| `keys.inInventory` | seiton に登録されているキーの数 |
+| `keys.notInInventory` | seiton に登録されていないキーの数 |
+| `skipped` | 取り込めなかったものの場所と理由。ID が分からない秘密鍵（`no_key_id`）や、AWS の一時的な認証情報（`temporary_credential`）など |
+| `unsupportedRules` | 対象外の種類のキーが見つかった件数 |
+
+- 履歴の一部しかないクローンでは、読めなかった件数を表示し、失敗として終了します。`git fetch --unshallow` で履歴をすべて取得してから、もう一度実行してください
+- リポジトリの名前は `origin` の URL から求めます。求められないときは `--repository <owner/repo>` で指定します
+- 取り込んだ結果は、まだ画面には表示されません
+
 ## AI エージェントから使う
 
 `seiton agent-guide` の出力を `AGENTS.md` や `CLAUDE.md` に貼ると、エージェントが CLI の使い方を把握できます。Claude Code のスキルとして使う場合は `seiton agent-guide --skill` の出力を `SKILL.md` に保存します。

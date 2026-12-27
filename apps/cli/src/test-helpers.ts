@@ -39,6 +39,7 @@ export function createTestCli(env: Record<string, string> = {}) {
   const fetchMock = vi.fn<typeof fetch>()
   const deps: CliDeps = {
     env: fullEnv,
+    cwd: configDir,
     isTTY: false,
     stdout: (text) => out.push(text),
     stderr: (text) => err.push(text),

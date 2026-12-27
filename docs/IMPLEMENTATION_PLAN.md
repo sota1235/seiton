@@ -27,7 +27,7 @@
 3. Phase 15（外部の Issue との連携）
    - 実際の GitHub App と非公開リポジトリで、接続・作成・照合を確かめる。照合は、作成した Issue に `performed_via_github_app` が入ることが前提。自動テストは GitHub の応答を置き換えている
    - 手順 3: 双方向の同期。`sota1235_terraform` に Cloud Scheduler を足す
-4. Phase 16（漏洩したキーの突合）の手順 2: gitleaks の結果の取り込み・突合・画面
+4. Phase 16（漏洩したキーの突合）の手順 2 の残り: 「漏洩」タブ・漏洩箇所の表示・「対応不要にする」
 
 ## フェーズの状態
 
@@ -50,7 +50,7 @@
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
 | 14 | seiton CLI | 14-1 まで実装済み。npm に 0.1.0 を公開済み |
 | 15 | 外部の Issue との連携 | GitHub への接続と、Task 画面からの Issue の作成まで実装済み。同期は未着手（[spec-issue-tracker.md](specs/spec-issue-tracker.md)） |
-| 16 | 漏洩したキーと台帳の突合 | 設計・画面のモックと、無効化されたキーの状態の保存まで完了（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
+| 16 | 漏洩したキーと台帳の突合 | 設計・画面のモックと、無効化されたキーの状態の保存、gitleaks の結果の取り込み（CLI・API）まで完了（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
 
 Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェーズを立てずに追加した。
 

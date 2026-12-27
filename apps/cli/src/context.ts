@@ -10,6 +10,7 @@ import { readToken, type TokenStorage, type TokenStores } from './token-store'
 /** 外部とのやりとり。テストで差し替えられるようにまとめる */
 export type CliDeps = ProxyAuthDeps & {
   env: Env
+  cwd: string
   isTTY: boolean
   stdout: (text: string) => void
   stderr: (text: string) => void

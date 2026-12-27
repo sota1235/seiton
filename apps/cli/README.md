@@ -52,6 +52,15 @@ seiton integration scan <id> --wait
 
 `integration scan --wait` は、スキャンが失敗または中断したときに exit code 1 で終わります。一部だけ失敗したとき（`partial`）は 0 で終わるため、必要なら出力の `status` を確認してください。
 
+gitleaks が見つけた漏洩キー（AWS の IAM アクセスキーと Google Cloud のサービスアカウントキー）を台帳と突き合わせるには、調べたリポジトリの中で次を実行します。送るのはキーの ID と場所だけで、値は送りません。
+
+```bash
+gitleaks git --redact --report-format json --report-path report.json
+seiton leak import report.json   # --dry-run で送る内容を確認できる
+```
+
+手元のクローンにないコミットがあると、読めた分だけを送り、exit code 1 で終わります。
+
 すべてのコマンドは `seiton --help`、引数は `seiton <コマンド> --help` で確認できます。
 
 | 共通のフラグ | 内容 |
@@ -103,4 +112,4 @@ pnpm --filter @sota1235/seiton-cli build          # dist/index.js を生成
 pnpm --filter @sota1235/seiton-cli package:check  # 公開物を作り、インストールして動くことを確かめる
 ```
 
-コマンドは `src/commands/read-commands.ts`（参照系）と `src/commands/write-commands.ts`（登録・更新系）の定義から作られ、`seiton schema` の出力にも反映されます。npm への公開手順は [docs/guides/release-cli.md](https://github.com/sota1235/seiton/blob/main/docs/guides/release-cli.md) を参照してください。
+コマンドは `src/commands/read-commands.ts`（参照系）と `src/commands/write-commands.ts`（登録・更新系）・`src/commands/leak-commands.ts`（漏洩したキーの取り込み）の定義から作られ、`seiton schema` の出力にも反映されます。npm への公開手順は [docs/guides/release-cli.md](https://github.com/sota1235/seiton/blob/main/docs/guides/release-cli.md) を参照してください。
