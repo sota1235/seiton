@@ -13,6 +13,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | テーブル名 | 概要 |
 | --- | --- |
 | `organizations` | テナント（組織）情報 |
+| `organization_allowed_domains` | 招待なしで組織に入れるメールアドレスのドメイン |
 | `users` | ユーザー情報 |
 | `integrations` | 外部サービスとの接続設定 |
 | `identity_locations` | NHI の所在（サービス / タイプの FK 化は `docs/specs/spec-location-service-type.md` 参照） |
@@ -50,10 +51,24 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 CREATE TABLE organizations (
   id            TEXT PRIMARY KEY,          -- cuid2
   name          TEXT NOT NULL,
-  domain        TEXT NOT NULL UNIQUE,      -- Google OAuth のドメイン (例: example.com)
   slack_notification_channel_id TEXT,      -- 期限の通知を送る Slack チャンネルの ID。NULL は通知しない
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+旧バージョンが使っていた `domain` 列は、NULL を許可して残してある。デプロイ中に旧バージョンが参照するためで、次のリリースで削除する。
+
+---
+
+### organization_allowed_domains
+
+```sql
+CREATE TABLE organization_allowed_domains (
+  id              TEXT PRIMARY KEY,        -- cuid2
+  organization_id TEXT NOT NULL REFERENCES organizations(id),
+  domain          TEXT NOT NULL UNIQUE,    -- 小文字。1 つのドメインは 1 つの組織だけが登録できる
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
 

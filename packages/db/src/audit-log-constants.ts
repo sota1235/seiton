@@ -90,6 +90,7 @@ export const AUDIT_ACTIONS = {
   API_TOKEN_REVOKE: 'api_token.revoke',
   // 漏洩したキーの取り込み。件数だけを残す（spec-leak-matching.md §6）
   LEAK_IMPORT: 'leak.import',
+  ORGANIZATION_ALLOWED_DOMAINS_UPDATE: 'organization.allowed_domains_update',
   SLACK_NOTIFICATION_CHANNEL_UPDATE: 'organization.slack_notification_channel_update',
 } as const
 

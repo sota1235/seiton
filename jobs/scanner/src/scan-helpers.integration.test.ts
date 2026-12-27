@@ -38,7 +38,6 @@ async function createFixture(): Promise<Fixture> {
   await db.insert(organizations).values({
     id: organizationId,
     name: `itest-org-${organizationId}`,
-    domain: `itest-${organizationId}.example.com`,
   })
   await db.insert(services).values({
     id: serviceId,

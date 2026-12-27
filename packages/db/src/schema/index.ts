@@ -1,4 +1,5 @@
 export * from './organizations'
+export * from './organization-allowed-domains'
 export * from './users'
 export * from './integrations'
 export * from './identity-locations'

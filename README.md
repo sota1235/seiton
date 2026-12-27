@@ -70,6 +70,8 @@ pnpm install
 # 環境変数の設定（値は .env.example のコメントを参照）
 cp .env.example .env
 
+# .env の SEITON_ORG_CREATORS に自分のメールアドレスを書く（書かないと、最初の組織を作れずログインできない）
+
 # ローカル DB 起動（seiton_dev と seiton_credentials の 2 つの DB が作成される）
 docker compose up -d
 

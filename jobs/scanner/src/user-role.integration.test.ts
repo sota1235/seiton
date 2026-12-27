@@ -8,7 +8,6 @@ async function createOrganizationWithAdmins(count: number) {
   await db.insert(organizations).values({
     id: organizationId,
     name: `itest-org-${organizationId}`,
-    domain: `itest-${organizationId}.example.com`,
   })
   const adminIds = Array.from({ length: count }, () => createId())
   await db.insert(users).values(
