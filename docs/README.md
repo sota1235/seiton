@@ -62,5 +62,6 @@
 | ファイル | 内容 |
 |---|---|
 | [../CLAUDE.md](../CLAUDE.md) | 開発規約（テスト方針・DB 処理の指針・ドキュメント更新ルール・push 前チェック） |
+| [design-system.md](guides/design-system.md) | web アプリの部品・色・画面のルール |
 | [release-cli.md](guides/release-cli.md) | CLI（`@sota1235/seiton-cli`）の npm への公開手順・社内 registry での配布 |
 | [storybook.md](guides/storybook.md) | Storybook ガイド（書き方・モック方法） |

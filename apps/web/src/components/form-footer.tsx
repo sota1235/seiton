@@ -1,11 +1,10 @@
 'use client'
 
-import { Loader2 } from 'lucide-react'
+import { Button } from './ui/button'
 
-const SUBMIT_VARIANT_CLASS = {
-  primary: 'bg-gray-900 hover:bg-gray-700',
-  danger: 'bg-red-600 hover:bg-red-700',
-  warning: 'bg-orange-600 hover:bg-orange-700',
+const SUBMIT_VARIANT = {
+  primary: 'primary',
+  danger: 'dangerSolid',
 } as const
 
 export type FormFooterProps = {
@@ -22,7 +21,7 @@ export type FormFooterProps = {
   /** 送信中にキャンセルも無効化する（確認ダイアログで二重操作を防ぐ） */
   cancelDisabled?: boolean
   /** 送信ボタンの色。既定は黒（primary）、破壊的操作は danger */
-  variant?: keyof typeof SUBMIT_VARIANT_CLASS
+  variant?: keyof typeof SUBMIT_VARIANT
   /**
    * 送信ボタンのクリック処理。`<form>` 内で `type="submit"` として使う場合は省略し、
    * 確認ダイアログのように form を持たない場合に指定する
@@ -49,29 +48,19 @@ export function FormFooter({
 }: FormFooterProps) {
   return (
     <div className={`flex items-center gap-2 justify-end ${className}`}>
-      <button
-        type="button"
-        onClick={onCancel}
-        disabled={cancelDisabled}
-        className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
-      >
+      <Button onClick={onCancel} disabled={cancelDisabled}>
         キャンセル
-      </button>
-      <button
+      </Button>
+      <Button
         type={onSubmit ? 'button' : 'submit'}
+        variant={SUBMIT_VARIANT[variant]}
         onClick={onSubmit}
-        disabled={isSubmitting || disabled}
-        className={`text-sm px-4 py-2 rounded text-white transition-colors disabled:opacity-50 ${SUBMIT_VARIANT_CLASS[variant]}`}
+        disabled={disabled}
+        busy={isSubmitting}
+        busyLabel={busyLabel}
       >
-        {isSubmitting ? (
-          <span className="flex items-center gap-1.5">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            {busyLabel}
-          </span>
-        ) : (
-          submitLabel
-        )}
-      </button>
+        {submitLabel}
+      </Button>
     </div>
   )
 }

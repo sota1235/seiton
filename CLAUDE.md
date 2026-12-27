@@ -17,7 +17,7 @@ pnpm workspaces モノレポ構成：
 ```
 seiton/
 ├── apps/
-│   ├── web/          # Next.js 16 (App Router) + Tailwind CSS + shadcn/ui
+│   ├── web/          # Next.js 16 (App Router) + Tailwind CSS
 │   ├── slack-app/    # Slack Bolt for Node.js (HTTP モード)
 │   └── cli/          # seiton CLI（`/api/*` の HTTP クライアント。使い方は apps/cli/README.md）
 ├── packages/
@@ -42,7 +42,7 @@ seiton/
 
 - **フレームワーク**: Next.js 16 (App Router)
 - **言語**: TypeScript
-- **UI**: Tailwind CSS + shadcn/ui
+- **UI**: Tailwind CSS + 自前の共通部品（`apps/web/src/components/ui/`）
 - **ORM**: Drizzle ORM（スキーマ定義は `packages/db/src/schema/`）
 - **DB**: PostgreSQL 16（ローカルは Docker。アプリ DB `seiton_dev` と credentials DB `seiton_credentials` の 2 つ）
 - **キュー**: pg-boss（PostgreSQL）
@@ -204,6 +204,13 @@ pnpm lint:docs:fix    # 自動修正できるものを修正
   - **journal の `when` は「直前 + 1 日」で決めない**こと。並行ブランチが同じ値を取ると、drizzle は適用済み最大値より大きい `when` だけを適用するため、片方のマイグレーションが無言でスキップされる（実際に 2 回発生した）。既存最大値より大きく、かつ他ブランチと被りにくい値（例: 作成時点の実タイムスタンプ）を使う
 - **複数テーブルへの書き込みはトランザクションで囲む** — 削除・更新が複数テーブルに跨る場合は `db.transaction()` を使用し、途中で失敗してもデータ不整合が発生しないようにすること
 - **サービス層（`packages/db/src/services/`）に DB 操作を集約** — Route Handler では直接 INSERT/UPDATE/DELETE を行わず、サービス関数を通じて実行する。監査ログの記録もサービス層で行う
+
+## 画面のデザイン
+
+**`apps/web` の画面を作る・変える・レビューするときは、最初に `ui-design` skill（`.claude/skills/ui-design/SKILL.md`）を読み、`docs/guides/design-system.md` のルールに従うこと。**
+
+- 部品は `apps/web/src/components/ui/`、色は `globals.css` のトークンを使う。`<button>` や `text-gray-500` を直接書かない（`pnpm lint` が検査する）
+- 既存の違反は `apps/web/eslint-suppressions.json` に件数で記録してある。件数を増やして lint を通さないこと。減ったら `pnpm --filter @seiton/web lint:prune` で更新する
 
 ## Storybook 規約
 

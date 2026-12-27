@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Archive, ArchiveRestore, ArrowLeft, NotebookText, Pencil, Trash2 } from 'lucide-react'
 import { mutateOrAlert } from '@/lib/api-error'
 import { LoadError } from '@/components/load-error'
+import { Section } from '@/components/ui/section'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { AuditHistorySection, type AuditLogEntry } from '../../inventory/components/audit-history-section'
 import { NoteMetadataPanel } from './components/note-metadata-panel'
@@ -440,10 +441,9 @@ export default function NoteDetailPage() {
       />
 
       {historyFailed ? (
-        <section className="border rounded-lg p-5 bg-white">
-          <h3 className="text-sm font-semibold text-gray-900">変更履歴</h3>
+        <Section title="変更履歴">
           <LoadError className="py-6" onRetry={fetchHistory} />
-        </section>
+        </Section>
       ) : (
         <AuditHistorySection logs={history} />
       )}

@@ -1,5 +1,8 @@
 import type { Config } from 'tailwindcss'
 
+/** globals.css の色。`bg-primary/90` のような透明度の指定も使える */
+const token = (name: string) => `hsl(var(--${name}) / <alpha-value>)`
+
 const config: Config = {
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
@@ -10,17 +13,21 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        border: 'hsl(var(--border))',
-        background: 'hsl(var(--background))',
-        foreground: 'hsl(var(--foreground))',
-        primary: {
-          DEFAULT: 'hsl(var(--primary))',
-          foreground: 'hsl(var(--primary-foreground))',
+        border: token('border'),
+        background: token('background'),
+        foreground: token('foreground'),
+        link: token('link'),
+        primary: { DEFAULT: token('primary'), foreground: token('primary-foreground') },
+        muted: { DEFAULT: token('muted'), foreground: token('muted-foreground') },
+        danger: {
+          DEFAULT: token('danger'),
+          foreground: token('danger-foreground'),
+          subtle: token('danger-subtle'),
+          border: token('danger-border'),
         },
-        muted: {
-          DEFAULT: 'hsl(var(--muted))',
-          foreground: 'hsl(var(--muted-foreground))',
-        },
+        warning: { DEFAULT: token('warning'), subtle: token('warning-subtle'), border: token('warning-border') },
+        success: { DEFAULT: token('success'), subtle: token('success-subtle'), border: token('success-border') },
+        info: { DEFAULT: token('info'), subtle: token('info-subtle'), border: token('info-border') },
       },
       borderRadius: {
         lg: 'var(--radius)',

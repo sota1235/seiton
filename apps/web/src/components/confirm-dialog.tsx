@@ -41,7 +41,7 @@ export function ConfirmDialog({
   return (
     <Dialog open={open} onClose={onCancel} className="max-w-md">
       <div className="p-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-2">{title}</h3>
+        <h3 className="text-lg font-semibold mb-2">{title}</h3>
         {children}
         {error && <ErrorBanner message={error} className="mb-4" />}
         <FormFooter

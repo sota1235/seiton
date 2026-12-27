@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
+import { IconButton } from './ui/button'
 
 export type DialogProps = {
   open: boolean
@@ -53,18 +54,11 @@ export function Dialog({ open, onClose, title, className = 'max-w-md', children 
   }, [handleCancel])
 
   return (
-    <dialog ref={dialogRef} className={`bg-white rounded-lg shadow-xl w-full ${className}`}>
+    <dialog ref={dialogRef} className={`bg-background rounded-lg shadow-xl w-[calc(100%-2rem)] ${className}`}>
       {title && (
         <div className="flex items-center justify-between px-5 py-4 border-b">
-          <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="閉じる"
-            className="text-gray-400 hover:text-gray-600 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <h3 className="text-sm font-semibold">{title}</h3>
+          <IconButton label="閉じる" icon={<X />} onClick={onClose} className="-my-1.5 -mr-2" />
         </div>
       )}
       {children}

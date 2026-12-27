@@ -46,7 +46,3 @@ export const Danger: Story = {
     cancelDisabled: true,
   },
 }
-
-export const Warning: Story = {
-  args: { variant: 'warning', submitLabel: '廃止予定にする', busyLabel: '保存中...' },
-}
