@@ -9,7 +9,7 @@ API による自動スキャンが困難な SaaS（例: Notion）の管理画面
 3. popup が `POST /api/extension/sync/preview` の差分（新規 / 更新 / 変更なし / 重複疑い / 消失）を表示し、ユーザーが同期対象を承認する
 4. 承認された候補のみ `POST /api/extension/sync/apply` で書き込まれる
 
-常駐 content script は持たない（`activeTab` + ユーザー起点の注入のみ）。認証は seiton の NextAuth セッション Cookie に相乗りし、サーバー側は Origin allowlist（`EXTENSION_ALLOWED_ORIGINS`）+ カスタムヘッダで CSRF を防ぐ。seiton の接続先はオプションページで実行時に切り替えられる（`optional_host_permissions`、後述）。
+常駐 content script は持たない（`activeTab` + ユーザー起点の注入のみ）。認証は seiton の NextAuth セッション Cookie に相乗りし、サーバー側は Origin allowlist（既定はこの拡張の固定 ID のみ。`EXTENSION_ALLOWED_ORIGINS` で置き換え可）+ カスタムヘッダで CSRF を防ぐ。seiton の接続先はオプションページで実行時に切り替えられる（`optional_host_permissions`、後述）。
 
 ## セキュリティ契約（最重要）
 
@@ -42,12 +42,14 @@ pnpm --filter @seiton/extension run zip          # 配布用 zip
 pnpm --filter @seiton/extension run test         # Vitest（アダプタは fixture ベース）
 ```
 
+環境変数なしでビルドした拡張は、環境変数なしの seiton にそのまま接続できる。接続先の URL だけは、オプションページで利用者が入力する。
+
 ビルド時の環境変数（いずれも省略可）:
 
 | 変数 | 説明 |
 |---|---|
 | `WXT_SEITON_ORIGINS` | ビルド時に事前付与しておく seiton の Origin（カンマ区切り）。デフォルト `http://localhost:3000/*`。**通常は不要** — 接続先はオプションページで保存した時点で `optional_host_permissions` により実行時に許可を要求するため、staging / prod へ切り替えるのにビルドし直す必要はない |
-| `WXT_EXTENSION_KEY` | 拡張 ID を固定する manifest `key`（公開鍵）。デフォルトは `src/lib/extension-id.ts` の値で、拡張 ID は `ooekohaokclpmkoofgilidblkdekfceb` になる。空文字を指定すると `key` を入れない |
+| `WXT_EXTENSION_KEY` | 拡張 ID を固定する manifest `key`（公開鍵）。デフォルトは `src/lib/extension-id.ts` の値で、拡張 ID は `ooekohaokclpmkoofgilidblkdekfceb` になる。空文字を指定すると `key` を入れない。変更した場合はサーバーの `EXTENSION_ALLOWED_ORIGINS` にその ID を設定する |
 
 ### 接続先の切り替え（実行時）
 
@@ -61,6 +63,5 @@ pnpm --filter @seiton/extension run test         # Vitest（アダプタは fixt
 
 1. `pnpm --filter @seiton/extension run build`
 2. `chrome://extensions` → デベロッパーモード → 「パッケージ化されていない拡張機能を読み込む」→ `.output/chrome-mv3/` を選択し、拡張 ID が `ooekohaokclpmkoofgilidblkdekfceb` であることを確認する
-3. staging の Cloud Run の `EXTENSION_ALLOWED_ORIGINS` に、この拡張 ID の Origin が入っていることを確認する（sota1235_terraform の `terraform/google/seiton-staging` で管理）
-4. 拡張のオプションページで接続先を staging の URL に変更して保存し、アクセス許可ダイアログを許可する
-5. seiton にログイン → Settings で Notion プリセットを有効化 → Notion の Connections（`app.notion.com/developers/connections`）を開き popup からスキャン → プレビュー → 同期 → seiton の Inventory に反映されることを確認
+3. 拡張のオプションページで接続先を staging の URL に変更して保存し、アクセス許可ダイアログを許可する
+4. seiton にログイン → Settings で Notion プリセットを有効化 → Notion の Connections（`app.notion.com/developers/connections`）を開き popup からスキャン → プレビュー → 同期 → seiton の Inventory に反映されることを確認

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_EXTENSION_ID, DEFAULT_EXTENSION_KEY } from './extension-id'
+import { DEFAULT_EXTENSION_ID } from '@seiton/shared'
+import { DEFAULT_EXTENSION_KEY } from './extension-id'
 
 describe('DEFAULT_EXTENSION_ID', () => {
   it('公開鍵から Chrome が算出する拡張 ID と一致する', () => {

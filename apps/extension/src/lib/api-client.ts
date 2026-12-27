@@ -33,7 +33,9 @@ export class ApiError extends Error {
 export class SeitonApiClient {
   constructor(
     private readonly baseUrl: string,
-    private readonly fetchFn: typeof fetch = fetch,
+    // fetch をそのまま持つと this.fetchFn() の this がクライアントになり、Chrome では
+    // Illegal invocation で必ず失敗するため、関数で包む
+    private readonly fetchFn: typeof fetch = (input, init) => fetch(input, init),
   ) {}
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {

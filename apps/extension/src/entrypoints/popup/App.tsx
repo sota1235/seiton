@@ -74,7 +74,7 @@ export function App() {
     } else if (res.error.code === 'ORIGIN_NOT_ALLOWED') {
       setSessionStatus('error')
       setError(
-        `seiton がこの拡張からのアクセスを許可していません。サーバーの EXTENSION_ALLOWED_ORIGINS に ` +
+        `seiton がこの拡張からのアクセスを許可していません。拡張とサーバーが最新か確認し、独自にビルドした拡張ならサーバーの EXTENSION_ALLOWED_ORIGINS に ` +
           `${extensionOrigin} を（末尾スラッシュなし・完全一致で）含めてください`,
       )
     } else {

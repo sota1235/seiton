@@ -126,7 +126,7 @@ function formatProbe(label: string, p: ProbeResult): string {
 export function formatDiagnostics(r: DiagnosticsReport): string {
   const lines = [
     `seiton sync ${r.extensionVersion}`,
-    `extensionOrigin: ${r.extensionOrigin}  ← EXTENSION_ALLOWED_ORIGINS に完全一致で含める値`,
+    `extensionOrigin: ${r.extensionOrigin}  ← サーバーの許可リストと完全一致する必要がある値（GET には付かない）`,
     `baseUrl: ${r.baseUrl}`,
     `hostPermission: ${r.hostPermissionGranted ? 'granted' : 'MISSING'}`,
     formatProbe('GET /api/health (no cookies)', r.health),

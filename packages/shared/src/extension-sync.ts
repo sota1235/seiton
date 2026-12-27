@@ -19,6 +19,12 @@ export const EXTENSION_SYNC_LIMITS = {
 export const EXTENSION_CLIENT_HEADER = 'x-seiton-client'
 export const EXTENSION_CLIENT_HEADER_VALUE = 'extension'
 
+/**
+ * 配布している拡張の ID。apps/extension/src/lib/extension-id.ts の公開鍵から決まる。
+ * サーバーは、環境変数の指定がなければこの拡張だけを許可する
+ */
+export const DEFAULT_EXTENSION_ID = 'ooekohaokclpmkoofgilidblkdekfceb'
+
 export type SyncDisposition = 'create' | 'update' | 'unchanged' | 'possible_duplicate'
 
 // サーバーに送る同期候補。ペイロード最小化のため、拡張内部でのみ使う表示用

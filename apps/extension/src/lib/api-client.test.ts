@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { SeitonApiClient, ApiError } from './api-client'
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -16,6 +16,24 @@ const PAYLOAD = {
 }
 
 describe('SeitonApiClient', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('既定の fetch を、クライアントを this にせずに呼ぶ', async () => {
+    // ブラウザの fetch は、グローバル以外を this にして呼ぶと Illegal invocation を投げる
+    const nativeLikeFetch = vi.fn(async function (this: unknown) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation')
+      return jsonResponse({ items: [], disappeared: [] })
+    })
+    vi.stubGlobal('fetch', nativeLikeFetch)
+
+    await expect(new SeitonApiClient('http://localhost:3000').previewSync(PAYLOAD)).resolves.toEqual({
+      items: [],
+      disappeared: [],
+    })
+  })
+
   it('セッション Cookie とクライアント識別ヘッダを付けてリクエストする', async () => {
     const fetchFn = vi.fn().mockResolvedValue(jsonResponse({ items: [], disappeared: [] }))
     const client = new SeitonApiClient('http://localhost:3000', fetchFn)

@@ -85,8 +85,7 @@ function Options() {
       </label>
       <p style={{ color: '#6b7280', fontSize: 12 }}>
         保存時に、この URL へのアクセス許可を Chrome が確認します（ビルドし直しは不要）。
-        あわせて seiton 側の EXTENSION_ALLOWED_ORIGINS にこの拡張の ID（
-        <code>{chrome.runtime.id}</code>）が登録されている必要があります。
+        この拡張の ID: <code>{chrome.runtime.id}</code>
       </p>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <button onClick={() => void handleSave()} style={{ padding: '6px 14px' }}>

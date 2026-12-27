@@ -40,7 +40,8 @@ Notion My integrations ←注入─ background (scripting API)
 - 認証は NextAuth セッション Cookie に相乗り（host_permissions を持つ拡張発リクエストは SameSite 制限・CORS の対象外）
 - seiton の接続先は固定しない: manifest に `optional_host_permissions`（`https://*/*` 等）を宣言し、オプションページで URL を保存した時点で `chrome.permissions.request` によりその Origin だけ実行時に許可を得る（`apps/extension/src/lib/permissions.ts`）。実行時に付与された権限は静的な host_permissions と同じ扱いのため、staging / prod の切り替えにビルドし直しは不要
 - `withExtensionAuth`（`apps/web/src/lib/extension-auth.ts`）が以下を検証:
-  - `Origin` が env `EXTENSION_ALLOWED_ORIGINS`（`chrome-extension://<id>` のカンマ区切り）に完全一致
+  - `Origin` が許可リストに完全一致。既定は公開鍵で ID を固定した配布版の拡張（`DEFAULT_EXTENSION_ID`）のみで、サーバーの設定は不要。env `EXTENSION_ALLOWED_ORIGINS`（`chrome-extension://<id>` のカンマ区切り）を設定すると既定を置き換える
+  - Chrome は拡張からの GET に `Origin` を付けないため、GET / HEAD に限り `Origin` なしも許可する（カスタムヘッダとセッションの検査は行う）
   - カスタムヘッダ `x-seiton-client: extension`（Web ページからは CORS preflight を通過できないため付与不可能）
   - 変更系は `Content-Type: application/json`
 - `apps/web/src/proxy.ts` の matcher から `api/extension` を除外（401 を JSON で返すため）

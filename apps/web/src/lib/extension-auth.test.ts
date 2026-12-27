@@ -17,6 +17,7 @@ vi.mock('@seiton/db', () => ({
   users: { id: 'id' },
 }))
 
+import { DEFAULT_EXTENSION_ID } from '@seiton/shared'
 import { withExtensionAuth } from './extension-auth'
 
 const EXTENSION_ORIGIN = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop'
@@ -67,19 +68,50 @@ describe('withExtensionAuth', () => {
     )
   })
 
-  it('EXTENSION_ALLOWED_ORIGINS 未設定の場合 500 を返す', async () => {
-    vi.stubEnv('EXTENSION_ALLOWED_ORIGINS', '')
+  it.each([undefined, ''])('EXTENSION_ALLOWED_ORIGINS が %j なら、配布している拡張だけを許可する', async (value) => {
+    vi.stubEnv('EXTENSION_ALLOWED_ORIGINS', value)
 
-    const res = await withExtensionAuth(okHandler)(makeRequest(), mockCtx)
+    const distributed = await withExtensionAuth(okHandler)(
+      makeRequest({ method: 'POST', origin: `chrome-extension://${DEFAULT_EXTENSION_ID}` }),
+      mockCtx,
+    )
+    const other = await withExtensionAuth(okHandler)(makeRequest({ method: 'POST' }), mockCtx)
 
-    expect(res.status).toBe(500)
+    expect(distributed.status).toBe(200)
+    expect(other.status).toBe(403)
+  })
+
+  it('EXTENSION_ALLOWED_ORIGINS を設定すると、既定の拡張は許可しない', async () => {
+    const res = await withExtensionAuth(okHandler)(
+      makeRequest({ method: 'POST', origin: `chrome-extension://${DEFAULT_EXTENSION_ID}` }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(403)
+  })
+
+  it('GET は Origin がなくても通す（Chrome は拡張からの GET に Origin を付けない）', async () => {
+    const res = await withExtensionAuth(okHandler)(makeRequest({ origin: null }), mockCtx)
+
+    expect(res.status).toBe(200)
+  })
+
+  it('Origin のない GET でも、カスタムヘッダがなければ 403 を返す', async () => {
+    const res = await withExtensionAuth(okHandler)(
+      makeRequest({ origin: null, clientHeader: null }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(403)
     expect(okHandler).not.toHaveBeenCalled()
   })
 
-  it('Origin ヘッダがない場合 403 を返す', async () => {
-    const res = await withExtensionAuth(okHandler)(makeRequest({ origin: null }), mockCtx)
+  it('POST は Origin がなければ 403 を返す', async () => {
+    const res = await withExtensionAuth(okHandler)(makeRequest({ method: 'POST', origin: null }), mockCtx)
 
     expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ code: 'ORIGIN_NOT_ALLOWED', receivedOrigin: null })
+    expect(okHandler).not.toHaveBeenCalled()
   })
 
   it('許可リストにない Origin は 403 を返し、受け取った Origin を code 付きで echo する', async () => {

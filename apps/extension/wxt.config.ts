@@ -35,7 +35,7 @@ export default defineConfig({
       ...LOCAL_HTTP_HOSTNAMES.map((hostname) => `http://${hostname}/*`),
     ],
     // key がないと、unpacked で読み込むディレクトリごとに拡張 ID が変わり、
-    // seiton 側の EXTENSION_ALLOWED_ORIGINS と一致しなくなる
+    // seiton が既定で許可する拡張 ID と一致しなくなる
     ...(extensionKey ? { key: extensionKey } : {}),
   },
 })
