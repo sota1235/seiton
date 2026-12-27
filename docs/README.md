@@ -45,6 +45,7 @@
 | [spec-note.md](specs/spec-note.md) | ノート（Note）による Credential / Location の束ね管理 |
 | [spec-issue-tracker.md](specs/spec-issue-tracker.md) | 要対応タスクからの Issue の作成と双方向同期（GitHub Issues。Jira は未実装） |
 | [spec-leak-matching.md](specs/spec-leak-matching.md) | gitleaks などで見つかった漏洩キーと台帳の突合（AWS / Google Cloud から） |
+| [spec-demo.md](specs/spec-demo.md) | 公開デモ（ログインなし・読み取り専用のデモモードと、デモデータ） |
 | [spec-user-docs.md](specs/spec-user-docs.md) | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | [spec-unified-service.md](specs/spec-unified-service.md) | サービス定義の Credential / Location 統合 |
 | [spec-location-service-type.md](specs/spec-location-service-type.md) | Location のサービス / タイプ・Manual インテグレーション廃止 |
@@ -64,6 +65,7 @@
 | ファイル | 内容 |
 |---|---|
 | [../CLAUDE.md](../CLAUDE.md) | 開発規約（テスト方針・DB 処理の指針・ドキュメント更新ルール・push 前チェック） |
+| [demo.md](guides/demo.md) | 公開デモの動かし方・公開のしかた・デモデータの直し方 |
 | [design-system.md](guides/design-system.md) | web アプリの部品・色・画面のルール |
 | [release-cli.md](guides/release-cli.md) | CLI（`@sota1235/seiton-cli`）の npm への公開手順・社内 registry での配布 |
 | [storybook.md](guides/storybook.md) | Storybook ガイド（書き方・モック方法） |

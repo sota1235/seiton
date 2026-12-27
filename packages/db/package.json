@@ -8,7 +8,9 @@
     ".": "./src/index.ts",
     "./constants": "./src/audit-log-constants.ts",
     "./location-type-keys": "./src/location-type-keys.ts",
-    "./seeds": "./src/seeds/index.ts"
+    "./seeds": "./src/seeds/index.ts",
+    "./seeds/demo": "./src/seeds/demo/index.ts",
+    "./seeds/demo/data": "./src/seeds/demo/data.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",

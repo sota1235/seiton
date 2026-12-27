@@ -198,9 +198,9 @@ GitHub Actions で動かす。staging への自動デプロイと本番環境は
 
 | ワークフロー | 契機 | 内容 |
 | --- | --- | --- |
-| `ci.yml` | PR・`main` への push | lint / 型チェック / 単体テスト / E2E |
+| `ci.yml` | PR・`main` への push | lint / 型チェック / 単体テスト / E2E（デモモードを含む） |
 | `lint-workflows.yml` | ワークフローの変更 | ワークフローの検査 |
-| `publish-images.yml` | `main` への push・`v*` タグ | web / migration / scanner / slack-app のイメージを GHCR に公開 |
+| `publish-images.yml` | `main` への push・`v*` タグ | web / migration / scanner / slack-app と、公開デモのイメージを GHCR に公開 |
 | `publish-cli.yml` | `cli-v*` タグ | CLI を npm に仮置き（`docs/guides/release-cli.md`） |
 
 ### 任意ブランチの手動 staging デプロイ

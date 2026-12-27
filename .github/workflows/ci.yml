@@ -165,6 +165,22 @@ jobs:
       - name: Run E2E tests
         run: pnpm test:e2e
 
+      # 公開デモ（docs/specs/spec-demo.md）。デモの組織だけがある DB でないと起動しないため、DB を分ける
+      - name: Prepare demo databases
+        if: ${{ !cancelled() }}
+        run: |
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE seiton_demo;'
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE seiton_demo_credentials;'
+          pnpm --filter @seiton/migration start
+          pnpm db:seed:demo
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/seiton_demo
+          CREDENTIALS_DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/seiton_demo_credentials
+
+      - name: Run demo E2E tests
+        if: ${{ !cancelled() }}
+        run: pnpm test:e2e:demo
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -28,7 +28,8 @@
 3. Phase 15（外部の Issue との連携）
    - `sota1235_terraform` に、scanner の `POST /sync/issues` を 5 分ごとに呼ぶ Cloud Scheduler を足す。**足すまで同期は動かない**
    - 実際の GitHub App と非公開リポジトリで、接続・作成・照合・同期を確かめる。照合は、作成した Issue に `performed_via_github_app` が入ることが前提。自動テストは GitHub の応答を置き換えている
-4. Phase 16（漏洩したキーの突合）の手順 3: 取り込みだけができるスコープ `leak_import` と Slack 通知
+4. 公開デモ（[spec-demo.md](specs/spec-demo.md)）の公開。デモモード・デモデータ・イメージはできている。`sota1235_terraform` と `seiton-deployer` に、専用の Cloud Run とデプロイを足す（[demo.md](guides/demo.md)）
+5. Phase 16（漏洩したキーの突合）の手順 3: 取り込みだけができるスコープ `leak_import` と Slack 通知
 
 ## フェーズの状態
 
