@@ -69,7 +69,7 @@ seiton location list --search <設置先の名前>
 seiton link create --credential <Credential の ID> --location <Location の ID>
 ```
 
-**キーの値そのものは渡さないでください。** `--hint` に渡すのは末尾の 4 文字だけです。
+**キーの値そのものは渡さないでください。** `--hint` に渡すのは末尾の 4 文字だけです。GitHub や OpenAI のトークンなど形で見分けられる値は、用途やノートの本文に入っていても送信前に拒否しますが、すべての値を見つけられるわけではありません。
 
 アーカイブや紐付けの解除など影響の大きい操作には `--yes` が必要です。`--dry-run` を付けると、送信せずに内容を確認できます。すべてのコマンドは `seiton --help` で確認できます。
 

@@ -2,6 +2,7 @@ import { Option, type Command } from 'commander'
 import { CliContext, type CliDeps } from '../context'
 import { CliError, EXIT_CODES, usageError } from '../errors'
 import { get, toSafeJson } from '../output'
+import { assertNoSecret } from '../secrets'
 import type { CommandDefinition, LocalValues, OptionDefinition, ResolvedRequest } from './definition'
 import { LEAK_COMMANDS } from './leak-commands'
 import { READ_COMMANDS } from './read-commands'
@@ -68,10 +69,15 @@ function registerApiCommand(program: Command, definition: CommandDefinition, dep
     const query: Record<string, string> = {}
     const fields: Record<string, unknown> = {}
     const local: LocalValues = {}
+    for (const [name, value] of Object.entries(params)) assertNoSecret(name, value)
     for (const { definition: option, key, flag } of options) {
       const raw = values[key]
       if (raw === undefined) continue
       const value = await convert(option, raw, flag, deps)
+      // 入力された文字列と、ファイルの内容など変換したあとの文字列の両方を調べる
+      for (const text of [raw, value].flat()) {
+        if (typeof text === 'string') assertNoSecret(option.inline?.name ?? flag.replace(/^--/, ''), text)
+      }
       if ('query' in option) query[option.query] = String(value)
       else if ('body' in option) fields[option.body] = value
       else if ('param' in option) params[option.param] = String(value)
