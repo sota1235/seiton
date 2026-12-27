@@ -55,10 +55,14 @@ describe('openaiRedactedValueToHint', () => {
     expect(openaiRedactedValueToHint('sk-proj-…wxyz')).toBe('sk-proj-...wxyz')
   })
 
+  it('伏せ字のない値は、キーそのものかもしれないため null にする', () => {
+    expect(openaiRedactedValueToHint(`sk-proj-${'A'.repeat(40)}`)).toBeNull()
+  })
+
   it('空・未設定は null、長い値は DB の上限に収める', () => {
     expect(openaiRedactedValueToHint(null)).toBeNull()
     expect(openaiRedactedValueToHint(' ')).toBeNull()
-    expect(openaiRedactedValueToHint('x'.repeat(200))).toHaveLength(50)
+    expect(openaiRedactedValueToHint(`sk-...${'x'.repeat(200)}`)).toHaveLength(50)
   })
 })
 

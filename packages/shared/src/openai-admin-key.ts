@@ -61,11 +61,11 @@ const IDENTIFIER_HINT_MAX_LENGTH = 50
 /**
  * API が返す伏せ字入りの値（redacted_value）を identifier_hint 用に整形する。
  * 伏せ字の表記（`sk-abc...def` / `sk-proj-****wxyz`）と長さは保証されていないため、
- * 伏せ字の並びを `...` に畳む
+ * 伏せ字の並びを `...` に畳む。伏せ字のない値はキーそのものかもしれないため、保存せず null にする
  */
 export function openaiRedactedValueToHint(redactedValue: string | null | undefined): string | null {
   const hint = redactedValue?.trim().replace(/(?:\*+|…|\.{2,})+/g, '...') ?? ''
-  return hint === '' ? null : hint.slice(0, IDENTIFIER_HINT_MAX_LENGTH)
+  return hint.includes('...') ? hint.slice(0, IDENTIFIER_HINT_MAX_LENGTH) : null
 }
 
 /** 突き合わせに使う末尾の最短文字数。これより短いと別のキーと一致し得る */
