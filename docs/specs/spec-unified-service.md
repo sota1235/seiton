@@ -185,6 +185,7 @@ Google Cloud / AWS が両側に重複定義されている。
 
 Phase 12 で導入した「Credential サービス / Location サービス」の**タブを廃止**し、
 `/settings/services` の 1 ページに統合する。`/settings/location-services` は削除。
+その後、Settings 全体はサービス・API トークン・組織のタブに分けた（[ADR 020](../adr/020-settings-tabs.md)）。サービスの一覧は 1 ページのまま。
 
 - サービス一覧（プリセット + カスタム）は現行のまま
 - サービス詳細ダイアログに **「キータイプ」「ロケーションタイプ」の 2 セクション**を表示し、

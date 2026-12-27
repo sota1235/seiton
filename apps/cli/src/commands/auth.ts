@@ -95,7 +95,7 @@ async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
     // 値を受け取れるのはこの 1 回だけなので、他の通信より先に保存する
     await save(value, exchanged.token).catch((err: unknown) => {
       ctx.warn(
-        `The token "${exchanged.token.name}" was issued but could not be saved. Revoke it at ${baseUrl}/settings/services.`,
+        `The token "${exchanged.token.name}" was issued but could not be saved. Revoke it at ${baseUrl}/settings/api-tokens.`,
       )
       throw err
     })
@@ -125,7 +125,7 @@ async function logout(ctx: CliContext): Promise<void> {
   const { token, ...rest } = profile
   await saveProfile(deps.env, ctx.profileName, rest)
   deps.stderr(
-    `The token "${token.name}" was removed from this machine but is still valid. Revoke it at ${profile.baseUrl}/settings/services.`,
+    `The token "${token.name}" was removed from this machine but is still valid. Revoke it at ${profile.baseUrl}/settings/api-tokens.`,
   )
   ctx.print({ loggedOut: true })
 }

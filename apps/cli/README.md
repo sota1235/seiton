@@ -20,10 +20,10 @@ seiton auth login --base-url https://<seiton の URL>
 ブラウザで承認画面が開きます。トークンの名前・スコープ・有効期限を確認して承認すると（登録や更新をするなら、スコープは**読み取りと書き込み**を選びます）、API トークンが OS のキーチェーンに保存されます。承認後にブラウザが開く `http://127.0.0.1:...` の URL には一度だけ使えるコードが含まれるため、他の人に渡さないでください。
 
 - ブラウザを自動で開けないときは、表示された URL を**同じマシンの**ブラウザで開きます（`--no-browser` で自動起動を止められます）
-- SSH 先などブラウザのない環境では、**Settings** 画面で発行した API トークンを標準入力から渡します: `seiton auth login --with-token < token.txt`
+- SSH 先などブラウザのない環境では、**Settings** 画面の **API トークン** タブで発行した API トークンを標準入力から渡します: `seiton auth login --with-token < token.txt`
 - CI では、環境変数 `SEITON_TOKEN` と `SEITON_BASE_URL` を設定すればログインは不要です
 - キーチェーンが使えない環境では、警告を出して `~/.config/seiton/credentials.json`（本人のみ読み取り可）に保存します。`--storage file` で明示的に選ぶこともできます
-- `seiton auth logout` は手元のトークンを消すだけです。無効にするには **Settings** 画面で失効してください
+- `seiton auth logout` は手元のトークンを消すだけです。無効にするには **Settings** 画面の **API トークン** タブで失効してください
 
 ## コマンド
 
