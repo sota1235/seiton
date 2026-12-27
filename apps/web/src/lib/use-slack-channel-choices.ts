@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiErrorMessage } from './api-error'
 import type { SlackChannelList } from './slack-channels'
 
-/** 選べるチャンネル。取得できなければ理由を持つ */
-export type SlackChannelChoices = SlackChannelList | { unavailableReason: string }
+/** チャンネルの一覧。取得できなければ理由を持つ。更新だけに失敗したときは、前回の一覧に reloadError を付ける */
+export type SlackChannelChoices = (SlackChannelList & { reloadError?: string }) | { unavailableReason: string }
 
 const LOAD_ERROR = 'Slack のチャンネルを取得できませんでした。'
 
@@ -32,7 +32,11 @@ export function useSlackChannelChoices(url: string, enabled: boolean) {
       const loadId = ++latestLoad.current
       void fetchChoices(url, refresh).then((result) => {
         if (loadId !== latestLoad.current) return
-        setChoices(result)
+        setChoices((prev) =>
+          'unavailableReason' in result && prev && 'channels' in prev
+            ? { ...prev, reloadError: result.unavailableReason }
+            : result,
+        )
         setReloading(false)
       })
     },

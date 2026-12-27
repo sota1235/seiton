@@ -189,8 +189,8 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | 対象 | Task の `expired` / `rotation_due` / `expiring_soon` と同じ条件（`packages/db/src/services/credential-deadline-service.ts`） |
 | 内容 | 種別ごとに期限の早い順で 10 件まで。残りは件数だけを載せる。対象が 0 件なら送らない |
 | 環境変数 | `SLACK_BOT_TOKEN`（未設定なら何もしない）、`SEITON_WEB_URL`（未設定ならリンクを付けない） |
-| 必要な権限 | `chat:write`。チャンネルの一覧に `channels:read`（公開）と `groups:read`（非公開）、参加に `channels:join` |
-| チャンネルの一覧 | web が `conversations.list` で取得し、5 分間使い回す（web にも `SLACK_BOT_TOKEN` が必要）。公開チャンネルはすべて、非公開チャンネルは App が参加しているものだけが出る。トークンや権限がなければ、チャンネル ID の入力に切り替える |
+| 必要な権限 | `chat:write`。チャンネルの一覧に `channels:read`（公開）と `groups:read`（非公開）、参加に `channels:join`、本人が参加しているかの確認に `users:read.email` |
+| チャンネルの一覧 | web が `conversations.list` で取得し、5 分間使い回す。更新の操作でも 30 秒以内は取り直さない（web にも `SLACK_BOT_TOKEN` が必要）。公開チャンネルはすべて、非公開チャンネルは App が参加しているものだけが出る。トークンや権限がなければ、チャンネル ID の入力に切り替える |
 | チャンネルへの参加 | 保存時に `conversations.info` で確かめ、参加していなければ `conversations.join` で参加する。参加できなければ保存しない。非公開チャンネルには参加できないため、先に App を招待しておく |
 
 - 1 つのチャンネルへの送信に失敗しても、ほかのチャンネルには送る。二重に届くのを防ぐため再試行はせず、失敗した件数をレスポンスとログに残す
@@ -202,10 +202,11 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | --- | --- | --- | --- |
 | 組織のチャンネルの変更 | できる | できない | できない |
 | チームのチャンネルの追加・削除 | できる | できる | できない |
-| 選べる公開チャンネル | すべて | すべて | — |
+| 選べる公開チャンネル（社外と共有しているものを除く） | すべて | すべて | — |
 | 選べる非公開チャンネル | App が参加しているもの | App と本人の両方が参加しているもの | — |
 | 一覧を取得できないときの ID の入力 | できる | できない | — |
 
 - ロールの権限 `team:manage_notifications` は全員が持ち、対象のチームに所属しているかをサービス層（`assertTeamNotificationsManageable`）で確かめる。理由は [ADR 018](../adr/018-team-notification-channels.md)
 - 本人が参加している非公開チャンネルは、seiton のメールアドレスから `users.lookupByEmail` で Slack のユーザーを引き、`users.conversations` で確かめる
+- 社外と共有しているチャンネル（`is_ext_shared`。承認待ちの `is_pending_ext_shared` を含む）は、選択肢に出さず、保存時にも拒否する。設定後に共有された場合は、送信時に確かめないため送り続け、画面に警告を出す
 - いずれも API トークンからは変更できない

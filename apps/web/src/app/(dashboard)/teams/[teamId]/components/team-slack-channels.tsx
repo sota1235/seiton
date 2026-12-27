@@ -65,9 +65,13 @@ export function TeamSlackChannels({
 
   let hint: string | null = null
   if (unavailableReason) {
-    hint = `${unavailableReason}${canEnterId ? 'チャンネル ID を直接入力してください。' : 'チャンネルの追加は admin に依頼してください。'}`
+    hint = `${unavailableReason}${canEnterId ? 'チャンネル ID を直接入力してください。' : '時間をおいて一覧を更新しても直らないときは、チャンネルの追加を admin に依頼してください。'}`
+  } else if (choices && 'reloadError' in choices && choices.reloadError) {
+    hint = `${choices.reloadError}前回の一覧を表示しています。`
   } else if (selected && !selected.isMember) {
     hint = '追加すると、Slack App がこのチャンネルに参加します。'
+  } else if (choices && 'truncated' in choices && choices.truncated) {
+    hint = 'チャンネルが多いため、一部だけを表示しています。見つからないときは、Slack でチャンネルに App を招待してください。'
   } else if (channels) {
     hint = '見つからない非公開チャンネルは、Slack でチャンネルに App を招待してから一覧を更新してください。'
   }
@@ -84,7 +88,14 @@ export function TeamSlackChannels({
             const label = channel ? slackChannelLabel(channel) : channelId
             return (
               <li key={channelId} className="flex items-center justify-between py-2 text-sm text-gray-900">
-                {label}
+                <span>
+                  {label}
+                  {channel?.isExternal && (
+                    <span className="block text-xs text-red-600">
+                      Credential の名前が社外の人にも見えるため、削除してください。
+                    </span>
+                  )}
+                </span>
                 {canManage && (
                   <button
                     type="button"
@@ -131,16 +142,18 @@ export function TeamSlackChannels({
             >
               追加
             </button>
-            <button
-              type="button"
-              onClick={onReload}
-              disabled={reloading}
-              className="text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
-            >
-              {reloading ? '取得中...' : '一覧を更新'}
-            </button>
           </div>
         </form>
+      )}
+      {canManage && (
+        <button
+          type="button"
+          onClick={onReload}
+          disabled={reloading}
+          className="mt-3 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+        >
+          {reloading ? '取得中...' : '一覧を更新'}
+        </button>
       )}
       {canManage && hint && <p className="mt-2 text-xs text-gray-500">{hint}</p>}
     </div>

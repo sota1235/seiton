@@ -114,9 +114,9 @@ describe('notifyDeadlines', () => {
     expect(bodies[0].text).not.toContain('Platform')
     expect(bodies[1].text).toContain('（Platform）')
     expect(mocks.findCredentialDeadlines.mock.calls.map(([, scope]) => scope)).toEqual([
-      { kind: 'unrouted' },
+      { kind: 'unrouted', routedTeamIds: ['team-1'] },
       { kind: 'team', teamId: 'team-1' },
-      { kind: 'unrouted' },
+      { kind: 'unrouted', routedTeamIds: [] },
     ])
   })
 })

@@ -263,6 +263,7 @@ export type {
 } from './services/slack-notification-service'
 export {
   assertTeamNotificationsManageable,
+  assertTeamSlackChannelAddable,
   getTeamSlackChannels,
   addTeamSlackChannel,
   removeTeamSlackChannel,

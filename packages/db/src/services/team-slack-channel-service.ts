@@ -58,23 +58,34 @@ export type ChangeTeamSlackChannelParams = {
   channelId: string
 }
 
+async function assertAddable(executor: Pick<typeof db, 'select'>, teamId: string, channelId: string): Promise<void> {
+  const existing = await executor
+    .select({ channelId: teamSlackChannels.channelId })
+    .from(teamSlackChannels)
+    .where(eq(teamSlackChannels.teamId, teamId))
+  if (existing.some((row) => row.channelId === channelId)) {
+    throw new TeamServiceError('このチャンネルはすでに追加されています', 'DUPLICATE_CHANNEL')
+  }
+  if (existing.length >= TEAM_SLACK_CHANNEL_MAX) {
+    throw new TeamServiceError(`通知チャンネルは ${TEAM_SLACK_CHANNEL_MAX} 個まで設定できます`, 'TOO_MANY_CHANNELS')
+  }
+}
+
+/** 追加できない操作で Slack App だけがチャンネルに参加しないよう、参加の前に権限・重複・上限を確かめる */
+export async function assertTeamSlackChannelAddable(requester: TeamRequester, channelId: string): Promise<void> {
+  await assertTeamNotificationsManageable(requester)
+  await assertAddable(db, requester.teamId, channelId)
+}
+
 export async function addTeamSlackChannel(params: ChangeTeamSlackChannelParams): Promise<void> {
   const { actor, teamId, organizationId, role, channelId } = params
   await assertTeamNotificationsManageable({ teamId, organizationId, userId: actor.actorId, role })
 
   await db.transaction(async (tx) => {
     // 同時に追加されても上限と重複を正しく判定できるよう、チームの行をロックする
-    await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for('update')
-    const existing = await tx
-      .select({ channelId: teamSlackChannels.channelId })
-      .from(teamSlackChannels)
-      .where(eq(teamSlackChannels.teamId, teamId))
-    if (existing.some((row) => row.channelId === channelId)) {
-      throw new TeamServiceError('このチャンネルはすでに追加されています', 'DUPLICATE_CHANNEL')
-    }
-    if (existing.length >= TEAM_SLACK_CHANNEL_MAX) {
-      throw new TeamServiceError(`通知チャンネルは ${TEAM_SLACK_CHANNEL_MAX} 個まで設定できます`, 'TOO_MANY_CHANNELS')
-    }
+    const [team] = await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for('update')
+    if (!team) throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
+    await assertAddable(tx, teamId, channelId)
 
     await tx.insert(teamSlackChannels).values({ id: createId(), teamId, channelId })
     await createAuditLog(

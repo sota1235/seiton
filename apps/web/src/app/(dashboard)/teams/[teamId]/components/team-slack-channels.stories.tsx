@@ -31,6 +31,15 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 export const Empty: Story = { args: { channelIds: [] } }
+export const ExternallyShared: Story = {
+  args: {
+    channelIds: ['C0123456789'],
+    choices: {
+      channels: [{ id: 'C0123456789', name: 'partner', isPrivate: false, isExternal: true, isMember: true }],
+      truncated: false,
+    },
+  },
+}
 export const ReadOnly: Story = { args: { canManage: false, choices: null } }
 export const UnavailableForMember: Story = {
   args: { choices: { unavailableReason: 'この環境には Slack のトークンが設定されていません。' } },

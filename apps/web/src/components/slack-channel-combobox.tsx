@@ -9,6 +9,7 @@ const MAX_VISIBLE = 100
 
 export type SlackChannelComboboxProps = {
   id: string
+  /** 社外と共有しているものは、選択中の名前の表示にだけ使い、選択肢には出さない */
   channels: SlackChannel[]
   /** 選択中のチャンネル ID。未選択は空文字 */
   value: string
@@ -28,7 +29,7 @@ export function SlackChannelCombobox({ id, channels, value, noneLabel, onSelect 
   const inputRef = useRef<HTMLInputElement>(null)
 
   const query = search.trim().replace(/^#/, '').toLowerCase()
-  const matched = query ? channels.filter((channel) => channel.name.toLowerCase().includes(query)) : channels
+  const matched = channels.filter((channel) => !channel.isExternal && channel.name.toLowerCase().includes(query))
   const options = [
     ...(noneLabel && !query ? [{ id: '', label: noneLabel }] : []),
     ...matched.slice(0, MAX_VISIBLE).map((channel) => ({ id: channel.id, label: slackChannelLabel(channel) })),

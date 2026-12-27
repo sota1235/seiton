@@ -4,6 +4,7 @@ import type { NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   usersFindFirst: vi.fn(),
   assertTeamNotificationsManageable: vi.fn(),
+  assertTeamSlackChannelAddable: vi.fn(),
   getTeamSlackChannels: vi.fn(),
   addTeamSlackChannel: vi.fn(),
   removeTeamSlackChannel: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock('@seiton/db', () => {
     assertValidActor: vi.fn(),
     TeamServiceError,
     assertTeamNotificationsManageable: mocks.assertTeamNotificationsManageable,
+    assertTeamSlackChannelAddable: mocks.assertTeamSlackChannelAddable,
     getTeamSlackChannels: mocks.getTeamSlackChannels,
     addTeamSlackChannel: mocks.addTeamSlackChannel,
     removeTeamSlackChannel: mocks.removeTeamSlackChannel,
@@ -78,9 +80,13 @@ describe('チームの通知チャンネル API', () => {
     expect(mocks.ensureSlackChannelJoined).toHaveBeenCalledWith(CHANNEL_ID, {})
   })
 
-  it('チームを変更できない人の操作では、Slack App を参加させない', async () => {
-    mocks.assertTeamNotificationsManageable.mockRejectedValue(forbidden())
-    expect((await post()).status).toBe(403)
+  it.each([
+    ['FORBIDDEN', 403],
+    ['TOO_MANY_CHANNELS', 409],
+    ['DUPLICATE_CHANNEL', 409],
+  ])('追加できない（%s）ときは、Slack App を参加させない', async (code, status) => {
+    mocks.assertTeamSlackChannelAddable.mockRejectedValue(new TeamServiceError('追加できません', code as 'FORBIDDEN'))
+    expect((await post()).status).toBe(status)
     expect(mocks.ensureSlackChannelJoined).not.toHaveBeenCalled()
     expect(mocks.addTeamSlackChannel).not.toHaveBeenCalled()
   })

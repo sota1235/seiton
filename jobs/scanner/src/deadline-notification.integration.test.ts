@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import {
   addTeamMember,
   addTeamSlackChannel,
+  assertTeamSlackChannelAddable,
   auditLogs,
   credentialKeyTypes,
   createTeam,
@@ -68,7 +69,7 @@ describe('findCredentialDeadlines（実 DB）', () => {
     await add('both', { rotationPeriodDays: 90, lastRotatedAt: daysFromNow(-65), issuerExpiresAt: daysFromNow(3) })
     await add('no-deadline', {})
 
-    result = await findCredentialDeadlines(organizationId, { kind: 'unrouted' }, 2)
+    result = await findCredentialDeadlines(organizationId, { kind: 'unrouted', routedTeamIds: [] }, 2)
   })
 
   it('有効期限切れは、発行元で消失・アーカイブ済み・他の組織のものを含めない', () => {
@@ -150,6 +151,7 @@ describe('チームの通知チャンネル（実 DB）', () => {
     const [routed, other, silent] = [await team('routed'), await team('other'), await team('silent')]
     await addChannel(routed, 'C1')
     await addChannel(other, 'C2')
+    await addChannel(other, 'C3')
     const expired = { issuerExpiresAt: daysFromNow(-1) }
     const addNote = async (credentialId: string, ownerTeamId: string, status = 'active') => {
       const id = createId()
@@ -165,15 +167,20 @@ describe('チームの通知チャンネル（実 DB）', () => {
     // Credential 自身のチームが、ノートのチームより優先される
     await addNote(await add('own-over-note', { ...expired, ownerTeamId: other }), routed)
 
+    // チームの違うノートに入っていれば、それぞれのチームに送る
+    const shared = await add('via-two-notes', expired)
+    await addNote(shared, routed)
+    await addNote(shared, other)
+
     const names = async (scope: Parameters<typeof findCredentialDeadlines>[1]) =>
       (await findCredentialDeadlines(organizationId, scope, 10)).expired.items.map((item) => item.name).sort()
-    expect(await names({ kind: 'team', teamId: routed })).toEqual(['own', 'via-note'])
-    expect(await names({ kind: 'team', teamId: other })).toEqual(['own-over-note'])
-    expect(await names({ kind: 'unrouted' })).toEqual(['no-team', 'team-without-channel', 'via-archived-note'])
+    expect(await names({ kind: 'team', teamId: routed })).toEqual(['own', 'via-note', 'via-two-notes'])
+    expect(await names({ kind: 'team', teamId: other })).toEqual(['own-over-note', 'via-two-notes'])
+    expect(await names({ kind: 'unrouted', routedTeamIds: [routed, other] })).toEqual(['no-team', 'team-without-channel', 'via-archived-note'])
 
     const targets = (await listSlackNotificationTargets()).filter((target) => target.organizationId === organizationId)
     expect(targets.map((target) => [target.team?.name, target.channelIds]).sort()).toEqual([
-      ['other', ['C2']],
+      ['other', ['C2', 'C3']],
       ['routed', ['C1']],
     ])
   })
@@ -203,6 +210,9 @@ describe('チームの通知チャンネル（実 DB）', () => {
     const teamId = await team('full')
     for (let i = 0; i < TEAM_SLACK_CHANNEL_MAX; i++) await addChannel(teamId, `C${i}`)
 
+    const requester = { teamId, organizationId, userId: 'admin-1', role: 'admin' as const }
+    await expect(assertTeamSlackChannelAddable(requester, 'C0')).rejects.toMatchObject({ code: 'DUPLICATE_CHANNEL' })
+    await expect(assertTeamSlackChannelAddable(requester, 'C99')).rejects.toMatchObject({ code: 'TOO_MANY_CHANNELS' })
     await expect(addChannel(teamId, 'C0')).rejects.toMatchObject({ code: 'DUPLICATE_CHANNEL' })
     await expect(addChannel(teamId, 'C99')).rejects.toMatchObject({ code: 'TOO_MANY_CHANNELS' })
 

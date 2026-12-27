@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 mocks.tx['insert'] = mocks.insert
 mocks.tx['update'] = mocks.update
 mocks.tx['delete'] = mocks.deleteFn
+mocks.tx['select'] = () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) })
 
 vi.mock('../index', () => ({
   db: {
