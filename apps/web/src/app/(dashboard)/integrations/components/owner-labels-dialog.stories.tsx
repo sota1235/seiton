@@ -9,7 +9,7 @@ const meta = {
     open: true,
     integrationId: 'int_test001',
     integrationType: 'gcp',
-    currentKeys: { team: 'team', admin: 'owner' },
+    currentKeys: { team: 'seiton-team', admin: 'seiton-owner' },
     onClose: () => {},
     onSaved: () => {},
   },
@@ -20,7 +20,7 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
-/** 自動で設定していない接続。AWS と 1Password ではタグを読み取る */
+/** 自動で設定していない接続。既定のキーを入れておく。AWS と 1Password ではタグを読み取る */
 export const NotConfigured: Story = {
   args: { integrationType: 'aws', currentKeys: { team: null, admin: null } },
 }

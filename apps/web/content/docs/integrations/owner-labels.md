@@ -22,9 +22,9 @@ GitHub・Cloudflare・Devin のシークレットにはラベルを付けられ�
 
 1. **Integrations** 画面でインテグレーションの行をクリックし、詳細ページを開きます
 2. **接続設定** の **チームのラベル** の行で **変更する** をクリックします
-3. 読み取るラベルのキーを入力します。片方だけでも設定できます
-   - **チームのラベル** — オーナーチームを書いたラベルのキー（例: `team`）
-   - **管理者のラベル** — 管理者を書いたラベルのキー（例: `owner`）
+3. 読み取るラベルのキーを確認します。初めて設定するときは、既定のキーが入力されています。すでに付けているラベルを使うときは、そのキーに書き換えてください。片方だけ使うときは、もう片方を空にします
+   - **チームのラベル** — オーナーチームを書いたラベルのキー（既定: `seiton-team`）
+   - **管理者のラベル** — 管理者を書いたラベルのキー（既定: `seiton-owner`）
 4. **保存する** をクリックし、**スキャン実行** をクリックします
 
 設定できるのは組織の管理者だけです。
@@ -45,13 +45,13 @@ GitHub・Cloudflare・Devin のシークレットにはラベルを付けられ�
 ラベルの値には、大文字・空白・「@」・「.」を使えません。「-」か「_」に置き換えて書きます。
 
 ```bash
-gcloud secrets update my-secret --update-labels=team=platform-team,owner=taro-yamada
+gcloud secrets update my-secret --update-labels=seiton-team=platform-team,seiton-owner=taro-yamada
 ```
 
 アノテーションには、チーム名やメールアドレスをそのまま書けます。オーナーチームは、アノテーションとラベルの両方にあればアノテーションを使います。管理者は、両方に書いた人を設定します。
 
 ```bash
-gcloud secrets update my-secret --update-annotations=owner=taro.yamada@example.com
+gcloud secrets update my-secret --update-annotations=seiton-owner=taro.yamada@example.com
 ```
 
 ### AWS
@@ -60,7 +60,7 @@ gcloud secrets update my-secret --update-annotations=owner=taro.yamada@example.c
 
 ### 1Password
 
-タグを「キー/値」の形で付けます（例: `team/platform-team`、`owner/taro.yamada@example.com`）。「/」の代わりに「:」や「=」も使えます。管理者を複数設定するときは、タグを人数分付けます。
+タグを「キー/値」の形で付けます（例: `seiton-team/platform-team`、`seiton-owner/taro.yamada@example.com`）。「/」の代わりに「:」や「=」も使えます。管理者を複数設定するときは、タグを人数分付けます。
 
 ## 設定したあとの動き
 

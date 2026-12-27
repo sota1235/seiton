@@ -492,6 +492,9 @@ test.describe('インテグレーション', () => {
       'href',
       '/docs/integrations/owner-labels',
     )
+    // 未設定なら既定のキーが入っている
+    await expect(dialog.getByLabel('チームのラベル')).toHaveValue('seiton-team')
+    await expect(dialog.getByLabel('管理者のラベル')).toHaveValue('seiton-owner')
     await dialog.getByLabel('チームのラベル').fill('squad')
     await dialog.getByLabel('管理者のラベル').fill('maintainer')
     await dialog.getByRole('button', { name: '保存する' }).click()
@@ -504,6 +507,10 @@ test.describe('インテグレーション', () => {
     await dialog.getByLabel('チームのラベル').clear()
     await dialog.getByRole('button', { name: '保存する' }).click()
     await expect(teamRow).toContainText('—')
+    // 意図して空にした項目には、既定のキーを入れ直さない
+    await teamRow.getByRole('button', { name: '変更する' }).click()
+    await expect(dialog.getByLabel('チームのラベル')).toHaveValue('')
+    await dialog.getByRole('button', { name: 'キャンセル' }).click()
     await expect(adminRow).toContainText('maintainer')
 
     await disconnectFromDetail(page, displayName)

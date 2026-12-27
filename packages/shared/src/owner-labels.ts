@@ -16,6 +16,12 @@ export const OWNER_LABEL_KEY_MAX_LENGTH = 128
 /** どのキーのラベルを読むか。null は自動で設定しない */
 export type OwnerLabelKeys = { team: string | null; admin: string | null }
 
+/**
+ * 設定するときの初期値。接続先でほかの用途に付けた `team` や `owner` のラベルと混ざらないよう、
+ * seiton 用と分かる名前にする
+ */
+export const DEFAULT_OWNER_LABEL_KEYS = { team: 'seiton-team', admin: 'seiton-owner' } as const
+
 function normalizeKey(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const key = value.trim()
