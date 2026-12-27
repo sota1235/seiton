@@ -1,11 +1,12 @@
-import { spawn } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { execFileSync, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_ADMIN_USER, E2E_BASE_URL, E2E_ORG } from './env'
-import { createServiceFixture, uniqueName } from './helpers'
+import { createCredential, createServiceFixture, uniqueName } from './helpers'
 
 // apps/cli を実際のサーバーに対して実行し、API と CLI の食い違いを検知する
 
@@ -14,6 +15,8 @@ const TSX = createRequire(path.join(CLI_DIR, 'package.json')).resolve('tsx/cli')
 
 function startCli(configDir: string, ...argv: string[]) {
   const child = spawn(process.execPath, [TSX, path.join(CLI_DIR, 'src/index.ts'), ...argv], {
+    // `leak import` はカレントディレクトリの Git リポジトリを読む
+    cwd: configDir,
     env: { PATH: process.env.PATH, NODE_ENV: 'test', SEITON_CONFIG_DIR: configDir, SEITON_BASE_URL: E2E_BASE_URL },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -164,5 +167,34 @@ test.describe('seiton CLI', () => {
     // 変更履歴から、どのトークンで行った操作かが分かる
     const { logs } = await runJson<{ logs: { apiTokenName: string | null }[] }>('credential', 'history', id)
     expect(logs[0]?.apiTokenName).toBe(tokenName)
+  })
+
+  test('gitleaks のレポートから、漏洩したキーの場所を取り込める', async ({ page, request }) => {
+    const service = await createServiceFixture(request)
+    const newKeyId = () => `AKIA${randomBytes(8).toString('hex').toUpperCase()}`
+    const [known, unknown] = [newKeyId(), newKeyId()]
+    await createCredential(request, service, { identifierHint: known })
+    await loginAndApprove(page, '読み取りと書き込み')
+
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', '-c', 'commit.gpgsign=false', ...args], {
+        cwd: configDir,
+        encoding: 'utf8',
+      }).trim()
+    git('init', '-q')
+    await writeFile(path.join(configDir, 'app.env'), `A=${known}\nB=${unknown}\n`)
+    git('add', 'app.env')
+    git('commit', '-q', '-m', 'add')
+    const Commit = git('rev-parse', 'HEAD')
+    const report = [1, 2].map((line) => ({
+      RuleID: 'aws-access-token', File: 'app.env', StartLine: line, EndLine: line, Commit, Secret: 'REDACTED',
+    }))
+    await writeFile(path.join(configDir, 'report.json'), JSON.stringify(report))
+
+    const command = ['leak', 'import', 'report.json', '--repository', `e2e/${uniqueName('repo')}`]
+    const keys = { inInventory: 1, notInInventory: 1 }
+    expect(await runJson(...command)).toMatchObject({ created: 2, updated: 0, keys })
+    // 送り直しても増えない
+    expect(await runJson(...command)).toMatchObject({ created: 0, updated: 2, keys })
   })
 })

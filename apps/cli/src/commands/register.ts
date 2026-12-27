@@ -3,10 +3,11 @@ import { CliContext, type CliDeps } from '../context'
 import { CliError, EXIT_CODES, usageError } from '../errors'
 import { get, toSafeJson } from '../output'
 import type { CommandDefinition, LocalValues, OptionDefinition, ResolvedRequest } from './definition'
+import { LEAK_COMMANDS } from './leak-commands'
 import { READ_COMMANDS } from './read-commands'
 import { WRITE_COMMANDS } from './write-commands'
 
-export const API_COMMANDS: readonly CommandDefinition[] = [...READ_COMMANDS, ...WRITE_COMMANDS]
+export const API_COMMANDS: readonly CommandDefinition[] = [...READ_COMMANDS, ...WRITE_COMMANDS, ...LEAK_COMMANDS]
 
 const GROUP_DESCRIPTIONS: Record<string, string> = {
   credential: 'Credentials (API keys, service account keys, ...)',
@@ -20,6 +21,7 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
   team: 'Teams',
   user: 'Users',
   integration: 'Integrations and their scan history',
+  leak: 'Leaked keys found by secret scanners',
 }
 
 export function registerApiCommands(program: Command, deps: CliDeps): void {
@@ -76,6 +78,10 @@ function registerApiCommand(program: Command, definition: CommandDefinition, dep
       else local[option.local] = value
     }
 
+    if (definition.execute) {
+      await definition.execute(await CliContext.create(deps, command), params, local)
+      return
+    }
     if (definition.requiresChange && Object.keys(fields).length === 0) {
       throw usageError(`Nothing to update. Specify at least one of: ${options.map(({ flag }) => flag).join(', ')}`)
     }
