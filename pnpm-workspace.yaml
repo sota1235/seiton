@@ -32,3 +32,8 @@ trustPolicyExclude:
   - eslint-import-resolver-typescript@3.10.1
   - next-auth@5.0.0-beta.32
   - semver@6.3.1
+
+# vitest は vite 6〜8 を受け付けるため、ロックファイルを更新すると apps/web の Storybook 用の
+# vite 6 に統合されることがある。apps/web/vitest.config.ts は vite 8 の設定（oxc）を使うので、8 に固定する
+overrides:
+  'vitest>vite': ^8.1.7
