@@ -1,10 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Trash2, Plus } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
 import { ErrorBanner } from '@/components/error-banner'
 import { ServiceIcon } from '@/components/icons'
+import { Button, IconButton } from '@/components/ui/button'
+import { Input } from '@/components/ui/field'
 import type { ServiceSettingsService } from './service-settings-view'
 
 const API_BASE = '/api/settings/services'
@@ -30,8 +32,8 @@ function TypeSection({ label, types, canManage, onAdd, onDelete }: TypeSectionPr
   const [adding, setAdding] = useState(false)
   const [deletingType, setDeletingType] = useState<string | null>(null)
 
-  const presetTypes = types.filter((t) => t.isPreset)
-  const customTypes = types.filter((t) => !t.isPreset)
+  // プリセット由来のタイプは消せないため、先にまとめて並べる
+  const sortedTypes = [...types.filter((t) => t.isPreset), ...types.filter((t) => !t.isPreset)]
 
   async function handleAdd() {
     if (!newTypeName.trim()) return
@@ -55,73 +57,51 @@ function TypeSection({ label, types, canManage, onAdd, onDelete }: TypeSectionPr
 
   return (
     <div>
-      <h4 className="text-xs font-semibold text-gray-500 uppercase mb-2">{label}</h4>
+      <h4 className="mb-2 text-sm font-semibold">{label}</h4>
 
-      {presetTypes.length > 0 && (
-        <div className="border rounded-md divide-y mb-3">
-          {presetTypes.map((t) => (
-            <div key={t.id} className="flex items-center justify-between px-3 py-2">
-              <span className="text-sm text-gray-700">{t.name}</span>
-              <span className="text-xs text-gray-400">プリセット</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {customTypes.length > 0 && (
-        <div className="border rounded-md divide-y mb-3">
-          {customTypes.map((t) => (
-            <div key={t.id} className="flex items-center justify-between px-3 py-2">
-              <span className="text-sm text-gray-700">{t.name}</span>
-              {canManage && (
-                <button
-                  onClick={() => handleDelete(t.id)}
-                  disabled={deletingType === t.id}
-                  className="text-gray-400 hover:text-red-600 disabled:opacity-50 transition-colors"
-                >
-                  {deletingType === t.id ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="w-3.5 h-3.5" />
-                  )}
-                </button>
+      {sortedTypes.length > 0 ? (
+        <ul className="mb-3 divide-y rounded-md border">
+          {sortedTypes.map((t) => (
+            <li key={t.id} className="flex min-h-10 items-center justify-between gap-2 py-1 pl-3 pr-2">
+              <span className="min-w-0 text-sm [overflow-wrap:anywhere]">{t.name}</span>
+              {t.isPreset ? (
+                <span className="pr-1 text-xs text-muted-foreground">プリセット</span>
+              ) : (
+                canManage && (
+                  <IconButton
+                    label={`${t.name} を削除する`}
+                    icon={<Trash2 />}
+                    onClick={() => handleDelete(t.id)}
+                    disabled={deletingType === t.id}
+                  />
+                )
               )}
-            </div>
+            </li>
           ))}
-        </div>
-      )}
-
-      {presetTypes.length === 0 && customTypes.length === 0 && !canManage && (
-        <p className="text-sm text-gray-400 mb-3">{label}はまだ登録されていません。</p>
+        </ul>
+      ) : (
+        <p className="mb-3 text-sm text-muted-foreground">{label}はまだ登録されていません。</p>
       )}
 
       {canManage && (
         <div className="flex items-center gap-2">
-          <input
+          <Input
             type="text"
             value={newTypeName}
             onChange={(e) => setNewTypeName(e.target.value)}
             placeholder={`${label}名を入力...`}
-            className="flex-1 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+            aria-label={`${label}名`}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && newTypeName.trim()) {
+              // 変換を確定する Enter では追加しない
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && newTypeName.trim()) {
                 e.preventDefault()
                 handleAdd()
               }
             }}
           />
-          <button
-            onClick={handleAdd}
-            disabled={adding || !newTypeName.trim()}
-            className="flex items-center gap-1 text-sm px-3 py-1.5 rounded-md bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-50 transition-colors"
-          >
-            {adding ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Plus className="w-3.5 h-3.5" />
-            )}
-            追加
-          </button>
+          <Button icon={<Plus />} onClick={handleAdd} busy={adding} disabled={!newTypeName.trim()}>
+            追加する
+          </Button>
         </div>
       )}
     </div>
@@ -231,7 +211,6 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
       }
       className="max-w-lg"
     >
-
       <div className="p-5 space-y-6">
         {error && <ErrorBanner message={error} />}
 
@@ -251,43 +230,32 @@ export function ServiceDetailDialog({ service, onClose, onUpdated, canManage }: 
           onDelete={(typeId) => deleteType('location-types', typeId)}
         />
 
-        {/* Danger zone */}
         {canManage && (
-          <div className="border-t pt-4">
-            {service.isPreset ? (
-              <button
-                onClick={handleDeactivate}
-                disabled={deactivating}
-                className="w-full text-sm py-2 px-4 rounded-md border border-red-300 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
-              >
-                {deactivating ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    無効化中...
-                  </span>
-                ) : (
-                  'プリセットを無効化'
-                )}
-              </button>
-            ) : (
-              <button
-                onClick={handleDeleteService}
-                disabled={deleting}
-                className="w-full text-sm py-2 px-4 rounded-md border border-red-300 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
-              >
-                {deleting ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    削除中...
-                  </span>
-                ) : (
-                  'サービスを削除'
-                )}
-              </button>
-            )}
-            <p className="text-xs text-gray-400 mt-1.5 text-center">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+            <p className="text-xs text-muted-foreground">
               使用中の Credential / Location がある場合は{service.isPreset ? '無効化' : '削除'}できません
             </p>
+            {service.isPreset ? (
+              <Button
+                variant="danger"
+                className="ml-auto"
+                onClick={handleDeactivate}
+                busy={deactivating}
+                busyLabel="無効化中..."
+              >
+                サービスを無効化する
+              </Button>
+            ) : (
+              <Button
+                variant="danger"
+                className="ml-auto"
+                onClick={handleDeleteService}
+                busy={deleting}
+                busyLabel="削除中..."
+              >
+                サービスを削除する
+              </Button>
+            )}
           </div>
         )}
       </div>

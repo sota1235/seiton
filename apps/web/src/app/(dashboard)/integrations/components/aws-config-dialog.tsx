@@ -1,8 +1,11 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
+import { ErrorBanner } from '@/components/error-banner'
+import { FormFooter } from '@/components/form-footer'
+import { TextField } from '@/components/ui/field'
 import { AWSExternalIdField } from './credential-forms'
 
 type AWSConfigDialogProps = {
@@ -31,9 +34,6 @@ export function AWSConfigDialog({
   externalId,
   onSaved,
 }: AWSConfigDialogProps) {
-  // 複数インスタンスが同時に存在しうるため、id はインスタンス固有にする
-  const roleArnId = useId()
-  const regionId = useId()
   const [roleArn, setRoleArn] = useState(currentRoleArn ?? '')
   const [region, setRegion] = useState(currentRegion ?? '')
   const [isSaving, setIsSaving] = useState(false)
@@ -79,57 +79,27 @@ export function AWSConfigDialog({
 
         <AWSExternalIdField externalId={externalId} />
 
-        <div>
-          <label htmlFor={roleArnId} className="block text-xs font-medium text-gray-600 mb-1">
-            IAM ロール ARN <span className="text-red-500">*</span>
-          </label>
-          <input
-            id={roleArnId}
-            required
-            type="text"
-            value={roleArn}
-            onChange={(e) => setRoleArn(e.target.value)}
-            placeholder="arn:aws:iam::123456789012:role/seiton-scanner"
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
-          />
-        </div>
+        <TextField
+          label="IAM ロール ARN"
+          required
+          value={roleArn}
+          onChange={(e) => setRoleArn(e.target.value)}
+          placeholder="arn:aws:iam::123456789012:role/seiton-scanner"
+          className="font-mono"
+        />
+        <TextField
+          label="リージョン"
+          required
+          value={region}
+          onChange={(e) => setRegion(e.target.value)}
+          placeholder="ap-northeast-1"
+          className="font-mono"
+          hint="リージョンを変更すると、変更前のリージョンで検出した Location は次回のスキャンで削除済みになります"
+        />
 
-        <div>
-          <label htmlFor={regionId} className="block text-xs font-medium text-gray-600 mb-1">
-            リージョン <span className="text-red-500">*</span>
-          </label>
-          <input
-            id={regionId}
-            required
-            type="text"
-            value={region}
-            onChange={(e) => setRegion(e.target.value)}
-            placeholder="ap-northeast-1"
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
-          />
-          <p className="text-xs text-gray-400 mt-0.5">
-            リージョンを変更すると、変更前のリージョンで検出した Location は次回のスキャンで削除済みになります
-          </p>
-        </div>
+        {error && <ErrorBanner message={error} />}
 
-        {error && <p className="text-xs text-red-600">{error}</p>}
-
-        <div className="flex items-center gap-2 justify-end pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            キャンセル
-          </button>
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="px-4 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
-          >
-            {isSaving ? '保存中...' : '保存する'}
-          </button>
-        </div>
+        <FormFooter onCancel={onClose} submitLabel="保存する" busyLabel="保存中..." isSubmitting={isSaving} />
       </form>
     </Dialog>
   )

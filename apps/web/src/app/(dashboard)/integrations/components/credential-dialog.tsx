@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
+import { Button } from '@/components/ui/button'
 import { AnthropicCredentialForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordCredentialForm } from './credential-forms'
 
 // フォームを持つ種別の一覧。フォームの分岐を追加したらここにも追加する
@@ -94,10 +95,9 @@ export function CredentialDialog({
       title={hasExistingCredential ? '認証情報を更新' : '認証情報を設定'}
       className="max-w-lg p-0"
     >
-
       <div className="p-5 space-y-4">
         {hasExistingCredential && (
-          <p className="text-xs text-amber-600">
+          <p className="text-sm text-muted-foreground">
             保存済みの認証情報は表示できません。入力した内容で全項目が上書きされます。
           </p>
         )}
@@ -142,21 +142,17 @@ export function CredentialDialog({
           />
         )}
         {!SUPPORTED_CREDENTIAL_FORM_TYPES.includes(integrationType) && (
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-muted-foreground">
             このインテグレーションタイプの認証情報設定はまだサポートされていません。
           </p>
         )}
       </div>
 
       {hasExistingCredential && (
-        <div className="px-5 pb-4 border-t pt-4">
-          <button
-            onClick={handleDelete}
-            disabled={isDeleting}
-            className="text-xs text-red-600 hover:text-red-800 disabled:opacity-50"
-          >
-            {isDeleting ? '削除中...' : '認証情報を削除'}
-          </button>
+        <div className="border-t px-5 py-4">
+          <Button variant="danger" size="sm" onClick={handleDelete} busy={isDeleting} busyLabel="削除中...">
+            認証情報を削除する
+          </Button>
         </div>
       )}
     </Dialog>

@@ -34,7 +34,7 @@ const meta = {
     onSubmit: () => {},
     isSaving: false,
     error: null,
-    submitLabel: '作成する',
+    submitLabel: '接続する',
   },
   beforeEach: mockProvisioning({ status: 200, body: { email: TENANT_EMAIL } }),
 } satisfies Meta<typeof GCPCredentialForm>

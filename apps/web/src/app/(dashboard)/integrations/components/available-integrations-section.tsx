@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { IntegrationType } from '@seiton/shared'
 import { IntegrationIcon } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { Section } from '@/components/ui/section'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
 import { CreateIntegrationDialog } from './create-integration-dialog'
 
@@ -40,31 +42,27 @@ export function AvailableIntegrationsSection({ awsExternalId }: { awsExternalId:
   const [dialogType, setDialogType] = useState<IntegrationType | null>(null)
 
   return (
-    <div className="mt-8">
-      <h3 className="text-sm font-semibold text-gray-700 mb-3">利用可能なインテグレーション</h3>
-      <div className="space-y-3">
+    <Section title="利用可能なインテグレーション" className="mt-8">
+      <ul className="-mx-5 -mb-5 divide-y border-t">
         {availableIntegrations.map((integration) => (
-          <div
+          <li
             key={integration.type}
             data-testid="available-integration"
-            className="flex items-center justify-between p-4 border rounded-lg bg-white"
+            className="flex items-center justify-between gap-3 px-5 py-3"
           >
-            <div className="flex items-center gap-3">
-              <IntegrationIcon type={integration.type} className="w-6 h-6" />
-              <div>
+            <div className="flex min-w-0 items-center gap-3">
+              <IntegrationIcon type={integration.type} className="h-6 w-6 shrink-0" />
+              <div className="min-w-0">
                 <p className="text-sm font-medium">{INTEGRATION_TYPE_LABELS[integration.type]}</p>
                 <p className="text-xs text-muted-foreground">{integration.description}</p>
               </div>
             </div>
-            <button
-              onClick={() => setDialogType(integration.type)}
-              className="px-3 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 transition-colors"
-            >
+            <Button size="sm" onClick={() => setDialogType(integration.type)}>
               接続する
-            </button>
-          </div>
+            </Button>
+          </li>
         ))}
-      </div>
+      </ul>
 
       {dialogType && (
         <CreateIntegrationDialog
@@ -75,6 +73,6 @@ export function AvailableIntegrationsSection({ awsExternalId }: { awsExternalId:
           awsExternalId={awsExternalId}
         />
       )}
-    </div>
+    </Section>
   )
 }

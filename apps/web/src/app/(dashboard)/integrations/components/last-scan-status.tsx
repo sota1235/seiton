@@ -47,12 +47,14 @@ export function LastScanStatus({
   const scanLogsHref = `/integrations/${integrationId}/scan-logs`
 
   // 最新の実行が完走している場合、lastScannedAt はその実行を指すため 1 行にまとめる。
+  // 成功なら日時だけを出す。
   // 一部失敗のときは admin をスキャン履歴（原因の確認先）へ誘導する
   if (display === 'success' || display === 'partial') {
-    const text = `最終スキャン: ${formatDateTime(latestScanLog.startedAt)}（${SCAN_LOG_STATUS_LABELS[display]}）`
+    const status = display === 'partial' ? `（${SCAN_LOG_STATUS_LABELS[display]}）` : ''
+    const text = `最終スキャン: ${formatDateTime(latestScanLog.startedAt)}${status}`
     if (canViewScanLogs && display === 'partial') {
       return (
-        <NextLink href={scanLogsHref} className="text-xs text-amber-600 hover:underline" suppressHydrationWarning>
+        <NextLink href={scanLogsHref} className="text-xs text-warning hover:underline" suppressHydrationWarning>
           {text}
         </NextLink>
       )
@@ -67,15 +69,14 @@ export function LastScanStatus({
   // 失敗・実行中・中断: データの鮮度（最終スキャン）を残したまま最新の実行の状態を併記する
   const attemptText = `最新の実行: ${formatDateTime(latestScanLog.startedAt)}（${SCAN_LOG_STATUS_LABELS[display]}）`
   return (
-    <p className={className}>
+    <p className={`${className} flex flex-wrap gap-x-3`}>
       <span suppressHydrationWarning>{lastScannedText}</span>
-      {' ・ '}
       {canViewScanLogs && display === 'failed' ? (
-        <NextLink href={scanLogsHref} className="text-red-600 hover:underline" suppressHydrationWarning>
+        <NextLink href={scanLogsHref} className="text-danger hover:underline" suppressHydrationWarning>
           {attemptText}
         </NextLink>
       ) : (
-        <span className={display === 'failed' ? 'text-red-600' : ''} suppressHydrationWarning>{attemptText}</span>
+        <span className={display === 'failed' ? 'text-danger' : ''} suppressHydrationWarning>{attemptText}</span>
       )}
     </p>
   )

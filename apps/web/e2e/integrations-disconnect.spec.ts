@@ -32,7 +32,7 @@ test.describe('インテグレーションの切断', () => {
     await openIntegrationDetail(page, displayName)
     await page
       .getByTestId('integration-disconnect-section')
-      .getByRole('button', { name: '切断', exact: true })
+      .getByRole('button', { name: '切断する' })
       .click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByText('インテグレーションの切断')).toBeVisible()
@@ -84,7 +84,7 @@ test.describe('インテグレーションの切断', () => {
     await openIntegrationDetail(page, displayName)
     await page
       .getByTestId('integration-disconnect-section')
-      .getByRole('button', { name: '切断', exact: true })
+      .getByRole('button', { name: '切断する' })
       .click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: '切断する' }).click()
@@ -96,7 +96,7 @@ test.describe('インテグレーションの切断', () => {
     await expect(page).toHaveURL(new RegExp(`/integrations/${integrationId}$`))
     // ボタンは再度押せる状態に戻る
     await expect(
-      page.getByTestId('integration-disconnect-section').getByRole('button', { name: '切断', exact: true }),
+      page.getByTestId('integration-disconnect-section').getByRole('button', { name: '切断する' }),
     ).toBeEnabled()
 
     // 接続は残っており、API でも切断されていない
@@ -120,7 +120,7 @@ test.describe('インテグレーションの切断', () => {
     await openIntegrationDetail(page, displayName)
     await page
       .getByTestId('integration-disconnect-section')
-      .getByRole('button', { name: '切断', exact: true })
+      .getByRole('button', { name: '切断する' })
       .click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('スキャンで検出された Location / Credential も削除する').check()

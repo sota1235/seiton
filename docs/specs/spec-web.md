@@ -184,16 +184,16 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 
 | 列 | 内容 |
 | --- | --- |
-| 名前 + 要約 | 表示名と、種別・接続先を見分ける 1 行要約（`integration-summary.ts`。例: `GitHub ・ App ID 123456`、`1Password ・ 同期タグ seiton ・ 同期候補 3 件`）。対応が必要な状態（「認証情報未設定」「切断済み」）のときだけ、表示名の横にバッジを出す |
+| 名前 + 要約 | 表示名と、種別・接続先を見分ける 1 行要約（`integration-summary.ts`。例: 種別 `GitHub` と `App ID 123456`。1Password は同期タグと「同期候補 3 件」）。対応が必要な状態（「認証情報未設定」「切断済み」）のときだけ、表示名の横にバッジを出す |
 | 最新のスキャン | 最新の実行の日時。成功以外のときだけステータスバッジを添える。履歴がなければ「未スキャン」 |
 | スキャン実行 | 日常操作として一覧にも置く（`integration:trigger_scan`） |
 
 **詳細ページ**（`/integrations/:id`。`[id]/layout.tsx` がヘッダーとタブを描画）
 
-- ヘッダー: 表示名・種別・最終スキャン（最新の実行が完走していなければその状態を併記）と、日常操作（**スキャン実行**、1Password は **同期対象を管理** + 未承認候補の件数バッジ）
+- ヘッダー: 表示名・種別・最終スキャン（最新の実行が完走していなければその状態を併記）と、日常操作（**スキャン実行**、1Password は **同期対象を管理する** + 未承認候補の件数バッジ）
 - タブ: **概要**（`/integrations/:id`）・**スキャン履歴**（`/integrations/:id/scan-logs`。`integration:view_scan_logs` のみ）
-- 概要タブ「接続設定」: 表示名（**変更**）・認証情報（**更新** / **設定**、「インベントリで見る」リンク）・種別ごとの接続先情報（GitHub: App ID / Installation ID、Google Cloud: 認証方式 / Organization / Project ID / Service Account、Cloudflare: Account ID、AWS: IAM ロール ARN / リージョン（**接続設定を編集**）、1Password: 同期タグ / アカウント URL）
-- 概要タブ「切断」: 切断の説明とキー失効手順への導線、**切断** ボタン（`integration:delete`）。日常操作から離して置く
+- 概要タブ「接続設定」: 表示名（**変更する**）・認証情報（**更新する** / **設定する**、「インベントリで見る」リンク）・種別ごとの接続先情報（GitHub: App ID / Installation ID、Google Cloud: 認証方式 / Organization / Project ID / Service Account、Cloudflare: Account ID、AWS: IAM ロール ARN / リージョン（**編集する**）、1Password: 同期タグ / アカウント URL）
+- 概要タブ「切断」: 切断の説明とキー失効手順への導線、**切断する** ボタン（`integration:delete`）。日常操作から離して置く
 - 切断済み（disconnected）の接続は一覧に出ないが、詳細ページは参照できる（操作は出さず、スキャン履歴を接続の記録として確認できる）
 
 **接続後の変更操作**（いずれも admin のみ、詳細ページの「接続設定」から）
@@ -203,7 +203,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 
 **接続フロー**
 
-種別ごとのフォームに、接続先の情報と認証情報を入力して保存する。必要な権限と手順は、利用者向けドキュメント（`apps/web/content/docs/integrations/`）を正とする。
+種別ごとのフォームに、接続先の情報と認証情報を入力し、**接続する** を押す。必要な権限と手順は、利用者向けドキュメント（`apps/web/content/docs/integrations/`）を正とする。
 
 - **GitHub**: GitHub App の App ID・秘密鍵・Installation ID
 - **Google Cloud**: seiton が払い出すサービスアカウントへのロール付与、またはサービスアカウントキー（`docs/specs/spec-gcp-keyless.md`）

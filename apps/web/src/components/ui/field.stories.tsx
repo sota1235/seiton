@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { Field, Input, SearchInput, Select, Textarea } from './field'
+import { Field, Input, SearchInput, Select, Textarea, TextField } from './field'
 
 const meta = {
   title: 'UI/Field',
   component: Field,
-  subcomponents: { Input, SearchInput, Select, Textarea },
+  subcomponents: { Input, SearchInput, Select, Textarea, TextField },
   tags: ['autodocs'],
   args: { htmlFor: 'name', label: 'チーム名', children: <Input id="name" placeholder="例: Platform" /> },
 } satisfies Meta<typeof Field>
@@ -49,4 +49,9 @@ export const TextareaField: Story = {
 /** 一覧の上に置く検索欄 */
 export const Search: Story = {
   render: () => <SearchInput placeholder="名前で検索..." className="w-64" />,
+}
+
+/** ラベル・補足・入力欄をまとめて書けるもの */
+export const WithTextField: Story = {
+  render: () => <TextField label="表示名" hint="画面上の表示だけが変わります。" defaultValue="GitHub" required />,
 }

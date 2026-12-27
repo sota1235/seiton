@@ -1,11 +1,12 @@
 'use client'
 
+import { Fragment } from 'react'
 import { IntegrationIcon } from '@/components/icons'
 import { ScanLogStatusBadge, resolveScanLogDisplayStatus } from '@/components/scan-log-status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { List, ListRow } from '@/components/ui/list'
-import { formatDateTime } from '@/lib/utils'
+import { cn, formatDateTime } from '@/lib/utils'
 import { usesStoredCredential, type IntegrationSummaryPart } from '../integration-summary'
 import type { LatestScanLogInfo } from './last-scan-status'
 import { useIntegrationScan } from './use-integration-scan'
@@ -62,10 +63,11 @@ function IntegrationRow({ item, canScan }: { item: IntegrationListItem; canScan:
       title={item.displayName}
       badge={<ConnectionBadge item={item} />}
       description={item.summary.map((part, index) => (
-        <span key={index}>
-          {index > 0 && ' ・ '}
-          <span className={part.emphasis ? 'text-link font-medium' : undefined}>{part.text}</span>
-        </span>
+        <Fragment key={index}>
+          {/* 読み上げとコピーで前の項目とつながらないよう、空白を置く */}
+          {index > 0 && ' '}
+          <span className={cn(index > 0 && 'ml-2', part.emphasis && 'font-medium text-warning')}>{part.text}</span>
+        </Fragment>
       ))}
       meta={<ScanSummary item={item} />}
       actions={

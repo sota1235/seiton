@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
+import { FormFooter } from '@/components/form-footer'
 
 /**
  * インテグレーションの切断確認ダイアログ。
@@ -35,13 +36,12 @@ export function DeleteIntegrationDialog({
 
   return (
     <Dialog open={open} onClose={close} title="インテグレーションの切断" className="max-w-md p-0">
-
       <div className="p-5 space-y-4">
-        <p className="text-sm text-gray-700">
+        <p className="text-sm">
           「{integrationName}」の接続を切断しますか？
         </p>
 
-        <p className="text-xs text-gray-500">
+        <p className="text-sm text-muted-foreground">
           スキャンで検出した Location / Credential と、seiton が預かっていた認証情報の
           インベントリ記録は残ります（seiton への格納を表す Location は解消されます）。
           残った記録は「切断済み連携由来」の要対応として表示され、掃除やアーカイブの
@@ -55,35 +55,30 @@ export function DeleteIntegrationDialog({
             type="checkbox"
             checked={deleteAssociatedData}
             onChange={(e) => setDeleteAssociatedData(e.target.checked)}
-            className="mt-0.5 rounded border-gray-300"
+            className="mt-0.5"
           />
-          <span className="text-xs text-gray-600">
+          <span className="text-sm">
             スキャンで検出された Location / Credential も削除する
           </span>
         </label>
 
         {deleteAssociatedData && (
-          <p className="text-xs text-amber-600">
+          <p className="text-sm text-danger">
             このインテグレーション経由で検出された NHI データと、自動登録された認証情報の
             Credential がすべて削除されます。この操作は取り消せません。
           </p>
         )}
       </div>
 
-      <div className="flex items-center justify-end gap-2 px-5 py-4 border-t">
-        <button
-          onClick={close}
-          className="px-4 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-        >
-          キャンセル
-        </button>
-        <button
-          onClick={confirm}
-          className="px-4 py-1.5 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
-        >
-          切断する
-        </button>
-      </div>
+      <FormFooter
+        onCancel={close}
+        onSubmit={confirm}
+        submitLabel="切断する"
+        busyLabel="切断中..."
+        isSubmitting={false}
+        variant="danger"
+        className="border-t px-5 py-4"
+      />
     </Dialog>
   )
 }

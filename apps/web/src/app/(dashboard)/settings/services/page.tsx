@@ -1,5 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { db, organizations } from '@seiton/db'
+import { DescriptionItem, DescriptionList } from '@/components/ui/description-list'
+import { Page, PageHeader } from '@/components/ui/page'
+import { Section } from '@/components/ui/section'
 import { auth } from '@/lib/auth'
 import { getDeploymentInfo } from '@/lib/deployment-info'
 import { ServiceSettingsView } from '../components/service-settings-view'
@@ -21,39 +24,24 @@ export default async function SettingsServicesPage() {
   const deploymentInfo = getDeploymentInfo()
 
   return (
-    <div className="p-4 sm:p-8 max-w-4xl">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold">Settings</h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          サービス・キータイプ・ロケーションタイプ管理
-        </p>
-      </div>
-
-      {organization && (
-        <section className="mb-8">
-          <h3 className="text-sm font-semibold text-gray-700 mb-3">組織情報</h3>
-          <div className="border rounded-lg divide-y">
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm text-gray-600">組織名</span>
-              <span className="text-sm font-medium text-gray-900">{organization.name}</span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm text-gray-600">組織 ID</span>
-              <code className="text-sm text-gray-900 bg-gray-50 border rounded px-2 py-0.5 select-all">
+    <Page>
+      <PageHeader title="Settings" />
+      <div className="space-y-6">
+        {organization && (
+          <Section title="組織情報">
+            <DescriptionList>
+              <DescriptionItem term="組織名">{organization.name}</DescriptionItem>
+              <DescriptionItem term="組織 ID" className="select-all font-mono">
                 {organization.id}
-              </code>
-            </div>
-          </div>
-        </section>
-      )}
-
-      <DeploymentInfoSection info={deploymentInfo} />
-
-      <SlackNotificationSection />
-
-      <ApiTokensSection />
-
-      <ServiceSettingsView />
-    </div>
+              </DescriptionItem>
+            </DescriptionList>
+          </Section>
+        )}
+        <DeploymentInfoSection info={deploymentInfo} />
+        <SlackNotificationSection />
+        <ApiTokensSection />
+        <ServiceSettingsView />
+      </div>
+    </Page>
   )
 }

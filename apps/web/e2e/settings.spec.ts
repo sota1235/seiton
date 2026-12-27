@@ -21,6 +21,17 @@ test.describe('サービス設定', () => {
     await expect(section.getByText('ローカル開発環境で動作しています', { exact: false })).toBeVisible()
   })
 
+  test('サービスを取得できないときは、空の一覧ではなくやり直しを出す', async ({ page }) => {
+    const API = '**/api/settings/services'
+    await page.route(API, (route) => route.fulfill({ status: 500, json: { error: 'error' } }))
+    await page.goto('/settings/services')
+    await expect(page.getByText('サービスの取得に失敗しました。')).toBeVisible()
+
+    await page.unroute(API)
+    await page.getByRole('button', { name: '再読み込み' }).click()
+    await expect(page.getByTestId('service-row').first()).toBeVisible()
+  })
+
   // 通知先は組織で 1 つなので、並列に実行すると互いの設定を上書きする
   test.describe('Slack 通知', () => {
     test.describe.configure({ mode: 'default' })
@@ -36,7 +47,7 @@ test.describe('サービス設定', () => {
 
       const section = page.getByTestId('slack-notification-section')
       const combobox = section.getByRole('combobox', { name: 'チャンネル' })
-      const save = section.getByRole('button', { name: '保存' })
+      const save = section.getByRole('button', { name: '保存する' })
       await expect(combobox).toBeVisible()
 
       channels.push({ id: channelId, name: 'security-alerts', isPrivate: false, isExternal: false, isMember: false })
@@ -69,7 +80,7 @@ test.describe('サービス設定', () => {
 
       const section = page.getByTestId('slack-notification-section')
       const input = section.getByLabel('チャンネル ID')
-      const save = section.getByRole('button', { name: '保存' })
+      const save = section.getByRole('button', { name: '保存する' })
       await expect(section.getByText('Slack からチャンネルを取得できませんでした。')).toBeVisible()
 
       await input.fill('#general')
@@ -101,13 +112,13 @@ test.describe('サービス設定', () => {
     const addDialog = page.getByRole('dialog')
     await expect(addDialog.getByText('カスタムサービスを追加')).toBeVisible()
     await addDialog.getByPlaceholder('例: Stripe').fill(serviceName)
-    await addDialog.getByRole('button', { name: '作成', exact: true }).click()
+    await addDialog.getByRole('button', { name: '追加する' }).click()
 
     const serviceRow = page.getByTestId('service-row').filter({ hasText: serviceName })
     await expect(serviceRow).toBeVisible()
 
     // 管理ダイアログでキータイプ・ロケーションタイプを追加
-    await serviceRow.getByRole('button', { name: '管理' }).click()
+    await serviceRow.getByRole('button', { name: 'タイプを管理する' }).click()
     const detailDialog = page.getByRole('dialog')
     await expect(detailDialog.getByText(serviceName)).toBeVisible()
 

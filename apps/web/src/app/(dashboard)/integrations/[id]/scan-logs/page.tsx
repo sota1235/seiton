@@ -40,14 +40,9 @@ export default async function ScanLogsPage({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h3 className="text-lg font-semibold">スキャン履歴</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          スキャン実行履歴。履歴は 90 日間保持されます。
-        </p>
-        <div className="mt-2">
-          <DocsLink slug="integrations/scan-logs" label="スキャン履歴の見方" />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">履歴は 90 日間保持されます。</p>
+        <DocsLink slug="integrations/scan-logs" label="スキャン履歴の見方" />
       </div>
 
       <ScanLogList

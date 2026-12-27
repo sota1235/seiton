@@ -1,16 +1,22 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Loader2, Plus, ChevronRight, Check } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { ServiceIcon } from '@/components/icons'
 import { usePermission } from '@/components/auth/permission-provider'
 import { DocsLink } from '@/components/docs-link'
+import { ErrorBanner } from '@/components/error-banner'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { Button } from '@/components/ui/button'
+import { Section } from '@/components/ui/section'
+import { apiErrorMessage } from '@/lib/api-error'
 import { ServiceDetailDialog } from './service-detail-dialog'
 import { AddServiceDialog } from './add-service-dialog'
 
 const PRESETS_PATH = '/api/settings/service-presets'
 const API_BASE = '/api/settings/services'
+const ACTIVATE_ERROR = 'サービスの有効化に失敗しました。'
 
 type TypeInfo = {
   id: string
@@ -37,8 +43,29 @@ type PresetItem = {
   locationTypes: TypeInfo[]
 }
 
-function typeCountLabel(item: { keyTypes: TypeInfo[]; locationTypes: TypeInfo[] }): string {
-  return `キータイプ: ${item.keyTypes.length}件・ロケーションタイプ: ${item.locationTypes.length}件`
+/** サービス 1 件の行。右端に、有効化か管理のボタンを置く */
+function ServiceRow({
+  service,
+  children,
+}: {
+  service: { name: string; keyTypes: TypeInfo[]; locationTypes: TypeInfo[] }
+  children: React.ReactNode
+}) {
+  return (
+    <li data-testid="service-row" className="flex min-h-14 items-center justify-between gap-3 px-5 py-2">
+      <div className="flex min-w-0 items-center gap-3">
+        <ServiceIcon serviceName={service.name} />
+        <div className="min-w-0">
+          <p className="text-sm font-medium [overflow-wrap:anywhere]">{service.name}</p>
+          <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+            <span>キータイプ {service.keyTypes.length} 件</span>
+            <span>ロケーションタイプ {service.locationTypes.length} 件</span>
+          </p>
+        </div>
+      </div>
+      {children}
+    </li>
+  )
 }
 
 export function ServiceSettingsView() {
@@ -48,7 +75,9 @@ export function ServiceSettingsView() {
   const [presets, setPresets] = useState<PresetItem[]>([])
   const [services, setServices] = useState<ServiceSettingsService[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [activating, setActivating] = useState<string | null>(null)
+  const [activateError, setActivateError] = useState<string | null>(null)
 
   const [detailService, setDetailService] = useState<ServiceSettingsService | null>(null)
   const [showAddDialog, setShowAddDialog] = useState(false)
@@ -59,27 +88,27 @@ export function ServiceSettingsView() {
         fetch(PRESETS_PATH),
         fetch(API_BASE),
       ])
-      if (presetsRes.ok) {
-        const data = await presetsRes.json()
-        setPresets(
-          (data.presets as PresetItem[]).map((p) => ({ ...p, iconUrl: p.iconUrl ?? null })),
-        )
+      if (!presetsRes.ok || !servicesRes.ok) {
+        throw new Error(`HTTP ${presetsRes.status} / ${servicesRes.status}`)
       }
-      if (servicesRes.ok) {
-        const data = await servicesRes.json()
-        const normalized = (data.services as ServiceSettingsService[]).map(
-          (s) => ({ ...s, iconUrl: s.iconUrl ?? null }),
-        )
-        setServices(normalized)
-        // 詳細ダイアログが開いている場合、最新データで更新
-        setDetailService((prev) => {
-          if (!prev) return null
-          const updated = normalized.find((s) => s.id === prev.id)
-          return updated ?? null
-        })
-      }
+      const [presetsData, data] = await Promise.all([presetsRes.json(), servicesRes.json()])
+      setPresets(
+        (presetsData.presets as PresetItem[]).map((p) => ({ ...p, iconUrl: p.iconUrl ?? null })),
+      )
+      const normalized = (data.services as ServiceSettingsService[]).map(
+        (s) => ({ ...s, iconUrl: s.iconUrl ?? null }),
+      )
+      setServices(normalized)
+      setLoadFailed(false)
+      // 詳細ダイアログが開いている場合、最新データで更新
+      setDetailService((prev) => {
+        if (!prev) return null
+        const updated = normalized.find((s) => s.id === prev.id)
+        return updated ?? null
+      })
     } catch (err) {
       console.error(err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -91,15 +120,18 @@ export function ServiceSettingsView() {
 
   async function handleActivate(presetId: string) {
     setActivating(presetId)
+    setActivateError(null)
     try {
       const res = await fetch(`${API_BASE}/activate-preset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ presetId }),
       })
-      if (res.ok) {
-        await fetchData()
-      }
+      if (res.ok) await fetchData()
+      else setActivateError(await apiErrorMessage(res, ACTIVATE_ERROR))
+    } catch (err) {
+      console.error(err)
+      setActivateError(ACTIVATE_ERROR)
     } finally {
       setActivating(null)
     }
@@ -110,120 +142,76 @@ export function ServiceSettingsView() {
     if (svc) setDetailService(svc)
   }
 
+  const manageLabel = canManage ? 'タイプを管理する' : 'タイプを見る'
   const customServices = services.filter((s) => !s.isPreset)
 
-  if (loading) {
-    return <LoadingIndicator />
+  if (loading) return <LoadingIndicator />
+  // 一度表示したあとの再取得に失敗したときは、開いているダイアログごと消さないよう一覧を残す
+  if (loadFailed && services.length === 0 && presets.length === 0) {
+    return <LoadError message="サービスの取得に失敗しました。" onRetry={fetchData} />
   }
 
   return (
-    <div>
-      <div className="mb-4">
-        <DocsLink slug="settings/services" label="サービス設定の考え方を見る" />
-      </div>
+    <>
+      {loadFailed && <ErrorBanner message="サービスの一覧を更新できませんでした。ページを再読み込みしてください。" />}
 
-      {/* Preset services */}
-      <section className="mb-8">
-        <h3 className="text-sm font-semibold text-gray-700 mb-3">プリセットサービス</h3>
-        <div className="border rounded-lg divide-y">
-          {presets.map((preset) => {
-            const activated = preset.isActivated
-            const isActivating = activating === preset.id
-            return (
-              <div
-                key={preset.id}
-                data-testid="service-row"
-                className="flex items-center justify-between px-4 py-3"
-              >
-                <div className="flex items-center gap-3">
-                  <div className={`w-5 h-5 rounded flex items-center justify-center ${activated ? 'bg-gray-900 text-white' : 'border-2 border-gray-300'}`}>
-                    {activated && <Check className="w-3 h-3" />}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <ServiceIcon serviceName={preset.name} />
-                    <span className="text-sm font-medium text-gray-900">{preset.name}</span>
-                    <span className="text-xs text-gray-400 ml-1">
-                      {typeCountLabel(preset)}
-                    </span>
-                  </div>
-                </div>
-                <div>
-                  {activated ? (
-                    <button
-                      onClick={() => {
-                        const svc = services.find((s) => s.isPreset && s.name === preset.name)
-                        if (svc) handleManage(svc.id)
-                      }}
-                      className="text-sm text-gray-600 hover:text-gray-900 flex items-center gap-1 transition-colors"
-                    >
-                      管理
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  ) : canManage ? (
-                    <button
-                      onClick={() => handleActivate(preset.id)}
-                      disabled={isActivating}
-                      className="text-sm text-blue-600 hover:text-blue-800 disabled:opacity-50 transition-colors"
-                    >
-                      {isActivating ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        '有効化'
-                      )}
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* Custom services */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold text-gray-700">カスタムサービス</h3>
-          {canManage && (
-            <button
-              onClick={() => setShowAddDialog(true)}
-              className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              サービスを追加
-            </button>
-          )}
-        </div>
-        {customServices.length === 0 ? (
-          <div className="border rounded-lg px-4 py-8 text-center">
-            <p className="text-sm text-gray-500">カスタムサービスはまだ追加されていません。</p>
-          </div>
-        ) : (
-          <div className="border rounded-lg divide-y">
-            {customServices.map((svc) => (
-              <div
-                key={svc.id}
-                data-testid="service-row"
-                className="flex items-center justify-between px-4 py-3"
-              >
-                <div className="flex items-center gap-1.5">
-                  <ServiceIcon serviceName={svc.name} />
-                  <span className="text-sm font-medium text-gray-900">{svc.name}</span>
-                  <span className="text-xs text-gray-400 ml-1">
-                    {typeCountLabel(svc)}
-                  </span>
-                </div>
-                <button
-                  onClick={() => handleManage(svc.id)}
-                  className="text-sm text-gray-600 hover:text-gray-900 flex items-center gap-1 transition-colors"
+      <Section title="プリセットサービス">
+        <DocsLink slug="settings/services" label="サービス設定の考え方を見る" className="mb-4" />
+        {activateError && <ErrorBanner message={activateError} className="mb-4" />}
+        <ul className="-mx-5 -mb-5 divide-y border-t">
+          {presets.map((preset) => (
+            <ServiceRow key={preset.id} service={preset}>
+              {preset.isActivated ? (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const svc = services.find((s) => s.isPreset && s.name === preset.name)
+                    if (svc) handleManage(svc.id)
+                  }}
                 >
-                  管理
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                  {manageLabel}
+                </Button>
+              ) : canManage ? (
+                <Button
+                  size="sm"
+                  onClick={() => handleActivate(preset.id)}
+                  busy={activating === preset.id}
+                  busyLabel="有効化中..."
+                >
+                  有効化する
+                </Button>
+              ) : (
+                <span className="shrink-0 text-xs text-muted-foreground">無効</span>
+              )}
+            </ServiceRow>
+          ))}
+        </ul>
+      </Section>
+
+      <Section
+        title="カスタムサービス"
+        actions={
+          canManage && (
+            <Button size="sm" icon={<Plus />} onClick={() => setShowAddDialog(true)}>
+              サービスを追加
+            </Button>
+          )
+        }
+      >
+        {customServices.length === 0 ? (
+          <p className="text-sm text-muted-foreground">カスタムサービスはまだ追加されていません。</p>
+        ) : (
+          <ul className="-mx-5 -mb-5 divide-y border-t">
+            {customServices.map((svc) => (
+              <ServiceRow key={svc.id} service={svc}>
+                <Button size="sm" onClick={() => handleManage(svc.id)}>
+                  {manageLabel}
+                </Button>
+              </ServiceRow>
             ))}
-          </div>
+          </ul>
         )}
-      </section>
+      </Section>
 
       <ServiceDetailDialog
         service={detailService}
@@ -237,6 +225,6 @@ export function ServiceSettingsView() {
         onClose={() => setShowAddDialog(false)}
         onCreated={fetchData}
       />
-    </div>
+    </>
   )
 }
