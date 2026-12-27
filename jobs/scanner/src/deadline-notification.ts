@@ -3,6 +3,7 @@ import {
   listSlackNotificationTargets,
   type CredentialDeadline,
   type CredentialDeadlineGroup,
+  type CredentialDeadlineScope,
   type CredentialDeadlines,
 } from '@seiton/db'
 
@@ -125,7 +126,11 @@ export async function notifyDeadlines(env: NodeJS.ProcessEnv = process.env): Pro
   }
   const webUrl = resolveWebUrl(env['SEITON_WEB_URL'])
 
-  for (const { organizationId, team, channelIds } of await listSlackNotificationTargets()) {
+  const targets = await listSlackNotificationTargets()
+  const routedTeamIds = (organizationId: string) =>
+    targets.flatMap((target) => (target.organizationId === organizationId && target.team ? [target.team.id] : []))
+
+  for (const { organizationId, team, channelIds } of targets) {
     // 1 件の失敗（チャンネルから外された等）で、他のチャンネルへの通知を止めない
     const recordFailure = (count: number, err: unknown) => {
       result.failed += count
@@ -134,7 +139,9 @@ export async function notifyDeadlines(env: NodeJS.ProcessEnv = process.env): Pro
 
     let message: SlackMessage | null
     try {
-      const scope = team ? ({ kind: 'team', teamId: team.id } as const) : ({ kind: 'unrouted' } as const)
+      const scope: CredentialDeadlineScope = team
+        ? { kind: 'team', teamId: team.id }
+        : { kind: 'unrouted', routedTeamIds: routedTeamIds(organizationId) }
       const deadlines = await findCredentialDeadlines(organizationId, scope, MAX_ITEMS_PER_GROUP)
       message = buildDeadlineMessage(deadlines, webUrl, team?.name)
     } catch (err) {

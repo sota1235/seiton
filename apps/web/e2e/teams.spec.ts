@@ -54,18 +54,22 @@ test.describe('チーム管理', () => {
 })
 
 test.describe('チームの通知チャンネル', () => {
-  const CHANNEL = { id: 'C0000000001', name: 'platform-alerts', isPrivate: false, isMember: true }
+  const CHANNEL = { id: 'C0000000001', name: 'platform-alerts', isPrivate: false, isExternal: false, isMember: true }
   const OPTIONS_API = '**/slack-channel-options*'
 
   test('admin がチャンネルを検索して追加し、削除できる', async ({ page, request }) => {
     const team = await createTeam(request, uniqueName('Team'))
-    await page.route(OPTIONS_API, (route) => route.fulfill({ json: { channels: [CHANNEL], truncated: false } }))
+    const external = { ...CHANNEL, id: 'C0000000002', name: 'partner-alerts', isExternal: true }
+    await page.route(OPTIONS_API, (route) =>
+      route.fulfill({ json: { channels: [CHANNEL, external], truncated: false } }),
+    )
     await page.goto(`/teams/${team.id}`)
 
     const section = page.getByTestId('team-slack-channels-section')
     await expect(section.getByText('通知チャンネルは設定されていません。')).toBeVisible()
     const combobox = section.getByRole('combobox', { name: '追加するチャンネル' })
     await combobox.fill('alert')
+    await expect(section.getByRole('option')).toHaveText(['#platform-alerts'])
     await section.getByRole('option', { name: '#platform-alerts' }).click()
     await section.getByRole('button', { name: '追加' }).click()
 
@@ -99,7 +103,26 @@ test.describe('チームの通知チャンネル', () => {
     const denied = await context.request.delete(`/api/teams/${other.id}/slack-channels/${CHANNEL.id}`)
     expect(denied.status()).toBe(403)
 
+    // 一覧を取得できなくても、更新して復帰できる。更新に失敗したら前回の一覧を残す
+    let failing = true
+    await page.route(OPTIONS_API, (route) =>
+      failing
+        ? route.fulfill({ status: 502, json: { error: 'Slack からチャンネルを取得できませんでした。' } })
+        : route.fulfill({ json: { channels: [CHANNEL], truncated: false } }),
+    )
     await page.goto(`/teams/${mine.id}`)
+    const reload = section.getByRole('button', { name: '一覧を更新' })
+    const addField = section.getByRole('combobox', { name: '追加するチャンネル' })
+    await expect(section.getByText('Slack からチャンネルを取得できませんでした。')).toBeVisible()
+    await expect(addField).toBeHidden()
+    failing = false
+    await reload.click()
+    await expect(addField).toBeVisible()
+    failing = true
+    await reload.click()
+    await expect(section.getByText('前回の一覧を表示しています。')).toBeVisible()
+    await expect(addField).toBeVisible()
+
     await section.getByRole('button', { name: '#platform-alerts を削除' }).click()
     await expect(section.getByText('通知チャンネルは設定されていません。')).toBeVisible()
     await context.close()

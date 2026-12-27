@@ -37,6 +37,10 @@ export function SlackNotificationForm({
   let hint = '見つからない非公開チャンネルは、Slack でチャンネルに App を招待してから一覧を更新してください。'
   if ('unavailableReason' in choices) {
     hint = `${choices.unavailableReason}チャンネル ID を直接入力してください。空にして保存すると、通知を止めます。`
+  } else if (choices.reloadError) {
+    hint = `${choices.reloadError}前回の一覧を表示しています。`
+  } else if (selected?.isExternal) {
+    hint = '社外と共有しているチャンネルです。Credential の名前が社外の人にも見えるため、別のチャンネルに変更してください。'
   } else if (selected && !selected.isMember) {
     hint = '保存すると、Slack App がこのチャンネルに参加します。'
   } else if (choices.truncated) {
@@ -73,12 +77,12 @@ export function SlackNotificationForm({
       <div className="flex flex-wrap items-center gap-2">
         {channels ? (
           <SlackChannelCombobox
-              id={FIELD_ID}
-              channels={channels}
-              value={value}
-              noneLabel="通知しない"
-              onSelect={change}
-            />
+            id={FIELD_ID}
+            channels={channels}
+            value={value}
+            noneLabel="通知しない"
+            onSelect={change}
+          />
         ) : (
           <input
             id={FIELD_ID}

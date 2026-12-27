@@ -12,9 +12,9 @@ const meta = {
     noneLabel: '通知しない',
     onSelect: fn(),
     channels: [
-      { id: 'C1', name: 'general', isPrivate: false, isMember: false },
-      { id: 'C2', name: 'security-alerts', isPrivate: false, isMember: true },
-      { id: 'C3', name: 'security-team', isPrivate: true, isMember: true },
+      { id: 'C1', name: 'general', isPrivate: false, isExternal: false, isMember: false },
+      { id: 'C2', name: 'security-alerts', isPrivate: false, isExternal: false, isMember: true },
+      { id: 'C3', name: 'security-team', isPrivate: true, isExternal: false, isMember: true },
     ],
   },
 } satisfies Meta<typeof SlackChannelCombobox>
@@ -29,7 +29,7 @@ export const Many: Story = {
     channels: Array.from({ length: 3000 }, (_, i) => ({
       id: `C${i}`,
       name: `channel-${i}`,
-      isPrivate: false,
+      isPrivate: false, isExternal: false,
       isMember: false,
     })),
   },

@@ -7,7 +7,6 @@ import { services } from '../schema/services'
 import { credentialKeyTypes } from '../schema/credential-key-types'
 import { noteCredentials } from '../schema/note-credentials'
 import { notes } from '../schema/notes'
-import { teamSlackChannels } from '../schema/team-slack-channels'
 
 /**
  * 期限（ローテーションの期日・発行元の有効期限）による要対応の条件。
@@ -77,9 +76,10 @@ export function expiredConditions(organizationId: string): SQL[] {
 /**
  * 対象を通知先で絞る。
  * - team: そのチームが管理するもの
- * - unrouted: 通知チャンネルのあるチームが管理していないもの（組織のチャンネルに送る分）
+ * - unrouted: routedTeamIds のチームが管理していないもの（組織のチャンネルに送る分）。
+ *   送信中に設定が変わっても漏れや重複が出ないよう、通知するチームは呼び出し側が渡す
  */
-export type CredentialDeadlineScope = { kind: 'team'; teamId: string } | { kind: 'unrouted' }
+export type CredentialDeadlineScope = { kind: 'team'; teamId: string } | { kind: 'unrouted'; routedTeamIds: string[] }
 
 /**
  * 条件に合うチームが管理する Credential の ID。管理チームの決まり方は note-service.ts の
@@ -115,11 +115,12 @@ function scopeConditions(organizationId: string, scope: CredentialDeadlineScope)
   if (scope.kind === 'team') {
     return [inArray(identityCredentials.id, credentialIdsOwnedBy(organizationId, (teamId) => eq(teamId, scope.teamId)))]
   }
-  const teamsWithChannel = db.select({ teamId: teamSlackChannels.teamId }).from(teamSlackChannels)
+  const { routedTeamIds } = scope
+  if (routedTeamIds.length === 0) return []
   return [
     notInArray(
       identityCredentials.id,
-      credentialIdsOwnedBy(organizationId, (teamId) => inArray(teamId, teamsWithChannel)),
+      credentialIdsOwnedBy(organizationId, (teamId) => inArray(teamId, routedTeamIds)),
     ),
   ]
 }

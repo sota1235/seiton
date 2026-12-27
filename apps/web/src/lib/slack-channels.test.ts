@@ -31,13 +31,16 @@ beforeEach(() => {
   clearSlackChannelCache()
   vi.stubEnv('SLACK_BOT_TOKEN', 'xoxb-test')
 })
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
+})
 
 describe('listSlackChannels', () => {
-  it('参加していないものも含めて（社外と共有しているものは除く）全ページを取得し、名前順に返す', async () => {
+  it('参加していないものも含めて全ページを取得し、名前順に返す', async () => {
     mocks.list
       .mockResolvedValueOnce({
-        channels: [{ id: 'C2', name: 'security', is_member: false }, { id: 'C9' }, { id: 'C3', name: 'partner', is_ext_shared: true }],
+        channels: [{ id: 'C2', name: 'security', is_member: false }, { id: 'C9' }, { id: 'C3', name: 'partner', is_ext_shared: true }, { id: 'C4', name: 'pending', is_pending_ext_shared: true }],
         response_metadata: { next_cursor: 'next' },
       })
       .mockResolvedValueOnce({
@@ -47,8 +50,10 @@ describe('listSlackChannels', () => {
 
     expect(await listSlackChannels()).toEqual({
       channels: [
-        { id: 'C1', name: 'alerts', isPrivate: true, isMember: true },
-        { id: 'C2', name: 'security', isPrivate: false, isMember: false },
+        { id: 'C1', name: 'alerts', isPrivate: true, isExternal: false, isMember: true },
+        { id: 'C3', name: 'partner', isPrivate: false, isExternal: true, isMember: false },
+        { id: 'C4', name: 'pending', isPrivate: false, isExternal: true, isMember: false },
+        { id: 'C2', name: 'security', isPrivate: false, isExternal: false, isMember: false },
       ],
       truncated: false,
     })
@@ -61,13 +66,23 @@ describe('listSlackChannels', () => {
     expect(mocks.list).toHaveBeenCalledTimes(10)
   })
 
-  it('しばらくは前回の結果を使い、refresh で取り直す', async () => {
+  it('しばらくは前回の結果を使い、refresh なら 30 秒以上空いていれば取り直す', async () => {
+    vi.useFakeTimers()
     mocks.list.mockResolvedValue({ channels: [] })
     await listSlackChannels()
     await listSlackChannels()
     expect(mocks.list).toHaveBeenCalledTimes(1)
     await listSlackChannels({ refresh: true })
+    expect(mocks.list).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(30_000)
+    await listSlackChannels({ refresh: true })
     expect(mocks.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('同時に呼ばれても、Slack には 1 回だけ問い合わせる', async () => {
+    mocks.list.mockResolvedValue({ channels: [] })
+    await Promise.all([listSlackChannels({ refresh: true }), listSlackChannels()])
+    expect(mocks.list).toHaveBeenCalledTimes(1)
   })
 
   it('トークンがなければ Slack を呼ばない', async () => {
@@ -124,6 +139,7 @@ describe('ensureSlackChannelJoined', () => {
   it.each([
     ['アーカイブ済み', { is_archived: true, is_member: true }],
     ['社外と共有している', { is_ext_shared: true, is_member: false }],
+    ['社外との共有が承認待ちの', { is_pending_ext_shared: true, is_member: false }],
   ])('%sチャンネルは、参加せずに拒否する', async (_label, channel) => {
     mocks.info.mockResolvedValue({ channel })
     await expect(ensureSlackChannelJoined('C1')).rejects.toMatchObject({ code: 'INVALID_CHANNEL' })
@@ -160,6 +176,14 @@ describe('admin でないユーザー', () => {
   it('非公開チャンネルは、本人も参加しているものだけを返す', async () => {
     expect(await visibleIds()).toEqual(['C1', 'G1'])
     expect(mocks.userConversations).toHaveBeenCalledWith(expect.objectContaining({ user: 'U1', types: 'private_channel' }))
+  })
+
+  it('本人が参加しているチャンネルは全ページを確かめる', async () => {
+    mocks.userConversations
+      .mockResolvedValueOnce({ channels: [{ id: 'G1' }], response_metadata: { next_cursor: 'next' } })
+      .mockResolvedValueOnce({ channels: [{ id: 'G2' }] })
+    expect(await visibleIds()).toEqual(['C1', 'G1', 'G2'])
+    expect(mocks.userConversations).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'next' }))
   })
 
   it.each([['users_not_found'], ['missing_scope']])('%s なら公開チャンネルだけを返す', async (error) => {

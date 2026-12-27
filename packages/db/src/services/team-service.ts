@@ -208,6 +208,9 @@ export async function deleteTeam(params: DeleteTeamParams) {
   const existing = await findOwnedTeam(teamId, organizationId)
 
   await db.transaction(async (tx) => {
+    // 削除の途中で通知チャンネルが追加され、外部キー違反になるのを防ぐ
+    await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for('update')
+
     // Clear ownerTeamId on credentials that reference this team
     await tx
       .update(identityCredentials)

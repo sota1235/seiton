@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { addTeamSlackChannel, assertTeamNotificationsManageable, getTeamSlackChannels } from '@seiton/db'
+import { addTeamSlackChannel, assertTeamSlackChannelAddable, getTeamSlackChannels } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { idSchema, slackChannelIdSchema } from '@/lib/schemas'
 import { ensureSlackChannelJoined } from '@/lib/slack-channels'
@@ -27,8 +27,7 @@ export const POST = withAuth(
     mapError: teamSlackErrorResponse,
   },
   async ({ organizationId, userId, role, actor, params: { teamId }, body: { channelId } }) => {
-    // 権限のない人の操作で Slack App をチャンネルに参加させないよう、先に確かめる
-    await assertTeamNotificationsManageable({ teamId, organizationId, userId, role })
+    await assertTeamSlackChannelAddable({ teamId, organizationId, userId, role }, channelId)
     await ensureSlackChannelJoined(channelId, await slackVisibility({ userId, role }))
     await addTeamSlackChannel({ actor, teamId, organizationId, role, channelId })
     return NextResponse.json({ channelId }, { status: 201 })
