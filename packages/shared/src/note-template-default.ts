@@ -19,9 +19,3 @@ export const DEFAULT_NOTE_TEMPLATE = {
 - ダッシュボード:
 `,
 } as const
-
-export type NoteTemplate = {
-  id: string
-  name: string
-  body: string
-}

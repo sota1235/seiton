@@ -1,17 +1,11 @@
 'use client'
 
-import { isValidConfigUrl } from '@/lib/utils'
+import { LOCATION_ARCHIVED_REASONS, type LocationArchivedReason } from '@seiton/shared'
+import { formatDateTime, isValidConfigUrl } from '@/lib/utils'
+import { ExternalLink } from '@/components/external-link'
+import { DescriptionItem, DescriptionList } from '@/components/ui/description-list'
+import { Section } from '@/components/ui/section'
 import { ServiceIcon } from '@/components/icons'
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
 
 export type LocationInfo = {
   id: string
@@ -33,6 +27,8 @@ export type LocationInfo = {
   isManual: boolean
   /** アーカイブ済みの場合の時刻（null = 稼働中） */
   archivedAt?: string | null
+  /** スキャナがアーカイブした理由。案内が必要なものだけ入る */
+  archivedReason?: LocationArchivedReason | null
 }
 
 export type LocationInfoSectionProps = {
@@ -41,69 +37,42 @@ export type LocationInfoSectionProps = {
 
 export function LocationInfoSection({ location }: LocationInfoSectionProps) {
   return (
-    <section className="border rounded-lg p-5 bg-white">
-      <h3 className="text-sm font-semibold text-gray-900 mb-4">Location 情報</h3>
-      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-        <div className="min-w-0">
-          <dt className="text-gray-500">識別子</dt>
-          <dd className="font-mono text-gray-900 mt-0.5 break-all">{location.identifier}</dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">サービス</dt>
-          <dd className="text-gray-900 mt-0.5">
-            <span className="inline-flex items-center gap-1.5">
-              <ServiceIcon serviceName={location.service.name} />
-              {location.service.name}
-            </span>
-            {location.integrationName && (
-              <span className="text-gray-400 ml-1">({location.integrationName})</span>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">タイプ</dt>
-          <dd className="text-gray-900 mt-0.5">{location.type.name}</dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">パス</dt>
-          <dd className="font-mono text-xs text-gray-900 mt-0.5 break-all">{location.path}</dd>
-        </div>
+    <Section title="Location 情報">
+      {location.archivedReason === LOCATION_ARCHIVED_REASONS.API_DISABLED && (
+        <p className="mb-4 rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning">
+          設置先の API が無効になったため、アーカイブされました。中のシークレットは残っている可能性があります。残っていれば、API を有効に戻したあとのスキャンで復元されます
+        </p>
+      )}
+      <DescriptionList>
+        <DescriptionItem term="サービス">
+          <span className="inline-flex items-center gap-1.5">
+            <ServiceIcon serviceName={location.service.name} />
+            {location.service.name}
+          </span>
+        </DescriptionItem>
+        <DescriptionItem term="タイプ">{location.type.name}</DescriptionItem>
+        {location.path && (
+          <DescriptionItem term="パス" className="font-mono text-xs">
+            {location.path}
+          </DescriptionItem>
+        )}
+        {location.integrationName && (
+          <DescriptionItem term="インテグレーション">{location.integrationName}</DescriptionItem>
+        )}
         {location.configUrl && isValidConfigUrl(location.configUrl) && (
-          <div>
-            <dt className="text-gray-500">設定ページ</dt>
-            <dd className="mt-0.5">
-              <a
-                href={location.configUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-blue-600 hover:text-blue-800 hover:underline text-sm"
-              >
-                外部サービスで開く ↗
-              </a>
-            </dd>
-          </div>
+          <DescriptionItem term="設定ページ">
+            <ExternalLink href={location.configUrl}>外部サービスで開く</ExternalLink>
+          </DescriptionItem>
         )}
-        <div>
-          <dt className="text-gray-500">初回検知</dt>
-          <dd className="text-gray-900 mt-0.5">{formatDate(location.firstDetectedAt)}</dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">最終スキャン</dt>
-          <dd className="text-gray-900 mt-0.5">{formatDate(location.lastSeenAt)}</dd>
-        </div>
-        {location.setterEmail && (
-          <div>
-            <dt className="text-gray-500">セッター</dt>
-            <dd className="text-gray-900 mt-0.5">{location.setterEmail}</dd>
-          </div>
-        )}
+        <DescriptionItem term="初回検知">{formatDateTime(location.firstDetectedAt)}</DescriptionItem>
+        <DescriptionItem term="最終スキャン">{formatDateTime(location.lastSeenAt)}</DescriptionItem>
+        {location.setterEmail && <DescriptionItem term="設定者">{location.setterEmail}</DescriptionItem>}
         {location.note && (
-          <div className="col-span-2 min-w-0">
-            <dt className="text-gray-500">Note</dt>
-            <dd className="text-gray-900 mt-0.5 whitespace-pre-wrap break-words">{location.note}</dd>
-          </div>
+          <DescriptionItem term="Note" wide className="whitespace-pre-wrap">
+            {location.note}
+          </DescriptionItem>
         )}
-      </dl>
-    </section>
+      </DescriptionList>
+    </Section>
   )
 }

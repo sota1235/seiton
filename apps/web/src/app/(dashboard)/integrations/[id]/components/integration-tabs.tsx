@@ -2,6 +2,7 @@
 
 import NextLink from 'next/link'
 import { useSelectedLayoutSegment } from 'next/navigation'
+import { TabNav, tabClass } from '@/components/ui/tabs'
 
 /**
  * 詳細ページのタブ。各タブは独立したルート（概要 = /integrations/[id]、
@@ -26,21 +27,17 @@ export function IntegrationTabs({
   ]
 
   return (
-    <nav aria-label="インテグレーションの詳細" className="flex gap-6 border-b text-sm">
+    <TabNav aria-label="インテグレーションの詳細">
       {tabs.map((tab) => (
         <NextLink
           key={tab.href}
           href={tab.href}
           aria-current={tab.active ? 'page' : undefined}
-          className={`-mb-px py-2 border-b-2 transition-colors ${
-            tab.active
-              ? 'border-gray-900 text-gray-900 font-medium'
-              : 'border-transparent text-muted-foreground hover:text-gray-900'
-          }`}
+          className={tabClass(tab.active)}
         >
           {tab.label}
         </NextLink>
       ))}
-    </nav>
+    </TabNav>
   )
 }

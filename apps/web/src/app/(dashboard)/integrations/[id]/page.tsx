@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { db, identityCredentials } from '@seiton/db'
-import { hasPermission } from '@seiton/shared'
+import { awsExternalIdForOrganization, hasPermission } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { extractIntegrationInfo } from '../integration-info'
 import { usesStoredCredential } from '../integration-summary'
@@ -42,6 +42,7 @@ export default async function IntegrationOverviewPage({
         lastError: integration.lastError,
       }}
       info={info}
+      awsExternalId={awsExternalIdForOrganization(organizationId)}
       hasCredential={hasDbCredential}
       managedCredentialId={managedCredential?.id ?? null}
       canUpdate={hasPermission(role, 'integration', 'update')}

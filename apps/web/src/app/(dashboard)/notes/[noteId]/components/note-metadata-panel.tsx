@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { CategoryBadge } from '../../components/note-card'
-import { NOTE_CATEGORY_OPTIONS } from '../../components/create-note-dialog'
+import { NOTE_CATEGORY_OPTIONS } from '@/lib/constants'
 
 export type NoteMetadata = {
   category: string

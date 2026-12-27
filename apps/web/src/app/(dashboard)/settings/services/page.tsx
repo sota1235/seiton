@@ -3,6 +3,8 @@ import { db, organizations } from '@seiton/db'
 import { auth } from '@/lib/auth'
 import { getDeploymentInfo } from '@/lib/deployment-info'
 import { ServiceSettingsView } from '../components/service-settings-view'
+import { SlackNotificationSection } from '../components/slack-notification-section'
+import { ApiTokensSection } from '../components/api-tokens-section'
 import { DeploymentInfoSection } from '../components/deployment-info-section'
 
 export default async function SettingsServicesPage() {
@@ -46,6 +48,10 @@ export default async function SettingsServicesPage() {
       )}
 
       <DeploymentInfoSection info={deploymentInfo} />
+
+      <SlackNotificationSection />
+
+      <ApiTokensSection />
 
       <ServiceSettingsView />
     </div>

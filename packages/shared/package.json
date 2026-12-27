@@ -6,6 +6,7 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./api-token": "./src/api-token.ts",
     "./github-private-key": "./src/github-private-key.ts",
     "./gcp-service-account-key": "./src/gcp-service-account-key.ts",
     "./gcp-service-account-email": "./src/gcp-service-account-email.ts",
@@ -20,7 +21,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/node": "^24.0.0",
     "typescript": "^5.0.0",
     "vitest": "^4.1.11"
   }

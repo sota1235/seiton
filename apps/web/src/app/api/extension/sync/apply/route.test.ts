@@ -83,7 +83,7 @@ describe('POST /api/extension/sync/apply', () => {
     })
     expect(mocks.applyCredentialSync).toHaveBeenCalledWith({
       organizationId: 'org-1',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
       servicePresetName: 'Notion',
       source: 'notion',
       adapterVersion: 1,

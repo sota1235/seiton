@@ -13,7 +13,7 @@ import {
 
 /**
  * Google Cloud キーレス連携のテナント SA プロビジョニング
- * （docs/spec-gcp-keyless.md 案 B / Phase K2）。
+ * （docs/specs/spec-gcp-keyless.md 案 B / Phase K2）。
  *
  * seiton 側のエージェントプロジェクトに、seiton の組織ごと 1 つの SA を払い出す。
  * 顧客はこの SA に閲覧ロールを付与するだけで接続でき、キーはどこにも生成されない。

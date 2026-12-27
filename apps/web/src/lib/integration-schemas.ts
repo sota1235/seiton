@@ -53,7 +53,7 @@ const gcpOrganizationScopeShape = {
  *
  * - `service_account_key`: 従来どおりサービスアカウントキー JSON を預かる
  * - `impersonation`: キーを預からず、seiton が払い出したテナント SA を
- *   impersonate する（docs/spec-gcp-keyless.md 案 B）
+ *   impersonate する（docs/specs/spec-gcp-keyless.md 案 B）
  *
  * impersonation では**テナント SA のメールアドレスをクライアントから受け取らない**。
  * サーバがセッションの組織から解決するため、他テナントの SA を自分の接続に

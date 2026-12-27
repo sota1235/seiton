@@ -3,8 +3,13 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
+import { usePermission } from '@/components/auth/permission-provider'
+import { LoadError } from '@/components/load-error'
+import { LoadingIndicator } from '@/components/loading-indicator'
+import { mutateOrAlert } from '@/lib/api-error'
 import { TeamMemberList } from './components/team-member-list'
+import { TeamSlackChannelsSection } from './components/team-slack-channels-section'
 import { AddMemberDialog } from './components/add-member-dialog'
 import type { TeamMember } from './components/team-member-list'
 import type { OrganizationUser } from './components/add-member-dialog'
@@ -21,9 +26,11 @@ type TeamDetail = {
 export default function TeamDetailPage() {
   const params = useParams()
   const router = useRouter()
+  const { can } = usePermission()
   const teamId = params.teamId as string
 
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [team, setTeam] = useState<TeamDetail | null>(null)
   const [users, setUsers] = useState<OrganizationUser[]>([])
   const [addDialogOpen, setAddDialogOpen] = useState(false)
@@ -37,13 +44,19 @@ export default function TeamDetailPage() {
 
   const fetchTeam = useCallback(async () => {
     setLoading(true)
+    setLoadFailed(false)
     try {
       const res = await fetch(`/api/teams/${teamId}`)
+      if (res.status === 404) {
+        setTeam(null)
+        return
+      }
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       setTeam(data.team)
     } catch (err) {
       console.error(err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -68,20 +81,14 @@ export default function TeamDetailPage() {
   async function handleAddMember(userId: string) {
     setIsAddingMember(true)
     try {
-      const res = await fetch(`/api/teams/${teamId}/members`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(errBody.error ?? 'Failed to add member')
-      }
+      const res = await mutateOrAlert(
+        `/api/teams/${teamId}/members`,
+        { method: 'POST', json: { userId } },
+        'メンバーの追加に失敗しました',
+      )
+      if (!res) return
       setAddDialogOpen(false)
       await fetchTeam()
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'メンバーの追加に失敗しました')
     } finally {
       setIsAddingMember(false)
     }
@@ -92,16 +99,13 @@ export default function TeamDetailPage() {
 
     setIsRemovingMember(true)
     try {
-      const res = await fetch(`/api/teams/${teamId}/members`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      })
-      if (!res.ok) throw new Error('Failed to remove member')
+      const res = await mutateOrAlert(
+        `/api/teams/${teamId}/members`,
+        { method: 'DELETE', json: { userId } },
+        'メンバーの削除に失敗しました',
+      )
+      if (!res) return
       await fetchTeam()
-    } catch (err) {
-      console.error(err)
-      alert('メンバーの削除に失敗しました')
     } finally {
       setIsRemovingMember(false)
     }
@@ -117,23 +121,14 @@ export default function TeamDetailPage() {
   async function handleSave() {
     setIsSaving(true)
     try {
-      const res = await fetch(`/api/teams/${teamId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: editName,
-          description: editDescription || null,
-        }),
-      })
-      if (!res.ok) {
-        const errBody = await res.json()
-        throw new Error(errBody.error ?? 'Failed to update team')
-      }
+      const res = await mutateOrAlert(
+        `/api/teams/${teamId}`,
+        { method: 'PATCH', json: { name: editName, description: editDescription || null } },
+        'チームの更新に失敗しました',
+      )
+      if (!res) return
       setIsEditing(false)
       await fetchTeam()
-    } catch (err) {
-      console.error(err)
-      alert(err instanceof Error ? err.message : 'チームの更新に失敗しました')
     } finally {
       setIsSaving(false)
     }
@@ -144,12 +139,9 @@ export default function TeamDetailPage() {
 
     setIsDeleting(true)
     try {
-      const res = await fetch(`/api/teams/${teamId}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error('Failed to delete team')
+      const res = await mutateOrAlert(`/api/teams/${teamId}`, { method: 'DELETE' }, 'チームの削除に失敗しました')
+      if (!res) return
       router.push('/teams')
-    } catch (err) {
-      console.error(err)
-      alert('チームの削除に失敗しました')
     } finally {
       setIsDeleting(false)
     }
@@ -158,10 +150,15 @@ export default function TeamDetailPage() {
   if (loading) {
     return (
       <div className="p-4 sm:p-8 max-w-4xl">
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
+      </div>
+    )
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="p-4 sm:p-8 max-w-4xl">
+        <LoadError onRetry={fetchTeam} />
       </div>
     )
   }
@@ -176,6 +173,8 @@ export default function TeamDetailPage() {
       </div>
     )
   }
+
+  const canManageMembers = can('team', 'manage_members')
 
   return (
     <div className="p-4 sm:p-8 max-w-4xl">
@@ -242,21 +241,25 @@ export default function TeamDetailPage() {
               )}
             </div>
             <div className="flex items-center gap-2">
-              <button
-                onClick={startEdit}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                編集
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={isDeleting}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                {isDeleting ? '削除中...' : '削除'}
-              </button>
+              {can('team', 'update') && (
+                <button
+                  onClick={startEdit}
+                  className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  編集
+                </button>
+              )}
+              {can('team', 'delete') && (
+                <button
+                  onClick={handleDelete}
+                  disabled={isDeleting}
+                  className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {isDeleting ? '削除中...' : '削除'}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -267,21 +270,25 @@ export default function TeamDetailPage() {
           <h3 className="text-sm font-semibold text-gray-900">
             メンバー ({team.members.length})
           </h3>
-          <button
-            onClick={() => setAddDialogOpen(true)}
-            className="flex items-center gap-1 text-sm px-3 py-1.5 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            メンバーを追加
-          </button>
+          {canManageMembers && (
+            <button
+              onClick={() => setAddDialogOpen(true)}
+              className="flex items-center gap-1 text-sm px-3 py-1.5 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              メンバーを追加
+            </button>
+          )}
         </div>
 
         <TeamMemberList
           members={team.members}
-          onRemove={handleRemoveMember}
+          onRemove={canManageMembers ? handleRemoveMember : undefined}
           isRemoving={isRemovingMember}
         />
       </div>
+
+      <TeamSlackChannelsSection teamId={team.id} />
 
       <AddMemberDialog
         open={addDialogOpen}

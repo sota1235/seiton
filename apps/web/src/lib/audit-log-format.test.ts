@@ -1,0 +1,154 @@
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db/constants'
+import { describe, expect, it } from 'vitest'
+import {
+  auditActionLabel,
+  auditActorLabel,
+  auditChanges,
+  collectAuditReferences,
+  type AuditLogEntry,
+} from './audit-log-format'
+
+function entry(overrides: Partial<AuditLogEntry>): AuditLogEntry {
+  return {
+    id: 'log-1',
+    actorType: 'user',
+    actorId: 'user-1',
+    action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+    resourceId: 'cred-1',
+    before: null,
+    after: null,
+    createdAt: '2026-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+describe('auditChanges', () => {
+  it('ID を名前に置き換え、画面の項目名で返す', () => {
+    const log = entry({
+      action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
+      after: { serviceId: 'svc-1', keyTypeId: 'kt-1', adminUserIds: ['user-1', 'user-2'] },
+      references: { 'svc-1': 'Datadog', 'kt-1': 'API Key', 'user-1': '山田太郎', 'user-2': '鈴木花子' },
+    })
+    expect(auditChanges(log)).toEqual([
+      { label: 'サービス', value: 'Datadog' },
+      { label: 'キータイプ', value: 'API Key' },
+      { label: '管理者', value: '山田太郎、鈴木花子' },
+    ])
+  })
+
+  it('名前を引けない ID は、ID を出さずに削除済みと示す', () => {
+    const log = entry({ action: AUDIT_ACTIONS.NHI_LINK_CREATE, after: { credentialId: 'c', locationId: 'loc-1' } })
+    expect(auditChanges(log)).toEqual([{ label: 'Location', value: '（削除済み）' }])
+  })
+
+  it('値が変わっていない項目は出さず、空にした項目は未設定と示す', () => {
+    const log = entry({
+      before: { name: '旧', serviceId: 'svc-1', purpose: 'CI', ownerTeamId: null },
+      after: { name: null, serviceId: 'svc-1', purpose: 'CD', ownerTeamId: null },
+    })
+    expect(auditChanges(log)).toEqual([
+      { label: '名前', value: '未設定' },
+      { label: '用途', value: 'CD' },
+    ])
+  })
+
+  it('変更後の値がない操作では、変更前の値を出す', () => {
+    const log = entry({
+      action: AUDIT_ACTIONS.NOTE_CREDENTIAL_REMOVE,
+      before: { noteId: 'note-1', noteTitle: '決済' },
+    })
+    expect(auditChanges(log)).toEqual([{ label: 'ノート', value: '決済' }])
+  })
+
+  it('値の種類に応じて整形し、決まった順に並べ、画面に項目のないキーは出さない', () => {
+    const log = entry({
+      after: {
+        sensitivityLevel: 'high',
+        permissions: { source: 'manual', freeText: 'repo' },
+        body: '長い本文',
+        constructor: 'x',
+        systemKey: 'managed',
+      },
+    })
+    expect(auditChanges(log)).toEqual([
+      { label: '権限', value: 'repo' },
+      { label: '機密レベル', value: 'High' },
+      { label: 'メモ', value: '変更あり' },
+    ])
+  })
+
+  it('アクション名と重複する状態は出さない', () => {
+    const values = { before: { status: 'active' }, after: { status: 'archived' } }
+    expect(auditChanges(entry({ action: AUDIT_ACTIONS.CREDENTIAL_ARCHIVE, ...values }))).toEqual([])
+    expect(
+      auditChanges(entry({ action: AUDIT_ACTIONS.NOTE_UPDATE, resourceType: RESOURCE_TYPES.NOTE, ...values })),
+    ).toEqual([{ label: '状態', value: 'アーカイブ済み' }])
+  })
+
+  it('ノートのチームは、ノートの画面の項目名で出す', () => {
+    const log = entry({
+      resourceType: RESOURCE_TYPES.NOTE,
+      after: { ownerTeamId: 'team-1' },
+      references: { 'team-1': 'Platform' },
+    })
+    expect(auditChanges(log)).toEqual([{ label: '管理チーム', value: 'Platform' }])
+  })
+})
+
+describe('多数の ID を含む項目', () => {
+  it('先頭の 5 件だけ名前を引いて表示し、残りは件数で示す', () => {
+    const credentialIds = Array.from({ length: 7 }, (_, i) => `c${i}`)
+    const log = entry({
+      action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
+      after: { credentialIds },
+      references: Object.fromEntries(credentialIds.map((id) => [id, id.toUpperCase()])),
+    })
+    expect(auditChanges(log)).toEqual([{ label: 'Credential', value: 'C0、C1、C2、C3、C4 ほか 2 件' }])
+    expect(collectAuditReferences(log)).toHaveLength(5)
+  })
+})
+
+describe('auditActorLabel', () => {
+  it.each([
+    [{ actorType: 'user', actorName: '山田太郎' }, '山田太郎'],
+    [{ actorType: 'user', actorName: null }, 'ユーザー'],
+    [{ actorType: 'api_token', actorName: '山田太郎', apiTokenName: 'laptop' }, '山田太郎 CLI（laptop）'],
+    [{ actorType: 'api_token', actorName: null, apiTokenName: null }, 'CLI'],
+    [{ actorType: 'slack_user', actorName: null }, 'Slack ユーザー'],
+    [{ actorType: 'system', actorId: null }, 'システム'],
+  ])('%o は %s', (overrides, expected) => {
+    expect(auditActorLabel(entry(overrides))).toBe(expected)
+  })
+})
+
+describe('auditActionLabel', () => {
+  it('ノートへの追加は、どちらの履歴かで文言を変える', () => {
+    const action = AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD
+    expect(auditActionLabel(entry({ action }))).toBe('ノートに追加')
+    expect(auditActionLabel(entry({ action, resourceType: RESOURCE_TYPES.NOTE }))).toBe('Credential を追加')
+  })
+
+  it('履歴画面に出るアクションには、すべて表示名がある', () => {
+    const shown = Object.values(AUDIT_ACTIONS).filter((action) =>
+      /^(credential|enrichment|nhi_link|location|credential_admin|location_admin|note|note_credential|note_admin)\./.test(action),
+    )
+    const unlabeled = shown.filter((action) => auditActionLabel(entry({ action })) === action)
+    // ノートを削除すると履歴ごと開けなくなるため、表示名を持たない
+    expect(unlabeled).toEqual([AUDIT_ACTIONS.NOTE_DELETE])
+  })
+})
+
+describe('collectAuditReferences', () => {
+  it('before / after の ID を種類ごとに集め、文字列でない値は無視する', () => {
+    expect(
+      collectAuditReferences({
+        before: { ownerTeamId: null, serviceId: 'svc-1' },
+        after: { adminUserIds: ['user-1', 3], name: 'x' },
+      }),
+    ).toEqual([
+      { kind: 'service', id: 'svc-1' },
+      { kind: 'user', id: 'user-1' },
+    ])
+  })
+})

@@ -1,6 +1,13 @@
 'use client'
 
+import { Tabs } from '@/components/ui/tabs'
+
 export type InventoryTab = 'locations' | 'credentials'
+
+const TABS = [
+  { value: 'locations', label: 'Location' },
+  { value: 'credentials', label: 'Credential' },
+] as const
 
 export type InventoryTabsProps = {
   activeTab: InventoryTab
@@ -8,28 +15,5 @@ export type InventoryTabsProps = {
 }
 
 export function InventoryTabs({ activeTab, onTabChange }: InventoryTabsProps) {
-  return (
-    <div className="flex border-b overflow-x-auto">
-      <button
-        onClick={() => onTabChange('locations')}
-        className={`shrink-0 whitespace-nowrap px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-          activeTab === 'locations'
-            ? 'border-gray-900 text-gray-900'
-            : 'border-transparent text-gray-500 hover:text-gray-700'
-        }`}
-      >
-        Location
-      </button>
-      <button
-        onClick={() => onTabChange('credentials')}
-        className={`shrink-0 whitespace-nowrap px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-          activeTab === 'credentials'
-            ? 'border-gray-900 text-gray-900'
-            : 'border-transparent text-gray-500 hover:text-gray-700'
-        }`}
-      >
-        Credential
-      </button>
-    </div>
-  )
+  return <Tabs<InventoryTab> label="一覧の種類" value={activeTab} onChange={onTabChange} tabs={TABS} />
 }

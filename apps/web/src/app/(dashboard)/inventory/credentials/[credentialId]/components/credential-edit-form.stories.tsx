@@ -20,6 +20,7 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   args: {
     initialData: {
+      name: '本番デプロイ用 GitHub PAT',
       serviceId: 'svc-1',
       keyTypeId: 'kt-1',
       purpose: 'CI/CD デプロイ用',
@@ -39,6 +40,7 @@ export const Default: Story = {
 export const Empty: Story = {
   args: {
     initialData: {
+      name: '',
       serviceId: '',
       keyTypeId: 'kt-1',
       purpose: '',
@@ -56,6 +58,7 @@ export const Empty: Story = {
 export const Submitting: Story = {
   args: {
     initialData: {
+      name: 'CI 用',
       serviceId: 'svc-1',
       keyTypeId: 'kt-1',
       purpose: 'CI/CD',

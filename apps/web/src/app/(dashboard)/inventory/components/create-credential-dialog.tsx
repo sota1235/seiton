@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { useAdminSelection } from '@/hooks/use-organization-users'
 import type { SubmitResult } from '@/lib/api-error'
 import { Dialog } from '@/components/dialog'
+import { ErrorBanner } from '@/components/error-banner'
+import { FormFooter } from '@/components/form-footer'
 import { DocsLink } from '@/components/docs-link'
 import {
   CredentialFields,
@@ -47,11 +48,7 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         <DocsLink slug="inventory/manual-registration" label="手動登録の手順を見る" />
 
-        {submitError && (
-          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-            {submitError}
-          </div>
-        )}
+        {submitError && <ErrorBanner message={submitError} />}
 
         <CredentialFields
           values={fields}
@@ -64,29 +61,14 @@ export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }
           usersError={usersError}
         />
 
-        <div className="flex items-center gap-2 justify-end pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            キャンセル
-          </button>
-          <button
-            type="submit"
-            disabled={isSubmitting || !isCredentialFieldsComplete(fields)}
-            className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-          >
-            {isSubmitting ? (
-              <span className="flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                追加中...
-              </span>
-            ) : (
-              '追加する'
-            )}
-          </button>
-        </div>
+        <FormFooter
+          onCancel={onClose}
+          submitLabel="追加する"
+          busyLabel="追加中..."
+          isSubmitting={isSubmitting}
+          disabled={!isCredentialFieldsComplete(fields)}
+          className="pt-2"
+        />
       </form>
     </Dialog>
   )

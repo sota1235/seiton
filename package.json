@@ -1,6 +1,8 @@
 {
   "name": "seiton",
   "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@12.8.1",
   "scripts": {
     "dev": "pnpm --parallel -r run dev",
     "build": "pnpm -r run build",
@@ -20,14 +22,6 @@
     "db:erd": "drizzle-erd --in packages/db/src/schema/index.ts --out docs/erd.svg",
     "credentials-db:generate": "pnpm --filter @seiton/credentials-db run generate",
     "credentials-db:migrate": "pnpm --filter @seiton/credentials-db run migrate"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ],
-    "overrides": {
-      "@webext-core/isolated-element": "1.1.4"
-    }
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^4.0.18",

@@ -4,6 +4,8 @@ import './globals.css'
 export const metadata: Metadata = {
   title: 'seiton',
   description: 'Non-Human Identity ライフサイクル管理プラットフォーム',
+  // 社内向けツールのため検索エンジンにインデックスさせない（子ページにも継承される）
+  robots: { index: false, follow: false },
 }
 
 export default function RootLayout({

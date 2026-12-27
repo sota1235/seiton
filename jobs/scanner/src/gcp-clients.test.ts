@@ -106,6 +106,16 @@ describe('createGCPClients (service_account_key)', () => {
       createGCPClients({ authMethod: 'service_account_key', serviceAccountKeyJson: 'not-json' }),
     ).rejects.toThrow('サービスアカウントキーを読み込めません')
   })
+
+  it('保存済みの JSON が type: external_account なら GoogleAuth に渡さない', async () => {
+    const key = JSON.parse(makeServiceAccountKeyJson()) as Record<string, unknown>
+    const serviceAccountKeyJson = JSON.stringify({ ...key, type: 'external_account' })
+
+    await expect(
+      createGCPClients({ authMethod: 'service_account_key', serviceAccountKeyJson }),
+    ).rejects.toThrow('type が service_account である必要があります')
+    expect(mocks.googleAuthCtorMock).not.toHaveBeenCalled()
+  })
 })
 
 describe('createGCPClients (impersonation)', () => {

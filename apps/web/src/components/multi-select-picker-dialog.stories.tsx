@@ -36,13 +36,28 @@ export const AddNoteMember: Story = {
   args: {
     ...AttachNote.args,
     title: 'Credential を追加',
-    searchPlaceholder: '検索...',
+    searchPlaceholder: '名前・用途で検索...',
+    typeFilterLabel: 'キータイプ',
     disabledLabel: '追加済み',
     submitLabel: '追加する',
     submittingLabel: '追加中...',
     candidates: [
-      { id: 'cred-1', label: 'Stripe / API Key', sublabel: '本番決済用', disabled: false },
-      { id: 'cred-2', label: 'AWS / IAM Access Key', sublabel: null, disabled: true },
+      {
+        id: 'cred-1',
+        label: '本番決済キー',
+        sublabel: 'Stripe / API Key ・ 本番決済用',
+        disabled: false,
+        service: { id: 'svc-stripe', name: 'Stripe' },
+        type: { id: 'type-1', name: 'API Key' },
+      },
+      {
+        id: 'cred-2',
+        label: '名前未設定',
+        sublabel: 'AWS / IAM Access Key',
+        disabled: true,
+        service: { id: 'svc-aws', name: 'AWS' },
+        type: { id: 'type-2', name: 'IAM Access Key' },
+      },
     ],
   },
 }

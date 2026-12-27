@@ -1,7 +1,9 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { Loader2 } from 'lucide-react'
+import { useState, useEffect, useId } from 'react'
+import { CREDENTIAL_NAME_MAX_LENGTH } from '@seiton/shared'
+import { FormFooter } from '@/components/form-footer'
+import { Field, Input, Select } from '@/components/ui/field'
 import { SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { TeamCombobox } from '../../../components/team-combobox'
 
@@ -12,6 +14,7 @@ type ServiceOption = {
 }
 
 export type CredentialEditFormData = {
+  name: string
   serviceId: string
   keyTypeId: string
   purpose: string
@@ -36,6 +39,7 @@ type TeamOption = {
 }
 
 export function CredentialEditForm({ initialData, initialServiceName, initialKeyTypeName, onSubmit, onCancel, isSubmitting }: CredentialEditFormProps) {
+  const formId = useId()
   const [form, setForm] = useState<CredentialEditFormData>(initialData)
   const [teams, setTeams] = useState<TeamOption[]>([])
   const [teamsFetchError, setTeamsFetchError] = useState<string | null>(null)
@@ -90,19 +94,26 @@ export function CredentialEditForm({ initialData, initialServiceName, initialKey
   }
 
   return (
-    <form onSubmit={handleSubmit} className="border rounded-lg p-5 bg-white space-y-4">
-      <h3 className="text-sm font-semibold text-gray-900">Credential 編集</h3>
+    <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border bg-background p-5">
+      <h3 className="text-sm font-semibold">Credential を編集</h3>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            サービス <span className="text-red-500">*</span>
-          </label>
-          <select
+        <Field htmlFor={`${formId}-name`} label="名前" className="sm:col-span-2">
+          <Input
+            id={`${formId}-name`}
+            type="text"
+            value={form.name}
+            maxLength={CREDENTIAL_NAME_MAX_LENGTH}
+            onChange={(e) => handleChange('name', e.target.value)}
+            placeholder="例: 本番デプロイ用 GitHub PAT"
+          />
+        </Field>
+        <Field htmlFor={`${formId}-service`} label="サービス" required>
+          <Select
+            id={`${formId}-service`}
             required
             value={form.serviceId}
             onChange={(e) => handleChange('serviceId', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
           >
             <option value="">選択してください</option>
             {servicesLoaded ? (
@@ -118,17 +129,14 @@ export function CredentialEditForm({ initialData, initialServiceName, initialKey
                 </option>
               )
             )}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            キータイプ <span className="text-red-500">*</span>
-          </label>
-          <select
+          </Select>
+        </Field>
+        <Field htmlFor={`${formId}-key-type`} label="キータイプ" required>
+          <Select
+            id={`${formId}-key-type`}
             required
             value={form.keyTypeId}
             onChange={(e) => handleChange('keyTypeId', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             disabled={!form.serviceId}
           >
             <option value="">選択してください</option>
@@ -145,21 +153,20 @@ export function CredentialEditForm({ initialData, initialServiceName, initialKey
                 </option>
               )
             )}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">用途</label>
-          <input
+          </Select>
+        </Field>
+        <Field htmlFor={`${formId}-purpose`} label="用途">
+          <Input
+            id={`${formId}-purpose`}
             type="text"
             value={form.purpose}
             onChange={(e) => handleChange('purpose', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: CI/CD デプロイ用"
           />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">オーナーチーム</label>
+        </Field>
+        <Field htmlFor={`${formId}-owner-team`} label="オーナーチーム">
           <TeamCombobox
+            id={`${formId}-owner-team`}
             teams={teams}
             selectedTeamId={selectedTeamId}
             onSelect={(teamId) => {
@@ -168,68 +175,48 @@ export function CredentialEditForm({ initialData, initialServiceName, initialKey
             }}
             error={teamsFetchError}
           />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">機密レベル</label>
-          <select
+        </Field>
+        <Field htmlFor={`${formId}-sensitivity`} label="機密レベル">
+          <Select
+            id={`${formId}-sensitivity`}
             value={form.sensitivityLevel}
             onChange={(e) => handleChange('sensitivityLevel', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
           >
             {SENSITIVITY_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            ローテーション間隔（日）
-          </label>
-          <input
+          </Select>
+        </Field>
+        <Field htmlFor={`${formId}-rotation-period`} label="ローテーション間隔（日）">
+          <Input
+            id={`${formId}-rotation-period`}
             type="number"
             min="1"
             value={form.rotationPeriodDays}
             onChange={(e) => handleChange('rotationPeriodDays', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: 90"
           />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">最終ローテーション日</label>
-          <input
+        </Field>
+        <Field htmlFor={`${formId}-last-rotated`} label="最終ローテーション日">
+          <Input
+            id={`${formId}-last-rotated`}
             type="date"
             value={form.lastRotatedAt}
             onChange={(e) => handleChange('lastRotatedAt', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
           />
-        </div>
+        </Field>
       </div>
 
-      <div className="flex items-center gap-2 justify-end pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-        >
-          キャンセル
-        </button>
-        <button
-          type="submit"
-          disabled={isSubmitting || !form.serviceId || !form.keyTypeId}
-          className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-        >
-          {isSubmitting ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              保存中...
-            </span>
-          ) : (
-            '保存する'
-          )}
-        </button>
-      </div>
+      <FormFooter
+        onCancel={onCancel}
+        submitLabel="保存する"
+        busyLabel="保存中..."
+        isSubmitting={isSubmitting}
+        disabled={!form.serviceId || !form.keyTypeId}
+        className="pt-2"
+      />
     </form>
   )
 }

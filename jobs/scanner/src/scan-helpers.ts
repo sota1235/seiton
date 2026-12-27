@@ -1,6 +1,122 @@
+import { createId } from '@paralleldrive/cuid2'
 import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
-// DB 接続はトランザクション経由で受け取るため、ここではテーブル定義のみ import する
+// DB 接続は引数（db / トランザクション）で受け取るため、ここではテーブル定義と型のみ import する
 import { identityCredentials, identityLocations, integrations } from '@seiton/db'
+import type { Actor, db as Db } from '@seiton/db'
+import type { LocationArchivedReason, ScanSummaryItem } from '@seiton/shared'
+
+type Tx = Parameters<Parameters<(typeof Db)['transaction']>[0]>[0]
+
+/**
+ * 各スキャナの結果のうち index.ts が scan_logs に記録する件数。
+ * スキャナ固有の件数（作成した Credential 数など）は交差型で足す
+ */
+export type ScanResult = {
+  found: number
+  created: number
+  updated: number
+  deleted: number
+  /** リソース種別ごとの内訳（scan_logs.summary に記録される） */
+  summary?: ScanSummaryItem[]
+}
+
+/** スキャナが行う操作の監査ログ上の操作者 */
+export const SYSTEM_ACTOR = { actorType: 'system', actorId: null } as const satisfies Actor
+
+/**
+ * スキャン対象のインテグレーションを取得し、組織と種別を確認する。
+ * 見つからない・種別が違う場合はスキャンを始めずに例外にする
+ */
+export async function loadIntegrationOfType(
+  database: Pick<typeof Db, 'query'>,
+  params: { integrationId: string; organizationId: string; type: string; label: string },
+) {
+  const integration = await database.query.integrations.findFirst({
+    where: and(
+      eq(integrations.id, params.integrationId),
+      eq(integrations.organizationId, params.organizationId),
+    ),
+  })
+
+  if (!integration) {
+    throw new Error(`Integration ${params.integrationId} not found`)
+  }
+
+  if (integration.type !== params.type) {
+    throw new Error(`Integration ${params.integrationId} is not ${params.label} integration`)
+  }
+
+  return integration
+}
+
+/** ラベル / タグから設置者のメールアドレスを推定する（created_by → owner → creator の順） */
+export function extractSetterEmail(tags: Record<string, string> | null | undefined): string | null {
+  if (!tags) return null
+  return tags['created_by'] ?? tags['owner'] ?? tags['creator'] ?? null
+}
+
+/**
+ * スキャンで検出した Location を登録する。既存（同じインテグレーション・タイプ・識別子）なら
+ * 最終検出日時と付帯情報を更新し、アーカイブ済みなら復活させる。
+ *
+ * `setterEmail` は渡したときだけ書き込む（null を渡すと null で上書きする）。
+ * 設置者を取得できないスキャナは省略し、既存の値に触れない
+ */
+export async function upsertScannedLocation(
+  tx: Tx,
+  params: {
+    organizationId: string
+    integrationId: string
+    type: { serviceId: string; typeId: string }
+    identifier: string
+    path: string
+    configUrl: string | null
+    rawMetadata: Record<string, unknown>
+    setterEmail?: string | null
+  },
+): Promise<'created' | 'updated'> {
+  const setter = params.setterEmail !== undefined ? { setterEmail: params.setterEmail } : {}
+
+  const existing = await tx.query.identityLocations.findFirst({
+    where: and(
+      eq(identityLocations.integrationId, params.integrationId),
+      eq(identityLocations.typeId, params.type.typeId),
+      eq(identityLocations.identifier, params.identifier),
+    ),
+  })
+
+  if (!existing) {
+    await tx.insert(identityLocations).values({
+      id: createId(),
+      organizationId: params.organizationId,
+      integrationId: params.integrationId,
+      serviceId: params.type.serviceId,
+      typeId: params.type.typeId,
+      identifier: params.identifier,
+      path: params.path,
+      configUrl: params.configUrl,
+      rawMetadata: params.rawMetadata,
+      ...setter,
+      firstDetectedAt: new Date(),
+      lastSeenAt: new Date(),
+    })
+    return 'created'
+  }
+
+  await tx
+    .update(identityLocations)
+    .set({
+      lastSeenAt: new Date(),
+      configUrl: params.configUrl,
+      rawMetadata: params.rawMetadata,
+      ...setter,
+      archivedAt: null,
+      archivedReason: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(identityLocations.id, existing.id))
+  return 'updated'
+}
 
 /**
  * LIKE / NOT LIKE パターンに埋め込む値のメタ文字（\ % _）をエスケープする。
@@ -17,7 +133,7 @@ export function escapeLikePattern(value: string): string {
 /** softDeleteMissingLocations が必要とする最小限のトランザクション形状 */
 type SoftDeleteTx = {
   update(table: typeof identityLocations): {
-    set(values: { archivedAt: Date; updatedAt: Date }): {
+    set(values: { archivedAt: Date; archivedReason: LocationArchivedReason | null; updatedAt: Date }): {
       where(condition: SQL | undefined): { returning(): Promise<unknown[]> }
     }
   }
@@ -31,6 +147,7 @@ type SoftDeleteTx = {
  * - `excludeConditions` には「取得に失敗したため見えなかっただけ」のリソースを
  *   除外する条件（notLike 等）を渡す。パターンに埋め込む値は必ず
  *   escapeLikePattern でエスケープすること
+ * - `archivedReason` は、通常の消失と案内を分けたいときだけ渡す。対象は `onlyCondition` で絞る
  *
  * この処理はスキャン失敗を「0 件」と誤認するとインベントリを全削除してしまう、
  * プロダクトで最も破壊的な箇所のため、各スキャナで個別に実装せずここに集約する。
@@ -41,12 +158,15 @@ export async function softDeleteMissingLocations(
     integrationId: string
     seenIdentifiers: string[]
     excludeConditions?: SQL[]
+    onlyCondition?: SQL
+    archivedReason?: LocationArchivedReason
   },
 ): Promise<number> {
   const conditions: (SQL | undefined)[] = [
     eq(identityLocations.integrationId, params.integrationId),
     isNull(identityLocations.archivedAt),
     ...(params.excludeConditions ?? []),
+    params.onlyCondition,
   ]
   if (params.seenIdentifiers.length > 0) {
     conditions.push(notInArray(identityLocations.identifier, params.seenIdentifiers))
@@ -54,10 +174,29 @@ export async function softDeleteMissingLocations(
 
   const deleted = await tx
     .update(identityLocations)
-    .set({ archivedAt: new Date(), updatedAt: new Date() })
+    .set({ archivedAt: new Date(), archivedReason: params.archivedReason ?? null, updatedAt: new Date() })
     .where(and(...conditions))
     .returning()
   return deleted.length
+}
+
+/**
+ * アーカイブの理由を取り消す。API が再び有効になり一覧を取得できたのに見つからなかった Location は、
+ * 「API が無効」ではなく「削除された」ものなので、通常のアーカイブに戻す。
+ * 見つかった Location の理由は upsertScannedLocation が消すため、upsert の後に呼ぶこと
+ */
+export async function clearLocationArchivedReason(
+  tx: Pick<Tx, 'update'>,
+  params: { integrationId: string; reason: LocationArchivedReason; excludeConditions: SQL[] },
+): Promise<void> {
+  await tx
+    .update(identityLocations)
+    .set({ archivedReason: null, updatedAt: new Date() })
+    .where(and(
+      eq(identityLocations.integrationId, params.integrationId),
+      eq(identityLocations.archivedReason, params.reason),
+      ...params.excludeConditions,
+    ))
 }
 
 /**
@@ -71,6 +210,11 @@ export function shouldUpdateLastUsedAt(stored: Date | null, fetched: Date | null
   if (!fetched) return false
   if (!stored) return true
   return fetched.getTime() > stored.getTime()
+}
+
+/** 発行元の有効期限が、保存済みの値から変わったか（延長・短縮・期限の撤廃を反映するため） */
+export function issuerExpiryChanged(stored: Date | null | undefined, fetched: Date | null): boolean {
+  return (stored?.getTime() ?? null) !== (fetched?.getTime() ?? null)
 }
 
 /** syncCredentialPresence が必要とする最小限のトランザクション形状 */
@@ -126,6 +270,16 @@ export type SyncCredentialPresenceParams = {
    * 外れて生きたキーをアーカイブできてしまうため（spec-inventory-lifecycle.md §6.2）
    */
   complete: boolean
+  /**
+   * 一覧を複数の単位（Google Cloud のプロジェクトなど）に分けて取得する場合に渡す。
+   * 失敗した単位の Credential だけを消失判定から外し、残りは通常どおり判定する
+   */
+  scopes?: {
+    /** 検出できた Credential の id → 単位 */
+    byCredentialId: Map<string, string>
+    /** 一覧を完全には取得できなかった単位 */
+    failed: string[]
+  }
   now?: Date
 }
 
@@ -201,6 +355,20 @@ export async function syncCredentialPresence(
     }
   }
 
+  const idsByScope = new Map<string, string[]>()
+  for (const [id, scope] of params.scopes?.byCredentialId ?? []) {
+    idsByScope.set(scope, [...(idsByScope.get(scope) ?? []), id])
+  }
+  for (const [scope, ids] of idsByScope) {
+    await tx
+      .update(identityCredentials)
+      .set({ issuerScope: scope })
+      .where(and(
+        inArray(identityCredentials.id, ids),
+        sql`${identityCredentials.issuerScope} IS DISTINCT FROM ${scope}`,
+      ))
+  }
+
   if (!params.complete) return
 
   const missingConditions: (SQL | undefined)[] = [
@@ -211,6 +379,11 @@ export async function syncCredentialPresence(
   ]
   if (seen.length > 0) {
     missingConditions.push(notInArray(identityCredentials.id, seen))
+  }
+  if (params.scopes && params.scopes.failed.length > 0) {
+    // 単位が未記録（NULL）の行は NOT IN の結果が NULL になり、判定から外れる。
+    // 失敗した単位のものかもしれないため、この挙動でよい
+    missingConditions.push(notInArray(identityCredentials.issuerScope, params.scopes.failed))
   }
 
   await tx

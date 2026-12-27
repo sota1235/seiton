@@ -7,7 +7,7 @@ import { integrations } from '../schema/integrations'
 
 /**
  * Google Cloud キーレス連携のテナント SA 台帳のサービス層
- * （docs/spec-gcp-keyless.md 案 B）。
+ * （docs/specs/spec-gcp-keyless.md 案 B）。
  *
  * この台帳は「どの組織がどの SA を使ってよいか」の唯一の情報源であり、
  * confused deputy 対策の実体である。SA の実体（GCP 側）の作成・無効化は
@@ -109,7 +109,7 @@ export async function hasOtherGCPIntegrations(
 /**
  * credential のテナント SA が、その組織に払い出したものと一致するかを検証する。
  *
- * **confused deputy 対策の要**（docs/spec-gcp-keyless.md §5）。接続の作成時は
+ * **confused deputy 対策の要**（docs/specs/spec-gcp-keyless.md §5）。接続の作成時は
  * サーバが SA を解決するため不一致は起こらないが、credentials DB へ直接投入する
  * 運用経路（K1 の管理スクリプト等）が存在するため、スキャン実行時にも検証する。
  *

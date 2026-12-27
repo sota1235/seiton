@@ -1,10 +1,13 @@
 'use client'
-import { apiErrorMessage } from '@/lib/api-error'
+import { apiErrorMessage, mutateOrAlert } from '@/lib/api-error'
 
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
-import NextLink from 'next/link'
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { Page } from '@/components/ui/page'
+import { ErrorBanner } from '@/components/error-banner'
+import { LoadError } from '@/components/load-error'
+import { LoadingIndicator } from '@/components/loading-indicator'
+import { InventoryBackLink } from '../components/inventory-back-link'
 import { LocationDetailHeader } from './components/location-detail-header'
 import { LocationInfoSection } from './components/location-info-section'
 import { LocationEditForm } from './components/location-edit-form'
@@ -18,13 +21,13 @@ import type { Admin } from '../components/admin-list-section'
 import type { OrganizationUser } from '../components/add-admin-dialog'
 import type { LocationInfo } from './components/location-info-section'
 import type { LocationEditFormData, LocationEditSubmitResult } from './components/location-edit-form'
-import type { CredentialInfo } from './components/credential-info-section'
+import { LinkedCredentialsSection, type LinkedCredential } from './components/linked-credentials-section'
 import type { RelatedLocation } from './components/related-locations-section'
 import type { AuditLogEntry } from '../components/audit-history-section'
 
 type DetailData = {
   location: LocationInfo
-  credential: CredentialInfo | null
+  credentials: LinkedCredential[]
   admins: Admin[]
   relatedLocations: RelatedLocation[]
 }
@@ -34,6 +37,7 @@ export default function InventoryDetailPage() {
   const nhiId = params.nhiId as string
 
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [data, setData] = useState<DetailData | null>(null)
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
   const [hasMoreLogs, setHasMoreLogs] = useState(false)
@@ -52,12 +56,17 @@ export default function InventoryDetailPage() {
 
   const fetchDetail = useCallback(async () => {
     setLoading(true)
+    setLoadFailed(false)
     try {
       const HISTORY_PREVIEW_LIMIT = 5
       const [detailRes, historyRes] = await Promise.all([
         fetch(`/api/inventory/${nhiId}`),
         fetch(`/api/inventory/${nhiId}/history?limit=${HISTORY_PREVIEW_LIMIT}`),
       ])
+      if (detailRes.status === 404) {
+        setData(null)
+        return
+      }
       if (!detailRes.ok) throw new Error('Failed to fetch detail')
       if (!historyRes.ok) throw new Error('Failed to fetch history')
 
@@ -69,6 +78,7 @@ export default function InventoryDetailPage() {
       setHasMoreLogs(historyData.hasMore ?? false)
     } catch (err) {
       console.error(err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -132,14 +142,14 @@ export default function InventoryDetailPage() {
         // 失敗を握りつぶすとダイアログだけ閉じ、削除できたと誤解される。
         // 理由（スキャナ由来・権限不足等）は API のメッセージをそのまま添える
         const reason = await apiErrorMessage(res, '')
-        setDeleteError(reason ? `削除に失敗しました: ${reason}` : '削除に失敗しました。時間をおいて再度お試しください。')
+        setDeleteError(reason ? `アーカイブに失敗しました: ${reason}` : 'アーカイブに失敗しました。時間をおいて再度お試しください。')
         return
       }
       setShowDeleteDialog(false)
       await fetchDetail()
     } catch (err) {
       console.error(err)
-      setDeleteError('削除に失敗しました。通信環境を確認して再度お試しください。')
+      setDeleteError('アーカイブに失敗しました。通信環境を確認して再度お試しください。')
     } finally {
       setIsDeleting(false)
     }
@@ -165,67 +175,60 @@ export default function InventoryDetailPage() {
 
   async function handleAddAdmin(userId: string) {
     setAdminSubmitting(true)
-    try {
-      const res = await fetch(`/api/inventory/${nhiId}/admins`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      })
-      if (res.ok) { setShowAddAdminDialog(false)
-        await fetchDetail()
-      }
-    } finally {
-      setAdminSubmitting(false)
+    const res = await mutateOrAlert(
+      `/api/inventory/${nhiId}/admins`,
+      { method: 'POST', json: { userId } },
+      '管理者の追加に失敗しました。',
+    )
+    if (res) {
+      setShowAddAdminDialog(false)
+      await fetchDetail()
     }
+    setAdminSubmitting(false)
   }
 
   async function handleRemoveAdmin(userId: string) {
     setAdminRemoving(true)
-    try {
-      const res = await fetch(`/api/inventory/${nhiId}/admins`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      })
-      if (res.ok) {
-        await fetchDetail()
-      }
-    } finally {
-      setAdminRemoving(false)
-    }
+    const res = await mutateOrAlert(
+      `/api/inventory/${nhiId}/admins`,
+      { method: 'DELETE', json: { userId } },
+      '管理者を外せませんでした。',
+    )
+    if (res) await fetchDetail()
+    setAdminRemoving(false)
   }
 
   if (loading) {
     return (
-      <div className="p-4 sm:p-8 flex items-center justify-center py-16 text-muted-foreground">
-        <Loader2 className="w-5 h-5 animate-spin mr-2" />
-        <span>読み込み中...</span>
-      </div>
+      <LoadingIndicator className="p-4 sm:p-8 py-16" />
+    )
+  }
+
+  if (loadFailed) {
+    return (
+      <Page>
+        <InventoryBackLink fallbackTab="locations" />
+        <LoadError onRetry={fetchDetail} />
+      </Page>
     )
   }
 
   if (!data) {
     return (
-      <div className="p-4 sm:p-8">
-        <NextLink href="/inventory" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-          <ArrowLeft className="w-4 h-4" />
-          Inventory に戻る
-        </NextLink>
+      <Page>
+        <InventoryBackLink fallbackTab="locations" />
         <p className="text-muted-foreground">データが見つかりませんでした。</p>
-      </div>
+      </Page>
     )
   }
 
   return (
-    <div className="p-4 sm:p-8 max-w-4xl">
-      <NextLink href="/inventory" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-        <ArrowLeft className="w-4 h-4" />
-        Inventory に戻る
-      </NextLink>
+    <Page>
+      <InventoryBackLink fallbackTab="locations" />
 
       <LocationDetailHeader
         identifier={data.location.identifier}
-        isLinked={data.credential !== null}
+        isLinked={data.credentials.length > 0}
         isManual={data.location.isManual}
         isArchived={data.location.archivedAt !== null}
         managedIntegration={data.location.managedIntegration}
@@ -238,9 +241,9 @@ export default function InventoryDetailPage() {
       />
 
       {restoreError && (
-        <p role="alert" className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-          {restoreError}
-        </p>
+        <div className="mb-4">
+          <ErrorBanner message={restoreError} />
+        </div>
       )}
 
       <div className="space-y-6">
@@ -262,45 +265,10 @@ export default function InventoryDetailPage() {
           <LocationInfoSection location={data.location} />
         )}
 
-        {data.credential ? (
-          <section className="border rounded-lg p-5 bg-white">
-            <h3 className="text-sm font-semibold text-gray-900 mb-3">紐付けされた Credential</h3>
-            <div className="flex flex-col gap-2 p-3 border rounded-md bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
-                <span className="text-xs text-gray-400 shrink-0">
-                  {data.credential.service.name}
-                </span>
-                <NextLink
-                  href={`/inventory/credentials/${data.credential.id}`}
-                  className="text-sm text-blue-600 hover:underline break-all"
-                >
-                  {data.credential.keyType.name}
-                  {data.credential.identifierHint && (
-                    <span className="ml-1 font-mono text-gray-500">({data.credential.identifierHint})</span>
-                  )}
-                </NextLink>
-              </div>
-              <span className="text-xs text-gray-400 shrink-0">
-                {data.credential.sensitivityLevel}
-              </span>
-            </div>
-          </section>
-        ) : (
-          <section className="border rounded-lg p-5 bg-white">
-            <h3 className="text-sm font-semibold text-gray-900 mb-4">Credential 情報</h3>
-            <div className="text-center py-6">
-              <p className="text-sm text-gray-500 mb-3">
-                この NHI にはまだ Credential が紐付けられていません。
-              </p>
-              <button
-                onClick={() => setShowCredentialDialog(true)}
-                className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-              >
-                Credential を登録する
-              </button>
-            </div>
-          </section>
-        )}
+        <LinkedCredentialsSection
+          credentials={data.credentials}
+          onRegister={data.location.archivedAt ? undefined : () => setShowCredentialDialog(true)}
+        />
 
         <AdminListSection
           admins={data.admins}
@@ -309,22 +277,9 @@ export default function InventoryDetailPage() {
           isRemoving={adminRemoving}
         />
 
-        {data.credential && (
-          <RelatedLocationsSection locations={data.relatedLocations} />
-        )}
+        <RelatedLocationsSection locations={data.relatedLocations} />
 
-        <AuditHistorySection logs={logs} />
-
-        {hasMoreLogs && (
-          <div className="text-center">
-            <NextLink
-              href={`/inventory/${nhiId}/history`}
-              className="text-sm text-blue-600 hover:underline"
-            >
-              もっと見る
-            </NextLink>
-          </div>
-        )}
+        <AuditHistorySection logs={logs} moreHref={hasMoreLogs ? `/inventory/${nhiId}/history` : undefined} />
       </div>
 
       <DeleteLocationDialog
@@ -349,7 +304,7 @@ export default function InventoryDetailPage() {
         currentUserId={currentUserId}
       />
 
-      {!data.credential && (
+      {data.credentials.length === 0 && (
         <AddCredentialDialog
           open={showCredentialDialog}
           onClose={() => setShowCredentialDialog(false)}
@@ -360,6 +315,6 @@ export default function InventoryDetailPage() {
           currentUserId={currentUserId}
         />
       )}
-    </div>
+    </Page>
   )
 }

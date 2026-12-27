@@ -179,6 +179,8 @@ describe('scanAnthropicIntegration', () => {
       organizationId: 'org-1',
       serviceId: 'svc-claude',
       keyTypeId: 'kt-api-key',
+      // 名前は作成時にキー名から自動生成する
+      name: 'ci',
       purpose: 'Claude API Key: ci',
       identifierHint: 'sk-ant-api03-R2D...igAA',
       configUrl: 'https://console.anthropic.com/settings/keys',
@@ -227,6 +229,8 @@ describe('scanAnthropicIntegration', () => {
     const set = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
     expect(set).toHaveProperty('permissions')
     expect(set).not.toHaveProperty('purpose')
+    // 名前の自動生成は作成時のみ。既存行ではユーザーの編集を上書きしない
+    expect(set).not.toHaveProperty('name')
     // 突合済みの行に発行元 ID を書き直さない
     expect(set).not.toHaveProperty('issuerCredentialId')
     expect(result.credentialsCreated).toBe(0)

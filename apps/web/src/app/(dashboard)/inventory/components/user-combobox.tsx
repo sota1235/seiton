@@ -10,6 +10,10 @@ type UserOption = {
 }
 
 type UserComboboxBaseProps = {
+  /** 検索欄の id。ラベルと結び付ける */
+  id?: string
+  /** 補足やエラーの id。検索欄の `aria-describedby` に渡す */
+  describedBy?: string
   users: UserOption[]
   currentUserId?: string | null
   excludeUserIds?: string[]
@@ -85,13 +89,15 @@ export function UserCombobox(props: UserComboboxProps) {
     <div>
       <div ref={dropdownRef} className="relative">
         <div
-          className="flex items-center border rounded-md bg-white cursor-text"
+          className="flex h-9 items-center border rounded-md bg-background cursor-text focus-within:outline focus-within:outline-2 focus-within:outline-primary"
           onClick={() => {
             setDropdownOpen(true)
             searchInputRef.current?.focus()
           }}
         >
           <input
+            id={props.id}
+            aria-describedby={props.describedBy}
             ref={searchInputRef}
             type="text"
             value={search}
@@ -103,7 +109,7 @@ export function UserCombobox(props: UserComboboxProps) {
               }
             }}
             onFocus={() => setDropdownOpen(true)}
-            className="flex-1 text-sm px-3 py-1.5 bg-transparent outline-none text-gray-700 placeholder-gray-400"
+            className="min-w-0 flex-1 text-sm px-3 py-1.5 bg-transparent outline-none placeholder:text-muted-foreground/85"
             placeholder={selectedUser && !dropdownOpen ? '' : (selectedUser ? `${selectedUser.name} (${selectedUser.email})` : 'ユーザーを検索...')}
           />
           <button
@@ -113,22 +119,22 @@ export function UserCombobox(props: UserComboboxProps) {
               setDropdownOpen(!dropdownOpen)
               if (!dropdownOpen) searchInputRef.current?.focus()
             }}
-            className="px-2 py-1.5 text-gray-400 hover:text-gray-600 transition-colors"
+            className="px-2 py-1.5 text-muted-foreground hover:text-foreground transition-colors"
           >
             <ChevronDown className={`w-4 h-4 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
           </button>
         </div>
         {!props.multiple && selectedUser && !search && !dropdownOpen && (
           <div className="absolute inset-y-0 left-0 flex items-center px-3 pointer-events-none">
-            <span className="text-sm text-gray-700">
+            <span className="text-sm">
               {selectedUser.name} ({selectedUser.email})
             </span>
           </div>
         )}
         {dropdownOpen && (
-          <ul className="absolute z-10 mt-1 w-full bg-white border rounded-md shadow-lg max-h-48 overflow-y-auto">
+          <ul className="absolute z-10 mt-1 w-full bg-background border rounded-md shadow-lg max-h-48 overflow-y-auto">
             {availableUsers.length === 0 ? (
-              <li className="px-3 py-2 text-sm text-gray-500">
+              <li className="px-3 py-2 text-sm text-muted-foreground">
                 {search ? '該当するユーザーがいません' : '追加可能なユーザーがいません'}
               </li>
             ) : (
@@ -137,12 +143,12 @@ export function UserCombobox(props: UserComboboxProps) {
                   <button
                     type="button"
                     onClick={() => handleSelectUser(user.id)}
-                    className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors"
                   >
                     <span>{user.name}</span>
-                    <span className="text-gray-400 text-xs ml-1">({user.email})</span>
+                    <span className="text-muted-foreground text-xs ml-1">({user.email})</span>
                     {user.id === currentUserId && (
-                      <span className="text-blue-500 text-xs ml-1">- 自分</span>
+                      <span className="text-muted-foreground text-xs ml-1">- 自分</span>
                     )}
                   </button>
                 </li>
@@ -159,13 +165,14 @@ export function UserCombobox(props: UserComboboxProps) {
             return (
               <span
                 key={uid}
-                className="inline-flex items-center gap-1 text-xs bg-gray-100 text-gray-700 rounded-full px-2.5 py-1"
+                className="inline-flex items-center gap-1 text-xs bg-muted rounded-full px-2.5 py-1"
               >
                 {user.name}
                 <button
                   type="button"
+                  aria-label={`${user.name} を外す`}
                   onClick={() => handleRemoveUser(uid)}
-                  className="text-gray-400 hover:text-gray-600 transition-colors"
+                  className="text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <X className="w-3 h-3" />
                 </button>

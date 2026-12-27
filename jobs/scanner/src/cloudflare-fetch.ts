@@ -34,6 +34,8 @@ export type DiscoveredCloudflareAccountToken = {
   tokenId: string
   name: string | null
   status: string | null
+  /** 最終使用日時。使用記録がなければ null */
+  lastUsedAt: Date | null
   rawMetadata: Record<string, unknown>
 }
 
@@ -77,6 +79,13 @@ async function cfGet<T>(
   }
 
   return body
+}
+
+/** 日時の文字列を Date にする。値がない・解釈できない場合は null */
+function parseTimestamp(value: string | null | undefined): Date | null {
+  if (!value) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
 }
 
 // トークン数の異常時にも無限ループしないよう、ページングの上限を設ける
@@ -125,6 +134,7 @@ export async function fetchAccountApiTokens(
           tokenId: token.id,
           name: token.name ?? null,
           status: token.status ?? null,
+          lastUsedAt: parseTimestamp(token.last_used_on),
           rawMetadata: {
             id: token.id,
             name: token.name ?? null,

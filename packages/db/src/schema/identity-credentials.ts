@@ -11,6 +11,9 @@ export const identityCredentials = pgTable('identity_credentials', {
   organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
   serviceId: varchar('service_id', { length: 36 }).notNull().references(() => services.id),
   keyTypeId: varchar('key_type_id', { length: 36 }).notNull().references(() => credentialKeyTypes.id),
+  // 一覧で「何の Credential か」を見分けるための任意の表示名。人間が自由に編集できる。
+  // 自動同期（スキャナ・インテグレーション）で作成された行は作成時のみ自動生成し、以後スキャナは上書きしない
+  name: varchar('name', { length: 200 }),
   purpose: varchar('purpose', { length: 500 }),
   permissions: jsonb('permissions'),
   sensitivityLevel: varchar('sensitivity_level', { length: 50 }).notNull().default('medium'),
@@ -32,6 +35,11 @@ export const identityCredentials = pgTable('identity_credentials', {
   issuerStatus: varchar('issuer_status', { length: 50 }),
   // 発行元でのキー ID（例: apikey_01...）。スキャン結果との突合キー
   issuerCredentialId: varchar('issuer_credential_id', { length: 100 }),
+  // 発行元が決めた有効期限。NULL = 期限なし、または取得できない連携。書き手はスキャナのみ
+  issuerExpiresAt: timestamp('issuer_expires_at', { withTimezone: true }),
+  // 発行元の一覧を取得する単位（例: Google Cloud のプロジェクト ID）。一部の単位だけ取得に失敗したとき、
+  // 取得できた単位に限って消失を判定するために使う。NULL = 単位を分けない連携、または未記録
+  issuerScope: varchar('issuer_scope', { length: 100 }),
   // 正常なスキャンで発行元の一覧から消えていた最初の時刻。再検出でクリア（消失 ≠ 失効）
   issuerMissingSince: timestamp('issuer_missing_since', { withTimezone: true }),
   // 発行元の情報を最後に正常取得できた時刻

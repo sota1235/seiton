@@ -12,6 +12,7 @@ packages:
 allowBuilds:
   esbuild: true # tsx / vitest が使うバイナリの配置に必要
   protobufjs: false # scanner の Google Cloud SDK 経由の依存
+  spawn-sync: false # wxt の間接依存。Node 0.10 以前向けの代替実装で、現行 Node ではビルド不要
   sharp: false # Next.js の画像最適化
   unrs-resolver: false # eslint-import-resolver-typescript の napi バインディング
 
@@ -26,8 +27,10 @@ allowBuilds:
 # - next-auth@5.0.0-beta.32: GPG署名済み(verified)コミット。作者はAuth.jsコアメンバー
 # - semver@6.3.1: npm公式チームがメンテナンスする基幹パッケージ。6.x系は元々provenance未対応
 # @webext-core/isolated-element は wxt (^1.1.3) の解決先 1.1.5 が provenance 欠落で
-# no-downgrade に抵触するため、root package.json の pnpm.overrides で provenance 付きの
+# no-downgrade に抵触するため、下の overrides で provenance 付きの
 # 1.1.4 に固定している（除外リストへの追加より安全側の対処）
+overrides:
+  '@webext-core/isolated-element': 1.1.4
 trustPolicy: no-downgrade
 trustPolicyExclude:
   - undici-types@6.21.0

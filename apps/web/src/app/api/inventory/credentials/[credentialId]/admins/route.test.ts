@@ -81,7 +81,7 @@ describe('POST /api/inventory/credentials/:credentialId/admins', () => {
         credentialId: 'cred-1',
         userId: 'user-2',
         organizationId: 'org-1',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })
@@ -151,7 +151,7 @@ describe('DELETE /api/inventory/credentials/:credentialId/admins', () => {
         credentialId: 'cred-1',
         userId: 'user-2',
         organizationId: 'org-1',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })

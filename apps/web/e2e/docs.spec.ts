@@ -10,6 +10,7 @@ test.describe('ドキュメント', () => {
     await expect(page.getByRole('heading', { name: 'インテグレーション' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '設定' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'インベントリ' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'CLI', exact: true })).toBeVisible()
 
     // 一覧ページに目次サイドバーは表示しない（同名リンクの二重表示を避ける）
     await expect(page.getByRole('navigation', { name: 'ドキュメント目次' })).toBeHidden()

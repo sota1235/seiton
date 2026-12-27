@@ -6,11 +6,12 @@ import type {
   SyncPreviewResult,
   SyncApplyResult,
 } from '@seiton/shared'
-import { EXTENSION_SYNC_LIMITS } from '@seiton/shared'
+import { EXTENSION_SYNC_LIMITS, toCredentialName } from '@seiton/shared'
 import { db } from '../index'
 import { identityCredentials } from '../schema/identity-credentials'
 import { credentialSyncRecords } from '../schema/credential-sync-records'
 import { services } from '../schema/services'
+import type { HumanActor } from '../actor'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { isUniqueViolation } from './db-errors'
@@ -23,7 +24,7 @@ export type PreviewCredentialSyncParams = {
 }
 
 export type ApplyCredentialSyncParams = PreviewCredentialSyncParams & {
-  actorId: string
+  actor: HumanActor
   adapterVersion: number
   approvedExternalIds: string[]
 }
@@ -286,11 +287,13 @@ export async function applyCredentialSync(
             organizationId: params.organizationId,
             serviceId: service.id,
             keyTypeId: keyTypeIdByName.get(candidate.keyTypeName)!,
+            // 一覧で見分けるための名前。作成時のみ自動生成し、以後の同期では上書きしない
+            name: toCredentialName(candidate.displayName),
             // purpose の初期値として SaaS 側の表示名を入れる（以後は人が編集）
             purpose: candidate.displayName,
             identifierHint: candidate.identifierHint,
             configUrl: candidate.configUrl,
-            enrichedBy: params.actorId,
+            enrichedBy: params.actor.actorId,
             enrichedAt: now,
             enrichmentSource: 'extension',
           })
@@ -309,8 +312,7 @@ export async function applyCredentialSync(
 
           await createAuditLog({
             organizationId: params.organizationId,
-            actorType: 'user',
-            actorId: params.actorId,
+            actor: params.actor,
             action: AUDIT_ACTIONS.EXTENSION_SYNC_CREATE,
             resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
             resourceId: credentialId,
@@ -367,8 +369,7 @@ export async function applyCredentialSync(
 
         await createAuditLog({
           organizationId: params.organizationId,
-          actorType: 'user',
-          actorId: params.actorId,
+          actor: params.actor,
           action: AUDIT_ACTIONS.EXTENSION_SYNC_UPDATE,
           resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
           resourceId: record.credentialId,
@@ -400,8 +401,7 @@ export async function applyCredentialSync(
 
         await createAuditLog({
           organizationId: params.organizationId,
-          actorType: 'user',
-          actorId: params.actorId,
+          actor: params.actor,
           action: AUDIT_ACTIONS.EXTENSION_SYNC_DISAPPEARED,
           resourceType: RESOURCE_TYPES.CREDENTIAL_SYNC_RECORD,
           resourceId: record.id,

@@ -54,8 +54,7 @@ const baseParams = {
   },
   createdByUserId: 'user-1',
   enrichmentSource: 'web' as const,
-  actorType: 'user' as const,
-  actorId: 'user-1',
+  actor: { actorType: 'user' as const, actorId: 'user-1' },
 }
 
 describe('performEnrichment', () => {
@@ -207,8 +206,7 @@ describe('performEnrichment', () => {
       ...baseParams,
       createdByUserId: null,
       enrichmentSource: 'slack',
-      actorType: 'slack_user',
-      actorId: null,
+      actor: { actorType: 'slack_user', actorId: null },
     })
 
     // insert: 1 (credential) + 1 (nhiLink)
@@ -251,8 +249,7 @@ describe('performEnrichment', () => {
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
         action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: 'generated-id',
@@ -274,14 +271,12 @@ describe('performEnrichment', () => {
     await performEnrichment({
       ...baseParams,
       enrichmentSource: 'slack',
-      actorType: 'slack_user',
-      actorId: 'slack-user-1',
+      actor: { actorType: 'slack_user', actorId: 'slack-user-1' },
     })
 
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        actorType: 'slack_user',
-        actorId: 'slack-user-1',
+        actor: { actorType: 'slack_user', actorId: 'slack-user-1' },
       }),
       expect.anything(),
     )

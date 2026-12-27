@@ -80,8 +80,7 @@ describe('createCredential', () => {
       serviceId: 'svc-1',
       keyTypeId: 'kt-1',
       createdByUserId: 'user-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(result).toEqual({ id: 'generated-id', serviceId: 'svc-1' })
@@ -96,14 +95,36 @@ describe('createCredential', () => {
     )
   })
 
+  it('名前は前後の空白を除いて保存し、空なら null（名前なし）にする', async () => {
+    await createCredential({
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      name: '  本番デプロイ用  ',
+      createdByUserId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
+    })
+    expect(mocks.insertValues).toHaveBeenNthCalledWith(1, expect.objectContaining({ name: '本番デプロイ用' }))
+
+    mocks.insertValues.mockClear()
+    await createCredential({
+      organizationId: 'org-1',
+      serviceId: 'svc-1',
+      keyTypeId: 'kt-1',
+      name: '   ',
+      createdByUserId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
+    })
+    expect(mocks.insertValues).toHaveBeenNthCalledWith(1, expect.objectContaining({ name: null }))
+  })
+
   it('adminUserIds 未指定なら作成者を管理者に登録する', async () => {
     await createCredential({
       organizationId: 'org-1',
       serviceId: 'svc-1',
       keyTypeId: 'kt-1',
       createdByUserId: 'user-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // Credential 本体 + 管理者の 2 回 INSERT される
@@ -134,8 +155,7 @@ describe('createCredential', () => {
       keyTypeId: 'kt-1',
       adminUserIds: ['user-2', 'user-3', 'user-2'],
       createdByUserId: 'user-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // 重複は除去され、作成者は自動追加されない
@@ -152,8 +172,7 @@ describe('createCredential', () => {
       keyTypeId: 'kt-1',
       adminUserIds: [],
       createdByUserId: 'user-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.insert).toHaveBeenCalledTimes(1)
@@ -169,8 +188,7 @@ describe('createCredential', () => {
         keyTypeId: 'kt-1',
         adminUserIds: ['user-from-other-org'],
         createdByUserId: 'user-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'INVALID_ADMIN' })
 
@@ -196,8 +214,7 @@ describe('updateCredential', () => {
         credentialId: 'cred-1',
         organizationId: 'org-1',
         updates: { serviceId: 'svc-2' },
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toThrow(CredentialServiceError)
   })
@@ -213,8 +230,7 @@ describe('updateCredential', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       updates: { serviceId: 'svc-2' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(result).toEqual({ id: 'cred-1', serviceId: 'svc-2' })
@@ -225,6 +241,38 @@ describe('updateCredential', () => {
         before: { serviceId: 'svc-1' },
         after: { serviceId: 'svc-2' },
       }),
+    )
+  })
+
+  it('名前の変更・削除を audit log に変更前後の値つきで記録する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'cred-1', serviceId: 'svc-1', keyTypeId: 'kt-1', name: '旧名' })
+
+    await updateCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      updates: { name: '新しい名前' },
+      actor: { actorType: 'user', actorId: 'user-1' },
+    })
+    expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ name: '新しい名前' }))
+    expect(mocks.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+        actor: { actorType: 'user', actorId: 'user-1' },
+        before: { name: '旧名' },
+        after: { name: '新しい名前' },
+      }),
+    )
+
+    // null は「名前を消す」指定として保存・記録する（undefined のように無視しない）
+    await updateCredential({
+      credentialId: 'cred-1',
+      organizationId: 'org-1',
+      updates: { name: null },
+      actor: { actorType: 'user', actorId: 'user-1' },
+    })
+    expect(mocks.updateSet).toHaveBeenLastCalledWith(expect.objectContaining({ name: null }))
+    expect(mocks.createAuditLog).toHaveBeenLastCalledWith(
+      expect.objectContaining({ before: { name: '旧名' }, after: { name: null } }),
     )
   })
 
@@ -241,8 +289,7 @@ describe('updateCredential', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       updates: { lastRotatedAt: newDate },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(result).toEqual({ id: 'cred-1', serviceId: 'svc-2' })
@@ -268,8 +315,7 @@ describe('updateCredential', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       updates: { lastRotatedAt: null },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(result).toEqual({ id: 'cred-1', serviceId: 'svc-2' })
@@ -303,8 +349,7 @@ describe('archiveCredential', () => {
       archiveCredential({
         credentialId: 'cred-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toThrow(CredentialServiceError)
   })
@@ -320,8 +365,7 @@ describe('archiveCredential', () => {
     await archiveCredential({
       credentialId: 'cred-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // update: 1 (credential status)
@@ -353,8 +397,7 @@ describe('archiveCredential', () => {
       archiveCredential({
         credentialId: 'cred-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ name: 'CredentialServiceError', code: 'ISSUER_STILL_ACTIVE' })
     expect(mocks.update).not.toHaveBeenCalled()
@@ -373,8 +416,7 @@ describe('archiveCredential', () => {
     await archiveCredential({
       credentialId: 'cred-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ status: 'archived' }))
@@ -393,8 +435,7 @@ describe('archiveCredential', () => {
     await archiveCredential({
       credentialId: 'cred-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ status: 'archived' }))
@@ -412,8 +453,7 @@ describe('archiveCredential', () => {
       archiveCredential({
         credentialId: 'cred-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'ISSUER_STILL_ACTIVE' })
   })
@@ -429,8 +469,7 @@ describe('archiveCredential', () => {
     await archiveCredential({
       credentialId: 'cred-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(
@@ -456,8 +495,7 @@ describe('restoreCredential', () => {
       restoreCredential({
         credentialId: 'cred-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'NOT_ARCHIVED' })
     expect(mocks.update).not.toHaveBeenCalled()
@@ -469,8 +507,7 @@ describe('restoreCredential', () => {
     await restoreCredential({
       credentialId: 'cred-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(
@@ -503,8 +540,7 @@ describe('setCredentialPlannedAction', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       plannedAction: 'revoke',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(
@@ -530,8 +566,7 @@ describe('setCredentialPlannedAction', () => {
       organizationId: 'org-1',
       plannedAction: 'revoke',
       note: '移行完了後に失効させる',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(
@@ -554,8 +589,7 @@ describe('setCredentialPlannedAction', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       plannedAction: 'revoke',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(
@@ -572,8 +606,7 @@ describe('setCredentialPlannedAction', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       plannedAction: null,
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(
@@ -596,8 +629,7 @@ describe('setCredentialPlannedAction', () => {
         credentialId: 'cred-1',
         organizationId: 'org-1',
         plannedAction: 'revoke',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'ARCHIVED' })
     expect(mocks.update).not.toHaveBeenCalled()
@@ -610,8 +642,7 @@ describe('setCredentialPlannedAction', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       plannedAction: null,
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ plannedAction: null }))
@@ -625,8 +656,7 @@ describe('setCredentialPlannedAction', () => {
         credentialId: 'cred-x',
         organizationId: 'org-1',
         plannedAction: 'revoke',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
@@ -647,8 +677,7 @@ describe('linkLocationToCredential', () => {
         credentialId: 'cred-1',
         locationId: 'loc-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toThrow(CredentialServiceError)
   })
@@ -662,8 +691,7 @@ describe('linkLocationToCredential', () => {
         credentialId: 'cred-1',
         locationId: 'loc-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toThrow(CredentialServiceError)
   })
@@ -678,8 +706,7 @@ describe('linkLocationToCredential', () => {
         credentialId: 'cred-1',
         locationId: 'loc-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toThrow(CredentialServiceError)
   })
@@ -693,8 +720,7 @@ describe('linkLocationToCredential', () => {
       credentialId: 'cred-1',
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.insert).toHaveBeenCalledTimes(1)
@@ -727,8 +753,7 @@ describe('unlinkLocationFromCredential', () => {
         credentialId: 'cred-1',
         locationId: 'loc-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toThrow(CredentialServiceError)
   })
@@ -742,8 +767,7 @@ describe('unlinkLocationFromCredential', () => {
         credentialId: 'cred-1',
         locationId: 'loc-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toThrow(CredentialServiceError)
   })
@@ -756,8 +780,7 @@ describe('unlinkLocationFromCredential', () => {
       credentialId: 'cred-1',
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
@@ -800,8 +823,7 @@ describe('createManualLocation', () => {
       typeId: 'ltype-1',
       note: 'テスト用',
       createdByUserId: 'user-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(result).toEqual({ id: 'generated-id', identifier: 'test-key' })
@@ -837,8 +859,7 @@ describe('createManualLocation', () => {
       serviceId: 'lsvc-1',
       typeId: 'ltype-1',
       createdByUserId: 'user-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // Location 本体 + 管理者の 2 回 INSERT される
@@ -858,8 +879,7 @@ describe('createManualLocation', () => {
       typeId: 'ltype-1',
       adminUserIds: ['user-2', 'user-3'],
       createdByUserId: 'user-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.insertValues).toHaveBeenCalledWith([
@@ -880,8 +900,7 @@ describe('createManualLocation', () => {
         typeId: 'ltype-1',
         adminUserIds: ['user-from-other-org'],
         createdByUserId: 'user-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'INVALID_ADMIN' })
 
@@ -900,8 +919,7 @@ describe('createManualLocation', () => {
         serviceId: 'lsvc-other-org',
         typeId: 'ltype-other-org',
         createdByUserId: 'user-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'TENANT_MISMATCH' })
     expect(mocks.insert).not.toHaveBeenCalled()
@@ -917,8 +935,7 @@ describe('createManualLocation', () => {
         serviceId: 'lsvc-1',
         typeId: 'ltype-1',
         createdByUserId: 'user-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'DUPLICATE' })
     expect(mocks.insert).not.toHaveBeenCalled()
@@ -935,8 +952,7 @@ describe('createManualLocation', () => {
         serviceId: 'lsvc-1',
         typeId: 'ltype-1',
         createdByUserId: 'user-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'DUPLICATE' })
   })
@@ -950,8 +966,7 @@ describe('createManualLocationForCredential', () => {
     serviceId: 'lsvc-1',
     typeId: 'ltype-1',
     createdByUserId: 'user-1',
-    actorType: 'user' as const,
-    actorId: 'user-1',
+    actor: { actorType: 'user' as const, actorId: 'user-1' },
   }
 
   beforeEach(() => {
@@ -1039,8 +1054,7 @@ describe('テナント検証', () => {
         serviceId: 'svc-other-org',
         keyTypeId: 'kt-other-org',
         createdByUserId: 'user-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toThrow(ServiceConfigError)
 
@@ -1070,8 +1084,7 @@ describe('テナント検証', () => {
         credentialId: 'cred-1',
         organizationId: 'org-1',
         updates: { serviceId: 'svc-other-org' },
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toThrow(ServiceConfigError)
 
@@ -1099,8 +1112,7 @@ describe('テナント検証', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       updates: { purpose: 'new purpose' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.validateServiceKeyTypeBelongsToOrg).not.toHaveBeenCalled()
@@ -1134,8 +1146,7 @@ describe('ownerTeamId のテナント境界', () => {
       keyTypeId: 'kt-1',
       ownerTeamId: 'team-from-other-org',
       createdByUserId: 'user-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toBeInstanceOf(CredentialServiceError)
 
     expect(mocks.insert).not.toHaveBeenCalled()
@@ -1148,8 +1159,7 @@ describe('ownerTeamId のテナント境界', () => {
       serviceId: 'svc-1',
       keyTypeId: 'kt-1',
       createdByUserId: 'user-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.teamBelongsToOrg).not.toHaveBeenCalled()
@@ -1168,8 +1178,7 @@ describe('ownerTeamId のテナント境界', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       updates: { ownerTeamId: 'team-from-other-org' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toBeInstanceOf(CredentialServiceError)
 
     expect(mocks.update).not.toHaveBeenCalled()
@@ -1189,8 +1198,7 @@ describe('ownerTeamId のテナント境界', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       updates: { ownerTeamId: null },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.teamBelongsToOrg).not.toHaveBeenCalled()
@@ -1230,8 +1238,7 @@ describe('updateManualLocation', () => {
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'new-key', typeId: 'ltype-2', note: 'メモ' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(result).toEqual({ ...MANUAL_LOCATION, identifier: 'new-key' })
@@ -1257,8 +1264,7 @@ describe('updateManualLocation', () => {
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'old-key', serviceId: 'lsvc-1', typeId: 'ltype-1', note: null },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // updatedAt だけ進み、before/after が空の location.update 行が
@@ -1275,8 +1281,7 @@ describe('updateManualLocation', () => {
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'new-key' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toMatchObject({ code: 'NOT_FOUND' })
 
     expect(mocks.update).not.toHaveBeenCalled()
@@ -1289,8 +1294,7 @@ describe('updateManualLocation', () => {
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'new-key' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toMatchObject({ code: 'SCANNER_MANAGED' })
 
     expect(mocks.update).not.toHaveBeenCalled()
@@ -1306,8 +1310,7 @@ describe('updateManualLocation', () => {
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'new-key' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toMatchObject({ code: 'DUPLICATE' })
 
     expect(mocks.update).not.toHaveBeenCalled()
@@ -1320,8 +1323,7 @@ describe('updateManualLocation', () => {
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { note: 'メモだけ更新' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.findFirstLocations).toHaveBeenCalledTimes(1)
@@ -1337,8 +1339,7 @@ describe('updateManualLocation', () => {
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { serviceId: 'lsvc-other-org', typeId: 'ltype-other-org' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toBeInstanceOf(ServiceConfigError)
 
     expect(mocks.update).not.toHaveBeenCalled()
@@ -1374,8 +1375,7 @@ describe('deleteManualLocation', () => {
     await deleteManualLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(
@@ -1401,8 +1401,7 @@ describe('deleteManualLocation', () => {
     await expect(deleteManualLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toMatchObject({ code: 'NOT_FOUND' })
 
     expect(mocks.transaction).not.toHaveBeenCalled()
@@ -1414,8 +1413,7 @@ describe('deleteManualLocation', () => {
     await expect(deleteManualLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toMatchObject({ code: 'SCANNER_MANAGED' })
 
     expect(mocks.transaction).not.toHaveBeenCalled()
@@ -1449,8 +1447,7 @@ describe('managed credential のロック', () => {
       archiveCredential({
         credentialId: 'cred-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({
       name: 'ManagedInventoryError',
@@ -1473,8 +1470,7 @@ describe('managed credential のロック', () => {
         credentialId: 'cred-1',
         organizationId: 'org-1',
         updates: { keyTypeId: 'kt-2' },
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
   })
@@ -1492,8 +1488,7 @@ describe('managed credential のロック', () => {
       credentialId: 'cred-1',
       organizationId: 'org-1',
       updates: { purpose: 'new' },
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(result).toEqual({ id: 'cred-1' })
@@ -1511,8 +1506,7 @@ describe('managed credential のロック', () => {
         credentialId: 'cred-1',
         locationId: 'loc-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
     expect(mocks.deleteFn).not.toHaveBeenCalled()
@@ -1529,8 +1523,7 @@ describe('managed credential のロック', () => {
       deleteManualLocation({
         locationId: 'loc-1',
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     ).rejects.toMatchObject({ code: 'MANAGED_BY_INTEGRATION' })
   })
@@ -1561,8 +1554,7 @@ describe('restoreManualLocation', () => {
     await restoreManualLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(
@@ -1589,8 +1581,7 @@ describe('restoreManualLocation', () => {
     await expect(restoreManualLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toMatchObject({ code: 'DUPLICATE' })
     expect(mocks.update).not.toHaveBeenCalled()
   })
@@ -1611,8 +1602,7 @@ describe('restoreManualLocation', () => {
     await restoreManualLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ archivedAt: null }))
@@ -1631,8 +1621,7 @@ describe('restoreManualLocation', () => {
     await expect(restoreManualLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toMatchObject({ code: 'SCANNER_MANAGED' })
   })
 
@@ -1649,8 +1638,7 @@ describe('restoreManualLocation', () => {
     await expect(restoreManualLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 })

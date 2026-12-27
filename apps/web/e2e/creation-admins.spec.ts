@@ -47,16 +47,18 @@ const CREATION_FLOWS: CreationFlow[] = [
   {
     name: 'Inventory 一覧から Credential を追加',
     run: async (page, _request, fixture) => {
+      const credentialName = uniqueName('cred')
       await page.goto('/inventory?tab=credentials')
       await page.getByRole('button', { name: 'Credential を追加' }).click()
       const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('名前', { exact: true }).fill(credentialName)
       await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
       await dialog.getByLabel('キータイプ').selectOption({ label: fixture.keyTypeName })
       await expectSelfSelectedAsAdmin(page)
       await dialog.getByRole('button', { name: '追加する' }).click()
 
-      await page.getByPlaceholder('サービス名で検索...').fill(fixture.serviceName)
-      await page.getByRole('link', { name: fixture.serviceName }).click()
+      await page.getByPlaceholder('名前で検索...').fill(credentialName)
+      await page.getByRole('link', { name: credentialName }).click()
     },
   },
   {
@@ -68,7 +70,7 @@ const CREATION_FLOWS: CreationFlow[] = [
       await page.goto(`/inventory/credentials/${credential.id}`)
       await page.getByRole('button', { name: 'Location を追加' }).click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByRole('button', { name: '手動で追加' }).click()
+      await dialog.getByRole('button', { name: '新しい Location' }).click()
       await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
       await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
       await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
@@ -86,7 +88,7 @@ const CREATION_FLOWS: CreationFlow[] = [
       await page.goto(`/inventory/${location.id}`)
       await page.getByRole('button', { name: 'Credential を登録する' }).click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByRole('button', { name: '新規の Credential を作成する' }).click()
+      await dialog.getByRole('button', { name: '新しい Credential' }).click()
       await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
       await dialog.getByLabel('キータイプ').selectOption({ label: fixture.keyTypeName })
       await expectSelfSelectedAsAdmin(page)
@@ -215,9 +217,11 @@ test.describe('作成時の管理者', () => {
   test('作成時に他のメンバーを管理者に追加できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
 
+    const credentialName = uniqueName('cred')
     await page.goto('/inventory?tab=credentials')
     await page.getByRole('button', { name: 'Credential を追加' }).click()
     const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('名前', { exact: true }).fill(credentialName)
     await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
     await dialog.getByLabel('キータイプ').selectOption({ label: fixture.keyTypeName })
 
@@ -227,8 +231,8 @@ test.describe('作成時の管理者', () => {
     await dialog.getByRole('button', { name: new RegExp(E2E_MEMBER_USER.email) }).click()
     await dialog.getByRole('button', { name: '追加する' }).click()
 
-    await page.getByPlaceholder('サービス名で検索...').fill(fixture.serviceName)
-    await page.getByRole('link', { name: fixture.serviceName }).click()
+    await page.getByPlaceholder('名前で検索...').fill(credentialName)
+    await page.getByRole('link', { name: credentialName }).click()
 
     const adminSection = page.getByRole('region', { name: '管理者' })
     await expect(adminSection.getByText(E2E_ADMIN_USER.email)).toBeVisible({ timeout: 30_000 })

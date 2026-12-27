@@ -10,7 +10,7 @@ export const POST = withExtensionAuth(async (req, _ctx, authCtx) => {
   const forbidden = requirePermission(authCtx, 'inventory', 'create')
   if (forbidden) return forbidden
 
-  const { organizationId, userId } = authCtx
+  const { organizationId, actor } = authCtx
   const body = await req.json()
   const parsed = syncApplySchema.safeParse(body)
   if (!parsed.success) {
@@ -20,7 +20,7 @@ export const POST = withExtensionAuth(async (req, _ctx, authCtx) => {
   try {
     const result = await applyCredentialSync({
       organizationId,
-      actorId: userId,
+      actor,
       servicePresetName: parsed.data.servicePresetName,
       source: parsed.data.source,
       adapterVersion: parsed.data.adapterVersion,

@@ -215,8 +215,71 @@
     {
       "idx": 30,
       "version": "7",
-      "when": 1788415818629,
-      "tag": "0030_credential_sync_records",
+      "when": 1790508093448,
+      "tag": "0030_identity_credentials_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798249210792,
+      "tag": "0031_audit_logs_api_token_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798250402628,
+      "tag": "0032_api_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798253726521,
+      "tag": "0033_cli_auth_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798329933904,
+      "tag": "0034_location_archived_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798330884783,
+      "tag": "0035_credential_issuer_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798331936407,
+      "tag": "0036_credential_issuer_expires_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798332658001,
+      "tag": "0037_organization_slack_notification_channel",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798334630140,
+      "tag": "0038_team_slack_channels",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798345275775,
+      "tag": "0039_credential_sync_records",
       "breakpoints": true
     }
   ]

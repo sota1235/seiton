@@ -11,13 +11,14 @@ import {
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
+import { withAuditLogNames } from '@/lib/audit-log-names'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
   serviceIdSchema,
   keyTypeIdSchema,
   purposeSchema,
+  credentialNameSchema,
   permissionsSchema,
   sensitivityLevelSchema,
   rotationPeriodDaysSchema,
@@ -29,6 +30,8 @@ const paramsSchema = z.object({ credentialId: idSchema })
 const patchSchema = z.object({
   serviceId: serviceIdSchema.optional(),
   keyTypeId: keyTypeIdSchema.optional(),
+  // 空文字（入力欄を空にして保存）は名前を消す指定として null に揃える
+  name: credentialNameSchema.nullable().optional().transform((v) => (v === '' ? null : v)),
   purpose: purposeSchema.optional(),
   permissions: permissionsSchema.optional(),
   ownerTeamId: idSchema.nullable().optional(),
@@ -37,12 +40,8 @@ const patchSchema = z.object({
   lastRotatedAt: lastRotatedAtSchema.nullable().optional(),
 })
 
-export const GET = withAuth(async (_req, ctx, { organizationId }) => {
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { credentialId } = parsedParams.data
+export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, params }) => {
+  const { credentialId } = params
 
   const credential = await db.query.identityCredentials.findFirst({
     where: and(
@@ -96,7 +95,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     }))
 
   const HISTORY_PREVIEW_LIMIT = 5
-  // LIMIT+1 件取得し、超過分があれば「もっと見る」を表示する判定に使う
+  // LIMIT+1 件取得し、超過分があれば「すべての変更履歴を見る」を表示する判定に使う
   // OR句を避けるため、2つのクエリに分けて結合する。
   // 発行元を同期しているインテグレーション（表示と §7 ガード判定に使う）も独立なので同時に引く
   // （managedIntegration とは別の関係のためリレーションではなく個別に引く）
@@ -134,13 +133,17 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
     .slice(0, HISTORY_PREVIEW_LIMIT + 1)
 
   const hasMore = fetchedLogs.length > HISTORY_PREVIEW_LIMIT
-  const logs = hasMore ? fetchedLogs.slice(0, HISTORY_PREVIEW_LIMIT) : fetchedLogs
+  const logs = await withAuditLogNames(
+    organizationId,
+    hasMore ? fetchedLogs.slice(0, HISTORY_PREVIEW_LIMIT) : fetchedLogs,
+  )
 
   return NextResponse.json({
     credential: {
       id: credential.id,
       service: { id: credential.service.id, name: credential.service.name, iconUrl: credential.service.iconUrl },
       keyType: { id: credential.keyType.id, name: credential.keyType.name },
+      name: credential.name,
       purpose: credential.purpose,
       permissions: credential.permissions,
       sensitivityLevel: credential.sensitivityLevel,
@@ -157,6 +160,7 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
       issuerStatus: credential.issuerStatus,
       issuerMissingSince: credential.issuerMissingSince,
       issuerSyncedAt: credential.issuerSyncedAt,
+      issuerExpiresAt: credential.issuerExpiresAt,
       plannedAction: credential.plannedAction,
       plannedActionNote: credential.plannedActionNote,
       sourceIntegrationId: credential.sourceIntegrationId,
@@ -193,65 +197,40 @@ export const GET = withAuth(async (_req, ctx, { organizationId }) => {
   })
 })
 
-export const PATCH = withAuth(async (req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'update')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { credentialId } = parsedParams.data
-
-  const body = await req.json()
-  const parsed = patchSchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const PATCH = withAuth(
+  {
+    permission: ['inventory', 'update'],
+    params: paramsSchema,
+    body: patchSchema,
+    // NOT_FOUND → 404、管理 Credential の service / keyType 変更ロック → 409 を含む共通変換
+    mapError: credentialErrorResponse,
+  },
+  async ({ organizationId, actor, params, body }) => {
     const updated = await updateCredential({
-      credentialId,
+      credentialId: params.credentialId,
       organizationId,
-      updates: parsed.data,
-      actorType: 'user',
-      actorId: userId,
+      updates: body,
+      actor,
     })
 
     return NextResponse.json({ credential: updated })
-  } catch (err) {
-    // NOT_FOUND → 404、管理 Credential の service / keyType 変更ロック → 409 を含む共通変換
-    const errorResponse = credentialErrorResponse(err)
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)
 
-export const DELETE = withAuth(async (_req, ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'delete')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const parsedParams = paramsSchema.safeParse(await ctx.params)
-  if (!parsedParams.success) {
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
-  }
-  const { credentialId } = parsedParams.data
-
-  try {
+export const DELETE = withAuth(
+  {
+    permission: ['inventory', 'delete'],
+    params: paramsSchema,
+    // NOT_FOUND → 404、システム管理 Credential のロック → 409 を含む共通変換
+    mapError: credentialErrorResponse,
+  },
+  async ({ organizationId, actor, params }) => {
     await archiveCredential({
-      credentialId,
+      credentialId: params.credentialId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true })
-  } catch (err) {
-    // NOT_FOUND → 404、システム管理 Credential のロック → 409 を含む共通変換
-    const errorResponse = credentialErrorResponse(err)
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)

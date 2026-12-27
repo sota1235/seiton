@@ -52,6 +52,13 @@ export const Default: Story = {
   },
 }
 
+/** メンバーを変更する権限がないユーザーには、削除の列を出さない */
+export const ReadOnly: Story = {
+  args: {
+    members: sampleMembers,
+  },
+}
+
 export const Empty: Story = {
   args: {
     members: [],

@@ -6,18 +6,15 @@ const originalEnv = process.env
 const mocks = vi.hoisted(() => ({
   locationFindFirst: vi.fn(),
   locationFindMany: vi.fn(),
-  nhiLinksFindMany: vi.fn(),
 }))
 
 vi.mock('@seiton/db', () => ({
   db: {
     query: {
       identityLocations: { findFirst: mocks.locationFindFirst, findMany: mocks.locationFindMany },
-      nhiLinks: { findMany: mocks.nhiLinksFindMany },
     },
   },
   identityLocations: {},
-  nhiLinks: {},
 }))
 
 import { GET } from './route'
@@ -82,7 +79,6 @@ describe('GET /api/internal/locations/:locationId', () => {
         integration: { displayName: 'GitHub App' },
       },
     ])
-    mocks.nhiLinksFindMany.mockResolvedValue([])
 
     const res = await GET(makeRequest(), mockCtx)
 

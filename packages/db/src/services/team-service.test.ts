@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 mocks.tx['insert'] = mocks.insert
 mocks.tx['update'] = mocks.update
 mocks.tx['delete'] = mocks.deleteFn
+mocks.tx['select'] = () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) })
 
 vi.mock('../index', () => ({
   db: {
@@ -60,8 +61,7 @@ import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 const baseActorParams = {
   organizationId: 'org-1',
-  actorType: 'user' as const,
-  actorId: 'user-1',
+  actor: { actorType: 'user' as const, actorId: 'user-1' },
 }
 
 describe('createTeam', () => {
@@ -182,9 +182,9 @@ describe('deleteTeam', () => {
       teamId: 'team-1',
     })
 
-    // update credentials + notes（FK 解除）, delete members, delete team
+    // update credentials + notes（FK 解除）, delete members, delete channels, delete team
     expect(mocks.update).toHaveBeenCalledTimes(2)
-    expect(mocks.deleteFn).toHaveBeenCalledTimes(2)
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(3)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AUDIT_ACTIONS.TEAM_DELETE,

@@ -27,7 +27,7 @@ import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 const baseParams = {
   organizationId: 'org-1',
-  actorId: 'user-1',
+  actor: { actorType: 'user' as const, actorId: 'user-1' },
 }
 
 describe('updateUserRole', () => {
@@ -58,8 +58,7 @@ describe('updateUserRole', () => {
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
         action: AUDIT_ACTIONS.USER_ROLE_UPDATE,
         resourceType: RESOURCE_TYPES.USER,
         resourceId: 'user-2',

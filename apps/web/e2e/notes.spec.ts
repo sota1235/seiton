@@ -14,7 +14,7 @@ test.describe('ノート管理', () => {
     await dialog.getByPlaceholder('例: 決済基盤').fill(title)
     await dialog.getByRole('button', { name: '作成する' }).click()
     await expect(page).toHaveURL(/\/notes\/[^/]+$/)
-    await expect(page.getByText(title)).toBeVisible()
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
 
     // メモ（body）を編集
     const bodySection = page.getByTestId('note-body-section')
@@ -98,6 +98,48 @@ test.describe('ノート管理', () => {
     await expect(credentialRow).toBeHidden()
   })
 
+  test('ノートに追加する Credential をサービスとキータイプで絞り込み、まとめて選べる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const otherFixture = await createServiceFixture(request)
+    const otherTypeName = 'Access Token'
+    const typeRes = await request.post(`/api/settings/services/${fixture.serviceId}/key-types`, {
+      data: { name: otherTypeName },
+    })
+    expect(typeRes.status()).toBe(201)
+    const { keyType } = (await typeRes.json()) as { keyType: { id: string } }
+    const name = uniqueName('cred')
+    const otherTypeCredential = uniqueName('cred')
+    const otherServiceCredential = uniqueName('cred')
+    await createCredential(request, fixture, { name })
+    await createCredential(request, fixture, { name: otherTypeCredential, keyTypeId: keyType.id })
+    await createCredential(request, otherFixture, { name: otherServiceCredential })
+    const note = await createNote(request, uniqueName('Note'))
+
+    await page.goto(`/notes/${note.id}`)
+    const credentialsSection = page.getByTestId('note-credentials-section')
+    await credentialsSection.getByRole('button', { name: '追加', exact: true }).click()
+    const picker = page.getByRole('dialog')
+    const candidate = (text: string) => picker.getByRole('checkbox', { name: new RegExp(text) })
+    await expect(candidate(otherServiceCredential)).toBeVisible()
+    await expect(picker.getByLabel('キータイプ')).toBeDisabled()
+
+    await picker.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await expect(candidate(otherServiceCredential)).toBeHidden()
+    await picker.getByLabel('キータイプ').selectOption({ label: otherTypeName })
+    await expect(candidate(name)).toBeHidden()
+    await candidate(otherTypeCredential).check()
+
+    // 絞り込みを変えても、選択済みの Credential は選ばれたまま残る
+    await picker.getByLabel('サービス').selectOption({ label: otherFixture.serviceName })
+    await expect(picker.getByLabel('キータイプ')).toHaveValue('')
+    await candidate(otherServiceCredential).check()
+    await expect(picker.getByText('2 件選択中')).toBeVisible()
+    await picker.getByRole('button', { name: '追加する' }).click()
+
+    await expect(credentialsSection.getByRole('row').filter({ hasText: fixture.serviceName })).toBeVisible()
+    await expect(credentialsSection.getByRole('row').filter({ hasText: otherFixture.serviceName })).toBeVisible()
+  })
+
   test('ノートに管理者を追加・削除できる（最後の管理者は削除不可）', async ({
     page,
     request,
@@ -141,5 +183,55 @@ test.describe('ノート管理', () => {
     page.once('dialog', (d) => d.accept())
     await page.getByRole('button', { name: '削除', exact: true }).click()
     await expect(page).toHaveURL(/\/notes$/)
+  })
+
+  test('ノートの Credential は名前を見出しにし、変更履歴も名前で読める', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const name = uniqueName('cred')
+    const credential = await createCredential(request, fixture, { name })
+    const note = await createNote(request, uniqueName('Note'))
+    const added = await request.post(`/api/notes/${note.id}/credentials`, {
+      data: { credentialIds: [credential.id] },
+    })
+    expect(added.ok()).toBe(true)
+
+    let failing = true
+    await page.route(`**/api/notes/${note.id}/history?*`, (route) =>
+      failing ? route.fulfill({ status: 500, json: { error: 'error' } }) : route.continue(),
+    )
+    await page.goto(`/notes/${note.id}`)
+    const section = page.getByTestId('note-credentials-section')
+    await expect(section.getByRole('link', { name })).toBeVisible()
+    await expect(section.getByText(`${fixture.serviceName} / ${fixture.keyTypeName}`)).toBeVisible()
+
+    // 履歴を取得できないときは、履歴がないようには見せない
+    await expect(page.getByText('読み込みに失敗しました。')).toBeVisible()
+    failing = false
+    await page.getByRole('button', { name: '再読み込み' }).click()
+    await expect(page.getByTestId('audit-log-row').filter({ hasText: 'Credential を追加' })).toContainText(
+      `Credential: ${name}`,
+    )
+  })
+
+  test('古い条件の取得が後から失敗しても、最新の条件の一覧を表示し続ける', async ({ page, request }) => {
+    const title = uniqueName('Note')
+    await createNote(request, title)
+    let failActive = () => {}
+    const switched = new Promise<void>((resolve) => (failActive = resolve))
+    await page.route('**/api/notes?*status=active*', async (route) => {
+      await switched
+      await route.fulfill({ status: 500, json: { error: 'error' } })
+    })
+
+    await page.goto('/notes')
+    await page.getByRole('combobox').first().selectOption('all')
+    await expect(page.getByText(title)).toBeVisible()
+    const failed = page.waitForResponse('**/api/notes?*status=active*')
+    failActive()
+    await (await failed).finished()
+    // 応答が画面に反映される機会を与えてから、表示が変わっていないことを確かめる
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await expect(page.getByText(title)).toBeVisible()
+    await expect(page.getByText('読み込みに失敗しました。')).toBeHidden()
   })
 })

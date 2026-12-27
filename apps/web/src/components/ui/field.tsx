@@ -1,0 +1,69 @@
+import { Search } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+const CONTROL_CLASS = cn(
+  'w-full rounded-md border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground/85',
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+  'disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground aria-[invalid=true]:border-danger',
+)
+
+export function Input({ className, ...props }: React.ComponentProps<'input'>) {
+  return <input className={cn(CONTROL_CLASS, 'h-9', className)} {...props} />
+}
+
+/** 一覧の検索欄。`aria-label` か `placeholder` で、何で検索するかを示す */
+export function SearchInput({ className, ...props }: React.ComponentProps<'input'>) {
+  return (
+    <div className={cn('relative', className)}>
+      <Search
+        className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <Input type="text" className="pl-9" {...props} />
+    </div>
+  )
+}
+
+export function Select({ className, ...props }: React.ComponentProps<'select'>) {
+  return <select className={cn(CONTROL_CLASS, 'h-9', className)} {...props} />
+}
+
+export function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
+  return <textarea className={cn(CONTROL_CLASS, 'resize-y py-2', className)} {...props} />
+}
+
+export type FieldProps = {
+  /** 入力欄の id。ラベルと結び付ける */
+  htmlFor: string
+  label: string
+  required?: boolean
+  /** 入力に迷う項目だけに付ける補足。入力欄の `aria-describedby` には `${htmlFor}-hint` を渡す */
+  hint?: React.ReactNode
+  /** この項目の入力の誤り。入力欄には `aria-invalid` と、`aria-describedby` に `${htmlFor}-error` を渡す */
+  error?: string | null
+  className?: string
+  children: React.ReactNode
+}
+
+/** ラベル・入力欄・補足・エラーの組 */
+export function Field({ htmlFor, label, required = false, hint, error, className, children }: FieldProps) {
+  return (
+    <div className={cn('space-y-1.5', className)}>
+      <label htmlFor={htmlFor} className="block text-sm font-medium">
+        {label}
+        {required && <span className="ml-1 text-danger">*</span>}
+      </label>
+      {children}
+      {hint && (
+        <p id={`${htmlFor}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={`${htmlFor}-error`} role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}

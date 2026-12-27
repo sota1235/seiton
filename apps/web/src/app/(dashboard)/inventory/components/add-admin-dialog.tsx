@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { useId, useState } from 'react'
 import { Dialog } from '@/components/dialog'
+import { Field } from '@/components/ui/field'
+import { FormFooter } from '@/components/form-footer'
 import { UserCombobox } from './user-combobox'
 
 export type OrganizationUser = {
@@ -30,6 +31,7 @@ export function AddAdminDialog({
   users,
   currentUserId,
 }: AddAdminDialogProps) {
+  const userInputId = useId()
   const [selectedUserId, setSelectedUserId] = useState('')
   const [prevOpen, setPrevOpen] = useState(false)
 
@@ -50,42 +52,25 @@ export function AddAdminDialog({
     <Dialog open={open} onClose={onClose} title="管理者を追加" className="max-w-md">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            ユーザー <span className="text-red-500">*</span>
-          </label>
+        <Field htmlFor={userInputId} label="ユーザー" required>
           <UserCombobox
+            id={userInputId}
             users={users}
             currentUserId={currentUserId}
             excludeUserIds={existingAdminIds}
             selectedUserId={selectedUserId}
             onSelect={setSelectedUserId}
           />
-        </div>
+        </Field>
 
-        <div className="flex items-center gap-2 justify-end pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            キャンセル
-          </button>
-          <button
-            type="submit"
-            disabled={isSubmitting || !selectedUserId}
-            className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-          >
-            {isSubmitting ? (
-              <span className="flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                追加中...
-              </span>
-            ) : (
-              '追加する'
-            )}
-          </button>
-        </div>
+        <FormFooter
+          onCancel={onClose}
+          submitLabel="追加する"
+          busyLabel="追加中..."
+          isSubmitting={isSubmitting}
+          disabled={!selectedUserId}
+          className="pt-2"
+        />
       </form>
     </Dialog>
   )

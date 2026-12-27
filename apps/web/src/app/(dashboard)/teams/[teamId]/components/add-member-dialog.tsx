@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
+import { FormFooter } from '@/components/form-footer'
 
 export type OrganizationUser = {
   id: string
@@ -72,29 +72,14 @@ export function AddMemberDialog({
           )}
         </div>
 
-        <div className="flex items-center gap-2 justify-end pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            キャンセル
-          </button>
-          <button
-            type="submit"
-            disabled={isSubmitting || !selectedUserId || availableUsers.length === 0}
-            className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-          >
-            {isSubmitting ? (
-              <span className="flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                追加中...
-              </span>
-            ) : (
-              '追加する'
-            )}
-          </button>
-        </div>
+        <FormFooter
+          onCancel={onClose}
+          submitLabel="追加する"
+          busyLabel="追加中..."
+          isSubmitting={isSubmitting}
+          disabled={!selectedUserId || availableUsers.length === 0}
+          className="pt-2"
+        />
       </form>
     </Dialog>
   )

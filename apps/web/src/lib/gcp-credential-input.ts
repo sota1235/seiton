@@ -9,7 +9,7 @@ import { KEYLESS_GCP_UNAVAILABLE_MESSAGE, isKeylessGCPEnabled } from './gcp-tena
  * 接続の作成・認証情報の上書きの両方で必ずこれを通すこと。SA のメールアドレスを
  * クライアントの入力から取らないことが confused deputy 対策の要であり、これにより
  * 他テナントの SA を自分の接続に紐付けることが構造的にできない
- * （docs/spec-gcp-keyless.md §5）。
+ * （docs/specs/spec-gcp-keyless.md §5）。
  *
  * SA の発行自体は接続ダイアログで方式を選んだ時点に
  * POST /api/integrations/gcp/tenant-service-account が済ませている。ここでは

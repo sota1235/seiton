@@ -7,6 +7,7 @@ import {
   seedActiveScanLog,
   seedIntegrationOnly,
   seedIntegrationWithScanLogs,
+  seedOtherOrganizationIntegration,
   uniqueName,
 } from './helpers'
 
@@ -46,11 +47,11 @@ test.describe('インテグレーションの切断', () => {
 
     // 「切断済み連携由来」タスクとして表示され、詳細への導線がある
     await page.goto('/inbox?tab=integration_disconnected')
-    const taskCard = page.getByRole('link').filter({ hasText: identifier })
+    const taskCard = page.getByRole('listitem').filter({ hasText: identifier })
     await expect(taskCard).toBeVisible()
     await expect(taskCard.getByText(`連携: ${displayName}`)).toBeVisible()
     await expect(
-      taskCard.getByText('切断された連携の検出データです', { exact: false }),
+      taskCard.getByText('再接続するか、不要ならアーカイブしてください', { exact: false }),
     ).toBeVisible()
 
     // 切断済みインテグレーションへの手動スキャンは 409 で拒否される
@@ -58,6 +59,21 @@ test.describe('インテグレーションの切断', () => {
     expect(scanRes.status()).toBe(409)
     const scanBody = await scanRes.json()
     expect(scanBody.error).toBe('このインテグレーションは切断済みです')
+  })
+
+  test('他の組織の接続は切断できず、検出データとスキャン履歴も残る', async ({ request }) => {
+    const { integrationId } = await seedOtherOrganizationIntegration()
+
+    const res = await request.delete(
+      `/api/integrations/${integrationId}?deleteAssociatedData=true`,
+    )
+
+    expect(res.status()).toBe(404)
+    expect(await countIntegrationRows(integrationId)).toEqual({
+      integrations: 1,
+      locations: 1,
+      scanLogs: 1,
+    })
   })
 
   test('スキャンの実行中は切断できず、エラーが表示されて接続が残る', async ({ page, request }) => {

@@ -11,7 +11,7 @@ export type GCPServiceAccountKeyCredentialPayload = {
 }
 
 /**
- * キーレス方式（docs/spec-gcp-keyless.md 案 B）。
+ * キーレス方式（docs/specs/spec-gcp-keyless.md 案 B）。
  * seiton がプロビジョニングしたテナント SA を scanner が impersonate する。
  * serviceAccountEmail は公開識別子でありシークレット値ではないが、
  * 読み書きの経路を authMethod で分岐させないため credentials DB に同居させる。

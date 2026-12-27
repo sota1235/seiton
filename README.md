@@ -2,7 +2,7 @@
 
 Non-Human Identity (NHI) ライフサイクル管理プラットフォーム。
 
-APIキーやサービスアカウントなどの NHI を半自動で棚卸し・リスク評価し、ライフサイクル全体（発行・棚卸し・リスク是正・削除）を統制します。
+APIキーやサービスアカウントなどの NHI を半自動で棚卸しし、ライフサイクル全体（発行・棚卸し・是正・削除）を統制します。
 
 GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic (Claude) を横断スキャンして NHI を発見し、Credential / Location として一元管理します。
 
@@ -14,7 +14,8 @@ pnpm workspaces によるモノレポ構成：
 seiton/
 ├── apps/
 │   ├── web/              # Next.js 16 (App Router) - Web UI + Internal API + ユーザー向けドキュメント (/docs)
-│   └── slack-app/        # Slack Bolt (HTTP モード) - Slack 双方向通信
+│   ├── slack-app/        # Slack Bolt (HTTP モード) - Slack 双方向通信
+│   └── cli/              # seiton CLI - 端末やスクリプトから seiton を参照する（apps/cli/README.md）
 ├── packages/
 │   ├── db/               # Drizzle ORM スキーマ・マイグレーション・サービス層（全サービス共通）
 │   ├── credentials-db/   # インテグレーション認証情報を暗号化保存する分離 DB
@@ -32,7 +33,7 @@ seiton/
 | `scanner` | 外部サービスをスキャンし `identity_credentials` / `identity_locations` に保存する。PostgreSQL キュー（pg-boss）を Cloud Scheduler からの呼び出しでドレインする（常駐ポーリングはしない） |
 | `migration` | デプロイ時に DB マイグレーションとシードを実行する |
 
-リスク評価ジョブと Pub/Sub 連携は未実装です。詳細は [docs/TECH_SPEC.md](docs/TECH_SPEC.md) と [docs/spec-scan-async-execution.md](docs/spec-scan-async-execution.md) を参照してください。
+構成の詳細は [docs/TECH_SPEC.md](docs/TECH_SPEC.md) と [docs/specs/spec-scan-async-execution.md](docs/specs/spec-scan-async-execution.md) を参照してください。
 
 ## 技術スタック
 
@@ -40,7 +41,7 @@ seiton/
 |---|---|
 | フレームワーク | Next.js 16 (App Router) |
 | 言語 | TypeScript |
-| UI | Tailwind CSS + shadcn/ui |
+| UI | Tailwind CSS + 自前の共通部品（[ガイド](docs/guides/design-system.md)） |
 | ORM | Drizzle ORM |
 | DB | PostgreSQL 16（アプリ DB と credentials DB の 2 つ） |
 | キュー | pg-boss（PostgreSQL） |
@@ -57,7 +58,7 @@ seiton/
 ### 前提条件
 
 - Node.js 24
-- pnpm 10
+- pnpm 12（バージョンは `mise.toml` / `package.json` の `packageManager` で固定。[mise](https://mise.jdx.dev/) を使う場合は `mise install` で揃う）
 - Docker
 
 ### 手順
@@ -118,10 +119,10 @@ pnpm db:erd
 
 ## ステージング環境へのデプロイ
 
-任意のブランチを共有 staging 環境（Cloud Run）にデプロイできます。GitHub Actions の `Deploy to Staging` ワークフロー（[.github/workflows/deploy-staging.yml](.github/workflows/deploy-staging.yml)）を `workflow_dispatch` で起動してください。
+任意のブランチを共有 staging 環境（Cloud Run）にデプロイできます。デプロイは別リポジトリ `sota1235/seiton-deployer`（private）の `Deploy to Staging` ワークフローで行います。
 
 ```bash
-gh workflow run deploy-staging.yml -f branch=<デプロイするブランチ名>
+gh workflow run deploy-staging.yml -R sota1235/seiton-deployer -f branch=<デプロイするブランチ名>
 ```
 
 staging は共有環境が 1 つのみです。他の人のデプロイを上書きするため、実行前に確認してください。
@@ -131,3 +132,7 @@ staging は共有環境が 1 つのみです。他の人のデプロイを上書
 - **開発者向けスペック**: [docs/README.md](docs/README.md) に一覧がある
 - **利用者向けガイド**: `apps/web/content/docs/` に置き、web アプリの `/docs` で配信する
 - **開発規約**（テスト方針・DB 処理の指針・ドキュメント更新ルール等）: [CLAUDE.md](CLAUDE.md)
+
+## ライセンス
+
+[MIT](LICENSE)

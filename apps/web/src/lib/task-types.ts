@@ -5,7 +5,9 @@
  */
 export const TASK_TYPES = [
   'unlinked',
+  'expired',
   'rotation_due',
+  'expiring_soon',
   'note_unattached',
   // spec-inventory-lifecycle.md §5 の要対応（保存しない導出条件）
   'revoke_pending',
@@ -16,6 +18,7 @@ export const TASK_TYPES = [
   'integration_disconnected',
   'archived_but_present',
 ] as const
+
 export type TaskType = (typeof TASK_TYPES)[number]
 
 export const TASK_TAB_VALUES = ['all', ...TASK_TYPES] as const

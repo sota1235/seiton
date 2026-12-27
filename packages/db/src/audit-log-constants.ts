@@ -9,6 +9,8 @@ export const RESOURCE_TYPES = {
   NOTE: 'note',
   NOTE_TEMPLATE: 'note_template',
   INTEGRATION: 'integration',
+  API_TOKEN: 'api_token',
+  ORGANIZATION: 'organization',
   CREDENTIAL_SYNC_RECORD: 'credential_sync_record',
 } as const
 
@@ -33,6 +35,8 @@ export const AUDIT_ACTIONS = {
   TEAM_DELETE: 'team.delete',
   TEAM_MEMBER_ADD: 'team_member.add',
   TEAM_MEMBER_REMOVE: 'team_member.remove',
+  TEAM_SLACK_CHANNEL_ADD: 'team_slack_channel.add',
+  TEAM_SLACK_CHANNEL_REMOVE: 'team_slack_channel.remove',
   LOCATION_CREATE: 'location.create',
   LOCATION_UPDATE: 'location.update',
   LOCATION_DELETE: 'location.delete', // アーカイブ（soft delete）。表示名は「アーカイブ」
@@ -80,6 +84,9 @@ export const AUDIT_ACTIONS = {
   ONEPASSWORD_SYNC_TARGET_DISMISS: 'integration.onepassword.sync_target.dismiss',
   ONEPASSWORD_SYNC_TARGET_RESTORE: 'integration.onepassword.sync_target.restore',
   ONEPASSWORD_SYNC_TARGET_DELETE: 'integration.onepassword.sync_target.delete',
+  API_TOKEN_CREATE: 'api_token.create',
+  API_TOKEN_REVOKE: 'api_token.revoke',
+  SLACK_NOTIFICATION_CHANNEL_UPDATE: 'organization.slack_notification_channel_update',
   // Chrome 拡張による半自動同期
   EXTENSION_SYNC_CREATE: 'extension_sync.create',
   EXTENSION_SYNC_UPDATE: 'extension_sync.update',

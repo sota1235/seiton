@@ -3,7 +3,7 @@ import type { ScanLogEntryInput, ScanLogEntryLevel } from '@seiton/db'
 /**
  * スキャン中の警告・エラー・主要イベントを scan_log_entries 向けに収集する。
  * 併せて console にも出力する（Cloud Run 側の運用ログとしての役割は従来どおり）。
- * 仕様は docs/spec-scan-logs.md を参照。
+ * 仕様は docs/specs/spec-scan-logs.md を参照。
  */
 export interface ScanLogCollector {
   info(message: string, context?: Record<string, unknown>): void

@@ -1,16 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
-
-export const NOTE_CATEGORY_OPTIONS = [
-  { value: 'system', label: 'システム' },
-  { value: 'project', label: 'プロジェクト' },
-  { value: 'team', label: 'チーム' },
-  { value: 'audit', label: '監査' },
-  { value: 'other', label: 'その他' },
-] as const
+import { FormFooter } from '@/components/form-footer'
+import { NOTE_CATEGORY_OPTIONS } from '@/lib/constants'
 
 export type NoteTemplateOption = {
   id: string
@@ -145,29 +138,14 @@ export function CreateNoteDialog({
           {footnote}
         </p>
 
-        <div className="flex items-center gap-2 justify-end pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            キャンセル
-          </button>
-          <button
-            type="submit"
-            disabled={isSubmitting || !title.trim()}
-            className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-          >
-            {isSubmitting ? (
-              <span className="flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                作成中...
-              </span>
-            ) : (
-              '作成する'
-            )}
-          </button>
-        </div>
+        <FormFooter
+          onCancel={onClose}
+          submitLabel="作成する"
+          busyLabel="作成中..."
+          isSubmitting={isSubmitting}
+          disabled={!title.trim()}
+          className="pt-2"
+        />
       </form>
     </Dialog>
   )

@@ -83,6 +83,7 @@ export const Default: Story = {}
 export const Filled: Story = {
   args: {
     values: {
+      name: '本番デプロイ用 GitHub PAT',
       serviceId: 'svc-1',
       keyTypeId: 'kt-1',
       purpose: 'CI/CD デプロイ用',

@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
+import { AWSExternalIdField } from './credential-forms'
 
 type AWSConfigDialogProps = {
   open: boolean
@@ -10,6 +11,7 @@ type AWSConfigDialogProps = {
   integrationId: string
   currentRoleArn: string | null
   currentRegion: string | null
+  externalId: string
   onSaved: () => void
 }
 
@@ -26,6 +28,7 @@ export function AWSConfigDialog({
   integrationId,
   currentRoleArn,
   currentRegion,
+  externalId,
   onSaved,
 }: AWSConfigDialogProps) {
   // 複数インスタンスが同時に存在しうるため、id はインスタンス固有にする
@@ -73,6 +76,8 @@ export function AWSConfigDialog({
     <Dialog open={open} onClose={onClose} title="接続設定を編集" className="max-w-lg p-0">
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         <DocsLink slug="integrations/aws" label="IAM ロールの作成とセットアップ手順を見る" />
+
+        <AWSExternalIdField externalId={externalId} />
 
         <div>
           <label htmlFor={roleArnId} className="block text-xs font-medium text-gray-600 mb-1">

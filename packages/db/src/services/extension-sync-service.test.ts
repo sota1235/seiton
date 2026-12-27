@@ -251,7 +251,7 @@ describe('previewCredentialSync', () => {
 describe('applyCredentialSync', () => {
   const APPLY_PARAMS = {
     ...BASE_PARAMS,
-    actorId: 'user-1',
+    actor: { actorType: 'user' as const, actorId: 'user-1' },
     adapterVersion: 1,
   }
 
@@ -272,6 +272,7 @@ describe('applyCredentialSync', () => {
         organizationId: 'org-1',
         serviceId: 'svc-1',
         keyTypeId: 'kt-1',
+        name: 'My Integration',
         purpose: 'My Integration',
         identifierHint: 'abcd',
         enrichmentSource: 'extension',
@@ -290,8 +291,7 @@ describe('applyCredentialSync', () => {
       expect.objectContaining({
         action: AUDIT_ACTIONS.EXTENSION_SYNC_CREATE,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
       tx,
     )
@@ -311,7 +311,7 @@ describe('applyCredentialSync', () => {
     expect(tx.insert).not.toHaveBeenCalled()
   })
 
-  it('既存レコードは機械管理フィールドのみ更新し purpose を上書きしない', async () => {
+  it('既存レコードは機械管理フィールドのみ更新し name / purpose を上書きしない', async () => {
     mocks.findManySyncRecords.mockResolvedValue([
       { id: 'rec-1', externalId: 'ext-1', credentialId: 'cred-1', displayName: 'My Integration', disappearedAt: null },
     ])
@@ -330,6 +330,7 @@ describe('applyCredentialSync', () => {
     expect(result).toEqual({ created: 0, updated: 1, unchanged: 0, disappeared: 0 })
     // credential 側の update に purpose が含まれないこと
     const credentialUpdate = updateSet.mock.calls.find((call) => 'identifierHint' in (call[0] as object))
+    expect(credentialUpdate![0]).not.toHaveProperty('name')
     expect(credentialUpdate![0]).not.toHaveProperty('purpose')
     expect(credentialUpdate![0]).toMatchObject({ identifierHint: 'abcd' })
     expect(mocks.createAuditLog).toHaveBeenCalledWith(

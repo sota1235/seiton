@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { UserRole } from '@seiton/shared'
 
-type E2EUser = {
+export type E2EUser = {
   id: string
   email: string
   name: string
@@ -38,8 +38,13 @@ export const E2E_CREDENTIAL_ENCRYPTION_KEY =
 export const E2E_AUTH_SECRET =
   process.env['E2E_AUTH_SECRET'] ?? 'e2e-only-auth-secret-0000000000000000'
 
+// E2E 専用のダミーシークレット（slack-app → web の Internal API 用。32 文字以上が必要）
+export const E2E_INTERNAL_API_SECRET = 'e2e-only-internal-secret-000000000000000'
+
 // 認証済みブラウザ状態（セッション Cookie）の保存先。global-setup が生成する
 export const STORAGE_STATE_PATH = path.join(__dirname, '.auth', 'admin.json')
+// member の権限を検証するテストが test.use({ storageState }) や newContext で使う
+export const MEMBER_STORAGE_STATE_PATH = path.join(__dirname, '.auth', 'member.json')
 
 // global-setup が DB に upsert するテスト用の組織・ユーザー（id は varchar(36) 以内の固定値）
 export const E2E_ORG = {
@@ -76,3 +81,14 @@ export const E2E_MEMBER_USER = {
   name: 'E2E Member',
   role: 'member',
 } as const satisfies E2EUser
+
+/** member としてログインするユーザー。ロールを変えるテストの影響を受けないよう E2E_MEMBER_USER と分ける */
+export const E2E_LOGIN_MEMBER_USER = {
+  id: 'e2e-user-0000-0000-0000-00000000003',
+  email: 'e2e-login@e2e.example.com',
+  name: 'E2E Login User',
+  role: 'member',
+} as const satisfies E2EUser
+
+/** CLI が Cloud IAP を通過するためのサービスアカウント（承認時に CLI へ渡されることの検証用。実在しない） */
+export const E2E_CLI_IAP_SERVICE_ACCOUNT = 'seiton-cli-iap@e2e-example.iam.gserviceaccount.com'

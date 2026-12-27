@@ -12,13 +12,3 @@ export function getSlackClient(): WebClient {
   }
   return slackClient
 }
-
-export async function lookupSlackUserByEmail(email: string): Promise<string | null> {
-  const client = getSlackClient()
-  try {
-    const result = await client.users.lookupByEmail({ email })
-    return result.user?.id ?? null
-  } catch {
-    return null
-  }
-}

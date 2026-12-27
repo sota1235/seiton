@@ -1,4 +1,10 @@
 import { z } from 'zod'
+import {
+  API_TOKEN_MAX_EXPIRES_IN_DAYS,
+  API_TOKEN_NAME_MAX_LENGTH,
+  API_TOKEN_SCOPES,
+  CREDENTIAL_NAME_MAX_LENGTH,
+} from '@seiton/shared'
 
 /** CUID2 ID スキーマ（全リソースの ID 共通） */
 export const idSchema = z.string().min(1).max(36)
@@ -7,7 +13,14 @@ export const idSchema = z.string().min(1).max(36)
 export const userIdSchema = idSchema
 
 /** Slack User ID スキーマ */
+/** Slack のチャンネル ID（公開は C、非公開は G で始まる） */
+export const slackChannelIdSchema = z
+  .string()
+  .regex(/^[CG][A-Z0-9]{7,49}$/, 'チャンネル ID は C か G で始まる英大文字と数字で入力してください')
 export const slackUserIdSchema = z.string().min(1).max(50)
+
+/** Credential 名スキーマ（一覧で見分けるための任意の表示名） */
+export const credentialNameSchema = z.string().trim().max(CREDENTIAL_NAME_MAX_LENGTH)
 
 /** 用途スキーマ */
 export const purposeSchema = z.string().max(500)
@@ -68,6 +81,7 @@ export const adminUserIdsSchema = z.array(userIdSchema).max(MAX_ADMIN_USER_IDS)
 export const credentialInputSchema = z.object({
   serviceId: serviceIdSchema,
   keyTypeId: keyTypeIdSchema,
+  name: credentialNameSchema.optional(),
   purpose: purposeSchema.optional(),
   permissions: permissionsSchema.optional(),
   ownerTeamId: idSchema.optional(),
@@ -121,3 +135,10 @@ export const noteMemberIdsSchema = z.array(idSchema).min(1).max(200)
 
 /** ノートテンプレート名スキーマ */
 export const noteTemplateNameSchema = z.string().min(1).max(100)
+
+/** API トークンの発行内容（設定画面での発行と CLI の承認で共通） */
+export const apiTokenInputSchema = z.object({
+  name: z.string().trim().min(1).max(API_TOKEN_NAME_MAX_LENGTH),
+  scope: z.enum(API_TOKEN_SCOPES),
+  expiresInDays: z.number().int().min(1).max(API_TOKEN_MAX_EXPIRES_IN_DAYS),
+})

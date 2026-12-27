@@ -2,31 +2,22 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { Loader2, User } from 'lucide-react'
-import { TaskCard } from './components/task-card'
-import type { TaskItem } from './components/task-card'
+import { EmptyState } from '@/components/empty-state'
+import { LoadError } from '@/components/load-error'
+import { LoadingIndicator } from '@/components/loading-indicator'
+import { List } from '@/components/ui/list'
+import { Page, PageHeader } from '@/components/ui/page'
+import { Tabs } from '@/components/ui/tabs'
+import { TaskRow, TASK_TYPE_LABELS } from './components/task-row'
+import type { TaskItem } from './components/task-row'
 import { TASK_TAB_VALUES, type TaskTabType } from '@/lib/task-types'
 
 type TabType = TaskTabType
 
 type Counts = Record<TabType, number>
 
-// Record 型により、タスク種別を追加するとラベル定義漏れがコンパイルエラーになる
-const TAB_LABELS: Record<TabType, string> = {
-  all: 'すべて',
-  unlinked: '未紐付け',
-  rotation_due: 'ローテーション',
-  note_unattached: 'Note未紐付け',
-  revoke_pending: '廃止予定',
-  issuer_dead: '発行元で失効',
-  issuer_missing: '発行元で未確認',
-  links_all_dead: '設置先が全滅',
-  dead_key_deployed: '失効鍵が残存',
-  integration_disconnected: '切断済み連携由来',
-  archived_but_present: 'アーカイブ後も存在',
-}
-
-const TABS = TASK_TAB_VALUES.map((value) => ({ value, label: TAB_LABELS[value] }))
+// タブ名は行のバッジと同じ文言を使う（Record 型により種別追加時のラベル漏れはコンパイルエラーになる）
+const TAB_LABELS: Record<TabType, string> = { all: 'すべて', ...TASK_TYPE_LABELS }
 
 function parseTab(value: string | null): TabType {
   if (value && (TASK_TAB_VALUES as readonly string[]).includes(value)) {
@@ -43,8 +34,12 @@ export default function InboxPage() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const [tasks, setTasks] = useState<TaskItem[]>([])
-  const [counts, setCounts] = useState<Counts>({ all: 0, unlinked: 0, rotation_due: 0, note_unattached: 0, revoke_pending: 0, issuer_dead: 0, issuer_missing: 0, links_all_dead: 0, dead_key_deployed: 0, integration_disconnected: 0, archived_but_present: 0 })
+  const [counts, setCounts] = useState<Counts>(
+    () => Object.fromEntries(TASK_TAB_VALUES.map((value) => [value, 0])) as Counts,
+  )
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [retryCount, setRetryCount] = useState(0)
   const [activeTab, setActiveTab] = useState<TabType>(() => parseTab(searchParams.get('tab')))
   const [myTask, setMyTask] = useState(() => parseMyTask(searchParams.get('myTask')))
 
@@ -61,90 +56,79 @@ export default function InboxPage() {
   }, [searchParams, router])
 
   const handleTabChange = useCallback((tab: TabType) => {
+    if (tab === activeTab) return
+    // 切り替えた直後に、前のタブの一覧を新しいタブの内容として見せない
+    setLoading(true)
     setActiveTab(tab)
     updateSearchParams({ tab })
-  }, [updateSearchParams])
+  }, [activeTab, updateSearchParams])
 
   const handleMyTaskToggle = useCallback(() => {
     const next = !myTask
+    setLoading(true)
     setMyTask(next)
     updateSearchParams({ myTask: next ? 'true' : '' })
   }, [myTask, updateSearchParams])
 
-  const fetchTasks = useCallback(async () => {
+  const fetchTasks = useCallback(async (signal: AbortSignal) => {
     setLoading(true)
+    setLoadFailed(false)
     try {
       const params = new URLSearchParams({ type: activeTab })
       if (myTask) {
         params.set('myTask', 'true')
       }
-      const res = await fetch(`/api/tasks?${params.toString()}`)
+      const res = await fetch(`/api/tasks?${params.toString()}`, { signal })
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (signal.aborted) return
       setTasks(data.tasks)
       setCounts(data.counts)
     } catch (err) {
+      if (signal.aborted) return
       console.error(err)
+      setLoadFailed(true)
     } finally {
-      setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
   }, [activeTab, myTask])
 
   useEffect(() => {
-    fetchTasks()
-  }, [fetchTasks])
+    // 条件を切り替えたら前の取得を中断する（遅れて届いた応答が、今の一覧を上書きしないように）
+    const controller = new AbortController()
+    fetchTasks(controller.signal)
+    return () => controller.abort()
+  }, [fetchTasks, retryCount])
+
+  // 0 件の種別は出さない。選んでいるタブは、対応が終わって 0 件になっても残す
+  const tabs = TASK_TAB_VALUES.filter((value) => value === 'all' || value === activeTab || counts[value] > 0).map(
+    (value) => ({ value, label: TAB_LABELS[value], count: counts[value] || undefined }),
+  )
 
   return (
-    <div className="p-4 sm:p-8 max-w-4xl">
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold">Task</h2>
-        <button
-          onClick={handleMyTaskToggle}
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
-            myTask
-              ? 'bg-gray-900 text-white'
-              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          }`}
-        >
-          <User className="h-3.5 w-3.5" />
-          My Task
-        </button>
-      </div>
+    <Page>
+      <PageHeader
+        title="Task"
+        actions={
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={myTask} onChange={handleMyTaskToggle} className="h-4 w-4 accent-primary" />
+            自分のタスクだけ
+          </label>
+        }
+      />
 
-      <div className="flex gap-1 mb-6 border-b overflow-x-auto">
-        {TABS.map((tab) => (
-          <button
-            key={tab.value}
-            onClick={() => handleTabChange(tab.value)}
-            className={`shrink-0 whitespace-nowrap px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === tab.value
-                ? 'border-gray-900 text-gray-900'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {tab.label}
-            {counts[tab.value] > 0 && (
-              <span className="ml-1.5 inline-flex items-center justify-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
-                {counts[tab.value]}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <Tabs label="タスクの種別" value={activeTab} onChange={handleTabChange} tabs={tabs} className="mb-6" />
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
+      ) : loadFailed ? (
+        <LoadError onRetry={() => setRetryCount((count) => count + 1)} />
       ) : tasks.length === 0 ? (
-        <div className="text-center py-16 text-muted-foreground">
-          <p>No open tasks.</p>
-        </div>
+        <EmptyState message="対応が必要なタスクはありません。" />
       ) : (
-        <div className="space-y-3">
+        <List>
           {tasks.map((task) => (
-            <TaskCard
+            <TaskRow
               key={
                 'entityId' in task
                   ? `${task.taskType}-${task.entity}-${task.entityId}`
@@ -153,10 +137,11 @@ export default function InboxPage() {
                     : `${task.taskType}-${task.credentialId}`
               }
               task={task}
+              showType={activeTab === 'all'}
             />
           ))}
-        </div>
+        </List>
       )}
-    </div>
+    </Page>
   )
 }

@@ -100,8 +100,7 @@ const baseParams = {
   credentialConfigUrl: 'https://console.cloud.google.com/iam-admin/serviceaccounts?project=p1',
   userId: 'user-1',
   userEmail: 'user@example.com',
-  actorType: 'user' as const,
-  actorId: 'user-1',
+  actor: { actorType: 'user' as const, actorId: 'user-1' },
 }
 
 /** テーブルオブジェクトごとの insert().values() 呼び出しを取り出す */
@@ -157,6 +156,8 @@ describe('syncManagedInventory: 生成', () => {
       organizationId: 'org-1',
       serviceId: 'svc-gcp',
       keyTypeId: 'kt-sa',
+      // 名前は作成時にインテグレーション名から自動生成する
+      name: 'seiton 連携: Google Cloud (production)',
       identifierHint: 'key-id-aaaa',
       managedIntegrationId: 'int-1',
       sensitivityLevel: 'high',
@@ -226,6 +227,7 @@ describe('syncManagedInventory: 採用（adoption）', () => {
         // スキャナが先に検出していた行
         id: 'cred-scanner',
         identifierHint: 'key-id-aaaa',
+        name: null,
         enrichmentSource: 'scanner',
         enrichedBy: null,
         ownerUserId: null,
@@ -249,6 +251,8 @@ describe('syncManagedInventory: 採用（adoption）', () => {
         managedIntegrationId: 'int-1',
         // 過去に revoke 済みの行でも、seiton が現に使用中のキーになるため active へ戻す
         status: 'active',
+        // 名前が未設定の行にだけ自動生成名を補う
+        name: 'seiton 連携: Google Cloud (production)',
         purpose: expect.stringContaining('seiton の Google Cloud 連携'),
         sensitivityLevel: 'high',
         rotationPeriodDays: 90,
@@ -261,6 +265,7 @@ describe('syncManagedInventory: 採用（adoption）', () => {
     mocks.credFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
       id: 'cred-human',
       identifierHint: 'key-id-aaaa',
+      name: '人が付けた名前',
       enrichmentSource: 'web',
       enrichedBy: 'user-9',
       ownerUserId: 'user-9',
@@ -278,6 +283,8 @@ describe('syncManagedInventory: 採用（adoption）', () => {
     expect(setArg).not.toHaveProperty('purpose')
     expect(setArg).not.toHaveProperty('sensitivityLevel')
     expect(setArg).not.toHaveProperty('ownerUserId')
+    // 既に付いている名前は上書きしない
+    expect(setArg).not.toHaveProperty('name')
   })
 })
 
@@ -440,8 +447,7 @@ describe('releaseManagedInventoryInTx: 解除', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: false,
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // Location（リンク・管理者含む）は物理削除、Credential は managed フラグのみ解除
@@ -467,8 +473,7 @@ describe('releaseManagedInventoryInTx: 解除', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: true,
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // location 側 3 回 + credential 側 4 回（admins / note_credentials / nhi_links / 本体）
@@ -484,8 +489,7 @@ describe('releaseManagedInventoryInTx: 解除', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: 'phantom-only',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // 実体（預かったキー）を指さないレコードなので削除する
@@ -508,8 +512,7 @@ describe('releaseManagedInventoryInTx: 解除', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: 'phantom-only',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     // 物理キーは失効していないため棚卸し対象として残す（キー方式→キーレス切り替え）
@@ -531,8 +534,7 @@ describe('releaseManagedInventoryInTx: 解除', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteCredential: false,
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
     })
 
     expect(mocks.del).not.toHaveBeenCalled()

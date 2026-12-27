@@ -8,6 +8,7 @@ import { locationTypes } from '../schema/location-types'
 import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
 import { createAuditLog } from '../audit-log-helper'
+import type { Actor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { isUniqueViolation } from './db-errors'
 
@@ -25,10 +26,19 @@ export class ServiceConfigError extends Error {
   }
 }
 
-type ActorInfo = {
-  actorType: 'user' | 'system' | 'slack_user'
-  actorId: string | null
+async function findOwnedService(serviceId: string, organizationId: string) {
+  const service = await db.query.services.findFirst({
+    where: and(
+      eq(services.id, serviceId),
+      eq(services.organizationId, organizationId),
+    ),
+  })
+  if (!service) {
+    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
+  }
+  return service
 }
+
 
 // ---------- Presets ----------
 
@@ -113,7 +123,7 @@ export async function getActiveServices(organizationId: string) {
 export async function activatePreset(
   organizationId: string,
   presetId: string,
-  actor: ActorInfo,
+  actor: Actor,
 ) {
   const preset = await db.query.servicePresets.findFirst({
     where: eq(servicePresets.id, presetId),
@@ -146,7 +156,7 @@ export async function activatePreset(
 
         await createAuditLog({
           organizationId,
-          ...actor,
+          actor,
           action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
           resourceType: RESOURCE_TYPES.SERVICE,
           resourceId: existing.id,
@@ -196,7 +206,7 @@ export async function activatePreset(
 
       await createAuditLog({
         organizationId,
-        ...actor,
+        actor,
         action: AUDIT_ACTIONS.SERVICE_PRESET_ACTIVATE,
         resourceType: RESOURCE_TYPES.SERVICE,
         resourceId: serviceId,
@@ -301,18 +311,9 @@ async function syncMissingPresetTypes(
 export async function deactivatePreset(
   organizationId: string,
   serviceId: string,
-  actor: ActorInfo,
+  actor: Actor,
 ) {
-  const service = await db.query.services.findFirst({
-    where: and(
-      eq(services.id, serviceId),
-      eq(services.organizationId, organizationId),
-    ),
-  })
-
-  if (!service) {
-    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
-  }
+  await findOwnedService(serviceId, organizationId)
 
   // 使用中チェック + UPDATE + 監査ログをトランザクションで実行。
   // credential / location の両方をチェックする。
@@ -354,7 +355,7 @@ export async function deactivatePreset(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.SERVICE_PRESET_DEACTIVATE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: serviceId,
@@ -369,7 +370,7 @@ export async function deactivatePreset(
 export async function createCustomService(
   organizationId: string,
   name: string,
-  actor: ActorInfo,
+  actor: Actor,
 ) {
   const existing = await db.query.services.findFirst({
     where: and(
@@ -395,7 +396,7 @@ export async function createCustomService(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_SERVICE_CREATE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: id,
@@ -412,18 +413,9 @@ export async function renameCustomService(
   organizationId: string,
   serviceId: string,
   name: string,
-  actor: ActorInfo,
+  actor: Actor,
 ) {
-  const service = await db.query.services.findFirst({
-    where: and(
-      eq(services.id, serviceId),
-      eq(services.organizationId, organizationId),
-    ),
-  })
-
-  if (!service) {
-    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
-  }
+  const service = await findOwnedService(serviceId, organizationId)
 
   if (service.presetId !== null) {
     throw new ServiceConfigError('プリセットサービスは変更できません', 'PRESET_IMMUTABLE')
@@ -452,7 +444,7 @@ export async function renameCustomService(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_SERVICE_UPDATE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: serviceId,
@@ -469,18 +461,9 @@ export async function renameCustomService(
 export async function deleteCustomService(
   organizationId: string,
   serviceId: string,
-  actor: ActorInfo,
+  actor: Actor,
 ) {
-  const service = await db.query.services.findFirst({
-    where: and(
-      eq(services.id, serviceId),
-      eq(services.organizationId, organizationId),
-    ),
-  })
-
-  if (!service) {
-    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
-  }
+  const service = await findOwnedService(serviceId, organizationId)
 
   if (service.presetId !== null) {
     throw new ServiceConfigError('プリセットサービスは削除できません。無効化を使用してください', 'PRESET_IMMUTABLE')
@@ -519,7 +502,7 @@ export async function deleteCustomService(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_SERVICE_DELETE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: serviceId,
@@ -534,18 +517,9 @@ export async function createCustomKeyType(
   organizationId: string,
   serviceId: string,
   name: string,
-  actor: ActorInfo,
+  actor: Actor,
 ) {
-  const service = await db.query.services.findFirst({
-    where: and(
-      eq(services.id, serviceId),
-      eq(services.organizationId, organizationId),
-    ),
-  })
-
-  if (!service) {
-    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
-  }
+  const service = await findOwnedService(serviceId, organizationId)
 
   if (!service.isActive) {
     throw new ServiceConfigError('無効化されたサービスにはキータイプを追加できません', 'INACTIVE_SERVICE')
@@ -574,7 +548,7 @@ export async function createCustomKeyType(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_CREATE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: id,
@@ -591,7 +565,7 @@ export async function deleteCustomKeyType(
   organizationId: string,
   serviceId: string,
   keyTypeId: string,
-  actor: ActorInfo,
+  actor: Actor,
 ) {
   const keyType = await db.query.credentialKeyTypes.findFirst({
     where: eq(credentialKeyTypes.id, keyTypeId),
@@ -632,7 +606,7 @@ export async function deleteCustomKeyType(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_KEY_TYPE_DELETE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: keyTypeId,
@@ -647,18 +621,9 @@ export async function createCustomLocationType(
   organizationId: string,
   serviceId: string,
   name: string,
-  actor: ActorInfo,
+  actor: Actor,
 ) {
-  const service = await db.query.services.findFirst({
-    where: and(
-      eq(services.id, serviceId),
-      eq(services.organizationId, organizationId),
-    ),
-  })
-
-  if (!service) {
-    throw new ServiceConfigError('Service not found', 'NOT_FOUND')
-  }
+  const service = await findOwnedService(serviceId, organizationId)
 
   if (!service.isActive) {
     throw new ServiceConfigError('無効化されたサービスにはタイプを追加できません', 'INACTIVE_SERVICE')
@@ -688,7 +653,7 @@ export async function createCustomLocationType(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_LOCATION_TYPE_CREATE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: id,
@@ -705,7 +670,7 @@ export async function deleteCustomLocationType(
   organizationId: string,
   serviceId: string,
   typeId: string,
-  actor: ActorInfo,
+  actor: Actor,
 ) {
   const type = await db.query.locationTypes.findFirst({
     where: eq(locationTypes.id, typeId),
@@ -746,7 +711,7 @@ export async function deleteCustomLocationType(
 
     await createAuditLog({
       organizationId,
-      ...actor,
+      actor,
       action: AUDIT_ACTIONS.CUSTOM_LOCATION_TYPE_DELETE,
       resourceType: RESOURCE_TYPES.SERVICE,
       resourceId: typeId,
@@ -872,7 +837,7 @@ export async function validateLocationServiceTypeBelongsToOrg(
 export async function autoActivateForIntegration(
   organizationId: string,
   integrationType: string,
-  actor: ActorInfo,
+  actor: Actor,
 ) {
   const matchingPreset = await db.query.servicePresets.findFirst({
     where: eq(servicePresets.integrationType, integrationType),

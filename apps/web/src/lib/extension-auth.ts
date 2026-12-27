@@ -25,7 +25,6 @@ function getAllowedOrigins(): string[] {
  * CSRF チェックはセッション検証（DB アクセスを伴う）より先に行う
  */
 export function withExtensionAuth(handler: AuthedHandler) {
-  const authed = withAuth(handler)
   return async (req: NextRequest, ctx: RouteContext) => {
     const allowedOrigins = getAllowedOrigins()
     if (allowedOrigins.length === 0) {
@@ -55,6 +54,10 @@ export function withExtensionAuth(handler: AuthedHandler) {
       }
     }
 
+    // 拡張はブラウザのセッションに相乗りするため、API トークンでは呼べないようにする
+    const authed = withAuth({ sessionOnly: true }, ({ req: authedReq, ...authCtx }) =>
+      handler(authedReq, ctx, authCtx),
+    )
     return authed(req, ctx)
   }
 }

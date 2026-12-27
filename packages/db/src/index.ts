@@ -24,6 +24,8 @@ const client = postgres(connectionString, {
 export const db = drizzle(client, { schema })
 export * from './schema/index'
 export { createAuditLog } from './audit-log-helper'
+export { isHumanActor, assertValidActor, InvalidActorError } from './actor'
+export type { Actor, ActorType, HumanActor, NonSystemActor, NonSlackActor } from './actor'
 export type { CreateAuditLogParams } from './audit-log-helper'
 export { RESOURCE_TYPES, AUDIT_ACTIONS } from './audit-log-constants'
 export type { ResourceType, AuditAction } from './audit-log-constants'
@@ -90,6 +92,21 @@ export {
 export type {
   UpdateUserRoleParams,
 } from './services/user-service'
+export {
+  createApiToken,
+  listApiTokens,
+  revokeApiToken,
+  authenticateApiToken,
+  ApiTokenServiceError,
+} from './services/api-token-service'
+export type {
+  CreateApiTokenParams,
+  ListApiTokensParams,
+  RevokeApiTokenParams,
+  ApiTokenAuthResult,
+} from './services/api-token-service'
+export { createCliAuthCode, exchangeCliAuthCode, CliAuthCodeError } from './services/cli-auth-service'
+export type { CreateCliAuthCodeParams } from './services/cli-auth-service'
 export {
   createNote,
   updateNote,
@@ -200,7 +217,6 @@ export type {
 export {
   findActiveScanLog,
   createQueuedScanLogInTx,
-  markScanLogFailed,
   listScanTargets,
 } from './services/scan-log-service'
 export type {
@@ -229,3 +245,37 @@ export type {
   PreviewCredentialSyncParams,
   ApplyCredentialSyncParams,
 } from './services/extension-sync-service'
+export {
+  issuerPresentSql,
+  issuerAliveSql,
+  upcomingRotationDueAtSql,
+  upcomingIssuerExpiresAtSql,
+  rotationDueConditions,
+  expiringSoonConditions,
+  expiredConditions,
+  findCredentialDeadlines,
+} from './services/credential-deadline-service'
+export type {
+  CredentialDeadline,
+  CredentialDeadlineGroup,
+  CredentialDeadlines,
+  CredentialDeadlineScope,
+} from './services/credential-deadline-service'
+export {
+  listSlackNotificationTargets,
+  getSlackNotificationChannel,
+  updateSlackNotificationChannel,
+} from './services/slack-notification-service'
+export type {
+  SlackNotificationTarget,
+  UpdateSlackNotificationChannelParams,
+} from './services/slack-notification-service'
+export {
+  assertTeamNotificationsManageable,
+  assertTeamSlackChannelAddable,
+  getTeamSlackChannels,
+  addTeamSlackChannel,
+  removeTeamSlackChannel,
+  TEAM_SLACK_CHANNEL_MAX,
+} from './services/team-slack-channel-service'
+export type { ChangeTeamSlackChannelParams } from './services/team-slack-channel-service'

@@ -5,6 +5,7 @@ const meta = {
   title: 'Dashboard/Integrations/AvailableIntegrationsSection',
   component: AvailableIntegrationsSection,
   tags: ['autodocs'],
+  args: { awsExternalId: 'org_test001' },
 } satisfies Meta<typeof AvailableIntegrationsSection>
 
 export default meta

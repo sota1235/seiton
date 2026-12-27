@@ -4,7 +4,6 @@ const mocks = vi.hoisted(() => ({
   submitEnrichment: vi.fn().mockResolvedValue({
     credential: { id: 'sub-1', serviceName: 'My Service' },
     linkedLocationCount: 1,
-    resolvedInboxCount: 1,
   }),
   postMessage: vi.fn().mockResolvedValue({ ok: true }),
 }))

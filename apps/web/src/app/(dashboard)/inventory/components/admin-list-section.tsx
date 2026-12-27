@@ -1,7 +1,8 @@
 'use client'
 
 import { Plus, Trash2 } from 'lucide-react'
-import { formatDate } from '@/lib/utils'
+import { Button, IconButton } from '@/components/ui/button'
+import { Section, SectionCount } from '@/components/ui/section'
 
 export type Admin = {
   id: string
@@ -20,51 +21,40 @@ export type AdminListSectionProps = {
 
 export function AdminListSection({ admins, onRemove, onAddClick, isRemoving }: AdminListSectionProps) {
   return (
-    <section aria-label="管理者" className="border rounded-lg p-5 bg-white">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-gray-900">
+    <Section
+      aria-label="管理者"
+      title={
+        <>
           管理者
-          {admins.length > 0 && (
-            <span className="ml-1.5 text-xs text-gray-400 font-normal">({admins.length})</span>
-          )}
-        </h3>
-        <button
-          onClick={onAddClick}
-          className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" />
+          {admins.length > 0 && <SectionCount count={admins.length} />}
+        </>
+      }
+      actions={
+        <Button size="sm" icon={<Plus />} onClick={onAddClick}>
           管理者を追加
-        </button>
-      </div>
-
+        </Button>
+      }
+    >
       {admins.length === 0 ? (
-        <p className="text-sm text-gray-500">管理者がいません。</p>
+        <p className="text-sm text-muted-foreground">管理者がいません。</p>
       ) : (
-        <div className="space-y-2">
+        <ul className="divide-y">
           {admins.map((admin) => (
-            <div
-              key={admin.id}
-              className="flex items-center justify-between p-3 border rounded-md bg-gray-50"
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-medium text-gray-900">{admin.name}</span>
-                <span className="text-sm text-gray-500">{admin.email}</span>
+            <li key={admin.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-sm">
+                <span className="font-medium">{admin.name}</span>
+                <span className="text-muted-foreground [overflow-wrap:anywhere]">{admin.email}</span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs text-gray-400">{formatDate(admin.createdAt)}</span>
-                <button
-                  onClick={() => onRemove(admin.userId)}
-                  disabled={isRemoving}
-                  className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-                  title="管理者を削除"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+              <IconButton
+                label={`${admin.name} を管理者から外す`}
+                icon={<Trash2 />}
+                onClick={() => onRemove(admin.userId)}
+                disabled={isRemoving}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </section>
+    </Section>
   )
 }

@@ -3,12 +3,12 @@ import { and, eq, isNull, isNotNull, like, desc, asc } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityLocations, createManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { requirePermission } from '@/lib/api-authz'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import { idSchema, createManualLocationBodySchema } from '@/lib/schemas'
 
 const querySchema = z.object({
   serviceId: idSchema.optional(),
+  typeId: idSchema.optional(),
   linkStatus: z.enum(['linked', 'unlinked']).optional(),
   // デフォルトは active のみ。'archived' でアーカイブのみ、'all' で両方
   status: z.enum(['active', 'archived', 'all']).optional(),
@@ -24,7 +24,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { serviceId, linkStatus, status, search, sort, order } = parsed.data
+  const { serviceId, typeId, linkStatus, status, search, sort, order } = parsed.data
 
   const conditions = [eq(identityLocations.organizationId, organizationId)]
 
@@ -36,6 +36,10 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
 
   if (serviceId) {
     conditions.push(eq(identityLocations.serviceId, serviceId))
+  }
+
+  if (typeId) {
+    conditions.push(eq(identityLocations.typeId, typeId))
   }
 
   if (search) {
@@ -56,10 +60,12 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     orderBy: [orderFn(sortColumn)],
     with: {
       nhiLinks: {
+        orderBy: (link, { asc }) => [asc(link.createdAt), asc(link.id)],
         with: {
           credential: {
             with: {
-              service: true,
+              service: { columns: { name: true } },
+              keyType: { columns: { name: true } },
             },
           },
         },
@@ -74,6 +80,9 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   const items = locations
     .map((loc) => {
       const isLinked = loc.nhiLinks.length > 0
+      // アーカイブしても紐付けは残るため、稼働中の Credential があればそちらを代表にする
+      const credentials = loc.nhiLinks.map((link) => link.credential)
+      const credential = credentials.find((c) => c.status !== 'archived') ?? credentials[0]
 
       return {
         id: loc.id,
@@ -86,7 +95,10 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
           ? { id: loc.managedIntegration.id, displayName: loc.managedIntegration.displayName }
           : null,
         isLinked,
-        credentialName: isLinked ? loc.nhiLinks[0]?.credential?.service?.name ?? null : null,
+        credentialName: credential
+          ? credential.name ?? `${credential.service.name} / ${credential.keyType.name}`
+          : null,
+        credentialCount: loc.nhiLinks.length,
         archivedAt: loc.archivedAt,
         lastSeenAt: loc.lastSeenAt,
         firstDetectedAt: loc.firstDetectedAt,
@@ -101,34 +113,25 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   return NextResponse.json({ items })
 })
 
-export const POST = withAuth(async (req, _ctx, authCtx) => {
-  const forbidden = requirePermission(authCtx, 'inventory', 'create')
-  if (forbidden) return forbidden
-
-  const { organizationId, userId } = authCtx
-  const body = await req.json()
-  const parsed = createManualLocationBodySchema.safeParse(body)
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  }
-
-  try {
+export const POST = withAuth(
+  {
+    permission: ['inventory', 'create'],
+    body: createManualLocationBodySchema,
+    // 作成時の NOT_FOUND は body で指定した serviceId / typeId 等の誤りなので 400 で返す
+    mapError: (err) => credentialErrorResponse(err, { notFoundStatus: 400 }),
+  },
+  async ({ organizationId, userId, actor, body }) => {
     const location = await createManualLocation({
       organizationId,
-      identifier: parsed.data.identifier,
-      serviceId: parsed.data.serviceId,
-      typeId: parsed.data.typeId,
-      note: parsed.data.note,
-      adminUserIds: parsed.data.adminUserIds,
+      identifier: body.identifier,
+      serviceId: body.serviceId,
+      typeId: body.typeId,
+      note: body.note,
+      adminUserIds: body.adminUserIds,
       createdByUserId: userId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ location }, { status: 201 })
-  } catch (err) {
-    const errorResponse = credentialErrorResponse(err, { notFoundStatus: 400 })
-    if (errorResponse) return errorResponse
-    throw err
-  }
-})
+  },
+)

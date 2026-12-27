@@ -10,10 +10,13 @@ import {
   E2E_DATABASE_URL,
   E2E_GCP_AGENTS_PROJECT_ID,
   E2E_GCP_TENANT_SERVICE_ACCOUNT,
+  E2E_LOGIN_MEMBER_USER,
   E2E_MEMBER_USER,
   E2E_ORG,
   E2E_PORT,
+  MEMBER_STORAGE_STATE_PATH,
   STORAGE_STATE_PATH,
+  type E2EUser,
 } from './env'
 
 // Auth.js v5 の開発環境（http）でのセッション Cookie 名。encode の salt にも同じ値を使う
@@ -41,7 +44,7 @@ async function seedTestData(): Promise<void> {
       .insert(organizations)
       .values({ id: E2E_ORG.id, name: E2E_ORG.name, domain: E2E_ORG.domain })
       .onConflictDoNothing()
-    for (const user of [E2E_ADMIN_USER, E2E_MEMBER_USER]) {
+    for (const user of [E2E_ADMIN_USER, E2E_MEMBER_USER, E2E_LOGIN_MEMBER_USER]) {
       await db
         .insert(users)
         .values({
@@ -82,16 +85,16 @@ async function seedTestData(): Promise<void> {
  * Playwright の storageState 形式で保存する。
  * アプリ本体と同じ next-auth パッケージを使うため、エンコード方式のズレが起きない。
  */
-async function createAuthenticatedStorageState(): Promise<string> {
+async function createAuthenticatedStorageState(user: E2EUser, storageStatePath: string): Promise<string> {
   const sessionToken = await encode({
     token: {
-      sub: E2E_ADMIN_USER.id,
-      name: E2E_ADMIN_USER.name,
-      email: E2E_ADMIN_USER.email,
+      sub: user.id,
+      name: user.name,
+      email: user.email,
       // session callback（src/lib/auth.ts）が参照するカスタムクレーム
-      userId: E2E_ADMIN_USER.id,
+      userId: user.id,
       organizationId: E2E_ORG.id,
-      role: E2E_ADMIN_USER.role,
+      role: user.role,
     },
     secret: E2E_AUTH_SECRET,
     salt: SESSION_COOKIE_NAME,
@@ -114,8 +117,8 @@ async function createAuthenticatedStorageState(): Promise<string> {
     origins: [],
   }
 
-  fs.mkdirSync(path.dirname(STORAGE_STATE_PATH), { recursive: true })
-  fs.writeFileSync(STORAGE_STATE_PATH, JSON.stringify(storageState, null, 2))
+  fs.mkdirSync(path.dirname(storageStatePath), { recursive: true })
+  fs.writeFileSync(storageStatePath, JSON.stringify(storageState, null, 2))
 
   return sessionToken
 }
@@ -153,6 +156,7 @@ async function assertReusedServerMatchesE2EConfig(sessionToken: string): Promise
 
 export default async function globalSetup(): Promise<void> {
   await seedTestData()
-  const sessionToken = await createAuthenticatedStorageState()
+  const sessionToken = await createAuthenticatedStorageState(E2E_ADMIN_USER, STORAGE_STATE_PATH)
+  await createAuthenticatedStorageState(E2E_LOGIN_MEMBER_USER, MEMBER_STORAGE_STATE_PATH)
   await assertReusedServerMatchesE2EConfig(sessionToken)
 }

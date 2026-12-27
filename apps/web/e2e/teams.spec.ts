@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { E2E_MEMBER_USER } from './env'
+import { E2E_LOGIN_MEMBER_USER, E2E_MEMBER_USER, MEMBER_STORAGE_STATE_PATH } from './env'
 import { createTeam, uniqueName } from './helpers'
 
 test.describe('チーム管理', () => {
@@ -50,5 +50,156 @@ test.describe('チーム管理', () => {
     page.once('dialog', (d) => d.accept())
     await page.getByRole('button', { name: 'メンバーを削除' }).click()
     await expect(page.getByText(E2E_MEMBER_USER.email)).toBeHidden()
+  })
+
+  test('member には、チームを変更する操作を表示しない', async ({ browser, request }) => {
+    const teamName = uniqueName('Team')
+    const team = await createTeam(request, teamName)
+    const added = await request.post(`/api/teams/${team.id}/members`, { data: { userId: E2E_MEMBER_USER.id } })
+    expect(added.ok()).toBe(true)
+
+    const context = await browser.newContext({ storageState: MEMBER_STORAGE_STATE_PATH })
+    const page = await context.newPage()
+    await page.goto('/teams')
+    await expect(page.getByRole('link', { name: teamName })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'チームを作成' })).toBeHidden()
+    await expect(page.getByRole('button', { name: 'GitHub から同期' })).toBeHidden()
+
+    await page.getByRole('link', { name: teamName }).click()
+    await expect(page.getByText(E2E_MEMBER_USER.email)).toBeVisible()
+    await expect(page.getByRole('button', { name: '編集' })).toBeHidden()
+    await expect(page.getByRole('button', { name: '削除', exact: true })).toBeHidden()
+    await expect(page.getByRole('button', { name: 'メンバーを追加' })).toBeHidden()
+    await expect(page.getByRole('button', { name: 'メンバーを削除' })).toBeHidden()
+    await context.close()
+  })
+
+  test('チームを取得できないときと、存在しないときを区別して表示する', async ({ page, request }) => {
+    const teamName = uniqueName('Team')
+    const team = await createTeam(request, teamName)
+    let failing = true
+    await page.route(`**/api/teams/${team.id}`, (route) =>
+      failing ? route.fulfill({ status: 500, json: { error: 'error' } }) : route.continue(),
+    )
+    await page.goto(`/teams/${team.id}`)
+    await expect(page.getByText('読み込みに失敗しました。')).toBeVisible()
+    failing = false
+    await page.getByRole('button', { name: '再読み込み' }).click()
+    await expect(page.getByRole('heading', { name: teamName })).toBeVisible()
+
+    await page.goto('/teams/not-found')
+    await expect(page.getByText('チームが見つかりませんでした。')).toBeVisible()
+  })
+})
+
+test.describe('チームの通知チャンネル', () => {
+  const CHANNEL = { id: 'C0000000001', name: 'platform-alerts', isPrivate: false, isExternal: false, isMember: true }
+  const OPTIONS_API = '**/slack-channel-options*'
+
+  test('admin がチャンネルを検索して追加し、削除できる', async ({ page, request }) => {
+    const team = await createTeam(request, uniqueName('Team'))
+    const external = { ...CHANNEL, id: 'C0000000002', name: 'partner-alerts', isExternal: true }
+    await page.route(OPTIONS_API, (route) =>
+      route.fulfill({ json: { channels: [CHANNEL, external], truncated: false } }),
+    )
+    await page.goto(`/teams/${team.id}`)
+
+    const section = page.getByTestId('team-slack-channels-section')
+    await expect(section.getByText('通知チャンネルは設定されていません。')).toBeVisible()
+    const combobox = section.getByRole('combobox', { name: '追加するチャンネル' })
+    await combobox.fill('alert')
+    await expect(section.getByRole('option')).toHaveText(['#platform-alerts'])
+    await section.getByRole('option', { name: '#platform-alerts' }).click()
+    await section.getByRole('button', { name: '追加' }).click()
+
+    const list = section.getByRole('list', { name: '通知チャンネル' })
+    await expect(list.getByText('#platform-alerts')).toBeVisible()
+    await page.reload()
+    await expect(list.getByText('#platform-alerts')).toBeVisible()
+
+    await list.getByRole('button', { name: '#platform-alerts を削除' }).click()
+    await expect(section.getByText('通知チャンネルは設定されていません。')).toBeVisible()
+  })
+
+  test('member は、所属するチームの通知チャンネルだけを変更できる', async ({ browser, request }) => {
+    const mine = await createTeam(request, uniqueName('Team'))
+    const other = await createTeam(request, uniqueName('Team'))
+    const added = await request.post(`/api/teams/${mine.id}/members`, { data: { userId: E2E_LOGIN_MEMBER_USER.id } })
+    expect(added.ok()).toBe(true)
+    for (const team of [mine, other]) {
+      const res = await request.post(`/api/teams/${team.id}/slack-channels`, { data: { channelId: CHANNEL.id } })
+      expect(res.status()).toBe(201)
+    }
+
+    const context = await browser.newContext({ storageState: MEMBER_STORAGE_STATE_PATH })
+    const page = await context.newPage()
+    await page.route(OPTIONS_API, (route) => route.fulfill({ json: { channels: [CHANNEL], truncated: false } }))
+    const section = page.getByTestId('team-slack-channels-section')
+
+    await page.goto(`/teams/${other.id}`)
+    await expect(section.getByText(CHANNEL.id)).toBeVisible()
+    await expect(section.getByRole('button')).toHaveCount(0)
+    const denied = await context.request.delete(`/api/teams/${other.id}/slack-channels/${CHANNEL.id}`)
+    expect(denied.status()).toBe(403)
+
+    // 一覧を取得できなくても、更新して復帰できる。更新に失敗したら前回の一覧を残す
+    let failing = true
+    await page.route(OPTIONS_API, (route) =>
+      failing
+        ? route.fulfill({ status: 502, json: { error: 'Slack からチャンネルを取得できませんでした。' } })
+        : route.fulfill({ json: { channels: [CHANNEL], truncated: false } }),
+    )
+    await page.goto(`/teams/${mine.id}`)
+    const reload = section.getByRole('button', { name: '一覧を更新' })
+    const addField = section.getByRole('combobox', { name: '追加するチャンネル' })
+    await expect(section.getByText('Slack からチャンネルを取得できませんでした。')).toBeVisible()
+    await expect(addField).toBeHidden()
+    failing = false
+    await reload.click()
+    await expect(addField).toBeVisible()
+    failing = true
+    await reload.click()
+    await expect(section.getByText('前回の一覧を表示しています。')).toBeVisible()
+    await expect(addField).toBeVisible()
+
+    await section.getByRole('button', { name: '#platform-alerts を削除' }).click()
+    await expect(section.getByText('通知チャンネルは設定されていません。')).toBeVisible()
+    await context.close()
+  })
+})
+
+test.describe('GitHub からの同期ダイアログ', () => {
+  // GitHub API には接続しないため、チーム取得と同期の API はブラウザ側でモックする
+  test('ダイアログの見出しが手順に応じて表示される', async ({ page }) => {
+    const teamName = uniqueName('GitHubTeam')
+    await page.route('**/api/teams/sync-github', (route) => {
+      if (route.request().method() === 'POST') {
+        return route.fulfill({
+          json: {
+            created: 1,
+            skipped: 0,
+            createdTeams: [{ id: 'gh-team-1', name: teamName }],
+            skippedTeams: [],
+          },
+        })
+      }
+      return route.fulfill({ json: { teams: [{ name: teamName, description: null }] } })
+    })
+
+    await page.goto('/teams')
+    await page.getByRole('button', { name: 'GitHub から同期' }).click()
+
+    const dialog = page.getByRole('dialog')
+    // 見出しの式が文字列として表示される退行（見出しに期待文言が「含まれる」）を検知するため exact で照合する
+    await expect(dialog.getByRole('heading', { name: 'GitHub からチームを同期', exact: true })).toBeVisible()
+    await expect(dialog.getByText(teamName)).toBeVisible()
+
+    await dialog.getByRole('button', { name: '1件を同期する' }).click()
+    await expect(dialog.getByRole('heading', { name: '同期結果', exact: true })).toBeVisible()
+    await expect(dialog.getByText(teamName)).toBeVisible()
+
+    // ヘッダーの × アイコンも aria-label が「閉じる」のため、表示テキストで結果画面のボタンを特定する
+    await dialog.getByText('閉じる', { exact: true }).click()
+    await expect(dialog).toBeHidden()
   })
 })

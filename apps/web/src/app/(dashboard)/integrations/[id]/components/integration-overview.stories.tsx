@@ -7,6 +7,7 @@ const meta = {
   title: 'Dashboard/Integrations/Detail/IntegrationOverview',
   component: IntegrationOverview,
   tags: ['autodocs'],
+  args: { awsExternalId: 'org_test001' },
   decorators: [
     (Story) => (
       <IntegrationScanProvider integrationId="int_test001" updatedAt="2026-09-02T04:08:00Z" lastScannedAt={null}>

@@ -2,7 +2,7 @@
   "permissions": {
     "allow": [
       "Bash(pnpm lint:*)",
-      "Bash(pnpm type-check:*)",
+      "Bash(pnpm typecheck:*)",
       "Bash(pnpm test:*)"
     ]
   }

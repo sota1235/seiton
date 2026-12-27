@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { seedIntegrationOnly, simulateScanCompletion, uniqueName } from './helpers'
-import { E2E_GCP_TENANT_SERVICE_ACCOUNT } from './env'
+import { E2E_GCP_TENANT_SERVICE_ACCOUNT, E2E_ORG } from './env'
 
 // GitHub からダウンロードできる .pem と同じ PKCS#1 形式のテスト用鍵
 // （インテグレーション作成時は外部 API を呼ばないため、パース可能な鍵であればよい）
@@ -11,9 +11,9 @@ function generateTestPrivateKey(): string {
 }
 
 // Google Cloud のサービスアカウントキー JSON（private_key は PKCS#8）
-function buildServiceAccountKeyJson(privateKeyPem: string): string {
+function buildServiceAccountKeyJson(privateKeyPem: string, type = 'service_account'): string {
   return JSON.stringify({
-    type: 'service_account',
+    type,
     project_id: 'admin-seiton',
     private_key_id: 'e2e-key-id',
     private_key: privateKeyPem,
@@ -99,9 +99,33 @@ test.describe('インテグレーション', () => {
     await selectGCPOrganizationScope(dialog, '761723565559')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
-    await expect(dialog.getByText('private_key', { exact: false })).toBeVisible()
+    await expect(dialog.getByText(/^private_key に/)).toBeVisible()
 
     // 壊れた鍵で作成されていないことをサーバーから取得し直した一覧で確認する
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
+  })
+
+  test('type が service_account でない JSON はエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('GCP-E2E-WrongType')
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
+
+    await page.goto('/integrations')
+    await openGCPConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
+    await selectGCPKeyMethod(dialog)
+    await dialog
+      .getByPlaceholder('{"type":"service_account"', { exact: false })
+      .fill(buildServiceAccountKeyJson(pem, 'external_account'))
+    await selectGCPOrganizationScope(dialog, '761723565559')
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    await expect(dialog.getByText('サービスアカウントキーの JSON ではありません', { exact: false })).toBeVisible()
+
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
     await expect(integrationRow(page, displayName)).toHaveCount(0)
@@ -287,7 +311,7 @@ test.describe('インテグレーション', () => {
     await dialog.getByRole('button', { name: '作成する' }).click()
 
     // ダイアログ内に原因別のエラーが表示される（= API が 400 を返した）
-    await expect(dialog.getByText('通常の API キー', { exact: false })).toBeVisible()
+    await expect(dialog.getByText('通常の API キー（sk-ant-api…）は使用できません')).toBeVisible()
 
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
@@ -444,12 +468,12 @@ test.describe('インテグレーション', () => {
     await expect(page).toHaveURL(/\/inventory\/credentials\/[\w-]+$/)
     // 詳細ページは dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ
     await expect(page.getByText('seiton 管理').first()).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'アーカイブする' })).toBeDisabled()
 
     // seiton への格納事実を表す Location（サービス名 seiton）が紐付いている。
     // アプリ名も "seiton" のため、セクション内に絞って探す
     const linkedLocations = page.getByTestId('linked-locations-section')
-    await expect(linkedLocations.getByText('seiton', { exact: true })).toBeVisible()
+    await expect(linkedLocations.getByText(/^seiton \/ integrations\//)).toBeVisible()
     const credentialUrl = page.url()
 
     // システムノートが自動生成され、管理メンバーがいる間はアーカイブ・削除できない
@@ -479,7 +503,7 @@ test.describe('インテグレーション', () => {
     // 切断すると Location は解消され、Credential は通常化して棚卸し対象に残る
     await disconnectIntegration(page, displayName)
     await page.goto(credentialUrl)
-    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeEnabled({
+    await expect(page.getByRole('button', { name: 'アーカイブする' })).toBeEnabled({
       timeout: 30_000,
     })
     await expect(
@@ -503,6 +527,8 @@ test.describe('インテグレーション', () => {
     await dialog
       .getByPlaceholder('arn:aws:iam::123456789012:role/seiton-scanner')
       .fill('arn:aws:iam::123456789012:role/seiton-e2e-scanner')
+    // ロールを作る前に信頼ポリシーへ設定できるよう、接続前から自組織の値が表示される
+    await expect(dialog.getByTestId('aws-external-id')).toHaveText(E2E_ORG.id)
     await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill('ap-northeast-1')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
@@ -518,6 +544,7 @@ test.describe('インテグレーション', () => {
       'arn:aws:iam::123456789012:role/seiton-e2e-scanner',
     )
     await expect(settingRow(page, 'リージョン')).toContainText('ap-northeast-1')
+    await expect(settingRow(page, 'ExternalId')).toContainText(E2E_ORG.id)
     // 認証情報の設定ボタンは表示されない
     await expect(settingRow(page, '認証情報').getByRole('button')).toHaveCount(0)
 
@@ -541,6 +568,7 @@ test.describe('インテグレーション', () => {
     // 非秘密の値なので現在の設定が初期表示される
     await expect(dialog.getByLabel('IAM ロール ARN')).toHaveValue('arn:aws:iam::123456789012:role/seiton-before')
     await expect(dialog.getByLabel('リージョン')).toHaveValue('ap-northeast-1')
+    await expect(dialog.getByTestId('aws-external-id')).toHaveText(E2E_ORG.id)
 
     await dialog.getByLabel('IAM ロール ARN').fill('arn:aws:iam::123456789012:role/seiton-after')
     await dialog.getByLabel('リージョン').fill('us-east-1')

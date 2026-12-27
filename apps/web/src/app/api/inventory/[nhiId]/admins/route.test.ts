@@ -83,7 +83,7 @@ describe('POST /api/inventory/:nhiId/admins', () => {
         locationId: 'loc-1',
         userId: 'user-2',
         organizationId: 'org-1',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })

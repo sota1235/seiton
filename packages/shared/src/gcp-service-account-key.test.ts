@@ -47,7 +47,47 @@ describe('normalizeServiceAccountKeyJson', () => {
     expect(result.privateKeyId).toBeNull()
   })
 
-  it('client_email 等の他のフィールドを保持したまま正規化する', () => {
+  it.each(['external_account', 'authorized_user', 'impersonated_service_account', undefined])(
+    'type が %s の JSON は not_service_account',
+    (type) => {
+      const result = normalizeServiceAccountKeyJson(buildKeyJson({ type }))
+
+      expect(result).toEqual({ ok: false, error: 'not_service_account' })
+    },
+  )
+
+  it('googleapis.com 以外の universe_domain は unsupported_universe', () => {
+    const result = normalizeServiceAccountKeyJson(buildKeyJson({ universe_domain: 'other.example' }))
+
+    expect(result).toEqual({ ok: false, error: 'unsupported_universe' })
+  })
+
+  it('サービスアカウントキーに不要な項目は json と credentials の両方から取り除く', () => {
+    const result = normalizeServiceAccountKeyJson(
+      buildKeyJson({
+        client_id: '123456789',
+        token_url: 'https://attacker.example/token',
+        credential_source: { file: '/proc/self/environ' },
+        service_account_impersonation_url: 'https://attacker.example/impersonate',
+        universe_domain: 'googleapis.com',
+      }),
+    )
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const expected = {
+      type: 'service_account',
+      project_id: 'admin-seiton',
+      private_key_id: 'd944ec56e7468d3300a492792b55e48a',
+      client_id: '123456789',
+      client_email: 'seiton-scan@admin-seiton.iam.gserviceaccount.com',
+      private_key: rsaPem,
+    }
+    expect(result.credentials).toEqual(expected)
+    expect(JSON.parse(result.json)).toEqual(expected)
+  })
+
+  it('client_email 等の必要なフィールドを保持したまま正規化する', () => {
     const result = normalizeServiceAccountKeyJson(buildKeyJson())
 
     expect(result.ok).toBe(true)

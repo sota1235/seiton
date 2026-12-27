@@ -29,7 +29,7 @@ Drizzle ORM では `text()` の代わりに `varchar({ length: N })` を使用�
 | 短い説明（description） | 500 | |
 | タイトル | 200 | |
 | 列挙的な値（status, type, role, severity 等） | 50 | 将来の値追加にも余裕を持たせる |
-| 識別子ヒント（identifier_hint） | 20 | 末尾数文字のみ保存する設計 |
+| 識別子ヒント（identifier_hint） | 50 | 値そのものは保存しない。末尾数文字、キー ID、フィンガープリント（base64 で 44 文字）が入る |
 | Slack User ID | 50 | Slack ID は通常 11 文字程度 |
 | エラーメッセージ | 2000 | スタックトレース等を考慮 |
 | JSON 文字列 | 用途に応じて設定 | `jsonb` 型の使用も検討すること |

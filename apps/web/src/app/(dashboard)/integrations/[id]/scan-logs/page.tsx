@@ -15,7 +15,7 @@ export default async function ScanLogsPage({
 }) {
   const { organizationId, integration, role } = await loadIntegrationRouteContext(params)
 
-  // スキャン履歴の閲覧は admin のみ（docs/spec-scan-logs.md）
+  // スキャン履歴の閲覧は admin のみ（docs/specs/spec-scan-logs.md）
   if (!hasPermission(role, 'integration', 'view_scan_logs')) redirect(`/integrations/${integration.id}`)
 
   const { items, nextCursor } = await listScanLogs({

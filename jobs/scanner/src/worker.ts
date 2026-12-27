@@ -1,6 +1,7 @@
 import http from 'node:http'
 import { PgBossScanQueue } from '@seiton/queue'
 import type { DrainResult } from '@seiton/queue'
+import { notifyDeadlines } from './deadline-notification'
 import { enqueueDailyScans, handleScanJob } from './worker-handlers'
 
 /**
@@ -14,12 +15,14 @@ import { enqueueDailyScans, handleScanJob } from './worker-handlers'
  *                         ハートビート・日次処理の後段から呼ばれる）
  * - POST /enqueue/daily : 全テナントの scan ジョブを投入してから drain する
  *                         （Cloud Scheduler の日次トリガー 2:00 JST）
+ * - POST /notify/daily  : 期限が近い・過ぎた Credential を Slack に通知する
+ *                         （Cloud Scheduler の日次トリガー 9:00 JST）
  * - GET  /healthz       : Cloud Run のヘルスチェック
  *
  * 認証は Cloud Run の内部 ingress + IAM invoker で担保するため、
  * コンテナ側でのトークン検証は行わない。
  *
- * 詳細: docs/spec-scan-async-execution.md
+ * 詳細: docs/specs/spec-scan-async-execution.md
  */
 
 /**
@@ -97,6 +100,17 @@ function createServer(queue: PgBossScanQueue): http.Server {
         .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
         .catch((err: unknown) => {
           console.error('[worker] /enqueue/daily failed:', err)
+          sendJson(res, 500, { status: 'error' })
+        })
+      return
+    }
+
+    if (req.method === 'POST' && url === '/notify/daily') {
+      // 一部の組織だけ失敗したときに再試行すると二重に届くため、失敗しても 200 を返し、件数とログで知らせる
+      notifyDeadlines()
+        .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
+        .catch((err: unknown) => {
+          console.error('[worker] /notify/daily failed:', err)
           sendJson(res, 500, { status: 'error' })
         })
       return

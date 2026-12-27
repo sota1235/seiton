@@ -1,6 +1,13 @@
 import { signIn } from '@/lib/auth'
+import { loginRedirectTarget } from '@/lib/login-redirect'
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>
+}) {
+  const redirectTo = loginRedirectTarget((await searchParams).callbackUrl)
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
       <div className="max-w-sm w-full space-y-8 p-8">
@@ -14,7 +21,7 @@ export default function LoginPage() {
         <form
           action={async () => {
             'use server'
-            await signIn('google', { redirectTo: '/inbox' })
+            await signIn('google', { redirectTo })
           }}
         >
           <button

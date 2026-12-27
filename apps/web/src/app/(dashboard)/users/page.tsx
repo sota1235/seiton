@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Loader2 } from 'lucide-react'
+import { LoadError } from '@/components/load-error'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { UserTable } from './components/user-table'
@@ -9,12 +10,14 @@ import type { UserItem } from './components/user-table'
 
 export default function UsersPage() {
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [items, setItems] = useState<UserItem[]>([])
   const [currentUserId, setCurrentUserId] = useState<string>()
   const [canManageRoles, setCanManageRoles] = useState(false)
 
   const fetchUsers = useCallback(async () => {
     setLoading(true)
+    setLoadFailed(false)
     try {
       const res = await fetch('/api/users')
       if (!res.ok) throw new Error('Failed to fetch')
@@ -26,6 +29,7 @@ export default function UsersPage() {
       )
     } catch (err) {
       console.error(err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -47,10 +51,9 @@ export default function UsersPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span>読み込み中...</span>
-        </div>
+        <LoadingIndicator />
+      ) : loadFailed ? (
+        <LoadError onRetry={fetchUsers} />
       ) : (
         <UserTable
           items={items}

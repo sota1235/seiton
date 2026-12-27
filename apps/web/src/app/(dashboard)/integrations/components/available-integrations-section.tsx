@@ -35,7 +35,7 @@ const availableIntegrations: { type: IntegrationType; description: string }[] = 
   },
 ]
 
-export function AvailableIntegrationsSection() {
+export function AvailableIntegrationsSection({ awsExternalId }: { awsExternalId: string }) {
   const router = useRouter()
   const [dialogType, setDialogType] = useState<IntegrationType | null>(null)
 
@@ -72,6 +72,7 @@ export function AvailableIntegrationsSection() {
           onClose={() => setDialogType(null)}
           integrationType={dialogType}
           onCreated={() => router.refresh()}
+          awsExternalId={awsExternalId}
         />
       )}
     </div>
