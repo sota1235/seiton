@@ -76,20 +76,22 @@ test.describe('ユーザー管理', () => {
     await createAuthenticatedStorageState(user, statePath)
     const context = await browser.newContext({ storageState: statePath })
     const theirPage = await context.newPage()
-    const inviteButton = theirPage.getByRole('button', { name: 'ユーザーを招待' })
+    // /users の表示は API が返すロールで決まる。セッションのロールで決まる /teams で確かめる
+    const heading = theirPage.getByRole('heading', { name: 'Teams' })
+    const createButton = theirPage.getByRole('button', { name: 'チームを作成' })
 
-    await theirPage.goto('/users')
-    await expect(theirPage.getByRole('cell', { name: user.email })).toBeVisible()
-    await expect(inviteButton).toBeHidden()
+    await theirPage.goto('/teams')
+    await expect(heading).toBeVisible()
+    await expect(createButton).toBeHidden()
 
     await setUserRole(request, user.id, 'admin')
-    await theirPage.goto('/users')
-    await expect(inviteButton).toBeVisible()
+    await theirPage.goto('/teams')
+    await expect(createButton).toBeVisible()
 
     await setUserRole(request, user.id, 'member')
-    await theirPage.goto('/users')
-    await expect(theirPage.getByRole('cell', { name: user.email })).toBeVisible()
-    await expect(inviteButton).toBeHidden()
+    await theirPage.goto('/teams')
+    await expect(heading).toBeVisible()
+    await expect(createButton).toBeHidden()
     await context.close()
   })
 
