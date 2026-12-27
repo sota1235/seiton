@@ -2,6 +2,7 @@ packages:
   - 'apps/*'
   - 'packages/*'
   - 'jobs/*'
+  - 'formal'
 
 # 依存パッケージの postinstall 等を実行してよいかの明示。
 # pnpm 11 から package.json の `pnpm.onlyBuiltDependencies` は読まれなくなり、
