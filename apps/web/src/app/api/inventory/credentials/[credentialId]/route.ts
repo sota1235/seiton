@@ -7,6 +7,7 @@ import {
   auditLogs,
   updateCredential,
   archiveCredential,
+  getLeakByIdentifier,
   integrations,
   RESOURCE_TYPES,
 } from '@seiton/db'
@@ -99,7 +100,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
   // OR句を避けるため、2つのクエリに分けて結合する。
   // 発行元を同期しているインテグレーション（表示と §7 ガード判定に使う）も独立なので同時に引く
   // （managedIntegration とは別の関係のためリレーションではなく個別に引く）
-  const [credentialLogs, linkLogs, sourceIntegration] = await Promise.all([
+  const [credentialLogs, linkLogs, sourceIntegration, leak] = await Promise.all([
     db.query.auditLogs.findMany({
       where: and(
         eq(auditLogs.organizationId, organizationId),
@@ -127,6 +128,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
           columns: { id: true, displayName: true, status: true },
         })
       : Promise.resolve(null),
+    credential.identifierHint ? getLeakByIdentifier(organizationId, credential.identifierHint) : null,
   ])
   const fetchedLogs = [...credentialLogs, ...linkLogs]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -192,6 +194,8 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       createdAt: admin.createdAt,
     })),
     linkedLocations,
+    // このキーが漏洩していれば、見つかった場所と対応の状況（spec-leak-matching.md §5）
+    leak,
     logs,
     hasMore,
   })

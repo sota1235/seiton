@@ -58,6 +58,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 
 | 種別 | 出る条件 |
 | --- | --- |
+| `leaked` | 漏洩したキーが、まだ使えるか台帳にない（[spec-leak-matching.md](spec-leak-matching.md) §4） |
 | `unlinked` | Credential に紐付いていない Location がある |
 | `expired` | 発行元が決めた有効期限（`issuer_expires_at`）を過ぎた Credential がある |
 | `rotation_due` | ローテーション周期を過ぎた Credential がある |

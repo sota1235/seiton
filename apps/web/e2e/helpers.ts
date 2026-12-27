@@ -159,7 +159,10 @@ async function withDirectDb<T>(
 /**
  * スキャン履歴なしのインテグレーションを DB へ直接投入する。
  */
-export async function seedIntegrationOnly(displayName: string): Promise<{ integrationId: string }> {
+export async function seedIntegrationOnly(
+  displayName: string,
+  type: 'github' | 'aws' = 'github',
+): Promise<{ integrationId: string }> {
   process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
   const { integrations } = await import('@seiton/db')
   const integrationId = uniqueName('e2e-int')
@@ -168,7 +171,7 @@ export async function seedIntegrationOnly(displayName: string): Promise<{ integr
     await db.insert(integrations).values({
       id: integrationId,
       organizationId: E2E_ORG.id,
-      type: 'github',
+      type,
       status: 'active',
       displayName,
       config: {},

@@ -342,5 +342,15 @@ export {
   unlinkIssue,
 } from './services/issue-link-service'
 export type { IssueLink, IssueLinkSummary, IssueSubject, IssueTask } from './services/issue-link-service'
+export {
+  cancelLeakDismissal,
+  dismissLeak,
+  findLeakKeyType,
+  getLeak,
+  getLeakByIdentifier,
+  getLeakedTasks,
+  LeakError,
+} from './services/leak-task-service'
+export type { LeakDetail, LeakedTask, LeakState } from './services/leak-task-service'
 export { importLeakFindings } from './services/leak-service'
 export type { ImportLeakFindingsParams, ImportLeakFindingsResult } from './services/leak-service'

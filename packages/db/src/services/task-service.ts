@@ -24,6 +24,7 @@ import {
   upcomingIssuerExpiresAtSql,
   upcomingRotationDueAtSql,
 } from './credential-deadline-service'
+import type { LeakedTask } from './leak-task-service'
 
 /**
  * 要対応タスクの導出（ADR 014）。タスクは保存せず、呼ばれるたびにインベントリから求める。
@@ -101,6 +102,7 @@ export type TaskItem =
   | DeadKeyDeployedTask
   | IntegrationDisconnectedTask
   | ArchivedButPresentTask
+  | LeakedTask
 
 /**
  * 行に taskType を付与するだけの変換を作る。

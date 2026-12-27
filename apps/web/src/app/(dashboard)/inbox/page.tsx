@@ -1,17 +1,17 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
 import { EmptyState } from '@/components/empty-state'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { List } from '@/components/ui/list'
 import { Page, PageHeader } from '@/components/ui/page'
 import { Tabs } from '@/components/ui/tabs'
-import { TaskRow, taskIssueSubject } from './components/task-row'
+import { TaskRow, taskIssueSubject, taskRowKey } from './components/task-row'
 import type { TaskItem } from './components/task-row'
 import { UnlinkIssueDialog } from './components/unlink-issue-dialog'
 import type { IssueLinkSummary, IssueSubject } from '@seiton/db'
+import { useListView } from '@/hooks/use-list-view'
 import { TASK_TAB_VALUES, TASK_TYPE_LABELS, type TaskTabType } from '@/lib/task-types'
 
 type TabType = TaskTabType
@@ -28,55 +28,52 @@ function parseTab(value: string | null): TabType {
   return 'all'
 }
 
-function parseMyTask(value: string | null): boolean {
-  return value === 'true'
+type InboxView = {
+  tab: TabType
+  myTask: boolean
+  /** 「漏洩」のタブで、対応不要にしたものも出す */
+  includeDismissed: boolean
+}
+
+function parseInboxView(params: Pick<URLSearchParams, 'get'>): InboxView {
+  return {
+    tab: parseTab(params.get('tab')),
+    myTask: params.get('myTask') === 'true',
+    includeDismissed: params.get('includeDismissed') === 'true',
+  }
+}
+
+function toInboxQuery({ tab, myTask, includeDismissed }: InboxView): string {
+  const params = new URLSearchParams({ tab })
+  if (myTask) params.set('myTask', 'true')
+  if (includeDismissed) params.set('includeDismissed', 'true')
+  return params.toString()
 }
 
 const subjectKey = ({ type, id }: IssueSubject) => `${type}:${id}`
 
 export default function InboxPage() {
-  const searchParams = useSearchParams()
-  const router = useRouter()
+  const [view, updateView] = useListView({ path: '/inbox', parse: parseInboxView, toQuery: toInboxQuery })
+  const { tab: activeTab, myTask } = view
+  const includeDismissed = activeTab === 'leaked' && view.includeDismissed
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [counts, setCounts] = useState<Counts>(
     () => Object.fromEntries(TASK_TAB_VALUES.map((value) => [value, 0])) as Counts,
   )
   const [issueLinks, setIssueLinks] = useState<IssueLinkSummary[]>([])
   const [creatingSubjects, setCreatingSubjects] = useState<string[]>([])
+  const [hasDismissedLeaks, setHasDismissedLeaks] = useState(false)
   const [canManageIssues, setCanManageIssues] = useState(false)
   const [unlinkTarget, setUnlinkTarget] = useState<{ link: IssueLinkSummary; title: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
-  const [activeTab, setActiveTab] = useState<TabType>(() => parseTab(searchParams.get('tab')))
-  const [myTask, setMyTask] = useState(() => parseMyTask(searchParams.get('myTask')))
 
-  const updateSearchParams = useCallback((updates: Record<string, string>) => {
-    const params = new URLSearchParams(searchParams.toString())
-    for (const [key, value] of Object.entries(updates)) {
-      if (value) {
-        params.set(key, value)
-      } else {
-        params.delete(key)
-      }
-    }
-    router.replace(`?${params.toString()}`)
-  }, [searchParams, router])
-
-  const handleTabChange = useCallback((tab: TabType) => {
-    if (tab === activeTab) return
-    // 切り替えた直後に、前のタブの一覧を新しいタブの内容として見せない
+  function changeView(patch: Partial<InboxView>) {
+    // 切り替えた直後に、前の条件の一覧を新しい条件の内容として見せない
     setLoading(true)
-    setActiveTab(tab)
-    updateSearchParams({ tab })
-  }, [activeTab, updateSearchParams])
-
-  const handleMyTaskToggle = useCallback(() => {
-    const next = !myTask
-    setLoading(true)
-    setMyTask(next)
-    updateSearchParams({ myTask: next ? 'true' : '' })
-  }, [myTask, updateSearchParams])
+    updateView(patch)
+  }
 
   const fetchTasks = useCallback(async (signal: AbortSignal) => {
     setLoading(true)
@@ -86,6 +83,7 @@ export default function InboxPage() {
       if (myTask) {
         params.set('myTask', 'true')
       }
+      if (includeDismissed) params.set('includeDismissed', 'true')
       const res = await fetch(`/api/tasks?${params.toString()}`, { signal })
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
@@ -93,6 +91,7 @@ export default function InboxPage() {
       setTasks(data.tasks)
       setCounts(data.counts)
       setIssueLinks(data.issueLinks)
+      setHasDismissedLeaks(data.hasDismissedLeaks)
       setCanManageIssues(data.canManageIssues)
     } catch (err) {
       if (signal.aborted) return
@@ -101,7 +100,7 @@ export default function InboxPage() {
     } finally {
       if (!signal.aborted) setLoading(false)
     }
-  }, [activeTab, myTask])
+  }, [activeTab, myTask, includeDismissed])
 
   useEffect(() => {
     // 条件を切り替えたら前の取得を中断する（遅れて届いた応答が、今の一覧を上書きしないように）
@@ -124,9 +123,11 @@ export default function InboxPage() {
   }
 
   // 0 件の種別は出さない。選んでいるタブは、対応が終わって 0 件になっても残す
-  const tabs = TASK_TAB_VALUES.filter((value) => value === 'all' || value === activeTab || counts[value] > 0).map(
-    (value) => ({ value, label: TAB_LABELS[value], count: counts[value] || undefined }),
-  )
+  // 漏洩は、対応不要にしたものしかなくても残す（そこから取り消せるように）
+  const tabs = TASK_TAB_VALUES.filter(
+    (value) =>
+      value === 'all' || value === activeTab || counts[value] > 0 || (value === 'leaked' && hasDismissedLeaks),
+  ).map((value) => ({ value, label: TAB_LABELS[value], count: counts[value] || undefined }))
 
   return (
     <Page>
@@ -134,13 +135,30 @@ export default function InboxPage() {
         title="Task"
         actions={
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={myTask} onChange={handleMyTaskToggle} className="h-4 w-4 accent-primary" />
+            <input
+              type="checkbox"
+              checked={myTask}
+              onChange={(event) => changeView({ myTask: event.target.checked })}
+              className="h-4 w-4 accent-primary"
+            />
             自分のタスクだけ
           </label>
         }
       />
 
-      <Tabs label="タスクの種別" value={activeTab} onChange={handleTabChange} tabs={tabs} className="mb-6" />
+      <Tabs label="タスクの種別" value={activeTab} onChange={(tab) => tab !== activeTab && changeView({ tab })} tabs={tabs} className="mb-6" />
+
+      {activeTab === 'leaked' && (hasDismissedLeaks || includeDismissed) && (
+        <label className="mb-3 flex items-center justify-end gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={includeDismissed}
+            onChange={(event) => changeView({ includeDismissed: event.target.checked })}
+            className="h-4 w-4 accent-primary"
+          />
+          対応不要にしたものも表示
+        </label>
+      )}
 
       {loading ? (
         <LoadingIndicator />
@@ -152,13 +170,7 @@ export default function InboxPage() {
         <List>
           {tasks.map((task) => (
             <TaskRow
-              key={
-                'entityId' in task
-                  ? `${task.taskType}-${task.entity}-${task.entityId}`
-                  : 'locationId' in task
-                    ? `${task.taskType}-${task.locationId}`
-                    : `${task.taskType}-${task.credentialId}`
-              }
+              key={taskRowKey(task)}
               task={task}
               showType={activeTab === 'all'}
               issueLink={issueLinkOf(task)}

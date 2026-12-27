@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { gitInvocation, parseRepository } from './git'
+import { canonicalHost, gitInvocation, parseRemote, parseSshHostname } from './git'
 import { createTestCli, jsonResponse, loggedInEnv } from './test-helpers'
 
 // リポジトリのシークレットスキャンに掛からないよう、キーの形の文字列は組み立てて作る
@@ -70,7 +70,7 @@ describe('seiton leak import', () => {
     ])
 
     expect(result.exitCode, result.stderr).toBe(0)
-    const common = { repository: 'owner/repo', commitSha: cli.commit }
+    const common = { repository: 'owner/repo', repositoryHost: 'github.com', commitSha: cli.commit }
     expect(cli.request()).toMatchObject({ method: 'POST', url: 'https://seiton.example.com/api/leaks/import' })
     expect(cli.request().body).toEqual({
       source: 'gitleaks',
@@ -216,21 +216,35 @@ describe('seiton leak import', () => {
   })
 })
 
-describe('parseRepository', () => {
+describe('parseRemote', () => {
   it.each([
-    ['https://github.com/owner/repo.git', 'owner/repo'],
-    ['https://user:token@github.com/owner/repo', 'owner/repo'],
-    ['git@github.com:owner/repo.git', 'owner/repo'],
-    ['ssh://git@github.com:22/owner/repo.git', 'owner/repo'],
-    ['https://gitlab.com/group/sub/repo.git/', 'group/sub/repo'],
-    ['/srv/git/repo.git', null],
-    ['C:/Users/alice/repo', null],
-    ['C:\\\\Users\\\\alice\\\\repo', null],
-    ['file:///srv/git/repo.git', null],
-    ['https://github.com/', null],
-  ])('%s -> %s', (remote, expected) => {
-    expect(parseRepository(remote)).toBe(expected)
+    ['https://github.com/owner/repo.git', 'github.com', false, 'owner/repo'],
+    ['https://user:token@GitHub.com/owner/repo', 'github.com', false, 'owner/repo'],
+    ['git@github.com:owner/repo.git', 'github.com', true, 'owner/repo'],
+    ['github-work:owner/repo.git', 'github-work', true, 'owner/repo'],
+    ['ssh://git@github.com:22/owner/repo.git', 'github.com', true, 'owner/repo'],
+    ['https://gitlab.com/group/sub/repo.git/', 'gitlab.com', false, 'group/sub/repo'],
+  ])('%s', (remote, host, isSsh, repository) => {
+    expect(parseRemote(remote)).toEqual({ repository, host, isSsh })
   })
+
+  it.each([
+    '/srv/git/repo.git',
+    'C:/Users/alice/repo',
+    'C:\\Users\\alice\\repo',
+    'file:///srv/git/repo.git',
+    'https://github.com/',
+  ])('%s はリモートのリポジトリとして扱わない', (remote) => {
+    expect(parseRemote(remote)).toBeNull()
+  })
+})
+
+it('SSH の別名は実際のホスト名に直し、使えない値は送らない', () => {
+  expect(parseSshHostname('user git\nhostname github.com\nport 22\n')).toBe('github.com')
+  expect(parseSshHostname('')).toBe('')
+  expect(canonicalHost('ssh.GitHub.com')).toBe('github.com')
+  expect(canonicalHost('')).toBeUndefined()
+  expect(canonicalHost('my_alias')).toBeUndefined()
 })
 
 it('Windows では、調べるリポジトリに置かれた git.exe を実行しない', () => {

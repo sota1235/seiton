@@ -1,5 +1,6 @@
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db/constants'
 import { NOTE_CATEGORY_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { LEAK_DISMISSAL_REASON_LABELS } from '@/lib/leak'
 import { formatDate } from '@/lib/utils'
 
 export type AuditLogEntry = {
@@ -69,6 +70,11 @@ const FIELDS: Record<string, FieldDefinition> = {
   category: { label: 'カテゴリ', format: optionLabel(NOTE_CATEGORY_OPTIONS) },
   status: { label: '状態', format: optionLabel(STATUS_OPTIONS) },
   plannedActionNote: { label: 'メモ' },
+  dismissalReason: {
+    label: '理由',
+    format: (value) => (LEAK_DISMISSAL_REASON_LABELS as Record<string, string>)[String(value)] ?? String(value),
+  },
+  dismissalNote: { label: 'メモ' },
   linkedLocationCount: { label: '紐付けた Location の数' },
   adminUserIds: { label: '管理者', reference: 'user' },
   userId: { label: '管理者', reference: 'user' },
@@ -115,6 +121,8 @@ const ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTIONS.NOTE_ADMIN_REMOVE]: '管理者を削除',
   [AUDIT_ACTIONS.ISSUE_LINK_CREATE]: 'Issue を作成',
   [AUDIT_ACTIONS.ISSUE_LINK_END]: 'Issue の紐付けを解除',
+  [AUDIT_ACTIONS.LEAK_DISMISS]: '漏洩を対応不要に変更',
+  [AUDIT_ACTIONS.LEAK_DISMISS_CANCEL]: '漏洩の対応不要を取り消し',
   [AUDIT_ACTIONS.RISK_DETECT]: 'リスクを検出',
   [AUDIT_ACTIONS.RISK_RESOLVE]: 'リスクを解決',
 }

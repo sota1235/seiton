@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   countIntegrationDisconnectedTasks: vi.fn(),
   getArchivedButPresentTasks: vi.fn(),
   countArchivedButPresentTasks: vi.fn(),
+  getLeakedTasks: vi.fn(),
   userFindFirst: vi.fn(),
   findIssueIntegration: vi.fn(),
   listOpenIssueLinks: vi.fn(),
@@ -65,6 +66,7 @@ vi.mock('@seiton/db', () => ({
   countIntegrationDisconnectedTasks: mocks.countIntegrationDisconnectedTasks,
   getArchivedButPresentTasks: mocks.getArchivedButPresentTasks,
   countArchivedButPresentTasks: mocks.countArchivedButPresentTasks,
+  getLeakedTasks: mocks.getLeakedTasks,
   findIssueIntegration: mocks.findIssueIntegration,
   listOpenIssueLinks: mocks.listOpenIssueLinks,
 }))
@@ -188,6 +190,9 @@ const archivedButPresentTask = {
   issuerSyncedAt: '2026-09-01T00:00:00.000Z',
 }
 
+const leakedTask = { taskType: 'leaked', state: 'active', credentialId: 'cred-12', isDismissed: false }
+const dismissedLeak = { ...leakedTask, credentialId: 'cred-13', isDismissed: true }
+
 function createRequest(url: string) {
   return new Request(url) as unknown as import('next/server').NextRequest
 }
@@ -202,6 +207,7 @@ describe('GET /api/tasks', () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.findIssueIntegration.mockResolvedValue(undefined)
     mocks.listOpenIssueLinks.mockResolvedValue([])
+    mocks.getLeakedTasks.mockResolvedValue({ open: [leakedTask], dismissed: [dismissedLeak] })
     mocks.getUnlinkedTasks.mockResolvedValue([unlinkedTask])
     mocks.getRotationDueTasks.mockResolvedValue([rotationDueTask])
     mocks.getExpiredTasks.mockResolvedValue([expiredTask])
@@ -257,6 +263,7 @@ describe('GET /api/tasks', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.tasks).toEqual([
+      leakedTask,
       unlinkedTask,
       expiredTask,
       rotationDueTask,
@@ -271,7 +278,8 @@ describe('GET /api/tasks', () => {
       archivedButPresentTask,
     ])
     expect(body.counts).toEqual({
-      all: 12,
+      all: 13,
+      leaked: 1,
       unlinked: 1,
       expired: 1,
       expiring_soon: 1,
@@ -310,7 +318,8 @@ describe('GET /api/tasks', () => {
       identifierHint: 'abcd',
     })
     expect(body.counts).toEqual({
-      all: 35,
+      all: 36,
+      leaked: 1,
       expired: 1,
       expiring_soon: 2,
       unlinked: 5,
@@ -329,6 +338,19 @@ describe('GET /api/tasks', () => {
     expect(mocks.countNoteUnattachedTasks).not.toHaveBeenCalled()
   })
 
+  it('対応不要にした漏洩は、type=leaked で求められたときだけ返し、件数には含めない', async () => {
+    const load = async (query: string) =>
+      (await GET(createRequest(`http://localhost/api/tasks?${query}`), { params: Promise.resolve({}) })).json()
+
+    expect(await load('type=leaked')).toMatchObject({ tasks: [leakedTask], hasDismissedLeaks: true })
+    expect(await load('type=leaked&includeDismissed=true')).toMatchObject({
+      tasks: [leakedTask, dismissedLeak],
+      counts: { leaked: 1 },
+    })
+    expect((await load('type=all&includeDismissed=true')).tasks).not.toContainEqual(dismissedLeak)
+    expect((await load('type=unlinked&includeDismissed=true')).tasks).toEqual([unlinkedTask])
+  })
+
   it('type=rotation_due は該当行のみ返す', async () => {
     const res = await GET(
       createRequest('http://localhost/api/tasks?type=rotation_due'),
@@ -339,7 +361,8 @@ describe('GET /api/tasks', () => {
     const body = await res.json()
     expect(body.tasks).toEqual([rotationDueTask])
     expect(body.counts).toEqual({
-      all: 37,
+      all: 38,
+      leaked: 1,
       expired: 1,
       expiring_soon: 2,
       unlinked: 5,
