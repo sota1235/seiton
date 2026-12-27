@@ -34,6 +34,8 @@ const PRESET_NAMES = [
   'Atlassian',
   'Box',
   'App Store Connect',
+  'SendGrid',
+  'PagerDuty',
   'seiton',
 ]
 

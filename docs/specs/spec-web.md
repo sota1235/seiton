@@ -69,6 +69,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 - 種別ごとのタブと件数。0 件の種別のタブは出さない（選んでいるタブは残す）。選んだタブは URL の `tab` に残る
 - 「自分のタスクだけ」での絞り込み（URL の `myTask`）
 - 各タスクから、対象の Location / Credential の詳細へ移動して対応する
+- GitHub Issues を接続していれば、対象から Issue を作成し、紐付けを解除できる（[spec-issue-tracker.md](spec-issue-tracker.md)）
 
 ---
 
@@ -201,6 +202,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 - タブ: **概要**（`/integrations/:id`）・**スキャン履歴**（`/integrations/:id/scan-logs`。`integration:view_scan_logs` のみ）
 - 概要タブ「接続設定」: 表示名（**変更する**）・認証情報（**更新する** / **設定する**、「インベントリで見る」リンク）・種別ごとの接続先情報（GitHub: App ID / Installation ID、Google Cloud: 認証方式 / Organization / Project ID / Service Account、Cloudflare: Account ID、AWS: IAM ロール ARN / リージョン（**編集する**）、1Password: 同期タグ / アカウント URL）
 - 概要タブ「切断」: 切断の説明とキー失効手順への導線、**切断する** ボタン（`integration:delete`）。日常操作から離して置く
+- スキャンしない種別（`github_issues`）では、スキャンの操作・最終スキャン・タブを出さず、概要だけにする。接続設定に作成先のリポジトリ（**変更する**）を出す。接続は 1 組織に 1 つなので、接続済みなら「利用可能なインテグレーション」に出さない（[spec-issue-tracker.md](spec-issue-tracker.md)）
 - 切断済み（disconnected）の接続は一覧に出ないが、詳細ページは参照できる（操作は出さず、スキャン履歴を接続の記録として確認できる）
 
 **接続後の変更操作**（いずれも admin のみ、詳細ページの「接続設定」から）
@@ -281,7 +283,9 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
-| `GET` | `/api/tasks` | 要対応タスクの一覧と種別ごとの件数（クエリ: `type`（種別または `all`）/ `myTask`） |
+| `GET` | `/api/tasks` | 要対応タスクの一覧と種別ごとの件数（クエリ: `type`（種別または `all`）/ `myTask`）。紐付いた Issue（`issueLinks`）と、Issue を操作できるか（`canManageIssues`）も返す |
+| `POST` | `/api/issue-links` | 対象から Issue を作る（body: `subjectType` / `subjectId`。`inventory:update`。API トークン不可） |
+| `DELETE` | `/api/issue-links/:id` | Issue との紐付けを解除する。GitHub の Issue は残る（`inventory:update`。API トークン不可） |
 
 選んだ種別の行だけを `tasks` に返し、`counts` には全種別の件数を入れる。
 
@@ -374,7 +378,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`。復号値は返さない） |
 | `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
 | `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |
-| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（キューに入れて 202 を返す。`trigger: 'manual'` と実行ユーザーを scan_logs に記録） |
+| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（スキャンしない種別は 400。キューに入れて 202 を返す。`trigger: 'manual'` と実行ユーザーを scan_logs に記録） |
 | `GET` | `/api/integrations/:id/scan-logs` | スキャン履歴一覧（`integration:view_scan_logs`。クエリ: `limit` / `cursor`） |
 | `GET` | `/api/integrations/:id/scan-logs/:logId` | スキャン実行の詳細（entries 含む。`integration:view_scan_logs`） |
 
@@ -395,7 +399,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 
 **認証情報の取り扱い**
 
-- 保存済みの認証情報を**読み出す API は存在しない**。復号できるのはスキャン実行時の scanner-job のみで、Web の如何なるルートからも値を返さない
+- 保存済みの認証情報を**読み出す API は存在しない**。スキャン用の認証情報を復号するのは scanner-job のみ。Web が復号するのは Issue 用の接続（`github_issues`）だけで、GitHub の呼び出しに使う（[spec-issue-tracker.md](spec-issue-tracker.md)）。どちらも、Web の如何なるルートからも値を返さない
 - したがって更新は部分更新ではなく**全置換**とし、UI のフォームも既存値を出さず常に空で開く
 - 認証情報から抽出した非秘密情報（App ID / Installation ID / SA のメールアドレス等）のみ `integrations.config` に保存し、一覧の行の要約・詳細ページの表示に使う。抽出は `@seiton/credentials-db` の `extractPublicIntegrationConfig()` が許可リストで行う
 - 表示名変更・認証情報の上書き / 削除は `audit_logs`（`resourceType: integration`）に記録する。記録するのは非秘密情報のみ

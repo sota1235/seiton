@@ -10,7 +10,7 @@ import {
   resolveSignIn,
   updateAllowedDomains,
   users,
-} from '@seiton/db'
+} from '../index'
 
 async function createOrganization(domains: string[] = []) {
   const organizationId = createId()

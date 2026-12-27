@@ -101,6 +101,22 @@ export function extractOnePasswordInfoFromConfig(
   return { syncTag, accountUrl }
 }
 
+export type GitHubIssuesIntegrationInfo = {
+  appId: string | null
+  installationId: string | null
+  /** Issue の作成先（owner/repo） */
+  repository: string | null
+}
+
+export function extractGitHubIssuesInfoFromConfig(config: Record<string, unknown>): GitHubIssuesIntegrationInfo {
+  const app = extractGitHubInfoFromConfig(config)
+  return {
+    appId: app?.appId ?? null,
+    installationId: app?.installationId ?? null,
+    repository: typeof config['issueRepository'] === 'string' ? config['issueRepository'] : null,
+  }
+}
+
 export function extractDevinInfoFromConfig(config: Record<string, unknown>): DevinIntegrationInfo | null {
   const organizationId = config['devinOrganizationId']
   // 未保存（undefined）は「Enterprise 全体」と区別する
@@ -115,6 +131,7 @@ export type IntegrationInfoBundle = {
   cloudflareInfo: CloudflareIntegrationInfo | null
   awsInfo: AWSIntegrationInfo | null
   onePasswordInfo: OnePasswordIntegrationInfo | null
+  gitHubIssuesInfo: GitHubIssuesIntegrationInfo | null
   devinInfo: DevinIntegrationInfo | null
 }
 
@@ -129,6 +146,7 @@ export function extractIntegrationInfo(type: string, config: Record<string, unkn
     cloudflareInfo: type === 'cloudflare' ? extractCloudflareInfoFromConfig(config) : null,
     awsInfo: type === 'aws' ? extractAWSInfoFromConfig(config) : null,
     onePasswordInfo: type === 'onepassword' ? extractOnePasswordInfoFromConfig(config) : null,
+    gitHubIssuesInfo: type === 'github_issues' ? extractGitHubIssuesInfoFromConfig(config) : null,
     devinInfo: type === 'devin' ? extractDevinInfoFromConfig(config) : null,
   }
 }
