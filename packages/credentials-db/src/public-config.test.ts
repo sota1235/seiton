@@ -134,9 +134,34 @@ describe('extractPublicIntegrationConfig', () => {
     })
   })
 
-  it('Anthropic / OpenAI は公開できる情報を持たないため空を返す', () => {
-    expect(extractPublicIntegrationConfig(anthropicCredential)).toEqual({})
+  it('OpenAI は公開できる情報を持たないため空を返す', () => {
     expect(extractPublicIntegrationConfig(openaiCredential)).toEqual({})
+  })
+
+  it('Anthropic の Admin API Key 方式は、キーレスの値を null で消す（authMethod のない既存レコードも同じ）', () => {
+    expect(extractPublicIntegrationConfig(anthropicCredential)).toEqual({
+      anthropicAuthMethod: 'admin_api_key',
+      clientEmail: null,
+      anthropicOrganizationId: null,
+      anthropicFederationRuleId: null,
+    })
+  })
+
+  it('Anthropic のキーレス方式は、認証方式と 3 つの ID を出す', () => {
+    expect(
+      extractPublicIntegrationConfig({
+        type: 'anthropic',
+        authMethod: 'workload_identity',
+        serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+        anthropicOrganizationId: '12345678-90ab-cdef-1234-567890abcdef',
+        federationRuleId: 'fdrl_01AbCdEfGhIjKlMnOpQrStUv',
+      }),
+    ).toEqual({
+      anthropicAuthMethod: 'workload_identity',
+      clientEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+      anthropicOrganizationId: '12345678-90ab-cdef-1234-567890abcdef',
+      anthropicFederationRuleId: 'fdrl_01AbCdEfGhIjKlMnOpQrStUv',
+    })
   })
 
   it('Devin はスキャン範囲だけを抽出し、Enterprise 全体なら null を明示する', () => {

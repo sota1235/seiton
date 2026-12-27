@@ -103,7 +103,7 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 ### その他
 
 - [ ] Google Cloud キーレス連携のセルフインベントリ対応と移行導線（[spec-gcp-keyless.md](specs/spec-gcp-keyless.md) K3 以降）
-- [ ] Anthropic のキーレス連携（[spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md)、[ADR 015](adr/015-anthropic-workload-identity-federation.md)）。最初に Phase A0 の動作確認を行う
+- [ ] Anthropic のキーレス連携（[spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md)、[ADR 015](adr/015-anthropic-workload-identity-federation.md)）。実装は済み、既定では無効。実際の Anthropic 組織で動作を確かめてから有効にする（同 §8）
 - [ ] Anthropic の Usage API による最終使用日時（[spec-inventory-lifecycle.md](specs/spec-inventory-lifecycle.md) Phase D-2）
 - [ ] OpenAI の実際の組織に接続し、伏せ字の形式（自分自身のキーを特定できるか）と必要な権限を確かめる
 - [ ] Devin のスキャンを実際の API で確かめる（公開仕様とモックだけで実装した。時刻の単位、削除済み service user のキー一覧の応答、必要なロールの権限）

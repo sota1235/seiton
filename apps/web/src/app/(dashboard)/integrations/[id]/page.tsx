@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { db, identityCredentials } from '@seiton/db'
 import { awsExternalIdForOrganization, hasPermission, ownerLabelKeysFromConfig } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
+import { isKeylessAnthropicEnabled } from '@/lib/gcp-tenant-provisioning'
 import { extractIntegrationInfo } from '../integration-info'
 import { usesStoredCredential } from '../integration-summary'
 import { IntegrationOverview } from './components/integration-overview'
@@ -45,6 +46,7 @@ export default async function IntegrationOverviewPage({
       ownerLabelKeys={ownerLabelKeysFromConfig(integration.config)}
       awsExternalId={awsExternalIdForOrganization(organizationId)}
       hasCredential={hasDbCredential}
+      anthropicKeylessEnabled={isKeylessAnthropicEnabled()}
       managedCredentialId={managedCredential?.id ?? null}
       canUpdate={hasPermission(role, 'integration', 'update')}
       canDelete={hasPermission(role, 'integration', 'delete')}

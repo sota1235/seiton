@@ -2,8 +2,8 @@ import { pgTable, varchar, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 
 /**
- * Google Cloud キーレス連携（impersonation）のテナント専用サービスアカウント
- * （docs/specs/spec-gcp-keyless.md 案 B）。
+ * キーレス連携のテナント専用サービスアカウント（docs/specs/spec-gcp-keyless.md 案 B）。
+ * Google Cloud のほか、Anthropic の接続にも使う（docs/specs/spec-anthropic-keyless.md）。
  *
  * seiton が自身のエージェントプロジェクトに組織ごと 1 つ払い出す SA の台帳。
  * 顧客はこの SA に閲覧ロールを付与し、scanner は自身の実行 SA から impersonate する。
@@ -28,7 +28,10 @@ export const gcpTenantServiceAccounts = pgTable('gcp_tenant_service_accounts', {
   // SA の account_id 部分（GCP の制約は 6〜30 文字の小文字英数字とハイフン）
   accountId: varchar('account_id', { length: 30 }).notNull(),
   email: varchar('email', { length: 254 }).notNull(),
-  // 'active' | 'disabled'（組織の GCP 接続が 0 件になったときに無効化する）
+  // SA の一意の ID（数字）。Anthropic のルールで ID トークンの sub と照合する値として画面に出す。
+  // 列を足す前に発行した行は null で、次に接続ダイアログでキーレスを選んだときに埋まる
+  uniqueId: varchar('unique_id', { length: 30 }),
+  // 'active' | 'disabled'（この SA を使う接続が組織に 0 件になったときに無効化する）
   status: varchar('status', { length: 50 }).notNull().default('active'),
   disabledAt: timestamp('disabled_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

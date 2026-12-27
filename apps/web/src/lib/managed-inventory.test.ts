@@ -264,6 +264,28 @@ describe('syncManagedInventoryForIntegration（キーレス方式）', () => {
     })
   })
 
+  it('Anthropic の workload_identity でも管理レコードを作らず、phantom-only で解除する', async () => {
+    await syncManagedInventoryForIntegration({
+      organizationId: 'org-1',
+      integrationId: 'int-1',
+      integrationType: 'anthropic',
+      integrationDisplayName: 'Claude',
+      credential: {
+        type: 'anthropic',
+        authMethod: 'workload_identity',
+        serviceAccountEmail: 'tenant-abc@seiton-agents-staging.iam.gserviceaccount.com',
+        anthropicOrganizationId: '12345678-90ab-cdef-1234-567890abcdef',
+        federationRuleId: 'fdrl_01AbCdEfGhIjKlMnOpQrStUv',
+      },
+      actor: { actorType: 'user', actorId: 'user-1' },
+    })
+
+    expect(mocks.syncManagedInventory).not.toHaveBeenCalled()
+    expect(mocks.releaseManagedInventory).toHaveBeenCalledWith(
+      expect.objectContaining({ integrationId: 'int-1', deleteCredential: 'phantom-only' }),
+    )
+  })
+
   it('キー方式（authMethod: service_account_key）は従来どおり登録する', async () => {
     await syncManagedInventoryForIntegration({
       organizationId: 'org-1',

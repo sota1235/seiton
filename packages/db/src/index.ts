@@ -232,7 +232,7 @@ export {
   findTenantServiceAccount,
   recordTenantServiceAccount,
   markTenantServiceAccountDisabled,
-  hasOtherGCPIntegrations,
+  hasOtherTenantServiceAccountIntegrations,
   isTenantServiceAccountOwnedBy,
 } from './services/gcp-tenant-service-account-service'
 export type {

@@ -68,6 +68,7 @@ async function seedTestData(): Promise<void> {
         agentsProjectId: E2E_GCP_AGENTS_PROJECT_ID,
         accountId: E2E_GCP_TENANT_SERVICE_ACCOUNT.accountId,
         email: E2E_GCP_TENANT_SERVICE_ACCOUNT.email,
+        uniqueId: E2E_GCP_TENANT_SERVICE_ACCOUNT.uniqueId,
         status: 'active',
       })
       // 切断テストが SA を無効化するため、実行のたびに active へ戻す

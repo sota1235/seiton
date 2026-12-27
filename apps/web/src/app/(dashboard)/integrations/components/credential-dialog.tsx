@@ -15,6 +15,8 @@ type CredentialDialogProps = {
   integrationId: string
   integrationType: string
   hasExistingCredential: boolean
+  /** Claude のフォームで、キーレスを選べるようにするか */
+  anthropicKeylessEnabled?: boolean
   onSaved: () => void
 }
 
@@ -24,6 +26,7 @@ export function CredentialDialog({
   integrationId,
   integrationType,
   hasExistingCredential,
+  anthropicKeylessEnabled = false,
   onSaved,
 }: CredentialDialogProps) {
   const [isSaving, setIsSaving] = useState(false)
@@ -138,6 +141,7 @@ export function CredentialDialog({
         {integrationType === 'anthropic' && (
           <AnthropicCredentialForm
             key={formKey}
+            keylessEnabled={anthropicKeylessEnabled}
             onSubmit={handleSubmit}
             isSaving={isSaving}
             error={error}

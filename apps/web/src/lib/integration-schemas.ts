@@ -5,6 +5,8 @@ import { CLOUDFLARE_API_TOKEN_MAX_LENGTH } from '@seiton/shared/cloudflare-api-t
 import { DEVIN_ORGANIZATION_ID_MAX_LENGTH } from '@seiton/shared/devin-api-key'
 import { ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH } from '@seiton/shared/onepassword-service-account-token'
 import {
+  ANTHROPIC_FEDERATION_RULE_ID_MAX_LENGTH,
+  ANTHROPIC_ORGANIZATION_ID_LENGTH,
   AWS_ALL_REGIONS,
   AWS_REGION_MAX,
   AWS_REGION_REGEX,
@@ -134,12 +136,24 @@ const onepasswordCredentialSchema = z.object({
   serviceAccountToken: z.string().min(1).max(ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH),
 })
 
-const anthropicCredentialSchema = z.object({
+const anthropicAdminApiKeySchema = z.object({
   type: z.literal('anthropic'),
+  authMethod: z.literal('admin_api_key').optional(),
   // NOTE: 形式・長さの検証は normalizeAnthropicAdminApiKeyDetailed で行い、原因別メッセージを返す。
   // Zod 側にも .max() を置くと先に発火して汎用エラーになり、too_long のメッセージが届かない
   adminApiKey: z.string().min(1),
 })
+
+/** テナント SA のメールアドレスは受け取らない。サーバがセッションの組織から決める（confused deputy 対策） */
+const anthropicWorkloadIdentitySchema = z.object({
+  type: z.literal('anthropic'),
+  authMethod: z.literal('workload_identity'),
+  // NOTE: 形式の検証は normalizeCredentialInput で行い、項目別のメッセージを返す
+  anthropicOrganizationId: z.string().min(1),
+  federationRuleId: z.string().min(1),
+})
+
+const anthropicCredentialSchema = z.union([anthropicAdminApiKeySchema, anthropicWorkloadIdentitySchema])
 
 const openaiCredentialSchema = z.object({
   type: z.literal('openai'),
@@ -202,6 +216,9 @@ export const integrationConfigSchema = z
     devinOrganizationId: z.string().max(DEVIN_ORGANIZATION_ID_MAX_LENGTH).nullish(),
     teamLabelKey: z.string().max(OWNER_LABEL_KEY_MAX_LENGTH).nullish(),
     adminLabelKey: z.string().max(OWNER_LABEL_KEY_MAX_LENGTH).nullish(),
+    anthropicAuthMethod: z.string().max(50).nullish(),
+    anthropicOrganizationId: z.string().max(ANTHROPIC_ORGANIZATION_ID_LENGTH).nullish(),
+    anthropicFederationRuleId: z.string().max(ANTHROPIC_FEDERATION_RULE_ID_MAX_LENGTH).nullish(),
   })
   .strict()
 

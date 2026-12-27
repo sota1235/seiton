@@ -84,7 +84,7 @@ Cloud Run Jobs (scanner)
 | ✅ K1 | `jobs/scanner/src/gcp-source-auth.ts`（新規） | source credentials（第 1 ホップ）の解決。ADC に委ねることでデプロイ先非依存（§「デプロイ先の可搬性」） |
 | ✅ K1 | `jobs/scanner/src/gcp-clients.ts` | `createGCPClients` を `GCPAuthConfig`（判別可能ユニオン）受け取りに変更。impersonation 時は `google-auth-library` の `Impersonated` クライアント（source = ADC、targetPrincipal = テナント SA、scope は現行と同じ `cloud-platform`）を構築し、全クライアントに `auth` として渡す。**ローカル開発でも開発者の gcloud ADC にテナント SA への Token Creator があればそのまま動く**ため、AWS の `SCANNER_AWS_CREDENTIAL_SOURCE` のような環境変数分岐は不要 |
 | ✅ K2 | `apps/web/src/lib/integration-schemas.ts` | `gcpCredentialSchema` を認証方式（`authMethod`）× スキャン範囲（`scope`）の 4 通りに展開した。従来の「`organizationId` / `projectId` のどちらか一方を埋める」暗黙のルールを型で表現している |
-| ✅ K2 | `apps/web/src/lib/gcp-tenant-provisioning.ts`（新規）/ `packages/db` の `gcp_tenant_service_accounts` | web から IAM API で `tenant-<組織 ID>@…` を冪等に作成・無効化する。台帳テーブルが「どの組織がどの SA を使ってよいか」の唯一の情報源。切断時は組織の GCP 接続が 0 件になった場合のみ**無効化**する（削除しないのは、削除済み SA 名が 30 日間再利用できず誤切断から復旧できなくなるため） |
+| ✅ K2 | `apps/web/src/lib/gcp-tenant-provisioning.ts`（新規）/ `packages/db` の `gcp_tenant_service_accounts` | web から IAM API で `tenant-<組織 ID>@…` を冪等に作成・無効化する。台帳テーブルが「どの組織がどの SA を使ってよいか」の唯一の情報源。切断時は、テナント SA を使う接続（Google Cloud と、キーレスの Anthropic）が組織に 0 件になった場合のみ**無効化**する（削除しないのは、削除済み SA 名が 30 日間再利用できず誤切断から復旧できなくなるため） |
 | ✅ K2 | スキャン時のテナント SA 検証（`isTenantServiceAccountOwnedBy`） | **§5 の confused deputy 対策の要**: 台帳と credential の `serviceAccountEmail` を突き合わせ、不一致ならスキャンを失敗させる。検証は認証クライアントの構築より前に行う。加えて接続 API 側では SA メールを**入力から受け取らずセッションの組織から解決する**ため、そもそも他テナントの SA を登録できない |
 | ✅ K2 | `credential-forms.tsx` + `apps/web/content/docs/integrations/google-cloud.md` / `disconnect.md` | 認証方式のラジオ、テナント SA の表示・コピー、付与ロールの案内、スキャン範囲のラジオ。ユーザードキュメントも両方式の手順に書き直した |
 | ✅ staging | Terraform（`sota1235_terraform`） | エージェント専用プロジェクト + IAM の器（前節参照）+ K1 検証用 `tenant-test` SA。production は seiton-production 分離時に同構成で追加する |
@@ -124,7 +124,7 @@ Cloud Run Jobs (scanner)
 ## 7. 未決事項
 
 1. **セルフインベントリの表現** — 「キーを持たないサービスアカウント」を第一級の NHI として表現するか（リスク評価上は「キーなし = 低リスク」を明示できると製品メッセージとして強い）。**K2 時点の暫定挙動**: impersonation 接続では管理 Credential を作らない（預かるキーが存在しないため）。残っていた管理レコードは `deleteCredential: 'phantom-only'` で解除する — キー方式から切り替えた実在キーのレコード（identifier_hint あり）は通常 Credential 化して棚卸しに残し、キーレス接続で誤登録された実体のないレコード（hint なし）のみ削除する
-2. ~~**切断時のテナント SA の扱い**~~ — **K2 で決定**: 組織の GCP 接続が 0 件になった時点で無効化し、完全削除はしない。再接続時は同じ SA を有効化して再利用するため、顧客側で付与した IAM ロールを残しておけば再設定が不要になる（削除すると 30 日間は同名で再作成できず、誤切断から復旧できない）
+2. ~~**切断時のテナント SA の扱い**~~ — **K2 で決定**: テナント SA を使う接続が組織に 0 件になった時点で無効化し、完全削除はしない。再接続時は同じ SA を有効化して再利用するため、顧客側で付与した IAM ロールを残しておけば再設定が不要になる（削除すると 30 日間は同名で再作成できず、誤切断から復旧できない）
 3. **既存キー接続の移行導線** — 接続編集画面から「キーレスに移行」ボタンを出すか、移行後に旧キーの削除を促す UI（インベントリの棚卸しアクションとして出せると製品として一貫する）
 4. **staging での検証手順** — terraform 側の先行整備が必要（seiton-agents プロジェクト、権限付与）。検証は staging の scanner から自組織のテスト用プロジェクトをキーレスでスキャンする形が最小
 5. **案 C（顧客 SA impersonation）を将来オプションとして出すか** — 監査要件の強い顧客からの要望があれば、案 B の基盤（テナント SA）を source に顧客 SA を impersonate する 2 段構成で実現できる

@@ -61,7 +61,7 @@ export const KeylessUnavailable: Story = {
   beforeEach: mockProvisioning({
     status: 503,
     body: {
-      error: 'この環境ではキーレス連携を利用できません。サービスアカウントキー方式で接続してください。',
+      error: 'この環境ではキーレス連携を利用できません。キーを使う認証方式で接続してください。',
     },
   }),
 }

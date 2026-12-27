@@ -57,12 +57,33 @@ export type OnePasswordCredentialPayload = {
 
 /**
  * Anthropic Admin API Key（Claude Console の Settings → Admin keys で発行）。
- * 組織全体の管理操作ができる最高権限級のキーのため、スキャンに必要な読み取りにしか使わない
+ * 組織全体の管理操作ができる最高権限級のキーのため、スキャンに必要な読み取りにしか使わない。
+ * `authMethod` が欠落している既存レコードはこの方式として扱うこと（後方互換）
  */
-export type AnthropicCredentialPayload = {
+export type AnthropicAdminApiKeyCredentialPayload = {
   type: 'anthropic'
+  authMethod?: 'admin_api_key'
   adminApiKey: string
 }
+
+/**
+ * キーレス方式（docs/specs/spec-anthropic-keyless.md）。
+ * scanner がテナント SA の ID トークンを Anthropic の短命トークンに交換する。
+ * 3 つの値はいずれも秘密ではないが、読み書きの経路を分岐させないため credentials DB に置く
+ */
+export type AnthropicWorkloadIdentityCredentialPayload = {
+  type: 'anthropic'
+  authMethod: 'workload_identity'
+  serviceAccountEmail: string
+  /** Anthropic の組織 ID（UUID） */
+  anthropicOrganizationId: string
+  /** Claude Console で作成したルールの ID（`fdrl_…`） */
+  federationRuleId: string
+}
+
+export type AnthropicCredentialPayload =
+  | AnthropicAdminApiKeyCredentialPayload
+  | AnthropicWorkloadIdentityCredentialPayload
 
 /**
  * OpenAI の Admin API Key（OpenAI Platform の Settings → Organization → Admin keys で発行）。

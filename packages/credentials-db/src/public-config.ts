@@ -34,6 +34,11 @@ export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
   // Location のオーナーチームと管理者を読み取るラベルのキー。画面から直接 config に保存する（ADR 031）
   'teamLabelKey',
   'adminLabelKey',
+  // Anthropic の認証方式（'workload_identity' | 'admin_api_key'）。テナント SA を無効化して
+  // よいかの判定にも使う（packages/db の hasOtherTenantServiceAccountIntegrations）
+  'anthropicAuthMethod',
+  'anthropicOrganizationId',
+  'anthropicFederationRuleId',
 ] as const
 
 export type PublicIntegrationConfigKey = (typeof PUBLIC_INTEGRATION_CONFIG_KEYS)[number]
@@ -109,8 +114,22 @@ export function extractPublicIntegrationConfig(
       // 同期タグ・アカウント URL はフォームの config 入力から保存される
       return pickPublicKeys({})
     case 'anthropic':
-      // Admin API Key から抽出できる非秘密情報はない（組織 ID は接続時に API を呼ばないため不明）
-      return pickPublicKeys({})
+      if (credential.authMethod === 'workload_identity') {
+        return pickPublicKeys({
+          anthropicAuthMethod: credential.authMethod,
+          clientEmail: credential.serviceAccountEmail,
+          anthropicOrganizationId: credential.anthropicOrganizationId,
+          anthropicFederationRuleId: credential.federationRuleId,
+        })
+      }
+      // Admin API Key から抽出できる非秘密情報はない（組織 ID は接続時に API を呼ばないため不明）。
+      // キーレスから切り替えたときに古い値が残らないよう、null を明示的に出力する
+      return pickPublicKeys({
+        anthropicAuthMethod: 'admin_api_key',
+        clientEmail: null,
+        anthropicOrganizationId: null,
+        anthropicFederationRuleId: null,
+      })
     case 'openai':
       // Admin API Key から抽出できる非秘密情報はない
       return pickPublicKeys({})

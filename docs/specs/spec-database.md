@@ -30,7 +30,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `teams` / `team_members` | チームとメンバー |
 | `team_slack_channels` | チームの通知チャンネル（`docs/specs/spec-slack-app.md` §7） |
 | `credential_admins` / `location_admins` | Credential / Location の管理者。`location_admins.source` は、人が追加したもの（`manual`）と接続先のラベルから設定したもの（`label`）を区別する（[ADR 031](../adr/031-owners-from-labels.md)） |
-| `gcp_tenant_service_accounts` | Google Cloud 連携でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`） |
+| `gcp_tenant_service_accounts` | キーレス連携（Google Cloud・Anthropic）でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`・`docs/specs/spec-anthropic-keyless.md`） |
 | `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |
 | `issue_links` | 要対応の対象と外部の Issue の紐付け（`docs/specs/spec-issue-tracker.md`） |
 | `leak_findings` | 漏洩したキーが見つかった場所（`docs/specs/spec-leak-matching.md`） |

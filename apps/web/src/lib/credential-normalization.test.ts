@@ -114,7 +114,7 @@ describe('normalizeCredentialInput (gcp / キーレス)', () => {
 
   it('呼び出し元が解決したテナント SA を payload に入れる', () => {
     const result = normalizeCredentialInput(keylessInput, {
-      gcpTenantServiceAccountEmail: 'tenant-abc@seiton-agents-staging.iam.gserviceaccount.com',
+      tenantServiceAccountEmail: 'tenant-abc@seiton-agents-staging.iam.gserviceaccount.com',
     })
 
     expect(result.ok).toBe(true)
@@ -202,8 +202,7 @@ describe('normalizeCredentialInput (anthropic)', () => {
 
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    if (result.credential.type !== 'anthropic') throw new Error('unexpected type')
-    expect(result.credential.adminApiKey).toBe(validKey)
+    expect(result.credential).toEqual({ type: 'anthropic', authMethod: 'admin_api_key', adminApiKey: validKey })
     expect(result.gcp).toBeUndefined()
   })
 
@@ -221,6 +220,47 @@ describe('normalizeCredentialInput (anthropic)', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toContain('Admin API Key の形式')
+  })
+})
+
+describe('normalizeCredentialInput (anthropic / キーレス)', () => {
+  const input = {
+    type: 'anthropic' as const,
+    authMethod: 'workload_identity' as const,
+    anthropicOrganizationId: ' 12345678-90ab-cdef-1234-567890abcdef ',
+    federationRuleId: ' fdrl_01AbCdEfGhIjKlMnOpQrStUv ',
+  }
+  const options = { tenantServiceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com' }
+
+  it('呼び出し元が解決したテナント SA を payload に入れる', () => {
+    expect(normalizeCredentialInput(input, options)).toEqual({
+      ok: true,
+      credential: {
+        type: 'anthropic',
+        authMethod: 'workload_identity',
+        serviceAccountEmail: options.tenantServiceAccountEmail,
+        anthropicOrganizationId: '12345678-90ab-cdef-1234-567890abcdef',
+        federationRuleId: 'fdrl_01AbCdEfGhIjKlMnOpQrStUv',
+      },
+    })
+  })
+
+  it('テナント SA が渡されていない場合はエラーにする（入力からは受け取らない）', () => {
+    const withEmail = { ...input, serviceAccountEmail: 'attacker@evil.iam.gserviceaccount.com' }
+    expect(normalizeCredentialInput(withEmail)).toMatchObject({ ok: false })
+  })
+
+  it.each([
+    ['anthropicOrganizationId', 'Organization ID の形式'],
+    ['federationRuleId', 'ルール ID の形式'],
+  ] as const)('%s にキーの値を貼り付けたら、値を出さずにエラーにする', (field, message) => {
+    const secret = `sk-ant-admin01-${'A'.repeat(60)}`
+    const result = normalizeCredentialInput({ ...input, [field]: secret }, options)
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain(message)
+    expect(result.error).not.toContain(secret)
   })
 })
 

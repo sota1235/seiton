@@ -25,8 +25,12 @@ import {
 } from '@seiton/shared/devin-api-key'
 import {
   ANTHROPIC_ADMIN_API_KEY_ERROR_MESSAGES,
+  ANTHROPIC_FEDERATION_RULE_ID_ERROR_MESSAGE,
+  ANTHROPIC_ORGANIZATION_ID_ERROR_MESSAGE,
   OPENAI_ADMIN_API_KEY_ERROR_MESSAGES,
   normalizeAnthropicAdminApiKeyDetailed,
+  normalizeAnthropicFederationRuleId,
+  normalizeAnthropicOrganizationId,
   normalizeOpenAIAdminApiKeyDetailed,
 } from '@seiton/shared'
 import type { CredentialPayload, GCPCredentialPayload } from '@seiton/credentials-db'
@@ -46,12 +50,14 @@ export type CredentialNormalizationResult =
 
 export type CredentialNormalizationOptions = {
   /**
-   * キーレス方式（impersonation）で使うテナント SA のメールアドレス。
+   * キーレス方式で使うテナント SA のメールアドレス。
    * **クライアントの入力ではなく、呼び出し元がセッションの組織から解決した値**を渡すこと
    * （confused deputy 対策。docs/specs/spec-gcp-keyless.md §5）
    */
-  gcpTenantServiceAccountEmail?: string
+  tenantServiceAccountEmail?: string
 }
+
+const TENANT_SERVICE_ACCOUNT_MISSING = 'テナント用サービスアカウントが発行されていません。'
 
 /**
  * 入力の scope（判別可能ユニオン）を、保存する payload の
@@ -84,9 +90,9 @@ export function normalizeCredentialInput(
 
       // キーレス方式はキーを預からない。SA メールは呼び出し元がサーバ側で解決した値のみ使う
       if (credential.authMethod === 'impersonation') {
-        const serviceAccountEmail = options.gcpTenantServiceAccountEmail
+        const serviceAccountEmail = options.tenantServiceAccountEmail
         if (!serviceAccountEmail) {
-          return { ok: false, error: 'テナント用サービスアカウントが発行されていません。' }
+          return { ok: false, error: TENANT_SERVICE_ACCOUNT_MISSING }
         }
         return {
           ok: true,
@@ -141,11 +147,32 @@ export function normalizeCredentialInput(
       }
     }
     case 'anthropic': {
+      if (credential.authMethod === 'workload_identity') {
+        const serviceAccountEmail = options.tenantServiceAccountEmail
+        if (!serviceAccountEmail) return { ok: false, error: TENANT_SERVICE_ACCOUNT_MISSING }
+        const anthropicOrganizationId = normalizeAnthropicOrganizationId(credential.anthropicOrganizationId)
+        if (!anthropicOrganizationId) return { ok: false, error: ANTHROPIC_ORGANIZATION_ID_ERROR_MESSAGE }
+        const federationRuleId = normalizeAnthropicFederationRuleId(credential.federationRuleId)
+        if (!federationRuleId) return { ok: false, error: ANTHROPIC_FEDERATION_RULE_ID_ERROR_MESSAGE }
+        return {
+          ok: true,
+          credential: {
+            type: 'anthropic',
+            authMethod: 'workload_identity',
+            serviceAccountEmail,
+            anthropicOrganizationId,
+            federationRuleId,
+          },
+        }
+      }
       const normalizedKey = normalizeAnthropicAdminApiKeyDetailed(credential.adminApiKey)
       if (!normalizedKey.ok) {
         return { ok: false, error: ANTHROPIC_ADMIN_API_KEY_ERROR_MESSAGES[normalizedKey.error] }
       }
-      return { ok: true, credential: { ...credential, adminApiKey: normalizedKey.key } }
+      return {
+        ok: true,
+        credential: { type: 'anthropic', authMethod: 'admin_api_key', adminApiKey: normalizedKey.key },
+      }
     }
     case 'openai': {
       const normalizedKey = normalizeOpenAIAdminApiKeyDetailed(credential.adminApiKey)
