@@ -3,12 +3,13 @@ import path from 'node:path'
 import {
   isLeakRepository,
   LEAK_IMPORT_MAX_FINDINGS,
+  normalizeLeakRepository,
   type LeakFindingInput,
   type LeakSource,
 } from '@seiton/shared/leak'
 import type { CliContext } from '../context'
 import { CliError, EXIT_CODES, usageError } from '../errors'
-import { isGitRepository, originRepository } from '../git'
+import { isGitRepository, isShallowClone, originRepository } from '../git'
 import { parseGitleaksReport, resolveFindings } from '../gitleaks'
 import { toSafeJson } from '../output'
 import type { CommandDefinition, LocalValues } from './definition'
@@ -33,8 +34,9 @@ export const LEAK_COMMANDS: readonly CommandDefinition[] = [
         description: 'name of the scanned repository (default: taken from the git remote "origin")',
         local: 'repository',
         parse: (value) => {
-          if (!isLeakRepository(value)) throw usageError('--repository must look like owner/repo.')
-          return value
+          const repository = normalizeLeakRepository(value)
+          if (!isLeakRepository(repository)) throw usageError('--repository must look like owner/repo.')
+          return repository
         },
       },
     ],
@@ -43,8 +45,8 @@ export const LEAK_COMMANDS: readonly CommandDefinition[] = [
 ]
 
 async function importLeaks(ctx: CliContext, params: Record<string, string>, local: LocalValues): Promise<void> {
-  const { cwd } = ctx.deps
-  const report = parseGitleaksReport(await readReport(ctx, params['report'] ?? ''))
+  const cwd = ctx.deps.cwd()
+  const report = parseGitleaksReport(await readReport(ctx, cwd, params['report'] ?? ''))
   if (!(await isGitRepository(cwd))) throw usageError('Run this command in the git repository that gitleaks scanned.')
 
   const { findings: found, skipped, unsupportedRules } = await resolveFindings(cwd, report)
@@ -71,12 +73,20 @@ async function importLeaks(ctx: CliContext, params: Record<string, string>, loca
       EXIT_CODES.FAILURE,
     )
   }
+  // gitleaks も同じクローンを調べるため、履歴にない漏洩はレポートにも出てこない
+  if (await isShallowClone(cwd)) {
+    throw new CliError(
+      'INCOMPLETE',
+      'This is a shallow clone, so most of the history was not scanned. Fetch the full history (git fetch --unshallow), then run gitleaks and this command again.',
+      EXIT_CODES.FAILURE,
+    )
+  }
 }
 
-async function readReport(ctx: CliContext, file: string): Promise<string> {
+async function readReport(ctx: CliContext, cwd: string, file: string): Promise<string> {
   if (file === '-') return ctx.deps.readStdin()
   try {
-    return await readFile(path.resolve(ctx.deps.cwd, file), 'utf8')
+    return await readFile(path.resolve(cwd, file), 'utf8')
   } catch (err) {
     throw usageError(`Cannot read the report (${(err as NodeJS.ErrnoException).code ?? 'unknown error'}).`)
   }

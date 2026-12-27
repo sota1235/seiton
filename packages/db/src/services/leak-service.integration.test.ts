@@ -23,7 +23,7 @@ async function setupOrg(identifierHint?: string) {
   const id = createId()
   const organizationId = `org-${id}`.slice(0, 36)
   const [userId, serviceId, keyTypeId] = [createId(), createId(), createId()]
-  await db.insert(organizations).values({ id: organizationId, name: 'itest', domain: `${id}.example.com` })
+  await db.insert(organizations).values({ id: organizationId, name: 'itest' })
   await db.insert(users).values({ id: userId, organizationId, email: `${id}@example.com`, name: 'itest' })
   if (identifierHint) {
     await db.insert(services).values({ id: serviceId, organizationId, name: 'Svc' })

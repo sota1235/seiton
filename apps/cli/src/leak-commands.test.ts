@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseRepository } from './git'
+import { gitInvocation, parseRepository } from './git'
 import { createTestCli, jsonResponse, loggedInEnv } from './test-helpers'
 
 // リポジトリのシークレットスキャンに掛からないよう、キーの形の文字列は組み立てて作る
@@ -15,11 +16,11 @@ const SERVICE_ACCOUNT = { type: 'service_account', private_key_id: GCP_ID, priva
 type Finding = { RuleID: string; File: string; StartLine: number; EndLine: number; Commit: string }
 
 /** 実際の Git リポジトリの中で動く CLI */
-function setup(files: Record<string, string>, remote = 'https://user:hunter2@github.com/owner/repo.git') {
+function setup(files: Record<string, string>, remote = 'https://user:hunter2@github.com/Owner/repo.git') {
   const cli = createTestCli(loggedInEnv)
   const cwd = path.join(cli.configDir, 'repo')
   mkdirSync(cwd)
-  cli.deps.cwd = cwd
+  cli.deps.cwd = () => cwd
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], {
       cwd,
@@ -103,6 +104,50 @@ describe('seiton leak import', () => {
     expect(cli.request().body).toMatchObject({ findings: [{ identifier: GCP_ID }] })
   })
 
+  it('base64 の中や、秘密鍵の後ろにある ID も読み取る', async () => {
+    const base64 = (text: string) => Buffer.from(text).toString('base64')
+    const longPem = PEM.replace('SECRETVALUE', Array(26).fill('SECRETVALUE').join('\n'))
+    const cli = setup({
+      'secret.yaml': `data:\n  key: ${base64(JSON.stringify(SERVICE_ACCOUNT, null, 2))}\n  aws: ${base64(base64(`id=${AWS_ID}`))}\n`,
+      'key.yaml': `private_key: |\n${longPem}private_key_id: ${GCP_ID}\n`,
+    })
+    const result = await cli.importReport([
+      cli.finding('private-key', 'secret.yaml', 2),
+      cli.finding('aws-access-token', 'secret.yaml', 3),
+      cli.finding('private-key', 'key.yaml', 2, { EndLine: 29 }),
+    ])
+
+    expect(result.exitCode, result.stderr).toBe(0)
+    expect(cli.request().body).toMatchObject({
+      findings: [
+        { identifier: GCP_ID, path: 'secret.yaml', line: 2 },
+        { identifier: AWS_ID, path: 'secret.yaml', line: 3 },
+        { identifier: GCP_ID, path: 'key.yaml', line: 2 },
+      ],
+    })
+    expect(result.stdout).not.toContain('SECRETVALUE')
+  })
+
+  it('行番号のない、ファイル名だけのルールが混ざっていても取り込める', async () => {
+    const cli = setup({ a: AWS_ID, 'cert.p12': 'x' })
+    const result = await cli.importReport([
+      cli.finding('pkcs12-file', 'cert.p12', 0),
+      cli.finding('aws-access-token', 'a', 1),
+    ])
+    expect(result.exitCode, result.stderr).toBe(0)
+    expect(JSON.parse(result.stdout)).toMatchObject({ created: 1, unsupportedRules: { 'pkcs12-file': 1 } })
+  })
+
+  it('浅いクローンでは、レポートの分を送ったうえで失敗として終了する', async () => {
+    const cli = setup({ a: AWS_ID })
+    writeFileSync(path.join(cli.deps.cwd(), '.git', 'shallow'), `${cli.commit}\n`)
+    const result = await cli.importReport([cli.finding('aws-access-token', 'a', 1)])
+
+    expect(result.exitCode).toBe(1)
+    expect(JSON.parse(result.stderr).error).toMatchObject({ code: 'INCOMPLETE', message: expect.stringContaining('shallow') })
+    expect(cli.fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('ID が分からないものは送らず、理由と場所を出す', async () => {
     const far = JSON.stringify(SERVICE_ACCOUNT, null, 2) + '\n'.repeat(20) + PEM
     const cli = setup({ 'key.pem': PEM, tmp: `T=${TEMPORARY_ID}`, far })
@@ -166,7 +211,7 @@ describe('seiton leak import', () => {
     const report = [cli.finding('aws-access-token', 'a', 1)]
     expect((await cli.importReport(report)).stderr).toContain('--repository')
 
-    expect((await cli.importReport(report, '--repository', 'my-org/app')).exitCode).toBe(0)
+    expect((await cli.importReport(report, '--repository', 'My-Org/app.git')).exitCode).toBe(0)
     expect(cli.request().body).toMatchObject({ findings: [{ repository: 'my-org/app' }] })
   })
 })
@@ -179,9 +224,15 @@ describe('parseRepository', () => {
     ['ssh://git@github.com:22/owner/repo.git', 'owner/repo'],
     ['https://gitlab.com/group/sub/repo.git/', 'group/sub/repo'],
     ['/srv/git/repo.git', null],
+    ['C:/Users/alice/repo', null],
+    ['C:\\\\Users\\\\alice\\\\repo', null],
     ['file:///srv/git/repo.git', null],
     ['https://github.com/', null],
   ])('%s -> %s', (remote, expected) => {
     expect(parseRepository(remote)).toBe(expected)
   })
+})
+
+it('Windows では、調べるリポジトリに置かれた git.exe を実行しない', () => {
+  expect(gitInvocation('C:/repo', ['status'], 'win32')).toEqual({ args: ['-C', 'C:/repo', 'status'], cwd: homedir() })
 })

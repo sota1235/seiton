@@ -12,8 +12,9 @@ const reportSchema = z.array(
   z.object({
     RuleID: z.string(),
     File: z.string().min(1),
-    StartLine: z.number().int().positive(),
-    EndLine: z.number().int().positive(),
+    // ファイル名だけで判定するルールでは 0 になる
+    StartLine: z.number().int().nonnegative(),
+    EndLine: z.number().int().nonnegative(),
     Commit: z.string(),
   }),
 )
@@ -60,34 +61,58 @@ type Extracted = Pick<LeakFindingInput, 'kind' | 'identifier'>[] | SkipReason
 type Extractor = (lines: string[], finding: GitleaksFinding) => Extracted
 
 const EXTRACTORS: Record<string, Extractor> = {
-  'aws-access-token': (lines, { StartLine, EndLine }) => {
-    const text = lines.slice(StartLine - 1, EndLine).join('\n')
-    const ids = text.match(/(?<![A-Za-z0-9])AKIA[A-Z0-9]{16}(?![A-Za-z0-9])/g) ?? []
-    if (ids.length > 0) return ids.map((identifier) => ({ kind: 'aws_access_key', identifier }))
-    return /(?<![A-Za-z0-9])ASIA[A-Z0-9]{16}(?![A-Za-z0-9])/.test(text) ? 'temporary_credential' : 'no_key_id'
+  'aws-access-token': (lines, finding) => {
+    const texts = withDecoded(reportedText(lines, finding))
+    for (const text of texts) {
+      const ids = text.match(/(?<![A-Za-z0-9])AKIA[A-Z0-9]{16}(?![A-Za-z0-9])/g)
+      if (ids) return ids.map((identifier) => ({ kind: 'aws_access_key', identifier }))
+    }
+    return texts.some((text) => /(?<![A-Za-z0-9])ASIA[A-Z0-9]{16}(?![A-Za-z0-9])/.test(text))
+      ? 'temporary_credential'
+      : 'no_key_id'
   },
-  'private-key': (lines, { StartLine }) => {
-    const ids = nearestPrivateKeyIds(lines, StartLine - 1)
+  'private-key': (lines, finding) => {
+    let ids = nearestPrivateKeyIds(lines, finding.StartLine - 1, finding.EndLine - 1)
+    if (ids.length === 0) {
+      const [, ...decoded] = withDecoded(reportedText(lines, finding))
+      ids = decoded.flatMap(privateKeyIds)
+    }
     return ids.length > 0 ? ids.map((identifier) => ({ kind: 'gcp_service_account_key', identifier })) : 'no_key_id'
   },
+}
+
+const reportedText = (lines: string[], { StartLine, EndLine }: GitleaksFinding) =>
+  lines.slice(Math.max(StartLine - 1, 0), EndLine).join('\n')
+
+/** gitleaks が base64 を展開して調べる深さの既定値 */
+const MAX_DECODE_DEPTH = 5
+
+/** 元の文字列と、その中の base64 を展開したもの。gitleaks は Kubernetes の Secret のような base64 の中も検出する */
+function withDecoded(text: string, depth = MAX_DECODE_DEPTH): string[] {
+  if (depth === 0) return [text]
+  const encoded = text.match(/[A-Za-z0-9+/_-]{16,}={0,2}/g) ?? []
+  return [text, ...encoded.flatMap((part) => withDecoded(Buffer.from(part, 'base64').toString('utf8'), depth - 1))]
 }
 
 /** サービスアカウントキーの JSON は 13 行ほど。離れた場所にある別のキーの ID を拾わないよう、近くだけを見る */
 const PRIVATE_KEY_ID_MAX_DISTANCE = 10
 
-/** 秘密鍵の行に最も近い行の `private_key_id`。JSON を文字列として埋め込んだもの（\" など）も対象にする */
-function nearestPrivateKeyIds(lines: string[], keyLine: number): string[] {
+/** 秘密鍵（startLine〜endLine）に最も近い行の `private_key_id` */
+function nearestPrivateKeyIds(lines: string[], startLine: number, endLine: number): string[] {
   for (let distance = 0; distance <= PRIVATE_KEY_ID_MAX_DISTANCE; distance++) {
     // 通常は private_key の直前にあるため、同じ距離なら前の行を優先する
-    for (const index of new Set([keyLine - distance, keyLine + distance])) {
-      const matches = (lines[index] ?? '').matchAll(
-        /private_key_id\\*["']?\s*[:=]\s*\\*["']?([0-9a-f]{40})(?![0-9A-Za-z])/g,
-      )
-      const ids = [...matches].map((match) => match[1]!)
+    for (const index of [startLine - distance, endLine + distance]) {
+      const ids = privateKeyIds(lines[index] ?? '')
       if (ids.length > 0) return ids
     }
   }
   return []
+}
+
+/** JSON を文字列として埋め込んだもの（\" など）や YAML も対象にする */
+function privateKeyIds(text: string): string[] {
+  const matches = text.matchAll(/private_key_id\\*["']?\s*[:=]\s*\\*["']?([0-9a-f]{40})(?![0-9A-Za-z])/g)
+  return [...matches].map((match) => match[1]!)
 }
 
 export async function resolveFindings(cwd: string, report: GitleaksFinding[]): Promise<ResolvedReport> {

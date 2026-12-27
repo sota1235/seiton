@@ -25,6 +25,14 @@ export function isLeakRepository(value: string): boolean {
   return value.length <= LEAK_REPOSITORY_MAX_LENGTH && REPOSITORY_PATTERN.test(value)
 }
 
+/**
+ * 同じリポジトリが別の名前で重複しないように揃える。
+ * GitHub や GitLab は大文字と小文字を区別しないため、小文字にする
+ */
+export function normalizeLeakRepository(value: string): string {
+  return value.replace(/\.git$/i, '').toLowerCase()
+}
+
 export function isLeakIdentifier(kind: LeakKeyKind, value: string): boolean {
   return LEAK_IDENTIFIER_PATTERNS[kind].test(value)
 }

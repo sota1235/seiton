@@ -47,7 +47,7 @@ describe('POST /api/leaks/import', () => {
   })
 
   it('自分の組織に取り込み、結果を返す', async () => {
-    const res = await post({ source: 'gitleaks', findings: [finding] })
+    const res = await post({ source: 'gitleaks', findings: [{ ...finding, repository: 'Owner/Repo.git' }] })
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ created: 1, updated: 0, keys: [] })

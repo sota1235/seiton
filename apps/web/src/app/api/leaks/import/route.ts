@@ -7,6 +7,7 @@ import {
   LEAK_SOURCES,
   isLeakIdentifier,
   isLeakRepository,
+  normalizeLeakRepository,
 } from '@seiton/shared'
 import { importLeakFindings } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -16,7 +17,7 @@ const findingSchema = z
   .object({
     kind: z.enum(LEAK_KEY_KINDS),
     identifier: z.string().max(50),
-    repository: z.string().refine(isLeakRepository, 'repository must look like owner/repo'),
+    repository: z.string().transform(normalizeLeakRepository).refine(isLeakRepository, 'repository must look like owner/repo'),
     // PostgreSQL は NUL 文字を保存できない
     path: z.string().min(1).max(LEAK_PATH_MAX_LENGTH).refine((value) => !value.includes('\0'), 'path is invalid'),
     line: z.number().int().positive().max(2_147_483_647),

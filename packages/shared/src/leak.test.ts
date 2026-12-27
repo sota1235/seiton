@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLeakIdentifier, isLeakRepository } from './leak'
+import { isLeakIdentifier, isLeakRepository, normalizeLeakRepository } from './leak'
 
 describe('isLeakIdentifier', () => {
   it('公開の識別子だけを受け付ける', () => {
@@ -35,4 +35,9 @@ describe('isLeakRepository', () => {
   ])('%s は受け付けない', (value) => {
     expect(isLeakRepository(value)).toBe(false)
   })
+})
+
+it('normalizeLeakRepository は、表記の違いを揃える', () => {
+  expect(normalizeLeakRepository('Owner/Repo.git')).toBe('owner/repo')
+  expect(normalizeLeakRepository('owner/repo')).toBe('owner/repo')
 })

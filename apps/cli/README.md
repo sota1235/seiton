@@ -59,7 +59,7 @@ gitleaks git --redact --report-format json --report-path report.json
 seiton leak import report.json   # --dry-run で送る内容を確認できる
 ```
 
-手元のクローンにないコミットがあると、読めた分だけを送り、exit code 1 で終わります。
+浅いクローンや、読めないコミットがあるときは、読めた分だけを送り、exit code 1 で終わります。
 
 すべてのコマンドは `seiton --help`、引数は `seiton <コマンド> --help` で確認できます。
 
