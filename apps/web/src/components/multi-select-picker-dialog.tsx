@@ -2,7 +2,9 @@
 
 import { Dialog } from './dialog'
 import { useState, useEffect, useMemo } from 'react'
-import { Loader2, Search } from 'lucide-react'
+import { LoadingIndicator } from './loading-indicator'
+import { Button } from './ui/button'
+import { SearchInput, Select } from './ui/field'
 import { TypeFilterSelect } from './type-filter-select'
 import type { ServiceTypeOption } from './service-type-select'
 
@@ -133,27 +135,22 @@ export function MultiSelectPickerDialog({
     <Dialog open={open} onClose={onClose} title={title} className="max-w-lg">
 
       <div className="p-5 space-y-3">
-        <div className="relative">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={searchPlaceholder}
-            className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
-          />
-        </div>
+        <SearchInput
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={searchPlaceholder}
+          aria-label="候補を検索"
+        />
 
         {typeFilterLabel && (
           <div className="grid grid-cols-2 gap-2">
-            <select
+            <Select
               aria-label="サービス"
               value={serviceId}
               onChange={(e) => {
                 setServiceId(e.target.value)
                 setTypeId('')
               }}
-              className="min-w-0 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             >
               <option value="">すべてのサービス</option>
               {services.map((svc) => (
@@ -161,7 +158,7 @@ export function MultiSelectPickerDialog({
                   {svc.name}
                 </option>
               ))}
-            </select>
+            </Select>
             <TypeFilterSelect
               label={typeFilterLabel}
               value={typeId}
@@ -174,19 +171,16 @@ export function MultiSelectPickerDialog({
 
         <div className="border rounded-md max-h-72 overflow-y-auto">
           {loading ? (
-            <div className="flex items-center justify-center py-8 text-muted-foreground">
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
-              <span className="text-sm">読み込み中...</span>
-            </div>
+            <LoadingIndicator className="py-8" />
           ) : filtered.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-8">候補が見つかりませんでした。</p>
+            <p className="text-sm text-muted-foreground text-center py-8">候補が見つかりませんでした。</p>
           ) : (
             <ul className="divide-y">
               {filtered.map((c) => (
                 <li key={c.id}>
                   <label
                     className={`flex items-center gap-3 px-3 py-2 ${
-                      c.disabled ? 'opacity-50' : 'hover:bg-gray-50 cursor-pointer'
+                      c.disabled ? 'opacity-50' : 'hover:bg-muted/50 cursor-pointer'
                     }`}
                   >
                     <input
@@ -196,13 +190,13 @@ export function MultiSelectPickerDialog({
                       onChange={() => toggle(c.id)}
                     />
                     <span className="min-w-0">
-                      <span className="block text-sm text-gray-900 truncate">{c.label}</span>
+                      <span className="block text-sm text-foreground truncate">{c.label}</span>
                       {c.sublabel && (
-                        <span className="block text-xs text-gray-500 truncate">{c.sublabel}</span>
+                        <span className="block text-xs text-muted-foreground truncate">{c.sublabel}</span>
                       )}
                     </span>
                     {c.disabled && (
-                      <span className="ml-auto text-xs text-gray-400 shrink-0">{disabledLabel}</span>
+                      <span className="ml-auto text-xs text-muted-foreground shrink-0">{disabledLabel}</span>
                     )}
                   </label>
                 </li>
@@ -212,29 +206,18 @@ export function MultiSelectPickerDialog({
         </div>
 
         <div className="flex items-center justify-between pt-1">
-          <span className="text-xs text-gray-500">{effectiveSelected.size} 件選択中</span>
+          <span className="text-xs text-muted-foreground">{effectiveSelected.size} 件選択中</span>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-            >
-              キャンセル
-            </button>
-            <button
+            <Button onClick={onClose}>キャンセル</Button>
+            <Button
+              variant="primary"
               onClick={handleSubmit}
-              disabled={isSubmitting || effectiveSelected.size === 0}
-              className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
+              disabled={effectiveSelected.size === 0}
+              busy={isSubmitting}
+              busyLabel={submittingLabel}
             >
-              {isSubmitting ? (
-                <span className="flex items-center gap-1.5">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  {submittingLabel}
-                </span>
-              ) : (
-                submitLabel
-              )}
-            </button>
+              {submitLabel}
+            </Button>
           </div>
         </div>
       </div>

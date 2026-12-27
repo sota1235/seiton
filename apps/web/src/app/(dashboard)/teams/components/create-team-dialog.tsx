@@ -31,7 +31,7 @@ export function CreateTeamDialog({ open, onClose, onSubmit, isSubmitting }: Crea
           <Input
             id="team-name"
             required
-            maxLength={100}
+            maxLength={50}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="例: Platform"

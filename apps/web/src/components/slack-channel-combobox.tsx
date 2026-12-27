@@ -79,7 +79,7 @@ export function SlackChannelCombobox({ id, channels, value, noneLabel, onSelect 
   }
 
   return (
-    <div className="relative w-80">
+    <div className="relative w-80 max-w-full">
       <input
         ref={inputRef}
         id={id}
@@ -99,14 +99,14 @@ export function SlackChannelCombobox({ id, channels, value, noneLabel, onSelect 
           setActiveIndex(0)
         }}
         onKeyDown={handleKeyDown}
-        className="w-full text-sm border rounded-md pl-3 pr-8 py-1.5 bg-white"
+        className="w-full text-sm border rounded-md pl-3 pr-8 py-1.5 bg-background"
       />
-      <ChevronDown className="absolute right-2 top-2 w-4 h-4 text-gray-400 pointer-events-none" />
+      <ChevronDown className="absolute right-2 top-2 w-4 h-4 text-muted-foreground pointer-events-none" />
       {open && (
         // 選択肢を押したときに入力欄のフォーカスが外れて、選ぶ前に閉じるのを防ぐ
         <div
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute z-10 mt-1 w-full bg-white border rounded-md shadow-lg max-h-60 overflow-y-auto"
+          className="absolute z-10 mt-1 w-full bg-background border rounded-md shadow-lg max-h-60 overflow-y-auto"
         >
           <ul id={listId} role="listbox" aria-label="チャンネル">
             {options.map((option, index) => (
@@ -117,17 +117,17 @@ export function SlackChannelCombobox({ id, channels, value, noneLabel, onSelect 
                 aria-selected={option.id === value}
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => select(option.id)}
-                className={`px-3 py-2 text-sm text-gray-700 cursor-pointer ${index === activeIndex ? 'bg-gray-100' : ''} ${option.id === value ? 'font-medium' : ''}`}
+                className={`px-3 py-2 text-sm text-foreground cursor-pointer ${index === activeIndex ? 'bg-muted' : ''} ${option.id === value ? 'font-medium' : ''}`}
               >
                 {option.label}
               </li>
             ))}
           </ul>
           {options.length === 0 && (
-            <p className="px-3 py-2 text-sm text-gray-500">該当するチャンネルがありません</p>
+            <p className="px-3 py-2 text-sm text-muted-foreground">該当するチャンネルがありません</p>
           )}
           {hiddenCount > 0 && (
-            <p className="px-3 py-2 text-xs text-gray-500">ほか {hiddenCount} 件。名前を入力して絞り込んでください</p>
+            <p className="px-3 py-2 text-xs text-muted-foreground">ほか {hiddenCount} 件。名前を入力して絞り込んでください</p>
           )}
         </div>
       )}

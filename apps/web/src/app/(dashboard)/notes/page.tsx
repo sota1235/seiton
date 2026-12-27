@@ -2,32 +2,36 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { Button } from '@/components/ui/button'
+import { SearchInput, Select } from '@/components/ui/field'
+import { Page, PageHeader } from '@/components/ui/page'
+import { Pagination } from '@/components/ui/pagination'
+import { useListView } from '@/hooks/use-list-view'
 import { mutateOrAlert } from '@/lib/api-error'
 import { NOTE_CATEGORY_OPTIONS } from '@/lib/constants'
 import { NoteList } from './components/note-list'
 import { CreateNoteDialog } from './components/create-note-dialog'
 import { NoteTemplateManagerDialog } from './components/note-template-manager-dialog'
 import type { CreateNoteInput, NoteTemplateOption } from './components/create-note-dialog'
-import type { NoteListItem } from './components/note-card'
+import type { NoteListItem } from './components/note-list'
+import { parseNotesView, toNotesQuery } from './notes-view'
 
 const PER_PAGE = 50
 
 export default function NotesPage() {
   const router = useRouter()
+  const [view, updateView] = useListView({ path: '/notes', parse: parseNotesView, toQuery: toNotesQuery })
+  const { search, status, category, page } = view
   const { can } = usePermission()
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [notes, setNotes] = useState<NoteListItem[]>([])
   const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
   const [templates, setTemplates] = useState<NoteTemplateOption[]>([])
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState<'active' | 'archived' | 'all'>('active')
-  const [category, setCategory] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -40,8 +44,8 @@ export default function NotesPage() {
     setLoadFailed(false)
     try {
       const params = new URLSearchParams()
-      if (query) params.set('q', query)
-      params.set('status', status)
+      if (search) params.set('q', search)
+      params.set('status', status || 'active')
       if (category) params.set('category', category)
       params.set('page', String(page))
       params.set('perPage', String(PER_PAGE))
@@ -49,6 +53,12 @@ export default function NotesPage() {
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       if (seq !== notesRequestSeq.current) return
+      // アーカイブなどで件数が減り、開いていたページがなくなったら、最後のページを開く
+      const lastPage = Math.max(1, Math.ceil(data.total / PER_PAGE))
+      if (page > lastPage) {
+        updateView({ page: lastPage })
+        return
+      }
       setNotes(data.notes)
       setTotal(data.total)
     } catch (err) {
@@ -57,7 +67,7 @@ export default function NotesPage() {
     } finally {
       if (seq === notesRequestSeq.current) setLoading(false)
     }
-  }, [query, status, category, page])
+  }, [search, status, category, page, updateView])
 
   const fetchTemplates = useCallback(async () => {
     try {
@@ -72,14 +82,9 @@ export default function NotesPage() {
 
   useEffect(() => {
     // 入力中の連続フェッチを避けるため、検索キーワードはデバウンスする
-    const timer = setTimeout(fetchNotes, query ? 300 : 0)
+    const timer = setTimeout(fetchNotes, search ? 300 : 0)
     return () => clearTimeout(timer)
-  }, [fetchNotes, query])
-
-  // フィルタ・検索条件が変わったら 1 ページ目に戻す
-  useEffect(() => {
-    setPage(1)
-  }, [query, status, category])
+  }, [fetchNotes, search])
 
   useEffect(() => {
     fetchTemplates()
@@ -152,64 +157,51 @@ export default function NotesPage() {
   }
 
   return (
-    <div className="p-4 sm:p-8 max-w-4xl">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <div>
-          <h2 className="text-2xl font-bold">Notes</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            複数の Credential を意味のある単位で束ねて管理
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {can('note', 'manage_templates') && (
-            <button
-              onClick={() => setTemplateDialogOpen(true)}
-              className="flex items-center gap-1.5 text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-              テンプレート管理
-            </button>
-          )}
-          <button
-            onClick={() => setDialogOpen(true)}
-            className="flex items-center gap-1.5 text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            ノートを作成
-          </button>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        title="Notes"
+        actions={
+          <>
+            {can('note', 'manage_templates') && (
+              <Button onClick={() => setTemplateDialogOpen(true)}>テンプレートを管理</Button>
+            )}
+            <Button variant="primary" icon={<Plus />} onClick={() => setDialogOpen(true)}>
+              ノートを作成
+            </Button>
+          </>
+        }
+      />
 
-      <div className="flex items-center gap-2 mb-4">
-        <div className="relative flex-1 max-w-xs">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="タイトル・説明・メモを検索"
-            className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
-          />
-        </div>
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value as typeof status)}
-          className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-        >
-          <option value="active">Active</option>
-          <option value="archived">アーカイブ済み</option>
-          <option value="all">すべて</option>
-        </select>
-        <select
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <SearchInput
+          value={search}
+          onChange={(e) => updateView({ search: e.target.value, page: 1 })}
+          maxLength={200}
+          placeholder="タイトル・説明・メモを検索..."
+          aria-label="ノートを検索"
+          className="w-full sm:w-72"
+        />
+        <Select
+          aria-label="カテゴリ"
           value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
+          onChange={(e) => updateView({ category: e.target.value, page: 1 })}
+          className="w-auto"
         >
-          <option value="">全カテゴリ</option>
+          <option value="">すべてのカテゴリ</option>
           {NOTE_CATEGORY_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
-        </select>
+        </Select>
+        <Select
+          aria-label="ステータス"
+          value={status}
+          onChange={(e) => updateView({ status: e.target.value, page: 1 })}
+          className="w-auto"
+        >
+          <option value="">アーカイブを除く</option>
+          <option value="archived">アーカイブのみ</option>
+          <option value="all">すべて</option>
+        </Select>
       </div>
 
       {loading ? (
@@ -218,32 +210,13 @@ export default function NotesPage() {
         <LoadError onRetry={fetchNotes} />
       ) : (
         <>
-          <NoteList notes={notes} />
-          {total > PER_PAGE && (
-            <div className="flex items-center justify-between mt-4 text-sm text-gray-600">
-              <span>
-                全 {total} 件中 {(page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, total)} 件
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page <= 1}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded border border-gray-200 hover:bg-gray-50 transition-colors disabled:opacity-50"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  前へ
-                </button>
-                <button
-                  onClick={() => setPage((p) => p + 1)}
-                  disabled={page * PER_PAGE >= total}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded border border-gray-200 hover:bg-gray-50 transition-colors disabled:opacity-50"
-                >
-                  次へ
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
+          <NoteList notes={notes} isFiltered={search !== '' || category !== '' || status === 'archived'} />
+          <Pagination
+            page={page}
+            totalPages={Math.ceil(total / PER_PAGE)}
+            totalCount={total}
+            onChange={(next) => updateView({ page: next })}
+          />
         </>
       )}
 
@@ -264,6 +237,6 @@ export default function NotesPage() {
         onDelete={handleDeleteTemplate}
         isSubmitting={isSubmitting}
       />
-    </div>
+    </Page>
   )
 }

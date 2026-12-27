@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { NoteList } from './note-list'
-import type { NoteListItem } from './note-card'
+import { NoteList, type NoteListItem } from './note-list'
 
 const meta = {
   title: 'Dashboard/Notes/NoteList',
@@ -35,7 +34,7 @@ const sampleNotes: NoteListItem[] = [
     title: '退職者 X 引き継ぎ',
     description: null,
     category: 'audit',
-    status: 'active',
+    status: 'archived',
     ownerTeam: null,
     credentialCount: 12,
     admins: [{ id: 'user-2', name: 'Hanako' }],
@@ -66,5 +65,12 @@ export const Default: Story = {
 export const Empty: Story = {
   args: {
     notes: [],
+  },
+}
+
+export const NoMatch: Story = {
+  args: {
+    notes: [],
+    isFiltered: true,
   },
 }

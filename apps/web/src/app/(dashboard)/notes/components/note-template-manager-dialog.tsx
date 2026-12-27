@@ -1,8 +1,11 @@
 'use client'
 
 import { useState, useCallback } from 'react'
-import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Dialog } from '@/components/dialog'
+import { FormFooter } from '@/components/form-footer'
+import { Button, IconButton } from '@/components/ui/button'
+import { Field, Input, Textarea } from '@/components/ui/field'
 import type { NoteTemplateOption } from './create-note-dialog'
 
 export type NoteTemplateManagerDialogProps = {
@@ -69,95 +72,63 @@ export function NoteTemplateManagerDialog({
         {editingId === null ? (
           <>
             {templates.length === 0 ? (
-              <p className="text-sm text-gray-400 border rounded-md px-3 py-4 text-center">
-                テンプレートはまだありません。
-              </p>
+              <p className="py-4 text-center text-sm text-muted-foreground">テンプレートはまだありません。</p>
             ) : (
-            <ul className="divide-y border rounded-md">
-              {templates.map((template) => (
-                <li key={template.id} className="flex items-center gap-2 px-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-gray-900">{template.name}</p>
-                    <p className="text-xs text-gray-400 truncate">
-                      {template.body.split('\n')[0] || '（空）'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => startEdit(template)}
-                    title="編集"
-                    className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(template)}
-                    disabled={isSubmitting}
-                    title="削除"
-                    className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50 shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
+              <ul className="divide-y">
+                {templates.map((template) => (
+                  <li key={template.id} className="flex items-center gap-2 py-2 first:pt-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium [overflow-wrap:anywhere]">{template.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {template.body.split('\n')[0] || '（空）'}
+                      </p>
+                    </div>
+                    <IconButton label={`${template.name} を編集`} icon={<Pencil />} onClick={() => startEdit(template)} />
+                    <IconButton
+                      label={`${template.name} を削除`}
+                      icon={<Trash2 />}
+                      onClick={() => handleDelete(template)}
+                      disabled={isSubmitting}
+                    />
+                  </li>
+                ))}
+              </ul>
             )}
-            <button
-              onClick={startCreate}
-              className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
+            <Button icon={<Plus />} onClick={startCreate}>
               テンプレートを追加
-            </button>
+            </Button>
           </>
         ) : (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">
-                テンプレート名 <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
+          <div className="space-y-4">
+            <Field htmlFor="template-name" label="テンプレート名" required>
+              <Input
+                id="template-name"
                 required
                 maxLength={100}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
                 placeholder="例: 監査用テンプレート"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">本文</label>
-              <textarea
+            </Field>
+            <Field htmlFor="template-body" label="本文" hint={`Markdown で書けます（${body.length} / 5000 文字）`}>
+              <Textarea
+                id="template-body"
+                aria-describedby="template-body-hint"
                 maxLength={5000}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                className="w-full text-sm border rounded-md px-3 py-2 bg-white text-gray-700 font-mono"
+                className="font-mono"
                 rows={10}
               />
-              <p className="text-right text-xs text-gray-400">{body.length} / 5000</p>
-            </div>
-            <div className="flex items-center gap-2 justify-end">
-              <button
-                onClick={() => setEditingId(null)}
-                className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-              >
-                戻る
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={isSubmitting || !name.trim()}
-                className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                {isSubmitting ? (
-                  <span className="flex items-center gap-1.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    保存中...
-                  </span>
-                ) : (
-                  '保存する'
-                )}
-              </button>
-            </div>
+            </Field>
+            <FormFooter
+              onCancel={() => setEditingId(null)}
+              onSubmit={handleSave}
+              submitLabel="保存する"
+              busyLabel="保存中..."
+              isSubmitting={isSubmitting}
+              disabled={!name.trim()}
+            />
           </div>
         )}
       </div>

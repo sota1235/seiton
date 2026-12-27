@@ -22,14 +22,13 @@ test.describe('ユーザー管理', () => {
     const memberRow = page.getByRole('row').filter({ hasText: E2E_MEMBER_USER.email })
     await expect(memberRow).toBeVisible()
 
-    async function changeRole(role: 'admin' | 'member', expectedBadge: string) {
-      await memberRow.getByRole('button').click()
-      await page.getByRole('button', { name: 'ロールを変更する' }).click()
+    async function changeRole(role: 'admin' | 'member', expectedRole: string) {
+      await memberRow.getByRole('button', { name: 'ロールを変更' }).click()
       const dialog = page.getByRole('dialog')
       await expect(dialog.getByRole('heading', { name: 'ロールを変更' })).toBeVisible()
       await dialog.getByRole('combobox').selectOption(role)
       await dialog.getByRole('button', { name: '変更する' }).click()
-      await expect(memberRow.getByText(expectedBadge)).toBeVisible()
+      await expect(memberRow.getByText(expectedRole)).toBeVisible()
     }
 
     await expect(memberRow.getByText('メンバー')).toBeVisible()
@@ -40,7 +39,7 @@ test.describe('ユーザー管理', () => {
     await changeRole('member', 'メンバー')
   })
 
-  test('自分自身のロール変更メニューは表示されない', async ({ page }) => {
+  test('自分自身のロールを変更するボタンは表示されない', async ({ page }) => {
     await page.goto('/users')
     const selfRow = page.getByRole('row').filter({ hasText: E2E_ADMIN_USER.email })
     await expect(selfRow).toBeVisible()

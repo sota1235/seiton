@@ -17,3 +17,8 @@ export const SENSITIVITY_OPTIONS = [
 export function sensitivityLabel(value: string): string {
   return SENSITIVITY_OPTIONS.find((option) => option.value === value)?.label ?? value
 }
+
+/** ノートのカテゴリの表示名。選択肢にない値はそのまま返す */
+export function noteCategoryLabel(value: string): string {
+  return NOTE_CATEGORY_OPTIONS.find((option) => option.value === value)?.label ?? value
+}
