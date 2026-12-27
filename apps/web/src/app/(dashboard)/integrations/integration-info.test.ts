@@ -95,6 +95,7 @@ describe('extractIntegrationInfo', () => {
       awsInfo: null,
       onePasswordInfo: null,
       devinInfo: null,
+      anthropicInfo: null,
       gitHubIssuesInfo: null,
     })
 
@@ -111,6 +112,16 @@ describe('extractIntegrationInfo', () => {
     expect(extractIntegrationInfo('devin', {}).devinInfo).toBeNull()
   })
 
+  it('Claude はキーレスのときだけ表示情報を返す', () => {
+    const ids = { clientEmail: 'tenant-abc@p.iam.gserviceaccount.com', anthropicOrganizationId: 'org', anthropicFederationRuleId: 'fdrl_1' }
+    expect(extractIntegrationInfo('anthropic', { anthropicAuthMethod: 'workload_identity', ...ids }).anthropicInfo).toEqual({
+      organizationId: 'org',
+      federationRuleId: 'fdrl_1',
+      serviceAccountEmail: 'tenant-abc@p.iam.gserviceaccount.com',
+    })
+    expect(extractIntegrationInfo('anthropic', { anthropicAuthMethod: 'admin_api_key' }).anthropicInfo).toBeNull()
+  })
+
   it('表示情報を持たない種別や未知の種別ではすべて null', () => {
     expect(extractIntegrationInfo('anthropic', { appId: '123' })).toEqual({
       gitHubInfo: null,
@@ -119,6 +130,7 @@ describe('extractIntegrationInfo', () => {
       awsInfo: null,
       onePasswordInfo: null,
       devinInfo: null,
+      anthropicInfo: null,
       gitHubIssuesInfo: null,
     })
   })

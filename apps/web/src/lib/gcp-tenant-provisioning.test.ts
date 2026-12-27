@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   findTenantServiceAccount: vi.fn(),
   recordTenantServiceAccount: vi.fn(),
   markTenantServiceAccountDisabled: vi.fn(),
+  hasOtherTenantServiceAccountIntegrations: vi.fn(),
 }))
 
 vi.mock('google-auth-library', () => ({
@@ -18,6 +19,7 @@ vi.mock('@seiton/db', () => ({
   findTenantServiceAccount: mocks.findTenantServiceAccount,
   recordTenantServiceAccount: mocks.recordTenantServiceAccount,
   markTenantServiceAccountDisabled: mocks.markTenantServiceAccountDisabled,
+  hasOtherTenantServiceAccountIntegrations: mocks.hasOtherTenantServiceAccountIntegrations,
 }))
 
 const ORG_ID = 'p0jyio79i0qly0mx28lepbwv'
@@ -30,6 +32,7 @@ const ACTIVE_ROW = {
   agentsProjectId: AGENTS_PROJECT,
   accountId: 'tenant-p0jyio79i0qly0mx28lepbw',
   email: EMAIL,
+  uniqueId: '101308040572104320377',
   status: 'active',
   disabledAt: null,
   createdAt: new Date(),
@@ -98,6 +101,7 @@ describe('provisionTenantServiceAccount', () => {
 
   it('未発行なら SA を作成し、組織 ID から導出したメールで台帳に記録する（新規作成後の enable は省略）', async () => {
     mocks.findTenantServiceAccount.mockResolvedValue(null)
+    fetchMock.mockResolvedValue(jsonResponse(200, { email: EMAIL, uniqueId: '101308040572104320377' }))
     const { provisionTenantServiceAccount } = await importModule()
 
     await provisionTenantServiceAccount(ORG_ID)
@@ -116,6 +120,7 @@ describe('provisionTenantServiceAccount', () => {
       agentsProjectId: AGENTS_PROJECT,
       accountId: 'tenant-p0jyio79i0qly0mx28lepbw',
       email: EMAIL,
+      uniqueId: '101308040572104320377',
     })
   })
 
@@ -130,6 +135,34 @@ describe('provisionTenantServiceAccount', () => {
 
     expect(result).toEqual(ACTIVE_ROW)
     expect(mocks.recordTenantServiceAccount).toHaveBeenCalled()
+  })
+
+  it('一意の ID がない有効な行は、IAM API から取得して埋める', async () => {
+    mocks.findTenantServiceAccount.mockResolvedValue({ ...ACTIVE_ROW, uniqueId: null })
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, {}))
+      .mockResolvedValueOnce(jsonResponse(200, { uniqueId: '101308040572104320377' }))
+    const { provisionTenantServiceAccount } = await importModule()
+
+    await provisionTenantServiceAccount(ORG_ID)
+
+    expect(fetchMock.mock.calls[1]?.[0]).toMatch(new RegExp(`/serviceAccounts/${encodeURIComponent(EMAIL)}$`))
+    expect(fetchMock.mock.calls[1]?.[1].method).toBe('GET')
+    expect(mocks.recordTenantServiceAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ email: EMAIL, uniqueId: '101308040572104320377' }),
+    )
+  })
+
+  it('一意の ID を取得できなくても発行は成功させる（Google Cloud の接続には要らないため）', async () => {
+    const row = { ...ACTIVE_ROW, uniqueId: null }
+    mocks.findTenantServiceAccount.mockResolvedValue(row)
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, {}))
+      .mockRejectedValueOnce(new Error('network down'))
+    const { provisionTenantServiceAccount } = await importModule()
+
+    expect(await provisionTenantServiceAccount(ORG_ID)).toEqual(row)
+    expect(mocks.recordTenantServiceAccount).not.toHaveBeenCalled()
   })
 
   it('無効化済みの SA は enable してから台帳を active に戻す（再接続の経路）', async () => {
@@ -251,5 +284,38 @@ describe('disableTenantServiceAccount', () => {
     const { disableTenantServiceAccount } = await importModule()
 
     expect(await disableTenantServiceAccount(ORG_ID)).toBe(false)
+  })
+})
+
+describe('disableTenantServiceAccountIfUnused', () => {
+  beforeEach(() => {
+    mocks.findTenantServiceAccount.mockResolvedValue(ACTIVE_ROW)
+  })
+
+  it('ほかに使う接続がなければ無効化する', async () => {
+    mocks.hasOtherTenantServiceAccountIntegrations.mockResolvedValue(false)
+    const { disableTenantServiceAccountIfUnused } = await importModule()
+
+    await disableTenantServiceAccountIfUnused(ORG_ID, 'int-1')
+
+    expect(mocks.hasOtherTenantServiceAccountIntegrations).toHaveBeenCalledWith(ORG_ID, 'int-1')
+    expect(mocks.markTenantServiceAccountDisabled).toHaveBeenCalledWith(ORG_ID)
+  })
+
+  it('ほかに使う接続が残っていれば無効化しない', async () => {
+    mocks.hasOtherTenantServiceAccountIntegrations.mockResolvedValue(true)
+    const { disableTenantServiceAccountIfUnused } = await importModule()
+
+    await disableTenantServiceAccountIfUnused(ORG_ID, 'int-1')
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(mocks.markTenantServiceAccountDisabled).not.toHaveBeenCalled()
+  })
+
+  it('失敗しても例外にしない（切断などの本体は済んでいるため）', async () => {
+    mocks.hasOtherTenantServiceAccountIntegrations.mockRejectedValue(new Error('db down'))
+    const { disableTenantServiceAccountIfUnused } = await importModule()
+
+    await expect(disableTenantServiceAccountIfUnused(ORG_ID, 'int-1')).resolves.toBeUndefined()
   })
 })

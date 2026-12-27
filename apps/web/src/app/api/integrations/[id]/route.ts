@@ -15,7 +15,6 @@ import {
   updateIntegrationConfig,
   updateManagedCredentialConfigUrl,
   releaseManagedInventoryInTx,
-  hasOtherGCPIntegrations,
   findActiveScanLog,
   endIssueLinksForIntegrationInTx,
 } from '@seiton/db'
@@ -23,7 +22,8 @@ import { SCAN_ACTIVE_WINDOW_MINUTES } from '@seiton/queue'
 import { ISSUE_INTEGRATION_TYPE, onepasswordServiceAccountsUrl } from '@seiton/shared'
 import { deleteCredential } from '@seiton/credentials-db'
 import { readGitHubIssuesCredential } from '@seiton/credentials-db/reader'
-import { disableTenantServiceAccount } from '@/lib/gcp-tenant-provisioning'
+import { disableTenantServiceAccountIfUnused } from '@/lib/gcp-tenant-provisioning'
+import { isKeylessAnthropicConfig } from '@/lib/managed-inventory'
 import { withAuth } from '@/lib/api-auth'
 import { integrationErrorResponse } from '@/lib/integration-errors'
 import { issueErrorResponse } from '@/lib/issue-errors'
@@ -364,19 +364,12 @@ export const DELETE = withAuth(
     // credentials DB からも削除（別 DB なのでトランザクション外）
     await deleteCredential(id, organizationId)
 
-    // キーレス連携のテナント SA は、組織の Google Cloud 接続が 0 件になったときだけ
-    // 無効化する（他の GCP 接続が残っていれば使い続けるため触らない）。
+    // キーレス連携のテナント SA は、それを使う接続（Google Cloud と、キーレスの Anthropic）が
+    // 組織に 0 件になったときだけ無効化する（残っていれば使い続けるため触らない）。
     // 削除ではなく無効化なのは、SA を削除すると 30 日間は同名で再作成できず、
-    // 誤って切断した場合に再接続できなくなるため（docs/specs/spec-gcp-keyless.md §7）。
-    // 切断自体は完了しているので、失敗しても 5xx にはしない
-    if (deleted.type === 'gcp') {
-      try {
-        if (!(await hasOtherGCPIntegrations(organizationId, id))) {
-          await disableTenantServiceAccount(organizationId)
-        }
-      } catch (err) {
-        console.error('[integrations] テナント SA の無効化に失敗しました', err)
-      }
+    // 誤って切断した場合に再接続できなくなるため（docs/specs/spec-gcp-keyless.md §7）
+    if (deleted.type === 'gcp' || isKeylessAnthropicConfig(deleted.type, deleted.config)) {
+      await disableTenantServiceAccountIfUnused(organizationId, id)
     }
 
     return new NextResponse(null, { status: 204 })

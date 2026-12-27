@@ -299,6 +299,58 @@ test.describe('インテグレーション', () => {
     await disconnectFromDetail(page, displayName)
   })
 
+  test('キーレスで Claude インテグレーションを接続・切断できる', async ({ page }) => {
+    const displayName = uniqueName('Claude-E2E-Keyless')
+    const tenant = E2E_GCP_TENANT_SERVICE_ACCOUNT
+    // テナント SA の発行は GCP の IAM API を呼ぶため、E2E ではレスポンスをモックする
+    await page.route('**/api/integrations/gcp/tenant-service-account', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ email: tenant.email, uniqueId: tenant.uniqueId }),
+      }),
+    )
+
+    await page.goto('/integrations')
+    await openAnthropicConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Claude', { exact: true }).fill(displayName)
+    await expect(dialog.getByRole('button', { name: '接続する' })).toBeDisabled()
+    await dialog.getByRole('radio', { name: 'キーレス（推奨）' }).check()
+
+    // Claude Console のルールに設定する値が表示される
+    await expect(dialog.getByTestId('anthropic-rule-issuer')).toHaveText('https://accounts.google.com')
+    await expect(dialog.getByTestId('anthropic-rule-audience')).toHaveText('https://api.anthropic.com')
+    await expect(dialog.getByTestId('anthropic-rule-sub')).toHaveText(tenant.uniqueId)
+    await expect(dialog.getByTestId('anthropic-rule-email')).toHaveText(tenant.email)
+    // キーの入力欄は出ない（キーを預からない方式のため）
+    await expect(dialog.getByPlaceholder('sk-ant-admin01-...')).toBeHidden()
+
+    // 形式の誤りは項目ごとのエラーになる
+    await dialog.getByLabel('Organization ID').fill('my-org')
+    await dialog.getByLabel('ルール ID').fill('fdrl_01AbCdEfGhIjKlMnOpQrStUv')
+    await dialog.getByRole('button', { name: '接続する' }).click()
+    await expect(dialog.getByText('Organization ID の形式が正しくありません', { exact: false })).toBeVisible()
+
+    await dialog.getByLabel('Organization ID').fill('12345678-90ab-cdef-1234-567890abcdef')
+    await dialog.getByRole('button', { name: '接続する' }).click()
+
+    await expect(integrationRow(page, displayName)).toContainText('キーレス')
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, '認証方式')).toContainText('キーレス')
+    await expect(settingRow(page, 'Organization ID')).toContainText('12345678-90ab-cdef-1234-567890abcdef')
+    await expect(settingRow(page, 'ルール ID')).toContainText('fdrl_01AbCdEfGhIjKlMnOpQrStUv')
+    await expect(settingRow(page, 'Service Account')).toContainText(tenant.email)
+
+    // 失効するキーがないため、代わりにルールのアーカイブを案内する
+    await page.getByTestId('integration-disconnect-section').getByRole('button', { name: '切断する' }).click()
+    await expect(page.getByRole('dialog').getByText('ルールのアーカイブ', { exact: false })).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'キャンセル' }).click()
+
+    await disconnectFromDetail(page, displayName)
+  })
+
   test('通常の API キーを Claude の Admin API Key として貼り付けるとエラーになり作成されない', async ({ page }) => {
     const displayName = uniqueName('Claude-E2E-Invalid')
 
@@ -307,6 +359,7 @@ test.describe('インテグレーション', () => {
 
     const dialog = page.getByRole('dialog')
     await dialog.getByPlaceholder('Claude', { exact: true }).fill(displayName)
+    await dialog.getByRole('radio', { name: 'Admin API Key' }).check()
     await dialog.getByPlaceholder('sk-ant-admin01-...').fill(`sk-ant-api03-${'A'.repeat(60)}`)
     await dialog.getByRole('button', { name: '接続する' }).click()
 
@@ -952,6 +1005,7 @@ async function connectAnthropicIntegration(page: Page, displayName: string) {
 
   const dialog = page.getByRole('dialog')
   await dialog.getByPlaceholder('Claude', { exact: true }).fill(displayName)
+  await dialog.getByRole('radio', { name: 'Admin API Key' }).check()
   // Admin API Key の最高権限であることの警告が出る
   await expect(dialog.getByText('最高権限級のキー', { exact: false })).toBeVisible()
   // インテグレーション作成時は外部 API を呼ばないため、形式が正しいキーであればよい

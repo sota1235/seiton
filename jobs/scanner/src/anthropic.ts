@@ -1,10 +1,11 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq } from 'drizzle-orm'
-import { db, identityCredentials, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
+import { db, identityCredentials, resolveServiceKeyType, autoActivateForIntegration, isTenantServiceAccountOwnedBy } from '@seiton/db'
 import { readAnthropicCredential } from '@seiton/credentials-db/reader'
 import { anthropicApiKeysUrl, toCredentialName } from '@seiton/shared'
 import type { ScanSummaryItem } from '@seiton/shared'
-import { type DiscoveredAnthropicApiKey, fetchOrganizationApiKeys, fetchWorkspaceNames } from './anthropic-fetch'
+import { createAnthropicAuth } from './anthropic-auth'
+import { AnthropicApiError, type DiscoveredAnthropicApiKey, fetchOrganizationApiKeys, fetchWorkspaceNames } from './anthropic-fetch'
 import {
   scannedDetailsChanged,
   syncCredentialPresence,
@@ -70,6 +71,14 @@ function buildSummary(found: number, credentialsCreated: number, credentialsUpda
   return [{ resource: 'anthropic_api_keys', found, credentialsCreated, credentialsUpdated }]
 }
 
+/** トークンは取得できたが Admin API に拒否されたときの案内。原因はルール側の権限にある */
+function keylessForbiddenError(cause: AnthropicApiError): AnthropicApiError {
+  return new AnthropicApiError(
+    `${cause.message}。Claude Console で、ルールのスコープが org:admin、サービスアカウントの組織ロールが admin になっているかを確認してください`,
+    cause.status,
+  )
+}
+
 /**
  * Anthropic インテグレーションのスキャン（spec-inventory-lifecycle.md Phase D）。
  *
@@ -89,7 +98,16 @@ export async function scanAnthropicIntegration(
   if (!dbCred) {
     throw new Error('Anthropic integration credential is not configured')
   }
-  const { adminApiKey } = dbCred
+
+  // キーレス方式では、使うテナント SA がこの組織に払い出したものであることを必ず確かめる
+  // （confused deputy 対策。gcp.ts と同じ理由。docs/specs/spec-anthropic-keyless.md §6）
+  const isKeyless = dbCred.authMethod === 'workload_identity'
+  if (isKeyless && !(await isTenantServiceAccountOwnedBy(organizationId, dbCred.serviceAccountEmail))) {
+    throw new Error(
+      'この組織で有効なテナントサービスアカウントではないため、スキャンを中止しました。接続の認証情報を保存し直してください',
+    )
+  }
+  const anthropicAuth = createAnthropicAuth(dbCred)
 
   // Claude プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
   await autoActivateForIntegration(organizationId, 'anthropic', SYSTEM_ACTOR)
@@ -99,8 +117,10 @@ export async function scanAnthropicIntegration(
   // API キー一覧の取得失敗は throw してスキャン全体を失敗させる（消失の誤記録を防ぐ）。
   // ワークスペース名は表示の補助なので、失敗（null）しても警告を残して継続する
   const [keys, workspaceNames] = await Promise.all([
-    fetchOrganizationApiKeys(adminApiKey),
-    fetchWorkspaceNames(adminApiKey),
+    fetchOrganizationApiKeys(anthropicAuth).catch((err: unknown) => {
+      throw isKeyless && err instanceof AnthropicApiError && err.status === 403 ? keylessForbiddenError(err) : err
+    }),
+    fetchWorkspaceNames(anthropicAuth),
   ])
   if (workspaceNames === null) {
     collector.warn('ワークスペース一覧の取得に失敗したため、API キーにワークスペース名を付与できません（キーの取り込みは継続します）')
