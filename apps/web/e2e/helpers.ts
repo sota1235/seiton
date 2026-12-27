@@ -372,7 +372,6 @@ export async function seedOtherOrganizationIntegration(): Promise<{ integrationI
       await tx.insert(organizations).values({
         id: organizationId,
         name: organizationId,
-        domain: `${organizationId}.example.com`,
       })
       await tx.insert(services).values({ id: serviceId, organizationId, name: 'Other Org Service' })
       await tx.insert(locationTypes).values({ id: typeId, serviceId, name: 'Repository' })

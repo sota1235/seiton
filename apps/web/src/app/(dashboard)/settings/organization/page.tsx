@@ -1,9 +1,13 @@
 import { eq } from 'drizzle-orm'
-import { db, organizations } from '@seiton/db'
+import { db, listAllowedDomains, organizations } from '@seiton/db'
+import { hasPermission } from '@seiton/shared'
+import { DocsLink } from '@/components/docs-link'
 import { DescriptionItem, DescriptionList } from '@/components/ui/description-list'
 import { Section } from '@/components/ui/section'
 import { auth } from '@/lib/auth'
+import { loadCurrentRole } from '@/lib/current-role'
 import { getDeploymentInfo } from '@/lib/deployment-info'
+import { AllowedDomainsForm } from '../components/allowed-domains-form'
 import { SlackNotificationSection } from '../components/slack-notification-section'
 import { DeploymentInfoSection } from '../components/deployment-info-section'
 
@@ -17,12 +21,30 @@ export default async function SettingsOrganizationPage() {
       })
     : null
 
+  const canManage = session?.user ? hasPermission(await loadCurrentRole(session.user.id), 'settings', 'update') : false
+  const allowedDomains = organization ? await listAllowedDomains(organization.id) : []
+
   // auth() が Cookie を読むためこのページは動的レンダリングされる。
   // 環境変数はリクエスト時に読まれるので、イメージに焼き込んだ値がそのまま反映される
   const deploymentInfo = getDeploymentInfo()
 
   return (
     <>
+      {organization && (
+        <Section title="参加のしかた" data-testid="joining-section">
+          <p className="mb-4 text-sm text-muted-foreground">
+            許可したドメインのメールアドレスでログインした人は、自動でこの組織のメンバーになります。{' '}
+            <DocsLink slug="settings/joining" label="参加のしかたの設定方法を見る" />
+          </p>
+          {canManage ? (
+            <AllowedDomainsForm initialDomains={allowedDomains} />
+          ) : (
+            <DescriptionList>
+              <DescriptionItem term="許可するドメイン">{allowedDomains.join('、')}</DescriptionItem>
+            </DescriptionList>
+          )}
+        </Section>
+      )}
       <SlackNotificationSection />
       {organization && (
         <Section title="組織情報">

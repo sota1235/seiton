@@ -43,7 +43,7 @@ async function setupOrg(): Promise<Org> {
     { length: 7 },
     () => createId(),
   ) as [string, string, string, string, string, string, string]
-  await db.insert(organizations).values({ id: organizationId, name: 'itest', domain: `${id}.example.com` })
+  await db.insert(organizations).values({ id: organizationId, name: 'itest' })
   await db.insert(users).values({ id: userId, organizationId, email: `${id}@example.com`, name: 'itest' })
   await db.insert(integrations).values({
     id: integrationId,
