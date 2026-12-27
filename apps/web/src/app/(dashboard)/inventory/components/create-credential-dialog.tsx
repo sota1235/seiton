@@ -25,10 +25,18 @@ export type CreateCredentialDialogProps = {
   /** 失敗時は入力を保持し、返されたメッセージをダイアログ内に表示する */
   onSubmit: (data: CreateCredentialFormData) => Promise<SubmitResult>
   isSubmitting: boolean
+  /** 開いたときの入力値。省略した項目は空になる */
+  initialFields?: Partial<CredentialFieldValues>
 }
 
-export function CreateCredentialDialog({ open, onClose, onSubmit, isSubmitting }: CreateCredentialDialogProps) {
-  const [fields, setFields] = useState<CredentialFieldValues>(EMPTY_CREDENTIAL_FIELDS)
+export function CreateCredentialDialog({
+  open,
+  onClose,
+  onSubmit,
+  isSubmitting,
+  initialFields,
+}: CreateCredentialDialogProps) {
+  const [fields, setFields] = useState<CredentialFieldValues>({ ...EMPTY_CREDENTIAL_FIELDS, ...initialFields })
   const [submitError, setSubmitError] = useState<string | null>(null)
   const { users, currentUserId, adminUserIds, setAdminUserIds, usersError } = useAdminSelection(open)
 

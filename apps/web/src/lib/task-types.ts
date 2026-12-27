@@ -4,6 +4,8 @@
  * 種別追加時の更新漏れ（タブに出ない・バリデーションで弾かれる等）を防ぐ。
  */
 export const TASK_TYPES = [
+  // spec-leak-matching.md §4。すぐに対応が必要なため先頭に置く
+  'leaked',
   'unlinked',
   'expired',
   'rotation_due',
@@ -26,6 +28,7 @@ export type TaskTabType = (typeof TASK_TAB_VALUES)[number]
 
 /** タスク種別の表示名。Task のタブ・行のバッジ・外部の Issue の本文で同じ文言を使う */
 export const TASK_TYPE_LABELS: Record<TaskType, string> = {
+  leaked: '漏洩',
   unlinked: '未紐付け',
   rotation_due: 'ローテーション',
   expired: '有効期限切れ',

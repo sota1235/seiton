@@ -75,6 +75,12 @@ describe('importLeakFindings', () => {
     expect(after.lastDetectedAt.getTime()).toBeGreaterThanOrEqual(before!.lastDetectedAt.getTime())
   })
 
+  it('ホストを送らない古い CLI で取り込み直しても、分かっているホストを消さない', async () => {
+    await run([finding({ repositoryHost: 'github.com' })])
+    await run([finding()])
+    expect(await rowsOf(org.organizationId)).toMatchObject([{ repositoryHost: 'github.com' }])
+  })
+
   it('1 回の取り込みに同じ場所が重なっていても失敗しない', async () => {
     expect(await run([finding(), finding({ line: 5 })])).toMatchObject({ created: 1, updated: 0 })
   })

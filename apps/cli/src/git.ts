@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
-import { isLeakRepository, normalizeLeakRepository } from '@seiton/shared/leak'
+import { isLeakRepository, isLeakRepositoryHost, normalizeLeakRepository } from '@seiton/shared/leak'
 import { usageError } from './errors'
 
 /** 履歴に大きなファイルがあっても読めるよう、既定（1 MiB）より広げる */
@@ -56,8 +56,15 @@ export async function readFileAt(cwd: string, commit: string, path: string): Pro
   }
 }
 
-/** origin の `owner/repo`。分からなければ null */
-export async function originRepository(cwd: string): Promise<string | null> {
+export type RemoteRepository = {
+  /** `owner/repo` */
+  repository: string
+  /** `github.com` など。ホスト名として使えなければ省く */
+  repositoryHost?: string
+}
+
+/** origin のリポジトリ。分からなければ null */
+export async function originRepository(cwd: string): Promise<RemoteRepository | null> {
   try {
     return parseRepository((await git(cwd, ['remote', 'get-url', 'origin'])).toString('utf8').trim())
   } catch (err) {
@@ -66,15 +73,23 @@ export async function originRepository(cwd: string): Promise<string | null> {
   }
 }
 
-/** リモートの URL から `owner/repo` だけを取り出す。URL に含まれる認証情報やホストは捨てる */
-export function parseRepository(remote: string): string | null {
+/** リモートの URL からホストと `owner/repo` だけを取り出す。URL に含まれる認証情報やポートは捨てる */
+export function parseRepository(remote: string): RemoteRepository | null {
   // scp 形式（git@github.com:owner/repo.git）は URL ではない。1 文字のホストは Windows のドライブ名
-  const scp = /^[^/:]{2,}:(?!\/\/)(.+)$/.exec(remote)
+  const scp = /^(?:[^/:]*@)?([^/:@]{2,}):(?!\/\/)(.+)$/.exec(remote)
+  let host: string
   let path: string
-  if (scp) path = scp[1]!
-  else if (URL.canParse(remote) && new URL(remote).host) path = new URL(remote).pathname
-  else return null
+  if (scp) {
+    host = scp[1]!
+    path = scp[2]!
+  } else if (URL.canParse(remote) && new URL(remote).host) {
+    const url = new URL(remote)
+    host = url.hostname
+    path = url.pathname
+  } else return null
 
   const repository = normalizeLeakRepository(path.replace(/^\/+|\/+$/g, ''))
-  return isLeakRepository(repository) ? repository : null
+  if (!isLeakRepository(repository)) return null
+  host = host.toLowerCase()
+  return { repository, ...(isLeakRepositoryHost(host) && { repositoryHost: host }) }
 }

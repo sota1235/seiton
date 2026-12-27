@@ -52,9 +52,10 @@ async function importLeaks(ctx: CliContext, params: Record<string, string>, loca
   const { findings: found, skipped, unsupportedRules } = await resolveFindings(cwd, report)
   let findings: LeakFindingInput[] = []
   if (found.length > 0) {
-    const repository = (local['repository'] as string | undefined) ?? (await originRepository(cwd))
-    if (!repository) throw usageError('Cannot tell the repository name from the git remote "origin". Pass --repository.')
-    findings = found.map((finding) => ({ ...finding, repository }))
+    const override = local['repository'] as string | undefined
+    const origin = override ? { repository: override } : await originRepository(cwd)
+    if (!origin) throw usageError('Cannot tell the repository name from the git remote "origin". Pass --repository.')
+    findings = found.map((finding) => ({ ...finding, ...origin }))
   }
 
   if (ctx.dryRun) {

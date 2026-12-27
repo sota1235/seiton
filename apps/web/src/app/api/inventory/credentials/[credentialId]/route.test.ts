@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
   updateCredential: vi.fn(),
   archiveCredential: vi.fn(),
+  getLeakByIdentifier: vi.fn(),
   usersFindFirst: vi.fn(),
 }))
 
@@ -48,6 +49,7 @@ vi.mock('@seiton/db', () => {
     },
     updateCredential: mocks.updateCredential,
     archiveCredential: mocks.archiveCredential,
+    getLeakByIdentifier: mocks.getLeakByIdentifier,
     CredentialServiceError,
     RESOURCE_TYPES: {
       IDENTITY_CREDENTIAL: 'identity_credential',
@@ -133,6 +135,7 @@ describe('GET /api/inventory/credentials/[credentialId]', () => {
       ],
     })
     mocks.findMany.mockResolvedValue([])
+    mocks.getLeakByIdentifier.mockResolvedValue({ id: 'leak-1' })
 
     const res = await GET(
       makeRequest('http://localhost/api/inventory/credentials/cred-1'),
@@ -142,6 +145,8 @@ describe('GET /api/inventory/credentials/[credentialId]', () => {
 
     const body = await res.json()
     expect(body.credential.id).toBe('cred-1')
+    expect(mocks.getLeakByIdentifier).toHaveBeenCalledWith(expect.any(String), 'abcd')
+    expect(body.leak).toEqual({ id: 'leak-1' })
     expect(body.credential.service).toEqual({ id: 'svc-1', name: 'Deploy Bot', iconUrl: null })
     expect(body.credential.keyType).toEqual({ id: 'kt-1', name: 'pat' })
     expect(body.linkedLocations).toHaveLength(1)

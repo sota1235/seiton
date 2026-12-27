@@ -12,6 +12,8 @@ export const RESOURCE_TYPES = {
   API_TOKEN: 'api_token',
   ORGANIZATION: 'organization',
   INVITATION: 'invitation',
+  // 台帳にない漏洩したキー。台帳にあるものは IDENTITY_CREDENTIAL として残す
+  LEAK: 'leak',
 } as const
 
 export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
@@ -95,6 +97,8 @@ export const AUDIT_ACTIONS = {
   API_TOKEN_REVOKE: 'api_token.revoke',
   // 漏洩したキーの取り込み。件数だけを残す（spec-leak-matching.md §6）
   LEAK_IMPORT: 'leak.import',
+  LEAK_DISMISS: 'leak.dismiss',
+  LEAK_DISMISS_CANCEL: 'leak.dismiss_cancel',
   ORGANIZATION_ALLOWED_DOMAINS_UPDATE: 'organization.allowed_domains_update',
   SLACK_NOTIFICATION_CHANNEL_UPDATE: 'organization.slack_notification_channel_update',
 } as const

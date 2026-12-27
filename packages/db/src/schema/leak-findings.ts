@@ -15,6 +15,8 @@ export const leakFindings = pgTable('leak_findings', {
   identifier: varchar('identifier', { length: 50 }).notNull(),
   // owner/repo
   repository: varchar('repository', { length: 200 }).notNull(),
+  // github.com など。見つかった場所へのリンクに使う。分からなければ null
+  repositoryHost: varchar('repository_host', { length: 253 }),
   path: varchar('path', { length: 2048 }).notNull(),
   // path の SHA-256（hex）。path は長く、そのままでは一意インデックスの上限を超えうる
   pathHash: varchar('path_hash', { length: 64 }).notNull(),

@@ -70,7 +70,7 @@ describe('seiton leak import', () => {
     ])
 
     expect(result.exitCode, result.stderr).toBe(0)
-    const common = { repository: 'owner/repo', commitSha: cli.commit }
+    const common = { repository: 'owner/repo', repositoryHost: 'github.com', commitSha: cli.commit }
     expect(cli.request()).toMatchObject({ method: 'POST', url: 'https://seiton.example.com/api/leaks/import' })
     expect(cli.request().body).toEqual({
       source: 'gitleaks',
@@ -218,18 +218,25 @@ describe('seiton leak import', () => {
 
 describe('parseRepository', () => {
   it.each([
-    ['https://github.com/owner/repo.git', 'owner/repo'],
-    ['https://user:token@github.com/owner/repo', 'owner/repo'],
-    ['git@github.com:owner/repo.git', 'owner/repo'],
-    ['ssh://git@github.com:22/owner/repo.git', 'owner/repo'],
-    ['https://gitlab.com/group/sub/repo.git/', 'group/sub/repo'],
-    ['/srv/git/repo.git', null],
-    ['C:/Users/alice/repo', null],
-    ['C:\\\\Users\\\\alice\\\\repo', null],
-    ['file:///srv/git/repo.git', null],
-    ['https://github.com/', null],
-  ])('%s -> %s', (remote, expected) => {
-    expect(parseRepository(remote)).toBe(expected)
+    ['https://github.com/owner/repo.git', 'github.com', 'owner/repo'],
+    ['https://user:token@GitHub.com/owner/repo', 'github.com', 'owner/repo'],
+    ['git@github.com:owner/repo.git', 'github.com', 'owner/repo'],
+    ['github.com:owner/repo.git', 'github.com', 'owner/repo'],
+    ['ssh://git@github.com:22/owner/repo.git', 'github.com', 'owner/repo'],
+    ['https://gitlab.com/group/sub/repo.git/', 'gitlab.com', 'group/sub/repo'],
+    ['git@github_work:owner/repo.git', undefined, 'owner/repo'],
+  ])('%s -> %s %s', (remote, repositoryHost, repository) => {
+    expect(parseRepository(remote)).toEqual(repositoryHost ? { repository, repositoryHost } : { repository })
+  })
+
+  it.each([
+    '/srv/git/repo.git',
+    'C:/Users/alice/repo',
+    'C:\\Users\\alice\\repo',
+    'file:///srv/git/repo.git',
+    'https://github.com/',
+  ])('%s はリモートのリポジトリとして扱わない', (remote) => {
+    expect(parseRepository(remote)).toBeNull()
   })
 })
 

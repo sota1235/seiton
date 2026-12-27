@@ -27,7 +27,7 @@
 3. Phase 15（外部の Issue との連携）
    - `sota1235_terraform` に、scanner の `POST /sync/issues` を 5 分ごとに呼ぶ Cloud Scheduler を足す。**足すまで同期は動かない**
    - 実際の GitHub App と非公開リポジトリで、接続・作成・照合・同期を確かめる。照合は、作成した Issue に `performed_via_github_app` が入ることが前提。自動テストは GitHub の応答を置き換えている
-4. Phase 16（漏洩したキーの突合）の手順 2 の残り: 「漏洩」タブ・漏洩箇所の表示・「対応不要にする」
+4. Phase 16（漏洩したキーの突合）の手順 3: 取り込みだけができるスコープ `leak_import` と Slack 通知
 
 ## フェーズの状態
 
@@ -50,7 +50,7 @@
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
 | 14 | seiton CLI | 14-1 まで実装済み。npm に 0.1.0 を公開済み |
 | 15 | 外部の Issue との連携 | GitHub Issues との接続・作成・同期まで実装済み。同期の定期実行の設定と Jira は未着手（[spec-issue-tracker.md](specs/spec-issue-tracker.md)） |
-| 16 | 漏洩したキーと台帳の突合 | 設計・画面のモックと、無効化されたキーの状態の保存、gitleaks の結果の取り込み（CLI・API）まで完了（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
+| 16 | 漏洩したキーと台帳の突合 | 無効化されたキーの状態の保存、gitleaks の結果の取り込み（CLI・API）、画面と「対応不要にする」まで完了。CI 用のスコープ・Slack 通知・TruffleHog への対応は未着手（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
 
 Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェーズを立てずに追加した。
 

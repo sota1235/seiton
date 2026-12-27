@@ -64,6 +64,8 @@ export async function importLeakFindings(params: ImportLeakFindingsParams): Prom
         set: {
           line: sql`excluded.line`,
           commitSha: sql`excluded.commit_sha`,
+          // 古い CLI はホストを送らない。分かっているものを消さない
+          repositoryHost: sql`COALESCE(excluded.repository_host, ${leakFindings.repositoryHost})`,
           source: sql`excluded.source`,
           lastDetectedAt: sql`excluded.last_detected_at`,
         },

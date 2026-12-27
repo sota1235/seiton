@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { Plus } from 'lucide-react'
-import { toManualPermissions } from '@seiton/shared'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { Button } from '@/components/ui/button'
@@ -16,6 +15,7 @@ import { LocationTable } from './components/location-table'
 import { CredentialTable } from './components/credential-table'
 import { CreateCredentialDialog } from './components/create-credential-dialog'
 import { CreateLocationDialog } from './components/create-location-dialog'
+import { requestCreateCredential } from './create-credential-request'
 import { parseInventoryView, toInventoryQuery } from './inventory-view'
 import type { CreateCredentialFormData } from './components/create-credential-dialog'
 import type { CreateLocationFormData } from './components/create-location-dialog'
@@ -95,36 +95,13 @@ export default function InventoryPage() {
 
   async function handleCreateCredential(data: CreateCredentialFormData): Promise<SubmitResult> {
     setIsSubmitting(true)
-    try {
-      const res = await fetch('/api/inventory/credentials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          serviceId: data.serviceId,
-          keyTypeId: data.keyTypeId,
-          name: data.name.trim() || undefined,
-          purpose: data.purpose || undefined,
-          permissions: toManualPermissions(data.permissions),
-          ownerTeamId: data.ownerTeamId || undefined,
-          sensitivityLevel: data.sensitivityLevel || undefined,
-          rotationPeriodDays: data.rotationPeriodDays ? Number(data.rotationPeriodDays) : undefined,
-          identifierHint: data.identifierHint || undefined,
-          // 未確定（ユーザー一覧の取得前・取得失敗）のときは送らず、作成者を管理者にする
-          adminUserIds: data.adminUserIds,
-        }),
-      })
-      if (!res.ok) {
-        return { ok: false, error: await apiErrorMessage(res, '追加に失敗しました。') }
-      }
+    const result = await requestCreateCredential(data)
+    if (result.ok) {
       setCreateDialogOpen(false)
       fetchCredentials()
-      return { ok: true }
-    } catch (err) {
-      console.error(err)
-      return { ok: false, error: '追加に失敗しました。通信環境を確認して再度お試しください。' }
-    } finally {
-      setIsSubmitting(false)
     }
+    setIsSubmitting(false)
+    return result
   }
 
   async function handleCreateLocation(data: CreateLocationFormData): Promise<SubmitResult> {

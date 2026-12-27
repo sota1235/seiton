@@ -34,6 +34,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |
 | `issue_links` | 要対応の対象と外部の Issue の紐付け（`docs/specs/spec-issue-tracker.md`） |
 | `leak_findings` | 漏洩したキーが見つかった場所（`docs/specs/spec-leak-matching.md`） |
+| `leak_dismissals` | 漏洩したキーを「対応不要」にした記録（同上） |
 | `api_tokens` | CLI などが使う API トークン（`docs/specs/spec-cli.md`） |
 | `cli_auth_codes` | CLI のブラウザログインで使う一度きりのコード |
 | `audit_logs` | 操作・変更履歴 |
@@ -439,6 +440,7 @@ CREATE TABLE leak_findings (
   key_kind          varchar(50) NOT NULL,
   identifier        varchar(50) NOT NULL,
   repository        varchar(200) NOT NULL,
+  repository_host   varchar(253),           -- github.com など。分からなければ NULL
   path              varchar(2048) NOT NULL,
   path_hash         varchar(64) NOT NULL,   -- path の SHA-256
   line              integer NOT NULL,
@@ -450,6 +452,27 @@ CREATE TABLE leak_findings (
 
 CREATE UNIQUE INDEX leak_findings_place_unique
   ON leak_findings(organization_id, identifier, repository, path_hash);
+```
+
+---
+
+### leak_dismissals
+
+漏洩したキーを「対応不要」にした記録。取り消すと行を消す。
+
+```sql
+CREATE TABLE leak_dismissals (
+  id              varchar(36) PRIMARY KEY,
+  organization_id varchar(36) NOT NULL REFERENCES organizations(id),
+  identifier      varchar(50) NOT NULL,   -- leak_findings.identifier
+  reason          varchar(50) NOT NULL,   -- 'test' | 'revoked' | 'accepted'
+  note            varchar(500),
+  dismissed_by    varchar(36) NOT NULL REFERENCES users(id),
+  dismissed_at    timestamptz NOT NULL
+);
+
+CREATE UNIQUE INDEX leak_dismissals_key_unique
+  ON leak_dismissals(organization_id, identifier);
 ```
 
 ---

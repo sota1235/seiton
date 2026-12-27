@@ -24,6 +24,18 @@ function entry(overrides: Partial<AuditLogEntry>): AuditLogEntry {
 }
 
 describe('auditChanges', () => {
+  it('漏洩を対応不要にした理由は、画面の文言で返す', () => {
+    const log = entry({
+      action: AUDIT_ACTIONS.LEAK_DISMISS,
+      after: { dismissalReason: 'test', dismissalNote: '見本' },
+    })
+    expect(auditActionLabel(log)).toBe('漏洩を対応不要に変更')
+    expect(auditChanges(log)).toEqual([
+      { label: '理由', value: 'テスト用・見本のキー' },
+      { label: 'メモ', value: '見本' },
+    ])
+  })
+
   it('ID を名前に置き換え、画面の項目名で返す', () => {
     const log = entry({
       action: AUDIT_ACTIONS.CREDENTIAL_CREATE,

@@ -47,7 +47,7 @@ describe('POST /api/leaks/import', () => {
   })
 
   it('自分の組織に取り込み、結果を返す', async () => {
-    const res = await post({ source: 'gitleaks', findings: [{ ...finding, repository: 'Owner/Repo.git' }] })
+    const res = await post({ source: 'gitleaks', findings: [{ ...finding, repository: 'Owner/Repo.git', repositoryHost: 'github.com' }] })
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ created: 1, updated: 0, keys: [] })
@@ -55,7 +55,7 @@ describe('POST /api/leaks/import', () => {
       organizationId: 'org-1',
       actor: { actorType: 'user', actorId: 'user-1' },
       source: 'gitleaks',
-      findings: [finding],
+      findings: [{ ...finding, repositoryHost: 'github.com' }],
     })
   })
 
@@ -64,6 +64,7 @@ describe('POST /api/leaks/import', () => {
     ['種類と ID の食い違い', { ...finding, kind: 'gcp_service_account_key' }],
     ['値を含む余分な項目', { ...finding, Secret: 'x' }],
     ['認証情報を含む URL', { ...finding, repository: 'https://user:pass@github.com/owner/repo' }],
+    ['認証情報を含むホスト', { ...finding, repositoryHost: 'user:pass@github.com' }],
     ['短いコミット', { ...finding, commitSha: 'abc1234' }],
     ['NUL 文字を含むパス', { ...finding, path: 'a\0b' }],
     ['0 行目', { ...finding, line: 0 }],

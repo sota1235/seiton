@@ -176,6 +176,7 @@ export const READ_COMMANDS: readonly CommandDefinition[] = [
           'dead_key_deployed',
           'integration_disconnected',
           'archived_but_present',
+          'leaked',
         ],
       },
       { flags: '--my-task', description: 'only tasks assigned to you', query: 'myTask', type: 'boolean' },
