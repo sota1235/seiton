@@ -154,7 +154,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `jobs/scanner/src/devin*.ts`（スキャン対象・呼び出す API・必要な権限・状態同期） | `integrations/devin.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `settings/components/api-token*.tsx`・`create-api-token-dialog.tsx`・`apps/web/src/components/api-token-fields.tsx`（API トークンの発行・失効）・`apps/web/src/lib/api-auth.ts`（トークンのエラーコード・スコープ） | `settings/api-tokens.md` |
-| `settings/components/allowed-domains-form.tsx`・`settings/organization/page.tsx`（参加のしかた）・`packages/db/src/services/sign-in-service.ts`（ログイン時の組織の判定）・`(auth)/login/page.tsx`（拒否の理由。`apps/web/src/app/` 起点） | `settings/joining.md` |
+| `settings/components/join-policy-form.tsx`・`users/components/invit*.tsx`（招待）・`settings/organization/page.tsx`（参加のしかた）・`packages/db/src/services/sign-in-service.ts`（ログイン時の組織の判定）・`invitation-service.ts`・`(auth)/login/page.tsx`（拒否の理由。`apps/web/src/app/` 起点） | `settings/joining.md` |
 | `settings/components/slack-notification-*.tsx`（Slack 通知の設定）・`teams/[teamId]/components/team-slack-channels*.tsx`（チームの通知チャンネル）・`jobs/scanner/src/deadline-notification.ts`（通知の内容）・`packages/db/src/services/credential-deadline-service.ts`（通知の対象） | `settings/slack-notification.md` |
 | `apps/cli/src/commands/*.ts`（コマンド・ログイン方法）・`apps/cli/package.json`（必要な Node.js）・`apps/web/src/app/cli/authorize/*.tsx`（承認画面） | `cli/setup.md`（あわせて `apps/cli/README.md`） |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |

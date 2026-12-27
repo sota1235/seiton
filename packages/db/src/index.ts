@@ -258,6 +258,17 @@ export {
   updateAllowedDomains,
 } from './services/organization-service'
 export type { UpdateAllowedDomainsParams } from './services/organization-service'
+export {
+  InvitationServiceError,
+  listInvitations,
+  createInvitation,
+  cancelInvitation,
+} from './services/invitation-service'
+export type {
+  CancelInvitationParams,
+  CreateInvitationParams,
+  Invitation,
+} from './services/invitation-service'
 export { resolveSignIn } from './services/sign-in-service'
 export type { ResolveSignInParams, SignInResolution } from './services/sign-in-service'
 export {
