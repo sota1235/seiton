@@ -3,6 +3,9 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { IntegrationIcon } from '@/components/icons'
+import { ErrorBanner } from '@/components/error-banner'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
 import type { OnePasswordIntegrationInfo } from '../../integration-info'
 import { LastScanStatus, type LatestScanLogInfo } from '../../components/last-scan-status'
@@ -53,10 +56,14 @@ export function IntegrationHeader({
         <div className="flex items-center gap-3 min-w-0 grow basis-72">
           <IntegrationIcon type={integration.type} className="w-8 h-8 shrink-0" muted={isDisconnected} />
           <div className="min-w-0">
-            <h2 className="text-2xl font-bold break-words leading-tight">{integration.displayName}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="min-w-0 text-2xl font-bold leading-tight [overflow-wrap:anywhere]">
+                {integration.displayName}
+              </h2>
+              {isDisconnected && <Badge>切断済み</Badge>}
+            </div>
             <p className="text-xs text-muted-foreground">
               {INTEGRATION_TYPE_LABELS[integration.type] ?? integration.type}
-              {isDisconnected && <span className="ml-2 text-gray-500">切断済み</span>}
             </p>
             <LastScanStatus
               integrationId={integration.id}
@@ -69,33 +76,20 @@ export function IntegrationHeader({
         {!isDisconnected && (
           <div className="flex flex-wrap items-center gap-2">
             {showSyncTargets && (
-              <button
-                onClick={() => setShowSyncTargetsDialog(true)}
-                className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-              >
-                同期対象を管理
-                {onePasswordPendingCount > 0 && (
-                  <span className="ml-1.5 px-1.5 py-0.5 text-xs rounded-full bg-blue-100 text-blue-700">
-                    {onePasswordPendingCount}
-                  </span>
-                )}
-              </button>
+              <Button onClick={() => setShowSyncTargetsDialog(true)}>
+                同期対象を管理する
+                {onePasswordPendingCount > 0 && <Badge tone="warning">{onePasswordPendingCount}</Badge>}
+              </Button>
             )}
             {canScan && (
-              <button
-                onClick={startScan}
-                disabled={isScanning}
-                className="px-3 py-1.5 text-xs whitespace-nowrap rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
-              >
-                {isScanning ? 'スキャン中...' : 'スキャン実行'}
-              </button>
+              <Button variant="primary" onClick={startScan} busy={isScanning} busyLabel="スキャン中...">
+                スキャン実行
+              </Button>
             )}
           </div>
         )}
       </div>
-      {scanError && (
-        <p className="text-xs text-red-600">{scanError}</p>
-      )}
+      {scanError && <ErrorBanner message={scanError} />}
 
       {showSyncTargets && (
         <OnePasswordSyncTargetsDialog

@@ -4,71 +4,6 @@
       "count": 4
     }
   },
-  "src/app/(dashboard)/integrations/[id]/components/delete-integration-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 9
-    }
-  },
-  "src/app/(dashboard)/integrations/[id]/components/integration-header.tsx": {
-    "no-restricted-syntax": {
-      "count": 7
-    }
-  },
-  "src/app/(dashboard)/integrations/[id]/components/integration-overview.tsx": {
-    "no-restricted-syntax": {
-      "count": 21
-    }
-  },
-  "src/app/(dashboard)/integrations/[id]/layout.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/app/(dashboard)/integrations/[id]/scan-logs/components/scan-log-list.tsx": {
-    "no-restricted-syntax": {
-      "count": 17
-    }
-  },
-  "src/app/(dashboard)/integrations/components/available-integrations-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/app/(dashboard)/integrations/components/aws-config-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 14
-    }
-  },
-  "src/app/(dashboard)/integrations/components/create-integration-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/app/(dashboard)/integrations/components/credential-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/app/(dashboard)/integrations/components/credential-forms.tsx": {
-    "no-restricted-syntax": {
-      "count": 115
-    }
-  },
-  "src/app/(dashboard)/integrations/components/last-scan-status.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/app/(dashboard)/integrations/components/onepassword-sync-targets-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 45
-    }
-  },
-  "src/app/(dashboard)/integrations/components/rename-integration-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 9
-    }
-  },
   "src/app/(dashboard)/inventory/components/link-candidate-picker.tsx": {
     "no-restricted-syntax": {
       "count": 1
@@ -82,56 +17,6 @@
   "src/app/(dashboard)/inventory/components/user-combobox.tsx": {
     "no-restricted-syntax": {
       "count": 4
-    }
-  },
-  "src/app/(dashboard)/settings/components/add-service-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/app/(dashboard)/settings/components/api-token-list.tsx": {
-    "no-restricted-syntax": {
-      "count": 11
-    }
-  },
-  "src/app/(dashboard)/settings/components/api-tokens-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 6
-    }
-  },
-  "src/app/(dashboard)/settings/components/create-api-token-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 6
-    }
-  },
-  "src/app/(dashboard)/settings/components/deployment-info-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 9
-    }
-  },
-  "src/app/(dashboard)/settings/components/service-detail-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 16
-    }
-  },
-  "src/app/(dashboard)/settings/components/service-settings-view.tsx": {
-    "no-restricted-syntax": {
-      "count": 17
-    }
-  },
-  "src/app/(dashboard)/settings/components/slack-notification-form.tsx": {
-    "no-restricted-syntax": {
-      "count": 8
-    }
-  },
-  "src/app/(dashboard)/settings/components/slack-notification-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/app/(dashboard)/settings/services/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 5
     }
   },
   "src/app/cli/authorize/cli-authorize-form.tsx": {
@@ -157,11 +42,6 @@
   "src/app/docs/page.tsx": {
     "no-restricted-syntax": {
       "count": 7
-    }
-  },
-  "src/components/api-token-fields.tsx": {
-    "no-restricted-syntax": {
-      "count": 5
     }
   },
   "src/components/dashboard-shell.tsx": {

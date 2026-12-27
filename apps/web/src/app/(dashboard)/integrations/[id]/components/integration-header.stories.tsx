@@ -47,7 +47,7 @@ export const GitHubAdmin: Story = {
   },
 }
 
-/** 1Password は「同期対象を管理」が加わり、未承認候補の件数をバッジで示す */
+/** 1Password は「同期対象を管理する」が加わり、未承認候補の件数をバッジで示す */
 export const OnePasswordWithPending: Story = {
   args: {
     integration: { ...baseIntegration, id: 'int_test002', type: 'onepassword', displayName: '1Password' },

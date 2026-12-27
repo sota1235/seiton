@@ -6,6 +6,7 @@ import { ApiTokenFields, INITIAL_API_TOKEN_INPUT, type ApiTokenInput } from '@/c
 import { Dialog } from '@/components/dialog'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
+import { Button } from '@/components/ui/button'
 
 export type CreateApiTokenResult = { ok: true; value: string } | { ok: false; error: string }
 
@@ -57,33 +58,24 @@ export function CreateApiTokenDialog({ open, onClose, onCreate }: CreateApiToken
       <Dialog open={open} onClose={handleClose} title="API トークンを発行しました">
         <div className="p-5 space-y-4">
           {error && <ErrorBanner message={error} />}
-          <p className="text-sm text-gray-600">
+          <p className="text-sm">
             この値は今しか表示されません。閉じる前に、安全な場所へ保存してください。
           </p>
           <div className="flex items-center gap-2">
             <code
               data-testid="api-token-value"
-              className="flex-1 min-w-0 text-xs bg-gray-50 border rounded px-3 py-2 break-all select-all"
+              className="flex-1 min-w-0 select-all break-all rounded-md bg-muted px-3 py-2 text-xs"
             >
               {createdValue}
             </code>
-            <button
-              type="button"
-              onClick={() => handleCopy(createdValue)}
-              className="flex items-center gap-1 text-sm px-3 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors shrink-0"
-            >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <Button icon={copied ? <Check /> : <Copy />} onClick={() => handleCopy(createdValue)}>
               {copied ? 'コピーしました' : 'コピー'}
-            </button>
+            </Button>
           </div>
           <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={handleClose}
-              className="text-sm px-4 py-2 rounded text-white bg-gray-900 hover:bg-gray-700 transition-colors"
-            >
+            <Button variant="primary" onClick={handleClose}>
               完了
-            </button>
+            </Button>
           </div>
         </div>
       </Dialog>
@@ -97,7 +89,7 @@ export function CreateApiTokenDialog({ open, onClose, onCreate }: CreateApiToken
         <ApiTokenFields value={input} onChange={setInput} />
         <FormFooter
           onCancel={handleClose}
-          submitLabel="発行"
+          submitLabel="発行する"
           busyLabel="発行中..."
           isSubmitting={submitting}
           cancelDisabled={submitting}

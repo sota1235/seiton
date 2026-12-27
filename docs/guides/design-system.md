@@ -20,7 +20,7 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 | `Tabs` / `TabNav` | 一覧の切り替え。タブごとにページが分かれるときは `TabNav` に `tabClass()` を付けたリンクを並べる |
 | `Button` / `IconButton` | すべての操作。`<Link>` をボタンの見た目にするときは `buttonClass()` |
 | `Badge` | 対応が必要な状態と、名前だけでは分からない分類 |
-| `Field` / `Input` / `Select` / `Textarea` / `SearchInput` | 入力欄と、一覧の検索欄 |
+| `TextField` / `Field` / `Input` / `Select` / `Textarea` / `SearchInput` | 入力欄と、一覧の検索欄。1 行の入力欄は、ラベルと補足までまとめた `TextField` を使う |
 
 `components/` の直下にも、画面をまたいで使う部品がある。
 

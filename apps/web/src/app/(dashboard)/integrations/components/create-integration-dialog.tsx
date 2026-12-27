@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
+import { TextField } from '@/components/ui/field'
 import type { IntegrationType } from '@seiton/shared'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
 import { AnthropicCredentialForm, AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
@@ -53,13 +54,13 @@ export function CreateIntegrationDialog({
       })
       if (!res.ok) {
         const data = await res.json() as { error?: string }
-        setError(typeof data.error === 'string' ? data.error : '作成に失敗しました')
+        setError(typeof data.error === 'string' ? data.error : '接続に失敗しました')
         return false
       }
       onCreated()
       return true
     } catch {
-      setError('作成に失敗しました')
+      setError('接続に失敗しました')
       return false
     } finally {
       setIsSaving(false)
@@ -92,27 +93,21 @@ export function CreateIntegrationDialog({
       title={`${defaultDisplayNames[integrationType]} を接続`}
       className="max-w-lg p-0"
     >
-
       <div className="p-5 space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            表示名
-          </label>
-          <input
-            type="text"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder={defaultDisplayNames[integrationType]}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          />
-        </div>
+        <TextField
+          label="表示名"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          placeholder={defaultDisplayNames[integrationType]}
+        />
 
         {integrationType === 'gcp' && (
           <GCPCredentialForm
             onSubmit={handleGCPSubmit}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
             onFinished={onClose}
           />
         )}
@@ -121,7 +116,8 @@ export function CreateIntegrationDialog({
             onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
           />
         )}
         {integrationType === 'aws' && (
@@ -130,7 +126,8 @@ export function CreateIntegrationDialog({
             externalId={awsExternalId}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
           />
         )}
         {integrationType === 'cloudflare' && (
@@ -138,7 +135,8 @@ export function CreateIntegrationDialog({
             onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
           />
         )}
         {integrationType === 'onepassword' && (
@@ -146,7 +144,8 @@ export function CreateIntegrationDialog({
             onSubmit={handleOnePasswordSubmit}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
           />
         )}
         {integrationType === 'anthropic' && (
@@ -154,7 +153,8 @@ export function CreateIntegrationDialog({
             onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
           />
         )}
       </div>

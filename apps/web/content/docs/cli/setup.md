@@ -79,4 +79,4 @@ seiton link create --credential <Credential の ID> --location <Location の ID>
 
 ## 使うのをやめる
 
-`seiton auth logout` は、手元に保存したトークンを消すだけです。トークンを無効にするには、**Settings** 画面の **API トークン** で **失効** を選びます。
+`seiton auth logout` は、手元に保存したトークンを消すだけです。トークンを無効にするには、**Settings** 画面の **API トークン** で **失効する** を選びます。

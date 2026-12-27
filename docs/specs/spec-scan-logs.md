@@ -239,9 +239,9 @@ interface ScanLogCollector {
 | 検出 / 新規 / 更新 / 削除 | サマリ件数 |
 | 実行 | `手動（ユーザー名）` または `スケジュール` |
 
-- ステータスバッジ: `success` = 緑「成功」 / `partial` = 黄「一部失敗」 / `failed` = 赤「失敗」 /
+- ステータス: `success` は文字だけで「成功」。それ以外はバッジで、`partial` = 黄「一部失敗」 / `failed` = 赤「失敗」 /
   `running` = 青「実行中」 / `interrupted`（および開始 1 時間超の `running`） = 灰「中断」
-- 行を展開すると詳細を表示:
+- 行をクリックすると詳細を表示:
   - `failed` の場合は `error_message` 全文
   - `summary`（リソース種別ごとの内訳）があれば表として表示する。列は
     検出 / 新規 / 更新 / 削除 / Credential 作成で、リソースに該当しない列は `-`。
@@ -249,7 +249,7 @@ interface ScanLogCollector {
     `SCAN_SUMMARY_RESOURCE_LABELS` に集約する
   - `scan_log_entries` を発生順に表示（level に応じたアイコン/色、`context` は補足表示）
   - entries は展開時に詳細 API から遅延取得する（summary は一覧 API に含まれる）
-- ページング: 「さらに表示」ボタンでカーソル継続読み込み（初期表示はサーバーコンポーネントで 20 件）
+- ページング: 「さらに表示する」ボタンでカーソル継続読み込み（初期表示はサーバーコンポーネントで 20 件）
 - 空状態: 「まだスキャンが実行されていません」
 
 ### 6.3 Storybook / テスト

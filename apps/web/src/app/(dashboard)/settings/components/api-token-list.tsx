@@ -1,8 +1,9 @@
 'use client'
 
-import { KeyRound } from 'lucide-react'
 import type { ApiTokenScope } from '@seiton/shared'
 import { API_TOKEN_SCOPE_LABELS } from '@/components/api-token-fields'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 
 export type ApiTokenItem = {
   id: string
@@ -33,46 +34,38 @@ function resolveStatus(token: ApiTokenItem): '有効' | '失効済み' | '期限
 
 export function ApiTokenList({ tokens, showOwner, onRevoke }: ApiTokenListProps) {
   if (tokens.length === 0) {
-    return (
-      <p className="border rounded-lg px-4 py-3 text-sm text-gray-500">API トークンはまだありません。</p>
-    )
+    return <p className="text-sm text-muted-foreground">API トークンはまだありません。</p>
   }
 
   return (
-    <ul className="border rounded-lg divide-y">
+    <ul className="-mx-5 -mb-5 divide-y border-t">
       {tokens.map((token) => {
         const status = resolveStatus(token)
         const isActive = status === '有効'
         return (
-          <li key={token.id} data-testid="api-token-row" className="flex items-center gap-3 px-4 py-3">
-            <KeyRound className={`w-4 h-4 shrink-0 ${isActive ? 'text-gray-500' : 'text-gray-300'}`} />
-            <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2">
-                <span className={`text-sm font-medium break-all ${isActive ? 'text-gray-900' : 'text-gray-400'}`}>
-                  {token.name}
-                </span>
-                <code className="text-xs text-gray-400">…{token.identifierHint}</code>
-                <span
-                  className={`text-xs rounded px-1.5 py-0.5 ${isActive ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'}`}
-                >
-                  {status}
-                </span>
+          <li key={token.id} data-testid="api-token-row" className="flex items-center gap-3 px-5 py-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-sm font-medium [overflow-wrap:anywhere]">{token.name}</span>
+                <code className="text-xs text-muted-foreground">…{token.identifierHint}</code>
+                {!isActive && <Badge>{status}</Badge>}
               </div>
-              <p className="text-xs text-gray-500 mt-0.5">
-                {showOwner && `${token.user.name} ・ `}
-                {API_TOKEN_SCOPE_LABELS[token.scope]} ・ 有効期限 {formatDate(token.expiresAt)} ・ 最終使用{' '}
-                {token.lastUsedAt ? formatDate(token.lastUsedAt) : 'なし'}
+              <p className="mt-0.5 flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+                {showOwner && <span>{token.user.name}</span>}
+                <span>{API_TOKEN_SCOPE_LABELS[token.scope]}</span>
+                <span>有効期限 {formatDate(token.expiresAt)}</span>
+                <span>最終使用 {token.lastUsedAt ? formatDate(token.lastUsedAt) : 'なし'}</span>
               </p>
             </div>
             {isActive && (
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="sm"
                 onClick={() => onRevoke(token)}
-                aria-label={`${token.name} を失効`}
-                className="text-xs px-3 py-1.5 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                aria-label={`${token.name} を失効する`}
               >
-                失効
-              </button>
+                失効する
+              </Button>
             )}
           </li>
         )

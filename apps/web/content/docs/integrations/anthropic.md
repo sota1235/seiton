@@ -34,7 +34,7 @@ Admin API Key を発行できるのは、Anthropic 組織の **Admin** ロール
 
 1. seiton の **Integrations** 画面を開き、「利用可能なインテグレーション」の Claude で **接続する** をクリックします
 2. **Admin API Key** に、発行したキーの値を貼り付けます
-3. **作成する** をクリックします
+3. **接続する** をクリックします
 
 > 預けた Admin API Key は暗号化して保管され、値そのものを後から表示することはできません。また seiton 自身のインベントリにも **Admin API Key** タイプの Credential として自動登録され、他の NHI と同じように棚卸し対象として管理されます。
 

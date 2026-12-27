@@ -6,8 +6,10 @@ import { usePermission } from '@/components/auth/permission-provider'
 import type { ApiTokenInput } from '@/components/api-token-fields'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DocsLink } from '@/components/docs-link'
-import { ErrorBanner } from '@/components/error-banner'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { Button } from '@/components/ui/button'
+import { Section } from '@/components/ui/section'
 import { apiErrorMessage } from '@/lib/api-error'
 import { ApiTokenList, type ApiTokenItem } from './api-token-list'
 import { CreateApiTokenDialog, type CreateApiTokenResult } from './create-api-token-dialog'
@@ -94,33 +96,30 @@ export function ApiTokensSection() {
   }
 
   return (
-    <section className="mb-8" data-testid="api-tokens-section">
-      <div className="flex items-center justify-between mb-1">
-        <h3 className="text-sm font-semibold text-gray-700">API トークン</h3>
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="flex items-center gap-1 text-xs px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" />
+    <Section
+      title="API トークン"
+      data-testid="api-tokens-section"
+      actions={
+        <Button size="sm" icon={<Plus />} onClick={() => setShowCreate(true)}>
           トークンを発行
-        </button>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        </Button>
+      }
+    >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <DocsLink slug="settings/api-tokens" label="API トークンの使い方を見る" />
         {role === 'admin' && (
-          <label className="flex items-center gap-1.5 text-xs text-gray-600">
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
             組織内のすべてのトークンを表示
           </label>
         )}
       </div>
 
-      {loadError && <ErrorBanner message={loadError} className="mb-3" />}
+      {loadError && <LoadError message={loadError} onRetry={() => void load()} className="py-4" />}
       {loaded?.all === showAll ? (
         <ApiTokenList tokens={loaded.tokens} showOwner={showAll} onRevoke={setRevokeTarget} />
       ) : (
-        !loadError && <LoadingIndicator />
+        !loadError && <LoadingIndicator className="py-4" />
       )}
 
       <CreateApiTokenDialog open={showCreate} onClose={() => setShowCreate(false)} onCreate={handleCreate} />
@@ -134,11 +133,11 @@ export function ApiTokensSection() {
         onConfirm={handleRevoke}
         onCancel={closeRevoke}
       >
-        <p className="text-sm text-gray-600 mb-4">
-          <span className="font-medium text-gray-900">{revokeTarget?.name}</span>{' '}
+        <p className="mb-4 text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">{revokeTarget?.name}</span>{' '}
           を使っている CLI やスクリプトは、すぐに接続できなくなります。この操作は取り消せません。
         </p>
       </ConfirmDialog>
-    </section>
+    </Section>
   )
 }
