@@ -5,6 +5,7 @@ import { organizations } from './organizations'
 import { integrations } from './integrations'
 import { services } from './services'
 import { locationTypes } from './location-types'
+import { teams } from './teams'
 
 export const identityLocations = pgTable('identity_locations', {
   id: varchar('id', { length: 36 }).primaryKey(),
@@ -22,6 +23,8 @@ export const identityLocations = pgTable('identity_locations', {
   configUrl: varchar('config_url', { length: 2048 }),
   rawMetadata: jsonb('raw_metadata'),
   setterEmail: varchar('setter_email', { length: 254 }),
+  // 接続先のラベルから決めたオーナーチーム。書き手はスキャナのみ（ADR 031）
+  ownerTeamId: varchar('owner_team_id', { length: 36 }).references(() => teams.id),
   note: varchar('note', { length: 5000 }),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
   // スキャナがアーカイブした理由（shared の LOCATION_ARCHIVED_REASONS）。案内を変える必要がなければ NULL
@@ -35,6 +38,7 @@ export const identityLocations = pgTable('identity_locations', {
   integrationIdx: index('idx_identity_locations_integration').on(table.integrationId),
   serviceIdx: index('idx_identity_locations_service').on(table.serviceId),
   typeIdx: index('idx_identity_locations_type').on(table.typeId),
+  ownerTeamIdx: index('idx_identity_locations_owner_team').on(table.ownerTeamId),
   archivedIdx: index('idx_identity_locations_archived').on(table.archivedAt),
   // スキャナ由来（integration_id あり）の一意性
   integrationTypeIdentifierUniq: uniqueIndex('identity_locations_integration_type_identifier_unique')

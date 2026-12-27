@@ -327,6 +327,35 @@ export async function assignLocationToIntegration(
   })
 }
 
+/** 接続先のラベルから、オーナーチームと管理者が設定された Location にする（書けるのはスキャナだけ） */
+export async function seedLocationOwnersFromLabels(
+  locationId: string,
+  owners: { teamId: string; adminUserId: string },
+): Promise<void> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { identityLocations, locationAdmins } = await import('@seiton/db')
+
+  await withDirectDb(async (db) => {
+    await db
+      .update(identityLocations)
+      .set({ ownerTeamId: owners.teamId })
+      .where(eq(identityLocations.id, locationId))
+    // API で作った Location には作成者が管理者として入っているため、重複したらラベル由来に変える
+    await db
+      .insert(locationAdmins)
+      .values({
+        id: uniqueName('e2e-label-admin'),
+        locationId,
+        userId: owners.adminUserId,
+        source: 'label',
+      })
+      .onConflictDoUpdate({
+        target: [locationAdmins.locationId, locationAdmins.userId],
+        set: { source: 'label' },
+      })
+  })
+}
+
 /**
  * インテグレーションに関する行数を DB から直接数える。
  * 完全削除（deleteAssociatedData=true）で関連データが消えたことの検証に使う。

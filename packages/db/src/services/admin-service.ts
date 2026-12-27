@@ -4,6 +4,7 @@ import { db } from '../index'
 import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
 import { credentialAdmins } from '../schema/credential-admins'
+import { integrations } from '../schema/integrations'
 import { locationAdmins } from '../schema/location-admins'
 import { createAuditLog } from '../audit-log-helper'
 import type { Actor } from '../actor'
@@ -13,7 +14,7 @@ import { userBelongsToOrg } from './tenant-validation'
 export class AdminServiceError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND' | 'ALREADY_ADMIN',
+    public readonly code: 'NOT_FOUND' | 'ALREADY_ADMIN' | 'MANAGED_BY_LABEL',
   ) {
     super(message)
     this.name = 'AdminServiceError'
@@ -195,10 +196,27 @@ export async function addLocationAdmin(params: AddLocationAdminParams) {
   return newAdmin!
 }
 
+/**
+ * ラベルから設定された管理者は、外しても次のスキャンで元に戻る。
+ * 切断済みならスキャンは動かないため、ほかの管理者と同じように外せる
+ */
+async function isAdminManagedByLabel(
+  source: string,
+  integrationId: string | null,
+  organizationId: string,
+): Promise<boolean> {
+  if (source !== 'label' || integrationId === null) return false
+  const integration = await db.query.integrations.findFirst({
+    columns: { status: true },
+    where: and(eq(integrations.id, integrationId), eq(integrations.organizationId, organizationId)),
+  })
+  return integration !== undefined && integration.status !== 'disconnected'
+}
+
 export async function removeLocationAdmin(params: RemoveLocationAdminParams) {
   const { locationId, userId, organizationId, actor } = params
 
-  await findOwnedLocation(locationId, organizationId)
+  const location = await findOwnedLocation(locationId, organizationId)
 
   const existing = await db.query.locationAdmins.findFirst({
     where: and(
@@ -209,6 +227,13 @@ export async function removeLocationAdmin(params: RemoveLocationAdminParams) {
 
   if (!existing) {
     throw new AdminServiceError('管理者が見つかりません', 'NOT_FOUND')
+  }
+
+  if (await isAdminManagedByLabel(existing.source, location.integrationId, organizationId)) {
+    throw new AdminServiceError(
+      '接続先のラベルから設定された管理者です。外すには、接続先のラベルを変更してからスキャンしてください',
+      'MANAGED_BY_LABEL',
+    )
   }
 
   await db

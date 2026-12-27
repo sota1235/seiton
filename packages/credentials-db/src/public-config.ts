@@ -31,6 +31,9 @@ export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
   'issueRepository',
   // Devin のスキャン範囲。null は Enterprise 全体
   'devinOrganizationId',
+  // Location のオーナーチームと管理者を読み取るラベルのキー。画面から直接 config に保存する（ADR 031）
+  'teamLabelKey',
+  'adminLabelKey',
   // Anthropic の認証方式（'workload_identity' | 'admin_api_key'）。テナント SA を無効化して
   // よいかの判定にも使う（packages/db の hasOtherTenantServiceAccountIntegrations）
   'anthropicAuthMethod',

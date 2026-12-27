@@ -330,6 +330,13 @@
       "when": 1798371736221,
       "tag": "0046_tenant_sa_unique_id",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798371972144,
+      "tag": "0047_location_owner_labels",
+      "breakpoints": true
     }
   ]
 }

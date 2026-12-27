@@ -356,3 +356,5 @@ export {
 export type { LeakDetail, LeakedTask, LeakState } from './services/leak-task-service'
 export { importLeakFindings } from './services/leak-service'
 export type { ImportLeakFindingsParams, ImportLeakFindingsResult } from './services/leak-service'
+export { loadOwnerDirectoryInTx, syncLocationOwnersInTx } from './services/location-owner-service'
+export type { SyncLocationOwnersParams, SyncLocationOwnersResult } from './services/location-owner-service'

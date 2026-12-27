@@ -19,7 +19,7 @@ import {
   endIssueLinksForIntegrationInTx,
 } from '@seiton/db'
 import { SCAN_ACTIVE_WINDOW_MINUTES } from '@seiton/queue'
-import { ISSUE_INTEGRATION_TYPE, onepasswordServiceAccountsUrl } from '@seiton/shared'
+import { ISSUE_INTEGRATION_TYPE, onepasswordServiceAccountsUrl, supportsOwnerLabels } from '@seiton/shared'
 import { deleteCredential } from '@seiton/credentials-db'
 import { readGitHubIssuesCredential } from '@seiton/credentials-db/reader'
 import { disableTenantServiceAccountIfUnused } from '@/lib/gcp-tenant-provisioning'
@@ -32,9 +32,11 @@ import { idSchema } from '@/lib/schemas'
 import { secretInputResponse } from '@/lib/secret-input'
 import {
   AWS_CONFIG_ERROR,
+  OWNER_LABEL_CONFIG_ERROR,
   awsIntegrationConfigSchema,
   integrationDisplayNameSchema,
   normalizeOnePasswordIntegrationConfig,
+  ownerLabelConfigSchema,
 } from '@/lib/integration-schemas'
 
 const paramsSchema = z.object({ id: idSchema })
@@ -86,7 +88,20 @@ export const PATCH = withAuth(
       if (!current) {
         return NextResponse.json({ error: 'Not found' }, { status: 404 })
       }
-      if (current.type === 'aws') {
+      if ('teamLabelKey' in body.config || 'adminLabelKey' in body.config) {
+        // 接続先の設定とは別のダイアログから、2 つのキーだけをまとめて送る
+        if (!supportsOwnerLabels(current.type)) {
+          return NextResponse.json(
+            { error: `インテグレーション種別（${current.type}）は、ラベルからの自動設定に対応していません。` },
+            { status: 400 },
+          )
+        }
+        const labelsParsed = ownerLabelConfigSchema.safeParse(body.config)
+        if (!labelsParsed.success) {
+          return NextResponse.json({ error: OWNER_LABEL_CONFIG_ERROR }, { status: 400 })
+        }
+        validatedConfig = labelsParsed.data
+      } else if (current.type === 'aws') {
         const awsParsed = awsIntegrationConfigSchema.safeParse(body.config)
         if (!awsParsed.success) {
           return NextResponse.json(

@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import NextLink from 'next/link'
 import { useState } from 'react'
-import { AWS_ALL_REGIONS, ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl } from '@seiton/shared'
+import { AWS_ALL_REGIONS, ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl, supportsOwnerLabels, type OwnerLabelKeys } from '@seiton/shared'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { ExternalLink } from '@/components/external-link'
@@ -14,6 +14,7 @@ import { gcpAuthMethodLabel, usesStoredCredential } from '../../integration-summ
 import { AWSConfigDialog } from '../../components/aws-config-dialog'
 import { CredentialDialog } from '../../components/credential-dialog'
 import { IssueRepositoryDialog } from '../../components/issue-repository-dialog'
+import { OwnerLabelsDialog } from '../../components/owner-labels-dialog'
 import { RenameIntegrationDialog } from '../../components/rename-integration-dialog'
 import { DeleteIntegrationDialog } from './delete-integration-dialog'
 import { useIntegrationScanContext } from './integration-scan-provider'
@@ -33,6 +34,7 @@ export type IntegrationOverviewIntegration = {
 export function IntegrationOverview({
   integration,
   info,
+  ownerLabelKeys,
   awsExternalId,
   hasCredential,
   anthropicKeylessEnabled = false,
@@ -42,6 +44,8 @@ export function IntegrationOverview({
 }: {
   integration: IntegrationOverviewIntegration
   info: IntegrationInfoBundle
+  /** オーナーチームと管理者を読み取るラベルのキー */
+  ownerLabelKeys: OwnerLabelKeys
   /** AWS のロールの信頼ポリシーに設定してもらう ExternalId */
   awsExternalId: string
   hasCredential: boolean
@@ -57,6 +61,7 @@ export function IntegrationOverview({
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
   const [showAWSConfigDialog, setShowAWSConfigDialog] = useState(false)
   const [showRepositoryDialog, setShowRepositoryDialog] = useState(false)
+  const [showOwnerLabelsDialog, setShowOwnerLabelsDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -269,6 +274,18 @@ export function IntegrationOverview({
               </Row>
             </>
           )}
+
+          {supportsOwnerLabels(integration.type) && (
+            <>
+              <Row
+                label="チームのラベル"
+                action={canEdit && <RowButton onClick={() => setShowOwnerLabelsDialog(true)}>変更する</RowButton>}
+              >
+                {ownerLabelKeys.team && <Mono>{ownerLabelKeys.team}</Mono>}
+              </Row>
+              <Row label="管理者のラベル">{ownerLabelKeys.admin && <Mono>{ownerLabelKeys.admin}</Mono>}</Row>
+            </>
+          )}
         </dl>
         {integration.type === 'onepassword' && canEdit && (
           <p className="mt-4 text-xs text-muted-foreground">
@@ -345,6 +362,15 @@ export function IntegrationOverview({
           onSaved={() => router.refresh()}
         />
       )}
+
+      <OwnerLabelsDialog
+        open={showOwnerLabelsDialog}
+        onClose={() => setShowOwnerLabelsDialog(false)}
+        integrationId={integration.id}
+        integrationType={integration.type}
+        currentKeys={ownerLabelKeys}
+        onSaved={() => router.refresh()}
+      />
 
       <DeleteIntegrationDialog
         open={showDeleteDialog}

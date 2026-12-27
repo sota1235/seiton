@@ -29,7 +29,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `note_templates` | ノート作成時のメモテンプレート（組織作成時に「標準テンプレート」を初期投入） |
 | `teams` / `team_members` | チームとメンバー |
 | `team_slack_channels` | チームの通知チャンネル（`docs/specs/spec-slack-app.md` §7） |
-| `credential_admins` / `location_admins` | Credential / Location の管理者 |
+| `credential_admins` / `location_admins` | Credential / Location の管理者。`location_admins.source` は、人が追加したもの（`manual`）と接続先のラベルから設定したもの（`label`）を区別する（[ADR 031](../adr/031-owners-from-labels.md)） |
 | `gcp_tenant_service_accounts` | キーレス連携（Google Cloud・Anthropic）でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`・`docs/specs/spec-anthropic-keyless.md`） |
 | `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |
 | `issue_links` | 要対応の対象と外部の Issue の紐付け（`docs/specs/spec-issue-tracker.md`） |
@@ -155,6 +155,7 @@ CREATE TABLE identity_locations (
   config_url      TEXT,                    -- 実態（外部サービス側の設定ページ）の URL。スキャナがタイプと path から組み立てる
   raw_metadata    JSONB,                   -- スキャンで取得した生データ（更新日時等）
   setter_email    TEXT,                    -- 設置者のメールアドレス（特定できた場合）
+  owner_team_id   TEXT REFERENCES teams(id), -- 接続先のラベルから決めたオーナーチーム。書き手はスキャナのみ
   note            TEXT,                    -- 補足メモ（手動 Location のみ編集可能）
   archived_at     TIMESTAMPTZ,             -- アーカイブ日時。NULL なら稼働中
   archived_reason TEXT,                    -- スキャナがアーカイブした理由。'api_disabled' のみ。通常の消失・手動は NULL

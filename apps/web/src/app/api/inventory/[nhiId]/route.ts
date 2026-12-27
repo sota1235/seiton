@@ -59,6 +59,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       managedIntegration: { columns: { id: true, displayName: true } },
       service: true,
       type: true,
+      ownerTeam: { columns: { name: true } },
       nhiLinks: {
         orderBy: (link, { asc }) => [asc(link.createdAt), asc(link.id)],
         with: {
@@ -125,6 +126,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       configUrl: location.configUrl,
       rawMetadata: location.rawMetadata,
       setterEmail: location.setterEmail,
+      ownerTeamName: location.ownerTeam?.name ?? null,
       note: location.note,
       firstDetectedAt: location.firstDetectedAt,
       lastSeenAt: location.lastSeenAt,
@@ -181,6 +183,8 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       userId: admin.user.id,
       name: admin.user.name,
       email: admin.user.email,
+      // 接続先のラベルが正なので、画面からは外せない（切断後はスキャンが動かないため外せる）
+      managedByLabel: admin.source === 'label' && location.integration?.status !== 'disconnected',
       createdAt: admin.createdAt,
     })),
     relatedLocations: [...relatedLocations.values()],

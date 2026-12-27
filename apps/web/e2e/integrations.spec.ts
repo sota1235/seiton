@@ -530,6 +530,45 @@ test.describe('インテグレーション', () => {
     await disconnectFromDetail(page, displayName)
   })
 
+  test('オーナーチームと管理者を読み取るラベルを設定し、空にして解除できる', async ({ page }) => {
+    const displayName = uniqueName('1Password-E2E-Labels')
+
+    await page.goto('/integrations')
+    await connectOnePasswordIntegration(page, displayName)
+    await openIntegrationDetail(page, displayName)
+
+    const teamRow = settingRow(page, 'チームのラベル')
+    const adminRow = settingRow(page, '管理者のラベル')
+    const dialog = page.getByRole('dialog')
+    await teamRow.getByRole('button', { name: '変更する' }).click()
+    await expect(dialog.getByRole('link', { name: 'ラベルの付け方を見る' })).toHaveAttribute(
+      'href',
+      '/docs/integrations/owner-labels',
+    )
+    // 未設定なら既定のキーが入っている
+    await expect(dialog.getByLabel('チームのラベル')).toHaveValue('seiton-team')
+    await expect(dialog.getByLabel('管理者のラベル')).toHaveValue('seiton-owner')
+    await dialog.getByLabel('チームのラベル').fill('squad')
+    await dialog.getByLabel('管理者のラベル').fill('maintainer')
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(teamRow).toContainText('squad')
+    await expect(adminRow).toContainText('maintainer')
+    // ほかの接続設定は変わらない
+    await expect(settingRow(page, '同期タグ')).toContainText('seiton')
+
+    await teamRow.getByRole('button', { name: '変更する' }).click()
+    await dialog.getByLabel('チームのラベル').clear()
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(teamRow).toContainText('—')
+    // 意図して空にした項目には、既定のキーを入れ直さない
+    await teamRow.getByRole('button', { name: '変更する' }).click()
+    await expect(dialog.getByLabel('チームのラベル')).toHaveValue('')
+    await dialog.getByRole('button', { name: 'キャンセル' }).click()
+    await expect(adminRow).toContainText('maintainer')
+
+    await disconnectFromDetail(page, displayName)
+  })
+
   test('スキャン実行の完了をポーリングで検知し、ボタンが元に戻る', async ({ page }) => {
     const displayName = uniqueName('ScanPollOk')
     const { integrationId } = await seedIntegrationOnly(displayName)

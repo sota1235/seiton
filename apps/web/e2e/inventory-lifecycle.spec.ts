@@ -1,11 +1,15 @@
 import { test, expect } from '@playwright/test'
+import { E2E_ADMIN_USER } from './env'
 import {
+  assignLocationToIntegration,
   createCredential,
   createLocation,
   createServiceFixture,
+  createTeam,
   seedCredentialIssuerState,
   seedIntegrationOnly,
   seedLocationArchivedByDisabledApi,
+  seedLocationOwnersFromLabels,
   uniqueName,
 } from './helpers'
 
@@ -343,4 +347,37 @@ test.describe('モバイル幅の Task 一覧', () => {
       )
       .toBeLessThanOrEqual(0)
   })
+})
+
+test('ラベルから設定されたオーナーチームと管理者を表示し、管理者は画面から外せない', async ({
+  page,
+  request,
+}) => {
+  const fixture = await createServiceFixture(request)
+  const location = await createLocation(request, fixture, uniqueName('labeled-secret'))
+  const { integrationId } = await seedIntegrationOnly(uniqueName('LabelInt'), 'aws')
+  await assignLocationToIntegration(location.id, integrationId)
+  const teamName = uniqueName('LabelTeam')
+  const team = await createTeam(request, teamName)
+  await seedLocationOwnersFromLabels(location.id, {
+    teamId: team.id,
+    adminUserId: E2E_ADMIN_USER.id,
+  })
+
+  await page.goto(`/inventory/${location.id}`)
+  await expect(page.getByText(teamName)).toBeVisible()
+  await expect(page.getByText('ラベルから設定')).toBeVisible()
+  const removeButton = page.getByRole('button', { name: `${E2E_ADMIN_USER.name} を管理者から外す` })
+  await expect(removeButton).toBeDisabled()
+  // 「最後の管理者」ではなく、ラベルが理由で外せないことを伝える
+  await expect(removeButton).toHaveAttribute(
+    'title',
+    '外すには、接続先のラベルを変更してからスキャンしてください',
+  )
+
+  // 画面の無効化だけに頼らず、API でも拒否する
+  const res = await request.delete(`/api/inventory/${location.id}/admins`, {
+    data: { userId: E2E_ADMIN_USER.id },
+  })
+  expect(res.status()).toBe(409)
 })

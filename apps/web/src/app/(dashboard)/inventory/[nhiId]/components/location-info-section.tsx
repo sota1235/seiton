@@ -17,6 +17,8 @@ export type LocationInfo = {
   configUrl: string | null
   rawMetadata: unknown
   setterEmail: string | null
+  /** 接続先のラベルから決めたオーナーチーム */
+  ownerTeamName?: string | null
   note: string | null
   firstDetectedAt: string
   lastSeenAt: string
@@ -67,6 +69,7 @@ export function LocationInfoSection({ location }: LocationInfoSectionProps) {
         <DescriptionItem term="初回検知">{formatDateTime(location.firstDetectedAt)}</DescriptionItem>
         <DescriptionItem term="最終スキャン">{formatDateTime(location.lastSeenAt)}</DescriptionItem>
         {location.setterEmail && <DescriptionItem term="設定者">{location.setterEmail}</DescriptionItem>}
+        {location.ownerTeamName && <DescriptionItem term="オーナーチーム">{location.ownerTeamName}</DescriptionItem>}
         {location.note && (
           <DescriptionItem term="Note" wide className="whitespace-pre-wrap">
             {location.note}

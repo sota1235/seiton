@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { db, identityCredentials } from '@seiton/db'
-import { awsExternalIdForOrganization, hasPermission } from '@seiton/shared'
+import { awsExternalIdForOrganization, hasPermission, ownerLabelKeysFromConfig } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { isKeylessAnthropicEnabled } from '@/lib/gcp-tenant-provisioning'
 import { extractIntegrationInfo } from '../integration-info'
@@ -43,6 +43,7 @@ export default async function IntegrationOverviewPage({
         lastError: integration.lastError,
       }}
       info={info}
+      ownerLabelKeys={ownerLabelKeysFromConfig(integration.config)}
       awsExternalId={awsExternalIdForOrganization(organizationId)}
       hasCredential={hasDbCredential}
       anthropicKeylessEnabled={isKeylessAnthropicEnabled()}
