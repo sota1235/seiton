@@ -1,5 +1,5 @@
 /** スキャンして NHI を集めるインテグレーションの種別 */
-export const SCANNABLE_INTEGRATION_TYPES = ['github', 'gcp', 'aws', 'cloudflare', 'onepassword', 'anthropic'] as const
+export const SCANNABLE_INTEGRATION_TYPES = ['github', 'gcp', 'aws', 'cloudflare', 'onepassword', 'anthropic', 'openai', 'devin'] as const
 
 export type ScannableIntegrationType = (typeof SCANNABLE_INTEGRATION_TYPES)[number]
 

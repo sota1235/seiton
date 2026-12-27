@@ -68,6 +68,19 @@ describe('buildIntegrationSummary', () => {
   })
 })
 
+describe('buildIntegrationSummary (devin)', () => {
+  it('スキャン範囲を並べる', () => {
+    expect(buildIntegrationSummary('devin', { devinInfo: { organizationId: 'org-abc' } })).toEqual([
+      { text: 'Devin' },
+      { text: 'Organization ID org-abc' },
+    ])
+    expect(buildIntegrationSummary('devin', { devinInfo: { organizationId: null } })).toEqual([
+      { text: 'Devin' },
+      { text: 'Enterprise 全体' },
+    ])
+  })
+})
+
 describe('gcpAuthMethodLabel', () => {
   it('方式ごとのラベルを返し、未知・未設定は null', () => {
     expect(gcpAuthMethodLabel('impersonation')).toBe('キーレス')
@@ -80,7 +93,7 @@ describe('gcpAuthMethodLabel', () => {
 describe('usesStoredCredential', () => {
   it('AWS だけがキーを預からない', () => {
     expect(usesStoredCredential('aws')).toBe(false)
-    for (const type of ['github', 'gcp', 'cloudflare', 'onepassword', 'anthropic']) {
+    for (const type of ['github', 'gcp', 'cloudflare', 'onepassword', 'anthropic', 'openai', 'devin']) {
       expect(usesStoredCredential(type)).toBe(true)
     }
   })

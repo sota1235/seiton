@@ -18,6 +18,8 @@ import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 import { scanOnePasswordIntegration } from './onepassword'
 import { scanAnthropicIntegration } from './anthropic'
+import { scanOpenAIIntegration } from './openai'
+import { scanDevinIntegration } from './devin'
 
 type Scanner = (integrationId: string, organizationId: string, collector: ScanLogCollector) => Promise<ScanResult>
 
@@ -29,6 +31,8 @@ const SCANNERS: Record<ScannableIntegrationType, Scanner> = {
   aws: scanAWSIntegration,
   onepassword: scanOnePasswordIntegration,
   anthropic: scanAnthropicIntegration,
+  openai: scanOpenAIIntegration,
+  devin: scanDevinIntegration,
 }
 
 export type RunScanOptions = {

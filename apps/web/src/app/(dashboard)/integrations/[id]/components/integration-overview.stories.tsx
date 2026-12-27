@@ -39,6 +39,7 @@ function bundle(info: Partial<IntegrationInfoBundle>): IntegrationInfoBundle {
     cloudflareInfo: null,
     awsInfo: null,
     onePasswordInfo: null,
+    devinInfo: null,
     gitHubIssuesInfo: null,
     ...info,
   }

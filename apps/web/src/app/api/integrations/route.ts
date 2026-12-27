@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { and, eq, ne } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
-import { db, integrations, autoActivateForIntegration, findIssueIntegration, isUniqueViolation } from '@seiton/db'
+import { db, integrations, autoActivateForIntegration, ServiceConfigError, findIssueIntegration, isUniqueViolation } from '@seiton/db'
 import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import { storeCredential, extractPublicIntegrationConfig, type CredentialPayload } from '@seiton/credentials-db'
 import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
@@ -118,6 +118,21 @@ export const POST = withAuth(
       ? { ...config, ...extractPublicIntegrationConfig(credential) }
       : { ...config }
 
+    // インテグレーションに対応するプリセットサービス（Credential / Location）を自動有効化する。
+    // 同名のカスタムサービスがあると有効化できず、スキャンも毎回失敗する。
+    // 接続と認証情報だけが残らないよう、保存する前に行う
+    try {
+      await autoActivateForIntegration(organizationId, type, actor)
+    } catch (err) {
+      if (err instanceof ServiceConfigError && err.code === 'DUPLICATE') {
+        return NextResponse.json(
+          { error: '接続先と同じ名前のカスタムサービスがあるため、接続できません。登録済みの Credential / Location を別のサービスに変更し、Settings でカスタムサービスを削除してから、もう一度接続してください。' },
+          { status: 409 },
+        )
+      }
+      throw err
+    }
+
     const [created] = await db
       .insert(integrations)
       .values({
@@ -146,16 +161,6 @@ export const POST = withAuth(
           .where(and(eq(integrations.id, created.id), eq(integrations.organizationId, organizationId)))
         throw err
       }
-    }
-
-    // インテグレーションに対応するプリセットサービス（Credential / Location）を自動有効化
-    try {
-      await autoActivateForIntegration(organizationId, type, actor)
-    } catch (err) {
-      // Issue 用の接続では、プリセットは預かった鍵をインベントリに載せるためだけに使う。
-      // 同名のカスタムサービスがあるなどで有効化できなくても、接続は成立している
-      if (type !== ISSUE_INTEGRATION_TYPE) throw err
-      console.error('[integrations] プリセットサービスの有効化に失敗しました', err)
     }
 
     // 預かった認証情報を表す管理レコード（Credential / Location / システムノート）を自動生成する

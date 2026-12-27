@@ -545,6 +545,132 @@ export function AnthropicCredentialForm({
   )
 }
 
+export function OpenAICredentialForm({
+  onSubmit,
+  isSaving,
+  error,
+  submitLabel = '保存する',
+  busyLabel = '保存中...',
+}: CredentialFormProps) {
+  const [adminApiKey, setAdminApiKey] = useState('')
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    onSubmit({
+      type: 'openai',
+      adminApiKey,
+    })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <DocsLink
+        slug="integrations/openai"
+        label="Admin API Key の発行とセットアップ手順を見る"
+      />
+      <p className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning">
+        Admin API Key は組織を管理できる強い権限のキーです。seiton はキーの一覧取得にしか使いませんが、
+        預ける前に組織の管理者と共有の可否を確認してください。
+      </p>
+      <TextField
+        label="Admin API Key"
+        required
+        type="password"
+        value={adminApiKey}
+        onChange={(e) => setAdminApiKey(e.target.value)}
+        placeholder="sk-admin-..."
+        className="font-mono"
+        hint="通常の API キー（sk-proj-… など）ではなく、OpenAI Platform の Settings → Organization → Admin keys で発行したキーを貼り付けてください"
+      />
+      <FormSubmit error={error} isSaving={isSaving} label={submitLabel} busyLabel={busyLabel} />
+    </form>
+  )
+}
+
+export function DevinCredentialForm({
+  onSubmit,
+  isSaving,
+  error,
+  submitLabel = '保存する',
+  busyLabel = '保存中...',
+}: CredentialFormProps) {
+  const [apiKey, setApiKey] = useState('')
+  const [scope, setScope] = useState<'organization' | 'enterprise'>('organization')
+  const [organizationId, setOrganizationId] = useState('')
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    onSubmit({
+      type: 'devin',
+      apiKey,
+      ...(scope === 'organization' ? { scope, organizationId } : { scope }),
+    })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <DocsLink slug="integrations/devin" label="API キーの発行とセットアップ手順を見る" />
+      <TextField
+        label="API キー"
+        required
+        type="password"
+        value={apiKey}
+        onChange={(e) => setApiKey(e.target.value)}
+        placeholder="cog_..."
+        className="font-mono"
+        hint="seiton 専用に作成した service user のキー"
+      />
+      <fieldset>
+        <legend className="mb-1.5 block text-sm font-medium">
+          スキャン範囲 <span className="text-danger">*</span>
+        </legend>
+        <div className="space-y-2">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="devin-scan-scope"
+              className="mt-0.5"
+              checked={scope === 'organization'}
+              onChange={() => setScope('organization')}
+            />
+            <span>
+              1 つの組織
+              <span className="mt-0.5 block text-xs text-muted-foreground">Secrets を取り込みます</span>
+            </span>
+          </label>
+          {scope === 'organization' && (
+            <Input
+              type="text"
+              required
+              value={organizationId}
+              onChange={(e) => setOrganizationId(e.target.value)}
+              placeholder="org-abc123def456"
+              aria-label="Organization ID"
+              className="font-mono"
+            />
+          )}
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="devin-scan-scope"
+              className="mt-0.5"
+              checked={scope === 'enterprise'}
+              onChange={() => setScope('enterprise')}
+            />
+            <span>
+              Enterprise 全体
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                全組織の Secrets と Service User API Key を取り込みます。Devin Enterprise の契約が必要です
+              </span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+      <FormSubmit error={error} isSaving={isSaving} label={submitLabel} busyLabel={busyLabel} />
+    </form>
+  )
+}
+
 export function CloudflareCredentialForm({
   onSubmit,
   isSaving,

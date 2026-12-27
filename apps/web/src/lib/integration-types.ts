@@ -14,4 +14,6 @@ export const INTEGRATION_TYPE_LABELS: Record<string, string> = {
   onepassword: '1Password',
   anthropic: 'Claude',
   github_issues: 'GitHub Issues',
+  openai: 'OpenAI',
+  devin: 'Devin',
 } satisfies Record<IntegrationType, string>

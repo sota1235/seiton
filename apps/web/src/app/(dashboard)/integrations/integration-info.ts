@@ -34,6 +34,11 @@ export type OnePasswordIntegrationInfo = {
   accountUrl: string | null
 }
 
+export type DevinIntegrationInfo = {
+  /** スキャン対象の組織。null なら Enterprise 全体 */
+  organizationId: string | null
+}
+
 export function extractGitHubInfoFromConfig(config: Record<string, unknown>): GitHubIntegrationInfo | null {
   const appId = typeof config['appId'] === 'string' ? config['appId'] : (typeof config['appId'] === 'number' ? String(config['appId']) : null)
   const installationId = typeof config['installationId'] === 'string' ? config['installationId'] : (typeof config['installationId'] === 'number' ? String(config['installationId']) : null)
@@ -112,6 +117,13 @@ export function extractGitHubIssuesInfoFromConfig(config: Record<string, unknown
   }
 }
 
+export function extractDevinInfoFromConfig(config: Record<string, unknown>): DevinIntegrationInfo | null {
+  const organizationId = config['devinOrganizationId']
+  // 未保存（undefined）は「Enterprise 全体」と区別する
+  if (organizationId !== null && typeof organizationId !== 'string') return null
+  return { organizationId }
+}
+
 /** 種別ごとの表示情報をまとめたもの。種別に該当しないキーは null */
 export type IntegrationInfoBundle = {
   gitHubInfo: GitHubIntegrationInfo | null
@@ -120,6 +132,7 @@ export type IntegrationInfoBundle = {
   awsInfo: AWSIntegrationInfo | null
   onePasswordInfo: OnePasswordIntegrationInfo | null
   gitHubIssuesInfo: GitHubIssuesIntegrationInfo | null
+  devinInfo: DevinIntegrationInfo | null
 }
 
 /**
@@ -134,5 +147,6 @@ export function extractIntegrationInfo(type: string, config: Record<string, unkn
     awsInfo: type === 'aws' ? extractAWSInfoFromConfig(config) : null,
     onePasswordInfo: type === 'onepassword' ? extractOnePasswordInfoFromConfig(config) : null,
     gitHubIssuesInfo: type === 'github_issues' ? extractGitHubIssuesInfoFromConfig(config) : null,
+    devinInfo: type === 'devin' ? extractDevinInfoFromConfig(config) : null,
   }
 }

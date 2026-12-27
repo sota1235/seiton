@@ -212,7 +212,8 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 - **GitHub**: GitHub App の App ID・秘密鍵・Installation ID
 - **Google Cloud**: seiton が払い出すサービスアカウントへのロール付与、またはサービスアカウントキー（`docs/specs/spec-gcp-keyless.md`）
 - **AWS**: 読み取り専用の IAM ロールの ARN とリージョン。信頼ポリシーに画面の ExternalId を設定してもらう
-- **Cloudflare / 1Password / Anthropic**: 各サービスのトークン（1Password は `docs/specs/spec-integration-1password.md`）
+- **Cloudflare / 1Password / Anthropic / OpenAI**: 各サービスのトークン（1Password は `docs/specs/spec-integration-1password.md`）
+- **Devin**: service user の API キーと、スキャン範囲（1 つの組織または Enterprise 全体）
 
 > チーム画面の「GitHub から同期」（`POST /api/teams/sync-github`）だけは、画面で登録した接続ではなく環境変数（`GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY` / `GITHUB_APP_INSTALLATION_ID`）を使う。
 

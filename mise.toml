@@ -2,4 +2,4 @@
 # packageManager（CI・Dockerfile が参照）と揃えること
 [tools]
 node = "24"
-pnpm = "12.8.1"
+pnpm = "12.30.1"

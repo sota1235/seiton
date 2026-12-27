@@ -84,11 +84,21 @@ rules:
     patterns:
       - Anthropic Console
       - Claude コンソール
+  - expected: OpenAI
+    patterns:
+      - オープンAI
+      - Open AI
   - expected: Admin API Key
     patterns:
       - Admin APIキー
       - 管理者 API キー
       - Admin キー
+  - expected: Devin
+    patterns:
+      - デビン
+  - expected: service user
+    patterns:
+      - サービスユーザー
   - expected: Workers
     patterns:
       - ワーカーズ

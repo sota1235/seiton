@@ -224,6 +224,28 @@ describe('normalizeCredentialInput (anthropic)', () => {
   })
 })
 
+describe('normalizeCredentialInput (openai)', () => {
+  const validKey = `sk-admin-${'A'.repeat(60)}`
+
+  it('前後の空白を落とした Admin API Key で credential を置き換える', () => {
+    expect(normalizeCredentialInput({ type: 'openai', adminApiKey: ` ${validKey}\n` })).toEqual({
+      ok: true,
+      credential: { type: 'openai', adminApiKey: validKey },
+    })
+  })
+
+  it.each([
+    [`sk-proj-${'A'.repeat(60)}`, '通常の API キー'],
+    ['broken key', 'Admin API Key の形式'],
+  ])('%s は原因別メッセージでエラーにする', (adminApiKey, message) => {
+    const result = normalizeCredentialInput({ type: 'openai', adminApiKey })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain(message)
+  })
+})
+
 describe('normalizeCredentialInput (onepassword)', () => {
   const validToken = `ops_${'A'.repeat(40)}`
 
@@ -249,5 +271,30 @@ describe('normalizeCredentialInput (onepassword)', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toContain('Service Account トークンの形式')
+  })
+})
+
+describe('normalizeCredentialInput (devin)', () => {
+  const apiKey = `cog_${'A'.repeat(40)}`
+
+  it('組織を指定した入力は、正規化したキーと Organization ID を返す', () => {
+    expect(
+      normalizeCredentialInput({ type: 'devin', apiKey: ` ${apiKey}\n`, scope: 'organization', organizationId: ' org-abc123 ' }),
+    ).toEqual({ ok: true, credential: { type: 'devin', apiKey, organizationId: 'org-abc123' } })
+  })
+
+  it('Enterprise 全体の入力は organizationId を null にする', () => {
+    expect(normalizeCredentialInput({ type: 'devin', apiKey, scope: 'enterprise' })).toEqual({
+      ok: true,
+      credential: { type: 'devin', apiKey, organizationId: null },
+    })
+  })
+
+  it('旧形式のキーと不正な Organization ID は、原因別のメッセージで弾く', () => {
+    const legacy = normalizeCredentialInput({ type: 'devin', apiKey: `apk_${'A'.repeat(40)}`, scope: 'enterprise' })
+    expect(legacy).toMatchObject({ ok: false, error: expect.stringContaining('旧形式の API キー') })
+
+    const badOrg = normalizeCredentialInput({ type: 'devin', apiKey, scope: 'organization', organizationId: 'my-org' })
+    expect(badOrg).toMatchObject({ ok: false, error: expect.stringContaining('Organization ID') })
   })
 })

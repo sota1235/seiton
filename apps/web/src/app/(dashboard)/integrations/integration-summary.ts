@@ -57,6 +57,10 @@ export function buildIntegrationSummary(
     if (pending > 0) parts.push({ text: `同期候補 ${pending} 件`, emphasis: true })
   } else if (type === 'github_issues' && info.gitHubIssuesInfo?.repository) {
     parts.push({ text: info.gitHubIssuesInfo.repository })
+  } else if (type === 'devin' && info.devinInfo) {
+    parts.push({
+      text: info.devinInfo.organizationId ? `Organization ID ${info.devinInfo.organizationId}` : 'Enterprise 全体',
+    })
   }
 
   return parts
