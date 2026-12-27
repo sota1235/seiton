@@ -23,6 +23,11 @@ vi.mock('@seiton/db', () => ({
   users: { id: 'id' },
   integrations: {},
   autoActivateForIntegration: mocks.autoActivateForIntegration,
+  ServiceConfigError: class ServiceConfigError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+    }
+  },
 }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: () => 'test-id' }))
 
@@ -95,6 +100,21 @@ describe('POST /api/integrations', () => {
       mockCtx,
     )
     expect(res.status).toBe(201)
+  })
+
+  it('同名のカスタムサービスがあれば 409 を返し、接続を作らない', async () => {
+    const { ServiceConfigError } = await import('@seiton/db')
+    mocks.autoActivateForIntegration.mockRejectedValueOnce(new ServiceConfigError('exists', 'DUPLICATE'))
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify(validBody),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(409)
+    expect(mocks.insert).not.toHaveBeenCalled()
   })
 
   it('config に許可リスト外のキーを含むリクエストは 400 を返す', async () => {

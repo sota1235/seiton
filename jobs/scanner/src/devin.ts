@@ -66,10 +66,6 @@ type ApiKeyDiscovery = {
   keys: DiscoveredKey[]
   /** キーの一覧を取得できなかった service user。消失の判定から除外する */
   failedServiceUserIds: string[]
-  /** 新しい Credential として登録しない service user（スキャンに使っているキー自身の持ち主） */
-  selfServiceUserId: string | null
-  /** 自身を特定できなかった。true なら新しい Credential を登録しない */
-  selfUnresolved: boolean
 }
 
 function errorMessage(err: unknown): string {
@@ -109,6 +105,16 @@ async function discoverSecrets(
   return { organizations, secrets: secrets.flat(), failedOrganizationIds }
 }
 
+/** スキャンに使っているキー自身の service user。特定できなければ undefined、service user のキーでなければ null */
+async function resolveSelfServiceUserId(apiKey: string, collector: ScanLogCollector): Promise<string | null | undefined> {
+  try {
+    return await fetchSelfServiceUserId(apiKey)
+  } catch (err) {
+    collector.info(`スキャンに使っているキー自身の service user を特定できませんでした: ${errorMessage(err)}`)
+    return undefined
+  }
+}
+
 /** service user の API キーを集める。一覧を取得できる見込みがなければ null（消失の判定もしない） */
 async function discoverApiKeys(apiKey: string, collector: ScanLogCollector): Promise<ApiKeyDiscovery | null> {
   let serviceUsers: DevinServiceUser[]
@@ -119,17 +125,6 @@ async function discoverApiKeys(apiKey: string, collector: ScanLogCollector): Pro
       `service user の一覧を取得できないため、API キーの取り込みをスキップします。View Account Membership の権限を確認してください: ${errorMessage(err)}`,
     )
     return null
-  }
-
-  let selfServiceUserId: string | null = null
-  let selfUnresolved = false
-  try {
-    selfServiceUserId = await fetchSelfServiceUserId(apiKey)
-  } catch (err) {
-    selfUnresolved = true
-    collector.warn(
-      `スキャンに使っているキー自身を特定できないため、二重登録を避けて新しい API キーの登録を次回に見送ります: ${errorMessage(err)}`,
-    )
   }
 
   const failures: { serviceUserId: string; message: string }[] = []
@@ -156,8 +151,6 @@ async function discoverApiKeys(apiKey: string, collector: ScanLogCollector): Pro
   return {
     keys: keys.flat(),
     failedServiceUserIds: failures.map((f) => f.serviceUserId),
-    selfServiceUserId,
-    selfUnresolved,
   }
 }
 
@@ -221,13 +214,23 @@ export async function scanDevinIntegration(
 
   const { organizations, secrets, failedOrganizationIds } = await discoverSecrets(apiKey, devinOrganizationId, collector)
   const apiKeys = devinOrganizationId === null ? await discoverApiKeys(apiKey, collector) : null
+  const selfServiceUserId = await resolveSelfServiceUserId(apiKey, collector)
+  if (apiKeys && selfServiceUserId === undefined) {
+    collector.warn('二重登録を避けるため、新しい API キーの登録を次回に見送ります')
+  }
 
   // Secrets も API キーも 1 つも見えないのは、個別の失敗ではなくキーや権限の問題。
   // 「一部失敗」にすると、何も取り込めていないことに気づきにくい
-  const noSecretsVisible = organizations.length > 0 && failedOrganizationIds.length === organizations.length
+  const noSecretsVisible = failedOrganizationIds.length === organizations.length
   const noKeysVisible = apiKeys === null || (apiKeys.keys.length === 0 && apiKeys.failedServiceUserIds.length > 0)
   if (noSecretsVisible && noKeysVisible) {
     throw new Error('Devin の Secrets と API キーをどちらも取得できませんでした。API キーの有効期限とロールの権限を確認してください')
+  }
+
+  // Enterprise には必ず組織があるため、0 件は権限の問題とみなし、消えたとは判定しない
+  const noOrganizations = organizations.length === 0
+  if (noOrganizations) {
+    collector.warn('組織が 1 つも見つからないため、Secrets の同期をスキップします。View Organizations の権限を確認してください')
   }
 
   collector.info(
@@ -254,6 +257,47 @@ export async function scanDevinIntegration(
       credentialsUpdated: 0,
     }
 
+    // 預かっているキーの service user を管理 Credential に残す。キーを差し替えた後や、
+    // 別の接続のスキャンでも、同じキーを二重に登録しないための手がかりになる
+    if (selfServiceUserId) {
+      await tx
+        .update(identityCredentials)
+        .set({ issuerScope: selfServiceUserId })
+        .where(and(
+          eq(identityCredentials.organizationId, organizationId),
+          eq(identityCredentials.managedIntegrationId, integrationId),
+        ))
+    }
+
+    // スキャン範囲を 1 つの組織に変えると、取り込み済みの API キーは同期できなくなる。
+    // 同期元を外さないと「発行元に存在する」とみなされ続け、アーカイブできない
+    if (devinOrganizationId !== null) {
+      await tx
+        .update(identityCredentials)
+        .set({ sourceIntegrationId: null, updatedAt: now })
+        .where(and(
+          eq(identityCredentials.organizationId, organizationId),
+          eq(identityCredentials.sourceIntegrationId, integrationId),
+        ))
+    }
+
+    // Devin で名前を変えても同じ Location として扱えるよう、シークレットの ID で引く
+    const existingLocations = secretType
+      ? await tx.query.identityLocations.findMany({
+          columns: { id: true, identifier: true, rawMetadata: true },
+          where: and(
+            eq(identityLocations.integrationId, integrationId),
+            eq(identityLocations.typeId, secretType.typeId),
+          ),
+        })
+      : []
+    const locationBySecret = new Map(
+      existingLocations.map((row) => {
+        const meta = row.rawMetadata as { organizationId?: string; secretId?: string } | null
+        return [`${meta?.organizationId}/${meta?.secretId}`, row] as const
+      }),
+    )
+
     const seenIdentifiers: string[] = []
     for (const secret of secrets) {
       const name = secret.name ?? secret.secretId
@@ -265,6 +309,10 @@ export async function scanDevinIntegration(
       if (!secretType) continue
 
       const path = `${secret.organizationId}/${name}`
+      const known = locationBySecret.get(`${secret.organizationId}/${secret.secretId}`)
+      if (known && known.identifier !== identifier) {
+        await tx.update(identityLocations).set({ identifier, path }).where(eq(identityLocations.id, known.id))
+      }
       const outcome = await upsertScannedLocation(tx, {
         organizationId,
         integrationId,
@@ -292,6 +340,12 @@ export async function scanDevinIntegration(
         existingRows.flatMap((row) => (row.issuerCredentialId ? [[row.issuerCredentialId, row] as const] : [])),
       )
 
+      // 管理 Credential（差し替えで解放した行を含む）はキー ID を持たず、service user だけを記録している
+      const ownServiceUserIds = new Set(
+        existingRows.flatMap((row) => (!row.issuerCredentialId && row.issuerScope ? [row.issuerScope] : [])),
+      )
+      if (selfServiceUserId) ownServiceUserIds.add(selfServiceUserId)
+
       const issuerStatusById = new Map<string, string | null>()
       const serviceUserIdByCredentialId = new Map<string, string>()
 
@@ -305,9 +359,9 @@ export async function scanDevinIntegration(
           // 最初に見つけた時点で使えないキーは登録しない。Devin のキーは既定で 30 日で切れ、
           // 切れたキーも一覧に残り続けるため、登録すると要対応が過去のキーで埋まる
           if (key.status !== 'active') continue
-          // スキャンに使っているキーは管理 Credential として登録済み。API からはどのキーか
+          // seiton が預かっている（いた）キーは管理 Credential として登録済み。API からはどのキーか
           // 分からないため、同じ service user のキーはすべて登録しない
-          if (apiKeys.selfUnresolved || serviceUser.serviceUserId === apiKeys.selfServiceUserId) continue
+          if (selfServiceUserId === undefined || ownServiceUserIds.has(serviceUser.serviceUserId)) continue
 
           credentialId = createId()
           const name = buildCredentialName(discovered)
@@ -373,13 +427,15 @@ export async function scanDevinIntegration(
     }
 
     // 今回見つからなかった Location をアーカイブする。取得に失敗した組織の分は対象から除く
-    result.deleted = await softDeleteMissingLocations(tx, {
-      integrationId,
-      seenIdentifiers,
-      excludeConditions: failedOrganizationIds.map((id) =>
-        notLike(identityLocations.identifier, `devin_secret:${escapeLikePattern(id)}:%`),
-      ),
-    })
+    if (!noOrganizations) {
+      result.deleted = await softDeleteMissingLocations(tx, {
+        integrationId,
+        seenIdentifiers,
+        excludeConditions: failedOrganizationIds.map((id) =>
+          notLike(identityLocations.identifier, `devin_secret:${escapeLikePattern(id)}:%`),
+        ),
+      })
+    }
 
     result.summary = [
       {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createId } from '@paralleldrive/cuid2'
 import { eq } from 'drizzle-orm'
-import { db, organizations, integrations, identityCredentials, identityLocations } from '@seiton/db'
+import { db, organizations, integrations, identityCredentials, identityLocations, autoActivateForIntegration, resolveServiceKeyType } from '@seiton/db'
 import { createScanLogCollector } from './scan-log-collector'
 import type { DevinServiceUser, DiscoveredDevinApiKey } from './devin-fetch'
 
@@ -15,7 +15,7 @@ import type { DevinServiceUser, DiscoveredDevinApiKey } from './devin-fetch'
 
 const state = vi.hoisted(() => ({
   scope: null as string | null,
-  /** 組織 ID → シークレット名。null は取得失敗 */
+  /** 組織 ID → シークレット名（`ID=名前` で ID を指定できる）。null は取得失敗 */
   secrets: {} as Record<string, string[] | null>,
   serviceUsers: [] as DevinServiceUser[],
   failServiceUsers: false,
@@ -35,7 +35,11 @@ vi.mock('./devin-fetch', () => ({
   fetchOrganizationSecrets: async (_key: string, organizationId: string) => {
     const names = state.secrets[organizationId]
     if (!names) throw new Error(`secrets unavailable: ${organizationId}`)
-    return names.map((name) => ({ organizationId, secretId: `id-${name}`, name, rawMetadata: { name } }))
+    return names.map((entry) => {
+      const [id, renamed] = entry.split('=')
+      const secretId = `id-${id}`
+      return { organizationId, secretId, name: renamed ?? id, rawMetadata: { secretId } }
+    })
   },
   fetchServiceUsers: async () => {
     if (state.failServiceUsers) throw new Error('forbidden')
@@ -114,7 +118,7 @@ async function locations(fixture: Fixture) {
 }
 
 beforeEach(() => {
-  Object.assign(state, { scope: null, secrets: {}, serviceUsers: [], failServiceUsers: false, keys: {}, self: null })
+  Object.assign(state, { scope: null, secrets: { 'org-0': [] }, serviceUsers: [], failServiceUsers: false, keys: {}, self: null })
 })
 
 describe('scanDevinIntegration', () => {
@@ -252,6 +256,69 @@ describe('scanDevinIntegration', () => {
     const rows = await credentials(fixture)
     expect([...rows.keys()]).toEqual(['k1'])
     expect(rows.get('k1')!.issuerStatus).toBe('expired')
+  })
+
+  it('シークレットの名前が変わっても、同じ Location を使い続ける', async () => {
+    const fixture = await createFixture()
+    state.secrets = { 'org-1': ['A'] }
+    await scan(fixture)
+
+    state.secrets = { 'org-1': ['A=B'] }
+    expect((await scan(fixture)).result).toMatchObject({ created: 0, updated: 1, deleted: 0 })
+    expect(await locations(fixture)).toEqual({ 'org-1/B': false })
+  })
+
+  it('組織が 1 つも見えなければ、既存の Location を残して一部失敗にする', async () => {
+    const fixture = await createFixture()
+    state.secrets = { 'org-1': ['A'] }
+    await scan(fixture)
+
+    state.secrets = {}
+    expect((await scan(fixture)).partial).toBe(true)
+    expect(await locations(fixture)).toEqual({ 'org-1/A': false })
+
+    state.failServiceUsers = true
+    await expect(scan(fixture)).rejects.toThrow('どちらも取得できませんでした')
+  })
+
+  it('スキャン範囲を 1 つの組織に変えたら API キーの同期をやめ、戻したら再開する', async () => {
+    const fixture = await createFixture()
+    state.serviceUsers = [user('ci')]
+    state.keys = { ci: [key('k1')] }
+    await scan(fixture)
+
+    state.scope = 'org-0'
+    await scan(fixture)
+    expect((await credentials(fixture)).get('k1')).toMatchObject({ sourceIntegrationId: null, issuerMissingSince: null })
+
+    state.scope = null
+    expect((await scan(fixture)).result.credentialsCreated).toBe(0)
+    expect((await credentials(fixture)).get('k1')!.sourceIntegrationId).toBe(fixture.integrationId)
+  })
+
+  it('キーを差し替えた後も、以前預かっていたキーを新しく登録しない', async () => {
+    const fixture = await createFixture()
+    await autoActivateForIntegration(fixture.organizationId, 'devin', { actorType: 'system', actorId: null })
+    const keyType = await resolveServiceKeyType(fixture.organizationId, 'Devin', 'Service User API Key')
+    const managedId = createId()
+    await db.insert(identityCredentials).values({
+      id: managedId,
+      organizationId: fixture.organizationId,
+      serviceId: keyType!.serviceId,
+      keyTypeId: keyType!.keyTypeId,
+      identifierHint: 'fingerprint',
+      managedIntegrationId: fixture.integrationId,
+    })
+    state.serviceUsers = [user('old'), user('new')]
+    state.self = 'old'
+    state.keys = { old: [key('k-old')], new: [] }
+    await scan(fixture)
+
+    // 差し替えると、以前の管理 Credential は解放されて残る
+    await db.update(identityCredentials).set({ managedIntegrationId: null }).where(eq(identityCredentials.id, managedId))
+    state.self = 'new'
+    state.keys = { old: [key('k-old')], new: [key('k-new')] }
+    expect((await scan(fixture)).result.credentialsCreated).toBe(0)
   })
 
   it('Secrets も API キーも取得できなければ失敗させる', async () => {
