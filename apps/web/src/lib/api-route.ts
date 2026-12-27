@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import type { z } from 'zod'
+import { secretInputResponse, type SecretFields } from './secret-input'
 
 export type RouteContext = { params: Promise<Record<string, string>> }
 export type RouteHandler = (req: NextRequest, ctx: RouteContext) => Promise<Response>
@@ -18,6 +19,8 @@ export type RouteOptions<P extends AnySchema | undefined, B extends AnySchema | 
   params?: P
   /** リクエストボディのスキーマ。検証に失敗すると 400 `{ error: <flatten()> }` */
   body?: B
+  /** キーの値を受け取ってよい項目。指定しない項目に値が入っていれば 400 で拒否する */
+  secretFields?: SecretFields
   /**
    * サービス層の例外を HTTP レスポンスに変換する（`credentialErrorResponse` 等）。
    * null を返した例外はそのまま rethrow され、500 として顕在化する
@@ -58,6 +61,8 @@ export async function runRoute<Ctx, P extends AnySchema | undefined, B extends A
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
     }
+    const rejected = secretInputResponse(parsed.data, options.secretFields)
+    if (rejected) return rejected
     body = parsed.data
   }
 

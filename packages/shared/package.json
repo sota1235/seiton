@@ -9,6 +9,7 @@
     "./api-token": "./src/api-token.ts",
     "./demo": "./src/demo.ts",
     "./leak": "./src/leak.ts",
+    "./secret-value": "./src/secret-value.ts",
     "./github-private-key": "./src/github-private-key.ts",
     "./gcp-service-account-key": "./src/gcp-service-account-key.ts",
     "./gcp-service-account-email": "./src/gcp-service-account-email.ts",
