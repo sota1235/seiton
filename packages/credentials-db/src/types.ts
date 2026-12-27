@@ -57,6 +57,15 @@ export type AnthropicCredentialPayload = {
 }
 
 /**
+ * OpenAI の Admin API Key（OpenAI Platform の Settings → Organization → Admin keys で発行）。
+ * 組織の管理操作ができるキーのため、スキャンに必要な読み取りにしか使わない
+ */
+export type OpenAICredentialPayload = {
+  type: 'openai'
+  adminApiKey: string
+}
+
+/**
  * Devin の API キー（service user のキー）。
  * organizationId が null なら Enterprise 全体、値があればその組織だけをスキャンする
  */
@@ -72,4 +81,5 @@ export type CredentialPayload =
   | CloudflareCredentialPayload
   | OnePasswordCredentialPayload
   | AnthropicCredentialPayload
+  | OpenAICredentialPayload
   | DevinCredentialPayload

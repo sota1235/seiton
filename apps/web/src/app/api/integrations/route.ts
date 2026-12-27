@@ -93,13 +93,14 @@ export const POST = withAuth(
       : { ...config }
 
     // インテグレーションに対応するプリセットサービス（Credential / Location）を自動有効化する。
-    // 失敗したときに使えない接続だけが残らないよう、接続を作る前に行う
+    // 同名のカスタムサービスがあると有効化できず、スキャンも毎回失敗する。
+    // 接続と認証情報だけが残らないよう、保存する前に行う
     try {
       await autoActivateForIntegration(organizationId, type, actor)
     } catch (err) {
       if (err instanceof ServiceConfigError && err.code === 'DUPLICATE') {
         return NextResponse.json(
-          { error: '接続するサービスと同じ名前のカスタムサービスがあるため、接続できません。登録済みの Credential / Location を別のサービスへ移し、Settings でカスタムサービスを削除してから、もう一度接続してください。' },
+          { error: '接続先と同じ名前のカスタムサービスがあるため、接続できません。登録済みの Credential / Location を別のサービスに変更し、Settings でカスタムサービスを削除してから、もう一度接続してください。' },
           { status: 409 },
         )
       }

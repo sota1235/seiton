@@ -93,7 +93,7 @@ describe('gcpAuthMethodLabel', () => {
 describe('usesStoredCredential', () => {
   it('AWS だけがキーを預からない', () => {
     expect(usesStoredCredential('aws')).toBe(false)
-    for (const type of ['github', 'gcp', 'cloudflare', 'onepassword', 'anthropic', 'devin']) {
+    for (const type of ['github', 'gcp', 'cloudflare', 'onepassword', 'anthropic', 'openai', 'devin']) {
       expect(usesStoredCredential(type)).toBe(true)
     }
   })

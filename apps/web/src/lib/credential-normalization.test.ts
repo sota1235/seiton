@@ -224,6 +224,28 @@ describe('normalizeCredentialInput (anthropic)', () => {
   })
 })
 
+describe('normalizeCredentialInput (openai)', () => {
+  const validKey = `sk-admin-${'A'.repeat(60)}`
+
+  it('前後の空白を落とした Admin API Key で credential を置き換える', () => {
+    expect(normalizeCredentialInput({ type: 'openai', adminApiKey: ` ${validKey}\n` })).toEqual({
+      ok: true,
+      credential: { type: 'openai', adminApiKey: validKey },
+    })
+  })
+
+  it.each([
+    [`sk-proj-${'A'.repeat(60)}`, '通常の API キー'],
+    ['broken key', 'Admin API Key の形式'],
+  ])('%s は原因別メッセージでエラーにする', (adminApiKey, message) => {
+    const result = normalizeCredentialInput({ type: 'openai', adminApiKey })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain(message)
+  })
+})
+
 describe('normalizeCredentialInput (onepassword)', () => {
   const validToken = `ops_${'A'.repeat(40)}`
 

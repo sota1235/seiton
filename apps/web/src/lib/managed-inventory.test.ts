@@ -141,6 +141,18 @@ describe('extractManagedCredentialInfo', () => {
 
     expect(result.identifierHint).toBeNull()
   })
+
+  it('openai: 部分ヒントと Admin keys ページの URL を導出する', () => {
+    const result = extractManagedCredentialInfo({
+      type: 'openai',
+      adminApiKey: `sk-admin-${'x'.repeat(40)}wxyz`,
+    })
+
+    expect(result).toEqual({
+      identifierHint: 'sk-admin-...wxyz',
+      configUrl: 'https://platform.openai.com/settings/organization/admin-keys',
+    })
+  })
 })
 
 describe('extractManagedCredentialInfo (devin)', () => {

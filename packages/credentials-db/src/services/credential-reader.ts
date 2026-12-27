@@ -10,6 +10,7 @@ import type {
   GCPCredentialPayload,
   GitHubCredentialPayload,
   OnePasswordCredentialPayload,
+  OpenAICredentialPayload,
 } from '../types'
 
 export async function readCredential(
@@ -69,6 +70,15 @@ export async function readAnthropicCredential(
 ): Promise<AnthropicCredentialPayload | null> {
   const payload = await readCredential(integrationId, organizationId)
   if (!payload || payload.type !== 'anthropic') return null
+  return payload
+}
+
+export async function readOpenAICredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<OpenAICredentialPayload | null> {
+  const payload = await readCredential(integrationId, organizationId)
+  if (!payload || payload.type !== 'openai') return null
   return payload
 }
 

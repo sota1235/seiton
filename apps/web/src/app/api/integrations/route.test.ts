@@ -23,7 +23,7 @@ vi.mock('@seiton/db', () => ({
   users: { id: 'id' },
   integrations: {},
   autoActivateForIntegration: mocks.autoActivateForIntegration,
-  ServiceConfigError: class ServiceConfigError extends Error {
+  ServiceConfigError: class extends Error {
     constructor(message: string, public readonly code: string) {
       super(message)
     }
@@ -31,6 +31,7 @@ vi.mock('@seiton/db', () => ({
 }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: () => 'test-id' }))
 
+import { ServiceConfigError } from '@seiton/db'
 import { GET, POST } from './route'
 
 const ADMIN_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
@@ -102,18 +103,16 @@ describe('POST /api/integrations', () => {
     expect(res.status).toBe(201)
   })
 
-  it('同名のカスタムサービスがあれば 409 を返し、接続を作らない', async () => {
-    const { ServiceConfigError } = await import('@seiton/db')
-    mocks.autoActivateForIntegration.mockRejectedValueOnce(new ServiceConfigError('exists', 'DUPLICATE'))
+  it('同名のカスタムサービスがある場合は、何も保存せず 409 を返す', async () => {
+    mocks.autoActivateForIntegration.mockRejectedValueOnce(new ServiceConfigError('重複', 'DUPLICATE'))
+
     const res = await POST(
-      makeRequest('http://localhost/api/integrations', {
-        method: 'POST',
-        body: JSON.stringify(validBody),
-        headers: { 'Content-Type': 'application/json' },
-      }),
+      makeRequest('http://localhost/api/integrations', { method: 'POST', body: JSON.stringify(validBody) }),
       mockCtx,
     )
+
     expect(res.status).toBe(409)
+    expect((await res.json()).error).toContain('カスタムサービスを削除')
     expect(mocks.insert).not.toHaveBeenCalled()
   })
 

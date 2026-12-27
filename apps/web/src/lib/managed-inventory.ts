@@ -8,6 +8,8 @@ import {
   devinApiSettingsUrl,
   extractServiceAccountKeyId,
   onepasswordServiceAccountsUrl,
+  openaiAdminKeysUrl,
+  openaiPartialKeyHint,
 } from '@seiton/shared'
 import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
 import { cloudflareApiTokenFingerprint } from '@seiton/shared/cloudflare-api-token'
@@ -77,6 +79,13 @@ export function extractManagedCredentialInfo(
         // Console と突き合わせられ、差し替え（ローテーション）の検知にも足りる
         identifierHint: anthropicPartialKeyHint(credential.adminApiKey),
         configUrl: anthropicAdminKeysUrl(),
+      }
+    case 'openai':
+      return {
+        // キー ID は値から導出できないため、部分ヒント（プレフィックス + 末尾 4 文字）を格納する。
+        // スキャナはこのヒントで、一覧に現れた自分自身のキーと突き合わせる
+        identifierHint: openaiPartialKeyHint(credential.adminApiKey),
+        configUrl: openaiAdminKeysUrl(),
       }
     case 'devin':
       return {

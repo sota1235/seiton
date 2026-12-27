@@ -228,9 +228,36 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [],
   },
   {
+    name: 'OpenAI',
+    integrationType: 'openai',
+    displayOrder: 7,
+    keyTypes: [
+      {
+        name: 'Project API Key',
+        displayOrder: 0,
+        revocationGuideText:
+          'OpenAI Platform の API keys（platform.openai.com/api-keys）で対象プロジェクトを選び、対象キーを Revoke する。サービスアカウントのキーは、サービスアカウントごと削除しても失効する。',
+      },
+      {
+        name: 'Admin API Key',
+        displayOrder: 1,
+        revocationGuideText:
+          'OpenAI Platform の Settings → Organization → Admin keys（platform.openai.com/settings/organization/admin-keys）から対象キーを Revoke する。組織を管理できるキーのため、失効前に利用箇所の確認を徹底する。',
+      },
+      {
+        // プロジェクトに属さない旧形式のキー。Admin API では列挙できないため手動登録で使う
+        name: 'User API Key (legacy)',
+        displayOrder: 2,
+        revocationGuideText:
+          'キーを発行したユーザーで OpenAI Platform にサインインし、プロフィールの User API keys から対象キーを Revoke する。継続して使う場合は、先に Project API Key へ切り替える。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
     name: '1Password',
     integrationType: 'onepassword',
-    displayOrder: 7,
+    displayOrder: 8,
     keyTypes: [
       {
         name: 'Service Account Token',
@@ -260,7 +287,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Notion',
-    displayOrder: 8,
+    displayOrder: 9,
     keyTypes: [
       {
         name: 'Internal Integration Secret',
@@ -279,7 +306,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Sentry',
-    displayOrder: 9,
+    displayOrder: 10,
     keyTypes: [
       {
         name: 'Organization Token',
@@ -322,7 +349,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Datadog',
-    displayOrder: 10,
+    displayOrder: 11,
     keyTypes: [
       {
         name: 'API Key',
@@ -364,7 +391,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'LaunchDarkly',
-    displayOrder: 11,
+    displayOrder: 12,
     keyTypes: [
       {
         name: 'SDK Key',
@@ -406,7 +433,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Zendesk',
-    displayOrder: 12,
+    displayOrder: 13,
     keyTypes: [
       {
         name: 'API Token',
@@ -427,7 +454,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Braze',
-    displayOrder: 13,
+    displayOrder: 14,
     keyTypes: [
       {
         name: 'REST API Key',
@@ -456,7 +483,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Netlify',
-    displayOrder: 14,
+    displayOrder: 15,
     keyTypes: [
       {
         name: 'Personal Access Token',
@@ -486,7 +513,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Elastic Cloud',
-    displayOrder: 15,
+    displayOrder: 16,
     keyTypes: [
       {
         name: 'Elastic Cloud API Key',
@@ -516,7 +543,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Atlassian',
-    displayOrder: 16,
+    displayOrder: 17,
     keyTypes: [
       {
         name: 'API Token',
@@ -571,7 +598,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   {
     name: 'Devin',
     integrationType: 'devin',
-    displayOrder: 17,
+    displayOrder: 18,
     keyTypes: [
       {
         name: 'Service User API Key',
@@ -602,7 +629,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 18,
+    displayOrder: 19,
     keyTypes: [],
     locationTypes: [
       {

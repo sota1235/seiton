@@ -3,11 +3,11 @@
 import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { Button } from '@/components/ui/button'
-import { AnthropicCredentialForm, CloudflareCredentialForm, DevinCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordCredentialForm } from './credential-forms'
+import { AnthropicCredentialForm, CloudflareCredentialForm, DevinCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordCredentialForm, OpenAICredentialForm } from './credential-forms'
 
 // フォームを持つ種別の一覧。フォームの分岐を追加したらここにも追加する
 // （追加し忘れるとフォームと「未サポート」文言が同時に表示される）
-const SUPPORTED_CREDENTIAL_FORM_TYPES: string[] = ['gcp', 'github', 'cloudflare', 'anthropic', 'onepassword', 'devin']
+const SUPPORTED_CREDENTIAL_FORM_TYPES: string[] = ['gcp', 'github', 'cloudflare', 'anthropic', 'onepassword', 'openai', 'devin']
 
 type CredentialDialogProps = {
   open: boolean
@@ -135,6 +135,14 @@ export function CredentialDialog({
         )}
         {integrationType === 'anthropic' && (
           <AnthropicCredentialForm
+            key={formKey}
+            onSubmit={handleSubmit}
+            isSaving={isSaving}
+            error={error}
+          />
+        )}
+        {integrationType === 'openai' && (
+          <OpenAICredentialForm
             key={formKey}
             onSubmit={handleSubmit}
             isSaving={isSaving}

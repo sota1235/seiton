@@ -117,6 +117,12 @@ const anthropicCredentialSchema = z.object({
   adminApiKey: z.string().min(1),
 })
 
+const openaiCredentialSchema = z.object({
+  type: z.literal('openai'),
+  // NOTE: anthropic と同じ理由で、形式・長さの検証は normalizeOpenAIAdminApiKeyDetailed に任せる
+  adminApiKey: z.string().min(1),
+})
+
 /**
  * Devin のスキャン範囲。Enterprise 全体か、1 つの組織か。
  * NOTE: 形式・長さの検証は credential-normalization.ts で行い、原因別メッセージを返す
@@ -140,6 +146,7 @@ export const credentialSchema = z.union([
   cloudflareCredentialSchema,
   onepasswordCredentialSchema,
   anthropicCredentialSchema,
+  openaiCredentialSchema,
   devinCredentialSchema,
 ])
 

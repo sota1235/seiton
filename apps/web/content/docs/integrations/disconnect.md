@@ -72,6 +72,11 @@ AWS の接続では seiton にアクセスキーを預けていないため、�
 1. [Claude Console](https://console.anthropic.com/) の **Settings → Admin keys** を開きます
 2. seiton に預けていた Admin API Key を **Delete** で削除します（無効化だけしたい場合は **Disable**）
 
+## OpenAI の場合
+
+1. [OpenAI Platform](https://platform.openai.com/settings/organization/admin-keys) の **Settings → Organization → Admin keys** を開きます
+2. seiton に預けていた Admin API Key を失効（Revoke）させます
+
 ## Devin の場合
 
 1. Devin で、service user を作成した画面（組織の **Settings → Devin API**、または **Enterprise settings → Devin API**）の **Service users** タブを開きます

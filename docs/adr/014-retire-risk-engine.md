@@ -46,3 +46,4 @@
 - 2026-12-26: この ADR は、PR #48 の説明とコードをもとに後から書いた
 - 2026-12-26: 廃止のときに、情報の入力を依頼する最初の Slack DM を送る処理（`POST /api/inbox/:id/send-slack-dm`）も一緒に削除された。DM の転送は後から復活したが、最初の DM を送る処理はまだない
 - 2026-12-26: 過剰な権限の検知を足すには、先に scanner が権限を集める必要がある。Google Cloud のサービスアカウントと AWS のアクセスキーは、付与されている権限を取得していない
+- 2026-12-27: 導出の条件を `packages/db/src/services/task-service.ts` に移した。scanner からも同じ判定を使うため（[021](021-issue-tracker-sync.md)）

@@ -77,6 +77,22 @@
 - 「状態が取れる」クラスの連携（`spec-inventory-lifecycle.md` §6.1）として、存在の同期に加えて `issuer_status` / `issuer_credential_id` を `syncCredentialPresence` の `issuerStateById` で毎スキャン同期する。突合は `issuer_credential_id`（Anthropic の `id`）で行い、同じ部分ヒントで手動登録された行（発行元 ID 未設定）は引き取る
 - Admin API Key 自身を列挙する API は無いため Cloudflare のような自己除外は不要。ワークスペース一覧の取得失敗は警告のみで継続する（キー一覧の取得失敗はスキャン失敗）
 
+#### OpenAI
+
+| 対象 | 取得情報 |
+| --- | --- |
+| Project API Keys | キー ID、名前、伏せ字入りの値、状態（active / inactive）、プロジェクト、所有者、所有者のアクセス状況、作成日、有効期限、最終使用日時 |
+| Admin API Keys | キー ID、名前、伏せ字入りの値、所有者、作成日、有効期限、最終使用日時（状態は返らない） |
+
+- 使用 API: OpenAI Admin API（`GET /v1/organization/projects`、`GET /v1/organization/projects/{project_id}/api_keys`、`GET /v1/organization/admin_api_keys`。`after` カーソルでページング）
+- 認証: Admin API Key（Bearer。必要な権限は `api.management.read`）
+- どちらも `identity_credentials` として保存（keyType: `Project API Key` / `Admin API Key`）。Location は作成しない（設置先は Admin API から分からない）
+- 突合は `issuer_credential_id`（OpenAI の `id`）で行う。見つからなければ、発行元 ID が未設定で部分ヒントの合う行を引き取る。伏せ字の見せ方は保証されていないため、`openaiKeyHintsMatch` で先頭と末尾の見えている範囲が矛盾しないかを比べる
+- 預かっている Admin API Key 自身も一覧に現れる。管理 Credential と突き合わせ、二重登録しない（`spec-integration-credential-self-management.md` §3）
+- 所有者がプロジェクトから外れたキーは API の既定では返らないため、`owner_project_access=any` を付けて含める。`status` は、履歴の取得に対応していない組織で `all` が 400 になるため渡さない
+- 部分失敗: 一部のプロジェクトのキー取得に失敗した場合は警告を残して続行し、そのプロジェクトの Credential を消失判定から外す（`issuer_scope` = プロジェクト ID）。Admin API Key の一覧の失敗も警告のみ。429 / 5xx は `Retry-After` に従って送り直す。預かったキー自身が一覧に居ない回は、一覧を正しく読めていないとみなし、Admin API Key の消失判定をしない。プロジェクト一覧、または全プロジェクトのキー取得に失敗した場合はスキャン失敗
+- アーカイブ済みのプロジェクトはキー一覧を取得できないため対象外。アーカイブすると、そのキーは「発行元から消えた」扱いになる
+
 #### Devin
 
 | 対象 | 取得情報 | 登録先 |
@@ -86,7 +102,7 @@
 
 - 使用 API: Devin API v3（`GET /v3/organizations/{org_id}/secrets`、`/v3/enterprise/organizations`、`/v3/enterprise/members/service-users`、`/v3beta1/enterprise/service-users/{id}/api-keys`、`/v3/self`）。API キーの一覧だけは beta
 - 認証: service user の API キー（Bearer）。必要な権限は `apps/web/content/docs/integrations/devin.md`
-- 範囲: 接続時に、1 つの組織か Enterprise 全体かを選ぶ（[ADR 021](../adr/021-devin-scan-scope.md)）
+- 範囲: 接続時に、1 つの組織か Enterprise 全体かを選ぶ（[ADR 022](../adr/022-devin-scan-scope.md)）
 - 「状態が取れる」クラスの連携として `issuer_status`（`active` / `revoked` / `expired` / `inactive`）を同期する。API は状態を文字列で返さないため、`revoked_at`・`expires_at`・`is_active` と、service user の削除・期限から決める
 - 初めて見つけた時点で `active` でないキーと、スキャンに使っているキーと同じ service user のキーは登録しない。登録済みのものは同期を続ける
 - 一部の組織・service user の取得に失敗したときは、その分だけをアーカイブ・消失の判定から除き、`partial` にする。Secrets と API キーがどちらも取れないときは失敗にする

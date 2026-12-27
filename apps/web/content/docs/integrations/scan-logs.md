@@ -37,6 +37,7 @@ order: 5
   - AWS: Secrets Manager シークレット、IAM アクセスキー
   - Cloudflare: Workers シークレット、Account API Token
   - Claude: API キー
+  - OpenAI: プロジェクトの API キー、Admin API Key
   - Devin: Secrets、Service User API Key（Enterprise 全体をスキャンする接続のみ）
 - **実行中に記録されたログ** — 警告・エラー・主要な処理の記録
 

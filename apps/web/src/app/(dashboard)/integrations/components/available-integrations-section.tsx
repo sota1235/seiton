@@ -36,6 +36,10 @@ const availableIntegrations: { type: IntegrationType; description: string }[] = 
     description: 'Claude Console の API キーをスキャン（状態を同期）',
   },
   {
+    type: 'openai',
+    description: 'プロジェクトの API キー / Admin API Key をスキャン',
+  },
+  {
     type: 'devin',
     description: 'Devin の Secrets / Service User API Key をスキャン',
   },

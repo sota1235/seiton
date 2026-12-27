@@ -69,6 +69,20 @@ describe('credential-reader', () => {
     })
   })
 
+  describe('readOpenAICredential', () => {
+    it('OpenAI タイプの credential を返し、他タイプでは null を返す', async () => {
+      const payload = { type: 'openai', adminApiKey: 'sk-admin-secret' }
+      mockFindFirst.mockResolvedValue({ encryptedPayload: 'encrypted' })
+      mockDecrypt.mockResolvedValue(JSON.stringify(payload))
+
+      const { readOpenAICredential } = await import('./credential-reader')
+      expect(await readOpenAICredential('int-1', 'org-1')).toEqual(payload)
+
+      mockDecrypt.mockResolvedValue(JSON.stringify({ type: 'anthropic', adminApiKey: 'k' }))
+      expect(await readOpenAICredential('int-1', 'org-1')).toBeNull()
+    })
+  })
+
   describe('readDevinCredential', () => {
     it('Devin タイプの credential を返し、他タイプでは null を返す', async () => {
       const payload = { type: 'devin', apiKey: 'cog_secret', organizationId: null }

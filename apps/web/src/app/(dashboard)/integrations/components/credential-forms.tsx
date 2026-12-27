@@ -545,6 +545,48 @@ export function AnthropicCredentialForm({
   )
 }
 
+export function OpenAICredentialForm({
+  onSubmit,
+  isSaving,
+  error,
+  submitLabel = '保存する',
+  busyLabel = '保存中...',
+}: CredentialFormProps) {
+  const [adminApiKey, setAdminApiKey] = useState('')
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    onSubmit({
+      type: 'openai',
+      adminApiKey,
+    })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <DocsLink
+        slug="integrations/openai"
+        label="Admin API Key の発行とセットアップ手順を見る"
+      />
+      <p className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning">
+        Admin API Key は組織を管理できる強い権限のキーです。seiton はキーの一覧取得にしか使いませんが、
+        預ける前に組織の管理者と共有の可否を確認してください。
+      </p>
+      <TextField
+        label="Admin API Key"
+        required
+        type="password"
+        value={adminApiKey}
+        onChange={(e) => setAdminApiKey(e.target.value)}
+        placeholder="sk-admin-..."
+        className="font-mono"
+        hint="通常の API キー（sk-proj-… など）ではなく、OpenAI Platform の Settings → Organization → Admin keys で発行したキーを貼り付けてください"
+      />
+      <FormSubmit error={error} isSaving={isSaving} label={submitLabel} busyLabel={busyLabel} />
+    </form>
+  )
+}
+
 export function DevinCredentialForm({
   onSubmit,
   isSaving,

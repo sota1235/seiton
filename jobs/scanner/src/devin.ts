@@ -183,7 +183,7 @@ function buildCredentialName({ key, serviceUser }: DiscoveredKey): string {
  * - Enterprise 全体をスキャンする接続では、service user の API キーを Credential として登録し、
  *   発行元の状態を同期する。組織単位のキーでは API キーを一覧できないため、Secrets だけを取り込む
  *
- * docs/adr/021-devin-scan-scope.md
+ * docs/adr/022-devin-scan-scope.md
  */
 export async function scanDevinIntegration(
   integrationId: string,

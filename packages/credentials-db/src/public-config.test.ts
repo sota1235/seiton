@@ -45,6 +45,13 @@ const anthropicCredential: CredentialPayload = {
   adminApiKey: ANTHROPIC_ADMIN_API_KEY,
 }
 
+const OPENAI_ADMIN_API_KEY = `sk-admin-${'S'.repeat(60)}`
+
+const openaiCredential: CredentialPayload = {
+  type: 'openai',
+  adminApiKey: OPENAI_ADMIN_API_KEY,
+}
+
 const DEVIN_API_KEY = `cog_${'S'.repeat(40)}`
 
 const devinCredential: CredentialPayload = {
@@ -127,8 +134,9 @@ describe('extractPublicIntegrationConfig', () => {
     })
   })
 
-  it('Anthropic は公開できる情報を持たないため空を返す', () => {
+  it('Anthropic / OpenAI は公開できる情報を持たないため空を返す', () => {
     expect(extractPublicIntegrationConfig(anthropicCredential)).toEqual({})
+    expect(extractPublicIntegrationConfig(openaiCredential)).toEqual({})
   })
 
   it('Devin はスキャン範囲だけを抽出し、Enterprise 全体なら null を明示する', () => {
@@ -143,6 +151,7 @@ describe('extractPublicIntegrationConfig', () => {
     ['github', githubCredential, GH_PRIVATE_KEY],
     ['cloudflare', cloudflareCredential, CF_API_TOKEN],
     ['anthropic', anthropicCredential, ANTHROPIC_ADMIN_API_KEY],
+    ['openai', openaiCredential, OPENAI_ADMIN_API_KEY],
     ['devin', devinCredential, DEVIN_API_KEY],
   ] as const)('%s: 秘密鍵は戻り値に一切含まれない', (_type, credential, secret) => {
     const serialized = JSON.stringify(extractPublicIntegrationConfig(credential))
@@ -160,6 +169,7 @@ describe('extractPublicIntegrationConfig', () => {
     ['github', githubCredential],
     ['cloudflare', cloudflareCredential],
     ['anthropic', anthropicCredential],
+    ['openai', openaiCredential],
     ['devin', devinCredential],
   ] as const)('%s: 許可リスト外のキーを返さない', (_type, credential) => {
     const keys = Object.keys(extractPublicIntegrationConfig(credential))

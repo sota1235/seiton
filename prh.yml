@@ -80,6 +80,10 @@ rules:
     patterns:
       - Anthropic Console
       - Claude コンソール
+  - expected: OpenAI
+    patterns:
+      - オープンAI
+      - Open AI
   - expected: Admin API Key
     patterns:
       - Admin APIキー
