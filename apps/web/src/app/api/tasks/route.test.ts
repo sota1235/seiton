@@ -38,9 +38,6 @@ vi.mock('@seiton/db', () => ({
   },
   organizations: {},
   users: { id: 'id' },
-}))
-
-vi.mock('./task-queries', () => ({
   getUnlinkedTasks: mocks.getUnlinkedTasks,
   getRotationDueTasks: mocks.getRotationDueTasks,
   getExpiredTasks: mocks.getExpiredTasks,

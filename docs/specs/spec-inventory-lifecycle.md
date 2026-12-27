@@ -97,7 +97,7 @@ stateDiagram
 
 ## 5. 要対応（アテンション）の導出一覧
 
-以下はすべて保存しない導出条件。`task-queries.ts` の既存パターン（`rotation_due` / `note_unattached`）に条件を追加する形で実装する。
+以下はすべて保存しない導出条件。`packages/db/src/services/task-service.ts`（以前の `task-queries.ts`）の既存パターン（`rotation_due` / `note_unattached`）に条件を追加する形で実装する。
 
 | # | 対象 | 条件 | 意味・促すアクション |
 |---|---|---|---|

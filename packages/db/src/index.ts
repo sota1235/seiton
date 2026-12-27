@@ -270,3 +270,30 @@ export {
   TEAM_SLACK_CHANNEL_MAX,
 } from './services/team-slack-channel-service'
 export type { ChangeTeamSlackChannelParams } from './services/team-slack-channel-service'
+export {
+  getUnlinkedTasks,
+  countUnlinkedTasks,
+  countRotationDueTasks,
+  countNoteUnattachedTasks,
+  getRotationDueTasks,
+  getNoteUnattachedTasks,
+  getExpiringSoonTasks,
+  countExpiringSoonTasks,
+  getExpiredTasks,
+  countExpiredTasks,
+  getRevokePendingTasks,
+  countRevokePendingTasks,
+  getIssuerDeadTasks,
+  countIssuerDeadTasks,
+  getIssuerMissingTasks,
+  countIssuerMissingTasks,
+  getLinksAllDeadTasks,
+  countLinksAllDeadTasks,
+  getDeadKeyDeployedTasks,
+  countDeadKeyDeployedTasks,
+  getIntegrationDisconnectedTasks,
+  countIntegrationDisconnectedTasks,
+  getArchivedButPresentTasks,
+  countArchivedButPresentTasks,
+} from './services/task-service'
+export type { TaskItem } from './services/task-service'

@@ -4,7 +4,7 @@ import { ServiceIcon } from '@/components/icons'
 import { Badge, type BadgeTone } from '@/components/ui/badge'
 import { ListRow } from '@/components/ui/list'
 import { formatDate } from '@/lib/utils'
-import type { TaskItem as ServerTaskItem } from '@/app/api/tasks/task-queries'
+import type { TaskItem as ServerTaskItem } from '@seiton/db'
 import type { TaskType } from '@/lib/task-types'
 
 /** API は Date を JSON で文字列として返すため、サーバー側の型の Date を string に置き換えたもの */

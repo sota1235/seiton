@@ -8,7 +8,7 @@
 
 ## 現在地・引き継ぎメモ
 
-最終更新: 2026-12-26
+最終更新: 2026-12-27
 
 **直近の完了**
 
@@ -22,6 +22,7 @@
    - macOS / Windows のキーチェーン保管とブラウザ起動を実機で確かめる
    - npm と GitHub の初回設定をする。最初のバージョン 0.1.0 は公開済み（[release-cli.md](guides/release-cli.md)）
 2. Phase 14-3（MCP サーバー）
+3. Phase 15（外部の Issue との連携）の手順 2: GitHub への接続と、Task 画面からの Issue の作成
 
 ## フェーズの状態
 
@@ -43,6 +44,7 @@
 | 12 | Location のサービス / タイプ・Manual インテグレーション廃止 | 完了 |
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
 | 14 | seiton CLI | 14-1 まで実装済み。npm に 0.1.0 を公開済み |
+| 15 | 外部の Issue との連携 | 設計と、要対応の判定の `packages/db` への移設まで完了（[spec-issue-tracker.md](specs/spec-issue-tracker.md)） |
 
 Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てずに追加した。
 

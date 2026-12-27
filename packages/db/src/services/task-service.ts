@@ -3,7 +3,32 @@ import type { SQL } from 'drizzle-orm'
 import type { SelectedFields } from 'drizzle-orm/pg-core'
 import type { SelectResultFields } from 'drizzle-orm/query-builders/select.types'
 import { LOCATION_ARCHIVED_REASONS } from '@seiton/shared'
-import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes, noteCredentials, notes, integrations, issuerPresentSql, rotationDueConditions, expiringSoonConditions, expiredConditions, upcomingRotationDueAtSql, upcomingIssuerExpiresAtSql } from '@seiton/db'
+import { db } from '../index'
+import { credentialAdmins } from '../schema/credential-admins'
+import { credentialKeyTypes } from '../schema/credential-key-types'
+import { identityCredentials } from '../schema/identity-credentials'
+import { identityLocations } from '../schema/identity-locations'
+import { integrations } from '../schema/integrations'
+import { locationAdmins } from '../schema/location-admins'
+import { locationTypes } from '../schema/location-types'
+import { nhiLinks } from '../schema/nhi-links'
+import { noteCredentials } from '../schema/note-credentials'
+import { notes } from '../schema/notes'
+import { services } from '../schema/services'
+import { teamMembers } from '../schema/team-members'
+import {
+  expiredConditions,
+  expiringSoonConditions,
+  issuerPresentSql,
+  rotationDueConditions,
+  upcomingIssuerExpiresAtSql,
+  upcomingRotationDueAtSql,
+} from './credential-deadline-service'
+
+/**
+ * 要対応タスクの導出（ADR 014）。タスクは保存せず、呼ばれるたびにインベントリから求める。
+ * Task 画面（web）とチケットの同期（scanner。spec-issue-tracker.md）で同じ判定を使うため、ここに置く
+ */
 
 export type UnlinkedTask = {
   taskType: 'unlinked'
