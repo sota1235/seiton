@@ -11,6 +11,7 @@ import { IntegrationIcon } from './integration-icon'
 import { LaunchDarklyIcon } from './launchdarkly-icon'
 import { NetlifyIcon } from './netlify-icon'
 import { NotionIcon } from './notion-icon'
+import { PagerDutyIcon } from './pagerduty-icon'
 import { SeitonIcon } from './seiton-icon'
 import { SendGridIcon } from './sendgrid-icon'
 import { SentryIcon } from './sentry-icon'
@@ -41,6 +42,7 @@ const SERVICE_ICON_COMPONENTS: Record<string, ComponentType<SVGProps<SVGSVGEleme
   Box: BoxIcon,
   'App Store Connect': AppStoreConnectIcon,
   SendGrid: SendGridIcon,
+  PagerDuty: PagerDutyIcon,
   'Apple Developer': AppleDeveloperIcon,
   seiton: SeitonIcon,
 }

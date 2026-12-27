@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import type { IntegrationType } from '@seiton/shared'
+import { ISSUE_INTEGRATION_TYPE, type IntegrationType } from '@seiton/shared'
 import { IntegrationIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Section } from '@/components/ui/section'
@@ -43,16 +43,27 @@ const availableIntegrations: { type: IntegrationType; description: string }[] = 
     type: 'devin',
     description: 'Devin の Secrets / Service User API Key をスキャン',
   },
+  {
+    type: ISSUE_INTEGRATION_TYPE,
+    description: 'Task の要対応から Issue を作成（スキャンはしない）',
+  },
 ]
 
-export function AvailableIntegrationsSection({ awsExternalId }: { awsExternalId: string }) {
+export function AvailableIntegrationsSection({
+  awsExternalId,
+  hasIssueIntegration = false,
+}: {
+  awsExternalId: string
+  /** Issue 用の接続は 1 組織に 1 つのため、接続済みなら候補に出さない */
+  hasIssueIntegration?: boolean
+}) {
   const router = useRouter()
   const [dialogType, setDialogType] = useState<IntegrationType | null>(null)
 
   return (
     <Section title="利用可能なインテグレーション" className="mt-8">
       <ul className="-mx-5 -mb-5 divide-y border-t">
-        {availableIntegrations.map((integration) => (
+        {availableIntegrations.filter(({ type }) => type !== ISSUE_INTEGRATION_TYPE || !hasIssueIntegration).map((integration) => (
           <li
             key={integration.type}
             data-testid="available-integration"

@@ -115,6 +115,7 @@ Google Cloud / AWS が両側に重複定義されている。
 | Box | - | OAuth App Client Secret, JWT Private Key, App Token, Webhook Signature Key | （なし） |
 | App Store Connect | - | Team API Key, Individual API Key, In-App Purchase Key, Primary Shared Secret, App-Specific Shared Secret, Webhook Secret | （なし） |
 | SendGrid | - | API Key | （なし） |
+| PagerDuty | - | General Access REST API Key, User Token REST API Key, Integration Key, OAuth App Client Secret, Webhook Signing Secret | （なし） |
 | Apple Developer | - | APNs Auth Key, Sign in with Apple Key, Other Service Key, Development Certificate, Distribution Certificate, Developer ID Certificate, Push Services Certificate, Apple Pay Certificate, Pass Type ID Certificate, Enterprise Program API Key | （なし） |
 
 ---

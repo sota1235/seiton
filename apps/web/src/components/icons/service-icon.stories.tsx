@@ -35,6 +35,7 @@ const PRESET_NAMES = [
   'Box',
   'App Store Connect',
   'SendGrid',
+  'PagerDuty',
   'Apple Developer',
   'seiton',
 ]

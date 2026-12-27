@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import NextLink from 'next/link'
 import { useState } from 'react'
-import { cloudflareDashboardUrl } from '@seiton/shared'
+import { ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl } from '@seiton/shared'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { ExternalLink } from '@/components/external-link'
@@ -13,6 +13,7 @@ import type { IntegrationInfoBundle } from '../../integration-info'
 import { gcpAuthMethodLabel, usesStoredCredential } from '../../integration-summary'
 import { AWSConfigDialog } from '../../components/aws-config-dialog'
 import { CredentialDialog } from '../../components/credential-dialog'
+import { IssueRepositoryDialog } from '../../components/issue-repository-dialog'
 import { RenameIntegrationDialog } from '../../components/rename-integration-dialog'
 import { DeleteIntegrationDialog } from './delete-integration-dialog'
 import { useIntegrationScanContext } from './integration-scan-provider'
@@ -52,6 +53,7 @@ export function IntegrationOverview({
   const [showRenameDialog, setShowRenameDialog] = useState(false)
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
   const [showAWSConfigDialog, setShowAWSConfigDialog] = useState(false)
+  const [showRepositoryDialog, setShowRepositoryDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -60,6 +62,7 @@ export function IntegrationOverview({
 
   const isDisconnected = integration.status === 'disconnected'
   const storesCredential = usesStoredCredential(integration.type)
+  const isIssueIntegration = integration.type === ISSUE_INTEGRATION_TYPE
   const canEdit = canUpdate && !isDisconnected
 
   async function handleDelete(deleteAssociatedData: boolean) {
@@ -84,13 +87,13 @@ export function IntegrationOverview({
     router.push('/integrations')
   }
 
-  const { gitHubInfo, gcpInfo, cloudflareInfo, awsInfo, onePasswordInfo, devinInfo } = info
+  const { gitHubInfo, gcpInfo, cloudflareInfo, awsInfo, onePasswordInfo, devinInfo, gitHubIssuesInfo } = info
 
   return (
     <div className="space-y-6">
       {isDisconnected && (
         <p className="rounded-md bg-muted px-4 py-3 text-sm text-muted-foreground">
-          このインテグレーションは切断済みです。スキャン履歴は接続の記録として参照できます。
+          このインテグレーションは切断済みです。{!isIssueIntegration && 'スキャン履歴は接続の記録として参照できます。'}
         </p>
       )}
       {integration.status === 'error' && integration.lastError && (
@@ -214,6 +217,27 @@ export function IntegrationOverview({
               </Row>
             </>
           )}
+
+          {isIssueIntegration && gitHubIssuesInfo && (
+            <>
+              <Row
+                label="リポジトリ"
+                action={canEdit && hasCredential && (
+                  <RowButton onClick={() => setShowRepositoryDialog(true)}>変更する</RowButton>
+                )}
+              >
+                {gitHubIssuesInfo.repository && (
+                  <ExternalLink href={`https://github.com/${gitHubIssuesInfo.repository}`} className="font-mono">
+                    {gitHubIssuesInfo.repository}
+                  </ExternalLink>
+                )}
+              </Row>
+              <Row label="App ID">{gitHubIssuesInfo.appId && <Mono>{gitHubIssuesInfo.appId}</Mono>}</Row>
+              <Row label="Installation ID">
+                {gitHubIssuesInfo.installationId && <Mono>{gitHubIssuesInfo.installationId}</Mono>}
+              </Row>
+            </>
+          )}
         </dl>
         {integration.type === 'onepassword' && canEdit && (
           <p className="mt-4 text-xs text-muted-foreground">
@@ -244,7 +268,9 @@ export function IntegrationOverview({
             {isScanning && <p>スキャンの完了後に切断できます。</p>}
             <p className="text-muted-foreground">
               接続を切断し、seiton が預かっていた認証情報を破棄します。
-              スキャンで検出した Location / Credential は残り、「切断済み連携由来」の要対応として表示されます。
+              {isIssueIntegration
+                ? '作成した Issue は GitHub に残りますが、タスクとの紐付けは解除され、接続し直しても元に戻りません。'
+                : 'スキャンで検出した Location / Credential は残り、「切断済み連携由来」の要対応として表示されます。'}
             </p>
             <DocsLink slug="integrations/disconnect" label="連携先でのキー失効手順を見る" />
           </div>
@@ -278,8 +304,19 @@ export function IntegrationOverview({
         onSaved={() => router.refresh()}
       />
 
+      {isIssueIntegration && (
+        <IssueRepositoryDialog
+          open={showRepositoryDialog}
+          onClose={() => setShowRepositoryDialog(false)}
+          integrationId={integration.id}
+          currentRepository={gitHubIssuesInfo?.repository ?? ''}
+          onSaved={() => router.refresh()}
+        />
+      )}
+
       <DeleteIntegrationDialog
         open={showDeleteDialog}
+        integrationType={integration.type}
         onClose={() => setShowDeleteDialog(false)}
         integrationName={integration.displayName}
         onConfirm={handleDelete}

@@ -187,3 +187,21 @@ export const LinksAllDeadByDisabledApi: Story = {
 export const WithoutType: Story = {
   args: { ...Expired.args, showType: false },
 }
+
+export const CanCreateIssue: Story = {
+  args: { ...RotationDue.args, canManageIssues: true },
+}
+
+export const WithIssue: Story = {
+  args: {
+    ...RotationDue.args,
+    canManageIssues: true,
+    issueLink: {
+      id: 'link-1',
+      subjectType: 'credential',
+      subjectId: 'sub-1',
+      number: '12',
+      url: 'https://github.com/my-org/security-tasks/issues/12',
+    },
+  },
+}

@@ -6,6 +6,7 @@ import {
   credentialSchema,
   integrationConfigSchema,
   integrationDisplayNameSchema,
+  issueRepositorySchema,
   normalizeOnePasswordIntegrationConfig,
 } from './integration-schemas'
 
@@ -200,5 +201,28 @@ describe('credentialSchema (gcp)', () => {
       projectId: 'p'.repeat(GCP_PROJECT_ID_MAX_LENGTH + 1),
     })
     expect(result.success).toBe(false)
+  })
+})
+
+describe('issueRepositorySchema', () => {
+  it.each(['my-org/tasks', 'o/r', 'my_emu-org/.github', ' my-org/tasks '])('%j を受け付ける', (value) => {
+    expect(issueRepositorySchema.safeParse(value).success).toBe(true)
+  })
+
+  it.each([
+    '',
+    'tasks',
+    'my-org/',
+    'my-org/a/b',
+    'my-org/..',
+    'my-org/.',
+    '../tasks',
+    'my-org/a?b=c',
+    'my-org/a#b',
+    'my-org/a%2Fb',
+    'https://github.com/my-org/tasks',
+    'my-org/tasks\nx',
+  ])('%j は断る', (value) => {
+    expect(issueRepositorySchema.safeParse(value).success).toBe(false)
   })
 })

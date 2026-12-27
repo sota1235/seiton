@@ -62,4 +62,46 @@ describe('TaskRow', () => {
     expect(render(expired, true)).toContain('有効期限切れ')
     expect(render(expired, false)).not.toContain('有効期限切れ')
   })
+
+  describe('Issue', () => {
+    const issueLink = {
+      id: 'link-1',
+      subjectType: 'credential',
+      subjectId: 'cred-1',
+      number: '12',
+      url: 'https://github.com/my-org/tasks/issues/12',
+    } as const
+    const noteUnattached: TaskItem = {
+      taskType: 'note_unattached',
+      credentialId: 'cred-3',
+      credentialName: null,
+      serviceName: 'AWS',
+      keyTypeName: 'IAM Access Key',
+      identifierHint: null,
+      createdAt: '2026-02-01T00:00:00Z',
+    }
+    const html = (props: Partial<React.ComponentProps<typeof TaskRow>>) =>
+      renderToStaticMarkup(<TaskRow task={rotationDue} showType {...props} />)
+
+    it('操作できる人にだけ「Issue を作成」を出す', () => {
+      expect(html({ canManageIssues: true })).toContain('Issue を作成')
+      expect(html({ canManageIssues: false })).not.toContain('Issue を作成')
+    })
+
+    it('紐付けがあれば番号のリンクを出し、解除は操作できる人にだけ出す', () => {
+      const editable = html({ canManageIssues: true, issueLink })
+      expect(editable).toContain('Issue #12')
+      expect(editable).toContain(issueLink.url)
+      expect(editable).toContain('Issue の紐付けを解除')
+      expect(editable).not.toContain('Issue を作成')
+
+      const readOnly = html({ canManageIssues: false, issueLink })
+      expect(readOnly).toContain('Issue #12')
+      expect(readOnly).not.toContain('Issue の紐付けを解除')
+    })
+
+    it('Note 未紐付けからは Issue を作れない', () => {
+      expect(html({ task: noteUnattached, canManageIssues: true })).not.toContain('Issue を作成')
+    })
+  })
 })
