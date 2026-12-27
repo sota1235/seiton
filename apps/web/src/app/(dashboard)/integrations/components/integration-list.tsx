@@ -1,9 +1,10 @@
 'use client'
 
-import NextLink from 'next/link'
-import { ChevronRight } from 'lucide-react'
 import { IntegrationIcon } from '@/components/icons'
 import { ScanLogStatusBadge, resolveScanLogDisplayStatus } from '@/components/scan-log-status-badge'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { List, ListRow } from '@/components/ui/list'
 import { formatDateTime } from '@/lib/utils'
 import { usesStoredCredential, type IntegrationSummaryPart } from '../integration-summary'
 import type { LatestScanLogInfo } from './last-scan-status'
@@ -36,11 +37,11 @@ export function IntegrationList({
   canScan: boolean
 }) {
   return (
-    <ul className="border rounded-lg bg-white divide-y" data-testid="integration-list">
+    <List data-testid="integration-list">
       {items.map((item) => (
         <IntegrationRow key={item.id} item={item} canScan={canScan} />
       ))}
-    </ul>
+    </List>
   )
 }
 
@@ -52,57 +53,32 @@ function IntegrationRow({ item, canScan }: { item: IntegrationListItem; canScan:
   })
 
   return (
-    <li className="relative px-4 py-3" data-testid="integration-row">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {/* 行全体をクリック可能にする（after: で行を覆う）。スキャン実行ボタンは z-10 で上に出す */}
-        <NextLink
-          href={`/integrations/${item.id}`}
-          className="flex items-center gap-3 min-w-0 grow basis-64 after:absolute after:inset-0 after:content-['']"
-        >
-          <IntegrationIcon
-            type={item.type}
-            className="w-6 h-6 shrink-0"
-            muted={item.status === 'disconnected'}
-          />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <p className="text-sm font-medium break-words">{item.displayName}</p>
-              {item.status === 'disconnected' ? (
-                <Badge className="bg-gray-100 text-gray-600 border-gray-200">切断済み</Badge>
-              ) : (
-                usesStoredCredential(item.type) && !item.hasCredential && (
-                  <Badge className="bg-amber-50 text-amber-700 border-amber-200">認証情報未設定</Badge>
-                )
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground truncate">
-              {item.summary.map((part, index) => (
-                <span key={index}>
-                  {index > 0 && ' ・ '}
-                  <span className={part.emphasis ? 'text-blue-600 font-medium' : undefined}>{part.text}</span>
-                </span>
-              ))}
-            </p>
-          </div>
-        </NextLink>
-        <div className="flex items-center gap-3 ml-auto">
-          <ScanSummary item={item} />
-          {canScan && item.status !== 'disconnected' && (
-            <button
-              onClick={startScan}
-              disabled={isScanning}
-              className="relative z-10 px-3 py-1.5 text-xs whitespace-nowrap rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
-            >
-              {isScanning ? 'スキャン中...' : 'スキャン実行'}
-            </button>
-          )}
-          <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" aria-hidden="true" />
-        </div>
-      </div>
-      {scanError && (
-        <p className="mt-2 text-xs text-red-600">{scanError}</p>
-      )}
-    </li>
+    <ListRow
+      data-testid="integration-row"
+      href={`/integrations/${item.id}`}
+      icon={
+        <IntegrationIcon type={item.type} className="w-6 h-6 shrink-0" muted={item.status === 'disconnected'} />
+      }
+      title={item.displayName}
+      badge={<ConnectionBadge item={item} />}
+      description={item.summary.map((part, index) => (
+        <span key={index}>
+          {index > 0 && ' ・ '}
+          <span className={part.emphasis ? 'text-link font-medium' : undefined}>{part.text}</span>
+        </span>
+      ))}
+      meta={<ScanSummary item={item} />}
+      actions={
+        canScan &&
+        item.status !== 'disconnected' && (
+          <Button size="sm" busy={isScanning} busyLabel="スキャン中..." onClick={startScan}>
+            スキャン実行
+          </Button>
+        )
+      }
+    >
+      {scanError && <p className="mt-2 text-xs text-danger">{scanError}</p>}
+    </ListRow>
   )
 }
 
@@ -116,26 +92,25 @@ function ScanSummary({ item }: { item: IntegrationListItem }) {
     const { status, startedAt } = item.latestScanLog
     const isSuccess = resolveScanLogDisplayStatus(status, startedAt) === 'success'
     return (
-      <span className="flex items-center gap-2 text-xs text-muted-foreground whitespace-nowrap">
+      <>
         {!isSuccess && (
           <ScanLogStatusBadge status={status} startedAt={startedAt} prefix="スキャン" />
         )}
         {/* 狭い画面では、ステータスがあるときだけ日時を省く */}
         <span className={isSuccess ? undefined : 'hidden sm:inline'} suppressHydrationWarning>{formatDateTime(startedAt)}</span>
-      </span>
+      </>
     )
   }
   return (
-    <span className="text-xs text-muted-foreground whitespace-nowrap" suppressHydrationWarning>
+    <span suppressHydrationWarning>
       {item.lastScannedAt ? formatDateTime(item.lastScannedAt) : '未スキャン'}
     </span>
   )
 }
 
-function Badge({ className, children }: { className: string; children: React.ReactNode }) {
-  return (
-    <span className={`inline-block px-2 py-0.5 text-xs whitespace-nowrap rounded-full border ${className}`}>
-      {children}
-    </span>
-  )
+/** 接続そのものに問題があるときだけ出すバッジ */
+function ConnectionBadge({ item }: { item: IntegrationListItem }) {
+  if (item.status === 'disconnected') return <Badge>切断済み</Badge>
+  if (usesStoredCredential(item.type) && !item.hasCredential) return <Badge tone="warning">認証情報未設定</Badge>
+  return null
 }

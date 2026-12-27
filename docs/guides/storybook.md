@@ -17,7 +17,7 @@ pnpm storybook:build
 
 ## 技術構成
 
-- **Storybook 9** + `@storybook/nextjs-vite`
+- **Storybook 10** + `@storybook/nextjs-vite`
 - Vite ベースで高速な HMR
 - `next/image`, `next/link`, `next/navigation` の自動モック
 - `tsconfig.json` の `paths`（`@/*`）を自動解決
@@ -28,7 +28,7 @@ pnpm storybook:build
 ### 基本テンプレート（CSF3）
 
 ```tsx
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { MyComponent } from './my-component'
 
 const meta = {

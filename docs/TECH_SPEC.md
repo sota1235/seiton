@@ -5,7 +5,7 @@
 | レイヤー | 技術 | 選定理由 |
 | --- | --- | --- |
 | フロントエンド/API | Next.js 16 (App Router) + TypeScript | フロントエンド・APIを一元管理。Server Actionsによる効率的なデータフェッチ |
-| UI | Tailwind CSS + shadcn/ui | 高速なUI構築。カスタマイズ性が高くアクセシビリティ対応済み |
+| UI | Tailwind CSS + 自前の共通部品 | 必要な部品が少なく、依存を増やさずに見た目をそろえられる（[ADR 019](adr/019-design-system-in-code.md)） |
 | Slack App | Slack Bolt for Node.js + TypeScript | Slackイベント・インタラクション処理に特化した公式フレームワーク |
 | ORM | Drizzle ORM | 型安全・軽量。PostgreSQLとの親和性が高くマイグレーション管理が容易 |
 | データベース | Cloud SQL for PostgreSQL 16 | 後述 |

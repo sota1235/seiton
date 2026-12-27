@@ -41,7 +41,7 @@ seiton/
 |---|---|
 | フレームワーク | Next.js 16 (App Router) |
 | 言語 | TypeScript |
-| UI | Tailwind CSS + shadcn/ui |
+| UI | Tailwind CSS + 自前の共通部品（[ガイド](docs/guides/design-system.md)） |
 | ORM | Drizzle ORM |
 | DB | PostgreSQL 16（アプリ DB と credentials DB の 2 つ） |
 | キュー | pg-boss（PostgreSQL） |

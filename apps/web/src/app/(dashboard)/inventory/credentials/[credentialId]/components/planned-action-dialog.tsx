@@ -94,7 +94,6 @@ export function PlannedActionDialog({
           busyLabel="保存中..."
           isSubmitting={isSubmitting}
           cancelDisabled={isSubmitting}
-          variant="warning"
         />
       </div>
     </Dialog>
