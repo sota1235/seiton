@@ -64,7 +64,7 @@ Notion My integrations ←注入─ background (scripting API)
 
 ## 5. データモデル
 
-### 5.1 credential_sync_records（マイグレーション 0042）
+### 5.1 credential_sync_records（マイグレーション 0043）
 
 再同期の冪等性（重複 credential の作成防止）の正本。`identifier_hint` は衝突し得るためマッチングの正本にしない。
 

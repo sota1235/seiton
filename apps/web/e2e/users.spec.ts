@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { E2E_ADMIN_USER, E2E_MEMBER_USER, MEMBER_STORAGE_STATE_PATH } from './env'
-import { setUserRole, uniqueName } from './helpers'
+import { createAuthenticatedStorageState } from './global-setup'
+import { createMemberUser, setUserRole, uniqueName } from './helpers'
 
 test.describe('ユーザー管理', () => {
   test('ユーザー一覧に組織のユーザーが表示される', async ({ page }) => {
@@ -67,6 +68,30 @@ test.describe('ユーザー管理', () => {
     await row.getByRole('button', { name: '招待を取り消す' }).click()
     await dialog.getByRole('button', { name: '取り消す' }).click()
     await expect(row).toBeHidden()
+  })
+
+  test('組織から外すと、ログイン中の画面も API もすぐに使えなくなる', async ({ page, browser }, testInfo) => {
+    const user = await createMemberUser()
+    const statePath = testInfo.outputPath('removed-user.json')
+    await createAuthenticatedStorageState(user, statePath)
+    const context = await browser.newContext({ storageState: statePath })
+    const theirPage = await context.newPage()
+    await theirPage.goto('/users')
+    await expect(theirPage.getByRole('cell', { name: user.email })).toBeVisible()
+
+    await page.goto('/users')
+    const row = page.getByRole('row').filter({ hasText: user.email })
+    await row.getByRole('button', { name: '組織から外す' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText(user.name)
+    await dialog.getByRole('button', { name: '組織から外す' }).click()
+    await expect(row).toBeHidden()
+
+    await theirPage.goto('/users')
+    await expect(theirPage).toHaveURL(/\/login$/)
+    const res = await context.request.get('/api/users', { maxRedirects: 0 })
+    expect(res.status()).toBe(307)
+    await context.close()
   })
 
   test.describe('member', () => {

@@ -4,6 +4,7 @@ import { type NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   updateUserRole: vi.fn(),
+  removeUser: vi.fn(),
   userFindFirst: vi.fn(),
 }))
 
@@ -18,6 +19,7 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   updateUserRole: mocks.updateUserRole,
+  removeUser: mocks.removeUser,
   UserServiceError: class UserServiceError extends Error {
     constructor(message: string, public readonly code: string) {
       super(message)
@@ -26,7 +28,7 @@ vi.mock('@seiton/db', () => ({
   },
 }))
 
-import { PATCH } from './route'
+import { DELETE, PATCH } from './route'
 
 const ADMIN_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
 const MEMBER_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'member' } }
@@ -90,5 +92,31 @@ describe('PATCH /api/users/:userId', () => {
 
     const res = await PATCH(makeRequest({ role: 'member' }), mockCtx)
     expect(res.status).toBe(400)
+  })
+})
+
+describe('DELETE /api/users/:userId', () => {
+  const del = () =>
+    DELETE(new Request('http://localhost/api/users/user-2', { method: 'DELETE' }) as unknown as NextRequest, mockCtx)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
+    mocks.auth.mockResolvedValue(ADMIN_SESSION)
+  })
+
+  it('admin は、自分の組織のユーザーを外せる', async () => {
+    expect((await del()).status).toBe(204)
+    expect(mocks.removeUser).toHaveBeenCalledWith({
+      targetUserId: 'user-2',
+      organizationId: 'org-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
+    })
+  })
+
+  it('member は外せない', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+    expect((await del()).status).toBe(403)
+    expect(mocks.removeUser).not.toHaveBeenCalled()
   })
 })
