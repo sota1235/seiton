@@ -745,7 +745,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
         revocationGuideUrl:
           'https://developer.pagerduty.com/docs/f59fdbd94ceab-o-auth-functionality',
         revocationGuideText:
-          'PagerDuty の Integrations → Developer Tools → App Registration で対象のアプリを開き、OAuth の Manage → Client タブから OAuth 機能を Delete する。継続利用する場合は OAuth 機能を追加し直し、新しいクライアント ID とシークレットに差し替える。削除しても発行済みのトークンは失効しないため、先にすべてのトークンを失効させてから削除する。',
+          'PagerDuty の Integrations → Developer Tools → App Registration で対象のアプリを開き、OAuth の Manage → Client タブで、先に Revoke All Tokens で発行済みのトークンをすべて失効させ、続けて OAuth 機能を Delete する。OAuth 機能を削除しただけでは、発行済みのトークンは失効しない。継続利用する場合は OAuth 機能を追加し直し、新しいクライアント ID とシークレットに差し替えて、アプリを再認可する。',
       },
       {
         name: 'Webhook Signing Secret',
