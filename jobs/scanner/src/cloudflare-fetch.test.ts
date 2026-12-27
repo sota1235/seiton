@@ -57,6 +57,7 @@ describe('fetchAccountApiTokens', () => {
         tokenId: 'token-1',
         name: 'ci-token',
         status: 'active',
+        lastUsedAt: new Date('2026-08-01T00:00:00Z'),
         rawMetadata: expect.objectContaining({
           id: 'token-1',
           expiresOn: '2027-01-01T00:00:00Z',
@@ -70,6 +71,12 @@ describe('fetchAccountApiTokens', () => {
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit]
     expect(String(url)).toContain('/accounts/account-1/tokens')
     expect((init.headers as Record<string, string>)['authorization']).toBe('Bearer secret-token')
+  })
+
+  it.each([[undefined], [null], [''], ['invalid']])('最終使用日時が %s なら null にする', async (lastUsedOn) => {
+    fetchMock.mockResolvedValueOnce(successEnvelope([{ id: 'token-1', last_used_on: lastUsedOn }]))
+    const [token] = await fetchAccountApiTokens('secret-token', 'account-1')
+    expect(token?.lastUsedAt).toBeNull()
   })
 
   it('total_count に達するまでページングして全件取得する', async () => {

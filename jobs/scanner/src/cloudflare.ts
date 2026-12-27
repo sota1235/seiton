@@ -20,6 +20,7 @@ import {
   syncCredentialPresence,
   issuerExpiryChanged,
   loadIntegrationOfType,
+  shouldUpdateLastUsedAt,
   SYSTEM_ACTOR,
   type ScanResult as BaseScanResult,
   upsertScannedLocation,
@@ -39,7 +40,7 @@ type DiscoveryResult = {
   accountTokenFetchFailed: boolean
 }
 
-type ScanResult = BaseScanResult & { credentialsCreated: number }
+type ScanResult = BaseScanResult & { credentialsCreated: number; credentialsUpdated: number }
 
 export async function discoverCloudflareResources(
   apiToken: string,
@@ -146,7 +147,7 @@ export async function scanCloudflareIntegration(
   collector.info(`Workers シークレット ${discovered.length} 件（スクリプト ${scriptCount} 件）・Account API Token ${discoveredTokens.length} 件を検出しました（自身のトークン ${accountTokens.length - discoveredTokens.length} 件を除外）`)
 
   return db.transaction(async (tx) => {
-    const result: ScanResult = { found: discovered.length + discoveredTokens.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
+    const result: ScanResult = { found: discovered.length + discoveredTokens.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 }
     const seenIdentifiers: string[] = []
 
     // Workers シークレット処理
@@ -225,28 +226,33 @@ export async function scanCloudflareIntegration(
             sensitivityLevel: 'high',
             identifierHint,
             issuerExpiresAt,
+            lastUsedAt: token.lastUsedAt,
             configUrl,
             enrichmentSource: 'scanner',
             enrichedBy: null,
           })
           result.credentialsCreated++
         } else {
-          // ステータス・権限に変更があれば上書き。configUrl が未設定ならバックフィル
+          // ステータス・権限に変更があれば上書きし、最終使用日時は前に進んだときだけ更新する。configUrl が未設定ならバックフィル
           const permissionsChanged = scannedDetailsChanged(existingCredential.permissions, newPermissions.details)
           const needsConfigUrlBackfill = !existingCredential.configUrl
 
           const expiryChanged = issuerExpiryChanged(existingCredential.issuerExpiresAt, issuerExpiresAt)
 
-          if (permissionsChanged || needsConfigUrlBackfill || expiryChanged) {
+          const lastUsedAdvanced = shouldUpdateLastUsedAt(existingCredential.lastUsedAt, token.lastUsedAt)
+
+          if (permissionsChanged || needsConfigUrlBackfill || expiryChanged || lastUsedAdvanced) {
             await tx
               .update(identityCredentials)
               .set({
                 ...(permissionsChanged ? { permissions: newPermissions } : {}),
                 ...(needsConfigUrlBackfill ? { configUrl } : {}),
                 ...(expiryChanged ? { issuerExpiresAt } : {}),
+                ...(lastUsedAdvanced ? { lastUsedAt: token.lastUsedAt } : {}),
                 updatedAt: new Date(),
               })
               .where(eq(identityCredentials.id, existingCredential.id))
+            result.credentialsUpdated++
           }
         }
       }
@@ -293,6 +299,7 @@ export async function scanCloudflareIntegration(
         resource: 'cloudflare_account_api_tokens',
         found: discoveredTokens.length,
         credentialsCreated: result.credentialsCreated,
+        credentialsUpdated: result.credentialsUpdated,
       },
     ]
 

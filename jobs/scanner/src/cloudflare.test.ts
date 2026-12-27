@@ -135,13 +135,21 @@ function setupHappyPath() {
     },
   ])
   mocks.fetchAccountApiTokensMock.mockResolvedValue([
-    { tokenId: 'token-1', name: 'ci-token', status: 'active', rawMetadata: { id: 'token-1', expiresOn: null, lastUsedOn: null, permissionGroups: [] } },
+    { tokenId: 'token-1', name: 'ci-token', status: 'active', lastUsedAt: null, rawMetadata: { id: 'token-1', expiresOn: null, lastUsedOn: null, permissionGroups: [] } },
   ])
   mocks.fetchSelfTokenIdMock.mockResolvedValue('self-token-id')
   mocks.txFindFirstMock.mockResolvedValue(undefined)
   mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
   mocks.txReturningMock.mockResolvedValue([])
 }
+
+const tokenUsedAt = (lastUsedAt: Date | null) => ({
+  tokenId: 'token-1',
+  name: 'ci-token',
+  status: 'active',
+  lastUsedAt,
+  rawMetadata: { id: 'token-1', expiresOn: null, lastUsedOn: lastUsedAt?.toISOString() ?? null, permissionGroups: [] },
+})
 
 describe('discoverCloudflareResources', () => {
   beforeEach(() => {
@@ -164,7 +172,7 @@ describe('discoverCloudflareResources', () => {
       ],
     )
     mocks.fetchAccountApiTokensMock.mockResolvedValue([
-      { tokenId: 'token-1', name: 'ci', status: 'active', rawMetadata: {} },
+      { tokenId: 'token-1', name: 'ci', status: 'active', lastUsedAt: null, rawMetadata: {} },
     ])
     mocks.fetchSelfTokenIdMock.mockResolvedValue('self-1')
 
@@ -369,6 +377,52 @@ describe('scanCloudflareIntegration', () => {
     })
     await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
     expect(mocks.txSetMock).toHaveBeenCalledWith(expect.objectContaining({ issuerExpiresAt }))
+  })
+
+  it('新規トークンの最終使用日時を保存する', async () => {
+    const lastUsedAt = new Date('2026-08-01T00:00:00Z')
+    mocks.fetchAccountApiTokensMock.mockResolvedValue([tokenUsedAt(lastUsedAt)])
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.txValuesMock).toHaveBeenCalledWith(expect.objectContaining({ identifierHint: 'token-1', lastUsedAt }))
+  })
+
+  it.each([
+    ['前に進んだら更新する', '2026-07-01T00:00:00Z', '2026-08-01T00:00:00Z', true, 1],
+    ['記録がなかった既存の行にも反映する', null, '2026-08-01T00:00:00Z', true, 1],
+    ['変化がなければ更新しない', '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z', false, 0],
+    // 次の 2 つは permissions に持つ値が変わるため、行の更新自体は行われる
+    ['古い値では巻き戻さない', '2026-08-01T00:00:00Z', '2026-07-01T00:00:00Z', false, 1],
+    ['取得できなくても既存の値を消さない', '2026-08-01T00:00:00Z', null, false, 1],
+  ])('既存トークンの最終使用日時: %s', async (_label, stored, fetched, advanced, credentialsUpdated) => {
+    const toDate = (value: string | null) => (value ? new Date(value) : null)
+    const token = tokenUsedAt(toDate(fetched))
+    mocks.fetchAccountApiTokensMock.mockResolvedValue([token])
+    mocks.txCredentialFindFirstMock.mockResolvedValue({
+      id: 'cred-1',
+      configUrl: 'https://example.com',
+      issuerExpiresAt: null,
+      lastUsedAt: toDate(stored),
+      permissions: {
+        source: 'scanner',
+        summary: 'account-api-token',
+        details: { status: 'active', expiresOn: null, lastUsedOn: toDate(stored)?.toISOString() ?? null, permissionGroups: [] },
+      },
+    })
+
+    const result = await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
+
+    expect(result.credentialsUpdated).toBe(credentialsUpdated)
+    expect(result.summary).toContainEqual(
+      expect.objectContaining({ resource: 'cloudflare_account_api_tokens', credentialsUpdated }),
+    )
+    const writtenDates = mocks.txSetMock.mock.calls
+      .map(([values]) => values as Record<string, unknown>)
+      .filter((values) => 'lastUsedAt' in values)
+      .map((values) => values['lastUsedAt'])
+    expect(writtenDates).toEqual(advanced ? [toDate(fetched)] : [])
   })
 
   it('既存トークン Credential のステータスが変わった場合は permissions を上書きする', async () => {
