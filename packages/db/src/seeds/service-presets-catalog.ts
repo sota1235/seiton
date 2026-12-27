@@ -947,7 +947,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   {
     // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
-    // seiton が発行するキーを管理対象にしていないため
+    // seiton が発行する API トークンを台帳に載せないため（docs/adr/028-api-tokens-outside-inventory.md）
     name: 'seiton',
     displayOrder: 24,
     keyTypes: [],

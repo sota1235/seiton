@@ -13,7 +13,7 @@ describe('decidePageAccess', () => {
     },
   )
 
-  it.each(['/login', '/docs', '/docs/integrations/github', '/api/internal/teams', '/api/cli/auth/exchange'])(
+  it.each(['/login', '/docs', '/docs/integrations/github', '/api/internal/teams', '/api/cli/auth/exchange', '/api/cli/auth/refresh', '/api/cli/auth/revoke'])(
     '%s は未ログインでも通す',
     (pathname) => {
       expect(visitor(pathname)).toBe('pass')

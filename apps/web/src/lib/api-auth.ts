@@ -1,11 +1,12 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { parseApiTokenHeader } from '@seiton/shared'
-import type { ApiTokenErrorCode, ApiTokenScope, UserRole, Resource, Action } from '@seiton/shared'
+import type { ApiTokenScope, UserRole, Resource, Action } from '@seiton/shared'
 import type { z } from 'zod'
 import { and, eq, isNull } from 'drizzle-orm'
 import { assertValidActor, authenticateApiToken, db, organizations, users, type HumanActor } from '@seiton/db'
 import { auth } from './auth'
 import { requirePermission } from './api-authz'
+import { tokenErrorResponse } from './api-token-errors'
 import { runRoute, type RouteContext, type RouteHandler, type RouteInput, type RouteOptions } from './api-route'
 
 export type AuthContext = {
@@ -43,19 +44,6 @@ export type AuthRouteOptions<
 export type AuthRouteInput<P, B> = RouteInput<AuthContext, P, B>
 
 type AuthSubject = Pick<AuthContext, 'organizationId' | 'userId' | 'actor' | 'token'>
-
-const TOKEN_ERROR_MESSAGES: Record<ApiTokenErrorCode, string> = {
-  TOKEN_INVALID: 'Invalid API token',
-  TOKEN_EXPIRED: 'API token has expired',
-  TOKEN_REVOKED: 'API token has been revoked',
-  TOKEN_SCOPE: 'This API token is read-only',
-  TOKEN_NOT_ALLOWED: 'API tokens cannot be used for this endpoint',
-}
-
-/** API トークン起因の拒否。クライアントが次の行動を決められるよう `code` を付ける */
-function tokenErrorResponse(code: ApiTokenErrorCode, status: 401 | 403): NextResponse {
-  return NextResponse.json({ error: TOKEN_ERROR_MESSAGES[code], code }, { status })
-}
 
 /**
  * リクエストの認証方式を判定し、誰の操作かを返す。

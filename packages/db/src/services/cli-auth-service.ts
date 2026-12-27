@@ -3,7 +3,8 @@ import { and, eq, lt } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { cliAuthCodes } from '../schema/cli-auth-codes'
-import { assertCanIssueApiToken, issueApiToken, type CreateApiTokenParams } from './api-token-service'
+import { assertCanIssueApiToken, type CreateApiTokenParams } from './api-token-service'
+import { issueCliLogin } from './cli-login-service'
 
 /** 承認してから CLI がコードを交換するまでの猶予 */
 const CODE_LIFETIME_MS = 10 * 60 * 1000
@@ -25,7 +26,7 @@ export type CreateCliAuthCodeParams = CreateApiTokenParams & {
 
 /**
  * CLI のログインを承認し、一度きりのコードを発行する。
- * この時点では API トークンを作らない（値を保存せずに CLI へ渡せるのは交換時だけのため）
+ * この時点ではトークンを作らない（値を保存せずに CLI へ渡せるのは交換時だけのため）
  */
 export async function createCliAuthCode(params: CreateCliAuthCodeParams): Promise<string> {
   const { organizationId, name, scope, expiresInDays, actor, codeChallenge } = params
@@ -70,7 +71,7 @@ function matchesChallenge(codeVerifier: string, codeChallenge: string): boolean 
 }
 
 /**
- * コードを API トークンに交換する。コードの消費とトークンの作成は同じトランザクションで行い、
+ * コードを、アクセストークンとリフレッシュトークンに交換する。コードの消費とトークンの作成は同じトランザクションで行い、
  * 同じコードの同時交換は行ロックで直列化する
  */
 export async function exchangeCliAuthCode(params: { code: string; codeVerifier: string }) {
@@ -103,7 +104,7 @@ export async function exchangeCliAuthCode(params: { code: string; codeVerifier: 
 
     await tx.update(cliAuthCodes).set({ consumedAt: now }).where(eq(cliAuthCodes.id, row.id))
 
-    return issueApiToken(tx, {
+    return issueCliLogin(tx, {
       organizationId: row.organizationId,
       name: row.tokenName,
       scope: row.tokenScope,

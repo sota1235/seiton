@@ -4,6 +4,7 @@ import { setCredentialPlannedAction } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import { idSchema } from '@/lib/schemas'
+import { secretInputResponse } from '@/lib/secret-input'
 
 const paramsSchema = z.object({ credentialId: idSchema })
 const bodySchema = z.object({
@@ -23,6 +24,8 @@ export const POST = withAuth(
     if (!parsedBody.success) {
       return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
     }
+    const rejected = secretInputResponse(parsedBody.data)
+    if (rejected) return rejected
 
     await setCredentialPlannedAction({
       credentialId: params.credentialId,

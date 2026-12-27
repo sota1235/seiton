@@ -1,14 +1,15 @@
 import { Option, type Command } from 'commander'
 import { z } from 'zod'
+import { isApiTokenFormat } from '@seiton/shared/api-token'
+import { parseResponse } from '../api-client'
 import { waitForApproval } from '../browser-login'
-import { PROXY_AUTH_MODES, saveProfile, type ProxyAuth, type ProxyAuthMode } from '../config'
-import { assertTokenFormat, CliContext, type CliDeps } from '../context'
+import { PROXY_AUTH_MODES, saveProfile, type Profile, type ProxyAuth, type ProxyAuthMode } from '../config'
+import { CliContext, type CliDeps } from '../context'
 import { CliError, EXIT_CODES, usageError } from '../errors'
+import { issuedLoginSchema, parseLoginTokens, toLoginTokens, withTokenLock, type LoginTokens } from '../login-token'
 import { saveToken, type TokenStorage } from '../token-store'
 
-const tokenInfoSchema = z.object({ name: z.string(), scope: z.string(), expiresAt: z.string() })
-const exchangeSchema = z.object({ token: tokenInfoSchema, value: z.string() })
-const meSchema = z.object({ token: tokenInfoSchema }).passthrough()
+const meSchema = z.object({ token: z.object({ name: z.string(), scope: z.string(), expiresAt: z.string() }) })
 
 type LoginOptions = {
   withToken?: boolean
@@ -16,14 +17,6 @@ type LoginOptions = {
   storage: TokenStorage
   proxyAuth?: ProxyAuthMode
   proxyServiceAccount?: string
-}
-
-function parseResponse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.output<S> {
-  const parsed = schema.safeParse(body)
-  if (!parsed.success) {
-    throw new CliError('SERVER', 'The server returned an unexpected response. Update the CLI.', EXIT_CODES.FAILURE)
-  }
-  return parsed.data as z.output<S>
 }
 
 function resolveProxyAuth(options: LoginOptions, current: ProxyAuth): ProxyAuth {
@@ -39,40 +32,68 @@ function resolveProxyAuth(options: LoginOptions, current: ProxyAuth): ProxyAuth 
   return { mode, serviceAccount }
 }
 
+type SavedLogin = { tokens: LoginTokens; name: string; proxyAuth: ProxyAuth }
+
+/** 保存済みのブラウザログイン。消したり上書きしたりする前に読んでおく。--with-token で保存したものなら null */
+async function readSavedLogin({ deps, profile, profileName, warn }: CliContext): Promise<SavedLogin | null> {
+  if (!profile?.token) return null
+  const { storage, name } = profile.token
+  try {
+    const stored = await deps.stores[storage].get(profileName)
+    const tokens = stored ? parseLoginTokens(stored) : null
+    return tokens && { tokens, name, proxyAuth: profile.proxyAuth ?? { mode: 'none' } }
+  } catch (err) {
+    // 読めなくてもログインとログアウトは続け、失効できないことだけを伝える
+    warn(`The previous token "${name}" could not be read (${(err as Error).message}). ${revokeHint(profile.baseUrl)}`)
+    return null
+  }
+}
+
+const revokeHint = (baseUrl: string) => `If you no longer use it, revoke it at ${baseUrl}/settings/api-tokens.`
+
+/** 使わなくなったログインをサーバー側で失効する。失敗しても、手元のログイン・ログアウトは取り消さない */
+async function revokeLogin(ctx: CliContext, { tokens, name, proxyAuth }: SavedLogin): Promise<boolean> {
+  try {
+    await ctx
+      .client(null, proxyAuth, tokens.baseUrl)
+      .request('/api/cli/auth/revoke', { method: 'POST', body: { refreshToken: tokens.refreshToken } })
+    return true
+  } catch (err) {
+    ctx.warn(`The login "${name}" could not be revoked (${(err as Error).message}). ${revokeHint(tokens.baseUrl)}`)
+    return false
+  }
+}
+
 async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
   const { deps, baseUrl } = ctx
   let proxyAuth = resolveProxyAuth(options, ctx.proxyAuth)
+  const previousLogin = await readSavedLogin(ctx)
 
-  const save = async (value: string, token: z.infer<typeof tokenInfoSchema>) => {
-    // 途中で失敗しても、新しいトークンが前の接続先と組み合わさって送られないよう、先に接続先だけを書き換える
-    await saveProfile(deps.env, ctx.profileName, { baseUrl, proxyAuth })
-    const storage = await saveToken(deps.stores, ctx.profileName, value, options.storage, ctx.warn)
-    // 保管先を変えて再ログインしたときに、前の保管先に古いトークンを残さない
-    const previous = ctx.profile?.token?.storage
-    if (previous && previous !== storage) {
-      await deps.stores[previous].delete(ctx.profileName).catch(() => {
-        ctx.warn(`Could not delete the previous token from the ${previous} storage.`)
-      })
-    }
-    await saveProfile(deps.env, ctx.profileName, {
-      baseUrl,
-      proxyAuth,
-      token: {
-        storage,
-        name: token.name,
-        identifierHint: value.slice(-4),
-        scope: token.scope,
-        expiresAt: token.expiresAt,
-      },
+  const save = (value: string, token: Omit<NonNullable<Profile['token']>, 'storage'>) =>
+    withTokenLock(deps, async () => {
+      // 途中で失敗しても、新しいトークンが前の接続先と組み合わさって送られないよう、先に接続先だけを書き換える
+      await saveProfile(deps.env, ctx.profileName, { baseUrl, proxyAuth })
+      const storage = await saveToken(deps.stores, ctx.profileName, value, options.storage, ctx.warn)
+      // 保管先を変えて再ログインしたときに、前の保管先に古いトークンを残さない
+      const previous = ctx.profile?.token?.storage
+      if (previous && previous !== storage) {
+        await deps.stores[previous].delete(ctx.profileName).catch(() => {
+          ctx.warn(`Could not delete the previous token from the ${previous} storage.`)
+        })
+      }
+      await saveProfile(deps.env, ctx.profileName, { baseUrl, proxyAuth, token: { storage, ...token } })
     })
-  }
 
   let value: string
   if (options.withToken) {
-    value = assertTokenFormat((await deps.readStdin()).trim(), 'The value on stdin')
+    value = (await deps.readStdin()).trim()
+    if (!isApiTokenFormat(value)) {
+      throw usageError('The value on stdin is not a seiton API token (it must start with "seiton_pat_").')
+    }
     // 使えないトークンを保存しないよう、先に確かめる
     const { token } = parseResponse(meSchema, await ctx.client(value, proxyAuth).request('/api/me'))
-    await save(value, token)
+    const { name, scope, expiresAt } = token
+    await save(value, { name, scope, expiresAt, identifierHint: value.slice(-4) })
   } else {
     const approval = await waitForApproval(baseUrl, (url) => {
       deps.stderr(`Approve the login in your browser:\n  ${url}\nWaiting for approval...`)
@@ -87,18 +108,24 @@ async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
     }
     // 交換するとトークンが発行されるため、設定ファイルに書けることを先に確かめる
     await saveProfile(deps.env, ctx.profileName, ctx.profile ?? { baseUrl, proxyAuth })
-    const exchanged = parseResponse(
-      exchangeSchema,
+    const issued = parseResponse(
+      issuedLoginSchema,
       await ctx.client(null, proxyAuth).request('/api/cli/auth/exchange', { method: 'POST', body: { code, codeVerifier } }),
     )
-    value = exchanged.value
+    value = issued.accessToken
+    const tokens = toLoginTokens(baseUrl, issued)
+    const { name, scope } = issued.token
     // 値を受け取れるのはこの 1 回だけなので、他の通信より先に保存する
-    await save(value, exchanged.token).catch((err: unknown) => {
-      ctx.warn(
-        `The token "${exchanged.token.name}" was issued but could not be saved. Revoke it at ${baseUrl}/settings/api-tokens.`,
-      )
+    await save(JSON.stringify(tokens), { name, scope }).catch(async (err: unknown) => {
+      await revokeLogin(ctx, { tokens, name, proxyAuth })
       throw err
     })
+  }
+
+  // 新しいトークンを保存できたので、置き換えた古いログインを失効する
+  if (previousLogin) {
+    // 同じサーバーなら、プロキシの設定は今回使えたものに合わせる
+    await revokeLogin(ctx, previousLogin.tokens.baseUrl === baseUrl ? { ...previousLogin, proxyAuth } : previousLogin)
   }
 
   if (deps.env['SEITON_TOKEN']) {
@@ -110,29 +137,33 @@ async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
 async function logout(ctx: CliContext): Promise<void> {
   const { profile, deps } = ctx
   if (!profile?.token) {
-    ctx.print({ loggedOut: false })
+    ctx.print({ loggedOut: false, revoked: false })
     return
   }
-  try {
-    await deps.stores[profile.token.storage].delete(ctx.profileName)
-  } catch (err) {
-    throw new CliError(
-      'CONFIG',
-      `Cannot delete the saved token: ${(err as Error).message}`,
-      EXIT_CODES.CONNECTION,
-    )
-  }
   const { token, ...rest } = profile
-  await saveProfile(deps.env, ctx.profileName, rest)
+  const savedLogin = await withTokenLock(deps, async () => {
+    const saved = await readSavedLogin(ctx)
+    try {
+      await deps.stores[token.storage].delete(ctx.profileName)
+    } catch (err) {
+      throw new CliError('CONFIG', `Cannot delete the saved token: ${(err as Error).message}`, EXIT_CODES.CONNECTION)
+    }
+    await saveProfile(deps.env, ctx.profileName, rest)
+    return saved
+  })
+  if (savedLogin) {
+    ctx.print({ loggedOut: true, revoked: await revokeLogin(ctx, savedLogin) })
+    return
+  }
   deps.stderr(
-    `The token "${token.name}" was removed from this machine but is still valid. Revoke it at ${profile.baseUrl}/settings/api-tokens.`,
+    `The token "${token.name}" was removed from this machine but was not revoked, because it may be in use elsewhere. ${revokeHint(profile.baseUrl)}`,
   )
-  ctx.print({ loggedOut: true })
+  ctx.print({ loggedOut: true, revoked: false })
 }
 
 async function status(ctx: CliContext): Promise<void> {
-  const { value, source } = await ctx.token()
-  const me = await ctx.client(value).request('/api/me')
+  const { client, source } = await ctx.session()
+  const me = await client.request('/api/me')
   ctx.print({
     profile: ctx.profileName,
     baseUrl: ctx.baseUrl,
@@ -167,7 +198,7 @@ export function registerAuthCommands(program: Command, deps: CliDeps): void {
 
   auth
     .command('logout')
-    .description('Remove the saved token from this machine (does not revoke it)')
+    .description('Remove the saved token from this machine, and revoke it if it came from a browser login')
     .action(async (_options, command: Command) => {
       await logout(await CliContext.create(deps, command))
     })

@@ -14,6 +14,8 @@ export type PageAccessDecision = 'pass' | 'redirect_to_login' | 'redirect_from_l
  */
 const PUBLIC_PAGES = ['/login', '/docs']
 
+const CLI_AUTH_PATHS = ['/api/cli/auth/exchange', '/api/cli/auth/refresh', '/api/cli/auth/revoke']
+
 /**
  * リクエストを通すか、ログイン画面へ送るかを決める。proxy.ts がすべてのページと API の手前で呼ぶ。
  *
@@ -25,8 +27,9 @@ export function decidePageAccess({ pathname, isLoggedIn, hasApiToken }: PageAcce
   // ログイン画面へリダイレクトせずに通す。検証は各 API の withInternalAuth が行う
   if (pathname.startsWith('/api/internal/')) return 'pass'
 
-  // CLI のブラウザログインの最後の手順。CLI はまだ認証手段を持たず、コードと PKCE で認証する
-  if (pathname === '/api/cli/auth/exchange') return 'pass'
+  // CLI のログイン・更新・ログアウト。使えるアクセストークンがない状態で呼ぶため、コードか
+  // リフレッシュトークンを各 API が検証する
+  if (CLI_AUTH_PATHS.includes(pathname)) return 'pass'
 
   // API トークン（CLI）のリクエストはセッションを持たないため、ログイン画面へリダイレクトせずに通す。
   // トークンの検証は各 API の withAuth が行う

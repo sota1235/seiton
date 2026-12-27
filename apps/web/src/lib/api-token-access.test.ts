@@ -26,6 +26,9 @@ const PUBLIC_ROUTES = [
   'health',
   // コードと PKCE の code_verifier で認証する
   'cli/auth/exchange',
+  // リフレッシュトークンで認証する
+  'cli/auth/refresh',
+  'cli/auth/revoke',
 ]
 
 /**

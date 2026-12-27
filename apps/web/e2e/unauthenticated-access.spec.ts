@@ -14,6 +14,9 @@ const PUBLIC_ROUTES = [
   '/api/auth/[...nextauth]',
   // CLI のログイン。コードと PKCE で認証する
   '/api/cli/auth/exchange',
+  // CLI の更新とログアウト。リフレッシュトークンで認証する
+  '/api/cli/auth/refresh',
+  '/api/cli/auth/revoke',
   '/api/health',
   '/docs',
   '/docs/[...slug]',

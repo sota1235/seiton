@@ -7,7 +7,7 @@ const RUNS = 100_000
 
 // でたらめな文字列だけでは判定の境目にほとんど当たらないため、特別扱いされる語と、それに似た語を混ぜる
 const segment = fc.oneof(
-  { weight: 6, arbitrary: fc.constantFrom('login', 'docs', 'api', 'internal', 'cli', 'auth', 'exchange') },
+  { weight: 6, arbitrary: fc.constantFrom('login', 'docs', 'api', 'internal', 'cli', 'auth', 'exchange', 'refresh', 'revoke') },
   {
     weight: 2,
     arbitrary: fc.constantFrom('', 'inbox', 'Login', 'docs-internal', 'loginx', 'apis', '.', '..', '%2e%2e', 'docs%2f'),
@@ -17,8 +17,10 @@ const segment = fc.oneof(
 const pathname = fc.oneof(
   fc.array(segment, { minLength: 1, maxLength: 6 }).map((segments) => `/${segments.join('/')}`),
   fc
-    .tuple(fc.constantFrom('/login', '/docs', '/api/internal', '/api/cli/auth/exchange'), segment)
+    .tuple(fc.constantFrom('/login', '/docs', '/api/internal', '/api/cli/auth/exchange', '/api/cli/auth/refresh', '/api/cli/auth/revoke'), segment)
     .map(([known, suffix]) => known + suffix),
+  // 語をつなぐだけでは 4 語のパスにほとんど当たらないため、そのままでも入れる
+  fc.constantFrom('/api/cli/auth/exchange', '/api/cli/auth/refresh', '/api/cli/auth/revoke'),
 )
 const input: fc.Arbitrary<PageAccessInput> = fc.record({
   pathname,

@@ -361,6 +361,17 @@ describe('PATCH /api/integrations/[id]', () => {
     expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
   })
 
+  it.each([
+    { displayName: '-----BEGIN RSA PRIVATE KEY-----' },
+    { config: { privateKey: '-----BEGIN RSA PRIVATE KEY-----' } },
+  ])('キーの値とみられる文字列は 400 で拒否する: %j', async (body) => {
+    const res = await PATCH(makePatchRequest(body), mockCtx)
+
+    expect(res.status).toBe(400)
+    expect((await res.json()).code).toBe('SECRET_DETECTED')
+    expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
+  })
+
   it('config に許可されていないキーを混ぜても保存されない', async () => {
     mocks.integrationFindFirst.mockResolvedValue({ type: 'aws' })
     mocks.updateIntegrationConfig.mockResolvedValue({
@@ -377,7 +388,7 @@ describe('PATCH /api/integrations/[id]', () => {
           roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
           regions: ['ap-northeast-1'],
           // config は一覧 API でそのまま返るため、秘密情報を書き込めてはならない
-          privateKey: '-----BEGIN RSA PRIVATE KEY-----',
+          privateKey: 'dummy',
         },
       }),
       mockCtx,

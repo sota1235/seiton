@@ -107,6 +107,8 @@ export type {
   ApiTokenAuthResult,
 } from './services/api-token-service'
 export { createCliAuthCode, exchangeCliAuthCode, CliAuthCodeError } from './services/cli-auth-service'
+export { refreshCliLogin, revokeCliLogin } from './services/cli-login-service'
+export type { RefreshCliLoginResult } from './services/cli-login-service'
 export type { CreateCliAuthCodeParams } from './services/cli-auth-service'
 export {
   createNote,

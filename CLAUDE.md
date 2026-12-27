@@ -158,9 +158,9 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `settings/components/api-token*.tsx`・`create-api-token-dialog.tsx`・`apps/web/src/components/api-token-fields.tsx`（API トークンの発行・失効）・`apps/web/src/lib/api-auth.ts`（トークンのエラーコード・スコープ） | `settings/api-tokens.md` |
 | `settings/components/join-policy-form.tsx`・`users/components/*.tsx`（招待・組織から外す）・`settings/organization/page.tsx`（参加のしかた）・`packages/db/src/services/sign-in-service.ts`（ログイン時の組織の判定）・`invitation-service.ts`・`user-service.ts`・`(auth)/login/page.tsx`（拒否の理由。`apps/web/src/app/` 起点） | `settings/joining.md` |
 | `settings/components/slack-notification-*.tsx`（Slack 通知の設定）・`teams/[teamId]/components/team-slack-channels*.tsx`（チームの通知チャンネル）・`jobs/scanner/src/deadline-notification.ts`（通知の内容）・`packages/db/src/services/credential-deadline-service.ts`（通知の対象） | `settings/slack-notification.md` |
-| `apps/cli/src/commands/*.ts`（コマンド・ログイン方法）・`apps/cli/package.json`（必要な Node.js）・`apps/web/src/app/cli/authorize/*.tsx`（承認画面） | `cli/setup.md`（あわせて `apps/cli/README.md`） |
+| `apps/cli/src/commands/*.ts`（コマンド・ログイン方法）・`packages/db/src/services/cli-login-service.ts`（ログインの期限・更新・自動の失効）・`apps/cli/package.json`（必要な Node.js）・`apps/web/src/app/cli/authorize/*.tsx`（承認画面） | `cli/setup.md`（あわせて `apps/cli/README.md`） |
 | `apps/cli/src/mcp.ts`・`apps/cli/src/commands/mcp.ts`（MCP のツール・起動方法） | `cli/agents.md`（あわせて `apps/cli/README.md`） |
-| `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
+| `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx`・`packages/shared/src/secret-value.ts`（拒否するキーの値の形）・`apps/web/src/lib/secret-input.ts` | `inventory/manual-registration.md` |
 | `inbox/components/leak-*.tsx`・`inbox/leaks/[leakId]/page.tsx`（漏洩箇所・対応不要にする）・`apps/web/src/lib/leak.ts`（案内の文言・理由）・`packages/db/src/services/leak-task-service.ts`（漏洩のタスクに出す条件） | `inventory/leaked-keys.md` |
 | `inventory/components/credential-table.tsx`（一覧の名前列・検索）・`inventory/credentials/[credentialId]/components/credential-edit-form.tsx`（名前の編集） | `inventory/manual-registration.md`（Credential の名前） |
 | `jobs/scanner/src/*.ts` / `packages/db/src/services/managed-inventory-service.ts`（Credential 名の自動生成規則） | `inventory/manual-registration.md`（自動検出された Credential の名前） |
@@ -199,7 +199,7 @@ pnpm lint:docs:fix    # 自動修正できるものを修正
 
 ## 重要な設計ルール
 
-- **NHI の値は DB に保存しない** — `identifier_hint`（末尾4文字等）のみ保存
+- **NHI の値は DB に保存しない** — `identifier_hint`（末尾4文字等）のみ保存。web の API は、ボディにキーの値が紛れていれば拒否する（`docs/specs/spec-web.md` §3）
 - **マルチテナント** — 全クエリに `organization_id` を付与して論理分離
 - **Slack App は HTTP モード** — Socket Mode は使用しない（Cloud Run スケールアウト対応のため）
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証

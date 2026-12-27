@@ -1,6 +1,6 @@
 # 公開デモ
 
-アカウントなしで seiton の画面を見られるデモ。変更はできない。そう決めた理由は [ADR 027](../adr/027-public-demo.md)、動かし方と公開のしかたは [demo.md](../guides/demo.md) を参照。
+アカウントなしで seiton の画面を見られるデモ。変更はできない。そう決めた理由は [ADR 027](../adr/027-public-demo.md)、動かし方と更新のしかたは [demo.md](../guides/demo.md) を参照。
 
 ## 1. 構成
 

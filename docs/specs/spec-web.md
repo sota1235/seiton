@@ -269,9 +269,17 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 ### 認証・認可
 
 - **Web UI → API**: Auth.js のセッション Cookie
-- **CLI 等 → API**: API トークン（`Authorization: Bearer seiton_pat_...`）。`withAuth` がセッションより優先して検証し、無効なら 401（`code`: `TOKEN_INVALID` / `TOKEN_EXPIRED` / `TOKEN_REVOKED`）を返す。`read` スコープの変更系リクエストは 403（`TOKEN_SCOPE`）、`withAuth({ sessionOnly: true })` のルート（トークン管理、ロール・チームの変更、サービス設定、インテグレーションの接続・認証情報・切断）は 403（`TOKEN_NOT_ALLOWED`）。ロールの権限チェックはセッションと同じ
+- **CLI 等 → API**: API トークン（`Authorization: Bearer seiton_pat_...`。CLI のブラウザログインは `seiton_at_...`）。`withAuth` がセッションより優先して検証し、無効なら 401（`code`: `TOKEN_INVALID` / `TOKEN_EXPIRED` / `TOKEN_REVOKED`）を返す。`read` スコープの変更系リクエストは 403（`TOKEN_SCOPE`）、`withAuth({ sessionOnly: true })` のルート（トークン管理、ロール・チームの変更、サービス設定、インテグレーションの接続・認証情報・切断）は 403（`TOKEN_NOT_ALLOWED`）。ロールの権限チェックはセッションと同じ
 - **slack-app → API**: 共有シークレット `INTERNAL_API_SECRET`（`Authorization: Bearer <secret>`）と `x-organization-id` ヘッダー。Google-signed ID Token への置き換えは未実装
 - **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。権限不足時は 403 を返す。各ルートは `withAuth({ permission: [resource, action], params, body, mapError }, handler)` で権限チェック・パスパラメータ／ボディの Zod 検証・サービス層エラーの HTTP 変換を宣言し、ハンドラには検証済みの入力だけが渡る（`apps/web/src/lib/api-auth.ts` / `api-route.ts`）。宣言に収まらない独自フローを持つルートは `requirePermission(authCtx, resource, action)` の early return を直接使う
+
+### キーの値の拒否
+
+「NHI の値は DB に保存しない」を守るため、ボディにキーやトークンの値とみられる文字列があれば、保存せずに 400（`code`: `SECRET_DETECTED`）を返す。レスポンスに値は含めない。
+
+- `runRoute`（`withAuth` / `withInternalAuth` の共通処理）が、入れ子を含むすべての文字列を既定で調べる。新しいルートも自動で対象になる。`req.json()` を直接読むルートは `secretInputResponse` を自分で呼ぶ（`apps/web/src/lib/secret-input.test.ts` が呼び忘れを検査する）
+- 値を受け取ってよいのは、暗号化して credentials DB に保存する認証情報の登録だけで、`secretFields` に項目を宣言する。同じボディでも表示名などは調べる
+- 判定は `packages/shared/src/secret-value.ts` で、CLI・MCP・Slack のモーダルと共用する。発行元ごとの形式に合う値と秘密鍵だけを対象にし、`x` が 8 文字以上続く伏せ字と、公開の識別子である AWS のアクセスキー ID は通す。AWS のシークレットアクセスキーのように決まった形のない値は見つけられない
 
 ### 3.1 認証
 

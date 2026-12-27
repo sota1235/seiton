@@ -25,6 +25,8 @@ def decide (r : Request) : Decision :=
   match segments r.pathname with
   | "api" :: "internal" :: _ :: _ => .pass
   | ["api", "cli", "auth", "exchange"] => .pass
+  | ["api", "cli", "auth", "refresh"] => .pass
+  | ["api", "cli", "auth", "revoke"] => .pass
   | "api" :: _ :: _ => if r.isLoggedIn || r.hasApiToken then .pass else .redirectToLogin
   | ["login"] => if r.isLoggedIn then .redirectFromLogin else .pass
   | "login" :: _ => .pass
@@ -43,12 +45,13 @@ theorem visitor_cannot_open_pages (r : Request)
   split <;> simp_all
 
 /-- 未ログインで API トークンのヘッダもなければ、通る API は
-slack-app 用の `/api/internal/` と CLI のログインだけ -/
+slack-app 用の `/api/internal/` と CLI のログイン・更新・ログアウトだけ -/
 theorem visitor_api_without_token (r : Request) (rest : List String)
     (visitor : r.isLoggedIn = false) (noToken : r.hasApiToken = false)
     (api : segments r.pathname = "api" :: rest)
     (passed : decide r = .pass) :
-    rest.head? = some "internal" ∨ rest = ["cli", "auth", "exchange"] := by
+    rest.head? = some "internal" ∨ rest = ["cli", "auth", "exchange"] ∨
+      rest = ["cli", "auth", "refresh"] ∨ rest = ["cli", "auth", "revoke"] := by
   unfold decide at passed
   split at passed <;> grind
 

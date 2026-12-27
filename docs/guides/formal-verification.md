@@ -1,6 +1,6 @@
 # 形式検証（Lean）
 
-破られてはいけない判定を [Lean](https://lean-lang.org/) で書き、性質を証明している。Lean が初めてでも直せるように、読み方と手順をまとめる。採用した理由は [ADR 028](../adr/028-formal-verification-with-lean.md) を参照。
+破られてはいけない判定を [Lean](https://lean-lang.org/) で書き、性質を証明している。Lean が初めてでも直せるように、読み方と手順をまとめる。採用した理由は [ADR 030](../adr/030-formal-verification-with-lean.md) を参照。
 
 ## 仕組み
 
@@ -24,7 +24,7 @@
 **未ログインの人の入口の判定**
 
 - `/login`・`/docs`・`/api` 以外のどのパスも、必ずログイン画面へ送る。API トークンのヘッダを付けても変わらない
-- API トークンのヘッダがなければ、通る API は `/api/internal/` と CLI のログインだけ
+- API トークンのヘッダがなければ、通る API は `/api/internal/` と CLI のログイン・更新・ログアウトだけ
 
 ## 証明していないこと
 
