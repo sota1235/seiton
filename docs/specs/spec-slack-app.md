@@ -16,7 +16,7 @@ Slack との双方向通信を一手に担うサービス。
 
 | 項目 | 設定値 |
 | --- | --- |
-| Bot Scopes | `chat:write`, `im:write`, `users:read`, `users:read.email` |
+| Bot Scopes | `chat:write`, `im:write`, `users:read`, `users:read.email`, `channels:read`, `groups:read` |
 | Event Subscriptions | `message.im`（DM返信受信） |
 | Interactivity & Shortcuts | 有効（Request URL: `https://<slack-app-url>/slack/events`） |
 | エンドポイント | `POST /slack/events`（Bolt.js が Events API・Interactivity を統合処理） |
@@ -184,11 +184,12 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | 項目 | 内容 |
 | --- | --- |
 | 起動 | Cloud Scheduler が毎日 9:00 JST に scanner の `POST /notify/daily` を呼ぶ |
-| 宛先 | `organizations.slack_notification_channel_id`。Settings 画面で admin が設定し、NULL なら送らない |
+| 宛先 | `organizations.slack_notification_channel_id`。Settings 画面で admin が一覧から選び、NULL なら送らない |
 | 対象 | Task の `expired` / `rotation_due` / `expiring_soon` と同じ条件（`packages/db/src/services/credential-deadline-service.ts`） |
 | 内容 | 種別ごとに期限の早い順で 10 件まで。残りは件数だけを載せる。対象が 0 件なら送らない |
 | 環境変数 | `SLACK_BOT_TOKEN`（未設定なら何もしない）、`SEITON_WEB_URL`（未設定ならリンクを付けない） |
-| 必要な権限 | `chat:write`。Slack App を通知先のチャンネルに招待しておく |
+| 必要な権限 | `chat:write`。Slack App を通知先のチャンネルに招待しておく。チャンネルの一覧に `channels:read`（公開）と `groups:read`（非公開） |
+| チャンネルの一覧 | web が `users.conversations` で取得する（web にも `SLACK_BOT_TOKEN` が必要）。App が参加していないチャンネルには送れないため、参加しているものだけを出す。トークンや権限がなければ、チャンネル ID の入力に切り替える |
 
 - 1 組織の送信に失敗しても、ほかの組織には送る。二重に届くのを防ぐため再試行はせず、失敗した件数をレスポンスとログに残す
 - 名前に含まれる `<` `>` `&` は無効にし、メンションやリンクとして解釈されないようにする

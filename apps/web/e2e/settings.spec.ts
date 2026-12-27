@@ -21,30 +21,62 @@ test.describe('サービス設定', () => {
     await expect(section.getByText('ローカル開発環境で動作しています', { exact: false })).toBeVisible()
   })
 
-  test('Slack 通知のチャンネルを設定し、空にして止められる', async ({ page }) => {
-    await page.goto('/settings/services')
+  // 通知先は組織で 1 つなので、並列に実行すると互いの設定を上書きする
+  test.describe('Slack 通知', () => {
+    test.describe.configure({ mode: 'default' })
 
-    const section = page.getByTestId('slack-notification-section')
-    const input = section.getByLabel('チャンネル ID')
-    const save = section.getByRole('button', { name: '保存' })
+    const CHANNELS_API = '**/api/settings/slack-notification/channels'
 
-    await input.fill('#general')
-    await save.click()
-    await expect(section.getByText('チャンネル ID は C か G で始まる')).toBeVisible()
+    test('一覧からチャンネルを選んで設定し、止められる', async ({ page }) => {
+      // 前回の試行が残した値と同じだと保存できないため、毎回違う ID を使う
+      const channelId = `C${Date.now()}`
+      const channels = [{ id: 'C0000000001', name: 'general', isPrivate: false }]
+      await page.route(CHANNELS_API, (route) => route.fulfill({ json: { channels } }))
+      await page.goto('/settings/services')
 
-    // 前回の試行が残した値と同じだと保存できないため、毎回違う ID を使う
-    const channelId = `C${Date.now()}`
-    await input.fill(channelId)
-    await save.click()
-    await expect(section.getByRole('status')).toHaveText('保存しました')
-    await page.reload()
-    await expect(input).toHaveValue(channelId)
+      const section = page.getByTestId('slack-notification-section')
+      const select = section.getByLabel('チャンネル')
+      const save = section.getByRole('button', { name: '保存' })
+      await expect(select).toBeVisible()
 
-    await input.fill('')
-    await save.click()
-    await expect(section.getByRole('status')).toHaveText('保存しました')
-    await page.reload()
-    await expect(input).toHaveValue('')
+      // Slack で App を招待したあと、一覧を更新すると選べるようになる
+      channels.push({ id: channelId, name: 'security', isPrivate: true })
+      await section.getByRole('button', { name: '一覧を更新' }).click()
+      await select.selectOption({ label: '#security（非公開）' })
+      await save.click()
+      await expect(section.getByRole('status')).toHaveText('保存しました')
+      await page.reload()
+      await expect(select).toHaveValue(channelId)
+
+      await select.selectOption({ label: '通知しない' })
+      await save.click()
+      await expect(section.getByRole('status')).toHaveText('保存しました')
+      await page.reload()
+      await expect(select).toHaveValue('')
+    })
+
+    test('一覧を取得できなければ、理由を表示してチャンネル ID を入力できる', async ({ page }) => {
+      await page.route(CHANNELS_API, (route) =>
+        route.fulfill({ status: 502, json: { error: 'Slack からチャンネルを取得できませんでした。' } }),
+      )
+      await page.goto('/settings/services')
+
+      const section = page.getByTestId('slack-notification-section')
+      const input = section.getByLabel('チャンネル ID')
+      const save = section.getByRole('button', { name: '保存' })
+      await expect(section.getByText('Slack からチャンネルを取得できませんでした。')).toBeVisible()
+
+      await input.fill('#general')
+      await save.click()
+      await expect(section.getByText('チャンネル ID は C か G で始まる')).toBeVisible()
+
+      const channelId = `C${Date.now()}`
+      await input.fill(channelId)
+      await save.click()
+      await expect(section.getByRole('status')).toHaveText('保存しました')
+      await page.reload()
+      await expect(input).toHaveValue(channelId)
+    })
   })
 
   test('プリセットサービスの一覧が表示される', async ({ page }) => {

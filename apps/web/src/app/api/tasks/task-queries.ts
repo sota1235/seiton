@@ -1,9 +1,9 @@
-import { and, eq, isNull, ne, sql, lte, inArray, notInArray } from 'drizzle-orm'
+import { and, eq, isNull, ne, sql, inArray, notInArray } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { SelectedFields } from 'drizzle-orm/pg-core'
 import type { SelectResultFields } from 'drizzle-orm/query-builders/select.types'
 import { LOCATION_ARCHIVED_REASONS } from '@seiton/shared'
-import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes, noteCredentials, notes, integrations, issuerAliveSql, issuerPresentSql, rotationDueConditions, expiringSoonConditions, expiredConditions, upcomingRotationDueAtSql, upcomingIssuerExpiresAtSql } from '@seiton/db'
+import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes, noteCredentials, notes, integrations, issuerPresentSql, rotationDueConditions, expiringSoonConditions, expiredConditions, upcomingRotationDueAtSql, upcomingIssuerExpiresAtSql } from '@seiton/db'
 
 export type UnlinkedTask = {
   taskType: 'unlinked'
