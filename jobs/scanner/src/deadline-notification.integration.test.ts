@@ -36,7 +36,6 @@ async function createFixture() {
   await db.insert(organizations).values({
     id: organizationId,
     name: `itest-org-${organizationId}`,
-    domain: `itest-${organizationId}.example.com`,
   })
   await db.insert(services).values({ id: serviceId, organizationId, name: `itest-svc-${serviceId}` })
   await db.insert(credentialKeyTypes).values({ id: keyTypeId, serviceId, name: 'API Key' })

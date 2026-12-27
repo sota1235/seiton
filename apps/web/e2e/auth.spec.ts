@@ -13,6 +13,13 @@ test.describe('未認証', () => {
     await expect(page.getByRole('button', { name: 'Google でサインイン' })).toBeVisible()
   })
 
+  test('入れる組織がない人には、ログイン画面で理由を伝える', async ({ page }) => {
+    await page.goto('/login?error=NoOrganization')
+
+    await expect(page.getByText('このアカウントで入れる組織がありません。', { exact: false })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Google でサインイン' })).toBeVisible()
+  })
+
   test('ルートにアクセスすると /login にリダイレクトされる', async ({ page }) => {
     await page.goto('/')
 

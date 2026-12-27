@@ -48,6 +48,25 @@ test.describe('サービス設定', () => {
     await expect(page.getByTestId('service-row').first()).toBeVisible()
   })
 
+  test('許可するドメインを保存できる。誤りは理由を出して保存しない', async ({ page }) => {
+    await page.goto('/settings/organization')
+
+    const section = page.getByTestId('joining-section')
+    const input = section.getByLabel('許可するドメイン')
+    const save = section.getByRole('button', { name: '保存する' })
+
+    await input.fill('gmail.com')
+    await save.click()
+    await expect(section.getByRole('alert')).toHaveText('gmail.com は誰でもアドレスを作れるため、許可できません')
+
+    const domain = `${uniqueName('d').toLowerCase()}.example.com`
+    await input.fill(`@${domain.toUpperCase()}\n`)
+    await save.click()
+    await expect(section.getByRole('status')).toHaveText('保存しました')
+    await page.reload()
+    await expect(input).toHaveValue(domain)
+  })
+
   // 通知先は組織で 1 つなので、並列に実行すると互いの設定を上書きする
   test.describe('Slack 通知', () => {
     test.describe.configure({ mode: 'default' })

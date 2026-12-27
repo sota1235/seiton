@@ -1,7 +1,4 @@
-import { createId } from '@paralleldrive/cuid2'
-import { eq } from 'drizzle-orm'
-import { DEFAULT_NOTE_TEMPLATE } from '@seiton/shared'
-import { db, organizations, users, noteTemplates } from '@seiton/db'
+import { resolveSignIn } from '@seiton/db'
 
 /**
  * Google OAuth の profile のうち、サインイン判定に使うフィールド。
@@ -18,74 +15,37 @@ export type SignInCallbackArgs = {
   profile?: GoogleProfileFields
 }
 
+/** 入れる組織がない人に、理由を出すログイン画面の URL */
+export const NO_ORGANIZATION_URL = '/login?error=NoOrganization'
+
 /**
- * サインイン時のコールバック。
+ * 新しい組織を作れる人か。デプロイ時に環境変数 SEITON_ORG_CREATORS へ、
+ * メールアドレスをカンマ区切りで指定する。未設定なら誰も作れない
+ */
+export function isOrganizationCreator(email: string): boolean {
+  const creators = (process.env['SEITON_ORG_CREATORS'] ?? '').split(',').map((value) => value.trim().toLowerCase())
+  return creators.includes(email.toLowerCase())
+}
+
+/**
+ * サインイン時のコールバック。true で許可、false か URL で拒否する。
  *
- * seiton はメールアドレスのドメインを組織（テナント）の識別子として使い、
- * ドメインに対応する組織が無ければ組織ごと作成して role: 'admin' を与える。
- * そのためメールアドレスの所有が検証されていることが前提になる。
+ * どの組織に入るかをメールアドレスで決めるため、所有が検証されていることが前提になる。
  * Google が email_verified: true を返さないアカウントは受け入れない。
  */
-export async function handleSignIn({
-  user,
-  account,
-  profile,
-}: SignInCallbackArgs): Promise<boolean> {
+export async function handleSignIn({ user, account, profile }: SignInCallbackArgs): Promise<boolean | string> {
   if (account?.provider !== 'google' || !user.email) return false
-
-  // Google 側でメールアドレスの所有が検証されていない場合は拒否する。
-  // これを信頼すると、未検証のアドレスで既存組織のメンバーになれてしまう。
   if (profile?.email_verified !== true) return false
 
-  const email = user.email
-  const domain = email.split('@')[1]
-  if (!domain) return false
-
   try {
-    await db.transaction(async (tx) => {
-      // Upsert organization by Google domain
-      let org = await tx.query.organizations.findFirst({
-        where: eq(organizations.domain, domain),
-      })
-
-      let isNewOrg = false
-      if (!org) {
-        const [inserted] = await tx
-          .insert(organizations)
-          .values({ id: createId(), name: domain, domain })
-          .returning()
-        if (!inserted) throw new Error('Failed to create organization')
-        org = inserted
-        isNewOrg = true
-
-        // 新規組織にはデフォルトのメモテンプレートを初期データとして投入する
-        // （投入後は通常のテンプレートとして編集・削除可能）
-        await tx.insert(noteTemplates).values({
-          id: createId(),
-          organizationId: org.id,
-          name: DEFAULT_NOTE_TEMPLATE.name,
-          body: DEFAULT_NOTE_TEMPLATE.body,
-        })
-      }
-
-      // Upsert user
-      const existing = await tx.query.users.findFirst({
-        where: eq(users.email, email),
-      })
-
-      if (!existing) {
-        await tx.insert(users).values({
-          id: createId(),
-          organizationId: org.id,
-          email,
-          name: user.name ?? email,
-          role: isNewOrg ? 'admin' : 'member',
-        })
-      }
+    const resolution = await resolveSignIn({
+      email: user.email,
+      name: user.name ?? null,
+      canCreateOrganization: isOrganizationCreator(user.email),
     })
-  } catch {
+    return resolution === 'not_allowed' ? NO_ORGANIZATION_URL : true
+  } catch (err) {
+    console.error('[sign-in]', err)
     return false
   }
-
-  return true
 }
