@@ -255,7 +255,7 @@ describe('scanAWSIntegration', () => {
 
   function setupDiscovery(params: {
     secrets?: Array<{ name: string; tags?: Array<{ Key: string; Value: string }> }>
-    users?: Array<{ userName: string; accessKeyIds: string[] }>
+    users?: Array<{ userName: string; accessKeyIds: string[]; status?: string | null }>
     lastUsedAt?: Date
   }) {
     mocks.paginateListSecretsMock.mockReturnValue(
@@ -281,7 +281,7 @@ describe('scanAWSIntegration', () => {
             AccessKeyMetadata: user.accessKeyIds.map((id) => ({
               AccessKeyId: id,
               UserName: user.userName,
-              Status: 'Active',
+              Status: user.status === undefined ? 'Active' : (user.status ?? undefined),
             })),
           },
         ]),
@@ -455,6 +455,44 @@ describe('scanAWSIntegration', () => {
 
     expect(result.credentialsCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Active', 'active'],
+    ['Inactive', 'inactive'],
+  ])('Access Key の状態 %s を issuer_status に %s として保存する', async (status, expected) => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'], status }] })
+    mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing' })
+
+    await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.txSetMock).toHaveBeenCalledWith(
+      expect.objectContaining({ issuerStatus: expected, issuerMissingSince: null }),
+    )
+  })
+
+  it('新しく見つけた Access Key の状態も保存する', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'], status: 'Inactive' }] })
+    mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+
+    await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.txSetMock).toHaveBeenCalledWith(expect.objectContaining({ issuerStatus: 'inactive' }))
+  })
+
+  it('状態が返らなかった Access Key は、保存済みの状態を上書きしない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupDiscovery({ users: [{ userName: 'ci-user', accessKeyIds: ['AKIAEXAMPLE1234567'], status: null }] })
+    mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing' })
+
+    await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.txSetMock).toHaveBeenCalledWith(expect.objectContaining({ issuerMissingSince: null }))
+    expect(mocks.txSetMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ issuerStatus: expect.anything() }),
+    )
   })
 
   it('複数ユーザーの Access Key でそれぞれ Credential が作成される', async () => {

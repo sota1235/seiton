@@ -1,7 +1,8 @@
-import NextLink from 'next/link'
 import { and, count, eq } from 'drizzle-orm'
 import { db, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
-import { hasPermission } from '@seiton/shared'
+import { hasPermission, isScannableIntegrationType } from '@seiton/shared'
+import { BackLink } from '@/components/back-link'
+import { Page } from '@/components/ui/page'
 import { extractIntegrationInfo } from '../integration-info'
 import { IntegrationHeader } from './components/integration-header'
 import { IntegrationScanProvider } from './components/integration-scan-provider'
@@ -21,7 +22,9 @@ export default async function IntegrationDetailLayout({
 }) {
   const { organizationId, integration, role } = await loadIntegrationRouteContext(params)
 
-  const canScan = hasPermission(role, 'integration', 'trigger_scan')
+  // Issue 用の接続にはスキャンがなく、詳細は概要だけになる
+  const isScannable = isScannableIntegrationType(integration.type)
+  const canScan = isScannable && hasPermission(role, 'integration', 'trigger_scan')
   const canUpdate = hasPermission(role, 'integration', 'update')
   const canViewScanLogs = hasPermission(role, 'integration', 'view_scan_logs')
 
@@ -55,11 +58,9 @@ export default async function IntegrationDetailLayout({
       updatedAt={integration.updatedAt.toISOString()}
       lastScannedAt={integration.lastScannedAt?.toISOString() ?? null}
     >
-      <div className="p-4 sm:p-8 max-w-4xl space-y-6">
-        <div className="space-y-4">
-          <NextLink href="/integrations" className="text-xs text-blue-600 hover:underline">
-            ← Integrations に戻る
-          </NextLink>
+      <Page>
+        <BackLink path="/integrations">Integrations に戻る</BackLink>
+        <div className="mb-6 space-y-4">
           <IntegrationHeader
             integration={{
               id: integration.id,
@@ -75,10 +76,10 @@ export default async function IntegrationDetailLayout({
             canUpdate={canUpdate}
             canViewScanLogs={canViewScanLogs}
           />
-          <IntegrationTabs integrationId={integration.id} canViewScanLogs={canViewScanLogs} />
+          {isScannable && <IntegrationTabs integrationId={integration.id} canViewScanLogs={canViewScanLogs} />}
         </div>
         {children}
-      </div>
+      </Page>
     </IntegrationScanProvider>
   )
 }

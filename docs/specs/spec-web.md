@@ -10,11 +10,13 @@
 | `/inventory` | インベントリ | 全 NHI の台帳（Location/Credential タブ切り替え） |
 | `/inventory/:nhiId` | アイデンティティ詳細 | 個別 NHI の詳細・履歴 |
 | `/notes` | ノート一覧 | Credential を束ねたノートの一覧・検索・テンプレート管理 |
-| `/notes/:noteId` | ノート詳細 | メタデータ・メモ・Credential テーブル・管理者・履歴 |
+| `/notes/:noteId` | ノート詳細 | ノート情報・メモ・Credential テーブル・管理者・履歴 |
 | `/teams` | チーム管理 | チームの作成・メンバー管理 |
-| `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
+| `/users` | ユーザー管理 | 組織内ユーザー一覧・招待・ロール変更 |
 | `/policies` | ポリシー設定 | 廃止。空のページだけが残っている（[ADR 014](../adr/014-retire-risk-engine.md)） |
-| `/settings/services` | 設定 | サービス定義（`docs/specs/spec-unified-service.md`）と API トークン（`docs/specs/spec-cli.md`）の管理 |
+| `/settings/services` | 設定: サービス | サービス定義の管理（`docs/specs/spec-unified-service.md`）。`/settings` もここへ移る |
+| `/settings/api-tokens` | 設定: API トークン | API トークンの発行・失効（`docs/specs/spec-cli.md`） |
+| `/settings/organization` | 設定: 組織 | 参加のしかた（招待のみ / 指定ドメインを許可）・Slack 通知・組織情報・デプロイ情報 |
 | `/docs` | ドキュメント | 利用者向けドキュメント（`docs/specs/spec-user-docs.md`） |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
 | `/integrations/:id` | インテグレーション詳細 | 接続設定の確認・変更、認証情報の更新、切断 |
@@ -28,15 +30,21 @@
 ### 2.1 ログイン画面（`/login`）
 
 **概要**
-MVP では Google OAuth のみでサインイン。初回ログイン時は organization を自動作成（Google ドメイン単位）。
+Google OAuth のみでサインインする。どの組織に入るかはメールアドレスで決める（[ADR 024](../adr/024-organization-creation-and-joining.md)）。
 
 **UI 要素**
 - ロゴ・キャッチコピー
 - "Google でサインイン" ボタン
+- ログインを拒否したときの理由（`?error=`）
 
 **ロジック**
-1. Google OAuth 認証成功後、`users` テーブルに upsert（初回のみ `organization` を作成）
-2. 組織の判定: Google アカウントのドメイン（`@example.com`）を `organization.domain` として登録
+1. Google が `email_verified: true` を返さないアカウントは拒否する
+2. 組織を上から順に判定する（`packages/db/src/services/sign-in-service.ts`）
+   1. すでに `users` にいる → その組織
+   2. `organization_invitations` にある → 招待した組織。ロールは招待で決めたもの
+   3. メールアドレスのドメインが `organization_allowed_domains` にある → その組織の member
+   4. 環境変数 `SEITON_ORG_CREATORS`（メールアドレスのカンマ区切り）に含まれる → 新しい組織を作り、その admin
+   5. どれでもない → 拒否し、管理者に依頼するよう案内する（`/login?error=NoOrganization`）
 3. 認証後は `/inbox` にリダイレクト
 
 ---
@@ -62,6 +70,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 - 種別ごとのタブと件数。0 件の種別のタブは出さない（選んでいるタブは残す）。選んだタブは URL の `tab` に残る
 - 「自分のタスクだけ」での絞り込み（URL の `myTask`）
 - 各タスクから、対象の Location / Credential の詳細へ移動して対応する
+- GitHub Issues を接続していれば、対象から Issue を作成し、紐付けを解除できる。同期した担当者と、Issue が完了・確認できないことも出す（[spec-issue-tracker.md](spec-issue-tracker.md)）
 
 ---
 
@@ -155,9 +164,10 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 複数の Credential を「決済基盤」「退職者Xの引き継ぎ対象」といった業務上のまとまりとして束ね、メモ書き・管理者・管理チームをグループ単位で管理する画面。
 
 **主な機能**
+- 一覧の検索・カテゴリ・ステータスでの絞り込みとページは URL に残り、詳細から戻っても保たれる
 - ノートの作成・編集・アーカイブ・削除。作成時にメモをテンプレートから書き始められる（「標準テンプレート」は組織作成時に初期データとして投入され、以後は自由に編集可能）
 - メモテンプレートの管理（`note:manage_templates` 保持者のみ）
-- Credential の一括追加・除外（N:N）。詳細画面ではテーブル形式で機密性・ローテーション周期・Location 設置数を表示し、**Location 未登録の Credential を警告バッジで強調**する。追加する候補は、名前・用途の検索とサービス・キータイプで絞り込める
+- Credential の一括追加・除外（N:N）。詳細画面ではテーブル形式で機密レベル・ローテーション間隔・Location 設置数を表示し、**Location に紐付いていない Credential に「未紐付け」バッジ**を付ける。追加する候補は、名前・用途の検索とサービス・キータイプで絞り込める
 - ノート管理者の追加・削除、管理チームの設定
 
 **Credential 詳細画面との連携**
@@ -183,16 +193,17 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 
 | 列 | 内容 |
 | --- | --- |
-| 名前 + 要約 | 表示名と、種別・接続先を見分ける 1 行要約（`integration-summary.ts`。例: `GitHub ・ App ID 123456`、`1Password ・ 同期タグ seiton ・ 同期候補 3 件`）。対応が必要な状態（「認証情報未設定」「切断済み」）のときだけ、表示名の横にバッジを出す |
+| 名前 + 要約 | 表示名と、種別・接続先を見分ける 1 行要約（`integration-summary.ts`。例: 種別 `GitHub` と `App ID 123456`。1Password は同期タグと「同期候補 3 件」）。対応が必要な状態（「認証情報未設定」「切断済み」）のときだけ、表示名の横にバッジを出す |
 | 最新のスキャン | 最新の実行の日時。成功以外のときだけステータスバッジを添える。履歴がなければ「未スキャン」 |
 | スキャン実行 | 日常操作として一覧にも置く（`integration:trigger_scan`） |
 
 **詳細ページ**（`/integrations/:id`。`[id]/layout.tsx` がヘッダーとタブを描画）
 
-- ヘッダー: 表示名・種別・最終スキャン（最新の実行が完走していなければその状態を併記）と、日常操作（**スキャン実行**、1Password は **同期対象を管理** + 未承認候補の件数バッジ）
+- ヘッダー: 表示名・種別・最終スキャン（最新の実行が完走していなければその状態を併記）と、日常操作（**スキャン実行**、1Password は **同期対象を管理する** + 未承認候補の件数バッジ）
 - タブ: **概要**（`/integrations/:id`）・**スキャン履歴**（`/integrations/:id/scan-logs`。`integration:view_scan_logs` のみ）
-- 概要タブ「接続設定」: 表示名（**変更**）・認証情報（**更新** / **設定**、「インベントリで見る」リンク）・種別ごとの接続先情報（GitHub: App ID / Installation ID、Google Cloud: 認証方式 / Organization / Project ID / Service Account、Cloudflare: Account ID、AWS: IAM ロール ARN / リージョン（**接続設定を編集**）、1Password: 同期タグ / アカウント URL）
-- 概要タブ「切断」: 切断の説明とキー失効手順への導線、**切断** ボタン（`integration:delete`）。日常操作から離して置く
+- 概要タブ「接続設定」: 表示名（**変更する**）・認証情報（**更新する** / **設定する**、「インベントリで見る」リンク）・種別ごとの接続先情報（GitHub: App ID / Installation ID、Google Cloud: 認証方式 / Organization / Project ID / Service Account、Cloudflare: Account ID、AWS: IAM ロール ARN / リージョン（**編集する**）、1Password: 同期タグ / アカウント URL）
+- 概要タブ「切断」: 切断の説明とキー失効手順への導線、**切断する** ボタン（`integration:delete`）。日常操作から離して置く
+- スキャンしない種別（`github_issues`）では、スキャンの操作・最終スキャン・タブを出さず、概要だけにする。接続設定に作成先のリポジトリ（**変更する**）を出す。接続は 1 組織に 1 つなので、接続済みなら「利用可能なインテグレーション」に出さない（[spec-issue-tracker.md](spec-issue-tracker.md)）
 - 切断済み（disconnected）の接続は一覧に出ないが、詳細ページは参照できる（操作は出さず、スキャン履歴を接続の記録として確認できる）
 
 **接続後の変更操作**（いずれも admin のみ、詳細ページの「接続設定」から）
@@ -202,12 +213,13 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 
 **接続フロー**
 
-種別ごとのフォームに、接続先の情報と認証情報を入力して保存する。必要な権限と手順は、利用者向けドキュメント（`apps/web/content/docs/integrations/`）を正とする。
+種別ごとのフォームに、接続先の情報と認証情報を入力し、**接続する** を押す。必要な権限と手順は、利用者向けドキュメント（`apps/web/content/docs/integrations/`）を正とする。
 
 - **GitHub**: GitHub App の App ID・秘密鍵・Installation ID
 - **Google Cloud**: seiton が払い出すサービスアカウントへのロール付与、またはサービスアカウントキー（`docs/specs/spec-gcp-keyless.md`）
 - **AWS**: 読み取り専用の IAM ロールの ARN とリージョン。信頼ポリシーに画面の ExternalId を設定してもらう
-- **Cloudflare / 1Password / Anthropic**: 各サービスのトークン（1Password は `docs/specs/spec-integration-1password.md`）
+- **Cloudflare / 1Password / Anthropic / OpenAI**: 各サービスのトークン（1Password は `docs/specs/spec-integration-1password.md`）
+- **Devin**: service user の API キーと、スキャン範囲（1 つの組織または Enterprise 全体）
 
 > チーム画面の「GitHub から同期」（`POST /api/teams/sync-github`）だけは、画面で登録した接続ではなく環境変数（`GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY` / `GITHUB_APP_INSTALLATION_ID`）を使う。
 
@@ -216,7 +228,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 ### 2.8 ユーザー管理（`/users`）
 
 **概要**
-組織内の全ユーザーを一覧表示し、管理者がロール（管理者 / メンバー）を変更できる画面。
+組織内の全ユーザーを一覧表示し、管理者が招待とロール（管理者 / メンバー）の変更をできる画面。
 
 **表示項目**
 
@@ -224,19 +236,21 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 | --- | --- |
 | 名前 | ユーザーの表示名 |
 | メールアドレス | ログイン用のメールアドレス |
-| ロール | 管理者 / メンバー（バッジ表示） |
-| 所属チーム | 所属するチーム一覧（バッジ） |
-| 作成日 | アカウント作成日 |
-| 操作 | "…" メニュー（ロール変更） |
+| ロール | 管理者 / メンバー |
+| 所属チーム | 所属するチーム一覧 |
+| 操作 | **ロールを変更** ボタン |
+
+**招待**
+- 管理者が「ユーザーを招待」からメールアドレスとロールを登録する。メールは送らず、本人がログインした時点で参加する
+- 参加前の招待は一覧の下の「招待中」に出し、取り消せる。組織の外の人のメールアドレスを含むため、管理者だけに表示する
 
 **ロール変更フロー**
-1. 管理者（admin）が他ユーザーの行の "…" ボタンをクリック
-2. ドロップダウンメニューから「ロールを変更する」を選択
-3. ロール選択 Dialog が開く（管理者 / メンバーの `<select>`）
-4. 「変更する」ボタンで `PATCH /api/users/:userId` を呼び出し
+1. 管理者（admin）が他ユーザーの行の「ロールを変更」を選ぶ
+2. ロール選択 Dialog が開く（管理者 / メンバーの `<select>`）
+3. 「変更する」ボタンで `PATCH /api/users/:userId` を呼び出し
 
 **制約**
-- 自分自身のロールは変更できない（"…" メニューが非表示）
+- 自分自身のロールは変更できない（ボタンを表示しない）
 - member ロールのユーザーにはロール変更 UI が表示されない
 
 ---
@@ -274,7 +288,9 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
-| `GET` | `/api/tasks` | 要対応タスクの一覧と種別ごとの件数（クエリ: `type`（種別または `all`）/ `myTask`） |
+| `GET` | `/api/tasks` | 要対応タスクの一覧と種別ごとの件数（クエリ: `type`（種別または `all`）/ `myTask`）。紐付いた Issue（`issueLinks`）と、Issue を操作できるか（`canManageIssues`）も返す |
+| `POST` | `/api/issue-links` | 対象から Issue を作る（body: `subjectType` / `subjectId`。`inventory:update`。API トークン不可） |
+| `DELETE` | `/api/issue-links/:id` | Issue との紐付けを解除する。GitHub の Issue は残る（`inventory:update`。API トークン不可） |
 
 選んだ種別の行だけを `tasks` に返し、`counts` には全種別の件数を入れる。
 
@@ -343,6 +359,9 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | --- | --- | --- |
 | `GET` | `/api/users` | 組織内ユーザー一覧（currentUserId, currentUserRole を含む） |
 | `PATCH` | `/api/users/:userId` | ユーザーのロール変更（admin のみ。自分自身は変更不可） |
+| `GET` | `/api/invitations` | 参加前の招待の一覧（`user:invite` 権限。admin のみ） |
+| `POST` | `/api/invitations` | 招待する（`{ email, role }`。admin のみ・セッションのみ）。招待できなければ 409 |
+| `DELETE` | `/api/invitations/:invitationId` | 招待を取り消す（admin のみ・セッションのみ） |
 
 **PATCH /api/users/:userId リクエスト例**
 ```json
@@ -367,7 +386,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`。復号値は返さない） |
 | `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
 | `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |
-| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（キューに入れて 202 を返す。`trigger: 'manual'` と実行ユーザーを scan_logs に記録） |
+| `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（スキャンしない種別は 400。キューに入れて 202 を返す。`trigger: 'manual'` と実行ユーザーを scan_logs に記録） |
 | `GET` | `/api/integrations/:id/scan-logs` | スキャン履歴一覧（`integration:view_scan_logs`。クエリ: `limit` / `cursor`） |
 | `GET` | `/api/integrations/:id/scan-logs/:logId` | スキャン実行の詳細（entries 含む。`integration:view_scan_logs`） |
 
@@ -388,7 +407,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 
 **認証情報の取り扱い**
 
-- 保存済みの認証情報を**読み出す API は存在しない**。復号できるのはスキャン実行時の scanner-job のみで、Web の如何なるルートからも値を返さない
+- 保存済みの認証情報を**読み出す API は存在しない**。スキャン用の認証情報を復号するのは scanner-job のみ。Web が復号するのは Issue 用の接続（`github_issues`）だけで、GitHub の呼び出しに使う（[spec-issue-tracker.md](spec-issue-tracker.md)）。どちらも、Web の如何なるルートからも値を返さない
 - したがって更新は部分更新ではなく**全置換**とし、UI のフォームも既存値を出さず常に空で開く
 - 認証情報から抽出した非秘密情報（App ID / Installation ID / SA のメールアドレス等）のみ `integrations.config` に保存し、一覧の行の要約・詳細ページの表示に使う。抽出は `@seiton/credentials-db` の `extractPublicIntegrationConfig()` が許可リストで行う
 - 表示名変更・認証情報の上書き / 削除は `audit_logs`（`resourceType: integration`）に記録する。記録するのは非秘密情報のみ

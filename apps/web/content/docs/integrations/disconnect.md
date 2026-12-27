@@ -11,7 +11,7 @@ order: 6
 ## 切断の操作
 
 1. **Integrations** 画面で、切断するインテグレーションの行をクリックして詳細ページを開きます
-2. 概要タブの末尾にある **切断** セクションで **切断** をクリックします
+2. 概要の末尾にある **切断** セクションで **切断する** をクリックします
 3. 切断ダイアログで検出データの扱い（下記）を選び、**切断する** をクリックします
 
 > スキャンの実行中は切断できません。スキャンの完了を待ってからやり直してください（進行中のスキャンは詳細ページの **スキャン履歴** タブで確認できます）。
@@ -33,6 +33,12 @@ seiton 用に作成した GitHub App を今後使わないのであれば、App 
 2. **App の削除** — App の管理画面（**Settings → Developer settings → GitHub Apps**）から対象 App の **Advanced → Delete GitHub App** で削除します
 
 App を残して鍵だけ失効したい場合は、App 設定画面の **Private keys** セクションで該当のキーを **Delete** してください。
+
+## GitHub Issues の場合
+
+Issue 用に作成した GitHub App を、上の「GitHub の場合」と同じ手順で削除するか、鍵を失効してください。
+
+> 作成した Issue は GitHub に残りますが、タスクとの紐付けは解除されます。接続し直しても元に戻りません。スキャンをしない接続なので、検出データの扱いを選ぶチェックボックスはありません。
 
 ## Google Cloud の場合
 
@@ -71,6 +77,16 @@ AWS の接続では seiton にアクセスキーを預けていないため、�
 
 1. [Claude Console](https://console.anthropic.com/) の **Settings → Admin keys** を開きます
 2. seiton に預けていた Admin API Key を **Delete** で削除します（無効化だけしたい場合は **Disable**）
+
+## OpenAI の場合
+
+1. [OpenAI Platform](https://platform.openai.com/settings/organization/admin-keys) の **Settings → Organization → Admin keys** を開きます
+2. seiton に預けていた Admin API Key を失効（Revoke）させます
+
+## Devin の場合
+
+1. Devin で、service user を作成した画面（組織の **Settings → Devin API**、または **Enterprise settings → Devin API**）の **Service users** タブを開きます
+2. seiton 用に作成した service user の行で **Delete service user** を選びます。キーはすぐに使えなくなります
 
 ## 1Password の場合
 

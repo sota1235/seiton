@@ -31,6 +31,12 @@ const PRESET_NAMES = [
   'Braze',
   'Netlify',
   'Elastic Cloud',
+  'Atlassian',
+  'Box',
+  'App Store Connect',
+  'SendGrid',
+  'PagerDuty',
+  'Apple Developer',
   'seiton',
 ]
 

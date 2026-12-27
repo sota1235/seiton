@@ -23,7 +23,7 @@ test.describe('スキャン履歴', () => {
 
     await page.getByRole('link', { name: 'スキャン履歴' }).click()
 
-    await expect(page.getByRole('heading', { name: 'スキャン履歴' })).toBeVisible()
+    await expect(page.getByText('履歴は 90 日間保持されます。')).toBeVisible()
     await expect(page.getByRole('heading', { name: displayName })).toBeVisible()
 
     // 新しい順に 2 実行が表示される（1 行目: 失敗の手動実行、2 行目: 成功のスケジュール実行）
@@ -46,6 +46,12 @@ test.describe('スキャン履歴', () => {
     await expect(summaryTable).toBeVisible()
     await expect(summaryTable.getByText('GitHub Secrets')).toBeVisible()
     await expect(summaryTable.getByText('Deploy Key', { exact: true })).toBeVisible()
+
+    // 行のどこを押しても開閉できる
+    await rows.nth(1).getByText('スケジュール').click()
+    await expect(summaryTable).toBeHidden()
+    await rows.nth(1).getByText('スケジュール').click()
+    await expect(summaryTable).toBeVisible()
   })
 
   test('履歴のないインテグレーションでは空状態が表示される', async ({ page }) => {
@@ -53,7 +59,6 @@ test.describe('スキャン履歴', () => {
     const { integrationId } = await seedIntegrationOnly(displayName)
 
     await page.goto(`/integrations/${integrationId}/scan-logs`)
-    await expect(page.getByRole('heading', { name: 'スキャン履歴' })).toBeVisible()
     await expect(page.getByText('まだスキャンが実行されていません。')).toBeVisible()
   })
 })

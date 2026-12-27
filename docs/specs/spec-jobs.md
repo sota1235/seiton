@@ -23,6 +23,7 @@
 - キューの処理: Cloud Scheduler が 2 分ごとに `POST /drain` を呼ぶ
 - 定期実行: Cloud Scheduler が毎日 2:00 JST に `POST /enqueue/daily` を呼ぶ。scanner が全テナント・全インテグレーションを列挙し、1 インテグレーション = 1 ジョブとして投入してから処理する
 - 期限の通知: Cloud Scheduler が毎日 9:00 JST に `POST /notify/daily` を呼ぶ（`docs/specs/spec-slack-app.md` §7）
+- Issue の同期: Cloud Scheduler が 5 分ごとに `POST /sync/issues` を呼ぶ（`docs/specs/spec-issue-tracker.md` §7）
 - 手動実行: Web UI の「スキャン実行」ボタン → `POST /api/integrations/:id/scan` → ジョブをキューに投入して **202 Accepted** を返す（web プロセス内ではスキャンしない）
 - scan_logs はジョブ投入時に `queued` で作成され、worker が `running` → `success` / `failed` に遷移させる。進行中（queued / running）のインテグレーションへの再投入は 409 で拒否される
 - 単発の手動実行（障害調査用）: `INTEGRATION_ID` / `ORGANIZATION_ID` を環境変数に指定して `src/index.ts` を直接実行する（従来どおり）
@@ -47,7 +48,7 @@
 | 対象 | 取得情報 |
 | --- | --- |
 | Secret Manager | Secret 名、プロジェクト ID、作成日、更新日、最終更新者（labels から取得） |
-| Service Account Keys | SA メールアドレス、キー ID、作成日、有効期限 |
+| Service Account Keys | SA メールアドレス、キー ID、作成日、有効期限、状態（有効 / 無効） |
 | API Keys | キー ID、表示名、制限の内容 |
 
 - 認証: テナント専用サービスアカウントの権限借用（キーレス）、またはサービスアカウントキー（`docs/specs/spec-gcp-keyless.md`）
@@ -76,6 +77,37 @@
 - API Keys は `identity_credentials`（keyType: `API Key`、作成のみ・アーカイブはユーザー判断）として保存。Location は作成しない（設置先は Admin API から分からない）
 - 「状態が取れる」クラスの連携（`spec-inventory-lifecycle.md` §6.1）として、存在の同期に加えて `issuer_status` / `issuer_credential_id` を `syncCredentialPresence` の `issuerStateById` で毎スキャン同期する。突合は `issuer_credential_id`（Anthropic の `id`）で行い、同じ部分ヒントで手動登録された行（発行元 ID 未設定）は引き取る
 - Admin API Key 自身を列挙する API は無いため Cloudflare のような自己除外は不要。ワークスペース一覧の取得失敗は警告のみで継続する（キー一覧の取得失敗はスキャン失敗）
+
+#### OpenAI
+
+| 対象 | 取得情報 |
+| --- | --- |
+| Project API Keys | キー ID、名前、伏せ字入りの値、状態（active / inactive）、プロジェクト、所有者、所有者のアクセス状況、作成日、有効期限、最終使用日時 |
+| Admin API Keys | キー ID、名前、伏せ字入りの値、所有者、作成日、有効期限、最終使用日時（状態は返らない） |
+
+- 使用 API: OpenAI Admin API（`GET /v1/organization/projects`、`GET /v1/organization/projects/{project_id}/api_keys`、`GET /v1/organization/admin_api_keys`。`after` カーソルでページング）
+- 認証: Admin API Key（Bearer。必要な権限は `api.management.read`）
+- どちらも `identity_credentials` として保存（keyType: `Project API Key` / `Admin API Key`）。Location は作成しない（設置先は Admin API から分からない）
+- 突合は `issuer_credential_id`（OpenAI の `id`）で行う。見つからなければ、発行元 ID が未設定で部分ヒントの合う行を引き取る。伏せ字の見せ方は保証されていないため、`openaiKeyHintsMatch` で先頭と末尾の見えている範囲が矛盾しないかを比べる
+- 預かっている Admin API Key 自身も一覧に現れる。管理 Credential と突き合わせ、二重登録しない（`spec-integration-credential-self-management.md` §3）
+- 所有者がプロジェクトから外れたキーは API の既定では返らないため、`owner_project_access=any` を付けて含める。`status` は、履歴の取得に対応していない組織で `all` が 400 になるため渡さない
+- 部分失敗: 一部のプロジェクトのキー取得に失敗した場合は警告を残して続行し、そのプロジェクトの Credential を消失判定から外す（`issuer_scope` = プロジェクト ID）。Admin API Key の一覧の失敗も警告のみ。429 / 5xx は `Retry-After` に従って送り直す。預かったキー自身が一覧に居ない回は、一覧を正しく読めていないとみなし、Admin API Key の消失判定をしない。プロジェクト一覧、または全プロジェクトのキー取得に失敗した場合はスキャン失敗
+- アーカイブ済みのプロジェクトはキー一覧を取得できないため対象外。アーカイブすると、そのキーは「発行元から消えた」扱いになる
+
+#### Devin
+
+| 対象 | 取得情報 | 登録先 |
+| --- | --- | --- |
+| Secrets | シークレット ID、名前、種別、公開範囲、作成者、作成日、更新日（値は API から取得できない。`note` は取り込まない） | `identity_locations`（`devin_secret`） |
+| Service User API Keys（Enterprise 全体のみ） | キー ID、名前、状態、service user とロール、作成日、有効期限、最終使用日 | `identity_credentials`（keyType: `Service User API Key`） |
+
+- 使用 API: Devin API v3（`GET /v3/organizations/{org_id}/secrets`、`/v3/enterprise/organizations`、`/v3/enterprise/members/service-users`、`/v3beta1/enterprise/service-users/{id}/api-keys`、`/v3/self`）。API キーの一覧だけは beta
+- 認証: service user の API キー（Bearer）。必要な権限は `apps/web/content/docs/integrations/devin.md`
+- 範囲: 接続時に、1 つの組織か Enterprise 全体かを選ぶ（[ADR 022](../adr/022-devin-scan-scope.md)）
+- 「状態が取れる」クラスの連携として `issuer_status`（`active` / `revoked` / `expired` / `inactive`）を同期する。API は状態を文字列で返さないため、`revoked_at`・`expires_at`・`is_active` と、service user の削除・期限から決める
+- 初めて見つけた時点で `active` でないキーと、スキャンに使っているキーと同じ service user のキーは登録しない。登録済みのものは同期を続ける
+- 一部の組織・service user の取得に失敗したときは、その分だけをアーカイブ・消失の判定から除き、`partial` にする。Secrets と API キーがどちらも取れないときは失敗にする
+- 接続先は `api.devin.ai` 固定。専用環境（`*.devinenterprise.com`）には対応していない
 
 #### AWS
 

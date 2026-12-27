@@ -77,6 +77,8 @@
 | `github` | GitHub App 秘密鍵 | ✅ | 環境変数ベース。起動時同期（`sync-github-integration.ts`）で upsert |
 | `cloudflare` | API トークン | ✅ | UI から接続・切断・上書き。keyType = `API Token`、`identifier_hint` = **トークン値の SHA-256 フィンガープリント**（base64・44 文字）、`config_url` = `https://dash.cloudflare.com/{accountId}/api-tokens`。トークン ID は値からオフラインで導出できないため、スキャナが列挙する Account API Token（hint = トークン ID）とは §5.7 の dedupe では収束しない。代わりにスキャナが verify API で自身のトークン ID を特定し、列挙結果から自分自身を除外することで二重登録を防ぐ。verify で特定できなかった回はトークン Credential の作成自体を見送る（作成専用のため誤登録が恒久化する）。既知の制約: 同一アカウントに複数の Cloudflare インテグレーションを接続した場合、他の接続が預けたトークンは除外されず列挙・登録される（`jobs/scanner/src/cloudflare.ts`） |
 | `anthropic` | Admin API Key | ✅ | UI から接続・切断・上書き。keyType = `Admin API Key`、`identifier_hint` = **Claude Console と同じ部分ヒント**（`sk-ant-admin01-abc...wxyz`。プレフィックス + 先頭 3 文字 + 末尾 4 文字）、`config_url` = `https://console.anthropic.com/settings/admin-keys`。Admin API Key 自身を列挙する API は無く、スキャナが列挙するのは通常の API キー（keyType `API Key`）のみのため、Cloudflare のような自己除外は不要 |
+| `openai` | Admin API Key | ✅ | UI から接続・切断・上書き。keyType = `Admin API Key`、`identifier_hint` = 部分ヒント（`sk-admin-...wxyz`。プレフィックス + 末尾 4 文字）、`config_url` = `https://platform.openai.com/settings/organization/admin-keys`。スキャナは Admin API Key も列挙するため、預かったキー自身も一覧に現れる。スキャナが部分ヒントで管理行と突き合わせ、発行元の ID・有効期限・最終使用日時を反映する。自分自身を特定できない回は Admin API Key の新規作成を見送る（`jobs/scanner/src/openai.ts`） |
+| `devin` | service user の API キー | ✅ | UI から接続・切断・上書き。keyType = `Service User API Key`、`identifier_hint` = **キーの SHA-256 フィンガープリント**、`config_url` = `https://app.devin.ai/settings/devin-api`。`GET /v3/self` で分かるのは service user の ID までで、キーの ID は分からない。そのためスキャナは、自身の service user のキーを新しく登録しないことで二重登録を防ぐ。service user の ID は管理 Credential の `issuer_scope` に記録し、差し替え後の旧キーや別の接続のキーにも適用する（`jobs/scanner/src/devin.ts`） |
 | `aws`（将来） | IAM ロール ARN | ❌ | ロール ARN は秘密情報ではなくキーを預からないため対象外。AssumeRole ベースの連携は「seiton に格納されたキー」が存在しない |
 
 今後インテグレーションを追加する際は、**秘密情報を預かるものはすべて管理レコード生成の対象とする**ことを原則とする。
@@ -403,7 +405,7 @@ AUDIT_ACTIONS = {
 
 **一括バックフィルは提供しない。** 本機能は正式リリース前に導入するため移行対象の実データが存在せず、バックフィルは「credentials DB を復号できる実行環境」を migration job に用意する必要がある（`CREDENTIAL_ENCRYPTION_KEY` の付与）割に、リリース後は不要になるコードだからである。
 
-本機能の導入前から接続済みのインテグレーションには管理レコードが無い状態になるが、**詳細ページの「認証情報」の **更新** から認証情報を保存し直せば、その時点で §5.2 の自己修復パスが走り生成される**（切断・再接続は不要）。既にスキャナが同じキーを Credential 化していれば §5.7 の採用ロジックが働き、二重登録にはならない。
+本機能の導入前から接続済みのインテグレーションには管理レコードが無い状態になるが、**詳細ページの「認証情報」の **更新する** から認証情報を保存し直せば、その時点で §5.2 の自己修復パスが走り生成される**（切断・再接続は不要）。既にスキャナが同じキーを Credential 化していれば §5.7 の採用ロジックが働き、二重登録にはならない。
 
 staging へのデプロイ時は `skip_migration=false` で実行すること（シードに `seiton` プリセット追加を含むため。`CLAUDE.md` の注意事項参照）。
 

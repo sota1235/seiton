@@ -5,11 +5,15 @@ import {
   anthropicAdminKeysUrl,
   anthropicPartialKeyHint,
   cloudflareApiTokensUrl,
+  devinApiSettingsUrl,
   extractServiceAccountKeyId,
   onepasswordServiceAccountsUrl,
+  openaiAdminKeysUrl,
+  openaiPartialKeyHint,
 } from '@seiton/shared'
 import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
 import { cloudflareApiTokenFingerprint } from '@seiton/shared/cloudflare-api-token'
+import { devinApiKeyFingerprint } from '@seiton/shared/devin-api-key'
 import { onepasswordServiceAccountTokenFingerprint } from '@seiton/shared/onepassword-service-account-token'
 import type { CredentialPayload } from '@seiton/credentials-db'
 
@@ -48,6 +52,7 @@ export function extractManagedCredentialInfo(
       }
     }
     case 'github':
+    case 'github_issues':
       return {
         identifierHint: githubPrivateKeyFingerprint(credential.privateKey),
         configUrl: 'https://github.com/settings/apps',
@@ -75,6 +80,19 @@ export function extractManagedCredentialInfo(
         // Console と突き合わせられ、差し替え（ローテーション）の検知にも足りる
         identifierHint: anthropicPartialKeyHint(credential.adminApiKey),
         configUrl: anthropicAdminKeysUrl(),
+      }
+    case 'openai':
+      return {
+        // キー ID は値から導出できないため、部分ヒント（プレフィックス + 末尾 4 文字）を格納する。
+        // スキャナはこのヒントで、一覧に現れた自分自身のキーと突き合わせる
+        identifierHint: openaiPartialKeyHint(credential.adminApiKey),
+        configUrl: openaiAdminKeysUrl(),
+      }
+    case 'devin':
+      return {
+        // キーの ID は値から導出できないため、Cloudflare と同様にフィンガープリントで差し替えを検知する
+        identifierHint: devinApiKeyFingerprint(credential.apiKey),
+        configUrl: devinApiSettingsUrl(),
       }
   }
 }

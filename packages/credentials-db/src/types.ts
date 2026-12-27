@@ -36,6 +36,14 @@ export type GitHubCredentialPayload = {
   method: 'private_key' | 'kms'
 }
 
+/** Issue を作るための GitHub App。スキャン用の App とは分ける（docs/specs/spec-issue-tracker.md §5） */
+export type GitHubIssuesCredentialPayload = {
+  type: 'github_issues'
+  appId: string
+  privateKey: string
+  installationId: number
+}
+
 export type CloudflareCredentialPayload = {
   type: 'cloudflare'
   apiToken: string
@@ -56,9 +64,31 @@ export type AnthropicCredentialPayload = {
   adminApiKey: string
 }
 
+/**
+ * OpenAI の Admin API Key（OpenAI Platform の Settings → Organization → Admin keys で発行）。
+ * 組織の管理操作ができるキーのため、スキャンに必要な読み取りにしか使わない
+ */
+export type OpenAICredentialPayload = {
+  type: 'openai'
+  adminApiKey: string
+}
+
+/**
+ * Devin の API キー（service user のキー）。
+ * organizationId が null なら Enterprise 全体、値があればその組織だけをスキャンする
+ */
+export type DevinCredentialPayload = {
+  type: 'devin'
+  apiKey: string
+  organizationId: string | null
+}
+
 export type CredentialPayload =
   | GCPCredentialPayload
   | GitHubCredentialPayload
+  | GitHubIssuesCredentialPayload
   | CloudflareCredentialPayload
   | OnePasswordCredentialPayload
   | AnthropicCredentialPayload
+  | OpenAICredentialPayload
+  | DevinCredentialPayload

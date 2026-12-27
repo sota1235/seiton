@@ -10,7 +10,7 @@ import { notes } from '../schema/notes'
 
 /**
  * 期限（ローテーションの期日・発行元の有効期限）による要対応の条件。
- * Inbox（web の task-queries.ts）と Slack 通知（scanner）で同じ条件を使うため、ここに置く
+ * Task 画面（task-service.ts）と Slack 通知（scanner）で同じ条件を使うため、ここに置く
  */
 
 /** 発行元の状態が「生きている」とみなせるか。NULL（未取得・手動管理）は生きている扱い */

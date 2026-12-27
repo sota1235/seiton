@@ -27,6 +27,10 @@ export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
   //（credential 由来ではない。spec-integration-1password.md §5.2）
   'onepasswordSyncTag',
   'onepasswordAccountUrl',
+  // Issue の作成先のリポジトリ（`owner/repo`）。フォームから直接 config に保存する
+  'issueRepository',
+  // Devin のスキャン範囲。null は Enterprise 全体
+  'devinOrganizationId',
 ] as const
 
 export type PublicIntegrationConfigKey = (typeof PUBLIC_INTEGRATION_CONFIG_KEYS)[number]
@@ -88,6 +92,7 @@ export function extractPublicIntegrationConfig(
       })
     }
     case 'github':
+    case 'github_issues':
       return pickPublicKeys({
         appId: credential.appId,
         installationId: credential.installationId,
@@ -103,5 +108,11 @@ export function extractPublicIntegrationConfig(
     case 'anthropic':
       // Admin API Key から抽出できる非秘密情報はない（組織 ID は接続時に API を呼ばないため不明）
       return pickPublicKeys({})
+    case 'openai':
+      // Admin API Key から抽出できる非秘密情報はない
+      return pickPublicKeys({})
+    case 'devin':
+      // null も出力する（組織から Enterprise に切り替えたとき、保存側のマージで旧 ID を残さないため）
+      return pickPublicKeys({ devinOrganizationId: credential.organizationId })
   }
 }

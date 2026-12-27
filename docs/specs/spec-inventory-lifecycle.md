@@ -97,7 +97,7 @@ stateDiagram
 
 ## 5. 要対応（アテンション）の導出一覧
 
-以下はすべて保存しない導出条件。`task-queries.ts` の既存パターン（`rotation_due` / `note_unattached`）に条件を追加する形で実装する。
+以下はすべて保存しない導出条件。`packages/db/src/services/task-service.ts`（以前の `task-queries.ts`）の既存パターン（`rotation_due` / `note_unattached`）に条件を追加する形で実装する。
 
 | # | 対象 | 条件 | 意味・促すアクション |
 |---|---|---|---|
@@ -121,8 +121,8 @@ stateDiagram
 
 | クラス | 例 | スキャナの挙動 |
 |---|---|---|
-| **状態が取れる**（一覧 API がキーの状態を返す） | Anthropic Admin API | 存在の同期に加え、`issuer_status` / `issuer_credential_id` を毎スキャンで同期する |
-| **存在が取れる**（一覧 API はあるが状態は返さない） | AWS IAM Access Key・GitHub Deploy Key・GCP Service Account Key / API Key・Cloudflare Account API Token | 存在の同期のみ（`source_integration_id` / `issuer_synced_at` / `issuer_missing_since`）。`issuer_status` には触れない（null のまま） |
+| **状態が取れる**（一覧 API がキーの状態を返す） | Anthropic Admin API・OpenAI の Project API Key・Devin API（service user の API キー）・AWS IAM Access Key・GCP Service Account Key | 存在の同期に加え、`issuer_status` を毎スキャンで同期する。`issuer_credential_id` も同期するが、AWS と GCP はキー ID を `identifier_hint` に持つため使わない |
+| **存在が取れる**（一覧 API はあるが状態は返さない） | GitHub Deploy Key・GCP API Key・Cloudflare Account API Token・OpenAI の Admin API Key | 存在の同期のみ（`source_integration_id` / `issuer_synced_at` / `issuer_missing_since`）。`issuer_status` には触れない（null のまま） |
 
 **存在の同期**（全スキャナ共通ヘルパー `syncCredentialPresence`）:
 

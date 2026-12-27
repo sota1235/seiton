@@ -187,3 +187,32 @@ export const LinksAllDeadByDisabledApi: Story = {
 export const WithoutType: Story = {
   args: { ...Expired.args, showType: false },
 }
+
+export const CanCreateIssue: Story = {
+  args: { ...RotationDue.args, canManageIssues: true },
+}
+
+export const WithIssue: Story = {
+  args: {
+    ...RotationDue.args,
+    canManageIssues: true,
+    issueLink: {
+      id: 'link-1',
+      subjectType: 'credential',
+      subjectId: 'sub-1',
+      number: '12',
+      url: 'https://github.com/my-org/security-tasks/issues/12',
+      status: 'open',
+      assignee: 'alice',
+    },
+  },
+}
+
+/** Issue は閉じられたが、対応が必要な状態が残っている */
+export const IssueClosed: Story = {
+  args: { ...WithIssue.args, issueLink: { ...WithIssue.args!.issueLink!, status: 'closed' } },
+}
+
+export const IssueUnavailable: Story = {
+  args: { ...WithIssue.args, issueLink: { ...WithIssue.args!.issueLink!, status: 'unavailable', assignee: null } },
+}

@@ -50,7 +50,6 @@ export const MEMBER_STORAGE_STATE_PATH = path.join(__dirname, '.auth', 'member.j
 export const E2E_ORG = {
   id: 'e2e-org-0000-0000-0000-000000000001',
   name: 'E2E Test Organization',
-  domain: 'e2e.example.com',
 } as const
 
 /**

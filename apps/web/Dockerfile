@@ -1,6 +1,6 @@
 FROM node:24-alpine AS base
 # package.json の packageManager・CI・ローカル（mise.toml）と挙動を揃えるためバージョンを固定する
-RUN corepack enable pnpm && corepack prepare pnpm@12.8.1 --activate
+RUN corepack enable pnpm && corepack prepare pnpm@12.30.1 --activate
 
 # --- Dependencies ---
 FROM base AS deps
@@ -10,6 +10,7 @@ COPY packages/db/package.json ./packages/db/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/credentials-db/package.json ./packages/credentials-db/
 COPY packages/queue/package.json ./packages/queue/
+COPY packages/github-issues/package.json ./packages/github-issues/
 COPY apps/web/package.json ./apps/web/
 # 一部の package.json しかコピーしていないため、--filter で対象を絞る。
 # pnpm 12 は未指定だと lockfile 上の全 importer の package.json を要求して失敗する
@@ -23,6 +24,7 @@ COPY --from=deps /app/packages/db/node_modules ./packages/db/node_modules
 COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
 COPY --from=deps /app/packages/credentials-db/node_modules ./packages/credentials-db/node_modules
 COPY --from=deps /app/packages/queue/node_modules ./packages/queue/node_modules
+COPY --from=deps /app/packages/github-issues/node_modules ./packages/github-issues/node_modules
 COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
 COPY tsconfig.base.json ./
 COPY packages/ ./packages/

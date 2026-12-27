@@ -1,13 +1,14 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { MoreHorizontal } from 'lucide-react'
-import { formatDate } from '@/lib/utils'
 import { Dialog } from '@/components/dialog'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
+import { Button } from '@/components/ui/button'
+import { Field, Select } from '@/components/ui/field'
+import { Table, TableBody, TableHead, TableRow, Td, Th } from '@/components/ui/table'
 
 export type UserTeam = {
   id: string
@@ -28,40 +29,6 @@ export type UserTableProps = {
   currentUserId?: string
   canManageRoles?: boolean
   onRoleChange?: () => void
-}
-
-function RoleBadge({ role }: { role: string }) {
-  const isAdmin = role === 'admin'
-  return (
-    <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-        isAdmin
-          ? 'bg-purple-100 text-purple-800'
-          : 'bg-gray-100 text-gray-700'
-      }`}
-    >
-      {isAdmin ? '管理者' : 'メンバー'}
-    </span>
-  )
-}
-
-function TeamBadges({ teams }: { teams: UserTeam[] }) {
-  if (teams.length === 0) {
-    return <span className="text-gray-400">--</span>
-  }
-
-  return (
-    <div className="flex flex-wrap gap-1">
-      {teams.map((team) => (
-        <span
-          key={team.id}
-          className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
-        >
-          {team.name}
-        </span>
-      ))}
-    </div>
-  )
 }
 
 function ChangeRoleDialog({
@@ -119,22 +86,15 @@ function ChangeRoleDialog({
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         {errorMessage && <ErrorBanner message={errorMessage} />}
-        <div>
-          <p className="text-sm text-gray-600 mb-3">
-            <span className="font-medium text-gray-900">{user?.name}</span> のロールを変更します。
-          </p>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            ロール
-          </label>
-          <select
-            value={selectedRole}
-            onChange={(e) => setSelectedRole(e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          >
+        <p className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">{user?.name}</span> のロールを変更します。
+        </p>
+        <Field htmlFor="user-role" label="ロール">
+          <Select id="user-role" value={selectedRole} onChange={(e) => setSelectedRole(e.target.value)}>
             <option value="admin">管理者</option>
             <option value="member">メンバー</option>
-          </select>
-        </div>
+          </Select>
+        </Field>
 
         <FormFooter
           onCancel={onClose}
@@ -149,52 +109,13 @@ function ChangeRoleDialog({
   )
 }
 
-type ActionMenu = {
-  user: UserItem
-  top: number
-  left: number
-}
-
 export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }: UserTableProps) {
   const [dialogUser, setDialogUser] = useState<UserItem | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [actionMenu, setActionMenu] = useState<ActionMenu | null>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!actionMenu) return
-
-    function handleMouseDown(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setActionMenu(null)
-      }
-    }
-
-    document.addEventListener('mousedown', handleMouseDown)
-    return () => document.removeEventListener('mousedown', handleMouseDown)
-  }, [actionMenu])
-
-  function handleToggleMenu(user: UserItem, buttonEl: HTMLButtonElement) {
-    if (actionMenu?.user.id === user.id) {
-      setActionMenu(null)
-      return
-    }
-    const rect = buttonEl.getBoundingClientRect()
-    setActionMenu({
-      user,
-      top: rect.bottom + 4,
-      left: rect.right - 160,
-    })
-  }
 
   function handleOpenChangeRole(user: UserItem) {
-    setActionMenu(null)
     setDialogUser(user)
     setDialogOpen(true)
-  }
-
-  function handleCloseDialog() {
-    setDialogOpen(false)
   }
 
   if (items.length === 0) {
@@ -202,78 +123,46 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
   }
 
   return (
-    <div className="relative">
-      <div className="border rounded-lg overflow-x-auto">
-        <table className="min-w-[800px] w-full text-sm">
-          <thead className="bg-gray-50 border-b">
-            <tr>
-              <th className="text-left px-4 py-3 font-medium text-gray-600">名前</th>
-              <th className="text-left px-4 py-3 font-medium text-gray-600">メールアドレス</th>
-              <th className="text-left px-4 py-3 font-medium text-gray-600">ロール</th>
-              <th className="text-left px-4 py-3 font-medium text-gray-600">所属チーム</th>
-              <th className="text-left px-4 py-3 font-medium text-gray-600">作成日</th>
+    <>
+      <Table>
+        <TableHead>
+          <Th>名前</Th>
+          <Th>ロール</Th>
+          <Th>所属チーム</Th>
+          <Th>メールアドレス</Th>
+          {canManageRoles && (
+            <Th>
+              <span className="sr-only">操作</span>
+            </Th>
+          )}
+        </TableHead>
+        <TableBody>
+          {items.map((item) => (
+            <TableRow key={item.id}>
+              <Td className="min-w-40 font-medium text-foreground [overflow-wrap:anywhere]">{item.name}</Td>
+              <Td className="whitespace-nowrap">{item.role === 'admin' ? '管理者' : 'メンバー'}</Td>
+              <Td className="min-w-48 [overflow-wrap:anywhere]">{item.teams.map((team) => team.name).join('、') || '—'}</Td>
+              <Td className="whitespace-nowrap">{item.email}</Td>
               {canManageRoles && (
-                <th className="px-4 py-3 w-10" />
+                <Td className="text-right">
+                  {item.id !== currentUserId && (
+                    <Button size="sm" onClick={() => handleOpenChangeRole(item)}>
+                      ロールを変更
+                    </Button>
+                  )}
+                </Td>
               )}
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {items.map((item) => (
-              <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-                <td className="px-4 py-3 font-medium text-gray-900">
-                  {item.name}
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {item.email}
-                </td>
-                <td className="px-4 py-3">
-                  <RoleBadge role={item.role} />
-                </td>
-                <td className="px-4 py-3">
-                  <TeamBadges teams={item.teams} />
-                </td>
-                <td className="px-4 py-3 text-gray-500 text-xs">
-                  {formatDate(item.createdAt)}
-                </td>
-                {canManageRoles && (
-                  <td className="px-4 py-3">
-                    {item.id !== currentUserId && (
-                      <button
-                        onClick={(e) => handleToggleMenu(item, e.currentTarget)}
-                        className="p-1 rounded hover:bg-gray-100 transition-colors text-gray-400 hover:text-gray-600"
-                      >
-                        <MoreHorizontal className="w-4 h-4" />
-                      </button>
-                    )}
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {actionMenu && (
-        <div
-          ref={menuRef}
-          className="fixed w-40 bg-white border rounded-md shadow-lg z-50"
-          style={{ top: actionMenu.top, left: actionMenu.left }}
-        >
-          <button
-            onClick={() => handleOpenChangeRole(actionMenu.user)}
-            className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-          >
-            ロールを変更する
-          </button>
-        </div>
-      )}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
 
       <ChangeRoleDialog
         open={dialogOpen}
         user={dialogUser}
-        onClose={handleCloseDialog}
+        onClose={() => setDialogOpen(false)}
         onRoleChange={onRoleChange}
       />
-    </div>
+    </>
   )
 }

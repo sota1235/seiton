@@ -76,6 +76,7 @@ const FIELDS: Record<string, FieldDefinition> = {
   credentialIds: { label: 'Credential', reference: 'credential' },
   managedIntegrationId: { label: 'インテグレーション', reference: 'integration' },
   noteTitle: { label: 'ノート' },
+  issue: { label: 'Issue' },
   severity: { label: '重大度' },
   policyName: { label: 'ポリシー' },
 }
@@ -114,6 +115,8 @@ const ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTIONS.NOTE_UPDATE]: 'ノートを更新',
   [AUDIT_ACTIONS.NOTE_ADMIN_ADD]: '管理者を追加',
   [AUDIT_ACTIONS.NOTE_ADMIN_REMOVE]: '管理者を削除',
+  [AUDIT_ACTIONS.ISSUE_LINK_CREATE]: 'Issue を作成',
+  [AUDIT_ACTIONS.ISSUE_LINK_END]: 'Issue の紐付けを解除',
   [AUDIT_ACTIONS.RISK_DETECT]: 'リスクを検出',
   [AUDIT_ACTIONS.RISK_RESOLVE]: 'リスクを解決',
 }
@@ -124,6 +127,9 @@ export function auditActionLabel(log: AuditLogEntry): string {
     if (log.after?.['plannedAction'] !== 'revoke') return '廃止予定から元に戻した'
     // 宣言済みのまま再設定された場合はメモの変更
     return log.before?.['plannedAction'] === 'revoke' ? '廃止予定のメモを変更した' : '廃止予定に変更した'
+  }
+  if (log.action === AUDIT_ACTIONS.ISSUE_LINK_END && log.before?.['endReason'] === 'resolved') {
+    return log.before['isIssueClosed'] === true ? '解消を確認し、Issue を閉じた' : '解消を確認し、Issue の同期を終了'
   }
   // ノートへの追加・除外は、ノート側と Credential 側の両方の履歴に同じアクションで残る
   const onNote = log.resourceType === RESOURCE_TYPES.NOTE

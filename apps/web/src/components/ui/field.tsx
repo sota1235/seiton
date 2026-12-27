@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -65,5 +66,17 @@ export function Field({ htmlFor, label, required = false, hint, error, className
         </p>
       )}
     </div>
+  )
+}
+
+export type TextFieldProps = Omit<React.ComponentProps<'input'>, 'id'> & Pick<FieldProps, 'label' | 'hint'>
+
+/** ラベルと補足の付いた 1 行の入力欄。id は自動で付くので、同じ画面にいくつ置いてもよい */
+export function TextField({ label, hint, required, type = 'text', ...props }: TextFieldProps) {
+  const id = useId()
+  return (
+    <Field htmlFor={id} label={label} required={required} hint={hint}>
+      <Input id={id} type={type} required={required} aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
+    </Field>
   )
 }

@@ -14,6 +14,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   pages: {
     signIn: '/login',
+    // 拒否した理由はログイン画面に出す（?error=...）
+    error: '/login',
   },
   callbacks: {
     async signIn({ user, account, profile }) {

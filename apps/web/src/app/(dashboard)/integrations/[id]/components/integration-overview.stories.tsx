@@ -33,7 +33,16 @@ type Story = StoryObj<typeof meta>
 
 /** 種別に該当しないキーを null で埋める */
 function bundle(info: Partial<IntegrationInfoBundle>): IntegrationInfoBundle {
-  return { gitHubInfo: null, gcpInfo: null, cloudflareInfo: null, awsInfo: null, onePasswordInfo: null, ...info }
+  return {
+    gitHubInfo: null,
+    gcpInfo: null,
+    cloudflareInfo: null,
+    awsInfo: null,
+    onePasswordInfo: null,
+    devinInfo: null,
+    gitHubIssuesInfo: null,
+    ...info,
+  }
 }
 
 const baseIntegration = {
@@ -140,5 +149,27 @@ export const Disconnected: Story = {
     ...GitHubAdmin.args,
     integration: { ...baseIntegration, status: 'disconnected' },
     hasCredential: false,
+  },
+}
+
+export const GitHubIssues: Story = {
+  args: {
+    ...GitHubAdmin.args,
+    integration: { ...baseIntegration, type: 'github_issues', displayName: 'GitHub Issues' },
+    info: bundle({
+      gitHubIssuesInfo: { appId: '123456', installationId: '78901234', repository: 'my-org/security-tasks' },
+    }),
+  },
+}
+
+export const GitHubIssuesSyncError: Story = {
+  args: {
+    ...GitHubIssues.args,
+    integration: {
+      ...baseIntegration,
+      type: 'github_issues',
+      displayName: 'GitHub Issues',
+      lastError: 'この Installation ID の GitHub App が見つかりません',
+    },
   },
 }

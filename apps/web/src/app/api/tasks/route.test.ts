@@ -27,20 +27,20 @@ const mocks = vi.hoisted(() => ({
   countIntegrationDisconnectedTasks: vi.fn(),
   getArchivedButPresentTasks: vi.fn(),
   countArchivedButPresentTasks: vi.fn(),
+  userFindFirst: vi.fn(),
+  findIssueIntegration: vi.fn(),
+  listOpenIssueLinks: vi.fn(),
 }))
 
 vi.mock('@seiton/db', () => ({
   db: {
     query: {
       organizations: { findFirst: mocks.findFirst },
-      users: { findFirst: vi.fn().mockResolvedValue({ role: 'admin' }) },
+      users: { findFirst: mocks.userFindFirst },
     },
   },
   organizations: {},
   users: { id: 'id' },
-}))
-
-vi.mock('./task-queries', () => ({
   getUnlinkedTasks: mocks.getUnlinkedTasks,
   getRotationDueTasks: mocks.getRotationDueTasks,
   getExpiredTasks: mocks.getExpiredTasks,
@@ -65,6 +65,8 @@ vi.mock('./task-queries', () => ({
   countIntegrationDisconnectedTasks: mocks.countIntegrationDisconnectedTasks,
   getArchivedButPresentTasks: mocks.getArchivedButPresentTasks,
   countArchivedButPresentTasks: mocks.countArchivedButPresentTasks,
+  findIssueIntegration: mocks.findIssueIntegration,
+  listOpenIssueLinks: mocks.listOpenIssueLinks,
 }))
 
 vi.mock('@/lib/auth', () => ({
@@ -197,6 +199,9 @@ describe('GET /api/tasks', () => {
       user: { id: 'user-1', organizationId: 'org-1' },
     })
     mocks.findFirst.mockResolvedValue({ id: 'org-1' })
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
+    mocks.findIssueIntegration.mockResolvedValue(undefined)
+    mocks.listOpenIssueLinks.mockResolvedValue([])
     mocks.getUnlinkedTasks.mockResolvedValue([unlinkedTask])
     mocks.getRotationDueTasks.mockResolvedValue([rotationDueTask])
     mocks.getExpiredTasks.mockResolvedValue([expiredTask])
@@ -386,5 +391,18 @@ describe('GET /api/tasks', () => {
     expect(mocks.getNoteUnattachedTasks).toHaveBeenCalledWith('org-1', 'user-1')
     expect(mocks.countUnlinkedTasks).toHaveBeenCalledWith('org-1', 'user-1')
     expect(mocks.countRotationDueTasks).toHaveBeenCalledWith('org-1', 'user-1')
+  })
+
+  it.each([
+    ['接続済みで、更新できる人', { id: 'int-1' }, 'admin', true],
+    ['未接続', undefined, 'admin', false],
+  ])('Issue を操作できるか: %s', async (_, integration, role, expected) => {
+    const links = [{ id: 'link-1', subjectType: 'credential', subjectId: 'cred-1', number: '12', url: 'u' }]
+    mocks.findIssueIntegration.mockResolvedValue(integration)
+    mocks.listOpenIssueLinks.mockResolvedValue(links)
+    mocks.userFindFirst.mockResolvedValue({ role })
+
+    const res = await GET(createRequest('http://localhost/api/tasks'), { params: Promise.resolve({}) })
+    expect(await res.json()).toMatchObject({ canManageIssues: expected, issueLinks: links })
   })
 })

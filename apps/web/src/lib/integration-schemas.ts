@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { PUBLIC_INTEGRATION_CONFIG_KEYS } from '@seiton/credentials-db/public-config'
 import { GITHUB_PRIVATE_KEY_MAX_LENGTH } from '@seiton/shared/github-private-key'
 import { CLOUDFLARE_API_TOKEN_MAX_LENGTH } from '@seiton/shared/cloudflare-api-token'
+import { DEVIN_ORGANIZATION_ID_MAX_LENGTH } from '@seiton/shared/devin-api-key'
 import { ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH } from '@seiton/shared/onepassword-service-account-token'
 import {
   ONEPASSWORD_ACCOUNT_URL_ERROR_MESSAGE,
@@ -18,6 +19,18 @@ export const GCP_PROJECT_ID_MAX_LENGTH = 30
 
 /** Google Cloud の組織 ID は数値のみ（例: 123456789012） */
 export const GCP_ORGANIZATION_ID_REGEX = /^\d{1,25}$/
+
+/** `owner/repo` の最大長（GitHub の上限は owner が 39 文字、repo が 100 文字） */
+export const ISSUE_REPOSITORY_MAX_LENGTH = 140
+
+/** Issue の作成先のリポジトリ（`owner/repo`）。API のパスに入れるため、GitHub で使える文字だけを許す */
+export const issueRepositorySchema = z
+  .string()
+  .trim()
+  .max(ISSUE_REPOSITORY_MAX_LENGTH)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*\/(?!\.{1,2}$)[A-Za-z0-9._-]+$/)
+
+export const ISSUE_REPOSITORY_ERROR_MESSAGE = 'リポジトリは「owner/repo」の形で入力してください。'
 
 /** integrations.display_name のカラム長と一致させること */
 export const INTEGRATION_DISPLAY_NAME_MAX = 200
@@ -92,6 +105,14 @@ const githubCredentialSchema = z.object({
   method: z.enum(['private_key', 'kms']),
 })
 
+const gitHubIssuesCredentialSchema = z.object({
+  type: z.literal('github_issues'),
+  // Issue の照合で、作成した App を App ID で見分けるため数字に限る（Client ID は受け付けない）
+  appId: z.string().trim().regex(/^\d{1,20}$/),
+  privateKey: z.string().min(1).max(GITHUB_PRIVATE_KEY_MAX_LENGTH),
+  installationId: z.number().int().positive(),
+})
+
 const cloudflareCredentialSchema = z.object({
   type: z.literal('cloudflare'),
   // NOTE: 形式の検証は normalizeCloudflareApiTokenDetailed で行い、原因別メッセージを返す
@@ -116,6 +137,23 @@ const anthropicCredentialSchema = z.object({
   adminApiKey: z.string().min(1),
 })
 
+const openaiCredentialSchema = z.object({
+  type: z.literal('openai'),
+  // NOTE: anthropic と同じ理由で、形式・長さの検証は normalizeOpenAIAdminApiKeyDetailed に任せる
+  adminApiKey: z.string().min(1),
+})
+
+/**
+ * Devin のスキャン範囲。Enterprise 全体か、1 つの組織か。
+ * NOTE: 形式・長さの検証は credential-normalization.ts で行い、原因別メッセージを返す
+ */
+const devinKeyShape = { type: z.literal('devin'), apiKey: z.string().min(1) } as const
+
+const devinCredentialSchema = z.discriminatedUnion('scope', [
+  z.object({ ...devinKeyShape, scope: z.literal('organization'), organizationId: z.string().min(1) }),
+  z.object({ ...devinKeyShape, scope: z.literal('enterprise') }),
+])
+
 /**
  * NOTE: GCP が認証方式 × スキャン範囲の 4 通りに展開されており、`type` の値が
  * 重複するため discriminatedUnion('type') は使えない（同じ discriminator 値を
@@ -125,9 +163,12 @@ const anthropicCredentialSchema = z.object({
 export const credentialSchema = z.union([
   gcpCredentialSchema,
   githubCredentialSchema,
+  gitHubIssuesCredentialSchema,
   cloudflareCredentialSchema,
   onepasswordCredentialSchema,
   anthropicCredentialSchema,
+  openaiCredentialSchema,
+  devinCredentialSchema,
 ])
 
 /**
@@ -153,6 +194,8 @@ export const integrationConfigSchema = z
     region: z.string().max(50).nullish(),
     onepasswordSyncTag: z.string().max(ONEPASSWORD_SYNC_TAG_MAX_LENGTH).nullish(),
     onepasswordAccountUrl: z.string().max(ONEPASSWORD_ACCOUNT_URL_MAX_LENGTH).nullish(),
+    issueRepository: z.string().max(ISSUE_REPOSITORY_MAX_LENGTH).nullish(),
+    devinOrganizationId: z.string().max(DEVIN_ORGANIZATION_ID_MAX_LENGTH).nullish(),
   })
   .strict()
 

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
+import { hasPermission } from '@seiton/shared'
 import { withAuth } from '@/lib/api-auth'
 import { TASK_TAB_VALUES, TASK_TYPES, type TaskType } from '@/lib/task-types'
 import {
@@ -27,8 +28,10 @@ import {
   countDeadKeyDeployedTasks,
   countIntegrationDisconnectedTasks,
   countArchivedButPresentTasks,
+  findIssueIntegration,
+  listOpenIssueLinks,
   type TaskItem,
-} from './task-queries'
+} from '@seiton/db'
 
 type TaskLoader = {
   get: (organizationId: string, userId?: string) => Promise<TaskItem[]>
@@ -72,7 +75,7 @@ const querySchema = z.object({
   myTask: z.enum(['true', 'false']).optional(),
 })
 
-export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, userId }) => {
+export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, userId, role }) => {
   const url = new URL(req.url)
   const parsed = querySchema.safeParse({
     type: url.searchParams.get('type') ?? undefined,
@@ -84,17 +87,24 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
   const { type, myTask } = parsed.data
   const filterUserId = myTask === 'true' ? userId : undefined
 
-  const results = await Promise.all(
-    TASK_TYPES.map((taskType) =>
-      loadTaskType(taskType, type === 'all' || type === taskType, organizationId, filterUserId),
+  const [results, issueIntegration, issueLinks] = await Promise.all([
+    Promise.all(
+      TASK_TYPES.map((taskType) =>
+        loadTaskType(taskType, type === 'all' || type === taskType, organizationId, filterUserId),
+      ),
     ),
-  )
+    findIssueIntegration(organizationId),
+    listOpenIssueLinks(organizationId),
+  ])
 
   // 非選択タイプの rows は空配列のため、単純結合で選択タイプの行だけが残る
   const tasks: TaskItem[] = results.flatMap((result) => result.rows)
 
   return NextResponse.json({
     tasks,
+    issueLinks,
+    // Issue の作成と、紐付けの解除ができるか
+    canManageIssues: issueIntegration !== undefined && hasPermission(role, 'inventory', 'update'),
     counts: {
       all: results.reduce((sum, result) => sum + result.count, 0),
       ...Object.fromEntries(results.map((result) => [result.taskType, result.count])),

@@ -2,12 +2,15 @@ export { getCredentialsDb } from './db'
 export * from './schema/index'
 export type {
   AnthropicCredentialPayload,
+  DevinCredentialPayload,
   CloudflareCredentialPayload,
   CredentialPayload,
   GCPCredentialPayload,
   GCPImpersonationCredentialPayload,
   GCPServiceAccountKeyCredentialPayload,
   GitHubCredentialPayload,
+  GitHubIssuesCredentialPayload,
+  OpenAICredentialPayload,
 } from './types'
 export { storeCredential, deleteCredential } from './services/credential-store'
 export {

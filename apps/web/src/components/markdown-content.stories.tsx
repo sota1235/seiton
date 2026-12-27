@@ -45,7 +45,7 @@ export const GfmFeatures: Story = {
       '- [x] ローテーション手順の整備',
       '- [ ] 監査ログの確認',
       '',
-      '| Credential | 機密性 | 備考 |',
+      '| Credential | 機密レベル | 備考 |',
       '| --- | --- | --- |',
       '| Stripe Secret Key | high | `sk_live_****` |',
       '| Webhook Secret | medium | ~~廃止予定~~ |',

@@ -141,6 +141,28 @@ describe('extractManagedCredentialInfo', () => {
 
     expect(result.identifierHint).toBeNull()
   })
+
+  it('openai: 部分ヒントと Admin keys ページの URL を導出する', () => {
+    const result = extractManagedCredentialInfo({
+      type: 'openai',
+      adminApiKey: `sk-admin-${'x'.repeat(40)}wxyz`,
+    })
+
+    expect(result).toEqual({
+      identifierHint: 'sk-admin-...wxyz',
+      configUrl: 'https://platform.openai.com/settings/organization/admin-keys',
+    })
+  })
+})
+
+describe('extractManagedCredentialInfo (devin)', () => {
+  it('キーのフィンガープリントと Devin API 設定ページの URL を導出する', () => {
+    const apiKey = `cog_${'A'.repeat(40)}`
+    const result = extractManagedCredentialInfo({ type: 'devin', apiKey, organizationId: null })
+
+    expect(result.identifierHint).toBe(createHash('sha256').update(apiKey).digest('base64'))
+    expect(result.configUrl).toBe('https://app.devin.ai/settings/devin-api')
+  })
 })
 
 describe('syncManagedInventoryForIntegration', () => {

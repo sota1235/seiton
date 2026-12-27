@@ -1,74 +1,4 @@
 {
-  "src/app/(auth)/login/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/app/(dashboard)/integrations/[id]/components/delete-integration-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 9
-    }
-  },
-  "src/app/(dashboard)/integrations/[id]/components/integration-header.tsx": {
-    "no-restricted-syntax": {
-      "count": 7
-    }
-  },
-  "src/app/(dashboard)/integrations/[id]/components/integration-overview.tsx": {
-    "no-restricted-syntax": {
-      "count": 21
-    }
-  },
-  "src/app/(dashboard)/integrations/[id]/layout.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/app/(dashboard)/integrations/[id]/scan-logs/components/scan-log-list.tsx": {
-    "no-restricted-syntax": {
-      "count": 17
-    }
-  },
-  "src/app/(dashboard)/integrations/components/available-integrations-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/app/(dashboard)/integrations/components/aws-config-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 14
-    }
-  },
-  "src/app/(dashboard)/integrations/components/create-integration-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/app/(dashboard)/integrations/components/credential-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/app/(dashboard)/integrations/components/credential-forms.tsx": {
-    "no-restricted-syntax": {
-      "count": 115
-    }
-  },
-  "src/app/(dashboard)/integrations/components/last-scan-status.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/app/(dashboard)/integrations/components/onepassword-sync-targets-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 45
-    }
-  },
-  "src/app/(dashboard)/integrations/components/rename-integration-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 9
-    }
-  },
   "src/app/(dashboard)/inventory/components/link-candidate-picker.tsx": {
     "no-restricted-syntax": {
       "count": 1
@@ -82,141 +12,6 @@
   "src/app/(dashboard)/inventory/components/user-combobox.tsx": {
     "no-restricted-syntax": {
       "count": 4
-    }
-  },
-  "src/app/(dashboard)/notes/[noteId]/components/note-admin-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 14
-    }
-  },
-  "src/app/(dashboard)/notes/[noteId]/components/note-body-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 20
-    }
-  },
-  "src/app/(dashboard)/notes/[noteId]/components/note-credential-table.tsx": {
-    "no-restricted-syntax": {
-      "count": 19
-    }
-  },
-  "src/app/(dashboard)/notes/[noteId]/components/note-metadata-panel.tsx": {
-    "no-restricted-syntax": {
-      "count": 19
-    }
-  },
-  "src/app/(dashboard)/notes/[noteId]/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 20
-    }
-  },
-  "src/app/(dashboard)/notes/components/create-note-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 17
-    }
-  },
-  "src/app/(dashboard)/notes/components/note-card.tsx": {
-    "no-restricted-syntax": {
-      "count": 12
-    }
-  },
-  "src/app/(dashboard)/notes/components/note-template-manager-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 21
-    }
-  },
-  "src/app/(dashboard)/notes/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 16
-    }
-  },
-  "src/app/(dashboard)/settings/components/add-service-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/app/(dashboard)/settings/components/api-token-list.tsx": {
-    "no-restricted-syntax": {
-      "count": 11
-    }
-  },
-  "src/app/(dashboard)/settings/components/api-tokens-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 6
-    }
-  },
-  "src/app/(dashboard)/settings/components/create-api-token-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 6
-    }
-  },
-  "src/app/(dashboard)/settings/components/deployment-info-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 9
-    }
-  },
-  "src/app/(dashboard)/settings/components/service-detail-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 16
-    }
-  },
-  "src/app/(dashboard)/settings/components/service-settings-view.tsx": {
-    "no-restricted-syntax": {
-      "count": 17
-    }
-  },
-  "src/app/(dashboard)/settings/components/slack-notification-form.tsx": {
-    "no-restricted-syntax": {
-      "count": 8
-    }
-  },
-  "src/app/(dashboard)/settings/components/slack-notification-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/app/(dashboard)/settings/services/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 5
-    }
-  },
-  "src/app/(dashboard)/teams/[teamId]/components/add-member-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 5
-    }
-  },
-  "src/app/(dashboard)/teams/[teamId]/components/team-member-list.tsx": {
-    "no-restricted-syntax": {
-      "count": 11
-    }
-  },
-  "src/app/(dashboard)/teams/[teamId]/components/team-slack-channels-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/app/(dashboard)/teams/[teamId]/components/team-slack-channels.tsx": {
-    "no-restricted-syntax": {
-      "count": 12
-    }
-  },
-  "src/app/(dashboard)/teams/[teamId]/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 19
-    }
-  },
-  "src/app/(dashboard)/teams/components/sync-github-teams-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 31
-    }
-  },
-  "src/app/(dashboard)/teams/components/team-table.tsx": {
-    "no-restricted-syntax": {
-      "count": 9
-    }
-  },
-  "src/app/(dashboard)/users/components/user-table.tsx": {
-    "no-restricted-syntax": {
-      "count": 24
     }
   },
   "src/app/cli/authorize/cli-authorize-form.tsx": {
@@ -244,11 +39,6 @@
       "count": 7
     }
   },
-  "src/components/api-token-fields.tsx": {
-    "no-restricted-syntax": {
-      "count": 5
-    }
-  },
   "src/components/dashboard-shell.tsx": {
     "no-restricted-syntax": {
       "count": 13
@@ -274,14 +64,9 @@
       "count": 25
     }
   },
-  "src/components/multi-select-picker-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 15
-    }
-  },
   "src/components/slack-channel-combobox.tsx": {
     "no-restricted-syntax": {
-      "count": 8
+      "count": 1
     }
   }
 }

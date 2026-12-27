@@ -5,8 +5,12 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   findMany: vi.fn(),
   insert: vi.fn(),
+  deleteWhere: vi.fn(),
   userFindFirst: vi.fn(),
   autoActivateForIntegration: vi.fn(),
+  findIssueIntegration: vi.fn(),
+  verifyIssueIntegration: vi.fn(),
+  storeCredential: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -18,14 +22,32 @@ vi.mock('@seiton/db', () => ({
       users: { findFirst: mocks.userFindFirst },
     },
     insert: mocks.insert,
+    delete: () => ({ where: mocks.deleteWhere }),
   },
   organizations: { id: 'id' },
   users: { id: 'id' },
   integrations: {},
   autoActivateForIntegration: mocks.autoActivateForIntegration,
+  ServiceConfigError: class extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+    }
+  },
+  findIssueIntegration: mocks.findIssueIntegration,
+  isUniqueViolation: (err: { code?: string }) => err.code === '23505',
+  IssueLinkError: class extends Error {},
+  syncManagedInventory: vi.fn(),
+}))
+vi.mock('@/lib/issue-integration', () => ({ verifyIssueIntegration: mocks.verifyIssueIntegration }))
+vi.mock('@seiton/credentials-db', async () => ({
+  ...(await vi.importActual<object>('@seiton/credentials-db/public-config')),
+  storeCredential: mocks.storeCredential,
 }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: () => 'test-id' }))
 
+import { generateKeyPairSync } from 'node:crypto'
+import { GitHubIssuesError } from '@seiton/github-issues'
+import { ServiceConfigError } from '@seiton/db'
 import { GET, POST } from './route'
 
 const ADMIN_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
@@ -95,6 +117,19 @@ describe('POST /api/integrations', () => {
       mockCtx,
     )
     expect(res.status).toBe(201)
+  })
+
+  it('同名のカスタムサービスがある場合は、何も保存せず 409 を返す', async () => {
+    mocks.autoActivateForIntegration.mockRejectedValueOnce(new ServiceConfigError('重複', 'DUPLICATE'))
+
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', { method: 'POST', body: JSON.stringify(validBody) }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toContain('カスタムサービスを削除')
+    expect(mocks.insert).not.toHaveBeenCalled()
   })
 
   it('config に許可リスト外のキーを含むリクエストは 400 を返す', async () => {
@@ -176,5 +211,82 @@ describe('POST /api/integrations', () => {
       mockCtx,
     )
     expect(res.status).toBe(403)
+  })
+})
+
+describe('POST /api/integrations（GitHub Issues）', () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const credential = {
+    type: 'github_issues',
+    appId: '123',
+    installationId: 456,
+    privateKey: privateKey.export({ type: 'pkcs1', format: 'pem' }) as string,
+  }
+  const values = vi.fn()
+  const returning = vi.fn()
+
+  const post = (overrides: Record<string, unknown> = {}) =>
+    POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'github_issues',
+          displayName: 'GitHub Issues',
+          config: { issueRepository: 'my-org/old-name' },
+          credential,
+          ...overrides,
+        }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      mockCtx,
+    )
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
+    mocks.auth.mockResolvedValue(ADMIN_SESSION)
+    mocks.findIssueIntegration.mockResolvedValue(undefined)
+    mocks.verifyIssueIntegration.mockResolvedValue({ ok: true, repository: 'my-org/tasks' })
+    returning.mockResolvedValue([{ id: 'test-id', displayName: 'GitHub Issues' }])
+    values.mockReturnValue({ returning })
+    mocks.insert.mockReturnValue({ values })
+  })
+
+  it('検証で得た正式なリポジトリ名を保存し、秘密鍵は config に載せない', async () => {
+    const res = await post()
+    expect(res.status).toBe(201)
+    expect(values.mock.calls[0]?.[0].config).toEqual({
+      issueRepository: 'my-org/tasks',
+      appId: '123',
+      installationId: 456,
+    })
+    expect(mocks.storeCredential).toHaveBeenCalledWith(expect.objectContaining({ integrationType: 'github_issues' }))
+  })
+
+  it('リポジトリの条件を満たさなければ、理由を返して何も保存しない', async () => {
+    mocks.verifyIssueIntegration.mockRejectedValue(new GitHubIssuesError('非公開ではない', 'INVALID_CONNECTION'))
+    const res = await post()
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: '非公開ではない' })
+    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('接続済みなら 409 を返し、GitHub には問い合わせない', async () => {
+    mocks.findIssueIntegration.mockResolvedValue({ id: 'int-1' })
+    expect((await post()).status).toBe(409)
+    expect(mocks.verifyIssueIntegration).not.toHaveBeenCalled()
+  })
+
+  it('同時に接続されて DB の制約に当たったときも 409 を返す', async () => {
+    returning.mockRejectedValue(Object.assign(new Error('duplicate'), { code: '23505' }))
+    expect((await post()).status).toBe(409)
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('鍵を保存できなければ接続を消し、やり直せるようにする', async () => {
+    mocks.storeCredential.mockRejectedValueOnce(new Error('db down'))
+    await expect(post()).rejects.toThrow('db down')
+    expect(mocks.deleteWhere).toHaveBeenCalledTimes(1)
   })
 })

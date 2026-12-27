@@ -278,8 +278,29 @@
     {
       "idx": 39,
       "version": "7",
-      "when": 1798345275775,
-      "tag": "0039_credential_sync_records",
+      "when": 1798350612167,
+      "tag": "0039_issue_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798352357137,
+      "tag": "0040_organization_allowed_domains",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798352660211,
+      "tag": "0041_organization_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798354773161,
+      "tag": "0042_credential_sync_records",
       "breakpoints": true
     }
   ]

@@ -15,11 +15,12 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 | `Section` | 詳細ページの 1 まとまり |
 | `DescriptionList` / `DescriptionItem` | 詳細ページの、項目名と値の組。未設定の値は「—」になる |
 | `List` / `ListRow` | 名前と状態を見渡す一覧。行全体が詳細へのリンクになる。`Section` の中では `inSection` を付け、枠を重ねない |
-| `Table` / `TableRow` / `RowLink` | 列をそろえて比べる一覧。`RowLink` を名前の列に置くと、行のどこを押しても開く |
+| `Table` / `TableRow` / `RowLink` | 列をそろえて比べる一覧。`RowLink` を名前の列に置くと、行のどこを押しても開く。`Section` の中では `inSection` を付ける |
+| `Pagination` | 一覧のページ送り |
 | `Tabs` / `TabNav` | 一覧の切り替え。タブごとにページが分かれるときは `TabNav` に `tabClass()` を付けたリンクを並べる |
 | `Button` / `IconButton` | すべての操作。`<Link>` をボタンの見た目にするときは `buttonClass()` |
 | `Badge` | 対応が必要な状態と、名前だけでは分からない分類 |
-| `Field` / `Input` / `Select` / `Textarea` / `SearchInput` | 入力欄と、一覧の検索欄 |
+| `TextField` / `Field` / `Input` / `Select` / `Textarea` / `SearchInput` | 入力欄と、一覧の検索欄。1 行の入力欄は、ラベルと補足までまとめた `TextField` を使う |
 
 `components/` の直下にも、画面をまたいで使う部品がある。
 
@@ -28,6 +29,7 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 | `Dialog` / `ConfirmDialog` / `FormFooter` | ダイアログと、その下端のボタン |
 | `LoadingIndicator` / `LoadError` / `EmptyState` | 読み込み中・取得の失敗・0 件 |
 | `ErrorBanner` | 保存などの操作に失敗した理由 |
+| `BackLink` | 詳細ページから一覧へ戻るリンク。最後に見ていた絞り込みのまま戻る |
 | `ExternalLink` | 外部サービスのページを新しいタブで開くリンク |
 
 同じ見た目を 2 か所以上で使うなら、`className` を写さずに部品にする。部品を足したり変えたりしたら、ストーリーとこの表も更新する。
@@ -80,7 +82,7 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 - 枠の中に枠を重ねない。`Section` の中は余白か `divide-y` で区切る
 - ダイアログからダイアログを開かない。長い入力や、一覧を見ながらの作業はページにする
 - 一覧は行全体を押せるようにする。名前を最初に置き、種別や日時は `muted-foreground` で添える
-- タブ・絞り込み・検索は URL に残し、戻ったときや共有したときに同じ表示になるようにする
+- タブ・絞り込み・検索は URL に残し、戻ったときや共有したときに同じ表示になるようにする。`useListView`（`hooks/use-list-view.ts`）を使う
 - 幅 375px でも横にはみ出さないようにする。情報を隠すときは、対応が必要かどうかの判断に使うものを残す
 
 ## 守られているかの検査

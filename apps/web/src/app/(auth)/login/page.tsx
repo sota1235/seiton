@@ -1,22 +1,35 @@
+import { ErrorBanner } from '@/components/error-banner'
+import { Button } from '@/components/ui/button'
 import { signIn } from '@/lib/auth'
 import { loginRedirectTarget } from '@/lib/login-redirect'
+
+function errorMessage(error: string | string[] | undefined): string | null {
+  if (!error) return null
+  return error === 'NoOrganization'
+    ? 'このアカウントで入れる組織がありません。組織の管理者に招待を依頼してください。'
+    : 'ログインできませんでした。時間をおいてもう一度お試しください。'
+}
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string | string[] }>
+  searchParams: Promise<{ callbackUrl?: string | string[]; error?: string | string[] }>
 }) {
-  const redirectTo = loginRedirectTarget((await searchParams).callbackUrl)
+  const { callbackUrl, error } = await searchParams
+  const redirectTo = loginRedirectTarget(callbackUrl)
+  const message = errorMessage(error)
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
+    <div className="min-h-screen flex items-center justify-center bg-muted">
       <div className="max-w-sm w-full space-y-8 p-8">
         <div className="text-center">
           <h1 className="text-4xl font-bold tracking-tight">seiton</h1>
-          <p className="mt-3 text-gray-500 text-sm">
+          <p className="mt-3 text-sm text-muted-foreground">
             Non-Human Identity ライフサイクル管理プラットフォーム
           </p>
         </div>
+
+        {message && <ErrorBanner message={message} />}
 
         <form
           action={async () => {
@@ -24,13 +37,9 @@ export default async function LoginPage({
             await signIn('google', { redirectTo })
           }}
         >
-          <button
-            type="submit"
-            className="w-full flex justify-center items-center gap-3 py-3 px-4 border border-gray-300 rounded-lg shadow-sm bg-white text-gray-700 font-medium hover:bg-gray-50 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
-          >
-            <GoogleIcon />
+          <Button type="submit" icon={<GoogleIcon />} className="h-12 w-full gap-3 text-foreground">
             Google でサインイン
-          </button>
+          </Button>
         </form>
       </div>
     </div>
@@ -39,7 +48,7 @@ export default async function LoginPage({
 
 function GoogleIcon() {
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="w-5 h-5">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
         fill="#4285F4"

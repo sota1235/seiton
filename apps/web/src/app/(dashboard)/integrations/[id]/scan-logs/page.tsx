@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { listScanLogs } from '@seiton/db'
-import { hasPermission } from '@seiton/shared'
+import { hasPermission, isScannableIntegrationType } from '@seiton/shared'
 import { DocsLink } from '@/components/docs-link'
 import { encodeScanLogCursor } from '@/lib/scan-log-cursor'
 import { loadIntegrationRouteContext } from '../load-integration'
@@ -16,7 +16,9 @@ export default async function ScanLogsPage({
   const { organizationId, integration, role } = await loadIntegrationRouteContext(params)
 
   // スキャン履歴の閲覧は admin のみ（docs/specs/spec-scan-logs.md）
-  if (!hasPermission(role, 'integration', 'view_scan_logs')) redirect(`/integrations/${integration.id}`)
+  if (!hasPermission(role, 'integration', 'view_scan_logs') || !isScannableIntegrationType(integration.type)) {
+    redirect(`/integrations/${integration.id}`)
+  }
 
   const { items, nextCursor } = await listScanLogs({
     organizationId,
@@ -40,14 +42,9 @@ export default async function ScanLogsPage({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h3 className="text-lg font-semibold">スキャン履歴</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          スキャン実行履歴。履歴は 90 日間保持されます。
-        </p>
-        <div className="mt-2">
-          <DocsLink slug="integrations/scan-logs" label="スキャン履歴の見方" />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">履歴は 90 日間保持されます。</p>
+        <DocsLink slug="integrations/scan-logs" label="スキャン履歴の見方" />
       </div>
 
       <ScanLogList

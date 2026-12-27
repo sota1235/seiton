@@ -2,11 +2,12 @@
 
 import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
-import { AnthropicCredentialForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordCredentialForm } from './credential-forms'
+import { Button } from '@/components/ui/button'
+import { AnthropicCredentialForm, CloudflareCredentialForm, DevinCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordCredentialForm, OpenAICredentialForm } from './credential-forms'
 
 // フォームを持つ種別の一覧。フォームの分岐を追加したらここにも追加する
 // （追加し忘れるとフォームと「未サポート」文言が同時に表示される）
-const SUPPORTED_CREDENTIAL_FORM_TYPES: string[] = ['gcp', 'github', 'cloudflare', 'anthropic', 'onepassword']
+const SUPPORTED_CREDENTIAL_FORM_TYPES: string[] = ['gcp', 'github', 'github_issues', 'cloudflare', 'anthropic', 'onepassword', 'openai', 'devin']
 
 type CredentialDialogProps = {
   open: boolean
@@ -68,7 +69,8 @@ export function CredentialDialog({
   }
 
   async function handleDelete() {
-    if (!confirm('認証情報を削除しますか？スキャン実行時にエラーになります。')) return
+    const consequence = integrationType === 'github_issues' ? 'Issue を作成できなくなります。' : 'スキャン実行時にエラーになります。'
+    if (!confirm(`認証情報を削除しますか？${consequence}`)) return
     setIsDeleting(true)
     setError(null)
     try {
@@ -94,10 +96,9 @@ export function CredentialDialog({
       title={hasExistingCredential ? '認証情報を更新' : '認証情報を設定'}
       className="max-w-lg p-0"
     >
-
       <div className="p-5 space-y-4">
         {hasExistingCredential && (
-          <p className="text-xs text-amber-600">
+          <p className="text-sm text-muted-foreground">
             保存済みの認証情報は表示できません。入力した内容で全項目が上書きされます。
           </p>
         )}
@@ -109,9 +110,10 @@ export function CredentialDialog({
             error={error}
           />
         )}
-        {integrationType === 'github' && (
+        {(integrationType === 'github' || integrationType === 'github_issues') && (
           <GitHubCredentialForm
             key={formKey}
+            credentialType={integrationType}
             onSubmit={handleSubmit}
             isSaving={isSaving}
             error={error}
@@ -141,22 +143,34 @@ export function CredentialDialog({
             error={error}
           />
         )}
+        {integrationType === 'openai' && (
+          <OpenAICredentialForm
+            key={formKey}
+            onSubmit={handleSubmit}
+            isSaving={isSaving}
+            error={error}
+          />
+        )}
+        {integrationType === 'devin' && (
+          <DevinCredentialForm
+            key={formKey}
+            onSubmit={handleSubmit}
+            isSaving={isSaving}
+            error={error}
+          />
+        )}
         {!SUPPORTED_CREDENTIAL_FORM_TYPES.includes(integrationType) && (
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-muted-foreground">
             このインテグレーションタイプの認証情報設定はまだサポートされていません。
           </p>
         )}
       </div>
 
       {hasExistingCredential && (
-        <div className="px-5 pb-4 border-t pt-4">
-          <button
-            onClick={handleDelete}
-            disabled={isDeleting}
-            className="text-xs text-red-600 hover:text-red-800 disabled:opacity-50"
-          >
-            {isDeleting ? '削除中...' : '認証情報を削除'}
-          </button>
+        <div className="border-t px-5 py-4">
+          <Button variant="danger" size="sm" onClick={handleDelete} busy={isDeleting} busyLabel="削除中...">
+            認証情報を削除する
+          </Button>
         </div>
       )}
     </Dialog>

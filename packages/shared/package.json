@@ -12,6 +12,7 @@
     "./gcp-service-account-email": "./src/gcp-service-account-email.ts",
     "./database-pool": "./src/database-pool.ts",
     "./cloudflare-api-token": "./src/cloudflare-api-token.ts",
+    "./devin-api-key": "./src/devin-api-key.ts",
     "./onepassword-service-account-token": "./src/onepassword-service-account-token.ts"
   },
   "scripts": {

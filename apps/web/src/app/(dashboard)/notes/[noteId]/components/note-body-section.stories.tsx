@@ -42,7 +42,7 @@ export const RichMarkdown: Story = {
       '- [x] ローテーション手順の整備',
       '- [ ] 監査ログの確認',
       '',
-      '| Credential | 機密性 |',
+      '| Credential | 機密レベル |',
       '| --- | --- |',
       '| Stripe Secret Key | high |',
       '| Webhook Secret | medium |',

@@ -29,13 +29,13 @@ test.describe('API トークン', () => {
 
   test('画面で発行したトークンで API を呼び出せ、失効すると使えなくなる', async ({ page }) => {
     const name = tokenName
-    await page.goto('/settings/services')
+    await page.goto('/settings/api-tokens')
     const section = page.getByTestId('api-tokens-section')
 
     await section.getByRole('button', { name: 'トークンを発行' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('名前').fill(name)
-    await dialog.getByRole('button', { name: '発行', exact: true }).click()
+    await dialog.getByRole('button', { name: '発行する' }).click()
 
     const valueLocator = dialog.getByTestId('api-token-value')
     await expect(valueLocator).toHaveText(/^seiton_pat_[\w-]{43}$/)
@@ -60,7 +60,7 @@ test.describe('API トークン', () => {
     expect(write.status()).toBe(403)
     expect(await write.json()).toMatchObject({ code: 'TOKEN_SCOPE' })
 
-    await row.getByRole('button', { name: `${name} を失効` }).click()
+    await row.getByRole('button', { name: `${name} を失効する` }).click()
     await page.getByRole('dialog').getByRole('button', { name: '失効する' }).click()
     await expect(row).toContainText('失効済み')
 

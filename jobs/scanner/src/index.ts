@@ -1,7 +1,7 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, sql } from 'drizzle-orm'
 import { SCAN_LOG_MESSAGE_MAX_LENGTH } from '@seiton/shared'
-import type { IntegrationType, ScanLogTrigger } from '@seiton/shared'
+import type { ScannableIntegrationType, ScanLogTrigger } from '@seiton/shared'
 import {
   db,
   integrations,
@@ -18,17 +18,21 @@ import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 import { scanOnePasswordIntegration } from './onepassword'
 import { scanAnthropicIntegration } from './anthropic'
+import { scanOpenAIIntegration } from './openai'
+import { scanDevinIntegration } from './devin'
 
 type Scanner = (integrationId: string, organizationId: string, collector: ScanLogCollector) => Promise<ScanResult>
 
 // Record で網羅することで、インテグレーション種別を追加した際のスキャナ登録漏れをコンパイルエラーにする
-const SCANNERS: Record<IntegrationType, Scanner> = {
+const SCANNERS: Record<ScannableIntegrationType, Scanner> = {
   github: scanGitHubIntegration,
   gcp: scanGCPIntegration,
   cloudflare: scanCloudflareIntegration,
   aws: scanAWSIntegration,
   onepassword: scanOnePasswordIntegration,
   anthropic: scanAnthropicIntegration,
+  openai: scanOpenAIIntegration,
+  devin: scanDevinIntegration,
 }
 
 export type RunScanOptions = {
@@ -110,7 +114,7 @@ export async function runScan(
     if (!Object.hasOwn(SCANNERS, integration.type)) {
       throw new Error(`Unsupported integration type: ${integration.type}`)
     }
-    const result = await SCANNERS[integration.type as IntegrationType](integrationId, organizationId, collector)
+    const result = await SCANNERS[integration.type as ScannableIntegrationType](integrationId, organizationId, collector)
 
     const finishedAt = new Date()
     // 完走したが警告があった場合は partial として区別する

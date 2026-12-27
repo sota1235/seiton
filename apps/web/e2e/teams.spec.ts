@@ -22,21 +22,25 @@ test.describe('チーム管理', () => {
     await expect(page.getByText(name, { exact: true })).toBeVisible()
 
     // 編集
-    await page.getByRole('button', { name: '編集' }).click()
+    await page.getByRole('button', { name: '編集する' }).click()
     await page.getByLabel('チーム名').fill(editedName)
-    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await page.getByRole('button', { name: '保存する' }).click()
     await expect(page.getByText(editedName, { exact: true })).toBeVisible()
 
     // 削除（confirm ダイアログを承認）
     page.once('dialog', (d) => d.accept())
-    await page.getByRole('button', { name: '削除', exact: true }).click()
+    await page.getByRole('button', { name: '削除する' }).click()
     await expect(page).toHaveURL(/\/teams$/)
     await expect(page.getByText(editedName, { exact: true })).toBeHidden()
   })
 
-  test('チームにメンバーを追加・削除できる', async ({ page, request }) => {
+  test('チームにメンバーを追加し、外せる', async ({ page, request }) => {
     const team = await createTeam(request, uniqueName('Team'))
     await page.goto(`/teams/${team.id}`)
+
+    // 編集中の入力は、メンバーを追加しても消えない
+    await page.getByRole('button', { name: '編集する' }).click()
+    await page.getByLabel('説明').fill('入力の途中')
 
     // メンバー追加
     await page.getByRole('button', { name: 'メンバーを追加' }).click()
@@ -45,10 +49,11 @@ test.describe('チーム管理', () => {
     await dialog.getByRole('combobox').selectOption(E2E_MEMBER_USER.id)
     await dialog.getByRole('button', { name: '追加する' }).click()
     await expect(page.getByText(E2E_MEMBER_USER.email)).toBeVisible()
+    await expect(page.getByLabel('説明')).toHaveValue('入力の途中')
 
-    // メンバー削除（confirm ダイアログを承認）
+    // メンバーを外す（confirm ダイアログを承認）
     page.once('dialog', (d) => d.accept())
-    await page.getByRole('button', { name: 'メンバーを削除' }).click()
+    await page.getByRole('button', { name: /をチームから外す$/ }).click()
     await expect(page.getByText(E2E_MEMBER_USER.email)).toBeHidden()
   })
 
@@ -67,10 +72,10 @@ test.describe('チーム管理', () => {
 
     await page.getByRole('link', { name: teamName }).click()
     await expect(page.getByText(E2E_MEMBER_USER.email)).toBeVisible()
-    await expect(page.getByRole('button', { name: '編集' })).toBeHidden()
-    await expect(page.getByRole('button', { name: '削除', exact: true })).toBeHidden()
+    await expect(page.getByRole('button', { name: '編集する' })).toBeHidden()
+    await expect(page.getByRole('button', { name: '削除する' })).toBeHidden()
     await expect(page.getByRole('button', { name: 'メンバーを追加' })).toBeHidden()
-    await expect(page.getByRole('button', { name: 'メンバーを削除' })).toBeHidden()
+    await expect(page.getByRole('button', { name: /をチームから外す$/ })).toBeHidden()
     await context.close()
   })
 

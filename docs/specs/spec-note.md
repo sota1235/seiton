@@ -388,7 +388,7 @@ archived ノートは解決対象から除外する。
 }
 ```
 
-`locationCount` は `nhi_links` の件数。**0 の場合は UI で「Location 未登録」を強調表示する**。
+`locationCount` は `nhi_links` の件数。**0 の場合は UI で「未紐付け」バッジを付ける**。
 
 ### 7.2 テンプレート API
 
@@ -450,50 +450,50 @@ archived ノートは解決対象から除外する。
 | パス | 画面名 | 概要 |
 |---|---|---|
 | `/notes` | ノート一覧 | 検索・フィルタ・作成 Dialog・テンプレート管理 Dialog |
-| `/notes/:noteId` | ノート詳細 | メタデータ・メモ・Credential テーブル・管理者・履歴 |
+| `/notes/:noteId` | ノート詳細 | ノート情報・メモ・Credential テーブル・管理者・履歴 |
 
 サイドナビに「Notes」を表示（Inventory の直下）。
 
 ### 9.2 ノート一覧（`/notes`）
 
-- カード形式の一覧（タイトル・説明・カテゴリ・Credential 数・管理チーム・管理者・更新日時）
-- フィルタ: ステータス（既定 active）/ カテゴリ。フリーワード検索（デバウンス付き）
+- 1 行 1 件の一覧（タイトル・説明・カテゴリ・管理チーム・管理者・Credential 数・更新日時）
+- フィルタ: ステータス（既定はアーカイブを除く）/ カテゴリ。フリーワード検索（デバウンス付き）。条件とページは URL に残し、詳細から「Notes に戻る」で同じ表示に戻る
 - 「ノートを作成」Dialog: タイトル・説明・カテゴリ・**メモ（テンプレート選択付き）**
   - テンプレートを選択するとメモ欄に本文がコピーされる。手入力済みの場合は上書き確認
-- 「テンプレート管理」ボタン（`note:manage_templates` 保持者のみ表示）: テンプレートの一覧・追加・編集・削除を行う Dialog。「標準テンプレート」を含む全テンプレートが編集・削除可能
+- 「テンプレートを管理」ボタン（`note:manage_templates` 保持者のみ表示）: テンプレートの一覧・追加・編集・削除を行う Dialog。「標準テンプレート」を含む全テンプレートが編集・削除可能
 
 ### 9.3 ノート詳細（`/notes/:noteId`）
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ ← Notes                                                       │
-│ 📓 決済基盤                    [編集] [アーカイブ] [削除]        │
-│ Stripe を用いた本番決済フロー一式                               │
+│ ← Notes に戻る                                                │
+│ 決済基盤               [編集する] [アーカイブする] [削除する]     │
 ├──────────────────────────────────────────────────────────────┤
-│ メタデータ                                          [編集]     │
-│  カテゴリ: system   管理チーム: @payment                       │
+│ ノート情報                                                     │
+│  説明: Stripe を用いた本番決済フロー一式                          │
+│  カテゴリ: システム   管理チーム: payment                         │
 ├──────────────────────────────────────────────────────────────┤
-│ メモ                                                [編集]     │
+│ メモ                                              [メモを編集]  │
 │  ## 概要 ...                                                  │
 ├──────────────────────────────────────────────────────────────┤
-│ Credentials (3)                                     [+ 追加]   │
-│  Credential          機密性    ローテ周期  最終ローテ  Location   │
-│  決済の本番キー       Critical  90日     2026-05-01  3 箇所     │
+│ Credential (3)                             [+ Credential を追加] │
+│  名前               機密レベル  ローテーション間隔  最終ローテーション  Location │
+│  決済の本番キー       Critical   90日            2026/05/01       3 箇所   │
 │   Stripe / API Key                                            │
-│  Stripe / Webhook   High      --       --         ⚠️ 未登録   │
-│  AWS / IAM Key      Medium    30日     2026-07-20  1 箇所     │
+│  Stripe / Webhook   High       —               —                未紐付け │
 ├──────────────────────────────────────────────────────────────┤
-│ 管理者 (2)                                          [+ 追加]   │
+│ 管理者 (2)                                     [+ 管理者を追加]  │
 ├──────────────────────────────────────────────────────────────┤
 │ 変更履歴                                                      │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- **Credential テーブル**が中心。機密性（色付きバッジ）・ローテーション周期・最終ローテーション・Location 設置数を列で表示
-- **Location 未登録（`locationCount === 0`）の行は警告バッジで強調**する
+- **Credential テーブル**が中心。機密レベル・ローテーション間隔・最終ローテーション・Location 設置数を列で表示
+- 「編集する」で、タイトル・説明・カテゴリ・管理チームを 1 つのフォームでまとめて変更する
+- **Location に紐付いていない（`locationCount === 0`）行には「未紐付け」バッジ**を付ける
 - Credential の名前を主に、サービス/種別と識別子ヒントを従に表示する。名前が未設定ならサービス/種別を主にする
 - 名前のリンクから Credential 詳細（`/inventory/credentials/:id`）へ遷移
-- 「+ 追加」は検索付き Dialog で Credential を複数選択して一括追加
+- 「Credential を追加」は検索付き Dialog で Credential を複数選択して一括追加
 
 ### 9.4 Credential 詳細画面への追加
 
@@ -506,7 +506,7 @@ archived ノートは解決対象から除外する。
 
 ### 9.5 Storybook
 
-`Dashboard/Notes/...` 階層。主要コンポーネント: `NoteCard` / `NoteList` / `CreateNoteDialog` / `NoteTemplateManagerDialog` / `NoteDetail/NoteMetadataPanel` / `NoteDetail/NoteBodySection` / `NoteDetail/NoteCredentialTable` / `NoteDetail/NoteAdminSection`、`Dashboard/Inventory/RelatedNoteList`。メンバー追加・ノート紐付けの複数選択 Dialog は共通コンポーネント `Components/MultiSelectPickerDialog` に集約されている。Markdown の描画は `Components/MarkdownContent` に切り出しており、危険な入力の無害化を確認する `UnsafeInput` ストーリーを持つ。
+`Dashboard/Notes/...` 階層。主要コンポーネント: `NoteList` / `CreateNoteDialog` / `NoteTemplateManagerDialog` / `NoteDetail/NoteInfoSection` / `NoteDetail/NoteEditForm` / `NoteDetail/NoteBodySection` / `NoteDetail/NoteCredentialTable`、`Dashboard/Inventory/RelatedNoteList`。メンバー追加・ノート紐付けの複数選択 Dialog は共通コンポーネント `Components/MultiSelectPickerDialog` に集約されている。Markdown の描画は `Components/MarkdownContent` に切り出しており、危険な入力の無害化を確認する `UnsafeInput` ストーリーを持つ。
 
 ### 9.6 メモの Markdown レンダリング（XSS 対策）
 

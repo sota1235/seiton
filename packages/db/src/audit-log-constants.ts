@@ -11,6 +11,7 @@ export const RESOURCE_TYPES = {
   INTEGRATION: 'integration',
   API_TOKEN: 'api_token',
   ORGANIZATION: 'organization',
+  INVITATION: 'invitation',
   CREDENTIAL_SYNC_RECORD: 'credential_sync_record',
 } as const
 
@@ -46,6 +47,9 @@ export const AUDIT_ACTIONS = {
   LOCATION_ADMIN_ADD: 'location_admin.add',
   LOCATION_ADMIN_REMOVE: 'location_admin.remove',
   USER_ROLE_UPDATE: 'user.role_update',
+  USER_INVITE: 'user.invite',
+  USER_INVITATION_CANCEL: 'user.invitation_cancel',
+  USER_JOIN: 'user.join',
   // サービス（Credential / Location 共有）操作。
   // 旧 credential_service.* / location_service.* の監査行は履歴としてそのまま残る
   SERVICE_PRESET_ACTIVATE: 'service.preset_activate',
@@ -84,8 +88,12 @@ export const AUDIT_ACTIONS = {
   ONEPASSWORD_SYNC_TARGET_DISMISS: 'integration.onepassword.sync_target.dismiss',
   ONEPASSWORD_SYNC_TARGET_RESTORE: 'integration.onepassword.sync_target.restore',
   ONEPASSWORD_SYNC_TARGET_DELETE: 'integration.onepassword.sync_target.delete',
+  // 対象（Credential / Location）の履歴に残す（spec-issue-tracker.md §8）
+  ISSUE_LINK_CREATE: 'issue_link.create',
+  ISSUE_LINK_END: 'issue_link.end',
   API_TOKEN_CREATE: 'api_token.create',
   API_TOKEN_REVOKE: 'api_token.revoke',
+  ORGANIZATION_ALLOWED_DOMAINS_UPDATE: 'organization.allowed_domains_update',
   SLACK_NOTIFICATION_CHANNEL_UPDATE: 'organization.slack_notification_channel_update',
   // Chrome 拡張による半自動同期
   EXTENSION_SYNC_CREATE: 'extension_sync.create',

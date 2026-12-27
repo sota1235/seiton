@@ -4,7 +4,7 @@ Non-Human Identity (NHI) ライフサイクル管理プラットフォーム。
 
 APIキーやサービスアカウントなどの NHI を半自動で棚卸しし、ライフサイクル全体（発行・棚卸し・是正・削除）を統制します。
 
-GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic (Claude) を横断スキャンして NHI を発見し、Credential / Location として一元管理します。
+GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic (Claude) / OpenAI / Devin を横断スキャンして NHI を発見し、Credential / Location として一元管理します。
 
 ## アーキテクチャ
 
@@ -69,6 +69,8 @@ pnpm install
 
 # 環境変数の設定（値は .env.example のコメントを参照）
 cp .env.example .env
+
+# .env の SEITON_ORG_CREATORS に自分のメールアドレスを書く（書かないと、最初の組織を作れずログインできない）
 
 # ローカル DB 起動（seiton_dev と seiton_credentials の 2 つの DB が作成される）
 docker compose up -d

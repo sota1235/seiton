@@ -13,6 +13,8 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | テーブル名 | 概要 |
 | --- | --- |
 | `organizations` | テナント（組織）情報 |
+| `organization_allowed_domains` | 招待なしで組織に入れるメールアドレスのドメイン |
+| `organization_invitations` | まだログインしていない人への招待 |
 | `users` | ユーザー情報 |
 | `integrations` | 外部サービスとの接続設定 |
 | `identity_locations` | NHI の所在（サービス / タイプの FK 化は `docs/specs/spec-location-service-type.md` 参照） |
@@ -30,6 +32,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `credential_admins` / `location_admins` | Credential / Location の管理者 |
 | `gcp_tenant_service_accounts` | Google Cloud 連携でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`） |
 | `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |
+| `issue_links` | 要対応の対象と外部の Issue の紐付け（`docs/specs/spec-issue-tracker.md`） |
 | `api_tokens` | CLI などが使う API トークン（`docs/specs/spec-cli.md`） |
 | `cli_auth_codes` | CLI のブラウザログインで使う一度きりのコード |
 | `audit_logs` | 操作・変更履歴 |
@@ -48,12 +51,42 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 CREATE TABLE organizations (
   id            TEXT PRIMARY KEY,          -- cuid2
   name          TEXT NOT NULL,
-  domain        TEXT NOT NULL UNIQUE,      -- Google OAuth のドメイン (例: example.com)
   slack_notification_channel_id TEXT,      -- 期限の通知を送る Slack チャンネルの ID。NULL は通知しない
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
+
+旧バージョンが使っていた `domain` 列は、NULL を許可して残してある。デプロイ中に旧バージョンが参照するためで、次のリリースで削除する。
+
+---
+
+### organization_allowed_domains
+
+```sql
+CREATE TABLE organization_allowed_domains (
+  id              TEXT PRIMARY KEY,        -- cuid2
+  organization_id TEXT NOT NULL REFERENCES organizations(id),
+  domain          TEXT NOT NULL UNIQUE,    -- 小文字。1 つのドメインは 1 つの組織だけが登録できる
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+---
+
+### organization_invitations
+
+```sql
+CREATE TABLE organization_invitations (
+  id              TEXT PRIMARY KEY,        -- cuid2
+  organization_id TEXT NOT NULL REFERENCES organizations(id),
+  email           TEXT NOT NULL UNIQUE,    -- 小文字。1 つのメールアドレスは 1 つの組織だけが招待できる
+  role            TEXT NOT NULL,           -- 参加したときのロール
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+本人がログインしてユーザーができると、行を消す。招待・取り消し・参加は監査ログ（`user.invite` / `user.invitation_cancel` / `user.join`）に残る。
 
 ---
 
@@ -80,13 +113,14 @@ CREATE TABLE users (
 CREATE TABLE integrations (
   id              TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id),
-  type            TEXT NOT NULL,           -- 'github' | 'gcp' | 'aws'
+  type            TEXT NOT NULL,           -- 'github' | 'gcp' | 'aws' | 'cloudflare' | 'onepassword' | 'anthropic' | 'github_issues'（スキャンしない）
   status          TEXT NOT NULL DEFAULT 'active', -- 'active' | 'error' | 'disconnected'
   display_name    TEXT NOT NULL,           -- 例: "my-org (GitHub)"
   config          JSONB NOT NULL,          -- 接続設定（暗号化して保存）
   -- GitHub: { installationId, orgName }
   -- Google Cloud: { projectId, serviceAccountEmail }
   -- AWS:    { roleArn, region }
+  -- GitHub Issues: { appId, installationId, issueRepository }
   last_scanned_at TIMESTAMPTZ,
   error_count     INT NOT NULL DEFAULT 0,
   last_error      TEXT,
@@ -392,6 +426,37 @@ CREATE INDEX idx_scan_log_entries_log ON scan_log_entries (scan_log_id, sequence
 
 ---
 
+### issue_links
+
+要対応の対象（Credential / Location）と外部の Issue の紐付け。列の意味は `docs/specs/spec-issue-tracker.md` §4 を参照。
+
+```sql
+CREATE TABLE issue_links (
+  id                  VARCHAR(36) PRIMARY KEY,
+  organization_id     VARCHAR(36) NOT NULL REFERENCES organizations(id),
+  integration_id      VARCHAR(36) NOT NULL REFERENCES integrations(id) ON DELETE CASCADE,
+  subject_type        VARCHAR(50) NOT NULL,   -- 'credential' | 'location'
+  credential_id       VARCHAR(36) REFERENCES identity_credentials(id) ON DELETE SET NULL,
+  location_id         VARCHAR(36) REFERENCES identity_locations(id) ON DELETE SET NULL,
+  status              VARCHAR(50) NOT NULL,   -- 'creating' | 'open' | 'closed' | 'unavailable'
+  external_container  VARCHAR(200) NOT NULL,  -- 作成したリポジトリ（owner/repo）
+  external_id         VARCHAR(100),           -- Issue の番号
+  external_node_id    VARCHAR(100),
+  external_url        VARCHAR(2048),
+  external_assignee   VARCHAR(100),
+  external_updated_at TIMESTAMPTZ,
+  ended_at            TIMESTAMPTZ,            -- NULL = 同期中
+  end_reason          VARCHAR(50),            -- 'resolved' | 'subject_deleted' | 'disconnected' | 'unlinked'
+  last_synced_at      TIMESTAMPTZ,
+  last_error          VARCHAR(2000),
+  created_by          VARCHAR(36) NOT NULL REFERENCES users(id),
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+---
+
 ## インデックス設計
 
 ```sql
@@ -404,6 +469,15 @@ CREATE INDEX idx_identity_locations_deleted ON identity_locations(deleted_at);
 
 CREATE INDEX idx_identity_credentials_service ON identity_credentials(service_id);
 CREATE INDEX idx_identity_credentials_key_type ON identity_credentials(key_type_id);
+
+-- 1 つの対象に、同期中の Issue は 1 件まで
+CREATE UNIQUE INDEX issue_links_active_credential_unique ON issue_links(credential_id) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX issue_links_active_location_unique ON issue_links(location_id) WHERE ended_at IS NULL;
+CREATE INDEX idx_issue_links_organization ON issue_links(organization_id);
+CREATE INDEX idx_issue_links_integration ON issue_links(integration_id);
+-- Issue 用の接続は 1 組織に 1 つ
+CREATE UNIQUE INDEX integrations_active_github_issues_unique ON integrations(organization_id)
+  WHERE type = 'github_issues' AND status <> 'disconnected';
 
 CREATE INDEX idx_nhi_links_location ON nhi_links(location_id);
 CREATE INDEX idx_nhi_links_credential ON nhi_links(credential_id);

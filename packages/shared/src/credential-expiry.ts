@@ -6,7 +6,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /**
  * ローテーション間隔から、期限の何日前に知らせるかを決める。
  * 間隔が短い鍵は、常に「期限が近い」にならないよう間隔の 3 分の 1 までに抑える
- * （要対応の導出 task-queries.ts の SQL も同じ計算をしている。変えるときは両方直すこと）
+ * （要対応の導出 credential-deadline-service.ts の SQL も同じ計算をしている。変えるときは両方直すこと）
  */
 export function rotationNoticeDays(rotationPeriodDays: number): number {
   return Math.min(EXPIRING_SOON_DAYS, Math.max(1, Math.floor(rotationPeriodDays / 3)))

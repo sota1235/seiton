@@ -188,6 +188,7 @@ API の作成スキーマ（`github` / `aws` / `gcp`）に `manual` は元々含
 | AWS | aws | Secrets Manager / `aws_secrets_manager` |
 | Cloudflare | `cloudflare` | Workers Secret / `cloudflare_workers_secret`, Secrets Store / `cloudflare_secrets_store`, Pages Secret / `cloudflare_pages_secret` |
 | 1Password | - | Vault Item / `onepassword_vault_item` |
+| Devin | `devin` | Secret / `devin_secret` |
 
 > 最新の一覧の正本は `packages/db/src/seeds/service-presets-catalog.ts`（および
 > `docs/specs/spec-unified-service.md` §3 のカタログ表）。この表は仕様策定時のスナップショットに

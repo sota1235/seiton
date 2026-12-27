@@ -18,8 +18,16 @@ import {
   normalizeOnePasswordServiceAccountTokenDetailed,
 } from '@seiton/shared/onepassword-service-account-token'
 import {
+  DEVIN_API_KEY_ERROR_MESSAGES,
+  DEVIN_ORGANIZATION_ID_ERROR_MESSAGE,
+  normalizeDevinApiKeyDetailed,
+  normalizeDevinOrganizationId,
+} from '@seiton/shared/devin-api-key'
+import {
   ANTHROPIC_ADMIN_API_KEY_ERROR_MESSAGES,
+  OPENAI_ADMIN_API_KEY_ERROR_MESSAGES,
   normalizeAnthropicAdminApiKeyDetailed,
+  normalizeOpenAIAdminApiKeyDetailed,
 } from '@seiton/shared'
 import type { CredentialPayload, GCPCredentialPayload } from '@seiton/credentials-db'
 import type { credentialSchema } from './integration-schemas'
@@ -101,7 +109,8 @@ export function normalizeCredentialInput(
         gcp: { clientEmail: normalized.clientEmail, privateKeyId: normalized.privateKeyId },
       }
     }
-    case 'github': {
+    case 'github':
+    case 'github_issues': {
       const normalizedKey = normalizeGitHubAppPrivateKeyDetailed(credential.privateKey)
       if (!normalizedKey.ok) {
         return { ok: false, error: GITHUB_PRIVATE_KEY_ERROR_MESSAGES[normalizedKey.error] }
@@ -137,6 +146,25 @@ export function normalizeCredentialInput(
         return { ok: false, error: ANTHROPIC_ADMIN_API_KEY_ERROR_MESSAGES[normalizedKey.error] }
       }
       return { ok: true, credential: { ...credential, adminApiKey: normalizedKey.key } }
+    }
+    case 'openai': {
+      const normalizedKey = normalizeOpenAIAdminApiKeyDetailed(credential.adminApiKey)
+      if (!normalizedKey.ok) {
+        return { ok: false, error: OPENAI_ADMIN_API_KEY_ERROR_MESSAGES[normalizedKey.error] }
+      }
+      return { ok: true, credential: { ...credential, adminApiKey: normalizedKey.key } }
+    }
+    case 'devin': {
+      const normalizedKey = normalizeDevinApiKeyDetailed(credential.apiKey)
+      if (!normalizedKey.ok) {
+        return { ok: false, error: DEVIN_API_KEY_ERROR_MESSAGES[normalizedKey.error] }
+      }
+      let organizationId: string | null = null
+      if (credential.scope === 'organization') {
+        organizationId = normalizeDevinOrganizationId(credential.organizationId)
+        if (!organizationId) return { ok: false, error: DEVIN_ORGANIZATION_ID_ERROR_MESSAGE }
+      }
+      return { ok: true, credential: { type: 'devin', apiKey: normalizedKey.key, organizationId } }
     }
   }
 }

@@ -1,8 +1,7 @@
 'use client'
 
 import { EmptyState } from '@/components/empty-state'
-import Link from 'next/link'
-import { formatDate } from '@/lib/utils'
+import { List, ListRow } from '@/components/ui/list'
 
 export type TeamItem = {
   id: string
@@ -17,40 +16,18 @@ export type TeamTableProps = {
 
 export function TeamTable({ items }: TeamTableProps) {
   if (items.length === 0) {
-    return <EmptyState message="チームが見つかりませんでした。" />
+    return (
+      <EmptyState message="チームはまだありません。">
+        <p className="mt-1 text-sm">チームを作ると、Credential やノートの担当をチーム単位で決められます。</p>
+      </EmptyState>
+    )
   }
 
   return (
-    <div className="border rounded-lg overflow-x-auto">
-      <table className="min-w-[600px] w-full text-sm">
-        <thead className="bg-gray-50 border-b">
-          <tr>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">チーム名</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">説明</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">作成日</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {items.map((item) => (
-            <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-              <td className="px-4 py-3">
-                <Link
-                  href={`/teams/${item.id}`}
-                  className="font-medium text-gray-900 hover:text-blue-600 transition-colors"
-                >
-                  {item.name}
-                </Link>
-              </td>
-              <td className="px-4 py-3 text-gray-600">
-                {item.description ?? <span className="text-gray-400">--</span>}
-              </td>
-              <td className="px-4 py-3 text-gray-500 text-xs">
-                {formatDate(item.createdAt)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <List>
+      {items.map((item) => (
+        <ListRow key={item.id} href={`/teams/${item.id}`} title={item.name} description={item.description} />
+      ))}
+    </List>
   )
 }

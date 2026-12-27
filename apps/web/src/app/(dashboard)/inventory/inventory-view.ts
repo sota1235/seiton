@@ -58,22 +58,3 @@ export function toInventoryQuery(view: InventoryView): string {
   }
   return params.toString()
 }
-
-const LAST_QUERY_KEY = 'seiton:inventory:last-query'
-
-/** 詳細画面の「Inventory に戻る」で元の表示に戻れるよう、最後に見た一覧のクエリを覚える */
-export function rememberInventoryQuery(query: string): void {
-  try {
-    sessionStorage.setItem(LAST_QUERY_KEY, query)
-  } catch {
-    // ストレージが使えない環境では、初期表示の一覧に戻るだけなので無視する
-  }
-}
-
-export function lastInventoryQuery(): string | null {
-  try {
-    return sessionStorage.getItem(LAST_QUERY_KEY)
-  } catch {
-    return null
-  }
-}

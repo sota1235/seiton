@@ -2,12 +2,17 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import Link from 'next/link'
-import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
+import { BackLink } from '@/components/back-link'
+import { ErrorBanner } from '@/components/error-banner'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { Button } from '@/components/ui/button'
+import { Page, PageHeader } from '@/components/ui/page'
+import { Section, SectionCount } from '@/components/ui/section'
 import { mutateOrAlert } from '@/lib/api-error'
+import { TeamEditForm } from './components/team-edit-form'
 import { TeamMemberList } from './components/team-member-list'
 import { TeamSlackChannelsSection } from './components/team-slack-channels-section'
 import { AddMemberDialog } from './components/add-member-dialog'
@@ -37,23 +42,22 @@ export default function TeamDetailPage() {
   const [isAddingMember, setIsAddingMember] = useState(false)
   const [isRemovingMember, setIsRemovingMember] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
-  const [editName, setEditName] = useState('')
-  const [editDescription, setEditDescription] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
 
+  // 更新後の再取得では読み込み中の表示に切り替えない（編集中の入力が消えるため）
   const fetchTeam = useCallback(async () => {
-    setLoading(true)
-    setLoadFailed(false)
     try {
       const res = await fetch(`/api/teams/${teamId}`)
       if (res.status === 404) {
         setTeam(null)
+        setLoadFailed(false)
         return
       }
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       setTeam(data.team)
+      setLoadFailed(false)
     } catch (err) {
       console.error(err)
       setLoadFailed(true)
@@ -95,14 +99,14 @@ export default function TeamDetailPage() {
   }
 
   async function handleRemoveMember(userId: string) {
-    if (!confirm('このメンバーをチームから削除しますか?')) return
+    if (!confirm('このメンバーをチームから外しますか?')) return
 
     setIsRemovingMember(true)
     try {
       const res = await mutateOrAlert(
         `/api/teams/${teamId}/members`,
         { method: 'DELETE', json: { userId } },
-        'メンバーの削除に失敗しました',
+        'メンバーをチームから外せませんでした',
       )
       if (!res) return
       await fetchTeam()
@@ -111,19 +115,12 @@ export default function TeamDetailPage() {
     }
   }
 
-  function startEdit() {
-    if (!team) return
-    setEditName(team.name)
-    setEditDescription(team.description ?? '')
-    setIsEditing(true)
-  }
-
-  async function handleSave() {
+  async function handleSave(updates: { name: string; description: string | null }) {
     setIsSaving(true)
     try {
       const res = await mutateOrAlert(
         `/api/teams/${teamId}`,
-        { method: 'PATCH', json: { name: editName, description: editDescription || null } },
+        { method: 'PATCH', json: updates },
         'チームの更新に失敗しました',
       )
       if (!res) return
@@ -149,146 +146,97 @@ export default function TeamDetailPage() {
 
   if (loading) {
     return (
-      <div className="p-4 sm:p-8 max-w-4xl">
+      <Page>
         <LoadingIndicator />
-      </div>
+      </Page>
     )
   }
 
-  if (loadFailed) {
+  if (loadFailed && !team) {
     return (
-      <div className="p-4 sm:p-8 max-w-4xl">
-        <LoadError onRetry={fetchTeam} />
-      </div>
+      <Page>
+        <TeamsBackLink />
+        <LoadError
+          onRetry={() => {
+            setLoading(true)
+            fetchTeam()
+          }}
+        />
+      </Page>
     )
   }
 
   if (!team) {
     return (
-      <div className="p-4 sm:p-8 max-w-4xl">
+      <Page>
+        <TeamsBackLink />
         <p className="text-muted-foreground">チームが見つかりませんでした。</p>
-        <Link href="/teams" className="text-sm text-blue-600 hover:underline mt-2 inline-block">
-          チーム一覧に戻る
-        </Link>
-      </div>
+      </Page>
     )
   }
 
   const canManageMembers = can('team', 'manage_members')
 
   return (
-    <div className="p-4 sm:p-8 max-w-4xl">
-      <div className="mb-6">
-        <Link
-          href="/teams"
-          className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 transition-colors mb-4"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          チーム一覧
-        </Link>
+    <Page>
+      <TeamsBackLink />
 
+      <PageHeader
+        title={team.name}
+        actions={
+          <>
+            {can('team', 'update') && !isEditing && <Button onClick={() => setIsEditing(true)}>編集する</Button>}
+            {can('team', 'delete') && (
+              <Button variant="danger" onClick={handleDelete} busy={isDeleting} busyLabel="削除中...">
+                削除する
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {loadFailed && (
+        <ErrorBanner message="最新の内容を取得できませんでした。ページを読み込み直してください。" className="mb-4" />
+      )}
+
+      <div className="space-y-6">
         {isEditing ? (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor="team-name">
-                チーム名
-              </label>
-              <input
-                id="team-name"
-                type="text"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="w-full max-w-md text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-              />
-            </div>
-            <div>
-              <label
-                className="block text-xs font-medium text-gray-600 mb-1"
-                htmlFor="team-description"
-              >
-                説明
-              </label>
-              <textarea
-                id="team-description"
-                value={editDescription}
-                onChange={(e) => setEditDescription(e.target.value)}
-                className="w-full max-w-md text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"
-                rows={2}
-              />
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={handleSave}
-                disabled={isSaving || !editName.trim()}
-                className="text-sm px-3 py-1.5 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                {isSaving ? '保存中...' : '保存'}
-              </button>
-              <button
-                onClick={() => setIsEditing(false)}
-                className="text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-              >
-                キャンセル
-              </button>
-            </div>
-          </div>
+          <TeamEditForm
+            team={team}
+            onSubmit={handleSave}
+            onCancel={() => setIsEditing(false)}
+            isSubmitting={isSaving}
+          />
         ) : (
-          <div className="flex items-start justify-between">
-            <div>
-              <h2 className="text-2xl font-bold">{team.name}</h2>
-              {team.description && (
-                <p className="text-sm text-muted-foreground mt-1">{team.description}</p>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              {can('team', 'update') && (
-                <button
-                  onClick={startEdit}
-                  className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  編集
-                </button>
-              )}
-              {can('team', 'delete') && (
-                <button
-                  onClick={handleDelete}
-                  disabled={isDeleting}
-                  className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {isDeleting ? '削除中...' : '削除'}
-                </button>
-              )}
-            </div>
-          </div>
+          team.description && (
+            <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{team.description}</p>
+          )
         )}
+
+        <Section
+          title={
+            <>
+              メンバー
+              {team.members.length > 0 && <SectionCount count={team.members.length} />}
+            </>
+          }
+          actions={
+            canManageMembers && (
+              <Button size="sm" icon={<Plus />} onClick={() => setAddDialogOpen(true)}>
+                メンバーを追加
+              </Button>
+            )
+          }
+        >
+          <TeamMemberList
+            members={team.members}
+            onRemove={canManageMembers ? handleRemoveMember : undefined}
+            isRemoving={isRemovingMember}
+          />
+        </Section>
+
+        <TeamSlackChannelsSection teamId={team.id} />
       </div>
-
-      <div className="mt-8">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-semibold text-gray-900">
-            メンバー ({team.members.length})
-          </h3>
-          {canManageMembers && (
-            <button
-              onClick={() => setAddDialogOpen(true)}
-              className="flex items-center gap-1 text-sm px-3 py-1.5 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              メンバーを追加
-            </button>
-          )}
-        </div>
-
-        <TeamMemberList
-          members={team.members}
-          onRemove={canManageMembers ? handleRemoveMember : undefined}
-          isRemoving={isRemovingMember}
-        />
-      </div>
-
-      <TeamSlackChannelsSection teamId={team.id} />
 
       <AddMemberDialog
         open={addDialogOpen}
@@ -298,6 +246,10 @@ export default function TeamDetailPage() {
         existingMemberIds={team.members.map((m) => m.userId)}
         users={users}
       />
-    </div>
+    </Page>
   )
+}
+
+function TeamsBackLink() {
+  return <BackLink path="/teams">Teams に戻る</BackLink>
 }

@@ -262,6 +262,25 @@ export type {
   CredentialDeadlineScope,
 } from './services/credential-deadline-service'
 export {
+  OrganizationServiceError,
+  listAllowedDomains,
+  updateAllowedDomains,
+} from './services/organization-service'
+export type { UpdateAllowedDomainsParams } from './services/organization-service'
+export {
+  InvitationServiceError,
+  listInvitations,
+  createInvitation,
+  cancelInvitation,
+} from './services/invitation-service'
+export type {
+  CancelInvitationParams,
+  CreateInvitationParams,
+  Invitation,
+} from './services/invitation-service'
+export { resolveSignIn } from './services/sign-in-service'
+export type { ResolveSignInParams, SignInResolution } from './services/sign-in-service'
+export {
   listSlackNotificationTargets,
   getSlackNotificationChannel,
   updateSlackNotificationChannel,
@@ -279,3 +298,55 @@ export {
   TEAM_SLACK_CHANNEL_MAX,
 } from './services/team-slack-channel-service'
 export type { ChangeTeamSlackChannelParams } from './services/team-slack-channel-service'
+export {
+  getUnlinkedTasks,
+  countUnlinkedTasks,
+  countRotationDueTasks,
+  countNoteUnattachedTasks,
+  getRotationDueTasks,
+  getNoteUnattachedTasks,
+  getExpiringSoonTasks,
+  countExpiringSoonTasks,
+  getExpiredTasks,
+  countExpiredTasks,
+  getRevokePendingTasks,
+  countRevokePendingTasks,
+  getIssuerDeadTasks,
+  countIssuerDeadTasks,
+  getIssuerMissingTasks,
+  countIssuerMissingTasks,
+  getLinksAllDeadTasks,
+  countLinksAllDeadTasks,
+  getDeadKeyDeployedTasks,
+  countDeadKeyDeployedTasks,
+  getIntegrationDisconnectedTasks,
+  countIntegrationDisconnectedTasks,
+  getArchivedButPresentTasks,
+  countArchivedButPresentTasks,
+} from './services/task-service'
+export type { TaskItem } from './services/task-service'
+export { isUniqueViolation } from './services/db-errors'
+export {
+  IssueLinkError,
+  beginIssueLink,
+  completeIssueLink,
+  discardCreatingIssueLink,
+  endIssueLink,
+  endIssueLinksForIntegrationInTx,
+  findActiveIssueLink,
+  findActiveIssueLinkById,
+  findIssueIntegration,
+  findResolvedIssueLinkIds,
+  getIssueTasksForSubject,
+  issueTaskSubject,
+  listActiveIssueLinks,
+  listIssueSyncTargets,
+  listOpenIssueLinks,
+  markIssuesUnavailable,
+  recordIssueLinkError,
+  saveIssueStates,
+  setIssueSyncError,
+  toIssueLinkSummary,
+  unlinkIssue,
+} from './services/issue-link-service'
+export type { IssueLink, IssueLinkSummary, IssueSubject, IssueTask } from './services/issue-link-service'
