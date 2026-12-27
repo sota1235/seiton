@@ -74,6 +74,9 @@ const IAP_JWT_REFRESH_MARGIN_MS = 5 * 60 * 1000
 // パスごとのトークンキャッシュの上限（超えたら全クリアする素朴な運用）
 const IAP_JWT_CACHE_MAX_ENTRIES = 1000
 
+// 応答がないまま待ち続けると、利用者に失敗を知らせる DM も送れない
+const REQUEST_TIMEOUT_MS = 10_000
+
 export class WebApiClient {
   private auth = new GoogleAuth()
   private iapJwtCache = new Map<string, { token: string; expiresAtMs: number }>()
@@ -124,6 +127,7 @@ export class WebApiClient {
       url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${saEmail}:signJwt`,
       method: 'POST',
       data: { payload },
+      timeout: REQUEST_TIMEOUT_MS,
     })
 
     if (this.iapJwtCache.size >= IAP_JWT_CACHE_MAX_ENTRIES) {
@@ -142,6 +146,7 @@ export class WebApiClient {
       : {}
 
     const res = await fetch(`${this.baseUrl}${path}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       ...options,
       headers: {
         'Content-Type': 'application/json',

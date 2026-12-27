@@ -43,6 +43,7 @@ export const READ_COMMANDS: readonly CommandDefinition[] = [
       STATUS,
       SERVICE,
       { flags: '--search <text>', description: 'filter by name (partial match)', query: 'search' },
+      { flags: '--hint <text>', description: 'filter by the last characters of the secret (exact match)', query: 'identifierHint' },
       ORDER,
     ],
     list: {

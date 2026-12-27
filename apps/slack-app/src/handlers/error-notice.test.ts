@@ -41,7 +41,7 @@ describe('notifyHandlerError', () => {
 
     expect(console.error).toHaveBeenCalledWith(
       '[slack-app] enrichment_submit failed:',
-      error,
+      expect.stringContaining('Error: boom'),
     )
   })
 

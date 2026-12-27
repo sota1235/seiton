@@ -146,7 +146,7 @@ describe('credential create --if-not-exists', () => {
     cli.fetchMock.mockResolvedValue(jsonResponse({ items: [row('c1', 'other', 'ab12'), match] }))
     const { stdout } = await cli.run(...argv)
     expect(JSON.parse(stdout)).toEqual({ credential: match, created: false })
-    expect(cli.request().url).toBe(`${BASE_URL}${C}?status=active&serviceId=s`)
+    expect(cli.request().url).toBe(`${BASE_URL}${C}?status=active&serviceId=s&identifierHint=ab12`)
     expect(cli.fetchMock).toHaveBeenCalledTimes(1)
   })
 

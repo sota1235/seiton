@@ -679,6 +679,36 @@ test.describe('Inventory', () => {
     await expect(page.getByText('読み込みに失敗しました。')).toBeHidden()
   })
 
+  test('末尾の文字で API の一覧を絞り込める', async ({ request }) => {
+    const fixture = await createServiceFixture(request)
+    const target = await createCredential(request, fixture, { identifierHint: 'ab12' })
+    await createCredential(request, fixture, { identifierHint: 'cd34' })
+
+    const res = await request.get(`/api/inventory/credentials?serviceId=${fixture.serviceId}&identifierHint=ab12`)
+    const body = await res.json()
+    expect(body.items.map((item: { id: string }) => item.id)).toEqual([target.id])
+    expect(body.hasMore).toBe(false)
+  })
+
+  test('一覧が件数の上限で切れているときは、検索や絞り込みを案内する', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const name = uniqueName('cred')
+    await createCredential(request, fixture, { name })
+    let hasMore = true
+    await page.route('**/api/inventory/credentials?*', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), hasMore } })
+    })
+
+    await page.goto('/inventory?tab=credentials')
+    await expect(page.getByText(/件まで表示しています。見つからないときは、検索や絞り込みを使ってください。/)).toBeVisible()
+
+    hasMore = false
+    await page.getByRole('textbox', { name: /検索/ }).fill(name)
+    await expect(page.getByRole('link', { name })).toBeVisible()
+    await expect(page.getByText(/件まで表示しています。/)).toBeHidden()
+  })
+
   test('切り替える前のタブの取得が後から失敗しても、表示中の一覧はエラーにならない', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const name = uniqueName('cred')

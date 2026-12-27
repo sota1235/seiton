@@ -98,7 +98,8 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 - 14-4: 運用機能
   - [x] ブラウザログインを短命なアクセストークン + リフレッシュトークンにする（[ADR 029](adr/029-cli-refresh-tokens.md)）
   - [x] 再ログインとログアウトでの古いトークンの失効（トークンのセルフインベントリは行わない。[ADR 028](adr/028-api-tokens-outside-inventory.md)）
-  - [ ] `credential list` の `identifierHint` フィルタ、レート制限
+  - [x] `credential list` の `identifierHint` フィルタ
+  - [ ] レート制限
 
 ### その他
 

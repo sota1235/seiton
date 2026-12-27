@@ -127,6 +127,8 @@ describe('出力形式', () => {
     ['credential history c-1', { logs: [], pagination: { page: 1, totalPages: 2 } }, 'Page 1 of 2. Use --page 2 for more.'],
     ['integration scan-logs i-1', { items: [], nextCursor: 'abc' }, 'More results are available. Use --cursor abc'],
     ['integration scan-logs i-1', { items: [], nextCursor: null }, ''],
+    ['credential list', { items: [], hasMore: true }, 'Not all results are shown. Narrow them down with filters such as --search.'],
+    ['credential list', { items: [], hasMore: false }, ''],
     ['team list', { items: [] }, ''],
   ])('表では続きがあることを stderr で知らせる: %s', async (command, body, hint) => {
     const cli = createTestCli(loggedInEnv)

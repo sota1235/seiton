@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { Plus } from 'lucide-react'
 import { LoadError } from '@/components/load-error'
+import { ListLimitNotice } from '@/components/list-limit-notice'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { Button } from '@/components/ui/button'
 import { Page, PageHeader } from '@/components/ui/page'
@@ -33,6 +34,7 @@ export default function InventoryPage() {
   const [loadFailed, setLoadFailed] = useState(false)
   const [locationItems, setLocationItems] = useState<LocationItem[]>([])
   const [credentialItems, setCredentialItems] = useState<CredentialItem[]>([])
+  const [hasMoreCredentials, setHasMoreCredentials] = useState(false)
   const { services: locationServices } = useLocationOptions(activeTab === 'locations')
   const { services: credentialServices } = useCredentialServiceOptions(activeTab === 'credentials')
 
@@ -85,6 +87,7 @@ export default function InventoryPage() {
       const data = await res.json()
       if (seq !== requestSeq.current) return
       setCredentialItems(data.items)
+      setHasMoreCredentials(data.hasMore === true)
     } catch (err) {
       console.error(err)
       if (seq === requestSeq.current) setLoadFailed(true)
@@ -181,7 +184,10 @@ export default function InventoryPage() {
       ) : activeTab === 'locations' ? (
         <LocationTable items={locationItems} />
       ) : (
-        <CredentialTable items={credentialItems} />
+        <>
+          {hasMoreCredentials && <ListLimitNotice count={credentialItems.length} className="mb-3" />}
+          <CredentialTable items={credentialItems} />
+        </>
       )}
 
       <CreateCredentialDialog

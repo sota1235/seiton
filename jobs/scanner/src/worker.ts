@@ -1,5 +1,6 @@
 import http from 'node:http'
 import { PgBossScanQueue } from '@seiton/queue'
+import { describeError } from '@seiton/shared/describe-error'
 import type { DrainResult } from '@seiton/queue'
 import { notifyDeadlines } from './deadline-notification'
 import { syncIssues } from './issue-sync'
@@ -90,7 +91,7 @@ function createServer(queue: PgBossScanQueue): http.Server {
       drainUntilEmpty(queue)
         .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
         .catch((err: unknown) => {
-          console.error('[worker] /drain failed:', err)
+          console.error('[worker] /drain failed:', describeError(err))
           sendJson(res, 500, { status: 'error' })
         })
       return
@@ -101,7 +102,7 @@ function createServer(queue: PgBossScanQueue): http.Server {
         .then(() => drainUntilEmpty(queue))
         .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
         .catch((err: unknown) => {
-          console.error('[worker] /enqueue/daily failed:', err)
+          console.error('[worker] /enqueue/daily failed:', describeError(err))
           sendJson(res, 500, { status: 'error' })
         })
       return
@@ -112,7 +113,7 @@ function createServer(queue: PgBossScanQueue): http.Server {
       notifyDeadlines()
         .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
         .catch((err: unknown) => {
-          console.error('[worker] /notify/daily failed:', err)
+          console.error('[worker] /notify/daily failed:', describeError(err))
           sendJson(res, 500, { status: 'error' })
         })
       return
@@ -123,7 +124,7 @@ function createServer(queue: PgBossScanQueue): http.Server {
       syncIssues()
         .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
         .catch((err: unknown) => {
-          console.error('[worker] /sync/issues failed:', err)
+          console.error('[worker] /sync/issues failed:', describeError(err))
           sendJson(res, 500, { status: 'error' })
         })
       return
@@ -166,6 +167,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error('[worker] Fatal error on startup:', err)
+  console.error('[worker] Fatal error on startup:', describeError(err))
   process.exit(1)
 })

@@ -23,12 +23,16 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/:path*',
-        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
-      },
-      {
-        // CLI の承認画面を他サイトの iframe に埋め込んで押させる攻撃（クリックジャッキング）を防ぐ
-        source: '/cli/authorize',
-        headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }],
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          // 画面を他サイトの iframe に埋め込んで押させる攻撃（クリックジャッキング）を防ぐ
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          // 応答の種類をブラウザに推測させない
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          // 外部のリンク先に、ID を含むパスを渡さない
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        ],
       },
     ]
   },

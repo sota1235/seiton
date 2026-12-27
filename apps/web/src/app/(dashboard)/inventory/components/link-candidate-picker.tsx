@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ErrorBanner } from '@/components/error-banner'
+import { ListLimitNotice } from '@/components/list-limit-notice'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { SearchInput, Select } from '@/components/ui/field'
 import { TypeFilterSelect } from '@/components/type-filter-select'
@@ -54,6 +55,7 @@ export function LinkCandidatePicker<T extends { id: string }>({
 }: LinkCandidatePickerProps<T>) {
   const { search, serviceId, typeId } = filters
   const [items, setItems] = useState<T[]>([])
+  const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const fetchedSearch = useRef(search)
@@ -75,6 +77,7 @@ export function LinkCandidatePicker<T extends { id: string }>({
         const data = await res.json()
         if (controller.signal.aborted) return
         setItems(data.items ?? [])
+        setHasMore(data.hasMore === true)
         setFailed(false)
       } catch (err) {
         if (controller.signal.aborted) return
@@ -127,6 +130,8 @@ export function LinkCandidatePicker<T extends { id: string }>({
           types={types}
         />
       </div>
+
+      {hasMore && !loading && !failed && <ListLimitNotice count={items.length} className="mb-2" />}
 
       <div className="max-h-64 overflow-y-auto">
         {loading ? (
