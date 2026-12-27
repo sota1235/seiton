@@ -122,7 +122,7 @@ Credential との対応は保存せず、読むたびに ID で突合する。�
 ## 7. 実装の順番
 
 1. AWS と Google Cloud のスキャナで、無効化されたキーを `issuer_status = 'inactive'` として保存する（**完了**）
-   - `isIssuerDead` は `active` 以外を失効として扱うため、無効化しただけのキーもアーカイブできるようになり、`issuer_dead` のタスクが出る。Anthropic・OpenAI の `inactive` と同じ扱い
+   - `isIssuerDead` は `active` 以外を失効として扱うため、無効化しただけのキーもアーカイブできるようになり、`issuer_dead` のタスクが出る。Anthropic・OpenAI の `inactive` と同じ扱い。発行元で有効に戻せるため、タスクではアーカイブの前に削除を促す
 2. gitleaks の取り込み・突合・画面（棚卸しで使える）
 3. `leak_import` スコープと、Slack への通知（CI で使える）
 4. TruffleHog への対応
