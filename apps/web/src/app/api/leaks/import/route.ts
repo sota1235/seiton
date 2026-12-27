@@ -7,6 +7,7 @@ import {
   LEAK_SOURCES,
   isLeakIdentifier,
   isLeakRepository,
+  isLeakRepositoryHost,
   normalizeLeakRepository,
 } from '@seiton/shared'
 import { importLeakFindings } from '@seiton/db'
@@ -18,6 +19,8 @@ const findingSchema = z
     kind: z.enum(LEAK_KEY_KINDS),
     identifier: z.string().max(50),
     repository: z.string().transform(normalizeLeakRepository).refine(isLeakRepository, 'repository must look like owner/repo'),
+    // 0.1.0 以前の CLI は送らない
+    repositoryHost: z.string().refine(isLeakRepositoryHost, 'repositoryHost must be a host name').optional(),
     // PostgreSQL は NUL 文字を保存できない
     path: z.string().min(1).max(LEAK_PATH_MAX_LENGTH).refine((value) => !value.includes('\0'), 'path is invalid'),
     line: z.number().int().positive().max(2_147_483_647),

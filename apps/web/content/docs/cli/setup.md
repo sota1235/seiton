@@ -84,7 +84,7 @@ gitleaks git --redact --report-format json --report-path report.json
 seiton leak import report.json
 ```
 
-seiton に送るのは、キーの ID と見つかった場所（リポジトリ・パス・行番号・コミット）だけです。**キーの値は送りません。** 送る内容は `--dry-run` で確認できます。
+seiton に送るのは、キーの ID と見つかった場所（リポジトリとそのホスト・パス・行番号・コミット）だけです。**キーの値は送りません。** 送る内容は `--dry-run` で確認できます。
 
 | 出力の項目 | 内容 |
 | --- | --- |
@@ -96,11 +96,12 @@ seiton に送るのは、キーの ID と見つかった場所（リポジトリ
 
 - 履歴の一部しかないクローンでは、調べられなかった履歴があるため、失敗として終了します。`git fetch --unshallow` で履歴をすべて取得してから、gitleaks からやり直してください
 - リポジトリの名前は `origin` の URL から求めます。求められないときは `--repository <owner/repo>` で指定します
-- 取り込んだ結果は、まだ画面には表示されません
+
+取り込んだキーは **Task** 画面の「漏洩」に表示されます。見かたと対応のしかたは [漏洩したキーに対応する](/docs/inventory/leaked-keys) を参照してください。
 
 ## AI エージェントから使う
 
-`seiton agent-guide` の出力を `AGENTS.md` や `CLAUDE.md` に貼ると、エージェントが CLI の使い方を把握できます。Claude Code のスキルとして使う場合は `seiton agent-guide --skill` の出力を `SKILL.md` に保存します。
+Claude Code や Cursor などに MCP サーバーとして設定できます。手順は [AI エージェントから使う](/docs/cli/agents) を参照してください。
 
 ## 使うのをやめる
 

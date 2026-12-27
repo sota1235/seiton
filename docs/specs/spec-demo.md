@@ -1,6 +1,6 @@
 # 公開デモ
 
-アカウントなしで seiton の画面を見られるデモ。変更はできない。そう決めた理由は [ADR 026](../adr/026-public-demo.md)、動かし方と公開のしかたは [demo.md](../guides/demo.md) を参照。
+アカウントなしで seiton の画面を見られるデモ。変更はできない。そう決めた理由は [ADR 027](../adr/027-public-demo.md)、動かし方と公開のしかたは [demo.md](../guides/demo.md) を参照。
 
 ## 1. 構成
 
@@ -9,7 +9,7 @@
 | 時点 | 処理 |
 |---|---|
 | ビルド（`demo/prepare.sh`） | DB の作成、マイグレーション、プリセットのシード、読み取り専用ユーザー `demo_reader` の作成 |
-| 起動（`demo/start.sh`） | PostgreSQL の起動 → デモデータの作成 → `demo_reader` で web を起動 |
+| 起動（`demo/start.sh`） | ビルド時の DB の複製 → PostgreSQL の起動 → デモデータの作成 → `demo_reader` で web を起動 |
 
 scanner と slack-app は動かさない。
 
@@ -40,7 +40,7 @@ scanner と slack-app は動かさない。
 
 - 日付は「何日前か」で書き、起動した時点から計算する
 - Task のすべての種別が 1 件以上出る
-- 実在の組織やアカウントを指しうる URL は入れない。このため、リンク先が必要になる GitHub Issues の連携は含めていない
+- 実在の組織やアカウントを指しうる URL は入れない。このため、リンク先が必要になる GitHub Issues の連携は含めず、漏洩箇所のリポジトリのホストは `git.example.com` にしている
 - 組織が 1 つでもある DB には作らない（`seedDemo` が失敗する）
 - 接続の認証情報は、画面に「設定済み」と出すためだけの中身のない値。暗号化の鍵は保存しない
 

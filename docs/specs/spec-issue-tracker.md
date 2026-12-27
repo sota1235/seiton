@@ -38,7 +38,7 @@ Task 画面の要対応タスクから外部の Issue を作り、状態を同�
 | seiton → Issue | 対象の記録が seiton から削除された | Issue は開いたまま、記録が削除されたため同期を終える旨をコメントする |
 
 - 次のどれかで同期を終える。終えた後は、同じ対象から新しい Issue を作れる
-  - `resolved`: 解消した
+  - `resolved`: 解消した。漏洩したキーを「対応不要」にしただけなら、キーは使えるままなので解消として扱わない（[spec-leak-matching.md](spec-leak-matching.md) §4）
   - `subject_deleted`: 対象の記録が削除された。鍵が失効したとは限らないため、**解消として扱わず、Issue を閉じない**
   - `disconnected`: Issue 用の接続を切断した。接続の行を残す切断でも終える。つなぎ直しても引き継がない
   - `unlinked`: 人が紐付けを外した。Issue の状態に関係なく、いつでも外せる

@@ -1,6 +1,6 @@
 # 仕様書: seiton CLI（ローカル AI エージェント向けインターフェース）
 
-> ステータス: **Phase 0・1 実装済み**（npm に 0.1.0 を公開済み）。Phase 3（MCP）・Phase 4 は未着手。進捗は `docs/IMPLEMENTATION_PLAN.md` Phase 14
+> ステータス: **Phase 0・1・3 実装済み**（npm に 0.1.0 を公開済み。MCP は 0.2.0 から）。Phase 4 は未着手。進捗は `docs/IMPLEMENTATION_PLAN.md` Phase 14
 > 最終更新: 2026-12-26（実装に合わせて更新。設計時から変えた点は §14）
 > 関連: `apps/cli/README.md`（使い方）、`docs/guides/release-cli.md`（公開手順）、`docs/specs/spec-web.md` §3（Internal API）、`docs/specs/spec-inventory-lifecycle.md`、`docs/specs/spec-integration-credential-self-management.md`、`docs/specs/spec-user-docs.md`
 
@@ -92,7 +92,7 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 
 - **公開先を固定しない**: `package.json` に `publishConfig.registry` を書かず、公開時に `npm publish --registry <url>` で指定する。公開先ごとに別のソース・別のビルドを持たない
 - **利用側の切り替え**: private registry から入れる場合は `.npmrc` に `@sota1235:registry=<url>` を書く。スコープ単位の指定なので、他のパッケージの取得先には影響しない
-- **単体で動く成果物**: `esbuild` でバンドルし、`@seiton/shared` を含める（`workspace:*` の依存を公開物に残さない）。`commander` / `zod` はバンドルせず、通常の依存にする。`@napi-rs/keyring` はプラットフォーム別バイナリを持つためバンドルせず、通常の依存にする。private registry 側では、公開 npm へのプロキシ設定か `.npmrc` のスコープ指定により、この依存を取得できる必要がある
+- **単体で動く成果物**: `esbuild` でバンドルし、`@seiton/shared` を含める（`workspace:*` の依存を公開物に残さない）。`commander` / `zod` / `@modelcontextprotocol/server` はバンドルせず、通常の依存にする。`@napi-rs/keyring` はプラットフォーム別バイナリを持つためバンドルせず、通常の依存にする。private registry 側では、公開 npm へのプロキシ設定か `.npmrc` のスコープ指定により、この依存を取得できる必要がある
 - **環境に依存する値を埋め込まない**: 接続先 URL・組織・`proxyAuth` の設定は成果物に含めない。`--base-url` / `SEITON_BASE_URL` / `config.json` で指定する（§5.5）
 - **公開物の範囲**: `files` で `dist` と README・LICENSE に限定する。CI と公開時に `apps/cli/check-package.mjs` が、公開物を実際に `npm install` し、含まれるファイルと起動を確かめる
 - **公開のしかた**: `cli-v*` のタグで `.github/workflows/publish-cli.yml` が公開 npm に仮置き（`npm stage publish`）し、メンテナが 2 要素認証で承認すると公開される。認証は GitHub Actions の Trusted Publishing（OIDC）で、長期の npm トークンを持たない。手順は `docs/guides/release-cli.md`。private registry への公開は、そちらの認証情報を持つ別のリポジトリ・ワークフローから行う（このリポジトリは public のため）
@@ -232,7 +232,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 - **フォールバック**: キーチェーンが使えない場合、`auth login` は `storage: file` に切り替えて `~/.config/seiton/credentials.json`（`0600`）に保存し、stderr に警告を出す。明示的に `--storage file` を渡したときも同様。パーミッションが緩いファイルは読み込み時に警告する
 - **CI・非対話環境**: `SEITON_TOKEN` と `SEITON_BASE_URL` 環境変数を使う。キーチェーンには触らない
 - **解決順序（先勝ち）**: `SEITON_TOKEN` > 保存済みのトークン（キーチェーンまたは `credentials.json`。どちらに保存したかは `config.json` の `storage` で分かる）。トークンをフラグで受け取ると shell history や `ps` に残るため、`--token` は提供しない
-- **MCP サーバー**（Phase 3）: 起動時に一度だけキーチェーンから読み、以後はプロセス内で保持する（ツール呼び出しのたびに確認ダイアログが出ないように）
+- **MCP サーバー**: 起動時に一度だけキーチェーンから読み、以後は接続先と組でプロセス内に保持する（ツール呼び出しのたびに確認ダイアログが出ないように）。認証で拒否されたときだけ読み直し、再ログインされていれば新しいトークンでやり直す
 - **削除**: `auth logout` はキーチェーンのエントリと `config.json` のトークンメタデータを消す。サーバー側の失効は UI から行う（`/api/settings/api-tokens` は PAT で呼べないため。§5.2）
 
 接続先は `--base-url` > `SEITON_BASE_URL` > `config.json` の `baseUrl`。`--profile <name>`（`SEITON_PROFILE`）で複数環境（staging / 本番）を切り替えられる。`http://` は `localhost` / `127.0.0.1` 以外では拒否する。
@@ -354,7 +354,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 |---|---|
 | `schema [--command <name>]` | 全コマンドの引数・フラグを JSON Schema で出力 |
 | `agent-guide [--skill]` | エージェントのコンテキストに貼る要約。`--skill` は Claude Code の `SKILL.md` 形式 |
-| `mcp` | MCP サーバー（stdio）として起動（Phase 3） |
+| `mcp` | MCP サーバー（stdio）として起動（§8.3） |
 
 ### 6.3 出力仕様
 
@@ -480,7 +480,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 
 - 設定画面に「API トークン」セクションを置く（一覧・発行ダイアログ・失効）。発行ダイアログは値を 1 回だけ表示し、コピー用ボタンを置く
 - E2E: トークンの発行から失効まで（`api-tokens.spec.ts`）、ブラウザログインの承認画面（`cli-login.spec.ts`）、CLI の実行（`cli.spec.ts`）
-- ユーザー向けドキュメント: `apps/web/content/docs/cli/setup.md`（インストール・ログイン・エージェントへの組み込み）、`settings/api-tokens.md`（トークンの発行・失効・エラーコード）。`cli/agents.md` は MCP（Phase 3）と合わせて用意する
+- ユーザー向けドキュメント: `apps/web/content/docs/cli/setup.md`（インストール・ログイン・エージェントへの組み込み）、`settings/api-tokens.md`（トークンの発行・失効・エラーコード）。`cli/agents.md`（MCP の設定）
 - 開発者向けは本仕様書と `docs/specs/spec-web.md` §3 の認証節
 
 ### 7.6 レート制限
@@ -504,15 +504,16 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 
 `seiton agent-guide --skill` は上記に frontmatter（`name` / `description`）を付けた `SKILL.md` を出力する。`seiton init --claude` のようなファイル書き込みコマンドは提供せず、出力先はユーザー / エージェントが決める（他人のリポジトリにファイルを勝手に置かない）。
 
-### 8.3 MCP サーバー（Phase 3）
+### 8.3 MCP サーバー
 
 `seiton mcp` で MCP（Model Context Protocol）サーバーを stdio で起動し、CLI と同じ操作をツールとして公開する。
 
-- **commander の CLI・`schema`・MCP のツール定義（`name` / `description` / `inputSchema`）を同じ定義から生成する**。Phase 1 で `CommandDefinition`（`apps/cli/src/commands/definition.ts`）に定義をまとめ、CLI と `schema` はここから作っている。MCP のツールも同じ定義から作り、CLI との機能差・引数差をゼロにする
+- **commander の CLI・`schema`・MCP のツール定義（`name` / `description` / `inputSchema`）を同じ定義から生成する**。`CommandDefinition`（`apps/cli/src/commands/definition.ts`）に定義をまとめ、CLI・`schema`・MCP のツールをここから作る。引数の差は、下の「手元のファイルを読ませない」ための置き換えだけにする
 - ツール名は `seiton_credential_create` のように `seiton_<resource>_<verb>`
-- 書き込み系ツールは MCP の `annotations.destructiveHint` を付け、トークンが `read` スコープのときは登録自体を省く（エージェントが呼べないツールを見て混乱しないように）
+- ツールの引数はコマンドラインの引数に直し、CLI と同じ経路で検証・実行する。結果は API のレスポンスの JSON、失敗は §6.3 のエラーの JSON を `isError` で返す
+- 手元のファイルを読ませない（[ADR 026](../adr/026-mcp-tools-run-cli-commands.md)）。`--body-file` は本文を直接受け取る `body` に置き換え、`leak import` は公開しない。クライアントの時間切れを避けるため、`integration scan --wait` も使えない
+- CLI で `--yes` が必要な操作に `annotations.destructiveHint` を付ける。実行前の確認は MCP クライアントに任せ、ツールは `--yes` を付けた扱いで実行する。トークンが `read` スコープのときは登録自体を省く（エージェントが呼べないツールを見て混乱しないように）
 - 認証・接続先は CLI と同じ設定ファイルを使う。MCP 設定は `{ "command": "seiton", "args": ["mcp"] }` の 1 行で済む
-- 同梱か別パッケージかは §12-9
 
 ### 8.4 失敗時の自己回復ヒント
 
@@ -554,7 +555,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 - **E2E（Playwright）**: トークン管理 UI（§7.5）。発行したトークンで API が通ること
 - **契約テスト（CI）**: E2E（`cli.spec.ts`）が、起動した web に対して CLI のログイン・参照・登録・紐付け・アーカイブを実際に実行する。web と CLI の乖離をここで検知する
 - **公開物**: `check-package.mjs` が、tarball を `npm install` した状態で動くことを CI で確かめる（§4.1）
-- **MCP（Phase 3）**: レジストリから生成したツール定義のスナップショット + MCP SDK のインメモリトランスポートでの往復テスト
+- **MCP**: 定義から生成したツールのスナップショットと、MCP SDK のインメモリトランスポートでの往復テスト。E2E と `check-package.mjs` では、stdio で起動して応答を確かめる
 
 ---
 
@@ -582,7 +583,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 
 npm で配布する CLI の最初の体験になるため、Phase 1 に前倒しした。以降のフェーズ番号は変えない。
 
-### Phase 3: MCP サーバー
+### Phase 3（実装済み）: MCP サーバー
 
 - 既存のコマンド定義（`CommandDefinition`）から MCP のツールを作る `seiton mcp`
 - ユーザードキュメント `cli/agents.md` に Claude Code / Cursor / Codex の設定例
@@ -609,7 +610,7 @@ npm で配布する CLI の最初の体験になるため、Phase 1 に前倒し
 | 6 | **member のトークン発行** | (a) 許可（ロールはそのまま）(b) admin のみ | **決定: (a)**。エージェントを使うのは主に member（開発者）であり、RBAC で権限は変わらない。`write` スコープの承認制は公開時に再検討 |
 | 7 | **API のバージョニング** | (a) パスは `/api/*` のまま、`/api/me` の `minCliVersion` で古い CLI に更新を促す (b) `/api/v1/*` を切る | **(a)**。破壊的変更が出た時点で (b) へ。CLI は `X-Seiton-CLI-Version` ヘッダを送っている。サーバー側の `minCliVersion` と 426 は未実装で、互換性のない変更が必要になったときに加える |
 | 8 | **ブラウザログインの方式** | (a) loopback リダイレクト + PKCE（§5.4）(b) Device Authorization Grant（コード表示 + ポーリング） | **決定: (a)**。Phase 1 で提供する。ブラウザのある端末では往復が 1 回で済む。SSH 先など loopback が使えない環境向けに (b) を後から足せる設計にする（`--no-browser`） |
-| 9 | **MCP の同梱** | (a) CLI に同梱し `seiton mcp` で起動 (b) 別パッケージ | **(a)**。レジストリを共有する前提なら同一パッケージが自然。MCP SDK の依存サイズが問題になれば dynamic import で遅延読み込み |
+| 9 | **MCP の同梱** | (a) CLI に同梱し `seiton mcp` で起動 (b) 別パッケージ | **(a)**。レジストリを共有する前提なら同一パッケージが自然。**決定**（[ADR 026](../adr/026-mcp-tools-run-cli-commands.md)）。SDK は `seiton mcp` のときだけ読み込む |
 | 10 | **`credential archive` の語彙** | UI の「アーカイブ」に合わせる（`delete` にしない） | UI・ドキュメント・CLI で用語を揃える（`CLAUDE.md`「用語・表記の統一」）。`plan-revoke` も UI の「廃止予定」に対応する語をドキュメントで併記する |
 | 11 | **キーチェーンのネイティブ依存** | (a) `@napi-rs/keyring`（プリビルド同梱） (b) OS 標準コマンド（`security` / `secret-tool` / PowerShell）を子プロセスで呼ぶ (c) ファイル保管のみ | **(a)**。(b) は依存ゼロだが OS ごとの分岐とエスケープ処理を自前で持つことになる。(c) は §5.5 の目的（エージェントに値を見せない）を満たさない |
 | 12 | **npm のスコープ** | (a) `@seiton` を取得する (b) 別のスコープ・名前にする | **決定: (b)** `@sota1235/seiton-cli`（2026-12-26）。`@seiton` は npm の別の利用者 `seiton` のスコープで（`@seiton/printer` を公開中）、取得できない。モノレポ内の `@seiton/*` は公開しないため変えない |

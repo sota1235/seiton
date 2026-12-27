@@ -9,6 +9,12 @@ import { InventoryBackLink } from '../../components/inventory-back-link'
 import { CredentialDetailHeader } from './components/credential-detail-header'
 import { CredentialInfoSection } from '../../[nhiId]/components/credential-info-section'
 import { LinkedLocationsSection } from './components/linked-locations-section'
+import { usePermission } from '@/components/auth/permission-provider'
+import { buttonClass } from '@/components/ui/button'
+import { credentialLeakGuidance, type LeakView } from '@/lib/leak'
+import { isValidConfigUrl } from '@/lib/utils'
+import { LeakDismissalControl } from '../../../inbox/components/leak-dismissal-control'
+import { LeakPlacesSection } from '../../../inbox/components/leak-places-section'
 import { AuditHistorySection } from '../../components/audit-history-section'
 import { apiErrorMessage, mutateOrAlert } from '@/lib/api-error'
 import { DeleteConfirmDialog } from './components/delete-confirm-dialog'
@@ -32,6 +38,8 @@ type CredentialDetailData = {
   credential: CredentialInfo & { createdAt: string }
   admins: Admin[]
   linkedLocations: LinkedLocation[]
+  /** このキーが漏洩していれば、見つかった場所と対応の状況 */
+  leak: LeakView | null
   logs: AuditLogEntry[]
   hasMore: boolean
 }
@@ -45,6 +53,7 @@ export default function CredentialDetailPage() {
   const params = useParams()
   const credentialId = params.credentialId as string
 
+  const { can } = usePermission()
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [data, setData] = useState<CredentialDetailData | null>(null)
@@ -277,6 +286,17 @@ export default function CredentialDetailPage() {
     lastRotatedAt: toDateInputValue(data.credential.lastRotatedAt),
   }
 
+  const { leak } = data
+  const needsLeakResponse = leak !== null && leak.state !== 'resolved' && leak.dismissal === null
+  const hasActiveLocations = data.linkedLocations.some((location) => !location.archivedAt)
+  const linkedLocationsSection = (
+    <LinkedLocationsSection
+      locations={data.linkedLocations}
+      onAddLocation={() => setShowAddLocationDialog(true)}
+      onUnlink={handleUnlinkRequest}
+    />
+  )
+
   return (
     <Page>
       <InventoryBackLink fallbackTab="credentials" />
@@ -309,6 +329,38 @@ export default function CredentialDetailPage() {
       )}
 
       <div className="space-y-6">
+        {leak && (
+          <LeakPlacesSection
+            leak={leak}
+            description={credentialLeakGuidance(leak, hasActiveLocations)}
+            actions={
+              leak.state !== 'resolved' && (
+                <>
+                  {can('inventory', 'update') && (
+                    <LeakDismissalControl
+                      size="sm"
+                      leak={leak}
+                      onChanged={fetchDetail}
+                    />
+                  )}
+                  {needsLeakResponse && data.credential.configUrl && isValidConfigUrl(data.credential.configUrl) && (
+                    <a
+                      href={data.credential.configUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonClass({ variant: 'primary', size: 'sm' })}
+                    >
+                      {leak.serviceName} で{leak.state === 'inactive' ? '削除する' : '失効させる'}
+                    </a>
+                  )}
+                </>
+              )
+            }
+          />
+        )}
+        {/* 失効の前に差し替えが必要な場所なので、漏洩箇所のすぐ下に置く */}
+        {needsLeakResponse && linkedLocationsSection}
+
         {showEditForm ? (
           <CredentialEditForm
             initialData={editInitialData}
@@ -329,11 +381,7 @@ export default function CredentialDetailPage() {
           isRemoving={adminRemoving}
         />
 
-        <LinkedLocationsSection
-          locations={data.linkedLocations}
-          onAddLocation={() => setShowAddLocationDialog(true)}
-          onUnlink={handleUnlinkRequest}
-        />
+        {!needsLeakResponse && linkedLocationsSection}
 
         <RelatedNotesSection credentialId={credentialId} />
 

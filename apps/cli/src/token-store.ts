@@ -6,7 +6,7 @@ import { configError } from './errors'
 /** API トークンの値の保管（docs/specs/spec-cli.md §5.5）。既定は OS のキーチェーン */
 
 const KEYRING_SERVICE = 'seiton-cli'
-const credentialsSchema = z.object({ tokens: z.record(z.string()) })
+const credentialsSchema = z.object({ tokens: z.record(z.string(), z.string()) })
 
 export type TokenStorage = 'keyring' | 'file'
 

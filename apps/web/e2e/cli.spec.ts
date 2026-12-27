@@ -18,7 +18,7 @@ function startCli(configDir: string, ...argv: string[]) {
     // `leak import` はカレントディレクトリの Git リポジトリを読む
     cwd: configDir,
     env: { PATH: process.env.PATH, NODE_ENV: 'test', SEITON_CONFIG_DIR: configDir, SEITON_BASE_URL: E2E_BASE_URL },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   })
   const output = { stdout: '', stderr: '' }
   child.stdout.on('data', (chunk) => (output.stdout += String(chunk)))
@@ -167,6 +167,65 @@ test.describe('seiton CLI', () => {
     // 変更履歴から、どのトークンで行った操作かが分かる
     const { logs } = await runJson<{ logs: { apiTokenName: string | null }[] }>('credential', 'history', id)
     expect(logs[0]?.apiTokenName).toBe(tokenName)
+  })
+
+  test('MCP サーバーとして起動し、トークンのスコープに合うツールを実行できる', async ({ page, request }) => {
+    const service = await createServiceFixture(request)
+    await loginAndApprove(page, '読み取りと書き込み')
+
+    const mcp = startCli(configDir, 'mcp')
+    let nextId = 0
+    /** 1 行 1 メッセージの JSON-RPC で送り、同じ id の応答を待つ */
+    async function send<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+      const id = ++nextId
+      mcp.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      const find = () =>
+        mcp.output.stdout
+          .split('\n')
+          .slice(0, -1)
+          .map((line) => JSON.parse(line) as { id?: number; result: T })
+          .find((message) => message.id === id)
+      await expect.poll(() => find() !== undefined, { message: mcp.output.stderr }).toBe(true)
+      return find()!.result
+    }
+    async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+      type Result = { content: { text: string }[]; isError?: boolean }
+      const { content, isError } = await send<Result>('tools/call', { name, arguments: args })
+      expect(isError ?? false, content[0]?.text).toBe(false)
+      return JSON.parse(content[0]!.text) as T
+    }
+
+    try {
+      await send('initialize', {
+        protocolVersion: '2025-11-25',
+        capabilities: {},
+        clientInfo: { name: 'e2e', version: '1.0.0' },
+      })
+      const { tools } = await send<{ tools: { name: string }[] }>('tools/list')
+      expect(tools.map(({ name }) => name)).toContain('seiton_credential_create')
+
+      const { credential } = await call<{ credential: { id: string } }>('seiton_credential_create', {
+        service: service.serviceId,
+        'key-type': service.keyTypeId,
+        hint: 'ab12',
+      })
+      const { note } = await call<{ note: { id: string } }>('seiton_note_create', {
+        title: uniqueName('mcp'),
+        body: '# 本文\n2 行目',
+        credential: [credential.id],
+      })
+      expect(await call('seiton_note_get', { id: note.id })).toMatchObject({ note: { body: '# 本文\n2 行目' } })
+      await call('seiton_credential_archive', { id: credential.id })
+      expect(await call('seiton_credential_get', { id: credential.id })).toMatchObject({
+        credential: { status: 'archived' },
+      })
+
+      // エージェントが接続を閉じたら、プロセスを残さない
+      mcp.child.stdin.end()
+      expect((await mcp.finished).exitCode).toBe(0)
+    } finally {
+      mcp.child.kill()
+    }
   })
 
   test('gitleaks のレポートから、漏洩したキーの場所を取り込める', async ({ page, request }) => {

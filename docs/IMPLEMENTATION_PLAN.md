@@ -13,6 +13,7 @@
 **直近の完了**
 
 - Phase 15 の手順 2・3: GitHub Issues への接続、Task 画面からの Issue の作成、双方向の同期
+- Phase 14-3: MCP サーバー（`seiton mcp`）
 - Phase 14-0 / 14-1: API トークン、ブラウザログイン、CLI の参照・登録・更新コマンド、npm への公開ワークフロー
 - インベントリのライフサイクル再編と Anthropic インテグレーション（[spec-inventory-lifecycle.md](specs/spec-inventory-lifecycle.md) Phase A〜D）
 - OpenAI インテグレーション（[spec-jobs.md](specs/spec-jobs.md) §2.3）。実際の OpenAI の組織での動作確認は未実施
@@ -23,12 +24,12 @@
    - `main` を staging にデプロイし、IAP 越しの `seiton auth login` を確かめる
    - macOS / Windows のキーチェーン保管とブラウザ起動を実機で確かめる
    - npm と GitHub の初回設定をする。最初のバージョン 0.1.0 は公開済み（[release-cli.md](guides/release-cli.md)）
-2. Phase 14-3（MCP サーバー）
+2. CLI 0.2.0 の公開（MCP サーバーと `leak import` を含む。[release-cli.md](guides/release-cli.md)）
 3. Phase 15（外部の Issue との連携）
    - `sota1235_terraform` に、scanner の `POST /sync/issues` を 5 分ごとに呼ぶ Cloud Scheduler を足す。**足すまで同期は動かない**
    - 実際の GitHub App と非公開リポジトリで、接続・作成・照合・同期を確かめる。照合は、作成した Issue に `performed_via_github_app` が入ることが前提。自動テストは GitHub の応答を置き換えている
 4. 公開デモ（[spec-demo.md](specs/spec-demo.md)）の公開。デモモード・デモデータ・イメージはできている。`sota1235_terraform` と `seiton-deployer` に、専用の Cloud Run とデプロイを足す（[demo.md](guides/demo.md)）
-5. Phase 16（漏洩したキーの突合）の手順 2 の残り: 「漏洩」タブ・漏洩箇所の表示・「対応不要にする」
+5. Phase 16（漏洩したキーの突合）の手順 3: 取り込みだけができるスコープ `leak_import` と Slack 通知
 
 ## フェーズの状態
 
@@ -49,9 +50,9 @@
 | 11 | ノートによる束ね管理 | 画面と API は完了。Slack 連携は未着手 |
 | 12 | Location のサービス / タイプ・Manual インテグレーション廃止 | 完了 |
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
-| 14 | seiton CLI | 14-1 まで実装済み。npm に 0.1.0 を公開済み |
+| 14 | seiton CLI | 14-1 と 14-3（MCP サーバー）まで実装済み。npm に 0.1.0 を公開済み |
 | 15 | 外部の Issue との連携 | GitHub Issues との接続・作成・同期まで実装済み。同期の定期実行の設定と Jira は未着手（[spec-issue-tracker.md](specs/spec-issue-tracker.md)） |
-| 16 | 漏洩したキーと台帳の突合 | 設計・画面のモックと、無効化されたキーの状態の保存、gitleaks の結果の取り込み（CLI・API）まで完了（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
+| 16 | 漏洩したキーと台帳の突合 | 無効化されたキーの状態の保存、gitleaks の結果の取り込み（CLI・API）、画面と「対応不要にする」まで完了。CI 用のスコープ・Slack 通知・TruffleHog への対応は未着手（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
 
 Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェーズを立てずに追加した。
 
@@ -90,8 +91,8 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
   - [ ] 実際の IAP 環境と、macOS / Windows のキーチェーン・ブラウザ起動での動作確認
 - 14-2: ブラウザログインは 14-1 に統合した（以降の番号は変えない）
 - 14-3: MCP サーバー
-  - [ ] `seiton mcp`（stdio）。ツールは CLI / `schema` と同じ `CommandDefinition` から作り、`read` スコープでは書き込みツールを登録しない
-  - [ ] ユーザードキュメント `content/docs/cli/agents.md`
+  - [x] `seiton mcp`（stdio）とユーザードキュメント（`cli/agents.md`）
+  - [ ] 0.2.0 の公開と、実際の MCP クライアント（Claude Code など）での動作確認
 - 14-4: 運用機能
   - [ ] トークンのセルフインベントリ（`seiton` プリセットに keyType `Personal Access Token`、managed Credential、日次アーカイブ）
   - [ ] `credential list` の `identifierHint` フィルタ、レート制限

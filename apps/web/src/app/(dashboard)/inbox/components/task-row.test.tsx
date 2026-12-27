@@ -63,6 +63,79 @@ describe('TaskRow', () => {
     expect(render(expired, false)).not.toContain('有効期限切れ')
   })
 
+  describe('漏洩', () => {
+    const summary = {
+      taskType: 'leaked' as const,
+      serviceName: 'AWS',
+      keyTypeName: 'IAM Access Key',
+      identifierHint: 'AKIAXXXXXXXXXXXXWXYZ',
+      isDismissed: false,
+      placeCount: 3,
+      repository: 'owner/repo',
+      detectedAt: '2026-06-10T00:00:00Z',
+    }
+    const leaked = {
+      ...summary,
+      state: 'active' as const,
+      credentialId: 'cred-9',
+      credentialName: 'ci-deploy',
+      isSynced: true,
+    }
+    const unregistered: TaskItem = { ...summary, state: 'unregistered', leakId: 'leak-1' }
+
+    it('Credential の詳細へのリンクと、見つかった場所の数を出し、ID は末尾だけにする', () => {
+      const html = render(leaked)
+      expect(html).toContain('href="/inventory/credentials/cred-9"')
+      expect(html).toContain('owner/repo ほか 2 箇所')
+      expect(html).toContain('••••WXYZ')
+      expect(html).not.toContain('AKIAXXXX')
+      expect(html).toContain('今も使えるキーです')
+    })
+
+    it('発行元と同期していなければ、今も使えるとは断定しない', () => {
+      const html = render({ ...leaked, isSynced: false })
+      expect(html).not.toContain('今も使える')
+      expect(html).toContain('アーカイブしてください')
+    })
+
+    it('台帳にないキーは、専用の詳細へ移動し、Issue は作れない', () => {
+      const html = renderToStaticMarkup(<TaskRow task={unregistered} showType={false} canManageIssues />)
+      expect(html).toContain('href="/inbox/leaks/leak-1"')
+      expect(html).toContain('台帳になし')
+      expect(html).not.toContain('Issue を作成')
+    })
+
+    it('対応不要にしたものは、状態と案内の代わりに対応不要と示す', () => {
+      const html = renderToStaticMarkup(
+        <TaskRow task={{ ...leaked, state: 'inactive', isDismissed: true }} showType={false} canManageIssues />,
+      )
+      expect(html).toContain('対応不要')
+      expect(html).not.toContain('無効化済み')
+      expect(html).not.toContain('有効に戻せる')
+      expect(html).not.toContain('Issue を作成')
+    })
+
+    it('対応不要にしても、作成済みの Issue は開けるようにしておく', () => {
+      const html = renderToStaticMarkup(
+        <TaskRow
+          task={{ ...leaked, isDismissed: true }}
+          showType={false}
+          issueLink={{
+            id: 'link-1', subjectType: 'credential', subjectId: 'cred-9', number: '7', url: 'https://example.com/7',
+            status: 'open', assignee: null,
+          }}
+        />,
+      )
+      expect(html).toContain('Issue #7')
+    })
+
+    it('照合できないキーは件数をまとめ、接続を案内する', () => {
+      const html = render({ taskType: 'leaked', state: 'not_connected', serviceName: 'AWS', keyCount: 3 })
+      expect(html).toContain('AWS のキー 3 件を台帳と照合できません')
+      expect(html).toContain('href="/integrations"')
+    })
+  })
+
   describe('Issue', () => {
     const issueLink = {
       id: 'link-1',
