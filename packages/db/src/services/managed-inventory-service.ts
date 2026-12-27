@@ -109,6 +109,14 @@ const MANAGED_CREDENTIAL_DEFS: Record<
     keyTypeName: 'Admin API Key',
     purpose: 'seiton の OpenAI 連携（自動スキャン）に使用',
   },
+  // NOTE: スキャナが列挙する service user のキーと同じ keyType だが、identifier_hint は
+  // こちらがフィンガープリント、スキャナ側がキー ID なので同一視されない。二重登録は
+  // スキャナが自身の service user のキーを新規登録しないことで防ぐ（devin.ts）
+  devin: {
+    serviceName: 'Devin',
+    keyTypeName: 'Service User API Key',
+    purpose: 'seiton の Devin 連携（自動スキャン）に使用',
+  },
 }
 
 /**

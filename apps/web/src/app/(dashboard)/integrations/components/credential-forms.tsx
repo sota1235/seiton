@@ -587,6 +587,90 @@ export function OpenAICredentialForm({
   )
 }
 
+export function DevinCredentialForm({
+  onSubmit,
+  isSaving,
+  error,
+  submitLabel = '保存する',
+  busyLabel = '保存中...',
+}: CredentialFormProps) {
+  const [apiKey, setApiKey] = useState('')
+  const [scope, setScope] = useState<'organization' | 'enterprise'>('organization')
+  const [organizationId, setOrganizationId] = useState('')
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    onSubmit({
+      type: 'devin',
+      apiKey,
+      ...(scope === 'organization' ? { scope, organizationId } : { scope }),
+    })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <DocsLink slug="integrations/devin" label="API キーの発行とセットアップ手順を見る" />
+      <TextField
+        label="API キー"
+        required
+        type="password"
+        value={apiKey}
+        onChange={(e) => setApiKey(e.target.value)}
+        placeholder="cog_..."
+        className="font-mono"
+        hint="seiton 専用に作成した service user のキー"
+      />
+      <fieldset>
+        <legend className="mb-1.5 block text-sm font-medium">
+          スキャン範囲 <span className="text-danger">*</span>
+        </legend>
+        <div className="space-y-2">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="devin-scan-scope"
+              className="mt-0.5"
+              checked={scope === 'organization'}
+              onChange={() => setScope('organization')}
+            />
+            <span>
+              1 つの組織
+              <span className="mt-0.5 block text-xs text-muted-foreground">Secrets を取り込みます</span>
+            </span>
+          </label>
+          {scope === 'organization' && (
+            <Input
+              type="text"
+              required
+              value={organizationId}
+              onChange={(e) => setOrganizationId(e.target.value)}
+              placeholder="org-abc123def456"
+              aria-label="Organization ID"
+              className="font-mono"
+            />
+          )}
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="devin-scan-scope"
+              className="mt-0.5"
+              checked={scope === 'enterprise'}
+              onChange={() => setScope('enterprise')}
+            />
+            <span>
+              Enterprise 全体
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                全組織の Secrets と Service User API Key を取り込みます。Devin Enterprise の契約が必要です
+              </span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+      <FormSubmit error={error} isSaving={isSaving} label={submitLabel} busyLabel={busyLabel} />
+    </form>
+  )
+}
+
 export function CloudflareCredentialForm({
   onSubmit,
   isSaving,

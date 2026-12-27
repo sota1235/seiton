@@ -33,7 +33,8 @@ type Story = StoryObj<typeof meta>
 
 /** 種別に該当しないキーを null で埋める */
 function bundle(info: Partial<IntegrationInfoBundle>): IntegrationInfoBundle {
-  return { gitHubInfo: null, gcpInfo: null, cloudflareInfo: null, awsInfo: null, onePasswordInfo: null, ...info }
+  return { gitHubInfo: null, gcpInfo: null, cloudflareInfo: null, awsInfo: null, onePasswordInfo: null,
+  devinInfo: null, ...info }
 }
 
 const baseIntegration = {

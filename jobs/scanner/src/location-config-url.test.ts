@@ -66,6 +66,12 @@ describe('buildLocationConfigUrl', () => {
     )
   })
 
+  it('devin_secret は Secrets の管理ページを返す（名前に / を含んでもよい）', () => {
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.DEVIN_SECRET, 'org-abc/API_KEY')).toBe('https://app.devin.ai/settings/secrets')
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.DEVIN_SECRET, 'org-abc/a/b')).toBe('https://app.devin.ai/settings/secrets')
+    expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.DEVIN_SECRET, 'org-abc')).toBeNull()
+  })
+
   it('path のセグメント数が想定と異なる場合は null を返す', () => {
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET, 'my-org/my-repo')).toBeNull()
     expect(buildLocationConfigUrl(LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, 'my-org')).toBeNull()
