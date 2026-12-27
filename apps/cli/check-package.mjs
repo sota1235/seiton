@@ -1,5 +1,6 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,6 +13,36 @@ const FILES = ['LICENSE', 'README.md', 'dist', 'package.json']
 const run = (command, args, options) => execFileSync(command, args, { encoding: 'utf8', ...options })
 const fail = (message) => {
   throw new Error(message)
+}
+
+/** MCP SDK は `seiton mcp` のときだけ読み込むため、ほかのコマンドでは依存の漏れに気づけない */
+async function checkMcp(command, cwd) {
+  const api = createServer((_req, res) => res.end(JSON.stringify({ token: { scope: 'read' } })))
+  await new Promise((done) => api.listen(0, '127.0.0.1', done))
+  const child = spawn(command, ['mcp'], {
+    cwd,
+    env: {
+      PATH: process.env.PATH,
+      SEITON_CONFIG_DIR: cwd,
+      SEITON_BASE_URL: `http://127.0.0.1:${api.address().port}`,
+      SEITON_TOKEN: `seiton_pat_${'a'.repeat(43)}`,
+    },
+    stdio: ['pipe', 'pipe', 'inherit'],
+    timeout: 30_000,
+  })
+  try {
+    const params = { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'check', version: '1' } }
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params })}\n`)
+    let output = ''
+    for await (const chunk of child.stdout) {
+      output += chunk
+      if (output.includes('\n')) break
+    }
+    if (!output.includes('"serverInfo"')) fail('seiton mcp did not start')
+  } finally {
+    child.kill()
+    api.close()
+  }
 }
 
 const packageDir = dirname(fileURLToPath(import.meta.url))
@@ -42,6 +73,7 @@ try {
   const seiton = (...args) => run(join(app, 'node_modules', '.bin', 'seiton'), args, { cwd: app }).trim()
   if (seiton('--version') !== version) fail('seiton --version does not match package.json')
   if (!seiton('agent-guide').includes('seiton')) fail('seiton agent-guide printed nothing useful')
+  await checkMcp(join(app, 'node_modules', '.bin', 'seiton'), app)
   console.log(`${name}@${version}: ${basename(tarball)} works after npm install`)
 } finally {
   await rm(work, { recursive: true, force: true })

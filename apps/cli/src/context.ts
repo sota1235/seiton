@@ -64,6 +64,10 @@ export class CliContext {
     return this.options.dryRun === true
   }
 
+  get verbose(): boolean {
+    return this.options.verbose === true
+  }
+
   get proxyAuth(): ProxyAuth {
     // 設定は接続先ごとのもの。別の接続先に、プロキシ用の資格情報を送らない
     if (!this.profile?.proxyAuth || this.baseUrl !== this.profile.baseUrl) return { mode: 'none' }
@@ -97,7 +101,7 @@ export class CliContext {
       env: this.deps.env,
       deps: this.deps,
       log: (message) => {
-        if (this.options.verbose) this.deps.stderr(message)
+        if (this.verbose) this.deps.stderr(message)
       },
     })
   }

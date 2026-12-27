@@ -122,6 +122,7 @@ const NOTE_BODY: OptionDefinition = {
   flags: '--body-file <path>',
   description: 'Markdown file with the body ("-" for stdin)',
   body: 'body',
+  inline: { name: 'body', description: 'body in Markdown (max 5000 characters)' },
   parse: async (value, deps) => {
     if (value === '-') return deps.readStdin()
     const info = await stat(value).catch((err: Error) => {
@@ -444,7 +445,7 @@ export const WRITE_COMMANDS: readonly CommandDefinition[] = [
 
   {
     name: ['integration', 'scan'],
-    description: 'Start a scan of an integration',
+    description: 'Start a scan of an integration. Check its result with scan-log',
     args: ['id'],
     method: 'POST',
     path: '/api/integrations/:id/scan',
@@ -454,12 +455,15 @@ export const WRITE_COMMANDS: readonly CommandDefinition[] = [
         description: 'wait for the scan to finish and print its result (exit 1 if it failed)',
         local: 'wait',
         type: 'boolean',
+        // 待っている間に、MCP クライアントが時間切れで呼び出しを打ち切る
+        cliOnly: true,
       },
       {
         flags: '--timeout <sec>',
         description: `how long --wait waits, in seconds (default: ${SCAN_DEFAULT_TIMEOUT_SECONDS})`,
         local: 'timeout',
         type: 'integer',
+        cliOnly: true,
       },
     ],
     buildBody: (body, local) => {
