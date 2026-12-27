@@ -307,6 +307,7 @@ export async function scanGCPIntegration(
 
     // 発行元に存在すると確認できた Credential の id（存在の同期に使う）
     const seenSaKeyProjects = new Map<string, string>()
+    const saKeyStatusById = new Map<string, string | null>()
 
     if (gcpSaKeyResolved) {
       for (const saKey of serviceAccountKeys) {
@@ -321,9 +322,11 @@ export async function scanGCPIntegration(
         })
 
         const issuerExpiresAt = parseIssuerExpiry(saKey.rawMetadata['validBeforeTime'])
+        const credentialId = existingCredential?.id ?? createId()
+        seenSaKeyProjects.set(credentialId, saKey.projectId)
+        saKeyStatusById.set(credentialId, saKey.rawMetadata['disabled'] === true ? 'inactive' : 'active')
 
         if (existingCredential) {
-          seenSaKeyProjects.set(existingCredential.id, saKey.projectId)
           if (issuerExpiryChanged(existingCredential.issuerExpiresAt, issuerExpiresAt)) {
             await tx
               .update(identityCredentials)
@@ -334,8 +337,6 @@ export async function scanGCPIntegration(
           const configUrl = saKey.serviceAccountUniqueId
             ? `https://console.cloud.google.com/iam-admin/serviceaccounts/details/${encodeURIComponent(saKey.serviceAccountUniqueId)}?project=${encodeURIComponent(saKey.projectId)}`
             : `https://console.cloud.google.com/iam-admin/serviceaccounts?project=${encodeURIComponent(saKey.projectId)}`
-          const credentialId = createId()
-          seenSaKeyProjects.set(credentialId, saKey.projectId)
           await tx.insert(identityCredentials).values({
             id: credentialId,
             organizationId,
@@ -357,13 +358,14 @@ export async function scanGCPIntegration(
         }
       }
 
-      // SA キーの存在の同期（spec-inventory-lifecycle.md §6.1）。
+      // SA キーの存在と状態の同期（spec-inventory-lifecycle.md §6.1）。
       // SA 一覧 / キー取得が失敗したプロジェクトのキーは「消えた」と判定しない
       await syncCredentialPresence(tx, {
         organizationId,
         integrationId,
         keyTypeId: gcpSaKeyResolved.keyTypeId,
         seenCredentialIds: [...seenSaKeyProjects.keys()],
+        issuerStatusById: saKeyStatusById,
         complete: true,
         scopes: { byCredentialId: seenSaKeyProjects, failed: serviceAccountKeyFailedProjectIds },
       })
