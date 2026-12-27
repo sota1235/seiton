@@ -1,5 +1,6 @@
 import type { ComponentType, SVGProps } from 'react'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
+import { AtlassianIcon } from './atlassian-icon'
 import { BrazeIcon } from './braze-icon'
 import { DatadogIcon } from './datadog-icon'
 import { ElasticCloudIcon } from './elastic-cloud-icon'
@@ -32,6 +33,7 @@ const SERVICE_ICON_COMPONENTS: Record<string, ComponentType<SVGProps<SVGSVGEleme
   Braze: BrazeIcon,
   Netlify: NetlifyIcon,
   'Elastic Cloud': ElasticCloudIcon,
+  Atlassian: AtlassianIcon,
   seiton: SeitonIcon,
 }
 

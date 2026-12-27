@@ -109,6 +109,7 @@ Google Cloud / AWS が両側に重複定義されている。
 | Braze | - | REST API Key, SDK Authentication Key, SDK API Key | （なし） |
 | Netlify | - | Personal Access Token, OAuth Application Secret, Build Hook URL | （なし） |
 | Elastic Cloud | - | Elastic Cloud API Key, Elasticsearch API Key, Fleet Enrollment Token | （なし） |
+| Atlassian | - | API Token, Organization API Key, Service Account API Token, Service Account OAuth Credential, OAuth App Client Secret, Bitbucket Access Token | （なし） |
 
 ---
 

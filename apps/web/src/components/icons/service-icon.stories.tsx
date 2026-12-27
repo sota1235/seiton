@@ -31,6 +31,7 @@ const PRESET_NAMES = [
   'Braze',
   'Netlify',
   'Elastic Cloud',
+  'Atlassian',
   'seiton',
 ]
 
