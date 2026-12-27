@@ -86,11 +86,16 @@ vi.mock('./anthropic', () => ({
   scanAnthropicIntegration: vi.fn(),
 }))
 
+vi.mock('./devin', () => ({
+  scanDevinIntegration: vi.fn(),
+}))
+
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
 import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 import { scanAnthropicIntegration } from './anthropic'
+import { scanDevinIntegration } from './devin'
 import { runScan } from './index'
 
 describe('runScan', () => {
@@ -254,6 +259,17 @@ describe('runScan', () => {
     await runScan('int-1', 'org-1')
 
     expect(scanAnthropicIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
+  })
+
+  it('Devin インテグレーションの場合 scanDevinIntegration を呼び出す', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({ id: 'int-1', type: 'devin', organizationId: 'org-1' })
+    vi.mocked(scanDevinIntegration).mockResolvedValueOnce({
+      found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(scanDevinIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
   })
 
   it('AWS インテグレーションの場合 scanAWSIntegration を呼び出す', async () => {

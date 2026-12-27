@@ -84,7 +84,7 @@ export function IntegrationOverview({
     router.push('/integrations')
   }
 
-  const { gitHubInfo, gcpInfo, cloudflareInfo, awsInfo, onePasswordInfo } = info
+  const { gitHubInfo, gcpInfo, cloudflareInfo, awsInfo, onePasswordInfo, devinInfo } = info
 
   return (
     <div className="space-y-6">
@@ -177,6 +177,12 @@ export function IntegrationOverview({
               >
                 {cloudflareInfo.accountId}
               </ExternalLink>
+            </Row>
+          )}
+
+          {integration.type === 'devin' && devinInfo && (
+            <Row label="スキャン範囲">
+              {devinInfo.organizationId ? <Mono>{devinInfo.organizationId}</Mono> : 'Enterprise 全体'}
             </Row>
           )}
 

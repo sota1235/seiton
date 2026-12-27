@@ -49,6 +49,8 @@ export const SCAN_SUMMARY_RESOURCE_LABELS: Record<string, string> = {
   cloudflare_account_api_tokens: 'Account API Token',
   onepassword_vault_items: 'Vault アイテム',
   anthropic_api_keys: 'API キー',
+  devin_secrets: 'Secrets',
+  devin_service_user_api_keys: 'Service User API Key',
 }
 
 export const SCAN_LOG_STATUS_LABELS: Record<ScanLogStatus, string> = {

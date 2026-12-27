@@ -5,7 +5,7 @@ import { Dialog } from '@/components/dialog'
 import { TextField } from '@/components/ui/field'
 import type { IntegrationType } from '@seiton/shared'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
-import { AnthropicCredentialForm, AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
+import { AnthropicCredentialForm, AWSConfigForm, CloudflareCredentialForm, DevinCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
   open: boolean
@@ -150,6 +150,15 @@ export function CreateIntegrationDialog({
         )}
         {integrationType === 'anthropic' && (
           <AnthropicCredentialForm
+            onSubmit={handleCredentialSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="接続する"
+            busyLabel="接続中..."
+          />
+        )}
+        {integrationType === 'devin' && (
+          <DevinCredentialForm
             onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}

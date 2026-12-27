@@ -44,7 +44,7 @@
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
 | 14 | seiton CLI | 14-1 まで実装済み。npm に 0.1.0 を公開済み |
 
-Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てずに追加した。
+Cloudflare・1Password・Anthropic・Devin のスキャンは、フェーズを立てずに追加した。
 
 ## 残っている作業
 
@@ -92,6 +92,7 @@ Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てず
 - [ ] Google Cloud キーレス連携のセルフインベントリ対応と移行導線（[spec-gcp-keyless.md](specs/spec-gcp-keyless.md) K3 以降）
 - [ ] Anthropic のキーレス連携（[spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md)、[ADR 015](adr/015-anthropic-workload-identity-federation.md)）。最初に Phase A0 の動作確認を行う
 - [ ] Anthropic の Usage API による最終使用日時（[spec-inventory-lifecycle.md](specs/spec-inventory-lifecycle.md) Phase D-2）
+- [ ] Devin のスキャンを実際の API で確かめる（公開仕様とモックだけで実装した。時刻の単位、削除済み service user のキー一覧の応答、必要なロールの権限）
 - [ ] Secret Manager API を無効化したときに、シークレットが残るかの検証（人が行う。[#253](https://github.com/sota1235/seiton/issues/253)）
 - [ ] Credential 側のスキャナ解決を、名前ではなく key で行う（[spec-location-service-type.md §11](specs/spec-location-service-type.md)）
 

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { PUBLIC_INTEGRATION_CONFIG_KEYS } from '@seiton/credentials-db/public-config'
 import { GITHUB_PRIVATE_KEY_MAX_LENGTH } from '@seiton/shared/github-private-key'
 import { CLOUDFLARE_API_TOKEN_MAX_LENGTH } from '@seiton/shared/cloudflare-api-token'
+import { DEVIN_ORGANIZATION_ID_MAX_LENGTH } from '@seiton/shared/devin-api-key'
 import { ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH } from '@seiton/shared/onepassword-service-account-token'
 import {
   ONEPASSWORD_ACCOUNT_URL_ERROR_MESSAGE,
@@ -117,6 +118,17 @@ const anthropicCredentialSchema = z.object({
 })
 
 /**
+ * Devin のスキャン範囲。Enterprise 全体か、1 つの組織か。
+ * NOTE: 形式・長さの検証は credential-normalization.ts で行い、原因別メッセージを返す
+ */
+const devinKeyShape = { type: z.literal('devin'), apiKey: z.string().min(1) } as const
+
+const devinCredentialSchema = z.discriminatedUnion('scope', [
+  z.object({ ...devinKeyShape, scope: z.literal('organization'), organizationId: z.string().min(1) }),
+  z.object({ ...devinKeyShape, scope: z.literal('enterprise') }),
+])
+
+/**
  * NOTE: GCP が認証方式 × スキャン範囲の 4 通りに展開されており、`type` の値が
  * 重複するため discriminatedUnion('type') は使えない（同じ discriminator 値を
  * 複数のメンバーに持てない）。type による絞り込みは推論された TS 側の
@@ -128,6 +140,7 @@ export const credentialSchema = z.union([
   cloudflareCredentialSchema,
   onepasswordCredentialSchema,
   anthropicCredentialSchema,
+  devinCredentialSchema,
 ])
 
 /**
@@ -153,6 +166,7 @@ export const integrationConfigSchema = z
     region: z.string().max(50).nullish(),
     onepasswordSyncTag: z.string().max(ONEPASSWORD_SYNC_TAG_MAX_LENGTH).nullish(),
     onepasswordAccountUrl: z.string().max(ONEPASSWORD_ACCOUNT_URL_MAX_LENGTH).nullish(),
+    devinOrganizationId: z.string().max(DEVIN_ORGANIZATION_ID_MAX_LENGTH).nullish(),
   })
   .strict()
 

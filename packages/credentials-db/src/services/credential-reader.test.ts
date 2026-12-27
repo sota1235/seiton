@@ -69,6 +69,20 @@ describe('credential-reader', () => {
     })
   })
 
+  describe('readDevinCredential', () => {
+    it('Devin タイプの credential を返し、他タイプでは null を返す', async () => {
+      const payload = { type: 'devin', apiKey: 'cog_secret', organizationId: null }
+      mockFindFirst.mockResolvedValue({ encryptedPayload: 'encrypted' })
+      mockDecrypt.mockResolvedValue(JSON.stringify(payload))
+
+      const { readDevinCredential } = await import('./credential-reader')
+      expect(await readDevinCredential('int-1', 'org-1')).toEqual(payload)
+
+      mockDecrypt.mockResolvedValue(JSON.stringify({ type: 'cloudflare', apiToken: 't', accountId: 'a' }))
+      expect(await readDevinCredential('int-1', 'org-1')).toBeNull()
+    })
+  })
+
   describe('readGCPCredential', () => {
     it('GCP タイプの credential を返す', async () => {
       const payload = { type: 'gcp', serviceAccountKeyJson: '{}', organizationId: '123', projectId: 'proj' }

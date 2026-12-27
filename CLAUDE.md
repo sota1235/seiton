@@ -36,7 +36,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
-| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、期限の Slack 通知（`POST /notify/daily`、毎日 9:00 JST）も担う。待機中は min=0 に縮小する（`docs/specs/spec-scan-async-execution.md` §7） |
+| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic / Devin）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、期限の Slack 通知（`POST /notify/daily`、毎日 9:00 JST）も担う。待機中は min=0 に縮小する（`docs/specs/spec-scan-async-execution.md` §7） |
 
 ## 技術スタック
 
@@ -136,6 +136,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `integrations/components/credential-forms.tsx`（AWS フォーム） | `integrations/aws.md` |
 | `integrations/components/credential-forms.tsx`（1Password フォーム） | `integrations/1password.md` |
 | `integrations/components/credential-forms.tsx`（Claude フォーム） | `integrations/anthropic.md` |
+| `integrations/components/credential-forms.tsx`（Devin フォーム） | `integrations/devin.md` |
 | `integrations/components/onepassword-sync-targets-dialog.tsx`（同期対象の管理） | `integrations/1password.md` |
 | `integrations/[id]/components/delete-integration-dialog.tsx`（切断ダイアログ）・`integration-overview.tsx`（切断セクション） | `integrations/disconnect.md` |
 | `integrations/components/integration-list.tsx`（一覧の行）・`integrations/[id]/components/integration-header.tsx`（詳細ヘッダー） | `integrations/github.md` ほか各サービスの「接続後」の手順・`integrations/scan-logs.md` |
@@ -147,6 +148,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `jobs/scanner/src/aws*.ts`（スキャン対象・必要な IAM 権限） | `integrations/aws.md` |
 | `jobs/scanner/src/onepassword*.ts`（スキャン対象・同期候補の検出挙動） | `integrations/1password.md` |
 | `jobs/scanner/src/anthropic*.ts`（スキャン対象・呼び出す API・状態同期） | `integrations/anthropic.md` |
+| `jobs/scanner/src/devin*.ts`（スキャン対象・呼び出す API・必要な権限・状態同期） | `integrations/devin.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `settings/components/api-token*.tsx`・`create-api-token-dialog.tsx`・`apps/web/src/components/api-token-fields.tsx`（API トークンの発行・失効）・`apps/web/src/lib/api-auth.ts`（トークンのエラーコード・スコープ） | `settings/api-tokens.md` |
 | `settings/components/slack-notification-*.tsx`（Slack 通知の設定）・`teams/[teamId]/components/team-slack-channels*.tsx`（チームの通知チャンネル）・`jobs/scanner/src/deadline-notification.ts`（通知の内容）・`packages/db/src/services/credential-deadline-service.ts`（通知の対象） | `settings/slack-notification.md` |

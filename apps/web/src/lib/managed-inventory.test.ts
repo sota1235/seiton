@@ -143,6 +143,16 @@ describe('extractManagedCredentialInfo', () => {
   })
 })
 
+describe('extractManagedCredentialInfo (devin)', () => {
+  it('キーのフィンガープリントと Devin API 設定ページの URL を導出する', () => {
+    const apiKey = `cog_${'A'.repeat(40)}`
+    const result = extractManagedCredentialInfo({ type: 'devin', apiKey, organizationId: null })
+
+    expect(result.identifierHint).toBe(createHash('sha256').update(apiKey).digest('base64'))
+    expect(result.configUrl).toBe('https://app.devin.ai/settings/devin-api')
+  })
+})
+
 describe('syncManagedInventoryForIntegration', () => {
   it('接続ユーザーのメールアドレスを解決して同期に渡す', async () => {
     mocks.usersFindFirst.mockResolvedValue({ email: 'user@example.com' })

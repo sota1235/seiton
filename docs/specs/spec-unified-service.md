@@ -101,6 +101,7 @@ Google Cloud / AWS が両側に重複定義されている。
 | Cloudflare | `cloudflare` | API Token, Account API Token, Global API Key, Origin CA Key | Workers Secret / `cloudflare_workers_secret`, Secrets Store / `cloudflare_secrets_store`, Pages Secret / `cloudflare_pages_secret` |
 | Claude | - | API Key, Admin API Key | （なし） |
 | 1Password | - | Service Account Token, Connect Token, Events API Token | Vault Item / `onepassword_vault_item` |
+| Devin | `devin` | Service User API Key, Personal Access Token, Legacy API Key | Secret / `devin_secret` |
 | Notion | - | Internal Integration Secret, OAuth Access Token | （なし） |
 | Sentry | - | Organization Token, Service Account Token, Internal Integration Token, Personal Token, DSN | （なし） |
 | Datadog | - | API Key, Application Key, Service Access Token, Personal Access Token, Client Token | （なし） |

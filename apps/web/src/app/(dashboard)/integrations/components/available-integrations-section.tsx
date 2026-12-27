@@ -35,6 +35,10 @@ const availableIntegrations: { type: IntegrationType; description: string }[] = 
     type: 'anthropic',
     description: 'Claude Console の API キーをスキャン（状態を同期）',
   },
+  {
+    type: 'devin',
+    description: 'Devin の Secrets / Service User API Key をスキャン',
+  },
 ]
 
 export function AvailableIntegrationsSection({ awsExternalId }: { awsExternalId: string }) {

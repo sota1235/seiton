@@ -18,6 +18,12 @@ import {
   normalizeOnePasswordServiceAccountTokenDetailed,
 } from '@seiton/shared/onepassword-service-account-token'
 import {
+  DEVIN_API_KEY_ERROR_MESSAGES,
+  DEVIN_ORGANIZATION_ID_ERROR_MESSAGE,
+  normalizeDevinApiKeyDetailed,
+  normalizeDevinOrganizationId,
+} from '@seiton/shared/devin-api-key'
+import {
   ANTHROPIC_ADMIN_API_KEY_ERROR_MESSAGES,
   normalizeAnthropicAdminApiKeyDetailed,
 } from '@seiton/shared'
@@ -137,6 +143,18 @@ export function normalizeCredentialInput(
         return { ok: false, error: ANTHROPIC_ADMIN_API_KEY_ERROR_MESSAGES[normalizedKey.error] }
       }
       return { ok: true, credential: { ...credential, adminApiKey: normalizedKey.key } }
+    }
+    case 'devin': {
+      const normalizedKey = normalizeDevinApiKeyDetailed(credential.apiKey)
+      if (!normalizedKey.ok) {
+        return { ok: false, error: DEVIN_API_KEY_ERROR_MESSAGES[normalizedKey.error] }
+      }
+      let organizationId: string | null = null
+      if (credential.scope === 'organization') {
+        organizationId = normalizeDevinOrganizationId(credential.organizationId)
+        if (!organizationId) return { ok: false, error: DEVIN_ORGANIZATION_ID_ERROR_MESSAGE }
+      }
+      return { ok: true, credential: { type: 'devin', apiKey: normalizedKey.key, organizationId } }
     }
   }
 }

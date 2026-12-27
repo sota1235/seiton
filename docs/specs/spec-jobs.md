@@ -77,6 +77,21 @@
 - 「状態が取れる」クラスの連携（`spec-inventory-lifecycle.md` §6.1）として、存在の同期に加えて `issuer_status` / `issuer_credential_id` を `syncCredentialPresence` の `issuerStateById` で毎スキャン同期する。突合は `issuer_credential_id`（Anthropic の `id`）で行い、同じ部分ヒントで手動登録された行（発行元 ID 未設定）は引き取る
 - Admin API Key 自身を列挙する API は無いため Cloudflare のような自己除外は不要。ワークスペース一覧の取得失敗は警告のみで継続する（キー一覧の取得失敗はスキャン失敗）
 
+#### Devin
+
+| 対象 | 取得情報 | 登録先 |
+| --- | --- | --- |
+| Secrets | シークレット ID、名前、種別、公開範囲、作成者、作成日、更新日（値は API から取得できない。`note` は取り込まない） | `identity_locations`（`devin_secret`） |
+| Service User API Keys（Enterprise 全体のみ） | キー ID、名前、状態、service user とロール、作成日、有効期限、最終使用日 | `identity_credentials`（keyType: `Service User API Key`） |
+
+- 使用 API: Devin API v3（`GET /v3/organizations/{org_id}/secrets`、`/v3/enterprise/organizations`、`/v3/enterprise/members/service-users`、`/v3beta1/enterprise/service-users/{id}/api-keys`、`/v3/self`）。API キーの一覧だけは beta
+- 認証: service user の API キー（Bearer）。必要な権限は `apps/web/content/docs/integrations/devin.md`
+- 範囲: 接続時に、1 つの組織か Enterprise 全体かを選ぶ（[ADR 021](../adr/021-devin-scan-scope.md)）
+- 「状態が取れる」クラスの連携として `issuer_status`（`active` / `revoked` / `expired` / `inactive`）を同期する。API は状態を文字列で返さないため、`revoked_at`・`expires_at`・`is_active` と、service user の削除・期限から決める
+- 初めて見つけた時点で `active` でないキーと、スキャンに使っているキーと同じ service user のキーは登録しない。登録済みのものは同期を続ける
+- 一部の組織・service user の取得に失敗したときは、その分だけをアーカイブ・消失の判定から除き、`partial` にする。Secrets と API キーがどちらも取れないときは失敗にする
+- 接続先は `api.devin.ai` 固定。専用環境（`*.devinenterprise.com`）には対応していない
+
 #### AWS
 
 | 対象 | 取得情報 | 登録先 |

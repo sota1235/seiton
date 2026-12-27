@@ -55,6 +55,10 @@ export function buildIntegrationSummary(
     if (info.onePasswordInfo?.syncTag) parts.push({ text: `同期タグ ${info.onePasswordInfo.syncTag}` })
     const pending = options.onePasswordPendingCount ?? 0
     if (pending > 0) parts.push({ text: `同期候補 ${pending} 件`, emphasis: true })
+  } else if (type === 'devin' && info.devinInfo) {
+    parts.push({
+      text: info.devinInfo.organizationId ? `Organization ID ${info.devinInfo.organizationId}` : 'Enterprise 全体',
+    })
   }
 
   return parts

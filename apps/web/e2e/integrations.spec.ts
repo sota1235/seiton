@@ -318,6 +318,58 @@ test.describe('インテグレーション', () => {
     await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
+  test('Devin インテグレーションを組織指定で接続し、Enterprise 全体に切り替えて切断できる', async ({ page }) => {
+    const displayName = uniqueName('Devin-E2E')
+    const apiKey = `cog_${'A'.repeat(40)}`
+
+    await page.goto('/integrations')
+    await openDevinConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Devin', { exact: true }).fill(displayName)
+    // インテグレーション作成時は外部 API を呼ばないため、形式が正しいキーであればよい
+    await dialog.getByPlaceholder('cog_...').fill(apiKey)
+    await dialog.getByLabel('Organization ID').fill('org-abc123def456')
+    await dialog.getByRole('button', { name: '接続する' }).click()
+
+    const row = integrationRow(page, displayName)
+    await expect(row).toContainText('Organization ID org-abc123def456')
+    await expect(row).not.toContainText('認証情報未設定')
+
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, '認証情報')).toContainText('設定済み')
+    await expect(settingRow(page, 'スキャン範囲')).toContainText('org-abc123def456')
+
+    // 範囲を切り替えても、前の Organization ID が表示に残らない
+    await settingRow(page, '認証情報').getByRole('button', { name: '更新する' }).click()
+    await dialog.getByPlaceholder('cog_...').fill(apiKey)
+    await dialog.getByRole('radio', { name: 'Enterprise 全体' }).check()
+    await expect(dialog.getByLabel('Organization ID')).toBeHidden()
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(settingRow(page, 'スキャン範囲')).toContainText('Enterprise 全体')
+
+    await disconnectFromDetail(page, displayName)
+  })
+
+  test('旧形式の Devin API キーを貼り付けるとエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('Devin-E2E-Invalid')
+
+    await page.goto('/integrations')
+    await openDevinConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Devin', { exact: true }).fill(displayName)
+    await dialog.getByPlaceholder('cog_...').fill(`apk_${'A'.repeat(40)}`)
+    await dialog.getByLabel('Organization ID').fill('org-abc123def456')
+    await dialog.getByRole('button', { name: '接続する' }).click()
+
+    await expect(dialog.getByText('旧形式の API キー（apk_…）は使用できません', { exact: false })).toBeVisible()
+
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
+  })
+
   test('1Password インテグレーションを接続・切断できる', async ({ page }) => {
     const displayName = uniqueName('1Password-E2E')
 
@@ -820,6 +872,16 @@ async function openAnthropicConnectDialog(page: Page) {
 
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Claude を接続')).toBeVisible()
+}
+
+async function openDevinConnectDialog(page: Page) {
+  await page
+    .getByTestId('available-integration')
+    .filter({ hasText: 'Devin の Secrets / Service User API Key をスキャン' })
+    .getByRole('button', { name: '接続する' })
+    .click()
+
+  await expect(page.getByRole('dialog').getByText('Devin を接続')).toBeVisible()
 }
 
 async function connectOnePasswordIntegration(page: Page, displayName: string) {
