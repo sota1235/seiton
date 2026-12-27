@@ -1,6 +1,6 @@
 # 017: 期限の通知は scanner から 1 日 1 回まとめて送り、送った記録は残さない
 
-- 状態: 採用
+- 状態: 採用（宛先を [018](018-team-notification-channels.md) で変更）
 - 決定日: 2026-12-27
 - 関連: [spec-slack-app.md](../specs/spec-slack-app.md) §7、[009](009-on-demand-scan-drain.md)、[014](014-retire-risk-engine.md)
 

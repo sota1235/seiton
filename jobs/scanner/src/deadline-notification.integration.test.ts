@@ -2,16 +2,27 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq } from 'drizzle-orm'
 import {
+  addTeamMember,
+  addTeamSlackChannel,
   auditLogs,
   credentialKeyTypes,
+  createTeam,
   db,
+  deleteTeam,
   findCredentialDeadlines,
   getSlackNotificationChannel,
+  getTeamSlackChannels,
   identityCredentials,
   listSlackNotificationTargets,
+  noteCredentials,
+  notes,
   organizations,
+  removeTeamSlackChannel,
   services,
+  teamSlackChannels,
+  TEAM_SLACK_CHANNEL_MAX,
   updateSlackNotificationChannel,
+  users,
 } from '@seiton/db'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -29,7 +40,9 @@ async function createFixture() {
   await db.insert(services).values({ id: serviceId, organizationId, name: `itest-svc-${serviceId}` })
   await db.insert(credentialKeyTypes).values({ id: keyTypeId, serviceId, name: 'API Key' })
   const add = async (name: string, values: Partial<typeof identityCredentials.$inferInsert>) => {
-    await db.insert(identityCredentials).values({ id: createId(), organizationId, serviceId, keyTypeId, name, ...values })
+    const id = createId()
+    await db.insert(identityCredentials).values({ id, organizationId, serviceId, keyTypeId, name, ...values })
+    return id
   }
   return { organizationId, add }
 }
@@ -55,7 +68,7 @@ describe('findCredentialDeadlines（実 DB）', () => {
     await add('both', { rotationPeriodDays: 90, lastRotatedAt: daysFromNow(-65), issuerExpiresAt: daysFromNow(3) })
     await add('no-deadline', {})
 
-    result = await findCredentialDeadlines(organizationId, 2)
+    result = await findCredentialDeadlines(organizationId, { kind: 'unrouted' }, 2)
   })
 
   it('有効期限切れは、発行元で消失・アーカイブ済み・他の組織のものを含めない', () => {
@@ -111,5 +124,89 @@ describe('Slack 通知のチャンネル（実 DB）', () => {
     await updateSlackNotificationChannel({ actor, organizationId, channelId: null })
     expect(await isTarget()).toBe(false)
     expect(await auditCount()).toBe(2)
+  })
+})
+
+describe('チームの通知チャンネル（実 DB）', () => {
+  const adminActor = { actorType: 'user', actorId: 'admin-1' } as const
+
+  async function createTeamFixture() {
+    const fixture = await createFixture()
+    const { organizationId } = fixture
+    const team = async (name: string) =>
+      (await createTeam({ actor: adminActor, organizationId, name }))!.id
+    const user = async () => {
+      const id = createId()
+      await db.insert(users).values({ id, organizationId, email: `${id}@example.com`, name: 'member' })
+      return id
+    }
+    const addChannel = (teamId: string, channelId: string) =>
+      addTeamSlackChannel({ actor: adminActor, organizationId, role: 'admin', teamId, channelId })
+    return { ...fixture, team, user, addChannel }
+  }
+
+  it('チームが管理するものはチームへ、残りは組織のチャンネルへ振り分ける', async () => {
+    const { organizationId, add, team, addChannel } = await createTeamFixture()
+    const [routed, other, silent] = [await team('routed'), await team('other'), await team('silent')]
+    await addChannel(routed, 'C1')
+    await addChannel(other, 'C2')
+    const expired = { issuerExpiresAt: daysFromNow(-1) }
+    const addNote = async (credentialId: string, ownerTeamId: string, status = 'active') => {
+      const id = createId()
+      await db.insert(notes).values({ id, organizationId, title: `note-${id}`, ownerTeamId, status })
+      await db.insert(noteCredentials).values({ id: createId(), noteId: id, credentialId })
+    }
+
+    await add('own', { ...expired, ownerTeamId: routed })
+    await add('no-team', expired)
+    await add('team-without-channel', { ...expired, ownerTeamId: silent })
+    await addNote(await add('via-note', expired), routed)
+    await addNote(await add('via-archived-note', expired), routed, 'archived')
+    // Credential 自身のチームが、ノートのチームより優先される
+    await addNote(await add('own-over-note', { ...expired, ownerTeamId: other }), routed)
+
+    const names = async (scope: Parameters<typeof findCredentialDeadlines>[1]) =>
+      (await findCredentialDeadlines(organizationId, scope, 10)).expired.items.map((item) => item.name).sort()
+    expect(await names({ kind: 'team', teamId: routed })).toEqual(['own', 'via-note'])
+    expect(await names({ kind: 'team', teamId: other })).toEqual(['own-over-note'])
+    expect(await names({ kind: 'unrouted' })).toEqual(['no-team', 'team-without-channel', 'via-archived-note'])
+
+    const targets = (await listSlackNotificationTargets()).filter((target) => target.organizationId === organizationId)
+    expect(targets.map((target) => [target.team?.name, target.channelIds]).sort()).toEqual([
+      ['other', ['C2']],
+      ['routed', ['C1']],
+    ])
+  })
+
+  it('変更できるのは、admin とそのチームのメンバーだけ', async () => {
+    const { organizationId, team, user } = await createTeamFixture()
+    const [teamId, otherTeamId, userId] = [await team('mine'), await team('other'), await user()]
+    await addTeamMember({ actor: adminActor, organizationId, teamId, userId })
+    const params = { actor: { actorType: 'user', actorId: userId } as const, organizationId, role: 'member' as const, channelId: 'C1' }
+
+    await addTeamSlackChannel({ ...params, teamId })
+    expect(await getTeamSlackChannels({ teamId, organizationId, userId, role: 'member' })).toEqual({ channelIds: ['C1'], canManage: true })
+    await removeTeamSlackChannel({ ...params, teamId })
+    expect((await getTeamSlackChannels({ teamId, organizationId, userId, role: 'member' })).channelIds).toEqual([])
+
+    await expect(addTeamSlackChannel({ ...params, teamId: otherTeamId })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(removeTeamSlackChannel({ ...params, teamId: otherTeamId })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect((await getTeamSlackChannels({ teamId: otherTeamId, organizationId, userId, role: 'member' })).canManage).toBe(false)
+    // 他の組織のチームは、admin でも見つからない扱いにする
+    await expect(
+      addTeamSlackChannel({ ...params, teamId, role: 'admin', organizationId: 'other-org' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('重複と上限を超える追加を拒否し、チームを消すとチャンネルも消える', async () => {
+    const { organizationId, team, addChannel } = await createTeamFixture()
+    const teamId = await team('full')
+    for (let i = 0; i < TEAM_SLACK_CHANNEL_MAX; i++) await addChannel(teamId, `C${i}`)
+
+    await expect(addChannel(teamId, 'C0')).rejects.toMatchObject({ code: 'DUPLICATE_CHANNEL' })
+    await expect(addChannel(teamId, 'C99')).rejects.toMatchObject({ code: 'TOO_MANY_CHANNELS' })
+
+    await deleteTeam({ actor: adminActor, organizationId, teamId })
+    expect(await db.select().from(teamSlackChannels).where(eq(teamSlackChannels.teamId, teamId))).toEqual([])
   })
 })

@@ -7,6 +7,7 @@ import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { mutateOrAlert } from '@/lib/api-error'
 import { TeamMemberList } from './components/team-member-list'
+import { TeamSlackChannelsSection } from './components/team-slack-channels-section'
 import { AddMemberDialog } from './components/add-member-dialog'
 import type { TeamMember } from './components/team-member-list'
 import type { OrganizationUser } from './components/add-member-dialog'
@@ -260,6 +261,8 @@ export default function TeamDetailPage() {
           isRemoving={isRemovingMember}
         />
       </div>
+
+      <TeamSlackChannelsSection teamId={team.id} />
 
       <AddMemberDialog
         open={addDialogOpen}

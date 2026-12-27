@@ -38,7 +38,7 @@ beforeEach(() => {
 
 describe('GET /api/settings/slack-notification/channels', () => {
   it('admin にチャンネルを返す', async () => {
-    const list = { channels: [{ id: 'C1', name: 'alerts', isPrivate: true, isMember: true }], truncated: false }
+    const list = { channels: [{ id: 'C1', name: 'alerts', isPrivate: true, isExternal: false, isMember: true }], truncated: false }
     mocks.listSlackChannels.mockResolvedValue(list)
     expect(await (await get()).json()).toEqual(list)
   })

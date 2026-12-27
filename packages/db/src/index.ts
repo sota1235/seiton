@@ -250,6 +250,7 @@ export type {
   CredentialDeadline,
   CredentialDeadlineGroup,
   CredentialDeadlines,
+  CredentialDeadlineScope,
 } from './services/credential-deadline-service'
 export {
   listSlackNotificationTargets,
@@ -260,3 +261,11 @@ export type {
   SlackNotificationTarget,
   UpdateSlackNotificationChannelParams,
 } from './services/slack-notification-service'
+export {
+  assertTeamNotificationsManageable,
+  getTeamSlackChannels,
+  addTeamSlackChannel,
+  removeTeamSlackChannel,
+  TEAM_SLACK_CHANNEL_MAX,
+} from './services/team-slack-channel-service'
+export type { ChangeTeamSlackChannelParams } from './services/team-slack-channel-service'

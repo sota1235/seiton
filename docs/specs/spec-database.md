@@ -26,6 +26,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `note_admins` | Note の管理者 |
 | `note_templates` | ノート作成時のメモテンプレート（組織作成時に「標準テンプレート」を初期投入） |
 | `teams` / `team_members` | チームとメンバー |
+| `team_slack_channels` | チームの通知チャンネル（`docs/specs/spec-slack-app.md` §7） |
 | `credential_admins` / `location_admins` | Credential / Location の管理者 |
 | `gcp_tenant_service_accounts` | Google Cloud 連携でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`） |
 | `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |

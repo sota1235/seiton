@@ -6,21 +6,22 @@ import type { SlackChannel } from '@/lib/slack-channels'
 
 /** 一度に表示する件数。数千件あると描画が重くなるため、残りは検索で絞り込んでもらう */
 const MAX_VISIBLE = 100
-const NONE_LABEL = '通知しない'
 
 export type SlackChannelComboboxProps = {
   id: string
   channels: SlackChannel[]
-  /** 選択中のチャンネル ID。空文字は「通知しない」 */
+  /** 選択中のチャンネル ID。未選択は空文字 */
   value: string
+  /** 渡すと、未選択に戻す選択肢をこの名前で先頭に出す */
+  noneLabel?: string
   onSelect: (channelId: string) => void
 }
 
-function channelLabel(channel: SlackChannel): string {
-  return `#${channel.name}${channel.isPrivate ? '（非公開）' : ''}`
+export function slackChannelLabel({ name, isPrivate, isExternal }: SlackChannel): string {
+  return `#${name}${isPrivate ? '（非公開）' : ''}${isExternal ? '（社外と共有）' : ''}`
 }
 
-export function SlackChannelCombobox({ id, channels, value, onSelect }: SlackChannelComboboxProps) {
+export function SlackChannelCombobox({ id, channels, value, noneLabel, onSelect }: SlackChannelComboboxProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -29,13 +30,17 @@ export function SlackChannelCombobox({ id, channels, value, onSelect }: SlackCha
   const query = search.trim().replace(/^#/, '').toLowerCase()
   const matched = query ? channels.filter((channel) => channel.name.toLowerCase().includes(query)) : channels
   const options = [
-    ...(query ? [] : [{ id: '', label: NONE_LABEL }]),
-    ...matched.slice(0, MAX_VISIBLE).map((channel) => ({ id: channel.id, label: channelLabel(channel) })),
+    ...(noneLabel && !query ? [{ id: '', label: noneLabel }] : []),
+    ...matched.slice(0, MAX_VISIBLE).map((channel) => ({ id: channel.id, label: slackChannelLabel(channel) })),
   ]
   const hiddenCount = matched.length - MAX_VISIBLE
 
   const selected = channels.find((channel) => channel.id === value)
-  const selectedLabel = selected ? channelLabel(selected) : value ? `${value}（一覧にありません）` : NONE_LABEL
+  const selectedLabel = selected
+    ? slackChannelLabel(selected)
+    : value
+      ? `${value}（一覧にありません）`
+      : (noneLabel ?? '')
   const listId = `${id}-list`
   const optionId = (index: number) => `${id}-option-${index}`
 

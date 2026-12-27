@@ -2,12 +2,9 @@
 
 import { useState } from 'react'
 import { slackChannelIdSchema } from '@/lib/schemas'
-import type { SlackChannelList } from '@/lib/slack-channels'
+import type { SlackChannelChoices } from '@/lib/use-slack-channel-choices'
 import { ErrorBanner } from '@/components/error-banner'
-import { SlackChannelCombobox } from './slack-channel-combobox'
-
-/** 選べるチャンネル。取得できなければ理由を持ち、チャンネル ID の入力に切り替える */
-export type SlackChannelChoices = SlackChannelList | { unavailableReason: string }
+import { SlackChannelCombobox } from '@/components/slack-channel-combobox'
 
 export type SlackNotificationFormProps = {
   channelId: string | null
@@ -75,7 +72,13 @@ export function SlackNotificationForm({
       </label>
       <div className="flex flex-wrap items-center gap-2">
         {channels ? (
-          <SlackChannelCombobox id={FIELD_ID} channels={channels} value={value} onSelect={change} />
+          <SlackChannelCombobox
+              id={FIELD_ID}
+              channels={channels}
+              value={value}
+              noneLabel="通知しない"
+              onSelect={change}
+            />
         ) : (
           <input
             id={FIELD_ID}

@@ -1,14 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), info: vi.fn(), join: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  info: vi.fn(),
+  join: vi.fn(),
+  lookupByEmail: vi.fn(),
+  userConversations: vi.fn(),
+}))
 vi.mock('@slack/web-api', () => ({
   ErrorCode: { PlatformError: 'slack_webapi_platform_error' },
   WebClient: function WebClient() {
-    return { conversations: mocks }
+    return {
+      conversations: mocks,
+      users: { lookupByEmail: mocks.lookupByEmail, conversations: mocks.userConversations },
+    }
   },
 }))
 
-import { clearSlackChannelCache, ensureSlackChannelJoined, listSlackChannels } from './slack-channels'
+import {
+  clearSlackChannelCache,
+  ensureSlackChannelJoined,
+  listSlackChannels,
+  listSlackChannelsVisibleTo,
+} from './slack-channels'
 
 const slackError = (error: string) => ({ code: 'slack_webapi_platform_error', data: { error } })
 
@@ -27,14 +41,14 @@ describe('listSlackChannels', () => {
         response_metadata: { next_cursor: 'next' },
       })
       .mockResolvedValueOnce({
-        channels: [{ id: 'C1', name: 'alerts', is_private: true, is_member: true }],
+        channels: [{ id: 'C1', name: 'alerts', is_private: true, is_member: true, is_ext_shared: true }],
         response_metadata: { next_cursor: '' },
       })
 
     expect(await listSlackChannels()).toEqual({
       channels: [
-        { id: 'C1', name: 'alerts', isPrivate: true, isMember: true },
-        { id: 'C2', name: 'security', isPrivate: false, isMember: false },
+        { id: 'C1', name: 'alerts', isPrivate: true, isExternal: true, isMember: true },
+        { id: 'C2', name: 'security', isPrivate: false, isExternal: false, isMember: false },
       ],
       truncated: false,
     })
@@ -120,4 +134,51 @@ describe('ensureSlackChannelJoined', () => {
       await expect(ensureSlackChannelJoined('C1')).rejects.toMatchObject({ code })
     },
   )
+})
+
+describe('admin でないユーザー', () => {
+  const email = 'user@example.com'
+
+  beforeEach(() => {
+    mocks.list.mockResolvedValue({
+      channels: [
+        { id: 'C1', name: 'general' },
+        { id: 'G1', name: 'mine', is_private: true, is_member: true },
+        { id: 'G2', name: 'secret', is_private: true, is_member: true },
+      ],
+    })
+    mocks.lookupByEmail.mockResolvedValue({ user: { id: 'U1' } })
+    mocks.userConversations.mockResolvedValue({ channels: [{ id: 'G1' }] })
+  })
+
+  const visibleIds = async () => (await listSlackChannelsVisibleTo(email)).channels.map((channel) => channel.id)
+
+  it('非公開チャンネルは、本人も参加しているものだけを返す', async () => {
+    expect(await visibleIds()).toEqual(['C1', 'G1'])
+    expect(mocks.userConversations).toHaveBeenCalledWith(expect.objectContaining({ user: 'U1', types: 'private_channel' }))
+  })
+
+  it.each([['users_not_found'], ['missing_scope']])('%s なら公開チャンネルだけを返す', async (error) => {
+    mocks.lookupByEmail.mockRejectedValue(slackError(error))
+    expect(await visibleIds()).toEqual(['C1'])
+  })
+
+  it('本人が参加していない非公開チャンネルは、見つからない扱いで拒否する', async () => {
+    mocks.info.mockResolvedValue({ channel: { is_private: true, is_member: true } })
+    await expect(ensureSlackChannelJoined('G2', { visibleTo: email })).rejects.toMatchObject({ code: 'INVALID_CHANNEL' })
+    await ensureSlackChannelJoined('G1', { visibleTo: email })
+  })
+
+  it('公開チャンネルには参加できる', async () => {
+    mocks.info.mockResolvedValue({ channel: { is_private: false, is_member: false } })
+    await ensureSlackChannelJoined('C1', { visibleTo: email })
+    expect(mocks.join).toHaveBeenCalledTimes(1)
+  })
+
+  it('チャンネルを確かめられないときは拒否する', async () => {
+    mocks.info.mockRejectedValue(slackError('missing_scope'))
+    await expect(ensureSlackChannelJoined('C1', { visibleTo: email })).rejects.toMatchObject({ code: 'NOT_CONFIGURED' })
+    vi.stubEnv('SLACK_BOT_TOKEN', '')
+    await expect(ensureSlackChannelJoined('C1', { visibleTo: email })).rejects.toMatchObject({ code: 'NOT_CONFIGURED' })
+  })
 })

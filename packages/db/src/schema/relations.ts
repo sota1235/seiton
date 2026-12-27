@@ -5,6 +5,7 @@ import { nhiLinks } from './nhi-links'
 import { integrations } from './integrations'
 import { teams } from './teams'
 import { teamMembers } from './team-members'
+import { teamSlackChannels } from './team-slack-channels'
 import { credentialAdmins } from './credential-admins'
 import { locationAdmins } from './location-admins'
 import { users } from './users'
@@ -107,6 +108,14 @@ export const scanLogEntriesRelations = relations(scanLogEntries, ({ one }) => ({
 
 export const teamsRelations = relations(teams, ({ many }) => ({
   teamMembers: many(teamMembers),
+  slackChannels: many(teamSlackChannels),
+}))
+
+export const teamSlackChannelsRelations = relations(teamSlackChannels, ({ one }) => ({
+  team: one(teams, {
+    fields: [teamSlackChannels.teamId],
+    references: [teams.id],
+  }),
 }))
 
 export const teamMembersRelations = relations(teamMembers, ({ one }) => ({

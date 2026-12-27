@@ -181,9 +181,9 @@ describe('deleteTeam', () => {
       teamId: 'team-1',
     })
 
-    // update credentials + notes（FK 解除）, delete members, delete team
+    // update credentials + notes（FK 解除）, delete members, delete channels, delete team
     expect(mocks.update).toHaveBeenCalledTimes(2)
-    expect(mocks.deleteFn).toHaveBeenCalledTimes(2)
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(3)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AUDIT_ACTIONS.TEAM_DELETE,

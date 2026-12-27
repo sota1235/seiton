@@ -3,6 +3,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { teams } from '../schema/teams'
 import { teamMembers } from '../schema/team-members'
+import { teamSlackChannels } from '../schema/team-slack-channels'
 import { identityCredentials } from '../schema/identity-credentials'
 import { notes } from '../schema/notes'
 import { createAuditLog } from '../audit-log-helper'
@@ -13,14 +14,20 @@ import { userBelongsToOrg } from './tenant-validation'
 export class TeamServiceError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND' | 'DUPLICATE_NAME' | 'ALREADY_MEMBER',
+    public readonly code:
+      | 'NOT_FOUND'
+      | 'DUPLICATE_NAME'
+      | 'ALREADY_MEMBER'
+      | 'FORBIDDEN'
+      | 'DUPLICATE_CHANNEL'
+      | 'TOO_MANY_CHANNELS',
   ) {
     super(message)
     this.name = 'TeamServiceError'
   }
 }
 
-async function findOwnedTeam(teamId: string, organizationId: string) {
+export async function findOwnedTeam(teamId: string, organizationId: string) {
   const team = await db.query.teams.findFirst({
     where: and(
       eq(teams.id, teamId),
@@ -217,6 +224,11 @@ export async function deleteTeam(params: DeleteTeamParams) {
     await tx
       .delete(teamMembers)
       .where(eq(teamMembers.teamId, teamId))
+
+    // Remove notification channels
+    await tx
+      .delete(teamSlackChannels)
+      .where(eq(teamSlackChannels.teamId, teamId))
 
     // Delete the team
     await tx

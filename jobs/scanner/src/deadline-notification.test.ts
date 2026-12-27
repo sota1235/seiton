@@ -93,11 +93,11 @@ describe('notifyDeadlines', () => {
     expect(mocks.listSlackNotificationTargets).not.toHaveBeenCalled()
   })
 
-  it('1 組織の失敗で他の組織への通知を止めず、対象がない組織には送らない', async () => {
+  it('1 チャンネルの失敗で他のチャンネルへの通知を止めず、対象がない通知先には送らない', async () => {
     mocks.listSlackNotificationTargets.mockResolvedValue([
-      { organizationId: 'org-1', channelId: 'C1' },
-      { organizationId: 'org-2', channelId: 'C2' },
-      { organizationId: 'org-3', channelId: 'C3' },
+      { organizationId: 'org-1', team: null, channelIds: ['C1'] },
+      { organizationId: 'org-1', team: { id: 'team-1', name: 'Platform' }, channelIds: ['C2', 'C3'] },
+      { organizationId: 'org-2', team: null, channelIds: ['C4'] },
     ])
     mocks.findCredentialDeadlines.mockImplementation(async (organizationId: string) =>
       organizationId === 'org-2' ? deadlines() : deadlines({ expired: { total: 1, items: [item()] } }),
@@ -105,11 +105,18 @@ describe('notifyDeadlines', () => {
     // Slack は失敗しても HTTP 200 を返す
     fetchMock
       .mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: 'not_in_channel' })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true })))
+      .mockImplementation(async () => new Response(JSON.stringify({ ok: true })))
 
-    expect(await notifyDeadlines(env)).toEqual({ sent: 1, empty: 1, failed: 1, skipped: false })
+    expect(await notifyDeadlines(env)).toEqual({ sent: 2, empty: 1, failed: 1, skipped: false })
 
-    const channels = fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string).channel)
-    expect(channels).toEqual(['C1', 'C3'])
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string))
+    expect(bodies.map((body) => body.channel)).toEqual(['C1', 'C2', 'C3'])
+    expect(bodies[0].text).not.toContain('Platform')
+    expect(bodies[1].text).toContain('（Platform）')
+    expect(mocks.findCredentialDeadlines.mock.calls.map(([, scope]) => scope)).toEqual([
+      { kind: 'unrouted' },
+      { kind: 'team', teamId: 'team-1' },
+      { kind: 'unrouted' },
+    ])
   })
 })
