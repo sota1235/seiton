@@ -1,29 +1,71 @@
 'use client'
 
 import { EmptyState } from '@/components/empty-state'
-import { NoteCard } from './note-card'
-import type { NoteListItem } from './note-card'
+import { Badge } from '@/components/ui/badge'
+import { List, ListRow } from '@/components/ui/list'
+import { noteCategoryLabel } from '@/lib/constants'
+import { formatDate } from '@/lib/utils'
+
+export type NoteListItem = {
+  id: string
+  title: string
+  description: string | null
+  category: string
+  status: string
+  ownerTeam: { id: string; name: string } | null
+  credentialCount: number
+  admins: { id: string; name: string }[]
+  updatedAt: string
+}
+
+const MAX_ADMIN_NAMES = 3
+
+function adminNames(admins: NoteListItem['admins']): string {
+  const names = admins.slice(0, MAX_ADMIN_NAMES).map((admin) => admin.name).join(', ')
+  return admins.length > MAX_ADMIN_NAMES ? `${names} ほか ${admins.length - MAX_ADMIN_NAMES} 人` : names
+}
 
 export type NoteListProps = {
   notes: NoteListItem[]
+  /** 検索や絞り込みで 0 件になりうるか。0 件のときの案内を変える */
+  isFiltered?: boolean
 }
 
-export function NoteList({ notes }: NoteListProps) {
+export function NoteList({ notes, isFiltered = false }: NoteListProps) {
   if (notes.length === 0) {
-    return (
-      <EmptyState message="ノートが見つかりませんでした。">
-        <p className="text-xs mt-1">
-          複数の Credential / Location を束ねて管理するにはノートを作成してください。
-        </p>
+    return isFiltered ? (
+      <EmptyState message="条件に合うノートがありません。" />
+    ) : (
+      <EmptyState message="使用中のノートはありません。">
+        <p className="mt-1 text-sm">業務やシステムごとに Credential をまとめ、手順や担当を書き残せます。</p>
       </EmptyState>
     )
   }
 
   return (
-    <div className="space-y-3">
+    <List>
       {notes.map((note) => (
-        <NoteCard key={note.id} note={note} />
+        <ListRow
+          key={note.id}
+          href={`/notes/${note.id}`}
+          title={note.title}
+          badge={note.status === 'archived' && <Badge>アーカイブ済み</Badge>}
+          description={note.description}
+          guidance={[
+            noteCategoryLabel(note.category),
+            note.ownerTeam && `管理チーム: ${note.ownerTeam.name}`,
+            note.admins.length > 0 && `管理者: ${adminNames(note.admins)}`,
+          ]
+            .filter(Boolean)
+            .join(' / ')}
+          meta={
+            <>
+              <span>Credential {note.credentialCount} 件</span>
+              <span>更新: {formatDate(note.updatedAt)}</span>
+            </>
+          }
+        />
       ))}
-    </div>
+    </List>
   )
 }

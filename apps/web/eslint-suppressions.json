@@ -84,51 +84,6 @@
       "count": 4
     }
   },
-  "src/app/(dashboard)/notes/[noteId]/components/note-admin-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 14
-    }
-  },
-  "src/app/(dashboard)/notes/[noteId]/components/note-body-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 20
-    }
-  },
-  "src/app/(dashboard)/notes/[noteId]/components/note-credential-table.tsx": {
-    "no-restricted-syntax": {
-      "count": 19
-    }
-  },
-  "src/app/(dashboard)/notes/[noteId]/components/note-metadata-panel.tsx": {
-    "no-restricted-syntax": {
-      "count": 19
-    }
-  },
-  "src/app/(dashboard)/notes/[noteId]/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 20
-    }
-  },
-  "src/app/(dashboard)/notes/components/create-note-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 17
-    }
-  },
-  "src/app/(dashboard)/notes/components/note-card.tsx": {
-    "no-restricted-syntax": {
-      "count": 12
-    }
-  },
-  "src/app/(dashboard)/notes/components/note-template-manager-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 21
-    }
-  },
-  "src/app/(dashboard)/notes/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 16
-    }
-  },
   "src/app/(dashboard)/settings/components/add-service-dialog.tsx": {
     "no-restricted-syntax": {
       "count": 3
@@ -177,46 +132,6 @@
   "src/app/(dashboard)/settings/services/page.tsx": {
     "no-restricted-syntax": {
       "count": 5
-    }
-  },
-  "src/app/(dashboard)/teams/[teamId]/components/add-member-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 5
-    }
-  },
-  "src/app/(dashboard)/teams/[teamId]/components/team-member-list.tsx": {
-    "no-restricted-syntax": {
-      "count": 11
-    }
-  },
-  "src/app/(dashboard)/teams/[teamId]/components/team-slack-channels-section.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/app/(dashboard)/teams/[teamId]/components/team-slack-channels.tsx": {
-    "no-restricted-syntax": {
-      "count": 12
-    }
-  },
-  "src/app/(dashboard)/teams/[teamId]/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 19
-    }
-  },
-  "src/app/(dashboard)/teams/components/sync-github-teams-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 31
-    }
-  },
-  "src/app/(dashboard)/teams/components/team-table.tsx": {
-    "no-restricted-syntax": {
-      "count": 9
-    }
-  },
-  "src/app/(dashboard)/users/components/user-table.tsx": {
-    "no-restricted-syntax": {
-      "count": 24
     }
   },
   "src/app/cli/authorize/cli-authorize-form.tsx": {
@@ -274,14 +189,9 @@
       "count": 25
     }
   },
-  "src/components/multi-select-picker-dialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 15
-    }
-  },
   "src/components/slack-channel-combobox.tsx": {
     "no-restricted-syntax": {
-      "count": 8
+      "count": 1
     }
   }
 }

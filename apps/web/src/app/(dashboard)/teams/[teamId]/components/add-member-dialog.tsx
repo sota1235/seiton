@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { FormFooter } from '@/components/form-footer'
+import { Field, Select } from '@/components/ui/field'
 
 export type OrganizationUser = {
   id: string
@@ -49,18 +50,15 @@ export function AddMemberDialog({
     <Dialog open={open} onClose={onClose} title="メンバーを追加" className="max-w-md">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            ユーザー <span className="text-red-500">*</span>
-          </label>
-          {availableUsers.length === 0 ? (
-            <p className="text-sm text-gray-500">追加可能なユーザーがいません。</p>
-          ) : (
-            <select
+        {availableUsers.length === 0 ? (
+          <p className="text-sm text-muted-foreground">追加できるユーザーがいません。</p>
+        ) : (
+          <Field htmlFor="team-member" label="ユーザー" required>
+            <Select
+              id="team-member"
               required
               value={selectedUserId}
               onChange={(e) => setSelectedUserId(e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             >
               <option value="">ユーザーを選択してください</option>
               {availableUsers.map((user) => (
@@ -68,9 +66,9 @@ export function AddMemberDialog({
                   {user.name} ({user.email})
                 </option>
               ))}
-            </select>
-          )}
-        </div>
+            </Select>
+          </Field>
+        )}
 
         <FormFooter
           onCancel={onClose}

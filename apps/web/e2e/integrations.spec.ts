@@ -478,14 +478,15 @@ test.describe('インテグレーション', () => {
 
     // システムノートが自動生成され、管理メンバーがいる間はアーカイブ・削除できない
     await page.goto('/notes')
+    await page.getByLabel('ノートを検索').fill('seiton インテグレーション認証情報')
     await page.getByRole('link', { name: /seiton インテグレーション認証情報/ }).first().click()
     // ノート詳細は dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ
     await expect(page).toHaveURL(/\/notes\/[\w-]+$/, { timeout: 30_000 })
     await expect(page.getByRole('heading', { name: /seiton インテグレーション認証情報/ })).toBeVisible({
       timeout: 30_000,
     })
-    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeDisabled()
-    await expect(page.getByRole('button', { name: '削除', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'アーカイブする' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '削除する' })).toBeDisabled()
 
     // 管理 Credential の「ノートから外す」は非表示にはせず、押せない状態で表示し、
     // ホバー時の説明をツールチップ（disabled なボタンでも出るよう外側の span）に持たせる。

@@ -3,10 +3,21 @@
 import NextLink from 'next/link'
 import { cn } from '@/lib/utils'
 
+export type TableProps = React.ComponentProps<'table'> & {
+  /** Section の中に置く。枠を重ねず、Section の端から端まで広げる */
+  inSection?: boolean
+}
+
 /** 列をそろえて比べる一覧。狭い画面では横にスクロールするので、大事な列ほど左に置く */
-export function Table({ className, children, ...props }: React.ComponentProps<'table'>) {
+export function Table({ inSection = false, className, children, ...props }: TableProps) {
   return (
-    <div className="overflow-x-auto rounded-lg border bg-background">
+    // relative がないと、中の sr-only がこの枠で切り取られず、ページごと横にはみ出す
+    <div
+      className={cn(
+        'relative overflow-x-auto bg-background',
+        inSection ? '-mx-5 -mb-5 rounded-b-lg border-t' : 'rounded-lg border',
+      )}
+    >
       <table className={cn('w-full min-w-[800px] text-sm', className)} {...props}>
         {children}
       </table>

@@ -2,12 +2,12 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import NextLink from 'next/link'
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import type { Pagination } from '@/lib/pagination'
-import { Button } from '@/components/ui/button'
+import type { Pagination as PaginationInfo } from '@/lib/pagination'
 import { Page, PageHeader } from '@/components/ui/page'
+import { Pagination } from '@/components/ui/pagination'
 import { AuditLogList } from './audit-history-section'
 import type { AuditLogEntry } from './audit-history-section'
 
@@ -24,7 +24,7 @@ export function AuditHistoryPage({ apiPath, backHref, backLabel }: AuditHistoryP
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
-  const [pagination, setPagination] = useState<Pagination | null>(null)
+  const [pagination, setPagination] = useState<PaginationInfo | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
 
   const fetchHistory = useCallback(async (page: number) => {
@@ -71,19 +71,13 @@ export function AuditHistoryPage({ apiPath, backHref, backLabel }: AuditHistoryP
             <AuditLogList logs={logs} />
           </div>
 
-          {pagination && pagination.totalPages > 1 && (
-            <div className="flex items-center justify-center gap-4 mt-6">
-              <Button icon={<ChevronLeft />} onClick={() => fetchHistory(currentPage - 1)} disabled={currentPage <= 1}>
-                前へ
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                {currentPage} / {pagination.totalPages} ページ（全 {pagination.totalCount} 件）
-              </span>
-              <Button onClick={() => fetchHistory(currentPage + 1)} disabled={currentPage >= pagination.totalPages}>
-                次へ
-                <ChevronRight />
-              </Button>
-            </div>
+          {pagination && (
+            <Pagination
+              page={currentPage}
+              totalPages={pagination.totalPages}
+              totalCount={pagination.totalCount}
+              onChange={fetchHistory}
+            />
           )}
         </>
       )}

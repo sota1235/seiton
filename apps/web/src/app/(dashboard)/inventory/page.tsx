@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { useSearchParams } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { Button } from '@/components/ui/button'
 import { Page, PageHeader } from '@/components/ui/page'
+import { useListView } from '@/hooks/use-list-view'
 import { useCredentialServiceOptions, useLocationOptions } from '@/hooks/use-service-options'
 import { apiErrorMessage, type SubmitResult } from '@/lib/api-error'
 import { InventoryTabs } from './components/inventory-tabs'
@@ -16,15 +16,18 @@ import { LocationTable } from './components/location-table'
 import { CredentialTable } from './components/credential-table'
 import { CreateCredentialDialog } from './components/create-credential-dialog'
 import { CreateLocationDialog } from './components/create-location-dialog'
-import { parseInventoryView, rememberInventoryQuery, toInventoryQuery, type InventoryView } from './inventory-view'
+import { parseInventoryView, toInventoryQuery } from './inventory-view'
 import type { CreateCredentialFormData } from './components/create-credential-dialog'
 import type { CreateLocationFormData } from './components/create-location-dialog'
 import type { LocationItem } from './components/location-table'
 import type { CredentialItem } from './components/credential-table'
 
 export default function InventoryPage() {
-  const searchParams = useSearchParams()
-  const [view, setView] = useState<InventoryView>(() => parseInventoryView(searchParams))
+  const [view, updateView] = useListView({
+    path: '/inventory',
+    parse: parseInventoryView,
+    toQuery: toInventoryQuery,
+  })
   const { tab: activeTab, locationFilters, credentialFilters } = view
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -32,26 +35,6 @@ export default function InventoryPage() {
   const [credentialItems, setCredentialItems] = useState<CredentialItem[]>([])
   const { services: locationServices } = useLocationOptions(activeTab === 'locations')
   const { services: credentialServices } = useCredentialServiceOptions(activeTab === 'credentials')
-
-  // 詳細画面へ移動して戻ったときに同じ表示へ戻れるよう、表示状態を URL に残す。
-  // 入力中の値（特に日本語の変換中）が URL の反映待ちで遅れないよう、画面の状態は state を正とする。
-  // router.replace は 1 文字ごとにサーバーへ問い合わせるため、履歴の書き換えだけを行う
-  const updateView = useCallback((patch: Partial<InventoryView>) => {
-    const next = { ...view, ...patch }
-    setView(next)
-    window.history.replaceState(null, '', `?${toInventoryQuery(next)}`)
-  }, [view])
-
-  // サイドバーの Inventory など、この画面の外から URL が変わったときは URL に合わせる。
-  // searchParams は自分の書き換えより遅れて届くことがあるため、実際の URL と比べる
-  useEffect(() => {
-    const current = parseInventoryView(new URLSearchParams(window.location.search))
-    setView((prev) => (toInventoryQuery(prev) === toInventoryQuery(current) ? prev : current))
-  }, [searchParams])
-
-  useEffect(() => {
-    rememberInventoryQuery(toInventoryQuery(view))
-  }, [view])
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [createLocationDialogOpen, setCreateLocationDialogOpen] = useState(false)

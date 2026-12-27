@@ -5,6 +5,7 @@ import { usePermission } from '@/components/auth/permission-provider'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { Section } from '@/components/ui/section'
 import { apiErrorMessage } from '@/lib/api-error'
 import { useSlackChannelChoices } from '@/lib/use-slack-channel-choices'
 import { TeamSlackChannels } from './team-slack-channels'
@@ -73,14 +74,11 @@ export function TeamSlackChannelsSection({ teamId }: { teamId: string }) {
   }
 
   return (
-    <section className="mt-8" data-testid="team-slack-channels-section">
-      <h3 className="text-sm font-semibold text-gray-900 mb-1">通知チャンネル</h3>
-      <p className="text-sm text-gray-500 mb-1">
-        このチームが管理する Credential の期限を、毎日 1 回まとめて Slack に送ります。
-      </p>
-      <div className="mb-3">
+    <Section title="通知チャンネル" data-testid="team-slack-channels-section">
+      <p className="mb-3 text-sm text-muted-foreground">
+        このチームが管理する Credential の期限を、毎日 1 回まとめて Slack に送ります。{' '}
         <DocsLink slug="settings/slack-notification" label="Slack 通知の設定方法を見る" />
-      </div>
+      </p>
       {loadFailed && <ErrorBanner message="通知チャンネルを取得できませんでした。" />}
       {!loadFailed && (!loaded || (canManage && !choices)) && <LoadingIndicator />}
       {loaded && (!canManage || choices) && (
@@ -95,6 +93,6 @@ export function TeamSlackChannelsSection({ teamId }: { teamId: string }) {
           onRemove={handleRemove}
         />
       )}
-    </section>
+    </Section>
   )
 }

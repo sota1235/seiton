@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { Page, PageHeader } from '@/components/ui/page'
 import { hasPermission } from '@seiton/shared'
 import type { UserRole } from '@seiton/shared'
 import { UserTable } from './components/user-table'
@@ -40,15 +41,8 @@ export default function UsersPage() {
   }, [fetchUsers])
 
   return (
-    <div className="p-4 sm:p-8 max-w-4xl">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-2xl font-bold">Users</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            組織内のユーザー一覧
-          </p>
-        </div>
-      </div>
+    <Page width="wide">
+      <PageHeader title="Users" />
 
       {loading ? (
         <LoadingIndicator />
@@ -62,6 +56,6 @@ export default function UsersPage() {
           onRoleChange={fetchUsers}
         />
       )}
-    </div>
+    </Page>
   )
 }
