@@ -95,6 +95,12 @@ test.describe('CLI のブラウザログイン', () => {
 
       const reused = await cli.post('/api/cli/auth/exchange', { data })
       expect(reused.status()).toBe(400)
+
+      // ログアウトすると、使っていたトークン自身を失効する
+      const headers = { Authorization: `Bearer ${value}` }
+      const revoked = await cli.delete('/api/me/token', { headers })
+      expect(revoked.status(), await revoked.text()).toBe(200)
+      expect(await (await cli.get('/api/me', { headers })).json()).toMatchObject({ code: 'TOKEN_REVOKED' })
     } finally {
       await cli.dispose()
       loopback.close()

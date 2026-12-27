@@ -114,7 +114,7 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 | 保存 | SHA-256 ハッシュ（hex 64 文字）と末尾 4 文字（hint）のみ。**値は保存しない**（設計ルール「NHI の値は DB に保存しない」に準拠） |
 | 有効期限 | 既定 90 日、最大 365 日。無期限は選べない |
 | スコープ | `read` / `write` の 2 値。`write` は `read` を含む |
-| 失効 | UI から即時失効（`revoked_at`）。ユーザーの削除・ロール変更は毎リクエストの DB 参照で即時反映（既存 `withAuth` と同じ） |
+| 失効 | UI から即時失効（`revoked_at`）。CLI がブラウザログインで発行したものは、ログアウトと再ログインで自動的に失効する（§5.6）。ユーザーの削除・ロール変更は毎リクエストの DB 参照で即時反映（既存 `withAuth` と同じ） |
 | 最終使用 | `last_used_at` を更新する。書き込み負荷を抑えるため、前回更新から 5 分以上経過したときだけ更新する |
 | 上限 | 1 ユーザーあたり有効トークン 10 個まで（放置トークンの増殖防止） |
 
@@ -233,20 +233,23 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 - **CI・非対話環境**: `SEITON_TOKEN` と `SEITON_BASE_URL` 環境変数を使う。キーチェーンには触らない
 - **解決順序（先勝ち）**: `SEITON_TOKEN` > 保存済みのトークン（キーチェーンまたは `credentials.json`。どちらに保存したかは `config.json` の `storage` で分かる）。トークンをフラグで受け取ると shell history や `ps` に残るため、`--token` は提供しない
 - **MCP サーバー**: 起動時に一度だけキーチェーンから読み、以後は接続先と組でプロセス内に保持する（ツール呼び出しのたびに確認ダイアログが出ないように）。認証で拒否されたときだけ読み直し、再ログインされていれば新しいトークンでやり直す
-- **削除**: `auth logout` はキーチェーンのエントリと `config.json` のトークンメタデータを消す。サーバー側の失効は UI から行う（`/api/settings/api-tokens` は PAT で呼べないため。§5.2）
+- **削除**: `auth logout` はキーチェーンのエントリと `config.json` のトークンメタデータを消す。ブラウザログインで発行したものは、サーバー側でも失効する（§5.6）
 
 接続先は `--base-url` > `SEITON_BASE_URL` > `config.json` の `baseUrl`。`--profile <name>`（`SEITON_PROFILE`）で複数環境（staging / 本番）を切り替えられる。`http://` は `localhost` / `127.0.0.1` 以外では拒否する。
 
 **エージェントにトークンを見せない**: キーチェーン保管なら、エージェントが `env` を出力しても `~/.config/seiton/` を `cat` してもトークン値は現れない。これが環境変数やファイルよりキーチェーンを既定にする最大の理由である。エージェントは `seiton auth status` で「ログイン済みか・どの組織か・スコープ・期限」だけを知ればよく、トークンの値を知る必要はない。
 
-### 5.6 トークンのセルフインベントリ
+### 5.6 不要になったトークンの失効
 
-PAT は seiton 自身が発行する NHI であり、「seiton が管理対象とするものそのもの」である点はインテグレーション認証情報（`docs/specs/spec-integration-credential-self-management.md`）と同じ。ドッグフーディングとして次を提案する（要否は §12-3）。
+ブラウザログインは毎回新しいトークンを発行する。古いものを残さないよう、CLI が自分で失効する。
 
-- `seiton` サービスプリセットに keyType **`Personal Access Token`** を追加する（現在 `keyTypes: []` なのは「seiton が発行するキーを管理対象にしていないため」であり、この前提が変わる）
-- トークン発行時に managed な Credential を自動生成する: `service = seiton`、`keyType = Personal Access Token`、`identifier_hint = 末尾 4 文字`、`rotationPeriodDays = 有効期限の日数`、`purpose = トークン名`、管理者 = 発行者。`identity_credentials.managed_api_token_id`（新設・nullable・unique）でロックする
-- Location は自動生成しない。設置先は開発者の端末であり seiton からは観測できないため、必要ならユーザーが手動 Location（例: service = seiton / type = `CLI Config`）を紐付ける
-- 失効・期限切れで Credential をアーカイブする（期限切れはリクエスト時に検知するのではなく、日次のバッチで掃く）
+- **対象**: ブラウザログインで発行したトークン（`config.json` の `issuedByLogin`）だけ。`--with-token` で渡されたものと、印のない 0.1.0 のログインは、別の場所でも使われている可能性があるため失効しない
+- **ログアウト**: 手元のトークンを消してから失効する
+- **再ログイン**: 新しいトークンを保存してから、置き換えた古いトークンを、発行元の接続先で失効する。`--profile` が違うものには触れない
+- **失敗したとき**: ログインとログアウトは成功のまま、警告と UI での失効手順を出す。期限切れ・失効済みのトークンは成功として扱う
+- **API**: `DELETE /api/me/token` は、呼び出しに使ったトークン自身だけを失効する。`read` スコープでも呼べる（`withAuth` の `allowReadToken`）
+
+トークンを台帳（Credential）には載せない。理由は [ADR 028](../adr/028-api-tokens-outside-inventory.md)。
 
 ---
 
@@ -274,7 +277,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 | コマンド | 対応 API | 説明 |
 |---|---|---|
 | `auth login [--with-token] [--no-browser] [--storage keyring\|file] [--proxy-auth <mode>] [--proxy-service-account <email>]` | `POST /api/cli/auth/exchange`・`GET /api/me`（新設） | 既定はブラウザログイン（§5.4）。`--with-token` は UI で発行した PAT を標準入力から受け取って保存する |
-| `auth logout` | - | キーチェーン / ファイルの保存トークンを削除する（サーバー側の失効は UI から） |
+| `auth logout` | `DELETE /api/me/token` | 保存したトークンを削除し、ブラウザログインで発行したものなら失効する（§5.6） |
 | `auth status` | `GET /api/me` | 接続先・ログイン状態・トークンの出所（keyring / file / env）・スコープ・期限・`proxyAuth` |
 | `whoami` | `GET /api/me` | ユーザー・組織・ロール・`authMethod`・トークン名 |
 
@@ -420,6 +423,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 | メソッド | パス | 認証 | 概要 |
 |---|---|---|---|
 | `GET` | `/api/me` | セッション / PAT | 現在のユーザー・組織・ロール・`authMethod`・トークン情報（`id` / `name` / `scope` / `expiresAt`）。CLI の疎通確認とログイン状態の表示に使う |
+| `DELETE` | `/api/me/token` | PAT（`read` でも可） | 呼び出しに使ったトークン自身の失効。§5.6 |
 | `GET` | `/api/settings/api-tokens` | セッションのみ | 自分のトークン一覧（admin は `?all=true` で組織内全件）。値は返さない |
 | `POST` | `/api/settings/api-tokens` | セッションのみ | 発行。body: `{ name, scope, expiresInDays }`。**レスポンスにだけ値を含める** |
 | `DELETE` | `/api/settings/api-tokens/:id` | セッションのみ | 失効。admin は他人のトークンも失効できる |
@@ -590,7 +594,6 @@ npm で配布する CLI の最初の体験になるため、Phase 1 に前倒し
 
 ### Phase 4: 運用機能
 
-- トークンのセルフインベントリ（§5.6）
 - `credential list` の `identifierHint` フィルタ（`--if-not-exists` をサーバー側で完結させる）
 - レート制限
 
@@ -598,13 +601,13 @@ npm で配布する CLI の最初の体験になるため、Phase 1 に前倒し
 
 ## 12. 論点
 
-影響の大きい決定は ADR に記録している: 監査ログの操作者（[010](../adr/010-audit-log-actor.md)）、前段プロキシ（[011](../adr/011-iap-independent-cli.md)）、ログインとトークンの保管（[012](../adr/012-cli-browser-login.md)）、npm での配布（[013](../adr/013-cli-npm-distribution.md)）。
+影響の大きい決定は ADR に記録している: 監査ログの操作者（[010](../adr/010-audit-log-actor.md)）、前段プロキシ（[011](../adr/011-iap-independent-cli.md)）、ログインとトークンの保管（[012](../adr/012-cli-browser-login.md)）、トークンを台帳に載せないこと（[028](../adr/028-api-tokens-outside-inventory.md)）、npm での配布（[013](../adr/013-cli-npm-distribution.md)）。
 
 | # | 論点 | 選択肢 | 推奨 |
 |---|---|---|---|
 | 1 | **配布形態** | (a) npm 公開 (b) GitHub Release に単一バイナリ (c) モノレポ内からのみ実行 | **決定: (a)**（2026-12-26 に (c) から変更）。公開 npm を既定とし、同じ成果物を社内の private registry にも公開できるようにする。公開先は成果物に固定しない（§4.1） |
 | 2 | **前段プロキシ（IAP）との共存** | (a) URL マップで `/api/*` を IAP 無効の別バックエンドに分け、PAT 単体で到達可能にする (b) IAP を維持し、CLI が slack-app と同じ SA の self-signed JWT を `Proxy-Authorization` で併送（§5.3） (c) IAP をカスタム OAuth クライアントへ移行しユーザー自身の ID トークンを使う (d) IAP を外し Auth.js に一本化 | 短期は **(b)**（IAP の設定変更なし。CLI 用 SA と IAM 付与のみ。既存の slack-app・デプロイと同じ方式で実績がある）、公開時に **(a)** へ移行。あわせて「前段プロキシを前提にしない・対応は opt-in・`Authorization` は seiton 用に予約」を `docs/TECH_SPEC.md` §5 に明文化し、self-signed JWT の共通部分を `@seiton/shared` に置く。(d) はセキュリティ境界を一段減らすため不採用 |
-| 3 | **トークンのセルフインベントリ** | (a) Phase 1 から managed Credential を自動生成 (b) Phase 4 に後回し (c) しない | **決定: (b)**。`api_tokens` に必要な列（hint・期限）は最初から持たせ、後付けできるようにする |
+| 3 | **トークンのセルフインベントリ** | (a) Phase 1 から managed Credential を自動生成 (b) Phase 4 に後回し (c) しない | **決定: (c)**（2026-12-27 に (b) から変更）。[ADR 028](../adr/028-api-tokens-outside-inventory.md) |
 | 4 | **監査ログへのトークン記録** | (a) `AsyncLocalStorage` で暗黙に付与 (b) 共有 `Actor` 判別共用体を `createAuditLog` が型 + 実行時で強制し、`withAuth` が組み立てて明示的に渡す (c) `actor_type = 'api_token'` として actorId にトークン ID | **決定: (b)**（§7.4）。独立した PR（Phase 14-0）として先に実施する |
 | 5 | **API 契約型の共有** | (a) `@seiton/shared/api-types.ts` に手書きの型を置き、web 側は `satisfies` で整合 (b) OpenAPI を書いてクライアントと型を生成 (c) Route Handler から型を推論して export（Hono の `hc` のような RPC） | **決定: 当面どれも採らない**。CLI はレスポンスをそのまま出すため、共有の型がなくても成り立つ。乖離は E2E で検知する（§10）。MCP で出力の型が必要になれば (a) から検討する |
 | 6 | **member のトークン発行** | (a) 許可（ロールはそのまま）(b) admin のみ | **決定: (a)**。エージェントを使うのは主に member（開発者）であり、RBAC で権限は変わらない。`write` スコープの承認制は公開時に再検討 |

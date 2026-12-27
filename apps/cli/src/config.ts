@@ -31,6 +31,11 @@ const profileSchema = z.object({
       identifierHint: z.string(),
       scope: z.string(),
       expiresAt: z.string(),
+      /**
+       * ブラウザログインで発行したトークンか。この端末でしか使われていないと分かるので、不要になったら失効する。
+       * --with-token で渡されたものは、CI など別の場所でも使われているかもしれないため失効しない
+       */
+      issuedByLogin: z.boolean().optional(),
     })
     .optional(),
 })

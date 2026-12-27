@@ -204,12 +204,15 @@ describe('トークンの保管', () => {
 })
 
 describe('auth logout', () => {
-  it('保存したトークンを消し、サーバー側では有効なままだと伝える', async () => {
+  it('--with-token で渡されたトークンは、消すだけで失効しない', async () => {
     const cli = createTestCli()
     await loginWithToken(cli)
-    const { exitCode, stderr } = await cli.run('auth', 'logout')
+    cli.fetchMock.mockClear()
+    const { exitCode, stdout, stderr } = await cli.run('auth', 'logout')
     expect(exitCode).toBe(0)
+    expect(JSON.parse(stdout)).toEqual({ loggedOut: true, revoked: false })
     expect(stderr).toContain('still valid')
+    expect(cli.fetchMock).not.toHaveBeenCalled()
     expect(cli.keyring.values.size).toBe(0)
     expect((await cli.run('whoami')).exitCode).toBe(3)
   })
@@ -222,6 +225,116 @@ describe('auth logout', () => {
     }
     expect((await cli.run('auth', 'logout')).exitCode).toBe(8)
     expect(JSON.parse(readConfig(cli)).profiles.default.token).toBeDefined()
+  })
+})
+
+describe('ブラウザログインで発行したトークンの失効', () => {
+  const token = (n: number) => `seiton_pat_${String(n).repeat(43)}`
+
+  /** 何度でもログインできる CLI。発行するトークンは毎回変わる */
+  function createLoginCli() {
+    const cli = createTestCli()
+    approveInBrowser(cli)
+    let issued = 0
+    const respond = { revoke: () => jsonResponse({ success: true }) }
+    cli.fetchMock.mockImplementation(async (input) => {
+      const { pathname } = new URL(String(input))
+      if (pathname === '/api/cli/auth/exchange') {
+        return jsonResponse({ token: { ...TOKEN_INFO, name: `laptop-${++issued}` }, value: token(issued) }, 201)
+      }
+      return pathname === '/api/me/token' ? respond.revoke() : jsonResponse(ME)
+    })
+    const revocations = () =>
+      cli.fetchMock.mock.calls
+        .map((_, i) => cli.request(i))
+        .filter(({ method }) => method === 'DELETE')
+        .map(({ url, headers }) => [url, headers.get('authorization')])
+    const login = (...options: string[]) => cli.run('auth', 'login', '--base-url', BASE_URL, ...options)
+    return { cli, respond, revocations, login }
+  }
+
+  it('ログアウトすると、手元から消してサーバー側でも失効する', async () => {
+    const { cli, revocations, login } = createLoginCli()
+    await login()
+
+    const { exitCode, stdout } = await cli.run('auth', 'logout')
+
+    expect(exitCode).toBe(0)
+    expect(JSON.parse(stdout)).toEqual({ loggedOut: true, revoked: true })
+    expect(revocations()).toEqual([[`${BASE_URL}/api/me/token`, `Bearer ${token(1)}`]])
+    expect(cli.keyring.values.size).toBe(0)
+  })
+
+  it('ログインし直すと、新しいトークンを保存してから古いものだけを失効する', async () => {
+    const { cli, revocations, login } = createLoginCli()
+    await login()
+    expect(revocations()).toEqual([])
+
+    expect((await login()).exitCode).toBe(0)
+
+    expect(revocations()).toEqual([[`${BASE_URL}/api/me/token`, `Bearer ${token(1)}`]])
+    expect(cli.keyring.values.get('default')).toBe(token(2))
+  })
+
+  it('別のサーバーにログインし直すと、古いトークンは元のサーバーにだけ送る', async () => {
+    const { revocations, login } = createLoginCli()
+    await login()
+    await login('--base-url', 'https://other.example.com')
+    expect(revocations()).toEqual([[`${BASE_URL}/api/me/token`, `Bearer ${token(1)}`]])
+  })
+
+  it('新しいトークンを保存できなければ、古いものを失効しない', async () => {
+    const { cli, revocations, login } = createLoginCli()
+    await login()
+    cli.deps.stores.keyring.set = cli.deps.stores.file.set = async () => {
+      throw new Error('disk full')
+    }
+    expect((await login()).exitCode).not.toBe(0)
+    expect(revocations()).toEqual([])
+  })
+
+  it('--profile の違うログインは失効しない', async () => {
+    const { revocations, login } = createLoginCli()
+    await login()
+    await login('--profile', 'staging')
+    expect(revocations()).toEqual([])
+  })
+
+  it('発行済みのトークンを --with-token で渡し直しても失効せず、別のトークンに替えたら失効する', async () => {
+    const { cli, revocations, login } = createLoginCli()
+    await login()
+    cli.deps.readStdin = async () => token(1)
+    await login('--with-token')
+    expect(revocations()).toEqual([])
+
+    cli.deps.readStdin = async () => TOKEN
+    await login('--with-token')
+    expect(revocations()).toEqual([[`${BASE_URL}/api/me/token`, `Bearer ${token(1)}`]])
+  })
+
+  it('失効できなくても、ログアウトは終えて、手動での失効を案内する', async () => {
+    const { cli, respond, login } = createLoginCli()
+    await login()
+    respond.revoke = () => jsonResponse({ error: 'Not Found' }, 404)
+
+    const { exitCode, stdout, stderr } = await cli.run('auth', 'logout')
+
+    expect(exitCode).toBe(0)
+    expect(JSON.parse(stdout)).toEqual({ loggedOut: true, revoked: false })
+    expect(stderr).toContain(`${BASE_URL}/settings/api-tokens`)
+    expect(stderr).not.toContain(token(1))
+    expect(cli.keyring.values.size).toBe(0)
+  })
+
+  it('期限切れのトークンなら、警告せずに終える', async () => {
+    const { cli, respond, login } = createLoginCli()
+    await login()
+    respond.revoke = () => jsonResponse({ error: 'expired', code: 'TOKEN_EXPIRED' }, 401)
+
+    const { stdout, stderr } = await cli.run('auth', 'logout')
+
+    expect(JSON.parse(stdout)).toEqual({ loggedOut: true, revoked: true })
+    expect(stderr).toBe('')
   })
 })
 

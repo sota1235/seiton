@@ -38,6 +38,8 @@ const TOKEN_WRITABLE = [
   'DELETE inventory/credentials/[credentialId]/admins',
   'DELETE inventory/credentials/[credentialId]/links',
   'DELETE inventory/locations/[locationId]',
+  // 呼び出しに使ったトークン自身の失効だけができる
+  'DELETE me/token',
   'DELETE notes/[noteId]',
   'DELETE notes/[noteId]/admins/[userId]',
   'DELETE notes/[noteId]/credentials/[credentialId]',

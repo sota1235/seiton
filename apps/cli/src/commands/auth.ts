@@ -39,9 +39,39 @@ function resolveProxyAuth(options: LoginOptions, current: ProxyAuth): ProxyAuth 
   return { mode, serviceAccount }
 }
 
+type SavedLogin = { value: string | null; name: string; baseUrl: string; proxyAuth: ProxyAuth }
+
+/** 保存済みのログイン。消したり上書きしたりする前に読んでおく。CLI が発行したものでなければ null */
+async function readIssuedLogin({ deps, profile, profileName }: CliContext): Promise<SavedLogin | null> {
+  if (!profile?.token?.issuedByLogin) return null
+  const { storage, name } = profile.token
+  // 読めなくてもログインとログアウトは続け、失効できなかったことだけを伝える
+  const value = await deps.stores[storage].get(profileName).catch(() => null)
+  return { value, name, baseUrl: profile.baseUrl, proxyAuth: profile.proxyAuth ?? { mode: 'none' } }
+}
+
+/** すでに使えないトークンのエラー。失効の目的は果たせている */
+const DEAD_TOKEN_CODES = ['TOKEN_INVALID', 'TOKEN_EXPIRED', 'TOKEN_REVOKED']
+
+/** 使わなくなったトークンをサーバー側で失効する。失敗しても、手元のログイン・ログアウトは取り消さない */
+async function revokeLogin(ctx: CliContext, { value, name, baseUrl, proxyAuth }: SavedLogin): Promise<boolean> {
+  try {
+    if (!value) throw new Error('its value could not be read')
+    await ctx.client(value, proxyAuth, baseUrl).request('/api/me/token', { method: 'DELETE' })
+    return true
+  } catch (err) {
+    if (err instanceof CliError && DEAD_TOKEN_CODES.includes(err.code)) return true
+    ctx.warn(
+      `The token "${name}" could not be revoked and may still be valid (${(err as Error).message}). Revoke it at ${baseUrl}/settings/api-tokens.`,
+    )
+    return false
+  }
+}
+
 async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
   const { deps, baseUrl } = ctx
   let proxyAuth = resolveProxyAuth(options, ctx.proxyAuth)
+  const previousLogin = await readIssuedLogin(ctx)
 
   const save = async (value: string, token: z.infer<typeof tokenInfoSchema>) => {
     // 途中で失敗しても、新しいトークンが前の接続先と組み合わさって送られないよう、先に接続先だけを書き換える
@@ -63,6 +93,8 @@ async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
         identifierHint: value.slice(-4),
         scope: token.scope,
         expiresAt: token.expiresAt,
+        // 発行済みのトークンを --with-token で渡し直しても、CLI が発行したことは変わらない
+        issuedByLogin: !options.withToken || value === previousLogin?.value,
       },
     })
   }
@@ -101,6 +133,12 @@ async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
     })
   }
 
+  // 新しいトークンを保存できたので、置き換えた古いトークンを失効する
+  if (previousLogin && previousLogin.value !== value) {
+    // 同じサーバーなら、プロキシの設定は今回使えたものに合わせる
+    await revokeLogin(ctx, previousLogin.baseUrl === baseUrl ? { ...previousLogin, proxyAuth } : previousLogin)
+  }
+
   if (deps.env['SEITON_TOKEN']) {
     ctx.warn('SEITON_TOKEN is set and takes precedence over the token you just saved.')
   }
@@ -110,9 +148,10 @@ async function login(ctx: CliContext, options: LoginOptions): Promise<void> {
 async function logout(ctx: CliContext): Promise<void> {
   const { profile, deps } = ctx
   if (!profile?.token) {
-    ctx.print({ loggedOut: false })
+    ctx.print({ loggedOut: false, revoked: false })
     return
   }
+  const issued = await readIssuedLogin(ctx)
   try {
     await deps.stores[profile.token.storage].delete(ctx.profileName)
   } catch (err) {
@@ -124,10 +163,14 @@ async function logout(ctx: CliContext): Promise<void> {
   }
   const { token, ...rest } = profile
   await saveProfile(deps.env, ctx.profileName, rest)
+  if (issued) {
+    ctx.print({ loggedOut: true, revoked: await revokeLogin(ctx, issued) })
+    return
+  }
   deps.stderr(
-    `The token "${token.name}" was removed from this machine but is still valid. Revoke it at ${profile.baseUrl}/settings/api-tokens.`,
+    `The token "${token.name}" was removed from this machine but is still valid, because it may be in use elsewhere. Revoke it at ${profile.baseUrl}/settings/api-tokens.`,
   )
-  ctx.print({ loggedOut: true })
+  ctx.print({ loggedOut: true, revoked: false })
 }
 
 async function status(ctx: CliContext): Promise<void> {
@@ -167,7 +210,7 @@ export function registerAuthCommands(program: Command, deps: CliDeps): void {
 
   auth
     .command('logout')
-    .description('Remove the saved token from this machine (does not revoke it)')
+    .description('Remove the saved token from this machine, and revoke it if a browser login issued it')
     .action(async (_options, command: Command) => {
       await logout(await CliContext.create(deps, command))
     })
