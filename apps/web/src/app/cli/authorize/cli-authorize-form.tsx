@@ -70,16 +70,19 @@ export function CliAuthorizeForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <p className="text-sm text-gray-600">
-        <span className="font-medium text-gray-900">{organizationName}</span> の{' '}
-        <span className="font-medium text-gray-900 break-all">{email}</span>{' '}
-        として操作できる API トークンを、このパソコンの CLI に発行します。
+      <p className="text-sm text-muted-foreground">
+        <span className="font-medium text-foreground">{organizationName}</span> の{' '}
+        <span className="font-medium text-foreground break-all">{email}</span>{' '}
+        として、このパソコンの CLI から操作できるようにします。
       </p>
-      <p className="text-sm text-orange-700 bg-orange-50 border border-orange-200 rounded-md px-3 py-2">
+      <p className="text-sm border border-warning-border bg-warning-subtle text-warning rounded-md px-3 py-2">
         自分で <code>seiton auth login</code> を実行した場合だけ承認してください。
       </p>
       {error && <ErrorBanner message={error} />}
       <ApiTokenFields value={input} onChange={setInput} />
+      <p className="text-xs text-muted-foreground">
+        30 日間使わないと、有効期限の前でもログインが切れます。
+      </p>
       <FormFooter
         onCancel={() => window.location.assign(cliCallbackUrl(port, { error: 'access_denied', state }))}
         submitLabel="承認"

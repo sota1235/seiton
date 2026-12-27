@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   deleteWhere: vi.fn().mockResolvedValue(undefined),
   forUpdate: vi.fn(),
   assertCanIssueApiToken: vi.fn(),
-  issueApiToken: vi.fn(),
+  issueCliLogin: vi.fn(),
 }))
 
 vi.mock('../index', () => {
@@ -39,10 +39,8 @@ vi.mock('../index', () => {
     },
   }
 })
-vi.mock('./api-token-service', () => ({
-  assertCanIssueApiToken: mocks.assertCanIssueApiToken,
-  issueApiToken: mocks.issueApiToken,
-}))
+vi.mock('./api-token-service', () => ({ assertCanIssueApiToken: mocks.assertCanIssueApiToken }))
+vi.mock('./cli-login-service', () => ({ issueCliLogin: mocks.issueCliLogin }))
 
 import { CliAuthCodeError, createCliAuthCode, exchangeCliAuthCode } from './cli-auth-service'
 
@@ -81,7 +79,7 @@ describe('createCliAuthCode', () => {
     })
     expect(JSON.stringify(values)).not.toContain(code)
     expect(values.expiresAt.getTime() - values.createdAt.getTime()).toBe(600_000)
-    expect(mocks.issueApiToken).not.toHaveBeenCalled()
+    expect(mocks.issueCliLogin).not.toHaveBeenCalled()
   })
 
   it('トークンの上限に達していればコードを発行しない', async () => {
@@ -107,12 +105,12 @@ describe('exchangeCliAuthCode', () => {
 
   it('コードを消費し、承認された内容のトークンを発行する', async () => {
     mocks.row = row
-    mocks.issueApiToken.mockResolvedValue({ value: 'v' })
+    mocks.issueCliLogin.mockResolvedValue({ accessToken: 'v' })
 
-    await expect(exchangeCliAuthCode({ code: 'c', codeVerifier: VERIFIER })).resolves.toEqual({ value: 'v' })
+    await expect(exchangeCliAuthCode({ code: 'c', codeVerifier: VERIFIER })).resolves.toEqual({ accessToken: 'v' })
     expect(mocks.forUpdate).toHaveBeenCalledWith('update')
     expect(mocks.updateSet).toHaveBeenCalledWith({ consumedAt: expect.any(Date) })
-    expect(mocks.issueApiToken.mock.calls[0]![1]).toEqual({
+    expect(mocks.issueCliLogin.mock.calls[0]![1]).toEqual({
       organizationId: 'org-1',
       name: 'laptop',
       scope: 'write',
@@ -130,7 +128,7 @@ describe('exchangeCliAuthCode', () => {
     mocks.row = found
 
     await expect(exchangeCliAuthCode({ code: 'c', codeVerifier })).rejects.toBeInstanceOf(CliAuthCodeError)
-    expect(mocks.issueApiToken).not.toHaveBeenCalled()
+    expect(mocks.issueCliLogin).not.toHaveBeenCalled()
     expect(mocks.updateSet).not.toHaveBeenCalled()
   })
 

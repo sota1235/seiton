@@ -3,7 +3,7 @@
  * AWS のアクセスキー ID（AKIA...）は公開の識別子で、メモに書くことがあるため含めない
  */
 const SECRET_PATTERNS = [
-  /(?<![A-Za-z0-9])seiton_pat_[\w-]{20,}/g,
+  /(?<![A-Za-z0-9])seiton_(?:pat|at|rt)_[\w-]{20,}/g,
   // OpenAI・Anthropic など。`sk-learn` のような単語のつながりは、英数字が長く続かないので当たらない
   /(?<![A-Za-z0-9])sk-[\w-]*[A-Za-z0-9]{16}/g,
   /(?<![A-Za-z0-9])[sr]k_live_[A-Za-z0-9]{16}/g,

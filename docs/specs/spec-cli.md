@@ -106,6 +106,8 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 
 ### 5.1 Personal Access Token（PAT）
 
+画面で発行し、CI やスクリプトで使うトークン。CLI のブラウザログインは、これとは別の短命なトークンを使う（§5.6）。
+
 | 項目 | 仕様 |
 |---|---|
 | 発行 | Web UI の `/settings/api-tokens`（設定の「API トークン」タブ）。名前（用途）・スコープ・有効期限を指定。**値は発行時に一度だけ表示**し、以後は表示しない |
@@ -114,19 +116,19 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 | 保存 | SHA-256 ハッシュ（hex 64 文字）と末尾 4 文字（hint）のみ。**値は保存しない**（設計ルール「NHI の値は DB に保存しない」に準拠） |
 | 有効期限 | 既定 90 日、最大 365 日。無期限は選べない |
 | スコープ | `read` / `write` の 2 値。`write` は `read` を含む |
-| 失効 | UI から即時失効（`revoked_at`）。CLI がブラウザログインで発行したものは、ログアウトと再ログインで自動的に失効する（§5.6）。ユーザーの削除・ロール変更は毎リクエストの DB 参照で即時反映（既存 `withAuth` と同じ） |
+| 失効 | UI から即時失効（`revoked_at`）。ユーザーの削除・ロール変更は毎リクエストの DB 参照で即時反映（既存 `withAuth` と同じ） |
 | 最終使用 | `last_used_at` を更新する。書き込み負荷を抑えるため、前回更新から 5 分以上経過したときだけ更新する |
 | 上限 | 1 ユーザーあたり有効トークン 10 個まで（放置トークンの増殖防止） |
 
 ### 5.2 API 側の受け入れ（`withAuth` の拡張）
 
-- `Authorization: Bearer seiton_pat_...` ヘッダがあれば PAT 認証、無ければ従来のセッション Cookie 認証にフォールバックする。両方あれば PAT を優先する
+- `Authorization: Bearer seiton_pat_...`（CLI のアクセストークンは `seiton_at_...`。以下、同じ扱い）ヘッダがあれば PAT 認証、無ければ従来のセッション Cookie 認証にフォールバックする。両方あれば PAT を優先する
 - PAT 認証の流れ: プレフィックス確認 → SHA-256 → `api_tokens.token_hash` で検索 → 失効・期限切れなら 401 → 紐づくユーザーとロールを DB から取得 → `AuthContext` を組み立てる
 - `AuthContext` に `actor`（§7.4）と `token`（`id` / `name` / `scope` / `expiresAt`。セッションなら `null`）を追加する。PAT のヘッダがあれば、無効でもセッションにはフォールバックしない
 - **スコープの強制は `withAuth` 内で一律に行う**: `read` トークンで `GET` / `HEAD` 以外のメソッドを呼ぶと 403 `{ error: 'Forbidden', code: 'TOKEN_SCOPE' }`。ルートごとに判定を書かない（漏れを防ぐ）。RBAC の `requirePermission` はこれとは独立に従来通り動く
 - PAT を受け付けないルート: `/api/auth/*`（Auth.js）、`/api/internal/*`（slack-app 専用の秘密）に加え、画面からだけ行う操作（トークンの発行・失効、CLI ログインの承認、ロール・チームの変更、サービス設定、ノートのテンプレート、インテグレーションの接続・認証情報・切断）。`withAuth` の `sessionOnly` で指定し、403 `TOKEN_NOT_ALLOWED` を返す。PAT で呼べる変更系ルートは `api-token-access.test.ts` で一覧管理し、追加時に判断を強制する
 - CSRF: Bearer ヘッダはブラウザが自動付与しないため、PAT 経路に CSRF 対策は不要
-- 失敗時のレスポンスは既存と同じ `{ error: string }` に `code` を追加する（`TOKEN_EXPIRED` / `TOKEN_REVOKED` / `TOKEN_SCOPE` / `TOKEN_INVALID` / `TOKEN_NOT_ALLOWED`）。CLI はこの `code` でヒントを出し分ける（§8.4）
+- 失敗時のレスポンスは既存と同じ `{ error: string }` に `code` を追加する（`TOKEN_EXPIRED` / `TOKEN_REVOKED` / `TOKEN_SCOPE` / `TOKEN_INVALID` / `TOKEN_NOT_ALLOWED`。更新では `TOKEN_REUSED` も）。CLI はこの `code` でヒントを出し分ける（§8.4）
 
 ### 5.3 前段プロキシ（Cloud IAP 等）との共存
 
@@ -205,12 +207,12 @@ self-signed JWT の組み立て（`aud` = 完全 URL、`iss` = `sub` = SA、1 �
 `gh auth login` / `gcloud auth login` と同様に、ブラウザで承認して CLI にトークンを渡す。npm で配布する CLI の最初の体験になるため、**既定のログイン手段として Phase 1 で提供する**。UI で発行した PAT を標準入力から渡す `auth login --with-token` は、SSH 先など loopback が使えない環境向けに残す。
 
 1. `seiton auth login` が `127.0.0.1` の空きポートで一時 HTTP サーバーを起動し、`state` と PKCE の `code_verifier` を生成する
-2. ブラウザで `<base_url>/cli/authorize?port=<port>&state=<state>&code_challenge=<challenge>` を開く（IAP・Google ログインを通過するのはブラウザ）。開けない場合に備えて URL を stderr にも出す
+2. ブラウザで `<base_url>/cli/authorize?port=<port>&state=<state>&code_challenge=<challenge>&v=2` を開く（IAP・Google ログインを通過するのはブラウザ）。開けない場合に備えて URL を stderr にも出す
 3. ユーザーがページで「トークンの名前・スコープ・期限」を確認して承認すると、web は承認内容と `code_challenge` を `cli_auth_codes` に保存し（コードはハッシュのみ・有効期限 10 分）、`http://127.0.0.1:<port>/callback?code=...&state=...` に遷移する（コードは `POST /api/cli/auth/authorize` が JSON で返し、遷移は画面側で行う）。遷移先のホストは `127.0.0.1` に固定し、`port` だけを受け取る
-4. CLI が `state` を照合し、`POST /api/cli/auth/exchange`（`code` + `code_verifier`）を呼ぶ。web は検証に成功した時点で初めて `api_tokens` を作成し、PAT の値をレスポンスで 1 回だけ返す。コードの消費とトークンの作成は同じトランザクションで行い、コードは一度で無効化する
-5. CLI が PAT を §5.5 の保管先（既定はキーチェーン）に保存する
+4. CLI が `state` を照合し、`POST /api/cli/auth/exchange`（`code` + `code_verifier`）を呼ぶ。web は検証に成功した時点で初めて `api_tokens` を作成し、アクセストークンとリフレッシュトークン（§5.6）をレスポンスで 1 回だけ返す。コードの消費とトークンの作成は同じトランザクションで行い、コードは一度で無効化する
+5. CLI が受け取ったトークンを §5.5 の保管先（既定はキーチェーン）に保存する
 
-PAT の値はサーバーに保存しない（§5.1）ため、承認時ではなく交換時に生成する。承認後に CLI が交換しなければトークンは作られない。
+トークンの値はサーバーに保存しないため、承認時ではなく交換時に生成する。承認後に CLI が交換しなければトークンは作られない。
 
 前段プロキシがある環境では、手順 4 は CLI からの直接のリクエストなので §5.3 の `proxyAuth` が必要になる。
 
@@ -227,27 +229,44 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 | Linux | Secret Service（GNOME Keyring / KWallet 等） | D-Bus 上に Secret Service が動いていることが前提。ヘッドレス・コンテナ・WSL では無いことが多く、フォールバックになる |
 
 - **実装**: `@napi-rs/keyring`（Rust 製、プラットフォーム別のプリビルドバイナリを npm 配布。`keytar` はメンテナンス終了のため使わない）。npm 配布と相性がよく、ユーザー側にビルド環境を要求しない
-- **格納単位**: service = `seiton-cli`、account = `<profile>`（既定 `default`）。値は PAT のみ。ID トークン等の短命な値は入れない
+- **格納単位**: service = `seiton-cli`、account = `<profile>`（既定 `default`）。値は PAT、またはブラウザログインの発行元・アクセストークン・リフレッシュトークンをまとめた JSON。2 つのトークンが食い違わないよう 1 つの値にする。前段プロキシ用の短命な値は入れない
 - **メタデータはファイルに置く**: `~/.config/seiton/config.json` に プロファイルごとの `baseUrl` / `proxyAuth` / トークン名・末尾 4 文字・スコープ・期限・`storage: keyring | file` を保存する。トークンは発行元の接続先（`baseUrl`）と組で扱い、`--base-url` などで別の接続先を指定したときは送らない
 - **フォールバック**: キーチェーンが使えない場合、`auth login` は `storage: file` に切り替えて `~/.config/seiton/credentials.json`（`0600`）に保存し、stderr に警告を出す。明示的に `--storage file` を渡したときも同様。パーミッションが緩いファイルは読み込み時に警告する
 - **CI・非対話環境**: `SEITON_TOKEN` と `SEITON_BASE_URL` 環境変数を使う。キーチェーンには触らない
 - **解決順序（先勝ち）**: `SEITON_TOKEN` > 保存済みのトークン（キーチェーンまたは `credentials.json`。どちらに保存したかは `config.json` の `storage` で分かる）。トークンをフラグで受け取ると shell history や `ps` に残るため、`--token` は提供しない
-- **MCP サーバー**: 起動時に一度だけキーチェーンから読み、以後は接続先と組でプロセス内に保持する（ツール呼び出しのたびに確認ダイアログが出ないように）。認証で拒否されたときだけ読み直し、再ログインされていれば新しいトークンでやり直す
-- **削除**: `auth logout` はキーチェーンのエントリと `config.json` のトークンメタデータを消す。ブラウザログインで発行したものは、サーバー側でも失効する（§5.6）
+- **MCP サーバー**: 起動時に一度だけキーチェーンから読み、以後は接続先と組でプロセス内に保持する（ツール呼び出しのたびに確認ダイアログが出ないように）。認証で拒否されたときだけ読み直し、アクセストークンが切れていれば更新し、再ログインされていれば新しいトークンでやり直す
+- **削除**: `auth logout` はキーチェーンのエントリと `config.json` のトークンメタデータを消す。ブラウザログインは、サーバー側でも失効する（§5.6）
 
 接続先は `--base-url` > `SEITON_BASE_URL` > `config.json` の `baseUrl`。`--profile <name>`（`SEITON_PROFILE`）で複数環境（staging / 本番）を切り替えられる。`http://` は `localhost` / `127.0.0.1` 以外では拒否する。
 
 **エージェントにトークンを見せない**: キーチェーン保管なら、エージェントが `env` を出力しても `~/.config/seiton/` を `cat` してもトークン値は現れない。これが環境変数やファイルよりキーチェーンを既定にする最大の理由である。エージェントは `seiton auth status` で「ログイン済みか・どの組織か・スコープ・期限」だけを知ればよく、トークンの値を知る必要はない。
 
-### 5.6 不要になったトークンの失効
+### 5.6 ログインの更新と失効
 
-ブラウザログインは毎回新しいトークンを発行する。古いものを残さないよう、CLI が自分で失効する。
+ブラウザログインでは PAT を発行せず、短命なアクセストークンとリフレッシュトークンの組を渡す（[ADR 029](../adr/029-cli-refresh-tokens.md)）。**1 件のログインを `api_tokens` の 1 行で表し**、更新しても行は変わらない。そのため、失効は両方のトークンに効き、監査ログからも同じログインとして追える。
 
-- **対象**: ブラウザログインで発行したトークン（`config.json` の `issuedByLogin`）だけ。`--with-token` で渡されたものと、印のない 0.1.0 のログインは、別の場所でも使われている可能性があるため失効しない
-- **ログアウト**: 手元のトークンを消してから失効する
-- **再ログイン**: 新しいトークンを保存してから、置き換えた古いトークンを、発行元の接続先で失効する。`--profile` が違うものには触れない
-- **失敗したとき**: ログインとログアウトは成功のまま、警告と UI での失効手順を出す。期限切れ・失効済みのトークンは成功として扱う
-- **API**: `DELETE /api/me/token` は、呼び出しに使ったトークン自身だけを失効する。`read` スコープでも呼べる（`withAuth` の `allowReadToken`）
+| | アクセストークン | リフレッシュトークン |
+|---|---|---|
+| 形式 | `seiton_at_` + 43 文字 | `seiton_rt_` + 86 文字（ログイン中ずっと変わらない 43 文字 + 更新のたびに変わる 43 文字） |
+| 使い道 | `Authorization` ヘッダ。PAT と同じ扱い | 更新と失効だけ。`Authorization` ヘッダでは受け付けない |
+| 期限 | 1 時間 | 30 日使わなければ切れる。使い続けても、承認時に選んだ期限（既定 90 日）まで |
+
+**更新**（`POST /api/cli/auth/refresh`）
+
+- どちらのトークンも新しい値に入れ替え、古い値は使えなくする
+- 使用済みのリフレッシュトークンが使われたら、盗まれた疑いがあるためログインごと失効し、`TOKEN_REUSED` を返す。理由（`revoked_reason`）は API トークンの一覧に表示する
+- レスポンスが CLI に届かないことがあるため、更新から 2 分間だけは 1 つ前の値でのやり直しを認める。このとき、先に渡した値は使用済みの扱いになる
+- CLI は、期限の 1 分前を過ぎているか、`TOKEN_EXPIRED` / `TOKEN_INVALID` で拒否されたときに更新し、1 度だけやり直す。期限は残り秒数（`expiresIn`）で受け取り、手元の時計のずれに影響されないようにする
+- 同じ端末の CLI と MCP サーバーが同時に更新しないよう、設定ディレクトリの `token.lock` で 1 つずつにする。ログインとログアウトの書き込みも同じロックを使う
+
+**失効**
+
+- 画面の一覧から、本人は自分のもの、管理者は組織内のすべてを失効できる（PAT と同じ操作）。次のリクエストから効く
+- CLI は、ログアウトと再ログインで使わなくなったログインを `POST /api/cli/auth/revoke` で失効する。再ログインでは、新しいものを保存してから、古いものを発行元の接続先で失効する。`--profile` が違うものには触れない
+- 失効に失敗しても、ログインとログアウトは成功のまま、警告と画面での失効手順を出す
+- `--with-token` で渡された PAT は、別の場所でも使われている可能性があるため失効しない
+
+**互換性**: CLI 0.1.0 はリフレッシュトークンを扱えないため、新しくログインできない（承認画面で更新を促す）。0.1.0 で発行済みの PAT は期限まで使える。
 
 トークンを台帳（Credential）には載せない。理由は [ADR 028](../adr/028-api-tokens-outside-inventory.md)。
 
@@ -277,7 +296,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 | コマンド | 対応 API | 説明 |
 |---|---|---|
 | `auth login [--with-token] [--no-browser] [--storage keyring\|file] [--proxy-auth <mode>] [--proxy-service-account <email>]` | `POST /api/cli/auth/exchange`・`GET /api/me`（新設） | 既定はブラウザログイン（§5.4）。`--with-token` は UI で発行した PAT を標準入力から受け取って保存する |
-| `auth logout` | `DELETE /api/me/token` | 保存したトークンを削除し、ブラウザログインで発行したものなら失効する（§5.6） |
+| `auth logout` | `POST /api/cli/auth/revoke` | 保存したトークンを削除し、ブラウザログインなら失効する（§5.6） |
 | `auth status` | `GET /api/me` | 接続先・ログイン状態・トークンの出所（keyring / file / env）・スコープ・期限・`proxyAuth` |
 | `whoami` | `GET /api/me` | ユーザー・組織・ロール・`authMethod`・トークン名 |
 
@@ -409,9 +428,12 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 | `token_hash` | varchar(64) UNIQUE | SHA-256 hex |
 | `identifier_hint` | varchar(50) | 末尾 4 文字 |
 | `scope` | varchar(50) | `read` / `write` |
-| `expires_at` | timestamptz NOT NULL | |
+| `expires_at` | timestamptz NOT NULL | CLI のログインでは、使わないまま過ぎると切れる日時（更新のたびに延びる） |
 | `last_used_at` | timestamptz | |
 | `revoked_at` | timestamptz | |
+| `revoked_reason` | varchar(50) | 自動で失効した理由（`refresh_token_reuse`） |
+| `access_expires_at` / `max_expires_at` | timestamptz | CLI のログインだけ（PAT は NULL）。アクセストークンの期限と、使い続けても切れる日時 |
+| `refresh_family_hash`（UNIQUE）/ `refresh_secret_hash` / `previous_refresh_secret_hash` / `refreshed_at` | varchar(64) ×3 / timestamptz | CLI のログインだけ。リフレッシュトークンの変わらない部分・今の値・1 つ前の値のハッシュと、最後に更新した日時 |
 | `created_at` / `updated_at` | timestamptz | |
 
 インデックス: `token_hash`（unique）、`(organization_id, user_id)`。マイグレーションは手書きで追加し、journal の `when` は作成時点の実タイムスタンプを使う（`CLAUDE.md`「DB 処理の指針」）。追加後に `pnpm db:erd` を実行する。
@@ -423,12 +445,13 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 | メソッド | パス | 認証 | 概要 |
 |---|---|---|---|
 | `GET` | `/api/me` | セッション / PAT | 現在のユーザー・組織・ロール・`authMethod`・トークン情報（`id` / `name` / `scope` / `expiresAt`）。CLI の疎通確認とログイン状態の表示に使う |
-| `DELETE` | `/api/me/token` | PAT（`read` でも可） | 呼び出しに使ったトークン自身の失効。§5.6 |
 | `GET` | `/api/settings/api-tokens` | セッションのみ | 自分のトークン一覧（admin は `?all=true` で組織内全件）。値は返さない |
 | `POST` | `/api/settings/api-tokens` | セッションのみ | 発行。body: `{ name, scope, expiresInDays }`。**レスポンスにだけ値を含める** |
 | `DELETE` | `/api/settings/api-tokens/:id` | セッションのみ | 失効。admin は他人のトークンも失効できる |
 | `POST` | `/api/cli/auth/authorize` | セッションのみ | ブラウザログインの承認。CLI に渡す一度きりのコードを返す。§5.4 |
 | `POST` | `/api/cli/auth/exchange` | なし（コード + PKCE で認証） | ブラウザログインのコード交換。トークンを作成し、**レスポンスにだけ値を含める**。§5.4 |
+| `POST` | `/api/cli/auth/refresh` | なし（リフレッシュトークンで認証） | アクセストークンとリフレッシュトークンの更新。§5.6 |
+| `POST` | `/api/cli/auth/revoke` | なし（リフレッシュトークンで認証） | ログインの失効。使えない値でも成功を返す。§5.6 |
 
 `/api/me` はサービス層を通さない読み取りのみだが、トークン発行・失効は `packages/db/src/services/api-token-service.ts` に集約し、監査ログ（`api_token.create` / `api_token.revoke`）を記録する。ハッシュ化・乱数生成もサービス層に置き、Route Handler は入力検証だけを行う。
 
@@ -601,7 +624,7 @@ npm で配布する CLI の最初の体験になるため、Phase 1 に前倒し
 
 ## 12. 論点
 
-影響の大きい決定は ADR に記録している: 監査ログの操作者（[010](../adr/010-audit-log-actor.md)）、前段プロキシ（[011](../adr/011-iap-independent-cli.md)）、ログインとトークンの保管（[012](../adr/012-cli-browser-login.md)）、トークンを台帳に載せないこと（[028](../adr/028-api-tokens-outside-inventory.md)）、npm での配布（[013](../adr/013-cli-npm-distribution.md)）。
+影響の大きい決定は ADR に記録している: 監査ログの操作者（[010](../adr/010-audit-log-actor.md)）、前段プロキシ（[011](../adr/011-iap-independent-cli.md)）、ログインとトークンの保管（[012](../adr/012-cli-browser-login.md)）、短命なトークンと更新（[029](../adr/029-cli-refresh-tokens.md)）、トークンを台帳に載せないこと（[028](../adr/028-api-tokens-outside-inventory.md)）、npm での配布（[013](../adr/013-cli-npm-distribution.md)）。
 
 | # | 論点 | 選択肢 | 推奨 |
 |---|---|---|---|

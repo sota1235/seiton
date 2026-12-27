@@ -22,7 +22,7 @@ export const LimitExceeded: Story = {
   args: {
     onCreate: async () => ({
       ok: false,
-      error: '有効な API トークンは 1 人 10 個までです。使っていないトークンを失効してください',
+      error: '有効な API トークンと CLI のログインは、合わせて 1 人 10 個までです。使っていないトークンを失効してください',
     }),
   },
 }

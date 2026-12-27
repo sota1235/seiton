@@ -6,7 +6,18 @@ import { describe, expect, it, vi } from 'vitest'
 import { saveProfile } from './config'
 import { CliContext } from './context'
 import { createMcpServerFactory } from './mcp'
-import { BASE_URL, createTestCli, jsonResponse, loggedInEnv, ME, TOKEN, TOKEN_INFO } from './test-helpers'
+import {
+  accessToken,
+  BASE_URL,
+  createTestCli,
+  issuedLogin,
+  jsonResponse,
+  loggedInEnv,
+  ME,
+  refreshToken,
+  TOKEN,
+  TOKEN_INFO,
+} from './test-helpers'
 
 const NEW_TOKEN = `seiton_pat_${'b'.repeat(39)}WXYZ`
 
@@ -245,6 +256,43 @@ describe('トークン', () => {
 
     expect((await call('seiton_team_list')).isError).toBe(false)
     expect(cli.request(1).url).toBe('https://other.example.com/api/teams')
+  })
+
+  async function browserLoginCli() {
+    const cli = createTestCli()
+    await saveProfile(cli.deps.env, 'default', profile(BASE_URL))
+    const { accessToken: value, refreshToken: refresh } = issuedLogin(1)
+    const tokens = { baseUrl: BASE_URL, accessToken: value, accessExpiresAt: Date.now() + 3_600_000, refreshToken: refresh }
+    cli.keyring.values.set('default', JSON.stringify(tokens))
+    return cli
+  }
+
+  it('アクセストークンが切れたら、同時に呼ばれても 1 度だけ更新してやり直す', async () => {
+    const cli = await browserLoginCli()
+    const { call } = await connect(cli)
+    cli.fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/cli/auth/refresh')) return jsonResponse(issuedLogin(2))
+      const isNew = new Headers(init?.headers).get('authorization') === `Bearer ${accessToken(2)}`
+      return isNew ? jsonResponse({ items: [] }) : jsonResponse({ code: 'TOKEN_EXPIRED' }, 401)
+    })
+
+    const results = await Promise.all([call('seiton_team_list'), call('seiton_user_list')])
+
+    expect(results.map(({ isError }) => isError)).toEqual([false, false])
+    const refreshes = cli.fetchMock.mock.calls.map((_, i) => cli.request(i)).filter(({ url }) => url.endsWith('/refresh'))
+    expect(refreshes.map(({ body }) => body)).toEqual([{ refreshToken: refreshToken(1) }])
+  })
+
+  it('更新できなければ、その理由を返す', async () => {
+    const cli = await browserLoginCli()
+    const { call } = await connect(cli)
+    cli.fetchMock.mockImplementation(async (input) =>
+      jsonResponse({ code: String(input).endsWith('/refresh') ? 'TOKEN_REUSED' : 'TOKEN_EXPIRED' }, 401),
+    )
+    const { isError, texts } = await call('seiton_team_list')
+    expect(isError).toBe(true)
+    expect(texts.join()).toContain('TOKEN_REUSED')
+    expect(texts.join()).not.toMatch(/seiton_[ar]t_/)
   })
 
   it('再ログインしていなければ、やり直さずにエラーを返す', async () => {

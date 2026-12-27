@@ -6,6 +6,7 @@ import { inputSchema, MCP_INSTRUCTIONS, optionName } from './commands/guide'
 import { API_COMMANDS } from './commands/register'
 import type { CliContext, CliDeps } from './context'
 import { CliError, EXIT_CODES, usageError } from './errors'
+import { isStaleToken } from './login-token'
 import { toSafeJson } from './output'
 import { tryRun } from './program'
 
@@ -46,10 +47,15 @@ export async function createMcpServerFactory(
     const used = session
     let result = await runTool(ctx, used, definition, args)
     if (result.error?.exitCode === EXIT_CODES.AUTH || result.error?.code === 'PROXY_AUTH') {
-      // 起動したあとに再ログインしていれば、新しい接続先とトークンでやり直す。
+      // アクセストークンが切れていれば更新し、起動したあとに再ログインしていれば新しい接続先とトークンを使う。
       // 認証か前段のプロキシで拒否されたので、まだ何も実行されていない
-      const latest = await resolveContext().then(resolveSession).catch(() => null)
-      if (latest && (latest.token !== used.token || latest.baseUrl !== used.baseUrl)) {
+      const isStale = isStaleToken(result.error)
+      const latest = await resolveContext()
+        .then((latestCtx) => resolveSession(latestCtx, isStale ? used.token : null))
+        .catch((err: unknown) => (err instanceof CliError ? err : null))
+      if (latest instanceof CliError) {
+        if (isStale) return errorResult(latest)
+      } else if (latest && (latest.token !== used.token || latest.baseUrl !== used.baseUrl)) {
         session = latest
         result = await runTool(ctx, latest, definition, args)
       }
@@ -71,8 +77,8 @@ export async function createMcpServerFactory(
 }
 
 /** キーチェーンの確認を毎回出さないよう、起動時に 1 度だけ読んで使い回す */
-async function resolveSession(ctx: CliContext): Promise<Session> {
-  return { baseUrl: ctx.baseUrl, token: (await ctx.token()).value }
+async function resolveSession(ctx: CliContext, rejected: string | null = null): Promise<Session> {
+  return { baseUrl: ctx.baseUrl, token: (await ctx.token(rejected)).value }
 }
 
 async function hasWriteScope(ctx: CliContext, token: string): Promise<boolean> {

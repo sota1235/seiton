@@ -26,6 +26,9 @@ const PUBLIC_ROUTES = [
   'health',
   // コードと PKCE の code_verifier で認証する
   'cli/auth/exchange',
+  // リフレッシュトークンで認証する
+  'cli/auth/refresh',
+  'cli/auth/revoke',
 ]
 
 /**
@@ -38,8 +41,6 @@ const TOKEN_WRITABLE = [
   'DELETE inventory/credentials/[credentialId]/admins',
   'DELETE inventory/credentials/[credentialId]/links',
   'DELETE inventory/locations/[locationId]',
-  // 呼び出しに使ったトークン自身の失効だけができる
-  'DELETE me/token',
   'DELETE notes/[noteId]',
   'DELETE notes/[noteId]/admins/[userId]',
   'DELETE notes/[noteId]/credentials/[credentialId]',

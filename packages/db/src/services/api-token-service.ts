@@ -4,7 +4,9 @@ import { createId } from '@paralleldrive/cuid2'
 import {
   API_TOKEN_MAX_ACTIVE_PER_USER,
   API_TOKEN_PREFIX,
-  isApiTokenFormat,
+  isBearerTokenFormat,
+  type ApiTokenKind,
+  type ApiTokenRevokedReason,
   type ApiTokenScope,
   type UserRole,
 } from '@seiton/shared'
@@ -12,7 +14,7 @@ import { db } from '../index'
 import { apiTokens } from '../schema/api-tokens'
 import { users } from '../schema/users'
 import { createAuditLog } from '../audit-log-helper'
-import type { HumanActor } from '../actor'
+import type { Actor, HumanActor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -29,8 +31,13 @@ export class ApiTokenServiceError extends Error {
   }
 }
 
-function hashToken(value: string): string {
+export function hashToken(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex')
+}
+
+/** プレフィックスの後ろに付ける乱数（32 バイト。base64url で 43 文字） */
+export function randomTokenPart(): string {
+  return randomBytes(32).toString('base64url')
 }
 
 /** ハッシュを含めずに返す列 */
@@ -43,6 +50,8 @@ const PUBLIC_COLUMNS = {
   expiresAt: true,
   lastUsedAt: true,
   revokedAt: true,
+  revokedReason: true,
+  maxExpiresAt: true,
   createdAt: true,
 } as const
 
@@ -55,7 +64,7 @@ export type CreateApiTokenParams = {
   actor: HumanActor
 }
 
-type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
+export type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0]
 
 /**
  * ユーザーが組織に所属し、有効なトークンの上限に達していないことを確かめる。
@@ -84,7 +93,7 @@ export async function assertCanIssueApiToken(tx: Tx, organizationId: string, use
     )
   if (active.length >= API_TOKEN_MAX_ACTIVE_PER_USER) {
     throw new ApiTokenServiceError(
-      `有効な API トークンは 1 人 ${API_TOKEN_MAX_ACTIVE_PER_USER} 個までです。使っていないトークンを失効してください`,
+      `有効な API トークンと CLI のログインは、合わせて 1 人 ${API_TOKEN_MAX_ACTIVE_PER_USER} 個までです。使っていないトークンを失効してください`,
       'LIMIT_EXCEEDED',
     )
   }
@@ -95,12 +104,32 @@ export async function assertCanIssueApiToken(tx: Tx, organizationId: string, use
  * 値（`value`）を返すのはこの 1 回だけで、DB にはハッシュしか残さない
  */
 export async function issueApiToken(tx: Tx, params: CreateApiTokenParams) {
-  const { organizationId, name, scope, expiresInDays, actor } = params
+  const value = `${API_TOKEN_PREFIX}${randomTokenPart()}`
+  const now = new Date()
+  const expiresAt = new Date(now.getTime() + params.expiresInDays * DAY_MS)
+  return { token: await insertApiToken(tx, params, { kind: 'personal', value, now, expiresAt }), value }
+}
+
+type NewToken = {
+  kind: ApiTokenKind
+  value: string
+  now: Date
+  expiresAt: Date
+  /** CLI のログインだけが持つ列 */
+  login?: Pick<
+    typeof apiTokens.$inferInsert,
+    'accessExpiresAt' | 'maxExpiresAt' | 'refreshFamilyHash' | 'refreshSecretHash'
+  >
+}
+
+/** 上限を確かめてから行を作り、監査ログを残す。値は受け取るが、保存するのはハッシュだけ */
+export async function insertApiToken(
+  tx: Tx,
+  { organizationId, name, scope, actor }: Omit<CreateApiTokenParams, 'expiresInDays'>,
+  { kind, value, now, expiresAt, login }: NewToken,
+) {
   const userId = actor.actorId
   await assertCanIssueApiToken(tx, organizationId, userId)
-
-  const value = `${API_TOKEN_PREFIX}${randomBytes(32).toString('base64url')}`
-  const now = new Date()
 
   const token = {
     id: createId(),
@@ -108,13 +137,14 @@ export async function issueApiToken(tx: Tx, params: CreateApiTokenParams) {
     name,
     identifierHint: value.slice(-4),
     scope,
-    expiresAt: new Date(now.getTime() + expiresInDays * DAY_MS),
+    expiresAt,
     lastUsedAt: null,
     revokedAt: null,
     createdAt: now,
   }
   await tx.insert(apiTokens).values({
     ...token,
+    ...login,
     organizationId,
     tokenHash: hashToken(value),
     updatedAt: now,
@@ -128,16 +158,17 @@ export async function issueApiToken(tx: Tx, params: CreateApiTokenParams) {
       resourceType: RESOURCE_TYPES.API_TOKEN,
       resourceId: token.id,
       after: {
+        kind,
         name,
         scope,
         identifierHint: token.identifierHint,
-        expiresAt: token.expiresAt.toISOString(),
+        expiresAt: (login?.maxExpiresAt ?? expiresAt).toISOString(),
       },
     },
     tx,
   )
 
-  return { token, value }
+  return token
 }
 
 /** API トークンを発行する */
@@ -153,7 +184,7 @@ export type ListApiTokensParams = {
 
 /** API トークンの一覧（新しい順）。ハッシュは返さない */
 export async function listApiTokens({ organizationId, userId }: ListApiTokensParams) {
-  return db.query.apiTokens.findMany({
+  const rows = await db.query.apiTokens.findMany({
     columns: PUBLIC_COLUMNS,
     where: and(
       eq(apiTokens.organizationId, organizationId),
@@ -162,6 +193,7 @@ export async function listApiTokens({ organizationId, userId }: ListApiTokensPar
     with: { user: { columns: { id: true, name: true } } },
     orderBy: [desc(apiTokens.createdAt)],
   })
+  return rows.map((row) => ({ ...row, kind: row.maxExpiresAt ? ('cli' as const) : ('personal' as const) }))
 }
 
 export type RevokeApiTokenParams = {
@@ -172,7 +204,8 @@ export type RevokeApiTokenParams = {
 }
 
 /**
- * API トークンを失効する。admin は組織内の全トークン、member は自分のトークンだけを対象にできる。
+ * API トークンを失効する。CLI のログインなら、アクセストークンとリフレッシュトークンの両方が使えなくなる。
+ * admin は組織内の全トークン、member は自分のトークンだけを対象にできる。
  * 他人のトークンは、存在を知らせないよう NOT_FOUND にする。失効済みなら何もしない
  */
 export async function revokeApiToken(params: RevokeApiTokenParams): Promise<void> {
@@ -188,26 +221,35 @@ export async function revokeApiToken(params: RevokeApiTokenParams): Promise<void
       throw new ApiTokenServiceError('API トークンが見つかりません', 'NOT_FOUND')
     }
     if (existing.revokedAt) return
-
-    const now = new Date()
-    await tx
-      .update(apiTokens)
-      .set({ revokedAt: now, updatedAt: now })
-      .where(eq(apiTokens.id, tokenId))
-
-    await createAuditLog(
-      {
-        organizationId,
-        actor,
-        action: AUDIT_ACTIONS.API_TOKEN_REVOKE,
-        resourceType: RESOURCE_TYPES.API_TOKEN,
-        resourceId: tokenId,
-        before: { name: existing.name, userId: existing.userId },
-        after: { revokedAt: now.toISOString() },
-      },
-      tx,
-    )
+    await markRevoked(tx, { ...existing, id: tokenId, organizationId }, actor)
   })
+}
+
+/** 行をロックして有効なことを確かめたあとに呼ぶ */
+export async function markRevoked(
+  tx: Tx,
+  row: { id: string; organizationId: string; userId: string; name: string },
+  actor: Actor,
+  reason: ApiTokenRevokedReason | null = null,
+): Promise<void> {
+  const now = new Date()
+  await tx
+    .update(apiTokens)
+    .set({ revokedAt: now, revokedReason: reason, updatedAt: now })
+    .where(eq(apiTokens.id, row.id))
+
+  await createAuditLog(
+    {
+      organizationId: row.organizationId,
+      actor,
+      action: AUDIT_ACTIONS.API_TOKEN_REVOKE,
+      resourceType: RESOURCE_TYPES.API_TOKEN,
+      resourceId: row.id,
+      before: { name: row.name, userId: row.userId },
+      after: { revokedAt: now.toISOString(), ...(reason ? { reason } : {}) },
+    },
+    tx,
+  )
 }
 
 export type ApiTokenAuthResult =
@@ -226,7 +268,7 @@ export type ApiTokenAuthResult =
 
 /** リクエストで受け取った API トークンの値を検証する */
 export async function authenticateApiToken(value: string): Promise<ApiTokenAuthResult> {
-  if (!isApiTokenFormat(value)) return { ok: false, code: 'TOKEN_INVALID' }
+  if (!isBearerTokenFormat(value)) return { ok: false, code: 'TOKEN_INVALID' }
 
   // 組織はトークンから決まるため、ここだけは organization_id で絞れない（token_hash は全体で一意）
   const row = await db.query.apiTokens.findFirst({
@@ -236,7 +278,7 @@ export async function authenticateApiToken(value: string): Promise<ApiTokenAuthR
   if (row.revokedAt) return { ok: false, code: 'TOKEN_REVOKED' }
 
   const now = Date.now()
-  if (row.expiresAt.getTime() <= now) return { ok: false, code: 'TOKEN_EXPIRED' }
+  if ((row.accessExpiresAt ?? row.expiresAt).getTime() <= now) return { ok: false, code: 'TOKEN_EXPIRED' }
 
   if (!row.lastUsedAt || now - row.lastUsedAt.getTime() >= LAST_USED_UPDATE_INTERVAL_MS) {
     // 最終使用日時は目安の情報なので、更新に失敗してもリクエストは通す

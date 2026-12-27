@@ -9,6 +9,9 @@ const API_DIR = path.resolve(__dirname, '../app/api')
 const UNCHECKED_ROUTES = [
   // 1 回限りのコードと PKCE の code_verifier だけを受け取る
   'cli/auth/exchange/route.ts',
+  // リフレッシュトークンだけを受け取る。照合にだけ使い、保存しない
+  'cli/auth/refresh/route.ts',
+  'cli/auth/revoke/route.ts',
   // 同期対象の ID と状態だけを受け取る
   'integrations/[id]/onepassword/sync-targets/route.ts',
 ]

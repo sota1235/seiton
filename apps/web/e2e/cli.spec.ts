@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -46,6 +46,28 @@ test.describe('seiton CLI', () => {
     for (const token of tokens.filter((t) => t.name === tokenName)) {
       await request.delete(`/api/settings/api-tokens/${token.id}`)
     }
+  })
+
+  test('アクセストークンが切れても自動で更新し、ログアウトすると失効する', async ({ page, request }) => {
+    await loginAndApprove(page, '読み取りのみ')
+    const file = path.join(configDir, 'credentials.json')
+    const readLogin = async () => {
+      const { tokens } = JSON.parse(await readFile(file, 'utf8')) as { tokens: { default: string } }
+      return JSON.parse(tokens.default) as { accessToken: string; accessExpiresAt: number }
+    }
+    const before = await readLogin()
+    await writeFile(file, JSON.stringify({ tokens: { default: JSON.stringify({ ...before, accessExpiresAt: 0 }) } }))
+
+    // 同時に実行しても、盗難と間違えられずにどれも成功する
+    const results = await Promise.all([run('whoami'), run('whoami'), run('whoami')])
+    expect(results.map(({ exitCode, stderr }) => [exitCode, stderr])).toEqual([[0, ''], [0, ''], [0, '']])
+    expect((await readLogin()).accessToken).not.toBe(before.accessToken)
+
+    expect(await runJson('auth', 'logout')).toEqual({ loggedOut: true, revoked: true })
+    const { tokens } = (await (await request.get('/api/settings/api-tokens')).json()) as {
+      tokens: { name: string; revokedAt: string | null }[]
+    }
+    expect(tokens.find(({ name }) => name === tokenName)?.revokedAt).toBeTruthy()
   })
 
   async function loginAndApprove(page: Page, scope: '読み取りのみ' | '読み取りと書き込み') {

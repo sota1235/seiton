@@ -309,7 +309,7 @@ CREATE TABLE note_templates (
 
 ### api_tokens
 
-CLI 等が `Authorization: Bearer seiton_pat_...` で送る API トークン。値は保存せず、SHA-256 ハッシュと末尾 4 文字だけを持つ。失効しても行は残す（監査ログの `api_token_id` からトークン名を引くため）。
+CLI 等が `Authorization: Bearer seiton_pat_...` で送る API トークンと、CLI のブラウザログイン（1 件 = 1 行。`spec-cli.md` §5.6）。値は保存せず、SHA-256 ハッシュと末尾 4 文字だけを持つ。失効しても行は残す（監査ログの `api_token_id` からトークン名を引くため）。
 
 ```sql
 CREATE TABLE api_tokens (
@@ -323,10 +323,19 @@ CREATE TABLE api_tokens (
   expires_at      TIMESTAMPTZ NOT NULL,
   last_used_at    TIMESTAMPTZ,                 -- 5 分間隔で間引いて更新
   revoked_at      TIMESTAMPTZ,
+  revoked_reason  VARCHAR(50),                 -- 自動で失効した理由（'refresh_token_reuse'）
+  -- 以下は CLI のログインだけが持つ（API トークンでは NULL）
+  access_expires_at            TIMESTAMPTZ,    -- アクセストークンの期限（1 時間）
+  max_expires_at               TIMESTAMPTZ,    -- 使い続けても切れる日時。expires_at はここまで延びる
+  refresh_family_hash          VARCHAR(64),    -- リフレッシュトークンの変わらない部分（unique）
+  refresh_secret_hash          VARCHAR(64),    -- 更新のたびに変わる部分
+  previous_refresh_secret_hash VARCHAR(64),    -- 1 つ前の値。更新の直後のやり直しだけに使う
+  refreshed_at                 TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX api_tokens_token_hash_unique ON api_tokens(token_hash);
+CREATE UNIQUE INDEX api_tokens_refresh_family_hash_unique ON api_tokens(refresh_family_hash);
 CREATE INDEX idx_api_tokens_org_user ON api_tokens(organization_id, user_id);
 ```
 

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CLI_REFRESH_TOKEN_PREFIX } from '@seiton/shared/api-token'
 import { normalizeGCPServiceAccountEmail } from '@seiton/shared/gcp-service-account-email'
 
 /**
@@ -13,12 +14,18 @@ export const cliAuthorizeQuerySchema = z.object({
   port: z.string().regex(/^\d{1,5}$/).transform(Number).pipe(z.number().min(1024).max(65535)),
   state: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
   code_challenge: codeChallengeSchema,
+  // リフレッシュトークンを扱えない CLI 0.1.0 は送ってこない。使えないログインを作らせないよう、承認の前に止める
+  v: z.literal('2'),
 })
 
 export const cliExchangeSchema = z.object({
   code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   // RFC 7636 §4.1
   codeVerifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
+})
+
+export const cliRefreshTokenSchema = z.object({
+  refreshToken: z.string().startsWith(CLI_REFRESH_TOKEN_PREFIX).max(200),
 })
 
 /**
