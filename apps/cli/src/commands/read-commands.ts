@@ -165,7 +165,9 @@ export const READ_COMMANDS: readonly CommandDefinition[] = [
         choices: [
           'all',
           'unlinked',
+          'expired',
           'rotation_due',
+          'expiring_soon',
           'note_unattached',
           'revoke_pending',
           'issuer_dead',

@@ -160,6 +160,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       issuerStatus: credential.issuerStatus,
       issuerMissingSince: credential.issuerMissingSince,
       issuerSyncedAt: credential.issuerSyncedAt,
+      issuerExpiresAt: credential.issuerExpiresAt,
       plannedAction: credential.plannedAction,
       plannedActionNote: credential.plannedActionNote,
       sourceIntegrationId: credential.sourceIntegrationId,

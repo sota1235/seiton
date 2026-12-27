@@ -52,37 +52,45 @@ export default function InboxPage() {
   }, [searchParams, router])
 
   const handleTabChange = useCallback((tab: TabType) => {
+    if (tab === activeTab) return
+    // 切り替えた直後に、前のタブの一覧を新しいタブの内容として見せない
+    setLoading(true)
     setActiveTab(tab)
     updateSearchParams({ tab })
-  }, [updateSearchParams])
+  }, [activeTab, updateSearchParams])
 
   const handleMyTaskToggle = useCallback(() => {
     const next = !myTask
+    setLoading(true)
     setMyTask(next)
     updateSearchParams({ myTask: next ? 'true' : '' })
   }, [myTask, updateSearchParams])
 
-  const fetchTasks = useCallback(async () => {
+  const fetchTasks = useCallback(async (signal: AbortSignal) => {
     setLoading(true)
     try {
       const params = new URLSearchParams({ type: activeTab })
       if (myTask) {
         params.set('myTask', 'true')
       }
-      const res = await fetch(`/api/tasks?${params.toString()}`)
+      const res = await fetch(`/api/tasks?${params.toString()}`, { signal })
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (signal.aborted) return
       setTasks(data.tasks)
       setCounts(data.counts)
     } catch (err) {
-      console.error(err)
+      if (!signal.aborted) console.error(err)
     } finally {
-      setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
   }, [activeTab, myTask])
 
   useEffect(() => {
-    fetchTasks()
+    // 条件を切り替えたら前の取得を中断する（遅れて届いた応答が、今の一覧を上書きしないように）
+    const controller = new AbortController()
+    fetchTasks(controller.signal)
+    return () => controller.abort()
   }, [fetchTasks])
 
   return (

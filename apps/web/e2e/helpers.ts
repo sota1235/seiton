@@ -280,6 +280,7 @@ export async function seedCredentialIssuerState(
     sourceIntegrationId?: string | null
     issuerStatus?: string | null
     issuerMissingSince?: Date | null
+    issuerExpiresAt?: Date | null
   },
 ): Promise<void> {
   process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
@@ -296,6 +297,7 @@ export async function seedCredentialIssuerState(
         ...(state.issuerMissingSince !== undefined
           ? { issuerMissingSince: state.issuerMissingSince }
           : {}),
+        ...(state.issuerExpiresAt !== undefined ? { issuerExpiresAt: state.issuerExpiresAt } : {}),
         issuerSyncedAt: new Date(),
       })
       .where(eq(identityCredentials.id, credentialId))

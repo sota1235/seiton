@@ -4,7 +4,9 @@ import { withAuth } from '@/lib/api-auth'
 import { TASK_TAB_VALUES, TASK_TYPES, type TaskType } from '@/lib/task-types'
 import {
   getUnlinkedTasks,
+  getExpiredTasks,
   getRotationDueTasks,
+  getExpiringSoonTasks,
   getNoteUnattachedTasks,
   getRevokePendingTasks,
   getIssuerDeadTasks,
@@ -14,7 +16,9 @@ import {
   getIntegrationDisconnectedTasks,
   getArchivedButPresentTasks,
   countUnlinkedTasks,
+  countExpiredTasks,
   countRotationDueTasks,
+  countExpiringSoonTasks,
   countNoteUnattachedTasks,
   countRevokePendingTasks,
   countIssuerDeadTasks,
@@ -35,6 +39,8 @@ type TaskLoader = {
 // satisfies でコンパイルエラーになる。tasks の並び順・counts のキー順は TASK_TYPES の順に従う
 const TASK_LOADERS = {
   unlinked: { get: getUnlinkedTasks, count: countUnlinkedTasks },
+  expired: { get: getExpiredTasks, count: countExpiredTasks },
+  expiring_soon: { get: getExpiringSoonTasks, count: countExpiringSoonTasks },
   rotation_due: { get: getRotationDueTasks, count: countRotationDueTasks },
   note_unattached: { get: getNoteUnattachedTasks, count: countNoteUnattachedTasks },
   revoke_pending: { get: getRevokePendingTasks, count: countRevokePendingTasks },

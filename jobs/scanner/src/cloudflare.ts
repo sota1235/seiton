@@ -2,7 +2,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS } from '@seiton/db'
 import { readCloudflareCredential } from '@seiton/credentials-db/reader'
-import { cloudflareApiTokensUrl, toCredentialName } from '@seiton/shared'
+import { cloudflareApiTokensUrl, parseIssuerExpiry, toCredentialName } from '@seiton/shared'
 import {
   type DiscoveredCloudflareAccountToken,
   type DiscoveredWorkersSecret,
@@ -18,6 +18,7 @@ import {
   scannedDetailsChanged,
   softDeleteMissingLocations,
   syncCredentialPresence,
+  issuerExpiryChanged,
   loadIntegrationOfType,
   SYSTEM_ACTOR,
   type ScanResult as BaseScanResult,
@@ -206,6 +207,7 @@ export async function scanCloudflareIntegration(
           },
         }
 
+        const issuerExpiresAt = parseIssuerExpiry(token.rawMetadata['expiresOn'])
         const configUrl = cloudflareApiTokensUrl(accountId)
 
         if (!existingCredential) {
@@ -222,6 +224,7 @@ export async function scanCloudflareIntegration(
             permissions: newPermissions,
             sensitivityLevel: 'high',
             identifierHint,
+            issuerExpiresAt,
             configUrl,
             enrichmentSource: 'scanner',
             enrichedBy: null,
@@ -232,12 +235,15 @@ export async function scanCloudflareIntegration(
           const permissionsChanged = scannedDetailsChanged(existingCredential.permissions, newPermissions.details)
           const needsConfigUrlBackfill = !existingCredential.configUrl
 
-          if (permissionsChanged || needsConfigUrlBackfill) {
+          const expiryChanged = issuerExpiryChanged(existingCredential.issuerExpiresAt, issuerExpiresAt)
+
+          if (permissionsChanged || needsConfigUrlBackfill || expiryChanged) {
             await tx
               .update(identityCredentials)
               .set({
                 ...(permissionsChanged ? { permissions: newPermissions } : {}),
                 ...(needsConfigUrlBackfill ? { configUrl } : {}),
+                ...(expiryChanged ? { issuerExpiresAt } : {}),
                 updatedAt: new Date(),
               })
               .where(eq(identityCredentials.id, existingCredential.id))

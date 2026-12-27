@@ -170,6 +170,7 @@ CREATE TABLE identity_credentials (
   issuer_status    TEXT,                   -- 発行元が返した状態そのまま
   issuer_credential_id TEXT,               -- 発行元でのキー ID
   issuer_scope     TEXT,                   -- 発行元の一覧を取得する単位（Google Cloud のプロジェクト ID など）
+  issuer_expires_at TIMESTAMPTZ,           -- 発行元が決めた有効期限（期限なし・取得できない連携では NULL）
   issuer_missing_since TIMESTAMPTZ,        -- 発行元の一覧から消えた最初の時刻
   issuer_synced_at TIMESTAMPTZ,
   -- 廃止予定の宣言。書き手は人だけ

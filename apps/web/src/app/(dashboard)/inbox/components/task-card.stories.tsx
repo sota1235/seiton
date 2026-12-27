@@ -55,6 +55,33 @@ export const RotationDueNeverRotated: Story = {
   },
 }
 
+export const ExpiringSoon: Story = {
+  args: {
+    task: {
+      taskType: 'expiring_soon',
+      credentialId: 'sub-3',
+      serviceName: 'Cloudflare',
+      keyTypeName: 'Account API Token',
+      identifierHint: 'abcd1234',
+      rotationDueAt: null,
+      issuerExpiresAt: new Date(Date.now() + 12.5 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+  },
+}
+
+export const Expired: Story = {
+  args: {
+    task: {
+      taskType: 'expired',
+      credentialId: 'sub-4',
+      serviceName: 'Google Cloud',
+      keyTypeName: 'Service Account Key',
+      identifierHint: 'abcd1234',
+      issuerExpiresAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+  },
+}
+
 export const NoteUnattached: Story = {
   args: {
     task: {

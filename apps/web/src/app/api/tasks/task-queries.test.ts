@@ -8,7 +8,7 @@ vi.mock('@seiton/db', () => {
   return {
     db: { select: vi.fn().mockReturnValue({ from }) },
     identityLocations: { id: 'il.id', organizationId: 'il.org_id', archivedAt: 'il.archived_at', identifier: 'il.identifier', serviceId: 'il.service_id', typeId: 'il.type_id', path: 'il.path', firstDetectedAt: 'il.first_detected_at' },
-    identityCredentials: { id: 'ic.id', organizationId: 'ic.org_id', status: 'ic.status', rotationPeriodDays: 'ic.rotation_period_days', serviceId: 'ic.service_id', keyTypeId: 'ic.key_type_id', lastRotatedAt: 'ic.last_rotated_at', createdAt: 'ic.created_at', ownerTeamId: 'ic.owner_team_id', identifierHint: 'ic.identifier_hint' },
+    identityCredentials: { id: 'ic.id', organizationId: 'ic.org_id', status: 'ic.status', rotationPeriodDays: 'ic.rotation_period_days', serviceId: 'ic.service_id', keyTypeId: 'ic.key_type_id', lastRotatedAt: 'ic.last_rotated_at', createdAt: 'ic.created_at', ownerTeamId: 'ic.owner_team_id', identifierHint: 'ic.identifier_hint', issuerExpiresAt: 'ic.issuer_expires_at', plannedAction: 'ic.planned_action' },
     nhiLinks: { id: 'nl.id', locationId: 'nl.location_id' },
     locationAdmins: { locationId: 'la.location_id', userId: 'la.user_id' },
     credentialAdmins: { credentialId: 'ca.credential_id', userId: 'ca.user_id' },

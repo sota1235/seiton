@@ -1,6 +1,7 @@
 'use client'
 
 import NextLink from 'next/link'
+import { EXPIRING_SOON_DAYS, getDeadlineState, rotationNoticeDays, type DeadlineState } from '@seiton/shared'
 import { formatDate, isValidConfigUrl } from '@/lib/utils'
 import { ServiceIcon } from '@/components/icons'
 import { InlineCodeText } from '@/components/inline-code-text'
@@ -44,6 +45,8 @@ export type CredentialInfo = {
   sourceIntegration?: { id: string; displayName: string; status: string } | null
   /** 発行元の情報を最後に正常取得できた時刻 */
   issuerSyncedAt?: string | null
+  /** 発行元が決めた有効期限。null = 期限なし、または取得できない連携 */
+  issuerExpiresAt?: string | null
   /** キータイプの廃止方法ガイド（プリセット由来のみ。カスタムは null） */
   revocationGuide?: { url: string | null; text: string | null } | null
   enrichedAt: string | null
@@ -53,13 +56,26 @@ export type CredentialInfo = {
   managedIntegration?: { id: string; displayName: string } | null
 }
 
-function isRotationDue(credential: CredentialInfo): boolean {
-  if (!credential.rotationPeriodDays) return false
+function getRotationState(credential: CredentialInfo): DeadlineState {
+  if (!credential.rotationPeriodDays) return 'ok'
   const baseDate = credential.lastRotatedAt ?? credential.createdAt
-  if (!baseDate) return false
+  if (!baseDate) return 'ok'
   const dueDate = new Date(baseDate)
   dueDate.setDate(dueDate.getDate() + credential.rotationPeriodDays)
-  return dueDate <= new Date()
+  return getDeadlineState(dueDate, rotationNoticeDays(credential.rotationPeriodDays))
+}
+
+function DeadlineBadge({ state, passedLabel }: { state: DeadlineState; passedLabel: string }) {
+  if (state === 'ok') return null
+  const className =
+    state === 'passed' ? 'bg-red-50 text-red-700 ring-red-600/10' : 'bg-amber-50 text-amber-700 ring-amber-600/20'
+  return (
+    <span
+      className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${className}`}
+    >
+      {state === 'passed' ? passedLabel : '期限が近い'}
+    </span>
+  )
 }
 
 export type CredentialInfoSectionProps = {
@@ -67,7 +83,10 @@ export type CredentialInfoSectionProps = {
 }
 
 export function CredentialInfoSection({ credential }: CredentialInfoSectionProps) {
-  const rotationDue = isRotationDue(credential)
+  const rotationState = getRotationState(credential)
+  const expiryState = credential.issuerExpiresAt
+    ? getDeadlineState(new Date(credential.issuerExpiresAt), EXPIRING_SOON_DAYS)
+    : 'ok'
 
   return (
     <section className="border rounded-lg p-5 bg-white">
@@ -156,19 +175,24 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
         )}
         <div>
           <dt className="text-gray-500">最終ローテーション</dt>
-          <dd className={`mt-0.5 ${rotationDue ? 'text-red-600 font-medium' : 'text-gray-900'}`}>
+          <dd className={`mt-0.5 ${rotationState === 'passed' ? 'text-red-600 font-medium' : 'text-gray-900'}`}>
             {credential.lastRotatedAt ? formatDate(credential.lastRotatedAt) : '—'}
-            {rotationDue && (
-              <span className="ml-2 inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/10">
-                要ローテーション
-              </span>
-            )}
+            <DeadlineBadge state={rotationState} passedLabel="要ローテーション" />
           </dd>
         </div>
         {credential.rotationPeriodDays && (
           <div>
             <dt className="text-gray-500">ローテーション間隔</dt>
             <dd className="text-gray-900 mt-0.5">{credential.rotationPeriodDays}日</dd>
+          </div>
+        )}
+        {credential.issuerExpiresAt && (
+          <div>
+            <dt className="text-gray-500">有効期限</dt>
+            <dd className={`mt-0.5 ${expiryState === 'passed' ? 'text-red-600 font-medium' : 'text-gray-900'}`}>
+              {formatDate(credential.issuerExpiresAt)}
+              <DeadlineBadge state={expiryState} passedLabel="有効期限切れ" />
+            </dd>
           </div>
         )}
         {/* 発行元の同期状況（自動検出 Credential のみ）。ガードの根拠を利用者が確認できるようにする */}

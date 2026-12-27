@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { E2E_MEMBER_USER } from './env'
-import { createLocation, createServiceFixture, uniqueName } from './helpers'
+import { createCredential, createLocation, createServiceFixture, seedCredentialIssuerState, uniqueName } from './helpers'
 
 test.describe('タスク一覧', () => {
   test('未紐付けの Location がタスクとして表示され、詳細に遷移できる', async ({
@@ -43,5 +43,94 @@ test.describe('タスク一覧', () => {
     await expect(page).toHaveURL(/myTask=true/)
     await expect(page.getByText(myIdentifier)).toBeVisible()
     await expect(page.getByText(othersIdentifier)).toBeHidden()
+  })
+
+  test('有効期限とローテーションの期限が近い Credential が、期限の種類と一緒に表示される', async ({
+    page,
+    request,
+  }) => {
+    const daysFromNow = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000)
+    // サービス名で行を見分けるため、Credential ごとにサービスを分ける
+    const [expiring, rotating, notYet, shortPeriod, planned, expired] = await Promise.all(
+      Array.from({ length: 6 }, () => createServiceFixture(request)),
+    )
+    const expiringCredential = await createCredential(request, expiring!)
+    await seedCredentialIssuerState(expiringCredential.id, { issuerExpiresAt: daysFromNow(10.5) })
+    const rotatingCredential = await createCredential(request, rotating!, { rotationPeriodDays: 90 })
+    const rotate = await request.patch(`/api/inventory/credentials/${rotatingCredential.id}`, {
+      data: { lastRotatedAt: daysFromNow(-69.5).toISOString() },
+    })
+    expect(rotate.ok()).toBe(true)
+    const notYetCredential = await createCredential(request, notYet!)
+    await seedCredentialIssuerState(notYetCredential.id, { issuerExpiresAt: daysFromNow(31) })
+    // 間隔が短い鍵は、入れ替えた直後から「期限が近い」にはならない
+    await createCredential(request, shortPeriod!, { rotationPeriodDays: 14 })
+    const plannedCredential = await createCredential(request, planned!)
+    await seedCredentialIssuerState(plannedCredential.id, { issuerExpiresAt: daysFromNow(5) })
+    const plan = await request.post(`/api/inventory/credentials/${plannedCredential.id}/planned-action`, {
+      data: { plannedAction: 'revoke' },
+    })
+    expect(plan.ok()).toBe(true)
+    const expiredCredential = await createCredential(request, expired!)
+    await seedCredentialIssuerState(expiredCredential.id, { issuerExpiresAt: daysFromNow(-1) })
+
+    const card = (serviceName: string) => page.getByRole('link').filter({ hasText: serviceName })
+
+    await page.goto('/inbox')
+    await page.getByRole('button', { name: /^期限が近い/ }).click()
+    await expect(card(expiring!.serviceName)).toContainText('残り 10 日')
+    await expect(card(expiring!.serviceName)).toContainText('有効期限:')
+    await expect(card(rotating!.serviceName)).toContainText('次のローテーション:')
+    await expect(card(rotating!.serviceName)).toContainText('残り 20 日')
+    await expect(card(notYet!.serviceName)).toBeHidden()
+    await expect(card(shortPeriod!.serviceName)).toBeHidden()
+    await expect(card(planned!.serviceName)).toBeHidden()
+    await expect(card(expired!.serviceName)).toBeHidden()
+
+    await page.getByRole('button', { name: /^有効期限切れ/ }).click()
+    await expect(card(expired!.serviceName)).toContainText('に有効期限が切れました')
+    await expect(card(expiring!.serviceName)).toBeHidden()
+
+    await card(expired!.serviceName).click()
+    await expect(page).toHaveURL(new RegExp(`/inventory/credentials/${expiredCredential.id}$`))
+    await expect(page.getByText('有効期限切れ', { exact: true })).toBeVisible()
+  })
+
+  test('前のタブの応答が遅れて届いても、選んだタブの一覧は上書きされない', async ({
+    page,
+    request,
+  }) => {
+    const fixture = await createServiceFixture(request)
+    const identifier = uniqueName('loc-late')
+    await createLocation(request, fixture, identifier)
+
+    let releaseAll = () => {}
+    const released = new Promise<void>((resolve) => {
+      releaseAll = resolve
+    })
+    let settleAll = () => {}
+    const settled = new Promise<void>((resolve) => {
+      settleAll = resolve
+    })
+    await page.route('**/api/tasks?type=all', async (route) => {
+      const response = await route.fetch()
+      await released
+      // 画面側が取得を中断していると fulfill は失敗する。それが期待どおりの動き
+      await route.fulfill({ response }).catch(() => {})
+      settleAll()
+    })
+
+    await page.goto('/inbox')
+    await page.getByRole('button', { name: /^Note未紐付け/ }).click()
+    await expect(page).toHaveURL(/tab=note_unattached/)
+    await expect(page.getByRole('button', { name: /^すべて \d+/ })).toBeVisible()
+
+    releaseAll()
+    await settled
+    await expect(page.getByText(identifier)).toBeHidden()
+
+    // 「未紐付け」のタブには出る（前提データが作られていることの確認）
+    await page.getByRole('button', { name: /^未紐付け/ }).click()
+    await expect(page.getByText(identifier)).toBeVisible()
   })
 })

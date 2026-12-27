@@ -51,7 +51,9 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 | 種別 | 出る条件 |
 | --- | --- |
 | `unlinked` | Credential に紐付いていない Location がある |
+| `expired` | 発行元が決めた有効期限（`issuer_expires_at`）を過ぎた Credential がある |
 | `rotation_due` | ローテーション周期を過ぎた Credential がある |
+| `expiring_soon` | 有効期限またはローテーションの期日まで 30 日以内の Credential がある。ローテーションは周期の 3 分の 1 を上限にし、周期が短い鍵が常に出続けるのを防ぐ。廃止予定のものと、発行元で失効・消失したものは含めない |
 | `note_unattached` | active なノートに 1 つも紐付いていない Credential がある |
 | `revoke_pending` / `issuer_dead` / `issuer_missing` / `links_all_dead` / `dead_key_deployed` / `integration_disconnected` / `archived_but_present` | ライフサイクルの要対応。条件は `docs/specs/spec-inventory-lifecycle.md` §5 |
 
@@ -149,6 +151,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 **ローテーション周期の設定**
 - `rotation_period_days` を Credential ごとに設定する。未設定の場合は期限を見ない
 - 最終ローテーション日時（なければ作成日時）から周期を過ぎると、Inbox に `rotation_due` として出る
+- 期日が近づくと `expiring_soon` として出る（日数は §2.2 の表を参照）
 - `last_rotated_at` を更新すると、タスクは消える
 
 ---
