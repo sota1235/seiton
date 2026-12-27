@@ -47,7 +47,7 @@ pnpm --filter @seiton/extension run test         # Vitest（アダプタは fixt
 | 変数 | 説明 |
 |---|---|
 | `WXT_SEITON_ORIGINS` | ビルド時に事前付与しておく seiton の Origin（カンマ区切り）。デフォルト `http://localhost:3000/*`。**通常は不要** — 接続先はオプションページで保存した時点で `optional_host_permissions` により実行時に許可を要求するため、staging / prod へ切り替えるのにビルドし直す必要はない |
-| `WXT_EXTENSION_KEY` | 拡張 ID を固定する manifest `key`。staging / prod の `EXTENSION_ALLOWED_ORIGINS` と突き合わせる場合は必須 |
+| `WXT_EXTENSION_KEY` | 拡張 ID を固定する manifest `key`（公開鍵）。デフォルトは `src/lib/extension-id.ts` の値で、拡張 ID は `ooekohaokclpmkoofgilidblkdekfceb` になる。空文字を指定すると `key` を入れない |
 
 ### 接続先の切り替え（実行時）
 
@@ -60,7 +60,7 @@ pnpm --filter @seiton/extension run test         # Vitest（アダプタは fixt
 ## 手動 E2E（staging）
 
 1. `pnpm --filter @seiton/extension run build`
-2. `chrome://extensions` → デベロッパーモード → 「パッケージ化されていない拡張機能を読み込む」→ `.output/chrome-mv3/` を選択し、表示された拡張 ID を控える
-3. staging の Cloud Run に `EXTENSION_ALLOWED_ORIGINS=chrome-extension://<拡張ID>` を設定
+2. `chrome://extensions` → デベロッパーモード → 「パッケージ化されていない拡張機能を読み込む」→ `.output/chrome-mv3/` を選択し、拡張 ID が `ooekohaokclpmkoofgilidblkdekfceb` であることを確認する
+3. staging の Cloud Run の `EXTENSION_ALLOWED_ORIGINS` に、この拡張 ID の Origin が入っていることを確認する（sota1235_terraform の `terraform/google/seiton-staging` で管理）
 4. 拡張のオプションページで接続先を staging の URL に変更して保存し、アクセス許可ダイアログを許可する
 5. seiton にログイン → Settings で Notion プリセットを有効化 → Notion の Connections（`app.notion.com/developers/connections`）を開き popup からスキャン → プレビュー → 同期 → seiton の Inventory に反映されることを確認

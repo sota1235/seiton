@@ -1,4 +1,5 @@
 import { defineConfig } from 'wxt'
+import { DEFAULT_EXTENSION_KEY } from './src/lib/extension-id'
 import { LOCAL_HTTP_HOSTNAMES } from './src/lib/origin'
 
 // ビルド時に事前付与しておく seiton の Origin（省略可）。
@@ -11,6 +12,9 @@ const seitonOrigins = (process.env['WXT_SEITON_ORIGINS'] ?? 'http://localhost:30
   .split(',')
   .map((origin) => origin.trim())
   .filter((origin) => origin.length > 0)
+
+// 拡張 ID を固定する公開鍵。空文字を指定すると manifest に key を入れない
+const extensionKey = process.env['WXT_EXTENSION_KEY'] ?? DEFAULT_EXTENSION_KEY
 
 export default defineConfig({
   srcDir: 'src',
@@ -30,10 +34,8 @@ export default defineConfig({
       'https://*/*',
       ...LOCAL_HTTP_HOSTNAMES.map((hostname) => `http://${hostname}/*`),
     ],
-    // 拡張 ID を dev / リリースビルドで固定するための公開鍵。
-    // 未設定の場合は unpacked 読み込みのディレクトリごとに ID が変わるため、
-    // staging の EXTENSION_ALLOWED_ORIGINS と合わせる際は設定すること。
-    // 生成方法: https://developer.chrome.com/docs/extensions/reference/manifest/key
-    ...(process.env['WXT_EXTENSION_KEY'] ? { key: process.env['WXT_EXTENSION_KEY'] } : {}),
+    // key がないと、unpacked で読み込むディレクトリごとに拡張 ID が変わり、
+    // seiton 側の EXTENSION_ALLOWED_ORIGINS と一致しなくなる
+    ...(extensionKey ? { key: extensionKey } : {}),
   },
 })
