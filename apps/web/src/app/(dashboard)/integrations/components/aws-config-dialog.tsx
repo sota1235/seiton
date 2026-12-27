@@ -1,19 +1,20 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import type { AWSRegionSetting } from '@seiton/shared'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
 import { TextField } from '@/components/ui/field'
-import { AWSExternalIdField } from './credential-forms'
+import { AWSExternalIdField, AWSRegionsField, awsRegionsInput, awsRegionsValue } from './credential-forms'
 
 type AWSConfigDialogProps = {
   open: boolean
   onClose: () => void
   integrationId: string
   currentRoleArn: string | null
-  currentRegion: string | null
+  currentRegions: AWSRegionSetting
   externalId: string
   onSaved: () => void
 }
@@ -30,23 +31,26 @@ export function AWSConfigDialog({
   onClose,
   integrationId,
   currentRoleArn,
-  currentRegion,
+  currentRegions,
   externalId,
   onSaved,
 }: AWSConfigDialogProps) {
   const [roleArn, setRoleArn] = useState(currentRoleArn ?? '')
-  const [region, setRegion] = useState(currentRegion ?? '')
+  const [regions, setRegions] = useState(() => awsRegionsInput(currentRegions))
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // 開くたびに現在の値へ戻す（編集途中で閉じた内容を持ち越さない）
-  useEffect(() => {
+  // 開いた時点の値へ戻す（編集途中で閉じた内容を持ち越さない）。開いている間は、スキャンの完了などで
+  // 画面が再取得されても戻さない。effect ではなくレンダー中に行い、古い値が一瞬見えるのを防ぐ
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) {
       setRoleArn(currentRoleArn ?? '')
-      setRegion(currentRegion ?? '')
+      setRegions(awsRegionsInput(currentRegions))
       setError(null)
     }
-  }, [open, currentRoleArn, currentRegion])
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -56,7 +60,7 @@ export function AWSConfigDialog({
       const res = await fetch(`/api/integrations/${integrationId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config: { roleArn: roleArn.trim(), region: region.trim() } }),
+        body: JSON.stringify({ config: { roleArn: roleArn.trim(), regions: awsRegionsValue(regions) } }),
       })
       if (!res.ok) {
         const data = await res.json() as { error?: string }
@@ -87,14 +91,10 @@ export function AWSConfigDialog({
           placeholder="arn:aws:iam::123456789012:role/seiton-scanner"
           className="font-mono"
         />
-        <TextField
-          label="リージョン"
-          required
-          value={region}
-          onChange={(e) => setRegion(e.target.value)}
-          placeholder="ap-northeast-1"
-          className="font-mono"
-          hint="リージョンを変更すると、変更前のリージョンで検出した Location は次回のスキャンで削除済みになります"
+        <AWSRegionsField
+          value={regions}
+          onChange={setRegions}
+          hint="1 行に 1 つ入力します。外したリージョンで検出した Location は、次回のスキャンでアーカイブされます。"
         />
 
         {error && <ErrorBanner message={error} />}

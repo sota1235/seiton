@@ -162,7 +162,7 @@ describe('POST /api/integrations', () => {
           displayName: 'AWS (prod)',
           config: {
             roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-            region: 'ap-northeast-1',
+            regions: ['ap-northeast-1'],
           },
         }),
         headers: { 'Content-Type': 'application/json' },
@@ -175,7 +175,7 @@ describe('POST /api/integrations', () => {
         type: 'aws',
         config: {
           roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-          region: 'ap-northeast-1',
+          regions: ['ap-northeast-1'],
         },
       }),
     )
@@ -183,8 +183,8 @@ describe('POST /api/integrations', () => {
 
   it.each([
     ['config が空', {}],
-    ['roleArn の形式が不正', { roleArn: 'not-an-arn', region: 'ap-northeast-1' }],
-    ['region の形式が不正', { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'Tokyo' }],
+    ['roleArn の形式が不正', { roleArn: 'not-an-arn', regions: ['ap-northeast-1'] }],
+    ['regions の形式が不正', { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['Tokyo'] }],
   ])('AWS の接続設定が不正な場合（%s）は 400 を返す', async (_label, config) => {
     const res = await POST(
       makeRequest('http://localhost/api/integrations', {

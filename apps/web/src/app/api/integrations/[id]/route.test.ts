@@ -320,7 +320,7 @@ describe('PATCH /api/integrations/[id]', () => {
 
     const res = await PATCH(
       makePatchRequest({
-        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['ap-northeast-1'] },
       }),
       mockCtx,
     )
@@ -329,7 +329,7 @@ describe('PATCH /api/integrations/[id]', () => {
     expect(mocks.updateIntegrationConfig).toHaveBeenCalledWith(
       expect.objectContaining({
         integrationId: 'int-1',
-        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['ap-northeast-1'] },
       }),
     )
     expect(mocks.renameIntegration).not.toHaveBeenCalled()
@@ -340,7 +340,7 @@ describe('PATCH /api/integrations/[id]', () => {
 
     const res = await PATCH(
       makePatchRequest({
-        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['ap-northeast-1'] },
       }),
       mockCtx,
     )
@@ -353,7 +353,7 @@ describe('PATCH /api/integrations/[id]', () => {
     mocks.integrationFindFirst.mockResolvedValue({ type: 'aws' })
 
     const res = await PATCH(
-      makePatchRequest({ config: { roleArn: 'not-an-arn', region: 'ap-northeast-1' } }),
+      makePatchRequest({ config: { roleArn: 'not-an-arn', regions: ['ap-northeast-1'] } }),
       mockCtx,
     )
 
@@ -375,7 +375,7 @@ describe('PATCH /api/integrations/[id]', () => {
       makePatchRequest({
         config: {
           roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-          region: 'ap-northeast-1',
+          regions: ['ap-northeast-1'],
           // config は一覧 API でそのまま返るため、秘密情報を書き込めてはならない
           privateKey: '-----BEGIN RSA PRIVATE KEY-----',
         },
@@ -386,7 +386,7 @@ describe('PATCH /api/integrations/[id]', () => {
     expect(res.status).toBe(200)
     expect(mocks.updateIntegrationConfig).toHaveBeenCalledWith(
       expect.objectContaining({
-        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['ap-northeast-1'] },
       }),
     )
   })
