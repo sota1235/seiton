@@ -1,6 +1,7 @@
 import type { ComponentType, SVGProps } from 'react'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
 import { AppStoreConnectIcon } from './app-store-connect-icon'
+import { AppleDeveloperIcon } from './apple-developer-icon'
 import { AtlassianIcon } from './atlassian-icon'
 import { BoxIcon } from './box-icon'
 import { BrazeIcon } from './braze-icon'
@@ -42,6 +43,7 @@ const SERVICE_ICON_COMPONENTS: Record<string, ComponentType<SVGProps<SVGSVGEleme
   'App Store Connect': AppStoreConnectIcon,
   SendGrid: SendGridIcon,
   PagerDuty: PagerDutyIcon,
+  'Apple Developer': AppleDeveloperIcon,
   seiton: SeitonIcon,
 }
 

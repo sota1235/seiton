@@ -121,8 +121,8 @@ stateDiagram
 
 | クラス | 例 | スキャナの挙動 |
 |---|---|---|
-| **状態が取れる**（一覧 API がキーの状態を返す） | Anthropic Admin API・OpenAI の Project API Key・Devin API（service user の API キー） | 存在の同期に加え、`issuer_status` / `issuer_credential_id` を毎スキャンで同期する |
-| **存在が取れる**（一覧 API はあるが状態は返さない） | AWS IAM Access Key・GitHub Deploy Key・GCP Service Account Key / API Key・Cloudflare Account API Token・OpenAI の Admin API Key | 存在の同期のみ（`source_integration_id` / `issuer_synced_at` / `issuer_missing_since`）。`issuer_status` には触れない（null のまま） |
+| **状態が取れる**（一覧 API がキーの状態を返す） | Anthropic Admin API・OpenAI の Project API Key・Devin API（service user の API キー）・AWS IAM Access Key・GCP Service Account Key | 存在の同期に加え、`issuer_status` を毎スキャンで同期する。`issuer_credential_id` も同期するが、AWS と GCP はキー ID を `identifier_hint` に持つため使わない |
+| **存在が取れる**（一覧 API はあるが状態は返さない） | GitHub Deploy Key・GCP API Key・Cloudflare Account API Token・OpenAI の Admin API Key | 存在の同期のみ（`source_integration_id` / `issuer_synced_at` / `issuer_missing_since`）。`issuer_status` には触れない（null のまま） |
 
 **存在の同期**（全スキャナ共通ヘルパー `syncCredentialPresence`）:
 

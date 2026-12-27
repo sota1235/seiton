@@ -21,7 +21,7 @@ export type SignInResolution = 'existing_user' | 'joined' | 'organization_create
 
 /**
  * ログインした人がどの組織に入るかを決め、初めての人ならユーザーを作る。
- * 上から順に判定する（docs/adr/023-organization-creation-and-joining.md）
+ * 上から順に判定する（docs/adr/024-organization-creation-and-joining.md）
  *
  * 1. すでにユーザーがいる → その組織
  * 2. メールアドレスのドメインを許可している組織がある → その組織のメンバー

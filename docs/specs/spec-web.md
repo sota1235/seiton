@@ -30,7 +30,7 @@
 ### 2.1 ログイン画面（`/login`）
 
 **概要**
-Google OAuth のみでサインインする。どの組織に入るかはメールアドレスで決める（[ADR 023](../adr/023-organization-creation-and-joining.md)）。
+Google OAuth のみでサインインする。どの組織に入るかはメールアドレスで決める（[ADR 024](../adr/024-organization-creation-and-joining.md)）。
 
 **UI 要素**
 - ロゴ・キャッチコピー

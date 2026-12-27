@@ -161,6 +161,17 @@ test.describe('発行元同期の状態と操作ガード', () => {
     await expect(card.getByText('設置先 1 箇所から取り除き', { exact: false })).toBeVisible()
   })
 
+  test('無効化されただけの Credential は、発行元での削除を促す', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+    await seedCredentialIssuerState(credential.id, { issuerStatus: 'inactive' })
+
+    await page.goto('/inbox?tab=issuer_dead')
+    const card = page.getByRole('listitem').filter({ hasText: fixture.serviceName })
+    await expect(card.getByText('発行元の状態: 無効化')).toBeVisible()
+    await expect(card.getByText('発行元で削除してからアーカイブしてください', { exact: false })).toBeVisible()
+  })
+
   test('廃止予定タスクは発行元での失効を検知すると自動で消え、発行元で失効タスクに引き継がれる', async ({
     page,
     request,

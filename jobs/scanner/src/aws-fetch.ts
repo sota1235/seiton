@@ -62,6 +62,8 @@ export type DiscoveredIAMAccessKey = {
    * スキャンログの警告（= partial 判定）につなげる
    */
   lastUsedLookupFailed: boolean
+  /** キーの状態（active / inactive / expired）。AWS が返さなかった場合は null */
+  status: string | null
   rawMetadata: Record<string, unknown>
 }
 
@@ -171,6 +173,8 @@ export async function fetchIAMAccessKeys(
           userName,
           lastUsedAt: lastUsed.lastUsedAt,
           lastUsedLookupFailed: lastUsed.failed,
+          // 他の連携の issuer_status と表記をそろえるため小文字にする
+          status: key.Status?.toLowerCase() ?? null,
           rawMetadata: {
             accessKeyId: key.AccessKeyId,
             userName,

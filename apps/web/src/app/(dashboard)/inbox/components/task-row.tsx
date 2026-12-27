@@ -123,16 +123,21 @@ function taskContent(task: TaskItem): TaskRowContent {
         ...credentialContent(task),
         guidance: '発行元のコンソールで失効させてください。失効を検知すると、次の段階に進みます',
       }
-    case 'issuer_dead':
+    case 'issuer_dead': {
+      const cleanup = task.activeLocationCount > 0 ? `設置先 ${task.activeLocationCount} 箇所から取り除き、` : ''
       return {
         ...credentialContent(task),
         meta:
           task.issuerStatus && `発行元の状態: ${ISSUER_STATUS_LABELS[task.issuerStatus] ?? task.issuerStatus}`,
+        // 無効化されただけのキーは発行元で有効に戻せる。アーカイブだけを促すと、削除を忘れたまま台帳から外れる
         guidance:
-          task.activeLocationCount > 0
-            ? `設置先 ${task.activeLocationCount} 箇所から取り除き、アーカイブしてください`
-            : 'アーカイブして棚卸しから外せます',
+          task.issuerStatus === 'inactive'
+            ? `発行元で有効に戻せる状態です。使わないなら、${cleanup}発行元で削除してからアーカイブしてください`
+            : cleanup
+              ? `${cleanup}アーカイブしてください`
+              : 'アーカイブして棚卸しから外せます',
       }
+    }
     case 'issuer_missing':
       return {
         ...credentialContent(task),

@@ -774,11 +774,97 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [],
   },
   {
+    name: 'Apple Developer',
+    displayOrder: 23,
+    keyTypes: [
+      {
+        name: 'APNs Auth Key',
+        displayOrder: 0,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/account/keys/revoke-edit-and-download-keys/',
+        revocationGuideText:
+          'Apple Developer の Certificates, Identifiers & Profiles → Keys で対象のキーを開き、Revoke する（Account Holder か Admin の権限が必要）。複数のアプリで共用でき、1 つのキーに他のサービスも設定できるため、先に影響範囲を確認する。使い続ける場合は、新しいキーを作って切り替えてから失効させる。',
+      },
+      {
+        name: 'Sign in with Apple Key',
+        displayOrder: 1,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/account/keys/revoke-edit-and-download-keys/',
+        revocationGuideText:
+          'Apple Developer の Certificates, Identifiers & Profiles → Keys で対象のキーを開き、Revoke する（Account Holder か Admin の権限が必要）。使い続ける場合は、新しいキーを作って切り替えてから失効させる。1 つの primary App ID に設定できるキーは 2 つまで。',
+      },
+      {
+        name: 'Other Service Key',
+        displayOrder: 2,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/account/keys/revoke-edit-and-download-keys/',
+        revocationGuideText:
+          'MusicKit・WeatherKit・DeviceCheck などに使うキー。Apple Developer の Certificates, Identifiers & Profiles → Keys で対象のキーを開き、Revoke する（Account Holder か Admin の権限が必要）。1 つのキーに複数のサービスを設定できるため、先に影響範囲を確認し、使い続ける場合は新しいキーに切り替えてから失効させる。',
+      },
+      {
+        name: 'Development Certificate',
+        displayOrder: 3,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/account/certificates/revoke-a-certificate/',
+        revocationGuideText:
+          'Apple Developer の Certificates, Identifiers & Profiles → Certificates で対象の証明書を選び、Revoke する。自分の開発用証明書は本人も失効できる。この証明書を含むプロビジョニングプロファイルは無効になるため、新しい証明書で更新する。',
+      },
+      {
+        name: 'Distribution Certificate',
+        displayOrder: 4,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/account/certificates/revoke-a-certificate/',
+        revocationGuideText:
+          'Apple Developer の Certificates, Identifiers & Profiles → Certificates で対象の証明書を選び、Revoke する（Account Holder か Admin の権限が必要）。この証明書を含むプロビジョニングプロファイルは無効になる。App Store で公開中のアプリには影響しないが、この証明書で署名したアプリは新たにアップロードできなくなる。社内配布（in-house）のアプリは起動できなくなるため、先に新しい証明書で署名した版を配布する。',
+      },
+      {
+        name: 'Developer ID Certificate',
+        displayOrder: 5,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/account/reference/revoking-privileges/',
+        revocationGuideText:
+          'Apple Developer の画面からは失効できない。product-security@apple.com にメールで失効を依頼する。失効すると、この証明書で署名したアプリを新たにインストールできなくなるため、秘密鍵が漏洩した場合に限って依頼する。',
+      },
+      {
+        name: 'Push Services Certificate',
+        displayOrder: 6,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/account/certificates/revoke-a-certificate/',
+        revocationGuideText:
+          'Apple Developer の Certificates, Identifiers & Profiles → Certificates で対象の証明書を選び、Revoke する（Account Holder か Admin の権限が必要）。失効するとプッシュ通知を送れなくなるため、使い続ける場合は、先に新しい証明書か APNs Auth Key に切り替える。',
+      },
+      {
+        name: 'Apple Pay Certificate',
+        displayOrder: 7,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/account/certificates/revoke-a-certificate/',
+        revocationGuideText:
+          'Apple Developer の Certificates, Identifiers & Profiles → Certificates で対象の証明書を選び、Revoke する（Account Holder か Admin の権限が必要）。Payment Processing Certificate を失効するとアプリと Web サイトの、Merchant Identity Certificate を失効すると Web サイトの Apple Pay 決済が失敗するため、先に新しい証明書へ切り替える。',
+      },
+      {
+        name: 'Pass Type ID Certificate',
+        displayOrder: 8,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/account/reference/revoking-privileges/',
+        revocationGuideText:
+          'Apple Developer の画面からは失効できない。product-security@apple.com にメールで失効を依頼する。失効すると発行済みのパスも正しく動かなくなるため、先に新しい証明書を作って切り替える。',
+      },
+      {
+        name: 'Enterprise Program API Key',
+        displayOrder: 9,
+        revocationGuideUrl: 'https://developer.apple.com/help/account/keys/enterprise-program-api/',
+        revocationGuideText:
+          'Apple Developer Enterprise Program の Users and Access → Integrations で Edit を押し、対象のキーを選んで Revoke Key で失効する（Account Holder か Admin の権限が必要）。元に戻せないため、使い続ける場合は先に新しいキーを作って切り替える。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
     // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 23,
+    displayOrder: 24,
     keyTypes: [],
     locationTypes: [
       {
