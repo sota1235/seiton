@@ -421,7 +421,7 @@ describe('scanGCPIntegration', () => {
     })
   }
 
-  function setupSAKeysDiscovery(saEmail: string, keys: Array<{ keyId: string }>) {
+  function setupSAKeysDiscovery(saEmail: string, keys: Array<{ keyId: string; disabled?: boolean | undefined }>) {
     // Secret Manager: 空
     mocks.listSecretsAsyncMock.mockReturnValue((async function* () {
       // no secrets
@@ -440,6 +440,7 @@ describe('scanGCPIntegration', () => {
           name: `projects/test-project/serviceAccounts/${saEmail}/keys/${k.keyId}`,
           keyType: 'USER_MANAGED',
           keyAlgorithm: 'KEY_ALG_RSA_2048',
+          disabled: k.disabled,
         })),
       },
     })
@@ -678,6 +679,22 @@ describe('scanGCPIntegration', () => {
 
     expect(result.credentialsCreated).toBe(0)
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    // 有効なキーでは disabled が省略される
+    [undefined, 'active'],
+    [true, 'inactive'],
+  ])('SA キーの disabled: %s を issuer_status に %s として保存する', async (disabled, expected) => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupSAKeysDiscovery('sa@test.iam.gserviceaccount.com', [{ keyId: 'abcdef123456', disabled }])
+    mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing' })
+
+    await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.txSetMock).toHaveBeenCalledWith(
+      expect.objectContaining({ issuerStatus: expected, issuerMissingSince: null }),
+    )
   })
 
   it('複数の SA キーでそれぞれ Credential が作成される', async () => {
