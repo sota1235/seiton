@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { KeyRound, NotebookText, Users } from 'lucide-react'
+import { NOTE_CATEGORY_OPTIONS } from '@/lib/constants'
 import { formatDate } from '@/lib/utils'
 
 export type NoteListItem = {
@@ -14,14 +15,6 @@ export type NoteListItem = {
   credentialCount: number
   admins: { id: string; name: string }[]
   updatedAt: string
-}
-
-const CATEGORY_LABELS: Record<string, string> = {
-  system: 'システム',
-  project: 'プロジェクト',
-  team: 'チーム',
-  audit: '監査',
-  other: 'その他',
 }
 
 const SENSITIVITY_STYLES: Record<string, string> = {
@@ -43,7 +36,7 @@ export function SensitivityBadge({ level }: { level: string | null }) {
 export function CategoryBadge({ category }: { category: string }) {
   return (
     <span className="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
-      {CATEGORY_LABELS[category] ?? category}
+      {NOTE_CATEGORY_OPTIONS.find((option) => option.value === category)?.label ?? category}
     </span>
   )
 }

@@ -452,7 +452,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 - **`createAuditLog` が書き込み層で強制する**: 型で `api_token` に `apiTokenId` を必須にし、加えて実行時にも `actorType === 'api_token' && !apiTokenId` なら throw する（`as` で型を誤魔化された場合の防御）。逆に `api_token` 以外で `apiTokenId` が来たら throw する
 - **`withAuth` が唯一の決定点**: 認証方式に応じて `Actor` を組み立て `authCtx.actor` として渡す（セッションなら `user`、PAT なら `api_token`）。Route Handler は `actorType: 'user'` をリテラルで書く代わりに `actor: authCtx.actor` をサービス関数に渡す。`withInternalAuth`（slack-app）・スキャナは従来通り `slack_user` / `system` を自分で組み立てる
 - **サービス関数の引数**は `actorType` / `actorId` の 2 引数を `actor: Actor` の 1 引数に統一し、11 ファイルの重複型定義を消す
-- **読み取り側**: 1Password 承認の `actorType === 'user'` 分岐は `isHumanActor(actor)` に置き換え、CLI 経由の承認でも `approvedByUserId` が残るようにする。履歴 UI は `api_token` を「CLI」と表示し、`api_tokens` を JOIN してトークン名を併記する（失効・削除済みなら「CLI（削除済みトークン）」）
+- **読み取り側**: 1Password 承認の `actorType === 'user'` 分岐は `isHumanActor(actor)` に置き換え、CLI 経由の承認でも `approvedByUserId` が残るようにする。履歴 UI は `api_token` をトークンの持ち主の名前と「CLI」で表示し、`api_tokens` を JOIN してトークン名を併記する（失効・削除済みなら「CLI（削除済みトークン）」）
 
 **実装の切り出し**: この変更は CLI が無くても価値がある（Route Handler の決め打ちの解消・型の重複解消）ため、Phase 1 の前段として独立した PR（#231）で行った。
 

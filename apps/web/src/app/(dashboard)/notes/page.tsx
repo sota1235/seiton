@@ -1,13 +1,15 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { usePermission } from '@/components/auth/permission-provider'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { mutateOrAlert } from '@/lib/api-error'
+import { NOTE_CATEGORY_OPTIONS } from '@/lib/constants'
 import { NoteList } from './components/note-list'
-import { CreateNoteDialog, NOTE_CATEGORY_OPTIONS } from './components/create-note-dialog'
+import { CreateNoteDialog } from './components/create-note-dialog'
 import { NoteTemplateManagerDialog } from './components/note-template-manager-dialog'
 import type { CreateNoteInput, NoteTemplateOption } from './components/create-note-dialog'
 import type { NoteListItem } from './components/note-card'
@@ -18,6 +20,7 @@ export default function NotesPage() {
   const router = useRouter()
   const { can } = usePermission()
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [notes, setNotes] = useState<NoteListItem[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -29,8 +32,12 @@ export default function NotesPage() {
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  // 条件を変えるたびに取得するため、後から出したリクエストの結果だけを反映する
+  const notesRequestSeq = useRef(0)
   const fetchNotes = useCallback(async () => {
+    const seq = ++notesRequestSeq.current
     setLoading(true)
+    setLoadFailed(false)
     try {
       const params = new URLSearchParams()
       if (query) params.set('q', query)
@@ -41,12 +48,14 @@ export default function NotesPage() {
       const res = await fetch(`/api/notes?${params.toString()}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (seq !== notesRequestSeq.current) return
       setNotes(data.notes)
       setTotal(data.total)
     } catch (err) {
       console.error(err)
+      if (seq === notesRequestSeq.current) setLoadFailed(true)
     } finally {
-      setLoading(false)
+      if (seq === notesRequestSeq.current) setLoading(false)
     }
   }, [query, status, category, page])
 
@@ -205,6 +214,8 @@ export default function NotesPage() {
 
       {loading ? (
         <LoadingIndicator />
+      ) : loadFailed ? (
+        <LoadError onRetry={fetchNotes} />
       ) : (
         <>
           <NoteList notes={notes} />

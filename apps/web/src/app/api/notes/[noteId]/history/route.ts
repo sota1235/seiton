@@ -3,7 +3,7 @@ import { and, eq, desc, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, notes, auditLogs, RESOURCE_TYPES } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
-import { withApiTokenNames } from '@/lib/audit-log-token-names'
+import { withAuditLogNames } from '@/lib/audit-log-names'
 import { idSchema } from '@/lib/schemas'
 import { paginationOf, parsePageQuery } from '@/lib/pagination'
 
@@ -41,7 +41,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
   ])
 
   return NextResponse.json({
-    logs: await withApiTokenNames(organizationId, logs),
+    logs: await withAuditLogNames(organizationId, logs),
     pagination: paginationOf(pageQuery, countRows[0]?.count ?? 0),
   })
 })

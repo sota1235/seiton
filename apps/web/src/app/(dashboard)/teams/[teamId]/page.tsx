@@ -4,6 +4,8 @@ import { useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
+import { usePermission } from '@/components/auth/permission-provider'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { mutateOrAlert } from '@/lib/api-error'
 import { TeamMemberList } from './components/team-member-list'
@@ -24,9 +26,11 @@ type TeamDetail = {
 export default function TeamDetailPage() {
   const params = useParams()
   const router = useRouter()
+  const { can } = usePermission()
   const teamId = params.teamId as string
 
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [team, setTeam] = useState<TeamDetail | null>(null)
   const [users, setUsers] = useState<OrganizationUser[]>([])
   const [addDialogOpen, setAddDialogOpen] = useState(false)
@@ -40,13 +44,19 @@ export default function TeamDetailPage() {
 
   const fetchTeam = useCallback(async () => {
     setLoading(true)
+    setLoadFailed(false)
     try {
       const res = await fetch(`/api/teams/${teamId}`)
+      if (res.status === 404) {
+        setTeam(null)
+        return
+      }
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       setTeam(data.team)
     } catch (err) {
       console.error(err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -145,6 +155,14 @@ export default function TeamDetailPage() {
     )
   }
 
+  if (loadFailed) {
+    return (
+      <div className="p-4 sm:p-8 max-w-4xl">
+        <LoadError onRetry={fetchTeam} />
+      </div>
+    )
+  }
+
   if (!team) {
     return (
       <div className="p-4 sm:p-8 max-w-4xl">
@@ -155,6 +173,8 @@ export default function TeamDetailPage() {
       </div>
     )
   }
+
+  const canManageMembers = can('team', 'manage_members')
 
   return (
     <div className="p-4 sm:p-8 max-w-4xl">
@@ -221,21 +241,25 @@ export default function TeamDetailPage() {
               )}
             </div>
             <div className="flex items-center gap-2">
-              <button
-                onClick={startEdit}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                編集
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={isDeleting}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                {isDeleting ? '削除中...' : '削除'}
-              </button>
+              {can('team', 'update') && (
+                <button
+                  onClick={startEdit}
+                  className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  編集
+                </button>
+              )}
+              {can('team', 'delete') && (
+                <button
+                  onClick={handleDelete}
+                  disabled={isDeleting}
+                  className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {isDeleting ? '削除中...' : '削除'}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -246,18 +270,20 @@ export default function TeamDetailPage() {
           <h3 className="text-sm font-semibold text-gray-900">
             メンバー ({team.members.length})
           </h3>
-          <button
-            onClick={() => setAddDialogOpen(true)}
-            className="flex items-center gap-1 text-sm px-3 py-1.5 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            メンバーを追加
-          </button>
+          {canManageMembers && (
+            <button
+              onClick={() => setAddDialogOpen(true)}
+              className="flex items-center gap-1 text-sm px-3 py-1.5 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              メンバーを追加
+            </button>
+          )}
         </div>
 
         <TeamMemberList
           members={team.members}
-          onRemove={handleRemoveMember}
+          onRemove={canManageMembers ? handleRemoveMember : undefined}
           isRemoving={isRemovingMember}
         />
       </div>

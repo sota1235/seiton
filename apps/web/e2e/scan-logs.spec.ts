@@ -9,8 +9,8 @@ test.describe('スキャン履歴', () => {
     await page.goto('/integrations')
     const row = page.getByTestId('integration-row').filter({ hasText: displayName })
     await expect(row).toBeVisible()
-    // 一覧の行には最新の実行のステータスが表示される
-    await expect(row.getByText('失敗', { exact: true })).toBeVisible()
+    // 最新の実行が正常に終わっていない行には、ステータスが表示される
+    await expect(row.getByText('スキャン失敗', { exact: true })).toBeVisible()
 
     await row.getByRole('link', { name: displayName }).click()
     // 詳細ページは dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ

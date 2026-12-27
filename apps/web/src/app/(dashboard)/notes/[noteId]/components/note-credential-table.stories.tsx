@@ -22,6 +22,7 @@ export const Default: Story = {
     credentials: [
       {
         id: 'cred-1',
+        name: '決済 API の本番キー',
         serviceName: 'Stripe',
         keyTypeName: 'API Key',
         identifierHint: '1234',
@@ -33,6 +34,7 @@ export const Default: Story = {
       },
       {
         id: 'cred-2',
+        name: null,
         serviceName: 'Stripe',
         keyTypeName: 'Webhook Secret',
         identifierHint: null,
@@ -45,6 +47,7 @@ export const Default: Story = {
       },
       {
         id: 'cred-3',
+        name: '決済 API の本番キー',
         serviceName: 'AWS',
         keyTypeName: 'IAM Access Key',
         identifierHint: 'WXYZ',
@@ -81,6 +84,7 @@ export const SystemNote: Story = {
     credentials: [
       {
         id: 'cred-managed',
+        name: '決済 API の本番キー',
         serviceName: 'Google Cloud',
         keyTypeName: 'Service Account Key',
         identifierHint: 'abcdef0123456789abcdef0123456789abcdef01',
@@ -94,6 +98,7 @@ export const SystemNote: Story = {
       {
         // 切断後に通常化した Credential。こちらは外せる
         id: 'cred-released',
+        name: '決済 API の本番キー',
         serviceName: 'Google Cloud',
         keyTypeName: 'Service Account Key',
         identifierHint: '0123456789abcdef0123456789abcdef01234567',

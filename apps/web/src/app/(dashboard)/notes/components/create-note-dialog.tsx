@@ -3,14 +3,7 @@
 import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { FormFooter } from '@/components/form-footer'
-
-export const NOTE_CATEGORY_OPTIONS = [
-  { value: 'system', label: 'システム' },
-  { value: 'project', label: 'プロジェクト' },
-  { value: 'team', label: 'チーム' },
-  { value: 'audit', label: '監査' },
-  { value: 'other', label: 'その他' },
-] as const
+import { NOTE_CATEGORY_OPTIONS } from '@/lib/constants'
 
 export type NoteTemplateOption = {
   id: string

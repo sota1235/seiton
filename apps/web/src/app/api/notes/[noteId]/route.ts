@@ -47,6 +47,7 @@ export const GET = withAuth(
         })),
         credentials: note.noteCredentials.map((nc) => ({
           id: nc.credential.id,
+          name: nc.credential.name,
           serviceName: nc.credential.service?.name ?? null,
           keyTypeName: nc.credential.keyType?.name ?? null,
           identifierHint: nc.credential.identifierHint,
