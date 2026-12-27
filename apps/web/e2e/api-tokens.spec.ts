@@ -29,7 +29,7 @@ test.describe('API トークン', () => {
 
   test('画面で発行したトークンで API を呼び出せ、失効すると使えなくなる', async ({ page }) => {
     const name = tokenName
-    await page.goto('/settings/services')
+    await page.goto('/settings/api-tokens')
     const section = page.getByTestId('api-tokens-section')
 
     await section.getByRole('button', { name: 'トークンを発行' }).click()

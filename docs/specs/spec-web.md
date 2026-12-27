@@ -14,7 +14,9 @@
 | `/teams` | チーム管理 | チームの作成・メンバー管理 |
 | `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
 | `/policies` | ポリシー設定 | 廃止。空のページだけが残っている（[ADR 014](../adr/014-retire-risk-engine.md)） |
-| `/settings/services` | 設定 | サービス定義（`docs/specs/spec-unified-service.md`）と API トークン（`docs/specs/spec-cli.md`）の管理 |
+| `/settings/services` | 設定: サービス | サービス定義の管理（`docs/specs/spec-unified-service.md`）。`/settings` もここへ移る |
+| `/settings/api-tokens` | 設定: API トークン | API トークンの発行・失効（`docs/specs/spec-cli.md`） |
+| `/settings/organization` | 設定: 組織 | Slack 通知・組織情報・デプロイ情報 |
 | `/docs` | ドキュメント | 利用者向けドキュメント（`docs/specs/spec-user-docs.md`） |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
 | `/integrations/:id` | インテグレーション詳細 | 接続設定の確認・変更、認証情報の更新、切断 |

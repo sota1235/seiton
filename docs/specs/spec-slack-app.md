@@ -185,7 +185,7 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | --- | --- |
 | 起動 | Cloud Scheduler が毎日 9:00 JST に scanner の `POST /notify/daily` を呼ぶ |
 | 宛先（チーム） | `team_slack_channels`。1 チームに 10 個まで。チーム画面で設定し、そのチームが管理する Credential を送る。管理チームは Credential 自身のもの、なければ active なノートのもの（ノートごとに違えば、それぞれのチームに送る） |
-| 宛先（組織） | `organizations.slack_notification_channel_id`。Settings 画面で admin が設定し、NULL なら送らない。通知チャンネルのあるチームが管理していない Credential を送る |
+| 宛先（組織） | `organizations.slack_notification_channel_id`。Settings 画面の「組織」タブで admin が設定し、NULL なら送らない。通知チャンネルのあるチームが管理していない Credential を送る |
 | 対象 | Task の `expired` / `rotation_due` / `expiring_soon` と同じ条件（`packages/db/src/services/credential-deadline-service.ts`） |
 | 内容 | 種別ごとに期限の早い順で 10 件まで。残りは件数だけを載せる。対象が 0 件なら送らない |
 | 環境変数 | `SLACK_BOT_TOKEN`（未設定なら何もしない）、`SEITON_WEB_URL`（未設定ならリンクを付けない） |

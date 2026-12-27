@@ -3,8 +3,24 @@ import { E2E_ORG } from './env'
 import { uniqueName } from './helpers'
 
 test.describe('サービス設定', () => {
+  test('タブで設定を切り替えても、サイドバーの Settings が選択中のままになる', async ({ page }) => {
+    await page.goto('/settings')
+    await expect(page).toHaveURL(/\/settings\/services$/)
+
+    const tabs = page.getByRole('navigation', { name: '設定' })
+    await tabs.getByRole('link', { name: 'API トークン' }).click()
+    await expect(page).toHaveURL(/\/settings\/api-tokens$/)
+    await expect(page.getByRole('heading', { name: 'API トークン' })).toBeVisible()
+
+    await tabs.getByRole('link', { name: '組織' }).click()
+    await expect(page).toHaveURL(/\/settings\/organization$/)
+    await expect(page.getByRole('heading', { name: 'Slack 通知' })).toBeVisible()
+    await expect(tabs.getByRole('link', { name: '組織' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
+  })
+
   test('組織情報が表示される', async ({ page }) => {
-    await page.goto('/settings/services')
+    await page.goto('/settings/organization')
 
     await expect(page.getByText('組織情報')).toBeVisible()
     await expect(page.getByText(E2E_ORG.name)).toBeVisible()
@@ -12,7 +28,7 @@ test.describe('サービス設定', () => {
   })
 
   test('デプロイ情報が表示される', async ({ page }) => {
-    await page.goto('/settings/services')
+    await page.goto('/settings/organization')
 
     const section = page.getByTestId('deployment-info-section')
     await expect(section.getByText('デプロイ情報')).toBeVisible()
@@ -43,7 +59,7 @@ test.describe('サービス設定', () => {
       const channelId = `C${Date.now()}`
       const channels = [{ id: 'C0000000001', name: 'general', isPrivate: false, isExternal: false, isMember: true }]
       await page.route(CHANNELS_API, (route) => route.fulfill({ json: { channels, truncated: false } }))
-      await page.goto('/settings/services')
+      await page.goto('/settings/organization')
 
       const section = page.getByTestId('slack-notification-section')
       const combobox = section.getByRole('combobox', { name: 'チャンネル' })
@@ -76,7 +92,7 @@ test.describe('サービス設定', () => {
       await page.route(CHANNELS_API, (route) =>
         route.fulfill({ status: 502, json: { error: 'Slack からチャンネルを取得できませんでした。' } }),
       )
-      await page.goto('/settings/services')
+      await page.goto('/settings/organization')
 
       const section = page.getByTestId('slack-notification-section')
       const input = section.getByLabel('チャンネル ID')

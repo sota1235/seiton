@@ -65,7 +65,7 @@ export function apiError(status: number, body: ApiErrorBody, baseUrl: string): C
       return serverCode === 'TOKEN_EXPIRED' || serverCode === 'TOKEN_REVOKED'
         ? new CliError(
             serverCode,
-            `The API token has ${serverCode === 'TOKEN_EXPIRED' ? 'expired' : 'been revoked'}. Run \`seiton auth login\`, or ask the user to issue a new one at ${baseUrl}/settings/services.`,
+            `The API token has ${serverCode === 'TOKEN_EXPIRED' ? 'expired' : 'been revoked'}. Run \`seiton auth login\`, or ask the user to issue a new one at ${baseUrl}/settings/api-tokens.`,
             EXIT_CODES.AUTH,
             extra,
           )
