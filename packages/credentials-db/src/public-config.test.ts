@@ -52,6 +52,14 @@ const openaiCredential: CredentialPayload = {
   adminApiKey: OPENAI_ADMIN_API_KEY,
 }
 
+const DEVIN_API_KEY = `cog_${'S'.repeat(40)}`
+
+const devinCredential: CredentialPayload = {
+  type: 'devin',
+  apiKey: DEVIN_API_KEY,
+  organizationId: 'org-abc123',
+}
+
 describe('extractPublicIntegrationConfig', () => {
   it('GCP の非秘密情報のみを抽出する', () => {
     expect(extractPublicIntegrationConfig(gcpCredential)).toEqual({
@@ -131,12 +139,20 @@ describe('extractPublicIntegrationConfig', () => {
     expect(extractPublicIntegrationConfig(openaiCredential)).toEqual({})
   })
 
+  it('Devin はスキャン範囲だけを抽出し、Enterprise 全体なら null を明示する', () => {
+    expect(extractPublicIntegrationConfig(devinCredential)).toEqual({ devinOrganizationId: 'org-abc123' })
+    expect(extractPublicIntegrationConfig({ ...devinCredential, organizationId: null })).toEqual({
+      devinOrganizationId: null,
+    })
+  })
+
   it.each([
     ['gcp', gcpCredential, SA_PRIVATE_KEY],
     ['github', githubCredential, GH_PRIVATE_KEY],
     ['cloudflare', cloudflareCredential, CF_API_TOKEN],
     ['anthropic', anthropicCredential, ANTHROPIC_ADMIN_API_KEY],
     ['openai', openaiCredential, OPENAI_ADMIN_API_KEY],
+    ['devin', devinCredential, DEVIN_API_KEY],
   ] as const)('%s: 秘密鍵は戻り値に一切含まれない', (_type, credential, secret) => {
     const serialized = JSON.stringify(extractPublicIntegrationConfig(credential))
     expect(serialized).not.toContain(secret)
@@ -154,6 +170,7 @@ describe('extractPublicIntegrationConfig', () => {
     ['cloudflare', cloudflareCredential],
     ['anthropic', anthropicCredential],
     ['openai', openaiCredential],
+    ['devin', devinCredential],
   ] as const)('%s: 許可リスト外のキーを返さない', (_type, credential) => {
     const keys = Object.keys(extractPublicIntegrationConfig(credential))
     for (const key of keys) {

@@ -65,6 +65,16 @@ export type OpenAICredentialPayload = {
   adminApiKey: string
 }
 
+/**
+ * Devin の API キー（service user のキー）。
+ * organizationId が null なら Enterprise 全体、値があればその組織だけをスキャンする
+ */
+export type DevinCredentialPayload = {
+  type: 'devin'
+  apiKey: string
+  organizationId: string | null
+}
+
 export type CredentialPayload =
   | GCPCredentialPayload
   | GitHubCredentialPayload
@@ -72,3 +82,4 @@ export type CredentialPayload =
   | OnePasswordCredentialPayload
   | AnthropicCredentialPayload
   | OpenAICredentialPayload
+  | DevinCredentialPayload

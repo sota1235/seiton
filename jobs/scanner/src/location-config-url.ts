@@ -1,5 +1,6 @@
 // DB 接続の副作用を避けるためサブパスから import する（この層は DB に触れない）
 import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
+import { devinSecretsUrl } from '@seiton/shared'
 
 const e = encodeURIComponent
 
@@ -13,6 +14,7 @@ const e = encodeURIComponent
  *   - github_env_secret:  "{org}/{repo}/{environment}"
  *   - gcp_secret_manager: "{project}/{secret}"
  *   - cloudflare_workers_secret: "{accountId}/{scriptName}/{secretName}"
+ *   - devin_secret: "{orgId}/{secretName}"（secretName は "/" を含みうる）
  *   - aws_secrets_manager: "{region}/{secretName}"（secretName は "/" を含みうる）
  *
  * NOTE: onepassword_vault_item はここでは組み立てない。URL に組織ごとのアカウント URL
@@ -59,6 +61,12 @@ export function buildLocationConfigUrl(locationType: string, path: string): stri
       const [region, ...secretName] = segments
       if (!region || secretName.length === 0) return null
       return `https://${e(region)}.console.aws.amazon.com/secretsmanager/secret?name=${e(secretName.join('/'))}&region=${e(region)}`
+    }
+    case LOCATION_TYPE_KEYS.DEVIN_SECRET: {
+      // 組織やシークレットを指定できる URL は公開されていないため、Secrets の管理ページまでを案内する
+      const [organizationId, ...secretName] = segments
+      if (!organizationId || secretName.length === 0) return null
+      return devinSecretsUrl()
     }
     default:
       return null

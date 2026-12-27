@@ -50,6 +50,7 @@ Credential の詳細画面で **編集する** を押し、**名前** を書き�
 | Cloudflare の Account API Token | トークン名 |
 | Claude の API キー | Claude Console で付けたキーの名前 |
 | OpenAI の API キー・Admin API Key | OpenAI Platform で付けたキーの名前（名前がなければキー ID） |
+| Devin の Service User API Key | `service user の名前: キーの名前`（同じ名前なら service user の名前だけ） |
 | インテグレーションに預けた認証情報 | `seiton 連携: インテグレーションの表示名` |
 
 自動で付いた名前は、2 回目以降のスキャンでは上書きされません。変更した名前も、空にして「名前未設定」にした状態も、次のスキャン後もそのまま残ります。

@@ -6,6 +6,7 @@ import type {
   AnthropicCredentialPayload,
   CloudflareCredentialPayload,
   CredentialPayload,
+  DevinCredentialPayload,
   GCPCredentialPayload,
   GitHubCredentialPayload,
   OnePasswordCredentialPayload,
@@ -78,6 +79,15 @@ export async function readOpenAICredential(
 ): Promise<OpenAICredentialPayload | null> {
   const payload = await readCredential(integrationId, organizationId)
   if (!payload || payload.type !== 'openai') return null
+  return payload
+}
+
+export async function readDevinCredential(
+  integrationId: string,
+  organizationId: string,
+): Promise<DevinCredentialPayload | null> {
+  const payload = await readCredential(integrationId, organizationId)
+  if (!payload || payload.type !== 'devin') return null
   return payload
 }
 

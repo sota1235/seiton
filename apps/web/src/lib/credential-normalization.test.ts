@@ -273,3 +273,28 @@ describe('normalizeCredentialInput (onepassword)', () => {
     expect(result.error).toContain('Service Account トークンの形式')
   })
 })
+
+describe('normalizeCredentialInput (devin)', () => {
+  const apiKey = `cog_${'A'.repeat(40)}`
+
+  it('組織を指定した入力は、正規化したキーと Organization ID を返す', () => {
+    expect(
+      normalizeCredentialInput({ type: 'devin', apiKey: ` ${apiKey}\n`, scope: 'organization', organizationId: ' org-abc123 ' }),
+    ).toEqual({ ok: true, credential: { type: 'devin', apiKey, organizationId: 'org-abc123' } })
+  })
+
+  it('Enterprise 全体の入力は organizationId を null にする', () => {
+    expect(normalizeCredentialInput({ type: 'devin', apiKey, scope: 'enterprise' })).toEqual({
+      ok: true,
+      credential: { type: 'devin', apiKey, organizationId: null },
+    })
+  })
+
+  it('旧形式のキーと不正な Organization ID は、原因別のメッセージで弾く', () => {
+    const legacy = normalizeCredentialInput({ type: 'devin', apiKey: `apk_${'A'.repeat(40)}`, scope: 'enterprise' })
+    expect(legacy).toMatchObject({ ok: false, error: expect.stringContaining('旧形式の API キー') })
+
+    const badOrg = normalizeCredentialInput({ type: 'devin', apiKey, scope: 'organization', organizationId: 'my-org' })
+    expect(badOrg).toMatchObject({ ok: false, error: expect.stringContaining('Organization ID') })
+  })
+})

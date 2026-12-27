@@ -39,6 +39,10 @@ const availableIntegrations: { type: IntegrationType; description: string }[] = 
     type: 'openai',
     description: 'プロジェクトの API キー / Admin API Key をスキャン',
   },
+  {
+    type: 'devin',
+    description: 'Devin の Secrets / Service User API Key をスキャン',
+  },
 ]
 
 export function AvailableIntegrationsSection({ awsExternalId }: { awsExternalId: string }) {

@@ -596,11 +596,40 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [],
   },
   {
+    name: 'Devin',
+    integrationType: 'devin',
+    displayOrder: 18,
+    keyTypes: [
+      {
+        name: 'Service User API Key',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://docs.devin.ai/api-reference/authentication',
+        revocationGuideText:
+          'Devin の Settings → Devin API → Service users で、対象の service user を Delete service user で削除する（キーはすぐに使えなくなる）。画面からキーだけを失効することはできないため、使い続ける場合は service user を作り直して差し替える。',
+      },
+      {
+        name: 'Personal Access Token',
+        displayOrder: 1,
+        revocationGuideUrl: 'https://docs.devin.ai/api-reference/personal-access-tokens',
+        revocationGuideText:
+          'Devin の Settings → Devin API で、対象の Personal Access Token を Revoke する。発行した本人の権限で動くため、本人の業務に影響がないかも確認する。',
+      },
+      {
+        name: 'Legacy API Key',
+        displayOrder: 2,
+        revocationGuideUrl: 'https://docs.devin.ai/api-reference/getting-started/migration-guide',
+        revocationGuideText:
+          'Devin の Settings → API Keys（app.devin.ai/settings/api-keys）から対象のキーを失効する。apk_ で始まる旧形式のキーは非推奨のため、使い続ける場合は service user のキーへ移行する。',
+      },
+    ],
+    locationTypes: [{ name: 'Secret', key: LOCATION_TYPE_KEYS.DEVIN_SECRET, displayOrder: 0 }],
+  },
+  {
     // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 18,
+    displayOrder: 19,
     keyTypes: [],
     locationTypes: [
       {

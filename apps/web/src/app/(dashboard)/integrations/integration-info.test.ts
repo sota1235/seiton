@@ -94,11 +94,18 @@ describe('extractIntegrationInfo', () => {
       cloudflareInfo: null,
       awsInfo: null,
       onePasswordInfo: null,
+      devinInfo: null,
     })
 
     const aws = extractIntegrationInfo('aws', { roleArn: 'arn:aws:iam::1:role/x', region: 'ap-northeast-1' })
     expect(aws.awsInfo).toEqual({ roleArn: 'arn:aws:iam::1:role/x', region: 'ap-northeast-1' })
     expect(aws.gitHubInfo).toBeNull()
+  })
+
+  it('Devin は組織の指定・Enterprise 全体・未保存を区別する', () => {
+    expect(extractIntegrationInfo('devin', { devinOrganizationId: 'org-abc' }).devinInfo).toEqual({ organizationId: 'org-abc' })
+    expect(extractIntegrationInfo('devin', { devinOrganizationId: null }).devinInfo).toEqual({ organizationId: null })
+    expect(extractIntegrationInfo('devin', {}).devinInfo).toBeNull()
   })
 
   it('表示情報を持たない種別や未知の種別ではすべて null', () => {
@@ -108,6 +115,7 @@ describe('extractIntegrationInfo', () => {
       cloudflareInfo: null,
       awsInfo: null,
       onePasswordInfo: null,
+      devinInfo: null,
     })
   })
 })

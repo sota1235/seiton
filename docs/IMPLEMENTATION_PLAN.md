@@ -47,7 +47,7 @@
 | 14 | seiton CLI | 14-1 まで実装済み。npm に 0.1.0 を公開済み |
 | 15 | 外部の Issue との連携 | 設計と、要対応の判定の `packages/db` への移設まで完了（[spec-issue-tracker.md](specs/spec-issue-tracker.md)） |
 
-Cloudflare・1Password・Anthropic・OpenAI のスキャンは、フェーズを立てずに追加した。
+Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェーズを立てずに追加した。
 
 ## 残っている作業
 
@@ -96,6 +96,7 @@ Cloudflare・1Password・Anthropic・OpenAI のスキャンは、フェーズを
 - [ ] Anthropic のキーレス連携（[spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md)、[ADR 015](adr/015-anthropic-workload-identity-federation.md)）。最初に Phase A0 の動作確認を行う
 - [ ] Anthropic の Usage API による最終使用日時（[spec-inventory-lifecycle.md](specs/spec-inventory-lifecycle.md) Phase D-2）
 - [ ] OpenAI の実際の組織に接続し、伏せ字の形式（自分自身のキーを特定できるか）と必要な権限を確かめる
+- [ ] Devin のスキャンを実際の API で確かめる（公開仕様とモックだけで実装した。時刻の単位、削除済み service user のキー一覧の応答、必要なロールの権限）
 - [ ] Secret Manager API を無効化したときに、シークレットが残るかの検証（人が行う。[#253](https://github.com/sota1235/seiton/issues/253)）
 - [ ] Credential 側のスキャナ解決を、名前ではなく key で行う（[spec-location-service-type.md §11](specs/spec-location-service-type.md)）
 

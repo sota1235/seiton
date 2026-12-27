@@ -3,6 +3,7 @@ import type { IntegrationType } from '@seiton/shared'
 import { AnthropicIcon } from './anthropic-icon'
 import { AWSIcon } from './aws-icon'
 import { CloudflareIcon } from './cloudflare-icon'
+import { DevinIcon } from './devin-icon'
 import { GitHubIcon } from './github-icon'
 import { GoogleCloudIcon } from './google-cloud-icon'
 import { OnePasswordIcon } from './onepassword-icon'
@@ -19,6 +20,7 @@ const INTEGRATION_ICON_COMPONENTS: Record<
   onepassword: OnePasswordIcon,
   anthropic: AnthropicIcon,
   openai: OpenAIIcon,
+  devin: DevinIcon,
 }
 
 type IntegrationIconProps = {

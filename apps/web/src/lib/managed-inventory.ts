@@ -5,6 +5,7 @@ import {
   anthropicAdminKeysUrl,
   anthropicPartialKeyHint,
   cloudflareApiTokensUrl,
+  devinApiSettingsUrl,
   extractServiceAccountKeyId,
   onepasswordServiceAccountsUrl,
   openaiAdminKeysUrl,
@@ -12,6 +13,7 @@ import {
 } from '@seiton/shared'
 import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
 import { cloudflareApiTokenFingerprint } from '@seiton/shared/cloudflare-api-token'
+import { devinApiKeyFingerprint } from '@seiton/shared/devin-api-key'
 import { onepasswordServiceAccountTokenFingerprint } from '@seiton/shared/onepassword-service-account-token'
 import type { CredentialPayload } from '@seiton/credentials-db'
 
@@ -84,6 +86,12 @@ export function extractManagedCredentialInfo(
         // スキャナはこのヒントで、一覧に現れた自分自身のキーと突き合わせる
         identifierHint: openaiPartialKeyHint(credential.adminApiKey),
         configUrl: openaiAdminKeysUrl(),
+      }
+    case 'devin':
+      return {
+        // キーの ID は値から導出できないため、Cloudflare と同様にフィンガープリントで差し替えを検知する
+        identifierHint: devinApiKeyFingerprint(credential.apiKey),
+        configUrl: devinApiSettingsUrl(),
       }
   }
 }
