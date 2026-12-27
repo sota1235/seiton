@@ -114,6 +114,7 @@ Google Cloud / AWS が両側に重複定義されている。
 | Atlassian | - | API Token, Organization API Key, Service Account API Token, Service Account OAuth Credential, OAuth App Client Secret, Bitbucket Access Token | （なし） |
 | Box | - | OAuth App Client Secret, JWT Private Key, App Token, Webhook Signature Key | （なし） |
 | App Store Connect | - | Team API Key, Individual API Key, In-App Purchase Key, Primary Shared Secret, App-Specific Shared Secret, Webhook Secret | （なし） |
+| Apple Developer | - | APNs Auth Key, Sign in with Apple Key, Other Service Key, Development Certificate, Distribution Certificate, Developer ID Certificate, Push Services Certificate, Apple Pay Certificate, Pass Type ID Certificate, Enterprise Program API Key | （なし） |
 
 ---
 
