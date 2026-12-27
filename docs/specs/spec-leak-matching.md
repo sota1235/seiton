@@ -1,0 +1,128 @@
+# 仕様書: 漏洩したキーと台帳の突合
+
+> ステータス: **未実装**（画面のモックのみ。Storybook の `Mock/漏洩したキー`）
+> 最終更新: 2026-12-27
+
+gitleaks などのシークレットスキャナの結果を台帳と突き合わせ、漏洩したキーの持ち主と、今も使えるかどうかを Task 画面に出す。この設計にした理由と採用しなかった案は [ADR 023](../adr/023-leak-matching-by-identifier.md) を参照。
+
+使う場面は 2 つあり、どちらも同じ CLI コマンドで取り込む。
+
+- **棚卸し**: 過去の履歴を一度に調べる
+- **継続的な検知**: CI から定期的に送る
+
+## 1. 対象
+
+| キー | 突合に使う ID | 台帳の列 |
+|---|---|---|
+| AWS IAM Access Key | Access Key ID（`AKIA` + 16 文字） | `identifier_hint`（スキャナが全文を保存） |
+| Google Cloud Service Account Key | `private_key_id`（16 進数 40 桁） | `identifier_hint`（スキャナが全文を保存） |
+
+どちらも完全一致で突合する。次のものは対象外とする。
+
+- 一時的な認証情報（`ASIA`）。短時間で失効するため
+- ID が分からないもの。AWS の Secret Access Key だけが見つかった場合など。CLI が件数と場所を表示し、黙って捨てない
+- ほかのサービスのキー
+
+## 2. 取り込み
+
+```bash
+gitleaks git --redact --report-format json --report-path report.json
+seiton leak import report.json
+```
+
+CLI はレポートの値を使わず、コミット・ファイル・行番号から手元の Git を読み直して ID を取り出す。`--redact` 付きのレポートで動くため、値を含むファイルを作らずに済む。
+
+| gitleaks の `RuleID` | 読む範囲 | 取り出すもの |
+|---|---|---|
+| `aws-access-token` | 検出された行 | `AKIA` で始まる Access Key ID |
+| `private-key` | 検出されたファイル全体 | 同じ JSON の `private_key_id`。なければ対象外 |
+
+- `gitleaks dir` の結果はコミットを持たないため、受け付けない
+- 手元にないコミットがあれば、その件数を出して失敗として終了する（浅いクローンで取りこぼしたことに気づけるように）
+- リポジトリ名は `git remote` から求め、URL に含まれる認証情報は捨てる。`--repository` で上書きできる
+- `--dry-run` で、送る内容だけを表示する
+
+TruffleHog の JSON は後から対応する。AWS は `Redacted`、Google Cloud は `ExtraData.private_key_id` に ID が入るため、`Raw` などの値の項目は読まない。
+
+### 送るもの・送らないもの
+
+| 送る | 送らない |
+|---|---|
+| キーの種類、ID、リポジトリ、パス、行番号、コミット、検出したツール | キーの値、該当行の内容、コミットの作者とメッセージ |
+
+API（`POST /api/leaks/import`、1 回 500 件まで）も ID の形式を §1 のとおり検証し、合わないものは 400 で拒否する。古い CLI や誤った呼び出しから値が入るのを防ぐ。
+
+## 3. データモデル
+
+### `leak_findings`（新設）
+
+| 列 | 型 | 説明 |
+|---|---|---|
+| `id` | varchar(36) | 主キー |
+| `organization_id` | varchar(36) | 組織 |
+| `key_kind` | varchar(50) | `aws_access_key` / `gcp_service_account_key` |
+| `identifier` | varchar(50) | §1 の ID |
+| `repository` | varchar(200) | `owner/repo` |
+| `path` | varchar(2048) | ファイルのパス |
+| `line` | integer | 行番号 |
+| `commit_sha` | varchar(64) | コミット |
+| `source` | varchar(50) | `gitleaks` / `trufflehog` |
+| `first_detected_at` / `last_detected_at` | timestamptz | 最初と最後に取り込んだ日時 |
+
+`(organization_id, identifier, repository, path)` を一意とし、同じ場所を何度送っても増やさない。パスが長くインデックスの上限を超えうるため、一意性はパスのハッシュで担保する。
+
+### `leak_dismissals`（新設）
+
+キーごとの「対応不要」。`organization_id`・`identifier`・`reason`（`test` / `revoked` / `accepted`）・`note`（varchar(500)）・`dismissed_by`・`dismissed_at` を持つ。
+
+`dismissed_at` より後に新しい場所で見つかったら、もう一度タスクに出す。
+
+### 突合
+
+Credential との対応は保存せず、読むたびに ID で突合する。台帳にないキーも、後からスキャンや手動で登録されれば自動でつながる。
+
+## 4. タスクの導出
+
+キーごとに 1 件のタスク `leaked` を出す。
+
+| 突合の結果 | 表示 | 並び順 |
+|---|---|---|
+| 台帳にあり、使える | 漏洩 | 1 |
+| 台帳にない | 漏洩、台帳になし | 2 |
+| 台帳にあり、無効化されただけ（`issuer_status = 'inactive'`） | 漏洩、無効化済み | 3 |
+| 発行元で失効・削除された、または発行元の一覧から消えた | 出さない | — |
+| 発行元と同期していない Credential で、アーカイブ済み | 出さない | — |
+| 対応不要にした | 出さない | — |
+
+- **ファイルを消しても解消としない。** Git の履歴に値が残るため、キーの失効だけを解消とする
+- 無効化は発行元で元に戻せるため、解消としない
+- 発行元の一覧から消えたキーは、権限の変更で見えないだけの可能性もある。漏洩のタスクは消えるが、`issuer_missing` のタスクは残る
+- そのサービスを接続していない組織では、台帳にないキーを 1 件ずつ並べず、接続を案内する 1 行にまとめる
+
+## 5. 画面
+
+| 画面 | 変更 |
+|---|---|
+| Task | タブ「漏洩」を足す。「対応不要にしたものも表示」で、対応不要にしたキーも見られる |
+| Credential の詳細 | 先頭に「漏洩箇所」を出す。発行元の設定ページを開くボタンと「対応不要にする」を置く |
+| 台帳にないキーの詳細（新設。`/inbox/leaks/[id]`） | 漏洩箇所と ID を出す。「Credential を登録」と「対応不要にする」を置く |
+
+紐付けされた Location は、失効の前に差し替えが必要な場所なので、漏洩箇所のすぐ下に置く。
+
+## 6. 権限・監査
+
+| 操作 | できる人 |
+|---|---|
+| 取り込み | `inventory:create` を持つ人。CI では下の専用スコープのトークン |
+| 対応不要にする・取り消す | `inventory:update` を持つ人 |
+
+- API トークンに、取り込みだけができるスコープ `leak_import` を足す。`write` は台帳全体を変更できるため、CI には置かない。`read` も含めない
+- 取り込み（件数だけ）と、対応不要の設定・取り消しを監査ログに残す
+
+## 7. 実装の順番
+
+1. AWS と Google Cloud のスキャナで、無効化されたキーを `issuer_status = 'inactive'` として保存する。今は取得しているが保存しておらず、「稼働中」に見える
+   - `isIssuerDead` は `active` 以外を失効として扱うため、無効化しただけのキーもアーカイブできるようになり、`issuer_dead` のタスクが出る。Anthropic・OpenAI の `inactive` と同じ扱い
+2. gitleaks の取り込み・突合・画面（棚卸しで使える）
+3. `leak_import` スコープと、Slack への通知（CI で使える）
+4. TruffleHog への対応

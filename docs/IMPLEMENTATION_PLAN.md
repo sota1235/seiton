@@ -24,6 +24,7 @@
    - npm と GitHub の初回設定をする。最初のバージョン 0.1.0 は公開済み（[release-cli.md](guides/release-cli.md)）
 2. Phase 14-3（MCP サーバー）
 3. Phase 15（外部の Issue との連携）の手順 2: GitHub への接続と、Task 画面からの Issue の作成
+4. Phase 16（漏洩したキーの突合）の手順 1: AWS と Google Cloud の無効化されたキーの状態を保存する
 
 ## フェーズの状態
 
@@ -46,6 +47,7 @@
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
 | 14 | seiton CLI | 14-1 まで実装済み。npm に 0.1.0 を公開済み |
 | 15 | 外部の Issue との連携 | 設計と、要対応の判定の `packages/db` への移設まで完了（[spec-issue-tracker.md](specs/spec-issue-tracker.md)） |
+| 16 | 漏洩したキーと台帳の突合 | 設計と画面のモックまで完了（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
 
 Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェーズを立てずに追加した。
 
