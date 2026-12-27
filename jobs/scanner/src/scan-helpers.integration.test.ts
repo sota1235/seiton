@@ -8,8 +8,10 @@ import {
   locationTypes,
   integrations,
   identityLocations,
+  identityCredentials,
+  credentialKeyTypes,
 } from '@seiton/db'
-import { clearLocationArchivedReason, escapeLikePattern, softDeleteMissingLocations, upsertScannedLocation } from './scan-helpers'
+import { clearLocationArchivedReason, escapeLikePattern, softDeleteMissingLocations, syncCredentialPresence, upsertScannedLocation } from './scan-helpers'
 
 /**
  * softDeleteMissingLocations の実 DB 統合テスト。
@@ -239,5 +241,69 @@ describe('API が無効化された Location のアーカイブ（実 DB）', ()
     await clear(fixture)
     expect(await getArchivedReason(id)).toBeNull()
     expect(await getArchivedAt(id)).not.toBeNull()
+  })
+})
+
+describe('一部の単位で取得に失敗したときの消失判定（実 DB）', () => {
+  async function setup(scopes: (string | null)[]) {
+    const fixture = await createFixture()
+    const keyTypeId = createId()
+    await db.insert(credentialKeyTypes).values({ id: keyTypeId, serviceId: fixture.serviceId, name: 'API Key' })
+    const ids: string[] = []
+    for (const issuerScope of scopes) {
+      const id = createId()
+      await db.insert(identityCredentials).values({
+        id,
+        organizationId: fixture.organizationId,
+        serviceId: fixture.serviceId,
+        keyTypeId,
+        sourceIntegrationId: fixture.integrationId,
+        issuerScope,
+      })
+      ids.push(id)
+    }
+    const sync = (seen: Map<string, string>, failed: string[]) =>
+      db.transaction((tx) =>
+        syncCredentialPresence(tx, {
+          organizationId: fixture.organizationId,
+          integrationId: fixture.integrationId,
+          keyTypeId,
+          seenCredentialIds: [...seen.keys()],
+          complete: true,
+          scopes: { byCredentialId: seen, failed },
+        }),
+      )
+    const read = (id: string) =>
+      db.query.identityCredentials.findFirst({ where: eq(identityCredentials.id, id) }).then((row) => row!)
+    return { ids, sync, read }
+  }
+
+  it('失敗した単位と、単位が未記録の Credential は判定せず、残りは消失とみなす', async () => {
+    const { ids, sync, read } = await setup(['ok-project', 'failed-project', null])
+
+    await sync(new Map(), ['failed-project'])
+
+    const [ok, failed, unknown] = await Promise.all(ids.map(read))
+    expect(ok!.issuerMissingSince).not.toBeNull()
+    expect(failed!.issuerMissingSince).toBeNull()
+    expect(unknown!.issuerMissingSince).toBeNull()
+  })
+
+  it('失敗がなければ、単位が未記録の Credential も判定する', async () => {
+    const { ids, sync, read } = await setup([null])
+
+    await sync(new Map(), [])
+
+    expect((await read(ids[0]!)).issuerMissingSince).not.toBeNull()
+  })
+
+  it('見つかった Credential に単位を記録する', async () => {
+    const { ids, sync, read } = await setup([null, 'old-project'])
+
+    await sync(new Map([[ids[0]!, 'project-a'], [ids[1]!, 'project-b']]), [])
+
+    const rows = await Promise.all(ids.map(read))
+    expect(rows.map((row) => row.issuerScope)).toEqual(['project-a', 'project-b'])
+    expect(rows.map((row) => row.issuerMissingSince)).toEqual([null, null])
   })
 })

@@ -265,6 +265,16 @@ export type SyncCredentialPresenceParams = {
    * 外れて生きたキーをアーカイブできてしまうため（spec-inventory-lifecycle.md §6.2）
    */
   complete: boolean
+  /**
+   * 一覧を複数の単位（Google Cloud のプロジェクトなど）に分けて取得する場合に渡す。
+   * 失敗した単位の Credential だけを消失判定から外し、残りは通常どおり判定する
+   */
+  scopes?: {
+    /** 検出できた Credential の id → 単位 */
+    byCredentialId: Map<string, string>
+    /** 一覧を完全には取得できなかった単位 */
+    failed: string[]
+  }
   now?: Date
 }
 
@@ -340,6 +350,20 @@ export async function syncCredentialPresence(
     }
   }
 
+  const idsByScope = new Map<string, string[]>()
+  for (const [id, scope] of params.scopes?.byCredentialId ?? []) {
+    idsByScope.set(scope, [...(idsByScope.get(scope) ?? []), id])
+  }
+  for (const [scope, ids] of idsByScope) {
+    await tx
+      .update(identityCredentials)
+      .set({ issuerScope: scope })
+      .where(and(
+        inArray(identityCredentials.id, ids),
+        sql`${identityCredentials.issuerScope} IS DISTINCT FROM ${scope}`,
+      ))
+  }
+
   if (!params.complete) return
 
   const missingConditions: (SQL | undefined)[] = [
@@ -350,6 +374,11 @@ export async function syncCredentialPresence(
   ]
   if (seen.length > 0) {
     missingConditions.push(notInArray(identityCredentials.id, seen))
+  }
+  if (params.scopes && params.scopes.failed.length > 0) {
+    // 単位が未記録（NULL）の行は NOT IN の結果が NULL になり、判定から外れる。
+    // 失敗した単位のものかもしれないため、この挙動でよい
+    missingConditions.push(notInArray(identityCredentials.issuerScope, params.scopes.failed))
   }
 
   await tx
