@@ -297,3 +297,19 @@ export {
   countArchivedButPresentTasks,
 } from './services/task-service'
 export type { TaskItem } from './services/task-service'
+export { isUniqueViolation } from './services/db-errors'
+export {
+  IssueLinkError,
+  beginIssueLink,
+  completeIssueLink,
+  discardCreatingIssueLink,
+  endIssueLinksForIntegrationInTx,
+  findActiveIssueLink,
+  findIssueIntegration,
+  getIssueTasksForSubject,
+  issueTaskSubject,
+  listOpenIssueLinks,
+  toIssueLinkSummary,
+  unlinkIssue,
+} from './services/issue-link-service'
+export type { IssueLinkSummary, IssueSubject, IssueTask } from './services/issue-link-service'

@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { and, eq, ne } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
-import { db, integrations, autoActivateForIntegration, ServiceConfigError } from '@seiton/db'
+import { db, integrations, autoActivateForIntegration, ServiceConfigError, findIssueIntegration, isUniqueViolation } from '@seiton/db'
+import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import { storeCredential, extractPublicIntegrationConfig, type CredentialPayload } from '@seiton/credentials-db'
 import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
@@ -13,6 +14,8 @@ import {
   integrationDisplayNameSchema,
   normalizeOnePasswordIntegrationConfig,
 } from '@/lib/integration-schemas'
+import { issueErrorResponse } from '@/lib/issue-errors'
+import { verifyIssueIntegration } from '@/lib/issue-integration'
 import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
 
 const createIntegrationSchema = z.object({
@@ -34,8 +37,19 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
   return NextResponse.json({ integrations: items })
 })
 
+const issueAlreadyConnectedResponse = () =>
+  NextResponse.json({ error: 'GitHub Issues はすでに接続されています。' }, { status: 409 })
+
 export const POST = withAuth(
-  { sessionOnly: true, permission: ['integration', 'create'], body: createIntegrationSchema },
+  {
+    sessionOnly: true,
+    permission: ['integration', 'create'],
+    body: createIntegrationSchema,
+    mapError: (err) =>
+      issueErrorResponse(err) ??
+      // 種別ごとの一意制約は Issue 用の接続にだけある。事前の確認をすり抜けた同時の接続がここに来る
+      (isUniqueViolation(err) ? issueAlreadyConnectedResponse() : null),
+  },
   async ({ organizationId, actor, body }) => {
     const { type, displayName } = body
     let config: Record<string, unknown> = { ...body.config }
@@ -86,6 +100,18 @@ export const POST = withAuth(
       credential = normalized.credential
     }
 
+    // Issue 用の接続は 1 組織に 1 つ。権限と、リポジトリが非公開であることを保存前に GitHub で確かめる
+    if (type === ISSUE_INTEGRATION_TYPE) {
+      if (await findIssueIntegration(organizationId)) {
+        return issueAlreadyConnectedResponse()
+      }
+      const checked = await verifyIssueIntegration(credential, config['issueRepository'])
+      if (!checked.ok) {
+        return NextResponse.json({ error: checked.error }, { status: 400 })
+      }
+      config = { issueRepository: checked.repository }
+    }
+
     // credential から非秘密情報を抽出して config にマージ
     // （config・抽出結果ともに許可リストのキーのみを含む）
     const mergedConfig: Record<string, unknown> = credential
@@ -121,12 +147,20 @@ export const POST = withAuth(
 
     // credential を暗号化して credentials DB に保存
     if (credential && created) {
-      await storeCredential({
-        integrationId: created.id,
-        organizationId,
-        integrationType: type,
-        payload: credential,
-      })
+      try {
+        await storeCredential({
+          integrationId: created.id,
+          organizationId,
+          integrationType: type,
+          payload: credential,
+        })
+      } catch (err) {
+        // 鍵のない接続を残さない。Issue 用の接続は 1 つに限るため、残るとやり直しも 409 になる
+        await db
+          .delete(integrations)
+          .where(and(eq(integrations.id, created.id), eq(integrations.organizationId, organizationId)))
+        throw err
+      }
     }
 
     // 預かった認証情報を表す管理レコード（Credential / Location / システムノート）を自動生成する

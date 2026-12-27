@@ -78,6 +78,11 @@ const MANAGED_CREDENTIAL_DEFS: Record<
     keyTypeName: 'GitHub App Private Key',
     purpose: 'seiton の GitHub 連携（自動スキャン）に使用',
   },
+  github_issues: {
+    serviceName: 'GitHub',
+    keyTypeName: 'GitHub App Private Key',
+    purpose: 'seiton の GitHub Issues 連携（Issue の作成）に使用',
+  },
   // NOTE: keyType はユーザートークン・アカウントトークンのどちらを預けても成立する
   // 汎用の「API Token」。スキャナが列挙するアカウントトークンは「Account API Token」
   // として別 keyType で登録されるため、identifier_hint（こちらはフィンガープリント、

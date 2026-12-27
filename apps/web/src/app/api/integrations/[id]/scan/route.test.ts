@@ -48,7 +48,7 @@ describe('POST /api/integrations/[id]/scan', () => {
     vi.clearAllMocks()
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
-    mocks.findFirst.mockResolvedValue({ id: 'int-1', organizationId: 'org-1' })
+    mocks.findFirst.mockResolvedValue({ id: 'int-1', organizationId: 'org-1', type: 'github' })
     mocks.getScanQueue.mockResolvedValue(mocks.queue)
     mocks.requestScan.mockResolvedValue({ status: 'queued', scanLogId: 'log-1' })
   })
@@ -108,6 +108,13 @@ describe('POST /api/integrations/[id]/scan', () => {
     mocks.findFirst.mockResolvedValue(undefined)
     const res = await POST(makeRequest('http://localhost/api/integrations/int-1/scan'), mockCtx)
     expect(res.status).toBe(404)
+    expect(mocks.requestScan).not.toHaveBeenCalled()
+  })
+
+  it('スキャンしない種別（GitHub Issues）は 400 を返す', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'int-1', organizationId: 'org-1', type: 'github_issues' })
+    const res = await POST(makeRequest('http://localhost/api/integrations/int-1/scan'), mockCtx)
+    expect(res.status).toBe(400)
     expect(mocks.requestScan).not.toHaveBeenCalled()
   })
 })

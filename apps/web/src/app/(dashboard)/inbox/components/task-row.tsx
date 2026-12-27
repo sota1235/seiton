@@ -1,11 +1,16 @@
 'use client'
 
+import { useState } from 'react'
+import { Unlink } from 'lucide-react'
+import { ExternalLink } from '@/components/external-link'
 import { ServiceIcon } from '@/components/icons'
 import { Badge, type BadgeTone } from '@/components/ui/badge'
+import { Button, IconButton } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list'
+import { apiErrorMessage } from '@/lib/api-error'
 import { formatDate } from '@/lib/utils'
-import type { TaskItem as ServerTaskItem } from '@seiton/db'
-import type { TaskType } from '@/lib/task-types'
+import type { IssueLinkSummary, IssueSubject, TaskItem as ServerTaskItem } from '@seiton/db'
+import { TASK_TYPE_LABELS, type TaskType } from '@/lib/task-types'
 
 /** API は Date を JSON で文字列として返すため、サーバー側の型の Date を string に置き換えたもの */
 type Serialized<T> = {
@@ -43,25 +48,20 @@ function formatOverdue(date: Date): string {
 
 // Record で網羅することで、タスク種別を追加した際に定義の追加をコンパイルエラーで強制する。
 // danger は、すでに使えない・使われてはいけない鍵が残っているもの
-const TASK_TYPE_BADGES = {
-  unlinked: { tone: 'warning', label: '未紐付け' },
-  rotation_due: { tone: 'warning', label: 'ローテーション' },
-  expired: { tone: 'danger', label: '有効期限切れ' },
-  expiring_soon: { tone: 'warning', label: '期限が近い' },
-  note_unattached: { tone: 'neutral', label: 'Note未紐付け' },
-  revoke_pending: { tone: 'warning', label: '廃止予定' },
-  issuer_dead: { tone: 'danger', label: '発行元で失効' },
-  issuer_missing: { tone: 'warning', label: '発行元で未確認' },
-  links_all_dead: { tone: 'warning', label: '設置先が全滅' },
-  dead_key_deployed: { tone: 'danger', label: '失効鍵が残存' },
-  integration_disconnected: { tone: 'neutral', label: '切断済み連携由来' },
-  archived_but_present: { tone: 'danger', label: 'アーカイブ後も存在' },
-} satisfies Record<TaskType, { tone: BadgeTone; label: string }>
-
-/** タスク種別の表示名。Task のタブ名はバッジと同じ文言を使う */
-export const TASK_TYPE_LABELS = Object.fromEntries(
-  Object.entries(TASK_TYPE_BADGES).map(([type, badge]) => [type, badge.label]),
-) as Record<TaskType, string>
+const TASK_TYPE_TONES = {
+  unlinked: 'warning',
+  rotation_due: 'warning',
+  expired: 'danger',
+  expiring_soon: 'warning',
+  note_unattached: 'neutral',
+  revoke_pending: 'warning',
+  issuer_dead: 'danger',
+  issuer_missing: 'warning',
+  links_all_dead: 'warning',
+  dead_key_deployed: 'danger',
+  integration_disconnected: 'neutral',
+  archived_but_present: 'danger',
+} satisfies Record<TaskType, BadgeTone>
 
 /** 発行元が返す状態の表示名。無効化されただけなら発行元で戻せるため、区別できるように出す */
 const ISSUER_STATUS_LABELS: Record<string, string> = {
@@ -197,24 +197,97 @@ function taskContent(task: TaskItem): TaskRowContent {
   }
 }
 
+/** タスクから Issue を作る対象。note_unattached は台帳の整理なので、Issue にしない */
+export function taskIssueSubject(task: TaskItem): IssueSubject | null {
+  if (task.taskType === 'note_unattached') return null
+  if ('entity' in task) return { type: task.entity, id: task.entityId }
+  if ('locationId' in task) return { type: 'location', id: task.locationId }
+  return { type: 'credential', id: task.credentialId }
+}
+
 export type TaskRowProps = {
   task: TaskItem
   /** 種別のバッジを出すか。種別ごとのタブではタブ名と重複するため出さない */
   showType: boolean
+  /** 対象に紐付いた Issue。同じ対象の行はすべて同じ Issue を出す */
+  issueLink?: IssueLinkSummary | null
+  /** Issue の作成と、紐付けの解除ができるか */
+  canManageIssues?: boolean
+  /** 同じ対象の行のどれかで Issue を作成中か */
+  isCreatingIssue?: boolean
+  onCreatingIssueChange?: (subject: IssueSubject, isCreating: boolean) => void
+  onIssueCreated?: (link: IssueLinkSummary) => void
+  onUnlink?: (link: IssueLinkSummary, title: string) => void
 }
 
-export function TaskRow({ task, showType }: TaskRowProps) {
+export function TaskRow({
+  task,
+  showType,
+  issueLink = null,
+  canManageIssues = false,
+  isCreatingIssue = false,
+  onCreatingIssueChange,
+  onIssueCreated,
+  onUnlink,
+}: TaskRowProps) {
   const { href, serviceName, title, description, meta, guidance } = taskContent(task)
-  const { tone, label } = TASK_TYPE_BADGES[task.taskType]
+  const subject = taskIssueSubject(task)
+  const [error, setError] = useState<string | null>(null)
+  // 同じ対象の別の行から作成できたら、この行に残っている失敗は古い
+  if (issueLink && error) setError(null)
+
+  async function createIssue(target: IssueSubject) {
+    onCreatingIssueChange?.(target, true)
+    setError(null)
+    try {
+      const res = await fetch('/api/issue-links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subjectType: target.type, subjectId: target.id }),
+      })
+      if (!res.ok) {
+        setError(await apiErrorMessage(res, 'Issue の作成に失敗しました'))
+        return
+      }
+      const data = (await res.json()) as { issueLink: IssueLinkSummary }
+      onIssueCreated?.(data.issueLink)
+    } catch {
+      setError('Issue の作成に失敗しました')
+    } finally {
+      onCreatingIssueChange?.(target, false)
+    }
+  }
+
   return (
     <ListRow
       href={href}
       icon={<ServiceIcon serviceName={serviceName} className="h-5 w-5 shrink-0" />}
       title={title}
-      badge={showType && <Badge tone={tone}>{label}</Badge>}
+      badge={showType && <Badge tone={TASK_TYPE_TONES[task.taskType]}>{TASK_TYPE_LABELS[task.taskType]}</Badge>}
       description={description}
       guidance={guidance}
       meta={meta}
-    />
+      actions={
+        subject &&
+        (issueLink ? (
+          <>
+            <ExternalLink href={issueLink.url} className="text-xs">
+              Issue #{issueLink.number}
+            </ExternalLink>
+            {canManageIssues && (
+              <IconButton label="Issue の紐付けを解除" icon={<Unlink />} onClick={() => onUnlink?.(issueLink, title)} />
+            )}
+          </>
+        ) : (
+          canManageIssues && (
+            <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => createIssue(subject)}>
+              Issue を作成
+            </Button>
+          )
+        ))
+      }
+    >
+      {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
+    </ListRow>
   )
 }

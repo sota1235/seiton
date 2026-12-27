@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { listScanLogs } from '@seiton/db'
-import { hasPermission } from '@seiton/shared'
+import { hasPermission, isScannableIntegrationType } from '@seiton/shared'
 import { DocsLink } from '@/components/docs-link'
 import { encodeScanLogCursor } from '@/lib/scan-log-cursor'
 import { loadIntegrationRouteContext } from '../load-integration'
@@ -16,7 +16,9 @@ export default async function ScanLogsPage({
   const { organizationId, integration, role } = await loadIntegrationRouteContext(params)
 
   // スキャン履歴の閲覧は admin のみ（docs/specs/spec-scan-logs.md）
-  if (!hasPermission(role, 'integration', 'view_scan_logs')) redirect(`/integrations/${integration.id}`)
+  if (!hasPermission(role, 'integration', 'view_scan_logs') || !isScannableIntegrationType(integration.type)) {
+    redirect(`/integrations/${integration.id}`)
+  }
 
   const { items, nextCursor } = await listScanLogs({
     organizationId,

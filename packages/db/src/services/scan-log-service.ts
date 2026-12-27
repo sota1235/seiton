@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, lt, ne, sql } from 'drizzle-orm'
 import {
   SCAN_LOG_MESSAGE_MAX_LENGTH,
   SCAN_LOG_RUNNING_TIMEOUT_MS,
+  SCANNABLE_INTEGRATION_TYPES,
 } from '@seiton/shared'
 import type { ScanLogEntryLevel, ScanLogTrigger, ScanSummaryItem } from '@seiton/shared'
 import { db } from '../index'
@@ -402,10 +403,14 @@ export type ScanTarget = {
  * ユーザー起点の処理からは呼び出さないこと。
  */
 export async function listScanTargets(): Promise<ScanTarget[]> {
-  // 切断済み（disconnected）は行が残るが定期スキャンの対象にしない
+  // 切断済み（disconnected）は行が残るが定期スキャンの対象にしない。
+  // Issue 用の接続のように、スキャンしない種別も除く
   const rows = await db
     .select({ integrationId: integrations.id, organizationId: integrations.organizationId })
     .from(integrations)
-    .where(ne(integrations.status, 'disconnected'))
+    .where(and(
+      ne(integrations.status, 'disconnected'),
+      inArray(integrations.type, [...SCANNABLE_INTEGRATION_TYPES]),
+    ))
   return rows
 }

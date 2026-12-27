@@ -83,6 +83,9 @@ export const AUDIT_ACTIONS = {
   ONEPASSWORD_SYNC_TARGET_DISMISS: 'integration.onepassword.sync_target.dismiss',
   ONEPASSWORD_SYNC_TARGET_RESTORE: 'integration.onepassword.sync_target.restore',
   ONEPASSWORD_SYNC_TARGET_DELETE: 'integration.onepassword.sync_target.delete',
+  // 対象（Credential / Location）の履歴に残す（spec-issue-tracker.md §8）
+  ISSUE_LINK_CREATE: 'issue_link.create',
+  ISSUE_LINK_END: 'issue_link.end',
   API_TOKEN_CREATE: 'api_token.create',
   API_TOKEN_REVOKE: 'api_token.revoke',
   SLACK_NOTIFICATION_CHANNEL_UPDATE: 'organization.slack_notification_channel_update',

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
 import { FormFooter } from '@/components/form-footer'
@@ -13,13 +14,17 @@ export function DeleteIntegrationDialog({
   open,
   onClose,
   integrationName,
+  integrationType,
   onConfirm,
 }: {
   open: boolean
   onClose: () => void
   integrationName: string
+  /** Issue 用の接続ではスキャンで検出したデータがないため、選択肢を出さない */
+  integrationType: string
   onConfirm: (deleteAssociatedData: boolean) => void
 }) {
+  const isIssueIntegration = integrationType === ISSUE_INTEGRATION_TYPE
   const [deleteAssociatedData, setDeleteAssociatedData] = useState(false)
 
   // ESC・ヘッダーの ×・キャンセルのどの経路で閉じても、破壊的なチェックを次回に持ち越さない
@@ -41,26 +46,35 @@ export function DeleteIntegrationDialog({
           「{integrationName}」の接続を切断しますか？
         </p>
 
-        <p className="text-sm text-muted-foreground">
-          スキャンで検出した Location / Credential と、seiton が預かっていた認証情報の
-          インベントリ記録は残ります（seiton への格納を表す Location は解消されます）。
-          残った記録は「切断済み連携由来」の要対応として表示され、掃除やアーカイブの
-          判断はあとから行えます。連携先サービス側のキーの失効を忘れずに行ってください。
-        </p>
+        {isIssueIntegration ? (
+          <p className="text-sm text-muted-foreground">
+            作成した Issue は GitHub に残りますが、タスクとの紐付けは解除され、接続し直しても元に戻りません。
+            GitHub App の秘密鍵の失効を忘れずに行ってください。
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            スキャンで検出した Location / Credential と、seiton が預かっていた認証情報の
+            インベントリ記録は残ります（seiton への格納を表す Location は解消されます）。
+            残った記録は「切断済み連携由来」の要対応として表示され、掃除やアーカイブの
+            判断はあとから行えます。連携先サービス側のキーの失効を忘れずに行ってください。
+          </p>
+        )}
 
         <DocsLink slug="integrations/disconnect" label="連携先でのキー失効手順を見る" />
 
-        <label className="flex items-start gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={deleteAssociatedData}
-            onChange={(e) => setDeleteAssociatedData(e.target.checked)}
-            className="mt-0.5"
-          />
-          <span className="text-sm">
-            スキャンで検出された Location / Credential も削除する
-          </span>
-        </label>
+        {!isIssueIntegration && (
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={deleteAssociatedData}
+              onChange={(e) => setDeleteAssociatedData(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span className="text-sm">
+              スキャンで検出された Location / Credential も削除する
+            </span>
+          </label>
+        )}
 
         {deleteAssociatedData && (
           <p className="text-sm text-danger">

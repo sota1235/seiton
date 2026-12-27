@@ -52,6 +52,7 @@ export function extractManagedCredentialInfo(
       }
     }
     case 'github':
+    case 'github_issues':
       return {
         identifierHint: githubPrivateKeyFingerprint(credential.privateKey),
         configUrl: 'https://github.com/settings/apps',

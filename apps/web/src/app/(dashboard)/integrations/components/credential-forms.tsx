@@ -851,7 +851,14 @@ export function GitHubCredentialForm({
   error,
   submitLabel = '保存する',
   busyLabel = '保存中...',
-}: CredentialFormProps) {
+  credentialType = 'github',
+  children,
+}: CredentialFormProps & {
+  /** スキャン用（github）か、Issue の作成用（github_issues）か。同じ App は使い回せない */
+  credentialType?: 'github' | 'github_issues'
+  /** 認証情報の前に置く、種別固有の入力欄 */
+  children?: React.ReactNode
+}) {
   const privateKeyId = useId()
   const [appId, setAppId] = useState('')
   const [privateKey, setPrivateKey] = useState('')
@@ -860,20 +867,21 @@ export function GitHubCredentialForm({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     onSubmit({
-      type: 'github',
+      type: credentialType,
       appId,
       privateKey,
       installationId: Number(installationId),
-      method: 'private_key',
+      ...(credentialType === 'github' ? { method: 'private_key' } : {}),
     })
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <DocsLink
-        slug="integrations/github"
+        slug={credentialType === 'github' ? 'integrations/github' : 'integrations/github-issues'}
         label="GitHub App の作成とセットアップ手順を見る"
       />
+      {children}
       <TextField
         label="App ID"
         required
@@ -908,5 +916,20 @@ export function GitHubCredentialForm({
       />
       <FormSubmit error={error} isSaving={isSaving} label={submitLabel} busyLabel={busyLabel} />
     </form>
+  )
+}
+
+/** Issue の作成先のリポジトリ。接続ダイアログと変更ダイアログで共通 */
+export function IssueRepositoryField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <TextField
+      label="リポジトリ"
+      required
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder="my-org/security-tasks"
+      className="font-mono"
+      hint="非公開（private）のリポジトリだけを指定できます。このリポジトリを読める人は、Issue に書かれた Credential の名前や設置場所も読めます"
+    />
   )
 }

@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext } from '@playwright/test'
-import { count, eq } from 'drizzle-orm'
+import { and, count, eq, ne } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_ORG } from './env'
@@ -465,4 +465,65 @@ export async function seedLocationArchivedByDisabledApi(locationId: string): Pro
       .set({ archivedAt: new Date(), archivedReason: 'api_disabled' })
       .where(eq(identityLocations.id, locationId))
   })
+}
+
+/** 接続中の GitHub Issues をすべて切断済みにする。1 組織に 1 つしか接続できないため、投入の前に呼ぶ */
+export async function clearIssueIntegration(): Promise<void> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { integrations } = await import('@seiton/db')
+  await withDirectDb(async (db) => {
+    await db
+      .update(integrations)
+      .set({ status: 'disconnected' })
+      .where(and(
+        eq(integrations.organizationId, E2E_ORG.id),
+        eq(integrations.type, 'github_issues'),
+        ne(integrations.status, 'disconnected'),
+      ))
+  })
+}
+
+/** GitHub Issues の接続を直接投入する。UI からの接続は、サーバーが GitHub に問い合わせるため E2E では行えない */
+export async function seedIssueIntegration(displayName: string, repository: string): Promise<{ integrationId: string }> {
+  await clearIssueIntegration()
+  const { integrations } = await import('@seiton/db')
+  const integrationId = uniqueName('e2e-int')
+  await withDirectDb(async (db) => {
+    await db.insert(integrations).values({
+      id: integrationId,
+      organizationId: E2E_ORG.id,
+      type: 'github_issues',
+      displayName,
+      config: { appId: '123456', installationId: 78901234, issueRepository: repository },
+    })
+  })
+  return { integrationId }
+}
+
+/** 作成済みの Issue との紐付けを直接投入し、作成の API が返すのと同じ形で返す */
+export async function seedIssueLink(params: {
+  integrationId: string
+  credentialId: string
+  repository: string
+  number: string
+}) {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { issueLinks } = await import('@seiton/db')
+  const id = uniqueName('e2e-link')
+  const url = `https://github.com/${params.repository}/issues/${params.number}`
+  await withDirectDb(async (db) => {
+    await db.insert(issueLinks).values({
+      id,
+      organizationId: E2E_ORG.id,
+      integrationId: params.integrationId,
+      subjectType: 'credential',
+      credentialId: params.credentialId,
+      status: 'open',
+      externalContainer: params.repository,
+      externalId: params.number,
+      externalUrl: url,
+      createdBy: E2E_ADMIN_USER.id,
+    })
+  })
+  return { id, subjectType: 'credential', subjectId: params.credentialId, number: params.number, url }
 }
