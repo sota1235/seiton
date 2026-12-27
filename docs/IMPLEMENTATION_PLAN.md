@@ -129,7 +129,7 @@ Inbox のタスクに種別を足す案。やるかどうかは決めていな�
 - `apps/slack-app` は `@seiton/db` に依存しない。データの操作は web の Internal API を通す
 - Internal API の認証は、どの環境でも共有シークレット（`INTERNAL_API_SECRET`）を使っている
 - 新しいリソースやアクションの権限は `packages/shared/src/authorization.ts` に足す
-- ユーザーのロールは Auth.js のセッション（`session.user.role`）に入る。型は `next-auth.d.ts` で拡張している
+- ユーザーのロールは Auth.js のセッション（`session.user.role`）に入り、リクエストのたびに DB の最新の値へ更新する。型は `next-auth.d.ts` で拡張している
 - Terraform（`sota1235_terraform`）
   - `google_sql_database_instance` で `db-f1-micro` などの shared-core を使うときは、`settings.edition = "ENTERPRISE"` を明示する（既定の `ENTERPRISE_PLUS` は非対応）
   - `google_cloud_run_v2_service` / `google_cloud_run_v2_job` の `deletion_protection` は既定で `true`。tainted からの置き換えでは先に `false` への更新が要るため、`terraform untaint` してから変更を適用する

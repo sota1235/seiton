@@ -8,20 +8,36 @@ vi.mock('@seiton/db', () => ({
 }))
 vi.mock('drizzle-orm', () => ({ and: vi.fn(), eq: vi.fn(), isNull: vi.fn() }))
 
-import { isSessionUserActive } from './session-token'
+import { refreshSessionToken } from './session-token'
 
-describe('isSessionUserActive', () => {
+const token = { userId: 'user-1', organizationId: 'org-1', role: 'admin' as const }
+
+describe('refreshSessionToken', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('在籍中の人は true、外された人は false', async () => {
-    mocks.findFirst.mockResolvedValueOnce({ id: 'user-1' }).mockResolvedValueOnce(undefined)
-    expect(await isSessionUserActive('user-1')).toBe(true)
-    expect(await isSessionUserActive('user-1')).toBe(false)
+  it('ロールを DB の最新の値にし、ほかの項目は変えない', async () => {
+    mocks.findFirst.mockResolvedValue({ role: 'member' })
+    expect(await refreshSessionToken(token)).toEqual({ ...token, role: 'member' })
   })
 
-  it('DB に接続できないときは、全員をログアウトさせないよう true を返す', async () => {
+  it('ロールの入っていない古いトークンにも、ロールを入れる', async () => {
+    mocks.findFirst.mockResolvedValue({ role: 'admin' })
+    expect(await refreshSessionToken({ userId: 'user-1' })).toEqual({ userId: 'user-1', role: 'admin' })
+  })
+
+  it('組織から外された人は null', async () => {
+    mocks.findFirst.mockResolvedValue(undefined)
+    expect(await refreshSessionToken(token)).toBeNull()
+  })
+
+  it('DB に接続できないときは、全員をログアウトさせないよう元のトークンを返す', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.findFirst.mockRejectedValue(new Error('connection refused'))
-    expect(await isSessionUserActive('user-1')).toBe(true)
+    expect(await refreshSessionToken(token)).toEqual(token)
+  })
+
+  it('userId のないトークンでは DB を見ない', async () => {
+    expect(await refreshSessionToken({})).toEqual({})
+    expect(mocks.findFirst).not.toHaveBeenCalled()
   })
 })
