@@ -30,12 +30,17 @@ Task 画面の要対応タスクから外部の Issue を作り、状態を同�
 |---|---|---|
 | seiton → Issue | 「Issue を作成」を押した | Issue を作り、紐付ける |
 | seiton → Issue | 解消した（Issue は未完了） | `completed` で閉じ、解消した旨をコメントする |
-| seiton → Issue | 解消した（Issue は完了済み） | Issue には何もしない。紐付けを解消済みにする |
+| seiton → Issue | 解消した（Issue は完了済み） | Issue には何もしない。同期を終える |
 | Issue → seiton | 状態・担当者が変わった | 紐付けに保存し、Task の行に出す |
 | Issue → seiton | 完了したが、解消していない | タスクは残し、「Issue 完了・未解消」と出す。Issue は開き直さない |
-| Issue → seiton | Issue が見つからない（削除・権限なし） | 「Issue を確認できません」と出し、紐付けを外せるようにする |
+| Issue → seiton | Issue が見つからない（削除・権限なし） | 「Issue を確認できません」と出す |
+| seiton → Issue | 対象の記録が seiton から削除された | Issue は開いたまま、記録が削除されたため同期を終える旨をコメントする |
 
-- 解消した紐付けは同期の対象から外す。同じ対象が再び要対応になったら、新しい Issue を作れる
+- 次のどれかで同期を終える。終えた後は、同じ対象から新しい Issue を作れる
+  - `resolved`: 解消した
+  - `subject_deleted`: 対象の記録が削除された。鍵が失効したとは限らないため、**解消として扱わず、Issue を閉じない**
+  - `disconnected`: Issue 用の接続を切断した。接続の行を残す切断でも終える。つなぎ直しても引き継がない
+  - `unlinked`: 人が紐付けを外した。Issue の状態に関係なく、いつでも外せる
 - タイトル・本文・コメントは同期しない。期限などの最新の情報は、本文のリンクから seiton で確かめる
 - DB や GitHub からの取得に失敗したときは、解消・完了のどちらとも判定しない
 
@@ -49,19 +54,24 @@ Task 画面の要対応タスクから外部の Issue を作り、状態を同�
 | `organization_id` | varchar(36) | 組織 |
 | `integration_id` | varchar(36) | Issue 用の接続。接続の行を削除したら一緒に消す |
 | `subject_type` | varchar(50) | `credential` / `location` |
-| `credential_id` / `location_id` | varchar(36) | 対象。削除されたら NULL にし、次の同期で解消として扱う |
+| `credential_id` / `location_id` | varchar(36) | 対象。削除されたら NULL にし、次の同期で `subject_deleted` として終える |
 | `status` | varchar(50) | `creating` / `open` / `closed` / `unavailable` |
+| `external_container` | varchar(200) | 作成したリポジトリ（`owner/repo`）。同期と照合には、接続の今の設定ではなくこの値を使う |
 | `external_id` | varchar(100) | Issue の番号 |
+| `external_node_id` | varchar(100) | Issue の node ID。書き込む前に、番号の指す Issue が作成したものと同じかを確かめる |
 | `external_url` | varchar(2048) | Issue の URL |
 | `external_assignee` | varchar(100) | 担当者の表示名（最初の 1 人） |
 | `external_updated_at` | timestamptz | Issue の更新日時 |
-| `resolved_at` | timestamptz | 解消した日時。NULL は同期中 |
+| `ended_at` | timestamptz | 同期を終えた日時。NULL は同期中 |
+| `end_reason` | varchar(50) | 終えた理由（§3） |
 | `last_synced_at` | timestamptz | 最後に取得できた日時 |
 | `last_error` | varchar(2000) | 最後の失敗 |
 | `created_by` | varchar(36) | 作成した人 |
 | `created_at` / `updated_at` | timestamptz | |
 
-`credential_id` と `location_id` のそれぞれに、`resolved_at IS NULL` を条件とする部分一意インデックスを張る。1 つの対象に同期中の Issue が 2 件できるのを DB で防ぐ。
+`credential_id` と `location_id` のそれぞれに、`ended_at IS NULL` を条件とする部分一意インデックスを張る。1 つの対象に同期中の Issue が 2 件できるのを DB で防ぐ。
+
+作成先のリポジトリを変えても、作成済みの Issue は元のリポジトリのまま同期する。番号だけで照合すると、変更後のリポジトリにある無関係な Issue を閉じてしまう。
 
 ### 接続
 
@@ -87,13 +97,13 @@ Task 画面の要対応タスクから外部の Issue を作り、状態を同�
 4. GitHub に Issue を作る
 5. 番号と URL を保存し、`open` にする
 
-GitHub で作成できたのに 5 が失敗すると、応答からは成否が分からない。本文に紐付けの ID を HTML コメントで埋めておき、次の同期で照合する。見つかれば引き取り、10 分たっても見つからなければ `creating` の行を消して作り直せるようにする。
+GitHub で作成できたのに 5 が失敗すると、応答からは成否が分からない。本文に紐付けの ID を HTML コメントで埋めておき、次に「Issue を作成」を押したときと、次の同期で照合する。引き取るのは、seiton の App が作った Issue に限る（ほかの人が同じ ID を本文に書いても引き取らない）。見つかれば引き取り、作成から 10 分たっても見つからなければ `creating` の行を消して作り直せるようにする。
 
 **載せるもの**: Credential の名前か Location の識別子、サービスと種別、タスクの種別、期限、seiton へのリンク。
 
 **載せないもの**: `identifier_hint`、`raw_metadata`、設定者のメールアドレス、メモ。
 
-名前や識別子は外部から取り込んだ値なので、インラインコードとして書き、メンションや Markdown として解釈されないようにする。
+名前や識別子は外部から取り込んだ値なので、インラインコードとして書き、メンションや Markdown として解釈されないようにする。改行は空白に置き換え、区切りのバッククォートは、値に含まれる最も長い連続より 1 つ多くする。タイトルでは Markdown が使えないため、`@` の直後にゼロ幅スペースを入れる。
 
 ## 7. 同期の実行
 
@@ -101,8 +111,8 @@ scanner に `POST /sync/issues` を足し、Cloud Scheduler から 5 分ごと�
 
 接続ごとに次の順で処理する。1 つの接続の失敗で、ほかの接続を止めない。
 
-1. 前回の取得より後に更新された Issue を一覧で取得し、紐付けに反映する。取得の起点は前回の開始時刻より少し前に戻し、取りこぼしを防ぐ。一覧には Pull Request も混ざるため除く
-2. 解消した対象の Issue を閉じ、紐付けを解消済みにしてから、コメントを付ける。閉じる処理は繰り返しても結果が変わらないが、コメントは増えるため最後に 1 回だけ試す
+1. 作成したリポジトリごとに、前回の取得より後に更新された Issue を一覧で取得し、紐付けに反映する。取得の起点は前回の開始時刻より少し前に戻し、取りこぼしを防ぐ。一覧には Pull Request も混ざるため除く
+2. 解消した対象の Issue を閉じ、同期を終えてから、コメントを付ける。閉じる処理は繰り返しても結果が変わらないが、コメントは増えるため最後に 1 回だけ試す
 3. 1 日以上取得できていない Issue を個別に確かめる。移管・削除された Issue は一覧に出ないため
 
 同時に 2 本動かないようにする。
@@ -112,19 +122,19 @@ scanner に `POST /sync/issues` を足し、Cloud Scheduler から 5 分ごと�
 | 操作 | できる人 |
 |---|---|
 | Issue 用の接続の追加・変更・切断 | admin（`integration:*`） |
-| Issue の作成、確認できない Issue の紐付けの解除 | `inventory:update` を持つ人 |
+| Issue の作成、紐付けの解除 | `inventory:update` を持つ人 |
 
 - 作成・クローズ・紐付けの解除を監査ログに残す。同期による操作は `system` とする
 - Task の行に「Issue を作成」のボタンを置く。紐付けがあれば、代わりに Issue の番号・状態・担当者を出す
 - Issue が閉じていて未解消のときは、次のスキャンで確認されることを添える
-- 切断しても、GitHub の Issue はそのまま残る
+- 切断すると同期中の紐付けを終える（§3）。GitHub の Issue はそのまま残る
 
 ## 9. 実装の手順
 
 それぞれ別の PR にする。
 
 1. [x] 要対応の判定を `apps/web` から `packages/db` に移す（動作は変えない）
-2. [ ] `issue_links`、Issue 用の接続、手動での作成、Task の行への表示。利用者向けの手順（`integrations/github-issues.md`）も同じ PR に含める
+2. [ ] `issue_links`、Issue 用の接続、手動での作成（`creating` の行の照合を含む）、紐付けの解除、Task の行への表示。同期がまだないため、解消しても Issue は閉じない。利用者向けの手順（`integrations/github-issues.md`）も同じ PR に含める
 3. [ ] 双方向の同期（§7）。`sota1235_terraform` に Cloud Scheduler を足す
 4. [ ] Jira
 5. [ ] 必要なら、自動での作成と Webhook
