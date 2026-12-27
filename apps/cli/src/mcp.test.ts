@@ -154,6 +154,26 @@ describe('ツールの実行', () => {
     expect(cli.fetchMock).not.toHaveBeenCalled()
   })
 
+  it('ノートの本文や用途にキーの値が入っていたら、送らずに拒否する', async () => {
+    const secret = `ghp_${'aB3dE6gH9k'.repeat(4)}`
+    const cli = createTestCli(loggedInEnv)
+    const { call } = await connect(cli)
+
+    for (const [name, args] of [
+      ['seiton_note_create', { title: 't', body: `# 手順\n${secret} を使う` }],
+      ['seiton_credential_update', { id: 'c-1', purpose: secret }],
+      ['seiton_credential_update', { id: 'c-1', permissions: `read\n${secret}` }],
+      ['seiton_credential_get', { id: secret }],
+      ['seiton_note_list', { search: secret }],
+    ] as const) {
+      const { isError, texts } = await call(name, args)
+      expect(isError).toBe(true)
+      expect(texts.join()).toContain('looks like a secret')
+      expect(texts.join()).not.toContain(secret)
+    }
+    expect(cli.fetchMock).not.toHaveBeenCalled()
+  })
+
   it('API のエラーは、次に取るべき行動を含めて返す', async () => {
     const cli = createTestCli(loggedInEnv)
     const { call } = await connect(cli)
