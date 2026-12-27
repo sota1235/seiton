@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { PermissionsSection } from './permissions-section'
+import { PermissionsDisplay } from './permissions-display'
 
 const meta = {
-  title: 'Dashboard/Inventory/PermissionsSection',
-  component: PermissionsSection,
+  title: 'Dashboard/Inventory/PermissionsDisplay',
+  component: PermissionsDisplay,
   tags: ['autodocs'],
   decorators: [
     (Story) => (
@@ -12,7 +12,7 @@ const meta = {
       </div>
     ),
   ],
-} satisfies Meta<typeof PermissionsSection>
+} satisfies Meta<typeof PermissionsDisplay>
 
 export default meta
 type Story = StoryObj<typeof meta>

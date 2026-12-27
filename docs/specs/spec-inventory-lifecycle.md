@@ -86,7 +86,7 @@ stateDiagram
 一覧・詳細に出すステータスは保存値ではなく、次の優先順で導出する（サービス層に導出関数を置く）。
 
 ```
-1. status = archived                       → 「アーカイブ」
+1. status = archived                       → 「アーカイブ済み」
 2. issuer_status が失効系（active 以外）      → 「失効済み（発行元）」
 3. issuer_missing_since が非 null           → 「発行元で未確認」
 4. planned_action = revoke                 → 「廃止予定」

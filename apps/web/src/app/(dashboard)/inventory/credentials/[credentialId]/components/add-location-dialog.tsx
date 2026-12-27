@@ -1,7 +1,9 @@
 'use client'
 
 import { useState } from 'react'
+import { apiErrorMessage } from '@/lib/api-error'
 import { Dialog } from '@/components/dialog'
+import { Tabs } from '@/components/ui/tabs'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
 import {
@@ -55,6 +57,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
 
   async function handleLinkExisting(locationId: string) {
     setIsSubmitting(true)
+    setSubmitError(null)
     try {
       const res = await fetch(`/api/inventory/credentials/${credentialId}/links`, {
         method: 'POST',
@@ -64,7 +67,12 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
       if (res.ok) {
         onLinked()
         handleClose()
+      } else {
+        setSubmitError(await apiErrorMessage(res, '紐付けに失敗しました。時間をおいて再度お試しください。'))
       }
+    } catch (err) {
+      console.error(err)
+      setSubmitError('紐付けに失敗しました。時間をおいて再度お試しください。')
     } finally {
       setIsSubmitting(false)
     }
@@ -104,30 +112,21 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
 
   return (
     <Dialog open={open} onClose={handleClose} title="Location を追加" className="max-w-lg">
+      <Tabs
+        label="Location の選び方"
+        value={tab}
+        onChange={(next) => {
+          setTab(next)
+          setSubmitError(null)
+        }}
+        tabs={[
+          { value: 'existing', label: '既存の Location' },
+          { value: 'manual', label: '新しい Location' },
+        ]}
+        className="px-2"
+      />
 
-      {/* Tab switcher */}
-      <div className="flex border-b">
-        <button
-          onClick={() => { if (tab !== 'existing') setTab('existing') }}
-          className={`flex-1 text-sm py-2.5 text-center transition-colors ${
-            tab === 'existing'
-              ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          既存の Location を選択
-        </button>
-        <button
-          onClick={() => setTab('manual')}
-          className={`flex-1 text-sm py-2.5 text-center transition-colors ${
-            tab === 'manual'
-              ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          手動で追加
-        </button>
-      </div>
+      {submitError && <ErrorBanner message={submitError} className="mx-5 mt-5" />}
 
       {tab === 'existing' ? (
         open && (
@@ -145,13 +144,13 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
             onSelect={handleLinkExisting}
             renderItem={(loc) => (
               <>
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-sm text-gray-900 break-all">{loc.identifier}</span>
-                  <span className="text-xs text-gray-500 shrink-0">{loc.service.name}</span>
-                  <span className="text-xs text-gray-400">{loc.type.name}</span>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                  <span className="text-sm [overflow-wrap:anywhere]">{loc.identifier}</span>
+                  <span className="text-xs text-muted-foreground shrink-0">{loc.service.name}</span>
+                  <span className="text-xs text-muted-foreground">{loc.type.name}</span>
                 </div>
                 {loc.path && (
-                  <span className="text-xs text-gray-400 font-mono truncate block mt-0.5">
+                  <span className="text-xs text-muted-foreground font-mono truncate block mt-0.5">
                     {loc.path}
                   </span>
                 )}
@@ -161,8 +160,6 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
         )
       ) : (
         <form onSubmit={handleManualSubmit} className="p-5 space-y-4">
-          {submitError && <ErrorBanner message={submitError} />}
-
           <ManualLocationFields form={manualForm} />
 
           <FormFooter

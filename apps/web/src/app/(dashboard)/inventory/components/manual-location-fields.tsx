@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { usePermission } from '@/components/auth/permission-provider'
+import { Field, Input, Textarea } from '@/components/ui/field'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useLocationOptions } from '@/hooks/use-service-options'
 import { useAdminSelection } from '@/hooks/use-organization-users'
@@ -70,25 +71,23 @@ export type ManualLocationForm = ReturnType<typeof useManualLocationForm>
 
 /** Location 手動登録の入力欄（識別子・サービス / タイプ・Note・管理者） */
 export function ManualLocationFields({ form }: { form: ManualLocationForm }) {
+  const formId = useId()
   const { can } = usePermission()
   const f = form.fields
 
   return (
     <>
-      <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">
-          識別子 <span className="text-red-500">*</span>
-        </label>
-        <input
+      <Field htmlFor={`${formId}-identifier`} label="識別子" required>
+        <Input
+          id={`${formId}-identifier`}
           type="text"
           required
           maxLength={500}
           value={f.identifier}
           onChange={(e) => f.setIdentifier(e.target.value)}
-          className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
           placeholder="例: ghp_****abcd"
         />
-      </div>
+      </Field>
 
       <ServiceTypeSelect
         services={f.services}
@@ -102,17 +101,16 @@ export function ManualLocationFields({ form }: { form: ManualLocationForm }) {
         typeLabel="タイプ"
       />
 
-      <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Note</label>
-        <textarea
+      <Field htmlFor={`${formId}-note`} label="Note">
+        <Textarea
+          id={`${formId}-note`}
           maxLength={1000}
           value={f.note}
           onChange={(e) => f.setNote(e.target.value)}
-          className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"
           rows={3}
           placeholder="メモ（任意）"
         />
-      </div>
+      </Field>
 
       <AdminSelectField
         users={f.admins.users}

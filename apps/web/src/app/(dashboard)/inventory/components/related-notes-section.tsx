@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useState, useCallback, useMemo } from 'react'
-import Link from 'next/link'
 import { NotebookText, Link as LinkIcon, Plus } from 'lucide-react'
 import { MultiSelectPickerDialog, type PickerCandidate } from '@/components/multi-select-picker-dialog'
+import { Button } from '@/components/ui/button'
+import { List, ListRow } from '@/components/ui/list'
+import { Section } from '@/components/ui/section'
 import { mutateOrAlert } from '@/lib/api-error'
 import {
   CreateNoteDialog,
@@ -17,34 +19,29 @@ export type RelatedNote = {
   status: string
 }
 
-export type NoteBadgeListProps = {
+export type RelatedNoteListProps = {
   notes: RelatedNote[]
 }
 
-/** 所属ノートのバッジ一覧（presentational） */
-export function NoteBadgeList({ notes }: NoteBadgeListProps) {
+/** 所属ノートの一覧（presentational） */
+export function RelatedNoteList({ notes }: RelatedNoteListProps) {
   if (notes.length === 0) {
     return (
-      <p className="text-sm text-gray-400">
-        まだノートに紐付いていません。
-      </p>
+      <p className="text-sm text-muted-foreground">まだノートに紐付いていません。</p>
     )
   }
 
   return (
-    <ul className="flex flex-wrap gap-2">
+    <List inSection>
       {notes.map((note) => (
-        <li key={note.id}>
-          <Link
-            href={`/notes/${note.id}`}
-            className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full border border-gray-200 text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors"
-          >
-            <NotebookText className="w-3.5 h-3.5 text-gray-400" />
-            {note.title}
-          </Link>
-        </li>
+        <ListRow
+          key={note.id}
+          href={`/notes/${note.id}`}
+          icon={<NotebookText className="h-4 w-4 shrink-0 text-muted-foreground" />}
+          title={note.title}
+        />
       ))}
-    </ul>
+    </List>
   )
 }
 
@@ -142,7 +139,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
           failed.push(candidates.find((c) => c.id === noteId)?.label ?? noteId)
         }
       }
-      // 1 件でも成功していればバッジ一覧（＝紐付け済み表示）を更新する
+      // 1 件でも成功していれば一覧（＝紐付け済み表示）を更新する
       if (succeeded > 0) await fetchNotes()
       if (failed.length > 0) {
         alert(`次のノートへの紐付けに失敗しました（権限がない場合、紐付けできるのはノート管理者のみです）: ${failed.join(', ')}`)
@@ -199,27 +196,20 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
   }
 
   return (
-    <section className="border rounded-lg p-5 bg-white">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold text-gray-900">所属ノート</h3>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={openAttachDialog}
-            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            <LinkIcon className="w-3 h-3" />
-            紐付け
-          </button>
-          <button
-            onClick={openCreateDialog}
-            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            <Plus className="w-3 h-3" />
-            新規作成
-          </button>
-        </div>
-      </div>
-      <NoteBadgeList notes={notes} />
+    <Section
+      title="所属ノート"
+      actions={
+        <>
+          <Button size="sm" icon={<LinkIcon />} onClick={openAttachDialog}>
+            ノートに紐付け
+          </Button>
+          <Button size="sm" icon={<Plus />} onClick={openCreateDialog}>
+            ノートを作成
+          </Button>
+        </>
+      }
+    >
+      <RelatedNoteList notes={notes} />
 
       <MultiSelectPickerDialog
         open={attachDialogOpen}
@@ -244,6 +234,6 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
         isSubmitting={isCreating}
         footnote="この Credential が紐付いた状態でノートが作成されます。"
       />
-    </section>
+    </Section>
   )
 }

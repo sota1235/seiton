@@ -30,15 +30,15 @@ export function CancelPlannedActionDialog({
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
-      <p className="text-sm text-gray-500 mb-4">
+      <p className="text-sm text-muted-foreground mb-4">
         稼働中の扱いに戻り、督促タスクからも消えます。
       </p>
       {note && (
-        <div className="text-sm border border-amber-200 bg-amber-50 rounded-md px-3 py-2 mb-4">
-          <p className="text-amber-700 mb-1">
+        <div className="text-sm border border-warning-border bg-warning-subtle rounded-md px-3 py-2 mb-4">
+          <p className="text-warning mb-1">
             取り消すと以下のメモは削除されます（変更履歴には残ります）。
           </p>
-          <p className="text-gray-700 whitespace-pre-wrap">{note}</p>
+          <p className="whitespace-pre-wrap">{note}</p>
         </div>
       )}
     </ConfirmDialog>

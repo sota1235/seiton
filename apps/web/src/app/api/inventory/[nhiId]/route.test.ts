@@ -126,6 +126,40 @@ describe('GET /api/inventory/:nhiId', () => {
     // 実態（外部サービスの設定ページ）へのリンク
     expect(body.location.configUrl).toBe('https://github.com/org/repo/settings/secrets/actions')
     expect(body.credential).toBe(null)
+    expect(body.credentials).toEqual([])
+    expect(body.relatedLocations).toEqual([])
+  })
+
+  it('紐付いた Credential をすべて、稼働中のものから返す', async () => {
+    const credential = (id: string, name: string, status: string) => ({
+      id,
+      name,
+      status,
+      service: { id: 'svc-1', name: 'GitHub', iconUrl: null },
+      keyType: { id: 'kt-1', name: 'Deploy Key' },
+      ownerTeam: null,
+    })
+    mocks.findFirst.mockResolvedValue({
+      id: 'loc-1',
+      identifier: 'ghp_****abcd',
+      service: { id: 'lsvc-gh', name: 'GitHub' },
+      type: { id: 'ltype-1', name: 'Repository Secret' },
+      integration: null,
+      nhiLinks: [
+        { credential: credential('old', '旧キー', 'archived') },
+        { credential: credential('new', '新キー', 'active') },
+      ],
+      admins: [],
+    })
+    const related = { id: 'loc-2', identifier: 'other', path: '', lastSeenAt: '2024-01-01', service: { name: 'AWS' } }
+    // 両方の Credential が置かれている Location は 1 回だけ返す
+    mocks.findMany.mockResolvedValue([{ location: { id: 'loc-1' } }, { location: related }, { location: related }])
+
+    const body = await (await GET(makeGetRequest(), mockCtx)).json()
+
+    expect(body.credentials.map((c: { id: string }) => c.id)).toEqual(['new', 'old'])
+    expect(body.credential.id).toBe('new')
+    expect(body.relatedLocations.map((l: { id: string }) => l.id)).toEqual(['loc-2'])
   })
 })
 

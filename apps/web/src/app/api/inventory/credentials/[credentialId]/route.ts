@@ -95,7 +95,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
     }))
 
   const HISTORY_PREVIEW_LIMIT = 5
-  // LIMIT+1 件取得し、超過分があれば「もっと見る」を表示する判定に使う
+  // LIMIT+1 件取得し、超過分があれば「すべての変更履歴を見る」を表示する判定に使う
   // OR句を避けるため、2つのクエリに分けて結合する。
   // 発行元を同期しているインテグレーション（表示と §7 ガード判定に使う）も独立なので同時に引く
   // （managedIntegration とは別の関係のためリレーションではなく個別に引く）

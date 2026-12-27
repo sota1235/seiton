@@ -1,6 +1,6 @@
 'use client'
 
-import { deriveCredentialDisplayStatus } from '@seiton/shared'
+import { CredentialStatusBadges } from './credential-status-badges'
 import { formatDate } from '@/lib/utils'
 import { EmptyState } from '@/components/empty-state'
 import { ServiceIcon } from '@/components/icons'
@@ -28,18 +28,6 @@ export type CredentialItem = {
 }
 
 /** 通常の稼働中以外（アーカイブ・失効・消失・廃止予定）のときだけ表示ステータスのバッジを出す */
-function DisplayStatusBadge({ item }: { item: CredentialItem }) {
-  const display = deriveCredentialDisplayStatus({
-    status: item.status,
-    issuerStatus: item.issuerStatus ?? null,
-    issuerMissingSince: item.issuerMissingSince ?? null,
-    plannedAction: item.plannedAction ?? null,
-  })
-  if (display.key === 'active') return null
-  return (
-    <Badge tone={display.key === 'archived' ? 'neutral' : 'warning'}>{display.label}</Badge>
-  )
-}
 
 export type CredentialTableProps = {
   items: CredentialItem[]
@@ -69,7 +57,7 @@ export function CredentialTable({ items }: CredentialTableProps) {
                 <RowLink href={`/inventory/credentials/${item.id}`}>
                   {item.name ?? <span className="font-normal text-muted-foreground">名前未設定</span>}
                 </RowLink>
-                <DisplayStatusBadge item={item} />
+                <CredentialStatusBadges credential={item} />
               </span>
             </Td>
             <Td>

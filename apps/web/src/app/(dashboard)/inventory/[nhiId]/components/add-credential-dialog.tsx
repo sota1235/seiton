@@ -1,8 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { apiErrorMessage } from '@/lib/api-error'
 import { toManualPermissions } from '@seiton/shared'
 import { Dialog } from '@/components/dialog'
+import { Tabs } from '@/components/ui/tabs'
+import { ErrorBanner } from '@/components/error-banner'
 import { useCredentialServiceOptions } from '@/hooks/use-service-options'
 import {
   EMPTY_LINK_CANDIDATE_FILTERS,
@@ -58,12 +61,14 @@ export function AddCredentialDialog({
 
   // New tab state
   const [enrichSubmitting, setEnrichSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   function resetState() {
     setTab('existing')
     setFilters(EMPTY_LINK_CANDIDATE_FILTERS)
     setIsSubmitting(false)
     setEnrichSubmitting(false)
+    setSubmitError(null)
   }
 
   function handleClose() {
@@ -73,6 +78,7 @@ export function AddCredentialDialog({
 
   async function handleLinkExisting(credentialId: string) {
     setIsSubmitting(true)
+    setSubmitError(null)
     try {
       const res = await fetch(`/api/inventory/credentials/${credentialId}/links`, {
         method: 'POST',
@@ -82,7 +88,12 @@ export function AddCredentialDialog({
       if (res.ok) {
         onLinked()
         handleClose()
+      } else {
+        setSubmitError(await apiErrorMessage(res, '紐付けに失敗しました。時間をおいて再度お試しください。'))
       }
+    } catch (err) {
+      console.error(err)
+      setSubmitError('紐付けに失敗しました。時間をおいて再度お試しください。')
     } finally {
       setIsSubmitting(false)
     }
@@ -90,6 +101,7 @@ export function AddCredentialDialog({
 
   async function handleEnrichSubmit(formData: EnrichmentFormData) {
     setEnrichSubmitting(true)
+    setSubmitError(null)
     try {
       const body: Record<string, unknown> = {
         serviceId: formData.serviceId,
@@ -116,7 +128,12 @@ export function AddCredentialDialog({
       if (res.ok) {
         onLinked()
         handleClose()
+      } else {
+        setSubmitError(await apiErrorMessage(res, '登録に失敗しました。時間をおいて再度お試しください。'))
       }
+    } catch (err) {
+      console.error(err)
+      setSubmitError('登録に失敗しました。時間をおいて再度お試しください。')
     } finally {
       setEnrichSubmitting(false)
     }
@@ -124,30 +141,21 @@ export function AddCredentialDialog({
 
   return (
     <Dialog open={open} onClose={handleClose} title="Credential を登録" className="max-w-lg">
+      <Tabs
+        label="Credential の選び方"
+        value={tab}
+        onChange={(next) => {
+          setTab(next)
+          setSubmitError(null)
+        }}
+        tabs={[
+          { value: 'existing', label: '既存の Credential' },
+          { value: 'new', label: '新しい Credential' },
+        ]}
+        className="px-2"
+      />
 
-      {/* Tab switcher */}
-      <div className="flex border-b">
-        <button
-          onClick={() => { if (tab !== 'existing') setTab('existing') }}
-          className={`flex-1 text-sm py-2.5 text-center transition-colors ${
-            tab === 'existing'
-              ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          既存の Credential を紐づける
-        </button>
-        <button
-          onClick={() => setTab('new')}
-          className={`flex-1 text-sm py-2.5 text-center transition-colors ${
-            tab === 'new'
-              ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          新規の Credential を作成する
-        </button>
-      </div>
+      {submitError && <ErrorBanner message={submitError} className="mx-5 mt-5" />}
 
       {tab === 'existing' ? (
         open && (
@@ -165,18 +173,18 @@ export function AddCredentialDialog({
             onSelect={handleLinkExisting}
             renderItem={(sub) => (
               <>
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-sm font-medium text-gray-900 break-all">
-                    {sub.name ?? <span className="text-gray-400 font-normal">名前未設定</span>}
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                  <span className="text-sm font-medium [overflow-wrap:anywhere]">
+                    {sub.name ?? <span className="text-muted-foreground font-normal">名前未設定</span>}
                   </span>
-                  <span className="text-xs text-gray-500 shrink-0">{sub.service.name}</span>
-                  <span className="text-xs text-gray-400">{sub.keyType.name}</span>
+                  <span className="text-xs text-muted-foreground shrink-0">{sub.service.name}</span>
+                  <span className="text-xs text-muted-foreground">{sub.keyType.name}</span>
                 </div>
                 <div className="flex items-center gap-3 mt-0.5">
                   {sub.ownerTeamName && (
-                    <span className="text-xs text-gray-500">{sub.ownerTeamName}</span>
+                    <span className="text-xs text-muted-foreground">{sub.ownerTeamName}</span>
                   )}
-                  <span className="text-xs text-gray-400">
+                  <span className="text-xs text-muted-foreground">
                     {sub.locationCount} Location{sub.locationCount !== 1 ? 's' : ''}
                   </span>
                 </div>

@@ -3,6 +3,7 @@
 import { useId } from 'react'
 import { CREDENTIAL_NAME_MAX_LENGTH } from '@seiton/shared'
 import { SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { Field, Input, Select } from '@/components/ui/field'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useCredentialServiceOptions } from '@/hooks/use-service-options'
@@ -69,7 +70,7 @@ export function CredentialFields({
   currentUserId,
   usersError,
 }: CredentialFieldsProps) {
-  const nameInputId = useId()
+  const formId = useId()
   const { can } = usePermission()
   const { services, reload: reloadServices } = useCredentialServiceOptions(enabled)
   const { teams, error: teamsError } = useTeamOptions(enabled)
@@ -81,18 +82,16 @@ export function CredentialFields({
   return (
     <>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="sm:col-span-2">
-          <label htmlFor={nameInputId} className="block text-xs font-medium text-gray-600 mb-1">名前</label>
-          <input
-            id={nameInputId}
+        <Field htmlFor={`${formId}-name`} label="名前" className="sm:col-span-2">
+          <Input
+            id={`${formId}-name`}
             type="text"
             value={values.name}
             maxLength={CREDENTIAL_NAME_MAX_LENGTH}
             onChange={(e) => handleChange('name', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: 本番デプロイ用 GitHub PAT"
           />
-        </div>
+        </Field>
         <ServiceTypeSelect
           services={services}
           serviceId={values.serviceId}
@@ -105,72 +104,65 @@ export function CredentialFields({
           onOptionsReload={reloadServices}
           typeLabel="キータイプ"
         />
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">用途</label>
-          <input
+        <Field htmlFor={`${formId}-purpose`} label="用途">
+          <Input
+            id={`${formId}-purpose`}
             type="text"
             value={values.purpose}
             onChange={(e) => handleChange('purpose', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: CI/CD デプロイ用"
           />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">権限</label>
-          <input
+        </Field>
+        <Field htmlFor={`${formId}-permissions`} label="権限">
+          <Input
+            id={`${formId}-permissions`}
             type="text"
             value={values.permissions}
             onChange={(e) => handleChange('permissions', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: repo, admin:org"
           />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">オーナーチーム</label>
+        </Field>
+        <Field htmlFor={`${formId}-owner-team`} label="オーナーチーム">
           <TeamCombobox
+            id={`${formId}-owner-team`}
             teams={teams}
             selectedTeamId={values.ownerTeamId}
             onSelect={(teamId) => handleChange('ownerTeamId', teamId)}
             error={teamsError}
           />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">機密レベル</label>
-          <select
+        </Field>
+        <Field htmlFor={`${formId}-sensitivity`} label="機密レベル">
+          <Select
+            id={`${formId}-sensitivity`}
             value={values.sensitivityLevel}
             onChange={(e) => handleChange('sensitivityLevel', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
           >
             {SENSITIVITY_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            ローテーション間隔（日）
-          </label>
-          <input
+          </Select>
+        </Field>
+        <Field htmlFor={`${formId}-rotation-period`} label="ローテーション間隔（日）">
+          <Input
+            id={`${formId}-rotation-period`}
             type="number"
             min="1"
             value={values.rotationPeriodDays}
             onChange={(e) => handleChange('rotationPeriodDays', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: 90"
           />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">識別ヒント</label>
-          <input
+        </Field>
+        <Field htmlFor={`${formId}-identifier-hint`} label="識別ヒント">
+          <Input
+            id={`${formId}-identifier-hint`}
             type="text"
             value={values.identifierHint}
             onChange={(e) => handleChange('identifierHint', e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: abcd（末尾4文字）"
           />
-        </div>
+        </Field>
       </div>
 
       <AdminSelectField

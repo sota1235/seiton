@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Search } from 'lucide-react'
 import { ErrorBanner } from '@/components/error-banner'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { SearchInput, Select } from '@/components/ui/field'
 import { TypeFilterSelect } from '@/components/type-filter-select'
 import type { ServiceTypeOption } from '@/components/service-type-select'
 
@@ -98,23 +98,19 @@ export function LinkCandidatePicker<T extends { id: string }>({
 
   return (
     <div className="p-5">
-      <div className="relative mb-2">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
-          maxLength={200}
-          className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
-          placeholder={searchPlaceholder}
-        />
-      </div>
+      <SearchInput
+        aria-label={`${itemLabel} を検索`}
+        value={search}
+        onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
+        maxLength={200}
+        className="mb-2"
+        placeholder={searchPlaceholder}
+      />
       <div className="grid grid-cols-2 gap-2 mb-3">
-        <select
+        <Select
           aria-label="サービス"
           value={serviceId}
           onChange={(e) => onFiltersChange({ ...filters, serviceId: e.target.value, typeId: '' })}
-          className="min-w-0 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
         >
           <option value="">すべてのサービス</option>
           {services.map((svc) => (
@@ -122,7 +118,7 @@ export function LinkCandidatePicker<T extends { id: string }>({
               {svc.name}
             </option>
           ))}
-        </select>
+        </Select>
         <TypeFilterSelect
           label={typeLabel}
           value={typeId}
@@ -132,27 +128,30 @@ export function LinkCandidatePicker<T extends { id: string }>({
         />
       </div>
 
-      <div className="max-h-64 overflow-y-auto space-y-1">
+      <div className="max-h-64 overflow-y-auto">
         {loading ? (
-          <LoadingIndicator className="py-8 text-sm text-gray-400" />
+          <LoadingIndicator className="py-8 text-sm text-muted-foreground" />
         ) : failed ? (
           <ErrorBanner message={`${itemLabel} の取得に失敗しました。通信環境を確認して再度お試しください。`} />
         ) : items.length === 0 ? (
-          <p className="text-sm text-gray-500 py-4 text-center">
+          <p className="text-sm text-muted-foreground py-4 text-center">
             {isFiltered ? `該当する ${itemLabel} がありません。` : emptyMessage}
           </p>
         ) : (
-          items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelect(item.id)}
-              disabled={disabled}
-              className="w-full text-left p-3 border rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50"
-            >
-              {renderItem(item)}
-            </button>
-          ))
+          <ul className="divide-y">
+            {items.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(item.id)}
+                  disabled={disabled}
+                  className="w-full px-2 py-3 text-left transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+                >
+                  {renderItem(item)}
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>

@@ -13,7 +13,8 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 |---|---|
 | `Page` / `PageHeader` | すべてのページの外枠と見出し。幅は `default`、列の多い表だけ `wide` |
 | `Section` | 詳細ページの 1 まとまり |
-| `List` / `ListRow` | 名前と状態を見渡す一覧。行全体が詳細へのリンクになる |
+| `DescriptionList` / `DescriptionItem` | 詳細ページの、項目名と値の組。未設定の値は「—」になる |
+| `List` / `ListRow` | 名前と状態を見渡す一覧。行全体が詳細へのリンクになる。`Section` の中では `inSection` を付け、枠を重ねない |
 | `Table` / `TableRow` / `RowLink` | 列をそろえて比べる一覧。`RowLink` を名前の列に置くと、行のどこを押しても開く |
 | `Tabs` / `TabNav` | 一覧の切り替え。タブごとにページが分かれるときは `TabNav` に `tabClass()` を付けたリンクを並べる |
 | `Button` / `IconButton` | すべての操作。`<Link>` をボタンの見た目にするときは `buttonClass()` |
@@ -27,6 +28,7 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 | `Dialog` / `ConfirmDialog` / `FormFooter` | ダイアログと、その下端のボタン |
 | `LoadingIndicator` / `LoadError` / `EmptyState` | 読み込み中・取得の失敗・0 件 |
 | `ErrorBanner` | 保存などの操作に失敗した理由 |
+| `ExternalLink` | 外部サービスのページを新しいタブで開くリンク |
 
 同じ見た目を 2 か所以上で使うなら、`className` を写さずに部品にする。部品を足したり変えたりしたら、ストーリーとこの表も更新する。
 

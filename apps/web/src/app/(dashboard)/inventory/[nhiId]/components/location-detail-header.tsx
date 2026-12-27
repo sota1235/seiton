@@ -1,6 +1,8 @@
 'use client'
 
-import { LinkStatusBadge } from '../../components/link-status-badge'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/ui/page'
 import { ManagedBadge } from '@/components/managed-badge'
 
 const SCANNER_MANAGED_HINT = 'スキャナが検出した Location は編集・削除できません'
@@ -34,49 +36,34 @@ export function LocationDetailHeader({
   const disabledHint = managedIntegration ? MANAGED_HINT : SCANNER_MANAGED_HINT
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 mb-6">
-      <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
-        <h2 className="text-xl font-bold font-mono min-w-0 truncate">{identifier}</h2>
-        {isArchived ? (
-          <span className="text-xs font-medium px-2 py-0.5 rounded border bg-gray-100 text-gray-500 border-gray-200 shrink-0">
-            アーカイブ
-          </span>
-        ) : (
-          <LinkStatusBadge isLinked={isLinked} />
-        )}
-        {managedIntegration && <ManagedBadge integrationName={managedIntegration.displayName} />}
-      </div>
-      <div className="flex items-center gap-2 shrink-0">
-        {isArchived ? (
-          <button
+    <PageHeader
+      title={identifier}
+      badges={
+        <>
+          {isArchived ? <Badge>アーカイブ済み</Badge> : !isLinked && <Badge tone="warning">未紐付け</Badge>}
+          {managedIntegration && <ManagedBadge integrationName={managedIntegration.displayName} />}
+        </>
+      }
+      actions={
+        isArchived ? (
+          <Button
             onClick={onRestore}
             disabled={!isManual}
             title={isManual ? undefined : 'スキャナが検出した Location は再検出時に自動で復元されます'}
-            className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:hover:bg-transparent"
           >
-            復元
-          </button>
+            復元する
+          </Button>
         ) : (
           <>
-            <button
-              onClick={onEdit}
-              disabled={!isManual}
-              title={isManual ? undefined : disabledHint}
-              className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:hover:bg-transparent"
-            >
-              編集
-            </button>
-            <button
-              onClick={onDelete}
-              disabled={!isManual}
-              title={isManual ? undefined : disabledHint}
-              className="text-sm px-4 py-2 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50 disabled:hover:bg-transparent"
-            >
-              アーカイブ
-            </button>
+            <Button onClick={onEdit} disabled={!isManual} title={isManual ? undefined : disabledHint}>
+              編集する
+            </Button>
+            <Button variant="danger" onClick={onDelete} disabled={!isManual} title={isManual ? undefined : disabledHint}>
+              アーカイブする
+            </Button>
           </>
-        )}
-      </div>
-    </div>
+        )
+      }
+    />
   )
 }

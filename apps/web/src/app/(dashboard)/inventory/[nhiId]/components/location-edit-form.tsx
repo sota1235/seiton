@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { usePermission } from '@/components/auth/permission-provider'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
+import { Field, Input, Textarea } from '@/components/ui/field'
 import { ServiceTypeSelect } from '@/components/service-type-select'
 import { useLocationOptions } from '@/hooks/use-service-options'
 
@@ -61,26 +62,22 @@ export function LocationEditForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="border rounded-lg p-5 bg-white space-y-4">
-      <h3 className="text-sm font-semibold text-gray-900">Location 編集</h3>
+    <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border bg-background p-5">
+      <h3 className="text-sm font-semibold">Location を編集</h3>
 
       {submitError && <ErrorBanner message={submitError} />}
 
-      <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor="location-identifier">
-          識別子 <span className="text-red-500">*</span>
-        </label>
-        <input
+      <Field htmlFor="location-identifier" label="識別子" required>
+        <Input
           id="location-identifier"
           type="text"
           required
           maxLength={500}
           value={form.identifier}
           onChange={(e) => setForm((f) => ({ ...f, identifier: e.target.value }))}
-          className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
           placeholder="例: ghp_****abcd"
         />
-      </div>
+      </Field>
 
       <ServiceTypeSelect
         services={serviceOptions}
@@ -94,20 +91,16 @@ export function LocationEditForm({
         typeLabel="タイプ"
       />
 
-      <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor="location-note">
-          Note
-        </label>
-        <textarea
+      <Field htmlFor="location-note" label="Note">
+        <Textarea
           id="location-note"
           maxLength={1000}
           value={form.note}
           onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
-          className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"
           rows={3}
           placeholder="メモ（任意）"
         />
-      </div>
+      </Field>
 
       <FormFooter
         onCancel={onCancel}

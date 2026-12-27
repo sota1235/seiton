@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { Badge } from './badge'
 import { Button } from './button'
 import { List, ListRow } from './list'
+import { Section } from './section'
 
 const meta = {
   title: 'UI/List',
@@ -33,5 +34,17 @@ export const Default: Story = {
         meta="未スキャン"
       />
     </List>
+  ),
+}
+
+/** Section の中では枠を重ねず、端から端まで行を広げる */
+export const InSection: Story = {
+  render: () => (
+    <Section title="紐付けされた Location">
+      <List inSection>
+        <ListRow href="/inventory/1" title="DEPLOY_TOKEN" description="GitHub / my-org/api" />
+        <ListRow href="/inventory/2" title="STRIPE_KEY" description="GitHub / my-org/web" />
+      </List>
+    </Section>
   ),
 }

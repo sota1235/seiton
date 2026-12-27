@@ -31,10 +31,10 @@ export function DeleteConfirmDialog({
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
-      <p className="text-sm text-gray-600 mb-1">
-        <span className="font-medium">{serviceName}</span> をアーカイブします。
+      <p className="text-sm text-muted-foreground mb-1">
+        <span className="font-medium text-foreground">{serviceName}</span> をアーカイブします。
       </p>
-      <p className="text-sm text-gray-500 mb-6">
+      <p className="text-sm text-muted-foreground mb-6">
         アーカイブすると一覧のデフォルト表示から外れます。Location との紐付けは保持され、あとから復元できます。
       </p>
     </ConfirmDialog>
