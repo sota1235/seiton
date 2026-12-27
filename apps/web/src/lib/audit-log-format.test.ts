@@ -123,6 +123,14 @@ describe('auditActorLabel', () => {
 })
 
 describe('auditActionLabel', () => {
+  it('Issue の同期が終わった理由を区別する', () => {
+    const label = (before: Record<string, unknown>) =>
+      auditActionLabel(entry({ action: AUDIT_ACTIONS.ISSUE_LINK_END, before }))
+    expect(label({ endReason: 'unlinked' })).toBe('Issue の紐付けを解除')
+    expect(label({ endReason: 'resolved', isIssueClosed: true })).toBe('解消を確認し、Issue を閉じた')
+    expect(label({ endReason: 'resolved', isIssueClosed: false })).toBe('解消を確認し、Issue の同期を終了')
+  })
+
   it('ノートへの追加は、どちらの履歴かで文言を変える', () => {
     const action = AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD
     expect(auditActionLabel(entry({ action }))).toBe('ノートに追加')

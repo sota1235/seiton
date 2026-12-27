@@ -23,6 +23,7 @@
 - キューの処理: Cloud Scheduler が 2 分ごとに `POST /drain` を呼ぶ
 - 定期実行: Cloud Scheduler が毎日 2:00 JST に `POST /enqueue/daily` を呼ぶ。scanner が全テナント・全インテグレーションを列挙し、1 インテグレーション = 1 ジョブとして投入してから処理する
 - 期限の通知: Cloud Scheduler が毎日 9:00 JST に `POST /notify/daily` を呼ぶ（`docs/specs/spec-slack-app.md` §7）
+- Issue の同期: Cloud Scheduler が 5 分ごとに `POST /sync/issues` を呼ぶ（`docs/specs/spec-issue-tracker.md` §7）
 - 手動実行: Web UI の「スキャン実行」ボタン → `POST /api/integrations/:id/scan` → ジョブをキューに投入して **202 Accepted** を返す（web プロセス内ではスキャンしない）
 - scan_logs はジョブ投入時に `queued` で作成され、worker が `running` → `success` / `failed` に遷移させる。進行中（queued / running）のインテグレーションへの再投入は 409 で拒否される
 - 単発の手動実行（障害調査用）: `INTEGRATION_ID` / `ORGANIZATION_ID` を環境変数に指定して `src/index.ts` を直接実行する（従来どおり）

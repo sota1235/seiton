@@ -46,7 +46,7 @@ vi.mock('@seiton/credentials-db', async () => ({
 vi.mock('@paralleldrive/cuid2', () => ({ createId: () => 'test-id' }))
 
 import { generateKeyPairSync } from 'node:crypto'
-import { GitHubIssuesError } from '@/lib/github-issues'
+import { GitHubIssuesError } from '@seiton/github-issues'
 import { ServiceConfigError } from '@seiton/db'
 import { GET, POST } from './route'
 

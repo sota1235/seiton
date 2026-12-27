@@ -13,16 +13,15 @@ import {
 import type { GitHubIssuesCredentialPayload } from '@seiton/credentials-db'
 import { readGitHubIssuesCredential } from '@seiton/credentials-db/reader'
 import {
+  CREATING_TIMEOUT_MS,
   GitHubIssuesError,
   createGitHubIssue,
   findGitHubIssueByMarker,
+  issueMarker,
   openIssueRepository,
   type GitHubIssue,
-} from './github-issues'
-import { buildIssueContent, issueMarker } from './issue-content'
-
-/** 応答を受け取れなかった作成を、失敗とみなすまでの時間 */
-const CREATING_TIMEOUT_MS = 10 * 60 * 1000
+} from '@seiton/github-issues'
+import { buildIssueContent } from './issue-content'
 
 export class CreateIssueError extends Error {
   constructor(message: string) {

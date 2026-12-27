@@ -24,15 +24,15 @@ vi.mock('@seiton/db', () => ({
     row.externalId ? { id: 'link', number: row.externalId } : null,
 }))
 vi.mock('@seiton/credentials-db/reader', () => ({ readGitHubIssuesCredential: mocks.readGitHubIssuesCredential }))
-vi.mock('./github-issues', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./github-issues')>()),
+vi.mock('@seiton/github-issues', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@seiton/github-issues')>()),
   openIssueRepository: mocks.openIssueRepository,
   createGitHubIssue: mocks.createGitHubIssue,
   findGitHubIssueByMarker: mocks.findGitHubIssueByMarker,
 }))
 
 import { createIssueForSubject } from './create-issue'
-import { GitHubIssuesError } from './github-issues'
+import { GitHubIssuesError } from '@seiton/github-issues'
 
 const NOW = new Date('2026-12-27T12:00:00Z')
 const issue = { number: 12, nodeId: 'I_12', url: 'u', updatedAt: NOW }

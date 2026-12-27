@@ -1,11 +1,19 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GitHubIssuesCredentialPayload } from '@seiton/credentials-db'
-import { GitHubIssuesError, createGitHubIssue, findGitHubIssueByMarker, openIssueRepository } from './github-issues'
+import {
+  GitHubIssuesError,
+  closeGitHubIssue,
+  commentOnPrivateGitHubIssue,
+  createGitHubIssue,
+  findGitHubIssueByMarker,
+  getGitHubIssue,
+  listUpdatedGitHubIssues,
+  openIssueRepository,
+  openIssuesClient,
+} from './index'
 
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-const credential: GitHubIssuesCredentialPayload = {
-  type: 'github_issues',
+const credential = {
   appId: '123',
   installationId: 456,
   privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }) as string,
@@ -198,5 +206,95 @@ describe('findGitHubIssueByMarker', () => {
   it('一時的な失敗は、見つからなかったことにしない', async () => {
     replies['GET /repos/my-org/tasks/issues'] = fail(503)
     expect((await errorOf(find())).code).toBe('UNAVAILABLE')
+  })
+})
+
+describe('同期', () => {
+  const since = new Date('2026-12-01T00:00:00Z')
+  const issue = {
+    number: 12,
+    node_id: 'I_12',
+    state: 'open',
+    assignees: [{ login: 'alice' }, { login: 'bob' }],
+    updated_at: '2026-12-02T00:00:00Z',
+  }
+  const LIST = 'GET /repos/my-org/tasks/issues'
+  const ISSUE = 'GET /repos/my-org/tasks/issues/12'
+  const list = async () => listUpdatedGitHubIssues(await openIssuesClient(credential), 'my-org/tasks', since)
+  const get = async () => getGitHubIssue(await openIssuesClient(credential), 'my-org/tasks', 12)
+  const comment = async () =>
+    commentOnPrivateGitHubIssue(await openIssuesClient(credential), 'my-org/tasks', 12, '本文')
+
+  it.each([
+    [401, 'INVALID_CONNECTION', 'App ID と Private Key'],
+    [403, 'INVALID_CONNECTION', '停止'],
+    [404, 'INVALID_CONNECTION', 'Installation ID'],
+    [502, 'UNAVAILABLE', '接続できませんでした'],
+  ])('App を使えない（%d）ことは、Issue を読む前に分かる', async (status, code, message) => {
+    replies['POST /app/installations/456/access_tokens'] = fail(status)
+    const err = await errorOf(openIssuesClient(credential))
+    expect(err.code).toBe(code)
+    expect(err.message).toContain(message)
+  })
+
+  it('更新された Issue を取得し、Pull Request は除く', async () => {
+    replies[LIST] = ok([issue, { ...issue, number: 13, pull_request: {} }, { ...issue, number: 14, state: 'closed', assignees: [] }])
+    expect(await list()).toEqual([
+      { number: 12, nodeId: 'I_12', isOpen: true, assignee: 'alice', updatedAt: new Date(issue.updated_at) },
+      { number: 14, nodeId: 'I_12', isOpen: false, assignee: null, updatedAt: new Date(issue.updated_at) },
+    ])
+    expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toMatchObject({
+      state: 'all',
+      sort: 'updated',
+      direction: 'desc',
+      since: '2026-12-01T00:00:00.000Z',
+    })
+  })
+
+  it('次のページも取得し、上限を超えたら途中までの結果を返さない', async () => {
+    const full = Array.from({ length: 100 }, () => issue)
+    replies[LIST] = ({ url }) => ok(url.searchParams.get('page') === '1' ? full : [issue])
+    expect(await list()).toHaveLength(101)
+    replies[LIST] = ok(full)
+    expect(await list()).toBe('too_many')
+  })
+
+  it.each([404, 410])('読めない（%d）ときは、失敗ではなく見つからないと返す', async (status) => {
+    replies[LIST] = fail(status)
+    replies[ISSUE] = fail(status)
+    expect(await list()).toBe('not_found')
+    expect(await get()).toBeNull()
+  })
+
+  it.each([
+    [403, 'UNAVAILABLE'],
+    [429, 'UNAVAILABLE'],
+    [502, 'UNAVAILABLE'],
+    [422, 'REJECTED'],
+  ])('取得の失敗（%d）は、見つからないこととは区別する', async (status, code) => {
+    replies[LIST] = fail(status)
+    replies[ISSUE] = fail(status)
+    for (const err of [await errorOf(list()), await errorOf(get())]) {
+      expect(err.code).toBe(code)
+      expect(err.message).toContain(`HTTP ${status}`)
+      expect(err.message).not.toContain('raw')
+    }
+  })
+
+  it('完了として閉じる', async () => {
+    replies['PATCH /repos/my-org/tasks/issues/12'] = ok(issue)
+    await closeGitHubIssue(await openIssuesClient(credential), 'my-org/tasks', 12)
+    expect(calls.at(-1)?.body).toEqual({ state: 'closed', state_reason: 'completed' })
+  })
+
+  it('private のリポジトリにだけコメントする', async () => {
+    replies['POST /repos/my-org/tasks/issues/12/comments'] = { status: 201, body: {} }
+    expect(await comment()).toBe(true)
+    expect(calls.at(-1)?.body).toEqual({ body: '本文' })
+
+    calls = []
+    replies['GET /repos/my-org/tasks'] = ok({ ...repository, visibility: 'internal' })
+    expect(await comment()).toBe(false)
+    expect(calls.some((call) => call.url.pathname.endsWith('/comments'))).toBe(false)
   })
 })

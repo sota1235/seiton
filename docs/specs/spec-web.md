@@ -64,7 +64,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 - 種別ごとのタブと件数。0 件の種別のタブは出さない（選んでいるタブは残す）。選んだタブは URL の `tab` に残る
 - 「自分のタスクだけ」での絞り込み（URL の `myTask`）
 - 各タスクから、対象の Location / Credential の詳細へ移動して対応する
-- GitHub Issues を接続していれば、対象から Issue を作成し、紐付けを解除できる（[spec-issue-tracker.md](spec-issue-tracker.md)）
+- GitHub Issues を接続していれば、対象から Issue を作成し、紐付けを解除できる。同期した担当者と、Issue が完了・確認できないことも出す（[spec-issue-tracker.md](spec-issue-tracker.md)）
 
 ---
 

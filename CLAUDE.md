@@ -23,6 +23,7 @@ seiton/
 ├── packages/
 │   ├── db/           # Drizzle ORM スキーマ・サービス層（全サービス共通）
 │   ├── credentials-db/ # インテグレーション認証情報を暗号化保存する分離 DB
+│   ├── github-issues/ # Issue 用の GitHub API クライアント（web と scanner で共用）
 │   ├── queue/        # スキャンキュー（pg-boss / PostgreSQL）
 │   └── shared/       # 共通型定義・ユーティリティ
 └── jobs/
@@ -36,7 +37,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
-| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic / OpenAI / Devin）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、期限の Slack 通知（`POST /notify/daily`、毎日 9:00 JST）も担う。待機中は min=0 に縮小する（`docs/specs/spec-scan-async-execution.md` §7） |
+| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic / OpenAI / Devin）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、期限の Slack 通知（`POST /notify/daily`、毎日 9:00 JST）と外部の Issue との同期（`POST /sync/issues`、5 分毎）も担う。待機中は min=0 に縮小する（`docs/specs/spec-scan-async-execution.md` §7） |
 
 ## 技術スタック
 
@@ -131,7 +132,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | 変更したコード | 更新するドキュメント |
 |---|---|
 | `integrations/components/credential-forms.tsx`（GitHub フォーム） | `integrations/github.md` |
-| `integrations/components/credential-forms.tsx`（GitHub フォーム。GitHub Issues と共用）・`integrations/components/issue-repository-dialog.tsx`・`inbox/components/task-row.tsx`（Issue の作成）・`inbox/components/unlink-issue-dialog.tsx`・`apps/web/src/lib/github-issues.ts`（要求する権限・リポジトリの条件）・`apps/web/src/lib/issue-content.ts`（Issue に書く内容） | `integrations/github-issues.md` |
+| `integrations/components/credential-forms.tsx`（GitHub フォーム。GitHub Issues と共用）・`integrations/components/issue-repository-dialog.tsx`・`inbox/components/task-row.tsx`（Issue の作成）・`inbox/components/unlink-issue-dialog.tsx`・`packages/github-issues/src/index.ts`（要求する権限・リポジトリの条件）・`apps/web/src/lib/issue-content.ts`（Issue に書く内容）・`jobs/scanner/src/issue-sync.ts`（同期の動作） | `integrations/github-issues.md` |
 | `integrations/components/credential-forms.tsx`（GCP フォーム） | `integrations/google-cloud.md` |
 | `integrations/components/credential-forms.tsx`（Cloudflare フォーム） | `integrations/cloudflare.md` |
 | `integrations/components/credential-forms.tsx`（AWS フォーム） | `integrations/aws.md` |

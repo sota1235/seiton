@@ -303,13 +303,22 @@ export {
   beginIssueLink,
   completeIssueLink,
   discardCreatingIssueLink,
+  endIssueLink,
   endIssueLinksForIntegrationInTx,
   findActiveIssueLink,
   findIssueIntegration,
+  findResolvedIssueLinkIds,
   getIssueTasksForSubject,
+  isIssueLinkActive,
   issueTaskSubject,
+  listActiveIssueLinks,
+  listIssueSyncTargets,
   listOpenIssueLinks,
+  markIssuesUnavailable,
+  recordIssueLinkError,
+  saveIssueStates,
+  setIssueSyncError,
   toIssueLinkSummary,
   unlinkIssue,
 } from './services/issue-link-service'
-export type { IssueLinkSummary, IssueSubject, IssueTask } from './services/issue-link-service'
+export type { IssueLink, IssueLinkSummary, IssueSubject, IssueTask } from './services/issue-link-service'
