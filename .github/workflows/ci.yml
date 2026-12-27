@@ -113,8 +113,13 @@ jobs:
         run: pnpm test:formal
 
   e2e:
-    name: E2E Test
+    name: E2E Test (${{ matrix.workers }} workers, ${{ matrix.attempt }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        workers: [3, 4]
+        attempt: [1, 2, 3, 4]
     timeout-minutes: 20
     permissions:
       contents: read
@@ -206,7 +211,7 @@ jobs:
         wait-all:
 
       - name: Run E2E tests
-        run: pnpm test:e2e
+        run: pnpm test:e2e --workers=${{ matrix.workers }}
 
       # 公開デモ（docs/specs/spec-demo.md）。デモの組織だけがある DB でないと起動しないため、DB を分ける
       - name: Prepare demo databases
@@ -231,3 +236,19 @@ jobs:
           name: playwright-report
           path: apps/web/playwright-report/
           retention-days: 7
+
+  background-failure:
+    name: Background failure probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail in background
+        background: true
+        run: sleep 3; exit 1
+      - name: Foreground
+        run: echo foreground
+      - name: Wait
+        wait-all:
+      - name: Must not run
+        run: echo SHOULD_NOT_RUN
