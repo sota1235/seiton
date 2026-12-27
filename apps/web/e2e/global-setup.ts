@@ -42,7 +42,7 @@ async function seedTestData(): Promise<void> {
   try {
     await db
       .insert(organizations)
-      .values({ id: E2E_ORG.id, name: E2E_ORG.name, domain: E2E_ORG.domain })
+      .values({ id: E2E_ORG.id, name: E2E_ORG.name })
       .onConflictDoNothing()
     for (const user of [E2E_ADMIN_USER, E2E_MEMBER_USER, E2E_LOGIN_MEMBER_USER]) {
       await db

@@ -16,7 +16,7 @@
 | `/policies` | ポリシー設定 | 廃止。空のページだけが残っている（[ADR 014](../adr/014-retire-risk-engine.md)） |
 | `/settings/services` | 設定: サービス | サービス定義の管理（`docs/specs/spec-unified-service.md`）。`/settings` もここへ移る |
 | `/settings/api-tokens` | 設定: API トークン | API トークンの発行・失効（`docs/specs/spec-cli.md`） |
-| `/settings/organization` | 設定: 組織 | Slack 通知・組織情報・デプロイ情報 |
+| `/settings/organization` | 設定: 組織 | 参加のしかた（許可するドメイン）・Slack 通知・組織情報・デプロイ情報 |
 | `/docs` | ドキュメント | 利用者向けドキュメント（`docs/specs/spec-user-docs.md`） |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
 | `/integrations/:id` | インテグレーション詳細 | 接続設定の確認・変更、認証情報の更新、切断 |
@@ -30,15 +30,20 @@
 ### 2.1 ログイン画面（`/login`）
 
 **概要**
-MVP では Google OAuth のみでサインイン。初回ログイン時は organization を自動作成（Google ドメイン単位）。
+Google OAuth のみでサインインする。どの組織に入るかはメールアドレスで決める（[ADR 023](../adr/023-organization-creation-and-joining.md)）。
 
 **UI 要素**
 - ロゴ・キャッチコピー
 - "Google でサインイン" ボタン
+- ログインを拒否したときの理由（`?error=`）
 
 **ロジック**
-1. Google OAuth 認証成功後、`users` テーブルに upsert（初回のみ `organization` を作成）
-2. 組織の判定: Google アカウントのドメイン（`@example.com`）を `organization.domain` として登録
+1. Google が `email_verified: true` を返さないアカウントは拒否する
+2. 組織を上から順に判定する（`packages/db/src/services/sign-in-service.ts`）
+   1. すでに `users` にいる → その組織
+   2. メールアドレスのドメインが `organization_allowed_domains` にある → その組織の member
+   3. 環境変数 `SEITON_ORG_CREATORS`（メールアドレスのカンマ区切り）に含まれる → 新しい組織を作り、その admin
+   4. どれでもない → 拒否し、管理者に依頼するよう案内する（`/login?error=NoOrganization`）
 3. 認証後は `/inbox` にリダイレクト
 
 ---

@@ -1,249 +1,76 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({
-  transaction: vi.fn(),
-  organizationsFindFirst: vi.fn(),
-  usersFindFirst: vi.fn(),
-  insert: vi.fn(),
-  insertValues: vi.fn(),
-  createId: vi.fn().mockReturnValue('generated-id'),
-}))
+const mocks = vi.hoisted(() => ({ resolveSignIn: vi.fn() }))
 
-vi.mock('@seiton/db', () => ({
-  db: { transaction: mocks.transaction },
-  organizations: { domain: 'organizations.domain' },
-  users: { email: 'users.email' },
-  noteTemplates: { organizationId: 'noteTemplates.organizationId' },
-}))
+vi.mock('@seiton/db', () => ({ resolveSignIn: mocks.resolveSignIn }))
 
-vi.mock('drizzle-orm', () => ({
-  eq: vi.fn((column: unknown, value: unknown) => ({ op: 'eq', column, value })),
-}))
+import { handleSignIn, isOrganizationCreator, NO_ORGANIZATION_URL } from './sign-in-callback'
 
-vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
+const valid = {
+  user: { email: 'user@example.com', name: 'User' },
+  account: { provider: 'google' },
+  profile: { email_verified: true },
+}
 
-import { handleSignIn } from './sign-in-callback'
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.resolveSignIn.mockResolvedValue('existing_user')
+})
 
-const googleAccount = { provider: 'google' }
-const verifiedProfile = { email_verified: true }
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 describe('handleSignIn', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-
-    mocks.insertValues.mockReturnValue({
-      returning: vi.fn().mockResolvedValue([{ id: 'org-1', domain: 'example.com' }]),
-    })
-    mocks.insert.mockReturnValue({ values: mocks.insertValues })
-
-    mocks.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
-      fn({
-        query: {
-          organizations: { findFirst: mocks.organizationsFindFirst },
-          users: { findFirst: mocks.usersFindFirst },
-        },
-        insert: mocks.insert,
-      }),
-    )
+  it.each([
+    ['email_verified が false', { ...valid, profile: { email_verified: false } }],
+    ['email_verified が未定義', { ...valid, profile: {} }],
+    ['profile がない', { ...valid, profile: undefined }],
+    ['google 以外の provider', { ...valid, account: { provider: 'github' } }],
+    ['account がない', { ...valid, account: null }],
+    ['email がない', { ...valid, user: { email: null, name: 'User' } }],
+  ])('%s なら、組織を判定せずに拒否する', async (_, args) => {
+    expect(await handleSignIn(args)).toBe(false)
+    expect(mocks.resolveSignIn).not.toHaveBeenCalled()
   })
 
-  describe('email_verified の検証', () => {
-    it('email_verified が false の場合はサインインを拒否する', async () => {
-      const result = await handleSignIn({
-        user: { email: 'attacker@example.com', name: 'Attacker' },
-        account: googleAccount,
-        profile: { email_verified: false },
-      })
+  it.each(['existing_user', 'joined', 'organization_created'])('%s なら許可する', async (resolution) => {
+    mocks.resolveSignIn.mockResolvedValue(resolution)
+    expect(await handleSignIn(valid)).toBe(true)
+  })
 
-      expect(result).toBe(false)
-      expect(mocks.transaction).not.toHaveBeenCalled()
-    })
+  it('入れる組織がなければ、理由を出すログイン画面へ戻す', async () => {
+    mocks.resolveSignIn.mockResolvedValue('not_allowed')
+    expect(await handleSignIn(valid)).toBe(NO_ORGANIZATION_URL)
+  })
 
-    it('email_verified が未定義の場合はサインインを拒否する', async () => {
-      const result = await handleSignIn({
-        user: { email: 'attacker@example.com', name: 'Attacker' },
-        account: googleAccount,
-        profile: {},
-      })
-
-      expect(result).toBe(false)
-      expect(mocks.transaction).not.toHaveBeenCalled()
-    })
-
-    it('profile 自体が無い場合はサインインを拒否する', async () => {
-      const result = await handleSignIn({
-        user: { email: 'attacker@example.com', name: 'Attacker' },
-        account: googleAccount,
-      })
-
-      expect(result).toBe(false)
-      expect(mocks.transaction).not.toHaveBeenCalled()
-    })
-
-    it('未検証のアドレスでは組織もユーザーも作成されない', async () => {
-      await handleSignIn({
-        user: { email: 'attacker@existing-org.com', name: 'Attacker' },
-        account: googleAccount,
-        profile: { email_verified: false },
-      })
-
-      expect(mocks.insert).not.toHaveBeenCalled()
+  it('組織を作れる人かどうかを渡す', async () => {
+    vi.stubEnv('SEITON_ORG_CREATORS', 'user@example.com')
+    await handleSignIn(valid)
+    expect(mocks.resolveSignIn).toHaveBeenCalledWith({
+      email: 'user@example.com',
+      name: 'User',
+      canCreateOrganization: true,
     })
   })
 
-  describe('provider / email の検証', () => {
-    it('google 以外の provider は拒否する', async () => {
-      const result = await handleSignIn({
-        user: { email: 'user@example.com', name: 'User' },
-        account: { provider: 'github' },
-        profile: verifiedProfile,
-      })
-
-      expect(result).toBe(false)
-    })
-
-    it('account が null の場合は拒否する', async () => {
-      const result = await handleSignIn({
-        user: { email: 'user@example.com', name: 'User' },
-        account: null,
-        profile: verifiedProfile,
-      })
-
-      expect(result).toBe(false)
-    })
-
-    it('email が無い場合は拒否する', async () => {
-      const result = await handleSignIn({
-        user: { email: null, name: 'User' },
-        account: googleAccount,
-        profile: verifiedProfile,
-      })
-
-      expect(result).toBe(false)
-    })
-
-    it('ドメイン部を持たない email は拒否する', async () => {
-      const result = await handleSignIn({
-        user: { email: 'no-at-sign', name: 'User' },
-        account: googleAccount,
-        profile: verifiedProfile,
-      })
-
-      expect(result).toBe(false)
-      expect(mocks.transaction).not.toHaveBeenCalled()
-    })
+  it('判定に失敗したら拒否する', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.resolveSignIn.mockRejectedValue(new Error('db down'))
+    expect(await handleSignIn(valid)).toBe(false)
   })
+})
 
-  describe('検証済みアドレスでのサインイン', () => {
-    it('既存組織の新規ユーザーは member として作成される', async () => {
-      mocks.organizationsFindFirst.mockResolvedValue({ id: 'org-1', domain: 'example.com' })
-      mocks.usersFindFirst.mockResolvedValue(undefined)
-
-      const result = await handleSignIn({
-        user: { email: 'user@example.com', name: 'User' },
-        account: googleAccount,
-        profile: verifiedProfile,
-      })
-
-      expect(result).toBe(true)
-      expect(mocks.insertValues).toHaveBeenCalledWith(
-        expect.objectContaining({
-          organizationId: 'org-1',
-          email: 'user@example.com',
-          role: 'member',
-        }),
-      )
-    })
-
-    it('新規組織の最初のユーザーは admin として作成される', async () => {
-      mocks.organizationsFindFirst.mockResolvedValue(undefined)
-      mocks.usersFindFirst.mockResolvedValue(undefined)
-
-      const result = await handleSignIn({
-        user: { email: 'founder@new-company.com', name: 'Founder' },
-        account: googleAccount,
-        profile: verifiedProfile,
-      })
-
-      expect(result).toBe(true)
-      expect(mocks.insertValues).toHaveBeenCalledWith(
-        expect.objectContaining({ role: 'admin' }),
-      )
-    })
-
-    it('新規組織にはデフォルトのメモテンプレートが投入される', async () => {
-      mocks.organizationsFindFirst.mockResolvedValue(undefined)
-      mocks.usersFindFirst.mockResolvedValue(undefined)
-
-      const result = await handleSignIn({
-        user: { email: 'founder@new-company.com', name: 'Founder' },
-        account: googleAccount,
-        profile: verifiedProfile,
-      })
-
-      expect(result).toBe(true)
-      expect(mocks.insertValues).toHaveBeenCalledWith(
-        expect.objectContaining({
-          organizationId: 'org-1',
-          name: '標準テンプレート',
-        }),
-      )
-    })
-
-    it('既存組織のサインインではテンプレートを投入しない', async () => {
-      mocks.organizationsFindFirst.mockResolvedValue({ id: 'org-1', domain: 'example.com' })
-      mocks.usersFindFirst.mockResolvedValue(undefined)
-
-      await handleSignIn({
-        user: { email: 'user@example.com', name: 'User' },
-        account: googleAccount,
-        profile: verifiedProfile,
-      })
-
-      expect(mocks.insertValues).not.toHaveBeenCalledWith(
-        expect.objectContaining({ name: '標準テンプレート' }),
-      )
-    })
-
-    it('既存ユーザーは再作成されない', async () => {
-      mocks.organizationsFindFirst.mockResolvedValue({ id: 'org-1', domain: 'example.com' })
-      mocks.usersFindFirst.mockResolvedValue({ id: 'user-1', email: 'user@example.com' })
-
-      const result = await handleSignIn({
-        user: { email: 'user@example.com', name: 'User' },
-        account: googleAccount,
-        profile: verifiedProfile,
-      })
-
-      expect(result).toBe(true)
-      expect(mocks.insert).not.toHaveBeenCalled()
-    })
-
-    it('name が無い場合は email を表示名に使う', async () => {
-      mocks.organizationsFindFirst.mockResolvedValue({ id: 'org-1', domain: 'example.com' })
-      mocks.usersFindFirst.mockResolvedValue(undefined)
-
-      await handleSignIn({
-        user: { email: 'user@example.com', name: null },
-        account: googleAccount,
-        profile: verifiedProfile,
-      })
-
-      expect(mocks.insertValues).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'user@example.com' }),
-      )
-    })
-
-    it('トランザクションが失敗した場合は false を返す', async () => {
-      mocks.transaction.mockRejectedValue(new Error('db down'))
-
-      const result = await handleSignIn({
-        user: { email: 'user@example.com', name: 'User' },
-        account: googleAccount,
-        profile: verifiedProfile,
-      })
-
-      expect(result).toBe(false)
-    })
+describe('isOrganizationCreator', () => {
+  it.each([
+    [undefined, false],
+    ['', false],
+    ['other@example.com', false],
+    ['example.com', false],
+    ['other@example.com, User@Example.com', true],
+  ])('SEITON_ORG_CREATORS が %s なら %s', (value, expected) => {
+    vi.stubEnv('SEITON_ORG_CREATORS', value)
+    expect(isOrganizationCreator('user@example.com')).toBe(expected)
   })
 })

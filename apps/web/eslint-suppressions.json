@@ -1,9 +1,4 @@
 {
-  "src/app/(auth)/login/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
   "src/app/(dashboard)/inventory/components/link-candidate-picker.tsx": {
     "no-restricted-syntax": {
       "count": 1

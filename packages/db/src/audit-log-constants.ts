@@ -85,6 +85,7 @@ export const AUDIT_ACTIONS = {
   ONEPASSWORD_SYNC_TARGET_DELETE: 'integration.onepassword.sync_target.delete',
   API_TOKEN_CREATE: 'api_token.create',
   API_TOKEN_REVOKE: 'api_token.revoke',
+  ORGANIZATION_ALLOWED_DOMAINS_UPDATE: 'organization.allowed_domains_update',
   SLACK_NOTIFICATION_CHANNEL_UPDATE: 'organization.slack_notification_channel_update',
 } as const
 

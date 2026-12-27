@@ -253,6 +253,14 @@ export type {
   CredentialDeadlineScope,
 } from './services/credential-deadline-service'
 export {
+  OrganizationServiceError,
+  listAllowedDomains,
+  updateAllowedDomains,
+} from './services/organization-service'
+export type { UpdateAllowedDomainsParams } from './services/organization-service'
+export { resolveSignIn } from './services/sign-in-service'
+export type { ResolveSignInParams, SignInResolution } from './services/sign-in-service'
+export {
   listSlackNotificationTargets,
   getSlackNotificationChannel,
   updateSlackNotificationChannel,
