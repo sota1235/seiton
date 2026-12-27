@@ -12,6 +12,7 @@
 
 **直近の完了**
 
+- 公開デモ（[spec-demo.md](specs/spec-demo.md)）。Cloud Run で公開済み
 - Phase 15 の手順 2・3: GitHub Issues への接続、Task 画面からの Issue の作成、双方向の同期
 - Phase 14-3: MCP サーバー（`seiton mcp`）
 - Phase 14-0 / 14-1: API トークン、ブラウザログイン、CLI の参照・登録・更新コマンド、npm への公開ワークフロー
@@ -28,7 +29,7 @@
 3. Phase 15（外部の Issue との連携）
    - `sota1235_terraform` に、scanner の `POST /sync/issues` を 5 分ごとに呼ぶ Cloud Scheduler を足す。**足すまで同期は動かない**
    - 実際の GitHub App と非公開リポジトリで、接続・作成・照合・同期を確かめる。照合は、作成した Issue に `performed_via_github_app` が入ることが前提。自動テストは GitHub の応答を置き換えている
-4. 公開デモ（[spec-demo.md](specs/spec-demo.md)）の公開。デモモード・デモデータ・イメージはできている。`sota1235_terraform` と `seiton-deployer` に、専用の Cloud Run とデプロイを足す（[demo.md](guides/demo.md)）
+4. 公開デモの `Deploy Demo` ワークフローの初回実行。デモは公開済みだが、`seiton-deployer` の `demo` environment の変数を設定するまで更新できない（[demo.md](guides/demo.md)）
 5. Phase 16（漏洩したキーの突合）の手順 3: 取り込みだけができるスコープ `leak_import` と Slack 通知
 
 ## フェーズの状態
