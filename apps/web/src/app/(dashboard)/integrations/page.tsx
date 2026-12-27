@@ -6,6 +6,7 @@ import { hasCredential } from '@seiton/credentials-db/reader'
 import { Page, PageHeader } from '@/components/ui/page'
 import { auth } from '@/lib/auth'
 import { loadCurrentRole } from '@/lib/current-role'
+import { isKeylessAnthropicEnabled } from '@/lib/gcp-tenant-provisioning'
 import { IntegrationList, type IntegrationListItem } from './components/integration-list'
 import { AvailableIntegrationsSection } from './components/available-integrations-section'
 import { extractIntegrationInfo } from './integration-info'
@@ -104,6 +105,7 @@ export default async function IntegrationsPage() {
         <AvailableIntegrationsSection
           awsExternalId={awsExternalIdForOrganization(organizationId)}
           hasIssueIntegration={items.some((item) => item.type === ISSUE_INTEGRATION_TYPE)}
+          anthropicKeylessEnabled={isKeylessAnthropicEnabled()}
         />
       )}
     </Page>

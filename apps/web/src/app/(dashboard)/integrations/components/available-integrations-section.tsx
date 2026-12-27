@@ -52,10 +52,12 @@ const availableIntegrations: { type: IntegrationType; description: string }[] = 
 export function AvailableIntegrationsSection({
   awsExternalId,
   hasIssueIntegration = false,
+  anthropicKeylessEnabled = false,
 }: {
   awsExternalId: string
   /** Issue 用の接続は 1 組織に 1 つのため、接続済みなら候補に出さない */
   hasIssueIntegration?: boolean
+  anthropicKeylessEnabled?: boolean
 }) {
   const router = useRouter()
   const [dialogType, setDialogType] = useState<IntegrationType | null>(null)
@@ -90,6 +92,7 @@ export function AvailableIntegrationsSection({
           integrationType={dialogType}
           onCreated={() => router.refresh()}
           awsExternalId={awsExternalId}
+          anthropicKeylessEnabled={anthropicKeylessEnabled}
         />
       )}
     </Section>

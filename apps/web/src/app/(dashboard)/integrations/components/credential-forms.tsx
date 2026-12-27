@@ -1,13 +1,19 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { AWS_ALL_REGIONS, splitAWSRegions, type AWSRegionSetting } from '@seiton/shared'
+import {
+  ANTHROPIC_IDENTITY_TOKEN_AUDIENCE,
+  AWS_ALL_REGIONS,
+  GOOGLE_IDENTITY_TOKEN_ISSUER,
+  splitAWSRegions,
+  type AWSRegionSetting,
+} from '@seiton/shared'
 import { CircleCheck } from 'lucide-react'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Textarea, TextField } from '@/components/ui/field'
-import { apiErrorMessage } from '@/lib/api-error'
+import { AuthMethodField, TenantServiceAccountPanel, useTenantServiceAccount } from './tenant-service-account'
 
 type CredentialFormProps = {
   /**
@@ -157,39 +163,17 @@ export function GCPCredentialForm({
 }) {
   const saKeyId = useId()
   const [authMethod, setAuthMethod] = useState<GCPAuthMethod | null>(null)
-  const [tenantEmail, setTenantEmail] = useState<string | null>(null)
-  const [isProvisioning, setIsProvisioning] = useState(false)
-  const [provisioningError, setProvisioningError] = useState<string | null>(null)
+  const tenant = useTenantServiceAccount()
+  const tenantEmail = tenant.serviceAccount?.email ?? null
   const [saKeyJson, setSaKeyJson] = useState('')
   const [scope, setScope] = useState<GCPScanScope>('project')
   const [gcpOrgId, setGcpOrgId] = useState('')
   const [projectId, setProjectId] = useState('')
   const [showSetupGuide, setShowSetupGuide] = useState(false)
 
-  // キーレスを選んだ時点でテナント SA を発行する（発行 API は組織ごとに冪等）
-  async function selectKeyless() {
-    setAuthMethod('impersonation')
-    if (tenantEmail || isProvisioning) return
-
-    setIsProvisioning(true)
-    setProvisioningError(null)
-    try {
-      const res = await fetch('/api/integrations/gcp/tenant-service-account', { method: 'POST' })
-      if (!res.ok) {
-        setProvisioningError(await apiErrorMessage(res, 'サービスアカウントの発行に失敗しました'))
-        return
-      }
-      const data = (await res.json()) as { email?: string }
-      if (typeof data.email !== 'string') {
-        setProvisioningError('サービスアカウントの発行に失敗しました')
-        return
-      }
-      setTenantEmail(data.email)
-    } catch {
-      setProvisioningError('サービスアカウントの発行に失敗しました')
-    } finally {
-      setIsProvisioning(false)
-    }
+  function selectAuthMethod(method: GCPAuthMethod) {
+    setAuthMethod(method)
+    if (method === 'impersonation') void tenant.provision()
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -241,74 +225,38 @@ export function GCPCredentialForm({
     <form onSubmit={handleSubmit} className="space-y-4">
       <DocsLink slug="integrations/google-cloud" label="Google Cloud のセットアップ手順を見る" />
 
-      <fieldset>
-        <legend className="mb-1.5 block text-sm font-medium">
-          認証方式 <span className="text-danger">*</span>
-        </legend>
-        <div className="space-y-2">
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 hover:bg-muted/50">
-            <input
-              type="radio"
-              name="gcp-auth-method"
-              className="mt-0.5"
-              checked={authMethod === 'impersonation'}
-              onChange={() => void selectKeyless()}
-            />
-            <span className="text-sm">
-              <span className="font-medium">キーレス（推奨）</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">
-                seiton が発行するサービスアカウントに、閲覧ロールを付与して接続します。
-                キーを作成・保管する必要がありません
-              </span>
-            </span>
-          </label>
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 hover:bg-muted/50">
-            <input
-              type="radio"
-              name="gcp-auth-method"
-              className="mt-0.5"
-              checked={authMethod === 'service_account_key'}
-              onChange={() => setAuthMethod('service_account_key')}
-            />
-            <span className="text-sm">
-              <span className="font-medium">サービスアカウントキー</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">
-                自分で作成したサービスアカウントのキー JSON を預けます
-              </span>
-            </span>
-          </label>
-        </div>
-      </fieldset>
+      <AuthMethodField
+        name="gcp-auth-method"
+        value={authMethod}
+        onChange={selectAuthMethod}
+        options={[
+          {
+            value: 'impersonation',
+            label: 'キーレス（推奨）',
+            description:
+              'seiton が発行するサービスアカウントに、閲覧ロールを付与して接続します。キーを作成・保管する必要がありません',
+          },
+          {
+            value: 'service_account_key',
+            label: 'サービスアカウントキー',
+            description: '自分で作成したサービスアカウントのキー JSON を預けます',
+          },
+        ]}
+      />
 
       {authMethod === 'impersonation' && (
-        <div className="space-y-3 rounded-md bg-muted p-3">
-          {isProvisioning && (
-            <p className="text-xs text-muted-foreground">サービスアカウントを発行しています...</p>
-          )}
-          {provisioningError && (
-            <div className="flex items-start gap-2">
-              <p role="alert" className="flex-1 text-xs text-danger">{provisioningError}</p>
-              {/* checked 済みラジオの再クリックでは change が発火しないため、明示的な再試行導線を置く */}
-              <Button size="sm" onClick={() => void selectKeyless()}>
-                再試行する
-              </Button>
-            </div>
-          )}
-          {tenantEmail && (
-            <>
-              <div>
-                <p className="mb-1.5 text-sm font-medium">
-                  このサービスアカウントにロールを付与してください
-                </p>
-                <TenantServiceAccountEmail email={tenantEmail} />
-              </div>
-              <div>
-                <p className="mb-1.5 text-sm font-medium">付与するロール</p>
-                <GCPRolesList scope={scope} />
-              </div>
-            </>
-          )}
-        </div>
+        <TenantServiceAccountPanel tenant={tenant}>
+          <div>
+            <p className="mb-1.5 text-sm font-medium">
+              このサービスアカウントにロールを付与してください
+            </p>
+            {tenantEmail && <TenantServiceAccountEmail email={tenantEmail} />}
+          </div>
+          <div>
+            <p className="mb-1.5 text-sm font-medium">付与するロール</p>
+            <GCPRolesList scope={scope} />
+          </div>
+        </TenantServiceAccountPanel>
       )}
 
       {authMethod === 'service_account_key' && (
@@ -570,50 +518,174 @@ export function AWSConfigForm({
   )
 }
 
+type AnthropicAuthMethod = 'workload_identity' | 'admin_api_key'
+
+/**
+ * Claude の認証情報のフォーム。
+ *
+ * キーレス（docs/specs/spec-anthropic-keyless.md）は、有効にした環境でだけ選べる。
+ * 選べない環境では認証方式を出さず、Admin API Key の入力だけにする
+ */
 export function AnthropicCredentialForm({
   onSubmit,
   isSaving,
   error,
   submitLabel = '保存する',
   busyLabel = '保存中...',
-}: CredentialFormProps) {
+  keylessEnabled = false,
+}: CredentialFormProps & { keylessEnabled?: boolean }) {
+  const [authMethod, setAuthMethod] = useState<AnthropicAuthMethod | null>(keylessEnabled ? null : 'admin_api_key')
+  const tenant = useTenantServiceAccount({ requireUniqueId: true })
   const [adminApiKey, setAdminApiKey] = useState('')
+  const [anthropicOrganizationId, setAnthropicOrganizationId] = useState('')
+  const [federationRuleId, setFederationRuleId] = useState('')
+
+  function selectAuthMethod(method: AnthropicAuthMethod) {
+    setAuthMethod(method)
+    if (method === 'workload_identity') void tenant.provision()
+  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    onSubmit({
-      type: 'anthropic',
-      adminApiKey,
-    })
+    if (!authMethod) return
+    // キーレス方式ではテナント SA のメールアドレスを送らない。
+    // サーバがセッションの組織から解決する（confused deputy 対策）
+    void onSubmit(
+      authMethod === 'workload_identity'
+        ? { type: 'anthropic', authMethod, anthropicOrganizationId, federationRuleId }
+        : { type: 'anthropic', authMethod, adminApiKey },
+    )
   }
+
+  const canSubmit = authMethod === 'admin_api_key' || (authMethod === 'workload_identity' && tenant.serviceAccount !== null)
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <DocsLink
-        slug="integrations/anthropic"
-        label="Admin API Key の発行とセットアップ手順を見る"
-      />
-      <div className="space-y-1 rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning">
-        <p>
-          Admin API Key は組織全体を操作できる最高権限級のキーです。seiton はキーの一覧取得にしか使いませんが、
-          預ける前に組織の管理者と共有の可否を確認してください。
-        </p>
-        <p>
-          Admin API は個人アカウント・Claude for Enterprise・Claude Platform on AWS では利用できません。
-        </p>
-      </div>
-      <TextField
-        label="Admin API Key"
-        required
-        type="password"
-        value={adminApiKey}
-        onChange={(e) => setAdminApiKey(e.target.value)}
-        placeholder="sk-ant-admin01-..."
-        className="font-mono"
-        hint="通常の API キー（sk-ant-api…）ではなく、Claude Console の Settings → Admin keys で発行したキーを貼り付けてください"
-      />
-      <FormSubmit error={error} isSaving={isSaving} label={submitLabel} busyLabel={busyLabel} />
+      {keylessEnabled && (
+        <AuthMethodField
+          name="anthropic-auth-method"
+          value={authMethod}
+          onChange={selectAuthMethod}
+          options={[
+            {
+              value: 'workload_identity',
+              label: 'キーレス（推奨）',
+              description:
+                'seiton のサービスアカウントを受け入れるルールを Claude Console に作って接続します。キーを作成・保管する必要がありません',
+            },
+            {
+              value: 'admin_api_key',
+              label: 'Admin API Key',
+              description: 'Claude Console で発行した Admin API Key を預けます',
+            },
+          ]}
+        />
+      )}
+
+      {authMethod === 'workload_identity' && (
+        <>
+          <TenantServiceAccountPanel tenant={tenant}>
+            {tenant.serviceAccount?.uniqueId && (
+              <AnthropicRuleGuide email={tenant.serviceAccount.email} uniqueId={tenant.serviceAccount.uniqueId} />
+            )}
+          </TenantServiceAccountPanel>
+          {tenant.serviceAccount && (
+            <>
+              <TextField
+                label="Organization ID"
+                required
+                value={anthropicOrganizationId}
+                onChange={(e) => setAnthropicOrganizationId(e.target.value)}
+                placeholder="12345678-90ab-cdef-1234-567890abcdef"
+                className="font-mono"
+                hint="Claude Console に表示される Anthropic の組織の ID"
+              />
+              <TextField
+                label="ルール ID"
+                required
+                value={federationRuleId}
+                onChange={(e) => setFederationRuleId(e.target.value)}
+                placeholder="fdrl_..."
+                className="font-mono"
+              />
+            </>
+          )}
+        </>
+      )}
+
+      {authMethod === 'admin_api_key' && (
+        <>
+          <DocsLink
+            slug="integrations/anthropic"
+            label="Admin API Key の発行とセットアップ手順を見る"
+          />
+          <div className="space-y-1 rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning">
+            <p>
+              Admin API Key は組織全体を操作できる最高権限級のキーです。seiton はキーの一覧取得にしか使いませんが、
+              預ける前に組織の管理者と共有の可否を確認してください。
+            </p>
+            <p>
+              Admin API は個人アカウント・Claude for Enterprise・Claude Platform on AWS では利用できません。
+            </p>
+          </div>
+          <TextField
+            label="Admin API Key"
+            required
+            type="password"
+            value={adminApiKey}
+            onChange={(e) => setAdminApiKey(e.target.value)}
+            placeholder="sk-ant-admin01-..."
+            className="font-mono"
+            hint="通常の API キー（sk-ant-api…）ではなく、Claude Console の Settings → Admin keys で発行したキーを貼り付けてください"
+          />
+        </>
+      )}
+
+      <FormSubmit error={error} isSaving={isSaving} label={submitLabel} busyLabel={busyLabel} disabled={!canSubmit} />
     </form>
+  )
+}
+
+/** Claude Console で作るルールに設定する値。コピーする値と、選ぶだけの値を分けて並べる */
+function AnthropicRuleGuide({ email, uniqueId }: { email: string; uniqueId: string }) {
+  const copied = [
+    { label: '発行元（issuer）', value: GOOGLE_IDENTITY_TOKEN_ISSUER, testId: 'anthropic-rule-issuer' },
+    { label: 'audience', value: ANTHROPIC_IDENTITY_TOKEN_AUDIENCE, testId: 'anthropic-rule-audience' },
+    { label: 'sub', value: uniqueId, testId: 'anthropic-rule-sub' },
+    { label: 'email', value: email, testId: 'anthropic-rule-email' },
+  ]
+  const selected = [
+    { label: 'サービスアカウントの組織ロール', value: 'admin' },
+    { label: 'OAuth スコープ', value: 'org:admin' },
+    { label: 'トークンの有効期間', value: '600 秒' },
+    { label: 'ワークスペース', value: '1 つに限る' },
+  ]
+  return (
+    <div className="space-y-3" data-testid="anthropic-rule-guide">
+      <p className="text-sm font-medium">
+        Claude Console の Workload identity → Connect workload → Google Cloud で、次の値のルールを作成してください
+      </p>
+      <dl className="space-y-2 text-xs">
+        {copied.map((item) => (
+          <div key={item.label}>
+            <dt className="mb-1 text-muted-foreground">{item.label}</dt>
+            <dd><CopyableValue value={item.value} testId={item.testId} /></dd>
+          </div>
+        ))}
+        {selected.map((item) => (
+          <div key={item.label} className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">{item.label}</dt>
+            <dd className="font-mono">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="space-y-1 text-xs text-warning">
+        <p>
+          sub と email は、両方とも完全一致で指定してください。「*」を使うと、無関係のサービスアカウントまで受け入れます。
+        </p>
+        <p>このルールは Admin API Key と同じ強さの権限を渡します。seiton は一覧の取得にだけ使います。</p>
+      </div>
+    </div>
   )
 }
 

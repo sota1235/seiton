@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => {
     updateIntegrationConfig: vi.fn(),
     integrationFindFirst: vi.fn(),
     releaseManagedInventoryInTx: vi.fn(),
-    hasOtherGCPIntegrations: vi.fn(),
+    hasOtherTenantServiceAccountIntegrations: vi.fn(),
     findActiveScanLog: vi.fn(),
     disableTenantServiceAccount: vi.fn(),
     IntegrationServiceError,
@@ -50,7 +50,7 @@ vi.mock('@seiton/db', () => ({
   renameIntegration: mocks.renameIntegration,
   updateIntegrationConfig: mocks.updateIntegrationConfig,
   releaseManagedInventoryInTx: mocks.releaseManagedInventoryInTx,
-  hasOtherGCPIntegrations: mocks.hasOtherGCPIntegrations,
+  hasOtherTenantServiceAccountIntegrations: mocks.hasOtherTenantServiceAccountIntegrations,
   findActiveScanLog: mocks.findActiveScanLog,
   IntegrationServiceError: mocks.IntegrationServiceError,
   IssueLinkError: class extends Error {},
@@ -124,7 +124,7 @@ describe('DELETE /api/integrations/[id]', () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.deleteCredential.mockResolvedValue(undefined)
-    mocks.hasOtherGCPIntegrations.mockResolvedValue(false)
+    mocks.hasOtherTenantServiceAccountIntegrations.mockResolvedValue(false)
     mocks.findActiveScanLog.mockResolvedValue(undefined)
     mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1' })
     mocks.disableTenantServiceAccount.mockResolvedValue(true)
@@ -506,7 +506,7 @@ describe('DELETE /api/integrations/[id]（キーレス連携のテナント SA�
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.deleteCredential.mockResolvedValue(undefined)
-    mocks.hasOtherGCPIntegrations.mockResolvedValue(false)
+    mocks.hasOtherTenantServiceAccountIntegrations.mockResolvedValue(false)
     mocks.disableTenantServiceAccount.mockResolvedValue(true)
   })
 
@@ -517,12 +517,23 @@ describe('DELETE /api/integrations/[id]（キーレス連携のテナント SA�
     const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
 
     expect(res.status).toBe(204)
-    expect(mocks.hasOtherGCPIntegrations).toHaveBeenCalledWith('org-1', 'int-1')
+    expect(mocks.hasOtherTenantServiceAccountIntegrations).toHaveBeenCalledWith('org-1', 'int-1')
     expect(mocks.disableTenantServiceAccount).toHaveBeenCalledWith('org-1')
   })
 
-  it('他の GCP 接続が残っていれば無効化しない', async () => {
-    mocks.hasOtherGCPIntegrations.mockResolvedValue(true)
+  it('Anthropic を切断したときも、テナント SA を使う接続が残っていなければ無効化する', async () => {
+    const { tx } = makeTxMock([], [], 'anthropic')
+    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
+
+    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
+
+    expect(res.status).toBe(204)
+    expect(mocks.hasOtherTenantServiceAccountIntegrations).toHaveBeenCalledWith('org-1', 'int-1')
+    expect(mocks.disableTenantServiceAccount).toHaveBeenCalledWith('org-1')
+  })
+
+  it('テナント SA を使う接続が残っていれば無効化しない', async () => {
+    mocks.hasOtherTenantServiceAccountIntegrations.mockResolvedValue(true)
     const { tx } = makeTxMock([], [], 'gcp')
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
@@ -532,13 +543,13 @@ describe('DELETE /api/integrations/[id]（キーレス連携のテナント SA�
     expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
   })
 
-  it('GCP 以外の切断では SA を触らない', async () => {
+  it('テナント SA を使わない種別の切断では SA を触らない', async () => {
     const { tx } = makeTxMock([], [], 'github')
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
     await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
 
-    expect(mocks.hasOtherGCPIntegrations).not.toHaveBeenCalled()
+    expect(mocks.hasOtherTenantServiceAccountIntegrations).not.toHaveBeenCalled()
     expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
   })
 

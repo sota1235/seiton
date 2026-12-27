@@ -35,6 +35,7 @@ export function IntegrationOverview({
   info,
   awsExternalId,
   hasCredential,
+  anthropicKeylessEnabled = false,
   managedCredentialId,
   canUpdate,
   canDelete,
@@ -44,6 +45,8 @@ export function IntegrationOverview({
   /** AWS のロールの信頼ポリシーに設定してもらう ExternalId */
   awsExternalId: string
   hasCredential: boolean
+  /** 認証情報の更新で、Claude のキーレスを選べるようにするか */
+  anthropicKeylessEnabled?: boolean
   /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
   managedCredentialId: string | null
   canUpdate: boolean
@@ -87,7 +90,7 @@ export function IntegrationOverview({
     router.push('/integrations')
   }
 
-  const { gitHubInfo, gcpInfo, cloudflareInfo, awsInfo, onePasswordInfo, devinInfo, gitHubIssuesInfo } = info
+  const { gitHubInfo, gcpInfo, cloudflareInfo, awsInfo, onePasswordInfo, devinInfo, gitHubIssuesInfo, anthropicInfo } = info
 
   return (
     <div className="space-y-6">
@@ -188,6 +191,21 @@ export function IntegrationOverview({
                 {cloudflareInfo.accountId}
               </ExternalLink>
             </Row>
+          )}
+
+          {integration.type === 'anthropic' && anthropicInfo && (
+            <>
+              <Row label="認証方式">キーレス</Row>
+              <Row label="Organization ID">
+                {anthropicInfo.organizationId && <Mono>{anthropicInfo.organizationId}</Mono>}
+              </Row>
+              <Row label="ルール ID">
+                {anthropicInfo.federationRuleId && <Mono>{anthropicInfo.federationRuleId}</Mono>}
+              </Row>
+              <Row label="Service Account">
+                {anthropicInfo.serviceAccountEmail && <Mono>{anthropicInfo.serviceAccountEmail}</Mono>}
+              </Row>
+            </>
           )}
 
           {integration.type === 'devin' && devinInfo && (
@@ -314,6 +332,7 @@ export function IntegrationOverview({
         integrationId={integration.id}
         integrationType={integration.type}
         hasExistingCredential={hasCredential}
+        anthropicKeylessEnabled={anthropicKeylessEnabled}
         onSaved={() => router.refresh()}
       />
 

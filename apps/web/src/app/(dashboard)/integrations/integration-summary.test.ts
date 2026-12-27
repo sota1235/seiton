@@ -80,6 +80,11 @@ describe('buildIntegrationSummary', () => {
 
 describe('buildIntegrationSummary (devin)', () => {
   it('スキャン範囲を並べる', () => {
+    expect(
+      buildIntegrationSummary('anthropic', {
+        anthropicInfo: { organizationId: 'org', federationRuleId: 'fdrl_1', serviceAccountEmail: null },
+      }),
+    ).toEqual([{ text: 'Claude' }, { text: 'キーレス' }])
     expect(buildIntegrationSummary('devin', { devinInfo: { organizationId: 'org-abc' } })).toEqual([
       { text: 'Devin' },
       { text: 'Organization ID org-abc' },

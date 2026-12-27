@@ -42,6 +42,13 @@ export type DevinIntegrationInfo = {
   organizationId: string | null
 }
 
+/** キーレスで接続した Claude の表示情報 */
+export type AnthropicIntegrationInfo = {
+  organizationId: string | null
+  federationRuleId: string | null
+  serviceAccountEmail: string | null
+}
+
 export function extractGitHubInfoFromConfig(config: Record<string, unknown>): GitHubIntegrationInfo | null {
   const appId = typeof config['appId'] === 'string' ? config['appId'] : (typeof config['appId'] === 'number' ? String(config['appId']) : null)
   const installationId = typeof config['installationId'] === 'string' ? config['installationId'] : (typeof config['installationId'] === 'number' ? String(config['installationId']) : null)
@@ -127,6 +134,17 @@ export function extractDevinInfoFromConfig(config: Record<string, unknown>): Dev
   return { organizationId }
 }
 
+/** Admin API Key 方式には表示できる情報がないため null */
+export function extractAnthropicInfoFromConfig(config: Record<string, unknown>): AnthropicIntegrationInfo | null {
+  if (config['anthropicAuthMethod'] !== 'workload_identity') return null
+  const text = (key: string) => (typeof config[key] === 'string' ? config[key] : null)
+  return {
+    organizationId: text('anthropicOrganizationId'),
+    federationRuleId: text('anthropicFederationRuleId'),
+    serviceAccountEmail: text('clientEmail'),
+  }
+}
+
 /** 種別ごとの表示情報をまとめたもの。種別に該当しないキーは null */
 export type IntegrationInfoBundle = {
   gitHubInfo: GitHubIntegrationInfo | null
@@ -136,6 +154,7 @@ export type IntegrationInfoBundle = {
   onePasswordInfo: OnePasswordIntegrationInfo | null
   gitHubIssuesInfo: GitHubIssuesIntegrationInfo | null
   devinInfo: DevinIntegrationInfo | null
+  anthropicInfo: AnthropicIntegrationInfo | null
 }
 
 /**
@@ -151,5 +170,6 @@ export function extractIntegrationInfo(type: string, config: Record<string, unkn
     onePasswordInfo: type === 'onepassword' ? extractOnePasswordInfoFromConfig(config) : null,
     gitHubIssuesInfo: type === 'github_issues' ? extractGitHubIssuesInfoFromConfig(config) : null,
     devinInfo: type === 'devin' ? extractDevinInfoFromConfig(config) : null,
+    anthropicInfo: type === 'anthropic' ? extractAnthropicInfoFromConfig(config) : null,
   }
 }

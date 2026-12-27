@@ -8,6 +8,8 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+const keyAuth = (key: string) => async () => ({ 'x-api-key': key })
+
 const fetchMock = vi.fn()
 
 beforeEach(() => {
@@ -42,7 +44,7 @@ describe('fetchOrganizationApiKeys', () => {
       }),
     )
 
-    const keys = await fetchOrganizationApiKeys('sk-ant-admin01-secret')
+    const keys = await fetchOrganizationApiKeys(keyAuth('sk-ant-admin01-secret'))
 
     expect(keys).toEqual([
       {
@@ -82,7 +84,7 @@ describe('fetchOrganizationApiKeys', () => {
         jsonResponse({ data: [{ id: 'apikey_02', status: 'inactive' }], has_more: false, last_id: 'apikey_02' }),
       )
 
-    const keys = await fetchOrganizationApiKeys('key')
+    const keys = await fetchOrganizationApiKeys(keyAuth('key'))
 
     expect(keys.map((k) => k.apiKeyId)).toEqual(['apikey_01', 'apikey_02'])
     const secondUrl = fetchMock.mock.calls[1]![0] as URL
@@ -94,7 +96,7 @@ describe('fetchOrganizationApiKeys', () => {
       jsonResponse({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, 401),
     )
 
-    await expect(fetchOrganizationApiKeys('key')).rejects.toMatchObject({
+    await expect(fetchOrganizationApiKeys(keyAuth('key'))).rejects.toMatchObject({
       name: 'AnthropicApiError',
       status: 401,
       message: expect.stringContaining('authentication_error: invalid x-api-key'),
@@ -104,12 +106,12 @@ describe('fetchOrganizationApiKeys', () => {
   it('JSON でないエラーレスポンスもステータスで throw する', async () => {
     fetchMock.mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }))
 
-    await expect(fetchOrganizationApiKeys('key')).rejects.toBeInstanceOf(AnthropicApiError)
+    await expect(fetchOrganizationApiKeys(keyAuth('key'))).rejects.toBeInstanceOf(AnthropicApiError)
   })
   it('has_more なのに last_id が無い場合は途中までの一覧を返さず throw する', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ data: [{ id: 'apikey_01' }], has_more: true, last_id: null }))
 
-    await expect(fetchOrganizationApiKeys('key')).rejects.toThrow('has_more without last_id')
+    await expect(fetchOrganizationApiKeys(keyAuth('key'))).rejects.toThrow('has_more without last_id')
   })
 
   it('ページ数の上限を超えた場合は途中までの一覧を返さず throw する', async () => {
@@ -117,7 +119,7 @@ describe('fetchOrganizationApiKeys', () => {
       jsonResponse({ data: [{ id: 'apikey_x' }], has_more: true, last_id: 'apikey_x' }),
     )
 
-    await expect(fetchOrganizationApiKeys('key')).rejects.toThrow('exceeded 100 pages')
+    await expect(fetchOrganizationApiKeys(keyAuth('key'))).rejects.toThrow('exceeded 100 pages')
     expect(fetchMock).toHaveBeenCalledTimes(100)
   })
 })
@@ -135,7 +137,7 @@ describe('fetchWorkspaceNames', () => {
       }),
     )
 
-    const names = await fetchWorkspaceNames('key')
+    const names = await fetchWorkspaceNames(keyAuth('key'))
 
     expect([...names!.entries()]).toEqual([
       ['wrkspc_01', 'Production'],
@@ -149,6 +151,6 @@ describe('fetchWorkspaceNames', () => {
   it('取得失敗は null（不明）を返す（空の Map と区別し、スキャンは継続）', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: { type: 'permission_error' } }, 403))
 
-    await expect(fetchWorkspaceNames('key')).resolves.toBeNull()
+    await expect(fetchWorkspaceNames(keyAuth('key'))).resolves.toBeNull()
   })
 })

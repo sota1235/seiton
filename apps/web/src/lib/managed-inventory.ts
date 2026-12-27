@@ -74,6 +74,8 @@ export function extractManagedCredentialInfo(
       }
     }
     case 'anthropic':
+      // キーレス方式は預かるキーがない（gcp の impersonation と同じ）
+      if (credential.authMethod === 'workload_identity') return { identifierHint: null, configUrl: null }
       return {
         // Admin API Key 自身を列挙する API はなく ID を得られないため、Claude Console が
         // 表示するのと同じ部分ヒント（プレフィックス + 先頭 3 文字 + 末尾 4 文字）を格納する。
@@ -97,6 +99,13 @@ export function extractManagedCredentialInfo(
   }
 }
 
+/** キーを預からない方式の認証情報か */
+function isKeylessCredential(credential: CredentialPayload): boolean {
+  if (credential.type === 'gcp') return credential.authMethod === 'impersonation'
+  if (credential.type === 'anthropic') return credential.authMethod === 'workload_identity'
+  return false
+}
+
 /**
  * 接続・認証情報上書き後の管理レコード同期。
  *
@@ -114,14 +123,14 @@ export async function syncManagedInventoryForIntegration(params: {
   /** 接続・更新を行ったユーザー。管理レコードの管理者と監査ログの操作者になる */
   actor: HumanActor
 }): Promise<void> {
-  // キーレス方式（impersonation）は秘密を預からないため、セルフインベントリの
+  // キーレス方式は秘密を預からないため、セルフインベントリの
   // 対象外（登録すべき「預かったキー」が存在しない）。残っている管理レコードは解除する:
   // - キー方式から切り替えた場合（identifier_hint あり）は、物理キーが失効して
   //   いないため通常 Credential 化して棚卸しに残す（切断時の §5.4 と同じ扱い）
   // - キーレス接続で誤登録された実体のないレコード（identifier_hint なし）は削除する
   // 「キーを持たないテナント SA」を第一級の NHI として表現するかは
   // Phase K3 の検討事項（docs/specs/spec-gcp-keyless.md §7）
-  if (params.credential.type === 'gcp' && params.credential.authMethod === 'impersonation') {
+  if (isKeylessCredential(params.credential)) {
     await releaseManagedInventory({
       integrationId: params.integrationId,
       organizationId: params.organizationId,
