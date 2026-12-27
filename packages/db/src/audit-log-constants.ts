@@ -34,6 +34,8 @@ export const AUDIT_ACTIONS = {
   TEAM_DELETE: 'team.delete',
   TEAM_MEMBER_ADD: 'team_member.add',
   TEAM_MEMBER_REMOVE: 'team_member.remove',
+  TEAM_SLACK_CHANNEL_ADD: 'team_slack_channel.add',
+  TEAM_SLACK_CHANNEL_REMOVE: 'team_slack_channel.remove',
   LOCATION_CREATE: 'location.create',
   LOCATION_UPDATE: 'location.update',
   LOCATION_DELETE: 'location.delete', // アーカイブ（soft delete）。表示名は「アーカイブ」

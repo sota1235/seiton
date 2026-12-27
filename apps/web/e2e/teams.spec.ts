@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { E2E_MEMBER_USER } from './env'
+import { E2E_LOGIN_MEMBER_USER, E2E_MEMBER_USER, MEMBER_STORAGE_STATE_PATH } from './env'
 import { createTeam, uniqueName } from './helpers'
 
 test.describe('チーム管理', () => {
@@ -50,6 +50,59 @@ test.describe('チーム管理', () => {
     page.once('dialog', (d) => d.accept())
     await page.getByRole('button', { name: 'メンバーを削除' }).click()
     await expect(page.getByText(E2E_MEMBER_USER.email)).toBeHidden()
+  })
+})
+
+test.describe('チームの通知チャンネル', () => {
+  const CHANNEL = { id: 'C0000000001', name: 'platform-alerts', isPrivate: false, isExternal: false, isMember: true }
+  const OPTIONS_API = '**/slack-channel-options*'
+
+  test('admin がチャンネルを検索して追加し、削除できる', async ({ page, request }) => {
+    const team = await createTeam(request, uniqueName('Team'))
+    await page.route(OPTIONS_API, (route) => route.fulfill({ json: { channels: [CHANNEL], truncated: false } }))
+    await page.goto(`/teams/${team.id}`)
+
+    const section = page.getByTestId('team-slack-channels-section')
+    await expect(section.getByText('通知チャンネルは設定されていません。')).toBeVisible()
+    const combobox = section.getByRole('combobox', { name: '追加するチャンネル' })
+    await combobox.fill('alert')
+    await section.getByRole('option', { name: '#platform-alerts' }).click()
+    await section.getByRole('button', { name: '追加' }).click()
+
+    const list = section.getByRole('list', { name: '通知チャンネル' })
+    await expect(list.getByText('#platform-alerts')).toBeVisible()
+    await page.reload()
+    await expect(list.getByText('#platform-alerts')).toBeVisible()
+
+    await list.getByRole('button', { name: '#platform-alerts を削除' }).click()
+    await expect(section.getByText('通知チャンネルは設定されていません。')).toBeVisible()
+  })
+
+  test('member は、所属するチームの通知チャンネルだけを変更できる', async ({ browser, request }) => {
+    const mine = await createTeam(request, uniqueName('Team'))
+    const other = await createTeam(request, uniqueName('Team'))
+    const added = await request.post(`/api/teams/${mine.id}/members`, { data: { userId: E2E_LOGIN_MEMBER_USER.id } })
+    expect(added.ok()).toBe(true)
+    for (const team of [mine, other]) {
+      const res = await request.post(`/api/teams/${team.id}/slack-channels`, { data: { channelId: CHANNEL.id } })
+      expect(res.status()).toBe(201)
+    }
+
+    const context = await browser.newContext({ storageState: MEMBER_STORAGE_STATE_PATH })
+    const page = await context.newPage()
+    await page.route(OPTIONS_API, (route) => route.fulfill({ json: { channels: [CHANNEL], truncated: false } }))
+    const section = page.getByTestId('team-slack-channels-section')
+
+    await page.goto(`/teams/${other.id}`)
+    await expect(section.getByText(CHANNEL.id)).toBeVisible()
+    await expect(section.getByRole('button')).toHaveCount(0)
+    const denied = await context.request.delete(`/api/teams/${other.id}/slack-channels/${CHANNEL.id}`)
+    expect(denied.status()).toBe(403)
+
+    await page.goto(`/teams/${mine.id}`)
+    await section.getByRole('button', { name: '#platform-alerts を削除' }).click()
+    await expect(section.getByText('通知チャンネルは設定されていません。')).toBeVisible()
+    await context.close()
   })
 })
 

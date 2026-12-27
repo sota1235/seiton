@@ -1,6 +1,14 @@
 import { ErrorCode, WebClient } from '@slack/web-api'
 
-export type SlackChannel = { id: string; name: string; isPrivate: boolean; isMember: boolean }
+export type SlackChannel = {
+  id: string
+  name: string
+  isPrivate: boolean
+  /** 他社のワークスペースと共有している（Slack コネクト） */
+  isExternal: boolean
+  /** Slack App が参加している */
+  isMember: boolean
+}
 
 export type SlackChannelList = {
   channels: SlackChannel[]
@@ -72,8 +80,15 @@ export async function listSlackChannels({ refresh = false } = {}): Promise<Slack
         limit: PAGE_SIZE,
         ...(cursor ? { cursor } : {}),
       })
-      for (const { id, name, is_private, is_member } of res.channels ?? []) {
-        if (id && name) channels.push({ id, name, isPrivate: is_private ?? false, isMember: is_member ?? false })
+      for (const { id, name, is_private, is_member, is_ext_shared } of res.channels ?? []) {
+        if (!id || !name) continue
+        channels.push({
+          id,
+          name,
+          isPrivate: is_private ?? false,
+          isExternal: is_ext_shared ?? false,
+          isMember: is_member ?? false,
+        })
       }
       cursor = res.response_metadata?.next_cursor
       if (!cursor) break
@@ -95,29 +110,85 @@ export async function listSlackChannels({ refresh = false } = {}): Promise<Slack
 }
 
 /**
- * Slack App が通知先のチャンネルに送れる状態にする。参加していない公開チャンネルなら参加する。
- * トークンや読み取りの権限がなく確かめられないときは、何もせず成功として扱う（ID を直接入力する環境のため）
+ * Slack App と、そのメールアドレスのユーザーの両方が参加している非公開チャンネルの ID。
+ * Slack にユーザーがいない・権限が足りないときは、見せてよいと確かめられないため空にする
  */
-export async function ensureSlackChannelJoined(channelId: string): Promise<void> {
+async function sharedPrivateChannelIds(client: WebClient, email: string): Promise<Set<string>> {
+  const ids = new Set<string>()
+  try {
+    const user = (await client.users.lookupByEmail({ email })).user?.id
+    if (!user) return ids
+    let cursor: string | undefined
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const res = await client.users.conversations({
+        user,
+        types: 'private_channel',
+        exclude_archived: true,
+        limit: PAGE_SIZE,
+        ...(cursor ? { cursor } : {}),
+      })
+      for (const { id } of res.channels ?? []) if (id) ids.add(id)
+      cursor = res.response_metadata?.next_cursor
+      if (!cursor) break
+    }
+  } catch (err) {
+    const code = slackErrorCode(err)
+    if (code === 'users_not_found' || code === 'missing_scope') return new Set()
+    throw new SlackChannelError('Slack で参加しているチャンネルを確認できませんでした。', 'SLACK_ERROR', { cause: err })
+  }
+  return ids
+}
+
+/** 一覧のうち、そのユーザーに見せてよいもの。非公開チャンネルは本人も参加しているものに限る */
+export async function listSlackChannelsVisibleTo(
+  email: string,
+  options: { refresh?: boolean } = {},
+): Promise<SlackChannelList> {
+  const list = await listSlackChannels(options)
   const client = createClient()
-  if (!client) return
+  if (!client || !list.channels.some((channel) => channel.isPrivate)) return list
+  const visible = await sharedPrivateChannelIds(client, email)
+  return { ...list, channels: list.channels.filter((channel) => !channel.isPrivate || visible.has(channel.id)) }
+}
+
+const NOT_FOUND_MESSAGE = 'チャンネルが見つかりません。非公開チャンネルの場合は、先に Slack App を招待してください。'
+
+/**
+ * Slack App が通知先のチャンネルに送れる状態にする。参加していない公開チャンネルなら参加する。
+ *
+ * visibleTo を渡すと、そのメールアドレスのユーザーが参加していない非公開チャンネルを拒否する。
+ * トークンや読み取りの権限がなく確かめられないときは、visibleTo があれば拒否し、なければ（admin）成功として扱う
+ * （ID を直接入力する環境のため）
+ */
+export async function ensureSlackChannelJoined(
+  channelId: string,
+  { visibleTo }: { visibleTo?: string } = {},
+): Promise<void> {
+  const unverifiable = () => {
+    if (!visibleTo) return
+    throw new SlackChannelError(
+      'Slack でチャンネルを確認できないため設定できません。admin に依頼してください。',
+      'NOT_CONFIGURED',
+    )
+  }
+  const client = createClient()
+  if (!client) return unverifiable()
 
   let channel
   try {
     channel = (await client.conversations.info({ channel: channelId })).channel
   } catch (err) {
     const code = slackErrorCode(err)
-    if (code === 'missing_scope') return
-    if (code === 'channel_not_found') {
-      throw new SlackChannelError(
-        'チャンネルが見つかりません。非公開チャンネルの場合は、先に Slack App を招待してください。',
-        'INVALID_CHANNEL',
-        { cause: err },
-      )
-    }
+    if (code === 'missing_scope') return unverifiable()
+    if (code === 'channel_not_found') throw new SlackChannelError(NOT_FOUND_MESSAGE, 'INVALID_CHANNEL', { cause: err })
     throw new SlackChannelError('Slack でチャンネルを確認できませんでした。', 'SLACK_ERROR', { cause: err })
   }
 
+  // 参加していない非公開チャンネルは、存在することも知らせない
+  if (visibleTo && channel?.is_private !== false) {
+    const visible = await sharedPrivateChannelIds(client, visibleTo)
+    if (!visible.has(channelId)) throw new SlackChannelError(NOT_FOUND_MESSAGE, 'INVALID_CHANNEL')
+  }
   if (channel?.is_archived) {
     throw new SlackChannelError('アーカイブされたチャンネルには通知できません。', 'INVALID_CHANNEL')
   }

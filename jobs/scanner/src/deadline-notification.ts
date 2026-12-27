@@ -61,15 +61,20 @@ function groupBlock(title: string, group: CredentialDeadlineGroup, webUrl: strin
 }
 
 /** 対象が 0 件なら null（送らない） */
-export function buildDeadlineMessage(deadlines: CredentialDeadlines, webUrl: string | null): SlackMessage | null {
+export function buildDeadlineMessage(
+  deadlines: CredentialDeadlines,
+  webUrl: string | null,
+  teamName: string | null = null,
+): SlackMessage | null {
   const { expired, rotationDue, expiringSoon } = deadlines
   const total = expired.total + rotationDue.total + expiringSoon.total
   if (total === 0) return null
 
+  const title = `期限の対応が必要な Credential${teamName ? `（${teamName}）` : ''}`
   return {
-    text: `期限の対応が必要な Credential: 有効期限切れ ${expired.total} 件・ローテーション ${rotationDue.total} 件・期限が近い ${expiringSoon.total} 件`,
+    text: `${escapeMrkdwn(title)}: 有効期限切れ ${expired.total} 件・ローテーション ${rotationDue.total} 件・期限が近い ${expiringSoon.total} 件`,
     blocks: [
-      { type: 'header', text: { type: 'plain_text', text: '期限の対応が必要な Credential' } },
+      { type: 'header', text: { type: 'plain_text', text: title } },
       ...groupBlock('有効期限切れ', expired, webUrl),
       ...groupBlock('ローテーション', rotationDue, webUrl),
       ...groupBlock('期限が近い', expiringSoon, webUrl),
@@ -104,9 +109,13 @@ async function postMessage(token: string, channel: string, message: SlackMessage
   if (!body.ok) throw new Error(`Slack API error: ${body.error ?? 'unknown'}`)
 }
 
+/** sent / failed はメッセージの数、empty は対象がなく送らなかった通知先（組織・チーム）の数 */
 export type NotifyResult = { sent: number; empty: number; failed: number; skipped: boolean }
 
-/** 通知先を設定している全組織に、期限が近い・過ぎた Credential を 1 通にまとめて送る */
+/**
+ * 期限が近い・過ぎた Credential を、通知先ごとに 1 通にまとめて送る。
+ * チームのチャンネルにはそのチームが管理するもの、組織のチャンネルには残りを送る
+ */
 export async function notifyDeadlines(env: NodeJS.ProcessEnv = process.env): Promise<NotifyResult> {
   const result: NotifyResult = { sent: 0, empty: 0, failed: 0, skipped: false }
   const token = env['SLACK_BOT_TOKEN']
@@ -116,19 +125,34 @@ export async function notifyDeadlines(env: NodeJS.ProcessEnv = process.env): Pro
   }
   const webUrl = resolveWebUrl(env['SEITON_WEB_URL'])
 
-  for (const { organizationId, channelId } of await listSlackNotificationTargets()) {
+  for (const { organizationId, team, channelIds } of await listSlackNotificationTargets()) {
+    // 1 件の失敗（チャンネルから外された等）で、他のチャンネルへの通知を止めない
+    const recordFailure = (count: number, err: unknown) => {
+      result.failed += count
+      console.error(`[notify] Failed to notify — organization: ${organizationId}, team: ${team?.id ?? '-'}`, err)
+    }
+
+    let message: SlackMessage | null
     try {
-      const message = buildDeadlineMessage(await findCredentialDeadlines(organizationId, MAX_ITEMS_PER_GROUP), webUrl)
-      if (!message) {
-        result.empty++
-        continue
-      }
-      await postMessage(token, channelId, message)
-      result.sent++
+      const scope = team ? ({ kind: 'team', teamId: team.id } as const) : ({ kind: 'unrouted' } as const)
+      const deadlines = await findCredentialDeadlines(organizationId, scope, MAX_ITEMS_PER_GROUP)
+      message = buildDeadlineMessage(deadlines, webUrl, team?.name)
     } catch (err) {
-      // 1 組織の失敗（チャンネルに招待されていない等）で、他の組織への通知を止めない
-      result.failed++
-      console.error(`[notify] Failed to notify — organization: ${organizationId}`, err)
+      recordFailure(channelIds.length, err)
+      continue
+    }
+    if (!message) {
+      result.empty++
+      continue
+    }
+
+    for (const channelId of channelIds) {
+      try {
+        await postMessage(token, channelId, message)
+        result.sent++
+      } catch (err) {
+        recordFailure(1, err)
+      }
     }
   }
   return result

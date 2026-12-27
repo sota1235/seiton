@@ -1,9 +1,13 @@
-import { and, eq, isNull, lte, sql, type SQL } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, lte, notInArray, sql, type AnyColumn, type SQL } from 'drizzle-orm'
+import { union } from 'drizzle-orm/pg-core'
 import { EXPIRING_SOON_DAYS } from '@seiton/shared'
 import { db } from '../index'
 import { identityCredentials } from '../schema/identity-credentials'
 import { services } from '../schema/services'
 import { credentialKeyTypes } from '../schema/credential-key-types'
+import { noteCredentials } from '../schema/note-credentials'
+import { notes } from '../schema/notes'
+import { teamSlackChannels } from '../schema/team-slack-channels'
 
 /**
  * 期限（ローテーションの期日・発行元の有効期限）による要対応の条件。
@@ -70,6 +74,56 @@ export function expiredConditions(organizationId: string): SQL[] {
   ]
 }
 
+/**
+ * 対象を通知先で絞る。
+ * - team: そのチームが管理するもの
+ * - unrouted: 通知チャンネルのあるチームが管理していないもの（組織のチャンネルに送る分）
+ */
+export type CredentialDeadlineScope = { kind: 'team'; teamId: string } | { kind: 'unrouted' }
+
+/**
+ * 条件に合うチームが管理する Credential の ID。管理チームの決まり方は note-service.ts の
+ * resolveEffectiveMetadataBulk と同じで、Credential 自身のチームを優先し、未設定なら active なノートのチームを使う
+ */
+function credentialIdsOwnedBy(organizationId: string, matchesTeam: (teamId: AnyColumn) => SQL) {
+  return union(
+    db
+      .select({ id: identityCredentials.id })
+      .from(identityCredentials)
+      .where(
+        and(eq(identityCredentials.organizationId, organizationId), matchesTeam(identityCredentials.ownerTeamId)),
+      ),
+    db
+      .select({ id: identityCredentials.id })
+      .from(identityCredentials)
+      .innerJoin(noteCredentials, eq(noteCredentials.credentialId, identityCredentials.id))
+      .innerJoin(notes, eq(notes.id, noteCredentials.noteId))
+      .where(
+        and(
+          eq(identityCredentials.organizationId, organizationId),
+          isNull(identityCredentials.ownerTeamId),
+          eq(notes.organizationId, organizationId),
+          eq(notes.status, 'active'),
+          isNotNull(notes.ownerTeamId),
+          matchesTeam(notes.ownerTeamId),
+        ),
+      ),
+  )
+}
+
+function scopeConditions(organizationId: string, scope: CredentialDeadlineScope): SQL[] {
+  if (scope.kind === 'team') {
+    return [inArray(identityCredentials.id, credentialIdsOwnedBy(organizationId, (teamId) => eq(teamId, scope.teamId)))]
+  }
+  const teamsWithChannel = db.select({ teamId: teamSlackChannels.teamId }).from(teamSlackChannels)
+  return [
+    notInArray(
+      identityCredentials.id,
+      credentialIdsOwnedBy(organizationId, (teamId) => inArray(teamId, teamsWithChannel)),
+    ),
+  ]
+}
+
 export type CredentialDeadline = {
   credentialId: string
   name: string | null
@@ -111,13 +165,18 @@ async function findGroup(conditions: SQL[], deadline: SQL, limit: number): Promi
 }
 
 /** 期限が近い・過ぎた Credential を、期限の早い順に種別ごと limit 件まで返す */
-export async function findCredentialDeadlines(organizationId: string, limit: number): Promise<CredentialDeadlines> {
+export async function findCredentialDeadlines(
+  organizationId: string,
+  scope: CredentialDeadlineScope,
+  limit: number,
+): Promise<CredentialDeadlines> {
+  const inScope = scopeConditions(organizationId, scope)
   const [expired, rotationDue, expiringSoon] = await Promise.all([
-    findGroup(expiredConditions(organizationId), sql`${identityCredentials.issuerExpiresAt}`, limit),
-    findGroup(rotationDueConditions(organizationId), rotationDueAtSql, limit),
+    findGroup([...expiredConditions(organizationId), ...inScope], sql`${identityCredentials.issuerExpiresAt}`, limit),
+    findGroup([...rotationDueConditions(organizationId), ...inScope], rotationDueAtSql, limit),
     // LEAST は NULL を無視するため、近づいている期限のうち早いほうになる
     findGroup(
-      expiringSoonConditions(organizationId),
+      [...expiringSoonConditions(organizationId), ...inScope],
       sql`LEAST(${upcomingRotationDueAtSql}, ${upcomingIssuerExpiresAtSql})`,
       limit,
     ),

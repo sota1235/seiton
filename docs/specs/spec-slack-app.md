@@ -179,12 +179,13 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 
 ## 7. 期限の通知（scanner が送信）
 
-期限が近い・過ぎた Credential を、1 日 1 回、組織で 1 つのチャンネルに送る。slack-app ではなく scanner が送る（理由は [ADR 017](../adr/017-daily-deadline-notification.md)）。
+期限が近い・過ぎた Credential を、1 日 1 回、チームと組織のチャンネルに送る。slack-app ではなく scanner が送る（理由は [ADR 017](../adr/017-daily-deadline-notification.md)）。
 
 | 項目 | 内容 |
 | --- | --- |
 | 起動 | Cloud Scheduler が毎日 9:00 JST に scanner の `POST /notify/daily` を呼ぶ |
-| 宛先 | `organizations.slack_notification_channel_id`。Settings 画面で admin が一覧から選び、NULL なら送らない |
+| 宛先（チーム） | `team_slack_channels`。1 チームに 10 個まで。チーム画面で設定し、そのチームが管理する Credential を送る。管理チームは Credential 自身のもの、なければ active なノートのもの（ノートごとに違えば、それぞれのチームに送る） |
+| 宛先（組織） | `organizations.slack_notification_channel_id`。Settings 画面で admin が設定し、NULL なら送らない。通知チャンネルのあるチームが管理していない Credential を送る |
 | 対象 | Task の `expired` / `rotation_due` / `expiring_soon` と同じ条件（`packages/db/src/services/credential-deadline-service.ts`） |
 | 内容 | 種別ごとに期限の早い順で 10 件まで。残りは件数だけを載せる。対象が 0 件なら送らない |
 | 環境変数 | `SLACK_BOT_TOKEN`（未設定なら何もしない）、`SEITON_WEB_URL`（未設定ならリンクを付けない） |
@@ -192,5 +193,19 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | チャンネルの一覧 | web が `conversations.list` で取得し、5 分間使い回す（web にも `SLACK_BOT_TOKEN` が必要）。公開チャンネルはすべて、非公開チャンネルは App が参加しているものだけが出る。トークンや権限がなければ、チャンネル ID の入力に切り替える |
 | チャンネルへの参加 | 保存時に `conversations.info` で確かめ、参加していなければ `conversations.join` で参加する。参加できなければ保存しない。非公開チャンネルには参加できないため、先に App を招待しておく |
 
-- 1 組織の送信に失敗しても、ほかの組織には送る。二重に届くのを防ぐため再試行はせず、失敗した件数をレスポンスとログに残す
+- 1 つのチャンネルへの送信に失敗しても、ほかのチャンネルには送る。二重に届くのを防ぐため再試行はせず、失敗した件数をレスポンスとログに残す
 - 名前に含まれる `<` `>` `&` は無効にし、メンションやリンクとして解釈されないようにする
+
+### 通知先を変更できる人
+
+| 操作 | admin | チームのメンバー | それ以外の member |
+| --- | --- | --- | --- |
+| 組織のチャンネルの変更 | できる | できない | できない |
+| チームのチャンネルの追加・削除 | できる | できる | できない |
+| 選べる公開チャンネル | すべて | すべて | — |
+| 選べる非公開チャンネル | App が参加しているもの | App と本人の両方が参加しているもの | — |
+| 一覧を取得できないときの ID の入力 | できる | できない | — |
+
+- ロールの権限 `team:manage_notifications` は全員が持ち、対象のチームに所属しているかをサービス層（`assertTeamNotificationsManageable`）で確かめる。理由は [ADR 018](../adr/018-team-notification-channels.md)
+- 本人が参加している非公開チャンネルは、seiton のメールアドレスから `users.lookupByEmail` で Slack のユーザーを引き、`users.conversations` で確かめる
+- いずれも API トークンからは変更できない
