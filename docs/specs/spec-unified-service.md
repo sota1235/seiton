@@ -98,9 +98,9 @@ Google Cloud / AWS が両側に重複定義されている。
 | AWS | aws | IAM Access Key | Secrets Manager / `aws_secrets_manager` |
 | Slack | - | Bot Token, User Token, Webhook URL, App-Level Token, Signing Secret, Client Secret, Service Token | （なし） |
 | Stripe | - | Secret Key, Publishable Key, Webhook Secret, Organization API Key | （なし） |
-| Cloudflare | `cloudflare` | API Token, Account API Token, Global API Key, Origin CA Key | Workers Secret / `cloudflare_workers_secret`, Secrets Store / `cloudflare_secrets_store`, Pages Secret / `cloudflare_pages_secret` |
-| Claude | - | API Key, Admin API Key | （なし） |
-| OpenAI | - | Project API Key, Admin API Key, User API Key (legacy) | （なし） |
+| Cloudflare | `cloudflare` | API Token, Account API Token, Global API Key, Origin CA Key, Access Service Token, Tunnel Token, Turnstile Secret Key | Workers Secret / `cloudflare_workers_secret`, Secrets Store / `cloudflare_secrets_store`, Pages Secret / `cloudflare_pages_secret` |
+| Claude | `anthropic` | API Key, Admin API Key, Enterprise Admin API Key | （なし） |
+| OpenAI | `openai` | Project API Key, Admin API Key, User API Key (legacy), Webhook Signing Secret | （なし） |
 | 1Password | - | Service Account Token, Connect Token, Events API Token | Vault Item / `onepassword_vault_item` |
 | Devin | `devin` | Service User API Key, Personal Access Token, Legacy API Key | Secret / `devin_secret` |
 | Notion | - | Internal Integration Secret, OAuth Access Token, Personal Access Token | （なし） |

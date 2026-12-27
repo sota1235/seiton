@@ -83,38 +83,78 @@
     ]
   },
   "Cloudflare": {
-    "lastVerified": null,
+    "lastVerified": "2026-12-27",
     "credentialDocs": [
       "https://developers.cloudflare.com/fundamentals/api/get-started/",
       "https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/",
-      "https://developers.cloudflare.com/fundamentals/api/get-started/ca-keys/"
+      "https://developers.cloudflare.com/fundamentals/api/get-started/keys/",
+      "https://developers.cloudflare.com/fundamentals/api/get-started/ca-keys/",
+      "https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/",
+      "https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/",
+      "https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/",
+      "https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/",
+      "https://developers.cloudflare.com/turnstile/troubleshooting/rotate-secret-key/",
+      "https://developers.cloudflare.com/r2/api/tokens/"
     ],
     "changelogs": [
       "https://developers.cloudflare.com/fundamentals/api/reference/deprecations/",
-      "https://developers.cloudflare.com/changelog/"
+      "https://developers.cloudflare.com/changelog/product/fundamentals/",
+      "https://developers.cloudflare.com/changelog/product/access/",
+      "https://developers.cloudflare.com/changelog/product/tunnel/",
+      "https://developers.cloudflare.com/changelog/product/turnstile/",
+      "https://developers.cloudflare.com/changelog/product/r2/"
     ],
-    "excluded": []
+    "excluded": [
+      {
+        "name": "R2 の S3 互換キー（Access Key ID / Secret Access Key）",
+        "reason": "API トークンの ID と値のハッシュで、トークンと同じ画面で失効する"
+      },
+      {
+        "name": "Wrangler の OAuth トークン",
+        "reason": "人のログインで発行され、自動で更新される"
+      }
+    ]
   },
   "Claude": {
-    "lastVerified": null,
+    "lastVerified": "2026-12-27",
     "credentialDocs": [
       "https://platform.claude.com/docs/en/manage-claude/authentication",
-      "https://platform.claude.com/docs/en/manage-claude/api-keys"
+      "https://platform.claude.com/docs/en/manage-claude/api-keys",
+      "https://platform.claude.com/docs/en/manage-claude/admin-api-keys",
+      "https://platform.claude.com/docs/en/manage-claude/compliance-api-access"
     ],
     "changelogs": [
       "https://platform.claude.com/docs/en/release-notes/overview"
     ],
-    "excluded": []
+    "excluded": [
+      {
+        "name": "Personal key / Service account key / Workspace key",
+        "reason": "API Key の下位区分。発行・失効の画面が同じため API Key にまとめる"
+      },
+      {
+        "name": "CLI サインイン・Workload Identity Federation・App Attest のトークン",
+        "reason": "短命で、保管するキーがない"
+      }
+    ]
   },
   "OpenAI": {
-    "lastVerified": null,
+    "lastVerified": "2026-12-27",
     "credentialDocs": [
-      "https://developers.openai.com/api/docs/guides/api-keys"
+      "https://developers.openai.com/api/docs/guides/api-keys",
+      "https://developers.openai.com/api/docs/guides/admin-apis",
+      "https://developers.openai.com/api/docs/guides/production-best-practices",
+      "https://developers.openai.com/api/docs/guides/webhooks",
+      "https://developers.openai.com/api/reference/overview"
     ],
     "changelogs": [
       "https://developers.openai.com/api/docs/changelog"
     ],
-    "excluded": []
+    "excluded": [
+      {
+        "name": "Workload identity federation のトークン",
+        "reason": "短命で、保管するキーがない"
+      }
+    ]
   },
   "1Password": {
     "lastVerified": null,

@@ -210,26 +210,53 @@ export const PRESET_SERVICES: PresetDefinition[] = [
       {
         name: 'API Token',
         displayOrder: 0,
+        revocationGuideUrl: 'https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/',
         revocationGuideText:
-          'Cloudflare ダッシュボードのプロフィール → API Tokens（dash.cloudflare.com/profile/api-tokens）から対象トークンを Delete する（一時停止なら Disable）。',
+          'Cloudflare ダッシュボード右上のプロフィール → Settings → User settings → API credentials → API tokens から対象トークンを Delete する（一時停止なら Disable）。使い続ける場合は Roll で値を入れ替えられる。権限は変わらず、古い値は無効になる。',
       },
       {
         name: 'Account API Token',
         displayOrder: 1,
         revocationGuideText:
-          'Cloudflare ダッシュボードの対象アカウント → Manage Account → Account API Tokens から該当トークンを Delete する。',
+          'Cloudflare ダッシュボード右上のプロフィール → Settings → Account settings → Access management → Account API tokens から該当トークンを Delete する。アカウントの Super Administrator 以外は、自分が作ったトークンだけを操作できる。',
       },
       {
         name: 'Global API Key',
         displayOrder: 2,
+        revocationGuideUrl: 'https://developers.cloudflare.com/fundamentals/api/get-started/keys/',
         revocationGuideText:
-          'Global API Key は個別に失効できないため、プロフィール → API Tokens の Global API Key を Change でロールする（旧キーは即時無効になる）。可能なら権限を絞った API Token への移行を検討する。',
+          'Global API Key は個別に失効できないため、Cloudflare ダッシュボード右上のプロフィール → Settings → User settings → API credentials → API keys の Global API Key を Change でロールする（旧キーは即時無効になる）。旧方式のキーのため、権限を絞った API Token への移行を検討する。',
       },
       {
         name: 'Origin CA Key',
         displayOrder: 3,
+        revocationGuideUrl:
+          'https://developers.cloudflare.com/fundamentals/api/reference/deprecations/',
         revocationGuideText:
-          'プロフィール → API Tokens の Origin CA Key を Change でロールする（旧キーは即時無効になる）。',
+          'Cloudflare は 2026 年 9 月 30 日にこのキー（Service Key）を廃止すると案内している。X-Auth-User-Service-Key ヘッダーで使っている箇所を、必要な権限だけを付けた API Token に切り替える。cloudflared は 2022 年 11 月以降の版、origin-ca-issuer は API Token に対応した版に更新する。画面にキーが残っている場合は、Origin CA Key の Change を押すと、それまでに表示した値がすべて即時無効になる。',
+      },
+      {
+        name: 'Access Service Token',
+        displayOrder: 4,
+        revocationGuideUrl:
+          'https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/',
+        revocationGuideText:
+          'Cloudflare ダッシュボードの Zero Trust → Access controls → Service credentials → Service Tokens で、対象のトークンを Disable token で止め、影響がないことを確認してから削除する。Disable は Enable token で戻せる。使い続ける場合は Rotate secret で Client Secret を入れ替える。古い値を 1 時間から 30 日まで並行して使えるが、漏洩した場合は Revoke immediately を選ぶ。',
+      },
+      {
+        name: 'Tunnel Token',
+        displayOrder: 5,
+        revocationGuideUrl: 'https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/',
+        revocationGuideText:
+          'Cloudflare ダッシュボードの Networking → Tunnels → 対象のトンネル → Overview の Tunnel token で Rotate token を選ぶ。接続済みの cloudflared は再起動か切断まで動き続けるため、漏洩した場合は Also disconnect existing replicas も選ぶ（新しいトークンで cloudflared を入れ直すまで通信が止まる）。',
+      },
+      {
+        name: 'Turnstile Secret Key',
+        displayOrder: 6,
+        revocationGuideUrl:
+          'https://developers.cloudflare.com/turnstile/troubleshooting/rotate-secret-key/',
+        revocationGuideText:
+          'Cloudflare ダッシュボードの Turnstile で対象のウィジェットを開き、Settings → Rotate Secret Key を選ぶ。2 時間は新旧両方のキーが使えるため、その間にサーバーの値を差し替える。',
       },
     ],
     locationTypes: [
@@ -246,14 +273,23 @@ export const PRESET_SERVICES: PresetDefinition[] = [
       {
         name: 'API Key',
         displayOrder: 0,
+        revocationGuideUrl: 'https://platform.claude.com/docs/en/manage-claude/api-keys',
         revocationGuideText:
-          'Claude Console の Settings → API keys（console.anthropic.com/settings/keys）から対象キーを Disable または Delete する。',
+          'Claude Console の API keys（platform.claude.com/keys/api-keys）で対象のキーを Disable し、影響がないことを確認してから Delete する。Disable したキーは Re-enable で戻せるが（組織でキーの新規作成を止めている間は戻せない）、Delete は元に戻せない。どの個人・サービスアカウントにも紐づかない Workspace key は旧形式のため、使い続ける場合は Personal key か Service account key に切り替える。',
       },
       {
         name: 'Admin API Key',
         displayOrder: 1,
+        revocationGuideUrl: 'https://platform.claude.com/docs/en/manage-claude/admin-api-keys',
         revocationGuideText:
-          'Claude Console の Settings → Admin keys（console.anthropic.com/settings/admin-keys）から対象キーを Disable または Delete する。組織全体を操作できる最高権限キーのため、失効前に利用箇所の確認を徹底する。',
+          'Claude Console の Admin keys（platform.claude.com/keys/admin-keys）から対象のキーを Delete する。猶予期間はなく、次のリクエストから使えなくなる。使い続ける場合は、先に新しいキーを作って切り替える。組織全体を操作できる強いキーのため、失効前に利用箇所の確認を徹底する。',
+      },
+      {
+        name: 'Enterprise Admin API Key',
+        displayOrder: 2,
+        revocationGuideUrl: 'https://platform.claude.com/docs/en/manage-claude/admin-api-keys',
+        revocationGuideText:
+          'claude.ai の Organization settings → API の Keys から対象のキーを Delete する。猶予期間はなく、次のリクエストから使えなくなる。使い続ける場合は、先に同じスコープの新しいキーを作って切り替える。自動では期限切れにならない。Compliance Access Key や Analytics API key と呼ばれるキーもこの種類。組織をまたぐキーを admin.claude.com で作った場合は、admin.claude.com の API keys から削除する。',
       },
     ],
     locationTypes: [],
@@ -266,14 +302,15 @@ export const PRESET_SERVICES: PresetDefinition[] = [
       {
         name: 'Project API Key',
         displayOrder: 0,
+        revocationGuideUrl: 'https://developers.openai.com/api/docs/guides/api-keys',
         revocationGuideText:
-          'OpenAI Platform の API keys（platform.openai.com/api-keys）で対象プロジェクトを選び、対象キーを Revoke する。サービスアカウントのキーは、サービスアカウントごと削除しても失効する。',
+          'OpenAI Platform の API keys（platform.openai.com/api-keys）で対象プロジェクトを選び、対象キーを Revoke する。通常は数秒で使えなくなるが、反映まで最大 15 分かかることがある。使い続ける場合は、先に新しいキーを作って切り替える。サービスアカウントのキーは、サービスアカウントごと削除しても失効する。',
       },
       {
         name: 'Admin API Key',
         displayOrder: 1,
         revocationGuideText:
-          'OpenAI Platform の Settings → Organization → Admin keys（platform.openai.com/settings/organization/admin-keys）から対象キーを Revoke する。組織を管理できるキーのため、失効前に利用箇所の確認を徹底する。',
+          'OpenAI Platform の Settings → Organization → Admin keys（platform.openai.com/settings/organization/admin-keys）から対象キーを Revoke する。反映まで最大 15 分かかることがある。組織を管理できるキーのため、失効前に利用箇所の確認を徹底する。',
       },
       {
         // プロジェクトに属さない旧形式のキー。Admin API では列挙できないため手動登録で使う
@@ -281,6 +318,13 @@ export const PRESET_SERVICES: PresetDefinition[] = [
         displayOrder: 2,
         revocationGuideText:
           'キーを発行したユーザーで OpenAI Platform にサインインし、プロフィールの User API keys から対象キーを Revoke する。継続して使う場合は、先に Project API Key へ切り替える。',
+      },
+      {
+        name: 'Webhook Signing Secret',
+        displayOrder: 3,
+        revocationGuideUrl: 'https://developers.openai.com/api/docs/guides/webhooks',
+        revocationGuideText:
+          'OpenAI Platform のプロジェクトの Webhooks 設定（platform.openai.com/settings/project/webhooks）で、対象の Webhook の署名シークレットをローテーションする。受信側のサーバーの検証に使う値のため、あわせて差し替える。',
       },
     ],
     locationTypes: [],
