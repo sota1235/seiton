@@ -38,10 +38,9 @@ export default defineConfig({
   // fullyParallel かつ前提データを uniqueName() で一意にしているため並列実行できる。
   // ただしコア数を超えて広げると、ブラウザと web サーバーが CPU を奪い合って却って遅くなる
   // （next dev の場合は初回コンパイルも CPU を占有する）。
-  // CI runner は Linux 2 コア（private リポジトリの標準 runner）。
-  // 実測（E2E 80 件・taskset で 2 コアに固定）: 1 workers=4.6 分 / 2 workers=3.9 分。
-  // 参考: 4 コア機では 1=3.2 分 / 2=2.4 分 / 4=3.1 分（4 は 1 failed + 7 flaky）
-  workers: process.env['CI'] ? 2 : undefined,
+  // CI runner は Linux 4 コア（public リポジトリの標準 runner）。
+  // CI での実測（E2E 282 件・各 4 回）: 3 workers=70〜96 秒で失敗なし / 4 workers=78〜110 秒で、うち 2 回は flaky
+  workers: process.env['CI'] ? 3 : undefined,
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: E2E_BASE_URL,

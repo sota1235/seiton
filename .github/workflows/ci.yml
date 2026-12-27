@@ -168,15 +168,25 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
+      # ここから Wait for background steps までは、互いに依存しない準備を重ねて待ち時間を減らしている。
+      # background のステップの失敗は、wait-all で合流したときにジョブの失敗になる
       - name: Install Playwright browsers
+        background: true
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm --filter @seiton/web exec playwright install --with-deps chromium
 
       # OS 側の共有ライブラリはキャッシュ対象外（~/.cache 配下ではない）なので、
       # ブラウザ本体がキャッシュヒットした場合も依存パッケージだけは毎回入れる
       - name: Install Playwright system dependencies
+        background: true
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm --filter @seiton/web exec playwright install-deps chromium
+
+      # CI の E2E は next dev ではなく本番ビルド（next start）に対して実行する
+      # （apps/web/playwright.config.ts の E2E_SERVER_MODE を参照）。ビルドは DB に接続しないため、DB の準備と同時に進められる
+      - name: Build web app for E2E
+        background: true
+        run: pnpm --filter @seiton/web build
 
       - name: Create credentials database
         run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE seiton_credentials;'
@@ -192,10 +202,8 @@ jobs:
       - name: Run integration tests
         run: pnpm test:integration
 
-      # CI の E2E は next dev ではなく本番ビルド（next start）に対して実行する
-      # （apps/web/playwright.config.ts の E2E_SERVER_MODE を参照）
-      - name: Build web app for E2E
-        run: pnpm --filter @seiton/web build
+      - name: Wait for background steps
+        wait-all:
 
       - name: Run E2E tests
         run: pnpm test:e2e
