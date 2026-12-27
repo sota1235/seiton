@@ -124,6 +124,7 @@ const issuerMissingTask = {
 
 const linksAllDeadTask = {
   taskType: 'links_all_dead',
+  apiDisabledLocationCount: 0,
   credentialId: 'cred-6',
   serviceName: 'GitHub',
   keyTypeName: 'PAT (classic)',

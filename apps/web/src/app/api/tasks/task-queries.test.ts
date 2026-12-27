@@ -21,7 +21,7 @@ vi.mock('@seiton/db', () => {
   }
 })
 
-const { mergeByCredentialId, queryCredentialTaskRows, toRotationDueTask, toNoteUnattachedTask, toRevokePendingTask, toLinksAllDeadTask } = await import('./task-queries')
+const { mergeByCredentialId, queryCredentialTaskRows, toRotationDueTask, toNoteUnattachedTask, toRevokePendingTask } = await import('./task-queries')
 
 describe('mergeByCredentialId', () => {
   it('credentialId で重複排除し、最初の出現を優先する', () => {
@@ -119,7 +119,7 @@ describe('toNoteUnattachedTask', () => {
 })
 
 
-describe('toRevokePendingTask / toLinksAllDeadTask', () => {
+describe('toRevokePendingTask', () => {
   const row = {
     credentialId: 'cred-1',
     serviceName: 'Claude',
@@ -137,9 +137,5 @@ describe('toRevokePendingTask / toLinksAllDeadTask', () => {
       identifierHint: 'igAA',
       createdAt: new Date('2026-03-01T00:00:00Z'),
     })
-  })
-
-  it('links_all_dead の形に変換する', () => {
-    expect(toLinksAllDeadTask(row).taskType).toBe('links_all_dead')
   })
 })

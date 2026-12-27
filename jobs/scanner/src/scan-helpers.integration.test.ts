@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createId } from '@paralleldrive/cuid2'
-import { eq, notLike } from 'drizzle-orm'
+import { eq, like, notLike } from 'drizzle-orm'
 import {
   db,
   organizations,
@@ -9,7 +9,7 @@ import {
   integrations,
   identityLocations,
 } from '@seiton/db'
-import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
+import { clearLocationArchivedReason, escapeLikePattern, softDeleteMissingLocations, upsertScannedLocation } from './scan-helpers'
 
 /**
  * softDeleteMissingLocations の実 DB 統合テスト。
@@ -77,6 +77,14 @@ async function insertLocation(
     ...(overrides.archivedAt ? { archivedAt: overrides.archivedAt } : {}),
   })
   return id
+}
+
+async function getArchivedReason(locationId: string) {
+  const row = await db.query.identityLocations.findFirst({
+    where: eq(identityLocations.id, locationId),
+  })
+  expect(row).toBeDefined()
+  return row!.archivedReason
 }
 
 async function getArchivedAt(locationId: string): Promise<Date | null> {
@@ -167,5 +175,69 @@ describe('softDeleteMissingLocations（実 DB）', () => {
     expect(deleted).toBe(1)
     expect(await getArchivedAt(failedRepoId)).toBeNull()
     expect(await getArchivedAt(similarNameId)).not.toBeNull()
+  })
+})
+
+describe('API が無効化された Location のアーカイブ（実 DB）', () => {
+  const pattern = (projectId: string) => `gcp_secret_manager:${escapeLikePattern(projectId)}:%`
+
+  async function archiveDisabled(fixture: Fixture, projectId: string) {
+    return run({
+      integrationId: fixture.integrationId,
+      seenIdentifiers: [],
+      onlyCondition: like(identityLocations.identifier, pattern(projectId)),
+      archivedReason: 'api_disabled',
+    })
+  }
+
+  const clear = (fixture: Fixture, excludeConditions: Parameters<typeof clearLocationArchivedReason>[1]['excludeConditions'] = []) =>
+    db.transaction((tx) =>
+      clearLocationArchivedReason(tx, { integrationId: fixture.integrationId, reason: 'api_disabled', excludeConditions }),
+    )
+
+  it('対象のプロジェクトの Location だけを、理由を付けてアーカイブする', async () => {
+    const fixture = await createFixture()
+    const disabledId = await insertLocation(fixture, 'gcp_secret_manager:my-app:KEY')
+    const otherId = await insertLocation(fixture, 'gcp_secret_manager:my-app-2:KEY')
+
+    expect(await archiveDisabled(fixture, 'my-app')).toBe(1)
+
+    expect(await getArchivedAt(disabledId)).not.toBeNull()
+    expect(await getArchivedReason(disabledId)).toBe('api_disabled')
+    expect(await getArchivedAt(otherId)).toBeNull()
+  })
+
+  it('API が有効に戻って再び見つかれば、復元して理由も消す', async () => {
+    const fixture = await createFixture()
+    const id = await insertLocation(fixture, 'gcp_secret_manager:my-app:KEY')
+    await archiveDisabled(fixture, 'my-app')
+
+    await db.transaction((tx) =>
+      upsertScannedLocation(tx, {
+        organizationId: fixture.organizationId,
+        integrationId: fixture.integrationId,
+        type: { serviceId: fixture.serviceId, typeId: fixture.typeId },
+        identifier: 'gcp_secret_manager:my-app:KEY',
+        path: 'my-app/KEY',
+        configUrl: null,
+        rawMetadata: {},
+      }),
+    )
+
+    expect(await getArchivedAt(id)).toBeNull()
+    expect(await getArchivedReason(id)).toBeNull()
+  })
+
+  it('API が有効に戻っても見つからなければ、理由だけを消してアーカイブのままにする', async () => {
+    const fixture = await createFixture()
+    const id = await insertLocation(fixture, 'gcp_secret_manager:my-app:KEY')
+    await archiveDisabled(fixture, 'my-app')
+
+    await clear(fixture, [notLike(identityLocations.identifier, pattern('my-app'))])
+    expect(await getArchivedReason(id)).toBe('api_disabled')
+
+    await clear(fixture)
+    expect(await getArchivedReason(id)).toBeNull()
+    expect(await getArchivedAt(id)).not.toBeNull()
   })
 })

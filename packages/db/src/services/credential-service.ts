@@ -973,7 +973,7 @@ export async function restoreManualLocation(params: RestoreManualLocationParams)
     await db.transaction(async (tx) => {
       await tx
         .update(identityLocations)
-        .set({ archivedAt: null, updatedAt: new Date() })
+        .set({ archivedAt: null, archivedReason: null, updatedAt: new Date() })
         .where(eq(identityLocations.id, params.locationId))
 
       await createAuditLog({

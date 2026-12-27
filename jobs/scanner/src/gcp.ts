@@ -2,8 +2,8 @@ import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
-import { toCredentialName } from '@seiton/shared'
-import { and, eq, notLike } from 'drizzle-orm'
+import { LOCATION_ARCHIVED_REASONS, toCredentialName } from '@seiton/shared'
+import { and, eq, like, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
 import {
@@ -18,6 +18,7 @@ import {
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
 import {
+  clearLocationArchivedReason,
   escapeLikePattern,
   scannedDetailsChanged,
   softDeleteMissingLocations,
@@ -29,6 +30,7 @@ import {
   extractSetterEmail,
 } from './scan-helpers'
 import { createGCPClients, type GCPAuthConfig } from './gcp-clients'
+import { confirmDisabledProjects, getSecretManagerDisabledConsumer } from './gcp-api-disabled'
 
 export { createGCPClients } from './gcp-clients'
 import { logScannerError } from './scanner-error'
@@ -71,7 +73,12 @@ type DiscoveryResult = {
    * Secret Manager の取得に失敗したプロジェクトと原因。
    * 該当プロジェクトは soft-delete の対象から除外し、原因は scan_log_entries の警告に含める
    */
-  secretFetchFailures: { projectId: string; message: string }[]
+  secretFetchFailures: {
+    projectId: string
+    message: string
+    /** Secret Manager API が無効なことによる失敗なら、エラーが指すプロジェクト（projects/...） */
+    disabledConsumer: string | null
+  }[]
   /** SA 一覧 / SA キー取得のいずれかが失敗した。true なら SA キーの消失判定を行わない */
   serviceAccountKeyFetchFailed: boolean
   /** API キー取得が失敗した。true なら API キーの消失判定を行わない */
@@ -96,12 +103,22 @@ export async function discoverGCPResources(
     projectIds.map(async (projectId) => {
       // シークレットの取得失敗は「そのプロジェクトの状態が見えない」であって
       // 「シークレットが 0 件」ではない。soft-delete の誤削除を防ぐため区別して返す
-      const fetchSecrets = async (): Promise<{ secrets: DiscoveredGCPSecret[]; errorMessage: string | null }> => {
+      const fetchSecrets = async (): Promise<{
+        secrets: DiscoveredGCPSecret[]
+        failure: DiscoveryResult['secretFetchFailures'][number] | null
+      }> => {
         try {
-          return { secrets: await fetchSecretManagerSecrets(secretManager, projectId), errorMessage: null }
+          return { secrets: await fetchSecretManagerSecrets(secretManager, projectId), failure: null }
         } catch (err) {
           logScannerError(`fetching Secret Manager secrets for project ${projectId}`, err)
-          return { secrets: [], errorMessage: err instanceof Error ? err.message : String(err) }
+          return {
+            secrets: [],
+            failure: {
+              projectId,
+              message: err instanceof Error ? err.message : String(err),
+              disabledConsumer: getSecretManagerDisabledConsumer(err),
+            },
+          }
         }
       }
 
@@ -124,13 +141,12 @@ export async function discoverGCPResources(
 
       return {
         secrets: secretsResult.secrets,
-        secretFetchErrorMessage: secretsResult.errorMessage,
+        secretFetchFailure: secretsResult.failure,
         serviceAccountKeys: keyResults.flat(),
         apiKeys,
-        projectId,
         serviceAccountKeyFetchFailed: serviceAccountListFailed || serviceAccountKeyFetchFailed,
         apiKeyFetchFailed,
-        allFetchesFailed: secretsResult.errorMessage !== null && serviceAccountListFailed && apiKeyFetchFailed,
+        allFetchesFailed: secretsResult.failure !== null && serviceAccountListFailed && apiKeyFetchFailed,
       }
     }),
   )
@@ -139,9 +155,7 @@ export async function discoverGCPResources(
     secrets: projectResults.flatMap((r) => r.secrets),
     serviceAccountKeys: projectResults.flatMap((r) => r.serviceAccountKeys),
     apiKeys: projectResults.flatMap((r) => r.apiKeys),
-    secretFetchFailures: projectResults
-      .filter((r) => r.secretFetchErrorMessage !== null)
-      .map((r) => ({ projectId: r.projectId, message: r.secretFetchErrorMessage ?? 'unknown error' })),
+    secretFetchFailures: projectResults.map((r) => r.secretFetchFailure).filter((failure) => failure !== null),
     serviceAccountKeyFetchFailed: projectResults.some((r) => r.serviceAccountKeyFetchFailed),
     apiKeyFetchFailed: projectResults.some((r) => r.apiKeyFetchFailed),
     allFetchesFailed: projectResults.length > 0 && projectResults.every((r) => r.allFetchesFailed),
@@ -210,11 +224,24 @@ export async function scanGCPIntegration(
 
   collector.info(`Google Cloud インテグレーション「${integration.displayName}」をスキャンします（プロジェクト: ${projectIds.join(', ')}）`)
   const { secrets: discovered, serviceAccountKeys, apiKeys: allAPIKeys, secretFetchFailures, serviceAccountKeyFetchFailed, apiKeyFetchFailed, allFetchesFailed } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds, collector)
-  const secretFetchFailedProjectIds = secretFetchFailures.map((failure) => failure.projectId)
+  // API が無効だと確認できたプロジェクトは「見えなかった」のではなく「使えなくなった」とわかるため、
+  // 既存の Location をアーカイブする。確認できない失敗は削除判定から外す
+  const disabledProjectIds = await confirmDisabledProjects(resourceManager, secretFetchFailures)
+  const secretFetchFailedProjectIds = secretFetchFailures
+    .map((failure) => failure.projectId)
+    .filter((projectId) => !disabledProjectIds.has(projectId))
 
   // 失敗理由はスキャン全体を失敗させる場合にも詳細を残したいため、
   // throw より先に entries へ記録する
   for (const failure of secretFetchFailures) {
+    if (disabledProjectIds.has(failure.projectId)) {
+      // Secret Manager を使っていないだけのプロジェクトで毎回「一部失敗」にならないよう、警告にはしない
+      collector.info(
+        `プロジェクト ${failure.projectId} では Secret Manager API が無効です（既存の Location があればアーカイブします）`,
+        { projectId: failure.projectId },
+      )
+      continue
+    }
     collector.warn(
       `プロジェクト ${failure.projectId} の Secret Manager 取得に失敗しました（このプロジェクトの既存 Location は削除判定から除外）: ${failure.message}`,
       { projectId: failure.projectId },
@@ -223,8 +250,9 @@ export async function scanGCPIntegration(
 
   // 何も取得できなかった場合は、認証・権限そのものの問題（キー失効・SA 無効化等）とみなして
   // スキャンを失敗させる。Secret Manager だけの失敗は、API を使っていないプロジェクトでも起きるため
-  // 続行する（失敗したプロジェクトの Location は、下の soft-delete の対象から外れる）
-  if (allFetchesFailed) {
+  // 続行する（失敗したプロジェクトの Location は、下の soft-delete の対象から外れる）。
+  // 「API が無効」は認証が通ったうえで返る応答なので、確認できていれば認証の問題ではない
+  if (allFetchesFailed && disabledProjectIds.size === 0) {
     throw new Error(
       `対象の全プロジェクト（${projectIds.join(', ')}）で、シークレット・サービスアカウント・API キーのいずれも取得できませんでした。認証情報・権限を確認してください`,
     )
@@ -412,14 +440,32 @@ export async function scanGCPIntegration(
     // soft-delete: 今回検出されなかった location を削除する。
     // ただしシークレット取得に失敗したプロジェクトの location は「見えなかっただけ」の
     // 可能性があるため対象から除外する（identifier は gcp_secret_manager:{projectId}:{name} 形式）
-    const excludeFailedProjects = secretFetchFailedProjectIds.map((projectId) =>
-      notLike(identityLocations.identifier, `gcp_secret_manager:${escapeLikePattern(projectId)}:%`),
+    const projectPattern = (projectId: string) => `gcp_secret_manager:${escapeLikePattern(projectId)}:%`
+    const excludeUnfetchedProjects = secretFetchFailures.map(({ projectId }) =>
+      notLike(identityLocations.identifier, projectPattern(projectId)),
     )
 
     result.deleted = await softDeleteMissingLocations(tx, {
       integrationId,
       seenIdentifiers,
-      excludeConditions: excludeFailedProjects,
+      excludeConditions: excludeUnfetchedProjects,
+    })
+
+    // API が無効化されたプロジェクトは、中のシークレットが残っている可能性がある。
+    // 削除された場合と案内を分けるため、理由を付けてアーカイブする
+    for (const projectId of disabledProjectIds) {
+      result.deleted += await softDeleteMissingLocations(tx, {
+        integrationId,
+        seenIdentifiers: [],
+        onlyCondition: like(identityLocations.identifier, projectPattern(projectId)),
+        archivedReason: LOCATION_ARCHIVED_REASONS.API_DISABLED,
+      })
+    }
+
+    await clearLocationArchivedReason(tx, {
+      integrationId,
+      reason: LOCATION_ARCHIVED_REASONS.API_DISABLED,
+      excludeConditions: excludeUnfetchedProjects,
     })
 
     result.summary = [

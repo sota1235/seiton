@@ -2,6 +2,7 @@ import { and, eq, isNull, ne, sql, lte, inArray, notInArray } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { SelectedFields } from 'drizzle-orm/pg-core'
 import type { SelectResultFields } from 'drizzle-orm/query-builders/select.types'
+import { LOCATION_ARCHIVED_REASONS } from '@seiton/shared'
 import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes, noteCredentials, notes, integrations } from '@seiton/db'
 
 export type UnlinkedTask = {
@@ -353,6 +354,8 @@ export type LinksAllDeadTask = {
   keyTypeName: string
   identifierHint: string | null
   createdAt: Date
+  /** 設置先のうち、API が無効化されてアーカイブされた Location の数。1 件以上なら中身が残っている可能性がある */
+  apiDisabledLocationCount: number
 }
 
 export type DeadKeyDeployedTask = {
@@ -458,8 +461,6 @@ function deadKeyDeployedConditions(organizationId: string, userId?: string): SQL
 
 export const toRevokePendingTask: (row: CredentialTaskRow) => RevokePendingTask = withTaskType('revoke_pending')
 
-export const toLinksAllDeadTask: (row: CredentialTaskRow) => LinksAllDeadTask = withTaskType('links_all_dead')
-
 export async function getRevokePendingTasks(organizationId: string, userId?: string): Promise<RevokePendingTask[]> {
   const rows = await queryCredentialTaskList(credentialTaskSelectFields, revokePendingBaseConditions(organizationId), userId)
   return rows.map(toRevokePendingTask)
@@ -512,8 +513,21 @@ export function countIssuerMissingTasks(organizationId: string, userId?: string)
 }
 
 export async function getLinksAllDeadTasks(organizationId: string, userId?: string): Promise<LinksAllDeadTask[]> {
-  const rows = await queryCredentialTaskList(credentialTaskSelectFields, linksAllDeadBaseConditions(organizationId), userId)
-  return rows.map(toLinksAllDeadTask)
+  const rows = await queryCredentialTaskList(
+    {
+      ...credentialTaskSelectFields,
+      apiDisabledLocationCount: sql<number>`(
+        SELECT count(*)::int FROM ${nhiLinks}
+        INNER JOIN ${identityLocations}
+          ON ${nhiLinks.locationId} = ${identityLocations.id}
+          AND ${identityLocations.archivedReason} = ${LOCATION_ARCHIVED_REASONS.API_DISABLED}
+        WHERE ${nhiLinks.credentialId} = ${identityCredentials.id}
+      )`,
+    },
+    linksAllDeadBaseConditions(organizationId),
+    userId,
+  )
+  return rows.map(withTaskType('links_all_dead'))
 }
 
 export function countLinksAllDeadTasks(organizationId: string, userId?: string): Promise<number> {
