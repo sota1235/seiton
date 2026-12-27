@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   usersFindFirst: vi.fn(),
   getSlackNotificationChannel: vi.fn(),
   updateSlackNotificationChannel: vi.fn(),
+  ensureSlackChannelJoined: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -23,6 +24,12 @@ vi.mock('@seiton/db', () => ({
   updateSlackNotificationChannel: mocks.updateSlackNotificationChannel,
 }))
 
+vi.mock('@/lib/slack-channels', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/slack-channels')>()),
+  ensureSlackChannelJoined: mocks.ensureSlackChannelJoined,
+}))
+
+import { SlackChannelError } from '@/lib/slack-channels'
 import { GET, PUT } from './route'
 
 const ctx = { params: Promise.resolve({}) }
@@ -53,6 +60,18 @@ describe('/api/settings/slack-notification', () => {
 
   it.each([['#general'], ['U0123456789'], ['c0123456789'], ['']])('チャンネル ID でない値（%s）は 400', async (channelId) => {
     expect((await put({ channelId })).status).toBe(400)
+    expect(mocks.updateSlackNotificationChannel).not.toHaveBeenCalled()
+  })
+
+  it('保存の前にチャンネルに参加し、参加できなければ理由を返して保存しない', async () => {
+    await put({ channelId: null })
+    expect(mocks.ensureSlackChannelJoined).not.toHaveBeenCalled()
+
+    vi.clearAllMocks()
+    mocks.ensureSlackChannelJoined.mockRejectedValueOnce(new SlackChannelError('理由', 'INVALID_CHANNEL'))
+    const res = await put({ channelId: 'C0123456789' })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: '理由', code: 'INVALID_CHANNEL' })
     expect(mocks.updateSlackNotificationChannel).not.toHaveBeenCalled()
   })
 

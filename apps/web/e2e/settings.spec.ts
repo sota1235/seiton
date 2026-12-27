@@ -25,34 +25,40 @@ test.describe('サービス設定', () => {
   test.describe('Slack 通知', () => {
     test.describe.configure({ mode: 'default' })
 
-    const CHANNELS_API = '**/api/settings/slack-notification/channels'
+    const CHANNELS_API = '**/api/settings/slack-notification/channels*'
 
-    test('一覧からチャンネルを選んで設定し、止められる', async ({ page }) => {
+    test('チャンネルを検索して設定し、止められる', async ({ page }) => {
       // 前回の試行が残した値と同じだと保存できないため、毎回違う ID を使う
       const channelId = `C${Date.now()}`
-      const channels = [{ id: 'C0000000001', name: 'general', isPrivate: false }]
-      await page.route(CHANNELS_API, (route) => route.fulfill({ json: { channels } }))
+      const channels = [{ id: 'C0000000001', name: 'general', isPrivate: false, isMember: true }]
+      await page.route(CHANNELS_API, (route) => route.fulfill({ json: { channels, truncated: false } }))
       await page.goto('/settings/services')
 
       const section = page.getByTestId('slack-notification-section')
-      const select = section.getByLabel('チャンネル')
+      const combobox = section.getByRole('combobox', { name: 'チャンネル' })
       const save = section.getByRole('button', { name: '保存' })
-      await expect(select).toBeVisible()
+      await expect(combobox).toBeVisible()
 
-      // Slack で App を招待したあと、一覧を更新すると選べるようになる
-      channels.push({ id: channelId, name: 'security', isPrivate: true })
+      channels.push({ id: channelId, name: 'security-alerts', isPrivate: false, isMember: false })
       await section.getByRole('button', { name: '一覧を更新' }).click()
-      await select.selectOption({ label: '#security（非公開）' })
+      await combobox.click()
+      await expect(section.getByRole('option', { name: '#security-alerts' })).toBeVisible()
+      await combobox.fill('ALERT')
+      await expect(section.getByRole('option')).toHaveText(['#security-alerts'])
+      await combobox.press('Enter')
+      await expect(combobox).toHaveValue('#security-alerts')
+      await expect(section.getByText('保存すると、Slack App がこのチャンネルに参加します。')).toBeVisible()
       await save.click()
       await expect(section.getByRole('status')).toHaveText('保存しました')
       await page.reload()
-      await expect(select).toHaveValue(channelId)
+      await expect(combobox).toHaveValue('#security-alerts')
 
-      await select.selectOption({ label: '通知しない' })
+      await combobox.click()
+      await section.getByRole('option', { name: '通知しない' }).click()
       await save.click()
       await expect(section.getByRole('status')).toHaveText('保存しました')
       await page.reload()
-      await expect(select).toHaveValue('')
+      await expect(combobox).toHaveValue('通知しない')
     })
 
     test('一覧を取得できなければ、理由を表示してチャンネル ID を入力できる', async ({ page }) => {

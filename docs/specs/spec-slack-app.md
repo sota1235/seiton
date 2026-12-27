@@ -16,7 +16,7 @@ Slack との双方向通信を一手に担うサービス。
 
 | 項目 | 設定値 |
 | --- | --- |
-| Bot Scopes | `chat:write`, `im:write`, `users:read`, `users:read.email`, `channels:read`, `groups:read` |
+| Bot Scopes | `chat:write`, `im:write`, `users:read`, `users:read.email`, `channels:read`, `groups:read`, `channels:join` |
 | Event Subscriptions | `message.im`（DM返信受信） |
 | Interactivity & Shortcuts | 有効（Request URL: `https://<slack-app-url>/slack/events`） |
 | エンドポイント | `POST /slack/events`（Bolt.js が Events API・Interactivity を統合処理） |
@@ -188,8 +188,9 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | 対象 | Task の `expired` / `rotation_due` / `expiring_soon` と同じ条件（`packages/db/src/services/credential-deadline-service.ts`） |
 | 内容 | 種別ごとに期限の早い順で 10 件まで。残りは件数だけを載せる。対象が 0 件なら送らない |
 | 環境変数 | `SLACK_BOT_TOKEN`（未設定なら何もしない）、`SEITON_WEB_URL`（未設定ならリンクを付けない） |
-| 必要な権限 | `chat:write`。Slack App を通知先のチャンネルに招待しておく。チャンネルの一覧に `channels:read`（公開）と `groups:read`（非公開） |
-| チャンネルの一覧 | web が `users.conversations` で取得する（web にも `SLACK_BOT_TOKEN` が必要）。App が参加していないチャンネルには送れないため、参加しているものだけを出す。トークンや権限がなければ、チャンネル ID の入力に切り替える |
+| 必要な権限 | `chat:write`。チャンネルの一覧に `channels:read`（公開）と `groups:read`（非公開）、参加に `channels:join` |
+| チャンネルの一覧 | web が `conversations.list` で取得し、5 分間使い回す（web にも `SLACK_BOT_TOKEN` が必要）。公開チャンネルはすべて、非公開チャンネルは App が参加しているものだけが出る。トークンや権限がなければ、チャンネル ID の入力に切り替える |
+| チャンネルへの参加 | 保存時に `conversations.info` で確かめ、参加していなければ `conversations.join` で参加する。参加できなければ保存しない。非公開チャンネルには参加できないため、先に App を招待しておく |
 
 - 1 組織の送信に失敗しても、ほかの組織には送る。二重に届くのを防ぐため再試行はせず、失敗した件数をレスポンスとログに残す
 - 名前に含まれる `<` `>` `&` は無効にし、メンションやリンクとして解釈されないようにする

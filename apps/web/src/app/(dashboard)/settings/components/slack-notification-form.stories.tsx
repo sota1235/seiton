@@ -4,9 +4,11 @@ import { SlackNotificationForm, type SlackNotificationFormProps } from './slack-
 const onSave: SlackNotificationFormProps['onSave'] = async () => null
 const choices: SlackNotificationFormProps['choices'] = {
   channels: [
-    { id: 'C0123456789', name: 'security-alerts', isPrivate: false },
-    { id: 'C0123456780', name: 'security-team', isPrivate: true },
+    { id: 'C0123456789', name: 'security-alerts', isPrivate: false, isMember: true },
+    { id: 'C0123456780', name: 'security-team', isPrivate: true, isMember: true },
+    { id: 'C0123456781', name: 'general', isPrivate: false, isMember: false },
   ],
+  truncated: false,
 }
 
 const meta = {
@@ -21,7 +23,8 @@ type Story = StoryObj<typeof meta>
 
 export const Configured: Story = {}
 export const NotConfigured: Story = { args: { channelId: null } }
-export const NotJoined: Story = { args: { channelId: 'C9999999999' } }
+export const NotJoined: Story = { args: { channelId: 'C0123456781' } }
+export const NotFound: Story = { args: { channelId: 'C9999999999' } }
 export const ManualInput: Story = {
   args: { choices: { unavailableReason: 'この環境には Slack のトークンが設定されていません。' } },
 }

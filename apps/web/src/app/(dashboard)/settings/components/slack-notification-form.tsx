@@ -2,11 +2,12 @@
 
 import { useState } from 'react'
 import { slackChannelIdSchema } from '@/lib/schemas'
-import type { SlackChannel } from '@/lib/slack-channels'
+import type { SlackChannelList } from '@/lib/slack-channels'
 import { ErrorBanner } from '@/components/error-banner'
+import { SlackChannelCombobox } from './slack-channel-combobox'
 
 /** 選べるチャンネル。取得できなければ理由を持ち、チャンネル ID の入力に切り替える */
-export type SlackChannelChoices = { channels: SlackChannel[] } | { unavailableReason: string }
+export type SlackChannelChoices = SlackChannelList | { unavailableReason: string }
 
 export type SlackNotificationFormProps = {
   channelId: string | null
@@ -33,6 +34,17 @@ export function SlackNotificationForm({
 
   const next = value.trim() || null
   const channels = 'channels' in choices ? choices.channels : null
+
+  const selected = channels?.find((channel) => channel.id === value)
+
+  let hint = '見つからない非公開チャンネルは、Slack でチャンネルに App を招待してから一覧を更新してください。'
+  if ('unavailableReason' in choices) {
+    hint = `${choices.unavailableReason}チャンネル ID を直接入力してください。空にして保存すると、通知を止めます。`
+  } else if (selected && !selected.isMember) {
+    hint = '保存すると、Slack App がこのチャンネルに参加します。'
+  } else if (choices.truncated) {
+    hint = 'チャンネルが多いため、一部だけを表示しています。見つからないときは、Slack でチャンネルに App を招待してください。'
+  }
 
   function change(newValue: string) {
     setValue(newValue)
@@ -63,23 +75,7 @@ export function SlackNotificationForm({
       </label>
       <div className="flex flex-wrap items-center gap-2">
         {channels ? (
-          <select
-            id={FIELD_ID}
-            value={value}
-            onChange={(e) => change(e.target.value)}
-            className="w-72 text-sm border rounded-md px-3 py-1.5 bg-white"
-          >
-            <option value="">通知しない</option>
-            {value && !channels.some((channel) => channel.id === value) && (
-              <option value={value}>{value}（Slack App が参加していません）</option>
-            )}
-            {channels.map((channel) => (
-              <option key={channel.id} value={channel.id}>
-                #{channel.name}
-                {channel.isPrivate && '（非公開）'}
-              </option>
-            ))}
-          </select>
+          <SlackChannelCombobox id={FIELD_ID} channels={channels} value={value} onSelect={change} />
         ) : (
           <input
             id={FIELD_ID}
@@ -112,9 +108,7 @@ export function SlackNotificationForm({
         )}
       </div>
       <p className="mt-2 text-xs text-gray-500">
-        {'unavailableReason' in choices
-          ? `${choices.unavailableReason}チャンネル ID を直接入力してください。空にして保存すると、通知を止めます。`
-          : 'Slack App が参加しているチャンネルから選べます。見つからないときは、Slack でチャンネルに App を招待してから一覧を更新してください。'}
+        {hint}
       </p>
     </form>
   )

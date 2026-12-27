@@ -1,0 +1,130 @@
+'use client'
+
+import { useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import type { SlackChannel } from '@/lib/slack-channels'
+
+/** 一度に表示する件数。数千件あると描画が重くなるため、残りは検索で絞り込んでもらう */
+const MAX_VISIBLE = 100
+const NONE_LABEL = '通知しない'
+
+export type SlackChannelComboboxProps = {
+  id: string
+  channels: SlackChannel[]
+  /** 選択中のチャンネル ID。空文字は「通知しない」 */
+  value: string
+  onSelect: (channelId: string) => void
+}
+
+function channelLabel(channel: SlackChannel): string {
+  return `#${channel.name}${channel.isPrivate ? '（非公開）' : ''}`
+}
+
+export function SlackChannelCombobox({ id, channels, value, onSelect }: SlackChannelComboboxProps) {
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [activeIndex, setActiveIndex] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const query = search.trim().replace(/^#/, '').toLowerCase()
+  const matched = query ? channels.filter((channel) => channel.name.toLowerCase().includes(query)) : channels
+  const options = [
+    ...(query ? [] : [{ id: '', label: NONE_LABEL }]),
+    ...matched.slice(0, MAX_VISIBLE).map((channel) => ({ id: channel.id, label: channelLabel(channel) })),
+  ]
+  const hiddenCount = matched.length - MAX_VISIBLE
+
+  const selected = channels.find((channel) => channel.id === value)
+  const selectedLabel = selected ? channelLabel(selected) : value ? `${value}（一覧にありません）` : NONE_LABEL
+  const listId = `${id}-list`
+  const optionId = (index: number) => `${id}-option-${index}`
+
+  function openList() {
+    if (open) return
+    setSearch('')
+    setActiveIndex(0)
+    setOpen(true)
+  }
+
+  function select(channelId: string) {
+    onSelect(channelId)
+    inputRef.current?.blur()
+  }
+
+  function move(index: number) {
+    if (index < 0 || index >= options.length) return
+    setActiveIndex(index)
+    document.getElementById(optionId(index))?.scrollIntoView({ block: 'nearest' })
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent) {
+    if (!open || e.nativeEvent.isComposing) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      move(activeIndex + (e.key === 'ArrowDown' ? 1 : -1))
+    } else if (e.key === 'Enter') {
+      // 選択だけを行い、フォームは送信しない
+      e.preventDefault()
+      const option = options[activeIndex]
+      if (option) select(option.id)
+    } else if (e.key === 'Escape') {
+      inputRef.current?.blur()
+    }
+  }
+
+  return (
+    <div className="relative w-80">
+      <input
+        ref={inputRef}
+        id={id}
+        type="text"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={open && options.length > 0 ? optionId(activeIndex) : undefined}
+        autoComplete="off"
+        value={open ? search : selectedLabel}
+        placeholder="チャンネル名で検索..."
+        onFocus={openList}
+        onBlur={() => setOpen(false)}
+        onChange={(e) => {
+          setSearch(e.target.value)
+          setActiveIndex(0)
+        }}
+        onKeyDown={handleKeyDown}
+        className="w-full text-sm border rounded-md pl-3 pr-8 py-1.5 bg-white"
+      />
+      <ChevronDown className="absolute right-2 top-2 w-4 h-4 text-gray-400 pointer-events-none" />
+      {open && (
+        // 選択肢を押したときに入力欄のフォーカスが外れて、選ぶ前に閉じるのを防ぐ
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute z-10 mt-1 w-full bg-white border rounded-md shadow-lg max-h-60 overflow-y-auto"
+        >
+          <ul id={listId} role="listbox" aria-label="チャンネル">
+            {options.map((option, index) => (
+              <li
+                key={option.id}
+                id={optionId(index)}
+                role="option"
+                aria-selected={option.id === value}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => select(option.id)}
+                className={`px-3 py-2 text-sm text-gray-700 cursor-pointer ${index === activeIndex ? 'bg-gray-100' : ''} ${option.id === value ? 'font-medium' : ''}`}
+              >
+                {option.label}
+              </li>
+            ))}
+          </ul>
+          {options.length === 0 && (
+            <p className="px-3 py-2 text-sm text-gray-500">該当するチャンネルがありません</p>
+          )}
+          {hiddenCount > 0 && (
+            <p className="px-3 py-2 text-xs text-gray-500">ほか {hiddenCount} 件。名前を入力して絞り込んでください</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
