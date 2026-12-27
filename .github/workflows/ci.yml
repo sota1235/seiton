@@ -152,9 +152,9 @@ jobs:
       - name: Seed database
         run: pnpm db:seed
 
-      # 実 DB を要する scanner の統合テスト。migrate + seed 済みの Postgres を
+      # 実 DB を要する統合テスト（packages/db と scanner）。migrate + seed 済みの Postgres を
       # そのまま使えるここで実行する（テストデータは組織単位で分離され E2E と干渉しない）
-      - name: Run scanner integration tests
+      - name: Run integration tests
         run: pnpm test:integration
 
       # CI の E2E は next dev ではなく本番ビルド（next start）に対して実行する

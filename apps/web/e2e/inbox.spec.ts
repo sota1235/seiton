@@ -151,7 +151,7 @@ test.describe('タスク一覧', () => {
 
   test('0 件の種別はタブに出さず、選んでいるタブは 0 件でも残す', async ({ page }) => {
     await page.route('**/api/tasks?*', (route) =>
-      route.fulfill({ json: { tasks: [], counts: { all: 2, unlinked: 2, expired: 0, issuer_dead: 0 } } }),
+      route.fulfill({ json: { tasks: [], issueLinks: [], canManageIssues: false, counts: { all: 2, unlinked: 2, expired: 0, issuer_dead: 0 } } }),
     )
     await page.goto('/inbox?tab=issuer_dead')
     const tabs = page.getByRole('group', { name: 'タスクの種別' })
@@ -163,7 +163,7 @@ test.describe('タスク一覧', () => {
     await page.setViewportSize({ width: 375, height: 800 })
     await page.route('**/api/tasks?*', (route) =>
       route.fulfill({
-        json: { tasks: [], counts: { all: 5, unlinked: 1, expired: 1, rotation_due: 1, issuer_dead: 1, archived_but_present: 1 } },
+        json: { tasks: [], issueLinks: [], canManageIssues: false, counts: { all: 5, unlinked: 1, expired: 1, rotation_due: 1, issuer_dead: 1, archived_but_present: 1 } },
       }),
     )
     await page.goto('/inbox?tab=archived_but_present')
@@ -176,7 +176,7 @@ test.describe('タスク一覧', () => {
     await page.route('**/api/tasks?*', (route) =>
       failing
         ? route.fulfill({ status: 500, json: { error: 'error' } })
-        : route.fulfill({ json: { tasks: [], counts: {} } }),
+        : route.fulfill({ json: { tasks: [], issueLinks: [], canManageIssues: false, counts: {} } }),
     )
     await page.goto('/inbox')
     await expect(page.getByText('読み込みに失敗しました。')).toBeVisible()

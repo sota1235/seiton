@@ -1,5 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
+import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import { db } from '../index'
 import { servicePresets } from '../schema/service-presets'
 import { services } from '../schema/services'
@@ -840,7 +841,8 @@ export async function autoActivateForIntegration(
   actor: Actor,
 ) {
   const matchingPreset = await db.query.servicePresets.findFirst({
-    where: eq(servicePresets.integrationType, integrationType),
+    // Issue 用の接続が預かるのも GitHub App の秘密鍵なので、GitHub のプリセットを使う
+    where: eq(servicePresets.integrationType, integrationType === ISSUE_INTEGRATION_TYPE ? 'github' : integrationType),
     with: {
       keyTypePresets: true,
       locationTypePresets: true,

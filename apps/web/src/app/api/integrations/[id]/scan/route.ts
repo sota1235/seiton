@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, integrations } from '@seiton/db'
+import { isScannableIntegrationType } from '@seiton/shared'
 import { getScanQueue, requestScan } from '@seiton/queue'
 import { withAuth } from '@/lib/api-auth'
 import { idSchema } from '@/lib/schemas'
@@ -28,6 +29,10 @@ export const POST = withAuth(
 
     if (!integration) {
       return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+    }
+
+    if (!isScannableIntegrationType(integration.type)) {
+      return NextResponse.json({ error: 'このインテグレーションはスキャンに対応していません' }, { status: 400 })
     }
 
     // 切断済みは走らせない（走らせるとアーカイブ済み Location を復活させてしまう）

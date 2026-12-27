@@ -625,11 +625,117 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [{ name: 'Secret', key: LOCATION_TYPE_KEYS.DEVIN_SECRET, displayOrder: 0 }],
   },
   {
+    name: 'Box',
+    displayOrder: 19,
+    keyTypes: [
+      {
+        name: 'OAuth App Client Secret',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://developer.box.com/guides/authentication',
+        revocationGuideText:
+          'Box の Developer Console で対象のアプリを開き、Configuration タブでクライアントシークレットを再生成する。古いシークレットはその時点で無効になり、新旧を並行して使えないため、利用先をすぐに更新できるよう準備してから行う。発行済みのアクセストークンは期限まで使えることがある。',
+      },
+      {
+        name: 'JWT Private Key',
+        displayOrder: 1,
+        revocationGuideUrl: 'https://developer.box.com/guides/authentication/jwt/jwt-setup',
+        revocationGuideText:
+          'Box の Developer Console で対象のアプリを開き、Configuration タブの Add and Manage Public Keys から、秘密鍵と対になる公開鍵を削除する。継続利用する場合は、先に新しい鍵ペアを登録して利用先を切り替える。鍵ペアの生成時にダウンロードした設定ファイル（config.json）にはアプリの情報も含まれるため、ファイルごと漏洩した場合はクライアントシークレットも再生成する。',
+      },
+      {
+        name: 'App Token',
+        displayOrder: 2,
+        revocationGuideUrl: 'https://developer.box.com/guides/authentication/app-token/rollover',
+        revocationGuideText:
+          'Box の Developer Console で対象のアプリを開き、Configuration タブで該当する App Token を Revoke する。Primary と Secondary の 2 つを同時に有効にできるため、継続利用する場合は、もう一方を生成して利用先を切り替えてから失効させる。',
+      },
+      {
+        name: 'Webhook Signature Key',
+        displayOrder: 3,
+        revocationGuideUrl: 'https://developer.box.com/guides/webhooks/v2/signatures-v2',
+        revocationGuideText:
+          'Box の Developer Console で対象のアプリを開き、Webhooks タブの Manage signature keys から該当するキーを Reset する。Primary と Secondary の 2 つがあるため、1 つずつ更新すれば Webhook の検証を止めずに切り替えられる。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: 'App Store Connect',
+    displayOrder: 20,
+    keyTypes: [
+      {
+        name: 'Team API Key',
+        displayOrder: 0,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/',
+        revocationGuideText:
+          'App Store Connect の Users and Access → Integrations → App Store Connect API → Team Keys で Edit を押し、対象のキーを選んで Revoke Key で失効する（Account Holder か Admin の権限が必要）。元に戻せない。すべてのアプリに効くキーのため、使い続ける場合は先に新しいキーを作って切り替える。',
+      },
+      {
+        name: 'Individual API Key',
+        displayOrder: 1,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/',
+        revocationGuideText:
+          '発行した本人が、App Store Connect 右上のユーザー名 → Edit Profile → Individual API Key で Revoke する。Account Holder か Admin は、Users and Access → Integrations → App Store Connect API → Individual Keys からも失効できる。元に戻せない。有効なキーは 1 人 1 つまでのため、作り直す場合は失効してから新しいキーを発行する。',
+      },
+      {
+        name: 'In-App Purchase Key',
+        displayOrder: 2,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/configure-in-app-purchase-settings/generate-keys-for-in-app-purchases/',
+        revocationGuideText:
+          'App Store Connect の Users and Access → Integrations → Keys の In-App Purchase で Edit を押し、対象のキーを選んで Revoke Key で失効する。元に戻せない。使い続ける場合は、先に新しいキーを作って切り替える。',
+      },
+      {
+        name: 'Primary Shared Secret',
+        displayOrder: 3,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/configure-in-app-purchase-settings/generate-a-shared-secret-to-verify-receipts/',
+        revocationGuideText:
+          'App Store Connect の Users and Access → Integrations → Keys の Shared Secret で再生成し、古い値を無効にする。この値を使うすべてのアプリのレシート検証に影響する。新しい値が有効になるまで最大 24 時間かかるため、それまでは新しい値で失敗したら古い値で検証する。',
+      },
+      {
+        name: 'App-Specific Shared Secret',
+        displayOrder: 4,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/configure-in-app-purchase-settings/generate-a-shared-secret-to-verify-receipts/',
+        revocationGuideText:
+          'App Store Connect の Apps → 対象のアプリ → App Information → App-Specific Shared Secret の Manage から Regenerate で再生成し、古い値を無効にする。削除はできない。新しい値が有効になるまで最大 24 時間かかる。',
+      },
+      {
+        name: 'Webhook Secret',
+        displayOrder: 5,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/manage-your-team/manage-webhooks/',
+        revocationGuideText:
+          'App Store Connect の Users and Access → Integrations → Additional の Webhooks で対象の Webhook を開き、Secret を新しい値に変えて Save する。すぐに反映されるため、受信側のサーバーの値も同時に更新する。Webhook 自体が不要なら Delete Webhook で削除する（元に戻せない）。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: 'SendGrid',
+    displayOrder: 21,
+    // Event Webhook の署名検証に使うのは公開鍵（秘密の値ではない）ため、キータイプに含めない
+    keyTypes: [
+      {
+        name: 'API Key',
+        displayOrder: 0,
+        revocationGuideUrl:
+          'https://www.twilio.com/docs/sendgrid/ui/account-and-settings/api-keys',
+        revocationGuideText:
+          'SendGrid の Settings → API Keys で対象のキーのアクションメニューから Delete を選び、削除する。元に戻せず、このキーを使う API の呼び出しは拒否される。SMTP 送信のパスワードにも同じキーを使うため、継続利用する場合は、先に新しいキーを作って API と SMTP の利用先を切り替える。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
     // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 19,
+    displayOrder: 22,
     keyTypes: [],
     locationTypes: [
       {

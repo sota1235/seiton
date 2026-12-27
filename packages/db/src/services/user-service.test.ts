@@ -1,20 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  findFirst: vi.fn(),
-  findMany: vi.fn(),
+  /** ロックを取る 2 つの SELECT（組織の管理者 → 対象のユーザー）の結果を、実行順に返す */
+  lockedSelect: vi.fn(),
   updateSet: vi.fn(),
-  update: vi.fn(),
   transaction: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('../index', () => ({
   db: {
-    query: {
-      users: { findFirst: mocks.findFirst, findMany: mocks.findMany },
-    },
-    update: mocks.update,
     transaction: mocks.transaction,
   },
 }))
@@ -36,16 +31,20 @@ describe('updateUserRole', () => {
     const returningMock = vi.fn().mockResolvedValue([{ id: 'user-2', role: 'admin' }])
     const whereMock = vi.fn().mockReturnValue({ returning: returningMock })
     mocks.updateSet.mockReturnValue({ where: whereMock })
-    mocks.update.mockReturnValue({ set: mocks.updateSet })
 
+    mocks.lockedSelect.mockReset()
+    const lockable = { for: mocks.lockedSelect }
+    const txSelect = () => ({
+      from: () => ({ where: () => ({ ...lockable, orderBy: () => lockable }) }),
+    })
     const txUpdate = vi.fn().mockReturnValue({ set: mocks.updateSet })
     mocks.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
-      return fn({ update: txUpdate })
+      return fn({ select: txSelect, update: txUpdate })
     })
   })
 
   it('ユーザーのロールを更新して audit log を記録する', async () => {
-    mocks.findFirst.mockResolvedValue({ id: 'user-2', role: 'member', organizationId: 'org-1' })
+    mocks.lockedSelect.mockResolvedValueOnce([{ id: 'user-1' }]).mockResolvedValueOnce([{ role: 'member' }])
 
     const result = await updateUserRole({
       ...baseParams,
@@ -84,19 +83,20 @@ describe('updateUserRole', () => {
   })
 
   it('最後の admin を降格しようとすると LAST_ADMIN エラーを投げる', async () => {
-    mocks.findFirst.mockResolvedValue({ id: 'user-2', role: 'admin', organizationId: 'org-1' })
-    mocks.findMany.mockResolvedValue([{ id: 'user-2' }])
+    mocks.lockedSelect.mockResolvedValueOnce([{ id: 'user-2' }]).mockResolvedValueOnce([{ role: 'admin' }])
 
     await expect(updateUserRole({
       ...baseParams,
       targetUserId: 'user-2',
       newRole: 'member',
     })).rejects.toMatchObject({ code: 'LAST_ADMIN' })
+    expect(mocks.updateSet).not.toHaveBeenCalled()
   })
 
   it('admin が複数いる場合は降格できる', async () => {
-    mocks.findFirst.mockResolvedValue({ id: 'user-2', role: 'admin', organizationId: 'org-1' })
-    mocks.findMany.mockResolvedValue([{ id: 'user-1' }, { id: 'user-2' }])
+    mocks.lockedSelect
+      .mockResolvedValueOnce([{ id: 'user-1' }, { id: 'user-2' }])
+      .mockResolvedValueOnce([{ role: 'admin' }])
 
     const result = await updateUserRole({
       ...baseParams,
@@ -108,7 +108,7 @@ describe('updateUserRole', () => {
   })
 
   it('ユーザーが見つからない場合 NOT_FOUND エラーを投げる', async () => {
-    mocks.findFirst.mockResolvedValue(undefined)
+    mocks.lockedSelect.mockResolvedValueOnce([{ id: 'user-1' }]).mockResolvedValueOnce([])
 
     await expect(updateUserRole({
       ...baseParams,

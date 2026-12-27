@@ -17,13 +17,17 @@ import {
   releaseManagedInventoryInTx,
   hasOtherGCPIntegrations,
   findActiveScanLog,
+  endIssueLinksForIntegrationInTx,
 } from '@seiton/db'
 import { SCAN_ACTIVE_WINDOW_MINUTES } from '@seiton/queue'
-import { onepasswordServiceAccountsUrl } from '@seiton/shared'
+import { ISSUE_INTEGRATION_TYPE, onepasswordServiceAccountsUrl } from '@seiton/shared'
 import { deleteCredential } from '@seiton/credentials-db'
+import { readGitHubIssuesCredential } from '@seiton/credentials-db/reader'
 import { disableTenantServiceAccount } from '@/lib/gcp-tenant-provisioning'
 import { withAuth } from '@/lib/api-auth'
 import { integrationErrorResponse } from '@/lib/integration-errors'
+import { issueErrorResponse } from '@/lib/issue-errors'
+import { verifyIssueIntegration } from '@/lib/issue-integration'
 import { idSchema } from '@/lib/schemas'
 import {
   awsIntegrationConfigSchema,
@@ -53,7 +57,12 @@ const patchBodySchema = z
 
 /** PATCH: 表示名 / 接続設定の変更 */
 export const PATCH = withAuth(
-  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema, mapError: integrationErrorResponse },
+  {
+    sessionOnly: true,
+    permission: ['integration', 'update'],
+    params: paramsSchema,
+    mapError: (err) => integrationErrorResponse(err) ?? issueErrorResponse(err),
+  },
   async ({ organizationId, actor, params, req }) => {
     // body の検証失敗は flatten ではなく固定メッセージで返すため手書きで検証する
     const bodyParsed = patchBodySchema.safeParse(await req.json())
@@ -93,6 +102,15 @@ export const PATCH = withAuth(
           return NextResponse.json({ error: opParsed.error }, { status: 400 })
         }
         validatedConfig = opParsed.config
+      } else if (current.type === ISSUE_INTEGRATION_TYPE) {
+        const checked = await verifyIssueIntegration(
+          await readGitHubIssuesCredential(params.id, organizationId),
+          body.config['issueRepository'],
+        )
+        if (!checked.ok) {
+          return NextResponse.json({ error: checked.error }, { status: 400 })
+        }
+        validatedConfig = { issueRepository: checked.repository }
       } else {
         return NextResponse.json(
           { error: `インテグレーション種別（${current.type}）は接続設定の変更に対応していません。` },
@@ -328,6 +346,10 @@ export const DELETE = withAuth(
         .set({ status: 'disconnected', updatedAt: new Date() })
         .where(and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)))
         .returning()
+      // GitHub の Issue はそのまま残る。つなぎ直しても引き継がない（spec-issue-tracker.md §3）
+      if (row?.type === ISSUE_INTEGRATION_TYPE) {
+        await endIssueLinksForIntegrationInTx(tx, { organizationId, integrationId: id, actor })
+      }
       return row
     })
 
