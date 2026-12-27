@@ -6,6 +6,7 @@
   "main": "./src/index.ts",
   "scripts": {
     "start": "tsx src/index.ts",
+    "seed:demo": "tsx src/seed-demo.ts",
     "build": "tsc --noEmit",
     "lint": "oxlint src/",
     "typecheck": "tsc --noEmit"

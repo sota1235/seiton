@@ -64,7 +64,7 @@ export default [
   // （web-first assertion の徹底、固定待機・ElementHandle の禁止、.only の混入防止等）
   {
     ...playwright.configs["flat/recommended"],
-    files: ["e2e/**/*.ts"],
+    files: ["e2e/**/*.ts", "e2e-demo/**/*.ts"],
     rules: {
       ...playwright.configs["flat/recommended"].rules,
       "playwright/no-skipped-test": "error",

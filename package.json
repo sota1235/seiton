@@ -11,6 +11,7 @@
     "test": "pnpm -r run test",
     "test:coverage": "pnpm -r run test:coverage",
     "test:e2e": "pnpm --filter @seiton/web run test:e2e",
+    "test:e2e:demo": "pnpm --filter @seiton/web run test:e2e:demo",
     "test:integration": "pnpm --workspace-concurrency=1 --filter @seiton/db --filter @seiton/scanner run test:integration",
     "lint:docs": "textlint 'apps/web/content/docs/**/*.md'",
     "lint:docs:fix": "textlint --fix 'apps/web/content/docs/**/*.md'",
@@ -19,6 +20,7 @@
     "db:seed": "pnpm --filter @seiton/db run seed",
     "storybook": "pnpm --filter @seiton/web run storybook",
     "storybook:build": "pnpm --filter @seiton/web run storybook:build",
+    "db:seed:demo": "pnpm --filter @seiton/migration run seed:demo",
     "db:erd": "drizzle-erd --in packages/db/src/schema/index.ts --out docs/erd.svg",
     "credentials-db:generate": "pnpm --filter @seiton/credentials-db run generate",
     "credentials-db:migrate": "pnpm --filter @seiton/credentials-db run migrate"

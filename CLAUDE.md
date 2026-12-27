@@ -248,6 +248,12 @@ pnpm test
 pnpm test:e2e
 ```
 
+**デモモード（`apps/web/src/lib/demo-mode.ts`・`apps/web/src/proxy.ts`）、デモデータ（`packages/db/src/seeds/demo/`）、Task の種別を変更した場合は、デモの E2E も実行すること**（準備は `docs/guides/demo.md`）：
+
+```bash
+pnpm test:e2e:demo
+```
+
 **`apps/web/content/docs/` 配下のドキュメントを変更した場合は、表記揺れチェックも実行すること：**
 
 ```bash

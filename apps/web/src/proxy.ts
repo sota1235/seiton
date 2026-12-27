@@ -1,9 +1,10 @@
-import { auth } from '@/lib/auth'
-import { NextResponse } from 'next/server'
+import { withSession } from '@/lib/auth'
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server'
 import { parseApiTokenHeader } from '@seiton/shared/api-token'
+import { decideDemoRequest, isDemoMode } from '@/lib/demo-mode'
 import { CLI_AUTHORIZE_PATH, loginRedirectTarget } from '@/lib/login-redirect'
 
-export default auth((req) => {
+const authProxy = withSession((req) => {
   const isLoggedIn = !!req.auth
   const { pathname } = req.nextUrl
 
@@ -44,6 +45,24 @@ export default auth((req) => {
     )
   }
 })
+
+/** デモモードでは、ログインを求めない代わりに読み取り以外を拒否する（docs/specs/spec-demo.md §3） */
+function demoProxy(req: NextRequest): NextResponse {
+  const decision = decideDemoRequest(req.method, req.nextUrl.pathname)
+  switch (decision.type) {
+    case 'reject':
+      return NextResponse.json({ error: decision.message, code: 'DEMO_READ_ONLY' }, { status: 403 })
+    case 'redirect':
+      return NextResponse.redirect(new URL(decision.path, req.url))
+    case 'allow':
+      return NextResponse.next()
+  }
+}
+
+export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  // authProxy の型は Route Handler としての呼び出しも兼ねるため、第 2 引数の型だけ合わせる
+  return isDemoMode() ? demoProxy(req) : authProxy(req, event as never)
+}
 
 export const config = {
   matcher: ['/((?!api/auth|api/health|_next/static|_next/image|favicon.ico).*)'],
