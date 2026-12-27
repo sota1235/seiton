@@ -3,6 +3,8 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { User } from 'lucide-react'
+import { EmptyState } from '@/components/empty-state'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { TaskCard, TASK_TYPE_LABELS } from './components/task-card'
 import type { TaskItem } from './components/task-card'
@@ -36,6 +38,8 @@ export default function InboxPage() {
     () => Object.fromEntries(TASK_TAB_VALUES.map((value) => [value, 0])) as Counts,
   )
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [retryCount, setRetryCount] = useState(0)
   const [activeTab, setActiveTab] = useState<TabType>(() => parseTab(searchParams.get('tab')))
   const [myTask, setMyTask] = useState(() => parseMyTask(searchParams.get('myTask')))
 
@@ -68,6 +72,7 @@ export default function InboxPage() {
 
   const fetchTasks = useCallback(async (signal: AbortSignal) => {
     setLoading(true)
+    setLoadFailed(false)
     try {
       const params = new URLSearchParams({ type: activeTab })
       if (myTask) {
@@ -80,7 +85,9 @@ export default function InboxPage() {
       setTasks(data.tasks)
       setCounts(data.counts)
     } catch (err) {
-      if (!signal.aborted) console.error(err)
+      if (signal.aborted) return
+      console.error(err)
+      setLoadFailed(true)
     } finally {
       if (!signal.aborted) setLoading(false)
     }
@@ -91,7 +98,7 @@ export default function InboxPage() {
     const controller = new AbortController()
     fetchTasks(controller.signal)
     return () => controller.abort()
-  }, [fetchTasks])
+  }, [fetchTasks, retryCount])
 
   return (
     <div className="p-4 sm:p-8 max-w-4xl">
@@ -133,10 +140,10 @@ export default function InboxPage() {
 
       {loading ? (
         <LoadingIndicator />
+      ) : loadFailed ? (
+        <LoadError onRetry={() => setRetryCount((count) => count + 1)} />
       ) : tasks.length === 0 ? (
-        <div className="text-center py-16 text-muted-foreground">
-          <p>No open tasks.</p>
-        </div>
+        <EmptyState message="対応が必要なタスクはありません。" />
       ) : (
         <div className="space-y-3">
           {tasks.map((task) => (

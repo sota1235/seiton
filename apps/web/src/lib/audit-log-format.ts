@@ -1,0 +1,223 @@
+import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db/constants'
+import { NOTE_CATEGORY_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { formatDate } from '@/lib/utils'
+
+export type AuditLogEntry = {
+  id: string
+  actorType: string
+  actorId: string | null
+  /** 操作した人の名前。システムの操作や、ユーザーを特定できないときは null */
+  actorName?: string | null
+  /** actorType が api_token のときのトークン名（CLI 経由の操作） */
+  apiTokenName?: string | null
+  action: string
+  resourceType: string
+  resourceId: string
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+  /** before / after に含まれる ID と表示名の対応。削除済みなどで引けない ID は含まれない */
+  references?: Record<string, string>
+  createdAt: string
+}
+
+export type AuditReferenceKind =
+  | 'service'
+  | 'keyType'
+  | 'locationType'
+  | 'team'
+  | 'user'
+  | 'location'
+  | 'credential'
+  | 'integration'
+
+type FieldDefinition = {
+  label: string
+  /** 値が ID（またはその配列）のとき、何の ID か */
+  reference?: AuditReferenceKind
+  format?: (value: unknown) => string
+}
+
+const optionLabel = (options: readonly { value: string; label: string }[]) => (value: unknown) =>
+  options.find((option) => option.value === value)?.label ?? String(value)
+
+const STATUS_OPTIONS = [
+  { value: 'active', label: '有効' },
+  { value: 'archived', label: 'アーカイブ済み' },
+]
+
+/** 監査ログの before / after のキーと、画面での項目名。ここにないキーは画面に出さない */
+const FIELDS: Record<string, FieldDefinition> = {
+  name: { label: '名前' },
+  title: { label: 'タイトル' },
+  description: { label: '説明' },
+  identifier: { label: '識別子' },
+  serviceId: { label: 'サービス', reference: 'service' },
+  serviceName: { label: 'サービス' },
+  keyTypeId: { label: 'キータイプ', reference: 'keyType' },
+  keyType: { label: 'キータイプ' },
+  typeId: { label: 'タイプ', reference: 'locationType' },
+  purpose: { label: '用途' },
+  permissions: { label: '権限', format: formatPermissions },
+  ownerTeamId: { label: 'オーナーチーム', reference: 'team' },
+  sensitivityLevel: { label: '機密レベル', format: optionLabel(SENSITIVITY_OPTIONS) },
+  rotationPeriodDays: { label: 'ローテーション間隔（日）' },
+  lastRotatedAt: { label: '最終ローテーション日', format: (value) => formatDate(String(value)) },
+  configUrl: { label: '設定画面の URL' },
+  note: { label: 'Note' },
+  // 本文は長く、履歴の行には収まらないため、変更があったことだけを示す
+  body: { label: 'メモ', format: () => '変更あり' },
+  category: { label: 'カテゴリ', format: optionLabel(NOTE_CATEGORY_OPTIONS) },
+  status: { label: '状態', format: optionLabel(STATUS_OPTIONS) },
+  plannedActionNote: { label: 'メモ' },
+  linkedLocationCount: { label: '紐付けた Location の数' },
+  adminUserIds: { label: '管理者', reference: 'user' },
+  userId: { label: '管理者', reference: 'user' },
+  locationId: { label: 'Location', reference: 'location' },
+  credentialIds: { label: 'Credential', reference: 'credential' },
+  managedIntegrationId: { label: 'インテグレーション', reference: 'integration' },
+  noteTitle: { label: 'ノート' },
+  severity: { label: '重大度' },
+  policyName: { label: 'ポリシー' },
+}
+
+/** ノートの画面では、同じキーでも項目名が違う */
+const NOTE_FIELD_LABELS: Record<string, string> = { ownerTeamId: '管理チーム' }
+
+/** 項目名がアクション名と重複し、出しても情報が増えない組み合わせ */
+const REDUNDANT_FIELDS: Record<string, string[]> = {
+  [AUDIT_ACTIONS.CREDENTIAL_ARCHIVE]: ['status'],
+  [AUDIT_ACTIONS.CREDENTIAL_RESTORE]: ['status'],
+  [AUDIT_ACTIONS.CREDENTIAL_REVOKE]: ['status'],
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  [AUDIT_ACTIONS.CREDENTIAL_CREATE]: 'Credential を作成',
+  [AUDIT_ACTIONS.ENRICHMENT_CREATE]: 'Credential を登録',
+  [AUDIT_ACTIONS.CREDENTIAL_UPDATE]: 'Credential を更新',
+  [AUDIT_ACTIONS.CREDENTIAL_REVOKE]: 'Credential を無効化', // 旧アクションの表示（過去ログ用）
+  [AUDIT_ACTIONS.CREDENTIAL_ARCHIVE]: 'Credential をアーカイブ',
+  [AUDIT_ACTIONS.CREDENTIAL_RESTORE]: 'Credential を復元',
+  // CREDENTIAL_PLANNED_ACTION_UPDATE は after の内容で auditActionLabel が出し分ける
+  [AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD]: '管理者を追加',
+  [AUDIT_ACTIONS.CREDENTIAL_ADMIN_REMOVE]: '管理者を削除',
+  [AUDIT_ACTIONS.NHI_LINK_CREATE]: 'Location を紐付け',
+  [AUDIT_ACTIONS.NHI_LINK_DELETE]: 'Location の紐付けを解除',
+  [AUDIT_ACTIONS.LOCATION_CREATE]: 'Location を作成',
+  [AUDIT_ACTIONS.LOCATION_UPDATE]: 'Location を更新',
+  [AUDIT_ACTIONS.LOCATION_DELETE]: 'Location をアーカイブ',
+  [AUDIT_ACTIONS.LOCATION_RESTORE]: 'Location を復元',
+  [AUDIT_ACTIONS.LOCATION_ADMIN_ADD]: '管理者を追加',
+  [AUDIT_ACTIONS.LOCATION_ADMIN_REMOVE]: '管理者を削除',
+  [AUDIT_ACTIONS.NOTE_CREATE]: 'ノートを作成',
+  [AUDIT_ACTIONS.NOTE_UPDATE]: 'ノートを更新',
+  [AUDIT_ACTIONS.NOTE_ADMIN_ADD]: '管理者を追加',
+  [AUDIT_ACTIONS.NOTE_ADMIN_REMOVE]: '管理者を削除',
+  [AUDIT_ACTIONS.RISK_DETECT]: 'リスクを検出',
+  [AUDIT_ACTIONS.RISK_RESOLVE]: 'リスクを解決',
+}
+
+/** 同じアクションでも内容で文言が変わるものは、before / after を見て出し分ける */
+export function auditActionLabel(log: AuditLogEntry): string {
+  if (log.action === AUDIT_ACTIONS.CREDENTIAL_PLANNED_ACTION_UPDATE) {
+    if (log.after?.['plannedAction'] !== 'revoke') return '廃止予定から元に戻した'
+    // 宣言済みのまま再設定された場合はメモの変更
+    return log.before?.['plannedAction'] === 'revoke' ? '廃止予定のメモを変更した' : '廃止予定に変更した'
+  }
+  // ノートへの追加・除外は、ノート側と Credential 側の両方の履歴に同じアクションで残る
+  const onNote = log.resourceType === RESOURCE_TYPES.NOTE
+  if (log.action === AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD) {
+    return onNote ? 'Credential を追加' : 'ノートに追加'
+  }
+  if (log.action === AUDIT_ACTIONS.NOTE_CREDENTIAL_REMOVE) {
+    return onNote ? 'Credential を除外' : 'ノートから除外'
+  }
+  return ACTION_LABELS[log.action] ?? log.action
+}
+
+/** 誰の操作か。CLI は、誰のどのトークンによるものかを併記する */
+export function auditActorLabel(log: AuditLogEntry): string {
+  switch (log.actorType) {
+    case 'user':
+      return log.actorName ?? 'ユーザー'
+    case 'api_token': {
+      const cli = log.apiTokenName ? `CLI（${log.apiTokenName}）` : 'CLI'
+      return log.actorName ? `${log.actorName} ${cli}` : cli
+    }
+    case 'slack_user':
+      return log.actorName ? `${log.actorName} Slack` : 'Slack ユーザー'
+    case 'system':
+      return 'システム'
+    default:
+      return log.actorType
+  }
+}
+
+const isEmpty = (value: unknown) =>
+  value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)
+
+/** 権限は入力経路で形が違う。自由入力の文字列だけを表示し、発行元から取得した構造は変更の有無だけを示す */
+function formatPermissions(value: unknown): string {
+  const freeText =
+    typeof value === 'object' && value !== null ? (value as { freeText?: unknown }).freeText : value
+  return typeof freeText === 'string' && freeText !== '' ? freeText : '変更あり'
+}
+
+/** 1 つの項目に並べる名前の上限。ノートへの一括追加では ID が数百件になりうる */
+const MAX_REFERENCE_NAMES = 5
+
+function formatReference(value: unknown, references: Record<string, string>): string {
+  const ids = Array.isArray(value) ? value : [value]
+  const names = ids
+    .slice(0, MAX_REFERENCE_NAMES)
+    .map((id) => (Object.hasOwn(references, String(id)) ? references[String(id)] : '（削除済み）'))
+    .join('、')
+  return ids.length > MAX_REFERENCE_NAMES ? `${names} ほか ${ids.length - MAX_REFERENCE_NAMES} 件` : names
+}
+
+export type AuditChange = { label: string; value: string }
+
+/**
+ * 変更内容を「項目名: 値」の並びにする。変更後の値を出し、削除・解除のように
+ * 変更後がない操作では変更前の値を出す。値が変わっていない項目は出さない
+ */
+export function auditChanges(log: AuditLogEntry): AuditChange[] {
+  const before = log.before ?? {}
+  const hasAfter = log.after !== null && Object.keys(log.after).length > 0
+  const source = hasAfter ? log.after! : before
+  const labelOf = (key: string, field: FieldDefinition) =>
+    (log.resourceType === RESOURCE_TYPES.NOTE ? NOTE_FIELD_LABELS[key] : undefined) ?? field.label
+  const redundant = REDUNDANT_FIELDS[log.action] ?? []
+
+  // 保存された JSON はキーの順序を保たないため、FIELDS に書いた順で並べる
+  return Object.entries(FIELDS).flatMap(([key, field]) => {
+    if (!Object.hasOwn(source, key) || redundant.includes(key)) return []
+    const value = source[key]
+
+    if (hasAfter) {
+      const previous = before[key]
+      if (isEmpty(value) && isEmpty(previous)) return []
+      if (JSON.stringify(previous) === JSON.stringify(value)) return []
+    }
+    if (isEmpty(value)) return hasAfter ? [{ label: labelOf(key, field), value: '未設定' }] : []
+
+    const text = field.reference
+      ? formatReference(value, log.references ?? {})
+      : (field.format?.(value) ?? String(value))
+    return [{ label: labelOf(key, field), value: text }]
+  })
+}
+
+/** before / after に含まれる ID のうち、画面に名前を出すものを種類ごとに集める（サーバー側で表示名を引くため） */
+export function collectAuditReferences(
+  log: Pick<AuditLogEntry, 'before' | 'after'>,
+): { kind: AuditReferenceKind; id: string }[] {
+  return [log.before, log.after].flatMap((values) =>
+    Object.entries(values ?? {}).flatMap(([key, value]) => {
+      const kind = Object.hasOwn(FIELDS, key) ? FIELDS[key]!.reference : undefined
+      if (!kind) return []
+      return (Array.isArray(value) ? value.slice(0, MAX_REFERENCE_NAMES) : [value])
+        .filter((id): id is string => typeof id === 'string' && id !== '')
+        .map((id) => ({ kind, id }))
+    }),
+  )
+}

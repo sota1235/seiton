@@ -4,9 +4,10 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Archive, ArchiveRestore, ArrowLeft, NotebookText, Pencil, Trash2 } from 'lucide-react'
-import { formatDate } from '@/lib/utils'
 import { mutateOrAlert } from '@/lib/api-error'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { AuditHistorySection, type AuditLogEntry } from '../../inventory/components/audit-history-section'
 import { NoteMetadataPanel } from './components/note-metadata-panel'
 import { NoteBodySection } from './components/note-body-section'
 import { NoteCredentialTable } from './components/note-credential-table'
@@ -33,32 +34,16 @@ type NoteDetail = {
   updatedAt: string
 }
 
-type HistoryLog = {
-  id: string
-  action: string
-  actorId: string | null
-  before: unknown
-  after: unknown
-  createdAt: string
-}
-
-const ACTION_LABELS: Record<string, string> = {
-  'note.create': 'ノートを作成',
-  'note.update': 'メタデータを更新',
-  'note_credential.add': 'Credential を追加',
-  'note_credential.remove': 'Credential を除外',
-  'note_admin.add': '管理者を追加',
-  'note_admin.remove': '管理者を削除',
-}
-
 export default function NoteDetailPage() {
   const params = useParams()
   const router = useRouter()
   const noteId = params.noteId as string
 
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [note, setNote] = useState<NoteDetail | null>(null)
-  const [history, setHistory] = useState<HistoryLog[]>([])
+  const [historyFailed, setHistoryFailed] = useState(false)
+  const [history, setHistory] = useState<AuditLogEntry[]>([])
   const [users, setUsers] = useState<AdminCandidate[]>([])
   const [teams, setTeams] = useState<TeamOption[]>([])
 
@@ -80,13 +65,20 @@ export default function NoteDetailPage() {
     const seq = ++noteRequestSeq.current
     try {
       const res = await fetch(`/api/notes/${noteId}`)
+      if (res.status === 404) {
+        if (seq !== noteRequestSeq.current) return
+        setNote(null)
+        setLoadFailed(false)
+        return
+      }
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       if (seq !== noteRequestSeq.current) return
       setNote(data.note)
+      setLoadFailed(false)
     } catch (err) {
       console.error(err)
-      if (seq === noteRequestSeq.current) setNote(null)
+      if (seq === noteRequestSeq.current) setLoadFailed(true)
     } finally {
       if (seq === noteRequestSeq.current) setLoading(false)
     }
@@ -97,12 +89,14 @@ export default function NoteDetailPage() {
     const seq = ++historyRequestSeq.current
     try {
       const res = await fetch(`/api/notes/${noteId}/history?limit=20`)
-      if (!res.ok) return
+      if (!res.ok) throw new Error('Failed to fetch history')
       const data = await res.json()
       if (seq !== historyRequestSeq.current) return
       setHistory(data.logs)
+      setHistoryFailed(false)
     } catch (err) {
       console.error(err)
+      if (seq === historyRequestSeq.current) setHistoryFailed(true)
     }
   }, [noteId])
 
@@ -278,6 +272,19 @@ export default function NoteDetailPage() {
     )
   }
 
+  if (loadFailed) {
+    return (
+      <div className="p-4 sm:p-8 max-w-4xl">
+        <LoadError
+          onRetry={() => {
+            setLoading(true)
+            refresh()
+          }}
+        />
+      </div>
+    )
+  }
+
   if (!note) {
     return (
       <div className="p-4 sm:p-8 max-w-4xl">
@@ -432,21 +439,14 @@ export default function NoteDetailPage() {
         isSubmitting={isMutatingMember}
       />
 
-      <div className="border rounded-lg p-4 bg-white">
-        <h3 className="text-sm font-semibold text-gray-900 mb-3">履歴</h3>
-        {history.length === 0 ? (
-          <p className="text-sm text-gray-400">履歴はまだありません。</p>
-        ) : (
-          <ul className="space-y-2">
-            {history.map((log) => (
-              <li key={log.id} className="flex items-center gap-3 text-sm">
-                <span className="text-xs text-gray-400 shrink-0 w-36">{formatDate(log.createdAt)}</span>
-                <span className="text-gray-700">{ACTION_LABELS[log.action] ?? log.action}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {historyFailed ? (
+        <section className="border rounded-lg p-5 bg-white">
+          <h3 className="text-sm font-semibold text-gray-900">変更履歴</h3>
+          <LoadError className="py-6" onRetry={fetchHistory} />
+        </section>
+      ) : (
+        <AuditHistorySection logs={history} />
+      )}
 
       <MultiSelectPickerDialog
         open={addDialogOpen}

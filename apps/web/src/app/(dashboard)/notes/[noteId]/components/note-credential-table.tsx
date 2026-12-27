@@ -9,6 +9,7 @@ import { ServiceIcon } from '@/components/icons'
 
 export type NoteCredentialRow = {
   id: string
+  name: string | null
   serviceName: string | null
   keyTypeName: string | null
   identifierHint: string | null
@@ -42,6 +43,10 @@ function isLocked(cred: NoteCredentialRow, isSystemNote?: boolean): boolean {
   return !!isSystemNote && !!cred.managedIntegration
 }
 
+function typeLabel(cred: NoteCredentialRow): string {
+  return [cred.serviceName, cred.keyTypeName].filter(Boolean).join(' / ')
+}
+
 export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving, isSystemNote }: NoteCredentialTableProps) {
   return (
     <div className="border rounded-lg p-4 bg-white" data-testid="note-credentials-section">
@@ -65,7 +70,7 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving, 
           <table className="min-w-[700px] w-full text-sm">
             <thead className="border-b">
               <tr className="text-left text-xs text-gray-500">
-                <th className="py-2 pr-4 font-medium">サービス / 種別</th>
+                <th className="py-2 pr-4 font-medium">Credential</th>
                 <th className="py-2 pr-4 font-medium">機密性</th>
                 <th className="py-2 pr-4 font-medium">ローテ周期</th>
                 <th className="py-2 pr-4 font-medium">最終ローテ</th>
@@ -77,31 +82,30 @@ export function NoteCredentialTable({ credentials, onAdd, onRemove, isRemoving, 
               {credentials.map((cred) => (
                 <tr key={cred.id} className="hover:bg-gray-50 transition-colors">
                   <td className="py-2.5 pr-4">
-                    <Link
-                      href={`/inventory/credentials/${cred.id}`}
-                      className="text-gray-900 hover:text-blue-600 transition-colors"
-                    >
-                      {cred.serviceName && (
-                        <ServiceIcon serviceName={cred.serviceName} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Link
+                        href={`/inventory/credentials/${cred.id}`}
+                        className="font-medium text-gray-900 hover:text-blue-600 transition-colors break-all"
+                      >
+                        {cred.serviceName && (
+                          <ServiceIcon serviceName={cred.serviceName} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
+                        )}
+                        {/* 名前がない行は、サービスと種別を見出しにする */}
+                        {cred.name ?? (typeLabel(cred) || cred.id)}
+                      </Link>
+                      {cred.status === 'archived' && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
+                          アーカイブ
+                        </span>
                       )}
-                      {[cred.serviceName, cred.keyTypeName].filter(Boolean).join(' / ') || cred.id}
-                    </Link>
-                    {cred.identifierHint && (
-                      <span className="ml-1.5 text-xs font-mono text-gray-400">
-                        ••••{cred.identifierHint}
-                      </span>
-                    )}
-                    {cred.status === 'archived' && (
-                      <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
-                        アーカイブ
-                      </span>
-                    )}
-                    {cred.managedIntegration && (
-                      <ManagedBadge
-                        integrationName={cred.managedIntegration.displayName}
-                        className="ml-1.5"
-                      />
-                    )}
+                      {cred.managedIntegration && (
+                        <ManagedBadge integrationName={cred.managedIntegration.displayName} />
+                      )}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500">
+                      {cred.name && typeLabel(cred)}
+                      {cred.identifierHint && <span className="font-mono text-gray-400">••••{cred.identifierHint}</span>}
+                    </div>
                   </td>
                   <td className="py-2.5 pr-4">
                     <SensitivityBadge level={cred.sensitivityLevel} />

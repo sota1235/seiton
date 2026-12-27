@@ -18,6 +18,8 @@ export type UnlinkedTask = {
 export type RotationDueTask = {
   taskType: 'rotation_due'
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   lastRotatedAt: Date | null
@@ -28,6 +30,8 @@ export type RotationDueTask = {
 export type ExpiringSoonTask = {
   taskType: 'expiring_soon'
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   identifierHint: string | null
@@ -40,6 +44,8 @@ export type ExpiringSoonTask = {
 export type ExpiredTask = {
   taskType: 'expired'
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   identifierHint: string | null
@@ -49,6 +55,8 @@ export type ExpiredTask = {
 export type NoteUnattachedTask = {
   taskType: 'note_unattached'
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   identifierHint: string | null
@@ -246,6 +254,7 @@ function activeCredentialConditions(organizationId: string): SQL[] {
 /** Credential 系タスク全種別で共通の表示列 */
 const credentialTaskBaseSelectFields = {
   credentialId: identityCredentials.id,
+  credentialName: identityCredentials.name,
   serviceName: services.name,
   keyTypeName: credentialKeyTypes.name,
 }
@@ -259,6 +268,8 @@ const credentialTaskSelectFields = {
 
 type CredentialTaskRow = {
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   identifierHint: string | null
@@ -283,6 +294,8 @@ const rotationDueSelectFields = {
 // rotationPeriodDays は base 条件（IS NOT NULL）で絞っているため非 null として扱う
 export function toRotationDueTask(row: {
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   lastRotatedAt: Date | null
@@ -334,6 +347,8 @@ export async function getNoteUnattachedTasks(organizationId: string, userId?: st
 export type RevokePendingTask = {
   taskType: 'revoke_pending'
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   identifierHint: string | null
@@ -343,6 +358,8 @@ export type RevokePendingTask = {
 export type IssuerDeadTask = {
   taskType: 'issuer_dead'
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   identifierHint: string | null
@@ -353,6 +370,8 @@ export type IssuerDeadTask = {
 export type IssuerMissingTask = {
   taskType: 'issuer_missing'
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   identifierHint: string | null
@@ -362,6 +381,8 @@ export type IssuerMissingTask = {
 export type LinksAllDeadTask = {
   taskType: 'links_all_dead'
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   identifierHint: string | null
@@ -613,6 +634,8 @@ export type IntegrationDisconnectedTask = {
   entity: 'location' | 'credential'
   entityId: string
   displayName: string
+  /** displayName を補う、サービスと種別。displayName がすでに同じ内容のときは null */
+  detail: string | null
   serviceName: string
   integrationName: string
 }
@@ -681,7 +704,8 @@ export async function getIntegrationDisconnectedTasks(
       (conditions) => db
         .select({
           credentialId: identityCredentials.id,
-          displayName: sql<string>`${services.name} || ' / ' || ${credentialKeyTypes.name}`,
+          credentialName: identityCredentials.name,
+          keyTypeName: credentialKeyTypes.name,
           serviceName: services.name,
           integrationName: integrations.displayName,
         })
@@ -700,14 +724,20 @@ export async function getIntegrationDisconnectedTasks(
       taskType: 'integration_disconnected' as const,
       entity: 'location' as const,
       ...row,
+      detail: row.serviceName,
     })),
     // credentialId は queryCredentialTaskRows の重複排除キーとして取得しており、Task 上では entityId に載せ替える
-    ...credentialRows.map(({ credentialId, ...row }) => ({
-      taskType: 'integration_disconnected' as const,
-      entity: 'credential' as const,
-      entityId: credentialId,
-      ...row,
-    })),
+    ...credentialRows.map(({ credentialId, credentialName, keyTypeName, ...row }) => {
+      const typeLabel = `${row.serviceName} / ${keyTypeName}`
+      return {
+        taskType: 'integration_disconnected' as const,
+        entity: 'credential' as const,
+        entityId: credentialId,
+        displayName: credentialName ?? typeLabel,
+        detail: credentialName ? typeLabel : null,
+        ...row,
+      }
+    }),
   ]
 }
 
@@ -734,6 +764,8 @@ export async function countIntegrationDisconnectedTasks(
 export type ArchivedButPresentTask = {
   taskType: 'archived_but_present'
   credentialId: string
+  /** 任意の表示名。未設定なら null */
+  credentialName: string | null
   serviceName: string
   keyTypeName: string
   identifierHint: string | null

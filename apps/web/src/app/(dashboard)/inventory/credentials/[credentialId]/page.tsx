@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { InventoryBackLink } from '../../components/inventory-back-link'
 import { CredentialDetailHeader } from './components/credential-detail-header'
@@ -36,11 +37,17 @@ type CredentialDetailData = {
   hasMore: boolean
 }
 
+/** 日付の入力欄（YYYY-MM-DD）の値にする。未設定なら空文字 */
+function toDateInputValue(value: string | null | undefined): string {
+  return value?.split('T')[0] ?? ''
+}
+
 export default function CredentialDetailPage() {
   const params = useParams()
   const credentialId = params.credentialId as string
 
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [data, setData] = useState<CredentialDetailData | null>(null)
   const [showEditForm, setShowEditForm] = useState(false)
   const [editSubmitting, setEditSubmitting] = useState(false)
@@ -62,11 +69,18 @@ export default function CredentialDetailPage() {
   const fetchDetail = useCallback(async () => {
     try {
       const res = await fetch(`/api/inventory/credentials/${credentialId}`)
+      if (res.status === 404) {
+        setData(null)
+        setLoadFailed(false)
+        return
+      }
       if (!res.ok) throw new Error('Failed to fetch detail')
       const detailData = await res.json()
       setData(detailData)
+      setLoadFailed(false)
     } catch (err) {
       console.error(err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -104,9 +118,12 @@ export default function CredentialDetailPage() {
       if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
       if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
       if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
-      body.lastRotatedAt = formData.lastRotatedAt
-        ? new Date(formData.lastRotatedAt).toISOString()
-        : null
+      // 日付も変更したときだけ送る。フォームは日付までしか持たず、送ると記録済みの時刻が失われるため
+      if (formData.lastRotatedAt !== toDateInputValue(data?.credential.lastRotatedAt)) {
+        body.lastRotatedAt = formData.lastRotatedAt
+          ? new Date(formData.lastRotatedAt).toISOString()
+          : null
+      }
 
       const res = await fetch(`/api/inventory/credentials/${credentialId}`, {
         method: 'PATCH',
@@ -250,6 +267,20 @@ export default function CredentialDetailPage() {
     )
   }
 
+  if (loadFailed) {
+    return (
+      <div className="p-4 sm:p-8">
+        <InventoryBackLink fallbackTab="credentials" />
+        <LoadError
+          onRetry={() => {
+            setLoading(true)
+            fetchDetail()
+          }}
+        />
+      </div>
+    )
+  }
+
   if (!data) {
     return (
       <div className="p-4 sm:p-8">
@@ -267,7 +298,7 @@ export default function CredentialDetailPage() {
     ownerTeamId: data.credential.ownerTeamId ?? '',
     sensitivityLevel: data.credential.sensitivityLevel,
     rotationPeriodDays: data.credential.rotationPeriodDays?.toString() ?? '',
-    lastRotatedAt: data.credential.lastRotatedAt ? data.credential.lastRotatedAt.split('T')[0] ?? '' : '',
+    lastRotatedAt: toDateInputValue(data.credential.lastRotatedAt),
   }
 
   return (

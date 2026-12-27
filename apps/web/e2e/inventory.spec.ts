@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { E2E_ADMIN_USER } from './env'
 import { createCredential, createLocation, createServiceFixture, uniqueName } from './helpers'
 
 test.describe('Inventory', () => {
@@ -64,7 +65,16 @@ test.describe('Inventory', () => {
 
     await expect(page.getByRole('heading', { name: newName })).toBeVisible()
     // 変更履歴に変更後の名前が記録される
-    await expect(page.getByText(`name: ${newName}`)).toBeVisible()
+    const history = page.getByTestId('audit-log-row').filter({ hasText: 'Credential を更新' })
+    await expect(history).toContainText(`名前: ${newName}`)
+    await expect(history).toContainText(E2E_ADMIN_USER.name)
+    // 値が変わっていない項目は出さない
+    await expect(history).not.toContainText('サービス:')
+    // 登録時の記録は、ID ではなく名前で読める
+    const created = page.getByTestId('audit-log-row').filter({ hasText: 'Credential を作成' })
+    await expect(created).toContainText(`サービス: ${fixture.serviceName}`)
+    await expect(created).toContainText(`キータイプ: ${fixture.keyTypeName}`)
+    await expect(created).toContainText(`管理者: ${E2E_ADMIN_USER.name}`)
 
     await page.goto('/inventory?tab=credentials')
     await page.getByPlaceholder('名前で検索...').fill(newName)
@@ -580,5 +590,61 @@ test.describe('Inventory', () => {
     await expect(page.getByText('アーカイブ', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: '復元' }).click()
     await expect(page.getByText('稼働中', { exact: true })).toBeVisible()
+  })
+
+  test('一覧を取得できないときは、空の一覧ではなくエラーを表示し、再読み込みで復帰できる', async ({ page }) => {
+    let failing = true
+    await page.route('**/api/inventory/credentials?*', (route) =>
+      failing ? route.fulfill({ status: 500, json: { error: 'error' } }) : route.fulfill({ json: { items: [] } }),
+    )
+    await page.goto('/inventory?tab=credentials')
+    await expect(page.getByText('読み込みに失敗しました。')).toBeVisible()
+
+    failing = false
+    await page.getByRole('button', { name: '再読み込み' }).click()
+    await expect(page.getByText('読み込みに失敗しました。')).toBeHidden()
+  })
+
+  test('切り替える前のタブの取得が後から失敗しても、表示中の一覧はエラーにならない', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const name = uniqueName('cred')
+    await createCredential(request, fixture, { name })
+    let failLocations = () => {}
+    const switched = new Promise<void>((resolve) => (failLocations = resolve))
+    await page.route('**/api/inventory/locations?*', async (route) => {
+      await switched
+      await route.fulfill({ status: 500, json: { error: 'error' } })
+    })
+
+    await page.goto('/inventory')
+    await page.getByRole('button', { name: 'Credential', exact: true }).click()
+    await expect(page.getByRole('link', { name })).toBeVisible()
+    const failed = page.waitForResponse('**/api/inventory/locations?*')
+    failLocations()
+    await (await failed).finished()
+    // 応答が画面に反映される機会を与えてから、表示が変わっていないことを確かめる
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await expect(page.getByRole('link', { name })).toBeVisible()
+    await expect(page.getByText('読み込みに失敗しました。')).toBeHidden()
+  })
+
+  test('最終ローテーション日を変えずに保存すると、記録済みの時刻が残り、履歴にも出ない', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+    const lastRotatedAt = '2026-01-02T03:04:05.000Z'
+    const patched = await request.patch(`/api/inventory/credentials/${credential.id}`, { data: { lastRotatedAt } })
+    expect(patched.ok()).toBe(true)
+    const newName = uniqueName('cred')
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await page.getByRole('button', { name: '編集' }).click()
+    await page.getByLabel('名前', { exact: true }).fill(newName)
+    await page.getByRole('button', { name: '保存する' }).click()
+
+    const renamed = page.getByTestId('audit-log-row').filter({ hasText: `名前: ${newName}` })
+    await expect(renamed).toBeVisible()
+    await expect(renamed).not.toContainText('最終ローテーション日')
+    const detail = await (await request.get(`/api/inventory/credentials/${credential.id}`)).json()
+    expect(detail.credential.lastRotatedAt).toBe(lastRotatedAt)
   })
 })

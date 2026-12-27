@@ -4,6 +4,7 @@ import { apiErrorMessage } from '@/lib/api-error'
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import NextLink from 'next/link'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { InventoryBackLink } from '../components/inventory-back-link'
 import { LocationDetailHeader } from './components/location-detail-header'
@@ -35,6 +36,7 @@ export default function InventoryDetailPage() {
   const nhiId = params.nhiId as string
 
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [data, setData] = useState<DetailData | null>(null)
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
   const [hasMoreLogs, setHasMoreLogs] = useState(false)
@@ -53,12 +55,17 @@ export default function InventoryDetailPage() {
 
   const fetchDetail = useCallback(async () => {
     setLoading(true)
+    setLoadFailed(false)
     try {
       const HISTORY_PREVIEW_LIMIT = 5
       const [detailRes, historyRes] = await Promise.all([
         fetch(`/api/inventory/${nhiId}`),
         fetch(`/api/inventory/${nhiId}/history?limit=${HISTORY_PREVIEW_LIMIT}`),
       ])
+      if (detailRes.status === 404) {
+        setData(null)
+        return
+      }
       if (!detailRes.ok) throw new Error('Failed to fetch detail')
       if (!historyRes.ok) throw new Error('Failed to fetch history')
 
@@ -70,6 +77,7 @@ export default function InventoryDetailPage() {
       setHasMoreLogs(historyData.hasMore ?? false)
     } catch (err) {
       console.error(err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -199,6 +207,15 @@ export default function InventoryDetailPage() {
   if (loading) {
     return (
       <LoadingIndicator className="p-4 sm:p-8 py-16" />
+    )
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="p-4 sm:p-8">
+        <InventoryBackLink fallbackTab="locations" />
+        <LoadError onRetry={fetchDetail} />
+      </div>
     )
   }
 

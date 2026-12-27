@@ -51,6 +51,45 @@ test.describe('チーム管理', () => {
     await page.getByRole('button', { name: 'メンバーを削除' }).click()
     await expect(page.getByText(E2E_MEMBER_USER.email)).toBeHidden()
   })
+
+  test('member には、チームを変更する操作を表示しない', async ({ browser, request }) => {
+    const teamName = uniqueName('Team')
+    const team = await createTeam(request, teamName)
+    const added = await request.post(`/api/teams/${team.id}/members`, { data: { userId: E2E_MEMBER_USER.id } })
+    expect(added.ok()).toBe(true)
+
+    const context = await browser.newContext({ storageState: MEMBER_STORAGE_STATE_PATH })
+    const page = await context.newPage()
+    await page.goto('/teams')
+    await expect(page.getByRole('link', { name: teamName })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'チームを作成' })).toBeHidden()
+    await expect(page.getByRole('button', { name: 'GitHub から同期' })).toBeHidden()
+
+    await page.getByRole('link', { name: teamName }).click()
+    await expect(page.getByText(E2E_MEMBER_USER.email)).toBeVisible()
+    await expect(page.getByRole('button', { name: '編集' })).toBeHidden()
+    await expect(page.getByRole('button', { name: '削除', exact: true })).toBeHidden()
+    await expect(page.getByRole('button', { name: 'メンバーを追加' })).toBeHidden()
+    await expect(page.getByRole('button', { name: 'メンバーを削除' })).toBeHidden()
+    await context.close()
+  })
+
+  test('チームを取得できないときと、存在しないときを区別して表示する', async ({ page, request }) => {
+    const teamName = uniqueName('Team')
+    const team = await createTeam(request, teamName)
+    let failing = true
+    await page.route(`**/api/teams/${team.id}`, (route) =>
+      failing ? route.fulfill({ status: 500, json: { error: 'error' } }) : route.continue(),
+    )
+    await page.goto(`/teams/${team.id}`)
+    await expect(page.getByText('読み込みに失敗しました。')).toBeVisible()
+    failing = false
+    await page.getByRole('button', { name: '再読み込み' }).click()
+    await expect(page.getByRole('heading', { name: teamName })).toBeVisible()
+
+    await page.goto('/teams/not-found')
+    await expect(page.getByText('チームが見つかりませんでした。')).toBeVisible()
+  })
 })
 
 test.describe('チームの通知チャンネル', () => {

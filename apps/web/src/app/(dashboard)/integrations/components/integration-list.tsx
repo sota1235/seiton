@@ -3,7 +3,7 @@
 import NextLink from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { IntegrationIcon } from '@/components/icons'
-import { ScanLogStatusBadge } from '@/components/scan-log-status-badge'
+import { ScanLogStatusBadge, resolveScanLogDisplayStatus } from '@/components/scan-log-status-badge'
 import { formatDateTime } from '@/lib/utils'
 import { usesStoredCredential, type IntegrationSummaryPart } from '../integration-summary'
 import type { LatestScanLogInfo } from './last-scan-status'
@@ -21,12 +21,6 @@ export type IntegrationListItem = {
   /** キーを預からない種別（AWS）では常に false。表示は usesStoredCredential(type) で判定する */
   hasCredential: boolean
   latestScanLog: LatestScanLogInfo | null
-}
-
-const STATUS_DOT_COLORS: Record<string, string> = {
-  active: 'bg-green-500',
-  error: 'bg-red-500',
-  disconnected: 'bg-gray-400',
 }
 
 /**
@@ -65,14 +59,22 @@ function IntegrationRow({ item, canScan }: { item: IntegrationListItem; canScan:
           href={`/integrations/${item.id}`}
           className="flex items-center gap-3 min-w-0 grow basis-64 after:absolute after:inset-0 after:content-['']"
         >
-          <StatusDot status={item.status} />
           <IntegrationIcon
             type={item.type}
             className="w-6 h-6 shrink-0"
             muted={item.status === 'disconnected'}
           />
           <div className="min-w-0">
-            <p className="text-sm font-medium break-words">{item.displayName}</p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="text-sm font-medium break-words">{item.displayName}</p>
+              {item.status === 'disconnected' ? (
+                <Badge className="bg-gray-100 text-gray-600 border-gray-200">切断済み</Badge>
+              ) : (
+                usesStoredCredential(item.type) && !item.hasCredential && (
+                  <Badge className="bg-amber-50 text-amber-700 border-amber-200">認証情報未設定</Badge>
+                )
+              )}
+            </div>
             <p className="text-xs text-muted-foreground truncate">
               {item.summary.map((part, index) => (
                 <span key={index}>
@@ -80,12 +82,6 @@ function IntegrationRow({ item, canScan }: { item: IntegrationListItem; canScan:
                   <span className={part.emphasis ? 'text-blue-600 font-medium' : undefined}>{part.text}</span>
                 </span>
               ))}
-              {usesStoredCredential(item.type) && !item.hasCredential && (
-                <>
-                  {' ・ '}
-                  <span className="text-amber-600">認証情報未設定</span>
-                </>
-              )}
             </p>
           </div>
         </NextLink>
@@ -111,36 +107,35 @@ function IntegrationRow({ item, canScan }: { item: IntegrationListItem; canScan:
 }
 
 /**
- * 最新のスキャン結果（ステータス + 日時）。履歴がなければ「未スキャン」。
- * 一覧では最新の実行の状態だけを出し、データの鮮度（最終スキャン）と履歴への導線は
- * 詳細ヘッダーの LastScanStatus に任せる。
+ * 最新のスキャンの日時。正常に終わったものは日時だけを出し、対応や待ちが必要な状態のときだけ
+ * ステータスを添える。データの鮮度（最終スキャン）と履歴への導線は詳細ヘッダーの LastScanStatus に任せる。
  * 日時はブラウザのタイムゾーンで整形するため、日時を直接含む要素に suppressHydrationWarning を付ける
  */
 function ScanSummary({ item }: { item: IntegrationListItem }) {
   if (item.latestScanLog) {
+    const { status, startedAt } = item.latestScanLog
+    const isSuccess = resolveScanLogDisplayStatus(status, startedAt) === 'success'
     return (
       <span className="flex items-center gap-2 text-xs text-muted-foreground whitespace-nowrap">
-        <ScanLogStatusBadge status={item.latestScanLog.status} startedAt={item.latestScanLog.startedAt} />
-        <span className="hidden sm:inline" suppressHydrationWarning>{formatDateTime(item.latestScanLog.startedAt)}</span>
-      </span>
-    )
-  }
-  if (item.lastScannedAt) {
-    return (
-      <span className="text-xs text-muted-foreground whitespace-nowrap" suppressHydrationWarning>
-        最終スキャン: {formatDateTime(item.lastScannedAt)}
+        {!isSuccess && (
+          <ScanLogStatusBadge status={status} startedAt={startedAt} prefix="スキャン" />
+        )}
+        {/* 狭い画面では、ステータスがあるときだけ日時を省く */}
+        <span className={isSuccess ? undefined : 'hidden sm:inline'} suppressHydrationWarning>{formatDateTime(startedAt)}</span>
       </span>
     )
   }
   return (
-    <span className="inline-block px-2 py-0.5 text-xs whitespace-nowrap rounded-full border bg-gray-100 text-gray-600 border-gray-200">
-      未スキャン
+    <span className="text-xs text-muted-foreground whitespace-nowrap" suppressHydrationWarning>
+      {item.lastScannedAt ? formatDateTime(item.lastScannedAt) : '未スキャン'}
     </span>
   )
 }
 
-function StatusDot({ status }: { status: string }) {
+function Badge({ className, children }: { className: string; children: React.ReactNode }) {
   return (
-    <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[status] ?? 'bg-gray-400'}`} />
+    <span className={`inline-block px-2 py-0.5 text-xs whitespace-nowrap rounded-full border ${className}`}>
+      {children}
+    </span>
   )
 }

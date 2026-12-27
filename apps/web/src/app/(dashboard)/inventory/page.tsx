@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { useCredentialServiceOptions, useLocationOptions } from '@/hooks/use-service-options'
 import { apiErrorMessage, type SubmitResult } from '@/lib/api-error'
@@ -24,6 +25,7 @@ export default function InventoryPage() {
   const [view, setView] = useState<InventoryView>(() => parseInventoryView(searchParams))
   const { tab: activeTab, locationFilters, credentialFilters } = view
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [locationItems, setLocationItems] = useState<LocationItem[]>([])
   const [credentialItems, setCredentialItems] = useState<CredentialItem[]>([])
   const { services: locationServices } = useLocationOptions(activeTab === 'locations')
@@ -55,10 +57,12 @@ export default function InventoryPage() {
 
   // 検索欄の入力・フィルタ変更ごとに取得するため、後から出したリクエストの結果だけを反映する
   // （応答が前後すると古い検索条件の結果で一覧が上書きされる）
-  const locationsRequestSeq = useRef(0)
+  // タブをまたいでも読み込み状態は 1 つなので、連番もタブで共有する
+  const requestSeq = useRef(0)
   const fetchLocations = useCallback(async () => {
-    const seq = ++locationsRequestSeq.current
+    const seq = ++requestSeq.current
     setLoading(true)
+    setLoadFailed(false)
     try {
       const params = new URLSearchParams()
       if (locationFilters.search) params.set('search', locationFilters.search)
@@ -70,19 +74,20 @@ export default function InventoryPage() {
       const res = await fetch(`/api/inventory/locations?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
-      if (seq !== locationsRequestSeq.current) return
+      if (seq !== requestSeq.current) return
       setLocationItems(data.items)
     } catch (err) {
       console.error(err)
+      if (seq === requestSeq.current) setLoadFailed(true)
     } finally {
-      if (seq === locationsRequestSeq.current) setLoading(false)
+      if (seq === requestSeq.current) setLoading(false)
     }
   }, [locationFilters])
 
-  const credentialsRequestSeq = useRef(0)
   const fetchCredentials = useCallback(async () => {
-    const seq = ++credentialsRequestSeq.current
+    const seq = ++requestSeq.current
     setLoading(true)
+    setLoadFailed(false)
     try {
       const params = new URLSearchParams()
       if (credentialFilters.search) params.set('search', credentialFilters.search)
@@ -93,12 +98,13 @@ export default function InventoryPage() {
       const res = await fetch(`/api/inventory/credentials?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
-      if (seq !== credentialsRequestSeq.current) return
+      if (seq !== requestSeq.current) return
       setCredentialItems(data.items)
     } catch (err) {
       console.error(err)
+      if (seq === requestSeq.current) setLoadFailed(true)
     } finally {
-      if (seq === credentialsRequestSeq.current) setLoading(false)
+      if (seq === requestSeq.current) setLoading(false)
     }
   }, [credentialFilters])
 
@@ -220,6 +226,8 @@ export default function InventoryPage() {
 
       {loading ? (
         <LoadingIndicator />
+      ) : loadFailed ? (
+        <LoadError onRetry={activeTab === 'locations' ? fetchLocations : fetchCredentials} />
       ) : activeTab === 'locations' ? (
         <LocationTable items={locationItems} />
       ) : (

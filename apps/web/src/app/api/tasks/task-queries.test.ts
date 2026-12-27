@@ -80,6 +80,7 @@ describe('toRotationDueTask', () => {
 
     expect(toRotationDueTask({
       credentialId: 'cred-1',
+      credentialName: null,
       serviceName: 'Stripe',
       keyTypeName: 'API Key',
       lastRotatedAt,
@@ -88,6 +89,7 @@ describe('toRotationDueTask', () => {
     })).toEqual({
       taskType: 'rotation_due',
       credentialId: 'cred-1',
+      credentialName: null,
       serviceName: 'Stripe',
       keyTypeName: 'API Key',
       lastRotatedAt,
@@ -103,6 +105,7 @@ describe('toNoteUnattachedTask', () => {
 
     expect(toNoteUnattachedTask({
       credentialId: 'cred-2',
+      credentialName: null,
       serviceName: 'AWS',
       keyTypeName: 'IAM Access Key',
       identifierHint: null,
@@ -110,6 +113,7 @@ describe('toNoteUnattachedTask', () => {
     })).toEqual({
       taskType: 'note_unattached',
       credentialId: 'cred-2',
+      credentialName: null,
       serviceName: 'AWS',
       keyTypeName: 'IAM Access Key',
       identifierHint: null,
@@ -122,6 +126,7 @@ describe('toNoteUnattachedTask', () => {
 describe('toRevokePendingTask', () => {
   const row = {
     credentialId: 'cred-1',
+    credentialName: null,
     serviceName: 'Claude',
     keyTypeName: 'API Key',
     identifierHint: 'igAA',
@@ -132,6 +137,7 @@ describe('toRevokePendingTask', () => {
     expect(toRevokePendingTask(row)).toEqual({
       taskType: 'revoke_pending',
       credentialId: 'cred-1',
+      credentialName: null,
       serviceName: 'Claude',
       keyTypeName: 'API Key',
       identifierHint: 'igAA',

@@ -74,24 +74,20 @@ function Meta({ children }: { children: React.ReactNode }) {
   return <span className="min-w-0 truncate text-xs text-gray-500">{children}</span>
 }
 
-/** バッジの隣に出す識別子ヒント。ヒントがなければ何も出さない */
-function HintMeta({ hint }: { hint: string | null }) {
-  if (!hint) return null
-  return <span className="min-w-0 truncate text-xs font-mono text-gray-400">••••{hint}</span>
-}
-
 type TaskCardShellProps = {
   href: string
   type: TaskType
   /** バッジの右に出す補足 */
   meta?: React.ReactNode
   title: React.ReactNode
+  /** 対象を見分けるための補足（サービス・種別など） */
+  subtitle?: React.ReactNode
   description: React.ReactNode
   /** 説明が長い識別子やパスを含む場合に 1 行で省略する */
   truncateDescription?: boolean
 }
 
-function TaskCardShell({ href, type, meta, title, description, truncateDescription = false }: TaskCardShellProps) {
+function TaskCardShell({ href, type, meta, title, subtitle, description, truncateDescription = false }: TaskCardShellProps) {
   return (
     <Link href={href} className="block rounded-lg border p-4 hover:bg-gray-50 transition-colors">
       <div className="flex items-start justify-between gap-2">
@@ -101,10 +97,51 @@ function TaskCardShell({ href, type, meta, title, description, truncateDescripti
             {meta}
           </div>
           <p className="text-sm font-medium text-gray-900 truncate">{title}</p>
+          {subtitle && (
+            <p className="mb-1 flex items-center gap-1 min-w-0 text-xs text-gray-500">{subtitle}</p>
+          )}
           <p className={`text-xs text-gray-500${truncateDescription ? ' truncate' : ''}`}>{description}</p>
         </div>
       </div>
     </Link>
+  )
+}
+
+type CredentialTask = Extract<TaskItem, { credentialId: string }>
+
+/** Credential のタスク。名前を主に、サービス・種別・識別子ヒントを従に出す。名前がなければサービスと種別が主になる */
+function CredentialTaskCard({
+  task,
+  meta,
+  description,
+}: {
+  task: CredentialTask
+  meta?: React.ReactNode
+  description: React.ReactNode
+}) {
+  const typeLabel = `${task.serviceName} / ${task.keyTypeName}`
+  const hint = 'identifierHint' in task ? task.identifierHint : null
+  return (
+    <TaskCardShell
+      href={credentialHref(task.credentialId)}
+      type={task.taskType}
+      meta={meta}
+      title={
+        <>
+          <ServiceIcon serviceName={task.serviceName} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
+          {task.credentialName ?? typeLabel}
+        </>
+      }
+      subtitle={
+        (task.credentialName || hint) && (
+          <>
+            {task.credentialName && <span className="truncate">{typeLabel}</span>}
+            {hint && <span className="shrink-0 font-mono text-gray-400">••••{hint}</span>}
+          </>
+        )
+      }
+      description={description}
+    />
   )
 }
 
@@ -133,39 +170,23 @@ export function TaskCard({ task }: { task: TaskItem }): React.ReactElement {
       )
     case 'note_unattached':
       return (
-        <TaskCardShell
-          href={credentialHref(task.credentialId)}
-          type={task.taskType}
+        <CredentialTaskCard
+          task={task}
           meta={<Meta>登録: {formatRelativeTime(task.createdAt)}</Meta>}
-          title={
-            <>
-              <ServiceIcon serviceName={task.serviceName} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
-              {task.serviceName} / {task.keyTypeName}
-              {task.identifierHint && (
-                <span className="ml-1.5 font-normal text-gray-500">****{task.identifierHint}</span>
-              )}
-            </>
-          }
           description="Note が紐付けられていません。既存の Note への紐付け、または新規作成を行ってください"
         />
       )
     case 'revoke_pending':
       return (
-        <TaskCardShell
-          href={credentialHref(task.credentialId)}
-          type={task.taskType}
-          meta={<HintMeta hint={task.identifierHint} />}
-          title={`${task.serviceName} / ${task.keyTypeName}`}
+        <CredentialTaskCard
+          task={task}
           description="廃止予定です。発行元のコンソールでキーを失効させてください（失効を検知すると自動で次の段階に進みます）"
         />
       )
     case 'issuer_dead':
       return (
-        <TaskCardShell
-          href={credentialHref(task.credentialId)}
-          type={task.taskType}
-          meta={<HintMeta hint={task.identifierHint} />}
-          title={`${task.serviceName} / ${task.keyTypeName}`}
+        <CredentialTaskCard
+          task={task}
           description={
             <>
               発行元で失効しています（{task.issuerStatus}）。
@@ -178,21 +199,16 @@ export function TaskCard({ task }: { task: TaskItem }): React.ReactElement {
       )
     case 'issuer_missing':
       return (
-        <TaskCardShell
-          href={credentialHref(task.credentialId)}
-          type={task.taskType}
+        <CredentialTaskCard
+          task={task}
           meta={task.issuerMissingSince && <Meta>{formatRelativeTime(task.issuerMissingSince)}から未確認</Meta>}
-          title={`${task.serviceName} / ${task.keyTypeName}`}
           description="発行元の一覧から消えました。削除されたか、権限が変わった可能性があります"
         />
       )
     case 'links_all_dead':
       return (
-        <TaskCardShell
-          href={credentialHref(task.credentialId)}
-          type={task.taskType}
-          meta={<HintMeta hint={task.identifierHint} />}
-          title={`${task.serviceName} / ${task.keyTypeName}`}
+        <CredentialTaskCard
+          task={task}
           description={
             task.apiDisabledLocationCount > 0
               ? '設置先の API が無効になり、中のシークレットを確認できません。不要なら API を一度有効にして削除し、鍵も発行元で失効させてください'
@@ -206,17 +222,20 @@ export function TaskCard({ task }: { task: TaskItem }): React.ReactElement {
           href={task.entity === 'location' ? locationHref(task.entityId) : credentialHref(task.entityId)}
           type={task.taskType}
           meta={<Meta>連携: {task.integrationName}</Meta>}
-          title={task.displayName}
+          title={
+            <>
+              <ServiceIcon serviceName={task.serviceName} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
+              {task.displayName}
+            </>
+          }
+          subtitle={task.detail && <span className="truncate">{task.detail}</span>}
           description="切断された連携の検出データです。再接続するか、不要ならアーカイブしてください"
         />
       )
     case 'archived_but_present':
       return (
-        <TaskCardShell
-          href={credentialHref(task.credentialId)}
-          type={task.taskType}
-          meta={<HintMeta hint={task.identifierHint} />}
-          title={`${task.serviceName} / ${task.keyTypeName}`}
+        <CredentialTaskCard
+          task={task}
           description={
             <>
               アーカイブ済みですが、発行元にはまだキーが存在します
@@ -243,11 +262,8 @@ export function TaskCard({ task }: { task: TaskItem }): React.ReactElement {
       )
     case 'expiring_soon':
       return (
-        <TaskCardShell
-          href={credentialHref(task.credentialId)}
-          type={task.taskType}
-          meta={<HintMeta hint={task.identifierHint} />}
-          title={`${task.serviceName} / ${task.keyTypeName}`}
+        <CredentialTaskCard
+          task={task}
           description={
             <>
               {task.issuerExpiresAt && `有効期限: ${formatRemaining(task.issuerExpiresAt)}。`}
@@ -259,11 +275,8 @@ export function TaskCard({ task }: { task: TaskItem }): React.ReactElement {
       )
     case 'expired':
       return (
-        <TaskCardShell
-          href={credentialHref(task.credentialId)}
-          type={task.taskType}
-          meta={<HintMeta hint={task.identifierHint} />}
-          title={`${task.serviceName} / ${task.keyTypeName}`}
+        <CredentialTaskCard
+          task={task}
           description={
             <>
               {task.issuerExpiresAt && `${formatDate(task.issuerExpiresAt)} に有効期限が切れました。`}
@@ -274,9 +287,8 @@ export function TaskCard({ task }: { task: TaskItem }): React.ReactElement {
       )
     case 'rotation_due':
       return (
-        <TaskCardShell
-          href={credentialHref(task.credentialId)}
-          type={task.taskType}
+        <CredentialTaskCard
+          task={task}
           meta={
             <Meta>
               {task.lastRotatedAt
@@ -284,13 +296,7 @@ export function TaskCard({ task }: { task: TaskItem }): React.ReactElement {
                 : `作成日: ${formatRelativeTime(task.createdAt)}`}
             </Meta>
           }
-          title={
-            <>
-              <ServiceIcon serviceName={task.serviceName} className="w-4 h-4 inline-block align-text-bottom mr-1.5" />
-              {task.serviceName}
-            </>
-          }
-          description={`${task.keyTypeName} / ${task.rotationPeriodDays}日ごとにローテーション`}
+          description={`${task.rotationPeriodDays}日ごとにローテーション`}
         />
       )
   }

@@ -35,7 +35,7 @@ curl -H "Authorization: Bearer $SEITON_TOKEN" https://<seiton の URL>/api/me
 
 seiton の前段に Identity-Aware Proxy などの認証プロキシを置いている環境では、API トークンだけではプロキシを通過できません。接続方法は seiton の管理者に確認してください。
 
-トークンで行った変更は、Credential や Location の変更履歴に **CLI（トークンの名前）** と表示されます。
+トークンで行った変更は、Credential や Location の変更履歴に、トークンの持ち主の名前と **CLI（トークンの名前）** が表示されます。
 
 次の操作は、**読み取りと書き込み** のトークンでも行えません。画面から操作してください。
 

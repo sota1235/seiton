@@ -18,9 +18,12 @@ const BADGE_STYLES: Record<ScanLogStatus, string> = {
 export function ScanLogStatusBadge({
   status,
   startedAt,
+  prefix = '',
 }: {
   status: string
   startedAt: string | Date
+  /** スキャンの状態だと文脈から分からない場所で、ラベルの前に付ける語 */
+  prefix?: string
 }) {
   const display = resolveScanLogDisplayStatus(status, startedAt)
   return (
@@ -29,6 +32,7 @@ export function ScanLogStatusBadge({
       suppressHydrationWarning
       className={`inline-block px-2 py-0.5 text-xs whitespace-nowrap rounded-full border ${BADGE_STYLES[display]}`}
     >
+      {prefix}
       {SCAN_LOG_STATUS_LABELS[display]}
     </span>
   )

@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import NextLink from 'next/link'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import type { Pagination } from '@/lib/pagination'
 import { AuditHistorySection } from './audit-history-section'
@@ -19,21 +20,24 @@ export type AuditHistoryPageProps = {
 /** Credential / Location の「変更履歴」ページ本体（ページ送り付き） */
 export function AuditHistoryPage({ apiPath, backHref, backLabel }: AuditHistoryPageProps) {
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
   const [pagination, setPagination] = useState<Pagination | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
 
   const fetchHistory = useCallback(async (page: number) => {
     setLoading(true)
+    setLoadFailed(false)
+    setCurrentPage(page)
     try {
       const res = await fetch(`${apiPath}?page=${page}&limit=20`)
       if (!res.ok) throw new Error('Failed to fetch history')
       const data = await res.json()
       setLogs(data.logs)
       setPagination(data.pagination)
-      setCurrentPage(page)
     } catch (err) {
       console.error(err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -57,6 +61,8 @@ export function AuditHistoryPage({ apiPath, backHref, backLabel }: AuditHistoryP
 
       {loading ? (
         <LoadingIndicator />
+      ) : loadFailed ? (
+        <LoadError onRetry={() => fetchHistory(currentPage)} />
       ) : (
         <>
           <AuditHistorySection logs={logs} />

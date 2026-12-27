@@ -133,4 +133,30 @@ test.describe('タスク一覧', () => {
     await page.getByRole('button', { name: /^未紐付け/ }).click()
     await expect(page.getByText(identifier)).toBeVisible()
   })
+
+  test('Credential のタスクは名前を見出しにし、サービスと種別を添えて表示する', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const name = uniqueName('cred')
+    await createCredential(request, fixture, { name })
+
+    await page.goto('/inbox')
+    const card = page.getByRole('link').filter({ hasText: name })
+    await expect(card).toContainText(`${fixture.serviceName} / ${fixture.keyTypeName}`)
+  })
+
+  test('取得に失敗したときは「タスクはありません」と表示せず、再読み込みで復帰できる', async ({ page }) => {
+    let failing = true
+    await page.route('**/api/tasks?*', (route) =>
+      failing
+        ? route.fulfill({ status: 500, json: { error: 'error' } })
+        : route.fulfill({ json: { tasks: [], counts: {} } }),
+    )
+    await page.goto('/inbox')
+    await expect(page.getByText('読み込みに失敗しました。')).toBeVisible()
+    await expect(page.getByText('対応が必要なタスクはありません。')).toBeHidden()
+
+    failing = false
+    await page.getByRole('button', { name: '再読み込み' }).click()
+    await expect(page.getByText('対応が必要なタスクはありません。')).toBeVisible()
+  })
 })
