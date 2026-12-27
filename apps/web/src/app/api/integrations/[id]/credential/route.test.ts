@@ -36,6 +36,7 @@ vi.mock('@seiton/db', () => ({
 }))
 vi.mock('@/lib/issue-integration', () => ({ verifyIssueIntegration: mocks.verifyIssueIntegration }))
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn(),
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
 }))

@@ -63,6 +63,7 @@ vi.mock('@/lib/gcp-tenant-provisioning', () => ({
   disableTenantServiceAccount: mocks.disableTenantServiceAccount,
 }))
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn(),
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
   inArray: (a: unknown, b: unknown) => [a, b],

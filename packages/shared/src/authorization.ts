@@ -38,6 +38,7 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'inventory:manage_admins',
     'user:manage_roles',
     'user:invite',
+    'user:delete',
     'settings:create',
     'settings:update',
     'settings:delete',

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn(),
   and: (...conditions: unknown[]) => conditions,
   eq: (column: string, value: unknown) => ({ column, value }),
   inArray: (column: string, values: unknown[]) => ({ column, values }),

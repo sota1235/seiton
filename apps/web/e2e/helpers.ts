@@ -2,7 +2,7 @@ import { expect, type APIRequestContext } from '@playwright/test'
 import { and, count, eq, ne } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
-import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_ORG } from './env'
+import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_ORG, type E2EUser } from './env'
 
 /**
  * E2E テスト用ヘルパー。
@@ -537,4 +537,15 @@ export async function seedIssueLink(params: {
     })
   })
   return { id, subjectType: 'credential', subjectId: params.credentialId, number: params.number, url, status, assignee }
+}
+
+/** 使い捨ての member を DB に作成する。組織から外すテストが、共有のユーザーを消さないようにする */
+export async function createMemberUser(): Promise<E2EUser> {
+  const name = uniqueName('removed')
+  const user = { id: crypto.randomUUID(), email: `${name}@e2e.example.com`, name, role: 'member' } as const
+  await withDirectDb(async (db) => {
+    const { users } = await import('@seiton/db')
+    await db.insert(users).values({ ...user, organizationId: E2E_ORG.id })
+  })
+  return user
 }

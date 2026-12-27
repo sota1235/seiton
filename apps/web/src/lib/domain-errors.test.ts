@@ -51,6 +51,9 @@ describe('userErrorResponse', () => {
   it.each([
     ['NOT_FOUND', 404, 'Not Found'],
     ['SELF_ROLE_CHANGE', 400, 'msg'],
+    ['SELF_REMOVE', 400, 'msg'],
+    ['NOT_ADMIN', 403, 'msg'],
+    ['LAST_ADMIN', 400, 'msg'],
   ])('%s → %d', async (code, status, error) => {
     const res = await statusAndBody(userErrorResponse(new UserServiceError('msg', code as never)))
     expect(res).toEqual({ status, body: { error } })

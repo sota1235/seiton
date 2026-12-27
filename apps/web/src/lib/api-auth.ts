@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { parseApiTokenHeader } from '@seiton/shared'
 import type { ApiTokenErrorCode, ApiTokenScope, UserRole, Resource, Action } from '@seiton/shared'
 import type { z } from 'zod'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { assertValidActor, authenticateApiToken, db, organizations, users, type HumanActor } from '@seiton/db'
 import { auth } from './auth'
 import { requirePermission } from './api-authz'
@@ -116,7 +116,11 @@ async function resolveAuthContext(req: NextRequest, sessionOnly: boolean): Promi
   }
 
   const dbUser = await db.query.users.findFirst({
-    where: and(eq(users.id, subject.userId), eq(users.organizationId, subject.organizationId)),
+    where: and(
+      eq(users.id, subject.userId),
+      eq(users.organizationId, subject.organizationId),
+      isNull(users.removedAt),
+    ),
     columns: { role: true },
   })
 

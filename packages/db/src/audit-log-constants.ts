@@ -49,6 +49,7 @@ export const AUDIT_ACTIONS = {
   USER_INVITE: 'user.invite',
   USER_INVITATION_CANCEL: 'user.invitation_cancel',
   USER_JOIN: 'user.join',
+  USER_REMOVE: 'user.remove',
   // サービス（Credential / Location 共有）操作。
   // 旧 credential_service.* / location_service.* の監査行は履歴としてそのまま残る
   SERVICE_PRESET_ACTIVATE: 'service.preset_activate',

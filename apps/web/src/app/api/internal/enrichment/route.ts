@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { db, users, services, performEnrichment } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
 import { credentialErrorResponse } from '@/lib/credential-errors'
@@ -21,7 +21,7 @@ export const POST = withInternalAuth(
     // slackUserId → users テーブルから users.id を検索
     // organizationId で絞らないと他組織のユーザーが監査ログの actor として記録されうる
     const user = await db.query.users.findFirst({
-      where: and(eq(users.slackUserId, slackUserId), eq(users.organizationId, organizationId)),
+      where: and(eq(users.slackUserId, slackUserId), eq(users.organizationId, organizationId), isNull(users.removedAt)),
     })
 
     const result = await performEnrichment({
