@@ -260,6 +260,13 @@
       "when": 1798331936407,
       "tag": "0036_credential_issuer_expires_at",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798332658001,
+      "tag": "0037_organization_slack_notification_channel",
+      "breakpoints": true
     }
   ]
 }

@@ -36,7 +36,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
-| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、待機中は min=0 に縮小する（`docs/specs/spec-scan-async-execution.md` §7） |
+| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、期限の Slack 通知（`POST /notify/daily`、毎日 9:00 JST）も担う。待機中は min=0 に縮小する（`docs/specs/spec-scan-async-execution.md` §7） |
 
 ## 技術スタック
 
@@ -149,6 +149,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `jobs/scanner/src/anthropic*.ts`（スキャン対象・呼び出す API・状態同期） | `integrations/anthropic.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `settings/components/api-token*.tsx`・`create-api-token-dialog.tsx`・`apps/web/src/components/api-token-fields.tsx`（API トークンの発行・失効）・`apps/web/src/lib/api-auth.ts`（トークンのエラーコード・スコープ） | `settings/api-tokens.md` |
+| `settings/components/slack-notification-*.tsx`（Slack 通知の設定）・`jobs/scanner/src/deadline-notification.ts`（通知の内容）・`packages/db/src/services/credential-deadline-service.ts`（通知の対象） | `settings/slack-notification.md` |
 | `apps/cli/src/commands/*.ts`（コマンド・ログイン方法）・`apps/cli/package.json`（必要な Node.js）・`apps/web/src/app/cli/authorize/*.tsx`（承認画面） | `cli/setup.md`（あわせて `apps/cli/README.md`） |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
 | `inventory/components/credential-table.tsx`（一覧の名前列・検索）・`inventory/credentials/[credentialId]/components/credential-edit-form.tsx`（名前の編集） | `inventory/manual-registration.md`（Credential の名前） |

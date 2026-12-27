@@ -174,3 +174,21 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | --- | --- | --- |
 | `POST` | `/slack/events` | Bolt.js のメインハンドラ（Events API + Interactivity の統合受付） |
 | `GET` | `/health` | ヘルスチェック |
+
+---
+
+## 7. 期限の通知（scanner が送信）
+
+期限が近い・過ぎた Credential を、1 日 1 回、組織で 1 つのチャンネルに送る。slack-app ではなく scanner が送る（理由は [ADR 017](../adr/017-daily-deadline-notification.md)）。
+
+| 項目 | 内容 |
+| --- | --- |
+| 起動 | Cloud Scheduler が毎日 9:00 JST に scanner の `POST /notify/daily` を呼ぶ |
+| 宛先 | `organizations.slack_notification_channel_id`。Settings 画面で admin が設定し、NULL なら送らない |
+| 対象 | Task の `expired` / `rotation_due` / `expiring_soon` と同じ条件（`packages/db/src/services/credential-deadline-service.ts`） |
+| 内容 | 種別ごとに期限の早い順で 10 件まで。残りは件数だけを載せる。対象が 0 件なら送らない |
+| 環境変数 | `SLACK_BOT_TOKEN`（未設定なら何もしない）、`SEITON_WEB_URL`（未設定ならリンクを付けない） |
+| 必要な権限 | `chat:write`。Slack App を通知先のチャンネルに招待しておく |
+
+- 1 組織の送信に失敗しても、ほかの組織には送る。二重に届くのを防ぐため再試行はせず、失敗した件数をレスポンスとログに残す
+- 名前に含まれる `<` `>` `&` は無効にし、メンションやリンクとして解釈されないようにする

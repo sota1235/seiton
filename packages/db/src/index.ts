@@ -236,3 +236,27 @@ export type {
   GCPTenantServiceAccount,
   RecordTenantServiceAccountParams,
 } from './services/gcp-tenant-service-account-service'
+export {
+  issuerPresentSql,
+  issuerAliveSql,
+  upcomingRotationDueAtSql,
+  upcomingIssuerExpiresAtSql,
+  rotationDueConditions,
+  expiringSoonConditions,
+  expiredConditions,
+  findCredentialDeadlines,
+} from './services/credential-deadline-service'
+export type {
+  CredentialDeadline,
+  CredentialDeadlineGroup,
+  CredentialDeadlines,
+} from './services/credential-deadline-service'
+export {
+  listSlackNotificationTargets,
+  getSlackNotificationChannel,
+  updateSlackNotificationChannel,
+} from './services/slack-notification-service'
+export type {
+  SlackNotificationTarget,
+  UpdateSlackNotificationChannelParams,
+} from './services/slack-notification-service'

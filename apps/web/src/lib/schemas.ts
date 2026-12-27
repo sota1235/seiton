@@ -13,6 +13,10 @@ export const idSchema = z.string().min(1).max(36)
 export const userIdSchema = idSchema
 
 /** Slack User ID スキーマ */
+/** Slack のチャンネル ID（公開は C、非公開は G で始まる） */
+export const slackChannelIdSchema = z
+  .string()
+  .regex(/^[CG][A-Z0-9]{7,49}$/, 'チャンネル ID は C か G で始まる英大文字と数字で入力してください')
 export const slackUserIdSchema = z.string().min(1).max(50)
 
 /** Credential 名スキーマ（一覧で見分けるための任意の表示名） */

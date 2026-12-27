@@ -48,6 +48,7 @@ CREATE TABLE organizations (
   id            TEXT PRIMARY KEY,          -- cuid2
   name          TEXT NOT NULL,
   domain        TEXT NOT NULL UNIQUE,      -- Google OAuth のドメイン (例: example.com)
+  slack_notification_channel_id TEXT,      -- 期限の通知を送る Slack チャンネルの ID。NULL は通知しない
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
