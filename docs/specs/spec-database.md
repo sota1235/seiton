@@ -33,6 +33,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `gcp_tenant_service_accounts` | Google Cloud 連携でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`） |
 | `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |
 | `issue_links` | 要対応の対象と外部の Issue の紐付け（`docs/specs/spec-issue-tracker.md`） |
+| `leak_findings` | 漏洩したキーが見つかった場所（`docs/specs/spec-leak-matching.md`） |
 | `api_tokens` | CLI などが使う API トークン（`docs/specs/spec-cli.md`） |
 | `cli_auth_codes` | CLI のブラウザログインで使う一度きりのコード |
 | `audit_logs` | 操作・変更履歴 |
@@ -423,6 +424,32 @@ CREATE TABLE scan_log_entries (
 );
 
 CREATE INDEX idx_scan_log_entries_log ON scan_log_entries (scan_log_id, sequence);
+```
+
+---
+
+### leak_findings
+
+シークレットスキャナが見つけた、漏洩したキーの場所。値は持たない。列の意味は `docs/specs/spec-leak-matching.md` §3 を参照。
+
+```sql
+CREATE TABLE leak_findings (
+  id                varchar(36) PRIMARY KEY,
+  organization_id   varchar(36) NOT NULL REFERENCES organizations(id),
+  key_kind          varchar(50) NOT NULL,
+  identifier        varchar(50) NOT NULL,
+  repository        varchar(200) NOT NULL,
+  path              varchar(2048) NOT NULL,
+  path_hash         varchar(64) NOT NULL,   -- path の SHA-256
+  line              integer NOT NULL,
+  commit_sha        varchar(64) NOT NULL,
+  source            varchar(50) NOT NULL,
+  first_detected_at timestamptz NOT NULL,
+  last_detected_at  timestamptz NOT NULL
+);
+
+CREATE UNIQUE INDEX leak_findings_place_unique
+  ON leak_findings(organization_id, identifier, repository, path_hash);
 ```
 
 ---

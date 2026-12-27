@@ -19,6 +19,7 @@ const stderr = (message: string) => {
 
 const deps: CliDeps = {
   env: process.env,
+  cwd: () => process.cwd(),
   isTTY: process.stdout.isTTY === true,
   stdout: (message) => {
     process.stdout.write(`${message}\n`)

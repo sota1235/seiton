@@ -1,5 +1,5 @@
 import type { ApiClient, ApiRequest } from '../api-client'
-import type { CliDeps } from '../context'
+import type { CliContext, CliDeps } from '../context'
 import type { CliError } from '../errors'
 import type { ListView } from '../output'
 
@@ -11,7 +11,7 @@ export type CommandDefinition = {
   /** 例: ['credential', 'list'] / ['credential', 'admins', 'add'] */
   name: readonly [string, ...string[]]
   description: string
-  /** 位置引数の ID。パスの :name に入る */
+  /** 位置引数。パスの :name に入る ID か、execute が受け取る値 */
   args?: readonly string[]
   /** 既定は GET */
   method?: ApiRequest['method']
@@ -30,6 +30,8 @@ export type CommandDefinition = {
   buildBody?: (body: Record<string, unknown>, local: LocalValues) => Record<string, unknown>
   /** 1 リクエストで終わらないコマンドの処理 */
   run?: (input: RunInput) => Promise<RunResult>
+  /** 引数がそのままリクエストにならないコマンドの処理。--dry-run と出力も自分で扱う */
+  execute?: (ctx: CliContext, params: Record<string, string>, local: LocalValues) => Promise<void>
 }
 
 /** API に送らず、コマンドの動作だけを変えるオプションの値 */

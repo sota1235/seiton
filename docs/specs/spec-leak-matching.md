@@ -1,6 +1,6 @@
 # 仕様書: 漏洩したキーと台帳の突合
 
-> ステータス: **未実装**（§7 の手順 1 と、画面のモックのみ。モックは Storybook の `Mock/漏洩したキー`）
+> ステータス: **一部実装**（§7 の手順 1 と、手順 2 のうち取り込み。画面はモックのみで、Storybook の `Mock/漏洩したキー`）
 > 最終更新: 2026-12-27
 
 gitleaks などのシークレットスキャナの結果を台帳と突き合わせ、漏洩したキーの持ち主と、今も使えるかどうかを Task 画面に出す。この設計にした理由と採用しなかった案は [ADR 023](../adr/023-leak-matching-by-identifier.md) を参照。
@@ -35,12 +35,15 @@ CLI はレポートの値を使わず、コミット・ファイル・行番号�
 | gitleaks の `RuleID` | 読む範囲 | 取り出すもの |
 |---|---|---|
 | `aws-access-token` | 検出された行 | `AKIA` で始まる Access Key ID |
-| `private-key` | 検出されたファイル全体 | 同じ JSON の `private_key_id`。なければ対象外 |
+| `private-key` | 検出された範囲とその前後 10 行 | 最も近い `private_key_id`。なければ対象外 |
 
+- 上の範囲に ID がなければ、検出された行の base64 を展開して探す（Kubernetes の Secret など）
 - `gitleaks dir` の結果はコミットを持たないため、受け付けない
-- 手元にないコミットがあれば、その件数を出して失敗として終了する（浅いクローンで取りこぼしたことに気づけるように）
-- リポジトリ名は `git remote` から求め、URL に含まれる認証情報は捨てる。`--repository` で上書きできる
+- 浅いクローンのときや、手元のクローンから読めないものがあるときは、読めた分を送ったうえで、失敗として終了する（調べられなかった履歴があることに気づけるように）
+- リポジトリ名は `git remote` から求め、URL に含まれる認証情報は捨てる。`--repository` で上書きできる。表記の違いで重複しないよう、末尾の `.git` を除いて小文字に揃える
 - `--dry-run` で、送る内容だけを表示する
+- 取り込んだキーのうち、台帳にあるものとないものの数を表示する
+- 対象外のルールで見つかったものは、ルールごとの件数だけを表示する
 
 TruffleHog の JSON は後から対応する。AWS は `Redacted`、Google Cloud は `ExtraData.private_key_id` に ID が入るため、`Raw` などの値の項目は読まない。
 
@@ -65,11 +68,12 @@ API（`POST /api/leaks/import`、1 回 500 件まで）も ID の形式を §1 �
 | `repository` | varchar(200) | `owner/repo` |
 | `path` | varchar(2048) | ファイルのパス |
 | `line` | integer | 行番号 |
+| `path_hash` | varchar(64) | パスの SHA-256 |
 | `commit_sha` | varchar(64) | コミット |
 | `source` | varchar(50) | `gitleaks` / `trufflehog` |
 | `first_detected_at` / `last_detected_at` | timestamptz | 最初と最後に取り込んだ日時 |
 
-`(organization_id, identifier, repository, path)` を一意とし、同じ場所を何度送っても増やさない。パスが長くインデックスの上限を超えうるため、一意性はパスのハッシュで担保する。
+`(organization_id, identifier, repository, path)` を一意とし、同じ場所を何度送っても増やさず、行番号・コミット・`last_detected_at` だけを更新する。パスが長くインデックスの上限を超えうるため、一意性はパスのハッシュで担保する。
 
 ### `leak_dismissals`（新設）
 
@@ -124,5 +128,7 @@ Credential との対応は保存せず、読むたびに ID で突合する。�
 1. AWS と Google Cloud のスキャナで、無効化されたキーを `issuer_status = 'inactive'` として保存する（**完了**）
    - `isIssuerDead` は `active` 以外を失効として扱うため、無効化しただけのキーもアーカイブできるようになり、`issuer_dead` のタスクが出る。Anthropic・OpenAI の `inactive` と同じ扱い。発行元で有効に戻せるため、タスクではアーカイブの前に削除を促す
 2. gitleaks の取り込み・突合・画面（棚卸しで使える）
+   - 取り込みの CLI と API（**完了**）
+   - 画面と「対応不要にする」（`leak_dismissals`）
 3. `leak_import` スコープと、Slack への通知（CI で使える）
 4. TruffleHog への対応
