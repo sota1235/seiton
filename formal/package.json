@@ -1,0 +1,17 @@
+{
+  "name": "@seiton/formal",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "oxlint src/",
+    "typecheck": "tsc --noEmit",
+    "test:formal": "lake build --wfail && vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "fast-check": "^4.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^4.1.11"
+  }
+}

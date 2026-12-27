@@ -77,6 +77,41 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm --filter @sota1235/seiton-cli run package:check
 
+  # 破られてはいけない判定の証明と、本物の実装との突き合わせ（docs/guides/formal-verification.md）
+  formal:
+    name: Formal Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # バージョンは package.json の packageManager から読み取る
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Lean のバージョンは formal/lean-toolchain から読み取る
+      - name: Install Lean and check proofs
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
+        with:
+          lake-package-directory: formal
+          auto-config: false
+          build: true
+          build-args: --wfail
+
+      - name: Compare implementations with the Lean models
+        run: pnpm test:formal
+
   e2e:
     name: E2E Test
     runs-on: ubuntu-latest

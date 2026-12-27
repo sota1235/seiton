@@ -1,0 +1,9 @@
+name = "seiton"
+defaultTargets = ["Seiton", "decide"]
+
+[[lean_lib]]
+name = "Seiton"
+
+[[lean_exe]]
+name = "decide"
+root = "Main"

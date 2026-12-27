@@ -26,6 +26,7 @@ seiton/
 │   ├── github-issues/ # Issue 用の GitHub API クライアント（web と scanner で共用）
 │   ├── queue/        # スキャンキュー（pg-boss / PostgreSQL）
 │   └── shared/       # 共通型定義・ユーティリティ
+├── formal/           # 破られてはいけない判定の形式検証（Lean）
 └── jobs/
     ├── scanner/      # 外部サービスのスキャン worker（呼び出し駆動ドレイン。Cloud Run Service・min=0）
     └── migration/    # DB マイグレーション + シード実行（Cloud Run Job）
@@ -258,6 +259,12 @@ pnpm test:e2e
 
 ```bash
 pnpm test:e2e:demo
+```
+
+**ログイン時の組織の判定（`packages/db/src/services/sign-in-decision.ts`）、未ログインの人の入口の判定（`apps/web/src/lib/page-access.ts`）、`formal/` を変更した場合は、形式検証も実行すること**（Lean が必要。判定は TypeScript と Lean の両方を直す。`docs/guides/formal-verification.md`）：
+
+```bash
+pnpm test:formal
 ```
 
 **`apps/web/content/docs/` 配下のドキュメントを変更した場合は、表記揺れチェックも実行すること：**
