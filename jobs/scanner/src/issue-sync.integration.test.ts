@@ -93,7 +93,7 @@ async function setupOrg() {
   const [organizationId, integrationId, userId, serviceId, keyTypeId] = Array.from({ length: 5 }, () => createId()) as [
     string, string, string, string, string,
   ]
-  await db.insert(organizations).values({ id: organizationId, name: 'itest', domain: `${organizationId}.example.com` })
+  await db.insert(organizations).values({ id: organizationId, name: 'itest' })
   await db.insert(users).values({ id: userId, organizationId, email: `${userId}@example.com`, name: 'itest' })
   await db.insert(integrations).values({
     id: integrationId,
