@@ -35,6 +35,8 @@ export const identityCredentials = pgTable('identity_credentials', {
   issuerStatus: varchar('issuer_status', { length: 50 }),
   // 発行元でのキー ID（例: apikey_01...）。スキャン結果との突合キー
   issuerCredentialId: varchar('issuer_credential_id', { length: 100 }),
+  // 発行元が決めた有効期限。NULL = 期限なし、または取得できない連携。書き手はスキャナのみ
+  issuerExpiresAt: timestamp('issuer_expires_at', { withTimezone: true }),
   // 発行元の一覧を取得する単位（例: Google Cloud のプロジェクト ID）。一部の単位だけ取得に失敗したとき、
   // 取得できた単位に限って消失を判定するために使う。NULL = 単位を分けない連携、または未記録
   issuerScope: varchar('issuer_scope', { length: 100 }),

@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   getUnlinkedTasks: vi.fn(),
   getRotationDueTasks: vi.fn(),
+  getExpiredTasks: vi.fn(),
+  getExpiringSoonTasks: vi.fn(),
   getNoteUnattachedTasks: vi.fn(),
   getRevokePendingTasks: vi.fn(),
   getIssuerDeadTasks: vi.fn(),
@@ -13,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   getDeadKeyDeployedTasks: vi.fn(),
   countUnlinkedTasks: vi.fn(),
   countRotationDueTasks: vi.fn(),
+  countExpiredTasks: vi.fn(),
+  countExpiringSoonTasks: vi.fn(),
   countNoteUnattachedTasks: vi.fn(),
   countRevokePendingTasks: vi.fn(),
   countIssuerDeadTasks: vi.fn(),
@@ -39,6 +43,8 @@ vi.mock('@seiton/db', () => ({
 vi.mock('./task-queries', () => ({
   getUnlinkedTasks: mocks.getUnlinkedTasks,
   getRotationDueTasks: mocks.getRotationDueTasks,
+  getExpiredTasks: mocks.getExpiredTasks,
+  getExpiringSoonTasks: mocks.getExpiringSoonTasks,
   getNoteUnattachedTasks: mocks.getNoteUnattachedTasks,
   getRevokePendingTasks: mocks.getRevokePendingTasks,
   getIssuerDeadTasks: mocks.getIssuerDeadTasks,
@@ -47,6 +53,8 @@ vi.mock('./task-queries', () => ({
   getDeadKeyDeployedTasks: mocks.getDeadKeyDeployedTasks,
   countUnlinkedTasks: mocks.countUnlinkedTasks,
   countRotationDueTasks: mocks.countRotationDueTasks,
+  countExpiredTasks: mocks.countExpiredTasks,
+  countExpiringSoonTasks: mocks.countExpiringSoonTasks,
   countNoteUnattachedTasks: mocks.countNoteUnattachedTasks,
   countRevokePendingTasks: mocks.countRevokePendingTasks,
   countIssuerDeadTasks: mocks.countIssuerDeadTasks,
@@ -83,6 +91,25 @@ const rotationDueTask = {
   lastRotatedAt: null,
   rotationPeriodDays: 90,
   createdAt: '2026-01-01T00:00:00.000Z',
+}
+
+const expiredTask = {
+  taskType: 'expired',
+  credentialId: 'cred-10',
+  serviceName: 'Cloudflare',
+  keyTypeName: 'Account API Token',
+  identifierHint: 'token-1',
+  issuerExpiresAt: '2026-01-01T00:00:00.000Z',
+}
+
+const expiringSoonTask = {
+  taskType: 'expiring_soon',
+  credentialId: 'cred-11',
+  serviceName: 'Cloudflare',
+  keyTypeName: 'Account API Token',
+  identifierHint: 'token-2',
+  rotationDueAt: null,
+  issuerExpiresAt: '2027-01-01T00:00:00.000Z',
 }
 
 const noteUnattachedTask = {
@@ -172,6 +199,8 @@ describe('GET /api/tasks', () => {
     mocks.findFirst.mockResolvedValue({ id: 'org-1' })
     mocks.getUnlinkedTasks.mockResolvedValue([unlinkedTask])
     mocks.getRotationDueTasks.mockResolvedValue([rotationDueTask])
+    mocks.getExpiredTasks.mockResolvedValue([expiredTask])
+    mocks.getExpiringSoonTasks.mockResolvedValue([expiringSoonTask])
     mocks.getNoteUnattachedTasks.mockResolvedValue([noteUnattachedTask])
     mocks.getRevokePendingTasks.mockResolvedValue([revokePendingTask])
     mocks.getIssuerDeadTasks.mockResolvedValue([issuerDeadTask])
@@ -182,6 +211,8 @@ describe('GET /api/tasks', () => {
     mocks.getArchivedButPresentTasks.mockResolvedValue([archivedButPresentTask])
     mocks.countUnlinkedTasks.mockResolvedValue(5)
     mocks.countRotationDueTasks.mockResolvedValue(7)
+    mocks.countExpiredTasks.mockResolvedValue(1)
+    mocks.countExpiringSoonTasks.mockResolvedValue(2)
     mocks.countNoteUnattachedTasks.mockResolvedValue(9)
     mocks.countRevokePendingTasks.mockResolvedValue(1)
     mocks.countIssuerDeadTasks.mockResolvedValue(2)
@@ -222,7 +253,9 @@ describe('GET /api/tasks', () => {
     const body = await res.json()
     expect(body.tasks).toEqual([
       unlinkedTask,
+      expiredTask,
       rotationDueTask,
+      expiringSoonTask,
       noteUnattachedTask,
       revokePendingTask,
       issuerDeadTask,
@@ -233,8 +266,10 @@ describe('GET /api/tasks', () => {
       archivedButPresentTask,
     ])
     expect(body.counts).toEqual({
-      all: 10,
+      all: 12,
       unlinked: 1,
+      expired: 1,
+      expiring_soon: 1,
       rotation_due: 1,
       note_unattached: 1,
       revoke_pending: 1,
@@ -270,7 +305,9 @@ describe('GET /api/tasks', () => {
       identifierHint: 'abcd',
     })
     expect(body.counts).toEqual({
-      all: 32,
+      all: 35,
+      expired: 1,
+      expiring_soon: 2,
       unlinked: 5,
       rotation_due: 7,
       note_unattached: 1,
@@ -297,7 +334,9 @@ describe('GET /api/tasks', () => {
     const body = await res.json()
     expect(body.tasks).toEqual([rotationDueTask])
     expect(body.counts).toEqual({
-      all: 34,
+      all: 37,
+      expired: 1,
+      expiring_soon: 2,
       unlinked: 5,
       rotation_due: 1,
       note_unattached: 9,

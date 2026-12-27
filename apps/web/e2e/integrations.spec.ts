@@ -99,7 +99,7 @@ test.describe('インテグレーション', () => {
     await selectGCPOrganizationScope(dialog, '761723565559')
     await dialog.getByRole('button', { name: '作成する' }).click()
 
-    await expect(dialog.getByText('private_key', { exact: false })).toBeVisible()
+    await expect(dialog.getByText(/^private_key に/)).toBeVisible()
 
     // 壊れた鍵で作成されていないことをサーバーから取得し直した一覧で確認する
     await page.reload()

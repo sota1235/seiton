@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import type { LucideIcon } from 'lucide-react'
-import { Link as LinkIcon, RotateCcw, NotebookText, ArchiveX, AlertTriangle, HelpCircle, Unplug, Skull, PlugZap, Archive } from 'lucide-react'
+import { Link as LinkIcon, RotateCcw, Clock, TimerOff, NotebookText, ArchiveX, AlertTriangle, HelpCircle, Unplug, Skull, PlugZap, Archive } from 'lucide-react'
 import { ServiceIcon } from '@/components/icons'
+import { formatDate } from '@/lib/utils'
 import type { TaskItem as ServerTaskItem } from '@/app/api/tasks/task-queries'
 import type { TaskType } from '@/lib/task-types'
 
@@ -28,12 +29,19 @@ function formatRelativeTime(dateStr: string): string {
   return `${Math.floor(diffDays / 365)}年前`
 }
 
+function formatRemaining(dateStr: string): string {
+  const days = Math.floor((new Date(dateStr).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+  return `${formatDate(dateStr)}（${days < 1 ? '残り 1 日未満' : `残り ${days} 日`}）`
+}
+
 type BadgeStyle = { icon: LucideIcon; className: string; label: string }
 
 // Record で網羅することで、タスク種別を追加した際にバッジ定義の追加をコンパイルエラーで強制する
 const TASK_TYPE_BADGES = {
   unlinked: { icon: LinkIcon, className: 'bg-yellow-100 text-yellow-800', label: '未紐付け' },
   rotation_due: { icon: RotateCcw, className: 'bg-blue-100 text-blue-800', label: 'ローテーション' },
+  expired: { icon: TimerOff, className: 'bg-red-100 text-red-800', label: '有効期限切れ' },
+  expiring_soon: { icon: Clock, className: 'bg-amber-100 text-amber-800', label: '期限が近い' },
   note_unattached: { icon: NotebookText, className: 'bg-purple-100 text-purple-800', label: 'Note未紐付け' },
   revoke_pending: { icon: ArchiveX, className: 'bg-orange-100 text-orange-800', label: '廃止予定' },
   issuer_dead: { icon: AlertTriangle, className: 'bg-red-100 text-red-800', label: '発行元で失効' },
@@ -229,6 +237,37 @@ export function TaskCard({ task }: { task: TaskItem }): React.ReactElement {
             <>
               {task.serviceName} / {task.path || task.typeName} —
               設置されている鍵はすべて失効・アーカイブ済みです。設置先から取り除いてください
+            </>
+          }
+        />
+      )
+    case 'expiring_soon':
+      return (
+        <TaskCardShell
+          href={credentialHref(task.credentialId)}
+          type={task.taskType}
+          meta={<HintMeta hint={task.identifierHint} />}
+          title={`${task.serviceName} / ${task.keyTypeName}`}
+          description={
+            <>
+              {task.issuerExpiresAt && `有効期限: ${formatRemaining(task.issuerExpiresAt)}。`}
+              {task.rotationDueAt && `次のローテーション: ${formatRemaining(task.rotationDueAt)}。`}
+              新しい鍵に入れ替えてください
+            </>
+          }
+        />
+      )
+    case 'expired':
+      return (
+        <TaskCardShell
+          href={credentialHref(task.credentialId)}
+          type={task.taskType}
+          meta={<HintMeta hint={task.identifierHint} />}
+          title={`${task.serviceName} / ${task.keyTypeName}`}
+          description={
+            <>
+              {task.issuerExpiresAt && `${formatDate(task.issuerExpiresAt)} に有効期限が切れました。`}
+              使い続けるなら新しい鍵に入れ替え、不要なら発行元で削除してください
             </>
           }
         />

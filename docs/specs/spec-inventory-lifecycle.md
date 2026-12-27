@@ -55,6 +55,7 @@ stateDiagram
 | `issuer_status` | varchar(50) | スキャナのみ | 発行元が返した状態そのまま（例: Anthropic の `active` / `inactive` / `expired` / `archived`）。マッピングで潰さない |
 | `issuer_credential_id` | varchar(100) | スキャナのみ | 発行元でのキー ID（例: `apikey_01...`）。突合キー |
 | `issuer_scope` | varchar(100) | スキャナのみ | 発行元の一覧を取得する単位（Google Cloud のプロジェクト ID など）。一部の単位の取得に失敗したとき、残りの消失を判定するために使う（§6.1）。単位を分けない連携では null |
+| `issuer_expires_at` | timestamptz | スキャナのみ | 発行元が決めた有効期限。Google Cloud のサービスアカウントキーと Cloudflare の Account API Token で記録する。期限なしは null |
 | `issuer_missing_since` | timestamptz | スキャナのみ | 正常なスキャンで一覧から消えていた最初の時刻。再検出でクリア。`issuer_status` は消さず最後の既知値を保持する |
 | `issuer_synced_at` | timestamptz | スキャナのみ | 発行元の情報を最後に正常取得できた時刻 |
 | `planned_action` | varchar(50) | 人間のみ | 廃止予定の宣言。当面は `revoke` のみ |

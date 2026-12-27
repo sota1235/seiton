@@ -2,7 +2,7 @@ import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
-import { LOCATION_ARCHIVED_REASONS, toCredentialName } from '@seiton/shared'
+import { LOCATION_ARCHIVED_REASONS, parseIssuerExpiry, toCredentialName } from '@seiton/shared'
 import { and, eq, like, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
@@ -23,6 +23,7 @@ import {
   scannedDetailsChanged,
   softDeleteMissingLocations,
   syncCredentialPresence,
+  issuerExpiryChanged,
   loadIntegrationOfType,
   SYSTEM_ACTOR,
   type ScanResult as BaseScanResult,
@@ -319,8 +320,16 @@ export async function scanGCPIntegration(
           ),
         })
 
+        const issuerExpiresAt = parseIssuerExpiry(saKey.rawMetadata['validBeforeTime'])
+
         if (existingCredential) {
           seenSaKeyProjects.set(existingCredential.id, saKey.projectId)
+          if (issuerExpiryChanged(existingCredential.issuerExpiresAt, issuerExpiresAt)) {
+            await tx
+              .update(identityCredentials)
+              .set({ issuerExpiresAt, updatedAt: new Date() })
+              .where(eq(identityCredentials.id, existingCredential.id))
+          }
         } else {
           const configUrl = saKey.serviceAccountUniqueId
             ? `https://console.cloud.google.com/iam-admin/serviceaccounts/details/${encodeURIComponent(saKey.serviceAccountUniqueId)}?project=${encodeURIComponent(saKey.projectId)}`
@@ -338,6 +347,7 @@ export async function scanGCPIntegration(
             permissions: { source: 'scanner', summary: 'service-account' },
             sensitivityLevel: 'high',
             identifierHint,
+            issuerExpiresAt,
             configUrl,
             enrichmentSource: 'scanner',
             enrichedBy: null,

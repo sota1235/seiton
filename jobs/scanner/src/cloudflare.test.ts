@@ -348,6 +348,29 @@ describe('scanCloudflareIntegration', () => {
     expect(credentialUpdates).toHaveLength(0)
   })
 
+  it('トークンの有効期限を記録し、変わったら更新する', async () => {
+    const tokenWithExpiry = {
+      tokenId: 'token-1',
+      name: 'ci-token',
+      status: 'active',
+      rawMetadata: { id: 'token-1', expiresOn: '2027-01-01T00:00:00Z', lastUsedOn: null, permissionGroups: [] },
+    }
+    const issuerExpiresAt = new Date('2027-01-01T00:00:00Z')
+
+    mocks.fetchAccountApiTokensMock.mockResolvedValue([tokenWithExpiry])
+    await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
+    expect(mocks.txValuesMock).toHaveBeenCalledWith(expect.objectContaining({ identifierHint: 'token-1', issuerExpiresAt }))
+
+    mocks.txCredentialFindFirstMock.mockResolvedValue({
+      id: 'cred-1',
+      permissions: null,
+      configUrl: 'https://example.com',
+      issuerExpiresAt: new Date('2026-06-01T00:00:00Z'),
+    })
+    await scanCloudflareIntegration('int-1', 'org-1', createScanLogCollector())
+    expect(mocks.txSetMock).toHaveBeenCalledWith(expect.objectContaining({ issuerExpiresAt }))
+  })
+
   it('既存トークン Credential のステータスが変わった場合は permissions を上書きする', async () => {
     mocks.fetchAccountApiTokensMock.mockResolvedValue([
       {

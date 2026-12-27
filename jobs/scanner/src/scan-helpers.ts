@@ -212,6 +212,11 @@ export function shouldUpdateLastUsedAt(stored: Date | null, fetched: Date | null
   return fetched.getTime() > stored.getTime()
 }
 
+/** 発行元の有効期限が、保存済みの値から変わったか（延長・短縮・期限の撤廃を反映するため） */
+export function issuerExpiryChanged(stored: Date | null | undefined, fetched: Date | null): boolean {
+  return (stored?.getTime() ?? null) !== (fetched?.getTime() ?? null)
+}
+
 /** syncCredentialPresence が必要とする最小限のトランザクション形状 */
 type PresenceSyncTx = {
   update(table: typeof identityCredentials): {
