@@ -95,7 +95,7 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
   - [x] `seiton mcp`（stdio）とユーザードキュメント（`cli/agents.md`）
   - [ ] 0.2.0 の公開と、実際の MCP クライアント（Claude Code など）での動作確認
 - 14-4: 運用機能
-  - [ ] トークンのセルフインベントリ（`seiton` プリセットに keyType `Personal Access Token`、managed Credential、日次アーカイブ）
+  - [x] 再ログインとログアウトでの古いトークンの失効（トークンのセルフインベントリは行わない。[ADR 028](adr/028-api-tokens-outside-inventory.md)）
   - [ ] `credential list` の `identifierHint` フィルタ、レート制限
 
 ### その他

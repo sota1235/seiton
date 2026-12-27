@@ -23,7 +23,7 @@ seiton auth login --base-url https://<seiton の URL>
 - SSH 先などブラウザのない環境では、**Settings** 画面の **API トークン** タブで発行した API トークンを標準入力から渡します: `seiton auth login --with-token < token.txt`
 - CI では、環境変数 `SEITON_TOKEN` と `SEITON_BASE_URL` を設定すればログインは不要です
 - キーチェーンが使えない環境では、警告を出して `~/.config/seiton/credentials.json`（本人のみ読み取り可）に保存します。`--storage file` で明示的に選ぶこともできます
-- `seiton auth logout` は手元のトークンを消すだけです。無効にするには **Settings** 画面の **API トークン** タブで失効してください
+- `seiton auth logout` は手元のトークンを消し、ブラウザで承認して発行したものなら失効もします。ログインし直したときも、前のトークンを失効します。`--with-token` で渡したトークンは失効しないので、不要になったら **Settings** 画面の **API トークン** タブで失効してください
 
 ## コマンド
 

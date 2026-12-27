@@ -93,9 +93,9 @@ export class CliContext {
     return { value, source: saved.storage }
   }
 
-  client(token: string | null, proxyAuth = this.proxyAuth): ApiClient {
+  client(token: string | null, proxyAuth = this.proxyAuth, baseUrl = this.baseUrl): ApiClient {
     return new ApiClient({
-      baseUrl: this.baseUrl,
+      baseUrl,
       token,
       proxyAuth,
       env: this.deps.env,
