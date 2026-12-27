@@ -22,7 +22,14 @@ type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean
 
 const meSchema = z.object({ token: z.object({ scope: z.string() }) })
 
-export async function createMcpServer(ctx: CliContext, resolveContext: () => Promise<CliContext>): Promise<Server> {
+/**
+ * トークンの読み込みと確認は 1 度だけ行い、サーバーを作る関数を返す。
+ * SDK は、クライアントが途中で従来の方式に切り替えるとサーバーを作り直すため、使い回せない
+ */
+export async function createMcpServerFactory(
+  ctx: CliContext,
+  resolveContext: () => Promise<CliContext>,
+): Promise<() => Server> {
   let session = await resolveSession(ctx)
   const canWrite = await hasWriteScope(ctx, session.token)
   const definitions = new Map(
@@ -38,8 +45,9 @@ export async function createMcpServer(ctx: CliContext, resolveContext: () => Pro
 
     const used = session
     let result = await runTool(ctx, used, definition, args)
-    if (result.error?.exitCode === EXIT_CODES.AUTH) {
-      // 起動したあとに再ログインしていれば、新しいトークンでやり直す（認証で拒否されたので、まだ何も実行されていない）
+    if (result.error?.exitCode === EXIT_CODES.AUTH || result.error?.code === 'PROXY_AUTH') {
+      // 起動したあとに再ログインしていれば、新しい接続先とトークンでやり直す。
+      // 認証か前段のプロキシで拒否されたので、まだ何も実行されていない
       const latest = await resolveContext().then(resolveSession).catch(() => null)
       if (latest && (latest.token !== used.token || latest.baseUrl !== used.baseUrl)) {
         session = latest
@@ -51,13 +59,15 @@ export async function createMcpServer(ctx: CliContext, resolveContext: () => Pro
 
   // ほかのコマンドの起動を遅くしないよう、使うときに読み込む
   const { Server } = await import('@modelcontextprotocol/server')
-  const server = new Server(
-    { name: 'seiton', version: CLI_VERSION },
-    { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS },
-  )
-  server.setRequestHandler('tools/list', () => ({ tools: [...definitions.values()].map(toolSchema) }))
-  server.setRequestHandler('tools/call', ({ params }) => callTool(params.name, params.arguments ?? {}))
-  return server
+  return () => {
+    const server = new Server(
+      { name: 'seiton', version: CLI_VERSION },
+      { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS },
+    )
+    server.setRequestHandler('tools/list', () => ({ tools: [...definitions.values()].map(toolSchema) }))
+    server.setRequestHandler('tools/call', ({ params }) => callTool(params.name, params.arguments ?? {}))
+    return server
+  }
 }
 
 /** キーチェーンの確認を毎回出さないよう、起動時に 1 度だけ読んで使い回す */

@@ -1,18 +1,23 @@
 import { Client } from '@modelcontextprotocol/client'
 import { InMemoryTransport } from '@modelcontextprotocol/server'
+import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import type { Command } from 'commander'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { saveProfile } from './config'
 import { CliContext } from './context'
-import { createMcpServer } from './mcp'
+import { createMcpServerFactory } from './mcp'
 import { BASE_URL, createTestCli, jsonResponse, loggedInEnv, ME, TOKEN, TOKEN_INFO } from './test-helpers'
 
 const NEW_TOKEN = `seiton_pat_${'b'.repeat(39)}WXYZ`
 
-async function connect(cli: ReturnType<typeof createTestCli>, scope: 'read' | 'write' = 'write') {
+async function createServerFactory(cli: ReturnType<typeof createTestCli>, scope: 'read' | 'write' = 'write') {
   cli.fetchMock.mockResolvedValueOnce(jsonResponse({ ...ME, token: { ...TOKEN_INFO, scope } }))
   const createContext = () => CliContext.create(cli.deps, { optsWithGlobals: () => ({}) } as Command)
-  const server = await createMcpServer(await createContext(), createContext)
+  return createMcpServerFactory(await createContext(), createContext)
+}
+
+async function connect(cli: ReturnType<typeof createTestCli>, scope?: 'read' | 'write') {
+  const server = (await createServerFactory(cli, scope))()
   const client = new Client({ name: 'test', version: '1.0.0' })
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
@@ -207,6 +212,21 @@ describe('トークン', () => {
     ])
   })
 
+  it('前段のプロキシに拒否されたときも、別の接続先に再ログインしていればやり直す', async () => {
+    const cli = await loggedInCli()
+    const { call } = await connect(cli)
+    await saveProfile(cli.deps.env, 'default', profile('https://other.example.com'))
+    cli.keyring.values.set('default', NEW_TOKEN)
+    cli.fetchMock
+      .mockResolvedValueOnce(
+        new Response('', { status: 401, headers: { 'x-goog-iap-generated-response': 'true' } }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ items: [] }))
+
+    expect((await call('seiton_team_list')).isError).toBe(false)
+    expect(cli.request(1).url).toBe('https://other.example.com/api/teams')
+  })
+
   it('再ログインしていなければ、やり直さずにエラーを返す', async () => {
     const cli = await loggedInCli()
     const { call } = await connect(cli)
@@ -218,6 +238,35 @@ describe('トークン', () => {
 })
 
 describe('seiton mcp', () => {
+  it('新しい仕様で接続を試したあと、従来の方式に切り替えられる', async () => {
+    const [client, server] = InMemoryTransport.createLinkedPair()
+    const handle = serveStdio(await createServerFactory(createTestCli(loggedInEnv)), { transport: server })
+    const responses = new Map<unknown, unknown>()
+    client.onmessage = (message) => {
+      if ('id' in message) responses.set(message.id, message)
+    }
+    await client.start()
+    const request = async (id: number, method: string, params: Record<string, unknown>) => {
+      await client.send({ jsonrpc: '2.0', id, method, params })
+      await vi.waitFor(() => expect(responses.has(id)).toBe(true))
+      return responses.get(id)
+    }
+    const clientInfo = { name: 'test', version: '1.0.0' }
+
+    await request(1, 'server/discover', {
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientInfo': clientInfo,
+        'io.modelcontextprotocol/clientCapabilities': {},
+      },
+    })
+    expect(
+      await request(2, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo }),
+    ).toMatchObject({ result: { protocolVersion: '2025-11-25' } })
+    expect(await request(3, 'tools/list', {})).toMatchObject({ result: { tools: expect.any(Array) } })
+    await handle.close()
+  })
+
   it('ログインしていなければ起動しない', async () => {
     const { exitCode, stderr } = await createTestCli().run('mcp')
     expect(exitCode).toBe(2)
