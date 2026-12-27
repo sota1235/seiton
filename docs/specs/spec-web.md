@@ -270,6 +270,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `POST` | `/api/settings/api-tokens` | API トークンの発行（body: `{ name, scope, expiresInDays }`）。値はこのレスポンスにだけ含まれる。セッション専用 |
 | `DELETE` | `/api/settings/api-tokens/:id` | API トークンの失効（admin は他人の分も可）。セッション専用 |
 | `GET` / `PUT` | `/api/settings/slack-notification` | 期限の通知を送る Slack チャンネルの取得・変更（body: `{ channelId }`。null で停止）。変更は admin のみ・セッション専用 |
+| `GET` | `/api/settings/slack-notification/channels` | 通知先に選べる Slack チャンネル（`?refresh=true` で取り直す）。admin のみ・セッション専用 |
 | `POST` | `/api/cli/auth/authorize` | CLI のブラウザログインの承認（body: `{ name, scope, expiresInDays, codeChallenge }`）。一度きりのコードを返す。セッション専用 |
 | `POST` | `/api/cli/auth/exchange` | コードを API トークンに交換（body: `{ code, codeVerifier }`）。セッション不要で、コードと PKCE で認証する。無効なら 400（`code`: `INVALID_CODE`）、有効なトークンの上限に達していれば 409 |
 
