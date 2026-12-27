@@ -660,8 +660,63 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [],
   },
   {
-    name: 'PagerDuty',
+    name: 'App Store Connect',
     displayOrder: 20,
+    keyTypes: [
+      {
+        name: 'Team API Key',
+        displayOrder: 0,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/',
+        revocationGuideText:
+          'App Store Connect の Users and Access → Integrations → App Store Connect API → Team Keys で Edit を押し、対象のキーを選んで Revoke Key で失効する（Account Holder か Admin の権限が必要）。元に戻せない。すべてのアプリに効くキーのため、使い続ける場合は先に新しいキーを作って切り替える。',
+      },
+      {
+        name: 'Individual API Key',
+        displayOrder: 1,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/',
+        revocationGuideText:
+          '発行した本人が、App Store Connect 右上のユーザー名 → Edit Profile → Individual API Key で Revoke する。Account Holder か Admin は、Users and Access → Integrations → App Store Connect API → Individual Keys からも失効できる。元に戻せない。有効なキーは 1 人 1 つまでのため、作り直す場合は失効してから新しいキーを発行する。',
+      },
+      {
+        name: 'In-App Purchase Key',
+        displayOrder: 2,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/configure-in-app-purchase-settings/generate-keys-for-in-app-purchases/',
+        revocationGuideText:
+          'App Store Connect の Users and Access → Integrations → Keys の In-App Purchase で Edit を押し、対象のキーを選んで Revoke Key で失効する。元に戻せない。使い続ける場合は、先に新しいキーを作って切り替える。',
+      },
+      {
+        name: 'Primary Shared Secret',
+        displayOrder: 3,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/configure-in-app-purchase-settings/generate-a-shared-secret-to-verify-receipts/',
+        revocationGuideText:
+          'App Store Connect の Users and Access → Integrations → Keys の Shared Secret で再生成し、古い値を無効にする。この値を使うすべてのアプリのレシート検証に影響する。新しい値が有効になるまで最大 24 時間かかるため、それまでは新しい値で失敗したら古い値で検証する。',
+      },
+      {
+        name: 'App-Specific Shared Secret',
+        displayOrder: 4,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/configure-in-app-purchase-settings/generate-a-shared-secret-to-verify-receipts/',
+        revocationGuideText:
+          'App Store Connect の Apps → 対象のアプリ → App Information → App-Specific Shared Secret の Manage から Regenerate で再生成し、古い値を無効にする。削除はできない。新しい値が有効になるまで最大 24 時間かかる。',
+      },
+      {
+        name: 'Webhook Secret',
+        displayOrder: 5,
+        revocationGuideUrl:
+          'https://developer.apple.com/help/app-store-connect/manage-your-team/manage-webhooks/',
+        revocationGuideText:
+          'App Store Connect の Users and Access → Integrations → Additional の Webhooks で対象の Webhook を開き、Secret を新しい値に変えて Save する。すぐに反映されるため、受信側のサーバーの値も同時に更新する。Webhook 自体が不要なら Delete Webhook で削除する（元に戻せない）。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
+    name: 'PagerDuty',
+    displayOrder: 21,
     keyTypes: [
       {
         name: 'General Access REST API Key',
@@ -707,7 +762,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 21,
+    displayOrder: 22,
     keyTypes: [],
     locationTypes: [
       {
