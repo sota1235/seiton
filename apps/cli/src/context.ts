@@ -3,7 +3,7 @@ import type { Command } from 'commander'
 import { isBearerTokenFormat } from '@seiton/shared/api-token'
 import { ApiClient, parseResponse, type ApiClientOptions } from './api-client'
 import { assertProfileName, loadProfile, normalizeBaseUrl, type Env, type Profile, type ProxyAuth } from './config'
-import { CliError, notLoggedInError, usageError } from './errors'
+import { CliError, configError, notLoggedInError, usageError } from './errors'
 import {
   issuedLoginSchema,
   isStaleToken,
@@ -123,7 +123,7 @@ export class CliContext {
   }
 
   private async refresh(storage: TokenStorage, rejected: string | null): Promise<string> {
-    return withTokenLock(this.deps, async () => {
+    return withTokenLock(this.deps, async (assertHeld) => {
       // 待っている間に、ほかのプロセスが更新したかもしれない
       const stored = await this.readSaved(storage)
       const login = this.parseSavedLogin(stored)
@@ -131,10 +131,15 @@ export class CliContext {
       if (isUsable(login, rejected)) return login.accessToken
 
       const { refreshToken, refreshAttemptId: attemptId = randomBytes(32).toString('base64url') } = login
-      // 途中で強制終了しても次の実行でやり直せるよう、送る前に残す。保存できなくても更新は試す
+      await assertHeld()
+      // 結果が分からないまま終わっても次の実行でやり直せるよう、送る前に残す。
+      // 保存できないなら、更新した値も失って盗難と間違えられるため、送らない
       if (!login.refreshAttemptId) {
         const pending: LoginTokens = { ...login, refreshAttemptId: attemptId }
-        await this.deps.stores[storage].set(this.profileName, JSON.stringify(pending)).catch(() => {})
+        await this.deps.stores[storage].set(this.profileName, JSON.stringify(pending)).catch((err: unknown) => {
+          throw configError(`Cannot save the refreshed login: ${(err as Error).message}`)
+        })
+        await assertHeld()
       }
       const request = () =>
         this.client(null).request('/api/cli/auth/refresh', { method: 'POST', body: { refreshToken, attemptId } })

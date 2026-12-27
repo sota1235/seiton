@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { link, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { link, mkdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
@@ -58,8 +58,9 @@ export const isUsable = (tokens: LoginTokens, rejected: string | null) =>
 export const isStaleToken = (err: unknown) =>
   err instanceof CliError && (err.code === 'TOKEN_EXPIRED' || err.code === 'TOKEN_INVALID')
 
-/** 通信の時間切れ（30 秒）とやり直しを含めても、更新がこれより長くかかることはない */
+/** 持っている間は HEARTBEAT_MS ごとに更新時刻を書き換えるので、これより古ければ動いていない */
 const STALE_LOCK_MS = 2 * 60_000
+const HEARTBEAT_MS = 20_000
 const LOCK_POLL_MS = 100
 const LOCK_NOTICE_MS = 3_000
 
@@ -88,9 +89,10 @@ async function removeAbandoned(file: string, content: string): Promise<void> {
 /**
  * 保管したトークンの読み書きを、同じ端末の CLI と MCP サーバーの間で 1 つずつにする。
  * 使用済みのリフレッシュトークンを送ると、サーバーは盗難とみなしてログインを失効する。
- * 保管先のファイルはプロファイルで共用するため、ロックもプロファイルをまたいで 1 つにする
+ * 保管先のファイルはプロファイルで共用するため、ロックもプロファイルをまたいで 1 つにする。
+ * 端末がスリープすると、復帰したときに奪われていることがある。やり直せない操作の前には `assertHeld` で確かめる
  */
-export async function withTokenLock<T>({ env, sleep, stderr }: CliDeps, fn: () => Promise<T>): Promise<T> {
+export async function withTokenLock<T>({ env, sleep, stderr }: CliDeps, fn: (assertHeld: () => Promise<void>) => Promise<T>): Promise<T> {
   const file = path.join(configDir(env), 'token.lock')
   const owner = `${randomUUID()} ${process.pid} ${hostname()}`
   const startedAt = Date.now()
@@ -121,10 +123,19 @@ export async function withTokenLock<T>({ env, sleep, stderr }: CliDeps, fn: () =
     }
     await sleep(LOCK_POLL_MS)
   }
+  const isOwned = async () => (await readFile(file, 'utf8').catch(() => null)) === owner
+  const heartbeat = setInterval(() => {
+    const now = new Date()
+    utimes(file, now, now).catch(() => {})
+  }, HEARTBEAT_MS)
+  heartbeat.unref()
   try {
-    return await fn()
+    return await fn(async () => {
+      if (!(await isOwned())) throw configError('Another seiton process is updating the saved login. Run the command again.')
+    })
   } finally {
+    clearInterval(heartbeat)
     // 待っていたプロセスに古いと判断されて奪われていたら、相手のロックを消さない
-    if ((await readFile(file, 'utf8').catch(() => null)) === owner) await rm(file, { force: true }).catch(() => {})
+    if (await isOwned()) await rm(file, { force: true }).catch(() => {})
   }
 }

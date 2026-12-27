@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -191,12 +191,36 @@ describe('アクセストークンの更新', () => {
     const { cli, login } = createLoginCli()
     await login()
     expireAccessToken(cli)
-    cli.deps.stores.keyring.set = async () => {
-      throw new Error('locked')
+    const { set } = cli.deps.stores.keyring
+    cli.deps.stores.keyring.set = async (profile, value) => {
+      if (!value.includes('refreshAttemptId')) throw new Error('locked')
+      await set(profile, value)
     }
     const { exitCode, stderr } = await cli.run('whoami')
     expect(exitCode).toBe(0)
     expect(stderr).toContain('Could not save the refreshed login')
+  })
+
+  it('保管先に書けないと分かったら、リフレッシュトークンを使わない', async () => {
+    const { cli, login, refreshes } = createLoginCli()
+    await login()
+    expireAccessToken(cli)
+    cli.deps.stores.keyring.set = async () => {
+      throw new Error('locked')
+    }
+    const { exitCode, stderr } = await cli.run('whoami')
+    expect(exitCode).toBe(8)
+    expect(stderr).toContain('Cannot save the refreshed login: locked')
+    expect(refreshes()).toEqual([])
+  })
+
+  it('保存している間にロックを奪われたら、リフレッシュトークンを使わない', async () => {
+    const { cli, login, refreshes } = createLoginCli()
+    await login()
+    expireAccessToken(cli)
+    cli.deps.stores.keyring.set = async () => writeFileSync(path.join(cli.configDir, 'token.lock'), 'other')
+    expect((await cli.run('whoami')).exitCode).toBe(8)
+    expect(refreshes()).toEqual([])
   })
 
   it('設定ファイルの接続先と発行元が違えば、送らない', async () => {
@@ -335,6 +359,20 @@ describe('withTokenLock', () => {
     vi.mocked(cli.deps.sleep).mockImplementationOnce(async () => rmSync(lockFile(cli)))
     await expect(withTokenLock(cli.deps, async () => 'ok')).resolves.toBe('ok')
     expect(cli.deps.sleep).toHaveBeenCalledOnce()
+  })
+
+  it('持っている間は更新時刻を書き換え、長くかかっても奪われないようにする', async () => {
+    const cli = createTestCli()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      await withTokenLock(cli.deps, async () => {
+        utimesSync(lockFile(cli), 0, 0)
+        vi.advanceTimersByTime(20_000)
+        await vi.waitFor(() => expect(statSync(lockFile(cli)).mtimeMs).toBeGreaterThan(0))
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('奪われたロックは消さない', async () => {
