@@ -542,6 +542,60 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [],
   },
   {
+    name: 'Atlassian',
+    displayOrder: 16,
+    keyTypes: [
+      {
+        name: 'API Token',
+        displayOrder: 0,
+        revocationGuideUrl:
+          'https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/',
+        revocationGuideText:
+          'Atlassian アカウントの API トークン画面（id.atlassian.com/manage-profile/security/api-tokens）で対象のトークンを Revoke する。管理対象アカウントのトークンは、組織の管理者が Atlassian Administration の Directory → Users → 対象ユーザーの Security タブからも失効できる。失効は元に戻せない。',
+      },
+      {
+        name: 'Organization API Key',
+        displayOrder: 1,
+        revocationGuideUrl:
+          'https://support.atlassian.com/organization-administration/docs/manage-an-organization-with-the-admin-apis/',
+        revocationGuideText:
+          'Atlassian Administration（admin.atlassian.com）の Organization settings → API keys から対象のキーを Revoke する。反映まで最大 10 分かかり、元に戻せない。ユーザー管理など組織全体を操作できる強いキーのため、漏洩時は最優先で失効させる。',
+      },
+      {
+        name: 'Service Account API Token',
+        displayOrder: 2,
+        revocationGuideUrl:
+          'https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/',
+        revocationGuideText:
+          'Atlassian Administration の Directory → Service accounts → 対象アカウントの Credentials から該当トークンを Revoke する。反映まで最大 10 分かかり、元に戻せない。サービスアカウントごと削除すると、その認証情報もすべて削除される。',
+      },
+      {
+        name: 'Service Account OAuth Credential',
+        displayOrder: 3,
+        revocationGuideUrl:
+          'https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/',
+        revocationGuideText:
+          'Atlassian Administration の Directory → Service accounts → 対象アカウントの Credentials から該当する OAuth 2.0 の認証情報を Revoke する。元に戻せないため、継続利用する場合は先に新しい認証情報を作って切り替える。',
+      },
+      {
+        name: 'OAuth App Client Secret',
+        displayOrder: 4,
+        revocationGuideUrl: 'https://developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps/',
+        revocationGuideText:
+          'Atlassian の developer console で対象のアプリを開き、Settings → Delete app からアプリを削除する。インストール済みのアプリは削除できないため、先に利用先のサイトからアンインストールする。継続利用する場合は、先に別のアプリを作って切り替える。',
+      },
+      {
+        name: 'Bitbucket Access Token',
+        displayOrder: 5,
+        revocationGuideUrl:
+          'https://support.atlassian.com/bitbucket-cloud/docs/revoke-a-repository-access-token/',
+        revocationGuideText:
+          'Bitbucket の対象リポジトリ・プロジェクト・ワークスペースの設定 → Security → Access tokens から該当トークンを Revoke する。使用中の CI/CD などは接続できなくなり、元に戻せない。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
     // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
