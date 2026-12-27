@@ -76,6 +76,11 @@ type DiscoveryResult = {
   serviceAccountKeyFetchFailed: boolean
   /** API キー取得が失敗した。true なら API キーの消失判定を行わない */
   apiKeyFetchFailed: boolean
+  /**
+   * どのプロジェクトでも、シークレット・SA・API キーの一覧を 1 つも取得できなかった。
+   * 認証情報が無効なら必ず true になり、API が無効なだけなら他の種別が取れるので false になる
+   */
+  allFetchesFailed: boolean
 }
 
 type ScanResult = BaseScanResult & { credentialsCreated: number }
@@ -102,11 +107,12 @@ export async function discoverGCPResources(
 
       // Credential の消失判定は「一覧を完全に取得できた」ときだけ行うため、
       // 握りつぶされる取得失敗をここで記録する
+      let serviceAccountListFailed = false
       let serviceAccountKeyFetchFailed = false
       let apiKeyFetchFailed = false
       const [secretsResult, serviceAccountList, apiKeys] = await Promise.all([
         fetchSecrets(),
-        fetchServiceAccounts(iam, projectId, collector, () => { serviceAccountKeyFetchFailed = true }),
+        fetchServiceAccounts(iam, projectId, collector, () => { serviceAccountListFailed = true }),
         fetchAPIKeys(apiKeysClient, projectId, collector, () => { apiKeyFetchFailed = true }),
       ])
 
@@ -122,8 +128,9 @@ export async function discoverGCPResources(
         serviceAccountKeys: keyResults.flat(),
         apiKeys,
         projectId,
-        serviceAccountKeyFetchFailed,
+        serviceAccountKeyFetchFailed: serviceAccountListFailed || serviceAccountKeyFetchFailed,
         apiKeyFetchFailed,
+        allFetchesFailed: secretsResult.errorMessage !== null && serviceAccountListFailed && apiKeyFetchFailed,
       }
     }),
   )
@@ -137,6 +144,7 @@ export async function discoverGCPResources(
       .map((r) => ({ projectId: r.projectId, message: r.secretFetchErrorMessage ?? 'unknown error' })),
     serviceAccountKeyFetchFailed: projectResults.some((r) => r.serviceAccountKeyFetchFailed),
     apiKeyFetchFailed: projectResults.some((r) => r.apiKeyFetchFailed),
+    allFetchesFailed: projectResults.length > 0 && projectResults.every((r) => r.allFetchesFailed),
   }
 }
 
@@ -201,10 +209,10 @@ export async function scanGCPIntegration(
   }
 
   collector.info(`Google Cloud インテグレーション「${integration.displayName}」をスキャンします（プロジェクト: ${projectIds.join(', ')}）`)
-  const { secrets: discovered, serviceAccountKeys, apiKeys: allAPIKeys, secretFetchFailures, serviceAccountKeyFetchFailed, apiKeyFetchFailed } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds, collector)
+  const { secrets: discovered, serviceAccountKeys, apiKeys: allAPIKeys, secretFetchFailures, serviceAccountKeyFetchFailed, apiKeyFetchFailed, allFetchesFailed } = await discoverGCPResources(secretManager, iam, apiKeys, projectIds, collector)
   const secretFetchFailedProjectIds = secretFetchFailures.map((failure) => failure.projectId)
 
-  // 失敗理由は「全プロジェクト失敗でスキャン全体を失敗させる」場合にも詳細を残したいため、
+  // 失敗理由はスキャン全体を失敗させる場合にも詳細を残したいため、
   // throw より先に entries へ記録する
   for (const failure of secretFetchFailures) {
     collector.warn(
@@ -213,12 +221,12 @@ export async function scanGCPIntegration(
     )
   }
 
-  // 全プロジェクトでシークレット取得に失敗した場合は、個別プロジェクトの API 無効等では
-  // なく認証・権限そのものの問題（キー失効・SA 無効化等）の可能性が高い。
-  // 「成功・0 件」として soft-delete に進むとインベントリが全削除されるため、スキャンを失敗させる
-  if (projectIds.length > 0 && secretFetchFailedProjectIds.length === projectIds.length) {
+  // 何も取得できなかった場合は、認証・権限そのものの問題（キー失効・SA 無効化等）とみなして
+  // スキャンを失敗させる。Secret Manager だけの失敗は、API を使っていないプロジェクトでも起きるため
+  // 続行する（失敗したプロジェクトの Location は、下の soft-delete の対象から外れる）
+  if (allFetchesFailed) {
     throw new Error(
-      `Secret Manager の取得が対象の全プロジェクト（${projectIds.join(', ')}）で失敗しました。認証情報・権限を確認してください`,
+      `対象の全プロジェクト（${projectIds.join(', ')}）で、シークレット・サービスアカウント・API キーのいずれも取得できませんでした。認証情報・権限を確認してください`,
     )
   }
   const firebaseKeyCount = allAPIKeys.filter(isFirebaseAutoCreatedAPIKey).length
