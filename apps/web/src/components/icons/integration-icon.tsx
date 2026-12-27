@@ -17,6 +17,7 @@ const INTEGRATION_ICON_COMPONENTS: Record<
   cloudflare: CloudflareIcon,
   onepassword: OnePasswordIcon,
   anthropic: AnthropicIcon,
+  github_issues: GitHubIcon,
 }
 
 type IntegrationIconProps = {

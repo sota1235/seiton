@@ -131,6 +131,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | 変更したコード | 更新するドキュメント |
 |---|---|
 | `integrations/components/credential-forms.tsx`（GitHub フォーム） | `integrations/github.md` |
+| `integrations/components/credential-forms.tsx`（GitHub フォーム。GitHub Issues と共用）・`integrations/components/issue-repository-dialog.tsx`・`inbox/components/task-row.tsx`（Issue の作成）・`inbox/components/unlink-issue-dialog.tsx`・`apps/web/src/lib/github-issues.ts`（要求する権限・リポジトリの条件）・`apps/web/src/lib/issue-content.ts`（Issue に書く内容） | `integrations/github-issues.md` |
 | `integrations/components/credential-forms.tsx`（GCP フォーム） | `integrations/google-cloud.md` |
 | `integrations/components/credential-forms.tsx`（Cloudflare フォーム） | `integrations/cloudflare.md` |
 | `integrations/components/credential-forms.tsx`（AWS フォーム） | `integrations/aws.md` |

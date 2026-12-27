@@ -1,6 +1,6 @@
 # 仕様書: 外部の Issue との連携
 
-> ステータス: **未実装**（§9 の手順 1 のみ完了）
+> ステータス: **一部実装**（§9 の手順 2 まで完了。同期は未実装）
 > 最終更新: 2026-12-27
 
 Task 画面の要対応タスクから外部の Issue を作り、状態を同期する。最初の対象は GitHub Issues で、Jira は後から足す。この設計にした理由と採用しなかった案は [ADR 021](../adr/021-issue-tracker-sync.md) を参照。
@@ -75,10 +75,11 @@ Task 画面の要対応タスクから外部の Issue を作り、状態を同�
 
 ### 接続
 
-`integrations` に種別 `github_issues` を足し、`config` に作成先の `owner` と `repo` を持つ。最初は 1 組織に 1 つとする。
+`integrations` に種別 `github_issues` を足し、`config` の `issueRepository` に作成先を `owner/repo` の形で持つ。最初は 1 組織に 1 つとし、切断済みを除く部分一意インデックスで保証する。
 
 - 秘密鍵は credentials DB に保存し、ほかの連携と同じくインベントリに自動で登録する（[spec-integration-credential-self-management.md](spec-integration-credential-self-management.md)）
-- 今の `integrations` はすべてスキャンの対象になる。スキャンする種別としない種別を型で分け、`listScanTargets` と手動スキャンから `github_issues` を外す
+- スキャンする種別としない種別を型（`ScannableIntegrationType`）で分け、`listScanTargets` と手動スキャンから `github_issues` を外す
+- web が復号するのは、この種別の秘密鍵だけとする（`readGitHubIssuesCredential`）。スキャン用の認証情報は、これまでどおり scanner だけが復号する
 
 ## 5. GitHub App
 
@@ -89,17 +90,23 @@ Task 画面の要対応タスクから外部の Issue を作り、状態を同�
 | Issues | Read and write | Issue の作成・取得・コメント・クローズ |
 | Metadata | Read-only | リポジトリが公開されていないかの確認 |
 
+この 2 つ以外の権限が付いた App は断る。スキャン用の App の使い回しを防ぐため。
+
 ## 6. Issue の作成
 
-1. 対象が自分の組織のもので、§2 のタスクがあることを確かめる
-2. リポジトリが公開されていないことを確かめる。**公開リポジトリ、または確かめられないときは作らない**。接続時だけでなく、作成のたびに確かめる
+1. 接続・対象・紐付けがすべて自分の組織のもので、§2 のタスクがあることを確かめる
+2. App の権限と、リポジトリが `private` であることを確かめる。**`public` と `internal`、または確かめられないときは作らない**。`internal` は Enterprise の全員が読めるため。接続時だけでなく、作成のたびに確かめる
 3. `issue_links` に `creating` の行を入れる
 4. GitHub に Issue を作る
-5. 番号と URL を保存し、`open` にする
+5. 番号と URL を保存し、`open` にする。URL は応答の値を使わず、リポジトリ名と番号から組み立てる
+
+GitHub が 4xx を返したら、作られていないので行を消す。5xx と通信の失敗では、行を残して次に照合する。
 
 GitHub で作成できたのに 5 が失敗すると、応答からは成否が分からない。本文に紐付けの ID を HTML コメントで埋めておき、次に「Issue を作成」を押したときと、次の同期で照合する。引き取るのは、seiton の App が作った Issue に限る（ほかの人が同じ ID を本文に書いても引き取らない）。見つかれば引き取り、作成から 10 分たっても見つからなければ `creating` の行を消して作り直せるようにする。
 
 **載せるもの**: Credential の名前か Location の識別子、サービスと種別、タスクの種別、期限、seiton へのリンク。
+
+リポジトリを読める人には、これらが見える。接続の画面でそのことを伝える。
 
 **載せないもの**: `identifier_hint`、`raw_metadata`、設定者のメールアドレス、メモ。
 
@@ -113,9 +120,10 @@ scanner に `POST /sync/issues` を足し、Cloud Scheduler から 5 分ごと�
 
 1. 作成したリポジトリごとに、前回の取得より後に更新された Issue を一覧で取得し、紐付けに反映する。取得の起点は前回の開始時刻より少し前に戻し、取りこぼしを防ぐ。一覧には Pull Request も混ざるため除く
 2. 解消した対象の Issue を閉じ、同期を終えてから、コメントを付ける。閉じる処理は繰り返しても結果が変わらないが、コメントは増えるため最後に 1 回だけ試す
+   コメントする前に、リポジトリが `private` のままかを確かめる。違えば、閉じるだけにする
 3. 1 日以上取得できていない Issue を個別に確かめる。移管・削除された Issue は一覧に出ないため
 
-同時に 2 本動かないようにする。
+同時に 2 本動かないようにする。`last_error` には、固定の文と HTTP のステータスだけを入れる。トークンや応答の中身は入れない。
 
 ## 8. 権限・監査・画面
 
@@ -124,8 +132,9 @@ scanner に `POST /sync/issues` を足し、Cloud Scheduler から 5 分ごと�
 | Issue 用の接続の追加・変更・切断 | admin（`integration:*`） |
 | Issue の作成、紐付けの解除 | `inventory:update` を持つ人 |
 
-- 作成・クローズ・紐付けの解除を監査ログに残す。同期による操作は `system` とする
-- Task の行に「Issue を作成」のボタンを置く。紐付けがあれば、代わりに Issue の番号・状態・担当者を出す
+- Issue の作成と紐付けの解除は、画面からだけできる。API トークンでは呼べない。組織の外に書き込む操作のため
+- 作成・クローズ・紐付けの解除を、対象の Credential / Location の監査ログに残す。同期による操作は `system` とする
+- Task の行に「Issue を作成」のボタンを置く。紐付けがあれば、代わりに Issue の番号を出す。状態と担当者は、同期（手順 3）ができてから出す。それまでは古い状態を見せることになるため
 - Issue が閉じていて未解消のときは、次のスキャンで確認されることを添える
 - 切断すると同期中の紐付けを終える（§3）。GitHub の Issue はそのまま残る
 
@@ -134,7 +143,7 @@ scanner に `POST /sync/issues` を足し、Cloud Scheduler から 5 分ごと�
 それぞれ別の PR にする。
 
 1. [x] 要対応の判定を `apps/web` から `packages/db` に移す（動作は変えない）
-2. [ ] `issue_links`、Issue 用の接続、手動での作成（`creating` の行の照合を含む）、紐付けの解除、Task の行への表示。同期がまだないため、解消しても Issue は閉じない。利用者向けの手順（`integrations/github-issues.md`）も同じ PR に含める
+2. [x] `issue_links`、Issue 用の接続、手動での作成（`creating` の行の照合を含む）、紐付けの解除、Task の行への表示。同期がまだないため、解消しても Issue は閉じない。利用者向けの手順（`integrations/github-issues.md`）も同じ PR に含める
 3. [ ] 双方向の同期（§7）。`sota1235_terraform` に Cloud Scheduler を足す
 4. [ ] Jira
 5. [ ] 必要なら、自動での作成と Webhook

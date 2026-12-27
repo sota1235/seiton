@@ -22,6 +22,10 @@ rules:
     patterns:
       - Github App
       - GitHub app
+  - expected: GitHub Issues
+    patterns:
+      - Github Issues
+      - GitHub issues
   - expected: Google Cloud
     patterns:
       - Google cloud

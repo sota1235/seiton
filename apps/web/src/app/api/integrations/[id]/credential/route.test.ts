@@ -5,6 +5,7 @@ import { createPrivateKey, generateKeyPairSync } from 'node:crypto'
 const mocks = vi.hoisted(() => ({
   findTenantServiceAccount: vi.fn().mockResolvedValue(null),
   auth: vi.fn(),
+  verifyIssueIntegration: vi.fn(),
   userFindFirst: vi.fn(),
   integrationFindFirst: vi.fn(),
   storeCredential: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock('@seiton/db', () => ({
   releaseManagedInventory: mocks.releaseManagedInventory,
   findTenantServiceAccount: mocks.findTenantServiceAccount,
 }))
+vi.mock('@/lib/issue-integration', () => ({ verifyIssueIntegration: mocks.verifyIssueIntegration }))
 vi.mock('drizzle-orm', () => ({
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
@@ -356,5 +358,33 @@ describe('DELETE /api/integrations/[id]/credential', () => {
     const res = await DELETE(makeRequest('DELETE'), mockCtx)
     expect(res.status).toBe(403)
     expect(mocks.deleteCredential).not.toHaveBeenCalled()
+  })
+})
+
+describe('PUT /api/integrations/[id]/credential（GitHub Issues）', () => {
+  const body = () => ({ type: 'github_issues', appId: '123', installationId: 456, privateKey: pkcs1Pem })
+
+  beforeEach(() => {
+    mocks.integrationFindFirst.mockResolvedValue({
+      id: 'int-1',
+      type: 'github_issues',
+      config: { issueRepository: 'my-org/tasks' },
+    })
+  })
+
+  it('保存済みのリポジトリで使えることを確かめてから保存する', async () => {
+    mocks.verifyIssueIntegration.mockResolvedValue({ ok: true, repository: 'my-org/tasks' })
+    expect((await PUT(makePutRequest(body()), mockCtx)).status).toBe(200)
+    expect(mocks.verifyIssueIntegration).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'github_issues', appId: '123' }),
+      'my-org/tasks',
+    )
+    expect(mocks.storeCredential).toHaveBeenCalledTimes(1)
+  })
+
+  it('使えなければ 400 を返し、保存済みの認証情報を残す', async () => {
+    mocks.verifyIssueIntegration.mockResolvedValue({ ok: false, error: '使えません' })
+    expect((await PUT(makePutRequest(body()), mockCtx)).status).toBe(400)
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
 })

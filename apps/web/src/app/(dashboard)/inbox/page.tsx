@@ -8,9 +8,11 @@ import { LoadingIndicator } from '@/components/loading-indicator'
 import { List } from '@/components/ui/list'
 import { Page, PageHeader } from '@/components/ui/page'
 import { Tabs } from '@/components/ui/tabs'
-import { TaskRow, TASK_TYPE_LABELS } from './components/task-row'
+import { TaskRow, taskIssueSubject } from './components/task-row'
 import type { TaskItem } from './components/task-row'
-import { TASK_TAB_VALUES, type TaskTabType } from '@/lib/task-types'
+import { UnlinkIssueDialog } from './components/unlink-issue-dialog'
+import type { IssueLinkSummary, IssueSubject } from '@seiton/db'
+import { TASK_TAB_VALUES, TASK_TYPE_LABELS, type TaskTabType } from '@/lib/task-types'
 
 type TabType = TaskTabType
 
@@ -30,6 +32,8 @@ function parseMyTask(value: string | null): boolean {
   return value === 'true'
 }
 
+const subjectKey = ({ type, id }: IssueSubject) => `${type}:${id}`
+
 export default function InboxPage() {
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -37,6 +41,9 @@ export default function InboxPage() {
   const [counts, setCounts] = useState<Counts>(
     () => Object.fromEntries(TASK_TAB_VALUES.map((value) => [value, 0])) as Counts,
   )
+  const [issueLinks, setIssueLinks] = useState<IssueLinkSummary[]>([])
+  const [canManageIssues, setCanManageIssues] = useState(false)
+  const [unlinkTarget, setUnlinkTarget] = useState<{ link: IssueLinkSummary; title: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
@@ -84,6 +91,8 @@ export default function InboxPage() {
       if (signal.aborted) return
       setTasks(data.tasks)
       setCounts(data.counts)
+      setIssueLinks(data.issueLinks)
+      setCanManageIssues(data.canManageIssues)
     } catch (err) {
       if (signal.aborted) return
       console.error(err)
@@ -99,6 +108,14 @@ export default function InboxPage() {
     fetchTasks(controller.signal)
     return () => controller.abort()
   }, [fetchTasks, retryCount])
+
+  const issueLinkBySubject = new Map(
+    issueLinks.map((link) => [subjectKey({ type: link.subjectType, id: link.subjectId }), link]),
+  )
+  const issueLinkOf = (task: TaskItem) => {
+    const subject = taskIssueSubject(task)
+    return subject ? (issueLinkBySubject.get(subjectKey(subject)) ?? null) : null
+  }
 
   // 0 件の種別は出さない。選んでいるタブは、対応が終わって 0 件になっても残す
   const tabs = TASK_TAB_VALUES.filter((value) => value === 'all' || value === activeTab || counts[value] > 0).map(
@@ -138,10 +155,20 @@ export default function InboxPage() {
               }
               task={task}
               showType={activeTab === 'all'}
+              issueLink={issueLinkOf(task)}
+              canManageIssues={canManageIssues}
+              onIssueCreated={(link) => setIssueLinks((links) => [...links, link])}
+              onUnlink={(link, title) => setUnlinkTarget({ link, title })}
             />
           ))}
         </List>
       )}
+
+      <UnlinkIssueDialog
+        target={unlinkTarget}
+        onClose={() => setUnlinkTarget(null)}
+        onUnlinked={(link) => setIssueLinks((links) => links.filter(({ id }) => id !== link.id))}
+      />
     </Page>
   )
 }

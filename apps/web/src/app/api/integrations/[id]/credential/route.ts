@@ -13,22 +13,32 @@ import {
   deleteCredential,
   extractPublicIntegrationConfig,
 } from '@seiton/credentials-db'
+import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
 import { idSchema } from '@/lib/schemas'
 import { credentialSchema } from '@/lib/integration-schemas'
+import { issueErrorResponse } from '@/lib/issue-errors'
+import { verifyIssueIntegration } from '@/lib/issue-integration'
 import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
 
 const paramsSchema = z.object({ id: idSchema })
 
-// 保存済みの認証情報を読み出す API は意図的に存在しない。復号値を参照できるのは
-// スキャン実行時の scanner job のみで、Web の如何なるルートからも返さない。
+// 保存済みの認証情報を読み出す API は意図的に存在しない。スキャン用の認証情報を復号するのは
+// scanner job のみ。web が復号するのは Issue 用の接続（github_issues）だけで、GitHub の
+// 呼び出しに使うだけにし、如何なるルートからも返さない。
 // 上書き時もフォームには既存値を出さず、常に全項目を入力し直させる。
 // （「設定済みかどうか」は画面側がサーバーコンポーネントで hasCredential を直接参照する）
 
 /** PUT: credential 更新（全置換）。既存の認証情報は上書きされる */
 export const PUT = withAuth(
-  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema, body: credentialSchema },
+  {
+    sessionOnly: true,
+    permission: ['integration', 'update'],
+    params: paramsSchema,
+    body: credentialSchema,
+    mapError: issueErrorResponse,
+  },
   async ({ organizationId, actor, params, body }) => {
     const { id } = params
 
@@ -56,6 +66,15 @@ export const PUT = withAuth(
       return NextResponse.json({ error: normalized.error }, { status: normalized.status })
     }
     const payload = normalized.credential
+
+    // 使えない App に差し替えて、Issue を作るときまで気づけないことを防ぐ
+    if (integration.type === ISSUE_INTEGRATION_TYPE) {
+      const config = (integration.config ?? {}) as Record<string, unknown>
+      const checked = await verifyIssueIntegration(payload, config['issueRepository'])
+      if (!checked.ok) {
+        return NextResponse.json({ error: checked.error }, { status: 400 })
+      }
+    }
 
     await storeCredential({
       integrationId: id,

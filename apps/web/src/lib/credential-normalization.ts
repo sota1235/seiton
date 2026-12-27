@@ -101,7 +101,8 @@ export function normalizeCredentialInput(
         gcp: { clientEmail: normalized.clientEmail, privateKeyId: normalized.privateKeyId },
       }
     }
-    case 'github': {
+    case 'github':
+    case 'github_issues': {
       const normalizedKey = normalizeGitHubAppPrivateKeyDetailed(credential.privateKey)
       if (!normalizedKey.ok) {
         return { ok: false, error: GITHUB_PRIVATE_KEY_ERROR_MESSAGES[normalizedKey.error] }

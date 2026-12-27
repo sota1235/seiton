@@ -36,6 +36,14 @@ export type GitHubCredentialPayload = {
   method: 'private_key' | 'kms'
 }
 
+/** Issue を作るための GitHub App。スキャン用の App とは分ける（docs/specs/spec-issue-tracker.md §5） */
+export type GitHubIssuesCredentialPayload = {
+  type: 'github_issues'
+  appId: string
+  privateKey: string
+  installationId: number
+}
+
 export type CloudflareCredentialPayload = {
   type: 'cloudflare'
   apiToken: string
@@ -59,6 +67,7 @@ export type AnthropicCredentialPayload = {
 export type CredentialPayload =
   | GCPCredentialPayload
   | GitHubCredentialPayload
+  | GitHubIssuesCredentialPayload
   | CloudflareCredentialPayload
   | OnePasswordCredentialPayload
   | AnthropicCredentialPayload

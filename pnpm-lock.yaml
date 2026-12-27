@@ -252,6 +252,9 @@ importers:
       '@octokit/app':
         specifier: ^15.1.0
         version: 15.1.6
+      '@octokit/core':
+        specifier: ^6.1.6
+        version: 6.1.6
       '@paralleldrive/cuid2':
         specifier: ^2.2.2
         version: 2.3.1

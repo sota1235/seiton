@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { isScannableIntegrationType } from '@seiton/shared'
 import { IntegrationIcon } from '@/components/icons'
 import { ErrorBanner } from '@/components/error-banner'
 import { Badge } from '@/components/ui/badge'
@@ -65,12 +66,14 @@ export function IntegrationHeader({
             <p className="text-xs text-muted-foreground">
               {INTEGRATION_TYPE_LABELS[integration.type] ?? integration.type}
             </p>
-            <LastScanStatus
-              integrationId={integration.id}
-              lastScannedAt={integration.lastScannedAt}
-              latestScanLog={latestScanLog}
-              canViewScanLogs={canViewScanLogs}
-            />
+            {isScannableIntegrationType(integration.type) && (
+              <LastScanStatus
+                integrationId={integration.id}
+                lastScannedAt={integration.lastScannedAt}
+                latestScanLog={latestScanLog}
+                canViewScanLogs={canViewScanLogs}
+              />
+            )}
           </div>
         </div>
         {!isDisconnected && (

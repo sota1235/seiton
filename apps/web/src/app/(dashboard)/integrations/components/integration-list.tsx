@@ -1,6 +1,7 @@
 'use client'
 
 import { Fragment } from 'react'
+import { isScannableIntegrationType } from '@seiton/shared'
 import { IntegrationIcon } from '@/components/icons'
 import { ScanLogStatusBadge, resolveScanLogDisplayStatus } from '@/components/scan-log-status-badge'
 import { Badge } from '@/components/ui/badge'
@@ -53,6 +54,8 @@ function IntegrationRow({ item, canScan }: { item: IntegrationListItem; canScan:
     lastScannedAt: item.lastScannedAt,
   })
 
+  const isScannable = isScannableIntegrationType(item.type)
+
   return (
     <ListRow
       data-testid="integration-row"
@@ -69,9 +72,10 @@ function IntegrationRow({ item, canScan }: { item: IntegrationListItem; canScan:
           <span className={cn(index > 0 && 'ml-2', part.emphasis && 'font-medium text-warning')}>{part.text}</span>
         </Fragment>
       ))}
-      meta={<ScanSummary item={item} />}
+      meta={isScannable && <ScanSummary item={item} />}
       actions={
         canScan &&
+        isScannable &&
         item.status !== 'disconnected' && (
           <Button size="sm" busy={isScanning} busyLabel="スキャン中..." onClick={startScan}>
             スキャン実行

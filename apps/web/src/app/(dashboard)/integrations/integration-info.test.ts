@@ -94,6 +94,7 @@ describe('extractIntegrationInfo', () => {
       cloudflareInfo: null,
       awsInfo: null,
       onePasswordInfo: null,
+      gitHubIssuesInfo: null,
     })
 
     const aws = extractIntegrationInfo('aws', { roleArn: 'arn:aws:iam::1:role/x', region: 'ap-northeast-1' })
@@ -108,6 +109,15 @@ describe('extractIntegrationInfo', () => {
       cloudflareInfo: null,
       awsInfo: null,
       onePasswordInfo: null,
+      gitHubIssuesInfo: null,
+    })
+  })
+
+  it('GitHub Issues は App と作成先のリポジトリを出す', () => {
+    const config = { appId: '123', installationId: 456, issueRepository: 'my-org/tasks' }
+    expect(extractIntegrationInfo('github_issues', config)).toMatchObject({
+      gitHubInfo: null,
+      gitHubIssuesInfo: { appId: '123', installationId: '456', repository: 'my-org/tasks' },
     })
   })
 })

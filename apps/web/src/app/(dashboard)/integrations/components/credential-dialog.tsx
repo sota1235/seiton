@@ -7,7 +7,7 @@ import { AnthropicCredentialForm, CloudflareCredentialForm, GCPCredentialForm, G
 
 // フォームを持つ種別の一覧。フォームの分岐を追加したらここにも追加する
 // （追加し忘れるとフォームと「未サポート」文言が同時に表示される）
-const SUPPORTED_CREDENTIAL_FORM_TYPES: string[] = ['gcp', 'github', 'cloudflare', 'anthropic', 'onepassword']
+const SUPPORTED_CREDENTIAL_FORM_TYPES: string[] = ['gcp', 'github', 'github_issues', 'cloudflare', 'anthropic', 'onepassword']
 
 type CredentialDialogProps = {
   open: boolean
@@ -69,7 +69,8 @@ export function CredentialDialog({
   }
 
   async function handleDelete() {
-    if (!confirm('認証情報を削除しますか？スキャン実行時にエラーになります。')) return
+    const consequence = integrationType === 'github_issues' ? 'Issue を作成できなくなります。' : 'スキャン実行時にエラーになります。'
+    if (!confirm(`認証情報を削除しますか？${consequence}`)) return
     setIsDeleting(true)
     setError(null)
     try {
@@ -109,9 +110,10 @@ export function CredentialDialog({
             error={error}
           />
         )}
-        {integrationType === 'github' && (
+        {(integrationType === 'github' || integrationType === 'github_issues') && (
           <GitHubCredentialForm
             key={formKey}
+            credentialType={integrationType}
             onSubmit={handleSubmit}
             isSaving={isSaving}
             error={error}

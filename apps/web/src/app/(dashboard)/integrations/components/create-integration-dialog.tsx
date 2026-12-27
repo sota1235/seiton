@@ -5,7 +5,7 @@ import { Dialog } from '@/components/dialog'
 import { TextField } from '@/components/ui/field'
 import type { IntegrationType } from '@seiton/shared'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
-import { AnthropicCredentialForm, AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
+import { AnthropicCredentialForm, AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, IssueRepositoryField, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
   open: boolean
@@ -26,11 +26,13 @@ export function CreateIntegrationDialog({
   awsExternalId,
 }: CreateIntegrationDialogProps) {
   const [displayName, setDisplayName] = useState(defaultDisplayNames[integrationType] ?? '')
+  const [issueRepository, setIssueRepository] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     setDisplayName(defaultDisplayNames[integrationType] ?? '')
+    setIssueRepository('')
     setError(null)
   }, [integrationType, open])
 
@@ -69,6 +71,10 @@ export function CreateIntegrationDialog({
 
   async function handleCredentialSubmit(credentialData: Record<string, unknown>) {
     if (await create({ config: {}, credential: credentialData })) onClose()
+  }
+
+  async function handleGitHubIssuesSubmit(credentialData: Record<string, unknown>) {
+    if (await create({ config: { issueRepository }, credential: credentialData })) onClose()
   }
 
   // GCP はフォーム側が成功後の遷移（キーレスのセットアップ手順表示 → 閉じる）を制御する
@@ -119,6 +125,18 @@ export function CreateIntegrationDialog({
             submitLabel="接続する"
             busyLabel="接続中..."
           />
+        )}
+        {integrationType === 'github_issues' && (
+          <GitHubCredentialForm
+            credentialType="github_issues"
+            onSubmit={handleGitHubIssuesSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="接続する"
+            busyLabel="接続中..."
+          >
+            <IssueRepositoryField value={issueRepository} onChange={setIssueRepository} />
+          </GitHubCredentialForm>
         )}
         {integrationType === 'aws' && (
           <AWSConfigForm

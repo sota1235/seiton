@@ -27,6 +27,8 @@ export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
   //（credential 由来ではない。spec-integration-1password.md §5.2）
   'onepasswordSyncTag',
   'onepasswordAccountUrl',
+  // Issue の作成先のリポジトリ（`owner/repo`）。フォームから直接 config に保存する
+  'issueRepository',
 ] as const
 
 export type PublicIntegrationConfigKey = (typeof PUBLIC_INTEGRATION_CONFIG_KEYS)[number]
@@ -88,6 +90,7 @@ export function extractPublicIntegrationConfig(
       })
     }
     case 'github':
+    case 'github_issues':
       return pickPublicKeys({
         appId: credential.appId,
         installationId: credential.installationId,
