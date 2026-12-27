@@ -48,13 +48,16 @@ test.describe('サービス設定', () => {
     await expect(page.getByTestId('service-row').first()).toBeVisible()
   })
 
-  test('許可するドメインを保存できる。誤りは理由を出して保存しない', async ({ page }) => {
+  test('参加のしかたを切り替えられる。ドメインの誤りは理由を出して保存しない', async ({ page }) => {
     await page.goto('/settings/organization')
 
     const section = page.getByTestId('joining-section')
     const input = section.getByLabel('許可するドメイン')
+    const inviteOnly = section.getByRole('radio', { name: '招待のみ' })
+    const allowDomains = section.getByRole('radio', { name: '指定ドメインを許可' })
     const save = section.getByRole('button', { name: '保存する' })
 
+    await allowDomains.check()
     await input.fill('gmail.com')
     await save.click()
     await expect(section.getByRole('alert')).toHaveText('gmail.com は誰でもアドレスを作れるため、許可できません')
@@ -64,7 +67,15 @@ test.describe('サービス設定', () => {
     await save.click()
     await expect(section.getByRole('status')).toHaveText('保存しました')
     await page.reload()
+    await expect(allowDomains).toBeChecked()
     await expect(input).toHaveValue(domain)
+
+    await inviteOnly.check()
+    await expect(input).toBeHidden()
+    await save.click()
+    await expect(section.getByRole('status')).toHaveText('保存しました')
+    await page.reload()
+    await expect(inviteOnly).toBeChecked()
   })
 
   // 通知先は組織で 1 つなので、並列に実行すると互いの設定を上書きする

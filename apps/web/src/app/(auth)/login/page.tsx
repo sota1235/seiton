@@ -6,7 +6,7 @@ import { loginRedirectTarget } from '@/lib/login-redirect'
 function errorMessage(error: string | string[] | undefined): string | null {
   if (!error) return null
   return error === 'NoOrganization'
-    ? 'このアカウントで入れる組織がありません。組織の管理者に、参加できるようにしてもらってください。'
+    ? 'このアカウントで入れる組織がありません。組織の管理者に招待を依頼してください。'
     : 'ログインできませんでした。時間をおいてもう一度お試しください。'
 }
 

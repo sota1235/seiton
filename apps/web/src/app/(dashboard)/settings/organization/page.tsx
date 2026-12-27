@@ -7,7 +7,7 @@ import { Section } from '@/components/ui/section'
 import { auth } from '@/lib/auth'
 import { loadCurrentRole } from '@/lib/current-role'
 import { getDeploymentInfo } from '@/lib/deployment-info'
-import { AllowedDomainsForm } from '../components/allowed-domains-form'
+import { JoinPolicyForm } from '../components/join-policy-form'
 import { SlackNotificationSection } from '../components/slack-notification-section'
 import { DeploymentInfoSection } from '../components/deployment-info-section'
 
@@ -33,14 +33,19 @@ export default async function SettingsOrganizationPage() {
       {organization && (
         <Section title="参加のしかた" data-testid="joining-section">
           <p className="mb-4 text-sm text-muted-foreground">
-            許可したドメインのメールアドレスでログインした人は、自動でこの組織のメンバーになります。{' '}
+            新しい人がこの組織に入る方法です。すでにいる人には影響しません。{' '}
             <DocsLink slug="settings/joining" label="参加のしかたの設定方法を見る" />
           </p>
           {canManage ? (
-            <AllowedDomainsForm initialDomains={allowedDomains} />
+            <JoinPolicyForm initialDomains={allowedDomains} />
           ) : (
             <DescriptionList>
-              <DescriptionItem term="許可するドメイン">{allowedDomains.join('、')}</DescriptionItem>
+              <DescriptionItem term="方式">
+                {allowedDomains.length > 0 ? '指定ドメインを許可' : '招待のみ'}
+              </DescriptionItem>
+              {allowedDomains.length > 0 && (
+                <DescriptionItem term="許可するドメイン">{allowedDomains.join('、')}</DescriptionItem>
+              )}
             </DescriptionList>
           )}
         </Section>

@@ -3,8 +3,11 @@ import { createId } from '@paralleldrive/cuid2'
 import { eq } from 'drizzle-orm'
 import {
   auditLogs,
+  cancelInvitation,
+  createInvitation,
   db,
   listAllowedDomains,
+  listInvitations,
   noteTemplates,
   organizations,
   resolveSignIn,
@@ -22,7 +25,10 @@ async function createOrganization(domains: string[] = []) {
   const actor = { actorType: 'user', actorId: adminId } as const
   const setDomains = (next: string[]) => updateAllowedDomains({ actor, organizationId, domains: next })
   if (domains.length > 0) await setDomains(domains)
-  return { organizationId, setDomains }
+  const invite = (email: string, role: 'admin' | 'member' = 'member') =>
+    createInvitation({ actor, organizationId, email, role })
+  const cancel = (invitationId: string) => cancelInvitation({ actor, organizationId, invitationId })
+  return { organizationId, setDomains, invite, cancel }
 }
 
 const uniqueDomain = () => `${createId()}.example.com`
@@ -79,6 +85,29 @@ describe('resolveSignIn（実 DB）', () => {
     expect(await findUser(email)).toMatchObject({ organizationId, role: 'member' })
   })
 
+  it('招待された人は、許可ドメインや組織を作れる人の判定より先に、招待した組織へ招待のロールで入る', async () => {
+    const domain = uniqueDomain()
+    await createOrganization([domain])
+    const { organizationId, invite } = await createOrganization()
+    const email = `user@${domain}`
+    await invite(email.toUpperCase(), 'admin')
+
+    expect(await signIn(email, true)).toBe('joined')
+    expect(await findUser(email)).toMatchObject({ organizationId, role: 'admin' })
+    expect(await listInvitations(organizationId)).toEqual([])
+    expect(await signIn(email)).toBe('existing_user')
+  })
+
+  it('取り消した招待では入れない', async () => {
+    const { invite, cancel } = await createOrganization()
+    const email = `user@${uniqueDomain()}`
+    const { id } = await invite(email)
+    await cancel(id)
+
+    expect(await signIn(email)).toBe('not_allowed')
+    await expect(cancel(id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
   it('同じ人が同時にログインしても、組織は 1 つしかできない', async () => {
     const domain = uniqueDomain()
     const results = await Promise.allSettled(Array.from({ length: 5 }, () => signIn(`founder@${domain}`, true)))
@@ -95,6 +124,31 @@ describe('resolveSignIn（実 DB）', () => {
 
     expect(await signIn(`user@${domain}`)).toBe('existing_user')
     expect(await signIn(`next@${domain}`)).toBe('not_allowed')
+  })
+})
+
+describe('招待（実 DB）', () => {
+  it('すでにいる人と、招待済みの人は招待できない', async () => {
+    const domain = uniqueDomain()
+    const a = await createOrganization([domain])
+    const b = await createOrganization()
+    const [member, invited] = [`member@${domain}`, `invited@${domain}`]
+    await signIn(member)
+    await a.invite(invited)
+
+    await expect(a.invite(member.toUpperCase())).rejects.toMatchObject({ code: 'ALREADY_MEMBER' })
+    await expect(a.invite(invited)).rejects.toMatchObject({ code: 'ALREADY_INVITED' })
+    await expect(b.invite(member)).rejects.toMatchObject({ code: 'UNAVAILABLE' })
+    await expect(b.invite(invited)).rejects.toMatchObject({ code: 'UNAVAILABLE' })
+  })
+
+  it('ほかの組織の招待は取り消せない', async () => {
+    const a = await createOrganization()
+    const b = await createOrganization()
+    const { id } = await a.invite(`user@${uniqueDomain()}`)
+
+    await expect(b.cancel(id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(await listInvitations(a.organizationId)).toHaveLength(1)
   })
 })
 

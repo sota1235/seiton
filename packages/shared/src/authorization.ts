@@ -13,6 +13,7 @@ export type Action =
   | 'manage_links'
   | 'manage_admins'
   | 'manage_roles'
+  | 'invite'
   | 'manage_templates'
 
 type PermissionKey = `${Resource}:${Action}`
@@ -36,6 +37,7 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'inventory:manage_links',
     'inventory:manage_admins',
     'user:manage_roles',
+    'user:invite',
     'settings:create',
     'settings:update',
     'settings:delete',
