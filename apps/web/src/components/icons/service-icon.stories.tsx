@@ -32,6 +32,7 @@ const PRESET_NAMES = [
   'Netlify',
   'Elastic Cloud',
   'Atlassian',
+  'Box',
   'seiton',
 ]
 
