@@ -1,7 +1,8 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import {
   createOwnerResolver,
+  type OwnerDirectory,
   type OwnerLabel,
   type OwnerLabelKeys,
   type UnresolvedOwnerLabel,
@@ -22,6 +23,8 @@ export type SyncLocationOwnersParams = {
   integrationId: string
   /** 読み取るラベルのキー。null にした項目は、以前にラベルから設定した分を外す */
   keys: OwnerLabelKeys
+  /** 同じトランザクションの最初に loadOwnerDirectoryInTx で読んだもの */
+  directory: OwnerDirectory
   /** 今回のスキャンで見つかった Location の識別子 → ラベル。含まれない Location には触れない */
   labelsByIdentifier: Map<string, OwnerLabel[]>
   actor: Actor
@@ -31,7 +34,38 @@ export type SyncLocationOwnersResult = {
   /** オーナーチームか管理者が変わった Location の数 */
   changed: number
   /** チームやユーザーを決められなかった値（重複なし）と、そのラベルが付いた Location の数 */
-  unresolved: (UnresolvedOwnerLabel & { locationCount: number })[]
+  unresolved: (UnresolvedOwnerLabel & { locationCount: number; exampleIdentifier: string })[]
+}
+
+/**
+ * ラベルと照合するチームとユーザーを読み、トランザクションが終わるまで削除されないようロックする。
+ * チームの削除（deleteTeam）はチーム → Location の順にロックするため、デッドロックしないよう
+ * Location を書き込む前に呼ぶ
+ */
+export async function loadOwnerDirectoryInTx(
+  tx: Tx,
+  organizationId: string,
+  keys: OwnerLabelKeys,
+): Promise<OwnerDirectory> {
+  return {
+    teams: keys.team
+      ? await tx
+          .select({ id: teams.id, name: teams.name })
+          .from(teams)
+          .where(eq(teams.organizationId, organizationId))
+          .orderBy(teams.id)
+          .for('key share')
+      : [],
+    users: keys.admin
+      ? await tx
+          .select({ id: users.id, email: users.email })
+          .from(users)
+          .where(and(eq(users.organizationId, organizationId), isNull(users.removedAt)))
+          // user-service の lockAdminsAndFindTarget と同じく、組織の管理者を先にロックする
+          .orderBy(desc(eq(users.role, 'admin')), users.id)
+          .for('share')
+      : [],
+  }
 }
 
 /**
@@ -62,24 +96,7 @@ export async function syncLocationOwnersInTx(
   ).filter((location) => labelsByIdentifier.has(location.identifier))
   if (locations.length === 0) return { changed: 0, unresolved: [] }
 
-  // 使わない項目の一覧は引かない。チームは、書き込む前に削除されて外部キー違反にならないようロックする
-  const directory = {
-    teams: keys.team
-      ? await tx
-          .select({ id: teams.id, name: teams.name })
-          .from(teams)
-          .where(eq(teams.organizationId, organizationId))
-          .orderBy(teams.id)
-          .for('key share')
-      : [],
-    users: keys.admin
-      ? await tx
-          .select({ id: users.id, email: users.email })
-          .from(users)
-          .where(and(eq(users.organizationId, organizationId), isNull(users.removedAt)))
-      : [],
-  }
-  const resolveOwners = createOwnerResolver(directory, keys)
+  const resolveOwners = createOwnerResolver(params.directory, keys)
 
   const adminRows = await tx
     .select({
@@ -111,7 +128,9 @@ export async function syncLocationOwnersInTx(
 
     const missed = new Map(owners.unresolved.map((label) => [JSON.stringify([label.key, label.value]), label]))
     for (const [id, label] of missed) {
-      unresolved.set(id, { ...label, locationCount: (unresolved.get(id)?.locationCount ?? 0) + 1 })
+      const seen = unresolved.get(id)
+      if (seen) seen.locationCount++
+      else unresolved.set(id, { ...label, locationCount: 1, exampleIdentifier: location.identifier })
     }
 
     const audit = {
@@ -144,16 +163,23 @@ export async function syncLocationOwnersInTx(
     const missing = owners.adminUserIds.filter((userId) => !current.some((row) => row.userId === userId))
 
     if (stale.length > 0) {
-      await tx.delete(locationAdmins).where(
-        inArray(
-          locationAdmins.id,
-          stale.map((row) => row.id),
-        ),
-      )
-    }
-    for (const { userId } of stale) {
-      await createAuditLog({ ...audit, action: AUDIT_ACTIONS.LOCATION_ADMIN_REMOVE, before: { userId } }, tx)
-      locationChanged = true
+      // 読み取った後に、引き継ぎなどで人が設定した管理者に変わった行は残す
+      const removed = await tx
+        .delete(locationAdmins)
+        .where(
+          and(
+            inArray(
+              locationAdmins.id,
+              stale.map((row) => row.id),
+            ),
+            eq(locationAdmins.source, 'label'),
+          ),
+        )
+        .returning({ userId: locationAdmins.userId })
+      for (const { userId } of removed) {
+        await createAuditLog({ ...audit, action: AUDIT_ACTIONS.LOCATION_ADMIN_REMOVE, before: { userId } }, tx)
+        locationChanged = true
+      }
     }
     if (missing.length > 0) {
       // スキャンの間に、画面から同じ人が追加されていることがある

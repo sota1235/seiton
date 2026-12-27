@@ -34,7 +34,12 @@ export function ownerLabelKeysFromConfig(config: unknown): OwnerLabelKeys {
   return { team: normalizeKey(record['teamLabelKey']), admin: normalizeKey(record['adminLabelKey']) }
 }
 
-export type OwnerLabel = { key: string; value: string }
+export type OwnerLabel = {
+  key: string
+  value: string
+  /** 値を記録に残さない。何でも書ける欄（Google Cloud のアノテーション）には、キーの値が紛れていることがある */
+  confidential?: boolean
+}
 
 /**
  * 1Password のタグにはキーと値の区別がないため、「team/platform」「team:platform」「team=platform」を
@@ -69,7 +74,12 @@ export type OwnerDirectory = {
   users: { id: string; email: string }[]
 }
 
-export type UnresolvedOwnerLabel = OwnerLabel & { reason: 'not_found' | 'ambiguous' }
+export type UnresolvedOwnerLabel = {
+  key: string
+  /** 記録に残さない値は null */
+  value: string | null
+  reason: 'not_found' | 'ambiguous'
+}
 
 export type ResolvedOwners = {
   teamId: string | null
@@ -115,27 +125,31 @@ export function createOwnerResolver(directory: OwnerDirectory, keys: OwnerLabelK
       ? []
       : labels
           .filter((label) => label.key.toLowerCase() === key.toLowerCase() && label.value.trim() !== '')
-          .map((label) => label.value.trim())
+          .map((label) => ({ ...label, value: label.value.trim() }))
 
   return (labels: OwnerLabel[]): ResolvedOwners => {
     const unresolved: UnresolvedOwnerLabel[] = []
+    const addUnresolved = (key: string, label: OwnerLabel, reason: UnresolvedOwnerLabel['reason']) =>
+      unresolved.push({ key, value: label.confidential ? null : label.value, reason })
 
     // オーナーチームは 1 つなので、先に書かれたものから探して最初に決まったものを使う
     let teamId: string | null = null
-    for (const value of valuesOf(labels, keys.team)) {
-      const match = findTeam(value)
+    for (const label of valuesOf(labels, keys.team)) {
+      const match = findTeam(label.value)
       if ('id' in match) {
         teamId = match.id
         break
       }
-      unresolved.push({ key: keys.team!, value, reason: match.reason })
+      addUnresolved(keys.team!, label, match.reason)
     }
 
     const adminUserIds = new Set<string>()
-    for (const value of valuesOf(labels, keys.admin).flatMap((v) => v.split(/[\s,;]+/)).filter(Boolean)) {
-      const match = findUser(value)
-      if ('id' in match) adminUserIds.add(match.id)
-      else unresolved.push({ key: keys.admin!, value, reason: match.reason })
+    for (const label of valuesOf(labels, keys.admin)) {
+      for (const value of label.value.split(/[\s,;]+/).filter(Boolean)) {
+        const match = findUser(value)
+        if ('id' in match) adminUserIds.add(match.id)
+        else addUnresolved(keys.admin!, { ...label, value }, match.reason)
+      }
     }
 
     return { teamId, adminUserIds: [...adminUserIds], unresolved }

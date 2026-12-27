@@ -55,9 +55,9 @@ export function extractSetterEmail(tags: Record<string, string> | null | undefin
   return tags['created_by'] ?? tags['owner'] ?? tags['creator'] ?? null
 }
 
-/** キーと値の組になったラベルを、照合に使う並びにする。先に渡したものほど優先する */
-export function toOwnerLabels(...sources: Record<string, string>[]): OwnerLabel[] {
-  return sources.flatMap((source) => Object.entries(source).map(([key, value]) => ({ key, value })))
+/** キーと値の組になったラベルを、照合に使う並びにする */
+export function toOwnerLabels(source: Record<string, string>): OwnerLabel[] {
+  return Object.entries(source).map(([key, value]) => ({ key, value }))
 }
 
 /**

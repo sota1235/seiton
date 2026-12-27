@@ -17,7 +17,7 @@ import {
   fetchAPIKeys,
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
-import { applyOwnerLabels } from './location-owners'
+import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import {
   clearLocationArchivedReason,
   escapeLikePattern,
@@ -265,7 +265,10 @@ export async function scanGCPIntegration(
   const discoveredAPIKeys = allAPIKeys.filter((key) => !isFirebaseAutoCreatedAPIKey(key))
   collector.info(`Secret ${discovered.length} 件・SA キー ${serviceAccountKeys.length} 件・API キー ${discoveredAPIKeys.length} 件を検出しました（Firebase 自動作成キー ${firebaseKeyCount} 件を除外）`)
 
+  const ownerLabelKeys = ownerLabelKeysFromConfig(integration.config)
+
   return db.transaction(async (tx) => {
+    const ownerDirectory = await loadOwnerDirectory(tx, organizationId, ownerLabelKeys)
     const result: ScanResult = { found: discovered.length + serviceAccountKeys.length + discoveredAPIKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
     const seenIdentifiers: string[] = []
     const labelsByIdentifier = new Map<string, OwnerLabel[]>()
@@ -283,7 +286,10 @@ export async function scanGCPIntegration(
 
       const setterEmail = extractSetterEmail(secret.labels)
       // アノテーションにはチーム名やメールアドレスをそのまま書けるため、ラベルより先に見る
-      labelsByIdentifier.set(identifier, toOwnerLabels(secret.annotations, secret.labels))
+      labelsByIdentifier.set(identifier, [
+        ...toOwnerLabels(secret.annotations).map((label) => ({ ...label, confidential: true })),
+        ...toOwnerLabels(secret.labels),
+      ])
 
       const path = `${secret.projectId}/${secret.name}`
       // タイプと path から導出できる値のため、既存レコードもスキャンのたびに上書きする
@@ -305,7 +311,8 @@ export async function scanGCPIntegration(
     await applyOwnerLabels(tx, collector, {
       organizationId,
       integrationId,
-      keys: ownerLabelKeysFromConfig(integration.config),
+      keys: ownerLabelKeys,
+      directory: ownerDirectory,
       labelsByIdentifier,
     })
 

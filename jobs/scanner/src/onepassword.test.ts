@@ -80,7 +80,10 @@ vi.mock('@seiton/credentials-db/reader', () => ({
 }))
 
 // 実 DB で確かめる（location-owners.integration.test.ts）
-vi.mock('./location-owners', () => ({ applyOwnerLabels: mocks.applyOwnerLabels }))
+vi.mock('./location-owners', () => ({
+  applyOwnerLabels: mocks.applyOwnerLabels,
+  loadOwnerDirectory: vi.fn(),
+}))
 
 vi.mock('@seiton/db', () => {
   const mockTx = {

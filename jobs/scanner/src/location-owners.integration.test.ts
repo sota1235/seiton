@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import {
   auditLogs,
   countUnlinkedTasks,
@@ -19,10 +19,12 @@ import {
   users,
 } from '@seiton/db'
 import type { OwnerLabel, OwnerLabelKeys } from '@seiton/shared'
-import { applyOwnerLabels } from './location-owners'
+import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import { createScanLogCollector } from './scan-log-collector'
 
 /** ラベルからのオーナーチーム・管理者の設定を、実 DB で確かめる */
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 const KEYS: OwnerLabelKeys = { team: 'team', admin: 'owner' }
 
@@ -47,16 +49,24 @@ async function createFixture() {
       .values({ id, organizationId, integrationId, serviceId, typeId, identifier, path: identifier })
     return id
   }
-  const apply = async (labels: Record<string, OwnerLabel[]>, keys = KEYS) => {
+  const apply = async (
+    labels: Record<string, OwnerLabel[]>,
+    keys = KEYS,
+    /** Location を書き込んでいる間に起きること */
+    duringScan?: (tx: Tx) => Promise<void>,
+  ) => {
     const collector = createScanLogCollector()
-    await db.transaction((tx) =>
-      applyOwnerLabels(tx, collector, {
+    await db.transaction(async (tx) => {
+      const directory = await loadOwnerDirectory(tx, organizationId, keys)
+      await duringScan?.(tx)
+      await applyOwnerLabels(tx, collector, {
         organizationId,
         integrationId,
         keys,
+        directory,
         labelsByIdentifier: new Map(Object.entries(labels)),
-      }),
-    )
+      })
+    })
     return { messages: collector.drain().map((entry) => entry.message), hasWarnings: collector.hasWarnings() }
   }
   return {
@@ -83,6 +93,21 @@ async function ownersOf(locationId: string) {
     teamId: location!.ownerTeamId,
     admins: Object.fromEntries(location!.admins.map((row) => [row.userId, row.source])),
   }
+}
+
+/** 別の接続が、このトランザクションのロックを待つ状態になるまで待つ */
+async function waitForLockWaiter(tx: Tx) {
+  const [scan] = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)
+  await vi.waitFor(
+    async () => {
+      // pg_stat_activity はトランザクションの中では同じ内容を返し続けるため、外から見る
+      const rows = await db.execute(
+        sql`select 1 from pg_stat_activity where ${scan!.pid}::int = any(pg_blocking_pids(pid))`,
+      )
+      expect(rows.length).toBe(1)
+    },
+    { timeout: 5000 },
+  )
 }
 
 describe('applyOwnerLabels（実 DB）', () => {
@@ -159,6 +184,44 @@ describe('applyOwnerLabels（実 DB）', () => {
       actor: { actorType: 'user', actorId: f.boss },
     })
     await f.apply(labels)
+    expect((await ownersOf(f.locationId)).admins).toEqual({ [f.boss]: 'manual' })
+  })
+
+  it('アノテーションの値は履歴に残さず、確かめる Location を示す', async () => {
+    const { messages } = await f.apply({ a: [{ ...owner('sk-secret'), confidential: true }] })
+    expect(messages).toEqual([expect.stringMatching(/^アノテーション「owner」.*（a など、Location 1 件）/)])
+    expect(messages.join()).not.toContain('sk-secret')
+  })
+
+  it('スキャンの書き込み中にチームを削除しても、どちらも失敗しない', async () => {
+    const labels = { a: [team('platform-team')] }
+    await f.apply(labels)
+    let deletion: Promise<void> | undefined
+    await f.apply(labels, KEYS, async (tx) => {
+      await tx.update(identityLocations).set({ lastSeenAt: new Date() }).where(eq(identityLocations.id, f.locationId))
+      deletion = deleteTeam({
+        teamId: f.teamId,
+        organizationId: f.organizationId,
+        actor: { actorType: 'user', actorId: f.boss },
+      })
+      await waitForLockWaiter(tx)
+    })
+    await deletion
+    expect((await ownersOf(f.locationId)).teamId).toBeNull()
+  })
+
+  it('スキャンの書き込み中にラベルの管理者を組織から外しても、操作した人が引き継ぐ', async () => {
+    await f.apply({ a: [owner('hana')] })
+    let removal: Promise<void> | undefined
+    await f.apply({ a: [owner('taro_yamada')] }, KEYS, async (tx) => {
+      removal = removeUser({
+        targetUserId: f.taro,
+        organizationId: f.organizationId,
+        actor: { actorType: 'user', actorId: f.boss },
+      })
+      await waitForLockWaiter(tx)
+    })
+    await removal
     expect((await ownersOf(f.locationId)).admins).toEqual({ [f.boss]: 'manual' })
   })
 

@@ -132,7 +132,10 @@ vi.mock('./gcp-source-auth', async (importActual) => ({
 }))
 
 // 実 DB で確かめる（location-owners.integration.test.ts）
-vi.mock('./location-owners', () => ({ applyOwnerLabels: mocks.applyOwnerLabels }))
+vi.mock('./location-owners', () => ({
+  applyOwnerLabels: mocks.applyOwnerLabels,
+  loadOwnerDirectory: vi.fn(),
+}))
 
 // DB モック
 vi.mock('@seiton/db', () => {
@@ -745,7 +748,7 @@ describe('scanGCPIntegration', () => {
     expect(params.keys).toEqual({ team: 'team', admin: null })
     expect([...params.labelsByIdentifier.values()]).toEqual([
       [
-        { key: 'team', value: 'Platform Team' },
+        { key: 'team', value: 'Platform Team', confidential: true },
         { key: 'team', value: 'platform' },
       ],
     ])

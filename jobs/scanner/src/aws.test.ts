@@ -93,7 +93,10 @@ vi.mock('@aws-sdk/credential-providers', () => ({
 }))
 
 // 実 DB で確かめる（location-owners.integration.test.ts）
-vi.mock('./location-owners', () => ({ applyOwnerLabels: mocks.applyOwnerLabels }))
+vi.mock('./location-owners', () => ({
+  applyOwnerLabels: mocks.applyOwnerLabels,
+  loadOwnerDirectory: vi.fn(),
+}))
 
 // DB モック
 vi.mock('@seiton/db', () => {

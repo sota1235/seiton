@@ -46,7 +46,7 @@ import {
   toOwnerLabels,
 } from './scan-helpers'
 import { buildLocationConfigUrl } from './location-config-url'
-import { applyOwnerLabels } from './location-owners'
+import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import type { ScanLogCollector } from './scan-log-collector'
 
 /**
@@ -329,7 +329,10 @@ export async function scanAWSIntegration(
     `Secret ${discovered.length} 件・IAM アクセスキー ${accessKeys.length} 件を検出しました（うち ${withLastUsed} 件は最終使用日あり）`,
   )
 
+  const ownerLabelKeys = ownerLabelKeysFromConfig(integration.config)
+
   return db.transaction(async (tx) => {
+    const ownerDirectory = await loadOwnerDirectory(tx, organizationId, ownerLabelKeys)
     const result: ScanResult = { found: discovered.length + accessKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 }
     const seenIdentifiers: string[] = []
     const labelsByIdentifier = new Map<string, OwnerLabel[]>()
@@ -365,7 +368,8 @@ export async function scanAWSIntegration(
     await applyOwnerLabels(tx, collector, {
       organizationId,
       integrationId,
-      keys: ownerLabelKeysFromConfig(integration.config),
+      keys: ownerLabelKeys,
+      directory: ownerDirectory,
       labelsByIdentifier,
     })
 

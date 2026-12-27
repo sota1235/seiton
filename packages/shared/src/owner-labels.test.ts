@@ -91,6 +91,12 @@ describe('createOwnerResolver', () => {
     expect(result.unresolved).toEqual([{ key: 'owner', value: 'nobody', reason: 'not_found' }])
   })
 
+  it('記録に残さない値は、照合には使うが結果に含めない', () => {
+    const result = resolve([{ key: 'owner', value: 'hana sk-secret', confidential: true }])
+    expect(result.adminUserIds).toEqual(['u-hana'])
+    expect(result.unresolved).toEqual([{ key: 'owner', value: null, reason: 'not_found' }])
+  })
+
   it('空の値・記号だけの値・関係のないキーでは何も設定しない', () => {
     expect(resolve([{ key: 'team', value: ' ' }, { key: 'env', value: 'platform-team' }])).toEqual({
       teamId: null,
