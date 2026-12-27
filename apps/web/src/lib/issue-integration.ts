@@ -1,6 +1,6 @@
 import type { CredentialPayload } from '@seiton/credentials-db'
 import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
-import { openIssueRepository } from './github-issues'
+import { openIssueRepository } from '@seiton/github-issues'
 import { ISSUE_REPOSITORY_ERROR_MESSAGE, issueRepositorySchema } from './integration-schemas'
 
 export type IssueIntegrationCheck = { ok: true; repository: string } | { ok: false; error: string }

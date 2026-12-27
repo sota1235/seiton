@@ -1,4 +1,5 @@
 import type { IssueSubject, IssueTask } from '@seiton/db'
+import { issueMarker } from '@seiton/github-issues'
 import { TASK_TYPE_LABELS } from './task-types'
 
 /**
@@ -77,11 +78,6 @@ function describeSubject(task: IssueTask): { name: string | null; type: string }
     return { name: task.identifier, type: `${task.serviceName} / ${task.typeName}` }
   }
   return { name: task.credentialName, type: `${task.serviceName} / ${task.keyTypeName}` }
-}
-
-/** 作成の成否が分からなかったときに、この紐付けの Issue を探すための目印 */
-export function issueMarker(linkId: string): string {
-  return `<!-- seiton-issue-link:${linkId} -->`
 }
 
 export function buildIssueContent(params: {

@@ -17,11 +17,11 @@
     "storybook:build": "storybook build -o storybook-static"
   },
   "dependencies": {
-    "@octokit/app": "^15.1.0",
-    "@octokit/core": "^6.1.6",
     "@paralleldrive/cuid2": "^2.2.2",
+    "@octokit/app": "^15.1.0",
     "@seiton/credentials-db": "workspace:*",
     "@seiton/db": "workspace:*",
+    "@seiton/github-issues": "workspace:*",
     "@seiton/queue": "workspace:*",
     "@seiton/shared": "workspace:*",
     "@slack/web-api": "^7.14.1",

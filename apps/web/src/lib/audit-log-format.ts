@@ -126,6 +126,9 @@ export function auditActionLabel(log: AuditLogEntry): string {
     // 宣言済みのまま再設定された場合はメモの変更
     return log.before?.['plannedAction'] === 'revoke' ? '廃止予定のメモを変更した' : '廃止予定に変更した'
   }
+  if (log.action === AUDIT_ACTIONS.ISSUE_LINK_END && log.before?.['endReason'] === 'resolved') {
+    return log.before['isIssueClosed'] === true ? '解消を確認し、Issue を閉じた' : '解消を確認し、Issue の同期を終了'
+  }
   // ノートへの追加・除外は、ノート側と Credential 側の両方の履歴に同じアクションで残る
   const onNote = log.resourceType === RESOURCE_TYPES.NOTE
   if (log.action === AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD) {

@@ -70,6 +70,8 @@ describe('TaskRow', () => {
       subjectId: 'cred-1',
       number: '12',
       url: 'https://github.com/my-org/tasks/issues/12',
+      status: 'open',
+      assignee: null,
     } as const
     const noteUnattached: TaskItem = {
       taskType: 'note_unattached',
@@ -98,6 +100,18 @@ describe('TaskRow', () => {
       const readOnly = html({ canManageIssues: false, issueLink })
       expect(readOnly).toContain('Issue #12')
       expect(readOnly).not.toContain('Issue の紐付けを解除')
+    })
+
+    it('担当者がいれば出し、開いている間は説明を出さない', () => {
+      const open = html({ issueLink: { ...issueLink, assignee: 'alice' } })
+      expect(open).toContain('Issue の担当者: alice')
+      expect(open).not.toContain('まだ解消を確認できていません')
+      expect(html({ issueLink })).not.toContain('Issue の担当者')
+    })
+
+    it('Issue が完了・確認できないときは、タスクが残っている理由を出す', () => {
+      expect(html({ issueLink: { ...issueLink, status: 'closed' } })).toContain('まだ解消を確認できていません')
+      expect(html({ issueLink: { ...issueLink, status: 'unavailable' } })).toContain('Issue を確認できません')
     })
 
     it('Note 未紐付けからは Issue を作れない', () => {

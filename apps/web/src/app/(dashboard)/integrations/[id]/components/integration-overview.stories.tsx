@@ -161,3 +161,15 @@ export const GitHubIssues: Story = {
     }),
   },
 }
+
+export const GitHubIssuesSyncError: Story = {
+  args: {
+    ...GitHubIssues.args,
+    integration: {
+      ...baseIntegration,
+      type: 'github_issues',
+      displayName: 'GitHub Issues',
+      lastError: 'この Installation ID の GitHub App が見つかりません',
+    },
+  },
+}

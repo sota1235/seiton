@@ -202,6 +202,17 @@ export const WithIssue: Story = {
       subjectId: 'sub-1',
       number: '12',
       url: 'https://github.com/my-org/security-tasks/issues/12',
+      status: 'open',
+      assignee: 'alice',
     },
   },
+}
+
+/** Issue は閉じられたが、対応が必要な状態が残っている */
+export const IssueClosed: Story = {
+  args: { ...WithIssue.args, issueLink: { ...WithIssue.args!.issueLink!, status: 'closed' } },
+}
+
+export const IssueUnavailable: Story = {
+  args: { ...WithIssue.args, issueLink: { ...WithIssue.args!.issueLink!, status: 'unavailable', assignee: null } },
 }
