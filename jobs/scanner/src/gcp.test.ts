@@ -315,6 +315,26 @@ describe('discoverGCPResources', () => {
     expect(result.apiKeys).toHaveLength(1)
     expect(result.apiKeys[0]?.keyId).toBe('api-key-1')
   })
+
+  it('取得に失敗したプロジェクトを、種別ごとに返す', async () => {
+    const failFor = (projectId: string, data: object) =>
+      vi.fn(async ({ name, parent }: { name?: string; parent?: string }) => {
+        if ((name ?? parent)!.startsWith(`projects/${projectId}`)) throw new Error('API is disabled')
+        return { data }
+      })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await discoverGCPResources(
+      { listSecretsAsync: vi.fn(() => (async function* () {})()) } as any,
+      { projects: { serviceAccounts: { list: failFor('no-iam', { accounts: [] }), keys: { list: vi.fn() } } } } as any,
+      { projects: { locations: { keys: { list: failFor('no-api-keys', { keys: [] }) } } } } as any,
+      ['ok', 'no-iam', 'no-api-keys'],
+    )
+
+    expect(result.serviceAccountKeyFailedProjectIds).toEqual(['no-iam'])
+    expect(result.apiKeyFailedProjectIds).toEqual(['no-api-keys'])
+    expect(result.allFetchesFailed).toBe(false)
+  })
 })
 
 describe('scanGCPIntegration', () => {

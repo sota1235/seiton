@@ -54,6 +54,7 @@ stateDiagram
 | `source_integration_id` | varchar(36) FK→integrations | スキャナのみ | この行の発行元を同期しているインテグレーション（= 検出元）。スキャナが作成・再検出した行に付く。null = 手動管理 |
 | `issuer_status` | varchar(50) | スキャナのみ | 発行元が返した状態そのまま（例: Anthropic の `active` / `inactive` / `expired` / `archived`）。マッピングで潰さない |
 | `issuer_credential_id` | varchar(100) | スキャナのみ | 発行元でのキー ID（例: `apikey_01...`）。突合キー |
+| `issuer_scope` | varchar(100) | スキャナのみ | 発行元の一覧を取得する単位（Google Cloud のプロジェクト ID など）。一部の単位の取得に失敗したとき、残りの消失を判定するために使う（§6.1）。単位を分けない連携では null |
 | `issuer_missing_since` | timestamptz | スキャナのみ | 正常なスキャンで一覧から消えていた最初の時刻。再検出でクリア。`issuer_status` は消さず最後の既知値を保持する |
 | `issuer_synced_at` | timestamptz | スキャナのみ | 発行元の情報を最後に正常取得できた時刻 |
 | `planned_action` | varchar(50) | 人間のみ | 廃止予定の宣言。当面は `revoke` のみ |
@@ -126,7 +127,7 @@ stateDiagram
 
 - 一覧に居た Credential: `source_integration_id` を付与（未設定、または同期元が切断済みの場合。切断→再接続では新しいインテグレーション行が引き取る。接続中の他インテグレーションが同期している行とセルフインベントリの管理行は奪わない）、`issuer_synced_at` を更新、`issuer_missing_since` をクリア。`status` には触れない（archived の行も同期する）
 - 一覧に居なかった Credential（`source_integration_id` が当該インテグレーションの行のうち、今回見えなかったもの）: `issuer_missing_since` を初回のみセット
-- 当該種別の取得が部分的にでも失敗したスキャンでは「居なかった」判定を行わない（§6.2。見えなかっただけの可能性があるため）。「居た」側の更新は常に行う
+- 当該種別の取得が部分的にでも失敗したスキャンでは「居なかった」判定を行わない（§6.2。見えなかっただけの可能性があるため）。「居た」側の更新は常に行う。Google Cloud のように一覧をプロジェクト単位で取得する連携では、`issuer_scope` に単位を記録し、失敗したプロジェクトの Credential だけを判定から外す（1 つのプロジェクトの API が無効なだけで、組織全体の消失検知が止まるのを防ぐ）。`issuer_scope` が未記録の行は、失敗したプロジェクトのものかもしれないため、失敗が 1 つでもあれば判定しない
 
 スキャナが Credential の `status` を書き換えない方針（AWS スキャナの「削除判断はユーザーが行う」）は維持する。変わるのは「発行元で消えた事実を記録する」ことと、§7 のガードがその事実を使うことだけである。
 
