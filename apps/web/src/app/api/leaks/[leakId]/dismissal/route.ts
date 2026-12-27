@@ -16,6 +16,8 @@ const bodySchema = z.object({
     .max(LEAK_DISMISSAL_NOTE_MAX_LENGTH)
     .optional()
     .transform((value) => value || null),
+  // 画面に出ていた場所のうち、最後に見つかったものの検出日時
+  coveredUntil: z.string().datetime().transform((value) => new Date(value)),
 })
 
 // 漏洩を見えなくする操作なので、CI に置いたトークンではなく、画面からだけ行えるようにする

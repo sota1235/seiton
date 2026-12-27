@@ -64,8 +64,9 @@ export default function LeakDetailPage() {
   async function register(form: CreateCredentialFormData): Promise<SubmitResult> {
     setIsSubmitting(true)
     const result = await requestCreateCredential(form)
+    // 移動し終えるまで送信中のままにし、二重に登録できないようにする
     if (result.ok) router.push(`/inventory/credentials/${result.credentialId}`)
-    setIsSubmitting(false)
+    else setIsSubmitting(false)
     return result
   }
 
@@ -104,7 +105,7 @@ export default function LeakDetailPage() {
         actions={
           <>
             {can('inventory', 'update') && (
-              <LeakDismissalControl leakId={leak.id} isDismissed={leak.dismissal !== null} onChanged={fetchLeak} />
+              <LeakDismissalControl leak={leak} onChanged={fetchLeak} />
             )}
             {can('inventory', 'create') && (
               <Button variant="primary" onClick={() => setRegistering(true)}>

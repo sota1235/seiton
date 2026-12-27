@@ -266,7 +266,7 @@ export function taskIssueSubject(task: TaskItem): IssueSubject | null {
   if (task.taskType === 'note_unattached') return null
   if ('entity' in task) return { type: task.entity, id: task.entityId }
   if ('locationId' in task) return { type: 'location', id: task.locationId }
-  if (task.taskType === 'leaked' && !('credentialId' in task && !task.isDismissed)) return null
+  if (!('credentialId' in task)) return null
   return { type: 'credential', id: task.credentialId }
 }
 
@@ -313,6 +313,8 @@ export function TaskRow({
 }: TaskRowProps) {
   const { href, serviceName, title, stateBadge, typeTone, description, meta, guidance } = taskContent(task)
   const subject = taskIssueSubject(task)
+  // 対応不要にしたものは、作成済みの Issue を見られるようにするだけで、新しくは作らせない
+  const isDismissed = 'isDismissed' in task && task.isDismissed
   const issueNote = issueLink && ISSUE_STATUS_NOTES[issueLink.status]
   const [error, setError] = useState<string | null>(null)
   // 同じ対象の別の行から作成できたら、この行に残っている失敗は古い
@@ -377,7 +379,7 @@ export function TaskRow({
             )}
           </>
         ) : (
-          canManageIssues && (
+          canManageIssues && !isDismissed && (
             <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => createIssue(subject)}>
               Issue を作成
             </Button>

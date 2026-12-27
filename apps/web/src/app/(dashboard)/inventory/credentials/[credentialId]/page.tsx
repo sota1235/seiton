@@ -339,8 +339,7 @@ export default function CredentialDetailPage() {
                   {can('inventory', 'update') && (
                     <LeakDismissalControl
                       size="sm"
-                      leakId={leak.id}
-                      isDismissed={leak.dismissal !== null}
+                      leak={leak}
                       onChanged={fetchDetail}
                     />
                   )}

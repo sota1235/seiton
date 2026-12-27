@@ -28,6 +28,7 @@ vi.mock('@seiton/db', () => ({
 
 import { DELETE, POST } from './route'
 
+const coveredUntil = '2026-12-27T00:00:00.000Z'
 const ctx = { params: Promise.resolve({ leakId: 'leak-1' }) }
 const target = { organizationId: 'org-1', leakId: 'leak-1', actor: { actorType: 'user', actorId: 'user-1' } }
 
@@ -45,14 +46,19 @@ describe('/api/leaks/[leakId]/dismissal', () => {
   })
 
   it('理由とメモを付けて対応不要にする。空のメモは保存しない', async () => {
-    expect((await POST(request('POST', { reason: 'accepted', note: ' 期限まで ' }), ctx)).status).toBe(204)
-    expect(mocks.dismissLeak).toHaveBeenLastCalledWith({ ...target, reason: 'accepted', note: '期限まで' })
+    expect((await POST(request('POST', { reason: 'accepted', note: ' 期限まで ', coveredUntil }), ctx)).status).toBe(204)
+    expect(mocks.dismissLeak).toHaveBeenLastCalledWith({ ...target, reason: 'accepted', note: '期限まで', coveredUntil: new Date(coveredUntil) })
 
-    await POST(request('POST', { reason: 'test', note: ' ' }), ctx)
-    expect(mocks.dismissLeak).toHaveBeenLastCalledWith({ ...target, reason: 'test', note: null })
+    await POST(request('POST', { reason: 'test', note: ' ', coveredUntil }), ctx)
+    expect(mocks.dismissLeak).toHaveBeenLastCalledWith({ ...target, reason: 'test', note: null, coveredUntil: new Date(coveredUntil) })
   })
 
-  it.each([{}, { reason: 'other' }, { reason: 'test', note: 'a'.repeat(501) }])('%j は 400 で拒否する', async (body) => {
+  it.each([
+    { coveredUntil },
+    { reason: 'other', coveredUntil },
+    { reason: 'test', note: 'a'.repeat(501), coveredUntil },
+    { reason: 'test' },
+  ])('%j は 400 で拒否する', async (body) => {
     expect((await POST(request('POST', body), ctx)).status).toBe(400)
     expect(mocks.dismissLeak).not.toHaveBeenCalled()
   })
@@ -64,6 +70,6 @@ describe('/api/leaks/[leakId]/dismissal', () => {
 
   it('存在しない、またはほかの組織のキーは 404', async () => {
     mocks.dismissLeak.mockRejectedValue(new mocks.LeakError('漏洩したキーが見つかりません'))
-    expect((await POST(request('POST', { reason: 'test' }), ctx)).status).toBe(404)
+    expect((await POST(request('POST', { reason: 'test', coveredUntil }), ctx)).status).toBe(404)
   })
 })

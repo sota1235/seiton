@@ -9,6 +9,7 @@ import {
   credentialKeyTypes,
   db,
   dismissLeak,
+  findResolvedIssueLinkIds,
   getIssueTasksForSubject,
   getLeak,
   getLeakByIdentifier,
@@ -169,6 +170,14 @@ describe('漏洩したキーと台帳の突合', () => {
     expect(await openTasks(org, org.userId)).toMatchObject([{ credentialId: mine }])
   })
 
+  it('スキャンで作られた Credential と重なっていても、手動で登録したほうの管理者のタスクに出す', async () => {
+    const manual = await addCredential(org)
+    const synced = await addCredential(org, { sourceIntegrationId: await connect(org), issuerStatus: 'active' })
+    await db.insert(credentialAdmins).values({ id: createId(), credentialId: manual, userId: org.userId })
+    await importFindings(org, finding())
+    expect(await openTasks(org, org.userId)).toMatchObject([{ credentialId: synced }])
+  })
+
   it('ほかの組織の台帳・漏洩・対応不要とは混ざらない', async () => {
     const other = await setupOrg()
     await connect(org)
@@ -176,12 +185,12 @@ describe('漏洩したキーと台帳の突合', () => {
     await importFindings(other, finding())
     await importFindings(org, finding())
     const foreign = await getLeakByIdentifier(other.organizationId, KEY)
-    await dismissLeak({ ...org, leakId: (await getLeakByIdentifier(org.organizationId, KEY))!.id, reason: 'test', note: null })
+    await dismissLeak({ ...org, leakId: (await getLeakByIdentifier(org.organizationId, KEY))!.id, reason: 'test', note: null, coveredUntil: new Date() })
 
     expect(await getLeak(org.organizationId, foreign!.id)).toBeNull()
     expect((await getLeakedTasks(org.organizationId)).dismissed).toMatchObject([{ state: 'unregistered' }])
     expect(await openTasks(other)).toHaveLength(1)
-    await expect(dismissLeak({ ...org, leakId: foreign!.id, reason: 'test', note: null })).rejects.toMatchObject({
+    await expect(dismissLeak({ ...org, leakId: foreign!.id, reason: 'test', note: null, coveredUntil: new Date() })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     })
   })
@@ -195,7 +204,7 @@ describe('漏洩したキーと台帳の突合', () => {
     it('タスクから外し、取り消すと戻す。どちらも Credential の履歴に残す', async () => {
       const credentialId = await addCredential(org)
       await importFindings(org, finding())
-      await dismissLeak({ ...org, leakId: await leakId(), reason: 'accepted', note: '月末に廃止' })
+      await dismissLeak({ ...org, leakId: await leakId(), reason: 'accepted', note: '月末に廃止', coveredUntil: new Date() })
 
       const { open, dismissed } = await getLeakedTasks(org.organizationId)
       expect(open).toEqual([])
@@ -211,16 +220,41 @@ describe('漏洩したキーと台帳の突合', () => {
       expect(entries.every((log) => log.resourceId === credentialId)).toBe(true)
     })
 
+    it('見ていた場所より後に見つかった場所は、対応不要にしない', async () => {
+      await connect(org)
+      await importFindings(org, finding())
+      const seen = (await getLeakByIdentifier(org.organizationId, KEY))!
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      await importFindings(org, finding({ path: 'production.env' }))
+      await dismissLeak({
+        ...org, leakId: seen.id, reason: 'test', note: null, coveredUntil: seen.places[0]!.firstDetectedAt,
+      })
+      expect(await openTasks(org)).toHaveLength(1)
+    })
+
+    it('キーは使えるままなので、Issue を解消済みとして閉じず、新しくも作らせない', async () => {
+      const credentialId = await addCredential(org)
+      const links = [{ id: 'link', credentialId, locationId: null }]
+      await importFindings(org, finding())
+      await dismissLeak({ ...org, leakId: await leakId(), reason: 'accepted', note: null, coveredUntil: new Date() })
+
+      expect(await findResolvedIssueLinkIds(org.organizationId, links)).toEqual(new Set())
+      expect(await getIssueTasksForSubject(org.organizationId, { type: 'credential', id: credentialId })).toEqual([])
+
+      await db.update(identityCredentials).set({ status: 'archived' }).where(eq(identityCredentials.id, credentialId))
+      expect(await findResolvedIssueLinkIds(org.organizationId, links)).toEqual(new Set(['link']))
+    })
+
     it('同じ場所を取り込み直しても戻さず、新しい場所で見つかったら戻す', async () => {
       await connect(org)
       await importFindings(org, finding())
-      await dismissLeak({ ...org, leakId: await leakId(), reason: 'test', note: null })
+      await dismissLeak({ ...org, leakId: await leakId(), reason: 'test', note: null, coveredUntil: new Date() })
       expect(await logs('leak')).toHaveLength(1)
 
       await importFindings(org, finding({ line: 9 }))
       expect(await openTasks(org)).toEqual([])
 
-      await db.update(leakDismissals).set({ dismissedAt: new Date(Date.now() - 1000) })
+      await db.update(leakDismissals).set({ coveredUntil: new Date(Date.now() - 1000) })
         .where(eq(leakDismissals.organizationId, org.organizationId))
       await db.update(leakFindings).set({ firstDetectedAt: new Date(Date.now() - DAY_MS) })
         .where(eq(leakFindings.organizationId, org.organizationId))
@@ -228,7 +262,7 @@ describe('漏洩したキーと台帳の突合', () => {
       expect(await openTasks(org)).toHaveLength(1)
 
       // もう一度対応不要にできる
-      await dismissLeak({ ...org, leakId: await leakId(), reason: 'revoked', note: null })
+      await dismissLeak({ ...org, leakId: await leakId(), reason: 'revoked', note: null, coveredUntil: new Date() })
       expect(await openTasks(org)).toEqual([])
     })
   })

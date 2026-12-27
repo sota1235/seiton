@@ -84,8 +84,10 @@ test.describe('漏洩したキー', () => {
     })
     await importLeak(request, identifier)
     const detail = await request.get(`/api/inventory/credentials/${credential.id}`)
-    const { leak } = (await detail.json()) as { leak: { id: string } }
-    const dismissed = await request.post(`/api/leaks/${leak.id}/dismissal`, { data: { reason: 'test' } })
+    const { leak } = (await detail.json()) as { leak: { id: string; places: { firstDetectedAt: string }[] } }
+    const dismissed = await request.post(`/api/leaks/${leak.id}/dismissal`, {
+      data: { reason: 'test', coveredUntil: leak.places[0]!.firstDetectedAt },
+    })
     expect(dismissed.status()).toBe(204)
 
     const repository = await importLeak(request, identifier)

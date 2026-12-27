@@ -15,8 +15,8 @@ export const leakFindings = pgTable('leak_findings', {
   identifier: varchar('identifier', { length: 50 }).notNull(),
   // owner/repo
   repository: varchar('repository', { length: 200 }).notNull(),
-  // github.com など。見つかった場所へのリンクに使う。分からなければ null
-  repositoryHost: varchar('repository_host', { length: 253 }),
+  // github.com など。分からなければ空文字（一意インデックスに含めるため null にしない）
+  repositoryHost: varchar('repository_host', { length: 253 }).notNull().default(''),
   path: varchar('path', { length: 2048 }).notNull(),
   // path の SHA-256（hex）。path は長く、そのままでは一意インデックスの上限を超えうる
   pathHash: varchar('path_hash', { length: 64 }).notNull(),
@@ -28,5 +28,5 @@ export const leakFindings = pgTable('leak_findings', {
   lastDetectedAt: timestamp('last_detected_at', { withTimezone: true }).notNull(),
 }, (table) => ({
   placeUniq: uniqueIndex('leak_findings_place_unique')
-    .on(table.organizationId, table.identifier, table.repository, table.pathHash),
+    .on(table.organizationId, table.identifier, table.repositoryHost, table.repository, table.pathHash),
 }))

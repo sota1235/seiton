@@ -6,10 +6,15 @@ CREATE TABLE IF NOT EXISTS "leak_dismissals" (
   "reason" varchar(50) NOT NULL,
   "note" varchar(500),
   "dismissed_by" varchar(36) NOT NULL REFERENCES "users"("id"),
-  "dismissed_at" timestamp with time zone NOT NULL
+  "dismissed_at" timestamp with time zone NOT NULL,
+  "covered_until" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "leak_dismissals_key_unique" ON "leak_dismissals" ("organization_id", "identifier");
 --> statement-breakpoint
--- 見つかった場所へのリンクに使う、リポジトリのホスト
-ALTER TABLE "leak_findings" ADD COLUMN IF NOT EXISTS "repository_host" varchar(253);
+-- リポジトリのホスト。見つかった場所へのリンクと、別のホストにある同名のリポジトリの区別に使う。分からなければ空文字
+ALTER TABLE "leak_findings" ADD COLUMN IF NOT EXISTS "repository_host" varchar(253) DEFAULT '' NOT NULL;
+--> statement-breakpoint
+DROP INDEX IF EXISTS "leak_findings_place_unique";
+--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "leak_findings_place_unique" ON "leak_findings" ("organization_id", "identifier", "repository_host", "repository", "path_hash");

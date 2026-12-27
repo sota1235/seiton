@@ -10,7 +10,7 @@ import { identityLocations } from '../schema/identity-locations'
 import { integrations } from '../schema/integrations'
 import { issueLinks } from '../schema/issue-links'
 import { isUniqueViolation } from './db-errors'
-import { getLeakedCredentialTasks, type UnregisteredLeakTask, type UnverifiableLeakTask } from './leak-task-service'
+import { getAllLeakedCredentialTasks, getLeakedCredentialTasks, type UnregisteredLeakTask, type UnverifiableLeakTask } from './leak-task-service'
 import type { TaskItem } from './task-service'
 import {
   getArchivedButPresentTasks,
@@ -84,6 +84,15 @@ async function getIssueTasks(organizationId: string): Promise<IssueTask[]> {
 
 const subjectKey = ({ type, id }: IssueSubject) => `${type}:${id}`
 
+/**
+ * 解消していない対象。対応不要にした漏洩も含める。
+ * タスクから外しただけでキーは使えるままなので、Issue を「解消した」として閉じない
+ */
+async function getUnresolvedSubjectKeys(organizationId: string): Promise<Set<string>> {
+  const [tasks, leaks] = await Promise.all([getIssueTasks(organizationId), getAllLeakedCredentialTasks(organizationId)])
+  return new Set([...tasks, ...leaks].map((task) => subjectKey(issueTaskSubject(task))))
+}
+
 /** 対象に今あるタスク。Task 画面と同じ判定を使い、条件を二重に持たない */
 export async function getIssueTasksForSubject(organizationId: string, subject: IssueSubject): Promise<IssueTask[]> {
   const tasks = await getIssueTasks(organizationId)
@@ -103,7 +112,7 @@ export async function findResolvedIssueLinkIds(
 ): Promise<Set<string>> {
   let resolved = links.filter((link) => linkSubject(link) !== null)
   for (let attempt = 0; attempt < 2 && resolved.length > 0; attempt++) {
-    const active = new Set((await getIssueTasks(organizationId)).map((task) => subjectKey(issueTaskSubject(task))))
+    const active = await getUnresolvedSubjectKeys(organizationId)
     resolved = resolved.filter((link) => !active.has(subjectKey(linkSubject(link)!)))
   }
   return new Set(resolved.map((link) => link.id))

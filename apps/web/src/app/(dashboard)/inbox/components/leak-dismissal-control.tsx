@@ -8,7 +8,7 @@ import { FormFooter } from '@/components/form-footer'
 import { Button, type ButtonStyleProps } from '@/components/ui/button'
 import { Field, Select, Textarea } from '@/components/ui/field'
 import { apiErrorMessage, mutateOrAlert, type SubmitResult } from '@/lib/api-error'
-import { LEAK_DISMISSAL_REASON_LABELS } from '@/lib/leak'
+import { LEAK_DISMISSAL_REASON_LABELS, type LeakView } from '@/lib/leak'
 
 export function DismissLeakDialog({
   open,
@@ -74,17 +74,17 @@ export function DismissLeakDialog({
 }
 
 export type LeakDismissalControlProps = Pick<ButtonStyleProps, 'size'> & {
-  leakId: string
-  isDismissed: boolean
+  /** places は新しく見つかった順。画面に出している場所だけを対応不要の対象にする */
+  leak: Pick<LeakView, 'id' | 'dismissal' | 'places'>
   /** 変更できた後に、最新の状態を読み直す */
   onChanged: () => Promise<void>
 }
 
 /** 漏洩したキーを「対応不要」にする、または取り消すボタン */
-export function LeakDismissalControl({ leakId, isDismissed, onChanged, size }: LeakDismissalControlProps) {
+export function LeakDismissalControl({ leak, onChanged, size }: LeakDismissalControlProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [isCanceling, setIsCanceling] = useState(false)
-  const url = `/api/leaks/${leakId}/dismissal`
+  const url = `/api/leaks/${leak.id}/dismissal`
 
   async function dismiss(data: { reason: string; note: string }): Promise<SubmitResult> {
     const failure = '対応不要にできませんでした'
@@ -92,7 +92,7 @@ export function LeakDismissalControl({ leakId, isDismissed, onChanged, size }: L
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, coveredUntil: leak.places[0]?.firstDetectedAt }),
       })
       if (!res.ok) return { ok: false, error: await apiErrorMessage(res, failure) }
     } catch {
@@ -109,7 +109,7 @@ export function LeakDismissalControl({ leakId, isDismissed, onChanged, size }: L
     setIsCanceling(false)
   }
 
-  if (isDismissed) {
+  if (leak.dismissal) {
     return (
       <Button size={size} busy={isCanceling} busyLabel="取り消し中..." onClick={cancel}>
         対応不要を取り消す

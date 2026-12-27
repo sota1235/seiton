@@ -440,7 +440,7 @@ CREATE TABLE leak_findings (
   key_kind          varchar(50) NOT NULL,
   identifier        varchar(50) NOT NULL,
   repository        varchar(200) NOT NULL,
-  repository_host   varchar(253),           -- github.com など。分からなければ NULL
+  repository_host   varchar(253) NOT NULL DEFAULT '',   -- github.com など。分からなければ空文字
   path              varchar(2048) NOT NULL,
   path_hash         varchar(64) NOT NULL,   -- path の SHA-256
   line              integer NOT NULL,
@@ -451,7 +451,7 @@ CREATE TABLE leak_findings (
 );
 
 CREATE UNIQUE INDEX leak_findings_place_unique
-  ON leak_findings(organization_id, identifier, repository, path_hash);
+  ON leak_findings(organization_id, identifier, repository_host, repository, path_hash);
 ```
 
 ---
@@ -468,7 +468,8 @@ CREATE TABLE leak_dismissals (
   reason          varchar(50) NOT NULL,   -- 'test' | 'revoked' | 'accepted'
   note            varchar(500),
   dismissed_by    varchar(36) NOT NULL REFERENCES users(id),
-  dismissed_at    timestamptz NOT NULL
+  dismissed_at    timestamptz NOT NULL,
+  covered_until   timestamptz NOT NULL    -- これより後に見つかった場所は、対応不要に含めない
 );
 
 CREATE UNIQUE INDEX leak_dismissals_key_unique

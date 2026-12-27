@@ -40,7 +40,7 @@ CLI はレポートの値を使わず、コミット・ファイル・行番号�
 - 上の範囲に ID がなければ、検出された行の base64 を展開して探す（Kubernetes の Secret など）
 - `gitleaks dir` の結果はコミットを持たないため、受け付けない
 - 浅いクローンのときや、手元のクローンから読めないものがあるときは、読めた分を送ったうえで、失敗として終了する（調べられなかった履歴があることに気づけるように）
-- リポジトリ名とホスト（`github.com` など）は `git remote` から求め、URL に含まれる認証情報は捨てる。ホストは見つかった場所へのリンクに使い、`--repository` で名前を指定したときは送らない。`--repository` で上書きできる。表記の違いで重複しないよう、末尾の `.git` を除いて小文字に揃える
+- リポジトリ名とホスト（`github.com` など）は `git remote` から求め、URL に含まれる認証情報は捨てる。SSH の別名は `ssh -G` で実際のホスト名に直す。ホストは、別のホストにある同名のリポジトリの区別と、見つかった場所へのリンクに使い、`--repository` で名前を指定したときは送らない。`--repository` で上書きできる。表記の違いで重複しないよう、末尾の `.git` を除いて小文字に揃える
 - `--dry-run` で、送る内容だけを表示する
 - 取り込んだキーのうち、台帳にあるものとないものの数を表示する
 - 対象外のルールで見つかったものは、ルールごとの件数だけを表示する
@@ -66,7 +66,7 @@ API（`POST /api/leaks/import`、1 回 500 件まで）も ID の形式を §1 �
 | `key_kind` | varchar(50) | `aws_access_key` / `gcp_service_account_key` |
 | `identifier` | varchar(50) | §1 の ID |
 | `repository` | varchar(200) | `owner/repo` |
-| `repository_host` | varchar(253) | `github.com` など。分からなければ NULL |
+| `repository_host` | varchar(253) | `github.com` など。分からなければ空文字 |
 | `path` | varchar(2048) | ファイルのパス |
 | `line` | integer | 行番号 |
 | `path_hash` | varchar(64) | パスの SHA-256 |
@@ -74,13 +74,13 @@ API（`POST /api/leaks/import`、1 回 500 件まで）も ID の形式を §1 �
 | `source` | varchar(50) | `gitleaks` / `trufflehog` |
 | `first_detected_at` / `last_detected_at` | timestamptz | 最初と最後に取り込んだ日時 |
 
-`(organization_id, identifier, repository, path)` を一意とし、同じ場所を何度送っても増やさず、行番号・コミット・`last_detected_at` だけを更新する。パスが長くインデックスの上限を超えうるため、一意性はパスのハッシュで担保する。
+`(organization_id, identifier, repository_host, repository, path)` を一意とし、同じ場所を何度送っても増やさず、行番号・コミット・`last_detected_at` だけを更新する。パスが長くインデックスの上限を超えうるため、一意性はパスのハッシュで担保する。ホストが分からないものは、ほかが同じ行があれば同じ場所とみなす。
 
 ### `leak_dismissals`（新設）
 
-キーごとの「対応不要」。`organization_id`・`identifier`・`reason`（`test` / `revoked` / `accepted`）・`note`（varchar(500)）・`dismissed_by`・`dismissed_at` を持つ。
+キーごとの「対応不要」。`organization_id`・`identifier`・`reason`（`test` / `revoked` / `accepted`）・`note`（varchar(500)）・`dismissed_by`・`dismissed_at`・`covered_until` を持つ。
 
-`(organization_id, identifier)` を一意とし、取り消すと行を消す。`dismissed_at` より後に新しい場所で見つかったら、もう一度タスクに出す。
+`(organization_id, identifier)` を一意とし、取り消すと行を消す。`covered_until` は、対応不要にした人が見ていた場所のうち最後に見つかったものの `first_detected_at`。これより後に新しい場所で見つかったら、もう一度タスクに出す。画面を開いている間に取り込まれた場所を、見ないまま対応不要にしないためである。
 
 ### 突合
 
@@ -105,7 +105,7 @@ Credential との対応は保存せず、読むたびに ID で突合する。�
 - 同じ ID の Credential が複数あれば、発行元と同期しているものの状態を使う。その中では、対応が必要なものを優先する
 - 発行元と同期していない Credential は、失効を seiton で確かめられない。「今も使える」とは出さず、失効させてからアーカイブするよう案内する
 - 「自分のタスクだけ」では、台帳にないキーと未接続の案内は出さない。誰のものか分からないため
-- 台帳にあるキーは、ほかのタスクと同じく Issue を作れる。台帳にないキーは、紐付ける Credential がないため作れない
+- 台帳にあるキーは、ほかのタスクと同じく Issue を作れる。台帳にないキーは、紐付ける Credential がないため作れない。対応不要にしてもキーは使えるままなので、作成済みの Issue は閉じない
 - そのサービスを接続していない組織では、台帳にないキーを 1 件ずつ並べず、接続を案内する 1 行にまとめる
 
 ## 5. 画面

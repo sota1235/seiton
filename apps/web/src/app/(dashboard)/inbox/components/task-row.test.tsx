@@ -115,6 +115,20 @@ describe('TaskRow', () => {
       expect(html).not.toContain('Issue を作成')
     })
 
+    it('対応不要にしても、作成済みの Issue は開けるようにしておく', () => {
+      const html = renderToStaticMarkup(
+        <TaskRow
+          task={{ ...leaked, isDismissed: true }}
+          showType={false}
+          issueLink={{
+            id: 'link-1', subjectType: 'credential', subjectId: 'cred-9', number: '7', url: 'https://example.com/7',
+            status: 'open', assignee: null,
+          }}
+        />,
+      )
+      expect(html).toContain('Issue #7')
+    })
+
     it('照合できないキーは件数をまとめ、接続を案内する', () => {
       const html = render({ taskType: 'leaked', state: 'not_connected', serviceName: 'AWS', keyCount: 3 })
       expect(html).toContain('AWS のキー 3 件を台帳と照合できません')

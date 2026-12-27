@@ -110,6 +110,8 @@ type LeakedKey = {
   detectedAt: Date
   state: LeakState
   match: LeakMatch | null
+  /** 同じ ID を持つすべての Credential */
+  credentialIds: string[]
   isSynced: boolean
   dismissal: LeakDismissal | null
 }
@@ -165,6 +167,7 @@ async function loadLeakedKeys(organizationId: string, identifier?: string): Prom
         note: leakDismissals.note,
         dismissedByName: users.name,
         dismissedAt: leakDismissals.dismissedAt,
+        coveredUntil: leakDismissals.coveredUntil,
       })
       .from(leakDismissals)
       .innerJoin(users, eq(leakDismissals.dismissedBy, users.id))
@@ -182,22 +185,23 @@ async function loadLeakedKeys(organizationId: string, identifier?: string): Prom
   for (const { identifier: hint, ...match } of matches) {
     if (hint !== null) matchesByIdentifier.set(hint, [...(matchesByIdentifier.get(hint) ?? []), match])
   }
-  const dismissalByIdentifier = new Map(dismissals.map(({ identifier: key, ...dismissal }) => [key, dismissal]))
+  const dismissalByIdentifier = new Map(dismissals.map(({ identifier: key, coveredUntil, ...dismissal }) => [key, { coveredUntil, dismissal }]))
   const connectedTypes = new Set(connected.map(({ type }) => type))
   const now = new Date()
 
   return keys.map((key) => {
     const resolved = resolveLeakMatch(matchesByIdentifier.get(key.identifier) ?? [], now)
-    const dismissal = dismissalByIdentifier.get(key.identifier)
+    const record = dismissalByIdentifier.get(key.identifier)
     return {
       ...key,
       state:
         resolved?.state ??
         (connectedTypes.has(LEAK_KEY_KIND_INFO[key.kind].integrationType) ? 'unregistered' : 'not_connected'),
       match: resolved?.match ?? null,
+      credentialIds: (matchesByIdentifier.get(key.identifier) ?? []).map((match) => match.credentialId),
       isSynced: resolved?.isSynced ?? false,
       // 対応不要にした後で新しい場所に見つかったら、もう一度確かめてもらう
-      dismissal: dismissal && key.detectedAt <= dismissal.dismissedAt ? dismissal : null,
+      dismissal: record && key.detectedAt <= record.coveredUntil ? record.dismissal : null,
     }
   })
 }
@@ -281,7 +285,7 @@ export async function getLeakedTasks(
 ): Promise<{ open: LeakedTask[]; dismissed: LeakedTask[] }> {
   let keys = (await loadLeakedKeys(organizationId)).filter((key) => key.state !== 'resolved')
   if (userId) {
-    const credentialIds = keys.flatMap((key) => (key.match ? [key.match.credentialId] : []))
+    const credentialIds = keys.flatMap((key) => key.credentialIds)
     const owned = credentialIds.length === 0 ? [] : await queryCredentialTaskRows(
       (conditions) =>
         db.select({ credentialId: identityCredentials.id }).from(identityCredentials).where(and(...conditions)),
@@ -289,7 +293,8 @@ export async function getLeakedTasks(
       userId,
     )
     const ownedIds = new Set(owned.map((row) => row.credentialId))
-    keys = keys.filter((key) => key.match && ownedIds.has(key.match.credentialId))
+    // スキャンで作られたほうに管理者がいなくても、手動で登録したほうの管理者に気づいてもらう
+    keys = keys.filter((key) => key.credentialIds.some((id) => ownedIds.has(id)))
   }
   keys.sort(
     (a, b) => b.detectedAt.getTime() - a.detectedAt.getTime() || a.identifier.localeCompare(b.identifier),
@@ -318,6 +323,12 @@ export async function getLeakedTasks(
 export async function getLeakedCredentialTasks(organizationId: string): Promise<LeakedCredentialTask[]> {
   const { open } = await getLeakedTasks(organizationId)
   return open.filter((task): task is LeakedCredentialTask => 'credentialId' in task)
+}
+
+/** 台帳にあるキーのタスク。対応不要にしたものも含む */
+export async function getAllLeakedCredentialTasks(organizationId: string): Promise<LeakedCredentialTask[]> {
+  const { open, dismissed } = await getLeakedTasks(organizationId)
+  return [...open, ...dismissed].filter((task): task is LeakedCredentialTask => 'credentialId' in task)
 }
 
 export type LeakPlace = {
@@ -353,7 +364,7 @@ export async function getLeakByIdentifier(organizationId: string, identifier: st
       .select({
         id: leakFindings.id,
         repository: leakFindings.repository,
-        repositoryHost: leakFindings.repositoryHost,
+        repositoryHost: sql<string | null>`NULLIF(${leakFindings.repositoryHost}, '')`,
         path: leakFindings.path,
         line: leakFindings.line,
         commitSha: leakFindings.commitSha,
@@ -424,11 +435,21 @@ export async function dismissLeak(params: {
   leakId: string
   reason: LeakDismissalReason
   note: string | null
+  /** 見ていた場所のうち、最後に見つかったものの検出日時。これより後に見つかった場所は対象にしない */
+  coveredUntil: Date
   actor: HumanActor
 }): Promise<void> {
-  const { organizationId, leakId, reason, note, actor } = params
+  const { organizationId, leakId, reason, note, coveredUntil, actor } = params
   const leak = await requireLeak(organizationId, leakId)
-  const values = { reason, note, dismissedBy: actor.actorId, dismissedAt: new Date() }
+  const now = new Date()
+  const values = {
+    reason,
+    note,
+    dismissedBy: actor.actorId,
+    dismissedAt: now,
+    // 未来の日時を渡されて、まだ見つかっていない場所まで対象になるのを防ぐ
+    coveredUntil: coveredUntil < now ? coveredUntil : now,
+  }
   await db.transaction(async (tx) => {
     await tx
       .insert(leakDismissals)
