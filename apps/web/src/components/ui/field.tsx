@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const CONTROL_CLASS = cn(
@@ -8,6 +9,19 @@ const CONTROL_CLASS = cn(
 
 export function Input({ className, ...props }: React.ComponentProps<'input'>) {
   return <input className={cn(CONTROL_CLASS, 'h-9', className)} {...props} />
+}
+
+/** 一覧の検索欄。`aria-label` か `placeholder` で、何で検索するかを示す */
+export function SearchInput({ className, ...props }: React.ComponentProps<'input'>) {
+  return (
+    <div className={cn('relative', className)}>
+      <Search
+        className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <Input type="text" className="pl-9" {...props} />
+    </div>
+  )
 }
 
 export function Select({ className, ...props }: React.ComponentProps<'select'>) {

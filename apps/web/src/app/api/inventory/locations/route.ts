@@ -60,10 +60,12 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     orderBy: [orderFn(sortColumn)],
     with: {
       nhiLinks: {
+        orderBy: (link, { asc }) => [asc(link.createdAt), asc(link.id)],
         with: {
           credential: {
             with: {
-              service: true,
+              service: { columns: { name: true } },
+              keyType: { columns: { name: true } },
             },
           },
         },
@@ -78,6 +80,9 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   const items = locations
     .map((loc) => {
       const isLinked = loc.nhiLinks.length > 0
+      // アーカイブしても紐付けは残るため、稼働中の Credential があればそちらを代表にする
+      const credentials = loc.nhiLinks.map((link) => link.credential)
+      const credential = credentials.find((c) => c.status !== 'archived') ?? credentials[0]
 
       return {
         id: loc.id,
@@ -90,7 +95,10 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
           ? { id: loc.managedIntegration.id, displayName: loc.managedIntegration.displayName }
           : null,
         isLinked,
-        credentialName: isLinked ? loc.nhiLinks[0]?.credential?.service?.name ?? null : null,
+        credentialName: credential
+          ? credential.name ?? `${credential.service.name} / ${credential.keyType.name}`
+          : null,
+        credentialCount: loc.nhiLinks.length,
         archivedAt: loc.archivedAt,
         lastSeenAt: loc.lastSeenAt,
         firstDetectedAt: loc.firstDetectedAt,

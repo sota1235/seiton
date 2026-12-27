@@ -6,6 +6,8 @@ import { Plus } from 'lucide-react'
 import { toManualPermissions } from '@seiton/shared'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { Button } from '@/components/ui/button'
+import { Page, PageHeader } from '@/components/ui/page'
 import { useCredentialServiceOptions, useLocationOptions } from '@/hooks/use-service-options'
 import { apiErrorMessage, type SubmitResult } from '@/lib/api-error'
 import { InventoryTabs } from './components/inventory-tabs'
@@ -180,33 +182,21 @@ export default function InventoryPage() {
   }, [activeTab, fetchLocations, fetchCredentials])
 
   return (
-    <div className="p-4 sm:p-8 max-w-6xl">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <div>
-          <h2 className="text-2xl font-bold">Inventory</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            スキャンで検出された NHI の一覧
-          </p>
-        </div>
-        {activeTab === 'locations' && (
-          <button
-            onClick={() => setCreateLocationDialogOpen(true)}
-            className="flex items-center gap-1.5 text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Location を追加
-          </button>
-        )}
-        {activeTab === 'credentials' && (
-          <button
-            onClick={() => setCreateDialogOpen(true)}
-            className="flex items-center gap-1.5 text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Credential を追加
-          </button>
-        )}
-      </div>
+    <Page width="wide">
+      <PageHeader
+        title="Inventory"
+        actions={
+          activeTab === 'locations' ? (
+            <Button variant="primary" icon={<Plus />} onClick={() => setCreateLocationDialogOpen(true)}>
+              Location を追加
+            </Button>
+          ) : (
+            <Button variant="primary" icon={<Plus />} onClick={() => setCreateDialogOpen(true)}>
+              Credential を追加
+            </Button>
+          )
+        }
+      />
 
       <InventoryTabs
         activeTab={activeTab}
@@ -247,6 +237,6 @@ export default function InventoryPage() {
         onSubmit={handleCreateLocation}
         isSubmitting={isSubmitting}
       />
-    </div>
+    </Page>
   )
 }

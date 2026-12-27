@@ -4,16 +4,6 @@
       "count": 4
     }
   },
-  "src/app/(dashboard)/inbox/components/task-card.tsx": {
-    "no-restricted-syntax": {
-      "count": 18
-    }
-  },
-  "src/app/(dashboard)/inbox/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 7
-    }
-  },
   "src/app/(dashboard)/integrations/[id]/components/delete-integration-dialog.tsx": {
     "no-restricted-syntax": {
       "count": 9
@@ -27,11 +17,6 @@
   "src/app/(dashboard)/integrations/[id]/components/integration-overview.tsx": {
     "no-restricted-syntax": {
       "count": 21
-    }
-  },
-  "src/app/(dashboard)/integrations/[id]/components/integration-tabs.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "src/app/(dashboard)/integrations/[id]/layout.tsx": {
@@ -154,24 +139,9 @@
       "count": 19
     }
   },
-  "src/app/(dashboard)/inventory/components/credential-table.tsx": {
-    "no-restricted-syntax": {
-      "count": 19
-    }
-  },
   "src/app/(dashboard)/inventory/components/inventory-back-link.tsx": {
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "src/app/(dashboard)/inventory/components/inventory-filters.tsx": {
-    "no-restricted-syntax": {
-      "count": 26
-    }
-  },
-  "src/app/(dashboard)/inventory/components/inventory-tabs.tsx": {
-    "no-restricted-syntax": {
-      "count": 6
     }
   },
   "src/app/(dashboard)/inventory/components/link-candidate-picker.tsx": {
@@ -182,11 +152,6 @@
   "src/app/(dashboard)/inventory/components/link-status-badge.tsx": {
     "no-restricted-syntax": {
       "count": 2
-    }
-  },
-  "src/app/(dashboard)/inventory/components/location-table.tsx": {
-    "no-restricted-syntax": {
-      "count": 15
     }
   },
   "src/app/(dashboard)/inventory/components/manual-location-fields.tsx": {
@@ -267,11 +232,6 @@
   "src/app/(dashboard)/inventory/credentials/[credentialId]/page.tsx": {
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "src/app/(dashboard)/inventory/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
   "src/app/(dashboard)/notes/[noteId]/components/note-admin-section.tsx": {
@@ -477,11 +437,6 @@
   "src/components/slack-channel-combobox.tsx": {
     "no-restricted-syntax": {
       "count": 8
-    }
-  },
-  "src/components/type-filter-select.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   }
 }

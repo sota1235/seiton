@@ -1,5 +1,8 @@
 'use client'
 
+import { cn } from '@/lib/utils'
+import { Select } from './ui/field'
+
 type TypeFilterSelectProps = {
   /** 「タイプ」「キータイプ」など、画面での呼び名 */
   label: string
@@ -7,18 +10,19 @@ type TypeFilterSelectProps = {
   onChange: (value: string) => void
   serviceSelected: boolean
   types: { id: string; name: string }[]
+  className?: string
 }
 
 /** タイプでの絞り込み。タイプはサービスごとに異なるため、サービスを選ぶまでは操作できない */
-export function TypeFilterSelect({ label, value, onChange, serviceSelected, types }: TypeFilterSelectProps) {
+export function TypeFilterSelect({ label, value, onChange, serviceSelected, types, className }: TypeFilterSelectProps) {
   return (
-    <select
+    <Select
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       disabled={!serviceSelected}
       title={serviceSelected ? undefined : `サービスを選ぶと${label}で絞り込めます`}
-      className="min-w-0 text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 max-w-full disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400"
+      className={cn('min-w-0', className)}
     >
       <option value="">すべての{label}</option>
       {types.map((type) => (
@@ -26,6 +30,6 @@ export function TypeFilterSelect({ label, value, onChange, serviceSelected, type
           {type.name}
         </option>
       ))}
-    </select>
+    </Select>
   )
 }

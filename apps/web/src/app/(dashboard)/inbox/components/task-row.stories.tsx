@@ -1,17 +1,26 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { TaskCard } from './task-card'
+import { List } from '@/components/ui/list'
+import { TaskRow } from './task-row'
 
-const meta: Meta<typeof TaskCard> = {
-  title: 'Dashboard/Inbox/TaskCard',
-  component: TaskCard,
+const meta: Meta<typeof TaskRow> = {
+  title: 'Dashboard/Inbox/TaskRow',
+  component: TaskRow,
   tags: ['autodocs'],
+  args: { showType: true },
+  decorators: [
+    (Story) => (
+      <List>
+        <Story />
+      </List>
+    ),
+  ],
   parameters: {
     nextjs: { appDirectory: true },
   },
 }
 
 export default meta
-type Story = StoryObj<typeof TaskCard>
+type Story = StoryObj<typeof TaskRow>
 
 export const Unlinked: Story = {
   args: {
@@ -172,4 +181,9 @@ export const LinksAllDeadByDisabledApi: Story = {
       apiDisabledLocationCount: 1,
     },
   },
+}
+
+/** 種別ごとのタブでは、バッジを出さない */
+export const WithoutType: Story = {
+  args: { ...Expired.args, showType: false },
 }

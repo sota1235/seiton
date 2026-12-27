@@ -21,7 +21,7 @@ test.describe('タスク一覧', () => {
     await expect(page).toHaveURL(new RegExp(`/inventory/${location.id}$`))
   })
 
-  test('My Task フィルタで自分に割り当てられたタスクのみに絞り込める', async ({
+  test('「自分のタスクだけ」で自分に割り当てられたタスクのみに絞り込める', async ({
     page,
     request,
   }) => {
@@ -39,7 +39,7 @@ test.describe('タスク一覧', () => {
     await expect(page.getByText(myIdentifier)).toBeVisible()
     await expect(page.getByText(othersIdentifier)).toBeVisible()
 
-    await page.getByRole('button', { name: 'My Task' }).click()
+    await page.getByLabel('自分のタスクだけ').check()
     await expect(page).toHaveURL(/myTask=true/)
     await expect(page.getByText(myIdentifier)).toBeVisible()
     await expect(page.getByText(othersIdentifier)).toBeHidden()
@@ -74,7 +74,7 @@ test.describe('タスク一覧', () => {
     const expiredCredential = await createCredential(request, expired!)
     await seedCredentialIssuerState(expiredCredential.id, { issuerExpiresAt: daysFromNow(-1) })
 
-    const card = (serviceName: string) => page.getByRole('link').filter({ hasText: serviceName })
+    const card = (serviceName: string) => page.getByRole('listitem').filter({ hasText: serviceName })
 
     await page.goto('/inbox')
     await page.getByRole('button', { name: /^期限が近い/ }).click()
@@ -88,7 +88,7 @@ test.describe('タスク一覧', () => {
     await expect(card(expired!.serviceName)).toBeHidden()
 
     await page.getByRole('button', { name: /^有効期限切れ/ }).click()
-    await expect(card(expired!.serviceName)).toContainText('に有効期限が切れました')
+    await expect(card(expired!.serviceName)).toContainText('（1 日超過）')
     await expect(card(expiring!.serviceName)).toBeHidden()
 
     await card(expired!.serviceName).click()
@@ -103,6 +103,8 @@ test.describe('タスク一覧', () => {
     const fixture = await createServiceFixture(request)
     const identifier = uniqueName('loc-late')
     await createLocation(request, fixture, identifier)
+    // 「Note未紐付け」のタブを出すための前提データ
+    await createCredential(request, fixture)
 
     let releaseAll = () => {}
     const released = new Promise<void>((resolve) => {
@@ -120,10 +122,13 @@ test.describe('タスク一覧', () => {
       settleAll()
     })
 
-    await page.goto('/inbox')
+    // 件数のあるタブだけが出るため、先に別のタブで件数を読み込んでから「すべて」に切り替える
+    await page.goto('/inbox?tab=note_unattached')
+    await expect(page.getByRole('button', { name: /^すべて \d+/ })).toBeVisible()
+    await page.getByRole('button', { name: /^すべて/ }).click()
+    await expect(page).toHaveURL(/tab=all/)
     await page.getByRole('button', { name: /^Note未紐付け/ }).click()
     await expect(page).toHaveURL(/tab=note_unattached/)
-    await expect(page.getByRole('button', { name: /^すべて \d+/ })).toBeVisible()
 
     releaseAll()
     await settled
@@ -140,8 +145,30 @@ test.describe('タスク一覧', () => {
     await createCredential(request, fixture, { name })
 
     await page.goto('/inbox')
-    const card = page.getByRole('link').filter({ hasText: name })
+    const card = page.getByRole('listitem').filter({ hasText: name })
     await expect(card).toContainText(`${fixture.serviceName} / ${fixture.keyTypeName}`)
+  })
+
+  test('0 件の種別はタブに出さず、選んでいるタブは 0 件でも残す', async ({ page }) => {
+    await page.route('**/api/tasks?*', (route) =>
+      route.fulfill({ json: { tasks: [], counts: { all: 2, unlinked: 2, expired: 0, issuer_dead: 0 } } }),
+    )
+    await page.goto('/inbox?tab=issuer_dead')
+    const tabs = page.getByRole('group', { name: 'タスクの種別' })
+    await expect(tabs.getByRole('button')).toHaveText(['すべて2', '未紐付け2', '発行元で失効'])
+    await expect(tabs.getByRole('button', { name: '発行元で失効' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('狭い画面でも、選んでいるタブが見える位置まで送られる', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 })
+    await page.route('**/api/tasks?*', (route) =>
+      route.fulfill({
+        json: { tasks: [], counts: { all: 5, unlinked: 1, expired: 1, rotation_due: 1, issuer_dead: 1, archived_but_present: 1 } },
+      }),
+    )
+    await page.goto('/inbox?tab=archived_but_present')
+    await expect(page.getByRole('button', { name: /^すべて 5/ })).toBeAttached()
+    await expect(page.getByRole('button', { name: /^アーカイブ後も存在/ })).toBeInViewport({ ratio: 0.9 })
   })
 
   test('取得に失敗したときは「タスクはありません」と表示せず、再読み込みで復帰できる', async ({ page }) => {

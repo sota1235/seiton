@@ -42,6 +42,35 @@ test.describe('Inventory', () => {
     await expect(row.getByText(fixture.serviceName)).toBeVisible()
   })
 
+  test('一覧は行のどこを押しても詳細を開き、Location には紐付いた Credential の名前を出す', async ({
+    page,
+    request,
+  }) => {
+    const fixture = await createServiceFixture(request)
+    const name = uniqueName('cred')
+    const identifier = uniqueName('loc')
+    const credential = await createCredential(request, fixture, { name })
+    const location = await createLocation(request, fixture, identifier)
+
+    await page.goto(`/inventory?tab=credentials&search=${name}`)
+    const credentialRow = page.getByRole('row').filter({ hasText: name })
+    await expect(credentialRow).toContainText('未紐付け')
+
+    const link = await request.post(`/api/inventory/credentials/${credential.id}/links`, {
+      data: { locationId: location.id },
+    })
+    expect(link.ok()).toBe(true)
+    await page.reload()
+    await expect(credentialRow).toContainText('1 箇所')
+    await credentialRow.getByRole('cell', { name: fixture.keyTypeName }).click()
+    await expect(page).toHaveURL(new RegExp(`/inventory/credentials/${credential.id}$`))
+
+    await page.goto(`/inventory?tab=locations&search=${identifier}`)
+    const locationRow = page.getByRole('row').filter({ hasText: identifier })
+    await locationRow.getByRole('cell', { name, exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/inventory/${location.id}$`))
+  })
+
   test('名前が付いていない Credential は一覧で名前未設定と表示される', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     await createCredential(request, fixture)
@@ -417,8 +446,8 @@ test.describe('Inventory', () => {
     await page.goto('/inventory?tab=credentials')
     await expect(typeSelect).toBeDisabled()
 
-    await page.getByRole('button', { name: 'すべてのサービス' }).click()
-    await page.getByRole('button', { name: fixture.serviceName }).click()
+    const serviceSelect = page.getByLabel('サービス', { exact: true })
+    await serviceSelect.selectOption({ label: fixture.serviceName })
     await expect(link).toBeVisible()
     await expect(otherLink).toBeVisible()
 
@@ -434,8 +463,7 @@ test.describe('Inventory', () => {
     await expect(link).toBeHidden()
 
     // サービスを変えると、前のサービスのタイプは解除される
-    await page.getByRole('button', { name: fixture.serviceName }).click()
-    await page.getByRole('button', { name: 'すべてのサービス' }).click()
+    await serviceSelect.selectOption('')
     await expect(typeSelect).toHaveValue('')
     await expect(typeSelect).toBeDisabled()
   })
