@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
 
 /**
  * permissions jsonb の表示コンポーネント。
@@ -32,34 +32,26 @@ function isManualPermissions(data: PermissionsData): data is ManualPermissions {
 
 function ScannerSummaryBadge({ summary }: { summary: string }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/10">
-      {summary}
-    </span>
+    <Badge>{summary}</Badge>
   )
 }
 
 function DetailsSection({ details }: { details: Record<string, unknown> }) {
-  const [open, setOpen] = useState(false)
-
-  const entries = Object.entries(details)
-  if (entries.length === 0) return null
+  if (Object.keys(details).length === 0) return null
 
   return (
-    <div className="mt-1.5">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 transition-colors"
-      >
-        {open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-        詳細情報
-      </button>
-      {open && (
-        <pre className="mt-1 p-2 bg-gray-50 border rounded text-xs text-gray-700 overflow-x-auto max-h-48 overflow-y-auto">
-          {JSON.stringify(details, null, 2)}
-        </pre>
-      )}
-    </div>
+    <details className="mt-1.5">
+      <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">詳細情報</summary>
+      <JsonBlock value={details} className="mt-1" />
+    </details>
+  )
+}
+
+function JsonBlock({ value, className }: { value: unknown; className?: string }) {
+  return (
+    <pre className={cn('max-h-48 overflow-auto rounded bg-muted p-2 text-xs', className)}>
+      {JSON.stringify(value, null, 2)}
+    </pre>
   )
 }
 
@@ -69,7 +61,7 @@ function ScannerPermissionsView({ data }: { data: ScannerPermissions }) {
       {data.summary ? (
         <ScannerSummaryBadge summary={data.summary} />
       ) : (
-        <span className="text-gray-400">—</span>
+        <span className="text-muted-foreground">—</span>
       )}
       {data.details && Object.keys(data.details).length > 0 && (
         <DetailsSection details={data.details} />
@@ -80,22 +72,28 @@ function ScannerPermissionsView({ data }: { data: ScannerPermissions }) {
 
 function ManualPermissionsView({ data }: { data: ManualPermissions }) {
   if (!data.freeText) {
-    return <span className="text-gray-400">—</span>
+    return <span className="text-muted-foreground">—</span>
   }
 
   return (
-    <div className="whitespace-pre-wrap text-sm text-gray-900">
+    <div className="whitespace-pre-wrap text-sm">
       {data.freeText}
     </div>
   )
 }
 
 function FallbackPermissionsView({ data }: { data: Record<string, unknown> }) {
-  return (
-    <pre className="p-2 bg-gray-50 border rounded text-xs text-gray-700 overflow-x-auto max-h-48 overflow-y-auto">
-      {JSON.stringify(data, null, 2)}
-    </pre>
-  )
+  return <JsonBlock value={data} />
+}
+
+/** 表示できる権限の記録があるか。記録がないときは項目ごと出さない */
+export function hasPermissions(permissions: unknown): boolean {
+  if (typeof permissions === 'string') return permissions !== ''
+  if (typeof permissions !== 'object' || permissions === null) return false
+  const data = permissions as PermissionsData
+  if (isScannerPermissions(data)) return Boolean(data.summary) || Object.keys(data.details ?? {}).length > 0
+  if (isManualPermissions(data)) return Boolean(data.freeText)
+  return Object.keys(data).length > 0
 }
 
 export type PermissionsDisplayProps = {
@@ -104,7 +102,7 @@ export type PermissionsDisplayProps = {
 
 export function PermissionsDisplay({ permissions }: PermissionsDisplayProps) {
   if (permissions == null) {
-    return <span className="text-gray-400">—</span>
+    return <span className="text-muted-foreground">—</span>
   }
 
   // レガシーな文字列データへの後方互換対応
@@ -113,7 +111,7 @@ export function PermissionsDisplay({ permissions }: PermissionsDisplayProps) {
   }
 
   if (typeof permissions !== 'object') {
-    return <span className="text-gray-400">—</span>
+    return <span className="text-muted-foreground">—</span>
   }
 
   const data = permissions as PermissionsData

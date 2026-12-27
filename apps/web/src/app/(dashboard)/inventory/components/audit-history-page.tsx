@@ -6,7 +6,9 @@ import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import type { Pagination } from '@/lib/pagination'
-import { AuditHistorySection } from './audit-history-section'
+import { Button } from '@/components/ui/button'
+import { Page, PageHeader } from '@/components/ui/page'
+import { AuditLogList } from './audit-history-section'
 import type { AuditLogEntry } from './audit-history-section'
 
 export type AuditHistoryPageProps = {
@@ -48,16 +50,16 @@ export function AuditHistoryPage({ apiPath, backHref, backLabel }: AuditHistoryP
   }, [fetchHistory])
 
   return (
-    <div className="p-4 sm:p-8 max-w-4xl">
+    <Page>
       <NextLink
         href={backHref}
-        className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-link hover:underline"
       >
         <ArrowLeft className="w-4 h-4" />
         {backLabel}
       </NextLink>
 
-      <h2 className="text-xl font-bold mb-6">変更履歴</h2>
+      <PageHeader title="変更履歴" />
 
       {loading ? (
         <LoadingIndicator />
@@ -65,36 +67,26 @@ export function AuditHistoryPage({ apiPath, backHref, backLabel }: AuditHistoryP
         <LoadError onRetry={() => fetchHistory(currentPage)} />
       ) : (
         <>
-          <AuditHistorySection logs={logs} />
+          <div className="rounded-lg border bg-background p-5">
+            <AuditLogList logs={logs} />
+          </div>
 
           {pagination && pagination.totalPages > 1 && (
             <div className="flex items-center justify-center gap-4 mt-6">
-              <button
-                onClick={() => fetchHistory(currentPage - 1)}
-                disabled={currentPage <= 1}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ChevronLeft className="w-4 h-4" />
+              <Button icon={<ChevronLeft />} onClick={() => fetchHistory(currentPage - 1)} disabled={currentPage <= 1}>
                 前へ
-              </button>
-              <span className="text-sm text-gray-500">
-                {currentPage} / {pagination.totalPages} ページ
-                <span className="ml-2 text-xs text-gray-400">
-                  （全 {pagination.totalCount} 件）
-                </span>
+              </Button>
+              <span className="text-sm text-muted-foreground">
+                {currentPage} / {pagination.totalPages} ページ（全 {pagination.totalCount} 件）
               </span>
-              <button
-                onClick={() => fetchHistory(currentPage + 1)}
-                disabled={currentPage >= pagination.totalPages}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
+              <Button onClick={() => fetchHistory(currentPage + 1)} disabled={currentPage >= pagination.totalPages}>
                 次へ
-                <ChevronRight className="w-4 h-4" />
-              </button>
+                <ChevronRight />
+              </Button>
             </div>
           )}
         </>
       )}
-    </div>
+    </Page>
   )
 }

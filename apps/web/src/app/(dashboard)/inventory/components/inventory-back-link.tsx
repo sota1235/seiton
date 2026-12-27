@@ -15,7 +15,7 @@ export function InventoryBackLink({ fallbackTab }: { fallbackTab: InventoryTab }
   return (
     <Link
       href={`/inventory?${lastQuery ?? `tab=${fallbackTab}`}`}
-      className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4"
+      className="mb-4 inline-flex items-center gap-1 text-sm text-link hover:underline"
     >
       <ArrowLeft className="w-4 h-4" />
       Inventory に戻る

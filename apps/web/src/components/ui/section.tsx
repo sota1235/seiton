@@ -10,11 +10,16 @@ export type SectionProps = Omit<React.ComponentProps<'section'>, 'title'> & {
 export function Section({ title, actions, className, children, ...props }: SectionProps) {
   return (
     <section className={cn('rounded-lg border bg-background p-5', className)} {...props}>
-      <div className="mb-4 flex min-h-8 items-center justify-between gap-3">
+      <div className="mb-4 flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h3 className="text-sm font-semibold">{title}</h3>
         {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
       {children}
     </section>
   )
+}
+
+/** 見出しに添える件数 */
+export function SectionCount({ count }: { count: number }) {
+  return <span className="ml-1.5 text-xs font-normal text-muted-foreground">({count})</span>
 }

@@ -2,9 +2,23 @@ import NextLink from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
+export type ListProps = React.ComponentProps<'ul'> & {
+  /** Section の中に置く。枠を重ねず、Section の端から端まで行を広げる */
+  inSection?: boolean
+}
+
 /** 行の一覧の外枠。中には ListRow を並べる */
-export function List({ className, ...props }: React.ComponentProps<'ul'>) {
-  return <ul className={cn('divide-y rounded-lg border bg-background', className)} {...props} />
+export function List({ inSection = false, className, ...props }: ListProps) {
+  return (
+    <ul
+      className={cn(
+        'divide-y bg-background',
+        inSection ? '-mx-5 -mb-5 rounded-b-lg border-t [&>li]:rounded-t-none [&>li]:px-5' : 'rounded-lg border',
+        className,
+      )}
+      {...props}
+    />
+  )
 }
 
 export type ListRowProps = Omit<React.ComponentProps<'li'>, 'title'> & {

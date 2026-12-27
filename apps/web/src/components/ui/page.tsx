@@ -20,15 +20,20 @@ export function Page({ width = 'default', className, children }: PageProps) {
 
 export type PageHeaderProps = {
   title: React.ReactNode
+  /** 見出しの横に置くバッジ。対応が必要な状態のときだけ渡す */
+  badges?: React.ReactNode
   /** 右側に置く操作。primary のボタンは 1 つまで */
   actions?: React.ReactNode
 }
 
 /** ページの見出しと、そのページ全体に対する操作 */
-export function PageHeader({ title, actions }: PageHeaderProps) {
+export function PageHeader({ title, badges, actions }: PageHeaderProps) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <h2 className="min-w-0 break-words text-2xl font-bold">{title}</h2>
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 grow basis-64 flex-wrap items-center gap-2">
+        <h2 className="min-w-0 text-2xl font-bold [overflow-wrap:anywhere]">{title}</h2>
+        {badges}
+      </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )

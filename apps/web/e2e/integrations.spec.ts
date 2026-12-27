@@ -468,12 +468,12 @@ test.describe('インテグレーション', () => {
     await expect(page).toHaveURL(/\/inventory\/credentials\/[\w-]+$/)
     // 詳細ページは dev サーバーの初回コンパイルを挟むことがあるため、遷移直後だけ長めに待つ
     await expect(page.getByText('seiton 管理').first()).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'アーカイブする' })).toBeDisabled()
 
     // seiton への格納事実を表す Location（サービス名 seiton）が紐付いている。
     // アプリ名も "seiton" のため、セクション内に絞って探す
     const linkedLocations = page.getByTestId('linked-locations-section')
-    await expect(linkedLocations.getByText('seiton', { exact: true })).toBeVisible()
+    await expect(linkedLocations.getByText(/^seiton \/ integrations\//)).toBeVisible()
     const credentialUrl = page.url()
 
     // システムノートが自動生成され、管理メンバーがいる間はアーカイブ・削除できない
@@ -503,7 +503,7 @@ test.describe('インテグレーション', () => {
     // 切断すると Location は解消され、Credential は通常化して棚卸し対象に残る
     await disconnectIntegration(page, displayName)
     await page.goto(credentialUrl)
-    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeEnabled({
+    await expect(page.getByRole('button', { name: 'アーカイブする' })).toBeEnabled({
       timeout: 30_000,
     })
     await expect(

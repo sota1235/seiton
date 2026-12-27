@@ -90,12 +90,12 @@ describe('mutateOrAlert', () => {
     expect(alertMock).toHaveBeenCalledWith('チームの作成に失敗しました')
   })
 
-  it('fetch 自体が失敗した場合もその理由を alert し null を返す', async () => {
+  it('fetch 自体が失敗した場合は、ブラウザのメッセージではなく fallback を alert し null を返す', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
 
     const result = await mutateOrAlert('/api/teams', { method: 'POST', json: {} }, 'fallback')
 
     expect(result).toBeNull()
-    expect(alertMock).toHaveBeenCalledWith('Failed to fetch')
+    expect(alertMock).toHaveBeenCalledWith('fallback')
   })
 })

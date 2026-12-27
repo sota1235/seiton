@@ -102,47 +102,39 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 
 ---
 
-### 2.4 アイデンティティ詳細（`/inventory/:nhiId`）
+### 2.4 Credential / Location の詳細（`/inventory/credentials/:credentialId`・`/inventory/:nhiId`）
 
 **概要**
-1 件の NHI（Location + Credential のペア、または未紐付けの Location 単体）に関するすべての情報を集約した画面。
+1 件の Credential または Location について、情報・管理者・紐付け・変更履歴をまとめて見る画面。
 
-**レイアウト**
+**見出し**
+- Credential は名前を出す。名前がなければ「サービス / キータイプ」にする
+- Location は識別子を出す
+- バッジは、対応が必要な状態とアーカイブ済みのときだけ付ける。稼働中・紐付け済みには付けない
+- 操作は「編集する」「アーカイブする」（Credential は「廃止予定にする」も）。アーカイブ済みのときは「復元する」
 
-```
-┌───────────────────────────────────────────────────────┐
-│ ← インベントリ                                         │
-│ GitHub Actions Secret: STRIPE_KEY                     │
-├──────────────────┬────────────────────────────────────┤
-│ Location         │ repo-A / GitHub Actions             │
-│ Credential       │ Stripe API Key (sk_live_xxxx••••)   │
-│ 用途             │ 本番決済処理                         │
-│ オーナー         │ @payment-team                       │
-│ 機密性レベル     │ Critical                            │
-│ 対象データ・権限 │ 全決済データの読み書き・払い戻し     │
-│ 最終ローテーション│ 2024-08-01（180日超過）            │
-│ ローテーション周期│ 90日                               │
-├──────────────────┴────────────────────────────────────┤
-│ 設置場所 (Locations)                                   │
-│  ・repo-A / GitHub Actions                            │
-│  ・repo-B / GitHub Actions                            │
-├───────────────────────────────────────────────────────┤
-│ アクション履歴                                         │
-│  2025-01-10 10:00  スキャン検知                       │
-│  2025-01-10 10:05  Slack Enrichment 送信              │
-│  2025-01-10 14:30  @taro が Enrichment 完了           │
-└───────────────────────────────────────────────────────┘
-```
+**セクション**
 
-**メタデータ編集**
-- 用途・目的、オーナー、機密性レベル、ローテーション周期はインライン編集可能
-- 編集は audit_log に記録
+| Credential | Location |
+|---|---|
+| 廃止予定のメモ（廃止予定のときだけ） | Location 情報 |
+| Credential 情報 | 紐付けされた Credential |
+| 管理者 | 管理者 |
+| 紐付けされた Location | 同一 Credential の他の Location（あるときだけ） |
+| 所属ノート | 変更履歴 |
+| 変更履歴 | |
 
-**Location の編集・削除**
-- 画面右上の「編集」「削除」から、Location の識別子・サービス・タイプ・Note を更新、または Location を削除できる
-- **手動作成の Location（`integration_id IS NULL`）のみ対象**。スキャナが検出した Location は次回スキャンの upsert で識別子が復元され `deleted_at` もクリアされるため、両ボタンを無効化する（API 側も 400 で拒否）
-- 削除は soft-delete（`deleted_at`）で、同一トランザクションで `nhi_links` を削除して Credential との紐付けを解除する
-- いずれも `location.update` / `location.delete` として audit_log に記録
+- 権限は、記録があるときだけ Credential 情報の中に出す
+- 紐付けされた Credential はすべて出す。アーカイブしても紐付けは残るため、稼働中のものを先に並べる
+- 変更履歴は直近の 5 件を出し、それより多ければ「すべての変更履歴を見る」から履歴ページへ進む
+
+**編集**
+- 「編集する」を押すと、情報のセクションが編集フォームに変わる。編集は audit_log に記録する
+- 保存などの操作に失敗したときは、理由を表示し、入力を残す
+
+**Location の編集・アーカイブ**
+- **手動で登録した Location（`integration_id IS NULL`）と、切断済みのインテグレーションが検出した Location だけ操作できる**。接続中のインテグレーションが検出した Location は次回のスキャンで元に戻り、seiton が管理する Location は切断時に自動で解消されるため、ボタンを無効にする（API も 400 で拒否する）
+- アーカイブしても Credential との紐付けは残り、あとから復元できる（`docs/specs/spec-inventory-lifecycle.md`）
 
 **紐付ける対象の検索**
 - 「Credential を登録」「Location を追加」のダイアログでは、既存の候補を名前（識別子）・サービス・タイプで絞り込んで選ぶ。タイプはサービスを選ぶと指定できる

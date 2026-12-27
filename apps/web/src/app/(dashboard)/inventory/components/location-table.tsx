@@ -14,7 +14,7 @@ export type LocationItem = {
   path: string
   integrationName: string | null
   isLinked: boolean
-  /** 紐付いている Credential の 代表 1 件の名前。稼働中のものを優先する（名前がなければサービスとキータイプ） */
+  /** 紐付いている Credential の代表 1 件の名前。稼働中のものを優先する（名前がなければサービスとキータイプ） */
   credentialName: string | null
   credentialCount: number
   /** アーカイブ済みの場合の時刻（null = 稼働中） */

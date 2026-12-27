@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { NoteBadgeList } from './related-notes-section'
+import { RelatedNoteList } from './related-notes-section'
 
 const meta = {
-  title: 'Dashboard/Inventory/NoteBadgeList',
-  component: NoteBadgeList,
+  title: 'Dashboard/Inventory/RelatedNoteList',
+  component: RelatedNoteList,
   tags: ['autodocs'],
   decorators: [
     (Story) => (
@@ -12,7 +12,7 @@ const meta = {
       </div>
     ),
   ],
-} satisfies Meta<typeof NoteBadgeList>
+} satisfies Meta<typeof RelatedNoteList>
 
 export default meta
 type Story = StoryObj<typeof meta>

@@ -29,7 +29,7 @@ test.describe('発行元同期の状態と操作ガード', () => {
 
     // UI: アーカイブボタンが無効化される（spec §7 のガード）
     await page.goto(`/inventory/credentials/${credential.id}`)
-    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'アーカイブする' })).toBeDisabled()
 
     // API 直叩きでも 409 で拒否される（UI の無効化だけに依存しない）
     const res = await request.delete(`/api/inventory/credentials/${credential.id}`)
@@ -42,10 +42,10 @@ test.describe('発行元同期の状態と操作ガード', () => {
     await seedCredentialIssuerState(credential.id, { issuerStatus: 'revoked' })
     await page.reload()
     await expect(page.getByText('失効済み（発行元）', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'アーカイブ', exact: true }).click()
     await page.getByRole('button', { name: 'アーカイブする' }).click()
-    await expect(page.getByText('アーカイブ', { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: '復元' })).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'アーカイブする' }).click()
+    await expect(page.getByText('アーカイブ済み', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '復元する' })).toBeVisible()
   })
 
   test('存在しか分からない連携の Credential も、発行元に存在する間はアーカイブできず、消えたら可能になる', async ({
@@ -64,15 +64,15 @@ test.describe('発行元同期の状態と操作ガード', () => {
 
     await page.goto(`/inventory/credentials/${credential.id}`)
     await expect(page.getByText('発行元に存在することを', { exact: false })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'アーカイブする' })).toBeDisabled()
 
     // スキャンで一覧から消えたことが記録されると、表示が変わりアーカイブできる
     await seedCredentialIssuerState(credential.id, { issuerMissingSince: new Date() })
     await page.reload()
     await expect(page.getByText('発行元で未確認', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'アーカイブ', exact: true }).click()
     await page.getByRole('button', { name: 'アーカイブする' }).click()
-    await expect(page.getByRole('button', { name: '復元' })).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'アーカイブする' }).click()
+    await expect(page.getByRole('button', { name: '復元する' })).toBeVisible()
   })
 
   test('由来のインテグレーションを切断すると、発行元に存在していてもアーカイブできる', async ({
@@ -94,7 +94,7 @@ test.describe('発行元同期の状態と操作ガード', () => {
 
     await page.goto(`/inventory/credentials/${credential.id}`)
     await expect(page.getByText('切断済み。同期は停止しています', { exact: false })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'アーカイブ', exact: true })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'アーカイブする' })).toBeEnabled()
     const res = await request.delete(`/api/inventory/credentials/${credential.id}`)
     expect(res.status()).toBe(200)
   })
@@ -266,7 +266,7 @@ test.describe('アーカイブと復元', () => {
     await createLocation(request, fixture, identifier)
 
     await page.goto(`/inventory/${archived.id}`)
-    await page.getByRole('button', { name: '復元' }).click()
+    await page.getByRole('button', { name: '復元する' }).click()
     // Next.js の route announcer も role=alert を持つため、文言で特定する
     await expect(
       page.getByText('復元に失敗しました: 同じ識別子の location が既に存在するため復元できません'),
@@ -282,11 +282,11 @@ test.describe('アーカイブと復元', () => {
     await page.getByRole('dialog').getByRole('button', { name: '廃止予定にする' }).click()
     await expect(page.getByText('廃止予定に変更した', { exact: true })).toBeVisible()
 
-    await page.getByRole('button', { name: 'アーカイブ', exact: true }).click()
     await page.getByRole('button', { name: 'アーカイブする' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'アーカイブする' }).click()
     await expect(page.getByText('Credential をアーカイブ', { exact: true })).toBeVisible()
 
-    await page.getByRole('button', { name: '復元' }).click()
+    await page.getByRole('button', { name: '復元する' }).click()
     await expect(page.getByText('Credential を復元', { exact: true })).toBeVisible()
   })
 })

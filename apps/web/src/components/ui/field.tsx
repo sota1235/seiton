@@ -41,13 +41,14 @@ export type FieldProps = {
   hint?: React.ReactNode
   /** この項目の入力の誤り。入力欄には `aria-invalid` と、`aria-describedby` に `${htmlFor}-error` を渡す */
   error?: string | null
+  className?: string
   children: React.ReactNode
 }
 
 /** ラベル・入力欄・補足・エラーの組 */
-export function Field({ htmlFor, label, required = false, hint, error, children }: FieldProps) {
+export function Field({ htmlFor, label, required = false, hint, error, className, children }: FieldProps) {
   return (
-    <div className="space-y-1.5">
+    <div className={cn('space-y-1.5', className)}>
       <label htmlFor={htmlFor} className="block text-sm font-medium">
         {label}
         {required && <span className="ml-1 text-danger">*</span>}

@@ -4,14 +4,13 @@ import NextLink from 'next/link'
 import { EXPIRING_SOON_DAYS, getDeadlineState, rotationNoticeDays, type DeadlineState } from '@seiton/shared'
 import { formatDate, isValidConfigUrl } from '@/lib/utils'
 import { ServiceIcon } from '@/components/icons'
+import { ExternalLink } from '@/components/external-link'
+import { Badge } from '@/components/ui/badge'
+import { DescriptionItem, DescriptionList } from '@/components/ui/description-list'
+import { Section } from '@/components/ui/section'
+import { sensitivityLabel } from '@/lib/constants'
+import { hasPermissions, PermissionsDisplay } from '../../components/permissions-display'
 import { InlineCodeText } from '@/components/inline-code-text'
-
-const SENSITIVITY_LABELS: Record<string, string> = {
-  critical: 'Critical',
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
-}
 
 export type CredentialInfo = {
   id: string
@@ -67,14 +66,10 @@ function getRotationState(credential: CredentialInfo): DeadlineState {
 
 function DeadlineBadge({ state, passedLabel }: { state: DeadlineState; passedLabel: string }) {
   if (state === 'ok') return null
-  const className =
-    state === 'passed' ? 'bg-red-50 text-red-700 ring-red-600/10' : 'bg-amber-50 text-amber-700 ring-amber-600/20'
   return (
-    <span
-      className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${className}`}
-    >
+    <Badge tone={state === 'passed' ? 'danger' : 'warning'} className="ml-2">
       {state === 'passed' ? passedLabel : '期限が近い'}
-    </span>
+    </Badge>
   )
 }
 
@@ -89,168 +84,101 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
     : 'ok'
 
   return (
-    <section className="border rounded-lg p-5 bg-white">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-gray-900">Credential 情報</h3>
-        {credential.enrichedAt && (
-          <span className="text-xs text-gray-400">
-            登録: {formatDate(credential.enrichedAt)}
-            {credential.enrichmentSource && ` (${credential.enrichmentSource})`}
-          </span>
-        )}
-      </div>
+    <Section title="Credential 情報">
       {credential.managedIntegration && (
-        <p className="mb-4 text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-md px-3 py-2">
+        <p className="mb-4 rounded-md bg-info-subtle px-3 py-2 text-xs text-info">
           このキーはインテグレーション「{credential.managedIntegration.displayName}」で使用中です。
           ローテーション・切断は{' '}
-          <NextLink
-            href={`/integrations/${credential.managedIntegration.id}`}
-            className="underline hover:text-indigo-900"
-          >
+          <NextLink href={`/integrations/${credential.managedIntegration.id}`} className="underline">
             インテグレーションの詳細
           </NextLink>{' '}
           から行えます。
         </p>
       )}
-      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-        <div className="sm:col-span-2">
-          <dt className="text-gray-500">名前</dt>
-          <dd className="text-gray-900 mt-0.5 break-all">
-            {credential.name ?? <span className="text-gray-400">—</span>}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">サービス名</dt>
-          <dd className="text-gray-900 mt-0.5">
-            <span className="inline-flex items-center gap-1.5">
-              <ServiceIcon serviceName={credential.service.name} />
-              {credential.service.name}
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">キータイプ</dt>
-          <dd className="text-gray-900 mt-0.5">
-            {credential.keyType.name}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">用途</dt>
-          <dd className="text-gray-900 mt-0.5">
-            {credential.purpose ?? <span className="text-gray-400">—</span>}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">機密レベル</dt>
-          <dd className="text-gray-900 mt-0.5">
-            {SENSITIVITY_LABELS[credential.sensitivityLevel] ?? credential.sensitivityLevel}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">オーナーチーム</dt>
-          <dd className="text-gray-900 mt-0.5">
-            {credential.ownerTeamName ?? <span className="text-gray-400">—</span>}
-          </dd>
-        </div>
+      <DescriptionList>
+        <DescriptionItem term="サービス">
+          <span className="inline-flex items-center gap-1.5">
+            <ServiceIcon serviceName={credential.service.name} />
+            {credential.service.name}
+          </span>
+        </DescriptionItem>
+        <DescriptionItem term="キータイプ">{credential.keyType.name}</DescriptionItem>
+        <DescriptionItem term="用途">{credential.purpose}</DescriptionItem>
+        <DescriptionItem term="機密レベル">
+          {sensitivityLabel(credential.sensitivityLevel)}
+        </DescriptionItem>
+        <DescriptionItem term="オーナーチーム">{credential.ownerTeamName}</DescriptionItem>
         {credential.identifierHint && (
-          <div>
-            <dt className="text-gray-500">識別ヒント</dt>
-            <dd className="font-mono text-gray-900 mt-0.5">{credential.identifierHint}</dd>
-          </div>
+          <DescriptionItem term="識別ヒント" className="font-mono">
+            {credential.identifierHint}
+          </DescriptionItem>
         )}
         {credential.configUrl && isValidConfigUrl(credential.configUrl) && (
-          <div>
-            <dt className="text-gray-500">設定ページ</dt>
-            <dd className="mt-0.5">
-              <a
-                href={credential.configUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-blue-600 hover:text-blue-800 hover:underline text-sm"
-              >
-                外部サービスで開く ↗
-              </a>
-            </dd>
-          </div>
+          <DescriptionItem term="設定ページ">
+            <ExternalLink href={credential.configUrl}>外部サービスで開く</ExternalLink>
+          </DescriptionItem>
         )}
-        <div>
-          <dt className="text-gray-500">最終ローテーション</dt>
-          <dd className={`mt-0.5 ${rotationState === 'passed' ? 'text-red-600 font-medium' : 'text-gray-900'}`}>
-            {credential.lastRotatedAt ? formatDate(credential.lastRotatedAt) : '—'}
-            <DeadlineBadge state={rotationState} passedLabel="要ローテーション" />
-          </dd>
-        </div>
+        <DescriptionItem term="最終ローテーション">
+          {credential.lastRotatedAt ? formatDate(credential.lastRotatedAt) : '—'}
+          <DeadlineBadge state={rotationState} passedLabel="要ローテーション" />
+        </DescriptionItem>
         {credential.rotationPeriodDays && (
-          <div>
-            <dt className="text-gray-500">ローテーション間隔</dt>
-            <dd className="text-gray-900 mt-0.5">{credential.rotationPeriodDays}日</dd>
-          </div>
+          <DescriptionItem term="ローテーション間隔">{credential.rotationPeriodDays}日</DescriptionItem>
         )}
         {credential.issuerExpiresAt && (
-          <div>
-            <dt className="text-gray-500">有効期限</dt>
-            <dd className={`mt-0.5 ${expiryState === 'passed' ? 'text-red-600 font-medium' : 'text-gray-900'}`}>
-              {formatDate(credential.issuerExpiresAt)}
-              <DeadlineBadge state={expiryState} passedLabel="有効期限切れ" />
-            </dd>
-          </div>
+          <DescriptionItem term="有効期限">
+            {formatDate(credential.issuerExpiresAt)}
+            <DeadlineBadge state={expiryState} passedLabel="有効期限切れ" />
+          </DescriptionItem>
+        )}
+        {/* null の理由（未使用 / seiton が取得していない / 権限不足）は区別できないため断定しない文言で出す */}
+        <DescriptionItem term="最終使用">
+          {credential.lastUsedAt ? (
+            formatDate(credential.lastUsedAt)
+          ) : (
+            <span className="text-muted-foreground">
+              利用記録なし
+              <span className="ml-1 text-xs">（未使用、または使用記録を取得していないため）</span>
+            </span>
+          )}
+        </DescriptionItem>
+        {credential.enrichedAt && <DescriptionItem term="登録日">{formatDate(credential.enrichedAt)}</DescriptionItem>}
+        {hasPermissions(credential.permissions) && (
+          <DescriptionItem term="権限" wide>
+            <PermissionsDisplay permissions={credential.permissions} />
+          </DescriptionItem>
         )}
         {/* 発行元の同期状況（自動検出 Credential のみ）。ガードの根拠を利用者が確認できるようにする */}
         {credential.sourceIntegration && (
-          <div className="sm:col-span-2">
-            <dt className="text-gray-500">発行元との同期</dt>
-            <dd className="text-gray-900 mt-0.5">
-              {credential.sourceIntegration.displayName}
-              {credential.sourceIntegration.status === 'disconnected' ? (
-                <span className="ml-1.5 text-xs text-gray-500">（切断済み。同期は停止しています）</span>
-              ) : credential.issuerMissingSince ? (
-                <span className="ml-1.5 text-xs text-amber-700">
-                  {formatDate(credential.issuerMissingSince)} から発行元の一覧に見当たりません
-                </span>
-              ) : credential.issuerSyncedAt ? (
-                <span className="ml-1.5 text-xs text-gray-500">
-                  （発行元に存在することを {formatDate(credential.issuerSyncedAt)} に確認）
-                </span>
-              ) : null}
-            </dd>
-          </div>
+          <DescriptionItem term="発行元との同期" wide>
+            {credential.sourceIntegration.displayName}
+            {credential.sourceIntegration.status === 'disconnected' ? (
+              <span className="ml-1.5 text-xs text-muted-foreground">（切断済み。同期は停止しています）</span>
+            ) : credential.issuerMissingSince ? (
+              <span className="ml-1.5 text-xs text-warning">
+                {formatDate(credential.issuerMissingSince)} から発行元の一覧に見当たりません
+              </span>
+            ) : credential.issuerSyncedAt ? (
+              <span className="ml-1.5 text-xs text-muted-foreground">
+                （発行元に存在することを {formatDate(credential.issuerSyncedAt)} に確認）
+              </span>
+            ) : null}
+          </DescriptionItem>
         )}
         {/* 廃止方法（発行元でのキー失効手順）。プリセットキータイプのみ持つ */}
         {credential.revocationGuide && (
-          <div className="sm:col-span-2">
-            <dt className="text-gray-500">廃止方法</dt>
-            <dd className="text-gray-900 mt-0.5">
-              {credential.revocationGuide.text && (
-                <InlineCodeText className="whitespace-pre-wrap" text={credential.revocationGuide.text} />
-              )}
-              {credential.revocationGuide.url && (
-                <a
-                  href={credential.revocationGuide.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ml-1.5 text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
-                >
-                  公式ドキュメントを開く ↗
-                </a>
-              )}
-            </dd>
-          </div>
-        )}
-        {/* null の理由（未使用 / seiton が取得していない / 権限不足）は区別できないため断定しない文言で出す */}
-        <div>
-          <dt className="text-gray-500">最終使用</dt>
-          <dd className="text-gray-900 mt-0.5">
-            {credential.lastUsedAt ? (
-              formatDate(credential.lastUsedAt)
-            ) : (
-              <span className="text-gray-500">
-                利用記録なし
-                <span className="ml-1 text-xs text-gray-400">（未使用、または使用記録を取得していないため）</span>
-              </span>
+          <DescriptionItem term="廃止方法" wide>
+            {credential.revocationGuide.text && (
+              <InlineCodeText className="whitespace-pre-wrap" text={credential.revocationGuide.text} />
             )}
-          </dd>
-        </div>
-      </dl>
-    </section>
+            {credential.revocationGuide.url && (
+              <ExternalLink href={credential.revocationGuide.url} className="ml-1.5 whitespace-nowrap">
+                公式ドキュメントを開く
+              </ExternalLink>
+            )}
+          </DescriptionItem>
+        )}
+      </DescriptionList>
+    </Section>
   )
 }
