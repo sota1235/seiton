@@ -280,7 +280,7 @@ describe('トークン', () => {
 
     expect(results.map(({ isError }) => isError)).toEqual([false, false])
     const refreshes = cli.fetchMock.mock.calls.map((_, i) => cli.request(i)).filter(({ url }) => url.endsWith('/refresh'))
-    expect(refreshes.map(({ body }) => body)).toEqual([{ refreshToken: refreshToken(1) }])
+    expect(refreshes.map(({ body }) => body)).toEqual([{ refreshToken: refreshToken(1), attemptId: expect.any(String) }])
   })
 
   it('更新できなければ、その理由を返す', async () => {

@@ -12,7 +12,7 @@ ALTER TABLE "api_tokens" ADD COLUMN IF NOT EXISTS "previous_refresh_secret_hash"
 --> statement-breakpoint
 ALTER TABLE "api_tokens" ADD COLUMN IF NOT EXISTS "refresh_salt" varchar(43);
 --> statement-breakpoint
-ALTER TABLE "api_tokens" ADD COLUMN IF NOT EXISTS "refreshed_at" timestamp with time zone;
+ALTER TABLE "api_tokens" ADD COLUMN IF NOT EXISTS "refresh_attempt_hash" varchar(64);
 --> statement-breakpoint
 ALTER TABLE "api_tokens" ADD COLUMN IF NOT EXISTS "revoked_reason" varchar(50);
 --> statement-breakpoint

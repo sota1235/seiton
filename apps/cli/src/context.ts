@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import type { Command } from 'commander'
 import { isBearerTokenFormat } from '@seiton/shared/api-token'
 import { ApiClient, parseResponse, type ApiClientOptions } from './api-client'
@@ -129,8 +130,14 @@ export class CliContext {
       if (!login) throw notLoggedInError('The saved login was replaced with an API token. Run the command again.')
       if (isUsable(login, rejected)) return login.accessToken
 
+      const { refreshToken, refreshAttemptId: attemptId = randomBytes(32).toString('base64url') } = login
+      // 途中で強制終了しても次の実行でやり直せるよう、送る前に残す。保存できなくても更新は試す
+      if (!login.refreshAttemptId) {
+        const pending: LoginTokens = { ...login, refreshAttemptId: attemptId }
+        await this.deps.stores[storage].set(this.profileName, JSON.stringify(pending)).catch(() => {})
+      }
       const request = () =>
-        this.client(null).request('/api/cli/auth/refresh', { method: 'POST', body: { refreshToken: login.refreshToken } })
+        this.client(null).request('/api/cli/auth/refresh', { method: 'POST', body: { refreshToken, attemptId } })
       let response: unknown
       try {
         // サーバーで更新が済んでいても、まだ使っていなければ、やり直しで同じトークンを受け取れる
@@ -141,7 +148,7 @@ export class CliContext {
       } catch (err) {
         // ロックを奪い合ったなどの理由で、ほかのプロセスが先に更新して保存していたら、それを使う
         const latest = isStaleToken(err) ? this.parseSavedLogin(await this.readSaved(storage)) : null
-        if (latest && latest.refreshToken !== login.refreshToken && isUsable(latest, rejected)) return latest.accessToken
+        if (latest && latest.refreshToken !== refreshToken && isUsable(latest, rejected)) return latest.accessToken
         throw err
       }
       const refreshed = toLoginTokens(login.baseUrl, parseResponse(issuedLoginSchema, response))

@@ -23,8 +23,6 @@ const ACCESS_TOKEN_LIFETIME_MS = 60 * 60 * 1000
 /** 使わないまま過ぎるとログインが切れるまでの長さ */
 const IDLE_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
-/** 時間切れでやり直した CLI の最初のリクエストが、遅れて届きうる長さ。この間は、使用済みの値を拒否するだけで失効しない */
-const LATE_REQUEST_MS = 2 * 60 * 1000
 
 const REFRESH_TOKEN_PATTERN = new RegExp(`^${CLI_REFRESH_TOKEN_PREFIX}([A-Za-z0-9_-]{43})([A-Za-z0-9_-]{43})$`)
 
@@ -109,9 +107,10 @@ export type RefreshCliLoginResult =
 
 /**
  * リフレッシュトークンを、新しいアクセストークンとリフレッシュトークンに引き換える。古い値はどちらも使えなくなる。
- * 使用済みの値が使われたら、盗まれた疑いがあるためログインごと失効する
+ * 使用済みの値が使われたら、盗まれた疑いがあるためログインごと失効する。
+ * `attemptId` は CLI が更新のたびに作る乱数。レスポンスが届かずにやり直すときだけ、同じ値を送ってくる
  */
-export async function refreshCliLogin(refreshToken: string): Promise<RefreshCliLoginResult> {
+export async function refreshCliLogin(refreshToken: string, attemptId: string): Promise<RefreshCliLoginResult> {
   const parsed = parseRefreshToken(refreshToken)
   if (!parsed || !(await loginExists(parsed.family))) return { ok: false, code: 'TOKEN_INVALID' }
 
@@ -125,16 +124,15 @@ export async function refreshCliLogin(refreshToken: string): Promise<RefreshCliL
 
     const now = new Date()
     const secretHash = hashToken(parsed.secret)
-    const isPrevious = secretHash === row.previousRefreshSecretHash
-    // 次の値がまだ使われていないなら、レスポンスが届かなかった CLI のやり直しとみなして同じ組を返す
-    const retrySalt = isPrevious ? row.refreshSalt : null
-    if (secretHash !== row.refreshSecretHash && !retrySalt) {
-      if (isPrevious && row.refreshedAt && now.getTime() - row.refreshedAt.getTime() < LATE_REQUEST_MS) {
-        return { ok: false, code: 'TOKEN_INVALID' }
-      }
+    const attemptHash = hashToken(attemptId)
+    // 試行 ID を確かめないと、盗んだ人が持ち主のやり直しを装い、検知されずに同じ組を受け取り続けられる
+    const isRetry = secretHash === row.previousRefreshSecretHash && attemptHash === row.refreshAttemptHash
+    if (secretHash !== row.refreshSecretHash && !isRetry) {
       await markRevoked(tx, row, { actorType: 'system', actorId: null }, 'refresh_token_reuse')
       return { ok: false, code: 'TOKEN_REUSED' }
     }
+    // 新しい組がすでに使われているので、時間切れになったリクエストが遅れて届いたもの
+    if (isRetry && !row.refreshSalt) return { ok: false, code: 'TOKEN_INVALID' }
     if (row.expiresAt.getTime() <= now.getTime()) return { ok: false, code: 'TOKEN_EXPIRED' }
 
     const [user] = await tx
@@ -143,7 +141,7 @@ export async function refreshCliLogin(refreshToken: string): Promise<RefreshCliL
       .where(and(eq(users.id, row.userId), eq(users.organizationId, row.organizationId), isNull(users.removedAt)))
     if (!user) return { ok: false, code: 'TOKEN_INVALID' }
 
-    const salt = retrySalt ?? randomTokenPart()
+    const salt = (isRetry && row.refreshSalt) || randomTokenPart()
     const { accessExpiresAt, refreshSecretHash, expiresAt, values } = issuedTokens(
       parsed.family,
       now,
@@ -161,7 +159,7 @@ export async function refreshCliLogin(refreshToken: string): Promise<RefreshCliL
         updatedAt: now,
         previousRefreshSecretHash: secretHash,
         refreshSalt: salt,
-        refreshedAt: now,
+        refreshAttemptHash: attemptHash,
       })
       .where(eq(apiTokens.id, row.id))
     return { ok: true, login: { token: { id: row.id, name: row.name, scope: row.scope, expiresAt: row.maxExpiresAt }, ...values } }

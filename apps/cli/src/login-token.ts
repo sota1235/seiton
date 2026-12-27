@@ -26,6 +26,8 @@ const loginTokensSchema = z.object({
   accessToken: z.string(),
   accessExpiresAt: z.number(),
   refreshToken: z.string(),
+  /** 結果が分からないままの更新があれば、その試行 ID。同じ値を送ると、サーバーがやり直しと見分けられる */
+  refreshAttemptId: z.string().optional(),
 })
 export type LoginTokens = z.infer<typeof loginTokensSchema>
 

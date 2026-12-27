@@ -2141,8 +2141,8 @@
 <text text-anchor="start" x="1723.43" y="-7017.87" font-family="Helvetica,sans-Serif" font-style="italic" font-size="32.00" fill="#29235c">varchar(43)</text>
 <polygon fill="#e7e2dd" stroke="transparent" points="1215.99,-6936.67 1215.99,-6996.67 1897.99,-6996.67 1897.99,-6936.67 1215.99,-6936.67"/>
 <polygon fill="none" stroke="#29235c" points="1215.99,-6936.67 1215.99,-6996.67 1897.99,-6996.67 1897.99,-6936.67 1215.99,-6936.67"/>
-<text text-anchor="start" x="1226.99" y="-6956.87" font-family="Helvetica,sans-Serif" font-size="32.00" fill="#29235c">refreshed_at &#160;&#160;&#160;</text>
-<text text-anchor="start" x="1526.07" y="-6957.87" font-family="Helvetica,sans-Serif" font-style="italic" font-size="32.00" fill="#29235c">timestamp with time zone</text>
+<text text-anchor="start" x="1226.99" y="-6956.87" font-family="Helvetica,sans-Serif" font-size="32.00" fill="#29235c">refresh_attempt_hash &#160;&#160;&#160;</text>
+<text text-anchor="start" x="1723.43" y="-6957.87" font-family="Helvetica,sans-Serif" font-style="italic" font-size="32.00" fill="#29235c">varchar(64)</text>
 <polygon fill="#e7e2dd" stroke="transparent" points="1215.99,-6876.67 1215.99,-6936.67 1897.99,-6936.67 1897.99,-6876.67 1215.99,-6876.67"/>
 <polygon fill="none" stroke="#29235c" points="1215.99,-6876.67 1215.99,-6936.67 1897.99,-6936.67 1897.99,-6876.67 1215.99,-6876.67"/>
 <text text-anchor="start" x="1226.99" y="-6896.87" font-family="Helvetica,sans-Serif" font-size="32.00" fill="#29235c">created_at &#160;&#160;&#160;</text>

@@ -27,6 +27,8 @@ export const cliExchangeSchema = z.object({
 export const cliRefreshTokenSchema = z.object({
   refreshToken: z.string().startsWith(CLI_REFRESH_TOKEN_PREFIX).max(200),
 })
+/** 試行 ID は、CLI が更新のたびに作る 32 バイトの乱数（base64url） */
+export const cliRefreshSchema = cliRefreshTokenSchema.extend({ attemptId: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
 
 /**
  * seiton が Cloud IAP の内側にあるとき、CLI が IAP を通過するために使うサービスアカウント。

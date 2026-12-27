@@ -24,7 +24,7 @@ export const apiTokens = pgTable('api_tokens', {
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
   // 自動で失効したときだけ、その理由を入れる
   revokedReason: varchar('revoked_reason', { length: 50 }).$type<ApiTokenRevokedReason>(),
-  // ここから refreshed_at までは CLI のログインだけが持つ（画面で発行した API トークンでは NULL）
+  // ここから refresh_attempt_hash までは CLI のログインだけが持つ（画面で発行した API トークンでは NULL）
   accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }),
   maxExpiresAt: timestamp('max_expires_at', { withTimezone: true }),
   // リフレッシュトークンの、ログイン中ずっと変わらない部分と、更新のたびに変わる部分の SHA-256
@@ -33,7 +33,8 @@ export const apiTokens = pgTable('api_tokens', {
   previousRefreshSecretHash: varchar('previous_refresh_secret_hash', { length: 64 }),
   // 1 つ前の値から今の値を導き直すための乱数。今のアクセストークンが初めて使われたら消し、やり直しをできなくする
   refreshSalt: varchar('refresh_salt', { length: 43 }),
-  refreshedAt: timestamp('refreshed_at', { withTimezone: true }),
+  // 最後の更新で CLI が送った試行 ID の SHA-256。同じ試行のやり直しと、ほかの人による使い回しを見分ける
+  refreshAttemptHash: varchar('refresh_attempt_hash', { length: 64 }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({

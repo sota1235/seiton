@@ -99,7 +99,7 @@ test.describe('CLI のブラウザログイン', () => {
       expect(reused.status()).toBe(400)
 
       // 更新すると、前のアクセストークンは使えなくなる
-      const refreshed = await cli.post('/api/cli/auth/refresh', { data: { refreshToken: login1.refreshToken } })
+      const refreshed = await cli.post('/api/cli/auth/refresh', { data: { refreshToken: login1.refreshToken, attemptId: 'a'.repeat(43) } })
       expect(refreshed.status(), await refreshed.text()).toBe(200)
       const login2 = (await refreshed.json()) as typeof login1
       expect((await getMe(login2.accessToken)).status()).toBe(200)
@@ -115,7 +115,7 @@ test.describe('CLI のブラウザログイン', () => {
       await expect(row).toContainText('失効済み')
 
       expect(await (await getMe(login2.accessToken)).json()).toMatchObject({ code: 'TOKEN_REVOKED' })
-      const rejected = await cli.post('/api/cli/auth/refresh', { data: { refreshToken: login2.refreshToken } })
+      const rejected = await cli.post('/api/cli/auth/refresh', { data: { refreshToken: login2.refreshToken, attemptId: 'b'.repeat(43) } })
       expect(rejected.status()).toBe(401)
       expect(await rejected.json()).toMatchObject({ code: 'TOKEN_REVOKED' })
     } finally {

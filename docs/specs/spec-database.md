@@ -331,7 +331,7 @@ CREATE TABLE api_tokens (
   refresh_secret_hash          VARCHAR(64),    -- 更新のたびに変わる部分
   previous_refresh_secret_hash VARCHAR(64),    -- 1 つ前の値。更新の直後のやり直しだけに使う
   refresh_salt                 VARCHAR(43),    -- 1 つ前の値から今の値を導き直すための乱数。今の値が使われたら NULL
-  refreshed_at                 TIMESTAMPTZ,
+  refresh_attempt_hash         VARCHAR(64),    -- 最後の更新で CLI が送った試行 ID。やり直しと使い回しを見分ける
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

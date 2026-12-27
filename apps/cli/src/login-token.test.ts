@@ -52,6 +52,10 @@ function createLoginCli() {
     server,
     login: (...options: string[]) => cli.run('auth', 'login', '--base-url', BASE_URL, ...options),
     refreshes: () => bodies('/api/cli/auth/refresh'),
+    attempts: () =>
+      requests()
+        .filter(({ url }) => url.endsWith('/api/cli/auth/refresh'))
+        .map(({ body }) => (body as { attemptId: string }).attemptId),
     revocations: () => bodies('/api/cli/auth/revoke'),
     apiTokens: () =>
       requests()
@@ -116,7 +120,7 @@ describe('アクセストークンの更新', () => {
     ['レスポンスが届かない', () => Promise.reject(new TypeError('fetch failed'))],
     ['途中の 502', () => new Response('Bad Gateway', { status: 502 })],
   ])('%sときは、同じ値ですぐにやり直す', async (_name, failure) => {
-    const { cli, server, login, refreshes } = createLoginCli()
+    const { cli, server, login, refreshes, attempts } = createLoginCli()
     await login()
     expireAccessToken(cli)
     const { refresh } = server
@@ -130,6 +134,26 @@ describe('アクセストークンの更新', () => {
       [BASE_URL, refreshToken(1)],
       [BASE_URL, refreshToken(1)],
     ])
+    expect(new Set(attempts()).size).toBe(1)
+  })
+
+  it('結果が分からないまま終わったら、次の実行でも同じ試行としてやり直し、成功したら新しくする', async () => {
+    const { cli, server, login, attempts } = createLoginCli()
+    await login()
+    expireAccessToken(cli)
+    const { refresh } = server
+    server.refresh = () => Promise.reject(new TypeError('fetch failed'))
+    expect((await cli.run('whoami')).exitCode).toBe(8)
+    server.refresh = refresh
+
+    expect((await cli.run('whoami')).exitCode).toBe(0)
+    expect(attempts()).toHaveLength(3)
+    expect(new Set(attempts()).size).toBe(1)
+
+    expireAccessToken(cli)
+    expect((await cli.run('whoami')).exitCode).toBe(0)
+    expect(new Set(attempts()).size).toBe(2)
+    expect(attempts()[0]).toMatch(/^[\w-]{43}$/)
   })
 
   it('先にほかのプロセスが更新して保存していたら、それを使う', async () => {
