@@ -1,0 +1,338 @@
+{
+  "GitHub": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/github-credential-types"
+    ],
+    "changelogs": [
+      "https://blog.github.com/changelog/"
+    ],
+    "excluded": []
+  },
+  "Google Cloud": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://docs.cloud.google.com/docs/authentication"
+    ],
+    "changelogs": [
+      "https://docs.cloud.google.com/iam/docs/release-notes"
+    ],
+    "excluded": []
+  },
+  "AWS": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html"
+    ],
+    "changelogs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/document-history.html"
+    ],
+    "excluded": []
+  },
+  "Slack": {
+    "lastVerified": "2026-12-27",
+    "credentialDocs": [
+      "https://docs.slack.dev/authentication/tokens/",
+      "https://docs.slack.dev/authentication/verifying-requests-from-slack/",
+      "https://docs.slack.dev/tools/slack-cli/guides/authorizing-the-slack-cli/",
+      "https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests/"
+    ],
+    "changelogs": [
+      "https://docs.slack.dev/changelog/"
+    ],
+    "excluded": [
+      {
+        "name": "Workflow Token",
+        "reason": "実行ごとに発行され、15 分以内に切れる"
+      },
+      {
+        "name": "App Configuration Token",
+        "reason": "12 時間で切れ、リフレッシュトークンで更新する"
+      },
+      {
+        "name": "Verification Token",
+        "reason": "非推奨。Signing Secret に置き換えられた"
+      },
+      {
+        "name": "Legacy workspace / custom integration token",
+        "reason": "公式が非対応または非推奨としている旧形式"
+      }
+    ]
+  },
+  "Stripe": {
+    "lastVerified": "2026-12-27",
+    "credentialDocs": [
+      "https://docs.stripe.com/keys",
+      "https://docs.stripe.com/keys/organization-api-keys",
+      "https://docs.stripe.com/keys/restricted-api-keys",
+      "https://docs.stripe.com/webhooks",
+      "https://docs.stripe.com/service-principals"
+    ],
+    "changelogs": [
+      "https://docs.stripe.com/changelog"
+    ],
+    "excluded": [
+      {
+        "name": "Restricted API Key",
+        "reason": "公式が Secret Key に統合した（rk_ で始まる Secret Key）。発行・失効の画面も同じ"
+      },
+      {
+        "name": "Service principal",
+        "reason": "Private preview。Workload Identity Federation で短命のトークンを使うため、保管するキーもない"
+      }
+    ]
+  },
+  "Cloudflare": {
+    "lastVerified": "2026-12-27",
+    "credentialDocs": [
+      "https://developers.cloudflare.com/fundamentals/api/get-started/",
+      "https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/",
+      "https://developers.cloudflare.com/fundamentals/api/get-started/keys/",
+      "https://developers.cloudflare.com/fundamentals/api/get-started/ca-keys/",
+      "https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/",
+      "https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/",
+      "https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/",
+      "https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/",
+      "https://developers.cloudflare.com/turnstile/troubleshooting/rotate-secret-key/",
+      "https://developers.cloudflare.com/r2/api/tokens/",
+      "https://developers.cloudflare.com/api/turnstile/widgets/methods/rotate-secret/"
+    ],
+    "changelogs": [
+      "https://developers.cloudflare.com/fundamentals/api/reference/deprecations/",
+      "https://developers.cloudflare.com/changelog/product/fundamentals/",
+      "https://developers.cloudflare.com/changelog/product/access/",
+      "https://developers.cloudflare.com/changelog/product/tunnel/",
+      "https://developers.cloudflare.com/changelog/product/turnstile/",
+      "https://developers.cloudflare.com/changelog/product/r2/"
+    ],
+    "excluded": [
+      {
+        "name": "R2 の S3 互換キー（Access Key ID / Secret Access Key）",
+        "reason": "API トークンの ID と値のハッシュで、トークンと同じ画面で失効する"
+      },
+      {
+        "name": "Wrangler の OAuth トークン",
+        "reason": "人のログインで発行され、自動で更新される"
+      }
+    ]
+  },
+  "Claude": {
+    "lastVerified": "2026-12-27",
+    "credentialDocs": [
+      "https://platform.claude.com/docs/en/manage-claude/authentication",
+      "https://platform.claude.com/docs/en/manage-claude/api-keys",
+      "https://platform.claude.com/docs/en/manage-claude/admin-api-keys",
+      "https://platform.claude.com/docs/en/manage-claude/compliance-api-access"
+    ],
+    "changelogs": [
+      "https://platform.claude.com/docs/en/release-notes/overview"
+    ],
+    "excluded": [
+      {
+        "name": "Personal key / Service account key / Workspace key",
+        "reason": "API Key の下位区分。発行・失効の画面が同じため API Key にまとめる"
+      },
+      {
+        "name": "CLI サインイン・Workload Identity Federation・App Attest のトークン",
+        "reason": "短命で、保管するキーがない"
+      }
+    ]
+  },
+  "OpenAI": {
+    "lastVerified": "2026-12-27",
+    "credentialDocs": [
+      "https://developers.openai.com/api/docs/guides/api-keys",
+      "https://developers.openai.com/api/docs/guides/admin-apis",
+      "https://developers.openai.com/api/docs/guides/production-best-practices",
+      "https://developers.openai.com/api/docs/guides/webhooks",
+      "https://developers.openai.com/api/reference/overview"
+    ],
+    "changelogs": [
+      "https://developers.openai.com/api/docs/changelog"
+    ],
+    "excluded": [
+      {
+        "name": "Workload identity federation のトークン",
+        "reason": "短命で、保管するキーがない"
+      }
+    ]
+  },
+  "1Password": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://www.1password.dev/service-accounts/manage-service-accounts",
+      "https://www.1password.dev/connect/manage-connect",
+      "https://www.1password.dev/events-api/v2/authorization",
+      "https://support.1password.com/events-reporting/"
+    ],
+    "changelogs": [],
+    "excluded": []
+  },
+  "Notion": {
+    "lastVerified": "2026-12-27",
+    "credentialDocs": [
+      "https://developers.notion.com/guides/authorization/overview",
+      "https://developers.notion.com/guides/connections-and-tokens/internal-connections",
+      "https://developers.notion.com/guides/connections-and-tokens/personal-access-tokens",
+      "https://developers.notion.com/reference/revoke-token"
+    ],
+    "changelogs": [
+      "https://developers.notion.com/page/changelog"
+    ],
+    "excluded": []
+  },
+  "Sentry": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://docs.sentry.io/account/auth-tokens/",
+      "https://docs.sentry.io/api/auth/"
+    ],
+    "changelogs": [
+      "https://docs.sentry.io/changelog/"
+    ],
+    "excluded": []
+  },
+  "Datadog": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://docs.datadoghq.com/account_management/api-app-keys/",
+      "https://docs.datadoghq.com/account_management/"
+    ],
+    "changelogs": [],
+    "excluded": []
+  },
+  "LaunchDarkly": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://launchdarkly.com/docs/home/account/api",
+      "https://launchdarkly.com/docs/home/account/environment/keys"
+    ],
+    "changelogs": [
+      "https://launchdarkly.com/docs/home/changelog"
+    ],
+    "excluded": []
+  },
+  "Zendesk": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://developer.zendesk.com/api-reference/introduction/security-and-auth/"
+    ],
+    "changelogs": [
+      "https://developer.zendesk.com/api-reference/changelog/changelog/"
+    ],
+    "excluded": []
+  },
+  "Braze": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://www.braze.com/docs/api/basics"
+    ],
+    "changelogs": [
+      "https://www.braze.com/docs/releases/home"
+    ],
+    "excluded": []
+  },
+  "Netlify": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/"
+    ],
+    "changelogs": [
+      "https://www.netlify.com/changelog/"
+    ],
+    "excluded": []
+  },
+  "Elastic Cloud": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://www.elastic.co/docs/deploy-manage/api-keys"
+    ],
+    "changelogs": [
+      "https://www.elastic.co/docs/release-notes/cloud-hosted"
+    ],
+    "excluded": []
+  },
+  "Atlassian": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/",
+      "https://support.atlassian.com/organization-administration/docs/manage-an-organization-with-the-admin-apis/"
+    ],
+    "changelogs": [
+      "https://developer.atlassian.com/changelog/"
+    ],
+    "excluded": []
+  },
+  "Devin": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://docs.devin.ai/api-reference/authentication"
+    ],
+    "changelogs": [
+      "https://docs.devin.ai/release-notes/overview"
+    ],
+    "excluded": []
+  },
+  "Box": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://developer.box.com/guides/authentication"
+    ],
+    "changelogs": [
+      "https://developer.box.com/changelog"
+    ],
+    "excluded": []
+  },
+  "App Store Connect": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/"
+    ],
+    "changelogs": [
+      "https://developer.apple.com/help/app-store-connect/release-notes/"
+    ],
+    "excluded": [
+      {
+        "name": "APNs など Apple Developer 側のキー",
+        "reason": "Apple Developer のプリセットで扱う"
+      }
+    ]
+  },
+  "SendGrid": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://www.twilio.com/docs/sendgrid/ui/account-and-settings/api-keys"
+    ],
+    "changelogs": [
+      "https://www.twilio.com/en-us/changelog"
+    ],
+    "excluded": [
+      {
+        "name": "Event Webhook の検証キー",
+        "reason": "署名の検証に使う公開鍵で、秘密の値ではない"
+      }
+    ]
+  },
+  "PagerDuty": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://docs.pagerduty.com/account-admin/api-access-keys"
+    ],
+    "changelogs": [
+      "https://docs.pagerduty.com/developer/api-changelog",
+      "https://docs.pagerduty.com/get-started/release-notes"
+    ],
+    "excluded": []
+  },
+  "Apple Developer": {
+    "lastVerified": null,
+    "credentialDocs": [
+      "https://developer.apple.com/help/account/keys/create-a-private-key/",
+      "https://developer.apple.com/help/account/certificates/certificates-overview/"
+    ],
+    "changelogs": [
+      "https://developer.apple.com/news/"
+    ],
+    "excluded": []
+  }
+}
