@@ -62,6 +62,30 @@ describe('fetchProjects', () => {
     expect((error as OpenAIApiError).message).not.toContain('sk-admin-secret')
   })
 
+  it('429 / 5xx は Retry-After に従って送り直し、続くようなら失敗する', async () => {
+    vi.useFakeTimers()
+    try {
+      const limited = () => new Response('{}', { status: 429, headers: { 'retry-after': '7' } })
+      fetchMock
+        .mockResolvedValueOnce(limited())
+        .mockResolvedValueOnce(jsonResponse({}, 503))
+        .mockResolvedValueOnce(jsonResponse({ data: [{ id: 'proj_1' }], has_more: false }))
+      const promise = fetchProjects('sk-admin-secret')
+      await vi.advanceTimersByTimeAsync(6_900)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      await vi.runAllTimersAsync()
+      expect(await promise).toEqual([{ id: 'proj_1', name: null }])
+
+      fetchMock.mockReset().mockImplementation(async () => limited())
+      const failing = expect(fetchProjects('sk-admin-secret')).rejects.toMatchObject({ status: 429 })
+      await vi.runAllTimersAsync()
+      await failing
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('成功応答でも一覧として読めなければ、0 件とみなさず失敗する', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({}))
     await expect(fetchProjects('sk-admin-secret')).rejects.toThrow('unexpected response')

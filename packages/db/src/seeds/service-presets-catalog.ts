@@ -543,7 +543,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
   },
   {
     name: 'Atlassian',
-    displayOrder: 16,
+    displayOrder: 17,
     keyTypes: [
       {
         name: 'API Token',
@@ -600,7 +600,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 17,
+    displayOrder: 18,
     keyTypes: [],
     locationTypes: [
       {

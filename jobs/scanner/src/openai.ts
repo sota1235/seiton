@@ -1,5 +1,5 @@
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { db, identityCredentials, resolveServiceKeyType, autoActivateForIntegration } from '@seiton/db'
 import { readOpenAICredential } from '@seiton/credentials-db/reader'
 import {
@@ -289,6 +289,10 @@ export async function scanOpenAIIntegration(
   }
 
   return db.transaction(async (tx) => {
+    // 同じ OpenAI の組織に複数のインテグレーションを接続していると、スキャンが並行して
+    // 同じ新しいキーを二重登録し得る。突合と作成を組織ごとに直列にする（コミットで解放される）
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`openai-scan:${organizationId}`}, 0))`)
+
     const now = new Date()
 
     const projectResult = await syncKeys(tx, {
@@ -350,7 +354,9 @@ export async function scanOpenAIIntegration(
         integrationId,
         keyTypeId: adminKeyType.keyTypeId,
         seenCredentialIds: [...adminResult.credentialIdByKeyId.values()],
-        complete: true,
+        // 使用中のキーが見当たらない一覧は正しく読めていない（伏せ字の形式が変わった等）とみなし、
+        // 居なかったキーを消失扱いにしない
+        complete: selfResolved,
         now,
       })
     }

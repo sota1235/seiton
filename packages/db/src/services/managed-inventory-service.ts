@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import {
   MANAGED_NOTE_SYSTEM_KEY,
@@ -8,6 +8,7 @@ import {
   MANAGED_CREDENTIAL_DEFAULT_SENSITIVITY,
   MANAGED_CREDENTIAL_DEFAULT_ROTATION_PERIOD_DAYS,
   MANAGED_LOCATION_NOTE,
+  openaiKeyHintsMatch,
   toCredentialName,
 } from '@seiton/shared'
 import { db } from '../index'
@@ -350,6 +351,36 @@ function isScannerDefaultRow(row: typeof identityCredentials.$inferSelect): bool
   return row.enrichmentSource === 'scanner' && row.enrichedBy === null
 }
 
+/**
+ * 預かったキーと同じキーを表す既存行を探す。スキャナの重複排除と同じ
+ * (organization_id, key_type_id, identifier_hint) で同定する（§5.7）
+ */
+async function findAdoptableCredential(
+  tx: Tx,
+  params: SyncManagedInventoryParams,
+  keyTypeId: string,
+): Promise<typeof identityCredentials.$inferSelect | undefined> {
+  const { identifierHint } = params
+  if (!identifierHint) return undefined
+  const adoptable = [
+    eq(identityCredentials.organizationId, params.organizationId),
+    eq(identityCredentials.keyTypeId, keyTypeId),
+    isNull(identityCredentials.managedIntegrationId),
+  ]
+
+  // OpenAI のスキャナは API が返す伏せ字をヒントにするため、値から導出したヒントとは見える範囲が違い得る
+  if (params.integrationType === 'openai') {
+    const rows = await tx.query.identityCredentials.findMany({
+      where: and(...adoptable, isNotNull(identityCredentials.identifierHint)),
+    })
+    return rows.find((row) => openaiKeyHintsMatch(row.identifierHint!, identifierHint))
+  }
+
+  return tx.query.identityCredentials.findFirst({
+    where: and(...adoptable, eq(identityCredentials.identifierHint, identifierHint)),
+  })
+}
+
 async function adoptOrCreateManagedCredential(
   tx: Tx,
   params: SyncManagedInventoryParams,
@@ -359,19 +390,9 @@ async function adoptOrCreateManagedCredential(
   const now = new Date()
 
   // 同一キーの既存行（典型例: スキャナが先に検出していた行）を探す。
-  // スキャナの重複排除と同じ (organization_id, key_type_id, identifier_hint) で同定する（§5.7）。
   // 他のインテグレーションが管理中の行は採用しない（同じキーを複数のインテグレーションに
   // 設定した場合に管理行を横取りし合わないため。その場合は同一キーでも別行を作る）
-  const existing = params.identifierHint
-    ? await tx.query.identityCredentials.findFirst({
-        where: and(
-          eq(identityCredentials.organizationId, params.organizationId),
-          eq(identityCredentials.keyTypeId, keyType.keyTypeId),
-          eq(identityCredentials.identifierHint, params.identifierHint),
-          isNull(identityCredentials.managedIntegrationId),
-        ),
-      })
-    : undefined
+  const existing = await findAdoptableCredential(tx, params, keyType.keyTypeId)
 
   if (existing) {
     // 採用: 人手で入力済みのメタデータは保持し、スキャナ生成のデフォルト値のみ上書きする。
@@ -381,6 +402,8 @@ async function adoptOrCreateManagedCredential(
       .update(identityCredentials)
       .set({
         managedIntegrationId: params.integrationId,
+        // 以後の同期が「別のキーに差し替わった」と誤認しないよう、導出したヒントに揃える
+        identifierHint: params.identifierHint,
         status: 'active',
         // 名前は未設定のときだけ補う（スキャナが付けた名前・ユーザーが付けた名前は保持する）
         ...(existing.name === null ? { name: managedCredentialName(params) } : {}),

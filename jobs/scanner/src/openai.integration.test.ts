@@ -8,6 +8,7 @@ import {
   identityCredentials,
   servicePresets,
   resolveServiceKeyType,
+  syncManagedInventory,
 } from '@seiton/db'
 import { createScanLogCollector } from './scan-log-collector'
 import type { DiscoveredOpenAIKey, DiscoveredOpenAIProjectKey } from './openai-fetch'
@@ -248,6 +249,64 @@ describe('scanOpenAIIntegration（実 DB）', () => {
 
     expect(result.credentialsCreated).toBe(0)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('特定できなかった'))
+  })
+
+  it('一覧に預かったキー自身が居ない回は、登録済みの Admin API Key を消失扱いにしない', async () => {
+    const fixture = await createIntegrationFixture()
+    state.adminKeys = [SELF, adminKey('key_0002')]
+    await scan(fixture)
+
+    state.adminKeys = []
+    await scan(fixture)
+    let rows = await credentialsByIssuerId(fixture.organizationId)
+    expect(rows.get('key_0002')!.issuerMissingSince).toBeNull()
+
+    state.adminKeys = [SELF]
+    await scan(fixture)
+    rows = await credentialsByIssuerId(fixture.organizationId)
+    expect(rows.get('key_0002')!.issuerMissingSince).not.toBeNull()
+  })
+
+  it('同じ組織の 2 つのインテグレーションが並行してスキャンしても、キーを二重登録しない', async () => {
+    const fixture = await createIntegrationFixture()
+    const secondId = createId()
+    await db.insert(integrations).values({
+      id: secondId,
+      organizationId: fixture.organizationId,
+      type: 'openai',
+      status: 'active',
+      displayName: `itest-openai-${secondId}`,
+      config: {},
+    })
+    await scan(fixture)
+
+    state.projects = { proj_1: Array.from({ length: 20 }, (_, i) => projectKey(`key_${1000 + i}`)) }
+    await Promise.all([scan(fixture), scan({ ...fixture, integrationId: secondId })])
+
+    const rows = await db.query.identityCredentials.findMany({
+      where: eq(identityCredentials.organizationId, fixture.organizationId),
+    })
+    expect(rows).toHaveLength(20)
+  })
+
+  it('スキャンで登録済みのキーを預けると、その行を管理 Credential にする', async () => {
+    const fixture = await createIntegrationFixture()
+    // 発行直後のキーを、seiton に預ける前にスキャンが登録した状態
+    state.adminKeys = [SELF, adminKey('key_new', { hint: 'sk-admin...def' })]
+    await scan(fixture)
+    const scanned = (await credentialsByIssuerId(fixture.organizationId)).get('key_new')!
+
+    const params = {
+      organizationId: fixture.organizationId,
+      integrationId: fixture.integrationId,
+      integrationType: 'openai',
+      integrationDisplayName: 'OpenAI',
+      identifierHint: 'sk-admin-...cdef',
+      actor: { actorType: 'system', actorId: null } as const,
+    }
+    expect(await syncManagedInventory(params)).toMatchObject({ outcome: 'adopted', credentialId: scanned.id })
+    // 同じキーの再同期を、差し替えと誤認しない
+    expect(await syncManagedInventory(params)).toMatchObject({ outcome: 'repaired', credentialId: scanned.id })
   })
 
   it('預かったキーの管理 Credential に、発行元の ID と有効期限を反映する', async () => {

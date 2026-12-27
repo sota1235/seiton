@@ -61,13 +61,38 @@ type RawKey = {
   last_used_at?: number | null
 }
 
+/** 429 / 5xx のときに送り直す回数と、1 回の待ち時間の上限 */
+const MAX_RETRIES = 4
+const MAX_RETRY_DELAY_MS = 30_000
+
+/** 次に送るまでの待ち時間。Retry-After（秒）があれば従い、なければ 1, 2, 4... 秒と延ばす */
+function retryDelayMs(response: Response, attempt: number): number {
+  const retryAfter = Number(response.headers.get('retry-after') ?? NaN)
+  const delay = retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt
+  return Math.min(delay, MAX_RETRY_DELAY_MS)
+}
+
+/**
+ * プロジェクトの数だけリクエストを送るため、管理 API のレート制限（429）に当たり得る。
+ * すぐ諦めると毎回同じプロジェクトを取りこぼすので、間隔を空けて送り直す
+ */
+async function fetchWithRetry(url: URL, init: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(url, init)
+    const retryable = response.status === 429 || response.status >= 500
+    if (!retryable || attempt >= MAX_RETRIES) return response
+    await response.body?.cancel()
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs(response, attempt)))
+  }
+}
+
 async function openaiGet<T>(adminApiKey: string, path: string, searchParams: Record<string, string>): Promise<T> {
   const url = new URL(`${OPENAI_API_BASE}${path}`)
   for (const [key, value] of Object.entries(searchParams)) {
     url.searchParams.set(key, value)
   }
 
-  const response = await fetch(url, {
+  const response = await fetchWithRetry(url, {
     headers: { authorization: `Bearer ${adminApiKey}`, accept: 'application/json' },
   })
 
