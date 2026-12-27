@@ -120,7 +120,7 @@ CREATE TABLE integrations (
   config          JSONB NOT NULL,          -- 接続設定（暗号化して保存）
   -- GitHub: { installationId, orgName }
   -- Google Cloud: { projectId, serviceAccountEmail }
-  -- AWS:    { roleArn, region }
+  -- AWS:    { roleArn, regions }（以前の接続は regions の代わりに region）
   -- GitHub Issues: { appId, installationId, issueRepository }
   last_scanned_at TIMESTAMPTZ,
   error_count     INT NOT NULL DEFAULT 0,

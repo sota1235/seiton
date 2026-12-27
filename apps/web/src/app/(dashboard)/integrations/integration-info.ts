@@ -1,3 +1,5 @@
+import { awsRegionsFromConfig } from '@seiton/shared'
+
 /**
  * integrations.config（非秘密の表示用情報）から一覧の行・詳細の概要に表示する情報を抽出する。
  * config は外部入力由来のため、型ガードを通した値のみを返す。
@@ -26,7 +28,8 @@ export type CloudflareIntegrationInfo = {
 
 export type AWSIntegrationInfo = {
   roleArn: string | null
-  region: string | null
+  /** Secrets Manager をスキャンするリージョン。未設定なら空 */
+  regions: string[]
 }
 
 export type OnePasswordIntegrationInfo = {
@@ -77,11 +80,11 @@ export function extractCloudflareInfoFromConfig(config: Record<string, unknown>)
 
 export function extractAWSInfoFromConfig(config: Record<string, unknown>): AWSIntegrationInfo | null {
   const roleArn = typeof config['roleArn'] === 'string' ? config['roleArn'] : null
-  const region = typeof config['region'] === 'string' ? config['region'] : null
+  const regions = awsRegionsFromConfig(config)
 
-  if (!roleArn && !region) return null
+  if (!roleArn && regions.length === 0) return null
 
-  return { roleArn, region }
+  return { roleArn, regions }
 }
 
 export function extractOnePasswordInfoFromConfig(

@@ -48,7 +48,8 @@ export function buildIntegrationSummary(
     }
   } else if (type === 'aws') {
     parts.push({ text: 'IAM ロール連携' })
-    if (info.awsInfo?.region) parts.push({ text: info.awsInfo.region })
+    const regions = info.awsInfo?.regions ?? []
+    if (regions.length > 0) parts.push({ text: regions.length <= 2 ? regions.join(', ') : `${regions.length} リージョン` })
   } else if (type === 'cloudflare' && info.cloudflareInfo) {
     parts.push({ text: `Account ID ${info.cloudflareInfo.accountId}` })
   } else if (type === 'onepassword') {

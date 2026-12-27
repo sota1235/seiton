@@ -3,10 +3,11 @@ import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
 import { randomUUID } from 'node:crypto'
 import { fromTemporaryCredentials } from '@aws-sdk/credential-providers'
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, notLike } from 'drizzle-orm'
 import {
   db,
   identityCredentials,
+  identityLocations,
   resolveServiceKeyType,
   autoActivateForIntegration,
   resolveLocationType,
@@ -19,10 +20,11 @@ import {
   fetchIAMUsers,
   fetchIAMAccessKeys,
 } from './aws-fetch'
-import { awsExternalIdForOrganization, toCredentialName } from '@seiton/shared'
+import { awsExternalIdForOrganization, awsRegionsFromConfig, toCredentialName } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
 import { mapWithConcurrency } from './concurrency'
 import {
+  escapeLikePattern,
   shouldUpdateLastUsedAt,
   softDeleteMissingLocations,
   syncCredentialPresence,
@@ -42,25 +44,29 @@ import type { ScanLogCollector } from './scan-log-collector'
  */
 const IAM_ACCESS_KEY_CONCURRENCY = 5
 
+/** Secrets Manager の一覧を同時に取得するリージョン数の上限 */
+const REGION_CONCURRENCY = 5
+
 export type AWSIntegrationConfig = {
   roleArn: string
-  region: string
+  /** Secrets Manager をスキャンするリージョン（1 つ以上） */
+  regions: string[]
+  /** AssumeRole と IAM の接続先。どちらもリージョンで結果が変わらないため、regions の先頭を使う */
+  primaryRegion: string
 }
 
 type AWSClients = {
   iam: IAMClient
-  secretsManager: SecretsManagerClient
+  secretsManagers: { region: string; client: SecretsManagerClient }[]
 }
 
 type DiscoveryResult = {
   secrets: DiscoveredAWSSecret[]
   accessKeys: DiscoveredIAMAccessKey[]
-  /** シークレット一覧の取得自体に失敗した（0 件だったのとは区別する） */
-  secretsFailed: boolean
-  /** IAM ユーザー一覧の取得自体に失敗した */
-  usersFailed: boolean
-  /** 失敗した API とその原因。スキャン失敗時のエラーメッセージに含める */
-  failureReasons: string[]
+  /** シークレット一覧の取得自体に失敗したリージョン（0 件だったのとは区別する） */
+  failedRegions: { region: string; reason: string }[]
+  /** IAM ユーザー一覧の取得に失敗した理由。成功時は null */
+  usersFailureReason: string | null
   /** アクセスキー取得に失敗したユーザー数（一部だけ失敗した場合の欠落を検知する） */
   accessKeyFailures: number
 }
@@ -79,20 +85,21 @@ type ScanResult = BaseScanResult & {
 export function parseAWSIntegrationConfig(config: unknown): AWSIntegrationConfig {
   const record = (config ?? {}) as Record<string, unknown>
   const roleArn = typeof record['roleArn'] === 'string' ? record['roleArn'].trim() : ''
-  const region = typeof record['region'] === 'string' ? record['region'].trim() : ''
+  const regions = awsRegionsFromConfig(record)
+  const [primaryRegion] = regions
 
-  if (!roleArn || !region) {
+  if (!roleArn || !primaryRegion) {
     throw new Error('AWS integration config is missing roleArn or region')
   }
 
-  return { roleArn, region }
+  return { roleArn, regions, primaryRegion }
 }
 
 /** 利用者のロールを、指定した ExternalId で引き受ける認証情報プロバイダを作る */
 function assumeIntegrationRole(config: AWSIntegrationConfig, externalId: string) {
   // AssumeRole の「元」になる認証情報。undefined のときは AWS SDK の
   // デフォルト認証チェーン（環境変数 / ~/.aws / web identity / ECS / EC2）が使われる
-  const sourceCredentials = resolveAWSSourceCredentials(config.region)
+  const sourceCredentials = resolveAWSSourceCredentials(config.primaryRegion)
 
   return fromTemporaryCredentials({
     params: {
@@ -102,7 +109,7 @@ function assumeIntegrationRole(config: AWSIntegrationConfig, externalId: string)
     },
     // exactOptionalPropertyTypes のため undefined を直接渡さず、ある場合だけ足す
     ...(sourceCredentials ? { masterCredentials: sourceCredentials } : {}),
-    clientConfig: { region: config.region },
+    clientConfig: { region: config.primaryRegion },
   })
 }
 
@@ -133,18 +140,20 @@ export function createAWSClients(config: AWSIntegrationConfig, externalId: strin
   const credentials = assumeIntegrationRole(config, externalId)
 
   return {
-    iam: new IAMClient({ region: config.region, credentials }),
-    secretsManager: new SecretsManagerClient({ region: config.region, credentials }),
+    iam: new IAMClient({ region: config.primaryRegion, credentials }),
+    secretsManagers: config.regions.map((region) => ({
+      region,
+      client: new SecretsManagerClient({ region, credentials }),
+    })),
   }
 }
 
-export async function discoverAWSResources(
-  iam: IAMClient,
-  secretsManager: SecretsManagerClient,
-  region: string,
-): Promise<DiscoveryResult> {
-  const [secrets, users] = await Promise.all([
-    fetchSecretsManagerSecrets(secretsManager, region),
+export async function discoverAWSResources({ iam, secretsManagers }: AWSClients): Promise<DiscoveryResult> {
+  const [secretResults, users] = await Promise.all([
+    mapWithConcurrency(secretsManagers, REGION_CONCURRENCY, async ({ region, client }) => ({
+      region,
+      ...(await fetchSecretsManagerSecrets(client, region)),
+    })),
     fetchIAMUsers(iam),
   ])
 
@@ -155,15 +164,13 @@ export async function discoverAWSResources(
   )
 
   return {
-    secrets: secrets.items,
+    secrets: secretResults.flatMap((r) => r.items),
     accessKeys: keyResults.flatMap((r) => r.items),
-    secretsFailed: secrets.failed,
-    usersFailed: users.failed,
+    failedRegions: secretResults
+      .filter((r) => r.failed)
+      .map(({ region, errorMessage }) => ({ region, reason: errorMessage ?? 'unknown error' })),
+    usersFailureReason: users.failed ? (users.errorMessage ?? 'unknown error') : null,
     accessKeyFailures: keyResults.filter((r) => r.failed).length,
-    failureReasons: [
-      ...(secrets.failed ? [`Secrets Manager (ListSecrets): ${secrets.errorMessage}`] : []),
-      ...(users.failed ? [`IAM (ListUsers): ${users.errorMessage}`] : []),
-    ],
   }
 }
 
@@ -176,7 +183,7 @@ export async function scanAWSIntegration(
   const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'aws', label: 'an AWS' })
 
   const config = parseAWSIntegrationConfig(integration.config)
-  const { iam, secretsManager } = createAWSClients(config, awsExternalIdForOrganization(organizationId))
+  const clients = createAWSClients(config, awsExternalIdForOrganization(organizationId))
 
   // AWS プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
   await autoActivateForIntegration(organizationId, 'aws', SYSTEM_ACTOR)
@@ -187,7 +194,7 @@ export async function scanAWSIntegration(
     collector.warn('Location タイプ「aws_secrets_manager」を解決できないため、該当する Location をスキップします', { locationType: LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER })
   }
 
-  collector.info(`AWS インテグレーション「${integration.displayName}」をスキャンします（リージョン: ${config.region}）`)
+  collector.info(`AWS インテグレーション「${integration.displayName}」をスキャンします（リージョン: ${config.regions.join(', ')}）`)
 
   const externalIdCheck = await checkExternalIdRequired(config)
   if (externalIdCheck.status === 'not_required') {
@@ -202,17 +209,30 @@ export async function scanAWSIntegration(
     )
   }
 
-  const { secrets: discovered, accessKeys, secretsFailed, usersFailed, accessKeyFailures, failureReasons } =
-    await discoverAWSResources(iam, secretsManager, config.region)
+  const { secrets: discovered, accessKeys, failedRegions, usersFailureReason, accessKeyFailures } =
+    await discoverAWSResources(clients)
 
   // 一覧取得そのものが失敗した場合は「対象が 0 件」と区別できないため、DB を一切触らずに中止する。
   // そのまま続けると soft-delete が全 Location を削除済みにしたうえでスキャンが成功扱いになり、
   // 権限不足やトラストポリシーの不備がインベントリの消失として表面化してしまう
-  if (secretsFailed || usersFailed) {
+  const allRegionsFailed = failedRegions.length === config.regions.length
+  if (allRegionsFailed || usersFailureReason !== null) {
     // 原因を握りつぶすとログを見ないと切り分けられないため、AWS が返した理由をそのまま含める
     // （認証情報が無いのか、ロールを assume できないのか、権限が足りないのかで対処が異なる）
+    const failureReasons = [
+      ...failedRegions.map(({ region, reason }) => `Secrets Manager (ListSecrets, ${region}): ${reason}`),
+      ...(usersFailureReason !== null ? [`IAM (ListUsers): ${usersFailureReason}`] : []),
+    ]
     throw new Error(
       `Failed to list AWS resources, aborting the scan without touching existing data. ${failureReasons.join(' / ')}`,
+    )
+  }
+
+  // 一部のリージョンだけ失敗した場合は、ほかのリージョンの結果を反映して続ける
+  for (const { region, reason } of failedRegions) {
+    collector.warn(
+      `リージョン ${region} の Secrets Manager 取得に失敗しました（このリージョンの既存 Location は削除判定から除外）: ${reason}`,
+      { region },
     )
   }
 
@@ -345,11 +365,15 @@ export async function scanAWSIntegration(
       collector.warn('AWS サービスが有効化されていないため、IAM アクセスキーの Credential 作成をスキップします')
     }
 
-    // soft-delete: 今回検出されなかった location をアーカイブする（全スキャナ共通ヘルパー。
-    // 一覧取得の失敗時はこの関数に到達する前に中止しているため、除外条件は不要）
+    // soft-delete: 今回検出されなかった location をアーカイブする（全スキャナ共通ヘルパー）。
+    // 取得に失敗したリージョンの location は「見えなかっただけ」の可能性があるため除外する
+    // （identifier は aws_secrets_manager:{region}:{name} 形式）
     result.deleted = await softDeleteMissingLocations(tx, {
       integrationId,
       seenIdentifiers,
+      excludeConditions: failedRegions.map(({ region }) =>
+        notLike(identityLocations.identifier, `aws_secrets_manager:${escapeLikePattern(region)}:%`),
+      ),
     })
 
     result.summary = [

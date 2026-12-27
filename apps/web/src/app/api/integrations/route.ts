@@ -8,6 +8,7 @@ import { storeCredential, extractPublicIntegrationConfig, type CredentialPayload
 import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
 import {
+  AWS_CONFIG_ERROR,
   awsIntegrationConfigSchema,
   credentialSchema,
   integrationConfigSchema,
@@ -60,11 +61,11 @@ export const POST = withAuth(
     if (type === 'aws') {
       const awsParsed = awsIntegrationConfigSchema.safeParse({
         roleArn: config['roleArn'],
-        region: config['region'],
+        regions: config['regions'],
       })
       if (!awsParsed.success) {
         return NextResponse.json(
-          { error: 'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。' },
+          { error: AWS_CONFIG_ERROR },
           { status: 400 },
         )
       }

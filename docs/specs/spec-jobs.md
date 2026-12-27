@@ -118,7 +118,9 @@
 
 - 使用 SDK: AWS SDK v3（`@aws-sdk/client-iam`, `@aws-sdk/client-secrets-manager`）
 - 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）。キーを預からないため接続設定
-  （`integrations.config` の `roleArn` / `region`、いずれも非秘密）だけで完結する
+  （`integrations.config` の `roleArn` / `regions`、いずれも非秘密）だけで完結する。複数リージョンに対応する前の接続は
+  `region`（文字列）を持つため、`awsRegionsFromConfig` で両方を読む
+- リージョン: Secrets Manager は `regions` のすべてを、IAM は 1 回だけスキャンする
 - ExternalId: AssumeRole には常に組織 ID を渡す（`packages/shared/src/aws-external-id.ts`）。
   値はサーバー側で決め、API の入力や `integrations.config` からは受け取らない
 - 信頼ポリシーの確認: スキャンの最初にランダムな ExternalId で AssumeRole を試す。
@@ -145,6 +147,8 @@ fetch 層は例外を握りつぶして `{ items, failed }` を返す。一覧�
 場合（`failed: true`）は「対象が 0 件」と区別できないため、DB を一切変更せずに中止する。
 そのまま続けると soft-delete が全 Location を削除済みにしたうえでスキャンが成功扱いになり、
 権限不足がインベントリの消失として表面化してしまうため。
+Secrets Manager は、一部のリージョンだけ失敗したときは残りを反映して警告を残し（`partial`）、
+失敗したリージョンの Location を soft-delete の対象から外す。
 
 ### 2.4 処理フロー
 

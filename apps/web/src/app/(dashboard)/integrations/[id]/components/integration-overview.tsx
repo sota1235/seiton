@@ -204,7 +204,7 @@ export function IntegrationOverview({
               >
                 {awsInfo?.roleArn ? <Mono>{awsInfo.roleArn}</Mono> : null}
               </Row>
-              <Row label="リージョン">{awsInfo?.region ? <Mono>{awsInfo.region}</Mono> : null}</Row>
+              <Row label="リージョン">{awsInfo?.regions.length ? <Mono>{awsInfo.regions.join(', ')}</Mono> : null}</Row>
               <Row label="ExternalId"><Mono>{awsExternalId}</Mono></Row>
             </>
           )}
@@ -297,7 +297,7 @@ export function IntegrationOverview({
         onClose={() => setShowAWSConfigDialog(false)}
         integrationId={integration.id}
         currentRoleArn={awsInfo?.roleArn ?? null}
-        currentRegion={awsInfo?.region ?? null}
+        currentRegions={awsInfo?.regions ?? []}
         externalId={awsExternalId}
         onSaved={() => router.refresh()}
       />

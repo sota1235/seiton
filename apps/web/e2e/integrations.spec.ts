@@ -664,11 +664,16 @@ test.describe('インテグレーション', () => {
     await expect(dialog.getByTestId('aws-external-id')).toHaveText(E2E_ORG.id)
 
     await dialog.getByLabel('IAM ロール ARN').fill('arn:aws:iam::123456789012:role/seiton-after')
-    await dialog.getByLabel('リージョン').fill('us-east-1')
+    await dialog.getByLabel('リージョン').fill('us-east-1\neu-west-1')
     await dialog.getByRole('button', { name: '保存する' }).click()
 
     await expect(settingRow(page, 'IAM ロール ARN')).toContainText('arn:aws:iam::123456789012:role/seiton-after')
-    await expect(settingRow(page, 'リージョン')).toContainText('us-east-1')
+    await expect(settingRow(page, 'リージョン')).toContainText('us-east-1, eu-west-1')
+
+    // 開き直しても 1 行に 1 つで表示される
+    await settingRow(page, 'IAM ロール ARN').getByRole('button', { name: '編集する' }).click()
+    await expect(dialog.getByLabel('リージョン')).toHaveValue('us-east-1\neu-west-1')
+    await dialog.getByRole('button', { name: 'キャンセル' }).click()
 
     await disconnectFromDetail(page, displayName)
   })

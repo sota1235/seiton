@@ -1,5 +1,7 @@
 import { createScanLogCollector } from './scan-log-collector'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 
 const mocks = vi.hoisted(() => {
   // AWS SDK モック
@@ -14,7 +16,7 @@ const mocks = vi.hoisted(() => {
   // DB transaction 内部のモック（identityLocations 用）
   const txFindFirstMock = vi.fn()
   const txReturningMock = vi.fn().mockResolvedValue([])
-  const txWhereMock = vi.fn(() => ({ returning: txReturningMock }))
+  const txWhereMock = vi.fn((_: unknown) => ({ returning: txReturningMock }))
   const txSetMock = vi.fn((_: unknown) => ({ where: txWhereMock }))
   const txValuesMock = vi.fn().mockResolvedValue(undefined)
   const txInsertMock = vi.fn(() => ({ values: txValuesMock }))
@@ -67,7 +69,9 @@ vi.mock('@aws-sdk/client-iam', () => ({
 }))
 
 vi.mock('@aws-sdk/client-secrets-manager', () => ({
-  SecretsManagerClient: function SecretsManagerClient(this: Record<string, unknown>) {},
+  SecretsManagerClient: function SecretsManagerClient(this: Record<string, unknown>, config: { region: string }) {
+    this.region = config.region
+  },
   paginateListSecrets: mocks.paginateListSecretsMock,
 }))
 
@@ -105,7 +109,7 @@ vi.mock('@seiton/db', () => {
       transaction: mocks.transactionMock,
     },
     integrations: {},
-    identityLocations: {},
+    identityLocations: { identifier: 'identifier' },
     identityCredentials: {},
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
@@ -124,19 +128,20 @@ function asyncPages<T>(pages: T[]): AsyncIterable<T> {
 }
 
 describe('parseAWSIntegrationConfig', () => {
-  it('roleArn と region を取り出す', () => {
+  it('roleArn と regions を取り出し、先頭のリージョンを AssumeRole と IAM に使う', () => {
     expect(
       parseAWSIntegrationConfig({
         roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-        region: 'ap-northeast-1',
+        regions: ['ap-northeast-1', 'us-east-1'],
       }),
     ).toEqual({
       roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-      region: 'ap-northeast-1',
+      regions: ['ap-northeast-1', 'us-east-1'],
+      primaryRegion: 'ap-northeast-1',
     })
   })
 
-  it('前後の空白を落とす', () => {
+  it('複数リージョンに対応する前の config（region）も読み、前後の空白を落とす', () => {
     expect(
       parseAWSIntegrationConfig({
         roleArn: ' arn:aws:iam::123456789012:role/seiton-scanner ',
@@ -144,14 +149,15 @@ describe('parseAWSIntegrationConfig', () => {
       }),
     ).toEqual({
       roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-      region: 'us-east-1',
+      regions: ['us-east-1'],
+      primaryRegion: 'us-east-1',
     })
   })
 
   it.each([
-    ['roleArn がない', { region: 'ap-northeast-1' }],
+    ['roleArn がない', { regions: ['ap-northeast-1'] }],
     ['region がない', { roleArn: 'arn:aws:iam::123456789012:role/x' }],
-    ['空文字', { roleArn: '', region: '' }],
+    ['空文字', { roleArn: '', regions: [''] }],
     ['config が null', null],
   ])('%s 場合はエラーをスローする', (_label, config) => {
     expect(() => parseAWSIntegrationConfig(config)).toThrow('missing roleArn or region')
@@ -165,7 +171,7 @@ describe('scanAWSIntegration', () => {
     type: 'aws' as const,
     config: {
       roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-      region: 'ap-northeast-1',
+      regions: ['ap-northeast-1'],
     },
     displayName: 'Test AWS',
   }
@@ -383,6 +389,70 @@ describe('scanAWSIntegration', () => {
     expect(mocks.transactionMock).not.toHaveBeenCalled()
     expect(mocks.txUpdateMock).not.toHaveBeenCalled()
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
+  })
+
+  describe('複数リージョン', () => {
+    const multiRegion = {
+      ...mockIntegration,
+      config: { roleArn: mockIntegration.config.roleArn, regions: ['ap-northeast-1', 'us-east-1'] },
+    }
+
+    /** リージョンごとの ListSecrets の結果。null は取得の失敗 */
+    function setupRegions(secretsByRegion: Record<string, string[] | null>) {
+      mocks.integrationsFindFirstMock.mockResolvedValueOnce(multiRegion)
+      setupDiscovery({ users: [{ userName: 'alice', accessKeyIds: ['AKIAALICE111111111'] }] })
+      mocks.paginateListSecretsMock.mockImplementation(({ client }: { client: { region: string } }) => {
+        const names = secretsByRegion[client.region]
+        return names ? asyncPages([{ SecretList: names.map((Name) => ({ Name })) }]) : failingPage()
+      })
+      mocks.txFindFirstMock.mockResolvedValue(undefined)
+      mocks.txCredentialFindFirstMock.mockResolvedValue(undefined)
+    }
+
+    /** アーカイブの対象を絞る条件に、取得できなかったリージョンの除外が含まれるか */
+    function archiveConditions(): string {
+      const dialect = new PgDialect()
+      return mocks.txWhereMock.mock.calls
+        .map(([condition]) => dialect.sqlToQuery(condition as SQL).params.join(' '))
+        .join(' ')
+    }
+
+    it('すべてのリージョンのシークレットを取り込み、IAM は 1 回だけ取得する', async () => {
+      setupRegions({ 'ap-northeast-1': ['db-password'], 'us-east-1': ['db-password'] })
+
+      const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
+
+      expect(result).toMatchObject({ found: 3, created: 2, credentialsCreated: 1 })
+      expect(mocks.txValuesMock.mock.calls.map(([values]) => values.identifier).filter(Boolean)).toEqual([
+        'aws_secrets_manager:ap-northeast-1:db-password',
+        'aws_secrets_manager:us-east-1:db-password',
+      ])
+      expect(mocks.paginateListUsersMock).toHaveBeenCalledTimes(1)
+      expect(archiveConditions()).not.toContain(':%')
+    })
+
+    it('一部のリージョンだけ失敗したら、残りを反映して警告し、失敗したリージョンはアーカイブしない', async () => {
+      setupRegions({ 'ap-northeast-1': ['db-password'], 'us-east-1': null })
+      const collector = createScanLogCollector()
+
+      const result = await scanAWSIntegration('integration-1', 'org-1', collector)
+
+      expect(result).toMatchObject({ found: 2, created: 1, credentialsCreated: 1 })
+      expect(collector.drain()).toContainEqual(
+        expect.objectContaining({ level: 'warn', message: expect.stringMatching(/us-east-1.*AccessDenied/) }),
+      )
+      expect(archiveConditions()).toContain('aws_secrets_manager:us-east-1:%')
+      expect(archiveConditions()).not.toContain('aws_secrets_manager:ap-northeast-1:%')
+    })
+
+    it('すべてのリージョンで失敗したらエラーにし、DB を変更しない', async () => {
+      setupRegions({ 'ap-northeast-1': null, 'us-east-1': null })
+
+      await expect(scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
+        /ap-northeast-1.*AccessDenied.*us-east-1.*AccessDenied/,
+      )
+      expect(mocks.transactionMock).not.toHaveBeenCalled()
+    })
   })
 
   it('IAM ユーザー一覧の取得に失敗した場合もエラーにする', async () => {

@@ -98,9 +98,11 @@ describe('extractIntegrationInfo', () => {
       gitHubIssuesInfo: null,
     })
 
-    const aws = extractIntegrationInfo('aws', { roleArn: 'arn:aws:iam::1:role/x', region: 'ap-northeast-1' })
-    expect(aws.awsInfo).toEqual({ roleArn: 'arn:aws:iam::1:role/x', region: 'ap-northeast-1' })
+    const aws = extractIntegrationInfo('aws', { roleArn: 'arn:aws:iam::1:role/x', regions: ['ap-northeast-1'] })
+    expect(aws.awsInfo).toEqual({ roleArn: 'arn:aws:iam::1:role/x', regions: ['ap-northeast-1'] })
     expect(aws.gitHubInfo).toBeNull()
+    // 複数リージョンに対応する前の接続
+    expect(extractIntegrationInfo('aws', { roleArn: 'arn:aws:iam::1:role/x', region: 'us-east-1' }).awsInfo?.regions).toEqual(['us-east-1'])
   })
 
   it('Devin は組織の指定・Enterprise 全体・未保存を区別する', () => {
