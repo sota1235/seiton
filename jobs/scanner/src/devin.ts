@@ -286,6 +286,7 @@ export async function scanDevinIntegration(
       ? await tx.query.identityLocations.findMany({
           columns: { id: true, identifier: true, rawMetadata: true },
           where: and(
+            eq(identityLocations.organizationId, organizationId),
             eq(identityLocations.integrationId, integrationId),
             eq(identityLocations.typeId, secretType.typeId),
           ),

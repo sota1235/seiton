@@ -99,7 +99,7 @@ export const POST = withAuth(
     } catch (err) {
       if (err instanceof ServiceConfigError && err.code === 'DUPLICATE') {
         return NextResponse.json(
-          { error: '接続するサービスと同じ名前のカスタムサービスがあるため、接続できません。Settings でカスタムサービスの名前を変更してから、もう一度接続してください。' },
+          { error: '接続するサービスと同じ名前のカスタムサービスがあるため、接続できません。登録済みの Credential / Location を別のサービスへ移し、Settings でカスタムサービスを削除してから、もう一度接続してください。' },
           { status: 409 },
         )
       }
