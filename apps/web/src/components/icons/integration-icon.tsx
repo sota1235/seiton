@@ -6,6 +6,7 @@ import { CloudflareIcon } from './cloudflare-icon'
 import { GitHubIcon } from './github-icon'
 import { GoogleCloudIcon } from './google-cloud-icon'
 import { OnePasswordIcon } from './onepassword-icon'
+import { OpenAIIcon } from './openai-icon'
 
 const INTEGRATION_ICON_COMPONENTS: Record<
   IntegrationType,
@@ -17,6 +18,7 @@ const INTEGRATION_ICON_COMPONENTS: Record<
   cloudflare: CloudflareIcon,
   onepassword: OnePasswordIcon,
   anthropic: AnthropicIcon,
+  openai: OpenAIIcon,
 }
 
 type IntegrationIconProps = {

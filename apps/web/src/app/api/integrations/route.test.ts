@@ -23,9 +23,15 @@ vi.mock('@seiton/db', () => ({
   users: { id: 'id' },
   integrations: {},
   autoActivateForIntegration: mocks.autoActivateForIntegration,
+  ServiceConfigError: class extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+    }
+  },
 }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: () => 'test-id' }))
 
+import { ServiceConfigError } from '@seiton/db'
 import { GET, POST } from './route'
 
 const ADMIN_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
@@ -95,6 +101,19 @@ describe('POST /api/integrations', () => {
       mockCtx,
     )
     expect(res.status).toBe(201)
+  })
+
+  it('同名のカスタムサービスがある場合は、何も保存せず 409 を返す', async () => {
+    mocks.autoActivateForIntegration.mockRejectedValueOnce(new ServiceConfigError('重複', 'DUPLICATE'))
+
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', { method: 'POST', body: JSON.stringify(validBody) }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toContain('カスタムサービスを削除')
+    expect(mocks.insert).not.toHaveBeenCalled()
   })
 
   it('config に許可リスト外のキーを含むリクエストは 400 を返す', async () => {

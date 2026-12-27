@@ -100,6 +100,7 @@ Google Cloud / AWS が両側に重複定義されている。
 | Stripe | - | Secret Key, Publishable Key, Webhook Secret | （なし） |
 | Cloudflare | `cloudflare` | API Token, Account API Token, Global API Key, Origin CA Key | Workers Secret / `cloudflare_workers_secret`, Secrets Store / `cloudflare_secrets_store`, Pages Secret / `cloudflare_pages_secret` |
 | Claude | - | API Key, Admin API Key | （なし） |
+| OpenAI | - | Project API Key, Admin API Key, User API Key (legacy) | （なし） |
 | 1Password | - | Service Account Token, Connect Token, Events API Token | Vault Item / `onepassword_vault_item` |
 | Notion | - | Internal Integration Secret, OAuth Access Token | （なし） |
 | Sentry | - | Organization Token, Service Account Token, Internal Integration Token, Personal Token, DSN | （なし） |

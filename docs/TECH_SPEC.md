@@ -178,6 +178,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 | Cloudflare | API トークン | Workers Secrets、Account API Token のスキャン |
 | 1Password | Service Account | 承認したアイテムの同期 |
 | Anthropic | Admin API | API キーのスキャンと状態の同期 |
+| OpenAI | Admin API | プロジェクトの API キー、Admin API Key のスキャンと状態の同期 |
 | Slack | Slack Bolt for Node.js | インタラクションの処理 |
 
 取得する項目は `docs/specs/spec-jobs.md` §2.3 を参照。

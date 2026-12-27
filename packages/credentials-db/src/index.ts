@@ -8,6 +8,7 @@ export type {
   GCPImpersonationCredentialPayload,
   GCPServiceAccountKeyCredentialPayload,
   GitHubCredentialPayload,
+  OpenAICredentialPayload,
 } from './types'
 export { storeCredential, deleteCredential } from './services/credential-store'
 export {
