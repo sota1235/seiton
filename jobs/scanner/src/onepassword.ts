@@ -16,6 +16,8 @@ import {
   normalizeOnePasswordSyncTag,
   onepasswordTagMatches,
   onepasswordVaultItemUrl,
+  ownerLabelKeysFromConfig,
+  ownerLabelsFromTags,
 } from '@seiton/shared'
 import {
   type OnePasswordClient,
@@ -24,6 +26,7 @@ import {
   fetchOnePasswordVaults,
   fetchOnePasswordVaultItems,
 } from './onepassword-fetch'
+import { applyOwnerLabels } from './location-owners'
 import { mapWithConcurrency } from './concurrency'
 import type { ScanLogCollector } from './scan-log-collector'
 import { logScannerError } from './scanner-error'
@@ -330,6 +333,19 @@ export async function scanOnePasswordIntegration(
       if (newLocationRows.length > 0) {
         await tx.insert(identityLocations).values(newLocationRows)
       }
+
+      const ownerLabelKeys = ownerLabelKeysFromConfig(config)
+      await applyOwnerLabels(tx, collector, {
+        organizationId,
+        integrationId,
+        keys: ownerLabelKeys,
+        labelsByIdentifier: new Map(
+          approvedFound.map((item) => [
+            `onepassword_vault_item:${item.vaultId}:${item.itemId}`,
+            ownerLabelsFromTags(item.tags, ownerLabelKeys),
+          ]),
+        ),
+      })
     }
 
     // soft-delete: 今回検出されなかった location を削除する。承認済みアイテムの選択解除

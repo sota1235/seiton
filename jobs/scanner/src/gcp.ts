@@ -2,7 +2,7 @@ import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
-import { LOCATION_ARCHIVED_REASONS, parseIssuerExpiry, toCredentialName } from '@seiton/shared'
+import { LOCATION_ARCHIVED_REASONS, ownerLabelKeysFromConfig, parseIssuerExpiry, toCredentialName, type OwnerLabel } from '@seiton/shared'
 import { and, eq, like, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
@@ -17,6 +17,7 @@ import {
   fetchAPIKeys,
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
+import { applyOwnerLabels } from './location-owners'
 import {
   clearLocationArchivedReason,
   escapeLikePattern,
@@ -29,6 +30,7 @@ import {
   type ScanResult as BaseScanResult,
   upsertScannedLocation,
   extractSetterEmail,
+  toOwnerLabels,
 } from './scan-helpers'
 import { createGCPClients, type GCPAuthConfig } from './gcp-clients'
 import { confirmDisabledProjects, getSecretManagerDisabledConsumer } from './gcp-api-disabled'
@@ -266,6 +268,7 @@ export async function scanGCPIntegration(
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length + serviceAccountKeys.length + discoveredAPIKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
     const seenIdentifiers: string[] = []
+    const labelsByIdentifier = new Map<string, OwnerLabel[]>()
     // 内訳（summary）用に SA キー / API キーの Credential 作成数を分けて数える
     let saKeyCredentialsCreated = 0
     let apiKeyCredentialsCreated = 0
@@ -278,9 +281,9 @@ export async function scanGCPIntegration(
 
       if (!secretManagerType) continue
 
-      const setterEmail = extractSetterEmail(
-        secret.rawMetadata['labels'] as Record<string, string> | null,
-      )
+      const setterEmail = extractSetterEmail(secret.labels)
+      // アノテーションにはチーム名やメールアドレスをそのまま書けるため、ラベルより先に見る
+      labelsByIdentifier.set(identifier, toOwnerLabels(secret.annotations, secret.labels))
 
       const path = `${secret.projectId}/${secret.name}`
       // タイプと path から導出できる値のため、既存レコードもスキャンのたびに上書きする
@@ -299,6 +302,12 @@ export async function scanGCPIntegration(
       })
       result[outcome]++
     }
+    await applyOwnerLabels(tx, collector, {
+      organizationId,
+      integrationId,
+      keys: ownerLabelKeysFromConfig(integration.config),
+      labelsByIdentifier,
+    })
 
     // SA キー処理: Credential のみ作成（location は作成しない。SA key の実態がどこにあるかはスキャナーでは特定できないため）
     // NOTE: SA キーの Credential は soft-delete の対象外。Google Cloud IAM API でキーが削除されたことを検知しても

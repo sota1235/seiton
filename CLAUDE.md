@@ -144,6 +144,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `integrations/components/onepassword-sync-targets-dialog.tsx`（同期対象の管理） | `integrations/1password.md` |
 | `integrations/[id]/components/delete-integration-dialog.tsx`（切断ダイアログ）・`integration-overview.tsx`（切断セクション） | `integrations/disconnect.md` |
 | `integrations/components/integration-list.tsx`（一覧の行）・`integrations/[id]/components/integration-header.tsx`（詳細ヘッダー） | `integrations/github.md` ほか各サービスの「接続後」の手順・`integrations/scan-logs.md` |
+| `integrations/components/owner-labels-dialog.tsx`・`jobs/scanner/src/location-owners.ts`（スキャン履歴に残す内容）・`packages/shared/src/owner-labels.ts`（ラベルの照合）・`packages/db/src/services/location-owner-service.ts`（管理者の追加・削除）・`inventory/components/admin-list-section.tsx`（ラベルから設定した管理者の表示） | `integrations/owner-labels.md` |
 | `integrations/components/aws-config-dialog.tsx`（接続設定の編集） | `integrations/aws.md` |
 | `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
 | `jobs/scanner/src/github*.ts`（スキャン対象・呼び出す API） | `integrations/github.md` |

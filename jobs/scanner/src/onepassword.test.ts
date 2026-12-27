@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => {
+  const applyOwnerLabels = vi.fn()
   // onepassword-fetch モック
   const createClientMock = vi.fn()
   const fetchVaultsMock = vi.fn()
@@ -47,6 +48,7 @@ const mocks = vi.hoisted(() => {
   const resolveLocationTypeMock = vi.fn()
 
   return {
+    applyOwnerLabels,
     createClientMock,
     fetchVaultsMock,
     fetchVaultItemsMock,
@@ -76,6 +78,9 @@ vi.mock('./onepassword-fetch', () => ({
 vi.mock('@seiton/credentials-db/reader', () => ({
   readOnePasswordCredential: mocks.readOnePasswordCredentialMock,
 }))
+
+// 実 DB で確かめる（location-owners.integration.test.ts）
+vi.mock('./location-owners', () => ({ applyOwnerLabels: mocks.applyOwnerLabels }))
 
 vi.mock('@seiton/db', () => {
   const mockTx = {
@@ -275,6 +280,26 @@ describe('scanOnePasswordIntegration', () => {
     // rawMetadata にシークレット値に相当するフィールドが含まれないこと
     expect(Object.keys(locationInserts()[0]!['rawMetadata'] as object).sort()).toEqual(
       ['category', 'itemCreatedAt', 'itemUpdatedAt', 'itemId', 'tags', 'vaultId', 'websites'].sort(),
+    )
+  })
+
+  it('承認済みのアイテムのタグを、キーと値に分けてオーナーの照合に渡す', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValue({
+      id: 'int-1',
+      type: 'onepassword',
+      displayName: '1Password',
+      config: { teamLabelKey: 'team' },
+    })
+    mocks.txSyncTargetsFindManyMock.mockResolvedValue([syncTarget({ status: 'approved' })])
+    mocks.fetchVaultItemsMock.mockResolvedValue([
+      opItem({ tags: ['seiton', 'team/platform'] }),
+      opItem({ itemId: 'item-2', tags: ['seiton', 'team/other'] }),
+    ])
+
+    await scanOnePasswordIntegration('int-1', 'org-1', collector)
+
+    expect(mocks.applyOwnerLabels.mock.lastCall![2].labelsByIdentifier).toEqual(
+      new Map([['onepassword_vault_item:vault-1:item-1', [{ key: 'team', value: 'platform' }]]]),
     )
   })
 

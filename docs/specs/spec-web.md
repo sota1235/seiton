@@ -69,7 +69,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 **画面**
 
 - 種別ごとのタブと件数。0 件の種別のタブは出さない（選んでいるタブは残す）。選んだタブは URL の `tab` に残る
-- 「自分のタスクだけ」での絞り込み（URL の `myTask`）
+- 「自分のタスクだけ」での絞り込み（URL の `myTask`）。自分が管理者か、自分のチームがオーナーチームのものを出す
 - 各タスクから、対象の Location / Credential の詳細へ移動して対応する
 - GitHub Issues を接続していれば、対象から Issue を作成し、紐付けを解除できる。同期した担当者と、Issue が完了・確認できないことも出す（[spec-issue-tracker.md](spec-issue-tracker.md)）
 

@@ -4,6 +4,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 
 const mocks = vi.hoisted(() => {
+  const applyOwnerLabels = vi.fn()
   // AWS SDK モック
   const accountClientMock = vi.fn()
   const paginateListRegionsMock = vi.fn()
@@ -37,6 +38,7 @@ const mocks = vi.hoisted(() => {
   const resolveLocationTypeMock = vi.fn()
 
   return {
+    applyOwnerLabels,
     accountClientMock,
     paginateListRegionsMock,
     paginateListSecretsMock,
@@ -89,6 +91,9 @@ vi.mock('@aws-sdk/client-secrets-manager', () => ({
 vi.mock('@aws-sdk/credential-providers', () => ({
   fromTemporaryCredentials: mocks.fromTemporaryCredentialsMock,
 }))
+
+// 実 DB で確かめる（location-owners.integration.test.ts）
+vi.mock('./location-owners', () => ({ applyOwnerLabels: mocks.applyOwnerLabels }))
 
 // DB モック
 vi.mock('@seiton/db', () => {
@@ -759,6 +764,9 @@ describe('scanAWSIntegration', () => {
 
     const insertValues = mocks.txValuesMock.mock.calls[0]?.[0]
     expect(insertValues).toMatchObject({ setterEmail: 'creator@example.com' })
+    expect([...mocks.applyOwnerLabels.mock.lastCall![2].labelsByIdentifier.values()]).toEqual([
+      expect.arrayContaining([{ key: 'created_by', value: 'creator@example.com' }]),
+    ])
   })
 
   it('Location タイプが解決できない場合は location を書き込まないが soft-delete もしない', async () => {

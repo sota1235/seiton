@@ -1,6 +1,6 @@
 import { and, eq, isNull, ne, sql, inArray, notInArray } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
-import type { SelectedFields } from 'drizzle-orm/pg-core'
+import { union, type SelectedFields } from 'drizzle-orm/pg-core'
 import type { SelectResultFields } from 'drizzle-orm/query-builders/select.types'
 import { LOCATION_ARCHIVED_REASONS } from '@seiton/shared'
 import { db } from '../index'
@@ -112,12 +112,19 @@ function withTaskType<T extends TaskItem['taskType']>(taskType: T) {
   return <Row extends object>(row: Row) => ({ taskType, ...row })
 }
 
-/** myTask フィルタ: 自分が管理者になっている Location の id */
+/** myTask フィルタ: 自分が管理者か、自分のチームがオーナーチームの Location の id */
 function myLocationIdsSubquery(userId: string) {
-  return db
-    .select({ locationId: locationAdmins.locationId })
-    .from(locationAdmins)
-    .where(eq(locationAdmins.userId, userId))
+  return union(
+    db
+      .select({ locationId: locationAdmins.locationId })
+      .from(locationAdmins)
+      .where(eq(locationAdmins.userId, userId)),
+    db
+      .select({ locationId: identityLocations.id })
+      .from(identityLocations)
+      .innerJoin(teamMembers, eq(identityLocations.ownerTeamId, teamMembers.teamId))
+      .where(eq(teamMembers.userId, userId)),
+  )
 }
 
 function unlinkedConditions(organizationId: string, userId?: string): SQL[] {
@@ -679,7 +686,7 @@ function disconnectedIntegrationIds(organizationId: string) {
 
 type DisconnectedIntegrationIds = ReturnType<typeof disconnectedIntegrationIds>
 
-// Location 側は Credential 系と所有権ルールが異なる（location_admins のみ）ため、
+// Location 側の所有権ルールは myLocationIdsSubquery が持つため、
 // queryCredentialTaskRows を通さず条件に直接 myTask フィルタを足す
 function integrationDisconnectedLocationConditions(
   organizationId: string,

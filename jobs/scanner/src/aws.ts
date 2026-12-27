@@ -26,7 +26,9 @@ import {
   AWS_ALL_REGIONS,
   awsExternalIdForOrganization,
   awsRegionsFromConfig,
+  ownerLabelKeysFromConfig,
   toCredentialName,
+  type OwnerLabel,
   type AWSRegionSetting,
 } from '@seiton/shared'
 import { resolveAWSSourceCredentials } from './aws-credentials'
@@ -41,8 +43,10 @@ import {
   type ScanResult as BaseScanResult,
   upsertScannedLocation,
   extractSetterEmail,
+  toOwnerLabels,
 } from './scan-helpers'
 import { buildLocationConfigUrl } from './location-config-url'
+import { applyOwnerLabels } from './location-owners'
 import type { ScanLogCollector } from './scan-log-collector'
 
 /**
@@ -328,6 +332,7 @@ export async function scanAWSIntegration(
   return db.transaction(async (tx) => {
     const result: ScanResult = { found: discovered.length + accessKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0 }
     const seenIdentifiers: string[] = []
+    const labelsByIdentifier = new Map<string, OwnerLabel[]>()
 
     // Secrets Manager シークレット処理
     for (const secret of discovered) {
@@ -338,6 +343,7 @@ export async function scanAWSIntegration(
       if (!secretsManagerType) continue
 
       const setterEmail = extractSetterEmail(secret.tags)
+      labelsByIdentifier.set(identifier, toOwnerLabels(secret.tags))
 
       const path = `${secret.region}/${secret.name}`
       // タイプと path から導出できる値のため、既存レコードもスキャンのたびに上書きする
@@ -356,6 +362,12 @@ export async function scanAWSIntegration(
       })
       result[outcome]++
     }
+    await applyOwnerLabels(tx, collector, {
+      organizationId,
+      integrationId,
+      keys: ownerLabelKeysFromConfig(integration.config),
+      labelsByIdentifier,
+    })
 
     // IAM Access Key 処理: Credential のみ作成（location は作成しない。キーの実態がどこに
     // 保存されているかはスキャナーでは特定できないため）

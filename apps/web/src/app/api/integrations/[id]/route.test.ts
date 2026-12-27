@@ -349,6 +349,31 @@ describe('PATCH /api/integrations/[id]', () => {
     expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
   })
 
+  it.each(['gcp', 'aws', 'onepassword'])('%s は、ラベルのキーだけを変更できる', async (type) => {
+    mocks.integrationFindFirst.mockResolvedValue({ type })
+    mocks.updateIntegrationConfig.mockResolvedValue({ id: 'int-1', type })
+
+    const res = await PATCH(makePatchRequest({ config: { teamLabelKey: ' team ', adminLabelKey: '' } }), mockCtx)
+
+    expect(res.status).toBe(200)
+    expect(mocks.updateIntegrationConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { teamLabelKey: 'team', adminLabelKey: null } }),
+    )
+  })
+
+  it.each([
+    { type: 'github', config: { teamLabelKey: 'team', adminLabelKey: 'owner' } },
+    { type: 'gcp', config: { teamLabelKey: 'a'.repeat(129), adminLabelKey: '' } },
+    { type: 'gcp', config: { teamLabelKey: 'team', adminLabelKey: '', projectId: 'other' } },
+  ])('ラベルの設定が不正なら 400 を返し保存しない: $type', async ({ type, config }) => {
+    mocks.integrationFindFirst.mockResolvedValue({ type })
+
+    const res = await PATCH(makePatchRequest({ config }), mockCtx)
+
+    expect(res.status).toBe(400)
+    expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
+  })
+
   it('不正な config は 400 を返し保存しない', async () => {
     mocks.integrationFindFirst.mockResolvedValue({ type: 'aws' })
 

@@ -15,6 +15,7 @@ import {
   ONEPASSWORD_SYNC_TAG_MAX_LENGTH,
   normalizeOnePasswordAccountUrl,
   normalizeOnePasswordSyncTag,
+  OWNER_LABEL_KEY_MAX_LENGTH,
 } from '@seiton/shared'
 
 /** Google Cloud のプロジェクト ID の最大長（GCP の仕様は 6〜30 文字） */
@@ -199,6 +200,8 @@ export const integrationConfigSchema = z
     onepasswordAccountUrl: z.string().max(ONEPASSWORD_ACCOUNT_URL_MAX_LENGTH).nullish(),
     issueRepository: z.string().max(ISSUE_REPOSITORY_MAX_LENGTH).nullish(),
     devinOrganizationId: z.string().max(DEVIN_ORGANIZATION_ID_MAX_LENGTH).nullish(),
+    teamLabelKey: z.string().max(OWNER_LABEL_KEY_MAX_LENGTH).nullish(),
+    adminLabelKey: z.string().max(OWNER_LABEL_KEY_MAX_LENGTH).nullish(),
   })
   .strict()
 
@@ -225,6 +228,20 @@ export const awsIntegrationConfigSchema = z.object({
 /** awsIntegrationConfigSchema に合わない入力へのエラーメッセージ */
 export const AWS_CONFIG_ERROR =
   'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。リージョンは 1 行に 1 つです。'
+
+const ownerLabelKeySchema = z
+  .string()
+  .trim()
+  .max(OWNER_LABEL_KEY_MAX_LENGTH)
+  .nullable()
+  .transform((key) => key || null)
+
+/** オーナーチームと管理者を読み取るラベルのキー。空は「自動で設定しない」（ADR 031） */
+export const ownerLabelConfigSchema = z
+  .object({ teamLabelKey: ownerLabelKeySchema, adminLabelKey: ownerLabelKeySchema })
+  .strict()
+
+export const OWNER_LABEL_CONFIG_ERROR = `ラベルのキーは ${OWNER_LABEL_KEY_MAX_LENGTH} 文字以内で入力してください。`
 
 /** integrationConfigSchema と許可リストのキーが一致していることを検証するために公開する */
 export const INTEGRATION_CONFIG_ALLOWED_KEYS = PUBLIC_INTEGRATION_CONFIG_KEYS

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   findFirstLocations: vi.fn(),
   findFirstCredentialAdmins: vi.fn(),
   findFirstLocationAdmins: vi.fn(),
+  findFirstIntegrations: vi.fn(),
   insertValues: vi.fn(),
   insert: vi.fn(),
   deleteWhere: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('../index', () => ({
       identityLocations: { findFirst: mocks.findFirstLocations },
       credentialAdmins: { findFirst: mocks.findFirstCredentialAdmins },
       locationAdmins: { findFirst: mocks.findFirstLocationAdmins },
+      integrations: { findFirst: mocks.findFirstIntegrations },
     },
     insert: mocks.insert,
     delete: mocks.deleteFn,
@@ -231,6 +233,22 @@ describe('removeLocationAdmin', () => {
         before: { userId: 'user-2' },
       }),
     )
+  })
+
+  it.each([
+    { status: 'active', removed: false },
+    { status: 'error', removed: false },
+    { status: 'disconnected', removed: true },
+  ])('ラベルから設定された管理者は、接続が $status のとき外せるか: $removed', async ({ status, removed }) => {
+    mocks.findFirstLocations.mockResolvedValue({ id: 'loc-1', organizationId: 'org-1', integrationId: 'int-1' })
+    mocks.findFirstLocationAdmins.mockResolvedValue({ id: 'admin-1', userId: 'user-2', source: 'label' })
+    mocks.findFirstIntegrations.mockResolvedValue({ status })
+
+    const result = removeLocationAdmin({ ...baseActorParams, locationId: 'loc-1', userId: 'user-2' })
+
+    if (removed) await expect(result).resolves.toBeUndefined()
+    else await expect(result).rejects.toMatchObject({ code: 'MANAGED_BY_LABEL' })
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(removed ? 1 : 0)
   })
 
   it('Location が見つからない場合 NOT_FOUND エラーを投げる', async () => {

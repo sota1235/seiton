@@ -155,7 +155,8 @@ export async function removeUser({ targetUserId, organizationId, actor }: Remove
       .returning({ id: credentialAdmins.id })
     const locations = await tx
       .update(locationAdmins)
-      .set({ userId: actor.actorId })
+      // ラベルから設定された管理者のままにすると、次のスキャンで外れて管理者がいなくなる
+      .set({ userId: actor.actorId, source: 'manual' })
       .where(
         and(
           eq(locationAdmins.userId, targetUserId),

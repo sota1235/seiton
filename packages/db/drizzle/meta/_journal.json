@@ -323,6 +323,13 @@
       "when": 1798367342631,
       "tag": "0045_cli_logins",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798371972144,
+      "tag": "0046_location_owner_labels",
+      "breakpoints": true
     }
   ]
 }

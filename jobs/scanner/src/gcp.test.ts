@@ -3,6 +3,7 @@ import { createScanLogCollector } from './scan-log-collector'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => {
+  const applyOwnerLabels = vi.fn()
   // GCP クライアントモック
   const listSecretsAsyncMock = vi.fn()
   const saListMock = vi.fn()
@@ -41,6 +42,7 @@ const mocks = vi.hoisted(() => {
   const isTenantServiceAccountOwnedByMock = vi.fn()
 
   return {
+    applyOwnerLabels,
     listSecretsAsyncMock,
     saListMock,
     saKeysListMock,
@@ -128,6 +130,9 @@ vi.mock('./gcp-source-auth', async (importActual) => ({
   ...(await importActual<typeof import('./gcp-source-auth')>()),
   resolveGCPSourceAuthClient: mocks.resolveGCPSourceAuthClientMock,
 }))
+
+// 実 DB で確かめる（location-owners.integration.test.ts）
+vi.mock('./location-owners', () => ({ applyOwnerLabels: mocks.applyOwnerLabels }))
 
 // DB モック
 vi.mock('@seiton/db', () => {
@@ -400,13 +405,14 @@ describe('scanGCPIntegration', () => {
     })
   }
 
-  function setupSecretsDiscovery(secrets: Array<{ name: string; labels?: Record<string, string> }>) {
+  function setupSecretsDiscovery(secrets: Array<{ name: string; labels?: Record<string, string>; annotations?: Record<string, string> }>) {
     mocks.listSecretsAsyncMock.mockReturnValue((async function* () {
       for (const s of secrets) {
         yield {
           name: `projects/test-project/secrets/${s.name}`,
           createTime: { seconds: 1704067200 },
           labels: s.labels ?? {},
+          annotations: s.annotations ?? {},
           replication: null,
         }
       }
@@ -726,6 +732,24 @@ describe('scanGCPIntegration', () => {
     expect(insertValues).toMatchObject({
       setterEmail: 'user@example.com',
     })
+  })
+
+  it('アノテーションとラベルをオーナーの照合に渡し、アノテーションは保存しない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({ ...mockIntegration, config: { teamLabelKey: 'team' } })
+    setupSecretsDiscovery([{ name: 'S', labels: { team: 'platform' }, annotations: { team: 'Platform Team' } }])
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    const params = mocks.applyOwnerLabels.mock.lastCall?.[2]
+    expect(params.keys).toEqual({ team: 'team', admin: null })
+    expect([...params.labelsByIdentifier.values()]).toEqual([
+      [
+        { key: 'team', value: 'Platform Team' },
+        { key: 'team', value: 'platform' },
+      ],
+    ])
+    expect(JSON.stringify(mocks.txValuesMock.mock.calls)).not.toContain('Platform Team')
   })
 
   it('labels の created_by を優先的に setterEmail として抽出する', async () => {
