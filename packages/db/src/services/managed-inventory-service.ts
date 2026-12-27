@@ -101,6 +101,13 @@ const MANAGED_CREDENTIAL_DEFS: Record<
     keyTypeName: 'Admin API Key',
     purpose: 'seiton の Claude 連携（自動スキャン）に使用',
   },
+  // NOTE: スキャナは Admin API Key も列挙するため、預かったキー自身も一覧に現れる。
+  // 識別ヒントでこの管理行と突き合わせて二重登録を防ぐ（jobs/scanner/src/openai.ts）
+  openai: {
+    serviceName: 'OpenAI',
+    keyTypeName: 'Admin API Key',
+    purpose: 'seiton の OpenAI 連携（自動スキャン）に使用',
+  },
 }
 
 /**

@@ -116,6 +116,12 @@ const anthropicCredentialSchema = z.object({
   adminApiKey: z.string().min(1),
 })
 
+const openaiCredentialSchema = z.object({
+  type: z.literal('openai'),
+  // NOTE: anthropic と同じ理由で、形式・長さの検証は normalizeOpenAIAdminApiKeyDetailed に任せる
+  adminApiKey: z.string().min(1),
+})
+
 /**
  * NOTE: GCP が認証方式 × スキャン範囲の 4 通りに展開されており、`type` の値が
  * 重複するため discriminatedUnion('type') は使えない（同じ discriminator 値を
@@ -128,6 +134,7 @@ export const credentialSchema = z.union([
   cloudflareCredentialSchema,
   onepasswordCredentialSchema,
   anthropicCredentialSchema,
+  openaiCredentialSchema,
 ])
 
 /**

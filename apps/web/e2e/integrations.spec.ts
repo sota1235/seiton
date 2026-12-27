@@ -318,6 +318,46 @@ test.describe('インテグレーション', () => {
     await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
+  test('OpenAI インテグレーションを接続・切断できる', async ({ page }) => {
+    const displayName = uniqueName('OpenAI-E2E')
+
+    await page.goto('/integrations')
+    await openOpenAIConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('OpenAI', { exact: true }).fill(displayName)
+    // インテグレーション作成時は外部 API を呼ばないため、形式が正しいキーであればよい
+    await dialog.getByLabel('Admin API Key').fill(`sk-admin-${'A'.repeat(60)}`)
+    await dialog.getByRole('button', { name: '接続する' }).click()
+
+    const row = integrationRow(page, displayName)
+    await expect(row).toBeVisible()
+    await expect(row).not.toContainText('認証情報未設定')
+
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, '認証情報')).toContainText('設定済み')
+
+    await disconnectFromDetail(page, displayName)
+  })
+
+  test('通常の API キーを OpenAI の Admin API Key として貼り付けるとエラーになり作成されない', async ({ page }) => {
+    const displayName = uniqueName('OpenAI-E2E-Invalid')
+
+    await page.goto('/integrations')
+    await openOpenAIConnectDialog(page)
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('OpenAI', { exact: true }).fill(displayName)
+    await dialog.getByLabel('Admin API Key').fill(`sk-proj-${'A'.repeat(60)}`)
+    await dialog.getByRole('button', { name: '接続する' }).click()
+
+    await expect(dialog.getByText('通常の API キー（sk-proj-… など）は使用できません')).toBeVisible()
+
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(integrationRow(page, displayName)).toHaveCount(0)
+  })
+
   test('1Password インテグレーションを接続・切断できる', async ({ page }) => {
     const displayName = uniqueName('1Password-E2E')
 
@@ -820,6 +860,17 @@ async function openAnthropicConnectDialog(page: Page) {
 
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Claude を接続')).toBeVisible()
+}
+
+async function openOpenAIConnectDialog(page: Page) {
+  await page
+    .getByTestId('available-integration')
+    .filter({ hasText: 'プロジェクトの API キー / Admin API Key をスキャン' })
+    .getByRole('button', { name: '接続する' })
+    .click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('OpenAI を接続')).toBeVisible()
 }
 
 async function connectOnePasswordIntegration(page: Page, displayName: string) {

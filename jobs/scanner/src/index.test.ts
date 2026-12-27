@@ -86,11 +86,16 @@ vi.mock('./anthropic', () => ({
   scanAnthropicIntegration: vi.fn(),
 }))
 
+vi.mock('./openai', () => ({
+  scanOpenAIIntegration: vi.fn(),
+}))
+
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
 import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 import { scanAnthropicIntegration } from './anthropic'
+import { scanOpenAIIntegration } from './openai'
 import { runScan } from './index'
 
 describe('runScan', () => {
@@ -254,6 +259,25 @@ describe('runScan', () => {
     await runScan('int-1', 'org-1')
 
     expect(scanAnthropicIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
+  })
+
+  it('OpenAI インテグレーションの場合 scanOpenAIIntegration を呼び出す', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'openai',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanOpenAIIntegration).mockResolvedValueOnce({
+      found: 3,
+      created: 0,
+      updated: 0,
+      deleted: 0,
+      credentialsCreated: 3,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(scanOpenAIIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
   })
 
   it('AWS インテグレーションの場合 scanAWSIntegration を呼び出す', async () => {

@@ -8,12 +8,13 @@
 
 ## 現在地・引き継ぎメモ
 
-最終更新: 2026-12-26
+最終更新: 2026-12-27
 
 **直近の完了**
 
 - Phase 14-0 / 14-1: API トークン、ブラウザログイン、CLI の参照・登録・更新コマンド、npm への公開ワークフロー
 - インベントリのライフサイクル再編と Anthropic インテグレーション（[spec-inventory-lifecycle.md](specs/spec-inventory-lifecycle.md) Phase A〜D）
+- OpenAI インテグレーション（[spec-jobs.md](specs/spec-jobs.md) §2.3）。実際の OpenAI の組織での動作確認は未実施
 
 **次にやること**
 
@@ -44,7 +45,7 @@
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
 | 14 | seiton CLI | 14-1 まで実装済み。npm に 0.1.0 を公開済み |
 
-Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てずに追加した。
+Cloudflare・1Password・Anthropic・OpenAI のスキャンは、フェーズを立てずに追加した。
 
 ## 残っている作業
 
@@ -92,6 +93,7 @@ Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てず
 - [ ] Google Cloud キーレス連携のセルフインベントリ対応と移行導線（[spec-gcp-keyless.md](specs/spec-gcp-keyless.md) K3 以降）
 - [ ] Anthropic のキーレス連携（[spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md)、[ADR 015](adr/015-anthropic-workload-identity-federation.md)）。最初に Phase A0 の動作確認を行う
 - [ ] Anthropic の Usage API による最終使用日時（[spec-inventory-lifecycle.md](specs/spec-inventory-lifecycle.md) Phase D-2）
+- [ ] OpenAI の実際の組織に接続し、伏せ字の形式（自分自身のキーを特定できるか）と必要な権限を確かめる
 - [ ] Secret Manager API を無効化したときに、シークレットが残るかの検証（人が行う。[#253](https://github.com/sota1235/seiton/issues/253)）
 - [ ] Credential 側のスキャナ解決を、名前ではなく key で行う（[spec-location-service-type.md §11](specs/spec-location-service-type.md)）
 
@@ -103,7 +105,7 @@ Inbox のタスクに種別を足す案。やるかどうかは決めていな�
 
 | 候補 | 前提 |
 | --- | --- |
-| 長期間使われていない鍵 | AWS と Cloudflare は最終使用日時を取得済み。Anthropic は Phase D-2 が先 |
+| 長期間使われていない鍵 | AWS・Cloudflare・OpenAI は最終使用日時を取得済み。Anthropic は Phase D-2 が先 |
 | 機密性が高いのに、ローテーション周期が未設定の鍵 | なし（データはそろっている） |
 | 過剰な権限 | scanner で権限を集める必要があり、接続先に求める権限も増える |
 

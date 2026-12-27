@@ -4,7 +4,7 @@ Non-Human Identity (NHI) ライフサイクル管理プラットフォーム。
 
 APIキーやサービスアカウントなどの NHI を半自動で棚卸しし、ライフサイクル全体（発行・棚卸し・是正・削除）を統制します。
 
-GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic (Claude) を横断スキャンして NHI を発見し、Credential / Location として一元管理します。
+GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic (Claude) / OpenAI を横断スキャンして NHI を発見し、Credential / Location として一元管理します。
 
 ## アーキテクチャ
 

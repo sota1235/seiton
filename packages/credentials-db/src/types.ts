@@ -56,9 +56,19 @@ export type AnthropicCredentialPayload = {
   adminApiKey: string
 }
 
+/**
+ * OpenAI の Admin API Key（OpenAI Platform の Settings → Organization → Admin keys で発行）。
+ * 組織の管理操作ができるキーのため、スキャンに必要な読み取りにしか使わない
+ */
+export type OpenAICredentialPayload = {
+  type: 'openai'
+  adminApiKey: string
+}
+
 export type CredentialPayload =
   | GCPCredentialPayload
   | GitHubCredentialPayload
   | CloudflareCredentialPayload
   | OnePasswordCredentialPayload
   | AnthropicCredentialPayload
+  | OpenAICredentialPayload
