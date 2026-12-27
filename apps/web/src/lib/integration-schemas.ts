@@ -5,6 +5,7 @@ import { CLOUDFLARE_API_TOKEN_MAX_LENGTH } from '@seiton/shared/cloudflare-api-t
 import { DEVIN_ORGANIZATION_ID_MAX_LENGTH } from '@seiton/shared/devin-api-key'
 import { ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH } from '@seiton/shared/onepassword-service-account-token'
 import {
+  AWS_ALL_REGIONS,
   AWS_REGION_MAX,
   AWS_REGION_REGEX,
   ONEPASSWORD_ACCOUNT_URL_ERROR_MESSAGE,
@@ -193,7 +194,7 @@ export const integrationConfigSchema = z
     gcpAuthMethod: z.string().nullish(),
     cloudflareAccountId: z.string().nullish(),
     roleArn: z.string().max(2048).nullish(),
-    regions: z.array(z.string().max(50)).max(AWS_REGION_MAX).nullish(),
+    regions: z.union([z.literal(AWS_ALL_REGIONS), z.array(z.string().max(50)).max(AWS_REGION_MAX)]).nullish(),
     onepasswordSyncTag: z.string().max(ONEPASSWORD_SYNC_TAG_MAX_LENGTH).nullish(),
     onepasswordAccountUrl: z.string().max(ONEPASSWORD_ACCOUNT_URL_MAX_LENGTH).nullish(),
     issueRepository: z.string().max(ISSUE_REPOSITORY_MAX_LENGTH).nullish(),
@@ -211,11 +212,14 @@ export const AWS_ROLE_ARN_REGEX = /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]
  */
 export const awsIntegrationConfigSchema = z.object({
   roleArn: z.string().trim().regex(AWS_ROLE_ARN_REGEX),
-  regions: z
-    .array(z.string().trim().regex(AWS_REGION_REGEX))
-    .min(1)
-    .max(AWS_REGION_MAX)
-    .transform((regions) => [...new Set(regions)]),
+  regions: z.union([
+    z.literal(AWS_ALL_REGIONS),
+    z
+      .array(z.string().trim().regex(AWS_REGION_REGEX))
+      .min(1)
+      .max(AWS_REGION_MAX)
+      .transform((regions) => [...new Set(regions)]),
+  ]),
 })
 
 /** awsIntegrationConfigSchema に合わない入力へのエラーメッセージ */

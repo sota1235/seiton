@@ -57,6 +57,12 @@ describe('awsIntegrationConfigSchema', () => {
     })
   })
 
+  it('すべてのリージョンの指定を受け付ける', () => {
+    const input = { roleArn: 'arn:aws:iam::123456789012:role/x', regions: 'all' }
+    expect(awsIntegrationConfigSchema.parse(input)).toEqual(input)
+    expect(integrationConfigSchema.safeParse(input).success).toBe(true)
+  })
+
   it('パス付きロール名や GovCloud パーティションも受け付ける', () => {
     expect(
       awsIntegrationConfigSchema.safeParse({
@@ -71,6 +77,7 @@ describe('awsIntegrationConfigSchema', () => {
     ['role 以外のリソース', { roleArn: 'arn:aws:iam::123456789012:user/alice', regions: ['ap-northeast-1'] }],
     ['アカウント ID が 12 桁でない', { roleArn: 'arn:aws:iam::1234:role/x', regions: ['ap-northeast-1'] }],
     ['リージョンの形式が不正', { roleArn: 'arn:aws:iam::123456789012:role/x', regions: ['Tokyo'] }],
+    ['all 以外の文字列', { roleArn: 'arn:aws:iam::123456789012:role/x', regions: 'ap-northeast-1' }],
     ['一部のリージョンの形式が不正', { roleArn: 'arn:aws:iam::123456789012:role/x', regions: ['ap-northeast-1', 'Tokyo'] }],
     ['リージョンが 0 件', { roleArn: 'arn:aws:iam::123456789012:role/x', regions: [] }],
     ['未入力', { roleArn: '', regions: [''] }],

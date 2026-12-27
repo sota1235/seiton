@@ -51,6 +51,9 @@ describe('buildIntegrationSummary', () => {
     expect(
       buildIntegrationSummary('aws', { awsInfo: { roleArn: null, regions: ['ap-northeast-1', 'us-east-1', 'eu-west-1'] } }).at(-1),
     ).toEqual({ text: '3 リージョン' })
+    expect(buildIntegrationSummary('aws', { awsInfo: { roleArn: null, regions: 'all' } }).at(-1)).toEqual({
+      text: 'すべてのリージョン',
+    })
     expect(buildIntegrationSummary('aws', { awsInfo: null })).toEqual([{ text: 'AWS' }, { text: 'IAM ロール連携' }])
   })
 

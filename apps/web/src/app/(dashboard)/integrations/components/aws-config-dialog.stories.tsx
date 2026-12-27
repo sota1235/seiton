@@ -34,6 +34,11 @@ type Story = StoryObj<typeof meta>
 /** ロール ARN / リージョンはどちらも非秘密のため、現在の値を初期表示する */
 export const Default: Story = {}
 
+/** 有効なリージョンをスキャンのたびに調べる設定 */
+export const AllRegions: Story = {
+  args: { currentRegions: 'all' },
+}
+
 /** 接続直後などで config が未設定の場合は空欄で開く */
 export const Empty: Story = {
   args: {

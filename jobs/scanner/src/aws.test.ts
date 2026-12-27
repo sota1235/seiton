@@ -5,6 +5,8 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 
 const mocks = vi.hoisted(() => {
   // AWS SDK モック
+  const accountClientMock = vi.fn()
+  const paginateListRegionsMock = vi.fn()
   const paginateListSecretsMock = vi.fn()
   const paginateListUsersMock = vi.fn()
   const paginateListAccessKeysMock = vi.fn()
@@ -35,6 +37,8 @@ const mocks = vi.hoisted(() => {
   const resolveLocationTypeMock = vi.fn()
 
   return {
+    accountClientMock,
+    paginateListRegionsMock,
     paginateListSecretsMock,
     paginateListUsersMock,
     paginateListAccessKeysMock,
@@ -56,6 +60,13 @@ const mocks = vi.hoisted(() => {
     resolveLocationTypeMock,
   }
 })
+
+vi.mock('@aws-sdk/client-account', () => ({
+  AccountClient: function AccountClient(config: { region: string }) {
+    mocks.accountClientMock(config.region)
+  },
+  paginateListRegions: mocks.paginateListRegionsMock,
+}))
 
 vi.mock('@aws-sdk/client-iam', () => ({
   IAMClient: function IAMClient(this: Record<string, unknown>) {
@@ -139,6 +150,14 @@ describe('parseAWSIntegrationConfig', () => {
       regions: ['ap-northeast-1', 'us-east-1'],
       primaryRegion: 'ap-northeast-1',
     })
+  })
+
+  it.each([
+    ['arn:aws:iam::123456789012:role/x', 'us-east-1'],
+    ['arn:aws-cn:iam::123456789012:role/x', 'cn-northwest-1'],
+    ['arn:aws-us-gov:iam::123456789012:role/x', 'us-gov-west-1'],
+  ])('すべてのリージョンの指定では、%s の AssumeRole を %s で行う', (roleArn, primaryRegion) => {
+    expect(parseAWSIntegrationConfig({ roleArn, regions: 'all' })).toEqual({ roleArn, regions: 'all', primaryRegion })
   })
 
   it('複数リージョンに対応する前の config（region）も読み、前後の空白を落とす', () => {
@@ -398,8 +417,8 @@ describe('scanAWSIntegration', () => {
     }
 
     /** リージョンごとの ListSecrets の結果。null は取得の失敗 */
-    function setupRegions(secretsByRegion: Record<string, string[] | null>) {
-      mocks.integrationsFindFirstMock.mockResolvedValueOnce(multiRegion)
+    function setupRegions(secretsByRegion: Record<string, string[] | null>, integration: unknown = multiRegion) {
+      mocks.integrationsFindFirstMock.mockResolvedValueOnce(integration)
       setupDiscovery({ users: [{ userName: 'alice', accessKeyIds: ['AKIAALICE111111111'] }] })
       mocks.paginateListSecretsMock.mockImplementation(({ client }: { client: { region: string } }) => {
         const names = secretsByRegion[client.region]
@@ -443,6 +462,54 @@ describe('scanAWSIntegration', () => {
       )
       expect(archiveConditions()).toContain('aws_secrets_manager:us-east-1:%')
       expect(archiveConditions()).not.toContain('aws_secrets_manager:ap-northeast-1:%')
+    })
+
+    describe('すべてのリージョン', () => {
+      const allRegions = { ...multiRegion, config: { ...multiRegion.config, regions: 'all' } }
+
+      function setupEnabledRegions(...names: string[]) {
+        mocks.paginateListRegionsMock.mockReturnValue(asyncPages([{ Regions: names.map((RegionName) => ({ RegionName })) }]))
+      }
+
+      it('アカウントで有効なリージョンを調べてスキャンする', async () => {
+        setupRegions({ 'ap-northeast-1': ['a'], 'eu-west-1': ['b'] }, allRegions)
+        setupEnabledRegions('ap-northeast-1', 'eu-west-1')
+
+        const result = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())
+
+        expect(result).toMatchObject({ found: 3, created: 2 })
+        expect(mocks.accountClientMock).toHaveBeenCalledWith('us-east-1')
+      })
+
+      it.each([
+        ['SCP による拒否', 'with an explicit deny in a service control policy', 'info'],
+        ['ほかの権限不足', 'because no identity-based policy allows it', 'warn'],
+      ])('%s のリージョンは 決まったレベルで記録し、アーカイブしない', async (_label, message, level) => {
+        setupRegions({ 'ap-northeast-1': ['a'] }, allRegions)
+        setupEnabledRegions('ap-northeast-1', 'eu-west-1')
+        mocks.paginateListSecretsMock.mockImplementation(({ client }: { client: { region: string } }) => {
+          if (client.region === 'ap-northeast-1') return asyncPages([{ SecretList: [{ Name: 'a' }] }])
+          throw Object.assign(new Error(message), { name: 'AccessDeniedException' })
+        })
+        const collector = createScanLogCollector()
+
+        await scanAWSIntegration('integration-1', 'org-1', collector)
+
+        expect(collector.drain()).toContainEqual(
+          expect.objectContaining({ level, message: expect.stringContaining('リージョン eu-west-1') }),
+        )
+        expect(archiveConditions()).toContain('aws_secrets_manager:eu-west-1:%')
+      })
+
+      it('リージョンの一覧を取得できなければ、必要な権限を示すエラーにし、DB を変更しない', async () => {
+        mocks.integrationsFindFirstMock.mockResolvedValueOnce(allRegions)
+        mocks.paginateListRegionsMock.mockImplementation(() => failingPage())
+
+        await expect(scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
+          /account:ListRegions.*AccessDenied/,
+        )
+        expect(mocks.transactionMock).not.toHaveBeenCalled()
+      })
     })
 
     it('すべてのリージョンで失敗したらエラーにし、DB を変更しない', async () => {

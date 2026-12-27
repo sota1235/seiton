@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { splitAWSRegions } from '@seiton/shared'
+import { AWS_ALL_REGIONS, splitAWSRegions, type AWSRegionSetting } from '@seiton/shared'
 import { CircleCheck } from 'lucide-react'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
@@ -445,32 +445,77 @@ export function GCPKeylessSetupGuide({ tenantEmail, scope, scopeId, onClose }: G
   )
 }
 
+/** リージョンの入力の状態。選び直しても入力した内容を失わないよう、選択と文字を分けて持つ */
+export type AWSRegionsInput = { all: boolean; text: string }
+
+export function awsRegionsInput(regions: AWSRegionSetting): AWSRegionsInput {
+  return regions === AWS_ALL_REGIONS ? { all: true, text: '' } : { all: false, text: regions.join('\n') }
+}
+
+export function awsRegionsValue({ all, text }: AWSRegionsInput): AWSRegionSetting {
+  return all ? AWS_ALL_REGIONS : splitAWSRegions(text)
+}
+
 /** AWS のリージョンの入力。接続時と、接続設定の編集で共用する */
 export function AWSRegionsField({
   value,
   onChange,
   hint,
 }: {
-  value: string
-  onChange: (value: string) => void
+  value: AWSRegionsInput
+  onChange: (value: AWSRegionsInput) => void
   hint: string
 }) {
   const id = useId()
   return (
-    <Field htmlFor={id} label="リージョン" required hint={hint}>
-      <Textarea
-        id={id}
-        required
-        rows={3}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="ap-northeast-1"
-        spellCheck={false}
-        autoCapitalize="none"
-        aria-describedby={`${id}-hint`}
-        className="font-mono"
-      />
-    </Field>
+    <fieldset>
+      <legend className="mb-1.5 block text-sm font-medium">
+        リージョン <span className="text-danger">*</span>
+      </legend>
+      <div className="space-y-2">
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <input
+            type="radio"
+            name={`${id}-mode`}
+            className="mt-1"
+            checked={value.all}
+            onChange={() => onChange({ ...value, all: true })}
+            aria-describedby={`${id}-all`}
+          />
+          <span>
+            <span className="block">すべてのリージョン</span>
+            <span id={`${id}-all`} className="mt-0.5 block text-xs text-muted-foreground">
+              AWS アカウントで有効なリージョンを、スキャンのたびに調べます。IAM ポリシーに account:ListRegions が必要です。
+            </span>
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="radio"
+            name={`${id}-mode`}
+            checked={!value.all}
+            onChange={() => onChange({ ...value, all: false })}
+          />
+          リージョンを指定
+        </label>
+        {!value.all && (
+          <Field htmlFor={id} label="スキャンするリージョン" required hint={hint}>
+            <Textarea
+              id={id}
+              required
+              rows={3}
+              value={value.text}
+              onChange={(e) => onChange({ ...value, text: e.target.value })}
+              placeholder="ap-northeast-1"
+              spellCheck={false}
+              autoCapitalize="none"
+              aria-describedby={`${id}-hint`}
+              className="font-mono"
+            />
+          </Field>
+        )}
+      </div>
+    </fieldset>
   )
 }
 
@@ -488,13 +533,14 @@ export function AWSConfigForm({
   externalId,
 }: CredentialFormProps & { externalId: string }) {
   const [roleArn, setRoleArn] = useState('')
-  const [regionsText, setRegionsText] = useState('')
+  // 使い始めたリージョンの見落としを防ぐため、既定はすべてのリージョンにする
+  const [regions, setRegions] = useState(() => awsRegionsInput(AWS_ALL_REGIONS))
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     onSubmit({
       roleArn: roleArn.trim(),
-      regions: splitAWSRegions(regionsText),
+      regions: awsRegionsValue(regions),
     })
   }
 
@@ -515,9 +561,9 @@ export function AWSConfigForm({
         hint="seiton が AssumeRole する読み取り専用ロールの ARN。アクセスキーは預かりません"
       />
       <AWSRegionsField
-        value={regionsText}
-        onChange={setRegionsText}
-        hint="Secrets Manager をスキャンするリージョン。1 行に 1 つ入力します。"
+        value={regions}
+        onChange={setRegions}
+        hint="1 行に 1 つ入力します。"
       />
       <FormSubmit error={error} isSaving={isSaving} label={submitLabel} busyLabel={busyLabel} />
     </form>

@@ -1,4 +1,4 @@
-import { awsRegionsFromConfig } from '@seiton/shared'
+import { awsRegionsFromConfig, type AWSRegionSetting } from '@seiton/shared'
 
 /**
  * integrations.config（非秘密の表示用情報）から一覧の行・詳細の概要に表示する情報を抽出する。
@@ -29,7 +29,7 @@ export type CloudflareIntegrationInfo = {
 export type AWSIntegrationInfo = {
   roleArn: string | null
   /** Secrets Manager をスキャンするリージョン。未設定なら空 */
-  regions: string[]
+  regions: AWSRegionSetting
 }
 
 export type OnePasswordIntegrationInfo = {

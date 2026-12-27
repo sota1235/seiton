@@ -1,20 +1,20 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { splitAWSRegions } from '@seiton/shared'
+import type { AWSRegionSetting } from '@seiton/shared'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
 import { TextField } from '@/components/ui/field'
-import { AWSExternalIdField, AWSRegionsField } from './credential-forms'
+import { AWSExternalIdField, AWSRegionsField, awsRegionsInput, awsRegionsValue } from './credential-forms'
 
 type AWSConfigDialogProps = {
   open: boolean
   onClose: () => void
   integrationId: string
   currentRoleArn: string | null
-  currentRegions: string[]
+  currentRegions: AWSRegionSetting
   externalId: string
   onSaved: () => void
 }
@@ -36,8 +36,7 @@ export function AWSConfigDialog({
   onSaved,
 }: AWSConfigDialogProps) {
   const [roleArn, setRoleArn] = useState(currentRoleArn ?? '')
-  const currentRegionsText = currentRegions.join('\n')
-  const [regionsText, setRegionsText] = useState(currentRegionsText)
+  const [regions, setRegions] = useState(() => awsRegionsInput(currentRegions))
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -45,10 +44,10 @@ export function AWSConfigDialog({
   useEffect(() => {
     if (open) {
       setRoleArn(currentRoleArn ?? '')
-      setRegionsText(currentRegionsText)
+      setRegions(awsRegionsInput(currentRegions))
       setError(null)
     }
-  }, [open, currentRoleArn, currentRegionsText])
+  }, [open, currentRoleArn, currentRegions])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -58,7 +57,7 @@ export function AWSConfigDialog({
       const res = await fetch(`/api/integrations/${integrationId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config: { roleArn: roleArn.trim(), regions: splitAWSRegions(regionsText) } }),
+        body: JSON.stringify({ config: { roleArn: roleArn.trim(), regions: awsRegionsValue(regions) } }),
       })
       if (!res.ok) {
         const data = await res.json() as { error?: string }
@@ -90,8 +89,8 @@ export function AWSConfigDialog({
           className="font-mono"
         />
         <AWSRegionsField
-          value={regionsText}
-          onChange={setRegionsText}
+          value={regions}
+          onChange={setRegions}
           hint="1 行に 1 つ入力します。外したリージョンで検出した Location は、次回のスキャンでアーカイブされます。"
         />
 

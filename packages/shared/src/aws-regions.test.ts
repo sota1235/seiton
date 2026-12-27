@@ -11,6 +11,7 @@ describe('splitAWSRegions', () => {
 describe('awsRegionsFromConfig', () => {
   it.each([
     ['regions', { regions: ['ap-northeast-1', 'us-east-1'] }, ['ap-northeast-1', 'us-east-1']],
+    ['すべてのリージョン', { regions: 'all' }, 'all'],
     ['以前の形式の region', { region: 'ap-northeast-1' }, ['ap-northeast-1']],
     ['両方あれば regions', { regions: ['us-east-1'], region: 'ap-northeast-1' }, ['us-east-1']],
     ['どちらもない', {}, []],

@@ -622,7 +622,8 @@ test.describe('インテグレーション', () => {
       .fill('arn:aws:iam::123456789012:role/seiton-e2e-scanner')
     // ロールを作る前に信頼ポリシーへ設定できるよう、接続前から自組織の値が表示される
     await expect(dialog.getByTestId('aws-external-id')).toHaveText(E2E_ORG.id)
-    await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill('ap-northeast-1')
+    await dialog.getByRole('radio', { name: 'リージョンを指定' }).check()
+    await dialog.getByLabel('スキャンするリージョン').fill('ap-northeast-1')
     await dialog.getByRole('button', { name: '接続する' }).click()
 
     // キーを預からないため、一覧の要約にはロール連携である旨とリージョンが出る
@@ -660,11 +661,11 @@ test.describe('インテグレーション', () => {
     await expect(dialog.getByText('接続設定を編集')).toBeVisible()
     // 非秘密の値なので現在の設定が初期表示される
     await expect(dialog.getByLabel('IAM ロール ARN')).toHaveValue('arn:aws:iam::123456789012:role/seiton-before')
-    await expect(dialog.getByLabel('リージョン')).toHaveValue('ap-northeast-1')
+    await expect(dialog.getByLabel('スキャンするリージョン')).toHaveValue('ap-northeast-1')
     await expect(dialog.getByTestId('aws-external-id')).toHaveText(E2E_ORG.id)
 
     await dialog.getByLabel('IAM ロール ARN').fill('arn:aws:iam::123456789012:role/seiton-after')
-    await dialog.getByLabel('リージョン').fill('us-east-1\neu-west-1')
+    await dialog.getByLabel('スキャンするリージョン').fill('us-east-1\neu-west-1')
     await dialog.getByRole('button', { name: '保存する' }).click()
 
     await expect(settingRow(page, 'IAM ロール ARN')).toContainText('arn:aws:iam::123456789012:role/seiton-after')
@@ -672,8 +673,30 @@ test.describe('インテグレーション', () => {
 
     // 開き直しても 1 行に 1 つで表示される
     await settingRow(page, 'IAM ロール ARN').getByRole('button', { name: '編集する' }).click()
-    await expect(dialog.getByLabel('リージョン')).toHaveValue('us-east-1\neu-west-1')
+    await expect(dialog.getByLabel('スキャンするリージョン')).toHaveValue('us-east-1\neu-west-1')
     await dialog.getByRole('button', { name: 'キャンセル' }).click()
+
+    await disconnectFromDetail(page, displayName)
+  })
+
+  test('AWS のすべてのリージョンをスキャンする設定で接続し、リージョンの指定に切り替えられる', async ({ page }) => {
+    const displayName = uniqueName('AWS-E2E-AllRegions')
+
+    await page.goto('/integrations')
+    await connectAWSIntegration(page, displayName, { roleArn: 'arn:aws:iam::123456789012:role/seiton-all' })
+    await expect(integrationRow(page, displayName)).toContainText('すべてのリージョン')
+
+    await openIntegrationDetail(page, displayName)
+    await expect(settingRow(page, 'リージョン')).toContainText('すべてのリージョン')
+
+    await settingRow(page, 'IAM ロール ARN').getByRole('button', { name: '編集する' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('radio', { name: 'すべてのリージョン' })).toBeChecked()
+    await dialog.getByRole('radio', { name: 'リージョンを指定' }).check()
+    await dialog.getByLabel('スキャンするリージョン').fill('ap-northeast-1')
+    await dialog.getByRole('button', { name: '保存する' }).click()
+
+    await expect(settingRow(page, 'リージョン')).toContainText('ap-northeast-1')
 
     await disconnectFromDetail(page, displayName)
   })
@@ -719,7 +742,8 @@ test.describe('インテグレーション', () => {
     await dialog
       .getByPlaceholder('arn:aws:iam::123456789012:role/seiton-scanner')
       .fill('not-a-role-arn')
-    await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill('ap-northeast-1')
+    await dialog.getByRole('radio', { name: 'リージョンを指定' }).check()
+    await dialog.getByLabel('スキャンするリージョン').fill('ap-northeast-1')
     await dialog.getByRole('button', { name: '接続する' }).click()
 
     // ダイアログ内にエラーが表示される（= API が 400 を返した）
@@ -768,7 +792,7 @@ test.describe('インテグレーション', () => {
 async function connectAWSIntegration(
   page: Page,
   displayName: string,
-  config: { roleArn: string; region: string },
+  config: { roleArn: string; region?: string },
 ) {
   await page
     .getByTestId('available-integration')
@@ -780,7 +804,12 @@ async function connectAWSIntegration(
   await expect(dialog.getByText('AWS を接続')).toBeVisible()
   await dialog.getByPlaceholder('AWS', { exact: true }).fill(displayName)
   await dialog.getByPlaceholder('arn:aws:iam::123456789012:role/seiton-scanner').fill(config.roleArn)
-  await dialog.getByPlaceholder('ap-northeast-1', { exact: true }).fill(config.region)
+  // 既定は「すべてのリージョン」
+  await expect(dialog.getByRole('radio', { name: 'すべてのリージョン' })).toBeChecked()
+  if (config.region) {
+    await dialog.getByRole('radio', { name: 'リージョンを指定' }).check()
+    await dialog.getByLabel('スキャンするリージョン').fill(config.region)
+  }
   await dialog.getByRole('button', { name: '接続する' }).click()
 
   await expect(integrationRow(page, displayName)).toBeVisible()
