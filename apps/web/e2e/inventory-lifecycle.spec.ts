@@ -5,6 +5,7 @@ import {
   createServiceFixture,
   seedCredentialIssuerState,
   seedIntegrationOnly,
+  seedLocationArchivedByDisabledApi,
   uniqueName,
 } from './helpers'
 
@@ -207,6 +208,24 @@ test.describe('導出タスク（リンクは削除しない設計の検証）',
     const card = page.getByRole('link').filter({ hasText: fixture.serviceName })
     await expect(card).toBeVisible()
     await expect(card.getByText('設置先の Location がすべてなくなりました', { exact: false })).toBeVisible()
+  })
+
+  test('設置先の API が無効化されると、中のシークレットの掃除を案内する', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+    const location = await createLocation(request, fixture, uniqueName('loc'))
+    const linkRes = await request.post(`/api/inventory/credentials/${credential.id}/links`, {
+      data: { locationId: location.id },
+    })
+    expect(linkRes.ok()).toBe(true)
+    await seedLocationArchivedByDisabledApi(location.id)
+
+    await page.goto('/inbox?tab=links_all_dead')
+    const card = page.getByRole('link').filter({ hasText: fixture.serviceName })
+    await expect(card.getByText('設置先の API が無効になり', { exact: false })).toBeVisible()
+
+    await page.goto(`/inventory/${location.id}`)
+    await expect(page.getByText('設置先の API が無効になったため、アーカイブされました', { exact: false })).toBeVisible()
   })
 
   test('リンクされた Credential がすべてアーカイブされた Location は「失効鍵が残存」タスクに出る', async ({

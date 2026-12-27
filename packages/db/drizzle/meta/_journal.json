@@ -239,6 +239,13 @@
       "when": 1798253726521,
       "tag": "0033_cli_auth_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798329933904,
+      "tag": "0034_location_archived_reason",
+      "breakpoints": true
     }
   ]
 }

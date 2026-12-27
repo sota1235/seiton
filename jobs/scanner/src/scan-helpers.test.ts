@@ -60,6 +60,7 @@ describe('softDeleteMissingLocations', () => {
     expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
     expect(mocks.txSetMock).toHaveBeenCalledWith({
       archivedAt: expect.any(Date),
+      archivedReason: null,
       updatedAt: expect.any(Date),
     })
   })

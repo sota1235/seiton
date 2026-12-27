@@ -1,5 +1,6 @@
 'use client'
 
+import { LOCATION_ARCHIVED_REASONS, type LocationArchivedReason } from '@seiton/shared'
 import { isValidConfigUrl } from '@/lib/utils'
 import { ServiceIcon } from '@/components/icons'
 
@@ -33,6 +34,8 @@ export type LocationInfo = {
   isManual: boolean
   /** アーカイブ済みの場合の時刻（null = 稼働中） */
   archivedAt?: string | null
+  /** スキャナがアーカイブした理由。案内が必要なものだけ入る */
+  archivedReason?: LocationArchivedReason | null
 }
 
 export type LocationInfoSectionProps = {
@@ -43,6 +46,11 @@ export function LocationInfoSection({ location }: LocationInfoSectionProps) {
   return (
     <section className="border rounded-lg p-5 bg-white">
       <h3 className="text-sm font-semibold text-gray-900 mb-4">Location 情報</h3>
+      {location.archivedReason === LOCATION_ARCHIVED_REASONS.API_DISABLED && (
+        <p className="mb-4 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+          設置先の API が無効になったため、アーカイブされました。中のシークレットは残っている可能性があります。残っていれば、API を有効に戻したあとのスキャンで復元されます
+        </p>
+      )}
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
         <div className="min-w-0">
           <dt className="text-gray-500">識別子</dt>

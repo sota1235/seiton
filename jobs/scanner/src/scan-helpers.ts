@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm
 // DB 接続は引数（db / トランザクション）で受け取るため、ここではテーブル定義と型のみ import する
 import { identityCredentials, identityLocations, integrations } from '@seiton/db'
 import type { Actor, db as Db } from '@seiton/db'
-import type { ScanSummaryItem } from '@seiton/shared'
+import type { LocationArchivedReason, ScanSummaryItem } from '@seiton/shared'
 
 type Tx = Parameters<Parameters<(typeof Db)['transaction']>[0]>[0]
 
@@ -111,6 +111,7 @@ export async function upsertScannedLocation(
       rawMetadata: params.rawMetadata,
       ...setter,
       archivedAt: null,
+      archivedReason: null,
       updatedAt: new Date(),
     })
     .where(eq(identityLocations.id, existing.id))
@@ -132,7 +133,7 @@ export function escapeLikePattern(value: string): string {
 /** softDeleteMissingLocations が必要とする最小限のトランザクション形状 */
 type SoftDeleteTx = {
   update(table: typeof identityLocations): {
-    set(values: { archivedAt: Date; updatedAt: Date }): {
+    set(values: { archivedAt: Date; archivedReason: LocationArchivedReason | null; updatedAt: Date }): {
       where(condition: SQL | undefined): { returning(): Promise<unknown[]> }
     }
   }
@@ -146,6 +147,7 @@ type SoftDeleteTx = {
  * - `excludeConditions` には「取得に失敗したため見えなかっただけ」のリソースを
  *   除外する条件（notLike 等）を渡す。パターンに埋め込む値は必ず
  *   escapeLikePattern でエスケープすること
+ * - `archivedReason` は、通常の消失と案内を分けたいときだけ渡す。対象は `onlyCondition` で絞る
  *
  * この処理はスキャン失敗を「0 件」と誤認するとインベントリを全削除してしまう、
  * プロダクトで最も破壊的な箇所のため、各スキャナで個別に実装せずここに集約する。
@@ -156,12 +158,15 @@ export async function softDeleteMissingLocations(
     integrationId: string
     seenIdentifiers: string[]
     excludeConditions?: SQL[]
+    onlyCondition?: SQL
+    archivedReason?: LocationArchivedReason
   },
 ): Promise<number> {
   const conditions: (SQL | undefined)[] = [
     eq(identityLocations.integrationId, params.integrationId),
     isNull(identityLocations.archivedAt),
     ...(params.excludeConditions ?? []),
+    params.onlyCondition,
   ]
   if (params.seenIdentifiers.length > 0) {
     conditions.push(notInArray(identityLocations.identifier, params.seenIdentifiers))
@@ -169,10 +174,29 @@ export async function softDeleteMissingLocations(
 
   const deleted = await tx
     .update(identityLocations)
-    .set({ archivedAt: new Date(), updatedAt: new Date() })
+    .set({ archivedAt: new Date(), archivedReason: params.archivedReason ?? null, updatedAt: new Date() })
     .where(and(...conditions))
     .returning()
   return deleted.length
+}
+
+/**
+ * アーカイブの理由を取り消す。API が再び有効になり一覧を取得できたのに見つからなかった Location は、
+ * 「API が無効」ではなく「削除された」ものなので、通常のアーカイブに戻す。
+ * 見つかった Location の理由は upsertScannedLocation が消すため、upsert の後に呼ぶこと
+ */
+export async function clearLocationArchivedReason(
+  tx: Pick<Tx, 'update'>,
+  params: { integrationId: string; reason: LocationArchivedReason; excludeConditions: SQL[] },
+): Promise<void> {
+  await tx
+    .update(identityLocations)
+    .set({ archivedReason: null, updatedAt: new Date() })
+    .where(and(
+      eq(identityLocations.integrationId, params.integrationId),
+      eq(identityLocations.archivedReason, params.reason),
+      ...params.excludeConditions,
+    ))
 }
 
 /**

@@ -206,6 +206,13 @@ API 側の `UNAUTHENTICATED`）は、キーが Google 側から削除されて�
 認証・権限そのものの問題（キー失効等）とみなしてスキャン全体を失敗させる。Secret Manager の失敗だけで
 判断しないのは、API を使っていない単一プロジェクトの構成でスキャンが失敗し続けるのを防ぐため。
 
+**Secret Manager API が無効だと確認できたプロジェクト**は、「見えなかった」とは区別する（[ADR 016](../adr/016-archive-locations-of-disabled-api.md)）。
+
+- 既存の `identity_locations` を `archived_reason = 'api_disabled'` でアーカイブし、警告ではなく info を記録する
+- 無効だと確認できるのは、エラーの詳細（`google.rpc.ErrorInfo`）が `SERVICE_DISABLED` で、`consumer` が
+  スキャン対象のプロジェクト自身を指すときだけ。番号と ID の対応は `projects.get` で調べ、調べられなければ「見えなかった」とみなす
+- API が有効に戻り、再び見つかれば復元する。見つからなければ `archived_reason` だけを消す（通常の削除と同じ扱いにする）
+
 プロジェクト単位の取得失敗やスキップは `scan_log_entries` に警告として記録され、`scan_logs` の
 ステータスは `partial` になる。原因は Web UI のスキャン履歴（`/integrations/:id/scan-logs`、admin のみ。
 `docs/specs/spec-scan-logs.md`）で確認できる。網羅的な生ログが必要な場合は従来どおり Cloud Run のログ

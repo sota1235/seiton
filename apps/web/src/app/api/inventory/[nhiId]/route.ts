@@ -139,6 +139,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
         location.managedIntegrationId === null,
       // アーカイブ済みか（表示と復元ボタンの出し分けに使う）
       archivedAt: location.archivedAt,
+      archivedReason: location.archivedReason,
     },
     credential: credential
       ? {

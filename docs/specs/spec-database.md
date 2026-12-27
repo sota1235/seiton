@@ -118,6 +118,7 @@ CREATE TABLE identity_locations (
   setter_email    TEXT,                    -- 設置者のメールアドレス（特定できた場合）
   note            TEXT,                    -- 補足メモ（手動 Location のみ編集可能）
   archived_at     TIMESTAMPTZ,             -- アーカイブ日時。NULL なら稼働中
+  archived_reason TEXT,                    -- スキャナがアーカイブした理由。'api_disabled' のみ。通常の消失・手動は NULL
   first_detected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_seen_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),

@@ -43,6 +43,7 @@ stateDiagram
 - UI 上の表現は「アーカイブ」。`notes` の `active` / `archived` と語彙を揃える。
 - hard delete は「インテグレーション切断（関連データも削除）」のみに残す明示的なエスケープハッチ（§8）。
 - Location のみスキャナが archive / 復元を行う。Location は「そこに在るか」自体が追跡対象であり、スキャン成功時の不在は確定情報だから（部分失敗は既存の `excludeConditions` で除外済み）。Credential はスキャナが archive しない（§6.3）。
+- 設置先の API が無効だと確認できた場合も、スキャナが Location を archive する。中身が残っている可能性があるため、`archived_reason` で通常の消失と区別する（[ADR 016](../adr/016-archive-locations-of-disabled-api.md)。今は Google Cloud の Secret Manager のみ）
 
 ### 3.2 追加・変更する列
 
@@ -62,7 +63,7 @@ stateDiagram
 **`identity_locations`**
 
 - `deleted_at` → `archived_at` にリネーム（意味は soft delete のまま。部分インデックス・`idx_identity_locations_deleted` も追随）
-- 新列なし（`last_seen_at` が既にあるため）
+- 当初は新列なし（`last_seen_at` が既にあるため）。2026-12 に `archived_reason`（スキャナのみが書く）を追加した
 
 **`integrations`**
 
@@ -101,7 +102,7 @@ stateDiagram
 | 1 | Credential | `status=active` AND `planned_action=revoke` AND 発行元に存在（`issuer_status` が失効系でなく `issuer_missing_since` が null） | 廃止予定。発行元での失効作業を督促。発行元で失効（#2）または消失（#3）が確認されると引き継がれ、アーカイブで完了 |
 | 2 | Credential | `status=active` AND `issuer_status` が失効系 | 発行元で死んでいる。設置先（active な Location）が残っていれば掃除 → アーカイブを促す |
 | 3 | Credential | `status=active` AND `issuer_missing_since` 非 null | 発行元の一覧から消えた（理由不明）。権限変更・削除の可能性を確認し、削除済みならアーカイブ |
-| 4 | Credential | `status=active` AND リンクする Location が 1 件以上あり、かつ全て非 active | 設置先が全滅した鍵。まだ生きているなら失効を検討 |
+| 4 | Credential | `status=active` AND リンクする Location が 1 件以上あり、かつ全て非 active | 設置先が全滅した鍵。まだ生きているなら失効を検討。設置先に `archived_reason = 'api_disabled'` があれば、中のシークレットの掃除も案内する |
 | 5 | Location | `status=active` AND リンクする Credential が 1 件以上あり、かつ全て（archived または発行元に存在しない） | 失効済みの鍵が置きっぱなしの場所。掃除を促す |
 | 6 | Location / Credential | 由来のインテグレーションが `disconnected` | 同期が止まっている。再接続かアーカイブを判断 |
 | 7 | Credential | `status=archived` AND 由来のインテグレーションが接続中 AND 発行元に存在（#1 と同条件） | アーカイブ後も発行元にキーが残っている。§7 のガードにより通常は起きないが、切断中のアーカイブ→再接続や過去データで発生する。発行元で失効・削除するか、使うなら復元を促す |

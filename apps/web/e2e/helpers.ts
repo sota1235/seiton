@@ -451,3 +451,16 @@ export async function simulateScanCompletion(
       .where(eq(integrations.id, integrationId))
   })
 }
+
+/** スキャナが「設置先の API が無効」と判断して Location をアーカイブした状態を、DB へ直接作る */
+export async function seedLocationArchivedByDisabledApi(locationId: string): Promise<void> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { identityLocations } = await import('@seiton/db')
+
+  await withDirectDb(async (db) => {
+    await db
+      .update(identityLocations)
+      .set({ archivedAt: new Date(), archivedReason: 'api_disabled' })
+      .where(eq(identityLocations.id, locationId))
+  })
+}

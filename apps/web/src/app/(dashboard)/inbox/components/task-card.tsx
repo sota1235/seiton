@@ -185,7 +185,11 @@ export function TaskCard({ task }: { task: TaskItem }): React.ReactElement {
           type={task.taskType}
           meta={<HintMeta hint={task.identifierHint} />}
           title={`${task.serviceName} / ${task.keyTypeName}`}
-          description="設置先の Location がすべてなくなりました。まだ有効な鍵であれば失効を検討してください"
+          description={
+            task.apiDisabledLocationCount > 0
+              ? '設置先の API が無効になり、中のシークレットを確認できません。不要なら API を一度有効にして削除し、鍵も発行元で失効させてください'
+              : '設置先の Location がすべてなくなりました。まだ有効な鍵であれば失効を検討してください'
+          }
         />
       )
     case 'integration_disconnected':

@@ -108,3 +108,32 @@ export const UnlinkedLongIdentifier: Story = {
     },
   },
 }
+
+export const LinksAllDead: Story = {
+  args: {
+    task: {
+      taskType: 'links_all_dead',
+      credentialId: 'sub-10',
+      serviceName: 'Stripe',
+      keyTypeName: 'Secret Key',
+      identifierHint: 'ab12',
+      createdAt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
+      apiDisabledLocationCount: 0,
+    },
+  },
+}
+
+/** 設置先の API が無効化された場合。中のシークレットが残っている可能性を案内する */
+export const LinksAllDeadByDisabledApi: Story = {
+  args: {
+    task: {
+      taskType: 'links_all_dead',
+      credentialId: 'sub-11',
+      serviceName: 'Stripe',
+      keyTypeName: 'Secret Key',
+      identifierHint: 'ab12',
+      createdAt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
+      apiDisabledLocationCount: 1,
+    },
+  },
+}
