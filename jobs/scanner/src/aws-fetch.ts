@@ -68,8 +68,13 @@ export type DiscoveredIAMAccessKey = {
   rawMetadata: Record<string, unknown>
 }
 
+export type RegionsFetchResult = AWSFetchResult<string> & {
+  /** account:ListRegions の権限がない（ロールの引き受けの失敗とは区別する） */
+  permissionDenied: boolean
+}
+
 /** アカウントで有効なリージョンを取得する。無効にしているリージョンは含めない */
-export async function fetchEnabledRegions(client: AccountClient): Promise<AWSFetchResult<string>> {
+export async function fetchEnabledRegions(client: AccountClient): Promise<RegionsFetchResult> {
   try {
     const results: string[] = []
     for await (const page of paginateListRegions(
@@ -80,10 +85,12 @@ export async function fetchEnabledRegions(client: AccountClient): Promise<AWSFet
         if (region.RegionName) results.push(region.RegionName)
       }
     }
-    return { items: results.sort(), failed: false, errorMessage: null }
+    return { items: results.sort(), failed: false, errorMessage: null, permissionDenied: false }
   } catch (err) {
     logScannerError('fetching enabled regions', err)
-    return { items: [], failed: true, errorMessage: toFetchErrorMessage(err) }
+    const permissionDenied =
+      err instanceof Error && err.name.startsWith('AccessDenied') && err.message.includes('account:ListRegions')
+    return { items: [], failed: true, errorMessage: toFetchErrorMessage(err), permissionDenied }
   }
 }
 

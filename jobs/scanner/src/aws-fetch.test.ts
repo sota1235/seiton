@@ -69,7 +69,7 @@ describe('fetchEnabledRegions', () => {
 
     const result = await fetchEnabledRegions({} as AccountClient)
 
-    expect(result).toEqual({ items: ['ap-northeast-1', 'us-east-1'], failed: false, errorMessage: null })
+    expect(result).toEqual({ items: ['ap-northeast-1', 'us-east-1'], failed: false, errorMessage: null, permissionDenied: false })
     expect(mocks.paginateListRegionsMock.mock.calls[0]?.[1]).toMatchObject({
       RegionOptStatusContains: ['ENABLED', 'ENABLED_BY_DEFAULT'],
     })

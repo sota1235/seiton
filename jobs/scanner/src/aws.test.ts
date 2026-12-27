@@ -139,7 +139,7 @@ function asyncPages<T>(pages: T[]): AsyncIterable<T> {
 }
 
 describe('parseAWSIntegrationConfig', () => {
-  it('roleArn と regions を取り出し、先頭のリージョンを AssumeRole と IAM に使う', () => {
+  it('roleArn と regions を取り出し、AssumeRole と IAM には指定によらず標準のリージョンを使う', () => {
     expect(
       parseAWSIntegrationConfig({
         roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
@@ -148,7 +148,7 @@ describe('parseAWSIntegrationConfig', () => {
     ).toEqual({
       roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
       regions: ['ap-northeast-1', 'us-east-1'],
-      primaryRegion: 'ap-northeast-1',
+      primaryRegion: 'us-east-1',
     })
   })
 
@@ -501,14 +501,35 @@ describe('scanAWSIntegration', () => {
         expect(archiveConditions()).toContain('aws_secrets_manager:eu-west-1:%')
       })
 
-      it('リージョンの一覧を取得できなければ、必要な権限を示すエラーにし、DB を変更しない', async () => {
+      it.each([
+        ['account:ListRegions がない', 'is not authorized to perform: account:ListRegions', true],
+        ['ロールを引き受けられない', 'is not authorized to perform: sts:AssumeRole', false],
+      ])('%s ためリージョンの一覧を取得できなければ、DB を変更せずエラーにする', async (_label, message, advised) => {
         mocks.integrationsFindFirstMock.mockResolvedValueOnce(allRegions)
-        mocks.paginateListRegionsMock.mockImplementation(() => failingPage())
+        mocks.paginateListRegionsMock.mockImplementation(() => {
+          throw Object.assign(new Error(message), { name: 'AccessDenied' })
+        })
+
+        const error = await scanAWSIntegration('integration-1', 'org-1', createScanLogCollector()).catch((e: Error) => e)
+
+        expect((error as Error).message).toContain(message)
+        // 権限の追加を案内するのは、それで直るときだけ
+        expect((error as Error).message.includes('IAM ポリシーで account:ListRegions を許可')).toBe(advised)
+        expect(mocks.transactionMock).not.toHaveBeenCalled()
+      })
+
+      it('IAM の失敗で中止するときは、その理由を先に示し、SCP で禁止しているリージョンは含めない', async () => {
+        mocks.integrationsFindFirstMock.mockResolvedValueOnce(allRegions)
+        setupEnabledRegions('ap-northeast-1', 'eu-west-1')
+        mocks.paginateListUsersMock.mockReturnValue(failingPage())
+        mocks.paginateListSecretsMock.mockImplementation(({ client }: { client: { region: string } }) => {
+          if (client.region === 'ap-northeast-1') return asyncPages([{ SecretList: [] }])
+          throw Object.assign(new Error('explicit deny in a service control policy'), { name: 'AccessDeniedException' })
+        })
 
         await expect(scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
-          /account:ListRegions.*AccessDenied/,
+          /existing data\. IAM \(ListUsers\): AccessDenied$/,
         )
-        expect(mocks.transactionMock).not.toHaveBeenCalled()
       })
     })
 

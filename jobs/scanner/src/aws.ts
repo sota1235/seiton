@@ -60,14 +60,16 @@ export type AWSIntegrationConfig = {
   /** Secrets Manager をスキャンするリージョン（1 つ以上）。'all' は、有効なリージョンをスキャンのたびに調べる */
   regions: AWSRegionSetting
   /**
-   * AssumeRole・IAM・リージョン一覧の取得に使うリージョン。どれもリージョンで結果が変わらないため、
-   * regions の先頭か、'all' ならロールのパーティションの標準のリージョンを使う
+   * AssumeRole・IAM・リージョン一覧の取得に使うリージョン。どれもリージョンで結果が変わらない。
+   * regions から選ぶと、その 1 つが誤記や無効なリージョンだったときに全リージョンが失敗するため、
+   * ロールのパーティションで必ず有効なリージョンを使う
    */
   primaryRegion: string
 }
 
 /** パーティション（ARN の 2 番目の要素）ごとの、最初から有効なリージョン */
 const DEFAULT_REGION_BY_PARTITION: Record<string, string> = {
+  aws: 'us-east-1',
   'aws-cn': 'cn-northwest-1',
   'aws-us-gov': 'us-gov-west-1',
 }
@@ -103,14 +105,16 @@ export function parseAWSIntegrationConfig(config: unknown): AWSIntegrationConfig
   const record = (config ?? {}) as Record<string, unknown>
   const roleArn = typeof record['roleArn'] === 'string' ? record['roleArn'].trim() : ''
   const regions = awsRegionsFromConfig(record)
-  const primaryRegion =
-    regions === AWS_ALL_REGIONS
-      ? (DEFAULT_REGION_BY_PARTITION[roleArn.split(':')[1] ?? ''] ?? 'us-east-1')
-      : regions[0]
 
-  if (!roleArn || !primaryRegion) {
+  if (!roleArn || regions.length === 0) {
     throw new Error('AWS integration config is missing roleArn or region')
   }
+
+  // 表にないパーティションでは、指定されたリージョンを使うほかない
+  const primaryRegion =
+    DEFAULT_REGION_BY_PARTITION[roleArn.split(':')[1] ?? ''] ??
+    (regions === AWS_ALL_REGIONS ? undefined : regions[0]) ??
+    'us-east-1'
 
   return { roleArn, regions, primaryRegion }
 }
@@ -167,9 +171,12 @@ async function resolveScanRegions(config: AWSIntegrationConfig, credentials: AWS
 
   const regions = await fetchEnabledRegions(new AccountClient({ region: config.primaryRegion, credentials }))
   if (regions.items.length === 0) {
+    // ロールの引き受けに失敗したときもここに来る。その場合は IAM ポリシーを直しても解決しないため、案内を出さない
+    const advice = regions.permissionDenied
+      ? 'IAM ポリシーで account:ListRegions を許可するか、接続設定でリージョンを指定してください: '
+      : ''
     throw new Error(
-      'AWS のリージョンの一覧を取得できませんでした。IAM ポリシーで account:ListRegions を許可するか、' +
-        `接続設定でリージョンを指定してください: ${regions.errorMessage ?? '有効なリージョンがありません'}`,
+      `AWS のリージョンの一覧を取得できませんでした。${advice}${regions.errorMessage ?? '有効なリージョンがありません'}`,
     )
   }
   return regions.items
@@ -266,9 +273,13 @@ export async function scanAWSIntegration(
   if (allRegionsFailed || usersFailureReason !== null) {
     // 原因を握りつぶすとログを見ないと切り分けられないため、AWS が返した理由をそのまま含める
     // （認証情報が無いのか、ロールを assume できないのか、権限が足りないのかで対処が異なる）
+    // メッセージは保存時に末尾が切り詰められるため、リージョンの数だけ増えるものを後ろに置く。
+    // SCP で禁止しているリージョンは、それだけで中止したのでなければ原因ではない
     const failureReasons = [
-      ...failedRegions.map(({ region, reason }) => `Secrets Manager (ListSecrets, ${region}): ${reason}`),
       ...(usersFailureReason !== null ? [`IAM (ListUsers): ${usersFailureReason}`] : []),
+      ...failedRegions
+        .filter(({ deniedByScp }) => allRegionsFailed || !deniedByScp)
+        .map(({ region, reason }) => `Secrets Manager (ListSecrets, ${region}): ${reason}`),
     ]
     throw new Error(
       `Failed to list AWS resources, aborting the scan without touching existing data. ${failureReasons.join(' / ')}`,

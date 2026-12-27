@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { AWSRegionSetting } from '@seiton/shared'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
@@ -40,14 +40,17 @@ export function AWSConfigDialog({
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // 開くたびに現在の値へ戻す（編集途中で閉じた内容を持ち越さない）
-  useEffect(() => {
+  // 開いた時点の値へ戻す（編集途中で閉じた内容を持ち越さない）。開いている間は、スキャンの完了などで
+  // 画面が再取得されても戻さない。effect ではなくレンダー中に行い、古い値が一瞬見えるのを防ぐ
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) {
       setRoleArn(currentRoleArn ?? '')
       setRegions(awsRegionsInput(currentRegions))
       setError(null)
     }
-  }, [open, currentRoleArn, currentRegions])
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()

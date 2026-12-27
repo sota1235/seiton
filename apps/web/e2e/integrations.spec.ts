@@ -701,6 +701,33 @@ test.describe('インテグレーション', () => {
     await disconnectFromDetail(page, displayName)
   })
 
+  test('AWS の接続設定の編集中にスキャンが完了しても、入力した内容が消えない', async ({ page }) => {
+    const displayName = uniqueName('AWS-E2E-EditWhileScanning')
+
+    await page.goto('/integrations')
+    await connectAWSIntegration(page, displayName, {
+      roleArn: 'arn:aws:iam::123456789012:role/seiton-before',
+      region: 'ap-northeast-1',
+    })
+    await openIntegrationDetail(page, displayName)
+    const integrationId = new URL(page.url()).pathname.split('/').at(-1) ?? ''
+
+    await expect(page.getByText('未スキャン')).toBeVisible()
+    await page.getByRole('button', { name: 'スキャン実行' }).click()
+    await expect(page.getByRole('button', { name: 'スキャン中...' })).toBeDisabled()
+
+    await settingRow(page, 'IAM ロール ARN').getByRole('button', { name: '編集する' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('スキャンするリージョン').fill('eu-west-1')
+
+    // 完了を検知すると画面が再取得され、スキャンの状態が新しくなる
+    await simulateScanCompletion(integrationId, { result: 'success' })
+    await expect(page.getByText('未スキャン')).toHaveCount(0, { timeout: 15_000 })
+
+    await expect(dialog.getByLabel('スキャンするリージョン')).toHaveValue('eu-west-1')
+    // simulateScanCompletion は投入済みのジョブを残すため、ここでは切断できない（スキャン中の切断は拒否される）
+  })
+
   test('接続設定の編集で不正なロール ARN は保存できない', async ({ page }) => {
     const displayName = uniqueName('AWS-E2E-EditInvalid')
 
