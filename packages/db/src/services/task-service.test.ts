@@ -1,27 +1,14 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'
 
-vi.mock('@seiton/db', () => {
+vi.mock('../index', () => {
   // サブクエリ構築用の最小チェーン（実行はされない）
   const subquery = { where: vi.fn().mockReturnValue({}) }
   const from = vi.fn().mockReturnValue(subquery)
-  return {
-    db: { select: vi.fn().mockReturnValue({ from }) },
-    identityLocations: { id: 'il.id', organizationId: 'il.org_id', archivedAt: 'il.archived_at', identifier: 'il.identifier', serviceId: 'il.service_id', typeId: 'il.type_id', path: 'il.path', firstDetectedAt: 'il.first_detected_at' },
-    identityCredentials: { id: 'ic.id', organizationId: 'ic.org_id', status: 'ic.status', rotationPeriodDays: 'ic.rotation_period_days', serviceId: 'ic.service_id', keyTypeId: 'ic.key_type_id', lastRotatedAt: 'ic.last_rotated_at', createdAt: 'ic.created_at', ownerTeamId: 'ic.owner_team_id', identifierHint: 'ic.identifier_hint', issuerExpiresAt: 'ic.issuer_expires_at', plannedAction: 'ic.planned_action' },
-    nhiLinks: { id: 'nl.id', locationId: 'nl.location_id' },
-    locationAdmins: { locationId: 'la.location_id', userId: 'la.user_id' },
-    credentialAdmins: { credentialId: 'ca.credential_id', userId: 'ca.user_id' },
-    teamMembers: { teamId: 'tm.team_id', userId: 'tm.user_id' },
-    services: { id: 's.id', name: 's.name' },
-    credentialKeyTypes: { id: 'ckt.id', name: 'ckt.name' },
-    locationTypes: { id: 'lt.id', name: 'lt.name' },
-    noteCredentials: { noteId: 'nc.note_id', credentialId: 'nc.credential_id' },
-    notes: { id: 'n.id', organizationId: 'n.org_id', status: 'n.status' },
-  }
+  return { db: { select: vi.fn().mockReturnValue({ from }) } }
 })
 
-const { mergeByCredentialId, queryCredentialTaskRows, toRotationDueTask, toNoteUnattachedTask, toRevokePendingTask } = await import('./task-queries')
+const { mergeByCredentialId, queryCredentialTaskRows, toRotationDueTask, toNoteUnattachedTask, toRevokePendingTask } = await import('./task-service')
 
 describe('mergeByCredentialId', () => {
   it('credentialId で重複排除し、最初の出現を優先する', () => {

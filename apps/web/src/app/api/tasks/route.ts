@@ -28,7 +28,7 @@ import {
   countIntegrationDisconnectedTasks,
   countArchivedButPresentTasks,
   type TaskItem,
-} from './task-queries'
+} from '@seiton/db'
 
 type TaskLoader = {
   get: (organizationId: string, userId?: string) => Promise<TaskItem[]>
