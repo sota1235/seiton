@@ -33,6 +33,7 @@ const PRESET_NAMES = [
   'Elastic Cloud',
   'Atlassian',
   'Box',
+  'App Store Connect',
   'seiton',
 ]
 
