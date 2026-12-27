@@ -94,7 +94,8 @@
       "https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/",
       "https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/",
       "https://developers.cloudflare.com/turnstile/troubleshooting/rotate-secret-key/",
-      "https://developers.cloudflare.com/r2/api/tokens/"
+      "https://developers.cloudflare.com/r2/api/tokens/",
+      "https://developers.cloudflare.com/api/turnstile/widgets/methods/rotate-secret/"
     ],
     "changelogs": [
       "https://developers.cloudflare.com/fundamentals/api/reference/deprecations/",

@@ -256,7 +256,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
         revocationGuideUrl:
           'https://developers.cloudflare.com/turnstile/troubleshooting/rotate-secret-key/',
         revocationGuideText:
-          'Cloudflare ダッシュボードの Turnstile で対象のウィジェットを開き、Settings → Rotate Secret Key を選ぶ。2 時間は新旧両方のキーが使えるため、その間にサーバーの値を差し替える。',
+          'Cloudflare ダッシュボードの Turnstile で対象のウィジェットを開き、Settings → Rotate Secret Key を選ぶ。2 時間は新旧両方のキーが使えるため、その間にサーバーの値を差し替える。漏洩した場合は、画面ではなく API（Rotate Secret）を `invalidate_immediately: true` で呼び出し、古いキーをすぐに無効にする。',
       },
     ],
     locationTypes: [
