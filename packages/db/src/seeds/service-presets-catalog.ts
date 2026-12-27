@@ -660,11 +660,54 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     locationTypes: [],
   },
   {
+    name: 'PagerDuty',
+    displayOrder: 20,
+    keyTypes: [
+      {
+        name: 'General Access REST API Key',
+        displayOrder: 0,
+        revocationGuideUrl: 'https://support.pagerduty.com/main/docs/api-access-keys',
+        revocationGuideText:
+          'PagerDuty の Integrations → Developer Tools → API Access Keys から対象のキーを Disable し、影響がないことを確認してから削除する。Disable したキーは再び有効にできるが、削除は元に戻せない。',
+      },
+      {
+        name: 'User Token REST API Key',
+        displayOrder: 1,
+        revocationGuideUrl: 'https://support.pagerduty.com/main/docs/api-access-keys',
+        revocationGuideText:
+          'PagerDuty のユーザーアイコン → My Profile → User Settings の API Access で、対象のキーを Remove する。削除は元に戻せない。ほかのユーザーのキーは Account Owner か管理者が削除できる（Account Owner と管理者のキーは本人だけが削除できる）。',
+      },
+      {
+        name: 'Integration Key',
+        displayOrder: 2,
+        revocationGuideUrl: 'https://support.pagerduty.com/main/docs/services-and-integrations',
+        revocationGuideText:
+          'PagerDuty の Services → Service Directory → 対象サービスの Integrations タブで該当するインテグレーションの Edit Integration を開き、Generate a new integration key で再生成する。古いキーは確定した時点で無効になり、送信元からのアラートが届かなくなるため、すぐに差し替えられるよう準備してから行う。使わない場合はインテグレーションごと削除する。Event Orchestration のキーは、対象の Orchestration の Integrations タブで管理する。',
+      },
+      {
+        name: 'OAuth App Client Secret',
+        displayOrder: 3,
+        revocationGuideUrl:
+          'https://developer.pagerduty.com/docs/f59fdbd94ceab-o-auth-functionality',
+        revocationGuideText:
+          'PagerDuty の Integrations → Developer Tools → App Registration で対象のアプリを開き、OAuth の Manage → Client タブから OAuth 機能を Delete する。継続利用する場合は OAuth 機能を追加し直し、新しいクライアント ID とシークレットに差し替える。削除しても発行済みのトークンは失効しないため、先にすべてのトークンを失効させてから削除する。',
+      },
+      {
+        name: 'Webhook Signing Secret',
+        displayOrder: 4,
+        revocationGuideUrl: 'https://support.pagerduty.com/main/docs/webhooks',
+        revocationGuideText:
+          'PagerDuty の Integrations → Generic Webhooks (v3) から対象の Webhook を Delete する。継続利用する場合は、先に新しい Webhook を作成し、受信側の検証用シークレットを切り替えてから古いものを削除する（両方が有効な間は同じイベントが重複して届く）。',
+      },
+    ],
+    locationTypes: [],
+  },
+  {
     // seiton 自身。インテグレーション接続時に預かる認証情報の設置先として使う
     // （spec-integration-credential-self-management.md）。keyTypes が空なのは
     // seiton が発行するキーを管理対象にしていないため
     name: 'seiton',
-    displayOrder: 20,
+    displayOrder: 21,
     keyTypes: [],
     locationTypes: [
       {

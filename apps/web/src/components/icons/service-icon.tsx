@@ -9,6 +9,7 @@ import { IntegrationIcon } from './integration-icon'
 import { LaunchDarklyIcon } from './launchdarkly-icon'
 import { NetlifyIcon } from './netlify-icon'
 import { NotionIcon } from './notion-icon'
+import { PagerDutyIcon } from './pagerduty-icon'
 import { SeitonIcon } from './seiton-icon'
 import { SentryIcon } from './sentry-icon'
 import { SlackIcon } from './slack-icon'
@@ -36,6 +37,7 @@ const SERVICE_ICON_COMPONENTS: Record<string, ComponentType<SVGProps<SVGSVGEleme
   'Elastic Cloud': ElasticCloudIcon,
   Atlassian: AtlassianIcon,
   Box: BoxIcon,
+  PagerDuty: PagerDutyIcon,
   seiton: SeitonIcon,
 }
 
