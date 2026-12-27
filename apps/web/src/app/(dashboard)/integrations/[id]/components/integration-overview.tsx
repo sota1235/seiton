@@ -349,6 +349,7 @@ export function IntegrationOverview({
       <DeleteIntegrationDialog
         open={showDeleteDialog}
         integrationType={integration.type}
+        isAnthropicKeyless={anthropicInfo !== null}
         onClose={() => setShowDeleteDialog(false)}
         integrationName={integration.displayName}
         onConfirm={handleDelete}

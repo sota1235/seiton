@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   findTenantServiceAccount: vi.fn(),
   recordTenantServiceAccount: vi.fn(),
   markTenantServiceAccountDisabled: vi.fn(),
+  hasOtherTenantServiceAccountIntegrations: vi.fn(),
 }))
 
 vi.mock('google-auth-library', () => ({
@@ -18,6 +19,7 @@ vi.mock('@seiton/db', () => ({
   findTenantServiceAccount: mocks.findTenantServiceAccount,
   recordTenantServiceAccount: mocks.recordTenantServiceAccount,
   markTenantServiceAccountDisabled: mocks.markTenantServiceAccountDisabled,
+  hasOtherTenantServiceAccountIntegrations: mocks.hasOtherTenantServiceAccountIntegrations,
 }))
 
 const ORG_ID = 'p0jyio79i0qly0mx28lepbwv'
@@ -282,5 +284,38 @@ describe('disableTenantServiceAccount', () => {
     const { disableTenantServiceAccount } = await importModule()
 
     expect(await disableTenantServiceAccount(ORG_ID)).toBe(false)
+  })
+})
+
+describe('disableTenantServiceAccountIfUnused', () => {
+  beforeEach(() => {
+    mocks.findTenantServiceAccount.mockResolvedValue(ACTIVE_ROW)
+  })
+
+  it('ほかに使う接続がなければ無効化する', async () => {
+    mocks.hasOtherTenantServiceAccountIntegrations.mockResolvedValue(false)
+    const { disableTenantServiceAccountIfUnused } = await importModule()
+
+    await disableTenantServiceAccountIfUnused(ORG_ID, 'int-1')
+
+    expect(mocks.hasOtherTenantServiceAccountIntegrations).toHaveBeenCalledWith(ORG_ID, 'int-1')
+    expect(mocks.markTenantServiceAccountDisabled).toHaveBeenCalledWith(ORG_ID)
+  })
+
+  it('ほかに使う接続が残っていれば無効化しない', async () => {
+    mocks.hasOtherTenantServiceAccountIntegrations.mockResolvedValue(true)
+    const { disableTenantServiceAccountIfUnused } = await importModule()
+
+    await disableTenantServiceAccountIfUnused(ORG_ID, 'int-1')
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(mocks.markTenantServiceAccountDisabled).not.toHaveBeenCalled()
+  })
+
+  it('失敗しても例外にしない（切断などの本体は済んでいるため）', async () => {
+    mocks.hasOtherTenantServiceAccountIntegrations.mockRejectedValue(new Error('db down'))
+    const { disableTenantServiceAccountIfUnused } = await importModule()
+
+    await expect(disableTenantServiceAccountIfUnused(ORG_ID, 'int-1')).resolves.toBeUndefined()
   })
 })

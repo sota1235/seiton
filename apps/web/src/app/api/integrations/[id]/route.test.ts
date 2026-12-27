@@ -20,9 +20,8 @@ const mocks = vi.hoisted(() => {
     updateIntegrationConfig: vi.fn(),
     integrationFindFirst: vi.fn(),
     releaseManagedInventoryInTx: vi.fn(),
-    hasOtherTenantServiceAccountIntegrations: vi.fn(),
     findActiveScanLog: vi.fn(),
-    disableTenantServiceAccount: vi.fn(),
+    disableTenantServiceAccountIfUnused: vi.fn(),
     IntegrationServiceError,
   }
 })
@@ -50,7 +49,6 @@ vi.mock('@seiton/db', () => ({
   renameIntegration: mocks.renameIntegration,
   updateIntegrationConfig: mocks.updateIntegrationConfig,
   releaseManagedInventoryInTx: mocks.releaseManagedInventoryInTx,
-  hasOtherTenantServiceAccountIntegrations: mocks.hasOtherTenantServiceAccountIntegrations,
   findActiveScanLog: mocks.findActiveScanLog,
   IntegrationServiceError: mocks.IntegrationServiceError,
   IssueLinkError: class extends Error {},
@@ -60,7 +58,7 @@ vi.mock('@seiton/credentials-db/reader', () => ({ readGitHubIssuesCredential: mo
 vi.mock('@/lib/issue-integration', () => ({ verifyIssueIntegration: mocks.verifyIssueIntegration }))
 vi.mock('@seiton/queue', () => ({ SCAN_ACTIVE_WINDOW_MINUTES: 30 }))
 vi.mock('@/lib/gcp-tenant-provisioning', () => ({
-  disableTenantServiceAccount: mocks.disableTenantServiceAccount,
+  disableTenantServiceAccountIfUnused: mocks.disableTenantServiceAccountIfUnused,
 }))
 vi.mock('drizzle-orm', () => ({
   isNull: vi.fn(),
@@ -91,8 +89,9 @@ function makeTxMock(
   locationIds: string[] = [],
   credentialIds: string[] = [],
   integrationType = 'github',
+  config: Record<string, unknown> = {},
 ) {
-  const returning = vi.fn().mockResolvedValue([{ id: 'int-1', type: integrationType }])
+  const returning = vi.fn().mockResolvedValue([{ id: 'int-1', type: integrationType, config }])
   const tx = {
     select: vi.fn().mockReturnValue({
       from: vi.fn().mockReturnValue({
@@ -124,10 +123,9 @@ describe('DELETE /api/integrations/[id]', () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.deleteCredential.mockResolvedValue(undefined)
-    mocks.hasOtherTenantServiceAccountIntegrations.mockResolvedValue(false)
     mocks.findActiveScanLog.mockResolvedValue(undefined)
     mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1' })
-    mocks.disableTenantServiceAccount.mockResolvedValue(true)
+    mocks.disableTenantServiceAccountIfUnused.mockResolvedValue(undefined)
   })
 
   it.each(['', '?deleteAssociatedData=true'])(
@@ -146,7 +144,7 @@ describe('DELETE /api/integrations/[id]', () => {
       )
       expect(mocks.dbTransaction).not.toHaveBeenCalled()
       expect(mocks.deleteCredential).not.toHaveBeenCalled()
-      expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
+      expect(mocks.disableTenantServiceAccountIfUnused).not.toHaveBeenCalled()
     },
   )
 
@@ -506,41 +504,37 @@ describe('DELETE /api/integrations/[id]（キーレス連携のテナント SA�
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.deleteCredential.mockResolvedValue(undefined)
-    mocks.hasOtherTenantServiceAccountIntegrations.mockResolvedValue(false)
-    mocks.disableTenantServiceAccount.mockResolvedValue(true)
+    mocks.disableTenantServiceAccountIfUnused.mockResolvedValue(undefined)
   })
 
-  it('組織最後の GCP 接続を切断したらテナント SA を無効化する', async () => {
+  it('GCP 接続を切断したら、使われなくなったテナント SA を止める', async () => {
     const { tx } = makeTxMock([], [], 'gcp')
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
     const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
 
     expect(res.status).toBe(204)
-    expect(mocks.hasOtherTenantServiceAccountIntegrations).toHaveBeenCalledWith('org-1', 'int-1')
-    expect(mocks.disableTenantServiceAccount).toHaveBeenCalledWith('org-1')
+    expect(mocks.disableTenantServiceAccountIfUnused).toHaveBeenCalledWith('org-1', 'int-1')
   })
 
-  it('Anthropic を切断したときも、テナント SA を使う接続が残っていなければ無効化する', async () => {
-    const { tx } = makeTxMock([], [], 'anthropic')
+  it('キーレスの Anthropic を切断したときも、使われなくなったテナント SA を止める', async () => {
+    const { tx } = makeTxMock([], [], 'anthropic', { anthropicAuthMethod: 'workload_identity' })
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
     const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
 
     expect(res.status).toBe(204)
-    expect(mocks.hasOtherTenantServiceAccountIntegrations).toHaveBeenCalledWith('org-1', 'int-1')
-    expect(mocks.disableTenantServiceAccount).toHaveBeenCalledWith('org-1')
+    expect(mocks.disableTenantServiceAccountIfUnused).toHaveBeenCalledWith('org-1', 'int-1')
   })
 
-  it('テナント SA を使う接続が残っていれば無効化しない', async () => {
-    mocks.hasOtherTenantServiceAccountIntegrations.mockResolvedValue(true)
-    const { tx } = makeTxMock([], [], 'gcp')
+  it('Admin API Key 方式の Anthropic の切断では SA を触らない（接続の準備中かもしれないため）', async () => {
+    const { tx } = makeTxMock([], [], 'anthropic', { anthropicAuthMethod: 'admin_api_key' })
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
     const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
 
     expect(res.status).toBe(204)
-    expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
+    expect(mocks.disableTenantServiceAccountIfUnused).not.toHaveBeenCalled()
   })
 
   it('テナント SA を使わない種別の切断では SA を触らない', async () => {
@@ -549,19 +543,7 @@ describe('DELETE /api/integrations/[id]（キーレス連携のテナント SA�
 
     await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
 
-    expect(mocks.hasOtherTenantServiceAccountIntegrations).not.toHaveBeenCalled()
-    expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
-  })
-
-  it('無効化に失敗しても切断自体は成功させる', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    mocks.disableTenantServiceAccount.mockRejectedValue(new Error('IAM API down'))
-    const { tx } = makeTxMock([], [], 'gcp')
-    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
-
-    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
-
-    expect(res.status).toBe(204)
+    expect(mocks.disableTenantServiceAccountIfUnused).not.toHaveBeenCalled()
   })
 })
 

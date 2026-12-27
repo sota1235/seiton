@@ -15,6 +15,7 @@ export function DeleteIntegrationDialog({
   onClose,
   integrationName,
   integrationType,
+  isAnthropicKeyless = false,
   onConfirm,
 }: {
   open: boolean
@@ -22,6 +23,8 @@ export function DeleteIntegrationDialog({
   integrationName: string
   /** Issue 用の接続ではスキャンで検出したデータがないため、選択肢を出さない */
   integrationType: string
+  /** 失効するキーがなく、代わりに Claude Console のルールを止めてもらう */
+  isAnthropicKeyless?: boolean
   onConfirm: (deleteAssociatedData: boolean) => void
 }) {
   const isIssueIntegration = integrationType === ISSUE_INTEGRATION_TYPE
@@ -51,6 +54,12 @@ export function DeleteIntegrationDialog({
             作成した Issue は GitHub に残りますが、タスクとの紐付けは解除され、接続し直しても元に戻りません。
             GitHub App の秘密鍵の失効を忘れずに行ってください。
           </p>
+        ) : isAnthropicKeyless ? (
+          <p className="text-sm text-muted-foreground">
+            スキャンで検出した Location / Credential は残ります。残った記録は「切断済み連携由来」の
+            要対応として表示され、掃除やアーカイブの判断はあとから行えます。
+            Claude Console の Workload identity で、seiton 用に作成したルールのアーカイブを忘れずに行ってください。
+          </p>
         ) : (
           <p className="text-sm text-muted-foreground">
             スキャンで検出した Location / Credential と、seiton が預かっていた認証情報の
@@ -60,7 +69,10 @@ export function DeleteIntegrationDialog({
           </p>
         )}
 
-        <DocsLink slug="integrations/disconnect" label="連携先でのキー失効手順を見る" />
+        {/* キーレスの Claude の手順は、機能を公開するときにドキュメントへ書く（spec-anthropic-keyless.md §10） */}
+        {!isAnthropicKeyless && (
+          <DocsLink slug="integrations/disconnect" label="連携先でのキー失効手順を見る" />
+        )}
 
         {!isIssueIntegration && (
           <label className="flex items-start gap-2 cursor-pointer">

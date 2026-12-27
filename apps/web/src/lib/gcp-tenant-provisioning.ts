@@ -6,6 +6,7 @@ import {
 } from '@seiton/shared/gcp-service-account-email'
 import {
   findTenantServiceAccount,
+  hasOtherTenantServiceAccountIntegrations,
   markTenantServiceAccountDisabled,
   recordTenantServiceAccount,
   type GCPTenantServiceAccount,
@@ -292,4 +293,21 @@ export async function disableTenantServiceAccount(organizationId: string): Promi
 
   await markTenantServiceAccountDisabled(organizationId)
   return true
+}
+
+/**
+ * テナント SA を使う接続が、対象の接続のほかになければ無効化する。
+ *
+ * 切断や認証情報の変更を終えたあとに呼ぶ。本体の処理は済んでいるため、失敗しても例外にしない。
+ */
+export async function disableTenantServiceAccountIfUnused(
+  organizationId: string,
+  integrationId: string,
+): Promise<void> {
+  try {
+    if (await hasOtherTenantServiceAccountIntegrations(organizationId, integrationId)) return
+    await disableTenantServiceAccount(organizationId)
+  } catch (err) {
+    console.error('[gcp-tenant-provisioning] テナント SA の無効化に失敗しました', err)
+  }
 }

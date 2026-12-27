@@ -124,7 +124,8 @@ async function exchangeToken(
     access_token?: unknown
     expires_in?: unknown
   }
-  if (typeof token !== 'string' || token === '' || typeof expiresIn !== 'number' || !Number.isFinite(expiresIn)) {
+  // ヘッダーに使えない文字を含む値は、fetch の例外メッセージに値ごと出てしまうため、ここで弾く
+  if (typeof token !== 'string' || !/^[\x21-\x7e]+$/.test(token) || typeof expiresIn !== 'number' || !Number.isFinite(expiresIn)) {
     throw new Error('Anthropic のトークンの応答を読み取れませんでした。時間をおいてスキャンし直してください')
   }
   return { token, expiresAt: Date.now() + expiresIn * 1000 }
@@ -138,7 +139,9 @@ function exchangeErrorMessage(status: number, body: unknown): string {
   if (status === 401) {
     return (
       `${prefix}Claude Console の Workload identity にある認証履歴で理由を確認してください。` +
-      'ルールの sub・email・audience が接続時に表示された値と一致しているか、ルールがアーカイブされていないかを確かめてください'
+      '記録がなければ、接続に登録した Organization ID とルール ID を確認してください。' +
+      '記録があれば、ルールの sub・email・audience が接続時に表示された値と一致しているか、' +
+      'ワークスペースが 1 つに限られているか、ルールがアーカイブされていないかを確かめてください'
     )
   }
   return `${prefix}時間をおいてスキャンし直してください`

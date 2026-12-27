@@ -116,7 +116,11 @@ describe('createAnthropicAuth（キーレス）', () => {
 
   it.each([
     [400, { error: 'invalid_request' }, ['400 invalid_request', 'Organization ID とルール ID']],
-    [401, { error: { type: 'authentication_error', message: 'secret-id-token-1' } }, ['401 authentication_error', '認証履歴']],
+    [
+      401,
+      { error: { type: 'authentication_error', message: 'secret-id-token-1' } },
+      ['401 authentication_error', '認証履歴', 'Organization ID とルール ID', 'ワークスペースが 1 つ'],
+    ],
     [503, null, ['503', '時間をおいて']],
     // 種別の欄に送った値が入っていても出さない
     [401, { error: 'Bad token: secret-id-token-1' }, ['401）', '認証履歴']],
@@ -143,6 +147,8 @@ describe('createAnthropicAuth（キーレス）', () => {
 
   it.each([
     [{ access_token: '', expires_in: 600 }],
+    // ヘッダーに使えない文字
+    [{ access_token: 'secret-access-token\n', expires_in: 600 }],
     [{ access_token: 'secret-access-token' }],
     [{ access_token: 'secret-access-token', expires_in: 'soon' }],
   ])('応答を読み取れないときは、値を出さずに失敗させる', async (body) => {

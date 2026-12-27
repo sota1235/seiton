@@ -150,6 +150,26 @@ describe('POST /api/integrations', () => {
     expect(mocks.insert).not.toHaveBeenCalled()
   })
 
+  it('Anthropic の config は入力から受け取らない（キーレスに見せかけた接続を作らせない）', async () => {
+    const values = vi.fn(() => ({ returning }))
+    mocks.insert.mockReturnValue({ values })
+
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'anthropic',
+          displayName: 'Claude',
+          config: { anthropicAuthMethod: 'workload_identity', clientEmail: 'x@p.iam.gserviceaccount.com' },
+        }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(201)
+    expect(values).toHaveBeenCalledWith(expect.objectContaining({ type: 'anthropic', config: {} }))
+  })
+
   it('AWS はロール ARN とリージョンを config に指定して作成できる', async () => {
     const values = vi.fn(() => ({ returning }))
     mocks.insert.mockReturnValue({ values })

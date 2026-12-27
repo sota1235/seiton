@@ -114,6 +114,10 @@ export const POST = withAuth(
       config = { issueRepository: checked.repository }
     }
 
+    // Anthropic の config は認証情報からだけ決める。入力を受け取ると、認証情報のない接続を
+    // キーレスに見せかけられ、テナント SA を使う接続として数えてしまう
+    if (type === 'anthropic') config = {}
+
     // credential から非秘密情報を抽出して config にマージ
     // （config・抽出結果ともに許可リストのキーのみを含む）
     const mergedConfig: Record<string, unknown> = credential

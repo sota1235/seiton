@@ -343,6 +343,11 @@ test.describe('インテグレーション', () => {
     await expect(settingRow(page, 'ルール ID')).toContainText('fdrl_01AbCdEfGhIjKlMnOpQrStUv')
     await expect(settingRow(page, 'Service Account')).toContainText(tenant.email)
 
+    // 失効するキーがないため、代わりにルールのアーカイブを案内する
+    await page.getByTestId('integration-disconnect-section').getByRole('button', { name: '切断する' }).click()
+    await expect(page.getByRole('dialog').getByText('ルールのアーカイブ', { exact: false })).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'キャンセル' }).click()
+
     await disconnectFromDetail(page, displayName)
   })
 

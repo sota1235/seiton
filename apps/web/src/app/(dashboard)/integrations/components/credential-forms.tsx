@@ -679,6 +679,9 @@ function AnthropicRuleGuide({ email, uniqueId }: { email: string; uniqueId: stri
           </div>
         ))}
       </dl>
+      <p className="text-xs text-muted-foreground">
+        サービスアカウントは seiton 専用に新しく作成し、ほかの用途のものを使い回さないでください。
+      </p>
       <div className="space-y-1 text-xs text-warning">
         <p>
           sub と email は、両方とも完全一致で指定してください。「*」を使うと、無関係のサービスアカウントまで受け入れます。

@@ -100,10 +100,18 @@ export function extractManagedCredentialInfo(
 }
 
 /** キーを預からない方式の認証情報か */
-function isKeylessCredential(credential: CredentialPayload): boolean {
+export function isKeylessCredential(credential: CredentialPayload): boolean {
   if (credential.type === 'gcp') return credential.authMethod === 'impersonation'
   if (credential.type === 'anthropic') return credential.authMethod === 'workload_identity'
   return false
+}
+
+/** 保存済みの接続が、キーレス方式の Anthropic か（integrations.config に公開している認証方式で見分ける） */
+export function isKeylessAnthropicConfig(type: string, config: unknown): boolean {
+  return (
+    type === 'anthropic' &&
+    (config as Record<string, unknown> | null | undefined)?.['anthropicAuthMethod'] === 'workload_identity'
+  )
 }
 
 /**
