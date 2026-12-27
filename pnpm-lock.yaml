@@ -274,9 +274,6 @@ importers:
       '@octokit/app':
         specifier: ^15.1.0
         version: 15.1.6
-      '@octokit/core':
-        specifier: ^6.1.6
-        version: 6.1.6
       '@paralleldrive/cuid2':
         specifier: ^2.2.2
         version: 2.3.1
@@ -286,6 +283,9 @@ importers:
       '@seiton/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@seiton/github-issues':
+        specifier: workspace:*
+        version: link:../../packages/github-issues
       '@seiton/queue':
         specifier: workspace:*
         version: link:../../packages/queue
@@ -423,6 +423,9 @@ importers:
       '@1password/sdk':
         specifier: ^0.5.0
         version: 0.5.0
+      '@aws-sdk/client-account':
+        specifier: ^3.1111.0
+        version: 3.1111.0
       '@aws-sdk/client-iam':
         specifier: ^3.1111.0
         version: 3.1111.0
@@ -465,6 +468,9 @@ importers:
       '@seiton/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@seiton/github-issues':
+        specifier: workspace:*
+        version: link:../../packages/github-issues
       '@seiton/queue':
         specifier: workspace:*
         version: link:../../packages/queue
@@ -553,6 +559,25 @@ importers:
         specifier: ^4.1.11
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.13.6)(@vitest/coverage-v8@4.0.18)(vite@8.4.6(@types/node@24.13.6)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.21.0))
 
+  packages/github-issues:
+    dependencies:
+      '@octokit/app':
+        specifier: ^15.1.0
+        version: 15.1.6
+      '@octokit/core':
+        specifier: ^6.1.6
+        version: 6.1.6
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.6
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.11
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.13.6)(@vitest/coverage-v8@4.0.18)(vite@8.4.6(@types/node@24.13.6)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.21.0))
+
   packages/queue:
     dependencies:
       '@paralleldrive/cuid2':
@@ -621,6 +646,10 @@ packages:
         optional: true
       nodemailer:
         optional: true
+
+  '@aws-sdk/client-account@3.1111.0':
+    resolution: {integrity: sha512-A0sR+Eb7XI+ML9082CcNnqLPNE88yIUeAW0TPKAaUfveqE8zc40S9xmOwEMC+20G2WnIP6fe8Ti8V9nEFeyePA==}
+    engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-iam@3.1111.0':
     resolution: {integrity: sha512-YQ6bdBVCcWBvYNqIKezoC5UuGSl1y1AjPrxHPJkIxHx/n5syf0+VdOxOeov8JaoO7J60grwEMhIe2BU4UX0+0Q==}
@@ -7092,6 +7121,17 @@ snapshots:
       oauth4webapi: 3.8.6
       preact: 10.24.3
       preact-render-to-string: 6.5.11(preact@10.24.3)
+
+  '@aws-sdk/client-account@3.1111.0':
+    dependencies:
+      '@aws-sdk/core': 3.977.8
+      '@aws-sdk/credential-provider-node': 3.972.80
+      '@aws-sdk/types': 3.974.4
+      '@smithy/core': 3.33.2
+      '@smithy/fetch-http-handler': 5.7.2
+      '@smithy/node-http-handler': 4.11.2
+      '@smithy/types': 4.17.2
+      tslib: 2.8.1
 
   '@aws-sdk/client-iam@3.1111.0':
     dependencies:

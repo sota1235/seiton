@@ -13,6 +13,8 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | テーブル名 | 概要 |
 | --- | --- |
 | `organizations` | テナント（組織）情報 |
+| `organization_allowed_domains` | 招待なしで組織に入れるメールアドレスのドメイン |
+| `organization_invitations` | まだログインしていない人への招待 |
 | `users` | ユーザー情報 |
 | `integrations` | 外部サービスとの接続設定 |
 | `identity_locations` | NHI の所在（サービス / タイプの FK 化は `docs/specs/spec-location-service-type.md` 参照） |
@@ -31,6 +33,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `gcp_tenant_service_accounts` | Google Cloud 連携でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`） |
 | `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |
 | `issue_links` | 要対応の対象と外部の Issue の紐付け（`docs/specs/spec-issue-tracker.md`） |
+| `leak_findings` | 漏洩したキーが見つかった場所（`docs/specs/spec-leak-matching.md`） |
 | `api_tokens` | CLI などが使う API トークン（`docs/specs/spec-cli.md`） |
 | `cli_auth_codes` | CLI のブラウザログインで使う一度きりのコード |
 | `audit_logs` | 操作・変更履歴 |
@@ -49,12 +52,42 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 CREATE TABLE organizations (
   id            TEXT PRIMARY KEY,          -- cuid2
   name          TEXT NOT NULL,
-  domain        TEXT NOT NULL UNIQUE,      -- Google OAuth のドメイン (例: example.com)
   slack_notification_channel_id TEXT,      -- 期限の通知を送る Slack チャンネルの ID。NULL は通知しない
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
+
+旧バージョンが使っていた `domain` 列は、NULL を許可して残してある。デプロイ中に旧バージョンが参照するためで、後のリリースで削除する。
+
+---
+
+### organization_allowed_domains
+
+```sql
+CREATE TABLE organization_allowed_domains (
+  id              TEXT PRIMARY KEY,        -- cuid2
+  organization_id TEXT NOT NULL REFERENCES organizations(id),
+  domain          TEXT NOT NULL UNIQUE,    -- 小文字。1 つのドメインは 1 つの組織だけが登録できる
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+---
+
+### organization_invitations
+
+```sql
+CREATE TABLE organization_invitations (
+  id              TEXT PRIMARY KEY,        -- cuid2
+  organization_id TEXT NOT NULL REFERENCES organizations(id),
+  email           TEXT NOT NULL UNIQUE,    -- 小文字。1 つのメールアドレスは 1 つの組織だけが招待できる
+  role            TEXT NOT NULL,           -- 参加したときのロール
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+本人がログインしてユーザーができると、行を消す。招待・取り消し・参加は監査ログ（`user.invite` / `user.invitation_cancel` / `user.join`）に残る。
 
 ---
 
@@ -64,10 +97,11 @@ CREATE TABLE organizations (
 CREATE TABLE users (
   id              TEXT PRIMARY KEY,        -- cuid2
   organization_id TEXT NOT NULL REFERENCES organizations(id),
-  email           TEXT NOT NULL UNIQUE,
+  email           TEXT NOT NULL,           -- 在籍中（removed_at IS NULL）の人の間で一意
   name            TEXT NOT NULL,
   slack_user_id   TEXT,                    -- Slack との紐付け用（メール照合で設定）
   role            TEXT NOT NULL DEFAULT 'member', -- 'admin' | 'member'
+  removed_at      TIMESTAMPTZ,             -- 組織から外した日時。操作の履歴に名前を残すため、行は消さない
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -87,7 +121,7 @@ CREATE TABLE integrations (
   config          JSONB NOT NULL,          -- 接続設定（暗号化して保存）
   -- GitHub: { installationId, orgName }
   -- Google Cloud: { projectId, serviceAccountEmail }
-  -- AWS:    { roleArn, region }
+  -- AWS:    { roleArn, regions: リージョンの配列か 'all' }（以前の接続は regions の代わりに region）
   -- GitHub Issues: { appId, installationId, issueRepository }
   last_scanned_at TIMESTAMPTZ,
   error_count     INT NOT NULL DEFAULT 0,
@@ -390,6 +424,32 @@ CREATE TABLE scan_log_entries (
 );
 
 CREATE INDEX idx_scan_log_entries_log ON scan_log_entries (scan_log_id, sequence);
+```
+
+---
+
+### leak_findings
+
+シークレットスキャナが見つけた、漏洩したキーの場所。値は持たない。列の意味は `docs/specs/spec-leak-matching.md` §3 を参照。
+
+```sql
+CREATE TABLE leak_findings (
+  id                varchar(36) PRIMARY KEY,
+  organization_id   varchar(36) NOT NULL REFERENCES organizations(id),
+  key_kind          varchar(50) NOT NULL,
+  identifier        varchar(50) NOT NULL,
+  repository        varchar(200) NOT NULL,
+  path              varchar(2048) NOT NULL,
+  path_hash         varchar(64) NOT NULL,   -- path の SHA-256
+  line              integer NOT NULL,
+  commit_sha        varchar(64) NOT NULL,
+  source            varchar(50) NOT NULL,
+  first_detected_at timestamptz NOT NULL,
+  last_detected_at  timestamptz NOT NULL
+);
+
+CREATE UNIQUE INDEX leak_findings_place_unique
+  ON leak_findings(organization_id, identifier, repository, path_hash);
 ```
 
 ---

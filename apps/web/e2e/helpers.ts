@@ -2,7 +2,7 @@ import { expect, type APIRequestContext } from '@playwright/test'
 import { and, count, eq, ne } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
-import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_ORG } from './env'
+import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_ORG, type E2EUser } from './env'
 
 /**
  * E2E テスト用ヘルパー。
@@ -372,7 +372,6 @@ export async function seedOtherOrganizationIntegration(): Promise<{ integrationI
       await tx.insert(organizations).values({
         id: organizationId,
         name: organizationId,
-        domain: `${organizationId}.example.com`,
       })
       await tx.insert(services).values({ id: serviceId, organizationId, name: 'Other Org Service' })
       await tx.insert(locationTypes).values({ id: typeId, serviceId, name: 'Repository' })
@@ -500,13 +499,24 @@ export async function seedIssueIntegration(displayName: string, repository: stri
   return { integrationId }
 }
 
+/** scanner の同期が失敗したときに残す理由を、直接書き込む */
+export async function seedIssueSyncError(integrationId: string, lastError: string): Promise<void> {
+  const { integrations } = await import('@seiton/db')
+  await withDirectDb(async (db) => {
+    await db.update(integrations).set({ lastError }).where(eq(integrations.id, integrationId))
+  })
+}
+
 /** 作成済みの Issue との紐付けを直接投入し、作成の API が返すのと同じ形で返す */
 export async function seedIssueLink(params: {
   integrationId: string
   credentialId: string
   repository: string
   number: string
+  status?: 'open' | 'closed' | 'unavailable'
+  assignee?: string
 }) {
+  const { status = 'open', assignee = null } = params
   process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
   const { issueLinks } = await import('@seiton/db')
   const id = uniqueName('e2e-link')
@@ -518,12 +528,24 @@ export async function seedIssueLink(params: {
       integrationId: params.integrationId,
       subjectType: 'credential',
       credentialId: params.credentialId,
-      status: 'open',
+      status,
+      externalAssignee: assignee,
       externalContainer: params.repository,
       externalId: params.number,
       externalUrl: url,
       createdBy: E2E_ADMIN_USER.id,
     })
   })
-  return { id, subjectType: 'credential', subjectId: params.credentialId, number: params.number, url }
+  return { id, subjectType: 'credential', subjectId: params.credentialId, number: params.number, url, status, assignee }
+}
+
+/** 使い捨ての member を DB に作成する。組織から外すテストが、共有のユーザーを消さないようにする */
+export async function createMemberUser(): Promise<E2EUser> {
+  const name = uniqueName('removed')
+  const user = { id: crypto.randomUUID(), email: `${name}@e2e.example.com`, name, role: 'member' } as const
+  await withDirectDb(async (db) => {
+    const { users } = await import('@seiton/db')
+    await db.insert(users).values({ ...user, organizationId: E2E_ORG.id })
+  })
+  return user
 }

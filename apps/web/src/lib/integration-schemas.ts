@@ -5,6 +5,9 @@ import { CLOUDFLARE_API_TOKEN_MAX_LENGTH } from '@seiton/shared/cloudflare-api-t
 import { DEVIN_ORGANIZATION_ID_MAX_LENGTH } from '@seiton/shared/devin-api-key'
 import { ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH } from '@seiton/shared/onepassword-service-account-token'
 import {
+  AWS_ALL_REGIONS,
+  AWS_REGION_MAX,
+  AWS_REGION_REGEX,
   ONEPASSWORD_ACCOUNT_URL_ERROR_MESSAGE,
   ONEPASSWORD_ACCOUNT_URL_MAX_LENGTH,
   ONEPASSWORD_DEFAULT_SYNC_TAG,
@@ -191,7 +194,7 @@ export const integrationConfigSchema = z
     gcpAuthMethod: z.string().nullish(),
     cloudflareAccountId: z.string().nullish(),
     roleArn: z.string().max(2048).nullish(),
-    region: z.string().max(50).nullish(),
+    regions: z.union([z.literal(AWS_ALL_REGIONS), z.array(z.string().max(50)).max(AWS_REGION_MAX)]).nullish(),
     onepasswordSyncTag: z.string().max(ONEPASSWORD_SYNC_TAG_MAX_LENGTH).nullish(),
     onepasswordAccountUrl: z.string().max(ONEPASSWORD_ACCOUNT_URL_MAX_LENGTH).nullish(),
     issueRepository: z.string().max(ISSUE_REPOSITORY_MAX_LENGTH).nullish(),
@@ -202,9 +205,6 @@ export const integrationConfigSchema = z
 /** IAM ロール ARN の形式（例: arn:aws:iam::123456789012:role/seiton-scanner） */
 export const AWS_ROLE_ARN_REGEX = /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]+$/
 
-/** AWS リージョンコードの形式（例: ap-northeast-1, us-gov-west-1） */
-export const AWS_REGION_REGEX = /^[a-z]{2}(-[a-z]+)+-\d$/
-
 /**
  * AWS インテグレーションの接続設定スキーマ。
  * AWS はキーを預からず AssumeRole で連携するため、credential ではなく
@@ -212,8 +212,19 @@ export const AWS_REGION_REGEX = /^[a-z]{2}(-[a-z]+)+-\d$/
  */
 export const awsIntegrationConfigSchema = z.object({
   roleArn: z.string().trim().regex(AWS_ROLE_ARN_REGEX),
-  region: z.string().trim().regex(AWS_REGION_REGEX),
+  regions: z.union([
+    z.literal(AWS_ALL_REGIONS),
+    z
+      .array(z.string().trim().regex(AWS_REGION_REGEX))
+      .min(1)
+      .max(AWS_REGION_MAX)
+      .transform((regions) => [...new Set(regions)]),
+  ]),
 })
+
+/** awsIntegrationConfigSchema に合わない入力へのエラーメッセージ */
+export const AWS_CONFIG_ERROR =
+  'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。リージョンは 1 行に 1 つです。'
 
 /** integrationConfigSchema と許可リストのキーが一致していることを検証するために公開する */
 export const INTEGRATION_CONFIG_ALLOWED_KEYS = PUBLIC_INTEGRATION_CONFIG_KEYS

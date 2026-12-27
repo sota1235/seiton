@@ -123,16 +123,21 @@ function taskContent(task: TaskItem): TaskRowContent {
         ...credentialContent(task),
         guidance: '発行元のコンソールで失効させてください。失効を検知すると、次の段階に進みます',
       }
-    case 'issuer_dead':
+    case 'issuer_dead': {
+      const cleanup = task.activeLocationCount > 0 ? `設置先 ${task.activeLocationCount} 箇所から取り除き、` : ''
       return {
         ...credentialContent(task),
         meta:
           task.issuerStatus && `発行元の状態: ${ISSUER_STATUS_LABELS[task.issuerStatus] ?? task.issuerStatus}`,
+        // 無効化されただけのキーは発行元で有効に戻せる。アーカイブだけを促すと、削除を忘れたまま台帳から外れる
         guidance:
-          task.activeLocationCount > 0
-            ? `設置先 ${task.activeLocationCount} 箇所から取り除き、アーカイブしてください`
-            : 'アーカイブして棚卸しから外せます',
+          task.issuerStatus === 'inactive'
+            ? `発行元で有効に戻せる状態です。使わないなら、${cleanup}発行元で削除してからアーカイブしてください`
+            : cleanup
+              ? `${cleanup}アーカイブしてください`
+              : 'アーカイブして棚卸しから外せます',
       }
+    }
     case 'issuer_missing':
       return {
         ...credentialContent(task),
@@ -205,6 +210,14 @@ export function taskIssueSubject(task: TaskItem): IssueSubject | null {
   return { type: 'credential', id: task.credentialId }
 }
 
+/** Issue の状態と seiton の判定が食い違っているときに出す説明。開いていれば何も出さない */
+const ISSUE_STATUS_NOTES: Record<IssueLinkSummary['status'], string | null> = {
+  open: null,
+  closed:
+    'Issue は完了していますが、seiton ではまだ解消を確認できていません。発行元や設置先で対応した場合は、次のスキャンで確認します',
+  unavailable: 'Issue を確認できません。削除されたか、GitHub App で読めなくなっています',
+}
+
 export type TaskRowProps = {
   task: TaskItem
   /** 種別のバッジを出すか。種別ごとのタブではタブ名と重複するため出さない */
@@ -232,6 +245,7 @@ export function TaskRow({
 }: TaskRowProps) {
   const { href, serviceName, title, description, meta, guidance } = taskContent(task)
   const subject = taskIssueSubject(task)
+  const issueNote = issueLink && ISSUE_STATUS_NOTES[issueLink.status]
   const [error, setError] = useState<string | null>(null)
   // 同じ対象の別の行から作成できたら、この行に残っている失敗は古い
   if (issueLink && error) setError(null)
@@ -266,7 +280,16 @@ export function TaskRow({
       badge={showType && <Badge tone={TASK_TYPE_TONES[task.taskType]}>{TASK_TYPE_LABELS[task.taskType]}</Badge>}
       description={description}
       guidance={guidance}
-      meta={meta}
+      meta={
+        issueLink?.assignee ? (
+          <>
+            {meta && <span>{meta}</span>}
+            <span>Issue の担当者: {issueLink.assignee}</span>
+          </>
+        ) : (
+          meta
+        )
+      }
       actions={
         subject &&
         (issueLink ? (
@@ -287,6 +310,7 @@ export function TaskRow({
         ))
       }
     >
+      {issueNote && <p className="mt-2 text-xs text-warning">{issueNote}</p>}
       {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
     </ListRow>
   )

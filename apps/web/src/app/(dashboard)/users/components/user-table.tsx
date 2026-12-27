@@ -2,12 +2,14 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Dialog } from '@/components/dialog'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
 import { Button } from '@/components/ui/button'
 import { Field, Select } from '@/components/ui/field'
+import type { SubmitResult } from '@/lib/api-error'
 import { Table, TableBody, TableHead, TableRow, Td, Th } from '@/components/ui/table'
 
 export type UserTeam = {
@@ -29,6 +31,8 @@ export type UserTableProps = {
   currentUserId?: string
   canManageRoles?: boolean
   onRoleChange?: () => void
+  /** 渡したときだけ「組織から外す」を出す */
+  onRemove?: (id: string) => Promise<SubmitResult>
 }
 
 function ChangeRoleDialog({
@@ -109,7 +113,58 @@ function ChangeRoleDialog({
   )
 }
 
-export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }: UserTableProps) {
+function RemoveUserDialog({
+  user,
+  onClose,
+  onRemove,
+}: {
+  user: UserItem | null
+  onClose: () => void
+  onRemove: (id: string) => Promise<SubmitResult>
+}) {
+  const [removing, setRemoving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleConfirm() {
+    if (!user) return
+    setRemoving(true)
+    setError(null)
+    const result = await onRemove(user.id)
+    setRemoving(false)
+    if (result.ok) onClose()
+    else setError(result.error)
+  }
+
+  return (
+    <ConfirmDialog
+      open={user !== null}
+      title="組織から外しますか？"
+      error={error}
+      confirmLabel="組織から外す"
+      busyLabel="外しています..."
+      isBusy={removing}
+      onConfirm={handleConfirm}
+      onCancel={() => {
+        setError(null)
+        onClose()
+      }}
+    >
+      <div className="mb-4 space-y-3 text-sm text-muted-foreground">
+        <p>
+          <span className="font-medium text-foreground [overflow-wrap:anywhere]">{user?.name}</span>{' '}
+          はログインできなくなり、API トークンも失効します。もう一度入れるには、招待が必要です。
+        </p>
+        <p>
+          チームと、Credential などの管理者からも外れます。この人だけが管理者だったものは、あなたが管理者を引き継ぎます。これまでの操作の履歴は残ります。
+        </p>
+      </div>
+    </ConfirmDialog>
+  )
+}
+
+export function UserTable({ items, currentUserId, canManageRoles, onRoleChange, onRemove }: UserTableProps) {
+  const [removeTarget, setRemoveTarget] = useState<UserItem | null>(null)
+  const hasActions = canManageRoles || onRemove !== undefined
   const [dialogUser, setDialogUser] = useState<UserItem | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
@@ -130,7 +185,7 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
           <Th>ロール</Th>
           <Th>所属チーム</Th>
           <Th>メールアドレス</Th>
-          {canManageRoles && (
+          {hasActions && (
             <Th>
               <span className="sr-only">操作</span>
             </Th>
@@ -143,12 +198,21 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
               <Td className="whitespace-nowrap">{item.role === 'admin' ? '管理者' : 'メンバー'}</Td>
               <Td className="min-w-48 [overflow-wrap:anywhere]">{item.teams.map((team) => team.name).join('、') || '—'}</Td>
               <Td className="whitespace-nowrap">{item.email}</Td>
-              {canManageRoles && (
-                <Td className="text-right">
+              {hasActions && (
+                <Td>
                   {item.id !== currentUserId && (
-                    <Button size="sm" onClick={() => handleOpenChangeRole(item)}>
-                      ロールを変更
-                    </Button>
+                    <div className="flex justify-end gap-2">
+                      {canManageRoles && (
+                        <Button size="sm" onClick={() => handleOpenChangeRole(item)}>
+                          ロールを変更
+                        </Button>
+                      )}
+                      {onRemove && (
+                        <Button size="sm" variant="danger" onClick={() => setRemoveTarget(item)}>
+                          組織から外す
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </Td>
               )}
@@ -163,6 +227,9 @@ export function UserTable({ items, currentUserId, canManageRoles, onRoleChange }
         onClose={() => setDialogOpen(false)}
         onRoleChange={onRoleChange}
       />
+      {onRemove && (
+        <RemoveUserDialog user={removeTarget} onClose={() => setRemoveTarget(null)} onRemove={onRemove} />
+      )}
     </>
   )
 }

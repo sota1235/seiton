@@ -7,6 +7,7 @@ import {
   seedCredentialIssuerState,
   seedIssueIntegration,
   seedIssueLink,
+  seedIssueSyncError,
   uniqueName,
 } from './helpers'
 
@@ -112,6 +113,36 @@ test.describe('GitHub Issues', () => {
     await expect(createButtons).toHaveCount(2)
     await page.goto('/inbox')
     await expect(createButtons).toHaveCount(2)
+  })
+
+  test('同期した Issue の状態と、同期できない理由を表示する', async ({ page, request }) => {
+    const { integrationId } = await seedIssueIntegration(uniqueName('GitHub-Issues'), REPOSITORY)
+    const fixture = await createServiceFixture(request)
+    const seedTask = async (number: string, issue: { status: 'open' | 'closed' | 'unavailable'; assignee?: string }) => {
+      const name = uniqueName('cred')
+      const credential = await createCredential(request, fixture, { name })
+      const plan = await request.post(`/api/inventory/credentials/${credential.id}/planned-action`, {
+        data: { plannedAction: 'revoke' },
+      })
+      expect(plan.ok()).toBe(true)
+      await seedIssueLink({ integrationId, credentialId: credential.id, repository: REPOSITORY, number, ...issue })
+      return page.getByRole('listitem').filter({ hasText: name }).filter({ hasText: '廃止予定' })
+    }
+    const open = await seedTask('51', { status: 'open', assignee: 'alice' })
+    const closed = await seedTask('52', { status: 'closed' })
+    const unavailable = await seedTask('53', { status: 'unavailable' })
+
+    await page.goto('/inbox')
+    await expect(open).toContainText('Issue の担当者: alice')
+    await expect(open).not.toContainText('まだ解消を確認できていません')
+    // Issue が閉じられても、対応が必要な状態が残っていればタスクは消えない
+    await expect(closed).toContainText('まだ解消を確認できていません')
+    await expect(closed.getByRole('link', { name: 'Issue #52' })).toBeVisible()
+    await expect(unavailable).toContainText('Issue を確認できません')
+
+    await seedIssueSyncError(integrationId, 'GitHub App の認証に失敗しました')
+    await page.goto(`/integrations/${integrationId}`)
+    await expect(page.getByText('Issue を同期できていません: GitHub App の認証に失敗しました')).toBeVisible()
   })
 
   test('詳細にスキャンの操作を出さず、切断すると紐付けも終わる', async ({ page, request }) => {

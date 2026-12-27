@@ -43,7 +43,8 @@
 | [spec-inventory-lifecycle.md](specs/spec-inventory-lifecycle.md) | Credential / Location のライフサイクル・ステータス管理（active/archived の 2 状態 + 発行元ステータス同期・要対応の導出） |
 | [spec-cli.md](specs/spec-cli.md) | seiton CLI（ローカル AI エージェント向け。認証・コマンド体系・npm 配布・MCP 連携） |
 | [spec-note.md](specs/spec-note.md) | ノート（Note）による Credential / Location の束ね管理 |
-| [spec-issue-tracker.md](specs/spec-issue-tracker.md) | 要対応タスクからの Issue の作成と双方向同期（GitHub Issues から。作成まで実装済みで、同期は未実装） |
+| [spec-issue-tracker.md](specs/spec-issue-tracker.md) | 要対応タスクからの Issue の作成と双方向同期（GitHub Issues。Jira は未実装） |
+| [spec-leak-matching.md](specs/spec-leak-matching.md) | gitleaks などで見つかった漏洩キーと台帳の突合（AWS / Google Cloud から。画面は未実装） |
 | [spec-user-docs.md](specs/spec-user-docs.md) | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | [spec-unified-service.md](specs/spec-unified-service.md) | サービス定義の Credential / Location 統合 |
 | [spec-location-service-type.md](specs/spec-location-service-type.md) | Location のサービス / タイプ・Manual インテグレーション廃止 |

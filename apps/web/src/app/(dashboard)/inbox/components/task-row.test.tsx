@@ -70,6 +70,8 @@ describe('TaskRow', () => {
       subjectId: 'cred-1',
       number: '12',
       url: 'https://github.com/my-org/tasks/issues/12',
+      status: 'open',
+      assignee: null,
     } as const
     const noteUnattached: TaskItem = {
       taskType: 'note_unattached',
@@ -100,8 +102,47 @@ describe('TaskRow', () => {
       expect(readOnly).not.toContain('Issue の紐付けを解除')
     })
 
+    it('担当者がいれば出し、開いている間は説明を出さない', () => {
+      const open = html({ issueLink: { ...issueLink, assignee: 'alice' } })
+      expect(open).toContain('Issue の担当者: alice')
+      expect(open).not.toContain('まだ解消を確認できていません')
+      expect(html({ issueLink })).not.toContain('Issue の担当者')
+    })
+
+    it('Issue が完了・確認できないときは、タスクが残っている理由を出す', () => {
+      expect(html({ issueLink: { ...issueLink, status: 'closed' } })).toContain('まだ解消を確認できていません')
+      expect(html({ issueLink: { ...issueLink, status: 'unavailable' } })).toContain('Issue を確認できません')
+    })
+
     it('Note 未紐付けからは Issue を作れない', () => {
       expect(html({ task: noteUnattached, canManageIssues: true })).not.toContain('Issue を作成')
+    })
+  })
+
+  describe('発行元で失効', () => {
+    const issuerDead: Extract<TaskItem, { taskType: 'issuer_dead' }> = {
+      taskType: 'issuer_dead',
+      credentialId: 'cred-3',
+      credentialName: 'ci-deploy',
+      serviceName: 'AWS',
+      keyTypeName: 'IAM Access Key',
+      identifierHint: 'abcd',
+      issuerStatus: 'inactive',
+      activeLocationCount: 0,
+    }
+
+    it('無効化されただけのキーは、アーカイブの前に発行元での削除を促す', () => {
+      expect(render(issuerDead)).toContain('使わないなら、発行元で削除してからアーカイブしてください')
+      expect(render({ ...issuerDead, activeLocationCount: 2 })).toContain(
+        '使わないなら、設置先 2 箇所から取り除き、発行元で削除してからアーカイブしてください',
+      )
+    })
+
+    it('元に戻せない失効では、そのままアーカイブを促す', () => {
+      expect(render({ ...issuerDead, issuerStatus: 'expired' })).toContain('アーカイブして棚卸しから外せます')
+      expect(render({ ...issuerDead, issuerStatus: 'expired', activeLocationCount: 2 })).toContain(
+        '設置先 2 箇所から取り除き、アーカイブしてください',
+      )
     })
   })
 })

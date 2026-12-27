@@ -2,6 +2,7 @@ import http from 'node:http'
 import { PgBossScanQueue } from '@seiton/queue'
 import type { DrainResult } from '@seiton/queue'
 import { notifyDeadlines } from './deadline-notification'
+import { syncIssues } from './issue-sync'
 import { enqueueDailyScans, handleScanJob } from './worker-handlers'
 
 /**
@@ -17,6 +18,7 @@ import { enqueueDailyScans, handleScanJob } from './worker-handlers'
  *                         （Cloud Scheduler の日次トリガー 2:00 JST）
  * - POST /notify/daily  : 期限が近い・過ぎた Credential を Slack に通知する
  *                         （Cloud Scheduler の日次トリガー 9:00 JST）
+ * - POST /sync/issues  : 外部の Issue と状態を同期する（Cloud Scheduler が 5 分毎に呼ぶ）
  * - GET  /healthz       : Cloud Run のヘルスチェック
  *
  * 認証は Cloud Run の内部 ingress + IAM invoker で担保するため、
@@ -111,6 +113,17 @@ function createServer(queue: PgBossScanQueue): http.Server {
         .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
         .catch((err: unknown) => {
           console.error('[worker] /notify/daily failed:', err)
+          sendJson(res, 500, { status: 'error' })
+        })
+      return
+    }
+
+    if (req.method === 'POST' && url === '/sync/issues') {
+      // 一部の接続だけ失敗しても 200 を返す。次の呼び出しで続きから同期するため、再試行は要らない
+      syncIssues()
+        .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
+        .catch((err: unknown) => {
+          console.error('[worker] /sync/issues failed:', err)
           sendJson(res, 500, { status: 'error' })
         })
       return

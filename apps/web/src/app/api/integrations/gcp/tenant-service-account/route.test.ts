@@ -22,6 +22,7 @@ vi.mock('@seiton/db', () => ({
   recordTenantServiceAccount: vi.fn(),
 }))
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn(),
   and: (...conditions: unknown[]) => conditions,
   eq: (a: unknown, b: unknown) => [a, b],
 }))

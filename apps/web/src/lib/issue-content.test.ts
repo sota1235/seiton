@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IssueTask } from '@seiton/db'
-import { buildIssueContent, inlineCode, issueMarker } from './issue-content'
+import { issueMarker } from '@seiton/github-issues'
+import { buildIssueContent, inlineCode } from './issue-content'
 
 const expired: IssueTask = {
   taskType: 'expired',

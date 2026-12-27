@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import NextLink from 'next/link'
 import { useState } from 'react'
-import { ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl } from '@seiton/shared'
+import { AWS_ALL_REGIONS, ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl } from '@seiton/shared'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { ExternalLink } from '@/components/external-link'
@@ -103,6 +103,13 @@ export function IntegrationOverview({
         />
       )}
 
+      {isIssueIntegration && !isDisconnected && integration.lastError && (
+        <ErrorBanner
+          message={`Issue を同期できていません: ${integration.lastError}`}
+          className="[overflow-wrap:anywhere]"
+        />
+      )}
+
       <Section title="接続設定" data-testid="integration-settings-section">
         <dl className="-mx-5 divide-y border-y last:-mb-5 last:border-b-0">
           <Row label="表示名" action={canEdit && <RowButton onClick={() => setShowRenameDialog(true)}>変更する</RowButton>}>
@@ -197,7 +204,13 @@ export function IntegrationOverview({
               >
                 {awsInfo?.roleArn ? <Mono>{awsInfo.roleArn}</Mono> : null}
               </Row>
-              <Row label="リージョン">{awsInfo?.region ? <Mono>{awsInfo.region}</Mono> : null}</Row>
+              <Row label="リージョン">
+                {awsInfo?.regions === AWS_ALL_REGIONS ? (
+                  'すべてのリージョン'
+                ) : awsInfo?.regions.length ? (
+                  <Mono>{awsInfo.regions.join(', ')}</Mono>
+                ) : null}
+              </Row>
               <Row label="ExternalId"><Mono>{awsExternalId}</Mono></Row>
             </>
           )}
@@ -290,7 +303,7 @@ export function IntegrationOverview({
         onClose={() => setShowAWSConfigDialog(false)}
         integrationId={integration.id}
         currentRoleArn={awsInfo?.roleArn ?? null}
-        currentRegion={awsInfo?.region ?? null}
+        currentRegions={awsInfo?.regions ?? []}
         externalId={awsExternalId}
         onSaved={() => router.refresh()}
       />

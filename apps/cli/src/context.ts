@@ -10,6 +10,8 @@ import { readToken, type TokenStorage, type TokenStores } from './token-store'
 /** 外部とのやりとり。テストで差し替えられるようにまとめる */
 export type CliDeps = ProxyAuthDeps & {
   env: Env
+  /** カレントディレクトリが削除されていると失敗するため、使うコマンドだけが呼ぶ */
+  cwd: () => string
   isTTY: boolean
   stdout: (text: string) => void
   stderr: (text: string) => void

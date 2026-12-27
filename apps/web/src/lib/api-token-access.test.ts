@@ -55,6 +55,7 @@ const TOKEN_WRITABLE = [
   'POST inventory/credentials/[credentialId]/restore',
   'POST inventory/locations',
   'POST inventory/locations/[locationId]/restore',
+  'POST leaks/import',
   'POST notes',
   'POST notes/[noteId]/admins',
   'POST notes/[noteId]/credentials',

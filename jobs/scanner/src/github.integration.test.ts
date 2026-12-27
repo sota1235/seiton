@@ -117,7 +117,6 @@ async function createIntegrationFixture(): Promise<{
   await db.insert(organizations).values({
     id: organizationId,
     name: `itest-org-${organizationId}`,
-    domain: `itest-${organizationId}.example.com`,
   })
   await db.insert(integrations).values({
     id: integrationId,

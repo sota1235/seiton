@@ -24,6 +24,7 @@ vi.mock('@seiton/db', () => ({
   integrations: {},
 }))
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn(),
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
 }))

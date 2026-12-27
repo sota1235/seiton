@@ -11,6 +11,7 @@ export const RESOURCE_TYPES = {
   INTEGRATION: 'integration',
   API_TOKEN: 'api_token',
   ORGANIZATION: 'organization',
+  INVITATION: 'invitation',
 } as const
 
 export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
@@ -45,6 +46,10 @@ export const AUDIT_ACTIONS = {
   LOCATION_ADMIN_ADD: 'location_admin.add',
   LOCATION_ADMIN_REMOVE: 'location_admin.remove',
   USER_ROLE_UPDATE: 'user.role_update',
+  USER_INVITE: 'user.invite',
+  USER_INVITATION_CANCEL: 'user.invitation_cancel',
+  USER_JOIN: 'user.join',
+  USER_REMOVE: 'user.remove',
   // サービス（Credential / Location 共有）操作。
   // 旧 credential_service.* / location_service.* の監査行は履歴としてそのまま残る
   SERVICE_PRESET_ACTIVATE: 'service.preset_activate',
@@ -88,6 +93,9 @@ export const AUDIT_ACTIONS = {
   ISSUE_LINK_END: 'issue_link.end',
   API_TOKEN_CREATE: 'api_token.create',
   API_TOKEN_REVOKE: 'api_token.revoke',
+  // 漏洩したキーの取り込み。件数だけを残す（spec-leak-matching.md §6）
+  LEAK_IMPORT: 'leak.import',
+  ORGANIZATION_ALLOWED_DOMAINS_UPDATE: 'organization.allowed_domains_update',
   SLACK_NOTIFICATION_CHANNEL_UPDATE: 'organization.slack_notification_channel_update',
 } as const
 

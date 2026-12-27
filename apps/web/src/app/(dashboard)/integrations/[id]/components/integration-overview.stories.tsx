@@ -96,7 +96,7 @@ export const GCPWithOrganization: Story = {
 export const AWSWithRole: Story = {
   args: {
     integration: { ...baseIntegration, id: 'int_test003', type: 'aws', displayName: 'AWS (production)' },
-    info: bundle({ awsInfo: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' } }),
+    info: bundle({ awsInfo: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['ap-northeast-1', 'us-east-1'] } }),
     hasCredential: false,
     managedCredentialId: null,
     canUpdate: true,
@@ -159,5 +159,17 @@ export const GitHubIssues: Story = {
     info: bundle({
       gitHubIssuesInfo: { appId: '123456', installationId: '78901234', repository: 'my-org/security-tasks' },
     }),
+  },
+}
+
+export const GitHubIssuesSyncError: Story = {
+  args: {
+    ...GitHubIssues.args,
+    integration: {
+      ...baseIntegration,
+      type: 'github_issues',
+      displayName: 'GitHub Issues',
+      lastError: 'この Installation ID の GitHub App が見つかりません',
+    },
   },
 }

@@ -23,6 +23,7 @@
 - キューの処理: Cloud Scheduler が 2 分ごとに `POST /drain` を呼ぶ
 - 定期実行: Cloud Scheduler が毎日 2:00 JST に `POST /enqueue/daily` を呼ぶ。scanner が全テナント・全インテグレーションを列挙し、1 インテグレーション = 1 ジョブとして投入してから処理する
 - 期限の通知: Cloud Scheduler が毎日 9:00 JST に `POST /notify/daily` を呼ぶ（`docs/specs/spec-slack-app.md` §7）
+- Issue の同期: Cloud Scheduler が 5 分ごとに `POST /sync/issues` を呼ぶ（`docs/specs/spec-issue-tracker.md` §7）
 - 手動実行: Web UI の「スキャン実行」ボタン → `POST /api/integrations/:id/scan` → ジョブをキューに投入して **202 Accepted** を返す（web プロセス内ではスキャンしない）
 - scan_logs はジョブ投入時に `queued` で作成され、worker が `running` → `success` / `failed` に遷移させる。進行中（queued / running）のインテグレーションへの再投入は 409 で拒否される
 - 単発の手動実行（障害調査用）: `INTEGRATION_ID` / `ORGANIZATION_ID` を環境変数に指定して `src/index.ts` を直接実行する（従来どおり）
@@ -47,7 +48,7 @@
 | 対象 | 取得情報 |
 | --- | --- |
 | Secret Manager | Secret 名、プロジェクト ID、作成日、更新日、最終更新者（labels から取得） |
-| Service Account Keys | SA メールアドレス、キー ID、作成日、有効期限 |
+| Service Account Keys | SA メールアドレス、キー ID、作成日、有効期限、状態（有効 / 無効） |
 | API Keys | キー ID、表示名、制限の内容 |
 
 - 認証: テナント専用サービスアカウントの権限借用（キーレス）、またはサービスアカウントキー（`docs/specs/spec-gcp-keyless.md`）
@@ -115,9 +116,12 @@
 | IAM Access Keys | ユーザー名、アクセスキー ID、作成日、ステータス | `identity_credentials`（キーの実態の所在は特定できないため Location は作らない） |
 | Secrets Manager | Secret 名、ARN、作成日、最終更新日、タグ情報 | `identity_locations` |
 
-- 使用 SDK: AWS SDK v3（`@aws-sdk/client-iam`, `@aws-sdk/client-secrets-manager`）
+- 使用 SDK: AWS SDK v3（`@aws-sdk/client-account`, `@aws-sdk/client-iam`, `@aws-sdk/client-secrets-manager`）
 - 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）。キーを預からないため接続設定
-  （`integrations.config` の `roleArn` / `region`、いずれも非秘密）だけで完結する
+  （`integrations.config` の `roleArn` / `regions`、いずれも非秘密）だけで完結する。複数リージョンに対応する前の接続は
+  `region`（文字列）を持つため、`awsRegionsFromConfig` で両方を読む
+- リージョン: Secrets Manager は `regions` のすべてを、IAM は 1 回だけスキャンする。`regions` が `'all'` なら、
+  `account:ListRegions` でアカウントの有効なリージョンをスキャンのたびに調べる（既定）。一覧を取れなければ中止する
 - ExternalId: AssumeRole には常に組織 ID を渡す（`packages/shared/src/aws-external-id.ts`）。
   値はサーバー側で決め、API の入力や `integrations.config` からは受け取らない
 - 信頼ポリシーの確認: スキャンの最初にランダムな ExternalId で AssumeRole を試す。
@@ -144,6 +148,9 @@ fetch 層は例外を握りつぶして `{ items, failed }` を返す。一覧�
 場合（`failed: true`）は「対象が 0 件」と区別できないため、DB を一切変更せずに中止する。
 そのまま続けると soft-delete が全 Location を削除済みにしたうえでスキャンが成功扱いになり、
 権限不足がインベントリの消失として表面化してしまうため。
+Secrets Manager は、一部のリージョンだけ失敗したときは残りを反映して警告を残し（`partial`）、
+失敗したリージョンの Location を soft-delete の対象から外す。`regions` が `'all'` のとき、SCP による拒否は警告にせず info で記録する
+（使わせていないリージョンのために、毎回 `partial` になるのを防ぐ）。
 
 ### 2.4 処理フロー
 

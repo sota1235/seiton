@@ -86,6 +86,7 @@ export {
   teamBelongsToOrg,
 } from './services/tenant-validation'
 export {
+  removeUser,
   updateUserRole,
   UserServiceError,
 } from './services/user-service'
@@ -253,6 +254,25 @@ export type {
   CredentialDeadlineScope,
 } from './services/credential-deadline-service'
 export {
+  OrganizationServiceError,
+  listAllowedDomains,
+  updateAllowedDomains,
+} from './services/organization-service'
+export type { UpdateAllowedDomainsParams } from './services/organization-service'
+export {
+  InvitationServiceError,
+  listInvitations,
+  createInvitation,
+  cancelInvitation,
+} from './services/invitation-service'
+export type {
+  CancelInvitationParams,
+  CreateInvitationParams,
+  Invitation,
+} from './services/invitation-service'
+export { resolveSignIn } from './services/sign-in-service'
+export type { ResolveSignInParams, SignInResolution } from './services/sign-in-service'
+export {
   listSlackNotificationTargets,
   getSlackNotificationChannel,
   updateSlackNotificationChannel,
@@ -303,13 +323,24 @@ export {
   beginIssueLink,
   completeIssueLink,
   discardCreatingIssueLink,
+  endIssueLink,
   endIssueLinksForIntegrationInTx,
   findActiveIssueLink,
+  findActiveIssueLinkById,
   findIssueIntegration,
+  findResolvedIssueLinkIds,
   getIssueTasksForSubject,
   issueTaskSubject,
+  listActiveIssueLinks,
+  listIssueSyncTargets,
   listOpenIssueLinks,
+  markIssuesUnavailable,
+  recordIssueLinkError,
+  saveIssueStates,
+  setIssueSyncError,
   toIssueLinkSummary,
   unlinkIssue,
 } from './services/issue-link-service'
-export type { IssueLinkSummary, IssueSubject, IssueTask } from './services/issue-link-service'
+export type { IssueLink, IssueLinkSummary, IssueSubject, IssueTask } from './services/issue-link-service'
+export { importLeakFindings } from './services/leak-service'
+export type { ImportLeakFindingsParams, ImportLeakFindingsResult } from './services/leak-service'

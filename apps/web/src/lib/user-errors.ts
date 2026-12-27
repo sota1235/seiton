@@ -12,7 +12,11 @@ export function userErrorResponse(err: unknown): NextResponse | null {
     case 'NOT_FOUND':
       return NextResponse.json({ error: 'Not Found' }, { status: 404 })
     case 'SELF_ROLE_CHANGE':
+    case 'SELF_REMOVE':
+    case 'LAST_ADMIN':
       return NextResponse.json({ error: err.message }, { status: 400 })
+    case 'NOT_ADMIN':
+      return NextResponse.json({ error: err.message }, { status: 403 })
     default:
       return null
   }
