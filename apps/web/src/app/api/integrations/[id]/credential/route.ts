@@ -37,6 +37,7 @@ export const PUT = withAuth(
     permission: ['integration', 'update'],
     params: paramsSchema,
     body: credentialSchema,
+    secretFields: 'all',
     mapError: issueErrorResponse,
   },
   async ({ organizationId, actor, params, body }) => {

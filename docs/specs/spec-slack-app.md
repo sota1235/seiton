@@ -99,6 +99,8 @@ seitonが新しいシークレットを検知しました 🔍
 
 ### 3.5 回答後の処理
 
+用途・権限の欄にキーの値とみられる文字列があれば、API を呼ばず、モーダルを開いたまま該当の欄にエラーを出す（判定は [spec-web.md](spec-web.md) §3「キーの値の拒否」と同じ）。
+
 1. モーダル送信 → `POST /api/internal/enrichment` を呼び出して NHI を更新
 2. web 側で:
    - `identity_credentials` テーブルに Credential を登録

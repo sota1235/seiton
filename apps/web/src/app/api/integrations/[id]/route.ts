@@ -29,6 +29,7 @@ import { integrationErrorResponse } from '@/lib/integration-errors'
 import { issueErrorResponse } from '@/lib/issue-errors'
 import { verifyIssueIntegration } from '@/lib/issue-integration'
 import { idSchema } from '@/lib/schemas'
+import { secretInputResponse } from '@/lib/secret-input'
 import {
   AWS_CONFIG_ERROR,
   awsIntegrationConfigSchema,
@@ -71,6 +72,8 @@ export const PATCH = withAuth(
       return NextResponse.json({ error: '表示名は 1〜200 文字で入力してください' }, { status: 400 })
     }
     const body = bodyParsed.data
+    const rejected = secretInputResponse(body)
+    if (rejected) return rejected
 
     // 型ごとに config を検証する。対応していない型では config の変更を受け付けない
     // （任意のキーを保存できると一覧 API から見える config に秘密情報を書き込めてしまう）

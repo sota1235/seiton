@@ -1,11 +1,25 @@
 import type { App } from '@slack/bolt'
-import { toManualPermissions, type ManualPermissions } from '@seiton/shared'
+import { containsSecretValue, toManualPermissions, type ManualPermissions } from '@seiton/shared'
 import type { WebApiClient } from '../client/web-api'
 import { parseEnrichmentModalMetadata } from './payload'
 import { notifyHandlerError, type MessagePoster } from './error-notice'
 
+const SECRET_INPUT_ERROR =
+  'キーやトークンの値とみられる文字列が入っています。値を消してから送信してください'
+
 export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
   app.view('enrichment_submit', async ({ ack, view, body, client }) => {
+    const values = view.state.values
+
+    // 値が紛れていれば、モーダルを閉じずに該当の欄へエラーを出す（web 側でも拒否される）
+    const errors: Record<string, string> = {}
+    for (const [blockId, actionId] of [['purpose', 'purpose_input'], ['permissions', 'permissions_input']] as const) {
+      if (containsSecretValue(values[blockId]?.[actionId]?.value ?? '')) errors[blockId] = SECRET_INPUT_ERROR
+    }
+    if (Object.keys(errors).length > 0) {
+      await ack({ response_action: 'errors', errors })
+      return
+    }
     await ack()
 
     const slackUserId = body.user.id
@@ -20,7 +34,6 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
     }
 
     const { locationId, organizationId } = metadata
-    const values = view.state.values
 
     const serviceId = values['service']?.['service_select']?.selected_option?.value ?? ''
     const keyTypeId = values['key_type']?.['key_type_select']?.selected_option?.value ?? ''

@@ -108,6 +108,34 @@ describe('enrichment_submit handler', () => {
     )
   })
 
+  it('用途や権限にキーの値が入っていれば、該当の欄にエラーを出して送らない', async () => {
+    const ack = vi.fn().mockResolvedValue(undefined)
+    // 本物の値と間違われないよう、実行時に組み立てる
+    const secret = `ghp_${'aB3dE6gH9k'.repeat(4)}`
+
+    await handler({
+      ack,
+      view: {
+        private_metadata: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1', organizationId: 'org-1' }),
+        state: {
+          values: {
+            purpose: { purpose_input: { value: `値は ${secret}` } },
+            permissions: { permissions_input: { value: 'repo' } },
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(ack).toHaveBeenCalledTimes(1)
+    expect(ack).toHaveBeenCalledWith({
+      response_action: 'errors',
+      errors: { purpose: expect.stringContaining('値を消してから') },
+    })
+    expect(mocks.submitEnrichment).not.toHaveBeenCalled()
+  })
+
   it('権限欄が空の場合は permissions を送らない', async () => {
     const ack = vi.fn().mockResolvedValue(undefined)
 

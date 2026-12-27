@@ -46,6 +46,7 @@ export const POST = withAuth(
     sessionOnly: true,
     permission: ['integration', 'create'],
     body: createIntegrationSchema,
+    secretFields: ['credential'],
     mapError: (err) =>
       issueErrorResponse(err) ??
       // 種別ごとの一意制約は Issue 用の接続にだけある。事前の確認をすり抜けた同時の接続がここに来る

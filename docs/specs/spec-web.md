@@ -273,6 +273,14 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 - **slack-app → API**: 共有シークレット `INTERNAL_API_SECRET`（`Authorization: Bearer <secret>`）と `x-organization-id` ヘッダー。Google-signed ID Token への置き換えは未実装
 - **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。権限不足時は 403 を返す。各ルートは `withAuth({ permission: [resource, action], params, body, mapError }, handler)` で権限チェック・パスパラメータ／ボディの Zod 検証・サービス層エラーの HTTP 変換を宣言し、ハンドラには検証済みの入力だけが渡る（`apps/web/src/lib/api-auth.ts` / `api-route.ts`）。宣言に収まらない独自フローを持つルートは `requirePermission(authCtx, resource, action)` の early return を直接使う
 
+### キーの値の拒否
+
+「NHI の値は DB に保存しない」を守るため、ボディにキーやトークンの値とみられる文字列があれば、保存せずに 400（`code`: `SECRET_DETECTED`）を返す。レスポンスに値は含めない。
+
+- `runRoute`（`withAuth` / `withInternalAuth` の共通処理）が、入れ子を含むすべての文字列を既定で調べる。新しいルートも自動で対象になる。`req.json()` を直接読むルートは `secretInputResponse` を自分で呼ぶ（`apps/web/src/lib/secret-input.test.ts` が呼び忘れを検査する）
+- 値を受け取ってよいのは、暗号化して credentials DB に保存する認証情報の登録だけで、`secretFields` に項目を宣言する。同じボディでも表示名などは調べる
+- 判定は `packages/shared/src/secret-value.ts` で、CLI・MCP・Slack のモーダルと共用する。発行元ごとの形式に合う値と秘密鍵だけを対象にし、`x` が 8 文字以上続く伏せ字と、公開の識別子である AWS のアクセスキー ID は通す。AWS のシークレットアクセスキーのように決まった形のない値は見つけられない
+
 ### 3.1 認証
 
 | メソッド | パス | 概要 |

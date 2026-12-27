@@ -76,6 +76,33 @@ test.describe('ノート管理', () => {
     await expect(page.locator('script:not([src])').filter({ hasText: 'alert("xss")' })).toHaveCount(0)
   })
 
+  test('メモにキーの値が入っていると保存されず、値を消せばそのまま保存できる', async ({ page, request }) => {
+    const note = await createNote(request, uniqueName('Note-Secret'))
+    // 本物の値と間違われないよう、実行時に組み立てる
+    const secret = `ghp_${'aB3dE6gH9k'.repeat(4)}`
+    const messages: string[] = []
+    page.on('dialog', async (dialog) => {
+      messages.push(dialog.message())
+      await dialog.accept()
+    })
+
+    await page.goto(`/notes/${note.id}`)
+    const bodySection = page.getByTestId('note-body-section')
+    await bodySection.getByRole('button', { name: 'メモを編集' }).click()
+    const editor = bodySection.getByRole('textbox')
+    await editor.fill(`デプロイ用のキー: ${secret}`)
+    await bodySection.getByRole('button', { name: '保存する' }).click()
+
+    // 入力は残り、値はメッセージに出ない
+    await expect.poll(() => messages).toEqual([expect.stringContaining('キーやトークンの値とみられる文字列')])
+    expect(messages[0]).not.toContain(secret)
+    await expect(editor).toHaveValue(`デプロイ用のキー: ${secret}`)
+
+    await editor.fill('デプロイ用のキー（末尾 gH9k）')
+    await bodySection.getByRole('button', { name: '保存する' }).click()
+    await expect(bodySection.getByText('デプロイ用のキー（末尾 gH9k）')).toBeVisible()
+  })
+
   test('ノートに Credential を紐付け・解除できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     await createCredential(request, fixture)
