@@ -112,7 +112,7 @@ describe('POST /api/integrations', () => {
     )
 
     expect(res.status).toBe(409)
-    expect((await res.json()).error).toContain('カスタムサービスの名前を変更')
+    expect((await res.json()).error).toContain('カスタムサービスを削除')
     expect(mocks.insert).not.toHaveBeenCalled()
   })
 
