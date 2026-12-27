@@ -20,7 +20,7 @@ const credential = {
 }
 const TOKEN = 'ghs_secret-installation-token'
 
-type Reply = { status: number; body: unknown } | Error
+type Reply = { status: number; body: unknown; headers?: Record<string, string> } | Error
 type Call = { method: string; url: URL; body: unknown }
 
 const installation = { id: 456, permissions: { issues: 'write', metadata: 'read' } }
@@ -34,6 +34,7 @@ const repository = {
 const createdIssue = {
   number: 12,
   node_id: 'I_12',
+  state: 'open',
   html_url: 'https://evil.example.com/phish',
   updated_at: '2026-12-01T00:00:00Z',
 }
@@ -41,6 +42,11 @@ const createdIssue = {
 /** GitHub の応答を差し替える。パスの末尾で引き、通信はしない */
 let replies: Record<string, Reply | ((call: Call) => Reply)>
 let calls: Call[]
+
+/** ヘッダーを受け取った後、本文の途中で切断された応答 */
+const CUT_OFF = Symbol('cut off')
+const brokenStream = () =>
+  new ReadableStream({ start: (controller) => controller.error(new TypeError('terminated')) })
 
 const ok = (body: unknown): Reply => ({ status: 200, body })
 const fail = (status: number): Reply => ({ status, body: { message: `raw ${status} ${TOKEN}` } })
@@ -70,9 +76,9 @@ beforeEach(() => {
     if (!entry) throw new Error(`unexpected request: ${call.method} ${url.pathname}`)
     const reply = typeof entry === 'function' ? entry(call) : entry
     if (reply instanceof Error) throw reply
-    return new Response(JSON.stringify(reply.body), {
+    return new Response(reply.body === CUT_OFF ? brokenStream() : JSON.stringify(reply.body), {
       status: reply.status,
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...reply.headers },
     })
   })
 })
@@ -152,6 +158,7 @@ describe('createGitHubIssue', () => {
   it.each([
     ['4xx は作られていない', fail(422), 'REJECTED'],
     ['5xx は作られたか分からない', fail(502), 'UNKNOWN_RESULT'],
+    ['本文の受信中の切断は作られたか分からない', { status: 201, body: CUT_OFF }, 'UNKNOWN_RESULT'],
     ['時間切れは作られたか分からない', new DOMException('timed out', 'TimeoutError') as Error, 'UNKNOWN_RESULT'],
     ['切断は作られたか分からない', new TypeError('fetch failed'), 'UNKNOWN_RESULT'],
   ])('%s', async (_, reply, code) => {
@@ -267,7 +274,7 @@ describe('同期', () => {
   })
 
   it.each([
-    [403, 'UNAVAILABLE'],
+    [403, 'REJECTED'],
     [429, 'UNAVAILABLE'],
     [502, 'UNAVAILABLE'],
     [422, 'REJECTED'],
@@ -281,9 +288,27 @@ describe('同期', () => {
     }
   })
 
+  it('本文の受信中に切れた応答は、見つからないことや別の Issue として扱わない', async () => {
+    replies[LIST] = ok(CUT_OFF)
+    replies[ISSUE] = ok(CUT_OFF)
+    expect((await errorOf(list())).code).toBe('UNAVAILABLE')
+    expect((await errorOf(get())).code).toBe('UNAVAILABLE')
+  })
+
+  it.each([{ 'retry-after': '60' }, { 'x-ratelimit-remaining': '0' }])('403 でも回数の制限なら続けない: %o', async (headers) => {
+    replies[ISSUE] = { status: 403, body: {}, headers }
+    expect((await errorOf(get())).code).toBe('UNAVAILABLE')
+  })
+
+  it('アーカイブされたリポジトリの Issue は閉じようとしない', async () => {
+    replies['GET /repos/my-org/tasks'] = ok({ ...repository, archived: true })
+    expect(await closeGitHubIssue(await openIssuesClient(credential), 'my-org/tasks', 12)).toBe(false)
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false)
+  })
+
   it('完了として閉じる', async () => {
     replies['PATCH /repos/my-org/tasks/issues/12'] = ok(issue)
-    await closeGitHubIssue(await openIssuesClient(credential), 'my-org/tasks', 12)
+    expect(await closeGitHubIssue(await openIssuesClient(credential), 'my-org/tasks', 12)).toBe(true)
     expect(calls.at(-1)?.body).toEqual({ state: 'closed', state_reason: 'completed' })
   })
 

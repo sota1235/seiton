@@ -434,17 +434,15 @@ export async function recordIssueLinkError(organizationId: string, linkId: strin
     .where(and(eq(issueLinks.id, linkId), eq(issueLinks.organizationId, organizationId)))
 }
 
-/** 紐付けがまだ同期中か。GitHub に書き込む直前に、人が外していないかを確かめる */
-export async function isIssueLinkActive(organizationId: string, linkId: string): Promise<boolean> {
-  const row = await db.query.issueLinks.findFirst({
-    columns: { id: true },
+/** 同期中の紐付けを読み直す。GitHub に書き込む直前に、人が外したり対象が削除されたりしていないかを確かめる */
+export async function findActiveIssueLinkById(organizationId: string, linkId: string): Promise<IssueLinkRow | undefined> {
+  return db.query.issueLinks.findFirst({
     where: and(
       eq(issueLinks.id, linkId),
       eq(issueLinks.organizationId, organizationId),
       isNull(issueLinks.endedAt),
     ),
   })
-  return row !== undefined
 }
 
 /** 同期を終える。すでに終わっていたら何もせず false を返す */

@@ -2,8 +2,8 @@ import {
   completeIssueLink,
   discardCreatingIssueLink,
   endIssueLink,
+  findActiveIssueLinkById,
   findResolvedIssueLinkIds,
-  isIssueLinkActive,
   listActiveIssueLinks,
   listIssueSyncTargets,
   markIssuesUnavailable,
@@ -94,12 +94,19 @@ async function syncIntegration(target: Target): Promise<void> {
   if (!credential) throw new GitHubIssuesError('認証情報が設定されていません', 'INVALID_CONNECTION')
   const octokit = await openIssuesClient(credential)
 
-  await reconcileCreatingLinks(target, credential)
+  // 読めないリポジトリがあっても、ほかのリポジトリの同期は続ける
+  const errors: unknown[] = []
+  for (const link of await listActiveIssueLinks(target)) {
+    if (link.status !== 'creating') continue
+    try {
+      await reconcileCreatingLink(target, credential, link)
+    } catch (err) {
+      errors.push(err)
+    }
+  }
 
   const links = await listActiveIssueLinks(target)
   const repositories = new Set(links.filter(isCreated).map((link) => link.externalContainer))
-  // 読めないリポジトリがあっても、ほかのリポジトリの同期は続ける
-  const errors: unknown[] = []
   for (const repository of repositories) {
     try {
       await syncRepository({ target, octokit, repository })
@@ -117,19 +124,16 @@ function isCreated(link: IssueLink): link is CreatedLink {
 }
 
 /** 作成の成否が分からないまま残った行を、GitHub を調べて引き取るか消す */
-async function reconcileCreatingLinks(target: Target, credential: Credential): Promise<void> {
+async function reconcileCreatingLink(target: Target, credential: Credential, link: IssueLink): Promise<void> {
   const { organizationId } = target
-  for (const link of await listActiveIssueLinks(target)) {
-    if (link.status !== 'creating') continue
-    // 作成の処理がまだ続いているかもしれない
-    if (Date.now() - link.createdAt.getTime() < CREATING_TIMEOUT_MS) continue
-    const issue = await findGitHubIssueByMarker(credential, link.externalContainer, {
-      marker: issueMarker(link.id),
-      createdAfter: link.createdAt,
-    })
-    if (issue) await completeIssueLink({ organizationId, linkId: link.id, issue, actor: SYSTEM_ACTOR })
-    else await discardCreatingIssueLink(organizationId, link.id)
-  }
+  // 作成の処理がまだ続いているかもしれない
+  if (Date.now() - link.createdAt.getTime() < CREATING_TIMEOUT_MS) return
+  const issue = await findGitHubIssueByMarker(credential, link.externalContainer, {
+    marker: issueMarker(link.id),
+    createdAfter: link.createdAt,
+  })
+  if (issue) await completeIssueLink({ organizationId, linkId: link.id, issue, actor: SYSTEM_ACTOR })
+  else await discardCreatingIssueLink(organizationId, link.id)
 }
 
 type RepositoryContext = { target: Target; octokit: InstallationOctokit; repository: string }
@@ -175,6 +179,8 @@ async function pullIssueStates(context: RepositoryContext): Promise<void> {
     }
   }
 
+  // 一覧を取得できていないときに一部だけ保存すると、次の起点が進んで残りの更新を取りこぼす。最後にまとめて保存する
+  const pending: Parameters<typeof saveIssueStates>[0]['states'] = []
   const staleBefore = syncedAt.getTime() - STALE_MS
   for (const link of isListComplete ? await listRepositoryLinks(context) : links) {
     const isFresh = link.lastSyncedAt !== null && link.lastSyncedAt.getTime() > staleBefore
@@ -182,12 +188,15 @@ async function pullIssueStates(context: RepositoryContext): Promise<void> {
     await withLinkError(organizationId, link, async () => {
       const issue = await getGitHubIssue(octokit, repository, Number(link.externalId))
       if (issue && isSameIssue(link, issue)) {
-        await saveIssueStates({ organizationId, states: [{ linkId: link.id, ...issue }], syncedAt })
+        const state = { linkId: link.id, ...issue }
+        if (isListComplete) await saveIssueStates({ organizationId, states: [state], syncedAt })
+        else pending.push(state)
       } else {
         await markIssuesUnavailable(organizationId, [link.id])
       }
     })
   }
+  await saveIssueStates({ organizationId, states: pending, syncedAt })
 }
 
 /** seiton → Issue: 解消した対象の Issue を閉じ、対象が削除されたものは同期だけを終える */
@@ -197,27 +206,31 @@ async function endFinishedLinks(context: RepositoryContext): Promise<void> {
   const resolvedIds = await findResolvedIssueLinkIds(organizationId, links)
 
   for (const link of links) {
-    const isSubjectDeleted = link.credentialId === null && link.locationId === null
-    if (!isSubjectDeleted && !resolvedIds.has(link.id)) continue
-    await withLinkError(organizationId, link, () => endLink(context, link, isSubjectDeleted ? 'subject_deleted' : 'resolved'))
+    if (!isSubjectDeleted(link) && !resolvedIds.has(link.id)) continue
+    await withLinkError(organizationId, link, () => endLink(context, link))
   }
+}
+
+function isSubjectDeleted(link: IssueLink): boolean {
+  return link.credentialId === null && link.locationId === null
 }
 
 async function endLink(
   { target: { organizationId }, octokit, repository }: RepositoryContext,
   link: CreatedLink,
-  reason: 'resolved' | 'subject_deleted',
 ): Promise<void> {
   const number = Number(link.externalId)
   // 書き込む直前に、同じ Issue がまだ開いていて、人が紐付けを外していないことを確かめる
   const issue = link.status === 'open' ? await getGitHubIssue(octokit, repository, number) : null
   const isWritable = issue !== null && issue.isOpen && isSameIssue(link, issue)
-  if (!(await isIssueLinkActive(organizationId, link.id))) return
+  const current = await findActiveIssueLinkById(organizationId, link.id)
+  if (!current) return
+  // 判定している間に記録が削除されると、タスクもなくなる。解消と取り違えて閉じない
+  const reason = isSubjectDeleted(current) ? 'subject_deleted' : 'resolved'
 
-  const isIssueClosed = isWritable && reason === 'resolved'
-  if (isIssueClosed) await closeGitHubIssue(octokit, repository, number)
+  const isIssueClosed = isWritable && reason === 'resolved' && (await closeGitHubIssue(octokit, repository, number))
   const ended = await endIssueLink({ organizationId, linkId: link.id, reason, isIssueClosed, actor: SYSTEM_ACTOR })
-  if (!ended || !isWritable) return
+  if (!ended || !isWritable || (reason === 'resolved' && !isIssueClosed)) return
 
   // コメントは繰り返すと増えるため、同期を終えた後に 1 回だけ試す。失敗しても結果は変わらない
   try {

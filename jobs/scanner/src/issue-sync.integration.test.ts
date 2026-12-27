@@ -52,6 +52,7 @@ let github: {
   issues: Map<number, FakeIssue>
   comments: { number: number; body: string }[]
   visibility: string
+  archived?: boolean
   failures: Record<string, number>
   calls: string[]
   onRequest?: (call: string) => Promise<void>
@@ -70,7 +71,7 @@ function respond(method: string, url: URL, body: Record<string, unknown>): { sta
       body: { token: 't', expires_at: '2999-01-01T00:00:00Z', permissions: { issues: 'write', metadata: 'read' } },
     }
   }
-  if (path === `/repos/${REPO}`) return { status: 200, body: { full_name: REPO, visibility: github.visibility } }
+  if (path === `/repos/${REPO}`) return { status: 200, body: { full_name: REPO, visibility: github.visibility, archived: github.archived ?? false } }
   if (path === `/repos/${REPO}/issues`) {
     const since = new Date(url.searchParams.get('since')!)
     return { status: 200, body: [...github.issues.values()].filter((issue) => new Date(issue.updated_at) >= since) }
@@ -277,6 +278,31 @@ describe('seiton → Issue', () => {
     expect(github.comments).toEqual([])
   })
 
+  it('アーカイブされたリポジトリでは、閉じられないまま同期を終える', async () => {
+    const link = await seedLink(1)
+    github.issues.set(1, fakeIssue(1))
+    github.archived = true
+    await resolve(link.credentialId)
+    await syncIssues()
+    expect(patches()).toEqual([])
+    expect(github.comments).toEqual([])
+    expect(await linkOf(link.id)).toMatchObject({ status: 'open', endReason: 'resolved' })
+    expect(await syncErrorOf()).toBeNull()
+  })
+
+  it('解消と判定した後に記録が削除されたら、閉じない', async () => {
+    const link = await seedLink(1, { lastSyncedAt: new Date() })
+    github.issues.set(1, fakeIssue(1))
+    await resolve(link.credentialId)
+    github.onRequest = async (call) => {
+      if (call !== `GET /repos/${REPO}/issues/1`) return
+      await db.delete(identityCredentials).where(eq(identityCredentials.id, link.credentialId))
+    }
+    await syncIssues()
+    expect(patches()).toEqual([])
+    expect((await linkOf(link.id))?.endReason).toBe('subject_deleted')
+  })
+
   it('閉じる直前に人が紐付けを外していたら、Issue に触らない', async () => {
     const link = await seedLink(1, { lastSyncedAt: new Date() })
     github.issues.set(1, fakeIssue(1))
@@ -326,6 +352,36 @@ describe('失敗したとき', () => {
     github.failures = {}
     await syncIssues()
     expect(await linkOf(rejected.id)).toMatchObject({ endReason: 'resolved', lastError: null })
+  })
+
+  it('更新が多すぎて個別に取得している途中で失敗したら、一部だけを保存しない', async () => {
+    const lastSyncedAt = new Date(Date.now() - HOUR_MS)
+    const links = [await seedLink(1, { lastSyncedAt }), await seedLink(2, { lastSyncedAt })]
+    // 一覧の上限（100 件 × 20 ページ）を必ず超えるよう、どのページにも 100 件を返す
+    for (let number = 1; number <= 100; number++) github.issues.set(number, fakeIssue(number, { state: 'closed' }))
+    github.failures[`GET /repos/${REPO}/issues/2`] = 502
+    await syncIssues()
+    for (const { id } of links) expect(await linkOf(id)).toMatchObject({ status: 'open', lastSyncedAt })
+
+    github.failures = {}
+    await syncIssues()
+    for (const { id } of links) expect((await linkOf(id))?.status).toBe('closed')
+  })
+
+  it('照合に失敗しても、ほかのリポジトリの同期は続ける', async () => {
+    const creating = await seedLink(0, {
+      status: 'creating',
+      externalContainer: 'my-org/blocked',
+      externalId: null,
+      createdAt: new Date(Date.now() - HOUR_MS),
+    })
+    const link = await seedLink(1)
+    github.issues.set(1, fakeIssue(1, { state: 'closed' }))
+    github.failures['GET /repos/my-org/blocked/issues'] = 451
+    await syncIssues()
+    expect((await linkOf(creating.id))?.status).toBe('creating')
+    expect((await linkOf(link.id))?.status).toBe('closed')
+    expect(await syncErrorOf()).not.toBeNull()
   })
 
   it('コメントに失敗しても、同期は終わったものとする', async () => {

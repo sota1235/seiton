@@ -41,6 +41,16 @@ export type IssueRepository = {
   octokit: InstallationOctokit
 }
 
+/**
+ * Octokit は、本文の受信中に切断や時間切れが起きても例外にせず、空の本文を成功として返す。
+ * 中身のない応答を、別の Issue や空の番号として扱わないために確かめる
+ */
+function assertIssueReceived(issue: { number?: unknown; node_id?: unknown; state?: unknown }): void {
+  if (typeof issue.number !== 'number' || typeof issue.node_id !== 'string' || typeof issue.state !== 'string') {
+    throw new Error('GitHub の応答を最後まで受信できませんでした')
+  }
+}
+
 export type GitHubIssue = { number: number; nodeId: string; url: string; updatedAt: Date }
 
 /** 応答が来ないまま待ち続けないよう、認証を含むすべてのリクエストに期限を付ける */
@@ -166,6 +176,7 @@ export async function createGitHubIssue(
   const { owner, repo } = repositoryParams(repository.fullName)
   try {
     const { data } = await repository.octokit.request('POST /repos/{owner}/{repo}/issues', { owner, repo, ...content })
+    assertIssueReceived(data)
     return toGitHubIssue(repository.fullName, data)
   } catch (err) {
     console.error('[github-issues] Issue の作成に失敗しました', { status: httpStatus(err) })
@@ -278,13 +289,20 @@ function isNotFound(err: unknown): boolean {
   return status === 404 || status === 410
 }
 
+/** 回数の制限か。GitHub は 429 だけでなく、権限の不足と同じ 403 でも返す */
+function isRateLimited(err: unknown): boolean {
+  const status = httpStatus(err)
+  if (status === 429) return true
+  const headers = (err as { response?: { headers?: Record<string, unknown> } }).response?.headers ?? {}
+  return status === 403 && (headers['retry-after'] !== undefined || String(headers['x-ratelimit-remaining']) === '0')
+}
+
 /**
- * 同期中の失敗。REJECTED はその Issue だけの問題で、UNAVAILABLE は続けても失敗する見込みのもの。
- * GitHub は回数制限を 403 でも返すため、403 は UNAVAILABLE に含める
+ * 同期中の失敗。REJECTED はその Issue だけの問題で、UNAVAILABLE は続けても失敗する見込みのもの
  */
 function syncError(err: unknown, action: string): GitHubIssuesError {
   const status = httpStatus(err)
-  const isConnectionWide = !isRejected(err) || status === 401 || status === 403 || status === 429
+  const isConnectionWide = !isRejected(err) || status === 401 || isRateLimited(err)
   return new GitHubIssuesError(
     `GitHub で${action}に失敗しました${status === null ? '' : `（HTTP ${status}）`}`,
     isConnectionWide ? 'UNAVAILABLE' : 'REJECTED',
@@ -350,6 +368,7 @@ export async function getGitHubIssue(
       ...repositoryParams(repository),
       issue_number: number,
     })
+    assertIssueReceived(data)
     return toIssueState(data)
   } catch (err) {
     if (isNotFound(err)) return null
@@ -357,18 +376,23 @@ export async function getGitHubIssue(
   }
 }
 
+/** 完了として閉じる。リポジトリがアーカイブされていて書き込めなければ、何もせず false を返す */
 export async function closeGitHubIssue(
   octokit: InstallationOctokit,
   repository: string,
   number: number,
-): Promise<void> {
+): Promise<boolean> {
+  const params = repositoryParams(repository)
   try {
+    const { data } = await octokit.request('GET /repos/{owner}/{repo}', params)
+    if (data.archived) return false
     await octokit.request('PATCH /repos/{owner}/{repo}/issues/{issue_number}', {
-      ...repositoryParams(repository),
+      ...params,
       issue_number: number,
       state: 'closed',
       state_reason: 'completed',
     })
+    return true
   } catch (err) {
     throw syncError(err, ' Issue を閉じる処理')
   }
