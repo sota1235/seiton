@@ -340,7 +340,7 @@ Credential 側の作成ダイアログ（サービス / キータイプ選択）
 
 ### 7.5 Slack 通知・Inbox 表示
 
-Location の表示ラベル（`slack-messages.ts` / `task-card` 等）は `integrationType` のラベルマッピングを
+Location の表示ラベル（`slack-messages.ts` / `task-row` 等）は `integrationType` のラベルマッピングを
 サービス名・タイプ名の直接表示に置き換える。
 
 ---

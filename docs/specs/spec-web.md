@@ -59,8 +59,8 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 
 **画面**
 
-- 種別ごとのタブと件数。選んだタブは URL の `tab` に残る
-- 「自分のタスク」での絞り込み（URL の `myTask`）
+- 種別ごとのタブと件数。0 件の種別のタブは出さない（選んでいるタブは残す）。選んだタブは URL の `tab` に残る
+- 「自分のタスクだけ」での絞り込み（URL の `myTask`）
 - 各タスクから、対象の Location / Credential の詳細へ移動して対応する
 
 ---
@@ -79,7 +79,7 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 | Secret 名 | GitHub Actions Secret 名、Google Cloud Secret Manager 名、など |
 | インテグレーション | GitHub / Google Cloud / AWS |
 | プロジェクト/リポジトリ | 所属するリポジトリ名、Google Cloud プロジェクト名など |
-| 紐付け状態 | 紐付け済み / 未紐付け |
+| Credential | 紐付いている Credential の名前（複数なら 1 件目と残りの件数）。稼働中のものを優先し、なければ「未紐付け」 |
 | 最終スキャン | 最後にスキャンで確認された日時 |
 
 #### Credential ビュー（何のキーか）
@@ -88,11 +88,11 @@ MVP では Google OAuth のみでサインイン。初回ログイン時は orga
 
 | カラム | 内容 |
 | --- | --- |
-| サービス名 | Stripe / AWS IAM / Google Cloud Service Account など |
-| 種別 | API Key / IAM Access Key / SA Key など |
+| サービス | Stripe / AWS IAM / Google Cloud Service Account など |
+| キータイプ | API Key / IAM Access Key / SA Key など |
 | 権限スコープ | 付与されているロール・スコープの概要 |
-| 設置場所数 | 何箇所の Location にデプロイされているか |
-| オーナー / チーム | 管理者 |
+| 設置場所 | 何箇所の Location にデプロイされているか。0 箇所なら「未紐付け」 |
+| オーナーチーム | 管理するチーム |
 | 最終ローテーション | 最後にローテーションされた日時 |
 
 **共通機能**

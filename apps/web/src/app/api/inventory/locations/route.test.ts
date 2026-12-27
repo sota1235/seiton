@@ -91,7 +91,11 @@ describe('GET /api/inventory/locations', () => {
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub App' },
-        nhiLinks: [{ credential: { service: { name: 'Deploy Key' } } }],
+        nhiLinks: [
+          { credential: { name: '旧キー', status: 'archived', service: { name: 'GitHub' }, keyType: { name: 'Deploy Key' } } },
+          { credential: { name: 'CI Key', service: { name: 'GitHub' }, keyType: { name: 'Deploy Key' } } },
+          { credential: { name: null, service: { name: 'Stripe' }, keyType: { name: 'API Key' } } },
+        ],
       },
       {
         id: 'loc-2',
@@ -112,11 +116,13 @@ describe('GET /api/inventory/locations', () => {
     const body = await res.json()
     expect(body.items).toHaveLength(2)
     expect(body.items[0].isLinked).toBe(true)
-    expect(body.items[0].credentialName).toBe('Deploy Key')
+    expect(body.items[0].credentialName).toBe('CI Key')
+    expect(body.items[0].credentialCount).toBe(3)
     expect(body.items[0].service).toEqual({ id: 'lsvc-gh', name: 'GitHub' })
     expect(body.items[0].type).toEqual({ id: 'ltype-1', name: 'Repository Secret' })
     expect(body.items[1].isLinked).toBe(false)
     expect(body.items[1].credentialName).toBe(null)
+    expect(body.items[1].credentialCount).toBe(0)
     expect(body.items[1].integrationName).toBe(null)
   })
 
@@ -131,7 +137,7 @@ describe('GET /api/inventory/locations', () => {
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub' },
-        nhiLinks: [{ credential: { service: { name: 'Key' } } }],
+        nhiLinks: [{ credential: { name: null, service: { name: 'GitHub' }, keyType: { name: 'Deploy Key' } } }],
       },
       {
         id: 'loc-2',
@@ -154,6 +160,8 @@ describe('GET /api/inventory/locations', () => {
     const body = await res.json()
     expect(body.items).toHaveLength(1)
     expect(body.items[0].id).toBe('loc-1')
+    // 名前がない Credential は、サービスとキータイプで代える
+    expect(body.items[0].credentialName).toBe('GitHub / Deploy Key')
   })
 
   it('linkStatus=unlinked でフィルタできる', async () => {
@@ -167,7 +175,7 @@ describe('GET /api/inventory/locations', () => {
         lastSeenAt: '2024-01-01T00:00:00Z',
         firstDetectedAt: '2024-01-01T00:00:00Z',
         integration: { displayName: 'GitHub' },
-        nhiLinks: [{ credential: { service: { name: 'Key' } } }],
+        nhiLinks: [{ credential: { name: null, service: { name: 'GitHub' }, keyType: { name: 'Deploy Key' } } }],
       },
       {
         id: 'loc-2',

@@ -47,11 +47,11 @@ test.describe('インテグレーションの切断', () => {
 
     // 「切断済み連携由来」タスクとして表示され、詳細への導線がある
     await page.goto('/inbox?tab=integration_disconnected')
-    const taskCard = page.getByRole('link').filter({ hasText: identifier })
+    const taskCard = page.getByRole('listitem').filter({ hasText: identifier })
     await expect(taskCard).toBeVisible()
     await expect(taskCard.getByText(`連携: ${displayName}`)).toBeVisible()
     await expect(
-      taskCard.getByText('切断された連携の検出データです', { exact: false }),
+      taskCard.getByText('再接続するか、不要ならアーカイブしてください', { exact: false }),
     ).toBeVisible()
 
     // 切断済みインテグレーションへの手動スキャンは 409 で拒否される

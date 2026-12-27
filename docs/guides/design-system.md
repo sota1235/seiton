@@ -14,9 +14,11 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 | `Page` / `PageHeader` | すべてのページの外枠と見出し。幅は `default`、列の多い表だけ `wide` |
 | `Section` | 詳細ページの 1 まとまり |
 | `List` / `ListRow` | 名前と状態を見渡す一覧。行全体が詳細へのリンクになる |
+| `Table` / `TableRow` / `RowLink` | 列をそろえて比べる一覧。`RowLink` を名前の列に置くと、行のどこを押しても開く |
+| `Tabs` / `TabNav` | 一覧の切り替え。タブごとにページが分かれるときは `TabNav` に `tabClass()` を付けたリンクを並べる |
 | `Button` / `IconButton` | すべての操作。`<Link>` をボタンの見た目にするときは `buttonClass()` |
 | `Badge` | 対応が必要な状態と、名前だけでは分からない分類 |
-| `Field` / `Input` / `Select` / `Textarea` | 入力欄 |
+| `Field` / `Input` / `Select` / `Textarea` / `SearchInput` | 入力欄と、一覧の検索欄 |
 
 `components/` の直下にも、画面をまたいで使う部品がある。
 

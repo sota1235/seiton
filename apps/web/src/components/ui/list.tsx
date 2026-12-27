@@ -16,6 +16,8 @@ export type ListRowProps = Omit<React.ComponentProps<'li'>, 'title'> & {
   badge?: React.ReactNode
   /** 名前の下の補足（種別・所属など） */
   description?: React.ReactNode
+  /** 何をすればよいかの案内。省略せずに折り返す */
+  guidance?: React.ReactNode
   icon?: React.ReactNode
   /** 右側に置く情報（日時など） */
   meta?: React.ReactNode
@@ -29,6 +31,7 @@ export function ListRow({
   title,
   badge,
   description,
+  guidance,
   icon,
   meta,
   actions,
@@ -54,15 +57,18 @@ export function ListRow({
           {icon}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <p className="break-words text-sm font-medium">{title}</p>
+              <p className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{title}</p>
               {badge}
             </div>
             {description && <p className="truncate text-xs text-muted-foreground">{description}</p>}
+            {guidance && <p className="mt-1 text-xs text-muted-foreground">{guidance}</p>}
           </div>
         </NextLink>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex min-w-0 items-center gap-3">
           {meta && (
-            <div className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground">{meta}</div>
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {meta}
+            </div>
           )}
           {actions && <div className="relative z-10 flex items-center gap-2">{actions}</div>}
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
