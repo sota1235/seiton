@@ -58,7 +58,7 @@ CREATE TABLE organizations (
 );
 ```
 
-旧バージョンが使っていた `domain` 列は、NULL を許可して残してある。デプロイ中に旧バージョンが参照するためで、次のリリースで削除する。
+旧バージョンが使っていた `domain` 列は、NULL を許可して残してある。デプロイ中に旧バージョンが参照するためで、後のリリースで削除する。
 
 ---
 
@@ -97,10 +97,11 @@ CREATE TABLE organization_invitations (
 CREATE TABLE users (
   id              TEXT PRIMARY KEY,        -- cuid2
   organization_id TEXT NOT NULL REFERENCES organizations(id),
-  email           TEXT NOT NULL UNIQUE,
+  email           TEXT NOT NULL,           -- 在籍中（removed_at IS NULL）の人の間で一意
   name            TEXT NOT NULL,
   slack_user_id   TEXT,                    -- Slack との紐付け用（メール照合で設定）
   role            TEXT NOT NULL DEFAULT 'member', -- 'admin' | 'member'
+  removed_at      TIMESTAMPTZ,             -- 組織から外した日時。操作の履歴に名前を残すため、行は消さない
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

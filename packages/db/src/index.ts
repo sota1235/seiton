@@ -86,6 +86,7 @@ export {
   teamBelongsToOrg,
 } from './services/tenant-validation'
 export {
+  removeUser,
   updateUserRole,
   UserServiceError,
 } from './services/user-service'

@@ -1,5 +1,5 @@
 import { cache } from 'react'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { db, users } from '@seiton/db'
 import type { UserRole } from '@seiton/shared'
 
@@ -11,7 +11,7 @@ import type { UserRole } from '@seiton/shared'
  */
 export const loadCurrentRole = cache(async (userId: string): Promise<UserRole> => {
   const dbUser = await db.query.users.findFirst({
-    where: eq(users.id, userId),
+    where: and(eq(users.id, userId), isNull(users.removedAt)),
     columns: { role: true },
   })
   return (dbUser?.role ?? 'member') as UserRole

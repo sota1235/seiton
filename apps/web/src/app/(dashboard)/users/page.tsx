@@ -69,7 +69,7 @@ export default function UsersPage() {
     return { ok: true }
   }
 
-  const can = (action: 'invite' | 'manage_roles') =>
+  const can = (action: 'invite' | 'manage_roles' | 'delete') =>
     loaded !== null && hasPermission(loaded.currentUserRole, 'user', action)
 
   return (
@@ -96,6 +96,11 @@ export default function UsersPage() {
             currentUserId={loaded.currentUserId}
             canManageRoles={can('manage_roles')}
             onRoleChange={reload}
+            onRemove={
+              can('delete')
+                ? (id) => mutate(`/api/users/${id}`, { method: 'DELETE' }, '組織から外せませんでした。')
+                : undefined
+            }
           />
           {loaded.invitations.length > 0 && (
             <InvitationTable

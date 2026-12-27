@@ -299,8 +299,15 @@
     {
       "idx": 42,
       "version": "7",
+      "when": 1798353795313,
+      "tag": "0042_user_removal",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
       "when": 1798353825117,
-      "tag": "0042_leak_findings",
+      "tag": "0043_leak_findings",
       "breakpoints": true
     }
   ]

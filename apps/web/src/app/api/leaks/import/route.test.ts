@@ -13,7 +13,7 @@ vi.mock('@seiton/db', () => ({
   authenticateApiToken: vi.fn(),
   importLeakFindings: mocks.importLeakFindings,
   organizations: { id: 'organizations.id' },
-  users: { id: 'users.id', organizationId: 'users.organization_id', role: 'users.role' },
+  users: { id: 'users.id', organizationId: 'users.organization_id', role: 'users.role', removedAt: 'users.removed_at' },
   db: {
     query: {
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { db } from '../index'
 import { users } from '../schema/users'
 import { teams } from '../schema/teams'
@@ -14,19 +14,19 @@ import { teams } from '../schema/teams'
  * ここでは真偽値のみを返し、エラー生成は呼び出し側に任せる。
  */
 
-/** userId が organizationId に属するユーザーかどうか */
+/** userId が organizationId に在籍中のユーザーかどうか */
 export async function userBelongsToOrg(
   userId: string,
   organizationId: string,
 ): Promise<boolean> {
   const user = await db.query.users.findFirst({
     columns: { id: true },
-    where: and(eq(users.id, userId), eq(users.organizationId, organizationId)),
+    where: and(eq(users.id, userId), eq(users.organizationId, organizationId), isNull(users.removedAt)),
   })
   return user !== undefined
 }
 
-/** userIds がすべて organizationId に属するユーザーかどうか（一括版。N+1 回避用） */
+/** userIds がすべて organizationId に在籍中のユーザーかどうか（一括版。N+1 回避用） */
 export async function usersBelongToOrg(
   userIds: string[],
   organizationId: string,
@@ -35,7 +35,7 @@ export async function usersBelongToOrg(
   if (uniqueIds.length === 0) return true
   const rows = await db.query.users.findMany({
     columns: { id: true },
-    where: and(inArray(users.id, uniqueIds), eq(users.organizationId, organizationId)),
+    where: and(inArray(users.id, uniqueIds), eq(users.organizationId, organizationId), isNull(users.removedAt)),
   })
   return rows.length === uniqueIds.length
 }
