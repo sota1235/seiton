@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { eq, inArray } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { DEMO_ORGANIZATION, DEMO_USER } from '@seiton/shared/demo'
@@ -10,6 +11,7 @@ import {
   identityCredentials,
   identityLocations,
   integrations,
+  leakFindings,
   locationAdmins,
   locationTypes,
   nhiLinks,
@@ -34,6 +36,8 @@ import { syncManagedInventory } from '../../services/managed-inventory-service'
 import {
   DEMO_CREDENTIALS,
   DEMO_INTEGRATIONS,
+  DEMO_LEAK_REPOSITORY_HOST,
+  DEMO_LEAKS,
   DEMO_LOCATIONS,
   DEMO_NOTES,
   DEMO_SERVICES,
@@ -279,6 +283,24 @@ export async function seedDemo(now: Date = new Date()): Promise<void> {
       updatedBy: OPERATOR_ID,
     })
 
+    await tx.insert(leakFindings).values(
+      DEMO_LEAKS.map((leak) => ({
+        id: leak.id,
+        organizationId,
+        keyKind: 'aws_access_key' as const,
+        identifier: leak.identifier,
+        repository: leak.repository,
+        repositoryHost: DEMO_LEAK_REPOSITORY_HOST,
+        path: leak.path,
+        pathHash: sha256(leak.path),
+        line: leak.line,
+        commitSha: sha256(leak.id).slice(0, 40),
+        source: 'gitleaks' as const,
+        firstDetectedAt: daysAgo(leak.detectedDaysAgo),
+        lastDetectedAt: daysAgo(leak.detectedDaysAgo),
+      })),
+    )
+
     await tx.insert(auditLogs).values([
       ...DEMO_CREDENTIALS.flatMap((credential) => credentialHistory(credential, daysAgo)),
       ...noteRows.map((note) => ({
@@ -322,6 +344,8 @@ function required<T>(value: T | undefined, label: string): T {
   if (value === undefined) throw new Error(`[demo] ${label} がプリセットにありません`)
   return value
 }
+
+const sha256 = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex')
 
 const humanActor = (userId: string) => ({
   id: createId(),

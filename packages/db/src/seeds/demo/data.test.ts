@@ -4,13 +4,14 @@ import { PRESET_SERVICES } from '../service-presets-catalog'
 import {
   DEMO_CREDENTIALS,
   DEMO_INTEGRATIONS,
+  DEMO_LEAKS,
   DEMO_LOCATIONS,
   DEMO_NOTES,
   DEMO_TEAMS,
   DEMO_USERS,
 } from './data'
 
-const all = [...DEMO_USERS, ...DEMO_TEAMS, ...DEMO_INTEGRATIONS, ...DEMO_LOCATIONS, ...DEMO_NOTES, ...DEMO_CREDENTIALS]
+const all = [...DEMO_USERS, ...DEMO_TEAMS, ...DEMO_INTEGRATIONS, ...DEMO_LOCATIONS, ...DEMO_NOTES, ...DEMO_CREDENTIALS, ...DEMO_LEAKS]
 
 describe('デモデータ', () => {
   it('ID は重複せず、列の上限（36 文字）に収まる', () => {
@@ -34,6 +35,11 @@ describe('デモデータ', () => {
 
   it('identifier_hint は列の上限（50 文字）に収まる', () => {
     expect(DEMO_CREDENTIALS.filter((c) => c.hint.length > 50)).toEqual([])
+  })
+
+  it('漏洩したキーは、台帳にあるものとないものの両方がある', () => {
+    const hints = new Set(DEMO_CREDENTIALS.map((c) => c.hint))
+    expect(new Set(DEMO_LEAKS.map((leak) => hints.has(leak.identifier)))).toEqual(new Set([true, false]))
   })
 
   it('メールアドレスは、実在しない example.com だけを使う', () => {

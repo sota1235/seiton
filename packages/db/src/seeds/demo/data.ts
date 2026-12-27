@@ -434,3 +434,22 @@ export const DEMO_CREDENTIALS: readonly DemoCredential[] = [
   { id: 'demo-cred-aws-old', service: 'AWS', keyType: 'IAM Access Key', name: 'staging-app', purpose: '旧ステージング環境のアプリ', sensitivity: 'medium', hint: 'AKIADEMO0000EXAMPLE4', team: 'demo-team-platform', createdDaysAgo: 200, integration: 'demo-int-aws-old', issuerStatus: 'active', notes: ['demo-note-cicd'], locations: ['demo-loc-aws-old'] },
   { id: 'demo-cred-stripe-webhook', service: 'Stripe', keyType: 'Webhook Secret', name: 'Stripe Webhook 署名', purpose: '決済結果の通知が Stripe から来たことの確認', sensitivity: 'high', hint: 'n5Yc', team: 'demo-team-payment', createdDaysAgo: 195, rotatedDaysAgo: 60, rotationPeriodDays: 365, admins: ['demo-user-takahashi'], notes: ['demo-note-payment'], locations: ['demo-loc-gcp-webhook'] },
 ]
+
+export type DemoLeak = {
+  id: string
+  /** Access Key ID。DEMO_CREDENTIALS の hint と同じなら台帳にあるキー、なければ台帳にないキーになる */
+  identifier: string
+  repository: string
+  path: string
+  line: number
+  detectedDaysAgo: number
+}
+
+/** 漏洩したキーが見つかったリポジトリのホスト。実在する github.com などにすると、他人のリポジトリへのリンクになりうる */
+export const DEMO_LEAK_REPOSITORY_HOST = 'git.example.com'
+
+export const DEMO_LEAKS: readonly DemoLeak[] = [
+  { id: 'demo-leak-migration', identifier: 'AKIADEMO0000EXAMPLE2', repository: 'sample-store/db-tools', path: 'scripts/migrate.env', line: 3, detectedDaysAgo: 1 },
+  { id: 'demo-leak-migration-doc', identifier: 'AKIADEMO0000EXAMPLE2', repository: 'sample-store/db-tools', path: 'docs/migration.md', line: 42, detectedDaysAgo: 1 },
+  { id: 'demo-leak-unregistered', identifier: 'AKIADEMO0000EXAMPLE9', repository: 'sample-store/shop-batch', path: 'config/settings.py', line: 18, detectedDaysAgo: 1 },
+]

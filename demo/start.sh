@@ -2,6 +2,10 @@
 # デモデータを今日の日付で作ってから、読み取り専用のユーザーで web を起動する
 set -eu
 
+# 同じコンテナを再起動しても、前回のデータを残さず最初の状態から作り直す
+rm -rf "$PGDATA"
+cp -a "$DEMO_PGDATA_TEMPLATE" "$PGDATA"
+
 pg_ctl start --wait --silent --log=/tmp/postgres.log
 
 (

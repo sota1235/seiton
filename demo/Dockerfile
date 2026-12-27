@@ -15,11 +15,12 @@ COPY --from=web /app /srv/web
 COPY --from=migration /app /srv/migration
 COPY demo/pg_hba.conf demo/prepare.sh demo/start.sh /srv/demo/
 
-ENV PGDATA=/srv/pgdata
-RUN install -d -o postgres -g postgres -m 700 "$PGDATA"
+# ビルド時に作った DB（template）を、起動のたびに PGDATA へ複製して使う
+ENV PGDATA=/srv/postgres/data DEMO_PGDATA_TEMPLATE=/srv/postgres/template
+RUN install -d -o postgres -g postgres -m 700 /srv/postgres
 USER postgres
 # マイグレーションはビルド時に済ませる。デモデータは日付が動くため、起動のたびに作る
-RUN sh /srv/demo/prepare.sh
+RUN PGDATA="$DEMO_PGDATA_TEMPLATE" sh /srv/demo/prepare.sh
 
 ENV NODE_ENV=production DEMO_MODE=true PORT=3000 HOSTNAME=0.0.0.0
 EXPOSE 3000

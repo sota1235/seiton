@@ -20,6 +20,7 @@ test('Task のすべての種別に、1 件以上のデータがある', async (
 })
 
 const PAGES = [
+  { path: '/inbox/leaks/demo-leak-unregistered', text: 'config/settings.py', exact: false },
   { path: '/inventory', text: 'STRIPE_SECRET_KEY' },
   { path: '/inventory/credentials/demo-cred-stripe-live', text: 'Stripe 本番キー' },
   { path: '/inventory/demo-loc-gh-stripe', text: 'STRIPE_SECRET_KEY' },

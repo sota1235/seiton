@@ -14,11 +14,13 @@ const serverMode = process.env['E2E_SERVER_MODE'] ?? (process.env['CI'] ? 'start
 
 export default defineConfig({
   testDir: './e2e-demo',
+  // 通常の E2E の結果を上書きしないよう、出力先を分ける（CI は playwright-report/ をまとめて保存する）
+  outputDir: './test-results/demo',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 2 : 0,
   workers: process.env['CI'] ? 2 : undefined,
-  reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
+  reporter: process.env['CI'] ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report/demo' }]] : 'list',
   use: {
     baseURL,
     trace: 'on-first-retry',
