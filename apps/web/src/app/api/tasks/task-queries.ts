@@ -2,8 +2,8 @@ import { and, eq, isNull, ne, sql, lte, inArray, notInArray } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { SelectedFields } from 'drizzle-orm/pg-core'
 import type { SelectResultFields } from 'drizzle-orm/query-builders/select.types'
-import { EXPIRING_SOON_DAYS, LOCATION_ARCHIVED_REASONS } from '@seiton/shared'
-import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes, noteCredentials, notes, integrations } from '@seiton/db'
+import { LOCATION_ARCHIVED_REASONS } from '@seiton/shared'
+import { db, identityLocations, identityCredentials, nhiLinks, locationAdmins, credentialAdmins, teamMembers, services, credentialKeyTypes, locationTypes, noteCredentials, notes, integrations, issuerAliveSql, issuerPresentSql, rotationDueConditions, expiringSoonConditions, expiredConditions, upcomingRotationDueAtSql, upcomingIssuerExpiresAtSql } from '@seiton/db'
 
 export type UnlinkedTask = {
   taskType: 'unlinked'
@@ -266,7 +266,7 @@ type CredentialTaskRow = {
 }
 
 export function countRotationDueTasks(organizationId: string, userId?: string): Promise<number> {
-  return countCredentialTasks(rotationDueBaseConditions(organizationId), userId)
+  return countCredentialTasks(rotationDueConditions(organizationId), userId)
 }
 
 export function countNoteUnattachedTasks(organizationId: string, userId?: string): Promise<number> {
@@ -278,20 +278,6 @@ const rotationDueSelectFields = {
   lastRotatedAt: identityCredentials.lastRotatedAt,
   rotationPeriodDays: identityCredentials.rotationPeriodDays,
   createdAt: identityCredentials.createdAt,
-}
-
-/** ローテーションの期日。周期が未設定なら NULL */
-const rotationDueAtSql = sql`(COALESCE(${identityCredentials.lastRotatedAt}, ${identityCredentials.createdAt}) + (${identityCredentials.rotationPeriodDays} || ' days')::interval)`
-
-function rotationDueBaseConditions(organizationId: string): SQL[] {
-  return [
-    ...activeCredentialConditions(organizationId),
-    sql`${identityCredentials.rotationPeriodDays} IS NOT NULL`,
-    lte(
-      rotationDueAtSql,
-      sql`NOW()`,
-    ),
-  ]
 }
 
 // rotationPeriodDays は base 条件（IS NOT NULL）で絞っているため非 null として扱う
@@ -311,7 +297,7 @@ export function toRotationDueTask(row: {
 }
 
 export async function getRotationDueTasks(organizationId: string, userId?: string): Promise<RotationDueTask[]> {
-  const rows = await queryCredentialTaskList(rotationDueSelectFields, rotationDueBaseConditions(organizationId), userId)
+  const rows = await queryCredentialTaskList(rotationDueSelectFields, rotationDueConditions(organizationId), userId)
   return rows.map(toRotationDueTask)
 }
 
@@ -393,38 +379,8 @@ export type DeadKeyDeployedTask = {
   path: string
 }
 
-/** 発行元の状態が「生きている」とみなせるか。NULL（未取得・手動管理）は生きている扱い */
-const issuerAliveSql = sql`COALESCE(${identityCredentials.issuerStatus}, 'active') = 'active'`
 /** 発行元の状態が失効系か（NULL は含まない） */
 const issuerDeadSql = sql`${identityCredentials.issuerStatus} IS NOT NULL AND ${identityCredentials.issuerStatus} <> 'active'`
-/**
- * 発行元に「存在する」とみなせるか = 失効していない かつ 一覧から消えていない。
- * 状態が取れないクラス（issuer_status が常に NULL）では issuer_missing_since だけが判定材料になる
- */
-const issuerPresentSql = sql`(${issuerAliveSql}) AND ${identityCredentials.issuerMissingSince} IS NULL`
-
-// 近づいている期日だけを返す（まだ先・すでに過ぎたものは NULL）。
-// 知らせ始める日数は @seiton/shared の rotationNoticeDays と同じ計算
-const upcomingRotationDueAtSql = sql`CASE
-  WHEN ${rotationDueAtSql} > NOW()
-    AND ${rotationDueAtSql} <= NOW() + make_interval(days => LEAST(${EXPIRING_SOON_DAYS}::int, GREATEST(1, ${identityCredentials.rotationPeriodDays} / 3)))
-  THEN ${rotationDueAtSql} END`
-const upcomingIssuerExpiresAtSql = sql`CASE
-  WHEN ${identityCredentials.issuerExpiresAt} > NOW()
-    AND ${identityCredentials.issuerExpiresAt} <= NOW() + make_interval(days => ${EXPIRING_SOON_DAYS}::int)
-  THEN ${identityCredentials.issuerExpiresAt} END`
-
-// 期限が近い: ローテーションか有効期限のどちらかが近い。
-// 廃止予定のものと、発行元で失効・消失したものは、更新する必要がないため含めない
-function expiringSoonBaseConditions(organizationId: string): SQL[] {
-  return [
-    ...activeCredentialConditions(organizationId),
-    sql`COALESCE(${upcomingRotationDueAtSql}, ${upcomingIssuerExpiresAtSql}) IS NOT NULL`,
-    isNull(identityCredentials.plannedAction),
-    sql`(${issuerPresentSql})`,
-  ]
-}
-
 /** 期限が早い順に並べるための、2 つの期限のうち早いほう */
 function earliestDeadline(task: ExpiringSoonTask): number {
   return Math.min(task.rotationDueAt?.getTime() ?? Infinity, task.issuerExpiresAt?.getTime() ?? Infinity)
@@ -438,7 +394,7 @@ export async function getExpiringSoonTasks(organizationId: string, userId?: stri
       rotationDueAt: sql<Date | null>`${upcomingRotationDueAtSql}`.mapWith(identityCredentials.issuerExpiresAt),
       issuerExpiresAt: sql<Date | null>`${upcomingIssuerExpiresAtSql}`.mapWith(identityCredentials.issuerExpiresAt),
     },
-    expiringSoonBaseConditions(organizationId),
+    expiringSoonConditions(organizationId),
     userId,
   )
   return rows
@@ -447,16 +403,7 @@ export async function getExpiringSoonTasks(organizationId: string, userId?: stri
 }
 
 export function countExpiringSoonTasks(organizationId: string, userId?: string): Promise<number> {
-  return countCredentialTasks(expiringSoonBaseConditions(organizationId), userId)
-}
-
-// 有効期限切れ: 発行元が決めた期限を過ぎた。失効・消失が確認済みなら issuer_dead / issuer_missing に任せる
-function expiredBaseConditions(organizationId: string): SQL[] {
-  return [
-    ...activeCredentialConditions(organizationId),
-    lte(identityCredentials.issuerExpiresAt, sql`NOW()`),
-    sql`(${issuerPresentSql})`,
-  ]
+  return countCredentialTasks(expiringSoonConditions(organizationId), userId)
 }
 
 export async function getExpiredTasks(organizationId: string, userId?: string): Promise<ExpiredTask[]> {
@@ -466,14 +413,14 @@ export async function getExpiredTasks(organizationId: string, userId?: string): 
       identifierHint: identityCredentials.identifierHint,
       issuerExpiresAt: identityCredentials.issuerExpiresAt,
     },
-    expiredBaseConditions(organizationId),
+    expiredConditions(organizationId),
     userId,
   )
   return rows.map(withTaskType('expired'))
 }
 
 export function countExpiredTasks(organizationId: string, userId?: string): Promise<number> {
-  return countCredentialTasks(expiredBaseConditions(organizationId), userId)
+  return countCredentialTasks(expiredConditions(organizationId), userId)
 }
 
 // #1 廃止予定: 宣言済みだが発行元にまだ存在する（失効作業の督促）。

@@ -36,7 +36,7 @@
 | 6 | Slack リスク通知 | 廃止（同上） |
 | 7 | Google Cloud / AWS スキャン | 完了 |
 | 8 | ポリシー管理画面 | 廃止（同上） |
-| 9 | ローテーション監視 | 期限切れと期限前の表示は完了。Slack への通知は未着手 |
+| 9 | ローテーション監視 | 画面の表示と Slack 通知の実装は完了。staging の設定が残っている |
 | 10-A | 手動の staging デプロイ | 完了 |
 | 10-B | 本番環境・自動デプロイ | 未着手（スキャンの定期実行とイメージの公開は完了） |
 | 11 | ノートによる束ね管理 | 画面と API は完了。Slack 連携は未着手 |
@@ -55,7 +55,9 @@ Cloudflare・1Password・Anthropic のスキャンは、フェーズを立てず
 ### Phase 9: ローテーション監視
 
 - [x] 期限が近い Credential と、有効期限が切れた Credential を Inbox に出す
-- [ ] 期限が近い・過ぎた Credential を Slack に通知する（通知先を決める。web か scanner に Slack のトークンを渡す Terraform の変更も必要）
+- [x] 期限が近い・過ぎた Credential を、1 日 1 回 Slack に通知する（組織で 1 チャンネル）
+- [ ] staging の scanner に `SLACK_BOT_TOKEN`・`SEITON_WEB_URL` を渡し、`POST /notify/daily` を叩く Cloud Scheduler を追加する（`sota1235_terraform`）
+- [ ] チームごとの通知先（[#38](https://github.com/sota1235/seiton/issues/38)）、担当者への DM
 
 ### Phase 10-B: 本番環境・自動デプロイ
 

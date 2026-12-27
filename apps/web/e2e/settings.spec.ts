@@ -21,6 +21,32 @@ test.describe('サービス設定', () => {
     await expect(section.getByText('ローカル開発環境で動作しています', { exact: false })).toBeVisible()
   })
 
+  test('Slack 通知のチャンネルを設定し、空にして止められる', async ({ page }) => {
+    await page.goto('/settings/services')
+
+    const section = page.getByTestId('slack-notification-section')
+    const input = section.getByLabel('チャンネル ID')
+    const save = section.getByRole('button', { name: '保存' })
+
+    await input.fill('#general')
+    await save.click()
+    await expect(section.getByText('チャンネル ID は C か G で始まる')).toBeVisible()
+
+    // 前回の試行が残した値と同じだと保存できないため、毎回違う ID を使う
+    const channelId = `C${Date.now()}`
+    await input.fill(channelId)
+    await save.click()
+    await expect(section.getByRole('status')).toHaveText('保存しました')
+    await page.reload()
+    await expect(input).toHaveValue(channelId)
+
+    await input.fill('')
+    await save.click()
+    await expect(section.getByRole('status')).toHaveText('保存しました')
+    await page.reload()
+    await expect(input).toHaveValue('')
+  })
+
   test('プリセットサービスの一覧が表示される', async ({ page }) => {
     await page.goto('/settings/services')
 

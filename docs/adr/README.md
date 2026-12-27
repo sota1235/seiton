@@ -22,6 +22,7 @@
 | [014](014-retire-risk-engine.md) | リスク評価とポリシーをやめ、要対応はタスクとして導出する | 採用 | 2026-03-03 |
 | [015](015-anthropic-workload-identity-federation.md) | Anthropic には Workload Identity Federation で接続する | 採用 | 2026-12-26 |
 | [016](016-archive-locations-of-disabled-api.md) | 設置先の API が無効になった Location は、理由を付けてアーカイブする | 採用 | 2026-12-27 |
+| [017](017-daily-deadline-notification.md) | 期限の通知は scanner から 1 日 1 回まとめて送り、送った記録は残さない | 採用 | 2026-12-27 |
 
 002〜013 は、仕様書に書かれていた決定を 2026-12-26 に移したもの。決定日は元の仕様書に書かれた時点を指す。014 は、当時の PR をもとに後から書いた。
 
