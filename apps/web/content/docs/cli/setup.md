@@ -100,7 +100,7 @@ seiton に送るのは、キーの ID と見つかった場所（リポジトリ
 
 ## AI エージェントから使う
 
-`seiton agent-guide` の出力を `AGENTS.md` や `CLAUDE.md` に貼ると、エージェントが CLI の使い方を把握できます。Claude Code のスキルとして使う場合は `seiton agent-guide --skill` の出力を `SKILL.md` に保存します。
+Claude Code や Cursor などに MCP サーバーとして設定できます。手順は [AI エージェントから使う](/docs/cli/agents) を参照してください。
 
 ## 使うのをやめる
 

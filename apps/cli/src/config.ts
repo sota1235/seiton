@@ -36,7 +36,7 @@ const profileSchema = z.object({
 })
 export type Profile = z.infer<typeof profileSchema>
 
-const configSchema = z.object({ profiles: z.record(profileSchema) })
+const configSchema = z.object({ profiles: z.record(z.string(), profileSchema) })
 
 export type Env = Record<string, string | undefined>
 

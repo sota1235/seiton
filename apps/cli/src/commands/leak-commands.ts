@@ -41,6 +41,7 @@ export const LEAK_COMMANDS: readonly CommandDefinition[] = [
       },
     ],
     execute: importLeaks,
+    cliOnly: true,
   },
 ]
 

@@ -88,6 +88,7 @@ seiton leak import report.json   # --dry-run で送る内容を確認できる
 
 ## AI エージェントから使う
 
+- `seiton mcp`: MCP サーバー（stdio）として起動します。Claude Code なら `claude mcp add seiton -- seiton mcp`、ほかのクライアントでは `{ "command": "seiton", "args": ["mcp"] }` を設定します。読み取りのみのトークンでは、参照系のツールだけを出します。手元のファイルを読む `leak import` などは CLI から実行してください
 - `seiton agent-guide`: `AGENTS.md` や `CLAUDE.md` に貼る使い方の要約を出力します。`--skill` を付けると Claude Code の `SKILL.md` 形式になります
 - `seiton schema`: 全コマンドの引数を JSON Schema で出力します（`--command "credential create"` で 1 つに絞れます）
 
@@ -112,4 +113,4 @@ pnpm --filter @sota1235/seiton-cli build          # dist/index.js を生成
 pnpm --filter @sota1235/seiton-cli package:check  # 公開物を作り、インストールして動くことを確かめる
 ```
 
-コマンドは `src/commands/read-commands.ts`（参照系）と `src/commands/write-commands.ts`（登録・更新系）・`src/commands/leak-commands.ts`（漏洩したキーの取り込み）の定義から作られ、`seiton schema` の出力にも反映されます。npm への公開手順は [docs/guides/release-cli.md](https://github.com/sota1235/seiton/blob/main/docs/guides/release-cli.md) を参照してください。
+コマンドは `src/commands/read-commands.ts`（参照系）と `src/commands/write-commands.ts`（登録・更新系）・`src/commands/leak-commands.ts`（漏洩したキーの取り込み）の定義から作られ、`seiton schema` の出力と MCP のツールにも反映されます。手元のファイルを読むコマンドやオプションには、定義に `cliOnly` か `inline` を付けます。npm への公開手順は [docs/guides/release-cli.md](https://github.com/sota1235/seiton/blob/main/docs/guides/release-cli.md) を参照してください。

@@ -3,6 +3,7 @@ import { CLI_VERSION } from './api-client'
 import { registerAuthCommands } from './commands/auth'
 import { registerApiCommands } from './commands/register'
 import { registerGuideCommands } from './commands/guide'
+import { registerMcpCommand } from './commands/mcp'
 import type { CliDeps } from './context'
 import { CliError, EXIT_CODES } from './errors'
 import { OUTPUT_FORMATS, toSafeJson } from './output'
@@ -41,19 +42,25 @@ export function createProgram(deps: CliDeps): Command {
   registerAuthCommands(program, deps)
   registerApiCommands(program, deps)
   registerGuideCommands(program, deps)
+  registerMcpCommand(program, deps)
   return program
 }
 
 /** コマンドを実行し、exit code を返す */
 export async function run(argv: string[], deps: CliDeps): Promise<number> {
+  const error = await tryRun(argv, deps)
+  if (!error) return 0
+  deps.stderr(toSafeJson(error.toJSON(), 2))
+  return error.exitCode
+}
+
+/** コマンドを実行し、失敗したらエラーを返す */
+export async function tryRun(argv: string[], deps: CliDeps): Promise<CliError | null> {
   try {
     await createProgram(deps).parseAsync(argv, { from: 'user' })
-    return 0
+    return null
   } catch (err) {
-    if (err instanceof CommanderError && err.exitCode === 0) return 0
-    const error = toCliError(err)
-    deps.stderr(toSafeJson(error.toJSON(), 2))
-    return error.exitCode
+    return err instanceof CommanderError && err.exitCode === 0 ? null : toCliError(err)
   }
 }
 
