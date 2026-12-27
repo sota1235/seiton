@@ -42,6 +42,7 @@ export default function InboxPage() {
     () => Object.fromEntries(TASK_TAB_VALUES.map((value) => [value, 0])) as Counts,
   )
   const [issueLinks, setIssueLinks] = useState<IssueLinkSummary[]>([])
+  const [creatingSubjects, setCreatingSubjects] = useState<string[]>([])
   const [canManageIssues, setCanManageIssues] = useState(false)
   const [unlinkTarget, setUnlinkTarget] = useState<{ link: IssueLinkSummary; title: string } | null>(null)
   const [loading, setLoading] = useState(true)
@@ -117,6 +118,11 @@ export default function InboxPage() {
     return subject ? (issueLinkBySubject.get(subjectKey(subject)) ?? null) : null
   }
 
+  const isCreatingIssue = (task: TaskItem) => {
+    const subject = taskIssueSubject(task)
+    return subject !== null && creatingSubjects.includes(subjectKey(subject))
+  }
+
   // 0 件の種別は出さない。選んでいるタブは、対応が終わって 0 件になっても残す
   const tabs = TASK_TAB_VALUES.filter((value) => value === 'all' || value === activeTab || counts[value] > 0).map(
     (value) => ({ value, label: TAB_LABELS[value], count: counts[value] || undefined }),
@@ -157,6 +163,13 @@ export default function InboxPage() {
               showType={activeTab === 'all'}
               issueLink={issueLinkOf(task)}
               canManageIssues={canManageIssues}
+              isCreatingIssue={isCreatingIssue(task)}
+              onCreatingIssueChange={(subject, isCreating) =>
+                setCreatingSubjects((keys) => [
+                  ...keys.filter((key) => key !== subjectKey(subject)),
+                  ...(isCreating ? [subjectKey(subject)] : []),
+                ])
+              }
               onIssueCreated={(link) => setIssueLinks((links) => [...links, link])}
               onUnlink={(link, title) => setUnlinkTarget({ link, title })}
             />

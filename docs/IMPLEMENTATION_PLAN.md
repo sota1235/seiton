@@ -24,7 +24,7 @@
    - npm と GitHub の初回設定をする。最初のバージョン 0.1.0 は公開済み（[release-cli.md](guides/release-cli.md)）
 2. Phase 14-3（MCP サーバー）
 3. Phase 15（外部の Issue との連携）
-   - 実際の GitHub App と非公開リポジトリで、接続・作成・照合を確かめる。自動テストは GitHub の応答を置き換えている
+   - 実際の GitHub App と非公開リポジトリで、接続・作成・照合を確かめる。照合は、作成した Issue に `performed_via_github_app` が入ることが前提。自動テストは GitHub の応答を置き換えている
    - 手順 3: 双方向の同期。`sota1235_terraform` に Cloud Scheduler を足す
 
 ## フェーズの状態

@@ -132,16 +132,31 @@ export const POST = withAuth(
 
     // credential を暗号化して credentials DB に保存
     if (credential && created) {
-      await storeCredential({
-        integrationId: created.id,
-        organizationId,
-        integrationType: type,
-        payload: credential,
-      })
+      try {
+        await storeCredential({
+          integrationId: created.id,
+          organizationId,
+          integrationType: type,
+          payload: credential,
+        })
+      } catch (err) {
+        // 鍵のない接続を残さない。Issue 用の接続は 1 つに限るため、残るとやり直しも 409 になる
+        await db
+          .delete(integrations)
+          .where(and(eq(integrations.id, created.id), eq(integrations.organizationId, organizationId)))
+        throw err
+      }
     }
 
     // インテグレーションに対応するプリセットサービス（Credential / Location）を自動有効化
-    await autoActivateForIntegration(organizationId, type, actor)
+    try {
+      await autoActivateForIntegration(organizationId, type, actor)
+    } catch (err) {
+      // Issue 用の接続では、プリセットは預かった鍵をインベントリに載せるためだけに使う。
+      // 同名のカスタムサービスがあるなどで有効化できなくても、接続は成立している
+      if (type !== ISSUE_INTEGRATION_TYPE) throw err
+      console.error('[integrations] プリセットサービスの有効化に失敗しました', err)
+    }
 
     // 預かった認証情報を表す管理レコード（Credential / Location / システムノート）を自動生成する
     // （spec-integration-credential-self-management.md §5.1）。接続自体は成立しているため、

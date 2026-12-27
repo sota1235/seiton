@@ -94,12 +94,14 @@ test.describe('GitHub Issues', () => {
       })
       await route.fulfill({ status: 201, json: { issueLink } })
     })
-    await createButtons.first().click()
+    // 失敗した行とは別の行から作成する
+    await createButtons.last().click()
 
-    // 同じ Credential の行は、どれも同じ Issue になる
+    // 前の失敗は消え、同じ Credential の行は、どれも同じ Issue になる
     await expect(issueLinks).toHaveCount(2)
     await expect(issueLinks.first()).toHaveAttribute('href', `https://github.com/${REPOSITORY}/issues/12`)
     await expect(createButtons).toHaveCount(0)
+    await expect(rows.getByRole('alert')).toHaveCount(0)
     await page.goto('/inbox')
     await expect(issueLinks).toHaveCount(2)
 

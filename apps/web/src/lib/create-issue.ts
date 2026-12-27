@@ -62,6 +62,12 @@ export async function createIssueForSubject(params: {
 
   const save = async (linkId: string, issue: GitHubIssue): Promise<IssueLinkSummary> => {
     const link = await completeIssueLink({ organizationId, linkId, issue, actor })
+    // 作成している間に接続が切断されると、Issue はできていても紐付けは終わっている
+    if (link?.endedAt) {
+      throw new CreateIssueError(
+        `Issue #${issue.number} は作成されましたが、その間に GitHub Issues が切断されたため紐付けられませんでした`,
+      )
+    }
     const summary = link && toIssueLinkSummary(link)
     if (!summary) throw new CreateIssueError('Issue の紐付けが変更されました。画面を読み込み直してください')
     return summary

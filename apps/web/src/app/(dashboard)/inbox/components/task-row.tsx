@@ -213,6 +213,9 @@ export type TaskRowProps = {
   issueLink?: IssueLinkSummary | null
   /** Issue の作成と、紐付けの解除ができるか */
   canManageIssues?: boolean
+  /** 同じ対象の行のどれかで Issue を作成中か */
+  isCreatingIssue?: boolean
+  onCreatingIssueChange?: (subject: IssueSubject, isCreating: boolean) => void
   onIssueCreated?: (link: IssueLinkSummary) => void
   onUnlink?: (link: IssueLinkSummary, title: string) => void
 }
@@ -222,16 +225,19 @@ export function TaskRow({
   showType,
   issueLink = null,
   canManageIssues = false,
+  isCreatingIssue = false,
+  onCreatingIssueChange,
   onIssueCreated,
   onUnlink,
 }: TaskRowProps) {
   const { href, serviceName, title, description, meta, guidance } = taskContent(task)
   const subject = taskIssueSubject(task)
-  const [isCreating, setIsCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 同じ対象の別の行から作成できたら、この行に残っている失敗は古い
+  if (issueLink && error) setError(null)
 
   async function createIssue(target: IssueSubject) {
-    setIsCreating(true)
+    onCreatingIssueChange?.(target, true)
     setError(null)
     try {
       const res = await fetch('/api/issue-links', {
@@ -248,7 +254,7 @@ export function TaskRow({
     } catch {
       setError('Issue の作成に失敗しました')
     } finally {
-      setIsCreating(false)
+      onCreatingIssueChange?.(target, false)
     }
   }
 
@@ -274,7 +280,7 @@ export function TaskRow({
           </>
         ) : (
           canManageIssues && (
-            <Button size="sm" busy={isCreating} busyLabel="作成中..." onClick={() => createIssue(subject)}>
+            <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => createIssue(subject)}>
               Issue を作成
             </Button>
           )

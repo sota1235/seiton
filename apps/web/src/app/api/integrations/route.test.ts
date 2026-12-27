@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   findMany: vi.fn(),
   insert: vi.fn(),
+  deleteWhere: vi.fn(),
   userFindFirst: vi.fn(),
   autoActivateForIntegration: vi.fn(),
   findIssueIntegration: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('@seiton/db', () => ({
       users: { findFirst: mocks.userFindFirst },
     },
     insert: mocks.insert,
+    delete: () => ({ where: mocks.deleteWhere }),
   },
   organizations: { id: 'id' },
   users: { id: 'id' },
@@ -261,5 +263,17 @@ describe('POST /api/integrations（GitHub Issues）', () => {
     returning.mockRejectedValue(Object.assign(new Error('duplicate'), { code: '23505' }))
     expect((await post()).status).toBe(409)
     expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+
+  it('鍵を保存できなければ接続を消し、やり直せるようにする', async () => {
+    mocks.storeCredential.mockRejectedValueOnce(new Error('db down'))
+    await expect(post()).rejects.toThrow('db down')
+    expect(mocks.deleteWhere).toHaveBeenCalledTimes(1)
+  })
+
+  it('プリセットを有効化できなくても、接続は成功とする', async () => {
+    mocks.autoActivateForIntegration.mockRejectedValueOnce(new Error('duplicate service'))
+    expect((await post()).status).toBe(201)
+    expect(mocks.deleteWhere).not.toHaveBeenCalled()
   })
 })

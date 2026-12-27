@@ -81,6 +81,11 @@ describe('createIssueForSubject', () => {
     expect(mocks.completeIssueLink).toHaveBeenCalledWith(expect.objectContaining({ linkId: 'new-link', issue }))
   })
 
+  it('作成中に切断されたら、紐付いたことにせず理由を伝える', async () => {
+    mocks.completeIssueLink.mockResolvedValue({ externalId: '12', endedAt: NOW })
+    await expect(create()).rejects.toThrow('Issue #12 は作成されましたが')
+  })
+
   it('すでに紐付いていれば、作らずにその Issue を返す', async () => {
     mocks.findActiveIssueLink.mockResolvedValue({ externalId: '7' })
     expect(await create()).toMatchObject({ number: '7' })
