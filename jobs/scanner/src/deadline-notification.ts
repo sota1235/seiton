@@ -6,6 +6,7 @@ import {
   type CredentialDeadlineScope,
   type CredentialDeadlines,
 } from '@seiton/db'
+import { describeError } from '@seiton/shared/describe-error'
 
 /** 種別ごとに Slack へ載せる件数。残りは件数だけを示し、Task 画面で確認してもらう */
 export const MAX_ITEMS_PER_GROUP = 10
@@ -134,7 +135,7 @@ export async function notifyDeadlines(env: NodeJS.ProcessEnv = process.env): Pro
     // 1 件の失敗（チャンネルから外された等）で、他のチャンネルへの通知を止めない
     const recordFailure = (count: number, err: unknown) => {
       result.failed += count
-      console.error(`[notify] Failed to notify — organization: ${organizationId}, team: ${team?.id ?? '-'}`, err)
+      console.error(`[notify] Failed to notify — organization: ${organizationId}, team: ${team?.id ?? '-'}`, describeError(err))
     }
 
     let message: SlackMessage | null

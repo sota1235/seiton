@@ -1,3 +1,5 @@
+import { describeError } from '@seiton/shared/describe-error'
+
 /**
  * Slack ハンドラの失敗をユーザーに伝えるためのユーティリティ。
  *
@@ -30,11 +32,11 @@ export async function notifyHandlerError(params: {
   error: unknown
 }): Promise<void> {
   const { client, slackUserId, context, error } = params
-  console.error(`[slack-app] ${context} failed:`, error)
+  console.error(`[slack-app] ${context} failed:`, describeError(error))
 
   try {
     await client.chat.postMessage({ channel: slackUserId, text: ERROR_MESSAGE })
   } catch (notifyError) {
-    console.error(`[slack-app] ${context}: failed to notify user ${slackUserId}:`, notifyError)
+    console.error(`[slack-app] ${context}: failed to notify user ${slackUserId}:`, describeError(notifyError))
   }
 }

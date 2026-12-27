@@ -44,6 +44,8 @@ export function moreResultsHint(body: unknown): string | null {
   const cursor = get(body, 'nextCursor')
   if (typeof cursor === 'string') return `More results are available. Use --cursor ${formatCell(cursor)}`
 
+  if (get(body, 'hasMore') === true) return 'Not all results are shown. Narrow them down with filters such as --search.'
+
   const page = Number(get(body, 'pagination.page') ?? get(body, 'page'))
   const lastPage = Number(
     get(body, 'pagination.totalPages') ?? Math.ceil(Number(get(body, 'total')) / Number(get(body, 'perPage'))),

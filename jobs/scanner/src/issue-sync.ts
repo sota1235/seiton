@@ -12,6 +12,7 @@ import {
   setIssueSyncError,
   type IssueLink,
 } from '@seiton/db'
+import { describeError } from '@seiton/shared/describe-error'
 import { readGitHubIssuesCredential } from '@seiton/credentials-db/reader'
 import {
   CREATING_TIMEOUT_MS,
@@ -72,9 +73,9 @@ export async function syncIssues(): Promise<IssueSyncResult> {
         synced++
       } catch (err) {
         failed++
-        console.error(`[issue-sync] Failed — integration: ${target.integrationId}`, err)
+        console.error(`[issue-sync] Failed — integration: ${target.integrationId}`, describeError(err))
         await setIssueSyncError(target, errorMessage(err)).catch((saveErr: unknown) => {
-          console.error(`[issue-sync] Failed to save the error — integration: ${target.integrationId}`, saveErr)
+          console.error(`[issue-sync] Failed to save the error — integration: ${target.integrationId}`, describeError(saveErr))
         })
       }
     }
@@ -241,7 +242,7 @@ async function endLink(
       reason === 'resolved' ? RESOLVED_COMMENT : SUBJECT_DELETED_COMMENT,
     )
   } catch (err) {
-    console.warn(`[issue-sync] Failed to comment — link: ${link.id}`, err)
+    console.warn(`[issue-sync] Failed to comment — link: ${link.id}`, describeError(err))
   }
 }
 
@@ -251,7 +252,7 @@ async function withLinkError(organizationId: string, link: CreatedLink, run: () 
     await run()
   } catch (err) {
     if (!(err instanceof GitHubIssuesError) || err.code !== 'REJECTED') throw err
-    console.error(`[issue-sync] Rejected — link: ${link.id}`, err)
+    console.error(`[issue-sync] Rejected — link: ${link.id}`, describeError(err))
     await recordIssueLinkError(organizationId, link.id, err.message)
   }
 }

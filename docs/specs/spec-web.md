@@ -318,7 +318,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `POST` | `/api/inventory/locations` | 手動 Location の作成（`inventory:create`） |
 | `PATCH` | `/api/inventory/locations/:locationId` | 手動 Location の更新（識別子・サービス・タイプ・Note、`inventory:update`）。スキャナ由来は 400 |
 | `DELETE` | `/api/inventory/locations/:locationId` | 手動 Location の削除（soft-delete + 紐付け解除、`inventory:delete`）。スキャナ由来は 400 |
-| `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: service_type） |
+| `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: `status` / `serviceId` / `keyTypeId` / `search` / `identifierHint` / `order`）。最大 1000 件で、続きがあれば `hasMore: true` |
 | `POST` | `/api/inventory/credentials` | Credential を作成（`inventory:create`） |
 | `POST` | `/api/inventory/credentials/:credentialId/manual-locations` | Location を手動作成して Credential に紐付け（`inventory:create`） |
 | `GET` | `/api/inventory/:nhiId` | NHI 詳細（Location + Credential + 履歴） |

@@ -306,7 +306,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 
 | コマンド | 対応 API |
 |---|---|
-| `credential list [--status active\|archived\|all] [--service <id>] [--search] [--order]` | `GET /api/inventory/credentials` |
+| `credential list [--status active\|archived\|all] [--service <id>] [--search] [--hint <末尾4文字>] [--order]` | `GET /api/inventory/credentials` |
 | `credential get <id>` | `GET /api/inventory/credentials/:id` |
 | `credential create --service <id> --key-type <id> --hint <末尾4文字> [--name] [--purpose] [--permissions] [--owner-team <id>] [--sensitivity] [--rotation-days] [--admin <userId>...] [--if-not-exists]` | `POST /api/inventory/credentials` |
 | `credential update <id> [--name] [--purpose] [--permissions] [--sensitivity] [--rotation-days] [--last-rotated-at <ISO8601\|now>] [--owner-team <id>\|none]` | `PATCH /api/inventory/credentials/:id` |
@@ -317,7 +317,9 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 | `credential history <id>` | `GET /api/inventory/credentials/:id/history` |
 | `credential admins add <id> --user <userId>` / `credential admins remove <id> --user <userId> --yes` | `POST` / `DELETE /api/inventory/credentials/:id/admins` |
 
-`--if-not-exists` は `--hint` を必須とし、`credential list --service <id>` の結果から `identifierHint` とキータイプが一致する active な行を探し、あれば作成せずそれを返す（`created: false` を付ける）。このため一覧 API の各行に `identifierHint` を含める。一覧 API に `identifierHint` フィルタを追加するまでは CLI 側で絞る（P5 の例外）。行に `identifierHint` を含まない古いサーバーでは、重複を作らないようエラーにする。
+`--if-not-exists` は `--hint` を必須とし、一覧 API を `serviceId` と `identifierHint` で絞り、結果からキータイプも一致する active な行を探し、あれば作成せずそれを返す（`created: false` を付ける）。`identifierHint` での絞り込みに対応していない古いサーバーは全件を返すため、CLI 側でも `identifierHint` を照合する。行に `identifierHint` を含まない古いサーバーでは、重複を作らないようエラーにする。
+
+一覧 API が返すのは新しい順に 1000 件まで。続きがあるときはレスポンスの `hasMore` が `true` になり、CLI は表と ndjson のときに絞り込みを案内する（stderr）。
 
 #### Location / Link
 
@@ -619,7 +621,7 @@ npm で配布する CLI の最初の体験になるため、Phase 1 に前倒し
 
 ### Phase 4: 運用機能
 
-- `credential list` の `identifierHint` フィルタ（`--if-not-exists` をサーバー側で完結させる）
+- （実装済み）`credential list` の `identifierHint` フィルタ
 - レート制限
 
 ---

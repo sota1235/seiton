@@ -144,7 +144,10 @@ async function createCredential({ client, request, local }: RunInput): Promise<R
 
   const { serviceId, keyTypeId, identifierHint } = request.body ?? {}
   const existing = get(
-    await client.request(request.path, { query: { status: 'active', serviceId: String(serviceId) } }),
+    await client.request(request.path, {
+      // 一覧は件数の上限で切られるため、末尾でも絞る。古いサーバーは identifierHint を無視して全件を返す
+      query: { status: 'active', serviceId: String(serviceId), identifierHint: String(identifierHint) },
+    }),
     'items',
   )
   const items: unknown[] = Array.isArray(existing) ? existing : []

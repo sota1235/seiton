@@ -60,12 +60,14 @@ export type MultiSelectPickerDialogProps = {
   onQueryChange?: (query: string) => void
   /** 指定すると、候補の service / type での絞り込みを表示する。値はタイプの呼び名（例: キータイプ） */
   typeFilterLabel?: string
+  /** 候補の上に出す案内（候補が全件ではないときなど） */
+  notice?: string | null
 }
 
 /** 検索付きの複数選択ダイアログ。候補の追加系操作（ノート紐付け・メンバー追加等）で共用する */
 export function MultiSelectPickerDialog({
   open, title, searchPlaceholder, disabledLabel, submitLabel, submittingLabel,
-  candidates, loading, onClose, onSubmit, isSubmitting, onQueryChange, typeFilterLabel,
+  candidates, loading, onClose, onSubmit, isSubmitting, onQueryChange, typeFilterLabel, notice,
 }: MultiSelectPickerDialogProps) {
   const [query, setQuery] = useState('')
   const [serviceId, setServiceId] = useState('')
@@ -168,6 +170,8 @@ export function MultiSelectPickerDialog({
             />
           </div>
         )}
+
+        {notice && !loading && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
 
         <div className="border rounded-md max-h-72 overflow-y-auto">
           {loading ? (

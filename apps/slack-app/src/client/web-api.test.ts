@@ -52,6 +52,16 @@ describe('WebApiClient', () => {
       expect(result.location.id).toBe('loc-1')
     })
 
+    it('応答がないまま待ち続けないよう、タイムアウトを設定する', async () => {
+      const timeout = vi.spyOn(AbortSignal, 'timeout')
+      mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
+
+      await client.getLocation('loc-1', 'org-1')
+
+      expect(timeout).toHaveBeenCalledWith(10_000)
+      expect(mockFetch.mock.calls[0]?.[1]).toMatchObject({ signal: timeout.mock.results[0]?.value })
+    })
+
     it('API エラーの場合例外を投げる', async () => {
       mockFetch.mockResolvedValue({
         ok: false,

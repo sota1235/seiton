@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api-token": "./src/api-token.ts",
+    "./describe-error": "./src/describe-error.ts",
     "./demo": "./src/demo.ts",
     "./leak": "./src/leak.ts",
     "./secret-value": "./src/secret-value.ts",

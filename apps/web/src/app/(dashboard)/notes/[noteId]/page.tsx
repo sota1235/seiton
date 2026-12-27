@@ -61,6 +61,7 @@ export default function NoteDetailPage() {
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [candidates, setCandidates] = useState<PickerCandidate[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(false)
+  const [hasMoreCandidates, setHasMoreCandidates] = useState(false)
 
   // 初回表示と更新後の再取得が並走しうるため、後から出したリクエストの結果だけを反映する
   // （応答が前後すると、追加・削除の前に取得した古い内容で表示が上書きされる）
@@ -181,6 +182,7 @@ export default function NoteDetailPage() {
       const res = await fetch('/api/inventory/credentials')
       if (!res.ok) throw new Error('Failed to fetch credentials')
       const data = await res.json()
+      setHasMoreCandidates(data.hasMore === true)
       const memberIds = new Set(note.credentials.map((c) => c.id))
       setCandidates(data.items.map((c: {
         id: string
@@ -199,6 +201,7 @@ export default function NoteDetailPage() {
     } catch (err) {
       console.error(err)
       setCandidates([])
+      setHasMoreCandidates(false)
     } finally {
       setCandidatesLoading(false)
     }
@@ -404,6 +407,12 @@ export default function NoteDetailPage() {
         submittingLabel="追加中..."
         candidates={candidates}
         loading={candidatesLoading}
+        // この画面の検索は取得済みの候補だけが対象なので、残りは Credential 側から追加してもらう
+        notice={
+          hasMoreCandidates
+            ? `新しい順に ${candidates.length.toLocaleString('ja-JP')} 件だけを候補にしています。ここにない Credential は、その詳細画面からノートに紐付けてください。`
+            : null
+        }
         onClose={() => setAddDialogOpen(false)}
         onSubmit={handleAddMembers}
         isSubmitting={isMutatingMember}

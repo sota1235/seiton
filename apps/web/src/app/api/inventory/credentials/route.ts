@@ -4,7 +4,10 @@ import { z } from 'zod'
 import { db, identityCredentials, createCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { credentialErrorResponse } from '@/lib/credential-errors'
-import { idSchema, createCredentialBodySchema } from '@/lib/schemas'
+import { idSchema, identifierHintSchema, createCredentialBodySchema } from '@/lib/schemas'
+
+/** 1 回に返す件数の上限。超えた分は返さず、hasMore で知らせる */
+const MAX_ITEMS = 1000
 
 const querySchema = z.object({
   status: z.enum(['active', 'archived', 'all']).optional(),
@@ -13,6 +16,7 @@ const querySchema = z.object({
   keyTypeId: idSchema.optional(),
   // 名前の部分一致（大文字小文字を区別しない）
   search: z.string().max(200).optional(),
+  identifierHint: identifierHintSchema.optional(),
 })
 
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {
@@ -22,7 +26,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { status, order, serviceId, keyTypeId, search } = parsed.data
+  const { status, order, serviceId, keyTypeId, search, identifierHint } = parsed.data
 
   const conditions = [eq(identityCredentials.organizationId, organizationId)]
 
@@ -32,6 +36,10 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
 
   if (keyTypeId) {
     conditions.push(eq(identityCredentials.keyTypeId, keyTypeId))
+  }
+
+  if (identifierHint) {
+    conditions.push(eq(identityCredentials.identifierHint, identifierHint))
   }
 
   if (search) {
@@ -50,9 +58,11 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   const sortColumn = identityCredentials.createdAt
   const orderFn = order === 'asc' ? asc : desc
 
-  const credentials = await db.query.identityCredentials.findMany({
+  const rows = await db.query.identityCredentials.findMany({
     where: and(...conditions),
-    orderBy: [orderFn(sortColumn)],
+    // スキャンで登録した行は作成日時が並ぶため、id も使って上限で切る位置を一定にする
+    orderBy: [orderFn(sortColumn), orderFn(identityCredentials.id)],
+    limit: MAX_ITEMS + 1,
     with: {
       // アーカイブ済み Location へのリンクは保持されるため、設置先の数は稼働中の Location だけを数える
       nhiLinks: { with: { location: { columns: { archivedAt: true } } } },
@@ -63,7 +73,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     },
   })
 
-  const items = credentials.map((cred) => ({
+  const items = rows.slice(0, MAX_ITEMS).map((cred) => ({
     id: cred.id,
     service: { id: cred.service.id, name: cred.service.name, iconUrl: cred.service.iconUrl },
     keyType: { id: cred.keyType.id, name: cred.keyType.name },
@@ -87,7 +97,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
       : null,
   }))
 
-  return NextResponse.json({ items })
+  return NextResponse.json({ items, hasMore: rows.length > MAX_ITEMS })
 })
 
 export const POST = withAuth(

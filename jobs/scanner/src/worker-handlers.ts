@@ -1,6 +1,7 @@
 import { listScanTargets } from '@seiton/db'
 import { requestScan } from '@seiton/queue'
 import type { ScanJobData, ScanQueue } from '@seiton/queue'
+import { describeError } from '@seiton/shared/describe-error'
 import { runScan } from './index'
 
 /**
@@ -17,7 +18,7 @@ export async function handleScanJob(data: ScanJobData): Promise<void> {
     await runScan(data.integrationId, data.organizationId, { scanLogId: data.scanLogId })
   } catch (err) {
     // runScan 内で scan_logs は failed 済み。ジョブ側のリトライに委ねるため再スロー
-    console.error(`[worker] Scan job failed — integration: ${data.integrationId}`, err)
+    console.error(`[worker] Scan job failed — integration: ${data.integrationId}`, describeError(err))
     throw err
   }
 }
@@ -41,7 +42,7 @@ export async function enqueueDailyScans(queue: ScanQueue): Promise<void> {
       }
     } catch (err) {
       // 1 件の投入失敗で他のインテグレーションの定期スキャンを止めない
-      console.error(`[worker] Failed to enqueue — integration: ${target.integrationId}`, err)
+      console.error(`[worker] Failed to enqueue — integration: ${target.integrationId}`, describeError(err))
     }
   }
 }
