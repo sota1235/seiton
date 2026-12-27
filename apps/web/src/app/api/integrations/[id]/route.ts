@@ -30,6 +30,7 @@ import { issueErrorResponse } from '@/lib/issue-errors'
 import { verifyIssueIntegration } from '@/lib/issue-integration'
 import { idSchema } from '@/lib/schemas'
 import {
+  AWS_CONFIG_ERROR,
   awsIntegrationConfigSchema,
   integrationDisplayNameSchema,
   normalizeOnePasswordIntegrationConfig,
@@ -86,7 +87,7 @@ export const PATCH = withAuth(
         const awsParsed = awsIntegrationConfigSchema.safeParse(body.config)
         if (!awsParsed.success) {
           return NextResponse.json(
-            { error: 'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。' },
+            { error: AWS_CONFIG_ERROR },
             { status: 400 },
           )
         }

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { AWS_CONFIG_ERROR } from '@/lib/integration-schemas'
 import { AWSConfigDialog } from './aws-config-dialog'
 
 const meta = {
@@ -9,7 +10,7 @@ const meta = {
     open: true,
     integrationId: 'int_test001',
     currentRoleArn: 'arn:aws:iam::123456789012:role/seiton-scanner-readonly',
-    currentRegion: 'ap-northeast-1',
+    currentRegions: ['ap-northeast-1', 'us-east-1'],
     externalId: 'org_test001',
     onClose: () => {},
     onSaved: () => {},
@@ -33,11 +34,16 @@ type Story = StoryObj<typeof meta>
 /** ロール ARN / リージョンはどちらも非秘密のため、現在の値を初期表示する */
 export const Default: Story = {}
 
+/** 有効なリージョンをスキャンのたびに調べる設定 */
+export const AllRegions: Story = {
+  args: { currentRegions: 'all' },
+}
+
 /** 接続直後などで config が未設定の場合は空欄で開く */
 export const Empty: Story = {
   args: {
     currentRoleArn: null,
-    currentRegion: null,
+    currentRegions: [],
   },
 }
 
@@ -48,8 +54,7 @@ export const SaveFailed: Story = {
     globalThis.fetch = async () =>
       new Response(
         JSON.stringify({
-          error:
-            'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。',
+          error: AWS_CONFIG_ERROR,
         }),
         { status: 400, headers: { 'Content-Type': 'application/json' } },
       )

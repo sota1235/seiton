@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  paginateListRegionsMock: vi.fn(),
   paginateListSecretsMock: vi.fn(),
   paginateListUsersMock: vi.fn(),
   paginateListAccessKeysMock: vi.fn(),
@@ -8,6 +9,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./scanner-error', () => ({
   logScannerError: vi.fn(),
+}))
+
+vi.mock('@aws-sdk/client-account', () => ({
+  paginateListRegions: mocks.paginateListRegionsMock,
 }))
 
 vi.mock('@aws-sdk/client-secrets-manager', () => ({
@@ -23,11 +28,13 @@ vi.mock('@aws-sdk/client-iam', () => ({
 }))
 
 import {
+  fetchEnabledRegions,
   fetchSecretsManagerSecrets,
   fetchIAMUsers,
   fetchIAMAccessKeys,
   toFetchErrorMessage,
 } from './aws-fetch'
+import type { AccountClient } from '@aws-sdk/client-account'
 import type { SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
 import type { IAMClient } from '@aws-sdk/client-iam'
 
@@ -51,6 +58,23 @@ function iamClientWithLastUsed(byKeyId: Record<string, Date | undefined>): IAMCl
     }),
   } as unknown as IAMClient
 }
+
+describe('fetchEnabledRegions', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('有効なリージョンだけを、全ページから取得する', async () => {
+    mocks.paginateListRegionsMock.mockReturnValue(
+      asyncPages([{ Regions: [{ RegionName: 'us-east-1' }, {}] }, { Regions: [{ RegionName: 'ap-northeast-1' }] }]),
+    )
+
+    const result = await fetchEnabledRegions({} as AccountClient)
+
+    expect(result).toEqual({ items: ['ap-northeast-1', 'us-east-1'], failed: false, errorMessage: null, permissionDenied: false })
+    expect(mocks.paginateListRegionsMock.mock.calls[0]?.[1]).toMatchObject({
+      RegionOptStatusContains: ['ENABLED', 'ENABLED_BY_DEFAULT'],
+    })
+  })
+})
 
 describe('fetchSecretsManagerSecrets', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -129,7 +153,19 @@ describe('fetchSecretsManagerSecrets', () => {
 
     const result = await fetchSecretsManagerSecrets(dummySecretsClient, 'us-east-1')
     // 「0 件」ではなく「取得失敗」として返し、原因も持ち帰ること
-    expect(result).toEqual({ items: [], failed: true, errorMessage: 'AccessDenied' })
+    expect(result).toEqual({ items: [], failed: true, errorMessage: 'AccessDenied', deniedByScp: false })
+  })
+
+  it.each([
+    ['SCP の明示的な拒否', 'AccessDeniedException', 'is not authorized to perform: secretsmanager:ListSecrets with an explicit deny in a service control policy', true],
+    ['SCP で許可していない', 'AccessDeniedException', 'because no service control policy allows the secretsmanager:ListSecrets action', true],
+    ['ロールの権限不足', 'AccessDeniedException', 'because no identity-based policy allows the secretsmanager:ListSecrets action', false],
+    ['権限以外のエラー', 'InternalServiceError', 'service control policy', false],
+  ])('%s を見分ける', async (_label, name, message, expected) => {
+    mocks.paginateListSecretsMock.mockImplementation(() => {
+      throw Object.assign(new Error(message), { name })
+    })
+    expect((await fetchSecretsManagerSecrets(dummySecretsClient, 'us-east-1')).deniedByScp).toBe(expected)
   })
 })
 
