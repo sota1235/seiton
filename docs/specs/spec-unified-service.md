@@ -112,6 +112,7 @@ Google Cloud / AWS が両側に重複定義されている。
 | Netlify | - | Personal Access Token, OAuth Application Secret, Build Hook URL | （なし） |
 | Elastic Cloud | - | Elastic Cloud API Key, Elasticsearch API Key, Fleet Enrollment Token | （なし） |
 | Atlassian | - | API Token, Organization API Key, Service Account API Token, Service Account OAuth Credential, OAuth App Client Secret, Bitbucket Access Token | （なし） |
+| Box | - | OAuth App Client Secret, JWT Private Key, App Token, Webhook Signature Key | （なし） |
 | App Store Connect | - | Team API Key, Individual API Key, In-App Purchase Key, Primary Shared Secret, App-Specific Shared Secret, Webhook Secret | （なし） |
 
 ---
