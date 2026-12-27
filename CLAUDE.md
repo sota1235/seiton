@@ -184,6 +184,10 @@ pnpm lint:docs        # 表記揺れをチェック
 pnpm lint:docs:fix    # 自動修正できるものを修正
 ```
 
+## プリセットサービスの管理
+
+プリセットサービス（`packages/db/src/seeds/service-presets-catalog.ts`）を点検・更新・追加するときは、`preset-maintenance` skill（`.claude/skills/preset-maintenance/SKILL.md`）に従うこと。発行元の公式ページで確かめた内容だけを書き、確認先と確認日を同じディレクトリの `sources.json` に残す。
+
 ## ER 図の管理
 
 - DB スキーマ（`packages/db/src/schema/`）を変更した場合は、`pnpm db:erd` を実行して `docs/erd.svg` を再生成し、同じコミットまたは PR に含めること
