@@ -106,7 +106,7 @@ describe('TaskRow', () => {
   })
 
   describe('発行元で失効', () => {
-    const issuerDead: TaskItem = {
+    const issuerDead: Extract<TaskItem, { taskType: 'issuer_dead' }> = {
       taskType: 'issuer_dead',
       credentialId: 'cred-3',
       credentialName: 'ci-deploy',
@@ -115,7 +115,6 @@ describe('TaskRow', () => {
       identifierHint: 'abcd',
       issuerStatus: 'inactive',
       activeLocationCount: 0,
-      createdAt: '2026-01-01T00:00:00Z',
     }
 
     it('無効化されただけのキーは、アーカイブの前に発行元での削除を促す', () => {

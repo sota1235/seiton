@@ -53,7 +53,7 @@ export const LEAKED_KEYS: LeakedKey[] = [
     credentialName: 'report-exporter@example-prod.iam.gserviceaccount.com',
     serviceName: 'Google Cloud',
     keyTypeName: 'Service Account Key',
-    identifierHint: '28836c1041d45bf34597a60a33f9f86413ebbad9',
+    identifierHint: '0123456789abcdef0123456789abcdef01234567',
     state: 'active',
     places: [place('example-inc/analytics', 'config/service-account.json', 5, '9c02d1a', 5)],
   },
