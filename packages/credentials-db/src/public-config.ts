@@ -22,7 +22,7 @@ export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
   // AWS は AssumeRole ベースでキーを預からず、ロール ARN / リージョン（非秘密）を
   // フォームから直接 config に保存する（credential 由来ではない）
   'roleArn',
-  'region',
+  'regions',
   // 1Password の同期タグ・アカウント URL はフォームから直接 config に保存する非秘密の設定
   //（credential 由来ではない。spec-integration-1password.md §5.2）
   'onepasswordSyncTag',
