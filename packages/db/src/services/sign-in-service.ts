@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { DEFAULT_NOTE_TEMPLATE, isFreeEmailDomain, type UserRole } from '@seiton/shared'
 import { db } from '../index'
@@ -28,7 +28,7 @@ export type SignInResolution = 'existing_user' | 'joined' | 'organization_create
  *
  * 1. すでにユーザーがいる → その組織
  * 2. 招待されている → 招待した組織。ロールは招待で決めたもの
- * 3. メールアドレスのドメインを許可している組織がある → その組織のメンバー
+ * 3. メールアドレスのドメインを許可している組織がある → その組織のメンバー。ただし、その組織から外された人は入れない
  * 4. 組織を作れる人に指定されている → 新しい組織を作り、その管理者
  * 5. どれでもない → 入れない
  */
@@ -41,7 +41,10 @@ export async function resolveSignIn({
   if (!domain) return 'not_allowed'
 
   return db.transaction(async (tx) => {
-    const existing = await tx.query.users.findFirst({ where: eq(users.email, email), columns: { id: true } })
+    const existing = await tx.query.users.findFirst({
+      where: and(eq(users.email, email), isNull(users.removedAt)),
+      columns: { id: true },
+    })
     if (existing) return 'existing_user'
 
     const join = async (organizationId: string, role: UserRole, via: 'invitation' | 'allowed_domain' | 'creation') => {
@@ -76,7 +79,18 @@ export async function resolveSignIn({
       where: eq(organizationAllowedDomains.domain, domain),
       columns: { organizationId: true },
     })
-    if (allowed) {
+    // 外した人がドメインの許可だけで戻れないようにする。戻すには招待が要る
+    const removed =
+      allowed &&
+      (await tx.query.users.findFirst({
+        where: and(
+          eq(sql`lower(${users.email})`, email.toLowerCase()),
+          eq(users.organizationId, allowed.organizationId),
+          isNotNull(users.removedAt),
+        ),
+        columns: { id: true },
+      }))
+    if (allowed && !removed) {
       await join(allowed.organizationId, 'member', 'allowed_domain')
       return 'joined'
     }

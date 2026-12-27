@@ -85,7 +85,7 @@ async function seedTestData(): Promise<void> {
  * Playwright の storageState 形式で保存する。
  * アプリ本体と同じ next-auth パッケージを使うため、エンコード方式のズレが起きない。
  */
-async function createAuthenticatedStorageState(user: E2EUser, storageStatePath: string): Promise<string> {
+export async function createAuthenticatedStorageState(user: E2EUser, storageStatePath: string): Promise<string> {
   const sessionToken = await encode({
     token: {
       sub: user.id,

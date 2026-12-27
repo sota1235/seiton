@@ -21,10 +21,11 @@ vi.mock('@seiton/db', () => ({
   authenticateApiToken: mockAuthenticateApiToken,
   assertValidActor: vi.fn(),
   organizations: { id: 'id' },
-  users: { id: 'id', organizationId: 'organizationId' },
+  users: { id: 'id', organizationId: 'organizationId', removedAt: 'users.removed_at' },
 }))
 
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn((col: unknown) => ({ isNull: col })),
   and: vi.fn((...conditions: unknown[]) => conditions),
   eq: vi.fn((_col: unknown, val: unknown) => val),
 }))
@@ -286,7 +287,7 @@ describe('withAuth（API トークン）', () => {
     const handler = vi.fn()
     const res = await withAuth(handler)(tokenRequest(), mockCtx)
 
-    expect(mockUserFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: ['user-1', 'org-1'] }))
+    expect(mockUserFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: ['user-1', 'org-1', { isNull: 'users.removed_at' }] }))
     expect(res.status).toBe(401)
     expect(handler).not.toHaveBeenCalled()
   })

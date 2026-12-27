@@ -20,6 +20,7 @@ vi.mock('@seiton/db', () => ({
   getScanLogDetail: mocks.getScanLogDetail,
 }))
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn(),
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
 }))

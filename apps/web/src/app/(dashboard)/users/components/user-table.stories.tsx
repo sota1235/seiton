@@ -74,6 +74,7 @@ export const WithRoleManagement: Story = {
     currentUserId: 'user-1',
     canManageRoles: true,
     onRoleChange: () => console.log('role changed'),
+    onRemove: async () => ({ ok: true }),
   },
 }
 

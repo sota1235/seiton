@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn((column: unknown) => ({ op: 'isNull', column })),
   and: mocks.and,
   eq: mocks.eq,
 }))
@@ -31,7 +32,7 @@ vi.mock('@seiton/db', () => ({
       services: { findFirst: mocks.servicesFindFirst },
     },
   },
-  users: { slackUserId: 'users.slack_user_id', organizationId: 'users.organization_id' },
+  users: { slackUserId: 'users.slack_user_id', organizationId: 'users.organization_id', removedAt: 'users.removed_at' },
   services: { id: 'id' },
   performEnrichment: mocks.performEnrichment,
   EnrichmentError: mocks.EnrichmentError,
@@ -182,6 +183,7 @@ describe('slackUserId の検索スコープ', () => {
       conditions: [
         { op: 'eq', column: 'users.slack_user_id', value: 'U12345' },
         { op: 'eq', column: 'users.organization_id', value: 'org-1' },
+        { op: 'isNull', column: 'users.removed_at' },
       ],
     })
   })

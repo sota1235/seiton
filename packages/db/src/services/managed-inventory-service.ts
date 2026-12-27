@@ -810,7 +810,7 @@ async function ensureSystemNote(
       : (
           await tx.query.users.findMany({
             columns: { id: true },
-            where: and(eq(users.organizationId, params.organizationId), eq(users.role, 'admin')),
+            where: and(eq(users.organizationId, params.organizationId), eq(users.role, 'admin'), isNull(users.removedAt)),
           })
         ).map((u) => u.id)
 

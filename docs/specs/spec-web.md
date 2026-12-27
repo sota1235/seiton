@@ -12,7 +12,7 @@
 | `/notes` | ノート一覧 | Credential を束ねたノートの一覧・検索・テンプレート管理 |
 | `/notes/:noteId` | ノート詳細 | ノート情報・メモ・Credential テーブル・管理者・履歴 |
 | `/teams` | チーム管理 | チームの作成・メンバー管理 |
-| `/users` | ユーザー管理 | 組織内ユーザー一覧・招待・ロール変更 |
+| `/users` | ユーザー管理 | 組織内ユーザー一覧・招待・ロール変更・組織から外す |
 | `/policies` | ポリシー設定 | 廃止。空のページだけが残っている（[ADR 014](../adr/014-retire-risk-engine.md)） |
 | `/settings/services` | 設定: サービス | サービス定義の管理（`docs/specs/spec-unified-service.md`）。`/settings` もここへ移る |
 | `/settings/api-tokens` | 設定: API トークン | API トークンの発行・失効（`docs/specs/spec-cli.md`） |
@@ -42,7 +42,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 2. 組織を上から順に判定する（`packages/db/src/services/sign-in-service.ts`）
    1. すでに `users` にいる → その組織
    2. `organization_invitations` にある → 招待した組織。ロールは招待で決めたもの
-   3. メールアドレスのドメインが `organization_allowed_domains` にある → その組織の member
+   3. メールアドレスのドメインが `organization_allowed_domains` にある → その組織の member。ただし、その組織から外された人は入れない
    4. 環境変数 `SEITON_ORG_CREATORS`（メールアドレスのカンマ区切り）に含まれる → 新しい組織を作り、その admin
    5. どれでもない → 拒否し、管理者に依頼するよう案内する（`/login?error=NoOrganization`）
 3. 認証後は `/inbox` にリダイレクト
@@ -238,11 +238,17 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 | メールアドレス | ログイン用のメールアドレス |
 | ロール | 管理者 / メンバー |
 | 所属チーム | 所属するチーム一覧 |
-| 操作 | **ロールを変更** ボタン |
+| 操作 | **ロールを変更** / **組織から外す** ボタン |
 
 **招待**
 - 管理者が「ユーザーを招待」からメールアドレスとロールを登録する。メールは送らず、本人がログインした時点で参加する
 - 参加前の招待は一覧の下の「招待中」に出し、取り消せる。組織の外の人のメールアドレスを含むため、管理者だけに表示する
+
+**組織から外す**（[ADR 025](../adr/025-user-removal.md)）
+- 管理者が、自分以外のユーザーを外せる。発行済みのセッションと API トークンはすぐに使えなくなる（セッションは `auth.ts` の `jwt` コールバックで毎回確かめる）
+- チームと、Credential / Location / ノートの管理者からも外す。その人だけが管理者だったものは、操作した管理者が引き継ぐ
+- 操作の履歴に名前を残すため、`users` の行は消さず `removed_at` を入れる
+- 許可したドメインの人でも、外したあとは招待しない限り戻れない。招待で戻ると、新しいユーザーとして作られる
 
 **ロール変更フロー**
 1. 管理者（admin）が他ユーザーの行の「ロールを変更」を選ぶ
@@ -250,7 +256,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 3. 「変更する」ボタンで `PATCH /api/users/:userId` を呼び出し
 
 **制約**
-- 自分自身のロールは変更できない（ボタンを表示しない）
+- 自分自身のロールは変更できず、自分自身を外すこともできない（ボタンを表示しない）
 - member ロールのユーザーにはロール変更 UI が表示されない
 
 ---
@@ -359,6 +365,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | --- | --- | --- |
 | `GET` | `/api/users` | 組織内ユーザー一覧（currentUserId, currentUserRole を含む） |
 | `PATCH` | `/api/users/:userId` | ユーザーのロール変更（admin のみ。自分自身は変更不可） |
+| `DELETE` | `/api/users/:userId` | ユーザーを組織から外す（admin のみ・セッションのみ。自分自身は不可） |
 | `GET` | `/api/invitations` | 参加前の招待の一覧（`user:invite` 権限。admin のみ） |
 | `POST` | `/api/invitations` | 招待する（`{ email, role }`。admin のみ・セッションのみ）。招待できなければ 409 |
 | `DELETE` | `/api/invitations/:invitationId` | 招待を取り消す（admin のみ・セッションのみ） |

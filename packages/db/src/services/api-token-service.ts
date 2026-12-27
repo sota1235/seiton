@@ -65,7 +65,7 @@ export async function assertCanIssueApiToken(tx: Tx, organizationId: string, use
   const [user] = await tx
     .select({ id: users.id })
     .from(users)
-    .where(and(eq(users.id, userId), eq(users.organizationId, organizationId)))
+    .where(and(eq(users.id, userId), eq(users.organizationId, organizationId), isNull(users.removedAt)))
     .for('update')
   if (!user) {
     throw new ApiTokenServiceError('ユーザーが見つかりません', 'NOT_FOUND')

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { updateUserRole } from '@seiton/db'
+import { removeUser, updateUserRole } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { userErrorResponse } from '@/lib/user-errors'
 import { idSchema } from '@/lib/schemas'
@@ -28,5 +28,14 @@ export const PATCH = withAuth(
     })
 
     return NextResponse.json({ user })
+  },
+)
+
+/** ユーザーを組織から外す */
+export const DELETE = withAuth(
+  { sessionOnly: true, permission: ['user', 'delete'], params: paramsSchema, mapError: userErrorResponse },
+  async ({ organizationId, actor, params }) => {
+    await removeUser({ targetUserId: params.userId, organizationId, actor })
+    return new NextResponse(null, { status: 204 })
   },
 )

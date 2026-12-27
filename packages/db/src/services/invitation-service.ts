@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import type { UserRole } from '@seiton/shared'
 import { db } from '../index'
@@ -56,7 +56,7 @@ export async function createInvitation(params: CreateInvitationParams): Promise<
       const [user] = await tx
         .select({ organizationId: users.organizationId })
         .from(users)
-        .where(eq(sql`lower(${users.email})`, email))
+        .where(and(eq(sql`lower(${users.email})`, email), isNull(users.removedAt)))
       if (user?.organizationId === organizationId) {
         throw new InvitationServiceError('このメールアドレスの人は、すでに組織にいます', 'ALREADY_MEMBER')
       }
