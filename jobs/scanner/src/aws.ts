@@ -282,6 +282,8 @@ export async function scanAWSIntegration(
 
     // 発行元に存在すると確認できた Credential の id（存在の同期に使う）
     const seenAccessKeyCredentialIds: string[] = []
+    // 発行元での状態。状態が返らなかったキーは入れず、既存の値を残す
+    const accessKeyStatusById = new Map<string, string | null>()
 
     if (awsAccessKeyResolved) {
       for (const accessKey of accessKeys) {
@@ -295,12 +297,12 @@ export async function scanAWSIntegration(
             eq(identityCredentials.identifierHint, identifierHint),
           ),
         })
-        if (existingCredential) seenAccessKeyCredentialIds.push(existingCredential.id)
+        const credentialId = existingCredential?.id ?? createId()
+        seenAccessKeyCredentialIds.push(credentialId)
+        if (accessKey.status) accessKeyStatusById.set(credentialId, accessKey.status)
 
         if (!existingCredential) {
           const configUrl = `https://console.aws.amazon.com/iam/home#/users/details/${encodeURIComponent(accessKey.userName)}?section=security_credentials`
-          const credentialId = createId()
-          seenAccessKeyCredentialIds.push(credentialId)
           await tx.insert(identityCredentials).values({
             id: credentialId,
             organizationId,
@@ -329,13 +331,14 @@ export async function scanAWSIntegration(
         }
       }
 
-      // IAM アクセスキーの存在の同期（spec-inventory-lifecycle.md §6.1）。
+      // IAM アクセスキーの存在と状態の同期（spec-inventory-lifecycle.md §6.1）。
       // 一部ユーザーのキー取得に失敗していれば「消えた」判定は行わない
       await syncCredentialPresence(tx, {
         organizationId,
         integrationId,
         keyTypeId: awsAccessKeyResolved.keyTypeId,
         seenCredentialIds: seenAccessKeyCredentialIds,
+        issuerStatusById: accessKeyStatusById,
         complete: accessKeyFailures === 0,
       })
     } else {

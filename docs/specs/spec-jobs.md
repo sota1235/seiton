@@ -47,7 +47,7 @@
 | 対象 | 取得情報 |
 | --- | --- |
 | Secret Manager | Secret 名、プロジェクト ID、作成日、更新日、最終更新者（labels から取得） |
-| Service Account Keys | SA メールアドレス、キー ID、作成日、有効期限 |
+| Service Account Keys | SA メールアドレス、キー ID、作成日、有効期限、状態（有効 / 無効） |
 | API Keys | キー ID、表示名、制限の内容 |
 
 - 認証: テナント専用サービスアカウントの権限借用（キーレス）、またはサービスアカウントキー（`docs/specs/spec-gcp-keyless.md`）

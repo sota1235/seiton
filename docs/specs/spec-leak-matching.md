@@ -1,6 +1,6 @@
 # 仕様書: 漏洩したキーと台帳の突合
 
-> ステータス: **未実装**（画面のモックのみ。Storybook の `Mock/漏洩したキー`）
+> ステータス: **未実装**（§7 の手順 1 と、画面のモックのみ。モックは Storybook の `Mock/漏洩したキー`）
 > 最終更新: 2026-12-27
 
 gitleaks などのシークレットスキャナの結果を台帳と突き合わせ、漏洩したキーの持ち主と、今も使えるかどうかを Task 画面に出す。この設計にした理由と採用しなかった案は [ADR 023](../adr/023-leak-matching-by-identifier.md) を参照。
@@ -121,7 +121,7 @@ Credential との対応は保存せず、読むたびに ID で突合する。�
 
 ## 7. 実装の順番
 
-1. AWS と Google Cloud のスキャナで、無効化されたキーを `issuer_status = 'inactive'` として保存する。今は取得しているが保存しておらず、「稼働中」に見える
+1. AWS と Google Cloud のスキャナで、無効化されたキーを `issuer_status = 'inactive'` として保存する（**完了**）
    - `isIssuerDead` は `active` 以外を失効として扱うため、無効化しただけのキーもアーカイブできるようになり、`issuer_dead` のタスクが出る。Anthropic・OpenAI の `inactive` と同じ扱い
 2. gitleaks の取り込み・突合・画面（棚卸しで使える）
 3. `leak_import` スコープと、Slack への通知（CI で使える）
