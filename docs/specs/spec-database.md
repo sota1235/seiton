@@ -14,6 +14,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | --- | --- |
 | `organizations` | テナント（組織）情報 |
 | `organization_allowed_domains` | 招待なしで組織に入れるメールアドレスのドメイン |
+| `organization_invitations` | まだログインしていない人への招待 |
 | `users` | ユーザー情報 |
 | `integrations` | 外部サービスとの接続設定 |
 | `identity_locations` | NHI の所在（サービス / タイプの FK 化は `docs/specs/spec-location-service-type.md` 参照） |
@@ -71,6 +72,22 @@ CREATE TABLE organization_allowed_domains (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
+
+---
+
+### organization_invitations
+
+```sql
+CREATE TABLE organization_invitations (
+  id              TEXT PRIMARY KEY,        -- cuid2
+  organization_id TEXT NOT NULL REFERENCES organizations(id),
+  email           TEXT NOT NULL UNIQUE,    -- 小文字。1 つのメールアドレスは 1 つの組織だけが招待できる
+  role            TEXT NOT NULL,           -- 参加したときのロール
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+本人がログインしてユーザーができると、行を消す。招待・取り消し・参加は監査ログ（`user.invite` / `user.invitation_cancel` / `user.join`）に残る。
 
 ---
 

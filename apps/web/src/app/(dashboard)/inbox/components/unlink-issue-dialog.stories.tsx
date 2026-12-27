@@ -13,6 +13,8 @@ const meta = {
         subjectId: 'cred-1',
         number: '12',
         url: 'https://github.com/my-org/security-tasks/issues/12',
+        status: 'open',
+        assignee: null,
       },
       title: '本番デプロイ用トークン',
     },

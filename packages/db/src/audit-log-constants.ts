@@ -11,6 +11,7 @@ export const RESOURCE_TYPES = {
   INTEGRATION: 'integration',
   API_TOKEN: 'api_token',
   ORGANIZATION: 'organization',
+  INVITATION: 'invitation',
 } as const
 
 export type ResourceType = (typeof RESOURCE_TYPES)[keyof typeof RESOURCE_TYPES]
@@ -45,6 +46,9 @@ export const AUDIT_ACTIONS = {
   LOCATION_ADMIN_ADD: 'location_admin.add',
   LOCATION_ADMIN_REMOVE: 'location_admin.remove',
   USER_ROLE_UPDATE: 'user.role_update',
+  USER_INVITE: 'user.invite',
+  USER_INVITATION_CANCEL: 'user.invitation_cancel',
+  USER_JOIN: 'user.join',
   // サービス（Credential / Location 共有）操作。
   // 旧 credential_service.* / location_service.* の監査行は履歴としてそのまま残る
   SERVICE_PRESET_ACTIVATE: 'service.preset_activate',

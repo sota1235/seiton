@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { IssueLinkError } from '@seiton/db'
 import { CreateIssueError } from './create-issue'
-import { GitHubIssuesError } from './github-issues'
+import { GitHubIssuesError } from '@seiton/github-issues'
 
 /** Issue 連携のエラーを HTTP レスポンスに変換する。該当しなければ null を返す */
 export function issueErrorResponse(err: unknown): NextResponse | null {

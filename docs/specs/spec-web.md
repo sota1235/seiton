@@ -12,11 +12,11 @@
 | `/notes` | ノート一覧 | Credential を束ねたノートの一覧・検索・テンプレート管理 |
 | `/notes/:noteId` | ノート詳細 | ノート情報・メモ・Credential テーブル・管理者・履歴 |
 | `/teams` | チーム管理 | チームの作成・メンバー管理 |
-| `/users` | ユーザー管理 | 組織内ユーザー一覧・ロール変更 |
+| `/users` | ユーザー管理 | 組織内ユーザー一覧・招待・ロール変更 |
 | `/policies` | ポリシー設定 | 廃止。空のページだけが残っている（[ADR 014](../adr/014-retire-risk-engine.md)） |
 | `/settings/services` | 設定: サービス | サービス定義の管理（`docs/specs/spec-unified-service.md`）。`/settings` もここへ移る |
 | `/settings/api-tokens` | 設定: API トークン | API トークンの発行・失効（`docs/specs/spec-cli.md`） |
-| `/settings/organization` | 設定: 組織 | 参加のしかた（許可するドメイン）・Slack 通知・組織情報・デプロイ情報 |
+| `/settings/organization` | 設定: 組織 | 参加のしかた（招待のみ / 指定ドメインを許可）・Slack 通知・組織情報・デプロイ情報 |
 | `/docs` | ドキュメント | 利用者向けドキュメント（`docs/specs/spec-user-docs.md`） |
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
 | `/integrations/:id` | インテグレーション詳細 | 接続設定の確認・変更、認証情報の更新、切断 |
@@ -41,9 +41,10 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 1. Google が `email_verified: true` を返さないアカウントは拒否する
 2. 組織を上から順に判定する（`packages/db/src/services/sign-in-service.ts`）
    1. すでに `users` にいる → その組織
-   2. メールアドレスのドメインが `organization_allowed_domains` にある → その組織の member
-   3. 環境変数 `SEITON_ORG_CREATORS`（メールアドレスのカンマ区切り）に含まれる → 新しい組織を作り、その admin
-   4. どれでもない → 拒否し、管理者に依頼するよう案内する（`/login?error=NoOrganization`）
+   2. `organization_invitations` にある → 招待した組織。ロールは招待で決めたもの
+   3. メールアドレスのドメインが `organization_allowed_domains` にある → その組織の member
+   4. 環境変数 `SEITON_ORG_CREATORS`（メールアドレスのカンマ区切り）に含まれる → 新しい組織を作り、その admin
+   5. どれでもない → 拒否し、管理者に依頼するよう案内する（`/login?error=NoOrganization`）
 3. 認証後は `/inbox` にリダイレクト
 
 ---
@@ -69,7 +70,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 - 種別ごとのタブと件数。0 件の種別のタブは出さない（選んでいるタブは残す）。選んだタブは URL の `tab` に残る
 - 「自分のタスクだけ」での絞り込み（URL の `myTask`）
 - 各タスクから、対象の Location / Credential の詳細へ移動して対応する
-- GitHub Issues を接続していれば、対象から Issue を作成し、紐付けを解除できる（[spec-issue-tracker.md](spec-issue-tracker.md)）
+- GitHub Issues を接続していれば、対象から Issue を作成し、紐付けを解除できる。同期した担当者と、Issue が完了・確認できないことも出す（[spec-issue-tracker.md](spec-issue-tracker.md)）
 
 ---
 
@@ -227,7 +228,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 ### 2.8 ユーザー管理（`/users`）
 
 **概要**
-組織内の全ユーザーを一覧表示し、管理者がロール（管理者 / メンバー）を変更できる画面。
+組織内の全ユーザーを一覧表示し、管理者が招待とロール（管理者 / メンバー）の変更をできる画面。
 
 **表示項目**
 
@@ -238,6 +239,10 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 | ロール | 管理者 / メンバー |
 | 所属チーム | 所属するチーム一覧 |
 | 操作 | **ロールを変更** ボタン |
+
+**招待**
+- 管理者が「ユーザーを招待」からメールアドレスとロールを登録する。メールは送らず、本人がログインした時点で参加する
+- 参加前の招待は一覧の下の「招待中」に出し、取り消せる。組織の外の人のメールアドレスを含むため、管理者だけに表示する
 
 **ロール変更フロー**
 1. 管理者（admin）が他ユーザーの行の「ロールを変更」を選ぶ
@@ -354,6 +359,9 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | --- | --- | --- |
 | `GET` | `/api/users` | 組織内ユーザー一覧（currentUserId, currentUserRole を含む） |
 | `PATCH` | `/api/users/:userId` | ユーザーのロール変更（admin のみ。自分自身は変更不可） |
+| `GET` | `/api/invitations` | 参加前の招待の一覧（`user:invite` 権限。admin のみ） |
+| `POST` | `/api/invitations` | 招待する（`{ email, role }`。admin のみ・セッションのみ）。招待できなければ 409 |
+| `DELETE` | `/api/invitations/:invitationId` | 招待を取り消す（admin のみ・セッションのみ） |
 
 **PATCH /api/users/:userId リクエスト例**
 ```json

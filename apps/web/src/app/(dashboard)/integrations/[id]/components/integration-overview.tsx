@@ -103,6 +103,13 @@ export function IntegrationOverview({
         />
       )}
 
+      {isIssueIntegration && !isDisconnected && integration.lastError && (
+        <ErrorBanner
+          message={`Issue を同期できていません: ${integration.lastError}`}
+          className="[overflow-wrap:anywhere]"
+        />
+      )}
+
       <Section title="接続設定" data-testid="integration-settings-section">
         <dl className="-mx-5 divide-y border-y last:-mb-5 last:border-b-0">
           <Row label="表示名" action={canEdit && <RowButton onClick={() => setShowRenameDialog(true)}>変更する</RowButton>}>

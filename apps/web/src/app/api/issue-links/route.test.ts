@@ -35,7 +35,7 @@ vi.mock('@/lib/create-issue', () => ({
   CreateIssueError: mocks.CreateIssueError,
 }))
 
-import { GitHubIssuesError } from '@/lib/github-issues'
+import { GitHubIssuesError } from '@seiton/github-issues'
 import { POST } from './route'
 import { DELETE } from './[id]/route'
 

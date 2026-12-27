@@ -10,6 +10,7 @@ import {
   discardCreatingIssueLink,
   endIssueLinksForIntegrationInTx,
   findActiveIssueLink,
+  findResolvedIssueLinkIds,
   findIssueIntegration,
   getIssueTasksForSubject,
   identityCredentials,
@@ -110,7 +111,7 @@ describe('issue-link-service（実 DB）', () => {
 
     await complete(id)
     expect(await listOpenIssueLinks(org.organizationId)).toEqual([
-      { id, subjectType: 'credential', subjectId: org.credentialId, number: '12', url: issue.url },
+      { id, subjectType: 'credential', subjectId: org.credentialId, number: '12', url: issue.url, status: 'open', assignee: null },
     ])
     expect(await audits(org.credentialId)).toMatchObject([
       { action: 'issue_link.create', after: { issue: 'my-org/tasks#12' } },
@@ -192,6 +193,18 @@ describe('issue-link-service（実 DB）', () => {
   it('Issue 用の接続は定期スキャンの対象にならない', async () => {
     const targets = await listScanTargets()
     expect(targets.map((target) => target.integrationId)).not.toContain(org.integrationId)
+  })
+
+  it('解消したものだけを返し、note_unattached しか残っていないものは解消とみなす', async () => {
+    const credentialLink = await begin()
+    const locationLink = await begin({ subject: { type: 'location', id: org.locationId } })
+    const links = await db.select().from(issueLinks).where(eq(issueLinks.organizationId, org.organizationId))
+    expect(await findResolvedIssueLinkIds(org.organizationId, links)).toEqual(new Set())
+
+    await db.update(identityCredentials).set({ plannedAction: null }).where(eq(identityCredentials.id, org.credentialId))
+    const resolved = await findResolvedIssueLinkIds(org.organizationId, links)
+    expect(resolved).toEqual(new Set([credentialLink.id]))
+    expect(resolved.has(locationLink.id)).toBe(false)
   })
 
   it('対象のタスクだけを返し、note_unattached は数えない', async () => {

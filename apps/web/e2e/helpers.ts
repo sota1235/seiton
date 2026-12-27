@@ -499,13 +499,24 @@ export async function seedIssueIntegration(displayName: string, repository: stri
   return { integrationId }
 }
 
+/** scanner の同期が失敗したときに残す理由を、直接書き込む */
+export async function seedIssueSyncError(integrationId: string, lastError: string): Promise<void> {
+  const { integrations } = await import('@seiton/db')
+  await withDirectDb(async (db) => {
+    await db.update(integrations).set({ lastError }).where(eq(integrations.id, integrationId))
+  })
+}
+
 /** 作成済みの Issue との紐付けを直接投入し、作成の API が返すのと同じ形で返す */
 export async function seedIssueLink(params: {
   integrationId: string
   credentialId: string
   repository: string
   number: string
+  status?: 'open' | 'closed' | 'unavailable'
+  assignee?: string
 }) {
+  const { status = 'open', assignee = null } = params
   process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
   const { issueLinks } = await import('@seiton/db')
   const id = uniqueName('e2e-link')
@@ -517,12 +528,13 @@ export async function seedIssueLink(params: {
       integrationId: params.integrationId,
       subjectType: 'credential',
       credentialId: params.credentialId,
-      status: 'open',
+      status,
+      externalAssignee: assignee,
       externalContainer: params.repository,
       externalId: params.number,
       externalUrl: url,
       createdBy: E2E_ADMIN_USER.id,
     })
   })
-  return { id, subjectType: 'credential', subjectId: params.credentialId, number: params.number, url }
+  return { id, subjectType: 'credential', subjectId: params.credentialId, number: params.number, url, status, assignee }
 }
