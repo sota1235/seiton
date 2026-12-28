@@ -132,8 +132,9 @@ Google Cloud（Secret Manager のラベルとアノテーション）、AWS（Se
   `account:ListRegions` でアカウントの有効なリージョンをスキャンのたびに調べる（既定）。一覧を取れなければ中止する
 - ExternalId: AssumeRole には常に組織 ID を渡す（`packages/shared/src/aws-external-id.ts`）。
   値はサーバー側で決め、API の入力や `integrations.config` からは受け取らない
-- 信頼ポリシーの確認: スキャンの最初にランダムな ExternalId で AssumeRole を試す。
-  成功した場合は条件が無いとみなし、スキャン履歴に警告を残して続行する
+- 信頼ポリシーの確認: ロールを使う前に、ランダムな ExternalId で AssumeRole を試す。
+  拒否されれば条件があるとみなして続ける。成功した場合（条件が無い）と、拒否以外の理由で確かめられなかった場合は、
+  ロールを使わずにスキャンを中止する（[ADR 032](../adr/032-require-aws-external-id.md)）
 
 **AssumeRole の元になる認証情報（source credentials）の解決**（`jobs/scanner/src/aws-credentials.ts`）
 
