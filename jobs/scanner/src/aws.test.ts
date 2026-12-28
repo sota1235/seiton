@@ -252,9 +252,10 @@ describe('scanAWSIntegration', () => {
     await scanAWSIntegration('integration-1', 'org-1', collector)
 
     expect(collector.hasWarnings()).toBe(false)
-    // 確認では組織の正しい値を渡さない（渡すと条件の有無を区別できない）
+    // 確認では組織の正しい値を渡さない（渡すと条件の有無を区別できない）。
+    // 値の形だけを見る条件を「条件がある」と見誤らないよう、組織 ID と同じ作り方（cuid2）の値にする
     const { scan, check } = assumeRoleParams()
-    expect(check['ExternalId']).toEqual(expect.any(String))
+    expect(check['ExternalId']).toMatch(/^[a-z0-9]{24}$/)
     expect(check['ExternalId']).not.toBe('org-1')
     // ExternalId 以外の条件で拒否された場合と混同しないよう、残りの引数は揃える
     expect({ ...check, ExternalId: null }).toEqual({ ...scan, ExternalId: null })

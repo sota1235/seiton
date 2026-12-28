@@ -1,7 +1,6 @@
 import { AccountClient } from '@aws-sdk/client-account'
 import { IAMClient } from '@aws-sdk/client-iam'
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
-import { randomUUID } from 'node:crypto'
 import { fromTemporaryCredentials } from '@aws-sdk/credential-providers'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notLike } from 'drizzle-orm'
@@ -152,11 +151,12 @@ export type ExternalIdCheckResult =
  * 条件が無いロールは、どの ExternalId を渡しても引き受けられる。そこで毎回ランダムな値で
  * 引き受けを試し、拒否されれば条件があると判断する。ほかの条件で拒否されたものと
  * 混同しないよう、ExternalId 以外はスキャン本体と同じ内容で試す。
+ * 値の形で通すかどうかを決める条件を「条件がある」と見誤らないよう、組織 ID と同じ作り方の値を使う。
  * 通信エラーなど、拒否以外の失敗では判断できないため unknown を返す。
  */
 export async function checkExternalIdRequired(config: AWSIntegrationConfig): Promise<ExternalIdCheckResult> {
   try {
-    await assumeIntegrationRole(config, randomUUID())()
+    await assumeIntegrationRole(config, awsExternalIdForOrganization(createId()))()
     return { status: 'not_required' }
   } catch (err) {
     if (err instanceof Error && err.name === 'AccessDenied') return { status: 'required' }
@@ -171,7 +171,7 @@ export async function checkExternalIdRequired(config: AWSIntegrationConfig): Pro
  * 条件の無いロールは、ARN を知っていればほかの組織からも接続でき、シークレットの名前や IAM ユーザーが
  * その組織の台帳に入ってしまう。警告を出すだけでは防げないため、ロールを使う前に止める。
  * 確かめられなかった場合も、条件が無いロールを区別できないので同じ扱いにする
- * （docs/adr/032-require-aws-external-id.md）
+ * （docs/adr/033-require-aws-external-id.md）
  */
 async function assertExternalIdRequired(config: AWSIntegrationConfig): Promise<void> {
   const check = await checkExternalIdRequired(config)
