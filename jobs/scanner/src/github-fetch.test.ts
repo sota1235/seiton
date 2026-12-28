@@ -28,7 +28,7 @@ describe('fetchOrgSecrets', () => {
     const result = await fetchOrgSecrets(makeMockOctokit(), 'my-org')
 
     expect(result).toHaveLength(1)
-    expect(result[0]).toMatchObject({
+    expect(result?.[0]).toMatchObject({
       name: 'MY_SECRET',
       path: 'my-org',
       locationType: 'github_org_secret',
@@ -51,16 +51,16 @@ describe('fetchOrgSecrets', () => {
     const result = await fetchOrgSecrets(makeMockOctokit(), 'my-org')
 
     expect(result).toHaveLength(101)
-    expect(result[0]?.name).toBe('SECRET_0')
-    expect(result[100]?.name).toBe('SECRET_100')
+    expect(result?.[0]?.name).toBe('SECRET_0')
+    expect(result?.[100]?.name).toBe('SECRET_100')
     expect(requestMock).toHaveBeenCalledTimes(2)
   })
 
-  it('API エラー時は空配列を返す', async () => {
+  it('API エラー時は null を返し、0 件と区別できるようにする', async () => {
     requestMock.mockRejectedValueOnce(new Error('403 Forbidden'))
 
     const result = await fetchOrgSecrets(makeMockOctokit(), 'my-org')
-    expect(result).toEqual([])
+    expect(result).toBeNull()
   })
 })
 

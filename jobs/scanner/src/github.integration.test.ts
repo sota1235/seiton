@@ -18,6 +18,10 @@ const state = vi.hoisted(() => ({
   repos: [] as { name: string; full_name: string }[],
   /** リポジトリ一覧の取得自体を失敗させる */
   failListing: false,
+  /** Organization のシークレット名 */
+  orgSecrets: [] as string[],
+  /** Organization のシークレット取得を失敗させる */
+  failOrgSecrets: false,
   /** full_name -> リポジトリシークレット名。未登録のリポジトリは 0 件 */
   repoSecrets: new Map<string, string[]>(),
   /** シークレット取得を失敗させるリポジトリ（full_name） */
@@ -48,7 +52,8 @@ vi.mock('@octokit/app', () => ({
   App: function App() {
     return {
       getInstallationOctokit: async () => ({
-        request: async (route: string) => {
+        request: async (route: string, params?: { owner?: string; repo?: string }) => {
+          const fullName = `${params?.owner}/${params?.repo}`
           if (route === 'GET /app/installations/{installation_id}') {
             return { data: { account: { login: 'test-org' } } }
           }
@@ -58,50 +63,31 @@ vi.mock('@octokit/app', () => ({
             }
             return { data: { repositories: state.repos } }
           }
+          if (route === 'GET /orgs/{org}/actions/secrets') {
+            if (state.failOrgSecrets) throw new Error('403 Forbidden (itest)')
+            return { data: { secrets: state.orgSecrets.map((name) => ({ name })) } }
+          }
+          if (route === 'GET /repos/{owner}/{repo}/actions/secrets') {
+            if (state.failRepos.has(fullName)) throw new Error('403 Forbidden (itest)')
+            return { data: { secrets: (state.repoSecrets.get(fullName) ?? []).map((name) => ({ name })) } }
+          }
+          if (route === 'GET /repos/{owner}/{repo}/environments') {
+            return { data: { environments: [] } }
+          }
+          if (route === 'GET /repos/{owner}/{repo}/keys') {
+            if (state.failDeployKeyRepos.has(fullName)) throw new Error('403 Forbidden (itest)')
+            return {
+              data: (state.deployKeys.get(fullName) ?? []).map((id) => ({
+                id,
+                title: `deploy-key-${id}`,
+                read_only: true,
+              })),
+            }
+          }
           throw new Error(`Unexpected request in integration test: ${route}`)
         },
       }),
     }
-  },
-}))
-
-vi.mock('./github-fetch', () => ({
-  fetchOrgSecrets: async () => [],
-  fetchRepoSecrets: async (
-    _octokit: unknown,
-    _orgName: string,
-    repo: { full_name: string },
-    _collector: unknown,
-    failedRepoPaths?: Set<string>,
-  ) => {
-    if (state.failRepos.has(repo.full_name)) {
-      failedRepoPaths?.add(repo.full_name)
-      return []
-    }
-    return (state.repoSecrets.get(repo.full_name) ?? []).map((name) => ({
-      name,
-      path: repo.full_name,
-      locationType: 'github_repo_secret',
-      rawMetadata: {},
-    }))
-  },
-  fetchEnvSecrets: async () => [],
-  fetchDeployKeys: async (
-    _octokit: unknown,
-    _orgName: string,
-    repo: { full_name: string },
-    _collector: unknown,
-    failedRepoPaths?: Set<string>,
-  ) => {
-    if (state.failDeployKeyRepos.has(repo.full_name)) {
-      failedRepoPaths?.add(repo.full_name)
-      return []
-    }
-    return (state.deployKeys.get(repo.full_name) ?? []).map((id) => ({
-      keyTitle: `deploy-key-${id}`,
-      repoPath: repo.full_name,
-      rawMetadata: { id, title: `deploy-key-${id}`, read_only: true },
-    }))
   },
 }))
 
@@ -159,6 +145,8 @@ describe('scanGitHubIntegration（実 DB）', () => {
   beforeEach(() => {
     state.repos = []
     state.failListing = false
+    state.orgSecrets = []
+    state.failOrgSecrets = false
     state.repoSecrets.clear()
     state.failRepos.clear()
     state.deployKeys.clear()
@@ -224,6 +212,31 @@ describe('scanGitHubIntegration（実 DB）', () => {
     const webRow = rows.find((r) => r.identifier.includes(':test-org/web:'))
     expect(appRow?.archivedAt).toBeNull()
     expect(webRow?.archivedAt).not.toBeNull()
+  })
+
+  it('Organization のシークレットの取得失敗は「見えなかっただけ」として、アーカイブしない', async () => {
+    const fixture = await createIntegrationFixture()
+    state.repos = [{ name: 'app', full_name: 'test-org/app' }]
+    state.orgSecrets = ['ORG_KEPT', 'ORG_OLD']
+    state.repoSecrets.set('test-org/app', ['REPO_SECRET'])
+    await scan(fixture)
+
+    // Organization は取得失敗（見えないだけ）、リポジトリは本当にシークレットが消えた
+    state.failOrgSecrets = true
+    state.repoSecrets.set('test-org/app', [])
+    expect((await scan(fixture)).deleted).toBe(1)
+    const active = async () =>
+      (await listLocations(fixture.integrationId)).filter((r) => r.archivedAt === null).map((r) => r.identifier)
+    expect(await active()).toEqual([
+      'github_org_secret:test-org:ORG_KEPT',
+      'github_org_secret:test-org:ORG_OLD',
+    ])
+
+    // 取得できるようになれば、消えたものだけをアーカイブする
+    state.failOrgSecrets = false
+    state.orgSecrets = ['ORG_KEPT']
+    expect((await scan(fixture)).deleted).toBe(1)
+    expect(await active()).toEqual(['github_org_secret:test-org:ORG_KEPT'])
   })
 
   it('Deploy Key の存在を同期する: 検出元を付与し、消えたら消失時刻を付け、再検出でクリアする', async () => {
@@ -294,8 +307,7 @@ describe('scanGitHubIntegration（実 DB）', () => {
   })
 
   it('切断済みインテグレーションの location は定期スキャンの対象列挙から外れる', async () => {
-    // listScanTargets は packages/db の単体テストでも検証しているが、
-    // 「切断 → 対象から消える」は誤スキャン防止の要のため実 DB でも確認する
+    // 「切断 → 対象から消える」は誤スキャン防止の要のため実 DB で確認する
     const { listScanTargets } = await import('@seiton/db')
     const fixture = await createIntegrationFixture()
 
