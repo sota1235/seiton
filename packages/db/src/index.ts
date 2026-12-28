@@ -367,3 +367,15 @@ export { importLeakFindings } from './services/leak-service'
 export type { ImportLeakFindingsParams, ImportLeakFindingsResult } from './services/leak-service'
 export { loadOwnerDirectoryInTx, syncLocationOwnersInTx } from './services/location-owner-service'
 export type { SyncLocationOwnersParams, SyncLocationOwnersResult } from './services/location-owner-service'
+export { listAwsConnections } from './services/aws-role-audit-service'
+export {
+  EXTERNAL_ID_CHECK_MERGED_AT,
+  awsAccountIdOfRoleArn,
+  findAwsConnectionsToReview,
+  parseVerifiedSince,
+} from './services/aws-role-audit'
+export type {
+  AwsConnection,
+  AwsConnectionReviewReason,
+  AwsConnectionToReview,
+} from './services/aws-role-audit'
