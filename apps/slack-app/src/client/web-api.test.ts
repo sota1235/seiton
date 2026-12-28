@@ -166,6 +166,7 @@ describe('WebApiClient', () => {
       const result = await client.submitEnrichment(
         {
           locationId: 'loc-1',
+          additionalLocationIds: [],
           slackUserId: 'U12345',
           credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
         },

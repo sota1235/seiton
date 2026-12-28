@@ -107,6 +107,7 @@ describe('POST /api/internal/enrichment', () => {
       makeRequest({
         locationId: 'loc-1',
         slackUserId: 'U12345',
+        additionalLocationIds: ['loc-2'],
         credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
       }),
       mockCtx,
@@ -120,6 +121,7 @@ describe('POST /api/internal/enrichment', () => {
     expect(mocks.performEnrichment).toHaveBeenCalledWith(
       expect.objectContaining({
         locationId: 'loc-1',
+        additionalLocationIds: ['loc-2'],
         enrichmentSource: 'slack',
         // Slack から入力したユーザーが既定の管理者になる
         createdByUserId: 'user-1',

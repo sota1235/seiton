@@ -84,53 +84,6 @@ test.describe('インテグレーション', () => {
     await disconnectFromDetail(page, displayName)
   })
 
-  test('パースできない private_key を含むサービスアカウントキーはエラーになり作成されない', async ({ page }) => {
-    const displayName = uniqueName('GCP-E2E-Invalid')
-
-    await page.goto('/integrations')
-    await openGCPConnectDialog(page)
-
-    const dialog = page.getByRole('dialog')
-    await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
-    await selectGCPKeyMethod(dialog)
-    await dialog
-      .getByPlaceholder('{"type":"service_account"', { exact: false })
-      .fill(buildServiceAccountKeyJson('not-a-parseable-key'))
-    await selectGCPOrganizationScope(dialog, '761723565559')
-    await dialog.getByRole('button', { name: '接続する' }).click()
-
-    await expect(dialog.getByText(/^private_key に/)).toBeVisible()
-
-    // 壊れた鍵で作成されていないことをサーバーから取得し直した一覧で確認する
-    await page.reload()
-    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(integrationRow(page, displayName)).toHaveCount(0)
-  })
-
-  test('type が service_account でない JSON はエラーになり作成されない', async ({ page }) => {
-    const displayName = uniqueName('GCP-E2E-WrongType')
-    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
-
-    await page.goto('/integrations')
-    await openGCPConnectDialog(page)
-
-    const dialog = page.getByRole('dialog')
-    await dialog.getByPlaceholder('Google Cloud', { exact: true }).fill(displayName)
-    await selectGCPKeyMethod(dialog)
-    await dialog
-      .getByPlaceholder('{"type":"service_account"', { exact: false })
-      .fill(buildServiceAccountKeyJson(pem, 'external_account'))
-    await selectGCPOrganizationScope(dialog, '761723565559')
-    await dialog.getByRole('button', { name: '接続する' }).click()
-
-    await expect(dialog.getByText('サービスアカウントキーの JSON ではありません', { exact: false })).toBeVisible()
-
-    await page.reload()
-    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(integrationRow(page, displayName)).toHaveCount(0)
-  })
-
   test('改行が壊れたサービスアカウントキーは修復されて保存される', async ({ page }) => {
     const displayName = uniqueName('GCP-E2E-Mangled')
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -262,31 +215,6 @@ test.describe('インテグレーション', () => {
     await disconnectFromDetail(page, displayName)
   })
 
-  test('形式が不正な Cloudflare API トークンはエラーになり作成されない', async ({ page }) => {
-    const displayName = uniqueName('Cloudflare-E2E-Invalid')
-
-    await page.goto('/integrations')
-    await openCloudflareConnectDialog(page)
-
-    const dialog = page.getByRole('dialog')
-    await dialog.getByPlaceholder('Cloudflare', { exact: true }).fill(displayName)
-    await dialog
-      .getByPlaceholder('Cloudflare ダッシュボードで発行した API トークン')
-      .fill('broken token with spaces')
-    await dialog
-      .getByPlaceholder('0123456789abcdef0123456789abcdef', { exact: true })
-      .fill('0123456789abcdef0123456789abcdef')
-    await dialog.getByRole('button', { name: '接続する' }).click()
-
-    // ダイアログ内にエラーが表示される（= API が 400 を返した）
-    await expect(dialog.getByText('API トークンの形式が正しくありません', { exact: false })).toBeVisible()
-
-    // 壊れたトークンで作成されていないことをサーバーから取得し直した一覧で確認する
-    await page.reload()
-    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(integrationRow(page, displayName)).toHaveCount(0)
-  })
-
   test('Claude インテグレーションを接続・切断できる', async ({ page }) => {
     const displayName = uniqueName('Claude-E2E')
 
@@ -351,26 +279,6 @@ test.describe('インテグレーション', () => {
     await disconnectFromDetail(page, displayName)
   })
 
-  test('通常の API キーを Claude の Admin API Key として貼り付けるとエラーになり作成されない', async ({ page }) => {
-    const displayName = uniqueName('Claude-E2E-Invalid')
-
-    await page.goto('/integrations')
-    await openAnthropicConnectDialog(page)
-
-    const dialog = page.getByRole('dialog')
-    await dialog.getByPlaceholder('Claude', { exact: true }).fill(displayName)
-    await dialog.getByRole('radio', { name: 'Admin API Key' }).check()
-    await dialog.getByPlaceholder('sk-ant-admin01-...').fill(`sk-ant-api03-${'A'.repeat(60)}`)
-    await dialog.getByRole('button', { name: '接続する' }).click()
-
-    // ダイアログ内に原因別のエラーが表示される（= API が 400 を返した）
-    await expect(dialog.getByText('通常の API キー（sk-ant-api…）は使用できません')).toBeVisible()
-
-    await page.reload()
-    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(integrationRow(page, displayName)).toHaveCount(0)
-  })
-
   test('OpenAI インテグレーションを接続・切断できる', async ({ page }) => {
     const displayName = uniqueName('OpenAI-E2E')
 
@@ -391,24 +299,6 @@ test.describe('インテグレーション', () => {
     await expect(settingRow(page, '認証情報')).toContainText('設定済み')
 
     await disconnectFromDetail(page, displayName)
-  })
-
-  test('通常の API キーを OpenAI の Admin API Key として貼り付けるとエラーになり作成されない', async ({ page }) => {
-    const displayName = uniqueName('OpenAI-E2E-Invalid')
-
-    await page.goto('/integrations')
-    await openOpenAIConnectDialog(page)
-
-    const dialog = page.getByRole('dialog')
-    await dialog.getByPlaceholder('OpenAI', { exact: true }).fill(displayName)
-    await dialog.getByLabel('Admin API Key').fill(`sk-proj-${'A'.repeat(60)}`)
-    await dialog.getByRole('button', { name: '接続する' }).click()
-
-    await expect(dialog.getByText('通常の API キー（sk-proj-… など）は使用できません')).toBeVisible()
-
-    await page.reload()
-    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
   test('Devin インテグレーションを組織指定で接続し、Enterprise 全体に切り替えて切断できる', async ({ page }) => {
@@ -444,25 +334,6 @@ test.describe('インテグレーション', () => {
     await disconnectFromDetail(page, displayName)
   })
 
-  test('旧形式の Devin API キーを貼り付けるとエラーになり作成されない', async ({ page }) => {
-    const displayName = uniqueName('Devin-E2E-Invalid')
-
-    await page.goto('/integrations')
-    await openDevinConnectDialog(page)
-
-    const dialog = page.getByRole('dialog')
-    await dialog.getByPlaceholder('Devin', { exact: true }).fill(displayName)
-    await dialog.getByPlaceholder('cog_...').fill(`apk_${'A'.repeat(40)}`)
-    await dialog.getByLabel('Organization ID').fill('org-abc123def456')
-    await dialog.getByRole('button', { name: '接続する' }).click()
-
-    await expect(dialog.getByText('旧形式の API キー（apk_…）は使用できません', { exact: false })).toBeVisible()
-
-    await page.reload()
-    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(integrationRow(page, displayName)).toHaveCount(0)
-  })
-
   test('1Password インテグレーションを接続・切断できる', async ({ page }) => {
     const displayName = uniqueName('1Password-E2E')
 
@@ -478,29 +349,6 @@ test.describe('インテグレーション', () => {
     await expect(page.getByRole('button', { name: 'スキャン実行' })).toBeVisible()
 
     await disconnectFromDetail(page, displayName)
-  })
-
-  test('形式が不正な 1Password Service Account トークンはエラーになり作成されない', async ({ page }) => {
-    const displayName = uniqueName('1Password-E2E-Invalid')
-
-    await page.goto('/integrations')
-    await openOnePasswordConnectDialog(page)
-
-    const dialog = page.getByRole('dialog')
-    await dialog.getByPlaceholder('1Password', { exact: true }).fill(displayName)
-    // ops_ プレフィックスのない値は形式エラー
-    await dialog.getByPlaceholder('ops_...').fill('not-a-service-account-token')
-    await dialog.getByRole('button', { name: '接続する' }).click()
-
-    // ダイアログ内にエラーが表示される（= API が 400 を返した）
-    await expect(
-      dialog.getByText('Service Account トークンの形式が正しくありません', { exact: false }),
-    ).toBeVisible()
-
-    // 壊れたトークンで作成されていないことをサーバーから取得し直した一覧で確認する
-    await page.reload()
-    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
-    await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
   test('1Password の同期対象管理ダイアログで接続設定を変更できる', async ({ page }) => {

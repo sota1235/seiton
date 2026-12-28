@@ -196,6 +196,8 @@ test.describe('発行元同期の状態と操作ガード', () => {
     // スキャナが発行元での失効を検知した状態にすると、督促（廃止予定）は自動で解消される
     await seedCredentialIssuerState(credential.id, { issuerStatus: 'revoked' })
     await page.reload()
+    // 一覧の読み込み中に成立しないよう、読み込みが終わると出る件数つきのタブを待つ
+    await expect(page.getByRole('button', { name: /^すべて \d+/ })).toBeVisible()
     await expect(pendingCard).toBeHidden()
 
     await page.goto('/inbox?tab=issuer_dead')

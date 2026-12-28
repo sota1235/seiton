@@ -45,6 +45,10 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
       | 'critical' | 'high' | 'medium' | 'low'
       | undefined
 
+    const additionalLocationIds = (
+      values['additional_locations']?.['additional_locations_select']?.selected_options ?? []
+    ).map((option) => option.value)
+
     const credential: {
       serviceId: string
       keyTypeId: string
@@ -60,7 +64,7 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
 
     try {
       const result = await webApiClient.submitEnrichment(
-        { locationId, slackUserId, credential },
+        { locationId, additionalLocationIds, slackUserId, credential },
         organizationId,
       )
 

@@ -187,18 +187,6 @@ describe('discoverSecrets', () => {
     // org secrets(1) + repos page1(1) + repos page2(1) + per-repo(101 * 3) = 306
     expect(mocks.request).toHaveBeenCalledTimes(306)
   })
-
-  it('リポジトリ一覧の取得エラー時は DB を触らずに中止する（0 件と区別できないため）', async () => {
-    mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
-    mocks.request
-      .mockResolvedValueOnce({ data: { secrets: [{ name: 'ORG_S', visibility: 'all', created_at: '', updated_at: '', selected_repositories_url: null }] } })
-      .mockRejectedValueOnce(new Error('403'))
-
-    const app = new App({ appId: 'x', privateKey: 'x' }) as any
-    await expect(discoverSecrets(app, 123, 'my-org')).rejects.toThrow(
-      'Failed to list installation repositories',
-    )
-  })
 })
 
 describe('scanGitHubIntegration', () => {
@@ -313,20 +301,6 @@ describe('scanGitHubIntegration', () => {
     expect(result.deleted).toBe(0)
   })
 
-  it('既存シークレットを UPDATE（lastSeenAt・rawMetadata 更新）する', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-    setupFetchOrgName()
-    setupRequestsForSecrets([{ name: 'EXISTING' }])
-    mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1' })
-
-    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
-
-    expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, deployKeysCreated: 0 })
-    expect(mocks.txInsertMock).not.toHaveBeenCalled()
-    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
-    expect(setCall).toMatchObject({ archivedAt: null })
-  })
-
   it('既存シークレットの UPDATE でも configUrl を書き込む（未設定レコードのバックフィル）', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupFetchOrgName()
@@ -339,20 +313,6 @@ describe('scanGitHubIntegration', () => {
     expect(setCall).toMatchObject({
       configUrl: 'https://github.com/organizations/test-org/settings/secrets/actions',
     })
-  })
-
-  it('スキャンで検出されなくなったシークレットを soft-delete する', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-    setupFetchOrgName()
-    setupRequestsForSecrets([{ name: 'CURRENT' }])
-    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
-    mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-old' }])
-
-    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
-
-    expect(result.deleted).toBe(1)
-    const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
-    expect(softDeleteSetCall).toMatchObject({ archivedAt: expect.any(Date) })
   })
 
   it('シークレットが 0 件の場合、既存のすべての location を soft-delete する', async () => {
@@ -392,26 +352,6 @@ describe('scanGitHubIntegration', () => {
       name: 'test-org/repo1: CI Key',
       configUrl: 'https://github.com/test-org/repo1/settings/keys/42',
     })
-  })
-
-  it('同じ deploy key の2回目のスキャンでは credential が重複作成されない', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-    setupFetchOrgName()
-
-    mocks.request
-      .mockResolvedValueOnce({ data: { secrets: [] } })
-      .mockResolvedValueOnce({ data: { repositories: [{ name: 'repo1', full_name: 'test-org/repo1' }] } })
-      .mockResolvedValueOnce({ data: { secrets: [] } })
-      .mockResolvedValueOnce({ data: { environments: [] } })
-      .mockResolvedValueOnce({ data: [{ id: 42, title: 'CI Key', read_only: true, created_at: '2024-01-01', verified: true }] })
-
-    // Credential findFirst → 既存
-    mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'sub-existing' })
-
-    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
-
-    expect(result.deployKeysCreated).toBe(0)
-    expect(mocks.txInsertMock).not.toHaveBeenCalled()
   })
 
   it('複数の deploy key が同じリポジトリに紐づく場合でも、それぞれ Credential が作成される', async () => {

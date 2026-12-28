@@ -31,13 +31,13 @@ const paramsSchema = z.object({ credentialId: idSchema })
 const patchSchema = z.object({
   serviceId: serviceIdSchema.optional(),
   keyTypeId: keyTypeIdSchema.optional(),
-  // 空文字（入力欄を空にして保存）は名前を消す指定として null に揃える
+  // 空文字（入力欄を空にして保存）は値を消す指定として null に揃える
   name: credentialNameSchema.nullable().optional().transform((v) => (v === '' ? null : v)),
-  purpose: purposeSchema.optional(),
+  purpose: purposeSchema.nullable().optional().transform((v) => (v === '' ? null : v)),
   permissions: permissionsSchema.optional(),
   ownerTeamId: idSchema.nullable().optional(),
   sensitivityLevel: sensitivityLevelSchema.optional(),
-  rotationPeriodDays: rotationPeriodDaysSchema.optional(),
+  rotationPeriodDays: rotationPeriodDaysSchema.nullable().optional(),
   lastRotatedAt: lastRotatedAtSchema.nullable().optional(),
 })
 

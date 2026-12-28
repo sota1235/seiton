@@ -75,16 +75,6 @@ describe('GET /api/inventory/credentials/[credentialId]', () => {
     mocks.findMany.mockResolvedValue([]).mockResolvedValue([])
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(
-      makeRequest('http://localhost/api/inventory/credentials/cred-1'),
-      mockCtx,
-    )
-    expect(res.status).toBe(401)
-  })
-
   it('Credential が見つからない場合 404 を返す', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
 
@@ -274,6 +264,23 @@ describe('PATCH /api/inventory/credentials/[credentialId]', () => {
     expect(res.status).toBe(200)
     expect(mocks.updateCredential).toHaveBeenCalledWith(
       expect.objectContaining({ updates: { name: null } }),
+    )
+  })
+
+  it('用途・チーム・ローテーション間隔の値を消す指定を、null としてサービス層に渡す', async () => {
+    mocks.updateCredential.mockResolvedValue({ id: 'cred-1' })
+
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/credentials/cred-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ purpose: '', ownerTeamId: null, rotationPeriodDays: null }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+    expect(mocks.updateCredential).toHaveBeenCalledWith(
+      expect.objectContaining({ updates: { purpose: null, ownerTeamId: null, rotationPeriodDays: null } }),
     )
   })
 

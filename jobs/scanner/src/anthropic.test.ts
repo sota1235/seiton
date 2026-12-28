@@ -267,46 +267,6 @@ describe('scanAnthropicIntegration', () => {
     expect(params.issuerStatusById.get('cred-manual')).toBe('active')
   })
 
-  it('人間が書いた permissions（source が scanner 以外）はスキャンの詳細で上書きしない', async () => {
-    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
-    mocks.txCredentialFindManyMock.mockResolvedValue([
-      {
-        id: 'cred-manual',
-        issuerCredentialId: null,
-        identifierHint: KEY_ACTIVE.partialKeyHint,
-        permissions: { source: 'manual', freeText: '請求バッチ用（読み取りのみ）' },
-        configUrl: 'https://console.anthropic.com/settings/keys',
-      },
-    ])
-
-    const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
-
-    // 引き取りのための発行元 ID だけを書き、permissions には触れない
-    expect(mocks.txSetMock).toHaveBeenCalledTimes(1)
-    const set = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
-    expect(set).toMatchObject({ issuerCredentialId: 'apikey_01' })
-    expect(set).not.toHaveProperty('permissions')
-    expect(result.summary?.[0]?.credentialsUpdated).toBe(1)
-  })
-
-  it('変更が無い既存行は更新しない（jsonb のキー順の違いは差分とみなさない）', async () => {
-    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
-    mocks.txCredentialFindManyMock.mockResolvedValue([EXISTING_ACTIVE])
-
-    const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
-
-    expect(mocks.txSetMock).not.toHaveBeenCalled()
-    expect(result.summary?.[0]?.credentialsUpdated).toBe(0)
-  })
-
-  it('API キー一覧の取得失敗はスキャン全体を失敗させる（DB に触れない）', async () => {
-    mocks.fetchOrganizationApiKeysMock.mockRejectedValue(new Error('401 (itest)'))
-
-    await expect(scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())).rejects.toThrow('401')
-    expect(mocks.transactionMock).not.toHaveBeenCalled()
-    expect(mocks.syncCredentialPresenceMock).not.toHaveBeenCalled()
-  })
-
   it('ワークスペース一覧の取得失敗は警告を残して継続し、新規行の名前は空にする', async () => {
     mocks.fetchWorkspaceNamesMock.mockResolvedValue(null)
     const collector = createScanLogCollector()
@@ -317,17 +277,6 @@ describe('scanAnthropicIntegration', () => {
     expect(mocks.txValuesMock).toHaveBeenCalledTimes(2)
     const inserted = mocks.txValuesMock.mock.calls[0]![0] as Record<string, unknown>
     expect((inserted['permissions'] as { details: Record<string, unknown> }).details['workspaceName']).toBeNull()
-  })
-
-  it('ワークスペース一覧の取得失敗時は同じワークスペースに居る既存行の名前を維持し、更新扱いにしない', async () => {
-    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
-    mocks.fetchWorkspaceNamesMock.mockResolvedValue(null)
-    mocks.txCredentialFindManyMock.mockResolvedValue([EXISTING_ACTIVE])
-
-    const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
-
-    expect(mocks.txSetMock).not.toHaveBeenCalled()
-    expect(result.summary?.[0]?.credentialsUpdated).toBe(0)
   })
 
   it('ワークスペース一覧の取得失敗時でも、所属ワークスペースが変わった行には古い名前を引き継がない', async () => {

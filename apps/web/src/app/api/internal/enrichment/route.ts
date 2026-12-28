@@ -9,6 +9,8 @@ import { idSchema, slackUserIdSchema, credentialInputSchema } from '@/lib/schema
 const bodySchema = z.object({
   locationId: idSchema,
   slackUserId: slackUserIdSchema,
+  // モーダルでチェックした、同じ識別子の Location
+  additionalLocationIds: z.array(idSchema).max(100).optional(),
   // Slack からは管理者を指定できない（入力したユーザーが管理者になる）
   credential: credentialInputSchema,
 })
@@ -16,7 +18,7 @@ const bodySchema = z.object({
 export const POST = withInternalAuth(
   { body: bodySchema, mapError: credentialErrorResponse },
   async ({ organizationId, body }) => {
-    const { locationId, slackUserId, credential } = body
+    const { locationId, slackUserId, additionalLocationIds, credential } = body
 
     // slackUserId → users テーブルから users.id を検索
     // organizationId で絞らないと他組織のユーザーが監査ログの actor として記録されうる
@@ -26,6 +28,7 @@ export const POST = withInternalAuth(
 
     const result = await performEnrichment({
       locationId,
+      additionalLocationIds,
       organizationId,
       enrichment: credential,
       // Slack から入力したユーザーを既定の管理者にする（特定できない場合は管理者なし）

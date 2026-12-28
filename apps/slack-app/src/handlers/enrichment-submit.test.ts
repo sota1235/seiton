@@ -47,7 +47,7 @@ describe('enrichment_submit handler', () => {
             key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
             purpose: { purpose_input: { value: 'CI/CD' } },
             permissions: { permissions_input: { value: null } },
-            owner_team: { owner_team_input: { value: 'Platform' } },
+            owner_team: { owner_team_select: { selected_option: { value: 'team-1' } } },
             sensitivity: { sensitivity_select: { selected_option: { value: 'high' } } },
           },
         },
@@ -64,6 +64,7 @@ describe('enrichment_submit handler', () => {
         credential: expect.objectContaining({
           serviceId: 'svc-1',
           keyTypeId: 'kt-1',
+          ownerTeamId: 'team-1',
         }),
       }),
       'org-1',
@@ -72,6 +73,33 @@ describe('enrichment_submit handler', () => {
       expect.objectContaining({
         channel: 'U12345',
       }),
+    )
+  })
+
+  it.each([
+    ['チェックした Location', { selected_options: [{ value: 'loc-2' }, { value: 'loc-3' }] }, ['loc-2', 'loc-3']],
+    ['何もチェックしなければ空', { selected_options: [] }, []],
+    ['候補の欄がなければ空', undefined, []],
+  ])('一緒に紐付ける Location を送る（%s）', async (_label, state, expected) => {
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      view: {
+        private_metadata: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1', organizationId: 'org-1' }),
+        state: {
+          values: {
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
+            ...(state && { additional_locations: { additional_locations_select: state } }),
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(mocks.submitEnrichment).toHaveBeenCalledWith(
+      expect.objectContaining({ locationId: 'loc-1', additionalLocationIds: expected }),
+      'org-1',
     )
   })
 

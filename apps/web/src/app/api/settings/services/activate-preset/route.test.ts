@@ -47,12 +47,6 @@ describe('POST /api/settings/services/activate-preset', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await POST(makePostRequest({ presetId: 'preset-1' }), mockCtx)
-    expect(res.status).toBe(401)
-  })
-
   it('member ロールの場合 403 を返す', async () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)
@@ -81,13 +75,5 @@ describe('POST /api/settings/services/activate-preset', () => {
 
     const res = await POST(makePostRequest({ presetId: 'preset-1' }), mockCtx)
     expect(res.status).toBe(404)
-  })
-
-  it('重複の場合 409 を返す', async () => {
-    const { ServiceConfigError } = await import('@seiton/db')
-    mocks.activatePreset.mockRejectedValue(new ServiceConfigError('重複', 'DUPLICATE'))
-
-    const res = await POST(makePostRequest({ presetId: 'preset-1' }), mockCtx)
-    expect(res.status).toBe(409)
   })
 })

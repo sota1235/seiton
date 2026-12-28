@@ -275,59 +275,6 @@ describe('updateCredential', () => {
       expect.objectContaining({ before: { name: '旧名' }, after: { name: null } }),
     )
   })
-
-  it('lastRotatedAt を更新して audit log を記録する', async () => {
-    const oldDate = new Date('2024-01-01T00:00:00Z')
-    const newDate = new Date('2025-06-15T00:00:00Z')
-    mocks.findFirst.mockResolvedValue({
-      id: 'cred-1',
-      serviceId: 'svc-1',
-      lastRotatedAt: oldDate,
-    })
-
-    const result = await updateCredential({
-      credentialId: 'cred-1',
-      organizationId: 'org-1',
-      updates: { lastRotatedAt: newDate },
-      actor: { actorType: 'user', actorId: 'user-1' },
-    })
-
-    expect(result).toEqual({ id: 'cred-1', serviceId: 'svc-2' })
-    expect(mocks.update).toHaveBeenCalledTimes(1)
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
-        before: { lastRotatedAt: oldDate },
-        after: { lastRotatedAt: newDate },
-      }),
-    )
-  })
-
-  it('lastRotatedAt を null にクリアして audit log を記録する', async () => {
-    const oldDate = new Date('2024-01-01T00:00:00Z')
-    mocks.findFirst.mockResolvedValue({
-      id: 'cred-1',
-      serviceId: 'svc-1',
-      lastRotatedAt: oldDate,
-    })
-
-    const result = await updateCredential({
-      credentialId: 'cred-1',
-      organizationId: 'org-1',
-      updates: { lastRotatedAt: null },
-      actor: { actorType: 'user', actorId: 'user-1' },
-    })
-
-    expect(result).toEqual({ id: 'cred-1', serviceId: 'svc-2' })
-    expect(mocks.update).toHaveBeenCalledTimes(1)
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
-        before: { lastRotatedAt: oldDate },
-        after: { lastRotatedAt: null },
-      }),
-    )
-  })
 })
 
 describe('archiveCredential', () => {

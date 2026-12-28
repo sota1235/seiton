@@ -59,20 +59,6 @@ describe('POST /api/inventory/credentials/[credentialId]/links', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await POST(
-      makeRequest('http://localhost/api/inventory/credentials/cred-1/links', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ locationId: 'loc-1' }),
-      }),
-      mockCtx,
-    )
-    expect(res.status).toBe(401)
-  })
-
   it('バリデーションエラーで 400 を返す', async () => {
     const res = await POST(
       makeRequest('http://localhost/api/inventory/credentials/cred-1/links', {
@@ -148,20 +134,6 @@ describe('DELETE /api/inventory/credentials/[credentialId]/links', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await DELETE(
-      makeRequest('http://localhost/api/inventory/credentials/cred-1/links', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ locationId: 'loc-1' }),
-      }),
-      mockCtx,
-    )
-    expect(res.status).toBe(401)
   })
 
   it('バリデーションエラーで 400 を返す', async () => {

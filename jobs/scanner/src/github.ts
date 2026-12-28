@@ -35,6 +35,8 @@ const ThrottledOctokit = Octokit.plugin(throttling)
 type DiscoveryResult = {
   secrets: DiscoveredSecret[]
   deployKeys: DiscoveredDeployKey[]
+  /** Organization のシークレットの取得に失敗したか。soft-delete の除外に使う */
+  orgSecretsFetchFailed: boolean
   /** シークレット取得に失敗したリポジトリ（org/repo）。soft-delete の除外に使う */
   fetchFailedRepoPaths: Set<string>
   /** Deploy Key 取得に失敗したリポジトリ。1 件でもあれば Deploy Key の消失判定を行わない */
@@ -132,7 +134,7 @@ export async function discoverSecrets(
     ]),
   )
 
-  const secrets: DiscoveredSecret[] = [...orgSecrets]
+  const secrets: DiscoveredSecret[] = [...(orgSecrets ?? [])]
   const deployKeys: DiscoveredDeployKey[] = []
 
   for (const item of perRepoResults.flat()) {
@@ -143,7 +145,13 @@ export async function discoverSecrets(
     }
   }
 
-  return { secrets, deployKeys, fetchFailedRepoPaths, deployKeyFetchFailedRepoPaths }
+  return {
+    secrets,
+    deployKeys,
+    orgSecretsFetchFailed: orgSecrets === null,
+    fetchFailedRepoPaths,
+    deployKeyFetchFailedRepoPaths,
+  }
 }
 
 export async function scanGitHubIntegration(
@@ -166,7 +174,13 @@ export async function scanGitHubIntegration(
   await autoActivateForIntegration(organizationId, 'github', SYSTEM_ACTOR)
 
   collector.info(`GitHub インテグレーション「${integration.displayName}」をスキャンします（org: ${orgName}）`)
-  const { secrets: discovered, deployKeys, fetchFailedRepoPaths, deployKeyFetchFailedRepoPaths } = await discoverSecrets(app, config.installationId, orgName, collector)
+  const {
+    secrets: discovered,
+    deployKeys,
+    orgSecretsFetchFailed,
+    fetchFailedRepoPaths,
+    deployKeyFetchFailedRepoPaths,
+  } = await discoverSecrets(app, config.installationId, orgName, collector)
   collector.info(`Secret ${discovered.length} 件・Deploy Key ${deployKeys.length} 件を検出しました`)
 
   // 検出された locationType（プリセットの key）を組織の serviceId / typeId に解決する
@@ -267,18 +281,21 @@ export async function scanGitHubIntegration(
       })
     }
 
-    // シークレット取得に失敗したリポジトリの location は「見えなかっただけ」の可能性が
+    // シークレット取得に失敗したリポジトリ・Organization の location は「見えなかっただけ」の可能性が
     // あるため soft-delete から除外する（identifier は
     // github_repo_secret:{org/repo}:{name} / github_env_secret:{org/repo/env}:{name} 形式）
     const excludeFailedRepos = [...fetchFailedRepoPaths].flatMap((repoPath) => [
       notLike(identityLocations.identifier, `${LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET}:${escapeLikePattern(repoPath)}:%`),
       notLike(identityLocations.identifier, `${LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET}:${escapeLikePattern(repoPath)}/%`),
     ])
+    const excludeFailedOrg = orgSecretsFetchFailed
+      ? [notLike(identityLocations.identifier, `${escapeLikePattern(LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET)}:%`)]
+      : []
 
     result.deleted = await softDeleteMissingLocations(tx, {
       integrationId,
       seenIdentifiers,
-      excludeConditions: excludeFailedRepos,
+      excludeConditions: [...excludeFailedRepos, ...excludeFailedOrg],
     })
 
     result.summary = [
