@@ -259,7 +259,7 @@ pnpm test
 pnpm test:e2e
 ```
 
-**`packages/db`・`jobs/scanner` を変更した場合は、実 DB の統合テストも実行すること**（ローカル PostgreSQL が必要。準備は「E2E テスト」と同じ）：
+**`packages/db`・`packages/queue`・`jobs/scanner` を変更した場合は、実 DB の統合テストも実行すること**（ローカル PostgreSQL が必要。準備は「E2E テスト」と同じ）：
 
 ```bash
 pnpm test:integration

@@ -17,7 +17,14 @@ describe('containsSecretValue', () => {
     ['npm', `npm_${random(36)}`],
     ['Google', `AIza${random(35)}`],
     ['1Password', `ops_eyJ${random(60)}`],
-    ['秘密鍵', ['-----BEGIN RSA', 'PRIVATE KEY-----'].join(' ')],
+    ...['at', 'rt'].map((kind) => [`seiton（${kind}）`, `seiton_${kind}_${random(43)}`]),
+    ...['o', 'u', 's', 'r'].map((kind) => [`GitHub（gh${kind}）`, `gh${kind}_${random(36)}`]),
+    ['Stripe（制限付き）', `rk_live_${random(24)}`],
+    ...['a', 'p', 'r', 's'].map((kind) => [`Slack（xox${kind}）`, `xox${kind}-${'1'.repeat(12)}-${random(24)}`]),
+    ...['', 'RSA ', 'EC ', 'OPENSSH ', 'ENCRYPTED '].map((kind) => [
+      `秘密鍵（${kind.trim() || 'PKCS#8'}）`,
+      `-----BEGIN ${kind}${'PRIVATE'} KEY-----`,
+    ]),
   ])('%s の値を、文章の途中でも見つける', (_label, secret) => {
     for (const text of [secret, `# メモ\n値は${secret}です`, `API_KEY=${secret}`, `https://user:${secret}@example.com`]) {
       expect(containsSecretValue(text)).toBe(true)
@@ -34,6 +41,8 @@ describe('containsSecretValue', () => {
     'npm_config_registry',
     `GITHUB_TOKEN=ghp_${'x'.repeat(36)}`,
     `ANTHROPIC_API_KEY=sk-ant-api03-${'X'.repeat(24)}`,
+    '-----BEGIN PUBLIC KEY-----',
+    '-----BEGIN CERTIFICATE-----',
     '3f2b8c1e-7a4d-4e6f-9b0a-1c2d3e4f5a6b',
   ])('説明文や ID は拒否しない: %s', (text) => {
     expect(containsSecretValue(text)).toBe(false)

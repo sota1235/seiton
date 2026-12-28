@@ -1,10 +1,6 @@
-import http from 'node:http'
 import { PgBossScanQueue } from '@seiton/queue'
 import { describeError } from '@seiton/shared/describe-error'
-import type { DrainResult } from '@seiton/queue'
-import { notifyDeadlines } from './deadline-notification'
-import { syncIssues } from './issue-sync'
-import { enqueueDailyScans, handleScanJob } from './worker-handlers'
+import { createWorkerServer } from './worker-server'
 
 /**
  * scanner のエントリーポイント（呼び出し駆動ドレイン）。
@@ -36,104 +32,6 @@ import { enqueueDailyScans, handleScanJob } from './worker-handlers'
  */
 const DRAIN_MAX_SECONDS = Number(process.env['SCANNER_DRAIN_MAX_SECONDS'] ?? 300)
 
-// 同一インスタンス内でのドレイン多重起動を防ぐ。max-instances=1 と併せて
-// 「同時に走るドレインは常に 1 本」を保証する。ドレイン中に届いたトリガーは
-// rerun フラグを立て、現在のドレイン完了後にもう一度だけ流し直す
-//（最後の fetch 後に投入されたジョブの取りこぼしを防ぐ）
-let draining = false
-let rerun = false
-
-async function drainUntilEmpty(queue: PgBossScanQueue): Promise<DrainResult & { reran: boolean }> {
-  if (draining) {
-    rerun = true
-    return { processed: 0, failed: 0, drained: false, reran: false }
-  }
-  draining = true
-  let processed = 0
-  let failed = 0
-  let drained = true
-  let reran = false
-  try {
-    do {
-      rerun = false
-      const result = await queue.drainScanQueue(handleScanJob, {
-        maxMillis: DRAIN_MAX_SECONDS * 1000,
-      })
-      processed += result.processed
-      failed += result.failed
-      drained = result.drained
-      if (rerun) reran = true
-    } while (rerun && drained)
-  } finally {
-    draining = false
-  }
-  return { processed, failed, drained, reran }
-}
-
-function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
-  const payload = JSON.stringify(body)
-  res.writeHead(status, { 'content-type': 'application/json' })
-  res.end(payload)
-}
-
-function createServer(queue: PgBossScanQueue): http.Server {
-  return http.createServer((req, res) => {
-    const url = req.url ?? '/'
-
-    if (req.method === 'GET' && (url === '/healthz' || url === '/')) {
-      res.writeHead(200, { 'content-type': 'text/plain' })
-      res.end('ok')
-      return
-    }
-
-    if (req.method === 'POST' && url === '/drain') {
-      // リクエストを開いたまま drain する（min=0 でも実行中は CPU が保証される）
-      drainUntilEmpty(queue)
-        .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
-        .catch((err: unknown) => {
-          console.error('[worker] /drain failed:', describeError(err))
-          sendJson(res, 500, { status: 'error' })
-        })
-      return
-    }
-
-    if (req.method === 'POST' && url === '/enqueue/daily') {
-      enqueueDailyScans(queue)
-        .then(() => drainUntilEmpty(queue))
-        .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
-        .catch((err: unknown) => {
-          console.error('[worker] /enqueue/daily failed:', describeError(err))
-          sendJson(res, 500, { status: 'error' })
-        })
-      return
-    }
-
-    if (req.method === 'POST' && url === '/notify/daily') {
-      // 一部の組織だけ失敗したときに再試行すると二重に届くため、失敗しても 200 を返し、件数とログで知らせる
-      notifyDeadlines()
-        .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
-        .catch((err: unknown) => {
-          console.error('[worker] /notify/daily failed:', describeError(err))
-          sendJson(res, 500, { status: 'error' })
-        })
-      return
-    }
-
-    if (req.method === 'POST' && url === '/sync/issues') {
-      // 一部の接続だけ失敗しても 200 を返す。次の呼び出しで続きから同期するため、再試行は要らない
-      syncIssues()
-        .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
-        .catch((err: unknown) => {
-          console.error('[worker] /sync/issues failed:', describeError(err))
-          sendJson(res, 500, { status: 'error' })
-        })
-      return
-    }
-
-    res.writeHead(404).end()
-  })
-}
-
 async function main(): Promise<void> {
   const queue = new PgBossScanQueue({ role: 'worker' })
 
@@ -142,7 +40,7 @@ async function main(): Promise<void> {
   // 初期化完了前に /drain が来た場合は drainScanQueue が not-started で弾き（500）、
   // Cloud Scheduler が次のトリガーで再試行する
   const port = Number(process.env['PORT'] ?? 8080)
-  const server = createServer(queue)
+  const server = createWorkerServer(queue, DRAIN_MAX_SECONDS * 1000)
   server.listen(port, () => {
     console.log(`[worker] Scanner listening on :${port} (drain-on-request)`)
   })

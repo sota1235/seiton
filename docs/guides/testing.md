@@ -9,7 +9,7 @@
 | 確かめること | 層 | 置き場所 |
 |---|---|---|
 | 分岐・計算・エラーコード・値の変換 | 単体 | 実装と同じディレクトリの `*.test.ts` |
-| where 句（組織・アーカイブ済み・有効かどうか）、複数テーブルの整合、一意制約 | 統合（実 DB） | `packages/db`・`jobs/scanner` の `*.integration.test.ts` |
+| where 句（組織・アーカイブ済み・有効かどうか）、複数テーブルの整合、一意制約 | 統合（実 DB） | `packages/db`・`packages/queue`・`jobs/scanner` の `*.integration.test.ts` |
 | Route Handler やページが DB を直接引くときの絞り込み、画面の操作 | E2E | `apps/web/e2e/` |
 
 DB をモックした単体テストでは、where 句の条件を消しても落ちない。「ほかの組織の ID なら 404」という題でモックに `undefined` を返させても、確かめているのは「見つからなければ 404」だけである。
