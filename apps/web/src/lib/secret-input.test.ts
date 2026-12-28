@@ -5,7 +5,7 @@ import { secretInputResponse } from './secret-input'
 
 const API_DIR = path.resolve(__dirname, '../app/api')
 
-/** `req.json()` を直接読むが、自由に書ける文章を受け取らないため検査しないルート */
+/** ボディを直接読むが、自由に書ける文章を受け取らないため検査しないルート */
 const UNCHECKED_ROUTES = [
   // 1 回限りのコードと PKCE の code_verifier だけを受け取る
   'cli/auth/exchange/route.ts',
@@ -66,7 +66,7 @@ describe('secretInputResponse', () => {
 
   it('ボディを直接読むルートは、自分で検査している', () => {
     const unchecked = routes
-      .filter(({ source }) => /\breq(uest)?\.json\(\)/.test(source))
+      .filter(({ source }) => /\breq(uest)?\.json\(\)|\breadJsonBody\(/.test(source))
       .filter(({ source }) => !source.includes('secretInputResponse('))
       .map(({ file }) => file)
     expect(unchecked.sort()).toEqual(UNCHECKED_ROUTES)

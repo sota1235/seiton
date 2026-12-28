@@ -231,9 +231,6 @@ export async function scanGCPIntegration(
   // API が無効だと確認できたプロジェクトは「見えなかった」のではなく「使えなくなった」とわかるため、
   // 既存の Location をアーカイブする。確認できない失敗は削除判定から外す
   const disabledProjectIds = await confirmDisabledProjects(resourceManager, secretFetchFailures)
-  const secretFetchFailedProjectIds = secretFetchFailures
-    .map((failure) => failure.projectId)
-    .filter((projectId) => !disabledProjectIds.has(projectId))
 
   // 失敗理由はスキャン全体を失敗させる場合にも詳細を残したいため、
   // throw より先に entries へ記録する

@@ -36,7 +36,7 @@ export type SecretFields = readonly string[] | 'all'
 
 /**
  * リクエストボディにキーの値が紛れていれば 400 を返す（「NHI の値は DB に保存しない」）。
- * runRoute が一律に呼ぶ。`req.json()` を直接読むルートは自分で呼ぶこと（secret-input.test.ts で検査する）
+ * runRoute が一律に呼ぶ。ボディを直接読むルート（`readJsonBody` / `req.json()`）は自分で呼ぶこと（secret-input.test.ts で検査する）
  */
 export function secretInputResponse(body: unknown, secretFields: SecretFields = []): NextResponse | null {
   if (secretFields === 'all') return null

@@ -36,6 +36,11 @@ const ROUTE_DB_WRITE_RULE = {
   message:
     "Route Handler から DB を直接更新せず、packages/db/src/services/ の関数を通してください。docs/guides/testing.md を参照。",
 };
+// JSON でないボディで例外になり、400 ではなく 500 を返すのを防ぐ
+const ROUTE_JSON_BODY_RULE = {
+  selector: "AwaitExpression > CallExpression[callee.object.name=/^req(uest)?$/][callee.property.name='json']",
+  message: "withAuth の body でスキーマを宣言するか、lib/api-route の readJsonBody で読んでください。",
+};
 
 /** @type {import('eslint').Linter.Config[]} */
 export default [
@@ -71,7 +76,7 @@ export default [
   {
     files: ["src/app/api/**/route.ts"],
     rules: {
-      "no-restricted-syntax": ["error", ...DESIGN_TOKEN_RULES, ROUTE_DB_WRITE_RULE],
+      "no-restricted-syntax": ["error", ...DESIGN_TOKEN_RULES, ROUTE_DB_WRITE_RULE, ROUTE_JSON_BODY_RULE],
     },
   },
   // E2E テストは Playwright 公式のベストプラクティスを lint で強制する
