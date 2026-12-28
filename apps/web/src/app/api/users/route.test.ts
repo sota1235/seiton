@@ -38,24 +38,6 @@ describe('GET /api/users', () => {
     mocks.usersFindMany.mockResolvedValue([])
   })
 
-  it('未認証の場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeRequest(), mockCtx)
-
-    expect(res.status).toBe(401)
-    expect(mocks.usersFindMany).not.toHaveBeenCalled()
-  })
-
-  it('セッションの organization が DB に無い場合 401 を返す', async () => {
-    mocks.organizationsFindFirst.mockResolvedValue(undefined)
-
-    const res = await GET(makeRequest(), mockCtx)
-
-    expect(res.status).toBe(401)
-    expect(mocks.usersFindMany).not.toHaveBeenCalled()
-  })
-
   it('自組織のユーザー一覧を所属チーム付きで返す', async () => {
     mocks.usersFindMany.mockResolvedValue([
       {

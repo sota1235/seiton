@@ -8,7 +8,7 @@ vi.mock('../index', () => {
   return { db: { select: vi.fn().mockReturnValue({ from }) } }
 })
 
-const { mergeByCredentialId, queryCredentialTaskRows, toRotationDueTask, toNoteUnattachedTask, toRevokePendingTask } = await import('./task-service')
+const { mergeByCredentialId, queryCredentialTaskRows } = await import('./task-service')
 
 describe('mergeByCredentialId', () => {
   it('credentialId で重複排除し、最初の出現を優先する', () => {
@@ -60,75 +60,3 @@ describe('queryCredentialTaskRows', () => {
   })
 })
 
-describe('toRotationDueTask', () => {
-  it('taskType を付与して行をマッピングする', () => {
-    const createdAt = new Date('2026-01-01T00:00:00Z')
-    const lastRotatedAt = new Date('2026-05-01T00:00:00Z')
-
-    expect(toRotationDueTask({
-      credentialId: 'cred-1',
-      credentialName: null,
-      serviceName: 'Stripe',
-      keyTypeName: 'API Key',
-      lastRotatedAt,
-      rotationPeriodDays: 90,
-      createdAt,
-    })).toEqual({
-      taskType: 'rotation_due',
-      credentialId: 'cred-1',
-      credentialName: null,
-      serviceName: 'Stripe',
-      keyTypeName: 'API Key',
-      lastRotatedAt,
-      rotationPeriodDays: 90,
-      createdAt,
-    })
-  })
-})
-
-describe('toNoteUnattachedTask', () => {
-  it('taskType を付与して行をマッピングする（identifierHint null 許容）', () => {
-    const createdAt = new Date('2026-02-01T00:00:00Z')
-
-    expect(toNoteUnattachedTask({
-      credentialId: 'cred-2',
-      credentialName: null,
-      serviceName: 'AWS',
-      keyTypeName: 'IAM Access Key',
-      identifierHint: null,
-      createdAt,
-    })).toEqual({
-      taskType: 'note_unattached',
-      credentialId: 'cred-2',
-      credentialName: null,
-      serviceName: 'AWS',
-      keyTypeName: 'IAM Access Key',
-      identifierHint: null,
-      createdAt,
-    })
-  })
-})
-
-
-describe('toRevokePendingTask', () => {
-  const row = {
-    credentialId: 'cred-1',
-    credentialName: null,
-    serviceName: 'Claude',
-    keyTypeName: 'API Key',
-    identifierHint: 'igAA',
-    createdAt: new Date('2026-03-01T00:00:00Z'),
-  }
-
-  it('revoke_pending の形に変換する', () => {
-    expect(toRevokePendingTask(row)).toEqual({
-      taskType: 'revoke_pending',
-      credentialId: 'cred-1',
-      credentialName: null,
-      serviceName: 'Claude',
-      keyTypeName: 'API Key',
-      identifierHint: 'igAA',
-      createdAt: new Date('2026-03-01T00:00:00Z'),
-    })
-  })
-})

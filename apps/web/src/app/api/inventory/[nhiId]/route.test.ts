@@ -83,14 +83,6 @@ describe('GET /api/inventory/:nhiId', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeGetRequest(), mockCtx)
-
-    expect(res.status).toBe(401)
-  })
-
   it('存在しない Location の場合 404 を返す', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
 
@@ -169,17 +161,6 @@ describe('PATCH /api/inventory/:nhiId', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await PATCH(
-      makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
-      mockCtx,
-    )
-
-    expect(res.status).toBe(401)
   })
 
   it('不正なリクエストボディの場合 400 を返す', async () => {

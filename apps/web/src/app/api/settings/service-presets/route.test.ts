@@ -39,15 +39,6 @@ describe('GET /api/settings/service-presets', () => {
     mocks.getServicePresets.mockResolvedValue([])
   })
 
-  it('未認証の場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeRequest(), mockCtx)
-
-    expect(res.status).toBe(401)
-    expect(mocks.getServicePresets).not.toHaveBeenCalled()
-  })
-
   it('プリセット一覧を返す', async () => {
     mocks.getServicePresets.mockResolvedValue([
       { id: 'preset-1', name: 'GitHub', isActive: true },

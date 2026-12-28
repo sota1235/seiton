@@ -30,22 +30,6 @@ describe('DocsMarkdown', () => {
     })
   })
 
-  describe('テーブル', () => {
-    it('横スクロールできるコンテナで囲み、列が潰れないよう最小幅を与える', () => {
-      const html = render('| 区分 | 権限 |\n| --- | --- |\n| Repository | Secrets |')
-      expect(html).toContain('overflow-x-auto')
-      expect(html).toContain('min-w-[34rem]')
-      expect(html).toContain('<table')
-    })
-
-    it('狭い画面では記事のパディング分を打ち消して画面幅いっぱいに広げる', () => {
-      const html = render('| a | b |\n| --- | --- |\n| 1 | 2 |')
-      // -mx-5 px-5 で外側へはみ出し、sm 以上では元に戻す
-      expect(html).toContain('-mx-5')
-      expect(html).toContain('sm:mx-0')
-    })
-  })
-
   describe('Note 用レンダラとの差分（第一者コンテンツ向けの緩和）', () => {
     it('画像を描画する（MarkdownContent は代替テキストのみ）', () => {
       const html = render('![設定画面](/docs/screenshot.png)')

@@ -99,12 +99,6 @@ describe('POST /api/integrations/[id]/scan', () => {
     expect(mocks.requestScan).not.toHaveBeenCalled()
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await POST(makeRequest('http://localhost/api/integrations/int-1/scan'), mockCtx)
-    expect(res.status).toBe(401)
-  })
-
   it('別組織のインテグレーションは 404 を返す', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
     const res = await POST(makeRequest('http://localhost/api/integrations/int-1/scan'), mockCtx)

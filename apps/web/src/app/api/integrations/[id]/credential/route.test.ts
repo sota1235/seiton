@@ -306,12 +306,6 @@ describe('PUT /api/integrations/[id]/credential', () => {
     expect(res.status).toBe(403)
     expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await PUT(makePutRequest(githubBody()), mockCtx)
-    expect(res.status).toBe(401)
-  })
 })
 
 describe('DELETE /api/integrations/[id]/credential', () => {

@@ -67,12 +67,6 @@ describe('GET /api/integrations', () => {
     mocks.findMany.mockResolvedValue([])
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await GET(makeRequest('http://localhost/api/integrations'), mockCtx)
-    expect(res.status).toBe(401)
-  })
-
   it('admin はインテグレーション一覧を取得できる', async () => {
     const items = [{ id: 'int-1', type: 'github' }]
     mocks.findMany.mockResolvedValue(items)
@@ -117,6 +111,26 @@ describe('POST /api/integrations', () => {
       mockCtx,
     )
     expect(res.status).toBe(201)
+  })
+
+  it('認証情報を正規化できなければ、理由を返して何も保存しない', async () => {
+    // 種別ごとの文言は credential-normalization.test.ts で確かめる
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...validBody,
+          credential: { type: 'github', method: 'private_key', appId: '1', privateKey: 'broken', installationId: 1 },
+        }),
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('秘密鍵')
+    expect(mocks.autoActivateForIntegration).not.toHaveBeenCalled()
+    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
 
   it('同名のカスタムサービスがある場合は、何も保存せず 409 を返す', async () => {

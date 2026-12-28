@@ -58,6 +58,8 @@ const CREATION_FLOWS: CreationFlow[] = [
       await dialog.getByRole('button', { name: '追加する' }).click()
 
       await page.getByPlaceholder('名前で検索...').fill(credentialName)
+      const row = page.getByRole('row').filter({ hasText: credentialName })
+      await expect(row.getByText(fixture.serviceName)).toBeVisible()
       await page.getByRole('link', { name: credentialName }).click()
     },
   },

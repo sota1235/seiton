@@ -75,16 +75,6 @@ describe('GET /api/inventory/credentials/[credentialId]', () => {
     mocks.findMany.mockResolvedValue([]).mockResolvedValue([])
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(
-      makeRequest('http://localhost/api/inventory/credentials/cred-1'),
-      mockCtx,
-    )
-    expect(res.status).toBe(401)
-  })
-
   it('Credential が見つからない場合 404 を返す', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
 

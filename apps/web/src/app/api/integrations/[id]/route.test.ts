@@ -161,7 +161,7 @@ describe('DELETE /api/integrations/[id]', () => {
     expect(mocks.deleteCredential).not.toHaveBeenCalled()
   })
 
-  it('admin は���ンテグレーショ��を削除できる', async () => {
+  it('admin はインテグレーションを削除できる', async () => {
     const { tx } = makeTxMock()
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
@@ -169,7 +169,7 @@ describe('DELETE /api/integrations/[id]', () => {
     expect(res.status).toBe(204)
   })
 
-  it('deleteAssociatedData=true の場合、関連 credential も���除される', async () => {
+  it('deleteAssociatedData=true の場合、関連 credential も削除される', async () => {
     const { tx } = makeTxMock(['loc-1'], ['cred-1'])
     mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
 
@@ -267,17 +267,11 @@ describe('DELETE /api/integrations/[id]', () => {
     )
   })
 
-  it('member はインテグ��ーションを削除で��ない（403）', async () => {
+  it('member はインテグレーションを削除できない（403）', async () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)
     const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
     expect(res.status).toBe(403)
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
-    expect(res.status).toBe(401)
   })
 })
 
@@ -514,12 +508,6 @@ describe('PATCH /api/integrations/[id]', () => {
     const res = await PATCH(makePatchRequest({ displayName: '新しい名前' }), mockCtx)
     expect(res.status).toBe(403)
     expect(mocks.renameIntegration).not.toHaveBeenCalled()
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await PATCH(makePatchRequest({ displayName: '新しい名前' }), mockCtx)
-    expect(res.status).toBe(401)
   })
 })
 

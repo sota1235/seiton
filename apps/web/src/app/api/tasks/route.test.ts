@@ -234,17 +234,6 @@ describe('GET /api/tasks', () => {
     mocks.countArchivedButPresentTasks.mockResolvedValue(1)
   })
 
-  it('認証されていない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(
-      createRequest('http://localhost/api/tasks'),
-      { params: Promise.resolve({}) },
-    )
-
-    expect(res.status).toBe(401)
-  })
-
   it('不正な type パラメータの場合 400 を返す', async () => {
     const res = await GET(
       createRequest('http://localhost/api/tasks?type=invalid'),

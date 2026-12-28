@@ -36,13 +36,14 @@ test.describe('ほかの組織のデータ', () => {
       { url: '/api/integrations', other: other.integrationId },
       { url: '/api/note-templates', other: other.templateId },
     ]
+    // どこで漏れているかを一度に見られるよう、失敗しても残りを続ける
     for (const list of lists) {
       const res = await request.get(list.url)
-      expect(res.status(), list.url).toBe(200)
+      expect.soft(res.status(), list.url).toBe(200)
       const body = await res.text()
-      expect(body, list.url).toContain(list.own ?? '[')
-      expect(body, list.url).not.toContain(list.other)
-      expect(body, list.url).not.toContain(`${label}-other`)
+      expect.soft(body, list.url).toContain(list.own ?? '[')
+      expect.soft(body, list.url).not.toContain(list.other)
+      expect.soft(body, list.url).not.toContain(`${label}-other`)
     }
   })
 
@@ -86,7 +87,7 @@ test.describe('ほかの組織のデータ', () => {
     ]
     for (const [method, url, data] of calls) {
       const res = await request.fetch(url, { method, data })
-      expect(res.status(), `${method} ${url}: ${await res.text()}`).toBe(404)
+      expect.soft(res.status(), `${method} ${url}: ${await res.text()}`).toBe(404)
     }
   })
 

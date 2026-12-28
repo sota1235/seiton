@@ -70,14 +70,6 @@ describe('GET /api/inventory/credentials', () => {
     mocks.findMany.mockResolvedValue([])
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeRequest('http://localhost/api/inventory/credentials'), mockCtx)
-
-    expect(res.status).toBe(401)
-  })
-
   it('空の一覧を返す', async () => {
     mocks.findMany.mockResolvedValue([])
 

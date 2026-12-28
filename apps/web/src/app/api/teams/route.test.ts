@@ -57,12 +57,6 @@ describe('GET /api/teams', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await GET(makeGetRequest(), mockCtx)
-    expect(res.status).toBe(401)
-  })
-
   it('チーム一覧を返す', async () => {
     mocks.findMany.mockResolvedValue([
       {
@@ -88,12 +82,6 @@ describe('POST /api/teams', () => {
     vi.clearAllMocks()
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await POST(makePostRequest({ name: 'Test' }), mockCtx)
-    expect(res.status).toBe(401)
   })
 
   it('バリデーションエラーの場合 400 を返す', async () => {

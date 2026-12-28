@@ -169,6 +169,7 @@ describe('scanGitHubIntegration（実 DB）', () => {
 
     const rows = await listLocations(fixture.integrationId)
     const kept = rows.find((r) => r.identifier.endsWith(':KEPT_SECRET'))
+    expect(rows).toHaveLength(2)
     const gone = rows.find((r) => r.identifier.endsWith(':OLD_SECRET'))
     expect(kept?.archivedAt).toBeNull()
     expect(gone?.archivedAt).not.toBeNull()
@@ -277,6 +278,8 @@ describe('scanGitHubIntegration（実 DB）', () => {
     state.deployKeys.set('test-org/app', [1001, 1002])
     await scan(fixture)
     rows = await listDeployKeyCredentials()
+    // 再スキャンで重複して作らない
+    expect(rows).toHaveLength(2)
     expect(rows.find((r) => r.identifierHint === '1002')?.issuerMissingSince).toBeNull()
   })
 

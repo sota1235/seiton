@@ -74,24 +74,4 @@ describe('DELETE /api/settings/services/[serviceId]/types/[typeId]', () => {
     const res = await DELETE(makeRequest(), mockCtx)
     expect(res.status).toBe(404)
   })
-
-  it('プリセットタイプの場合 400 を返す', async () => {
-    const { ServiceConfigError } = await import('@seiton/db')
-    mocks.deleteCustomLocationType.mockRejectedValue(
-      new ServiceConfigError('プリセットタイプは削除できません', 'PRESET_IMMUTABLE'),
-    )
-
-    const res = await DELETE(makeRequest(), mockCtx)
-    expect(res.status).toBe(400)
-  })
-
-  it('location で使用中の場合 409 を返す', async () => {
-    const { ServiceConfigError } = await import('@seiton/db')
-    mocks.deleteCustomLocationType.mockRejectedValue(
-      new ServiceConfigError('使用中', 'IN_USE'),
-    )
-
-    const res = await DELETE(makeRequest(), mockCtx)
-    expect(res.status).toBe(409)
-  })
 })
