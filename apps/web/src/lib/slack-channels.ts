@@ -1,4 +1,5 @@
-import { ErrorCode, WebClient } from '@slack/web-api'
+import { WebClient } from '@slack/web-api'
+import { slackErrorCode } from './slack'
 
 export type SlackChannel = {
   id: string
@@ -55,11 +56,6 @@ function createClient(): WebClient | null {
     timeout: 10_000,
     rejectRateLimitedCalls: true,
   })
-}
-
-function slackErrorCode(err: unknown): string | null {
-  const { code, data } = (err ?? {}) as { code?: unknown; data?: { error?: unknown } }
-  return code === ErrorCode.PlatformError && typeof data?.error === 'string' ? data.error : null
 }
 
 function isExternallyShared(channel: { is_ext_shared?: boolean; is_pending_ext_shared?: boolean }): boolean {

@@ -22,7 +22,7 @@ export function buildReassignModal(privateMetadata: string): View {
         type: 'section',
         text: {
           type: 'mrkdwn',
-          text: 'この NHI について詳しい担当者を選択してください。選択された方に Slack DM で確認が送られます。',
+          text: 'この NHI について詳しい担当者を選択してください。選択された方に Slack DM で確認が送られます。送れるのは、あなたと同じ組織の seiton のメンバーだけです。',
         },
       },
       {

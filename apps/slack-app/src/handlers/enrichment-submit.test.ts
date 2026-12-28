@@ -39,7 +39,6 @@ describe('enrichment_submit handler', () => {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
           inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
         }),
         state: {
           values: {
@@ -60,14 +59,13 @@ describe('enrichment_submit handler', () => {
     expect(mocks.submitEnrichment).toHaveBeenCalledWith(
       expect.objectContaining({
         locationId: 'loc-1',
-        slackUserId: 'U12345',
         credential: expect.objectContaining({
           serviceId: 'svc-1',
           keyTypeId: 'kt-1',
           ownerTeamId: 'team-1',
         }),
       }),
-      'org-1',
+      'U12345',
     )
     expect(mocks.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -84,7 +82,7 @@ describe('enrichment_submit handler', () => {
     await handler({
       ack: vi.fn().mockResolvedValue(undefined),
       view: {
-        private_metadata: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1', organizationId: 'org-1' }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
         state: {
           values: {
             service: { service_select: { selected_option: { value: 'svc-1' } } },
@@ -99,7 +97,7 @@ describe('enrichment_submit handler', () => {
 
     expect(mocks.submitEnrichment).toHaveBeenCalledWith(
       expect.objectContaining({ locationId: 'loc-1', additionalLocationIds: expected }),
-      'org-1',
+      'U12345',
     )
   })
 
@@ -112,7 +110,6 @@ describe('enrichment_submit handler', () => {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
           inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
         }),
         state: {
           values: {
@@ -132,7 +129,7 @@ describe('enrichment_submit handler', () => {
           permissions: { source: 'manual', freeText: 'repo, write:packages' },
         }),
       }),
-      'org-1',
+      'U12345',
     )
   })
 
@@ -144,7 +141,7 @@ describe('enrichment_submit handler', () => {
     await handler({
       ack,
       view: {
-        private_metadata: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1', organizationId: 'org-1' }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
         state: {
           values: {
             purpose: { purpose_input: { value: `値は ${secret}` } },
@@ -173,7 +170,6 @@ describe('enrichment_submit handler', () => {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
           inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
         }),
         state: {
           values: {
@@ -202,7 +198,6 @@ describe('enrichment_submit handler', () => {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
           inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
         }),
         state: {
           values: {

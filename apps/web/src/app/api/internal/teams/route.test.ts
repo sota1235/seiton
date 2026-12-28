@@ -4,6 +4,7 @@ import { type NextRequest } from 'next/server'
 const originalEnv = process.env
 
 const mocks = vi.hoisted(() => ({
+  resolveSlackMember: vi.fn(),
   teamsFindMany: vi.fn(),
 }))
 
@@ -16,6 +17,10 @@ vi.mock('@seiton/db', () => ({
   teams: { organizationId: 'organizationId', name: 'name' },
 }))
 
+vi.mock('@/lib/slack-members', () => ({
+  resolveSlackMember: mocks.resolveSlackMember,
+}))
+
 import { GET } from './route'
 
 const mockCtx = { params: Promise.resolve({}) }
@@ -24,7 +29,7 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
   return new Request('http://localhost/api/internal/teams', {
     headers: {
       authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
-      'x-organization-id': 'org-1',
+      'x-slack-user-id': 'U12345',
       ...headers,
     },
   }) as unknown as NextRequest
@@ -33,6 +38,7 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
 describe('GET /api/internal/teams', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.resolveSlackMember.mockResolvedValue({ userId: 'user-1', organizationId: 'org-1' })
     process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
     mocks.teamsFindMany.mockResolvedValue([])
   })
@@ -55,18 +61,6 @@ describe('GET /api/internal/teams', () => {
     const res = await GET(makeRequest({ authorization: 'Bearer wrong' }), mockCtx)
 
     expect(res.status).toBe(401)
-    expect(mocks.teamsFindMany).not.toHaveBeenCalled()
-  })
-
-  it('x-organization-id が無い場合 400 を返す', async () => {
-    const res = await GET(
-      new Request('http://localhost/api/internal/teams', {
-        headers: { authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789' },
-      }) as unknown as NextRequest,
-      mockCtx,
-    )
-
-    expect(res.status).toBe(400)
     expect(mocks.teamsFindMany).not.toHaveBeenCalled()
   })
 

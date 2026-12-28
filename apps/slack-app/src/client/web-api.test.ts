@@ -38,14 +38,14 @@ describe('WebApiClient', () => {
         json: () => Promise.resolve(mockResponse),
       })
 
-      const result = await client.getLocation('loc-1', 'org-1')
+      const result = await client.getLocation('loc-1', 'U12345')
 
       expect(mockFetch).toHaveBeenCalledWith(
         'http://localhost:3000/api/internal/locations/loc-1',
         expect.objectContaining({
           headers: expect.objectContaining({
             authorization: 'Bearer test-token',
-            'x-organization-id': 'org-1',
+            'x-slack-user-id': 'U12345',
           }),
         }),
       )
@@ -56,7 +56,7 @@ describe('WebApiClient', () => {
       const timeout = vi.spyOn(AbortSignal, 'timeout')
       mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
 
-      await client.getLocation('loc-1', 'org-1')
+      await client.getLocation('loc-1', 'U12345')
 
       expect(timeout).toHaveBeenCalledWith(10_000)
       expect(mockFetch.mock.calls[0]?.[1]).toMatchObject({ signal: timeout.mock.results[0]?.value })
@@ -69,7 +69,16 @@ describe('WebApiClient', () => {
         text: () => Promise.resolve('Not Found'),
       })
 
-      await expect(client.getLocation('loc-999', 'org-1')).rejects.toThrow('API request failed: 404')
+      await expect(client.getLocation('loc-999', 'U12345')).rejects.toThrow('API request failed: 404')
+    })
+
+    it.each([
+      ['code があれば取り出す', '{"error":"Forbidden","code":"NOT_A_MEMBER"}', 'NOT_A_MEMBER'],
+      ['JSON でなければ null', '<html>', null],
+    ])('API エラーの%s', async (_label, body, code) => {
+      mockFetch.mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve(body) })
+
+      await expect(client.getLocation('loc-1', 'U12345')).rejects.toMatchObject({ name: 'WebApiError', code })
     })
   })
 
@@ -87,7 +96,7 @@ describe('WebApiClient', () => {
     it('audience 指定時は SA の self-signed JWT を Proxy-Authorization ヘッダに付与する', async () => {
       const iapClient = setupIapMocks()
 
-      await iapClient.getLocation('loc-1', 'org-1')
+      await iapClient.getLocation('loc-1', 'U12345')
 
       expect(mockSignJwtRequest).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -115,8 +124,8 @@ describe('WebApiClient', () => {
     it('同じパスへのリクエストは有効期限内ならキャッシュを再利用し署名し直さない', async () => {
       const iapClient = setupIapMocks()
 
-      await iapClient.getLocation('loc-1', 'org-1')
-      await iapClient.getLocation('loc-1', 'org-1')
+      await iapClient.getLocation('loc-1', 'U12345')
+      await iapClient.getLocation('loc-1', 'U12345')
 
       expect(mockSignJwtRequest).toHaveBeenCalledTimes(1)
     })
@@ -124,8 +133,8 @@ describe('WebApiClient', () => {
     it('異なるパスへのリクエストはパスごとにトークンを発行する', async () => {
       const iapClient = setupIapMocks()
 
-      await iapClient.getLocation('loc-1', 'org-1')
-      await iapClient.getLocation('loc-2', 'org-1')
+      await iapClient.getLocation('loc-1', 'U12345')
+      await iapClient.getLocation('loc-2', 'U12345')
 
       expect(mockSignJwtRequest).toHaveBeenCalledTimes(2)
       const auds = mockSignJwtRequest.mock.calls.map(
@@ -143,7 +152,7 @@ describe('WebApiClient', () => {
         json: () => Promise.resolve({ location: {}, credential: null, unlinkedLocations: [] }),
       })
 
-      await client.getLocation('loc-1', 'org-1')
+      await client.getLocation('loc-1', 'U12345')
 
       expect(mockSignJwtRequest).not.toHaveBeenCalled()
       const [, requestInit] = mockFetch.mock.calls[0] as [string, RequestInit]
@@ -167,10 +176,9 @@ describe('WebApiClient', () => {
         {
           locationId: 'loc-1',
           additionalLocationIds: [],
-          slackUserId: 'U12345',
           credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
         },
-        'org-1',
+        'U12345',
       )
 
       expect(mockFetch).toHaveBeenCalledWith(
@@ -193,7 +201,7 @@ describe('WebApiClient', () => {
 
       await client.sendDm(
         { inboxItemId: 'inbox-1', locationId: 'loc-1', targetSlackUserId: 'U67890' },
-        'org-1',
+        'U12345',
       )
 
       expect(mockFetch).toHaveBeenCalledWith(
@@ -201,7 +209,7 @@ describe('WebApiClient', () => {
         expect.objectContaining({
           method: 'POST',
           headers: expect.objectContaining({
-            'x-organization-id': 'org-1',
+            'x-slack-user-id': 'U12345',
           }),
           body: JSON.stringify({
             inboxItemId: 'inbox-1',

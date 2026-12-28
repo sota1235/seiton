@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { E2E_INTERNAL_API_SECRET, E2E_ORG } from './env'
+import { E2E_INTERNAL_API_SECRET } from './env'
 
 test.describe('未認証', () => {
   // 既定（playwright.config.ts）は認証済みのため、空の storageState で上書きする
@@ -20,17 +20,17 @@ test.describe('未認証', () => {
     await expect(page.getByRole('button', { name: 'Google でサインイン' })).toBeVisible()
   })
 
-  test('Internal API は、シークレットがあればセッションなしで呼び出せる', async ({ request }) => {
+  test('Internal API は、シークレットがあればセッションなしで届き、操作した人を求める', async ({ request }) => {
     const res = await request.get('/api/internal/teams', {
       maxRedirects: 0,
       headers: {
         Authorization: `Bearer ${E2E_INTERNAL_API_SECRET}`,
-        'x-organization-id': E2E_ORG.id,
       },
     })
 
-    expect(res.status()).toBe(200)
-    expect(await res.json()).toHaveProperty('items')
+    // Slack のユーザーは外部への問い合わせで確かめるため、E2E ではその手前までを確かめる
+    expect(res.status()).toBe(400)
+    expect(await res.json()).toEqual({ error: 'x-slack-user-id header is required' })
   })
 })
 

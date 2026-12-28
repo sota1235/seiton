@@ -100,7 +100,7 @@ CREATE TABLE users (
   organization_id TEXT NOT NULL REFERENCES organizations(id),
   email           TEXT NOT NULL,           -- 在籍中（removed_at IS NULL）の人の間で一意
   name            TEXT NOT NULL,
-  slack_user_id   TEXT,                    -- Slack との紐付け用（メール照合で設定）
+  slack_user_id   TEXT,                    -- 使っていない。Slack のユーザーとは毎回メールアドレスで照合する（ADR 035）
   role            TEXT NOT NULL DEFAULT 'member', -- 'admin' | 'member'
   removed_at      TIMESTAMPTZ,             -- 組織から外した日時。操作の履歴に名前を残すため、行は消さない
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),

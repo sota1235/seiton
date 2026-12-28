@@ -86,6 +86,7 @@ export {
   teamBelongsToOrg,
 } from './services/tenant-validation'
 export {
+  findActiveUserByEmail,
   removeUser,
   updateUserRole,
   UserServiceError,

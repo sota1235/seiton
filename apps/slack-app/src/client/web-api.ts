@@ -28,7 +28,6 @@ export type EnrichmentRequest = {
   locationId: string
   /** 一緒に紐付ける Location。省略すると同じ識別子のすべてに紐付くため、選んでいなくても空配列を送る */
   additionalLocationIds: string[]
-  slackUserId: string
   credential: {
     serviceId: string
     keyTypeId: string
@@ -79,6 +78,30 @@ const IAP_JWT_CACHE_MAX_ENTRIES = 1000
 // 応答がないまま待ち続けると、利用者に失敗を知らせる DM も送れない
 const REQUEST_TIMEOUT_MS = 10_000
 
+/** web の Internal API がエラーを返した。code は利用者への案内を選ぶのに使う */
+export class WebApiError extends Error {
+  readonly code: string | null
+
+  constructor(status: number, body: string) {
+    super(`API request failed: ${status} ${body}`)
+    this.name = 'WebApiError'
+    this.code = parseErrorCode(body)
+  }
+}
+
+function parseErrorCode(body: string): string | null {
+  try {
+    const code = (JSON.parse(body) as { code?: unknown } | null)?.code
+    return typeof code === 'string' ? code : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * どのメソッドも、操作した人の Slack ユーザー ID を渡す。
+ * web がその人を seiton のメンバーに解決し、その人の組織のデータだけを扱う
+ */
 export class WebApiClient {
   private auth = new GoogleAuth()
   private iapJwtCache = new Map<string, { token: string; expiresAtMs: number }>()
@@ -159,43 +182,42 @@ export class WebApiClient {
     })
 
     if (!res.ok) {
-      const body = await res.text()
-      throw new Error(`API request failed: ${res.status} ${body}`)
+      throw new WebApiError(res.status, await res.text())
     }
 
     return res.json() as Promise<T>
   }
 
-  async getLocation(locationId: string, organizationId: string): Promise<LocationDetail> {
+  async getLocation(locationId: string, slackUserId: string): Promise<LocationDetail> {
     return this.request(`/api/internal/locations/${locationId}`, {
-      headers: { 'x-organization-id': organizationId },
+      headers: { 'x-slack-user-id': slackUserId },
     })
   }
 
-  async submitEnrichment(data: EnrichmentRequest, organizationId: string): Promise<EnrichmentResponse> {
+  async submitEnrichment(data: EnrichmentRequest, slackUserId: string): Promise<EnrichmentResponse> {
     return this.request('/api/internal/enrichment', {
       method: 'POST',
-      headers: { 'x-organization-id': organizationId },
+      headers: { 'x-slack-user-id': slackUserId },
       body: JSON.stringify(data),
     })
   }
 
-  async getTeams(organizationId: string): Promise<{ items: TeamItem[] }> {
+  async getTeams(slackUserId: string): Promise<{ items: TeamItem[] }> {
     return this.request('/api/internal/teams', {
-      headers: { 'x-organization-id': organizationId },
+      headers: { 'x-slack-user-id': slackUserId },
     })
   }
 
-  async getCredentialOptions(organizationId: string): Promise<{ services: CredentialServiceOption[] }> {
+  async getCredentialOptions(slackUserId: string): Promise<{ services: CredentialServiceOption[] }> {
     return this.request('/api/internal/credential-options', {
-      headers: { 'x-organization-id': organizationId },
+      headers: { 'x-slack-user-id': slackUserId },
     })
   }
 
-  async sendDm(data: SendDmRequest, organizationId: string): Promise<void> {
+  async sendDm(data: SendDmRequest, slackUserId: string): Promise<void> {
     await this.request('/api/internal/send-dm', {
       method: 'POST',
-      headers: { 'x-organization-id': organizationId },
+      headers: { 'x-slack-user-id': slackUserId },
       body: JSON.stringify(data),
     })
   }

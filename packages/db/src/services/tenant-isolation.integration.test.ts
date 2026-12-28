@@ -21,6 +21,7 @@ import {
   deleteNoteTemplate,
   deleteOnePasswordSyncTarget,
   deleteTeam,
+  findActiveUserByEmail,
   getNoteDetail,
   getReplacementPreview,
   identityCredentials,
@@ -338,5 +339,52 @@ describe('組織の分離（実 DB）', () => {
     expect(await enrich([])).toEqual([primary])
     // 指定しなければ、同じ識別子のすべてに紐付ける（web からの登録）
     expect(await enrich()).toEqual([primary, checked, unchecked].sort())
+  })
+
+  it('未紐付けだけを対象にする Enrichment は、紐付け済みの Location に二重に登録しない', async () => {
+    const identifier = `ENRICH_${createId()}`
+    const [primary, sameIdentifier] = [createId(), createId()]
+    const row = { organizationId: own.organizationId, serviceId: own.serviceId, typeId: own.typeId, identifier }
+    await db.insert(identityLocations).values([
+      { ...row, id: primary, path: primary },
+      { ...row, id: sameIdentifier, path: sameIdentifier, integrationId: own.integrationId },
+    ])
+    const enrich = (locationId: string, additionalLocationIds: string[]) =>
+      performEnrichment({
+        actor: own.actor,
+        organizationId: own.organizationId,
+        locationId,
+        additionalLocationIds,
+        enrichment: { serviceId: own.serviceId, keyTypeId: own.keyTypeId },
+        createdByUserId: own.userId,
+        enrichmentSource: 'slack',
+        onlyUnlinked: true,
+      })
+
+    // 同時に回答しても、登録できるのは 1 人だけ
+    const results = await Promise.allSettled([enrich(primary, []), enrich(primary, [])])
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { code: 'ALREADY_LINKED' } })
+
+    // 一緒に選んだ Location がすでに紐付いていれば、それだけを外す
+    expect(await enrich(sameIdentifier, [primary])).toMatchObject({ linkedLocationCount: 1 })
+    expect(await db.select().from(nhiLinks).where(eq(nhiLinks.locationId, primary))).toHaveLength(1)
+
+    await db.update(identityLocations).set({ archivedAt: new Date() }).where(eq(identityLocations.id, primary))
+    await expect(enrich(primary, [])).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('findActiveUserByEmail は、大文字小文字を無視して在籍中のユーザーだけを返す', async () => {
+    const email = `Slack.${createId()}@example.com`
+    const [removed, active] = [createId(), createId()]
+    await db.insert(users).values([
+      { id: removed, organizationId: other.organizationId, email, name: '元メンバー', removedAt: new Date() },
+      { id: active, organizationId: own.organizationId, email, name: 'メンバー' },
+    ])
+
+    expect(await findActiveUserByEmail(email.toLowerCase())).toEqual({ id: active, organizationId: own.organizationId })
+
+    await db.update(users).set({ removedAt: new Date() }).where(eq(users.id, active))
+    expect(await findActiveUserByEmail(email)).toBeNull()
   })
 })
