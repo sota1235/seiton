@@ -43,13 +43,13 @@ export type UpdateCredentialParams = {
   updates: {
     serviceId?: string
     keyTypeId?: string
-    /** null で名前を消す */
+    /** name・purpose・ownerTeamId・rotationPeriodDays などは null で値を消す */
     name?: string | null
-    purpose?: string
+    purpose?: string | null
     permissions?: Record<string, unknown> | null
     ownerTeamId?: string | null
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
-    rotationPeriodDays?: number
+    rotationPeriodDays?: number | null
     lastRotatedAt?: Date | null
     configUrl?: string | null
   }

@@ -116,14 +116,16 @@ export default function CredentialDetailPage() {
       serviceId: formData.serviceId,
       keyTypeId: formData.keyTypeId,
     }
-    // 名前は変更したときだけ送る（空にした場合は null で名前を消す）。
+    // 変更した項目だけを送り、空にした項目は null で値を消す。
     // 変更していない項目を送ると監査ログに変更として残るため
     const name = formData.name.trim()
     if (name !== (data?.credential.name ?? '')) body.name = name === '' ? null : name
-    if (formData.purpose) body.purpose = formData.purpose
-    if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
+    if (formData.purpose !== (data?.credential.purpose ?? '')) body.purpose = formData.purpose.trim() || null
+    if (formData.ownerTeamId !== (data?.credential.ownerTeamId ?? '')) body.ownerTeamId = formData.ownerTeamId || null
     if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
-    if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
+    if (formData.rotationPeriodDays !== String(data?.credential.rotationPeriodDays ?? '')) {
+      body.rotationPeriodDays = formData.rotationPeriodDays ? Number(formData.rotationPeriodDays) : null
+    }
     // 日付も変更したときだけ送る。フォームは日付までしか持たず、送ると記録済みの時刻が失われるため
     if (formData.lastRotatedAt !== toDateInputValue(data?.credential.lastRotatedAt)) {
       body.lastRotatedAt = formData.lastRotatedAt
@@ -138,8 +140,9 @@ export default function CredentialDetailPage() {
       '保存に失敗しました。',
     )
     if (res) {
-      setShowEditForm(false)
+      // 先に閉じると、すぐ開き直したときに保存前の値が入る
       await fetchDetail()
+      setShowEditForm(false)
     }
     setEditSubmitting(false)
   }

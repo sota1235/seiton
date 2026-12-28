@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { E2E_ADMIN_USER } from './env'
-import { createCredential, createLocation, createServiceFixture, uniqueName } from './helpers'
+import { createCredential, createLocation, createServiceFixture, createTeam, uniqueName } from './helpers'
 
 test.describe('Inventory', () => {
   test('一覧は行のどこを押しても詳細を開き、Location には紐付いた Credential の名前を出す', async ({
@@ -468,6 +468,60 @@ test.describe('Inventory', () => {
 
     // 情報セクションと監査履歴の両方に表示されるため first で確認
     await expect(page.getByText(newPurpose).first()).toBeVisible()
+  })
+
+  test('Credential の用途とローテーション間隔を空にして保存すると、値が消える', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const purpose = uniqueName('purpose')
+    const credential = await createCredential(request, fixture, { purpose, rotationPeriodDays: 90 })
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await expect(page.getByText('90日', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '編集する' }).click()
+    // 保存後の取り直しが遅くても、開き直したときに保存前の値が入らない
+    await page.route(`**/api/inventory/credentials/${credential.id}`, async (route) => {
+      if (route.request().method() === 'GET') await new Promise((resolve) => setTimeout(resolve, 500))
+      await route.continue()
+    })
+    await page.getByLabel('用途').fill('')
+    await page.getByLabel('ローテーション間隔（日）').fill('')
+    await page.getByRole('button', { name: '保存する' }).click()
+    await expect(page.getByRole('heading', { name: 'Credential を編集' })).toBeHidden()
+
+    // 開き直しても空のまま
+    await page.getByRole('button', { name: '編集する' }).click()
+    await expect(page.getByLabel('用途')).toHaveValue('')
+    await expect(page.getByLabel('ローテーション間隔（日）')).toHaveValue('')
+  })
+
+  test('Credential のオーナーチームは、検索の打ちかけでは外れず、未設定を選ぶと外れる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const teamName = uniqueName('team')
+    const team = await createTeam(request, teamName)
+    const credential = await createCredential(request, fixture, { ownerTeamId: team.id })
+    const save = page.getByRole('button', { name: '保存する' })
+    const editForm = page.getByRole('heading', { name: 'Credential を編集' })
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await page.getByRole('button', { name: '編集する' }).click()
+    await expect(page.getByText(teamName)).toBeVisible()
+    await page.getByLabel('オーナーチーム').fill('打ちかけ')
+    await save.click()
+    await expect(editForm).toBeHidden()
+    await expect(page.getByText(teamName)).toBeVisible()
+
+    await page.getByRole('button', { name: '編集する' }).click()
+    await expect(page.getByText(teamName)).toBeVisible()
+    await page.getByLabel('オーナーチーム').click()
+    await page.getByRole('button', { name: '未設定', exact: true }).click()
+    await save.click()
+    await expect(editForm).toBeHidden()
+
+    await page.getByRole('button', { name: '編集する' }).click()
+    await page.getByLabel('オーナーチーム').click()
+    await expect(page.getByRole('button', { name: teamName })).toBeVisible()
+    // 選んでいるチームがなければ「未設定」は出ない
+    await expect(page.getByRole('button', { name: '未設定', exact: true })).toBeHidden()
   })
 
   test('Credential 詳細に最終使用が表示される（記録が無い場合は利用記録なし）', async ({ page, request }) => {
