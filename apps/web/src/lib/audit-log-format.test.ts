@@ -36,6 +36,16 @@ describe('auditChanges', () => {
     ])
   })
 
+  it('キーの引き継ぎは、どちらのキーの履歴かで文言を変え、相手のキーを出す', () => {
+    const references = { old: '古いキー', new: '新しいキー' }
+    const onOld = entry({ action: AUDIT_ACTIONS.CREDENTIAL_REPLACE, after: { replacedByCredentialId: 'new' }, references })
+    const onNew = entry({ action: AUDIT_ACTIONS.CREDENTIAL_REPLACE, after: { replacesCredentialId: 'old' }, references })
+    expect(auditActionLabel(onOld)).toBe('新しいキーに引き継ぎ')
+    expect(auditChanges(onOld)).toEqual([{ label: '入れ替え先', value: '新しいキー' }])
+    expect(auditActionLabel(onNew)).toBe('古いキーから引き継ぎ')
+    expect(auditChanges(onNew)).toEqual([{ label: '入れ替え元', value: '古いキー' }])
+  })
+
   it('ID を名前に置き換え、画面の項目名で返す', () => {
     const log = entry({
       action: AUDIT_ACTIONS.CREDENTIAL_CREATE,

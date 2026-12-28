@@ -22,6 +22,7 @@ import {
   deleteOnePasswordSyncTarget,
   deleteTeam,
   getNoteDetail,
+  getReplacementPreview,
   identityCredentials,
   identityLocations,
   integrations,
@@ -39,6 +40,7 @@ import {
   removeCredentialAdmin,
   removeLocationAdmin,
   renameIntegration,
+  replaceCredential,
   resolveLocationType,
   restoreCredential,
   restoreManualLocation,
@@ -46,6 +48,7 @@ import {
   setCredentialPlannedAction,
   teamBelongsToOrg,
   teams,
+  undoCredentialReplacement,
   unlinkLocationFromCredential,
   updateCredential,
   updateManualLocation,
@@ -140,6 +143,8 @@ describe('組織の分離（実 DB）', () => {
   describe('ほかの組織の ID では操作できず、何も変わらない', () => {
     // 自分の組織の立場（actor・organizationId）で、対象だけをほかの組織の ID にする
     const base = () => ({ actor: own.actor, organizationId: own.organizationId })
+    const requester = () => ({ userId: own.userId, role: 'admin' as const })
+    const INHERIT_ALL = { locations: true, owners: true, purpose: true, sensitivity: true, notes: true }
     const noteBase = () => ({
       ...base(), noteId: other.noteId, requesterUserId: own.userId, requesterRole: 'admin' as const,
     })
@@ -149,6 +154,11 @@ describe('組織の分離（実 DB）', () => {
       ['archiveCredential', () => archiveCredential({ ...base(), credentialId: other.credentialId })],
       ['restoreCredential', () => restoreCredential({ ...base(), credentialId: other.credentialId })],
       ['setCredentialPlannedAction', () => setCredentialPlannedAction({ ...base(), credentialId: other.credentialId, plannedAction: 'revoke' })],
+      ['getReplacementPreview（古いキー）', () => getReplacementPreview({ ...base(), credentialId: other.credentialId, requester: requester() })],
+      ['getReplacementPreview（新しいキー）', () => getReplacementPreview({ ...base(), credentialId: own.credentialId, successorId: other.credentialId, requester: requester() })],
+      ['replaceCredential（古いキー）', () => replaceCredential({ ...base(), credentialId: other.credentialId, successor: { name: 'x' }, inherit: INHERIT_ALL, planRevoke: true, requester: requester() })],
+      ['replaceCredential（新しいキー）', () => replaceCredential({ ...base(), credentialId: own.credentialId, successor: { id: other.credentialId }, inherit: INHERIT_ALL, planRevoke: true, requester: requester() })],
+      ['undoCredentialReplacement', () => undoCredentialReplacement({ ...base(), credentialId: other.credentialId })],
       ['linkLocationToCredential（Credential）', () => linkLocationToCredential({ ...base(), credentialId: other.credentialId, locationId: own.locationId })],
       ['linkLocationToCredential（Location）', () => linkLocationToCredential({ ...base(), credentialId: own.credentialId, locationId: other.locationId })],
       ['unlinkLocationFromCredential', () => unlinkLocationFromCredential({ ...base(), credentialId: other.credentialId, locationId: other.locationId })],

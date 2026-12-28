@@ -132,16 +132,14 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
         open && (
           <LinkCandidatePicker<UnlinkedLocation>
             endpoint="/api/inventory/locations?linkStatus=unlinked"
-            typeParam="typeId"
-            typeLabel="タイプ"
-            services={manualForm.fields.services}
+            typeFilter={{ param: 'typeId', label: 'タイプ', services: manualForm.fields.services }}
             filters={filters}
             onFiltersChange={setFilters}
             searchPlaceholder="識別子で検索..."
             itemLabel="Location"
             emptyMessage="未リンクの Location がありません。"
             disabled={isSubmitting}
-            onSelect={handleLinkExisting}
+            onSelect={(location) => handleLinkExisting(location.id)}
             renderItem={(loc) => (
               <>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2">

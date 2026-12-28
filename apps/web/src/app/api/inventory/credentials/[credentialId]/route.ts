@@ -7,6 +7,7 @@ import {
   auditLogs,
   updateCredential,
   archiveCredential,
+  getCredentialReplacements,
   getLeakByIdentifier,
   integrations,
   RESOURCE_TYPES,
@@ -100,7 +101,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
   // OR句を避けるため、2つのクエリに分けて結合する。
   // 発行元を同期しているインテグレーション（表示と §7 ガード判定に使う）も独立なので同時に引く
   // （managedIntegration とは別の関係のためリレーションではなく個別に引く）
-  const [credentialLogs, linkLogs, sourceIntegration, leak] = await Promise.all([
+  const [credentialLogs, linkLogs, sourceIntegration, leak, replacements] = await Promise.all([
     db.query.auditLogs.findMany({
       where: and(
         eq(auditLogs.organizationId, organizationId),
@@ -129,6 +130,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
         })
       : Promise.resolve(null),
     credential.identifierHint ? getLeakByIdentifier(organizationId, credential.identifierHint) : null,
+    getCredentialReplacements(organizationId, credential),
   ])
   const fetchedLogs = [...credentialLogs, ...linkLogs]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -185,6 +187,8 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       managedIntegration: credential.managedIntegration
         ? { id: credential.managedIntegration.id, displayName: credential.managedIntegration.displayName }
         : null,
+      replaces: replacements.replaces,
+      replacedBy: replacements.replacedBy,
     },
     admins: credential.admins.map((admin) => ({
       id: admin.id,

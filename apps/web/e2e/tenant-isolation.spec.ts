@@ -80,6 +80,10 @@ test.describe('ほかの組織のデータ', () => {
     const ownCredential = await createCredential(request, own)
     const ownLocation = await createLocation(request, own, uniqueName('loc'))
     const credential = `/api/inventory/credentials/${other.credentialId}`
+    const replacement = {
+      inherit: { locations: true, owners: true, purpose: true, sensitivity: true, notes: true },
+      planRevoke: true,
+    }
     const location = `/api/inventory/${other.locationId}`
     const integration = `/api/integrations/${other.integrationId}`
     const team = `/api/teams/${other.teamId}`
@@ -99,6 +103,11 @@ test.describe('ほかの組織のデータ', () => {
       ['POST', `${credential}/manual-locations`, manualLocation],
       ['POST', `${credential}/admins`, user],
       ['DELETE', `${credential}/admins`, user],
+      ['GET', `${credential}/replacement`],
+      ['GET', `/api/inventory/credentials/${ownCredential.id}/replacement?successorId=${other.credentialId}`],
+      ['POST', `${credential}/replacement`, { ...replacement, successor: { name: 'x' } }],
+      ['POST', `/api/inventory/credentials/${ownCredential.id}/replacement`, { ...replacement, successor: { id: other.credentialId } }],
+      ['DELETE', `${credential}/replacement`],
       ['POST', `${credential}/links`, { locationId: ownLocation.id }],
       ['POST', `/api/inventory/credentials/${ownCredential.id}/links`, { locationId: other.locationId }],
       ['DELETE', `${credential}/links`, { locationId: other.locationId }],

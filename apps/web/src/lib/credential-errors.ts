@@ -65,6 +65,8 @@ export function credentialErrorResponse(
     case 'ISSUER_STILL_ACTIVE':
     case 'NOT_ARCHIVED':
     case 'ARCHIVED':
+    case 'ALREADY_REPLACED':
+    case 'INVALID_SUCCESSOR':
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 })
     default:
       return null
