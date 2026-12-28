@@ -35,6 +35,22 @@ export const upcomingIssuerExpiresAtSql = sql`CASE
     AND ${identityCredentials.issuerExpiresAt} <= NOW() + make_interval(days => ${EXPIRING_SOON_DAYS}::int)
   THEN ${identityCredentials.issuerExpiresAt} END`
 
+/** 新しいキーに入れ替え済みのキー。失効させるだけなので、ローテーションは促さない */
+function notReplacedCondition(organizationId: string): SQL {
+  return notInArray(
+    identityCredentials.id,
+    db
+      .select({ id: identityCredentials.replacesCredentialId })
+      .from(identityCredentials)
+      .where(
+        and(
+          eq(identityCredentials.organizationId, organizationId),
+          isNotNull(identityCredentials.replacesCredentialId),
+        ),
+      ),
+  )
+}
+
 function activeConditions(organizationId: string): SQL[] {
   return [
     eq(identityCredentials.organizationId, organizationId),
@@ -42,18 +58,19 @@ function activeConditions(organizationId: string): SQL[] {
   ]
 }
 
-/** ローテーション: 周期を過ぎた */
+/** ローテーション: 周期を過ぎた。新しいキーに入れ替え済みのものは含めない */
 export function rotationDueConditions(organizationId: string): SQL[] {
   return [
     ...activeConditions(organizationId),
     sql`${identityCredentials.rotationPeriodDays} IS NOT NULL`,
     lte(rotationDueAtSql, sql`NOW()`),
+    notReplacedCondition(organizationId),
   ]
 }
 
 /**
  * 期限が近い: ローテーションか有効期限のどちらかが近い。
- * 廃止予定のものと、発行元で失効・消失したものは、更新する必要がないため含めない
+ * 廃止予定のもの・新しいキーに入れ替え済みのもの・発行元で失効や消失したものは、更新する必要がないため含めない
  */
 export function expiringSoonConditions(organizationId: string): SQL[] {
   return [
@@ -61,6 +78,7 @@ export function expiringSoonConditions(organizationId: string): SQL[] {
     sql`COALESCE(${upcomingRotationDueAtSql}, ${upcomingIssuerExpiresAtSql}) IS NOT NULL`,
     isNull(identityCredentials.plannedAction),
     sql`(${issuerPresentSql})`,
+    notReplacedCondition(organizationId),
   ]
 }
 

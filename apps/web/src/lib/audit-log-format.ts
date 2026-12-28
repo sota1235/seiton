@@ -80,6 +80,8 @@ const FIELDS: Record<string, FieldDefinition> = {
   userId: { label: '管理者', reference: 'user' },
   locationId: { label: 'Location', reference: 'location' },
   credentialIds: { label: 'Credential', reference: 'credential' },
+  replacesCredentialId: { label: '入れ替え元', reference: 'credential' },
+  replacedByCredentialId: { label: '入れ替え先', reference: 'credential' },
   managedIntegrationId: { label: 'インテグレーション', reference: 'integration' },
   noteTitle: { label: 'ノート' },
   issue: { label: 'Issue' },
@@ -105,6 +107,8 @@ const ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTIONS.CREDENTIAL_ARCHIVE]: 'Credential をアーカイブ',
   [AUDIT_ACTIONS.CREDENTIAL_RESTORE]: 'Credential を復元',
   // CREDENTIAL_PLANNED_ACTION_UPDATE は after の内容で auditActionLabel が出し分ける
+  // CREDENTIAL_REPLACE も、どちらのキーの履歴かで auditActionLabel が出し分ける
+  [AUDIT_ACTIONS.CREDENTIAL_REPLACE_UNDO]: 'キーの入れ替えの記録を取り消し',
   [AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD]: '管理者を追加',
   [AUDIT_ACTIONS.CREDENTIAL_ADMIN_REMOVE]: '管理者を削除',
   [AUDIT_ACTIONS.NHI_LINK_CREATE]: 'Location を紐付け',
@@ -133,6 +137,9 @@ export function auditActionLabel(log: AuditLogEntry): string {
     if (log.after?.['plannedAction'] !== 'revoke') return '廃止予定から元に戻した'
     // 宣言済みのまま再設定された場合はメモの変更
     return log.before?.['plannedAction'] === 'revoke' ? '廃止予定のメモを変更した' : '廃止予定に変更した'
+  }
+  if (log.action === AUDIT_ACTIONS.CREDENTIAL_REPLACE) {
+    return log.after?.['replacedByCredentialId'] ? '新しいキーに引き継ぎ' : '古いキーから引き継ぎ'
   }
   if (log.action === AUDIT_ACTIONS.ISSUE_LINK_END && log.before?.['endReason'] === 'resolved') {
     return log.before['isIssueClosed'] === true ? '解消を確認し、Issue を閉じた' : '解消を確認し、Issue の同期を終了'

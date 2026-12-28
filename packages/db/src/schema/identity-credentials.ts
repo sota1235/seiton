@@ -1,4 +1,4 @@
-import { pgTable, varchar, timestamp, integer, index, uniqueIndex, jsonb } from 'drizzle-orm/pg-core'
+import { pgTable, varchar, timestamp, integer, index, uniqueIndex, jsonb, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 import { users } from './users'
 import { teams } from './teams'
@@ -48,6 +48,10 @@ export const identityCredentials = pgTable('identity_credentials', {
   plannedAction: varchar('planned_action', { length: 50 }),
   // 廃止予定を宣言した理由のメモ。宣言の取り消しで NULL に戻る（監査ログには残る）
   plannedActionNote: varchar('planned_action_note', { length: 500 }),
+  // このキーの前に使っていたキー（入れ替え元）。古いキーから情報を引き継いだときに入る
+  // （docs/adr/033-credential-replacement.md）。書き手は人間のみ
+  replacesCredentialId: varchar('replaces_credential_id', { length: 36 })
+    .references((): AnyPgColumn => identityCredentials.id, { onDelete: 'set null' }),
   // セットされている場合、この行は当該インテグレーションの認証情報を表すシステム管理レコード
   // （spec-integration-credential-self-management.md）。接続中はライフサイクル操作をロックする
   managedIntegrationId: varchar('managed_integration_id', { length: 36 }).references(() => integrations.id),
@@ -65,4 +69,7 @@ export const identityCredentials = pgTable('identity_credentials', {
   // 1 インテグレーションにつき管理 Credential は 1 行
   managedIntegrationUniq: uniqueIndex('identity_credentials_managed_integration_unique')
     .on(table.managedIntegrationId),
+  // 1 つのキーの入れ替え先は 1 つだけ
+  replacesUniq: uniqueIndex('identity_credentials_replaces_credential_unique')
+    .on(table.replacesCredentialId),
 }))

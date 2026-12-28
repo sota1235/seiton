@@ -30,6 +30,8 @@ export type CredentialDetailHeaderProps = {
   onRestore: () => void
   /** 廃止予定の宣言を設定・解除する（null 渡しで解除） */
   onSetPlannedAction: (next: 'revoke' | null) => void
+  /** 新しいキーに引き継ぐ。引き継げない（入れ替え済み・権限なしなど）ときは渡さない */
+  onReplace?: () => void
 }
 
 export function CredentialDetailHeader({
@@ -47,6 +49,7 @@ export function CredentialDetailHeader({
   onArchive,
   onRestore,
   onSetPlannedAction,
+  onReplace,
 }: CredentialDetailHeaderProps) {
   // 発行元同期対象は、発行元で失効または消失が確認できるまでアーカイブ不可（spec-inventory-lifecycle.md §7）。
   // 判定はサービス層（409）と同じ関数を使う
@@ -79,6 +82,7 @@ export function CredentialDetailHeader({
       actions={
         <>
           <Button onClick={onEdit}>編集する</Button>
+          {onReplace && <Button onClick={onReplace}>新しいキーに引き継ぐ</Button>}
           {status === 'archived' ? (
             <Button onClick={onRestore}>復元する</Button>
           ) : (

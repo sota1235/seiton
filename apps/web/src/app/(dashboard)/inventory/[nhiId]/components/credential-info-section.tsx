@@ -6,9 +6,11 @@ import { formatDate, isValidConfigUrl } from '@/lib/utils'
 import { ServiceIcon } from '@/components/icons'
 import { ExternalLink } from '@/components/external-link'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { DescriptionItem, DescriptionList } from '@/components/ui/description-list'
 import { Section } from '@/components/ui/section'
 import { sensitivityLabel } from '@/lib/constants'
+import { CredentialStatusBadges } from '../../components/credential-status-badges'
 import { hasPermissions, PermissionsDisplay } from '../../components/permissions-display'
 import { InlineCodeText } from '@/components/inline-code-text'
 
@@ -53,10 +55,25 @@ export type CredentialInfo = {
   createdAt?: string | null
   /** 接続中インテグレーションの管理 Credential（セルフインベントリ）の場合の表示情報 */
   managedIntegration?: { id: string; displayName: string } | null
+  /** 入れ替え元（このキーの前に使っていたキー） */
+  replaces?: ReplacementCredential | null
+  /** 入れ替え先（このキーの代わりに使う新しいキー） */
+  replacedBy?: ReplacementCredential | null
+}
+
+export type ReplacementCredential = {
+  id: string
+  name: string | null
+  identifierHint: string | null
+  status: string
+  issuerStatus: string | null
+  issuerMissingSince: string | null
+  plannedAction: string | null
 }
 
 function getRotationState(credential: CredentialInfo): DeadlineState {
-  if (!credential.rotationPeriodDays) return 'ok'
+  // 入れ替え済みのキーは失効させるだけなので、ローテーションを促さない（Task の条件と同じ）
+  if (!credential.rotationPeriodDays || credential.replacedBy) return 'ok'
   const baseDate = credential.lastRotatedAt ?? credential.createdAt
   if (!baseDate) return 'ok'
   const dueDate = new Date(baseDate)
@@ -73,11 +90,27 @@ function DeadlineBadge({ state, passedLabel }: { state: DeadlineState; passedLab
   )
 }
 
-export type CredentialInfoSectionProps = {
-  credential: CredentialInfo
+function ReplacementLink({ credential }: { credential: ReplacementCredential }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <NextLink href={`/inventory/credentials/${credential.id}`} className="text-link hover:underline">
+        {credential.name ?? '名前未設定'}
+      </NextLink>
+      {credential.identifierHint && (
+        <span className="font-mono text-xs text-muted-foreground">{credential.identifierHint}</span>
+      )}
+      <CredentialStatusBadges credential={credential} />
+    </span>
+  )
 }
 
-export function CredentialInfoSection({ credential }: CredentialInfoSectionProps) {
+export type CredentialInfoSectionProps = {
+  credential: CredentialInfo
+  /** 入れ替えの記録を取り消す。権限がないときは渡さない */
+  onUndoReplacement?: () => void
+}
+
+export function CredentialInfoSection({ credential, onUndoReplacement }: CredentialInfoSectionProps) {
   const rotationState = getRotationState(credential)
   const expiryState = credential.issuerExpiresAt
     ? getDeadlineState(new Date(credential.issuerExpiresAt), EXPIRING_SOON_DAYS)
@@ -111,6 +144,23 @@ export function CredentialInfoSection({ credential }: CredentialInfoSectionProps
         {credential.identifierHint && (
           <DescriptionItem term="識別ヒント" className="font-mono">
             {credential.identifierHint}
+          </DescriptionItem>
+        )}
+        {credential.replaces && (
+          <DescriptionItem term="入れ替え元" wide>
+            <ReplacementLink credential={credential.replaces} />
+          </DescriptionItem>
+        )}
+        {credential.replacedBy && (
+          <DescriptionItem term="入れ替え先" wide>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <ReplacementLink credential={credential.replacedBy} />
+              {onUndoReplacement && (
+                <Button size="sm" onClick={onUndoReplacement}>
+                  入れ替えの記録を取り消す
+                </Button>
+              )}
+            </span>
           </DescriptionItem>
         )}
         {credential.configUrl && isValidConfigUrl(credential.configUrl) && (

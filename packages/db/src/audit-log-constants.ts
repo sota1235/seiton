@@ -26,6 +26,9 @@ export const AUDIT_ACTIONS = {
   CREDENTIAL_ARCHIVE: 'credential.archive',
   CREDENTIAL_RESTORE: 'credential.restore',
   CREDENTIAL_PLANNED_ACTION_UPDATE: 'credential.planned_action_update',
+  // キーの入れ替え。古いキーと新しいキーの両方の履歴に残す
+  CREDENTIAL_REPLACE: 'credential.replace',
+  CREDENTIAL_REPLACE_UNDO: 'credential.replace_undo',
   ENRICHMENT_CREATE: 'enrichment.create',
   NHI_LINK_CREATE: 'nhi_link.create',
   NHI_LINK_DELETE: 'nhi_link.delete',

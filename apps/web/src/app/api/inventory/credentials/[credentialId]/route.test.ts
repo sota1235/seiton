@@ -50,6 +50,7 @@ vi.mock('@seiton/db', () => {
     updateCredential: mocks.updateCredential,
     archiveCredential: mocks.archiveCredential,
     getLeakByIdentifier: mocks.getLeakByIdentifier,
+    getCredentialReplacements: async () => ({ replaces: null, replacedBy: null }),
     CredentialServiceError,
     RESOURCE_TYPES: {
       IDENTITY_CREDENTIAL: 'identity_credential',

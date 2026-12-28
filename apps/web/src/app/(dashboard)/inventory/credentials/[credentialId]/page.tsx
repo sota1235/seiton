@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { Page } from '@/components/ui/page'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
@@ -9,6 +9,7 @@ import { InventoryBackLink } from '../../components/inventory-back-link'
 import { CredentialDetailHeader } from './components/credential-detail-header'
 import { CredentialInfoSection } from '../../[nhiId]/components/credential-info-section'
 import { LinkedLocationsSection } from './components/linked-locations-section'
+import { isIssuerDead } from '@seiton/shared'
 import { usePermission } from '@/components/auth/permission-provider'
 import { buttonClass } from '@/components/ui/button'
 import { credentialLeakGuidance, type LeakView } from '@/lib/leak'
@@ -22,6 +23,9 @@ import { PlannedActionDialog } from './components/planned-action-dialog'
 import { CancelPlannedActionDialog } from './components/cancel-planned-action-dialog'
 import { PlannedActionNoteSection } from './components/planned-action-note-section'
 import { UnlinkConfirmDialog } from './components/unlink-confirm-dialog'
+import { ReplaceKeyDialog } from './components/replace-key-dialog'
+import { ReplacementInProgressSection } from './components/replacement-in-progress-section'
+import { UndoReplacementDialog } from './components/undo-replacement-dialog'
 import { AddLocationDialog } from './components/add-location-dialog'
 import { CredentialEditForm } from './components/credential-edit-form'
 import { AdminListSection } from '../../components/admin-list-section'
@@ -53,6 +57,7 @@ export default function CredentialDetailPage() {
   const params = useParams()
   const credentialId = params.credentialId as string
 
+  const router = useRouter()
   const { can } = usePermission()
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -68,6 +73,10 @@ export default function CredentialDetailPage() {
   const [plannedActionDialogMode, setPlannedActionDialogMode] = useState<'declare' | 'edit' | null>(null)
   const [showCancelPlannedActionDialog, setShowCancelPlannedActionDialog] = useState(false)
   const [plannedActionSubmitting, setPlannedActionSubmitting] = useState(false)
+  // count は開いた回数。開き直したときに前回の入力を残さないよう key に使う
+  const [replaceDialog, setReplaceDialog] = useState({ open: false, count: 0 })
+  const [showUndoReplacementDialog, setShowUndoReplacementDialog] = useState(false)
+  const [undoReplacementSubmitting, setUndoReplacementSubmitting] = useState(false)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
@@ -244,6 +253,20 @@ export default function CredentialDetailPage() {
     setPlannedActionSubmitting(false)
   }
 
+  async function handleUndoReplacement() {
+    setUndoReplacementSubmitting(true)
+    const res = await mutateOrAlert(
+      `/api/inventory/credentials/${credentialId}/replacement`,
+      { method: 'DELETE' },
+      '入れ替えの記録を取り消せませんでした。',
+    )
+    if (res) {
+      setShowUndoReplacementDialog(false)
+      await fetchDetail()
+    }
+    setUndoReplacementSubmitting(false)
+  }
+
   async function handleRestore() {
     const res = await mutateOrAlert(`/api/inventory/credentials/${credentialId}/restore`, { method: 'POST' }, '復元に失敗しました。')
     if (res) await fetchDetail()
@@ -289,6 +312,17 @@ export default function CredentialDetailPage() {
     lastRotatedAt: toDateInputValue(data.credential.lastRotatedAt),
   }
 
+  const { replaces, replacedBy } = data.credential
+  const canUpdate = can('inventory', 'update')
+  const canReplace =
+    canUpdate && data.credential.status === 'active' && !replacedBy && !data.credential.managedIntegration
+  // 古いキーがまだ発行元で使えるあいだだけ、失効までの案内を出す
+  const isReplacementInProgress =
+    data.credential.status === 'active' &&
+    replaces?.status === 'active' &&
+    !isIssuerDead(replaces.issuerStatus) &&
+    !replaces.issuerMissingSince
+
   const { leak } = data
   const needsLeakResponse = leak !== null && leak.state !== 'resolved' && leak.dismissal === null
   const hasActiveLocations = data.linkedLocations.some((location) => !location.archivedAt)
@@ -322,7 +356,14 @@ export default function CredentialDetailPage() {
         }}
         onRestore={handleRestore}
         onSetPlannedAction={handlePlannedActionRequest}
+        onReplace={
+          canReplace ? () => setReplaceDialog((current) => ({ open: true, count: current.count + 1 })) : undefined
+        }
       />
+
+      {replaces && isReplacementInProgress && (
+        <ReplacementInProgressSection replaces={replaces} serviceName={data.credential.service.name} />
+      )}
 
       {data.credential.status === 'active' && data.credential.plannedAction === 'revoke' && (
         <PlannedActionNoteSection
@@ -374,7 +415,10 @@ export default function CredentialDetailPage() {
             isSubmitting={editSubmitting}
           />
         ) : (
-          <CredentialInfoSection credential={data.credential} />
+          <CredentialInfoSection
+            credential={data.credential}
+            onUndoReplacement={canUpdate ? () => setShowUndoReplacementDialog(true) : undefined}
+          />
         )}
 
         <AdminListSection
@@ -393,6 +437,22 @@ export default function CredentialDetailPage() {
           moreHref={data.hasMore ? `/inventory/credentials/${credentialId}/history` : undefined}
         />
       </div>
+
+      <ReplaceKeyDialog
+        key={replaceDialog.count}
+        open={replaceDialog.open}
+        onClose={() => setReplaceDialog((current) => ({ ...current, open: false }))}
+        credential={data.credential}
+        canCreate={can('inventory', 'create')}
+        onReplaced={(successorId) => router.push(`/inventory/credentials/${successorId}`)}
+      />
+
+      <UndoReplacementDialog
+        open={showUndoReplacementDialog}
+        isSubmitting={undoReplacementSubmitting}
+        onConfirm={handleUndoReplacement}
+        onCancel={() => setShowUndoReplacementDialog(false)}
+      />
 
       <AddLocationDialog
         open={showAddLocationDialog}

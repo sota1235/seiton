@@ -161,16 +161,14 @@ export function AddCredentialDialog({
         open && (
           <LinkCandidatePicker<CredentialSearchResult>
             endpoint="/api/inventory/credentials?status=active"
-            typeParam="keyTypeId"
-            typeLabel="キータイプ"
-            services={services}
+            typeFilter={{ param: 'keyTypeId', label: 'キータイプ', services }}
             filters={filters}
             onFiltersChange={setFilters}
             searchPlaceholder="名前で検索..."
             itemLabel="Credential"
             emptyMessage="Credential がありません。"
             disabled={isSubmitting}
-            onSelect={handleLinkExisting}
+            onSelect={(credential) => handleLinkExisting(credential.id)}
             renderItem={(sub) => (
               <>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2">

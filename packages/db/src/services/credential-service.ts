@@ -81,7 +81,11 @@ export class CredentialServiceError extends Error {
       // 復元しようとした Credential がアーカイブ状態でない
       | 'NOT_ARCHIVED'
       // アーカイブ済みの Credential に対する、稼働中を前提とした操作（廃止予定の設定等）
-      | 'ARCHIVED',
+      | 'ARCHIVED'
+      // すでに入れ替え済みのキーを、もう一度入れ替えようとした
+      | 'ALREADY_REPLACED'
+      // 入れ替え先にできない Credential（種別が違う、アーカイブ済みなど）
+      | 'INVALID_SUCCESSOR',
   ) {
     super(message)
     this.name = 'CredentialServiceError'

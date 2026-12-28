@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { and, eq, ilike, desc, asc } from 'drizzle-orm'
+import { and, eq, ilike, desc, asc, isNotNull, isNull, ne, notInArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityCredentials, createCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -17,6 +17,8 @@ const querySchema = z.object({
   // 名前の部分一致（大文字小文字を区別しない）
   search: z.string().max(200).optional(),
   identifierHint: identifierHintSchema.optional(),
+  // このキーの入れ替え先にできるものだけを返す。サービスとキータイプは別に指定する
+  successorFor: idSchema.optional(),
 })
 
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {
@@ -26,7 +28,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { status, order, serviceId, keyTypeId, search, identifierHint } = parsed.data
+  const { status, order, serviceId, keyTypeId, search, identifierHint, successorFor } = parsed.data
 
   const conditions = [eq(identityCredentials.organizationId, organizationId)]
 
@@ -46,6 +48,26 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     // LIKE のメタ文字（% _ \）をエスケープし、部分一致として扱う
     const pattern = `%${search.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`
     conditions.push(ilike(identityCredentials.name, pattern))
+  }
+
+  if (successorFor) {
+    conditions.push(
+      ne(identityCredentials.id, successorFor),
+      isNull(identityCredentials.managedIntegrationId),
+      isNull(identityCredentials.replacesCredentialId),
+      notInArray(
+        identityCredentials.id,
+        db
+          .select({ id: identityCredentials.replacesCredentialId })
+          .from(identityCredentials)
+          .where(
+            and(
+              eq(identityCredentials.organizationId, organizationId),
+              isNotNull(identityCredentials.replacesCredentialId),
+            ),
+          ),
+      ),
+    )
   }
 
   // デフォルトは active のみ表示（status は active / archived の 2 値。spec-inventory-lifecycle.md）

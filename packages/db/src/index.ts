@@ -106,6 +106,14 @@ export type {
   RevokeApiTokenParams,
   ApiTokenAuthResult,
 } from './services/api-token-service'
+export {
+  getCredentialReplacements,
+  getReplacementPreview,
+  replaceCredential,
+  undoCredentialReplacement,
+  type ReplacementInherit,
+  type ReplacementPreview,
+} from './services/credential-replacement-service'
 export { createCliAuthCode, exchangeCliAuthCode, CliAuthCodeError } from './services/cli-auth-service'
 export { refreshCliLogin, revokeCliLogin } from './services/cli-login-service'
 export type { RefreshCliLoginResult } from './services/cli-login-service'
