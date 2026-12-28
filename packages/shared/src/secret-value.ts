@@ -4,8 +4,6 @@
  */
 const SECRET_PATTERNS = [
   /(?<![A-Za-z0-9])seiton_(?:pat|at|rt)_[\w-]{20,}/g,
-  // OpenAI・Anthropic など。`sk-learn` のような単語のつながりは、英数字が長く続かないので当たらない
-  /(?<![A-Za-z0-9])sk-[\w-]*[A-Za-z0-9]{16}/g,
   /(?<![A-Za-z0-9])[sr]k_live_[A-Za-z0-9]{16}/g,
   /(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{20}/g,
   /(?<![A-Za-z0-9])github_pat_\w{20}/g,
@@ -20,11 +18,33 @@ const SECRET_PATTERNS = [
 /** 手順書に書く `ghp_xxxxxxxxxxxxxxxxxxxx` のような伏せ字。値ではないので拒否しない */
 const PLACEHOLDER = /x{8}/i
 
+/**
+ * `sk-` で始まる値（OpenAI・Anthropic など）とみられる部分。
+ * `sk-learn` のような単語のつながりは、英数字が長く続かないので当たらない。
+ *
+ * `sk-[\w-]*[A-Za-z0-9]{16}` と同じものを返す。1 つの正規表現で書くと、`sk-` を繰り返した入力で
+ * 処理時間が長さの 2 乗になり、サーバーが止まる。ひと続きの文字列ごとに、最初の `sk-` から 1 度だけ調べる
+ */
+function findSkValues(text: string): string[] {
+  if (!text.includes('sk-')) return []
+  const values: string[] = []
+  for (const [word] of text.matchAll(/[\w-]+/g)) {
+    const start = word.search(/(?<![A-Za-z0-9])sk-/)
+    if (start === -1) continue
+    // 英数字が 16 文字以上続く最後の部分までが、値とみられる範囲
+    const lastRun = [...word.slice(start).matchAll(/[A-Za-z0-9]{16,}/g)].at(-1)
+    if (lastRun) values.push(word.slice(start, start + lastRun.index + lastRun[0].length))
+  }
+  return values
+}
+
 /** 文字列に、キーやトークンの値とみられる部分があるか */
 export function containsSecretValue(text: string): boolean {
+  const isValue = (match: string) => !PLACEHOLDER.test(match)
+  if (findSkValues(text).some(isValue)) return true
   return SECRET_PATTERNS.some((pattern) => {
     for (const [match] of text.matchAll(pattern)) {
-      if (!PLACEHOLDER.test(match)) return true
+      if (isValue(match)) return true
     }
     return false
   })

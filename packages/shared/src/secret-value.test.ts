@@ -47,4 +47,39 @@ describe('containsSecretValue', () => {
     const text = `ghp_${random(36)}`
     expect([containsSecretValue(text), containsSecretValue(text)]).toEqual([true, true])
   })
+
+  it.each([
+    ['sk- の繰り返し', 'sk-'],
+    ['sk- と短い英数字の繰り返し', 'sk-aaaaaaaaaaaaaaa-'],
+    ['seiton_pat_ の繰り返し', 'seiton_pat_ '],
+    ['秘密鍵の書き出しの繰り返し', '-----BEGIN A '],
+  ])('長い入力でも、長さに比例した時間で終わる: %s', (_label, part) => {
+    // 以前の sk- の正規表現は、この長さで 20 分以上かかった
+    const text = part.repeat(Math.ceil(1_000_000 / part.length))
+    const startedAt = performance.now()
+    expect(containsSecretValue(text)).toBe(false)
+    expect(performance.now() - startedAt).toBeLessThan(2000)
+  })
+
+  it('sk- の値の判定は、1 つの正規表現で書いたときと変わらない', () => {
+    // 修正前の実装。短い入力でだけ使う
+    const reference = (text: string) =>
+      [...text.matchAll(/(?<![A-Za-z0-9])sk-[\w-]*[A-Za-z0-9]{16}/g)].some(([match]) => !/x{8}/i.test(match))
+    // 5 個までのすべての並べ方を調べる
+    const parts = ['sk-', '-', '_', ' ', 'a', 'x'.repeat(8), 'aB3dE6gH', 'aB3dE6gH9kaB3dE6', '値']
+    let texts = ['']
+    let detected = 0
+    const differing: string[] = []
+    for (let length = 1; length <= 5; length++) {
+      texts = texts.flatMap((text) => parts.map((part) => text + part))
+      for (const text of texts) {
+        const expected = reference(text)
+        if (expected) detected++
+        if (containsSecretValue(text) !== expected) differing.push(text)
+      }
+    }
+    expect(differing).toEqual([])
+    // 値とみなす入力も十分に含まれている
+    expect(detected).toBeGreaterThan(1000)
+  })
 })
