@@ -54,7 +54,7 @@ describe('containsSecretValue', () => {
     ['seiton_pat_ の繰り返し', 'seiton_pat_ '],
     ['秘密鍵の書き出しの繰り返し', '-----BEGIN A '],
   ])('長い入力でも、長さに比例した時間で終わる: %s', (_label, part) => {
-    // 以前の sk- の正規表現は、この長さで 20 分以上かかった
+    // 以前の sk- の正規表現は、この 10 分の 1 の長さ（100 KB）でも約 12 秒かかった
     const text = part.repeat(Math.ceil(1_000_000 / part.length))
     const startedAt = performance.now()
     expect(containsSecretValue(text)).toBe(false)
