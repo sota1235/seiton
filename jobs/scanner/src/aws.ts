@@ -1,7 +1,6 @@
 import { AccountClient } from '@aws-sdk/client-account'
 import { IAMClient } from '@aws-sdk/client-iam'
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
-import { randomUUID } from 'node:crypto'
 import { fromTemporaryCredentials } from '@aws-sdk/credential-providers'
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, notLike } from 'drizzle-orm'
@@ -152,16 +151,39 @@ export type ExternalIdCheckResult =
  * 条件が無いロールは、どの ExternalId を渡しても引き受けられる。そこで毎回ランダムな値で
  * 引き受けを試し、拒否されれば条件があると判断する。ほかの条件で拒否されたものと
  * 混同しないよう、ExternalId 以外はスキャン本体と同じ内容で試す。
+ * 値の形で通すかどうかを決める条件を「条件がある」と見誤らないよう、組織 ID と同じ作り方の値を使う。
  * 通信エラーなど、拒否以外の失敗では判断できないため unknown を返す。
  */
 export async function checkExternalIdRequired(config: AWSIntegrationConfig): Promise<ExternalIdCheckResult> {
   try {
-    await assumeIntegrationRole(config, randomUUID())()
+    await assumeIntegrationRole(config, awsExternalIdForOrganization(createId()))()
     return { status: 'not_required' }
   } catch (err) {
     if (err instanceof Error && err.name === 'AccessDenied') return { status: 'required' }
     return { status: 'unknown', reason: err instanceof Error ? err.message : String(err) }
   }
+}
+
+/**
+ * ロールの信頼ポリシーが ExternalId を条件にしていると確かめられなければ、スキャンを中止する。
+ *
+ * ロールの ARN は接続する人が入力する値で、その組織のロールだという裏付けは ExternalId の条件しかない。
+ * 条件の無いロールは、ARN を知っていればほかの組織からも接続でき、シークレットの名前や IAM ユーザーが
+ * その組織の台帳に入ってしまう。警告を出すだけでは防げないため、ロールを使う前に止める。
+ * 確かめられなかった場合も、条件が無いロールを区別できないので同じ扱いにする
+ * （docs/adr/033-require-aws-external-id.md）
+ */
+async function assertExternalIdRequired(config: AWSIntegrationConfig): Promise<void> {
+  const check = await checkExternalIdRequired(config)
+  if (check.status === 'required') return
+  if (check.status === 'not_required') {
+    throw new Error(
+      'IAM ロールの信頼ポリシーに ExternalId の条件がないため、スキャンを中止しました。接続設定に表示されている ExternalId を条件に追加してください',
+    )
+  }
+  throw new Error(
+    `IAM ロールの信頼ポリシーに ExternalId の条件があるかを確認できなかったため、スキャンを中止しました: ${check.reason}`,
+  )
 }
 
 type AWSCredentialsProvider = ReturnType<typeof assumeIntegrationRole>
@@ -239,6 +261,8 @@ export async function scanAWSIntegration(
   const integration = await loadIntegrationOfType(db, { integrationId, organizationId, type: 'aws', label: 'an AWS' })
 
   const config = parseAWSIntegrationConfig(integration.config)
+  // リージョンの一覧もロールで取得するため、どの処理よりも先に確かめる
+  await assertExternalIdRequired(config)
   const credentials = assumeIntegrationRole(config, awsExternalIdForOrganization(organizationId))
 
   // AWS プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
@@ -253,19 +277,6 @@ export async function scanAWSIntegration(
   const regions = await resolveScanRegions(config, credentials)
 
   collector.info(`AWS インテグレーション「${integration.displayName}」をスキャンします（リージョン: ${regions.join(', ')}）`)
-
-  const externalIdCheck = await checkExternalIdRequired(config)
-  if (externalIdCheck.status === 'not_required') {
-    collector.warn(
-      'IAM ロールの信頼ポリシーに ExternalId の条件がありません。接続設定に表示されている ExternalId を条件に追加してください',
-      { roleArn: config.roleArn },
-    )
-  } else if (externalIdCheck.status === 'unknown') {
-    collector.warn(
-      `IAM ロールの信頼ポリシーに ExternalId の条件があるかを確認できませんでした: ${externalIdCheck.reason}`,
-      { roleArn: config.roleArn },
-    )
-  }
 
   const { secrets: discovered, accessKeys, failedRegions, usersFailureReason, accessKeyFailures } =
     await discoverAWSResources(createAWSClients(config, regions, credentials))

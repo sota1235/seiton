@@ -31,6 +31,14 @@ describe('secretInputResponse', () => {
     expect(secretInputResponse(null)).toBeNull()
   })
 
+  it('入れ子の中の長い文字列でも、すぐに調べ終える', () => {
+    // 上限のない項目（permissions.details など）に長い文字列を送って、サーバーを止められないこと
+    const body = { permissions: { source: 'manual', details: { note: 'sk-'.repeat(300_000) } } }
+    const startedAt = performance.now()
+    expect(secretInputResponse(body)).toBeNull()
+    expect(performance.now() - startedAt).toBeLessThan(2000)
+  })
+
   it('ボディを直接読むルートは、自分で検査している', () => {
     const unchecked = routes
       .filter(({ source }) => /\breq(uest)?\.json\(\)/.test(source))

@@ -214,11 +214,22 @@ describe('scanAWSIntegration', () => {
     return Object.assign(new Error('User is not authorized to perform: sts:AssumeRole'), { name: 'AccessDenied' })
   }
 
-  /** AssumeRole に渡した引数。1 件目がスキャン本体、2 件目が ExternalId の確認 */
+  /** AssumeRole に渡した引数。1 件目が ExternalId の確認、2 件目がスキャン本体 */
   function assumeRoleParams() {
     const params = mocks.fromTemporaryCredentialsMock.mock.calls.map(([options]) => options.params)
     expect(params).toHaveLength(2)
-    return { scan: params[0]!, check: params[1]! }
+    return { check: params[0]!, scan: params[1]! }
+  }
+
+  /** ロールを使った取得も、DB への書き込みも行っていないこと */
+  function expectRoleUnused() {
+    // スキャン本体の AssumeRole を用意していない（確認の 1 回だけ）
+    expect(mocks.fromTemporaryCredentialsMock).toHaveBeenCalledTimes(1)
+    expect(mocks.paginateListRegionsMock).not.toHaveBeenCalled()
+    expect(mocks.paginateListSecretsMock).not.toHaveBeenCalled()
+    expect(mocks.paginateListUsersMock).not.toHaveBeenCalled()
+    expect(mocks.autoActivateForIntegrationMock).not.toHaveBeenCalled()
+    expect(mocks.transactionMock).not.toHaveBeenCalled()
   }
 
   it('組織 ID を ExternalId として渡し、config の値は使わない', async () => {
@@ -241,40 +252,45 @@ describe('scanAWSIntegration', () => {
     await scanAWSIntegration('integration-1', 'org-1', collector)
 
     expect(collector.hasWarnings()).toBe(false)
-    // 確認では組織の正しい値を渡さない（渡すと条件の有無を区別できない）
+    // 確認では組織の正しい値を渡さない（渡すと条件の有無を区別できない）。
+    // 値の形だけを見る条件を「条件がある」と見誤らないよう、組織 ID と同じ作り方（cuid2）の値にする
     const { scan, check } = assumeRoleParams()
-    expect(check['ExternalId']).toEqual(expect.any(String))
+    expect(check['ExternalId']).toMatch(/^[a-z0-9]{24}$/)
     expect(check['ExternalId']).not.toBe('org-1')
     // ExternalId 以外の条件で拒否された場合と混同しないよう、残りの引数は揃える
     expect({ ...check, ExternalId: null }).toEqual({ ...scan, ExternalId: null })
   })
 
-  it('別の ExternalId でも引き受けられるロールは警告し、スキャンは続ける', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+  it('別の ExternalId でも引き受けられるロールは、ロールを使わずにスキャンを中止する', async () => {
+    // すべてのリージョンを選んだ接続は、リージョンの一覧もロールで取得する。それより先に止めること
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      ...mockIntegration,
+      config: { ...mockIntegration.config, regions: 'all' },
+    })
     mocks.assumeRoleMock.mockResolvedValue({ accessKeyId: 'x', secretAccessKey: 'x' })
     setupDiscovery({ secrets: [{ name: 'secret-a' }] })
-    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
     const collector = createScanLogCollector()
 
-    const result = await scanAWSIntegration('integration-1', 'org-1', collector)
-
-    expect(result.created).toBe(1)
-    expect(collector.drain()).toContainEqual(
-      expect.objectContaining({ level: 'warn', message: expect.stringContaining('ExternalId の条件がありません') }),
+    // ほかの組織のロールの ARN を登録しても、その中身が台帳に入らないこと
+    await expect(scanAWSIntegration('integration-1', 'org-1', collector)).rejects.toThrow(
+      /ExternalId の条件がないため、スキャンを中止しました/,
     )
+
+    expectRoleUnused()
+    expect(collector.drain()).toEqual([])
   })
 
-  it('拒否以外の理由で確認に失敗した場合は、条件があるとはみなさず警告する', async () => {
+  it('拒否以外の理由で確認に失敗した場合も、条件があるとはみなさず中止する', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     mocks.assumeRoleMock.mockRejectedValue(new Error('socket hang up'))
-    setupDiscovery({})
-    const collector = createScanLogCollector()
+    setupDiscovery({ secrets: [{ name: 'secret-a' }] })
 
-    await scanAWSIntegration('integration-1', 'org-1', collector)
-
-    expect(collector.drain()).toContainEqual(
-      expect.objectContaining({ level: 'warn', message: expect.stringMatching(/確認できませんでした.*socket hang up/) }),
+    // 画面に出るエラーだけで切り分けられるよう、確認できなかった理由まで含めること
+    await expect(scanAWSIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
+      /確認できなかったため、スキャンを中止しました.*socket hang up/,
     )
+
+    expectRoleUnused()
   })
 
   /** iteration 開始時に投げる AsyncIterable。AWS SDK の paginator の失敗を模す */
