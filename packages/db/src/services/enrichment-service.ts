@@ -13,6 +13,11 @@ import { teamBelongsToOrg } from './tenant-validation'
 export type EnrichmentParams = {
   actor: NonSystemActor
   locationId: string
+  /**
+   * locationId と一緒に紐付ける、同じ識別子の Location。空配列なら locationId だけに紐付ける。
+   * 未指定なら、同じ識別子の Location すべてに紐付ける
+   */
+  additionalLocationIds?: string[] | undefined
   organizationId: string
   enrichment: {
     serviceId: string
@@ -81,6 +86,12 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
     ),
   })
 
+  // 同じ識別子の行から選ぶので、ほかの組織や無関係な Location の ID が渡されても紐付かない
+  const selectedIds = params.additionalLocationIds && new Set([locationId, ...params.additionalLocationIds])
+  const locationsToLink = selectedIds
+    ? sameIdentifierLocations.filter((loc) => selectedIds.has(loc.id))
+    : sameIdentifierLocations
+
   // Credential 作成・リンク・管理者追加をトランザクションで実行
   return db.transaction(async (tx) => {
     const credentialId = createId()
@@ -94,7 +105,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       enrichmentSource,
     })
 
-    for (const loc of sameIdentifierLocations) {
+    for (const loc of locationsToLink) {
       await tx.insert(nhiLinks).values({
         id: createId(),
         locationId: loc.id,
@@ -112,7 +123,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
       after: {
         serviceId: enrichment.serviceId,
         keyTypeId: enrichment.keyTypeId,
-        linkedLocationCount: sameIdentifierLocations.length,
+        linkedLocationCount: locationsToLink.length,
         adminUserIds,
       },
     }, tx)
@@ -126,7 +137,7 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
 
     return {
       credential: { id: newCredential.id, serviceId: newCredential.serviceId },
-      linkedLocationCount: sameIdentifierLocations.length,
+      linkedLocationCount: locationsToLink.length,
     }
   })
 }

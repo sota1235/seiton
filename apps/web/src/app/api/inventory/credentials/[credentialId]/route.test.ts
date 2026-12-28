@@ -267,6 +267,23 @@ describe('PATCH /api/inventory/credentials/[credentialId]', () => {
     )
   })
 
+  it('用途・チーム・ローテーション間隔の値を消す指定を、null としてサービス層に渡す', async () => {
+    mocks.updateCredential.mockResolvedValue({ id: 'cred-1' })
+
+    const res = await PATCH(
+      makeRequest('http://localhost/api/inventory/credentials/cred-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ purpose: '', ownerTeamId: null, rotationPeriodDays: null }),
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(200)
+    expect(mocks.updateCredential).toHaveBeenCalledWith(
+      expect.objectContaining({ updates: { purpose: null, ownerTeamId: null, rotationPeriodDays: null } }),
+    )
+  })
+
   it('上限を超える名前は 400 を返す', async () => {
     const res = await PATCH(
       makeRequest('http://localhost/api/inventory/credentials/cred-1', {

@@ -141,7 +141,7 @@ seitonが新しいシークレットを検知しました 🔍
 □ GitHub Actions Secret — STRIPE_KEY (repo-staging)
 ```
 
-チェックされた Location すべてを同一 Credential として `nhi_links` に登録する。
+チェックされた Location すべてを同一 Credential として `nhi_links` に登録する。チェックされなかった Location は紐付けない（`additionalLocationIds` に含めずに送る）。
 
 ### 3.6 「わからない / 担当者でない」フロー
 

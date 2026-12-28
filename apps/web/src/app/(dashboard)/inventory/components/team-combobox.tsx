@@ -25,10 +25,16 @@ export function TeamCombobox({ id, teams, selectedTeamId, onSelect, error }: Tea
 
   const selectedTeam = teams.find((t) => t.id === selectedTeamId)
 
+  /** 打ちかけの検索文字を捨てて閉じる。選んでいるチームは、別の候補を選ぶまで変わらない */
+  function close() {
+    setSearch('')
+    setDropdownOpen(false)
+  }
+
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false)
+        close()
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
@@ -40,15 +46,24 @@ export function TeamCombobox({ id, teams, selectedTeamId, onSelect, error }: Tea
     return t.name.toLowerCase().includes(search.toLowerCase())
   })
 
+  // 選んでいるチームを外す候補。検索中は、候補を探す邪魔になるので出さない
+  const options = selectedTeam && !search ? [{ id: '', name: '未設定' }, ...filteredTeams] : filteredTeams
+
   function handleSelectTeam(team: TeamOption) {
-    onSelect(team.id, team.name)
-    setSearch('')
-    setDropdownOpen(false)
+    onSelect(team.id, team.id ? team.name : '')
+    close()
   }
 
   return (
     <div>
-      <div ref={dropdownRef} className="relative">
+      <div
+        ref={dropdownRef}
+        className="relative"
+        onBlur={(e) => {
+          // キーボードで次の欄へ移ったときも閉じる
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close()
+        }}
+      >
         <div
           className="flex h-9 items-center border rounded-md bg-background cursor-text focus-within:outline focus-within:outline-2 focus-within:outline-primary"
           onClick={() => {
@@ -64,7 +79,6 @@ export function TeamCombobox({ id, teams, selectedTeamId, onSelect, error }: Tea
             onChange={(e) => {
               setSearch(e.target.value)
               setDropdownOpen(true)
-              if (selectedTeamId) onSelect('', '')
             }}
             onFocus={() => setDropdownOpen(true)}
             className="min-w-0 flex-1 text-sm px-3 py-1.5 bg-transparent outline-none placeholder:text-muted-foreground/85"
@@ -74,8 +88,12 @@ export function TeamCombobox({ id, teams, selectedTeamId, onSelect, error }: Tea
             type="button"
             onClick={(e) => {
               e.stopPropagation()
-              setDropdownOpen(!dropdownOpen)
-              if (!dropdownOpen) searchInputRef.current?.focus()
+              if (dropdownOpen) {
+                close()
+              } else {
+                setDropdownOpen(true)
+                searchInputRef.current?.focus()
+              }
             }}
             className="px-2 py-1.5 text-muted-foreground hover:text-foreground transition-colors"
           >
@@ -89,12 +107,12 @@ export function TeamCombobox({ id, teams, selectedTeamId, onSelect, error }: Tea
         )}
         {dropdownOpen && (
           <ul className="absolute z-10 mt-1 w-full bg-background border rounded-md shadow-lg max-h-48 overflow-y-auto">
-            {filteredTeams.length === 0 ? (
+            {options.length === 0 ? (
               <li className="px-3 py-2 text-sm text-muted-foreground">
                 {search ? '該当するチームがありません' : '選択可能なチームがありません'}
               </li>
             ) : (
-              filteredTeams.map((team) => (
+              options.map((team) => (
                 <li key={team.id}>
                   <button
                     type="button"
