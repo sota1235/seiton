@@ -9,12 +9,6 @@ const mocks = vi.hoisted(() => ({
 
 mocks.insert.mockReturnValue({ values: mocks.insertValues })
 
-vi.mock('./index', () => ({
-  db: {
-    insert: mocks.insert,
-  },
-}))
-
 vi.mock('./schema/audit-logs', () => ({
   auditLogs: { __table: 'audit_logs' },
 }))
@@ -26,13 +20,15 @@ vi.mock('@paralleldrive/cuid2', () => ({
 import { createAuditLog } from './audit-log-helper'
 import { InvalidActorError, type Actor } from './actor'
 
+const tx = { insert: mocks.insert } as never
+
 describe('createAuditLog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
   })
 
-  it('正しいパラメータで db.insert を呼ぶ', async () => {
+  it('正しいパラメータで記録する', async () => {
     await createAuditLog({
       organizationId: 'org-1',
       actor: { actorType: 'user', actorId: 'user-1' },
@@ -40,7 +36,7 @@ describe('createAuditLog', () => {
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: 'sub-1',
       after: { serviceName: 'My Service' },
-    })
+    }, tx)
 
     expect(mocks.insert).toHaveBeenCalledTimes(1)
     expect(mocks.insertValues).toHaveBeenCalledWith({
@@ -64,7 +60,7 @@ describe('createAuditLog', () => {
       action: AUDIT_ACTIONS.NHI_LINK_CREATE,
       resourceType: RESOURCE_TYPES.NHI_LINK,
       resourceId: 'link-1',
-    })
+    }, tx)
 
     expect(mocks.insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -83,7 +79,7 @@ describe('createAuditLog', () => {
       resourceId: 'sub-1',
       before: { purpose: 'old purpose' },
       after: { purpose: 'new purpose' },
-    })
+    }, tx)
 
     expect(mocks.insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -100,7 +96,7 @@ describe('createAuditLog', () => {
       action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: 'sub-1',
-    })
+    }, tx)
 
     expect(mocks.insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -120,22 +116,8 @@ describe('createAuditLog', () => {
         action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: 'sub-1',
-      }),
+      }, tx),
     ).rejects.toThrow(InvalidActorError)
-    expect(mocks.insert).not.toHaveBeenCalled()
-  })
-
-  it('tx が渡された場合はそちらの insert を使う', async () => {
-    const txValues = vi.fn().mockResolvedValue(undefined)
-    const tx = { insert: vi.fn().mockReturnValue({ values: txValues }) }
-    await createAuditLog({
-      organizationId: 'org-1',
-      actor: { actorType: 'user', actorId: 'user-1' },
-      action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
-      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-      resourceId: 'sub-1',
-    }, tx as never)
-    expect(tx.insert).toHaveBeenCalledTimes(1)
     expect(mocks.insert).not.toHaveBeenCalled()
   })
 })
