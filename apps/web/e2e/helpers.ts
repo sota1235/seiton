@@ -449,6 +449,12 @@ export type OtherOrganization = {
   locationId: string
   noteId: string
   templateId: string
+  locationTypeId: string
+  scanLogId: string
+  issueLinkId: string
+  invitationId: string
+  apiTokenId: string
+  leakId: string
 }
 
 /**
@@ -460,10 +466,10 @@ export async function seedOtherOrganization(label: string): Promise<OtherOrganiz
   const {
     organizations, users, teams, services, credentialKeyTypes, locationTypes,
     integrations, identityCredentials, identityLocations, notes, noteTemplates,
+    scanLogs, issueLinks, organizationInvitations, apiTokens, leakFindings,
   } = await import('@seiton/db')
 
   const organizationId = crypto.randomUUID()
-  const typeId = crypto.randomUUID()
   const ids: OtherOrganization = {
     integrationId: crypto.randomUUID(),
     userId: crypto.randomUUID(),
@@ -474,8 +480,14 @@ export async function seedOtherOrganization(label: string): Promise<OtherOrganiz
     locationId: crypto.randomUUID(),
     noteId: crypto.randomUUID(),
     templateId: crypto.randomUUID(),
+    locationTypeId: crypto.randomUUID(),
+    scanLogId: crypto.randomUUID(),
+    issueLinkId: crypto.randomUUID(),
+    invitationId: crypto.randomUUID(),
+    apiTokenId: crypto.randomUUID(),
+    leakId: crypto.randomUUID(),
   }
-  const { serviceId, keyTypeId } = ids
+  const { serviceId, keyTypeId, integrationId, locationTypeId: typeId } = ids
 
   await withDirectDb((db) =>
     db.transaction(async (tx) => {
@@ -486,7 +498,7 @@ export async function seedOtherOrganization(label: string): Promise<OtherOrganiz
       await tx.insert(credentialKeyTypes).values({ id: keyTypeId, serviceId, name: 'API Key' })
       await tx.insert(locationTypes).values({ id: typeId, serviceId, name: 'Repository' })
       await tx.insert(integrations).values({
-        id: ids.integrationId, organizationId, type: 'github', displayName: label, config: {},
+        id: integrationId, organizationId, type: 'github', displayName: label, config: {},
       })
       await tx.insert(identityCredentials).values({ id: ids.credentialId, organizationId, serviceId, keyTypeId, name: label })
       await tx.insert(identityLocations).values({
@@ -494,6 +506,25 @@ export async function seedOtherOrganization(label: string): Promise<OtherOrganiz
       })
       await tx.insert(notes).values({ id: ids.noteId, organizationId, title: label })
       await tx.insert(noteTemplates).values({ id: ids.templateId, organizationId, name: label, body: label })
+      await tx.insert(scanLogs).values({
+        id: ids.scanLogId, organizationId, integrationId, status: 'completed', startedAt: new Date(),
+      })
+      await tx.insert(issueLinks).values({
+        id: ids.issueLinkId, organizationId, integrationId, createdBy: ids.userId,
+        subjectType: 'location', locationId: ids.locationId, status: 'open', externalContainer: label,
+      })
+      await tx.insert(organizationInvitations).values({
+        id: ids.invitationId, organizationId, email: `${label}-invited@other.example.com`, role: 'member',
+      })
+      await tx.insert(leakFindings).values({
+        id: ids.leakId, organizationId, keyKind: 'aws_access_key', identifier: 'AKIAE2EOTHERORG00000',
+        repository: label, path: 'a', pathHash: ids.leakId, line: 1, commitSha: 'a', source: 'gitleaks',
+        firstDetectedAt: new Date(), lastDetectedAt: new Date(),
+      })
+      await tx.insert(apiTokens).values({
+        id: ids.apiTokenId, organizationId, userId: ids.userId, name: label,
+        tokenHash: ids.apiTokenId, identifierHint: 'xxxx', scope: 'read', expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      })
     }),
   )
   return ids

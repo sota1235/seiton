@@ -70,3 +70,4 @@
 | [formal-verification.md](guides/formal-verification.md) | Lean による判定の証明と、本物の実装との突き合わせ |
 | [release-cli.md](guides/release-cli.md) | CLI（`@sota1235/seiton-cli`）の npm への公開手順・社内 registry での配布 |
 | [storybook.md](guides/storybook.md) | Storybook ガイド（書き方・モック方法） |
+| [testing.md](guides/testing.md) | どの層で何を確かめるか・組織の分離とスキャナの確認・意味のないテストを書かないための決まり |
