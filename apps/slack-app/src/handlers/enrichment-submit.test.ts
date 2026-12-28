@@ -38,7 +38,6 @@ describe('enrichment_submit handler', () => {
       view: {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
         }),
         state: {
           values: {
@@ -82,7 +81,7 @@ describe('enrichment_submit handler', () => {
     await handler({
       ack: vi.fn().mockResolvedValue(undefined),
       view: {
-        private_metadata: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
         state: {
           values: {
             service: { service_select: { selected_option: { value: 'svc-1' } } },
@@ -109,7 +108,6 @@ describe('enrichment_submit handler', () => {
       view: {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
         }),
         state: {
           values: {
@@ -141,7 +139,7 @@ describe('enrichment_submit handler', () => {
     await handler({
       ack,
       view: {
-        private_metadata: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
         state: {
           values: {
             purpose: { purpose_input: { value: `値は ${secret}` } },
@@ -169,7 +167,6 @@ describe('enrichment_submit handler', () => {
       view: {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
         }),
         state: {
           values: {
@@ -197,7 +194,6 @@ describe('enrichment_submit handler', () => {
       view: {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
         }),
         state: {
           values: {

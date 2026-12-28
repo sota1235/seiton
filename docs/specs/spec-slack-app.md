@@ -8,7 +8,7 @@ Slack との双方向通信を一手に担うサービス。
 - **送信**: JIT Enrichment DM の完了・転送メッセージ
 - **内部連携**: 受信したイベント・インタラクションのデータを `web` の Internal API に委譲
 
-> **未実装の部分**: 最初の DM を送る導線（§3.1・§3.2 の自動特定）、関連ノートの選択（§3.4 と `enrichment_note_select` ハンドラ）は今のコードにない。本文に出てくる Pub/Sub と Inbox アイテムは、実装するときに pg-boss のキュー（[ADR 005](../adr/005-postgres-scan-queue.md)）と導出タスク（[ADR 008](../adr/008-two-state-inventory-lifecycle.md)）に合わせて見直す。
+> **未実装の部分**: 関連ノートの選択（§3.4 と `enrichment_note_select` ハンドラ）は今のコードにない。
 
 ---
 
@@ -44,43 +44,45 @@ web の `SLACK_BOT_TOKEN` と、`users:read`・`users:read.email` の権限が�
 
 ## 3. JIT Enrichment フロー
 
-未紐付け NHI を検知した際に、Secret を設置したユーザーへ Slack DM で情報入力を依頼する。
+未紐付けの Location の情報の入力を、詳しい人に Slack の DM で依頼する。依頼の持ち方と送り方を選んだ理由は [ADR 036](../adr/036-input-requests-by-dm.md) を参照。
 
-### 3.1 DM 送信トリガー（未実装）
+### 3.1 依頼の送信
 
-以下いずれかの契機で送信する。
+Task 画面の「未紐付け」の行から、人が手動で送る（`POST /api/input-requests`）。自動では送らない。
 
-1. **自動**: scanner-job が新たな Location を検知 → slack-app が送信
-2. **手動**: Web UI の Inbox から「Slack で確認を送る」ボタン → `POST /api/internal/inbox` 経由でトリガー
+1. 相手を、組織に在籍中のメンバーから選ぶ。Location に管理者がいれば、はじめに選んでおく
+2. web が、相手のメールアドレスから Slack のユーザーを引く（`users.lookupByEmail`）。見つからない、またはゲスト・退職者なら送らずに理由を返す（`NO_SLACK_ACCOUNT`）
+3. 依頼を `input_requests` に記録し、同じトランザクションの中で DM を送る。送れなければ記録も残さない
+4. すでに依頼していれば、宛先を置き換える
 
-### 3.2 送信先の特定
+`SLACK_BOT_TOKEN` がなければ、画面に依頼のボタンを出さない。
 
-1. Location の種別に応じてコミッター/設定者を特定する
-   - **GitHub Actions Secret**: Secret を最後に更新したコミットの author
-   - **Google Cloud Secret Manager**: Secret の最終更新者（`updatedBy` メタデータ）
-   - **AWS Secrets Manager**: Secret の最終更新者（CloudTrail / タグ情報）
-2. メールアドレス → Slack User ID に変換（`users.lookupByEmail` API）
-3. 変換できない場合: Inbox に `unlinked` アイテムを作成するのみ（DM 送信はスキップ）。担当者の特定・対応は Web UI から手動で行う
+### 3.2 依頼の状態
 
-### 3.3 DM メッセージフォーマット（Block Kit）
+`input_requests` は Location ごとに今の依頼だけを持つ。過去の依頼は、Location の変更履歴（`input_request.send` / `input_request.decline`）に残る。
 
-```
-seitonが新しいシークレットを検知しました 🔍
+| 状態 | Task 画面の表示 | 次に進むきっかけ |
+| --- | --- | --- |
+| `waiting` | 〇〇 さんに依頼中 | 回答・転送・「わからない」・依頼し直し |
+| `declined` | 〇〇 さんは「わからない」と回答 | 依頼し直し |
 
-📍 場所: GitHub Actions Secret — `STRIPE_KEY` (repo-A)
-🕐 検知日時: 2025-01-10 10:00
+- Credential が紐付いた Location の依頼は、どの状態でも表示しない。紐付けを外したときは依頼の行も消し、前の依頼が戻らないようにする
+- 転送と「わからない」は、今の宛先の人だけができる。前の宛先の人に残った DM からは断る（`REQUEST_NOT_CURRENT`）
+- 「入力して回答する」は、宛先でなくても組織のメンバーならできる。画面からの登録と同じ権限だから
 
-このシークレットについて教えてください。
-以下のボタンから回答するか、「わからない」を選択してください。
-```
+### 3.3 DM の内容
 
-**ボタン群（1行目）**
-- `✏️ 入力して回答する` → モーダルを開く
-- `❓ わからない / 担当者でない` → 担当者変更フローへ
+依頼した人（転送なら転送した人）の名前、Location の名前・設置先・パス、seiton の詳細画面へのリンクを載せる。名前などに含まれる `<` `>` `&` とバッククォートは無効にする。
+
+| ボタン | 動作 |
+| --- | --- |
+| 入力して回答する | 入力モーダルを開く（§3.4） |
+| ほかの人に頼む | 相手を選ぶモーダルを開き、転送する（§3.7） |
+| わからない | `declined` にし、最初に依頼した人に DM で知らせる。知らせられなくても回答は受け付ける |
 
 ### 3.4 Enrichment モーダル（回答フォーム）
 
-`✏️ 入力して回答する` を押した際に開くモーダル。
+「入力して回答する」を押した際に開くモーダル。
 
 ```
 シークレットの情報を入力してください
@@ -159,17 +161,13 @@ seitonが新しいシークレットを検知しました 🔍
 
 チェックされた Location すべてを同一 Credential として `nhi_links` に登録する。チェックされなかった Location は紐付けない（`additionalLocationIds` に含めずに送る）。
 
-### 3.6 「わからない / 担当者でない」フロー
+### 3.7 転送
 
-1. ボタン押下 → 担当者選択モーダルを表示
-   ```
-   担当者を教えてください
-   [Slack ユーザー選択]
-                [キャンセル] [送信する]
-   ```
-2. 担当者を選択 → 選択されたユーザーに同じ DM を転送。DM には Location の名前とパスが載るため、同じ組織の seiton のメンバーにだけ送れる
-3. 元の送信先ユーザーには「転送しました」メッセージを送信
-4. 転送は最大 2 回（無限ループ防止）。2 回目でも未回答 → Inbox アイテムをエスカレーション状態に更新
+1. 「ほかの人に頼む」を押すと、相手を選ぶモーダルを表示する
+2. 選ばれた人に同じ依頼を送り、依頼の宛先を置き換える。DM には Location の名前とパスが載るため、同じ組織の seiton のメンバーにだけ送れる
+3. 転送した人に「依頼を転送しました」と送る
+
+最初に依頼した人は、転送しても変わらない。
 
 ---
 
@@ -186,10 +184,11 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | ハンドラ種別 | action_id / callback_id | 処理内容 |
 | --- | --- | --- |
 | ボタン | `enrichment_open_modal` | Enrichment モーダルを開く |
-| ボタン | `enrichment_not_owner` | 担当者変更モーダルを開く |
+| ボタン | `enrichment_not_owner` | 転送する相手を選ぶモーダルを開く |
+| ボタン | `input_request_decline` | 「わからない」と回答する |
 | モーダル送信 | `enrichment_submit` | Enrichment データを web API に送信 |
 | options（external_select） | `enrichment_note_select` | 入力値で `GET /api/internal/notes?q=` を呼び、ノート候補を返す |
-| モーダル送信 | `reassign_owner_submit` | 担当者変更・DM 転送処理 |
+| モーダル送信 | `reassign_owner_submit` | 依頼の転送 |
 
 ---
 

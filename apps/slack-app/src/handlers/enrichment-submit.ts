@@ -1,7 +1,7 @@
 import type { App } from '@slack/bolt'
 import { containsSecretValue, toManualPermissions, type ManualPermissions } from '@seiton/shared'
 import type { WebApiClient } from '../client/web-api'
-import { parseEnrichmentModalMetadata } from './payload'
+import { parseInputRequestPayload } from './payload'
 import { notifyHandlerError, type MessagePoster } from './error-notice'
 
 const SECRET_INPUT_ERROR =
@@ -24,7 +24,7 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
 
     const slackUserId = body.user.id
 
-    const metadata = parseEnrichmentModalMetadata(view.private_metadata)
+    const metadata = parseInputRequestPayload(view.private_metadata)
     if (!metadata) {
       console.error(
         '[slack-app] enrichment_submit: invalid private_metadata:',

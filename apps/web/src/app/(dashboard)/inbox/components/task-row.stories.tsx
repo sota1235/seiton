@@ -65,6 +65,21 @@ export const Unlinked: Story = {
   },
 }
 
+const requestedTo = {
+  locationId: 'loc-1',
+  requestedToName: '鈴木 太郎',
+  requestedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+}
+
+/** Slack で入力を依頼している */
+export const InputRequested: Story = {
+  args: { ...Unlinked.args, canRequestInput: true, inputRequest: { ...requestedTo, status: 'waiting' } },
+}
+
+export const InputRequestDeclined: Story = {
+  args: { ...Unlinked.args, canRequestInput: true, inputRequest: { ...requestedTo, status: 'declined' } },
+}
+
 export const RotationDue: Story = {
   args: {
     task: {

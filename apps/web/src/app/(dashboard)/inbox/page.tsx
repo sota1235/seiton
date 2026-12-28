@@ -8,7 +8,8 @@ import { List } from '@/components/ui/list'
 import { Page, PageHeader } from '@/components/ui/page'
 import { Tabs } from '@/components/ui/tabs'
 import { TaskRow, taskIssueSubject, taskRowKey } from './components/task-row'
-import type { TaskItem } from './components/task-row'
+import type { InputRequestItem, TaskItem } from './components/task-row'
+import { RequestInputDialog } from './components/request-input-dialog'
 import { UnlinkIssueDialog } from './components/unlink-issue-dialog'
 import type { IssueLinkSummary, IssueSubject } from '@seiton/db'
 import { useListView } from '@/hooks/use-list-view'
@@ -64,6 +65,9 @@ export default function InboxPage() {
   const [creatingSubjects, setCreatingSubjects] = useState<string[]>([])
   const [hasDismissedLeaks, setHasDismissedLeaks] = useState(false)
   const [canManageIssues, setCanManageIssues] = useState(false)
+  const [inputRequests, setInputRequests] = useState<InputRequestItem[]>([])
+  const [canRequestInput, setCanRequestInput] = useState(false)
+  const [requestInputTarget, setRequestInputTarget] = useState<{ locationId: string; title: string } | null>(null)
   const [unlinkTarget, setUnlinkTarget] = useState<{ link: IssueLinkSummary; title: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -91,6 +95,8 @@ export default function InboxPage() {
       setTasks(data.tasks)
       setCounts(data.counts)
       setIssueLinks(data.issueLinks)
+      setInputRequests(data.inputRequests)
+      setCanRequestInput(data.canRequestInput)
       setHasDismissedLeaks(data.hasDismissedLeaks)
       setCanManageIssues(data.canManageIssues)
     } catch (err) {
@@ -116,6 +122,11 @@ export default function InboxPage() {
     const subject = taskIssueSubject(task)
     return subject ? (issueLinkBySubject.get(subjectKey(subject)) ?? null) : null
   }
+
+  const inputRequestOf = (task: TaskItem) =>
+    task.taskType === 'unlinked'
+      ? (inputRequests.find(({ locationId }) => locationId === task.locationId) ?? null)
+      : null
 
   const isCreatingIssue = (task: TaskItem) => {
     const subject = taskIssueSubject(task)
@@ -174,6 +185,9 @@ export default function InboxPage() {
               task={task}
               showType={activeTab === 'all'}
               issueLink={issueLinkOf(task)}
+              inputRequest={inputRequestOf(task)}
+              canRequestInput={canRequestInput}
+              onRequestInput={setRequestInputTarget}
               canManageIssues={canManageIssues}
               isCreatingIssue={isCreatingIssue(task)}
               onCreatingIssueChange={(subject, isCreating) =>
@@ -189,6 +203,19 @@ export default function InboxPage() {
         </List>
       )}
 
+      {requestInputTarget && (
+        <RequestInputDialog
+          key={requestInputTarget.locationId}
+          target={requestInputTarget}
+          onClose={() => setRequestInputTarget(null)}
+          onRequested={(request) =>
+            setInputRequests((requests) => [
+              ...requests.filter(({ locationId }) => locationId !== request.locationId),
+              request,
+            ])
+          }
+        />
+      )}
       <UnlinkIssueDialog
         target={unlinkTarget}
         onClose={() => setUnlinkTarget(null)}

@@ -32,6 +32,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `credential_admins` / `location_admins` | Credential / Location の管理者。`location_admins.source` は、人が追加したもの（`manual`）と接続先のラベルから設定したもの（`label`）を区別する（[ADR 031](../adr/031-owners-from-labels.md)） |
 | `gcp_tenant_service_accounts` | キーレス連携（Google Cloud・Anthropic）でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`・`docs/specs/spec-anthropic-keyless.md`） |
 | `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |
+| `input_requests` | 未紐付けの Location の情報を、Slack で誰に依頼しているか（`docs/specs/spec-slack-app.md` §3） |
 | `issue_links` | 要対応の対象と外部の Issue の紐付け（`docs/specs/spec-issue-tracker.md`） |
 | `leak_findings` | 漏洩したキーが見つかった場所（`docs/specs/spec-leak-matching.md`） |
 | `leak_dismissals` | 漏洩したキーを「対応不要」にした記録（同上） |
@@ -517,6 +518,25 @@ CREATE TABLE issue_links (
   created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+```
+
+---
+
+### input_requests
+
+未紐付けの Location の情報を、Slack の DM で誰に依頼しているか。Location ごとに今の依頼だけを持つ。状態の意味は `docs/specs/spec-slack-app.md` §3.2 を参照。
+
+```sql
+CREATE TABLE input_requests (
+  location_id     VARCHAR(36) PRIMARY KEY REFERENCES identity_locations(id) ON DELETE CASCADE,
+  organization_id VARCHAR(36) NOT NULL REFERENCES organizations(id),
+  requested_by    VARCHAR(36) NOT NULL REFERENCES users(id),  -- 最初に依頼した人
+  requested_to    VARCHAR(36) NOT NULL REFERENCES users(id),  -- 今の宛先
+  status          VARCHAR(50) NOT NULL,                       -- 'waiting' | 'declined'
+  requested_at    TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX idx_input_requests_organization ON input_requests(organization_id);
 ```
 
 ---

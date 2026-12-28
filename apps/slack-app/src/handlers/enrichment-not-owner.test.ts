@@ -38,7 +38,7 @@ describe('enrichment_not_owner handler', () => {
         trigger_id: 'trigger-456',
         actions: [{
           type: 'button',
-          value: JSON.stringify({ inboxItemId: 'inbox-1', locationId: 'loc-1' }),
+          value: JSON.stringify({ locationId: 'loc-1' }),
         }],
       },
       client: { views: { open: mocks.viewsOpen } },
@@ -86,7 +86,7 @@ describe('enrichment_not_owner handler', () => {
         user: { id: 'U12345' },
         actions: [{
           type: 'button',
-          value: JSON.stringify({ inboxItemId: 'inbox-1', locationId: 'loc-1' }),
+          value: JSON.stringify({ locationId: 'loc-1' }),
         }],
       },
       client: { views: { open: mocks.viewsOpen }, chat: { postMessage } },

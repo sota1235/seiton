@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { E2E_MEMBER_USER } from './env'
-import { createCredential, createLocation, createServiceFixture, seedCredentialIssuerState, uniqueName } from './helpers'
+import { createCredential, createLocation, createServiceFixture, seedCredentialIssuerState, seedInputRequest, uniqueName } from './helpers'
 
 test.describe('タスク一覧', () => {
   test('未紐付けの Location がタスクとして表示され、詳細に遷移できる', async ({
@@ -189,5 +189,56 @@ test.describe('タスク一覧', () => {
     failing = false
     await page.getByRole('button', { name: '再読み込み' }).click()
     await expect(page.getByText('対応が必要なタスクはありません。')).toBeVisible()
+  })
+})
+
+test.describe('Slack での入力の依頼', () => {
+  test('管理者に依頼すると依頼中になり、「わからない」と回答されたらほかの人に依頼し直せる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const identifier = uniqueName('loc-request')
+    const location = await createLocation(request, fixture, identifier, { adminUserIds: [E2E_MEMBER_USER.id] })
+    // テスト環境には Slack の設定がないため、依頼できるかどうかだけを差し替える
+    await page.route('**/api/tasks?*', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), canRequestInput: true } })
+    })
+    const row = page.getByRole('listitem').filter({ hasText: identifier })
+    const dialog = page.getByRole('dialog')
+
+    await page.goto('/inbox?tab=unlinked')
+    await row.getByRole('button', { name: '入力を依頼' }).click()
+    // Location の管理者が、はじめから選ばれている
+    await expect(dialog.getByLabel('依頼する相手')).toHaveValue(E2E_MEMBER_USER.id)
+
+    await page.route('**/api/input-requests', (route) =>
+      route.fulfill({ status: 409, json: { error: '選んだ人の Slack アカウントが見つかりません' } }),
+    )
+    await dialog.getByRole('button', { name: '依頼を送る' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('選んだ人の Slack アカウントが見つかりません')
+
+    await page.unroute('**/api/input-requests')
+    await page.route('**/api/input-requests', async (route) => {
+      expect(route.request().postDataJSON()).toEqual({ locationId: location.id, userId: E2E_MEMBER_USER.id })
+      const inputRequest = await seedInputRequest({ locationId: location.id, status: 'waiting' })
+      await route.fulfill({ status: 201, json: { inputRequest } })
+    })
+    await dialog.getByRole('button', { name: '依頼を送る' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(row).toContainText(`${E2E_MEMBER_USER.name} さんに依頼中`)
+
+    await seedInputRequest({ locationId: location.id, status: 'declined' })
+    await page.goto('/inbox?tab=unlinked')
+    await expect(row).toContainText(`${E2E_MEMBER_USER.name} さんは「わからない」と回答`)
+    await expect(row.getByRole('button', { name: '依頼し直す' })).toBeVisible()
+  })
+
+  test('Slack が設定されていなければ、依頼のボタンを出さない', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const identifier = uniqueName('loc-no-slack')
+    await createLocation(request, fixture, identifier)
+    await page.goto('/inbox?tab=unlinked')
+    const row = page.getByRole('listitem').filter({ hasText: identifier })
+    await expect(row).toBeVisible()
+    await expect(row.getByRole('button', { name: '入力を依頼' })).toBeHidden()
   })
 })

@@ -1,7 +1,7 @@
 import type { App } from '@slack/bolt'
 import type { WebApiClient } from '../client/web-api'
 import { buildEnrichmentModal } from '../views/enrichment-modal'
-import { parseEnrichmentActionValue } from './payload'
+import { parseInputRequestPayload } from './payload'
 import { ALREADY_LINKED_MESSAGE, notifyHandlerError, type MessagePoster } from './error-notice'
 
 /** Slack の上限。超えるとモーダルを開けない */
@@ -16,13 +16,13 @@ export function registerEnrichmentOpenModal(app: App, webApiClient: WebApiClient
     const action = body.actions[0]
     if (action.type !== 'button' || !action.value) return
 
-    const payload = parseEnrichmentActionValue(action.value)
+    const payload = parseInputRequestPayload(action.value)
     if (!payload) {
       console.error('[slack-app] enrichment_open_modal: invalid action value:', action.value)
       return
     }
 
-    const { locationId, inboxItemId } = payload
+    const { locationId } = payload
 
     try {
       const slackUserId = body.user.id
@@ -37,7 +37,7 @@ export function registerEnrichmentOpenModal(app: App, webApiClient: WebApiClient
         return
       }
 
-      const metadata = { locationId, inboxItemId }
+      const metadata = { locationId }
       const withCache = JSON.stringify({
         ...metadata,
         cachedLocationDetail: locationDetail,

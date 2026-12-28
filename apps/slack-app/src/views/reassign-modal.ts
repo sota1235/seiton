@@ -6,7 +6,7 @@ export function buildReassignModal(privateMetadata: string): View {
     callback_id: 'reassign_owner_submit',
     title: {
       type: 'plain_text',
-      text: '担当者変更',
+      text: 'ほかの人に頼む',
     },
     submit: {
       type: 'plain_text',
@@ -22,7 +22,7 @@ export function buildReassignModal(privateMetadata: string): View {
         type: 'section',
         text: {
           type: 'mrkdwn',
-          text: 'この NHI について詳しい担当者を選択してください。選択された方に Slack DM で確認が送られます。送れるのは、あなたと同じ組織の seiton のメンバーだけです。',
+          text: 'このシークレットに詳しい人を選んでください。同じ依頼が DM で届きます。送れるのは、あなたと同じ組織の seiton のメンバーだけです。',
         },
       },
       {
@@ -30,7 +30,7 @@ export function buildReassignModal(privateMetadata: string): View {
         block_id: 'target_user',
         label: {
           type: 'plain_text',
-          text: '転送先ユーザー',
+          text: '頼む相手',
         },
         element: {
           type: 'users_select',

@@ -1,70 +1,67 @@
 import type { KnownBlock } from '@slack/web-api'
+import type { InputRequestMessage } from '@seiton/db'
 
-export type EnrichmentDmBlocksParams = {
-  locationIdentifier: string
-  locationPath: string
-  serviceName: string
-  inboxItemId: string
-  locationId: string
+/** Slack の上限（3,000 文字）に収まり、読める長さに切る */
+const MAX_VALUE_LENGTH = 300
+
+/** 名前に含まれる記号を、メンションやリンクとして解釈させない */
+export function escapeMrkdwn(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
-export function buildEnrichmentDmBlocks(params: EnrichmentDmBlocksParams): KnownBlock[] {
-  const { locationIdentifier, locationPath, serviceName, inboxItemId, locationId } = params
-  const actionValue = JSON.stringify({ inboxItemId, locationId })
+function truncate(text: string): string {
+  return text.length > MAX_VALUE_LENGTH ? `${text.slice(0, MAX_VALUE_LENGTH)}…` : text
+}
+
+/** 識別子やパスを、書式のない文字として見せる */
+export function mrkdwnCode(text: string): string {
+  return `\`${escapeMrkdwn(truncate(text).replaceAll('`', "'"))}\``
+}
+
+/** 通知や一覧に出る 1 行。ブロックを表示できない場所で使われる */
+export function inputRequestFallbackText({ requesterName, identifier }: InputRequestMessage): string {
+  return `${escapeMrkdwn(requesterName)} さんから、${mrkdwnCode(identifier)} の情報の入力を依頼されました`
+}
+
+/** 未紐付けの Location の情報の入力を依頼する DM */
+export function buildInputRequestBlocks(message: InputRequestMessage, webUrl: string): KnownBlock[] {
+  const { locationId, identifier, path, serviceName, typeName, requesterName } = message
+  const value = JSON.stringify({ locationId })
+  const button = (text: string, actionId: string) => ({
+    type: 'button' as const,
+    text: { type: 'plain_text' as const, text },
+    action_id: actionId,
+    value,
+  })
 
   return [
     {
-      type: 'header',
+      type: 'section',
       text: {
-        type: 'plain_text',
-        text: '\ud83d\udd11 NHI \u306e\u60c5\u5831\u767b\u9332\u3092\u304a\u9858\u3044\u3057\u307e\u3059',
-        emoji: true,
+        type: 'mrkdwn',
+        text: `*${escapeMrkdwn(requesterName)} さんからの依頼です*\nこのシークレットが何のキーか、教えてください。キーの値は入力しないでください。`,
       },
     },
     {
       type: 'section',
       fields: [
-        {
-          type: 'mrkdwn',
-          text: `*\u8b58\u5225\u5b50:*\n\`${locationIdentifier}\``,
-        },
-        {
-          type: 'mrkdwn',
-          text: `*\u30d1\u30b9:*\n\`${locationPath}\``,
-        },
-        {
-          type: 'mrkdwn',
-          text: `*\u30b5\u30fc\u30d3\u30b9:*\n${serviceName}`,
-        },
+        { type: 'mrkdwn', text: `*名前*\n${mrkdwnCode(identifier)}` },
+        { type: 'mrkdwn', text: `*設置先*\n${escapeMrkdwn(truncate(`${serviceName} ${typeName}`))}` },
+        ...(path ? [{ type: 'mrkdwn' as const, text: `*パス*\n${mrkdwnCode(path)}` }] : []),
       ],
-    },
-    {
-      type: 'divider',
     },
     {
       type: 'actions',
       elements: [
-        {
-          type: 'button',
-          text: {
-            type: 'plain_text',
-            text: '\u270f\ufe0f \u5165\u529b\u3057\u3066\u56de\u7b54\u3059\u308b',
-            emoji: true,
-          },
-          style: 'primary',
-          action_id: 'enrichment_open_modal',
-          value: actionValue,
-        },
-        {
-          type: 'button',
-          text: {
-            type: 'plain_text',
-            text: '\u2753 \u308f\u304b\u3089\u306a\u3044 / \u62c5\u5f53\u8005\u3067\u306a\u3044',
-            emoji: true,
-          },
-          action_id: 'enrichment_not_owner',
-          value: actionValue,
-        },
+        { ...button('入力して回答する', 'enrichment_open_modal'), style: 'primary' },
+        button('ほかの人に頼む', 'enrichment_not_owner'),
+        button('わからない', 'input_request_decline'),
+      ],
+    },
+    {
+      type: 'context',
+      elements: [
+        { type: 'mrkdwn', text: `<${webUrl}/inventory/${encodeURIComponent(locationId)}|seiton で詳細を見る>` },
       ],
     },
   ]

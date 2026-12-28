@@ -3,17 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   authTest: vi.fn(),
   usersInfo: vi.fn(),
+  lookupByEmail: vi.fn(),
   findActiveUserByEmail: vi.fn(),
 }))
 vi.mock('@slack/web-api', () => ({
   ErrorCode: { PlatformError: 'slack_webapi_platform_error' },
   WebClient: function WebClient() {
-    return { auth: { test: mocks.authTest }, users: { info: mocks.usersInfo } }
+    return { auth: { test: mocks.authTest }, users: { info: mocks.usersInfo, lookupByEmail: mocks.lookupByEmail } }
   },
 }))
 vi.mock('@seiton/db', () => ({ findActiveUserByEmail: mocks.findActiveUserByEmail }))
 
-import { resolveSlackMember } from './slack-members'
+import { findSlackUserIdByEmail, resolveSlackMember } from './slack-members'
 
 const slackError = (error: string) => ({ code: 'slack_webapi_platform_error', data: { error } })
 const slackUser = (overrides: Record<string, unknown> = {}) => ({
@@ -68,5 +69,25 @@ describe('resolveSlackMember', () => {
   ])('%sときは、メンバーでないことにせず例外を投げる', async (_label, arrange) => {
     arrange()
     await expect(resolveSlackMember('U1')).rejects.toBeDefined()
+  })
+})
+
+describe('findSlackUserIdByEmail', () => {
+  it('Slack のユーザーの ID を返す', async () => {
+    mocks.lookupByEmail.mockResolvedValue(slackUser())
+    expect(await findSlackUserIdByEmail('taro@example.com')).toBe('U1')
+    expect(mocks.lookupByEmail).toHaveBeenCalledWith({ email: 'taro@example.com' })
+  })
+
+  it('ゲストには送らない', async () => {
+    mocks.lookupByEmail.mockResolvedValue(slackUser({ is_restricted: true }))
+    expect(await findSlackUserIdByEmail('taro@example.com')).toBeNull()
+  })
+
+  it('いなければ null、確かめられなければ例外にする', async () => {
+    mocks.lookupByEmail.mockRejectedValueOnce(slackError('users_not_found'))
+    expect(await findSlackUserIdByEmail('taro@example.com')).toBeNull()
+    mocks.lookupByEmail.mockRejectedValueOnce(slackError('missing_scope'))
+    await expect(findSlackUserIdByEmail('taro@example.com')).rejects.toBeDefined()
   })
 })

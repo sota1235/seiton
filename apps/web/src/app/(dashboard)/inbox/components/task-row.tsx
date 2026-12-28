@@ -9,7 +9,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list'
 import { apiErrorMessage } from '@/lib/api-error'
 import { formatDate } from '@/lib/utils'
-import type { IssueLinkSummary, IssueSubject, TaskItem as ServerTaskItem } from '@seiton/db'
+import type { InputRequestSummary, IssueLinkSummary, IssueSubject, TaskItem as ServerTaskItem } from '@seiton/db'
 import { TASK_TYPE_LABELS, type TaskType } from '@/lib/task-types'
 
 /** API は Date を JSON で文字列として返すため、サーバー側の型の Date を string に置き換えたもの */
@@ -19,6 +19,7 @@ type Serialized<T> = {
 type SerializeUnion<T> = T extends object ? Serialized<T> : never
 
 export type TaskItem = SerializeUnion<ServerTaskItem>
+export type InputRequestItem = Serialized<InputRequestSummary>
 
 function formatRelativeTime(dateStr: string): string {
   const date = new Date(dateStr)
@@ -292,6 +293,11 @@ export type TaskRowProps = {
   showType: boolean
   /** 対象に紐付いた Issue。同じ対象の行はすべて同じ Issue を出す */
   issueLink?: IssueLinkSummary | null
+  /** この Location の情報の入力を、Slack で誰かに依頼していれば渡す */
+  inputRequest?: InputRequestItem | null
+  /** 入力を依頼できるか */
+  canRequestInput?: boolean
+  onRequestInput?: (target: { locationId: string; title: string }) => void
   /** Issue の作成と、紐付けの解除ができるか */
   canManageIssues?: boolean
   /** 同じ対象の行のどれかで Issue を作成中か */
@@ -301,10 +307,19 @@ export type TaskRowProps = {
   onUnlink?: (link: IssueLinkSummary, title: string) => void
 }
 
+function inputRequestLabel({ requestedToName, status, requestedAt }: InputRequestItem): string {
+  return status === 'declined'
+    ? `${requestedToName} さんは「わからない」と回答`
+    : `${requestedToName} さんに依頼中（${formatRelativeTime(requestedAt)}）`
+}
+
 export function TaskRow({
   task,
   showType,
   issueLink = null,
+  inputRequest = null,
+  canRequestInput = false,
+  onRequestInput,
   canManageIssues = false,
   isCreatingIssue = false,
   onCreatingIssueChange,
@@ -356,7 +371,7 @@ export function TaskRow({
         </>
       }
       description={description}
-      guidance={guidance}
+      guidance={inputRequest ? inputRequestLabel(inputRequest) : guidance}
       meta={
         issueLink?.assignee ? (
           <>
@@ -368,23 +383,36 @@ export function TaskRow({
         )
       }
       actions={
-        subject &&
-        (issueLink ? (
+        subject && (
           <>
-            <ExternalLink href={issueLink.url} className="text-xs">
-              Issue #{issueLink.number}
-            </ExternalLink>
-            {canManageIssues && (
-              <IconButton label="Issue の紐付けを解除" icon={<Unlink />} onClick={() => onUnlink?.(issueLink, title)} />
+            {canRequestInput && task.taskType === 'unlinked' && (
+              <Button size="sm" onClick={() => onRequestInput?.({ locationId: task.locationId, title })}>
+                {inputRequest ? '依頼し直す' : '入力を依頼'}
+              </Button>
+            )}
+            {issueLink ? (
+              <>
+                <ExternalLink href={issueLink.url} className="text-xs">
+                  Issue #{issueLink.number}
+                </ExternalLink>
+                {canManageIssues && (
+                  <IconButton
+                    label="Issue の紐付けを解除"
+                    icon={<Unlink />}
+                    onClick={() => onUnlink?.(issueLink, title)}
+                  />
+                )}
+              </>
+            ) : (
+              canManageIssues &&
+              !isDismissed && (
+                <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => createIssue(subject)}>
+                  Issue を作成
+                </Button>
+              )
             )}
           </>
-        ) : (
-          canManageIssues && !isDismissed && (
-            <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => createIssue(subject)}>
-              Issue を作成
-            </Button>
-          )
-        ))
+        )
       }
     >
       {issueNote && <p className="mt-2 text-xs text-warning">{issueNote}</p>}

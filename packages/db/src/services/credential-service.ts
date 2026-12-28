@@ -5,6 +5,7 @@ import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
 import { credentialAdmins } from '../schema/credential-admins'
 import { locationAdmins } from '../schema/location-admins'
+import { inputRequests } from '../schema/input-requests'
 import { nhiLinks } from '../schema/nhi-links'
 import { integrations } from '../schema/integrations'
 import { createAuditLog } from '../audit-log-helper'
@@ -569,6 +570,8 @@ export async function unlinkLocationFromCredential(params: UnlinkLocationFromCre
           eq(nhiLinks.locationId, params.locationId),
         ),
       )
+    // 紐付ける前の依頼は済んでいるため、未紐付けに戻っても「依頼中」と見せない
+    await tx.delete(inputRequests).where(eq(inputRequests.locationId, params.locationId))
 
     await createAuditLog({
       organizationId: params.organizationId,

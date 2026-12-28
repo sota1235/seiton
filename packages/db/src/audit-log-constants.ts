@@ -96,6 +96,9 @@ export const AUDIT_ACTIONS = {
   // 対象（Credential / Location）の履歴に残す（spec-issue-tracker.md §8）
   ISSUE_LINK_CREATE: 'issue_link.create',
   ISSUE_LINK_END: 'issue_link.end',
+  // 未紐付けの Location の情報を、Slack の DM で依頼する（spec-slack-app.md §3）
+  INPUT_REQUEST_SEND: 'input_request.send',
+  INPUT_REQUEST_DECLINE: 'input_request.decline',
   API_TOKEN_CREATE: 'api_token.create',
   API_TOKEN_REVOKE: 'api_token.revoke',
   // 漏洩したキーの取り込み。件数だけを残す（spec-leak-matching.md §6）

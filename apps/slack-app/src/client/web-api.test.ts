@@ -192,32 +192,22 @@ describe('WebApiClient', () => {
     })
   })
 
-  describe('sendDm', () => {
-    it('正しいリクエストを送信する', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ ok: true }),
-      })
+  it.each([
+    [
+      '転送',
+      () => client.forwardInputRequest('loc-1', 'U67890', 'U12345'),
+      'forward',
+      JSON.stringify({ targetSlackUserId: 'U67890' }),
+    ],
+    ['「わからない」', () => client.declineInputRequest('loc-1', 'U12345'), 'decline', undefined],
+  ])('依頼への%sを、操作した人として送る', async (_label, call, path, body) => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ ok: true }) })
 
-      await client.sendDm(
-        { inboxItemId: 'inbox-1', locationId: 'loc-1', targetSlackUserId: 'U67890' },
-        'U12345',
-      )
+    await call()
 
-      expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:3000/api/internal/send-dm',
-        expect.objectContaining({
-          method: 'POST',
-          headers: expect.objectContaining({
-            'x-slack-user-id': 'U12345',
-          }),
-          body: JSON.stringify({
-            inboxItemId: 'inbox-1',
-            locationId: 'loc-1',
-            targetSlackUserId: 'U67890',
-          }),
-        }),
-      )
-    })
+    const [url, init] = mockFetch.mock.calls[0]!
+    expect(url).toBe(`http://localhost:3000/api/internal/input-requests/loc-1/${path}`)
+    expect(init).toMatchObject({ method: 'POST', headers: { 'x-slack-user-id': 'U12345' } })
+    expect(init.body).toBe(body)
   })
 })

@@ -163,6 +163,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `apps/cli/src/mcp.ts`・`apps/cli/src/commands/mcp.ts`（MCP のツール・起動方法） | `cli/agents.md`（あわせて `apps/cli/README.md`） |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx`・`packages/shared/src/secret-value.ts`（拒否するキーの値の形）・`apps/web/src/lib/secret-input.ts` | `inventory/manual-registration.md` |
 | `inventory/credentials/[credentialId]/components/replace-key-dialog.tsx`・`undo-replacement-dialog.tsx`・`packages/db/src/services/credential-replacement-service.ts`（引き継ぐ内容・条件） | `inventory/replace-key.md` |
+| `inbox/components/request-input-dialog.tsx`・`inbox/components/task-row.tsx`（入力の依頼の状態）・`apps/web/src/lib/input-request.ts`（依頼できる相手・エラーの文言）・`apps/web/src/lib/slack-messages.ts`（DM の内容）・`apps/slack-app/src/`（DM のボタンと入力モーダル） | `inventory/request-input.md` |
 | `inbox/components/leak-*.tsx`・`inbox/leaks/[leakId]/page.tsx`（漏洩箇所・対応不要にする）・`apps/web/src/lib/leak.ts`（案内の文言・理由）・`packages/db/src/services/leak-task-service.ts`（漏洩のタスクに出す条件） | `inventory/leaked-keys.md` |
 | `inventory/components/credential-table.tsx`（一覧の名前列・検索）・`inventory/credentials/[credentialId]/components/credential-edit-form.tsx`（名前の編集） | `inventory/manual-registration.md`（Credential の名前） |
 | `jobs/scanner/src/*.ts` / `packages/db/src/services/managed-inventory-service.ts`（Credential 名の自動生成規則） | `inventory/manual-registration.md`（自動検出された Credential の名前） |

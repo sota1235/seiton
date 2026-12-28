@@ -28,6 +28,7 @@ const MESSAGES_BY_CODE: Record<string, string> = {
     '⚠️ seiton のメンバーではないため、操作できません。Slack と同じメールアドレスで seiton に参加しているか確かめてください。',
   TARGET_NOT_A_MEMBER:
     '⚠️ 選んだ人は、あなたと同じ組織の seiton のメンバーではないため、転送できませんでした。ほかの人を選んでください。',
+  REQUEST_NOT_CURRENT: 'ℹ️ この依頼は、すでにほかの人に引き継がれたか、回答済みです。',
   ALREADY_LINKED: ALREADY_LINKED_MESSAGE,
   LOCATION_NOT_FOUND: '⚠️ 対象のシークレットが見つかりません。すでに削除されたか、別の組織のものです。',
 }
