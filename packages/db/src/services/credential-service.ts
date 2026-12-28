@@ -318,23 +318,25 @@ export async function updateCredential(params: UpdateCredentialParams) {
     }
   }
 
-  const [updated] = await db
-    .update(identityCredentials)
-    .set(updates)
-    .where(eq(identityCredentials.id, params.credentialId))
-    .returning()
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(identityCredentials)
+      .set(updates)
+      .where(eq(identityCredentials.id, params.credentialId))
+      .returning()
 
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actor: params.actor,
-    action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
-    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-    resourceId: params.credentialId,
-    before,
-    after,
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actor: params.actor,
+      action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: params.credentialId,
+      before,
+      after,
+    }, tx)
+
+    return updated!
   })
-
-  return updated!
 }
 
 export async function archiveCredential(params: ArchiveCredentialParams) {
@@ -501,22 +503,24 @@ export async function linkLocationToCredential(params: LinkLocationToCredentialP
   }
 
   const linkId = createId()
-  await db.insert(nhiLinks).values({
-    id: linkId,
-    locationId: params.locationId,
-    credentialId: params.credentialId,
-  })
-
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actor: params.actor,
-    action: AUDIT_ACTIONS.NHI_LINK_CREATE,
-    resourceType: RESOURCE_TYPES.NHI_LINK,
-    resourceId: linkId,
-    after: {
-      credentialId: params.credentialId,
+  await db.transaction(async (tx) => {
+    await tx.insert(nhiLinks).values({
+      id: linkId,
       locationId: params.locationId,
-    },
+      credentialId: params.credentialId,
+    })
+
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actor: params.actor,
+      action: AUDIT_ACTIONS.NHI_LINK_CREATE,
+      resourceType: RESOURCE_TYPES.NHI_LINK,
+      resourceId: linkId,
+      after: {
+        credentialId: params.credentialId,
+        locationId: params.locationId,
+      },
+    }, tx)
   })
 }
 
@@ -552,25 +556,27 @@ export async function unlinkLocationFromCredential(params: UnlinkLocationFromCre
     await assertNotManagedByIntegration(location.managedIntegrationId, 'この Location とのリンクを解除')
   }
 
-  await db
-    .delete(nhiLinks)
-    .where(
-      and(
-        eq(nhiLinks.credentialId, params.credentialId),
-        eq(nhiLinks.locationId, params.locationId),
-      ),
-    )
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(nhiLinks)
+      .where(
+        and(
+          eq(nhiLinks.credentialId, params.credentialId),
+          eq(nhiLinks.locationId, params.locationId),
+        ),
+      )
 
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actor: params.actor,
-    action: AUDIT_ACTIONS.NHI_LINK_DELETE,
-    resourceType: RESOURCE_TYPES.NHI_LINK,
-    resourceId: existingLink.id,
-    before: {
-      credentialId: params.credentialId,
-      locationId: params.locationId,
-    },
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actor: params.actor,
+      action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+      resourceType: RESOURCE_TYPES.NHI_LINK,
+      resourceId: existingLink.id,
+      before: {
+        credentialId: params.credentialId,
+        locationId: params.locationId,
+      },
+    }, tx)
   })
 }
 
@@ -843,18 +849,30 @@ export async function updateManualLocation(params: UpdateManualLocationParams) {
     return existing
   }
 
-  let updated: typeof identityLocations.$inferSelect
   try {
-    const [row] = await db
-      .update(identityLocations)
-      .set(updates)
-      // 取得時に組織を検証済みだが、書き込みにもテナント条件を付ける（多層防御）
-      .where(and(
-        eq(identityLocations.id, params.locationId),
-        eq(identityLocations.organizationId, params.organizationId),
-      ))
-      .returning()
-    updated = row!
+    return await db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(identityLocations)
+        .set(updates)
+        // 取得時に組織を検証済みだが、書き込みにもテナント条件を付ける（多層防御）
+        .where(and(
+          eq(identityLocations.id, params.locationId),
+          eq(identityLocations.organizationId, params.organizationId),
+        ))
+        .returning()
+
+      await createAuditLog({
+        organizationId: params.organizationId,
+        actor: params.actor,
+        action: AUDIT_ACTIONS.LOCATION_UPDATE,
+        resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+        resourceId: params.locationId,
+        before,
+        after,
+      }, tx)
+
+      return updated!
+    })
   } catch (err) {
     // 重複プリチェックと UPDATE の間に同一識別子が作られた場合、部分ユニーク
     // インデックス違反を DUPLICATE として扱う（生の 23505 を 500 にしない）
@@ -863,18 +881,6 @@ export async function updateManualLocation(params: UpdateManualLocationParams) {
     }
     throw err
   }
-
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actor: params.actor,
-    action: AUDIT_ACTIONS.LOCATION_UPDATE,
-    resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
-    resourceId: params.locationId,
-    before,
-    after,
-  })
-
-  return updated
 }
 
 /**

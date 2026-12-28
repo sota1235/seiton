@@ -97,25 +97,27 @@ export async function addCredentialAdmin(params: AddCredentialAdminParams) {
   }
 
   const adminId = createId()
-  const [newAdmin] = await db
-    .insert(credentialAdmins)
-    .values({
-      id: adminId,
-      credentialId,
-      userId,
-    })
-    .returning()
+  return db.transaction(async (tx) => {
+    const [newAdmin] = await tx
+      .insert(credentialAdmins)
+      .values({
+        id: adminId,
+        credentialId,
+        userId,
+      })
+      .returning()
 
-  await createAuditLog({
-    organizationId,
-    actor,
-    action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
-    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-    resourceId: credentialId,
-    after: { userId },
+    await createAuditLog({
+      organizationId,
+      actor,
+      action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: credentialId,
+      after: { userId },
+    }, tx)
+
+    return newAdmin!
   })
-
-  return newAdmin!
 }
 
 export async function removeCredentialAdmin(params: RemoveCredentialAdminParams) {
@@ -134,22 +136,24 @@ export async function removeCredentialAdmin(params: RemoveCredentialAdminParams)
     throw new AdminServiceError('管理者が見つかりません', 'NOT_FOUND')
   }
 
-  await db
-    .delete(credentialAdmins)
-    .where(
-      and(
-        eq(credentialAdmins.credentialId, credentialId),
-        eq(credentialAdmins.userId, userId),
-      ),
-    )
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(credentialAdmins)
+      .where(
+        and(
+          eq(credentialAdmins.credentialId, credentialId),
+          eq(credentialAdmins.userId, userId),
+        ),
+      )
 
-  await createAuditLog({
-    organizationId,
-    actor,
-    action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_REMOVE,
-    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-    resourceId: credentialId,
-    before: { userId },
+    await createAuditLog({
+      organizationId,
+      actor,
+      action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_REMOVE,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: credentialId,
+      before: { userId },
+    }, tx)
   })
 }
 
@@ -175,25 +179,27 @@ export async function addLocationAdmin(params: AddLocationAdminParams) {
   }
 
   const adminId = createId()
-  const [newAdmin] = await db
-    .insert(locationAdmins)
-    .values({
-      id: adminId,
-      locationId,
-      userId,
-    })
-    .returning()
+  return db.transaction(async (tx) => {
+    const [newAdmin] = await tx
+      .insert(locationAdmins)
+      .values({
+        id: adminId,
+        locationId,
+        userId,
+      })
+      .returning()
 
-  await createAuditLog({
-    organizationId,
-    actor,
-    action: AUDIT_ACTIONS.LOCATION_ADMIN_ADD,
-    resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
-    resourceId: locationId,
-    after: { userId },
+    await createAuditLog({
+      organizationId,
+      actor,
+      action: AUDIT_ACTIONS.LOCATION_ADMIN_ADD,
+      resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+      resourceId: locationId,
+      after: { userId },
+    }, tx)
+
+    return newAdmin!
   })
-
-  return newAdmin!
 }
 
 /**
@@ -236,21 +242,23 @@ export async function removeLocationAdmin(params: RemoveLocationAdminParams) {
     )
   }
 
-  await db
-    .delete(locationAdmins)
-    .where(
-      and(
-        eq(locationAdmins.locationId, locationId),
-        eq(locationAdmins.userId, userId),
-      ),
-    )
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(locationAdmins)
+      .where(
+        and(
+          eq(locationAdmins.locationId, locationId),
+          eq(locationAdmins.userId, userId),
+        ),
+      )
 
-  await createAuditLog({
-    organizationId,
-    actor,
-    action: AUDIT_ACTIONS.LOCATION_ADMIN_REMOVE,
-    resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
-    resourceId: locationId,
-    before: { userId },
+    await createAuditLog({
+      organizationId,
+      actor,
+      action: AUDIT_ACTIONS.LOCATION_ADMIN_REMOVE,
+      resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+      resourceId: locationId,
+      before: { userId },
+    }, tx)
   })
 }

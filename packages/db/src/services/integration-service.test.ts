@@ -224,6 +224,7 @@ describe('recordIntegrationCredentialDeletion', () => {
         resourceId: 'int-1',
         before: { integrationType: 'github' },
       }),
+      expect.anything(),
     )
   })
 
