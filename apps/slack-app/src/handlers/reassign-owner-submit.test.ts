@@ -5,12 +5,6 @@ const mocks = vi.hoisted(() => ({
   postMessage: vi.fn().mockResolvedValue({ ok: true }),
 }))
 
-vi.mock('../config', () => ({
-  config: {
-    DEFAULT_ORGANIZATION_ID: 'org-1',
-  },
-}))
-
 import { registerReassignOwnerSubmit } from './reassign-owner-submit'
 import type { WebApiClient } from '../client/web-api'
 
@@ -56,7 +50,7 @@ describe('reassign_owner_submit handler', () => {
     expect(ack).toHaveBeenCalled()
     expect(mocks.sendDm).toHaveBeenCalledWith(
       { inboxItemId: 'inbox-1', locationId: 'loc-1', targetSlackUserId: 'U67890' },
-      'org-1',
+      'U12345',
     )
     expect(mocks.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { WebApiError } from '../client/web-api'
 import { notifyHandlerError, type MessagePoster } from './error-notice'
 
 describe('notifyHandlerError', () => {
@@ -27,6 +28,23 @@ describe('notifyHandlerError', () => {
     const arg = postMessage.mock.calls[0]?.[0]
     expect(arg.channel).toBe('U12345')
     expect(arg.text).toContain('処理に失敗しました')
+  })
+
+  it.each([
+    ['NOT_A_MEMBER', 'seiton のメンバーではない'],
+    ['TARGET_NOT_A_MEMBER', '転送できませんでした'],
+    ['ALREADY_LINKED', 'すでに seiton に登録されています'],
+    ['LOCATION_NOT_FOUND', '見つかりません'],
+    ['UNKNOWN_CODE', '処理に失敗しました'],
+  ])('web が %s を返したら、対処の分かる文言で伝える', async (code, expected) => {
+    await notifyHandlerError({
+      client,
+      slackUserId: 'U12345',
+      context: 'enrichment_submit',
+      error: new WebApiError(400, JSON.stringify({ code })),
+    })
+
+    expect(postMessage.mock.calls[0]?.[0].text).toContain(expected)
   })
 
   it('コンテキスト付きでログに出力する', async () => {

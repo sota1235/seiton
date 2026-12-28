@@ -12,6 +12,7 @@
 
 **直近の完了**
 
+- Slack で操作した人を、メールアドレスで seiton のメンバーに対応付ける（[ADR 035](adr/035-resolve-slack-users-by-email.md)）。担当者への DM の土台
 - キーの入れ替え。古いキーの設置先・管理者などを新しいキーに引き継ぐ（[ADR 034](adr/034-credential-replacement.md)）。検出した新しいキー側からの提案と、CLI からの操作は未実装（#306）
 - 接続先のラベルから Location のオーナーチームと管理者を設定する機能（[ADR 031](adr/031-owners-from-labels.md)）。実際の Google Cloud・AWS・1Password での動作確認は未実施
 - 公開デモ（[spec-demo.md](specs/spec-demo.md)）。Cloud Run で公開済み
@@ -63,7 +64,7 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 
 ### Phase 5: Slack App
 
-- [ ] 情報の入力を依頼する最初の DM を送る導線。DM の本文、入力モーダル、担当者の変更は残っているが、最初の DM を送る処理はリスク評価の廃止と一緒に削除された（[ADR 014](adr/014-retire-risk-engine.md)）。あわせて、Slack からの操作を `DEFAULT_ORGANIZATION_ID` ではなく対象の組織として扱うように直す（[ADR 032](adr/032-one-slack-workspace-per-deployment.md)）
+- [ ] 情報の入力を依頼する最初の DM を送る導線。DM の本文、入力モーダル、担当者の変更は残っているが、最初の DM を送る処理はリスク評価の廃止と一緒に削除された（[ADR 014](adr/014-retire-risk-engine.md)）。Task 画面のボタンから送り、依頼中であることを表示する。前提になる、Slack のユーザーと seiton のメンバーの対応付けは実装済み（[ADR 035](adr/035-resolve-slack-users-by-email.md)）
 
 ### Phase 9: ローテーション監視
 
@@ -71,7 +72,7 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 - [x] 期限が近い・過ぎた Credential を、1 日 1 回 Slack に通知する（組織で 1 チャンネル）
 - [x] staging の scanner に `SLACK_BOT_TOKEN`・`SEITON_WEB_URL` を渡し、`POST /notify/daily` を叩く Cloud Scheduler を追加する（`sota1235_terraform`）
 - [x] チームごとの通知先（[#38](https://github.com/sota1235/seiton/issues/38)）
-- [ ] 担当者への DM
+- [ ] 担当者への DM。毎週月曜のまとめと、期限の当日に送る。組織ごとに admin が有効にする
 
 ### Phase 10-B: 本番環境・自動デプロイ
 

@@ -112,6 +112,7 @@ describe('runRoute', () => {
     it.each([
       { note: `メモ\n値は ${secret}` },
       { note: '', nested: { list: [{ text: secret }] } },
+      { note: '', nested: { [secret]: true } },
     ])('どの深さにあっても 400 で拒否し、値を返さない', async (input) => {
       const handler = vi.fn()
 

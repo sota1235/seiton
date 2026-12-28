@@ -29,7 +29,4 @@ export const config = {
   get PORT() {
     return parseInt(process.env['PORT'] ?? '3001', 10)
   },
-  get DEFAULT_ORGANIZATION_ID() {
-    return requireEnv('DEFAULT_ORGANIZATION_ID')
-  },
 }

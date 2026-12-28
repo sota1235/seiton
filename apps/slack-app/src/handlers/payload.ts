@@ -41,24 +41,13 @@ export function parseEnrichmentActionValue(raw: string): EnrichmentActionValue |
 export type EnrichmentModalMetadata = {
   locationId: string
   inboxItemId: string
-  organizationId: string
 }
 
 export function parseEnrichmentModalMetadata(raw: string): EnrichmentModalMetadata | null {
   const obj = parseJsonObject(raw)
   if (!obj) return null
-  if (
-    !nonEmptyString(obj['locationId']) ||
-    !nonEmptyString(obj['inboxItemId']) ||
-    !nonEmptyString(obj['organizationId'])
-  ) {
-    return null
-  }
-  return {
-    locationId: obj['locationId'],
-    inboxItemId: obj['inboxItemId'],
-    organizationId: obj['organizationId'],
-  }
+  if (!nonEmptyString(obj['locationId']) || !nonEmptyString(obj['inboxItemId'])) return null
+  return { locationId: obj['locationId'], inboxItemId: obj['inboxItemId'] }
 }
 
 /** 転送先選択モーダルの private_metadata */

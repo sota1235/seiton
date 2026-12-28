@@ -65,6 +65,7 @@
 | ファイル | 内容 |
 |---|---|
 | [../CLAUDE.md](../CLAUDE.md) | 開発規約（テスト方針・DB 処理の指針・ドキュメント更新ルール・push 前チェック） |
+| [aws-external-id-audit.md](guides/aws-external-id-audit.md) | ExternalId の条件を確かめないまま取り込んだ AWS のデータを、運用者が調べて片付ける手順 |
 | [demo.md](guides/demo.md) | 公開デモの動かし方・更新のしかた・デモデータの直し方 |
 | [design-system.md](guides/design-system.md) | web アプリの部品・色・画面のルール |
 | [formal-verification.md](guides/formal-verification.md) | Lean による判定の証明と、本物の実装との突き合わせ |

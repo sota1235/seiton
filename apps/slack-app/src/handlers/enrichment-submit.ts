@@ -33,7 +33,7 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
       return
     }
 
-    const { locationId, organizationId } = metadata
+    const { locationId } = metadata
 
     const serviceId = values['service']?.['service_select']?.selected_option?.value ?? ''
     const keyTypeId = values['key_type']?.['key_type_select']?.selected_option?.value ?? ''
@@ -64,8 +64,8 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
 
     try {
       const result = await webApiClient.submitEnrichment(
-        { locationId, additionalLocationIds, slackUserId, credential },
-        organizationId,
+        { locationId, additionalLocationIds, credential },
+        slackUserId,
       )
 
       // 元の DM に完了メッセージを送信

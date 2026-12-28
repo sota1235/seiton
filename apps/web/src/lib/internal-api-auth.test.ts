@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { type NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
+const mocks = vi.hoisted(() => ({ resolveSlackMember: vi.fn() }))
+vi.mock('./slack-members', () => ({ resolveSlackMember: mocks.resolveSlackMember }))
+
 import { withInternalAuth, MIN_INTERNAL_API_SECRET_LENGTH } from './internal-api-auth'
 
 const originalEnv = process.env
@@ -11,6 +14,7 @@ const VALID_SECRET = 'test-secret-with-sufficient-entropy-0123456789'
 describe('withInternalAuth', () => {
   beforeEach(() => {
     process.env = { ...originalEnv, INTERNAL_API_SECRET: VALID_SECRET }
+    mocks.resolveSlackMember.mockReset().mockResolvedValue({ userId: 'user-1', organizationId: 'org-1' })
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
@@ -68,7 +72,7 @@ describe('withInternalAuth', () => {
     expect(res.status).toBe(401)
   })
 
-  it('x-organization-id ヘッダーがない場合 400 を返す', async () => {
+  it('x-slack-user-id ヘッダーがない場合 400 を返す', async () => {
     const handler = withInternalAuth(async () => NextResponse.json({ ok: true }))
 
     const res = await handler(
@@ -86,7 +90,7 @@ describe('withInternalAuth', () => {
     const res = await handler(
       makeRequest({
         authorization: `Bearer ${VALID_SECRET}`,
-        'x-organization-id': 'org-1',
+        'x-slack-user-id': 'U12345',
       }),
       mockCtx,
     )
@@ -95,8 +99,33 @@ describe('withInternalAuth', () => {
     expect(handlerFn).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
-      { organizationId: 'org-1' },
+      { userId: 'user-1', organizationId: 'org-1' },
     )
+  })
+
+  it('シークレットが違えば、Slack に問い合わせない', async () => {
+    const handler = withInternalAuth(async () => NextResponse.json({ ok: true }))
+
+    await handler(makeRequest({ authorization: 'Bearer wrong', 'x-slack-user-id': 'U12345' }), mockCtx)
+
+    expect(mocks.resolveSlackMember).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['メンバーでなければ 403', () => mocks.resolveSlackMember.mockResolvedValue(null), 403, 'NOT_A_MEMBER'],
+    ['Slack に確かめられなければ 503', () => mocks.resolveSlackMember.mockRejectedValue(new Error('timeout')), 503, 'SLACK_UNAVAILABLE'],
+  ])('操作した人が%s を返し、ハンドラに進まない', async (_label, arrange, status, code) => {
+    arrange()
+    const handlerFn = vi.fn(async () => NextResponse.json({ ok: true }))
+
+    const res = await withInternalAuth(handlerFn)(
+      makeRequest({ authorization: `Bearer ${VALID_SECRET}`, 'x-slack-user-id': 'U12345' }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(status)
+    expect(await res.json()).toMatchObject({ code })
+    expect(handlerFn).not.toHaveBeenCalled()
   })
 
   describe('INTERNAL_API_SECRET の設定検証', () => {
@@ -108,7 +137,7 @@ describe('withInternalAuth', () => {
       const res = await handler(
         makeRequest({
           authorization: 'Bearer anything',
-          'x-organization-id': 'org-1',
+          'x-slack-user-id': 'U12345',
         }),
         mockCtx,
       )
@@ -125,7 +154,7 @@ describe('withInternalAuth', () => {
       const res = await handler(
         makeRequest({
           authorization: `Bearer ${'a'.repeat(MIN_INTERNAL_API_SECRET_LENGTH - 1)}`,
-          'x-organization-id': 'org-1',
+          'x-slack-user-id': 'U12345',
         }),
         mockCtx,
       )
@@ -142,7 +171,7 @@ describe('withInternalAuth', () => {
       const res = await handler(
         makeRequest({
           authorization: `Bearer ${secret}`,
-          'x-organization-id': 'org-1',
+          'x-slack-user-id': 'U12345',
         }),
         mockCtx,
       )
@@ -155,6 +184,7 @@ describe('withInternalAuth', () => {
 describe('withInternalAuth（options 付き）', () => {
   beforeEach(() => {
     process.env = { ...originalEnv, INTERNAL_API_SECRET: VALID_SECRET }
+    mocks.resolveSlackMember.mockReset().mockResolvedValue({ userId: 'user-1', organizationId: 'org-1' })
   })
 
   afterEach(() => {
@@ -163,7 +193,7 @@ describe('withInternalAuth（options 付き）', () => {
 
   const authedHeaders = {
     authorization: `Bearer ${VALID_SECRET}`,
-    'x-organization-id': 'org-1',
+    'x-slack-user-id': 'U12345',
   }
 
   it('認証に失敗した場合はハンドラに進まない', async () => {
@@ -195,6 +225,7 @@ describe('withInternalAuth（options 付き）', () => {
 
     expect(res.status).toBe(200)
     expect(inner).toHaveBeenCalledWith({
+      userId: 'user-1',
       organizationId: 'org-1',
       req,
       params: { id: 'loc-1' },

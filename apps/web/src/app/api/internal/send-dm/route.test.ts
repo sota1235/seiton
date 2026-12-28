@@ -4,6 +4,7 @@ import { type NextRequest } from 'next/server'
 const originalEnv = process.env
 
 const mocks = vi.hoisted(() => ({
+  resolveSlackMember: vi.fn(),
   locationFindFirst: vi.fn(),
   postMessage: vi.fn(),
   getSlackClient: vi.fn(),
@@ -20,6 +21,10 @@ vi.mock('@seiton/db', () => ({
 
 vi.mock('@/lib/slack', () => ({ getSlackClient: mocks.getSlackClient }))
 
+vi.mock('@/lib/slack-members', () => ({
+  resolveSlackMember: mocks.resolveSlackMember,
+}))
+
 import { POST } from './route'
 
 const LOCATION = {
@@ -28,6 +33,7 @@ const LOCATION = {
   path: 'my-org/my-repo',
   service: { id: 'lsvc-gh', name: 'GitHub' },
   organizationId: 'org-1',
+  nhiLinks: [],
 }
 
 function makeRequest(body: unknown, headers: Record<string, string> = {}): NextRequest {
@@ -36,7 +42,7 @@ function makeRequest(body: unknown, headers: Record<string, string> = {}): NextR
     headers: {
       'Content-Type': 'application/json',
       authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
-      'x-organization-id': 'org-1',
+      'x-slack-user-id': 'U12345',
       ...headers,
     },
     body: JSON.stringify(body),
@@ -54,6 +60,7 @@ const validBody = {
 describe('POST /api/internal/send-dm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.resolveSlackMember.mockResolvedValue({ userId: 'user-1', organizationId: 'org-1' })
     process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
     mocks.getSlackClient.mockReturnValue({ chat: { postMessage: mocks.postMessage } })
     mocks.postMessage.mockResolvedValue({ ok: true })
@@ -78,22 +85,6 @@ describe('POST /api/internal/send-dm', () => {
 
     expect(res.status).toBe(401)
     expect(mocks.postMessage).not.toHaveBeenCalled()
-  })
-
-  it('x-organization-id が無い場合 400 を返す', async () => {
-    const res = await POST(
-      new Request('http://localhost/api/internal/send-dm', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
-        },
-        body: JSON.stringify(validBody),
-      }) as unknown as NextRequest,
-      mockCtx,
-    )
-
-    expect(res.status).toBe(400)
   })
 
   it('バリデーションエラーの場合 400 を返す', async () => {
@@ -131,6 +122,31 @@ describe('POST /api/internal/send-dm', () => {
 
     expect(mocks.locationFindFirst).toHaveBeenCalledTimes(1)
     expect(mocks.locationFindFirst.mock.calls[0]?.[0]).toHaveProperty('where')
+  })
+
+  it.each([
+    ['メンバーでない人', null],
+    ['ほかの組織のメンバー', { userId: 'user-2', organizationId: 'org-2' }],
+  ])('転送先が%sなら、DM を送らず 400 を返す', async (_label, target) => {
+    mocks.resolveSlackMember.mockImplementation(async (id: string) =>
+      id === 'U67890' ? target : { userId: 'user-1', organizationId: 'org-1' },
+    )
+
+    const res = await POST(makeRequest(validBody), mockCtx)
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ code: 'TARGET_NOT_A_MEMBER' })
+    expect(mocks.postMessage).not.toHaveBeenCalled()
+  })
+
+  it('すでに紐付いている Location なら、DM を送らず 409 を返す', async () => {
+    mocks.locationFindFirst.mockResolvedValue({ ...LOCATION, nhiLinks: [{ id: 'link-1' }] })
+
+    const res = await POST(makeRequest(validBody), mockCtx)
+
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'ALREADY_LINKED' })
+    expect(mocks.postMessage).not.toHaveBeenCalled()
   })
 
   it('Slack API が失敗した場合 502 を返す', async () => {

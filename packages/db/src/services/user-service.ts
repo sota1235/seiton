@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne, notExists } from 'drizzle-orm'
+import { and, eq, isNull, ne, notExists, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { UserRole } from '@seiton/shared'
 import { db } from '../index'
@@ -47,6 +47,16 @@ async function lockAdminsAndFindTarget(tx: Tx, organizationId: string, targetUse
   if (!target) throw new UserServiceError('ユーザーが見つかりません', 'NOT_FOUND')
 
   return { target, adminIds: admins.map((admin) => admin.id) }
+}
+
+/** 在籍中のユーザーをメールアドレスで引く。大文字小文字の違いは無視し、1 人に決まらなければ null */
+export async function findActiveUserByEmail(email: string): Promise<{ id: string; organizationId: string } | null> {
+  const rows = await db
+    .select({ id: users.id, organizationId: users.organizationId })
+    .from(users)
+    .where(and(eq(sql`lower(${users.email})`, email.toLowerCase()), isNull(users.removedAt)))
+    .limit(2)
+  return rows.length === 1 ? rows[0]! : null
 }
 
 export type UpdateUserRoleParams = {

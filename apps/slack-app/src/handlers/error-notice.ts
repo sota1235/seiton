@@ -1,4 +1,5 @@
 import { describeError } from '@seiton/shared/describe-error'
+import { WebApiError } from '../client/web-api'
 
 /**
  * Slack ハンドラの失敗をユーザーに伝えるためのユーティリティ。
@@ -19,6 +20,18 @@ export type MessagePoster = {
 const ERROR_MESSAGE =
   '⚠️ 処理に失敗しました。時間をおいて再度お試しください。解消しない場合は管理者にお問い合わせください。'
 
+export const ALREADY_LINKED_MESSAGE = 'ℹ️ このシークレットの情報は、すでに seiton に登録されています。回答は不要です。'
+
+/** 利用者が自分で対処できるエラーの案内。web の Internal API が返す code で引く */
+const MESSAGES_BY_CODE: Record<string, string> = {
+  NOT_A_MEMBER:
+    '⚠️ seiton のメンバーではないため、操作できません。Slack と同じメールアドレスで seiton に参加しているか確かめてください。',
+  TARGET_NOT_A_MEMBER:
+    '⚠️ 選んだ人は、あなたと同じ組織の seiton のメンバーではないため、転送できませんでした。ほかの人を選んでください。',
+  ALREADY_LINKED: ALREADY_LINKED_MESSAGE,
+  LOCATION_NOT_FOUND: '⚠️ 対象のシークレットが見つかりません。すでに削除されたか、別の組織のものです。',
+}
+
 /**
  * ハンドラ内で発生したエラーをログに出し、発火ユーザーに DM で通知する。
  *
@@ -34,8 +47,11 @@ export async function notifyHandlerError(params: {
   const { client, slackUserId, context, error } = params
   console.error(`[slack-app] ${context} failed:`, describeError(error))
 
+  const code = error instanceof WebApiError ? error.code : null
+  const text = (code && MESSAGES_BY_CODE[code]) || ERROR_MESSAGE
+
   try {
-    await client.chat.postMessage({ channel: slackUserId, text: ERROR_MESSAGE })
+    await client.chat.postMessage({ channel: slackUserId, text })
   } catch (notifyError) {
     console.error(`[slack-app] ${context}: failed to notify user ${slackUserId}:`, describeError(notifyError))
   }

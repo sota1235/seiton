@@ -5,10 +5,26 @@ import { containsSecretValue } from '@seiton/shared'
 export const SECRET_INPUT_ERROR =
   'キーやトークンの値とみられる文字列が入っているため、保存しませんでした。値を消して、もう一度保存してください。キーを区別するには末尾の 4 文字を使います。'
 
-function hasSecretValue(value: unknown): boolean {
-  if (typeof value === 'string') return containsSecretValue(value)
-  if (Array.isArray(value)) return value.some(hasSecretValue)
-  if (value !== null && typeof value === 'object') return Object.values(value).some(hasSecretValue)
+/**
+ * 入れ子を含むすべての文字列に、キーの値とみられるものがあるか。
+ * オブジェクトのキーも調べる（permissions.details のように、キーを自由に決められる項目がある）。
+ * 深い入れ子や長い配列でスタックがあふれないよう、再帰と配列の展開を使わない
+ */
+function hasSecretValue(root: unknown): boolean {
+  const pending: unknown[] = [root]
+  while (pending.length > 0) {
+    const value = pending.pop()
+    if (typeof value === 'string') {
+      if (containsSecretValue(value)) return true
+    } else if (Array.isArray(value)) {
+      for (const item of value) pending.push(item)
+    } else if (value !== null && typeof value === 'object') {
+      for (const [key, item] of Object.entries(value)) {
+        if (containsSecretValue(key)) return true
+        pending.push(item)
+      }
+    }
+  }
   return false
 }
 
@@ -26,9 +42,7 @@ export function secretInputResponse(body: unknown, secretFields: SecretFields = 
   if (secretFields === 'all') return null
   const target =
     body !== null && typeof body === 'object' && !Array.isArray(body)
-      ? Object.entries(body)
-          .filter(([key]) => !secretFields.includes(key))
-          .map(([, value]) => value)
+      ? Object.fromEntries(Object.entries(body).filter(([key]) => !secretFields.includes(key)))
       : body
   return hasSecretValue(target)
     ? NextResponse.json({ error: SECRET_INPUT_ERROR, code: 'SECRET_DETECTED' }, { status: 400 })

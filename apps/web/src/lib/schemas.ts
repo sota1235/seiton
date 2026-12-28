@@ -4,6 +4,9 @@ import {
   API_TOKEN_NAME_MAX_LENGTH,
   API_TOKEN_SCOPES,
   CREDENTIAL_NAME_MAX_LENGTH,
+  PERMISSION_DETAILS_MAX_DEPTH,
+  PERMISSION_DETAILS_MAX_LENGTH,
+  isPermissionDetailsWithinLimits,
 } from '@seiton/shared'
 
 /** CUID2 ID スキーマ（全リソースの ID 共通） */
@@ -30,7 +33,13 @@ export const permissionsSchema = z.object({
   source: z.enum(['scanner', 'manual']),
   summary: z.string().max(200).optional(),
   freeText: z.string().max(5000).optional(),
-  details: z.record(z.string(), z.unknown()).optional(),
+  // 任意のキーと入れ子を受け付けるため、深さと大きさで上限を決める
+  details: z
+    .record(z.string(), z.unknown())
+    .refine(isPermissionDetailsWithinLimits, {
+      message: `details は、入れ子を ${PERMISSION_DETAILS_MAX_DEPTH} 段まで、JSON にした長さを ${PERMISSION_DETAILS_MAX_LENGTH} 文字までにしてください`,
+    })
+    .optional(),
 }).nullable()
 
 /** 機密レベルスキーマ */
