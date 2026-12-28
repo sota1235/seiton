@@ -232,14 +232,20 @@ export async function recordIntegrationCredentialDeletion(
 
   const existing = await findOwnedIntegration(integrationId, organizationId)
 
-  await createAuditLog({
-    organizationId,
-    actor,
-    action: AUDIT_ACTIONS.INTEGRATION_CREDENTIAL_DELETE,
-    resourceType: RESOURCE_TYPES.INTEGRATION,
-    resourceId: integrationId,
-    before: { integrationType: existing.type },
-  })
+  // 認証情報は別の DB にあり、削除と同じトランザクションにはできない
+  await db.transaction((tx) =>
+    createAuditLog(
+      {
+        organizationId,
+        actor,
+        action: AUDIT_ACTIONS.INTEGRATION_CREDENTIAL_DELETE,
+        resourceType: RESOURCE_TYPES.INTEGRATION,
+        resourceId: integrationId,
+        before: { integrationType: existing.type },
+      },
+      tx,
+    ),
+  )
 }
 
 function pick(source: Record<string, unknown>, keys: string[]): Record<string, unknown> {

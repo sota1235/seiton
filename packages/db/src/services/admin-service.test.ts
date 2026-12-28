@@ -24,8 +24,7 @@ vi.mock('../index', () => ({
       locationAdmins: { findFirst: mocks.findFirstLocationAdmins },
       integrations: { findFirst: mocks.findFirstIntegrations },
     },
-    insert: mocks.insert,
-    delete: mocks.deleteFn,
+    transaction: (fn: (tx: unknown) => unknown) => fn({ insert: mocks.insert, delete: mocks.deleteFn }),
   },
 }))
 
@@ -79,6 +78,7 @@ describe('addCredentialAdmin', () => {
         resourceId: 'sub-1',
         after: { userId: 'user-2' },
       }),
+      expect.anything(),
     )
   })
 
@@ -129,6 +129,7 @@ describe('removeCredentialAdmin', () => {
         resourceId: 'sub-1',
         before: { userId: 'user-2' },
       }),
+      expect.anything(),
     )
   })
 
@@ -182,6 +183,7 @@ describe('addLocationAdmin', () => {
         resourceId: 'loc-1',
         after: { userId: 'user-2' },
       }),
+      expect.anything(),
     )
   })
 
@@ -232,6 +234,7 @@ describe('removeLocationAdmin', () => {
         resourceId: 'loc-1',
         before: { userId: 'user-2' },
       }),
+      expect.anything(),
     )
   })
 

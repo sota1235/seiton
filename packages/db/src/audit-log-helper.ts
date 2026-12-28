@@ -1,10 +1,11 @@
 import { createId } from '@paralleldrive/cuid2'
-import { db } from './index'
+import type { db } from './index'
 import { auditLogs } from './schema/audit-logs'
 import type { ResourceType, AuditAction } from './audit-log-constants'
 import { assertValidActor, type Actor } from './actor'
 
-type DbExecutor = { insert: typeof db.insert }
+/** トランザクションの中でだけ手に入る実行者。`db` は rollback を持たないため渡せない */
+type Transaction = Pick<Parameters<Parameters<typeof db.transaction>[0]>[0], 'insert' | 'rollback'>
 
 export type CreateAuditLogParams = {
   organizationId: string
@@ -18,13 +19,14 @@ export type CreateAuditLogParams = {
 
 /**
  * 監査ログを 1 件記録する。actor は書き込み前に検査し、api_token なのにトークン ID が無い
- * （または他の種別にトークン ID が混入している）レコードを残さない
+ * （または他の種別にトークン ID が混入している）レコードを残さない。
+ *
+ * 変更だけが残って履歴に出ないことがないよう、変更と同じトランザクションを必ず渡す
  */
-export async function createAuditLog(params: CreateAuditLogParams, tx?: DbExecutor): Promise<void> {
+export async function createAuditLog(params: CreateAuditLogParams, tx: Transaction): Promise<void> {
   assertValidActor(params.actor)
 
-  const executor = tx ?? db
-  await executor.insert(auditLogs).values({
+  await tx.insert(auditLogs).values({
     id: createId(),
     organizationId: params.organizationId,
     actorType: params.actor.actorType,
