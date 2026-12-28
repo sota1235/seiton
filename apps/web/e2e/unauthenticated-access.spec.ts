@@ -37,6 +37,11 @@ const routes = fs
 
 const toUrl = (route: string) => route.replace(/\[[^\]]+\]/g, 'x')
 const isInternalApi = (route: string) => route.startsWith(INTERNAL_API_PREFIX)
+/** Internal API が公開しているメソッド。GET で決め打ちすると、POST だけの API は 405 になり認証を確かめられない */
+const exportedMethods = (route: string) => {
+  const source = fs.readFileSync(path.join(APP_DIR, route, 'route.ts'), 'utf8')
+  return [...source.matchAll(/^export const (GET|POST|PUT|PATCH|DELETE)\b/gm)].map((match) => match[1]!)
+}
 const isApi = (route: string) => route.startsWith('/api/')
 
 const protectedRoutes = routes.filter((route) => !PUBLIC_ROUTES.includes(route) && !isInternalApi(route))
@@ -63,10 +68,13 @@ test.describe('未ログインでのアクセス', () => {
 
   for (const route of routes.filter(isInternalApi)) {
     test(`${route} はシークレットがなければ何も返さない`, async ({ request }) => {
-      const res = await request.get(toUrl(route), { maxRedirects: 0 })
+      const methods = exportedMethods(route)
+      expect(methods).not.toEqual([])
+      for (const method of methods) {
+        const res = await request.fetch(toUrl(route), { method, maxRedirects: 0 })
 
-      // GET のない API は、認証より前に 405 になる
-      expect([401, 405]).toContain(res.status())
+        expect(res.status(), method).toBe(401)
+      }
     })
   }
 

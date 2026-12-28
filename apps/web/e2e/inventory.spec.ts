@@ -315,6 +315,7 @@ test.describe('Inventory', () => {
     // 一覧のデフォルト（稼働中のみ）には出ない
     await page.goto('/inventory')
     await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await expect(page.getByText('Location が見つかりませんでした。')).toBeVisible()
     await expect(page.getByText(identifier)).toBeHidden()
 
     // アーカイブのみフィルタで表示される
@@ -676,6 +677,7 @@ test.describe('Inventory', () => {
 
     failing = false
     await page.getByRole('button', { name: '再読み込み' }).click()
+    await expect(page.getByText('Credential が見つかりませんでした。')).toBeVisible()
     await expect(page.getByText('読み込みに失敗しました。')).toBeHidden()
   })
 

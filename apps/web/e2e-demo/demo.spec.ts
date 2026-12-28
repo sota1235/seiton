@@ -84,7 +84,7 @@ test('変更する API は、どれも 403 で拒否する', async ({ request })
     request.put('/api/settings/slack-notification', { data: { channelId: null } }),
     request.post('/api/cli/auth/exchange', { data: {} }),
     // API トークンのヘッダーを付けても、入口の判定は変わらない
-    request.post('/api/teams', { data: { name: 'x' }, headers: { Authorization: 'Bearer seiton_x' } }),
+    request.post('/api/teams', { data: { name: 'x' }, headers: { Authorization: `Bearer seiton_pat_${'a'.repeat(43)}` } }),
   ])
 
   expect(responses.map((res) => res.status())).toEqual(responses.map(() => 403))

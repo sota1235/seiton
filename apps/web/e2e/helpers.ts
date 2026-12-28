@@ -439,6 +439,66 @@ export async function seedOtherOrganizationIntegration(): Promise<{ integrationI
   return { integrationId }
 }
 
+export type OtherOrganization = {
+  integrationId: string
+  userId: string
+  teamId: string
+  serviceId: string
+  keyTypeId: string
+  credentialId: string
+  locationId: string
+  noteId: string
+  templateId: string
+}
+
+/**
+ * E2E 組織とは別の組織に、画面と API が扱う種類の行を 1 つずつ作る。
+ * 名前にはすべて label を含めるので、検索語にして「自分の組織のものだけが返る」ことを確かめられる
+ */
+export async function seedOtherOrganization(label: string): Promise<OtherOrganization> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const {
+    organizations, users, teams, services, credentialKeyTypes, locationTypes,
+    integrations, identityCredentials, identityLocations, notes, noteTemplates,
+  } = await import('@seiton/db')
+
+  const organizationId = crypto.randomUUID()
+  const typeId = crypto.randomUUID()
+  const ids: OtherOrganization = {
+    integrationId: crypto.randomUUID(),
+    userId: crypto.randomUUID(),
+    teamId: crypto.randomUUID(),
+    serviceId: crypto.randomUUID(),
+    keyTypeId: crypto.randomUUID(),
+    credentialId: crypto.randomUUID(),
+    locationId: crypto.randomUUID(),
+    noteId: crypto.randomUUID(),
+    templateId: crypto.randomUUID(),
+  }
+  const { serviceId, keyTypeId } = ids
+
+  await withDirectDb((db) =>
+    db.transaction(async (tx) => {
+      await tx.insert(organizations).values({ id: organizationId, name: label })
+      await tx.insert(users).values({ id: ids.userId, organizationId, email: `${label}@other.example.com`, name: label })
+      await tx.insert(teams).values({ id: ids.teamId, organizationId, name: label })
+      await tx.insert(services).values({ id: serviceId, organizationId, name: label })
+      await tx.insert(credentialKeyTypes).values({ id: keyTypeId, serviceId, name: 'API Key' })
+      await tx.insert(locationTypes).values({ id: typeId, serviceId, name: 'Repository' })
+      await tx.insert(integrations).values({
+        id: ids.integrationId, organizationId, type: 'github', displayName: label, config: {},
+      })
+      await tx.insert(identityCredentials).values({ id: ids.credentialId, organizationId, serviceId, keyTypeId, name: label })
+      await tx.insert(identityLocations).values({
+        id: ids.locationId, organizationId, serviceId, typeId, identifier: label, path: '',
+      })
+      await tx.insert(notes).values({ id: ids.noteId, organizationId, title: label })
+      await tx.insert(noteTemplates).values({ id: ids.templateId, organizationId, name: label, body: label })
+    }),
+  )
+  return ids
+}
+
 /**
  * 進行中（queued）のスキャンログを直接投入する。
  * 「スキャン中は切断できない」等、進行中スキャンがある状態の挙動を E2E で再現するために使う
