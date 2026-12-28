@@ -21,6 +21,13 @@ Slack との双方向通信を一手に担うサービス。
 | Interactivity & Shortcuts | 有効（Request URL: `https://<slack-app-url>/slack/events`） |
 | エンドポイント | `POST /slack/events`（Bolt.js が Events API・Interactivity を統合処理） |
 
+### 2.1 組織との関係
+
+1 つのデプロイにつなぐ Slack App とワークスペースは 1 つで、同じデプロイの組織はすべてそれを使う（[ADR 032](../adr/032-one-slack-workspace-per-deployment.md)）。
+
+- **seiton → Slack**: 通知先のチャンネルは、組織とチームごとに選ぶ（§7）
+- **Slack → seiton**: 環境変数 `DEFAULT_ORGANIZATION_ID` の組織として扱う。最初の DM を送る導線を作るときに、対象の Location が属する組織を使うように直す
+
 ---
 
 ## 3. JIT Enrichment フロー
