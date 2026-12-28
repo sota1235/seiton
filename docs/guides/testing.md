@@ -33,7 +33,7 @@ Route Handler から DB を直接更新すると、サービス層の検証と�
   1. 2 回目のスキャンで取得に失敗しても、既存の行がアーカイブされない
   2. 取得に成功して本当に消えていれば、アーカイブされる
 
-例は `jobs/scanner/src/github.integration.test.ts` の「Organization のシークレットの取得失敗は…」。
+例は `jobs/scanner/src/gcp.integration.test.ts`。Location をアーカイブするスキャナは、どれも `*.integration.test.ts` を持つ。連携を足したら同じ形で追加する（前提データは `integration-test-fixture.ts` で作る）。
 
 ## 意味のないテストを書かない
 

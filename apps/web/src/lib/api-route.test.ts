@@ -82,6 +82,27 @@ describe('runRoute', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
+  it.each(['{"name":', ''])('body が JSON でなければ（%j）、400 INVALID_JSON を返す', async (text) => {
+    const handler = vi.fn()
+    const req = new Request('http://localhost/api/test', { method: 'POST', body: text }) as unknown as NextRequest
+
+    const res = await runRoute(req, { params: Promise.resolve({}) }, authCtx, { body: bodySchema }, handler)
+
+    expect(res.status).toBe(400)
+    expect((await res.json()).code).toBe('INVALID_JSON')
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('body を読む途中の通信の失敗は、入力の誤りとして扱わない', async () => {
+    const err = new TypeError('terminated')
+    const req = makeRequest({ name: 'x' })
+    vi.spyOn(req, 'json').mockRejectedValue(err)
+
+    await expect(
+      runRoute(req, { params: Promise.resolve({}) }, authCtx, { body: bodySchema }, vi.fn()),
+    ).rejects.toBe(err)
+  })
+
   describe('キーの値の検査', () => {
     // 本物の値と間違われないよう、実行時に組み立てる
     const secret = `ghp_${'aB3dE6gH9k'.repeat(4)}`
