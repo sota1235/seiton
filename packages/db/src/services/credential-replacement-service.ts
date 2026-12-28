@@ -18,7 +18,7 @@ import { isUniqueViolation } from './db-errors'
 import { assertNotManagedByIntegration } from './managed-inventory-service'
 
 /**
- * キーの入れ替え（docs/adr/033-credential-replacement.md）。
+ * キーの入れ替え（docs/adr/034-credential-replacement.md）。
  * 古いキーの Location・管理者などを新しいキーに引き継ぎ、入れ替え元を記録する。
  * 確認画面（getReplacementPreview）と実行（replaceCredential）は、同じ関数で引き継ぐものを集める
  */

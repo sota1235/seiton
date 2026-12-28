@@ -12,7 +12,7 @@
 
 **直近の完了**
 
-- キーの入れ替え。古いキーの設置先・管理者などを新しいキーに引き継ぐ（[ADR 033](adr/033-credential-replacement.md)）。検出した新しいキー側からの提案と、CLI からの操作は未実装（#306）
+- キーの入れ替え。古いキーの設置先・管理者などを新しいキーに引き継ぐ（[ADR 034](adr/034-credential-replacement.md)）。検出した新しいキー側からの提案と、CLI からの操作は未実装（#306）
 - 接続先のラベルから Location のオーナーチームと管理者を設定する機能（[ADR 031](adr/031-owners-from-labels.md)）。実際の Google Cloud・AWS・1Password での動作確認は未実施
 - 公開デモ（[spec-demo.md](specs/spec-demo.md)）。Cloud Run で公開済み
 - Phase 15 の手順 2・3: GitHub Issues への接続、Task 画面からの Issue の作成、双方向の同期

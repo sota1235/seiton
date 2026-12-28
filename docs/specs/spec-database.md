@@ -147,7 +147,7 @@ CREATE TABLE identity_locations (
   -- 手動 Location はインテグレーションに紐づかないため NULL（Manual インテグレーションは廃止）
   integration_id  TEXT REFERENCES integrations(id),
   -- この認証情報を預かっているインテグレーション（システム管理の行だけ）
-  replaces_credential_id TEXT UNIQUE REFERENCES identity_credentials(id) ON DELETE SET NULL, -- 入れ替え元（前に使っていたキー）。書き手は人だけ（ADR 033）
+  replaces_credential_id TEXT UNIQUE REFERENCES identity_credentials(id) ON DELETE SET NULL, -- 入れ替え元（前に使っていたキー）。書き手は人だけ（ADR 034）
   managed_integration_id TEXT UNIQUE REFERENCES integrations(id),
   service_id      TEXT NOT NULL REFERENCES services(id),
   type_id         TEXT NOT NULL REFERENCES location_types(id),

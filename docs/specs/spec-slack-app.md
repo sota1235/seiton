@@ -141,6 +141,8 @@ seitonが新しいシークレットを検知しました 🔍
 □ GitHub Actions Secret — STRIPE_KEY (repo-staging)
 ```
 
+候補が 10 件を超えるときは、Slack のチェックボックスの上限のため、複数選択のメニューで表示する（最大 100 件。超えた分は件数だけを伝える）。
+
 チェックされた Location すべてを同一 Credential として `nhi_links` に登録する。チェックされなかった Location は紐付けない（`additionalLocationIds` に含めずに送る）。
 
 ### 3.6 「わからない / 担当者でない」フロー

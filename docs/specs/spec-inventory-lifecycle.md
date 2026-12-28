@@ -247,7 +247,7 @@ stateDiagram
 
 ## 13. キーの入れ替え
 
-ローテーションで別のキーが発行されたとき、古い Credential の情報を新しい Credential に引き継ぐ。決めた理由は [ADR 033](../adr/033-credential-replacement.md) を参照。
+ローテーションで別のキーが発行されたとき、古い Credential の情報を新しい Credential に引き継ぐ。決めた理由は [ADR 034](../adr/034-credential-replacement.md) を参照。
 
 - 新しい Credential の `replaces_credential_id` に古い Credential の ID を入れる。一意制約により、1 つのキーの入れ替え先は 1 つだけになる
 - 実行できる条件: 両方が同じ組織・サービス・キータイプで `active`、どちらもセルフインベントリの管理行ではない、古いキーに入れ替え先がない、新しいキーが入れ替え元にも入れ替え先にもなっていない

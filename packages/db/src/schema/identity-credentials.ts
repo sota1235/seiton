@@ -49,7 +49,7 @@ export const identityCredentials = pgTable('identity_credentials', {
   // 廃止予定を宣言した理由のメモ。宣言の取り消しで NULL に戻る（監査ログには残る）
   plannedActionNote: varchar('planned_action_note', { length: 500 }),
   // このキーの前に使っていたキー（入れ替え元）。古いキーから情報を引き継いだときに入る
-  // （docs/adr/033-credential-replacement.md）。書き手は人間のみ
+  // （docs/adr/034-credential-replacement.md）。書き手は人間のみ
   replacesCredentialId: varchar('replaces_credential_id', { length: 36 })
     .references((): AnyPgColumn => identityCredentials.id, { onDelete: 'set null' }),
   // セットされている場合、この行は当該インテグレーションの認証情報を表すシステム管理レコード
