@@ -62,7 +62,7 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 
 ### Phase 5: Slack App
 
-- [ ] 情報の入力を依頼する最初の DM を送る導線。DM の本文、入力モーダル、担当者の変更は残っているが、最初の DM を送る処理はリスク評価の廃止と一緒に削除された（[ADR 014](adr/014-retire-risk-engine.md)）
+- [ ] 情報の入力を依頼する最初の DM を送る導線。DM の本文、入力モーダル、担当者の変更は残っているが、最初の DM を送る処理はリスク評価の廃止と一緒に削除された（[ADR 014](adr/014-retire-risk-engine.md)）。あわせて、Slack からの操作を `DEFAULT_ORGANIZATION_ID` ではなく対象の組織として扱うように直す（[ADR 032](adr/032-one-slack-workspace-per-deployment.md)）
 
 ### Phase 9: ローテーション監視
 
