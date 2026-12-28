@@ -768,4 +768,42 @@ test.describe('Inventory', () => {
     const detail = await (await request.get(`/api/inventory/credentials/${credential.id}`)).json()
     expect(detail.credential.lastRotatedAt).toBe(lastRotatedAt)
   })
+
+  test('権限の詳細（permissions.details）は、キーに入った値と上限を超える内容を保存しない', async ({ request }) => {
+    const fixture = await createServiceFixture(request)
+    const body = (details: unknown) => ({
+      serviceId: fixture.serviceId,
+      keyTypeId: fixture.keyTypeId,
+      permissions: { source: 'scanner', details },
+    })
+    // 本物の値と間違われないよう、実行時に組み立てる
+    const secret = `ghp_${'aB3dE6gH9k'.repeat(4)}`
+
+    const withSecretKey = await request.post('/api/inventory/credentials', { data: body({ [secret]: true }) })
+    expect(withSecretKey.status()).toBe(400)
+    expect((await withSecretKey.json()).code).toBe('SECRET_DETECTED')
+
+    // 深い入れ子は、500 ではなく上限の案内つきの 400 で断る。文字列で組み立てて送る
+    const depth = 5000
+    const tooDeep = await request.post('/api/inventory/credentials', {
+      headers: { 'content-type': 'application/json' },
+      data: JSON.stringify(body('DEEP')).replace('"DEEP"', `${'{"child":'.repeat(depth)}1${'}'.repeat(depth)}`),
+    })
+    expect(tooDeep.status()).toBe(400)
+    expect(await tooDeep.text()).toContain('8 段まで')
+
+    // 更新も同じ検証を通る
+    const details = { apiTargets: [{ service: 'maps.googleapis.com', methods: ['GET'] }] }
+    const created = await request.post('/api/inventory/credentials', { data: body(details) })
+    expect(created.status()).toBe(201)
+    const { credential } = await created.json()
+    const tooLong = await request.patch(`/api/inventory/credentials/${credential.id}`, {
+      data: { permissions: { source: 'scanner', details: { note: 'a'.repeat(10_000) } } },
+    })
+    expect(tooLong.status()).toBe(400)
+
+    // 断った更新は反映されず、上限に収まる内容はそのまま残る
+    const detail = await (await request.get(`/api/inventory/credentials/${credential.id}`)).json()
+    expect(detail.credential.permissions).toEqual({ source: 'scanner', details })
+  })
 })
