@@ -1,13 +1,13 @@
 import type { App } from '@slack/bolt'
 import type { WebApiClient } from '../client/web-api'
-import { parseReassignModalMetadata } from './payload'
+import { parseInputRequestPayload } from './payload'
 import { notifyHandlerError, type MessagePoster } from './error-notice'
 
 export function registerReassignOwnerSubmit(app: App, webApiClient: WebApiClient) {
   app.view('reassign_owner_submit', async ({ ack, view, body, client }) => {
     await ack()
 
-    const metadata = parseReassignModalMetadata(view.private_metadata)
+    const metadata = parseInputRequestPayload(view.private_metadata)
     if (!metadata) {
       console.error(
         '[slack-app] reassign_owner_submit: invalid private_metadata:',
@@ -23,19 +23,12 @@ export function registerReassignOwnerSubmit(app: App, webApiClient: WebApiClient
 
     try {
       // DM 転送
-      await webApiClient.sendDm(
-        {
-          inboxItemId: metadata.inboxItemId,
-          locationId: metadata.locationId,
-          targetSlackUserId: targetUserId,
-        },
-        body.user.id,
-      )
+      await webApiClient.forwardInputRequest(metadata.locationId, targetUserId, body.user.id)
 
       // 元ユーザーに転送完了メッセージを送信
       await client.chat.postMessage({
         channel: body.user.id,
-        text: '➡️ 他の担当者に確認を転送しました。',
+        text: '依頼を転送しました。',
       })
     } catch (error) {
       await notifyHandlerError({

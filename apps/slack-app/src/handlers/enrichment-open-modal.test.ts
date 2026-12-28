@@ -59,7 +59,7 @@ describe('enrichment_open_modal handler', () => {
         user: { id: 'U12345' },
         actions: [{
           type: 'button',
-          value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
+          value: JSON.stringify({ locationId: 'loc-1' }),
         }],
       },
       client: { views: { open: mocks.viewsOpen } },
@@ -94,14 +94,14 @@ describe('enrichment_open_modal handler', () => {
         type: 'block_actions',
         trigger_id: 'trigger-123',
         user: { id: 'U12345' },
-        actions: [{ type: 'button', value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }) }],
+        actions: [{ type: 'button', value: JSON.stringify({ locationId: 'loc-1' }) }],
       },
       client: { views: { open: mocks.viewsOpen } },
     })
 
     const metadata = vi.mocked(buildEnrichmentModal).mock.calls[0]![1]
     expect(metadata.length).toBeLessThanOrEqual(3000)
-    expect(JSON.parse(metadata)).toMatchObject({ locationId: 'loc-1', inboxItemId: 'inbox-1' })
+    expect(JSON.parse(metadata)).toMatchObject({ locationId: 'loc-1' })
     expect('cachedLocationDetail' in JSON.parse(metadata)).toBe(cached)
   })
 
@@ -121,7 +121,7 @@ describe('enrichment_open_modal handler', () => {
         type: 'block_actions',
         trigger_id: 'trigger-123',
         user: { id: 'U12345' },
-        actions: [{ type: 'button', value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }) }],
+        actions: [{ type: 'button', value: JSON.stringify({ locationId: 'loc-1' }) }],
       },
       client: { views: { open: mocks.viewsOpen }, chat: { postMessage } },
     })
@@ -144,7 +144,7 @@ describe('enrichment_open_modal handler', () => {
         user: { id: 'U12345' },
         actions: [{
           type: 'button',
-          value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
+          value: JSON.stringify({ locationId: 'loc-1' }),
         }],
       },
       client: { views: { open: mocks.viewsOpen }, chat: { postMessage } },
@@ -170,7 +170,7 @@ describe('enrichment_open_modal handler', () => {
         type: 'block_actions',
         trigger_id: 'trigger-123',
         user: { id: 'U12345' },
-        actions: [{ type: 'button', value: JSON.stringify({ locationId: 'loc-1' }) }],
+        actions: [{ type: 'button', value: '{}' }],
       },
       client: { views: { open: mocks.viewsOpen } },
     })

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { hasPermission } from '@seiton/shared'
 import { withAuth } from '@/lib/api-auth'
+import { canSendInputRequests } from '@/lib/input-request'
 import { TASK_TAB_VALUES, TASK_TYPES, type TaskType } from '@/lib/task-types'
 import {
   getUnlinkedTasks,
@@ -30,6 +31,7 @@ import {
   countArchivedButPresentTasks,
   getLeakedTasks,
   findIssueIntegration,
+  listInputRequests,
   listOpenIssueLinks,
   type TaskItem,
 } from '@seiton/db'
@@ -93,7 +95,7 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
   const { type, myTask, includeDismissed } = parsed.data
   const filterUserId = myTask === 'true' ? userId : undefined
 
-  const [leaks, others, issueIntegration, issueLinks] = await Promise.all([
+  const [leaks, others, issueIntegration, issueLinks, inputRequests] = await Promise.all([
     getLeakedTasks(organizationId, filterUserId),
     Promise.all(
       TASK_TYPES.filter((taskType) => taskType !== 'leaked').map((taskType) =>
@@ -102,6 +104,7 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
     ),
     findIssueIntegration(organizationId),
     listOpenIssueLinks(organizationId),
+    listInputRequests(organizationId),
   ])
 
   const leakRows = type === 'leaked' && includeDismissed === 'true' ? [...leaks.open, ...leaks.dismissed] : leaks.open
@@ -116,6 +119,9 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
   return NextResponse.json({
     tasks,
     issueLinks,
+    inputRequests,
+    // 未紐付けの Location の情報の入力を、Slack で依頼できるか
+    canRequestInput: canSendInputRequests() && hasPermission(role, 'inventory', 'update'),
     // 対応不要にした漏洩があるか（一覧に出す切り替えを見せるかどうかに使う）
     hasDismissedLeaks: leaks.dismissed.length > 0,
     // Issue の作成と、紐付けの解除ができるか

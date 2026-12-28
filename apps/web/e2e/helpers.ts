@@ -2,7 +2,7 @@ import { expect, type APIRequestContext } from '@playwright/test'
 import { and, count, eq, ne } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
-import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_ORG, type E2EUser } from './env'
+import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_MEMBER_USER, E2E_ORG, type E2EUser } from './env'
 
 /**
  * E2E テスト用ヘルパー。
@@ -660,6 +660,21 @@ export async function seedIssueLink(params: {
     })
   })
   return { id, subjectType: 'credential', subjectId: params.credentialId, number: params.number, url, status, assignee }
+}
+
+/** 入力の依頼を直接投入する。DM の送信（Slack）は通さない */
+export async function seedInputRequest(params: { locationId: string; status: 'waiting' | 'declined' }) {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { inputRequests } = await import('@seiton/db')
+  const requestedAt = new Date()
+  await withDirectDb(async (db) => {
+    const values = { ...params, requestedBy: E2E_ADMIN_USER.id, requestedTo: E2E_MEMBER_USER.id, requestedAt }
+    await db
+      .insert(inputRequests)
+      .values({ ...values, organizationId: E2E_ORG.id })
+      .onConflictDoUpdate({ target: inputRequests.locationId, set: values })
+  })
+  return { ...params, requestedToName: E2E_MEMBER_USER.name, requestedAt }
 }
 
 /** 使い捨ての member を DB に作成する。組織から外すテストが、共有のユーザーを消さないようにする */

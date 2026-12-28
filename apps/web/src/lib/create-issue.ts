@@ -22,19 +22,13 @@ import {
   type GitHubIssue,
 } from '@seiton/github-issues'
 import { buildIssueContent } from './issue-content'
+import { getWebUrl } from './web-url'
 
 export class CreateIssueError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'CreateIssueError'
   }
-}
-
-/** Issue に載せる seiton の URL。リクエストのホスト名は書き換えられるため使わない */
-function getWebUrl(): string {
-  const url = process.env['AUTH_URL'] ?? process.env['NEXTAUTH_URL']
-  if (!url) throw new Error('AUTH_URL is not configured')
-  return new URL(url).origin
 }
 
 /**

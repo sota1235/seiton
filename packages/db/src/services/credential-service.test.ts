@@ -732,7 +732,8 @@ describe('unlinkLocationFromCredential', () => {
       actor: { actorType: 'user', actorId: 'user-1' },
     })
 
-    expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
+    // 紐付けと、その Location への入力の依頼
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(2)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',

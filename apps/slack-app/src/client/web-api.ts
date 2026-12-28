@@ -62,13 +62,6 @@ export type TeamItem = {
   name: string
 }
 
-export type SendDmRequest = {
-  inboxItemId: string
-  /** 転送先ユーザーに送り直す enrichment 依頼 DM の対象 Location */
-  locationId: string
-  targetSlackUserId: string
-}
-
 const IAP_JWT_LIFETIME_SECONDS = 3600
 // 期限切れ間際のトークン使用を避けるため、期限の5分前に再取得する
 const IAP_JWT_REFRESH_MARGIN_MS = 5 * 60 * 1000
@@ -214,11 +207,20 @@ export class WebApiClient {
     })
   }
 
-  async sendDm(data: SendDmRequest, slackUserId: string): Promise<void> {
-    await this.request('/api/internal/send-dm', {
+  /** 依頼を、同じ組織のほかの人に転送する */
+  async forwardInputRequest(locationId: string, targetSlackUserId: string, slackUserId: string): Promise<void> {
+    await this.request(`/api/internal/input-requests/${encodeURIComponent(locationId)}/forward`, {
       method: 'POST',
       headers: { 'x-slack-user-id': slackUserId },
-      body: JSON.stringify(data),
+      body: JSON.stringify({ targetSlackUserId }),
+    })
+  }
+
+  /** 依頼に「わからない」と答える */
+  async declineInputRequest(locationId: string, slackUserId: string): Promise<void> {
+    await this.request(`/api/internal/input-requests/${encodeURIComponent(locationId)}/decline`, {
+      method: 'POST',
+      headers: { 'x-slack-user-id': slackUserId },
     })
   }
 }

@@ -12,6 +12,7 @@
 
 **直近の完了**
 
+- 未紐付けの Location の情報の入力を、Slack の DM で依頼する（[ADR 036](adr/036-input-requests-by-dm.md)）。実際の Slack では未確認
 - Slack で操作した人を、メールアドレスで seiton のメンバーに対応付ける（[ADR 035](adr/035-resolve-slack-users-by-email.md)）。担当者への DM の土台
 - キーの入れ替え。古いキーの設置先・管理者などを新しいキーに引き継ぐ（[ADR 034](adr/034-credential-replacement.md)）。検出した新しいキー側からの提案と、CLI からの操作は未実装（#306）
 - 接続先のラベルから Location のオーナーチームと管理者を設定する機能（[ADR 031](adr/031-owners-from-labels.md)）。実際の Google Cloud・AWS・1Password での動作確認は未実施
@@ -64,7 +65,8 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 
 ### Phase 5: Slack App
 
-- [ ] 情報の入力を依頼する最初の DM を送る導線。DM の本文、入力モーダル、担当者の変更は残っているが、最初の DM を送る処理はリスク評価の廃止と一緒に削除された（[ADR 014](adr/014-retire-risk-engine.md)）。Task 画面のボタンから送り、依頼中であることを表示する。前提になる、Slack のユーザーと seiton のメンバーの対応付けは実装済み（[ADR 035](adr/035-resolve-slack-users-by-email.md)）
+- [x] 未紐付けの Location の情報の入力を、Task 画面から Slack の DM で依頼する（[spec-slack-app.md](specs/spec-slack-app.md) §3、[ADR 036](adr/036-input-requests-by-dm.md)）
+- [ ] 実際の Slack での動作確認（`users:read`・`users:read.email` の権限が必要）
 
 ### Phase 9: ローテーション監視
 

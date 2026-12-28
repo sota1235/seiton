@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
   userFindFirst: vi.fn(),
   findIssueIntegration: vi.fn(),
   listOpenIssueLinks: vi.fn(),
+  listInputRequests: vi.fn(),
+  canSendInputRequests: vi.fn(),
 }))
 
 vi.mock('@seiton/db', () => ({
@@ -69,7 +71,10 @@ vi.mock('@seiton/db', () => ({
   getLeakedTasks: mocks.getLeakedTasks,
   findIssueIntegration: mocks.findIssueIntegration,
   listOpenIssueLinks: mocks.listOpenIssueLinks,
+  listInputRequests: mocks.listInputRequests,
 }))
+
+vi.mock('@/lib/input-request', () => ({ canSendInputRequests: mocks.canSendInputRequests }))
 
 vi.mock('@/lib/auth', () => ({
   auth: mocks.auth,
@@ -207,6 +212,8 @@ describe('GET /api/tasks', () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.findIssueIntegration.mockResolvedValue(undefined)
     mocks.listOpenIssueLinks.mockResolvedValue([])
+    mocks.listInputRequests.mockResolvedValue([])
+    mocks.canSendInputRequests.mockReturnValue(false)
     mocks.getLeakedTasks.mockResolvedValue({ open: [leakedTask], dismissed: [dismissedLeak] })
     mocks.getUnlinkedTasks.mockResolvedValue([unlinkedTask])
     mocks.getRotationDueTasks.mockResolvedValue([rotationDueTask])
@@ -416,5 +423,16 @@ describe('GET /api/tasks', () => {
 
     const res = await GET(createRequest('http://localhost/api/tasks'), { params: Promise.resolve({}) })
     expect(await res.json()).toMatchObject({ canManageIssues: expected, issueLinks: links })
+  })
+
+  it.each([true, false])('Slack の設定が %s なら、入力を依頼できるかも同じ値になる', async (isConfigured) => {
+    const requests = [{ locationId: 'loc-1', requestedToName: '鈴木', status: 'waiting', requestedAt: '2026-01-01' }]
+    mocks.canSendInputRequests.mockReturnValue(isConfigured)
+    mocks.listInputRequests.mockResolvedValue(requests)
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+
+    const res = await GET(createRequest('http://localhost/api/tasks'), { params: Promise.resolve({}) })
+    expect(await res.json()).toMatchObject({ canRequestInput: isConfigured, inputRequests: requests })
+    expect(mocks.listInputRequests).toHaveBeenCalledWith('org-1')
   })
 })
