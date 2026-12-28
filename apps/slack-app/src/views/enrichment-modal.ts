@@ -8,6 +8,23 @@ const SENSITIVITY_OPTIONS = [
   { text: 'Low', value: 'low', description: '開発・テスト用途' },
 ]
 
+// Block Kit の上限。超えると、Slack はモーダルを開かずにエラーを返す
+const MAX_CHECKBOXES = 10
+const MAX_SELECT_OPTIONS = 100
+const MAX_OPTION_TEXT = 75
+/** 選択肢に出すサービス名の長さ。パスの分を残すために短くする */
+const MAX_SERVICE_NAME = 25
+
+/** 選択肢の文字。長いパスは、見分けやすい末尾を多めに残して途中を省く */
+function locationOptionText(path: string, serviceName: string): string {
+  const service = serviceName.length > MAX_SERVICE_NAME ? `${serviceName.slice(0, MAX_SERVICE_NAME - 1)}…` : serviceName
+  const suffix = ` (${service})`
+  const room = MAX_OPTION_TEXT - suffix.length
+  if (path.length <= room) return `${path}${suffix}`
+  const tail = Math.floor((room - 1) * 0.7)
+  return `${path.slice(0, room - 1 - tail)}…${path.slice(-tail)}${suffix}`
+}
+
 export function buildEnrichmentModal(
   locationDetail: LocationDetail,
   privateMetadata: string,
@@ -182,7 +199,12 @@ export function buildEnrichmentModal(
   })
 
   // 同一 identifier の未リンク Location がある場合、チェックリストを追加
-  if (locationDetail.unlinkedLocations.length > 0) {
+  const candidates = locationDetail.unlinkedLocations
+  if (candidates.length > 0) {
+    const options = candidates.slice(0, MAX_SELECT_OPTIONS).map((loc) => ({
+      text: { type: 'plain_text' as const, text: locationOptionText(loc.path, loc.serviceName) },
+      value: loc.id,
+    }))
     blocks.push(
       {
         type: 'divider',
@@ -194,20 +216,29 @@ export function buildEnrichmentModal(
           type: 'plain_text',
           text: '同じ識別子の他の Location も一緒に紐付けますか？',
         },
-        element: {
-          type: 'checkboxes',
-          action_id: 'additional_locations_select',
-          options: locationDetail.unlinkedLocations.map((loc) => ({
-            text: {
-              type: 'mrkdwn' as const,
-              text: `\`${loc.path}\` (${loc.serviceName})`,
-            },
-            value: loc.id,
-          })),
-        },
+        element:
+          candidates.length <= MAX_CHECKBOXES
+            ? { type: 'checkboxes', action_id: 'additional_locations_select', options }
+            : {
+                type: 'multi_static_select',
+                action_id: 'additional_locations_select',
+                placeholder: { type: 'plain_text', text: 'Location を選択' },
+                options,
+              },
         optional: true,
       },
     )
+    if (candidates.length > MAX_SELECT_OPTIONS) {
+      blocks.push({
+        type: 'context',
+        elements: [
+          {
+            type: 'plain_text',
+            text: `ほかに ${candidates.length - MAX_SELECT_OPTIONS} 件あります。登録後に seiton の Inventory から紐付けてください`,
+          },
+        ],
+      })
+    }
   }
 
   return {

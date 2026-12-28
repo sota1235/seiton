@@ -19,6 +19,7 @@ vi.mock('../config', () => ({
 
 import { registerEnrichmentOpenModal } from './enrichment-open-modal'
 import type { WebApiClient } from '../client/web-api'
+import { buildEnrichmentModal } from '../views/enrichment-modal'
 
 describe('enrichment_open_modal handler', () => {
   let handler: (args: Record<string, unknown>) => Promise<void>
@@ -76,6 +77,36 @@ describe('enrichment_open_modal handler', () => {
         trigger_id: 'trigger-123',
       }),
     )
+  })
+
+  it.each([
+    ['少なければ、取り直しを省くため一覧も載せる', 1, true],
+    ['多くて Slack の上限を超えるなら、一覧を載せない', 40, false],
+  ])('private_metadata は候補が%s', async (_label, count, cached) => {
+    mocks.getLocation.mockResolvedValue({
+      location: { id: 'loc-1', identifier: 'KEY' },
+      credential: null,
+      unlinkedLocations: Array.from({ length: count }, (_, i) => ({
+        id: `location-${i}`, identifier: 'KEY', serviceName: 'GitHub', path: `organization/repository-${i}`, integrationName: null,
+      })),
+    })
+    mocks.getTeams.mockResolvedValue({ items: [] })
+    mocks.getCredentialOptions.mockResolvedValue({ services: [] })
+
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      body: {
+        type: 'block_actions',
+        trigger_id: 'trigger-123',
+        actions: [{ type: 'button', value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }) }],
+      },
+      client: { views: { open: mocks.viewsOpen } },
+    })
+
+    const metadata = vi.mocked(buildEnrichmentModal).mock.calls[0]![1]
+    expect(metadata.length).toBeLessThanOrEqual(3000)
+    expect(JSON.parse(metadata)).toMatchObject({ locationId: 'loc-1', inboxItemId: 'inbox-1', organizationId: 'org-1' })
+    expect('cachedLocationDetail' in JSON.parse(metadata)).toBe(cached)
   })
 
   it('Web API が失敗した場合、ユーザーにエラーを DM で通知する', async () => {

@@ -5,6 +5,9 @@ import { config } from '../config'
 import { parseEnrichmentActionValue } from './payload'
 import { notifyHandlerError, type MessagePoster } from './error-notice'
 
+/** Slack の上限。超えるとモーダルを開けない */
+const MAX_PRIVATE_METADATA = 3000
+
 export function registerEnrichmentOpenModal(app: App, webApiClient: WebApiClient) {
   app.action('enrichment_open_modal', async ({ ack, body, client }) => {
     await ack()
@@ -30,13 +33,15 @@ export function registerEnrichmentOpenModal(app: App, webApiClient: WebApiClient
         webApiClient.getCredentialOptions(organizationId),
       ])
 
-      const privateMetadata = JSON.stringify({
-        locationId,
-        inboxItemId,
-        organizationId,
+      const metadata = { locationId, inboxItemId, organizationId }
+      const withCache = JSON.stringify({
+        ...metadata,
         cachedLocationDetail: locationDetail,
         cachedTeams: teamsResponse.items,
       })
+      // 上限を超えるならキャッシュを載せない（サービスの変更時に取り直す）
+      const privateMetadata =
+        withCache.length <= MAX_PRIVATE_METADATA ? withCache : JSON.stringify(metadata)
 
       await client.views.open({
         trigger_id: (body as { trigger_id: string }).trigger_id,
