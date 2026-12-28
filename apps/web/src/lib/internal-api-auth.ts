@@ -1,9 +1,14 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { type NextRequest, NextResponse } from 'next/server'
 import type { z } from 'zod'
+import { describeError } from '@seiton/shared/describe-error'
+import { slackUserIdSchema } from './schemas'
+import { resolveSlackMember } from './slack-members'
 import { runRoute, type RouteContext, type RouteHandler, type RouteInput, type RouteOptions } from './api-route'
 
+/** Slack で操作した人と、その人が在籍する組織 */
 export type InternalAuthContext = {
+  userId: string
   organizationId: string
 }
 
@@ -39,15 +44,16 @@ function timingSafeCompare(actual: string, expected: string): boolean {
 }
 
 /**
- * Internal API の Bearer トークンと x-organization-id ヘッダを検証する。
+ * Internal API の Bearer トークンを検証し、x-slack-user-id ヘッダの人を在籍中のメンバーに解決する。
+ * 操作できるのはその人の組織だけで、メンバーでなければ 403 にする（ADR 035）。
  * 開発環境: INTERNAL_API_SECRET 環境変数と Bearer トークンの一致を確認
  * 本番環境: Google-signed ID Token の検証（将来実装）
  *
- * このシークレットが漏れると x-organization-id ヘッダ経由で任意組織のデータを
+ * このシークレットが漏れると x-slack-user-id ヘッダ経由で任意のメンバーとして
  * 操作できてしまうため、比較はタイミングセーフに行い、シークレット自体の
  * 強度も起動時ではなくリクエスト時に検証する。
  */
-function resolveInternalAuthContext(req: NextRequest): InternalAuthContext | NextResponse {
+async function resolveInternalAuthContext(req: NextRequest): Promise<InternalAuthContext | NextResponse> {
   const expectedToken = process.env['INTERNAL_API_SECRET']
 
   // 設定ミスは「常に 401」ではなく 500 として顕在化させる
@@ -70,12 +76,22 @@ function resolveInternalAuthContext(req: NextRequest): InternalAuthContext | Nex
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const organizationId = req.headers.get('x-organization-id')
-  if (!organizationId) {
-    return NextResponse.json({ error: 'x-organization-id header is required' }, { status: 400 })
+  const slackUserId = slackUserIdSchema.safeParse(req.headers.get('x-slack-user-id'))
+  if (!slackUserId.success) {
+    return NextResponse.json({ error: 'x-slack-user-id header is required' }, { status: 400 })
   }
 
-  return { organizationId }
+  let member
+  try {
+    member = await resolveSlackMember(slackUserId.data)
+  } catch (err) {
+    console.error('[internal-api-auth] Failed to look up the Slack user:', describeError(err))
+    return NextResponse.json({ error: 'Slack is unavailable', code: 'SLACK_UNAVAILABLE' }, { status: 503 })
+  }
+  if (!member) {
+    return NextResponse.json({ error: 'Forbidden', code: 'NOT_A_MEMBER' }, { status: 403 })
+  }
+  return member
 }
 
 /**
@@ -101,7 +117,7 @@ export function withInternalAuth<
   maybeHandler?: (input: InternalRouteInput<P, B>) => Promise<Response>,
 ): RouteHandler {
   return async (req: NextRequest, ctx: RouteContext) => {
-    const authCtx = resolveInternalAuthContext(req)
+    const authCtx = await resolveInternalAuthContext(req)
     if (authCtx instanceof NextResponse) return authCtx
 
     if (typeof optionsOrHandler === 'function') {

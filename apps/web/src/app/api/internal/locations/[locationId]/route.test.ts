@@ -4,6 +4,7 @@ import { type NextRequest } from 'next/server'
 const originalEnv = process.env
 
 const mocks = vi.hoisted(() => ({
+  resolveSlackMember: vi.fn(),
   locationFindFirst: vi.fn(),
   locationFindMany: vi.fn(),
 }))
@@ -17,13 +18,17 @@ vi.mock('@seiton/db', () => ({
   identityLocations: {},
 }))
 
+vi.mock('@/lib/slack-members', () => ({
+  resolveSlackMember: mocks.resolveSlackMember,
+}))
+
 import { GET } from './route'
 
 function makeRequest(headers: Record<string, string> = {}): NextRequest {
   return new Request('http://localhost/api/internal/locations/loc-1', {
     headers: {
       authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
-      'x-organization-id': 'org-1',
+      'x-slack-user-id': 'U12345',
       ...headers,
     },
   }) as unknown as NextRequest
@@ -34,6 +39,7 @@ const mockCtx = { params: Promise.resolve({ locationId: 'loc-1' }) }
 describe('GET /api/internal/locations/:locationId', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.resolveSlackMember.mockResolvedValue({ userId: 'user-1', organizationId: 'org-1' })
     process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
   })
 

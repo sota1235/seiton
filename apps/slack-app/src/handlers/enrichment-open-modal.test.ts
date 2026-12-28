@@ -11,12 +11,6 @@ vi.mock('../views/enrichment-modal', () => ({
   buildEnrichmentModal: vi.fn().mockReturnValue({ type: 'modal', callback_id: 'enrichment_submit' }),
 }))
 
-vi.mock('../config', () => ({
-  config: {
-    DEFAULT_ORGANIZATION_ID: 'org-1',
-  },
-}))
-
 import { registerEnrichmentOpenModal } from './enrichment-open-modal'
 import type { WebApiClient } from '../client/web-api'
 import { buildEnrichmentModal } from '../views/enrichment-modal'
@@ -62,6 +56,7 @@ describe('enrichment_open_modal handler', () => {
       body: {
         type: 'block_actions',
         trigger_id: 'trigger-123',
+        user: { id: 'U12345' },
         actions: [{
           type: 'button',
           value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }),
@@ -71,7 +66,7 @@ describe('enrichment_open_modal handler', () => {
     })
 
     expect(ack).toHaveBeenCalled()
-    expect(mocks.getLocation).toHaveBeenCalledWith('loc-1', 'org-1')
+    expect(mocks.getLocation).toHaveBeenCalledWith('loc-1', 'U12345')
     expect(mocks.viewsOpen).toHaveBeenCalledWith(
       expect.objectContaining({
         trigger_id: 'trigger-123',
@@ -98,6 +93,7 @@ describe('enrichment_open_modal handler', () => {
       body: {
         type: 'block_actions',
         trigger_id: 'trigger-123',
+        user: { id: 'U12345' },
         actions: [{ type: 'button', value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }) }],
       },
       client: { views: { open: mocks.viewsOpen } },
@@ -105,8 +101,33 @@ describe('enrichment_open_modal handler', () => {
 
     const metadata = vi.mocked(buildEnrichmentModal).mock.calls[0]![1]
     expect(metadata.length).toBeLessThanOrEqual(3000)
-    expect(JSON.parse(metadata)).toMatchObject({ locationId: 'loc-1', inboxItemId: 'inbox-1', organizationId: 'org-1' })
+    expect(JSON.parse(metadata)).toMatchObject({ locationId: 'loc-1', inboxItemId: 'inbox-1' })
     expect('cachedLocationDetail' in JSON.parse(metadata)).toBe(cached)
+  })
+
+  it('すでに登録済みなら、モーダルを開かずに知らせる', async () => {
+    mocks.getLocation.mockResolvedValue({
+      location: { id: 'loc-1', identifier: 'KEY' },
+      credential: { id: 'cred-1', serviceName: 'GitHub' },
+      unlinkedLocations: [],
+    })
+    mocks.getTeams.mockResolvedValue({ items: [] })
+    mocks.getCredentialOptions.mockResolvedValue({ services: [] })
+    const postMessage = vi.fn().mockResolvedValue({ ok: true })
+
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      body: {
+        type: 'block_actions',
+        trigger_id: 'trigger-123',
+        user: { id: 'U12345' },
+        actions: [{ type: 'button', value: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' }) }],
+      },
+      client: { views: { open: mocks.viewsOpen }, chat: { postMessage } },
+    })
+
+    expect(mocks.viewsOpen).not.toHaveBeenCalled()
+    expect(postMessage).toHaveBeenCalledWith({ channel: 'U12345', text: expect.stringContaining('すでに seiton に登録されています') })
   })
 
   it('Web API が失敗した場合、ユーザーにエラーを DM で通知する', async () => {

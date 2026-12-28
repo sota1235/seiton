@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import { db } from '../index'
 import { identityLocations } from '../schema/identity-locations'
@@ -9,6 +9,8 @@ import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg } from './service-config-service'
 import { insertCredentialInTx, insertCredentialAdminsInTx, resolveAdminUserIds } from './credential-service'
 import { teamBelongsToOrg } from './tenant-validation'
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 export type EnrichmentParams = {
   actor: NonSystemActor
@@ -36,6 +38,11 @@ export type EnrichmentParams = {
   /** 作成者。adminUserIds 未指定時の既定の管理者（Slack 経由でユーザーを特定できない場合は null） */
   createdByUserId: string | null
   enrichmentSource: 'web' | 'slack'
+  /**
+   * まだ何も紐付いていない Location だけを対象にする。locationId がすでに紐付いていれば ALREADY_LINKED。
+   * DM は何人にも転送でき、回答までに時間もあくため、Slack からの登録で指定する
+   */
+  onlyUnlinked?: boolean
 }
 
 export type EnrichmentResult = {
@@ -88,12 +95,15 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
 
   // 同じ識別子の行から選ぶので、ほかの組織や無関係な Location の ID が渡されても紐付かない
   const selectedIds = params.additionalLocationIds && new Set([locationId, ...params.additionalLocationIds])
-  const locationsToLink = selectedIds
+  const candidates = selectedIds
     ? sameIdentifierLocations.filter((loc) => selectedIds.has(loc.id))
     : sameIdentifierLocations
 
   // Credential 作成・リンク・管理者追加をトランザクションで実行
   return db.transaction(async (tx) => {
+    const locationsToLink = params.onlyUnlinked
+      ? await lockUnlinkedLocations(tx, candidates, locationId)
+      : candidates
     const credentialId = createId()
 
     // Credential 本体の書き込みは直接作成（createCredential）と共通
@@ -142,10 +152,32 @@ export async function performEnrichment(params: EnrichmentParams): Promise<Enric
   })
 }
 
+/** 同時の回答で二重に登録しないよう、行をロックしてから紐付けを確かめる */
+async function lockUnlinkedLocations<T extends { id: string }>(tx: Tx, candidates: T[], locationId: string): Promise<T[]> {
+  const ids = candidates.map((loc) => loc.id)
+  const locked = await tx
+    .select({ id: identityLocations.id })
+    .from(identityLocations)
+    .where(and(inArray(identityLocations.id, ids), isNull(identityLocations.archivedAt)))
+    .orderBy(asc(identityLocations.id))
+    .for('no key update')
+  const available = new Set(locked.map((loc) => loc.id))
+  if (!available.has(locationId)) throw new EnrichmentError('Location not found', 'NOT_FOUND')
+
+  const links = await tx
+    .select({ locationId: nhiLinks.locationId })
+    .from(nhiLinks)
+    .where(inArray(nhiLinks.locationId, ids))
+  for (const link of links) available.delete(link.locationId)
+  if (!available.has(locationId)) throw new EnrichmentError('Already linked', 'ALREADY_LINKED')
+
+  return candidates.filter((loc) => available.has(loc.id))
+}
+
 export class EnrichmentError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND',
+    public readonly code: 'NOT_FOUND' | 'ALREADY_LINKED',
   ) {
     super(message)
     this.name = 'EnrichmentError'

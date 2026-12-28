@@ -48,19 +48,17 @@ describe('parseEnrichmentModalMetadata', () => {
     const raw = JSON.stringify({
       locationId: 'loc-1',
       inboxItemId: 'inbox-1',
-      organizationId: 'org-1',
       cachedTeams: [{ id: 't1', name: 'Team' }],
     })
 
     expect(parseEnrichmentModalMetadata(raw)).toEqual({
       locationId: 'loc-1',
       inboxItemId: 'inbox-1',
-      organizationId: 'org-1',
     })
   })
 
-  it('organizationId が欠けている場合は null を返す', () => {
-    const raw = JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1' })
+  it('locationId が欠けている場合は null を返す', () => {
+    const raw = JSON.stringify({ inboxItemId: 'inbox-1' })
 
     expect(parseEnrichmentModalMetadata(raw)).toBeNull()
   })

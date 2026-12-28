@@ -271,7 +271,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 - **Web UI → API**: Auth.js のセッション Cookie
 - **CLI 等 → API**: API トークン（`Authorization: Bearer seiton_pat_...`。CLI のブラウザログインは `seiton_at_...`）。`withAuth` がセッションより優先して検証し、無効なら 401（`code`: `TOKEN_INVALID` / `TOKEN_EXPIRED` / `TOKEN_REVOKED`）を返す。`read` スコープの変更系リクエストは 403（`TOKEN_SCOPE`）、`withAuth({ sessionOnly: true })` のルート（トークン管理、ロール・チームの変更、サービス設定、インテグレーションの接続・認証情報・切断）は 403（`TOKEN_NOT_ALLOWED`）。ロールの権限チェックはセッションと同じ
-- **slack-app → API**: 共有シークレット `INTERNAL_API_SECRET`（`Authorization: Bearer <secret>`）と `x-organization-id` ヘッダー。Google-signed ID Token への置き換えは未実装
+- **slack-app → API**: 共有シークレット `INTERNAL_API_SECRET`（`Authorization: Bearer <secret>`）と `x-slack-user-id` ヘッダー（Slack で操作した人）。web がその人を在籍中のメンバーに解決し、その人の組織のデータだけを扱う（[spec-slack-app.md](spec-slack-app.md) §2.2）。メンバーでなければ 403（`NOT_A_MEMBER`）、Slack に確かめられなければ 503（`SLACK_UNAVAILABLE`）。Google-signed ID Token への置き換えは未実装
 - **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。権限不足時は 403 を返す。各ルートは `withAuth({ permission: [resource, action], params, body, mapError }, handler)` で権限チェック・パスパラメータ／ボディの Zod 検証・サービス層エラーの HTTP 変換を宣言し、ハンドラには検証済みの入力だけが渡る（`apps/web/src/lib/api-auth.ts` / `api-route.ts`）。宣言に収まらない独自フローを持つルートは `requirePermission(authCtx, resource, action)` の early return を直接使う
 
 ### キーの値の拒否
@@ -334,7 +334,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 
 - **未指定の場合は作成者自身が管理者になる**（管理者不在のリソースを作らないための既定値）。明示的に `[]` を渡した場合のみ管理者なしで作成される
 - 作成 UI（Location 追加ダイアログ / Credential 追加ダイアログ）はログイン中のユーザーを初期値として表示し、他のメンバーを追加・削除できる。ユーザー一覧（`GET /api/users`）の取得前・取得失敗時は `adminUserIds` を送らず、サーバー側の既定値に委ねる（管理者不在で作成されるのを防ぐため、UI 側で `[]` にフォールバックしてはならない）
-- Slack 経由の Enrichment（`POST /api/internal/enrichment`）では、`slackUserId` から解決したユーザーが既定の管理者になる。解決できない場合のみ管理者なしで作成される
+- Slack 経由の Enrichment（`POST /api/internal/enrichment`）では、回答した人が管理者になる。メンバーに解決できない人は登録できない
 - 他組織のユーザーを指定した場合は 400（`INVALID_ADMIN`）を返す
 - 本体レコードと管理者は同一トランザクションで登録し、監査ログの `after.adminUserIds` に記録する
 - 作成後の追加・削除は各詳細画面の管理者セクション（`/api/inventory/:nhiId/admins`・`/api/inventory/credentials/:credentialId/admins`）から行う
@@ -439,7 +439,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 | --- | --- | --- |
 | `GET` | `/api/internal/locations/:locationId` | Enrichment 用の Location 情報取得 |
 | `POST` | `/api/internal/enrichment` | Slack での Enrichment 完了データを受け取り NHI を更新 |
-| `POST` | `/api/internal/send-dm` | 情報入力を依頼する DM を別の担当者に転送する |
+| `POST` | `/api/internal/send-dm` | 情報入力を依頼する DM を別の担当者に転送する。同じ組織のメンバーでなければ 400（`TARGET_NOT_A_MEMBER`） |
 | `GET` | `/api/internal/credential-options` | 入力モーダル用のサービス・キータイプの選択肢 |
 | `GET` | `/api/internal/teams` | 入力モーダル用のチーム一覧 |
 
@@ -447,7 +447,6 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 ```json
 {
   "locationId": "loc_xxx",
-  "slackUserId": "U12345",
   "additionalLocationIds": ["loc_yyy"],
   "credential": {
     "serviceName": "Stripe",
@@ -461,6 +460,6 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 }
 ```
 
-`additionalLocationIds` は、`locationId` と一緒に紐付ける同じ識別子の Location。空配列なら `locationId` だけに、省略すると同じ識別子のすべてに紐付ける。識別子が違う・ほかの組織・アーカイブ済みの ID は無視する。
+`additionalLocationIds` は、`locationId` と一緒に紐付ける同じ識別子の Location。空配列なら `locationId` だけに、省略すると同じ識別子のすべてに紐付ける。識別子が違う・ほかの組織・アーカイブ済み・すでに紐付いている ID は無視する。`locationId` がすでに紐付いていれば 409（`ALREADY_LINKED`）。
 
 `noteId` は任意。指定された場合、作成された Credential を該当ノートに追加する（`note_credentials`）。
