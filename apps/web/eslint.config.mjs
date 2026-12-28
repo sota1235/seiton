@@ -28,6 +28,14 @@ const SHARED_COMPONENT_RULES = [
     message: "components/ui/field の Input を使ってください。",
   },
 ];
+// 更新系の DB 操作はサービス層に集約する（docs/guides/testing.md）。Route で直接書くと、
+// サービス層が行う組織の検証と監査ログの記録が抜ける。既存の違反は eslint-suppressions.json に記録してある
+const ROUTE_DB_WRITE_RULE = {
+  selector:
+    "CallExpression[callee.object.name=/^(db|tx)$/][callee.property.name=/^(insert|update|delete|transaction)$/]",
+  message:
+    "Route Handler から DB を直接更新せず、packages/db/src/services/ の関数を通してください。docs/guides/testing.md を参照。",
+};
 
 /** @type {import('eslint').Linter.Config[]} */
 export default [
@@ -58,6 +66,12 @@ export default [
     ignores: ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/*.stories.tsx"],
     rules: {
       "no-restricted-syntax": ["error", ...DESIGN_TOKEN_RULES],
+    },
+  },
+  {
+    files: ["src/app/api/**/route.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...DESIGN_TOKEN_RULES, ROUTE_DB_WRITE_RULE],
     },
   },
   // E2E テストは Playwright 公式のベストプラクティスを lint で強制する

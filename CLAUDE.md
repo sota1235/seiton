@@ -202,6 +202,7 @@ pnpm lint:docs:fix    # 自動修正できるものを修正
 
 - **NHI の値は DB に保存しない** — `identifier_hint`（末尾4文字等）のみ保存。web の API は、ボディにキーの値が紛れていれば拒否する（`docs/specs/spec-web.md` §3）
 - **マルチテナント** — 全クエリに `organization_id` を付与して論理分離
+- **スキャンの取得失敗と 0 件を区別する** — 見つからなかった Location はアーカイブされるため、取得の失敗を空の配列で返さない。失敗した範囲はアーカイブの対象から外し、統合テストで確かめる（`docs/guides/testing.md`）
 - **Slack App は HTTP モード** — Socket Mode は使用しない（Cloud Run スケールアウト対応のため）
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証
 - **スキーマ** — 詳細は `docs/specs/spec-database.md` を参照
@@ -218,7 +219,7 @@ pnpm lint:docs:fix    # 自動修正できるものを修正
 - **マイグレーションは手書きで追加する** — drizzle のスナップショットは 0006 で凍結されており、`pnpm db:generate` は既存テーブルを新規作成と誤認するため使えない。`packages/db/drizzle/` に SQL を書き、`meta/_journal.json` に entry を手で追記する
   - **journal の `when` は「直前 + 1 日」で決めない**こと。並行ブランチが同じ値を取ると、drizzle は適用済み最大値より大きい `when` だけを適用するため、片方のマイグレーションが無言でスキップされる（実際に 2 回発生した）。既存最大値より大きく、かつ他ブランチと被りにくい値（例: 作成時点の実タイムスタンプ）を使う
 - **複数テーブルへの書き込みはトランザクションで囲む** — 削除・更新が複数テーブルに跨る場合は `db.transaction()` を使用し、途中で失敗してもデータ不整合が発生しないようにすること
-- **サービス層（`packages/db/src/services/`）に DB 操作を集約** — Route Handler では直接 INSERT/UPDATE/DELETE を行わず、サービス関数を通じて実行する。監査ログの記録もサービス層で行う
+- **サービス層（`packages/db/src/services/`）に DB 操作を集約** — Route Handler では直接 INSERT/UPDATE/DELETE を行わず、サービス関数を通じて実行する。監査ログの記録もサービス層で行う（`pnpm lint` が検査する。既存の違反は `apps/web/eslint-suppressions.json` に記録）
 
 ## 画面のデザイン
 
@@ -256,6 +257,12 @@ pnpm test
 pnpm test:e2e
 ```
 
+**`packages/db`・`jobs/scanner` を変更した場合は、実 DB の統合テストも実行すること**（ローカル PostgreSQL が必要。準備は「E2E テスト」と同じ）：
+
+```bash
+pnpm test:integration
+```
+
 **デモモード（`apps/web/src/lib/demo-mode.ts`・`apps/web/src/proxy.ts`）、デモデータ（`packages/db/src/seeds/demo/`）、Task の種別を変更した場合は、デモの E2E も実行すること**（準備は `docs/guides/demo.md`）：
 
 ```bash
@@ -289,6 +296,10 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 ## テスト方針
 
 - **新しいロジックを実装する際は、必ず単体テストも同時に実装すること**
+- **テストを書く・直すときは、最初に `docs/guides/testing.md` を読むこと**（どの層で確かめるか、重複させないもの、意味のないテストの例）。特に次の 3 つを守る
+  - where 句（`organization_id` 等）は、DB をモックした単体テストでは検証できない。ID を受け取るサービス関数・API を足したら、組織の分離のテスト（`packages/db/src/services/tenant-isolation.integration.test.ts`・`apps/web/e2e/tenant-isolation.spec.ts`）に足す
+  - 書いたテストは、守るはずの行を一度壊し、落ちることを確かめる
+  - 全ルート共通の処理（未ログインの 401 など）を、Route ごとに繰り返さない
 - テストフレームワーク: **Vitest**（`vitest.config.ts` は各パッケージに配置）
 - テストファイルの配置: 実装ファイルと同じディレクトリに `*.test.ts` として配置
 - テスト実行コマンド:

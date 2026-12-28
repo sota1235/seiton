@@ -14,6 +14,16 @@
       "count": 4
     }
   },
+  "src/app/api/integrations/[id]/route.ts": {
+    "no-restricted-syntax": {
+      "count": 12
+    }
+  },
+  "src/app/api/integrations/route.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
   "src/app/docs/[...slug]/page.tsx": {
     "no-restricted-syntax": {
       "count": 2
