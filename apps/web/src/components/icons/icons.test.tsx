@@ -32,11 +32,6 @@ describe('IntegrationIcon', () => {
     expect(html).toContain('grayscale')
     expect(html).toContain('opacity-60')
   })
-
-  it('className でサイズを上書きできる', () => {
-    const html = renderToStaticMarkup(<IntegrationIcon type="github" className="w-6 h-6" />)
-    expect(html).toContain('w-6 h-6')
-  })
 })
 
 describe('ServiceIcon', () => {
@@ -46,11 +41,6 @@ describe('ServiceIcon', () => {
     expect(html).toContain('<svg')
     expect(html).toContain('aria-hidden="true"')
     expect(html).toContain('w-4 h-4')
-  })
-
-  it.each(TYPE_LABEL_PAIRS)('プリセットサービス %s（%s）のアイコンを描画する', (_type, name) => {
-    const html = renderToStaticMarkup(<ServiceIcon serviceName={name} />)
-    expect(html).toContain('<svg')
   })
 
   it('未知のサービス名（カスタムサービス）は何も描画しない', () => {

@@ -21,6 +21,8 @@ test.describe('ノート管理', () => {
     await bodySection.getByRole('button', { name: 'メモを編集' }).click()
     await bodySection.getByRole('textbox').fill('E2E テストで書いたメモです。')
     await bodySection.getByRole('button', { name: '保存する' }).click()
+    // getByText は編集中の入力欄にも一致するため、編集 UI が閉じた（＝保存が成功した）ことを先に確認する
+    await expect(bodySection.getByRole('textbox')).toBeHidden()
     await expect(bodySection.getByText('E2E テストで書いたメモです。')).toBeVisible()
 
     // ノート情報を編集
@@ -100,7 +102,9 @@ test.describe('ノート管理', () => {
 
     await editor.fill('デプロイ用のキー（末尾 gH9k）')
     await bodySection.getByRole('button', { name: '保存する' }).click()
+    await expect(editor).toBeHidden()
     await expect(bodySection.getByText('デプロイ用のキー（末尾 gH9k）')).toBeVisible()
+    expect(messages).toHaveLength(1)
   })
 
   test('ノートに Credential を紐付け・解除できる', async ({ page, request }) => {

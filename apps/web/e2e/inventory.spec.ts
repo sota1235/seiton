@@ -3,45 +3,6 @@ import { E2E_ADMIN_USER } from './env'
 import { createCredential, createLocation, createServiceFixture, uniqueName } from './helpers'
 
 test.describe('Inventory', () => {
-  test('Location を手動追加できる', async ({ page, request }) => {
-    const fixture = await createServiceFixture(request)
-    const identifier = uniqueName('loc')
-
-    await page.goto('/inventory')
-    await page.getByRole('button', { name: 'Location を追加' }).click()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog.getByText('Location を手動追加')).toBeVisible()
-    await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
-    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
-    await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
-    await dialog.getByRole('button', { name: '追加する' }).click()
-
-    // 検索で絞り込み、一覧に表示されることを確認
-    await page.getByPlaceholder('識別子で検索...').fill(identifier)
-    await expect(page.getByText(identifier)).toBeVisible()
-  })
-
-  test('Credential を追加できる', async ({ page, request }) => {
-    const fixture = await createServiceFixture(request)
-
-    const credentialName = uniqueName('cred')
-
-    await page.goto('/inventory?tab=credentials')
-    await page.getByRole('button', { name: 'Credential を追加' }).click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByLabel('名前', { exact: true }).fill(credentialName)
-    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
-    await dialog.getByLabel('キータイプ').selectOption({ label: fixture.keyTypeName })
-    await dialog.getByPlaceholder('例: CI/CD デプロイ用').fill('E2E テスト用キー')
-    await dialog.getByRole('button', { name: '追加する' }).click()
-
-    // 一覧の名前列に表示され、名前で検索できる
-    await page.getByPlaceholder('名前で検索...').fill(credentialName)
-    const row = page.getByRole('row').filter({ hasText: credentialName })
-    await expect(row).toBeVisible()
-    await expect(row.getByText(fixture.serviceName)).toBeVisible()
-  })
-
   test('一覧は行のどこを押しても詳細を開き、Location には紐付いた Credential の名前を出す', async ({
     page,
     request,
@@ -315,6 +276,7 @@ test.describe('Inventory', () => {
     // 一覧のデフォルト（稼働中のみ）には出ない
     await page.goto('/inventory')
     await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await expect(page.getByText('Location が見つかりませんでした。')).toBeVisible()
     await expect(page.getByText(identifier)).toBeHidden()
 
     // アーカイブのみフィルタで表示される
@@ -676,6 +638,7 @@ test.describe('Inventory', () => {
 
     failing = false
     await page.getByRole('button', { name: '再読み込み' }).click()
+    await expect(page.getByText('Credential が見つかりませんでした。')).toBeVisible()
     await expect(page.getByText('読み込みに失敗しました。')).toBeHidden()
   })
 

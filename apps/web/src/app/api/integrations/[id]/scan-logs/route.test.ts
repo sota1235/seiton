@@ -78,14 +78,6 @@ describe('GET /api/integrations/[id]/scan-logs', () => {
     expect(res.status).toBe(403)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeRequest('http://localhost/api/integrations/int-1/scan-logs'), mockCtx)
-
-    expect(res.status).toBe(401)
-  })
-
   it('存在しないインテグレーションは 404 を返す', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
 

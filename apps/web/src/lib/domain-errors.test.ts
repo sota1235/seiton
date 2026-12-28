@@ -18,13 +18,21 @@ vi.mock('@seiton/db', () => ({
   UserServiceError: mockErrorClass('UserServiceError'),
   AdminServiceError: mockErrorClass('AdminServiceError'),
   IntegrationServiceError: mockErrorClass('IntegrationServiceError'),
+  ServiceConfigError: mockErrorClass('ServiceConfigError'),
 }))
 
-import { TeamServiceError, UserServiceError, AdminServiceError, IntegrationServiceError } from '@seiton/db'
+import {
+  TeamServiceError,
+  UserServiceError,
+  AdminServiceError,
+  IntegrationServiceError,
+  ServiceConfigError,
+} from '@seiton/db'
 import { teamErrorResponse } from './team-errors'
 import { userErrorResponse } from './user-errors'
 import { adminErrorResponse } from './admin-errors'
 import { integrationErrorResponse } from './integration-errors'
+import { serviceConfigErrorResponse } from './service-config-errors'
 
 async function statusAndBody(res: Response | null) {
   if (!res) return null
@@ -75,6 +83,25 @@ describe('adminErrorResponse', () => {
 
   it('無関係なエラーは null', () => {
     expect(adminErrorResponse(new Error('x'))).toBeNull()
+  })
+})
+
+describe('serviceConfigErrorResponse', () => {
+  it.each([
+    ['NOT_FOUND', 404],
+    ['DUPLICATE', 409],
+    ['IN_USE', 409],
+    ['PRESET_IMMUTABLE', 400],
+    ['INACTIVE_SERVICE', 400],
+    ['TENANT_MISMATCH', 400],
+  ])('%s → %d', async (code, status) => {
+    const res = await statusAndBody(serviceConfigErrorResponse(new ServiceConfigError('msg', code as never)))
+    expect(res).toEqual({ status, body: { error: 'msg' } })
+  })
+
+  it('未知のコードと無関係なエラーは null', () => {
+    expect(serviceConfigErrorResponse(new ServiceConfigError('x', 'UNKNOWN' as never))).toBeNull()
+    expect(serviceConfigErrorResponse(new Error('x'))).toBeNull()
   })
 })
 

@@ -132,6 +132,10 @@ test.describe('タスク一覧', () => {
 
     releaseAll()
     await settled
+    // 届いた応答の処理と描画が終わってから確かめる
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
     await expect(page.getByText(identifier)).toBeHidden()
 
     // 「未紐付け」のタブには出る（前提データが作られていることの確認）

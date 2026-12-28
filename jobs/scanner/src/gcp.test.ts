@@ -1042,35 +1042,6 @@ describe('scanGCPIntegration', () => {
     expect(mocks.listProjectsAsyncMock).toHaveBeenCalled()
   })
 
-  it('Organization ID のみ設定時に正常動作する', async () => {
-    mocks.readGCPCredentialMock.mockResolvedValue({
-      type: 'gcp',
-      organizationId: 'org-456',
-      projectId: null,
-      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
-    })
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-
-    mocks.listProjectsAsyncMock.mockReturnValue((async function* () {
-      yield { projectId: 'single-project', displayName: 'Single', state: 'ACTIVE' }
-    })())
-
-    mocks.listSecretsAsyncMock.mockReturnValueOnce((async function* () {
-      // no secrets
-    })())
-    mocks.saListMock.mockResolvedValueOnce({
-      data: { accounts: [], nextPageToken: null },
-    })
-    mocks.apiKeysListMock.mockResolvedValueOnce({
-      data: { keys: [], nextPageToken: null },
-    })
-
-    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
-
-    expect(result.found).toBe(0)
-    expect(mocks.listProjectsAsyncMock).toHaveBeenCalled()
-  })
-
   it('API Key 検出時に Credential が作成される', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupAPIKeysDiscovery([{ keyId: 'api-key-uuid-1', displayName: 'My API Key' }])

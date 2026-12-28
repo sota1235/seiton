@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   type DocMeta,
@@ -151,5 +153,26 @@ describe('getDoc', () => {
 
   it('不正な slug は null を返す（ファイルアクセスしない）', () => {
     expect(getDoc(['..', '..', 'package'])).toBeNull()
+  })
+})
+
+describe('画面からドキュメントへのリンク', () => {
+  // ダイアログごとの E2E は 1 本（GitHub）に絞っているため、ほかのリンク先の有無はここでまとめて確かめる
+  const srcDir = path.resolve(__dirname, '..')
+  const slugs = new Set(
+    fs
+      .readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.tsx') && !/\.(test|stories)\.tsx$/.test(file))
+      .flatMap((file) =>
+        [...fs.readFileSync(path.join(srcDir, file), 'utf8').matchAll(/<DocsLink\s+slug="([^"]+)"/g)].map((m) => m[1]!),
+      ),
+  )
+
+  it('リンクを読み取れている', () => {
+    expect([...slugs]).toEqual(expect.arrayContaining(['integrations/aws', 'settings/api-tokens']))
+  })
+
+  it.each([...slugs])('%s がある', async (slug) => {
+    expect(await getDoc(slug.split('/'))).not.toBeNull()
   })
 })

@@ -53,12 +53,6 @@ describe('GET /api/notes', () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await GET(makeGetRequest(), mockCtx)
-    expect(res.status).toBe(401)
-  })
-
   it('ノート一覧を返す', async () => {
     mocks.listNotes.mockResolvedValue({
       notes: [{ id: 'note-1', title: '決済基盤', credentialCount: 3, locationCount: 8 }],

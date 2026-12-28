@@ -47,7 +47,7 @@ describe('enrichment_submit handler', () => {
             key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
             purpose: { purpose_input: { value: 'CI/CD' } },
             permissions: { permissions_input: { value: null } },
-            owner_team: { owner_team_input: { value: 'Platform' } },
+            owner_team: { owner_team_select: { selected_option: { value: 'team-1' } } },
             sensitivity: { sensitivity_select: { selected_option: { value: 'high' } } },
           },
         },
@@ -64,6 +64,7 @@ describe('enrichment_submit handler', () => {
         credential: expect.objectContaining({
           serviceId: 'svc-1',
           keyTypeId: 'kt-1',
+          ownerTeamId: 'team-1',
         }),
       }),
       'org-1',

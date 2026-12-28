@@ -81,6 +81,7 @@ describe('createTeam', () => {
       description: 'Development team',
     })
 
+    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
     expect(result).toEqual({ id: 'generated-id', name: 'Dev Team', organizationId: 'org-1' })
     expect(mocks.insert).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
@@ -130,6 +131,7 @@ describe('updateTeam', () => {
       updates: { name: 'Updated Team' },
     })
 
+    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
     expect(result).toEqual({ id: 'team-1', name: 'Updated Team' })
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -183,6 +185,7 @@ describe('deleteTeam', () => {
     })
 
     // update credentials + locations + notes（FK 解除）, delete members, delete channels, delete team
+    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
     expect(mocks.update).toHaveBeenCalledTimes(3)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(3)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
@@ -224,6 +227,7 @@ describe('addTeamMember', () => {
       userId: 'user-2',
     })
 
+    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
     expect(result).toEqual({ id: 'generated-id', teamId: 'team-1', userId: 'user-2' })
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -275,6 +279,7 @@ describe('removeTeamMember', () => {
       userId: 'user-2',
     })
 
+    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
     expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -428,42 +433,6 @@ describe('監査ログのトランザクション', () => {
     mocks.update.mockReturnValue({ set: mocks.updateSet })
     mocks.deleteWhere.mockResolvedValue([])
     mocks.deleteFn.mockReturnValue({ where: mocks.deleteWhere })
-  })
-
-  it('createTeam は書き込みをトランザクションで囲む', async () => {
-    mocks.findFirst.mockResolvedValue(undefined)
-
-    await createTeam({ ...baseActorParams, name: 'Dev Team' })
-
-    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
-  })
-
-  it('updateTeam は書き込みをトランザクションで囲む', async () => {
-    mocks.findFirst
-      .mockResolvedValueOnce({ id: 'team-1', name: 'Old', organizationId: 'org-1' })
-      .mockResolvedValueOnce(undefined)
-
-    await updateTeam({ ...baseActorParams, teamId: 'team-1', updates: { name: 'New' } })
-
-    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
-  })
-
-  it('addTeamMember は書き込みをトランザクションで囲む', async () => {
-    mocks.findFirst.mockResolvedValue({ id: 'team-1', organizationId: 'org-1' })
-    mocks.findFirstTeamMembers.mockResolvedValue(undefined)
-
-    await addTeamMember({ ...baseActorParams, teamId: 'team-1', userId: 'user-2' })
-
-    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
-  })
-
-  it('removeTeamMember は書き込みをトランザクションで囲む', async () => {
-    mocks.findFirst.mockResolvedValue({ id: 'team-1', organizationId: 'org-1' })
-    mocks.findFirstTeamMembers.mockResolvedValue({ id: 'member-1' })
-
-    await removeTeamMember({ ...baseActorParams, teamId: 'team-1', userId: 'user-2' })
-
-    expect(mocks.transactionStarted).toHaveBeenCalledTimes(1)
   })
 
   it('syncTeamsFromGitHub は複数チームの作成を単一トランザクションで実行する', async () => {

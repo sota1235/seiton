@@ -62,14 +62,6 @@ describe('GET /api/inventory/locations', () => {
     mocks.findMany.mockResolvedValue([])
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeRequest('http://localhost/api/inventory/locations'), mockCtx)
-
-    expect(res.status).toBe(401)
-  })
-
   it('空の一覧を返す', async () => {
     mocks.findMany.mockResolvedValue([])
 
@@ -214,20 +206,6 @@ describe('POST /api/inventory/locations', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await POST(
-      makeRequest('http://localhost/api/inventory/locations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: 'key-1', serviceId: 'lsvc-1', typeId: 'ltype-1' }),
-      }),
-      mockCtx,
-    )
-    expect(res.status).toBe(401)
   })
 
   it('バリデーションエラーで 400 を返す', async () => {

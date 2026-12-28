@@ -58,6 +58,8 @@ const CREATION_FLOWS: CreationFlow[] = [
       await dialog.getByRole('button', { name: '追加する' }).click()
 
       await page.getByPlaceholder('名前で検索...').fill(credentialName)
+      const row = page.getByRole('row').filter({ hasText: credentialName })
+      await expect(row.getByText(fixture.serviceName)).toBeVisible()
       await page.getByRole('link', { name: credentialName }).click()
     },
   },
@@ -77,7 +79,9 @@ const CREATION_FLOWS: CreationFlow[] = [
       await expectSelfSelectedAsAdmin(page)
       await dialog.getByRole('button', { name: '追加する' }).click()
 
+      // Credential 側にも管理者セクションがあるため、作成した Location の詳細で確認する
       await page.getByRole('link', { name: identifier }).click()
+      await expect(page.getByRole('heading', { name: identifier })).toBeVisible()
     },
   },
   {

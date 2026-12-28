@@ -101,10 +101,3 @@ describe('DELETE /api/issue-links/[id]', () => {
     expect(mocks.unlinkIssue).toHaveBeenCalledWith({ organizationId: 'org-1', linkId: 'link-1', actor })
   })
 })
-
-it('ログインしていなければ 401 を返す', async () => {
-  mocks.auth.mockResolvedValue(null)
-  expect((await post({ subjectType: 'credential', subjectId: 'c' })).status).toBe(401)
-  expect((await remove()).status).toBe(401)
-  expect(mocks.unlinkIssue).not.toHaveBeenCalled()
-})

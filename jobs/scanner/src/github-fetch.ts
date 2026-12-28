@@ -24,11 +24,12 @@ export type RepoInfo = { name: string; full_name: string }
 
 export type InstallationOctokit = Awaited<ReturnType<App['getInstallationOctokit']>>
 
+/** 取得に失敗したら null を返す（0 件と区別し、既存の Location をアーカイブしないため） */
 export async function fetchOrgSecrets(
   octokit: InstallationOctokit,
   orgName: string,
   collector?: ScanLogCollector,
-): Promise<DiscoveredSecret[]> {
+): Promise<DiscoveredSecret[] | null> {
   try {
     const results: DiscoveredSecret[] = []
     let page = 1
@@ -61,7 +62,7 @@ export async function fetchOrgSecrets(
     return results
   } catch (err) {
     logScannerError(`fetching org secrets for ${orgName}`, err, collector)
-    return []
+    return null
   }
 }
 

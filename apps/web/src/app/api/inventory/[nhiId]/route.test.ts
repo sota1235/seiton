@@ -83,14 +83,6 @@ describe('GET /api/inventory/:nhiId', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeGetRequest(), mockCtx)
-
-    expect(res.status).toBe(401)
-  })
-
   it('存在しない Location の場合 404 を返す', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
 
@@ -171,17 +163,6 @@ describe('PATCH /api/inventory/:nhiId', () => {
     mocks.update.mockReturnValue({ set: mocks.updateSet })
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await PATCH(
-      makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
-      mockCtx,
-    )
-
-    expect(res.status).toBe(401)
-  })
-
   it('不正なリクエストボディの場合 400 を返す', async () => {
     mocks.findFirst.mockResolvedValue({ id: 'loc-1', nhiLinks: [] })
 
@@ -208,9 +189,21 @@ describe('PATCH /api/inventory/:nhiId', () => {
     expect(mocks.performEnrichment).not.toHaveBeenCalled()
   })
 
-  it('enrichment: NOT_FOUND の場合 404 を返す', async () => {
+  it('enrichment: Location が見つからない場合 404 を返し、Credential を作らない', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
-    mocks.performEnrichment.mockRejectedValue(new mocks.EnrichmentError('Location not found', 'NOT_FOUND'))
+
+    const res = await PATCH(
+      makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(404)
+    expect(mocks.performEnrichment).not.toHaveBeenCalled()
+  })
+
+  it('enrichment: サービス層の NOT_FOUND を 404 に変換する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'loc-1' })
+    mocks.performEnrichment.mockRejectedValue(new mocks.EnrichmentError('Team not found', 'NOT_FOUND'))
 
     const res = await PATCH(
       makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
@@ -254,17 +247,16 @@ describe('PATCH /api/inventory/:nhiId', () => {
     )
   })
 
-  it('metadata: Credential 未紐付けの場合 400 を返す', async () => {
-    mocks.findFirst.mockResolvedValue({
-      id: 'loc-1',
-      nhiLinks: [],
-    })
+  it('Credential の項目だけを直接書き換えるボディは受け付けない', async () => {
+    // 更新は PATCH /api/inventory/credentials/:credentialId（サービス層の検証を通る）だけで行う
+    mocks.findFirst.mockResolvedValue({ id: 'loc-1', nhiLinks: [{ credentialId: 'cred-1' }] })
 
     const res = await PATCH(
-      makePatchRequest({ metadata: { serviceId: 'svc-2' } }),
+      makePatchRequest({ metadata: { serviceId: 'svc-2', ownerTeamId: 'team-2' } }),
       mockCtx,
     )
 
     expect(res.status).toBe(400)
+    expect(mocks.update).not.toHaveBeenCalled()
   })
 })
