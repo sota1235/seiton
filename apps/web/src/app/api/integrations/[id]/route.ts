@@ -25,6 +25,7 @@ import { readGitHubIssuesCredential } from '@seiton/credentials-db/reader'
 import { disableTenantServiceAccountIfUnused } from '@/lib/gcp-tenant-provisioning'
 import { isKeylessAnthropicConfig } from '@/lib/managed-inventory'
 import { withAuth } from '@/lib/api-auth'
+import { readJsonBody } from '@/lib/api-route'
 import { integrationErrorResponse } from '@/lib/integration-errors'
 import { issueErrorResponse } from '@/lib/issue-errors'
 import { verifyIssueIntegration } from '@/lib/issue-integration'
@@ -69,7 +70,9 @@ export const PATCH = withAuth(
   },
   async ({ organizationId, actor, params, req }) => {
     // body の検証失敗は flatten ではなく固定メッセージで返すため手書きで検証する
-    const bodyParsed = patchBodySchema.safeParse(await req.json())
+    const json = await readJsonBody(req)
+    if (json instanceof NextResponse) return json
+    const bodyParsed = patchBodySchema.safeParse(json)
     if (!bodyParsed.success) {
       return NextResponse.json({ error: '表示名は 1〜200 文字で入力してください' }, { status: 400 })
     }
