@@ -76,6 +76,33 @@ describe('enrichment_submit handler', () => {
     )
   })
 
+  it.each([
+    ['チェックした Location', { selected_options: [{ value: 'loc-2' }, { value: 'loc-3' }] }, ['loc-2', 'loc-3']],
+    ['何もチェックしなければ空', { selected_options: [] }, []],
+    ['候補の欄がなければ空', undefined, []],
+  ])('一緒に紐付ける Location を送る（%s）', async (_label, state, expected) => {
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      view: {
+        private_metadata: JSON.stringify({ locationId: 'loc-1', inboxItemId: 'inbox-1', organizationId: 'org-1' }),
+        state: {
+          values: {
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
+            ...(state && { additional_locations: { additional_locations_select: state } }),
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(mocks.submitEnrichment).toHaveBeenCalledWith(
+      expect.objectContaining({ locationId: 'loc-1', additionalLocationIds: expected }),
+      'org-1',
+    )
+  })
+
   it('権限欄の入力を { source: manual, freeText } に変換して送る', async () => {
     const ack = vi.fn().mockResolvedValue(undefined)
 

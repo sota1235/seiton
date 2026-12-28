@@ -26,6 +26,8 @@ export type LocationDetail = {
 
 export type EnrichmentRequest = {
   locationId: string
+  /** 一緒に紐付ける Location。省略すると同じ識別子のすべてに紐付くため、選んでいなくても空配列を送る */
+  additionalLocationIds: string[]
   slackUserId: string
   credential: {
     serviceId: string

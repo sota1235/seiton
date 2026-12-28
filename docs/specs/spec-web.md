@@ -445,6 +445,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 {
   "locationId": "loc_xxx",
   "slackUserId": "U12345",
+  "additionalLocationIds": ["loc_yyy"],
   "credential": {
     "serviceName": "Stripe",
     "keyType": "API Key",
@@ -456,5 +457,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
   "noteId": "note_xxx"
 }
 ```
+
+`additionalLocationIds` は、`locationId` と一緒に紐付ける同じ識別子の Location。空配列なら `locationId` だけに、省略すると同じ識別子のすべてに紐付ける。識別子が違う・ほかの組織・アーカイブ済みの ID は無視する。
 
 `noteId` は任意。指定された場合、作成された Credential を該当ノートに追加する（`note_credentials`）。

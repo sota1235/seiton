@@ -290,4 +290,43 @@ describe('組織の分離（実 DB）', () => {
       enrichmentSource: 'web',
     })).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
+
+  it('Enrichment で一緒に紐付ける Location を選んだときは、選んだものだけに紐付ける', async () => {
+    const identifier = `ENRICH_${createId()}`
+    const [primary, checked, unchecked, archived, otherOrg, otherIdentifier] =
+      Array.from({ length: 6 }, () => createId()) as [string, string, string, string, string, string]
+    const row = (org: Org, id: string) => ({
+      id, organizationId: org.organizationId, serviceId: org.serviceId, typeId: org.typeId, identifier, path: id,
+    })
+    // 同じ識別子の行は、検出元か種別が違えば並べて置ける
+    const anotherTypeId = createId()
+    await db.insert(locationTypes).values({ id: anotherTypeId, serviceId: own.serviceId, name: 'Environment' })
+    await db.insert(identityLocations).values([
+      row(own, primary),
+      { ...row(own, checked), integrationId: own.integrationId },
+      { ...row(own, unchecked), integrationId: own.integrationId, typeId: anotherTypeId },
+      { ...row(own, archived), archivedAt: new Date() },
+      { ...row(own, otherIdentifier), identifier: `${identifier}_OTHER` },
+      row(other, otherOrg),
+    ])
+    const enrich = async (additionalLocationIds?: string[]) => {
+      const result = await performEnrichment({
+        actor: own.actor,
+        organizationId: own.organizationId,
+        locationId: primary,
+        additionalLocationIds,
+        enrichment: { serviceId: own.serviceId, keyTypeId: own.keyTypeId },
+        createdByUserId: own.userId,
+        enrichmentSource: 'slack',
+      })
+      const links = await db.select().from(nhiLinks).where(eq(nhiLinks.credentialId, result.credential.id))
+      expect(result.linkedLocationCount).toBe(links.length)
+      return links.map((link) => link.locationId).sort()
+    }
+
+    expect(await enrich([checked, archived, otherOrg, otherIdentifier])).toEqual([primary, checked].sort())
+    expect(await enrich([])).toEqual([primary])
+    // 指定しなければ、同じ識別子のすべてに紐付ける（web からの登録）
+    expect(await enrich()).toEqual([primary, checked, unchecked].sort())
+  })
 })
