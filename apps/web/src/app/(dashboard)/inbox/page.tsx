@@ -4,15 +4,19 @@ import { useEffect, useState, useCallback } from 'react'
 import { EmptyState } from '@/components/empty-state'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { ErrorBanner } from '@/components/error-banner'
+import { Button } from '@/components/ui/button'
 import { List } from '@/components/ui/list'
 import { Page, PageHeader } from '@/components/ui/page'
 import { Pagination } from '@/components/ui/pagination'
+import { SelectionBar } from '@/components/ui/selection'
 import { Tabs } from '@/components/ui/tabs'
-import { TaskRow, taskIssueSubject, taskRowKey } from './components/task-row'
+import { TaskRow, creatableIssueSubject, taskIssueSubject, taskRowKey } from './components/task-row'
 import type { InputRequestItem, TaskItem } from './components/task-row'
 import { RequestInputDialog } from './components/request-input-dialog'
 import { UnlinkIssueDialog } from './components/unlink-issue-dialog'
-import type { IssueLinkSummary, IssueSubject } from '@seiton/db'
+import type { IssueLinkSummary } from '@seiton/db'
+import { subjectKey, useIssueCreation, type IssueTarget } from './use-issue-creation'
 import { useListView } from '@/hooks/use-list-view'
 import { parsePageParam } from '@/lib/page-param'
 import type { Pagination as PageInfo } from '@/lib/pagination'
@@ -59,8 +63,6 @@ function toInboxQuery({ tab, myTask, includeDismissed, page }: InboxView): strin
   return params.toString()
 }
 
-const subjectKey = ({ type, id }: IssueSubject) => `${type}:${id}`
-
 export default function InboxPage() {
   const [view, updateView] = useListView({ path: '/inbox', parse: parseInboxView, toQuery: toInboxQuery })
   const { tab: activeTab, myTask, page } = view
@@ -71,7 +73,9 @@ export default function InboxPage() {
     () => Object.fromEntries(TASK_TAB_VALUES.map((value) => [value, 0])) as Counts,
   )
   const [issueLinks, setIssueLinks] = useState<IssueLinkSummary[]>([])
-  const [creatingSubjects, setCreatingSubjects] = useState<string[]>([])
+  const issueCreation = useIssueCreation((link) => setIssueLinks((links) => [...links, link]))
+  // 選択は行ではなく対象ごとに持つ。同じ対象の行はまとめて選ばれ、Issue は 1 件だけ作る
+  const [selectedSubjects, setSelectedSubjects] = useState<ReadonlySet<string>>(new Set())
   const [hasDismissedLeaks, setHasDismissedLeaks] = useState(false)
   const [canManageIssues, setCanManageIssues] = useState(false)
   const [inputRequests, setInputRequests] = useState<InputRequestItem[]>([])
@@ -86,6 +90,8 @@ export default function InboxPage() {
   function changeView(patch: Partial<InboxView>) {
     // 切り替えた直後に、前の条件の一覧を新しい条件の内容として見せない
     setLoading(true)
+    setSelectedSubjects(new Set())
+    issueCreation.clearBulkError()
     updateView({ page: 1, ...patch })
   }
 
@@ -147,8 +153,38 @@ export default function InboxPage() {
 
   const isCreatingIssue = (task: TaskItem) => {
     const subject = taskIssueSubject(task)
-    return subject !== null && creatingSubjects.includes(subjectKey(subject))
+    return subject !== null && issueCreation.creating.includes(subjectKey(subject))
   }
+
+  // 表示中のページで、まとめて Issue を作れる対象。作成できた対象はここから外れ、選択も消える
+  const selectableTargets = new Map<string, IssueTarget>()
+  if (canManageIssues) {
+    for (const task of tasks) {
+      const subject = creatableIssueSubject(task, issueLinkOf(task))
+      if (subject && !selectableTargets.has(subjectKey(subject))) {
+        selectableTargets.set(subjectKey(subject), { subject, rowKey: taskRowKey(task) })
+      }
+    }
+  }
+  const selectedTargets = [...selectableTargets].filter(([key]) => selectedSubjects.has(key)).map(([, target]) => target)
+  const { progress } = issueCreation
+  const isRunning = progress !== null
+
+  const selectionOf = (task: TaskItem) => {
+    if (!canManageIssues) return undefined
+    const subject = creatableIssueSubject(task, issueLinkOf(task))
+    if (!subject) return null
+    const key = subjectKey(subject)
+    return {
+      checked: selectedSubjects.has(key),
+      disabled: isRunning,
+      onChange: (checked: boolean) =>
+        setSelectedSubjects((prev) => new Set(checked ? [...prev, key] : [...prev].filter((value) => value !== key))),
+    }
+  }
+
+  // まとめて作成している間は、一覧を切り替えると途中の結果を見失うため止めておく
+  const viewControlProps = isRunning ? { inert: true, className: 'opacity-60' } : {}
 
   // 0 件の種別は出さない。選んでいるタブは、対応が終わって 0 件になっても残す
   // 漏洩は、対応不要にしたものしかなくても残す（そこから取り消せるように）
@@ -165,6 +201,7 @@ export default function InboxPage() {
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
+              disabled={isRunning}
               checked={myTask}
               onChange={(event) => changeView({ myTask: event.target.checked })}
               className="h-4 w-4 accent-primary"
@@ -174,12 +211,15 @@ export default function InboxPage() {
         }
       />
 
-      <Tabs label="タスクの種別" value={activeTab} onChange={(tab) => tab !== activeTab && changeView({ tab })} tabs={tabs} className="mb-6" />
+      <div {...viewControlProps}>
+        <Tabs label="タスクの種別" value={activeTab} onChange={(tab) => tab !== activeTab && changeView({ tab })} tabs={tabs} className="mb-6" />
+      </div>
 
       {activeTab === 'leaked' && (hasDismissedLeaks || includeDismissed) && (
         <label className="mb-3 flex items-center justify-end gap-2 text-sm">
           <input
             type="checkbox"
+            disabled={isRunning}
             checked={includeDismissed}
             onChange={(event) => changeView({ includeDismissed: event.target.checked })}
             className="h-4 w-4 accent-primary"
@@ -196,6 +236,32 @@ export default function InboxPage() {
         <EmptyState message="対応が必要なタスクはありません。" />
       ) : (
         <>
+          {(selectableTargets.size > 0 || isRunning) && (
+            <SelectionBar
+              selectedCount={selectedTargets.length}
+              selectableCount={selectableTargets.size}
+              disabled={isRunning}
+              onToggleAll={(selectAll) => setSelectedSubjects(new Set(selectAll ? selectableTargets.keys() : []))}
+            >
+              {progress ? (
+                <>
+                  <span role="status" className="text-muted-foreground">
+                    Issue を作成中... {progress.finished} / {progress.total}
+                  </span>
+                  <Button size="sm" busy={issueCreation.isStopping} busyLabel="中止しています..." onClick={issueCreation.stop}>
+                    中止する
+                  </Button>
+                </>
+              ) : (
+                selectedTargets.length > 0 && (
+                  <Button size="sm" variant="primary" onClick={() => issueCreation.createIssues(selectedTargets)}>
+                    {selectedTargets.length} 件の Issue を作成
+                  </Button>
+                )
+              )}
+            </SelectionBar>
+          )}
+          {issueCreation.bulkError && <ErrorBanner message={issueCreation.bulkError} className="mb-3" />}
           <List>
             {tasks.map((task) => (
               <TaskRow
@@ -208,18 +274,19 @@ export default function InboxPage() {
                 onRequestInput={setRequestInputTarget}
                 canManageIssues={canManageIssues}
                 isCreatingIssue={isCreatingIssue(task)}
-                onCreatingIssueChange={(subject, isCreating) =>
-                  setCreatingSubjects((keys) => [
-                    ...keys.filter((key) => key !== subjectKey(subject)),
-                    ...(isCreating ? [subjectKey(subject)] : []),
-                  ])
-                }
-                onIssueCreated={(link) => setIssueLinks((links) => [...links, link])}
+                issueError={issueCreation.errorOf(taskRowKey(task))}
+                onCreateIssue={(subject) => {
+                  issueCreation.clearBulkError()
+                  issueCreation.createIssue({ subject, rowKey: taskRowKey(task) })
+                }}
+                selection={selectionOf(task)}
                 onUnlink={(link, title) => setUnlinkTarget({ link, title })}
               />
             ))}
           </List>
-          <Pagination {...pageInfo} page={page} onChange={(next) => changeView({ page: next })} />
+          <div {...viewControlProps}>
+            <Pagination {...pageInfo} page={page} onChange={(next) => changeView({ page: next })} />
+          </div>
         </>
       )}
 

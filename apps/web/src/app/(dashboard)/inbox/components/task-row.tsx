@@ -1,13 +1,12 @@
 'use client'
 
-import { useState } from 'react'
 import { Unlink } from 'lucide-react'
 import { ExternalLink } from '@/components/external-link'
 import { ServiceIcon } from '@/components/icons'
 import { Badge, type BadgeTone } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list'
-import { apiErrorMessage } from '@/lib/api-error'
+import { RowCheckbox } from '@/components/ui/selection'
 import { formatDate } from '@/lib/utils'
 import type { InputRequestSummary, IssueLinkSummary, IssueSubject, TaskItem as ServerTaskItem } from '@seiton/db'
 import { TASK_TYPE_LABELS, type TaskType } from '@/lib/task-types'
@@ -271,6 +270,12 @@ export function taskIssueSubject(task: TaskItem): IssueSubject | null {
   return { type: 'credential', id: task.credentialId }
 }
 
+/** Issue を新しく作れるタスクなら、その対象。対応不要にしたものからは作らせない */
+export function creatableIssueSubject(task: TaskItem, issueLink: IssueLinkSummary | null): IssueSubject | null {
+  if (issueLink || ('isDismissed' in task && task.isDismissed)) return null
+  return taskIssueSubject(task)
+}
+
 /** 一覧の中で行を見分けるキー */
 export function taskRowKey(task: TaskItem): string {
   if ('entityId' in task) return `${task.taskType}-${task.entity}-${task.entityId}`
@@ -302,8 +307,11 @@ export type TaskRowProps = {
   canManageIssues?: boolean
   /** 同じ対象の行のどれかで Issue を作成中か */
   isCreatingIssue?: boolean
-  onCreatingIssueChange?: (subject: IssueSubject, isCreating: boolean) => void
-  onIssueCreated?: (link: IssueLinkSummary) => void
+  /** この行で Issue を作成できなかった理由 */
+  issueError?: string | null
+  onCreateIssue?: (subject: IssueSubject) => void
+  /** まとめて操作できる一覧なら渡す。選べない行では null */
+  selection?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void } | null
   onUnlink?: (link: IssueLinkSummary, title: string) => void
 }
 
@@ -322,44 +330,20 @@ export function TaskRow({
   onRequestInput,
   canManageIssues = false,
   isCreatingIssue = false,
-  onCreatingIssueChange,
-  onIssueCreated,
+  issueError = null,
+  onCreateIssue,
+  selection,
   onUnlink,
 }: TaskRowProps) {
   const { href, serviceName, title, stateBadge, typeTone, description, meta, guidance } = taskContent(task)
   const subject = taskIssueSubject(task)
-  // 対応不要にしたものは、作成済みの Issue を見られるようにするだけで、新しくは作らせない
-  const isDismissed = 'isDismissed' in task && task.isDismissed
+  const creatableSubject = creatableIssueSubject(task, issueLink)
   const issueNote = issueLink && ISSUE_STATUS_NOTES[issueLink.status]
-  const [error, setError] = useState<string | null>(null)
-  // 同じ対象の別の行から作成できたら、この行に残っている失敗は古い
-  if (issueLink && error) setError(null)
-
-  async function createIssue(target: IssueSubject) {
-    onCreatingIssueChange?.(target, true)
-    setError(null)
-    try {
-      const res = await fetch('/api/issue-links', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subjectType: target.type, subjectId: target.id }),
-      })
-      if (!res.ok) {
-        setError(await apiErrorMessage(res, 'Issue の作成に失敗しました'))
-        return
-      }
-      const data = (await res.json()) as { issueLink: IssueLinkSummary }
-      onIssueCreated?.(data.issueLink)
-    } catch {
-      setError('Issue の作成に失敗しました')
-    } finally {
-      onCreatingIssueChange?.(target, false)
-    }
-  }
 
   return (
     <ListRow
       href={href}
+      selection={selection && <RowCheckbox label={title} {...selection} />}
       icon={<ServiceIcon serviceName={serviceName} className="h-5 w-5 shrink-0" />}
       title={title}
       badge={
@@ -405,8 +389,8 @@ export function TaskRow({
               </>
             ) : (
               canManageIssues &&
-              !isDismissed && (
-                <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => createIssue(subject)}>
+              creatableSubject && (
+                <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => onCreateIssue?.(creatableSubject)}>
                   Issue を作成
                 </Button>
               )
@@ -416,7 +400,7 @@ export function TaskRow({
       }
     >
       {issueNote && <p className="mt-2 text-xs text-warning">{issueNote}</p>}
-      {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
+      {issueError && <p role="alert" className="mt-2 text-xs text-danger">{issueError}</p>}
     </ListRow>
   )
 }

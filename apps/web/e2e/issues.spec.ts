@@ -123,6 +123,109 @@ test.describe('GitHub Issues', () => {
     await expect(createButtons).toHaveCount(2)
   })
 
+  test('選んだタスクの Issue をまとめて作成し、失敗したものだけ選択を残す', async ({ page, request }) => {
+    const { integrationId } = await seedIssueIntegration(uniqueName('GitHub-Issues'), REPOSITORY)
+    const fixture = await createServiceFixture(request)
+    const prefix = uniqueName('bulk')
+    const seedTask = async (suffix: string) => {
+      const name = `${prefix}-${suffix}`
+      const credential = await createCredential(request, fixture, { name })
+      const plan = await request.post(`/api/inventory/credentials/${credential.id}/planned-action`, {
+        data: { plannedAction: 'revoke' },
+      })
+      expect(plan.ok()).toBe(true)
+      return { id: credential.id, rows: page.getByRole('listitem').filter({ hasText: name }), name }
+    }
+    const first = await seedTask('first')
+    const second = await seedTask('second')
+    const third = await seedTask('third')
+    // first だけ、同じ Credential に 2 種類のタスクが出る
+    await seedCredentialIssuerState(first.id, { issuerExpiresAt: new Date(Date.now() - 24 * 60 * 60 * 1000) })
+
+    await showOnlyTasks(page, prefix)
+    await page.goto('/inbox')
+    const toolbar = page.getByRole('group', { name: 'まとめて操作' })
+    const selectAll = toolbar.getByRole('checkbox', { name: 'このページをすべて選択' })
+    const checkboxOf = (task: typeof first) => page.getByRole('checkbox', { name: `${task.name} を選択` })
+
+    // Note 未紐付けの行は選べない。同じ Credential の行は一緒に選ばれ、1 件と数える
+    await expect(first.rows).toHaveCount(3)
+    await expect(checkboxOf(first)).toHaveCount(2)
+    await checkboxOf(first).first().check()
+    await expect(checkboxOf(first).last()).toBeChecked()
+    await expect(toolbar).toContainText('1 件を選択中')
+    await selectAll.click()
+    await expect(toolbar).toContainText('3 件を選択中')
+
+    const requested: string[] = []
+    const reason = '対応が必要なタスクはもうありません。画面を読み込み直してください'
+    await page.route('**/api/issue-links', async (route) => {
+      const { subjectId } = route.request().postDataJSON() as { subjectId: string }
+      requested.push(subjectId)
+      if (subjectId === second.id) return route.fulfill({ status: 409, json: { error: reason } })
+      const issueLink = await seedIssueLink({
+        integrationId,
+        credentialId: subjectId,
+        repository: REPOSITORY,
+        number: subjectId === first.id ? '61' : '63',
+      })
+      await route.fulfill({ status: 201, json: { issueLink } })
+    })
+    await toolbar.getByRole('button', { name: '3 件の Issue を作成' }).click()
+
+    await expect(first.rows.getByRole('link', { name: 'Issue #61' })).toHaveCount(2)
+    await expect(third.rows.getByRole('link', { name: 'Issue #63' })).toBeVisible()
+    await expect(second.rows.getByRole('alert')).toHaveText(reason)
+    await expect(page.getByText('1 件の Issue を作成できませんでした')).toBeVisible()
+    expect([...requested].sort()).toEqual([first.id, second.id, third.id].sort())
+
+    // 失敗したものだけが選択に残り、そのままやり直せる
+    await expect(checkboxOf(second)).toBeChecked()
+    await page.unroute('**/api/issue-links')
+    await page.route('**/api/issue-links', async (route) => {
+      const issueLink = await seedIssueLink({
+        integrationId,
+        credentialId: second.id,
+        repository: REPOSITORY,
+        number: '62',
+      })
+      await route.fulfill({ status: 201, json: { issueLink } })
+    })
+    await toolbar.getByRole('button', { name: '1 件の Issue を作成' }).click()
+    await expect(second.rows.getByRole('link', { name: 'Issue #62' })).toBeVisible()
+    await expect(second.rows.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByText('Issue を作成できませんでした')).toHaveCount(0)
+    await expect(toolbar).toBeHidden()
+  })
+
+  test('まとめて作成している途中で GitHub に接続できなくなったら、残りを作らずに止める', async ({ page, request }) => {
+    await seedIssueIntegration(uniqueName('GitHub-Issues'), REPOSITORY)
+    const fixture = await createServiceFixture(request)
+    const prefix = uniqueName('halt')
+    for (const suffix of ['a', 'b']) {
+      const credential = await createCredential(request, fixture, { name: `${prefix}-${suffix}` })
+      const plan = await request.post(`/api/inventory/credentials/${credential.id}/planned-action`, {
+        data: { plannedAction: 'revoke' },
+      })
+      expect(plan.ok()).toBe(true)
+    }
+    let requestCount = 0
+    await page.route('**/api/issue-links', (route) => {
+      requestCount += 1
+      return route.fulfill({ status: 502, json: { error: 'GitHub に接続できませんでした' } })
+    })
+
+    await showOnlyTasks(page, prefix)
+    await page.goto('/inbox')
+    await page.getByRole('checkbox', { name: 'このページをすべて選択' }).click()
+    await page.getByRole('button', { name: '2 件の Issue を作成' }).click()
+
+    await expect(page.getByText('途中で止めました')).toBeVisible()
+    await expect(page.getByText('GitHub に接続できませんでした')).toHaveCount(1)
+    await expect(page.getByText('2 件を選択中')).toBeVisible()
+    expect(requestCount).toBe(1)
+  })
+
   test('同期した Issue の状態と、同期できない理由を表示する', async ({ page, request }) => {
     const { integrationId } = await seedIssueIntegration(uniqueName('GitHub-Issues'), REPOSITORY)
     const fixture = await createServiceFixture(request)

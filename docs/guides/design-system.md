@@ -15,6 +15,7 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 | `Section` | 詳細ページの 1 まとまり |
 | `DescriptionList` / `DescriptionItem` | 詳細ページの、項目名と値の組。未設定の値は「—」になる |
 | `List` / `ListRow` | 名前と状態を見渡す一覧。行全体が詳細へのリンクになる。`Section` の中では `inSection` を付け、枠を重ねない |
+| `SelectionBar` / `RowCheckbox` | 一覧から複数を選び、まとめて操作する。`RowCheckbox` は `ListRow` の `selection` に渡す |
 | `Table` / `TableRow` / `RowLink` | 列をそろえて比べる一覧。`RowLink` を名前の列に置くと、行のどこを押しても開く。`Section` の中では `inSection` を付ける |
 | `Pagination` | 一覧のページ送り |
 | `Tabs` / `TabNav` | 一覧の切り替え。タブごとにページが分かれるときは `TabNav` に `tabClass()` を付けたリンクを並べる |

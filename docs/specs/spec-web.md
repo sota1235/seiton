@@ -74,6 +74,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 - 50 件ずつ表示し、開いているページは URL の `page` に残る。種別や絞り込みを変えると 1 ページ目に戻る。対応が進んでページがなくなったら最後のページを開く
 - 「自分のタスクだけ」での絞り込み（URL の `myTask`）。自分が管理者か、自分のチームがオーナーチームのものを出す
 - 各タスクから、対象の Location / Credential の詳細へ移動して対応する
+- GitHub Issues を接続していれば、行のチェックボックスで選んでまとめて Issue を作成できる（表示中のページの中だけ）。選択は対象ごとで、同じ対象の行は一緒に選ばれる。ほかの一括処理も、この選択の部品（`components/ui/selection.tsx`）と `lib/run-in-order.ts` に足す
 - GitHub Issues を接続していれば、対象から Issue を作成し、紐付けを解除できる。同期した担当者と、Issue が完了・確認できないことも出す（[spec-issue-tracker.md](spec-issue-tracker.md)）
 
 ---

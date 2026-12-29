@@ -33,13 +33,15 @@ export type ListRowProps = Omit<React.ComponentProps<'li'>, 'title'> & {
   /** 何をすればよいかの案内。省略せずに折り返す */
   guidance?: React.ReactNode
   icon?: React.ReactNode
+  /** 行の先頭に置く選択のチェックボックス（`RowCheckbox`）。選べない行では null を渡し、名前の位置をそろえる */
+  selection?: React.ReactNode
   /** 右側に置く情報（日時など） */
   meta?: React.ReactNode
   /** 右側に置く、行ごとの操作 */
   actions?: React.ReactNode
 }
 
-/** 1 件を 1 行で示す。行全体が詳細へのリンクで、actions だけは個別に押せる */
+/** 1 件を 1 行で示す。行全体が詳細へのリンクで、selection と actions だけは個別に押せる */
 export function ListRow({
   href,
   title,
@@ -47,6 +49,7 @@ export function ListRow({
   description,
   guidance,
   icon,
+  selection,
   meta,
   actions,
   className,
@@ -63,7 +66,8 @@ export function ListRow({
       {...props}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {/* after: で行全体を覆う。actions は z-10 でその上に出す */}
+        {selection !== undefined && <div className="relative z-10 w-4 shrink-0">{selection}</div>}
+        {/* after: で行全体を覆う。selection と actions は z-10 でその上に出す */}
         <NextLink
           href={href}
           className="flex min-w-0 grow basis-64 items-center gap-3 outline-none after:absolute after:inset-0 after:content-['']"
