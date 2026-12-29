@@ -1,0 +1,65 @@
+name: tagpr (CLI)
+
+# CLI のリリース PR を作り、それがマージされたら apps/cli/vX.Y.Z のタグを付ける。
+# タグが付くと publish-cli.yml が動く（docs/guides/release-cli.md）
+on:
+  push:
+    branches: [main]
+    # packages/shared のうち、CLI の公開物に含まれるファイルだけを書く。
+    # labeler.yml とそろえる（apps/cli/src/release-paths.test.ts が検査する）
+    paths:
+      - 'apps/cli/**'
+      - 'packages/shared/src/api-token.ts'
+      - 'packages/shared/src/gcp-service-account-email.ts'
+      - 'packages/shared/src/leak.ts'
+      - 'packages/shared/src/secret-value.ts'
+
+permissions: {}
+
+# コミットごとに分け、別のコミットの実行に取り消されないようにする。
+# リリース PR のマージの実行が取り消されると、タグが付かないままになる
+concurrency:
+  group: tagpr-cli-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  tagpr:
+    name: Release PR and tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # octo-sts からトークンを受け取るために使う
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # 起点のタグが無いと、tagpr はリポジトリの最初のコミットからの変更を集めてしまう
+      - name: Check that a CLI release tag exists
+        id: baseline
+        run: |
+          if [ -n "$(git tag --list 'apps/cli/v*')" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipped because no apps/cli/v* tag exists yet (docs/guides/release-cli.md)"
+          fi
+
+      # GITHUB_TOKEN で付けたタグでは publish-cli.yml が動かないため、octo-sts の短命なトークンを使う。
+      # 渡す条件は .github/chainguard/tagpr-cli.sts.yaml
+      - name: Get a GitHub token
+        id: octo-sts
+        if: steps.baseline.outputs.exists == 'true'
+        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
+        with:
+          scope: ${{ github.repository }}
+          identity: tagpr-cli
+
+      - uses: Songmu/tagpr@73186501bab29a71f1a712b7b2268ee84ba29ed4 # v1.22.1
+        if: steps.baseline.outputs.exists == 'true'
+        with:
+          config: apps/cli/.tagpr
+        env:
+          GITHUB_TOKEN: ${{ steps.octo-sts.outputs.token }}

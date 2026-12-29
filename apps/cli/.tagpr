@@ -1,0 +1,10 @@
+# CLI のリリース PR とタグを作る tagpr の設定（docs/guides/release-cli.md）。
+# パスはすべてリポジトリのルートから書く。
+# tagPrefix はタグの接頭辞と、変更を調べるディレクトリを兼ねるため、実際のパスから変えない
+[tagpr]
+	releaseBranch = main
+	tagPrefix = apps/cli
+	vPrefix = true
+	versionFile = apps/cli/package.json
+	changelogFile = apps/cli/CHANGELOG.md
+	releaseYAMLPath = .github/release-cli.yml

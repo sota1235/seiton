@@ -201,7 +201,9 @@ GitHub Actions で動かす。staging への自動デプロイと本番環境は
 | `ci.yml` | PR・`main` への push | lint / 型チェック / 単体テスト / E2E（デモモードを含む） |
 | `lint-workflows.yml` | ワークフローの変更 | ワークフローの検査 |
 | `publish-images.yml` | `main` への push・`v*` タグ | web / migration / scanner / slack-app と、公開デモのイメージを GHCR に公開 |
-| `publish-cli.yml` | `cli-v*` タグ | CLI を npm に仮置き（`docs/guides/release-cli.md`） |
+| `labeler.yml` | PR | CLI に関わる PR に `cli` ラベルを付ける |
+| `tagpr-cli.yml` | CLI に関わる変更の `main` への push | CLI のリリース PR と `apps/cli/v*` タグを作る（[ADR 039](adr/039-release-tags-per-product.md)） |
+| `publish-cli.yml` | `apps/cli/v*` タグ | CLI を npm に仮置き（`docs/guides/release-cli.md`） |
 
 ### 任意ブランチの手動 staging デプロイ
 
