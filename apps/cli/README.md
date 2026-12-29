@@ -32,7 +32,7 @@ seiton whoami
 seiton credential list --status all --search deploy
 seiton credential get <id>
 seiton location list --link-status unlinked
-seiton task list --my-task
+seiton task list --my-task --page 2   # 1 ページ 20 件。--limit で 100 件まで増やせる
 ```
 
 キーを発行したら、その場で登録して設置先と紐付けます。**キーの値そのものは渡さず、末尾 4 文字だけを `--hint` に渡してください。**

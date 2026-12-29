@@ -10,6 +10,7 @@ import {
   seedIntegrationOnly,
   seedLocationArchivedByDisabledApi,
   seedLocationOwnersFromLabels,
+  showOnlyTasks,
   uniqueName,
 } from './helpers'
 
@@ -325,6 +326,7 @@ test.describe('モバイル幅の Task 一覧', () => {
     )
     expect(planRes.ok()).toBe(true)
 
+    await showOnlyTasks(page, fixture.serviceName)
     // バッジは「すべて」のタブで出る
     await page.goto('/inbox')
     // 同じ Credential が「Note未紐付け」にも出るため、種別でも絞る

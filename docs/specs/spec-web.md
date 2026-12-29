@@ -71,6 +71,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 **画面**
 
 - 種別ごとのタブと件数。0 件の種別のタブは出さない（選んでいるタブは残す）。選んだタブは URL の `tab` に残る
+- 50 件ずつ表示し、開いているページは URL の `page` に残る。種別や絞り込みを変えると 1 ページ目に戻る。対応が進んでページがなくなったら最後のページを開く
 - 「自分のタスクだけ」での絞り込み（URL の `myTask`）。自分が管理者か、自分のチームがオーナーチームのものを出す
 - 各タスクから、対象の Location / Credential の詳細へ移動して対応する
 - GitHub Issues を接続していれば、対象から Issue を作成し、紐付けを解除できる。同期した担当者と、Issue が完了・確認できないことも出す（[spec-issue-tracker.md](spec-issue-tracker.md)）
@@ -315,12 +316,12 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
-| `GET` | `/api/tasks` | 要対応タスクの一覧と種別ごとの件数（クエリ: `type`（種別または `all`）/ `myTask`）。紐付いた Issue（`issueLinks`）と、Issue を操作できるか（`canManageIssues`）、入力の依頼（`inputRequests`）と、依頼できるか（`canRequestInput`）も返す |
+| `GET` | `/api/tasks` | 要対応タスクの一覧と種別ごとの件数（クエリ: `type`（種別または `all`）/ `myTask` / `page` / `limit`（既定 20、最大 100））。紐付いた Issue（`issueLinks`）と、Issue を操作できるか（`canManageIssues`）、入力の依頼（`inputRequests`）と、依頼できるか（`canRequestInput`）も返す |
 | `POST` | `/api/issue-links` | 対象から Issue を作る（body: `subjectType` / `subjectId`。`inventory:update`。API トークン不可） |
 | `POST` | `/api/input-requests` | 未紐付けの Location の情報の入力を、Slack の DM で依頼する（body: `locationId` / `userId`。`inventory:update`。API トークン不可）。1 人 1 時間 30 件を超えると 429（`TOO_MANY_REQUESTS`） |
 | `DELETE` | `/api/issue-links/:id` | Issue との紐付けを解除する。GitHub の Issue は残る（`inventory:update`。API トークン不可） |
 
-選んだ種別の行だけを `tasks` に返し、`counts` には全種別の件数を入れる。
+選んだ種別の行のうち、指定したページの分だけを `tasks` に返す。行は種別の順（§2.2 の表の順）に並べ、種別の中では登録の新しい順にする（`expiring_soon` は期限の早い順、`leaked` は状態の順）。ページ数は `pagination`（`page` / `limit` / `totalCount` / `totalPages`）に、全種別の件数は `counts` に入れる。DB からは件数と、ページに入る行だけを取得する。
 
 ### 3.3 インベントリ
 

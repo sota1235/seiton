@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext } from '@playwright/test'
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { and, count, eq, ne } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
@@ -796,4 +796,28 @@ export async function createMemberUser(): Promise<E2EUser> {
     await db.insert(users).values({ ...user, organizationId: E2E_ORG.id })
   })
   return user
+}
+
+/**
+ * Task 画面に、いずれかの文字を含むタスクだけを出す。一覧はページに分かれており、
+ * ほかのテストのデータが多いと対象が別のページに入るため、全ページを読んでから絞る
+ */
+export async function showOnlyTasks(page: Page, ...texts: string[]) {
+  await page.route('**/api/tasks?*', async (route) => {
+    const url = new URL(route.request().url())
+    const load = async (pageNumber: number) => {
+      url.search = new URLSearchParams([
+        ...[...url.searchParams].filter(([key]) => key !== 'page' && key !== 'limit'),
+        ['page', String(pageNumber)],
+        ['limit', '100'],
+      ]).toString()
+      return (await route.fetch({ url: url.toString() })).json()
+    }
+    const body = await load(1)
+    for (let next = 2; next <= body.pagination.totalPages; next++) body.tasks.push(...(await load(next)).tasks)
+    const tasks = body.tasks.filter((task: unknown) => texts.some((text) => JSON.stringify(task).includes(text)))
+    await route.fulfill({
+      json: { ...body, tasks, pagination: { page: 1, limit: 50, totalCount: tasks.length, totalPages: 1 } },
+    })
+  })
 }

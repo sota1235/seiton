@@ -17,7 +17,7 @@ import { leakDismissals } from '../schema/leak-dismissals'
 import { leakFindings } from '../schema/leak-findings'
 import { services } from '../schema/services'
 import { users } from '../schema/users'
-import { queryCredentialTaskRows } from './task-service'
+import { myCredentialIdsSubquery } from './task-service'
 
 /**
  * 漏洩したキーと台帳の突合（docs/specs/spec-leak-matching.md §4）。
@@ -286,12 +286,14 @@ export async function getLeakedTasks(
   let keys = (await loadLeakedKeys(organizationId)).filter((key) => key.state !== 'resolved')
   if (userId) {
     const credentialIds = keys.flatMap((key) => key.credentialIds)
-    const owned = credentialIds.length === 0 ? [] : await queryCredentialTaskRows(
-      (conditions) =>
-        db.select({ credentialId: identityCredentials.id }).from(identityCredentials).where(and(...conditions)),
-      [eq(identityCredentials.organizationId, organizationId), inArray(identityCredentials.id, credentialIds)],
-      userId,
-    )
+    const owned = credentialIds.length === 0 ? [] : await db
+      .select({ credentialId: identityCredentials.id })
+      .from(identityCredentials)
+      .where(and(
+        eq(identityCredentials.organizationId, organizationId),
+        inArray(identityCredentials.id, credentialIds),
+        inArray(identityCredentials.id, myCredentialIdsSubquery(userId)),
+      ))
     const ownedIds = new Set(owned.map((row) => row.credentialId))
     // スキャンで作られたほうに管理者がいなくても、手動で登録したほうの管理者に気づいてもらう
     keys = keys.filter((key) => key.credentialIds.some((id) => ownedIds.has(id)))

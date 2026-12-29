@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { E2E_MEMBER_USER } from './env'
-import { createCredential, createLocation, createServiceFixture, seedCredentialIssuerState, seedInputRequest, uniqueName } from './helpers'
+import { createCredential, createLocation, createServiceFixture, seedCredentialIssuerState, seedInputRequest, showOnlyTasks, uniqueName } from './helpers'
+
+/** 応答を差し替えるテスト用の、0 件の応答 */
+const EMPTY_TASKS = { tasks: [], pagination: { page: 1, limit: 50, totalCount: 0, totalPages: 0 } }
 
 test.describe('タスク一覧', () => {
   test('未紐付けの Location がタスクとして表示され、詳細に遷移できる', async ({
@@ -35,7 +38,7 @@ test.describe('タスク一覧', () => {
       adminUserIds: [E2E_MEMBER_USER.id],
     })
 
-    await page.goto('/inbox')
+    await page.goto('/inbox?tab=unlinked')
     await expect(page.getByText(myIdentifier)).toBeVisible()
     await expect(page.getByText(othersIdentifier)).toBeVisible()
 
@@ -75,6 +78,9 @@ test.describe('タスク一覧', () => {
     await seedCredentialIssuerState(expiredCredential.id, { issuerExpiresAt: daysFromNow(-1) })
 
     const card = (serviceName: string) => page.getByRole('listitem').filter({ hasText: serviceName })
+    await showOnlyTasks(
+      page, ...[expiring!, rotating!, notYet!, shortPeriod!, planned!, expired!].map(({ serviceName }) => serviceName),
+    )
 
     await page.goto('/inbox')
     await page.getByRole('button', { name: /^期限が近い/ }).click()
@@ -114,7 +120,7 @@ test.describe('タスク一覧', () => {
     const settled = new Promise<void>((resolve) => {
       settleAll = resolve
     })
-    await page.route('**/api/tasks?type=all', async (route) => {
+    await page.route('**/api/tasks?type=all&*', async (route) => {
       const response = await route.fetch()
       await released
       // 画面側が取得を中断していると fulfill は失敗する。それが期待どおりの動き
@@ -148,14 +154,59 @@ test.describe('タスク一覧', () => {
     const name = uniqueName('cred')
     await createCredential(request, fixture, { name })
 
-    await page.goto('/inbox')
+    await page.goto('/inbox?tab=note_unattached')
     const card = page.getByRole('listitem').filter({ hasText: name })
     await expect(card).toContainText(`${fixture.serviceName} / ${fixture.keyTypeName}`)
   })
 
+  test('ページを送ると URL に残り、詳細から戻っても同じページを開く。種別を変えたら 1 ページ目に戻る', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const location = await createLocation(request, fixture, uniqueName('loc-page'))
+    // ほかのテストが作るタスクで件数が変わらないよう、応答を差し替える。1 ページに 1 件、全 3 ページ
+    let totalPages = 3
+    await page.route('**/api/tasks?*', (route) => {
+      const params = new URL(route.request().url()).searchParams
+      const current = Number(params.get('page'))
+      const task = {
+        taskType: 'unlinked', locationId: location.id, identifier: `${params.get('type')} の ${current} ページ目`,
+        serviceName: 'Svc', typeName: 'Repository', path: '', firstDetectedAt: new Date().toISOString(),
+      }
+      return route.fulfill({
+        json: {
+          tasks: current <= totalPages ? [task] : [], issueLinks: [], inputRequests: [], canManageIssues: false,
+          counts: { all: totalPages, unlinked: totalPages },
+          pagination: { page: current, limit: 1, totalCount: totalPages, totalPages },
+        },
+      })
+    })
+
+    await page.goto('/inbox')
+    const pager = page.getByRole('navigation', { name: 'ページ送り' })
+    await expect(page.getByText('all の 1 ページ目')).toBeVisible()
+    await expect(pager.getByRole('button', { name: '前へ' })).toBeDisabled()
+    await pager.getByRole('button', { name: '次へ' }).click()
+    await expect(page).toHaveURL(/page=2/)
+    await expect(pager).toContainText('2 / 3 ページ（全 3 件）')
+
+    await page.getByText('all の 2 ページ目').click()
+    await expect(page).toHaveURL(new RegExp(`/inventory/${location.id}$`))
+    await page.goBack()
+    await expect(page.getByText('all の 2 ページ目')).toBeVisible()
+
+    await page.getByRole('button', { name: /^未紐付け/ }).click()
+    await expect(page.getByText('unlinked の 1 ページ目')).toBeVisible()
+    await expect(page).not.toHaveURL(/page=/)
+
+    // 対応が進んで開いていたページがなくなったら、「タスクはありません」ではなく最後のページを開く
+    totalPages = 2
+    await page.goto('/inbox?tab=unlinked&page=3')
+    await expect(page.getByText('unlinked の 2 ページ目')).toBeVisible()
+    await expect(page).toHaveURL(/page=2/)
+  })
+
   test('0 件の種別はタブに出さず、選んでいるタブは 0 件でも残す', async ({ page }) => {
     await page.route('**/api/tasks?*', (route) =>
-      route.fulfill({ json: { tasks: [], issueLinks: [], canManageIssues: false, counts: { all: 2, unlinked: 2, expired: 0, issuer_dead: 0 } } }),
+      route.fulfill({ json: { ...EMPTY_TASKS, issueLinks: [], canManageIssues: false, counts: { all: 2, unlinked: 2, expired: 0, issuer_dead: 0 } } }),
     )
     await page.goto('/inbox?tab=issuer_dead')
     const tabs = page.getByRole('group', { name: 'タスクの種別' })
@@ -167,7 +218,7 @@ test.describe('タスク一覧', () => {
     await page.setViewportSize({ width: 375, height: 800 })
     await page.route('**/api/tasks?*', (route) =>
       route.fulfill({
-        json: { tasks: [], issueLinks: [], canManageIssues: false, counts: { all: 5, unlinked: 1, expired: 1, rotation_due: 1, issuer_dead: 1, archived_but_present: 1 } },
+        json: { ...EMPTY_TASKS, issueLinks: [], canManageIssues: false, counts: { all: 5, unlinked: 1, expired: 1, rotation_due: 1, issuer_dead: 1, archived_but_present: 1 } },
       }),
     )
     await page.goto('/inbox?tab=archived_but_present')
@@ -180,7 +231,7 @@ test.describe('タスク一覧', () => {
     await page.route('**/api/tasks?*', (route) =>
       failing
         ? route.fulfill({ status: 500, json: { error: 'error' } })
-        : route.fulfill({ json: { tasks: [], issueLinks: [], canManageIssues: false, counts: {} } }),
+        : route.fulfill({ json: { ...EMPTY_TASKS, issueLinks: [], canManageIssues: false, counts: {} } }),
     )
     await page.goto('/inbox')
     await expect(page.getByText('読み込みに失敗しました。')).toBeVisible()
