@@ -119,7 +119,7 @@ export function UserCombobox(props: UserComboboxProps) {
               setDropdownOpen(!dropdownOpen)
               if (!dropdownOpen) searchInputRef.current?.focus()
             }}
-            className="px-2 py-1.5 text-muted-foreground hover:text-foreground transition-colors"
+            className="py-1.5 pl-2 pr-[11px] text-muted-foreground hover:text-foreground transition-colors"
           >
             <ChevronDown className={`w-4 h-4 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
           </button>
