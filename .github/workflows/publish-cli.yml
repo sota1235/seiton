@@ -1,10 +1,10 @@
 name: Publish CLI
 
-# cli-vX.Y.Z のタグで @sota1235/seiton-cli を npm に仮置き（stage）する。
+# apps/cli/vX.Y.Z のタグ（tagpr-cli.yml が付ける）で @sota1235/seiton-cli を npm に仮置き（stage）する。
 # 公開は、メンテナが 2 要素認証で承認したときに行われる（docs/guides/release-cli.md）
 on:
   push:
-    tags: ['cli-v*']
+    tags: ['apps/cli/v*']
 
 permissions: {}
 
@@ -38,7 +38,7 @@ jobs:
       - name: Check that the tag matches the package version
         run: |
           version=$(node -p "require('./apps/cli/package.json').version")
-          if [ "$REF_NAME" != "cli-v${version}" ]; then
+          if [ "$REF_NAME" != "apps/cli/v${version}" ]; then
             echo "::error::Tag ${REF_NAME} does not match the version in apps/cli/package.json (${version})"
             exit 1
           fi
@@ -100,7 +100,7 @@ jobs:
     needs: [pack, check]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # cli-v* のタグ以外からは使えないように制限する（docs/guides/release-cli.md）
+    # apps/cli/v* のタグ以外からは使えないように制限する（docs/guides/release-cli.md）
     environment: npm
     permissions:
       contents: read
@@ -134,7 +134,7 @@ jobs:
           # latest は明示しない。明示すると、公開済みより古いバージョンを latest にする誤りを npm が止めなくなる
           args=(--access public)
           case "$REF_NAME" in
-            *-v*-*) args+=(--tag next) ;;
+            apps/cli/v*-*) args+=(--tag next) ;;
           esac
           .github/npm/node_modules/.bin/npm stage publish ./package/*.tgz "${args[@]}"
         env:

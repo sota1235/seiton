@@ -30,7 +30,7 @@
 1. CLI の公開（Phase 14-1 の残り）
    - `main` を staging にデプロイし、IAP 越しの `seiton auth login` を確かめる
    - macOS / Windows のキーチェーン保管とブラウザ起動を実機で確かめる
-   - npm と GitHub の初回設定をする。最初のバージョン 0.1.0 は公開済み（[release-cli.md](guides/release-cli.md)）
+   - npm・GitHub・octo-sts の初回設定をする。最初のバージョン 0.1.0 は公開済み（[release-cli.md](guides/release-cli.md)）
 2. CLI 0.2.0 の公開（MCP サーバーと `leak import` を含む。[release-cli.md](guides/release-cli.md)）
 3. Phase 15（外部の Issue との連携）
    - `sota1235_terraform` に、scanner の `POST /sync/issues` を 5 分ごとに呼ぶ Cloud Scheduler を足す。**足すまで同期は動かない**
@@ -95,7 +95,8 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 
 - 14-1（残り）
   - [x] 最初のバージョン 0.1.0 の公開（2026-12-26）
-  - [ ] npm と GitHub の初回設定
+  - [x] リリース PR とタグ付けの自動化（[ADR 039](adr/039-release-tags-per-product.md)）
+  - [ ] npm・GitHub・octo-sts の初回設定（[release-cli.md](guides/release-cli.md)）
   - [ ] 実際の IAP 環境と、macOS / Windows のキーチェーン・ブラウザ起動での動作確認
 - 14-2: ブラウザログインは 14-1 に統合した（以降の番号は変えない）
 - 14-3: MCP サーバー

@@ -95,7 +95,7 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 - **単体で動く成果物**: `esbuild` でバンドルし、`@seiton/shared` を含める（`workspace:*` の依存を公開物に残さない）。`commander` / `zod` / `@modelcontextprotocol/server` はバンドルせず、通常の依存にする。`@napi-rs/keyring` はプラットフォーム別バイナリを持つためバンドルせず、通常の依存にする。private registry 側では、公開 npm へのプロキシ設定か `.npmrc` のスコープ指定により、この依存を取得できる必要がある
 - **環境に依存する値を埋め込まない**: 接続先 URL・組織・`proxyAuth` の設定は成果物に含めない。`--base-url` / `SEITON_BASE_URL` / `config.json` で指定する（§5.5）
 - **公開物の範囲**: `files` で `dist` と README・LICENSE に限定する。CI と公開時に `apps/cli/check-package.mjs` が、公開物を実際に `npm install` し、含まれるファイルと起動を確かめる
-- **公開のしかた**: `cli-v*` のタグで `.github/workflows/publish-cli.yml` が公開 npm に仮置き（`npm stage publish`）し、メンテナが 2 要素認証で承認すると公開される。認証は GitHub Actions の Trusted Publishing（OIDC）で、長期の npm トークンを持たない。手順は `docs/guides/release-cli.md`。private registry への公開は、そちらの認証情報を持つ別のリポジトリ・ワークフローから行う（このリポジトリは public のため）
+- **公開のしかた**: CLI に関わる変更が `main` に入ると tagpr がリリース PR を作り、マージすると `apps/cli/vX.Y.Z` のタグを付ける（[ADR 039](../adr/039-release-tags-per-product.md)）。このタグで `.github/workflows/publish-cli.yml` が公開 npm に仮置き（`npm stage publish`）し、メンテナが 2 要素認証で承認すると公開される。認証は GitHub Actions の Trusted Publishing（OIDC）で、長期の npm トークンを持たない。手順は `docs/guides/release-cli.md`。private registry への公開は、そちらの認証情報を持つ別のリポジトリ・ワークフローから行う（このリポジトリは public のため）
 - **開発時**: `pnpm --filter @sota1235/seiton-cli start <args>` で実行する
 
 パッケージ名は `@sota1235/seiton-cli` とする。`@seiton` スコープは別の npm 利用者のもので使えない（§12-12）。

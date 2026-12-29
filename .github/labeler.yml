@@ -1,0 +1,10 @@
+# packages/shared のうち、CLI の公開物に含まれるファイルだけを書く。
+# tagpr-cli.yml の paths とそろえる（apps/cli/src/release-paths.test.ts が検査する）
+cli:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'apps/cli/**'
+          - 'packages/shared/src/api-token.ts'
+          - 'packages/shared/src/gcp-service-account-email.ts'
+          - 'packages/shared/src/leak.ts'
+          - 'packages/shared/src/secret-value.ts'

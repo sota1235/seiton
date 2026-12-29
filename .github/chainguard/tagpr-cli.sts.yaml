@@ -1,0 +1,13 @@
+# octo-sts（https://github.com/octo-sts/app）が、tagpr-cli.yml に短命なトークンを渡す条件。
+# このトークンはタグを作れるため、main にあるこのワークフロー以外には渡さない。
+# subject は、リポジトリの設定によって所有者とリポジトリの ID が付くことがある
+issuer: https://token.actions.githubusercontent.com
+subject_pattern: 'repo:sota1235(@2968860)?/seiton(@1166160410)?:ref:refs/heads/main'
+claim_pattern:
+  repository_id: '1166160410'
+  workflow_ref: 'sota1235/seiton/\.github/workflows/tagpr-cli\.yml@refs/heads/main'
+
+permissions:
+  contents: write
+  pull_requests: write
+  issues: read
