@@ -53,7 +53,11 @@ seiton/
 | パッケージマネージャ | pnpm workspaces |
 | インフラ | Google Cloud（Cloud Run・Cloud SQL・Cloud Scheduler） |
 
-## セットアップ
+## セルフホスティング
+
+自分の環境で動かす手順は [docs/guides/self-hosting.md](docs/guides/self-hosting.md) にあります。公開しているイメージを使い、Docker Compose で立ち上げられます。
+
+## 開発環境のセットアップ
 
 ### 前提条件
 
