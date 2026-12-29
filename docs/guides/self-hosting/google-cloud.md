@@ -33,7 +33,7 @@ Cloud Run は使っていない間はインスタンスが 0 になる。Cloud S
 
 ## デプロイする
 
-以下のコマンドは、同じシェル（bash か zsh）で上から順に実行する。
+以下のコマンドは、同じ bash で上から順に実行する。macOS などで zsh を使っているときは、先に `bash` を実行して切り替える。
 
 ### 1. 変数を決める
 
@@ -49,11 +49,17 @@ export WEB_URL="https://seiton-web-${PROJECT_NUMBER}.${REGION}.run.app"
 export SCANNER_URL="https://seiton-scanner-${PROJECT_NUMBER}.${REGION}.run.app"
 export SQL_INSTANCE="${PROJECT_ID}:${REGION}:seiton"
 export IMAGES=ghcr.io/sota1235/seiton
+
+# 秘密の値を登録する: add_secret <名前> <値>
+add_secret() { printf %s "$2" | gcloud secrets create "$1" --replication-policy=automatic --data-file=-; }
+# 部品に秘密の値を読ませる: allow_secret <部品> <名前>
+allow_secret() { gcloud secrets add-iam-policy-binding "$2" --role=roles/secretmanager.secretAccessor \
+  --member="serviceAccount:seiton-$1@$PROJECT_ID.iam.gserviceaccount.com"; }
 ```
 
 `VERSION` の選び方は、[イメージと版](README.md#イメージと版)を参照する。
 
-シェルを開き直したときは、このブロックをもう一度実行する。
+シェルを開き直したときは、このブロックをもう一度実行してから続ける。手順 3 と 4 の途中で切れたときは、その手順の変数（`DB_PASSWORD`・`GOOGLE_CLIENT_ID`）もなくなるので、それぞれの説明に従う。
 
 ### 2. API を有効にする
 
@@ -77,7 +83,14 @@ gcloud sql databases create seiton_credentials --instance=seiton
 
 DB_PASSWORD=$(openssl rand -hex 32)
 gcloud sql users create seiton --instance=seiton --password="$DB_PASSWORD"
+
+add_secret seiton-database-url "postgresql://seiton:${DB_PASSWORD}@localhost/seiton"
+add_secret seiton-credentials-db-url "postgresql://seiton:${DB_PASSWORD}@localhost/seiton_credentials"
 ```
+
+接続文字列のホストは `localhost` のままでよい。実際の接続先は、このあと設定する `INSTANCE_UNIX_SOCKET` で決まる。
+
+接続文字列を登録する前にシェルが切れたときは、`DB_PASSWORD` を作り直し、`gcloud sql users set-password seiton --instance=seiton --password="$DB_PASSWORD"` で設定してから登録する。
 
 `db-f1-micro` は使わない。接続できる数が 25 しかなく、web（最大 10）・scanner（最大 13）・migration（最大 8）が重なると足りなくなる。
 
@@ -89,26 +102,25 @@ gcloud sql users create seiton --instance=seiton --password="$DB_PASSWORD"
 echo "$WEB_URL/api/auth/callback/google"
 ```
 
-作ったら、値を変数に入れる。
+作ったら、まずシークレットを登録する。次の 1 行だけを実行し、シークレットを貼り付けて Enter を押す。入力は画面にも履歴にも残らない。
 
 ```bash
-export GOOGLE_CLIENT_ID=...       # 作ったクライアントの ID
-read -rs GOOGLE_CLIENT_SECRET     # シークレットを貼り付けて Enter（画面と履歴に残らない）
+read -rs GOOGLE_CLIENT_SECRET
 ```
 
-### 5. 秘密の値を登録する
+```bash
+add_secret seiton-google-client-secret "$GOOGLE_CLIENT_SECRET"
+export GOOGLE_CLIENT_ID=...   # 作ったクライアントの ID
+```
+
+クライアントの ID は秘密ではない。シェルが切れたときは、コンソールで確かめて入れ直す。
+
+### 5. 残りの秘密の値を登録する
 
 ```bash
-add_secret() { printf %s "$2" | gcloud secrets create "$1" --replication-policy=automatic --data-file=-; }
-
-add_secret seiton-database-url "postgresql://seiton:${DB_PASSWORD}@localhost/seiton"
-add_secret seiton-credentials-db-url "postgresql://seiton:${DB_PASSWORD}@localhost/seiton_credentials"
 add_secret seiton-auth-secret "$(openssl rand -base64 32)"
 add_secret seiton-encryption-key "$(openssl rand -base64 32)"
-add_secret seiton-google-client-secret "$GOOGLE_CLIENT_SECRET"
 ```
-
-接続文字列のホストは `localhost` のままでよい。実際の接続先は、このあと設定する `INSTANCE_UNIX_SOCKET` で決まる。
 
 `seiton-encryption-key` は、別の場所にも保管する。[なくすと、接続先の認証情報を復号できなくなる](README.md#動かすための条件)。
 
@@ -126,9 +138,6 @@ for name in web scanner migration; do
     --member="serviceAccount:seiton-$name@$PROJECT_ID.iam.gserviceaccount.com" \
     --role=roles/cloudsql.client
 done
-
-allow_secret() { gcloud secrets add-iam-policy-binding "$2" --role=roles/secretmanager.secretAccessor \
-  --member="serviceAccount:seiton-$1@$PROJECT_ID.iam.gserviceaccount.com"; }
 
 for name in web scanner migration; do
   allow_secret "$name" seiton-database-url
@@ -247,7 +256,8 @@ seiton が組織ごとにサービスアカウントを作るため、**それ�
 export AGENTS_PROJECT_ID=my-seiton-agents
 gcloud projects create "$AGENTS_PROJECT_ID"   # 組織やフォルダの下に作るときは --organization / --folder を付ける
 
-gcloud services enable iam.googleapis.com iamcredentials.googleapis.com --project="$AGENTS_PROJECT_ID"
+gcloud services enable iam.googleapis.com iamcredentials.googleapis.com \
+  cloudresourcemanager.googleapis.com --project="$AGENTS_PROJECT_ID"
 gcloud services enable iamcredentials.googleapis.com --project="$PROJECT_ID"
 
 gcloud projects add-iam-policy-binding "$AGENTS_PROJECT_ID" --condition=None \
@@ -289,16 +299,29 @@ scanner のサービスアカウントで、AWS のロールを引き受ける�
    echo "https://seiton-slack-app-${PROJECT_NUMBER}.${REGION}.run.app/slack/events"
    ```
 
-2. 秘密の値を登録し、slack-app をデプロイする（`add_secret` と `allow_secret` は、手順 5 と 6 で定義したもの）
+2. 控えた値を登録する。`read` の行は 1 行だけを実行し、値を貼り付けて Enter を押してから次に進む
+
+   Bot User OAuth Token:
 
    ```bash
-   read -rs SLACK_BOT_TOKEN        # 貼り付けて Enter
-   read -rs SLACK_SIGNING_SECRET   # 貼り付けて Enter
+   read -rs SLACK_BOT_TOKEN
+   ```
 
+   Signing Secret:
+
+   ```bash
+   read -rs SLACK_SIGNING_SECRET
+   ```
+
+   ```bash
    add_secret seiton-slack-bot-token "$SLACK_BOT_TOKEN"
    add_secret seiton-slack-signing-secret "$SLACK_SIGNING_SECRET"
    add_secret seiton-internal-api-secret "$(openssl rand -base64 32)"
+   ```
 
+3. slack-app をデプロイする
+
+   ```bash
    gcloud iam service-accounts create seiton-slack-app
    for name in web scanner slack-app; do allow_secret "$name" seiton-slack-bot-token; done
    for name in web slack-app; do allow_secret "$name" seiton-internal-api-secret; done
@@ -309,12 +332,14 @@ scanner のサービスアカウントで、AWS のロールを引き受ける�
      --service-account="seiton-slack-app@$PROJECT_ID.iam.gserviceaccount.com" \
      --set-env-vars="WEB_API_BASE_URL=$WEB_URL" \
      --set-secrets=SLACK_BOT_TOKEN=seiton-slack-bot-token:latest,SLACK_SIGNING_SECRET=seiton-slack-signing-secret:latest,INTERNAL_API_SECRET=seiton-internal-api-secret:latest \
-     --max-instances=1 --allow-unauthenticated
+     --max-instances=1 --no-cpu-throttling --allow-unauthenticated
    ```
 
    `--allow-unauthenticated` は、Slack からのリクエストを受けるためのもの。slack-app は、Slack の署名がないリクエストを拒否する
 
-3. web と scanner にも設定する
+   `--no-cpu-throttling` は外さない。slack-app は Slack に先に応答してから処理を続けるため、外すと応答のあとに CPU が止まり、モーダルが開かなかったり、登録が失われたりする
+
+4. web と scanner にも設定する
 
    ```bash
    gcloud run services update seiton-web --region="$REGION" \
@@ -347,20 +372,46 @@ done
 - **DB**: Cloud SQL が毎日自動でバックアップを取る。2 つの DB は同じインスタンスにあるので、まとめて戻る
 - **暗号化の鍵**: Secret Manager の `seiton-encryption-key`。これがないと、DB を戻しても接続先の認証情報は使えない。プロジェクトを失ったときに備えて別の場所にも保管し、DB のバックアップとは分けておく
 
-復元すると、**バックアップより後のデータは消える。** 書き込みが混ざらないよう、先に定期実行を止める。
+復元すると、**バックアップより後のデータは消える。**
 
-```bash
-for job in drain daily-scan daily-notify sync-issues; do
-  gcloud scheduler jobs pause "seiton-$job" --location="$REGION"
-done
+1. 書き込みを止める。定期実行を止め、web を外部から開けないようにする。動いているスキャンが終わるまで、5 分ほど待つ
 
-gcloud sql backups list --instance=seiton
-gcloud sql backups restore <バックアップの ID> --restore-instance=seiton
+   ```bash
+   for job in drain daily-scan daily-notify sync-issues; do
+     gcloud scheduler jobs pause "seiton-$job" --location="$REGION"
+   done
+   gcloud run services update seiton-web --region="$REGION" --ingress=internal
+   ```
 
-for job in drain daily-scan daily-notify sync-issues; do
-  gcloud scheduler jobs resume "seiton-$job" --location="$REGION"
-done
-```
+2. 復元する
+
+   ```bash
+   gcloud sql backups list --instance=seiton
+   ```
+
+   ```bash
+   gcloud sql backups restore <バックアップの ID> --restore-instance=seiton
+   ```
+
+3. **更新を取り消すとき**は、イメージもバックアップを取ったときの版に戻す。新しい版のままでは、古いスキーマの DB で動かない
+
+   ```bash
+   export VERSION=sha-...   # バックアップを取ったときの版
+
+   gcloud run jobs update seiton-migration --region="$REGION" --image="$IMAGES/migration:$VERSION"
+   for name in web scanner slack-app; do   # Slack を使わないなら slack-app を外す
+     gcloud run services update "seiton-$name" --region="$REGION" --image="$IMAGES/$name:$VERSION"
+   done
+   ```
+
+4. 元に戻す
+
+   ```bash
+   gcloud run services update seiton-web --region="$REGION" --ingress=all
+   for job in drain daily-scan daily-notify sync-issues; do
+     gcloud scheduler jobs resume "seiton-$job" --location="$REGION"
+   done
+   ```
 
 ## セキュリティの確認
 
@@ -388,3 +439,4 @@ gcloud run services logs read seiton-scanner --region="$REGION" --limit=50
 | スキャンが「待機中」のまま進まない | Cloud Scheduler の `seiton-drain` が成功しているか。`403` なら手順 9 の `roles/run.invoker` と、`--oidc-token-audience` が `$SCANNER_URL` と一致しているかを見る |
 | scanner がメモリ不足で落ちる | `gcloud run services update seiton-scanner --region="$REGION" --memory=1Gi` で増やす |
 | `remaining connection slots are reserved` と出る | Cloud SQL の接続数が足りない。`--tier` を上げるか、`DATABASE_POOL_MAX` を減らす |
+| しばらく使わなかったあと、Slack のボタンを押してもモーダルが開かない | slack-app の起動が、Slack の待つ 3 秒に間に合っていない。`--min-instances=1` を付けて常に動かす（使っていない間も料金がかかる） |

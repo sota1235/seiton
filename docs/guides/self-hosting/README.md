@@ -118,6 +118,8 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 
 使う人が全員同じ Google Workspace にいるなら、対象を「内部」にすると、組織の外の人はログインの手前で止まる。「外部」にしても、招待されていない人は seiton に入れない。
 
+「外部」のアプリは、はじめは「テスト中」になっていて、登録したテストユーザーしかログインできない。アプリを公開して「本番環境」にするか、使う人をテストユーザーに登録する。
+
 ## 最初の組織を作る
 
 `SEITON_ORG_CREATORS` に書いた Google アカウントで web にログインする。組織ができ、その人が管理者になる。
@@ -184,7 +186,9 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 
 3. クラウドごとの手順に沿って slack-app をデプロイし、web と scanner にも設定する
 
-通知先のチャンネルは画面で選ぶ。手順は [Slack 通知の設定](../../../apps/web/content/docs/settings/slack-notification.md)を参照する。通知だけなら slack-app と `INTERNAL_API_SECRET` は要らず、`SLACK_BOT_TOKEN` だけで動く。
+通知先のチャンネルは画面で選ぶ。手順は [Slack 通知の設定](../../../apps/web/content/docs/settings/slack-notification.md)を参照する。
+
+**通知だけを使うとき**は、`SLACK_BOT_TOKEN` を scanner だけに設定し、slack-app はデプロイしない。web に設定すると、入力の依頼も送れるようになるが、slack-app がないので、届いた DM のボタンが動かない。web に設定しないときは、管理者が画面でチャンネル ID を入力し、Slack でそのチャンネルに App を招待しておく。
 
 ## 環境変数
 
@@ -200,7 +204,7 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 | `AUTH_SECRET` | 必須 | | | | セッションの暗号化。変えると全員がログアウトする |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 必須 | | | | Google の OAuth クライアント |
 | `SEITON_ORG_CREATORS` | 必須 | | | | 新しい組織を作れる人（カンマ区切り）。最初の組織ができたあとは、空にしても既存の人はログインできる |
-| `SLACK_BOT_TOKEN` | 任意 | 任意 | | 必須 | 設定しなければ、Slack の機能だけが動かない |
+| `SLACK_BOT_TOKEN` | 任意 | 任意 | | 必須 | 設定しなければ、Slack の機能だけが動かない。通知だけを使うときは scanner だけに設定する（[Slack App](#slack-app)） |
 | `SLACK_SIGNING_SECRET` | | | | 必須 | Slack からのリクエストの検証 |
 | `INTERNAL_API_SECRET` | 任意 | | | 必須 | slack-app が web を呼ぶときの共有の秘密。32 文字以上で、同じ値にする |
 | `WEB_API_BASE_URL` | | | | 必須 | slack-app から見た web の URL |
@@ -234,6 +238,7 @@ seiton はキーの値そのものを保存しないが、どこに何のキー�
 |---|---|
 | web のログに `UntrustedHost` と出て、ログインできない | `AUTH_URL` を設定しているか。`NEXTAUTH_URL` では代わりにならない |
 | Google の画面で `redirect_uri_mismatch` と出る | OAuth クライアントのリダイレクト URI が、`AUTH_URL` に `/api/auth/callback/google` を足したものと完全に一致しているか |
+| Google の画面で `access_denied` と出る | 同意画面が「外部」で「テスト中」のままになっていないか（[Google の OAuth クライアント](#google-の-oauth-クライアント)） |
 | 「このアカウントで入れる組織がありません」と出る | 最初の人なら、`SEITON_ORG_CREATORS` にログインしたメールアドレスが入っているか。ほかの人は、招待するかドメインを許可する |
 | 接続を作れず、web のログに `CREDENTIAL_ENCRYPTION_KEY must be 32 bytes` と出る | `openssl rand -base64 32` で作った値を、そのまま登録したか |
 | AWS のスキャンが失敗する | [AWS のガイドのトラブルシューティング](../../../apps/web/content/docs/integrations/aws.md#トラブルシューティング) |
