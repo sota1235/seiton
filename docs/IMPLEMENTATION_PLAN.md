@@ -12,6 +12,7 @@
 
 **直近の完了**
 
+- 期限が近い・過ぎた Credential を、その管理者に Slack の DM で送る（[ADR 037](adr/037-deadline-dm-to-admins.md)）。既定では送らない
 - 未紐付けの Location の情報の入力を、Slack の DM で依頼する（[ADR 036](adr/036-input-requests-by-dm.md)）。実際の Slack では未確認
 - Slack で操作した人を、メールアドレスで seiton のメンバーに対応付ける（[ADR 035](adr/035-resolve-slack-users-by-email.md)）。担当者への DM の土台
 - キーの入れ替え。古いキーの設置先・管理者などを新しいキーに引き継ぐ（[ADR 034](adr/034-credential-replacement.md)）。検出した新しいキー側からの提案と、CLI からの操作は未実装（#306）
@@ -74,7 +75,7 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 - [x] 期限が近い・過ぎた Credential を、1 日 1 回 Slack に通知する（組織で 1 チャンネル）
 - [x] staging の scanner に `SLACK_BOT_TOKEN`・`SEITON_WEB_URL` を渡し、`POST /notify/daily` を叩く Cloud Scheduler を追加する（`sota1235_terraform`）
 - [x] チームごとの通知先（[#38](https://github.com/sota1235/seiton/issues/38)）
-- [ ] 担当者への DM。毎週月曜のまとめと、期限の当日に送る。組織ごとに admin が有効にする
+- [x] 管理者への DM。毎週月曜のまとめと、期限の当日に送る。組織ごとに admin が有効にする（[ADR 037](adr/037-deadline-dm-to-admins.md)）。実際の Slack では未確認
 
 ### Phase 10-B: 本番環境・自動デプロイ
 

@@ -1,5 +1,5 @@
-import type { UsersInfoResponse } from '@slack/web-api'
 import { findActiveUserByEmail } from '@seiton/db'
+import { isSlackMember } from '@seiton/shared/slack-member'
 import { getSlackClient, slackErrorCode } from './slack'
 
 export type SlackMember = { userId: string; organizationId: string }
@@ -14,16 +14,6 @@ async function getTeamId(): Promise<string> {
     teamId = team_id
   }
   return teamId
-}
-
-/**
- * seiton のメンバーとして扱える人か。bot・退職者・ゲスト・ほかのワークスペースの人は、
- * メールアドレスが一致しても除く（ADR 035）
- */
-function isEligible(user: NonNullable<UsersInfoResponse['user']>, workspaceId: string): boolean {
-  // Enterprise Grid では、team_id が App のワークスペースと違うことがある
-  const inWorkspace = user.team_id === workspaceId || user.enterprise_user?.teams?.includes(workspaceId)
-  return Boolean(inWorkspace) && !user.deleted && !user.is_bot && !user.is_restricted && !user.is_ultra_restricted
 }
 
 /**
@@ -46,7 +36,7 @@ export async function resolveSlackMember(slackUserId: string): Promise<SlackMemb
   if (!response) return null
   const user = response.user
   if (!user) throw new Error('users.info did not return a user')
-  if (!isEligible(user, workspaceId)) return null
+  if (!isSlackMember(user, workspaceId)) return null
 
   const email = user.profile?.email
   if (!email) {
@@ -70,5 +60,5 @@ export async function findSlackUserIdByEmail(email: string): Promise<string | nu
       }),
   ])
   const user = response?.user
-  return user?.id && isEligible(user, workspaceId) ? user.id : null
+  return user?.id && isSlackMember(user, workspaceId) ? user.id : null
 }

@@ -9,6 +9,7 @@ import { loadCurrentRole } from '@/lib/current-role'
 import { getDeploymentInfo } from '@/lib/deployment-info'
 import { JoinPolicyForm } from '../components/join-policy-form'
 import { SlackNotificationSection } from '../components/slack-notification-section'
+import { DeadlineDmSection } from '../components/deadline-dm-section'
 import { DeploymentInfoSection } from '../components/deployment-info-section'
 
 /** 設定の「組織」タブ */
@@ -51,6 +52,9 @@ export default async function SettingsOrganizationPage() {
         </Section>
       )}
       <SlackNotificationSection />
+      {organization && (
+        <DeadlineDmSection initialEnabled={organization.deadlineDmEnabled} canManage={canManage} />
+      )}
       {organization && (
         <Section title="組織情報">
           <DescriptionList>

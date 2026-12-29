@@ -55,6 +55,7 @@ CREATE TABLE organizations (
   id            TEXT PRIMARY KEY,          -- cuid2
   name          TEXT NOT NULL,
   slack_notification_channel_id TEXT,      -- 期限の通知を送る Slack チャンネルの ID。NULL は通知しない
+  deadline_dm_enabled BOOLEAN NOT NULL DEFAULT false, -- 期限の通知を、Credential の管理者に DM でも送るか
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
