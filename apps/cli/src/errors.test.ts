@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createTestCli, jsonResponse, loggedInEnv } from './test-helpers'
-
-const rateLimited = (retryAfter: string) =>
-  new Response(JSON.stringify({ error: 'Too many requests', code: 'RATE_LIMITED' }), {
-    status: 429,
-    headers: { 'Retry-After': retryAfter },
-  })
+import { createTestCli, jsonResponse, loggedInEnv, rateLimited } from './test-helpers'
 
 async function errorOf(response: Response | Error, ...argv: string[]) {
   const cli = createTestCli(loggedInEnv)
@@ -52,8 +46,8 @@ describe('エラーと exit code', () => {
   it('回数の上限に達したら、指示された秒数だけ待って同じ内容でやり直す', async () => {
     const cli = createTestCli(loggedInEnv)
     cli.fetchMock
-      .mockResolvedValueOnce(rateLimited('2'))
-      .mockResolvedValueOnce(rateLimited('1'))
+      .mockResolvedValueOnce(rateLimited(2))
+      .mockResolvedValueOnce(rateLimited(1))
       .mockResolvedValueOnce(jsonResponse({ note: { id: 'n-1' } }, 201))
     const { exitCode } = await cli.run('note', 'create', '--title', 't')
 

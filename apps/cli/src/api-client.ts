@@ -14,6 +14,13 @@ const RATE_LIMIT_MAX_WAIT_SECONDS = 60
 /** 前段のプロキシなど、待つ秒数を返さない 429 のときに待つ時間 */
 const RATE_LIMIT_DEFAULT_WAIT_SECONDS = 5
 
+/** 429 でのやり直しを打ち切る条件。呼び出し元が先にあきらめたあとで、書き込みを実行しないようにする */
+export type RetryLimit = {
+  /** この時刻（ミリ秒）を過ぎるなら待たない */
+  until: number
+  signal?: AbortSignal
+}
+
 export type ApiClientOptions = {
   baseUrl: string
   /**
@@ -23,7 +30,7 @@ export type ApiClientOptions = {
   getToken: (rejected: string | null) => Promise<string | null>
   proxyAuth: ProxyAuth
   env: Env
-  deps: ProxyAuthDeps & { sleep: (ms: number) => Promise<void> }
+  deps: ProxyAuthDeps & { sleep: (ms: number) => Promise<void>; retryLimit?: RetryLimit }
   /** リクエストの要約を出す（--verbose）。トークンは渡さない */
   log: (message: string) => void
 }
@@ -32,6 +39,8 @@ export type ApiRequest = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   query?: Record<string, string>
   body?: unknown
+  /** この時刻（ミリ秒）を過ぎるなら、429 でやり直さない */
+  retryUntil?: number
 }
 
 export class ApiClient {
@@ -62,8 +71,11 @@ export class ApiClient {
       const { error, waitSeconds } = result.rateLimited
       // トークンの更新中（token が null）は、ほかのプロセスを待たせるロックを持っているため待たない
       if (token === null || waited + waitSeconds > RATE_LIMIT_MAX_WAIT_SECONDS) throw error
+      const until = Math.min(request.retryUntil ?? Infinity, deps.retryLimit?.until ?? Infinity)
+      if (Date.now() + waitSeconds * 1000 > until || deps.retryLimit?.signal?.aborted) throw error
       log(`Rate limited. Retrying in ${waitSeconds}s`)
       await deps.sleep(waitSeconds * 1000)
+      if (deps.retryLimit?.signal?.aborted) throw error
       waited += waitSeconds
     }
   }

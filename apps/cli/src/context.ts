@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Command } from 'commander'
 import { isBearerTokenFormat } from '@seiton/shared/api-token'
-import { ApiClient, parseResponse, type ApiClientOptions } from './api-client'
+import { ApiClient, parseResponse, type ApiClientOptions, type RetryLimit } from './api-client'
 import { assertProfileName, loadProfile, normalizeBaseUrl, type Env, type Profile, type ProxyAuth } from './config'
 import { CliError, configError, notLoggedInError, usageError } from './errors'
 import {
@@ -29,6 +29,8 @@ export type CliDeps = ProxyAuthDeps & {
   openBrowser: (url: string) => void
   sleep: (ms: number) => Promise<void>
   stores: TokenStores
+  /** 指定がなければ、リクエストごとに決まった時間まで待つ */
+  retryLimit?: RetryLimit
 }
 
 type GlobalOptions = {

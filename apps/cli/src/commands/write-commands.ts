@@ -180,9 +180,15 @@ async function scanIntegration({ client, deps, request, local }: RunInput): Prom
 
   const timeout = Number(local['timeout'] ?? SCAN_DEFAULT_TIMEOUT_SECONDS)
   const logPath = `${request.path}-logs/${scanLogId}`
-  for (let waited = 0; waited < timeout; waited += SCAN_POLL_SECONDS) {
-    await deps.sleep(Math.min(SCAN_POLL_SECONDS, timeout - waited) * 1000)
-    const log = await client.request(logPath)
+  const deadline = Date.now() + timeout * 1000
+  for (let left = timeout * 1000; left > 0; left = deadline - Date.now()) {
+    await deps.sleep(Math.min(SCAN_POLL_SECONDS * 1000, left))
+    const log = await client.request(logPath, { retryUntil: deadline }).catch((err: unknown) => {
+      // スキャンは続いているので、時間が残っていれば次の確認まで待つ
+      if (err instanceof CliError && err.code === 'RATE_LIMITED') return null
+      throw err
+    })
+    if (log === null) continue
     const status = get(log, 'status')
     if (status === 'queued' || status === 'running') continue
     return status === 'failed' || status === 'interrupted'

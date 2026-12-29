@@ -25,6 +25,9 @@ export function jsonResponse(body: unknown, status = 200, headers: Record<string
   return new Response(JSON.stringify(body), { status, headers })
 }
 
+export const rateLimited = (retryAfter: number) =>
+  jsonResponse({ error: 'Too many requests', code: 'RATE_LIMITED' }, 429, { 'Retry-After': String(retryAfter) })
+
 export function memoryStore(): TokenStore & { values: Map<string, string> } {
   const values = new Map<string, string>()
   return {
@@ -84,6 +87,14 @@ export function createTestCli(env: Record<string, string> = {}) {
       }
     },
   }
+}
+
+/** 実際には待たず、時計だけを進める。使ったテストは vi.useRealTimers() で戻す */
+export function skipSleep(cli: ReturnType<typeof createTestCli>) {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.mocked(cli.deps.sleep).mockImplementation(async (ms) => {
+    vi.setSystemTime(Date.now() + ms)
+  })
 }
 
 /** ブラウザの代わりに、承認画面の URL を受け取ってコールバックを呼ぶ */

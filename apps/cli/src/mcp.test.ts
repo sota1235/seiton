@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/client'
 import { InMemoryTransport } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import type { Command } from 'commander'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { saveProfile } from './config'
 import { CliContext } from './context'
 import { createMcpServerFactory } from './mcp'
@@ -14,7 +14,9 @@ import {
   jsonResponse,
   loggedInEnv,
   ME,
+  rateLimited,
   refreshToken,
+  skipSleep,
   TOKEN,
   TOKEN_INFO,
 } from './test-helpers'
@@ -194,6 +196,58 @@ describe('ツールの実行', () => {
       isError: true,
       body: { error: { code: 'NOT_FOUND', status: 404 } },
     })
+  })
+})
+
+describe('回数の上限', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('クライアントが時間切れになる前に、待つのをやめてエラーを返す', async () => {
+    const cli = createTestCli(loggedInEnv)
+    const { call } = await connect(cli)
+    skipSleep(cli)
+    cli.fetchMock.mockImplementation(async () => rateLimited(5))
+    const startedAt = Date.now()
+
+    expect(await call('seiton_note_create', { title: 't' })).toMatchObject({
+      isError: true,
+      body: { error: { code: 'RATE_LIMITED' } },
+    })
+    expect(Date.now() - startedAt).toBe(20_000)
+  })
+
+  it('待っている間に呼び出しが取り消されたら、書き込みを送らない', async () => {
+    const cli = createTestCli(loggedInEnv)
+    const { client } = await connect(cli)
+    const controller = new AbortController()
+    let finished: () => void = () => {}
+    const slept = new Promise<void>((resolve) => (finished = resolve))
+    vi.mocked(cli.deps.sleep).mockImplementation(async () => {
+      controller.abort()
+      // 取り消しの通知がサーバーに届くのを待つ
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      finished()
+    })
+    cli.fetchMock.mockImplementation(async () => rateLimited(1))
+
+    const calling = client.callTool({ name: 'seiton_note_create', arguments: { title: 't' } }, { signal: controller.signal })
+    await expect(calling).rejects.toThrow()
+    await slept
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(cli.fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('起動時の確認でも、長く待たない', async () => {
+    const cli = createTestCli(loggedInEnv)
+    skipSleep(cli)
+    cli.fetchMock.mockImplementation(async () => rateLimited(5))
+    const startedAt = Date.now()
+    const { exitCode, stderr } = await cli.run('mcp')
+    expect(exitCode).toBe(1)
+    expect(stderr).toContain('RATE_LIMITED')
+    expect(Date.now() - startedAt).toBe(20_000)
   })
 })
 
