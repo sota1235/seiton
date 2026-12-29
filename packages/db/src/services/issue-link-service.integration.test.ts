@@ -183,7 +183,7 @@ describe('issue-link-service（実 DB）', () => {
 
   it('Issue 用の接続は 1 組織に 1 つで、切断すれば接続し直せる', async () => {
     const connect = () =>
-      createIntegration({ organizationId: org.organizationId, type: 'github_issues', displayName: 'x', config: {} })
+      createIntegration({ ...org, type: 'github_issues', displayName: 'x', config: {} })
     await expect(connect()).rejects.toSatisfy(isUniqueViolation)
     await disconnect()
     await connect()

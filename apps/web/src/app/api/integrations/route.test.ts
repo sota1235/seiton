@@ -106,7 +106,9 @@ describe('POST /api/integrations', () => {
       mockCtx,
     )
     expect(res.status).toBe(201)
-    expect(mocks.createIntegration).toHaveBeenCalledWith({ organizationId: 'org-1', ...validBody })
+    expect(mocks.createIntegration).toHaveBeenCalledWith({
+      organizationId: 'org-1', ...validBody, actor: { actorType: 'user', actorId: 'user-1' },
+    })
   })
 
   it('認証情報を正規化できなければ、理由を返して何も保存しない', async () => {
@@ -307,6 +309,8 @@ describe('POST /api/integrations（GitHub Issues）', () => {
   it('鍵を保存できなければ接続を消し、やり直せるようにする', async () => {
     mocks.storeCredential.mockRejectedValueOnce(new Error('db down'))
     await expect(post()).rejects.toThrow('db down')
-    expect(mocks.discardCreatedIntegration).toHaveBeenCalledWith({ integrationId: 'test-id', organizationId: 'org-1' })
+    expect(mocks.discardCreatedIntegration).toHaveBeenCalledWith({
+      integrationId: 'test-id', organizationId: 'org-1', actor: { actorType: 'user', actorId: 'user-1' },
+    })
   })
 })

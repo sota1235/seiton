@@ -236,12 +236,14 @@ describe('組織の分離（実 DB）', () => {
     })
   })
 
-  it('作成の取り消しで、ほかの組織の接続は消えない', async () => {
-    const before = await snapshot(other)
+  it('作成の取り消しで、ほかの組織の接続は消えず、取り消したとも残らない', async () => {
+    const before = await Promise.all([snapshot(own), snapshot(other)])
 
-    await discardCreatedIntegration({ integrationId: other.integrationId, organizationId: own.organizationId })
+    await discardCreatedIntegration({
+      integrationId: other.integrationId, organizationId: own.organizationId, actor: own.actor,
+    })
 
-    expect(await snapshot(other)).toEqual(before)
+    expect(await Promise.all([snapshot(own), snapshot(other)])).toEqual(before)
   })
 
   it('アーカイブ済みの Location には紐付けられない', async () => {
