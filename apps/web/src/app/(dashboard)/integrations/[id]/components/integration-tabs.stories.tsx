@@ -5,7 +5,7 @@ const meta = {
   title: 'Dashboard/Integrations/Detail/IntegrationTabs',
   component: IntegrationTabs,
   tags: ['autodocs'],
-  args: { integrationId: 'int_test001', canViewScanLogs: true },
+  args: { integrationId: 'int_test001', canViewScanLogs: true, canViewHistory: true },
 } satisfies Meta<typeof IntegrationTabs>
 
 export default meta
@@ -21,8 +21,14 @@ export const ScanLogs: Story = {
   parameters: { nextjs: { navigation: { segments: [['scan-logs', 'scan-logs']] } } },
 }
 
-/** member: スキャン履歴の閲覧権限がないためタブは概要だけ */
-export const MemberView: Story = {
+/** 変更履歴タブ。スキャンしない接続（GitHub Issues）にはスキャン履歴がない */
+export const History: Story = {
   args: { canViewScanLogs: false },
+  parameters: { nextjs: { navigation: { segments: [['history', 'history']] } } },
+}
+
+/** member: 履歴の閲覧権限がないためタブは概要だけ */
+export const MemberView: Story = {
+  args: { canViewScanLogs: false, canViewHistory: false },
   parameters: { nextjs: { navigation: { segments: [] } } },
 }

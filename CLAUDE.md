@@ -167,6 +167,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `inbox/components/leak-*.tsx`・`inbox/leaks/[leakId]/page.tsx`（漏洩箇所・対応不要にする）・`apps/web/src/lib/leak.ts`（案内の文言・理由）・`packages/db/src/services/leak-task-service.ts`（漏洩のタスクに出す条件） | `inventory/leaked-keys.md` |
 | `inventory/components/credential-table.tsx`（一覧の名前列・検索）・`inventory/credentials/[credentialId]/components/credential-edit-form.tsx`（名前の編集） | `inventory/manual-registration.md`（Credential の名前） |
 | `jobs/scanner/src/*.ts` / `packages/db/src/services/managed-inventory-service.ts`（Credential 名の自動生成規則） | `inventory/manual-registration.md`（自動検出された Credential の名前） |
+| `integrations/history/page.tsx`・`integrations/[id]/history/page.tsx`・`apps/web/src/lib/audit-log-format.ts`（接続の履歴に出す操作名と項目） | `integrations/change-history.md` |
 | `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
 | `jobs/scanner/src/scan-log-collector.ts` / `packages/db/src/services/scan-log-service.ts`（ステータス・保持期間） | `integrations/scan-logs.md` |
 

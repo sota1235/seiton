@@ -16,6 +16,7 @@ import { withApiTokenNames } from '@/lib/audit-log-token-names'
 type AuditLogRow = {
   actorId?: string | null
   apiTokenId?: string | null
+  resourceType?: string
   before?: unknown
   after?: unknown
 }
@@ -91,6 +92,7 @@ const NAME_LOADERS: Record<
 export async function withAuditLogNames<T extends AuditLogRow>(organizationId: string, logs: T[]) {
   const referencesByLog = logs.map((log) =>
     collectAuditReferences({
+      resourceType: log.resourceType,
       before: log.before as Record<string, unknown> | null,
       after: log.after as Record<string, unknown> | null,
     }),

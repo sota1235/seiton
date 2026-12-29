@@ -123,6 +123,7 @@ test.describe('ほかの組織のデータ', () => {
       ['POST', `/api/leaks/${other.leakId}/dismissal`, { reason: 'test', coveredUntil: new Date().toISOString() }],
       ['DELETE', `/api/leaks/${other.leakId}/dismissal`],
       ['DELETE', `/api/issue-links/${other.issueLinkId}`],
+      ['GET', `${integration}/history`],
       ['GET', `${integration}/scan-logs`],
       ['GET', `${integration}/scan-logs/${other.scanLogId}`],
       ['GET', `${integration}/onepassword/sync-targets`],
@@ -174,11 +175,11 @@ test.describe('ほかの組織のデータ', () => {
     }
   })
 
-  test('インテグレーションの詳細とスキャン履歴のページは開けない', async ({ page }) => {
+  test('インテグレーションの詳細と、履歴のページは開けない', async ({ page }) => {
     const label = uniqueName('iso')
     const { integrationId } = await seedOtherOrganization(label)
 
-    for (const path of [`/integrations/${integrationId}`, `/integrations/${integrationId}/scan-logs`]) {
+    for (const path of [`/integrations/${integrationId}`, `/integrations/${integrationId}/scan-logs`, `/integrations/${integrationId}/history`]) {
       await page.goto(path)
       await expect(page.getByText('This page could not be found.')).toBeVisible()
       await expect(page.getByText(label)).toBeHidden()
@@ -199,6 +200,25 @@ test.describe('member', () => {
     await expect(page.getByRole('heading', { name: displayName })).toBeVisible()
     await expect(page.getByRole('link', { name: 'スキャン履歴' })).toBeHidden()
     await expect(page.getByTestId('scan-log-row')).toHaveCount(0)
+  })
+
+  test('接続の変更履歴は開けず、導線も出ない', async ({ page, request }) => {
+    const displayName = uniqueName('MemberHistory')
+    const { integrationId } = await seedIntegrationWithScanLogs(displayName)
+
+    await page.goto(`/integrations/${integrationId}/history`)
+    await expect(page).toHaveURL(new RegExp(`/integrations/${integrationId}$`))
+    await expect(page.getByRole('heading', { name: displayName })).toBeVisible()
+    await expect(page.getByRole('link', { name: '変更履歴' })).toBeHidden()
+
+    await page.goto('/integrations/history')
+    await expect(page).toHaveURL(/\/integrations$/)
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible()
+    await expect(page.getByRole('link', { name: '変更履歴' })).toBeHidden()
+
+    for (const url of ['/api/integrations/history', `/api/integrations/${integrationId}/history`]) {
+      expect((await request.get(url)).status(), url).toBe(403)
+    }
   })
 
   test('ノートのテンプレートを変更・削除できない', async ({ request }) => {

@@ -175,6 +175,8 @@ export type {
   RecordIntegrationCredentialUpdateParams,
   RecordIntegrationCredentialDeletionParams,
 } from './services/integration-service'
+export { listIntegrationHistory } from './services/integration-history-service'
+export type { ListIntegrationHistoryParams } from './services/integration-history-service'
 export {
   listScanLogs,
   getScanLogDetail,

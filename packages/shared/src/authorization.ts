@@ -8,6 +8,7 @@ export type Action =
   | 'delete'
   | 'trigger_scan'
   | 'view_scan_logs'
+  | 'view_history'
   | 'manage_members'
   | 'manage_notifications'
   | 'manage_links'
@@ -26,6 +27,8 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'integration:trigger_scan',
     // スキャン履歴の閲覧は admin のみ（docs/specs/spec-scan-logs.md）
     'integration:view_scan_logs',
+    // 接続設定の過去の値が残るため、変更履歴も admin のみ
+    'integration:view_history',
     'team:create',
     'team:update',
     'team:delete',

@@ -17,10 +17,34 @@ export type AuditHistoryPageProps = {
   /** 詳細画面へ戻るリンク */
   backHref: string
   backLabel: string
+  /** 複数の接続の履歴を並べるとき、どの接続のものかを行に出す */
+  showIntegration?: boolean
 }
 
-/** Credential / Location の「変更履歴」ページ本体（ページ送り付き） */
-export function AuditHistoryPage({ apiPath, backHref, backLabel }: AuditHistoryPageProps) {
+/** 「変更履歴」ページ本体（ページ送り付き） */
+export function AuditHistoryPage({ apiPath, backHref, backLabel, showIntegration }: AuditHistoryPageProps) {
+  return (
+    <Page>
+      <NextLink
+        href={backHref}
+        className="mb-4 inline-flex items-center gap-1 text-sm text-link hover:underline"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        {backLabel}
+      </NextLink>
+
+      <PageHeader title="変更履歴" />
+
+      <AuditHistoryList apiPath={apiPath} showIntegration={showIntegration} />
+    </Page>
+  )
+}
+
+/** 変更履歴の一覧（取得とページ送り付き）。見出しのある画面やタブの中に置く */
+export function AuditHistoryList({
+  apiPath,
+  showIntegration,
+}: Pick<AuditHistoryPageProps, 'apiPath' | 'showIntegration'>) {
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
@@ -49,38 +73,22 @@ export function AuditHistoryPage({ apiPath, backHref, backLabel }: AuditHistoryP
     fetchHistory(1)
   }, [fetchHistory])
 
+  if (loading) return <LoadingIndicator />
+  if (loadFailed) return <LoadError onRetry={() => fetchHistory(currentPage)} />
   return (
-    <Page>
-      <NextLink
-        href={backHref}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-link hover:underline"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        {backLabel}
-      </NextLink>
+    <>
+      <div className="rounded-lg border bg-background p-5">
+        <AuditLogList logs={logs} showIntegration={showIntegration} />
+      </div>
 
-      <PageHeader title="変更履歴" />
-
-      {loading ? (
-        <LoadingIndicator />
-      ) : loadFailed ? (
-        <LoadError onRetry={() => fetchHistory(currentPage)} />
-      ) : (
-        <>
-          <div className="rounded-lg border bg-background p-5">
-            <AuditLogList logs={logs} />
-          </div>
-
-          {pagination && (
-            <Pagination
-              page={currentPage}
-              totalPages={pagination.totalPages}
-              totalCount={pagination.totalCount}
-              onChange={fetchHistory}
-            />
-          )}
-        </>
+      {pagination && (
+        <Pagination
+          page={currentPage}
+          totalPages={pagination.totalPages}
+          totalCount={pagination.totalCount}
+          onChange={fetchHistory}
+        />
       )}
-    </Page>
+    </>
   )
 }

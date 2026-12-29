@@ -21,6 +21,8 @@
 | `/integrations` | インテグレーション管理 | 外部サービスとの接続管理 |
 | `/integrations/:id` | インテグレーション詳細 | 接続設定の確認・変更、認証情報の更新、切断 |
 | `/cli/authorize` | CLI のログイン承認 | `seiton auth login` が開く画面。トークンの名前・スコープ・有効期限を確認して承認すると、`127.0.0.1` で待つ CLI にコードを渡す |
+| `/integrations/:id/history` | 接続の変更履歴 | 詳細ページの「変更履歴」タブ（admin のみ） |
+| `/integrations/history` | すべての接続の変更履歴 | 切断・削除した接続の分も含む（admin のみ） |
 | `/integrations/:id/scan-logs` | スキャン履歴 | 詳細ページの「スキャン履歴」タブ。スキャン実行履歴の一覧・詳細（admin のみ。`docs/specs/spec-scan-logs.md`） |
 
 ---
@@ -201,11 +203,17 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 **詳細ページ**（`/integrations/:id`。`[id]/layout.tsx` がヘッダーとタブを描画）
 
 - ヘッダー: 表示名・種別・最終スキャン（最新の実行が完走していなければその状態を併記）と、日常操作（**スキャン実行**、1Password は **同期対象を管理する** + 未承認候補の件数バッジ）
-- タブ: **概要**（`/integrations/:id`）・**スキャン履歴**（`/integrations/:id/scan-logs`。`integration:view_scan_logs` のみ）
+- タブ: **概要**（`/integrations/:id`）・**スキャン履歴**（`/integrations/:id/scan-logs`。`integration:view_scan_logs` のみ）・**変更履歴**（`/integrations/:id/history`。`integration:view_history` のみ）
 - 概要タブ「接続設定」: 表示名（**変更する**）・認証情報（**更新する** / **設定する**、「インベントリで見る」リンク）・種別ごとの接続先情報（GitHub: App ID / Installation ID、Google Cloud: 認証方式 / Organization / Project ID / Service Account、Cloudflare: Account ID、AWS: IAM ロール ARN / リージョン（**編集する**）、1Password: 同期タグ / アカウント URL）
 - 概要タブ「切断」: 切断の説明とキー失効手順への導線、**切断する** ボタン（`integration:delete`）。日常操作から離して置く
-- スキャンしない種別（`github_issues`）では、スキャンの操作・最終スキャン・タブを出さず、概要だけにする。接続設定に作成先のリポジトリ（**変更する**）を出す。接続は 1 組織に 1 つなので、接続済みなら「利用可能なインテグレーション」に出さない（[spec-issue-tracker.md](spec-issue-tracker.md)）
+- スキャンしない種別（`github_issues`）では、スキャンの操作・最終スキャン・スキャン履歴のタブを出さない。接続設定に作成先のリポジトリ（**変更する**）を出す。接続は 1 組織に 1 つなので、接続済みなら「利用可能なインテグレーション」に出さない（[spec-issue-tracker.md](spec-issue-tracker.md)）
 - 切断済み（disconnected）の接続は一覧に出ないが、詳細ページは参照できる（操作は出さず、スキャン履歴を接続の記録として確認できる）
+
+**変更履歴**（`integration:view_history`。admin のみ）
+
+- 接続・表示名や接続設定の変更・認証情報の更新と削除・1Password の同期対象の操作・切断を、実行者と日時とともに新しい順に並べる
+- 接続設定の過去の値が残るため、admin だけに見せる。誤って貼られた値も、現在の設定から消えた後に履歴には残る
+- 関連データも削除して切断した接続は詳細ページがなくなる。その履歴は、一覧の見出しの **変更履歴** から開く `/integrations/history` で確認する。接続の名前は切断の記録から補う
 
 **接続後の変更操作**（いずれも admin のみ、詳細ページの「接続設定」から）
 
@@ -419,6 +427,8 @@ Credential の作成・更新で受け取る `permissions` は、`{ source, summ
 | `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
 | `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |
 | `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（スキャンしない種別は 400。キューに入れて 202 を返す。`trigger: 'manual'` と実行ユーザーを scan_logs に記録） |
+| `GET` | `/api/integrations/history` | すべての接続の変更履歴（`integration:view_history`。クエリ: `page` / `limit`） |
+| `GET` | `/api/integrations/:id/history` | 接続の変更履歴（`integration:view_history`。クエリ: `page` / `limit`） |
 | `GET` | `/api/integrations/:id/scan-logs` | スキャン履歴一覧（`integration:view_scan_logs`。クエリ: `limit` / `cursor`） |
 | `GET` | `/api/integrations/:id/scan-logs/:logId` | スキャン実行の詳細（entries 含む。`integration:view_scan_logs`） |
 

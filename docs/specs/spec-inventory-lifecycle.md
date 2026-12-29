@@ -166,7 +166,7 @@ stateDiagram
 
 認証情報は credentials DB にあり、切断と 1 つのトランザクションにはできない。切断を確定する直前に削除し、失敗したら切断も取り消す。切断した後に削除だけが失敗すると、接続が画面から消え、鍵を消す手段がなくなるため。
 
-切断は、接続を対象とする監査ログ（`integration.disconnect`）に、実行者・接続の種別・名前・設定と、関連データを削除したか（削除した件数）を残す。行を削除しても、誰がどの接続を切断したかを追える。接続の作成は `integration.create`、認証情報を保存できずに取り消した作成は `integration.create_cancel` として残す。
+切断は、接続を対象とする監査ログ（`integration.disconnect`）に、実行者・接続の種別・名前・設定と、関連データを削除したか（削除した件数）を残す。行を削除しても、誰がどの接続を切断したかを `/integrations/history` で追える。接続の作成は `integration.create`、認証情報を保存できずに取り消した作成は `integration.create_cancel` として残す。
 
 **再接続時の引き取り（Phase C の検討事項）**: 切断（データ保持）後に同種のインテグレーションを再接続すると、スキャナは新しい `integration_id` で Location を再作成し、旧行が孤児として残る。スキャン時の突合で「同一 org・同一タイプ・同一 identifier の Location が切断済みインテグレーション配下にあれば `integration_id` を付け替えて引き取る」挙動を Phase C で検討する。
 
