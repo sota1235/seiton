@@ -145,7 +145,7 @@ export default function InventoryPage() {
   }, [activeTab, fetchLocations, fetchCredentials])
 
   return (
-    <Page width="wide">
+    <Page>
       <PageHeader
         title="Inventory"
         actions={
