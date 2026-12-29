@@ -1,8 +1,6 @@
-# セルフホスティング
+# Google Cloud にデプロイする
 
-seiton を自分の Google Cloud にデプロイする人向けの手順。公開しているイメージを Cloud Run で動かす。コードのビルドは要らない。
-
-画面を見てみたいだけなら、DB も設定も要らない[デモ](demo.md#イメージで動かす)がある。コードを変更したい人は、[README](../../README.md#開発環境のセットアップ) の開発環境を使う。
+seiton を Cloud Run と Cloud SQL で動かす手順。部品の役割や環境変数など、どのクラウドでも同じことは[セルフホスティング](README.md)を参照する。
 
 ## 目次
 
@@ -13,30 +11,18 @@ seiton を自分の Google Cloud にデプロイする人向けの手順。公�
 - [Slack をつなぐ](#slack-をつなぐ)
 - [更新する](#更新する)
 - [バックアップと復元](#バックアップと復元)
-- [環境変数](#環境変数)
 - [セキュリティの確認](#セキュリティの確認)
 - [うまく動かないとき](#うまく動かないとき)
-- [Google Cloud 以外で動かす](#google-cloud-以外で動かす)
 
 ## 構成
 
-```
-ブラウザ ─────────► web（Cloud Run）───────┐
-                      ▲ Internal API        ├─► Cloud SQL（PostgreSQL 16）
-Slack ────► slack-app（Cloud Run・任意）    │    ・アプリ DB
-Cloud Scheduler ──► scanner（Cloud Run）────┤    ・credentials DB
-デプロイのとき ───► migration（Job）────────┘
-```
-
-| 部品 | 動かす場所 | 役割 | 公開 |
-|---|---|---|---|
-| web | Cloud Run | 画面と API。スキャンはキューに入れるだけで、実行しない | する |
-| scanner | Cloud Run | 外部サービスのスキャン、期限の通知、Issue の同期。呼ばれたときだけ動く | **しない** |
-| migration | Cloud Run Job | DB のマイグレーションと、サービスプリセットの登録 | しない |
-| slack-app | Cloud Run | Slack のボタンとモーダルを受け取る。任意 | する |
-| DB | Cloud SQL | アプリ DB と、接続先の認証情報を暗号化して置く credentials DB | しない |
-| 定期実行 | Cloud Scheduler | scanner を決まった時刻に呼ぶ | — |
-| 秘密の値 | Secret Manager | 接続文字列や暗号化の鍵 | — |
+| 部品 | 動かす場所 |
+|---|---|
+| web・scanner・slack-app | Cloud Run |
+| migration | Cloud Run Job |
+| DB | Cloud SQL（1 つのインスタンスに DB を 2 つ） |
+| 定期実行 | Cloud Scheduler |
+| 秘密の値 | Secret Manager |
 
 Cloud Run は使っていない間はインスタンスが 0 になる。Cloud SQL は、使っていない間も料金がかかる。
 
@@ -44,7 +30,6 @@ Cloud Run は使っていない間はインスタンスが 0 になる。Cloud S
 
 - 課金を有効にした Google Cloud のプロジェクト。権限をまとめて管理できるよう、seiton 専用にする
 - そのプロジェクトのオーナー権限と、ログイン済みの [gcloud CLI](https://cloud.google.com/sdk/docs/install)（Cloud Shell でもよい）
-- Google アカウント。ログインの方法は Google だけなので、使う人全員に要る
 
 ## デプロイする
 
@@ -66,7 +51,7 @@ export SQL_INSTANCE="${PROJECT_ID}:${REGION}:seiton"
 export IMAGES=ghcr.io/sota1235/seiton
 ```
 
-`VERSION` は `sha-` に、[main のコミット](https://github.com/sota1235/seiton/commits/main)の SHA 40 桁を続けたもの。バージョン番号のついたリリースはまだない。`main` というタグもあるが、中身が変わり続けるため使わない。
+`VERSION` の選び方は、[イメージと版](README.md#イメージと版)を参照する。
 
 シェルを開き直したときは、このブロックをもう一度実行する。
 
@@ -98,14 +83,13 @@ gcloud sql users create seiton --instance=seiton --password="$DB_PASSWORD"
 
 ### 4. Google の OAuth クライアントを作る
 
-[Google Auth Platform](https://console.cloud.google.com/auth/clients) で同意画面を設定し、クライアントを作る。この手順はコンソールで行う。
+[Google の OAuth クライアント](README.md#google-の-oauth-クライアント)に沿って、コンソールで作る。リダイレクト URI には、次の出力を入れる。
 
-| 項目 | 値 |
-|---|---|
-| アプリケーションの種類 | ウェブ アプリケーション |
-| 承認済みのリダイレクト URI | `echo "$WEB_URL/api/auth/callback/google"` の出力 |
+```bash
+echo "$WEB_URL/api/auth/callback/google"
+```
 
-使う人が全員同じ Google Workspace にいるなら、対象を「内部」にすると、組織の外の人はログインの手前で止まる。「外部」にしても、招待されていない人は seiton に入れない。
+作ったら、値を変数に入れる。
 
 ```bash
 export GOOGLE_CLIENT_ID=...       # 作ったクライアントの ID
@@ -126,7 +110,7 @@ add_secret seiton-google-client-secret "$GOOGLE_CLIENT_SECRET"
 
 接続文字列のホストは `localhost` のままでよい。実際の接続先は、このあと設定する `INSTANCE_UNIX_SOCKET` で決まる。
 
-> **`seiton-encryption-key` を消さない・変えない。** 接続先の認証情報はこの鍵で暗号化される。なくすと復号できず、すべての接続で認証情報を入力し直すことになる。鍵を入れ替える機能はまだない。
+`seiton-encryption-key` は、別の場所にも保管する。[なくすと、接続先の認証情報を復号できなくなる](README.md#動かすための条件)。
 
 ### 6. サービスアカウントを作る
 
@@ -227,20 +211,11 @@ schedule daily-notify  '0 9 * * *'   /notify/daily
 schedule sync-issues   '*/5 * * * *' /sync/issues
 ```
 
-| パス | 内容 |
-|---|---|
-| `/drain` | キューにあるスキャンを処理する。この間隔が、**スキャン実行** を押してから始まるまでの待ち時間になる |
-| `/enqueue/daily` | すべての接続をスキャンする |
-| `/notify/daily` | 期限の近いキーを Slack に通知する。日付と曜日は日本時間で決まる。再試行すると同じ通知が 2 度届くことがある |
-| `/sync/issues` | GitHub Issues と状態を同期する。使わないなら要らない |
-
-スキャンの処理は 1 回の呼び出しで最大 300 秒（`SCANNER_DRAIN_MAX_SECONDS`）続き、残りは次の呼び出しで処理する。`--attempt-deadline` は、これより長くしておく。
+それぞれの役割は、[動かすための条件](README.md#動かすための条件)を参照する。GitHub Issues を使わないなら、`sync-issues` は要らない。
 
 ### 11. 最初の組織を作る
 
-`$WEB_URL` を開き、`ADMIN_EMAIL` の Google アカウントでログインする。組織ができ、その人が管理者になる。
-
-ほかの人は、招待するか、メールアドレスのドメインを許可すると入れる。手順は[参加のしかたと招待](../../apps/web/content/docs/settings/joining.md)を参照する。
+`$WEB_URL` を開き、`ADMIN_EMAIL` の Google アカウントでログインする。ほかの人の入れ方は、[最初の組織を作る](README.md#最初の組織を作る)を参照する。
 
 ### 12. スキャンを確かめる
 
@@ -260,19 +235,7 @@ Cloud Run の前にロードバランサーを置くなどして、[ドメイン
 
 ## 外部サービスを接続する
 
-接続先の認証情報は、環境変数ではなく画面から登録する。必要な権限と手順は、サービスごとのガイドにある。デプロイした seiton の `/docs` でも読める。
-
-| サービス | ガイド | 運用者の準備 |
-|---|---|---|
-| GitHub | [github.md](../../apps/web/content/docs/integrations/github.md) | なし |
-| GitHub Issues | [github-issues.md](../../apps/web/content/docs/integrations/github-issues.md) | なし |
-| Google Cloud | [google-cloud.md](../../apps/web/content/docs/integrations/google-cloud.md) | キーレス方式を使うなら[必要](#google-cloud-のキーレス方式) |
-| AWS | [aws.md](../../apps/web/content/docs/integrations/aws.md) | [必要](#aws) |
-| Cloudflare | [cloudflare.md](../../apps/web/content/docs/integrations/cloudflare.md) | なし |
-| 1Password | [1password.md](../../apps/web/content/docs/integrations/1password.md) | なし |
-| Claude（Anthropic） | [anthropic.md](../../apps/web/content/docs/integrations/anthropic.md) | なし |
-| OpenAI | [openai.md](../../apps/web/content/docs/integrations/openai.md) | なし |
-| Devin | [devin.md](../../apps/web/content/docs/integrations/devin.md) | なし |
+ほとんどのサービスは、[画面から接続する](README.md#外部サービスを接続する)だけでよい。次の 2 つだけ、運用者の準備が要る。
 
 ### Google Cloud のキーレス方式
 
@@ -298,13 +261,13 @@ gcloud run services update seiton-web --region="$REGION" \
   --update-env-vars="GCP_AGENTS_PROJECT_ID=$AGENTS_PROJECT_ID"
 ```
 
-このあと、接続の画面で **キーレス（推奨）** を選べるようになる。設計は [spec-gcp-keyless.md](../specs/spec-gcp-keyless.md) を参照する。
+このあと、接続の画面で **キーレス（推奨）** を選べるようになる。設計は [spec-gcp-keyless.md](../../specs/spec-gcp-keyless.md) を参照する。
 
 ### AWS
 
 scanner のサービスアカウントで、AWS のロールを引き受ける。長期キーは要らない。
 
-1. [AWS のガイドの「Google Cloud で動かす場合」](../../apps/web/content/docs/integrations/aws.md#google-cloud-で動かす場合)に沿って、seiton の実行用のロールを AWS に作る。信頼ポリシーの `sub` には、次の数値 ID を入れる
+1. [AWS のガイドの「Google Cloud で動かす場合」](../../../apps/web/content/docs/integrations/aws.md#google-cloud-で動かす場合)に沿って、seiton の実行用のロールを AWS に作る。信頼ポリシーの `sub` には、次の数値 ID を入れる
 
    ```bash
    gcloud iam service-accounts describe "seiton-scanner@$PROJECT_ID.iam.gserviceaccount.com" --format='value(uniqueId)'
@@ -318,42 +281,15 @@ scanner のサービスアカウントで、AWS のロールを引き受ける�
      --update-env-vars="SCANNER_AWS_CREDENTIAL_SOURCE=gcp-oidc,SCANNER_AWS_RUNTIME_ROLE_ARN=<ロールの ARN>,SCANNER_AWS_OIDC_AUDIENCE=sts.amazonaws.com"
    ```
 
-### GitHub のチームの取り込み
-
-**Teams** 画面の GitHub との同期だけは、画面の接続とは別に、web の環境変数 `GITHUB_APP_ID`・`GITHUB_APP_PRIVATE_KEY`・`GITHUB_APP_INSTALLATION_ID` を使う。使わなければ設定しなくてよい。秘密鍵は Secret Manager に置く。
-
 ## Slack をつなぐ
 
-期限の通知と、キーの情報の入力を DM で依頼する機能に使う。1 つのデプロイにつなげるワークスペースは 1 つで、同じデプロイの組織はすべてそれを共有する（[ADR 032](../adr/032-one-slack-workspace-per-deployment.md)）。
+1. [Slack App](README.md#slack-app) に沿って App を作り、2 つの値を控える。`request_url` には、次の出力を入れる
 
-1. [Slack API の Your Apps](https://api.slack.com/apps) で **Create New App** の **From a manifest** を選び、次の内容を貼る。`request_url` は、`echo "https://seiton-slack-app-${PROJECT_NUMBER}.${REGION}.run.app/slack/events"` の出力に変える
-
-   ```yaml
-   display_information:
-     name: seiton
-   features:
-     bot_user:
-       display_name: seiton
-   oauth_config:
-     scopes:
-       bot:
-         - chat:write
-         - im:write
-         - users:read
-         - users:read.email
-         - channels:read
-         - channels:join
-         - groups:read
-   settings:
-     interactivity:
-       is_enabled: true
-       request_url: https://seiton-slack-app-000000000000.asia-northeast1.run.app/slack/events
-     socket_mode_enabled: false
+   ```bash
+   echo "https://seiton-slack-app-${PROJECT_NUMBER}.${REGION}.run.app/slack/events"
    ```
 
-2. App をワークスペースにインストールし、2 つの値を控える。**OAuth & Permissions** の Bot User OAuth Token（`xoxb-` で始まる）と、**Basic Information** の Signing Secret
-
-3. 秘密の値を登録し、slack-app をデプロイする（`add_secret` と `allow_secret` は、手順 5 と 6 で定義したもの）
+2. 秘密の値を登録し、slack-app をデプロイする（`add_secret` と `allow_secret` は、手順 5 と 6 で定義したもの）
 
    ```bash
    read -rs SLACK_BOT_TOKEN        # 貼り付けて Enter
@@ -378,7 +314,7 @@ scanner のサービスアカウントで、AWS のロールを引き受ける�
 
    `--allow-unauthenticated` は、Slack からのリクエストを受けるためのもの。slack-app は、Slack の署名がないリクエストを拒否する
 
-4. web と scanner にも設定する
+3. web と scanner にも設定する
 
    ```bash
    gcloud run services update seiton-web --region="$REGION" \
@@ -387,11 +323,9 @@ scanner のサービスアカウントで、AWS のロールを引き受ける�
      --update-secrets=SLACK_BOT_TOKEN=seiton-slack-bot-token:latest
    ```
 
-通知先のチャンネルは画面で選ぶ。手順は [Slack 通知の設定](../../apps/web/content/docs/settings/slack-notification.md)を参照する。通知だけなら slack-app と `INTERNAL_API_SECRET` は要らず、`SLACK_BOT_TOKEN` だけで動く。
-
 ## 更新する
 
-4 つのイメージは必ず同じ版にそろえ、migration を先に実行する。
+順番と注意は、[イメージと版](README.md#イメージと版)を参照する。
 
 ```bash
 export VERSION=sha-...   # 新しい版
@@ -407,14 +341,6 @@ done
 ```
 
 環境変数と秘密の値は、前の設定が引き継がれる。
-
-前の版に戻すときは、イメージを戻すだけでなく、更新の前に取ったバックアップも復元する。
-
-イメージには、このリポジトリの GitHub Actions で作られたことの証明が付いている。確かめるには GitHub CLI を使う。
-
-```bash
-gh attestation verify "oci://$IMAGES/web:$VERSION" --repo sota1235/seiton
-```
 
 ## バックアップと復元
 
@@ -436,46 +362,13 @@ for job in drain daily-scan daily-notify sync-issues; do
 done
 ```
 
-## 環境変数
-
-「必須」は、その部品を動かすのに要るもの。空欄は使わない。
-
-| 変数 | web | scanner | migration | slack-app | 内容 |
-|---|---|---|---|---|---|
-| `DATABASE_URL` | 必須 | 必須 | 必須 | | アプリ DB の接続文字列 |
-| `CREDENTIALS_DB_URL` | 必須 | 必須 | 必須 | | credentials DB の接続文字列 |
-| `INSTANCE_UNIX_SOCKET` | 必須 | 必須 | 必須 | | Cloud SQL のソケットのディレクトリ。TCP でつなぐなら設定しない |
-| `CREDENTIAL_ENCRYPTION_KEY` | 必須 | 必須 | | | 32 バイトの base64。web と scanner で同じ値にする |
-| `AUTH_URL` | 必須 | | | | 利用者が開く URL。`NEXTAUTH_URL` だけでは、公開しているイメージではログインできない |
-| `AUTH_SECRET` | 必須 | | | | セッションの暗号化。変えると全員がログアウトする |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 必須 | | | | Google の OAuth クライアント |
-| `SEITON_ORG_CREATORS` | 必須 | | | | 新しい組織を作れる人（カンマ区切り）。最初の組織ができたあとは、空にしても既存の人はログインできる |
-| `SLACK_BOT_TOKEN` | 任意 | 任意 | | 必須 | 設定しなければ、Slack の機能だけが動かない |
-| `SLACK_SIGNING_SECRET` | | | | 必須 | Slack からのリクエストの検証 |
-| `INTERNAL_API_SECRET` | 任意 | | | 必須 | slack-app が web を呼ぶときの共有の秘密。32 文字以上で、同じ値にする |
-| `WEB_API_BASE_URL` | | | | 必須 | slack-app から見た web の URL |
-| `SEITON_WEB_URL` | | 任意 | | | Slack の通知に載せるリンクの URL。なければリンクなしで送る |
-| `SCANNER_DRAIN_MAX_SECONDS` | | 任意 | | | 1 回の `/drain` の上限の秒数（既定 300） |
-| `DATABASE_POOL_MAX` / `CREDENTIALS_DB_POOL_MAX` | 任意 | 任意 | 任意 | | 接続プールの上限（既定 5 / 3） |
-| `GCP_AGENTS_PROJECT_ID` | 任意 | | | | [Google Cloud のキーレス方式](#google-cloud-のキーレス方式) |
-| `GITHUB_APP_ID` ほか | 任意 | | | | [GitHub のチームの取り込み](#github-のチームの取り込み) |
-| `SCANNER_AWS_*` | | 任意 | | | [AWS](#aws) |
-
-`DEMO_MODE` は設定しない。ログインなしで誰でも閲覧できるようになる。
-
-web を IAP で保護するときの変数は、[.env.example](../../.env.example) を参照する。
-
 ## セキュリティの確認
 
-seiton はキーの値そのものを保存しないが、どこに何のキーがあるかの一覧と、接続先の認証情報を持つ。使い始める前に確かめる。
+[共通の確認項目](README.md#セキュリティの確認)に加えて、次を確かめる。
 
 - [ ] scanner を認証なしで呼べない。`curl -X POST -o /dev/null -w '%{http_code}\n' "$SCANNER_URL/drain"` が `403` を返す
 - [ ] Cloud SQL の承認済みネットワークに、何も登録していない
-- [ ] Secret Manager を読める人を、必要な人だけにした。特に `seiton-internal-api-secret` を知る人は、任意のメンバーとして操作できる
-- [ ] `SEITON_ORG_CREATORS` は、必要な人だけにした
-- [ ] 同じデプロイに置く組織は、Slack ワークスペースを共有してよいものだけにした
 - [ ] キーレス方式のプロジェクトに、ほかのサービスアカウントを置いていない
-- [ ] バックアップからの復元を一度試した
 
 ## うまく動かないとき
 
@@ -486,28 +379,12 @@ gcloud run services logs read seiton-web --region="$REGION" --limit=50
 gcloud run services logs read seiton-scanner --region="$REGION" --limit=50
 ```
 
+ログインや接続など、どのクラウドでも起きる症状は、[共通の一覧](README.md#うまく動かないとき)にある。
+
 | 症状 | 確かめること |
 |---|---|
 | デプロイが `Permission denied on secret` で失敗する | 手順 6 の権限を付けたか。付けた直後なら、1〜2 分待ってから実行し直す |
 | `--allow-unauthenticated` が効かず、web が `403` を返す | 組織のポリシー（ドメインで制限された共有）で、`allUsers` への公開が禁止されていないか。Cloud Run の IAM 確認を外す `--no-invoker-iam-check` を使うか、組織の管理者に相談する |
-| web のログに `UntrustedHost` と出て、ログインできない | `AUTH_URL` を設定しているか。`NEXTAUTH_URL` では代わりにならない |
-| Google の画面で `redirect_uri_mismatch` と出る | OAuth クライアントのリダイレクト URI が、`AUTH_URL` に `/api/auth/callback/google` を足したものと完全に一致しているか |
-| 「このアカウントで入れる組織がありません」と出る | 最初の人なら、`SEITON_ORG_CREATORS` にログインしたメールアドレスが入っているか。ほかの人は、招待するかドメインを許可する |
 | スキャンが「待機中」のまま進まない | Cloud Scheduler の `seiton-drain` が成功しているか。`403` なら手順 9 の `roles/run.invoker` と、`--oidc-token-audience` が `$SCANNER_URL` と一致しているかを見る |
 | scanner がメモリ不足で落ちる | `gcloud run services update seiton-scanner --region="$REGION" --memory=1Gi` で増やす |
 | `remaining connection slots are reserved` と出る | Cloud SQL の接続数が足りない。`--tier` を上げるか、`DATABASE_POOL_MAX` を減らす |
-| 接続を作れず、web のログに `CREDENTIAL_ENCRYPTION_KEY must be 32 bytes` と出る | `openssl rand -base64 32` で作った値を、そのまま登録したか |
-| AWS のスキャンが失敗する | [AWS のガイドのトラブルシューティング](../../apps/web/content/docs/integrations/aws.md#トラブルシューティング) |
-| Slack の通知が届かない | [Slack 通知の設定の「通知が届かないとき」](../../apps/web/content/docs/settings/slack-notification.md#通知が届かないとき) |
-| Slack のボタンを押すとエラーになる | Request URL が slack-app の URL で、`/slack/events` で終わっているか |
-
-## Google Cloud 以外で動かす
-
-コンテナと PostgreSQL 16 があれば、ほかの環境でも動く。次の条件を守る。
-
-- DB を 2 つ用意し、接続するユーザーを両方の所有者にする。`INSTANCE_UNIX_SOCKET` は設定しない
-- migration を 1 回実行し、成功してから web と scanner を出す
-- scanner は 1 インスタンスにし、外部から届かない場所に置く。手順 10 の 4 つのパスを、cron などから `POST` で呼ぶ
-- web と slack-app は HTTPS で公開する。`/api/internal/` は、できればリバースプロキシで外部から遮断する
-- 待ち受けるポートは、web が 3000、slack-app が 3001、scanner が 8080。`PORT` で変えられる
-- 公開しているイメージは linux/amd64 だけ

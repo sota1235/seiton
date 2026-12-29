@@ -55,7 +55,7 @@ seiton/
 
 ## セルフホスティング
 
-自分の Google Cloud（Cloud Run・Cloud SQL）にデプロイする手順は [docs/guides/self-hosting.md](docs/guides/self-hosting.md) にあります。公開しているイメージを使うため、ビルドは要りません。
+自分のクラウドにデプロイする手順は [docs/guides/self-hosting/](docs/guides/self-hosting/README.md) にあります。今は Google Cloud に対応しています。公開しているイメージを使うため、ビルドは要りません。
 
 ## 開発環境のセットアップ
 
