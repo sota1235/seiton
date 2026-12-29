@@ -11,7 +11,7 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 
 | 部品 | 使うところ |
 |---|---|
-| `Page` / `PageHeader` | すべてのページの外枠と見出し。幅は `default`、列の多い表だけ `wide` |
+| `Page` / `PageHeader` | すべてのページの外枠と見出し。最大幅は全ページ共通で 1280px。ページごとに変えない |
 | `Section` | 詳細ページの 1 まとまり |
 | `DescriptionList` / `DescriptionItem` | 詳細ページの、項目名と値の組。未設定の値は「—」になる |
 | `List` / `ListRow` | 名前と状態を見渡す一覧。行全体が詳細へのリンクになる。`Section` の中では `inSection` を付け、枠を重ねない |
