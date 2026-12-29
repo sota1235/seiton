@@ -20,8 +20,8 @@ const SOURCE: LeakSource = 'gitleaks'
 type ImportResponse = {
   created: number
   updated: number
-  /** 取り込み専用のトークンには返らない */
-  keys?: { identifier: string; inInventory: boolean }[]
+  /** 取り込み専用のトークンでは空になる */
+  keys: { identifier: string; inInventory: boolean }[]
 }
 
 export const LEAK_COMMANDS: readonly CommandDefinition[] = [
@@ -102,7 +102,6 @@ async function readReport(ctx: CliContext, cwd: string, file: string): Promise<s
 async function send(ctx: CliContext, findings: LeakFindingInput[]) {
   const total = { created: 0, updated: 0 }
   const keys = new Map<string, boolean>()
-  let hasKeys = true
   if (findings.length > 0) {
     const client = await ctx.authenticatedClient()
     for (let i = 0; i < findings.length; i += LEAK_IMPORT_MAX_FINDINGS) {
@@ -110,11 +109,11 @@ async function send(ctx: CliContext, findings: LeakFindingInput[]) {
       const response = (await client.request(IMPORT_PATH, { method: 'POST', body })) as ImportResponse
       total.created += response.created
       total.updated += response.updated
-      if (!response.keys) hasKeys = false
-      for (const { identifier, inInventory } of response.keys ?? []) keys.set(identifier, inInventory)
+      for (const { identifier, inInventory } of response.keys) keys.set(identifier, inInventory)
     }
   }
-  if (!hasKeys) return total
+  // 台帳にあるかどうかを教えてもらえないときに、0 件と誤解させない
+  if (findings.length > 0 && keys.size === 0) return total
   const inInventory = [...keys.values()].filter(Boolean).length
   return { ...total, keys: { inInventory, notInInventory: keys.size - inInventory } }
 }

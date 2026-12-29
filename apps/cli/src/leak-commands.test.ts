@@ -190,7 +190,7 @@ describe('seiton leak import', () => {
 
   it('取り込み専用のトークンでは、台帳にあるかどうかを出さない', async () => {
     const cli = setup({ a: AWS_ID })
-    cli.fetchMock.mockImplementation(async () => jsonResponse({ created: 1, updated: 0 }))
+    cli.fetchMock.mockImplementation(async () => jsonResponse({ created: 1, updated: 0, keys: [] }))
     const result = await cli.importReport([cli.finding('aws-access-token', 'a', 1)])
 
     expect(result.exitCode).toBe(0)

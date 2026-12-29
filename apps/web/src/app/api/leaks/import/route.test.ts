@@ -62,7 +62,7 @@ describe('POST /api/leaks/import', () => {
 
   it.each([
     ['write', { created: 1, updated: 0, keys: [{ identifier: finding.identifier, inInventory: true }] }],
-    ['leak_import', { created: 1, updated: 0 }],
+    ['leak_import', { created: 1, updated: 0, keys: [] }],
   ])('%s スコープのトークンへの応答。取り込み専用なら台帳にあるかを返さない', async (scope, expected) => {
     mocks.importLeakFindings.mockResolvedValue({
       created: 1, updated: 0, keys: [{ identifier: finding.identifier, inInventory: true }],

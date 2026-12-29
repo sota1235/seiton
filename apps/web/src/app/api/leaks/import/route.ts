@@ -43,8 +43,9 @@ const bodySchema = z
 export const POST = withAuth(
   { permission: ['inventory', 'create'], tokenScope: 'leak_import', body: bodySchema },
   async ({ organizationId, actor, token, body }) => {
-    const { keys, ...counts } = await importLeakFindings({ organizationId, actor, ...body })
-    // 取り込み専用のトークンが漏れても、キーが台帳にあるかを調べられないようにする
-    return NextResponse.json(token?.scope === 'leak_import' ? counts : { ...counts, keys })
+    const result = await importLeakFindings({ organizationId, actor, ...body })
+    // 取り込み専用のトークンが漏れても、キーが台帳にあるかを調べられないようにする。
+    // CLI 0.2.0 は keys がないと異常終了するため、省かずに空で返す
+    return NextResponse.json(token?.scope === 'leak_import' ? { ...result, keys: [] } : result)
   },
 )
