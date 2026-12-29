@@ -265,6 +265,7 @@ export type {
   CredentialDeadlineGroup,
   CredentialDeadlines,
   CredentialDeadlineScope,
+  DeadlinePeriod,
 } from './services/credential-deadline-service'
 export {
   OrganizationServiceError,
@@ -289,9 +290,13 @@ export {
   listSlackNotificationTargets,
   getSlackNotificationChannel,
   updateSlackNotificationChannel,
+  listDeadlineDmRecipients,
+  updateDeadlineDm,
 } from './services/slack-notification-service'
 export type {
+  DeadlineDmRecipient,
   SlackNotificationTarget,
+  UpdateDeadlineDmParams,
   UpdateSlackNotificationChannelParams,
 } from './services/slack-notification-service'
 export {

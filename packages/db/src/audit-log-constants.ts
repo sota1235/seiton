@@ -106,6 +106,7 @@ export const AUDIT_ACTIONS = {
   LEAK_DISMISS: 'leak.dismiss',
   LEAK_DISMISS_CANCEL: 'leak.dismiss_cancel',
   ORGANIZATION_ALLOWED_DOMAINS_UPDATE: 'organization.allowed_domains_update',
+  DEADLINE_DM_UPDATE: 'organization.deadline_dm_update',
   SLACK_NOTIFICATION_CHANNEL_UPDATE: 'organization.slack_notification_channel_update',
 } as const
 

@@ -294,6 +294,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `POST` | `/api/settings/api-tokens` | API トークンの発行（body: `{ name, scope, expiresInDays }`）。値はこのレスポンスにだけ含まれる。セッション専用 |
 | `DELETE` | `/api/settings/api-tokens/:id` | API トークンの失効（admin は他人の分も可）。セッション専用 |
 | `GET` / `PUT` | `/api/settings/slack-notification` | 期限の通知を送る Slack チャンネルの取得・変更（body: `{ channelId }`。null で停止）。変更は admin のみ・セッション専用 |
+| `PUT` | `/api/settings/deadline-dm` | 期限が近い・過ぎた Credential を、その管理者に DM で送るかの切り替え（body: `{ enabled }`）。admin のみ・セッション専用 |
 | `GET` | `/api/settings/slack-notification/channels` | 通知先に選べる Slack チャンネル（`?refresh=true` で取り直す）。admin のみ・セッション専用 |
 | `GET` | `/api/teams/:teamId/slack-channels` | チームの通知チャンネルと、呼び出し元が変更できるか（`canManage`） |
 | `POST` | `/api/teams/:teamId/slack-channels` | 通知チャンネルの追加（body: `{ channelId }`）。admin とチームのメンバーのみ・セッション専用 |

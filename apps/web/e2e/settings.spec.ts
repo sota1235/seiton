@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { E2E_ORG } from './env'
+import { E2E_ORG, MEMBER_STORAGE_STATE_PATH } from './env'
 import { uniqueName } from './helpers'
 
 test.describe('サービス設定', () => {
@@ -76,6 +76,31 @@ test.describe('サービス設定', () => {
     await expect(section.getByRole('status')).toHaveText('保存しました')
     await page.reload()
     await expect(inviteOnly).toBeChecked()
+  })
+
+  test('管理者への DM を有効にして、止められる', async ({ page, browser }) => {
+    const section = page.getByTestId('deadline-dm-section')
+    // 前回の試行が途中で終わっていても同じところから始める
+    await page.request.put('/api/settings/deadline-dm', { data: { enabled: false } })
+    await page.goto('/settings/organization')
+    await expect(section.getByRole('status')).toHaveText('DM は送っていません')
+
+    await section.getByRole('button', { name: 'DM を有効にする' }).click()
+    await expect(section.getByRole('status')).toHaveText('DM を送る設定です')
+    await page.reload()
+    await expect(section.getByRole('status')).toHaveText('DM を送る設定です')
+
+    // admin 以外には、状態だけを見せる
+    const member = await browser.newContext({ storageState: MEMBER_STORAGE_STATE_PATH })
+    const memberPage = await member.newPage()
+    await memberPage.goto('/settings/organization')
+    const memberSection = memberPage.getByTestId('deadline-dm-section')
+    await expect(memberSection.getByRole('status')).toHaveText('DM を送る設定です')
+    await expect(memberSection.getByRole('button')).toHaveCount(0)
+    await member.close()
+
+    await section.getByRole('button', { name: 'DM を止める' }).click()
+    await expect(section.getByRole('status')).toHaveText('DM は送っていません')
   })
 
   // 通知先は組織で 1 つなので、並列に実行すると互いの設定を上書きする
