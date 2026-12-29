@@ -35,9 +35,9 @@ export const Default: Story = {
 
 export const TitleOnly: Story = {
   render: () => (
-    <Page width="wide">
+    <Page>
       <PageHeader title="Integrations" />
-      <p className="text-sm">列の多い表を置くページ</p>
+      <p className="text-sm">ページの中身</p>
     </Page>
   ),
 }
