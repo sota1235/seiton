@@ -1,3 +1,4 @@
+import { fetchJsonWithTimeout } from './external-api'
 import { logScannerError } from './scanner-error'
 // DB 接続の副作用を避けるためサブパスから import する（fetch 層は DB に触れない）
 import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
@@ -56,19 +57,15 @@ async function cfGet<T>(
     url.searchParams.set(key, value)
   }
 
-  const response = await fetch(url, {
+  // JSON でないレスポンス（ゲートウェイエラー等）は body が null になり、下の status 判定に任せる
+  const result = await fetchJsonWithTimeout(url, {
     headers: {
       authorization: `Bearer ${apiToken}`,
       'content-type': 'application/json',
     },
   })
-
-  let body: CloudflareEnvelope<T> | null = null
-  try {
-    body = (await response.json()) as CloudflareEnvelope<T>
-  } catch {
-    // JSON でないレスポンス（ゲートウェイエラー等）は下の status 判定に任せる
-  }
+  const response = result.response
+  const body = result.body as CloudflareEnvelope<T> | null
 
   if (!response.ok || !body?.success) {
     const apiMessage = body?.errors?.map((e) => e.message).filter(Boolean).join('; ')

@@ -170,6 +170,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `integrations/history/page.tsx`・`integrations/[id]/history/page.tsx`・`apps/web/src/lib/audit-log-format.ts`（接続の履歴に出す操作名と項目） | `integrations/change-history.md` |
 | `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
 | `jobs/scanner/src/scan-log-collector.ts` / `packages/db/src/services/scan-log-service.ts`（ステータス・保持期間） | `integrations/scan-logs.md` |
+| `packages/queue/src/types.ts`（`SCAN_JOB_TIMEOUT_SECONDS`）・`packages/queue/src/run-job-with-timeout.ts`（制限時間を超えたときのエラーの文言） | `integrations/scan-logs.md`（「失敗」のときは） |
 
 （パスは `apps/web/src/app/(dashboard)/` および `apps/web/content/docs/` 起点）
 

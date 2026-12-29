@@ -1,3 +1,5 @@
+import { fetchJsonWithTimeout } from './external-api'
+
 const DEVIN_API_BASE = 'https://api.devin.ai'
 
 /**
@@ -61,16 +63,10 @@ async function devinGet<T>(apiKey: string, path: string, searchParams?: Record<s
     url.searchParams.set(key, value)
   }
 
-  const response = await fetch(url, {
+  // JSON でないレスポンス（ゲートウェイエラー等）は body が null になり、下の判定に任せる
+  const { response, body } = await fetchJsonWithTimeout(url, {
     headers: { authorization: `Bearer ${apiKey}`, accept: 'application/json' },
   })
-
-  let body: unknown = null
-  try {
-    body = await response.json()
-  } catch {
-    // JSON でないレスポンス（ゲートウェイエラー等）は下の判定に任せる
-  }
 
   if (!response.ok) {
     const detail = (body as { detail?: unknown } | null)?.detail

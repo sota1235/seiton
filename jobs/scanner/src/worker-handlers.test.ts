@@ -28,29 +28,36 @@ beforeEach(() => {
 })
 
 describe('handleScanJob', () => {
-  it('ペイロードの scanLogId を引き継いで runScan を実行する', async () => {
+  it('ペイロードの scanLogId と、時間上限で打ち切りを伝える signal を引き継いで runScan を実行する', async () => {
     mocks.runScan.mockResolvedValue(undefined)
+    const { signal } = new AbortController()
 
-    await handleScanJob({
-      scanLogId: 'log-1',
-      integrationId: 'int-1',
-      organizationId: 'org-1',
-      trigger: 'manual',
-    })
+    await handleScanJob(
+      {
+        scanLogId: 'log-1',
+        integrationId: 'int-1',
+        organizationId: 'org-1',
+        trigger: 'manual',
+      },
+      { signal },
+    )
 
-    expect(mocks.runScan).toHaveBeenCalledWith('int-1', 'org-1', { scanLogId: 'log-1' })
+    expect(mocks.runScan).toHaveBeenCalledWith('int-1', 'org-1', { scanLogId: 'log-1', signal })
   })
 
   it('runScan の失敗はリトライさせるため再スローする', async () => {
     mocks.runScan.mockRejectedValue(new Error('scan failed'))
 
     await expect(
-      handleScanJob({
-        scanLogId: 'log-1',
-        integrationId: 'int-1',
-        organizationId: 'org-1',
-        trigger: 'scheduled',
-      }),
+      handleScanJob(
+        {
+          scanLogId: 'log-1',
+          integrationId: 'int-1',
+          organizationId: 'org-1',
+          trigger: 'scheduled',
+        },
+        { signal: new AbortController().signal },
+      ),
     ).rejects.toThrow('scan failed')
   })
 })

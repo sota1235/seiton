@@ -3,16 +3,20 @@ import type { Job } from 'pg-boss'
 import { buildPgConnectionConfig } from './connection-config'
 import { sql } from 'drizzle-orm'
 import type { DbTransaction } from '@seiton/db'
+import { runJobWithTimeout } from './run-job-with-timeout'
 import {
   SCAN_JOB_BATCH_SIZE,
   SCAN_JOB_EXPIRE_SECONDS,
   SCAN_JOB_RETRY_LIMIT,
+  SCAN_JOB_TIMEOUT_SECONDS,
   SCAN_QUEUE,
 } from './types'
 import type {
+  DrainOptions,
   DrainResult,
   EnqueueScanResult,
   ScanJobData,
+  ScanJobHandler,
   ScanQueue,
   ScanWorker,
 } from './types'
@@ -29,25 +33,8 @@ export type PgBossScanQueueOptions = {
   schema?: string
 }
 
-/**
- * ジョブを並走させる。ただし同じインテグレーションのものは順番に処理する。
- * 重複の防止が効くのはキュー待ちだけなので、失敗したスキャンの再試行と、その間に手動で実行した
- * スキャンが同じバッチに入ることがある。並走すると、同じキーを台帳に二重登録しうる
- */
-function runJobs(
-  jobs: Job<ScanJobData>[],
-  handler: (data: ScanJobData) => Promise<void>,
-): Promise<PromiseSettledResult<void>[]> {
-  const lastByIntegration = new Map<string, Promise<unknown>>()
-  return Promise.allSettled(
-    jobs.map(({ data }) => {
-      const previous = lastByIntegration.get(data.integrationId) ?? Promise.resolve()
-      const current = previous.catch(() => undefined).then(() => handler(data))
-      lastByIntegration.set(data.integrationId, current)
-      return current
-    }),
-  )
-}
+/** ジョブ 1 件の結末。not_started は、同じバッチのジョブが時間上限を超えたために始めなかったもの */
+type JobResult = 'completed' | 'failed' | 'timed_out' | 'not_started'
 
 /**
  * pg-boss による ScanQueue / ScanWorker の実装。
@@ -142,47 +129,129 @@ export class PgBossScanQueue implements ScanQueue, ScanWorker {
     return { enqueued: jobId !== null }
   }
 
-  async drainScanQueue(
-    handler: (data: ScanJobData) => Promise<void>,
-    options?: { maxMillis?: number },
-  ): Promise<DrainResult> {
+  async drainScanQueue(handler: ScanJobHandler, options?: DrainOptions): Promise<DrainResult> {
     if (!this.started) {
       throw new Error('PgBossScanQueue is not started')
     }
     const deadline = options?.maxMillis !== undefined ? Date.now() + options.maxMillis : null
+    const jobTimeoutMillis = options?.jobTimeoutMillis ?? SCAN_JOB_TIMEOUT_SECONDS * 1000
     let processed = 0
     let failed = 0
+    let timedOut = 0
 
     for (;;) {
       if (deadline !== null && Date.now() >= deadline) {
         // 時間切れ。未処理はキューに残るため、次のトリガー（ハートビート）で継続される
-        return { processed, failed, drained: false }
+        return { processed, failed, timedOut, drained: false }
       }
 
       const jobs = await this.boss.fetch<ScanJobData>(SCAN_QUEUE, {
         batchSize: SCAN_JOB_BATCH_SIZE,
       })
       if (jobs.length === 0) {
-        return { processed, failed, drained: true }
+        return { processed, failed, timedOut, drained: true }
       }
 
-      // バッチ内は接続ごとに並走させる（スキャンは I/O バウンド）。個々の成否は
-      // ジョブ単位で complete / fail する（失敗は冪等なのでリトライで回復）
-      const results = await runJobs(jobs, handler)
-      for (let i = 0; i < jobs.length; i++) {
-        const job = jobs[i]!
-        const result = results[i]!
-        if (result.status === 'fulfilled') {
-          await this.boss.complete(SCAN_QUEUE, job.id)
+      // バッチ内は接続ごとに並走させる（スキャンは I/O バウンド）。全ジョブの決着を待ち、
+      // ドレインから戻った後にこのバッチのハンドラが動き続けることがないようにする
+      const settlements = await this.runJobs(jobs, handler, jobTimeoutMillis)
+
+      let recordFailure: { reason: unknown } | undefined
+      for (const settlement of settlements) {
+        if (settlement.status === 'rejected') {
+          recordFailure ??= { reason: settlement.reason }
+        } else if (settlement.value === 'completed') {
           processed++
         } else {
-          const reason = result.reason
-          const message = reason instanceof Error ? reason.message : String(reason)
-          await this.boss.fail(SCAN_QUEUE, job.id, { message })
           failed++
+          if (settlement.value === 'timed_out') timedOut++
         }
       }
+
+      if (timedOut > 0) {
+        // 打ち切ったハンドラの処理がプロセス内に残っていることがあるため、続きは取得しない。
+        // 残りは scanner の再起動後、次のトリガーで処理される。再起動させるため、
+        // complete / fail の記録に失敗していても、打ち切ったことを優先して返す
+        if (recordFailure) console.error('[queue] Failed to record the result of a scan job:', recordFailure.reason)
+        return { processed, failed, timedOut, drained: false }
+      }
+      // complete / fail の書き込み自体の失敗（DB の障害など）は、呼び出し元へ伝える
+      if (recordFailure) throw recordFailure.reason
     }
+  }
+
+  /**
+   * ジョブを並走させる。ただし同じインテグレーションのものは順番に処理する。
+   * 重複の防止が効くのはキュー待ちだけなので、失敗したスキャンの再試行と、その間に手動で実行した
+   * スキャンが同じバッチに入ることがある。並走すると、同じキーを台帳に二重登録しうる
+   */
+  private runJobs(
+    jobs: Job<ScanJobData>[],
+    handler: ScanJobHandler,
+    jobTimeoutMillis: number,
+  ): Promise<PromiseSettledResult<JobResult>[]> {
+    const lastByIntegration = new Map<string, Promise<unknown>>()
+    let timedOut = false
+    return Promise.allSettled(
+      jobs.map((job) => {
+        const previous = lastByIntegration.get(job.data.integrationId) ?? Promise.resolve()
+        const current = previous
+          .catch(() => undefined)
+          .then(async (): Promise<JobResult> => {
+            // 打ち切ったジョブの処理がプロセス内に残っていることがある。順番を待っていたジョブを
+            // ここで始めると、同じインテグレーションのスキャンが二重に走りうるため、始めずに再試行へ回す
+            if (timedOut) return this.returnToQueue(job)
+            const result = await this.runJob(job, handler, jobTimeoutMillis)
+            if (result === 'timed_out') timedOut = true
+            return result
+          })
+        lastByIntegration.set(job.data.integrationId, current)
+        return current
+      }),
+    )
+  }
+
+  /**
+   * ジョブ 1 件を時間上限付きで実行し、決着した時点で complete / fail する
+   * （失敗は冪等なのでリトライで回復する）。
+   *
+   * バッチの全ジョブが終わるまで待ってから記録すると、応答しないジョブが 1 件あるだけで、
+   * 完了済みのジョブまで実行中のまま expire し、無駄に再実行される
+   */
+  private async runJob(
+    job: Job<ScanJobData>,
+    handler: ScanJobHandler,
+    timeoutMillis: number,
+  ): Promise<JobResult> {
+    const outcome = await runJobWithTimeout((signal) => handler(job.data, { signal }), { timeoutMillis })
+    if (outcome.status === 'fulfilled') {
+      await this.boss.complete(SCAN_QUEUE, job.id)
+      return 'completed'
+    }
+
+    const reason = outcome.reason
+    const message = reason instanceof Error ? reason.message : String(reason)
+    if (outcome.status === 'rejected') {
+      await this.boss.fail(SCAN_QUEUE, job.id, { message })
+      return 'failed'
+    }
+
+    try {
+      await this.boss.fail(SCAN_QUEUE, job.id, { message })
+    } catch (err) {
+      // 記録に失敗しても、打ち切ったことは呼び出し元へ返す（scanner の再起動が必要なため）。
+      // ジョブは実行中のまま残るが、キュー側の expire が回収して再試行に回す
+      console.error('[queue] Failed to mark a timed-out scan job as failed:', err)
+    }
+    return 'timed_out'
+  }
+
+  /** 取り出したが始めなかったジョブを、再試行の対象として戻す */
+  private async returnToQueue(job: Job<ScanJobData>): Promise<JobResult> {
+    await this.boss.fail(SCAN_QUEUE, job.id, {
+      message: 'Not started: another scan job in the same batch exceeded its time limit',
+    })
+    return 'not_started'
   }
 }
 

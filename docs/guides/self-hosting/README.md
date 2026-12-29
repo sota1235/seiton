@@ -98,7 +98,8 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 | `/notify/daily` | 毎日 1 回（例: 日本時間 9:00） | 期限の近いキーを Slack に通知する。日付と曜日は日本時間で決まる |
 | `/sync/issues` | 5 分ごと | GitHub Issues と状態を同期する。使わないなら要らない |
 
-- 応答は、スキャンの処理が終わるまで返らない。始めてから 300 秒（`SCANNER_DRAIN_MAX_SECONDS`）を過ぎると新しいスキャンを始めず、残りは次の呼び出しに回す。ただし、始まっているスキャンは最後まで続け、1 件に 30 分までかかることがある。呼び出す側と実行環境のタイムアウトは、30 分以上にする
+- 応答は、スキャンの処理が終わるまで返らない。始めてから 300 秒（`SCANNER_DRAIN_MAX_SECONDS`）を過ぎると新しいスキャンを始めず、残りは次の呼び出しに回す。ただし、始まっているスキャンは終わるまで続ける。1 件が 25 分を超えると打ち切って失敗にし、あとで自動的にやり直す。呼び出す側と実行環境のタイムアウトは、30 分以上にする
+- スキャンを打ち切ると、scanner は応答を返したあと、終了コード 1 で終了する。応答を待ったまま残った処理を、確実に止めるため。終了したら起動し直すようにする（Cloud Run は次の呼び出しで起動する）
 - 失敗しても自動で呼び直さない。`/notify/daily` を呼び直すと、同じ通知が 2 度届くことがある
 
 **暗号化の鍵**
@@ -211,7 +212,7 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 | `INTERNAL_API_SECRET` | 任意 | | | 必須 | slack-app が web を呼ぶときの共有の秘密。32 文字以上で、同じ値にする |
 | `WEB_API_BASE_URL` | | | | 必須 | slack-app から見た web の URL |
 | `SEITON_WEB_URL` | | 任意 | | | Slack の通知に載せるリンクの URL。なければリンクなしで送る |
-| `SCANNER_DRAIN_MAX_SECONDS` | | 任意 | | | 1 回の `/drain` で、新しいスキャンを始める上限の秒数（既定 300） |
+| `SCANNER_DRAIN_MAX_SECONDS` | | 任意 | | | 1 回の `/drain` で、新しいスキャンを始める上限の秒数（既定 300）。正の数でなければ、既定の値を使う |
 | `DATABASE_POOL_MAX` / `CREDENTIALS_DB_POOL_MAX` | 任意 | 任意 | 任意 | | 接続プールの上限（既定 5 / 3） |
 | `GCP_AGENTS_PROJECT_ID` | 任意 | | | | Google Cloud をキーレス方式でスキャンするときに使う（[手順](google-cloud.md#google-cloud-のキーレス方式)） |
 | `GITHUB_APP_ID` ほか | 任意 | | | | [GitHub のチームの取り込み](#github-のチームの取り込み) |
@@ -247,6 +248,7 @@ seiton はキーの値そのものを保存しないが、どこに何のキー�
 | Slack の通知が届かない | [Slack 通知の設定の「通知が届かないとき」](../../../apps/web/content/docs/settings/slack-notification.md#通知が届かないとき) |
 | Slack のボタンを押すとエラーになる | Request URL が slack-app の URL で、`/slack/events` で終わっているか |
 | スキャンが「待機中」のまま進まない | 定期実行が `/drain` を呼べているか。scanner のログも見る |
+| scanner が終了コード 1 で終了する | スキャンを 25 分で打ち切ったあとの動作で、ログに `A scan job exceeded its time limit` と出る。打ち切ったスキャンは自動でやり直す。繰り返すなら、スキャン履歴で「失敗」になった接続を確かめる |
 | スキャンが復号のエラーで失敗する | web と scanner の `CREDENTIAL_ENCRYPTION_KEY` が同じか。途中で変えていないか |
 
 ## 対応するクラウドを増やすとき

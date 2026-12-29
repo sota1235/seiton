@@ -12,6 +12,7 @@
 
 **直近の完了**
 
+- スキャン 1 件の時間の上限（25 分）と、打ち切ったあとの scanner の再起動（[ADR 040](adr/040-scan-job-time-limit.md)）。外部 API へのリクエスト 1 回は 30 秒まで。実際の Cloud Run での再起動は未確認
 - CLI 0.2.0 の npm への公開（2026-12-29）と、リリース PR・タグ付けの自動化（[ADR 039](adr/039-release-tags-per-product.md)）。tagpr によるリリース PR の作成は、次に CLI に関わる変更をマージしたときに初めて動く
 - API トークンごとのレート制限と、CLI・MCP の自動の待機（[ADR 038](adr/038-api-token-rate-limit.md)）
 - 期限が近い・過ぎた Credential を、その管理者に Slack の DM で送る（[ADR 037](adr/037-deadline-dm-to-admins.md)）。既定では送らない

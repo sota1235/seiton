@@ -1,4 +1,5 @@
 import { openaiRedactedValueToHint } from '@seiton/shared'
+import { fetchJsonWithTimeout, type JsonResponse } from './external-api'
 
 const OPENAI_API_BASE = 'https://api.openai.com/v1'
 
@@ -76,13 +77,12 @@ function retryDelayMs(response: Response, attempt: number): number {
  * プロジェクトの数だけリクエストを送るため、管理 API のレート制限（429）に当たり得る。
  * すぐ諦めると毎回同じプロジェクトを取りこぼすので、間隔を空けて送り直す
  */
-async function fetchWithRetry(url: URL, init: RequestInit): Promise<Response> {
+async function fetchWithRetry(url: URL, init: RequestInit): Promise<JsonResponse> {
   for (let attempt = 0; ; attempt++) {
-    const response = await fetch(url, init)
-    const retryable = response.status === 429 || response.status >= 500
-    if (!retryable || attempt >= MAX_RETRIES) return response
-    await response.body?.cancel()
-    await new Promise((resolve) => setTimeout(resolve, retryDelayMs(response, attempt)))
+    const result = await fetchJsonWithTimeout(url, init)
+    const retryable = result.response.status === 429 || result.response.status >= 500
+    if (!retryable || attempt >= MAX_RETRIES) return result
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs(result.response, attempt)))
   }
 }
 
@@ -92,18 +92,13 @@ async function openaiGet<T>(adminApiKey: string, path: string, searchParams: Rec
     url.searchParams.set(key, value)
   }
 
-  const response = await fetchWithRetry(url, {
+  const { response, body, bodyError } = await fetchWithRetry(url, {
     headers: { authorization: `Bearer ${adminApiKey}`, accept: 'application/json' },
   })
 
-  let body: unknown = null
-  try {
-    body = await response.json()
-  } catch (err) {
-    // エラー応答は JSON とは限らない（ゲートウェイエラー等）ため、下の status 判定に任せる。
-    // 成功応答を読めないまま続けると 0 件と誤認するため、こちらは失敗にする
-    if (response.ok) throw err
-  }
+  // エラー応答は JSON とは限らない（ゲートウェイエラー等）ため、下の status 判定に任せる。
+  // 成功応答を読めないまま続けると 0 件と誤認するため、こちらは失敗にする
+  if (response.ok && bodyError !== undefined) throw bodyError
 
   if (!response.ok) {
     const apiError = (body as OpenAIErrorResponse | null)?.error

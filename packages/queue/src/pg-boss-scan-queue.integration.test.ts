@@ -82,7 +82,7 @@ describe('PgBossScanQueue', () => {
       if (integrationId === 'int-1' && overlaps.length <= 2) throw new Error('boom')
     })
 
-    expect(result).toEqual({ processed: 2, failed: 1, drained: true })
+    expect(result).toEqual({ processed: 2, failed: 1, timedOut: 0, drained: true })
     expect(overlaps.filter((ids) => new Set(ids).size !== ids.length)).toEqual([])
     // 別のインテグレーションとは並走する
     expect(overlaps.some((ids) => ids.length === 2)).toBe(true)
@@ -91,8 +91,73 @@ describe('PgBossScanQueue', () => {
   it('時間の上限に達したら、残りのジョブをキューに残して返す', async () => {
     await queue.enqueueScan(scanJob('int-1', 'log-1'))
 
-    expect(await queue.drainScanQueue(async () => {}, { maxMillis: 0 })).toEqual({ processed: 0, failed: 0, drained: false })
-    expect(await queue.drainScanQueue(async () => {}, { maxMillis: 60_000 })).toEqual({ processed: 1, failed: 0, drained: true })
+    expect(await queue.drainScanQueue(async () => {}, { maxMillis: 0 })).toEqual({
+      processed: 0, failed: 0, timedOut: 0, drained: false,
+    })
+    expect(await queue.drainScanQueue(async () => {}, { maxMillis: 60_000 })).toEqual({
+      processed: 1, failed: 0, timedOut: 0, drained: true,
+    })
+  })
+
+  /** 打ち切りが伝わるまで終わらないジョブ */
+  const untilAborted = (signal: AbortSignal) =>
+    new Promise<void>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+
+  const jobStates = async () => {
+    const jobs = sql`${sql.identifier(schemas.at(-1)!)}.job`
+    const rows = await db.execute<{ scanLogId: string; state: string }>(
+      sql`SELECT data->>'scanLogId' AS "scanLogId", state FROM ${jobs} ORDER BY 1`,
+    )
+    return Object.fromEntries(rows.map(({ scanLogId, state }) => [scanLogId, state]))
+  }
+
+  it('時間の上限で打ち切ったジョブは、待ち時間の後に再試行する', async () => {
+    await queue.enqueueScan(scanJob('int-1', 'log-1'))
+
+    const first = await queue.drainScanQueue((_data, { signal }) => untilAborted(signal), { jobTimeoutMillis: 50 })
+    expect(first).toEqual({ processed: 0, failed: 1, timedOut: 1, drained: false })
+    expect(await jobStates()).toEqual({ 'log-1': 'retry' })
+
+    await skipRetryDelay()
+    expect(await queue.drainScanQueue(async () => {})).toEqual({ processed: 1, failed: 0, timedOut: 0, drained: true })
+  })
+
+  it('先に終わったジョブは、同じバッチのジョブを待たずに完了にする', async () => {
+    await queue.enqueueScan(scanJob('int-1', 'log-1'))
+    await queue.enqueueScan(scanJob('int-2', 'log-2'))
+    let finishFirst!: () => void
+    const firstFinished = new Promise<void>((resolve) => (finishFirst = resolve))
+    let statesWhileRunning: Record<string, string> | undefined
+
+    await queue.drainScanQueue(async ({ scanLogId }) => {
+      if (scanLogId === 'log-1') return finishFirst()
+      await firstFinished
+      // 完了の記録は、ハンドラが返った後に行われる
+      await expect.poll(async () => (statesWhileRunning = await jobStates())['log-1']).toBe('completed')
+    })
+
+    expect(statesWhileRunning).toEqual({ 'log-1': 'completed', 'log-2': 'active' })
+  })
+
+  it('打ち切った後は、同じバッチで順番を待っていたジョブを始めず、再試行に回す', async () => {
+    // 再試行待ちのジョブと新しいジョブを重ね、同じインテグレーションの 2 件を 1 つのバッチに入れる
+    await queue.enqueueScan(scanJob('int-1', 'log-1'))
+    await queue.drainScanQueue(failing)
+    await queue.enqueueScan(scanJob('int-1', 'log-2'))
+    await skipRetryDelay()
+    const started: string[] = []
+
+    const result = await queue.drainScanQueue(
+      ({ scanLogId }, { signal }) => {
+        started.push(scanLogId)
+        return untilAborted(signal)
+      },
+      { jobTimeoutMillis: 50 },
+    )
+
+    expect(started).toHaveLength(1)
+    expect(result).toEqual({ processed: 0, failed: 2, timedOut: 1, drained: false })
+    expect(await jobStates()).toEqual({ 'log-1': 'retry', 'log-2': 'retry' })
   })
 
   it('トランザクションを取り消すと、ジョブも投入されない', async () => {

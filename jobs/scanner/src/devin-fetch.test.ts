@@ -49,6 +49,8 @@ describe('一覧の取得', () => {
     expect(requestUrl(0).href).toBe('https://api.devin.ai/v3/enterprise/organizations?first=200')
     expect(requestUrl(1).searchParams.get('after')).toBe('c1')
     expect(fetchMock.mock.calls[0]![1].headers.authorization).toBe('Bearer cog_key')
+    // 応答しない相手でスキャンが止まらないよう、リクエストに制限時間を付ける
+    expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal)
   })
 
   it('続きがあるのにカーソルが無い・進まない場合は、途中までの結果を返さず失敗する', async () => {

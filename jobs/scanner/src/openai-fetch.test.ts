@@ -31,6 +31,8 @@ describe('fetchProjects', () => {
       { id: 'proj_2', name: null },
     ])
     expect(fetchMock.mock.calls[0]![1].headers.authorization).toBe('Bearer sk-admin-secret')
+    // 応答しない相手でスキャンが止まらないよう、リクエストに制限時間を付ける
+    expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal)
     expect(requestedUrl(0).searchParams.has('after')).toBe(false)
     expect(requestedUrl(1).searchParams.get('after')).toBe('proj_1')
   })
