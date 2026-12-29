@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LeakToNotify } from '@seiton/db'
 
 const mocks = vi.hoisted(() => ({
-  listLeaksToNotify: vi.fn(),
+  listPendingLeaks: vi.fn(),
+  loadLeaksToNotify: vi.fn(),
   listSlackNotificationTargets: vi.fn(),
   markLeaksNotified: vi.fn(),
 }))
@@ -69,6 +70,15 @@ describe('notifyLeaks', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  /** 知らせる漏洩を用意する。組織ごとに分けて返す */
+  function mockLeaks(leaks: LeakToNotify[]) {
+    const organizationIds = [...new Set(leaks.map(({ organizationId }) => organizationId))]
+    mocks.listPendingLeaks.mockResolvedValue(organizationIds.map((organizationId) => ({ organizationId, identifiers: [] })))
+    mocks.loadLeaksToNotify.mockImplementation(async ({ organizationId }: { organizationId: string }) =>
+      leaks.filter((item) => item.organizationId === organizationId),
+    )
+  }
+
   const posted = () =>
     fetchMock.mock.calls
       .filter(([url]) => (url as string).endsWith('chat.postMessage'))
@@ -76,13 +86,13 @@ describe('notifyLeaks', () => {
 
   it('トークンがなければ何もしない', async () => {
     await notifyLeaks({})
-    expect(mocks.listLeaksToNotify).not.toHaveBeenCalled()
+    expect(mocks.listPendingLeaks).not.toHaveBeenCalled()
   })
 
   it('24 時間以内に見つかったものだけを対象にする', async () => {
-    mocks.listLeaksToNotify.mockResolvedValue([])
+    mocks.listPendingLeaks.mockResolvedValue([])
     await notifyLeaks(env, new Date('2027-01-02T00:00:00Z'))
-    expect(mocks.listLeaksToNotify).toHaveBeenCalledWith(new Date('2027-01-01T00:00:00Z'))
+    expect(mocks.listPendingLeaks).toHaveBeenCalledWith(new Date('2027-01-01T00:00:00Z'))
   })
 
   it('チームのチャンネルにはそのチームのもの、組織のチャンネルには残りだけを送る', async () => {
@@ -91,7 +101,7 @@ describe('notifyLeaks', () => {
       { organizationId: 'org-1', team: { id: 'team-1', name: 'Platform' }, channelIds: ['C-team'] },
       { organizationId: 'org-2', team: null, channelIds: ['C-other'] },
     ])
-    mocks.listLeaksToNotify.mockResolvedValue([
+    mockLeaks([
       leak({ identifier: 'A', credential: { id: 'a', name: 'routed' }, ownerTeamIds: ['team-1'] }),
       leak({ identifier: 'B', credential: { id: 'b', name: 'no-channel' }, ownerTeamIds: ['team-2'] }),
       unregistered({ identifier: 'C' }),
@@ -104,15 +114,12 @@ describe('notifyLeaks', () => {
       ['C-team', '漏洩したキーが見つかりました（Platform）（1 件）'],
     ])
     expect(JSON.stringify(messages[0])).not.toContain('routed')
-    expect(mocks.markLeaksNotified.mock.calls).toEqual([
-      ['org-1', ['B', 'C']],
-      ['org-1', ['A']],
-    ])
+    expect(mocks.markLeaksNotified.mock.calls).toEqual([['org-1', ['B', 'C', 'A']]])
   })
 
   it('管理者には、管理するものだけを 1 通にまとめて DM で送る', async () => {
     const admin = { userId: 'u1', email: 'u1@example.com' }
-    mocks.listLeaksToNotify.mockResolvedValue([
+    mockLeaks([
       leak({ identifier: 'A', admins: [admin] }),
       leak({ identifier: 'B', admins: [admin] }),
       leak({ identifier: 'C' }),
@@ -127,7 +134,7 @@ describe('notifyLeaks', () => {
       { organizationId: 'org-1', team: null, channelIds: ['C1'] },
       { organizationId: 'org-1', team: { id: 'team-1', name: 'Platform' }, channelIds: ['C2'] },
     ])
-    mocks.listLeaksToNotify.mockResolvedValue([
+    mockLeaks([
       leak({ identifier: 'A' }),
       leak({ identifier: 'B', ownerTeamIds: ['team-1'] }),
     ])
@@ -138,12 +145,54 @@ describe('notifyLeaks', () => {
   })
 
   it('Slack のゲストには送らず、記録もしない', async () => {
-    mocks.listLeaksToNotify.mockResolvedValue([leak({ admins: [{ userId: 'u1', email: 'u1@example.com' }] })])
+    mockLeaks([leak({ admins: [{ userId: 'u1', email: 'u1@example.com' }] })])
     fetchMock.mockImplementation(async (url: string) =>
       json(url.endsWith('auth.test') ? { ok: true, team_id: 'T1' } : { ok: true, user: user({ is_restricted: true }) }),
     )
     expect(await notifyLeaks(env)).toEqual({ sent: 0, failed: 0, noSlackAccount: 1 })
     expect(posted()).toEqual([])
     expect(mocks.markLeaksNotified).not.toHaveBeenCalled()
+  })
+
+  it('記録は、その組織のすべての宛先に送ってから行う', async () => {
+    mocks.listSlackNotificationTargets.mockResolvedValue([{ organizationId: 'org-1', team: null, channelIds: ['C1'] }])
+    mockLeaks([leak({ admins: [{ userId: 'u1', email: 'u1@example.com' }] })])
+    mocks.markLeaksNotified.mockImplementation(async () => {
+      expect(posted().map(({ channel }) => channel)).toEqual(['C1', 'U1'])
+    })
+    expect(await notifyLeaks(env)).toMatchObject({ sent: 2, failed: 0 })
+    expect(mocks.markLeaksNotified).toHaveBeenCalledOnce()
+  })
+
+  it.each(['loadLeaksToNotify', 'markLeaksNotified'] as const)('1 つの組織で %s に失敗しても、ほかの組織には送る', async (step) => {
+    mocks.listSlackNotificationTargets.mockResolvedValue([
+      { organizationId: 'org-1', team: null, channelIds: ['C1'] },
+      { organizationId: 'org-2', team: null, channelIds: ['C2'] },
+    ])
+    mockLeaks([leak(), leak({ organizationId: 'org-2' })])
+    mocks[step].mockRejectedValueOnce(new Error('boom'))
+
+    expect(await notifyLeaks(env)).toMatchObject({ failed: 1 })
+    expect(posted().map(({ channel }) => channel)).toContain('C2')
+  })
+
+  it('時間を過ぎたら、送り始めた組織は最後まで送り、残りの組織は記録せずに終える', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mocks.listSlackNotificationTargets.mockResolvedValue([
+      { organizationId: 'org-1', team: null, channelIds: ['C1', 'C2'] },
+      { organizationId: 'org-2', team: null, channelIds: ['C3'] },
+    ])
+    mockLeaks([leak(), leak({ organizationId: 'org-2' })])
+    const startedAt = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(startedAt)
+    fetchMock.mockImplementation(async () => {
+      clock.mockReturnValue(startedAt + 121_000)
+      return json({ ok: true })
+    })
+
+    await notifyLeaks(env)
+    clock.mockRestore()
+    expect(posted().map(({ channel }) => channel)).toEqual(['C1', 'C2'])
+    expect(mocks.markLeaksNotified.mock.calls.map(([organizationId]) => organizationId)).toEqual(['org-1'])
   })
 })

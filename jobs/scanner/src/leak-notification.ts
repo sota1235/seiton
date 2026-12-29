@@ -1,8 +1,10 @@
 import {
-  listLeaksToNotify,
+  listPendingLeaks,
   listSlackNotificationTargets,
+  loadLeaksToNotify,
   markLeaksNotified,
   type LeakToNotify,
+  type PendingLeaks,
   type SlackNotificationTarget,
 } from '@seiton/db'
 import { describeError } from '@seiton/shared/describe-error'
@@ -27,7 +29,7 @@ const MAX_ITEMS = 10
  */
 const NOTIFY_WINDOW_MS = 24 * 60 * 60 * 1000
 
-/** 相乗りしている /drain の応答を遅らせすぎないための上限 */
+/** 相乗りしている /drain の応答を遅らせすぎないよう、これを過ぎたら新しい組織には送り始めない */
 const MAX_NOTIFY_MS = 120_000
 
 const CHANNEL_TITLE = '漏洩したキーが見つかりました'
@@ -70,74 +72,96 @@ export function buildLeakMessage(leaks: LeakToNotify[], webUrl: string | null, t
   }
 }
 
-/** チームのチャンネルにはそのチームが管理するもの、組織のチャンネルには残りを送る（期限の通知と同じ分け方） */
-function leaksForTarget(leaks: LeakToNotify[], target: SlackNotificationTarget, routedTeamIds: Set<string>) {
-  return leaks.filter(
-    ({ organizationId, ownerTeamIds }) =>
-      organizationId === target.organizationId &&
-      (target.team ? ownerTeamIds.includes(target.team.id) : !ownerTeamIds.some((id) => routedTeamIds.has(id))),
-  )
-}
-
 /** sent / failed はメッセージの数、noSlackAccount は対応する Slack のユーザーがいない管理者の数 */
 export type LeakNotifyResult = { sent: number; failed: number; noSlackAccount: number }
+
+type Slack = { token: string; webUrl: string | null; getWorkspaceId: () => Promise<string> }
+
+/**
+ * 1 つの組織の漏洩を、すべての宛先に送ってから、どこかに届いたキーを記録する。
+ * 送るたびに記録すると、途中で止まったときに残りの宛先へ二度と届かないため、最後にまとめる
+ */
+async function notifyOrganization(
+  slack: Slack,
+  pending: PendingLeaks,
+  targets: SlackNotificationTarget[],
+  result: LeakNotifyResult,
+): Promise<void> {
+  const { organizationId } = pending
+  const leaks = await loadLeaksToNotify(pending)
+  const delivered = new Set<string>()
+
+  /** 1 つの宛先の失敗で、ほかの宛先への通知を止めない */
+  async function deliver(target: string, items: LeakToNotify[], title: string, findChannel: () => Promise<string | null>) {
+    if (items.length === 0) return
+    try {
+      const channel = await findChannel()
+      if (!channel) {
+        result.noSlackAccount++
+        return
+      }
+      await postMessage(slack.token, channel, buildLeakMessage(items, slack.webUrl, title))
+      result.sent++
+      for (const { identifier } of items) delivered.add(identifier)
+    } catch (err) {
+      result.failed++
+      console.error(`[notify] Failed to notify leaks — organization: ${organizationId}, ${target}`, describeError(err))
+    }
+  }
+
+  // チームのチャンネルにはそのチームが管理するもの、組織のチャンネルには残りを送る（期限の通知と同じ分け方）
+  const routedTeamIds = new Set(targets.flatMap(({ team }) => (team ? [team.id] : [])))
+  for (const { team, channelIds } of targets) {
+    const items = leaks.filter(({ ownerTeamIds }) =>
+      team ? ownerTeamIds.includes(team.id) : !ownerTeamIds.some((id) => routedTeamIds.has(id)),
+    )
+    const title = team ? `${CHANNEL_TITLE}（${team.name}）` : CHANNEL_TITLE
+    for (const channelId of channelIds) await deliver(`channel: ${channelId}`, items, title, async () => channelId)
+  }
+
+  const admins = new Map(leaks.flatMap((leak) => leak.admins.map(({ userId, email }) => [userId, email] as const)))
+  for (const [userId, email] of admins) {
+    const items = leaks.filter((leak) => leak.admins.some((admin) => admin.userId === userId))
+    await deliver(`user: ${userId}`, items, DM_TITLE, async () =>
+      findSlackUserId(slack.token, await slack.getWorkspaceId(), email),
+    )
+  }
+
+  if (delivered.size > 0) await markLeaksNotified(organizationId, [...delivered])
+}
 
 /** 新しく見つかった漏洩を知らせる。どこかに届いたキーは、もう知らせない */
 export async function notifyLeaks(env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): Promise<LeakNotifyResult> {
   const result: LeakNotifyResult = { sent: 0, failed: 0, noSlackAccount: 0 }
   const token = env['SLACK_BOT_TOKEN']
   if (!token) return result
-  const leaks = await listLeaksToNotify(new Date(now.getTime() - NOTIFY_WINDOW_MS))
-  if (leaks.length === 0) return result
+  const pendingLeaks = await listPendingLeaks(new Date(now.getTime() - NOTIFY_WINDOW_MS))
+  if (pendingLeaks.length === 0) return result
 
   const stopAt = Date.now() + MAX_NOTIFY_MS
-  const webUrl = resolveWebUrl(env['SEITON_WEB_URL'])
-
-  /** 1 件の失敗で、ほかの宛先への通知を止めない */
-  async function deliver(target: string, items: LeakToNotify[], title: string, findChannel: () => Promise<string | null>) {
-    if (items.length === 0) return
-    try {
-      if (Date.now() > stopAt) throw new Error('Ran out of time')
-      const channel = await findChannel()
-      if (!channel) {
-        result.noSlackAccount++
-        return
-      }
-      await postMessage(token!, channel, buildLeakMessage(items, webUrl, title))
-      result.sent++
-    } catch (err) {
-      result.failed++
-      console.error(`[notify] Failed to notify leaks — organization: ${items[0]!.organizationId}, ${target}`, describeError(err))
-      return
-    }
-    // 途中で止まっても二重に届きにくいよう、送るたびに記録する
-    await markLeaksNotified(items[0]!.organizationId, items.map(({ identifier }) => identifier))
-  }
-
-  const targets = await listSlackNotificationTargets()
-  const routedTeamIds = new Set(targets.flatMap(({ team }) => (team ? [team.id] : [])))
-  for (const target of targets) {
-    const title = target.team ? `${CHANNEL_TITLE}（${target.team.name}）` : CHANNEL_TITLE
-    for (const channelId of target.channelIds) {
-      await deliver(`channel: ${channelId}`, leaksForTarget(leaks, target, routedTeamIds), title, async () => channelId)
-    }
-  }
-
-  // 組織ごとに別のユーザーなので、userId だけでまとめてよい
-  const byAdmin = new Map<string, { email: string; items: LeakToNotify[] }>()
-  for (const leak of leaks) {
-    for (const { userId, email } of leak.admins) {
-      const entry = byAdmin.get(userId) ?? { email, items: [] }
-      entry.items.push(leak)
-      byAdmin.set(userId, entry)
-    }
-  }
   let workspaceId: string | undefined
-  for (const [userId, { email, items }] of byAdmin) {
-    await deliver(`user: ${userId}`, items, DM_TITLE, async () => {
-      workspaceId ??= (await callSlack<{ team_id: string }>(token, 'auth.test', {})).team_id
-      return findSlackUserId(token, workspaceId, email)
-    })
+  const slack: Slack = {
+    token,
+    webUrl: resolveWebUrl(env['SEITON_WEB_URL']),
+    getWorkspaceId: async () =>
+      (workspaceId ??= (await callSlack<{ team_id: string }>(token, 'auth.test', {})).team_id),
+  }
+  const targets = await listSlackNotificationTargets()
+
+  for (const [index, pending] of pendingLeaks.entries()) {
+    // 送り始めた組織は最後まで送る。始めていない組織は記録がないため、次の呼び出しで送られる
+    if (Date.now() > stopAt) {
+      console.warn(`[notify] Ran out of time; leaks of ${pendingLeaks.length - index} organizations are left for the next run`)
+      break
+    }
+    try {
+      const { organizationId } = pending
+      await notifyOrganization(slack, pending, targets.filter((target) => target.organizationId === organizationId), result)
+    } catch (err) {
+      // 1 つの組織の失敗で、ほかの組織への通知を止めない
+      result.failed++
+      console.error(`[notify] Failed to notify leaks — organization: ${pending.organizationId}`, describeError(err))
+    }
   }
   return result
 }

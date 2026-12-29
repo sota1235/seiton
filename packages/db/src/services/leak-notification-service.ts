@@ -31,12 +31,23 @@ type NotifiableKey = LeakedKey & { state: LeakToNotify['state'] }
 const isNotifiable = (key: LeakedKey): key is NotifiableKey =>
   key.dismissal === null && key.state !== 'resolved' && key.state !== 'inactive'
 
+/** 1 つのクエリに渡すキーの数。偽の漏洩を大量に取り込まれても、パラメーターの上限（65,534）を超えないようにする */
+const CHUNK_SIZE = 1000
+
+function chunk<T>(items: T[]): T[][] {
+  return Array.from({ length: Math.ceil(items.length / CHUNK_SIZE) }, (_, i) =>
+    items.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE),
+  )
+}
+
+export type PendingLeaks = { organizationId: string; identifiers: string[] }
+
 /**
- * since 以降に初めて見つかり、まだ Slack に知らせていないキー（docs/specs/spec-leak-matching.md §7）。
- * 全組織を対象にする
+ * since 以降に初めて見つかり、まだ Slack に知らせていないキーを、組織ごとに返す
+ * （docs/specs/spec-leak-matching.md §7）。知らせるべき状態かどうかは loadLeaksToNotify で決める
  */
-export async function listLeaksToNotify(since: Date): Promise<LeakToNotify[]> {
-  const pending = await db
+export async function listPendingLeaks(since: Date): Promise<PendingLeaks[]> {
+  const rows = await db
     .select({ organizationId: leakFindings.organizationId, identifier: leakFindings.identifier })
     .from(leakFindings)
     .groupBy(leakFindings.organizationId, leakFindings.identifier)
@@ -45,18 +56,22 @@ export async function listLeaksToNotify(since: Date): Promise<LeakToNotify[]> {
       sql`count(${leakFindings.notifiedAt}) = 0`,
     ))
   const byOrganization = new Map<string, string[]>()
-  for (const { organizationId, identifier } of pending) {
-    byOrganization.set(organizationId, [...(byOrganization.get(organizationId) ?? []), identifier])
+  for (const { organizationId, identifier } of rows) {
+    const identifiers = byOrganization.get(organizationId)
+    if (identifiers) identifiers.push(identifier)
+    else byOrganization.set(organizationId, [identifier])
   }
+  return [...byOrganization].map(([organizationId, identifiers]) => ({ organizationId, identifiers }))
+}
 
+/** 知らせるべき状態のキーを、宛先とともに返す */
+export async function loadLeaksToNotify({ organizationId, identifiers }: PendingLeaks): Promise<LeakToNotify[]> {
   const result: LeakToNotify[] = []
-  for (const [organizationId, identifiers] of byOrganization) {
-    result.push(...(await loadLeaksToNotify(organizationId, identifiers)))
-  }
+  for (const part of chunk([...identifiers].sort())) result.push(...(await loadChunk(organizationId, part)))
   return result
 }
 
-async function loadLeaksToNotify(organizationId: string, identifiers: string[]): Promise<LeakToNotify[]> {
+async function loadChunk(organizationId: string, identifiers: string[]): Promise<LeakToNotify[]> {
   const keys = (await loadLeakedKeys(organizationId, identifiers)).filter(isNotifiable)
   const { credentials } = await resolveEffectiveMetadataBulk(keys.flatMap((key) => key.credentialIds), organizationId)
   // 同じ ID の Credential が複数あれば、どちらの管理者・管理チームにも知らせる
@@ -103,9 +118,11 @@ async function listDmRecipients(organizationId: string, userIds: string[]) {
 
 /** 知らせたことを記録する。同じキーは、別の場所で見つかってももう知らせない */
 export async function markLeaksNotified(organizationId: string, identifiers: string[]): Promise<void> {
-  if (identifiers.length === 0) return
-  await db
-    .update(leakFindings)
-    .set({ notifiedAt: new Date() })
-    .where(and(eq(leakFindings.organizationId, organizationId), inArray(leakFindings.identifier, identifiers)))
+  const notifiedAt = new Date()
+  for (const part of chunk(identifiers)) {
+    await db
+      .update(leakFindings)
+      .set({ notifiedAt })
+      .where(and(eq(leakFindings.organizationId, organizationId), inArray(leakFindings.identifier, part)))
+  }
 }

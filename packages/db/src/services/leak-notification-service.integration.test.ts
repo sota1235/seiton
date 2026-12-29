@@ -10,7 +10,8 @@ import {
   identityCredentials,
   importLeakFindings,
   leakFindings,
-  listLeaksToNotify,
+  listPendingLeaks,
+  loadLeaksToNotify,
   markLeaksNotified,
   noteAdmins,
   noteCredentials,
@@ -49,7 +50,10 @@ async function setupOrg(deadlineDmEnabled = true) {
         kind: 'aws_access_key' as const, identifier, repository: 'owner/repo', path: paths, line: 1, commitSha: 'a'.repeat(40),
       })),
     })
-  const pending = async (from = since()) => (await listLeaksToNotify(from)).filter((leak) => leak.organizationId === organizationId)
+  const pending = async (from = since()) => {
+    const own = (await listPendingLeaks(from)).find((entry) => entry.organizationId === organizationId)
+    return own ? loadLeaksToNotify(own) : []
+  }
   return { organizationId, teamId, actor, addUser, addCredential, importKeys, pending }
 }
 
@@ -97,6 +101,15 @@ describe('漏洩の通知の対象（実 DB）', () => {
     await dismissLeak({
       organizationId: org.organizationId, leakId: leak!.id, reason: 'test', note: null, coveredUntil: new Date(), actor: org.actor,
     })
+    expect(await org.pending()).toEqual([])
+  })
+
+  it('クエリのパラメーターの上限を超える数のキーがあっても、読み込みと記録ができる', async () => {
+    await org.importKeys('.env', KEY)
+    const many = Array.from({ length: 70_000 }, (_, i) => `AKIA${String(i).padStart(16, '0')}`)
+    const identifiers = [...many, KEY]
+    expect(await loadLeaksToNotify({ organizationId: org.organizationId, identifiers })).toMatchObject([{ identifier: KEY }])
+    await markLeaksNotified(org.organizationId, identifiers)
     expect(await org.pending()).toEqual([])
   })
 

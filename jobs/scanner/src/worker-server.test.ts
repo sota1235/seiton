@@ -86,6 +86,24 @@ describe('createWorkerServer', () => {
     await Promise.all([first, second])
   })
 
+  it('スキャンの処理に失敗しても、漏洩の通知が終わるまで応答しない', async () => {
+    drainScanQueue.mockRejectedValueOnce(new Error('not started'))
+    let finishNotify!: () => void
+    mocks.notifyLeaks.mockReturnValueOnce(new Promise<void>((resolve) => (finishNotify = resolve)))
+    let responded = false
+    const response = post('/drain').then((result) => {
+      responded = true
+      return result
+    })
+    await vi.waitFor(() => expect(drainScanQueue).toHaveBeenCalled())
+    // 別のリクエストが往復する間に、応答していないことを確かめる
+    await fetch(`${baseUrl}/healthz`)
+    expect(responded).toBe(false)
+
+    finishNotify()
+    expect((await response).status).toBe(500)
+  })
+
   it('漏洩の通知に失敗しても、スキャンの処理は成功として返す', async () => {
     mocks.notifyLeaks.mockRejectedValueOnce(new Error('boom'))
     expect(await post('/drain')).toMatchObject({ status: 200, body: { drained: true, leakNotifications: null } })

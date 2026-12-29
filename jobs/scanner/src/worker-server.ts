@@ -94,8 +94,12 @@ export function createWorkerServer(queue: WorkerQueue, drainMaxMillis: number): 
     if (req.method === 'POST' && url === '/drain') {
       // リクエストを開いたまま drain する（min=0 でも実行中は CPU が保証される）
       // スキャンが長引いても漏洩の通知を待たせないよう、並行して行う
-      Promise.all([drainUntilEmpty(), notifyNewLeaks()])
-        .then(([result, leakNotifications]) => sendJson(res, 200, { status: 'ok', ...result, leakNotifications }))
+      const leakNotifier = notifyNewLeaks()
+      drainUntilEmpty()
+        // 応答を返すと Cloud Run の CPU が絞られるため、スキャンが失敗しても通知の終わりを待つ
+        .finally(() => leakNotifier)
+        .then(async (result) => ({ result, leakNotifications: await leakNotifier }))
+        .then(({ result, leakNotifications }) => sendJson(res, 200, { status: 'ok', ...result, leakNotifications }))
         .catch((err: unknown) => {
           console.error('[worker] /drain failed:', describeError(err))
           sendJson(res, 500, { status: 'error' })
