@@ -10,6 +10,7 @@ import { ExternalLink } from '@/components/external-link'
 import { Button } from '@/components/ui/button'
 import { Section } from '@/components/ui/section'
 import type { IntegrationInfoBundle } from '../../integration-info'
+import { integrationsPathOf } from '../../integrations-path'
 import { gcpAuthMethodLabel, usesStoredCredential } from '../../integration-summary'
 import { AWSConfigDialog } from '../../components/aws-config-dialog'
 import { CredentialDialog } from '../../components/credential-dialog'
@@ -92,7 +93,7 @@ export function IntegrationOverview({
       return
     }
     // 一覧は動的レンダリングのため遷移時に再取得される（切断した行は出ない）
-    router.push('/integrations')
+    router.push(integrationsPathOf(integration.type))
   }
 
   const { gitHubInfo, gcpInfo, cloudflareInfo, awsInfo, onePasswordInfo, devinInfo, gitHubIssuesInfo, anthropicInfo } = info

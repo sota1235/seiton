@@ -4,6 +4,7 @@ import { hasPermission, isScannableIntegrationType } from '@seiton/shared'
 import { BackLink } from '@/components/back-link'
 import { Page } from '@/components/ui/page'
 import { extractIntegrationInfo } from '../integration-info'
+import { integrationsPathOf } from '../integrations-path'
 import { IntegrationHeader } from './components/integration-header'
 import { IntegrationScanProvider } from './components/integration-scan-provider'
 import { IntegrationTabs } from './components/integration-tabs'
@@ -60,7 +61,7 @@ export default async function IntegrationDetailLayout({
       lastScannedAt={integration.lastScannedAt?.toISOString() ?? null}
     >
       <Page>
-        <BackLink path="/integrations">Integrations に戻る</BackLink>
+        <BackLink path={integrationsPathOf(integration.type)}>Integrations に戻る</BackLink>
         <div className="mb-6 space-y-4">
           <IntegrationHeader
             integration={{
