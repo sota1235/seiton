@@ -10,7 +10,8 @@ import { createWorkerServer } from './worker-server'
  * 待機中はインスタンスが 0 に縮小し、待機コストが発生しない。
  *
  * - POST /drain         : scan キューを空になるまで処理する（Cloud Scheduler の
- *                         ハートビート・日次処理の後段から呼ばれる）
+ *                         ハートビート・日次処理の後段から呼ばれる）。新しく見つかった漏洩の
+ *                         Slack への通知も並行して行う
  * - POST /enqueue/daily : 全テナントの scan ジョブを投入してから drain する
  *                         （Cloud Scheduler の日次トリガー 2:00 JST）
  * - POST /notify/daily  : 期限が近い・過ぎた Credential を Slack に通知する
@@ -32,6 +33,9 @@ import { createWorkerServer } from './worker-server'
  */
 const DRAIN_MAX_SECONDS = Number(process.env['SCANNER_DRAIN_MAX_SECONDS'] ?? 300)
 
+/** 停止するときに、応答していないリクエストを待つ時間。Cloud Run が強制終了する 10 秒より短くする */
+const SHUTDOWN_WAIT_MS = 8_000
+
 async function main(): Promise<void> {
   const queue = new PgBossScanQueue({ role: 'worker' })
 
@@ -52,10 +56,12 @@ async function main(): Promise<void> {
     if (shuttingDown) return
     shuttingDown = true
     console.log(`[worker] Received ${signal}, shutting down...`)
-    server.close()
+    const closed = new Promise((resolve) => server.close(resolve))
     // 実行中の drain の完了を待って停止する。Cloud Run の猶予内に終わらない
     // 場合はジョブが expire → 次のトリガーで再処理される
     await queue.stop()
+    // 送信中の通知を待つ。途中で止まると、同じ通知が次の起動でもう一度届く
+    await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, SHUTDOWN_WAIT_MS))])
     process.exit(0)
   }
   process.on('SIGTERM', () => void shutdown('SIGTERM'))

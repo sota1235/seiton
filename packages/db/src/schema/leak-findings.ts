@@ -26,6 +26,8 @@ export const leakFindings = pgTable('leak_findings', {
   source: varchar('source', { length: 50 }).$type<LeakSource>().notNull(),
   firstDetectedAt: timestamp('first_detected_at', { withTimezone: true }).notNull(),
   lastDetectedAt: timestamp('last_detected_at', { withTimezone: true }).notNull(),
+  // このキーの漏洩を Slack に知らせた日時。同じキーのどれかの行に入っていれば、もう知らせない
+  notifiedAt: timestamp('notified_at', { withTimezone: true }),
 }, (table) => ({
   placeUniq: uniqueIndex('leak_findings_place_unique')
     .on(table.organizationId, table.identifier, table.repositoryHost, table.repository, table.pathHash),

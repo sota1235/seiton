@@ -38,7 +38,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
-| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic / OpenAI / Devin）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、期限の Slack 通知（`POST /notify/daily`、毎日 9:00 JST）と外部の Issue との同期（`POST /sync/issues`、5 分毎）も担う。待機中は min=0 に縮小する（`docs/specs/spec-scan-async-execution.md` §7） |
+| `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic / OpenAI / Devin）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、期限の Slack 通知（`POST /notify/daily`、毎日 9:00 JST）と外部の Issue との同期（`POST /sync/issues`、5 分毎）も担う。漏洩の Slack 通知は `/drain` のたびに送る。待機中は min=0 に縮小する（`docs/specs/spec-scan-async-execution.md` §7） |
 
 ## 技術スタック
 
@@ -158,7 +158,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
 | `settings/components/api-token*.tsx`・`create-api-token-dialog.tsx`・`apps/web/src/components/api-token-fields.tsx`（API トークンの発行・失効）・`apps/web/src/lib/api-auth.ts`（トークンのエラーコード・スコープ）・`apps/web/src/lib/api-rate-limit.ts`（回数の上限） | `settings/api-tokens.md` |
 | `settings/components/join-policy-form.tsx`・`users/components/*.tsx`（招待・組織から外す）・`settings/organization/page.tsx`（参加のしかた）・`packages/db/src/services/sign-in-service.ts`（ログイン時の組織の判定）・`invitation-service.ts`・`user-service.ts`・`(auth)/login/page.tsx`（拒否の理由。`apps/web/src/app/` 起点） | `settings/joining.md` |
-| `settings/components/slack-notification-*.tsx`（Slack 通知の設定）・`settings/components/deadline-dm-section.tsx`（管理者への DM）・`teams/[teamId]/components/team-slack-channels*.tsx`（チームの通知チャンネル）・`jobs/scanner/src/deadline-notification.ts`（通知の内容）・`packages/db/src/services/credential-deadline-service.ts`（通知の対象） | `settings/slack-notification.md` |
+| `settings/components/slack-notification-*.tsx`（Slack 通知の設定）・`settings/components/deadline-dm-section.tsx`（管理者への DM）・`teams/[teamId]/components/team-slack-channels*.tsx`（チームの通知チャンネル）・`jobs/scanner/src/deadline-notification.ts`・`leak-notification.ts`（通知の内容）・`packages/db/src/services/credential-deadline-service.ts`・`leak-notification-service.ts`（通知の対象） | `settings/slack-notification.md` |
 | `apps/cli/src/commands/*.ts`（コマンド・ログイン方法）・`packages/db/src/services/cli-login-service.ts`（ログインの期限・更新・自動の失効）・`apps/cli/package.json`（必要な Node.js）・`apps/web/src/app/cli/authorize/*.tsx`（承認画面） | `cli/setup.md`（あわせて `apps/cli/README.md`） |
 | `apps/cli/src/mcp.ts`・`apps/cli/src/commands/mcp.ts`（MCP のツール・起動方法） | `cli/agents.md`（あわせて `apps/cli/README.md`） |
 | `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx`・`packages/shared/src/secret-value.ts`（拒否するキーの値の形）・`apps/web/src/lib/secret-input.ts` | `inventory/manual-registration.md` |

@@ -238,6 +238,10 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 - 開始から 270 秒を過ぎたら、残りの人には送らずに終える。Cloud Scheduler が 300 秒で接続を切り、その後は処理が進まないため
 - 件数はレスポンスの `directMessages`（`sent` / `empty` / `failed` / `noSlackAccount`）に載せる
 
+### 漏洩の通知
+
+漏洩したキーが新しく見つかると、同じ通知先に送る。DM も同じ設定（`deadline_dm_enabled`）に従う。詳細は [spec-leak-matching.md](spec-leak-matching.md) §7。
+
 ### 通知先を変更できる人
 
 | 操作 | admin | チームのメンバー | それ以外の member |

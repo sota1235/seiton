@@ -76,7 +76,7 @@ export function TeamSlackChannelsSection({ teamId }: { teamId: string }) {
   return (
     <Section title="通知チャンネル" data-testid="team-slack-channels-section">
       <p className="mb-3 text-sm text-muted-foreground">
-        このチームが管理する Credential の期限を、毎日 1 回まとめて Slack に送ります。{' '}
+        このチームが管理する Credential の期限は毎日 1 回まとめて、漏洩は見つかったときに、Slack に送ります。{' '}
         <DocsLink slug="settings/slack-notification" label="Slack 通知の設定方法を見る" />
       </p>
       {loadFailed && <ErrorBanner message="通知チャンネルを取得できませんでした。" />}

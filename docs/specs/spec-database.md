@@ -54,8 +54,8 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 CREATE TABLE organizations (
   id            TEXT PRIMARY KEY,          -- cuid2
   name          TEXT NOT NULL,
-  slack_notification_channel_id TEXT,      -- 期限の通知を送る Slack チャンネルの ID。NULL は通知しない
-  deadline_dm_enabled BOOLEAN NOT NULL DEFAULT false, -- 期限の通知を、Credential の管理者に DM でも送るか
+  slack_notification_channel_id TEXT,      -- 期限と漏洩の通知を送る Slack チャンネルの ID。NULL は通知しない
+  deadline_dm_enabled BOOLEAN NOT NULL DEFAULT false, -- 期限と漏洩の通知を、Credential の管理者に DM でも送るか
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -461,7 +461,8 @@ CREATE TABLE leak_findings (
   commit_sha        varchar(64) NOT NULL,
   source            varchar(50) NOT NULL,
   first_detected_at timestamptz NOT NULL,
-  last_detected_at  timestamptz NOT NULL
+  last_detected_at  timestamptz NOT NULL,
+  notified_at       timestamptz   -- Slack に知らせた日時
 );
 
 CREATE UNIQUE INDEX leak_findings_place_unique

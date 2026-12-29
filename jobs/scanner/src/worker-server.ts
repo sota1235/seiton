@@ -3,6 +3,7 @@ import type { DrainResult, ScanQueue, ScanWorker } from '@seiton/queue'
 import { describeError } from '@seiton/shared/describe-error'
 import { notifyDeadlines } from './deadline-notification'
 import { syncIssues } from './issue-sync'
+import { notifyLeaks, type LeakNotifyResult } from './leak-notification'
 import { enqueueDailyScans, handleScanJob } from './worker-handlers'
 
 type WorkerQueue = ScanQueue & Pick<ScanWorker, 'drainScanQueue'>
@@ -49,6 +50,27 @@ function createDrainer(queue: WorkerQueue, maxMillis: number) {
   }
 }
 
+/**
+ * 漏洩の通知。二重に送らないよう、前の呼び出しの分が終わっていなければ何もしない。
+ * スキャンの処理には影響させないため、失敗はログに残すだけにする
+ */
+function createLeakNotifier() {
+  let running = false
+
+  return async function notify(): Promise<LeakNotifyResult | null> {
+    if (running) return null
+    running = true
+    try {
+      return await notifyLeaks()
+    } catch (err) {
+      console.error('[worker] Failed to notify leaks:', describeError(err))
+      return null
+    } finally {
+      running = false
+    }
+  }
+}
+
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body)
   res.writeHead(status, { 'content-type': 'application/json' })
@@ -58,6 +80,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
 /** scanner の HTTP サーバーを作る。呼び出し元と各パスの役割は worker.ts を参照 */
 export function createWorkerServer(queue: WorkerQueue, drainMaxMillis: number): http.Server {
   const drainUntilEmpty = createDrainer(queue, drainMaxMillis)
+  const notifyNewLeaks = createLeakNotifier()
 
   return http.createServer((req, res) => {
     const url = req.url ?? '/'
@@ -70,8 +93,13 @@ export function createWorkerServer(queue: WorkerQueue, drainMaxMillis: number): 
 
     if (req.method === 'POST' && url === '/drain') {
       // リクエストを開いたまま drain する（min=0 でも実行中は CPU が保証される）
+      // スキャンが長引いても漏洩の通知を待たせないよう、並行して行う
+      const leakNotifier = notifyNewLeaks()
       drainUntilEmpty()
-        .then((result) => sendJson(res, 200, { status: 'ok', ...result }))
+        // 応答を返すと Cloud Run の CPU が絞られるため、スキャンが失敗しても通知の終わりを待つ
+        .finally(() => leakNotifier)
+        .then(async (result) => ({ result, leakNotifications: await leakNotifier }))
+        .then(({ result, leakNotifications }) => sendJson(res, 200, { status: 'ok', ...result, leakNotifications }))
         .catch((err: unknown) => {
           console.error('[worker] /drain failed:', describeError(err))
           sendJson(res, 500, { status: 'error' })
