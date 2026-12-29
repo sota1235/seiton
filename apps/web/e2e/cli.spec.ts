@@ -14,10 +14,14 @@ const CLI_DIR = path.resolve(process.cwd(), '../cli')
 const TSX = createRequire(path.join(CLI_DIR, 'package.json')).resolve('tsx/cli')
 
 function startCli(configDir: string, ...argv: string[]) {
+  return startCliWithEnv({}, configDir, ...argv)
+}
+
+function startCliWithEnv(env: Record<string, string>, configDir: string, ...argv: string[]) {
   const child = spawn(process.execPath, [TSX, path.join(CLI_DIR, 'src/index.ts'), ...argv], {
     // `leak import` はカレントディレクトリの Git リポジトリを読む
     cwd: configDir,
-    env: { PATH: process.env.PATH, NODE_ENV: 'test', SEITON_CONFIG_DIR: configDir, SEITON_BASE_URL: E2E_BASE_URL },
+    env: { PATH: process.env.PATH, NODE_ENV: 'test', SEITON_CONFIG_DIR: configDir, SEITON_BASE_URL: E2E_BASE_URL, ...env },
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   const output = { stdout: '', stderr: '' }
@@ -277,5 +281,36 @@ test.describe('seiton CLI', () => {
     expect(await runJson(...command)).toMatchObject({ created: 2, updated: 0, keys })
     // 送り直しても増えない
     expect(await runJson(...command)).toMatchObject({ created: 0, updated: 2, keys })
+
+    // CI では、取り込みだけができるトークンを環境変数で渡す
+    await page.goto('/settings/api-tokens')
+    const section = page.getByTestId('api-tokens-section')
+    await section.getByRole('button', { name: 'トークンを発行' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('名前').fill(tokenName)
+    await dialog.getByLabel('スコープ').selectOption({ label: '漏洩したキーの取り込みのみ' })
+    await dialog.getByRole('button', { name: '発行する' }).click()
+    const env = { SEITON_TOKEN: await dialog.getByTestId('api-token-value').innerText() }
+
+    const imported = await startCliWithEnv(env, configDir, ...command).finished
+    expect(imported.exitCode, imported.stderr).toBe(0)
+    expect(JSON.parse(imported.stdout)).toMatchObject({ created: 0, updated: 2, keys })
+    for (const denied of [['whoami'], ['credential', 'list']]) {
+      const { exitCode, stderr } = await startCliWithEnv(env, configDir, ...denied).finished
+      expect(exitCode).toBe(4)
+      expect(JSON.parse(stderr).error.code).toBe('TOKEN_SCOPE')
+    }
+  })
+
+  test('取り込み専用のスコープでは CLI のログインを承認できない', async ({ request }) => {
+    const res = await request.post('/api/cli/auth/authorize', {
+      data: { name: tokenName, scope: 'leak_import', expiresInDays: 30, codeChallenge: 'a'.repeat(43) },
+    })
+    expect(res.status()).toBe(400)
+    // スコープのほかに誤りがないことを確かめる
+    const valid = await request.post('/api/cli/auth/authorize', {
+      data: { name: tokenName, scope: 'read', expiresInDays: 30, codeChallenge: 'a'.repeat(43) },
+    })
+    expect(valid.status()).toBe(201)
   })
 })

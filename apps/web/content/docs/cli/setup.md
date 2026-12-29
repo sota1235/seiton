@@ -84,7 +84,7 @@ seiton link create --credential <Credential の ID> --location <Location の ID>
 
 ## 漏洩したキーを取り込む
 
-[gitleaks](https://github.com/gitleaks/gitleaks) が Git の履歴から見つけたキーを、seiton に登録済みの Credential と突き合わせます。対象は AWS の IAM アクセスキーと、Google Cloud のサービスアカウントキーです。スコープが **読み取りと書き込み** のトークンが必要です。
+[gitleaks](https://github.com/gitleaks/gitleaks) が Git の履歴から見つけたキーを、seiton に登録済みの Credential と突き合わせます。対象は AWS の IAM アクセスキーと、Google Cloud のサービスアカウントキーです。ログインするときに、スコープは **読み取りと書き込み** を選んでください。
 
 調べるリポジトリの中で、次のコマンドを実行します。
 
@@ -107,6 +107,33 @@ seiton に送るのは、キーの ID と見つかった場所（リポジトリ
 - リポジトリの名前は `origin` の URL から求めます。求められないときは `--repository <owner/repo>` で指定します
 
 取り込んだキーは **Task** 画面の「漏洩」に表示されます。見かたと対応のしかたは [漏洩したキーに対応する](/docs/inventory/leaked-keys) を参照してください。
+
+### CI で定期的に取り込む
+
+CI には、取り込みだけができるトークンを置きます。
+
+1. **Settings** 画面の **API トークン** タブで、スコープに **漏洩したキーの取り込みのみ** を選んで [トークンを発行](/docs/settings/api-tokens) します。このトークンでは、台帳を見ることも変更することもできません
+2. CI のシークレットに `SEITON_TOKEN` という名前で登録します
+3. 履歴をすべて取得し、gitleaks と `seiton leak import` を続けて実行します
+
+GitHub Actions の例です。gitleaks は、事前にインストールしておいてください。
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0 # 履歴をすべて取得する
+# ここで gitleaks をインストールする
+- run: gitleaks git --redact --report-format json --report-path report.json --exit-code 0
+- run: npx --yes @sota1235/seiton-cli leak import report.json
+  env:
+    SEITON_BASE_URL: https://<seiton の URL>
+    SEITON_TOKEN: ${{ secrets.SEITON_TOKEN }}
+```
+
+- `--exit-code 0` を付けないと、キーが見つかったときに gitleaks が失敗として終了し、取り込みまで進みません
+- 同じキーを何度取り込んでも、見つかった場所は重複しません
+- トークンは発行した人のものとして動きます。有効期限が切れる前や、その人が組織を離れる前に、新しいトークンに差し替えてください
+- seiton が Identity-Aware Proxy の内側にある場合は、トークンだけでは接続できません。seiton の管理者に確認してください
 
 ## AI エージェントから使う
 
