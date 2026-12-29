@@ -24,6 +24,7 @@ import {
   shouldUpdateLastUsedAt,
   stableStringify,
   syncCredentialPresence,
+  issuerExpiryChanged,
   upsertScannedLocation,
 } from './scan-helpers'
 
@@ -60,6 +61,7 @@ describe('softDeleteMissingLocations', () => {
     expect(mocks.txUpdateMock).toHaveBeenCalledTimes(1)
     expect(mocks.txSetMock).toHaveBeenCalledWith({
       archivedAt: expect.any(Date),
+      archivedReason: null,
       updatedAt: expect.any(Date),
     })
   })
@@ -94,6 +96,20 @@ describe('shouldUpdateLastUsedAt', () => {
     expect(shouldUpdateLastUsedAt(older, newer)).toBe(true)
     expect(shouldUpdateLastUsedAt(newer, older)).toBe(false)
     expect(shouldUpdateLastUsedAt(newer, new Date(newer))).toBe(false)
+  })
+})
+
+describe('issuerExpiryChanged', () => {
+  const date = new Date('2027-01-01T00:00:00Z')
+
+  it.each([
+    ['同じ日時', date, new Date(date), false],
+    ['どちらも期限なし', null, null, false],
+    ['新しく期限が付いた', null, date, true],
+    ['期限がなくなった', date, null, true],
+    ['期限が変わった', date, new Date('2028-01-01T00:00:00Z'), true],
+  ])('%s', (_label, stored, fetched, expected) => {
+    expect(issuerExpiryChanged(stored, fetched)).toBe(expected)
   })
 })
 

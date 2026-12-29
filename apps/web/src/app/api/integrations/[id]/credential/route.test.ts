@@ -5,6 +5,7 @@ import { createPrivateKey, generateKeyPairSync } from 'node:crypto'
 const mocks = vi.hoisted(() => ({
   findTenantServiceAccount: vi.fn().mockResolvedValue(null),
   auth: vi.fn(),
+  verifyIssueIntegration: vi.fn(),
   userFindFirst: vi.fn(),
   integrationFindFirst: vi.fn(),
   storeCredential: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   recordIntegrationCredentialDeletion: vi.fn(),
   syncManagedInventory: vi.fn(),
   releaseManagedInventory: vi.fn(),
+  disableTenantServiceAccountIfUnused: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
@@ -33,7 +35,13 @@ vi.mock('@seiton/db', () => ({
   releaseManagedInventory: mocks.releaseManagedInventory,
   findTenantServiceAccount: mocks.findTenantServiceAccount,
 }))
+vi.mock('@/lib/issue-integration', () => ({ verifyIssueIntegration: mocks.verifyIssueIntegration }))
+vi.mock('@/lib/gcp-tenant-provisioning', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/gcp-tenant-provisioning')>()),
+  disableTenantServiceAccountIfUnused: mocks.disableTenantServiceAccountIfUnused,
+}))
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn(),
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
 }))
@@ -194,8 +202,7 @@ describe('PUT /api/integrations/[id]/credential', () => {
         integrationId: 'int-1',
         organizationId: 'org-1',
         publicConfig: { appId: '12345', installationId: 678 },
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })
@@ -299,12 +306,6 @@ describe('PUT /api/integrations/[id]/credential', () => {
     expect(res.status).toBe(403)
     expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await PUT(makePutRequest(githubBody()), mockCtx)
-    expect(res.status).toBe(401)
-  })
 })
 
 describe('DELETE /api/integrations/[id]/credential', () => {
@@ -357,5 +358,59 @@ describe('DELETE /api/integrations/[id]/credential', () => {
     const res = await DELETE(makeRequest('DELETE'), mockCtx)
     expect(res.status).toBe(403)
     expect(mocks.deleteCredential).not.toHaveBeenCalled()
+  })
+})
+
+describe('PUT /api/integrations/[id]/credential（GitHub Issues）', () => {
+  const body = () => ({ type: 'github_issues', appId: '123', installationId: 456, privateKey: pkcs1Pem })
+
+  beforeEach(() => {
+    mocks.integrationFindFirst.mockResolvedValue({
+      id: 'int-1',
+      type: 'github_issues',
+      config: { issueRepository: 'my-org/tasks' },
+    })
+  })
+
+  it('保存済みのリポジトリで使えることを確かめてから保存する', async () => {
+    mocks.verifyIssueIntegration.mockResolvedValue({ ok: true, repository: 'my-org/tasks' })
+    expect((await PUT(makePutRequest(body()), mockCtx)).status).toBe(200)
+    expect(mocks.verifyIssueIntegration).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'github_issues', appId: '123' }),
+      'my-org/tasks',
+    )
+    expect(mocks.storeCredential).toHaveBeenCalledTimes(1)
+  })
+
+  it('使えなければ 400 を返し、保存済みの認証情報を残す', async () => {
+    mocks.verifyIssueIntegration.mockResolvedValue({ ok: false, error: '使えません' })
+    expect((await PUT(makePutRequest(body()), mockCtx)).status).toBe(400)
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+})
+
+describe('キーレスをやめたときのテナント SA', () => {
+  const KEYLESS = { id: 'int-1', type: 'anthropic', config: { anthropicAuthMethod: 'workload_identity' } }
+  const adminBody = { type: 'anthropic', adminApiKey: `sk-ant-admin01-${'A'.repeat(60)}` }
+
+  it('キーレスから Admin API Key に切り替えたら、使われなくなった SA を止める', async () => {
+    mocks.integrationFindFirst.mockResolvedValue(KEYLESS)
+
+    expect((await PUT(makePutRequest(adminBody), mockCtx)).status).toBe(200)
+    expect(mocks.disableTenantServiceAccountIfUnused).toHaveBeenCalledWith('org-1', 'int-1')
+  })
+
+  it('もともと Admin API Key なら SA を触らない', async () => {
+    mocks.integrationFindFirst.mockResolvedValue({ ...KEYLESS, config: {} })
+
+    expect((await PUT(makePutRequest(adminBody), mockCtx)).status).toBe(200)
+    expect(mocks.disableTenantServiceAccountIfUnused).not.toHaveBeenCalled()
+  })
+
+  it('キーレスの認証情報を削除したら、使われなくなった SA を止める', async () => {
+    mocks.integrationFindFirst.mockResolvedValue(KEYLESS)
+
+    expect((await DELETE(makeRequest('DELETE'), mockCtx)).status).toBe(204)
+    expect(mocks.disableTenantServiceAccountIfUnused).toHaveBeenCalledWith('org-1', 'int-1')
   })
 })

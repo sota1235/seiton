@@ -7,8 +7,8 @@ const routes = createUserMembershipRoutes({
   permission: ['inventory', 'manage_admins'],
   mapError: adminErrorResponse,
   createdKey: 'admin',
-  add: ({ targetId, ...rest }) => addLocationAdmin({ locationId: targetId, ...rest, actorType: 'user' }),
-  remove: ({ targetId, ...rest }) => removeLocationAdmin({ locationId: targetId, ...rest, actorType: 'user' }),
+  add: ({ targetId, ...rest }) => addLocationAdmin({ locationId: targetId, ...rest }),
+  remove: ({ targetId, ...rest }) => removeLocationAdmin({ locationId: targetId, ...rest }),
 })
 
 export const POST = routes.POST

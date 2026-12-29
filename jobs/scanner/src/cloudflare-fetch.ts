@@ -1,4 +1,3 @@
-import { fetchJsonWithTimeout } from './external-api'
 import { logScannerError } from './scanner-error'
 // DB 接続の副作用を避けるためサブパスから import する（fetch 層は DB に触れない）
 import { LOCATION_TYPE_KEYS } from '@seiton/db/location-type-keys'
@@ -35,6 +34,8 @@ export type DiscoveredCloudflareAccountToken = {
   tokenId: string
   name: string | null
   status: string | null
+  /** 最終使用日時。使用記録がなければ null */
+  lastUsedAt: Date | null
   rawMetadata: Record<string, unknown>
 }
 
@@ -55,14 +56,19 @@ async function cfGet<T>(
     url.searchParams.set(key, value)
   }
 
-  // JSON でないレスポンス（ゲートウェイエラー等）は body が null になり、下の status 判定に任せる
-  const { response, body: rawBody } = await fetchJsonWithTimeout(url, {
+  const response = await fetch(url, {
     headers: {
       authorization: `Bearer ${apiToken}`,
       'content-type': 'application/json',
     },
   })
-  const body = rawBody as CloudflareEnvelope<T> | null
+
+  let body: CloudflareEnvelope<T> | null = null
+  try {
+    body = (await response.json()) as CloudflareEnvelope<T>
+  } catch {
+    // JSON でないレスポンス（ゲートウェイエラー等）は下の status 判定に任せる
+  }
 
   if (!response.ok || !body?.success) {
     const apiMessage = body?.errors?.map((e) => e.message).filter(Boolean).join('; ')
@@ -73,6 +79,13 @@ async function cfGet<T>(
   }
 
   return body
+}
+
+/** 日時の文字列を Date にする。値がない・解釈できない場合は null */
+function parseTimestamp(value: string | null | undefined): Date | null {
+  if (!value) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
 }
 
 // トークン数の異常時にも無限ループしないよう、ページングの上限を設ける
@@ -121,6 +134,7 @@ export async function fetchAccountApiTokens(
           tokenId: token.id,
           name: token.name ?? null,
           status: token.status ?? null,
+          lastUsedAt: parseTimestamp(token.last_used_on),
           rawMetadata: {
             id: token.id,
             name: token.name ?? null,

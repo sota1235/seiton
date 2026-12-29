@@ -1,4 +1,4 @@
-import { fetchJsonWithTimeout } from './external-api'
+import type { AnthropicAuth } from './anthropic-auth'
 import { logScannerError } from './scanner-error'
 
 const ANTHROPIC_API_BASE = 'https://api.anthropic.com'
@@ -43,7 +43,7 @@ export type DiscoveredAnthropicApiKey = {
 }
 
 async function anthropicGet<T>(
-  adminApiKey: string,
+  auth: AnthropicAuth,
   path: string,
   searchParams?: Record<string, string>,
 ): Promise<T> {
@@ -52,14 +52,20 @@ async function anthropicGet<T>(
     url.searchParams.set(key, value)
   }
 
-  // JSON でないレスポンス（ゲートウェイエラー等）は body が null になり、下の status 判定に任せる
-  const { response, body } = await fetchJsonWithTimeout(url, {
+  const response = await fetch(url, {
     headers: {
-      'x-api-key': adminApiKey,
+      ...(await auth()),
       'anthropic-version': ANTHROPIC_VERSION,
       accept: 'application/json',
     },
   })
+
+  let body: unknown = null
+  try {
+    body = await response.json()
+  } catch {
+    // JSON でないレスポンス（ゲートウェイエラー等）は下の status 判定に任せる
+  }
 
   if (!response.ok) {
     const apiError = (body as AnthropicErrorResponse | null)?.error
@@ -87,7 +93,7 @@ const MAX_PAGES = 100
  * 黙って切り詰めると一覧に居たキーが消失として誤記録される（呼び出し側で握りつぶすかどうかを決める）
  */
 async function listAll<T>(
-  adminApiKey: string,
+  auth: AnthropicAuth,
   path: string,
   extraParams: Record<string, string> = {},
 ): Promise<T[]> {
@@ -98,7 +104,7 @@ async function listAll<T>(
     const params: Record<string, string> = { ...extraParams, limit: PAGE_SIZE }
     if (afterId) params['after_id'] = afterId
 
-    const body: AnthropicListResponse<T> = await anthropicGet(adminApiKey, path, params)
+    const body: AnthropicListResponse<T> = await anthropicGet(auth, path, params)
     results.push(...(body.data ?? []))
 
     if (!body.has_more) return results
@@ -120,7 +126,7 @@ async function listAll<T>(
  * NOTE: エラーを握りつぶさず throw する。この一覧は「発行元に居なかった」判定の分母になるため、
  * 取得失敗や途中までの取得を「全件」として返すと同期中の Credential に消失が誤記録される。
  */
-export async function fetchOrganizationApiKeys(adminApiKey: string): Promise<DiscoveredAnthropicApiKey[]> {
+export async function fetchOrganizationApiKeys(auth: AnthropicAuth): Promise<DiscoveredAnthropicApiKey[]> {
   const rows = await listAll<{
     id?: string
     name?: string | null
@@ -129,7 +135,7 @@ export async function fetchOrganizationApiKeys(adminApiKey: string): Promise<Dis
     workspace_id?: string | null
     created_at?: string | null
     created_by?: { id?: string | null; type?: string | null } | null
-  }>(adminApiKey, '/v1/organizations/api_keys')
+  }>(auth, '/v1/organizations/api_keys')
 
   const results: DiscoveredAnthropicApiKey[] = []
   for (const key of rows) {
@@ -154,9 +160,9 @@ export async function fetchOrganizationApiKeys(adminApiKey: string): Promise<Dis
  * 表示の補助にしか使わないため、取得失敗は「不明」として null を返す（スキャン全体は継続する。
  * 呼び出し側は既存の名前を維持する）。空の Map と区別するため、失敗を空で表現しない
  */
-export async function fetchWorkspaceNames(adminApiKey: string): Promise<Map<string, string> | null> {
+export async function fetchWorkspaceNames(auth: AnthropicAuth): Promise<Map<string, string> | null> {
   try {
-    const rows = await listAll<{ id?: string; name?: string | null }>(adminApiKey, '/v1/organizations/workspaces', {
+    const rows = await listAll<{ id?: string; name?: string | null }>(auth, '/v1/organizations/workspaces', {
       include_archived: 'true',
     })
     const names = new Map<string, string>()

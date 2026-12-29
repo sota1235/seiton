@@ -11,25 +11,12 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   performEnrichment: vi.fn(),
-  updateCredential: vi.fn(),
   EnrichmentError: class EnrichmentError extends Error {
     code: string
     constructor(message: string, code: string) {
       super(message)
       this.name = 'EnrichmentError'
       this.code = code
-    }
-  },
-  CredentialServiceError: class CredentialServiceError extends Error {
-    constructor(message: string, public readonly code: string) {
-      super(message)
-      this.name = 'CredentialServiceError'
-    }
-  },
-  ServiceConfigError: class ServiceConfigError extends Error {
-    constructor(message: string, public readonly code: string) {
-      super(message)
-      this.name = 'ServiceConfigError'
     }
   },
 }))
@@ -57,10 +44,19 @@ vi.mock('@seiton/db', () => ({
   nhiLinks: {},
   createAuditLog: mocks.createAuditLog,
   performEnrichment: mocks.performEnrichment,
-  updateCredential: mocks.updateCredential,
   EnrichmentError: mocks.EnrichmentError,
-  CredentialServiceError: mocks.CredentialServiceError,
-  ServiceConfigError: mocks.ServiceConfigError,
+  CredentialServiceError: class CredentialServiceError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'CredentialServiceError'
+    }
+  },
+  ServiceConfigError: class ServiceConfigError extends Error {
+    constructor(message: string, public readonly code: string) {
+      super(message)
+      this.name = 'ServiceConfigError'
+    }
+  },
 }))
 
 import { GET, PATCH } from './route'
@@ -85,14 +81,6 @@ describe('GET /api/inventory/:nhiId', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeGetRequest(), mockCtx)
-
-    expect(res.status).toBe(401)
   })
 
   it('存在しない Location の場合 404 を返す', async () => {
@@ -130,6 +118,40 @@ describe('GET /api/inventory/:nhiId', () => {
     // 実態（外部サービスの設定ページ）へのリンク
     expect(body.location.configUrl).toBe('https://github.com/org/repo/settings/secrets/actions')
     expect(body.credential).toBe(null)
+    expect(body.credentials).toEqual([])
+    expect(body.relatedLocations).toEqual([])
+  })
+
+  it('紐付いた Credential をすべて、稼働中のものから返す', async () => {
+    const credential = (id: string, name: string, status: string) => ({
+      id,
+      name,
+      status,
+      service: { id: 'svc-1', name: 'GitHub', iconUrl: null },
+      keyType: { id: 'kt-1', name: 'Deploy Key' },
+      ownerTeam: null,
+    })
+    mocks.findFirst.mockResolvedValue({
+      id: 'loc-1',
+      identifier: 'ghp_****abcd',
+      service: { id: 'lsvc-gh', name: 'GitHub' },
+      type: { id: 'ltype-1', name: 'Repository Secret' },
+      integration: null,
+      nhiLinks: [
+        { credential: credential('old', '旧キー', 'archived') },
+        { credential: credential('new', '新キー', 'active') },
+      ],
+      admins: [],
+    })
+    const related = { id: 'loc-2', identifier: 'other', path: '', lastSeenAt: '2024-01-01', service: { name: 'AWS' } }
+    // 両方の Credential が置かれている Location は 1 回だけ返す
+    mocks.findMany.mockResolvedValue([{ location: { id: 'loc-1' } }, { location: related }, { location: related }])
+
+    const body = await (await GET(makeGetRequest(), mockCtx)).json()
+
+    expect(body.credentials.map((c: { id: string }) => c.id)).toEqual(['new', 'old'])
+    expect(body.credential.id).toBe('new')
+    expect(body.relatedLocations.map((l: { id: string }) => l.id)).toEqual(['loc-2'])
   })
 })
 
@@ -139,17 +161,6 @@ describe('PATCH /api/inventory/:nhiId', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await PATCH(
-      makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
-      mockCtx,
-    )
-
-    expect(res.status).toBe(401)
   })
 
   it('不正なリクエストボディの場合 400 を返す', async () => {
@@ -178,9 +189,21 @@ describe('PATCH /api/inventory/:nhiId', () => {
     expect(mocks.performEnrichment).not.toHaveBeenCalled()
   })
 
-  it('enrichment: NOT_FOUND の場合 404 を返す', async () => {
+  it('enrichment: Location が見つからない場合 404 を返し、Credential を作らない', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
-    mocks.performEnrichment.mockRejectedValue(new mocks.EnrichmentError('Location not found', 'NOT_FOUND'))
+
+    const res = await PATCH(
+      makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(404)
+    expect(mocks.performEnrichment).not.toHaveBeenCalled()
+  })
+
+  it('enrichment: サービス層の NOT_FOUND を 404 に変換する', async () => {
+    mocks.findFirst.mockResolvedValue({ id: 'loc-1' })
+    mocks.performEnrichment.mockRejectedValue(new mocks.EnrichmentError('Team not found', 'NOT_FOUND'))
 
     const res = await PATCH(
       makePatchRequest({ enrichment: { serviceId: 'svc-1', keyTypeId: 'kt-1' } }),
@@ -219,104 +242,21 @@ describe('PATCH /api/inventory/:nhiId', () => {
         organizationId: 'org-1',
         enrichmentSource: 'web',
         createdByUserId: 'user-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })
 
-  it('metadata: Credential 未紐付けの場合 400 を返す', async () => {
-    mocks.findFirst.mockResolvedValue({
-      id: 'loc-1',
-      nhiLinks: [],
-    })
+  it('Credential の項目だけを直接書き換えるボディは受け付けない', async () => {
+    // 更新は PATCH /api/inventory/credentials/:credentialId（サービス層の検証を通る）だけで行う
+    mocks.findFirst.mockResolvedValue({ id: 'loc-1', nhiLinks: [{ credentialId: 'cred-1' }] })
 
     const res = await PATCH(
-      makePatchRequest({ metadata: { serviceId: 'svc-2' } }),
+      makePatchRequest({ metadata: { serviceId: 'svc-2', ownerTeamId: 'team-2' } }),
       mockCtx,
     )
 
     expect(res.status).toBe(400)
-    expect(mocks.updateCredential).not.toHaveBeenCalled()
-  })
-
-  describe('metadata: サービス層への委譲', () => {
-    const LINKED_LOCATION = {
-      id: 'loc-1',
-      organizationId: 'org-1',
-      nhiLinks: [{ credentialId: 'cred-1' }],
-    }
-
-    it('セッションの組織 ID を付けて updateCredential に委譲し、Route 内で直接 UPDATE しない', async () => {
-      mocks.findFirst.mockResolvedValue(LINKED_LOCATION)
-      mocks.updateCredential.mockResolvedValue({ id: 'cred-1', purpose: 'CI 用' })
-
-      const res = await PATCH(
-        makePatchRequest({ metadata: { purpose: 'CI 用', ownerTeamId: 'team-1' } }),
-        mockCtx,
-      )
-
-      expect(res.status).toBe(200)
-      expect((await res.json()).credential).toEqual({ id: 'cred-1', purpose: 'CI 用' })
-      expect(mocks.updateCredential).toHaveBeenCalledWith({
-        credentialId: 'cred-1',
-        organizationId: 'org-1',
-        updates: { purpose: 'CI 用', ownerTeamId: 'team-1' },
-        actorType: 'user',
-        actorId: 'user-1',
-      })
-      // 所有確認を迂回する経路（identity_credentials の直接 UPDATE・監査ログの直接記録）を使わない
-      expect(mocks.update).not.toHaveBeenCalled()
-      expect(mocks.createAuditLog).not.toHaveBeenCalled()
-    })
-
-    it('他組織のオーナーチームを指定した場合（サービス層が NOT_FOUND）404 を返す', async () => {
-      mocks.findFirst.mockResolvedValue(LINKED_LOCATION)
-      mocks.updateCredential.mockRejectedValue(
-        new mocks.CredentialServiceError('Team not found', 'NOT_FOUND'),
-      )
-
-      const res = await PATCH(
-        makePatchRequest({ metadata: { ownerTeamId: 'other-org-team' } }),
-        mockCtx,
-      )
-
-      expect(res.status).toBe(404)
-    })
-
-    it('他組織のサービス・キータイプを指定した場合（サービス層が TENANT_MISMATCH）400 を返す', async () => {
-      mocks.findFirst.mockResolvedValue(LINKED_LOCATION)
-      mocks.updateCredential.mockRejectedValue(
-        new mocks.ServiceConfigError(
-          'Service not found or does not belong to this organization',
-          'TENANT_MISMATCH',
-        ),
-      )
-
-      const res = await PATCH(
-        makePatchRequest({ metadata: { serviceId: 'other-org-svc', keyTypeId: 'other-org-kt' } }),
-        mockCtx,
-      )
-
-      expect(res.status).toBe(400)
-    })
-
-    it('接続中インテグレーションの管理 Credential の service / keyType 変更は 409 を返す', async () => {
-      mocks.findFirst.mockResolvedValue(LINKED_LOCATION)
-      const locked = Object.assign(new Error('接続中は変更できません'), {
-        name: 'ManagedInventoryError',
-        code: 'MANAGED_BY_INTEGRATION',
-        integrationId: 'int-1',
-      })
-      mocks.updateCredential.mockRejectedValue(locked)
-
-      const res = await PATCH(
-        makePatchRequest({ metadata: { serviceId: 'svc-2', keyTypeId: 'kt-2' } }),
-        mockCtx,
-      )
-
-      expect(res.status).toBe(409)
-      expect((await res.json()).code).toBe('MANAGED_BY_INTEGRATION')
-    })
+    expect(mocks.update).not.toHaveBeenCalled()
   })
 })

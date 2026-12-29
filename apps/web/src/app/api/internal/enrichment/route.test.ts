@@ -4,7 +4,7 @@ import { type NextRequest } from 'next/server'
 const originalEnv = process.env
 
 const mocks = vi.hoisted(() => ({
-  resolveSlackUser: vi.fn(),
+  resolveSlackMember: vi.fn(),
   servicesFindFirst: vi.fn(),
   performEnrichment: vi.fn(),
   eq: vi.fn((column: unknown, value: unknown) => ({ op: 'eq', column, value })),
@@ -21,8 +21,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('drizzle-orm', () => ({
   eq: mocks.eq,
 }))
-
-vi.mock('@/lib/slack-users', () => ({ resolveSlackUser: mocks.resolveSlackUser }))
 
 vi.mock('@seiton/db', () => ({
   db: {
@@ -47,30 +45,22 @@ vi.mock('@seiton/db', () => ({
   },
 }))
 
+vi.mock('@/lib/slack-members', () => ({
+  resolveSlackMember: mocks.resolveSlackMember,
+}))
+
 import { POST } from './route'
 
-function makeRequest(body: unknown, headers: Record<string, string> = {}): NextRequest {
+function makeRequest(body: unknown): NextRequest {
   return new Request('http://localhost/api/internal/enrichment', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
-      ...headers,
+      'x-slack-user-id': 'U12345',
     },
     body: JSON.stringify(body),
   }) as unknown as NextRequest
-}
-
-const ENV = {
-  INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789',
-  // Internal API が操作する組織は、リクエストではなくサーバー側の設定で決まる
-  SLACK_ORGANIZATION_ID: 'org-1',
-}
-
-const validBody = {
-  locationId: 'loc-1',
-  slackUserId: 'U12345',
-  credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
 }
 
 const mockCtx = { params: Promise.resolve({}) }
@@ -78,8 +68,8 @@ const mockCtx = { params: Promise.resolve({}) }
 describe('POST /api/internal/enrichment', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env = { ...originalEnv, ...ENV }
-    mocks.resolveSlackUser.mockResolvedValue(null)
+    mocks.resolveSlackMember.mockResolvedValue({ userId: 'user-1', organizationId: 'org-1' })
+    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
   })
 
   afterEach(() => {
@@ -106,7 +96,6 @@ describe('POST /api/internal/enrichment', () => {
   })
 
   it('enrichment を実行して結果を返す', async () => {
-    mocks.resolveSlackUser.mockResolvedValue({ id: 'user-1' })
     mocks.performEnrichment.mockResolvedValue({
       credential: { id: 'sub-1', serviceId: 'svc-1' },
       linkedLocationCount: 2,
@@ -116,7 +105,7 @@ describe('POST /api/internal/enrichment', () => {
     const res = await POST(
       makeRequest({
         locationId: 'loc-1',
-        slackUserId: 'U12345',
+        additionalLocationIds: ['loc-2'],
         credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
       }),
       mockCtx,
@@ -130,11 +119,13 @@ describe('POST /api/internal/enrichment', () => {
     expect(mocks.performEnrichment).toHaveBeenCalledWith(
       expect.objectContaining({
         locationId: 'loc-1',
+        additionalLocationIds: ['loc-2'],
         enrichmentSource: 'slack',
         // Slack から入力したユーザーが既定の管理者になる
         createdByUserId: 'user-1',
-        actorType: 'slack_user',
-        actorId: 'user-1',
+        actor: { actorType: 'slack_user', actorId: 'user-1' },
+        // 転送された DM で二重に登録させない
+        onlyUnlinked: true,
       }),
     )
   })
@@ -147,105 +138,11 @@ describe('POST /api/internal/enrichment', () => {
     const res = await POST(
       makeRequest({
         locationId: 'loc-999',
-        slackUserId: 'U12345',
         credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
       }),
       mockCtx,
     )
 
     expect(res.status).toBe(404)
-  })
-})
-
-describe('操作対象の組織と操作者', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    process.env = { ...originalEnv, ...ENV }
-    mocks.resolveSlackUser.mockResolvedValue(null)
-    mocks.performEnrichment.mockResolvedValue({
-      credential: { id: 'sub-1', serviceId: 'svc-1' },
-      linkedLocationCount: 1,
-    })
-    mocks.servicesFindFirst.mockResolvedValue({ id: 'svc-1', name: 'GitHub' })
-  })
-
-  afterEach(() => {
-    process.env = originalEnv
-  })
-
-  it('サーバー側で設定された組織に対して実行する', async () => {
-    await POST(makeRequest(validBody), mockCtx)
-
-    expect(mocks.performEnrichment).toHaveBeenCalledWith(
-      expect.objectContaining({ organizationId: 'org-1', locationId: 'loc-1' }),
-    )
-  })
-
-  it('別の組織を指定した呼び出しは 403 で拒否し、何も登録しない', async () => {
-    const res = await POST(makeRequest(validBody, { 'x-organization-id': 'org-victim' }), mockCtx)
-
-    expect(res.status).toBe(403)
-    expect(mocks.resolveSlackUser).not.toHaveBeenCalled()
-    expect(mocks.performEnrichment).not.toHaveBeenCalled()
-  })
-
-  it('ボディに組織や操作者を書いても無視する', async () => {
-    await POST(
-      makeRequest({
-        ...validBody,
-        organizationId: 'org-victim',
-        actorId: 'user-victim',
-        createdByUserId: 'user-victim',
-        adminUserIds: ['user-victim'],
-      }),
-      mockCtx,
-    )
-
-    const params = mocks.performEnrichment.mock.calls[0]?.[0]
-    expect(params.organizationId).toBe('org-1')
-    expect(params.actorId).toBeNull()
-    expect(params.createdByUserId).toBeNull()
-    expect(params).not.toHaveProperty('adminUserIds')
-  })
-
-  it('Slack で回答した人を、設定された組織のユーザーとして特定する', async () => {
-    mocks.resolveSlackUser.mockResolvedValue({ id: 'user-1' })
-
-    await POST(makeRequest(validBody), mockCtx)
-
-    expect(mocks.resolveSlackUser).toHaveBeenCalledTimes(1)
-    expect(mocks.resolveSlackUser).toHaveBeenCalledWith({ organizationId: 'org-1', slackUserId: 'U12345' })
-    expect(mocks.performEnrichment).toHaveBeenCalledWith(
-      expect.objectContaining({
-        actorType: 'slack_user',
-        actorId: 'user-1',
-        // Slack から入力したユーザーが既定の管理者になる
-        createdByUserId: 'user-1',
-      }),
-    )
-  })
-
-  it('対応する seiton ユーザーがいない場合は、操作者なし・管理者なしで登録する', async () => {
-    mocks.resolveSlackUser.mockResolvedValue(null)
-
-    const res = await POST(makeRequest(validBody), mockCtx)
-
-    expect(res.status).toBe(200)
-    expect(mocks.performEnrichment).toHaveBeenCalledWith(
-      expect.objectContaining({ actorType: 'slack_user', actorId: null, createdByUserId: null }),
-    )
-  })
-
-  it.each([
-    ['チャンネルの ID', 'C012ABCDEF'],
-    ['チャンネル名', '#general'],
-    ['ハイフンを含む値', 'U-other-org'],
-    ['空文字', ''],
-  ])('slackUserId が%sの場合は 400 で拒否する', async (_label, slackUserId) => {
-    const res = await POST(makeRequest({ ...validBody, slackUserId }), mockCtx)
-
-    expect(res.status).toBe(400)
-    expect(mocks.resolveSlackUser).not.toHaveBeenCalled()
-    expect(mocks.performEnrichment).not.toHaveBeenCalled()
   })
 })

@@ -2,7 +2,8 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '../index'
 import { integrations } from '../schema/integrations'
 import { onepasswordSyncTargets } from '../schema/onepassword-sync-targets'
-import { createAuditLog, type AuditActor } from '../audit-log-helper'
+import { createAuditLog } from '../audit-log-helper'
+import { isHumanActor, type Actor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import type { AuditAction } from '../audit-log-constants'
 
@@ -87,7 +88,8 @@ export type UpdateOnePasswordSyncTargetStatusesParams = {
   integrationId: string
   organizationId: string
   updates: { id: string; status: OnePasswordSyncTargetStatus }[]
-} & AuditActor
+  actor: Actor
+}
 
 /**
  * 状態遷移の一括適用。許可されない遷移が 1 つでも含まれる場合は全体を失敗させる
@@ -97,7 +99,7 @@ export type UpdateOnePasswordSyncTargetStatusesParams = {
 export async function updateOnePasswordSyncTargetStatuses(
   params: UpdateOnePasswordSyncTargetStatusesParams,
 ) {
-  const { integrationId, organizationId, actorType, actorId } = params
+  const { integrationId, organizationId, actor } = params
   // 同一 id の重複エントリは「最後に指定された状態」を採用する。重複を残したまま
   // 処理すると、各エントリが更新前のスナップショットで検証され、承認上限の増減
   // （approvedDelta）が二重計上されて上限のバイパス・誤検知や、実際には片方しか
@@ -179,8 +181,8 @@ export async function updateOnePasswordSyncTargetStatuses(
         .set({
           status: to,
           // 承認の記録は履歴として残す（却下・再検討でクリアしない）
-          ...(to === 'approved' && actorType === 'user'
-            ? { approvedByUserId: actorId, approvedAt: now }
+          ...(to === 'approved' && isHumanActor(actor)
+            ? { approvedByUserId: actor.actorId, approvedAt: now }
             : to === 'approved'
               ? { approvedAt: now }
               : {}),
@@ -201,8 +203,7 @@ export async function updateOnePasswordSyncTargetStatuses(
       await createAuditLog(
         {
           organizationId,
-          actorType,
-          actorId,
+          actor,
           action,
           resourceType: RESOURCE_TYPES.INTEGRATION,
           resourceId: integrationId,
@@ -246,7 +247,8 @@ export type DeleteOnePasswordSyncTargetParams = {
   integrationId: string
   organizationId: string
   targetId: string
-} & AuditActor
+  actor: Actor
+}
 
 /**
  * 未検出行などの整理用の行削除。
@@ -254,7 +256,7 @@ export type DeleteOnePasswordSyncTargetParams = {
  * （先に同期解除 = dismissed への遷移を要求する）。
  */
 export async function deleteOnePasswordSyncTarget(params: DeleteOnePasswordSyncTargetParams) {
-  const { integrationId, organizationId, targetId, actorType, actorId } = params
+  const { integrationId, organizationId, targetId, actor } = params
 
   await findOwnedOnePasswordIntegration(integrationId, organizationId)
 
@@ -281,8 +283,7 @@ export async function deleteOnePasswordSyncTarget(params: DeleteOnePasswordSyncT
     await createAuditLog(
       {
         organizationId,
-        actorType,
-        actorId,
+        actor,
         action: AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_DELETE,
         resourceType: RESOURCE_TYPES.INTEGRATION,
         resourceId: integrationId,

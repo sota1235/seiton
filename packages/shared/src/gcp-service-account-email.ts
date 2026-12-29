@@ -2,7 +2,7 @@
  * Google Cloud サービスアカウントのメールアドレス検証。
  *
  * キーレス連携（impersonation）では、預かる接続情報がこのメールアドレスのみになる
- * （docs/spec-gcp-keyless.md 案 B）。メールアドレスは公開識別子でありシークレット値ではない。
+ * （docs/specs/spec-gcp-keyless.md 案 B）。メールアドレスは公開識別子でありシークレット値ではない。
  *
  * 受理する形式:
  * - `{account-id}@{project-id}.iam.gserviceaccount.com`（ユーザー作成 SA / テナント SA）

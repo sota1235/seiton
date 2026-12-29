@@ -22,11 +22,23 @@ export const PUBLIC_INTEGRATION_CONFIG_KEYS = [
   // AWS は AssumeRole ベースでキーを預からず、ロール ARN / リージョン（非秘密）を
   // フォームから直接 config に保存する（credential 由来ではない）
   'roleArn',
-  'region',
+  'regions',
   // 1Password の同期タグ・アカウント URL はフォームから直接 config に保存する非秘密の設定
   //（credential 由来ではない。spec-integration-1password.md §5.2）
   'onepasswordSyncTag',
   'onepasswordAccountUrl',
+  // Issue の作成先のリポジトリ（`owner/repo`）。フォームから直接 config に保存する
+  'issueRepository',
+  // Devin のスキャン範囲。null は Enterprise 全体
+  'devinOrganizationId',
+  // Location のオーナーチームと管理者を読み取るラベルのキー。画面から直接 config に保存する（ADR 031）
+  'teamLabelKey',
+  'adminLabelKey',
+  // Anthropic の認証方式（'workload_identity' | 'admin_api_key'）。テナント SA を無効化して
+  // よいかの判定にも使う（packages/db の hasOtherTenantServiceAccountIntegrations）
+  'anthropicAuthMethod',
+  'anthropicOrganizationId',
+  'anthropicFederationRuleId',
 ] as const
 
 export type PublicIntegrationConfigKey = (typeof PUBLIC_INTEGRATION_CONFIG_KEYS)[number]
@@ -88,6 +100,7 @@ export function extractPublicIntegrationConfig(
       })
     }
     case 'github':
+    case 'github_issues':
       return pickPublicKeys({
         appId: credential.appId,
         installationId: credential.installationId,
@@ -101,7 +114,27 @@ export function extractPublicIntegrationConfig(
       // 同期タグ・アカウント URL はフォームの config 入力から保存される
       return pickPublicKeys({})
     case 'anthropic':
-      // Admin API Key から抽出できる非秘密情報はない（組織 ID は接続時に API を呼ばないため不明）
+      if (credential.authMethod === 'workload_identity') {
+        return pickPublicKeys({
+          anthropicAuthMethod: credential.authMethod,
+          clientEmail: credential.serviceAccountEmail,
+          anthropicOrganizationId: credential.anthropicOrganizationId,
+          anthropicFederationRuleId: credential.federationRuleId,
+        })
+      }
+      // Admin API Key から抽出できる非秘密情報はない（組織 ID は接続時に API を呼ばないため不明）。
+      // キーレスから切り替えたときに古い値が残らないよう、null を明示的に出力する
+      return pickPublicKeys({
+        anthropicAuthMethod: 'admin_api_key',
+        clientEmail: null,
+        anthropicOrganizationId: null,
+        anthropicFederationRuleId: null,
+      })
+    case 'openai':
+      // Admin API Key から抽出できる非秘密情報はない
       return pickPublicKeys({})
+    case 'devin':
+      // null も出力する（組織から Enterprise に切り替えたとき、保存側のマージで旧 ID を残さないため）
+      return pickPublicKeys({ devinOrganizationId: credential.organizationId })
   }
 }

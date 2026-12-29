@@ -18,15 +18,14 @@ export const POST = withAuth(
     body: addAdminSchema,
     mapError: noteErrorResponse,
   },
-  async ({ organizationId, userId, role, params, body }) => {
+  async ({ organizationId, userId, actor, role, params, body }) => {
     const admin = await addNoteAdmin({
       noteId: params.noteId,
       userId: body.userId,
       organizationId,
       requesterUserId: userId,
       requesterRole: role,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ admin }, { status: 201 })

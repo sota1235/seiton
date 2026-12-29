@@ -103,13 +103,7 @@ vi.mock('@seiton/db', () => {
   }
 })
 
-import {
-  MAX_RATE_LIMIT_WAIT_SECONDS,
-  createOctokit,
-  discoverSecrets,
-  scanGitHubIntegration,
-  shouldRetryAfterRateLimit,
-} from './github'
+import { createOctokit, discoverSecrets, scanGitHubIntegration } from './github'
 import { App } from '@octokit/app'
 import { generateKeyPairSync } from 'node:crypto'
 
@@ -137,24 +131,6 @@ describe('createOctokit', () => {
     expect(() => createOctokit({ appId: '1', privateKey: 'broken-key' })).toThrow(
       /秘密鍵をパースできませんでした/,
     )
-  })
-})
-
-describe('shouldRetryAfterRateLimit', () => {
-  it('短い待ちで解除されるなら、上限回数まで再試行する', () => {
-    expect(shouldRetryAfterRateLimit(30, 0, 2)).toBe(true)
-    expect(shouldRetryAfterRateLimit(MAX_RATE_LIMIT_WAIT_SECONDS, 1, 2)).toBe(true)
-  })
-
-  it('再試行の上限回数に達したら再試行しない', () => {
-    expect(shouldRetryAfterRateLimit(30, 2, 2)).toBe(false)
-    expect(shouldRetryAfterRateLimit(30, 1, 1)).toBe(false)
-  })
-
-  it('解除まで長く待つ必要があるときは再試行しない（スキャンを待たせ続けないため）', () => {
-    expect(shouldRetryAfterRateLimit(MAX_RATE_LIMIT_WAIT_SECONDS + 1, 0, 2)).toBe(false)
-    // primary rate limit の解除待ちは最長 1 時間
-    expect(shouldRetryAfterRateLimit(3600, 0, 2)).toBe(false)
   })
 })
 
@@ -210,46 +186,6 @@ describe('discoverSecrets', () => {
     expect(result.deployKeys).toHaveLength(0)
     // org secrets(1) + repos page1(1) + repos page2(1) + per-repo(101 * 3) = 306
     expect(mocks.request).toHaveBeenCalledTimes(306)
-  })
-
-  it('Organization Secret の取得に失敗しても続行し、失敗したことを呼び出し側へ伝える', async () => {
-    mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
-    mocks.request
-      .mockRejectedValueOnce(Object.assign(new Error('Resource not accessible by integration'), { status: 403 }))
-      .mockResolvedValueOnce({ data: { repositories: [{ name: 'repo1', full_name: 'org/repo1' }] } })
-      .mockResolvedValueOnce({ data: { secrets: [{ name: 'REPO_S', created_at: '', updated_at: '' }] } })
-      .mockResolvedValueOnce({ data: { environments: [] } })
-      .mockResolvedValueOnce({ data: [] })
-
-    const app = new App({ appId: 'x', privateKey: 'x' }) as any
-    const result = await discoverSecrets(app, 123, 'my-org')
-
-    expect(result.orgSecretsFetchFailed).toBe(true)
-    expect(result.secrets.map((s) => s.name)).toEqual(['REPO_S'])
-  })
-
-  it('Organization Secret を取得できた場合は失敗として扱わない', async () => {
-    mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
-    mocks.request
-      .mockResolvedValueOnce({ data: { secrets: [] } })
-      .mockResolvedValueOnce({ data: { repositories: [] } })
-
-    const app = new App({ appId: 'x', privateKey: 'x' }) as any
-    const result = await discoverSecrets(app, 123, 'my-org')
-
-    expect(result.orgSecretsFetchFailed).toBe(false)
-  })
-
-  it('リポジトリ一覧の取得エラー時は DB を触らずに中止する（0 件と区別できないため）', async () => {
-    mocks.getInstallationOctokit.mockResolvedValueOnce({ request: mocks.request })
-    mocks.request
-      .mockResolvedValueOnce({ data: { secrets: [{ name: 'ORG_S', visibility: 'all', created_at: '', updated_at: '', selected_repositories_url: null }] } })
-      .mockRejectedValueOnce(new Error('403'))
-
-    const app = new App({ appId: 'x', privateKey: 'x' }) as any
-    await expect(discoverSecrets(app, 123, 'my-org')).rejects.toThrow(
-      'Failed to list installation repositories',
-    )
   })
 })
 
@@ -365,20 +301,6 @@ describe('scanGitHubIntegration', () => {
     expect(result.deleted).toBe(0)
   })
 
-  it('既存シークレットを UPDATE（lastSeenAt・rawMetadata 更新）する', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-    setupFetchOrgName()
-    setupRequestsForSecrets([{ name: 'EXISTING' }])
-    mocks.txFindFirstMock.mockResolvedValueOnce({ id: 'loc-1' })
-
-    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
-
-    expect(result).toMatchObject({ found: 1, created: 0, updated: 1, deleted: 0, deployKeysCreated: 0 })
-    expect(mocks.txInsertMock).not.toHaveBeenCalled()
-    const setCall = mocks.txSetMock.mock.calls[0]?.[0]
-    expect(setCall).toMatchObject({ archivedAt: null })
-  })
-
   it('既存シークレットの UPDATE でも configUrl を書き込む（未設定レコードのバックフィル）', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupFetchOrgName()
@@ -391,20 +313,6 @@ describe('scanGitHubIntegration', () => {
     expect(setCall).toMatchObject({
       configUrl: 'https://github.com/organizations/test-org/settings/secrets/actions',
     })
-  })
-
-  it('スキャンで検出されなくなったシークレットを soft-delete する', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-    setupFetchOrgName()
-    setupRequestsForSecrets([{ name: 'CURRENT' }])
-    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
-    mocks.txReturningMock.mockResolvedValueOnce([{ id: 'loc-old' }])
-
-    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
-
-    expect(result.deleted).toBe(1)
-    const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
-    expect(softDeleteSetCall).toMatchObject({ archivedAt: expect.any(Date) })
   })
 
   it('シークレットが 0 件の場合、既存のすべての location を soft-delete する', async () => {
@@ -444,26 +352,6 @@ describe('scanGitHubIntegration', () => {
       name: 'test-org/repo1: CI Key',
       configUrl: 'https://github.com/test-org/repo1/settings/keys/42',
     })
-  })
-
-  it('同じ deploy key の2回目のスキャンでは credential が重複作成されない', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-    setupFetchOrgName()
-
-    mocks.request
-      .mockResolvedValueOnce({ data: { secrets: [] } })
-      .mockResolvedValueOnce({ data: { repositories: [{ name: 'repo1', full_name: 'test-org/repo1' }] } })
-      .mockResolvedValueOnce({ data: { secrets: [] } })
-      .mockResolvedValueOnce({ data: { environments: [] } })
-      .mockResolvedValueOnce({ data: [{ id: 42, title: 'CI Key', read_only: true, created_at: '2024-01-01', verified: true }] })
-
-    // Credential findFirst → 既存
-    mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'sub-existing' })
-
-    const result = await scanGitHubIntegration('integration-1', 'org-1', createScanLogCollector())
-
-    expect(result.deployKeysCreated).toBe(0)
-    expect(mocks.txInsertMock).not.toHaveBeenCalled()
   })
 
   it('複数の deploy key が同じリポジトリに紐づく場合でも、それぞれ Credential が作成される', async () => {

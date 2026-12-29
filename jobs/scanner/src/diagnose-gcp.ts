@@ -340,6 +340,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error('診断スクリプトが失敗しました:', err)
+  console.error('診断スクリプトが失敗しました:', describeError(err))
   process.exit(1)
 })

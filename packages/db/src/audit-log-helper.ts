@@ -1,24 +1,15 @@
 import { createId } from '@paralleldrive/cuid2'
-import { db } from './index'
+import type { db } from './index'
 import { auditLogs } from './schema/audit-logs'
 import type { ResourceType, AuditAction } from './audit-log-constants'
+import { assertValidActor, type Actor } from './actor'
 
-type DbExecutor = { insert: typeof db.insert }
+/** トランザクションの中でだけ手に入る実行者。`db` は rollback を持たないため渡せない */
+type Transaction = Pick<Parameters<Parameters<typeof db.transaction>[0]>[0], 'insert' | 'rollback'>
 
-/** 監査ログの操作者の種別 */
-export type AuditActorType = 'user' | 'system' | 'slack_user'
-
-/**
- * 監査ログに記録する操作者。サービス関数の引数に交差型で含める。
- * 呼び出し経路によって操作者の種別が限られる場合（画面・Slack からのみ等）は型引数で絞る
- */
-export type AuditActor<T extends AuditActorType = AuditActorType> = {
-  actorType: T
-  actorId: string | null
-}
-
-export type CreateAuditLogParams = AuditActor & {
+export type CreateAuditLogParams = {
   organizationId: string
+  actor: Actor
   action: AuditAction
   resourceType: ResourceType
   resourceId: string
@@ -26,13 +17,21 @@ export type CreateAuditLogParams = AuditActor & {
   after?: Record<string, unknown> | null
 }
 
-export async function createAuditLog(params: CreateAuditLogParams, tx?: DbExecutor): Promise<void> {
-  const executor = tx ?? db
-  await executor.insert(auditLogs).values({
+/**
+ * 監査ログを 1 件記録する。actor は書き込み前に検査し、api_token なのにトークン ID が無い
+ * （または他の種別にトークン ID が混入している）レコードを残さない。
+ *
+ * 変更だけが残って履歴に出ないことがないよう、変更と同じトランザクションを必ず渡す
+ */
+export async function createAuditLog(params: CreateAuditLogParams, tx: Transaction): Promise<void> {
+  assertValidActor(params.actor)
+
+  await tx.insert(auditLogs).values({
     id: createId(),
     organizationId: params.organizationId,
-    actorType: params.actorType,
-    actorId: params.actorId,
+    actorType: params.actor.actorType,
+    actorId: params.actor.actorId,
+    apiTokenId: params.actor.actorType === 'api_token' ? params.actor.apiTokenId : null,
     action: params.action,
     resourceType: params.resourceType,
     resourceId: params.resourceId,

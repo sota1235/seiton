@@ -2,9 +2,9 @@
 
 Non-Human Identity (NHI) ライフサイクル管理プラットフォーム。
 
-APIキーやサービスアカウントなどの NHI を半自動で棚卸し・リスク評価し、ライフサイクル全体（発行・棚卸し・リスク是正・削除）を統制します。
+APIキーやサービスアカウントなどの NHI を半自動で棚卸しし、ライフサイクル全体（発行・棚卸し・是正・削除）を統制します。
 
-GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic (Claude) を横断スキャンして NHI を発見し、Credential / Location として一元管理します。
+GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic (Claude) / OpenAI / Devin を横断スキャンして NHI を発見し、Credential / Location として一元管理します。
 
 ## アーキテクチャ
 
@@ -14,7 +14,8 @@ pnpm workspaces によるモノレポ構成：
 seiton/
 ├── apps/
 │   ├── web/              # Next.js 16 (App Router) - Web UI + Internal API + ユーザー向けドキュメント (/docs)
-│   └── slack-app/        # Slack Bolt (HTTP モード) - Slack 双方向通信
+│   ├── slack-app/        # Slack Bolt (HTTP モード) - Slack 双方向通信
+│   └── cli/              # seiton CLI - 端末やスクリプトから seiton を参照する（apps/cli/README.md）
 ├── packages/
 │   ├── db/               # Drizzle ORM スキーマ・マイグレーション・サービス層（全サービス共通）
 │   ├── credentials-db/   # インテグレーション認証情報を暗号化保存する分離 DB
@@ -32,7 +33,7 @@ seiton/
 | `scanner` | 外部サービスをスキャンし `identity_credentials` / `identity_locations` に保存する。PostgreSQL キュー（pg-boss）を Cloud Scheduler からの呼び出しでドレインする（常駐ポーリングはしない） |
 | `migration` | デプロイ時に DB マイグレーションとシードを実行する |
 
-リスク評価ジョブと Pub/Sub 連携は未実装です。詳細は [docs/TECH_SPEC.md](docs/TECH_SPEC.md) と [docs/spec-scan-async-execution.md](docs/spec-scan-async-execution.md) を参照してください。
+構成の詳細は [docs/TECH_SPEC.md](docs/TECH_SPEC.md) と [docs/specs/spec-scan-async-execution.md](docs/specs/spec-scan-async-execution.md) を参照してください。
 
 ## 技術スタック
 
@@ -40,7 +41,7 @@ seiton/
 |---|---|
 | フレームワーク | Next.js 16 (App Router) |
 | 言語 | TypeScript |
-| UI | Tailwind CSS + shadcn/ui |
+| UI | Tailwind CSS + 自前の共通部品（[ガイド](docs/guides/design-system.md)） |
 | ORM | Drizzle ORM |
 | DB | PostgreSQL 16（アプリ DB と credentials DB の 2 つ） |
 | キュー | pg-boss（PostgreSQL） |
@@ -52,7 +53,11 @@ seiton/
 | パッケージマネージャ | pnpm workspaces |
 | インフラ | Google Cloud（Cloud Run・Cloud SQL・Cloud Scheduler） |
 
-## セットアップ
+## セルフホスティング
+
+自分のクラウドにデプロイする手順は [docs/guides/self-hosting/](docs/guides/self-hosting/README.md) にあります。今は Google Cloud に対応しています。公開しているイメージを使うため、ビルドは要りません。
+
+## 開発環境のセットアップ
 
 ### 前提条件
 
@@ -68,6 +73,8 @@ pnpm install
 
 # 環境変数の設定（値は .env.example のコメントを参照）
 cp .env.example .env
+
+# .env の SEITON_ORG_CREATORS に自分のメールアドレスを書く（書かないと、最初の組織を作れずログインできない）
 
 # ローカル DB 起動（seiton_dev と seiton_credentials の 2 つの DB が作成される）
 docker compose up -d

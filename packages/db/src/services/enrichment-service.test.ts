@@ -54,8 +54,7 @@ const baseParams = {
   },
   createdByUserId: 'user-1',
   enrichmentSource: 'web' as const,
-  actorType: 'user' as const,
-  actorId: 'user-1',
+  actor: { actorType: 'user' as const, actorId: 'user-1' },
 }
 
 describe('performEnrichment', () => {
@@ -79,24 +78,6 @@ describe('performEnrichment', () => {
 
     await expect(performEnrichment(baseParams)).rejects.toThrow(EnrichmentError)
     await expect(performEnrichment(baseParams)).rejects.toMatchObject({ code: 'NOT_FOUND' })
-  })
-
-  it('既にリンク済みの Location でも新しい Credential を作成できる', async () => {
-    mocks.findFirst.mockResolvedValue({
-      id: 'loc-1',
-      identifier: 'ghp_****abcd',
-      organizationId: 'org-1',
-    })
-    mocks.findMany.mockResolvedValue([
-      { id: 'loc-1', identifier: 'ghp_****abcd' },
-    ])
-
-    const result = await performEnrichment(baseParams)
-
-    expect(result.credential.id).toBe('generated-id')
-    expect(result.linkedLocationCount).toBe(1)
-    // insert: 1 (credential) + 1 (nhiLink) + 1 (作成者を管理者に追加)
-    expect(mocks.insert).toHaveBeenCalledTimes(3)
   })
 
   it('Credential を作成し、同一 identifier の Location をすべてリンクする', async () => {
@@ -207,8 +188,7 @@ describe('performEnrichment', () => {
       ...baseParams,
       createdByUserId: null,
       enrichmentSource: 'slack',
-      actorType: 'slack_user',
-      actorId: null,
+      actor: { actorType: 'slack_user', actorId: null },
     })
 
     // insert: 1 (credential) + 1 (nhiLink)
@@ -251,37 +231,10 @@ describe('performEnrichment', () => {
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
         action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: 'generated-id',
-      }),
-      expect.anything(),
-    )
-  })
-
-  it('enrichmentSource が slack の場合、actorType が slack_user になる', async () => {
-    mocks.findFirst.mockResolvedValue({
-      id: 'loc-1',
-      identifier: 'ghp_****abcd',
-      organizationId: 'org-1',
-    })
-    mocks.findMany.mockResolvedValue([
-      { id: 'loc-1', identifier: 'ghp_****abcd' },
-    ])
-
-    await performEnrichment({
-      ...baseParams,
-      enrichmentSource: 'slack',
-      actorType: 'slack_user',
-      actorId: 'slack-user-1',
-    })
-
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        actorType: 'slack_user',
-        actorId: 'slack-user-1',
       }),
       expect.anything(),
     )

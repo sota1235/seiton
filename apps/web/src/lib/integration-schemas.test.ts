@@ -6,6 +6,7 @@ import {
   credentialSchema,
   integrationConfigSchema,
   integrationDisplayNameSchema,
+  issueRepositorySchema,
   normalizeOnePasswordIntegrationConfig,
 } from './integration-schemas'
 
@@ -29,7 +30,7 @@ describe('integrationConfigSchema', () => {
       gcpOrganizationId: '999',
       cloudflareAccountId: '0123456789abcdef0123456789abcdef',
       roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-      region: 'ap-northeast-1',
+      regions: ['ap-northeast-1'],
     })
     expect(result.success).toBe(true)
   })
@@ -45,32 +46,41 @@ describe('integrationConfigSchema', () => {
 })
 
 describe('awsIntegrationConfigSchema', () => {
-  it('有効なロール ARN とリージョンを受け付け、前後の空白を落とす', () => {
+  it('有効なロール ARN とリージョンを受け付け、前後の空白と重複を落とす', () => {
     const result = awsIntegrationConfigSchema.parse({
       roleArn: ' arn:aws:iam::123456789012:role/seiton-scanner ',
-      region: ' ap-northeast-1 ',
+      regions: [' ap-northeast-1 ', 'us-east-1', 'ap-northeast-1'],
     })
     expect(result).toEqual({
       roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-      region: 'ap-northeast-1',
+      regions: ['ap-northeast-1', 'us-east-1'],
     })
+  })
+
+  it('すべてのリージョンの指定を受け付ける', () => {
+    const input = { roleArn: 'arn:aws:iam::123456789012:role/x', regions: 'all' }
+    expect(awsIntegrationConfigSchema.parse(input)).toEqual(input)
+    expect(integrationConfigSchema.safeParse(input).success).toBe(true)
   })
 
   it('パス付きロール名や GovCloud パーティションも受け付ける', () => {
     expect(
       awsIntegrationConfigSchema.safeParse({
         roleArn: 'arn:aws-us-gov:iam::123456789012:role/path/to/seiton-scanner',
-        region: 'us-gov-west-1',
+        regions: ['us-gov-west-1'],
       }).success,
     ).toBe(true)
   })
 
   it.each([
-    ['ARN でない文字列', { roleArn: 'not-an-arn', region: 'ap-northeast-1' }],
-    ['role 以外のリソース', { roleArn: 'arn:aws:iam::123456789012:user/alice', region: 'ap-northeast-1' }],
-    ['アカウント ID が 12 桁でない', { roleArn: 'arn:aws:iam::1234:role/x', region: 'ap-northeast-1' }],
-    ['リージョンの形式が不正', { roleArn: 'arn:aws:iam::123456789012:role/x', region: 'Tokyo' }],
-    ['未入力', { roleArn: '', region: '' }],
+    ['ARN でない文字列', { roleArn: 'not-an-arn', regions: ['ap-northeast-1'] }],
+    ['role 以外のリソース', { roleArn: 'arn:aws:iam::123456789012:user/alice', regions: ['ap-northeast-1'] }],
+    ['アカウント ID が 12 桁でない', { roleArn: 'arn:aws:iam::1234:role/x', regions: ['ap-northeast-1'] }],
+    ['リージョンの形式が不正', { roleArn: 'arn:aws:iam::123456789012:role/x', regions: ['Tokyo'] }],
+    ['all 以外の文字列', { roleArn: 'arn:aws:iam::123456789012:role/x', regions: 'ap-northeast-1' }],
+    ['一部のリージョンの形式が不正', { roleArn: 'arn:aws:iam::123456789012:role/x', regions: ['ap-northeast-1', 'Tokyo'] }],
+    ['リージョンが 0 件', { roleArn: 'arn:aws:iam::123456789012:role/x', regions: [] }],
+    ['未入力', { roleArn: '', regions: [''] }],
   ])('%s は拒否する', (_label, input) => {
     expect(awsIntegrationConfigSchema.safeParse(input).success).toBe(false)
   })
@@ -200,5 +210,28 @@ describe('credentialSchema (gcp)', () => {
       projectId: 'p'.repeat(GCP_PROJECT_ID_MAX_LENGTH + 1),
     })
     expect(result.success).toBe(false)
+  })
+})
+
+describe('issueRepositorySchema', () => {
+  it.each(['my-org/tasks', 'o/r', 'my_emu-org/.github', ' my-org/tasks '])('%j を受け付ける', (value) => {
+    expect(issueRepositorySchema.safeParse(value).success).toBe(true)
+  })
+
+  it.each([
+    '',
+    'tasks',
+    'my-org/',
+    'my-org/a/b',
+    'my-org/..',
+    'my-org/.',
+    '../tasks',
+    'my-org/a?b=c',
+    'my-org/a#b',
+    'my-org/a%2Fb',
+    'https://github.com/my-org/tasks',
+    'my-org/tasks\nx',
+  ])('%j は断る', (value) => {
+    expect(issueRepositorySchema.safeParse(value).success).toBe(false)
   })
 })

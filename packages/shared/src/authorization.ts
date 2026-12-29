@@ -8,12 +8,13 @@ export type Action =
   | 'delete'
   | 'trigger_scan'
   | 'view_scan_logs'
+  | 'view_history'
   | 'manage_members'
+  | 'manage_notifications'
   | 'manage_links'
   | 'manage_admins'
   | 'manage_roles'
-  // ユーザーの無効化・有効化（無効化するとサインインできず、サインイン中のセッションも使えなくなる）
-  | 'deactivate'
+  | 'invite'
   | 'manage_templates'
 
 type PermissionKey = `${Resource}:${Action}`
@@ -24,19 +25,23 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'integration:update',
     'integration:delete',
     'integration:trigger_scan',
-    // スキャン履歴の閲覧は admin のみ（docs/spec-scan-logs.md）
+    // スキャン履歴の閲覧は admin のみ（docs/specs/spec-scan-logs.md）
     'integration:view_scan_logs',
+    // 接続設定の過去の値が残るため、変更履歴も admin のみ
+    'integration:view_history',
     'team:create',
     'team:update',
     'team:delete',
     'team:manage_members',
+    'team:manage_notifications',
     'inventory:create',
     'inventory:update',
     'inventory:delete',
     'inventory:manage_links',
     'inventory:manage_admins',
     'user:manage_roles',
-    'user:deactivate',
+    'user:invite',
+    'user:delete',
     'settings:create',
     'settings:update',
     'settings:delete',
@@ -50,7 +55,10 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
   // note の変更系は member にも開放するが、「どのノートを変更できるか」は
   // サービス層のリソースレベルチェック（ノート管理者 or org admin）で絞る。
   // note:delete のみ org admin 限定（member はアーカイブで代替）
+  // team:manage_notifications も同じで、変更できるのは自分が所属するチームだけ
+  //（team-slack-channel-service.ts の assertTeamNotificationsManageable）
   member: new Set<PermissionKey>([
+    'team:manage_notifications',
     'inventory:create',
     'inventory:update',
     'inventory:delete',

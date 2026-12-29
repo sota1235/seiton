@@ -15,7 +15,7 @@ export const POST = withAuth(
     // 紐付け先 Credential が見つからない場合はパス上のリソース不在なので 404 のまま
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, userId, actor, params, body }) => {
     // Location 作成と紐付けはサービス層で 1 トランザクションとして実行される
     const location = await createManualLocationForCredential({
       organizationId,
@@ -26,8 +26,7 @@ export const POST = withAuth(
       note: body.note,
       adminUserIds: body.adminUserIds,
       createdByUserId: userId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ location }, { status: 201 })

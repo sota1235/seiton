@@ -1,9 +1,17 @@
 'use client'
 
 import { Fragment, useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { SCAN_SUMMARY_RESOURCE_LABELS } from '@seiton/shared'
 import type { ScanSummaryItem } from '@seiton/shared'
-import { ScanLogStatusBadge, resolveScanLogDisplayStatus } from '@/components/scan-log-status-badge'
+import { ErrorBanner } from '@/components/error-banner'
+import {
+  SCAN_LOG_STATUS_LABELS,
+  ScanLogStatusBadge,
+  resolveScanLogDisplayStatus,
+} from '@/components/scan-log-status-badge'
+import { Button, IconButton } from '@/components/ui/button'
+import { Table, TableBody, TableHead, TableRow, Td, Th } from '@/components/ui/table'
 import { formatDateTime } from '@/lib/utils'
 import { formatDuration, formatTrigger } from './scan-log-format'
 
@@ -41,9 +49,9 @@ async function fetchJson<T>(url: string): Promise<T | null> {
 }
 
 const ENTRY_LEVEL_STYLES: Record<string, string> = {
-  info: 'bg-gray-400',
-  warn: 'bg-amber-500',
-  error: 'bg-red-500',
+  info: 'bg-muted-foreground',
+  warn: 'bg-warning',
+  error: 'bg-danger',
 }
 
 export function ScanLogList({
@@ -82,37 +90,31 @@ export function ScanLogList({
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto border rounded-lg bg-white">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b bg-gray-50 text-left text-xs text-gray-500">
-              <th className="px-4 py-2 font-medium">実行日時</th>
-              <th className="px-4 py-2 font-medium">ステータス</th>
-              <th className="px-4 py-2 font-medium">所要時間</th>
-              <th className="px-4 py-2 font-medium text-right">検出</th>
-              <th className="px-4 py-2 font-medium text-right">新規</th>
-              <th className="px-4 py-2 font-medium text-right">更新</th>
-              <th className="px-4 py-2 font-medium text-right">削除</th>
-              <th className="px-4 py-2 font-medium">実行</th>
-              <th className="px-4 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <ScanLogRow key={item.id} integrationId={integrationId} item={item} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {loadError && <p className="text-xs text-red-600">{loadError}</p>}
+      <Table>
+        <TableHead>
+          <Th className="w-0 pr-0">
+            <span className="sr-only">詳細</span>
+          </Th>
+          <Th className="pl-2">実行日時</Th>
+          <Th>ステータス</Th>
+          <Th>所要時間</Th>
+          <Th className="text-right">検出</Th>
+          <Th className="text-right">新規</Th>
+          <Th className="text-right">更新</Th>
+          <Th className="text-right">削除</Th>
+          <Th>実行</Th>
+        </TableHead>
+        <TableBody>
+          {items.map((item) => (
+            <ScanLogRow key={item.id} integrationId={integrationId} item={item} />
+          ))}
+        </TableBody>
+      </Table>
+      {loadError && <ErrorBanner message={loadError} />}
       {nextCursor && (
-        <button
-          onClick={handleLoadMore}
-          disabled={isLoadingMore}
-          className="px-3 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
-        >
-          {isLoadingMore ? '読み込み中...' : 'さらに表示'}
-        </button>
+        <Button onClick={handleLoadMore} busy={isLoadingMore} busyLabel="読み込み中...">
+          さらに表示する
+        </Button>
       )}
     </div>
   )
@@ -122,30 +124,30 @@ export function ScanLogList({
 function ScanSummaryTable({ summary }: { summary: ScanSummaryItem[] }) {
   return (
     <div className="mb-3 overflow-x-auto" data-testid="scan-summary">
-      <table className="text-xs border rounded-md bg-white">
+      <table className="whitespace-nowrap text-xs">
         <thead>
-          <tr className="border-b text-left text-gray-500">
-            <th className="px-3 py-1.5 font-medium">リソース</th>
-            <th className="px-3 py-1.5 font-medium text-right">検出</th>
-            <th className="px-3 py-1.5 font-medium text-right">新規</th>
-            <th className="px-3 py-1.5 font-medium text-right">更新</th>
-            <th className="px-3 py-1.5 font-medium text-right">削除</th>
-            <th className="px-3 py-1.5 font-medium text-right">Credential 作成</th>
-            <th className="px-3 py-1.5 font-medium text-right">Credential 更新</th>
+          <tr className="border-b text-left text-muted-foreground">
+            <th className="py-1.5 pr-6 font-medium">リソース</th>
+            <th className="py-1.5 pr-6 text-right font-medium">検出</th>
+            <th className="py-1.5 pr-6 text-right font-medium">新規</th>
+            <th className="py-1.5 pr-6 text-right font-medium">更新</th>
+            <th className="py-1.5 pr-6 text-right font-medium">削除</th>
+            <th className="py-1.5 pr-6 text-right font-medium">Credential 作成</th>
+            <th className="py-1.5 pr-6 text-right font-medium">Credential 更新</th>
           </tr>
         </thead>
         <tbody>
           {summary.map((item) => (
             <tr key={item.resource} className="border-b last:border-b-0">
-              <td className="px-3 py-1.5 whitespace-nowrap">
+              <td className="py-1.5 pr-6">
                 {SCAN_SUMMARY_RESOURCE_LABELS[item.resource] ?? item.resource}
               </td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{item.found}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{item.created ?? '-'}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{item.updated ?? '-'}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{item.deleted ?? '-'}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{item.credentialsCreated ?? '-'}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{item.credentialsUpdated ?? '-'}</td>
+              <td className="py-1.5 pr-6 text-right tabular-nums">{item.found}</td>
+              <td className="py-1.5 pr-6 text-right tabular-nums">{item.created ?? '-'}</td>
+              <td className="py-1.5 pr-6 text-right tabular-nums">{item.updated ?? '-'}</td>
+              <td className="py-1.5 pr-6 text-right tabular-nums">{item.deleted ?? '-'}</td>
+              <td className="py-1.5 pr-6 text-right tabular-nums">{item.credentialsCreated ?? '-'}</td>
+              <td className="py-1.5 pr-6 text-right tabular-nums">{item.credentialsUpdated ?? '-'}</td>
             </tr>
           ))}
         </tbody>
@@ -165,6 +167,13 @@ function ScanLogRow({
   const [entries, setEntries] = useState<ScanLogEntryItem[] | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
+
+  function handleRowClick(event: React.MouseEvent) {
+    // ボタンは自身の onClick で開閉する
+    if ((event.target as Element).closest('button')) return
+    // エラーの内容などをコピーするために文字を選んだときは、開閉しない
+    if (!window.getSelection()?.toString()) void handleToggle()
+  }
 
   async function handleToggle() {
     const next = !expanded
@@ -188,41 +197,44 @@ function ScanLogRow({
 
   return (
     <Fragment>
-      <tr className="border-b last:border-b-0" data-testid="scan-log-row">
-        {/* 日時表示はブラウザのタイムゾーンに依存するため SSR とのずれを許容する */}
-        <td className="px-4 py-2 whitespace-nowrap" suppressHydrationWarning>
-          {formatDateTime(item.startedAt)}
-        </td>
-        <td className="px-4 py-2">
-          <ScanLogStatusBadge status={item.status} startedAt={item.startedAt} />
-        </td>
-        <td className="px-4 py-2 whitespace-nowrap">{formatDuration(item.startedAt, item.finishedAt)}</td>
-        <td className="px-4 py-2 text-right tabular-nums">{item.locationsFound}</td>
-        <td className="px-4 py-2 text-right tabular-nums">{item.locationsNew}</td>
-        <td className="px-4 py-2 text-right tabular-nums">{item.locationsUpdated}</td>
-        <td className="px-4 py-2 text-right tabular-nums">{item.locationsDeleted}</td>
-        <td className="px-4 py-2 whitespace-nowrap">{formatTrigger(item)}</td>
-        <td className="px-4 py-2 text-right">
-          <button
-            onClick={handleToggle}
+      <TableRow className="cursor-pointer" data-testid="scan-log-row" onClick={handleRowClick}>
+        <Td className="pr-0">
+          <IconButton
+            label={expanded ? '詳細を閉じる' : '詳細を表示'}
+            icon={expanded ? <ChevronDown /> : <ChevronRight />}
             aria-expanded={expanded}
-            className="px-2 py-1 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            {expanded ? '詳細を閉じる' : '詳細を表示'}
-          </button>
-        </td>
-      </tr>
+            onClick={() => void handleToggle()}
+          />
+        </Td>
+        {/* 日時表示はブラウザのタイムゾーンに依存するため SSR とのずれを許容する */}
+        <Td className="whitespace-nowrap pl-2 text-foreground" suppressHydrationWarning>
+          {formatDateTime(item.startedAt)}
+        </Td>
+        <Td>
+          {displayStatus === 'success' ? (
+            SCAN_LOG_STATUS_LABELS.success
+          ) : (
+            <ScanLogStatusBadge status={item.status} startedAt={item.startedAt} />
+          )}
+        </Td>
+        <Td className="whitespace-nowrap">{formatDuration(item.startedAt, item.finishedAt)}</Td>
+        <Td className="text-right tabular-nums">{item.locationsFound}</Td>
+        <Td className="text-right tabular-nums">{item.locationsNew}</Td>
+        <Td className="text-right tabular-nums">{item.locationsUpdated}</Td>
+        <Td className="text-right tabular-nums">{item.locationsDeleted}</Td>
+        <Td className="whitespace-nowrap">{formatTrigger(item)}</Td>
+      </TableRow>
       {expanded && (
-        <tr className="border-b last:border-b-0 bg-gray-50">
+        <tr className="bg-muted">
           <td colSpan={9} className="px-4 py-3">
             {displayStatus === 'failed' && item.errorMessage && (
-              <p className="mb-2 text-xs text-red-600 break-words">{item.errorMessage}</p>
+              <p className="mb-2 text-xs text-danger [overflow-wrap:anywhere]">{item.errorMessage}</p>
             )}
             {item.summary && item.summary.length > 0 && (
               <ScanSummaryTable summary={item.summary} />
             )}
             {isLoading && <p className="text-xs text-muted-foreground">読み込み中...</p>}
-            {detailError && <p className="text-xs text-red-600">{detailError}</p>}
+            {detailError && <p role="alert" className="text-xs text-danger">{detailError}</p>}
             {entries !== null && entries.length === 0 && !item.errorMessage && (
               <p className="text-xs text-muted-foreground">記録された明細はありません。</p>
             )}
@@ -231,13 +243,13 @@ function ScanLogRow({
                 {entries.map((entry) => (
                   <li key={entry.sequence} className="flex items-start gap-2 text-xs">
                     <span
-                      className={`mt-1 inline-block w-2 h-2 shrink-0 rounded-full ${ENTRY_LEVEL_STYLES[entry.level] ?? 'bg-gray-400'}`}
+                      className={`mt-1 inline-block w-2 h-2 shrink-0 rounded-full ${ENTRY_LEVEL_STYLES[entry.level] ?? 'bg-muted-foreground'}`}
                       aria-hidden
                     />
                     <span className="min-w-0">
                       <span className="break-words">{entry.message}</span>
                       {entry.context && (
-                        <span className="ml-2 font-mono text-gray-400 break-all">
+                        <span className="ml-2 font-mono text-muted-foreground break-all">
                           {JSON.stringify(entry.context)}
                         </span>
                       )}

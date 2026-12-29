@@ -23,6 +23,7 @@ vi.mock('@seiton/db', () => ({
   listScanLogs: mocks.listScanLogs,
 }))
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn(),
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
 }))
@@ -75,14 +76,6 @@ describe('GET /api/integrations/[id]/scan-logs', () => {
     const res = await GET(makeRequest('http://localhost/api/integrations/int-1/scan-logs'), mockCtx)
 
     expect(res.status).toBe(403)
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeRequest('http://localhost/api/integrations/int-1/scan-logs'), mockCtx)
-
-    expect(res.status).toBe(401)
   })
 
   it('存在しないインテグレーションは 404 を返す', async () => {

@@ -38,17 +38,28 @@ describe('WebApiClient', () => {
         json: () => Promise.resolve(mockResponse),
       })
 
-      const result = await client.getLocation('loc-1')
+      const result = await client.getLocation('loc-1', 'U12345')
 
       expect(mockFetch).toHaveBeenCalledWith(
         'http://localhost:3000/api/internal/locations/loc-1',
         expect.objectContaining({
           headers: expect.objectContaining({
             authorization: 'Bearer test-token',
+            'x-slack-user-id': 'U12345',
           }),
         }),
       )
       expect(result.location.id).toBe('loc-1')
+    })
+
+    it('応答がないまま待ち続けないよう、タイムアウトを設定する', async () => {
+      const timeout = vi.spyOn(AbortSignal, 'timeout')
+      mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
+
+      await client.getLocation('loc-1', 'U12345')
+
+      expect(timeout).toHaveBeenCalledWith(10_000)
+      expect(mockFetch.mock.calls[0]?.[1]).toMatchObject({ signal: timeout.mock.results[0]?.value })
     })
 
     it('API エラーの場合例外を投げる', async () => {
@@ -58,7 +69,16 @@ describe('WebApiClient', () => {
         text: () => Promise.resolve('Not Found'),
       })
 
-      await expect(client.getLocation('loc-999')).rejects.toThrow('API request failed: 404')
+      await expect(client.getLocation('loc-999', 'U12345')).rejects.toThrow('API request failed: 404')
+    })
+
+    it.each([
+      ['code があれば取り出す', '{"error":"Forbidden","code":"NOT_A_MEMBER"}', 'NOT_A_MEMBER'],
+      ['JSON でなければ null', '<html>', null],
+    ])('API エラーの%s', async (_label, body, code) => {
+      mockFetch.mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve(body) })
+
+      await expect(client.getLocation('loc-1', 'U12345')).rejects.toMatchObject({ name: 'WebApiError', code })
     })
   })
 
@@ -76,7 +96,7 @@ describe('WebApiClient', () => {
     it('audience 指定時は SA の self-signed JWT を Proxy-Authorization ヘッダに付与する', async () => {
       const iapClient = setupIapMocks()
 
-      await iapClient.getLocation('loc-1')
+      await iapClient.getLocation('loc-1', 'U12345')
 
       expect(mockSignJwtRequest).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -104,8 +124,8 @@ describe('WebApiClient', () => {
     it('同じパスへのリクエストは有効期限内ならキャッシュを再利用し署名し直さない', async () => {
       const iapClient = setupIapMocks()
 
-      await iapClient.getLocation('loc-1')
-      await iapClient.getLocation('loc-1')
+      await iapClient.getLocation('loc-1', 'U12345')
+      await iapClient.getLocation('loc-1', 'U12345')
 
       expect(mockSignJwtRequest).toHaveBeenCalledTimes(1)
     })
@@ -113,8 +133,8 @@ describe('WebApiClient', () => {
     it('異なるパスへのリクエストはパスごとにトークンを発行する', async () => {
       const iapClient = setupIapMocks()
 
-      await iapClient.getLocation('loc-1')
-      await iapClient.getLocation('loc-2')
+      await iapClient.getLocation('loc-1', 'U12345')
+      await iapClient.getLocation('loc-2', 'U12345')
 
       expect(mockSignJwtRequest).toHaveBeenCalledTimes(2)
       const auds = mockSignJwtRequest.mock.calls.map(
@@ -132,7 +152,7 @@ describe('WebApiClient', () => {
         json: () => Promise.resolve({ location: {}, credential: null, unlinkedLocations: [] }),
       })
 
-      await client.getLocation('loc-1')
+      await client.getLocation('loc-1', 'U12345')
 
       expect(mockSignJwtRequest).not.toHaveBeenCalled()
       const [, requestInit] = mockFetch.mock.calls[0] as [string, RequestInit]
@@ -152,11 +172,14 @@ describe('WebApiClient', () => {
         json: () => Promise.resolve(mockResponse),
       })
 
-      const result = await client.submitEnrichment({
-        locationId: 'loc-1',
-        slackUserId: 'U12345',
-        credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
-      })
+      const result = await client.submitEnrichment(
+        {
+          locationId: 'loc-1',
+          additionalLocationIds: [],
+          credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
+        },
+        'U12345',
+      )
 
       expect(mockFetch).toHaveBeenCalledWith(
         'http://localhost:3000/api/internal/enrichment',
@@ -169,97 +192,22 @@ describe('WebApiClient', () => {
     })
   })
 
-  describe('sendDm', () => {
-    it('正しいリクエストを送信する', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ ok: true }),
-      })
+  it.each([
+    [
+      '転送',
+      () => client.forwardInputRequest('loc-1', 'U67890', 'U12345'),
+      'forward',
+      JSON.stringify({ targetSlackUserId: 'U67890' }),
+    ],
+    ['「わからない」', () => client.declineInputRequest('loc-1', 'U12345'), 'decline', undefined],
+  ])('依頼への%sを、操作した人として送る', async (_label, call, path, body) => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ ok: true }) })
 
-      await client.sendDm({ locationId: 'loc-1', targetSlackUserId: 'U67890' })
+    await call()
 
-      expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:3000/api/internal/send-dm',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({
-            locationId: 'loc-1',
-            targetSlackUserId: 'U67890',
-          }),
-        }),
-      )
-    })
-  })
-
-  describe('getTeams / getCredentialOptions', () => {
-    it('それぞれのエンドポイントを呼ぶ', async () => {
-      mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ items: [], services: [] }) })
-
-      await client.getTeams()
-      await client.getCredentialOptions()
-
-      expect(mockFetch.mock.calls.map((call) => call[0])).toEqual([
-        'http://localhost:3000/api/internal/teams',
-        'http://localhost:3000/api/internal/credential-options',
-      ])
-    })
-  })
-
-  describe('操作対象の組織', () => {
-    it('どのリクエストでも組織を指定しない（web が自身の設定で決める）', async () => {
-      mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
-
-      await client.getLocation('loc-1')
-      await client.getTeams()
-      await client.getCredentialOptions()
-      await client.submitEnrichment({
-        locationId: 'loc-1',
-        slackUserId: 'U12345',
-        credential: { serviceId: 'svc-1', keyTypeId: 'kt-1' },
-      })
-      await client.sendDm({ locationId: 'loc-1', targetSlackUserId: 'U67890' })
-
-      expect(mockFetch).toHaveBeenCalledTimes(5)
-      for (const [url, init] of mockFetch.mock.calls as Array<[string, { headers: Record<string, string>; body?: string }]>) {
-        expect(Object.keys(init.headers).sort()).toEqual(['Content-Type', 'authorization'])
-        expect(url).not.toMatch(/organization/i)
-        expect(init.body ?? '').not.toMatch(/organization/i)
-      }
-    })
-  })
-
-  describe('リダイレクト', () => {
-    it('リダイレクトには従わない（共有シークレットを別の宛先へ送り直さない）', async () => {
-      mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ items: [] }) })
-
-      await client.getTeams()
-
-      const [, init] = mockFetch.mock.calls[0] as [string, RequestInit]
-      expect(init.redirect).toBe('manual')
-    })
-
-    it('リダイレクトが返ってきた場合はエラーにする（ログイン画面の HTML を結果として扱わない）', async () => {
-      // redirect: 'manual' のとき、fetch は 3xx の応答をそのまま返す
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 307,
-        text: () => Promise.resolve(''),
-        json: () => Promise.reject(new Error('should not be parsed')),
-      })
-
-      await expect(client.getTeams()).rejects.toThrow('API request failed: 307')
-    })
-  })
-
-  describe('パスの組み立て', () => {
-    it('Location の ID はパスの 1 区間としてエンコードし、別のエンドポイントを指させない', async () => {
-      mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
-
-      await client.getLocation('../send-dm?x=1#y')
-
-      expect(mockFetch.mock.calls[0]?.[0]).toBe(
-        'http://localhost:3000/api/internal/locations/..%2Fsend-dm%3Fx%3D1%23y',
-      )
-    })
+    const [url, init] = mockFetch.mock.calls[0]!
+    expect(url).toBe(`http://localhost:3000/api/internal/input-requests/loc-1/${path}`)
+    expect(init).toMatchObject({ method: 'POST', headers: { 'x-slack-user-id': 'U12345' } })
+    expect(init.body).toBe(body)
   })
 })

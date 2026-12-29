@@ -4,24 +4,42 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-  Inbox, Package, Plug, LogOut, Users, UserRound, Settings, NotebookText, Menu, X,
+  Inbox, Package, Plug, LogOut, Users, UserRound, Settings, NotebookText, Menu, X, type LucideIcon,
 } from 'lucide-react'
 import { isActiveNavPath } from '@/lib/nav'
 
-const navItems = [
+type NavItem = {
+  href: string
+  /** 選択中とみなすパス。省略すると href と同じ */
+  activePath?: string
+  label: string
+  icon: LucideIcon
+}
+
+const navItems: NavItem[] = [
   { href: '/inbox', label: 'Task', icon: Inbox },
   { href: '/inventory', label: 'Inventory', icon: Package },
   { href: '/notes', label: 'Notes', icon: NotebookText },
   { href: '/teams', label: 'Teams', icon: Users },
   { href: '/users', label: 'Users', icon: UserRound },
   { href: '/integrations', label: 'Integrations', icon: Plug },
-  { href: '/settings/services', label: 'Settings', icon: Settings },
+  { href: '/settings/services', activePath: '/settings', label: 'Settings', icon: Settings },
 ]
 
 export type DashboardShellProps = {
   email: string
   signOutAction: () => Promise<void>
+  /** 公開デモか。デモであることを伝え、ログインがないためサインアウトを出さない */
+  isDemo?: boolean
   children: React.ReactNode
+}
+
+function DemoBanner() {
+  return (
+    <p className="shrink-0 border-b border-info-border bg-info-subtle px-4 py-2 text-center text-xs text-info">
+      デモ環境です。データは架空のもので、変更は保存されません。実際の認証情報は入力しないでください。
+    </p>
+  )
 }
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
@@ -29,8 +47,8 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <nav className="flex-1 px-3 py-4 space-y-1">
-      {navItems.map(({ href, label, icon: Icon }) => {
-        const active = isActiveNavPath(pathname, href)
+      {navItems.map(({ href, activePath = href, label, icon: Icon }) => {
+        const active = isActiveNavPath(pathname, activePath)
         return (
           <Link
             key={href}
@@ -64,7 +82,7 @@ function SignOutButton({ signOutAction }: { signOutAction: () => Promise<void> }
   )
 }
 
-export function DashboardShell({ email, signOutAction, children }: DashboardShellProps) {
+export function DashboardShell({ email, signOutAction, isDemo = false, children }: DashboardShellProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
@@ -103,9 +121,11 @@ export function DashboardShell({ email, signOutAction, children }: DashboardShel
               </button>
             </div>
             <NavLinks onNavigate={() => setMenuOpen(false)} />
-            <div className="px-3 py-4 border-t">
-              <SignOutButton signOutAction={signOutAction} />
-            </div>
+            {!isDemo && (
+              <div className="px-3 py-4 border-t">
+                <SignOutButton signOutAction={signOutAction} />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -117,12 +137,17 @@ export function DashboardShell({ email, signOutAction, children }: DashboardShel
           <p className="text-xs text-muted-foreground mt-0.5 truncate">{email}</p>
         </div>
         <NavLinks />
-        <div className="px-3 py-4 border-t">
-          <SignOutButton signOutAction={signOutAction} />
-        </div>
+        {!isDemo && (
+          <div className="px-3 py-4 border-t">
+            <SignOutButton signOutAction={signOutAction} />
+          </div>
+        )}
       </aside>
 
-      <main className="flex-1 overflow-auto min-h-0">{children}</main>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {isDemo && <DemoBanner />}
+        <main className="flex-1 overflow-auto min-h-0">{children}</main>
+      </div>
     </div>
   )
 }

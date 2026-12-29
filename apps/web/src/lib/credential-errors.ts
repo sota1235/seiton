@@ -41,6 +41,8 @@ export function credentialErrorResponse(
     switch (err.code) {
       case 'NOT_FOUND':
         return notFoundResponse(notFoundStatus, err.message)
+      case 'ALREADY_LINKED':
+        return NextResponse.json({ error: err.message, code: err.code }, { status: 409 })
       // 未知のコードは変換せず 500 にする（マッピング漏れに気づけるようにする）
       default:
         return null
@@ -65,6 +67,8 @@ export function credentialErrorResponse(
     case 'ISSUER_STILL_ACTIVE':
     case 'NOT_ARCHIVED':
     case 'ARCHIVED':
+    case 'ALREADY_REPLACED':
+    case 'INVALID_SUCCESSOR':
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 })
     default:
       return null

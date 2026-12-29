@@ -2,7 +2,11 @@
 
 import { Dialog } from './dialog'
 import { useState, useEffect, useMemo } from 'react'
-import { Loader2, Search } from 'lucide-react'
+import { LoadingIndicator } from './loading-indicator'
+import { Button } from './ui/button'
+import { SearchInput, Select } from './ui/field'
+import { TypeFilterSelect } from './type-filter-select'
+import type { ServiceTypeOption } from './service-type-select'
 
 export type PickerCandidate = {
   id: string
@@ -10,6 +14,28 @@ export type PickerCandidate = {
   sublabel: string | null
   /** 選択不可（既に追加済み等）。右側に disabledLabel が表示される */
   disabled: boolean
+  /** typeFilterLabel を指定したときの絞り込みに使う */
+  service?: { id: string; name: string }
+  type?: { id: string; name: string }
+}
+
+/** 候補に含まれるサービスとタイプを、絞り込みの選択肢にする（該当のない選択肢は出さない） */
+export function serviceTypeOptions(candidates: PickerCandidate[]): ServiceTypeOption[] {
+  const services = new Map<string, { name: string; types: Map<string, string> }>()
+  for (const { service, type } of candidates) {
+    if (!service) continue
+    const entry = services.get(service.id) ?? { name: service.name, types: new Map() }
+    if (type) entry.types.set(type.id, type.name)
+    services.set(service.id, entry)
+  }
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'ja')
+  return [...services]
+    .map(([id, { name, types }]) => ({
+      id,
+      name,
+      types: [...types].map(([typeId, typeName]) => ({ id: typeId, name: typeName })).sort(byName),
+    }))
+    .sort(byName)
 }
 
 export type MultiSelectPickerDialogProps = {
@@ -32,14 +58,20 @@ export type MultiSelectPickerDialogProps = {
    * ダイアログを開いた直後にも空文字で 1 度呼ばれるため、初期ロードもこの関数が担う
    */
   onQueryChange?: (query: string) => void
+  /** 指定すると、候補の service / type での絞り込みを表示する。値はタイプの呼び名（例: キータイプ） */
+  typeFilterLabel?: string
+  /** 候補の上に出す案内（候補が全件ではないときなど） */
+  notice?: string | null
 }
 
 /** 検索付きの複数選択ダイアログ。候補の追加系操作（ノート紐付け・メンバー追加等）で共用する */
 export function MultiSelectPickerDialog({
   open, title, searchPlaceholder, disabledLabel, submitLabel, submittingLabel,
-  candidates, loading, onClose, onSubmit, isSubmitting, onQueryChange,
+  candidates, loading, onClose, onSubmit, isSubmitting, onQueryChange, typeFilterLabel, notice,
 }: MultiSelectPickerDialogProps) {
   const [query, setQuery] = useState('')
+  const [serviceId, setServiceId] = useState('')
+  const [typeId, setTypeId] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [prevOpen, setPrevOpen] = useState(false)
 
@@ -50,6 +82,8 @@ export function MultiSelectPickerDialog({
     setPrevOpen(open)
     if (open) {
       setQuery('')
+      setServiceId('')
+      setTypeId('')
       setSelected(new Set())
     }
   }
@@ -72,11 +106,14 @@ export function MultiSelectPickerDialog({
     // サーバー検索モードでは candidates が検索結果そのもの
     if (onQueryChange) return candidates
     const q = query.trim().toLowerCase()
-    if (!q) return candidates
     return candidates.filter((c) =>
-      c.label.toLowerCase().includes(q) || (c.sublabel?.toLowerCase().includes(q) ?? false),
+      (!serviceId || c.service?.id === serviceId) &&
+      (!typeId || c.type?.id === typeId) &&
+      (!q || c.label.toLowerCase().includes(q) || (c.sublabel?.toLowerCase().includes(q) ?? false)),
     )
-  }, [candidates, query, onQueryChange])
+  }, [candidates, query, serviceId, typeId, onQueryChange])
+
+  const services = useMemo(() => serviceTypeOptions(candidates), [candidates])
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -100,32 +137,54 @@ export function MultiSelectPickerDialog({
     <Dialog open={open} onClose={onClose} title={title} className="max-w-lg">
 
       <div className="p-5 space-y-3">
-        <div className="relative">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={searchPlaceholder}
-            className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
-          />
-        </div>
+        <SearchInput
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={searchPlaceholder}
+          aria-label="候補を検索"
+        />
+
+        {typeFilterLabel && (
+          <div className="grid grid-cols-2 gap-2">
+            <Select
+              aria-label="サービス"
+              value={serviceId}
+              onChange={(e) => {
+                setServiceId(e.target.value)
+                setTypeId('')
+              }}
+            >
+              <option value="">すべてのサービス</option>
+              {services.map((svc) => (
+                <option key={svc.id} value={svc.id}>
+                  {svc.name}
+                </option>
+              ))}
+            </Select>
+            <TypeFilterSelect
+              label={typeFilterLabel}
+              value={typeId}
+              onChange={setTypeId}
+              serviceSelected={serviceId !== ''}
+              types={services.find((svc) => svc.id === serviceId)?.types ?? []}
+            />
+          </div>
+        )}
+
+        {notice && !loading && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
 
         <div className="border rounded-md max-h-72 overflow-y-auto">
           {loading ? (
-            <div className="flex items-center justify-center py-8 text-muted-foreground">
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
-              <span className="text-sm">読み込み中...</span>
-            </div>
+            <LoadingIndicator className="py-8" />
           ) : filtered.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-8">候補が見つかりませんでした。</p>
+            <p className="text-sm text-muted-foreground text-center py-8">候補が見つかりませんでした。</p>
           ) : (
             <ul className="divide-y">
               {filtered.map((c) => (
                 <li key={c.id}>
                   <label
                     className={`flex items-center gap-3 px-3 py-2 ${
-                      c.disabled ? 'opacity-50' : 'hover:bg-gray-50 cursor-pointer'
+                      c.disabled ? 'opacity-50' : 'hover:bg-muted/50 cursor-pointer'
                     }`}
                   >
                     <input
@@ -135,13 +194,13 @@ export function MultiSelectPickerDialog({
                       onChange={() => toggle(c.id)}
                     />
                     <span className="min-w-0">
-                      <span className="block text-sm text-gray-900 truncate">{c.label}</span>
+                      <span className="block text-sm text-foreground truncate">{c.label}</span>
                       {c.sublabel && (
-                        <span className="block text-xs text-gray-500 truncate">{c.sublabel}</span>
+                        <span className="block text-xs text-muted-foreground truncate">{c.sublabel}</span>
                       )}
                     </span>
                     {c.disabled && (
-                      <span className="ml-auto text-xs text-gray-400 shrink-0">{disabledLabel}</span>
+                      <span className="ml-auto text-xs text-muted-foreground shrink-0">{disabledLabel}</span>
                     )}
                   </label>
                 </li>
@@ -151,29 +210,18 @@ export function MultiSelectPickerDialog({
         </div>
 
         <div className="flex items-center justify-between pt-1">
-          <span className="text-xs text-gray-500">{effectiveSelected.size} 件選択中</span>
+          <span className="text-xs text-muted-foreground">{effectiveSelected.size} 件選択中</span>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-            >
-              キャンセル
-            </button>
-            <button
+            <Button onClick={onClose}>キャンセル</Button>
+            <Button
+              variant="primary"
               onClick={handleSubmit}
-              disabled={isSubmitting || effectiveSelected.size === 0}
-              className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
+              disabled={effectiveSelected.size === 0}
+              busy={isSubmitting}
+              busyLabel={submittingLabel}
             >
-              {isSubmitting ? (
-                <span className="flex items-center gap-1.5">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  {submittingLabel}
-                </span>
-              ) : (
-                submitLabel
-              )}
-            </button>
+              {submitLabel}
+            </Button>
           </div>
         </div>
       </div>

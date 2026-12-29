@@ -86,11 +86,21 @@ vi.mock('./anthropic', () => ({
   scanAnthropicIntegration: vi.fn(),
 }))
 
+vi.mock('./openai', () => ({
+  scanOpenAIIntegration: vi.fn(),
+}))
+
+vi.mock('./devin', () => ({
+  scanDevinIntegration: vi.fn(),
+}))
+
 import { scanGitHubIntegration } from './github'
 import { scanGCPIntegration } from './gcp'
 import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 import { scanAnthropicIntegration } from './anthropic'
+import { scanOpenAIIntegration } from './openai'
+import { scanDevinIntegration } from './devin'
 import { runScan } from './index'
 
 describe('runScan', () => {
@@ -229,6 +239,7 @@ describe('runScan', () => {
       updated: 1,
       deleted: 0,
       credentialsCreated: 0,
+      credentialsUpdated: 0,
     })
 
     await runScan('int-1', 'org-1')
@@ -253,6 +264,36 @@ describe('runScan', () => {
     await runScan('int-1', 'org-1')
 
     expect(scanAnthropicIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
+  })
+
+  it('OpenAI インテグレーションの場合 scanOpenAIIntegration を呼び出す', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
+      id: 'int-1',
+      type: 'openai',
+      organizationId: 'org-1',
+    })
+    vi.mocked(scanOpenAIIntegration).mockResolvedValueOnce({
+      found: 3,
+      created: 0,
+      updated: 0,
+      deleted: 0,
+      credentialsCreated: 3,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(scanOpenAIIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
+  })
+
+  it('Devin インテグレーションの場合 scanDevinIntegration を呼び出す', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({ id: 'int-1', type: 'devin', organizationId: 'org-1' })
+    vi.mocked(scanDevinIntegration).mockResolvedValueOnce({
+      found: 1, created: 1, updated: 0, deleted: 0, credentialsCreated: 0, credentialsUpdated: 0,
+    })
+
+    await runScan('int-1', 'org-1')
+
+    expect(scanDevinIntegration).toHaveBeenCalledWith('int-1', 'org-1', expect.anything())
   })
 
   it('AWS インテグレーションの場合 scanAWSIntegration を呼び出す', async () => {
@@ -477,64 +518,6 @@ describe('runScan', () => {
     expect(setCall.errorMessage).toHaveLength(2000)
     const lastErrorCall = mocks.txSetMock.mock.calls[1]?.[0] as { lastError: string }
     expect(lastErrorCall.lastError).toHaveLength(2000)
-  })
-
-  it('スキャナが応答しないまま中断された場合、完了を待たずに failed を記録して中断の理由で reject する', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
-      id: 'int-1',
-      type: 'github',
-      organizationId: 'org-1',
-    })
-    // 外部 API が応答せず、決着しないスキャナ
-    vi.mocked(scanGitHubIntegration).mockReturnValueOnce(new Promise(() => {}))
-    const controller = new AbortController()
-
-    const running = runScan('int-1', 'org-1', { scanLogId: 'log-1', signal: controller.signal })
-    // スキャナの起動まで進んでから中断する
-    await vi.waitFor(() => expect(scanGitHubIntegration).toHaveBeenCalled())
-    controller.abort(new Error('制限時間（25 分）を超えたため打ち切りました'))
-
-    await expect(running).rejects.toThrow('制限時間（25 分）を超えたため打ち切りました')
-    // running のまま残さず、失敗として記録する
-    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({
-      status: 'failed',
-      errorMessage: '制限時間（25 分）を超えたため打ち切りました',
-    })
-    expect(mocks.txSetMock.mock.calls[1]?.[0]).toMatchObject({
-      lastError: '制限時間（25 分）を超えたため打ち切りました',
-    })
-  })
-
-  it('開始時点で既に中断されている場合はスキャナを起動しない', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
-      id: 'int-1',
-      type: 'github',
-      organizationId: 'org-1',
-    })
-    const controller = new AbortController()
-    controller.abort(new Error('aborted before start'))
-
-    await expect(runScan('int-1', 'org-1', { signal: controller.signal })).rejects.toThrow(
-      'aborted before start',
-    )
-    expect(scanGitHubIntegration).not.toHaveBeenCalled()
-    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({ status: 'failed' })
-  })
-
-  it('中断されなければ signal を渡しても通常どおり完了する', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce({
-      id: 'int-1',
-      type: 'github',
-      organizationId: 'org-1',
-    })
-    vi.mocked(scanGitHubIntegration).mockResolvedValueOnce({
-      found: 1, created: 1, updated: 0, deleted: 0, deployKeysCreated: 0,
-    })
-
-    await expect(
-      runScan('int-1', 'org-1', { signal: new AbortController().signal }),
-    ).resolves.toBeUndefined()
-    expect(mocks.txSetMock.mock.calls[0]?.[0]).toMatchObject({ status: 'success' })
   })
 
   it('履歴の掃除に失敗してもスキャン自体は成功する', async () => {

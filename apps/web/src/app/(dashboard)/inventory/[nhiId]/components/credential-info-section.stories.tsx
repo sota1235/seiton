@@ -65,6 +65,25 @@ export const RotationDueNeverRotated: Story = {
   },
 }
 
+export const ExpiringSoon: Story = {
+  args: {
+    credential: {
+      ...baseCredential,
+      lastRotatedAt: new Date(now.getTime() - 70 * 86400000).toISOString(),
+      issuerExpiresAt: new Date(now.getTime() + 12 * 86400000).toISOString(),
+    },
+  },
+}
+
+export const Expired: Story = {
+  args: {
+    credential: {
+      ...baseCredential,
+      issuerExpiresAt: new Date(now.getTime() - 3 * 86400000).toISOString(),
+    },
+  },
+}
+
 export const MinimalCredential: Story = {
   args: {
     credential: {

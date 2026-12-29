@@ -10,7 +10,7 @@ import { isExternalMarkdownUrl, sanitizeMarkdownUrl } from '@/lib/markdown-url'
 /**
  * ユーザーが書いた Markdown を安全に描画するコンポーネント。
  *
- * XSS 対策の方針（詳細は docs/spec-note.md §9.6 を参照）:
+ * XSS 対策の方針（詳細は docs/specs/spec-note.md §9.6 を参照）:
  * 1. react-markdown は AST から React 要素を組み立てるため dangerouslySetInnerHTML を使わない
  * 2. rehype-raw を入れないので生 HTML は要素にならない。さらに remarkHtmlAsText で
  *    ただのテキストへ落とし、書いた内容が黙って消えないようにする

@@ -1,11 +1,7 @@
-import { runJobWithTimeout } from './run-job-with-timeout'
-import { SCAN_JOB_TIMEOUT_SECONDS } from './types'
 import type {
-  DrainOptions,
   DrainResult,
   EnqueueScanResult,
   ScanJobData,
-  ScanJobHandler,
   ScanQueue,
   ScanWorker,
 } from './types'
@@ -15,7 +11,7 @@ import type {
  *
  * pg-boss なしで ScanQueue / ScanWorker の契約を満たす。アプリ側の
  * 単体テストと、インターフェースだけに依存できていることの常時検証に使う
- * （docs/spec-scan-async-execution.md §2.3 の規律 5）。
+ * （docs/specs/spec-scan-async-execution.md §2.3 の規律 5）。
  */
 export class InMemoryScanQueue implements ScanQueue, ScanWorker {
   /** キュー待ちのジョブ（テストから参照可能） */
@@ -48,32 +44,26 @@ export class InMemoryScanQueue implements ScanQueue, ScanWorker {
     return { enqueued: true }
   }
 
-  async drainScanQueue(handler: ScanJobHandler, options?: DrainOptions): Promise<DrainResult> {
+  async drainScanQueue(
+    handler: (data: ScanJobData) => Promise<void>,
+    _options?: { maxMillis?: number },
+  ): Promise<DrainResult> {
     if (!this.started) {
       throw new Error('InMemoryScanQueue is not started')
     }
-    const jobTimeoutMillis = options?.jobTimeoutMillis ?? SCAN_JOB_TIMEOUT_SECONDS * 1000
     let processed = 0
     let failed = 0
-    let timedOut = 0
     while (this.pendingJobs.length > 0) {
       const job = this.pendingJobs.shift()
       if (!job) break
-      const outcome = await runJobWithTimeout((signal) => handler(job, { signal }), {
-        timeoutMillis: jobTimeoutMillis,
-      })
-      if (outcome.status === 'fulfilled') {
+      try {
+        await handler(job)
         processed++
-        continue
-      }
-      // 実実装では fail → リトライ。テスト用途では失敗件数の集計のみ行う
-      failed++
-      if (outcome.status === 'timed_out') {
-        // 実実装と同じく、時間上限で打ち切ったら続きは処理しない
-        timedOut++
-        return { processed, failed, timedOut, drained: false }
+      } catch {
+        // 実実装では fail → リトライ。テスト用途では失敗件数の集計のみ行う
+        failed++
       }
     }
-    return { processed, failed, timedOut, drained: true }
+    return { processed, failed, drained: true }
   }
 }

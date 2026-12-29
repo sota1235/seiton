@@ -6,7 +6,7 @@ export type ErrorBannerProps = {
 /** フォームやダイアログ内に出す、操作失敗の理由。サーバーが返したメッセージをそのまま表示する */
 export function ErrorBanner({ message, className = '' }: ErrorBannerProps) {
   return (
-    <div className={`text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2 ${className}`}>
+    <div role="alert" className={`text-sm text-danger bg-danger-subtle border border-danger-border rounded-md px-3 py-2 ${className}`}>
       {message}
     </div>
   )

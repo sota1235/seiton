@@ -1,6 +1,6 @@
 /**
  * スキャン実行ログ（scan_logs / scan_log_entries）のステータスモデル。
- * scanner（記録側）と web（表示側）で共有する。仕様は docs/spec-scan-logs.md を参照。
+ * scanner（記録側）と web（表示側）で共有する。仕様は docs/specs/spec-scan-logs.md を参照。
  */
 
 export type ScanLogStatus = 'queued' | 'running' | 'success' | 'partial' | 'failed' | 'interrupted'
@@ -49,6 +49,10 @@ export const SCAN_SUMMARY_RESOURCE_LABELS: Record<string, string> = {
   cloudflare_account_api_tokens: 'Account API Token',
   onepassword_vault_items: 'Vault アイテム',
   anthropic_api_keys: 'API キー',
+  openai_project_api_keys: 'プロジェクトの API キー',
+  openai_admin_api_keys: 'Admin API Key',
+  devin_secrets: 'Secrets',
+  devin_service_user_api_keys: 'Service User API Key',
 }
 
 export const SCAN_LOG_STATUS_LABELS: Record<ScanLogStatus, string> = {

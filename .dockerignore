@@ -1,0 +1,28 @@
+# イメージのビルドに不要なもの・秘密情報を、ビルドコンテキストに入れない。
+# .gitignore と違い、パターンはルート起点になる（どの階層にも当てるには **/ を付ける）
+
+# 環境変数・認証情報
+**/.env*
+!**/.env.example
+**/gha-creds-*.json
+**/*-key.json
+**/service-account*.json
+**/*.pem
+apps/web/e2e/.auth
+
+# Git
+.git
+
+# 依存・ビルド成果物（イメージの中で作り直す）
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/storybook-static
+**/*.tsbuildinfo
+
+# テストの出力・ログ・ローカルのデータ
+**/test-results
+**/playwright-report
+**/*.log
+postgres_data

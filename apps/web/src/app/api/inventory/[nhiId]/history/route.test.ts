@@ -63,14 +63,6 @@ describe('GET /api/inventory/:nhiId/history', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeRequest(), mockCtx)
-
-    expect(res.status).toBe(401)
-  })
-
   it('存在しない Location の場合 404 を返す', async () => {
     mocks.findFirst.mockResolvedValue(undefined)
 

@@ -40,6 +40,8 @@ test.describe('主要ページのスモークテスト', () => {
     '/users',
     '/integrations',
     '/settings/services',
+    '/settings/api-tokens',
+    '/settings/organization',
   ]
 
   for (const pagePath of paths) {

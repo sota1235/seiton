@@ -1,6 +1,7 @@
 'use client'
 
 import { Lock } from 'lucide-react'
+import { Badge } from './ui/badge'
 
 export type ManagedBadgeProps = {
   /** ツールチップに表示するインテグレーション表示名。未指定なら汎用文言 */
@@ -19,12 +20,8 @@ export function ManagedBadge({ integrationName, className }: ManagedBadgeProps) 
     : 'インテグレーション接続中は seiton が自動管理しています'
 
   return (
-    <span
-      title={title}
-      className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded border bg-indigo-50 text-indigo-700 border-indigo-200 shrink-0 ${className ?? ''}`}
-    >
-      <Lock className="w-3 h-3" />
+    <Badge icon={<Lock />} title={title} className={className}>
       seiton 管理
-    </span>
+    </Badge>
   )
 }

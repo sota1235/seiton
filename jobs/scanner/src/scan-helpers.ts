@@ -2,8 +2,8 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
 // DB 接続は引数（db / トランザクション）で受け取るため、ここではテーブル定義と型のみ import する
 import { identityCredentials, identityLocations, integrations } from '@seiton/db'
-import type { db as Db } from '@seiton/db'
-import type { ScanSummaryItem } from '@seiton/shared'
+import type { Actor, db as Db } from '@seiton/db'
+import type { LocationArchivedReason, OwnerLabel, ScanSummaryItem } from '@seiton/shared'
 
 type Tx = Parameters<Parameters<(typeof Db)['transaction']>[0]>[0]
 
@@ -21,7 +21,7 @@ export type ScanResult = {
 }
 
 /** スキャナが行う操作の監査ログ上の操作者 */
-export const SYSTEM_ACTOR = { actorType: 'system', actorId: null } as const
+export const SYSTEM_ACTOR = { actorType: 'system', actorId: null } as const satisfies Actor
 
 /**
  * スキャン対象のインテグレーションを取得し、組織と種別を確認する。
@@ -53,6 +53,11 @@ export async function loadIntegrationOfType(
 export function extractSetterEmail(tags: Record<string, string> | null | undefined): string | null {
   if (!tags) return null
   return tags['created_by'] ?? tags['owner'] ?? tags['creator'] ?? null
+}
+
+/** キーと値の組になったラベルを、照合に使う並びにする */
+export function toOwnerLabels(source: Record<string, string>): OwnerLabel[] {
+  return Object.entries(source).map(([key, value]) => ({ key, value }))
 }
 
 /**
@@ -111,6 +116,7 @@ export async function upsertScannedLocation(
       rawMetadata: params.rawMetadata,
       ...setter,
       archivedAt: null,
+      archivedReason: null,
       updatedAt: new Date(),
     })
     .where(eq(identityLocations.id, existing.id))
@@ -132,7 +138,7 @@ export function escapeLikePattern(value: string): string {
 /** softDeleteMissingLocations が必要とする最小限のトランザクション形状 */
 type SoftDeleteTx = {
   update(table: typeof identityLocations): {
-    set(values: { archivedAt: Date; updatedAt: Date }): {
+    set(values: { archivedAt: Date; archivedReason: LocationArchivedReason | null; updatedAt: Date }): {
       where(condition: SQL | undefined): { returning(): Promise<unknown[]> }
     }
   }
@@ -146,6 +152,7 @@ type SoftDeleteTx = {
  * - `excludeConditions` には「取得に失敗したため見えなかっただけ」のリソースを
  *   除外する条件（notLike 等）を渡す。パターンに埋め込む値は必ず
  *   escapeLikePattern でエスケープすること
+ * - `archivedReason` は、通常の消失と案内を分けたいときだけ渡す。対象は `onlyCondition` で絞る
  *
  * この処理はスキャン失敗を「0 件」と誤認するとインベントリを全削除してしまう、
  * プロダクトで最も破壊的な箇所のため、各スキャナで個別に実装せずここに集約する。
@@ -156,12 +163,15 @@ export async function softDeleteMissingLocations(
     integrationId: string
     seenIdentifiers: string[]
     excludeConditions?: SQL[]
+    onlyCondition?: SQL
+    archivedReason?: LocationArchivedReason
   },
 ): Promise<number> {
   const conditions: (SQL | undefined)[] = [
     eq(identityLocations.integrationId, params.integrationId),
     isNull(identityLocations.archivedAt),
     ...(params.excludeConditions ?? []),
+    params.onlyCondition,
   ]
   if (params.seenIdentifiers.length > 0) {
     conditions.push(notInArray(identityLocations.identifier, params.seenIdentifiers))
@@ -169,10 +179,29 @@ export async function softDeleteMissingLocations(
 
   const deleted = await tx
     .update(identityLocations)
-    .set({ archivedAt: new Date(), updatedAt: new Date() })
+    .set({ archivedAt: new Date(), archivedReason: params.archivedReason ?? null, updatedAt: new Date() })
     .where(and(...conditions))
     .returning()
   return deleted.length
+}
+
+/**
+ * アーカイブの理由を取り消す。API が再び有効になり一覧を取得できたのに見つからなかった Location は、
+ * 「API が無効」ではなく「削除された」ものなので、通常のアーカイブに戻す。
+ * 見つかった Location の理由は upsertScannedLocation が消すため、upsert の後に呼ぶこと
+ */
+export async function clearLocationArchivedReason(
+  tx: Pick<Tx, 'update'>,
+  params: { integrationId: string; reason: LocationArchivedReason; excludeConditions: SQL[] },
+): Promise<void> {
+  await tx
+    .update(identityLocations)
+    .set({ archivedReason: null, updatedAt: new Date() })
+    .where(and(
+      eq(identityLocations.integrationId, params.integrationId),
+      eq(identityLocations.archivedReason, params.reason),
+      ...params.excludeConditions,
+    ))
 }
 
 /**
@@ -186,6 +215,11 @@ export function shouldUpdateLastUsedAt(stored: Date | null, fetched: Date | null
   if (!fetched) return false
   if (!stored) return true
   return fetched.getTime() > stored.getTime()
+}
+
+/** 発行元の有効期限が、保存済みの値から変わったか（延長・短縮・期限の撤廃を反映するため） */
+export function issuerExpiryChanged(stored: Date | null | undefined, fetched: Date | null): boolean {
+  return (stored?.getTime() ?? null) !== (fetched?.getTime() ?? null)
 }
 
 /** syncCredentialPresence が必要とする最小限のトランザクション形状 */
@@ -241,6 +275,16 @@ export type SyncCredentialPresenceParams = {
    * 外れて生きたキーをアーカイブできてしまうため（spec-inventory-lifecycle.md §6.2）
    */
   complete: boolean
+  /**
+   * 一覧を複数の単位（Google Cloud のプロジェクトなど）に分けて取得する場合に渡す。
+   * 失敗した単位の Credential だけを消失判定から外し、残りは通常どおり判定する
+   */
+  scopes?: {
+    /** 検出できた Credential の id → 単位 */
+    byCredentialId: Map<string, string>
+    /** 一覧を完全には取得できなかった単位 */
+    failed: string[]
+  }
   now?: Date
 }
 
@@ -316,6 +360,20 @@ export async function syncCredentialPresence(
     }
   }
 
+  const idsByScope = new Map<string, string[]>()
+  for (const [id, scope] of params.scopes?.byCredentialId ?? []) {
+    idsByScope.set(scope, [...(idsByScope.get(scope) ?? []), id])
+  }
+  for (const [scope, ids] of idsByScope) {
+    await tx
+      .update(identityCredentials)
+      .set({ issuerScope: scope })
+      .where(and(
+        inArray(identityCredentials.id, ids),
+        sql`${identityCredentials.issuerScope} IS DISTINCT FROM ${scope}`,
+      ))
+  }
+
   if (!params.complete) return
 
   const missingConditions: (SQL | undefined)[] = [
@@ -326,6 +384,11 @@ export async function syncCredentialPresence(
   ]
   if (seen.length > 0) {
     missingConditions.push(notInArray(identityCredentials.id, seen))
+  }
+  if (params.scopes && params.scopes.failed.length > 0) {
+    // 単位が未記録（NULL）の行は NOT IN の結果が NULL になり、判定から外れる。
+    // 失敗した単位のものかもしれないため、この挙動でよい
+    missingConditions.push(notInArray(identityCredentials.issuerScope, params.scopes.failed))
   }
 
   await tx

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => {
   const tenantFindFirst = vi.fn()
-  const integrationsFindFirst = vi.fn()
+  const integrationsFindMany = vi.fn()
 
   const insertReturning = vi.fn()
   // 引数の型を明示しないと vi.fn の calls が空タプルに推論され、mock.calls[0] を参照できない
@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => {
 
   return {
     tenantFindFirst,
-    integrationsFindFirst,
+    integrationsFindMany,
     insert,
     insertValues,
     onConflictDoUpdate,
@@ -33,7 +33,7 @@ vi.mock('../index', () => ({
   db: {
     query: {
       gcpTenantServiceAccounts: { findFirst: mocks.tenantFindFirst },
-      integrations: { findFirst: mocks.integrationsFindFirst },
+      integrations: { findMany: mocks.integrationsFindMany },
     },
     insert: mocks.insert,
     update: mocks.update,
@@ -92,12 +92,14 @@ describe('recordTenantServiceAccount', () => {
       agentsProjectId: 'seiton-agents-staging',
       accountId: 'tenant-org1',
       email: ROW.email,
+      uniqueId: '101308040572104320377',
     })
 
     expect(result).toEqual(ROW)
     const conflictArg = mocks.onConflictDoUpdate.mock.calls[0]?.[0]
     expect(conflictArg?.set['status']).toBe('active')
     expect(conflictArg?.set['disabledAt']).toBeNull()
+    expect(conflictArg?.set['uniqueId']).toBe('101308040572104320377')
   })
 
   it('INSERT が行を返さない場合は例外にする', async () => {
@@ -110,6 +112,7 @@ describe('recordTenantServiceAccount', () => {
         agentsProjectId: 'p',
         accountId: 'a',
         email: 'e',
+        uniqueId: null,
       }),
     ).rejects.toThrow('テナント SA の記録に失敗しました')
   })
@@ -127,19 +130,21 @@ describe('markTenantServiceAccountDisabled', () => {
   })
 })
 
-describe('hasOtherGCPIntegrations', () => {
-  it('対象以外の GCP 接続が残っていれば true', async () => {
-    mocks.integrationsFindFirst.mockResolvedValue({ id: 'other' })
-    const { hasOtherGCPIntegrations } = await import('./gcp-tenant-service-account-service')
+describe('hasOtherTenantServiceAccountIntegrations', () => {
+  const keyless = { type: 'anthropic', config: { anthropicAuthMethod: 'workload_identity' } }
 
-    expect(await hasOtherGCPIntegrations('org-1', 'int-1')).toBe(true)
-  })
+  it.each([
+    ['GCP 接続が残っている', [{ type: 'gcp', config: {} }], true],
+    ['キーレスの Anthropic 接続が残っている', [keyless], true],
+    ['Admin API キー方式の Anthropic だけが残っている', [{ type: 'anthropic', config: { anthropicAuthMethod: 'admin_api_key' } }], false],
+    ['方式の記録がない既存の Anthropic だけが残っている', [{ type: 'anthropic', config: {} }], false],
+    ['複数のうち 1 つがキーレス', [{ type: 'anthropic', config: {} }, keyless], true],
+    ['何も残っていない', [], false],
+  ])('%s', async (_name, rows, expected) => {
+    mocks.integrationsFindMany.mockResolvedValue(rows)
+    const { hasOtherTenantServiceAccountIntegrations } = await import('./gcp-tenant-service-account-service')
 
-  it('残っていなければ false', async () => {
-    mocks.integrationsFindFirst.mockResolvedValue(undefined)
-    const { hasOtherGCPIntegrations } = await import('./gcp-tenant-service-account-service')
-
-    expect(await hasOtherGCPIntegrations('org-1', 'int-1')).toBe(false)
+    expect(await hasOtherTenantServiceAccountIntegrations('org-1', 'int-1')).toBe(expected)
   })
 })
 

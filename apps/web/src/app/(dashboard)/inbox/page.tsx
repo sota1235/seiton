@@ -1,21 +1,31 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
-import { User } from 'lucide-react'
+import { EmptyState } from '@/components/empty-state'
+import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import { TaskCard, TASK_TYPE_LABELS } from './components/task-card'
-import type { TaskItem } from './components/task-card'
-import { TASK_TAB_VALUES, type TaskTabType } from '@/lib/task-types'
+import { List } from '@/components/ui/list'
+import { Page, PageHeader } from '@/components/ui/page'
+import { Pagination } from '@/components/ui/pagination'
+import { Tabs } from '@/components/ui/tabs'
+import { TaskRow, taskIssueSubject, taskRowKey } from './components/task-row'
+import type { InputRequestItem, TaskItem } from './components/task-row'
+import { RequestInputDialog } from './components/request-input-dialog'
+import { UnlinkIssueDialog } from './components/unlink-issue-dialog'
+import type { IssueLinkSummary, IssueSubject } from '@seiton/db'
+import { useListView } from '@/hooks/use-list-view'
+import { parsePageParam } from '@/lib/page-param'
+import type { Pagination as PageInfo } from '@/lib/pagination'
+import { TASK_TAB_VALUES, TASK_TYPE_LABELS, type TaskTabType } from '@/lib/task-types'
 
 type TabType = TaskTabType
 
+const PER_PAGE = 50
+
 type Counts = Record<TabType, number>
 
-// タブ名はカードのバッジと同じ文言を使う（Record 型により種別追加時のラベル漏れはコンパイルエラーになる）
+// タブ名は行のバッジと同じ文言を使う（Record 型により種別追加時のラベル漏れはコンパイルエラーになる）
 const TAB_LABELS: Record<TabType, string> = { all: 'すべて', ...TASK_TYPE_LABELS }
-
-const TABS = TASK_TAB_VALUES.map((value) => ({ value, label: TAB_LABELS[value] }))
 
 function parseTab(value: string | null): TabType {
   if (value && (TASK_TAB_VALUES as readonly string[]).includes(value)) {
@@ -24,127 +34,213 @@ function parseTab(value: string | null): TabType {
   return 'all'
 }
 
-function parseMyTask(value: string | null): boolean {
-  return value === 'true'
+type InboxView = {
+  tab: TabType
+  myTask: boolean
+  /** 「漏洩」のタブで、対応不要にしたものも出す */
+  includeDismissed: boolean
+  page: number
 }
 
+function parseInboxView(params: Pick<URLSearchParams, 'get'>): InboxView {
+  return {
+    tab: parseTab(params.get('tab')),
+    myTask: params.get('myTask') === 'true',
+    includeDismissed: params.get('includeDismissed') === 'true',
+    page: parsePageParam(params.get('page')),
+  }
+}
+
+function toInboxQuery({ tab, myTask, includeDismissed, page }: InboxView): string {
+  const params = new URLSearchParams({ tab })
+  if (myTask) params.set('myTask', 'true')
+  if (includeDismissed) params.set('includeDismissed', 'true')
+  if (page > 1) params.set('page', String(page))
+  return params.toString()
+}
+
+const subjectKey = ({ type, id }: IssueSubject) => `${type}:${id}`
+
 export default function InboxPage() {
-  const searchParams = useSearchParams()
-  const router = useRouter()
+  const [view, updateView] = useListView({ path: '/inbox', parse: parseInboxView, toQuery: toInboxQuery })
+  const { tab: activeTab, myTask, page } = view
+  const includeDismissed = activeTab === 'leaked' && view.includeDismissed
   const [tasks, setTasks] = useState<TaskItem[]>([])
+  const [pageInfo, setPageInfo] = useState<Pick<PageInfo, 'totalCount' | 'totalPages'>>({ totalCount: 0, totalPages: 0 })
   const [counts, setCounts] = useState<Counts>(
     () => Object.fromEntries(TASK_TAB_VALUES.map((value) => [value, 0])) as Counts,
   )
+  const [issueLinks, setIssueLinks] = useState<IssueLinkSummary[]>([])
+  const [creatingSubjects, setCreatingSubjects] = useState<string[]>([])
+  const [hasDismissedLeaks, setHasDismissedLeaks] = useState(false)
+  const [canManageIssues, setCanManageIssues] = useState(false)
+  const [inputRequests, setInputRequests] = useState<InputRequestItem[]>([])
+  const [canRequestInput, setCanRequestInput] = useState(false)
+  const [requestInputTarget, setRequestInputTarget] = useState<{ locationId: string; title: string } | null>(null)
+  const [unlinkTarget, setUnlinkTarget] = useState<{ link: IssueLinkSummary; title: string } | null>(null)
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<TabType>(() => parseTab(searchParams.get('tab')))
-  const [myTask, setMyTask] = useState(() => parseMyTask(searchParams.get('myTask')))
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [retryCount, setRetryCount] = useState(0)
 
-  const updateSearchParams = useCallback((updates: Record<string, string>) => {
-    const params = new URLSearchParams(searchParams.toString())
-    for (const [key, value] of Object.entries(updates)) {
-      if (value) {
-        params.set(key, value)
-      } else {
-        params.delete(key)
-      }
-    }
-    router.replace(`?${params.toString()}`)
-  }, [searchParams, router])
-
-  const handleTabChange = useCallback((tab: TabType) => {
-    setActiveTab(tab)
-    updateSearchParams({ tab })
-  }, [updateSearchParams])
-
-  const handleMyTaskToggle = useCallback(() => {
-    const next = !myTask
-    setMyTask(next)
-    updateSearchParams({ myTask: next ? 'true' : '' })
-  }, [myTask, updateSearchParams])
-
-  const fetchTasks = useCallback(async () => {
+  // タブや絞り込みを変えたら、1 ページ目に戻す
+  function changeView(patch: Partial<InboxView>) {
+    // 切り替えた直後に、前の条件の一覧を新しい条件の内容として見せない
     setLoading(true)
+    updateView({ page: 1, ...patch })
+  }
+
+  const fetchTasks = useCallback(async (signal: AbortSignal) => {
+    setLoading(true)
+    setLoadFailed(false)
     try {
-      const params = new URLSearchParams({ type: activeTab })
+      const params = new URLSearchParams({ type: activeTab, page: String(page), limit: String(PER_PAGE) })
       if (myTask) {
         params.set('myTask', 'true')
       }
-      const res = await fetch(`/api/tasks?${params.toString()}`)
+      if (includeDismissed) params.set('includeDismissed', 'true')
+      const res = await fetch(`/api/tasks?${params.toString()}`, { signal })
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (signal.aborted) return
+      // 対応が進んで件数が減り、開いていたページがなくなったら、最後のページを開く
+      const lastPage = Math.max(1, data.pagination.totalPages)
+      if (page > lastPage) {
+        updateView({ page: lastPage })
+        return
+      }
       setTasks(data.tasks)
+      setPageInfo(data.pagination)
       setCounts(data.counts)
+      setIssueLinks(data.issueLinks)
+      setInputRequests(data.inputRequests)
+      setCanRequestInput(data.canRequestInput)
+      setHasDismissedLeaks(data.hasDismissedLeaks)
+      setCanManageIssues(data.canManageIssues)
+      setLoading(false)
     } catch (err) {
+      if (signal.aborted) return
       console.error(err)
-    } finally {
+      setLoadFailed(true)
       setLoading(false)
     }
-  }, [activeTab, myTask])
+  }, [activeTab, myTask, includeDismissed, page, updateView])
 
   useEffect(() => {
-    fetchTasks()
-  }, [fetchTasks])
+    // 条件を切り替えたら前の取得を中断する（遅れて届いた応答が、今の一覧を上書きしないように）
+    const controller = new AbortController()
+    fetchTasks(controller.signal)
+    return () => controller.abort()
+  }, [fetchTasks, retryCount])
+
+  const issueLinkBySubject = new Map(
+    issueLinks.map((link) => [subjectKey({ type: link.subjectType, id: link.subjectId }), link]),
+  )
+  const issueLinkOf = (task: TaskItem) => {
+    const subject = taskIssueSubject(task)
+    return subject ? (issueLinkBySubject.get(subjectKey(subject)) ?? null) : null
+  }
+
+  const inputRequestOf = (task: TaskItem) =>
+    task.taskType === 'unlinked'
+      ? (inputRequests.find(({ locationId }) => locationId === task.locationId) ?? null)
+      : null
+
+  const isCreatingIssue = (task: TaskItem) => {
+    const subject = taskIssueSubject(task)
+    return subject !== null && creatingSubjects.includes(subjectKey(subject))
+  }
+
+  // 0 件の種別は出さない。選んでいるタブは、対応が終わって 0 件になっても残す
+  // 漏洩は、対応不要にしたものしかなくても残す（そこから取り消せるように）
+  const tabs = TASK_TAB_VALUES.filter(
+    (value) =>
+      value === 'all' || value === activeTab || counts[value] > 0 || (value === 'leaked' && hasDismissedLeaks),
+  ).map((value) => ({ value, label: TAB_LABELS[value], count: counts[value] || undefined }))
 
   return (
-    <div className="p-4 sm:p-8 max-w-4xl">
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold">Task</h2>
-        <button
-          onClick={handleMyTaskToggle}
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
-            myTask
-              ? 'bg-gray-900 text-white'
-              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          }`}
-        >
-          <User className="h-3.5 w-3.5" />
-          My Task
-        </button>
-      </div>
+    <Page>
+      <PageHeader
+        title="Task"
+        actions={
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={myTask}
+              onChange={(event) => changeView({ myTask: event.target.checked })}
+              className="h-4 w-4 accent-primary"
+            />
+            自分のタスクだけ
+          </label>
+        }
+      />
 
-      <div className="flex gap-1 mb-6 border-b overflow-x-auto">
-        {TABS.map((tab) => (
-          <button
-            key={tab.value}
-            onClick={() => handleTabChange(tab.value)}
-            className={`shrink-0 whitespace-nowrap px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === tab.value
-                ? 'border-gray-900 text-gray-900'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {tab.label}
-            {counts[tab.value] > 0 && (
-              <span className="ml-1.5 inline-flex items-center justify-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
-                {counts[tab.value]}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <Tabs label="タスクの種別" value={activeTab} onChange={(tab) => tab !== activeTab && changeView({ tab })} tabs={tabs} className="mb-6" />
+
+      {activeTab === 'leaked' && (hasDismissedLeaks || includeDismissed) && (
+        <label className="mb-3 flex items-center justify-end gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={includeDismissed}
+            onChange={(event) => changeView({ includeDismissed: event.target.checked })}
+            className="h-4 w-4 accent-primary"
+          />
+          対応不要にしたものも表示
+        </label>
+      )}
 
       {loading ? (
         <LoadingIndicator />
+      ) : loadFailed ? (
+        <LoadError onRetry={() => setRetryCount((count) => count + 1)} />
       ) : tasks.length === 0 ? (
-        <div className="text-center py-16 text-muted-foreground">
-          <p>No open tasks.</p>
-        </div>
+        <EmptyState message="対応が必要なタスクはありません。" />
       ) : (
-        <div className="space-y-3">
-          {tasks.map((task) => (
-            <TaskCard
-              key={
-                'entityId' in task
-                  ? `${task.taskType}-${task.entity}-${task.entityId}`
-                  : 'locationId' in task
-                    ? `${task.taskType}-${task.locationId}`
-                    : `${task.taskType}-${task.credentialId}`
-              }
-              task={task}
-            />
-          ))}
-        </div>
+        <>
+          <List>
+            {tasks.map((task) => (
+              <TaskRow
+                key={taskRowKey(task)}
+                task={task}
+                showType={activeTab === 'all'}
+                issueLink={issueLinkOf(task)}
+                inputRequest={inputRequestOf(task)}
+                canRequestInput={canRequestInput}
+                onRequestInput={setRequestInputTarget}
+                canManageIssues={canManageIssues}
+                isCreatingIssue={isCreatingIssue(task)}
+                onCreatingIssueChange={(subject, isCreating) =>
+                  setCreatingSubjects((keys) => [
+                    ...keys.filter((key) => key !== subjectKey(subject)),
+                    ...(isCreating ? [subjectKey(subject)] : []),
+                  ])
+                }
+                onIssueCreated={(link) => setIssueLinks((links) => [...links, link])}
+                onUnlink={(link, title) => setUnlinkTarget({ link, title })}
+              />
+            ))}
+          </List>
+          <Pagination {...pageInfo} page={page} onChange={(next) => changeView({ page: next })} />
+        </>
       )}
-    </div>
+
+      {requestInputTarget && (
+        <RequestInputDialog
+          key={requestInputTarget.locationId}
+          target={requestInputTarget}
+          onClose={() => setRequestInputTarget(null)}
+          onRequested={(request) =>
+            setInputRequests((requests) => [
+              ...requests.filter(({ locationId }) => locationId !== request.locationId),
+              request,
+            ])
+          }
+        />
+      )}
+      <UnlinkIssueDialog
+        target={unlinkTarget}
+        onClose={() => setUnlinkTarget(null)}
+        onUnlinked={(link) => setIssueLinks((links) => links.filter(({ id }) => id !== link.id))}
+      />
+    </Page>
   )
 }

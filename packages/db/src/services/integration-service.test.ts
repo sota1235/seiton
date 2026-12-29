@@ -36,8 +36,7 @@ import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 
 const baseActor = {
   organizationId: 'org-1',
-  actorType: 'user' as const,
-  actorId: 'user-1',
+  actor: { actorType: 'user' as const, actorId: 'user-1' },
 }
 
 function mockUpdateReturning(row: unknown) {
@@ -225,6 +224,7 @@ describe('recordIntegrationCredentialDeletion', () => {
         resourceId: 'int-1',
         before: { integrationType: 'github' },
       }),
+      expect.anything(),
     )
   })
 

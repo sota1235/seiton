@@ -22,6 +22,7 @@ vi.mock('@seiton/db', () => ({
   recordTenantServiceAccount: vi.fn(),
 }))
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn(),
   and: (...conditions: unknown[]) => conditions,
   eq: (a: unknown, b: unknown) => [a, b],
 }))
@@ -55,13 +56,13 @@ beforeEach(() => {
 })
 
 describe('POST /api/integrations/gcp/tenant-service-account', () => {
-  it('発行した SA のメールアドレスを返す', async () => {
-    mocks.provisionTenantServiceAccount.mockResolvedValue({ email: TENANT_EMAIL })
+  it('発行した SA のメールアドレスと一意の ID だけを返す', async () => {
+    mocks.provisionTenantServiceAccount.mockResolvedValue({ email: TENANT_EMAIL, uniqueId: '101', accountId: 'tenant-abc' })
 
     const res = await POST(makeRequest(), mockCtx)
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ email: TENANT_EMAIL })
+    expect(await res.json()).toEqual({ email: TENANT_EMAIL, uniqueId: '101' })
     // SA はセッションの組織から決める（クライアントの入力を渡さない）
     expect(mocks.provisionTenantServiceAccount).toHaveBeenCalledWith('org-1')
   })

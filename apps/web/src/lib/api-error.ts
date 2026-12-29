@@ -40,15 +40,15 @@ export async function mutateOrAlert(
           headers: { 'Content-Type': 'application/json', ...(rest.headers ?? {}) },
           body: JSON.stringify(json),
         }
+  let message = fallback
   try {
     const res = await fetch(url, request)
-    if (!res.ok) {
-      throw new Error(await apiErrorMessage(res, fallback))
-    }
-    return res
+    if (res.ok) return res
+    message = await apiErrorMessage(res, fallback)
   } catch (err) {
+    // 通信の失敗。ブラウザの英語のメッセージは出さず、fallback を使う
     console.error(err)
-    alert(err instanceof Error ? err.message : fallback)
-    return null
   }
+  alert(message)
+  return null
 }

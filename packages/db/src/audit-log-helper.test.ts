@@ -9,12 +9,6 @@ const mocks = vi.hoisted(() => ({
 
 mocks.insert.mockReturnValue({ values: mocks.insertValues })
 
-vi.mock('./index', () => ({
-  db: {
-    insert: mocks.insert,
-  },
-}))
-
 vi.mock('./schema/audit-logs', () => ({
   auditLogs: { __table: 'audit_logs' },
 }))
@@ -24,6 +18,9 @@ vi.mock('@paralleldrive/cuid2', () => ({
 }))
 
 import { createAuditLog } from './audit-log-helper'
+import { InvalidActorError, type Actor } from './actor'
+
+const tx = { insert: mocks.insert } as never
 
 describe('createAuditLog', () => {
   beforeEach(() => {
@@ -31,16 +28,15 @@ describe('createAuditLog', () => {
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
   })
 
-  it('正しいパラメータで db.insert を呼ぶ', async () => {
+  it('正しいパラメータで記録する', async () => {
     await createAuditLog({
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
       action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: 'sub-1',
       after: { serviceName: 'My Service' },
-    })
+    }, tx)
 
     expect(mocks.insert).toHaveBeenCalledTimes(1)
     expect(mocks.insertValues).toHaveBeenCalledWith({
@@ -48,6 +44,7 @@ describe('createAuditLog', () => {
       organizationId: 'org-1',
       actorType: 'user',
       actorId: 'user-1',
+      apiTokenId: null,
       action: AUDIT_ACTIONS.ENRICHMENT_CREATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: 'sub-1',
@@ -59,12 +56,11 @@ describe('createAuditLog', () => {
   it('before/after が省略された場合 null になる', async () => {
     await createAuditLog({
       organizationId: 'org-1',
-      actorType: 'system',
-      actorId: null,
+      actor: { actorType: 'system', actorId: null },
       action: AUDIT_ACTIONS.NHI_LINK_CREATE,
       resourceType: RESOURCE_TYPES.NHI_LINK,
       resourceId: 'link-1',
-    })
+    }, tx)
 
     expect(mocks.insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -77,14 +73,13 @@ describe('createAuditLog', () => {
   it('before を指定した場合に正しく渡される', async () => {
     await createAuditLog({
       organizationId: 'org-1',
-      actorType: 'user',
-      actorId: 'user-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
       action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: 'sub-1',
       before: { purpose: 'old purpose' },
       after: { purpose: 'new purpose' },
-    })
+    }, tx)
 
     expect(mocks.insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -92,5 +87,37 @@ describe('createAuditLog', () => {
         after: { purpose: 'new purpose' },
       }),
     )
+  })
+
+  it('api_token の actor はユーザー ID と api_token_id の両方を書き込む', async () => {
+    await createAuditLog({
+      organizationId: 'org-1',
+      actor: { actorType: 'api_token', actorId: 'user-1', apiTokenId: 'token-1' },
+      action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: 'sub-1',
+    }, tx)
+
+    expect(mocks.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorType: 'api_token',
+        actorId: 'user-1',
+        apiTokenId: 'token-1',
+      }),
+    )
+  })
+
+  it('api_token なのに apiTokenId が無ければ INSERT せずに InvalidActorError', async () => {
+    const actor = { actorType: 'api_token', actorId: 'user-1' } as unknown as Actor
+    await expect(
+      createAuditLog({
+        organizationId: 'org-1',
+        actor,
+        action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+        resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+        resourceId: 'sub-1',
+      }, tx),
+    ).rejects.toThrow(InvalidActorError)
+    expect(mocks.insert).not.toHaveBeenCalled()
   })
 })

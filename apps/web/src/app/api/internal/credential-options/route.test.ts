@@ -4,11 +4,16 @@ import { type NextRequest } from 'next/server'
 const originalEnv = process.env
 
 const mocks = vi.hoisted(() => ({
+  resolveSlackMember: vi.fn(),
   getActiveServices: vi.fn(),
 }))
 
 vi.mock('@seiton/db', () => ({
   getActiveServices: mocks.getActiveServices,
+}))
+
+vi.mock('@/lib/slack-members', () => ({
+  resolveSlackMember: mocks.resolveSlackMember,
 }))
 
 import { GET } from './route'
@@ -19,6 +24,7 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
   return new Request('http://localhost/api/internal/credential-options', {
     headers: {
       authorization: 'Bearer test-secret-with-sufficient-entropy-0123456789',
+      'x-slack-user-id': 'U12345',
       ...headers,
     },
   }) as unknown as NextRequest
@@ -27,12 +33,8 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
 describe('GET /api/internal/credential-options', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env = {
-      ...originalEnv,
-      INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789',
-      // Internal API が操作する組織は、リクエストではなくサーバー側の設定で決まる
-      SLACK_ORGANIZATION_ID: 'org-1',
-    }
+    mocks.resolveSlackMember.mockResolvedValue({ userId: 'user-1', organizationId: 'org-1' })
+    process.env = { ...originalEnv, INTERNAL_API_SECRET: 'test-secret-with-sufficient-entropy-0123456789' }
     mocks.getActiveServices.mockResolvedValue([])
   })
 
@@ -47,13 +49,6 @@ describe('GET /api/internal/credential-options', () => {
     )
 
     expect(res.status).toBe(401)
-    expect(mocks.getActiveServices).not.toHaveBeenCalled()
-  })
-
-  it('別の組織を指定した呼び出しは 403 で拒否し、サービスを検索しない', async () => {
-    const res = await GET(makeRequest({ 'x-organization-id': 'org-42' }), mockCtx)
-
-    expect(res.status).toBe(403)
     expect(mocks.getActiveServices).not.toHaveBeenCalled()
   })
 
@@ -77,10 +72,11 @@ describe('GET /api/internal/credential-options', () => {
     expect(body.services[0].keyTypes[0].name).toBe('Personal Access Token')
   })
 
-  it('サーバー側で設定された組織のサービスを取得する', async () => {
+  it('操作した人の組織のサービスを返す', async () => {
+    mocks.resolveSlackMember.mockResolvedValue({ userId: 'user-9', organizationId: 'org-42' })
+
     await GET(makeRequest(), mockCtx)
 
-    expect(mocks.getActiveServices).toHaveBeenCalledTimes(1)
-    expect(mocks.getActiveServices).toHaveBeenCalledWith('org-1')
+    expect(mocks.getActiveServices).toHaveBeenCalledWith('org-42')
   })
 })

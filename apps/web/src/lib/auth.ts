@@ -1,9 +1,12 @@
-import NextAuth from 'next-auth'
+import NextAuth, { type Session } from 'next-auth'
 import Google from 'next-auth/providers/google'
-import { SESSION_MAX_AGE_SECONDS, sessionCallback, sessionTokenCallback } from './session-token'
+import { and, eq, isNull } from 'drizzle-orm'
+import { db, users } from '@seiton/db'
+import { demoSession, isDemoMode } from './demo-mode'
+import { refreshSessionToken } from './session-token'
 import { handleSignIn, type GoogleProfileFields } from './sign-in-callback'
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nextAuth = NextAuth({
   secret: process.env['AUTH_SECRET'] ?? process.env['NEXTAUTH_SECRET'],
   providers: [
     Google({
@@ -13,11 +16,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   pages: {
     signIn: '/login',
-  },
-  session: {
-    strategy: 'jwt',
-    // Cookie と JWT の期限。サインインからの経過時間による失効は session-token.ts が判定する
-    maxAge: SESSION_MAX_AGE_SECONDS,
+    // 拒否した理由はログイン画面に出す（?error=...）
+    error: '/login',
   },
   callbacks: {
     async signIn({ user, account, profile }) {
@@ -27,8 +27,37 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         profile: profile as GoogleProfileFields | undefined,
       })
     },
-    // セッションを読むたびに DB のユーザーと照らし合わせる（無効化・期限切れなら破棄する）
-    jwt: ({ token, user }) => sessionTokenCallback({ token, user }),
-    session: ({ session, token }) => sessionCallback({ session, token }),
+    async jwt({ token, user }) {
+      // user is only populated on first sign-in
+      if (user?.email) {
+        const dbUser = await db.query.users.findFirst({
+          where: and(eq(users.email, user.email), isNull(users.removedAt)),
+        })
+        if (dbUser) {
+          token.userId = dbUser.id
+          token.organizationId = dbUser.organizationId
+          token.role = dbUser.role
+        }
+        return token
+      }
+      // null を返すとログアウトした扱いになり、画面と API のどちらも通らない
+      return refreshSessionToken(token)
+    },
+    async session({ session, token }) {
+      session.user.id = (token.userId as string) ?? ''
+      session.user.organizationId = (token.organizationId as string) ?? ''
+      session.user.role = (token.role as typeof session.user.role) ?? 'member'
+      return session
+    },
   },
 })
+
+export const { handlers, signIn, signOut } = nextAuth
+
+/** proxy.ts でリクエストを包むのに使う。画面と API では、デモモードにも対応した `auth()` を使う */
+export const withSession = nextAuth.auth
+
+/** 現在のセッション。デモモードでは、誰が開いてもデモユーザーのセッションになる */
+export async function auth(): Promise<Session | null> {
+  return isDemoMode() ? demoSession() : nextAuth.auth()
+}

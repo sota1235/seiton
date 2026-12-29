@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import {
   MANAGED_NOTE_SYSTEM_KEY,
@@ -8,6 +8,7 @@ import {
   MANAGED_CREDENTIAL_DEFAULT_SENSITIVITY,
   MANAGED_CREDENTIAL_DEFAULT_ROTATION_PERIOD_DAYS,
   MANAGED_LOCATION_NOTE,
+  openaiKeyHintsMatch,
   toCredentialName,
 } from '@seiton/shared'
 import { db } from '../index'
@@ -22,7 +23,8 @@ import { noteAdmins } from '../schema/note-admins'
 import { integrations } from '../schema/integrations'
 import { users } from '../schema/users'
 import { servicePresets } from '../schema/service-presets'
-import { createAuditLog, type AuditActor } from '../audit-log-helper'
+import { createAuditLog } from '../audit-log-helper'
+import type { NonSlackActor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { LOCATION_TYPE_KEYS } from '../location-type-keys'
 import {
@@ -76,6 +78,11 @@ const MANAGED_CREDENTIAL_DEFS: Record<
     keyTypeName: 'GitHub App Private Key',
     purpose: 'seiton の GitHub 連携（自動スキャン）に使用',
   },
+  github_issues: {
+    serviceName: 'GitHub',
+    keyTypeName: 'GitHub App Private Key',
+    purpose: 'seiton の GitHub Issues 連携（Issue の作成）に使用',
+  },
   // NOTE: keyType はユーザートークン・アカウントトークンのどちらを預けても成立する
   // 汎用の「API Token」。スキャナが列挙するアカウントトークンは「Account API Token」
   // として別 keyType で登録されるため、identifier_hint（こちらはフィンガープリント、
@@ -99,6 +106,21 @@ const MANAGED_CREDENTIAL_DEFS: Record<
     serviceName: 'Claude',
     keyTypeName: 'Admin API Key',
     purpose: 'seiton の Claude 連携（自動スキャン）に使用',
+  },
+  // NOTE: スキャナは Admin API Key も列挙するため、預かったキー自身も一覧に現れる。
+  // 識別ヒントでこの管理行と突き合わせて二重登録を防ぐ（jobs/scanner/src/openai.ts）
+  openai: {
+    serviceName: 'OpenAI',
+    keyTypeName: 'Admin API Key',
+    purpose: 'seiton の OpenAI 連携（自動スキャン）に使用',
+  },
+  // NOTE: スキャナが列挙する service user のキーと同じ keyType だが、identifier_hint は
+  // こちらがフィンガープリント、スキャナ側がキー ID なので同一視されない。二重登録は
+  // スキャナが自身の service user のキーを新規登録しないことで防ぐ（devin.ts）
+  devin: {
+    serviceName: 'Devin',
+    keyTypeName: 'Service User API Key',
+    purpose: 'seiton の Devin 連携（自動スキャン）に使用',
   },
 }
 
@@ -143,7 +165,8 @@ export type SyncManagedInventoryParams = {
   userId?: string | null
   /** 接続操作を行ったユーザーのメールアドレス（Location の setter_email 用） */
   userEmail?: string | null
-} & AuditActor<'user' | 'system'>
+  actor: NonSlackActor
+}
 
 export type SyncManagedInventoryResult = {
   credentialId: string
@@ -179,7 +202,7 @@ export async function syncManagedInventory(
     return null
   }
 
-  const seitonType = await resolveSeitonLocationType(params.organizationId, params)
+  const seitonType = await resolveSeitonLocationType(params.organizationId, params.actor)
   if (!seitonType) {
     console.warn(
       '[managed-inventory] seiton location type could not be resolved, skipping managed record sync',
@@ -240,8 +263,7 @@ export async function syncManagedInventory(
       await createAuditLog(
         {
           organizationId: params.organizationId,
-          actorType: params.actorType,
-          actorId: params.actorId,
+          actor: params.actor,
           action:
             outcome === 'rotated'
               ? AUDIT_ACTIONS.INTEGRATION_MANAGED_INVENTORY_UPDATE
@@ -264,7 +286,7 @@ export async function syncManagedInventory(
  */
 async function resolveSeitonLocationType(
   organizationId: string,
-  actor: AuditActor<'user' | 'system'>,
+  actor: NonSlackActor,
 ): Promise<{ serviceId: string; typeId: string } | null> {
   const resolved = await resolveLocationType(
     organizationId,
@@ -278,10 +300,7 @@ async function resolveSeitonLocationType(
   if (!preset) return null
 
   try {
-    await activatePreset(organizationId, preset.id, {
-      actorType: actor.actorType,
-      actorId: actor.actorId,
-    })
+    await activatePreset(organizationId, preset.id, actor)
   } catch (err) {
     // 既に有効（無効化→再有効化の競合等）なら解決だけやり直す
     if (!(err instanceof ServiceConfigError && err.code === 'DUPLICATE')) {
@@ -345,6 +364,36 @@ function isScannerDefaultRow(row: typeof identityCredentials.$inferSelect): bool
   return row.enrichmentSource === 'scanner' && row.enrichedBy === null
 }
 
+/**
+ * 預かったキーと同じキーを表す既存行を探す。スキャナの重複排除と同じ
+ * (organization_id, key_type_id, identifier_hint) で同定する（§5.7）
+ */
+async function findAdoptableCredential(
+  tx: Tx,
+  params: SyncManagedInventoryParams,
+  keyTypeId: string,
+): Promise<typeof identityCredentials.$inferSelect | undefined> {
+  const { identifierHint } = params
+  if (!identifierHint) return undefined
+  const adoptable = [
+    eq(identityCredentials.organizationId, params.organizationId),
+    eq(identityCredentials.keyTypeId, keyTypeId),
+    isNull(identityCredentials.managedIntegrationId),
+  ]
+
+  // OpenAI のスキャナは API が返す伏せ字をヒントにするため、値から導出したヒントとは見える範囲が違い得る
+  if (params.integrationType === 'openai') {
+    const rows = await tx.query.identityCredentials.findMany({
+      where: and(...adoptable, isNotNull(identityCredentials.identifierHint)),
+    })
+    return rows.find((row) => openaiKeyHintsMatch(row.identifierHint!, identifierHint))
+  }
+
+  return tx.query.identityCredentials.findFirst({
+    where: and(...adoptable, eq(identityCredentials.identifierHint, identifierHint)),
+  })
+}
+
 async function adoptOrCreateManagedCredential(
   tx: Tx,
   params: SyncManagedInventoryParams,
@@ -354,19 +403,9 @@ async function adoptOrCreateManagedCredential(
   const now = new Date()
 
   // 同一キーの既存行（典型例: スキャナが先に検出していた行）を探す。
-  // スキャナの重複排除と同じ (organization_id, key_type_id, identifier_hint) で同定する（§5.7）。
   // 他のインテグレーションが管理中の行は採用しない（同じキーを複数のインテグレーションに
   // 設定した場合に管理行を横取りし合わないため。その場合は同一キーでも別行を作る）
-  const existing = params.identifierHint
-    ? await tx.query.identityCredentials.findFirst({
-        where: and(
-          eq(identityCredentials.organizationId, params.organizationId),
-          eq(identityCredentials.keyTypeId, keyType.keyTypeId),
-          eq(identityCredentials.identifierHint, params.identifierHint),
-          isNull(identityCredentials.managedIntegrationId),
-        ),
-      })
-    : undefined
+  const existing = await findAdoptableCredential(tx, params, keyType.keyTypeId)
 
   if (existing) {
     // 採用: 人手で入力済みのメタデータは保持し、スキャナ生成のデフォルト値のみ上書きする。
@@ -376,6 +415,8 @@ async function adoptOrCreateManagedCredential(
       .update(identityCredentials)
       .set({
         managedIntegrationId: params.integrationId,
+        // 以後の同期が「別のキーに差し替わった」と誤認しないよう、導出したヒントに揃える
+        identifierHint: params.identifierHint,
         status: 'active',
         // 名前は未設定のときだけ補う（スキャナが付けた名前・ユーザーが付けた名前は保持する）
         ...(existing.name === null ? { name: managedCredentialName(params) } : {}),
@@ -423,8 +464,7 @@ async function adoptOrCreateManagedCredential(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: credentialId,
@@ -442,8 +482,7 @@ async function adoptOrCreateManagedCredential(
       organizationId: params.organizationId,
       credentialId,
       userIds: [params.userId],
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
     })
   }
 
@@ -462,7 +501,8 @@ async function insertCredentialAdminsWithAudit(
     organizationId: string
     credentialId: string
     userIds: string[]
-  } & AuditActor<'user' | 'system'>,
+    actor: NonSlackActor
+  },
 ): Promise<void> {
   if (params.userIds.length === 0) return
 
@@ -474,8 +514,7 @@ async function insertCredentialAdminsWithAudit(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: params.credentialId,
@@ -565,8 +604,7 @@ async function rotateManagedCredential(
         organizationId: params.organizationId,
         credentialId: newCredentialId,
         userIds: toCopy.map((a) => a.userId),
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
       })
     }
   }
@@ -645,8 +683,7 @@ async function ensureManagedLocation(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.LOCATION_CREATE,
       resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
       resourceId: locationId,
@@ -682,8 +719,7 @@ async function ensureLink(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.NHI_LINK_CREATE,
       resourceType: RESOURCE_TYPES.NHI_LINK,
       resourceId: linkId,
@@ -736,8 +772,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_UPDATE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: note.id,
@@ -769,18 +804,13 @@ async function ensureSystemNote(
     }
 
     // ノート管理者: 接続したユーザー。system 操作（起動時同期・バックフィル）では
-    // 管理者不在を避けるため org admin 全員を設定する。無効化されたユーザーは
-    // サインインできず管理できないため含めない
+    // 管理者不在を避けるため org admin 全員を設定する
     const adminUserIds = params.userId
       ? [params.userId]
       : (
           await tx.query.users.findMany({
             columns: { id: true },
-            where: and(
-              eq(users.organizationId, params.organizationId),
-              eq(users.role, 'admin'),
-              isNull(users.deactivatedAt),
-            ),
+            where: and(eq(users.organizationId, params.organizationId), eq(users.role, 'admin'), isNull(users.removedAt)),
           })
         ).map((u) => u.id)
 
@@ -809,8 +839,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_CREATE,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: noteId,
@@ -839,8 +868,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
         resourceType: RESOURCE_TYPES.NOTE,
         resourceId: note.id,
@@ -851,8 +879,7 @@ async function ensureSystemNote(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NOTE_CREDENTIAL_ADD,
         resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
         resourceId: credentialId,
@@ -878,7 +905,8 @@ export type ReleaseManagedInventoryParams = {
    *   キーレス接続で誤登録された実体のないレコードは残しても意味がないため削除する
    */
   deleteCredential: boolean | 'phantom-only'
-} & AuditActor<'user' | 'system'>
+  actor: NonSlackActor
+}
 
 /**
  * 解除（§5.4）: 管理 Location を物理削除し、管理 Credential を通常化（または削除）する。
@@ -915,8 +943,7 @@ export async function releaseManagedInventoryInTx(
     await createAuditLog(
       {
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.LOCATION_DELETE,
         resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
         resourceId: managedLocation.id,
@@ -960,8 +987,7 @@ export async function releaseManagedInventoryInTx(
   await createAuditLog(
     {
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.INTEGRATION_MANAGED_INVENTORY_RELEASE,
       resourceType: RESOURCE_TYPES.INTEGRATION,
       resourceId: params.integrationId,

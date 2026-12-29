@@ -1,9 +1,11 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
-// NOTE: integration-schemas（サーバー向け。node:crypto に依存する）からは import しない
-import { INTEGRATION_DISPLAY_NAME_MAX } from '@/lib/integration-limits'
+import { useEffect, useState } from 'react'
+import { INTEGRATION_DISPLAY_NAME_MAX } from '@/lib/integration-schemas'
 import { Dialog } from '@/components/dialog'
+import { ErrorBanner } from '@/components/error-banner'
+import { FormFooter } from '@/components/form-footer'
+import { TextField } from '@/components/ui/field'
 
 type RenameIntegrationDialogProps = {
   open: boolean
@@ -20,9 +22,6 @@ export function RenameIntegrationDialog({
   currentDisplayName,
   onRenamed,
 }: RenameIntegrationDialogProps) {
-  // 複数インスタンスが同時に存在しうるため、id は必ずインスタンス固有にする
-  // （固定値だと 2 件目以降の input が label と結び付かない）
-  const displayNameId = useId()
   const [displayName, setDisplayName] = useState(currentDisplayName)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -66,44 +65,20 @@ export function RenameIntegrationDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="インテグレーションの名称変更" className="max-w-md p-0">
+    <Dialog open={open} onClose={onClose} title="表示名を変更" className="max-w-md p-0">
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        <div>
-          <label htmlFor={displayNameId} className="block text-xs font-medium text-gray-600 mb-1">
-            表示名
-          </label>
-          <input
-            id={displayNameId}
-            type="text"
-            required
-            maxLength={INTEGRATION_DISPLAY_NAME_MAX}
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          />
-          <p className="text-xs text-gray-400 mt-0.5">
-            接続や認証情報には影響しません。画面上の表示だけが変わります。
-          </p>
-        </div>
+        <TextField
+          label="表示名"
+          required
+          maxLength={INTEGRATION_DISPLAY_NAME_MAX}
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          hint="接続や認証情報には影響しません。画面上の表示だけが変わります。"
+        />
 
-        {error && <p className="text-xs text-red-600">{error}</p>}
+        {error && <ErrorBanner message={error} />}
 
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            キャンセル
-          </button>
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="px-4 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
-          >
-            {isSaving ? '保存中...' : '保存する'}
-          </button>
-        </div>
+        <FormFooter onCancel={onClose} submitLabel="保存する" busyLabel="保存中..." isSubmitting={isSaving} />
       </form>
     </Dialog>
   )

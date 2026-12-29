@@ -1,24 +1,32 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { drizzle } from 'drizzle-orm/postgres-js'
+import { encode } from 'next-auth/jwt'
 import postgres from 'postgres'
 import {
   E2E_ADMIN_USER,
+  E2E_AUTH_SECRET,
   E2E_BASE_URL,
   E2E_DATABASE_URL,
   E2E_GCP_AGENTS_PROJECT_ID,
   E2E_GCP_TENANT_SERVICE_ACCOUNT,
+  E2E_LOGIN_MEMBER_USER,
   E2E_MEMBER_USER,
   E2E_ORG,
   E2E_PORT,
+  MEMBER_STORAGE_STATE_PATH,
   STORAGE_STATE_PATH,
+  type E2EUser,
 } from './env'
-import { SESSION_COOKIE_NAME, encodeSessionToken, sessionStorageState } from './session'
+
+// Auth.js v5 の開発環境（http）でのセッション Cookie 名。encode の salt にも同じ値を使う
+const SESSION_COOKIE_NAME = 'authjs.session-token'
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24
 
 /**
  * テスト用の組織とユーザーを DB に upsert する。
  * 認証は Google OAuth のみのため、E2E では OAuth フローを通さず
- * DB 上のユーザーに対応するセッション Cookie を直接発行してログイン状態を作る（session.ts）。
+ * DB 上のユーザーに対応するセッション Cookie を直接発行してログイン状態を作る。
  *
  * テーブル定義は @seiton/db のスキーマを再利用し、スキーマ変更時に
  * typecheck で検知できるようにする。接続は @seiton/db のモジュールレベル
@@ -34,9 +42,9 @@ async function seedTestData(): Promise<void> {
   try {
     await db
       .insert(organizations)
-      .values({ id: E2E_ORG.id, name: E2E_ORG.name, domain: E2E_ORG.domain })
+      .values({ id: E2E_ORG.id, name: E2E_ORG.name })
       .onConflictDoNothing()
-    for (const user of [E2E_ADMIN_USER, E2E_MEMBER_USER]) {
+    for (const user of [E2E_ADMIN_USER, E2E_MEMBER_USER, E2E_LOGIN_MEMBER_USER]) {
       await db
         .insert(users)
         .values({
@@ -46,12 +54,8 @@ async function seedTestData(): Promise<void> {
           name: user.name,
           role: user.role,
         })
-        // ロール変更テストが途中で失敗しても、次回実行時にベースラインへ戻す。
-        // session.ts が発行するセッションは「有効・世代 0」を前提にするため、その状態にも戻す
-        .onConflictDoUpdate({
-          target: users.id,
-          set: { role: user.role, deactivatedAt: null, sessionVersion: 0 },
-        })
+        // ロール変更テストが途中で失敗しても、次回実行時にベースラインへ戻す
+        .onConflictDoUpdate({ target: users.id, set: { role: user.role } })
     }
 
     // キーレス連携のテナント SA 台帳。接続 API は「入力ではなくこの台帳から」
@@ -64,6 +68,7 @@ async function seedTestData(): Promise<void> {
         agentsProjectId: E2E_GCP_AGENTS_PROJECT_ID,
         accountId: E2E_GCP_TENANT_SERVICE_ACCOUNT.accountId,
         email: E2E_GCP_TENANT_SERVICE_ACCOUNT.email,
+        uniqueId: E2E_GCP_TENANT_SERVICE_ACCOUNT.uniqueId,
         status: 'active',
       })
       // 切断テストが SA を無効化するため、実行のたびに active へ戻す
@@ -77,13 +82,44 @@ async function seedTestData(): Promise<void> {
 }
 
 /**
- * E2E 管理者のセッション JWT を発行し、Playwright の storageState 形式で保存する。
+ * next-auth の encode でセッション JWT を発行し、
+ * Playwright の storageState 形式で保存する。
+ * アプリ本体と同じ next-auth パッケージを使うため、エンコード方式のズレが起きない。
  */
-async function createAuthenticatedStorageState(): Promise<string> {
-  const sessionToken = await encodeSessionToken({ ...E2E_ADMIN_USER, organizationId: E2E_ORG.id })
+export async function createAuthenticatedStorageState(user: E2EUser, storageStatePath: string): Promise<string> {
+  const sessionToken = await encode({
+    token: {
+      sub: user.id,
+      name: user.name,
+      email: user.email,
+      // session callback（src/lib/auth.ts）が参照するカスタムクレーム
+      userId: user.id,
+      organizationId: E2E_ORG.id,
+      role: user.role,
+    },
+    secret: E2E_AUTH_SECRET,
+    salt: SESSION_COOKIE_NAME,
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  })
 
-  fs.mkdirSync(path.dirname(STORAGE_STATE_PATH), { recursive: true })
-  fs.writeFileSync(STORAGE_STATE_PATH, JSON.stringify(sessionStorageState(sessionToken), null, 2))
+  const storageState = {
+    cookies: [
+      {
+        name: SESSION_COOKIE_NAME,
+        value: sessionToken,
+        domain: 'localhost',
+        path: '/',
+        expires: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS,
+        httpOnly: true,
+        secure: false,
+        sameSite: 'Lax' as const,
+      },
+    ],
+    origins: [],
+  }
+
+  fs.mkdirSync(path.dirname(storageStatePath), { recursive: true })
+  fs.writeFileSync(storageStatePath, JSON.stringify(storageState, null, 2))
 
   return sessionToken
 }
@@ -121,6 +157,7 @@ async function assertReusedServerMatchesE2EConfig(sessionToken: string): Promise
 
 export default async function globalSetup(): Promise<void> {
   await seedTestData()
-  const sessionToken = await createAuthenticatedStorageState()
+  const sessionToken = await createAuthenticatedStorageState(E2E_ADMIN_USER, STORAGE_STATE_PATH)
+  await createAuthenticatedStorageState(E2E_LOGIN_MEMBER_USER, MEMBER_STORAGE_STATE_PATH)
   await assertReusedServerMatchesE2EConfig(sessionToken)
 }

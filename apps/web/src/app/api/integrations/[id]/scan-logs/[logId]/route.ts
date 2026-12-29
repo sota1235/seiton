@@ -7,7 +7,7 @@ import { idSchema } from '@/lib/schemas'
 const paramsSchema = z.object({ id: idSchema, logId: idSchema })
 
 /**
- * スキャン 1 実行の詳細（entries 含む）。閲覧は admin のみ（docs/spec-scan-logs.md）。
+ * スキャン 1 実行の詳細（entries 含む）。閲覧は admin のみ（docs/specs/spec-scan-logs.md）。
  */
 export const GET = withAuth(
   { permission: ['integration', 'view_scan_logs'], params: paramsSchema },

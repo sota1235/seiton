@@ -12,7 +12,7 @@ const DEFAULT_LIMIT = 20
 const limitSchema = z.coerce.number().int().min(1).max(50).default(DEFAULT_LIMIT)
 
 /**
- * スキャン履歴一覧（entries は含まない）。閲覧は admin のみ（docs/spec-scan-logs.md）。
+ * スキャン履歴一覧（entries は含まない）。閲覧は admin のみ（docs/specs/spec-scan-logs.md）。
  */
 export const GET = withAuth(
   { permission: ['integration', 'view_scan_logs'], params: paramsSchema },

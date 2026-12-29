@@ -27,9 +27,8 @@ describe('fetchOrgSecrets', () => {
 
     const result = await fetchOrgSecrets(makeMockOctokit(), 'my-org')
 
-    expect(result.failed).toBe(false)
-    expect(result.secrets).toHaveLength(1)
-    expect(result.secrets[0]).toMatchObject({
+    expect(result).toHaveLength(1)
+    expect(result?.[0]).toMatchObject({
       name: 'MY_SECRET',
       path: 'my-org',
       locationType: 'github_org_secret',
@@ -49,39 +48,19 @@ describe('fetchOrgSecrets', () => {
       .mockResolvedValueOnce({ data: { secrets: page1Secrets } })
       .mockResolvedValueOnce({ data: { secrets: page2Secrets } })
 
-    const { secrets, failed } = await fetchOrgSecrets(makeMockOctokit(), 'my-org')
+    const result = await fetchOrgSecrets(makeMockOctokit(), 'my-org')
 
-    expect(failed).toBe(false)
-    expect(secrets).toHaveLength(101)
-    expect(secrets[0]?.name).toBe('SECRET_0')
-    expect(secrets[100]?.name).toBe('SECRET_100')
+    expect(result).toHaveLength(101)
+    expect(result?.[0]?.name).toBe('SECRET_0')
+    expect(result?.[100]?.name).toBe('SECRET_100')
     expect(requestMock).toHaveBeenCalledTimes(2)
   })
 
-  it('0 件を正常に取得できた場合は失敗として扱わない', async () => {
-    requestMock.mockResolvedValueOnce({ data: { secrets: [] } })
-
-    const result = await fetchOrgSecrets(makeMockOctokit(), 'my-org')
-    expect(result).toEqual({ secrets: [], failed: false })
-  })
-
-  it('API エラー時は 0 件と区別できるよう failed を立てて返す', async () => {
+  it('API エラー時は null を返し、0 件と区別できるようにする', async () => {
     requestMock.mockRejectedValueOnce(new Error('403 Forbidden'))
 
     const result = await fetchOrgSecrets(makeMockOctokit(), 'my-org')
-    expect(result).toEqual({ secrets: [], failed: true })
-  })
-
-  it('2 ページ目以降で失敗した場合も failed を立てる（途中までの結果を全件として扱わせない）', async () => {
-    const page1Secrets = Array.from({ length: 100 }, (_, i) => ({
-      name: `SECRET_${i}`, visibility: 'all', created_at: '', updated_at: '', selected_repositories_url: null,
-    }))
-    requestMock
-      .mockResolvedValueOnce({ data: { secrets: page1Secrets } })
-      .mockRejectedValueOnce(new Error('502 Bad Gateway'))
-
-    const result = await fetchOrgSecrets(makeMockOctokit(), 'my-org')
-    expect(result).toEqual({ secrets: [], failed: true })
+    expect(result).toBeNull()
   })
 })
 

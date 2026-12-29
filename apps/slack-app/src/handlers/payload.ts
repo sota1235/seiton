@@ -24,41 +24,12 @@ function nonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
-/** enrichment 依頼 DM のボタンに載せた値 */
-export type EnrichmentActionValue = {
+/** 依頼の DM のボタンと、モーダルの private_metadata に載せる値 */
+export type InputRequestPayload = {
   locationId: string
 }
 
-export function parseEnrichmentActionValue(raw: string): EnrichmentActionValue | null {
-  const obj = parseJsonObject(raw)
-  if (!obj) return null
-  if (!nonEmptyString(obj['locationId'])) return null
-  return { locationId: obj['locationId'] }
-}
-
-/**
- * enrichment モーダルの private_metadata。
- * 操作対象の組織は含めない（web が自身の設定で決める）
- */
-export type EnrichmentModalMetadata = {
-  locationId: string
-}
-
-export function parseEnrichmentModalMetadata(raw: string): EnrichmentModalMetadata | null {
-  const obj = parseJsonObject(raw)
-  if (!obj) return null
-  if (!nonEmptyString(obj['locationId'])) return null
-  return { locationId: obj['locationId'] }
-}
-
-/** 転送先選択モーダルの private_metadata */
-export type ReassignModalMetadata = {
-  locationId: string
-}
-
-export function parseReassignModalMetadata(raw: string): ReassignModalMetadata | null {
-  const obj = parseJsonObject(raw)
-  if (!obj) return null
-  if (!nonEmptyString(obj['locationId'])) return null
-  return { locationId: obj['locationId'] }
+export function parseInputRequestPayload(raw: string): InputRequestPayload | null {
+  const locationId = parseJsonObject(raw)?.['locationId']
+  return nonEmptyString(locationId) ? { locationId } : null
 }

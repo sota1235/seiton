@@ -19,7 +19,7 @@ const meta = {
     const originalFetch = globalThis.fetch
     globalThis.fetch = async (input) => {
       const url = String(input)
-      // 「さらに表示」は一覧 API、行の展開は詳細 API を呼ぶ
+      // 「さらに表示する」は一覧 API、行の展開は詳細 API を呼ぶ
       const body = url.includes('cursor=') ? listResponse : detailResponse
       return new Response(JSON.stringify(body), {
         status: 200,

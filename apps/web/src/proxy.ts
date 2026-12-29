@@ -1,56 +1,54 @@
-import { auth } from '@/lib/auth'
-import {
-  SESSION_CHECK_UNAVAILABLE,
-  SESSION_CHECK_UNAVAILABLE_HEADERS,
-  SESSION_CHECK_UNAVAILABLE_MESSAGE,
-} from '@/lib/session-error'
-import { NextResponse } from 'next/server'
+import { withSession } from '@/lib/auth'
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server'
+import { parseApiTokenHeader } from '@seiton/shared/api-token'
+import { decideDemoRequest, isDemoMode } from '@/lib/demo-mode'
+import { decidePageAccess } from '@/lib/page-access'
+import { CLI_AUTHORIZE_PATH, loginRedirectTarget } from '@/lib/login-redirect'
 
-/** セッションを確認できなかったときの応答。少し待ってやり直せば通る想定のため 503 にする */
-function sessionCheckUnavailableResponse(pathname: string): NextResponse {
-  const headers = SESSION_CHECK_UNAVAILABLE_HEADERS
-  if (pathname.startsWith('/api/')) {
-    return NextResponse.json({ error: SESSION_CHECK_UNAVAILABLE_MESSAGE }, { status: 503, headers })
-  }
-  return new NextResponse(SESSION_CHECK_UNAVAILABLE_MESSAGE, {
-    status: 503,
-    headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' },
-  })
-}
-
-export default auth((req) => {
-  // セッションを DB と照らし合わせられなかった（DB に接続できない等。src/lib/session-token.ts）。
-  // サインイン済みとしては扱わない
-  const sessionCheckUnavailable = req.auth?.error === SESSION_CHECK_UNAVAILABLE
-  const isLoggedIn = !!req.auth && !sessionCheckUnavailable
+const authProxy = withSession((req) => {
   const { pathname } = req.nextUrl
+  const decision = decidePageAccess({
+    pathname,
+    isLoggedIn: !!req.auth,
+    hasApiToken: parseApiTokenHeader(req.headers.get('authorization')) !== null,
+  })
 
-  // /docs: ユーザー向けドキュメント。IAP は通過済みだがログイン・組織所属が
-  // 未完了のユーザー（オンボーディング中）でも読めるようにする（docs/spec-user-docs.md §5.1）
-  const publicPaths = ['/login', '/docs']
-  const isPublic = publicPaths.some((p) => pathname.startsWith(p))
-
-  // ログイン画面へは転送しない。Cookie は有効なままで、サインインし直しても解決しないため。
-  // 公開ページ（/login・/docs）は、サインインしていない場合と同じ内容をそのまま返す
-  if (sessionCheckUnavailable && !isPublic) {
-    return sessionCheckUnavailableResponse(pathname)
-  }
-
-  if (!isLoggedIn && !isPublic) {
-    const loginUrl = new URL('/login', req.url)
-    return NextResponse.redirect(loginUrl)
-  }
-
-  if (isLoggedIn && pathname === '/login') {
-    return NextResponse.redirect(new URL('/inbox', req.url))
+  switch (decision) {
+    case 'pass':
+      return
+    case 'redirect_to_login': {
+      const loginUrl = new URL('/login', req.url)
+      // CLI の承認画面は、ログイン後に同じ URL へ戻れないと CLI 側のログインが完了しない
+      if (pathname === CLI_AUTHORIZE_PATH) {
+        loginUrl.searchParams.set('callbackUrl', `${pathname}${req.nextUrl.search}`)
+      }
+      return NextResponse.redirect(loginUrl)
+    }
+    case 'redirect_from_login':
+      return NextResponse.redirect(
+        new URL(loginRedirectTarget(req.nextUrl.searchParams.get('callbackUrl')), req.url),
+      )
   }
 })
 
+/** デモモードでは、ログインを求めない代わりに読み取り以外を拒否する（docs/specs/spec-demo.md §3） */
+function demoProxy(req: NextRequest): NextResponse {
+  const decision = decideDemoRequest(req.method, req.nextUrl.pathname)
+  switch (decision.type) {
+    case 'reject':
+      return NextResponse.json({ error: decision.message, code: 'DEMO_READ_ONLY' }, { status: 403 })
+    case 'redirect':
+      return NextResponse.redirect(new URL(decision.path, req.url))
+    case 'allow':
+      return NextResponse.next()
+  }
+}
+
+export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  // authProxy の型は Route Handler としての呼び出しも兼ねるため、第 2 引数の型だけ合わせる
+  return isDemoMode() ? demoProxy(req) : authProxy(req, event as never)
+}
+
 export const config = {
-  // api/internal/: slack-app が呼ぶ Internal API。セッション Cookie を持たないため、
-  // ここを通すと /login へリダイレクトされて一切呼べなくなる。認証は各ルートの
-  // withInternalAuth（共有シークレット + サーバー側で決める組織）が行う。
-  // このディレクトリに置くルートは必ず withInternalAuth で包むこと
-  //（src/app/api/internal/internal-routes.test.ts が検査する）
-  matcher: ['/((?!api/auth|api/health|api/internal/|_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!api/auth|api/health|_next/static|_next/image|favicon.ico).*)'],
 }

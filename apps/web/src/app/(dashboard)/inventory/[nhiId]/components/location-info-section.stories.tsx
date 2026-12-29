@@ -85,3 +85,19 @@ export const AWS: Story = {
     },
   },
 }
+
+/** 設置先の API が無効化され、スキャナがアーカイブした Location */
+export const ArchivedByDisabledApi: Story = {
+  args: {
+    location: {
+      ...baseLocation,
+      identifier: 'gcp_secret_manager:my-project/stripe-key',
+      service: { id: 'lsvc-gcp', name: 'Google Cloud' },
+      type: { id: 'ltype-3', name: 'Secret Manager' },
+      path: 'my-project/stripe-key',
+      integrationName: 'Google Cloud',
+      archivedAt: '2026-12-01T00:00:00Z',
+      archivedReason: 'api_disabled',
+    },
+  },
+}

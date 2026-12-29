@@ -5,9 +5,11 @@ import { identityCredentials } from '../schema/identity-credentials'
 import { identityLocations } from '../schema/identity-locations'
 import { credentialAdmins } from '../schema/credential-admins'
 import { locationAdmins } from '../schema/location-admins'
+import { inputRequests } from '../schema/input-requests'
 import { nhiLinks } from '../schema/nhi-links'
 import { integrations } from '../schema/integrations'
-import { createAuditLog, type AuditActor } from '../audit-log-helper'
+import { createAuditLog } from '../audit-log-helper'
+import type { Actor, NonSystemActor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
 import { validateServiceKeyTypeBelongsToOrg, validateLocationServiceTypeBelongsToOrg } from './service-config-service'
 import { assertNotManagedByIntegration } from './managed-inventory-service'
@@ -15,7 +17,8 @@ import { isUniqueViolation } from './db-errors'
 import { teamBelongsToOrg, usersBelongToOrg } from './tenant-validation'
 import { ARCHIVE_BLOCKED_BY_ISSUER_MESSAGE, isArchiveBlockedByIssuer } from '@seiton/shared'
 
-export type CreateCredentialParams = AuditActor<'user' | 'slack_user'> & {
+export type CreateCredentialParams = {
+  actor: NonSystemActor
   organizationId: string
   serviceId: string
   keyTypeId: string
@@ -34,25 +37,27 @@ export type CreateCredentialParams = AuditActor<'user' | 'slack_user'> & {
   createdByUserId: string
 }
 
-export type UpdateCredentialParams = AuditActor<'user' | 'slack_user'> & {
+export type UpdateCredentialParams = {
+  actor: NonSystemActor
   credentialId: string
   organizationId: string
   updates: {
     serviceId?: string
     keyTypeId?: string
-    /** null で名前を消す */
+    /** name・purpose・ownerTeamId・rotationPeriodDays などは null で値を消す */
     name?: string | null
-    purpose?: string
+    purpose?: string | null
     permissions?: Record<string, unknown> | null
     ownerTeamId?: string | null
     sensitivityLevel?: 'critical' | 'high' | 'medium' | 'low'
-    rotationPeriodDays?: number
+    rotationPeriodDays?: number | null
     lastRotatedAt?: Date | null
     configUrl?: string | null
   }
 }
 
-export type ArchiveCredentialParams = AuditActor<'user' | 'slack_user'> & {
+export type ArchiveCredentialParams = {
+  actor: NonSystemActor
   credentialId: string
   organizationId: string
 }
@@ -77,7 +82,11 @@ export class CredentialServiceError extends Error {
       // 復元しようとした Credential がアーカイブ状態でない
       | 'NOT_ARCHIVED'
       // アーカイブ済みの Credential に対する、稼働中を前提とした操作（廃止予定の設定等）
-      | 'ARCHIVED',
+      | 'ARCHIVED'
+      // すでに入れ替え済みのキーを、もう一度入れ替えようとした
+      | 'ALREADY_REPLACED'
+      // 入れ替え先にできない Credential（種別が違う、アーカイブ済みなど）
+      | 'INVALID_SUCCESSOR',
   ) {
     super(message)
     this.name = 'CredentialServiceError'
@@ -162,13 +171,14 @@ export async function insertCredentialInTx(
  */
 export async function insertCredentialAdminsInTx(
   tx: Tx,
-  params: AuditActor & {
+  params: {
+    actor: Actor
     organizationId: string
     credentialId: string
     adminUserIds: string[]
   },
 ) {
-  const { organizationId, credentialId, adminUserIds, actorType, actorId } = params
+  const { organizationId, credentialId, adminUserIds, actor } = params
   if (adminUserIds.length === 0) return
 
   await tx.insert(credentialAdmins).values(
@@ -178,8 +188,7 @@ export async function insertCredentialAdminsInTx(
   for (const userId of adminUserIds) {
     await createAuditLog({
       organizationId,
-      actorType,
-      actorId,
+      actor,
       action: AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: credentialId,
@@ -237,14 +246,13 @@ export async function createCredential(params: CreateCredentialParams) {
       id,
       organizationId: params.organizationId,
       values: params,
-      enrichedBy: params.actorId,
+      enrichedBy: params.actor.actorId,
       enrichmentSource: 'web',
     })
 
     await createAuditLog({
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: id,
@@ -259,8 +267,7 @@ export async function createCredential(params: CreateCredentialParams) {
       organizationId: params.organizationId,
       credentialId: id,
       adminUserIds,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
     })
 
     return credential
@@ -316,24 +323,25 @@ export async function updateCredential(params: UpdateCredentialParams) {
     }
   }
 
-  const [updated] = await db
-    .update(identityCredentials)
-    .set(updates)
-    .where(eq(identityCredentials.id, params.credentialId))
-    .returning()
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(identityCredentials)
+      .set(updates)
+      .where(eq(identityCredentials.id, params.credentialId))
+      .returning()
 
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actorType: params.actorType,
-    actorId: params.actorId,
-    action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
-    resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
-    resourceId: params.credentialId,
-    before,
-    after,
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actor: params.actor,
+      action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
+      resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
+      resourceId: params.credentialId,
+      before,
+      after,
+    }, tx)
+
+    return updated!
   })
-
-  return updated!
 }
 
 export async function archiveCredential(params: ArchiveCredentialParams) {
@@ -375,8 +383,7 @@ export async function archiveCredential(params: ArchiveCredentialParams) {
 
     await createAuditLog({
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.CREDENTIAL_ARCHIVE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: params.credentialId,
@@ -401,8 +408,7 @@ export async function restoreCredential(params: RestoreCredentialParams) {
 
     await createAuditLog({
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.CREDENTIAL_RESTORE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: params.credentialId,
@@ -412,7 +418,8 @@ export async function restoreCredential(params: RestoreCredentialParams) {
   })
 }
 
-export type SetCredentialPlannedActionParams = AuditActor<'user' | 'slack_user'> & {
+export type SetCredentialPlannedActionParams = {
+  actor: NonSystemActor
   credentialId: string
   organizationId: string
   /** null で宣言を取り消す */
@@ -456,8 +463,7 @@ export async function setCredentialPlannedAction(params: SetCredentialPlannedAct
 
     await createAuditLog({
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.CREDENTIAL_PLANNED_ACTION_UPDATE,
       resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL,
       resourceId: params.credentialId,
@@ -467,7 +473,8 @@ export async function setCredentialPlannedAction(params: SetCredentialPlannedAct
   })
 }
 
-export type LinkLocationToCredentialParams = AuditActor<'user' | 'slack_user'> & {
+export type LinkLocationToCredentialParams = {
+  actor: NonSystemActor
   credentialId: string
   locationId: string
   organizationId: string
@@ -501,27 +508,29 @@ export async function linkLocationToCredential(params: LinkLocationToCredentialP
   }
 
   const linkId = createId()
-  await db.insert(nhiLinks).values({
-    id: linkId,
-    locationId: params.locationId,
-    credentialId: params.credentialId,
-  })
-
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actorType: params.actorType,
-    actorId: params.actorId,
-    action: AUDIT_ACTIONS.NHI_LINK_CREATE,
-    resourceType: RESOURCE_TYPES.NHI_LINK,
-    resourceId: linkId,
-    after: {
-      credentialId: params.credentialId,
+  await db.transaction(async (tx) => {
+    await tx.insert(nhiLinks).values({
+      id: linkId,
       locationId: params.locationId,
-    },
+      credentialId: params.credentialId,
+    })
+
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actor: params.actor,
+      action: AUDIT_ACTIONS.NHI_LINK_CREATE,
+      resourceType: RESOURCE_TYPES.NHI_LINK,
+      resourceId: linkId,
+      after: {
+        credentialId: params.credentialId,
+        locationId: params.locationId,
+      },
+    }, tx)
   })
 }
 
-export type UnlinkLocationFromCredentialParams = AuditActor<'user' | 'slack_user'> & {
+export type UnlinkLocationFromCredentialParams = {
+  actor: NonSystemActor
   credentialId: string
   locationId: string
   organizationId: string
@@ -552,30 +561,34 @@ export async function unlinkLocationFromCredential(params: UnlinkLocationFromCre
     await assertNotManagedByIntegration(location.managedIntegrationId, 'この Location とのリンクを解除')
   }
 
-  await db
-    .delete(nhiLinks)
-    .where(
-      and(
-        eq(nhiLinks.credentialId, params.credentialId),
-        eq(nhiLinks.locationId, params.locationId),
-      ),
-    )
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(nhiLinks)
+      .where(
+        and(
+          eq(nhiLinks.credentialId, params.credentialId),
+          eq(nhiLinks.locationId, params.locationId),
+        ),
+      )
+    // 紐付ける前の依頼は済んでいるため、未紐付けに戻っても「依頼中」と見せない
+    await tx.delete(inputRequests).where(eq(inputRequests.locationId, params.locationId))
 
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actorType: params.actorType,
-    actorId: params.actorId,
-    action: AUDIT_ACTIONS.NHI_LINK_DELETE,
-    resourceType: RESOURCE_TYPES.NHI_LINK,
-    resourceId: existingLink.id,
-    before: {
-      credentialId: params.credentialId,
-      locationId: params.locationId,
-    },
+    await createAuditLog({
+      organizationId: params.organizationId,
+      actor: params.actor,
+      action: AUDIT_ACTIONS.NHI_LINK_DELETE,
+      resourceType: RESOURCE_TYPES.NHI_LINK,
+      resourceId: existingLink.id,
+      before: {
+        credentialId: params.credentialId,
+        locationId: params.locationId,
+      },
+    }, tx)
   })
 }
 
-export type CreateManualLocationParams = AuditActor<'user' | 'slack_user'> & {
+export type CreateManualLocationParams = {
+  actor: NonSystemActor
   organizationId: string
   identifier: string
   serviceId: string
@@ -638,8 +651,7 @@ async function insertManualLocationInTx(
 
   await createAuditLog({
     organizationId: params.organizationId,
-    actorType: params.actorType,
-    actorId: params.actorId,
+    actor: params.actor,
     action: AUDIT_ACTIONS.LOCATION_CREATE,
     resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
     resourceId: locationId,
@@ -709,8 +721,7 @@ export async function createManualLocationForCredential(params: CreateManualLoca
 
       await createAuditLog({
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.NHI_LINK_CREATE,
         resourceType: RESOURCE_TYPES.NHI_LINK,
         resourceId: linkId,
@@ -732,7 +743,8 @@ export async function createManualLocationForCredential(params: CreateManualLoca
   }
 }
 
-export type UpdateManualLocationParams = AuditActor<'user' | 'slack_user'> & {
+export type UpdateManualLocationParams = {
+  actor: NonSystemActor
   locationId: string
   organizationId: string
   updates: {
@@ -743,7 +755,8 @@ export type UpdateManualLocationParams = AuditActor<'user' | 'slack_user'> & {
   }
 }
 
-export type DeleteManualLocationParams = AuditActor<'user' | 'slack_user'> & {
+export type DeleteManualLocationParams = {
+  actor: NonSystemActor
   locationId: string
   organizationId: string
 }
@@ -843,18 +856,30 @@ export async function updateManualLocation(params: UpdateManualLocationParams) {
     return existing
   }
 
-  let updated: typeof identityLocations.$inferSelect
   try {
-    const [row] = await db
-      .update(identityLocations)
-      .set(updates)
-      // 取得時に組織を検証済みだが、書き込みにもテナント条件を付ける（多層防御）
-      .where(and(
-        eq(identityLocations.id, params.locationId),
-        eq(identityLocations.organizationId, params.organizationId),
-      ))
-      .returning()
-    updated = row!
+    return await db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(identityLocations)
+        .set(updates)
+        // 取得時に組織を検証済みだが、書き込みにもテナント条件を付ける（多層防御）
+        .where(and(
+          eq(identityLocations.id, params.locationId),
+          eq(identityLocations.organizationId, params.organizationId),
+        ))
+        .returning()
+
+      await createAuditLog({
+        organizationId: params.organizationId,
+        actor: params.actor,
+        action: AUDIT_ACTIONS.LOCATION_UPDATE,
+        resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
+        resourceId: params.locationId,
+        before,
+        after,
+      }, tx)
+
+      return updated!
+    })
   } catch (err) {
     // 重複プリチェックと UPDATE の間に同一識別子が作られた場合、部分ユニーク
     // インデックス違反を DUPLICATE として扱う（生の 23505 を 500 にしない）
@@ -863,19 +888,6 @@ export async function updateManualLocation(params: UpdateManualLocationParams) {
     }
     throw err
   }
-
-  await createAuditLog({
-    organizationId: params.organizationId,
-    actorType: params.actorType,
-    actorId: params.actorId,
-    action: AUDIT_ACTIONS.LOCATION_UPDATE,
-    resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
-    resourceId: params.locationId,
-    before,
-    after,
-  })
-
-  return updated
 }
 
 /**
@@ -903,8 +915,7 @@ export async function deleteManualLocation(params: DeleteManualLocationParams) {
 
     await createAuditLog({
       organizationId: params.organizationId,
-      actorType: params.actorType,
-      actorId: params.actorId,
+      actor: params.actor,
       action: AUDIT_ACTIONS.LOCATION_DELETE,
       resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
       resourceId: params.locationId,
@@ -975,13 +986,12 @@ export async function restoreManualLocation(params: RestoreManualLocationParams)
     await db.transaction(async (tx) => {
       await tx
         .update(identityLocations)
-        .set({ archivedAt: null, updatedAt: new Date() })
+        .set({ archivedAt: null, archivedReason: null, updatedAt: new Date() })
         .where(eq(identityLocations.id, params.locationId))
 
       await createAuditLog({
         organizationId: params.organizationId,
-        actorType: params.actorType,
-        actorId: params.actorId,
+        actor: params.actor,
         action: AUDIT_ACTIONS.LOCATION_RESTORE,
         resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
         resourceId: params.locationId,

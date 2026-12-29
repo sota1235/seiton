@@ -9,15 +9,14 @@ const paramsSchema = z.object({ noteId: idSchema, credentialId: idSchema })
 
 export const DELETE = withAuth(
   { permission: ['note', 'manage_members'], params: paramsSchema, mapError: noteErrorResponse },
-  async ({ organizationId, userId, role, params }) => {
+  async ({ organizationId, userId, actor, role, params }) => {
     await removeNoteCredential({
       noteId: params.noteId,
       organizationId,
       credentialId: params.credentialId,
       requesterUserId: userId,
       requesterRole: role,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true })

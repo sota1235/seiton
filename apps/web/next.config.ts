@@ -1,11 +1,8 @@
 import path from 'node:path'
 import type { NextConfig } from 'next'
-import { securityHeaders } from './src/lib/security-headers'
 
 const nextConfig: NextConfig = {
-  // 使っているフレームワークを X-Powered-By で知らせない
-  poweredByHeader: false,
-  transpilePackages: ['@seiton/db', '@seiton/shared', '@seiton/queue'],
+  transpilePackages: ['@seiton/db', '@seiton/shared', '@seiton/queue', '@seiton/github-issues'],
   // pg-boss は動的 require を含むためバンドルせず外部依存のまま読み込む
   serverExternalPackages: ['pg-boss'],
   output: 'standalone',
@@ -22,16 +19,19 @@ const nextConfig: NextConfig = {
   // 社内向けツールのため検索エンジンにインデックスさせない。
   // HTML 以外（API・ファイル等）も対象にするため meta タグに加えてヘッダーでも指定する。
   // robots.txt の Disallow はクロール自体を止めて noindex が読まれなくなるため使わない
-  //
-  // あわせて、すべてのレスポンスにセキュリティ関連のヘッダー（CSP・HSTS 等）を付ける。
-  // 内容と理由は src/lib/security-headers.ts を参照
   async headers() {
     return [
       {
         source: '/:path*',
         headers: [
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
-          ...securityHeaders({ isDevelopment: process.env.NODE_ENV === 'development' }),
+          // 画面を他サイトの iframe に埋め込んで押させる攻撃（クリックジャッキング）を防ぐ
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          // 応答の種類をブラウザに推測させない
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          // 外部のリンク先に、ID を含むパスを渡さない
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         ],
       },
     ]

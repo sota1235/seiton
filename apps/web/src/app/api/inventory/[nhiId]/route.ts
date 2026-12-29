@@ -1,45 +1,21 @@
 import { NextResponse } from 'next/server'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   db,
   identityLocations,
   nhiLinks,
   performEnrichment,
-  updateCredential,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { credentialErrorResponse } from '@/lib/credential-errors'
-import {
-  idSchema,
-  serviceIdSchema,
-  keyTypeIdSchema,
-  purposeSchema,
-  permissionsSchema,
-  sensitivityLevelSchema,
-  rotationPeriodDaysSchema,
-  createCredentialBodySchema,
-} from '@/lib/schemas'
+import { idSchema, createCredentialBodySchema } from '@/lib/schemas'
 
 const paramsSchema = z.object({ nhiId: idSchema })
 
 const enrichmentSchema = z.object({
   enrichment: createCredentialBodySchema,
 })
-
-const metadataSchema = z.object({
-  metadata: z.object({
-    serviceId: serviceIdSchema.optional(),
-    keyTypeId: keyTypeIdSchema.optional(),
-    purpose: purposeSchema.optional(),
-    permissions: permissionsSchema.optional(),
-    ownerTeamId: idSchema.nullable().optional(),
-    sensitivityLevel: sensitivityLevelSchema.optional(),
-    rotationPeriodDays: rotationPeriodDaysSchema.optional(),
-  }),
-})
-
-const patchBodySchema = z.union([enrichmentSchema, metadataSchema])
 
 export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, params }) => {
   const { nhiId } = params
@@ -56,7 +32,9 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       managedIntegration: { columns: { id: true, displayName: true } },
       service: true,
       type: true,
+      ownerTeam: { columns: { name: true } },
       nhiLinks: {
+        orderBy: (link, { asc }) => [asc(link.createdAt), asc(link.id)],
         with: {
           credential: {
             with: {
@@ -79,35 +57,36 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
     return NextResponse.json({ error: 'Not Found' }, { status: 404 })
   }
 
-  const credential = location.nhiLinks[0]?.credential ?? null
+  // アーカイブしても紐付けは残るため、稼働中の Credential を先に並べる
+  const linked = location.nhiLinks.map((link) => link.credential)
+  const credentials = [
+    ...linked.filter((c) => c.status !== 'archived'),
+    ...linked.filter((c) => c.status === 'archived'),
+  ]
+  const credential = credentials[0] ?? null
 
-  let relatedLocations: Array<{
-    id: string
-    identifier: string
-    serviceName: string
-    path: string
-    lastSeenAt: Date
-  }> = []
-  if (credential) {
+  const relatedLocations = new Map<
+    string,
+    { id: string; identifier: string; serviceName: string; path: string; lastSeenAt: Date }
+  >()
+  if (credentials.length > 0) {
     const links = await db.query.nhiLinks.findMany({
-      where: eq(nhiLinks.credentialId, credential.id),
-      with: {
-        location: {
-          with: {
-            service: true,
-          },
-        },
-      },
+      where: inArray(
+        nhiLinks.credentialId,
+        credentials.map((c) => c.id),
+      ),
+      with: { location: { with: { service: true } } },
     })
-    relatedLocations = links
-      .filter((link) => link.location && link.location.id !== nhiId)
-      .map((link) => ({
-        id: link.location.id,
-        identifier: link.location.identifier,
-        serviceName: link.location.service.name,
-        path: link.location.path,
-        lastSeenAt: link.location.lastSeenAt,
-      }))
+    for (const { location: related } of links) {
+      if (!related || related.id === nhiId) continue
+      relatedLocations.set(related.id, {
+        id: related.id,
+        identifier: related.identifier,
+        serviceName: related.service.name,
+        path: related.path,
+        lastSeenAt: related.lastSeenAt,
+      })
+    }
   }
 
   return NextResponse.json({
@@ -120,6 +99,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       configUrl: location.configUrl,
       rawMetadata: location.rawMetadata,
       setterEmail: location.setterEmail,
+      ownerTeamName: location.ownerTeam?.name ?? null,
       note: location.note,
       firstDetectedAt: location.firstDetectedAt,
       lastSeenAt: location.lastSeenAt,
@@ -136,6 +116,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
         location.managedIntegrationId === null,
       // アーカイブ済みか（表示と復元ボタンの出し分けに使う）
       archivedAt: location.archivedAt,
+      archivedReason: location.archivedReason,
     },
     credential: credential
       ? {
@@ -158,86 +139,69 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
           enrichmentSource: credential.enrichmentSource,
         }
       : null,
+    credentials: credentials.map((c) => ({
+      id: c.id,
+      name: c.name,
+      serviceName: c.service.name,
+      keyTypeName: c.keyType.name,
+      identifierHint: c.identifierHint,
+      sensitivityLevel: c.sensitivityLevel,
+      status: c.status,
+      issuerStatus: c.issuerStatus,
+      issuerMissingSince: c.issuerMissingSince,
+      plannedAction: c.plannedAction,
+    })),
     admins: location.admins.map((admin) => ({
       id: admin.id,
       userId: admin.user.id,
       name: admin.user.name,
       email: admin.user.email,
+      // 接続先のラベルが正なので、画面からは外せない（切断後はスキャンが動かないため外せる）
+      managedByLabel: admin.source === 'label' && location.integration?.status !== 'disconnected',
       createdAt: admin.createdAt,
     })),
-    relatedLocations,
+    relatedLocations: [...relatedLocations.values()],
   })
 })
 
-// Enrichment / メタデータ更新のどちらもサービス層に委譲する。サービス層の例外
-// （NOT_FOUND → 404、他組織のサービス・キータイプ → 400、管理 Credential の
-// service / keyType 変更ロック → 409 等）は mapError でまとめて変換する
 export const PATCH = withAuth(
   {
     permission: ['inventory', 'update'],
     params: paramsSchema,
-    body: patchBodySchema,
+    body: enrichmentSchema,
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, userId, actor, params, body }) => {
     const { nhiId } = params
 
     const location = await db.query.identityLocations.findFirst({
+      columns: { id: true },
       where: and(
         eq(identityLocations.id, nhiId),
         eq(identityLocations.organizationId, organizationId),
-        // 削除済みの Location に Enrichment / メタデータ更新を行わせない
+        // 削除済みの Location に Enrichment を行わせない
         isNull(identityLocations.archivedAt),
       ),
-      with: {
-        nhiLinks: true,
-      },
     })
 
     if (!location) {
       return NextResponse.json({ error: 'Not Found' }, { status: 404 })
     }
 
-    if ('enrichment' in body) {
-      const { adminUserIds, ...enrichmentData } = body.enrichment
-      const result = await performEnrichment({
-        locationId: nhiId,
-        organizationId,
-        enrichment: enrichmentData,
-        adminUserIds,
-        createdByUserId: userId,
-        enrichmentSource: 'web',
-        actorType: 'user',
-        actorId: userId,
-      })
-
-      return NextResponse.json({
-        credential: result.credential,
-        linkedCount: result.linkedLocationCount,
-      })
-    }
-
-    // metadata mode
-    const existingLink = location.nhiLinks[0]
-    if (!existingLink) {
-      return NextResponse.json(
-        { error: 'Credential が紐付けられていません。先に Enrichment を行ってください' },
-        { status: 400 },
-      )
-    }
-
-    // Route 内で identity_credentials を直接 UPDATE しない。
-    // updateCredential が「Credential・サービス・キータイプ・オーナーチームが自組織のものか」
-    // と「接続中インテグレーションの管理 Credential の service / keyType 変更ロック」を検証する。
-    // ここを迂回すると、他組織のチームやサービスの ID を設定して名前を読み出せてしまう
-    const updated = await updateCredential({
-      credentialId: existingLink.credentialId,
+    const { adminUserIds, ...enrichmentData } = body.enrichment
+    const result = await performEnrichment({
+      locationId: nhiId,
       organizationId,
-      updates: body.metadata,
-      actorType: 'user',
-      actorId: userId,
+      enrichment: enrichmentData,
+      adminUserIds,
+      createdByUserId: userId,
+      enrichmentSource: 'web',
+      actor,
     })
 
-    return NextResponse.json({ credential: updated })
+    return NextResponse.json({
+      credential: result.credential,
+      linkedCount: result.linkedLocationCount,
+    })
   },
 )

@@ -1,21 +1,26 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import type { UserRole, Resource, Action } from '@seiton/shared'
+import { parseApiTokenHeader } from '@seiton/shared'
+import type { ApiTokenScope, UserRole, Resource, Action } from '@seiton/shared'
 import type { z } from 'zod'
-import { and, eq } from 'drizzle-orm'
-import { db, organizations, users } from '@seiton/db'
+import { and, eq, isNull } from 'drizzle-orm'
+import { assertValidActor, authenticateApiToken, db, organizations, users, type HumanActor } from '@seiton/db'
 import { auth } from './auth'
 import { requirePermission } from './api-authz'
-import {
-  SESSION_CHECK_UNAVAILABLE,
-  SESSION_CHECK_UNAVAILABLE_HEADERS,
-  SESSION_CHECK_UNAVAILABLE_MESSAGE,
-} from './session-error'
+import { limitApiToken } from './api-rate-limit'
+import { tokenErrorResponse } from './api-token-errors'
 import { runRoute, type RouteContext, type RouteHandler, type RouteInput, type RouteOptions } from './api-route'
 
 export type AuthContext = {
   organizationId: string
   userId: string
   role: UserRole
+  /**
+   * 監査ログに記録する操作者。認証方式を知っているのはこのラッパーだけなので、
+   * ここで組み立て、Route Handler はそのままサービスに渡す
+   */
+  actor: HumanActor
+  /** API トークンで認証された場合のトークン情報。ブラウザのセッションなら null */
+  token: { id: string; name: string; scope: ApiTokenScope; expiresAt: Date } | null
 }
 
 type AuthedHandler = (req: NextRequest, ctx: RouteContext, authCtx: AuthContext) => Promise<Response>
@@ -28,57 +33,72 @@ export type AuthRouteOptions<
 > = RouteOptions<P, B> & {
   /** 必要な権限。満たさなければ params / body の検証より先に 403 を返す */
   permission?: readonly [Resource, Action]
+  /**
+   * ブラウザのセッションでのみ呼べるようにし、API トークンは 403 で拒否する。
+   * トークンの発行・失効、ロールやチームの変更、サービス設定、インテグレーションの接続と認証情報など、
+   * 画面からのみ行う操作に指定する（docs/specs/spec-cli.md §6.2・§13）。
+   * トークンで呼べる変更系ルートは api-token-access.test.ts で一覧管理している
+   */
+  sessionOnly?: boolean
 }
 
 export type AuthRouteInput<P, B> = RouteInput<AuthContext, P, B>
 
-/**
- * サインインの状態を DB で確認できなかったときの応答。サインインし直しても解決しないため、
- * 401 ではなく「時間を置いてやり直す」503 にする
- */
-function sessionCheckUnavailableResponse(): NextResponse {
-  return NextResponse.json(
-    { error: SESSION_CHECK_UNAVAILABLE_MESSAGE },
-    { status: 503, headers: SESSION_CHECK_UNAVAILABLE_HEADERS },
-  )
-}
+type AuthSubject = Pick<AuthContext, 'organizationId' | 'userId' | 'actor' | 'token'>
 
 /**
- * セッションを検証し、organization_id / user_id / role を返す。
- * セッションに保持された organizationId が DB 上に存在しない場合（DB リセット等）は
- * 再ログインを促す 401 を返す。
- * role は DB から毎リクエスト取得し、ログイン後の role 変更を即時反映する。
- * 無効化されたユーザーは 401 にする。
+ * リクエストの認証方式を判定し、誰の操作かを返す。
+ * API トークンのヘッダがあればそれだけで判定し、無効でもセッションにはフォールバックしない
  */
-async function resolveAuthContext(): Promise<AuthContext | NextResponse> {
+async function resolveAuthSubject(req: NextRequest, sessionOnly: boolean): Promise<AuthSubject | NextResponse> {
+  const tokenValue = parseApiTokenHeader(req.headers.get('authorization'))
+
+  if (tokenValue !== null) {
+    const result = await authenticateApiToken(tokenValue)
+    if (!result.ok) return tokenErrorResponse(result.code, 401)
+    // 拒否されるリクエストを繰り返しても DB に負荷がかかるため、ほかの判定より先に数える
+    const limited = limitApiToken(result.token.id, req.method)
+    if (limited) return limited
+    if (sessionOnly) return tokenErrorResponse('TOKEN_NOT_ALLOWED', 403)
+
+    const { id, name, scope, expiresAt, userId, organizationId } = result.token
+    // ルートごとの判定漏れを防ぐため、スコープはここで一律に強制する
+    if (scope !== 'write' && req.method !== 'GET' && req.method !== 'HEAD') {
+      return tokenErrorResponse('TOKEN_SCOPE', 403)
+    }
+
+    const actor: HumanActor = { actorType: 'api_token', actorId: userId, apiTokenId: id }
+    // 監査ログの書き込みは変更後に行われることがあるため、不正な actor はハンドラより前に落とす
+    assertValidActor(actor)
+    return { organizationId, userId, actor, token: { id, name, scope, expiresAt } }
+  }
+
   const session = await auth()
-
-  // セッションを DB と照らし合わせられなかった（session-token.ts）
-  if (session?.error === SESSION_CHECK_UNAVAILABLE) return sessionCheckUnavailableResponse()
-
   if (!session?.user?.organizationId || !session.user.id) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
-
-  const { organizationId, id: userId } = session.user
-  const organizationWhere = eq(organizations.id, organizationId)
-  const userWhere = and(eq(users.id, userId), eq(users.organizationId, organizationId))
-  let org: { id: string } | undefined
-  let dbUser: { role: UserRole; deactivatedAt: Date | null } | undefined
-  try {
-    org = await db.query.organizations.findFirst({ where: organizationWhere, columns: { id: true } })
-    if (org) {
-      dbUser = await db.query.users.findFirst({
-        where: userWhere,
-        columns: { role: true, deactivatedAt: true },
-      })
-    }
-  } catch (err) {
-    // auth() の確認は通ったが、その直後に DB へ届かなくなった場合。例外のまま 500 にせず、
-    // セッションを確認できなかったときと同じ応答にする（どちらも待ってやり直せば通る）
-    console.error('[api-auth] Failed to load the organization and the user of the session:', err)
-    return sessionCheckUnavailableResponse()
+  return {
+    organizationId: session.user.organizationId,
+    userId: session.user.id,
+    actor: { actorType: 'user', actorId: session.user.id },
+    token: null,
   }
+}
+
+/**
+ * セッションまたは API トークンを検証し、organization_id / user_id / role を返す。
+ * セッションに保持された organizationId が DB 上に存在しない場合（DB リセット等）は
+ * 再ログインを促す 401 を返す。
+ * role は DB から毎リクエスト取得し、ログイン後の role 変更を即時反映する。
+ */
+async function resolveAuthContext(req: NextRequest, sessionOnly: boolean): Promise<AuthContext | NextResponse> {
+  const subject = await resolveAuthSubject(req, sessionOnly)
+  if (subject instanceof NextResponse) return subject
+
+  const org = await db.query.organizations.findFirst({
+    where: eq(organizations.id, subject.organizationId),
+    columns: { id: true },
+  })
 
   if (!org) {
     return NextResponse.json(
@@ -87,6 +107,15 @@ async function resolveAuthContext(): Promise<AuthContext | NextResponse> {
     )
   }
 
+  const dbUser = await db.query.users.findFirst({
+    where: and(
+      eq(users.id, subject.userId),
+      eq(users.organizationId, subject.organizationId),
+      isNull(users.removedAt),
+    ),
+    columns: { role: true },
+  })
+
   if (!dbUser) {
     return NextResponse.json(
       { error: 'User not found. Please sign out and sign in again.' },
@@ -94,13 +123,7 @@ async function resolveAuthContext(): Promise<AuthContext | NextResponse> {
     )
   }
 
-  // 無効化されたユーザーのセッションは auth() の時点で破棄される（session-token.ts）。
-  // ここは、その検証を通り抜けた場合でも API を実行させないための二重の確認
-  if (dbUser.deactivatedAt) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  return { organizationId, userId, role: dbUser.role }
+  return { ...subject, role: dbUser.role }
 }
 
 /**
@@ -126,7 +149,8 @@ export function withAuth<
   maybeHandler?: (input: AuthRouteInput<P, B>) => Promise<Response>,
 ): RouteHandler {
   return async (req: NextRequest, ctx: RouteContext) => {
-    const authCtx = await resolveAuthContext()
+    const sessionOnly = typeof optionsOrHandler !== 'function' && optionsOrHandler.sessionOnly === true
+    const authCtx = await resolveAuthContext(req, sessionOnly)
     if (authCtx instanceof NextResponse) return authCtx
 
     if (typeof optionsOrHandler === 'function') {

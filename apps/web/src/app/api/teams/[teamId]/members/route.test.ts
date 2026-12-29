@@ -49,12 +49,6 @@ describe('POST /api/teams/:teamId/members', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await POST(makeRequest('POST', { userId: 'user-2' }), mockCtx)
-    expect(res.status).toBe(401)
-  })
-
   it('メンバーを追加して 201 を返す', async () => {
     mocks.addTeamMember.mockResolvedValue({ id: 'member-1', teamId: 'team-1', userId: 'user-2' })
 
@@ -93,12 +87,6 @@ describe('DELETE /api/teams/:teamId/members', () => {
     vi.clearAllMocks()
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await DELETE(makeRequest('DELETE', { userId: 'user-2' }), mockCtx)
-    expect(res.status).toBe(401)
   })
 
   it('メンバーを削除して success を返す', async () => {

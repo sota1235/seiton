@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
+import { TextField } from '@/components/ui/field'
 
 const API_BASE = '/api/settings/services'
 
@@ -41,7 +42,7 @@ export function AddServiceDialog({ open, onClose, onCreated }: AddServiceDialogP
         await onCreated()
       } else {
         const data = await res.json()
-        setError(data.error ?? '作成に失敗しました。')
+        setError(data.error ?? '追加に失敗しました。')
       }
     } finally {
       setSubmitting(false)
@@ -50,29 +51,22 @@ export function AddServiceDialog({ open, onClose, onCreated }: AddServiceDialogP
 
   return (
     <Dialog open={open} onClose={handleClose} title="カスタムサービスを追加" className="max-w-sm">
-
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         {error && <ErrorBanner message={error} />}
 
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            サービス名
-          </label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="例: Stripe"
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            maxLength={100}
-            autoFocus
-          />
-        </div>
+        <TextField
+          label="サービス名"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="例: Stripe"
+          maxLength={100}
+          autoFocus
+        />
 
         <FormFooter
           onCancel={handleClose}
-          submitLabel="作成"
-          busyLabel="作成"
+          submitLabel="追加する"
+          busyLabel="追加中..."
           isSubmitting={submitting}
           disabled={!name.trim()}
         />

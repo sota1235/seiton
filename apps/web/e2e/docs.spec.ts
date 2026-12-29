@@ -10,6 +10,7 @@ test.describe('ドキュメント', () => {
     await expect(page.getByRole('heading', { name: 'インテグレーション' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '設定' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'インベントリ' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'CLI', exact: true })).toBeVisible()
 
     // 一覧ページに目次サイドバーは表示しない（同名リンクの二重表示を避ける）
     await expect(page.getByRole('navigation', { name: 'ドキュメント目次' })).toBeHidden()
@@ -142,29 +143,6 @@ test.describe('ドキュメントへの導線', () => {
     const docsPage = await popupPromise
     await expect(
       docsPage.getByRole('heading', { level: 1, name: 'GitHub インテグレーションのセットアップ' }),
-    ).toBeVisible()
-  })
-
-  test('AWS 接続ダイアログからセットアップ手順を新しいタブで開ける', async ({ page }) => {
-    await page.goto('/integrations')
-
-    await page
-      .getByTestId('available-integration')
-      .filter({ hasText: 'Secrets Manager / IAM Access Key をスキャン' })
-      .getByRole('button', { name: '接続する' })
-      .click()
-
-    const dialog = page.getByRole('dialog')
-    await expect(dialog.getByText('AWS を接続')).toBeVisible()
-
-    const docsLink = dialog.getByRole('link', { name: 'IAM ロールの作成とセットアップ手順を見る' })
-    await expect(docsLink).toHaveAttribute('href', '/docs/integrations/aws')
-
-    const popupPromise = page.waitForEvent('popup')
-    await docsLink.click()
-    const docsPage = await popupPromise
-    await expect(
-      docsPage.getByRole('heading', { level: 1, name: 'AWS インテグレーションのセットアップ' }),
     ).toBeVisible()
   })
 })

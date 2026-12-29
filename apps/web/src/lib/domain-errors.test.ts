@@ -18,13 +18,21 @@ vi.mock('@seiton/db', () => ({
   UserServiceError: mockErrorClass('UserServiceError'),
   AdminServiceError: mockErrorClass('AdminServiceError'),
   IntegrationServiceError: mockErrorClass('IntegrationServiceError'),
+  ServiceConfigError: mockErrorClass('ServiceConfigError'),
 }))
 
-import { TeamServiceError, UserServiceError, AdminServiceError, IntegrationServiceError } from '@seiton/db'
+import {
+  TeamServiceError,
+  UserServiceError,
+  AdminServiceError,
+  IntegrationServiceError,
+  ServiceConfigError,
+} from '@seiton/db'
 import { teamErrorResponse } from './team-errors'
 import { userErrorResponse } from './user-errors'
 import { adminErrorResponse } from './admin-errors'
 import { integrationErrorResponse } from './integration-errors'
+import { serviceConfigErrorResponse } from './service-config-errors'
 
 async function statusAndBody(res: Response | null) {
   if (!res) return null
@@ -51,16 +59,15 @@ describe('userErrorResponse', () => {
   it.each([
     ['NOT_FOUND', 404, 'Not Found'],
     ['SELF_ROLE_CHANGE', 400, 'msg'],
-    ['SELF_DEACTIVATE', 400, 'msg'],
-    // 500 にしない（null を返すと rethrow されて 500 になる）
-    ['FORBIDDEN', 403, 'msg'],
+    ['SELF_REMOVE', 400, 'msg'],
+    ['NOT_ADMIN', 403, 'msg'],
+    ['LAST_ADMIN', 400, 'msg'],
   ])('%s → %d', async (code, status, error) => {
     const res = await statusAndBody(userErrorResponse(new UserServiceError('msg', code as never)))
     expect(res).toEqual({ status, body: { error } })
   })
 
-  it('未知のコードと無関係なエラーは null', () => {
-    expect(userErrorResponse(new UserServiceError('x', 'UNKNOWN' as never))).toBeNull()
+  it('無関係なエラーは null', () => {
     expect(userErrorResponse(new Error('x'))).toBeNull()
   })
 })
@@ -76,6 +83,25 @@ describe('adminErrorResponse', () => {
 
   it('無関係なエラーは null', () => {
     expect(adminErrorResponse(new Error('x'))).toBeNull()
+  })
+})
+
+describe('serviceConfigErrorResponse', () => {
+  it.each([
+    ['NOT_FOUND', 404],
+    ['DUPLICATE', 409],
+    ['IN_USE', 409],
+    ['PRESET_IMMUTABLE', 400],
+    ['INACTIVE_SERVICE', 400],
+    ['TENANT_MISMATCH', 400],
+  ])('%s → %d', async (code, status) => {
+    const res = await statusAndBody(serviceConfigErrorResponse(new ServiceConfigError('msg', code as never)))
+    expect(res).toEqual({ status, body: { error: 'msg' } })
+  })
+
+  it('未知のコードと無関係なエラーは null', () => {
+    expect(serviceConfigErrorResponse(new ServiceConfigError('x', 'UNKNOWN' as never))).toBeNull()
+    expect(serviceConfigErrorResponse(new Error('x'))).toBeNull()
   })
 })
 

@@ -13,23 +13,39 @@ import {
   deleteCredential,
   extractPublicIntegrationConfig,
 } from '@seiton/credentials-db'
+import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
 import { idSchema } from '@/lib/schemas'
 import { credentialSchema } from '@/lib/integration-schemas'
-import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
+import { issueErrorResponse } from '@/lib/issue-errors'
+import { verifyIssueIntegration } from '@/lib/issue-integration'
+import { disableTenantServiceAccountIfUnused } from '@/lib/gcp-tenant-provisioning'
+import {
+  isKeylessAnthropicConfig,
+  isKeylessCredential,
+  syncManagedInventoryForIntegration,
+} from '@/lib/managed-inventory'
 
 const paramsSchema = z.object({ id: idSchema })
 
-// 保存済みの認証情報を読み出す API は意図的に存在しない。復号値を参照できるのは
-// スキャン実行時の scanner job のみで、Web の如何なるルートからも返さない。
+// 保存済みの認証情報を読み出す API は意図的に存在しない。スキャン用の認証情報を復号するのは
+// scanner job のみ。web が復号するのは Issue 用の接続（github_issues）だけで、GitHub の
+// 呼び出しに使うだけにし、如何なるルートからも返さない。
 // 上書き時もフォームには既存値を出さず、常に全項目を入力し直させる。
 // （「設定済みかどうか」は画面側がサーバーコンポーネントで hasCredential を直接参照する）
 
 /** PUT: credential 更新（全置換）。既存の認証情報は上書きされる */
 export const PUT = withAuth(
-  { permission: ['integration', 'update'], params: paramsSchema, body: credentialSchema },
-  async ({ organizationId, userId, params, body }) => {
+  {
+    sessionOnly: true,
+    permission: ['integration', 'update'],
+    params: paramsSchema,
+    body: credentialSchema,
+    secretFields: 'all',
+    mapError: issueErrorResponse,
+  },
+  async ({ organizationId, actor, params, body }) => {
     const { id } = params
 
     // Integration の所有確認と type 取得
@@ -57,6 +73,15 @@ export const PUT = withAuth(
     }
     const payload = normalized.credential
 
+    // 使えない App に差し替えて、Issue を作るときまで気づけないことを防ぐ
+    if (integration.type === ISSUE_INTEGRATION_TYPE) {
+      const config = (integration.config ?? {}) as Record<string, unknown>
+      const checked = await verifyIssueIntegration(payload, config['issueRepository'])
+      if (!checked.ok) {
+        return NextResponse.json({ error: checked.error }, { status: 400 })
+      }
+    }
+
     await storeCredential({
       integrationId: id,
       organizationId,
@@ -76,7 +101,7 @@ export const PUT = withAuth(
         integrationDisplayName: integration.displayName,
         credential: payload,
         integrationConfig: (integration.config ?? {}) as Record<string, unknown>,
-        userId,
+        actor,
       })
     } catch (err) {
       console.error('[integrations] 管理レコードの同期に失敗しました', err)
@@ -93,8 +118,7 @@ export const PUT = withAuth(
         integrationId: id,
         organizationId,
         publicConfig: extractPublicIntegrationConfig(payload),
-        actorType: 'user',
-        actorId: userId,
+        actor,
       })
     } catch (err) {
       console.error('[integrations] credential 上書き後の config 更新・監査ログ記録に失敗しました', err)
@@ -104,6 +128,12 @@ export const PUT = withAuth(
       })
     }
 
+    // キーレスからキー方式に替えたら、ほかに使う接続のないテナント SA を止める
+    // （Anthropic 側のルールが残っていても使えないようにする。spec-anthropic-keyless.md §5）
+    if (isKeylessAnthropicConfig(integration.type, integration.config) && !isKeylessCredential(payload)) {
+      await disableTenantServiceAccountIfUnused(organizationId, id)
+    }
+
     // 保存した値は返さない
     return NextResponse.json({ success: true })
   },
@@ -111,13 +141,13 @@ export const PUT = withAuth(
 
 /** DELETE: credential 削除 */
 export const DELETE = withAuth(
-  { permission: ['integration', 'update'], params: paramsSchema },
-  async ({ organizationId, userId, params }) => {
+  { sessionOnly: true, permission: ['integration', 'update'], params: paramsSchema },
+  async ({ organizationId, actor, params }) => {
     const { id } = params
 
     // Integration の所有確認
     const integration = await db.query.integrations.findFirst({
-      columns: { id: true },
+      columns: { id: true, type: true, config: true },
       where: and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)),
     })
     if (!integration) {
@@ -135,8 +165,7 @@ export const DELETE = withAuth(
       integrationId: id,
       organizationId,
       deleteCredential: false,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     await deleteCredential(id, organizationId)
@@ -146,11 +175,14 @@ export const DELETE = withAuth(
       await recordIntegrationCredentialDeletion({
         integrationId: id,
         organizationId,
-        actorType: 'user',
-        actorId: userId,
+        actor,
       })
     } catch (err) {
       console.error('[integrations] credential 削除の監査ログ記録に失敗しました', err)
+    }
+
+    if (isKeylessAnthropicConfig(integration.type, integration.config)) {
+      await disableTenantServiceAccountIfUnused(organizationId, id)
     }
 
     return new NextResponse(null, { status: 204 })

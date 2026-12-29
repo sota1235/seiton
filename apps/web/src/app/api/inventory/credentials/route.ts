@@ -1,17 +1,24 @@
 import { NextResponse } from 'next/server'
-import { and, eq, ilike, desc, asc } from 'drizzle-orm'
+import { and, eq, ilike, desc, asc, isNotNull, isNull, ne, notInArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { db, identityCredentials, createCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { credentialErrorResponse } from '@/lib/credential-errors'
-import { idSchema, createCredentialBodySchema } from '@/lib/schemas'
+import { idSchema, identifierHintSchema, createCredentialBodySchema } from '@/lib/schemas'
+
+/** 1 回に返す件数の上限。超えた分は返さず、hasMore で知らせる */
+const MAX_ITEMS = 1000
 
 const querySchema = z.object({
   status: z.enum(['active', 'archived', 'all']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
   serviceId: idSchema.optional(),
+  keyTypeId: idSchema.optional(),
   // 名前の部分一致（大文字小文字を区別しない）
   search: z.string().max(200).optional(),
+  identifierHint: identifierHintSchema.optional(),
+  // このキーの入れ替え先にできるものだけを返す。サービスとキータイプは別に指定する
+  successorFor: idSchema.optional(),
 })
 
 export const GET = withAuth(async (req, _ctx, { organizationId }) => {
@@ -21,7 +28,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { status, order, serviceId, search } = parsed.data
+  const { status, order, serviceId, keyTypeId, search, identifierHint, successorFor } = parsed.data
 
   const conditions = [eq(identityCredentials.organizationId, organizationId)]
 
@@ -29,10 +36,38 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     conditions.push(eq(identityCredentials.serviceId, serviceId))
   }
 
+  if (keyTypeId) {
+    conditions.push(eq(identityCredentials.keyTypeId, keyTypeId))
+  }
+
+  if (identifierHint) {
+    conditions.push(eq(identityCredentials.identifierHint, identifierHint))
+  }
+
   if (search) {
     // LIKE のメタ文字（% _ \）をエスケープし、部分一致として扱う
     const pattern = `%${search.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`
     conditions.push(ilike(identityCredentials.name, pattern))
+  }
+
+  if (successorFor) {
+    conditions.push(
+      ne(identityCredentials.id, successorFor),
+      isNull(identityCredentials.managedIntegrationId),
+      isNull(identityCredentials.replacesCredentialId),
+      notInArray(
+        identityCredentials.id,
+        db
+          .select({ id: identityCredentials.replacesCredentialId })
+          .from(identityCredentials)
+          .where(
+            and(
+              eq(identityCredentials.organizationId, organizationId),
+              isNotNull(identityCredentials.replacesCredentialId),
+            ),
+          ),
+      ),
+    )
   }
 
   // デフォルトは active のみ表示（status は active / archived の 2 値。spec-inventory-lifecycle.md）
@@ -45,9 +80,11 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   const sortColumn = identityCredentials.createdAt
   const orderFn = order === 'asc' ? asc : desc
 
-  const credentials = await db.query.identityCredentials.findMany({
+  const rows = await db.query.identityCredentials.findMany({
     where: and(...conditions),
-    orderBy: [orderFn(sortColumn)],
+    // スキャンで登録した行は作成日時が並ぶため、id も使って上限で切る位置を一定にする
+    orderBy: [orderFn(sortColumn), orderFn(identityCredentials.id)],
+    limit: MAX_ITEMS + 1,
     with: {
       // アーカイブ済み Location へのリンクは保持されるため、設置先の数は稼働中の Location だけを数える
       nhiLinks: { with: { location: { columns: { archivedAt: true } } } },
@@ -58,11 +95,12 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     },
   })
 
-  const items = credentials.map((cred) => ({
+  const items = rows.slice(0, MAX_ITEMS).map((cred) => ({
     id: cred.id,
     service: { id: cred.service.id, name: cred.service.name, iconUrl: cred.service.iconUrl },
     keyType: { id: cred.keyType.id, name: cred.keyType.name },
     name: cred.name,
+    identifierHint: cred.identifierHint,
     purpose: cred.purpose,
     ownerTeamName: cred.ownerTeam?.name ?? null,
     ownerTeamId: cred.ownerTeamId,
@@ -81,7 +119,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
       : null,
   }))
 
-  return NextResponse.json({ items })
+  return NextResponse.json({ items, hasMore: rows.length > MAX_ITEMS })
 })
 
 export const POST = withAuth(
@@ -91,13 +129,12 @@ export const POST = withAuth(
     // 作成時の NOT_FOUND は body で指定された ownerTeamId 等の誤りなので 400 で返す
     mapError: (err) => credentialErrorResponse(err, { notFoundStatus: 400 }),
   },
-  async ({ organizationId, userId, body }) => {
+  async ({ organizationId, userId, actor, body }) => {
     const credential = await createCredential({
       organizationId,
       ...body,
       createdByUserId: userId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ credential }, { status: 201 })

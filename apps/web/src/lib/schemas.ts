@@ -1,5 +1,13 @@
 import { z } from 'zod'
-import { CREDENTIAL_NAME_MAX_LENGTH } from '@seiton/shared'
+import {
+  API_TOKEN_MAX_EXPIRES_IN_DAYS,
+  API_TOKEN_NAME_MAX_LENGTH,
+  API_TOKEN_SCOPES,
+  CREDENTIAL_NAME_MAX_LENGTH,
+  PERMISSION_DETAILS_MAX_DEPTH,
+  PERMISSION_DETAILS_MAX_LENGTH,
+  isPermissionDetailsWithinLimits,
+} from '@seiton/shared'
 
 /** CUID2 ID スキーマ（全リソースの ID 共通） */
 export const idSchema = z.string().min(1).max(36)
@@ -7,15 +15,12 @@ export const idSchema = z.string().min(1).max(36)
 /** 再利用可能な userId スキーマ */
 export const userIdSchema = idSchema
 
-/**
- * Slack User ID スキーマ。
- *
- * ユーザー ID の形式（`U` または `W` で始まる英大文字と数字）だけを通す。
- * この値は `chat.postMessage` の宛先にそのまま渡すため、形式を見ないと
- * チャンネル ID（`C…`）やチャンネル名（`#general`）を渡して、bot にチャンネルへ
- * 投稿させることができてしまう。全体の長さは DB カラム（users.slack_user_id）の上限に合わせる
- */
-export const slackUserIdSchema = z.string().regex(/^[UW][A-Z0-9]{2,49}$/)
+/** Slack User ID スキーマ */
+/** Slack のチャンネル ID（公開は C、非公開は G で始まる） */
+export const slackChannelIdSchema = z
+  .string()
+  .regex(/^[CG][A-Z0-9]{7,49}$/, 'チャンネル ID は C か G で始まる英大文字と数字で入力してください')
+export const slackUserIdSchema = z.string().min(1).max(50)
 
 /** Credential 名スキーマ（一覧で見分けるための任意の表示名） */
 export const credentialNameSchema = z.string().trim().max(CREDENTIAL_NAME_MAX_LENGTH)
@@ -28,7 +33,13 @@ export const permissionsSchema = z.object({
   source: z.enum(['scanner', 'manual']),
   summary: z.string().max(200).optional(),
   freeText: z.string().max(5000).optional(),
-  details: z.record(z.string(), z.unknown()).optional(),
+  // 任意のキーと入れ子を受け付けるため、深さと大きさで上限を決める
+  details: z
+    .record(z.string(), z.unknown())
+    .refine(isPermissionDetailsWithinLimits, {
+      message: `details は、入れ子を ${PERMISSION_DETAILS_MAX_DEPTH} 段まで、JSON にした長さを ${PERMISSION_DETAILS_MAX_LENGTH} 文字までにしてください`,
+    })
+    .optional(),
 }).nullable()
 
 /** 機密レベルスキーマ */
@@ -133,3 +144,10 @@ export const noteMemberIdsSchema = z.array(idSchema).min(1).max(200)
 
 /** ノートテンプレート名スキーマ */
 export const noteTemplateNameSchema = z.string().min(1).max(100)
+
+/** API トークンの発行内容（設定画面での発行と CLI の承認で共通） */
+export const apiTokenInputSchema = z.object({
+  name: z.string().trim().min(1).max(API_TOKEN_NAME_MAX_LENGTH),
+  scope: z.enum(API_TOKEN_SCOPES),
+  expiresInDays: z.number().int().min(1).max(API_TOKEN_MAX_EXPIRES_IN_DAYS),
+})

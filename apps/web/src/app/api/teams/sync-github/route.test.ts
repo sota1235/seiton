@@ -1,15 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { type NextRequest } from 'next/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { NextRequest } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   userFindFirst: vi.fn(),
-  loadGitHubTeams: vi.fn(),
+  getGitHubConfig: vi.fn(),
   syncTeamsFromGitHub: vi.fn(),
+  appOptions: vi.fn(),
+  getInstallationOctokit: vi.fn(),
+  request: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
-vi.mock('@/lib/github-teams', () => ({ loadGitHubTeams: mocks.loadGitHubTeams }))
 vi.mock('@seiton/db', () => ({
   db: {
     query: {
@@ -21,197 +23,139 @@ vi.mock('@seiton/db', () => ({
   users: { id: 'id' },
   syncTeamsFromGitHub: mocks.syncTeamsFromGitHub,
 }))
+vi.mock('@seiton/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@seiton/shared')>()),
+  getGitHubConfig: mocks.getGitHubConfig,
+}))
+vi.mock('@octokit/app', () => ({
+  App: function App(options: unknown) {
+    mocks.appOptions(options)
+    return { getInstallationOctokit: mocks.getInstallationOctokit }
+  },
+}))
 
 import { GET, POST } from './route'
 
-const ADMIN_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
-const MEMBER_SESSION = { user: { id: 'user-2', organizationId: 'org-1', role: 'member' } }
-const mockCtx = { params: Promise.resolve({}) }
+const URL = 'http://localhost/api/teams/sync-github'
+const ctx = { params: Promise.resolve({}) }
+const get = () => GET(new Request(URL) as unknown as NextRequest, ctx)
+const post = (body: unknown) =>
+  POST(
+    new Request(URL, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json' },
+    }) as unknown as NextRequest,
+    ctx,
+  )
 
-const GITHUB_TEAMS = [
-  { name: 'platform', description: 'Platform team' },
-  { name: 'security', description: null },
-]
-const SYNC_RESULT = {
-  created: 2,
-  skipped: 0,
-  createdTeams: [
-    { id: 'team-1', name: 'platform' },
-    { id: 'team-2', name: 'security' },
-  ],
-  skippedTeams: [],
+type Team = { name: string; description?: string | null }
+
+/** GitHub の応答を決める。チームの一覧は per_page と page に従って分けて返す */
+function stubGitHub(teams: Team[], account: unknown = { login: 'my-org', type: 'Organization' }) {
+  mocks.request.mockImplementation(async (route: string, params: { org: string; per_page: number; page: number }) => {
+    if (route === 'GET /app/installations/{installation_id}') return { data: { account } }
+    if (route === 'GET /orgs/{org}/teams' && params.org === 'my-org') {
+      return { data: teams.slice((params.page - 1) * params.per_page, params.page * params.per_page) }
+    }
+    throw new Error(`想定外のリクエスト: ${route}`)
+  })
 }
 
-function makeGetRequest(): NextRequest {
-  return new Request('http://localhost/api/teams/sync-github') as unknown as NextRequest
-}
-
-function makePostRequest(body: unknown): NextRequest {
-  return new Request('http://localhost/api/teams/sync-github', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  }) as unknown as NextRequest
-}
+const RESULT = { created: 1, skipped: 0, createdTeams: [{ id: 't', name: 'Platform' }], skippedTeams: [] }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.auth.mockResolvedValue(ADMIN_SESSION)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  mocks.auth.mockResolvedValue({ user: { id: 'user-1', organizationId: 'org-1' } })
   mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
-  mocks.loadGitHubTeams.mockResolvedValue({ ok: true, teams: GITHUB_TEAMS })
-  mocks.syncTeamsFromGitHub.mockResolvedValue(SYNC_RESULT)
+  mocks.getGitHubConfig.mockReturnValue({ method: 'private_key', appId: '1', privateKey: 'line1\\nline2', installationId: 42 })
+  mocks.getInstallationOctokit.mockResolvedValue({ request: mocks.request })
+  mocks.syncTeamsFromGitHub.mockResolvedValue(RESULT)
+  stubGitHub([{ name: 'Platform', description: '基盤' }, { name: 'Web' }])
 })
 
 describe('GET /api/teams/sync-github', () => {
-  it('セッションがない場合 401 を返し、GitHub へは問い合わせない', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeGetRequest(), mockCtx)
-
-    expect(res.status).toBe(401)
-    expect(mocks.loadGitHubTeams).not.toHaveBeenCalled()
-  })
-
-  it('member ロールの場合 403 を返し、GitHub へは問い合わせない', async () => {
-    mocks.auth.mockResolvedValue(MEMBER_SESSION)
-    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
-
-    const res = await GET(makeGetRequest(), mockCtx)
-
-    expect(res.status).toBe(403)
-    expect(mocks.loadGitHubTeams).not.toHaveBeenCalled()
-  })
-
-  it('セッションの組織の GitHub インテグレーションからチームを取得して返す', async () => {
-    const res = await GET(makeGetRequest(), mockCtx)
+  it('インストール先の Organization のチームを返す', async () => {
+    const res = await get()
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ teams: GITHUB_TEAMS })
-    expect(mocks.loadGitHubTeams).toHaveBeenCalledWith('org-1')
-  })
-
-  it('組織はセッションから決め、リクエストで指定された組織は使わない', async () => {
-    const request = new Request('http://localhost/api/teams/sync-github?organizationId=org-victim', {
-      headers: { 'x-organization-id': 'org-victim' },
-    }) as unknown as NextRequest
-
-    await GET(request, mockCtx)
-
-    expect(mocks.loadGitHubTeams).toHaveBeenCalledTimes(1)
-    expect(mocks.loadGitHubTeams).toHaveBeenCalledWith('org-1')
-  })
-
-  it('GitHub インテグレーションが未接続なら、その理由を 400 で返す', async () => {
-    mocks.loadGitHubTeams.mockResolvedValue({
-      ok: false,
-      status: 400,
-      error: 'GitHub インテグレーションが接続されていません。',
+    expect(await res.json()).toEqual({
+      teams: [{ name: 'Platform', description: '基盤' }, { name: 'Web', description: null }],
     })
-
-    const res = await GET(makeGetRequest(), mockCtx)
-
-    expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: 'GitHub インテグレーションが接続されていません。' })
+    expect(mocks.getInstallationOctokit).toHaveBeenCalledWith(42)
+    // 環境変数には、改行を \n と書いた秘密鍵が入る
+    expect(mocks.appOptions).toHaveBeenCalledWith({ appId: '1', privateKey: 'line1\nline2' })
   })
 
-  it('GitHub からの取得に失敗したら、その理由を 502 で返す', async () => {
-    mocks.loadGitHubTeams.mockResolvedValue({ ok: false, status: 502, error: '取得できませんでした' })
+  it.each([100, 201])('%d 件のチームを、漏れも重複もなく返す', async (count) => {
+    const names = Array.from({ length: count }, (_, i) => `team-${i}`)
+    stubGitHub(names.map((name) => ({ name })))
 
-    const res = await GET(makeGetRequest(), mockCtx)
+    const { teams } = (await (await get()).json()) as { teams: Team[] }
 
-    expect(res.status).toBe(502)
-    expect(await res.json()).toEqual({ error: '取得できませんでした' })
+    expect(teams.map(({ name }) => name)).toEqual(names)
   })
 })
 
 describe('POST /api/teams/sync-github', () => {
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
+  const gitHubTeams = [{ name: 'Platform', description: '基盤' }, { name: 'Web', description: null }]
+  const actor = { actorType: 'user', actorId: 'user-1' }
 
-    const res = await POST(makePostRequest({ mode: 'all' }), mockCtx)
+  it.each([
+    ['すべて', { mode: 'all' }, undefined],
+    ['選んだものだけ', { mode: 'selected', teamNames: ['Web'] }, ['Web']],
+    // seiton のチーム名は 50 文字までだが、GitHub のチーム名はそれより長いことがある
+    ['50 文字を超える名前', { mode: 'selected', teamNames: ['a'.repeat(51)] }, ['a'.repeat(51)]],
+  ])('GitHub のチームを、ログイン中の人の組織に同期する（%s）', async (_, body, selectedTeamNames) => {
+    const res = await post({ ...body, organizationId: 'org-other' })
 
-    expect(res.status).toBe(401)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(RESULT)
+    expect(mocks.syncTeamsFromGitHub).toHaveBeenCalledExactlyOnceWith({
+      organizationId: 'org-1', mode: body.mode, gitHubTeams, selectedTeamNames, actor,
+    })
+  })
+
+  it.each([{}, { mode: 'selected' }, { mode: 'selected', teamNames: [] }, { mode: 'unknown' }])(
+    '対象の指定が不正なら、GitHub に問い合わせずに 400 を返す: %o',
+    async (body) => {
+      expect((await post(body)).status).toBe(400)
+      expect(mocks.request).not.toHaveBeenCalled()
+    },
+  )
+})
+
+describe.each([
+  ['GET', get],
+  ['POST', () => post({ mode: 'all' })],
+])('%s でチームを取得できないとき', (_, call) => {
+  it('member には 403 を返す', async () => {
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+
+    expect((await call()).status).toBe(403)
+    expect(mocks.request).not.toHaveBeenCalled()
     expect(mocks.syncTeamsFromGitHub).not.toHaveBeenCalled()
   })
 
-  it('member ロールの場合 403 を返す', async () => {
-    mocks.auth.mockResolvedValue(MEMBER_SESSION)
-    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+  it('GitHub App の設定がなければ 400 を返す', async () => {
+    mocks.getGitHubConfig.mockReturnValue(null)
 
-    const res = await POST(makePostRequest({ mode: 'all' }), mockCtx)
-
-    expect(res.status).toBe(403)
-    expect(mocks.loadGitHubTeams).not.toHaveBeenCalled()
+    expect((await call()).status).toBe(400)
     expect(mocks.syncTeamsFromGitHub).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['mode が無い', {}],
-    ['未知の mode', { mode: 'everything' }],
-    ['selected なのに teamNames が無い', { mode: 'selected' }],
-    ['selected なのに teamNames が空', { mode: 'selected', teamNames: [] }],
-  ])('バリデーションエラー（%s）の場合 400 を返す', async (_label, body) => {
-    const res = await POST(makePostRequest(body), mockCtx)
+    ['個人アカウントへのインストール', () => stubGitHub([], { login: 'someone', type: 'User' }), 'not an Organization'],
+    ['インストール先が不明', () => stubGitHub([], null), 'not associated'],
+    ['GitHub の失敗', () => mocks.request.mockRejectedValue(new Error('Bad credentials')), 'Bad credentials'],
+  ])('%sでは、理由を付けて 502 を返し、0 件として同期しない', async (_label, arrange, message) => {
+    arrange()
 
-    expect(res.status).toBe(400)
-    expect(mocks.loadGitHubTeams).not.toHaveBeenCalled()
-    expect(mocks.syncTeamsFromGitHub).not.toHaveBeenCalled()
-  })
+    const res = await call()
 
-  it('セッションの組織の GitHub から取得したチームを、その組織に同期する', async () => {
-    const res = await POST(makePostRequest({ mode: 'all' }), mockCtx)
-
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual(SYNC_RESULT)
-    expect(mocks.loadGitHubTeams).toHaveBeenCalledWith('org-1')
-    expect(mocks.syncTeamsFromGitHub).toHaveBeenCalledWith({
-      organizationId: 'org-1',
-      mode: 'all',
-      gitHubTeams: GITHUB_TEAMS,
-      selectedTeamNames: undefined,
-      actorType: 'user',
-      actorId: 'user-1',
-    })
-  })
-
-  it('選択して同期する場合は、選ばれた名前だけを渡す', async () => {
-    await POST(makePostRequest({ mode: 'selected', teamNames: ['security'] }), mockCtx)
-
-    expect(mocks.syncTeamsFromGitHub).toHaveBeenCalledWith(
-      expect.objectContaining({
-        mode: 'selected',
-        gitHubTeams: GITHUB_TEAMS,
-        selectedTeamNames: ['security'],
-      }),
-    )
-  })
-
-  it('同期するチームの内容はリクエストから受け取らず、GitHub から取り直したものを使う', async () => {
-    await POST(
-      makePostRequest({
-        mode: 'all',
-        gitHubTeams: [{ name: 'injected', description: 'from client' }],
-        organizationId: 'org-victim',
-      }),
-      mockCtx,
-    )
-
-    expect(mocks.syncTeamsFromGitHub).toHaveBeenCalledWith(
-      expect.objectContaining({ organizationId: 'org-1', gitHubTeams: GITHUB_TEAMS }),
-    )
-  })
-
-  it('GitHub から取得できなければ、何も同期せずに理由を返す', async () => {
-    mocks.loadGitHubTeams.mockResolvedValue({
-      ok: false,
-      status: 400,
-      error: 'GitHub インテグレーションが接続されていません。',
-    })
-
-    const res = await POST(makePostRequest({ mode: 'all' }), mockCtx)
-
-    expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: 'GitHub インテグレーションが接続されていません。' })
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: expect.stringContaining(message) })
     expect(mocks.syncTeamsFromGitHub).not.toHaveBeenCalled()
   })
 })

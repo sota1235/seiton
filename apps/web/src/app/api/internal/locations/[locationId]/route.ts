@@ -14,6 +14,7 @@ export const GET = withInternalAuth({ params: paramsSchema }, async ({ organizat
     where: and(
       eq(identityLocations.id, locationId),
       eq(identityLocations.organizationId, organizationId),
+      isNull(identityLocations.archivedAt),
     ),
     with: {
       integration: true,
@@ -32,7 +33,7 @@ export const GET = withInternalAuth({ params: paramsSchema }, async ({ organizat
   })
 
   if (!location) {
-    return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+    return NextResponse.json({ error: 'Not Found', code: 'LOCATION_NOT_FOUND' }, { status: 404 })
   }
 
   // 同一 identifier の未リンク Location を検索

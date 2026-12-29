@@ -1,34 +1,30 @@
-import { describe, it, expect } from 'vitest'
-import { slackUserIdSchema } from './schemas'
+import { describe, expect, it } from 'vitest'
+import { PERMISSION_DETAILS_MAX_DEPTH, PERMISSION_DETAILS_MAX_LENGTH } from '@seiton/shared'
+import { permissionsSchema } from './schemas'
 
-describe('slackUserIdSchema', () => {
-  it.each(['U012ABCDEF', 'U67890', 'W012ABCDEF', 'U02', `U${'A'.repeat(49)}`])(
-    'ユーザー ID（%s）を通す',
-    (value) => {
-      expect(slackUserIdSchema.safeParse(value).success).toBe(true)
-    },
-  )
+describe('permissionsSchema', () => {
+  const parse = (details: unknown) => permissionsSchema.safeParse({ source: 'scanner', summary: 'api-key', details })
 
-  it.each([
-    ['パブリックチャンネルの ID', 'C012ABCDEF'],
-    ['プライベートチャンネルの ID', 'G012ABCDEF'],
-    ['DM の ID', 'D012ABCDEF'],
-    ['チャンネル名', '#general'],
-    ['チャンネル名（# なし）', 'general'],
-    ['ユーザー名', '@alice'],
-    ['小文字', 'u012abcdef'],
-    ['前後の空白', ' U012ABCDEF'],
-    ['改行で続けた 2 つ目の値', 'U012ABCDEF\n#general'],
-    ['末尾の改行', 'U012ABCDEF\n'],
-    ['区切り文字を含む値', 'U012ABCDEF,C012ABCDEF'],
-    ['空文字', ''],
-    ['接頭辞だけ', 'U'],
-    ['DB カラムの上限（50 文字）を超える値', `U${'A'.repeat(50)}`],
-  ])('%s は通さない', (_label, value) => {
-    expect(slackUserIdSchema.safeParse(value).success).toBe(false)
+  it('スキャナが記録する形の details は受け取る', () => {
+    const details = { apiTargets: [{ service: 'maps.googleapis.com', methods: ['GET'] }], status: 'active' }
+    expect(parse(details)).toEqual({ success: true, data: { source: 'scanner', summary: 'api-key', details } })
   })
 
-  it.each([null, undefined, 123, {}, ['U012ABCDEF']])('文字列以外（%s）は通さない', (value) => {
-    expect(slackUserIdSchema.safeParse(value).success).toBe(false)
+  it('details は、深さと大きさの上限を超えると受け取らない', () => {
+    let deep: unknown = 'leaf'
+    for (let i = 0; i <= PERMISSION_DETAILS_MAX_DEPTH; i++) deep = { child: deep }
+    const tooDeep = parse(deep)
+    const tooLong = parse({ note: 'a'.repeat(PERMISSION_DETAILS_MAX_LENGTH) })
+
+    expect(tooDeep.success).toBe(false)
+    expect(tooLong.success).toBe(false)
+    // どの項目で断ったかが、API の利用者に伝わること
+    expect(tooDeep.error?.issues).toEqual([expect.objectContaining({ path: ['details'] })])
+    expect(tooDeep.error?.issues[0]?.message).toContain(`${PERMISSION_DETAILS_MAX_DEPTH} 段まで`)
+  })
+
+  it('details のない手入力と null は、これまでどおり受け取る', () => {
+    expect(permissionsSchema.safeParse({ source: 'manual', freeText: 'repo' }).success).toBe(true)
+    expect(permissionsSchema.safeParse(null).success).toBe(true)
   })
 })

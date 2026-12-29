@@ -24,7 +24,7 @@ export type CredentialDisplayStatus = {
 }
 
 const LABELS: Record<CredentialDisplayStatusKey, string> = {
-  archived: 'アーカイブ',
+  archived: 'アーカイブ済み',
   issuer_dead: '失効済み（発行元）',
   issuer_missing: '発行元で未確認',
   planned_revoke: '廃止予定',

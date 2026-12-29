@@ -3,14 +3,8 @@
 import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { FormFooter } from '@/components/form-footer'
-
-export const NOTE_CATEGORY_OPTIONS = [
-  { value: 'system', label: 'システム' },
-  { value: 'project', label: 'プロジェクト' },
-  { value: 'team', label: 'チーム' },
-  { value: 'audit', label: '監査' },
-  { value: 'other', label: 'その他' },
-] as const
+import { Field, Input, Select, Textarea } from '@/components/ui/field'
+import { NOTE_CATEGORY_OPTIONS } from '@/lib/constants'
 
 export type NoteTemplateOption = {
   id: string
@@ -72,78 +66,61 @@ export function CreateNoteDialog({
     <Dialog open={open} onClose={onClose} title="ノートを作成" className="max-w-lg">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            タイトル <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
+        <Field htmlFor="note-title" label="タイトル" required>
+          <Input
+            id="note-title"
             required
             maxLength={200}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: 決済基盤"
           />
-        </div>
+        </Field>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">説明</label>
-            <input
-              type="text"
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field htmlFor="note-description" label="説明">
+            <Input
+              id="note-description"
               maxLength={500}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
               placeholder="一行要約（任意）"
             />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">カテゴリ</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-            >
+          </Field>
+          <Field htmlFor="note-category" label="カテゴリ">
+            <Select id="note-category" value={category} onChange={(e) => setCategory(e.target.value)}>
               {NOTE_CATEGORY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
-            </select>
-          </div>
+            </Select>
+          </Field>
         </div>
 
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="text-xs font-medium text-gray-600">メモ</label>
-            <select
-              value={templateId}
-              onChange={(e) => handleTemplateChange(e.target.value)}
-              className="text-xs border rounded-md px-2 py-1 bg-white text-gray-600"
-            >
-              <option value="">テンプレートを選択...</option>
+        {templates.length > 0 && (
+          <Field htmlFor="note-template" label="メモのテンプレート">
+            <Select id="note-template" value={templateId} onChange={(e) => handleTemplateChange(e.target.value)}>
+              <option value="">使わない</option>
               {templates.map((t) => (
                 <option key={t.id} value={t.id}>{t.name}</option>
               ))}
-            </select>
-          </div>
-          <textarea
+            </Select>
+          </Field>
+        )}
+
+        <Field htmlFor="note-body" label="メモ" hint={`Markdown で書けます（${body.length} / 5000 文字）`}>
+          <Textarea
+            id="note-body"
+            aria-describedby="note-body-hint"
             maxLength={5000}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-2 bg-white text-gray-700 font-mono"
+            className="font-mono"
             rows={8}
             placeholder={'## 概要\nこのノートが束ねるキーの説明や Revoke 手順などを記録できます。'}
           />
-          <div className="flex items-center justify-between text-xs text-gray-400">
-            <span>Markdown で記述できます</span>
-            <span>{body.length} / 5000</span>
-          </div>
-        </div>
+        </Field>
 
-        <p className="text-xs text-gray-400">
-          {footnote}
-        </p>
+        <p className="text-xs text-muted-foreground">{footnote}</p>
 
         <FormFooter
           onCancel={onClose}

@@ -35,8 +35,8 @@ export function EnrichmentForm({ onSubmit, onCancel, isSubmitting, users, curren
   }
 
   return (
-    <form onSubmit={handleSubmit} className={embedded ? 'space-y-4' : 'border rounded-lg p-5 bg-white space-y-4'}>
-      {!embedded && <h3 className="text-sm font-semibold text-gray-900">Credential 登録</h3>}
+    <form onSubmit={handleSubmit} className={embedded ? 'space-y-4' : 'space-y-4 rounded-lg border bg-background p-5'}>
+      {!embedded && <h3 className="text-sm font-semibold">Credential 登録</h3>}
 
       <CredentialFields
         values={fields}

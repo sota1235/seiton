@@ -11,7 +11,9 @@
     "test": "pnpm -r run test",
     "test:coverage": "pnpm -r run test:coverage",
     "test:e2e": "pnpm --filter @seiton/web run test:e2e",
-    "test:integration": "pnpm --filter @seiton/scanner run test:integration",
+    "test:e2e:demo": "pnpm --filter @seiton/web run test:e2e:demo",
+    "test:integration": "pnpm --workspace-concurrency=1 --filter @seiton/db --filter @seiton/queue --filter @seiton/scanner run test:integration",
+    "test:formal": "pnpm --filter @seiton/formal run test:formal",
     "lint:docs": "textlint 'apps/web/content/docs/**/*.md'",
     "lint:docs:fix": "textlint --fix 'apps/web/content/docs/**/*.md'",
     "db:generate": "pnpm --filter @seiton/db run generate",
@@ -19,18 +21,18 @@
     "db:seed": "pnpm --filter @seiton/db run seed",
     "storybook": "pnpm --filter @seiton/web run storybook",
     "storybook:build": "pnpm --filter @seiton/web run storybook:build",
+    "db:seed:demo": "pnpm --filter @seiton/migration run seed:demo",
     "db:erd": "drizzle-erd --in packages/db/src/schema/index.ts --out docs/erd.svg",
     "credentials-db:generate": "pnpm --filter @seiton/credentials-db run generate",
     "credentials-db:migrate": "pnpm --filter @seiton/credentials-db run migrate"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^4.0.18",
     "drizzle-erd": "0.0.1-alpha.11",
     "oxlint": "^1.48.0",
     "textlint": "^15.8.0",
     "textlint-rule-prh": "^6.1.0",
     "typescript": "^5.0.0",
-    "vite": "^8.1.7",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.11"
   }
 }

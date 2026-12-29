@@ -1,18 +1,30 @@
 import { NextResponse } from 'next/server'
 import { and, eq, ne } from 'drizzle-orm'
-import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
-import { db, integrations, autoActivateForIntegration } from '@seiton/db'
+import {
+  db,
+  integrations,
+  autoActivateForIntegration,
+  createIntegration,
+  discardCreatedIntegration,
+  ServiceConfigError,
+  findIssueIntegration,
+  isUniqueViolation,
+} from '@seiton/db'
+import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import { storeCredential, extractPublicIntegrationConfig, type CredentialPayload } from '@seiton/credentials-db'
 import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
 import {
+  AWS_CONFIG_ERROR,
   awsIntegrationConfigSchema,
   credentialSchema,
   integrationConfigSchema,
   integrationDisplayNameSchema,
   normalizeOnePasswordIntegrationConfig,
 } from '@/lib/integration-schemas'
+import { issueErrorResponse } from '@/lib/issue-errors'
+import { verifyIssueIntegration } from '@/lib/issue-integration'
 import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
 
 const createIntegrationSchema = z.object({
@@ -34,9 +46,21 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
   return NextResponse.json({ integrations: items })
 })
 
+const issueAlreadyConnectedResponse = () =>
+  NextResponse.json({ error: 'GitHub Issues はすでに接続されています。' }, { status: 409 })
+
 export const POST = withAuth(
-  { permission: ['integration', 'create'], body: createIntegrationSchema },
-  async ({ organizationId, userId, body }) => {
+  {
+    sessionOnly: true,
+    permission: ['integration', 'create'],
+    body: createIntegrationSchema,
+    secretFields: ['credential'],
+    mapError: (err) =>
+      issueErrorResponse(err) ??
+      // 種別ごとの一意制約は Issue 用の接続にだけある。事前の確認をすり抜けた同時の接続がここに来る
+      (isUniqueViolation(err) ? issueAlreadyConnectedResponse() : null),
+  },
+  async ({ organizationId, actor, body }) => {
     const { type, displayName } = body
     let config: Record<string, unknown> = { ...body.config }
     const credentialInput = body.credential
@@ -46,11 +70,11 @@ export const POST = withAuth(
     if (type === 'aws') {
       const awsParsed = awsIntegrationConfigSchema.safeParse({
         roleArn: config['roleArn'],
-        region: config['region'],
+        regions: config['regions'],
       })
       if (!awsParsed.success) {
         return NextResponse.json(
-          { error: 'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。' },
+          { error: AWS_CONFIG_ERROR },
           { status: 400 },
         )
       }
@@ -86,44 +110,65 @@ export const POST = withAuth(
       credential = normalized.credential
     }
 
+    // Issue 用の接続は 1 組織に 1 つ。権限と、リポジトリが非公開であることを保存前に GitHub で確かめる
+    if (type === ISSUE_INTEGRATION_TYPE) {
+      if (await findIssueIntegration(organizationId)) {
+        return issueAlreadyConnectedResponse()
+      }
+      const checked = await verifyIssueIntegration(credential, config['issueRepository'])
+      if (!checked.ok) {
+        return NextResponse.json({ error: checked.error }, { status: 400 })
+      }
+      config = { issueRepository: checked.repository }
+    }
+
+    // Anthropic の config は認証情報からだけ決める。入力を受け取ると、認証情報のない接続を
+    // キーレスに見せかけられ、テナント SA を使う接続として数えてしまう
+    if (type === 'anthropic') config = {}
+
     // credential から非秘密情報を抽出して config にマージ
     // （config・抽出結果ともに許可リストのキーのみを含む）
     const mergedConfig: Record<string, unknown> = credential
       ? { ...config, ...extractPublicIntegrationConfig(credential) }
       : { ...config }
 
-    const [created] = await db
-      .insert(integrations)
-      .values({
-        id: createId(),
-        organizationId,
-        type,
-        displayName,
-        config: mergedConfig,
-        status: 'active',
-      })
-      .returning()
-
-    // credential を暗号化して credentials DB に保存
-    if (credential && created) {
-      await storeCredential({
-        integrationId: created.id,
-        organizationId,
-        integrationType: type,
-        payload: credential,
-      })
+    // インテグレーションに対応するプリセットサービス（Credential / Location）を自動有効化する。
+    // 同名のカスタムサービスがあると有効化できず、スキャンも毎回失敗する。
+    // 接続と認証情報だけが残らないよう、保存する前に行う
+    try {
+      await autoActivateForIntegration(organizationId, type, actor)
+    } catch (err) {
+      if (err instanceof ServiceConfigError && err.code === 'DUPLICATE') {
+        return NextResponse.json(
+          { error: '接続先と同じ名前のカスタムサービスがあるため、接続できません。登録済みの Credential / Location を別のサービスに変更し、Settings でカスタムサービスを削除してから、もう一度接続してください。' },
+          { status: 409 },
+        )
+      }
+      throw err
     }
 
-    // インテグレーションに対応するプリセットサービス（Credential / Location）を自動有効化
-    await autoActivateForIntegration(organizationId, type, {
-      actorType: 'user',
-      actorId: userId,
-    })
+    const created = await createIntegration({ organizationId, type, displayName, config: mergedConfig, actor })
+
+    // credential を暗号化して credentials DB に保存
+    if (credential) {
+      try {
+        await storeCredential({
+          integrationId: created.id,
+          organizationId,
+          integrationType: type,
+          payload: credential,
+        })
+      } catch (err) {
+        // 鍵のない接続を残さない。Issue 用の接続は 1 つに限るため、残るとやり直しも 409 になる
+        await discardCreatedIntegration({ integrationId: created.id, organizationId, actor })
+        throw err
+      }
+    }
 
     // 預かった認証情報を表す管理レコード（Credential / Location / システムノート）を自動生成する
     // （spec-integration-credential-self-management.md §5.1）。接続自体は成立しているため、
     // 失敗しても 5xx にはせず、次回の認証情報上書き時の自己修復パスに任せる
-    if (credential && created) {
+    if (credential) {
       try {
         await syncManagedInventoryForIntegration({
           organizationId,
@@ -132,7 +177,7 @@ export const POST = withAuth(
           integrationDisplayName: created.displayName,
           credential,
           integrationConfig: mergedConfig,
-          userId,
+          actor,
         })
       } catch (err) {
         console.error('[integrations] 管理レコードの自動生成に失敗しました', err)

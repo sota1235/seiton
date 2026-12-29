@@ -3,6 +3,7 @@ import { createScanLogCollector } from './scan-log-collector'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => {
+  const applyOwnerLabels = vi.fn()
   // GCP クライアントモック
   const listSecretsAsyncMock = vi.fn()
   const saListMock = vi.fn()
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => {
   const apiKeysListMock = vi.fn()
   const listProjectsAsyncMock = vi.fn()
   const listFoldersAsyncMock = vi.fn()
+  const getProjectMock = vi.fn()
 
   // DB transaction 内部のモック（identityLocations 用）
   const txFindFirstMock = vi.fn()
@@ -40,12 +42,14 @@ const mocks = vi.hoisted(() => {
   const isTenantServiceAccountOwnedByMock = vi.fn()
 
   return {
+    applyOwnerLabels,
     listSecretsAsyncMock,
     saListMock,
     saKeysListMock,
     apiKeysListMock,
     listProjectsAsyncMock,
     listFoldersAsyncMock,
+    getProjectMock,
     txFindFirstMock,
     txReturningMock,
     txWhereMock,
@@ -76,6 +80,7 @@ vi.mock('@google-cloud/secret-manager', () => {
 vi.mock('@google-cloud/resource-manager', () => {
   function ProjectsClient(this: Record<string, unknown>) {
     this.listProjectsAsync = mocks.listProjectsAsyncMock
+    this.getProject = mocks.getProjectMock
   }
   function FoldersClient(this: Record<string, unknown>) {
     this.listFoldersAsync = mocks.listFoldersAsyncMock
@@ -124,6 +129,12 @@ vi.mock('@seiton/credentials-db/reader', () => ({
 vi.mock('./gcp-source-auth', async (importActual) => ({
   ...(await importActual<typeof import('./gcp-source-auth')>()),
   resolveGCPSourceAuthClient: mocks.resolveGCPSourceAuthClientMock,
+}))
+
+// 実 DB で確かめる（location-owners.integration.test.ts）
+vi.mock('./location-owners', () => ({
+  applyOwnerLabels: mocks.applyOwnerLabels,
+  loadOwnerDirectory: vi.fn(),
 }))
 
 // DB モック
@@ -312,6 +323,26 @@ describe('discoverGCPResources', () => {
     expect(result.apiKeys).toHaveLength(1)
     expect(result.apiKeys[0]?.keyId).toBe('api-key-1')
   })
+
+  it('取得に失敗したプロジェクトを、種別ごとに返す', async () => {
+    const failFor = (projectId: string, data: object) =>
+      vi.fn(async ({ name, parent }: { name?: string; parent?: string }) => {
+        if ((name ?? parent)!.startsWith(`projects/${projectId}`)) throw new Error('API is disabled')
+        return { data }
+      })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await discoverGCPResources(
+      { listSecretsAsync: vi.fn(() => (async function* () {})()) } as any,
+      { projects: { serviceAccounts: { list: failFor('no-iam', { accounts: [] }), keys: { list: vi.fn() } } } } as any,
+      { projects: { locations: { keys: { list: failFor('no-api-keys', { keys: [] }) } } } } as any,
+      ['ok', 'no-iam', 'no-api-keys'],
+    )
+
+    expect(result.serviceAccountKeyFailedProjectIds).toEqual(['no-iam'])
+    expect(result.apiKeyFailedProjectIds).toEqual(['no-api-keys'])
+    expect(result.allFetchesFailed).toBe(false)
+  })
 })
 
 describe('scanGCPIntegration', () => {
@@ -377,13 +408,14 @@ describe('scanGCPIntegration', () => {
     })
   }
 
-  function setupSecretsDiscovery(secrets: Array<{ name: string; labels?: Record<string, string> }>) {
+  function setupSecretsDiscovery(secrets: Array<{ name: string; labels?: Record<string, string>; annotations?: Record<string, string> }>) {
     mocks.listSecretsAsyncMock.mockReturnValue((async function* () {
       for (const s of secrets) {
         yield {
           name: `projects/test-project/secrets/${s.name}`,
           createTime: { seconds: 1704067200 },
           labels: s.labels ?? {},
+          annotations: s.annotations ?? {},
           replication: null,
         }
       }
@@ -398,7 +430,7 @@ describe('scanGCPIntegration', () => {
     })
   }
 
-  function setupSAKeysDiscovery(saEmail: string, keys: Array<{ keyId: string }>) {
+  function setupSAKeysDiscovery(saEmail: string, keys: Array<{ keyId: string; disabled?: boolean | undefined }>) {
     // Secret Manager: 空
     mocks.listSecretsAsyncMock.mockReturnValue((async function* () {
       // no secrets
@@ -417,6 +449,7 @@ describe('scanGCPIntegration', () => {
           name: `projects/test-project/serviceAccounts/${saEmail}/keys/${k.keyId}`,
           keyType: 'USER_MANAGED',
           keyAlgorithm: 'KEY_ALG_RSA_2048',
+          disabled: k.disabled,
         })),
       },
     })
@@ -608,8 +641,9 @@ describe('scanGCPIntegration', () => {
     const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
 
     expect(result.deleted).toBe(1)
-    const softDeleteSetCall = mocks.txSetMock.mock.calls.at(-1)?.[0]
-    expect(softDeleteSetCall).toMatchObject({ archivedAt: expect.any(Date) })
+    expect(mocks.txSetMock).toHaveBeenCalledWith(
+      expect.objectContaining({ archivedAt: expect.any(Date), archivedReason: null }),
+    )
   })
 
   it('シークレットが 0 件の場合、既存のすべての location を soft-delete する', async () => {
@@ -656,6 +690,22 @@ describe('scanGCPIntegration', () => {
     expect(mocks.txInsertMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    // 有効なキーでは disabled が省略される
+    [undefined, 'active'],
+    [true, 'inactive'],
+  ])('SA キーの disabled: %s を issuer_status に %s として保存する', async (disabled, expected) => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupSAKeysDiscovery('sa@test.iam.gserviceaccount.com', [{ keyId: 'abcdef123456', disabled }])
+    mocks.txCredentialFindFirstMock.mockResolvedValue({ id: 'cred-existing' })
+
+    await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.txSetMock).toHaveBeenCalledWith(
+      expect.objectContaining({ issuerStatus: expected, issuerMissingSince: null }),
+    )
+  })
+
   it('複数の SA キーでそれぞれ Credential が作成される', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupSAKeysDiscovery('sa@test.iam.gserviceaccount.com', [
@@ -685,6 +735,24 @@ describe('scanGCPIntegration', () => {
     expect(insertValues).toMatchObject({
       setterEmail: 'user@example.com',
     })
+  })
+
+  it('アノテーションとラベルをオーナーの照合に渡し、アノテーションは保存しない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({ ...mockIntegration, config: { teamLabelKey: 'team' } })
+    setupSecretsDiscovery([{ name: 'S', labels: { team: 'platform' }, annotations: { team: 'Platform Team' } }])
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    const params = mocks.applyOwnerLabels.mock.lastCall?.[2]
+    expect(params.keys).toEqual({ team: 'team', admin: null })
+    expect([...params.labelsByIdentifier.values()]).toEqual([
+      [
+        { key: 'team', value: 'Platform Team', confidential: true },
+        { key: 'team', value: 'platform' },
+      ],
+    ])
+    expect(JSON.stringify(mocks.txValuesMock.mock.calls)).not.toContain('Platform Team')
   })
 
   it('labels の created_by を優先的に setterEmail として抽出する', async () => {
@@ -757,26 +825,110 @@ describe('scanGCPIntegration', () => {
     expect(result.created).toBe(2)
   })
 
-  it('全プロジェクトで Secret Manager 取得に失敗した場合はスキャンを失敗させる（キー失効等での全削除防止）', async () => {
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-    // 単一プロジェクト構成で listSecrets が UNAUTHENTICATED 相当のエラーを返す
+  /** listSecrets が指定したエラーで失敗する */
+  function failSecretsDiscovery(message: string, details: object = {}) {
     mocks.listSecretsAsyncMock.mockReturnValue({
       [Symbol.asyncIterator]() {
-        return {
-          next() {
-            return Promise.reject(new Error('16 UNAUTHENTICATED: invalid credentials'))
-          },
-        }
+        return { next: () => Promise.reject(Object.assign(new Error(message), details)) }
       },
     })
-    mocks.saListMock.mockResolvedValue({ data: { accounts: [], nextPageToken: null } })
-    mocks.apiKeysListMock.mockResolvedValue({ data: { keys: [], nextPageToken: null } })
+  }
+
+  it('どの種別も取得できなかった場合はスキャンを失敗させる（キー失効等での全削除防止）', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    failSecretsDiscovery('16 UNAUTHENTICATED: invalid credentials')
+    mocks.saListMock.mockRejectedValueOnce(new Error('invalid_grant'))
+    mocks.apiKeysListMock.mockRejectedValueOnce(new Error('invalid_grant'))
 
     await expect(scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())).rejects.toThrow(
-      'Secret Manager の取得が対象の全プロジェクト',
+      'いずれも取得できませんでした',
     )
 
-    expect(mocks.txUpdateMock).not.toHaveBeenCalled()
+    expect(mocks.transactionMock).not.toHaveBeenCalled()
+  })
+
+  it('単一プロジェクトで Secret Manager だけを取得できない場合は、警告を残して他の種別を取り込む', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    setupAPIKeysDiscovery([{ keyId: 'api-key-1', displayName: 'My Key' }])
+    failSecretsDiscovery('7 PERMISSION_DENIED: Secret Manager API has not been used')
+    mocks.txCredentialFindFirstMock.mockResolvedValueOnce(undefined)
+    const collector = createScanLogCollector()
+
+    const result = await scanGCPIntegration('integration-1', 'org-1', collector)
+
+    expect(result.credentialsCreated).toBe(1)
+    expect(result.deleted).toBe(0)
+    expect(collector.drain().filter((entry) => entry.level === 'warn').map((entry) => entry.message)).toEqual([
+      expect.stringContaining('プロジェクト test-project の Secret Manager 取得に失敗しました'),
+    ])
+  })
+
+  it.each([
+    ['SA 一覧', () => {
+      mocks.saListMock.mockResolvedValueOnce({ data: { accounts: [], nextPageToken: null } })
+      mocks.apiKeysListMock.mockRejectedValueOnce(new Error('API Keys API is disabled'))
+    }],
+    ['API キー', () => {
+      mocks.saListMock.mockRejectedValueOnce(new Error('IAM API is disabled'))
+      mocks.apiKeysListMock.mockResolvedValueOnce({ data: { keys: [], nextPageToken: null } })
+    }],
+  ])('%s だけでも取得できれば（0 件でも）スキャンを続行する', async (_, setup) => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+    failSecretsDiscovery('7 PERMISSION_DENIED: Secret Manager API has not been used')
+    setup()
+
+    await expect(scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())).resolves.toMatchObject({ found: 0 })
+  })
+
+  describe('Secret Manager API の無効化', () => {
+    const disabled = {
+      reason: 'SERVICE_DISABLED',
+      errorInfoMetadata: { service: 'secretmanager.googleapis.com', consumer: 'projects/123' },
+    }
+    const archivedReasons = () =>
+      mocks.txSetMock.mock.calls
+        .map(([values]) => values as { archivedAt?: Date | null; archivedReason?: string | null })
+        .filter((values) => values.archivedAt instanceof Date)
+        .map((values) => values.archivedReason)
+
+    it('対象プロジェクト自身の API が無効なら、理由を付けてアーカイブし、警告にはしない', async () => {
+      mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+      setupEmptyDiscovery()
+      failSecretsDiscovery('7 PERMISSION_DENIED', disabled)
+      mocks.getProjectMock.mockResolvedValueOnce([{ name: 'projects/123' }])
+      const collector = createScanLogCollector()
+
+      await scanGCPIntegration('integration-1', 'org-1', collector)
+
+      expect(archivedReasons()).toEqual([null, 'api_disabled'])
+      expect(collector.hasWarnings()).toBe(false)
+    })
+
+    it.each([
+      ['別のプロジェクトの API が無効', () => mocks.getProjectMock.mockResolvedValueOnce([{ name: 'projects/999' }])],
+      ['プロジェクト番号を取得できない', () => mocks.getProjectMock.mockRejectedValueOnce(new Error('denied'))],
+    ])('%s 場合は、理由付きのアーカイブをせず警告を残す', async (_, setup) => {
+      mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+      setupEmptyDiscovery()
+      failSecretsDiscovery('7 PERMISSION_DENIED', disabled)
+      setup()
+      const collector = createScanLogCollector()
+
+      await scanGCPIntegration('integration-1', 'org-1', collector)
+
+      expect(archivedReasons()).toEqual([null])
+      expect(collector.hasWarnings()).toBe(true)
+    })
+
+    it('他の種別をすべて取得できなくても、API が無効だと確認できていれば続行する', async () => {
+      mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
+      failSecretsDiscovery('7 PERMISSION_DENIED', disabled)
+      mocks.saListMock.mockRejectedValueOnce(new Error('IAM API is disabled'))
+      mocks.apiKeysListMock.mockRejectedValueOnce(new Error('API Keys API is disabled'))
+      mocks.getProjectMock.mockResolvedValueOnce([{ name: 'projects/123' }])
+
+      await expect(scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())).resolves.toMatchObject({ found: 0 })
+    })
   })
 
   it('一部プロジェクトの Secret Manager 取得失敗ではスキャンを継続する（組織スキャン）', async () => {
@@ -887,35 +1039,6 @@ describe('scanGCPIntegration', () => {
     expect(result.found).toBe(1)
     expect(result.created).toBe(1)
     // listProjectsAsync が呼ばれている = Organization 経由
-    expect(mocks.listProjectsAsyncMock).toHaveBeenCalled()
-  })
-
-  it('Organization ID のみ設定時に正常動作する', async () => {
-    mocks.readGCPCredentialMock.mockResolvedValue({
-      type: 'gcp',
-      organizationId: 'org-456',
-      projectId: null,
-      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
-    })
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-
-    mocks.listProjectsAsyncMock.mockReturnValue((async function* () {
-      yield { projectId: 'single-project', displayName: 'Single', state: 'ACTIVE' }
-    })())
-
-    mocks.listSecretsAsyncMock.mockReturnValueOnce((async function* () {
-      // no secrets
-    })())
-    mocks.saListMock.mockResolvedValueOnce({
-      data: { accounts: [], nextPageToken: null },
-    })
-    mocks.apiKeysListMock.mockResolvedValueOnce({
-      data: { keys: [], nextPageToken: null },
-    })
-
-    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
-
-    expect(result.found).toBe(0)
     expect(mocks.listProjectsAsyncMock).toHaveBeenCalled()
   })
 

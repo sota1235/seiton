@@ -1,16 +1,20 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useState } from 'react'
+import type { AWSRegionSetting } from '@seiton/shared'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
-import { AWSExternalIdField } from './credential-forms'
+import { ErrorBanner } from '@/components/error-banner'
+import { FormFooter } from '@/components/form-footer'
+import { TextField } from '@/components/ui/field'
+import { AWSExternalIdField, AWSRegionsField, awsRegionsInput, awsRegionsValue } from './credential-forms'
 
 type AWSConfigDialogProps = {
   open: boolean
   onClose: () => void
   integrationId: string
   currentRoleArn: string | null
-  currentRegion: string | null
+  currentRegions: AWSRegionSetting
   externalId: string
   onSaved: () => void
 }
@@ -27,26 +31,26 @@ export function AWSConfigDialog({
   onClose,
   integrationId,
   currentRoleArn,
-  currentRegion,
+  currentRegions,
   externalId,
   onSaved,
 }: AWSConfigDialogProps) {
-  // 複数インスタンスが同時に存在しうるため、id はインスタンス固有にする
-  const roleArnId = useId()
-  const regionId = useId()
   const [roleArn, setRoleArn] = useState(currentRoleArn ?? '')
-  const [region, setRegion] = useState(currentRegion ?? '')
+  const [regions, setRegions] = useState(() => awsRegionsInput(currentRegions))
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // 開くたびに現在の値へ戻す（編集途中で閉じた内容を持ち越さない）
-  useEffect(() => {
+  // 開いた時点の値へ戻す（編集途中で閉じた内容を持ち越さない）。開いている間は、スキャンの完了などで
+  // 画面が再取得されても戻さない。effect ではなくレンダー中に行い、古い値が一瞬見えるのを防ぐ
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) {
       setRoleArn(currentRoleArn ?? '')
-      setRegion(currentRegion ?? '')
+      setRegions(awsRegionsInput(currentRegions))
       setError(null)
     }
-  }, [open, currentRoleArn, currentRegion])
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -56,7 +60,7 @@ export function AWSConfigDialog({
       const res = await fetch(`/api/integrations/${integrationId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config: { roleArn: roleArn.trim(), region: region.trim() } }),
+        body: JSON.stringify({ config: { roleArn: roleArn.trim(), regions: awsRegionsValue(regions) } }),
       })
       if (!res.ok) {
         const data = await res.json() as { error?: string }
@@ -79,57 +83,23 @@ export function AWSConfigDialog({
 
         <AWSExternalIdField externalId={externalId} />
 
-        <div>
-          <label htmlFor={roleArnId} className="block text-xs font-medium text-gray-600 mb-1">
-            IAM ロール ARN <span className="text-red-500">*</span>
-          </label>
-          <input
-            id={roleArnId}
-            required
-            type="text"
-            value={roleArn}
-            onChange={(e) => setRoleArn(e.target.value)}
-            placeholder="arn:aws:iam::123456789012:role/seiton-scanner"
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
-          />
-        </div>
+        <TextField
+          label="IAM ロール ARN"
+          required
+          value={roleArn}
+          onChange={(e) => setRoleArn(e.target.value)}
+          placeholder="arn:aws:iam::123456789012:role/seiton-scanner"
+          className="font-mono"
+        />
+        <AWSRegionsField
+          value={regions}
+          onChange={setRegions}
+          hint="1 行に 1 つ入力します。外したリージョンで検出した Location は、次回のスキャンでアーカイブされます。"
+        />
 
-        <div>
-          <label htmlFor={regionId} className="block text-xs font-medium text-gray-600 mb-1">
-            リージョン <span className="text-red-500">*</span>
-          </label>
-          <input
-            id={regionId}
-            required
-            type="text"
-            value={region}
-            onChange={(e) => setRegion(e.target.value)}
-            placeholder="ap-northeast-1"
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
-          />
-          <p className="text-xs text-gray-400 mt-0.5">
-            リージョンを変更すると、変更前のリージョンで検出した Location は次回のスキャンで削除済みになります
-          </p>
-        </div>
+        {error && <ErrorBanner message={error} />}
 
-        {error && <p className="text-xs text-red-600">{error}</p>}
-
-        <div className="flex items-center gap-2 justify-end pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-          >
-            キャンセル
-          </button>
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="px-4 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
-          >
-            {isSaving ? '保存中...' : '保存する'}
-          </button>
-        </div>
+        <FormFooter onCancel={onClose} submitLabel="保存する" busyLabel="保存中..." isSubmitting={isSaving} />
       </form>
     </Dialog>
   )

@@ -1,7 +1,8 @@
-import NextLink from 'next/link'
 import { and, count, eq } from 'drizzle-orm'
 import { db, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
-import { hasPermission } from '@seiton/shared'
+import { hasPermission, isScannableIntegrationType } from '@seiton/shared'
+import { BackLink } from '@/components/back-link'
+import { Page } from '@/components/ui/page'
 import { extractIntegrationInfo } from '../integration-info'
 import { IntegrationHeader } from './components/integration-header'
 import { IntegrationScanProvider } from './components/integration-scan-provider'
@@ -10,7 +11,7 @@ import { loadIntegrationRouteContext } from './load-integration'
 
 /**
  * インテグレーション詳細の共通枠。ヘッダー（名前・最終スキャン・日常操作）とタブを描画し、
- * 概要（page.tsx）・スキャン履歴（scan-logs/page.tsx）を children として受ける
+ * 概要（page.tsx）・スキャン履歴（scan-logs/page.tsx）・変更履歴（history/page.tsx）を children として受ける
  */
 export default async function IntegrationDetailLayout({
   params,
@@ -21,9 +22,12 @@ export default async function IntegrationDetailLayout({
 }) {
   const { organizationId, integration, role } = await loadIntegrationRouteContext(params)
 
-  const canScan = hasPermission(role, 'integration', 'trigger_scan')
+  // Issue 用の接続にはスキャンがなく、スキャンの操作と履歴を出さない
+  const isScannable = isScannableIntegrationType(integration.type)
+  const canScan = isScannable && hasPermission(role, 'integration', 'trigger_scan')
   const canUpdate = hasPermission(role, 'integration', 'update')
   const canViewScanLogs = hasPermission(role, 'integration', 'view_scan_logs')
+  const canViewHistory = hasPermission(role, 'integration', 'view_history')
 
   const [latestScanLogByIntegration, pendingCount] = await Promise.all([
     getLatestScanLogs(organizationId, [integration.id]),
@@ -55,11 +59,9 @@ export default async function IntegrationDetailLayout({
       updatedAt={integration.updatedAt.toISOString()}
       lastScannedAt={integration.lastScannedAt?.toISOString() ?? null}
     >
-      <div className="p-4 sm:p-8 max-w-4xl space-y-6">
-        <div className="space-y-4">
-          <NextLink href="/integrations" className="text-xs text-blue-600 hover:underline">
-            ← Integrations に戻る
-          </NextLink>
+      <Page>
+        <BackLink path="/integrations">Integrations に戻る</BackLink>
+        <div className="mb-6 space-y-4">
           <IntegrationHeader
             integration={{
               id: integration.id,
@@ -75,10 +77,16 @@ export default async function IntegrationDetailLayout({
             canUpdate={canUpdate}
             canViewScanLogs={canViewScanLogs}
           />
-          <IntegrationTabs integrationId={integration.id} canViewScanLogs={canViewScanLogs} />
+          {(isScannable || canViewHistory) && (
+            <IntegrationTabs
+              integrationId={integration.id}
+              canViewScanLogs={isScannable && canViewScanLogs}
+              canViewHistory={canViewHistory}
+            />
+          )}
         </div>
         {children}
-      </div>
+      </Page>
     </IntegrationScanProvider>
   )
 }

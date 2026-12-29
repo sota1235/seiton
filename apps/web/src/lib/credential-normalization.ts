@@ -18,8 +18,20 @@ import {
   normalizeOnePasswordServiceAccountTokenDetailed,
 } from '@seiton/shared/onepassword-service-account-token'
 import {
+  DEVIN_API_KEY_ERROR_MESSAGES,
+  DEVIN_ORGANIZATION_ID_ERROR_MESSAGE,
+  normalizeDevinApiKeyDetailed,
+  normalizeDevinOrganizationId,
+} from '@seiton/shared/devin-api-key'
+import {
   ANTHROPIC_ADMIN_API_KEY_ERROR_MESSAGES,
+  ANTHROPIC_FEDERATION_RULE_ID_ERROR_MESSAGE,
+  ANTHROPIC_ORGANIZATION_ID_ERROR_MESSAGE,
+  OPENAI_ADMIN_API_KEY_ERROR_MESSAGES,
   normalizeAnthropicAdminApiKeyDetailed,
+  normalizeAnthropicFederationRuleId,
+  normalizeAnthropicOrganizationId,
+  normalizeOpenAIAdminApiKeyDetailed,
 } from '@seiton/shared'
 import type { CredentialPayload, GCPCredentialPayload } from '@seiton/credentials-db'
 import type { credentialSchema } from './integration-schemas'
@@ -38,12 +50,23 @@ export type CredentialNormalizationResult =
 
 export type CredentialNormalizationOptions = {
   /**
-   * キーレス方式（impersonation）で使うテナント SA のメールアドレス。
+   * キーレス方式で使うテナント SA のメールアドレス。
    * **クライアントの入力ではなく、呼び出し元がセッションの組織から解決した値**を渡すこと
-   * （confused deputy 対策。docs/spec-gcp-keyless.md §5）
+   * （confused deputy 対策。docs/specs/spec-gcp-keyless.md §5）
    */
-  gcpTenantServiceAccountEmail?: string
+  tenantServiceAccountEmail?: string
 }
+
+/**
+ * App ID は表示用の config に載り、組織のメンバー全員と監査ログから見える。誤って貼られた秘密の値を
+ * 残さないよう、数字に限る。Client ID でも GitHub の認証は通るが、受け付けない
+ * （Issue 用の接続は、App が作った Issue を App ID で見分ける）
+ */
+const GITHUB_APP_ID_REGEX = /^\d{1,20}$/
+const GITHUB_APP_ID_ERROR_MESSAGE =
+  'App ID が不正です。GitHub App の設定画面（General）に表示される数字を入力してください。'
+
+const TENANT_SERVICE_ACCOUNT_MISSING = 'テナント用サービスアカウントが発行されていません。'
 
 /**
  * 入力の scope（判別可能ユニオン）を、保存する payload の
@@ -76,9 +99,9 @@ export function normalizeCredentialInput(
 
       // キーレス方式はキーを預からない。SA メールは呼び出し元がサーバ側で解決した値のみ使う
       if (credential.authMethod === 'impersonation') {
-        const serviceAccountEmail = options.gcpTenantServiceAccountEmail
+        const serviceAccountEmail = options.tenantServiceAccountEmail
         if (!serviceAccountEmail) {
-          return { ok: false, error: 'テナント用サービスアカウントが発行されていません。' }
+          return { ok: false, error: TENANT_SERVICE_ACCOUNT_MISSING }
         }
         return {
           ok: true,
@@ -101,12 +124,17 @@ export function normalizeCredentialInput(
         gcp: { clientEmail: normalized.clientEmail, privateKeyId: normalized.privateKeyId },
       }
     }
-    case 'github': {
+    case 'github':
+    case 'github_issues': {
+      const appId = credential.appId.trim()
+      if (!GITHUB_APP_ID_REGEX.test(appId)) {
+        return { ok: false, error: GITHUB_APP_ID_ERROR_MESSAGE }
+      }
       const normalizedKey = normalizeGitHubAppPrivateKeyDetailed(credential.privateKey)
       if (!normalizedKey.ok) {
         return { ok: false, error: GITHUB_PRIVATE_KEY_ERROR_MESSAGES[normalizedKey.error] }
       }
-      return { ok: true, credential: { ...credential, privateKey: normalizedKey.pem } }
+      return { ok: true, credential: { ...credential, appId, privateKey: normalizedKey.pem } }
     }
     case 'cloudflare': {
       const normalizedToken = normalizeCloudflareApiTokenDetailed(credential.apiToken)
@@ -132,11 +160,51 @@ export function normalizeCredentialInput(
       }
     }
     case 'anthropic': {
+      if (credential.authMethod === 'workload_identity') {
+        const serviceAccountEmail = options.tenantServiceAccountEmail
+        if (!serviceAccountEmail) return { ok: false, error: TENANT_SERVICE_ACCOUNT_MISSING }
+        const anthropicOrganizationId = normalizeAnthropicOrganizationId(credential.anthropicOrganizationId)
+        if (!anthropicOrganizationId) return { ok: false, error: ANTHROPIC_ORGANIZATION_ID_ERROR_MESSAGE }
+        const federationRuleId = normalizeAnthropicFederationRuleId(credential.federationRuleId)
+        if (!federationRuleId) return { ok: false, error: ANTHROPIC_FEDERATION_RULE_ID_ERROR_MESSAGE }
+        return {
+          ok: true,
+          credential: {
+            type: 'anthropic',
+            authMethod: 'workload_identity',
+            serviceAccountEmail,
+            anthropicOrganizationId,
+            federationRuleId,
+          },
+        }
+      }
       const normalizedKey = normalizeAnthropicAdminApiKeyDetailed(credential.adminApiKey)
       if (!normalizedKey.ok) {
         return { ok: false, error: ANTHROPIC_ADMIN_API_KEY_ERROR_MESSAGES[normalizedKey.error] }
       }
+      return {
+        ok: true,
+        credential: { type: 'anthropic', authMethod: 'admin_api_key', adminApiKey: normalizedKey.key },
+      }
+    }
+    case 'openai': {
+      const normalizedKey = normalizeOpenAIAdminApiKeyDetailed(credential.adminApiKey)
+      if (!normalizedKey.ok) {
+        return { ok: false, error: OPENAI_ADMIN_API_KEY_ERROR_MESSAGES[normalizedKey.error] }
+      }
       return { ok: true, credential: { ...credential, adminApiKey: normalizedKey.key } }
+    }
+    case 'devin': {
+      const normalizedKey = normalizeDevinApiKeyDetailed(credential.apiKey)
+      if (!normalizedKey.ok) {
+        return { ok: false, error: DEVIN_API_KEY_ERROR_MESSAGES[normalizedKey.error] }
+      }
+      let organizationId: string | null = null
+      if (credential.scope === 'organization') {
+        organizationId = normalizeDevinOrganizationId(credential.organizationId)
+        if (!organizationId) return { ok: false, error: DEVIN_ORGANIZATION_ID_ERROR_MESSAGE }
+      }
+      return { ok: true, credential: { type: 'devin', apiKey: normalizedKey.key, organizationId } }
     }
   }
 }

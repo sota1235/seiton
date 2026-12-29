@@ -27,8 +27,8 @@ export function UnlinkConfirmDialog({
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
-      <p className="text-sm text-gray-600 mb-6 break-all">
-        <span className="font-medium">{locationIdentifier}</span> との紐付けを解除します。
+      <p className="text-sm text-muted-foreground mb-6 break-all">
+        <span className="font-medium text-foreground">{locationIdentifier}</span> との紐付けを解除します。
       </p>
     </ConfirmDialog>
   )

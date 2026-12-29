@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import { Dialog } from '@/components/dialog'
+import { TextField } from '@/components/ui/field'
 import type { IntegrationType } from '@seiton/shared'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
-import { AnthropicCredentialForm, AWSConfigForm, CloudflareCredentialForm, GCPCredentialForm, GitHubCredentialForm, OnePasswordConnectForm, type OnePasswordConnectPayload } from './credential-forms'
+import { AnthropicCredentialForm, AWSConfigForm, CloudflareCredentialForm, DevinCredentialForm, GCPCredentialForm, GitHubCredentialForm, IssueRepositoryField, OnePasswordConnectForm, OpenAICredentialForm, type OnePasswordConnectPayload } from './credential-forms'
 
 type CreateIntegrationDialogProps = {
   open: boolean
@@ -13,6 +14,8 @@ type CreateIntegrationDialogProps = {
   onCreated: () => void
   /** AWS の接続フォームに表示する ExternalId */
   awsExternalId: string
+  /** Claude の接続フォームで、キーレスを選べるようにするか */
+  anthropicKeylessEnabled?: boolean
 }
 
 const defaultDisplayNames = INTEGRATION_TYPE_LABELS
@@ -23,13 +26,16 @@ export function CreateIntegrationDialog({
   integrationType,
   onCreated,
   awsExternalId,
+  anthropicKeylessEnabled = false,
 }: CreateIntegrationDialogProps) {
   const [displayName, setDisplayName] = useState(defaultDisplayNames[integrationType] ?? '')
+  const [issueRepository, setIssueRepository] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     setDisplayName(defaultDisplayNames[integrationType] ?? '')
+    setIssueRepository('')
     setError(null)
   }, [integrationType, open])
 
@@ -53,13 +59,13 @@ export function CreateIntegrationDialog({
       })
       if (!res.ok) {
         const data = await res.json() as { error?: string }
-        setError(typeof data.error === 'string' ? data.error : '作成に失敗しました')
+        setError(typeof data.error === 'string' ? data.error : '接続に失敗しました')
         return false
       }
       onCreated()
       return true
     } catch {
-      setError('作成に失敗しました')
+      setError('接続に失敗しました')
       return false
     } finally {
       setIsSaving(false)
@@ -68,6 +74,10 @@ export function CreateIntegrationDialog({
 
   async function handleCredentialSubmit(credentialData: Record<string, unknown>) {
     if (await create({ config: {}, credential: credentialData })) onClose()
+  }
+
+  async function handleGitHubIssuesSubmit(credentialData: Record<string, unknown>) {
+    if (await create({ config: { issueRepository }, credential: credentialData })) onClose()
   }
 
   // GCP はフォーム側が成功後の遷移（キーレスのセットアップ手順表示 → 閉じる）を制御する
@@ -92,27 +102,21 @@ export function CreateIntegrationDialog({
       title={`${defaultDisplayNames[integrationType]} を接続`}
       className="max-w-lg p-0"
     >
-
       <div className="p-5 space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            表示名
-          </label>
-          <input
-            type="text"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder={defaultDisplayNames[integrationType]}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-          />
-        </div>
+        <TextField
+          label="表示名"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          placeholder={defaultDisplayNames[integrationType]}
+        />
 
         {integrationType === 'gcp' && (
           <GCPCredentialForm
             onSubmit={handleGCPSubmit}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
             onFinished={onClose}
           />
         )}
@@ -121,8 +125,21 @@ export function CreateIntegrationDialog({
             onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
           />
+        )}
+        {integrationType === 'github_issues' && (
+          <GitHubCredentialForm
+            credentialType="github_issues"
+            onSubmit={handleGitHubIssuesSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="接続する"
+            busyLabel="接続中..."
+          >
+            <IssueRepositoryField value={issueRepository} onChange={setIssueRepository} />
+          </GitHubCredentialForm>
         )}
         {integrationType === 'aws' && (
           <AWSConfigForm
@@ -130,7 +147,8 @@ export function CreateIntegrationDialog({
             externalId={awsExternalId}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
           />
         )}
         {integrationType === 'cloudflare' && (
@@ -138,7 +156,8 @@ export function CreateIntegrationDialog({
             onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
           />
         )}
         {integrationType === 'onepassword' && (
@@ -146,15 +165,36 @@ export function CreateIntegrationDialog({
             onSubmit={handleOnePasswordSubmit}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
           />
         )}
         {integrationType === 'anthropic' && (
           <AnthropicCredentialForm
+            keylessEnabled={anthropicKeylessEnabled}
             onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}
-            submitLabel="作成する"
+            submitLabel="接続する"
+            busyLabel="接続中..."
+          />
+        )}
+        {integrationType === 'openai' && (
+          <OpenAICredentialForm
+            onSubmit={handleCredentialSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="接続する"
+            busyLabel="接続中..."
+          />
+        )}
+        {integrationType === 'devin' && (
+          <DevinCredentialForm
+            onSubmit={handleCredentialSubmit}
+            isSaving={isSaving}
+            error={error}
+            submitLabel="接続する"
+            busyLabel="接続中..."
           />
         )}
       </div>

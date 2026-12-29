@@ -5,8 +5,6 @@ const mocks = vi.hoisted(() => ({
   selectResults: [] as unknown[][],
   insertValuesMock: vi.fn().mockResolvedValue(undefined),
   insertMock: vi.fn(),
-  updateReturning: vi.fn(),
-  deleteReturning: vi.fn(),
 }))
 
 vi.mock('../index', () => {
@@ -28,14 +26,6 @@ vi.mock('../index', () => {
       select: vi.fn(() => makeSelectChain()),
       selectDistinctOn: vi.fn(() => makeSelectChain()),
       insert: mocks.insertMock,
-      update: vi.fn(() => ({
-        set: vi.fn(() => ({
-          where: vi.fn(() => ({ returning: mocks.updateReturning })),
-        })),
-      })),
-      delete: vi.fn(() => ({
-        where: vi.fn(() => ({ returning: mocks.deleteReturning })),
-      })),
     },
   }
 })
@@ -45,9 +35,6 @@ import {
   getScanLogDetail,
   getLatestScanLogs,
   insertScanLogEntries,
-  recoverStaleRunningScanLogs,
-  cleanupOldScanLogs,
-  findActiveScanLog,
   createQueuedScanLogInTx,
   listScanTargets,
 } from './scan-log-service'
@@ -258,67 +245,9 @@ describe('insertScanLogEntries', () => {
   })
 })
 
-describe('recoverStaleRunningScanLogs', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('回収した行数を返す', async () => {
-    mocks.updateReturning.mockResolvedValue([{ id: 'log-1' }, { id: 'log-2' }])
-
-    const count = await recoverStaleRunningScanLogs({
-      organizationId: 'org-1',
-      integrationId: 'int-1',
-    })
-
-    expect(count).toBe(2)
-  })
-})
-
-describe('cleanupOldScanLogs', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('削除した行数を返す', async () => {
-    mocks.deleteReturning.mockResolvedValue([{ id: 'log-old' }])
-
-    const count = await cleanupOldScanLogs({
-      organizationId: 'org-1',
-      integrationId: 'int-1',
-    })
-
-    expect(count).toBe(1)
-  })
-})
-
 // ---------------------------------------------------------------------------
-// スキャンの非同期実行（ジョブキュー）向け（docs/spec-scan-async-execution.md）
+// スキャンの非同期実行（ジョブキュー）向け（docs/specs/spec-scan-async-execution.md）
 // ---------------------------------------------------------------------------
-
-describe('findActiveScanLog', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.selectResults = []
-  })
-
-  it('進行中のログを返す', async () => {
-    const log = { id: 'log-1', status: 'running', createdAt: new Date() }
-    mocks.selectResults.push([log])
-
-    const result = await findActiveScanLog('int-1', 'org-1', 100)
-
-    expect(result).toEqual(log)
-  })
-
-  it('該当がなければ undefined を返す', async () => {
-    mocks.selectResults.push([])
-
-    const result = await findActiveScanLog('int-1', 'org-1', 100)
-
-    expect(result).toBeUndefined()
-  })
-})
 
 describe('createQueuedScanLogInTx', () => {
   it('渡されたトランザクションで queued のログを INSERT する', async () => {

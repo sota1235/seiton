@@ -1,10 +1,14 @@
+import NextLink from 'next/link'
 import { redirect } from 'next/navigation'
 import { and, count, eq, inArray, ne } from 'drizzle-orm'
 import { db, integrations, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
-import { awsExternalIdForOrganization, hasPermission } from '@seiton/shared'
+import { ISSUE_INTEGRATION_TYPE, awsExternalIdForOrganization, hasPermission } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
+import { buttonClass } from '@/components/ui/button'
+import { Page, PageHeader } from '@/components/ui/page'
 import { auth } from '@/lib/auth'
 import { loadCurrentRole } from '@/lib/current-role'
+import { isKeylessAnthropicEnabled } from '@/lib/gcp-tenant-provisioning'
 import { IntegrationList, type IntegrationListItem } from './components/integration-list'
 import { AvailableIntegrationsSection } from './components/available-integrations-section'
 import { extractIntegrationInfo } from './integration-info'
@@ -88,15 +92,13 @@ export default async function IntegrationsPage() {
   )
 
   return (
-    <div className="p-4 sm:p-8 max-w-3xl">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h2 className="text-2xl font-bold">Integrations</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            外部サービスとの接続を管理します。
-          </p>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        title="Integrations"
+        actions={hasPermission(role, 'integration', 'view_history') && (
+          <NextLink href="/integrations/history" className={buttonClass()}>変更履歴</NextLink>
+        )}
+      />
 
       <div className="space-y-4">
         {items.length === 0 ? (
@@ -106,7 +108,13 @@ export default async function IntegrationsPage() {
         )}
       </div>
 
-      {canCreate && <AvailableIntegrationsSection awsExternalId={awsExternalIdForOrganization(organizationId)} />}
-    </div>
+      {canCreate && (
+        <AvailableIntegrationsSection
+          awsExternalId={awsExternalIdForOrganization(organizationId)}
+          hasIssueIntegration={items.some((item) => item.type === ISSUE_INTEGRATION_TYPE)}
+          anthropicKeylessEnabled={isKeylessAnthropicEnabled()}
+        />
+      )}
+    </Page>
   )
 }

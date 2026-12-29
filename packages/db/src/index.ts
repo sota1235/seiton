@@ -24,18 +24,21 @@ const client = postgres(connectionString, {
 export const db = drizzle(client, { schema })
 export * from './schema/index'
 export { createAuditLog } from './audit-log-helper'
+export { isHumanActor, assertValidActor, InvalidActorError } from './actor'
+export type { Actor, ActorType, HumanActor, NonSystemActor, NonSlackActor } from './actor'
 export type { CreateAuditLogParams } from './audit-log-helper'
 export { RESOURCE_TYPES, AUDIT_ACTIONS } from './audit-log-constants'
 export type { ResourceType, AuditAction } from './audit-log-constants'
 export { LOCATION_TYPE_KEYS } from './location-type-keys'
 export type { LocationTypeKey } from './location-type-keys'
+export { declineInputRequest, listInputRequests, sendInputRequest, InputRequestError, INPUT_REQUESTS_PER_HOUR, assertCanSendInputRequest } from './services/input-request-service'
+export type { InputRequestMessage, InputRequestSummary } from './services/input-request-service'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
 export { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, restoreManualLocation, CredentialServiceError } from './services/credential-service'
 export {
   syncManagedInventory,
   releaseManagedInventory,
-  releaseManagedInventoryInTx,
   assertNotManagedByIntegration,
   updateManagedCredentialConfigUrl,
   ManagedInventoryError,
@@ -84,18 +87,39 @@ export {
   teamBelongsToOrg,
 } from './services/tenant-validation'
 export {
+  findActiveUserByEmail,
+  removeUser,
   updateUserRole,
-  deactivateUser,
-  reactivateUser,
-  findUserBySlackUserId,
-  linkSlackUserByEmail,
   UserServiceError,
 } from './services/user-service'
 export type {
   UpdateUserRoleParams,
-  SetUserActiveParams,
-  LinkSlackUserByEmailParams,
 } from './services/user-service'
+export {
+  createApiToken,
+  listApiTokens,
+  revokeApiToken,
+  authenticateApiToken,
+  ApiTokenServiceError,
+} from './services/api-token-service'
+export type {
+  CreateApiTokenParams,
+  ListApiTokensParams,
+  RevokeApiTokenParams,
+  ApiTokenAuthResult,
+} from './services/api-token-service'
+export {
+  getCredentialReplacements,
+  getReplacementPreview,
+  replaceCredential,
+  undoCredentialReplacement,
+  type ReplacementInherit,
+  type ReplacementPreview,
+} from './services/credential-replacement-service'
+export { createCliAuthCode, exchangeCliAuthCode, CliAuthCodeError } from './services/cli-auth-service'
+export { refreshCliLogin, revokeCliLogin } from './services/cli-login-service'
+export type { RefreshCliLoginResult } from './services/cli-login-service'
+export type { CreateCliAuthCodeParams } from './services/cli-auth-service'
 export {
   createNote,
   updateNote,
@@ -135,6 +159,9 @@ export type {
   DeleteNoteTemplateParams,
 } from './services/note-template-service'
 export {
+  createIntegration,
+  discardCreatedIntegration,
+  disconnectIntegration,
   renameIntegration,
   updateIntegrationConfig,
   recordIntegrationCredentialUpdate,
@@ -142,10 +169,14 @@ export {
   IntegrationServiceError,
 } from './services/integration-service'
 export type {
+  CreateIntegrationParams,
+  DisconnectIntegrationParams,
   RenameIntegrationParams,
   RecordIntegrationCredentialUpdateParams,
   RecordIntegrationCredentialDeletionParams,
 } from './services/integration-service'
+export { listIntegrationHistory } from './services/integration-history-service'
+export type { ListIntegrationHistoryParams } from './services/integration-history-service'
 export {
   listScanLogs,
   getScanLogDetail,
@@ -218,10 +249,145 @@ export {
   findTenantServiceAccount,
   recordTenantServiceAccount,
   markTenantServiceAccountDisabled,
-  hasOtherGCPIntegrations,
+  hasOtherTenantServiceAccountIntegrations,
   isTenantServiceAccountOwnedBy,
 } from './services/gcp-tenant-service-account-service'
 export type {
   GCPTenantServiceAccount,
   RecordTenantServiceAccountParams,
 } from './services/gcp-tenant-service-account-service'
+export {
+  issuerPresentSql,
+  issuerAliveSql,
+  upcomingRotationDueAtSql,
+  upcomingIssuerExpiresAtSql,
+  rotationDueConditions,
+  expiringSoonConditions,
+  expiredConditions,
+  findCredentialDeadlines,
+} from './services/credential-deadline-service'
+export type {
+  CredentialDeadline,
+  CredentialDeadlineGroup,
+  CredentialDeadlines,
+  CredentialDeadlineScope,
+  DeadlinePeriod,
+} from './services/credential-deadline-service'
+export {
+  OrganizationServiceError,
+  listAllowedDomains,
+  updateAllowedDomains,
+} from './services/organization-service'
+export type { UpdateAllowedDomainsParams } from './services/organization-service'
+export {
+  InvitationServiceError,
+  listInvitations,
+  createInvitation,
+  cancelInvitation,
+} from './services/invitation-service'
+export type {
+  CancelInvitationParams,
+  CreateInvitationParams,
+  Invitation,
+} from './services/invitation-service'
+export { resolveSignIn } from './services/sign-in-service'
+export type { ResolveSignInParams, SignInResolution } from './services/sign-in-service'
+export {
+  listSlackNotificationTargets,
+  getSlackNotificationChannel,
+  updateSlackNotificationChannel,
+  listDeadlineDmRecipients,
+  updateDeadlineDm,
+} from './services/slack-notification-service'
+export type {
+  DeadlineDmRecipient,
+  SlackNotificationTarget,
+  UpdateDeadlineDmParams,
+  UpdateSlackNotificationChannelParams,
+} from './services/slack-notification-service'
+export {
+  assertTeamNotificationsManageable,
+  assertTeamSlackChannelAddable,
+  getTeamSlackChannels,
+  addTeamSlackChannel,
+  removeTeamSlackChannel,
+  TEAM_SLACK_CHANNEL_MAX,
+} from './services/team-slack-channel-service'
+export type { ChangeTeamSlackChannelParams } from './services/team-slack-channel-service'
+export {
+  getUnlinkedTasks,
+  countUnlinkedTasks,
+  countRotationDueTasks,
+  countNoteUnattachedTasks,
+  getRotationDueTasks,
+  getNoteUnattachedTasks,
+  getExpiringSoonTasks,
+  countExpiringSoonTasks,
+  getExpiredTasks,
+  countExpiredTasks,
+  getRevokePendingTasks,
+  countRevokePendingTasks,
+  getIssuerDeadTasks,
+  countIssuerDeadTasks,
+  getIssuerMissingTasks,
+  countIssuerMissingTasks,
+  getLinksAllDeadTasks,
+  countLinksAllDeadTasks,
+  getDeadKeyDeployedTasks,
+  countDeadKeyDeployedTasks,
+  getIntegrationDisconnectedTasks,
+  countIntegrationDisconnectedTasks,
+  getArchivedButPresentTasks,
+  countArchivedButPresentTasks,
+} from './services/task-service'
+export type { TaskItem } from './services/task-service'
+export { isUniqueViolation } from './services/db-errors'
+export {
+  IssueLinkError,
+  beginIssueLink,
+  completeIssueLink,
+  discardCreatingIssueLink,
+  endIssueLink,
+  findActiveIssueLink,
+  findActiveIssueLinkById,
+  findIssueIntegration,
+  findResolvedIssueLinkIds,
+  getIssueTasksForSubject,
+  issueTaskSubject,
+  listActiveIssueLinks,
+  listIssueSyncTargets,
+  listOpenIssueLinks,
+  markIssuesUnavailable,
+  recordIssueLinkError,
+  saveIssueStates,
+  setIssueSyncError,
+  toIssueLinkSummary,
+  unlinkIssue,
+} from './services/issue-link-service'
+export type { IssueLink, IssueLinkSummary, IssueSubject, IssueTask } from './services/issue-link-service'
+export {
+  cancelLeakDismissal,
+  dismissLeak,
+  findLeakKeyType,
+  getLeak,
+  getLeakByIdentifier,
+  getLeakedTasks,
+  LeakError,
+} from './services/leak-task-service'
+export type { LeakDetail, LeakedTask, LeakState } from './services/leak-task-service'
+export { importLeakFindings } from './services/leak-service'
+export type { ImportLeakFindingsParams, ImportLeakFindingsResult } from './services/leak-service'
+export { loadOwnerDirectoryInTx, syncLocationOwnersInTx } from './services/location-owner-service'
+export type { SyncLocationOwnersParams, SyncLocationOwnersResult } from './services/location-owner-service'
+export { listAwsConnections } from './services/aws-role-audit-service'
+export {
+  EXTERNAL_ID_CHECK_MERGED_AT,
+  awsAccountIdOfRoleArn,
+  findAwsConnectionsToReview,
+  parseVerifiedSince,
+} from './services/aws-role-audit'
+export type {
+  AwsConnection,
+  AwsConnectionReviewReason,
+  AwsConnectionToReview,
+} from './services/aws-role-audit'

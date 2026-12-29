@@ -11,6 +11,9 @@ export type DiscoveredGCPSecret = {
   name: string
   projectId: string
   locationType: typeof LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER
+  labels: Record<string, string>
+  /** 自由な文字列を書けるため保存しない。オーナーチームと管理者を決めるためだけに使う */
+  annotations: Record<string, string>
   rawMetadata: Record<string, unknown>
 }
 
@@ -52,6 +55,8 @@ export async function fetchSecretManagerSecrets(
       name: secretName,
       projectId,
       locationType: LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER,
+      labels: secret.labels ?? {},
+      annotations: secret.annotations ?? {},
       rawMetadata: {
         name: secret.name,
         createTime: secret.createTime ? String(secret.createTime.seconds) : null,

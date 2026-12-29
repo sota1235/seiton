@@ -7,11 +7,8 @@ const mocks = vi.hoisted(() => ({
   addCredentialAdmin: vi.fn(),
   removeCredentialAdmin: vi.fn(),
   AdminServiceError: class AdminServiceError extends Error {
-    code: string
-    constructor(message: string, code: string) {
+    constructor(message: string, public readonly code: string) {
       super(message)
-      this.name = 'AdminServiceError'
-      this.code = code
     }
   },
 }))
@@ -33,143 +30,47 @@ vi.mock('@seiton/db', () => ({
 
 import { POST, DELETE } from './route'
 
-const AUTHED_SESSION = { user: { id: 'user-1', organizationId: 'org-1' } }
-const mockCtx = { params: Promise.resolve({ credentialId: 'cred-1' }) }
-
-function makeRequest(method: string, body: unknown): NextRequest {
-  return new Request('http://localhost/api/inventory/credentials/cred-1/admins', {
+const ctx = { params: Promise.resolve({ credentialId: 'cred-1' }) }
+const makeRequest = (method: string) =>
+  new Request('http://localhost/api/inventory/credentials/cred-1/admins', {
     method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ userId: 'user-2' }),
   }) as unknown as NextRequest
-}
 
-describe('POST /api/inventory/credentials/:credentialId/admins', () => {
+// 入力の検証など共通の動きは user-membership-routes.test.ts で確かめる。ここではこの Route の設定だけを見る
+describe.each([
+  ['POST', POST, mocks.addCredentialAdmin, 201],
+  ['DELETE', DELETE, mocks.removeCredentialAdmin, 200],
+] as const)('%s /api/inventory/credentials/:credentialId/admins', (method, handler, operation, status) => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.auth.mockResolvedValue(AUTHED_SESSION)
-    mocks.usersFindFirst.mockResolvedValue({ role: 'admin' })
-    mocks.addCredentialAdmin.mockResolvedValue({ id: 'admin-1', credentialId: 'cred-1', userId: 'user-2' })
+    mocks.auth.mockResolvedValue({ user: { id: 'user-1', organizationId: 'org-1' } })
+    mocks.usersFindFirst.mockResolvedValue({ role: 'member' })
+    operation.mockResolvedValue(undefined)
   })
 
-  it('未認証の場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
+  it('member も操作でき、Credential の ID をサービス層に渡す', async () => {
+    const res = await handler(makeRequest(method), ctx)
 
-    const res = await POST(makeRequest('POST', { userId: 'user-2' }), mockCtx)
-
-    expect(res.status).toBe(401)
-    expect(mocks.addCredentialAdmin).not.toHaveBeenCalled()
+    expect(res.status).toBe(status)
+    expect(operation).toHaveBeenCalledWith({
+      credentialId: 'cred-1',
+      userId: 'user-2',
+      organizationId: 'org-1',
+      actor: { actorType: 'user', actorId: 'user-1' },
+    })
   })
 
   it('inventory:manage_admins を持たないロールの場合 403 を返す', async () => {
     mocks.usersFindFirst.mockResolvedValue({ role: 'viewer' })
 
-    const res = await POST(makeRequest('POST', { userId: 'user-2' }), mockCtx)
-
-    expect(res.status).toBe(403)
-    expect(mocks.addCredentialAdmin).not.toHaveBeenCalled()
-  })
-
-  it.each(['admin', 'member'])('%s は管理者を追加できる', async (role) => {
-    mocks.usersFindFirst.mockResolvedValue({ role })
-
-    const res = await POST(makeRequest('POST', { userId: 'user-2' }), mockCtx)
-
-    expect(res.status).toBe(201)
-    expect(mocks.addCredentialAdmin).toHaveBeenCalledWith(
-      expect.objectContaining({
-        credentialId: 'cred-1',
-        userId: 'user-2',
-        organizationId: 'org-1',
-        actorId: 'user-1',
-      }),
-    )
-  })
-
-  it('バリデーションエラーの場合 400 を返す', async () => {
-    const res = await POST(makeRequest('POST', { invalid: true }), mockCtx)
-
-    expect(res.status).toBe(400)
-    expect(mocks.addCredentialAdmin).not.toHaveBeenCalled()
+    expect((await handler(makeRequest(method), ctx)).status).toBe(403)
+    expect(operation).not.toHaveBeenCalled()
   })
 
   it('NOT_FOUND の場合 404 を返す', async () => {
-    mocks.addCredentialAdmin.mockRejectedValue(
-      new mocks.AdminServiceError('Credential が見つかりません', 'NOT_FOUND'),
-    )
+    operation.mockRejectedValue(new mocks.AdminServiceError('見つかりません', 'NOT_FOUND'))
 
-    const res = await POST(makeRequest('POST', { userId: 'user-2' }), mockCtx)
-
-    expect(res.status).toBe(404)
-  })
-
-  it('ALREADY_ADMIN の場合 409 を返す', async () => {
-    mocks.addCredentialAdmin.mockRejectedValue(
-      new mocks.AdminServiceError('このユーザーは既に管理者です', 'ALREADY_ADMIN'),
-    )
-
-    const res = await POST(makeRequest('POST', { userId: 'user-2' }), mockCtx)
-
-    expect(res.status).toBe(409)
-  })
-})
-
-describe('DELETE /api/inventory/credentials/:credentialId/admins', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.auth.mockResolvedValue(AUTHED_SESSION)
-    mocks.usersFindFirst.mockResolvedValue({ role: 'admin' })
-    mocks.removeCredentialAdmin.mockResolvedValue(undefined)
-  })
-
-  it('未認証の場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await DELETE(makeRequest('DELETE', { userId: 'user-2' }), mockCtx)
-
-    expect(res.status).toBe(401)
-    expect(mocks.removeCredentialAdmin).not.toHaveBeenCalled()
-  })
-
-  it('inventory:manage_admins を持たないロールの場合 403 を返す', async () => {
-    mocks.usersFindFirst.mockResolvedValue({ role: 'viewer' })
-
-    const res = await DELETE(makeRequest('DELETE', { userId: 'user-2' }), mockCtx)
-
-    expect(res.status).toBe(403)
-    expect(mocks.removeCredentialAdmin).not.toHaveBeenCalled()
-  })
-
-  it.each(['admin', 'member'])('%s は管理者を削除できる', async (role) => {
-    mocks.usersFindFirst.mockResolvedValue({ role })
-
-    const res = await DELETE(makeRequest('DELETE', { userId: 'user-2' }), mockCtx)
-
-    expect(res.status).toBe(200)
-    expect(mocks.removeCredentialAdmin).toHaveBeenCalledWith(
-      expect.objectContaining({
-        credentialId: 'cred-1',
-        userId: 'user-2',
-        organizationId: 'org-1',
-        actorId: 'user-1',
-      }),
-    )
-  })
-
-  it('バリデーションエラーの場合 400 を返す', async () => {
-    const res = await DELETE(makeRequest('DELETE', { invalid: true }), mockCtx)
-
-    expect(res.status).toBe(400)
-    expect(mocks.removeCredentialAdmin).not.toHaveBeenCalled()
-  })
-
-  it('NOT_FOUND の場合 404 を返す', async () => {
-    mocks.removeCredentialAdmin.mockRejectedValue(
-      new mocks.AdminServiceError('管理者が見つかりません', 'NOT_FOUND'),
-    )
-
-    const res = await DELETE(makeRequest('DELETE', { userId: 'user-2' }), mockCtx)
-
-    expect(res.status).toBe(404)
+    expect((await handler(makeRequest(method), ctx)).status).toBe(404)
   })
 })

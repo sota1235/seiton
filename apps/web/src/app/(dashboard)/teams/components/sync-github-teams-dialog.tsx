@@ -1,9 +1,10 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Loader2, Check } from 'lucide-react'
+import { Check } from 'lucide-react'
+import { LoadingIndicator } from '@/components/loading-indicator'
+import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/dialog'
-import { DocsLink } from '@/components/docs-link'
 import { FormFooter } from '@/components/form-footer'
 
 type GitHubTeam = {
@@ -140,30 +141,18 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
         {step === 'select' && (
           <>
             {fetchLoading && (
-              <div className="flex items-center justify-center py-8 text-gray-500">
-                <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                <span className="text-sm">GitHub チームを取得中...</span>
-              </div>
+              <LoadingIndicator label="GitHub チームを取得中..." className="py-8" />
             )}
 
             {fetchError && (
               <div className="py-8 text-center">
-                <p className="text-sm text-red-600 mb-3">{fetchError}</p>
-                {/* GitHub インテグレーションの接続や App の権限が原因のことが多いため、設定手順へ案内する */}
-                <div className="mb-4">
-                  <DocsLink slug="integrations/github" label="チームの同期に必要な設定を見る" />
-                </div>
-                <button
-                  onClick={fetchGitHubTeams}
-                  className="text-sm px-4 py-2 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-                >
-                  再試行
-                </button>
+                <p className="text-sm text-danger mb-3">{fetchError}</p>
+                <Button onClick={fetchGitHubTeams}>再試行する</Button>
               </div>
             )}
 
             {!fetchLoading && !fetchError && gitHubTeams.length === 0 && (
-              <p className="text-sm text-gray-500 py-8 text-center">
+              <p className="text-sm text-muted-foreground py-8 text-center">
                 GitHub Organization にチームが見つかりませんでした
               </p>
             )}
@@ -172,25 +161,25 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
               <div className="space-y-4">
                 {/* Mode selection */}
                 <div className="space-y-2">
-                  <label className="block text-xs font-medium text-gray-600">同期モード</label>
+                  <label className="block text-xs font-medium text-muted-foreground">同期モード</label>
                   <div className="flex gap-4">
-                    <label className="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer">
+                    <label className="flex items-center gap-1.5 text-sm text-foreground cursor-pointer">
                       <input
                         type="radio"
                         name="syncMode"
                         checked={mode === 'all'}
                         onChange={() => setMode('all')}
-                        className="accent-gray-900"
+                        className="accent-primary"
                       />
                       すべて同期
                     </label>
-                    <label className="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer">
+                    <label className="flex items-center gap-1.5 text-sm text-foreground cursor-pointer">
                       <input
                         type="radio"
                         name="syncMode"
                         checked={mode === 'selected'}
                         onChange={() => setMode('selected')}
-                        className="accent-gray-900"
+                        className="accent-primary"
                       />
                       選択して同期
                     </label>
@@ -200,17 +189,13 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
                 {/* Team list */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-medium text-gray-600">
+                    <label className="block text-xs font-medium text-muted-foreground">
                       GitHub チーム（{gitHubTeams.length}件）
                     </label>
                     {mode === 'selected' && (
-                      <button
-                        type="button"
-                        onClick={toggleAll}
-                        className="text-xs text-blue-600 hover:underline"
-                      >
+                      <Button size="sm" onClick={toggleAll}>
                         {selectedNames.size === gitHubTeams.length ? 'すべて解除' : 'すべて選択'}
-                      </button>
+                      </Button>
                     )}
                   </div>
                   <div className="border rounded-md max-h-64 overflow-y-auto divide-y">
@@ -218,7 +203,7 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
                       <label
                         key={team.name}
                         className={`flex items-start gap-3 px-3 py-2.5 text-sm ${
-                          mode === 'selected' ? 'cursor-pointer hover:bg-gray-50' : ''
+                          mode === 'selected' ? 'cursor-pointer hover:bg-muted/50' : ''
                         }`}
                       >
                         {mode === 'selected' && (
@@ -226,13 +211,13 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
                             type="checkbox"
                             checked={selectedNames.has(team.name)}
                             onChange={() => toggleTeam(team.name)}
-                            className="mt-0.5 accent-gray-900"
+                            className="mt-0.5 accent-primary"
                           />
                         )}
                         <div className="min-w-0">
-                          <div className="font-medium text-gray-900">{team.name}</div>
+                          <div className="font-medium text-foreground">{team.name}</div>
                           {team.description && (
-                            <div className="text-xs text-gray-500 mt-0.5 truncate">
+                            <div className="text-xs text-muted-foreground mt-0.5 truncate">
                               {team.description}
                             </div>
                           )}
@@ -243,7 +228,7 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
                 </div>
 
                 {syncError && (
-                  <p className="text-xs text-red-600">{syncError}</p>
+                  <p className="text-xs text-danger">{syncError}</p>
                 )}
 
                 {/* Actions */}
@@ -267,27 +252,20 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
 
         {step === 'result' && syncResult && (
           <div className="space-y-4">
-            {/* Summary */}
-            <div className="flex gap-4">
-              <div className="flex-1 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-center">
-                <div className="text-2xl font-bold text-green-700">{syncResult.created}</div>
-                <div className="text-xs text-green-600 mt-0.5">作成</div>
-              </div>
-              <div className="flex-1 rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-center">
-                <div className="text-2xl font-bold text-gray-600">{syncResult.skipped}</div>
-                <div className="text-xs text-gray-500 mt-0.5">スキップ（既存）</div>
-              </div>
-            </div>
+            <p className="text-sm">
+              {syncResult.created} 件のチームを作成しました。
+              {syncResult.skipped > 0 && `${syncResult.skipped} 件は同じ名前のチームがあるため、作成していません。`}
+            </p>
 
             {/* Created teams */}
             {syncResult.createdTeams.length > 0 && (
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">作成されたチーム</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">作成したチーム</label>
                 <div className="border rounded-md max-h-40 overflow-y-auto divide-y">
                   {syncResult.createdTeams.map((team) => (
                     <div key={team.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-                      <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
-                      <span className="text-gray-900">{team.name}</span>
+                      <Check className="w-3.5 h-3.5 text-success shrink-0" />
+                      <span className="text-foreground">{team.name}</span>
                     </div>
                   ))}
                 </div>
@@ -297,10 +275,10 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
             {/* Skipped teams */}
             {syncResult.skippedTeams.length > 0 && (
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">スキップされたチーム（既に存在）</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">作成しなかったチーム</label>
                 <div className="border rounded-md max-h-40 overflow-y-auto divide-y">
                   {syncResult.skippedTeams.map((name) => (
-                    <div key={name} className="px-3 py-2 text-sm text-gray-500">
+                    <div key={name} className="px-3 py-2 text-sm text-muted-foreground">
                       {name}
                     </div>
                   ))}
@@ -310,13 +288,7 @@ export function SyncGitHubTeamsDialog({ open, onClose, onSynced }: SyncGitHubTea
 
             {/* Close button */}
             <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={handleClose}
-                className="text-sm px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors"
-              >
-                閉じる
-              </button>
+              <Button onClick={handleClose}>閉じる</Button>
             </div>
           </div>
         )}

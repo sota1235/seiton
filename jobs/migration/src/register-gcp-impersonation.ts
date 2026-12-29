@@ -1,7 +1,7 @@
 /**
  * Google Cloud キーレス連携（impersonation）の credential を投入する管理スクリプト。
  *
- * K2 の接続 UI ができるまでの検証用（docs/spec-gcp-keyless.md §8 Phase K1）。
+ * K2 の接続 UI ができるまでの検証用（docs/specs/spec-gcp-keyless.md §8 Phase K1）。
  * credentials DB は AES 暗号化されており SQL の直接 INSERT ができないため、
  * migration イメージに同梱してサーバー環境の暗号鍵で storeCredential を実行する。
  *
@@ -151,6 +151,8 @@ async function main() {
     agentsProjectId,
     accountId: ledgerAccountId,
     email: serviceAccountEmail,
+    // 次に接続ダイアログでキーレスを選んだときに埋まる
+    uniqueId: null,
   })
 
   const action = existing ? '更新しました' : '登録しました'

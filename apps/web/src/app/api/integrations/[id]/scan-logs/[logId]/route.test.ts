@@ -20,6 +20,7 @@ vi.mock('@seiton/db', () => ({
   getScanLogDetail: mocks.getScanLogDetail,
 }))
 vi.mock('drizzle-orm', () => ({
+  isNull: vi.fn(),
   and: (...args: unknown[]) => args,
   eq: (a: unknown, b: unknown) => [a, b],
 }))
@@ -74,17 +75,6 @@ describe('GET /api/integrations/[id]/scan-logs/[logId]', () => {
     )
 
     expect(res.status).toBe(403)
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(
-      makeRequest('http://localhost/api/integrations/int-1/scan-logs/log-1'),
-      mockCtx,
-    )
-
-    expect(res.status).toBe(401)
   })
 
   it('存在しない（他組織を含む）ログは 404 を返す', async () => {

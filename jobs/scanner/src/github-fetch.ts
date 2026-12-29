@@ -24,28 +24,12 @@ export type RepoInfo = { name: string; full_name: string }
 
 export type InstallationOctokit = Awaited<ReturnType<App['getInstallationOctokit']>>
 
-export type OrgSecretsResult = {
-  secrets: DiscoveredSecret[]
-  /**
-   * 一覧を取得できなかった（権限不足・API エラー等）。
-   * true のときの 0 件は「存在しない」ではなく「見えなかった」を意味するため、
-   * 呼び出し側は Organization Secret の location を soft-delete してはならない
-   */
-  failed: boolean
-}
-
-/**
- * Organization Secret の一覧を取得する。
- *
- * 失敗を空配列だけで返すと、呼び出し側が「0 件になった」と区別できず、既存の
- * Organization Secret の location をすべて soft-delete してしまう。リポジトリ単位の
- * 取得（failedRepoPaths）と違い引数を渡し忘れる余地を残さないよう、失敗は戻り値で返す
- */
+/** 取得に失敗したら null を返す（0 件と区別し、既存の Location をアーカイブしないため） */
 export async function fetchOrgSecrets(
   octokit: InstallationOctokit,
   orgName: string,
   collector?: ScanLogCollector,
-): Promise<OrgSecretsResult> {
+): Promise<DiscoveredSecret[] | null> {
   try {
     const results: DiscoveredSecret[] = []
     let page = 1
@@ -75,10 +59,10 @@ export async function fetchOrgSecrets(
       page++
     }
 
-    return { secrets: results, failed: false }
+    return results
   } catch (err) {
     logScannerError(`fetching org secrets for ${orgName}`, err, collector)
-    return { secrets: [], failed: true }
+    return null
   }
 }
 

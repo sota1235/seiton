@@ -3,14 +3,32 @@
 @tailwind utilities;
 
 @layer base {
+  /* 色は役割の名前で定義する。使い分けは docs/guides/design-system.md を参照。
+     文字と背景の組み合わせのコントラスト比は design-tokens.test.ts で検査している */
   :root {
     --background: 0 0% 100%;
     --foreground: 222.2 84% 4.9%;
     --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted-foreground: 215.3 19.3% 34.5%;
     --border: 214.3 31.8% 91.4%;
     --primary: 222.2 47.4% 11.2%;
     --primary-foreground: 210 40% 98%;
+    --link: 221.2 83.2% 53.3%;
+
+    --danger: 0 73.7% 41.8%;
+    --danger-foreground: 0 0% 100%;
+    --danger-subtle: 0 85.7% 97.3%;
+    --danger-border: 0 96.3% 89.4%;
+    --warning: 22.7 82.5% 31.4%;
+    --warning-subtle: 48 100% 96.1%;
+    --warning-border: 48 96.6% 76.7%;
+    --success: 142.4 71.8% 29.2%;
+    --success-subtle: 138.5 76.5% 96.7%;
+    --success-border: 141 78.9% 85.1%;
+    --info: 224.3 76.3% 48%;
+    --info-subtle: 213.8 100% 96.9%;
+    --info-border: 213.3 96.9% 87.3%;
+
     --radius: 0.5rem;
   }
 
@@ -30,9 +48,7 @@
     padding: 0;
     border: none;
     margin: auto;
-    /* モバイルで w-full が 100vw になり画面端に張り付くのを防ぐ。
-       縦に長いフォームも画面内に収めてスクロールできるようにする */
-    max-width: calc(100% - 2rem);
+    /* 縦に長いフォームも画面内に収めてスクロールできるようにする。幅は Dialog が決める */
     max-height: calc(100dvh - 2rem);
     overflow-y: auto;
   }

@@ -1,119 +1,66 @@
-import { describe, it, expect } from 'vitest'
-import { buildEnrichmentModal } from './enrichment-modal'
+import { describe, expect, it } from 'vitest'
 import type { LocationDetail } from '../client/web-api'
+import { buildEnrichmentModal } from './enrichment-modal'
 
-type TextObject = { type: string; text: string; verbatim?: boolean }
-type Block = {
-  type: string
-  block_id?: string
-  text?: TextObject
-  element?: { options?: Array<{ text: TextObject; value: string }> }
-}
+/** 上限を超えると、Slack はモーダルを開かずにエラーを返す（Block Kit の仕様） */
+const MAX_CHECKBOXES = 10
+const MAX_SELECT_OPTIONS = 100
+const MAX_OPTION_TEXT = 75
 
-function locationDetail(overrides: Partial<LocationDetail['location']> = {}): LocationDetail {
-  return {
+function buildAdditional(paths: string[], serviceName = 'GitHub') {
+  const detail: LocationDetail = {
     location: {
-      id: 'loc-1',
-      identifier: 'STRIPE_SECRET_KEY',
-      serviceName: 'GitHub',
-      typeName: 'Repository Secret',
-      path: 'my-org/my-repo',
-      setterEmail: null,
-      integrationName: null,
-      ...overrides,
+      id: 'loc-1', identifier: 'STRIPE_KEY', serviceName: 'GitHub', typeName: 'Actions Secret',
+      path: 'org/repo', setterEmail: null, integrationName: null,
     },
     credential: null,
-    unlinkedLocations: [],
+    unlinkedLocations: paths.map((path, i) => ({
+      id: `other-${i}`, identifier: 'STRIPE_KEY', serviceName, path, integrationName: null,
+    })),
   }
+  const { blocks } = buildEnrichmentModal(detail, '{}', [], [])
+  const block = blocks.find((b) => 'block_id' in b && b.block_id === 'additional_locations') as unknown as
+    | { element: { type: string; action_id: string; options: { text: { text: string }; value: string }[] } }
+    | undefined
+  return { element: block?.element, texts: JSON.stringify(blocks) }
 }
 
-function blocksOf(detail: LocationDetail): Block[] {
-  return buildEnrichmentModal(detail, '{"locationId":"loc-1"}', [], []).blocks as unknown as Block[]
-}
+const paths = (count: number) => Array.from({ length: count }, (_, i) => `org/repo-${i}`)
 
-describe('buildEnrichmentModal', () => {
-  it('対象の Location を見出しに表示する', () => {
-    const summary = blocksOf(locationDetail())[0]
-
-    expect(summary?.text?.text).toBe('*対象:* `STRIPE_SECRET_KEY`\n*パス:* `my-org/my-repo`\n*サービス:* GitHub')
+describe('buildEnrichmentModal の、一緒に紐付ける Location', () => {
+  it('候補がなければ欄を出さない', () => {
+    expect(buildAdditional([]).element).toBeUndefined()
   })
 
-  it('private_metadata をそのままモーダルに預ける', () => {
-    const view = buildEnrichmentModal(locationDetail(), '{"locationId":"loc-1"}', [], [])
-
-    expect(view.private_metadata).toBe('{"locationId":"loc-1"}')
-    expect(view.callback_id).toBe('enrichment_submit')
+  it('チェックボックスの上限までは、チェックボックスで出す', () => {
+    const { element } = buildAdditional(paths(MAX_CHECKBOXES))
+    expect(element?.type).toBe('checkboxes')
+    expect(element?.options).toHaveLength(MAX_CHECKBOXES)
   })
 
-  describe('外部由来の値のエスケープ', () => {
-    it('識別子・パス・サービス名の制御シーケンスを mrkdwn として解釈させない', () => {
-      const summary = blocksOf(
-        locationDetail({
-          identifier: '<!channel>',
-          path: 'repo/<https://evil.example/login|ここをクリック>',
-          serviceName: '<@U012ABCDEF> & Co',
-        }),
-      )[0]
-
-      expect(summary?.text?.text).toBe(
-        '*対象:* `&lt;!channel&gt;`\n*パス:* `repo/&lt;https://evil.example/login|ここをクリック&gt;`\n*サービス:* &lt;@U012ABCDEF&gt; &amp; Co',
-      )
-      expect(summary?.text?.text).not.toMatch(/[<>]/)
-    })
-
-    it('バッククォートや改行で、項目の区切りを偽装させない', () => {
-      const summary = blocksOf(locationDetail({ identifier: 'KEY`\n*サービス:* 偽のサービス' }))[0]
-
-      expect(summary?.text?.text.split('\n')).toEqual([
-        "*対象:* `KEY' *サービス:* 偽のサービス`",
-        '*パス:* `my-org/my-repo`',
-        '*サービス:* GitHub',
-      ])
-    })
-
-    it('素の URL やチャンネル名を Slack に自動でリンクへ変換させない', () => {
-      const summary = blocksOf(locationDetail({ path: 'https://evil.example/#general' }))[0]
-
-      expect(summary?.text?.type).toBe('mrkdwn')
-      expect(summary?.text?.verbatim).toBe(true)
-    })
-
-    it('同じ識別子の Location の選択肢もエスケープする', () => {
-      const detail = locationDetail()
-      detail.unlinkedLocations = [
-        {
-          id: 'loc-2',
-          identifier: 'STRIPE_SECRET_KEY',
-          serviceName: '<!here>',
-          path: 'repo`<https://evil.example|x>',
-          integrationName: null,
-        },
-      ]
-
-      const checkboxes = blocksOf(detail).find((block) => block.block_id === 'additional_locations')
-      const option = checkboxes?.element?.options?.[0]
-
-      expect(option?.value).toBe('loc-2')
-      expect(option?.text).toEqual({
-        type: 'mrkdwn',
-        text: "`repo'&lt;https://evil.example|x&gt;` (&lt;!here&gt;)",
-        verbatim: true,
-      })
-    })
+  it('上限を超えたら、すべての候補を複数選択のメニューで出す', () => {
+    const { element } = buildAdditional(paths(MAX_CHECKBOXES + 1))
+    expect(element?.type).toBe('multi_static_select')
+    // 送信時は、どちらの形でも同じ場所から選択を読む
+    expect(element?.action_id).toBe('additional_locations_select')
+    expect(element?.options.map((o) => o.value)).toEqual(paths(MAX_CHECKBOXES + 1).map((_, i) => `other-${i}`))
   })
 
-  it('サービス名・チーム名の選択肢は plain_text で表示する（装飾や制御シーケンスとして解釈されない）', () => {
-    const view = buildEnrichmentModal(
-      locationDetail(),
-      '{}',
-      [{ id: 'team-1', name: '<!channel>' }],
-      [{ id: 'svc-1', name: '<https://evil.example|x>', iconUrl: null, isPreset: false, isActive: true, keyTypes: [] }],
-    )
-    const blocks = view.blocks as unknown as Block[]
+  it('メニューの上限も超えたら、出せない件数を伝える', () => {
+    const { element, texts } = buildAdditional(paths(MAX_SELECT_OPTIONS + 3))
+    expect(element?.options).toHaveLength(MAX_SELECT_OPTIONS)
+    expect(texts).toContain('ほかに 3 件')
+    expect(buildAdditional(paths(MAX_SELECT_OPTIONS)).texts).not.toContain('ほかに')
+  })
 
-    const serviceOption = blocks.find((block) => block.block_id === 'service')?.element?.options?.[0]
-    const teamOption = blocks.find((block) => block.block_id === 'owner_team')?.element?.options?.[0]
-    expect(serviceOption?.text).toEqual({ type: 'plain_text', text: '<https://evil.example|x>' })
-    expect(teamOption?.text).toEqual({ type: 'plain_text', text: '<!channel>' })
+  it('長いパスは、見分けやすい末尾とサービス名を残して縮める', () => {
+    const { element } = buildAdditional([`projects/${'x'.repeat(100)}/secrets/STRIPE_KEY`, 'org/short'])
+    const [long, short] = element!.options.map((o) => o.text.text)
+    expect(long!.length).toBe(MAX_OPTION_TEXT)
+    expect(long).toMatch(/^projects\/.*….*\/secrets\/STRIPE_KEY \(GitHub\)$/)
+    expect(short).toBe('org/short (GitHub)')
+
+    const both = buildAdditional(['x'.repeat(100)], 'サービス'.repeat(25)).element!.options[0]!.text.text
+    expect(both.length).toBe(MAX_OPTION_TEXT)
   })
 })

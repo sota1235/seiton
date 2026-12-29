@@ -1,7 +1,7 @@
 import type { App } from '@slack/bolt'
 import type { WebApiClient } from '../client/web-api'
 import { buildReassignModal } from '../views/reassign-modal'
-import { parseEnrichmentActionValue } from './payload'
+import { parseInputRequestPayload } from './payload'
 import { notifyHandlerError, type MessagePoster } from './error-notice'
 
 export function registerEnrichmentNotOwner(app: App, _webApiClient: WebApiClient) {
@@ -13,7 +13,7 @@ export function registerEnrichmentNotOwner(app: App, _webApiClient: WebApiClient
     const action = body.actions[0]
     if (action.type !== 'button' || !action.value) return
 
-    const payload = parseEnrichmentActionValue(action.value)
+    const payload = parseInputRequestPayload(action.value)
     if (!payload) {
       console.error('[slack-app] enrichment_not_owner: invalid action value:', action.value)
       return

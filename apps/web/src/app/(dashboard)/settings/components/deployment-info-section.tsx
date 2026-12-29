@@ -1,6 +1,8 @@
 'use client'
 
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink } from '@/components/external-link'
+import { DescriptionItem, DescriptionList } from '@/components/ui/description-list'
+import { Section } from '@/components/ui/section'
 import type { DeploymentInfo } from '@/lib/deployment-info'
 
 export type DeploymentInfoSectionProps = {
@@ -25,50 +27,28 @@ function formatBuiltAt(builtAt: string): string {
  */
 export function DeploymentInfoSection({ info }: DeploymentInfoSectionProps) {
   return (
-    <section className="mb-8" data-testid="deployment-info-section">
-      <h3 className="text-sm font-semibold text-gray-700 mb-3">デプロイ情報</h3>
-      {!info.isBuilt ? (
-        <div className="border rounded-lg px-4 py-3">
-          <p className="text-sm text-gray-500">
-            ローカル開発環境で動作しています（ビルド情報はデプロイされたイメージにのみ含まれます）。
-          </p>
-        </div>
-      ) : (
-        <div className="border rounded-lg divide-y">
-          <div className="flex items-center justify-between gap-4 px-4 py-3">
-            <span className="text-sm text-gray-600 shrink-0">コミット</span>
+    <Section title="デプロイ情報" data-testid="deployment-info-section">
+      {info.isBuilt ? (
+        <DescriptionList>
+          <DescriptionItem term="コミット" className="font-mono">
             {info.commitUrl ? (
-              <a
-                href={info.commitUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline font-mono"
-              >
-                {info.shortCommitSha}
-                <ExternalLink className="w-3 h-3" />
-              </a>
+              <ExternalLink href={info.commitUrl}>{info.shortCommitSha}</ExternalLink>
             ) : (
-              <code className="text-sm text-gray-900 bg-gray-50 border rounded px-2 py-0.5 select-all font-mono">
-                {info.shortCommitSha}
-              </code>
+              info.shortCommitSha
             )}
-          </div>
+          </DescriptionItem>
           {info.branch && (
-            <div className="flex items-center justify-between gap-4 px-4 py-3">
-              <span className="text-sm text-gray-600 shrink-0">ブランチ</span>
-              <code className="text-sm text-gray-900 bg-gray-50 border rounded px-2 py-0.5 select-all break-all min-w-0">
-                {info.branch}
-              </code>
-            </div>
+            <DescriptionItem term="ブランチ" className="font-mono">
+              {info.branch}
+            </DescriptionItem>
           )}
-          {info.builtAt && (
-            <div className="flex items-center justify-between gap-4 px-4 py-3">
-              <span className="text-sm text-gray-600 shrink-0">ビルド日時</span>
-              <span className="text-sm text-gray-900">{formatBuiltAt(info.builtAt)}</span>
-            </div>
-          )}
-        </div>
+          {info.builtAt && <DescriptionItem term="ビルド日時">{formatBuiltAt(info.builtAt)}</DescriptionItem>}
+        </DescriptionList>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          ローカル開発環境で動作しています（ビルド情報はデプロイされたイメージにのみ含まれます）。
+        </p>
       )}
-    </section>
+    </Section>
   )
 }

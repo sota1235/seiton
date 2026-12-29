@@ -1,25 +1,4 @@
-import { WebClient, type WebClientOptions } from '@slack/web-api'
-
-/** Slack API の応答を待つ上限（ミリ秒） */
-const SLACK_API_TIMEOUT_MS = 10_000
-
-/**
- * Slack の Web API クライアントの設定。
- *
- * - web は API リクエストの処理中に Slack を呼ぶため、Slack 側の遅延や障害で
- *   応答を止めないようにする。SDK の既定は「約 30 分かけて 10 回再試行」
- *   「レート制限時は Retry-After の秒数だけ待って再試行」で、その間リクエストが
- *   返らなくなる。再試行はせず、失敗をそのまま呼び出し元に返す。
- * - 通信エラー（タイムアウト・接続断）のとき、SDK は既定で元のエラー（HTTP クライアントの
- *   エラー）を付けて投げる。そこにはリクエストヘッダ（`Authorization: Bearer <ボットトークン>`）が
- *   含まれるため、呼び出し側がエラーをログに出すとトークンがログに残る。付けさせない。
- */
-export const SLACK_CLIENT_OPTIONS = {
-  timeout: SLACK_API_TIMEOUT_MS,
-  retryConfig: { retries: 0 },
-  rejectRateLimitedCalls: true,
-  attachOriginalToWebAPIRequestError: false,
-} satisfies WebClientOptions
+import { ErrorCode, WebClient } from '@slack/web-api'
 
 let slackClient: WebClient | null = null
 
@@ -29,7 +8,15 @@ export function getSlackClient(): WebClient {
     if (!token) {
       throw new Error('SLACK_BOT_TOKEN is not set')
     }
-    slackClient = new WebClient(token, SLACK_CLIENT_OPTIONS)
+    // 呼び出し元（slack-app）が 10 秒で待つのをやめるため、SDK の既定の再試行（最長 30 分）はしない。
+    // 失敗を伝えたあとに DM が届くのも防ぐ
+    slackClient = new WebClient(token, { retryConfig: { retries: 0 }, timeout: 5_000, rejectRateLimitedCalls: true })
   }
   return slackClient
+}
+
+/** Slack が処理を断ったときの理由（user_not_found など）。通信の失敗などは null */
+export function slackErrorCode(err: unknown): string | null {
+  const { code, data } = (err ?? {}) as { code?: unknown; data?: { error?: unknown } }
+  return code === ErrorCode.PlatformError && typeof data?.error === 'string' ? data.error : null
 }

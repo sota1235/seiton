@@ -1,8 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { DocsLink } from '@/components/docs-link'
+import { ErrorBanner } from '@/components/error-banner'
+import { LoadError } from '@/components/load-error'
+import { LoadingIndicator } from '@/components/loading-indicator'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { TextField } from '@/components/ui/field'
 import { apiErrorMessage } from '@/lib/api-error'
 
 export type OnePasswordSyncTarget = {
@@ -33,7 +39,7 @@ type OnePasswordSyncTargetsDialogProps = {
  * 1Password の同期対象管理ダイアログ（spec-integration-1password.md §8.2）。
  *
  * タグで発見された「同期候補」の承認・却下、「同期中」アイテムの同期解除、
- * 「却下済み」の再検討と、接続設定（同期タグ・アカウント URL）の編集を行う。
+ * 「却下済み」の候補に戻す操作と、接続設定（同期タグ・アカウント URL）の編集を行う。
  * 一覧は DB のみを参照する API から取得し、1Password への live 呼び出しは行わない
  * （候補の更新はスキャン実行に相乗りする）。
  */
@@ -45,9 +51,6 @@ export function OnePasswordSyncTargetsDialog({
   currentAccountUrl,
   onSaved,
 }: OnePasswordSyncTargetsDialogProps) {
-  const syncTagId = useId()
-  const accountUrlId = useId()
-
   const [targets, setTargets] = useState<OnePasswordSyncTarget[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -96,6 +99,7 @@ export function OnePasswordSyncTargetsDialog({
       setTargets(null)
       setCheckedIds(new Set())
       setActionError(null)
+      setActionNotice(null)
       setConfirmingUnsyncId(null)
       setSyncTag(currentSyncTag ?? '')
       setAccountUrl(currentAccountUrl ?? '')
@@ -144,6 +148,7 @@ export function OnePasswordSyncTargetsDialog({
   async function deleteTarget(targetId: string) {
     setIsApplying(true)
     setActionError(null)
+    setActionNotice(null)
     try {
       const res = await fetch(
         `/api/integrations/${integrationId}/onepassword/sync-targets/${targetId}`,
@@ -220,114 +225,106 @@ export function OnePasswordSyncTargetsDialog({
         <DocsLink slug="integrations/1password" label="同期の仕組みとセットアップ手順を見る" />
 
         {/* 接続設定 */}
-        <form onSubmit={handleConfigSubmit} className="space-y-3 border rounded-md p-4">
-          <h4 className="text-xs font-semibold text-gray-700">接続設定</h4>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor={syncTagId} className="block text-xs font-medium text-gray-600 mb-1">
-                同期タグ
-              </label>
-              <input
-                id={syncTagId}
-                type="text"
-                value={syncTag}
-                onChange={(e) => setSyncTag(e.target.value)}
-                placeholder="seiton"
-                className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
-              />
-              <p className="text-xs text-gray-400 mt-0.5">
-                変更後は新しいタグの付いたアイテムのみが候補として検出されます
-              </p>
-            </div>
-            <div>
-              <label htmlFor={accountUrlId} className="block text-xs font-medium text-gray-600 mb-1">
-                アカウント URL
-              </label>
-              <input
-                id={accountUrlId}
-                type="text"
-                value={accountUrl}
-                onChange={(e) => setAccountUrl(e.target.value)}
-                placeholder="https://my.1password.com"
-                className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 font-mono"
-              />
-            </div>
+        <form onSubmit={handleConfigSubmit} className="space-y-3 border-b pb-6">
+          <h4 className="text-sm font-semibold">接続設定</h4>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <TextField
+              label="同期タグ"
+              value={syncTag}
+              onChange={(e) => setSyncTag(e.target.value)}
+              placeholder="seiton"
+              className="font-mono"
+              hint="変更後は新しいタグの付いたアイテムのみが候補として検出されます"
+            />
+            <TextField
+              label="アカウント URL"
+              value={accountUrl}
+              onChange={(e) => setAccountUrl(e.target.value)}
+              placeholder="https://my.1password.com"
+              className="font-mono"
+            />
           </div>
-          {configError && <p className="text-xs text-red-600">{configError}</p>}
-          {configSaved && <p className="text-xs text-green-600">接続設定を保存しました</p>}
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={isSavingConfig}
-              className="px-4 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
-            >
-              {isSavingConfig ? '保存中...' : '接続設定を保存'}
-            </button>
+          {configError && <ErrorBanner message={configError} />}
+          <div className="flex items-center justify-end gap-3">
+            {configSaved && (
+              <p role="status" className="text-sm text-muted-foreground">
+                接続設定を保存しました
+              </p>
+            )}
+            <Button type="submit" busy={isSavingConfig} busyLabel="保存中...">
+              接続設定を保存する
+            </Button>
           </div>
         </form>
 
-        {loadError && <p className="text-xs text-red-600">{loadError}</p>}
-        {actionError && <p className="text-xs text-red-600">{actionError}</p>}
-        {actionNotice && <p className="text-xs text-green-600">{actionNotice}</p>}
-        {!targets && !loadError && <p className="text-xs text-gray-500">読み込み中...</p>}
+        {loadError && <LoadError message={loadError} onRetry={() => void loadTargets()} className="py-8" />}
+        {actionError && <ErrorBanner message={actionError} />}
+        {actionNotice && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {actionNotice}
+          </p>
+        )}
+        {!targets && !loadError && <LoadingIndicator className="py-8" />}
 
         {targets && (
           <>
             {/* 同期候補 */}
             <section className="space-y-2">
-              <h4 className="text-xs font-semibold text-gray-700">
+              <h4 className="text-sm font-semibold">
                 同期候補{pending.length > 0 && `（${pending.length} 件）`}
               </h4>
               {pending.length === 0 ? (
-                <p className="text-xs text-gray-500">
+                <p className="text-sm text-muted-foreground">
                   同期候補はありません。1Password 側で対象アイテムに同期タグ
                   {currentSyncTag ? `「${currentSyncTag}」` : '（seiton）'}
                   を付け、スキャンを実行すると候補が表示されます。
                 </p>
               ) : (
                 <>
-                  <ul className="space-y-1">
+                  <ul className="divide-y rounded-md border">
                     {pending.map((target) => (
-                      <li key={target.id} className="flex items-center gap-2 text-sm border rounded-md px-3 py-2">
+                      <li key={target.id} className="flex items-center gap-2 px-3 py-2 text-sm">
                         <input
                           type="checkbox"
                           checked={checkedIds.has(target.id)}
                           onChange={() => toggleChecked(target.id)}
                           aria-label={`${target.itemTitle} を選択`}
-                          className="rounded border-gray-300"
                         />
                         <TargetLabel target={target} />
                         {isDeletable(target) && (
-                          <button
+                          <Button
+                            size="sm"
+                            variant="danger"
                             onClick={() => deleteTarget(target.id)}
                             disabled={isApplying}
-                            className="ml-auto px-3 py-1 text-xs whitespace-nowrap rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+                            className="ml-auto"
                           >
-                            削除
-                          </button>
+                            削除する
+                          </Button>
                         )}
                       </li>
                     ))}
                   </ul>
                   <div className="flex items-center gap-2 justify-end">
-                    <button
+                    <Button
+                      size="sm"
                       onClick={() =>
                         applyUpdates(checkedPendingIds.map((id) => ({ id, status: 'dismissed' as const })))
                       }
                       disabled={isApplying || checkedPendingIds.length === 0}
-                      className="px-3 py-1.5 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
                     >
-                      却下
-                    </button>
-                    <button
+                      却下する
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
                       onClick={() =>
                         applyUpdates(checkedPendingIds.map((id) => ({ id, status: 'approved' as const })))
                       }
                       disabled={isApplying || checkedPendingIds.length === 0}
-                      className="px-3 py-1.5 text-xs rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 transition-colors"
                     >
-                      承認
-                    </button>
+                      承認する
+                    </Button>
                   </div>
                 </>
               )}
@@ -335,47 +332,50 @@ export function OnePasswordSyncTargetsDialog({
 
             {/* 同期中 */}
             <section className="space-y-2">
-              <h4 className="text-xs font-semibold text-gray-700">
+              <h4 className="text-sm font-semibold">
                 同期中{approved.length > 0 && `（${approved.length} 件）`}
               </h4>
               {approved.length === 0 ? (
-                <p className="text-xs text-gray-500">
+                <p className="text-sm text-muted-foreground">
                   同期中のアイテムはありません。同期候補を承認すると、次回のスキャンから
                   Location として同期されます。
                 </p>
               ) : (
-                <ul className="space-y-1">
+                <ul className="divide-y rounded-md border">
                   {approved.map((target) => (
-                    <li key={target.id} className="text-sm border rounded-md px-3 py-2 space-y-2">
+                    <li key={target.id} className="space-y-2 px-3 py-2 text-sm">
                       <div className="flex items-center gap-2">
                         <TargetLabel target={target} />
-                        <button
+                        <Button
+                          size="sm"
+                          variant="danger"
                           onClick={() => setConfirmingUnsyncId(target.id)}
                           disabled={isApplying}
-                          className="ml-auto px-3 py-1 text-xs whitespace-nowrap rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+                          className="ml-auto"
                         >
-                          同期解除
-                        </button>
+                          同期を解除する
+                        </Button>
                       </div>
                       {confirmingUnsyncId === target.id && (
-                        <div className="text-xs bg-amber-50 border border-amber-200 rounded-md p-2 space-y-2">
-                          <p className="text-amber-700">
+                        <div className="space-y-2 rounded-md border border-warning-border bg-warning-subtle p-3">
+                          <p className="text-warning">
                             同期を解除するとスキャンが実行され、このアイテムの Location は削除済みになります
                           </p>
                           <div className="flex items-center gap-2 justify-end">
-                            <button
+                            <Button
+                              size="sm"
                               onClick={() => setConfirmingUnsyncId(null)}
-                              className="px-3 py-1 text-xs rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
                             >
                               キャンセル
-                            </button>
-                            <button
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
                               onClick={() => applyUpdates([{ id: target.id, status: 'dismissed' }])}
                               disabled={isApplying}
-                              className="px-3 py-1 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
                             >
                               解除する
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       )}
@@ -388,29 +388,31 @@ export function OnePasswordSyncTargetsDialog({
             {/* 却下済み */}
             {dismissed.length > 0 && (
               <section className="space-y-2">
-                <h4 className="text-xs font-semibold text-gray-700">却下済み（{dismissed.length} 件）</h4>
-                <p className="text-xs text-gray-400">
+                <h4 className="text-sm font-semibold">却下済み（{dismissed.length} 件）</h4>
+                <p className="text-xs text-muted-foreground">
                   同期タグが付いたままの行は削除できません（削除すると次回のスキャンで候補として再検出されるため）
                 </p>
-                <ul className="space-y-1">
+                <ul className="divide-y rounded-md border">
                   {dismissed.map((target) => (
-                    <li key={target.id} className="flex items-center gap-2 text-sm border rounded-md px-3 py-2">
+                    <li key={target.id} className="flex items-center gap-2 px-3 py-2 text-sm">
                       <TargetLabel target={target} />
-                      <button
+                      <Button
+                        size="sm"
                         onClick={() => applyUpdates([{ id: target.id, status: 'pending' }])}
                         disabled={isApplying}
-                        className="ml-auto px-3 py-1 text-xs whitespace-nowrap rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+                        className="ml-auto"
                       >
-                        再検討
-                      </button>
+                        候補に戻す
+                      </Button>
                       {isDeletable(target) && (
-                        <button
+                        <Button
+                          size="sm"
+                          variant="danger"
                           onClick={() => deleteTarget(target.id)}
                           disabled={isApplying}
-                          className="px-3 py-1 text-xs whitespace-nowrap rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
                         >
-                          削除
-                        </button>
+                          削除する
+                        </Button>
                       )}
                     </li>
                   ))}
@@ -430,15 +432,13 @@ export function OnePasswordSyncTargetsDialog({
 function TargetLabel({ target }: { target: OnePasswordSyncTarget }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-      <span className="text-xs text-gray-400">{target.vaultName}</span>
-      <span className="text-sm text-gray-700 break-words">{target.itemTitle}</span>
+      <span className="text-xs text-muted-foreground">{target.vaultName}</span>
+      <span className="text-sm [overflow-wrap:anywhere]">{target.itemTitle}</span>
       {target.warnings.notFound && (
-        <span className="px-1.5 py-0.5 text-xs rounded bg-gray-100 text-gray-500">未検出</span>
+        <Badge>未検出</Badge>
       )}
       {target.status === 'approved' && target.warnings.tagMissing && (
-        <span className="px-1.5 py-0.5 text-xs rounded bg-amber-50 text-amber-700 border border-amber-200">
-          タグが外れています
-        </span>
+        <Badge tone="warning">タグが外れています</Badge>
       )}
     </span>
   )

@@ -1,7 +1,10 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { Loader2, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
+import { ErrorBanner } from './error-banner'
+import { Button } from './ui/button'
+import { Field, Input, Select } from './ui/field'
 
 export type ServiceTypeOption = {
   id: string
@@ -104,15 +107,15 @@ export function ServiceTypeSelect({
 
   function renderCreateRow() {
     return (
-      <div className="mt-1.5 flex items-center gap-1.5">
-        <input
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Input
           type="text"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           placeholder={creatingKind === 'service' ? '新しいサービス名...' : `新しい${typeLabel}名...`}
           maxLength={100}
           autoFocus
-          className="flex-1 min-w-0 text-sm border rounded-md px-2.5 py-1.5 bg-white text-gray-700"
+          className="min-w-0 grow basis-full"
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
@@ -120,33 +123,20 @@ export function ServiceTypeSelect({
             }
           }}
         />
-        <button
-          type="button"
-          onClick={handleCreate}
-          disabled={creating || !newName.trim()}
-          className="flex items-center gap-1 text-sm px-2.5 py-1.5 rounded-md bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-50 transition-colors shrink-0"
-        >
-          {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-          追加
-        </button>
-        <button
-          type="button"
-          onClick={cancelCreating}
-          className="text-sm px-2 py-1.5 text-gray-500 hover:text-gray-700 transition-colors shrink-0"
-        >
-          取消
-        </button>
+        <Button icon={<Plus />} onClick={handleCreate} busy={creating} disabled={!newName.trim()}>
+          {creatingKind === 'service' ? 'サービスを追加' : `${typeLabel}を追加`}
+        </Button>
+        <Button variant="ghost" onClick={cancelCreating}>
+          キャンセル
+        </Button>
       </div>
     )
   }
 
   return (
     <>
-      <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor={serviceSelectId}>
-          サービス <span className="text-red-500">*</span>
-        </label>
-        <select
+      <Field htmlFor={serviceSelectId} label="サービス" required>
+        <Select
           id={serviceSelectId}
           required
           value={creatingKind === 'service' ? CREATE_SENTINEL : serviceId}
@@ -158,7 +148,6 @@ export function ServiceTypeSelect({
               onChange(e.target.value, '')
             }
           }}
-          className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
         >
           <option value="">選択してください</option>
           {services.map((svc) => (
@@ -167,20 +156,17 @@ export function ServiceTypeSelect({
             </option>
           ))}
           {canCreate && <option value={CREATE_SENTINEL}>+ 新しいサービスを追加</option>}
-        </select>
+        </Select>
         {creatingKind === 'service' && renderCreateRow()}
         {services.length === 0 && !canCreate && (
-          <p className="mt-1.5 text-xs text-gray-500">
+          <p className="text-xs text-muted-foreground">
             利用可能なサービスがありません。管理者に Settings でサービスの有効化・追加を依頼してください。
           </p>
         )}
-      </div>
+      </Field>
 
-      <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor={typeSelectId}>
-          {typeLabel} <span className="text-red-500">*</span>
-        </label>
-        <select
+      <Field htmlFor={typeSelectId} label={typeLabel} required>
+        <Select
           id={typeSelectId}
           required
           value={creatingKind === 'type' ? CREATE_SENTINEL : typeId}
@@ -193,7 +179,6 @@ export function ServiceTypeSelect({
             }
           }}
           disabled={!serviceId}
-          className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 disabled:bg-gray-50"
         >
           <option value="">選択してください</option>
           {typeOptions.map((t) => (
@@ -202,15 +187,11 @@ export function ServiceTypeSelect({
             </option>
           ))}
           {canCreate && serviceId && <option value={CREATE_SENTINEL}>+ 新しい{typeLabel}を追加</option>}
-        </select>
+        </Select>
         {creatingKind === 'type' && renderCreateRow()}
-      </div>
+      </Field>
 
-      {error && (
-        <div className="col-span-2 text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-          {error}
-        </div>
-      )}
+      {error && <ErrorBanner className="sm:col-span-2" message={error} />}
     </>
   )
 }

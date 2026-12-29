@@ -65,14 +65,6 @@ describe('PATCH /api/inventory/locations/[locationId]', () => {
     mocks.updateManualLocation.mockResolvedValue({ id: 'loc-1', identifier: 'new-key' })
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await PATCH(patchRequest({ identifier: 'new-key' }), mockCtx)
-
-    expect(res.status).toBe(401)
-  })
-
   // admin / member はいずれも inventory:update を持つため、権限のないロールで
   // requirePermission が効いていることを確認する
   it('権限のないロールの場合 403 を返す', async () => {
@@ -111,7 +103,7 @@ describe('PATCH /api/inventory/locations/[locationId]', () => {
         locationId: 'loc-1',
         organizationId: 'org-1',
         updates: { identifier: 'new-key', serviceId: 'lsvc-1', typeId: 'ltype-1', note: 'メモ' },
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })
@@ -166,14 +158,6 @@ describe('DELETE /api/inventory/locations/[locationId]', () => {
     mocks.deleteManualLocation.mockResolvedValue(undefined)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await DELETE(makeRequest({ method: 'DELETE' }), mockCtx)
-
-    expect(res.status).toBe(401)
-  })
-
   it('権限のないロールの場合 403 を返す', async () => {
     mocks.findFirstUser.mockResolvedValue({ role: 'no-permission-role' })
 
@@ -191,7 +175,7 @@ describe('DELETE /api/inventory/locations/[locationId]', () => {
       expect.objectContaining({
         locationId: 'loc-1',
         organizationId: 'org-1',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
   })

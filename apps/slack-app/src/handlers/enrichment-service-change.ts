@@ -46,14 +46,14 @@ export function registerEnrichmentServiceChange(app: App, webApiClient: WebApiCl
       // credentialOptions のみ再取得（locationDetail と teams はキャッシュを使用）
       const [locationDetail, teams, credentialOptions] = await (async () => {
         if (metadata.cachedLocationDetail && metadata.cachedTeams) {
-          const options = await webApiClient.getCredentialOptions()
+          const options = await webApiClient.getCredentialOptions(body.user.id)
           return [metadata.cachedLocationDetail, metadata.cachedTeams, options] as const
         }
         // キャッシュがない場合はフォールバック
         const [loc, teamsRes, options] = await Promise.all([
-          webApiClient.getLocation(metadata.locationId),
-          webApiClient.getTeams(),
-          webApiClient.getCredentialOptions(),
+          webApiClient.getLocation(metadata.locationId, body.user.id),
+          webApiClient.getTeams(body.user.id),
+          webApiClient.getCredentialOptions(body.user.id),
         ])
         return [loc, teamsRes.items, options] as const
       })()

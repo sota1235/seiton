@@ -7,10 +7,13 @@ import {
   auditLogs,
   updateCredential,
   archiveCredential,
+  getCredentialReplacements,
+  getLeakByIdentifier,
   integrations,
   RESOURCE_TYPES,
 } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
+import { withAuditLogNames } from '@/lib/audit-log-names'
 import { credentialErrorResponse } from '@/lib/credential-errors'
 import {
   idSchema,
@@ -29,13 +32,13 @@ const paramsSchema = z.object({ credentialId: idSchema })
 const patchSchema = z.object({
   serviceId: serviceIdSchema.optional(),
   keyTypeId: keyTypeIdSchema.optional(),
-  // 空文字（入力欄を空にして保存）は名前を消す指定として null に揃える
+  // 空文字（入力欄を空にして保存）は値を消す指定として null に揃える
   name: credentialNameSchema.nullable().optional().transform((v) => (v === '' ? null : v)),
-  purpose: purposeSchema.optional(),
+  purpose: purposeSchema.nullable().optional().transform((v) => (v === '' ? null : v)),
   permissions: permissionsSchema.optional(),
   ownerTeamId: idSchema.nullable().optional(),
   sensitivityLevel: sensitivityLevelSchema.optional(),
-  rotationPeriodDays: rotationPeriodDaysSchema.optional(),
+  rotationPeriodDays: rotationPeriodDaysSchema.nullable().optional(),
   lastRotatedAt: lastRotatedAtSchema.nullable().optional(),
 })
 
@@ -94,11 +97,11 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
     }))
 
   const HISTORY_PREVIEW_LIMIT = 5
-  // LIMIT+1 件取得し、超過分があれば「もっと見る」を表示する判定に使う
+  // LIMIT+1 件取得し、超過分があれば「すべての変更履歴を見る」を表示する判定に使う
   // OR句を避けるため、2つのクエリに分けて結合する。
   // 発行元を同期しているインテグレーション（表示と §7 ガード判定に使う）も独立なので同時に引く
   // （managedIntegration とは別の関係のためリレーションではなく個別に引く）
-  const [credentialLogs, linkLogs, sourceIntegration] = await Promise.all([
+  const [credentialLogs, linkLogs, sourceIntegration, leak, replacements] = await Promise.all([
     db.query.auditLogs.findMany({
       where: and(
         eq(auditLogs.organizationId, organizationId),
@@ -126,13 +129,18 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
           columns: { id: true, displayName: true, status: true },
         })
       : Promise.resolve(null),
+    credential.identifierHint ? getLeakByIdentifier(organizationId, credential.identifierHint) : null,
+    getCredentialReplacements(organizationId, credential),
   ])
   const fetchedLogs = [...credentialLogs, ...linkLogs]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, HISTORY_PREVIEW_LIMIT + 1)
 
   const hasMore = fetchedLogs.length > HISTORY_PREVIEW_LIMIT
-  const logs = hasMore ? fetchedLogs.slice(0, HISTORY_PREVIEW_LIMIT) : fetchedLogs
+  const logs = await withAuditLogNames(
+    organizationId,
+    hasMore ? fetchedLogs.slice(0, HISTORY_PREVIEW_LIMIT) : fetchedLogs,
+  )
 
   return NextResponse.json({
     credential: {
@@ -156,6 +164,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       issuerStatus: credential.issuerStatus,
       issuerMissingSince: credential.issuerMissingSince,
       issuerSyncedAt: credential.issuerSyncedAt,
+      issuerExpiresAt: credential.issuerExpiresAt,
       plannedAction: credential.plannedAction,
       plannedActionNote: credential.plannedActionNote,
       sourceIntegrationId: credential.sourceIntegrationId,
@@ -178,6 +187,8 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       managedIntegration: credential.managedIntegration
         ? { id: credential.managedIntegration.id, displayName: credential.managedIntegration.displayName }
         : null,
+      replaces: replacements.replaces,
+      replacedBy: replacements.replacedBy,
     },
     admins: credential.admins.map((admin) => ({
       id: admin.id,
@@ -187,6 +198,8 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       createdAt: admin.createdAt,
     })),
     linkedLocations,
+    // このキーが漏洩していれば、見つかった場所と対応の状況（spec-leak-matching.md §5）
+    leak,
     logs,
     hasMore,
   })
@@ -200,13 +213,12 @@ export const PATCH = withAuth(
     // NOT_FOUND → 404、管理 Credential の service / keyType 変更ロック → 409 を含む共通変換
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params, body }) => {
+  async ({ organizationId, actor, params, body }) => {
     const updated = await updateCredential({
       credentialId: params.credentialId,
       organizationId,
       updates: body,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ credential: updated })
@@ -220,12 +232,11 @@ export const DELETE = withAuth(
     // NOT_FOUND → 404、システム管理 Credential のロック → 409 を含む共通変換
     mapError: credentialErrorResponse,
   },
-  async ({ organizationId, userId, params }) => {
+  async ({ organizationId, actor, params }) => {
     await archiveCredential({
       credentialId: params.credentialId,
       organizationId,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ success: true })

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createId } from '@paralleldrive/cuid2'
-import { eq, notLike } from 'drizzle-orm'
+import { eq, like, notLike } from 'drizzle-orm'
 import {
   db,
   organizations,
@@ -8,8 +8,10 @@ import {
   locationTypes,
   integrations,
   identityLocations,
+  identityCredentials,
+  credentialKeyTypes,
 } from '@seiton/db'
-import { escapeLikePattern, softDeleteMissingLocations } from './scan-helpers'
+import { clearLocationArchivedReason, escapeLikePattern, softDeleteMissingLocations, syncCredentialPresence, upsertScannedLocation } from './scan-helpers'
 
 /**
  * softDeleteMissingLocations の実 DB 統合テスト。
@@ -36,7 +38,6 @@ async function createFixture(): Promise<Fixture> {
   await db.insert(organizations).values({
     id: organizationId,
     name: `itest-org-${organizationId}`,
-    domain: `itest-${organizationId}.example.com`,
   })
   await db.insert(services).values({
     id: serviceId,
@@ -77,6 +78,14 @@ async function insertLocation(
     ...(overrides.archivedAt ? { archivedAt: overrides.archivedAt } : {}),
   })
   return id
+}
+
+async function getArchivedReason(locationId: string) {
+  const row = await db.query.identityLocations.findFirst({
+    where: eq(identityLocations.id, locationId),
+  })
+  expect(row).toBeDefined()
+  return row!.archivedReason
 }
 
 async function getArchivedAt(locationId: string): Promise<Date | null> {
@@ -167,5 +176,133 @@ describe('softDeleteMissingLocations（実 DB）', () => {
     expect(deleted).toBe(1)
     expect(await getArchivedAt(failedRepoId)).toBeNull()
     expect(await getArchivedAt(similarNameId)).not.toBeNull()
+  })
+})
+
+describe('API が無効化された Location のアーカイブ（実 DB）', () => {
+  const pattern = (projectId: string) => `gcp_secret_manager:${escapeLikePattern(projectId)}:%`
+
+  async function archiveDisabled(fixture: Fixture, projectId: string) {
+    return run({
+      integrationId: fixture.integrationId,
+      seenIdentifiers: [],
+      onlyCondition: like(identityLocations.identifier, pattern(projectId)),
+      archivedReason: 'api_disabled',
+    })
+  }
+
+  const clear = (fixture: Fixture, excludeConditions: Parameters<typeof clearLocationArchivedReason>[1]['excludeConditions'] = []) =>
+    db.transaction((tx) =>
+      clearLocationArchivedReason(tx, { integrationId: fixture.integrationId, reason: 'api_disabled', excludeConditions }),
+    )
+
+  it('対象のプロジェクトの Location だけを、理由を付けてアーカイブする', async () => {
+    const fixture = await createFixture()
+    const disabledId = await insertLocation(fixture, 'gcp_secret_manager:my-app:KEY')
+    const otherId = await insertLocation(fixture, 'gcp_secret_manager:my-app-2:KEY')
+
+    expect(await archiveDisabled(fixture, 'my-app')).toBe(1)
+
+    expect(await getArchivedAt(disabledId)).not.toBeNull()
+    expect(await getArchivedReason(disabledId)).toBe('api_disabled')
+    expect(await getArchivedAt(otherId)).toBeNull()
+  })
+
+  it('API が有効に戻って再び見つかれば、復元して理由も消す', async () => {
+    const fixture = await createFixture()
+    const id = await insertLocation(fixture, 'gcp_secret_manager:my-app:KEY')
+    await archiveDisabled(fixture, 'my-app')
+
+    await db.transaction((tx) =>
+      upsertScannedLocation(tx, {
+        organizationId: fixture.organizationId,
+        integrationId: fixture.integrationId,
+        type: { serviceId: fixture.serviceId, typeId: fixture.typeId },
+        identifier: 'gcp_secret_manager:my-app:KEY',
+        path: 'my-app/KEY',
+        configUrl: null,
+        rawMetadata: {},
+      }),
+    )
+
+    expect(await getArchivedAt(id)).toBeNull()
+    expect(await getArchivedReason(id)).toBeNull()
+  })
+
+  it('API が有効に戻っても見つからなければ、理由だけを消してアーカイブのままにする', async () => {
+    const fixture = await createFixture()
+    const id = await insertLocation(fixture, 'gcp_secret_manager:my-app:KEY')
+    await archiveDisabled(fixture, 'my-app')
+
+    await clear(fixture, [notLike(identityLocations.identifier, pattern('my-app'))])
+    expect(await getArchivedReason(id)).toBe('api_disabled')
+
+    await clear(fixture)
+    expect(await getArchivedReason(id)).toBeNull()
+    expect(await getArchivedAt(id)).not.toBeNull()
+  })
+})
+
+describe('一部の単位で取得に失敗したときの消失判定（実 DB）', () => {
+  async function setup(scopes: (string | null)[]) {
+    const fixture = await createFixture()
+    const keyTypeId = createId()
+    await db.insert(credentialKeyTypes).values({ id: keyTypeId, serviceId: fixture.serviceId, name: 'API Key' })
+    const ids: string[] = []
+    for (const issuerScope of scopes) {
+      const id = createId()
+      await db.insert(identityCredentials).values({
+        id,
+        organizationId: fixture.organizationId,
+        serviceId: fixture.serviceId,
+        keyTypeId,
+        sourceIntegrationId: fixture.integrationId,
+        issuerScope,
+      })
+      ids.push(id)
+    }
+    const sync = (seen: Map<string, string>, failed: string[]) =>
+      db.transaction((tx) =>
+        syncCredentialPresence(tx, {
+          organizationId: fixture.organizationId,
+          integrationId: fixture.integrationId,
+          keyTypeId,
+          seenCredentialIds: [...seen.keys()],
+          complete: true,
+          scopes: { byCredentialId: seen, failed },
+        }),
+      )
+    const read = (id: string) =>
+      db.query.identityCredentials.findFirst({ where: eq(identityCredentials.id, id) }).then((row) => row!)
+    return { ids, sync, read }
+  }
+
+  it('失敗した単位と、単位が未記録の Credential は判定せず、残りは消失とみなす', async () => {
+    const { ids, sync, read } = await setup(['ok-project', 'failed-project', null])
+
+    await sync(new Map(), ['failed-project'])
+
+    const [ok, failed, unknown] = await Promise.all(ids.map(read))
+    expect(ok!.issuerMissingSince).not.toBeNull()
+    expect(failed!.issuerMissingSince).toBeNull()
+    expect(unknown!.issuerMissingSince).toBeNull()
+  })
+
+  it('失敗がなければ、単位が未記録の Credential も判定する', async () => {
+    const { ids, sync, read } = await setup([null])
+
+    await sync(new Map(), [])
+
+    expect((await read(ids[0]!)).issuerMissingSince).not.toBeNull()
+  })
+
+  it('見つかった Credential に単位を記録する', async () => {
+    const { ids, sync, read } = await setup([null, 'old-project'])
+
+    await sync(new Map([[ids[0]!, 'project-a'], [ids[1]!, 'project-b']]), [])
+
+    const rows = await Promise.all(ids.map(read))
+    expect(rows.map((row) => row.issuerScope)).toEqual(['project-a', 'project-b'])
+    expect(rows.map((row) => row.issuerMissingSince)).toEqual([null, null])
   })
 })

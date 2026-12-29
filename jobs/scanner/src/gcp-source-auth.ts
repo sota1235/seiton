@@ -12,7 +12,7 @@ import { GoogleAuth, type AuthClient } from 'google-auth-library'
  * - 将来 AWS 等 Google Cloud 外へデプロイする場合: Workload Identity Federation の
  *   credential configuration ファイルを `GOOGLE_APPLICATION_CREDENTIALS` に指定すれば
  *   ADC がそのまま解決するため、このモジュールの変更は不要
- *   （docs/spec-gcp-keyless.md §「デプロイ先の可搬性」参照）。
+ *   （docs/specs/spec-gcp-keyless.md §「デプロイ先の可搬性」参照）。
  *
  * AWS 連携の source credentials 解決（aws-credentials.ts）と対になるモジュール。
  * あちらは「GCP 上で動きながら AWS に入る」ための特別経路を持つが、こちらは

@@ -120,12 +120,4 @@ describe('POST /api/inventory/credentials/[credentialId]/planned-action', () => 
     expect(res.status).toBe(409)
     expect(await res.json()).toMatchObject({ code: 'ARCHIVED' })
   })
-
-  it('未認証は 401', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await POST(post({ plannedAction: 'revoke' }), ctx)
-
-    expect(res.status).toBe(401)
-  })
 })

@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Dialog } from '@/components/dialog'
+import { Field } from '@/components/ui/field'
 import { FormFooter } from '@/components/form-footer'
 import { UserCombobox } from './user-combobox'
 
@@ -30,6 +31,7 @@ export function AddAdminDialog({
   users,
   currentUserId,
 }: AddAdminDialogProps) {
+  const userInputId = useId()
   const [selectedUserId, setSelectedUserId] = useState('')
   const [prevOpen, setPrevOpen] = useState(false)
 
@@ -50,18 +52,16 @@ export function AddAdminDialog({
     <Dialog open={open} onClose={onClose} title="管理者を追加" className="max-w-md">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            ユーザー <span className="text-red-500">*</span>
-          </label>
+        <Field htmlFor={userInputId} label="ユーザー" required>
           <UserCombobox
+            id={userInputId}
             users={users}
             currentUserId={currentUserId}
             excludeUserIds={existingAdminIds}
             selectedUserId={selectedUserId}
             onSelect={setSelectedUserId}
           />
-        </div>
+        </Field>
 
         <FormFooter
           onCancel={onClose}

@@ -1,4 +1,5 @@
-import { pgTable, varchar, timestamp, jsonb, integer } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { pgTable, varchar, timestamp, jsonb, integer, uniqueIndex } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 
 export const integrations = pgTable('integrations', {
@@ -13,4 +14,9 @@ export const integrations = pgTable('integrations', {
   lastError: varchar('last_error', { length: 2000 }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}, (table) => ({
+  // Issue 用の接続は 1 組織に 1 つ。切断済みの行は接続履歴として残るため除く
+  activeGitHubIssuesUniq: uniqueIndex('integrations_active_github_issues_unique')
+    .on(table.organizationId)
+    .where(sql`${table.type} = 'github_issues' AND ${table.status} <> 'disconnected'`),
+}))

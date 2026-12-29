@@ -1,4 +1,4 @@
-import { pgTable, varchar, timestamp, integer, index, uniqueIndex, jsonb } from 'drizzle-orm/pg-core'
+import { pgTable, varchar, timestamp, integer, index, uniqueIndex, jsonb, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations'
 import { users } from './users'
 import { teams } from './teams'
@@ -35,6 +35,11 @@ export const identityCredentials = pgTable('identity_credentials', {
   issuerStatus: varchar('issuer_status', { length: 50 }),
   // 発行元でのキー ID（例: apikey_01...）。スキャン結果との突合キー
   issuerCredentialId: varchar('issuer_credential_id', { length: 100 }),
+  // 発行元が決めた有効期限。NULL = 期限なし、または取得できない連携。書き手はスキャナのみ
+  issuerExpiresAt: timestamp('issuer_expires_at', { withTimezone: true }),
+  // 発行元の一覧を取得する単位（例: Google Cloud のプロジェクト ID）。一部の単位だけ取得に失敗したとき、
+  // 取得できた単位に限って消失を判定するために使う。NULL = 単位を分けない連携、または未記録
+  issuerScope: varchar('issuer_scope', { length: 100 }),
   // 正常なスキャンで発行元の一覧から消えていた最初の時刻。再検出でクリア（消失 ≠ 失効）
   issuerMissingSince: timestamp('issuer_missing_since', { withTimezone: true }),
   // 発行元の情報を最後に正常取得できた時刻
@@ -43,6 +48,10 @@ export const identityCredentials = pgTable('identity_credentials', {
   plannedAction: varchar('planned_action', { length: 50 }),
   // 廃止予定を宣言した理由のメモ。宣言の取り消しで NULL に戻る（監査ログには残る）
   plannedActionNote: varchar('planned_action_note', { length: 500 }),
+  // このキーの前に使っていたキー（入れ替え元）。古いキーから情報を引き継いだときに入る
+  // （docs/adr/034-credential-replacement.md）。書き手は人間のみ
+  replacesCredentialId: varchar('replaces_credential_id', { length: 36 })
+    .references((): AnyPgColumn => identityCredentials.id, { onDelete: 'set null' }),
   // セットされている場合、この行は当該インテグレーションの認証情報を表すシステム管理レコード
   // （spec-integration-credential-self-management.md）。接続中はライフサイクル操作をロックする
   managedIntegrationId: varchar('managed_integration_id', { length: 36 }).references(() => integrations.id),
@@ -60,4 +69,7 @@ export const identityCredentials = pgTable('identity_credentials', {
   // 1 インテグレーションにつき管理 Credential は 1 行
   managedIntegrationUniq: uniqueIndex('identity_credentials_managed_integration_unique')
     .on(table.managedIntegrationId),
+  // 1 つのキーの入れ替え先は 1 つだけ
+  replacesUniq: uniqueIndex('identity_credentials_replaces_credential_unique')
+    .on(table.replacesCredentialId),
 }))

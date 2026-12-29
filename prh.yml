@@ -22,6 +22,10 @@ rules:
     patterns:
       - Github App
       - GitHub app
+  - expected: GitHub Issues
+    patterns:
+      - Github Issues
+      - GitHub issues
   - expected: Google Cloud
     patterns:
       - Google cloud
@@ -80,11 +84,21 @@ rules:
     patterns:
       - Anthropic Console
       - Claude コンソール
+  - expected: OpenAI
+    patterns:
+      - オープンAI
+      - Open AI
   - expected: Admin API Key
     patterns:
       - Admin APIキー
       - 管理者 API キー
       - Admin キー
+  - expected: Devin
+    patterns:
+      - デビン
+  - expected: service user
+    patterns:
+      - サービスユーザー
   - expected: Workers
     patterns:
       - ワーカーズ
@@ -240,3 +254,8 @@ rules:
   - expected: ユーザー
     patterns:
       - /ユーザ(?![ー])/
+  # 設定画面のラベルに合わせる
+  - expected: API トークン
+    patterns:
+      - APIトークン
+      - パーソナルアクセストークン

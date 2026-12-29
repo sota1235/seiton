@@ -14,7 +14,7 @@ import { GCP_CLOUD_PLATFORM_SCOPE, resolveGCPSourceAuthClient } from './gcp-sour
 // DB 依存のスキャン処理は gcp.ts に置く
 
 /**
- * Google Cloud への認証方式（docs/spec-gcp-keyless.md）。
+ * Google Cloud への認証方式（docs/specs/spec-gcp-keyless.md）。
  * - service_account_key: 預かったサービスアカウントキー JSON（従来方式）
  * - impersonation: テナント SA をキーなしで impersonate する（案 B）。
  *   source credentials の解決は gcp-source-auth.ts が ADC で行うため、

@@ -1,7 +1,8 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, sql } from 'drizzle-orm'
 import { SCAN_LOG_MESSAGE_MAX_LENGTH } from '@seiton/shared'
-import type { IntegrationType, ScanLogTrigger } from '@seiton/shared'
+import { describeError } from '@seiton/shared/describe-error'
+import type { ScannableIntegrationType, ScanLogTrigger } from '@seiton/shared'
 import {
   db,
   integrations,
@@ -10,7 +11,6 @@ import {
   recoverStaleRunningScanLogs,
   cleanupOldScanLogs,
 } from '@seiton/db'
-import { rejectOnAbort } from './abort'
 import { createScanLogCollector, type ScanLogCollector } from './scan-log-collector'
 import type { ScanResult } from './scan-helpers'
 import { scanGitHubIntegration } from './github'
@@ -19,17 +19,21 @@ import { scanCloudflareIntegration } from './cloudflare'
 import { scanAWSIntegration } from './aws'
 import { scanOnePasswordIntegration } from './onepassword'
 import { scanAnthropicIntegration } from './anthropic'
+import { scanOpenAIIntegration } from './openai'
+import { scanDevinIntegration } from './devin'
 
 type Scanner = (integrationId: string, organizationId: string, collector: ScanLogCollector) => Promise<ScanResult>
 
 // Record で網羅することで、インテグレーション種別を追加した際のスキャナ登録漏れをコンパイルエラーにする
-const SCANNERS: Record<IntegrationType, Scanner> = {
+const SCANNERS: Record<ScannableIntegrationType, Scanner> = {
   github: scanGitHubIntegration,
   gcp: scanGCPIntegration,
   cloudflare: scanCloudflareIntegration,
   aws: scanAWSIntegration,
   onepassword: scanOnePasswordIntegration,
   anthropic: scanAnthropicIntegration,
+  openai: scanOpenAIIntegration,
+  devin: scanDevinIntegration,
 }
 
 export type RunScanOptions = {
@@ -39,17 +43,11 @@ export type RunScanOptions = {
   triggeredBy?: string | null
   /**
    * ジョブ投入時に作成済みの scan_logs 行を引き継ぐ場合に指定
-   * （docs/spec-scan-async-execution.md）。`queued` の行を `running` に
+   * （docs/specs/spec-scan-async-execution.md）。`queued` の行を `running` に
    * 遷移させる（新規 INSERT しない）。trigger / triggeredBy は投入時に
    * 記録済みのため上書きしない
    */
   scanLogId?: string
-  /**
-   * 中断の合図（worker がジョブの時間上限で abort する）。abort されるとスキャナの完了を
-   * 待たずに、signal.reason を原因とする失敗として scan_logs に記録して reject する。
-   * スキャナの処理自体は止められないため、呼び出し側はプロセスを再起動して止めること
-   */
-  signal?: AbortSignal
 }
 
 /**
@@ -57,7 +55,7 @@ export type RunScanOptions = {
  *
  * @param integrationId  スキャン対象のインテグレーション ID
  * @param organizationId 所属する Organization ID
- * @param options        起動方法の記録（docs/spec-scan-logs.md）・引き継ぐ scan_logs 行
+ * @param options        起動方法の記録（docs/specs/spec-scan-logs.md）・引き継ぐ scan_logs 行
  */
 export async function runScan(
   integrationId: string,
@@ -117,12 +115,7 @@ export async function runScan(
     if (!Object.hasOwn(SCANNERS, integration.type)) {
       throw new Error(`Unsupported integration type: ${integration.type}`)
     }
-    // 既に中断されていたらスキャナを起動しない（起動すると止められない処理が残る）
-    options.signal?.throwIfAborted()
-    const result = await rejectOnAbort(
-      SCANNERS[integration.type as IntegrationType](integrationId, organizationId, collector),
-      options.signal,
-    )
+    const result = await SCANNERS[integration.type as ScannableIntegrationType](integrationId, organizationId, collector)
 
     const finishedAt = new Date()
     // 完走したが警告があった場合は partial として区別する
@@ -161,14 +154,14 @@ export async function runScan(
     try {
       await cleanupOldScanLogs({ organizationId, integrationId })
     } catch (cleanupErr) {
-      console.warn('[scanner] Failed to clean up old scan logs:', cleanupErr)
+      console.warn('[scanner] Failed to clean up old scan logs:', describeError(cleanupErr))
     }
   } catch (err) {
     const rawErrorMessage = err instanceof Error ? err.message : String(err)
     // scan_logs.error_message / integrations.last_error は varchar(2000)。
     // 長大なエラー（プロジェクト一覧を含む等）で失敗記録自体が落ちないよう切り詰める
     const errorMessage = rawErrorMessage.slice(0, SCAN_LOG_MESSAGE_MAX_LENGTH)
-    console.error(`[scanner] Scan failed:`, err)
+    console.error(`[scanner] Scan failed:`, describeError(err))
     collector.error(`スキャンが失敗しました: ${rawErrorMessage}`)
 
     // scan_logs 更新と integrations.errorCount 更新をアトミックに
@@ -210,7 +203,7 @@ async function insertScanLogEntriesBestEffort(
   try {
     await insertScanLogEntries({ scanLogId, organizationId, entries })
   } catch (err) {
-    console.warn('[scanner] Failed to record scan log entries:', err)
+    console.warn('[scanner] Failed to record scan log entries:', describeError(err))
   }
 }
 

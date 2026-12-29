@@ -1,9 +1,9 @@
 'use client'
 
-import NextLink from 'next/link'
 import { EmptyState } from '@/components/empty-state'
 import { ServiceIcon } from '@/components/icons'
-import { LinkStatusBadge } from './link-status-badge'
+import { Badge } from '@/components/ui/badge'
+import { RowLink, Table, TableBody, TableHead, TableRow, Td, Th } from '@/components/ui/table'
 import { formatDate } from '@/lib/utils'
 
 export type LocationItem = {
@@ -14,7 +14,9 @@ export type LocationItem = {
   path: string
   integrationName: string | null
   isLinked: boolean
+  /** 紐付いている Credential の代表 1 件の名前。稼働中のものを優先する（名前がなければサービスとキータイプ） */
   credentialName: string | null
+  credentialCount: number
   /** アーカイブ済みの場合の時刻（null = 稼働中） */
   archivedAt?: string | null
   lastSeenAt: string
@@ -31,57 +33,55 @@ export function LocationTable({ items }: LocationTableProps) {
   }
 
   return (
-    <div className="border rounded-lg overflow-x-auto">
-      <table className="min-w-[800px] w-full text-sm">
-        <thead className="bg-gray-50 border-b">
-          <tr>
-            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap w-28">紐付け</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">識別子</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap">サービス</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap">タイプ</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600">パス</th>
-            <th className="text-left px-4 py-3 font-medium text-gray-600 whitespace-nowrap w-28">最終スキャン</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {items.map((item) => (
-            <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-              <td className="px-4 py-3 whitespace-nowrap">
-                <LinkStatusBadge isLinked={item.isLinked} />
-              </td>
-              <td className="px-4 py-3">
-                <NextLink
-                  href={`/inventory/${item.id}`}
-                  className="text-blue-600 hover:underline font-medium"
-                >
-                  {item.identifier}
-                </NextLink>
-                {item.archivedAt && (
-                  <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
-                    アーカイブ
-                  </span>
-                )}
-              </td>
-              <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
-                <span className="inline-flex items-center gap-1.5">
-                  <ServiceIcon serviceName={item.service.name} />
-                  {item.service.name}
-                  {item.integrationName && (
-                    <span className="text-xs text-gray-400">({item.integrationName})</span>
-                  )}
-                </span>
-              </td>
-              <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{item.type.name}</td>
-              <td className="px-4 py-3 text-gray-600 font-mono text-xs max-w-xs truncate">
-                {item.path}
-              </td>
-              <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">
-                {formatDate(item.lastSeenAt)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table className="min-w-[900px]">
+      <TableHead>
+        <Th>識別子</Th>
+        <Th>Credential</Th>
+        <Th>サービス</Th>
+        <Th>タイプ</Th>
+        <Th>パス</Th>
+        <Th>最終スキャン</Th>
+      </TableHead>
+      <TableBody>
+        {items.map((item) => (
+          <TableRow key={item.id}>
+            <Td>
+              <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <RowLink href={`/inventory/${item.id}`}>{item.identifier}</RowLink>
+                {item.archivedAt && <Badge>アーカイブ済み</Badge>}
+              </span>
+            </Td>
+            <Td>
+              <LinkedCredential item={item} />
+            </Td>
+            <Td className="whitespace-nowrap">
+              <span className="flex items-center gap-1.5">
+                <ServiceIcon serviceName={item.service.name} />
+                {item.service.name}
+              </span>
+              {item.integrationName && <span className="block text-xs">{item.integrationName}</span>}
+            </Td>
+            <Td className="whitespace-nowrap">{item.type.name}</Td>
+            <Td className="max-w-xs truncate font-mono text-xs" title={item.path}>
+              {item.path}
+            </Td>
+            <Td className="whitespace-nowrap">{formatDate(item.lastSeenAt)}</Td>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+/** 紐付いている Credential。2 件目からは件数だけを出す */
+function LinkedCredential({ item }: { item: LocationItem }) {
+  if (item.credentialName === null) return item.archivedAt ? '—' : <Badge tone="warning">未紐付け</Badge>
+  return (
+    <>
+      <span className="[overflow-wrap:anywhere]">{item.credentialName}</span>
+      {item.credentialCount > 1 && (
+        <span className="whitespace-nowrap text-xs"> ほか {item.credentialCount - 1} 件</span>
+      )}
+    </>
   )
 }

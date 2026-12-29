@@ -29,14 +29,13 @@ export const GET = withAuth(async (_req, _ctx, { organizationId }) => {
 })
 
 export const POST = withAuth(
-  { permission: ['team', 'create'], body: createTeamSchema, mapError: teamErrorResponse },
-  async ({ organizationId, userId, body }) => {
+  { sessionOnly: true, permission: ['team', 'create'], body: createTeamSchema, mapError: teamErrorResponse },
+  async ({ organizationId, actor, body }) => {
     const team = await createTeam({
       organizationId,
       name: body.name,
       description: body.description,
-      actorType: 'user',
-      actorId: userId,
+      actor,
     })
 
     return NextResponse.json({ team }, { status: 201 })

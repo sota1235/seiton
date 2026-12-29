@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Dialog } from '@/components/dialog'
 import { FormFooter } from '@/components/form-footer'
+import { Field, Input, Textarea } from '@/components/ui/field'
 
 export type CreateTeamDialogProps = {
   open: boolean
@@ -26,32 +27,27 @@ export function CreateTeamDialog({ open, onClose, onSubmit, isSubmitting }: Crea
     <Dialog open={open} onClose={onClose} title="チームを作成" className="max-w-md">
 
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            チーム名 <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
+        <Field htmlFor="team-name" label="チーム名" required>
+          <Input
+            id="team-name"
             required
-            maxLength={100}
+            maxLength={50}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
             placeholder="例: Platform"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">説明</label>
-          <textarea
+        <Field htmlFor="team-description" label="説明">
+          <Textarea
+            id="team-description"
             maxLength={500}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"
             rows={3}
             placeholder="チームの説明（任意）"
           />
-        </div>
+        </Field>
 
         <FormFooter
           onCancel={onClose}

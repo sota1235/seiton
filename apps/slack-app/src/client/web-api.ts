@@ -26,7 +26,8 @@ export type LocationDetail = {
 
 export type EnrichmentRequest = {
   locationId: string
-  slackUserId: string
+  /** 一緒に紐付ける Location。省略すると同じ識別子のすべてに紐付くため、選んでいなくても空配列を送る */
+  additionalLocationIds: string[]
   credential: {
     serviceId: string
     keyTypeId: string
@@ -61,18 +62,39 @@ export type TeamItem = {
   name: string
 }
 
-export type SendDmRequest = {
-  /** 転送先ユーザーに送り直す enrichment 依頼 DM の対象 Location */
-  locationId: string
-  targetSlackUserId: string
-}
-
 const IAP_JWT_LIFETIME_SECONDS = 3600
 // 期限切れ間際のトークン使用を避けるため、期限の5分前に再取得する
 const IAP_JWT_REFRESH_MARGIN_MS = 5 * 60 * 1000
 // パスごとのトークンキャッシュの上限（超えたら全クリアする素朴な運用）
 const IAP_JWT_CACHE_MAX_ENTRIES = 1000
 
+// 応答がないまま待ち続けると、利用者に失敗を知らせる DM も送れない
+const REQUEST_TIMEOUT_MS = 10_000
+
+/** web の Internal API がエラーを返した。code は利用者への案内を選ぶのに使う */
+export class WebApiError extends Error {
+  readonly code: string | null
+
+  constructor(status: number, body: string) {
+    super(`API request failed: ${status} ${body}`)
+    this.name = 'WebApiError'
+    this.code = parseErrorCode(body)
+  }
+}
+
+function parseErrorCode(body: string): string | null {
+  try {
+    const code = (JSON.parse(body) as { code?: unknown } | null)?.code
+    return typeof code === 'string' ? code : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * どのメソッドも、操作した人の Slack ユーザー ID を渡す。
+ * web がその人を seiton のメンバーに解決し、その人の組織のデータだけを扱う
+ */
 export class WebApiClient {
   private auth = new GoogleAuth()
   private iapJwtCache = new Map<string, { token: string; expiresAtMs: number }>()
@@ -123,6 +145,7 @@ export class WebApiClient {
       url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${saEmail}:signJwt`,
       method: 'POST',
       data: { payload },
+      timeout: REQUEST_TIMEOUT_MS,
     })
 
     if (this.iapJwtCache.size >= IAP_JWT_CACHE_MAX_ENTRIES) {
@@ -135,56 +158,69 @@ export class WebApiClient {
     return res.data.signedJwt
   }
 
-  private async request<T>(path: string, options: { method?: string; body?: string } = {}): Promise<T> {
+  private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const iapHeaders: Record<string, string> = this.idTokenAudience
       ? { 'proxy-authorization': `Bearer ${await this.fetchIapToken(`${this.baseUrl}${path}`)}` }
       : {}
 
     const res = await fetch(`${this.baseUrl}${path}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       ...options,
-      // リダイレクトには従わない。Internal API がリダイレクトを返すのは設定や経路の誤り
-      //（web のログイン画面や IAP のサインインへの誘導）で、従うと共有シークレットを載せた
-      // リクエストを別の宛先へ送り直すことになる。3xx はそのままエラーとして扱う
-      redirect: 'manual',
-      // 操作対象の組織は送らない。web が自身の設定で決める
       headers: {
         'Content-Type': 'application/json',
         authorization: `Bearer ${this.token}`,
         ...iapHeaders,
+        ...options.headers,
       },
     })
 
     if (!res.ok) {
-      const body = await res.text()
-      throw new Error(`API request failed: ${res.status} ${body}`)
+      throw new WebApiError(res.status, await res.text())
     }
 
     return res.json() as Promise<T>
   }
 
-  async getLocation(locationId: string): Promise<LocationDetail> {
-    return this.request(`/api/internal/locations/${encodeURIComponent(locationId)}`)
+  async getLocation(locationId: string, slackUserId: string): Promise<LocationDetail> {
+    return this.request(`/api/internal/locations/${locationId}`, {
+      headers: { 'x-slack-user-id': slackUserId },
+    })
   }
 
-  async submitEnrichment(data: EnrichmentRequest): Promise<EnrichmentResponse> {
+  async submitEnrichment(data: EnrichmentRequest, slackUserId: string): Promise<EnrichmentResponse> {
     return this.request('/api/internal/enrichment', {
       method: 'POST',
+      headers: { 'x-slack-user-id': slackUserId },
       body: JSON.stringify(data),
     })
   }
 
-  async getTeams(): Promise<{ items: TeamItem[] }> {
-    return this.request('/api/internal/teams')
+  async getTeams(slackUserId: string): Promise<{ items: TeamItem[] }> {
+    return this.request('/api/internal/teams', {
+      headers: { 'x-slack-user-id': slackUserId },
+    })
   }
 
-  async getCredentialOptions(): Promise<{ services: CredentialServiceOption[] }> {
-    return this.request('/api/internal/credential-options')
+  async getCredentialOptions(slackUserId: string): Promise<{ services: CredentialServiceOption[] }> {
+    return this.request('/api/internal/credential-options', {
+      headers: { 'x-slack-user-id': slackUserId },
+    })
   }
 
-  async sendDm(data: SendDmRequest): Promise<void> {
-    await this.request('/api/internal/send-dm', {
+  /** 依頼を、同じ組織のほかの人に転送する */
+  async forwardInputRequest(locationId: string, targetSlackUserId: string, slackUserId: string): Promise<void> {
+    await this.request(`/api/internal/input-requests/${encodeURIComponent(locationId)}/forward`, {
       method: 'POST',
-      body: JSON.stringify(data),
+      headers: { 'x-slack-user-id': slackUserId },
+      body: JSON.stringify({ targetSlackUserId }),
+    })
+  }
+
+  /** 依頼に「わからない」と答える */
+  async declineInputRequest(locationId: string, slackUserId: string): Promise<void> {
+    await this.request(`/api/internal/input-requests/${encodeURIComponent(locationId)}/decline`, {
+      method: 'POST',
+      headers: { 'x-slack-user-id': slackUserId },
     })
   }
 }

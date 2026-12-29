@@ -1,0 +1,10 @@
+# CLI の変更履歴（apps/cli/CHANGELOG.md と GitHub Release）に載せる PR。
+# cli ラベルは .github/labeler.yml が付ける。「それ以外」の分類は作らない。作ると CLI に関係しない PR も載る
+changelog:
+  exclude:
+    labels:
+      - tagpr
+  categories:
+    - title: Changes
+      labels:
+        - cli

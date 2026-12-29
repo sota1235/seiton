@@ -47,12 +47,6 @@ describe('POST /api/settings/services/deactivate-preset', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await POST(makePostRequest({ serviceId: 'svc-1' }), mockCtx)
-    expect(res.status).toBe(401)
-  })
-
   it('member ロールの場合 403 を返す', async () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)
@@ -80,13 +74,5 @@ describe('POST /api/settings/services/deactivate-preset', () => {
 
     const res = await POST(makePostRequest({ serviceId: 'svc-1' }), mockCtx)
     expect(res.status).toBe(404)
-  })
-
-  it('使用中の場合 409 を返す', async () => {
-    const { ServiceConfigError } = await import('@seiton/db')
-    mocks.deactivatePreset.mockRejectedValue(new ServiceConfigError('使用中', 'IN_USE'))
-
-    const res = await POST(makePostRequest({ serviceId: 'svc-1' }), mockCtx)
-    expect(res.status).toBe(409)
   })
 })

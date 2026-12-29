@@ -3,35 +3,32 @@ import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import { db, services, performEnrichment } from '@seiton/db'
 import { withInternalAuth } from '@/lib/internal-api-auth'
-import { resolveSlackUser } from '@/lib/slack-users'
 import { credentialErrorResponse } from '@/lib/credential-errors'
-import { idSchema, slackUserIdSchema, credentialInputSchema } from '@/lib/schemas'
+import { idSchema, credentialInputSchema } from '@/lib/schemas'
 
 const bodySchema = z.object({
   locationId: idSchema,
-  slackUserId: slackUserIdSchema,
+  // モーダルでチェックした、同じ識別子の Location
+  additionalLocationIds: z.array(idSchema).max(100).optional(),
   // Slack からは管理者を指定できない（入力したユーザーが管理者になる）
   credential: credentialInputSchema,
 })
 
 export const POST = withInternalAuth(
   { body: bodySchema, mapError: credentialErrorResponse },
-  async ({ organizationId, body }) => {
-    const { locationId, slackUserId, credential } = body
-
-    // Slack で回答した人を、この組織の seiton ユーザーに対応付ける（監査ログの操作者と既定の管理者）。
-    // 対応するユーザーがいない場合（seiton にサインインしたことがない人）は null になる
-    const user = await resolveSlackUser({ organizationId, slackUserId })
+  async ({ organizationId, userId, body }) => {
+    const { locationId, additionalLocationIds, credential } = body
 
     const result = await performEnrichment({
       locationId,
+      additionalLocationIds,
       organizationId,
       enrichment: credential,
-      // Slack から入力したユーザーを既定の管理者にする（特定できない場合は管理者なし）
-      createdByUserId: user?.id ?? null,
+      // Slack から入力したユーザーを既定の管理者にする
+      createdByUserId: userId,
       enrichmentSource: 'slack',
-      actorType: 'slack_user',
-      actorId: user?.id ?? null,
+      actor: { actorType: 'slack_user', actorId: userId },
+      onlyUnlinked: true,
     })
 
     // レスポンスにサービス名を含める（Slack App がメッセージ表示に使用）

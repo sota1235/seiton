@@ -1,15 +1,19 @@
 import { NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
-import { db, users, syncManagedInventory, releaseManagedInventory } from '@seiton/db'
+import { db, users, syncManagedInventory, releaseManagedInventory, type HumanActor } from '@seiton/db'
 import {
   anthropicAdminKeysUrl,
   anthropicPartialKeyHint,
   cloudflareApiTokensUrl,
+  devinApiSettingsUrl,
   extractServiceAccountKeyId,
   onepasswordServiceAccountsUrl,
+  openaiAdminKeysUrl,
+  openaiPartialKeyHint,
 } from '@seiton/shared'
 import { githubPrivateKeyFingerprint } from '@seiton/shared/github-private-key'
 import { cloudflareApiTokenFingerprint } from '@seiton/shared/cloudflare-api-token'
+import { devinApiKeyFingerprint } from '@seiton/shared/devin-api-key'
 import { onepasswordServiceAccountTokenFingerprint } from '@seiton/shared/onepassword-service-account-token'
 import type { CredentialPayload } from '@seiton/credentials-db'
 
@@ -37,7 +41,7 @@ export function extractManagedCredentialInfo(
         : null
       // キーレス方式（impersonation）は預かるキーがないため、キー ID に相当する
       // 公開識別子を持たない。「キーを持たない SA」をインベントリ上どう表現するかは
-      // Phase K3 の検討事項（docs/spec-gcp-keyless.md §7）
+      // Phase K3 の検討事項（docs/specs/spec-gcp-keyless.md §7）
       if (credential.authMethod === 'impersonation') {
         return { identifierHint: null, configUrl }
       }
@@ -48,6 +52,7 @@ export function extractManagedCredentialInfo(
       }
     }
     case 'github':
+    case 'github_issues':
       return {
         identifierHint: githubPrivateKeyFingerprint(credential.privateKey),
         configUrl: 'https://github.com/settings/apps',
@@ -69,6 +74,8 @@ export function extractManagedCredentialInfo(
       }
     }
     case 'anthropic':
+      // キーレス方式は預かるキーがない（gcp の impersonation と同じ）
+      if (credential.authMethod === 'workload_identity') return { identifierHint: null, configUrl: null }
       return {
         // Admin API Key 自身を列挙する API はなく ID を得られないため、Claude Console が
         // 表示するのと同じ部分ヒント（プレフィックス + 先頭 3 文字 + 末尾 4 文字）を格納する。
@@ -76,7 +83,35 @@ export function extractManagedCredentialInfo(
         identifierHint: anthropicPartialKeyHint(credential.adminApiKey),
         configUrl: anthropicAdminKeysUrl(),
       }
+    case 'openai':
+      return {
+        // キー ID は値から導出できないため、部分ヒント（プレフィックス + 末尾 4 文字）を格納する。
+        // スキャナはこのヒントで、一覧に現れた自分自身のキーと突き合わせる
+        identifierHint: openaiPartialKeyHint(credential.adminApiKey),
+        configUrl: openaiAdminKeysUrl(),
+      }
+    case 'devin':
+      return {
+        // キーの ID は値から導出できないため、Cloudflare と同様にフィンガープリントで差し替えを検知する
+        identifierHint: devinApiKeyFingerprint(credential.apiKey),
+        configUrl: devinApiSettingsUrl(),
+      }
   }
+}
+
+/** キーを預からない方式の認証情報か */
+export function isKeylessCredential(credential: CredentialPayload): boolean {
+  if (credential.type === 'gcp') return credential.authMethod === 'impersonation'
+  if (credential.type === 'anthropic') return credential.authMethod === 'workload_identity'
+  return false
+}
+
+/** 保存済みの接続が、キーレス方式の Anthropic か（integrations.config に公開している認証方式で見分ける） */
+export function isKeylessAnthropicConfig(type: string, config: unknown): boolean {
+  return (
+    type === 'anthropic' &&
+    (config as Record<string, unknown> | null | undefined)?.['anthropicAuthMethod'] === 'workload_identity'
+  )
 }
 
 /**
@@ -93,22 +128,22 @@ export async function syncManagedInventoryForIntegration(params: {
   credential: CredentialPayload
   /** integrations.config（非秘密）。1Password の config_url 導出に使う */
   integrationConfig?: Record<string, unknown> | null
-  userId: string
+  /** 接続・更新を行ったユーザー。管理レコードの管理者と監査ログの操作者になる */
+  actor: HumanActor
 }): Promise<void> {
-  // キーレス方式（impersonation）は秘密を預からないため、セルフインベントリの
+  // キーレス方式は秘密を預からないため、セルフインベントリの
   // 対象外（登録すべき「預かったキー」が存在しない）。残っている管理レコードは解除する:
   // - キー方式から切り替えた場合（identifier_hint あり）は、物理キーが失効して
   //   いないため通常 Credential 化して棚卸しに残す（切断時の §5.4 と同じ扱い）
   // - キーレス接続で誤登録された実体のないレコード（identifier_hint なし）は削除する
   // 「キーを持たないテナント SA」を第一級の NHI として表現するかは
-  // Phase K3 の検討事項（docs/spec-gcp-keyless.md §7）
-  if (params.credential.type === 'gcp' && params.credential.authMethod === 'impersonation') {
+  // Phase K3 の検討事項（docs/specs/spec-gcp-keyless.md §7）
+  if (isKeylessCredential(params.credential)) {
     await releaseManagedInventory({
       integrationId: params.integrationId,
       organizationId: params.organizationId,
       deleteCredential: 'phantom-only',
-      actorType: 'user',
-      actorId: params.userId,
+      actor: params.actor,
     })
     return
   }
@@ -121,7 +156,7 @@ export async function syncManagedInventoryForIntegration(params: {
 
   const user = await db.query.users.findFirst({
     columns: { email: true },
-    where: eq(users.id, params.userId),
+    where: eq(users.id, params.actor.actorId),
   })
 
   await syncManagedInventory({
@@ -131,10 +166,9 @@ export async function syncManagedInventoryForIntegration(params: {
     integrationDisplayName: params.integrationDisplayName,
     identifierHint,
     credentialConfigUrl: configUrl,
-    userId: params.userId,
+    userId: params.actor.actorId,
     userEmail: user?.email ?? null,
-    actorType: 'user',
-    actorId: params.userId,
+    actor: params.actor,
   })
 }
 

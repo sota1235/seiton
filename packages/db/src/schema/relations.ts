@@ -5,6 +5,7 @@ import { nhiLinks } from './nhi-links'
 import { integrations } from './integrations'
 import { teams } from './teams'
 import { teamMembers } from './team-members'
+import { teamSlackChannels } from './team-slack-channels'
 import { credentialAdmins } from './credential-admins'
 import { locationAdmins } from './location-admins'
 import { users } from './users'
@@ -19,6 +20,7 @@ import { noteCredentials } from './note-credentials'
 import { noteAdmins } from './note-admins'
 import { scanLogs } from './scan-logs'
 import { scanLogEntries } from './scan-log-entries'
+import { apiTokens } from './api-tokens'
 
 export const identityLocationsRelations = relations(identityLocations, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
@@ -34,6 +36,10 @@ export const identityLocationsRelations = relations(identityLocations, ({ many, 
   type: one(locationTypes, {
     fields: [identityLocations.typeId],
     references: [locationTypes.id],
+  }),
+  ownerTeam: one(teams, {
+    fields: [identityLocations.ownerTeamId],
+    references: [teams.id],
   }),
   // セルフインベントリの管理元インテグレーション（integration とは別の関係）
   managedIntegration: one(integrations, {
@@ -106,6 +112,14 @@ export const scanLogEntriesRelations = relations(scanLogEntries, ({ one }) => ({
 
 export const teamsRelations = relations(teams, ({ many }) => ({
   teamMembers: many(teamMembers),
+  slackChannels: many(teamSlackChannels),
+}))
+
+export const teamSlackChannelsRelations = relations(teamSlackChannels, ({ one }) => ({
+  team: one(teams, {
+    fields: [teamSlackChannels.teamId],
+    references: [teams.id],
+  }),
 }))
 
 export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
@@ -231,5 +245,12 @@ export const locationTypesRelations = relations(locationTypes, ({ many, one }) =
   preset: one(locationTypePresets, {
     fields: [locationTypes.presetId],
     references: [locationTypePresets.id],
+  }),
+}))
+
+export const apiTokensRelations = relations(apiTokens, ({ one }) => ({
+  user: one(users, {
+    fields: [apiTokens.userId],
+    references: [users.id],
   }),
 }))

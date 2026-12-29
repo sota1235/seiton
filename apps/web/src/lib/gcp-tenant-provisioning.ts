@@ -6,17 +6,19 @@ import {
 } from '@seiton/shared/gcp-service-account-email'
 import {
   findTenantServiceAccount,
+  hasOtherTenantServiceAccountIntegrations,
   markTenantServiceAccountDisabled,
   recordTenantServiceAccount,
   type GCPTenantServiceAccount,
 } from '@seiton/db'
 
 /**
- * Google Cloud キーレス連携のテナント SA プロビジョニング
- * （docs/spec-gcp-keyless.md 案 B / Phase K2）。
+ * キーレス連携のテナント SA プロビジョニング
+ * （docs/specs/spec-gcp-keyless.md 案 B / Phase K2、docs/specs/spec-anthropic-keyless.md）。
  *
  * seiton 側のエージェントプロジェクトに、seiton の組織ごと 1 つの SA を払い出す。
- * 顧客はこの SA に閲覧ロールを付与するだけで接続でき、キーはどこにも生成されない。
+ * 顧客はこの SA に閲覧ロールを付与する（Anthropic では、この SA を受け入れるルールを作る）だけで
+ * 接続でき、キーはどこにも生成されない。
  *
  * 認証は ADC に委ねる（Cloud Run では実行 SA のメタデータサーバ経由）。実行 SA には
  * エージェントプロジェクトに対する `roles/iam.serviceAccountAdmin` が必要で、
@@ -50,17 +52,27 @@ export function getAgentsProjectId(): string | null {
   return process.env['GCP_AGENTS_PROJECT_ID']?.trim() || null
 }
 
-/** キーレス連携が利用できる環境か（接続 UI の方式選択の出し分けに使う） */
+/** Google Cloud のキーレス連携が利用できる環境か */
 export function isKeylessGCPEnabled(): boolean {
   return getAgentsProjectId() !== null
 }
 
 /**
- * キーレス連携が構成されていない環境で返すユーザー向けメッセージ。
- * 発行 API（503）と保存 API（resolveGCPTenantServiceAccountEmail）で共用する
+ * Anthropic のキーレス連携が利用できる環境か（接続 UI の方式選択の出し分けにも使う）。
+ *
+ * 実際の Anthropic 組織での確認（docs/specs/spec-anthropic-keyless.md §8 の Phase A0）が
+ * 済むまでは、環境変数で明示的に有効にした環境だけに出す
  */
-export const KEYLESS_GCP_UNAVAILABLE_MESSAGE =
-  'この環境ではキーレス連携を利用できません。サービスアカウントキー方式で接続してください。'
+export function isKeylessAnthropicEnabled(): boolean {
+  return process.env['ANTHROPIC_KEYLESS_ENABLED']?.trim() === 'true' && getAgentsProjectId() !== null
+}
+
+/**
+ * キーレス連携が構成されていない環境で返すユーザー向けメッセージ。
+ * 発行 API（503）と保存 API（resolveTenantServiceAccountEmail）で共用する
+ */
+export const KEYLESS_UNAVAILABLE_MESSAGE =
+  'この環境ではキーレス連携を利用できません。キーを使う認証方式で接続してください。'
 
 let cachedAuth: GoogleAuth | null = null
 
@@ -136,7 +148,16 @@ export async function provisionTenantServiceAccount(
     // 台帳の書き込みが失敗した場合や、コンソールでの手動無効化）。enable は冪等なので
     // 再利用時にも毎回呼び、そのズレをここで自己修復する
     await enableServiceAccount(agentsProjectId, existing.email)
-    return existing
+    if (existing.uniqueId) return existing
+    const uniqueId = await fetchUniqueId(agentsProjectId, existing.email)
+    if (!uniqueId) return existing
+    return recordTenantServiceAccount({
+      organizationId,
+      agentsProjectId,
+      accountId: existing.accountId,
+      email: existing.email,
+      uniqueId,
+    })
   }
 
   const accountId = buildTenantServiceAccountId(organizationId)
@@ -186,7 +207,37 @@ export async function provisionTenantServiceAccount(
     await enableServiceAccount(agentsProjectId, email)
   }
 
-  return recordTenantServiceAccount({ organizationId, agentsProjectId, accountId, email })
+  const uniqueId = created.ok ? readUniqueId(created.body) : await fetchUniqueId(agentsProjectId, email)
+  return recordTenantServiceAccount({ organizationId, agentsProjectId, accountId, email, uniqueId })
+}
+
+/** IAM API の ServiceAccount から一意の ID（数字）を取り出す */
+function readUniqueId(body: unknown): string | null {
+  const uniqueId = (body as { uniqueId?: unknown } | null)?.uniqueId
+  return typeof uniqueId === 'string' && /^\d{1,30}$/.test(uniqueId) ? uniqueId : null
+}
+
+/**
+ * 作成済みの SA の一意の ID を取得する。
+ *
+ * この ID は Google Cloud の接続には要らないため、失敗しても発行は成功させて null を返す。
+ * 必要とする Anthropic の接続フォームが、null のときに再試行を案内する
+ */
+async function fetchUniqueId(agentsProjectId: string, email: string): Promise<string | null> {
+  try {
+    const res = await callIAMApi(
+      `/projects/${agentsProjectId}/serviceAccounts/${encodeURIComponent(email)}`,
+      { method: 'GET' },
+    )
+    if (res.ok) return readUniqueId(res.body)
+    console.error('[gcp-tenant-provisioning] SA の一意の ID を取得できませんでした', {
+      status: res.status,
+      body: res.body,
+    })
+  } catch (err) {
+    console.error('[gcp-tenant-provisioning] SA の一意の ID を取得できませんでした', err)
+  }
+  return null
 }
 
 async function enableServiceAccount(agentsProjectId: string, email: string): Promise<void> {
@@ -209,7 +260,7 @@ async function enableServiceAccount(agentsProjectId: string, email: string): Pro
 /**
  * 組織のテナント SA を無効化する（削除はしない）。
  *
- * 組織の Google Cloud 接続が 0 件になったときに呼ぶ。削除しないのは、SA を削除すると
+ * テナント SA を使う接続が組織に 0 件になったときに呼ぶ。削除しないのは、SA を削除すると
  * 30 日間は同じ名前で再作成できず、誤って切断した場合に再接続できなくなるため。
  * 無効化であればアクセスは即時に止まり、再接続時は enable で戻せる。
  *
@@ -242,4 +293,21 @@ export async function disableTenantServiceAccount(organizationId: string): Promi
 
   await markTenantServiceAccountDisabled(organizationId)
   return true
+}
+
+/**
+ * テナント SA を使う接続が、対象の接続のほかになければ無効化する。
+ *
+ * 切断や認証情報の変更を終えたあとに呼ぶ。本体の処理は済んでいるため、失敗しても例外にしない。
+ */
+export async function disableTenantServiceAccountIfUnused(
+  organizationId: string,
+  integrationId: string,
+): Promise<void> {
+  try {
+    if (await hasOtherTenantServiceAccountIntegrations(organizationId, integrationId)) return
+    await disableTenantServiceAccount(organizationId)
+  } catch (err) {
+    console.error('[gcp-tenant-provisioning] テナント SA の無効化に失敗しました', err)
+  }
 }

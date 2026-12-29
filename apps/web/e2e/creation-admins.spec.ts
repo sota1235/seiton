@@ -58,6 +58,8 @@ const CREATION_FLOWS: CreationFlow[] = [
       await dialog.getByRole('button', { name: '追加する' }).click()
 
       await page.getByPlaceholder('名前で検索...').fill(credentialName)
+      const row = page.getByRole('row').filter({ hasText: credentialName })
+      await expect(row.getByText(fixture.serviceName)).toBeVisible()
       await page.getByRole('link', { name: credentialName }).click()
     },
   },
@@ -70,14 +72,16 @@ const CREATION_FLOWS: CreationFlow[] = [
       await page.goto(`/inventory/credentials/${credential.id}`)
       await page.getByRole('button', { name: 'Location を追加' }).click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByRole('button', { name: '手動で追加' }).click()
+      await dialog.getByRole('button', { name: '新しい Location' }).click()
       await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
       await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
       await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
       await expectSelfSelectedAsAdmin(page)
       await dialog.getByRole('button', { name: '追加する' }).click()
 
+      // Credential 側にも管理者セクションがあるため、作成した Location の詳細で確認する
       await page.getByRole('link', { name: identifier }).click()
+      await expect(page.getByRole('heading', { name: identifier })).toBeVisible()
     },
   },
   {
@@ -88,7 +92,7 @@ const CREATION_FLOWS: CreationFlow[] = [
       await page.goto(`/inventory/${location.id}`)
       await page.getByRole('button', { name: 'Credential を登録する' }).click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByRole('button', { name: '新規の Credential を作成する' }).click()
+      await dialog.getByRole('button', { name: '新しい Credential' }).click()
       await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
       await dialog.getByLabel('キータイプ').selectOption({ label: fixture.keyTypeName })
       await expectSelfSelectedAsAdmin(page)

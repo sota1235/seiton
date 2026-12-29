@@ -2,21 +2,27 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import Link from 'next/link'
-import { Archive, ArchiveRestore, ArrowLeft, NotebookText, Pencil, Trash2 } from 'lucide-react'
-import { formatDate } from '@/lib/utils'
 import { mutateOrAlert } from '@/lib/api-error'
+import { BackLink } from '@/components/back-link'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Page, PageHeader } from '@/components/ui/page'
+import { ErrorBanner } from '@/components/error-banner'
+import { LoadError } from '@/components/load-error'
+import { Section } from '@/components/ui/section'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import { NoteMetadataPanel } from './components/note-metadata-panel'
+import { AuditHistorySection, type AuditLogEntry } from '../../inventory/components/audit-history-section'
+import { NoteEditForm } from './components/note-edit-form'
+import { NoteInfoSection } from './components/note-info-section'
 import { NoteBodySection } from './components/note-body-section'
 import { NoteCredentialTable } from './components/note-credential-table'
 import { ManagedBadge } from '@/components/managed-badge'
 import { MultiSelectPickerDialog } from '@/components/multi-select-picker-dialog'
-import { NoteAdminSection } from './components/note-admin-section'
-import type { NoteMetadataUpdate, TeamOption } from './components/note-metadata-panel'
+import { AddAdminDialog, type OrganizationUser } from '../../inventory/components/add-admin-dialog'
+import { AdminListSection } from '../../inventory/components/admin-list-section'
+import type { NoteUpdate, TeamOption } from './components/note-edit-form'
 import type { NoteCredentialRow } from './components/note-credential-table'
 import type { PickerCandidate } from '@/components/multi-select-picker-dialog'
-import type { AdminCandidate } from './components/note-admin-section'
 
 type NoteDetail = {
   id: string
@@ -33,38 +39,21 @@ type NoteDetail = {
   updatedAt: string
 }
 
-type HistoryLog = {
-  id: string
-  action: string
-  actorId: string | null
-  before: unknown
-  after: unknown
-  createdAt: string
-}
-
-const ACTION_LABELS: Record<string, string> = {
-  'note.create': 'ノートを作成',
-  'note.update': 'メタデータを更新',
-  'note_credential.add': 'Credential を追加',
-  'note_credential.remove': 'Credential を除外',
-  'note_admin.add': '管理者を追加',
-  'note_admin.remove': '管理者を削除',
-}
-
 export default function NoteDetailPage() {
   const params = useParams()
   const router = useRouter()
   const noteId = params.noteId as string
 
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [note, setNote] = useState<NoteDetail | null>(null)
-  const [history, setHistory] = useState<HistoryLog[]>([])
-  const [users, setUsers] = useState<AdminCandidate[]>([])
+  const [historyFailed, setHistoryFailed] = useState(false)
+  const [history, setHistory] = useState<AuditLogEntry[]>([])
+  const [users, setUsers] = useState<OrganizationUser[]>([])
   const [teams, setTeams] = useState<TeamOption[]>([])
 
-  const [isEditingTitle, setIsEditingTitle] = useState(false)
-  const [editTitle, setEditTitle] = useState('')
-  const [editDescription, setEditDescription] = useState('')
+  const [isEditing, setIsEditing] = useState(false)
+  const [addAdminDialogOpen, setAddAdminDialogOpen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [isMutatingMember, setIsMutatingMember] = useState(false)
@@ -72,6 +61,7 @@ export default function NoteDetailPage() {
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [candidates, setCandidates] = useState<PickerCandidate[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(false)
+  const [hasMoreCandidates, setHasMoreCandidates] = useState(false)
 
   // 初回表示と更新後の再取得が並走しうるため、後から出したリクエストの結果だけを反映する
   // （応答が前後すると、追加・削除の前に取得した古い内容で表示が上書きされる）
@@ -80,13 +70,20 @@ export default function NoteDetailPage() {
     const seq = ++noteRequestSeq.current
     try {
       const res = await fetch(`/api/notes/${noteId}`)
+      if (res.status === 404) {
+        if (seq !== noteRequestSeq.current) return
+        setNote(null)
+        setLoadFailed(false)
+        return
+      }
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       if (seq !== noteRequestSeq.current) return
       setNote(data.note)
+      setLoadFailed(false)
     } catch (err) {
       console.error(err)
-      if (seq === noteRequestSeq.current) setNote(null)
+      if (seq === noteRequestSeq.current) setLoadFailed(true)
     } finally {
       if (seq === noteRequestSeq.current) setLoading(false)
     }
@@ -97,12 +94,14 @@ export default function NoteDetailPage() {
     const seq = ++historyRequestSeq.current
     try {
       const res = await fetch(`/api/notes/${noteId}/history?limit=20`)
-      if (!res.ok) return
+      if (!res.ok) throw new Error('Failed to fetch history')
       const data = await res.json()
       if (seq !== historyRequestSeq.current) return
       setHistory(data.logs)
+      setHistoryFailed(false)
     } catch (err) {
       console.error(err)
+      if (seq === historyRequestSeq.current) setHistoryFailed(true)
     }
   }, [noteId])
 
@@ -142,16 +141,9 @@ export default function NoteDetailPage() {
     }
   }
 
-  async function handleSaveTitle() {
-    const ok = await patchNote(
-      { title: editTitle, description: editDescription || null },
-      'ノートの更新に失敗しました',
-    )
-    if (ok) setIsEditingTitle(false)
-  }
-
-  async function handleSaveMetadata(updates: NoteMetadataUpdate): Promise<boolean> {
-    return patchNote(updates, 'メタデータの更新に失敗しました')
+  async function handleSaveInfo(updates: NoteUpdate) {
+    const ok = await patchNote(updates, 'ノートの更新に失敗しました')
+    if (ok) setIsEditing(false)
   }
 
   async function handleSaveBody(body: string | null): Promise<boolean> {
@@ -190,21 +182,26 @@ export default function NoteDetailPage() {
       const res = await fetch('/api/inventory/credentials')
       if (!res.ok) throw new Error('Failed to fetch credentials')
       const data = await res.json()
+      setHasMoreCandidates(data.hasMore === true)
       const memberIds = new Set(note.credentials.map((c) => c.id))
       setCandidates(data.items.map((c: {
         id: string
-        service: { name: string }
-        keyType: { name: string }
+        name: string | null
+        service: { id: string; name: string }
+        keyType: { id: string; name: string }
         purpose: string | null
       }) => ({
         id: c.id,
-        label: `${c.service.name} / ${c.keyType.name}`,
-        sublabel: c.purpose,
+        label: c.name ?? '名前未設定',
+        sublabel: [`${c.service.name} / ${c.keyType.name}`, c.purpose].filter(Boolean).join(' / '),
+        service: c.service,
+        type: c.keyType,
         disabled: memberIds.has(c.id),
       })))
     } catch (err) {
       console.error(err)
       setCandidates([])
+      setHasMoreCandidates(false)
     } finally {
       setCandidatesLoading(false)
     }
@@ -239,7 +236,7 @@ export default function NoteDetailPage() {
     }
   }
 
-  async function handleAddAdmin(userId: string): Promise<boolean> {
+  async function handleAddAdmin(userId: string) {
     setIsMutatingMember(true)
     try {
       const res = await mutateOrAlert(
@@ -247,9 +244,9 @@ export default function NoteDetailPage() {
         { method: 'POST', json: { userId } },
         '管理者の追加に失敗しました',
       )
-      if (!res) return false
+      if (!res) return
+      setAddAdminDialogOpen(false)
       await refresh()
-      return true
     } finally {
       setIsMutatingMember(false)
     }
@@ -269,20 +266,32 @@ export default function NoteDetailPage() {
 
   if (loading) {
     return (
-      <div className="p-4 sm:p-8 max-w-4xl">
+      <Page>
         <LoadingIndicator />
-      </div>
+      </Page>
+    )
+  }
+
+  if (loadFailed && !note) {
+    return (
+      <Page>
+        <NotesBackLink />
+        <LoadError
+          onRetry={() => {
+            setLoading(true)
+            refresh()
+          }}
+        />
+      </Page>
     )
   }
 
   if (!note) {
     return (
-      <div className="p-4 sm:p-8 max-w-4xl">
+      <Page>
+        <NotesBackLink />
         <p className="text-muted-foreground">ノートが見つかりませんでした。</p>
-        <Link href="/notes" className="text-sm text-blue-600 hover:underline mt-2 inline-block">
-          ノート一覧に戻る
-        </Link>
-      </div>
+      </Page>
     )
   }
 
@@ -294,170 +303,124 @@ export default function NoteDetailPage() {
     'インテグレーション接続中は操作できません。切断は インテグレーション管理 から行えます'
 
   return (
-    <div className="p-4 sm:p-8 max-w-4xl space-y-4">
-      <div>
-        <Link
-          href="/notes"
-          className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 transition-colors mb-4"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          ノート一覧
-        </Link>
+    <Page>
+      <NotesBackLink />
 
-        {isEditingTitle ? (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">タイトル</label>
-              <input
-                type="text"
-                maxLength={200}
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                className="w-full max-w-md text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">説明</label>
-              <textarea
-                maxLength={500}
-                value={editDescription}
-                onChange={(e) => setEditDescription(e.target.value)}
-                className="w-full max-w-md text-sm border rounded-md px-3 py-1.5 bg-white text-gray-700 resize-none"
-                rows={2}
-              />
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={handleSaveTitle}
-                disabled={isSaving || !editTitle.trim()}
-                className="text-sm px-3 py-1.5 rounded bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                {isSaving ? '保存中...' : '保存'}
-              </button>
-              <button
-                onClick={() => setIsEditingTitle(false)}
-                className="text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-              >
-                キャンセル
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <NotebookText className="w-5 h-5 text-gray-400 shrink-0" />
-                <h2 className="text-2xl font-bold truncate">{note.title}</h2>
-                {note.status === 'archived' && (
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 shrink-0">
-                    アーカイブ済み
-                  </span>
-                )}
-                {note.systemKey !== null && <ManagedBadge />}
-              </div>
-              {note.description && (
-                <p className="text-sm text-muted-foreground mt-1">{note.description}</p>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                onClick={() => {
-                  setEditTitle(note.title)
-                  setEditDescription(note.description ?? '')
-                  setIsEditingTitle(true)
-                }}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                編集
-              </button>
-              <button
+      <PageHeader
+        title={note.title}
+        badges={
+          <>
+            {note.status === 'archived' && <Badge>アーカイブ済み</Badge>}
+            {note.systemKey !== null && <ManagedBadge />}
+          </>
+        }
+        actions={
+          <>
+            {!isEditing && <Button onClick={() => setIsEditing(true)}>編集する</Button>}
+            {note.status === 'active' ? (
+              <Button
                 onClick={handleToggleArchive}
-                disabled={isSaving || (note.status === 'active' && hasManagedMembers)}
-                title={
-                  note.status === 'active' && hasManagedMembers
-                    ? managedLockMessage
-                    : undefined
-                }
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {note.status === 'active' ? (
-                  <><Archive className="w-3.5 h-3.5" />アーカイブ</>
-                ) : (
-                  <><ArchiveRestore className="w-3.5 h-3.5" />アーカイブ解除</>
-                )}
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={isDeleting || hasManagedMembers}
+                disabled={isSaving || hasManagedMembers}
                 title={hasManagedMembers ? managedLockMessage : undefined}
-                className="flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                {isDeleting ? '削除中...' : '削除'}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <NoteMetadataPanel
-        metadata={{
-          category: note.category,
-          ownerTeam: note.ownerTeam,
-        }}
-        teams={teams}
-        onSave={handleSaveMetadata}
-        isSaving={isSaving}
+                アーカイブする
+              </Button>
+            ) : (
+              <Button onClick={handleToggleArchive} disabled={isSaving}>
+                復元する
+              </Button>
+            )}
+            <Button
+              variant="danger"
+              onClick={handleDelete}
+              disabled={hasManagedMembers}
+              busy={isDeleting}
+              busyLabel="削除中..."
+              title={hasManagedMembers ? managedLockMessage : undefined}
+            >
+              削除する
+            </Button>
+          </>
+        }
       />
 
-      <NoteBodySection body={note.body} onSave={handleSaveBody} isSaving={isSaving} />
+      {loadFailed && (
+        <ErrorBanner message="最新の内容を取得できませんでした。ページを読み込み直してください。" className="mb-4" />
+      )}
 
-      <NoteCredentialTable
-        credentials={note.credentials}
-        onAdd={openAddDialog}
-        onRemove={handleRemoveMember}
-        isRemoving={isMutatingMember}
-        isSystemNote={note.systemKey !== null}
-      />
-
-      <NoteAdminSection
-        admins={note.admins.map((a) => ({ userId: a.userId, name: a.name, email: a.email }))}
-        candidates={users}
-        onAdd={handleAddAdmin}
-        onRemove={handleRemoveAdmin}
-        isSubmitting={isMutatingMember}
-      />
-
-      <div className="border rounded-lg p-4 bg-white">
-        <h3 className="text-sm font-semibold text-gray-900 mb-3">履歴</h3>
-        {history.length === 0 ? (
-          <p className="text-sm text-gray-400">履歴はまだありません。</p>
+      <div className="space-y-6">
+        {isEditing ? (
+          <NoteEditForm
+            note={note}
+            teams={teams}
+            onSubmit={handleSaveInfo}
+            onCancel={() => setIsEditing(false)}
+            isSubmitting={isSaving}
+          />
         ) : (
-          <ul className="space-y-2">
-            {history.map((log) => (
-              <li key={log.id} className="flex items-center gap-3 text-sm">
-                <span className="text-xs text-gray-400 shrink-0 w-36">{formatDate(log.createdAt)}</span>
-                <span className="text-gray-700">{ACTION_LABELS[log.action] ?? log.action}</span>
-              </li>
-            ))}
-          </ul>
+          <NoteInfoSection note={note} />
+        )}
+
+        <NoteBodySection body={note.body} onSave={handleSaveBody} isSaving={isSaving} />
+
+        <NoteCredentialTable
+          credentials={note.credentials}
+          onAdd={openAddDialog}
+          onRemove={handleRemoveMember}
+          isRemoving={isMutatingMember}
+          isSystemNote={note.systemKey !== null}
+        />
+
+        <AdminListSection
+          admins={note.admins}
+          onRemove={handleRemoveAdmin}
+          onAddClick={() => setAddAdminDialogOpen(true)}
+          isRemoving={isMutatingMember}
+          requireOne
+        />
+
+        {historyFailed ? (
+          <Section title="変更履歴">
+            <LoadError className="py-6" onRetry={fetchHistory} />
+          </Section>
+        ) : (
+          <AuditHistorySection logs={history} />
         )}
       </div>
+
+      <AddAdminDialog
+        open={addAdminDialogOpen}
+        onClose={() => setAddAdminDialogOpen(false)}
+        onSubmit={handleAddAdmin}
+        isSubmitting={isMutatingMember}
+        existingAdminIds={note.admins.map((a) => a.userId)}
+        users={users}
+      />
 
       <MultiSelectPickerDialog
         open={addDialogOpen}
         title="Credential を追加"
-        searchPlaceholder="検索..."
+        searchPlaceholder="名前・用途で検索..."
+        typeFilterLabel="キータイプ"
         disabledLabel="追加済み"
         submitLabel="追加する"
         submittingLabel="追加中..."
         candidates={candidates}
         loading={candidatesLoading}
+        // この画面の検索は取得済みの候補だけが対象なので、残りは Credential 側から追加してもらう
+        notice={
+          hasMoreCandidates
+            ? `新しい順に ${candidates.length.toLocaleString('ja-JP')} 件だけを候補にしています。ここにない Credential は、その詳細画面からノートに紐付けてください。`
+            : null
+        }
         onClose={() => setAddDialogOpen(false)}
         onSubmit={handleAddMembers}
         isSubmitting={isMutatingMember}
       />
-    </div>
+    </Page>
   )
+}
+
+function NotesBackLink() {
+  return <BackLink path="/notes">Notes に戻る</BackLink>
 }

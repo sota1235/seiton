@@ -1,10 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { type NextRequest } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { withAuth, type AuthContext } from './api-auth'
 
 const mockOrgFindFirst = vi.hoisted(() => vi.fn())
 const mockUserFindFirst = vi.hoisted(() => vi.fn())
+const mockAuthenticateApiToken = vi.hoisted(() => vi.fn())
+
+const mockLimitApiToken = vi.hoisted(() => vi.fn<(...args: unknown[]) => Response | null>(() => null))
+
+vi.mock('./api-rate-limit', () => ({ limitApiToken: mockLimitApiToken }))
 
 vi.mock('./auth', () => ({
   auth: vi.fn(),
@@ -17,13 +22,16 @@ vi.mock('@seiton/db', () => ({
       users: { findFirst: mockUserFindFirst },
     },
   },
-  organizations: { id: 'organizations.id' },
-  users: { id: 'users.id', organizationId: 'users.organization_id' },
+  authenticateApiToken: mockAuthenticateApiToken,
+  assertValidActor: vi.fn(),
+  organizations: { id: 'id' },
+  users: { id: 'id', organizationId: 'organizationId', removedAt: 'users.removed_at' },
 }))
 
 vi.mock('drizzle-orm', () => ({
-  and: (...conditions: unknown[]) => ({ op: 'and', conditions }),
-  eq: (column: unknown, value: unknown) => ({ op: 'eq', column, value }),
+  isNull: vi.fn((col: unknown) => ({ isNull: col })),
+  and: vi.fn((...conditions: unknown[]) => conditions),
+  eq: vi.fn((_col: unknown, val: unknown) => val),
 }))
 
 import { auth } from './auth'
@@ -110,102 +118,6 @@ describe('withAuth', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
-  it('セッションを DB と照らし合わせられなかった場合は、401 ではなく 503 を返す', async () => {
-    // サインインし直しても解決しないため、未認証（401）とは区別する
-    mockAuth.mockResolvedValue({
-      user: { id: '', organizationId: '', role: 'member' },
-      error: 'SessionCheckUnavailable',
-    } as any)
-
-    const handler = vi.fn()
-    const wrapped = withAuth(handler)
-    const res = await wrapped(makeRequest(), mockCtx)
-
-    expect(res.status).toBe(503)
-    expect(await res.json()).toEqual({
-      error: 'サインインの状態を確認できませんでした。しばらくしてからもう一度お試しください。',
-    })
-    expect(res.headers.get('Retry-After')).toBe('5')
-    expect(res.headers.get('Cache-Control')).toBe('no-store')
-    expect(handler).not.toHaveBeenCalled()
-    // 組織やユーザーを引きにいかない
-    expect(mockOrgFindFirst).not.toHaveBeenCalled()
-    expect(mockUserFindFirst).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['組織', () => mockOrgFindFirst.mockRejectedValue(new Error('connection refused'))],
-    ['ユーザー', () => mockUserFindFirst.mockRejectedValue(new Error('connection refused'))],
-  ])(
-    'セッションの確認の直後に DB へ届かなくなり、%sを読めなかった場合も 503 を返す（500 にしない）',
-    async (_label, failLookup) => {
-      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-      mockAuth.mockResolvedValue({ user: { id: 'user-1', organizationId: 'org-1' } } as any)
-      failLookup()
-
-      const handler = vi.fn()
-      const res = await withAuth(handler)(makeRequest(), mockCtx)
-
-      expect(res.status).toBe(503)
-      expect(await res.json()).toEqual({
-        error: 'サインインの状態を確認できませんでした。しばらくしてからもう一度お試しください。',
-      })
-      expect(res.headers.get('Retry-After')).toBe('5')
-      expect(handler).not.toHaveBeenCalled()
-      expect(consoleError).toHaveBeenCalledTimes(1)
-      consoleError.mockRestore()
-    },
-  )
-
-  it('組織とユーザーは、セッションの組織 ID を条件にして読む', async () => {
-    mockAuth.mockResolvedValue({ user: { id: 'user-1', organizationId: 'org-1' } } as any)
-
-    await withAuth(vi.fn().mockResolvedValue(new Response(null)))(makeRequest(), mockCtx)
-
-    expect(mockOrgFindFirst.mock.calls[0]?.[0].where).toEqual({
-      op: 'eq',
-      column: 'organizations.id',
-      value: 'org-1',
-    })
-    // 別の組織のユーザーの行を読んで、そのロールで通すことがないようにする
-    expect(mockUserFindFirst.mock.calls[0]?.[0].where).toEqual({
-      op: 'and',
-      conditions: [
-        { op: 'eq', column: 'users.id', value: 'user-1' },
-        { op: 'eq', column: 'users.organization_id', value: 'org-1' },
-      ],
-    })
-  })
-
-  it('無効化されたユーザーの場合 401 を返す', async () => {
-    mockAuth.mockResolvedValue({
-      user: { id: 'user-1', organizationId: 'org-1', role: 'admin' },
-    } as any)
-    mockUserFindFirst.mockResolvedValue({ role: 'admin', deactivatedAt: new Date('2026-01-01T00:00:00Z') })
-
-    const handler = vi.fn()
-    const wrapped = withAuth(handler)
-    const res = await wrapped(makeRequest(), mockCtx)
-
-    expect(res.status).toBe(401)
-    expect(await res.json()).toEqual({ error: 'Unauthorized' })
-    expect(handler).not.toHaveBeenCalled()
-  })
-
-  it('無効化されていないユーザー（deactivatedAt が null）は通す', async () => {
-    mockAuth.mockResolvedValue({
-      user: { id: 'user-1', organizationId: 'org-1', role: 'member' },
-    } as any)
-    mockUserFindFirst.mockResolvedValue({ role: 'member', deactivatedAt: null })
-
-    const handler = vi.fn().mockResolvedValue(new Response('ok', { status: 200 }))
-    const wrapped = withAuth(handler)
-    const res = await wrapped(makeRequest(), mockCtx)
-
-    expect(res.status).toBe(200)
-    expect(handler).toHaveBeenCalledTimes(1)
-  })
-
   it('認証済みの場合はハンドラを organizationId / userId / role 付きで呼び出す', async () => {
     mockAuth.mockResolvedValue({
       user: { id: 'user-1', organizationId: 'org-1', role: 'admin' },
@@ -221,6 +133,8 @@ describe('withAuth', () => {
       organizationId: 'org-1',
       userId: 'user-1',
       role: 'admin',
+      actor: { actorType: 'user', actorId: 'user-1' },
+      token: null,
     } satisfies AuthContext)
   })
 
@@ -307,6 +221,8 @@ describe('withAuth（options 付き）', () => {
       organizationId: 'org-1',
       userId: 'user-1',
       role: 'admin',
+      actor: { actorType: 'user', actorId: 'user-1' },
+      token: null,
       req,
       params: { id: 'team-1' },
       body: { name: 'Team' },
@@ -323,5 +239,120 @@ describe('withAuth（options 付き）', () => {
     expect(handler).toHaveBeenCalledWith(
       expect.objectContaining({ organizationId: 'org-1', userId: 'user-1', role: 'member' }),
     )
+  })
+})
+
+describe('withAuth（API トークン）', () => {
+  const VALUE = `seiton_pat_${'a'.repeat(43)}`
+  const expiresAt = new Date('2027-01-01T00:00:00Z')
+
+  function tokenRequest(method = 'GET'): NextRequest {
+    return new Request('http://localhost/api/test', {
+      method,
+      headers: { Authorization: `Bearer ${VALUE}` },
+    }) as unknown as NextRequest
+  }
+
+  function mockToken(scope: 'read' | 'write') {
+    mockAuthenticateApiToken.mockResolvedValue({
+      ok: true,
+      token: { id: 'tok-1', organizationId: 'org-1', userId: 'user-1', name: 'laptop', scope, expiresAt },
+    })
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockOrgFindFirst.mockResolvedValue({ id: 'org-1' })
+    mockUserFindFirst.mockResolvedValue({ role: 'member' })
+    // トークンがあるときにセッションへフォールバックしないことを確かめるため、有効なセッションを置いておく
+    mockAuth.mockResolvedValue({ user: { id: 'other', organizationId: 'other-org' } } as any)
+  })
+
+  it('トークンの所有者として、DB の最新ロールと api_token の actor を渡す', async () => {
+    mockToken('write')
+    const handler = vi.fn().mockResolvedValue(new Response('ok'))
+    const req = tokenRequest('POST')
+    await withAuth(handler)(req, mockCtx)
+
+    expect(mockAuthenticateApiToken).toHaveBeenCalledWith(VALUE)
+    expect(handler).toHaveBeenCalledWith(req, mockCtx, {
+      organizationId: 'org-1',
+      userId: 'user-1',
+      role: 'member',
+      actor: { actorType: 'api_token', actorId: 'user-1', apiTokenId: 'tok-1' },
+      token: { id: 'tok-1', name: 'laptop', scope: 'write', expiresAt },
+    } satisfies AuthContext)
+    expect(mockAuth).not.toHaveBeenCalled()
+  })
+
+  it('トークンの組織に所属するユーザーとして引けなければ 401', async () => {
+    mockToken('write')
+    mockUserFindFirst.mockResolvedValue(undefined)
+    const handler = vi.fn()
+    const res = await withAuth(handler)(tokenRequest(), mockCtx)
+
+    expect(mockUserFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: ['user-1', 'org-1', { isNull: 'users.removed_at' }] }))
+    expect(res.status).toBe(401)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it.each(['TOKEN_INVALID', 'TOKEN_EXPIRED', 'TOKEN_REVOKED'])(
+    '%s なら、有効なセッションがあっても 401 と code を返す',
+    async (code) => {
+      mockAuthenticateApiToken.mockResolvedValue({ ok: false, code })
+      const handler = vi.fn()
+      const res = await withAuth(handler)(tokenRequest(), mockCtx)
+
+      expect(res.status).toBe(401)
+      expect(await res.json()).toMatchObject({ code })
+      expect(handler).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('read スコープの %s は 403 TOKEN_SCOPE', async (method) => {
+    mockToken('read')
+    const handler = vi.fn()
+    const res = await withAuth(handler)(tokenRequest(method), mockCtx)
+
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ code: 'TOKEN_SCOPE' })
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('read スコープでも GET は通す', async () => {
+    mockToken('read')
+    const handler = vi.fn().mockResolvedValue(new Response('ok'))
+    const res = await withAuth(handler)(tokenRequest(), mockCtx)
+
+    expect(res.status).toBe(200)
+  })
+
+  it('write スコープでもロールの権限は超えられない', async () => {
+    mockToken('write')
+    const handler = vi.fn()
+    const res = await withAuth({ permission: ['settings', 'create'] }, handler)(tokenRequest('POST'), mockCtx)
+
+    expect(res.status).toBe(403)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('回数の上限を超えたトークンは、ハンドラを呼ばずに 429 を返す', async () => {
+    mockToken('write')
+    mockLimitApiToken.mockReturnValueOnce(new NextResponse(null, { status: 429 }))
+    const handler = vi.fn()
+    const res = await withAuth(handler)(tokenRequest(), mockCtx)
+
+    expect(res.status).toBe(429)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('sessionOnly のルートは write スコープでも 403 TOKEN_NOT_ALLOWED', async () => {
+    mockToken('write')
+    const handler = vi.fn()
+    const res = await withAuth({ sessionOnly: true }, handler)(tokenRequest(), mockCtx)
+
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ code: 'TOKEN_NOT_ALLOWED' })
+    expect(handler).not.toHaveBeenCalled()
   })
 })

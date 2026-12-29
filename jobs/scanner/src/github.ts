@@ -35,7 +35,7 @@ const ThrottledOctokit = Octokit.plugin(throttling)
 type DiscoveryResult = {
   secrets: DiscoveredSecret[]
   deployKeys: DiscoveredDeployKey[]
-  /** Organization Secret の一覧取得に失敗した。true のとき Organization Secret の location を soft-delete しない */
+  /** Organization のシークレットの取得に失敗したか。soft-delete の除外に使う */
   orgSecretsFetchFailed: boolean
   /** シークレット取得に失敗したリポジトリ（org/repo）。soft-delete の除外に使う */
   fetchFailedRepoPaths: Set<string>
@@ -44,25 +44,6 @@ type DiscoveryResult = {
 }
 
 type ScanResult = BaseScanResult & { deployKeysCreated: number }
-
-/**
- * レート制限の解除を待って再試行する待ち時間の上限（秒）。
- *
- * GitHub の primary rate limit は解除まで最長 1 時間かかる。その間 sleep して待つと、
- * ジョブの時間上限を超えるうえ、同じドレインで順番を待つ他のスキャンも止めてしまう。
- * 短い待ちで済むときだけ再試行し、長いときは失敗として返す（取得できなかった範囲は
- * 「一部失敗」として記録され、既存データは削除扱いにならない）
- */
-export const MAX_RATE_LIMIT_WAIT_SECONDS = 60
-
-/** レート制限に当たったリクエストを、解除を待って再試行するか */
-export function shouldRetryAfterRateLimit(
-  retryAfterSeconds: number,
-  retryCount: number,
-  maxRetries: number,
-): boolean {
-  return retryCount < maxRetries && retryAfterSeconds <= MAX_RATE_LIMIT_WAIT_SECONDS
-}
 
 export function createOctokit(config: { appId: string; privateKey: string }) {
   // 保存済みの秘密鍵が壊れた PEM（改行の欠落・スペース化等）でも、ここで修復してから使う。
@@ -81,22 +62,16 @@ export function createOctokit(config: { appId: string; privateKey: string }) {
     Octokit: ThrottledOctokit.defaults({
       throttle: {
         onRateLimit: (retryAfter, options, _octokit, retryCount) => {
-          const retry = shouldRetryAfterRateLimit(retryAfter, retryCount, 2)
           console.warn(
-            `[scanner] Rate limit hit for ${options.method} ${options.url}, ` +
-              (retry
-                ? `retrying after ${retryAfter}s (attempt ${retryCount + 1})`
-                : `not retrying (retry after ${retryAfter}s, attempt ${retryCount + 1})`),
+            `[scanner] Rate limit hit for ${options.method} ${options.url}, retrying after ${retryAfter}s (attempt ${retryCount + 1})`,
           )
-          return retry
+          return retryCount < 2
         },
         onSecondaryRateLimit: (retryAfter, options, _octokit, retryCount) => {
-          const retry = shouldRetryAfterRateLimit(retryAfter, retryCount, 1)
           console.warn(
-            `[scanner] Secondary rate limit hit for ${options.method} ${options.url}, ` +
-              (retry ? `retrying after ${retryAfter}s` : `not retrying (retry after ${retryAfter}s)`),
+            `[scanner] Secondary rate limit hit for ${options.method} ${options.url}, retrying after ${retryAfter}s`,
           )
-          return retry
+          return retryCount < 1
         },
       },
     }),
@@ -120,7 +95,7 @@ export async function discoverSecrets(
 ): Promise<DiscoveryResult> {
   const octokit = await app.getInstallationOctokit(installationId)
 
-  const { secrets: orgSecrets, failed: orgSecretsFetchFailed } = await fetchOrgSecrets(octokit, orgName, collector)
+  const orgSecrets = await fetchOrgSecrets(octokit, orgName, collector)
 
   const repos: RepoInfo[] = []
   try {
@@ -159,7 +134,7 @@ export async function discoverSecrets(
     ]),
   )
 
-  const secrets: DiscoveredSecret[] = [...orgSecrets]
+  const secrets: DiscoveredSecret[] = [...(orgSecrets ?? [])]
   const deployKeys: DiscoveredDeployKey[] = []
 
   for (const item of perRepoResults.flat()) {
@@ -170,7 +145,13 @@ export async function discoverSecrets(
     }
   }
 
-  return { secrets, deployKeys, orgSecretsFetchFailed, fetchFailedRepoPaths, deployKeyFetchFailedRepoPaths }
+  return {
+    secrets,
+    deployKeys,
+    orgSecretsFetchFailed: orgSecrets === null,
+    fetchFailedRepoPaths,
+    deployKeyFetchFailedRepoPaths,
+  }
 }
 
 export async function scanGitHubIntegration(
@@ -193,7 +174,13 @@ export async function scanGitHubIntegration(
   await autoActivateForIntegration(organizationId, 'github', SYSTEM_ACTOR)
 
   collector.info(`GitHub インテグレーション「${integration.displayName}」をスキャンします（org: ${orgName}）`)
-  const { secrets: discovered, deployKeys, orgSecretsFetchFailed, fetchFailedRepoPaths, deployKeyFetchFailedRepoPaths } = await discoverSecrets(app, config.installationId, orgName, collector)
+  const {
+    secrets: discovered,
+    deployKeys,
+    orgSecretsFetchFailed,
+    fetchFailedRepoPaths,
+    deployKeyFetchFailedRepoPaths,
+  } = await discoverSecrets(app, config.installationId, orgName, collector)
   collector.info(`Secret ${discovered.length} 件・Deploy Key ${deployKeys.length} 件を検出しました`)
 
   // 検出された locationType（プリセットの key）を組織の serviceId / typeId に解決する
@@ -294,24 +281,21 @@ export async function scanGitHubIntegration(
       })
     }
 
-    // 取得に失敗した範囲の location は「見えなかっただけ」の可能性があるため soft-delete から
-    // 除外する（identifier は github_org_secret:{org}:{name} /
+    // シークレット取得に失敗したリポジトリ・Organization の location は「見えなかっただけ」の可能性が
+    // あるため soft-delete から除外する（identifier は
     // github_repo_secret:{org/repo}:{name} / github_env_secret:{org/repo/env}:{name} 形式）
-    const excludeFailedFetches = [
-      // Organization Secret は 1 つの一覧 API で取得するため、失敗したらタイプごと除外する
-      ...(orgSecretsFetchFailed
-        ? [notLike(identityLocations.identifier, `${escapeLikePattern(LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET)}:%`)]
-        : []),
-      ...[...fetchFailedRepoPaths].flatMap((repoPath) => [
-        notLike(identityLocations.identifier, `${LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET}:${escapeLikePattern(repoPath)}:%`),
-        notLike(identityLocations.identifier, `${LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET}:${escapeLikePattern(repoPath)}/%`),
-      ]),
-    ]
+    const excludeFailedRepos = [...fetchFailedRepoPaths].flatMap((repoPath) => [
+      notLike(identityLocations.identifier, `${LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET}:${escapeLikePattern(repoPath)}:%`),
+      notLike(identityLocations.identifier, `${LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET}:${escapeLikePattern(repoPath)}/%`),
+    ])
+    const excludeFailedOrg = orgSecretsFetchFailed
+      ? [notLike(identityLocations.identifier, `${escapeLikePattern(LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET)}:%`)]
+      : []
 
     result.deleted = await softDeleteMissingLocations(tx, {
       integrationId,
       seenIdentifiers,
-      excludeConditions: excludeFailedFetches,
+      excludeConditions: [...excludeFailedRepos, ...excludeFailedOrg],
     })
 
     result.summary = [

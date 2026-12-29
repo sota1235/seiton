@@ -31,10 +31,10 @@ export function DeleteLocationDialog({
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
-      <p className="text-sm text-gray-600 mb-1">
-        <span className="font-mono font-medium break-all">{identifier}</span> をアーカイブします。
+      <p className="text-sm text-muted-foreground mb-1">
+        <span className="font-mono font-medium text-foreground break-all">{identifier}</span> をアーカイブします。
       </p>
-      <p className="text-sm text-gray-500 mb-6">
+      <p className="text-sm text-muted-foreground mb-6">
         アーカイブすると一覧のデフォルト表示から外れます。Credential との紐付けは保持され、あとから復元できます。
       </p>
     </ConfirmDialog>

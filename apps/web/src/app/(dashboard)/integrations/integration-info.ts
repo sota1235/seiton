@@ -1,3 +1,5 @@
+import { awsRegionsFromConfig, type AWSRegionSetting } from '@seiton/shared'
+
 /**
  * integrations.config（非秘密の表示用情報）から一覧の行・詳細の概要に表示する情報を抽出する。
  * config は外部入力由来のため、型ガードを通した値のみを返す。
@@ -26,12 +28,25 @@ export type CloudflareIntegrationInfo = {
 
 export type AWSIntegrationInfo = {
   roleArn: string | null
-  region: string | null
+  /** Secrets Manager をスキャンするリージョン。未設定なら空 */
+  regions: AWSRegionSetting
 }
 
 export type OnePasswordIntegrationInfo = {
   syncTag: string | null
   accountUrl: string | null
+}
+
+export type DevinIntegrationInfo = {
+  /** スキャン対象の組織。null なら Enterprise 全体 */
+  organizationId: string | null
+}
+
+/** キーレスで接続した Claude の表示情報 */
+export type AnthropicIntegrationInfo = {
+  organizationId: string | null
+  federationRuleId: string | null
+  serviceAccountEmail: string | null
 }
 
 export function extractGitHubInfoFromConfig(config: Record<string, unknown>): GitHubIntegrationInfo | null {
@@ -72,11 +87,11 @@ export function extractCloudflareInfoFromConfig(config: Record<string, unknown>)
 
 export function extractAWSInfoFromConfig(config: Record<string, unknown>): AWSIntegrationInfo | null {
   const roleArn = typeof config['roleArn'] === 'string' ? config['roleArn'] : null
-  const region = typeof config['region'] === 'string' ? config['region'] : null
+  const regions = awsRegionsFromConfig(config)
 
-  if (!roleArn && !region) return null
+  if (!roleArn && regions.length === 0) return null
 
-  return { roleArn, region }
+  return { roleArn, regions }
 }
 
 export function extractOnePasswordInfoFromConfig(
@@ -96,6 +111,40 @@ export function extractOnePasswordInfoFromConfig(
   return { syncTag, accountUrl }
 }
 
+export type GitHubIssuesIntegrationInfo = {
+  appId: string | null
+  installationId: string | null
+  /** Issue の作成先（owner/repo） */
+  repository: string | null
+}
+
+export function extractGitHubIssuesInfoFromConfig(config: Record<string, unknown>): GitHubIssuesIntegrationInfo {
+  const app = extractGitHubInfoFromConfig(config)
+  return {
+    appId: app?.appId ?? null,
+    installationId: app?.installationId ?? null,
+    repository: typeof config['issueRepository'] === 'string' ? config['issueRepository'] : null,
+  }
+}
+
+export function extractDevinInfoFromConfig(config: Record<string, unknown>): DevinIntegrationInfo | null {
+  const organizationId = config['devinOrganizationId']
+  // 未保存（undefined）は「Enterprise 全体」と区別する
+  if (organizationId !== null && typeof organizationId !== 'string') return null
+  return { organizationId }
+}
+
+/** Admin API Key 方式には表示できる情報がないため null */
+export function extractAnthropicInfoFromConfig(config: Record<string, unknown>): AnthropicIntegrationInfo | null {
+  if (config['anthropicAuthMethod'] !== 'workload_identity') return null
+  const text = (key: string) => (typeof config[key] === 'string' ? config[key] : null)
+  return {
+    organizationId: text('anthropicOrganizationId'),
+    federationRuleId: text('anthropicFederationRuleId'),
+    serviceAccountEmail: text('clientEmail'),
+  }
+}
+
 /** 種別ごとの表示情報をまとめたもの。種別に該当しないキーは null */
 export type IntegrationInfoBundle = {
   gitHubInfo: GitHubIntegrationInfo | null
@@ -103,6 +152,9 @@ export type IntegrationInfoBundle = {
   cloudflareInfo: CloudflareIntegrationInfo | null
   awsInfo: AWSIntegrationInfo | null
   onePasswordInfo: OnePasswordIntegrationInfo | null
+  gitHubIssuesInfo: GitHubIssuesIntegrationInfo | null
+  devinInfo: DevinIntegrationInfo | null
+  anthropicInfo: AnthropicIntegrationInfo | null
 }
 
 /**
@@ -116,5 +168,8 @@ export function extractIntegrationInfo(type: string, config: Record<string, unkn
     cloudflareInfo: type === 'cloudflare' ? extractCloudflareInfoFromConfig(config) : null,
     awsInfo: type === 'aws' ? extractAWSInfoFromConfig(config) : null,
     onePasswordInfo: type === 'onepassword' ? extractOnePasswordInfoFromConfig(config) : null,
+    gitHubIssuesInfo: type === 'github_issues' ? extractGitHubIssuesInfoFromConfig(config) : null,
+    devinInfo: type === 'devin' ? extractDevinInfoFromConfig(config) : null,
+    anthropicInfo: type === 'anthropic' ? extractAnthropicInfoFromConfig(config) : null,
   }
 }

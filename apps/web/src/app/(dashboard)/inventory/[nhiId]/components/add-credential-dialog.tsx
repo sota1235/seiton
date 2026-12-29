@@ -1,10 +1,17 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { Search } from 'lucide-react'
+import { useState } from 'react'
+import { apiErrorMessage } from '@/lib/api-error'
 import { toManualPermissions } from '@seiton/shared'
 import { Dialog } from '@/components/dialog'
-import { LoadingIndicator } from '@/components/loading-indicator'
+import { Tabs } from '@/components/ui/tabs'
+import { ErrorBanner } from '@/components/error-banner'
+import { useCredentialServiceOptions } from '@/hooks/use-service-options'
+import {
+  EMPTY_LINK_CANDIDATE_FILTERS,
+  LinkCandidatePicker,
+  type LinkCandidateFilters,
+} from '../../components/link-candidate-picker'
 import { EnrichmentForm } from './enrichment-form'
 import type { EnrichmentFormData } from './enrichment-form'
 
@@ -48,67 +55,20 @@ export function AddCredentialDialog({
   const [tab, setTab] = useState<Tab>('existing')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Existing tab state
-  const [credentials, setCredentials] = useState<CredentialSearchResult[]>([])
-  const [searchQuery, setSearchQuery] = useState('')
-  const [loadingCredentials, setLoadingCredentials] = useState(true)
+  // Existing tab state（タブを切り替えても絞り込みを保持するためダイアログ側で持つ）
+  const [filters, setFilters] = useState<LinkCandidateFilters>(EMPTY_LINK_CANDIDATE_FILTERS)
+  const { services } = useCredentialServiceOptions(open)
 
   // New tab state
   const [enrichSubmitting, setEnrichSubmitting] = useState(false)
-
-  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isInitialLoad = useRef(true)
-
-  const fetchCredentials = useCallback(async (search: string, showLoading = true) => {
-    if (showLoading) setLoadingCredentials(true)
-    try {
-      const params = new URLSearchParams({ status: 'active' })
-      if (search) params.set('search', search)
-      const res = await fetch(`/api/inventory/credentials?${params}`)
-      if (res.ok) {
-        const data = await res.json()
-        setCredentials(data.items ?? [])
-      }
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoadingCredentials(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (open) {
-      isInitialLoad.current = true
-      fetchCredentials(searchQuery)
-    }
-    // searchQuery の変更はデバウンスで処理するため依存に含めない
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, fetchCredentials])
-
-  useEffect(() => {
-    if (isInitialLoad.current) {
-      isInitialLoad.current = false
-      return
-    }
-    if (!open || tab !== 'existing') return
-
-    if (debounceTimer.current) clearTimeout(debounceTimer.current)
-    debounceTimer.current = setTimeout(() => {
-      fetchCredentials(searchQuery, false)
-    }, 300)
-
-    return () => {
-      if (debounceTimer.current) clearTimeout(debounceTimer.current)
-    }
-  }, [searchQuery, open, tab, fetchCredentials])
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   function resetState() {
     setTab('existing')
-    setSearchQuery('')
-    setCredentials([])
+    setFilters(EMPTY_LINK_CANDIDATE_FILTERS)
     setIsSubmitting(false)
     setEnrichSubmitting(false)
-    setLoadingCredentials(true)
+    setSubmitError(null)
   }
 
   function handleClose() {
@@ -118,6 +78,7 @@ export function AddCredentialDialog({
 
   async function handleLinkExisting(credentialId: string) {
     setIsSubmitting(true)
+    setSubmitError(null)
     try {
       const res = await fetch(`/api/inventory/credentials/${credentialId}/links`, {
         method: 'POST',
@@ -127,7 +88,12 @@ export function AddCredentialDialog({
       if (res.ok) {
         onLinked()
         handleClose()
+      } else {
+        setSubmitError(await apiErrorMessage(res, '紐付けに失敗しました。時間をおいて再度お試しください。'))
       }
+    } catch (err) {
+      console.error(err)
+      setSubmitError('紐付けに失敗しました。時間をおいて再度お試しください。')
     } finally {
       setIsSubmitting(false)
     }
@@ -135,6 +101,7 @@ export function AddCredentialDialog({
 
   async function handleEnrichSubmit(formData: EnrichmentFormData) {
     setEnrichSubmitting(true)
+    setSubmitError(null)
     try {
       const body: Record<string, unknown> = {
         serviceId: formData.serviceId,
@@ -161,7 +128,12 @@ export function AddCredentialDialog({
       if (res.ok) {
         onLinked()
         handleClose()
+      } else {
+        setSubmitError(await apiErrorMessage(res, '登録に失敗しました。時間をおいて再度お試しください。'))
       }
+    } catch (err) {
+      console.error(err)
+      setSubmitError('登録に失敗しました。時間をおいて再度お試しください。')
     } finally {
       setEnrichSubmitting(false)
     }
@@ -169,81 +141,55 @@ export function AddCredentialDialog({
 
   return (
     <Dialog open={open} onClose={handleClose} title="Credential を登録" className="max-w-lg">
+      <Tabs
+        label="Credential の選び方"
+        value={tab}
+        onChange={(next) => {
+          setTab(next)
+          setSubmitError(null)
+        }}
+        tabs={[
+          { value: 'existing', label: '既存の Credential' },
+          { value: 'new', label: '新しい Credential' },
+        ]}
+        className="px-2"
+      />
 
-      {/* Tab switcher */}
-      <div className="flex border-b">
-        <button
-          onClick={() => { if (tab !== 'existing') setTab('existing') }}
-          className={`flex-1 text-sm py-2.5 text-center transition-colors ${
-            tab === 'existing'
-              ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          既存の Credential を紐づける
-        </button>
-        <button
-          onClick={() => setTab('new')}
-          className={`flex-1 text-sm py-2.5 text-center transition-colors ${
-            tab === 'new'
-              ? 'text-gray-900 border-b-2 border-gray-900 font-medium'
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          新規の Credential を作成する
-        </button>
-      </div>
+      {submitError && <ErrorBanner message={submitError} className="mx-5 mt-5" />}
 
       {tab === 'existing' ? (
-        <div className="p-5">
-          <div className="relative mb-3">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full text-sm border rounded-md pl-9 pr-3 py-1.5 bg-white text-gray-700"
-              placeholder="名前で検索..."
-            />
-          </div>
-
-          <div className="max-h-64 overflow-y-auto space-y-1">
-            {loadingCredentials ? (
-              <LoadingIndicator className="py-8 text-sm text-gray-400" />
-            ) : credentials.length === 0 ? (
-              <p className="text-sm text-gray-500 py-4 text-center">
-                {searchQuery ? '該当する Credential がありません。' : 'Credential がありません。'}
-              </p>
-            ) : (
-              credentials.map((sub) => (
-                <button
-                  key={sub.id}
-                  onClick={() => handleLinkExisting(sub.id)}
-                  disabled={isSubmitting}
-                  className="w-full text-left p-3 border rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-medium text-gray-900 break-all">
-                      {sub.name ?? <span className="text-gray-400 font-normal">名前未設定</span>}
-                    </span>
-                    <span className="text-xs text-gray-500 shrink-0">{sub.service.name}</span>
-                    <span className="text-xs text-gray-400">
-                      {sub.keyType.name}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 mt-0.5">
-                    {sub.ownerTeamName && (
-                      <span className="text-xs text-gray-500">{sub.ownerTeamName}</span>
-                    )}
-                    <span className="text-xs text-gray-400">
-                      {sub.locationCount} Location{sub.locationCount !== 1 ? 's' : ''}
-                    </span>
-                  </div>
-                </button>
-              ))
+        open && (
+          <LinkCandidatePicker<CredentialSearchResult>
+            endpoint="/api/inventory/credentials?status=active"
+            typeFilter={{ param: 'keyTypeId', label: 'キータイプ', services }}
+            filters={filters}
+            onFiltersChange={setFilters}
+            searchPlaceholder="名前で検索..."
+            itemLabel="Credential"
+            emptyMessage="Credential がありません。"
+            disabled={isSubmitting}
+            onSelect={(credential) => handleLinkExisting(credential.id)}
+            renderItem={(sub) => (
+              <>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                  <span className="text-sm font-medium [overflow-wrap:anywhere]">
+                    {sub.name ?? <span className="text-muted-foreground font-normal">名前未設定</span>}
+                  </span>
+                  <span className="text-xs text-muted-foreground shrink-0">{sub.service.name}</span>
+                  <span className="text-xs text-muted-foreground">{sub.keyType.name}</span>
+                </div>
+                <div className="flex items-center gap-3 mt-0.5">
+                  {sub.ownerTeamName && (
+                    <span className="text-xs text-muted-foreground">{sub.ownerTeamName}</span>
+                  )}
+                  <span className="text-xs text-muted-foreground">
+                    {sub.locationCount} Location{sub.locationCount !== 1 ? 's' : ''}
+                  </span>
+                </div>
+              </>
             )}
-          </div>
-        </div>
+          />
+        )
       ) : (
         <div className="p-5">
           <EnrichmentForm

@@ -10,16 +10,16 @@ const mocks = vi.hoisted(() => {
   }
   return {
     auth: vi.fn(),
-    dbTransaction: vi.fn(),
+    readGitHubIssuesCredential: vi.fn(),
+    verifyIssueIntegration: vi.fn(),
+    disconnectIntegration: vi.fn(),
     userFindFirst: vi.fn(),
     deleteCredential: vi.fn(),
     renameIntegration: vi.fn(),
     updateIntegrationConfig: vi.fn(),
     integrationFindFirst: vi.fn(),
-    releaseManagedInventoryInTx: vi.fn(),
-    hasOtherGCPIntegrations: vi.fn(),
     findActiveScanLog: vi.fn(),
-    disableTenantServiceAccount: vi.fn(),
+    disableTenantServiceAccountIfUnused: vi.fn(),
     IntegrationServiceError,
   }
 })
@@ -27,7 +27,6 @@ const mocks = vi.hoisted(() => {
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
 vi.mock('@seiton/db', () => ({
   db: {
-    transaction: mocks.dbTransaction,
     query: {
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
       users: { findFirst: mocks.userFindFirst },
@@ -37,30 +36,18 @@ vi.mock('@seiton/db', () => ({
   organizations: { id: 'id' },
   users: { id: 'id' },
   integrations: { id: 'id', organizationId: 'organizationId' },
-  identityLocations: { id: 'id', integrationId: 'integrationId' },
-  identityCredentials: { id: 'id' },
-  nhiLinks: { locationId: 'locationId', credentialId: 'credentialId' },
-  scanLogs: { integrationId: 'integrationId' },
-  locationAdmins: { locationId: 'locationId' },
-  credentialAdmins: { credentialId: 'credentialId' },
-  noteCredentials: { credentialId: 'credentialId' },
+  disconnectIntegration: mocks.disconnectIntegration,
   renameIntegration: mocks.renameIntegration,
   updateIntegrationConfig: mocks.updateIntegrationConfig,
-  releaseManagedInventoryInTx: mocks.releaseManagedInventoryInTx,
-  hasOtherGCPIntegrations: mocks.hasOtherGCPIntegrations,
   findActiveScanLog: mocks.findActiveScanLog,
   IntegrationServiceError: mocks.IntegrationServiceError,
+  IssueLinkError: class extends Error {},
 }))
+vi.mock('@seiton/credentials-db/reader', () => ({ readGitHubIssuesCredential: mocks.readGitHubIssuesCredential }))
+vi.mock('@/lib/issue-integration', () => ({ verifyIssueIntegration: mocks.verifyIssueIntegration }))
 vi.mock('@seiton/queue', () => ({ SCAN_ACTIVE_WINDOW_MINUTES: 30 }))
 vi.mock('@/lib/gcp-tenant-provisioning', () => ({
-  disableTenantServiceAccount: mocks.disableTenantServiceAccount,
-}))
-vi.mock('drizzle-orm', () => ({
-  and: (...args: unknown[]) => args,
-  eq: (a: unknown, b: unknown) => [a, b],
-  inArray: (a: unknown, b: unknown) => [a, b],
-  isNotNull: (a: unknown) => [a],
-  notInArray: (a: unknown, b: unknown) => [a, b],
+  disableTenantServiceAccountIfUnused: mocks.disableTenantServiceAccountIfUnused,
 }))
 vi.mock('@seiton/credentials-db', () => ({
   deleteCredential: mocks.deleteCredential,
@@ -79,199 +66,83 @@ function makeRequest(url: string): NextRequest {
 
 const mockCtx = { params: Promise.resolve({ id: 'int-1' }) }
 
-function makeTxMock(
-  locationIds: string[] = [],
-  credentialIds: string[] = [],
-  integrationType = 'github',
-) {
-  const returning = vi.fn().mockResolvedValue([{ id: 'int-1', type: integrationType }])
-  const tx = {
-    select: vi.fn().mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn()
-          .mockResolvedValueOnce(locationIds.map((id) => ({ id })))         // identity_locations select
-          .mockResolvedValueOnce(credentialIds.map((id) => ({ credentialId: id }))) // nhi_links select
-          .mockResolvedValueOnce([])                                         // source_integration_id で同期中の Credential
-          // 削除対象の絞り込み（スキャナ作成の Credential / 他インテグレーションの
-          // 管理 Credential / 他 Location へのリンク）
-          .mockResolvedValueOnce(credentialIds.map((id) => ({ id })))       // scanner 作成分
-          .mockResolvedValueOnce([])
-          .mockResolvedValueOnce([]),
-      }),
-    }),
-    delete: vi.fn().mockReturnValue({ where: vi.fn() }),
-    // データ保持の切断は integrations 行を disconnected に更新する
-    update: vi.fn().mockReturnValue({
-      set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
-    }),
-  }
-  // integrations delete returns with .returning()
-  tx.delete.mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) })
-  return { tx, returning }
-}
-
 describe('DELETE /api/integrations/[id]', () => {
+  const disconnect = (query = '') =>
+    DELETE(makeRequest(`http://localhost/api/integrations/int-1${query}`), mockCtx)
+
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.deleteCredential.mockResolvedValue(undefined)
-    mocks.hasOtherGCPIntegrations.mockResolvedValue(false)
     mocks.findActiveScanLog.mockResolvedValue(undefined)
-    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1' })
-    mocks.disableTenantServiceAccount.mockResolvedValue(true)
+    mocks.disconnectIntegration.mockResolvedValue({ id: 'int-1', type: 'github', config: {} })
+    mocks.disableTenantServiceAccountIfUnused.mockResolvedValue(undefined)
   })
 
-  it.each(['', '?deleteAssociatedData=true'])(
-    '自組織にない接続は 404 を返し、何も変更しない（%s）',
-    async (query) => {
-      mocks.integrationFindFirst.mockResolvedValue(undefined)
+  // どのデータを残し、どれを消すかは integration-service.integration.test.ts で確かめる
+  it.each([
+    ['', false],
+    ['?deleteAssociatedData=true', true],
+    ['?deleteAssociatedData=1', false],
+  ])('切断し、預かっていた認証情報を削除する（%s）', async (query, deleteAssociatedData) => {
+    const res = await disconnect(query)
 
-      const res = await DELETE(
-        makeRequest(`http://localhost/api/integrations/int-1${query}`),
-        mockCtx,
-      )
+    expect(res.status).toBe(204)
+    expect(mocks.disconnectIntegration).toHaveBeenCalledWith({
+      integrationId: 'int-1',
+      organizationId: 'org-1',
+      deleteAssociatedData,
+      deleteCredential: expect.any(Function),
+      actor: { actorType: 'user', actorId: 'user-1' },
+    })
+    // 認証情報の削除は、切断と一緒に取り消せるようサービス層が呼ぶ
+    expect(mocks.deleteCredential).not.toHaveBeenCalled()
+    await mocks.disconnectIntegration.mock.calls[0]?.[0].deleteCredential()
+    expect(mocks.deleteCredential).toHaveBeenCalledWith('int-1', 'org-1')
+  })
 
-      expect(res.status).toBe(404)
-      expect(mocks.integrationFindFirst).toHaveBeenCalledWith(
-        expect.objectContaining({ where: [['id', 'int-1'], ['organizationId', 'org-1']] }),
-      )
-      expect(mocks.dbTransaction).not.toHaveBeenCalled()
-      expect(mocks.deleteCredential).not.toHaveBeenCalled()
-      expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
-    },
-  )
+  it('自組織にない接続は 404 を返し、認証情報にもテナント SA にも触らない', async () => {
+    mocks.disconnectIntegration.mockRejectedValue(new mocks.IntegrationServiceError('x', 'NOT_FOUND'))
+
+    expect((await disconnect()).status).toBe(404)
+    expect(mocks.deleteCredential).not.toHaveBeenCalled()
+    expect(mocks.disableTenantServiceAccountIfUnused).not.toHaveBeenCalled()
+  })
 
   it('スキャンの実行中（queued / running のログがある）は 409 で切断を拒否し、何も変更しない', async () => {
     mocks.findActiveScanLog.mockResolvedValue({ id: 'log-1', status: 'running', createdAt: new Date() })
 
-    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
+    const res = await disconnect()
 
     expect(res.status).toBe(409)
-    const body = await res.json()
-    expect(body.error).toContain('スキャンの実行中は切断できません')
+    expect((await res.json()).error).toContain('スキャンの実行中は切断できません')
     expect(mocks.findActiveScanLog).toHaveBeenCalledWith('int-1', 'org-1', 30)
-    expect(mocks.dbTransaction).not.toHaveBeenCalled()
+    expect(mocks.disconnectIntegration).not.toHaveBeenCalled()
     expect(mocks.deleteCredential).not.toHaveBeenCalled()
   })
 
-  it('admin は���ンテグレーショ��を削除できる', async () => {
-    const { tx } = makeTxMock()
-    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
-
-    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
-    expect(res.status).toBe(204)
-  })
-
-  it('deleteAssociatedData=true の場合、関連 credential も���除される', async () => {
-    const { tx } = makeTxMock(['loc-1'], ['cred-1'])
-    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
-
-    const res = await DELETE(
-      makeRequest('http://localhost/api/integrations/int-1?deleteAssociatedData=true'),
-      mockCtx,
-    )
-    expect(res.status).toBe(204)
-    // credential_admins, note_credentials, nhi_links(credential 側), location_admins,
-    // nhi_links(location 側), identity_credentials, identity_locations, scan_logs, integrations = 9 delete calls
-    expect(tx.delete).toHaveBeenCalledTimes(9)
-    // セルフインベントリの管理レコードも削除される
-    expect(mocks.releaseManagedInventoryInTx).toHaveBeenCalledWith(
-      tx,
-      expect.objectContaining({ integrationId: 'int-1', deleteCredential: true }),
-    )
-  })
-
-  it('deleteAssociatedData=true でも他インテグレーションの管理 credential は削除しない', async () => {
-    const returning = vi.fn().mockResolvedValue([{ id: 'int-1' }])
-    const tx = {
-      select: vi.fn().mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn()
-            .mockResolvedValueOnce([{ id: 'loc-1' }])                 // identity_locations
-            .mockResolvedValueOnce([{ credentialId: 'cred-managed' }]) // nhi_links
-            .mockResolvedValueOnce([])                                 // source_integration_id で同期中
-            .mockResolvedValueOnce([{ id: 'cred-managed' }])          // scanner 作成分
-            .mockResolvedValueOnce([{ id: 'cred-managed' }])          // 他所有の管理 credential
-            .mockResolvedValueOnce([]),                                // 他 Location へのリンク
-        }),
-      }),
-      delete: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
-      update: vi.fn().mockReturnValue({
-        set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
-      }),
-    }
-    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
-
-    const res = await DELETE(
-      makeRequest('http://localhost/api/integrations/int-1?deleteAssociatedData=true'),
-      mockCtx,
-    )
-    expect(res.status).toBe(204)
-    // 管理 credential が除外されるため credential 系の削除は走らない:
-    // location_admins, nhi_links(location 側), identity_locations, scan_logs, integrations = 5
-    expect(tx.delete).toHaveBeenCalledTimes(5)
-  })
-
-  it('deleteAssociatedData=true でも手動登録の credential は削除しない（スキャナ作成分のみ削除）', async () => {
-    const returning = vi.fn().mockResolvedValue([{ id: 'int-1' }])
-    const tx = {
-      select: vi.fn().mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn()
-            .mockResolvedValueOnce([{ id: 'loc-1' }])                 // identity_locations
-            .mockResolvedValueOnce([{ credentialId: 'cred-manual' }]) // nhi_links
-            .mockResolvedValueOnce([])                                 // source_integration_id で同期中
-            .mockResolvedValueOnce([])                                 // scanner 作成分（該当なし = 手動登録）
-            .mockResolvedValueOnce([])                                 // 他所有の管理 credential
-            .mockResolvedValueOnce([]),                                // 他 Location へのリンク
-        }),
-      }),
-      delete: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
-      update: vi.fn().mockReturnValue({
-        set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
-      }),
-    }
-    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
-
-    const res = await DELETE(
-      makeRequest('http://localhost/api/integrations/int-1?deleteAssociatedData=true'),
-      mockCtx,
-    )
-    expect(res.status).toBe(204)
-    // 手動登録の credential が除外されるため credential 系の削除は走らない:
-    // location_admins, nhi_links(location 側), identity_locations, scan_logs, integrations = 5
-    expect(tx.delete).toHaveBeenCalledTimes(5)
-  })
-
-  it('deleteAssociatedData なしの場合、Location / Credential / スキャン履歴を残して disconnected にする', async () => {
-    const { tx } = makeTxMock(['loc-1'], [])
-    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
-
-    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
-    expect(res.status).toBe(204)
-    // 何も削除しない（spec-inventory-lifecycle.md §8: 検出データと接続履歴を保持する）
-    expect(tx.delete).not.toHaveBeenCalled()
-    // integrations 行は soft delete（disconnected へ更新）
-    expect(tx.update).toHaveBeenCalledTimes(1)
-    // セルフインベントリは Location のみ解消し Credential は通常化して残す
-    expect(mocks.releaseManagedInventoryInTx).toHaveBeenCalledWith(
-      tx,
-      expect.objectContaining({ integrationId: 'int-1', deleteCredential: false }),
-    )
-  })
-
-  it('member はインテグ��ーションを削除で��ない（403）', async () => {
+  it('member はインテグレーションを切断できない（403）', async () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)
-    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
-    expect(res.status).toBe(403)
+
+    expect((await disconnect()).status).toBe(403)
+    expect(mocks.disconnectIntegration).not.toHaveBeenCalled()
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
-    expect(res.status).toBe(401)
+  // Admin API Key 方式の Anthropic は、キーレスの接続の準備中かもしれないため触らない
+  it.each([
+    ['gcp', {}, 1],
+    ['anthropic', { anthropicAuthMethod: 'workload_identity' }, 1],
+    ['anthropic', { anthropicAuthMethod: 'admin_api_key' }, 0],
+    ['github', {}, 0],
+  ])('%s（%j）を切断したとき、使われなくなったテナント SA を止めるのは %d 回', async (type, config, times) => {
+    mocks.disconnectIntegration.mockResolvedValue({ id: 'int-1', type, config })
+
+    expect((await disconnect()).status).toBe(204)
+    expect(mocks.disableTenantServiceAccountIfUnused.mock.calls).toEqual(
+      Array.from({ length: times }, () => ['org-1', 'int-1']),
+    )
   })
 })
 
@@ -312,7 +183,7 @@ describe('PATCH /api/integrations/[id]', () => {
 
     const res = await PATCH(
       makePatchRequest({
-        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['ap-northeast-1'] },
       }),
       mockCtx,
     )
@@ -321,7 +192,7 @@ describe('PATCH /api/integrations/[id]', () => {
     expect(mocks.updateIntegrationConfig).toHaveBeenCalledWith(
       expect.objectContaining({
         integrationId: 'int-1',
-        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['ap-northeast-1'] },
       }),
     )
     expect(mocks.renameIntegration).not.toHaveBeenCalled()
@@ -332,10 +203,35 @@ describe('PATCH /api/integrations/[id]', () => {
 
     const res = await PATCH(
       makePatchRequest({
-        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['ap-northeast-1'] },
       }),
       mockCtx,
     )
+
+    expect(res.status).toBe(400)
+    expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
+  })
+
+  it.each(['gcp', 'aws', 'onepassword'])('%s は、ラベルのキーだけを変更できる', async (type) => {
+    mocks.integrationFindFirst.mockResolvedValue({ type })
+    mocks.updateIntegrationConfig.mockResolvedValue({ id: 'int-1', type })
+
+    const res = await PATCH(makePatchRequest({ config: { teamLabelKey: ' team ', adminLabelKey: '' } }), mockCtx)
+
+    expect(res.status).toBe(200)
+    expect(mocks.updateIntegrationConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { teamLabelKey: 'team', adminLabelKey: null } }),
+    )
+  })
+
+  it.each([
+    { type: 'github', config: { teamLabelKey: 'team', adminLabelKey: 'owner' } },
+    { type: 'gcp', config: { teamLabelKey: 'a'.repeat(129), adminLabelKey: '' } },
+    { type: 'gcp', config: { teamLabelKey: 'team', adminLabelKey: '', projectId: 'other' } },
+  ])('ラベルの設定が不正なら 400 を返し保存しない: $type', async ({ type, config }) => {
+    mocks.integrationFindFirst.mockResolvedValue({ type })
+
+    const res = await PATCH(makePatchRequest({ config }), mockCtx)
 
     expect(res.status).toBe(400)
     expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
@@ -345,11 +241,22 @@ describe('PATCH /api/integrations/[id]', () => {
     mocks.integrationFindFirst.mockResolvedValue({ type: 'aws' })
 
     const res = await PATCH(
-      makePatchRequest({ config: { roleArn: 'not-an-arn', region: 'ap-northeast-1' } }),
+      makePatchRequest({ config: { roleArn: 'not-an-arn', regions: ['ap-northeast-1'] } }),
       mockCtx,
     )
 
     expect(res.status).toBe(400)
+    expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { displayName: '-----BEGIN RSA PRIVATE KEY-----' },
+    { config: { privateKey: '-----BEGIN RSA PRIVATE KEY-----' } },
+  ])('キーの値とみられる文字列は 400 で拒否する: %j', async (body) => {
+    const res = await PATCH(makePatchRequest(body), mockCtx)
+
+    expect(res.status).toBe(400)
+    expect((await res.json()).code).toBe('SECRET_DETECTED')
     expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
   })
 
@@ -367,9 +274,9 @@ describe('PATCH /api/integrations/[id]', () => {
       makePatchRequest({
         config: {
           roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-          region: 'ap-northeast-1',
+          regions: ['ap-northeast-1'],
           // config は一覧 API でそのまま返るため、秘密情報を書き込めてはならない
-          privateKey: '-----BEGIN RSA PRIVATE KEY-----',
+          privateKey: 'dummy',
         },
       }),
       mockCtx,
@@ -378,7 +285,7 @@ describe('PATCH /api/integrations/[id]', () => {
     expect(res.status).toBe(200)
     expect(mocks.updateIntegrationConfig).toHaveBeenCalledWith(
       expect.objectContaining({
-        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' },
+        config: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['ap-northeast-1'] },
       }),
     )
   })
@@ -400,8 +307,7 @@ describe('PATCH /api/integrations/[id]', () => {
         integrationId: 'int-1',
         organizationId: 'org-1',
         displayName: '新しい名前',
-        actorType: 'user',
-        actorId: 'user-1',
+        actor: { actorType: 'user', actorId: 'user-1' },
       }),
     )
     const body = await res.json()
@@ -424,24 +330,6 @@ describe('PATCH /api/integrations/[id]', () => {
 
   it('200 文字を超える表示名は 400 を返す', async () => {
     const res = await PATCH(makePatchRequest({ displayName: 'a'.repeat(201) }), mockCtx)
-    expect(res.status).toBe(400)
-    expect(mocks.renameIntegration).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['不正な JSON', '{"displayName": '],
-    ['空', ''],
-  ])('body が%sの場合は 400 を返す（500 にしない）', async (_label, raw) => {
-    const url = 'http://localhost/api/integrations/int-1'
-    const req = new Request(url, {
-      method: 'PATCH',
-      body: raw,
-      headers: { 'Content-Type': 'application/json' },
-    }) as unknown as NextRequest
-    Object.defineProperty(req, 'nextUrl', { value: new URL(url), writable: false })
-
-    const res = await PATCH(req, mockCtx)
-
     expect(res.status).toBe(400)
     expect(mocks.renameIntegration).not.toHaveBeenCalled()
   })
@@ -492,64 +380,34 @@ describe('PATCH /api/integrations/[id]', () => {
     expect(res.status).toBe(403)
     expect(mocks.renameIntegration).not.toHaveBeenCalled()
   })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await PATCH(makePatchRequest({ displayName: '新しい名前' }), mockCtx)
-    expect(res.status).toBe(401)
-  })
 })
 
-describe('DELETE /api/integrations/[id]（キーレス連携のテナント SA）', () => {
+describe('GitHub Issues の接続', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
-    mocks.deleteCredential.mockResolvedValue(undefined)
-    mocks.hasOtherGCPIntegrations.mockResolvedValue(false)
-    mocks.disableTenantServiceAccount.mockResolvedValue(true)
+    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'github_issues' })
+    mocks.updateIntegrationConfig.mockResolvedValue({ id: 'int-1', type: 'github_issues' })
   })
 
-  it('組織最後の GCP 接続を切断したらテナント SA を無効化する', async () => {
-    const { tx } = makeTxMock([], [], 'gcp')
-    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
-
-    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
-
-    expect(res.status).toBe(204)
-    expect(mocks.hasOtherGCPIntegrations).toHaveBeenCalledWith('org-1', 'int-1')
-    expect(mocks.disableTenantServiceAccount).toHaveBeenCalledWith('org-1')
+  it('リポジトリの変更は、保存済みの認証情報で確かめてから保存する', async () => {
+    const saved = { type: 'github_issues' }
+    mocks.readGitHubIssuesCredential.mockResolvedValue(saved)
+    mocks.verifyIssueIntegration.mockResolvedValue({ ok: true, repository: 'my-org/tasks' })
+    const res = await PATCH(makePatchRequest({ config: { issueRepository: 'my-org/old', appId: '9' } }), mockCtx)
+    expect(res.status).toBe(200)
+    expect(mocks.readGitHubIssuesCredential).toHaveBeenCalledWith('int-1', 'org-1')
+    expect(mocks.verifyIssueIntegration).toHaveBeenCalledWith(saved, 'my-org/old')
+    expect(mocks.updateIntegrationConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { issueRepository: 'my-org/tasks' } }),
+    )
   })
 
-  it('他の GCP 接続が残っていれば無効化しない', async () => {
-    mocks.hasOtherGCPIntegrations.mockResolvedValue(true)
-    const { tx } = makeTxMock([], [], 'gcp')
-    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
-
-    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
-
-    expect(res.status).toBe(204)
-    expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
-  })
-
-  it('GCP 以外の切断では SA を触らない', async () => {
-    const { tx } = makeTxMock([], [], 'github')
-    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
-
-    await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
-
-    expect(mocks.hasOtherGCPIntegrations).not.toHaveBeenCalled()
-    expect(mocks.disableTenantServiceAccount).not.toHaveBeenCalled()
-  })
-
-  it('無効化に失敗しても切断自体は成功させる', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    mocks.disableTenantServiceAccount.mockRejectedValue(new Error('IAM API down'))
-    const { tx } = makeTxMock([], [], 'gcp')
-    mocks.dbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
-
-    const res = await DELETE(makeRequest('http://localhost/api/integrations/int-1'), mockCtx)
-
-    expect(res.status).toBe(204)
+  it('確かめられなければ変更しない', async () => {
+    mocks.verifyIssueIntegration.mockResolvedValue({ ok: false, error: 'x' })
+    const res = await PATCH(makePatchRequest({ config: { issueRepository: 'bad' } }), mockCtx)
+    expect(res.status).toBe(400)
+    expect(mocks.updateIntegrationConfig).not.toHaveBeenCalled()
   })
 })

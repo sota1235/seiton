@@ -34,13 +34,13 @@ Admin API Key を発行できるのは、Anthropic 組織の **Admin** ロール
 
 1. seiton の **Integrations** 画面を開き、「利用可能なインテグレーション」の Claude で **接続する** をクリックします
 2. **Admin API Key** に、発行したキーの値を貼り付けます
-3. **作成する** をクリックします
+3. **接続する** をクリックします
 
 > 預けた Admin API Key は暗号化して保管され、値そのものを後から表示することはできません。また seiton 自身のインベントリにも **Admin API Key** タイプの Credential として自動登録され、他の NHI と同じように棚卸し対象として管理されます。
 
 ## スキャン結果の見え方
 
-- 組織の API キーは **API Key** タイプの Credential として登録されます。名前と用途には Claude Console で付けたキーの名前が入り（名前は初回登録時のみ。以後のスキャンでは上書きされません。[Credential / Location の手動登録](/docs/inventory/manual-registration) の「Credential の名前」を参照）、所属ワークスペースの名前は **権限情報** の **詳細情報** に記録されます
+- 組織の API キーは **API Key** タイプの Credential として登録されます。名前と用途には Claude Console で付けたキーの名前が入り（名前は初回登録時のみ。以後のスキャンでは上書きされません。[Credential / Location の手動登録](/docs/inventory/manual-registration) の「Credential の名前」を参照）、所属ワークスペースの名前は **権限** の **詳細情報** に記録されます
 - 無効化・アーカイブ済みのキーも取り込まれ、発行元の状態が Credential の表示ステータス（「失効済み（発行元）」）に反映されます。有効に戻すと次回のスキャンで表示も戻ります
 - Location は作成されません。API キーがどこに設置されているかは Admin API からは分からないため、設置先は手動で紐付けてください
 - 発行元に存在すると確認できているキーは seiton 側でアーカイブできません。先に Claude Console でキーを無効化またはアーカイブし、次回のスキャンで状態が反映されてからアーカイブしてください
