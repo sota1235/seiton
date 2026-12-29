@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { and, eq, isNull } from 'drizzle-orm'
 import {
+  assertCanSendInputRequest,
   db,
   declineInputRequest,
   InputRequestError,
@@ -67,6 +68,8 @@ export async function requestInput(params: {
   requestedTo: string
   actor: RequestActor
 }): Promise<InputRequestSummary> {
+  // 上限を超えた人の分まで Slack に問い合わせると、ほかの人の依頼が Slack の回数の制限に当たる
+  await assertCanSendInputRequest(params.organizationId, params.actor.actorId)
   const target = await db.query.users.findFirst({
     columns: { email: true },
     where: and(
@@ -95,6 +98,7 @@ export async function forwardInputRequest(params: {
   actor: RequestActor
 }): Promise<void> {
   const { targetSlackUserId, ...rest } = params
+  await assertCanSendInputRequest(params.organizationId, params.actor.actorId)
   // DM には Location の名前とパスが載るため、同じ組織のメンバーにだけ送る
   const target = await callSlack(() => resolveSlackMember(targetSlackUserId))
   if (target?.organizationId !== params.organizationId) {
@@ -129,7 +133,13 @@ export async function declineInput(params: {
 /** 該当しなければ null を返す */
 export function inputRequestErrorResponse(err: unknown): NextResponse | null {
   if (err instanceof InputRequestError) {
-    const status = { LOCATION_NOT_FOUND: 404, ALREADY_LINKED: 409, TARGET_NOT_A_MEMBER: 400, REQUEST_NOT_CURRENT: 409 }
+    const status = {
+      LOCATION_NOT_FOUND: 404,
+      ALREADY_LINKED: 409,
+      TARGET_NOT_A_MEMBER: 400,
+      REQUEST_NOT_CURRENT: 409,
+      TOO_MANY_REQUESTS: 429,
+    }
     return NextResponse.json({ error: err.message, code: err.code }, { status: status[err.code] })
   }
   if (err instanceof InputRequestDeliveryError) {

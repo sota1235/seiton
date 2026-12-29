@@ -1,9 +1,10 @@
-import { and, eq, isNull, notExists } from 'drizzle-orm'
+import { and, count, eq, gt, isNull, notExists } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../index'
 import type { NonSystemActor } from '../actor'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { auditLogs } from '../schema/audit-logs'
 import { identityLocations } from '../schema/identity-locations'
 import { inputRequests } from '../schema/input-requests'
 import { locationTypes } from '../schema/location-types'
@@ -16,10 +17,13 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 /** 依頼も回答も、誰がしたかが分かる操作だけを受け付ける */
 type RequestActor = NonSystemActor & { actorId: string }
 
+/** 1 人が 1 時間に送れる依頼の数（転送を含む）。相手に DM が大量に届くのを防ぐ */
+export const INPUT_REQUESTS_PER_HOUR = 30
+
 export class InputRequestError extends Error {
   constructor(
     message: string,
-    public readonly code: 'LOCATION_NOT_FOUND' | 'ALREADY_LINKED' | 'TARGET_NOT_A_MEMBER' | 'REQUEST_NOT_CURRENT',
+    public readonly code: 'LOCATION_NOT_FOUND' | 'ALREADY_LINKED' | 'TARGET_NOT_A_MEMBER' | 'REQUEST_NOT_CURRENT' | 'TOO_MANY_REQUESTS',
   ) {
     super(message)
     this.name = 'InputRequestError'
@@ -93,6 +97,32 @@ async function lockUnlinkedLocation(tx: Tx, organizationId: string, locationId: 
   return location
 }
 
+/**
+ * 送った数は監査ログで数える。`input_requests` には Location ごとの今の依頼しかなく、送り直しが数えられないため。
+ * 同時に送ると少し超えることがあるが、大量の送信を止めるのが目的なので、ロックはしない
+ */
+export async function assertCanSendInputRequest(
+  organizationId: string,
+  userId: string,
+  executor: Tx | typeof db = db,
+): Promise<void> {
+  const [row] = await executor
+    .select({ sent: count() })
+    .from(auditLogs)
+    .where(and(
+      eq(auditLogs.organizationId, organizationId),
+      gt(auditLogs.createdAt, new Date(Date.now() - 60 * 60 * 1000)),
+      eq(auditLogs.action, AUDIT_ACTIONS.INPUT_REQUEST_SEND),
+      eq(auditLogs.actorId, userId),
+    ))
+  if (row!.sent >= INPUT_REQUESTS_PER_HOUR) {
+    throw new InputRequestError(
+      `1 時間に依頼できるのは ${INPUT_REQUESTS_PER_HOUR} 件までです。時間をおいてやり直してください`,
+      'TOO_MANY_REQUESTS',
+    )
+  }
+}
+
 /** 操作した人が、今の依頼の宛先かを確かめる。転送した後や回答した後の古い DM からは操作させない */
 async function findCurrentRequest(tx: Tx, organizationId: string, locationId: string, userId: string) {
   const [request] = await tx
@@ -143,6 +173,7 @@ export async function sendInputRequest(params: {
     if (!target) {
       throw new InputRequestError('選んだ人は、この組織のメンバーではありません', 'TARGET_NOT_A_MEMBER')
     }
+    await assertCanSendInputRequest(organizationId, actor.actorId, tx)
     // DM には、相手に直接送る人（転送なら転送した人）の名前を載せる
     const sender = await findMember(actor.actorId)
 
