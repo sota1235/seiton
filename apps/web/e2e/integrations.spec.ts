@@ -722,6 +722,24 @@ test.describe('インテグレーション', () => {
     await expect(integrationRow(page, displayName)).toHaveCount(0)
   })
 
+  test('App ID が数字でなければ、理由を表示して認証情報を変えない', async ({ page }) => {
+    const displayName = uniqueName('GitHub-AppId')
+    await page.goto('/integrations')
+    await connectGitHubIntegration(page, displayName, { appId: '11111' })
+    await openIntegrationDetail(page, displayName)
+
+    await settingRow(page, '認証情報').getByRole('button', { name: '更新する' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('App ID').fill('pasted-secret-value')
+    await dialog.getByLabel('Private Key').fill(generateTestPrivateKey())
+    await dialog.getByLabel('Installation ID').fill('888')
+    await dialog.getByRole('button', { name: '保存する' }).click()
+
+    await expect(dialog.getByText('App ID が不正です', { exact: false })).toBeVisible()
+    await page.reload()
+    await expect(settingRow(page, 'App ID')).toContainText('11111')
+  })
+
   test('設定済みの認証情報を上書きできる（既存の値は表示されない）', async ({ page }) => {
     const displayName = uniqueName('GitHub-CredUpdate')
 

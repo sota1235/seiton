@@ -164,6 +164,8 @@ stateDiagram
 | **切断（データ保持）** | `status='disconnected'` に更新（行は残す。接続履歴として参照可能。接続用認証情報は credentials DB から従来どおり削除） | `status` は変更しない。要対応 #6（切断済み連携由来）として表示 | 一時的な切断・付け替え |
 | **切断（関連データも削除）** | 行を hard delete | スキャン検出分を hard delete（Location にリンクされた Credential に加え、`source_integration_id` で同期していた Location を持たない Credential も対象。従来どおりの除外条件: 手動登録・他インテグレーション管理・他 Location にもリンクされた Credential は消さず、`source_integration_id` だけを外して手動管理に戻す） | サービス解約・作り直し |
 
+認証情報は credentials DB にあり、切断と 1 つのトランザクションにはできない。切断を確定する直前に削除し、失敗したら切断も取り消す。切断した後に削除だけが失敗すると、接続が画面から消え、鍵を消す手段がなくなるため。
+
 切断は、接続を対象とする監査ログ（`integration.disconnect`）に、実行者・接続の種別・名前・設定と、関連データを削除したか（削除した件数）を残す。行を削除しても、誰がどの接続を切断したかを追える。接続の作成は `integration.create`、認証情報を保存できずに取り消した作成は `integration.create_cancel` として残す。
 
 **再接続時の引き取り（Phase C の検討事項）**: 切断（データ保持）後に同種のインテグレーションを再接続すると、スキャナは新しい `integration_id` で Location を再作成し、旧行が孤児として残る。スキャン時の突合で「同一 org・同一タイプ・同一 identifier の Location が切断済みインテグレーション配下にあれば `integration_id` を付け替えて引き取る」挙動を Phase C で検討する。

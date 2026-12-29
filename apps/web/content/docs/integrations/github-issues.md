@@ -35,7 +35,7 @@ GitHub Issues を接続すると、**Task** 画面の要対応から GitHub の 
 
 ## 2. 接続に使う値を用意する
 
-1. App の設定画面（**General**）に表示される **App ID** を控えます
+1. App の設定画面（**General**）に表示される **App ID**（数字）を控えます。**Client ID** は使えません
 2. **Private keys** セクションで **Generate a private key** をクリックし、`.pem` ファイルをダウンロードします
 3. **Install App** タブから Organization に **Install** します。**Only select repositories** を選び、Issue を作るリポジトリだけを指定してください
 4. インストール後に表示されるページの URL（`https://github.com/organizations/<組織名>/settings/installations/<数値>`）の末尾の数値が **Installation ID** です

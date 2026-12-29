@@ -93,8 +93,12 @@ describe('DELETE /api/integrations/[id]', () => {
       integrationId: 'int-1',
       organizationId: 'org-1',
       deleteAssociatedData,
+      deleteCredential: expect.any(Function),
       actor: { actorType: 'user', actorId: 'user-1' },
     })
+    // 認証情報の削除は、切断と一緒に取り消せるようサービス層が呼ぶ
+    expect(mocks.deleteCredential).not.toHaveBeenCalled()
+    await mocks.disconnectIntegration.mock.calls[0]?.[0].deleteCredential()
     expect(mocks.deleteCredential).toHaveBeenCalledWith('int-1', 'org-1')
   })
 

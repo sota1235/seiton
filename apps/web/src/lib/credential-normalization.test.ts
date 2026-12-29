@@ -139,6 +139,30 @@ describe('normalizeCredentialInput (gcp / キーレス)', () => {
   })
 })
 
+describe('GitHub の App ID', () => {
+  const normalize = (type: 'github' | 'github_issues', appId: string) => {
+    const base = { appId, privateKey: pkcs1Pem, installationId: 678 }
+    return normalizeCredentialInput(type === 'github' ? { type, ...base, method: 'private_key' } : { type, ...base })
+  }
+
+  it.each(['github', 'github_issues'] as const)('%s: 前後の空白を落として受け付ける', (type) => {
+    expect(normalize(type, ' 123456 ')).toMatchObject({ ok: true, credential: { type, appId: '123456' } })
+  })
+
+  it.each([
+    ['github', 'Iv1.0123456789abcdef'],
+    ['github', 'pasted-secret-value'],
+    ['github', '12a'],
+    ['github', '1'.repeat(21)],
+    ['github_issues', 'Iv1.0123456789abcdef'],
+  ] as const)('%s: 数字ではない・長すぎる %j は断り、入力された値はメッセージに載せない', (type, appId) => {
+    const result = normalize(type, appId)
+
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('App ID') })
+    expect(JSON.stringify(result)).not.toContain(appId)
+  })
+})
+
 describe('normalizeCredentialInput (github)', () => {
   it('正常な鍵は PKCS#8 に正規化して返す', () => {
     const result = normalizeCredentialInput(githubCredential())

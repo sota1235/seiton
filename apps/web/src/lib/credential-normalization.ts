@@ -57,6 +57,15 @@ export type CredentialNormalizationOptions = {
   tenantServiceAccountEmail?: string
 }
 
+/**
+ * App ID は表示用の config に載り、組織のメンバー全員と監査ログから見える。誤って貼られた秘密の値を
+ * 残さないよう、数字に限る。Client ID でも GitHub の認証は通るが、受け付けない
+ * （Issue 用の接続は、App が作った Issue を App ID で見分ける）
+ */
+const GITHUB_APP_ID_REGEX = /^\d{1,20}$/
+const GITHUB_APP_ID_ERROR_MESSAGE =
+  'App ID が不正です。GitHub App の設定画面（General）に表示される数字を入力してください。'
+
 const TENANT_SERVICE_ACCOUNT_MISSING = 'テナント用サービスアカウントが発行されていません。'
 
 /**
@@ -117,11 +126,15 @@ export function normalizeCredentialInput(
     }
     case 'github':
     case 'github_issues': {
+      const appId = credential.appId.trim()
+      if (!GITHUB_APP_ID_REGEX.test(appId)) {
+        return { ok: false, error: GITHUB_APP_ID_ERROR_MESSAGE }
+      }
       const normalizedKey = normalizeGitHubAppPrivateKeyDetailed(credential.privateKey)
       if (!normalizedKey.ok) {
         return { ok: false, error: GITHUB_PRIVATE_KEY_ERROR_MESSAGES[normalizedKey.error] }
       }
-      return { ok: true, credential: { ...credential, privateKey: normalizedKey.pem } }
+      return { ok: true, credential: { ...credential, appId, privateKey: normalizedKey.pem } }
     }
     case 'cloudflare': {
       const normalizedToken = normalizeCloudflareApiTokenDetailed(credential.apiToken)

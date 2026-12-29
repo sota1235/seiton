@@ -122,18 +122,22 @@ export type DisconnectIntegrationParams = {
    * true: 行・スキャン履歴・スキャンで検出したデータを削除する
    */
   deleteAssociatedData: boolean
+  /**
+   * 預かっている認証情報を credentials DB から削除する。失敗したら切断も取り消すため、確定の直前に呼ぶ。
+   * 切断した後に削除だけが失敗すると、画面から消せない鍵が残る
+   */
+  deleteCredential: () => Promise<void>
   actor: NonSlackActor
 }
 
 /**
  * 接続を切断する（spec-inventory-lifecycle.md §8）。切断した（または削除した）行を返す。
  *
- * 次の 2 つはこの関数の外で行う
- * - 進行中のスキャンの確認（呼び出し前）。書き込み中に接続を消すと、FK エラーや検出データの追加が起きる
- * - 認証情報の削除（呼び出し後）。別の DB にあり、同じトランザクションにできない
+ * 進行中のスキャンがないことは、呼び出し元で先に確かめる。書き込み中に接続を消すと、
+ * FK エラーや検出データの追加が起きる
  */
 export async function disconnectIntegration(params: DisconnectIntegrationParams) {
-  const { integrationId, organizationId, deleteAssociatedData, actor } = params
+  const { integrationId, organizationId, deleteAssociatedData, deleteCredential, actor } = params
   const ownedIntegration = and(
     eq(integrations.id, integrationId),
     eq(integrations.organizationId, organizationId),
@@ -179,6 +183,7 @@ export async function disconnectIntegration(params: DisconnectIntegrationParams)
       const deletedCounts = await deleteScannedDataInTx(tx, { integrationId, organizationId })
       const [row] = await tx.delete(integrations).where(ownedIntegration).returning()
       await recordDisconnect(deletedCounts)
+      await deleteCredential()
       return row!
     }
 
@@ -196,6 +201,7 @@ export async function disconnectIntegration(params: DisconnectIntegrationParams)
     }
     // 切断済みの接続をもう一度切断しても、変わるものがないため残さない
     if (existing.status !== 'disconnected') await recordDisconnect({ status: 'disconnected' })
+    await deleteCredential()
     return row!
   })
 }
