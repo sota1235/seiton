@@ -309,7 +309,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | --- | --- | --- |
 | `GET` | `/api/tasks` | 要対応タスクの一覧と種別ごとの件数（クエリ: `type`（種別または `all`）/ `myTask`）。紐付いた Issue（`issueLinks`）と、Issue を操作できるか（`canManageIssues`）、入力の依頼（`inputRequests`）と、依頼できるか（`canRequestInput`）も返す |
 | `POST` | `/api/issue-links` | 対象から Issue を作る（body: `subjectType` / `subjectId`。`inventory:update`。API トークン不可） |
-| `POST` | `/api/input-requests` | 未紐付けの Location の情報の入力を、Slack の DM で依頼する（body: `locationId` / `userId`。`inventory:update`。API トークン不可） |
+| `POST` | `/api/input-requests` | 未紐付けの Location の情報の入力を、Slack の DM で依頼する（body: `locationId` / `userId`。`inventory:update`。API トークン不可）。1 人 1 時間 30 件を超えると 429（`TOO_MANY_REQUESTS`） |
 | `DELETE` | `/api/issue-links/:id` | Issue との紐付けを解除する。GitHub の Issue は残る（`inventory:update`。API トークン不可） |
 
 選んだ種別の行だけを `tasks` に返し、`counts` には全種別の件数を入れる。
@@ -451,7 +451,7 @@ Credential の作成・更新で受け取る `permissions` は、`{ source, summ
 | --- | --- | --- |
 | `GET` | `/api/internal/locations/:locationId` | Enrichment 用の Location 情報取得 |
 | `POST` | `/api/internal/enrichment` | Slack での Enrichment 完了データを受け取り NHI を更新 |
-| `POST` | `/api/internal/input-requests/:locationId/forward` | 入力の依頼を転送する（body: `targetSlackUserId`）。同じ組織のメンバーでなければ 400（`TARGET_NOT_A_MEMBER`）、今の宛先でなければ 409（`REQUEST_NOT_CURRENT`） |
+| `POST` | `/api/internal/input-requests/:locationId/forward` | 入力の依頼を転送する（body: `targetSlackUserId`）。同じ組織のメンバーでなければ 400（`TARGET_NOT_A_MEMBER`）、今の宛先でなければ 409（`REQUEST_NOT_CURRENT`）、1 人 1 時間 30 件を超えると 429（`TOO_MANY_REQUESTS`） |
 | `POST` | `/api/internal/input-requests/:locationId/decline` | 入力の依頼に「わからない」と回答する。今の宛先でなければ 409（`REQUEST_NOT_CURRENT`） |
 | `GET` | `/api/internal/credential-options` | 入力モーダル用のサービス・キータイプの選択肢 |
 | `GET` | `/api/internal/teams` | 入力モーダル用のチーム一覧 |

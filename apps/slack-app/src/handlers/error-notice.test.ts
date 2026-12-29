@@ -35,6 +35,7 @@ describe('notifyHandlerError', () => {
     ['TARGET_NOT_A_MEMBER', '転送できませんでした'],
     ['ALREADY_LINKED', 'すでに seiton に登録されています'],
     ['LOCATION_NOT_FOUND', '見つかりません'],
+    ['TOO_MANY_REQUESTS', '30 件まで'],
     ['UNKNOWN_CODE', '処理に失敗しました'],
   ])('web が %s を返したら、対処の分かる文言で伝える', async (code, expected) => {
     await notifyHandlerError({

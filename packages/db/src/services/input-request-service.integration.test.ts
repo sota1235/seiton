@@ -8,6 +8,7 @@ import {
   declineInputRequest,
   identityCredentials,
   identityLocations,
+  INPUT_REQUESTS_PER_HOUR,
   linkLocationToCredential,
   listInputRequests,
   locationTypes,
@@ -139,6 +140,35 @@ describe('入力の依頼（実 DB）', () => {
 
     await unlinkLocationFromCredential(link)
     expect(await list()).toEqual([])
+  })
+
+  it('1 人が 1 時間に送れる数を超えると断り、ほかの人の依頼と 1 時間より前の依頼は数えない', async () => {
+    const sent = (actorId: string, count: number, minutesAgo: number) =>
+      db.insert(auditLogs).values(
+        Array.from({ length: count }, () => ({
+          id: createId(),
+          organizationId: org.organizationId,
+          actorType: 'user',
+          actorId,
+          action: 'input_request.send',
+          resourceType: 'identity_location',
+          resourceId: createId(),
+          createdAt: new Date(Date.now() - minutesAgo * 60_000),
+        })),
+      )
+    await sent(org.requester, INPUT_REQUESTS_PER_HOUR - 1, 50)
+    await sent(org.requester, 5, 70)
+    await sent(org.bob, INPUT_REQUESTS_PER_HOUR, 10)
+
+    await request(org.alice)
+    await expect(request(org.alice)).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' })
+    expect(send).toHaveBeenCalledTimes(1)
+
+    // 転送も、転送した人の数に含める
+    await sent(org.alice, INPUT_REQUESTS_PER_HOUR, 10)
+    await expect(request(org.bob, { actor: slack(org.alice), isForward: true })).rejects.toMatchObject({
+      code: 'TOO_MANY_REQUESTS',
+    })
   })
 
   it('依頼と「わからない」を、Location の変更履歴に残す', async () => {

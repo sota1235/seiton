@@ -129,7 +129,13 @@ export async function declineInput(params: {
 /** 該当しなければ null を返す */
 export function inputRequestErrorResponse(err: unknown): NextResponse | null {
   if (err instanceof InputRequestError) {
-    const status = { LOCATION_NOT_FOUND: 404, ALREADY_LINKED: 409, TARGET_NOT_A_MEMBER: 400, REQUEST_NOT_CURRENT: 409 }
+    const status = {
+      LOCATION_NOT_FOUND: 404,
+      ALREADY_LINKED: 409,
+      TARGET_NOT_A_MEMBER: 400,
+      REQUEST_NOT_CURRENT: 409,
+      TOO_MANY_REQUESTS: 429,
+    }
     return NextResponse.json({ error: err.message, code: err.code }, { status: status[err.code] })
   }
   if (err instanceof InputRequestDeliveryError) {
