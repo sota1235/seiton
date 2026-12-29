@@ -316,12 +316,12 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
-| `GET` | `/api/tasks` | 要対応タスクの一覧と種別ごとの件数（クエリ: `type`（種別または `all`）/ `myTask` / `page` / `limit`（既定 20、最大 100））。紐付いた Issue（`issueLinks`）と、Issue を操作できるか（`canManageIssues`）、入力の依頼（`inputRequests`）と、依頼できるか（`canRequestInput`）も返す |
+| `GET` | `/api/tasks` | 要対応タスクの一覧と種別ごとの件数（クエリ: `type`（種別または `all`）/ `myTask` / `page` / `limit`（既定 20、最大 100。どちらもなければ全件））。紐付いた Issue（`issueLinks`）と、Issue を操作できるか（`canManageIssues`）、入力の依頼（`inputRequests`）と、依頼できるか（`canRequestInput`）も返す |
 | `POST` | `/api/issue-links` | 対象から Issue を作る（body: `subjectType` / `subjectId`。`inventory:update`。API トークン不可） |
 | `POST` | `/api/input-requests` | 未紐付けの Location の情報の入力を、Slack の DM で依頼する（body: `locationId` / `userId`。`inventory:update`。API トークン不可）。1 人 1 時間 30 件を超えると 429（`TOO_MANY_REQUESTS`） |
 | `DELETE` | `/api/issue-links/:id` | Issue との紐付けを解除する。GitHub の Issue は残る（`inventory:update`。API トークン不可） |
 
-選んだ種別の行のうち、指定したページの分だけを `tasks` に返す。行は種別の順（§2.2 の表の順）に並べ、種別の中では登録の新しい順にする（`expiring_soon` は期限の早い順、`leaked` は状態の順）。ページ数は `pagination`（`page` / `limit` / `totalCount` / `totalPages`）に、全種別の件数は `counts` に入れる。DB からは件数と、ページに入る行だけを取得する。
+選んだ種別の行のうち、指定したページの分だけを `tasks` に返す。行は種別の順（§2.2 の表の順）に並べ、種別の中では登録の新しい順にする（`expiring_soon` は期限の早い順、`leaked` は状態の順）。ページ数は `pagination`（`page` / `limit` / `totalCount` / `totalPages`）に、全種別の件数は `counts` に入れる。DB からは件数と、ページに入る行だけを取得する。`page` も `limit` もなければ全件を返す（公開済みの CLI 0.1.0 がページを指定できないため）。
 
 ### 3.3 インベントリ
 

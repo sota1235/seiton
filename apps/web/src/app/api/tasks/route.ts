@@ -124,14 +124,17 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
     })),
   ]
   const selected = sources.filter(({ taskType }) => type === 'all' || type === taskType)
-  const { page, limit } = pageQuery
+  const totalCount = selected.reduce((sum, { count }) => sum + count, 0)
+  // ページを指定できない公開済みの CLI（0.1.0）が残りを取れなくならないよう、指定がなければ全件を返す
+  const isPaged = url.searchParams.has('page') || url.searchParams.has('limit')
+  const { page, limit } = isPaged ? pageQuery : { page: 1, limit: Math.max(1, totalCount) }
   const tasks = await loadTasksInRange(selected, { limit, offset: (page - 1) * limit })
   const counts = [{ taskType: 'leaked', count: leaks.open.length }, ...otherCounts]
 
   return NextResponse.json({
     tasks,
     // 対応不要にした漏洩も返すときは counts と一致しないため、ページ数はこちらから求める
-    pagination: paginationOf(pageQuery, selected.reduce((sum, { count }) => sum + count, 0)),
+    pagination: paginationOf({ page, limit }, totalCount),
     issueLinks,
     inputRequests,
     // 未紐付けの Location の情報の入力を、Slack で依頼できるか

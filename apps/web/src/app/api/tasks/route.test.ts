@@ -292,7 +292,7 @@ describe('GET /api/tasks', () => {
       all: 13,
       ...Object.fromEntries(TASK_TYPES.map((type) => [type, 1])),
     })
-    expect(body.pagination).toEqual({ page: 1, limit: 20, totalCount: 13, totalPages: 1 })
+    expect(body.pagination).toEqual({ page: 1, limit: 13, totalCount: 13, totalPages: 1 })
   })
 
   it('ページに入る種別だけを、入る範囲だけ取得する', async () => {
@@ -316,6 +316,19 @@ describe('GET /api/tasks', () => {
     await GET(createRequest('http://localhost/api/tasks?page=4&limit=10'), { params: Promise.resolve({}) })
     expect(mocks.getUnlinkedTasks).not.toHaveBeenCalled()
     expect(mocks.getRotationDueTasks).toHaveBeenLastCalledWith('org-1', undefined, { limit: 10, offset: 1 })
+  })
+
+  it('ページの指定がなければ、件数が多くても全件を取得する', async () => {
+    mocks.countUnlinkedTasks.mockResolvedValue(300)
+
+    const load = async (query: string) =>
+      (await GET(createRequest(`http://localhost/api/tasks?${query}`), { params: Promise.resolve({}) })).json()
+
+    expect((await load('type=unlinked')).pagination).toEqual({ page: 1, limit: 300, totalCount: 300, totalPages: 1 })
+    expect(mocks.getUnlinkedTasks).toHaveBeenLastCalledWith('org-1', undefined, { limit: 300, offset: 0 })
+    expect((await load('type=unlinked&page=2')).pagination).toEqual({ page: 2, limit: 20, totalCount: 300, totalPages: 15 })
+    mocks.countUnlinkedTasks.mockResolvedValue(0)
+    expect(await load('type=unlinked')).toMatchObject({ tasks: [], pagination: { totalPages: 0 } })
   })
 
   it('漏洩も区切って返し、対応不要にしたものを含めたときはその分もページ数に数える', async () => {
