@@ -42,6 +42,23 @@ export const SelectField: Story = {
   },
 }
 
+/** 絞り込みに使う幅。長い選択肢は記号に重ならず、途中で省略される */
+export const SelectWidths: Story = {
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Select aria-label="ステータス" className="w-auto">
+        <option>稼働中のみ</option>
+      </Select>
+      <Select aria-label="タイプ" className="w-auto" disabled>
+        <option>すべてのタイプ</option>
+      </Select>
+      <Select aria-label="サービス" className="w-40">
+        <option>とても長い名前のカスタムサービス</option>
+      </Select>
+    </div>
+  ),
+}
+
 export const TextareaField: Story = {
   args: { htmlFor: 'memo', label: '説明', children: <Textarea id="memo" rows={3} /> },
 }
