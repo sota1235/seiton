@@ -294,7 +294,8 @@ test.describe('seiton CLI', () => {
 
     const imported = await startCliWithEnv(env, configDir, ...command).finished
     expect(imported.exitCode, imported.stderr).toBe(0)
-    expect(JSON.parse(imported.stdout)).toMatchObject({ created: 0, updated: 2, keys })
+    // キーが台帳にあるかどうかは返さない
+    expect(JSON.parse(imported.stdout)).toEqual({ created: 0, updated: 2, skipped: [], unsupportedRules: {} })
     for (const denied of [['whoami'], ['credential', 'list']]) {
       const { exitCode, stderr } = await startCliWithEnv(env, configDir, ...denied).finished
       expect(exitCode).toBe(4)
