@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Search } from 'lucide-react'
+import { ChevronDown, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const CONTROL_CLASS = cn(
@@ -25,8 +25,17 @@ export function SearchInput({ className, ...props }: React.ComponentProps<'input
   )
 }
 
+/** 選択欄。ブラウザ標準の記号は枠の右端に詰まるため、消して自前で置く。`className` は外枠に付き、幅の指定に使う */
 export function Select({ className, ...props }: React.ComponentProps<'select'>) {
-  return <select className={cn(CONTROL_CLASS, 'h-9', className)} {...props} />
+  return (
+    <div className={cn('relative w-full', className)}>
+      <select className={cn(CONTROL_CLASS, 'peer h-9 appearance-none truncate pr-9')} {...props} />
+      <ChevronDown
+        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground peer-disabled:opacity-50"
+        aria-hidden="true"
+      />
+    </div>
+  )
 }
 
 export function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {

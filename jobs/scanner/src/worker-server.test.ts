@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   enqueueDailyScans: vi.fn(),
   handleScanJob: vi.fn(),
   notifyDeadlines: vi.fn(),
+  notifyLeaks: vi.fn(),
   syncIssues: vi.fn(),
 }))
 
@@ -14,6 +15,7 @@ vi.mock('./worker-handlers', () => ({
   handleScanJob: mocks.handleScanJob,
 }))
 vi.mock('./deadline-notification', () => ({ notifyDeadlines: mocks.notifyDeadlines }))
+vi.mock('./leak-notification', () => ({ notifyLeaks: mocks.notifyLeaks }))
 vi.mock('./issue-sync', () => ({ syncIssues: mocks.syncIssues }))
 
 const { createWorkerServer } = await import('./worker-server')
@@ -55,14 +57,56 @@ describe('createWorkerServer', () => {
     return (result: DrainResult) => finish(result)
   }
 
-  it('/drain はキューを処理し、件数を返す', async () => {
+  it('/drain はキューを処理して漏洩を通知し、件数を返す', async () => {
+    const leakNotifications = { sent: 1, failed: 0, noSlackAccount: 0 }
+    mocks.notifyLeaks.mockResolvedValue(leakNotifications)
     drainScanQueue.mockResolvedValue({ processed: 2, failed: 1, drained: true })
 
     expect(await post('/drain')).toEqual({
       status: 200,
-      body: { status: 'ok', processed: 2, failed: 1, drained: true, reran: false },
+      body: { status: 'ok', processed: 2, failed: 1, drained: true, reran: false, leakNotifications },
     })
     expect(drainScanQueue).toHaveBeenCalledExactlyOnceWith(mocks.handleScanJob, { maxMillis: expect.any(Number) })
+  })
+
+  it('漏洩の通知は、スキャンの処理中でも行うが並走させない', async () => {
+    const finish = holdFirstDrain()
+    const first = post('/drain')
+    await vi.waitFor(() => expect(mocks.notifyLeaks).toHaveBeenCalledTimes(1))
+
+    let finishNotify!: () => void
+    mocks.notifyLeaks.mockReturnValueOnce(new Promise<void>((resolve) => (finishNotify = resolve)))
+    const second = post('/drain')
+    await vi.waitFor(() => expect(mocks.notifyLeaks).toHaveBeenCalledTimes(2))
+    expect((await post('/drain')).body).toMatchObject({ leakNotifications: null })
+    expect(mocks.notifyLeaks).toHaveBeenCalledTimes(2)
+
+    finishNotify()
+    finish(EMPTY)
+    await Promise.all([first, second])
+  })
+
+  it('スキャンの処理に失敗しても、漏洩の通知が終わるまで応答しない', async () => {
+    drainScanQueue.mockRejectedValueOnce(new Error('not started'))
+    let finishNotify!: () => void
+    mocks.notifyLeaks.mockReturnValueOnce(new Promise<void>((resolve) => (finishNotify = resolve)))
+    let responded = false
+    const response = post('/drain').then((result) => {
+      responded = true
+      return result
+    })
+    await vi.waitFor(() => expect(drainScanQueue).toHaveBeenCalled())
+    // 別のリクエストが往復する間に、応答していないことを確かめる
+    await fetch(`${baseUrl}/healthz`)
+    expect(responded).toBe(false)
+
+    finishNotify()
+    expect((await response).status).toBe(500)
+  })
+
+  it('漏洩の通知に失敗しても、スキャンの処理は成功として返す', async () => {
+    mocks.notifyLeaks.mockRejectedValueOnce(new Error('boom'))
+    expect(await post('/drain')).toMatchObject({ status: 200, body: { drained: true, leakNotifications: null } })
   })
 
   it('処理中に呼ばれても並走させず、終わってからもう一度だけ処理する', async () => {

@@ -22,6 +22,7 @@
 - scanner は HTTP サーバー（`jobs/scanner/src/worker.ts`）で、**呼び出されたときだけ** PostgreSQL 上のキュー（pg-boss）の `scan` を空になるまで処理する。Cloud Run では Service（min=0）としてデプロイし、常駐はしない
 - キューの処理: Cloud Scheduler が 2 分ごとに `POST /drain` を呼ぶ
 - 定期実行: Cloud Scheduler が毎日 2:00 JST に `POST /enqueue/daily` を呼ぶ。scanner が全テナント・全インテグレーションを列挙し、1 インテグレーション = 1 ジョブとして投入してから処理する
+- 漏洩の通知: `POST /drain` のたびに、新しく見つかった漏洩を Slack に送る（`docs/specs/spec-leak-matching.md` §7）
 - 期限の通知: Cloud Scheduler が毎日 9:00 JST に `POST /notify/daily` を呼ぶ（`docs/specs/spec-slack-app.md` §7）
 - Issue の同期: Cloud Scheduler が 5 分ごとに `POST /sync/issues` を呼ぶ（`docs/specs/spec-issue-tracker.md` §7）
 - 手動実行: Web UI の「スキャン実行」ボタン → `POST /api/integrations/:id/scan` → ジョブをキューに投入して **202 Accepted** を返す（web プロセス内ではスキャンしない）

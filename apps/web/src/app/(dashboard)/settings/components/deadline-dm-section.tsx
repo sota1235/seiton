@@ -11,7 +11,7 @@ const SAVE_ERROR = '管理者への DM の設定を保存できませんでし�
 
 export type DeadlineDmSectionProps = { initialEnabled: boolean; canManage: boolean }
 
-/** 期限が近い・過ぎた Credential を、その管理者に DM で送るかの設定 */
+/** 期限が近い・過ぎた Credential と、漏洩した Credential を、その管理者に DM で送るかの設定 */
 export function DeadlineDmSection({ initialEnabled, canManage }: DeadlineDmSectionProps) {
   const [enabled, setEnabled] = useState(initialEnabled)
   const [saving, setSaving] = useState(false)
@@ -39,7 +39,7 @@ export function DeadlineDmSection({ initialEnabled, canManage }: DeadlineDmSecti
   return (
     <Section title="管理者への DM" data-testid="deadline-dm-section">
       <p className="mb-4 text-sm text-muted-foreground">
-        期限が近い・過ぎた Credential を、その管理者に Slack の DM で送ります。毎週月曜にまとめて送り、期限の当日にも送ります。{' '}
+        Credential の期限と漏洩を、その管理者に Slack の DM で送ります。期限は毎週月曜と当日に、漏洩は見つかったときに送ります。{' '}
         <DocsLink slug="settings/slack-notification" label="DM の宛先と内容を見る" />
       </p>
       {error && <ErrorBanner message={error} className="mb-3" />}
