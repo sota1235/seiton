@@ -164,12 +164,15 @@ describe('画面からドキュメントへのリンク', () => {
       .readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.tsx') && !/\.(test|stories)\.tsx$/.test(file))
       .flatMap((file) =>
-        [...fs.readFileSync(path.join(srcDir, file), 'utf8').matchAll(/<DocsLink\s+slug="([^"]+)"/g)].map((m) => m[1]!),
+        // slug={条件 ? 'a/b' : 'c/d'} のように選ぶ書き方も拾う
+        [...fs.readFileSync(path.join(srcDir, file), 'utf8').matchAll(/<DocsLink\s+slug=("[^"]+"|\{[^}]+\})/g)].flatMap(
+          (m) => [...m[1]!.matchAll(/["']([\w-]+\/[\w-]+)["']/g)].map((slug) => slug[1]!),
+        ),
       ),
   )
 
   it('リンクを読み取れている', () => {
-    expect([...slugs]).toEqual(expect.arrayContaining(['integrations/aws', 'settings/api-tokens']))
+    expect([...slugs]).toEqual(expect.arrayContaining(['integrations/aws', 'settings/api-tokens', 'integrations/github-issues']))
   })
 
   it.each([...slugs])('%s がある', async (slug) => {

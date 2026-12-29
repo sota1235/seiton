@@ -754,6 +754,34 @@ test.describe('インテグレーション', () => {
 
     await disconnectFromDetail(page, displayName)
   })
+
+  test('保存済みの認証情報を削除すると、未設定に戻る', async ({ page }) => {
+    const displayName = uniqueName('GitHub-CredDelete')
+    await page.goto('/integrations')
+    await connectGitHubIntegration(page, displayName)
+    await openIntegrationDetail(page, displayName)
+
+    const row = settingRow(page, '認証情報')
+    await expect(row.getByRole('link', { name: 'インベントリで見る' })).toBeVisible()
+
+    // 確認を取り消したら削除しない
+    await row.getByRole('button', { name: '更新する' }).click()
+    const dialog = page.getByRole('dialog')
+    page.once('dialog', (d) => d.dismiss())
+    await dialog.getByRole('button', { name: '認証情報を削除する' }).click()
+    await expect(dialog).toBeVisible()
+
+    page.once('dialog', (d) => d.accept())
+    await dialog.getByRole('button', { name: '認証情報を削除する' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(row).toContainText('未設定')
+    await expect(row.getByRole('button', { name: '設定する' })).toBeVisible()
+    // 預かっていないキーを、接続中のキーとして案内しない
+    await expect(row.getByRole('link', { name: 'インベントリで見る' })).toBeHidden()
+
+    await page.goto('/integrations')
+    await expect(integrationRow(page, displayName)).toContainText('認証情報未設定')
+  })
 })
 
 async function connectAWSIntegration(

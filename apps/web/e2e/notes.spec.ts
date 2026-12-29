@@ -306,4 +306,82 @@ test.describe('ノート管理', () => {
     await expect(page.getByRole('link', { name: title })).toBeVisible()
     await expect(page).not.toHaveURL(/page=/)
   })
+
+  test('アーカイブしたノートを復元できる', async ({ page, request }) => {
+    const title = uniqueName('Note')
+    const note = await createNote(request, title)
+    const archived = await request.patch(`/api/notes/${note.id}`, { data: { status: 'archived' } })
+    expect(archived.ok()).toBe(true)
+
+    await page.goto(`/notes/${note.id}`)
+    await page.getByRole('button', { name: '復元する' }).click()
+    await expect(page.getByRole('button', { name: 'アーカイブする' })).toBeVisible()
+
+    // 既定（有効なノート）の一覧に戻る
+    await page.goto('/notes')
+    await page.getByLabel('ノートを検索').fill(title)
+    await expect(page.getByRole('link', { name: title })).toBeVisible()
+  })
+
+  test('ノートをカテゴリで絞り込める', async ({ page, request }) => {
+    const keyword = uniqueName('Note')
+    for (const category of ['audit', 'project']) {
+      const res = await request.post('/api/notes', { data: { title: `${keyword}-${category}`, category } })
+      expect(res.ok()).toBe(true)
+    }
+
+    await page.goto('/notes')
+    await page.getByLabel('ノートを検索').fill(keyword)
+    await expect(page.getByRole('link', { name: `${keyword}-project` })).toBeVisible()
+    await page.getByRole('combobox', { name: 'カテゴリ' }).selectOption({ label: '監査' })
+    await expect(page.getByRole('link', { name: `${keyword}-project` })).toBeHidden()
+    await expect(page.getByRole('link', { name: `${keyword}-audit` })).toBeVisible()
+  })
+
+  test('テンプレートを追加・編集し、ノートの作成に使ってから削除できる', async ({ page }) => {
+    const templateName = uniqueName('Template')
+    const renamed = `${templateName}-v2`
+
+    await page.goto('/notes')
+    await page.getByRole('button', { name: 'テンプレートを管理' }).click()
+    const manager = page.getByRole('dialog')
+    await manager.getByRole('button', { name: 'テンプレートを追加' }).click()
+    await manager.getByLabel('テンプレート名').fill(templateName)
+    await manager.getByLabel('本文').fill('## 失効手順')
+    await manager.getByRole('button', { name: '保存する' }).click()
+
+    await manager.getByRole('button', { name: `${templateName} を編集` }).click()
+    await expect(manager.getByLabel('本文')).toHaveValue('## 失効手順')
+    await manager.getByLabel('テンプレート名').fill(renamed)
+    await manager.getByLabel('本文').fill('## 失効手順（改訂）')
+    await manager.getByRole('button', { name: '保存する' }).click()
+    await expect(manager.getByText(renamed, { exact: true })).toBeVisible()
+    await manager.getByRole('button', { name: '閉じる' }).click()
+
+    await page.getByRole('button', { name: 'ノートを作成' }).click()
+    const creator = page.getByRole('dialog')
+    const title = uniqueName('Note')
+    const body = creator.getByLabel('メモ', { exact: true })
+    await creator.getByLabel('タイトル').fill(title)
+    await body.fill('手入力のメモ')
+
+    // 手入力のメモは、確認を取り消せば残る
+    page.once('dialog', (d) => d.dismiss())
+    await creator.getByLabel('メモのテンプレート').selectOption({ label: renamed })
+    await expect(body).toHaveValue('手入力のメモ')
+    await expect(creator.getByLabel('メモのテンプレート')).toHaveValue('')
+
+    page.once('dialog', (d) => d.accept())
+    await creator.getByLabel('メモのテンプレート').selectOption({ label: renamed })
+    await expect(body).toHaveValue('## 失効手順（改訂）')
+    await creator.getByRole('button', { name: '作成する' }).click()
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '失効手順（改訂）' })).toBeVisible()
+
+    await page.goto('/notes')
+    await page.getByRole('button', { name: 'テンプレートを管理' }).click()
+    page.once('dialog', (d) => d.accept())
+    await manager.getByRole('button', { name: `${renamed} を削除` }).click()
+    await expect(manager.getByText(renamed, { exact: true })).toBeHidden()
+  })
 })

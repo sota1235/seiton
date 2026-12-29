@@ -98,9 +98,10 @@ export async function listScanLogs(params: ListScanLogsParams): Promise<ListScan
   ]
   if (cursor) {
     // キーセットページネーション。OR を使わず行値比較で表現する
-    // （.claude/rules/sql-no-or-clause.md。行値比較は複合インデックスも利用できる）
+    // （.claude/rules/sql-no-or-clause.md。行値比較は複合インデックスも利用できる）。
+    // sql に埋め込んだ Date は変換されず、ドライバーがエラーにするため、カラムの変換を通す
     conditions.push(
-      sql`(${scanLogs.startedAt}, ${scanLogs.id}) < (${cursor.startedAt}, ${cursor.id})`,
+      sql`(${scanLogs.startedAt}, ${scanLogs.id}) < (${sql.param(cursor.startedAt, scanLogs.startedAt)}, ${cursor.id})`,
     )
   }
 

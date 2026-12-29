@@ -2,7 +2,14 @@ import { expect, type APIRequestContext } from '@playwright/test'
 import { and, count, eq, ne } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
-import { E2E_ADMIN_USER, E2E_DATABASE_URL, E2E_MEMBER_USER, E2E_ORG, type E2EUser } from './env'
+import {
+  E2E_ADMIN_USER,
+  E2E_CREDENTIALS_DB_URL,
+  E2E_DATABASE_URL,
+  E2E_MEMBER_USER,
+  E2E_ORG,
+  type E2EUser,
+} from './env'
 
 /**
  * E2E テスト用ヘルパー。
@@ -589,6 +596,81 @@ export async function seedLocationArchivedByDisabledApi(locationId: string): Pro
   })
 }
 
+/**
+ * 1Password の接続と同期対象のアイテムを直接投入する。同期対象を作るのはスキャナだけのため、画面や API からは用意できない。
+ * tagRemoved はタグが外れたアイテム、missing は 1Password で見つからなくなったアイテムを表す
+ */
+export async function seedOnePasswordIntegration(
+  displayName: string,
+  targets: {
+    title: string
+    status: 'pending' | 'approved' | 'dismissed'
+    tagRemoved?: boolean
+    missing?: boolean
+  }[],
+): Promise<{ integrationId: string }> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { integrations, onepasswordSyncTargets } = await import('@seiton/db')
+  const integrationId = uniqueName('e2e-int')
+  const seenAt = new Date()
+  const earlier = new Date(seenAt.getTime() - 24 * 60 * 60 * 1000)
+  await withDirectDb((db) =>
+    db.transaction(async (tx) => {
+      await tx.insert(integrations).values({
+        id: integrationId,
+        organizationId: E2E_ORG.id,
+        type: 'onepassword',
+        displayName,
+        config: { onepasswordSyncTag: 'seiton' },
+      })
+      await tx.insert(onepasswordSyncTargets).values(
+        targets.map((target, i) => ({
+          id: uniqueName(`e2e-target-${i}`),
+          organizationId: E2E_ORG.id,
+          integrationId,
+          vaultId: 'e2e-vault',
+          vaultName: 'Production',
+          itemId: `e2e-item-${i}`,
+          itemTitle: target.title,
+          status: target.status,
+          lastSeenAt: seenAt,
+          lastTaggedAt: target.tagRemoved ? earlier : seenAt,
+          missingSince: target.missing ? seenAt : null,
+        })),
+      )
+    }),
+  )
+  return { integrationId }
+}
+
+/** 成功したスキャンの履歴を count 件持つ接続を直接投入する。検出の件数は、新しい順に 1001, 1002, … */
+export async function seedIntegrationWithManyScanLogs(
+  displayName: string,
+  count: number,
+): Promise<{ integrationId: string }> {
+  const { integrationId } = await seedIntegrationOnly(displayName)
+  const { scanLogs } = await import('@seiton/db')
+  const now = Date.now()
+  await withDirectDb(async (db) => {
+    await db.insert(scanLogs).values(
+      Array.from({ length: count }, (_, i) => {
+        const startedAt = new Date(now - (i + 1) * 60 * 60 * 1000)
+        return {
+          id: uniqueName(`e2e-log-${i}`),
+          organizationId: E2E_ORG.id,
+          integrationId,
+          status: 'success',
+          trigger: 'scheduled',
+          locationsFound: 1001 + i,
+          startedAt,
+          finishedAt: new Date(startedAt.getTime() + 60 * 1000),
+        }
+      }),
+    )
+  })
+  return { integrationId }
+}
+
 /** 接続中の GitHub Issues をすべて切断済みにする。1 組織に 1 つしか接続できないため、投入の前に呼ぶ */
 export async function clearIssueIntegration(): Promise<void> {
   process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
@@ -620,6 +702,34 @@ export async function seedIssueIntegration(displayName: string, repository: stri
     })
   })
   return { integrationId }
+}
+
+/** 接続の認証情報が保存済みの状態にする。中身を復号する操作には使えない */
+export async function seedStoredCredential(integrationId: string, integrationType: string): Promise<void> {
+  const { integrationCredentials } = await import('@seiton/credentials-db')
+  const client = postgres(E2E_CREDENTIALS_DB_URL, { max: 1 })
+  try {
+    await drizzle(client).insert(integrationCredentials).values({
+      id: uniqueName('e2e-secret'),
+      integrationId,
+      organizationId: E2E_ORG.id,
+      integrationType,
+      encryptedPayload: 'e2e-not-decryptable',
+    })
+  } finally {
+    await client.end()
+  }
+}
+
+/** Issue の作成先を直接書き換える。変更の API は、サーバーが GitHub に問い合わせるため E2E では呼べない */
+export async function setIssueRepository(integrationId: string, repository: string): Promise<void> {
+  const { integrations } = await import('@seiton/db')
+  await withDirectDb(async (db) => {
+    await db
+      .update(integrations)
+      .set({ config: { appId: '123456', installationId: 78901234, issueRepository: repository } })
+      .where(eq(integrations.id, integrationId))
+  })
 }
 
 /** scanner の同期が失敗したときに残す理由を、直接書き込む */
