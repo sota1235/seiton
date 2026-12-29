@@ -40,9 +40,20 @@ export type AuthRouteOptions<
    * トークンで呼べる変更系ルートは api-token-access.test.ts で一覧管理している
    */
   sessionOnly?: boolean
+  /** 用途を限ったスコープのうち、このルートを呼べるもの。書かなければ `read` / `write` のトークンだけが呼べる */
+  tokenScope?: Exclude<ApiTokenScope, 'read' | 'write'>
 }
 
 export type AuthRouteInput<P, B> = RouteInput<AuthContext, P, B>
+
+type TokenAccess = Pick<AuthRouteOptions<undefined, undefined>, 'sessionOnly' | 'tokenScope'>
+
+/** 知らないスコープは何も呼べない扱いにする */
+function isScopeAllowed(scope: ApiTokenScope, method: string, routeScope: TokenAccess['tokenScope']): boolean {
+  if (scope === 'write') return true
+  if (scope === 'read') return method === 'GET' || method === 'HEAD'
+  return scope === routeScope
+}
 
 type AuthSubject = Pick<AuthContext, 'organizationId' | 'userId' | 'actor' | 'token'>
 
@@ -50,7 +61,7 @@ type AuthSubject = Pick<AuthContext, 'organizationId' | 'userId' | 'actor' | 'to
  * リクエストの認証方式を判定し、誰の操作かを返す。
  * API トークンのヘッダがあればそれだけで判定し、無効でもセッションにはフォールバックしない
  */
-async function resolveAuthSubject(req: NextRequest, sessionOnly: boolean): Promise<AuthSubject | NextResponse> {
+async function resolveAuthSubject(req: NextRequest, access: TokenAccess): Promise<AuthSubject | NextResponse> {
   const tokenValue = parseApiTokenHeader(req.headers.get('authorization'))
 
   if (tokenValue !== null) {
@@ -59,11 +70,11 @@ async function resolveAuthSubject(req: NextRequest, sessionOnly: boolean): Promi
     // 拒否されるリクエストを繰り返しても DB に負荷がかかるため、ほかの判定より先に数える
     const limited = limitApiToken(result.token.id, req.method)
     if (limited) return limited
-    if (sessionOnly) return tokenErrorResponse('TOKEN_NOT_ALLOWED', 403)
+    if (access.sessionOnly) return tokenErrorResponse('TOKEN_NOT_ALLOWED', 403)
 
     const { id, name, scope, expiresAt, userId, organizationId } = result.token
     // ルートごとの判定漏れを防ぐため、スコープはここで一律に強制する
-    if (scope !== 'write' && req.method !== 'GET' && req.method !== 'HEAD') {
+    if (!isScopeAllowed(scope, req.method, access.tokenScope)) {
       return tokenErrorResponse('TOKEN_SCOPE', 403)
     }
 
@@ -91,8 +102,8 @@ async function resolveAuthSubject(req: NextRequest, sessionOnly: boolean): Promi
  * 再ログインを促す 401 を返す。
  * role は DB から毎リクエスト取得し、ログイン後の role 変更を即時反映する。
  */
-async function resolveAuthContext(req: NextRequest, sessionOnly: boolean): Promise<AuthContext | NextResponse> {
-  const subject = await resolveAuthSubject(req, sessionOnly)
+async function resolveAuthContext(req: NextRequest, access: TokenAccess): Promise<AuthContext | NextResponse> {
+  const subject = await resolveAuthSubject(req, access)
   if (subject instanceof NextResponse) return subject
 
   const org = await db.query.organizations.findFirst({
@@ -149,8 +160,7 @@ export function withAuth<
   maybeHandler?: (input: AuthRouteInput<P, B>) => Promise<Response>,
 ): RouteHandler {
   return async (req: NextRequest, ctx: RouteContext) => {
-    const sessionOnly = typeof optionsOrHandler !== 'function' && optionsOrHandler.sessionOnly === true
-    const authCtx = await resolveAuthContext(req, sessionOnly)
+    const authCtx = await resolveAuthContext(req, typeof optionsOrHandler === 'function' ? {} : optionsOrHandler)
     if (authCtx instanceof NextResponse) return authCtx
 
     if (typeof optionsOrHandler === 'function') {

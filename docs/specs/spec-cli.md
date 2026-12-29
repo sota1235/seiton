@@ -115,7 +115,7 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 | 形式 | `seiton_pat_` + 43 文字（32 バイトの乱数を base64url）。固定プレフィックスにより GitHub Secret Scanning のカスタムパターンや `gitleaks` に登録できる |
 | 保存 | SHA-256 ハッシュ（hex 64 文字）と末尾 4 文字（hint）のみ。**値は保存しない**（設計ルール「NHI の値は DB に保存しない」に準拠） |
 | 有効期限 | 既定 90 日、最大 365 日。無期限は選べない |
-| スコープ | `read` / `write` の 2 値。`write` は `read` を含む |
+| スコープ | `read` / `write` / `leak_import`。`write` は `read` を含む。`leak_import` は CI 用で、漏洩したキーの取り込みだけができる（[spec-leak-matching.md](spec-leak-matching.md) §6）。CLI のブラウザログインでは選べない |
 | 失効 | UI から即時失効（`revoked_at`）。ユーザーの削除・ロール変更は毎リクエストの DB 参照で即時反映（既存 `withAuth` と同じ） |
 | 最終使用 | `last_used_at` を更新する。書き込み負荷を抑えるため、前回更新から 5 分以上経過したときだけ更新する |
 | 上限 | 1 ユーザーあたり有効トークン 10 個まで（放置トークンの増殖防止） |
@@ -125,7 +125,7 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 - `Authorization: Bearer seiton_pat_...`（CLI のアクセストークンは `seiton_at_...`。以下、同じ扱い）ヘッダがあれば PAT 認証、無ければ従来のセッション Cookie 認証にフォールバックする。両方あれば PAT を優先する
 - PAT 認証の流れ: プレフィックス確認 → SHA-256 → `api_tokens.token_hash` で検索 → 失効・期限切れなら 401 → 紐づくユーザーとロールを DB から取得 → `AuthContext` を組み立てる
 - `AuthContext` に `actor`（§7.4）と `token`（`id` / `name` / `scope` / `expiresAt`。セッションなら `null`）を追加する。PAT のヘッダがあれば、無効でもセッションにはフォールバックしない
-- **スコープの強制は `withAuth` 内で一律に行う**: `read` トークンで `GET` / `HEAD` 以外のメソッドを呼ぶと 403 `{ error: 'Forbidden', code: 'TOKEN_SCOPE' }`。ルートごとに判定を書かない（漏れを防ぐ）。RBAC の `requirePermission` はこれとは独立に従来通り動く
+- **スコープの強制は `withAuth` 内で一律に行う**: `read` トークンで `GET` / `HEAD` 以外のメソッドを呼ぶと 403 `{ error: 'Forbidden', code: 'TOKEN_SCOPE' }`。ルートごとに判定を書かない（漏れを防ぐ）。`leak_import` は `withAuth` の `tokenScope` で許可したルートだけを呼べ、ほかは `GET` も 403 にする。RBAC の `requirePermission` はこれとは独立に従来通り動く
 - PAT を受け付けないルート: `/api/auth/*`（Auth.js）、`/api/internal/*`（slack-app 専用の秘密）に加え、画面からだけ行う操作（トークンの発行・失効、CLI ログインの承認、ロール・チームの変更、サービス設定、ノートのテンプレート、インテグレーションの接続・認証情報・切断）。`withAuth` の `sessionOnly` で指定し、403 `TOKEN_NOT_ALLOWED` を返す。PAT で呼べる変更系ルートは `api-token-access.test.ts` で一覧管理し、追加時に判断を強制する
 - CSRF: Bearer ヘッダはブラウザが自動付与しないため、PAT 経路に CSRF 対策は不要
 - 失敗時のレスポンスは既存と同じ `{ error: string }` に `code` を追加する（`TOKEN_EXPIRED` / `TOKEN_REVOKED` / `TOKEN_SCOPE` / `TOKEN_INVALID` / `TOKEN_NOT_ALLOWED`。更新では `TOKEN_REUSED` も。回数の上限は §7.6）。CLI はこの `code` でヒントを出し分ける（§8.4）
@@ -392,7 +392,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 {
   "error": {
     "code": "TOKEN_SCOPE",
-    "message": "This API token is read-only. Run `seiton auth login` again and approve it with write scope.",
+    "message": "The scope of this API token does not allow this. Run `seiton auth login` again and approve it with write scope.",
     "status": 403,
     "details": { "fieldErrors": {}, "formErrors": [] }
   }
@@ -431,7 +431,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 | `name` | varchar(100) | 用途（例: `claude-code on macbook`） |
 | `token_hash` | varchar(64) UNIQUE | SHA-256 hex |
 | `identifier_hint` | varchar(50) | 末尾 4 文字 |
-| `scope` | varchar(50) | `read` / `write` |
+| `scope` | varchar(50) | `read` / `write` / `leak_import` |
 | `expires_at` | timestamptz NOT NULL | CLI のログインでは、使わないまま過ぎると切れる日時（更新のたびに延びる） |
 | `last_used_at` | timestamptz | |
 | `revoked_at` | timestamptz | |
@@ -559,7 +559,7 @@ API トークン（CLI のアクセストークンを含む）ごとに、全体
 |---|---|
 | `UNAUTHORIZED` / `TOKEN_INVALID` | `Run \`seiton auth login\` (or set SEITON_TOKEN).` |
 | `TOKEN_EXPIRED` / `TOKEN_REVOKED` | `The token expired/was revoked. Run \`seiton auth login\`, or ask the user to issue a new one.` |
-| `TOKEN_SCOPE` | `This API token is read-only. Run \`seiton auth login\` again and approve it with write scope.` |
+| `TOKEN_SCOPE` | `The scope of this API token does not allow this. Run \`seiton auth login\` again and approve it with write scope.` |
 | `TOKEN_NOT_ALLOWED` | `This operation is only available in the web UI.` |
 | `FORBIDDEN`（RBAC） | サーバーのメッセージ。無ければ `Your role is not allowed to do this. Ask an admin.` |
 | `NOT_FOUND` | `Use the matching \`list\` command to find a valid id.` |

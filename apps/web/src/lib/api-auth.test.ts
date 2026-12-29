@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
+import type { ApiTokenScope } from '@seiton/shared'
 import { withAuth, type AuthContext } from './api-auth'
 
 const mockOrgFindFirst = vi.hoisted(() => vi.fn())
@@ -253,7 +254,7 @@ describe('withAuth（API トークン）', () => {
     }) as unknown as NextRequest
   }
 
-  function mockToken(scope: 'read' | 'write') {
+  function mockToken(scope: ApiTokenScope) {
     mockAuthenticateApiToken.mockResolvedValue({
       ok: true,
       token: { id: 'tok-1', organizationId: 'org-1', userId: 'user-1', name: 'laptop', scope, expiresAt },
@@ -325,6 +326,34 @@ describe('withAuth（API トークン）', () => {
     const res = await withAuth(handler)(tokenRequest(), mockCtx)
 
     expect(res.status).toBe(200)
+  })
+
+  it.each(['GET', 'POST'])('leak_import スコープは、許可していないルートの %s を 403 TOKEN_SCOPE で拒否する', async (method) => {
+    mockToken('leak_import')
+    const handler = vi.fn()
+    for (const route of [withAuth(handler), withAuth({}, handler)]) {
+      const res = await route(tokenRequest(method), mockCtx)
+      expect(res.status).toBe(403)
+      expect(await res.json()).toMatchObject({ code: 'TOKEN_SCOPE' })
+    }
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('leak_import スコープは、許可したルートだけを呼べる。ロールの権限は超えられない', async () => {
+    mockToken('leak_import')
+    const handler = vi.fn().mockResolvedValue(new Response('ok'))
+    const options = { tokenScope: 'leak_import' } as const
+    expect((await withAuth(options, handler)(tokenRequest('POST'), mockCtx)).status).toBe(200)
+
+    const res = await withAuth({ ...options, permission: ['settings', 'create'] }, handler)(tokenRequest('POST'), mockCtx)
+    expect(res.status).toBe(403)
+    expect(handler).toHaveBeenCalledOnce()
+  })
+
+  it('tokenScope を指定したルートでも、read スコープでは変更できない', async () => {
+    mockToken('read')
+    const res = await withAuth({ tokenScope: 'leak_import' }, vi.fn())(tokenRequest('POST'), mockCtx)
+    expect(res.status).toBe(403)
   })
 
   it('write スコープでもロールの権限は超えられない', async () => {

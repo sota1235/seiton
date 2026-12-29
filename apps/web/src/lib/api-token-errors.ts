@@ -7,7 +7,7 @@ const TOKEN_ERROR_MESSAGES: Record<ApiTokenErrorCode, string> = {
   TOKEN_EXPIRED: 'API token has expired',
   TOKEN_REVOKED: 'API token has been revoked',
   TOKEN_REUSED: 'This login was revoked because an old refresh token was used again',
-  TOKEN_SCOPE: 'This API token is read-only',
+  TOKEN_SCOPE: 'The scope of this API token does not allow this request',
   TOKEN_NOT_ALLOWED: 'API tokens cannot be used for this endpoint',
 }
 

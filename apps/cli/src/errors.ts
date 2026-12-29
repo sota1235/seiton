@@ -86,7 +86,7 @@ export function apiError(status: number, body: ApiErrorBody, baseUrl: string): C
     case 403: {
       const message =
         serverCode === 'TOKEN_SCOPE'
-          ? 'This API token is read-only. Run `seiton auth login` again and approve it with write scope.'
+          ? 'The scope of this API token does not allow this. Run `seiton auth login` again and approve it with write scope.'
           : serverCode === 'TOKEN_NOT_ALLOWED'
             ? `This operation is only available in the web UI (${baseUrl}).`
             : serverMessage && serverMessage !== 'Forbidden'

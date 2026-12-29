@@ -188,6 +188,15 @@ describe('seiton leak import', () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ created: 501, keys: { inInventory: 1, notInInventory: 0 } })
   }, 30_000)
 
+  it('取り込み専用のトークンでは、台帳にあるかどうかを出さない', async () => {
+    const cli = setup({ a: AWS_ID })
+    cli.fetchMock.mockImplementation(async () => jsonResponse({ created: 1, updated: 0, keys: [] }))
+    const result = await cli.importReport([cli.finding('aws-access-token', 'a', 1)])
+
+    expect(result.exitCode).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual({ created: 1, updated: 0, skipped: [], unsupportedRules: {} })
+  })
+
   it('漏洩が無ければ、何も送らず成功する', async () => {
     const cli = setup({ a: 'a' }, '')
     expect((await cli.importReport([])).exitCode).toBe(0)
