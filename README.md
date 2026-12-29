@@ -53,7 +53,11 @@ seiton/
 | パッケージマネージャ | pnpm workspaces |
 | インフラ | Google Cloud（Cloud Run・Cloud SQL・Cloud Scheduler） |
 
-## セットアップ
+## セルフホスティング
+
+自分のクラウドにデプロイする手順は [docs/guides/self-hosting/](docs/guides/self-hosting/README.md) にあります。今は Google Cloud に対応しています。公開しているイメージを使うため、ビルドは要りません。
+
+## 開発環境のセットアップ
 
 ### 前提条件
 
