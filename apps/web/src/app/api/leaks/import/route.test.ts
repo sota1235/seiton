@@ -5,12 +5,13 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   usersFindFirst: vi.fn(),
   importLeakFindings: vi.fn(),
+  authenticateApiToken: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
 vi.mock('@seiton/db', () => ({
   assertValidActor: vi.fn(),
-  authenticateApiToken: vi.fn(),
+  authenticateApiToken: mocks.authenticateApiToken,
   importLeakFindings: mocks.importLeakFindings,
   organizations: { id: 'organizations.id' },
   users: { id: 'users.id', organizationId: 'users.organization_id', role: 'users.role', removedAt: 'users.removed_at' },
@@ -33,8 +34,8 @@ const finding = {
   commitSha: 'a'.repeat(40),
 }
 
-function post(body: unknown) {
-  const req = new Request('http://localhost/api/leaks/import', { method: 'POST', body: JSON.stringify(body) })
+function post(body: unknown, headers: Record<string, string> = {}) {
+  const req = new Request('http://localhost/api/leaks/import', { method: 'POST', headers, body: JSON.stringify(body) })
   return POST(req as unknown as NextRequest, { params: Promise.resolve({}) })
 }
 
@@ -57,6 +58,26 @@ describe('POST /api/leaks/import', () => {
       source: 'gitleaks',
       findings: [{ ...finding, repositoryHost: 'github.com' }],
     })
+  })
+
+  it.each([
+    ['write', { created: 1, updated: 0, keys: [{ identifier: finding.identifier, inInventory: true }] }],
+    ['leak_import', { created: 1, updated: 0, keys: [] }],
+  ])('%s スコープのトークンへの応答。取り込み専用なら台帳にあるかを返さない', async (scope, expected) => {
+    mocks.importLeakFindings.mockResolvedValue({
+      created: 1, updated: 0, keys: [{ identifier: finding.identifier, inInventory: true }],
+    })
+    mocks.authenticateApiToken.mockResolvedValue({
+      ok: true,
+      token: { id: `tok-${scope}`, organizationId: 'org-1', userId: 'user-1', name: 'ci', scope, expiresAt: new Date() },
+    })
+    const res = await post(
+      { source: 'gitleaks', findings: [finding] },
+      { Authorization: `Bearer seiton_pat_${'a'.repeat(43)}` },
+    )
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(expected)
   })
 
   it.each<[string, unknown]>([

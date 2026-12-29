@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { CLI_LOGIN_SCOPES } from '@seiton/shared'
 import { ApiTokenFields, INITIAL_API_TOKEN_INPUT } from '@/components/api-token-fields'
 import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
@@ -80,7 +81,7 @@ export function CliAuthorizeForm({
         自分で <code>seiton auth login</code> を実行した場合だけ承認してください。
       </p>
       {error && <ErrorBanner message={error} />}
-      <ApiTokenFields value={input} onChange={setInput} />
+      <ApiTokenFields value={input} onChange={setInput} scopes={CLI_LOGIN_SCOPES} />
       <p className="text-xs text-muted-foreground">
         30 日間使わないと、有効期限の前でもログインが切れます。
       </p>

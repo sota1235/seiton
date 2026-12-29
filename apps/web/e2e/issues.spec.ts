@@ -35,6 +35,10 @@ test.describe('GitHub Issues', () => {
     })
 
     await page.goto('/integrations')
+    // スキャンする接続とは、タブを分けて並べる
+    await expect(page.getByTestId('available-integration').filter({ hasText: 'GitHub Issues' })).toHaveCount(0)
+    await page.getByRole('link', { name: 'Issue 連携' }).click()
+    await expect(page).toHaveURL(/\/integrations\/issues$/)
     await page
       .getByTestId('available-integration')
       .filter({ hasText: 'GitHub Issues' })
@@ -166,10 +170,18 @@ test.describe('GitHub Issues', () => {
     await expect(row.getByRole('link', { name: 'Issue #34' })).toBeVisible()
 
     await page.goto('/integrations')
+    const integrationRow = page.getByTestId('integration-row').filter({ hasText: displayName })
+    await expect(page.getByTestId('available-integration').filter({ hasText: 'Actions Secrets' })).toBeVisible()
+    await expect(integrationRow).toHaveCount(0)
+
+    await page.getByRole('link', { name: 'Issue 連携' }).click()
+    await expect(integrationRow).toBeVisible()
     // 接続は 1 つだけなので、接続済みなら候補に出さない
-    const available = page.getByTestId('available-integration')
-    await expect(available.filter({ hasText: 'Actions Secrets' })).toBeVisible()
-    await expect(available.filter({ hasText: 'GitHub Issues' })).toBeHidden()
+    await expect(page.getByTestId('available-integration')).toHaveCount(0)
+
+    await integrationRow.getByRole('link', { name: displayName }).click()
+    await page.getByRole('link', { name: 'Integrations に戻る' }).click()
+    await expect(page).toHaveURL(/\/integrations\/issues$/)
 
     // スキャン履歴の URL を直接開いても、概要に戻る
     await page.goto(`/integrations/${integrationId}/scan-logs`)
@@ -187,7 +199,7 @@ test.describe('GitHub Issues', () => {
     await expect(dialog).toContainText('作成した Issue は GitHub に残ります')
     await expect(dialog.getByRole('checkbox')).toBeHidden()
     await dialog.getByRole('button', { name: '切断する' }).click()
-    await expect(page).toHaveURL(/\/integrations$/)
+    await expect(page).toHaveURL(/\/integrations\/issues$/)
 
     // 未接続になり、リンクも作成ボタンも出ない
     await page.goto('/inbox?tab=revoke_pending')

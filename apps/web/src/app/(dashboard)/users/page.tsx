@@ -73,7 +73,7 @@ export default function UsersPage() {
     loaded !== null && hasPermission(loaded.currentUserRole, 'user', action)
 
   return (
-    <Page width="wide">
+    <Page>
       <PageHeader
         title="Users"
         actions={

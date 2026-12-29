@@ -17,7 +17,12 @@ import type { CommandDefinition, LocalValues } from './definition'
 const IMPORT_PATH = '/api/leaks/import'
 const SOURCE: LeakSource = 'gitleaks'
 
-type ImportResponse = { created: number; updated: number; keys: { identifier: string; inInventory: boolean }[] }
+type ImportResponse = {
+  created: number
+  updated: number
+  /** 取り込み専用のトークンでは空になる */
+  keys: { identifier: string; inInventory: boolean }[]
+}
 
 export const LEAK_COMMANDS: readonly CommandDefinition[] = [
   {
@@ -107,6 +112,8 @@ async function send(ctx: CliContext, findings: LeakFindingInput[]) {
       for (const { identifier, inInventory } of response.keys) keys.set(identifier, inInventory)
     }
   }
+  // 台帳にあるかどうかを教えてもらえないときに、0 件と誤解させない
+  if (findings.length > 0 && keys.size === 0) return total
   const inInventory = [...keys.values()].filter(Boolean).length
   return { ...total, keys: { inInventory, notInInventory: keys.size - inInventory } }
 }

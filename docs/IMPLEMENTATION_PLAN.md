@@ -36,8 +36,9 @@
    - macOS / Windows のキーチェーン保管とブラウザ起動を実機で確かめる
    - 実際の MCP クライアント（Claude Code など）から `seiton mcp` を使う
 2. Phase 15（外部の Issue との連携）
+   - Task の一括処理（最初は Issue の作成）と、管理チームごとに Issue のラベルを決めるルール
    - 実際の GitHub App と非公開リポジトリで、接続・作成・照合・同期を確かめる。照合は、作成した Issue に `performed_via_github_app` が入ることが前提。自動テストは GitHub の応答を置き換えている
-3. Phase 16（漏洩したキーの突合）の手順 3: 取り込みだけができるスコープ `leak_import` と Slack 通知
+3. Phase 16（漏洩したキーの突合）の手順 3 の残り: 漏洩が見つかったときの Slack 通知
 
 ## フェーズの状態
 
@@ -60,7 +61,7 @@
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
 | 14 | seiton CLI | 14-1 と 14-3（MCP サーバー）まで実装済み。npm に 0.2.0 を公開済み |
 | 15 | 外部の Issue との連携 | GitHub Issues との接続・作成・同期まで実装済み。Jira は未着手（[spec-issue-tracker.md](specs/spec-issue-tracker.md)） |
-| 16 | 漏洩したキーと台帳の突合 | 無効化されたキーの状態の保存、gitleaks の結果の取り込み（CLI・API）、画面と「対応不要にする」まで完了。CI 用のスコープ・Slack 通知・TruffleHog への対応は未着手（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
+| 16 | 漏洩したキーと台帳の突合 | 無効化されたキーの状態の保存、gitleaks の結果の取り込み（CLI・API）、画面と「対応不要にする」、CI 用のスコープ `leak_import` まで完了。Slack 通知・TruffleHog への対応は未着手（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
 
 Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェーズを立てずに追加した。
 

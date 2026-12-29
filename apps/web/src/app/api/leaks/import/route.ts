@@ -41,8 +41,11 @@ const bodySchema = z
 
 /** 漏洩したキーの場所を取り込む（docs/specs/spec-leak-matching.md §2）。キーの値は受け取らない */
 export const POST = withAuth(
-  { permission: ['inventory', 'create'], body: bodySchema },
-  async ({ organizationId, actor, body }) => {
-    return NextResponse.json(await importLeakFindings({ organizationId, actor, ...body }))
+  { permission: ['inventory', 'create'], tokenScope: 'leak_import', body: bodySchema },
+  async ({ organizationId, actor, token, body }) => {
+    const result = await importLeakFindings({ organizationId, actor, ...body })
+    // 取り込み専用のトークンが漏れても、キーが台帳にあるかを調べられないようにする。
+    // CLI 0.2.0 は keys がないと異常終了するため、省かずに空で返す
+    return NextResponse.json(token?.scope === 'leak_import' ? { ...result, keys: [] } : result)
   },
 )
