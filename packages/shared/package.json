@@ -10,6 +10,7 @@
     "./describe-error": "./src/describe-error.ts",
     "./demo": "./src/demo.ts",
     "./leak": "./src/leak.ts",
+    "./slack-member": "./src/slack-member.ts",
     "./secret-value": "./src/secret-value.ts",
     "./github-private-key": "./src/github-private-key.ts",
     "./gcp-service-account-key": "./src/gcp-service-account-key.ts",

@@ -6,6 +6,7 @@ import {
   addTeamSlackChannel,
   assertTeamSlackChannelAddable,
   auditLogs,
+  credentialAdmins,
   credentialKeyTypes,
   createTeam,
   db,
@@ -14,7 +15,9 @@ import {
   getSlackNotificationChannel,
   getTeamSlackChannels,
   identityCredentials,
+  listDeadlineDmRecipients,
   listSlackNotificationTargets,
+  noteAdmins,
   noteCredentials,
   notes,
   organizations,
@@ -22,6 +25,7 @@ import {
   services,
   teamSlackChannels,
   TEAM_SLACK_CHANNEL_MAX,
+  updateDeadlineDm,
   updateSlackNotificationChannel,
   users,
 } from '@seiton/db'
@@ -217,5 +221,99 @@ describe('チームの通知チャンネル（実 DB）', () => {
 
     await deleteTeam({ actor: adminActor, organizationId, teamId })
     expect(await db.select().from(teamSlackChannels).where(eq(teamSlackChannels.teamId, teamId))).toEqual([])
+  })
+})
+
+describe('管理者への DM（実 DB）', () => {
+  async function createDmFixture() {
+    const fixture = await createFixture()
+    const { organizationId, add } = fixture
+    const user = async (values: Partial<typeof users.$inferInsert> = {}) => {
+      const id = createId()
+      await db.insert(users).values({ id, organizationId, email: `${id}@example.com`, name: 'member', ...values })
+      return id
+    }
+    const addWithAdmin = async (name: string, userId: string, values: Parameters<typeof add>[1]) => {
+      const credentialId = await add(name, values)
+      await db.insert(credentialAdmins).values({ id: createId(), credentialId, userId })
+      return credentialId
+    }
+    const addNote = async (credentialId: string, userId: string, status = 'active') => {
+      const noteId = createId()
+      await db.insert(notes).values({ id: noteId, organizationId, title: `note-${noteId}`, status })
+      await db.insert(noteCredentials).values({ id: createId(), noteId, credentialId })
+      await db.insert(noteAdmins).values({ id: createId(), noteId, userId })
+    }
+    return { ...fixture, user, addWithAdmin, addNote }
+  }
+  const names = async (...args: Parameters<typeof findCredentialDeadlines>) => {
+    const { expired, rotationDue, expiringSoon } = await findCredentialDeadlines(...args)
+    return [expired, rotationDue, expiringSoon].map((group) => group.items.map((item) => item.name).sort())
+  }
+  const setEnabled = (organizationId: string, enabled: boolean) =>
+    updateDeadlineDm({ actor: { actorType: 'user', actorId: 'admin-1' }, organizationId, enabled })
+
+  it('自分が管理者のものと、管理するノートに入っているものだけを対象にする', async () => {
+    const { organizationId, add, user, addWithAdmin, addNote } = await createDmFixture()
+    const [me, someone] = [await user(), await user()]
+    const expired = { issuerExpiresAt: daysFromNow(-1) }
+    await addNote(await addWithAdmin('mine', me, expired), me)
+    await addWithAdmin('others', someone, expired)
+    await add('nobody', expired)
+    await addNote(await add('via-note', expired), me)
+    await addNote(await add('via-archived-note', expired), me, 'archived')
+
+    const scope = { kind: 'user', userId: me } as const
+    expect(await names(organizationId, scope, 10)).toEqual([['mine', 'via-note'], [], []])
+    // 管理者の行が残っていても、ほかの組織からは見えない
+    expect(await names((await createFixture()).organizationId, scope, 10)).toEqual([[], [], []])
+  })
+
+  it('期間を渡すと、過ぎたものも近いものも、期限がその期間のものだけになる', async () => {
+    const { organizationId, user, addWithAdmin } = await createDmFixture()
+    const me = await user()
+    const hours = (n: number) => daysFromNow(n / 24)
+    const rotatesAt = (at: Date) => ({ rotationPeriodDays: 90, lastRotatedAt: new Date(at.getTime() - 90 * DAY_MS) })
+    const period = { from: hours(-3), to: hours(3) }
+    await addWithAdmin('expired-in', me, { issuerExpiresAt: hours(-1) })
+    await addWithAdmin('expired-at-from', me, { issuerExpiresAt: period.from })
+    await addWithAdmin('expired-before', me, { issuerExpiresAt: hours(-4) })
+    await addWithAdmin('rotation-in', me, rotatesAt(hours(-1)))
+    await addWithAdmin('rotation-before', me, rotatesAt(hours(-4)))
+    await addWithAdmin('soon-in', me, { issuerExpiresAt: hours(1) })
+    await addWithAdmin('soon-at-to', me, { issuerExpiresAt: period.to })
+
+    const scope = { kind: 'user', userId: me } as const
+    expect(await names(organizationId, scope, 10, period)).toEqual([
+      ['expired-at-from', 'expired-in'],
+      ['rotation-in'],
+      ['soon-in'],
+    ])
+    expect((await findCredentialDeadlines(organizationId, scope, 10, period)).expired.total).toBe(2)
+  })
+
+  it('有効にした組織の、在籍中の管理者だけに 1 回ずつ送る', async () => {
+    const { organizationId, add, user, addWithAdmin, addNote } = await createDmFixture()
+    const [both, noteOnly, removed] = [await user(), await user(), await user({ removedAt: new Date() })]
+    await user()
+    await addNote(await addWithAdmin('a', both, {}), both)
+    await addNote(await add('b', {}), noteOnly)
+    await addWithAdmin('c', removed, {})
+    const recipients = async () =>
+      (await listDeadlineDmRecipients()).filter((row) => row.organizationId === organizationId).map((row) => row.userId).sort()
+
+    // 既定では送らない
+    expect(await recipients()).toEqual([])
+    await setEnabled(organizationId, true)
+    await setEnabled(organizationId, true)
+    expect(await recipients()).toEqual([both, noteOnly].sort())
+    await setEnabled(organizationId, false)
+    expect(await recipients()).toEqual([])
+
+    const logs = await db
+      .select({ after: auditLogs.after })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.organizationId, organizationId), eq(auditLogs.action, 'organization.deadline_dm_update')))
+    expect(logs).toHaveLength(2)
   })
 })
