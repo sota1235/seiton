@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { Input } from '@/components/ui/field'
 import type { SlackChannel } from '@/lib/slack-channels'
 
 /** 一度に表示する件数。数千件あると描画が重くなるため、残りは検索で絞り込んでもらう */
@@ -80,7 +81,7 @@ export function SlackChannelCombobox({ id, channels, value, noneLabel, onSelect 
 
   return (
     <div className="relative w-80 max-w-full">
-      <input
+      <Input
         ref={inputRef}
         id={id}
         type="text"
@@ -99,9 +100,9 @@ export function SlackChannelCombobox({ id, channels, value, noneLabel, onSelect 
           setActiveIndex(0)
         }}
         onKeyDown={handleKeyDown}
-        className="w-full text-sm border rounded-md pl-3 pr-8 py-1.5 bg-background"
+        className="pr-9"
       />
-      <ChevronDown className="absolute right-2 top-2 w-4 h-4 text-muted-foreground pointer-events-none" />
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       {open && (
         // 選択肢を押したときに入力欄のフォーカスが外れて、選ぶ前に閉じるのを防ぐ
         <div

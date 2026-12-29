@@ -53,10 +53,5 @@
     "no-restricted-syntax": {
       "count": 25
     }
-  },
-  "src/components/slack-channel-combobox.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
   }
 }
