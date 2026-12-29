@@ -10,6 +10,7 @@ import { RowCheckbox } from '@/components/ui/selection'
 import { formatDate } from '@/lib/utils'
 import type { InputRequestSummary, IssueLinkSummary, IssueSubject, TaskItem as ServerTaskItem } from '@seiton/db'
 import { TASK_TYPE_LABELS, type TaskType } from '@/lib/task-types'
+import { taskSubject } from '../task-targets'
 
 /** API は Date を JSON で文字列として返すため、サーバー側の型の Date を string に置き換えたもの */
 type Serialized<T> = {
@@ -263,11 +264,7 @@ function taskContent(task: TaskItem): TaskRowContent {
 /** タスクから Issue を作る対象。note_unattached は台帳の整理なので、Issue にしない。
  * 台帳にない漏洩したキーは、Issue を紐付ける Credential がない */
 export function taskIssueSubject(task: TaskItem): IssueSubject | null {
-  if (task.taskType === 'note_unattached') return null
-  if ('entity' in task) return { type: task.entity, id: task.entityId }
-  if ('locationId' in task) return { type: 'location', id: task.locationId }
-  if (!('credentialId' in task)) return null
-  return { type: 'credential', id: task.credentialId }
+  return task.taskType === 'note_unattached' ? null : taskSubject(task)
 }
 
 /** Issue を新しく作れるタスクなら、その対象。対応不要にしたものからは作らせない */
@@ -307,9 +304,9 @@ export type TaskRowProps = {
   canManageIssues?: boolean
   /** 同じ対象の行のどれかで Issue を作成中か */
   isCreatingIssue?: boolean
-  /** この行で Issue を作成できなかった理由 */
-  issueError?: string | null
-  onCreateIssue?: (subject: IssueSubject) => void
+  /** この行の操作が失敗した理由 */
+  actionError?: string | null
+  onCreateIssue?: () => void
   /** まとめて操作できる一覧なら渡す。選べない行では null */
   selection?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void } | null
   onUnlink?: (link: IssueLinkSummary, title: string) => void
@@ -330,14 +327,14 @@ export function TaskRow({
   onRequestInput,
   canManageIssues = false,
   isCreatingIssue = false,
-  issueError = null,
+  actionError = null,
   onCreateIssue,
   selection,
   onUnlink,
 }: TaskRowProps) {
   const { href, serviceName, title, stateBadge, typeTone, description, meta, guidance } = taskContent(task)
   const subject = taskIssueSubject(task)
-  const creatableSubject = creatableIssueSubject(task, issueLink)
+  const canCreateIssue = canManageIssues && creatableIssueSubject(task, issueLink) !== null
   const issueNote = issueLink && ISSUE_STATUS_NOTES[issueLink.status]
 
   return (
@@ -388,9 +385,8 @@ export function TaskRow({
                 )}
               </>
             ) : (
-              canManageIssues &&
-              creatableSubject && (
-                <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => onCreateIssue?.(creatableSubject)}>
+              canCreateIssue && (
+                <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => onCreateIssue?.()}>
                   Issue を作成
                 </Button>
               )
@@ -400,7 +396,7 @@ export function TaskRow({
       }
     >
       {issueNote && <p className="mt-2 text-xs text-warning">{issueNote}</p>}
-      {issueError && <p role="alert" className="mt-2 text-xs text-danger">{issueError}</p>}
+      {actionError && <p role="alert" className="mt-2 text-xs text-danger">{actionError}</p>}
     </ListRow>
   )
 }

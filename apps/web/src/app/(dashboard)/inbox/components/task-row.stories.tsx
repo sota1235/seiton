@@ -242,7 +242,7 @@ export const Selected: Story = {
 }
 
 export const IssueFailed: Story = {
-  args: { ...Selected.args, issueError: 'GitHub に接続できませんでした' },
+  args: { ...Selected.args, actionError: 'GitHub に接続できませんでした' },
 }
 
 export const WithIssue: Story = {

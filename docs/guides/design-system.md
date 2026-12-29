@@ -30,6 +30,7 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 | `Dialog` / `ConfirmDialog` / `FormFooter` | ダイアログと、その下端のボタン |
 | `LoadingIndicator` / `LoadError` / `EmptyState` | 読み込み中・取得の失敗・0 件 |
 | `ErrorBanner` | 保存などの操作に失敗した理由 |
+| `BulkActionBar` | `SelectionBar` に、選んだものへの操作・進み具合・中止を載せたもの。`useSelection`・`useBulkActions`（`hooks/`）と組み合わせる |
 | `BackLink` | 詳細ページから一覧へ戻るリンク。最後に見ていた絞り込みのまま戻る |
 | `ExternalLink` | 外部サービスのページを新しいタブで開くリンク |
 

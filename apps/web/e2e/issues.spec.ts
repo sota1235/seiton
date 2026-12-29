@@ -123,10 +123,13 @@ test.describe('GitHub Issues', () => {
     await expect(createButtons).toHaveCount(2)
   })
 
-  test('選んだタスクの Issue をまとめて作成し、失敗したものだけ選択を残す', async ({ page, request }) => {
+  test('選んだタスクの Issue をまとめて作成し、作成できたものだけ選択から外す', async ({ page, request }) => {
     const { integrationId } = await seedIssueIntegration(uniqueName('GitHub-Issues'), REPOSITORY)
     const fixture = await createServiceFixture(request)
     const prefix = uniqueName('bulk')
+    // Issue を作れない Note 未紐付けの行だけが出る
+    const noteOnlyName = `${prefix}-note-only`
+    await createCredential(request, fixture, { name: noteOnlyName })
     const seedTask = async (suffix: string) => {
       const name = `${prefix}-${suffix}`
       const credential = await createCredential(request, fixture, { name })
@@ -148,14 +151,20 @@ test.describe('GitHub Issues', () => {
     const selectAll = toolbar.getByRole('checkbox', { name: 'このページをすべて選択' })
     const checkboxOf = (task: typeof first) => page.getByRole('checkbox', { name: `${task.name} を選択` })
 
-    // Note 未紐付けの行は選べない。同じ Credential の行は一緒に選ばれ、1 件と数える
+    // 同じ Credential の行は一緒に選ばれ、1 件と数える
     await expect(first.rows).toHaveCount(3)
-    await expect(checkboxOf(first)).toHaveCount(2)
+    await expect(checkboxOf(first)).toHaveCount(3)
     await checkboxOf(first).first().check()
     await expect(checkboxOf(first).last()).toBeChecked()
     await expect(toolbar).toContainText('1 件を選択中')
+    await checkboxOf(first).first().uncheck()
+
+    // Issue を作れない行も選べる。ボタンには、選んだうち作成できる件数を出す
+    const noteOnly = page.getByRole('checkbox', { name: `${noteOnlyName} を選択` })
+    await noteOnly.check()
+    await expect(toolbar).toContainText('選んだ行にできる操作はありません')
     await selectAll.click()
-    await expect(toolbar).toContainText('3 件を選択中')
+    await expect(toolbar).toContainText('4 件を選択中')
 
     const requested: string[] = []
     const reason = '対応が必要なタスクはもうありません。画面を読み込み直してください'
@@ -179,8 +188,10 @@ test.describe('GitHub Issues', () => {
     await expect(page.getByText('1 件の Issue を作成できませんでした')).toBeVisible()
     expect([...requested].sort()).toEqual([first.id, second.id, third.id].sort())
 
-    // 失敗したものだけが選択に残り、そのままやり直せる
-    await expect(checkboxOf(second)).toBeChecked()
+    // 失敗したものと対象外のものが選択に残り、そのままやり直せる
+    await expect(checkboxOf(second).first()).toBeChecked()
+    await expect(noteOnly).toBeChecked()
+    await expect(toolbar).toContainText('2 件を選択中')
     await page.unroute('**/api/issue-links')
     await page.route('**/api/issue-links', async (route) => {
       const issueLink = await seedIssueLink({
