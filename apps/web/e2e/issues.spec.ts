@@ -8,6 +8,8 @@ import {
   seedIssueIntegration,
   seedIssueLink,
   seedIssueSyncError,
+  seedStoredCredential,
+  setIssueRepository,
   uniqueName,
 } from './helpers'
 
@@ -190,5 +192,40 @@ test.describe('GitHub Issues', () => {
     await expect(row).toBeVisible()
     await expect(row.getByRole('link', { name: 'Issue #34' })).toBeHidden()
     await expect(row.getByRole('button', { name: 'Issue を作成' })).toBeHidden()
+  })
+
+  test('Issue の作成先のリポジトリを変更でき、使えないリポジトリなら理由を出して入力を残す', async ({ page }) => {
+    const { integrationId } = await seedIssueIntegration(uniqueName('GitHub-Issues'), REPOSITORY)
+    await seedStoredCredential(integrationId, 'github_issues')
+
+    const publicRepository = 'my-org/public-site'
+    const nextRepository = 'my-org/new-security-tasks'
+    const reason = `${publicRepository} は非公開（private）ではないため、Issue を作れません`
+    await page.route(`**/api/integrations/${integrationId}`, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback()
+      const body = route.request().postDataJSON() as { config: { issueRepository: string } }
+      if (body.config.issueRepository === publicRepository) {
+        return route.fulfill({ status: 400, json: { error: reason } })
+      }
+      await setIssueRepository(integrationId, body.config.issueRepository)
+      await route.fulfill({ json: {} })
+    })
+
+    await page.goto(`/integrations/${integrationId}`)
+    const row = page.getByTestId('integration-setting-row').filter({ hasText: REPOSITORY })
+    await row.getByRole('button', { name: '変更する' }).click()
+    const dialog = page.getByRole('dialog')
+    const input = dialog.getByLabel('リポジトリ')
+    await expect(input).toHaveValue(REPOSITORY)
+
+    await input.fill(publicRepository)
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog.getByText(reason)).toBeVisible()
+    await expect(input).toHaveValue(publicRepository)
+
+    await input.fill(nextRepository)
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('link', { name: nextRepository })).toBeVisible()
   })
 })

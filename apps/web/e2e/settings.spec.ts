@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { E2E_ORG, MEMBER_STORAGE_STATE_PATH } from './env'
-import { uniqueName } from './helpers'
+import { createCredential, createServiceFixture, uniqueName } from './helpers'
 
 test.describe('サービス設定', () => {
   test('タブで設定を切り替えても、サイドバーの Settings が選択中のままになる', async ({ page }) => {
@@ -204,5 +204,59 @@ test.describe('サービス設定', () => {
     // 未使用のサービスは削除できる
     await detailDialog.getByRole('button', { name: 'サービスを削除' }).click()
     await expect(serviceRow).toBeHidden()
+  })
+
+  test('プリセットを有効化し、追加したタイプを削除してから無効化できる', async ({ page, request }) => {
+    // ほかのテストが使わないプリセット。前回の試行が途中で終わっていれば、無効に戻してから始める
+    const presetName = 'Box'
+    const { services } = await (await request.get('/api/settings/services')).json() as {
+      services: { id: string; name: string; isPreset: boolean }[]
+    }
+    const active = services.find((s) => s.isPreset && s.name === presetName)
+    if (active) {
+      const res = await request.post('/api/settings/services/deactivate-preset', { data: { serviceId: active.id } })
+      expect(res.ok(), await res.text()).toBe(true)
+    }
+    const typeName = uniqueName('Token')
+
+    await page.goto('/settings/services')
+    const row = page
+      .getByTestId('service-row')
+      .filter({ has: page.getByText(presetName, { exact: true }) })
+    await row.getByRole('button', { name: '有効化する' }).click()
+    await row.getByRole('button', { name: 'タイプを管理する' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('キータイプ名').fill(typeName)
+    await dialog.getByLabel('キータイプ名').press('Enter')
+    // プリセットのタイプには削除を出さず、追加したタイプだけを消せる
+    await dialog.getByRole('button', { name: `${typeName} を削除する` }).click()
+    await expect(dialog.getByText(typeName, { exact: true })).toBeHidden()
+    await expect(dialog.getByText('プリセット', { exact: true }).first()).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /を削除する$/ })).toBeHidden()
+
+    await dialog.getByRole('button', { name: 'サービスを無効化する' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(row.getByRole('button', { name: '有効化する' })).toBeVisible()
+  })
+
+  test('使用中のタイプとサービスは削除できず、理由を表示する', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    await createCredential(request, fixture)
+
+    await page.goto('/settings/services')
+    await page
+      .getByTestId('service-row')
+      .filter({ hasText: fixture.serviceName })
+      .getByRole('button', { name: 'タイプを管理する' })
+      .click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: `${fixture.keyTypeName} を削除する` }).click()
+    await expect(dialog.getByRole('alert')).toContainText('使用')
+    await expect(dialog.getByText(fixture.keyTypeName, { exact: true })).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'サービスを削除する' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('使用')
+    await expect(dialog).toBeVisible()
   })
 })

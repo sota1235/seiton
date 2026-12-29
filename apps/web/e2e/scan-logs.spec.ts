@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { seedIntegrationOnly, seedIntegrationWithScanLogs, uniqueName } from './helpers'
+import {
+  seedIntegrationOnly,
+  seedIntegrationWithManyScanLogs,
+  seedIntegrationWithScanLogs,
+  uniqueName,
+} from './helpers'
 
 test.describe('スキャン履歴', () => {
   test('一覧から詳細のスキャン履歴タブを開き、一覧と失敗の詳細を確認できる', async ({ page }) => {
@@ -60,5 +65,23 @@ test.describe('スキャン履歴', () => {
 
     await page.goto(`/integrations/${integrationId}/scan-logs`)
     await expect(page.getByText('まだスキャンが実行されていません。')).toBeVisible()
+  })
+
+  test('21 件目以降の履歴は、続きを読み込んで表示できる', async ({ page }) => {
+    const { integrationId } = await seedIntegrationWithManyScanLogs(uniqueName('ScanLogMoreE2E'), 23)
+
+    await page.goto(`/integrations/${integrationId}/scan-logs`)
+    const rows = page.getByTestId('scan-log-row')
+    await expect(rows).toHaveCount(20)
+
+    const more = page.getByRole('button', { name: 'さらに表示する' })
+    await more.click()
+
+    // 抜けも重複もなく、新しい順に続く
+    await expect(rows).toHaveCount(23)
+    await expect(rows.nth(19)).toContainText('1020')
+    await expect(rows.nth(20)).toContainText('1021')
+    await expect(rows.nth(22)).toContainText('1023')
+    await expect(more).toBeHidden()
   })
 })

@@ -6,6 +6,7 @@ import {
   db,
   findActiveScanLog,
   integrations,
+  listScanLogs,
   organizations,
   recoverStaleRunningScanLogs,
   scanLogEntries,
@@ -77,6 +78,23 @@ describe('実行履歴の対象の選び方（実 DB）', () => {
 
     expect(await recoverStaleRunningScanLogs({ organizationId: other, integrationId, now })).toBe(0)
     expect(await cleanupOldScanLogs({ organizationId: other, integrationId, now })).toBe(0)
+  })
+
+  it('カーソルで続きを取り、同じ時刻の履歴も抜けや重複なく新しい順に返す', async () => {
+    const newest = await addLog('success', 0)
+    const sameTime = [await addLog('success', MINUTE), await addLog('success', MINUTE), await addLog('success', MINUTE)]
+    const oldest = await addLog('success', 2 * MINUTE)
+    await addLog('success', MINUTE, await createIntegration(organizationId))
+
+    const ids: string[] = []
+    let cursor: Awaited<ReturnType<typeof listScanLogs>>['nextCursor'] = null
+    do {
+      const page = await listScanLogs({ organizationId, integrationId, limit: 2, cursor })
+      ids.push(...page.items.map(({ id }) => id))
+      cursor = page.nextCursor
+    } while (cursor && ids.length < 10)
+
+    expect(ids).toEqual([newest, ...sameTime.sort().reverse(), oldest])
   })
 
   it.each(['queued', 'running'])('期間内の %s だけを、進行中とみなす', async (status) => {
