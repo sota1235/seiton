@@ -184,6 +184,19 @@ describe('接続の作成と切断（実 DB）', () => {
     expect(await history(target)).toEqual(before)
   })
 
+  it.each([
+    ['データを保持する切断', false, 3],
+    ['関連データも削除する切断', true, 1],
+  ])('%sを同時に行っても、変更履歴は 1 件だけ残る', async (_label, deleteAssociatedData, succeeded) => {
+    const results = await Promise.allSettled([1, 2, 3].map(() => disconnect(deleteAssociatedData)))
+
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(succeeded)
+    for (const result of results) {
+      if (result.status === 'rejected') expect(result.reason).toMatchObject({ code: 'NOT_FOUND' })
+    }
+    expect((await history(target)).map(({ action }) => action)).toEqual(['integration.create', 'integration.disconnect'])
+  })
+
   it('変更履歴を残せなければ、作成も取り消しも切断もしない', async () => {
     const [row] = await db.select().from(integrations).where(eq(integrations.id, target))
     const ids = await integrationIds()

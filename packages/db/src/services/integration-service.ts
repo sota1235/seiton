@@ -34,12 +34,8 @@ export class IntegrationServiceError extends Error {
   }
 }
 
-async function findOwnedIntegration(
-  integrationId: string,
-  organizationId: string,
-  executor: Pick<Tx, 'query'> = db,
-) {
-  const existing = await executor.query.integrations.findFirst({
+async function findOwnedIntegration(integrationId: string, organizationId: string) {
+  const existing = await db.query.integrations.findFirst({
     where: and(
       eq(integrations.id, integrationId),
       eq(integrations.organizationId, organizationId),
@@ -144,8 +140,12 @@ export async function disconnectIntegration(params: DisconnectIntegrationParams)
   )
 
   return db.transaction(async (tx) => {
-    // 以降は関連テーブルを接続の ID で削除・更新するため、先に自組織の接続か確かめる
-    const existing = await findOwnedIntegration(integrationId, organizationId, tx)
+    // 以降は関連テーブルを接続の ID で削除・更新するため、先に自組織の接続か確かめる。
+    // 同時に切断されたとき、後の方が切断前の状態を見て履歴を重ねないよう、行をロックする
+    const [existing] = await tx.select().from(integrations).where(ownedIntegration).for('update')
+    if (!existing) {
+      throw new IntegrationServiceError('インテグレーションが見つかりません', 'NOT_FOUND')
+    }
     const recordDisconnect = (after: Record<string, unknown>) =>
       createAuditLog(
         {
