@@ -164,7 +164,7 @@ scanner に `POST /sync/issues` を足し、Cloud Scheduler から 5 分ごと�
 
 1. [x] 要対応の判定を `apps/web` から `packages/db` に移す（動作は変えない）
 2. [x] `issue_links`、Issue 用の接続、手動での作成（`creating` の行の照合を含む）、紐付けの解除、Task の行への表示。同期がまだないため、解消しても Issue は閉じない。利用者向けの手順（`integrations/github-issues.md`）も同じ PR に含める
-3. [x] 双方向の同期（§7）。動かすには、`sota1235_terraform` に `POST /sync/issues` を呼ぶ Cloud Scheduler が要る
+3. [x] 双方向の同期（§7）。`POST /sync/issues` を呼ぶ Cloud Scheduler は `sota1235_terraform` で管理する
 4. [ ] Jira
 5. [ ] 必要なら、自動での作成と Webhook
 

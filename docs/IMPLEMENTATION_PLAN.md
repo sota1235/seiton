@@ -12,13 +12,14 @@
 
 **直近の完了**
 
+- CLI 0.2.0 の npm への公開（2026-12-29）と、リリース PR・タグ付けの自動化（[ADR 039](adr/039-release-tags-per-product.md)）。tagpr によるリリース PR の作成は、次に CLI に関わる変更をマージしたときに初めて動く
 - API トークンごとのレート制限と、CLI・MCP の自動の待機（[ADR 038](adr/038-api-token-rate-limit.md)）
 - 期限が近い・過ぎた Credential を、その管理者に Slack の DM で送る（[ADR 037](adr/037-deadline-dm-to-admins.md)）。既定では送らない
 - 未紐付けの Location の情報の入力を、Slack の DM で依頼する（[ADR 036](adr/036-input-requests-by-dm.md)）。1 人が送れるのは 1 時間に 30 件まで。実際の Slack では未確認
 - Slack で操作した人を、メールアドレスで seiton のメンバーに対応付ける（[ADR 035](adr/035-resolve-slack-users-by-email.md)）。担当者への DM の土台
 - キーの入れ替え。古いキーの設置先・管理者などを新しいキーに引き継ぐ（[ADR 034](adr/034-credential-replacement.md)）。検出した新しいキー側からの提案と、CLI からの操作は未実装（#306）
 - 接続先のラベルから Location のオーナーチームと管理者を設定する機能（[ADR 031](adr/031-owners-from-labels.md)）。実際の Google Cloud・AWS・1Password での動作確認は未実施
-- 公開デモ（[spec-demo.md](specs/spec-demo.md)）。Cloud Run で公開済み
+- 公開デモ（[spec-demo.md](specs/spec-demo.md)）。Cloud Run で公開済み。更新は `seiton-deployer` の `Deploy Demo` で行う
 - Phase 15 の手順 2・3: GitHub Issues への接続、Task 画面からの Issue の作成、双方向の同期
 - Phase 14-3: MCP サーバー（`seiton mcp`）
 - Phase 14-0 / 14-1: API トークン、ブラウザログイン、CLI の参照・登録・更新コマンド、npm への公開ワークフロー
@@ -27,16 +28,13 @@
 
 **次にやること**
 
-1. CLI の公開（Phase 14-1 の残り）
-   - `main` を staging にデプロイし、IAP 越しの `seiton auth login` を確かめる
+1. CLI の実環境での動作確認（Phase 14 の残り）
+   - IAP 越しの `seiton auth login` を staging で確かめる
    - macOS / Windows のキーチェーン保管とブラウザ起動を実機で確かめる
-   - npm・GitHub・octo-sts の初回設定をする。最初のバージョン 0.1.0 は公開済み（[release-cli.md](guides/release-cli.md)）
-2. CLI 0.2.0 の公開（MCP サーバーと `leak import` を含む。[release-cli.md](guides/release-cli.md)）
-3. Phase 15（外部の Issue との連携）
-   - `sota1235_terraform` に、scanner の `POST /sync/issues` を 5 分ごとに呼ぶ Cloud Scheduler を足す。**足すまで同期は動かない**
+   - 実際の MCP クライアント（Claude Code など）から `seiton mcp` を使う
+2. Phase 15（外部の Issue との連携）
    - 実際の GitHub App と非公開リポジトリで、接続・作成・照合・同期を確かめる。照合は、作成した Issue に `performed_via_github_app` が入ることが前提。自動テストは GitHub の応答を置き換えている
-4. 公開デモの `Deploy Demo` ワークフローの初回実行。デモは公開済みだが、`seiton-deployer` の `demo` environment の変数を設定するまで更新できない（[demo.md](guides/demo.md)）
-5. Phase 16（漏洩したキーの突合）の手順 3: 取り込みだけができるスコープ `leak_import` と Slack 通知
+3. Phase 16（漏洩したキーの突合）の手順 3: 取り込みだけができるスコープ `leak_import` と Slack 通知
 
 ## フェーズの状態
 
@@ -57,8 +55,8 @@
 | 11 | ノートによる束ね管理 | 画面と API は完了。Slack 連携は未着手 |
 | 12 | Location のサービス / タイプ・Manual インテグレーション廃止 | 完了 |
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
-| 14 | seiton CLI | 14-1 と 14-3（MCP サーバー）まで実装済み。npm に 0.1.0 を公開済み |
-| 15 | 外部の Issue との連携 | GitHub Issues との接続・作成・同期まで実装済み。同期の定期実行の設定と Jira は未着手（[spec-issue-tracker.md](specs/spec-issue-tracker.md)） |
+| 14 | seiton CLI | 14-1 と 14-3（MCP サーバー）まで実装済み。npm に 0.2.0 を公開済み |
+| 15 | 外部の Issue との連携 | GitHub Issues との接続・作成・同期まで実装済み。Jira は未着手（[spec-issue-tracker.md](specs/spec-issue-tracker.md)） |
 | 16 | 漏洩したキーと台帳の突合 | 無効化されたキーの状態の保存、gitleaks の結果の取り込み（CLI・API）、画面と「対応不要にする」まで完了。CI 用のスコープ・Slack 通知・TruffleHog への対応は未着手（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
 
 Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェーズを立てずに追加した。
@@ -96,12 +94,13 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 - 14-1（残り）
   - [x] 最初のバージョン 0.1.0 の公開（2026-12-26）
   - [x] リリース PR とタグ付けの自動化（[ADR 039](adr/039-release-tags-per-product.md)）
-  - [ ] npm・GitHub・octo-sts の初回設定（[release-cli.md](guides/release-cli.md)）
+  - [x] npm・GitHub・octo-sts の初回設定（[release-cli.md](guides/release-cli.md)）
   - [ ] 実際の IAP 環境と、macOS / Windows のキーチェーン・ブラウザ起動での動作確認
 - 14-2: ブラウザログインは 14-1 に統合した（以降の番号は変えない）
 - 14-3: MCP サーバー
   - [x] `seiton mcp`（stdio）とユーザードキュメント（`cli/agents.md`）
-  - [ ] 0.2.0 の公開（先に web をデプロイする。0.2.0 のログインには新しい API が必要）と、実際の MCP クライアント（Claude Code など）での動作確認
+  - [x] 0.2.0 の公開（2026-12-29）
+  - [ ] 実際の MCP クライアント（Claude Code など）での動作確認
 - 14-4: 運用機能
   - [x] ブラウザログインを短命なアクセストークン + リフレッシュトークンにする（[ADR 029](adr/029-cli-refresh-tokens.md)）
   - [x] 再ログインとログアウトでの古いトークンの失効（トークンのセルフインベントリは行わない。[ADR 028](adr/028-api-tokens-outside-inventory.md)）
