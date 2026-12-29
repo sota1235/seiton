@@ -45,6 +45,7 @@
 | [037](037-deadline-dm-to-admins.md) | 期限の DM は管理者に毎週月曜と当日だけ送り、組織ごとに有効にする | 採用 | 2026-12-29 |
 | [038](038-api-token-rate-limit.md) | API の回数制限は、トークンごとに web のメモリで数える | 採用 | 2026-12-29 |
 | [039](039-release-tags-per-product.md) | CLI と app 本体は別々にバージョンを付け、CLI のタグは `apps/cli/v*` にする | 採用 | 2026-12-29 |
+| [040](040-slack-app-manifest-in-repository.md) | Slack App の設定は manifest をリポジトリに置き、運用者が Slack の API で反映する | 採用 | 2026-12-29 |
 
 002〜013 は、仕様書に書かれていた決定を 2026-12-26 に移したもの。決定日は元の仕様書に書かれた時点を指す。014 は、当時の PR をもとに後から書いた。
 

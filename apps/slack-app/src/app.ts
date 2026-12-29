@@ -12,9 +12,16 @@ import { registerEnrichmentNotOwner } from './handlers/enrichment-not-owner'
 import { registerInputRequestDecline } from './handlers/input-request-decline'
 import { registerReassignOwnerSubmit } from './handlers/reassign-owner-submit'
 
+/**
+ * Slack からのリクエストを受けるパス。manifest.json の Request URL と、
+ * セルフホスティングのガイドがこのパスを前提にしている（manifest.test.ts がずれを検出する）
+ */
+export const SLACK_EVENTS_PATH = '/slack/events'
+
 export function createApp() {
   const receiver = new ExpressReceiver({
     signingSecret: config.SLACK_SIGNING_SECRET,
+    endpoints: SLACK_EVENTS_PATH,
   })
 
   const app = new App({

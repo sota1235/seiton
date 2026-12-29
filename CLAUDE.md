@@ -207,6 +207,7 @@ pnpm lint:docs:fix    # 自動修正できるものを修正
 - **マルチテナント** — 全クエリに `organization_id` を付与して論理分離
 - **スキャンの取得失敗と 0 件を区別する** — 見つからなかった Location はアーカイブされるため、取得の失敗を空の配列で返さない。失敗した範囲はアーカイブの対象から外し、統合テストで確かめる（`docs/guides/testing.md`）
 - **Slack App は HTTP モード** — Socket Mode は使用しない（Cloud Run スケールアウト対応のため）
+- **Slack App の設定は `apps/slack-app/manifest.json` を正とする** — Slack の API の呼び出しを足して必要な権限が変わるとき、イベントや URL を足すときは、同じ PR でこのファイルと `docs/guides/self-hosting/slack-app-manifest.md` の表を直す。運用者はこのファイルを Slack に反映する（`docs/adr/040-slack-app-manifest-in-repository.md`）
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証
 - **スキーマ** — 詳細は `docs/specs/spec-database.md` を参照
 

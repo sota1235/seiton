@@ -58,8 +58,9 @@ ghcr.io/sota1235/seiton/{web,scanner,migration,slack-app}:sha-<コミット SHA 
 **4 つのイメージは、必ず同じ版にそろえる。** 更新するときは、次の順に行う。
 
 1. DB のバックアップを取る。マイグレーションは元に戻せない
-2. 新しい版の migration を実行する
-3. 成功したら、web・scanner・slack-app を新しい版に入れ替える
+2. Slack を使っているなら、[Slack App の manifest](slack-app-manifest.md#seiton-を更新するとき) が変わっていないかを確かめ、変わっていたら反映する
+3. 新しい版の migration を実行する
+4. 成功したら、web・scanner・slack-app を新しい版に入れ替える
 
 前の版に戻すときは、イメージを戻すだけでなく、更新の前に取ったバックアップも復元する。
 
@@ -154,29 +155,10 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 
 期限の通知と、キーの情報の入力を DM で依頼する機能に使う。1 つのデプロイにつなげるワークスペースは 1 つで、同じデプロイの組織はすべてそれを共有する（[ADR 032](../../adr/032-one-slack-workspace-per-deployment.md)）。
 
-1. [Slack API の Your Apps](https://api.slack.com/apps) で **Create New App** の **From a manifest** を選び、次の内容を貼る。`request_url` は、slack-app の URL に `/slack/events` を足したものに変える
+1. [Slack API の Your Apps](https://api.slack.com/apps) で **Create New App** の **From a manifest** を選び、**JSON** のタブに [apps/slack-app/manifest.json](../../../apps/slack-app/manifest.json) の内容を貼る。`request_url` の `https://slack-app.example.com` は、slack-app の URL に変える。ファイルは、使う版のものを開く
 
-   ```yaml
-   display_information:
-     name: seiton
-   features:
-     bot_user:
-       display_name: seiton
-   oauth_config:
-     scopes:
-       bot:
-         - chat:write
-         - im:write
-         - users:read
-         - users:read.email
-         - channels:read
-         - channels:join
-         - groups:read
-   settings:
-     interactivity:
-       is_enabled: true
-       request_url: https://slack-app.example.com/slack/events
-     socket_mode_enabled: false
+   ```
+   https://github.com/sota1235/seiton/blob/<コミット SHA>/apps/slack-app/manifest.json
    ```
 
 2. App をワークスペースにインストールし、2 つの値を控える
@@ -189,6 +171,8 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 3. クラウドごとの手順に沿って slack-app をデプロイし、web と scanner にも設定する
 
 通知先のチャンネルは画面で選ぶ。手順は [Slack 通知の設定](../../../apps/web/content/docs/settings/slack-notification.md)を参照する。
+
+manifest の内容は、seiton の更新で変わることがある。それぞれの項目の理由と、更新に合わせて Slack に反映する方法（画面と、GitHub Actions のワークフロー）は、[Slack App の manifest を管理する](slack-app-manifest.md)を参照する。
 
 **通知だけを使うとき**は、`SLACK_BOT_TOKEN` を scanner だけに設定し、slack-app はデプロイしない。web に設定すると、入力の依頼も送れるようになるが、slack-app がないので、届いた DM のボタンが動かない。web に設定しないときは、管理者が画面でチャンネル ID を入力し、Slack でそのチャンネルに App を招待しておく。
 
@@ -246,6 +230,7 @@ seiton はキーの値そのものを保存しないが、どこに何のキー�
 | AWS のスキャンが失敗する | [AWS のガイドのトラブルシューティング](../../../apps/web/content/docs/integrations/aws.md#トラブルシューティング) |
 | Slack の通知が届かない | [Slack 通知の設定の「通知が届かないとき」](../../../apps/web/content/docs/settings/slack-notification.md#通知が届かないとき) |
 | Slack のボタンを押すとエラーになる | Request URL が slack-app の URL で、`/slack/events` で終わっているか |
+| web や scanner のログに `missing_scope` と出る | Slack App の manifest が、使っている版のものか。権限が変わったあと、[App をインストールし直したか](slack-app-manifest.md#権限が変わったとき) |
 | スキャンが「待機中」のまま進まない | 定期実行が `/drain` を呼べているか。scanner のログも見る |
 | スキャンが復号のエラーで失敗する | web と scanner の `CREDENTIAL_ENCRYPTION_KEY` が同じか。途中で変えていないか |
 

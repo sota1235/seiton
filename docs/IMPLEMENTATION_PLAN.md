@@ -12,6 +12,7 @@
 
 **直近の完了**
 
+- Slack App の設定を `apps/slack-app/manifest.json` に置き、運用者が GitHub Actions で Slack に反映するための見本とガイド（[ADR 040](adr/040-slack-app-manifest-in-repository.md)）。見本は Slack の API を置き換えて確かめただけで、実際の Slack では未確認
 - API トークンごとのレート制限と、CLI・MCP の自動の待機（[ADR 038](adr/038-api-token-rate-limit.md)）
 - 期限が近い・過ぎた Credential を、その管理者に Slack の DM で送る（[ADR 037](adr/037-deadline-dm-to-admins.md)）。既定では送らない
 - 未紐付けの Location の情報の入力を、Slack の DM で依頼する（[ADR 036](adr/036-input-requests-by-dm.md)）。1 人が送れるのは 1 時間に 30 件まで。実際の Slack では未確認
@@ -69,6 +70,7 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 
 - [x] 未紐付けの Location の情報の入力を、Task 画面から Slack の DM で依頼する（[spec-slack-app.md](specs/spec-slack-app.md) §3、[ADR 036](adr/036-input-requests-by-dm.md)）
 - [ ] 実際の Slack での動作確認（`users:read`・`users:read.email` の権限が必要）
+- [ ] manifest を反映するワークフローの見本を、実際の Slack App で確かめる（[slack-app-manifest.md](guides/self-hosting/slack-app-manifest.md)）。サービストークンで `apps.manifest.export`・`validate`・`update` を呼べること、差分に出る既定値、インストールし直したあとのトークンを見る
 
 ### Phase 9: ローテーション監視
 
