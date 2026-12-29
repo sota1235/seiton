@@ -7,10 +7,12 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/**'
+      - 'docs/guides/self-hosting/examples/**'
   pull_request:
     branches: [main]
     paths:
       - '.github/workflows/**'
+      - 'docs/guides/self-hosting/examples/**'
 
 permissions: {}
 
@@ -25,6 +27,9 @@ env:
   JACTIONLINT_VERSION: v2.7.1
   GHALINT_VERSION: v1.5.6
   ZIZMOR_VERSION: 1.29.0
+  # 運用者に配るワークフローの見本。.github/workflows の外にあるので、パスを渡して検査する。
+  # ghalint はパスを受け取らないため、見本は対象にならない
+  EXAMPLE_WORKFLOWS: docs/guides/self-hosting/examples/deploy-slack-manifest.yml
 
 jobs:
   # チェック名は ci.yml のジョブ名と衝突させないこと。
@@ -64,6 +69,10 @@ jobs:
       - name: Run jactionlint
         run: jactionlint --color
 
+      - name: Run jactionlint on the example workflows
+        if: ${{ !cancelled() }}
+        run: jactionlint --color "$EXAMPLE_WORKFLOWS"
+
       - name: Run ghalint
         if: ${{ !cancelled() }}
         run: ghalint run
@@ -74,4 +83,4 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: pipx run "zizmor==${ZIZMOR_VERSION}" --persona=regular .github/workflows/
+        run: pipx run "zizmor==${ZIZMOR_VERSION}" --persona=regular .github/workflows/ "$EXAMPLE_WORKFLOWS"

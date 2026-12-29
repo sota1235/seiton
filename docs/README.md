@@ -70,6 +70,6 @@
 | [design-system.md](guides/design-system.md) | web アプリの部品・色・画面のルール |
 | [formal-verification.md](guides/formal-verification.md) | Lean による判定の証明と、本物の実装との突き合わせ |
 | [release-cli.md](guides/release-cli.md) | CLI（`@sota1235/seiton-cli`）の npm への公開手順・社内 registry での配布 |
-| [self-hosting/](guides/self-hosting/README.md) | seiton を自分のクラウドにデプロイする手順。共通の説明と、クラウドごとの手順（今は [Google Cloud](guides/self-hosting/google-cloud.md) だけ） |
+| [self-hosting/](guides/self-hosting/README.md) | seiton を自分のクラウドにデプロイする手順。共通の説明と、クラウドごとの手順（今は [Google Cloud](guides/self-hosting/google-cloud.md) だけ）、[Slack App の manifest](guides/self-hosting/slack-app-manifest.md) を更新に合わせて反映する方法とワークフローの見本 |
 | [storybook.md](guides/storybook.md) | Storybook ガイド（書き方・モック方法） |
 | [testing.md](guides/testing.md) | どの層で何を確かめるか・組織の分離とスキャナの確認・意味のないテストを書かないための決まり |

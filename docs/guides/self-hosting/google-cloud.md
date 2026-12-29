@@ -295,10 +295,11 @@ scanner のサービスアカウントで、AWS のロールを引き受ける�
 
 ## Slack をつなぐ
 
-1. [Slack App](README.md#slack-app) に沿って App を作り、2 つの値を控える。`request_url` には、次の出力を入れる
+1. [Slack App](README.md#slack-app) に沿って App を作り、2 つの値を控える。manifest には、次の出力をそのまま貼る。使う版の manifest の URL を、これから作る slack-app の URL に変えてある
 
    ```bash
-   echo "https://seiton-slack-app-${PROJECT_NUMBER}.${REGION}.run.app/slack/events"
+   curl -fsSL "https://raw.githubusercontent.com/sota1235/seiton/${VERSION#sha-}/apps/slack-app/manifest.json" |
+     sed "s|https://slack-app.example.com|https://seiton-slack-app-${PROJECT_NUMBER}.${REGION}.run.app|"
    ```
 
 2. 控えた値を登録する。`read` の行は 1 行だけを実行し、値を貼り付けて Enter を押してから次に進む
@@ -352,7 +353,7 @@ scanner のサービスアカウントで、AWS のロールを引き受ける�
 
 ## 更新する
 
-順番と注意は、[イメージと版](README.md#イメージと版)を参照する。
+順番と注意は、[イメージと版](README.md#イメージと版)を参照する。Slack を使っているなら、先に [Slack App の manifest](slack-app-manifest.md#seiton-を更新するとき) が変わっていないかを確かめる。
 
 ```bash
 export VERSION=sha-...   # 新しい版

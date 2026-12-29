@@ -4,7 +4,7 @@
 
 Slack との双方向通信を一手に担うサービス。
 
-- **受信**: Slack Events API（メッセージ・アプリメンション）、Slack Interactivity（ボタン・モーダル）
+- **受信**: Slack Interactivity（ボタン・モーダル）。Events API のイベントは受けていない
 - **送信**: JIT Enrichment DM の完了・転送メッセージ
 - **内部連携**: 受信したイベント・インタラクションのデータを `web` の Internal API に委譲
 
@@ -14,12 +14,16 @@ Slack との双方向通信を一手に担うサービス。
 
 ## 2. Slack App の設定
 
+Slack に登録する設定は、`apps/slack-app/manifest.json` を正とする（[ADR 040](../adr/040-slack-app-manifest-in-repository.md)）。権限・イベント・URL を変えるときは、同じ PR でこのファイルを直す。運用者は、seiton の更新に合わせてこのファイルを Slack に反映する（[slack-app-manifest.md](../guides/self-hosting/slack-app-manifest.md)）。
+
 | 項目 | 設定値 |
 | --- | --- |
 | Bot Scopes | `chat:write`, `im:write`, `users:read`, `users:read.email`, `channels:read`, `groups:read`, `channels:join` |
-| Event Subscriptions | `message.im`（DM返信受信） |
+| Event Subscriptions | 使わない |
 | Interactivity & Shortcuts | 有効（Request URL: `https://<slack-app-url>/slack/events`） |
-| エンドポイント | `POST /slack/events`（Bolt.js が Events API・Interactivity を統合処理） |
+| エンドポイント | `POST /slack/events`（Bolt.js が Interactivity を処理する） |
+
+manifest の中の URL は、仮のオリジン `https://slack-app.example.com` で始める。運用者のワークフローが、ここを自分の slack-app の URL に置き換える。
 
 ### 2.1 組織との関係
 

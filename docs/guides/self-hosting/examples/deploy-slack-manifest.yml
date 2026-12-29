@@ -1,0 +1,157 @@
+# seiton の Slack App の設定（manifest）を、Slack に反映するワークフローの見本。
+#
+# seiton をデプロイしている自分のリポジトリの .github/workflows/ にコピーして使う。
+# 準備と使い方:
+#   https://github.com/sota1235/seiton/blob/main/docs/guides/self-hosting/slack-app-manifest.md
+#
+# 登録するもの（Settings > Secrets and variables > Actions）
+#   secret   SLACK_SERVICE_TOKEN  Slack CLI の `slack auth token` で発行したサービストークン
+#   variable SLACK_APP_ID         App の ID（A で始まる）
+#   variable SLACK_APP_URL        slack-app の URL（例: https://slack-app.example.com）
+#   variable SLACK_APP_NAME       App の名前を seiton から変えているときだけ
+name: Deploy Slack App Manifest
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'seiton の版。イメージのタグと同じ（sha-<コミット SHA 40 桁>）'
+        required: true
+        type: string
+      dry_run:
+        description: '今の設定との差分を表示するだけで、Slack の設定は変えない'
+        type: boolean
+        default: false
+
+permissions: {}
+
+# 同時に走ると、古い版の manifest が後から反映されることがある
+concurrency:
+  group: deploy-slack-manifest
+  cancel-in-progress: false
+
+env:
+  # manifest を取ってくるリポジトリ。フォークを使っているときだけ変える
+  SEITON_REPOSITORY: sota1235/seiton
+  # manifest の中で、slack-app の URL に置き換える部分
+  PLACEHOLDER_ORIGIN: https://slack-app.example.com
+
+jobs:
+  deploy:
+    name: Deploy Slack App Manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    # Environment を使えるなら、secret と variable をそこに登録して、下の行を有効にする。
+    # サービストークンを読めるブランチを絞ったり、実行の前に承認を挟んだりできる
+    # environment: slack-app
+    defaults:
+      run:
+        shell: bash
+    env:
+      SEITON_VERSION: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      SLACK_APP_ID: ${{ vars.SLACK_APP_ID }}
+      SLACK_APP_URL: ${{ vars.SLACK_APP_URL }}
+      SLACK_APP_NAME: ${{ vars.SLACK_APP_NAME }}
+    steps:
+      - name: Check the settings
+        run: |
+          failed=false
+          if [[ ! "$SEITON_VERSION" =~ ^sha-[0-9a-f]{40}$ ]]; then
+            echo "::error::version は sha-<コミット SHA 40 桁> の形で指定する"
+            failed=true
+          fi
+          if [[ ! "$SLACK_APP_ID" =~ ^A[A-Z0-9]+$ ]]; then
+            echo "::error::変数 SLACK_APP_ID に、App の ID（A で始まる）を登録する"
+            failed=true
+          fi
+          if [[ ! "$SLACK_APP_URL" =~ ^https://[^[:space:]]+$ ]]; then
+            echo "::error::変数 SLACK_APP_URL に、slack-app の URL（https:// で始まる）を登録する"
+            failed=true
+          fi
+          [[ "$failed" == "false" ]]
+
+      # 版を SHA で固定して取るので、同じ版なら必ず同じ内容になる
+      - name: Download the manifest of the version
+        run: |
+          url="https://raw.githubusercontent.com/${SEITON_REPOSITORY}/${SEITON_VERSION#sha-}/apps/slack-app/manifest.json"
+          if ! curl -fsSL --retry 3 -o manifest.json "$url"; then
+            echo "::error::manifest を取得できない。この版に apps/slack-app/manifest.json があるかを確かめる: ${url}"
+            exit 1
+          fi
+
+      - name: Fill in the settings of this deployment
+        run: |
+          jq --arg placeholder "$PLACEHOLDER_ORIGIN" --arg origin "${SLACK_APP_URL%/}" --arg name "$SLACK_APP_NAME" '
+            walk(
+              if type == "string" and startswith($placeholder)
+              then $origin + ltrimstr($placeholder)
+              else . end
+            )
+            | if $name == "" then . else
+                .display_information.name = $name
+                | .features.bot_user.display_name = $name
+              end
+          ' manifest.json > rendered.json
+          jq . rendered.json
+
+      - name: Apply the manifest to Slack
+        env:
+          SLACK_SERVICE_TOKEN: ${{ secrets.SLACK_SERVICE_TOKEN }}
+        run: |
+          if [[ -z "$SLACK_SERVICE_TOKEN" ]]; then
+            echo "::error::secret SLACK_SERVICE_TOKEN に、サービストークンを登録する"
+            exit 1
+          fi
+
+          # Slack の API を呼び、応答を出力する。ok でなければ理由を表示して失敗する
+          slack_api() {
+            local method=$1 response
+            shift
+            if ! response=$(curl -sS --fail-with-body --retry 3 "https://slack.com/api/${method}" \
+              -H "Authorization: Bearer ${SLACK_SERVICE_TOKEN}" "$@"); then
+              echo "::error::${method} を呼べない: ${response}" >&2
+              return 1
+            fi
+            if [[ "$(jq -r '.ok' <<<"$response")" != "true" ]]; then
+              echo "::error::${method} が失敗した: $(jq -c 'del(.ok)' <<<"$response")" >&2
+              return 1
+            fi
+            printf '%s\n' "$response"
+          }
+          app=(--data-urlencode "app_id=${SLACK_APP_ID}")
+          manifest=(--data-urlencode "manifest@rendered.json")
+
+          # 今の設定との差分。Slack が補う既定値も、差分として出る
+          current=$(slack_api apps.manifest.export "${app[@]}")
+          diff -u --label "今の設定" --label "seiton ${SEITON_VERSION}" \
+            <(jq -S '.manifest' <<<"$current") <(jq -S . rendered.json) > manifest.diff || true
+          {
+            echo "### Slack App の manifest（${SEITON_VERSION}）"
+            echo
+            if [[ -s manifest.diff ]]; then
+              echo '```diff'
+              cat manifest.diff
+              echo '```'
+            else
+              echo "今の設定と同じ。"
+            fi
+            echo
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          slack_api apps.manifest.validate "${app[@]}" "${manifest[@]}" > /dev/null
+
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "dry_run のため、Slack の設定は変えていない。" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          result=$(slack_api apps.manifest.update "${app[@]}" "${manifest[@]}")
+          echo "Slack の設定を更新した。" | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # 権限は、インストールし直すまで今のトークンに反映されない
+          if [[ "$(jq -r '.permissions_updated' <<<"$result")" == "true" ]]; then
+            echo "::warning::App の権限が変わった。Slack の App の設定の Install App から、ワークスペースにインストールし直す"
+            echo "**App の権限が変わった。** Slack の App の設定の **Install App** から、ワークスペースにインストールし直す。" >> "$GITHUB_STEP_SUMMARY"
+          fi
