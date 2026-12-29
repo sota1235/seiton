@@ -95,7 +95,7 @@ describe('issue-link-service（実 DB）', () => {
   const complete = (linkId: string) =>
     completeIssueLink({ organizationId: org.organizationId, linkId, issue, actor: org.actor })
 
-  const disconnect = () => disconnectIntegration({ ...org, deleteAssociatedData: false })
+  const disconnect = () => disconnectIntegration({ ...org, deleteAssociatedData: false, deleteCredential: async () => {} })
 
   const audits = (resourceId: string) =>
     db.select().from(auditLogs).where(and(

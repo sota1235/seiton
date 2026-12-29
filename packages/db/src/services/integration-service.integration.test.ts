@@ -1,6 +1,6 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   auditLogs,
   createIntegration,
@@ -47,6 +47,7 @@ describe('接続の作成と切断（実 DB）', () => {
     await db.insert(credentialKeyTypes).values({ id: keyTypeId, serviceId, name: 'API Key' })
     await db.insert(locationTypes).values({ id: typeId, serviceId, name: 'Repository' })
     await db.insert(notes).values({ id: noteId, organizationId, title: 'Note' })
+    deleteCredential.mockReset().mockResolvedValue(undefined)
     target = (await connect()).id
     otherIntegration = (await connect()).id
   })
@@ -56,8 +57,9 @@ describe('接続の作成と切断（実 DB）', () => {
   const invalidActor = { actorType: 'user', actorId: '' } as const
   const connect = (actor: { actorType: 'user'; actorId: string } = user()) =>
     createIntegration({ organizationId, type: 'github', displayName: 'itest', config: { appId: '1' }, actor })
+  const deleteCredential = vi.fn<() => Promise<void>>()
   const disconnect = (deleteAssociatedData: boolean, actor: { actorType: 'user'; actorId: string } = user()) =>
-    disconnectIntegration({ organizationId, integrationId: target, deleteAssociatedData, actor })
+    disconnectIntegration({ organizationId, integrationId: target, deleteAssociatedData, deleteCredential, actor })
   const integrationIds = async () =>
     (await db.select().from(integrations).where(eq(integrations.organizationId, organizationId))).map(({ id }) => id).sort()
   const history = (integrationId: string) =>
@@ -205,6 +207,7 @@ describe('接続の作成と切断（実 DB）', () => {
     await expect(discardCreatedIntegration({ integrationId: target, organizationId, actor: invalidActor })).rejects.toThrow()
     await expect(disconnect(false, invalidActor)).rejects.toThrow()
     await expect(disconnect(true, invalidActor)).rejects.toThrow()
+    expect(deleteCredential).not.toHaveBeenCalled()
 
     expect(await integrationIds()).toEqual(ids)
     expect(await db.select().from(integrations).where(eq(integrations.id, target))).toEqual([row])
@@ -271,5 +274,25 @@ describe('接続の作成と切断（実 DB）', () => {
     await expect(disconnect(true)).rejects.toThrow()
 
     expect(await inventory()).toEqual(before)
+    // 接続が残るのに、認証情報だけを消さない
+    expect(deleteCredential).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['データを保持する切断', false],
+    ['関連データも削除する切断', true],
+  ])('%sで認証情報を削除できなければ切断もせず、やり直せる', async (_label, deleteAssociatedData) => {
+    await seedInventory()
+    const before = [await inventory(), await history(target), await integrationIds()]
+    deleteCredential.mockRejectedValueOnce(new Error('credentials DB down'))
+
+    await expect(disconnect(deleteAssociatedData)).rejects.toThrow('credentials DB down')
+
+    expect([await inventory(), await history(target), await integrationIds()]).toEqual(before)
+    const [row] = await db.select().from(integrations).where(eq(integrations.id, target))
+    expect(row).toMatchObject({ status: 'active' })
+
+    await disconnect(deleteAssociatedData)
+    expect(deleteCredential).toHaveBeenCalledTimes(2)
   })
 })

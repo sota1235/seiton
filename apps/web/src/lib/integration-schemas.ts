@@ -105,6 +105,7 @@ const gcpCredentialSchema = z.union([
 
 const githubCredentialSchema = z.object({
   type: z.literal('github'),
+  // NOTE: 形式の検証は normalizeCredentialInput で行い、項目別のメッセージを返す
   appId: z.string().min(1),
   privateKey: z.string().min(1).max(GITHUB_PRIVATE_KEY_MAX_LENGTH),
   installationId: z.number().int().positive(),
@@ -113,8 +114,8 @@ const githubCredentialSchema = z.object({
 
 const gitHubIssuesCredentialSchema = z.object({
   type: z.literal('github_issues'),
-  // Issue の照合で、作成した App を App ID で見分けるため数字に限る（Client ID は受け付けない）
-  appId: z.string().trim().regex(/^\d{1,20}$/),
+  // NOTE: github と同じく、形式の検証は normalizeCredentialInput で行う
+  appId: z.string().min(1),
   privateKey: z.string().min(1).max(GITHUB_PRIVATE_KEY_MAX_LENGTH),
   installationId: z.number().int().positive(),
 })

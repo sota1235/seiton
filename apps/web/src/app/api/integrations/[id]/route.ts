@@ -218,11 +218,9 @@ export const DELETE = withAuth(
       integrationId: id,
       organizationId,
       deleteAssociatedData,
+      deleteCredential: () => deleteCredential(id, organizationId),
       actor,
     })
-
-    // credentials DB からも削除（別 DB なのでトランザクション外）
-    await deleteCredential(id, organizationId)
 
     // キーレス連携のテナント SA は、それを使う接続（Google Cloud と、キーレスの Anthropic）が
     // 組織に 0 件になったときだけ無効化する（残っていれば使い続けるため触らない）。
