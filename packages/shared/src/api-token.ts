@@ -10,8 +10,10 @@ export const CLI_ACCESS_TOKEN_PREFIX = 'seiton_at_'
 /** アクセストークンを更新するためのリフレッシュトークン。API の呼び出しには使えない */
 export const CLI_REFRESH_TOKEN_PREFIX = 'seiton_rt_'
 
-/** `write` は `read` を含む */
-export const API_TOKEN_SCOPES = ['read', 'write'] as const
+/** CLI のブラウザログインで選べるスコープ。`write` は `read` を含む */
+export const CLI_LOGIN_SCOPES = ['read', 'write'] as const
+/** `leak_import` は CI 用。漏洩したキーの取り込みだけができ、読み取りもできない（docs/specs/spec-leak-matching.md §6） */
+export const API_TOKEN_SCOPES = [...CLI_LOGIN_SCOPES, 'leak_import'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number]
 
 export const API_TOKEN_NAME_MAX_LENGTH = 100
