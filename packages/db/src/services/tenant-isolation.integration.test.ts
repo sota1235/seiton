@@ -21,6 +21,8 @@ import {
   deleteNoteTemplate,
   deleteOnePasswordSyncTarget,
   deleteTeam,
+  discardCreatedIntegration,
+  disconnectIntegration,
   findActiveUserByEmail,
   getNoteDetail,
   getReplacementPreview,
@@ -174,6 +176,8 @@ describe('組織の分離（実 DB）', () => {
       ['deleteCustomKeyType', () => deleteCustomKeyType(own.organizationId, other.serviceId, other.keyTypeId, own.actor)],
       ['deleteCustomLocationType', () => deleteCustomLocationType(own.organizationId, other.serviceId, other.typeId, own.actor)],
       ['renameIntegration', () => renameIntegration({ ...base(), integrationId: other.integrationId, displayName: 'x' })],
+      ['disconnectIntegration（データ保持）', () => disconnectIntegration({ ...base(), integrationId: other.integrationId, deleteAssociatedData: false })],
+      ['disconnectIntegration（関連データも削除）', () => disconnectIntegration({ ...base(), integrationId: other.integrationId, deleteAssociatedData: true })],
       ['recordIntegrationCredentialUpdate', () => recordIntegrationCredentialUpdate({ ...base(), integrationId: other.integrationId, publicConfig: { appId: 'x' } })],
       ['updateOnePasswordSyncTargetStatuses（接続）', () => updateOnePasswordSyncTargetStatuses({ ...base(), integrationId: other.integrationId, updates: [{ id: other.syncTargetId, status: 'approved' }] })],
       ['updateOnePasswordSyncTargetStatuses（対象）', () => updateOnePasswordSyncTargetStatuses({ ...base(), integrationId: own.integrationId, updates: [{ id: other.syncTargetId, status: 'approved' }] })],
@@ -230,6 +234,14 @@ describe('組織の分離（実 DB）', () => {
 
       expect(await snapshot(own)).toEqual(before)
     })
+  })
+
+  it('作成の取り消しで、ほかの組織の接続は消えない', async () => {
+    const before = await snapshot(other)
+
+    await discardCreatedIntegration({ integrationId: other.integrationId, organizationId: own.organizationId })
+
+    expect(await snapshot(other)).toEqual(before)
   })
 
   it('アーカイブ済みの Location には紐付けられない', async () => {

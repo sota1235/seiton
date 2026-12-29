@@ -39,7 +39,6 @@ export { createCredential, updateCredential, archiveCredential, restoreCredentia
 export {
   syncManagedInventory,
   releaseManagedInventory,
-  releaseManagedInventoryInTx,
   assertNotManagedByIntegration,
   updateManagedCredentialConfigUrl,
   ManagedInventoryError,
@@ -160,6 +159,9 @@ export type {
   DeleteNoteTemplateParams,
 } from './services/note-template-service'
 export {
+  createIntegration,
+  discardCreatedIntegration,
+  disconnectIntegration,
   renameIntegration,
   updateIntegrationConfig,
   recordIntegrationCredentialUpdate,
@@ -167,6 +169,8 @@ export {
   IntegrationServiceError,
 } from './services/integration-service'
 export type {
+  CreateIntegrationParams,
+  DisconnectIntegrationParams,
   RenameIntegrationParams,
   RecordIntegrationCredentialUpdateParams,
   RecordIntegrationCredentialDeletionParams,
@@ -342,7 +346,6 @@ export {
   completeIssueLink,
   discardCreatingIssueLink,
   endIssueLink,
-  endIssueLinksForIntegrationInTx,
   findActiveIssueLink,
   findActiveIssueLinkById,
   findIssueIntegration,

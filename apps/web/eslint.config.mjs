@@ -29,7 +29,7 @@ const SHARED_COMPONENT_RULES = [
   },
 ];
 // 更新系の DB 操作はサービス層に集約する（docs/guides/testing.md）。Route で直接書くと、
-// サービス層が行う組織の検証と監査ログの記録が抜ける。既存の違反は eslint-suppressions.json に記録してある
+// サービス層が行う組織の検証と監査ログの記録が抜ける
 const ROUTE_DB_WRITE_RULE = {
   selector:
     "CallExpression[callee.object.name=/^(db|tx)$/][callee.property.name=/^(insert|update|delete|transaction)$/]",
