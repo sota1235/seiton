@@ -1,16 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NextRequest } from 'next/server'
 
-const mocks = vi.hoisted(() => ({
-  auth: vi.fn(),
-  userFindFirst: vi.fn(),
-  list: vi.fn(),
-  update: vi.fn(),
-  remove: vi.fn(),
-  getScanQueue: vi.fn(),
-  requestScan: vi.fn(),
-  queue: { kind: 'queue' },
-}))
+const mocks = vi.hoisted(() => {
+  // @seiton/db は読み込むときに接続先を求める。DB は使わないので、つながらない値でよい
+  process.env['DATABASE_URL'] ??= 'postgresql://unused:unused@127.0.0.1:1/unused'
+  return {
+    auth: vi.fn(),
+    userFindFirst: vi.fn(),
+    list: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+    getScanQueue: vi.fn(),
+    requestScan: vi.fn(),
+    queue: { kind: 'queue' },
+  }
+})
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
 // スキャンの要否の判定・エラーの型・上限は本物を使う
