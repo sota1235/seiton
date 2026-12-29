@@ -1,8 +1,16 @@
 import { NextResponse } from 'next/server'
 import { and, eq, ne } from 'drizzle-orm'
-import { createId } from '@paralleldrive/cuid2'
 import { z } from 'zod'
-import { db, integrations, autoActivateForIntegration, ServiceConfigError, findIssueIntegration, isUniqueViolation } from '@seiton/db'
+import {
+  db,
+  integrations,
+  autoActivateForIntegration,
+  createIntegration,
+  discardCreatedIntegration,
+  ServiceConfigError,
+  findIssueIntegration,
+  isUniqueViolation,
+} from '@seiton/db'
 import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import { storeCredential, extractPublicIntegrationConfig, type CredentialPayload } from '@seiton/credentials-db'
 import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
@@ -139,20 +147,10 @@ export const POST = withAuth(
       throw err
     }
 
-    const [created] = await db
-      .insert(integrations)
-      .values({
-        id: createId(),
-        organizationId,
-        type,
-        displayName,
-        config: mergedConfig,
-        status: 'active',
-      })
-      .returning()
+    const created = await createIntegration({ organizationId, type, displayName, config: mergedConfig })
 
     // credential を暗号化して credentials DB に保存
-    if (credential && created) {
+    if (credential) {
       try {
         await storeCredential({
           integrationId: created.id,
@@ -162,9 +160,7 @@ export const POST = withAuth(
         })
       } catch (err) {
         // 鍵のない接続を残さない。Issue 用の接続は 1 つに限るため、残るとやり直しも 409 になる
-        await db
-          .delete(integrations)
-          .where(and(eq(integrations.id, created.id), eq(integrations.organizationId, organizationId)))
+        await discardCreatedIntegration({ integrationId: created.id, organizationId })
         throw err
       }
     }
@@ -172,7 +168,7 @@ export const POST = withAuth(
     // 預かった認証情報を表す管理レコード（Credential / Location / システムノート）を自動生成する
     // （spec-integration-credential-self-management.md §5.1）。接続自体は成立しているため、
     // 失敗しても 5xx にはせず、次回の認証情報上書き時の自己修復パスに任せる
-    if (credential && created) {
+    if (credential) {
       try {
         await syncManagedInventoryForIntegration({
           organizationId,
