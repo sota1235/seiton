@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db/constants'
-import { AuditHistorySection } from './audit-history-section'
+import { AuditHistorySection, AuditLogList } from './audit-history-section'
 import type { AuditLogEntry } from './audit-history-section'
 
 const meta = {
@@ -104,4 +104,42 @@ export const WithLogs: Story = {
 
 export const NoLogs: Story = {
   args: { logs: [] },
+}
+
+/** 複数の接続の履歴。データごと削除した接続には詳細ページがないため、リンクにしない */
+export const Integrations: Story = {
+  args: { logs: [] },
+  render: () => (
+    <AuditLogList
+      showIntegration
+      logs={[
+        {
+          id: 'int-log-1',
+          actorType: 'user',
+          actorId: 'user-1',
+          actorName: '山田太郎',
+          action: AUDIT_ACTIONS.INTEGRATION_DISCONNECT,
+          resourceType: RESOURCE_TYPES.INTEGRATION,
+          resourceId: 'int-1',
+          before: { displayName: 'GitHub（検証用）' },
+          after: { deleteAssociatedData: true, deletedCredentials: 3, deletedLocations: 12 },
+          integration: { id: 'int-1', name: 'GitHub（検証用）', exists: false },
+          createdAt: now.toISOString(),
+        },
+        {
+          id: 'int-log-2',
+          actorType: 'user',
+          actorId: 'user-1',
+          actorName: '山田太郎',
+          action: AUDIT_ACTIONS.INTEGRATION_CONFIG_UPDATE,
+          resourceType: RESOURCE_TYPES.INTEGRATION,
+          resourceId: 'int-2',
+          before: { config: { regions: ['ap-northeast-1'] } },
+          after: { config: { regions: 'all' } },
+          integration: { id: 'int-2', name: 'AWS 本番', exists: true },
+          createdAt: now.toISOString(),
+        },
+      ]}
+    />
+  ),
 }

@@ -149,7 +149,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 
 | リソース | アクション | admin | member |
 | --- | --- | --- | --- |
-| `integration` | `create`, `update`, `delete`, `trigger_scan`, `view_scan_logs` | ✅ | ❌ |
+| `integration` | `create`, `update`, `delete`, `trigger_scan`, `view_scan_logs`, `view_history` | ✅ | ❌ |
 | `team` | `create`, `update`, `delete`, `manage_members` | ✅ | ❌ |
 | `inventory` | `create`, `update`, `delete`, `manage_links`, `manage_admins` | ✅ | ✅ |
 | `user` | `manage_roles` | ✅ | ❌ |

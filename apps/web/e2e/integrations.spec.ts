@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { seedIntegrationOnly, simulateScanCompletion, uniqueName } from './helpers'
-import { E2E_GCP_TENANT_SERVICE_ACCOUNT, E2E_ORG } from './env'
+import { E2E_ADMIN_USER, E2E_GCP_TENANT_SERVICE_ACCOUNT, E2E_ORG } from './env'
 
 // GitHub からダウンロードできる .pem と同じ PKCS#1 形式のテスト用鍵
 // （インテグレーション作成時は外部 API を呼ばないため、パース可能な鍵であればよい）
@@ -446,6 +446,38 @@ test.describe('インテグレーション', () => {
     await simulateScanCompletion(integrationId, { result: 'failed', errorMessage: 'GitHub App の認証に失敗しました（E2E）' })
     await expect(row.getByText('GitHub App の認証に失敗しました（E2E）')).toBeVisible({ timeout: 15_000 })
     await expect(row.getByRole('button', { name: 'スキャン実行' })).toBeEnabled()
+  })
+
+  test('変更履歴で、誰が何を変えたかを確認でき、データごと削除した接続も残る', async ({ page }) => {
+    const displayName = uniqueName('GitHub-History')
+    const newName = `${displayName}-renamed`
+    await page.goto('/integrations')
+    await connectGitHubIntegration(page, displayName)
+    await openIntegrationDetail(page, displayName)
+    await settingRow(page, '表示名').getByRole('button', { name: '変更する' }).click()
+    await page.getByRole('dialog').getByRole('textbox').fill(newName)
+    await page.getByRole('dialog').getByRole('button', { name: '保存する' }).click()
+    await expect(page.getByRole('heading', { name: newName })).toBeVisible()
+
+    await page.getByRole('link', { name: '変更履歴' }).click()
+    const rows = page.getByTestId('audit-log-row')
+    const renamed = rows.filter({ hasText: '表示名を変更' })
+    await expect(renamed).toContainText(`表示名: ${newName}`)
+    await expect(renamed).toContainText(E2E_ADMIN_USER.name)
+    await expect(rows.filter({ hasText: 'インテグレーションを接続' })).toContainText('App ID: 12345')
+
+    await page.getByRole('link', { name: '概要' }).click()
+    await page.getByTestId('integration-disconnect-section').getByRole('button', { name: '切断する' }).click()
+    await page.getByRole('dialog').getByRole('checkbox').check()
+    await page.getByRole('dialog').getByRole('button', { name: '切断する' }).click()
+    await expect(page).toHaveURL(/\/integrations$/)
+
+    // 接続の行は残っていないため、すべての接続の履歴から確かめる
+    await page.getByRole('link', { name: '変更履歴' }).click()
+    const disconnected = rows.filter({ hasText: newName }).filter({ hasText: 'インテグレーションを切断' })
+    await expect(disconnected).toContainText('検出データ: 削除')
+    await expect(disconnected).toContainText(E2E_ADMIN_USER.name)
+    await expect(disconnected.getByRole('link')).toHaveCount(0)
   })
 
   test('接続済みインテグレーションの名称を変更できる', async ({ page }) => {
