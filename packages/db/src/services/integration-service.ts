@@ -34,12 +34,8 @@ export class IntegrationServiceError extends Error {
   }
 }
 
-async function findOwnedIntegration(
-  integrationId: string,
-  organizationId: string,
-  executor: Pick<Tx, 'query'> = db,
-) {
-  const existing = await executor.query.integrations.findFirst({
+async function findOwnedIntegration(integrationId: string, organizationId: string) {
+  const existing = await db.query.integrations.findFirst({
     where: and(
       eq(integrations.id, integrationId),
       eq(integrations.organizationId, organizationId),
@@ -57,6 +53,7 @@ export type CreateIntegrationParams = {
   displayName: string
   /** 非秘密の接続設定のみ。credential の値は絶対に渡さないこと */
   config: Record<string, unknown>
+  actor: Actor
 }
 
 /**
@@ -66,12 +63,25 @@ export type CreateIntegrationParams = {
  * 種別ごとに 1 つに限る接続（Issue 用）が既にあれば、DB の一意制約違反がそのまま投げられる
  */
 export async function createIntegration(params: CreateIntegrationParams) {
-  const { organizationId, type, displayName, config } = params
-  const [created] = await db
-    .insert(integrations)
-    .values({ id: createId(), organizationId, type, displayName, config, status: 'active' })
-    .returning()
-  return created!
+  const { organizationId, type, displayName, config, actor } = params
+  return db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(integrations)
+      .values({ id: createId(), organizationId, type, displayName, config, status: 'active' })
+      .returning()
+    await createAuditLog(
+      {
+        organizationId,
+        actor,
+        action: AUDIT_ACTIONS.INTEGRATION_CREATE,
+        resourceType: RESOURCE_TYPES.INTEGRATION,
+        resourceId: created!.id,
+        after: { type, displayName, config },
+      },
+      tx,
+    )
+    return created!
+  })
 }
 
 /**
@@ -81,10 +91,27 @@ export async function createIntegration(params: CreateIntegrationParams) {
 export async function discardCreatedIntegration(params: {
   integrationId: string
   organizationId: string
+  actor: Actor
 }): Promise<void> {
-  await db
-    .delete(integrations)
-    .where(and(eq(integrations.id, params.integrationId), eq(integrations.organizationId, params.organizationId)))
+  const { integrationId, organizationId, actor } = params
+  await db.transaction(async (tx) => {
+    const [discarded] = await tx
+      .delete(integrations)
+      .where(and(eq(integrations.id, integrationId), eq(integrations.organizationId, organizationId)))
+      .returning()
+    if (!discarded) return
+    await createAuditLog(
+      {
+        organizationId,
+        actor,
+        action: AUDIT_ACTIONS.INTEGRATION_CREATE_CANCEL,
+        resourceType: RESOURCE_TYPES.INTEGRATION,
+        resourceId: integrationId,
+        before: { type: discarded.type, displayName: discarded.displayName },
+      },
+      tx,
+    )
+  })
 }
 
 export type DisconnectIntegrationParams = {
@@ -113,8 +140,31 @@ export async function disconnectIntegration(params: DisconnectIntegrationParams)
   )
 
   return db.transaction(async (tx) => {
-    // 以降は関連テーブルを接続の ID で削除・更新するため、先に自組織の接続か確かめる
-    await findOwnedIntegration(integrationId, organizationId, tx)
+    // 以降は関連テーブルを接続の ID で削除・更新するため、先に自組織の接続か確かめる。
+    // 同時に切断されたとき、後の方が切断前の状態を見て履歴を重ねないよう、行をロックする
+    const [existing] = await tx.select().from(integrations).where(ownedIntegration).for('update')
+    if (!existing) {
+      throw new IntegrationServiceError('インテグレーションが見つかりません', 'NOT_FOUND')
+    }
+    const recordDisconnect = (after: Record<string, unknown>) =>
+      createAuditLog(
+        {
+          organizationId,
+          actor,
+          action: AUDIT_ACTIONS.INTEGRATION_DISCONNECT,
+          resourceType: RESOURCE_TYPES.INTEGRATION,
+          resourceId: integrationId,
+          // 関連データも削除すると行が残らないため、何の接続だったかをここに残す
+          before: {
+            type: existing.type,
+            displayName: existing.displayName,
+            status: existing.status,
+            config: existing.config,
+          },
+          after: { deleteAssociatedData, ...after },
+        },
+        tx,
+      )
 
     // 管理レコードを先に解除する（managed_integration_id の FK があり、integrations 行より後には消せない。
     // spec-integration-credential-self-management.md §5.4）
@@ -126,8 +176,9 @@ export async function disconnectIntegration(params: DisconnectIntegrationParams)
     })
 
     if (deleteAssociatedData) {
-      await deleteScannedDataInTx(tx, { integrationId, organizationId })
+      const deletedCounts = await deleteScannedDataInTx(tx, { integrationId, organizationId })
       const [row] = await tx.delete(integrations).where(ownedIntegration).returning()
+      await recordDisconnect(deletedCounts)
       return row!
     }
 
@@ -143,6 +194,8 @@ export async function disconnectIntegration(params: DisconnectIntegrationParams)
     if (row!.type === ISSUE_INTEGRATION_TYPE) {
       await endIssueLinksForIntegrationInTx(tx, { organizationId, integrationId, actor })
     }
+    // 切断済みの接続をもう一度切断しても、変わるものがないため残さない
+    if (existing.status !== 'disconnected') await recordDisconnect({ status: 'disconnected' })
     return row!
   })
 }
@@ -151,7 +204,7 @@ export async function disconnectIntegration(params: DisconnectIntegrationParams)
 async function deleteScannedDataInTx(
   tx: Tx,
   { integrationId, organizationId }: { integrationId: string; organizationId: string },
-): Promise<void> {
+): Promise<{ deletedCredentials: number; deletedLocations: number }> {
   const locations = await tx
     .select({ id: identityLocations.id })
     .from(identityLocations)
@@ -197,6 +250,7 @@ async function deleteScannedDataInTx(
     eq(scanLogs.integrationId, integrationId),
     eq(scanLogs.organizationId, organizationId),
   ))
+  return { deletedCredentials: credentialIds.length, deletedLocations: locationIds.length }
 }
 
 /**

@@ -1,7 +1,8 @@
 import { createId } from '@paralleldrive/cuid2'
-import { eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  auditLogs,
   createIntegration,
   credentialAdmins,
   credentialKeyTypes,
@@ -50,11 +51,25 @@ describe('接続の作成と切断（実 DB）', () => {
     otherIntegration = (await connect()).id
   })
 
-  const connect = () => createIntegration({ organizationId, type: 'github', displayName: 'itest', config: { appId: '1' } })
-  const disconnect = (deleteAssociatedData: boolean) =>
-    disconnectIntegration({
-      organizationId, integrationId: target, deleteAssociatedData, actor: { actorType: 'user', actorId: userId },
-    })
+  const user = () => ({ actorType: 'user', actorId: userId }) as const
+  // 書き込みの直前の検査で落ちる実行者。変更履歴だけを失敗させる
+  const invalidActor = { actorType: 'user', actorId: '' } as const
+  const connect = (actor: { actorType: 'user'; actorId: string } = user()) =>
+    createIntegration({ organizationId, type: 'github', displayName: 'itest', config: { appId: '1' }, actor })
+  const disconnect = (deleteAssociatedData: boolean, actor: { actorType: 'user'; actorId: string } = user()) =>
+    disconnectIntegration({ organizationId, integrationId: target, deleteAssociatedData, actor })
+  const integrationIds = async () =>
+    (await db.select().from(integrations).where(eq(integrations.organizationId, organizationId))).map(({ id }) => id).sort()
+  const history = (integrationId: string) =>
+    db
+      .select({ action: auditLogs.action, actorId: auditLogs.actorId, before: auditLogs.before, after: auditLogs.after })
+      .from(auditLogs)
+      .where(and(
+        eq(auditLogs.organizationId, organizationId),
+        eq(auditLogs.resourceType, 'integration'),
+        eq(auditLogs.resourceId, integrationId),
+      ))
+      .orderBy(asc(auditLogs.createdAt))
 
   async function addLocation(name: string, values: Partial<typeof identityLocations.$inferInsert>) {
     const id = createId()
@@ -135,10 +150,64 @@ describe('接続の作成と切断（実 DB）', () => {
     const created = await connect()
     expect(created).toMatchObject({ organizationId, type: 'github', status: 'active', config: { appId: '1' } })
 
-    await discardCreatedIntegration({ integrationId: created.id, organizationId })
+    await discardCreatedIntegration({ integrationId: created.id, organizationId, actor: user() })
 
-    const rows = await db.select().from(integrations).where(eq(integrations.organizationId, organizationId))
-    expect(rows.map(({ id }) => id).sort()).toEqual([target, otherIntegration].sort())
+    expect(await integrationIds()).toEqual([target, otherIntegration].sort())
+    expect(await history(created.id)).toEqual([
+      { action: 'integration.create', actorId: userId, before: null, after: { type: 'github', displayName: 'itest', config: { appId: '1' } } },
+      { action: 'integration.create_cancel', actorId: userId, before: { type: 'github', displayName: 'itest' }, after: null },
+    ])
+  })
+
+  it.each([
+    ['データを保持する切断', false, { deleteAssociatedData: false, status: 'disconnected' }],
+    ['関連データも削除する切断', true, { deleteAssociatedData: true, deletedCredentials: 3, deletedLocations: 1 }],
+  ])('%sは、誰が何の接続を切断したかを変更履歴に残す', async (_label, deleteAssociatedData, after) => {
+    await seedInventory()
+
+    await disconnect(deleteAssociatedData)
+
+    expect((await history(target)).filter(({ action }) => action === 'integration.disconnect')).toEqual([{
+      action: 'integration.disconnect',
+      actorId: userId,
+      before: { type: 'github', displayName: 'itest', status: 'active', config: { appId: '1' } },
+      after,
+    }])
+  })
+
+  it('切断済みの接続をもう一度切断しても、変更履歴は増えない', async () => {
+    await disconnect(false)
+    const before = await history(target)
+
+    await disconnect(false)
+
+    expect(await history(target)).toEqual(before)
+  })
+
+  it.each([
+    ['データを保持する切断', false, 3],
+    ['関連データも削除する切断', true, 1],
+  ])('%sを同時に行っても、変更履歴は 1 件だけ残る', async (_label, deleteAssociatedData, succeeded) => {
+    const results = await Promise.allSettled([1, 2, 3].map(() => disconnect(deleteAssociatedData)))
+
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(succeeded)
+    for (const result of results) {
+      if (result.status === 'rejected') expect(result.reason).toMatchObject({ code: 'NOT_FOUND' })
+    }
+    expect((await history(target)).map(({ action }) => action)).toEqual(['integration.create', 'integration.disconnect'])
+  })
+
+  it('変更履歴を残せなければ、作成も取り消しも切断もしない', async () => {
+    const [row] = await db.select().from(integrations).where(eq(integrations.id, target))
+    const ids = await integrationIds()
+
+    await expect(connect(invalidActor)).rejects.toThrow()
+    await expect(discardCreatedIntegration({ integrationId: target, organizationId, actor: invalidActor })).rejects.toThrow()
+    await expect(disconnect(false, invalidActor)).rejects.toThrow()
+    await expect(disconnect(true, invalidActor)).rejects.toThrow()
+
+    expect(await integrationIds()).toEqual(ids)
+    expect(await db.select().from(integrations).where(eq(integrations.id, target))).toEqual([row])
   })
 
   it('データを保持する切断では、管理 Location だけが消え、検出データ・同期元・スキャン履歴は残る', async () => {

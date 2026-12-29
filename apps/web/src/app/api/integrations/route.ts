@@ -147,7 +147,7 @@ export const POST = withAuth(
       throw err
     }
 
-    const created = await createIntegration({ organizationId, type, displayName, config: mergedConfig })
+    const created = await createIntegration({ organizationId, type, displayName, config: mergedConfig, actor })
 
     // credential を暗号化して credentials DB に保存
     if (credential) {
@@ -160,7 +160,7 @@ export const POST = withAuth(
         })
       } catch (err) {
         // 鍵のない接続を残さない。Issue 用の接続は 1 つに限るため、残るとやり直しも 409 になる
-        await discardCreatedIntegration({ integrationId: created.id, organizationId })
+        await discardCreatedIntegration({ integrationId: created.id, organizationId, actor })
         throw err
       }
     }

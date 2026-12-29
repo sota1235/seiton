@@ -78,6 +78,10 @@ export const AUDIT_ACTIONS = {
   NOTE_TEMPLATE_DELETE: 'note_template.delete',
   // インテグレーション操作。
   // NOTE: credential の値は監査ログにも一切残さない（有無・種別のみ記録する）
+  INTEGRATION_CREATE: 'integration.create',
+  // 認証情報を保存できず、作成した直後に取り消した
+  INTEGRATION_CREATE_CANCEL: 'integration.create_cancel',
+  INTEGRATION_DISCONNECT: 'integration.disconnect',
   INTEGRATION_RENAME: 'integration.rename',
   INTEGRATION_CONFIG_UPDATE: 'integration.config_update',
   INTEGRATION_CREDENTIAL_UPDATE: 'integration.credential_update',
