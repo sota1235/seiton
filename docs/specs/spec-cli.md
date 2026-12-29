@@ -128,7 +128,7 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 - **スコープの強制は `withAuth` 内で一律に行う**: `read` トークンで `GET` / `HEAD` 以外のメソッドを呼ぶと 403 `{ error: 'Forbidden', code: 'TOKEN_SCOPE' }`。ルートごとに判定を書かない（漏れを防ぐ）。RBAC の `requirePermission` はこれとは独立に従来通り動く
 - PAT を受け付けないルート: `/api/auth/*`（Auth.js）、`/api/internal/*`（slack-app 専用の秘密）に加え、画面からだけ行う操作（トークンの発行・失効、CLI ログインの承認、ロール・チームの変更、サービス設定、ノートのテンプレート、インテグレーションの接続・認証情報・切断）。`withAuth` の `sessionOnly` で指定し、403 `TOKEN_NOT_ALLOWED` を返す。PAT で呼べる変更系ルートは `api-token-access.test.ts` で一覧管理し、追加時に判断を強制する
 - CSRF: Bearer ヘッダはブラウザが自動付与しないため、PAT 経路に CSRF 対策は不要
-- 失敗時のレスポンスは既存と同じ `{ error: string }` に `code` を追加する（`TOKEN_EXPIRED` / `TOKEN_REVOKED` / `TOKEN_SCOPE` / `TOKEN_INVALID` / `TOKEN_NOT_ALLOWED`。更新では `TOKEN_REUSED` も）。CLI はこの `code` でヒントを出し分ける（§8.4）
+- 失敗時のレスポンスは既存と同じ `{ error: string }` に `code` を追加する（`TOKEN_EXPIRED` / `TOKEN_REVOKED` / `TOKEN_SCOPE` / `TOKEN_INVALID` / `TOKEN_NOT_ALLOWED`。更新では `TOKEN_REUSED` も。回数の上限は §7.6）。CLI はこの `code` でヒントを出し分ける（§8.4）
 
 ### 5.3 前段プロキシ（Cloud IAP 等）との共存
 
@@ -408,7 +408,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 | code | 意味 |
 |---|---|
 | 0 | 成功 |
-| 1 | サーバーが 5xx / 想定外のエラー / `integration scan --wait` の失敗・時間切れ / `leak import` で履歴の一部を調べられなかった |
+| 1 | サーバーが 5xx / 想定外のエラー / 回数の上限（429） / `integration scan --wait` の失敗・時間切れ / `leak import` で履歴の一部を調べられなかった |
 | 2 | 使い方の誤り（引数不正・`--yes` 欠落・非対話でのプロンプト要求） |
 | 3 | 認証エラー（401。未ログイン・期限切れ・失効） |
 | 4 | 権限エラー（403。RBAC またはトークンスコープ） |
@@ -516,7 +516,12 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 
 ### 7.6 レート制限
 
-当面は設けない（IAP 配下・組織内利用・トークン単位で追跡可能）。公開時にトークン単位のレート制限（例: 600 req / 分）を `withAuth` に追加できる構造にしておく。
+API トークン（CLI のアクセストークンを含む）ごとに、全体で 1 分 300 回、うち `GET` / `HEAD` 以外は 1 分 120 回まで。理由は [ADR 038](../adr/038-api-token-rate-limit.md)。
+
+- `withAuth` がトークンの検証の直後に数える（`apps/web/src/lib/api-rate-limit.ts`）。スコープや権限の不足で拒否するリクエストも数える。画面（セッション）からのリクエストは数えない
+- 残り回数は web のメモリに持ち、時間とともに少しずつ回復する
+- 超えたら、処理の前に 429（`code`: `RATE_LIMITED`）と `Retry-After`（秒）を返す。サーバーのログには、トークンの ID をトークンごとに 1 分 1 回まで残す
+- CLI と MCP は、429 なら `Retry-After` の秒数（無ければ 5 秒）を待ってやり直す。待つ時間が合計 60 秒を超えるなら `RATE_LIMITED` で終わる。トークンを付けないリクエスト（コードの交換と更新）ではやり直さない
 
 ---
 
@@ -560,6 +565,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 | `NOT_FOUND` | `Use the matching \`list\` command to find a valid id.` |
 | `CONFLICT`（managed ロック） | サーバーのメッセージをそのまま出す |
 | `VALIDATION` | `details.fieldErrors` をそのまま。`Fix the fields listed in details.fieldErrors.` |
+| `RATE_LIMITED` | 1 分ほど待ち、並列に送る数を減らしてやり直すこと |
 | `NETWORK` / `CONFIG` | 接続先と、確認すべき設定 |
 | `PROXY_AUTH` | プロキシに拒否されたこと、`gcloud auth login` や必要な IAM ロール |
 
@@ -622,7 +628,7 @@ npm で配布する CLI の最初の体験になるため、Phase 1 に前倒し
 ### Phase 4: 運用機能
 
 - （実装済み）`credential list` の `identifierHint` フィルタ
-- レート制限
+- （実装済み）レート制限（§7.6）
 
 ---
 

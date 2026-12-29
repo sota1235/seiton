@@ -8,10 +8,11 @@
 
 ## 現在地・引き継ぎメモ
 
-最終更新: 2026-12-28
+最終更新: 2026-12-29
 
 **直近の完了**
 
+- API トークンごとのレート制限と、CLI・MCP の自動の待機（[ADR 038](adr/038-api-token-rate-limit.md)）
 - 期限が近い・過ぎた Credential を、その管理者に Slack の DM で送る（[ADR 037](adr/037-deadline-dm-to-admins.md)）。既定では送らない
 - 未紐付けの Location の情報の入力を、Slack の DM で依頼する（[ADR 036](adr/036-input-requests-by-dm.md)）。実際の Slack では未確認
 - Slack で操作した人を、メールアドレスで seiton のメンバーに対応付ける（[ADR 035](adr/035-resolve-slack-users-by-email.md)）。担当者への DM の土台
@@ -104,7 +105,7 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
   - [x] ブラウザログインを短命なアクセストークン + リフレッシュトークンにする（[ADR 029](adr/029-cli-refresh-tokens.md)）
   - [x] 再ログインとログアウトでの古いトークンの失効（トークンのセルフインベントリは行わない。[ADR 028](adr/028-api-tokens-outside-inventory.md)）
   - [x] `credential list` の `identifierHint` フィルタ
-  - [ ] レート制限
+  - [x] API トークンごとのレート制限（[ADR 038](adr/038-api-token-rate-limit.md)）
 
 ### その他
 

@@ -103,6 +103,13 @@ export function apiError(status: number, body: ApiErrorBody, baseUrl: string): C
       )
     case 409:
       return new CliError(serverCode ?? 'CONFLICT', serverMessage ?? 'Conflict.', EXIT_CODES.CONFLICT, extra)
+    case 429:
+      return new CliError(
+        'RATE_LIMITED',
+        'Too many requests. Wait a minute, send fewer requests in parallel, and try again.',
+        EXIT_CODES.FAILURE,
+        extra,
+      )
     default:
       return new CliError(
         serverCode ?? 'SERVER',
