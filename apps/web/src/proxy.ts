@@ -4,6 +4,7 @@ import { parseApiTokenHeader } from '@seiton/shared/api-token'
 import { decideDemoRequest, isDemoMode } from '@/lib/demo-mode'
 import { decidePageAccess } from '@/lib/page-access'
 import { CLI_AUTHORIZE_PATH, loginRedirectTarget } from '@/lib/login-redirect'
+import { LOGIN_REQUIRED_CODE, LOGIN_REQUIRED_MESSAGE } from '@/lib/login-required'
 
 const authProxy = withSession((req) => {
   const { pathname } = req.nextUrl
@@ -28,6 +29,8 @@ const authProxy = withSession((req) => {
       return NextResponse.redirect(
         new URL(loginRedirectTarget(req.nextUrl.searchParams.get('callbackUrl')), req.url),
       )
+    case 'unauthorized':
+      return NextResponse.json({ error: LOGIN_REQUIRED_MESSAGE, code: LOGIN_REQUIRED_CODE }, { status: 401 })
   }
 })
 

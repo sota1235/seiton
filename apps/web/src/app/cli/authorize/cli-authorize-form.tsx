@@ -6,6 +6,7 @@ import { ErrorBanner } from '@/components/error-banner'
 import { FormFooter } from '@/components/form-footer'
 import { apiErrorMessage } from '@/lib/api-error'
 import { cliCallbackUrl } from '@/lib/cli-auth'
+import { isLoginRequired } from '@/lib/login-required'
 
 const APPROVE_ERROR = '承認に失敗しました。'
 
@@ -43,7 +44,7 @@ export function CliAuthorizeForm({
         body: JSON.stringify({ ...input, name: input.name.trim(), codeChallenge }),
       })
       // 画面を開いている間にログインが切れた。読み込み直すと、ログイン後にこの画面へ戻る
-      if (res.redirected) {
+      if (await isLoginRequired(res)) {
         window.location.reload()
         return
       }

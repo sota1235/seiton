@@ -242,7 +242,7 @@ seiton/
 
 | 項目 | 方針 |
 | --- | --- |
-| セキュリティ | Secret Manager によるシークレット管理。NHI 本体の値は保存しない（末尾の数文字などのヒントだけを持つ）。web はすべてのレスポンスに CSP・HSTS などのセキュリティヘッダーを付ける（[spec-web.md §4](specs/spec-web.md)） |
+| セキュリティ | Secret Manager によるシークレット管理。NHI 本体の値は保存しない（末尾の数文字などのヒントだけを持つ）。web はすべてのレスポンスに CSP・HSTS などのセキュリティヘッダーを付ける（[spec-web.md §4](specs/spec-web.md)）。web のセッションは、ログインから 7 日で失効する |
 | 可観測性 | Cloud Logging。トレースは未導入 |
 | スケーラビリティ | Cloud Run のオートスケールで対応。スキャンは web から切り離し、キューで処理する |
 | コスト | Cloud Run・Cloud SQL ともに小規模スタートし、使用量に応じてスケールアップ |

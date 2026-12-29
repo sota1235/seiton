@@ -20,7 +20,7 @@ import {
 } from './env'
 
 // Auth.js v5 の開発環境（http）でのセッション Cookie 名。encode の salt にも同じ値を使う
-const SESSION_COOKIE_NAME = 'authjs.session-token'
+export const SESSION_COOKIE_NAME = 'authjs.session-token'
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24
 
 /**
@@ -85,8 +85,15 @@ async function seedTestData(): Promise<void> {
  * next-auth の encode でセッション JWT を発行し、
  * Playwright の storageState 形式で保存する。
  * アプリ本体と同じ next-auth パッケージを使うため、エンコード方式のズレが起きない。
+ *
+ * `signedInAt` はログインした時刻（UNIX 秒）で、既定は現在。期限切れのセッションを再現するときに渡す。
+ * null を渡すと、時刻を持たないセッション（期限の仕組みを入れる前に発行したもの）になる
  */
-export async function createAuthenticatedStorageState(user: E2EUser, storageStatePath: string): Promise<string> {
+export async function createAuthenticatedStorageState(
+  user: E2EUser,
+  storageStatePath: string,
+  { signedInAt = Math.floor(Date.now() / 1000) }: { signedInAt?: number | null } = {},
+): Promise<string> {
   const sessionToken = await encode({
     token: {
       sub: user.id,
@@ -96,6 +103,7 @@ export async function createAuthenticatedStorageState(user: E2EUser, storageStat
       userId: user.id,
       organizationId: E2E_ORG.id,
       role: user.role,
+      ...(signedInAt === null ? {} : { signedInAt }),
     },
     secret: E2E_AUTH_SECRET,
     salt: SESSION_COOKIE_NAME,

@@ -115,7 +115,7 @@ test.describe('ユーザー管理', () => {
     await theirPage.goto('/users')
     await expect(theirPage).toHaveURL(/\/login$/)
     const res = await context.request.get('/api/users', { maxRedirects: 0 })
-    expect(res.status()).toBe(307)
+    expect(res.status()).toBe(401)
     await context.close()
   })
 

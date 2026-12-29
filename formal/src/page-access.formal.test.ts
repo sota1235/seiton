@@ -40,5 +40,5 @@ it(`入口の判定は、自動生成した ${RUNS} 件で Lean のモデルと�
     .sort((a, b) => a.request.pathname.length - b.request.pathname.length)
   expect(mismatches.slice(0, 5), `FORMAL_SEED=${seed} で再現できます`).toEqual([])
   // 片方の結果ばかりを比べていないことを確かめる
-  expect(new Set(expected)).toEqual(new Set(['pass', 'redirect_to_login', 'redirect_from_login']))
+  expect(new Set(expected)).toEqual(new Set(['pass', 'redirect_to_login', 'redirect_from_login', 'unauthorized']))
 })

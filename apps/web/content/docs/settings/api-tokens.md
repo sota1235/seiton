@@ -50,6 +50,7 @@ seiton の前段に Identity-Aware Proxy などの認証プロキシを置いて
 
 | `code` | 原因と対処 |
 | --- | --- |
+| `LOGIN_REQUIRED` | トークンが付いていません。`Authorization: Bearer <トークン>` の形でヘッダに付けてください |
 | `TOKEN_INVALID` | 値が間違っています。コピー漏れがないか確認してください |
 | `TOKEN_EXPIRED` | 有効期限が切れています。新しいトークンを発行してください |
 | `TOKEN_REVOKED` | 失効済みです。新しいトークンを発行してください |

@@ -108,7 +108,7 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 
 ## Google の OAuth クライアント
 
-ログインの方法は Google だけなので、**どのクラウドで動かすときも要る**。使う人全員に Google アカウントが要る。
+ログインの方法は Google だけなので、**どのクラウドで動かすときも要る**。使う人全員に Google アカウントが要る。ログインは 7 日間有効で、過ぎるとログインし直しになる。
 
 [Google Auth Platform](https://console.cloud.google.com/auth/clients) で同意画面を設定し、クライアントを作る。
 

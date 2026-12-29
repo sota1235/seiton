@@ -16,6 +16,8 @@ structure Request where
 
 inductive Decision where
   | pass | redirectToLogin | redirectFromLogin
+  /-- ログイン画面へ送らずに、401 で断る -/
+  | unauthorized
 
 /-- `/docs/setup` を `["docs", "setup"]` に分ける -/
 def segments (pathname : String) : List String :=
@@ -27,7 +29,7 @@ def decide (r : Request) : Decision :=
   | ["api", "cli", "auth", "exchange"] => .pass
   | ["api", "cli", "auth", "refresh"] => .pass
   | ["api", "cli", "auth", "revoke"] => .pass
-  | "api" :: _ :: _ => if r.isLoggedIn || r.hasApiToken then .pass else .redirectToLogin
+  | "api" :: _ :: _ => if r.isLoggedIn || r.hasApiToken then .pass else .unauthorized
   | ["login"] => if r.isLoggedIn then .redirectFromLogin else .pass
   | "login" :: _ => .pass
   | "docs" :: _ => .pass
@@ -54,5 +56,13 @@ theorem visitor_api_without_token (r : Request) (rest : List String)
       rest = ["cli", "auth", "refresh"] ∨ rest = ["cli", "auth", "revoke"] := by
   unfold decide at passed
   split at passed <;> grind
+
+/-- API は、リダイレクトで答えない。通すか、401 で断るかのどちらかになる。
+画面の fetch はリダイレクトを追うため、ログイン画面（200）が返ると、画面は保存できたと受け取ってしまう -/
+theorem api_never_redirects (r : Request) (first : String) (rest : List String)
+    (api : segments r.pathname = "api" :: first :: rest) :
+    decide r = .pass ∨ decide r = .unauthorized := by
+  unfold decide
+  split <;> grind
 
 end Seiton.PageAccess

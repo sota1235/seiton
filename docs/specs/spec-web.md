@@ -278,10 +278,12 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 ### 認証・認可
 
-- **Web UI → API**: Auth.js のセッション Cookie
+- **Web UI → API**: Auth.js のセッション Cookie。セッションは、ログインから 7 日で失効する。使い続けても延びず、過ぎると次のアクセスでログイン画面に戻る（[ADR 042](../adr/042-session-absolute-lifetime.md)）。組織から外された人のセッションは、すぐに使えなくなる（[ADR 025](../adr/025-user-removal.md)）。どちらも `auth.ts` の `jwt` コールバックが、読むたびに確かめる
 - **CLI 等 → API**: API トークン（`Authorization: Bearer seiton_pat_...`。CLI のブラウザログインは `seiton_at_...`）。`withAuth` がセッションより優先して検証し、無効なら 401（`code`: `TOKEN_INVALID` / `TOKEN_EXPIRED` / `TOKEN_REVOKED`）を返す。`read` スコープの変更系リクエストは 403（`TOKEN_SCOPE`）、`withAuth({ sessionOnly: true })` のルート（トークン管理、ロール・チームの変更、サービス設定、インテグレーションの接続・認証情報・切断）は 403（`TOKEN_NOT_ALLOWED`）。トークンごとの回数の上限を超えると 429（`RATE_LIMITED`。[spec-cli.md](spec-cli.md) §7.6）。ロールの権限チェックはセッションと同じ
 - **slack-app → API**: 共有シークレット `INTERNAL_API_SECRET`（`Authorization: Bearer <secret>`）と `x-slack-user-id` ヘッダー（Slack で操作した人）。web がその人を在籍中のメンバーに解決し、その人の組織のデータだけを扱う（[spec-slack-app.md](spec-slack-app.md) §2.2）。メンバーでなければ 403（`NOT_A_MEMBER`）、Slack に確かめられなければ 503（`SLACK_UNAVAILABLE`）。Google-signed ID Token への置き換えは未実装
 - **認可**: 全 API ルートで Subject-Action-Resource パターンの RBAC チェックを実施。権限不足時は 403 を返す。各ルートは `withAuth({ permission: [resource, action], params, body, mapError }, handler)` で権限チェック・パスパラメータ／ボディの Zod 検証・サービス層エラーの HTTP 変換を宣言し、ハンドラには検証済みの入力だけが渡る（`apps/web/src/lib/api-auth.ts` / `api-route.ts`）。宣言に収まらない独自フローを持つルートは `requirePermission(authCtx, resource, action)` の early return を直接使う
+
+セッションも API トークンもない API のリクエストは、入口（`proxy.ts`）が 401（`code`: `LOGIN_REQUIRED`）で断る。ログイン画面へは送らない。画面の `fetch` はリダイレクトを追うため、ログイン画面（200）が返ると、画面は保存できたと受け取ってしまう。`error` の文言は、保存に失敗した画面がそのまま表示する。ページへのリクエストは、ログイン画面へ送る。この判定は `page-access.ts` にあり、Lean で性質を証明している（[formal-verification.md](../guides/formal-verification.md)）。
 
 ボディが JSON として読めなければ、400（`code`: `INVALID_JSON`）を返す。ルートで直接読むときは `readJsonBody`（`api-route.ts`）を使う（`pnpm lint` が検査する）。
 

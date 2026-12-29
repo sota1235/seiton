@@ -23,6 +23,7 @@ def PageAccess.Decision.toJson : PageAccess.Decision → Json
   | .pass => "pass"
   | .redirectToLogin => "redirect_to_login"
   | .redirectFromLogin => "redirect_from_login"
+  | .unauthorized => "unauthorized"
 
 def run (α : Type) [FromJson α] (decide : α → Json) : IO Unit := do
   let input ← (← IO.getStdin).readToEnd

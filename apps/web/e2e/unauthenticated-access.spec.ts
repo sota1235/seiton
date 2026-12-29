@@ -46,6 +46,7 @@ const isApi = (route: string) => route.startsWith('/api/')
 
 const protectedRoutes = routes.filter((route) => !PUBLIC_ROUTES.includes(route) && !isInternalApi(route))
 const protectedPages = protectedRoutes.filter((route) => !isApi(route))
+const protectedApis = protectedRoutes.filter(isApi)
 
 test.describe('未ログインでのアクセス', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -53,9 +54,10 @@ test.describe('未ログインでのアクセス', () => {
   test('公開しているルートの一覧が、実在するルートと合っている', () => {
     expect(routes).toEqual(expect.arrayContaining(PUBLIC_ROUTES))
     expect(protectedPages).toEqual(expect.arrayContaining(['/', '/inbox', '/inventory/[nhiId]', '/cli/authorize']))
+    expect(protectedApis).toEqual(expect.arrayContaining(['/api/tasks', '/api/teams/[teamId]', '/api/cli/auth/authorize']))
   })
 
-  for (const route of protectedRoutes) {
+  for (const route of protectedPages) {
     test(`${route} はログイン画面へ送る`, async ({ request }) => {
       const res = await request.get(toUrl(route), { maxRedirects: 0 })
 
@@ -63,6 +65,18 @@ test.describe('未ログインでのアクセス', () => {
       expect(new URL(res.headers()['location']!, 'http://localhost').pathname).toBe('/login')
       // 転送と一緒に、画面の中身を返していないこと
       expect(await res.text()).not.toContain('<html')
+    })
+  }
+
+  // API はログイン画面へ送らない。画面の fetch はリダイレクトを追うため、ログイン画面（200）が返ると、
+  // 画面は保存できたと受け取ってしまう
+  for (const route of protectedApis) {
+    test(`${route} は 401 で断る`, async ({ request }) => {
+      const res = await request.get(toUrl(route), { maxRedirects: 0 })
+
+      expect(res.status()).toBe(401)
+      // 入口（proxy.ts）で断っていること。API の中まで届いたリクエストには、この code は付かない
+      expect(await res.json()).toMatchObject({ code: 'LOGIN_REQUIRED' })
     })
   }
 

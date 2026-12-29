@@ -16,5 +16,7 @@ declare module 'next-auth/jwt' {
     userId?: string
     organizationId?: string
     role?: UserRole
+    /** ログインした時刻（UNIX 秒）。セッションの期限をここから数える（src/lib/session-token.ts） */
+    signedInAt?: number
   }
 }

@@ -55,7 +55,7 @@ R2（デプロイ中の UI との一致）と R5（インフラを増やさな�
 ### 5.1 ルーティングと認証
 
 - ルート: `apps/web/src/app/docs/[...slug]/page.tsx` + 一覧用 `docs/page.tsx`
-- `(dashboard)` ルートグループの**外**に置き、`src/proxy.ts`（Next.js 16 の middleware 相当。未ログインを一律 `/login` へリダイレクトしている）が使う `src/lib/page-access.ts` の `PUBLIC_PAGES` に `/docs` を入れる。IAP は通過済みだが Google ログイン・組織所属が未完了のユーザー（オンボーディング中）でも読める状態にする
+- `(dashboard)` ルートグループの**外**に置き、`src/proxy.ts`（Next.js 16 の middleware 相当。未ログインのページへのリクエストを一律 `/login` へリダイレクトしている）が使う `src/lib/page-access.ts` の `PUBLIC_PAGES` に `/docs` を入れる。IAP は通過済みだが Google ログイン・組織所属が未完了のユーザー（オンボーディング中）でも読める状態にする
 - レイアウトはダッシュボードのサイドバーを持たない軽量なもの（ロゴ + ドキュメント目次）
 
 ### 5.2 コンテンツ
