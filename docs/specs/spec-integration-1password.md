@@ -412,7 +412,7 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | 単体（shared） | `onepassword-service-account-token.ts`: 正常形式・プレフィックス不正・長さ超過・フィンガープリント安定性 |
 | 単体（scanner） | `onepassword.ts`: fetch 層（SDK）を `vi.mock` + `vi.hoisted` でモックし、①タグ照合（大文字小文字）②候補の新規登録 ③approved のみ Location upsert ④タグ外れで Location が消えないこと ⑤アイテム消失で soft-delete されること ⑥dismissed の identifier が seenIdentifiers に入らないこと ⑦Vault 単位失敗時の `excludeConditions` と lastSeenAt 非更新 ⑧全 Vault 失敗時 throw ⑨候補上限超過時の警告、を検証 |
 | 単体（db services） | 状態遷移の許可判定（不正遷移の拒否）・一括更新トランザクション・上限バリデーション |
-| E2E（apps/web） | 接続 → 切断、不正トークンの拒否（形式エラー表示 + 未作成の確認）、同期対象管理ダイアログの空状態表示と接続設定（同期タグ）の変更。1Password への外部呼び出しは発生しない（接続時は形式検証のみ、sync-targets API は DB のみ参照）。候補行はスキャナだけが生成するため、承認・却下・同期解除の状態遷移はサービス層・API ルートの単体テストで担保する。警告バッジの表示分けは Storybook のストーリーで確認できる |
+| E2E（apps/web） | 接続 → 切断、不正トークンの拒否（形式エラー表示 + 未作成の確認）、同期対象管理ダイアログの空状態表示と接続設定（同期タグ）の変更。1Password への外部呼び出しは発生しない（接続時は形式検証のみ、sync-targets API は DB のみ参照）。候補行はスキャナだけが生成するため、承認・却下・同期解除の状態遷移は、サービス層・API ルートの単体テストと、選んだ行だけが変わることを確かめる実 DB の統合テストで担保する。警告バッジの表示分けは Storybook のストーリーで確認できる |
 
 ---
 

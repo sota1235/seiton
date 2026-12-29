@@ -372,6 +372,20 @@ describe('syncTeamsFromGitHub', () => {
     expect(mocks.insert).toHaveBeenCalledTimes(2)
   })
 
+  it('50 文字を超える名前のチームも選んで同期でき、50 文字に切り詰めて作る', async () => {
+    mocks.findMany.mockResolvedValue([])
+    const longName = 'a'.repeat(51)
+
+    const result = await syncTeamsFromGitHub({
+      ...baseActorParams,
+      mode: 'selected',
+      gitHubTeams: [{ name: longName, description: null }],
+      selectedTeamNames: [longName],
+    })
+
+    expect(result.createdTeams.map((t) => t.name)).toEqual(['a'.repeat(50)])
+  })
+
   it('全チームが既に存在する場合、何も作成しない', async () => {
     mocks.findMany.mockResolvedValue([{ name: 'Team A' }, { name: 'Team B' }])
 

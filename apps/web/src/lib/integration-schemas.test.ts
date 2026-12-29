@@ -235,3 +235,17 @@ describe('issueRepositorySchema', () => {
     expect(issueRepositorySchema.safeParse(value).success).toBe(false)
   })
 })
+
+describe('Issue 用の App ID', () => {
+  const parse = (appId: string) =>
+    credentialSchema.safeParse({ type: 'github_issues', appId, privateKey: 'key', installationId: 1 })
+
+  it('前後の空白を落として受け付ける', () => {
+    expect(parse(' 123456 ')).toMatchObject({ success: true, data: { appId: '123456' } })
+  })
+
+  // Client ID でも GitHub の認証は通るが、App が作った Issue を見分けられなくなる
+  it.each(['Iv1.0123456789abcdef', '', '12a', '1'.repeat(21)])('数字ではない・長すぎる %j は断る', (appId) => {
+    expect(parse(appId).success).toBe(false)
+  })
+})
