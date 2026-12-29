@@ -194,7 +194,7 @@ gcloud run deploy seiton-scanner --region="$REGION" \
   --add-cloudsql-instances="$SQL_INSTANCE" \
   --set-env-vars="INSTANCE_UNIX_SOCKET=/cloudsql/$SQL_INSTANCE,SEITON_WEB_URL=$WEB_URL" \
   --set-secrets=DATABASE_URL=seiton-database-url:latest,CREDENTIALS_DB_URL=seiton-credentials-db-url:latest,CREDENTIAL_ENCRYPTION_KEY=seiton-encryption-key:latest \
-  --max-instances=1 --timeout=600 --no-allow-unauthenticated
+  --max-instances=1 --timeout=3600 --no-allow-unauthenticated
 
 gcloud run services add-iam-policy-binding seiton-scanner --region="$REGION" \
   --member="serviceAccount:seiton-scheduler@$PROJECT_ID.iam.gserviceaccount.com" \
@@ -211,7 +211,7 @@ schedule() {
     --schedule="$2" --time-zone=Asia/Tokyo --uri="$SCANNER_URL$3" --http-method=POST \
     --oidc-service-account-email="seiton-scheduler@$PROJECT_ID.iam.gserviceaccount.com" \
     --oidc-token-audience="$SCANNER_URL" \
-    --attempt-deadline=320s --max-retry-attempts=0
+    --attempt-deadline=1800s --max-retry-attempts=0
 }
 
 schedule drain         '*/2 * * * *' /drain
@@ -221,6 +221,8 @@ schedule sync-issues   '*/5 * * * *' /sync/issues
 ```
 
 それぞれの役割は、[動かすための条件](README.md#動かすための条件)を参照する。GitHub Issues を使わないなら、`sync-issues` は要らない。
+
+スキャンは 1 件で 30 分までかかることがあるため、`--attempt-deadline` は上限の 30 分にしてある。短くすると、終わる前に接続が切れ、スキャンが途中で止まることがある。
 
 ### 11. 最初の組織を作る
 
@@ -374,16 +376,23 @@ done
 
 復元すると、**バックアップより後のデータは消える。**
 
-1. 書き込みを止める。定期実行を止め、web を外部から開けないようにする。動いているスキャンが終わるまで、5 分ほど待つ
+1. 定期実行を止める
 
    ```bash
    for job in drain daily-scan daily-notify sync-issues; do
      gcloud scheduler jobs pause "seiton-$job" --location="$REGION"
    done
+   ```
+
+2. 動いているスキャンが終わるのを待つ。各接続のスキャン履歴に「実行中」がなくなればよい。確かめられないときは、35 分待つ
+
+3. web を外部から開けないようにする
+
+   ```bash
    gcloud run services update seiton-web --region="$REGION" --ingress=internal
    ```
 
-2. 復元する
+4. 復元する
 
    ```bash
    gcloud sql backups list --instance=seiton
@@ -393,7 +402,7 @@ done
    gcloud sql backups restore <バックアップの ID> --restore-instance=seiton
    ```
 
-3. **更新を取り消すとき**は、イメージもバックアップを取ったときの版に戻す。新しい版のままでは、古いスキーマの DB で動かない
+5. **更新を取り消すとき**は、イメージもバックアップを取ったときの版に戻す。新しい版のままでは、古いスキーマの DB で動かない
 
    ```bash
    export VERSION=sha-...   # バックアップを取ったときの版
@@ -404,7 +413,7 @@ done
    done
    ```
 
-4. 元に戻す
+6. web と定期実行を元に戻す
 
    ```bash
    gcloud run services update seiton-web --region="$REGION" --ingress=all
@@ -439,4 +448,4 @@ gcloud run services logs read seiton-scanner --region="$REGION" --limit=50
 | スキャンが「待機中」のまま進まない | Cloud Scheduler の `seiton-drain` が成功しているか。`403` なら手順 9 の `roles/run.invoker` と、`--oidc-token-audience` が `$SCANNER_URL` と一致しているかを見る |
 | scanner がメモリ不足で落ちる | `gcloud run services update seiton-scanner --region="$REGION" --memory=1Gi` で増やす |
 | `remaining connection slots are reserved` と出る | Cloud SQL の接続数が足りない。`--tier` を上げるか、`DATABASE_POOL_MAX` を減らす |
-| しばらく使わなかったあと、Slack のボタンを押してもモーダルが開かない | slack-app の起動が、Slack の待つ 3 秒に間に合っていない。`--min-instances=1` を付けて常に動かす（使っていない間も料金がかかる） |
+| しばらく使わなかったあと、Slack のボタンを押してもモーダルが開かない | slack-app か web の起動が、Slack の待つ 3 秒に間に合っていない。両方に `--min-instances=1` を付けて常に動かす（使っていない間も料金がかかる） |

@@ -98,7 +98,7 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 | `/notify/daily` | 毎日 1 回（例: 日本時間 9:00） | 期限の近いキーを Slack に通知する。日付と曜日は日本時間で決まる |
 | `/sync/issues` | 5 分ごと | GitHub Issues と状態を同期する。使わないなら要らない |
 
-- スキャンの処理は、1 回の呼び出しで最大 300 秒（`SCANNER_DRAIN_MAX_SECONDS`）続き、終わるまで応答を返さない。呼び出す側のタイムアウトを、これより長くする。残りは次の呼び出しで処理する
+- 応答は、スキャンの処理が終わるまで返らない。始めてから 300 秒（`SCANNER_DRAIN_MAX_SECONDS`）を過ぎると新しいスキャンを始めず、残りは次の呼び出しに回す。ただし、始まっているスキャンは最後まで続け、1 件に 30 分までかかることがある。呼び出す側と実行環境のタイムアウトは、30 分以上にする
 - 失敗しても自動で呼び直さない。`/notify/daily` を呼び直すと、同じ通知が 2 度届くことがある
 
 **暗号化の鍵**
@@ -147,6 +147,8 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 ### GitHub のチームの取り込み
 
 **Teams** 画面の GitHub との同期だけは、画面の接続とは別に、web の環境変数 `GITHUB_APP_ID`・`GITHUB_APP_PRIVATE_KEY`・`GITHUB_APP_INSTALLATION_ID` を使う。使わなければ設定しなくてよい。
+
+この設定はデプロイに 1 つで、**同じデプロイのすべての組織が共有する**。どの組織の管理者も、その GitHub のチームの名前と説明を見て、取り込める。
 
 ## Slack App
 
@@ -209,7 +211,7 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 | `INTERNAL_API_SECRET` | 任意 | | | 必須 | slack-app が web を呼ぶときの共有の秘密。32 文字以上で、同じ値にする |
 | `WEB_API_BASE_URL` | | | | 必須 | slack-app から見た web の URL |
 | `SEITON_WEB_URL` | | 任意 | | | Slack の通知に載せるリンクの URL。なければリンクなしで送る |
-| `SCANNER_DRAIN_MAX_SECONDS` | | 任意 | | | 1 回の `/drain` の上限の秒数（既定 300） |
+| `SCANNER_DRAIN_MAX_SECONDS` | | 任意 | | | 1 回の `/drain` で、新しいスキャンを始める上限の秒数（既定 300） |
 | `DATABASE_POOL_MAX` / `CREDENTIALS_DB_POOL_MAX` | 任意 | 任意 | 任意 | | 接続プールの上限（既定 5 / 3） |
 | `GCP_AGENTS_PROJECT_ID` | 任意 | | | | Google Cloud をキーレス方式でスキャンするときに使う（[手順](google-cloud.md#google-cloud-のキーレス方式)） |
 | `GITHUB_APP_ID` ほか | 任意 | | | | [GitHub のチームの取り込み](#github-のチームの取り込み) |
@@ -227,7 +229,7 @@ seiton はキーの値そのものを保存しないが、どこに何のキー�
 - [ ] `AUTH_SECRET`・`CREDENTIAL_ENCRYPTION_KEY`・`INTERNAL_API_SECRET` を別々に生成し、読める人を必要な人だけにした。`INTERNAL_API_SECRET` を知る人は、任意のメンバーとして操作できる
 - [ ] web の前にリバースプロキシを置くなら、`/api/internal/` を外部から遮断した。slack-app からは届くようにする
 - [ ] `SEITON_ORG_CREATORS` は、必要な人だけにした
-- [ ] 同じデプロイに置く組織は、Slack ワークスペースを共有してよいものだけにした
+- [ ] 同じデプロイに置く組織は、Slack ワークスペースと、GitHub のチームの取り込みを使うならその GitHub の組織を、共有してよいものだけにした
 - [ ] バックアップからの復元を一度試した
 
 ## うまく動かないとき
