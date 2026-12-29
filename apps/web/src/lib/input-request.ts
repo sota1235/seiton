@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { and, eq, isNull } from 'drizzle-orm'
 import {
+  assertCanSendInputRequest,
   db,
   declineInputRequest,
   InputRequestError,
@@ -67,6 +68,8 @@ export async function requestInput(params: {
   requestedTo: string
   actor: RequestActor
 }): Promise<InputRequestSummary> {
+  // 上限を超えた人の分まで Slack に問い合わせると、ほかの人の依頼が Slack の回数の制限に当たる
+  await assertCanSendInputRequest(params.organizationId, params.actor.actorId)
   const target = await db.query.users.findFirst({
     columns: { email: true },
     where: and(
@@ -95,6 +98,7 @@ export async function forwardInputRequest(params: {
   actor: RequestActor
 }): Promise<void> {
   const { targetSlackUserId, ...rest } = params
+  await assertCanSendInputRequest(params.organizationId, params.actor.actorId)
   // DM には Location の名前とパスが載るため、同じ組織のメンバーにだけ送る
   const target = await callSlack(() => resolveSlackMember(targetSlackUserId))
   if (target?.organizationId !== params.organizationId) {

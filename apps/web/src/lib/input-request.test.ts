@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   userFindFirst: vi.fn(),
   sendInputRequest: vi.fn(),
+  assertCanSendInputRequest: vi.fn(),
   declineInputRequest: vi.fn(),
   postMessage: vi.fn(),
   findSlackUserIdByEmail: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock('@seiton/db', () => ({
   db: { query: { users: { findFirst: mocks.userFindFirst } } },
   users: {},
   sendInputRequest: mocks.sendInputRequest,
+  assertCanSendInputRequest: mocks.assertCanSendInputRequest,
   declineInputRequest: mocks.declineInputRequest,
   InputRequestError: mocks.InputRequestError,
 }))
@@ -70,6 +72,13 @@ describe('requestInput', () => {
     expect(mocks.findSlackUserIdByEmail).not.toHaveBeenCalled()
   })
 
+  it('1 時間の上限に達していれば、Slack に問い合わせずに 429 を返す', async () => {
+    mocks.assertCanSendInputRequest.mockRejectedValue(new mocks.InputRequestError('上限', 'TOO_MANY_REQUESTS'))
+    const err = await request().catch((e: unknown) => e)
+    expect(inputRequestErrorResponse(err)?.status).toBe(429)
+    expect(mocks.findSlackUserIdByEmail).not.toHaveBeenCalled()
+  })
+
   it('Slack アカウントがなければ、依頼を記録せずに理由を伝える', async () => {
     mocks.findSlackUserIdByEmail.mockResolvedValue(null)
     await expect(request()).rejects.toMatchObject({ code: 'NO_SLACK_ACCOUNT' })
@@ -91,6 +100,12 @@ describe('requestInput', () => {
 describe('forwardInputRequest', () => {
   const forward = () =>
     forwardInputRequest({ ...base, targetSlackUserId: 'U3', actor: { actorType: 'slack_user', actorId: 'user-2' } })
+
+  it('1 時間の上限に達していれば、Slack に問い合わせない', async () => {
+    mocks.assertCanSendInputRequest.mockRejectedValue(new mocks.InputRequestError('上限', 'TOO_MANY_REQUESTS'))
+    await expect(forward()).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' })
+    expect(mocks.resolveSlackMember).not.toHaveBeenCalled()
+  })
 
   it('同じ組織のメンバーに、転送として送る', async () => {
     mocks.resolveSlackMember.mockResolvedValue({ userId: 'user-3', organizationId: 'org-1' })

@@ -101,8 +101,12 @@ async function lockUnlinkedLocation(tx: Tx, organizationId: string, locationId: 
  * 送った数は監査ログで数える。`input_requests` には Location ごとの今の依頼しかなく、送り直しが数えられないため。
  * 同時に送ると少し超えることがあるが、大量の送信を止めるのが目的なので、ロックはしない
  */
-async function assertCanSendMore(tx: Tx, organizationId: string, userId: string) {
-  const [row] = await tx
+export async function assertCanSendInputRequest(
+  organizationId: string,
+  userId: string,
+  executor: Tx | typeof db = db,
+): Promise<void> {
+  const [row] = await executor
     .select({ sent: count() })
     .from(auditLogs)
     .where(and(
@@ -169,7 +173,7 @@ export async function sendInputRequest(params: {
     if (!target) {
       throw new InputRequestError('選んだ人は、この組織のメンバーではありません', 'TARGET_NOT_A_MEMBER')
     }
-    await assertCanSendMore(tx, organizationId, actor.actorId)
+    await assertCanSendInputRequest(organizationId, actor.actorId, tx)
     // DM には、相手に直接送る人（転送なら転送した人）の名前を載せる
     const sender = await findMember(actor.actorId)
 
