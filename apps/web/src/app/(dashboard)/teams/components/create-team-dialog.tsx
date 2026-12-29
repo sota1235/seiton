@@ -8,7 +8,8 @@ import { Field, Input, Textarea } from '@/components/ui/field'
 export type CreateTeamDialogProps = {
   open: boolean
   onClose: () => void
-  onSubmit: (data: { name: string; description: string }) => Promise<void>
+  /** 作成できたら true を返す。false のときは、入力を残したまま開いておく */
+  onSubmit: (data: { name: string; description: string }) => Promise<boolean>
   isSubmitting: boolean
 }
 
@@ -18,7 +19,9 @@ export function CreateTeamDialog({ open, onClose, onSubmit, isSubmitting }: Crea
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await onSubmit({ name, description })
+    const created = await onSubmit({ name, description })
+    // 失敗したとき（同じ名前のチームがある、ログインが切れているなど）は、入力を消さない
+    if (!created) return
     setName('')
     setDescription('')
   }

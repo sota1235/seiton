@@ -14,7 +14,7 @@ export const Open: Story = {
   args: {
     open: true,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => true,
     isSubmitting: false,
   },
 }
@@ -23,7 +23,7 @@ export const Submitting: Story = {
   args: {
     open: true,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => true,
     isSubmitting: true,
   },
 }
@@ -32,7 +32,7 @@ export const Closed: Story = {
   args: {
     open: false,
     onClose: () => {},
-    onSubmit: async () => {},
+    onSubmit: async () => true,
     isSubmitting: false,
   },
 }

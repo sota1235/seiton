@@ -34,6 +34,28 @@ test.describe('チーム管理', () => {
     await expect(page.getByText(editedName, { exact: true })).toBeHidden()
   })
 
+  test('同じ名前のチームは作れない。理由が出て、入力は残る', async ({ page }) => {
+    const name = uniqueName('Team')
+    await createTeam(page.request, name)
+    const messages: string[] = []
+    page.on('dialog', async (alert) => {
+      messages.push(alert.message())
+      await alert.accept()
+    })
+    await page.goto('/teams')
+    await page.getByRole('button', { name: 'チームを作成' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('例: Platform').fill(name)
+    await dialog.getByPlaceholder('チームの説明（任意）').fill('あとから直すつもりの説明')
+
+    await dialog.getByRole('button', { name: '作成する' }).click()
+
+    await expect.poll(() => messages).toEqual(['同じ名前のチームが既に存在します'])
+    // 名前だけ直してやり直せるよう、入力は消さない
+    await expect(dialog.getByPlaceholder('例: Platform')).toHaveValue(name)
+    await expect(dialog.getByPlaceholder('チームの説明（任意）')).toHaveValue('あとから直すつもりの説明')
+  })
+
   test('チームにメンバーを追加し、外せる', async ({ page, request }) => {
     const team = await createTeam(request, uniqueName('Team'))
     await page.goto(`/teams/${team.id}`)

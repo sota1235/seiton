@@ -42,13 +42,14 @@ export default function TeamsPage() {
     fetchTeams()
   }, [fetchTeams])
 
-  async function handleCreate(data: { name: string; description: string }) {
+  async function handleCreate(data: { name: string; description: string }): Promise<boolean> {
     setIsSubmitting(true)
     try {
       const res = await mutateOrAlert('/api/teams', { method: 'POST', json: data }, 'チームの作成に失敗しました')
-      if (!res) return
+      if (!res) return false
       setDialogOpen(false)
       await fetchTeams()
+      return true
     } finally {
       setIsSubmitting(false)
     }
