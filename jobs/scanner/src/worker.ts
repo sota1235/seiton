@@ -10,7 +10,8 @@ import { createWorkerServer } from './worker-server'
  * 待機中はインスタンスが 0 に縮小し、待機コストが発生しない。
  *
  * - POST /drain         : scan キューを空になるまで処理する（Cloud Scheduler の
- *                         ハートビート・日次処理の後段から呼ばれる）
+ *                         ハートビート・日次処理の後段から呼ばれる）。新しく見つかった漏洩の
+ *                         Slack への通知も並行して行う
  * - POST /enqueue/daily : 全テナントの scan ジョブを投入してから drain する
  *                         （Cloud Scheduler の日次トリガー 2:00 JST）
  * - POST /notify/daily  : 期限が近い・過ぎた Credential を Slack に通知する

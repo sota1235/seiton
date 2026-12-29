@@ -99,7 +99,7 @@ export type LeakDismissal = {
   dismissedAt: Date
 }
 
-type LeakedKey = {
+export type LeakedKey = {
   /** このキーで最初に取り込んだ場所の ID。URL などでキーを指すのに使う */
   leakId: string
   kind: LeakKeyKind
@@ -116,11 +116,11 @@ type LeakedKey = {
   dismissal: LeakDismissal | null
 }
 
-/** 漏洩したキーを、台帳・接続・対応不要の記録と突き合わせる。identifier を渡すと、そのキーだけを調べる */
-async function loadLeakedKeys(organizationId: string, identifier?: string): Promise<LeakedKey[]> {
+/** 漏洩したキーを、台帳・接続・対応不要の記録と突き合わせる。identifiers を渡すと、そのキーだけを調べる */
+export async function loadLeakedKeys(organizationId: string, identifiers?: string[]): Promise<LeakedKey[]> {
   const findingConditions = and(
     eq(leakFindings.organizationId, organizationId),
-    identifier === undefined ? undefined : eq(leakFindings.identifier, identifier),
+    identifiers && inArray(leakFindings.identifier, identifiers),
   )
   const [keys, matches, dismissals, connected] = await Promise.all([
     db
@@ -173,7 +173,7 @@ async function loadLeakedKeys(organizationId: string, identifier?: string): Prom
       .innerJoin(users, eq(leakDismissals.dismissedBy, users.id))
       .where(and(
         eq(leakDismissals.organizationId, organizationId),
-        identifier === undefined ? undefined : eq(leakDismissals.identifier, identifier),
+        identifiers && inArray(leakDismissals.identifier, identifiers),
       )),
     db
       .selectDistinct({ type: integrations.type })
@@ -361,7 +361,7 @@ export type LeakDetail = {
 /** 1 つのキーの漏洩箇所。identifier のキーが漏洩していなければ null */
 export async function getLeakByIdentifier(organizationId: string, identifier: string): Promise<LeakDetail | null> {
   const [keys, places] = await Promise.all([
-    loadLeakedKeys(organizationId, identifier),
+    loadLeakedKeys(organizationId, [identifier]),
     db
       .select({
         id: leakFindings.id,

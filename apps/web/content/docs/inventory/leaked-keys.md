@@ -8,6 +8,8 @@ order: 2
 
 [gitleaks](https://github.com/gitleaks/gitleaks) の結果を取り込むと、Git の履歴に残っているキーのうち、対応が必要なものが **Task** 画面の **漏洩** タブに表示されます。対象は AWS の IAM アクセスキーと、Google Cloud のサービスアカウントキーです。取り込みかたは [漏洩したキーを取り込む](/docs/cli/setup) を参照してください。
 
+新しく見つかったキーは Slack にも通知できます。[Slack 通知の設定](/docs/settings/slack-notification) を参照してください。
+
 ## 表示の意味
 
 | 表示 | 状態 | 対応 |

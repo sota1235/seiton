@@ -77,7 +77,7 @@ export function SlackNotificationSection() {
   return (
     <Section title="Slack 通知" data-testid="slack-notification-section">
       <p className="mb-4 text-sm text-muted-foreground">
-        期限が近い・過ぎた Credential を、毎日 1 回まとめて Slack
+        期限が近い・過ぎた Credential は毎日 1 回まとめて、漏洩したキーは見つかったときに、Slack
         に送ります。通知チャンネルのあるチームが管理するものは、チームのチャンネルに送ります。{' '}
         <DocsLink slug="settings/slack-notification" label="Slack 通知の設定方法を見る" />
       </p>
