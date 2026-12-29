@@ -6,6 +6,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { assertValidActor, authenticateApiToken, db, organizations, users, type HumanActor } from '@seiton/db'
 import { auth } from './auth'
 import { requirePermission } from './api-authz'
+import { limitApiToken } from './api-rate-limit'
 import { tokenErrorResponse } from './api-token-errors'
 import { runRoute, type RouteContext, type RouteHandler, type RouteInput, type RouteOptions } from './api-route'
 
@@ -55,6 +56,9 @@ async function resolveAuthSubject(req: NextRequest, sessionOnly: boolean): Promi
   if (tokenValue !== null) {
     const result = await authenticateApiToken(tokenValue)
     if (!result.ok) return tokenErrorResponse(result.code, 401)
+    // 拒否されるリクエストを繰り返しても DB に負荷がかかるため、ほかの判定より先に数える
+    const limited = limitApiToken(result.token.id, req.method)
+    if (limited) return limited
     if (sessionOnly) return tokenErrorResponse('TOKEN_NOT_ALLOWED', 403)
 
     const { id, name, scope, expiresAt, userId, organizationId } = result.token

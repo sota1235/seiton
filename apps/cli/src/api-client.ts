@@ -9,6 +9,17 @@ import { PROXY_TOKEN_REUSE_MS, proxyAuthError, proxyAuthorization, type ProxyAut
 export const CLI_VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version
 
 const REQUEST_TIMEOUT_MS = 30_000
+/** 回数の上限に達したとき、待ってやり直す時間の合計 */
+const RATE_LIMIT_MAX_WAIT_SECONDS = 60
+/** 前段のプロキシなど、待つ秒数を返さない 429 のときに待つ時間 */
+const RATE_LIMIT_DEFAULT_WAIT_SECONDS = 5
+
+/** 429 でのやり直しを打ち切る条件。呼び出し元が先にあきらめたあとで、書き込みを実行しないようにする */
+export type RetryLimit = {
+  /** この時刻（ミリ秒）を過ぎるなら待たない */
+  until: number
+  signal?: AbortSignal
+}
 
 export type ApiClientOptions = {
   baseUrl: string
@@ -19,7 +30,7 @@ export type ApiClientOptions = {
   getToken: (rejected: string | null) => Promise<string | null>
   proxyAuth: ProxyAuth
   env: Env
-  deps: ProxyAuthDeps
+  deps: ProxyAuthDeps & { sleep: (ms: number) => Promise<void>; retryLimit?: RetryLimit }
   /** リクエストの要約を出す（--verbose）。トークンは渡さない */
   log: (message: string) => void
 }
@@ -28,6 +39,8 @@ export type ApiRequest = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   query?: Record<string, string>
   body?: unknown
+  /** この時刻（ミリ秒）を過ぎるなら、429 でやり直さない */
+  retryUntil?: number
 }
 
 export class ApiClient {
@@ -49,11 +62,29 @@ export class ApiClient {
     }
   }
 
-  private async send(
+  /** 429 は処理の前に拒否されているので、書き込みでもやり直してよい */
+  private async send(path: string, request: ApiRequest, token: string | null): Promise<unknown> {
+    const { deps, log } = this.options
+    for (let waited = 0; ; ) {
+      const result = await this.sendOnce(path, request, token)
+      if (!('rateLimited' in result)) return result.body
+      const { error, waitSeconds } = result.rateLimited
+      // トークンの更新中（token が null）は、ほかのプロセスを待たせるロックを持っているため待たない
+      if (token === null || waited + waitSeconds > RATE_LIMIT_MAX_WAIT_SECONDS) throw error
+      const until = Math.min(request.retryUntil ?? Infinity, deps.retryLimit?.until ?? Infinity)
+      if (Date.now() + waitSeconds * 1000 > until || deps.retryLimit?.signal?.aborted) throw error
+      log(`Rate limited. Retrying in ${waitSeconds}s`)
+      await deps.sleep(waitSeconds * 1000)
+      if (deps.retryLimit?.signal?.aborted) throw error
+      waited += waitSeconds
+    }
+  }
+
+  private async sendOnce(
     path: string,
     { method = 'GET', query = {}, body }: ApiRequest,
     token: string | null,
-  ): Promise<unknown> {
+  ): Promise<{ body: unknown } | { rateLimited: { error: CliError; waitSeconds: number } }> {
     const { baseUrl, proxyAuth, deps, log } = this.options
     const audience = `${baseUrl}${path}`
     const url = new URL(audience)
@@ -97,7 +128,11 @@ export class ApiClient {
     }
 
     const json = parseJson(text)
-    if (res.ok && json !== undefined) return json
+    if (res.ok && json !== undefined) return { body: json }
+    if (res.status === 429) {
+      const error = apiError(res.status, isRecord(json) ? json : null, baseUrl)
+      return { rateLimited: { error, waitSeconds: retryAfterSeconds(res) } }
+    }
     if (res.status >= 400 && (json !== undefined || res.status >= 500)) {
       throw apiError(res.status, isRecord(json) ? json : null, baseUrl)
     }
@@ -117,6 +152,11 @@ export class ApiClient {
   private connectionError(message: string): CliError {
     return new CliError('NETWORK', `${message} Check the base URL (--base-url or SEITON_BASE_URL).`, EXIT_CODES.CONNECTION)
   }
+}
+
+function retryAfterSeconds(res: Response): number {
+  const seconds = Number(res.headers.get('retry-after'))
+  return Number.isInteger(seconds) && seconds > 0 ? seconds : RATE_LIMIT_DEFAULT_WAIT_SECONDS
 }
 
 function isBlockedByIap(res: Response): boolean {

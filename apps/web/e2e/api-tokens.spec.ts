@@ -97,6 +97,35 @@ test.describe('API トークン', () => {
     await expect(page.getByText(`CLI（${name}）`).first()).toBeVisible()
   })
 
+  test('書き込みの回数の上限に達すると 429 を返し、読み取りと画面からの操作は続けられる', async ({ request }) => {
+    const created = await request.post('/api/settings/api-tokens', {
+      data: { name: tokenName, scope: 'write', expiresInDays: 30 },
+    })
+    expect(created.status()).toBe(201)
+    const client = await tokenClient((await created.json()).value)
+
+    // 数えている間にも回復するため、上限の 120 回より多く送る。入力エラーになる内容なので、何も登録されない
+    const statuses: number[] = []
+    for (let i = 0; i < 15 && !statuses.includes(429); i++) {
+      const batch = await Promise.all(Array.from({ length: 20 }, () => client.post('/api/notes', { data: {} })))
+      statuses.push(...batch.map((res) => res.status()))
+    }
+    expect(statuses.filter((status) => status === 400).length).toBeGreaterThanOrEqual(120)
+    expect(new Set(statuses)).toEqual(new Set([400, 429]))
+
+    // 別のルートでも同じ残り回数を見る。1 回ずつでは回復が追いつくことがあるため、まとめて送る
+    const others = await Promise.all(
+      Array.from({ length: 20 }, () => client.post('/api/inventory/credentials', { data: {} })),
+    )
+    const limited = others.find((res) => res.status() === 429)
+    expect(limited?.headers()['retry-after']).toMatch(/^[1-9]\d*$/)
+    expect(await limited?.json()).toMatchObject({ code: 'RATE_LIMITED' })
+
+    expect((await client.get('/api/me')).status()).toBe(200)
+    expect((await request.post('/api/notes', { data: {} })).status()).toBe(400)
+    await client.dispose()
+  })
+
   test('無効なトークンはログイン画面へリダイレクトせず 401 を返す', async () => {
     const client = await tokenClient('seiton_pat_invalid')
     const res = await client.get('/api/tasks', { maxRedirects: 0 })

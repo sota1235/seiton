@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { type NextRequest } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { withAuth, type AuthContext } from './api-auth'
 
 const mockOrgFindFirst = vi.hoisted(() => vi.fn())
 const mockUserFindFirst = vi.hoisted(() => vi.fn())
 const mockAuthenticateApiToken = vi.hoisted(() => vi.fn())
+
+const mockLimitApiToken = vi.hoisted(() => vi.fn<(...args: unknown[]) => Response | null>(() => null))
+
+vi.mock('./api-rate-limit', () => ({ limitApiToken: mockLimitApiToken }))
 
 vi.mock('./auth', () => ({
   auth: vi.fn(),
@@ -329,6 +333,16 @@ describe('withAuth（API トークン）', () => {
     const res = await withAuth({ permission: ['settings', 'create'] }, handler)(tokenRequest('POST'), mockCtx)
 
     expect(res.status).toBe(403)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('回数の上限を超えたトークンは、ハンドラを呼ばずに 429 を返す', async () => {
+    mockToken('write')
+    mockLimitApiToken.mockReturnValueOnce(new NextResponse(null, { status: 429 }))
+    const handler = vi.fn()
+    const res = await withAuth(handler)(tokenRequest(), mockCtx)
+
+    expect(res.status).toBe(429)
     expect(handler).not.toHaveBeenCalled()
   })
 

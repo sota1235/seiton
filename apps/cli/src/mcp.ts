@@ -1,6 +1,6 @@
 import type { Server } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { CLI_VERSION } from './api-client'
+import { CLI_VERSION, type RetryLimit } from './api-client'
 import type { CommandDefinition, OptionDefinition } from './commands/definition'
 import { inputSchema, MCP_INSTRUCTIONS, optionName } from './commands/guide'
 import { API_COMMANDS } from './commands/register'
@@ -18,6 +18,12 @@ import { tryRun } from './program'
 
 /** 接続先とトークンの組。一緒に扱い、トークンを発行元と違うサーバーに送らない */
 type Session = { baseUrl: string; token: string }
+
+/**
+ * 起動と 1 回のツール実行で、回数の上限の解除を待つ時間。
+ * クライアントが時間切れ（60 秒が多い）でやり直したあとに実行されると二重に登録されるため、それより十分に短くする
+ */
+const RETRY_WINDOW_MS = 20_000
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -40,12 +46,13 @@ export async function createMcpServerFactory(
     ]),
   )
 
-  const callTool = async (name: string, args: Record<string, unknown>): Promise<ToolResult> => {
+  const callTool = async (name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult> => {
     const definition = definitions.get(name)
     if (!definition) return errorResult(usageError('Unknown tool.'))
 
     const used = session
-    let result = await runTool(ctx, used, definition, args)
+    const retryLimit: RetryLimit = { until: Date.now() + RETRY_WINDOW_MS, signal }
+    let result = await runTool(ctx, used, definition, args, retryLimit)
     if (result.error?.exitCode === EXIT_CODES.AUTH || result.error?.code === 'PROXY_AUTH') {
       // アクセストークンが切れていれば更新し、起動したあとに再ログインしていれば新しい接続先とトークンを使う。
       // 認証か前段のプロキシで拒否されたので、まだ何も実行されていない
@@ -57,7 +64,7 @@ export async function createMcpServerFactory(
         if (isStale) return errorResult(latest)
       } else if (latest && (latest.token !== used.token || latest.baseUrl !== used.baseUrl)) {
         session = latest
-        result = await runTool(ctx, latest, definition, args)
+        result = await runTool(ctx, latest, definition, args, retryLimit)
       }
     }
     return result.error ? errorResult(result.error, result.output) : { content: [{ type: 'text', text: result.output }] }
@@ -71,7 +78,9 @@ export async function createMcpServerFactory(
       { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS },
     )
     server.setRequestHandler('tools/list', () => ({ tools: [...definitions.values()].map(toolSchema) }))
-    server.setRequestHandler('tools/call', ({ params }) => callTool(params.name, params.arguments ?? {}))
+    server.setRequestHandler('tools/call', ({ params }, { mcpReq }) =>
+      callTool(params.name, params.arguments ?? {}, mcpReq.signal),
+    )
     return server
   }
 }
@@ -82,7 +91,7 @@ async function resolveSession(ctx: CliContext, rejected: string | null = null): 
 }
 
 async function hasWriteScope(ctx: CliContext, token: string): Promise<boolean> {
-  const me = meSchema.safeParse(await ctx.client(token).request('/api/me'))
+  const me = meSchema.safeParse(await ctx.client(token).request('/api/me', { retryUntil: Date.now() + RETRY_WINDOW_MS }))
   return me.success && me.data.token.scope === 'write'
 }
 
@@ -119,11 +128,13 @@ async function runTool(
   session: Session,
   definition: CommandDefinition,
   args: Record<string, unknown>,
+  retryLimit: RetryLimit,
 ): Promise<{ output: string; error: CliError | null }> {
   const out: string[] = []
   let stdin: string | undefined
   const deps: CliDeps = {
     ...ctx.deps,
+    retryLimit,
     env: {
       ...ctx.deps.env,
       SEITON_BASE_URL: session.baseUrl,
