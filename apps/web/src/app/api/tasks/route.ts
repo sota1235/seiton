@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { hasPermission } from '@seiton/shared'
+import { hasPermission, rangeAfter, type ListRange } from '@seiton/shared'
 import { withAuth } from '@/lib/api-auth'
 import { canSendInputRequests } from '@/lib/input-request'
+import { paginationOf, parsePageQuery } from '@/lib/pagination'
 import { TASK_TAB_VALUES, TASK_TYPES, type TaskType } from '@/lib/task-types'
 import {
   getUnlinkedTasks,
@@ -37,7 +38,7 @@ import {
 } from '@seiton/db'
 
 type TaskLoader = {
-  get: (organizationId: string, userId?: string) => Promise<TaskItem[]>
+  get: (organizationId: string, userId?: string, range?: ListRange) => Promise<TaskItem[]>
   count: (organizationId: string, userId?: string) => Promise<number>
 }
 
@@ -58,21 +59,19 @@ const TASK_LOADERS = {
   archived_but_present: { get: getArchivedButPresentTasks, count: countArchivedButPresentTasks },
 } satisfies Record<Exclude<TaskType, 'leaked'>, TaskLoader>
 
-type LoadedTaskType = { taskType: TaskType; rows: TaskItem[]; count: number }
+const OTHER_TASK_TYPES = TASK_TYPES.filter((taskType) => taskType !== 'leaked')
 
-// 選択されたタイプは行を取得し、それ以外は counts 用に件数だけを取得する
-async function loadTaskType(
-  taskType: Exclude<TaskType, 'leaked'>,
-  includeRows: boolean,
-  organizationId: string,
-  userId?: string,
-): Promise<LoadedTaskType> {
-  const { get, count } = TASK_LOADERS[taskType]
-  if (includeRows) {
-    const rows = await get(organizationId, userId)
-    return { taskType, rows, count: rows.length }
+type TaskSource = { count: number; load: (range: ListRange) => Promise<TaskItem[]> }
+
+/** 種別ごとの一覧を順につなげ、range の行だけを取得する。範囲に入らない種別には問い合わせない */
+async function loadTasksInRange(sources: TaskSource[], range: ListRange): Promise<TaskItem[]> {
+  const loading: Promise<TaskItem[]>[] = []
+  let rest = range
+  for (const { count, load } of sources) {
+    if (rest.limit > 0 && rest.offset < count) loading.push(load(rest))
+    rest = rangeAfter(rest, count)
   }
-  return { taskType, rows: [], count: await count(organizationId, userId) }
+  return (await Promise.all(loading)).flat()
 }
 
 const querySchema = z.object({
@@ -92,32 +91,50 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
   if (!parsed.success) {
     return NextResponse.json({ error: 'Bad Request' }, { status: 400 })
   }
+  const pageQuery = parsePageQuery(req)
+  if (pageQuery instanceof NextResponse) return pageQuery
   const { type, myTask, includeDismissed } = parsed.data
   const filterUserId = myTask === 'true' ? userId : undefined
 
-  const [leaks, others, issueIntegration, issueLinks, inputRequests] = await Promise.all([
+  const [leaks, otherCounts, issueIntegration, issueLinks, inputRequests] = await Promise.all([
     getLeakedTasks(organizationId, filterUserId),
     Promise.all(
-      TASK_TYPES.filter((taskType) => taskType !== 'leaked').map((taskType) =>
-        loadTaskType(taskType, type === 'all' || type === taskType, organizationId, filterUserId),
-      ),
+      OTHER_TASK_TYPES.map(async (taskType) => ({
+        taskType,
+        count: await TASK_LOADERS[taskType].count(organizationId, filterUserId),
+      })),
     ),
     findIssueIntegration(organizationId),
     listOpenIssueLinks(organizationId),
     listInputRequests(organizationId),
   ])
 
+  // 漏洩は件数を求めるために全件を突き合わせるので、取得済みの行から切り出す
   const leakRows = type === 'leaked' && includeDismissed === 'true' ? [...leaks.open, ...leaks.dismissed] : leaks.open
-  const results: LoadedTaskType[] = [
-    { taskType: 'leaked', rows: type === 'all' || type === 'leaked' ? leakRows : [], count: leaks.open.length },
-    ...others,
+  const sources: (TaskSource & { taskType: TaskType })[] = [
+    {
+      taskType: 'leaked',
+      count: leakRows.length,
+      load: async ({ limit, offset }) => leakRows.slice(offset, offset + limit),
+    },
+    ...otherCounts.map(({ taskType, count }) => ({
+      taskType,
+      count,
+      load: (range: ListRange) => TASK_LOADERS[taskType].get(organizationId, filterUserId, range),
+    })),
   ]
-
-  // 非選択タイプの rows は空配列のため、単純結合で選択タイプの行だけが残る
-  const tasks: TaskItem[] = results.flatMap((result) => result.rows)
+  const selected = sources.filter(({ taskType }) => type === 'all' || type === taskType)
+  const totalCount = selected.reduce((sum, { count }) => sum + count, 0)
+  // ページを指定できない公開済みの CLI（0.1.0）が残りを取れなくならないよう、指定がなければ全件を返す
+  const isPaged = url.searchParams.has('page') || url.searchParams.has('limit')
+  const { page, limit } = isPaged ? pageQuery : { page: 1, limit: Math.max(1, totalCount) }
+  const tasks = await loadTasksInRange(selected, { limit, offset: (page - 1) * limit })
+  const counts = [{ taskType: 'leaked', count: leaks.open.length }, ...otherCounts]
 
   return NextResponse.json({
     tasks,
+    // 対応不要にした漏洩も返すときは counts と一致しないため、ページ数はこちらから求める
+    pagination: paginationOf({ page, limit }, totalCount),
     issueLinks,
     inputRequests,
     // 未紐付けの Location の情報の入力を、Slack で依頼できるか
@@ -127,8 +144,8 @@ export const GET = withAuth(async (req: NextRequest, _ctx, { organizationId, use
     // Issue の作成と、紐付けの解除ができるか
     canManageIssues: issueIntegration !== undefined && hasPermission(role, 'inventory', 'update'),
     counts: {
-      all: results.reduce((sum, result) => sum + result.count, 0),
-      ...Object.fromEntries(results.map((result) => [result.taskType, result.count])),
+      all: counts.reduce((sum, { count }) => sum + count, 0),
+      ...Object.fromEntries(counts.map(({ taskType, count }) => [taskType, count])),
     },
   })
 })

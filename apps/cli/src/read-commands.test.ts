@@ -20,7 +20,7 @@ describe('参照系コマンドのリクエスト', () => {
     ['note list --search key --team t-1 --per-page 5', '/api/notes?q=key&teamId=t-1&perPage=5'],
     ['note get n-1', '/api/notes/n-1'],
     ['note history n-1', '/api/notes/n-1/history'],
-    ['task list --type unlinked --my-task', '/api/tasks?type=unlinked&myTask=true'],
+    ['task list --type unlinked --my-task --page 2 --limit 100', '/api/tasks?type=unlinked&myTask=true&page=2&limit=100'],
     ['service list', '/api/settings/services'],
     ['team list', '/api/teams'],
     ['user list', '/api/users'],
@@ -124,6 +124,7 @@ describe('出力形式', () => {
   it.each([
     ['note list', { notes: [], total: 45, page: 1, perPage: 20 }, 'Page 1 of 3. Use --page 2 for more.'],
     ['note list', { notes: [], total: 45, page: 3, perPage: 20 }, ''],
+    ['task list', { tasks: [], pagination: { page: 1, totalPages: 2 } }, 'Page 1 of 2. Use --page 2 for more.'],
     ['credential history c-1', { logs: [], pagination: { page: 1, totalPages: 2 } }, 'Page 1 of 2. Use --page 2 for more.'],
     ['integration scan-logs i-1', { items: [], nextCursor: 'abc' }, 'More results are available. Use --cursor abc'],
     ['integration scan-logs i-1', { items: [], nextCursor: null }, ''],

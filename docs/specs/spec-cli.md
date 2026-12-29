@@ -353,7 +353,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 
 | コマンド | 対応 API |
 |---|---|
-| `task list [--type <all\|unlinked\|rotation_due\|...>] [--my-task]` | `GET /api/tasks` |
+| `task list [--type <all\|unlinked\|rotation_due\|...>] [--my-task] [--page] [--limit]` | `GET /api/tasks`（`--page` か `--limit` を指定すると区切って返す。既定は 1 ページ 20 件。続きがあれば、表では次のページの指定のしかたを stderr に出す） |
 | `service list` | `GET /api/settings/services`（サービス・キータイプ・ロケーションタイプの ID を引く。U1 の入口） |
 | `team list` | `GET /api/teams` |
 | `user list` | `GET /api/users` |

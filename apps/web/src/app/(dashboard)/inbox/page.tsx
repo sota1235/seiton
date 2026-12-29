@@ -6,6 +6,7 @@ import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { List } from '@/components/ui/list'
 import { Page, PageHeader } from '@/components/ui/page'
+import { Pagination } from '@/components/ui/pagination'
 import { Tabs } from '@/components/ui/tabs'
 import { TaskRow, taskIssueSubject, taskRowKey } from './components/task-row'
 import type { InputRequestItem, TaskItem } from './components/task-row'
@@ -13,9 +14,13 @@ import { RequestInputDialog } from './components/request-input-dialog'
 import { UnlinkIssueDialog } from './components/unlink-issue-dialog'
 import type { IssueLinkSummary, IssueSubject } from '@seiton/db'
 import { useListView } from '@/hooks/use-list-view'
+import { parsePageParam } from '@/lib/page-param'
+import type { Pagination as PageInfo } from '@/lib/pagination'
 import { TASK_TAB_VALUES, TASK_TYPE_LABELS, type TaskTabType } from '@/lib/task-types'
 
 type TabType = TaskTabType
+
+const PER_PAGE = 50
 
 type Counts = Record<TabType, number>
 
@@ -34,6 +39,7 @@ type InboxView = {
   myTask: boolean
   /** 「漏洩」のタブで、対応不要にしたものも出す */
   includeDismissed: boolean
+  page: number
 }
 
 function parseInboxView(params: Pick<URLSearchParams, 'get'>): InboxView {
@@ -41,13 +47,15 @@ function parseInboxView(params: Pick<URLSearchParams, 'get'>): InboxView {
     tab: parseTab(params.get('tab')),
     myTask: params.get('myTask') === 'true',
     includeDismissed: params.get('includeDismissed') === 'true',
+    page: parsePageParam(params.get('page')),
   }
 }
 
-function toInboxQuery({ tab, myTask, includeDismissed }: InboxView): string {
+function toInboxQuery({ tab, myTask, includeDismissed, page }: InboxView): string {
   const params = new URLSearchParams({ tab })
   if (myTask) params.set('myTask', 'true')
   if (includeDismissed) params.set('includeDismissed', 'true')
+  if (page > 1) params.set('page', String(page))
   return params.toString()
 }
 
@@ -55,9 +63,10 @@ const subjectKey = ({ type, id }: IssueSubject) => `${type}:${id}`
 
 export default function InboxPage() {
   const [view, updateView] = useListView({ path: '/inbox', parse: parseInboxView, toQuery: toInboxQuery })
-  const { tab: activeTab, myTask } = view
+  const { tab: activeTab, myTask, page } = view
   const includeDismissed = activeTab === 'leaked' && view.includeDismissed
   const [tasks, setTasks] = useState<TaskItem[]>([])
+  const [pageInfo, setPageInfo] = useState<Pick<PageInfo, 'totalCount' | 'totalPages'>>({ totalCount: 0, totalPages: 0 })
   const [counts, setCounts] = useState<Counts>(
     () => Object.fromEntries(TASK_TAB_VALUES.map((value) => [value, 0])) as Counts,
   )
@@ -73,17 +82,18 @@ export default function InboxPage() {
   const [loadFailed, setLoadFailed] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
 
+  // タブや絞り込みを変えたら、1 ページ目に戻す
   function changeView(patch: Partial<InboxView>) {
     // 切り替えた直後に、前の条件の一覧を新しい条件の内容として見せない
     setLoading(true)
-    updateView(patch)
+    updateView({ page: 1, ...patch })
   }
 
   const fetchTasks = useCallback(async (signal: AbortSignal) => {
     setLoading(true)
     setLoadFailed(false)
     try {
-      const params = new URLSearchParams({ type: activeTab })
+      const params = new URLSearchParams({ type: activeTab, page: String(page), limit: String(PER_PAGE) })
       if (myTask) {
         params.set('myTask', 'true')
       }
@@ -92,21 +102,28 @@ export default function InboxPage() {
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       if (signal.aborted) return
+      // 対応が進んで件数が減り、開いていたページがなくなったら、最後のページを開く
+      const lastPage = Math.max(1, data.pagination.totalPages)
+      if (page > lastPage) {
+        updateView({ page: lastPage })
+        return
+      }
       setTasks(data.tasks)
+      setPageInfo(data.pagination)
       setCounts(data.counts)
       setIssueLinks(data.issueLinks)
       setInputRequests(data.inputRequests)
       setCanRequestInput(data.canRequestInput)
       setHasDismissedLeaks(data.hasDismissedLeaks)
       setCanManageIssues(data.canManageIssues)
+      setLoading(false)
     } catch (err) {
       if (signal.aborted) return
       console.error(err)
       setLoadFailed(true)
-    } finally {
-      if (!signal.aborted) setLoading(false)
+      setLoading(false)
     }
-  }, [activeTab, myTask, includeDismissed])
+  }, [activeTab, myTask, includeDismissed, page, updateView])
 
   useEffect(() => {
     // 条件を切り替えたら前の取得を中断する（遅れて届いた応答が、今の一覧を上書きしないように）
@@ -178,29 +195,32 @@ export default function InboxPage() {
       ) : tasks.length === 0 ? (
         <EmptyState message="対応が必要なタスクはありません。" />
       ) : (
-        <List>
-          {tasks.map((task) => (
-            <TaskRow
-              key={taskRowKey(task)}
-              task={task}
-              showType={activeTab === 'all'}
-              issueLink={issueLinkOf(task)}
-              inputRequest={inputRequestOf(task)}
-              canRequestInput={canRequestInput}
-              onRequestInput={setRequestInputTarget}
-              canManageIssues={canManageIssues}
-              isCreatingIssue={isCreatingIssue(task)}
-              onCreatingIssueChange={(subject, isCreating) =>
-                setCreatingSubjects((keys) => [
-                  ...keys.filter((key) => key !== subjectKey(subject)),
-                  ...(isCreating ? [subjectKey(subject)] : []),
-                ])
-              }
-              onIssueCreated={(link) => setIssueLinks((links) => [...links, link])}
-              onUnlink={(link, title) => setUnlinkTarget({ link, title })}
-            />
-          ))}
-        </List>
+        <>
+          <List>
+            {tasks.map((task) => (
+              <TaskRow
+                key={taskRowKey(task)}
+                task={task}
+                showType={activeTab === 'all'}
+                issueLink={issueLinkOf(task)}
+                inputRequest={inputRequestOf(task)}
+                canRequestInput={canRequestInput}
+                onRequestInput={setRequestInputTarget}
+                canManageIssues={canManageIssues}
+                isCreatingIssue={isCreatingIssue(task)}
+                onCreatingIssueChange={(subject, isCreating) =>
+                  setCreatingSubjects((keys) => [
+                    ...keys.filter((key) => key !== subjectKey(subject)),
+                    ...(isCreating ? [subjectKey(subject)] : []),
+                  ])
+                }
+                onIssueCreated={(link) => setIssueLinks((links) => [...links, link])}
+                onUnlink={(link, title) => setUnlinkTarget({ link, title })}
+              />
+            ))}
+          </List>
+          <Pagination {...pageInfo} page={page} onChange={(next) => changeView({ page: next })} />
+        </>
       )}
 
       {requestInputTarget && (

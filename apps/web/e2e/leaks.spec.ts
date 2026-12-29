@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test, type APIRequestContext } from '@playwright/test'
-import { createCredential, createServiceFixture, seedIntegrationOnly, uniqueName } from './helpers'
+import { createCredential, createServiceFixture, seedIntegrationOnly, showOnlyTasks, uniqueName } from './helpers'
 
 const newKeyId = () => `AKIA${randomBytes(8).toString('hex').toUpperCase()}`
 const COMMIT = 'c'.repeat(40)
@@ -35,6 +35,7 @@ test.describe('漏洩したキー', () => {
     await createCredential(request, await createServiceFixture(request), { name, identifierHint: identifier })
     const repository = await importLeak(request, identifier)
 
+    await showOnlyTasks(page, name)
     await page.goto('/inbox')
     await page.getByRole('button', { name: /^漏洩/ }).click()
     const row = page.getByRole('listitem').filter({ hasText: name })
@@ -91,6 +92,7 @@ test.describe('漏洩したキー', () => {
     expect(dismissed.status()).toBe(204)
 
     const repository = await importLeak(request, identifier)
+    await showOnlyTasks(page, repository)
     await page.goto('/inbox?tab=leaked')
     await expect(page.getByRole('listitem').filter({ hasText: name })).toContainText(`${repository} ほか 1 箇所`)
   })
@@ -101,6 +103,7 @@ test.describe('漏洩したキー', () => {
     const identifier = newKeyId()
     const repository = await importLeak(request, identifier)
 
+    await showOnlyTasks(page, repository)
     await page.goto('/inbox?tab=leaked')
     const row = page.getByRole('listitem').filter({ hasText: repository })
     await expect(row).toContainText('台帳になし')

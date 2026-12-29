@@ -33,6 +33,7 @@ seiton credential list --status all --search deploy
 seiton credential get <id>
 seiton location list --link-status unlinked
 seiton task list --my-task
+seiton task list --page 1 --limit 50   # 件数が多いときは区切って取得する
 ```
 
 キーを発行したら、その場で登録して設置先と紐付けます。**キーの値そのものは渡さず、末尾 4 文字だけを `--hint` に渡してください。**
