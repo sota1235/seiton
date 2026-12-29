@@ -258,7 +258,10 @@ test.describe('ノート管理', () => {
       await route.fulfill({ status: 500, json: { error: 'error' } })
     })
 
+    // 取得が始まる前に条件を変えると、古い条件の取得そのものが行われない
+    const started = page.waitForRequest('**/api/notes?*status=active*')
     await page.goto('/notes')
+    await started
     await page.getByLabel('ステータス').selectOption('all')
     await expect(page.getByText(title)).toBeVisible()
     const failed = page.waitForResponse('**/api/notes?*status=active*')

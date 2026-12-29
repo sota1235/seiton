@@ -10,9 +10,15 @@ const syncAllSchema = z.object({
   mode: z.literal('all'),
 })
 
+/**
+ * GitHub が返したチーム名と照合するだけの値の上限。保存するときは teams.name の長さに切り詰めるので、
+ * その長さ（50 文字）で断らない。断ると、長い名前のチームを選んだだけで全体が失敗する
+ */
+const GITHUB_TEAM_NAME_MAX_LENGTH = 500
+
 const syncSelectedSchema = z.object({
   mode: z.literal('selected'),
-  teamNames: z.array(z.string().min(1).max(50)).min(1),
+  teamNames: z.array(z.string().min(1).max(GITHUB_TEAM_NAME_MAX_LENGTH)).min(1),
 })
 
 const syncGitHubTeamsSchema = z.union([syncAllSchema, syncSelectedSchema])

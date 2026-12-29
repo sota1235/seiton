@@ -47,6 +47,7 @@ import {
   restoreManualLocation,
   services,
   setCredentialPlannedAction,
+  syncTeamsFromGitHub,
   teamBelongsToOrg,
   teams,
   undoCredentialReplacement,
@@ -265,6 +266,25 @@ describe('組織の分離（実 DB）', () => {
     await expect(
       listOnePasswordSyncTargets({ organizationId: own.organizationId, integrationId: other.integrationId }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('GitHub からの同期は、ほかの組織に同じ名前のチームがあっても作成する', async () => {
+    const [existing, onlyInOther] = [createId(), createId()]
+    await db.insert(teams).values([
+      { id: createId(), organizationId: own.organizationId, name: existing },
+      { id: createId(), organizationId: other.organizationId, name: onlyInOther },
+    ])
+
+    const result = await syncTeamsFromGitHub({
+      actor: own.actor,
+      organizationId: own.organizationId,
+      mode: 'all',
+      gitHubTeams: [existing, onlyInOther].map((name) => ({ name, description: null })),
+    })
+
+    expect(result).toMatchObject({ skippedTeams: [existing], createdTeams: [{ name: onlyInOther }] })
+    const created = await db.select().from(teams).where(eq(teams.id, result.createdTeams[0]!.id))
+    expect(created).toMatchObject([{ organizationId: own.organizationId, name: onlyInOther }])
   })
 
   it('同じキーの Location タイプは、自分の組織の有効なサービスのものだけを返す', async () => {
