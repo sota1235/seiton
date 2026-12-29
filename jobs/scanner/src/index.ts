@@ -1,6 +1,7 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, sql } from 'drizzle-orm'
 import { SCAN_LOG_MESSAGE_MAX_LENGTH } from '@seiton/shared'
+import { describeError } from '@seiton/shared/describe-error'
 import type { ScannableIntegrationType, ScanLogTrigger } from '@seiton/shared'
 import {
   db,
@@ -153,14 +154,14 @@ export async function runScan(
     try {
       await cleanupOldScanLogs({ organizationId, integrationId })
     } catch (cleanupErr) {
-      console.warn('[scanner] Failed to clean up old scan logs:', cleanupErr)
+      console.warn('[scanner] Failed to clean up old scan logs:', describeError(cleanupErr))
     }
   } catch (err) {
     const rawErrorMessage = err instanceof Error ? err.message : String(err)
     // scan_logs.error_message / integrations.last_error は varchar(2000)。
     // 長大なエラー（プロジェクト一覧を含む等）で失敗記録自体が落ちないよう切り詰める
     const errorMessage = rawErrorMessage.slice(0, SCAN_LOG_MESSAGE_MAX_LENGTH)
-    console.error(`[scanner] Scan failed:`, err)
+    console.error(`[scanner] Scan failed:`, describeError(err))
     collector.error(`スキャンが失敗しました: ${rawErrorMessage}`)
 
     // scan_logs 更新と integrations.errorCount 更新をアトミックに
@@ -202,7 +203,7 @@ async function insertScanLogEntriesBestEffort(
   try {
     await insertScanLogEntries({ scanLogId, organizationId, entries })
   } catch (err) {
-    console.warn('[scanner] Failed to record scan log entries:', err)
+    console.warn('[scanner] Failed to record scan log entries:', describeError(err))
   }
 }
 

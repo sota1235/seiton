@@ -20,7 +20,12 @@ import { idSchema } from '@/lib/schemas'
 import { credentialSchema } from '@/lib/integration-schemas'
 import { issueErrorResponse } from '@/lib/issue-errors'
 import { verifyIssueIntegration } from '@/lib/issue-integration'
-import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
+import { disableTenantServiceAccountIfUnused } from '@/lib/gcp-tenant-provisioning'
+import {
+  isKeylessAnthropicConfig,
+  isKeylessCredential,
+  syncManagedInventoryForIntegration,
+} from '@/lib/managed-inventory'
 
 const paramsSchema = z.object({ id: idSchema })
 
@@ -37,6 +42,7 @@ export const PUT = withAuth(
     permission: ['integration', 'update'],
     params: paramsSchema,
     body: credentialSchema,
+    secretFields: 'all',
     mapError: issueErrorResponse,
   },
   async ({ organizationId, actor, params, body }) => {
@@ -122,6 +128,12 @@ export const PUT = withAuth(
       })
     }
 
+    // キーレスからキー方式に替えたら、ほかに使う接続のないテナント SA を止める
+    // （Anthropic 側のルールが残っていても使えないようにする。spec-anthropic-keyless.md §5）
+    if (isKeylessAnthropicConfig(integration.type, integration.config) && !isKeylessCredential(payload)) {
+      await disableTenantServiceAccountIfUnused(organizationId, id)
+    }
+
     // 保存した値は返さない
     return NextResponse.json({ success: true })
   },
@@ -135,7 +147,7 @@ export const DELETE = withAuth(
 
     // Integration の所有確認
     const integration = await db.query.integrations.findFirst({
-      columns: { id: true },
+      columns: { id: true, type: true, config: true },
       where: and(eq(integrations.id, id), eq(integrations.organizationId, organizationId)),
     })
     if (!integration) {
@@ -167,6 +179,10 @@ export const DELETE = withAuth(
       })
     } catch (err) {
       console.error('[integrations] credential 削除の監査ログ記録に失敗しました', err)
+    }
+
+    if (isKeylessAnthropicConfig(integration.type, integration.config)) {
+      await disableTenantServiceAccountIfUnused(organizationId, id)
     }
 
     return new NextResponse(null, { status: 204 })

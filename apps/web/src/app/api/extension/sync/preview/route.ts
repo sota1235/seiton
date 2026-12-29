@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { previewCredentialSync, ExtensionSyncError } from '@seiton/db'
 import { withExtensionAuth } from '@/lib/extension-auth'
+import { readJsonBody } from '@/lib/api-route'
+import { secretInputResponse } from '@/lib/secret-input'
 import { extensionSyncErrorResponse } from '../errors'
 import { syncPreviewSchema } from '../schemas'
 
@@ -10,7 +12,10 @@ import { syncPreviewSchema } from '../schemas'
  * apply に送る（半自動同期の human-in-the-loop）
  */
 export const POST = withExtensionAuth(async (req, _ctx, { organizationId }) => {
-  const body = await req.json()
+  const body = await readJsonBody(req)
+  const secretDetected = secretInputResponse(body)
+  if (secretDetected) return secretDetected
+
   const parsed = syncPreviewSchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })

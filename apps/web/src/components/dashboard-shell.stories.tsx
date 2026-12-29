@@ -40,3 +40,8 @@ export const Mobile: Story = {
     viewport: { defaultViewport: 'mobile1' },
   },
 }
+
+/** 公開デモ。デモであることを伝える帯を出し、サインアウトは出さない */
+export const Demo: Story = {
+  args: { ...Desktop.args, email: 'demo@example.com', isDemo: true },
+}

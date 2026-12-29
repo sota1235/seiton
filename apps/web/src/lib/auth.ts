@@ -1,11 +1,12 @@
-import NextAuth from 'next-auth'
+import NextAuth, { type Session } from 'next-auth'
 import Google from 'next-auth/providers/google'
 import { and, eq, isNull } from 'drizzle-orm'
 import { db, users } from '@seiton/db'
-import { isSessionUserActive } from './session-token'
+import { demoSession, isDemoMode } from './demo-mode'
+import { refreshSessionToken } from './session-token'
 import { handleSignIn, type GoogleProfileFields } from './sign-in-callback'
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nextAuth = NextAuth({
   secret: process.env['AUTH_SECRET'] ?? process.env['NEXTAUTH_SECRET'],
   providers: [
     Google({
@@ -40,8 +41,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return token
       }
       // null を返すとログアウトした扱いになり、画面と API のどちらも通らない
-      if (token.userId && !(await isSessionUserActive(token.userId as string))) return null
-      return token
+      return refreshSessionToken(token)
     },
     async session({ session, token }) {
       session.user.id = (token.userId as string) ?? ''
@@ -51,3 +51,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
 })
+
+export const { handlers, signIn, signOut } = nextAuth
+
+/** proxy.ts でリクエストを包むのに使う。画面と API では、デモモードにも対応した `auth()` を使う */
+export const withSession = nextAuth.auth
+
+/** 現在のセッション。デモモードでは、誰が開いてもデモユーザーのセッションになる */
+export async function auth(): Promise<Session | null> {
+  return isDemoMode() ? demoSession() : nextAuth.auth()
+}

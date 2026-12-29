@@ -32,7 +32,7 @@ function createLoginRequest(port: number) {
   const state = randomBytes(16).toString('base64url')
   const codeVerifier = randomBytes(32).toString('base64url')
   const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url')
-  const query = new URLSearchParams({ port: String(port), state, code_challenge: codeChallenge })
+  const query = new URLSearchParams({ port: String(port), state, code_challenge: codeChallenge, v: '2' })
   return { state, codeVerifier, path: `/cli/authorize?${query}` }
 }
 
@@ -85,9 +85,11 @@ test.describe('CLI のブラウザログイン', () => {
       const data = { code, codeVerifier: login.codeVerifier }
       const exchanged = await cli.post('/api/cli/auth/exchange', { data })
       expect(exchanged.status(), await exchanged.text()).toBe(201)
-      const { value } = await exchanged.json()
+      const login1 = (await exchanged.json()) as { accessToken: string; refreshToken: string }
+      const getMe = (accessToken: string) =>
+        cli.get('/api/me', { headers: { Authorization: `Bearer ${accessToken}` } })
 
-      const me = await cli.get('/api/me', { headers: { Authorization: `Bearer ${value}` } })
+      const me = await getMe(login1.accessToken)
       expect(await me.json()).toMatchObject({
         user: { id: E2E_ADMIN_USER.id },
         token: { name: tokenName, scope: 'write' },
@@ -95,6 +97,27 @@ test.describe('CLI のブラウザログイン', () => {
 
       const reused = await cli.post('/api/cli/auth/exchange', { data })
       expect(reused.status()).toBe(400)
+
+      // 更新すると、前のアクセストークンは使えなくなる
+      const refreshed = await cli.post('/api/cli/auth/refresh', { data: { refreshToken: login1.refreshToken, attemptId: 'a'.repeat(43) } })
+      expect(refreshed.status(), await refreshed.text()).toBe(200)
+      const login2 = (await refreshed.json()) as typeof login1
+      expect((await getMe(login2.accessToken)).status()).toBe(200)
+      expect(await (await getMe(login1.accessToken)).json()).toMatchObject({ code: 'TOKEN_INVALID' })
+
+      // 更新しても一覧では 1 件のままで、失効するとどちらのトークンも使えなくなる
+      await page.goto('/settings/api-tokens')
+      const row = page.getByTestId('api-token-row').filter({ hasText: tokenName })
+      await expect(row).toHaveCount(1)
+      await expect(row).toContainText('CLI のログイン')
+      await row.getByRole('button', { name: `${tokenName} を失効する` }).click()
+      await page.getByRole('dialog').getByRole('button', { name: '失効する' }).click()
+      await expect(row).toContainText('失効済み')
+
+      expect(await (await getMe(login2.accessToken)).json()).toMatchObject({ code: 'TOKEN_REVOKED' })
+      const rejected = await cli.post('/api/cli/auth/refresh', { data: { refreshToken: login2.refreshToken, attemptId: 'b'.repeat(43) } })
+      expect(rejected.status()).toBe(401)
+      expect(await rejected.json()).toMatchObject({ code: 'TOKEN_REVOKED' })
     } finally {
       await cli.dispose()
       loopback.close()
@@ -131,7 +154,7 @@ test.describe('CLI のブラウザログイン', () => {
   test('パラメータが不正なら承認できない', async ({ page }) => {
     await page.goto('/cli/authorize?port=80&state=x')
 
-    await expect(page.getByText('このリンクは正しくありません', { exact: false })).toBeVisible()
+    await expect(page.getByText('このリンクは正しくないか', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: '承認' })).toBeHidden()
   })
 

@@ -8,7 +8,7 @@ Slack との双方向通信を一手に担うサービス。
 - **送信**: JIT Enrichment DM の完了・転送メッセージ
 - **内部連携**: 受信したイベント・インタラクションのデータを `web` の Internal API に委譲
 
-> **未実装の部分**: 最初の DM を送る導線（§3.1・§3.2 の自動特定）、関連ノートの選択（§3.4 と `enrichment_note_select` ハンドラ）は今のコードにない。本文に出てくる Pub/Sub と Inbox アイテムは、実装するときに pg-boss のキュー（[ADR 005](../adr/005-postgres-scan-queue.md)）と導出タスク（[ADR 008](../adr/008-two-state-inventory-lifecycle.md)）に合わせて見直す。
+> **未実装の部分**: 関連ノートの選択（§3.4 と `enrichment_note_select` ハンドラ）は今のコードにない。
 
 ---
 
@@ -21,47 +21,69 @@ Slack との双方向通信を一手に担うサービス。
 | Interactivity & Shortcuts | 有効（Request URL: `https://<slack-app-url>/slack/events`） |
 | エンドポイント | `POST /slack/events`（Bolt.js が Events API・Interactivity を統合処理） |
 
+### 2.1 組織との関係
+
+1 つのデプロイにつなぐ Slack App とワークスペースは 1 つで、同じデプロイの組織はすべてそれを使う（[ADR 032](../adr/032-one-slack-workspace-per-deployment.md)）。
+
+- **seiton → Slack**: 通知先のチャンネルは、組織とチームごとに選ぶ（§7）
+- **Slack → seiton**: 操作した人が在籍する組織として扱う（§2.2）
+
+### 2.2 Slack のユーザーと seiton のメンバーの対応
+
+操作のたびに、Slack のメールアドレスで在籍中のメンバーを引く。対応は保存しない（[ADR 035](../adr/035-resolve-slack-users-by-email.md)）。1 人が在籍できる組織は 1 つなので、人が決まれば組織も決まる。実装は `apps/web/src/lib/slack-members.ts`。
+
+| 場合 | 動作 |
+| --- | --- |
+| メールアドレスが一致する在籍中のメンバーがいる | その人の操作として、その人の組織のデータだけを扱う |
+| 一致する人がいない、組織から外れた、ゲスト、ほかのワークスペースの人、bot | 操作を断り、理由を DM で伝える（`NOT_A_MEMBER`） |
+| Slack に確かめられない（権限の不足を含む） | 失敗として DM で伝え、web のログに原因を残す（`SLACK_UNAVAILABLE`） |
+
+web の `SLACK_BOT_TOKEN` と、`users:read`・`users:read.email` の権限が必要。
+
 ---
 
 ## 3. JIT Enrichment フロー
 
-未紐付け NHI を検知した際に、Secret を設置したユーザーへ Slack DM で情報入力を依頼する。
+未紐付けの Location の情報の入力を、詳しい人に Slack の DM で依頼する。依頼の持ち方と送り方を選んだ理由は [ADR 036](../adr/036-input-requests-by-dm.md) を参照。
 
-### 3.1 DM 送信トリガー（未実装）
+### 3.1 依頼の送信
 
-以下いずれかの契機で送信する。
+Task 画面の「未紐付け」の行から、人が手動で送る（`POST /api/input-requests`）。自動では送らない。
 
-1. **自動**: scanner-job が新たな Location を検知 → slack-app が送信
-2. **手動**: Web UI の Inbox から「Slack で確認を送る」ボタン → `POST /api/internal/inbox` 経由でトリガー
+1. 相手を、組織に在籍中のメンバーから選ぶ。Location に管理者がいれば、はじめに選んでおく
+2. web が、相手のメールアドレスから Slack のユーザーを引く（`users.lookupByEmail`）。見つからない、またはゲスト・退職者なら送らずに理由を返す（`NO_SLACK_ACCOUNT`）
+3. 依頼を `input_requests` に記録し、同じトランザクションの中で DM を送る。送れなければ記録も残さない
+4. すでに依頼していれば、宛先を置き換える
 
-### 3.2 送信先の特定
+`SLACK_BOT_TOKEN` がなければ、画面に依頼のボタンを出さない。
 
-1. Location の種別に応じてコミッター/設定者を特定する
-   - **GitHub Actions Secret**: Secret を最後に更新したコミットの author
-   - **Google Cloud Secret Manager**: Secret の最終更新者（`updatedBy` メタデータ）
-   - **AWS Secrets Manager**: Secret の最終更新者（CloudTrail / タグ情報）
-2. メールアドレス → Slack User ID に変換（`users.lookupByEmail` API）
-3. 変換できない場合: Inbox に `unlinked` アイテムを作成するのみ（DM 送信はスキップ）。担当者の特定・対応は Web UI から手動で行う
+### 3.2 依頼の状態
 
-### 3.3 DM メッセージフォーマット（Block Kit）
+`input_requests` は Location ごとに今の依頼だけを持つ。過去の依頼は、Location の変更履歴（`input_request.send` / `input_request.decline`）に残る。
 
-```
-seitonが新しいシークレットを検知しました 🔍
+| 状態 | Task 画面の表示 | 次に進むきっかけ |
+| --- | --- | --- |
+| `waiting` | 〇〇 さんに依頼中 | 回答・転送・「わからない」・依頼し直し |
+| `declined` | 〇〇 さんは「わからない」と回答 | 依頼し直し |
 
-📍 場所: GitHub Actions Secret — `STRIPE_KEY` (repo-A)
-🕐 検知日時: 2025-01-10 10:00
+- Credential が紐付いた Location の依頼は、どの状態でも表示しない。紐付けを外したときは依頼の行も消し、前の依頼が戻らないようにする
+- 1 人が送れるのは 1 時間に 30 件まで（転送と送り直しを含む）。監査ログの `input_request.send` で数え、超えたら Slack を呼ばずに断る（`TOO_MANY_REQUESTS`）。同時に送ると、少し超えることがある
+- 転送と「わからない」は、今の宛先の人だけができる。前の宛先の人に残った DM からは断る（`REQUEST_NOT_CURRENT`）
+- 「入力して回答する」は、宛先でなくても組織のメンバーならできる。画面からの登録と同じ権限だから
 
-このシークレットについて教えてください。
-以下のボタンから回答するか、「わからない」を選択してください。
-```
+### 3.3 DM の内容
 
-**ボタン群（1行目）**
-- `✏️ 入力して回答する` → モーダルを開く
-- `❓ わからない / 担当者でない` → 担当者変更フローへ
+依頼した人（転送なら転送した人）の名前、Location の名前・設置先・パス、seiton の詳細画面へのリンクを載せる。名前などに含まれる `<` `>` `&` とバッククォートは無効にする。
+
+| ボタン | 動作 |
+| --- | --- |
+| 入力して回答する | 入力モーダルを開く（§3.4） |
+| ほかの人に頼む | 相手を選ぶモーダルを開き、転送する（§3.7） |
+| わからない | `declined` にし、最初に依頼した人に DM で知らせる。知らせられなくても回答は受け付ける |
 
 ### 3.4 Enrichment モーダル（回答フォーム）
 
-`✏️ 入力して回答する` を押した際に開くモーダル。
+「入力して回答する」を押した際に開くモーダル。
 
 ```
 シークレットの情報を入力してください
@@ -99,6 +121,10 @@ seitonが新しいシークレットを検知しました 🔍
 
 ### 3.5 回答後の処理
 
+用途・権限の欄にキーの値とみられる文字列があれば、API を呼ばず、モーダルを開いたまま該当の欄にエラーを出す（判定は [spec-web.md](spec-web.md) §3「キーの値の拒否」と同じ）。
+
+回答した人が、作成した Credential の管理者になる。すでに紐付いている Location には登録できない。ボタンを押した時点と、送信した時点の両方で確かめ、「すでに登録されています」と DM で伝える。
+
 1. モーダル送信 → `POST /api/internal/enrichment` を呼び出して NHI を更新
 2. web 側で:
    - `identity_credentials` テーブルに Credential を登録
@@ -132,19 +158,17 @@ seitonが新しいシークレットを検知しました 🔍
 □ GitHub Actions Secret — STRIPE_KEY (repo-staging)
 ```
 
-チェックされた Location すべてを同一 Credential として `nhi_links` に登録する。
+候補が 10 件を超えるときは、Slack のチェックボックスの上限のため、複数選択のメニューで表示する（最大 100 件。超えた分は件数だけを伝える）。
 
-### 3.6 「わからない / 担当者でない」フロー
+チェックされた Location すべてを同一 Credential として `nhi_links` に登録する。チェックされなかった Location は紐付けない（`additionalLocationIds` に含めずに送る）。
 
-1. ボタン押下 → 担当者選択モーダルを表示
-   ```
-   担当者を教えてください
-   [Slack ユーザー選択]
-                [キャンセル] [送信する]
-   ```
-2. 担当者を選択 → 選択されたユーザーに同じ DM を転送
-3. 元の送信先ユーザーには「転送しました」メッセージを送信
-4. 転送は最大 2 回（無限ループ防止）。2 回目でも未回答 → Inbox アイテムをエスカレーション状態に更新
+### 3.7 転送
+
+1. 「ほかの人に頼む」を押すと、相手を選ぶモーダルを表示する
+2. 選ばれた人に同じ依頼を送り、依頼の宛先を置き換える。DM には Location の名前とパスが載るため、同じ組織の seiton のメンバーにだけ送れる
+3. 転送した人に「依頼を転送しました」と送る
+
+最初に依頼した人は、転送しても変わらない。
 
 ---
 
@@ -161,10 +185,11 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 | ハンドラ種別 | action_id / callback_id | 処理内容 |
 | --- | --- | --- |
 | ボタン | `enrichment_open_modal` | Enrichment モーダルを開く |
-| ボタン | `enrichment_not_owner` | 担当者変更モーダルを開く |
+| ボタン | `enrichment_not_owner` | 転送する相手を選ぶモーダルを開く |
+| ボタン | `input_request_decline` | 「わからない」と回答する |
 | モーダル送信 | `enrichment_submit` | Enrichment データを web API に送信 |
 | options（external_select） | `enrichment_note_select` | 入力値で `GET /api/internal/notes?q=` を呼び、ノート候補を返す |
-| モーダル送信 | `reassign_owner_submit` | 担当者変更・DM 転送処理 |
+| モーダル送信 | `reassign_owner_submit` | 依頼の転送 |
 
 ---
 
@@ -179,7 +204,7 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 
 ## 7. 期限の通知（scanner が送信）
 
-期限が近い・過ぎた Credential を、1 日 1 回、チームと組織のチャンネルに送る。slack-app ではなく scanner が送る（理由は [ADR 017](../adr/017-daily-deadline-notification.md)）。
+期限が近い・過ぎた Credential を、1 日 1 回、チームと組織のチャンネルに送る。組織で有効にすれば、管理者にも DM で送る。slack-app ではなく scanner が送る（理由は [ADR 017](../adr/017-daily-deadline-notification.md)）。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -196,10 +221,28 @@ Bolt.js の `action` / `view` ハンドラとして実装する。
 - 1 つのチャンネルへの送信に失敗しても、ほかのチャンネルには送る。二重に届くのを防ぐため再試行はせず、失敗した件数をレスポンスとログに残す
 - 名前に含まれる `<` `>` `&` は無効にし、メンションやリンクとして解釈されないようにする
 
+### 管理者への DM
+
+`organizations.deadline_dm_enabled` が true の組織で、チャンネルへの通知の後に送る。既定は false で、Settings 画面の「組織」タブで admin が切り替える。そう決めた理由は [ADR 037](../adr/037-deadline-dm-to-admins.md)。
+
+| 項目 | 内容 |
+| --- | --- |
+| 宛先 | 在籍中のメンバーのうち、Credential の管理者と、active なノートの管理者。1 人に 1 通へまとめる |
+| 月曜（日本時間） | 対象すべて。条件と件数の上限はチャンネルへの通知と同じ |
+| ほかの曜日 | 期限が当日（日本時間の 0:00 から 24:00）のものだけ。9:00 の時点で過ぎたものも含む |
+| Slack のユーザー | seiton のメールアドレスから `users.lookupByEmail` で引く。§2.2 と同じ条件で、ゲストなどには送らない |
+| 必要な権限 | `chat:write`・`users:read`・`users:read.email` |
+
+- 対象がなければ、Slack のユーザーも引かない
+- 1 人への送信に失敗しても、ほかの人には送る。Slack の呼び出しの上限（HTTP 429）に達したときだけ、指示された時間（最長 60 秒）を待って 1 回やり直す
+- 開始から 270 秒を過ぎたら、残りの人には送らずに終える。Cloud Scheduler が 300 秒で接続を切り、その後は処理が進まないため
+- 件数はレスポンスの `directMessages`（`sent` / `empty` / `failed` / `noSlackAccount`）に載せる
+
 ### 通知先を変更できる人
 
 | 操作 | admin | チームのメンバー | それ以外の member |
 | --- | --- | --- | --- |
+| 管理者への DM の切り替え | できる | できない | できない |
 | 組織のチャンネルの変更 | できる | できない | できない |
 | チームのチャンネルの追加・削除 | できる | できる | できない |
 | 選べる公開チャンネル（社外と共有しているものを除く） | すべて | すべて | — |

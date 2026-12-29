@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm
 // DB 接続は引数（db / トランザクション）で受け取るため、ここではテーブル定義と型のみ import する
 import { identityCredentials, identityLocations, integrations } from '@seiton/db'
 import type { Actor, db as Db } from '@seiton/db'
-import type { LocationArchivedReason, ScanSummaryItem } from '@seiton/shared'
+import type { LocationArchivedReason, OwnerLabel, ScanSummaryItem } from '@seiton/shared'
 
 type Tx = Parameters<Parameters<(typeof Db)['transaction']>[0]>[0]
 
@@ -53,6 +53,11 @@ export async function loadIntegrationOfType(
 export function extractSetterEmail(tags: Record<string, string> | null | undefined): string | null {
   if (!tags) return null
   return tags['created_by'] ?? tags['owner'] ?? tags['creator'] ?? null
+}
+
+/** キーと値の組になったラベルを、照合に使う並びにする */
+export function toOwnerLabels(source: Record<string, string>): OwnerLabel[] {
+  return Object.entries(source).map(([key, value]) => ({ key, value }))
 }
 
 /**

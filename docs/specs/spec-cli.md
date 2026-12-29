@@ -1,6 +1,6 @@
 # 仕様書: seiton CLI（ローカル AI エージェント向けインターフェース）
 
-> ステータス: **Phase 0・1 実装済み**（npm に 0.1.0 を公開済み）。Phase 3（MCP）・Phase 4 は未着手。進捗は `docs/IMPLEMENTATION_PLAN.md` Phase 14
+> ステータス: **Phase 0・1・3 実装済み**（npm に 0.1.0 を公開済み。MCP は 0.2.0 から）。Phase 4 は未着手。進捗は `docs/IMPLEMENTATION_PLAN.md` Phase 14
 > 最終更新: 2026-12-26（実装に合わせて更新。設計時から変えた点は §14）
 > 関連: `apps/cli/README.md`（使い方）、`docs/guides/release-cli.md`（公開手順）、`docs/specs/spec-web.md` §3（Internal API）、`docs/specs/spec-inventory-lifecycle.md`、`docs/specs/spec-integration-credential-self-management.md`、`docs/specs/spec-user-docs.md`
 
@@ -92,10 +92,10 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 
 - **公開先を固定しない**: `package.json` に `publishConfig.registry` を書かず、公開時に `npm publish --registry <url>` で指定する。公開先ごとに別のソース・別のビルドを持たない
 - **利用側の切り替え**: private registry から入れる場合は `.npmrc` に `@sota1235:registry=<url>` を書く。スコープ単位の指定なので、他のパッケージの取得先には影響しない
-- **単体で動く成果物**: `esbuild` でバンドルし、`@seiton/shared` を含める（`workspace:*` の依存を公開物に残さない）。`commander` / `zod` はバンドルせず、通常の依存にする。`@napi-rs/keyring` はプラットフォーム別バイナリを持つためバンドルせず、通常の依存にする。private registry 側では、公開 npm へのプロキシ設定か `.npmrc` のスコープ指定により、この依存を取得できる必要がある
+- **単体で動く成果物**: `esbuild` でバンドルし、`@seiton/shared` を含める（`workspace:*` の依存を公開物に残さない）。`commander` / `zod` / `@modelcontextprotocol/server` はバンドルせず、通常の依存にする。`@napi-rs/keyring` はプラットフォーム別バイナリを持つためバンドルせず、通常の依存にする。private registry 側では、公開 npm へのプロキシ設定か `.npmrc` のスコープ指定により、この依存を取得できる必要がある
 - **環境に依存する値を埋め込まない**: 接続先 URL・組織・`proxyAuth` の設定は成果物に含めない。`--base-url` / `SEITON_BASE_URL` / `config.json` で指定する（§5.5）
 - **公開物の範囲**: `files` で `dist` と README・LICENSE に限定する。CI と公開時に `apps/cli/check-package.mjs` が、公開物を実際に `npm install` し、含まれるファイルと起動を確かめる
-- **公開のしかた**: `cli-v*` のタグで `.github/workflows/publish-cli.yml` が公開 npm に仮置き（`npm stage publish`）し、メンテナが 2 要素認証で承認すると公開される。認証は GitHub Actions の Trusted Publishing（OIDC）で、長期の npm トークンを持たない。手順は `docs/guides/release-cli.md`。private registry への公開は、そちらの認証情報を持つ別のリポジトリ・ワークフローから行う（このリポジトリは public のため）
+- **公開のしかた**: CLI に関わる変更が `main` に入ると tagpr がリリース PR を作り、マージすると `apps/cli/vX.Y.Z` のタグを付ける（[ADR 039](../adr/039-release-tags-per-product.md)）。このタグで `.github/workflows/publish-cli.yml` が公開 npm に仮置き（`npm stage publish`）し、メンテナが 2 要素認証で承認すると公開される。認証は GitHub Actions の Trusted Publishing（OIDC）で、長期の npm トークンを持たない。手順は `docs/guides/release-cli.md`。private registry への公開は、そちらの認証情報を持つ別のリポジトリ・ワークフローから行う（このリポジトリは public のため）
 - **開発時**: `pnpm --filter @sota1235/seiton-cli start <args>` で実行する
 
 パッケージ名は `@sota1235/seiton-cli` とする。`@seiton` スコープは別の npm 利用者のもので使えない（§12-12）。
@@ -105,6 +105,8 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 ## 5. 認証・認可
 
 ### 5.1 Personal Access Token（PAT）
+
+画面で発行し、CI やスクリプトで使うトークン。CLI のブラウザログインは、これとは別の短命なトークンを使う（§5.6）。
 
 | 項目 | 仕様 |
 |---|---|
@@ -120,13 +122,13 @@ U1 が中核。エージェントは「キーを発行した」時点で値・�
 
 ### 5.2 API 側の受け入れ（`withAuth` の拡張）
 
-- `Authorization: Bearer seiton_pat_...` ヘッダがあれば PAT 認証、無ければ従来のセッション Cookie 認証にフォールバックする。両方あれば PAT を優先する
+- `Authorization: Bearer seiton_pat_...`（CLI のアクセストークンは `seiton_at_...`。以下、同じ扱い）ヘッダがあれば PAT 認証、無ければ従来のセッション Cookie 認証にフォールバックする。両方あれば PAT を優先する
 - PAT 認証の流れ: プレフィックス確認 → SHA-256 → `api_tokens.token_hash` で検索 → 失効・期限切れなら 401 → 紐づくユーザーとロールを DB から取得 → `AuthContext` を組み立てる
 - `AuthContext` に `actor`（§7.4）と `token`（`id` / `name` / `scope` / `expiresAt`。セッションなら `null`）を追加する。PAT のヘッダがあれば、無効でもセッションにはフォールバックしない
 - **スコープの強制は `withAuth` 内で一律に行う**: `read` トークンで `GET` / `HEAD` 以外のメソッドを呼ぶと 403 `{ error: 'Forbidden', code: 'TOKEN_SCOPE' }`。ルートごとに判定を書かない（漏れを防ぐ）。RBAC の `requirePermission` はこれとは独立に従来通り動く
 - PAT を受け付けないルート: `/api/auth/*`（Auth.js）、`/api/internal/*`（slack-app 専用の秘密）に加え、画面からだけ行う操作（トークンの発行・失効、CLI ログインの承認、ロール・チームの変更、サービス設定、ノートのテンプレート、インテグレーションの接続・認証情報・切断）。`withAuth` の `sessionOnly` で指定し、403 `TOKEN_NOT_ALLOWED` を返す。PAT で呼べる変更系ルートは `api-token-access.test.ts` で一覧管理し、追加時に判断を強制する
 - CSRF: Bearer ヘッダはブラウザが自動付与しないため、PAT 経路に CSRF 対策は不要
-- 失敗時のレスポンスは既存と同じ `{ error: string }` に `code` を追加する（`TOKEN_EXPIRED` / `TOKEN_REVOKED` / `TOKEN_SCOPE` / `TOKEN_INVALID` / `TOKEN_NOT_ALLOWED`）。CLI はこの `code` でヒントを出し分ける（§8.4）
+- 失敗時のレスポンスは既存と同じ `{ error: string }` に `code` を追加する（`TOKEN_EXPIRED` / `TOKEN_REVOKED` / `TOKEN_SCOPE` / `TOKEN_INVALID` / `TOKEN_NOT_ALLOWED`。更新では `TOKEN_REUSED` も。回数の上限は §7.6）。CLI はこの `code` でヒントを出し分ける（§8.4）
 
 ### 5.3 前段プロキシ（Cloud IAP 等）との共存
 
@@ -205,12 +207,12 @@ self-signed JWT の組み立て（`aud` = 完全 URL、`iss` = `sub` = SA、1 �
 `gh auth login` / `gcloud auth login` と同様に、ブラウザで承認して CLI にトークンを渡す。npm で配布する CLI の最初の体験になるため、**既定のログイン手段として Phase 1 で提供する**。UI で発行した PAT を標準入力から渡す `auth login --with-token` は、SSH 先など loopback が使えない環境向けに残す。
 
 1. `seiton auth login` が `127.0.0.1` の空きポートで一時 HTTP サーバーを起動し、`state` と PKCE の `code_verifier` を生成する
-2. ブラウザで `<base_url>/cli/authorize?port=<port>&state=<state>&code_challenge=<challenge>` を開く（IAP・Google ログインを通過するのはブラウザ）。開けない場合に備えて URL を stderr にも出す
+2. ブラウザで `<base_url>/cli/authorize?port=<port>&state=<state>&code_challenge=<challenge>&v=2` を開く（IAP・Google ログインを通過するのはブラウザ）。開けない場合に備えて URL を stderr にも出す
 3. ユーザーがページで「トークンの名前・スコープ・期限」を確認して承認すると、web は承認内容と `code_challenge` を `cli_auth_codes` に保存し（コードはハッシュのみ・有効期限 10 分）、`http://127.0.0.1:<port>/callback?code=...&state=...` に遷移する（コードは `POST /api/cli/auth/authorize` が JSON で返し、遷移は画面側で行う）。遷移先のホストは `127.0.0.1` に固定し、`port` だけを受け取る
-4. CLI が `state` を照合し、`POST /api/cli/auth/exchange`（`code` + `code_verifier`）を呼ぶ。web は検証に成功した時点で初めて `api_tokens` を作成し、PAT の値をレスポンスで 1 回だけ返す。コードの消費とトークンの作成は同じトランザクションで行い、コードは一度で無効化する
-5. CLI が PAT を §5.5 の保管先（既定はキーチェーン）に保存する
+4. CLI が `state` を照合し、`POST /api/cli/auth/exchange`（`code` + `code_verifier`）を呼ぶ。web は検証に成功した時点で初めて `api_tokens` を作成し、アクセストークンとリフレッシュトークン（§5.6）をレスポンスで 1 回だけ返す。コードの消費とトークンの作成は同じトランザクションで行い、コードは一度で無効化する
+5. CLI が受け取ったトークンを §5.5 の保管先（既定はキーチェーン）に保存する
 
-PAT の値はサーバーに保存しない（§5.1）ため、承認時ではなく交換時に生成する。承認後に CLI が交換しなければトークンは作られない。
+トークンの値はサーバーに保存しないため、承認時ではなく交換時に生成する。承認後に CLI が交換しなければトークンは作られない。
 
 前段プロキシがある環境では、手順 4 は CLI からの直接のリクエストなので §5.3 の `proxyAuth` が必要になる。
 
@@ -227,26 +229,48 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 | Linux | Secret Service（GNOME Keyring / KWallet 等） | D-Bus 上に Secret Service が動いていることが前提。ヘッドレス・コンテナ・WSL では無いことが多く、フォールバックになる |
 
 - **実装**: `@napi-rs/keyring`（Rust 製、プラットフォーム別のプリビルドバイナリを npm 配布。`keytar` はメンテナンス終了のため使わない）。npm 配布と相性がよく、ユーザー側にビルド環境を要求しない
-- **格納単位**: service = `seiton-cli`、account = `<profile>`（既定 `default`）。値は PAT のみ。ID トークン等の短命な値は入れない
+- **格納単位**: service = `seiton-cli`、account = `<profile>`（既定 `default`）。値は PAT、またはブラウザログインの発行元・アクセストークン・リフレッシュトークンをまとめた JSON。2 つのトークンが食い違わないよう 1 つの値にする。前段プロキシ用の短命な値は入れない
 - **メタデータはファイルに置く**: `~/.config/seiton/config.json` に プロファイルごとの `baseUrl` / `proxyAuth` / トークン名・末尾 4 文字・スコープ・期限・`storage: keyring | file` を保存する。トークンは発行元の接続先（`baseUrl`）と組で扱い、`--base-url` などで別の接続先を指定したときは送らない
 - **フォールバック**: キーチェーンが使えない場合、`auth login` は `storage: file` に切り替えて `~/.config/seiton/credentials.json`（`0600`）に保存し、stderr に警告を出す。明示的に `--storage file` を渡したときも同様。パーミッションが緩いファイルは読み込み時に警告する
 - **CI・非対話環境**: `SEITON_TOKEN` と `SEITON_BASE_URL` 環境変数を使う。キーチェーンには触らない
 - **解決順序（先勝ち）**: `SEITON_TOKEN` > 保存済みのトークン（キーチェーンまたは `credentials.json`。どちらに保存したかは `config.json` の `storage` で分かる）。トークンをフラグで受け取ると shell history や `ps` に残るため、`--token` は提供しない
-- **MCP サーバー**（Phase 3）: 起動時に一度だけキーチェーンから読み、以後はプロセス内で保持する（ツール呼び出しのたびに確認ダイアログが出ないように）
-- **削除**: `auth logout` はキーチェーンのエントリと `config.json` のトークンメタデータを消す。サーバー側の失効は UI から行う（`/api/settings/api-tokens` は PAT で呼べないため。§5.2）
+- **MCP サーバー**: 起動時に一度だけキーチェーンから読み、以後は接続先と組でプロセス内に保持する（ツール呼び出しのたびに確認ダイアログが出ないように）。認証で拒否されたときだけ読み直し、アクセストークンが切れていれば更新し、再ログインされていれば新しいトークンでやり直す
+- **削除**: `auth logout` はキーチェーンのエントリと `config.json` のトークンメタデータを消す。ブラウザログインは、サーバー側でも失効する（§5.6）
 
 接続先は `--base-url` > `SEITON_BASE_URL` > `config.json` の `baseUrl`。`--profile <name>`（`SEITON_PROFILE`）で複数環境（staging / 本番）を切り替えられる。`http://` は `localhost` / `127.0.0.1` 以外では拒否する。
 
 **エージェントにトークンを見せない**: キーチェーン保管なら、エージェントが `env` を出力しても `~/.config/seiton/` を `cat` してもトークン値は現れない。これが環境変数やファイルよりキーチェーンを既定にする最大の理由である。エージェントは `seiton auth status` で「ログイン済みか・どの組織か・スコープ・期限」だけを知ればよく、トークンの値を知る必要はない。
 
-### 5.6 トークンのセルフインベントリ
+### 5.6 ログインの更新と失効
 
-PAT は seiton 自身が発行する NHI であり、「seiton が管理対象とするものそのもの」である点はインテグレーション認証情報（`docs/specs/spec-integration-credential-self-management.md`）と同じ。ドッグフーディングとして次を提案する（要否は §12-3）。
+ブラウザログインでは PAT を発行せず、短命なアクセストークンとリフレッシュトークンの組を渡す（[ADR 029](../adr/029-cli-refresh-tokens.md)）。**1 件のログインを `api_tokens` の 1 行で表し**、更新しても行は変わらない。そのため、失効は両方のトークンに効き、監査ログからも同じログインとして追える。
 
-- `seiton` サービスプリセットに keyType **`Personal Access Token`** を追加する（現在 `keyTypes: []` なのは「seiton が発行するキーを管理対象にしていないため」であり、この前提が変わる）
-- トークン発行時に managed な Credential を自動生成する: `service = seiton`、`keyType = Personal Access Token`、`identifier_hint = 末尾 4 文字`、`rotationPeriodDays = 有効期限の日数`、`purpose = トークン名`、管理者 = 発行者。`identity_credentials.managed_api_token_id`（新設・nullable・unique）でロックする
-- Location は自動生成しない。設置先は開発者の端末であり seiton からは観測できないため、必要ならユーザーが手動 Location（例: service = seiton / type = `CLI Config`）を紐付ける
-- 失効・期限切れで Credential をアーカイブする（期限切れはリクエスト時に検知するのではなく、日次のバッチで掃く）
+| | アクセストークン | リフレッシュトークン |
+|---|---|---|
+| 形式 | `seiton_at_` + 43 文字 | `seiton_rt_` + 86 文字（ログイン中ずっと変わらない 43 文字 + 更新のたびに変わる 43 文字） |
+| 使い道 | `Authorization` ヘッダ。PAT と同じ扱い | 更新と失効だけ。`Authorization` ヘッダでは受け付けない |
+| 期限 | 1 時間 | 30 日使わなければ切れる。使い続けても、承認時に選んだ期限（既定 90 日）まで |
+
+**更新**（`POST /api/cli/auth/refresh`）
+
+- どちらのトークンも新しい値に入れ替え、古い値は使えなくする
+- 使用済みのリフレッシュトークンが使われたら、盗まれた疑いがあるためログインごと失効し、`TOKEN_REUSED` を返す。理由（`revoked_reason`）は API トークンの一覧に表示する
+- レスポンスが CLI に届かないことがあるため、同じ試行のやり直しなら、1 つ前の値にも同じ組を返す。CLI は更新のたびに試行 ID（32 バイトの乱数）を作り、送る前に保管先へ残して、結果が分かるまで同じ値を送る。試行 ID が違えば、盗まれた値が使われたとみなす
+- やり直しに答えるのは、新しいアクセストークンが初めて使われるまで。そのあとに同じ試行のリクエストが遅れて届いたら、拒否するだけで失効しない
+- 値を保存せずに同じ組を返せるよう、新しい組は 1 つ前の値と乱数（`refresh_salt`）から HMAC で導く。乱数は、新しいアクセストークンが初めて使われたときに消す
+- CLI は、期限の 1 分前を過ぎているか、`TOKEN_EXPIRED` / `TOKEN_INVALID` で拒否されたときに更新し、1 度だけやり直す。期限は残り秒数（`expiresIn`）で受け取り、手元の時計のずれに影響されないようにする
+- 同じ端末の CLI と MCP サーバーが同時に更新しないよう、設定ディレクトリの `token.lock` で 1 つずつにする。持ち主のプロセスが終わっていればすぐに、動いている様子が 2 分なければその時点で奪う。スリープなどで奪われた側は、更新を送る前に気づいて止まる。保管先に書けないときも、更新を送らずに止まる。ログインとログアウトの書き込みも同じロックを使う
+
+**失効**
+
+- 画面の一覧から、本人は自分のもの、管理者は組織内のすべてを失効できる（PAT と同じ操作）。次のリクエストから効く
+- CLI は、ログアウトと再ログインで使わなくなったログインを `POST /api/cli/auth/revoke` で失効する。再ログインでは、新しいものを保存してから、古いものを発行元の接続先で失効する。`--profile` が違うものには触れない
+- 失効に失敗しても、ログインとログアウトは成功のまま、警告と画面での失効手順を出す
+- `--with-token` で渡された PAT は、別の場所でも使われている可能性があるため失効しない
+
+**互換性**: CLI 0.1.0 はリフレッシュトークンを扱えないため、新しくログインできない（承認画面で更新を促す）。0.1.0 で発行済みの PAT は期限まで使える。
+
+トークンを台帳（Credential）には載せない。理由は [ADR 028](../adr/028-api-tokens-outside-inventory.md)。
 
 ---
 
@@ -274,7 +298,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 | コマンド | 対応 API | 説明 |
 |---|---|---|
 | `auth login [--with-token] [--no-browser] [--storage keyring\|file] [--proxy-auth <mode>] [--proxy-service-account <email>]` | `POST /api/cli/auth/exchange`・`GET /api/me`（新設） | 既定はブラウザログイン（§5.4）。`--with-token` は UI で発行した PAT を標準入力から受け取って保存する |
-| `auth logout` | - | キーチェーン / ファイルの保存トークンを削除する（サーバー側の失効は UI から） |
+| `auth logout` | `POST /api/cli/auth/revoke` | 保存したトークンを削除し、ブラウザログインなら失効する（§5.6） |
 | `auth status` | `GET /api/me` | 接続先・ログイン状態・トークンの出所（keyring / file / env）・スコープ・期限・`proxyAuth` |
 | `whoami` | `GET /api/me` | ユーザー・組織・ロール・`authMethod`・トークン名 |
 
@@ -282,7 +306,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 
 | コマンド | 対応 API |
 |---|---|
-| `credential list [--status active\|archived\|all] [--service <id>] [--search] [--order]` | `GET /api/inventory/credentials` |
+| `credential list [--status active\|archived\|all] [--service <id>] [--search] [--hint <末尾4文字>] [--order]` | `GET /api/inventory/credentials` |
 | `credential get <id>` | `GET /api/inventory/credentials/:id` |
 | `credential create --service <id> --key-type <id> --hint <末尾4文字> [--name] [--purpose] [--permissions] [--owner-team <id>] [--sensitivity] [--rotation-days] [--admin <userId>...] [--if-not-exists]` | `POST /api/inventory/credentials` |
 | `credential update <id> [--name] [--purpose] [--permissions] [--sensitivity] [--rotation-days] [--last-rotated-at <ISO8601\|now>] [--owner-team <id>\|none]` | `PATCH /api/inventory/credentials/:id` |
@@ -293,7 +317,9 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 | `credential history <id>` | `GET /api/inventory/credentials/:id/history` |
 | `credential admins add <id> --user <userId>` / `credential admins remove <id> --user <userId> --yes` | `POST` / `DELETE /api/inventory/credentials/:id/admins` |
 
-`--if-not-exists` は `--hint` を必須とし、`credential list --service <id>` の結果から `identifierHint` とキータイプが一致する active な行を探し、あれば作成せずそれを返す（`created: false` を付ける）。このため一覧 API の各行に `identifierHint` を含める。一覧 API に `identifierHint` フィルタを追加するまでは CLI 側で絞る（P5 の例外）。行に `identifierHint` を含まない古いサーバーでは、重複を作らないようエラーにする。
+`--if-not-exists` は `--hint` を必須とし、一覧 API を `serviceId` と `identifierHint` で絞り、結果からキータイプも一致する active な行を探し、あれば作成せずそれを返す（`created: false` を付ける）。`identifierHint` での絞り込みに対応していない古いサーバーは全件を返すため、CLI 側でも `identifierHint` を照合する。行に `identifierHint` を含まない古いサーバーでは、重複を作らないようエラーにする。
+
+一覧 API が返すのは新しい順に 1000 件まで。続きがあるときはレスポンスの `hasMore` が `true` になり、CLI は表と ndjson のときに絞り込みを案内する（stderr）。
 
 #### Location / Link
 
@@ -327,7 +353,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 
 | コマンド | 対応 API |
 |---|---|
-| `task list [--type <all\|unlinked\|rotation_due\|...>] [--my-task]` | `GET /api/tasks` |
+| `task list [--type <all\|unlinked\|rotation_due\|...>] [--my-task] [--page] [--limit]` | `GET /api/tasks`（`--page` か `--limit` を指定すると区切って返す。既定は 1 ページ 20 件。続きがあれば、表では次のページの指定のしかたを stderr に出す） |
 | `service list` | `GET /api/settings/services`（サービス・キータイプ・ロケーションタイプの ID を引く。U1 の入口） |
 | `team list` | `GET /api/teams` |
 | `user list` | `GET /api/users` |
@@ -342,13 +368,19 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 
 インテグレーションの接続・認証情報の更新・切断は CLI に**載せない**。秘密値を受け取る操作（P3 に反する）であり、頻度も低い。
 
+#### 漏洩したキー
+
+| コマンド | 対応 API |
+|---|---|
+| `leak import <report> [--repository]` | `POST /api/leaks/import`（新設）。手元の Git から ID を取り出して送る。値は送らない（[spec-leak-matching.md](spec-leak-matching.md) §2） |
+
 #### エージェント連携（§8）
 
 | コマンド | 説明 |
 |---|---|
 | `schema [--command <name>]` | 全コマンドの引数・フラグを JSON Schema で出力 |
 | `agent-guide [--skill]` | エージェントのコンテキストに貼る要約。`--skill` は Claude Code の `SKILL.md` 形式 |
-| `mcp` | MCP サーバー（stdio）として起動（Phase 3） |
+| `mcp` | MCP サーバー（stdio）として起動（§8.3） |
 
 ### 6.3 出力仕様
 
@@ -367,7 +399,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 }
 ```
 
-- `code` は API が返した `code`、無ければ HTTP ステータスから導出（`UNAUTHORIZED` / `FORBIDDEN` / `NOT_FOUND` / `CONFLICT` / `VALIDATION`）。ネットワーク・設定起因は CLI 側で `NETWORK` / `CONFIG` / `PROXY_AUTH` / `USAGE`。`integration scan --wait` は `SCAN_FAILED` / `TIMEOUT`
+- `code` は API が返した `code`、無ければ HTTP ステータスから導出（`UNAUTHORIZED` / `FORBIDDEN` / `NOT_FOUND` / `CONFLICT` / `VALIDATION`）。ネットワーク・設定起因は CLI 側で `NETWORK` / `CONFIG` / `PROXY_AUTH` / `USAGE`。`integration scan --wait` は `SCAN_FAILED` / `TIMEOUT`。`leak import` は `INCOMPLETE`
 - Zod のバリデーションエラー（`{ error: { fieldErrors, formErrors } }`）は `details` にそのまま入れる。エージェントがどのフラグを直せばよいか分かる
 - `message` は人間・エージェント向けの英語 1 文 + 次に取るべき行動（§8.4）
 
@@ -376,7 +408,7 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 | code | 意味 |
 |---|---|
 | 0 | 成功 |
-| 1 | サーバーが 5xx / 想定外のエラー / `integration scan --wait` の失敗・時間切れ |
+| 1 | サーバーが 5xx / 想定外のエラー / 回数の上限（429） / `integration scan --wait` の失敗・時間切れ / `leak import` で履歴の一部を調べられなかった |
 | 2 | 使い方の誤り（引数不正・`--yes` 欠落・非対話でのプロンプト要求） |
 | 3 | 認証エラー（401。未ログイン・期限切れ・失効） |
 | 4 | 権限エラー（403。RBAC またはトークンスコープ） |
@@ -400,9 +432,12 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 | `token_hash` | varchar(64) UNIQUE | SHA-256 hex |
 | `identifier_hint` | varchar(50) | 末尾 4 文字 |
 | `scope` | varchar(50) | `read` / `write` |
-| `expires_at` | timestamptz NOT NULL | |
+| `expires_at` | timestamptz NOT NULL | CLI のログインでは、使わないまま過ぎると切れる日時（更新のたびに延びる） |
 | `last_used_at` | timestamptz | |
 | `revoked_at` | timestamptz | |
+| `revoked_reason` | varchar(50) | 自動で失効した理由（`refresh_token_reuse`） |
+| `access_expires_at` / `max_expires_at` | timestamptz | CLI のログインだけ（PAT は NULL）。アクセストークンの期限と、使い続けても切れる日時 |
+| `refresh_family_hash`（UNIQUE）/ `refresh_secret_hash` / `previous_refresh_secret_hash` / `refresh_salt` / `refresh_attempt_hash` | varchar(64) ×3 / varchar(43) / varchar(64) | CLI のログインだけ。リフレッシュトークンの変わらない部分・今の値・1 つ前の値のハッシュ、やり直しに同じ組を返すための乱数、最後の更新の試行 ID のハッシュ |
 | `created_at` / `updated_at` | timestamptz | |
 
 インデックス: `token_hash`（unique）、`(organization_id, user_id)`。マイグレーションは手書きで追加し、journal の `when` は作成時点の実タイムスタンプを使う（`CLAUDE.md`「DB 処理の指針」）。追加後に `pnpm db:erd` を実行する。
@@ -419,6 +454,8 @@ PAT は seiton 自身が発行する NHI であり、「seiton が管理対象�
 | `DELETE` | `/api/settings/api-tokens/:id` | セッションのみ | 失効。admin は他人のトークンも失効できる |
 | `POST` | `/api/cli/auth/authorize` | セッションのみ | ブラウザログインの承認。CLI に渡す一度きりのコードを返す。§5.4 |
 | `POST` | `/api/cli/auth/exchange` | なし（コード + PKCE で認証） | ブラウザログインのコード交換。トークンを作成し、**レスポンスにだけ値を含める**。§5.4 |
+| `POST` | `/api/cli/auth/refresh` | なし（リフレッシュトークンで認証） | アクセストークンとリフレッシュトークンの更新。§5.6 |
+| `POST` | `/api/cli/auth/revoke` | なし（リフレッシュトークンで認証） | ログインの失効。使えない値でも成功を返す。§5.6 |
 
 `/api/me` はサービス層を通さない読み取りのみだが、トークン発行・失効は `packages/db/src/services/api-token-service.ts` に集約し、監査ログ（`api_token.create` / `api_token.revoke`）を記録する。ハッシュ化・乱数生成もサービス層に置き、Route Handler は入力検証だけを行う。
 
@@ -474,12 +511,17 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 
 - 設定画面に「API トークン」セクションを置く（一覧・発行ダイアログ・失効）。発行ダイアログは値を 1 回だけ表示し、コピー用ボタンを置く
 - E2E: トークンの発行から失効まで（`api-tokens.spec.ts`）、ブラウザログインの承認画面（`cli-login.spec.ts`）、CLI の実行（`cli.spec.ts`）
-- ユーザー向けドキュメント: `apps/web/content/docs/cli/setup.md`（インストール・ログイン・エージェントへの組み込み）、`settings/api-tokens.md`（トークンの発行・失効・エラーコード）。`cli/agents.md` は MCP（Phase 3）と合わせて用意する
+- ユーザー向けドキュメント: `apps/web/content/docs/cli/setup.md`（インストール・ログイン・エージェントへの組み込み）、`settings/api-tokens.md`（トークンの発行・失効・エラーコード）。`cli/agents.md`（MCP の設定）
 - 開発者向けは本仕様書と `docs/specs/spec-web.md` §3 の認証節
 
 ### 7.6 レート制限
 
-当面は設けない（IAP 配下・組織内利用・トークン単位で追跡可能）。公開時にトークン単位のレート制限（例: 600 req / 分）を `withAuth` に追加できる構造にしておく。
+API トークン（CLI のアクセストークンを含む）ごとに、全体で 1 分 300 回、うち `GET` / `HEAD` 以外は 1 分 120 回まで。理由は [ADR 038](../adr/038-api-token-rate-limit.md)。
+
+- `withAuth` がトークンの検証の直後に数える（`apps/web/src/lib/api-rate-limit.ts`）。スコープや権限の不足で拒否するリクエストも数える。画面（セッション）からのリクエストは数えない
+- 残り回数は web のメモリに持ち、時間とともに少しずつ回復する
+- 超えたら、処理の前に 429（`code`: `RATE_LIMITED`）と `Retry-After`（秒）を返す。サーバーのログには、トークンの ID をトークンごとに 1 分 1 回まで残す
+- CLI と MCP は、429 なら `Retry-After` の秒数（無ければ 5 秒）を待ってやり直す。待つ時間が、CLI はリクエストごとに合計 60 秒、MCP はツールの実行ごと（起動時の確認も）に 20 秒を超えるなら `RATE_LIMITED` で終わる。MCP を短くするのは、クライアントが時間切れでやり直したあとに書き込みが実行され、二重に登録されるのを防ぐため。同じ理由で、呼び出しが取り消されたらやり直さない。`integration scan --wait` は `--timeout` を超えて待たない。トークンを付けないリクエスト（コードの交換と更新）ではやり直さない
 
 ---
 
@@ -498,15 +540,16 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 
 `seiton agent-guide --skill` は上記に frontmatter（`name` / `description`）を付けた `SKILL.md` を出力する。`seiton init --claude` のようなファイル書き込みコマンドは提供せず、出力先はユーザー / エージェントが決める（他人のリポジトリにファイルを勝手に置かない）。
 
-### 8.3 MCP サーバー（Phase 3）
+### 8.3 MCP サーバー
 
 `seiton mcp` で MCP（Model Context Protocol）サーバーを stdio で起動し、CLI と同じ操作をツールとして公開する。
 
-- **commander の CLI・`schema`・MCP のツール定義（`name` / `description` / `inputSchema`）を同じ定義から生成する**。Phase 1 で `CommandDefinition`（`apps/cli/src/commands/definition.ts`）に定義をまとめ、CLI と `schema` はここから作っている。MCP のツールも同じ定義から作り、CLI との機能差・引数差をゼロにする
+- **commander の CLI・`schema`・MCP のツール定義（`name` / `description` / `inputSchema`）を同じ定義から生成する**。`CommandDefinition`（`apps/cli/src/commands/definition.ts`）に定義をまとめ、CLI・`schema`・MCP のツールをここから作る。引数の差は、下の「手元のファイルを読ませない」ための置き換えだけにする
 - ツール名は `seiton_credential_create` のように `seiton_<resource>_<verb>`
-- 書き込み系ツールは MCP の `annotations.destructiveHint` を付け、トークンが `read` スコープのときは登録自体を省く（エージェントが呼べないツールを見て混乱しないように）
+- ツールの引数はコマンドラインの引数に直し、CLI と同じ経路で検証・実行する。結果は API のレスポンスの JSON、失敗は §6.3 のエラーの JSON を `isError` で返す
+- 手元のファイルを読ませない（[ADR 026](../adr/026-mcp-tools-run-cli-commands.md)）。`--body-file` は本文を直接受け取る `body` に置き換え、`leak import` は公開しない。クライアントの時間切れを避けるため、`integration scan --wait` も使えない
+- CLI で `--yes` が必要な操作に `annotations.destructiveHint` を付ける。実行前の確認は MCP クライアントに任せ、ツールは `--yes` を付けた扱いで実行する。トークンが `read` スコープのときは登録自体を省く（エージェントが呼べないツールを見て混乱しないように）
 - 認証・接続先は CLI と同じ設定ファイルを使う。MCP 設定は `{ "command": "seiton", "args": ["mcp"] }` の 1 行で済む
-- 同梱か別パッケージかは §12-9
 
 ### 8.4 失敗時の自己回復ヒント
 
@@ -522,6 +565,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 | `NOT_FOUND` | `Use the matching \`list\` command to find a valid id.` |
 | `CONFLICT`（managed ロック） | サーバーのメッセージをそのまま出す |
 | `VALIDATION` | `details.fieldErrors` をそのまま。`Fix the fields listed in details.fieldErrors.` |
+| `RATE_LIMITED` | 1 分ほど待ち、並列に送る数を減らしてやり直すこと |
 | `NETWORK` / `CONFIG` | 接続先と、確認すべき設定 |
 | `PROXY_AUTH` | プロキシに拒否されたこと、`gcloud auth login` や必要な IAM ロール |
 
@@ -529,7 +573,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 
 ## 9. セキュリティ考慮
 
-- **秘密値の非受領（P3）**: `--hint` は 20 文字を超える値を拒否し、`seiton_pat_` / `sk-` / `ghp_` / `AKIA` 等の既知プレフィックスで始まる値が渡されたときは「値そのものを渡している」とみなしてエラーにする（誤用のガード）。値を誤った引数の位置に渡したときも含め、エラーメッセージに入力値を出さない。`--hint-from-stdin` は将来の検討（値をプロセスに通す時点で P3 に反するため Phase 1 では提供しない）
+- **秘密値の非受領（P3）**: `--hint` は 20 文字を超える値を拒否し、`seiton_pat_` / `sk-` / `ghp_` / `AKIA` 等の既知プレフィックスで始まる値が渡されたときは「値そのものを渡している」とみなしてエラーにする（誤用のガード）。ノートの本文や用途などほかの引数も、発行元ごとの形式に合う値（文章の途中を含む）や秘密鍵が入っていれば、送る前に拒否する（`apps/cli/src/secrets.ts`。判定は `packages/shared/src/secret-value.ts` で、web の API も同じ判定で拒否する。[spec-web.md](spec-web.md) §3）。AWS のシークレットアクセスキーのように決まった形のない値は見つけられない。値を誤った引数の位置に渡したときも含め、エラーメッセージに入力値を出さない。`--hint-from-stdin` は将来の検討（値をプロセスに通す時点で P3 に反するため Phase 1 では提供しない）
 - **トークンの保管**: OS キーチェーンが既定（§5.5）。フォールバックの `credentials.json` は `0600`。`--verbose` のログ・`--dry-run` の出力・エラーメッセージにトークン値を出さない
 - **トークンの露出経路**: 環境変数はエージェントの `env` 出力や子プロセスに伝播し、ファイルは `cat` で読めるため、どちらも既定にしない（§5.5）。前段プロキシ用のトークンも保存せずプロセス内でのみ扱う
 - **スコープと期限**: `read` 既定・最長 365 日・上限 10 個
@@ -548,7 +592,7 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 - **E2E（Playwright）**: トークン管理 UI（§7.5）。発行したトークンで API が通ること
 - **契約テスト（CI）**: E2E（`cli.spec.ts`）が、起動した web に対して CLI のログイン・参照・登録・紐付け・アーカイブを実際に実行する。web と CLI の乖離をここで検知する
 - **公開物**: `check-package.mjs` が、tarball を `npm install` した状態で動くことを CI で確かめる（§4.1）
-- **MCP（Phase 3）**: レジストリから生成したツール定義のスナップショット + MCP SDK のインメモリトランスポートでの往復テスト
+- **MCP**: 定義から生成したツールのスナップショットと、MCP SDK のインメモリトランスポートでの往復テスト。E2E と `check-package.mjs` では、stdio で起動して応答を確かめる
 
 ---
 
@@ -576,34 +620,33 @@ export function isHumanActor(actor: Actor): actor is Extract<Actor, { actorType:
 
 npm で配布する CLI の最初の体験になるため、Phase 1 に前倒しした。以降のフェーズ番号は変えない。
 
-### Phase 3: MCP サーバー
+### Phase 3（実装済み）: MCP サーバー
 
 - 既存のコマンド定義（`CommandDefinition`）から MCP のツールを作る `seiton mcp`
 - ユーザードキュメント `cli/agents.md` に Claude Code / Cursor / Codex の設定例
 
 ### Phase 4: 運用機能
 
-- トークンのセルフインベントリ（§5.6）
-- `credential list` の `identifierHint` フィルタ（`--if-not-exists` をサーバー側で完結させる）
-- レート制限
+- （実装済み）`credential list` の `identifierHint` フィルタ
+- （実装済み）レート制限（§7.6）
 
 ---
 
 ## 12. 論点
 
-影響の大きい決定は ADR に記録している: 監査ログの操作者（[010](../adr/010-audit-log-actor.md)）、前段プロキシ（[011](../adr/011-iap-independent-cli.md)）、ログインとトークンの保管（[012](../adr/012-cli-browser-login.md)）、npm での配布（[013](../adr/013-cli-npm-distribution.md)）。
+影響の大きい決定は ADR に記録している: 監査ログの操作者（[010](../adr/010-audit-log-actor.md)）、前段プロキシ（[011](../adr/011-iap-independent-cli.md)）、ログインとトークンの保管（[012](../adr/012-cli-browser-login.md)）、短命なトークンと更新（[029](../adr/029-cli-refresh-tokens.md)）、トークンを台帳に載せないこと（[028](../adr/028-api-tokens-outside-inventory.md)）、npm での配布（[013](../adr/013-cli-npm-distribution.md)）。
 
 | # | 論点 | 選択肢 | 推奨 |
 |---|---|---|---|
 | 1 | **配布形態** | (a) npm 公開 (b) GitHub Release に単一バイナリ (c) モノレポ内からのみ実行 | **決定: (a)**（2026-12-26 に (c) から変更）。公開 npm を既定とし、同じ成果物を社内の private registry にも公開できるようにする。公開先は成果物に固定しない（§4.1） |
 | 2 | **前段プロキシ（IAP）との共存** | (a) URL マップで `/api/*` を IAP 無効の別バックエンドに分け、PAT 単体で到達可能にする (b) IAP を維持し、CLI が slack-app と同じ SA の self-signed JWT を `Proxy-Authorization` で併送（§5.3） (c) IAP をカスタム OAuth クライアントへ移行しユーザー自身の ID トークンを使う (d) IAP を外し Auth.js に一本化 | 短期は **(b)**（IAP の設定変更なし。CLI 用 SA と IAM 付与のみ。既存の slack-app・デプロイと同じ方式で実績がある）、公開時に **(a)** へ移行。あわせて「前段プロキシを前提にしない・対応は opt-in・`Authorization` は seiton 用に予約」を `docs/TECH_SPEC.md` §5 に明文化し、self-signed JWT の共通部分を `@seiton/shared` に置く。(d) はセキュリティ境界を一段減らすため不採用 |
-| 3 | **トークンのセルフインベントリ** | (a) Phase 1 から managed Credential を自動生成 (b) Phase 4 に後回し (c) しない | **決定: (b)**。`api_tokens` に必要な列（hint・期限）は最初から持たせ、後付けできるようにする |
+| 3 | **トークンのセルフインベントリ** | (a) Phase 1 から managed Credential を自動生成 (b) Phase 4 に後回し (c) しない | **決定: (c)**（2026-12-27 に (b) から変更）。[ADR 028](../adr/028-api-tokens-outside-inventory.md) |
 | 4 | **監査ログへのトークン記録** | (a) `AsyncLocalStorage` で暗黙に付与 (b) 共有 `Actor` 判別共用体を `createAuditLog` が型 + 実行時で強制し、`withAuth` が組み立てて明示的に渡す (c) `actor_type = 'api_token'` として actorId にトークン ID | **決定: (b)**（§7.4）。独立した PR（Phase 14-0）として先に実施する |
 | 5 | **API 契約型の共有** | (a) `@seiton/shared/api-types.ts` に手書きの型を置き、web 側は `satisfies` で整合 (b) OpenAPI を書いてクライアントと型を生成 (c) Route Handler から型を推論して export（Hono の `hc` のような RPC） | **決定: 当面どれも採らない**。CLI はレスポンスをそのまま出すため、共有の型がなくても成り立つ。乖離は E2E で検知する（§10）。MCP で出力の型が必要になれば (a) から検討する |
 | 6 | **member のトークン発行** | (a) 許可（ロールはそのまま）(b) admin のみ | **決定: (a)**。エージェントを使うのは主に member（開発者）であり、RBAC で権限は変わらない。`write` スコープの承認制は公開時に再検討 |
 | 7 | **API のバージョニング** | (a) パスは `/api/*` のまま、`/api/me` の `minCliVersion` で古い CLI に更新を促す (b) `/api/v1/*` を切る | **(a)**。破壊的変更が出た時点で (b) へ。CLI は `X-Seiton-CLI-Version` ヘッダを送っている。サーバー側の `minCliVersion` と 426 は未実装で、互換性のない変更が必要になったときに加える |
 | 8 | **ブラウザログインの方式** | (a) loopback リダイレクト + PKCE（§5.4）(b) Device Authorization Grant（コード表示 + ポーリング） | **決定: (a)**。Phase 1 で提供する。ブラウザのある端末では往復が 1 回で済む。SSH 先など loopback が使えない環境向けに (b) を後から足せる設計にする（`--no-browser`） |
-| 9 | **MCP の同梱** | (a) CLI に同梱し `seiton mcp` で起動 (b) 別パッケージ | **(a)**。レジストリを共有する前提なら同一パッケージが自然。MCP SDK の依存サイズが問題になれば dynamic import で遅延読み込み |
+| 9 | **MCP の同梱** | (a) CLI に同梱し `seiton mcp` で起動 (b) 別パッケージ | **(a)**。レジストリを共有する前提なら同一パッケージが自然。**決定**（[ADR 026](../adr/026-mcp-tools-run-cli-commands.md)）。SDK は `seiton mcp` のときだけ読み込む |
 | 10 | **`credential archive` の語彙** | UI の「アーカイブ」に合わせる（`delete` にしない） | UI・ドキュメント・CLI で用語を揃える（`CLAUDE.md`「用語・表記の統一」）。`plan-revoke` も UI の「廃止予定」に対応する語をドキュメントで併記する |
 | 11 | **キーチェーンのネイティブ依存** | (a) `@napi-rs/keyring`（プリビルド同梱） (b) OS 標準コマンド（`security` / `secret-tool` / PowerShell）を子プロセスで呼ぶ (c) ファイル保管のみ | **(a)**。(b) は依存ゼロだが OS ごとの分岐とエスケープ処理を自前で持つことになる。(c) は §5.5 の目的（エージェントに値を見せない）を満たさない |
 | 12 | **npm のスコープ** | (a) `@seiton` を取得する (b) 別のスコープ・名前にする | **決定: (b)** `@sota1235/seiton-cli`（2026-12-26）。`@seiton` は npm の別の利用者 `seiton` のスコープで（`@seiton/printer` を公開中）、取得できない。モノレポ内の `@seiton/*` は公開しないため変えない |
@@ -625,6 +668,7 @@ npm で配布する CLI の最初の体験になるため、Phase 1 に前倒し
 | `/api/teams*`・`/api/users*` | 読み取りのみ | ロール変更・チーム編集は UI のみ |
 | `/api/integrations*` | 一覧・スキャン・履歴のみ | 接続・認証情報・切断は秘密値を伴うため載せない（§6.2） |
 | `/api/internal/*`・`/api/auth/*` | × | PAT を受け付けない（§5.2） |
+| `/api/leaks/import` | ○ | CLI のために新設 |
 | `/api/me`・`/api/settings/api-tokens*`・`/api/cli/auth/*` | 新設 | §7.2 |
 
 ---

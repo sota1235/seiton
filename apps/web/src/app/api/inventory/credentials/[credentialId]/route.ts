@@ -7,6 +7,8 @@ import {
   auditLogs,
   updateCredential,
   archiveCredential,
+  getCredentialReplacements,
+  getLeakByIdentifier,
   integrations,
   RESOURCE_TYPES,
 } from '@seiton/db'
@@ -30,13 +32,13 @@ const paramsSchema = z.object({ credentialId: idSchema })
 const patchSchema = z.object({
   serviceId: serviceIdSchema.optional(),
   keyTypeId: keyTypeIdSchema.optional(),
-  // 空文字（入力欄を空にして保存）は名前を消す指定として null に揃える
+  // 空文字（入力欄を空にして保存）は値を消す指定として null に揃える
   name: credentialNameSchema.nullable().optional().transform((v) => (v === '' ? null : v)),
-  purpose: purposeSchema.optional(),
+  purpose: purposeSchema.nullable().optional().transform((v) => (v === '' ? null : v)),
   permissions: permissionsSchema.optional(),
   ownerTeamId: idSchema.nullable().optional(),
   sensitivityLevel: sensitivityLevelSchema.optional(),
-  rotationPeriodDays: rotationPeriodDaysSchema.optional(),
+  rotationPeriodDays: rotationPeriodDaysSchema.nullable().optional(),
   lastRotatedAt: lastRotatedAtSchema.nullable().optional(),
 })
 
@@ -99,7 +101,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
   // OR句を避けるため、2つのクエリに分けて結合する。
   // 発行元を同期しているインテグレーション（表示と §7 ガード判定に使う）も独立なので同時に引く
   // （managedIntegration とは別の関係のためリレーションではなく個別に引く）
-  const [credentialLogs, linkLogs, sourceIntegration] = await Promise.all([
+  const [credentialLogs, linkLogs, sourceIntegration, leak, replacements] = await Promise.all([
     db.query.auditLogs.findMany({
       where: and(
         eq(auditLogs.organizationId, organizationId),
@@ -127,6 +129,8 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
           columns: { id: true, displayName: true, status: true },
         })
       : Promise.resolve(null),
+    credential.identifierHint ? getLeakByIdentifier(organizationId, credential.identifierHint) : null,
+    getCredentialReplacements(organizationId, credential),
   ])
   const fetchedLogs = [...credentialLogs, ...linkLogs]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -183,6 +187,8 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       managedIntegration: credential.managedIntegration
         ? { id: credential.managedIntegration.id, displayName: credential.managedIntegration.displayName }
         : null,
+      replaces: replacements.replaces,
+      replacedBy: replacements.replacedBy,
     },
     admins: credential.admins.map((admin) => ({
       id: admin.id,
@@ -192,6 +198,8 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       createdAt: admin.createdAt,
     })),
     linkedLocations,
+    // このキーが漏洩していれば、見つかった場所と対応の状況（spec-leak-matching.md §5）
+    leak,
     logs,
     hasMore,
   })

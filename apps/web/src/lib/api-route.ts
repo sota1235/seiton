@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import type { z } from 'zod'
+import { secretInputResponse, type SecretFields } from './secret-input'
 
 export type RouteContext = { params: Promise<Record<string, string>> }
 export type RouteHandler = (req: NextRequest, ctx: RouteContext) => Promise<Response>
@@ -16,8 +17,10 @@ type Output<S> = S extends AnySchema ? z.output<S> : undefined
 export type RouteOptions<P extends AnySchema | undefined, B extends AnySchema | undefined> = {
   /** パスパラメータのスキーマ。検証に失敗すると 400 `{ error: 'Bad Request' }` */
   params?: P
-  /** リクエストボディのスキーマ。検証に失敗すると 400 `{ error: <flatten()> }` */
+  /** リクエストボディのスキーマ。検証に失敗すると 400 `{ error: <flatten()> }`、JSON でなければ 400 `INVALID_JSON` */
   body?: B
+  /** キーの値を受け取ってよい項目。指定しない項目に値が入っていれば 400 で拒否する */
+  secretFields?: SecretFields
   /**
    * サービス層の例外を HTTP レスポンスに変換する（`credentialErrorResponse` 等）。
    * null を返した例外はそのまま rethrow され、500 として顕在化する
@@ -30,6 +33,22 @@ export type RouteInput<Ctx, P, B> = Ctx & {
   req: NextRequest
   params: Output<P>
   body: Output<B>
+}
+
+/**
+ * リクエストボディを JSON として読む。空のボディも含め、JSON でなければ 400 のレスポンスを返す。
+ * 通信の切断など、送られた内容と関係のない失敗はそのまま投げる
+ */
+export async function readJsonBody(req: NextRequest): Promise<unknown> {
+  try {
+    return await req.json()
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err
+    return NextResponse.json(
+      { error: 'リクエストのボディを JSON として読み取れません', code: 'INVALID_JSON' },
+      { status: 400 },
+    )
+  }
 }
 
 /**
@@ -54,10 +73,14 @@ export async function runRoute<Ctx, P extends AnySchema | undefined, B extends A
 
   let body: unknown = undefined
   if (options.body) {
-    const parsed = options.body.safeParse(await req.json())
+    const json = await readJsonBody(req)
+    if (json instanceof NextResponse) return json
+    const parsed = options.body.safeParse(json)
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
     }
+    const rejected = secretInputResponse(parsed.data, options.secretFields)
+    if (rejected) return rejected
     body = parsed.data
   }
 

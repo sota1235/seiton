@@ -77,6 +77,41 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm --filter @sota1235/seiton-cli run package:check
 
+  # 破られてはいけない判定の証明と、本物の実装との突き合わせ（docs/guides/formal-verification.md）
+  formal:
+    name: Formal Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # バージョンは package.json の packageManager から読み取る
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Lean のバージョンは formal/lean-toolchain から読み取る
+      - name: Install Lean and check proofs
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
+        with:
+          lake-package-directory: formal
+          auto-config: false
+          build: true
+          build-args: --wfail
+
+      - name: Compare implementations with the Lean models
+        run: pnpm test:formal
+
   e2e:
     name: E2E Test
     runs-on: ubuntu-latest
@@ -133,15 +168,25 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
+      # ここから Wait for background steps までは、互いに依存しない準備を重ねて待ち時間を減らしている。
+      # background のステップの失敗は、wait-all で合流したときにジョブの失敗になる
       - name: Install Playwright browsers
+        background: true
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm --filter @seiton/web exec playwright install --with-deps chromium
 
       # OS 側の共有ライブラリはキャッシュ対象外（~/.cache 配下ではない）なので、
       # ブラウザ本体がキャッシュヒットした場合も依存パッケージだけは毎回入れる
       - name: Install Playwright system dependencies
+        background: true
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm --filter @seiton/web exec playwright install-deps chromium
+
+      # CI の E2E は next dev ではなく本番ビルド（next start）に対して実行する
+      # （apps/web/playwright.config.ts の E2E_SERVER_MODE を参照）。ビルドは DB に接続しないため、DB の準備と同時に進められる
+      - name: Build web app for E2E
+        background: true
+        run: pnpm --filter @seiton/web build
 
       - name: Create credentials database
         run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE seiton_credentials;'
@@ -152,18 +197,32 @@ jobs:
       - name: Seed database
         run: pnpm db:seed
 
-      # 実 DB を要する統合テスト（packages/db と scanner）。migrate + seed 済みの Postgres を
+      # 実 DB を要する統合テスト（packages/db・packages/queue・scanner）。migrate + seed 済みの Postgres を
       # そのまま使えるここで実行する（テストデータは組織単位で分離され E2E と干渉しない）
       - name: Run integration tests
         run: pnpm test:integration
 
-      # CI の E2E は next dev ではなく本番ビルド（next start）に対して実行する
-      # （apps/web/playwright.config.ts の E2E_SERVER_MODE を参照）
-      - name: Build web app for E2E
-        run: pnpm --filter @seiton/web build
+      - name: Wait for background steps
+        wait-all:
 
       - name: Run E2E tests
         run: pnpm test:e2e
+
+      # 公開デモ（docs/specs/spec-demo.md）。デモの組織だけがある DB でないと起動しないため、DB を分ける
+      - name: Prepare demo databases
+        if: ${{ !cancelled() }}
+        run: |
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE seiton_demo;'
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE seiton_demo_credentials;'
+          pnpm --filter @seiton/migration start
+          pnpm db:seed:demo
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/seiton_demo
+          CREDENTIALS_DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/seiton_demo_credentials
+
+      - name: Run demo E2E tests
+        if: ${{ !cancelled() }}
+        run: pnpm test:e2e:demo
 
       - name: Upload Playwright report
         if: failure()

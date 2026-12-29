@@ -25,6 +25,28 @@ export type PgBossScanQueueOptions = {
    * 投入専用（web）は producer のままにして常駐処理を持たせない。
    */
   role?: 'producer' | 'worker'
+  /** キューのテーブルを置くスキーマ。省略時は pg-boss の既定。統合テストが、開発中のジョブと混ざらないように使う */
+  schema?: string
+}
+
+/**
+ * ジョブを並走させる。ただし同じインテグレーションのものは順番に処理する。
+ * 重複の防止が効くのはキュー待ちだけなので、失敗したスキャンの再試行と、その間に手動で実行した
+ * スキャンが同じバッチに入ることがある。並走すると、同じキーを台帳に二重登録しうる
+ */
+function runJobs(
+  jobs: Job<ScanJobData>[],
+  handler: (data: ScanJobData) => Promise<void>,
+): Promise<PromiseSettledResult<void>[]> {
+  const lastByIntegration = new Map<string, Promise<unknown>>()
+  return Promise.allSettled(
+    jobs.map(({ data }) => {
+      const previous = lastByIntegration.get(data.integrationId) ?? Promise.resolve()
+      const current = previous.catch(() => undefined).then(() => handler(data))
+      lastByIntegration.set(data.integrationId, current)
+      return current
+    }),
+  )
 }
 
 /**
@@ -53,6 +75,7 @@ export class PgBossScanQueue implements ScanQueue, ScanWorker {
       // scheduler は常に無効。メンテナンス（アーカイブ・期限切れジョブの回収）は
       // worker のみが担う。web は投入だけなので余計な常駐処理・接続を持たせない
       schedule: false,
+      ...(options?.schema ? { schema: options.schema } : {}),
       supervise: this.role === 'worker',
       max: this.role === 'worker' ? 5 : 2,
     })
@@ -143,11 +166,9 @@ export class PgBossScanQueue implements ScanQueue, ScanWorker {
         return { processed, failed, drained: true }
       }
 
-      // バッチ内は並走させる（スキャンは I/O バウンド）。個々の成否は
+      // バッチ内は接続ごとに並走させる（スキャンは I/O バウンド）。個々の成否は
       // ジョブ単位で complete / fail する（失敗は冪等なのでリトライで回復）
-      const results = await Promise.allSettled(
-        jobs.map((job: Job<ScanJobData>) => handler(job.data)),
-      )
+      const results = await runJobs(jobs, handler)
       for (let i = 0; i < jobs.length; i++) {
         const job = jobs[i]!
         const result = results[i]!

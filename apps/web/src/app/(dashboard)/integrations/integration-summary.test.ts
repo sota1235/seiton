@@ -39,11 +39,21 @@ describe('buildIntegrationSummary', () => {
   })
 
   it('AWS はロール連携である旨とリージョンを出す', () => {
-    expect(buildIntegrationSummary('aws', { awsInfo: { roleArn: 'arn:aws:iam::1:role/x', region: 'ap-northeast-1' } })).toEqual([
+    expect(buildIntegrationSummary('aws', { awsInfo: { roleArn: 'arn:aws:iam::1:role/x', regions: ['ap-northeast-1'] } })).toEqual([
       { text: 'AWS' },
       { text: 'IAM ロール連携' },
       { text: 'ap-northeast-1' },
     ])
+    expect(
+      buildIntegrationSummary('aws', { awsInfo: { roleArn: null, regions: ['ap-northeast-1', 'us-east-1'] } }).at(-1),
+    ).toEqual({ text: 'ap-northeast-1, us-east-1' })
+    // 一覧の行が長くならないよう、3 つ以上は数だけにする
+    expect(
+      buildIntegrationSummary('aws', { awsInfo: { roleArn: null, regions: ['ap-northeast-1', 'us-east-1', 'eu-west-1'] } }).at(-1),
+    ).toEqual({ text: '3 リージョン' })
+    expect(buildIntegrationSummary('aws', { awsInfo: { roleArn: null, regions: 'all' } }).at(-1)).toEqual({
+      text: 'すべてのリージョン',
+    })
     expect(buildIntegrationSummary('aws', { awsInfo: null })).toEqual([{ text: 'AWS' }, { text: 'IAM ロール連携' }])
   })
 
@@ -70,6 +80,11 @@ describe('buildIntegrationSummary', () => {
 
 describe('buildIntegrationSummary (devin)', () => {
   it('スキャン範囲を並べる', () => {
+    expect(
+      buildIntegrationSummary('anthropic', {
+        anthropicInfo: { organizationId: 'org', federationRuleId: 'fdrl_1', serviceAccountEmail: null },
+      }),
+    ).toEqual([{ text: 'Claude' }, { text: 'キーレス' }])
     expect(buildIntegrationSummary('devin', { devinInfo: { organizationId: 'org-abc' } })).toEqual([
       { text: 'Devin' },
       { text: 'Organization ID org-abc' },

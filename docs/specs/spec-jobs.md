@@ -30,6 +30,14 @@
 
 ### 2.3 スキャン対象と取得情報
 
+#### ラベルからのオーナーチーム・管理者の設定
+
+Google Cloud（Secret Manager のラベルとアノテーション）、AWS（Secrets Manager のタグ）、1Password（アイテムのタグ）では、`integrations.config` の `teamLabelKey` / `adminLabelKey` で指定したキーの値から、Location のオーナーチームと管理者を設定する。どちらも未設定なら何もしない。設定画面の初期値は `seiton-team` / `seiton-owner`。
+
+- Location の登録・更新の後、同じトランザクションで `applyOwnerLabels`（`jobs/scanner/src/location-owners.ts`）を呼ぶ。今回見つかった Location だけを対象にする
+- 照合の規則と、人が追加した管理者との関係は [ADR 031](../adr/031-owners-from-labels.md)
+- 照合できない値は info としてスキャン履歴に残す（`partial` にはしない）
+
 #### GitHub
 
 | 対象 | 取得情報 |
@@ -116,13 +124,18 @@
 | IAM Access Keys | ユーザー名、アクセスキー ID、作成日、ステータス | `identity_credentials`（キーの実態の所在は特定できないため Location は作らない） |
 | Secrets Manager | Secret 名、ARN、作成日、最終更新日、タグ情報 | `identity_locations` |
 
-- 使用 SDK: AWS SDK v3（`@aws-sdk/client-iam`, `@aws-sdk/client-secrets-manager`）
+- 使用 SDK: AWS SDK v3（`@aws-sdk/client-account`, `@aws-sdk/client-iam`, `@aws-sdk/client-secrets-manager`）
 - 認証: IAM ロール（AssumeRole, 読み取り専用ポリシー）。キーを預からないため接続設定
-  （`integrations.config` の `roleArn` / `region`、いずれも非秘密）だけで完結する
+  （`integrations.config` の `roleArn` / `regions`、いずれも非秘密）だけで完結する。複数リージョンに対応する前の接続は
+  `region`（文字列）を持つため、`awsRegionsFromConfig` で両方を読む
+- リージョン: Secrets Manager は `regions` のすべてを、IAM は 1 回だけスキャンする。`regions` が `'all'` なら、
+  `account:ListRegions` でアカウントの有効なリージョンをスキャンのたびに調べる（既定）。一覧を取れなければ中止する
 - ExternalId: AssumeRole には常に組織 ID を渡す（`packages/shared/src/aws-external-id.ts`）。
   値はサーバー側で決め、API の入力や `integrations.config` からは受け取らない
-- 信頼ポリシーの確認: スキャンの最初にランダムな ExternalId で AssumeRole を試す。
-  成功した場合は条件が無いとみなし、スキャン履歴に警告を残して続行する
+- 信頼ポリシーの確認: ロールを使う前に、ランダムな ExternalId で AssumeRole を試す。
+  拒否されれば条件があるとみなして続ける。成功した場合（条件が無い）と、拒否以外の理由で確かめられなかった場合は、
+  ロールを使わずにスキャンを中止する（[ADR 033](../adr/033-require-aws-external-id.md)）。
+  この確認を入れる前に取り込んだ行は、自動では片付けない。運用者が [aws-external-id-audit.md](../guides/aws-external-id-audit.md) の手順で調べる
 
 **AssumeRole の元になる認証情報（source credentials）の解決**（`jobs/scanner/src/aws-credentials.ts`）
 
@@ -145,6 +158,9 @@ fetch 層は例外を握りつぶして `{ items, failed }` を返す。一覧�
 場合（`failed: true`）は「対象が 0 件」と区別できないため、DB を一切変更せずに中止する。
 そのまま続けると soft-delete が全 Location を削除済みにしたうえでスキャンが成功扱いになり、
 権限不足がインベントリの消失として表面化してしまうため。
+Secrets Manager は、一部のリージョンだけ失敗したときは残りを反映して警告を残し（`partial`）、
+失敗したリージョンの Location を soft-delete の対象から外す。`regions` が `'all'` のとき、SCP による拒否は警告にせず info で記録する
+（使わせていないリージョンのために、毎回 `partial` になるのを防ぐ）。
 
 ### 2.4 処理フロー
 

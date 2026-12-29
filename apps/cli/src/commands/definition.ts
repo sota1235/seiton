@@ -1,5 +1,5 @@
 import type { ApiClient, ApiRequest } from '../api-client'
-import type { CliDeps } from '../context'
+import type { CliContext, CliDeps } from '../context'
 import type { CliError } from '../errors'
 import type { ListView } from '../output'
 
@@ -11,7 +11,7 @@ export type CommandDefinition = {
   /** 例: ['credential', 'list'] / ['credential', 'admins', 'add'] */
   name: readonly [string, ...string[]]
   description: string
-  /** 位置引数の ID。パスの :name に入る */
+  /** 位置引数。パスの :name に入る ID か、execute が受け取る値 */
   args?: readonly string[]
   /** 既定は GET */
   method?: ApiRequest['method']
@@ -30,6 +30,10 @@ export type CommandDefinition = {
   buildBody?: (body: Record<string, unknown>, local: LocalValues) => Record<string, unknown>
   /** 1 リクエストで終わらないコマンドの処理 */
   run?: (input: RunInput) => Promise<RunResult>
+  /** 引数がそのままリクエストにならないコマンドの処理。--dry-run と出力も自分で扱う */
+  execute?: (ctx: CliContext, params: Record<string, string>, local: LocalValues) => Promise<void>
+  /** MCP のツールとして公開しない。手元のファイルや Git リポジトリを読むコマンド */
+  cliOnly?: boolean
 }
 
 /** API に送らず、コマンドの動作だけを変えるオプションの値 */
@@ -75,4 +79,11 @@ export type OptionDefinition = OptionTarget & {
   repeatable?: boolean
   /** 文字列を API に送る値へ変換する。不正な値は CliError を投げる */
   parse?: (value: string, deps: CliDeps) => unknown
+  /** MCP のツールの引数にしない */
+  cliOnly?: boolean
+  /**
+   * ファイルのパス（`-` で標準入力）を受け取るオプションを、MCP では内容を直接受け取る引数に置き換える。
+   * MCP サーバーはエージェントに許可された範囲の外のファイルも読めるため、パスは受け取らない
+   */
+  inline?: { name: string; description: string }
 }

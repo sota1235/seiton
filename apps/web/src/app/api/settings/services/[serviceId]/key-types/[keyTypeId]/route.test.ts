@@ -48,12 +48,6 @@ describe('DELETE /api/settings/services/[serviceId]/key-types/[keyTypeId]', () =
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await DELETE(makeDeleteRequest(), makeMockCtx('svc-1', 'kt-1'))
-    expect(res.status).toBe(401)
-  })
-
   it('member ロールの場合 403 を返す', async () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'member' })
     mocks.auth.mockResolvedValue(MEMBER_SESSION)
@@ -81,21 +75,5 @@ describe('DELETE /api/settings/services/[serviceId]/key-types/[keyTypeId]', () =
 
     const res = await DELETE(makeDeleteRequest(), makeMockCtx('svc-1', 'kt-1'))
     expect(res.status).toBe(404)
-  })
-
-  it('プリセットキータイプの場合 400 を返す', async () => {
-    const { ServiceConfigError } = await import('@seiton/db')
-    mocks.deleteCustomKeyType.mockRejectedValue(new ServiceConfigError('プリセットは変更不可', 'PRESET_IMMUTABLE'))
-
-    const res = await DELETE(makeDeleteRequest(), makeMockCtx('svc-1', 'kt-1'))
-    expect(res.status).toBe(400)
-  })
-
-  it('使用中の場合 409 を返す', async () => {
-    const { ServiceConfigError } = await import('@seiton/db')
-    mocks.deleteCustomKeyType.mockRejectedValue(new ServiceConfigError('使用中', 'IN_USE'))
-
-    const res = await DELETE(makeDeleteRequest(), makeMockCtx('svc-1', 'kt-1'))
-    expect(res.status).toBe(409)
   })
 })

@@ -149,7 +149,7 @@ Drizzle ORM を使用し PostgreSQL のスキーマを管理する。スキー�
 
 | リソース | アクション | admin | member |
 | --- | --- | --- | --- |
-| `integration` | `create`, `update`, `delete`, `trigger_scan`, `view_scan_logs` | ✅ | ❌ |
+| `integration` | `create`, `update`, `delete`, `trigger_scan`, `view_scan_logs`, `view_history` | ✅ | ❌ |
 | `team` | `create`, `update`, `delete`, `manage_members` | ✅ | ❌ |
 | `inventory` | `create`, `update`, `delete`, `manage_links`, `manage_admins` | ✅ | ✅ |
 | `user` | `manage_roles` | ✅ | ❌ |
@@ -198,10 +198,12 @@ GitHub Actions で動かす。staging への自動デプロイと本番環境は
 
 | ワークフロー | 契機 | 内容 |
 | --- | --- | --- |
-| `ci.yml` | PR・`main` への push | lint / 型チェック / 単体テスト / E2E |
+| `ci.yml` | PR・`main` への push | lint / 型チェック / 単体テスト / E2E（デモモードを含む） |
 | `lint-workflows.yml` | ワークフローの変更 | ワークフローの検査 |
-| `publish-images.yml` | `main` への push・`v*` タグ | web / migration / scanner / slack-app のイメージを GHCR に公開 |
-| `publish-cli.yml` | `cli-v*` タグ | CLI を npm に仮置き（`docs/guides/release-cli.md`） |
+| `publish-images.yml` | `main` への push・`v*` タグ | web / migration / scanner / slack-app と、公開デモのイメージを GHCR に公開 |
+| `labeler.yml` | PR | CLI に関わる PR に `cli` ラベルを付ける |
+| `tagpr-cli.yml` | CLI に関わる変更の `main` への push | CLI のリリース PR と `apps/cli/v*` タグを作る（[ADR 039](adr/039-release-tags-per-product.md)） |
+| `publish-cli.yml` | `apps/cli/v*` タグ | CLI を npm に仮置き（`docs/guides/release-cli.md`） |
 
 ### 任意ブランチの手動 staging デプロイ
 

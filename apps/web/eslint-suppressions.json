@@ -14,16 +14,6 @@
       "count": 4
     }
   },
-  "src/app/cli/authorize/cli-authorize-form.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/app/cli/authorize/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 5
-    }
-  },
   "src/app/docs/[...slug]/page.tsx": {
     "no-restricted-syntax": {
       "count": 2

@@ -1,10 +1,17 @@
 import { findTenantServiceAccount } from '@seiton/db'
 import type { CredentialPayload } from '@seiton/credentials-db'
 import { normalizeCredentialInput, type CredentialInput } from './credential-normalization'
-import { KEYLESS_GCP_UNAVAILABLE_MESSAGE, isKeylessGCPEnabled } from './gcp-tenant-provisioning'
+import { KEYLESS_UNAVAILABLE_MESSAGE, isKeylessAnthropicEnabled, isKeylessGCPEnabled } from './gcp-tenant-provisioning'
+
+/** キーレス方式の入力なら、その環境で使えるかを返す。キーを預かる方式なら null */
+function keylessAvailability(credential: CredentialInput): boolean | null {
+  if (credential.type === 'gcp' && credential.authMethod === 'impersonation') return isKeylessGCPEnabled()
+  if (credential.type === 'anthropic' && credential.authMethod === 'workload_identity') return isKeylessAnthropicEnabled()
+  return null
+}
 
 /**
- * キーレス方式（impersonation）の接続で使うテナント SA を、**セッションの組織から**解決する。
+ * キーレス方式の接続で使うテナント SA を、**セッションの組織から**解決する。
  *
  * 接続の作成・認証情報の上書きの両方で必ずこれを通すこと。SA のメールアドレスを
  * クライアントの入力から取らないことが confused deputy 対策の要であり、これにより
@@ -19,17 +26,13 @@ import { KEYLESS_GCP_UNAVAILABLE_MESSAGE, isKeylessGCPEnabled } from './gcp-tena
  * どこも再有効化しないまま全スキャンが GCP 403 で失敗し続けるため。ダイアログを開き直せば
  * 発行 API が enable と台帳の active 化を行うので、その導線を案内する
  */
-export async function resolveGCPTenantServiceAccountEmail(
+export async function resolveTenantServiceAccountEmail(
   credential: CredentialInput,
   organizationId: string,
 ): Promise<{ ok: true; email: string | null } | { ok: false; error: string; status: number }> {
-  if (credential.type !== 'gcp' || credential.authMethod !== 'impersonation') {
-    return { ok: true, email: null }
-  }
-
-  if (!isKeylessGCPEnabled()) {
-    return { ok: false, status: 503, error: KEYLESS_GCP_UNAVAILABLE_MESSAGE }
-  }
+  const available = keylessAvailability(credential)
+  if (available === null) return { ok: true, email: null }
+  if (!available) return { ok: false, status: 503, error: KEYLESS_UNAVAILABLE_MESSAGE }
 
   const tenant = await findTenantServiceAccount(organizationId)
   if (!tenant) {
@@ -64,11 +67,11 @@ export async function resolveAndNormalizeCredentialInput(
 ): Promise<
   { ok: true; credential: CredentialPayload } | { ok: false; error: string; status: number }
 > {
-  const tenantSA = await resolveGCPTenantServiceAccountEmail(credential, organizationId)
+  const tenantSA = await resolveTenantServiceAccountEmail(credential, organizationId)
   if (!tenantSA.ok) return tenantSA
 
   const normalized = normalizeCredentialInput(credential, {
-    ...(tenantSA.email ? { gcpTenantServiceAccountEmail: tenantSA.email } : {}),
+    ...(tenantSA.email ? { tenantServiceAccountEmail: tenantSA.email } : {}),
   })
   if (!normalized.ok) {
     return { ok: false, error: normalized.error, status: 400 }

@@ -1,47 +1,15 @@
 import { expect, test } from '@playwright/test'
-import { E2E_ADMIN_USER } from './env'
-import { createCredential, createLocation, createServiceFixture, uniqueName } from './helpers'
+import { E2E_ADMIN_USER, E2E_MEMBER_USER } from './env'
+import {
+  createCredential,
+  createLocation,
+  createNote,
+  createServiceFixture,
+  createTeam,
+  uniqueName,
+} from './helpers'
 
 test.describe('Inventory', () => {
-  test('Location を手動追加できる', async ({ page, request }) => {
-    const fixture = await createServiceFixture(request)
-    const identifier = uniqueName('loc')
-
-    await page.goto('/inventory')
-    await page.getByRole('button', { name: 'Location を追加' }).click()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog.getByText('Location を手動追加')).toBeVisible()
-    await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
-    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
-    await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
-    await dialog.getByRole('button', { name: '追加する' }).click()
-
-    // 検索で絞り込み、一覧に表示されることを確認
-    await page.getByPlaceholder('識別子で検索...').fill(identifier)
-    await expect(page.getByText(identifier)).toBeVisible()
-  })
-
-  test('Credential を追加できる', async ({ page, request }) => {
-    const fixture = await createServiceFixture(request)
-
-    const credentialName = uniqueName('cred')
-
-    await page.goto('/inventory?tab=credentials')
-    await page.getByRole('button', { name: 'Credential を追加' }).click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByLabel('名前', { exact: true }).fill(credentialName)
-    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
-    await dialog.getByLabel('キータイプ').selectOption({ label: fixture.keyTypeName })
-    await dialog.getByPlaceholder('例: CI/CD デプロイ用').fill('E2E テスト用キー')
-    await dialog.getByRole('button', { name: '追加する' }).click()
-
-    // 一覧の名前列に表示され、名前で検索できる
-    await page.getByPlaceholder('名前で検索...').fill(credentialName)
-    const row = page.getByRole('row').filter({ hasText: credentialName })
-    await expect(row).toBeVisible()
-    await expect(row.getByText(fixture.serviceName)).toBeVisible()
-  })
-
   test('一覧は行のどこを押しても詳細を開き、Location には紐付いた Credential の名前を出す', async ({
     page,
     request,
@@ -315,6 +283,7 @@ test.describe('Inventory', () => {
     // 一覧のデフォルト（稼働中のみ）には出ない
     await page.goto('/inventory')
     await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await expect(page.getByText('Location が見つかりませんでした。')).toBeVisible()
     await expect(page.getByText(identifier)).toBeHidden()
 
     // アーカイブのみフィルタで表示される
@@ -508,6 +477,60 @@ test.describe('Inventory', () => {
     await expect(page.getByText(newPurpose).first()).toBeVisible()
   })
 
+  test('Credential の用途とローテーション間隔を空にして保存すると、値が消える', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const purpose = uniqueName('purpose')
+    const credential = await createCredential(request, fixture, { purpose, rotationPeriodDays: 90 })
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await expect(page.getByText('90日', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '編集する' }).click()
+    // 保存後の取り直しが遅くても、開き直したときに保存前の値が入らない
+    await page.route(`**/api/inventory/credentials/${credential.id}`, async (route) => {
+      if (route.request().method() === 'GET') await new Promise((resolve) => setTimeout(resolve, 500))
+      await route.continue()
+    })
+    await page.getByLabel('用途').fill('')
+    await page.getByLabel('ローテーション間隔（日）').fill('')
+    await page.getByRole('button', { name: '保存する' }).click()
+    await expect(page.getByRole('heading', { name: 'Credential を編集' })).toBeHidden()
+
+    // 開き直しても空のまま
+    await page.getByRole('button', { name: '編集する' }).click()
+    await expect(page.getByLabel('用途')).toHaveValue('')
+    await expect(page.getByLabel('ローテーション間隔（日）')).toHaveValue('')
+  })
+
+  test('Credential のオーナーチームは、検索の打ちかけでは外れず、未設定を選ぶと外れる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const teamName = uniqueName('team')
+    const team = await createTeam(request, teamName)
+    const credential = await createCredential(request, fixture, { ownerTeamId: team.id })
+    const save = page.getByRole('button', { name: '保存する' })
+    const editForm = page.getByRole('heading', { name: 'Credential を編集' })
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await page.getByRole('button', { name: '編集する' }).click()
+    await expect(page.getByText(teamName)).toBeVisible()
+    await page.getByLabel('オーナーチーム').fill('打ちかけ')
+    await save.click()
+    await expect(editForm).toBeHidden()
+    await expect(page.getByText(teamName)).toBeVisible()
+
+    await page.getByRole('button', { name: '編集する' }).click()
+    await expect(page.getByText(teamName)).toBeVisible()
+    await page.getByLabel('オーナーチーム').click()
+    await page.getByRole('button', { name: '未設定', exact: true }).click()
+    await save.click()
+    await expect(editForm).toBeHidden()
+
+    await page.getByRole('button', { name: '編集する' }).click()
+    await page.getByLabel('オーナーチーム').click()
+    await expect(page.getByRole('button', { name: teamName })).toBeVisible()
+    // 選んでいるチームがなければ「未設定」は出ない
+    await expect(page.getByRole('button', { name: '未設定', exact: true })).toBeHidden()
+  })
+
   test('Credential 詳細に最終使用が表示される（記録が無い場合は利用記録なし）', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const credential = await createCredential(request, fixture)
@@ -676,7 +699,38 @@ test.describe('Inventory', () => {
 
     failing = false
     await page.getByRole('button', { name: '再読み込み' }).click()
+    await expect(page.getByText('Credential が見つかりませんでした。')).toBeVisible()
     await expect(page.getByText('読み込みに失敗しました。')).toBeHidden()
+  })
+
+  test('末尾の文字で API の一覧を絞り込める', async ({ request }) => {
+    const fixture = await createServiceFixture(request)
+    const target = await createCredential(request, fixture, { identifierHint: 'ab12' })
+    await createCredential(request, fixture, { identifierHint: 'cd34' })
+
+    const res = await request.get(`/api/inventory/credentials?serviceId=${fixture.serviceId}&identifierHint=ab12`)
+    const body = await res.json()
+    expect(body.items.map((item: { id: string }) => item.id)).toEqual([target.id])
+    expect(body.hasMore).toBe(false)
+  })
+
+  test('一覧が件数の上限で切れているときは、検索や絞り込みを案内する', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const name = uniqueName('cred')
+    await createCredential(request, fixture, { name })
+    let hasMore = true
+    await page.route('**/api/inventory/credentials?*', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), hasMore } })
+    })
+
+    await page.goto('/inventory?tab=credentials')
+    await expect(page.getByText(/件まで表示しています。見つからないときは、検索や絞り込みを使ってください。/)).toBeVisible()
+
+    hasMore = false
+    await page.getByRole('textbox', { name: /検索/ }).fill(name)
+    await expect(page.getByRole('link', { name })).toBeVisible()
+    await expect(page.getByText(/件まで表示しています。/)).toBeHidden()
   })
 
   test('切り替える前のタブの取得が後から失敗しても、表示中の一覧はエラーにならない', async ({ page, request }) => {
@@ -720,5 +774,205 @@ test.describe('Inventory', () => {
     await expect(renamed).not.toContainText('最終ローテーション日')
     const detail = await (await request.get(`/api/inventory/credentials/${credential.id}`)).json()
     expect(detail.credential.lastRotatedAt).toBe(lastRotatedAt)
+  })
+
+  test('権限の詳細（permissions.details）は、キーに入った値と上限を超える内容を保存しない', async ({ request }) => {
+    const fixture = await createServiceFixture(request)
+    const body = (details: unknown) => ({
+      serviceId: fixture.serviceId,
+      keyTypeId: fixture.keyTypeId,
+      permissions: { source: 'scanner', details },
+    })
+    // 本物の値と間違われないよう、実行時に組み立てる
+    const secret = `ghp_${'aB3dE6gH9k'.repeat(4)}`
+
+    const withSecretKey = await request.post('/api/inventory/credentials', { data: body({ [secret]: true }) })
+    expect(withSecretKey.status()).toBe(400)
+    expect((await withSecretKey.json()).code).toBe('SECRET_DETECTED')
+
+    // 深い入れ子は、500 ではなく上限の案内つきの 400 で断る。文字列で組み立てて送る
+    const depth = 5000
+    const tooDeep = await request.post('/api/inventory/credentials', {
+      headers: { 'content-type': 'application/json' },
+      data: JSON.stringify(body('DEEP')).replace('"DEEP"', `${'{"child":'.repeat(depth)}1${'}'.repeat(depth)}`),
+    })
+    expect(tooDeep.status()).toBe(400)
+    expect(await tooDeep.text()).toContain('8 段まで')
+
+    // 更新も同じ検証を通る
+    const details = { apiTargets: [{ service: 'maps.googleapis.com', methods: ['GET'] }] }
+    const created = await request.post('/api/inventory/credentials', { data: body(details) })
+    expect(created.status()).toBe(201)
+    const { credential } = await created.json()
+    const tooLong = await request.patch(`/api/inventory/credentials/${credential.id}`, {
+      data: { permissions: { source: 'scanner', details: { note: 'a'.repeat(10_000) } } },
+    })
+    expect(tooLong.status()).toBe(400)
+
+    // 断った更新は反映されず、上限に収まる内容はそのまま残る
+    const detail = await (await request.get(`/api/inventory/credentials/${credential.id}`)).json()
+    expect(detail.credential.permissions).toEqual({ source: 'scanner', details })
+  })
+
+  test('Credential の詳細から、既存のノートに紐付けたり、紐付いたノートを作成したりできる', async ({ page, request }) => {
+    const credential = await createCredential(request, await createServiceFixture(request))
+    const existing = uniqueName('Note')
+    await createNote(request, existing)
+    const created = uniqueName('Note')
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    const section = page.getByRole('region', { name: '所属ノート' })
+    await expect(section.getByText('まだノートに紐付いていません。')).toBeVisible()
+
+    await section.getByRole('button', { name: 'ノートに紐付け' }).click()
+    const picker = page.getByRole('dialog')
+    await picker.getByLabel('候補を検索').fill(existing)
+    await picker.getByRole('checkbox', { name: existing }).check()
+    await picker.getByRole('button', { name: '紐付ける' }).click()
+    await expect(section.getByRole('link', { name: existing })).toBeVisible()
+
+    // 紐付け済みのノートは、もう一度選べない
+    await section.getByRole('button', { name: 'ノートに紐付け' }).click()
+    await picker.getByLabel('候補を検索').fill(existing)
+    await expect(picker.getByRole('checkbox', { name: existing })).toBeDisabled()
+    await expect(picker.getByText('紐付け済み')).toBeVisible()
+    await picker.getByRole('button', { name: 'キャンセル' }).click()
+
+    await section.getByRole('button', { name: 'ノートを作成' }).click()
+    const creator = page.getByRole('dialog')
+    await creator.getByLabel('タイトル').fill(created)
+    await creator.getByRole('button', { name: '作成する' }).click()
+    await expect(section.getByRole('link', { name: created })).toBeVisible()
+    await expect(section.getByRole('link', { name: existing })).toBeVisible()
+  })
+
+  test('所属ノートを取得できないときは、紐付きがないとは表示せず、再読み込みで復帰できる', async ({ page, request }) => {
+    const credential = await createCredential(request, await createServiceFixture(request))
+    const title = uniqueName('Note')
+    const note = await createNote(request, title)
+    const attached = await request.post(`/api/notes/${note.id}/credentials`, { data: { credentialIds: [credential.id] } })
+    expect(attached.ok()).toBe(true)
+
+    await page.route('**/api/notes?*', (route) => route.fulfill({ status: 500, json: {} }))
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    const section = page.getByRole('region', { name: '所属ノート' })
+    await expect(section.getByText('読み込みに失敗しました。')).toBeVisible()
+    await expect(section.getByText('まだノートに紐付いていません。')).toBeHidden()
+
+    await page.unroute('**/api/notes?*')
+    await section.getByRole('button', { name: '再読み込み' }).click()
+    await expect(section.getByRole('link', { name: title })).toBeVisible()
+  })
+
+  test('変更履歴のページで、詳細に出ない古い変更までさかのぼれる', async ({ page, request }) => {
+    const credential = await createCredential(request, await createServiceFixture(request))
+    // 1 ページは 20 件なので、21 件の編集のうち最初の 1 件は、作成の記録とともに 2 ページ目へ回る
+    for (let i = 1; i <= 21; i++) {
+      const res = await request.patch(`/api/inventory/credentials/${credential.id}`, { data: { purpose: `用途その${i}。` } })
+      expect(res.ok(), await res.text()).toBe(true)
+    }
+
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await page.getByRole('link', { name: 'すべての変更履歴を見る' }).click()
+    await expect(page.getByRole('heading', { name: '変更履歴' })).toBeVisible()
+
+    const rows = page.getByTestId('audit-log-row')
+    const pages = page.getByRole('navigation', { name: 'ページ送り' })
+    await expect(rows).toHaveCount(20)
+    await expect(rows.first()).toContainText('用途その21。')
+    await expect(pages).toContainText('1 / 2 ページ')
+
+    await pages.getByRole('button', { name: '次へ' }).click()
+    await expect(rows.first()).toContainText('用途その1。')
+    await expect(rows.filter({ hasText: '用途その2。' })).toHaveCount(0)
+    await expect(pages.getByRole('button', { name: '次へ' })).toBeDisabled()
+
+    await pages.getByRole('button', { name: '前へ' }).click()
+    await expect(rows).toHaveCount(20)
+    await page.getByRole('link', { name: 'Credential 詳細に戻る' }).click()
+    await expect(page).toHaveURL(new RegExp(`/inventory/credentials/${credential.id}$`))
+  })
+
+  for (const kind of ['Credential', 'Location'] as const) {
+    test(`${kind} の管理者を追加・削除できる`, async ({ page, request }) => {
+      const fixture = await createServiceFixture(request)
+      if (kind === 'Credential') {
+        const credential = await createCredential(request, fixture)
+        await page.goto(`/inventory/credentials/${credential.id}`)
+      } else {
+        const location = await createLocation(request, fixture, uniqueName('loc'))
+        await page.goto(`/inventory/${location.id}`)
+      }
+
+      const admins = page.getByRole('region', { name: '管理者', exact: true })
+      await admins.getByRole('button', { name: '管理者を追加' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('ユーザー').fill(E2E_MEMBER_USER.email)
+      await dialog.getByRole('listitem').filter({ hasText: E2E_MEMBER_USER.email }).click()
+      await dialog.getByRole('button', { name: '追加する' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(admins.getByText(E2E_MEMBER_USER.name)).toBeVisible()
+
+      await admins.getByRole('button', { name: `${E2E_MEMBER_USER.name} を管理者から外す` }).click()
+      await expect(admins.getByText(E2E_MEMBER_USER.name)).toBeHidden()
+      await expect(admins.getByText(E2E_ADMIN_USER.name)).toBeVisible()
+
+      // ノートと違い、管理者がいない状態にもできる
+      await admins.getByRole('button', { name: `${E2E_ADMIN_USER.name} を管理者から外す` }).click()
+      await expect(admins.getByText('管理者がいません。')).toBeVisible()
+    })
+  }
+
+  test('Credential の作成中に、サービスとキータイプを新しく追加して使える', async ({ page }) => {
+    const serviceName = uniqueName('Svc')
+    const keyTypeName = uniqueName('Key')
+    const credentialName = uniqueName('cred')
+
+    await page.goto('/inventory?tab=credentials')
+    await page.getByRole('button', { name: 'Credential を追加' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('名前', { exact: true }).fill(credentialName)
+    await dialog.getByLabel('サービス').selectOption({ label: '+ 新しいサービスを追加' })
+    await dialog.getByPlaceholder('新しいサービス名...').fill(serviceName)
+    await dialog.getByRole('button', { name: 'サービスを追加' }).click()
+    await expect(dialog.getByLabel('サービス')).toContainText(serviceName)
+
+    // 追加したサービスが選ばれた状態になり、続けてタイプを足せる
+    await dialog.getByLabel('キータイプ').selectOption({ label: '+ 新しいキータイプを追加' })
+    await dialog.getByPlaceholder('新しいキータイプ名...').fill(keyTypeName)
+    await dialog.getByRole('button', { name: 'キータイプを追加' }).click()
+    await expect(dialog.getByLabel('キータイプ')).toContainText(keyTypeName)
+    await dialog.getByRole('button', { name: '追加する' }).click()
+
+    await page.getByPlaceholder('名前で検索...').fill(credentialName)
+    const row = page.getByRole('row').filter({ hasText: credentialName })
+    await expect(row).toContainText(serviceName)
+    await expect(row).toContainText(keyTypeName)
+  })
+
+  test('Location の作成中にタイプを追加でき、同じ名前なら理由を出して入力を残す', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const typeName = uniqueName('Type')
+    const identifier = uniqueName('loc')
+
+    await page.goto('/inventory')
+    await page.getByRole('button', { name: 'Location を追加' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('タイプ').selectOption({ label: '+ 新しいタイプを追加' })
+    const input = dialog.getByPlaceholder('新しいタイプ名...')
+    await input.fill(fixture.locationTypeName)
+    await dialog.getByRole('button', { name: 'タイプを追加' }).click()
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    await expect(input).toHaveValue(fixture.locationTypeName)
+
+    await input.fill(typeName)
+    await dialog.getByRole('button', { name: 'タイプを追加' }).click()
+    await expect(input).toBeHidden()
+    await dialog.getByRole('button', { name: '追加する' }).click()
+
+    await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await expect(page.getByRole('row').filter({ hasText: identifier })).toContainText(typeName)
   })
 })

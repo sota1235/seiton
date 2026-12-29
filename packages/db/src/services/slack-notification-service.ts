@@ -1,8 +1,12 @@
-import { eq, isNotNull } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { union } from 'drizzle-orm/pg-core'
 import { db } from '../index'
+import { credentialAdmins } from '../schema/credential-admins'
+import { noteAdmins } from '../schema/note-admins'
 import { organizations } from '../schema/organizations'
 import { teamSlackChannels } from '../schema/team-slack-channels'
 import { teams } from '../schema/teams'
+import { users } from '../schema/users'
 import { createAuditLog } from '../audit-log-helper'
 import type { Actor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
@@ -85,6 +89,59 @@ export async function updateSlackNotificationChannel(params: UpdateSlackNotifica
         resourceId: organizationId,
         before: { channelId: current.channelId },
         after: { channelId },
+      },
+      tx,
+    )
+  })
+}
+
+export type DeadlineDmRecipient = { organizationId: string; userId: string; email: string }
+
+/** 期限の DM を有効にした組織に在籍し、Credential かノートの管理者になっている人 */
+export async function listDeadlineDmRecipients(): Promise<DeadlineDmRecipient[]> {
+  const fields = { organizationId: users.organizationId, userId: users.id, email: users.email }
+  const isRecipient = and(eq(organizations.deadlineDmEnabled, true), isNull(users.removedAt))
+  // 両方の管理者になっている人は、union で 1 行にまとまる
+  return union(
+    db
+      .select(fields)
+      .from(users)
+      .innerJoin(organizations, eq(organizations.id, users.organizationId))
+      .innerJoin(credentialAdmins, eq(credentialAdmins.userId, users.id))
+      .where(isRecipient),
+    db
+      .select(fields)
+      .from(users)
+      .innerJoin(organizations, eq(organizations.id, users.organizationId))
+      .innerJoin(noteAdmins, eq(noteAdmins.userId, users.id))
+      .where(isRecipient),
+  )
+}
+
+export type UpdateDeadlineDmParams = { actor: Actor; organizationId: string; enabled: boolean }
+
+export async function updateDeadlineDm({ actor, organizationId, enabled }: UpdateDeadlineDmParams): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ enabled: organizations.deadlineDmEnabled })
+      .from(organizations)
+      .where(eq(organizations.id, organizationId))
+      .for('update')
+    if (!current || current.enabled === enabled) return
+
+    await tx
+      .update(organizations)
+      .set({ deadlineDmEnabled: enabled, updatedAt: new Date() })
+      .where(eq(organizations.id, organizationId))
+    await createAuditLog(
+      {
+        organizationId,
+        actor,
+        action: AUDIT_ACTIONS.DEADLINE_DM_UPDATE,
+        resourceType: RESOURCE_TYPES.ORGANIZATION,
+        resourceId: organizationId,
+        before: { enabled: current.enabled },
+        after: { enabled },
       },
       tx,
     )

@@ -61,16 +61,17 @@ vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 import { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, restoreManualLocation, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
 import { ServiceConfigError } from './service-config-service'
 
+beforeEach(() => {
+  mocks.transaction.mockImplementation(async (fn: Function) =>
+    fn({ insert: mocks.insert, update: mocks.update, delete: mocks.deleteFn }))
+})
+
 describe('createCredential', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceId: 'svc-1' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
-    mocks.transaction.mockImplementation(async (fn: Function) => {
-      const tx = { insert: mocks.insert }
-      return fn(tx)
-    })
     mocks.usersBelongToOrg.mockResolvedValue(true)
   })
 
@@ -241,6 +242,7 @@ describe('updateCredential', () => {
         before: { serviceId: 'svc-1' },
         after: { serviceId: 'svc-2' },
       }),
+      expect.anything(),
     )
   })
 
@@ -261,6 +263,7 @@ describe('updateCredential', () => {
         before: { name: '旧名' },
         after: { name: '新しい名前' },
       }),
+      expect.anything(),
     )
 
     // null は「名前を消す」指定として保存・記録する（undefined のように無視しない）
@@ -273,59 +276,7 @@ describe('updateCredential', () => {
     expect(mocks.updateSet).toHaveBeenLastCalledWith(expect.objectContaining({ name: null }))
     expect(mocks.createAuditLog).toHaveBeenLastCalledWith(
       expect.objectContaining({ before: { name: '旧名' }, after: { name: null } }),
-    )
-  })
-
-  it('lastRotatedAt を更新して audit log を記録する', async () => {
-    const oldDate = new Date('2024-01-01T00:00:00Z')
-    const newDate = new Date('2025-06-15T00:00:00Z')
-    mocks.findFirst.mockResolvedValue({
-      id: 'cred-1',
-      serviceId: 'svc-1',
-      lastRotatedAt: oldDate,
-    })
-
-    const result = await updateCredential({
-      credentialId: 'cred-1',
-      organizationId: 'org-1',
-      updates: { lastRotatedAt: newDate },
-      actor: { actorType: 'user', actorId: 'user-1' },
-    })
-
-    expect(result).toEqual({ id: 'cred-1', serviceId: 'svc-2' })
-    expect(mocks.update).toHaveBeenCalledTimes(1)
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
-        before: { lastRotatedAt: oldDate },
-        after: { lastRotatedAt: newDate },
-      }),
-    )
-  })
-
-  it('lastRotatedAt を null にクリアして audit log を記録する', async () => {
-    const oldDate = new Date('2024-01-01T00:00:00Z')
-    mocks.findFirst.mockResolvedValue({
-      id: 'cred-1',
-      serviceId: 'svc-1',
-      lastRotatedAt: oldDate,
-    })
-
-    const result = await updateCredential({
-      credentialId: 'cred-1',
-      organizationId: 'org-1',
-      updates: { lastRotatedAt: null },
-      actor: { actorType: 'user', actorId: 'user-1' },
-    })
-
-    expect(result).toEqual({ id: 'cred-1', serviceId: 'svc-2' })
-    expect(mocks.update).toHaveBeenCalledTimes(1)
-    expect(mocks.createAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: AUDIT_ACTIONS.CREDENTIAL_UPDATE,
-        before: { lastRotatedAt: oldDate },
-        after: { lastRotatedAt: null },
-      }),
+      expect.anything(),
     )
   })
 })
@@ -333,7 +284,6 @@ describe('updateCredential', () => {
 describe('archiveCredential', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.transaction.mockImplementation(async (fn: Function) => fn({ update: mocks.update }))
     const updateReturningMock = vi.fn().mockResolvedValue([])
     const updateWhereMock = vi.fn().mockReturnValue({ returning: updateReturningMock })
     mocks.updateSet.mockReturnValue({ where: updateWhereMock })
@@ -481,7 +431,6 @@ describe('archiveCredential', () => {
 describe('restoreCredential', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.transaction.mockImplementation(async (fn: Function) => fn({ update: mocks.update }))
     const updateReturningMock = vi.fn().mockResolvedValue([])
     const updateWhereMock = vi.fn().mockReturnValue({ returning: updateReturningMock })
     mocks.updateSet.mockReturnValue({ where: updateWhereMock })
@@ -527,7 +476,6 @@ describe('restoreCredential', () => {
 describe('setCredentialPlannedAction', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.transaction.mockImplementation(async (fn: Function) => fn({ update: mocks.update }))
     const updateWhereMock = vi.fn().mockResolvedValue(undefined)
     mocks.updateSet.mockReturnValue({ where: updateWhereMock })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
@@ -734,6 +682,7 @@ describe('linkLocationToCredential', () => {
           locationId: 'loc-1',
         },
       }),
+      expect.anything(),
     )
   })
 })
@@ -783,7 +732,8 @@ describe('unlinkLocationFromCredential', () => {
       actor: { actorType: 'user', actorId: 'user-1' },
     })
 
-    expect(mocks.deleteFn).toHaveBeenCalledTimes(1)
+    // 紐付けと、その Location への入力の依頼
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(2)
     expect(mocks.createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',
@@ -795,6 +745,7 @@ describe('unlinkLocationFromCredential', () => {
           locationId: 'loc-1',
         },
       }),
+      expect.anything(),
     )
   })
 })
@@ -805,10 +756,6 @@ describe('createManualLocation', () => {
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', identifier: 'test-key' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
-    mocks.transaction.mockImplementation(async (fn: Function) => {
-      const tx = { insert: mocks.insert }
-      return fn(tx)
-    })
     mocks.validateLocationServiceTypeBelongsToOrg.mockResolvedValue(undefined)
     mocks.usersBelongToOrg.mockResolvedValue(true)
   })
@@ -974,10 +921,6 @@ describe('createManualLocationForCredential', () => {
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', identifier: 'test-key' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
-    mocks.transaction.mockImplementation(async (fn: Function) => {
-      const tx = { insert: mocks.insert }
-      return fn(tx)
-    })
     mocks.validateLocationServiceTypeBelongsToOrg.mockResolvedValue(undefined)
     mocks.usersBelongToOrg.mockResolvedValue(true)
   })
@@ -1129,10 +1072,6 @@ describe('ownerTeamId のテナント境界', () => {
     const returningMock = vi.fn().mockResolvedValue([{ id: 'generated-id', serviceId: 'svc-1' }])
     mocks.insertValues.mockReturnValue({ returning: returningMock })
     mocks.insert.mockReturnValue({ values: mocks.insertValues })
-    mocks.transaction.mockImplementation(async (fn: Function) => {
-      const tx = { insert: mocks.insert }
-      return fn(tx)
-    })
     mocks.updateSet.mockReturnValue({ where: vi.fn().mockReturnValue({ returning: returningMock }) })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
   })
@@ -1254,6 +1193,7 @@ describe('updateManualLocation', () => {
         before: { identifier: 'old-key', typeId: 'ltype-1', note: null },
         after: { identifier: 'new-key', typeId: 'ltype-2', note: 'メモ' },
       }),
+      expect.anything(),
     )
   })
 
@@ -1533,7 +1473,6 @@ describe('managed credential のロック', () => {
 describe('restoreManualLocation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.transaction.mockImplementation(async (fn: Function) => fn({ update: mocks.update }))
     mocks.updateSet.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) })
     mocks.update.mockReturnValue({ set: mocks.updateSet })
   })

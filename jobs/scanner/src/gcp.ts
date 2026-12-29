@@ -2,7 +2,7 @@ import type { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 import type { iam_v1 } from '@googleapis/iam'
 import type { apikeys_v2 } from '@googleapis/apikeys'
 import { createId } from '@paralleldrive/cuid2'
-import { LOCATION_ARCHIVED_REASONS, parseIssuerExpiry, toCredentialName } from '@seiton/shared'
+import { LOCATION_ARCHIVED_REASONS, ownerLabelKeysFromConfig, parseIssuerExpiry, toCredentialName, type OwnerLabel } from '@seiton/shared'
 import { and, eq, like, notLike } from 'drizzle-orm'
 import { db, identityLocations, identityCredentials, resolveServiceKeyType, autoActivateForIntegration, resolveLocationType, LOCATION_TYPE_KEYS, isTenantServiceAccountOwnedBy } from '@seiton/db'
 import { readGCPCredential } from '@seiton/credentials-db/reader'
@@ -17,6 +17,7 @@ import {
   fetchAPIKeys,
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
+import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import {
   clearLocationArchivedReason,
   escapeLikePattern,
@@ -29,6 +30,7 @@ import {
   type ScanResult as BaseScanResult,
   upsertScannedLocation,
   extractSetterEmail,
+  toOwnerLabels,
 } from './scan-helpers'
 import { createGCPClients, type GCPAuthConfig } from './gcp-clients'
 import { confirmDisabledProjects, getSecretManagerDisabledConsumer } from './gcp-api-disabled'
@@ -229,9 +231,6 @@ export async function scanGCPIntegration(
   // API が無効だと確認できたプロジェクトは「見えなかった」のではなく「使えなくなった」とわかるため、
   // 既存の Location をアーカイブする。確認できない失敗は削除判定から外す
   const disabledProjectIds = await confirmDisabledProjects(resourceManager, secretFetchFailures)
-  const secretFetchFailedProjectIds = secretFetchFailures
-    .map((failure) => failure.projectId)
-    .filter((projectId) => !disabledProjectIds.has(projectId))
 
   // 失敗理由はスキャン全体を失敗させる場合にも詳細を残したいため、
   // throw より先に entries へ記録する
@@ -263,9 +262,13 @@ export async function scanGCPIntegration(
   const discoveredAPIKeys = allAPIKeys.filter((key) => !isFirebaseAutoCreatedAPIKey(key))
   collector.info(`Secret ${discovered.length} 件・SA キー ${serviceAccountKeys.length} 件・API キー ${discoveredAPIKeys.length} 件を検出しました（Firebase 自動作成キー ${firebaseKeyCount} 件を除外）`)
 
+  const ownerLabelKeys = ownerLabelKeysFromConfig(integration.config)
+
   return db.transaction(async (tx) => {
+    const ownerDirectory = await loadOwnerDirectory(tx, organizationId, ownerLabelKeys)
     const result: ScanResult = { found: discovered.length + serviceAccountKeys.length + discoveredAPIKeys.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
     const seenIdentifiers: string[] = []
+    const labelsByIdentifier = new Map<string, OwnerLabel[]>()
     // 内訳（summary）用に SA キー / API キーの Credential 作成数を分けて数える
     let saKeyCredentialsCreated = 0
     let apiKeyCredentialsCreated = 0
@@ -278,9 +281,12 @@ export async function scanGCPIntegration(
 
       if (!secretManagerType) continue
 
-      const setterEmail = extractSetterEmail(
-        secret.rawMetadata['labels'] as Record<string, string> | null,
-      )
+      const setterEmail = extractSetterEmail(secret.labels)
+      // アノテーションにはチーム名やメールアドレスをそのまま書けるため、ラベルより先に見る
+      labelsByIdentifier.set(identifier, [
+        ...toOwnerLabels(secret.annotations).map((label) => ({ ...label, confidential: true })),
+        ...toOwnerLabels(secret.labels),
+      ])
 
       const path = `${secret.projectId}/${secret.name}`
       // タイプと path から導出できる値のため、既存レコードもスキャンのたびに上書きする
@@ -299,6 +305,13 @@ export async function scanGCPIntegration(
       })
       result[outcome]++
     }
+    await applyOwnerLabels(tx, collector, {
+      organizationId,
+      integrationId,
+      keys: ownerLabelKeys,
+      directory: ownerDirectory,
+      labelsByIdentifier,
+    })
 
     // SA キー処理: Credential のみ作成（location は作成しない。SA key の実態がどこにあるかはスキャナーでは特定できないため）
     // NOTE: SA キーの Credential は soft-delete の対象外。Google Cloud IAM API でキーが削除されたことを検知しても

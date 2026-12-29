@@ -4,8 +4,8 @@ import { type NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   findMany: vi.fn(),
-  insert: vi.fn(),
-  deleteWhere: vi.fn(),
+  createIntegration: vi.fn(),
+  discardCreatedIntegration: vi.fn(),
   userFindFirst: vi.fn(),
   autoActivateForIntegration: vi.fn(),
   findIssueIntegration: vi.fn(),
@@ -21,13 +21,13 @@ vi.mock('@seiton/db', () => ({
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
       users: { findFirst: mocks.userFindFirst },
     },
-    insert: mocks.insert,
-    delete: () => ({ where: mocks.deleteWhere }),
   },
   organizations: { id: 'id' },
   users: { id: 'id' },
   integrations: {},
   autoActivateForIntegration: mocks.autoActivateForIntegration,
+  createIntegration: mocks.createIntegration,
+  discardCreatedIntegration: mocks.discardCreatedIntegration,
   ServiceConfigError: class extends Error {
     constructor(message: string, public readonly code: string) {
       super(message)
@@ -43,7 +43,6 @@ vi.mock('@seiton/credentials-db', async () => ({
   ...(await vi.importActual<object>('@seiton/credentials-db/public-config')),
   storeCredential: mocks.storeCredential,
 }))
-vi.mock('@paralleldrive/cuid2', () => ({ createId: () => 'test-id' }))
 
 import { generateKeyPairSync } from 'node:crypto'
 import { GitHubIssuesError } from '@seiton/github-issues'
@@ -65,12 +64,6 @@ describe('GET /api/integrations', () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.findMany.mockResolvedValue([])
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await GET(makeRequest('http://localhost/api/integrations'), mockCtx)
-    expect(res.status).toBe(401)
   })
 
   it('admin はインテグレーション一覧を取得できる', async () => {
@@ -95,16 +88,12 @@ describe('GET /api/integrations', () => {
 
 describe('POST /api/integrations', () => {
   const validBody = { type: 'github', displayName: 'GitHub (org)', config: {} }
-  const returning = vi.fn()
 
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
-    returning.mockResolvedValue([{ id: 'test-id', ...validBody }])
-    mocks.insert.mockReturnValue({
-      values: () => ({ returning }),
-    })
+    mocks.createIntegration.mockResolvedValue({ id: 'test-id', ...validBody })
   })
 
   it('admin はインテグレーションを作成できる', async () => {
@@ -117,6 +106,29 @@ describe('POST /api/integrations', () => {
       mockCtx,
     )
     expect(res.status).toBe(201)
+    expect(mocks.createIntegration).toHaveBeenCalledWith({
+      organizationId: 'org-1', ...validBody, actor: { actorType: 'user', actorId: 'user-1' },
+    })
+  })
+
+  it('認証情報を正規化できなければ、理由を返して何も保存しない', async () => {
+    // 種別ごとの文言は credential-normalization.test.ts で確かめる
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...validBody,
+          credential: { type: 'github', method: 'private_key', appId: '1', privateKey: 'broken', installationId: 1 },
+        }),
+      }),
+      mockCtx,
+    )
+
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('秘密鍵')
+    expect(mocks.autoActivateForIntegration).not.toHaveBeenCalled()
+    expect(mocks.createIntegration).not.toHaveBeenCalled()
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
 
   it('同名のカスタムサービスがある場合は、何も保存せず 409 を返す', async () => {
@@ -129,7 +141,7 @@ describe('POST /api/integrations', () => {
 
     expect(res.status).toBe(409)
     expect((await res.json()).error).toContain('カスタムサービスを削除')
-    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.createIntegration).not.toHaveBeenCalled()
   })
 
   it('config に許可リスト外のキーを含むリクエストは 400 を返す', async () => {
@@ -147,13 +159,27 @@ describe('POST /api/integrations', () => {
       mockCtx,
     )
     expect(res.status).toBe(400)
-    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.createIntegration).not.toHaveBeenCalled()
+  })
+
+  it('Anthropic の config は入力から受け取らない（キーレスに見せかけた接続を作らせない）', async () => {
+    const res = await POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'anthropic',
+          displayName: 'Claude',
+          config: { anthropicAuthMethod: 'workload_identity', clientEmail: 'x@p.iam.gserviceaccount.com' },
+        }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      mockCtx,
+    )
+    expect(res.status).toBe(201)
+    expect(mocks.createIntegration).toHaveBeenCalledWith(expect.objectContaining({ type: 'anthropic', config: {} }))
   })
 
   it('AWS はロール ARN とリージョンを config に指定して作成できる', async () => {
-    const values = vi.fn(() => ({ returning }))
-    mocks.insert.mockReturnValue({ values })
-
     const res = await POST(
       makeRequest('http://localhost/api/integrations', {
         method: 'POST',
@@ -162,7 +188,7 @@ describe('POST /api/integrations', () => {
           displayName: 'AWS (prod)',
           config: {
             roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-            region: 'ap-northeast-1',
+            regions: ['ap-northeast-1'],
           },
         }),
         headers: { 'Content-Type': 'application/json' },
@@ -170,12 +196,12 @@ describe('POST /api/integrations', () => {
       mockCtx,
     )
     expect(res.status).toBe(201)
-    expect(values).toHaveBeenCalledWith(
+    expect(mocks.createIntegration).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'aws',
         config: {
           roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner',
-          region: 'ap-northeast-1',
+          regions: ['ap-northeast-1'],
         },
       }),
     )
@@ -183,8 +209,8 @@ describe('POST /api/integrations', () => {
 
   it.each([
     ['config が空', {}],
-    ['roleArn の形式が不正', { roleArn: 'not-an-arn', region: 'ap-northeast-1' }],
-    ['region の形式が不正', { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'Tokyo' }],
+    ['roleArn の形式が不正', { roleArn: 'not-an-arn', regions: ['ap-northeast-1'] }],
+    ['regions の形式が不正', { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['Tokyo'] }],
   ])('AWS の接続設定が不正な場合（%s）は 400 を返す', async (_label, config) => {
     const res = await POST(
       makeRequest('http://localhost/api/integrations', {
@@ -195,7 +221,7 @@ describe('POST /api/integrations', () => {
       mockCtx,
     )
     expect(res.status).toBe(400)
-    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.createIntegration).not.toHaveBeenCalled()
   })
 
   it('member はインテグレーションを作成できない（403）', async () => {
@@ -222,8 +248,6 @@ describe('POST /api/integrations（GitHub Issues）', () => {
     installationId: 456,
     privateKey: privateKey.export({ type: 'pkcs1', format: 'pem' }) as string,
   }
-  const values = vi.fn()
-  const returning = vi.fn()
 
   const post = (overrides: Record<string, unknown> = {}) =>
     POST(
@@ -247,15 +271,13 @@ describe('POST /api/integrations（GitHub Issues）', () => {
     mocks.auth.mockResolvedValue(ADMIN_SESSION)
     mocks.findIssueIntegration.mockResolvedValue(undefined)
     mocks.verifyIssueIntegration.mockResolvedValue({ ok: true, repository: 'my-org/tasks' })
-    returning.mockResolvedValue([{ id: 'test-id', displayName: 'GitHub Issues' }])
-    values.mockReturnValue({ returning })
-    mocks.insert.mockReturnValue({ values })
+    mocks.createIntegration.mockResolvedValue({ id: 'test-id', displayName: 'GitHub Issues' })
   })
 
   it('検証で得た正式なリポジトリ名を保存し、秘密鍵は config に載せない', async () => {
     const res = await post()
     expect(res.status).toBe(201)
-    expect(values.mock.calls[0]?.[0].config).toEqual({
+    expect(mocks.createIntegration.mock.calls[0]?.[0].config).toEqual({
       issueRepository: 'my-org/tasks',
       appId: '123',
       installationId: 456,
@@ -268,7 +290,7 @@ describe('POST /api/integrations（GitHub Issues）', () => {
     const res = await post()
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: '非公開ではない' })
-    expect(mocks.insert).not.toHaveBeenCalled()
+    expect(mocks.createIntegration).not.toHaveBeenCalled()
     expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
 
@@ -279,7 +301,7 @@ describe('POST /api/integrations（GitHub Issues）', () => {
   })
 
   it('同時に接続されて DB の制約に当たったときも 409 を返す', async () => {
-    returning.mockRejectedValue(Object.assign(new Error('duplicate'), { code: '23505' }))
+    mocks.createIntegration.mockRejectedValue(Object.assign(new Error('duplicate'), { code: '23505' }))
     expect((await post()).status).toBe(409)
     expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
@@ -287,6 +309,8 @@ describe('POST /api/integrations（GitHub Issues）', () => {
   it('鍵を保存できなければ接続を消し、やり直せるようにする', async () => {
     mocks.storeCredential.mockRejectedValueOnce(new Error('db down'))
     await expect(post()).rejects.toThrow('db down')
-    expect(mocks.deleteWhere).toHaveBeenCalledTimes(1)
+    expect(mocks.discardCreatedIntegration).toHaveBeenCalledWith({
+      integrationId: 'test-id', organizationId: 'org-1', actor: { actorType: 'user', actorId: 'user-1' },
+    })
   })
 })

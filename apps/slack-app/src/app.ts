@@ -9,6 +9,7 @@ import { registerEnrichmentOpenModal } from './handlers/enrichment-open-modal'
 import { registerEnrichmentSubmit } from './handlers/enrichment-submit'
 import { registerEnrichmentServiceChange } from './handlers/enrichment-service-change'
 import { registerEnrichmentNotOwner } from './handlers/enrichment-not-owner'
+import { registerInputRequestDecline } from './handlers/input-request-decline'
 import { registerReassignOwnerSubmit } from './handlers/reassign-owner-submit'
 
 export function createApp() {
@@ -37,6 +38,7 @@ export function createApp() {
   registerEnrichmentSubmit(app, webApiClient)
   registerEnrichmentServiceChange(app, webApiClient)
   registerEnrichmentNotOwner(app, webApiClient)
+  registerInputRequestDecline(app, webApiClient)
   registerReassignOwnerSubmit(app, webApiClient)
 
   return { app, receiver }

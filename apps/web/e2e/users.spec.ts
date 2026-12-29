@@ -70,6 +70,31 @@ test.describe('ユーザー管理', () => {
     await expect(row).toBeHidden()
   })
 
+  test('ロールの変更は、ログイン中の人の画面にも再ログインなしで反映される', async ({ request, browser }, testInfo) => {
+    const user = await createMemberUser()
+    const statePath = testInfo.outputPath('role-changed-user.json')
+    await createAuthenticatedStorageState(user, statePath)
+    const context = await browser.newContext({ storageState: statePath })
+    const theirPage = await context.newPage()
+    // /users の表示は API が返すロールで決まる。セッションのロールで決まる /teams で確かめる
+    const heading = theirPage.getByRole('heading', { name: 'Teams' })
+    const createButton = theirPage.getByRole('button', { name: 'チームを作成' })
+
+    await theirPage.goto('/teams')
+    await expect(heading).toBeVisible()
+    await expect(createButton).toBeHidden()
+
+    await setUserRole(request, user.id, 'admin')
+    await theirPage.goto('/teams')
+    await expect(createButton).toBeVisible()
+
+    await setUserRole(request, user.id, 'member')
+    await theirPage.goto('/teams')
+    await expect(heading).toBeVisible()
+    await expect(createButton).toBeHidden()
+    await context.close()
+  })
+
   test('組織から外すと、ログイン中の画面も API もすぐに使えなくなる', async ({ page, browser }, testInfo) => {
     const user = await createMemberUser()
     const statePath = testInfo.outputPath('removed-user.json')
@@ -101,7 +126,6 @@ test.describe('ユーザー管理', () => {
       await page.goto('/users')
       await expect(page.getByRole('cell', { name: E2E_MEMBER_USER.email })).toBeVisible()
       await expect(page.getByRole('button')).toHaveText(['サインアウト'])
-      await expect(page.getByTestId('invitations')).toBeHidden()
     })
   })
 })

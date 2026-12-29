@@ -12,6 +12,7 @@ export function adminErrorResponse(err: unknown): NextResponse | null {
     case 'NOT_FOUND':
       return NextResponse.json({ error: 'Not Found' }, { status: 404 })
     case 'ALREADY_ADMIN':
+    case 'MANAGED_BY_LABEL':
       return NextResponse.json({ error: err.message }, { status: 409 })
     default:
       return null

@@ -1,4 +1,5 @@
 import { NOTE_CATEGORY_OPTIONS } from '@/lib/constants'
+import { parsePageParam } from '@/lib/page-param'
 
 /** 一覧の表示状態（検索・絞り込み・ページ） */
 export type NotesView = {
@@ -16,12 +17,11 @@ const STATUSES = ['archived', 'all']
 export function parseNotesView(params: Pick<URLSearchParams, 'get'>): NotesView {
   const status = params.get('status') ?? ''
   const category = params.get('category') ?? ''
-  const page = Number(params.get('page'))
   return {
     search: (params.get('search') ?? '').slice(0, MAX_SEARCH_LENGTH),
     status: STATUSES.includes(status) ? status : '',
     category: NOTE_CATEGORY_OPTIONS.some((option) => option.value === category) ? category : '',
-    page: Number.isSafeInteger(page) && page > 1 ? page : 1,
+    page: parsePageParam(params.get('page')),
   }
 }
 

@@ -35,7 +35,7 @@ GitHub Issues を接続すると、**Task** 画面の要対応から GitHub の 
 
 ## 2. 接続に使う値を用意する
 
-1. App の設定画面（**General**）に表示される **App ID** を控えます
+1. App の設定画面（**General**）に表示される **App ID**（数字）を控えます。**Client ID** は使えません
 2. **Private keys** セクションで **Generate a private key** をクリックし、`.pem` ファイルをダウンロードします
 3. **Install App** タブから Organization に **Install** します。**Only select repositories** を選び、Issue を作るリポジトリだけを指定してください
 4. インストール後に表示されるページの URL（`https://github.com/organizations/<組織名>/settings/installations/<数値>`）の末尾の数値が **Installation ID** です
@@ -76,6 +76,7 @@ seiton は GitHub に定期的に問い合わせ、数分以内に状態を反�
 - **Issue を閉じても、要対応は解消しません。** 解消したかどうかは、発行元の状態や seiton の記録から判定します。発行元で鍵を失効させた場合などは、次のスキャンの後に解消します
 - Issue のタイトル・本文・コメントは同期しません
 - Issue の削除や移管は、反映まで最大 1 日ほどかかります
+- 漏洩したキーを **対応不要にする** でタスクから外しても、キーは使えるままなので Issue は閉じません。不要なら GitHub で閉じてください
 - リポジトリがアーカイブされていると、解消しても Issue は閉じません
 - 解消して同期を終えた後に、同じ対象がまた要対応になったときは、新しい Issue を作成できます
 - リポジトリが非公開（private）でなくなった場合、コメントは書きません

@@ -306,8 +306,64 @@
     {
       "idx": 43,
       "version": "7",
-      "when": 1798355118108,
-      "tag": "0043_credential_sync_records",
+      "when": 1798353825117,
+      "tag": "0043_leak_findings",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798356481282,
+      "tag": "0044_leak_dismissals",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798367342631,
+      "tag": "0045_cli_logins",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798371736221,
+      "tag": "0046_tenant_sa_unique_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798371972144,
+      "tag": "0047_location_owner_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798456158495,
+      "tag": "0048_credential_replacement",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798459802920,
+      "tag": "0049_input_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798502991547,
+      "tag": "0050_organization_deadline_dm",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798555385128,
+      "tag": "0051_credential_sync_records",
       "breakpoints": true
     }
   ]

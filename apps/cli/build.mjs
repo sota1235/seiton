@@ -11,7 +11,7 @@ await build({
   platform: 'node',
   target: 'node22',
   format: 'esm',
-  external: ['@napi-rs/keyring', 'commander', 'zod'],
+  external: ['@modelcontextprotocol/server', '@napi-rs/keyring', 'commander', 'zod'],
   banner: { js: '#!/usr/bin/env node' },
 })
 await chmod('dist/index.js', 0o755)

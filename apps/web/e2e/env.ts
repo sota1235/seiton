@@ -63,6 +63,7 @@ export const E2E_GCP_AGENTS_PROJECT_ID = 'seiton-agents-e2e'
 export const E2E_GCP_TENANT_SERVICE_ACCOUNT = {
   accountId: 'tenant-e2e0000000000000000',
   email: `tenant-e2e0000000000000000@${E2E_GCP_AGENTS_PROJECT_ID}.iam.gserviceaccount.com`,
+  uniqueId: '101308040572104320377',
 } as const
 
 export const E2E_ADMIN_USER = {

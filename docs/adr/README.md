@@ -17,7 +17,7 @@
 | [009](009-on-demand-scan-drain.md) | scanner を常駐させず、呼び出されたときだけ動かす | 採用 | 2026-09-03 |
 | [010](010-audit-log-actor.md) | 監査ログの操作者を `Actor` 型で渡す | 採用 | 2026-09-22 |
 | [011](011-iap-independent-cli.md) | 認証プロキシ（IAP）を前提にせず、CLI は通過に対応する | 採用 | 2026-09-08 |
-| [012](012-cli-browser-login.md) | CLI はブラウザで承認してログインし、トークンをキーチェーンに置く | 採用 | 2026-12-26 |
+| [012](012-cli-browser-login.md) | CLI はブラウザで承認してログインし、トークンをキーチェーンに置く | 採用（発行するトークンを 029 で変更） | 2026-12-26 |
 | [013](013-cli-npm-distribution.md) | CLI を npm で配布し、公開は人が承認する | 採用 | 2026-12-26 |
 | [014](014-retire-risk-engine.md) | リスク評価とポリシーをやめ、要対応はタスクとして導出する | 採用 | 2026-03-03 |
 | [015](015-anthropic-workload-identity-federation.md) | Anthropic には Workload Identity Federation で接続する | 採用 | 2026-12-26 |
@@ -31,6 +31,20 @@
 | [023](023-leak-matching-by-identifier.md) | 漏洩したキーは、値を受け取らずに ID だけで台帳と突合する | 採用 | 2026-12-27 |
 | [024](024-organization-creation-and-joining.md) | 組織を作れる人はデプロイ時に指定し、参加は招待か許可したドメインで決める | 採用 | 2026-12-27 |
 | [025](025-user-removal.md) | 組織から外したユーザーの行は残し、管理者だったものは外した人が引き継ぐ | 採用 | 2026-12-27 |
+| [026](026-mcp-tools-run-cli-commands.md) | MCP のツールは CLI のコマンドとして実行し、手元のファイルは読ませない | 採用 | 2026-12-27 |
+| [027](027-public-demo.md) | 公開デモは、本番と同じ web を読み取り専用のデモモードで動かし、DB を同梱する | 採用 | 2026-12-27 |
+| [028](028-api-tokens-outside-inventory.md) | seiton の API トークンは台帳に載せず、CLI が発行した分は CLI が失効する | 採用 | 2026-12-27 |
+| [029](029-cli-refresh-tokens.md) | CLI のログインには、短命なアクセストークンと入れ替わるリフレッシュトークンを使う | 採用 | 2026-12-27 |
+| [030](030-formal-verification-with-lean.md) | 破られてはいけない判定は Lean で性質を証明し、本物の実装と突き合わせる | 採用 | 2026-12-27 |
+| [031](031-owners-from-labels.md) | Location のオーナーチームと管理者は、接続先のラベルを正としてスキャンのたびにそろえる | 採用 | 2026-12-27 |
+| [032](032-one-slack-workspace-per-deployment.md) | 1 つのデプロイにつながる Slack ワークスペースは 1 つにし、複数の組織で共有する | 採用 | 2026-12-28 |
+| [033](033-require-aws-external-id.md) | AWS のロールは、ExternalId の条件を確かめられたときだけスキャンする | 採用 | 2026-12-28 |
+| [034](034-credential-replacement.md) | キーの入れ替えは、新しい Credential に入れ替え元を記録し、選んだ情報だけを引き継ぐ | 採用 | 2026-12-28 |
+| [035](035-resolve-slack-users-by-email.md) | Slack で操作した人は、毎回メールアドレスで seiton のメンバーに対応付け、その人の組織として扱う | 採用 | 2026-12-28 |
+| [036](036-input-requests-by-dm.md) | 入力の依頼は人が手動で送り、Location ごとに今の依頼だけを保存する | 採用 | 2026-12-28 |
+| [037](037-deadline-dm-to-admins.md) | 期限の DM は管理者に毎週月曜と当日だけ送り、組織ごとに有効にする | 採用 | 2026-12-29 |
+| [038](038-api-token-rate-limit.md) | API の回数制限は、トークンごとに web のメモリで数える | 採用 | 2026-12-29 |
+| [039](039-release-tags-per-product.md) | CLI と app 本体は別々にバージョンを付け、CLI のタグは `apps/cli/v*` にする | 採用 | 2026-12-29 |
 
 002〜013 は、仕様書に書かれていた決定を 2026-12-26 に移したもの。決定日は元の仕様書に書かれた時点を指す。014 は、当時の PR をもとに後から書いた。
 

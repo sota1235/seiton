@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { Page } from '@/components/ui/page'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
@@ -9,6 +9,13 @@ import { InventoryBackLink } from '../../components/inventory-back-link'
 import { CredentialDetailHeader } from './components/credential-detail-header'
 import { CredentialInfoSection } from '../../[nhiId]/components/credential-info-section'
 import { LinkedLocationsSection } from './components/linked-locations-section'
+import { isIssuerDead } from '@seiton/shared'
+import { usePermission } from '@/components/auth/permission-provider'
+import { buttonClass } from '@/components/ui/button'
+import { credentialLeakGuidance, type LeakView } from '@/lib/leak'
+import { isValidConfigUrl } from '@/lib/utils'
+import { LeakDismissalControl } from '../../../inbox/components/leak-dismissal-control'
+import { LeakPlacesSection } from '../../../inbox/components/leak-places-section'
 import { AuditHistorySection } from '../../components/audit-history-section'
 import { apiErrorMessage, mutateOrAlert } from '@/lib/api-error'
 import { DeleteConfirmDialog } from './components/delete-confirm-dialog'
@@ -16,6 +23,9 @@ import { PlannedActionDialog } from './components/planned-action-dialog'
 import { CancelPlannedActionDialog } from './components/cancel-planned-action-dialog'
 import { PlannedActionNoteSection } from './components/planned-action-note-section'
 import { UnlinkConfirmDialog } from './components/unlink-confirm-dialog'
+import { ReplaceKeyDialog } from './components/replace-key-dialog'
+import { ReplacementInProgressSection } from './components/replacement-in-progress-section'
+import { UndoReplacementDialog } from './components/undo-replacement-dialog'
 import { AddLocationDialog } from './components/add-location-dialog'
 import { CredentialEditForm } from './components/credential-edit-form'
 import { AdminListSection } from '../../components/admin-list-section'
@@ -32,6 +42,8 @@ type CredentialDetailData = {
   credential: CredentialInfo & { createdAt: string }
   admins: Admin[]
   linkedLocations: LinkedLocation[]
+  /** このキーが漏洩していれば、見つかった場所と対応の状況 */
+  leak: LeakView | null
   logs: AuditLogEntry[]
   hasMore: boolean
 }
@@ -45,6 +57,8 @@ export default function CredentialDetailPage() {
   const params = useParams()
   const credentialId = params.credentialId as string
 
+  const router = useRouter()
+  const { can } = usePermission()
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [data, setData] = useState<CredentialDetailData | null>(null)
@@ -59,6 +73,10 @@ export default function CredentialDetailPage() {
   const [plannedActionDialogMode, setPlannedActionDialogMode] = useState<'declare' | 'edit' | null>(null)
   const [showCancelPlannedActionDialog, setShowCancelPlannedActionDialog] = useState(false)
   const [plannedActionSubmitting, setPlannedActionSubmitting] = useState(false)
+  // count は開いた回数。開き直したときに前回の入力を残さないよう key に使う
+  const [replaceDialog, setReplaceDialog] = useState({ open: false, count: 0 })
+  const [showUndoReplacementDialog, setShowUndoReplacementDialog] = useState(false)
+  const [undoReplacementSubmitting, setUndoReplacementSubmitting] = useState(false)
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false)
   const [adminSubmitting, setAdminSubmitting] = useState(false)
   const [adminRemoving, setAdminRemoving] = useState(false)
@@ -107,14 +125,16 @@ export default function CredentialDetailPage() {
       serviceId: formData.serviceId,
       keyTypeId: formData.keyTypeId,
     }
-    // 名前は変更したときだけ送る（空にした場合は null で名前を消す）。
+    // 変更した項目だけを送り、空にした項目は null で値を消す。
     // 変更していない項目を送ると監査ログに変更として残るため
     const name = formData.name.trim()
     if (name !== (data?.credential.name ?? '')) body.name = name === '' ? null : name
-    if (formData.purpose) body.purpose = formData.purpose
-    if (formData.ownerTeamId) body.ownerTeamId = formData.ownerTeamId
+    if (formData.purpose !== (data?.credential.purpose ?? '')) body.purpose = formData.purpose.trim() || null
+    if (formData.ownerTeamId !== (data?.credential.ownerTeamId ?? '')) body.ownerTeamId = formData.ownerTeamId || null
     if (formData.sensitivityLevel) body.sensitivityLevel = formData.sensitivityLevel
-    if (formData.rotationPeriodDays) body.rotationPeriodDays = Number(formData.rotationPeriodDays)
+    if (formData.rotationPeriodDays !== String(data?.credential.rotationPeriodDays ?? '')) {
+      body.rotationPeriodDays = formData.rotationPeriodDays ? Number(formData.rotationPeriodDays) : null
+    }
     // 日付も変更したときだけ送る。フォームは日付までしか持たず、送ると記録済みの時刻が失われるため
     if (formData.lastRotatedAt !== toDateInputValue(data?.credential.lastRotatedAt)) {
       body.lastRotatedAt = formData.lastRotatedAt
@@ -129,8 +149,9 @@ export default function CredentialDetailPage() {
       '保存に失敗しました。',
     )
     if (res) {
-      setShowEditForm(false)
+      // 先に閉じると、すぐ開き直したときに保存前の値が入る
       await fetchDetail()
+      setShowEditForm(false)
     }
     setEditSubmitting(false)
   }
@@ -232,6 +253,20 @@ export default function CredentialDetailPage() {
     setPlannedActionSubmitting(false)
   }
 
+  async function handleUndoReplacement() {
+    setUndoReplacementSubmitting(true)
+    const res = await mutateOrAlert(
+      `/api/inventory/credentials/${credentialId}/replacement`,
+      { method: 'DELETE' },
+      '入れ替えの記録を取り消せませんでした。',
+    )
+    if (res) {
+      setShowUndoReplacementDialog(false)
+      await fetchDetail()
+    }
+    setUndoReplacementSubmitting(false)
+  }
+
   async function handleRestore() {
     const res = await mutateOrAlert(`/api/inventory/credentials/${credentialId}/restore`, { method: 'POST' }, '復元に失敗しました。')
     if (res) await fetchDetail()
@@ -277,6 +312,28 @@ export default function CredentialDetailPage() {
     lastRotatedAt: toDateInputValue(data.credential.lastRotatedAt),
   }
 
+  const { replaces, replacedBy } = data.credential
+  const canUpdate = can('inventory', 'update')
+  const canReplace =
+    canUpdate && data.credential.status === 'active' && !replacedBy && !data.credential.managedIntegration
+  // 古いキーがまだ発行元で使えるあいだだけ、失効までの案内を出す
+  const isReplacementInProgress =
+    data.credential.status === 'active' &&
+    replaces?.status === 'active' &&
+    !isIssuerDead(replaces.issuerStatus) &&
+    !replaces.issuerMissingSince
+
+  const { leak } = data
+  const needsLeakResponse = leak !== null && leak.state !== 'resolved' && leak.dismissal === null
+  const hasActiveLocations = data.linkedLocations.some((location) => !location.archivedAt)
+  const linkedLocationsSection = (
+    <LinkedLocationsSection
+      locations={data.linkedLocations}
+      onAddLocation={() => setShowAddLocationDialog(true)}
+      onUnlink={handleUnlinkRequest}
+    />
+  )
+
   return (
     <Page>
       <InventoryBackLink fallbackTab="credentials" />
@@ -299,7 +356,14 @@ export default function CredentialDetailPage() {
         }}
         onRestore={handleRestore}
         onSetPlannedAction={handlePlannedActionRequest}
+        onReplace={
+          canReplace ? () => setReplaceDialog((current) => ({ open: true, count: current.count + 1 })) : undefined
+        }
       />
+
+      {replaces && isReplacementInProgress && (
+        <ReplacementInProgressSection replaces={replaces} serviceName={data.credential.service.name} />
+      )}
 
       {data.credential.status === 'active' && data.credential.plannedAction === 'revoke' && (
         <PlannedActionNoteSection
@@ -309,6 +373,38 @@ export default function CredentialDetailPage() {
       )}
 
       <div className="space-y-6">
+        {leak && (
+          <LeakPlacesSection
+            leak={leak}
+            description={credentialLeakGuidance(leak, hasActiveLocations)}
+            actions={
+              leak.state !== 'resolved' && (
+                <>
+                  {can('inventory', 'update') && (
+                    <LeakDismissalControl
+                      size="sm"
+                      leak={leak}
+                      onChanged={fetchDetail}
+                    />
+                  )}
+                  {needsLeakResponse && data.credential.configUrl && isValidConfigUrl(data.credential.configUrl) && (
+                    <a
+                      href={data.credential.configUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonClass({ variant: 'primary', size: 'sm' })}
+                    >
+                      {leak.serviceName} で{leak.state === 'inactive' ? '削除する' : '失効させる'}
+                    </a>
+                  )}
+                </>
+              )
+            }
+          />
+        )}
+        {/* 失効の前に差し替えが必要な場所なので、漏洩箇所のすぐ下に置く */}
+        {needsLeakResponse && linkedLocationsSection}
+
         {showEditForm ? (
           <CredentialEditForm
             initialData={editInitialData}
@@ -319,7 +415,10 @@ export default function CredentialDetailPage() {
             isSubmitting={editSubmitting}
           />
         ) : (
-          <CredentialInfoSection credential={data.credential} />
+          <CredentialInfoSection
+            credential={data.credential}
+            onUndoReplacement={canUpdate ? () => setShowUndoReplacementDialog(true) : undefined}
+          />
         )}
 
         <AdminListSection
@@ -329,11 +428,7 @@ export default function CredentialDetailPage() {
           isRemoving={adminRemoving}
         />
 
-        <LinkedLocationsSection
-          locations={data.linkedLocations}
-          onAddLocation={() => setShowAddLocationDialog(true)}
-          onUnlink={handleUnlinkRequest}
-        />
+        {!needsLeakResponse && linkedLocationsSection}
 
         <RelatedNotesSection credentialId={credentialId} />
 
@@ -342,6 +437,22 @@ export default function CredentialDetailPage() {
           moreHref={data.hasMore ? `/inventory/credentials/${credentialId}/history` : undefined}
         />
       </div>
+
+      <ReplaceKeyDialog
+        key={replaceDialog.count}
+        open={replaceDialog.open}
+        onClose={() => setReplaceDialog((current) => ({ ...current, open: false }))}
+        credential={data.credential}
+        canCreate={can('inventory', 'create')}
+        onReplaced={(successorId) => router.push(`/inventory/credentials/${successorId}`)}
+      />
+
+      <UndoReplacementDialog
+        open={showUndoReplacementDialog}
+        isSubmitting={undoReplacementSubmitting}
+        onConfirm={handleUndoReplacement}
+        onCancel={() => setShowUndoReplacementDialog(false)}
+      />
 
       <AddLocationDialog
         open={showAddLocationDialog}

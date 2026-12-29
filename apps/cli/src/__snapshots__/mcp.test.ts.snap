@@ -1,0 +1,100 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`ツールの一覧 > コマンドの定義からツールを作る 1`] = `
+[
+  "seiton_whoami",
+  "seiton_credential_list",
+  "seiton_credential_get",
+  "seiton_credential_history",
+  "seiton_location_list",
+  "seiton_location_get",
+  "seiton_location_history",
+  "seiton_note_list",
+  "seiton_note_get",
+  "seiton_note_history",
+  "seiton_task_list",
+  "seiton_service_list",
+  "seiton_team_list",
+  "seiton_user_list",
+  "seiton_integration_list",
+  "seiton_integration_get",
+  "seiton_integration_scan_logs",
+  "seiton_integration_scan_log",
+  "seiton_credential_create",
+  "seiton_credential_update",
+  "seiton_credential_archive",
+  "seiton_credential_restore",
+  "seiton_credential_plan_revoke",
+  "seiton_credential_add_location",
+  "seiton_credential_admins_add",
+  "seiton_credential_admins_remove",
+  "seiton_location_create",
+  "seiton_location_update",
+  "seiton_location_archive",
+  "seiton_location_restore",
+  "seiton_link_create",
+  "seiton_link_delete",
+  "seiton_note_create",
+  "seiton_note_update",
+  "seiton_note_archive",
+  "seiton_note_restore",
+  "seiton_note_credentials_add",
+  "seiton_note_credentials_remove",
+  "seiton_integration_scan",
+]
+`;
+
+exports[`ツールの一覧 > コマンドの定義からツールを作る 2`] = `
+{
+  "annotations": {
+    "destructiveHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+  },
+  "description": "Create a note",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "body": {
+        "description": "body in Markdown (max 5000 characters)",
+        "type": "string",
+      },
+      "category": {
+        "description": "category",
+        "enum": [
+          "system",
+          "project",
+          "team",
+          "audit",
+          "other",
+        ],
+        "type": "string",
+      },
+      "credential": {
+        "description": "credential id to attach (repeatable)",
+        "items": {
+          "type": "string",
+        },
+        "type": "array",
+      },
+      "description": {
+        "description": "one-line summary",
+        "type": "string",
+      },
+      "owner-team": {
+        "description": "owner team id",
+        "type": "string",
+      },
+      "title": {
+        "description": "title",
+        "type": "string",
+      },
+    },
+    "required": [
+      "title",
+    ],
+    "type": "object",
+  },
+  "name": "seiton_note_create",
+}
+`;

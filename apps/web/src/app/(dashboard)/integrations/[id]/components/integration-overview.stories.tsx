@@ -7,7 +7,7 @@ const meta = {
   title: 'Dashboard/Integrations/Detail/IntegrationOverview',
   component: IntegrationOverview,
   tags: ['autodocs'],
-  args: { awsExternalId: 'org_test001' },
+  args: { awsExternalId: 'org_test001', ownerLabelKeys: { team: 'team', admin: 'owner' } },
   decorators: [
     (Story) => (
       <IntegrationScanProvider integrationId="int_test001" updatedAt="2026-09-02T04:08:00Z" lastScannedAt={null}>
@@ -41,6 +41,7 @@ function bundle(info: Partial<IntegrationInfoBundle>): IntegrationInfoBundle {
     onePasswordInfo: null,
     devinInfo: null,
     gitHubIssuesInfo: null,
+    anthropicInfo: null,
     ...info,
   }
 }
@@ -96,8 +97,25 @@ export const GCPWithOrganization: Story = {
 export const AWSWithRole: Story = {
   args: {
     integration: { ...baseIntegration, id: 'int_test003', type: 'aws', displayName: 'AWS (production)' },
-    info: bundle({ awsInfo: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', region: 'ap-northeast-1' } }),
+    info: bundle({ awsInfo: { roleArn: 'arn:aws:iam::123456789012:role/seiton-scanner', regions: ['ap-northeast-1', 'us-east-1'] } }),
     hasCredential: false,
+    managedCredentialId: null,
+    canUpdate: true,
+    canDelete: true,
+  },
+}
+
+export const AnthropicKeyless: Story = {
+  args: {
+    integration: { ...baseIntegration, id: 'int_test005', type: 'anthropic', displayName: 'Claude' },
+    info: bundle({
+      anthropicInfo: {
+        organizationId: '12345678-90ab-cdef-1234-567890abcdef',
+        federationRuleId: 'fdrl_01AbCdEfGhIjKlMnOpQrStUv',
+        serviceAccountEmail: 'tenant-p0jyio79i0qly0mx28lepbw@seiton-agents-staging.iam.gserviceaccount.com',
+      },
+    }),
+    hasCredential: true,
     managedCredentialId: null,
     canUpdate: true,
     canDelete: true,

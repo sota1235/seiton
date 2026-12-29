@@ -5,10 +5,11 @@ import {
   auditLogs,
   beginIssueLink,
   completeIssueLink,
+  createIntegration,
   credentialKeyTypes,
   db,
   discardCreatingIssueLink,
-  endIssueLinksForIntegrationInTx,
+  disconnectIntegration,
   findActiveIssueLink,
   findResolvedIssueLinkIds,
   findIssueIntegration,
@@ -17,6 +18,7 @@ import {
   identityLocations,
   integrations,
   issueLinks,
+  isUniqueViolation,
   listOpenIssueLinks,
   listScanTargets,
   locationTypes,
@@ -93,11 +95,7 @@ describe('issue-link-service（実 DB）', () => {
   const complete = (linkId: string) =>
     completeIssueLink({ organizationId: org.organizationId, linkId, issue, actor: org.actor })
 
-  const disconnect = () =>
-    db.transaction(async (tx) => {
-      await tx.update(integrations).set({ status: 'disconnected' }).where(eq(integrations.id, org.integrationId))
-      await endIssueLinksForIntegrationInTx(tx, { ...org })
-    })
+  const disconnect = () => disconnectIntegration({ ...org, deleteAssociatedData: false, deleteCredential: async () => {} })
 
   const audits = (resourceId: string) =>
     db.select().from(auditLogs).where(and(
@@ -184,10 +182,11 @@ describe('issue-link-service（実 DB）', () => {
   })
 
   it('Issue 用の接続は 1 組織に 1 つで、切断すれば接続し直せる', async () => {
-    const values = { organizationId: org.organizationId, type: 'github_issues', displayName: 'x', config: {} }
-    await expect(db.insert(integrations).values({ ...values, id: createId() })).rejects.toThrow()
+    const connect = () =>
+      createIntegration({ ...org, type: 'github_issues', displayName: 'x', config: {} })
+    await expect(connect()).rejects.toSatisfy(isUniqueViolation)
     await disconnect()
-    await db.insert(integrations).values({ ...values, id: createId() })
+    await connect()
   })
 
   it('Issue 用の接続は定期スキャンの対象にならない', async () => {

@@ -28,15 +28,16 @@ const profileSchema = z.object({
     .object({
       storage: z.enum(['keyring', 'file']),
       name: z.string(),
-      identifierHint: z.string(),
       scope: z.string(),
-      expiresAt: z.string(),
+      /** ブラウザログインでは、値と期限が更新のたびに変わるため持たない */
+      identifierHint: z.string().optional(),
+      expiresAt: z.string().optional(),
     })
     .optional(),
 })
 export type Profile = z.infer<typeof profileSchema>
 
-const configSchema = z.object({ profiles: z.record(profileSchema) })
+const configSchema = z.object({ profiles: z.record(z.string(), profileSchema) })
 
 export type Env = Record<string, string | undefined>
 

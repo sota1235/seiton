@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { createTestCli, jsonResponse, loggedInEnv } from './test-helpers'
+import { describe, expect, it, vi } from 'vitest'
+import { createTestCli, jsonResponse, loggedInEnv, rateLimited } from './test-helpers'
 
 async function errorOf(response: Response | Error, ...argv: string[]) {
   const cli = createTestCli(loggedInEnv)
@@ -41,6 +41,32 @@ describe('エラーと exit code', () => {
     expect(
       await errorOf(new Response(null, { status: 307, headers: { location: '/login' } })),
     ).toMatchObject({ code: 'NETWORK' })
+  })
+
+  it('回数の上限に達したら、指示された秒数だけ待って同じ内容でやり直す', async () => {
+    const cli = createTestCli(loggedInEnv)
+    cli.fetchMock
+      .mockResolvedValueOnce(rateLimited(2))
+      .mockResolvedValueOnce(rateLimited(1))
+      .mockResolvedValueOnce(jsonResponse({ note: { id: 'n-1' } }, 201))
+    const { exitCode } = await cli.run('note', 'create', '--title', 't')
+
+    expect(exitCode).toBe(0)
+    expect(vi.mocked(cli.deps.sleep).mock.calls).toEqual([[2000], [1000]])
+    const bodies = cli.fetchMock.mock.calls.map(([, init]) => (init as RequestInit).body)
+    expect(bodies).toHaveLength(3)
+    expect(new Set(bodies).size).toBe(1)
+  })
+
+  it('合計 60 秒待っても通らなければ RATE_LIMITED で終わる', async () => {
+    const cli = createTestCli(loggedInEnv)
+    // 待つ秒数のない 429 は、前段のプロキシなどが返す
+    cli.fetchMock.mockImplementation(async () => new Response('Rate exceeded.', { status: 429 }))
+    const { exitCode, stderr } = await cli.run('whoami')
+
+    expect(exitCode).toBe(1)
+    expect(JSON.parse(stderr).error).toMatchObject({ code: 'RATE_LIMITED', status: 429 })
+    expect(vi.mocked(cli.deps.sleep).mock.calls).toEqual(Array.from({ length: 12 }, () => [5000]))
   })
 
   it('IAP に止められたときは PROXY_AUTH', async () => {

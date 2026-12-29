@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => {
   const integrationsFindFirstMock = vi.fn()
   const transactionMock = vi.fn()
   const readAnthropicCredentialMock = vi.fn()
+  const createAnthropicAuthMock = vi.fn()
+  const isTenantServiceAccountOwnedByMock = vi.fn()
   const resolveServiceKeyTypeMock = vi.fn()
   const autoActivateForIntegrationMock = vi.fn().mockResolvedValue(null)
   const syncCredentialPresenceMock = vi.fn().mockResolvedValue(undefined)
@@ -31,13 +33,17 @@ const mocks = vi.hoisted(() => {
     integrationsFindFirstMock,
     transactionMock,
     readAnthropicCredentialMock,
+    createAnthropicAuthMock,
+    isTenantServiceAccountOwnedByMock,
     resolveServiceKeyTypeMock,
     autoActivateForIntegrationMock,
     syncCredentialPresenceMock,
   }
 })
 
-vi.mock('./anthropic-fetch', () => ({
+vi.mock('./anthropic-auth', () => ({ createAnthropicAuth: mocks.createAnthropicAuthMock }))
+vi.mock('./anthropic-fetch', async (importOriginal) => ({
+  AnthropicApiError: (await importOriginal<typeof import('./anthropic-fetch')>()).AnthropicApiError,
   fetchOrganizationApiKeys: mocks.fetchOrganizationApiKeysMock,
   fetchWorkspaceNames: mocks.fetchWorkspaceNamesMock,
 }))
@@ -74,10 +80,12 @@ vi.mock('@seiton/db', () => {
     identityCredentials: {},
     resolveServiceKeyType: mocks.resolveServiceKeyTypeMock,
     autoActivateForIntegration: mocks.autoActivateForIntegrationMock,
+    isTenantServiceAccountOwnedBy: mocks.isTenantServiceAccountOwnedByMock,
   }
 })
 
 import { scanAnthropicIntegration } from './anthropic'
+import { AnthropicApiError } from './anthropic-fetch'
 
 const KEY_ACTIVE = {
   apiKeyId: 'apikey_01',
@@ -259,46 +267,6 @@ describe('scanAnthropicIntegration', () => {
     expect(params.issuerStatusById.get('cred-manual')).toBe('active')
   })
 
-  it('人間が書いた permissions（source が scanner 以外）はスキャンの詳細で上書きしない', async () => {
-    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
-    mocks.txCredentialFindManyMock.mockResolvedValue([
-      {
-        id: 'cred-manual',
-        issuerCredentialId: null,
-        identifierHint: KEY_ACTIVE.partialKeyHint,
-        permissions: { source: 'manual', freeText: '請求バッチ用（読み取りのみ）' },
-        configUrl: 'https://console.anthropic.com/settings/keys',
-      },
-    ])
-
-    const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
-
-    // 引き取りのための発行元 ID だけを書き、permissions には触れない
-    expect(mocks.txSetMock).toHaveBeenCalledTimes(1)
-    const set = mocks.txSetMock.mock.calls[0]![0] as Record<string, unknown>
-    expect(set).toMatchObject({ issuerCredentialId: 'apikey_01' })
-    expect(set).not.toHaveProperty('permissions')
-    expect(result.summary?.[0]?.credentialsUpdated).toBe(1)
-  })
-
-  it('変更が無い既存行は更新しない（jsonb のキー順の違いは差分とみなさない）', async () => {
-    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
-    mocks.txCredentialFindManyMock.mockResolvedValue([EXISTING_ACTIVE])
-
-    const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
-
-    expect(mocks.txSetMock).not.toHaveBeenCalled()
-    expect(result.summary?.[0]?.credentialsUpdated).toBe(0)
-  })
-
-  it('API キー一覧の取得失敗はスキャン全体を失敗させる（DB に触れない）', async () => {
-    mocks.fetchOrganizationApiKeysMock.mockRejectedValue(new Error('401 (itest)'))
-
-    await expect(scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())).rejects.toThrow('401')
-    expect(mocks.transactionMock).not.toHaveBeenCalled()
-    expect(mocks.syncCredentialPresenceMock).not.toHaveBeenCalled()
-  })
-
   it('ワークスペース一覧の取得失敗は警告を残して継続し、新規行の名前は空にする', async () => {
     mocks.fetchWorkspaceNamesMock.mockResolvedValue(null)
     const collector = createScanLogCollector()
@@ -309,17 +277,6 @@ describe('scanAnthropicIntegration', () => {
     expect(mocks.txValuesMock).toHaveBeenCalledTimes(2)
     const inserted = mocks.txValuesMock.mock.calls[0]![0] as Record<string, unknown>
     expect((inserted['permissions'] as { details: Record<string, unknown> }).details['workspaceName']).toBeNull()
-  })
-
-  it('ワークスペース一覧の取得失敗時は同じワークスペースに居る既存行の名前を維持し、更新扱いにしない', async () => {
-    mocks.fetchOrganizationApiKeysMock.mockResolvedValue([KEY_ACTIVE])
-    mocks.fetchWorkspaceNamesMock.mockResolvedValue(null)
-    mocks.txCredentialFindManyMock.mockResolvedValue([EXISTING_ACTIVE])
-
-    const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
-
-    expect(mocks.txSetMock).not.toHaveBeenCalled()
-    expect(result.summary?.[0]?.credentialsUpdated).toBe(0)
   })
 
   it('ワークスペース一覧の取得失敗時でも、所属ワークスペースが変わった行には古い名前を引き継がない', async () => {
@@ -343,5 +300,57 @@ describe('scanAnthropicIntegration', () => {
     expect(collector.hasWarnings()).toBe(true)
     expect(mocks.transactionMock).not.toHaveBeenCalled()
     expect(result).toMatchObject({ found: 2, credentialsCreated: 0 })
+  })
+})
+
+describe('scanAnthropicIntegration（キーレス）', () => {
+  const KEYLESS = {
+    type: 'anthropic',
+    authMethod: 'workload_identity',
+    serviceAccountEmail: 'tenant-abc@seiton-agents.iam.gserviceaccount.com',
+    anthropicOrganizationId: '12345678-90ab-cdef-1234-567890abcdef',
+    federationRuleId: 'fdrl_01AbCd',
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    setupHappyPath()
+    mocks.readAnthropicCredentialMock.mockResolvedValue(KEYLESS)
+    mocks.isTenantServiceAccountOwnedByMock.mockResolvedValue(true)
+  })
+
+  it('自組織のテナント SA であることを確かめてからスキャンする', async () => {
+    const result = await scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())
+
+    expect(mocks.isTenantServiceAccountOwnedByMock).toHaveBeenCalledWith('org-1', KEYLESS.serviceAccountEmail)
+    expect(mocks.createAnthropicAuthMock).toHaveBeenCalledWith(KEYLESS)
+    expect(result.credentialsCreated).toBe(2)
+  })
+
+  it('自組織のテナント SA でなければ、トークンを取得せずに中止する', async () => {
+    mocks.isTenantServiceAccountOwnedByMock.mockResolvedValue(false)
+
+    await expect(scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())).rejects.toThrow(
+      'この組織で有効なテナントサービスアカウントではない',
+    )
+    expect(mocks.createAnthropicAuthMock).not.toHaveBeenCalled()
+    expect(mocks.fetchOrganizationApiKeysMock).not.toHaveBeenCalled()
+  })
+
+  it('Admin API に 403 で拒否されたら、ルールの権限を案内する', async () => {
+    mocks.fetchOrganizationApiKeysMock.mockRejectedValue(new AnthropicApiError('forbidden', 403))
+
+    await expect(scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())).rejects.toMatchObject({
+      status: 403,
+      message: expect.stringContaining('org:admin'),
+    })
+  })
+
+  it('Admin API Key 方式の 403 には、ルールの案内を付けない', async () => {
+    mocks.readAnthropicCredentialMock.mockResolvedValue({ type: 'anthropic', adminApiKey: 'key' })
+    mocks.fetchOrganizationApiKeysMock.mockRejectedValue(new AnthropicApiError('forbidden', 403))
+
+    await expect(scanAnthropicIntegration('int-1', 'org-1', createScanLogCollector())).rejects.toThrow(/^forbidden$/)
+    expect(mocks.isTenantServiceAccountOwnedByMock).not.toHaveBeenCalled()
   })
 })

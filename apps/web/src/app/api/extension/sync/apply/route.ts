@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { applyCredentialSync, ExtensionSyncError } from '@seiton/db'
 import { withExtensionAuth } from '@/lib/extension-auth'
 import { requirePermission } from '@/lib/api-authz'
+import { readJsonBody } from '@/lib/api-route'
+import { secretInputResponse } from '@/lib/secret-input'
 import { extensionSyncErrorResponse } from '../errors'
 import { syncApplySchema } from '../schemas'
 
@@ -11,7 +13,10 @@ export const POST = withExtensionAuth(async (req, _ctx, authCtx) => {
   if (forbidden) return forbidden
 
   const { organizationId, actor } = authCtx
-  const body = await req.json()
+  const body = await readJsonBody(req)
+  const secretDetected = secretInputResponse(body)
+  if (secretDetected) return secretDetected
+
   const parsed = syncApplySchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })

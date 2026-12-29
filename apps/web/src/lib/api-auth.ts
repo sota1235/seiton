@@ -1,11 +1,13 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { parseApiTokenHeader } from '@seiton/shared'
-import type { ApiTokenErrorCode, ApiTokenScope, UserRole, Resource, Action } from '@seiton/shared'
+import type { ApiTokenScope, UserRole, Resource, Action } from '@seiton/shared'
 import type { z } from 'zod'
 import { and, eq, isNull } from 'drizzle-orm'
 import { assertValidActor, authenticateApiToken, db, organizations, users, type HumanActor } from '@seiton/db'
 import { auth } from './auth'
 import { requirePermission } from './api-authz'
+import { limitApiToken } from './api-rate-limit'
+import { tokenErrorResponse } from './api-token-errors'
 import { runRoute, type RouteContext, type RouteHandler, type RouteInput, type RouteOptions } from './api-route'
 
 export type AuthContext = {
@@ -44,19 +46,6 @@ export type AuthRouteInput<P, B> = RouteInput<AuthContext, P, B>
 
 type AuthSubject = Pick<AuthContext, 'organizationId' | 'userId' | 'actor' | 'token'>
 
-const TOKEN_ERROR_MESSAGES: Record<ApiTokenErrorCode, string> = {
-  TOKEN_INVALID: 'Invalid API token',
-  TOKEN_EXPIRED: 'API token has expired',
-  TOKEN_REVOKED: 'API token has been revoked',
-  TOKEN_SCOPE: 'This API token is read-only',
-  TOKEN_NOT_ALLOWED: 'API tokens cannot be used for this endpoint',
-}
-
-/** API トークン起因の拒否。クライアントが次の行動を決められるよう `code` を付ける */
-function tokenErrorResponse(code: ApiTokenErrorCode, status: 401 | 403): NextResponse {
-  return NextResponse.json({ error: TOKEN_ERROR_MESSAGES[code], code }, { status })
-}
-
 /**
  * リクエストの認証方式を判定し、誰の操作かを返す。
  * API トークンのヘッダがあればそれだけで判定し、無効でもセッションにはフォールバックしない
@@ -67,6 +56,9 @@ async function resolveAuthSubject(req: NextRequest, sessionOnly: boolean): Promi
   if (tokenValue !== null) {
     const result = await authenticateApiToken(tokenValue)
     if (!result.ok) return tokenErrorResponse(result.code, 401)
+    // 拒否されるリクエストを繰り返しても DB に負荷がかかるため、ほかの判定より先に数える
+    const limited = limitApiToken(result.token.id, req.method)
+    if (limited) return limited
     if (sessionOnly) return tokenErrorResponse('TOKEN_NOT_ALLOWED', 403)
 
     const { id, name, scope, expiresAt, userId, organizationId } = result.token

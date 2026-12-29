@@ -44,7 +44,8 @@ Notion My integrations ←注入─ background (scripting API)
   - Chrome は拡張からの GET に `Origin` を付けないため、GET / HEAD に限り `Origin` なしも許可する（カスタムヘッダとセッションの検査は行う）
   - カスタムヘッダ `x-seiton-client: extension`（Web ページからは CORS preflight を通過できないため付与不可能）
   - 変更系は `Content-Type: application/json`
-- `apps/web/src/proxy.ts` の matcher から `api/extension` を除外（401 を JSON で返すため）
+- `apps/web/src/proxy.ts` は `/api/extension/` をログイン画面へ転送せずに通す（401 を JSON で返すため）。デモモードの書き込み拒否は先に適用する
+- キーの値とみられる文字列が入ったボディは、ほかの API と同じく `secretInputResponse` で拒否する
 - API トークン（CLI）では呼べない（`sessionOnly`）
 - RBAC: apply は `inventory:create`（admin / member とも保持）
 
@@ -64,7 +65,7 @@ Notion My integrations ←注入─ background (scripting API)
 
 ## 5. データモデル
 
-### 5.1 credential_sync_records（マイグレーション 0043）
+### 5.1 credential_sync_records（マイグレーション 0051）
 
 再同期の冪等性（重複 credential の作成防止）の正本。`identifier_hint` は衝突し得るためマッチングの正本にしない。
 

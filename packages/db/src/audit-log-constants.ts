@@ -12,6 +12,8 @@ export const RESOURCE_TYPES = {
   API_TOKEN: 'api_token',
   ORGANIZATION: 'organization',
   INVITATION: 'invitation',
+  // 台帳にない漏洩したキー。台帳にあるものは IDENTITY_CREDENTIAL として残す
+  LEAK: 'leak',
   CREDENTIAL_SYNC_RECORD: 'credential_sync_record',
 } as const
 
@@ -25,6 +27,9 @@ export const AUDIT_ACTIONS = {
   CREDENTIAL_ARCHIVE: 'credential.archive',
   CREDENTIAL_RESTORE: 'credential.restore',
   CREDENTIAL_PLANNED_ACTION_UPDATE: 'credential.planned_action_update',
+  // キーの入れ替え。古いキーと新しいキーの両方の履歴に残す
+  CREDENTIAL_REPLACE: 'credential.replace',
+  CREDENTIAL_REPLACE_UNDO: 'credential.replace_undo',
   ENRICHMENT_CREATE: 'enrichment.create',
   NHI_LINK_CREATE: 'nhi_link.create',
   NHI_LINK_DELETE: 'nhi_link.delete',
@@ -74,6 +79,10 @@ export const AUDIT_ACTIONS = {
   NOTE_TEMPLATE_DELETE: 'note_template.delete',
   // インテグレーション操作。
   // NOTE: credential の値は監査ログにも一切残さない（有無・種別のみ記録する）
+  INTEGRATION_CREATE: 'integration.create',
+  // 認証情報を保存できず、作成した直後に取り消した
+  INTEGRATION_CREATE_CANCEL: 'integration.create_cancel',
+  INTEGRATION_DISCONNECT: 'integration.disconnect',
   INTEGRATION_RENAME: 'integration.rename',
   INTEGRATION_CONFIG_UPDATE: 'integration.config_update',
   INTEGRATION_CREDENTIAL_UPDATE: 'integration.credential_update',
@@ -92,9 +101,17 @@ export const AUDIT_ACTIONS = {
   // 対象（Credential / Location）の履歴に残す（spec-issue-tracker.md §8）
   ISSUE_LINK_CREATE: 'issue_link.create',
   ISSUE_LINK_END: 'issue_link.end',
+  // 未紐付けの Location の情報を、Slack の DM で依頼する（spec-slack-app.md §3）
+  INPUT_REQUEST_SEND: 'input_request.send',
+  INPUT_REQUEST_DECLINE: 'input_request.decline',
   API_TOKEN_CREATE: 'api_token.create',
   API_TOKEN_REVOKE: 'api_token.revoke',
+  // 漏洩したキーの取り込み。件数だけを残す（spec-leak-matching.md §6）
+  LEAK_IMPORT: 'leak.import',
+  LEAK_DISMISS: 'leak.dismiss',
+  LEAK_DISMISS_CANCEL: 'leak.dismiss_cancel',
   ORGANIZATION_ALLOWED_DOMAINS_UPDATE: 'organization.allowed_domains_update',
+  DEADLINE_DM_UPDATE: 'organization.deadline_dm_update',
   SLACK_NOTIFICATION_CHANNEL_UPDATE: 'organization.slack_notification_channel_update',
   // Chrome 拡張による半自動同期
   EXTENSION_SYNC_CREATE: 'extension_sync.create',

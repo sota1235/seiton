@@ -24,6 +24,28 @@ function entry(overrides: Partial<AuditLogEntry>): AuditLogEntry {
 }
 
 describe('auditChanges', () => {
+  it('漏洩を対応不要にした理由は、画面の文言で返す', () => {
+    const log = entry({
+      action: AUDIT_ACTIONS.LEAK_DISMISS,
+      after: { dismissalReason: 'test', dismissalNote: '見本' },
+    })
+    expect(auditActionLabel(log)).toBe('漏洩を対応不要に変更')
+    expect(auditChanges(log)).toEqual([
+      { label: '理由', value: 'テスト用・見本のキー' },
+      { label: 'メモ', value: '見本' },
+    ])
+  })
+
+  it('キーの引き継ぎは、どちらのキーの履歴かで文言を変え、相手のキーを出す', () => {
+    const references = { old: '古いキー', new: '新しいキー' }
+    const onOld = entry({ action: AUDIT_ACTIONS.CREDENTIAL_REPLACE, after: { replacedByCredentialId: 'new' }, references })
+    const onNew = entry({ action: AUDIT_ACTIONS.CREDENTIAL_REPLACE, after: { replacesCredentialId: 'old' }, references })
+    expect(auditActionLabel(onOld)).toBe('新しいキーに引き継ぎ')
+    expect(auditChanges(onOld)).toEqual([{ label: '入れ替え先', value: '新しいキー' }])
+    expect(auditActionLabel(onNew)).toBe('古いキーから引き継ぎ')
+    expect(auditChanges(onNew)).toEqual([{ label: '入れ替え元', value: '古いキー' }])
+  })
+
   it('ID を名前に置き換え、画面の項目名で返す', () => {
     const log = entry({
       action: AUDIT_ACTIONS.CREDENTIAL_CREATE,
@@ -109,6 +131,83 @@ describe('多数の ID を含む項目', () => {
   })
 })
 
+describe('接続の変更履歴', () => {
+  const integrationEntry = (overrides: Partial<AuditLogEntry>) =>
+    entry({ resourceType: RESOURCE_TYPES.INTEGRATION, action: AUDIT_ACTIONS.INTEGRATION_CONFIG_UPDATE, ...overrides })
+
+  it('接続したときの設定を、画面の項目名と文言で返す', () => {
+    expect(auditChanges(integrationEntry({
+      after: {
+        type: 'gcp',
+        displayName: '本番',
+        config: { gcpAuthMethod: 'impersonation', projectId: 'p-1', gcpOrganizationId: null, unknownKey: 'x' },
+      },
+    }))).toEqual([
+      { label: '表示名', value: '本番' },
+      { label: '種別', value: 'Google Cloud' },
+      { label: '認証方式', value: 'キーレス' },
+      { label: 'Project ID', value: 'p-1' },
+    ])
+  })
+
+  it('設定の変更は、変わった項目だけを返す', () => {
+    expect(auditChanges(integrationEntry({
+      before: { config: { roleArn: 'arn:1', regions: ['us-east-1'], teamLabelKey: 'team' } },
+      after: { config: { roleArn: 'arn:1', regions: 'all', teamLabelKey: null } },
+    }))).toEqual([
+      { label: 'リージョン', value: 'すべてのリージョン' },
+      { label: 'チームのラベル', value: '未設定' },
+    ])
+    expect(auditChanges(integrationEntry({ after: { config: { regions: ['us-east-1', 'eu-west-1'] } } })))
+      .toEqual([{ label: 'リージョン', value: 'us-east-1, eu-west-1' }])
+  })
+
+  it('Devin の組織が空なら、未設定ではなく Enterprise 全体と示す', () => {
+    const expected = [{ label: 'スキャン範囲', value: 'Enterprise 全体' }]
+    expect(auditChanges(integrationEntry({ after: { config: { devinOrganizationId: null } } }))).toEqual(expected)
+    expect(auditChanges(integrationEntry({
+      before: { devinOrganizationId: 'org-x' }, after: { devinOrganizationId: null },
+    }))).toEqual(expected)
+    expect(auditChanges(integrationEntry({
+      before: { config: { devinOrganizationId: null } }, after: { config: { devinOrganizationId: null } },
+    }))).toEqual([])
+  })
+
+  it('切断は、検出データの扱いと削除した数を返す', () => {
+    const log = (after: Record<string, unknown>) =>
+      auditChanges(integrationEntry({ action: AUDIT_ACTIONS.INTEGRATION_DISCONNECT, before: { displayName: 'x' }, after }))
+    expect(log({ deleteAssociatedData: false, status: 'disconnected' })).toEqual([{ label: '検出データ', value: '保持' }])
+    expect(log({ deleteAssociatedData: true, deletedCredentials: 3, deletedLocations: 0 })).toEqual([
+      { label: '検出データ', value: '削除' },
+      { label: '削除した Credential の数', value: '3' },
+      { label: '削除した Location の数', value: '0' },
+    ])
+  })
+
+  it('同期対象は名前で並べ、却下と同期の解除を区別する', () => {
+    const target = (status: string, itemTitle: string) => ({ id: itemTitle, status, vaultName: 'V', itemTitle })
+    const dismiss = (...statuses: string[]) => integrationEntry({
+      action: AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_DISMISS,
+      before: { targets: statuses.map((status, i) => ({ id: `${i}`, status })) },
+      after: { targets: statuses.map((_, i) => target('dismissed', `I${i}`)) },
+    })
+    expect(auditActionLabel(dismiss('pending'))).toBe('同期候補を却下')
+    expect(auditActionLabel(dismiss('approved'))).toBe('同期を解除')
+    expect(auditActionLabel(dismiss('approved', 'pending'))).toBe('同期の解除と、同期候補の却下')
+    expect(auditChanges(dismiss('pending', 'pending'))).toEqual([{ label: 'アイテム', value: 'V / I0、V / I1' }])
+    expect(auditChanges(dismiss(...Array<string>(6).fill('pending')))[0]!.value).toBe(
+      'V / I0、V / I1、V / I2、V / I3、V / I4 ほか 1 件',
+    )
+  })
+
+  it('Credential の名前は、接続の履歴のときだけ引く', () => {
+    const after = { credentialId: 'cred-1' }
+    expect(collectAuditReferences({ resourceType: RESOURCE_TYPES.INTEGRATION, before: null, after }))
+      .toEqual([{ kind: 'credential', id: 'cred-1' }])
+    expect(collectAuditReferences({ resourceType: RESOURCE_TYPES.IDENTITY_CREDENTIAL, before: null, after })).toEqual([])
+  })
+})
+
 describe('auditActorLabel', () => {
   it.each([
     [{ actorType: 'user', actorName: '山田太郎' }, '山田太郎'],
@@ -139,7 +238,7 @@ describe('auditActionLabel', () => {
 
   it('履歴画面に出るアクションには、すべて表示名がある', () => {
     const shown = Object.values(AUDIT_ACTIONS).filter((action) =>
-      /^(credential|enrichment|nhi_link|location|credential_admin|location_admin|note|note_credential|note_admin)\./.test(action),
+      /^(credential|integration|enrichment|nhi_link|location|credential_admin|location_admin|note|note_credential|note_admin)\./.test(action),
     )
     const unlabeled = shown.filter((action) => auditActionLabel(entry({ action })) === action)
     // ノートを削除すると履歴ごと開けなくなるため、表示名を持たない

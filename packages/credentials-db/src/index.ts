@@ -2,6 +2,7 @@ export { getCredentialsDb } from './db'
 export * from './schema/index'
 export type {
   AnthropicCredentialPayload,
+  AnthropicWorkloadIdentityCredentialPayload,
   DevinCredentialPayload,
   CloudflareCredentialPayload,
   CredentialPayload,

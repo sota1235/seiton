@@ -82,6 +82,62 @@ describe('runRoute', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
+  it.each(['{"name":', ''])('body が JSON でなければ（%j）、400 INVALID_JSON を返す', async (text) => {
+    const handler = vi.fn()
+    const req = new Request('http://localhost/api/test', { method: 'POST', body: text }) as unknown as NextRequest
+
+    const res = await runRoute(req, { params: Promise.resolve({}) }, authCtx, { body: bodySchema }, handler)
+
+    expect(res.status).toBe(400)
+    expect((await res.json()).code).toBe('INVALID_JSON')
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('body を読む途中の通信の失敗は、入力の誤りとして扱わない', async () => {
+    const err = new TypeError('terminated')
+    const req = makeRequest({ name: 'x' })
+    vi.spyOn(req, 'json').mockRejectedValue(err)
+
+    await expect(
+      runRoute(req, { params: Promise.resolve({}) }, authCtx, { body: bodySchema }, vi.fn()),
+    ).rejects.toBe(err)
+  })
+
+  describe('キーの値の検査', () => {
+    // 本物の値と間違われないよう、実行時に組み立てる
+    const secret = `ghp_${'aB3dE6gH9k'.repeat(4)}`
+    const schema = z.object({ note: z.string(), nested: z.record(z.string(), z.unknown()).optional() })
+    const ctx = { params: Promise.resolve({}) }
+
+    it.each([
+      { note: `メモ\n値は ${secret}` },
+      { note: '', nested: { list: [{ text: secret }] } },
+      { note: '', nested: { [secret]: true } },
+    ])('どの深さにあっても 400 で拒否し、値を返さない', async (input) => {
+      const handler = vi.fn()
+
+      const res = await runRoute(makeRequest(input), ctx, authCtx, { body: schema }, handler)
+
+      expect(res.status).toBe(400)
+      const text = await res.text()
+      expect(JSON.parse(text).code).toBe('SECRET_DETECTED')
+      expect(text).not.toContain(secret)
+      expect(handler).not.toHaveBeenCalled()
+    })
+
+    it('secretFields に挙げた項目だけは受け取る', async () => {
+      const handler = vi.fn().mockResolvedValue(NextResponse.json({ ok: true }))
+      const options = { body: schema, secretFields: ['nested'] }
+
+      const allowed = await runRoute(makeRequest({ note: '', nested: { token: secret } }), ctx, authCtx, options, handler)
+      const rejected = await runRoute(makeRequest({ note: secret }), ctx, authCtx, options, handler)
+
+      expect(allowed.status).toBe(200)
+      expect(rejected.status).toBe(400)
+      expect(handler).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('mapError がレスポンスを返した例外はそのレスポンスになる', async () => {
     const handler = vi.fn().mockRejectedValue(new Error('conflict'))
     const mapError = vi.fn((err: unknown) =>

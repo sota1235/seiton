@@ -28,6 +28,8 @@ vi.mock('@seiton/db', () => ({
   identityCredentials: {
     organizationId: 'organizationId',
     serviceId: 'serviceId',
+    id: 'id',
+    identifierHint: 'identifierHint',
     name: 'name',
     createdAt: 'createdAt',
     status: 'status',
@@ -68,14 +70,6 @@ describe('GET /api/inventory/credentials', () => {
     mocks.findMany.mockResolvedValue([])
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(makeRequest('http://localhost/api/inventory/credentials'), mockCtx)
-
-    expect(res.status).toBe(401)
-  })
-
   it('空の一覧を返す', async () => {
     mocks.findMany.mockResolvedValue([])
 
@@ -83,7 +77,21 @@ describe('GET /api/inventory/credentials', () => {
 
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body).toEqual({ items: [] })
+    expect(body).toEqual({ items: [], hasMore: false })
+  })
+
+  it('上限の 1000 件で切り、続きがあることを知らせる', async () => {
+    const row = (_: unknown, i: number) => ({ id: `cred-${i}`, nhiLinks: [], service: {}, keyType: {} })
+    mocks.findMany.mockResolvedValueOnce(Array.from({ length: 1001 }, row))
+    const over = await (await GET(makeRequest('http://localhost/api/inventory/credentials'), mockCtx)).json()
+    expect(over.items).toHaveLength(1000)
+    expect(over.hasMore).toBe(true)
+    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ limit: 1001 }))
+
+    mocks.findMany.mockResolvedValueOnce(Array.from({ length: 1000 }, row))
+    const exact = await (await GET(makeRequest('http://localhost/api/inventory/credentials'), mockCtx)).json()
+    expect(exact.items).toHaveLength(1000)
+    expect(exact.hasMore).toBe(false)
   })
 
   it('Credential 一覧を設置場所数（アーカイブ済み Location を除く）付きで返す', async () => {

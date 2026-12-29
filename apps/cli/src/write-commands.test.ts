@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-import { BASE_URL, createTestCli, jsonResponse, loggedInEnv } from './test-helpers'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BASE_URL, createTestCli, jsonResponse, loggedInEnv, rateLimited, skipSleep } from './test-helpers'
 
 const C = '/api/inventory/credentials'
 
@@ -146,7 +146,7 @@ describe('credential create --if-not-exists', () => {
     cli.fetchMock.mockResolvedValue(jsonResponse({ items: [row('c1', 'other', 'ab12'), match] }))
     const { stdout } = await cli.run(...argv)
     expect(JSON.parse(stdout)).toEqual({ credential: match, created: false })
-    expect(cli.request().url).toBe(`${BASE_URL}${C}?status=active&serviceId=s`)
+    expect(cli.request().url).toBe(`${BASE_URL}${C}?status=active&serviceId=s&identifierHint=ab12`)
     expect(cli.fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -169,8 +169,13 @@ describe('credential create --if-not-exists', () => {
 })
 
 describe('integration scan --wait', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   async function scan(statuses: string[], ...options: string[]) {
     const cli = createTestCli(loggedInEnv)
+    skipSleep(cli)
     cli.fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, scanLogId: 'log-1' }, 202))
     for (const status of statuses) cli.fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'log-1', status }))
     return { cli, ...(await cli.run('integration', 'scan', 'i', '--wait', ...options)) }
@@ -198,6 +203,19 @@ describe('integration scan --wait', () => {
     expect(exitCode).toBe(1)
     expect(stderr).toContain('TIMEOUT')
     expect(cli.fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('回数の上限に達していても、--timeout を超えて待たない', async () => {
+    const cli = createTestCli(loggedInEnv)
+    skipSleep(cli)
+    cli.fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === 'POST' ? jsonResponse({ ok: true, scanLogId: 'log-1' }, 202) : rateLimited(4),
+    )
+    const startedAt = Date.now()
+    const { exitCode, stderr } = await cli.run('integration', 'scan', 'i', '--wait', '--timeout', '20')
+    expect(Date.now() - startedAt).toBe(20_000)
+    expect(exitCode).toBe(1)
+    expect(stderr).toContain('TIMEOUT')
   })
 })
 

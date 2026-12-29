@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ErrorBanner } from '@/components/error-banner'
+import { ListLimitNotice } from '@/components/list-limit-notice'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { SearchInput, Select } from '@/components/ui/field'
 import { TypeFilterSelect } from '@/components/type-filter-select'
@@ -20,10 +21,13 @@ const SEARCH_DEBOUNCE_MS = 300
 type LinkCandidatePickerProps<T extends { id: string }> = {
   /** 候補を返す一覧 API。固定の条件はクエリに含める（例: /api/inventory/locations?linkStatus=unlinked） */
   endpoint: string
-  /** タイプの絞り込みに使う API のパラメータ名 */
-  typeParam: 'typeId' | 'keyTypeId'
-  typeLabel: string
-  services: ServiceTypeOption[]
+  /** サービスとタイプの絞り込み。候補の種別が決まっていて、選ばせないときは省略する */
+  typeFilter?: {
+    /** タイプの絞り込みに使う API のパラメータ名 */
+    param: 'typeId' | 'keyTypeId'
+    label: string
+    services: ServiceTypeOption[]
+  }
   /** タブを切り替えても保持できるよう、呼び出し側で持つ */
   filters: LinkCandidateFilters
   onFiltersChange: (filters: LinkCandidateFilters) => void
@@ -33,16 +37,14 @@ type LinkCandidatePickerProps<T extends { id: string }> = {
   /** 絞り込んでいないのに候補がないときの文言 */
   emptyMessage: string
   disabled: boolean
-  onSelect: (id: string) => void
+  onSelect: (item: T) => void
   renderItem: (item: T) => ReactNode
 }
 
 /** 紐付ける Credential / Location を、サービス・タイプ・名前で絞り込んで選ぶ */
 export function LinkCandidatePicker<T extends { id: string }>({
   endpoint,
-  typeParam,
-  typeLabel,
-  services,
+  typeFilter,
   filters,
   onFiltersChange,
   searchPlaceholder,
@@ -54,8 +56,10 @@ export function LinkCandidatePicker<T extends { id: string }>({
 }: LinkCandidatePickerProps<T>) {
   const { search, serviceId, typeId } = filters
   const [items, setItems] = useState<T[]>([])
+  const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const typeParam = typeFilter?.param
   const fetchedSearch = useRef(search)
 
   useEffect(() => {
@@ -69,12 +73,13 @@ export function LinkCandidatePicker<T extends { id: string }>({
         const params = new URLSearchParams(query)
         if (search) params.set('search', search)
         if (serviceId) params.set('serviceId', serviceId)
-        if (typeId) params.set(typeParam, typeId)
+        if (typeId && typeParam) params.set(typeParam, typeId)
         const res = await fetch(`${path}?${params}`, { signal: controller.signal })
         if (!res.ok) throw new Error('Failed to fetch')
         const data = await res.json()
         if (controller.signal.aborted) return
         setItems(data.items ?? [])
+        setHasMore(data.hasMore === true)
         setFailed(false)
       } catch (err) {
         if (controller.signal.aborted) return
@@ -93,7 +98,7 @@ export function LinkCandidatePicker<T extends { id: string }>({
     }
   }, [endpoint, typeParam, search, serviceId, typeId])
 
-  const types = services.find((svc) => svc.id === serviceId)?.types ?? []
+  const types = typeFilter?.services.find((svc) => svc.id === serviceId)?.types ?? []
   const isFiltered = search !== '' || serviceId !== ''
 
   return (
@@ -106,27 +111,31 @@ export function LinkCandidatePicker<T extends { id: string }>({
         className="mb-2"
         placeholder={searchPlaceholder}
       />
-      <div className="grid grid-cols-2 gap-2 mb-3">
-        <Select
-          aria-label="サービス"
-          value={serviceId}
-          onChange={(e) => onFiltersChange({ ...filters, serviceId: e.target.value, typeId: '' })}
-        >
-          <option value="">すべてのサービス</option>
-          {services.map((svc) => (
-            <option key={svc.id} value={svc.id}>
-              {svc.name}
-            </option>
-          ))}
-        </Select>
-        <TypeFilterSelect
-          label={typeLabel}
-          value={typeId}
-          onChange={(value) => onFiltersChange({ ...filters, typeId: value })}
-          serviceSelected={serviceId !== ''}
-          types={types}
-        />
-      </div>
+      {typeFilter && (
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          <Select
+            aria-label="サービス"
+            value={serviceId}
+            onChange={(e) => onFiltersChange({ ...filters, serviceId: e.target.value, typeId: '' })}
+          >
+            <option value="">すべてのサービス</option>
+            {typeFilter.services.map((svc) => (
+              <option key={svc.id} value={svc.id}>
+                {svc.name}
+              </option>
+            ))}
+          </Select>
+          <TypeFilterSelect
+            label={typeFilter.label}
+            value={typeId}
+            onChange={(value) => onFiltersChange({ ...filters, typeId: value })}
+            serviceSelected={serviceId !== ''}
+            types={types}
+          />
+        </div>
+      )}
+
+      {hasMore && !loading && !failed && <ListLimitNotice count={items.length} className="mb-2" />}
 
       <div className="max-h-64 overflow-y-auto">
         {loading ? (
@@ -143,7 +152,7 @@ export function LinkCandidatePicker<T extends { id: string }>({
               <li key={item.id}>
                 <button
                   type="button"
-                  onClick={() => onSelect(item.id)}
+                  onClick={() => onSelect(item)}
                   disabled={disabled}
                   className="w-full px-2 py-3 text-left transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
                 >

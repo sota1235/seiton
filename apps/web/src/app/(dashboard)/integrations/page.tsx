@@ -1,11 +1,14 @@
+import NextLink from 'next/link'
 import { redirect } from 'next/navigation'
 import { and, count, eq, inArray, ne } from 'drizzle-orm'
 import { db, integrations, getLatestScanLogs, onepasswordSyncTargets } from '@seiton/db'
 import { ISSUE_INTEGRATION_TYPE, awsExternalIdForOrganization, hasPermission } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
+import { buttonClass } from '@/components/ui/button'
 import { Page, PageHeader } from '@/components/ui/page'
 import { auth } from '@/lib/auth'
 import { loadCurrentRole } from '@/lib/current-role'
+import { isKeylessAnthropicEnabled } from '@/lib/gcp-tenant-provisioning'
 import { IntegrationList, type IntegrationListItem } from './components/integration-list'
 import { AvailableIntegrationsSection } from './components/available-integrations-section'
 import { extractIntegrationInfo } from './integration-info'
@@ -90,7 +93,12 @@ export default async function IntegrationsPage() {
 
   return (
     <Page>
-      <PageHeader title="Integrations" />
+      <PageHeader
+        title="Integrations"
+        actions={hasPermission(role, 'integration', 'view_history') && (
+          <NextLink href="/integrations/history" className={buttonClass()}>変更履歴</NextLink>
+        )}
+      />
 
       <div className="space-y-4">
         {items.length === 0 ? (
@@ -104,6 +112,7 @@ export default async function IntegrationsPage() {
         <AvailableIntegrationsSection
           awsExternalId={awsExternalIdForOrganization(organizationId)}
           hasIssueIntegration={items.some((item) => item.type === ISSUE_INTEGRATION_TYPE)}
+          anthropicKeylessEnabled={isKeylessAnthropicEnabled()}
         />
       )}
     </Page>

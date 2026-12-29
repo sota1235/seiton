@@ -1,16 +1,30 @@
 import type { App } from '@slack/bolt'
-import { toManualPermissions, type ManualPermissions } from '@seiton/shared'
+import { containsSecretValue, toManualPermissions, type ManualPermissions } from '@seiton/shared'
 import type { WebApiClient } from '../client/web-api'
-import { parseEnrichmentModalMetadata } from './payload'
+import { parseInputRequestPayload } from './payload'
 import { notifyHandlerError, type MessagePoster } from './error-notice'
+
+const SECRET_INPUT_ERROR =
+  'キーやトークンの値とみられる文字列が入っています。値を消してから送信してください'
 
 export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
   app.view('enrichment_submit', async ({ ack, view, body, client }) => {
+    const values = view.state.values
+
+    // 値が紛れていれば、モーダルを閉じずに該当の欄へエラーを出す（web 側でも拒否される）
+    const errors: Record<string, string> = {}
+    for (const [blockId, actionId] of [['purpose', 'purpose_input'], ['permissions', 'permissions_input']] as const) {
+      if (containsSecretValue(values[blockId]?.[actionId]?.value ?? '')) errors[blockId] = SECRET_INPUT_ERROR
+    }
+    if (Object.keys(errors).length > 0) {
+      await ack({ response_action: 'errors', errors })
+      return
+    }
     await ack()
 
     const slackUserId = body.user.id
 
-    const metadata = parseEnrichmentModalMetadata(view.private_metadata)
+    const metadata = parseInputRequestPayload(view.private_metadata)
     if (!metadata) {
       console.error(
         '[slack-app] enrichment_submit: invalid private_metadata:',
@@ -19,8 +33,7 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
       return
     }
 
-    const { locationId, organizationId } = metadata
-    const values = view.state.values
+    const { locationId } = metadata
 
     const serviceId = values['service']?.['service_select']?.selected_option?.value ?? ''
     const keyTypeId = values['key_type']?.['key_type_select']?.selected_option?.value ?? ''
@@ -31,6 +44,10 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
     const sensitivityLevel = values['sensitivity']?.['sensitivity_select']?.selected_option?.value as
       | 'critical' | 'high' | 'medium' | 'low'
       | undefined
+
+    const additionalLocationIds = (
+      values['additional_locations']?.['additional_locations_select']?.selected_options ?? []
+    ).map((option) => option.value)
 
     const credential: {
       serviceId: string
@@ -47,8 +64,8 @@ export function registerEnrichmentSubmit(app: App, webApiClient: WebApiClient) {
 
     try {
       const result = await webApiClient.submitEnrichment(
-        { locationId, slackUserId, credential },
-        organizationId,
+        { locationId, additionalLocationIds, credential },
+        slackUserId,
       )
 
       // 元の DM に完了メッセージを送信

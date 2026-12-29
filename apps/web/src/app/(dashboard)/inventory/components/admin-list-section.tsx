@@ -8,6 +8,8 @@ export type Admin = {
   userId: string
   name: string
   email: string
+  /** 接続先のラベルから設定された管理者。外しても次のスキャンで元に戻るため、画面からは外せない */
+  managedByLabel?: boolean
 }
 
 export type AdminListSectionProps = {
@@ -46,13 +48,20 @@ export function AdminListSection({ admins, onRemove, onAddClick, isRemoving, req
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-sm">
                 <span className="font-medium">{admin.name}</span>
                 <span className="text-muted-foreground [overflow-wrap:anywhere]">{admin.email}</span>
+                {admin.managedByLabel && <span className="text-xs text-muted-foreground">ラベルから設定</span>}
               </div>
               <IconButton
                 label={`${admin.name} を管理者から外す`}
                 icon={<Trash2 />}
                 onClick={() => onRemove(admin.userId)}
-                disabled={isRemoving || isLastOne}
-                title={isLastOne ? '最後の管理者は外せません' : `${admin.name} を管理者から外す`}
+                disabled={isRemoving || isLastOne || admin.managedByLabel === true}
+                title={
+                  admin.managedByLabel
+                    ? '外すには、接続先のラベルを変更してからスキャンしてください'
+                    : isLastOne
+                      ? '最後の管理者は外せません'
+                      : `${admin.name} を管理者から外す`
+                }
               />
             </li>
           ))}

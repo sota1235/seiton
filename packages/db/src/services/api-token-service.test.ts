@@ -173,6 +173,7 @@ describe('authenticateApiToken', () => {
   it.each([
     ['存在しない', undefined, 'TOKEN_INVALID'],
     ['失効済み', { ...row, revokedAt: new Date() }, 'TOKEN_REVOKED'],
+    ['アクセストークンの期限が切れた', { ...row, accessExpiresAt: new Date(Date.now() - 1) }, 'TOKEN_EXPIRED'],
     ['期限切れ', { ...row, expiresAt: new Date(Date.now() - 1) }, 'TOKEN_EXPIRED'],
   ])('%sトークンは拒否する', async (_label, found, code) => {
     mocks.findFirst.mockResolvedValue(found)

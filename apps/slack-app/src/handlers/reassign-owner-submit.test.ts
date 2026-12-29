@@ -1,14 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  sendDm: vi.fn().mockResolvedValue(undefined),
+  forwardInputRequest: vi.fn().mockResolvedValue(undefined),
   postMessage: vi.fn().mockResolvedValue({ ok: true }),
-}))
-
-vi.mock('../config', () => ({
-  config: {
-    DEFAULT_ORGANIZATION_ID: 'org-1',
-  },
 }))
 
 import { registerReassignOwnerSubmit } from './reassign-owner-submit'
@@ -27,7 +21,7 @@ describe('reassign_owner_submit handler', () => {
     }
 
     const mockWebApiClient = {
-      sendDm: mocks.sendDm,
+      forwardInputRequest: mocks.forwardInputRequest,
     } as unknown as WebApiClient
 
     registerReassignOwnerSubmit(mockApp as never, mockWebApiClient)
@@ -40,7 +34,6 @@ describe('reassign_owner_submit handler', () => {
       ack,
       view: {
         private_metadata: JSON.stringify({
-          inboxItemId: 'inbox-1',
           locationId: 'loc-1',
         }),
         state: {
@@ -54,10 +47,7 @@ describe('reassign_owner_submit handler', () => {
     })
 
     expect(ack).toHaveBeenCalled()
-    expect(mocks.sendDm).toHaveBeenCalledWith(
-      { inboxItemId: 'inbox-1', locationId: 'loc-1', targetSlackUserId: 'U67890' },
-      'org-1',
-    )
+    expect(mocks.forwardInputRequest).toHaveBeenCalledWith('loc-1', 'U67890', 'U12345')
     expect(mocks.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         channel: 'U12345',
@@ -67,13 +57,13 @@ describe('reassign_owner_submit handler', () => {
 
   it('転送 API が失敗した場合、ユーザーにエラーを DM で通知する', async () => {
     const ack = vi.fn().mockResolvedValue(undefined)
-    mocks.sendDm.mockRejectedValueOnce(new Error('API request failed: 404'))
+    mocks.forwardInputRequest.mockRejectedValueOnce(new Error('API request failed: 404'))
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     await handler({
       ack,
       view: {
-        private_metadata: JSON.stringify({ inboxItemId: 'inbox-1', locationId: 'loc-1' }),
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
         state: {
           values: {
             target_user: { target_user_select: { selected_user: 'U67890' } },
@@ -100,7 +90,7 @@ describe('reassign_owner_submit handler', () => {
     await handler({
       ack,
       view: {
-        private_metadata: JSON.stringify({ inboxItemId: 'inbox-1' }),
+        private_metadata: JSON.stringify({}),
         state: {
           values: {
             target_user: { target_user_select: { selected_user: 'U67890' } },
@@ -111,7 +101,7 @@ describe('reassign_owner_submit handler', () => {
       client: { chat: { postMessage: mocks.postMessage } },
     })
 
-    expect(mocks.sendDm).not.toHaveBeenCalled()
+    expect(mocks.forwardInputRequest).not.toHaveBeenCalled()
     consoleError.mockRestore()
   })
 })

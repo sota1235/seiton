@@ -16,6 +16,8 @@ import {
   normalizeOnePasswordSyncTag,
   onepasswordTagMatches,
   onepasswordVaultItemUrl,
+  ownerLabelKeysFromConfig,
+  ownerLabelsFromTags,
 } from '@seiton/shared'
 import {
   type OnePasswordClient,
@@ -24,6 +26,7 @@ import {
   fetchOnePasswordVaults,
   fetchOnePasswordVaultItems,
 } from './onepassword-fetch'
+import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import { mapWithConcurrency } from './concurrency'
 import type { ScanLogCollector } from './scan-log-collector'
 import { logScannerError } from './scanner-error'
@@ -166,7 +169,10 @@ export async function scanOnePasswordIntegration(
     `${listedVaultIds.size} 個の Vault からアイテム ${items.length} 件を検出しました（同期タグ「${syncTag}」付き: ${taggedItems.length} 件）`,
   )
 
+  const ownerLabelKeys = ownerLabelKeysFromConfig(config)
+
   return db.transaction(async (tx) => {
+    const ownerDirectory = await loadOwnerDirectory(tx, organizationId, ownerLabelKeys)
     const result: ScanResult = { found: taggedItems.length, created: 0, updated: 0, deleted: 0, credentialsCreated: 0 }
     const seenIdentifiers: string[] = []
     // スキャン全体で単一の時刻を使う。同一スキャンでタグ付き検出された行は
@@ -330,6 +336,19 @@ export async function scanOnePasswordIntegration(
       if (newLocationRows.length > 0) {
         await tx.insert(identityLocations).values(newLocationRows)
       }
+
+      await applyOwnerLabels(tx, collector, {
+        organizationId,
+        integrationId,
+        keys: ownerLabelKeys,
+        directory: ownerDirectory,
+        labelsByIdentifier: new Map(
+          approvedFound.map((item) => [
+            `onepassword_vault_item:${item.vaultId}:${item.itemId}`,
+            ownerLabelsFromTags(item.tags, ownerLabelKeys),
+          ]),
+        ),
+      })
     }
 
     // soft-delete: 今回検出されなかった location を削除する。承認済みアイテムの選択解除

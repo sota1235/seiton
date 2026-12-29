@@ -188,9 +188,9 @@ min=0 の Cloud Run は**リクエスト処理中しか CPU とインスタン�
 - キュー本体は pg-boss（PostgreSQL）のままで、ローカル開発は docker compose のみで動く（エミュレータ不要）
 - Cloud Scheduler は「HTTP を叩くだけ」の薄いトリガーであり、他クラウドでは EventBridge / cron 等に差し替え可能（§2.3 の規律 4 に沿う）
 
-**多重実行の防止**: Cloud Run の `max-instances=1` と、worker 内の in-process ガード（`draining` フラグ）で「同時に走るドレインは常に 1 本」を保証する。ジョブ単位の重複は従来どおり `SKIP LOCKED` と `singletonKey` が担う。
+**多重実行の防止**: Cloud Run の `max-instances=1` と、worker 内の in-process ガード（`draining` フラグ）で「同時に走るドレインは常に 1 本」を保証する。ジョブ単位の重複は従来どおり `SKIP LOCKED` と `singletonKey` が担う。`singletonKey` が効くのはキュー待ちだけなので、再試行待ちのジョブと手動で実行したジョブは同じバッチに入りうる。同じインテグレーションのジョブは、バッチ内でも順番に処理する。
 
-**運用上の注意**: 1 回のドレインの時間上限（`SCANNER_DRAIN_MAX_SECONDS`、既定 300 秒）は、Cloud Scheduler の heartbeat の `attempt_deadline`（320 秒）より短くすること。超過分は `drained=false` で返し、次の heartbeat が継続する。
+**運用上の注意**: 1 回のドレインの時間上限（`SCANNER_DRAIN_MAX_SECONDS`、既定 300 秒。ドレイン中に届いた呼び出しによる流し直しを含む）は、Cloud Scheduler の heartbeat の `attempt_deadline`（320 秒）より短くすること。超過分は `drained=false` で返し、次の heartbeat が継続する。
 
 ## 8. 他のジョブへの展開
 

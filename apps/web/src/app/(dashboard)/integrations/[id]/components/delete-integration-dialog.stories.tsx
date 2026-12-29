@@ -24,3 +24,8 @@ export const Open: Story = {
 export const IssueIntegration: Story = {
   args: { ...Open.args, integrationName: 'GitHub Issues', integrationType: 'github_issues' },
 }
+
+/** キーレスの Claude には失効するキーがないため、ルールのアーカイブを案内する */
+export const AnthropicKeyless: Story = {
+  args: { ...Open.args, integrationName: 'Claude', integrationType: 'anthropic', isAnthropicKeyless: true },
+}

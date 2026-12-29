@@ -38,8 +38,6 @@ describe('enrichment_submit handler', () => {
       view: {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
         }),
         state: {
           values: {
@@ -47,7 +45,7 @@ describe('enrichment_submit handler', () => {
             key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
             purpose: { purpose_input: { value: 'CI/CD' } },
             permissions: { permissions_input: { value: null } },
-            owner_team: { owner_team_input: { value: 'Platform' } },
+            owner_team: { owner_team_select: { selected_option: { value: 'team-1' } } },
             sensitivity: { sensitivity_select: { selected_option: { value: 'high' } } },
           },
         },
@@ -60,18 +58,45 @@ describe('enrichment_submit handler', () => {
     expect(mocks.submitEnrichment).toHaveBeenCalledWith(
       expect.objectContaining({
         locationId: 'loc-1',
-        slackUserId: 'U12345',
         credential: expect.objectContaining({
           serviceId: 'svc-1',
           keyTypeId: 'kt-1',
+          ownerTeamId: 'team-1',
         }),
       }),
-      'org-1',
+      'U12345',
     )
     expect(mocks.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         channel: 'U12345',
       }),
+    )
+  })
+
+  it.each([
+    ['チェックした Location', { selected_options: [{ value: 'loc-2' }, { value: 'loc-3' }] }, ['loc-2', 'loc-3']],
+    ['何もチェックしなければ空', { selected_options: [] }, []],
+    ['候補の欄がなければ空', undefined, []],
+  ])('一緒に紐付ける Location を送る（%s）', async (_label, state, expected) => {
+    await handler({
+      ack: vi.fn().mockResolvedValue(undefined),
+      view: {
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
+        state: {
+          values: {
+            service: { service_select: { selected_option: { value: 'svc-1' } } },
+            key_type: { key_type_select: { selected_option: { value: 'kt-1' } } },
+            ...(state && { additional_locations: { additional_locations_select: state } }),
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(mocks.submitEnrichment).toHaveBeenCalledWith(
+      expect.objectContaining({ locationId: 'loc-1', additionalLocationIds: expected }),
+      'U12345',
     )
   })
 
@@ -83,8 +108,6 @@ describe('enrichment_submit handler', () => {
       view: {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
         }),
         state: {
           values: {
@@ -104,8 +127,36 @@ describe('enrichment_submit handler', () => {
           permissions: { source: 'manual', freeText: 'repo, write:packages' },
         }),
       }),
-      'org-1',
+      'U12345',
     )
+  })
+
+  it('用途や権限にキーの値が入っていれば、該当の欄にエラーを出して送らない', async () => {
+    const ack = vi.fn().mockResolvedValue(undefined)
+    // 本物の値と間違われないよう、実行時に組み立てる
+    const secret = `ghp_${'aB3dE6gH9k'.repeat(4)}`
+
+    await handler({
+      ack,
+      view: {
+        private_metadata: JSON.stringify({ locationId: 'loc-1' }),
+        state: {
+          values: {
+            purpose: { purpose_input: { value: `値は ${secret}` } },
+            permissions: { permissions_input: { value: 'repo' } },
+          },
+        },
+      },
+      body: { user: { id: 'U12345' } },
+      client: { chat: { postMessage: mocks.postMessage } },
+    })
+
+    expect(ack).toHaveBeenCalledTimes(1)
+    expect(ack).toHaveBeenCalledWith({
+      response_action: 'errors',
+      errors: { purpose: expect.stringContaining('値を消してから') },
+    })
+    expect(mocks.submitEnrichment).not.toHaveBeenCalled()
   })
 
   it('権限欄が空の場合は permissions を送らない', async () => {
@@ -116,8 +167,6 @@ describe('enrichment_submit handler', () => {
       view: {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
         }),
         state: {
           values: {
@@ -145,8 +194,6 @@ describe('enrichment_submit handler', () => {
       view: {
         private_metadata: JSON.stringify({
           locationId: 'loc-1',
-          inboxItemId: 'inbox-1',
-          organizationId: 'org-1',
         }),
         state: {
           values: {

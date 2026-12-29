@@ -9,7 +9,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list'
 import { apiErrorMessage } from '@/lib/api-error'
 import { formatDate } from '@/lib/utils'
-import type { IssueLinkSummary, IssueSubject, TaskItem as ServerTaskItem } from '@seiton/db'
+import type { InputRequestSummary, IssueLinkSummary, IssueSubject, TaskItem as ServerTaskItem } from '@seiton/db'
 import { TASK_TYPE_LABELS, type TaskType } from '@/lib/task-types'
 
 /** API は Date を JSON で文字列として返すため、サーバー側の型の Date を string に置き換えたもの */
@@ -19,6 +19,7 @@ type Serialized<T> = {
 type SerializeUnion<T> = T extends object ? Serialized<T> : never
 
 export type TaskItem = SerializeUnion<ServerTaskItem>
+export type InputRequestItem = Serialized<InputRequestSummary>
 
 function formatRelativeTime(dateStr: string): string {
   const date = new Date(dateStr)
@@ -49,6 +50,7 @@ function formatOverdue(date: Date): string {
 // Record で網羅することで、タスク種別を追加した際に定義の追加をコンパイルエラーで強制する。
 // danger は、すでに使えない・使われてはいけない鍵が残っているもの
 const TASK_TYPE_TONES = {
+  leaked: 'danger',
   unlinked: 'warning',
   rotation_due: 'warning',
   expired: 'danger',
@@ -74,6 +76,10 @@ type TaskRowContent = {
   href: string
   serviceName: string
   title: string
+  /** 種別の中での状態。種別のバッジと違い、常に出す */
+  stateBadge?: React.ReactNode
+  /** 種別のバッジの色。省略すると種別の既定の色 */
+  typeTone?: BadgeTone
   /** 対象を見分けるための補足（サービス・種別など） */
   description?: React.ReactNode
   /** いつの話か（期限・経過） */
@@ -97,8 +103,59 @@ function credentialContent(
     title: task.credentialName ?? typeLabel,
     description: (task.credentialName || hint) && (
       <>
-        {task.credentialName && typeLabel}
-        {hint && <span className="ml-2 font-mono first:ml-0">••••{hint}</span>}
+        {task.credentialName && <span className="mr-2">{typeLabel}</span>}
+        {hint && <span className="font-mono">••••{hint}</span>}
+      </>
+    ),
+  }
+}
+
+type LeakedTaskItem = Extract<TaskItem, { taskType: 'leaked' }>
+
+function leakedContent(task: LeakedTaskItem): TaskRowContent {
+  if (task.state === 'not_connected') {
+    return {
+      href: '/integrations',
+      serviceName: task.serviceName,
+      title: `${task.serviceName} のキー ${task.keyCount} 件を台帳と照合できません`,
+      typeTone: 'warning',
+      guidance: `${task.serviceName} を接続すると、持ち主と、今も使えるかどうかを確かめられます`,
+    }
+  }
+  const hint = task.identifierHint.slice(-4)
+  const content: TaskRowContent =
+    task.state === 'unregistered'
+      ? {
+          href: `/inbox/leaks/${task.leakId}`,
+          serviceName: task.serviceName,
+          title: `${task.serviceName} / ${task.keyTypeName}`,
+          description: <span className="font-mono">••••{hint}</span>,
+          stateBadge: <Badge tone="danger">台帳になし</Badge>,
+          guidance: '接続済みのアカウントに見つからないキーです。持ち主を確かめてください',
+        }
+      : task.state === 'inactive'
+        ? {
+            ...credentialContent({ ...task, identifierHint: hint }),
+            stateBadge: <Badge tone="warning">無効化済み</Badge>,
+            typeTone: 'warning',
+            guidance: '発行元で有効に戻せる状態です。不要なら削除してください',
+          }
+        : {
+            ...credentialContent({ ...task, identifierHint: hint }),
+            guidance: task.isSynced
+              ? '今も使えるキーです。発行元で失効させてください'
+              : '発行元で失効させてから、アーカイブしてください',
+          }
+  return {
+    ...content,
+    ...(task.isDismissed && { stateBadge: <Badge>対応不要</Badge>, guidance: undefined }),
+    meta: (
+      <>
+        <span>
+          {task.repository}
+          {task.placeCount > 1 && ` ほか ${task.placeCount - 1} 箇所`}
+        </span>
+        <span>検出: {formatDate(task.detectedAt)}</span>
       </>
     ),
   }
@@ -108,6 +165,8 @@ function credentialContent(
 // 分岐の追加をコンパイルエラーで強制する
 function taskContent(task: TaskItem): TaskRowContent {
   switch (task.taskType) {
+    case 'leaked':
+      return leakedContent(task)
     case 'unlinked':
       return {
         href: locationHref(task.locationId),
@@ -202,12 +261,22 @@ function taskContent(task: TaskItem): TaskRowContent {
   }
 }
 
-/** タスクから Issue を作る対象。note_unattached は台帳の整理なので、Issue にしない */
+/** タスクから Issue を作る対象。note_unattached は台帳の整理なので、Issue にしない。
+ * 台帳にない漏洩したキーは、Issue を紐付ける Credential がない */
 export function taskIssueSubject(task: TaskItem): IssueSubject | null {
   if (task.taskType === 'note_unattached') return null
   if ('entity' in task) return { type: task.entity, id: task.entityId }
   if ('locationId' in task) return { type: 'location', id: task.locationId }
+  if (!('credentialId' in task)) return null
   return { type: 'credential', id: task.credentialId }
+}
+
+/** 一覧の中で行を見分けるキー */
+export function taskRowKey(task: TaskItem): string {
+  if ('entityId' in task) return `${task.taskType}-${task.entity}-${task.entityId}`
+  if ('locationId' in task) return `${task.taskType}-${task.locationId}`
+  if ('credentialId' in task) return `${task.taskType}-${task.credentialId}`
+  return task.state === 'unregistered' ? `leaked-${task.leakId}` : `leaked-${task.serviceName}`
 }
 
 /** Issue の状態と seiton の判定が食い違っているときに出す説明。開いていれば何も出さない */
@@ -224,6 +293,11 @@ export type TaskRowProps = {
   showType: boolean
   /** 対象に紐付いた Issue。同じ対象の行はすべて同じ Issue を出す */
   issueLink?: IssueLinkSummary | null
+  /** この Location の情報の入力を、Slack で誰かに依頼していれば渡す */
+  inputRequest?: InputRequestItem | null
+  /** 入力を依頼できるか */
+  canRequestInput?: boolean
+  onRequestInput?: (target: { locationId: string; title: string }) => void
   /** Issue の作成と、紐付けの解除ができるか */
   canManageIssues?: boolean
   /** 同じ対象の行のどれかで Issue を作成中か */
@@ -233,18 +307,29 @@ export type TaskRowProps = {
   onUnlink?: (link: IssueLinkSummary, title: string) => void
 }
 
+function inputRequestLabel({ requestedToName, status, requestedAt }: InputRequestItem): string {
+  return status === 'declined'
+    ? `${requestedToName} さんは「わからない」と回答`
+    : `${requestedToName} さんに依頼中（${formatRelativeTime(requestedAt)}）`
+}
+
 export function TaskRow({
   task,
   showType,
   issueLink = null,
+  inputRequest = null,
+  canRequestInput = false,
+  onRequestInput,
   canManageIssues = false,
   isCreatingIssue = false,
   onCreatingIssueChange,
   onIssueCreated,
   onUnlink,
 }: TaskRowProps) {
-  const { href, serviceName, title, description, meta, guidance } = taskContent(task)
+  const { href, serviceName, title, stateBadge, typeTone, description, meta, guidance } = taskContent(task)
   const subject = taskIssueSubject(task)
+  // 対応不要にしたものは、作成済みの Issue を見られるようにするだけで、新しくは作らせない
+  const isDismissed = 'isDismissed' in task && task.isDismissed
   const issueNote = issueLink && ISSUE_STATUS_NOTES[issueLink.status]
   const [error, setError] = useState<string | null>(null)
   // 同じ対象の別の行から作成できたら、この行に残っている失敗は古い
@@ -277,9 +362,16 @@ export function TaskRow({
       href={href}
       icon={<ServiceIcon serviceName={serviceName} className="h-5 w-5 shrink-0" />}
       title={title}
-      badge={showType && <Badge tone={TASK_TYPE_TONES[task.taskType]}>{TASK_TYPE_LABELS[task.taskType]}</Badge>}
+      badge={
+        <>
+          {showType && (
+            <Badge tone={typeTone ?? TASK_TYPE_TONES[task.taskType]}>{TASK_TYPE_LABELS[task.taskType]}</Badge>
+          )}
+          {stateBadge}
+        </>
+      }
       description={description}
-      guidance={guidance}
+      guidance={inputRequest ? inputRequestLabel(inputRequest) : guidance}
       meta={
         issueLink?.assignee ? (
           <>
@@ -291,23 +383,36 @@ export function TaskRow({
         )
       }
       actions={
-        subject &&
-        (issueLink ? (
+        subject && (
           <>
-            <ExternalLink href={issueLink.url} className="text-xs">
-              Issue #{issueLink.number}
-            </ExternalLink>
-            {canManageIssues && (
-              <IconButton label="Issue の紐付けを解除" icon={<Unlink />} onClick={() => onUnlink?.(issueLink, title)} />
+            {canRequestInput && task.taskType === 'unlinked' && (
+              <Button size="sm" onClick={() => onRequestInput?.({ locationId: task.locationId, title })}>
+                {inputRequest ? '依頼し直す' : '入力を依頼'}
+              </Button>
+            )}
+            {issueLink ? (
+              <>
+                <ExternalLink href={issueLink.url} className="text-xs">
+                  Issue #{issueLink.number}
+                </ExternalLink>
+                {canManageIssues && (
+                  <IconButton
+                    label="Issue の紐付けを解除"
+                    icon={<Unlink />}
+                    onClick={() => onUnlink?.(issueLink, title)}
+                  />
+                )}
+              </>
+            ) : (
+              canManageIssues &&
+              !isDismissed && (
+                <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => createIssue(subject)}>
+                  Issue を作成
+                </Button>
+              )
             )}
           </>
-        ) : (
-          canManageIssues && (
-            <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => createIssue(subject)}>
-              Issue を作成
-            </Button>
-          )
-        ))
+        )
       }
     >
       {issueNote && <p className="mt-2 text-xs text-warning">{issueNote}</p>}

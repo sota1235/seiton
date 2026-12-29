@@ -62,6 +62,14 @@ export function apiError(status: number, body: ApiErrorBody, baseUrl: string): C
           )
         : new CliError(serverCode ?? 'VALIDATION', serverMessage ?? 'Bad request.', EXIT_CODES.VALIDATION, extra)
     case 401:
+      if (serverCode === 'TOKEN_REUSED') {
+        return new CliError(
+          serverCode,
+          'This login was revoked because an old refresh token was used again. If you did not copy or restore the saved login yourself, it may have been stolen: tell the seiton admin. Run `seiton auth login` to log in again.',
+          EXIT_CODES.AUTH,
+          extra,
+        )
+      }
       return serverCode === 'TOKEN_EXPIRED' || serverCode === 'TOKEN_REVOKED'
         ? new CliError(
             serverCode,
@@ -95,6 +103,13 @@ export function apiError(status: number, body: ApiErrorBody, baseUrl: string): C
       )
     case 409:
       return new CliError(serverCode ?? 'CONFLICT', serverMessage ?? 'Conflict.', EXIT_CODES.CONFLICT, extra)
+    case 429:
+      return new CliError(
+        'RATE_LIMITED',
+        'Too many requests. Wait a minute, send fewer requests in parallel, and try again.',
+        EXIT_CODES.FAILURE,
+        extra,
+      )
     default:
       return new CliError(
         serverCode ?? 'SERVER',

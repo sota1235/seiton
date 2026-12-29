@@ -15,7 +15,7 @@ const ORDER: OptionDefinition = {
   choices: ['asc', 'desc'],
 }
 const PAGE: OptionDefinition = { flags: '--page <n>', description: 'page number', query: 'page', type: 'integer' }
-const HISTORY_OPTIONS: readonly OptionDefinition[] = [
+const PAGE_OPTIONS: readonly OptionDefinition[] = [
   PAGE,
   { flags: '--limit <n>', description: 'items per page (max 100)', query: 'limit', type: 'integer' },
 ]
@@ -43,6 +43,7 @@ export const READ_COMMANDS: readonly CommandDefinition[] = [
       STATUS,
       SERVICE,
       { flags: '--search <text>', description: 'filter by name (partial match)', query: 'search' },
+      { flags: '--hint <text>', description: 'filter by the last characters of the secret (exact match)', query: 'identifierHint' },
       ORDER,
     ],
     list: {
@@ -70,7 +71,7 @@ export const READ_COMMANDS: readonly CommandDefinition[] = [
     description: 'Show the change history of a credential',
     args: ['id'],
     path: '/api/inventory/credentials/:id/history',
-    options: HISTORY_OPTIONS,
+    options: PAGE_OPTIONS,
     list: HISTORY_VIEW,
   },
 
@@ -115,7 +116,7 @@ export const READ_COMMANDS: readonly CommandDefinition[] = [
     args: ['id'],
     path: '/api/inventory/:id/history',
     reservedIds: LOCATION_RESERVED_IDS,
-    options: HISTORY_OPTIONS,
+    options: PAGE_OPTIONS,
     list: HISTORY_VIEW,
   },
 
@@ -149,7 +150,7 @@ export const READ_COMMANDS: readonly CommandDefinition[] = [
     description: 'Show the change history of a note',
     args: ['id'],
     path: '/api/notes/:id/history',
-    options: HISTORY_OPTIONS,
+    options: PAGE_OPTIONS,
     list: HISTORY_VIEW,
   },
 
@@ -176,9 +177,11 @@ export const READ_COMMANDS: readonly CommandDefinition[] = [
           'dead_key_deployed',
           'integration_disconnected',
           'archived_but_present',
+          'leaked',
         ],
       },
       { flags: '--my-task', description: 'only tasks assigned to you', query: 'myTask', type: 'boolean' },
+      ...PAGE_OPTIONS,
     ],
     list: {
       key: 'tasks',

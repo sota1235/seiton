@@ -41,7 +41,7 @@ seiton は GitHub App として Organization に接続し、以下をスキャ�
 
 ## 3. App ID を控える
 
-作成直後に表示される App の設定画面（**General**）の冒頭に **App ID** が表示されます。この数値を控えてください。
+作成直後に表示される App の設定画面（**General**）の冒頭に **App ID** が表示されます。この数値を控えてください。近くに表示される **Client ID** は使えません。
 
 ## 4. Private Key を生成する
 

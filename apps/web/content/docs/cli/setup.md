@@ -30,7 +30,16 @@ seiton --version
 2. ブラウザに **CLI のログインを承認** 画面が開きます。**スコープ** と **有効期限** を確認して承認します。登録や更新をするなら、スコープは **読み取りと書き込み** を選びます
 3. 端末に戻り、`seiton whoami` で自分の名前が表示されることを確認します
 
-承認すると API トークンが発行され、OS のキーチェーンに保存されます。トークンは **Settings** 画面の **API トークン** タブに表示されます。
+承認すると、ログイン情報が OS のキーチェーンに保存されます。**Settings** 画面の **API トークン** タブには「CLI のログイン」として表示されます。
+
+ログイン情報は 1 時間ごとに自動で更新されます。次のときはログインが切れるので、もう一度 `seiton auth login` を実行してください。
+
+- 承認したときに選んだ **有効期限** が来た
+- 30 日間使わなかった
+- **API トークン** タブで失効した
+- 古いログイン情報がもう一度使われた（エラーの `TOKEN_REUSED`）。端末のバックアップを戻したときなどに起こります。心当たりがなければログイン情報が盗まれた可能性があるため、seiton の管理者に伝えてください
+
+CLI 0.1.0 では新しくログインできません。`npm install -g @sota1235/seiton-cli@latest` で更新してください。
 
 ブラウザのない環境では、[API トークンを発行](/docs/settings/api-tokens)して標準入力から渡します。
 
@@ -39,7 +48,7 @@ seiton auth login --base-url https://<seiton の URL> --with-token < token.txt
 rm token.txt
 ```
 
-キーチェーンを使えない環境では、警告を表示したうえで、トークンを `~/.config/seiton/credentials.json`（本人だけが読めるファイル）に保存します。
+キーチェーンを使えない環境では、警告を表示したうえで、ログイン情報を `~/.config/seiton/credentials.json`（本人だけが読めるファイル）に保存します。
 
 CI では、環境変数 `SEITON_BASE_URL` と `SEITON_TOKEN` を設定すればログインは不要です。トークンは CI のシークレットに登録し、変更をしないなら **読み取りのみ** のスコープで発行してください。
 
@@ -69,14 +78,48 @@ seiton location list --search <設置先の名前>
 seiton link create --credential <Credential の ID> --location <Location の ID>
 ```
 
-**キーの値そのものは渡さないでください。** `--hint` に渡すのは末尾の 4 文字だけです。
+**キーの値そのものは渡さないでください。** `--hint` に渡すのは末尾の 4 文字だけです。GitHub や OpenAI のトークンなど形で見分けられる値は、用途やノートの本文に入っていても送信前に拒否しますが、すべての値を見つけられるわけではありません。
 
 アーカイブや紐付けの解除など影響の大きい操作には `--yes` が必要です。`--dry-run` を付けると、送信せずに内容を確認できます。すべてのコマンドは `seiton --help` で確認できます。
 
+## 漏洩したキーを取り込む
+
+[gitleaks](https://github.com/gitleaks/gitleaks) が Git の履歴から見つけたキーを、seiton に登録済みの Credential と突き合わせます。対象は AWS の IAM アクセスキーと、Google Cloud のサービスアカウントキーです。スコープが **読み取りと書き込み** のトークンが必要です。
+
+調べるリポジトリの中で、次のコマンドを実行します。
+
+```bash
+gitleaks git --redact --report-format json --report-path report.json
+seiton leak import report.json
+```
+
+seiton に送るのは、キーの ID と見つかった場所（リポジトリとそのホスト・パス・行番号・コミット）だけです。**キーの値は送りません。** 送る内容は `--dry-run` で確認できます。
+
+| 出力の項目 | 内容 |
+| --- | --- |
+| `created` / `updated` | 新しく見つかった場所の数と、取り込み済みの場所の数 |
+| `keys.inInventory` | seiton に登録されているキーの数 |
+| `keys.notInInventory` | seiton に登録されていないキーの数 |
+| `skipped` | 取り込めなかったものの場所と理由。ID が分からない秘密鍵（`no_key_id`）や、AWS の一時的な認証情報（`temporary_credential`）など |
+| `unsupportedRules` | 対象外の種類のキーが見つかった件数 |
+
+- 履歴の一部しかないクローンでは、調べられなかった履歴があるため、失敗として終了します。`git fetch --unshallow` で履歴をすべて取得してから、gitleaks からやり直してください
+- リポジトリの名前は `origin` の URL から求めます。求められないときは `--repository <owner/repo>` で指定します
+
+取り込んだキーは **Task** 画面の「漏洩」に表示されます。見かたと対応のしかたは [漏洩したキーに対応する](/docs/inventory/leaked-keys) を参照してください。
+
 ## AI エージェントから使う
 
-`seiton agent-guide` の出力を `AGENTS.md` や `CLAUDE.md` に貼ると、エージェントが CLI の使い方を把握できます。Claude Code のスキルとして使う場合は `seiton agent-guide --skill` の出力を `SKILL.md` に保存します。
+Claude Code や Cursor などに MCP サーバーとして設定できます。手順は [AI エージェントから使う](/docs/cli/agents) を参照してください。
 
 ## 使うのをやめる
 
-`seiton auth logout` は、手元に保存したトークンを消すだけです。トークンを無効にするには、**Settings** 画面の **API トークン** タブで **失効する** を選びます。
+`seiton auth logout` を実行すると、手元に保存したログイン情報を消し、サーバー側でも失効します。`seiton auth login` でログインし直したときも、前のログインは自動で失効します。
+
+端末をなくしたときなど、CLI を使えない場合は、**Settings** 画面の **API トークン** タブで **失効する** を選びます。管理者は他のメンバーのログインも失効できます。
+
+次の場合は失効されません。不要になったら、**Settings** 画面の **API トークン** タブで **失効する** を選んでください。
+
+- `--with-token` で渡したトークン（CI や別の端末でも使っている可能性があるため）
+- CLI 0.1.0 でログインしたときのトークン
+- 通信できないなどの理由で失効に失敗したとき（警告が表示されます）

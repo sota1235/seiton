@@ -6,12 +6,15 @@ const fromNow = (days: number) => new Date(Date.now() + days * day).toISOString(
 
 const base: ApiTokenItem = {
   id: 'tok-1',
+  kind: 'personal',
   name: 'claude-code on macbook',
   identifierHint: 'x7Kq',
   scope: 'write',
   expiresAt: fromNow(60),
   lastUsedAt: fromNow(-1),
   revokedAt: null,
+  revokedReason: null,
+  maxExpiresAt: null,
   user: { id: 'user-1', name: 'Alice' },
 }
 
@@ -32,6 +35,24 @@ export const Default: Story = {
       { ...base, id: 'tok-2', name: 'ci', scope: 'read', lastUsedAt: null },
       { ...base, id: 'tok-3', name: 'old laptop', expiresAt: fromNow(-3) },
       { ...base, id: 'tok-4', name: 'lost laptop', revokedAt: fromNow(-10) },
+    ],
+  },
+}
+
+/** CLI のブラウザログイン。1 件につき 1 行で、更新しても増えない */
+export const CliLogin: Story = {
+  args: {
+    tokens: [
+      { ...base, kind: 'cli', name: 'seiton CLI', expiresAt: fromNow(30), maxExpiresAt: fromNow(80) },
+      {
+        ...base,
+        id: 'tok-2',
+        kind: 'cli',
+        name: 'old laptop',
+        maxExpiresAt: fromNow(80),
+        revokedAt: fromNow(-1),
+        revokedReason: 'refresh_token_reuse',
+      },
     ],
   },
 }

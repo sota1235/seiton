@@ -1,11 +1,16 @@
 import { test, expect } from '@playwright/test'
+import { E2E_ADMIN_USER } from './env'
 import {
+  assignLocationToIntegration,
   createCredential,
   createLocation,
   createServiceFixture,
+  createTeam,
   seedCredentialIssuerState,
   seedIntegrationOnly,
   seedLocationArchivedByDisabledApi,
+  seedLocationOwnersFromLabels,
+  showOnlyTasks,
   uniqueName,
 } from './helpers'
 
@@ -192,6 +197,8 @@ test.describe('発行元同期の状態と操作ガード', () => {
     // スキャナが発行元での失効を検知した状態にすると、督促（廃止予定）は自動で解消される
     await seedCredentialIssuerState(credential.id, { issuerStatus: 'revoked' })
     await page.reload()
+    // 一覧の読み込み中に成立しないよう、読み込みが終わると出る件数つきのタブを待つ
+    await expect(page.getByRole('button', { name: /^すべて \d+/ })).toBeVisible()
     await expect(pendingCard).toBeHidden()
 
     await page.goto('/inbox?tab=issuer_dead')
@@ -319,6 +326,7 @@ test.describe('モバイル幅の Task 一覧', () => {
     )
     expect(planRes.ok()).toBe(true)
 
+    await showOnlyTasks(page, fixture.serviceName)
     // バッジは「すべて」のタブで出る
     await page.goto('/inbox')
     // 同じ Credential が「Note未紐付け」にも出るため、種別でも絞る
@@ -343,4 +351,37 @@ test.describe('モバイル幅の Task 一覧', () => {
       )
       .toBeLessThanOrEqual(0)
   })
+})
+
+test('ラベルから設定されたオーナーチームと管理者を表示し、管理者は画面から外せない', async ({
+  page,
+  request,
+}) => {
+  const fixture = await createServiceFixture(request)
+  const location = await createLocation(request, fixture, uniqueName('labeled-secret'))
+  const { integrationId } = await seedIntegrationOnly(uniqueName('LabelInt'), 'aws')
+  await assignLocationToIntegration(location.id, integrationId)
+  const teamName = uniqueName('LabelTeam')
+  const team = await createTeam(request, teamName)
+  await seedLocationOwnersFromLabels(location.id, {
+    teamId: team.id,
+    adminUserId: E2E_ADMIN_USER.id,
+  })
+
+  await page.goto(`/inventory/${location.id}`)
+  await expect(page.getByText(teamName)).toBeVisible()
+  await expect(page.getByText('ラベルから設定')).toBeVisible()
+  const removeButton = page.getByRole('button', { name: `${E2E_ADMIN_USER.name} を管理者から外す` })
+  await expect(removeButton).toBeDisabled()
+  // 「最後の管理者」ではなく、ラベルが理由で外せないことを伝える
+  await expect(removeButton).toHaveAttribute(
+    'title',
+    '外すには、接続先のラベルを変更してからスキャンしてください',
+  )
+
+  // 画面の無効化だけに頼らず、API でも拒否する
+  const res = await request.delete(`/api/inventory/${location.id}/admins`, {
+    data: { userId: E2E_ADMIN_USER.id },
+  })
+  expect(res.status()).toBe(409)
 })

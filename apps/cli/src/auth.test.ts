@@ -3,24 +3,22 @@ import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from 'no
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { waitForApproval } from './browser-login'
-import { BASE_URL, createTestCli, jsonResponse, ME, TOKEN, TOKEN_INFO } from './test-helpers'
+import {
+  accessToken,
+  approveInBrowser,
+  BASE_URL,
+  createTestCli,
+  issuedLogin,
+  jsonResponse,
+  ME,
+  refreshToken,
+  TOKEN,
+} from './test-helpers'
 
 type TestCli = ReturnType<typeof createTestCli>
 
 const readConfig = (cli: TestCli) => readFileSync(path.join(cli.configDir, 'config.json'), 'utf8')
 const credentialsFile = (cli: TestCli) => path.join(cli.configDir, 'credentials.json')
-
-/** ブラウザの代わりに、承認画面の URL を受け取ってコールバックを呼ぶ */
-function approveInBrowser(cli: TestCli, extra: Record<string, string> = {}) {
-  const seen: { authorize?: URL } = {}
-  cli.deps.openBrowser = (value) => {
-    const url = new URL(value)
-    seen.authorize = url
-    const query = new URLSearchParams({ code: 'the-code', state: url.searchParams.get('state')!, ...extra })
-    void fetch(`http://127.0.0.1:${url.searchParams.get('port')}/callback?${query}`)
-  }
-  return seen
-}
 
 async function loginWithToken(cli: TestCli, ...options: string[]) {
   cli.deps.readStdin = async () => `${TOKEN}\n`
@@ -33,7 +31,7 @@ describe('auth login（ブラウザ）', () => {
     const cli = createTestCli()
     const browser = approveInBrowser(cli)
     cli.fetchMock
-      .mockResolvedValueOnce(jsonResponse({ token: TOKEN_INFO, value: TOKEN }, 201))
+      .mockResolvedValueOnce(jsonResponse(issuedLogin(1), 201))
       .mockResolvedValueOnce(jsonResponse(ME))
 
     const { exitCode, stdout, stderr } = await cli.run('auth', 'login', '--base-url', `${BASE_URL}/`)
@@ -52,12 +50,19 @@ describe('auth login（ブラウザ）', () => {
       browser.authorize?.searchParams.get('code_challenge'),
     )
 
-    expect(cli.keyring.values.get('default')).toBe(TOKEN)
+    expect(JSON.parse(cli.keyring.values.get('default')!)).toMatchObject({
+      baseUrl: BASE_URL,
+      accessToken: accessToken(1),
+      refreshToken: refreshToken(1),
+    })
     expect(existsSync(credentialsFile(cli))).toBe(false)
-    for (const text of [stdout, stderr, readConfig(cli)]) expect(text).not.toContain(TOKEN)
+    for (const text of [stdout, stderr, readConfig(cli)]) {
+      expect(text).not.toContain(accessToken(1))
+      expect(text).not.toContain(refreshToken(1))
+    }
     expect(JSON.parse(readConfig(cli)).profiles.default).toMatchObject({
       baseUrl: BASE_URL,
-      token: { storage: 'keyring', name: 'laptop', identifierHint: 'WXYZ' },
+      token: { storage: 'keyring', name: 'laptop-1', scope: 'read' },
     })
   })
 
@@ -204,12 +209,15 @@ describe('トークンの保管', () => {
 })
 
 describe('auth logout', () => {
-  it('保存したトークンを消し、サーバー側では有効なままだと伝える', async () => {
+  it('--with-token で渡されたトークンは、消すだけで失効しない', async () => {
     const cli = createTestCli()
     await loginWithToken(cli)
-    const { exitCode, stderr } = await cli.run('auth', 'logout')
+    cli.fetchMock.mockClear()
+    const { exitCode, stdout, stderr } = await cli.run('auth', 'logout')
     expect(exitCode).toBe(0)
-    expect(stderr).toContain('still valid')
+    expect(JSON.parse(stdout)).toEqual({ loggedOut: true, revoked: false })
+    expect(stderr).toContain('was not revoked')
+    expect(cli.fetchMock).not.toHaveBeenCalled()
     expect(cli.keyring.values.size).toBe(0)
     expect((await cli.run('whoami')).exitCode).toBe(3)
   })
@@ -276,7 +284,7 @@ describe('前段プロキシの通過', () => {
       String(url).includes(':signJwt')
         ? jsonResponse({ signedJwt: 'signed' })
         : String(url).endsWith('/exchange')
-          ? jsonResponse({ token: TOKEN_INFO, value: TOKEN }, 201)
+          ? jsonResponse(issuedLogin(1), 201)
           : jsonResponse(ME),
     )
   const savedProxyAuth = (cli: TestCli) => JSON.parse(readConfig(cli)).profiles.default.proxyAuth

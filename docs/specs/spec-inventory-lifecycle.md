@@ -59,6 +59,7 @@ stateDiagram
 | `issuer_missing_since` | timestamptz | スキャナのみ | 正常なスキャンで一覧から消えていた最初の時刻。再検出でクリア。`issuer_status` は消さず最後の既知値を保持する |
 | `issuer_synced_at` | timestamptz | スキャナのみ | 発行元の情報を最後に正常取得できた時刻 |
 | `planned_action` | varchar(50) | 人間のみ | 廃止予定の宣言。当面は `revoke` のみ |
+| `replaces_credential_id` | varchar(36) FK→identity_credentials | 人間のみ | 入れ替え元（前に使っていたキー）。§13 を参照 |
 
 `status` は `'active' | 'archived'` に変更（`revoked` は `archived` へ移行、デッド値 `inactive` は廃止。§10）。
 
@@ -78,6 +79,7 @@ stateDiagram
 | `status`（台帳ライフサイクル） | ✅（ガードあり） | Location のみ ✅ |
 | `issuer_*` 各列 | ❌（UI/API に書き込み口なし） | ✅ |
 | `planned_action` | ✅ | ❌（ただし読み取りは可） |
+| `replaces_credential_id` | ✅ | ❌ |
 | `purpose` / `sensitivityLevel` 等の enrichment 項目 | ✅ | 作成時の初期値のみ（既存方針を維持） |
 | `last_used_at` | ❌ | ✅（`shouldUpdateLastUsedAt` で前進のみ） |
 
@@ -109,6 +111,7 @@ stateDiagram
 | 6 | Location / Credential | 由来のインテグレーションが `disconnected` | 同期が止まっている。再接続かアーカイブを判断 |
 | 7 | Credential | `status=archived` AND 由来のインテグレーションが接続中 AND 発行元に存在（#1 と同条件） | アーカイブ後も発行元にキーが残っている。§7 のガードにより通常は起きないが、切断中のアーカイブ→再接続や過去データで発生する。発行元で失効・削除するか、使うなら復元を促す |
 
+- 「ローテーション」と「期限が近い」には、新しいキーに入れ替え済みの Credential を含めない（失効させるだけなので、更新を促さない）。「期限切れ」には含める。
 - #1 の督促タスクは、発行元で失効または消失が確認された時点で条件が自動的に偽になる（クリア処理は不要）。
 - #4 は「一度も設置先が登録されていない」ものを含まない（リンク 1 件以上が条件）。Anthropic のように設計上 Location を作らない連携の Credential が誤検知されないため。
 - `nhi_links` はいかなる操作でも削除しない（従来の `revokeCredential` によるリンク削除は廃止。#4 / #5 の導出に必要）。
@@ -160,6 +163,10 @@ stateDiagram
 |---|---|---|---|
 | **切断（データ保持）** | `status='disconnected'` に更新（行は残す。接続履歴として参照可能。接続用認証情報は credentials DB から従来どおり削除） | `status` は変更しない。要対応 #6（切断済み連携由来）として表示 | 一時的な切断・付け替え |
 | **切断（関連データも削除）** | 行を hard delete | スキャン検出分を hard delete（Location にリンクされた Credential に加え、`source_integration_id` で同期していた Location を持たない Credential も対象。従来どおりの除外条件: 手動登録・他インテグレーション管理・他 Location にもリンクされた Credential は消さず、`source_integration_id` だけを外して手動管理に戻す） | サービス解約・作り直し |
+
+認証情報は credentials DB にあり、切断と 1 つのトランザクションにはできない。切断を確定する直前に削除し、失敗したら切断も取り消す。切断した後に削除だけが失敗すると、接続が画面から消え、鍵を消す手段がなくなるため。
+
+切断は、接続を対象とする監査ログ（`integration.disconnect`）に、実行者・接続の種別・名前・設定と、関連データを削除したか（削除した件数）を残す。行を削除しても、誰がどの接続を切断したかを `/integrations/history` で追える。接続の作成は `integration.create`、認証情報を保存できずに取り消した作成は `integration.create_cancel` として残す。
 
 **再接続時の引き取り（Phase C の検討事項）**: 切断（データ保持）後に同種のインテグレーションを再接続すると、スキャナは新しい `integration_id` で Location を再作成し、旧行が孤児として残る。スキャン時の突合で「同一 org・同一タイプ・同一 identifier の Location が切断済みインテグレーション配下にあれば `integration_id` を付け替えて引き取る」挙動を Phase C で検討する。
 
@@ -241,3 +248,24 @@ stateDiagram
 | 手動管理 Credential のアーカイブ | ガードなしで許可 | 実態を検証できない以上、人間の判断に委ねるしかない（ユーザー了承済み） |
 | 自動検出 Credential（状態 API なし）のアーカイブ | 発行元に存在する間は拒否（2026-09 追加） | スキャナは一覧から存在を確認できており、「存在を検知できているのにアーカイブできる」は revoke 忘れ事故そのもの。再検知しても archived を復元しないため、隠れたままになる問題があった。`issuer_status` ではなく `issuer_missing_since` で「消えた」を判定する |
 | 再検知時の archived 行の扱い | 自動復元しない。要対応 #7 で知らせる | 人間が判断してアーカイブしたものを機械が戻すと意図が消える。ガードにより通常は発生しない |
+
+## 13. キーの入れ替え
+
+ローテーションで別のキーが発行されたとき、古い Credential の情報を新しい Credential に引き継ぐ。決めた理由は [ADR 034](../adr/034-credential-replacement.md) を参照。
+
+- 新しい Credential の `replaces_credential_id` に古い Credential の ID を入れる。一意制約により、1 つのキーの入れ替え先は 1 つだけになる
+- 実行できる条件: 両方が同じ組織・サービス・キータイプで `active`、どちらもセルフインベントリの管理行ではない、古いキーに入れ替え先がない、新しいキーが入れ替え元にも入れ替え先にもなっていない
+- 引き継ぐ項目（それぞれ外せる）
+
+| 項目 | 動作 |
+|---|---|
+| Location の紐付け | アーカイブ済みとシステム管理のものを除き、新しいキーにも紐付ける。古いキーの紐付けは残す |
+| 管理者とオーナーチーム | 管理者は追加だけを行う。組織から外れた人は含めない。オーナーチームは上書きする |
+| 用途 | 上書きする |
+| 機密レベルとローテーション間隔 | 上書きする |
+| ノート | `active` のノートのうち、操作した人が変更できるものに新しいキーを追加する |
+
+- 古いキーで未設定の項目は、新しいキーの値を変えない
+- 同時に古いキーを `planned_action = 'revoke'` にできる（既定で選ばれている）
+- ローテーションの期日は、新しいキーの `last_rotated_at`、なければ `created_at` から数える（ほかの Credential と同じ）
+- 取り消すと `replaces_credential_id` だけを null に戻す

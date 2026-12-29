@@ -38,6 +38,10 @@ export const identityLocationsRelations = relations(identityLocations, ({ many, 
     fields: [identityLocations.typeId],
     references: [locationTypes.id],
   }),
+  ownerTeam: one(teams, {
+    fields: [identityLocations.ownerTeamId],
+    references: [teams.id],
+  }),
   // セルフインベントリの管理元インテグレーション（integration とは別の関係）
   managedIntegration: one(integrations, {
     fields: [identityLocations.managedIntegrationId],

@@ -14,6 +14,8 @@ type CreateIntegrationDialogProps = {
   onCreated: () => void
   /** AWS の接続フォームに表示する ExternalId */
   awsExternalId: string
+  /** Claude の接続フォームで、キーレスを選べるようにするか */
+  anthropicKeylessEnabled?: boolean
 }
 
 const defaultDisplayNames = INTEGRATION_TYPE_LABELS
@@ -24,6 +26,7 @@ export function CreateIntegrationDialog({
   integrationType,
   onCreated,
   awsExternalId,
+  anthropicKeylessEnabled = false,
 }: CreateIntegrationDialogProps) {
   const [displayName, setDisplayName] = useState(defaultDisplayNames[integrationType] ?? '')
   const [issueRepository, setIssueRepository] = useState('')
@@ -168,6 +171,7 @@ export function CreateIntegrationDialog({
         )}
         {integrationType === 'anthropic' && (
           <AnthropicCredentialForm
+            keylessEnabled={anthropicKeylessEnabled}
             onSubmit={handleCredentialSubmit}
             isSaving={isSaving}
             error={error}

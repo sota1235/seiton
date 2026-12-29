@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import NextLink from 'next/link'
 import { useState } from 'react'
-import { ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl } from '@seiton/shared'
+import { AWS_ALL_REGIONS, ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl, supportsOwnerLabels, type OwnerLabelKeys } from '@seiton/shared'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { ExternalLink } from '@/components/external-link'
@@ -14,6 +14,7 @@ import { gcpAuthMethodLabel, usesStoredCredential } from '../../integration-summ
 import { AWSConfigDialog } from '../../components/aws-config-dialog'
 import { CredentialDialog } from '../../components/credential-dialog'
 import { IssueRepositoryDialog } from '../../components/issue-repository-dialog'
+import { OwnerLabelsDialog } from '../../components/owner-labels-dialog'
 import { RenameIntegrationDialog } from '../../components/rename-integration-dialog'
 import { DeleteIntegrationDialog } from './delete-integration-dialog'
 import { useIntegrationScanContext } from './integration-scan-provider'
@@ -33,17 +34,23 @@ export type IntegrationOverviewIntegration = {
 export function IntegrationOverview({
   integration,
   info,
+  ownerLabelKeys,
   awsExternalId,
   hasCredential,
+  anthropicKeylessEnabled = false,
   managedCredentialId,
   canUpdate,
   canDelete,
 }: {
   integration: IntegrationOverviewIntegration
   info: IntegrationInfoBundle
+  /** オーナーチームと管理者を読み取るラベルのキー */
+  ownerLabelKeys: OwnerLabelKeys
   /** AWS のロールの信頼ポリシーに設定してもらう ExternalId */
   awsExternalId: string
   hasCredential: boolean
+  /** 認証情報の更新で、Claude のキーレスを選べるようにするか */
+  anthropicKeylessEnabled?: boolean
   /** 預けた認証情報を表すセルフインベントリの管理 Credential ID（インベントリで見るリンク用） */
   managedCredentialId: string | null
   canUpdate: boolean
@@ -54,6 +61,7 @@ export function IntegrationOverview({
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
   const [showAWSConfigDialog, setShowAWSConfigDialog] = useState(false)
   const [showRepositoryDialog, setShowRepositoryDialog] = useState(false)
+  const [showOwnerLabelsDialog, setShowOwnerLabelsDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -87,7 +95,7 @@ export function IntegrationOverview({
     router.push('/integrations')
   }
 
-  const { gitHubInfo, gcpInfo, cloudflareInfo, awsInfo, onePasswordInfo, devinInfo, gitHubIssuesInfo } = info
+  const { gitHubInfo, gcpInfo, cloudflareInfo, awsInfo, onePasswordInfo, devinInfo, gitHubIssuesInfo, anthropicInfo } = info
 
   return (
     <div className="space-y-6">
@@ -190,6 +198,21 @@ export function IntegrationOverview({
             </Row>
           )}
 
+          {integration.type === 'anthropic' && anthropicInfo && (
+            <>
+              <Row label="認証方式">キーレス</Row>
+              <Row label="Organization ID">
+                {anthropicInfo.organizationId && <Mono>{anthropicInfo.organizationId}</Mono>}
+              </Row>
+              <Row label="ルール ID">
+                {anthropicInfo.federationRuleId && <Mono>{anthropicInfo.federationRuleId}</Mono>}
+              </Row>
+              <Row label="Service Account">
+                {anthropicInfo.serviceAccountEmail && <Mono>{anthropicInfo.serviceAccountEmail}</Mono>}
+              </Row>
+            </>
+          )}
+
           {integration.type === 'devin' && devinInfo && (
             <Row label="スキャン範囲">
               {devinInfo.organizationId ? <Mono>{devinInfo.organizationId}</Mono> : 'Enterprise 全体'}
@@ -204,7 +227,13 @@ export function IntegrationOverview({
               >
                 {awsInfo?.roleArn ? <Mono>{awsInfo.roleArn}</Mono> : null}
               </Row>
-              <Row label="リージョン">{awsInfo?.region ? <Mono>{awsInfo.region}</Mono> : null}</Row>
+              <Row label="リージョン">
+                {awsInfo?.regions === AWS_ALL_REGIONS ? (
+                  'すべてのリージョン'
+                ) : awsInfo?.regions.length ? (
+                  <Mono>{awsInfo.regions.join(', ')}</Mono>
+                ) : null}
+              </Row>
               <Row label="ExternalId"><Mono>{awsExternalId}</Mono></Row>
             </>
           )}
@@ -243,6 +272,18 @@ export function IntegrationOverview({
               <Row label="Installation ID">
                 {gitHubIssuesInfo.installationId && <Mono>{gitHubIssuesInfo.installationId}</Mono>}
               </Row>
+            </>
+          )}
+
+          {supportsOwnerLabels(integration.type) && (
+            <>
+              <Row
+                label="チームのラベル"
+                action={canEdit && <RowButton onClick={() => setShowOwnerLabelsDialog(true)}>変更する</RowButton>}
+              >
+                {ownerLabelKeys.team && <Mono>{ownerLabelKeys.team}</Mono>}
+              </Row>
+              <Row label="管理者のラベル">{ownerLabelKeys.admin && <Mono>{ownerLabelKeys.admin}</Mono>}</Row>
             </>
           )}
         </dl>
@@ -297,7 +338,7 @@ export function IntegrationOverview({
         onClose={() => setShowAWSConfigDialog(false)}
         integrationId={integration.id}
         currentRoleArn={awsInfo?.roleArn ?? null}
-        currentRegion={awsInfo?.region ?? null}
+        currentRegions={awsInfo?.regions ?? []}
         externalId={awsExternalId}
         onSaved={() => router.refresh()}
       />
@@ -308,6 +349,7 @@ export function IntegrationOverview({
         integrationId={integration.id}
         integrationType={integration.type}
         hasExistingCredential={hasCredential}
+        anthropicKeylessEnabled={anthropicKeylessEnabled}
         onSaved={() => router.refresh()}
       />
 
@@ -321,9 +363,19 @@ export function IntegrationOverview({
         />
       )}
 
+      <OwnerLabelsDialog
+        open={showOwnerLabelsDialog}
+        onClose={() => setShowOwnerLabelsDialog(false)}
+        integrationId={integration.id}
+        integrationType={integration.type}
+        currentKeys={ownerLabelKeys}
+        onSaved={() => router.refresh()}
+      />
+
       <DeleteIntegrationDialog
         open={showDeleteDialog}
         integrationType={integration.type}
+        isAnthropicKeyless={anthropicInfo !== null}
         onClose={() => setShowDeleteDialog(false)}
         integrationName={integration.displayName}
         onConfirm={handleDelete}

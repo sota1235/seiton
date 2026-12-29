@@ -99,6 +99,7 @@ export function OnePasswordSyncTargetsDialog({
       setTargets(null)
       setCheckedIds(new Set())
       setActionError(null)
+      setActionNotice(null)
       setConfirmingUnsyncId(null)
       setSyncTag(currentSyncTag ?? '')
       setAccountUrl(currentAccountUrl ?? '')
@@ -147,6 +148,7 @@ export function OnePasswordSyncTargetsDialog({
   async function deleteTarget(targetId: string) {
     setIsApplying(true)
     setActionError(null)
+    setActionNotice(null)
     try {
       const res = await fetch(
         `/api/integrations/${integrationId}/onepassword/sync-targets/${targetId}`,

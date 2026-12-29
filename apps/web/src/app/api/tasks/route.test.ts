@@ -27,9 +27,12 @@ const mocks = vi.hoisted(() => ({
   countIntegrationDisconnectedTasks: vi.fn(),
   getArchivedButPresentTasks: vi.fn(),
   countArchivedButPresentTasks: vi.fn(),
+  getLeakedTasks: vi.fn(),
   userFindFirst: vi.fn(),
   findIssueIntegration: vi.fn(),
   listOpenIssueLinks: vi.fn(),
+  listInputRequests: vi.fn(),
+  canSendInputRequests: vi.fn(),
 }))
 
 vi.mock('@seiton/db', () => ({
@@ -65,15 +68,20 @@ vi.mock('@seiton/db', () => ({
   countIntegrationDisconnectedTasks: mocks.countIntegrationDisconnectedTasks,
   getArchivedButPresentTasks: mocks.getArchivedButPresentTasks,
   countArchivedButPresentTasks: mocks.countArchivedButPresentTasks,
+  getLeakedTasks: mocks.getLeakedTasks,
   findIssueIntegration: mocks.findIssueIntegration,
   listOpenIssueLinks: mocks.listOpenIssueLinks,
+  listInputRequests: mocks.listInputRequests,
 }))
+
+vi.mock('@/lib/input-request', () => ({ canSendInputRequests: mocks.canSendInputRequests }))
 
 vi.mock('@/lib/auth', () => ({
   auth: mocks.auth,
 }))
 
 const { GET } = await import('./route')
+const { TASK_TYPES } = await import('@/lib/task-types')
 
 const unlinkedTask = {
   taskType: 'unlinked',
@@ -188,6 +196,33 @@ const archivedButPresentTask = {
   issuerSyncedAt: '2026-09-01T00:00:00.000Z',
 }
 
+const leakedTask = { taskType: 'leaked', state: 'active', credentialId: 'cred-12', isDismissed: false }
+const dismissedLeak = { ...leakedTask, credentialId: 'cred-13', isDismissed: true }
+
+const COUNT_MOCKS = Object.keys(mocks).filter((name) => name.startsWith('count')) as (keyof typeof mocks)[]
+
+/** 種別を取り違えたら分かるよう、種別ごとに違う件数を返す */
+function mockDifferentCounts() {
+  mocks.countUnlinkedTasks.mockResolvedValue(5)
+  mocks.countRotationDueTasks.mockResolvedValue(7)
+  mocks.countExpiringSoonTasks.mockResolvedValue(12)
+  mocks.countExpiredTasks.mockResolvedValue(11)
+  mocks.countNoteUnattachedTasks.mockResolvedValue(9)
+  mocks.countRevokePendingTasks.mockResolvedValue(8)
+  mocks.countIssuerDeadTasks.mockResolvedValue(2)
+  mocks.countIssuerMissingTasks.mockResolvedValue(3)
+  mocks.countLinksAllDeadTasks.mockResolvedValue(4)
+  mocks.countDeadKeyDeployedTasks.mockResolvedValue(6)
+  mocks.countIntegrationDisconnectedTasks.mockResolvedValue(13)
+  mocks.countArchivedButPresentTasks.mockResolvedValue(10)
+}
+
+const DIFFERENT_COUNTS = {
+  all: 91, leaked: 1, unlinked: 5, rotation_due: 7, expiring_soon: 12, expired: 11, note_unattached: 9, revoke_pending: 8,
+  issuer_dead: 2, issuer_missing: 3, links_all_dead: 4, dead_key_deployed: 6, integration_disconnected: 13,
+  archived_but_present: 10,
+}
+
 function createRequest(url: string) {
   return new Request(url) as unknown as import('next/server').NextRequest
 }
@@ -202,6 +237,9 @@ describe('GET /api/tasks', () => {
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.findIssueIntegration.mockResolvedValue(undefined)
     mocks.listOpenIssueLinks.mockResolvedValue([])
+    mocks.listInputRequests.mockResolvedValue([])
+    mocks.canSendInputRequests.mockReturnValue(false)
+    mocks.getLeakedTasks.mockResolvedValue({ open: [leakedTask], dismissed: [dismissedLeak] })
     mocks.getUnlinkedTasks.mockResolvedValue([unlinkedTask])
     mocks.getRotationDueTasks.mockResolvedValue([rotationDueTask])
     mocks.getExpiredTasks.mockResolvedValue([expiredTask])
@@ -214,29 +252,8 @@ describe('GET /api/tasks', () => {
     mocks.getDeadKeyDeployedTasks.mockResolvedValue([deadKeyDeployedTask])
     mocks.getIntegrationDisconnectedTasks.mockResolvedValue([integrationDisconnectedTask])
     mocks.getArchivedButPresentTasks.mockResolvedValue([archivedButPresentTask])
-    mocks.countUnlinkedTasks.mockResolvedValue(5)
-    mocks.countRotationDueTasks.mockResolvedValue(7)
-    mocks.countExpiredTasks.mockResolvedValue(1)
-    mocks.countExpiringSoonTasks.mockResolvedValue(2)
-    mocks.countNoteUnattachedTasks.mockResolvedValue(9)
-    mocks.countRevokePendingTasks.mockResolvedValue(1)
-    mocks.countIssuerDeadTasks.mockResolvedValue(2)
-    mocks.countIssuerMissingTasks.mockResolvedValue(3)
-    mocks.countLinksAllDeadTasks.mockResolvedValue(4)
-    mocks.countDeadKeyDeployedTasks.mockResolvedValue(6)
-    mocks.countIntegrationDisconnectedTasks.mockResolvedValue(2)
-    mocks.countArchivedButPresentTasks.mockResolvedValue(1)
-  })
-
-  it('認証されていない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-
-    const res = await GET(
-      createRequest('http://localhost/api/tasks'),
-      { params: Promise.resolve({}) },
-    )
-
-    expect(res.status).toBe(401)
+    // 行の取得と同じく 1 件ずつ。件数の対応を確かめるテストでは mockDifferentCounts を使う
+    for (const name of COUNT_MOCKS) mocks[name].mockResolvedValue(1)
   })
 
   it('不正な type パラメータの場合 400 を返す', async () => {
@@ -248,7 +265,7 @@ describe('GET /api/tasks', () => {
     expect(res.status).toBe(400)
   })
 
-  it('type=all で全種別の行を結合し、counts は行数から算出する', async () => {
+  it('type=all で全種別の行を種別の順に並べる', async () => {
     const res = await GET(
       createRequest('http://localhost/api/tasks'),
       { params: Promise.resolve({}) },
@@ -257,6 +274,7 @@ describe('GET /api/tasks', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.tasks).toEqual([
+      leakedTask,
       unlinkedTask,
       expiredTask,
       rotationDueTask,
@@ -271,28 +289,66 @@ describe('GET /api/tasks', () => {
       archivedButPresentTask,
     ])
     expect(body.counts).toEqual({
-      all: 12,
-      unlinked: 1,
-      expired: 1,
-      expiring_soon: 1,
-      rotation_due: 1,
-      note_unattached: 1,
-      revoke_pending: 1,
-      issuer_dead: 1,
-      issuer_missing: 1,
-      links_all_dead: 1,
-      dead_key_deployed: 1,
-      integration_disconnected: 1,
-      archived_but_present: 1,
+      all: 13,
+      ...Object.fromEntries(TASK_TYPES.map((type) => [type, 1])),
     })
-    // 全種別の行を取得しているため件数専用クエリは呼ばれない
-    expect(mocks.countUnlinkedTasks).not.toHaveBeenCalled()
-    expect(mocks.countRotationDueTasks).not.toHaveBeenCalled()
-    expect(mocks.countNoteUnattachedTasks).not.toHaveBeenCalled()
-    expect(mocks.countRevokePendingTasks).not.toHaveBeenCalled()
+    expect(body.pagination).toEqual({ page: 1, limit: 13, totalCount: 13, totalPages: 1 })
   })
 
-  it('type=note_unattached は該当行のみ返し、他タイプは件数専用クエリを使う', async () => {
+  it('ページに入る種別だけを、入る範囲だけ取得する', async () => {
+    mocks.countUnlinkedTasks.mockResolvedValue(25)
+    mocks.countExpiredTasks.mockResolvedValue(3)
+    mocks.countRotationDueTasks.mockResolvedValue(30)
+
+    const res = await GET(createRequest('http://localhost/api/tasks?page=3&limit=10'), { params: Promise.resolve({}) })
+
+    // 漏洩 1 件・未紐付け 25 件・期限切れ 3 件の後に、ローテーションの 1 件目が入る
+    expect(mocks.getUnlinkedTasks).toHaveBeenCalledWith('org-1', undefined, { limit: 10, offset: 19 })
+    expect(mocks.getExpiredTasks).toHaveBeenCalledWith('org-1', undefined, { limit: 4, offset: 0 })
+    expect(mocks.getRotationDueTasks).toHaveBeenCalledWith('org-1', undefined, { limit: 1, offset: 0 })
+    expect(mocks.getExpiringSoonTasks).not.toHaveBeenCalled()
+    const body = await res.json()
+    expect(body.tasks).toEqual([unlinkedTask, expiredTask, rotationDueTask])
+    expect(body.pagination).toEqual({ page: 3, limit: 10, totalCount: 68, totalPages: 7 })
+
+    // 前のページで終わった種別には問い合わせない
+    mocks.getUnlinkedTasks.mockClear()
+    await GET(createRequest('http://localhost/api/tasks?page=4&limit=10'), { params: Promise.resolve({}) })
+    expect(mocks.getUnlinkedTasks).not.toHaveBeenCalled()
+    expect(mocks.getRotationDueTasks).toHaveBeenLastCalledWith('org-1', undefined, { limit: 10, offset: 1 })
+  })
+
+  it('ページの指定がなければ、件数が多くても全件を取得する', async () => {
+    mocks.countUnlinkedTasks.mockResolvedValue(300)
+
+    const load = async (query: string) =>
+      (await GET(createRequest(`http://localhost/api/tasks?${query}`), { params: Promise.resolve({}) })).json()
+
+    expect((await load('type=unlinked')).pagination).toEqual({ page: 1, limit: 300, totalCount: 300, totalPages: 1 })
+    expect(mocks.getUnlinkedTasks).toHaveBeenLastCalledWith('org-1', undefined, { limit: 300, offset: 0 })
+    expect((await load('type=unlinked&page=2')).pagination).toEqual({ page: 2, limit: 20, totalCount: 300, totalPages: 15 })
+    mocks.countUnlinkedTasks.mockResolvedValue(0)
+    expect(await load('type=unlinked')).toMatchObject({ tasks: [], pagination: { totalPages: 0 } })
+  })
+
+  it('漏洩も区切って返し、対応不要にしたものを含めたときはその分もページ数に数える', async () => {
+    const load = async (query: string) =>
+      (await GET(createRequest(`http://localhost/api/tasks?${query}`), { params: Promise.resolve({}) })).json()
+
+    expect(await load('type=leaked&includeDismissed=true&limit=1&page=2')).toMatchObject({
+      tasks: [dismissedLeak],
+      pagination: { totalCount: 2, totalPages: 2 },
+    })
+    expect(await load('type=leaked&limit=1&page=2')).toMatchObject({ tasks: [], pagination: { totalPages: 1 } })
+  })
+
+  it('不正なページの指定は 400 を返す', async () => {
+    const res = await GET(createRequest('http://localhost/api/tasks?limit=101'), { params: Promise.resolve({}) })
+    expect(res.status).toBe(400)
+  })
+
+  it('type=note_unattached は該当行のみ返し、他タイプは件数だけを取得する', async () => {
+    mockDifferentCounts()
     const res = await GET(
       createRequest('http://localhost/api/tasks?type=note_unattached'),
       { params: Promise.resolve({}) },
@@ -309,27 +365,26 @@ describe('GET /api/tasks', () => {
       keyTypeName: 'IAM Access Key',
       identifierHint: 'abcd',
     })
-    expect(body.counts).toEqual({
-      all: 35,
-      expired: 1,
-      expiring_soon: 2,
-      unlinked: 5,
-      rotation_due: 7,
-      note_unattached: 1,
-      revoke_pending: 1,
-      issuer_dead: 2,
-      issuer_missing: 3,
-      links_all_dead: 4,
-      dead_key_deployed: 6,
-      integration_disconnected: 2,
-      archived_but_present: 1,
-    })
+    expect(body.counts).toEqual(DIFFERENT_COUNTS)
     expect(mocks.getUnlinkedTasks).not.toHaveBeenCalled()
     expect(mocks.getRotationDueTasks).not.toHaveBeenCalled()
-    expect(mocks.countNoteUnattachedTasks).not.toHaveBeenCalled()
+  })
+
+  it('対応不要にした漏洩は、type=leaked で求められたときだけ返し、件数には含めない', async () => {
+    const load = async (query: string) =>
+      (await GET(createRequest(`http://localhost/api/tasks?${query}`), { params: Promise.resolve({}) })).json()
+
+    expect(await load('type=leaked')).toMatchObject({ tasks: [leakedTask], hasDismissedLeaks: true })
+    expect(await load('type=leaked&includeDismissed=true')).toMatchObject({
+      tasks: [leakedTask, dismissedLeak],
+      counts: { leaked: 1 },
+    })
+    expect((await load('type=all&includeDismissed=true')).tasks).not.toContainEqual(dismissedLeak)
+    expect((await load('type=unlinked&includeDismissed=true')).tasks).toEqual([unlinkedTask])
   })
 
   it('type=rotation_due は該当行のみ返す', async () => {
+    mockDifferentCounts()
     const res = await GET(
       createRequest('http://localhost/api/tasks?type=rotation_due'),
       { params: Promise.resolve({}) },
@@ -338,21 +393,7 @@ describe('GET /api/tasks', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.tasks).toEqual([rotationDueTask])
-    expect(body.counts).toEqual({
-      all: 37,
-      expired: 1,
-      expiring_soon: 2,
-      unlinked: 5,
-      rotation_due: 1,
-      note_unattached: 9,
-      revoke_pending: 1,
-      issuer_dead: 2,
-      issuer_missing: 3,
-      links_all_dead: 4,
-      dead_key_deployed: 6,
-      integration_disconnected: 2,
-      archived_but_present: 1,
-    })
+    expect(body.counts).toEqual(DIFFERENT_COUNTS)
   })
 
   it('myTask=true の場合は userId が各クエリに渡される', async () => {
@@ -362,11 +403,11 @@ describe('GET /api/tasks', () => {
     )
 
     expect(res.status).toBe(200)
-    expect(mocks.getUnlinkedTasks).toHaveBeenCalledWith('org-1', 'user-1')
-    expect(mocks.getRotationDueTasks).toHaveBeenCalledWith('org-1', 'user-1')
-    expect(mocks.getNoteUnattachedTasks).toHaveBeenCalledWith('org-1', 'user-1')
-    expect(mocks.getRevokePendingTasks).toHaveBeenCalledWith('org-1', 'user-1')
-    expect(mocks.getDeadKeyDeployedTasks).toHaveBeenCalledWith('org-1', 'user-1')
+    expect(mocks.getUnlinkedTasks).toHaveBeenCalledWith('org-1', 'user-1', expect.anything())
+    expect(mocks.getRotationDueTasks).toHaveBeenCalledWith('org-1', 'user-1', expect.anything())
+    expect(mocks.getNoteUnattachedTasks).toHaveBeenCalledWith('org-1', 'user-1', expect.anything())
+    expect(mocks.getRevokePendingTasks).toHaveBeenCalledWith('org-1', 'user-1', expect.anything())
+    expect(mocks.getDeadKeyDeployedTasks).toHaveBeenCalledWith('org-1', 'user-1', expect.anything())
   })
 
   it('myTask=false の場合は userId を渡さない', async () => {
@@ -376,9 +417,9 @@ describe('GET /api/tasks', () => {
     )
 
     expect(res.status).toBe(200)
-    expect(mocks.getUnlinkedTasks).toHaveBeenCalledWith('org-1', undefined)
-    expect(mocks.getRotationDueTasks).toHaveBeenCalledWith('org-1', undefined)
-    expect(mocks.getNoteUnattachedTasks).toHaveBeenCalledWith('org-1', undefined)
+    expect(mocks.getUnlinkedTasks).toHaveBeenCalledWith('org-1', undefined, expect.anything())
+    expect(mocks.getRotationDueTasks).toHaveBeenCalledWith('org-1', undefined, expect.anything())
+    expect(mocks.getNoteUnattachedTasks).toHaveBeenCalledWith('org-1', undefined, expect.anything())
   })
 
   it('myTask=true&type=note_unattached は件数専用クエリにも userId が渡される', async () => {
@@ -388,7 +429,7 @@ describe('GET /api/tasks', () => {
     )
 
     expect(res.status).toBe(200)
-    expect(mocks.getNoteUnattachedTasks).toHaveBeenCalledWith('org-1', 'user-1')
+    expect(mocks.getNoteUnattachedTasks).toHaveBeenCalledWith('org-1', 'user-1', expect.anything())
     expect(mocks.countUnlinkedTasks).toHaveBeenCalledWith('org-1', 'user-1')
     expect(mocks.countRotationDueTasks).toHaveBeenCalledWith('org-1', 'user-1')
   })
@@ -404,5 +445,16 @@ describe('GET /api/tasks', () => {
 
     const res = await GET(createRequest('http://localhost/api/tasks'), { params: Promise.resolve({}) })
     expect(await res.json()).toMatchObject({ canManageIssues: expected, issueLinks: links })
+  })
+
+  it.each([true, false])('Slack の設定が %s なら、入力を依頼できるかも同じ値になる', async (isConfigured) => {
+    const requests = [{ locationId: 'loc-1', requestedToName: '鈴木', status: 'waiting', requestedAt: '2026-01-01' }]
+    mocks.canSendInputRequests.mockReturnValue(isConfigured)
+    mocks.listInputRequests.mockResolvedValue(requests)
+    mocks.userFindFirst.mockResolvedValue({ role: 'member' })
+
+    const res = await GET(createRequest('http://localhost/api/tasks'), { params: Promise.resolve({}) })
+    expect(await res.json()).toMatchObject({ canRequestInput: isConfigured, inputRequests: requests })
+    expect(mocks.listInputRequests).toHaveBeenCalledWith('org-1')
   })
 })

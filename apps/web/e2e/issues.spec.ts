@@ -8,6 +8,9 @@ import {
   seedIssueIntegration,
   seedIssueLink,
   seedIssueSyncError,
+  seedStoredCredential,
+  setIssueRepository,
+  showOnlyTasks,
   uniqueName,
 } from './helpers'
 
@@ -69,6 +72,7 @@ test.describe('GitHub Issues', () => {
     })
     expect(plan.ok()).toBe(true)
 
+    await showOnlyTasks(page, name)
     await page.goto('/inbox')
     const rows = page.getByRole('listitem').filter({ hasText: name })
     const createButtons = rows.getByRole('button', { name: 'Issue を作成' })
@@ -126,13 +130,13 @@ test.describe('GitHub Issues', () => {
       })
       expect(plan.ok()).toBe(true)
       await seedIssueLink({ integrationId, credentialId: credential.id, repository: REPOSITORY, number, ...issue })
-      return page.getByRole('listitem').filter({ hasText: name }).filter({ hasText: '廃止予定' })
+      return page.getByRole('listitem').filter({ hasText: name })
     }
     const open = await seedTask('51', { status: 'open', assignee: 'alice' })
     const closed = await seedTask('52', { status: 'closed' })
     const unavailable = await seedTask('53', { status: 'unavailable' })
 
-    await page.goto('/inbox')
+    await page.goto('/inbox?tab=revoke_pending')
     await expect(open).toContainText('Issue の担当者: alice')
     await expect(open).not.toContainText('まだ解消を確認できていません')
     // Issue が閉じられても、対応が必要な状態が残っていればタスクは消えない
@@ -157,8 +161,8 @@ test.describe('GitHub Issues', () => {
     expect(plan.ok()).toBe(true)
     await seedIssueLink({ integrationId, credentialId: credential.id, repository: REPOSITORY, number: '34' })
 
-    await page.goto('/inbox')
-    const row = page.getByRole('listitem').filter({ hasText: name }).filter({ hasText: '廃止予定' })
+    await page.goto('/inbox?tab=revoke_pending')
+    const row = page.getByRole('listitem').filter({ hasText: name })
     await expect(row.getByRole('link', { name: 'Issue #34' })).toBeVisible()
 
     await page.goto('/integrations')
@@ -186,9 +190,44 @@ test.describe('GitHub Issues', () => {
     await expect(page).toHaveURL(/\/integrations$/)
 
     // 未接続になり、リンクも作成ボタンも出ない
-    await page.goto('/inbox')
+    await page.goto('/inbox?tab=revoke_pending')
     await expect(row).toBeVisible()
     await expect(row.getByRole('link', { name: 'Issue #34' })).toBeHidden()
     await expect(row.getByRole('button', { name: 'Issue を作成' })).toBeHidden()
+  })
+
+  test('Issue の作成先のリポジトリを変更でき、使えないリポジトリなら理由を出して入力を残す', async ({ page }) => {
+    const { integrationId } = await seedIssueIntegration(uniqueName('GitHub-Issues'), REPOSITORY)
+    await seedStoredCredential(integrationId, 'github_issues')
+
+    const publicRepository = 'my-org/public-site'
+    const nextRepository = 'my-org/new-security-tasks'
+    const reason = `${publicRepository} は非公開（private）ではないため、Issue を作れません`
+    await page.route(`**/api/integrations/${integrationId}`, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback()
+      const body = route.request().postDataJSON() as { config: { issueRepository: string } }
+      if (body.config.issueRepository === publicRepository) {
+        return route.fulfill({ status: 400, json: { error: reason } })
+      }
+      await setIssueRepository(integrationId, body.config.issueRepository)
+      await route.fulfill({ json: {} })
+    })
+
+    await page.goto(`/integrations/${integrationId}`)
+    const row = page.getByTestId('integration-setting-row').filter({ hasText: REPOSITORY })
+    await row.getByRole('button', { name: '変更する' }).click()
+    const dialog = page.getByRole('dialog')
+    const input = dialog.getByLabel('リポジトリ')
+    await expect(input).toHaveValue(REPOSITORY)
+
+    await input.fill(publicRepository)
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog.getByText(reason)).toBeVisible()
+    await expect(input).toHaveValue(publicRepository)
+
+    await input.fill(nextRepository)
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('link', { name: nextRepository })).toBeVisible()
   })
 })

@@ -1,13 +1,13 @@
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq, ne } from 'drizzle-orm'
+import { and, eq, inArray, ne } from 'drizzle-orm'
 import { normalizeGCPServiceAccountEmail } from '@seiton/shared/gcp-service-account-email'
 import { db } from '../index'
 import { gcpTenantServiceAccounts } from '../schema/gcp-tenant-service-accounts'
 import { integrations } from '../schema/integrations'
 
 /**
- * Google Cloud キーレス連携のテナント SA 台帳のサービス層
- * （docs/specs/spec-gcp-keyless.md 案 B）。
+ * キーレス連携（Google Cloud・Anthropic）のテナント SA 台帳のサービス層
+ * （docs/specs/spec-gcp-keyless.md 案 B、docs/specs/spec-anthropic-keyless.md）。
  *
  * この台帳は「どの組織がどの SA を使ってよいか」の唯一の情報源であり、
  * confused deputy 対策の実体である。SA の実体（GCP 側）の作成・無効化は
@@ -32,6 +32,8 @@ export type RecordTenantServiceAccountParams = {
   agentsProjectId: string
   accountId: string
   email: string
+  /** SA の一意の ID。IAM API から取得できなかったときは null（次の発行 API の呼び出しで埋める） */
+  uniqueId: string | null
 }
 
 /**
@@ -43,7 +45,7 @@ export type RecordTenantServiceAccountParams = {
 export async function recordTenantServiceAccount(
   params: RecordTenantServiceAccountParams,
 ): Promise<GCPTenantServiceAccount> {
-  const { organizationId, agentsProjectId, accountId, email } = params
+  const { organizationId, agentsProjectId, accountId, email, uniqueId } = params
 
   const [row] = await db
     .insert(gcpTenantServiceAccounts)
@@ -53,6 +55,7 @@ export async function recordTenantServiceAccount(
       agentsProjectId,
       accountId,
       email,
+      uniqueId,
       status: 'active',
     })
     .onConflictDoUpdate({
@@ -61,6 +64,7 @@ export async function recordTenantServiceAccount(
         agentsProjectId,
         accountId,
         email,
+        uniqueId,
         status: 'active',
         disabledAt: null,
         updatedAt: new Date(),
@@ -81,29 +85,39 @@ export async function markTenantServiceAccountDisabled(organizationId: string): 
 }
 
 /**
- * 組織に、指定したインテグレーション以外の Google Cloud 接続が残っているか。
+ * 組織に、指定したインテグレーション以外でテナント SA を使う接続が残っているか。
  *
  * 切断時にテナント SA を無効化してよいかの判定に使う（残っていれば無効化しない）。
+ * 同じ SA を Google Cloud と Anthropic で共用するため、両方を数える
+ * （docs/specs/spec-anthropic-keyless.md §5）。
+ *
+ * - Google Cloud は認証方式を問わず数える
+ * - Anthropic はキーレスの接続だけを数える。方式の記録がない既存の接続は Admin API キー方式
+ *
  * 呼び出し元（DELETE /api/integrations/[id]）は削除トランザクションのコミット後に
  * 呼ぶため、消えた行が数に入らないよう対象のインテグレーション ID を除外して数える。
  * トランザクション外の判定なので、並行する接続作成とはわずかに競合しうる。誤って
  * 無効化しても、接続ダイアログを開き直せば発行 API の enable で復旧する。
  */
-export async function hasOtherGCPIntegrations(
+export async function hasOtherTenantServiceAccountIntegrations(
   organizationId: string,
   excludeIntegrationId: string,
 ): Promise<boolean> {
-  const row = await db.query.integrations.findFirst({
-    columns: { id: true },
+  const rows = await db.query.integrations.findMany({
+    columns: { type: true, config: true },
     where: and(
       eq(integrations.organizationId, organizationId),
-      eq(integrations.type, 'gcp'),
+      inArray(integrations.type, ['gcp', 'anthropic']),
       ne(integrations.id, excludeIntegrationId),
       // 切断済み（disconnected）の行は接続として数えない（SA を無効化してよい）
       ne(integrations.status, 'disconnected'),
     ),
   })
-  return row !== undefined
+  return rows.some(
+    (row) =>
+      row.type === 'gcp' ||
+      (row.config as Record<string, unknown> | null)?.['anthropicAuthMethod'] === 'workload_identity',
+  )
 }
 
 /**

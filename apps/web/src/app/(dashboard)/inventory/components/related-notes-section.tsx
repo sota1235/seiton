@@ -2,11 +2,13 @@
 
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { NotebookText, Link as LinkIcon, Plus } from 'lucide-react'
+import { LoadError } from '@/components/load-error'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import { MultiSelectPickerDialog, type PickerCandidate } from '@/components/multi-select-picker-dialog'
 import { Button } from '@/components/ui/button'
 import { List, ListRow } from '@/components/ui/list'
 import { Section } from '@/components/ui/section'
-import { mutateOrAlert } from '@/lib/api-error'
+import { apiErrorMessage, mutateOrAlert } from '@/lib/api-error'
 import {
   CreateNoteDialog,
   type CreateNoteInput,
@@ -52,6 +54,8 @@ export type RelatedNotesSectionProps = {
 /** 所属ノートの表示と、既存ノートへの紐付け・新規作成を行うセクション（Credential 詳細用） */
 export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) {
   const [notes, setNotes] = useState<RelatedNote[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [attachDialogOpen, setAttachDialogOpen] = useState(false)
   const [candidateNotes, setCandidateNotes] = useState<{ id: string; label: string; sublabel: string | null }[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(false)
@@ -71,8 +75,12 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
         title: n.title,
         status: n.status,
       })))
+      setLoadFailed(false)
     } catch (err) {
       console.error(err)
+      setLoadFailed(true)
+    } finally {
+      setLoading(false)
     }
   }, [credentialId])
 
@@ -124,6 +132,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
       // ノートごとに個別 API のため逐次実行し、失敗したノートをまとめて通知する。
       // ネットワークエラーで途中の 1 件が throw しても残りの処理と表示更新を続ける
       const failed: string[] = []
+      let forbiddenReason = '権限がない場合、紐付けできるのはノート管理者のみです'
       let succeeded = 0
       for (const noteId of noteIds) {
         try {
@@ -132,7 +141,10 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ credentialIds: [credentialId] }),
           })
-          if (!res.ok) throw new Error(`Failed to attach note (status ${res.status})`)
+          if (!res.ok) {
+            if (res.status === 403) forbiddenReason = await apiErrorMessage(res, forbiddenReason)
+            throw new Error(`Failed to attach note (status ${res.status})`)
+          }
           succeeded++
         } catch (err) {
           console.error(err)
@@ -142,7 +154,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
       // 1 件でも成功していれば一覧（＝紐付け済み表示）を更新する
       if (succeeded > 0) await fetchNotes()
       if (failed.length > 0) {
-        alert(`次のノートへの紐付けに失敗しました（権限がない場合、紐付けできるのはノート管理者のみです）: ${failed.join(', ')}`)
+        alert(`次のノートへの紐付けに失敗しました（${forbiddenReason}）: ${failed.join(', ')}`)
         return false
       }
       setAttachDialogOpen(false)
@@ -197,6 +209,7 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
 
   return (
     <Section
+      aria-label="所属ノート"
       title="所属ノート"
       actions={
         <>
@@ -209,7 +222,13 @@ export function RelatedNotesSection({ credentialId }: RelatedNotesSectionProps) 
         </>
       }
     >
-      <RelatedNoteList notes={notes} />
+      {loading ? (
+        <LoadingIndicator className="py-4" />
+      ) : loadFailed ? (
+        <LoadError onRetry={fetchNotes} className="py-4" />
+      ) : (
+        <RelatedNoteList notes={notes} />
+      )}
 
       <MultiSelectPickerDialog
         open={attachDialogOpen}

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getPermissions } from '@seiton/shared'
 import { auth, signOut } from '@/lib/auth'
+import { isDemoMode } from '@/lib/demo-mode'
 import { PermissionProvider } from '@/components/auth/permission-provider'
 import { DashboardShell } from '@/components/dashboard-shell'
 
@@ -22,7 +23,7 @@ export default async function DashboardLayout({
 
   return (
     <PermissionProvider role={role} permissions={permissions}>
-      <DashboardShell email={session.user.email ?? ''} signOutAction={handleSignOut}>
+      <DashboardShell email={session.user.email ?? ''} signOutAction={handleSignOut} isDemo={isDemoMode()}>
         {children}
       </DashboardShell>
     </PermissionProvider>

@@ -14,7 +14,7 @@ import { formatDateTime } from '@/lib/utils'
 export type { AuditLogEntry }
 
 /** 変更履歴の行。枠は付けないので、Section などの中に置く */
-export function AuditLogList({ logs }: { logs: AuditLogEntry[] }) {
+export function AuditLogList({ logs, showIntegration }: { logs: AuditLogEntry[]; showIntegration?: boolean }) {
   if (logs.length === 0) {
     return <p className="text-sm text-muted-foreground">変更履歴はありません。</p>
   }
@@ -30,6 +30,17 @@ export function AuditLogList({ logs }: { logs: AuditLogEntry[] }) {
           >
             <Clock className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
             <div className="flex-1 min-w-0">
+              {showIntegration && log.integration && (
+                <div className="text-sm [overflow-wrap:anywhere]">
+                  {log.integration.exists ? (
+                    <NextLink href={`/integrations/${log.integration.id}`} className="text-link hover:underline">
+                      {log.integration.name}
+                    </NextLink>
+                  ) : (
+                    (log.integration.name ?? '（削除済み）')
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-x-2 text-sm">
                 <span className="font-medium">{auditActionLabel(log)}</span>
                 <span className="text-xs text-muted-foreground">{auditActorLabel(log)}</span>

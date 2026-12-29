@@ -27,6 +27,7 @@ seiton/
 │   ├── github-issues/ # Issue 用の GitHub API クライアント（web と scanner で共用）
 │   ├── queue/        # スキャンキュー（pg-boss / PostgreSQL）
 │   └── shared/       # 共通型定義・ユーティリティ
+├── formal/           # 破られてはいけない判定の形式検証（Lean）
 └── jobs/
     ├── scanner/      # 外部サービスのスキャン worker（呼び出し駆動ドレイン。Cloud Run Service・min=0）
     └── migration/    # DB マイグレーション + シード実行（Cloud Run Job）
@@ -145,6 +146,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `integrations/components/onepassword-sync-targets-dialog.tsx`（同期対象の管理） | `integrations/1password.md` |
 | `integrations/[id]/components/delete-integration-dialog.tsx`（切断ダイアログ）・`integration-overview.tsx`（切断セクション） | `integrations/disconnect.md` |
 | `integrations/components/integration-list.tsx`（一覧の行）・`integrations/[id]/components/integration-header.tsx`（詳細ヘッダー） | `integrations/github.md` ほか各サービスの「接続後」の手順・`integrations/scan-logs.md` |
+| `integrations/components/owner-labels-dialog.tsx`・`jobs/scanner/src/location-owners.ts`（スキャン履歴に残す内容）・`packages/shared/src/owner-labels.ts`（ラベルの照合）・`packages/db/src/services/location-owner-service.ts`（管理者の追加・削除）・`inventory/components/admin-list-section.tsx`（ラベルから設定した管理者の表示） | `integrations/owner-labels.md` |
 | `integrations/components/aws-config-dialog.tsx`（接続設定の編集） | `integrations/aws.md` |
 | `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
 | `jobs/scanner/src/github*.ts`（スキャン対象・呼び出す API） | `integrations/github.md` |
@@ -156,13 +158,18 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `jobs/scanner/src/openai*.ts`（スキャン対象・呼び出す API・状態同期） | `integrations/openai.md` |
 | `jobs/scanner/src/devin*.ts`（スキャン対象・呼び出す API・必要な権限・状態同期） | `integrations/devin.md` |
 | `settings/components/service-settings-view.tsx` ほかサービス設定系 | `settings/services.md` |
-| `settings/components/api-token*.tsx`・`create-api-token-dialog.tsx`・`apps/web/src/components/api-token-fields.tsx`（API トークンの発行・失効）・`apps/web/src/lib/api-auth.ts`（トークンのエラーコード・スコープ） | `settings/api-tokens.md` |
+| `settings/components/api-token*.tsx`・`create-api-token-dialog.tsx`・`apps/web/src/components/api-token-fields.tsx`（API トークンの発行・失効）・`apps/web/src/lib/api-auth.ts`（トークンのエラーコード・スコープ）・`apps/web/src/lib/api-rate-limit.ts`（回数の上限） | `settings/api-tokens.md` |
 | `settings/components/join-policy-form.tsx`・`users/components/*.tsx`（招待・組織から外す）・`settings/organization/page.tsx`（参加のしかた）・`packages/db/src/services/sign-in-service.ts`（ログイン時の組織の判定）・`invitation-service.ts`・`user-service.ts`・`(auth)/login/page.tsx`（拒否の理由。`apps/web/src/app/` 起点） | `settings/joining.md` |
-| `settings/components/slack-notification-*.tsx`（Slack 通知の設定）・`teams/[teamId]/components/team-slack-channels*.tsx`（チームの通知チャンネル）・`jobs/scanner/src/deadline-notification.ts`（通知の内容）・`packages/db/src/services/credential-deadline-service.ts`（通知の対象） | `settings/slack-notification.md` |
-| `apps/cli/src/commands/*.ts`（コマンド・ログイン方法）・`apps/cli/package.json`（必要な Node.js）・`apps/web/src/app/cli/authorize/*.tsx`（承認画面） | `cli/setup.md`（あわせて `apps/cli/README.md`） |
-| `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx` | `inventory/manual-registration.md` |
+| `settings/components/slack-notification-*.tsx`（Slack 通知の設定）・`settings/components/deadline-dm-section.tsx`（管理者への DM）・`teams/[teamId]/components/team-slack-channels*.tsx`（チームの通知チャンネル）・`jobs/scanner/src/deadline-notification.ts`（通知の内容）・`packages/db/src/services/credential-deadline-service.ts`（通知の対象） | `settings/slack-notification.md` |
+| `apps/cli/src/commands/*.ts`（コマンド・ログイン方法）・`packages/db/src/services/cli-login-service.ts`（ログインの期限・更新・自動の失効）・`apps/cli/package.json`（必要な Node.js）・`apps/web/src/app/cli/authorize/*.tsx`（承認画面） | `cli/setup.md`（あわせて `apps/cli/README.md`） |
+| `apps/cli/src/mcp.ts`・`apps/cli/src/commands/mcp.ts`（MCP のツール・起動方法） | `cli/agents.md`（あわせて `apps/cli/README.md`） |
+| `inventory/components/credential-fields.tsx` / `create-*-dialog.tsx`・`packages/shared/src/secret-value.ts`（拒否するキーの値の形）・`apps/web/src/lib/secret-input.ts` | `inventory/manual-registration.md` |
+| `inventory/credentials/[credentialId]/components/replace-key-dialog.tsx`・`undo-replacement-dialog.tsx`・`packages/db/src/services/credential-replacement-service.ts`（引き継ぐ内容・条件） | `inventory/replace-key.md` |
+| `inbox/components/request-input-dialog.tsx`・`inbox/components/task-row.tsx`（入力の依頼の状態）・`apps/web/src/lib/input-request.ts`（依頼できる相手・エラーの文言）・`apps/web/src/lib/slack-messages.ts`（DM の内容）・`apps/slack-app/src/`（DM のボタンと入力モーダル） | `inventory/request-input.md` |
+| `inbox/components/leak-*.tsx`・`inbox/leaks/[leakId]/page.tsx`（漏洩箇所・対応不要にする）・`apps/web/src/lib/leak.ts`（案内の文言・理由）・`packages/db/src/services/leak-task-service.ts`（漏洩のタスクに出す条件） | `inventory/leaked-keys.md` |
 | `inventory/components/credential-table.tsx`（一覧の名前列・検索）・`inventory/credentials/[credentialId]/components/credential-edit-form.tsx`（名前の編集） | `inventory/manual-registration.md`（Credential の名前） |
 | `jobs/scanner/src/*.ts` / `packages/db/src/services/managed-inventory-service.ts`（Credential 名の自動生成規則） | `inventory/manual-registration.md`（自動検出された Credential の名前） |
+| `integrations/history/page.tsx`・`integrations/[id]/history/page.tsx`・`apps/web/src/lib/audit-log-format.ts`（接続の履歴に出す操作名と項目） | `integrations/change-history.md` |
 | `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
 | `jobs/scanner/src/scan-log-collector.ts` / `packages/db/src/services/scan-log-service.ts`（ステータス・保持期間） | `integrations/scan-logs.md` |
 
@@ -188,14 +195,19 @@ pnpm lint:docs        # 表記揺れをチェック
 pnpm lint:docs:fix    # 自動修正できるものを修正
 ```
 
+## プリセットサービスの管理
+
+プリセットサービス（`packages/db/src/seeds/service-presets-catalog.ts`）を点検・更新・追加するときは、`preset-maintenance` skill（`.claude/skills/preset-maintenance/SKILL.md`）に従うこと。発行元の公式ページで確かめた内容だけを書き、確認先と確認日を同じディレクトリの `sources.json` に残す。
+
 ## ER 図の管理
 
 - DB スキーマ（`packages/db/src/schema/`）を変更した場合は、`pnpm db:erd` を実行して `docs/erd.svg` を再生成し、同じコミットまたは PR に含めること
 
 ## 重要な設計ルール
 
-- **NHI の値は DB に保存しない** — `identifier_hint`（末尾4文字等）のみ保存
+- **NHI の値は DB に保存しない** — `identifier_hint`（末尾4文字等）のみ保存。web の API は、ボディにキーの値が紛れていれば拒否する（`docs/specs/spec-web.md` §3）
 - **マルチテナント** — 全クエリに `organization_id` を付与して論理分離
+- **スキャンの取得失敗と 0 件を区別する** — 見つからなかった Location はアーカイブされるため、取得の失敗を空の配列で返さない。失敗した範囲はアーカイブの対象から外し、統合テストで確かめる（`docs/guides/testing.md`）
 - **Slack App は HTTP モード** — Socket Mode は使用しない（Cloud Run スケールアウト対応のため）
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証
 - **スキーマ** — 詳細は `docs/specs/spec-database.md` を参照
@@ -211,8 +223,8 @@ pnpm lint:docs:fix    # 自動修正できるものを修正
 
 - **マイグレーションは手書きで追加する** — drizzle のスナップショットは 0006 で凍結されており、`pnpm db:generate` は既存テーブルを新規作成と誤認するため使えない。`packages/db/drizzle/` に SQL を書き、`meta/_journal.json` に entry を手で追記する
   - **journal の `when` は「直前 + 1 日」で決めない**こと。並行ブランチが同じ値を取ると、drizzle は適用済み最大値より大きい `when` だけを適用するため、片方のマイグレーションが無言でスキップされる（実際に 2 回発生した）。既存最大値より大きく、かつ他ブランチと被りにくい値（例: 作成時点の実タイムスタンプ）を使う
-- **複数テーブルへの書き込みはトランザクションで囲む** — 削除・更新が複数テーブルに跨る場合は `db.transaction()` を使用し、途中で失敗してもデータ不整合が発生しないようにすること
-- **サービス層（`packages/db/src/services/`）に DB 操作を集約** — Route Handler では直接 INSERT/UPDATE/DELETE を行わず、サービス関数を通じて実行する。監査ログの記録もサービス層で行う
+- **複数テーブルへの書き込みはトランザクションで囲む** — 削除・更新が複数テーブルに跨る場合は `db.transaction()` を使用し、途中で失敗してもデータ不整合が発生しないようにすること。監査ログも変更と同じトランザクションで記録する（`createAuditLog` に `tx` を渡さないと型エラーになる）
+- **サービス層（`packages/db/src/services/`）に DB 操作を集約** — Route Handler では直接 INSERT/UPDATE/DELETE を行わず、サービス関数を通じて実行する。監査ログの記録もサービス層で行う（`pnpm lint` が検査する）
 
 ## 画面のデザイン
 
@@ -250,6 +262,24 @@ pnpm test
 pnpm test:e2e
 ```
 
+**`packages/db`・`packages/queue`・`jobs/scanner` を変更した場合は、実 DB の統合テストも実行すること**（ローカル PostgreSQL が必要。準備は「E2E テスト」と同じ）：
+
+```bash
+pnpm test:integration
+```
+
+**デモモード（`apps/web/src/lib/demo-mode.ts`・`apps/web/src/proxy.ts`）、デモデータ（`packages/db/src/seeds/demo/`）、Task の種別を変更した場合は、デモの E2E も実行すること**（準備は `docs/guides/demo.md`）：
+
+```bash
+pnpm test:e2e:demo
+```
+
+**ログイン時の組織の判定（`packages/db/src/services/sign-in-decision.ts`）、未ログインの人の入口の判定（`apps/web/src/lib/page-access.ts`）、`formal/` を変更した場合は、形式検証も実行すること**（Lean が必要。判定は TypeScript と Lean の両方を直す。`docs/guides/formal-verification.md`）：
+
+```bash
+pnpm test:formal
+```
+
 **`apps/web/content/docs/` 配下のドキュメントを変更した場合は、表記揺れチェックも実行すること：**
 
 ```bash
@@ -271,6 +301,10 @@ CI で初めて気づくのではなく、ローカルで事前に解決する�
 ## テスト方針
 
 - **新しいロジックを実装する際は、必ず単体テストも同時に実装すること**
+- **テストを書く・直すときは、最初に `docs/guides/testing.md` を読むこと**（どの層で確かめるか、重複させないもの、意味のないテストの例）。特に次の 3 つを守る
+  - where 句（`organization_id` 等）は、DB をモックした単体テストでは検証できない。ID を受け取るサービス関数・API を足したら、組織の分離のテスト（`packages/db/src/services/tenant-isolation.integration.test.ts`・`apps/web/e2e/tenant-isolation.spec.ts`）に足す
+  - 書いたテストは、守るはずの行を一度壊し、落ちることを確かめる
+  - 全ルート共通の処理（未ログインの 401 など）を、Route ごとに繰り返さない
 - テストフレームワーク: **Vitest**（`vitest.config.ts` は各パッケージに配置）
 - テストファイルの配置: 実装ファイルと同じディレクトリに `*.test.ts` として配置
 - テスト実行コマンド:

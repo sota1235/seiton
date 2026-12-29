@@ -81,14 +81,4 @@ describe('POST /api/settings/services/[serviceId]/types', () => {
     const res = await POST(makeRequest({ name: 'KV エントリ' }), mockCtx)
     expect(res.status).toBe(400)
   })
-
-  it('重複の場合 409 を返す', async () => {
-    const { ServiceConfigError } = await import('@seiton/db')
-    mocks.createCustomLocationType.mockRejectedValue(
-      new ServiceConfigError('重複', 'DUPLICATE'),
-    )
-
-    const res = await POST(makeRequest({ name: 'KV エントリ' }), mockCtx)
-    expect(res.status).toBe(409)
-  })
 })

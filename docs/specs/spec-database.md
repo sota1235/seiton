@@ -29,10 +29,13 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `note_templates` | ノート作成時のメモテンプレート（組織作成時に「標準テンプレート」を初期投入） |
 | `teams` / `team_members` | チームとメンバー |
 | `team_slack_channels` | チームの通知チャンネル（`docs/specs/spec-slack-app.md` §7） |
-| `credential_admins` / `location_admins` | Credential / Location の管理者 |
-| `gcp_tenant_service_accounts` | Google Cloud 連携でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`） |
+| `credential_admins` / `location_admins` | Credential / Location の管理者。`location_admins.source` は、人が追加したもの（`manual`）と接続先のラベルから設定したもの（`label`）を区別する（[ADR 031](../adr/031-owners-from-labels.md)） |
+| `gcp_tenant_service_accounts` | キーレス連携（Google Cloud・Anthropic）でテナントに払い出したサービスアカウント（`docs/specs/spec-gcp-keyless.md`・`docs/specs/spec-anthropic-keyless.md`） |
 | `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |
+| `input_requests` | 未紐付けの Location の情報を、Slack で誰に依頼しているか（`docs/specs/spec-slack-app.md` §3） |
 | `issue_links` | 要対応の対象と外部の Issue の紐付け（`docs/specs/spec-issue-tracker.md`） |
+| `leak_findings` | 漏洩したキーが見つかった場所（`docs/specs/spec-leak-matching.md`） |
+| `leak_dismissals` | 漏洩したキーを「対応不要」にした記録（同上） |
 | `api_tokens` | CLI などが使う API トークン（`docs/specs/spec-cli.md`） |
 | `cli_auth_codes` | CLI のブラウザログインで使う一度きりのコード |
 | `audit_logs` | 操作・変更履歴 |
@@ -52,6 +55,7 @@ CREATE TABLE organizations (
   id            TEXT PRIMARY KEY,          -- cuid2
   name          TEXT NOT NULL,
   slack_notification_channel_id TEXT,      -- 期限の通知を送る Slack チャンネルの ID。NULL は通知しない
+  deadline_dm_enabled BOOLEAN NOT NULL DEFAULT false, -- 期限の通知を、Credential の管理者に DM でも送るか
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -98,7 +102,7 @@ CREATE TABLE users (
   organization_id TEXT NOT NULL REFERENCES organizations(id),
   email           TEXT NOT NULL,           -- 在籍中（removed_at IS NULL）の人の間で一意
   name            TEXT NOT NULL,
-  slack_user_id   TEXT,                    -- Slack との紐付け用（メール照合で設定）
+  slack_user_id   TEXT,                    -- 使っていない。Slack のユーザーとは毎回メールアドレスで照合する（ADR 035）
   role            TEXT NOT NULL DEFAULT 'member', -- 'admin' | 'member'
   removed_at      TIMESTAMPTZ,             -- 組織から外した日時。操作の履歴に名前を残すため、行は消さない
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -120,7 +124,7 @@ CREATE TABLE integrations (
   config          JSONB NOT NULL,          -- 接続設定（暗号化して保存）
   -- GitHub: { installationId, orgName }
   -- Google Cloud: { projectId, serviceAccountEmail }
-  -- AWS:    { roleArn, region }
+  -- AWS:    { roleArn, regions: リージョンの配列か 'all' }（以前の接続は regions の代わりに region）
   -- GitHub Issues: { appId, installationId, issueRepository }
   last_scanned_at TIMESTAMPTZ,
   error_count     INT NOT NULL DEFAULT 0,
@@ -145,6 +149,7 @@ CREATE TABLE identity_locations (
   -- 手動 Location はインテグレーションに紐づかないため NULL（Manual インテグレーションは廃止）
   integration_id  TEXT REFERENCES integrations(id),
   -- この認証情報を預かっているインテグレーション（システム管理の行だけ）
+  replaces_credential_id TEXT UNIQUE REFERENCES identity_credentials(id) ON DELETE SET NULL, -- 入れ替え元（前に使っていたキー）。書き手は人だけ（ADR 034）
   managed_integration_id TEXT UNIQUE REFERENCES integrations(id),
   service_id      TEXT NOT NULL REFERENCES services(id),
   type_id         TEXT NOT NULL REFERENCES location_types(id),
@@ -153,6 +158,7 @@ CREATE TABLE identity_locations (
   config_url      TEXT,                    -- 実態（外部サービス側の設定ページ）の URL。スキャナがタイプと path から組み立てる
   raw_metadata    JSONB,                   -- スキャンで取得した生データ（更新日時等）
   setter_email    TEXT,                    -- 設置者のメールアドレス（特定できた場合）
+  owner_team_id   TEXT REFERENCES teams(id), -- 接続先のラベルから決めたオーナーチーム。書き手はスキャナのみ
   note            TEXT,                    -- 補足メモ（手動 Location のみ編集可能）
   archived_at     TIMESTAMPTZ,             -- アーカイブ日時。NULL なら稼働中
   archived_reason TEXT,                    -- スキャナがアーカイブした理由。'api_disabled' のみ。通常の消失・手動は NULL
@@ -307,7 +313,7 @@ CREATE TABLE note_templates (
 
 ### api_tokens
 
-CLI 等が `Authorization: Bearer seiton_pat_...` で送る API トークン。値は保存せず、SHA-256 ハッシュと末尾 4 文字だけを持つ。失効しても行は残す（監査ログの `api_token_id` からトークン名を引くため）。
+CLI 等が `Authorization: Bearer seiton_pat_...` で送る API トークンと、CLI のブラウザログイン（1 件 = 1 行。`spec-cli.md` §5.6）。値は保存せず、SHA-256 ハッシュと末尾 4 文字だけを持つ。失効しても行は残す（監査ログの `api_token_id` からトークン名を引くため）。
 
 ```sql
 CREATE TABLE api_tokens (
@@ -321,10 +327,20 @@ CREATE TABLE api_tokens (
   expires_at      TIMESTAMPTZ NOT NULL,
   last_used_at    TIMESTAMPTZ,                 -- 5 分間隔で間引いて更新
   revoked_at      TIMESTAMPTZ,
+  revoked_reason  VARCHAR(50),                 -- 自動で失効した理由（'refresh_token_reuse'）
+  -- 以下は CLI のログインだけが持つ（API トークンでは NULL）
+  access_expires_at            TIMESTAMPTZ,    -- アクセストークンの期限（1 時間）
+  max_expires_at               TIMESTAMPTZ,    -- 使い続けても切れる日時。expires_at はここまで延びる
+  refresh_family_hash          VARCHAR(64),    -- リフレッシュトークンの変わらない部分（unique）
+  refresh_secret_hash          VARCHAR(64),    -- 更新のたびに変わる部分
+  previous_refresh_secret_hash VARCHAR(64),    -- 1 つ前の値。更新の直後のやり直しだけに使う
+  refresh_salt                 VARCHAR(43),    -- 1 つ前の値から今の値を導き直すための乱数。今の値が使われたら NULL
+  refresh_attempt_hash         VARCHAR(64),    -- 最後の更新で CLI が送った試行 ID。やり直しと使い回しを見分ける
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX api_tokens_token_hash_unique ON api_tokens(token_hash);
+CREATE UNIQUE INDEX api_tokens_refresh_family_hash_unique ON api_tokens(refresh_family_hash);
 CREATE INDEX idx_api_tokens_org_user ON api_tokens(organization_id, user_id);
 ```
 
@@ -427,6 +443,55 @@ CREATE INDEX idx_scan_log_entries_log ON scan_log_entries (scan_log_id, sequence
 
 ---
 
+### leak_findings
+
+シークレットスキャナが見つけた、漏洩したキーの場所。値は持たない。列の意味は `docs/specs/spec-leak-matching.md` §3 を参照。
+
+```sql
+CREATE TABLE leak_findings (
+  id                varchar(36) PRIMARY KEY,
+  organization_id   varchar(36) NOT NULL REFERENCES organizations(id),
+  key_kind          varchar(50) NOT NULL,
+  identifier        varchar(50) NOT NULL,
+  repository        varchar(200) NOT NULL,
+  repository_host   varchar(253) NOT NULL DEFAULT '',   -- github.com など。分からなければ空文字
+  path              varchar(2048) NOT NULL,
+  path_hash         varchar(64) NOT NULL,   -- path の SHA-256
+  line              integer NOT NULL,
+  commit_sha        varchar(64) NOT NULL,
+  source            varchar(50) NOT NULL,
+  first_detected_at timestamptz NOT NULL,
+  last_detected_at  timestamptz NOT NULL
+);
+
+CREATE UNIQUE INDEX leak_findings_place_unique
+  ON leak_findings(organization_id, identifier, repository_host, repository, path_hash);
+```
+
+---
+
+### leak_dismissals
+
+漏洩したキーを「対応不要」にした記録。取り消すと行を消す。
+
+```sql
+CREATE TABLE leak_dismissals (
+  id              varchar(36) PRIMARY KEY,
+  organization_id varchar(36) NOT NULL REFERENCES organizations(id),
+  identifier      varchar(50) NOT NULL,   -- leak_findings.identifier
+  reason          varchar(50) NOT NULL,   -- 'test' | 'revoked' | 'accepted'
+  note            varchar(500),
+  dismissed_by    varchar(36) NOT NULL REFERENCES users(id),
+  dismissed_at    timestamptz NOT NULL,
+  covered_until   timestamptz NOT NULL    -- これより後に見つかった場所は、対応不要に含めない
+);
+
+CREATE UNIQUE INDEX leak_dismissals_key_unique
+  ON leak_dismissals(organization_id, identifier);
+```
+
+---
+
 ### issue_links
 
 要対応の対象（Credential / Location）と外部の Issue の紐付け。列の意味は `docs/specs/spec-issue-tracker.md` §4 を参照。
@@ -454,6 +519,25 @@ CREATE TABLE issue_links (
   created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+```
+
+---
+
+### input_requests
+
+未紐付けの Location の情報を、Slack の DM で誰に依頼しているか。Location ごとに今の依頼だけを持つ。状態の意味は `docs/specs/spec-slack-app.md` §3.2 を参照。
+
+```sql
+CREATE TABLE input_requests (
+  location_id     VARCHAR(36) PRIMARY KEY REFERENCES identity_locations(id) ON DELETE CASCADE,
+  organization_id VARCHAR(36) NOT NULL REFERENCES organizations(id),
+  requested_by    VARCHAR(36) NOT NULL REFERENCES users(id),  -- 最初に依頼した人
+  requested_to    VARCHAR(36) NOT NULL REFERENCES users(id),  -- 今の宛先
+  status          VARCHAR(50) NOT NULL,                       -- 'waiting' | 'declined'
+  requested_at    TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX idx_input_requests_organization ON input_requests(organization_id);
 ```
 
 ---

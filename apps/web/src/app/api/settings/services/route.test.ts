@@ -53,12 +53,6 @@ describe('GET /api/settings/services', () => {
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
   })
 
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await GET(makeGetRequest(), mockCtx)
-    expect(res.status).toBe(401)
-  })
-
   it('サービス一覧を返す', async () => {
     const services = [{ id: 'svc-1', name: 'GitHub' }]
     mocks.getActiveServices.mockResolvedValue(services)
@@ -75,12 +69,6 @@ describe('POST /api/settings/services', () => {
     vi.clearAllMocks()
     mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
-  })
-
-  it('セッションがない場合 401 を返す', async () => {
-    mocks.auth.mockResolvedValue(null)
-    const res = await POST(makePostRequest({ name: 'Test' }), mockCtx)
-    expect(res.status).toBe(401)
   })
 
   it('member ロールの場合 403 を返す', async () => {

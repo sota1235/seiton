@@ -7,6 +7,8 @@ const HINT_MAX_LENGTH = 20
 /** 値そのものを渡したとみなすプレフィックス（docs/specs/spec-cli.md §9） */
 const SECRET_PREFIXES = [
   'seiton_pat_',
+  'seiton_at_',
+  'seiton_rt_',
   'sk-',
   'ghp_',
   'gho_',
@@ -122,6 +124,7 @@ const NOTE_BODY: OptionDefinition = {
   flags: '--body-file <path>',
   description: 'Markdown file with the body ("-" for stdin)',
   body: 'body',
+  inline: { name: 'body', description: 'body in Markdown (max 5000 characters)' },
   parse: async (value, deps) => {
     if (value === '-') return deps.readStdin()
     const info = await stat(value).catch((err: Error) => {
@@ -141,7 +144,10 @@ async function createCredential({ client, request, local }: RunInput): Promise<R
 
   const { serviceId, keyTypeId, identifierHint } = request.body ?? {}
   const existing = get(
-    await client.request(request.path, { query: { status: 'active', serviceId: String(serviceId) } }),
+    await client.request(request.path, {
+      // 一覧は件数の上限で切られるため、末尾でも絞る。古いサーバーは identifierHint を無視して全件を返す
+      query: { status: 'active', serviceId: String(serviceId), identifierHint: String(identifierHint) },
+    }),
     'items',
   )
   const items: unknown[] = Array.isArray(existing) ? existing : []
@@ -174,9 +180,15 @@ async function scanIntegration({ client, deps, request, local }: RunInput): Prom
 
   const timeout = Number(local['timeout'] ?? SCAN_DEFAULT_TIMEOUT_SECONDS)
   const logPath = `${request.path}-logs/${scanLogId}`
-  for (let waited = 0; waited < timeout; waited += SCAN_POLL_SECONDS) {
-    await deps.sleep(Math.min(SCAN_POLL_SECONDS, timeout - waited) * 1000)
-    const log = await client.request(logPath)
+  const deadline = Date.now() + timeout * 1000
+  for (let left = timeout * 1000; left > 0; left = deadline - Date.now()) {
+    await deps.sleep(Math.min(SCAN_POLL_SECONDS * 1000, left))
+    const log = await client.request(logPath, { retryUntil: deadline }).catch((err: unknown) => {
+      // スキャンは続いているので、時間が残っていれば次の確認まで待つ
+      if (err instanceof CliError && err.code === 'RATE_LIMITED') return null
+      throw err
+    })
+    if (log === null) continue
     const status = get(log, 'status')
     if (status === 'queued' || status === 'running') continue
     return status === 'failed' || status === 'interrupted'
@@ -444,7 +456,7 @@ export const WRITE_COMMANDS: readonly CommandDefinition[] = [
 
   {
     name: ['integration', 'scan'],
-    description: 'Start a scan of an integration',
+    description: 'Start a scan of an integration. Check its result with scan-log',
     args: ['id'],
     method: 'POST',
     path: '/api/integrations/:id/scan',
@@ -454,12 +466,15 @@ export const WRITE_COMMANDS: readonly CommandDefinition[] = [
         description: 'wait for the scan to finish and print its result (exit 1 if it failed)',
         local: 'wait',
         type: 'boolean',
+        // 待っている間に、MCP クライアントが時間切れで呼び出しを打ち切る
+        cliOnly: true,
       },
       {
         flags: '--timeout <sec>',
         description: `how long --wait waits, in seconds (default: ${SCAN_DEFAULT_TIMEOUT_SECONDS})`,
         local: 'timeout',
         type: 'integer',
+        cliOnly: true,
       },
     ],
     buildBody: (body, local) => {

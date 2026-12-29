@@ -24,52 +24,12 @@ function nonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
-/** enrichment 依頼 DM のボタンに載せた値 */
-export type EnrichmentActionValue = {
-  inboxItemId: string
+/** 依頼の DM のボタンと、モーダルの private_metadata に載せる値 */
+export type InputRequestPayload = {
   locationId: string
 }
 
-export function parseEnrichmentActionValue(raw: string): EnrichmentActionValue | null {
-  const obj = parseJsonObject(raw)
-  if (!obj) return null
-  if (!nonEmptyString(obj['inboxItemId']) || !nonEmptyString(obj['locationId'])) return null
-  return { inboxItemId: obj['inboxItemId'], locationId: obj['locationId'] }
-}
-
-/** enrichment モーダルの private_metadata */
-export type EnrichmentModalMetadata = {
-  locationId: string
-  inboxItemId: string
-  organizationId: string
-}
-
-export function parseEnrichmentModalMetadata(raw: string): EnrichmentModalMetadata | null {
-  const obj = parseJsonObject(raw)
-  if (!obj) return null
-  if (
-    !nonEmptyString(obj['locationId']) ||
-    !nonEmptyString(obj['inboxItemId']) ||
-    !nonEmptyString(obj['organizationId'])
-  ) {
-    return null
-  }
-  return {
-    locationId: obj['locationId'],
-    inboxItemId: obj['inboxItemId'],
-    organizationId: obj['organizationId'],
-  }
-}
-
-/** 転送先選択モーダルの private_metadata */
-export type ReassignModalMetadata = {
-  inboxItemId: string
-  locationId: string
-}
-
-export function parseReassignModalMetadata(raw: string): ReassignModalMetadata | null {
-  const obj = parseJsonObject(raw)
-  if (!obj) return null
-  if (!nonEmptyString(obj['inboxItemId']) || !nonEmptyString(obj['locationId'])) return null
-  return { inboxItemId: obj['inboxItemId'], locationId: obj['locationId'] }
+export function parseInputRequestPayload(raw: string): InputRequestPayload | null {
+  const locationId = parseJsonObject(raw)?.['locationId']
+  return nonEmptyString(locationId) ? { locationId } : null
 }

@@ -97,6 +97,8 @@ export async function waitForApproval(
       port: String((server.address() as AddressInfo).port),
       state,
       code_challenge: codeChallenge,
+      // リフレッシュトークンを扱えることを伝える。0.1.0 は送らない
+      v: '2',
     }).toString()
     onUrl(url.toString())
     return { ...(await approval), codeVerifier }

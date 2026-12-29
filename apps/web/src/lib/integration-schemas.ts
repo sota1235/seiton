@@ -5,6 +5,11 @@ import { CLOUDFLARE_API_TOKEN_MAX_LENGTH } from '@seiton/shared/cloudflare-api-t
 import { DEVIN_ORGANIZATION_ID_MAX_LENGTH } from '@seiton/shared/devin-api-key'
 import { ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH } from '@seiton/shared/onepassword-service-account-token'
 import {
+  ANTHROPIC_FEDERATION_RULE_ID_MAX_LENGTH,
+  ANTHROPIC_ORGANIZATION_ID_LENGTH,
+  AWS_ALL_REGIONS,
+  AWS_REGION_MAX,
+  AWS_REGION_REGEX,
   ONEPASSWORD_ACCOUNT_URL_ERROR_MESSAGE,
   ONEPASSWORD_ACCOUNT_URL_MAX_LENGTH,
   ONEPASSWORD_DEFAULT_SYNC_TAG,
@@ -12,6 +17,7 @@ import {
   ONEPASSWORD_SYNC_TAG_MAX_LENGTH,
   normalizeOnePasswordAccountUrl,
   normalizeOnePasswordSyncTag,
+  OWNER_LABEL_KEY_MAX_LENGTH,
 } from '@seiton/shared'
 
 /** Google Cloud のプロジェクト ID の最大長（GCP の仕様は 6〜30 文字） */
@@ -99,6 +105,7 @@ const gcpCredentialSchema = z.union([
 
 const githubCredentialSchema = z.object({
   type: z.literal('github'),
+  // NOTE: 形式の検証は normalizeCredentialInput で行い、項目別のメッセージを返す
   appId: z.string().min(1),
   privateKey: z.string().min(1).max(GITHUB_PRIVATE_KEY_MAX_LENGTH),
   installationId: z.number().int().positive(),
@@ -107,8 +114,8 @@ const githubCredentialSchema = z.object({
 
 const gitHubIssuesCredentialSchema = z.object({
   type: z.literal('github_issues'),
-  // Issue の照合で、作成した App を App ID で見分けるため数字に限る（Client ID は受け付けない）
-  appId: z.string().trim().regex(/^\d{1,20}$/),
+  // NOTE: github と同じく、形式の検証は normalizeCredentialInput で行う
+  appId: z.string().min(1),
   privateKey: z.string().min(1).max(GITHUB_PRIVATE_KEY_MAX_LENGTH),
   installationId: z.number().int().positive(),
 })
@@ -130,12 +137,24 @@ const onepasswordCredentialSchema = z.object({
   serviceAccountToken: z.string().min(1).max(ONEPASSWORD_SERVICE_ACCOUNT_TOKEN_MAX_LENGTH),
 })
 
-const anthropicCredentialSchema = z.object({
+const anthropicAdminApiKeySchema = z.object({
   type: z.literal('anthropic'),
+  authMethod: z.literal('admin_api_key').optional(),
   // NOTE: 形式・長さの検証は normalizeAnthropicAdminApiKeyDetailed で行い、原因別メッセージを返す。
   // Zod 側にも .max() を置くと先に発火して汎用エラーになり、too_long のメッセージが届かない
   adminApiKey: z.string().min(1),
 })
+
+/** テナント SA のメールアドレスは受け取らない。サーバがセッションの組織から決める（confused deputy 対策） */
+const anthropicWorkloadIdentitySchema = z.object({
+  type: z.literal('anthropic'),
+  authMethod: z.literal('workload_identity'),
+  // NOTE: 形式の検証は normalizeCredentialInput で行い、項目別のメッセージを返す
+  anthropicOrganizationId: z.string().min(1),
+  federationRuleId: z.string().min(1),
+})
+
+const anthropicCredentialSchema = z.union([anthropicAdminApiKeySchema, anthropicWorkloadIdentitySchema])
 
 const openaiCredentialSchema = z.object({
   type: z.literal('openai'),
@@ -191,19 +210,21 @@ export const integrationConfigSchema = z
     gcpAuthMethod: z.string().nullish(),
     cloudflareAccountId: z.string().nullish(),
     roleArn: z.string().max(2048).nullish(),
-    region: z.string().max(50).nullish(),
+    regions: z.union([z.literal(AWS_ALL_REGIONS), z.array(z.string().max(50)).max(AWS_REGION_MAX)]).nullish(),
     onepasswordSyncTag: z.string().max(ONEPASSWORD_SYNC_TAG_MAX_LENGTH).nullish(),
     onepasswordAccountUrl: z.string().max(ONEPASSWORD_ACCOUNT_URL_MAX_LENGTH).nullish(),
     issueRepository: z.string().max(ISSUE_REPOSITORY_MAX_LENGTH).nullish(),
     devinOrganizationId: z.string().max(DEVIN_ORGANIZATION_ID_MAX_LENGTH).nullish(),
+    teamLabelKey: z.string().max(OWNER_LABEL_KEY_MAX_LENGTH).nullish(),
+    adminLabelKey: z.string().max(OWNER_LABEL_KEY_MAX_LENGTH).nullish(),
+    anthropicAuthMethod: z.string().max(50).nullish(),
+    anthropicOrganizationId: z.string().max(ANTHROPIC_ORGANIZATION_ID_LENGTH).nullish(),
+    anthropicFederationRuleId: z.string().max(ANTHROPIC_FEDERATION_RULE_ID_MAX_LENGTH).nullish(),
   })
   .strict()
 
 /** IAM ロール ARN の形式（例: arn:aws:iam::123456789012:role/seiton-scanner） */
 export const AWS_ROLE_ARN_REGEX = /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]+$/
-
-/** AWS リージョンコードの形式（例: ap-northeast-1, us-gov-west-1） */
-export const AWS_REGION_REGEX = /^[a-z]{2}(-[a-z]+)+-\d$/
 
 /**
  * AWS インテグレーションの接続設定スキーマ。
@@ -212,8 +233,33 @@ export const AWS_REGION_REGEX = /^[a-z]{2}(-[a-z]+)+-\d$/
  */
 export const awsIntegrationConfigSchema = z.object({
   roleArn: z.string().trim().regex(AWS_ROLE_ARN_REGEX),
-  region: z.string().trim().regex(AWS_REGION_REGEX),
+  regions: z.union([
+    z.literal(AWS_ALL_REGIONS),
+    z
+      .array(z.string().trim().regex(AWS_REGION_REGEX))
+      .min(1)
+      .max(AWS_REGION_MAX)
+      .transform((regions) => [...new Set(regions)]),
+  ]),
 })
+
+/** awsIntegrationConfigSchema に合わない入力へのエラーメッセージ */
+export const AWS_CONFIG_ERROR =
+  'AWS の接続設定が不正です。IAM ロール ARN（arn:aws:iam::<アカウントID>:role/<ロール名>）とリージョン（例: ap-northeast-1）を入力してください。リージョンは 1 行に 1 つです。'
+
+const ownerLabelKeySchema = z
+  .string()
+  .trim()
+  .max(OWNER_LABEL_KEY_MAX_LENGTH)
+  .nullable()
+  .transform((key) => key || null)
+
+/** オーナーチームと管理者を読み取るラベルのキー。空は「自動で設定しない」（ADR 031） */
+export const ownerLabelConfigSchema = z
+  .object({ teamLabelKey: ownerLabelKeySchema, adminLabelKey: ownerLabelKeySchema })
+  .strict()
+
+export const OWNER_LABEL_CONFIG_ERROR = `ラベルのキーは ${OWNER_LABEL_KEY_MAX_LENGTH} 文字以内で入力してください。`
 
 /** integrationConfigSchema と許可リストのキーが一致していることを検証するために公開する */
 export const INTEGRATION_CONFIG_ALLOWED_KEYS = PUBLIC_INTEGRATION_CONFIG_KEYS

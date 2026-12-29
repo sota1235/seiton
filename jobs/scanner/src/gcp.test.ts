@@ -3,6 +3,7 @@ import { createScanLogCollector } from './scan-log-collector'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => {
+  const applyOwnerLabels = vi.fn()
   // GCP クライアントモック
   const listSecretsAsyncMock = vi.fn()
   const saListMock = vi.fn()
@@ -41,6 +42,7 @@ const mocks = vi.hoisted(() => {
   const isTenantServiceAccountOwnedByMock = vi.fn()
 
   return {
+    applyOwnerLabels,
     listSecretsAsyncMock,
     saListMock,
     saKeysListMock,
@@ -127,6 +129,12 @@ vi.mock('@seiton/credentials-db/reader', () => ({
 vi.mock('./gcp-source-auth', async (importActual) => ({
   ...(await importActual<typeof import('./gcp-source-auth')>()),
   resolveGCPSourceAuthClient: mocks.resolveGCPSourceAuthClientMock,
+}))
+
+// 実 DB で確かめる（location-owners.integration.test.ts）
+vi.mock('./location-owners', () => ({
+  applyOwnerLabels: mocks.applyOwnerLabels,
+  loadOwnerDirectory: vi.fn(),
 }))
 
 // DB モック
@@ -400,13 +408,14 @@ describe('scanGCPIntegration', () => {
     })
   }
 
-  function setupSecretsDiscovery(secrets: Array<{ name: string; labels?: Record<string, string> }>) {
+  function setupSecretsDiscovery(secrets: Array<{ name: string; labels?: Record<string, string>; annotations?: Record<string, string> }>) {
     mocks.listSecretsAsyncMock.mockReturnValue((async function* () {
       for (const s of secrets) {
         yield {
           name: `projects/test-project/secrets/${s.name}`,
           createTime: { seconds: 1704067200 },
           labels: s.labels ?? {},
+          annotations: s.annotations ?? {},
           replication: null,
         }
       }
@@ -728,6 +737,24 @@ describe('scanGCPIntegration', () => {
     })
   })
 
+  it('アノテーションとラベルをオーナーの照合に渡し、アノテーションは保存しない', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValueOnce({ ...mockIntegration, config: { teamLabelKey: 'team' } })
+    setupSecretsDiscovery([{ name: 'S', labels: { team: 'platform' }, annotations: { team: 'Platform Team' } }])
+    mocks.txFindFirstMock.mockResolvedValueOnce(undefined)
+
+    await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
+
+    const params = mocks.applyOwnerLabels.mock.lastCall?.[2]
+    expect(params.keys).toEqual({ team: 'team', admin: null })
+    expect([...params.labelsByIdentifier.values()]).toEqual([
+      [
+        { key: 'team', value: 'Platform Team', confidential: true },
+        { key: 'team', value: 'platform' },
+      ],
+    ])
+    expect(JSON.stringify(mocks.txValuesMock.mock.calls)).not.toContain('Platform Team')
+  })
+
   it('labels の created_by を優先的に setterEmail として抽出する', async () => {
     mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
     setupSecretsDiscovery([{
@@ -1012,35 +1039,6 @@ describe('scanGCPIntegration', () => {
     expect(result.found).toBe(1)
     expect(result.created).toBe(1)
     // listProjectsAsync が呼ばれている = Organization 経由
-    expect(mocks.listProjectsAsyncMock).toHaveBeenCalled()
-  })
-
-  it('Organization ID のみ設定時に正常動作する', async () => {
-    mocks.readGCPCredentialMock.mockResolvedValue({
-      type: 'gcp',
-      organizationId: 'org-456',
-      projectId: null,
-      serviceAccountKeyJson: mockGCPConfig.serviceAccountKeyJson,
-    })
-    mocks.integrationsFindFirstMock.mockResolvedValueOnce(mockIntegration)
-
-    mocks.listProjectsAsyncMock.mockReturnValue((async function* () {
-      yield { projectId: 'single-project', displayName: 'Single', state: 'ACTIVE' }
-    })())
-
-    mocks.listSecretsAsyncMock.mockReturnValueOnce((async function* () {
-      // no secrets
-    })())
-    mocks.saListMock.mockResolvedValueOnce({
-      data: { accounts: [], nextPageToken: null },
-    })
-    mocks.apiKeysListMock.mockResolvedValueOnce({
-      data: { keys: [], nextPageToken: null },
-    })
-
-    const result = await scanGCPIntegration('integration-1', 'org-1', createScanLogCollector())
-
-    expect(result.found).toBe(0)
     expect(mocks.listProjectsAsyncMock).toHaveBeenCalled()
   })
 

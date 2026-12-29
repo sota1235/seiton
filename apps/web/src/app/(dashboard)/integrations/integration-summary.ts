@@ -1,3 +1,4 @@
+import { AWS_ALL_REGIONS } from '@seiton/shared'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
 import type { IntegrationInfoBundle } from './integration-info'
 
@@ -48,7 +49,11 @@ export function buildIntegrationSummary(
     }
   } else if (type === 'aws') {
     parts.push({ text: 'IAM ロール連携' })
-    if (info.awsInfo?.region) parts.push({ text: info.awsInfo.region })
+    const regions = info.awsInfo?.regions ?? []
+    if (regions === AWS_ALL_REGIONS) parts.push({ text: 'すべてのリージョン' })
+    else if (regions.length > 0) {
+      parts.push({ text: regions.length <= 2 ? regions.join(', ') : `${regions.length} リージョン` })
+    }
   } else if (type === 'cloudflare' && info.cloudflareInfo) {
     parts.push({ text: `Account ID ${info.cloudflareInfo.accountId}` })
   } else if (type === 'onepassword') {
@@ -57,6 +62,8 @@ export function buildIntegrationSummary(
     if (pending > 0) parts.push({ text: `同期候補 ${pending} 件`, emphasis: true })
   } else if (type === 'github_issues' && info.gitHubIssuesInfo?.repository) {
     parts.push({ text: info.gitHubIssuesInfo.repository })
+  } else if (type === 'anthropic' && info.anthropicInfo) {
+    parts.push({ text: 'キーレス' })
   } else if (type === 'devin' && info.devinInfo) {
     parts.push({
       text: info.devinInfo.organizationId ? `Organization ID ${info.devinInfo.organizationId}` : 'Enterprise 全体',

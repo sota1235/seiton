@@ -22,6 +22,35 @@ const meta: Meta<typeof TaskRow> = {
 export default meta
 type Story = StoryObj<typeof TaskRow>
 
+const leakSummary = {
+  taskType: 'leaked',
+  serviceName: 'AWS',
+  keyTypeName: 'IAM Access Key',
+  identifierHint: 'AKIAIOSFODNN7EXAMPLE',
+  placeCount: 2,
+  repository: 'example-inc/backend',
+  detectedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+  isDismissed: false,
+} as const
+
+const leakedCredential = { ...leakSummary, credentialId: 'cred-leak', credentialName: 'ci-deploy', isSynced: true }
+
+export const Leaked: Story = { args: { task: { ...leakedCredential, state: 'active' } } }
+
+export const LeakedUnregistered: Story = {
+  args: { task: { ...leakSummary, state: 'unregistered', leakId: 'leak-1' } },
+}
+
+export const LeakedInactive: Story = { args: { task: { ...leakedCredential, state: 'inactive' } } }
+
+export const LeakedDismissed: Story = {
+  args: { showType: false, task: { ...leakedCredential, state: 'active', isDismissed: true } },
+}
+
+export const LeakedNotConnected: Story = {
+  args: { task: { taskType: 'leaked', state: 'not_connected', serviceName: 'AWS', keyCount: 3 } },
+}
+
 export const Unlinked: Story = {
   args: {
     task: {
@@ -34,6 +63,21 @@ export const Unlinked: Story = {
       firstDetectedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
     },
   },
+}
+
+const requestedTo = {
+  locationId: 'loc-1',
+  requestedToName: '鈴木 太郎',
+  requestedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+}
+
+/** Slack で入力を依頼している */
+export const InputRequested: Story = {
+  args: { ...Unlinked.args, canRequestInput: true, inputRequest: { ...requestedTo, status: 'waiting' } },
+}
+
+export const InputRequestDeclined: Story = {
+  args: { ...Unlinked.args, canRequestInput: true, inputRequest: { ...requestedTo, status: 'declined' } },
 }
 
 export const RotationDue: Story = {

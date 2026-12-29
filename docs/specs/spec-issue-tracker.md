@@ -38,7 +38,7 @@ Task 画面の要対応タスクから外部の Issue を作り、状態を同�
 | seiton → Issue | 対象の記録が seiton から削除された | Issue は開いたまま、記録が削除されたため同期を終える旨をコメントする |
 
 - 次のどれかで同期を終える。終えた後は、同じ対象から新しい Issue を作れる
-  - `resolved`: 解消した
+  - `resolved`: 解消した。漏洩したキーを「対応不要」にしただけなら、キーは使えるままなので解消として扱わない（[spec-leak-matching.md](spec-leak-matching.md) §4）
   - `subject_deleted`: 対象の記録が削除された。鍵が失効したとは限らないため、**解消として扱わず、Issue を閉じない**
   - `disconnected`: Issue 用の接続を切断した。接続の行を残す切断でも終える。つなぎ直しても引き継がない
   - `unlinked`: 人が紐付けを外した。Issue の状態に関係なく、いつでも外せる
@@ -164,7 +164,7 @@ scanner に `POST /sync/issues` を足し、Cloud Scheduler から 5 分ごと�
 
 1. [x] 要対応の判定を `apps/web` から `packages/db` に移す（動作は変えない）
 2. [x] `issue_links`、Issue 用の接続、手動での作成（`creating` の行の照合を含む）、紐付けの解除、Task の行への表示。同期がまだないため、解消しても Issue は閉じない。利用者向けの手順（`integrations/github-issues.md`）も同じ PR に含める
-3. [x] 双方向の同期（§7）。動かすには、`sota1235_terraform` に `POST /sync/issues` を呼ぶ Cloud Scheduler が要る
+3. [x] 双方向の同期（§7）。`POST /sync/issues` を呼ぶ Cloud Scheduler は `sota1235_terraform` で管理する
 4. [ ] Jira
 5. [ ] 必要なら、自動での作成と Webhook
 

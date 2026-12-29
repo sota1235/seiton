@@ -44,7 +44,8 @@
 | [spec-cli.md](specs/spec-cli.md) | seiton CLI（ローカル AI エージェント向け。認証・コマンド体系・npm 配布・MCP 連携） |
 | [spec-note.md](specs/spec-note.md) | ノート（Note）による Credential / Location の束ね管理 |
 | [spec-issue-tracker.md](specs/spec-issue-tracker.md) | 要対応タスクからの Issue の作成と双方向同期（GitHub Issues。Jira は未実装） |
-| [spec-leak-matching.md](specs/spec-leak-matching.md) | gitleaks などで見つかった漏洩キーと台帳の突合（AWS / Google Cloud から。未実装） |
+| [spec-leak-matching.md](specs/spec-leak-matching.md) | gitleaks などで見つかった漏洩キーと台帳の突合（AWS / Google Cloud から） |
+| [spec-demo.md](specs/spec-demo.md) | 公開デモ（ログインなし・読み取り専用のデモモードと、デモデータ） |
 | [spec-user-docs.md](specs/spec-user-docs.md) | ユーザー向けドキュメントのホスティング方針・実装ルール |
 | [spec-unified-service.md](specs/spec-unified-service.md) | サービス定義の Credential / Location 統合 |
 | [spec-location-service-type.md](specs/spec-location-service-type.md) | Location のサービス / タイプ・Manual インテグレーション廃止 |
@@ -58,13 +59,18 @@
 | [spec-integration-credential-self-management.md](specs/spec-integration-credential-self-management.md) | インテグレーション認証情報のセルフインベントリ（自動管理） |
 | [spec-integration-1password.md](specs/spec-integration-1password.md) | 1Password インテグレーション（選択的アイテム同期） |
 | [spec-gcp-keyless.md](specs/spec-gcp-keyless.md) | Google Cloud のキーレス連携（テナントごとのサービスアカウント） |
-| [spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md) | Anthropic のキーレス連携（Workload Identity Federation。未実装） |
+| [spec-anthropic-keyless.md](specs/spec-anthropic-keyless.md) | Anthropic のキーレス連携（Workload Identity Federation。実装済み・既定では無効） |
 
 ## 開発ガイド
 
 | ファイル | 内容 |
 |---|---|
 | [../CLAUDE.md](../CLAUDE.md) | 開発規約（テスト方針・DB 処理の指針・ドキュメント更新ルール・push 前チェック） |
+| [aws-external-id-audit.md](guides/aws-external-id-audit.md) | ExternalId の条件を確かめないまま取り込んだ AWS のデータを、運用者が調べて片付ける手順 |
+| [demo.md](guides/demo.md) | 公開デモの動かし方・更新のしかた・デモデータの直し方 |
 | [design-system.md](guides/design-system.md) | web アプリの部品・色・画面のルール |
+| [formal-verification.md](guides/formal-verification.md) | Lean による判定の証明と、本物の実装との突き合わせ |
 | [release-cli.md](guides/release-cli.md) | CLI（`@sota1235/seiton-cli`）の npm への公開手順・社内 registry での配布 |
+| [self-hosting/](guides/self-hosting/README.md) | seiton を自分のクラウドにデプロイする手順。共通の説明と、クラウドごとの手順（今は [Google Cloud](guides/self-hosting/google-cloud.md) だけ） |
 | [storybook.md](guides/storybook.md) | Storybook ガイド（書き方・モック方法） |
+| [testing.md](guides/testing.md) | どの層で何を確かめるか・組織の分離とスキャナの確認・意味のないテストを書かないための決まり |

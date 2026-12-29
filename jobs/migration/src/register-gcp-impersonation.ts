@@ -151,6 +151,8 @@ async function main() {
     agentsProjectId,
     accountId: ledgerAccountId,
     email: serviceAccountEmail,
+    // 次に接続ダイアログでキーレスを選んだときに埋まる
+    uniqueId: null,
   })
 
   const action = existing ? '更新しました' : '登録しました'

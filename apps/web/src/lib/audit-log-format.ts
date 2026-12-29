@@ -1,5 +1,7 @@
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db/constants'
 import { NOTE_CATEGORY_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
+import { LEAK_DISMISSAL_REASON_LABELS } from '@/lib/leak'
+import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
 import { formatDate } from '@/lib/utils'
 
 export type AuditLogEntry = {
@@ -17,6 +19,8 @@ export type AuditLogEntry = {
   after: Record<string, unknown> | null
   /** before / after に含まれる ID と表示名の対応。削除済みなどで引けない ID は含まれない */
   references?: Record<string, string>
+  /** 接続の履歴で、どの接続か。関連データも削除して切断した接続は exists が false */
+  integration?: { id: string; name: string | null; exists: boolean }
   createdAt: string
 }
 
@@ -35,6 +39,8 @@ type FieldDefinition = {
   /** 値が ID（またはその配列）のとき、何の ID か */
   reference?: AuditReferenceKind
   format?: (value: unknown) => string
+  /** 空の値に意味があるときの文言。省略すると「未設定」 */
+  empty?: string
 }
 
 const optionLabel = (options: readonly { value: string; label: string }[]) => (value: unknown) =>
@@ -69,17 +75,67 @@ const FIELDS: Record<string, FieldDefinition> = {
   category: { label: 'カテゴリ', format: optionLabel(NOTE_CATEGORY_OPTIONS) },
   status: { label: '状態', format: optionLabel(STATUS_OPTIONS) },
   plannedActionNote: { label: 'メモ' },
+  dismissalReason: {
+    label: '理由',
+    format: (value) => (LEAK_DISMISSAL_REASON_LABELS as Record<string, string>)[String(value)] ?? String(value),
+  },
+  dismissalNote: { label: 'メモ' },
   linkedLocationCount: { label: '紐付けた Location の数' },
   adminUserIds: { label: '管理者', reference: 'user' },
   userId: { label: '管理者', reference: 'user' },
+  requestedTo: { label: '依頼した相手', reference: 'user' },
   locationId: { label: 'Location', reference: 'location' },
   credentialIds: { label: 'Credential', reference: 'credential' },
+  replacesCredentialId: { label: '入れ替え元', reference: 'credential' },
+  replacedByCredentialId: { label: '入れ替え先', reference: 'credential' },
   managedIntegrationId: { label: 'インテグレーション', reference: 'integration' },
   noteTitle: { label: 'ノート' },
   issue: { label: 'Issue' },
   severity: { label: '重大度' },
   policyName: { label: 'ポリシー' },
 }
+
+const AUTH_METHOD_OPTIONS = [
+  { value: 'impersonation', label: 'キーレス' },
+  { value: 'workload_identity', label: 'キーレス' },
+  { value: 'service_account_key', label: 'サービスアカウントキー' },
+  { value: 'admin_api_key', label: 'Admin API Key' },
+]
+
+/** 接続の項目。項目名は詳細ページの「接続設定」に合わせる。config の中の項目も、同じ階層にあるものとして扱う */
+const INTEGRATION_FIELDS: Record<string, FieldDefinition> = {
+  displayName: { label: '表示名' },
+  type: { label: '種別', format: (value) => INTEGRATION_TYPE_LABELS[String(value)] ?? String(value) },
+  appId: { label: 'App ID' },
+  installationId: { label: 'Installation ID' },
+  issueRepository: { label: 'リポジトリ' },
+  gcpAuthMethod: { label: '認証方式', format: optionLabel(AUTH_METHOD_OPTIONS) },
+  anthropicAuthMethod: { label: '認証方式', format: optionLabel(AUTH_METHOD_OPTIONS) },
+  gcpOrganizationId: { label: 'Organization' },
+  projectId: { label: 'Project ID' },
+  anthropicOrganizationId: { label: 'Organization ID' },
+  anthropicFederationRuleId: { label: 'ルール ID' },
+  clientEmail: { label: 'Service Account' },
+  cloudflareAccountId: { label: 'Account ID' },
+  devinOrganizationId: { label: 'スキャン範囲', empty: 'Enterprise 全体' },
+  roleArn: { label: 'IAM ロール ARN' },
+  regions: {
+    label: 'リージョン',
+    format: (value) => (value === 'all' ? 'すべてのリージョン' : Array.isArray(value) ? value.join(', ') : String(value)),
+  },
+  onepasswordSyncTag: { label: '同期タグ' },
+  onepasswordAccountUrl: { label: 'アカウント URL' },
+  teamLabelKey: { label: 'チームのラベル' },
+  adminLabelKey: { label: '管理者のラベル' },
+  targets: { label: 'アイテム', format: formatSyncTargets },
+  credentialId: { label: 'Credential', reference: 'credential' },
+  deleteAssociatedData: { label: '検出データ', format: (value) => (value === true ? '削除' : '保持') },
+  deletedCredentials: { label: '削除した Credential の数' },
+  deletedLocations: { label: '削除した Location の数' },
+}
+
+const fieldsOf = (resourceType: string | undefined) =>
+  resourceType === RESOURCE_TYPES.INTEGRATION ? INTEGRATION_FIELDS : FIELDS
 
 /** ノートの画面では、同じキーでも項目名が違う */
 const NOTE_FIELD_LABELS: Record<string, string> = { ownerTeamId: '管理チーム' }
@@ -99,6 +155,8 @@ const ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTIONS.CREDENTIAL_ARCHIVE]: 'Credential をアーカイブ',
   [AUDIT_ACTIONS.CREDENTIAL_RESTORE]: 'Credential を復元',
   // CREDENTIAL_PLANNED_ACTION_UPDATE は after の内容で auditActionLabel が出し分ける
+  // CREDENTIAL_REPLACE も、どちらのキーの履歴かで auditActionLabel が出し分ける
+  [AUDIT_ACTIONS.CREDENTIAL_REPLACE_UNDO]: 'キーの入れ替えの記録を取り消し',
   [AUDIT_ACTIONS.EXTENSION_SYNC_CREATE]: 'Chrome 拡張から Credential を登録',
   [AUDIT_ACTIONS.EXTENSION_SYNC_UPDATE]: 'Chrome 拡張から Credential を更新',
   [AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD]: '管理者を追加',
@@ -117,6 +175,24 @@ const ACTION_LABELS: Record<string, string> = {
   [AUDIT_ACTIONS.NOTE_ADMIN_REMOVE]: '管理者を削除',
   [AUDIT_ACTIONS.ISSUE_LINK_CREATE]: 'Issue を作成',
   [AUDIT_ACTIONS.ISSUE_LINK_END]: 'Issue の紐付けを解除',
+  [AUDIT_ACTIONS.INPUT_REQUEST_SEND]: 'Slack で入力を依頼',
+  [AUDIT_ACTIONS.INPUT_REQUEST_DECLINE]: '入力の依頼に「わからない」と回答',
+  [AUDIT_ACTIONS.LEAK_DISMISS]: '漏洩を対応不要に変更',
+  [AUDIT_ACTIONS.LEAK_DISMISS_CANCEL]: '漏洩の対応不要を取り消し',
+  [AUDIT_ACTIONS.INTEGRATION_CREATE]: 'インテグレーションを接続',
+  [AUDIT_ACTIONS.INTEGRATION_CREATE_CANCEL]: '認証情報を保存できず、接続を取り消し',
+  [AUDIT_ACTIONS.INTEGRATION_DISCONNECT]: 'インテグレーションを切断',
+  [AUDIT_ACTIONS.INTEGRATION_RENAME]: '表示名を変更',
+  [AUDIT_ACTIONS.INTEGRATION_CONFIG_UPDATE]: '接続設定を変更',
+  [AUDIT_ACTIONS.INTEGRATION_CREDENTIAL_UPDATE]: '認証情報を更新',
+  [AUDIT_ACTIONS.INTEGRATION_CREDENTIAL_DELETE]: '認証情報を削除',
+  [AUDIT_ACTIONS.INTEGRATION_MANAGED_INVENTORY_CREATE]: '認証情報をインベントリに登録',
+  [AUDIT_ACTIONS.INTEGRATION_MANAGED_INVENTORY_UPDATE]: 'インベントリの認証情報を新しいキーに変更',
+  [AUDIT_ACTIONS.INTEGRATION_MANAGED_INVENTORY_RELEASE]: 'インベントリに登録した認証情報の管理を終了',
+  [AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_APPROVE]: '同期候補を承認',
+  // ONEPASSWORD_SYNC_TARGET_DISMISS は、同期中だったかで auditActionLabel が出し分ける
+  [AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_RESTORE]: '却下した同期候補を元に戻した',
+  [AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_DELETE]: '同期候補を削除',
   [AUDIT_ACTIONS.RISK_DETECT]: 'リスクを検出',
   [AUDIT_ACTIONS.RISK_RESOLVE]: 'リスクを解決',
 }
@@ -128,8 +204,16 @@ export function auditActionLabel(log: AuditLogEntry): string {
     // 宣言済みのまま再設定された場合はメモの変更
     return log.before?.['plannedAction'] === 'revoke' ? '廃止予定のメモを変更した' : '廃止予定に変更した'
   }
+  if (log.action === AUDIT_ACTIONS.CREDENTIAL_REPLACE) {
+    return log.after?.['replacedByCredentialId'] ? '新しいキーに引き継ぎ' : '古いキーから引き継ぎ'
+  }
   if (log.action === AUDIT_ACTIONS.ISSUE_LINK_END && log.before?.['endReason'] === 'resolved') {
     return log.before['isIssueClosed'] === true ? '解消を確認し、Issue を閉じた' : '解消を確認し、Issue の同期を終了'
+  }
+  if (log.action === AUDIT_ACTIONS.ONEPASSWORD_SYNC_TARGET_DISMISS) {
+    const statuses = syncTargets(log.before?.['targets']).map(({ status }) => status)
+    if (!statuses.includes('approved')) return '同期候補を却下'
+    return statuses.every((status) => status === 'approved') ? '同期を解除' : '同期の解除と、同期候補の却下'
   }
   // ノートへの追加・除外は、ノート側と Credential 側の両方の履歴に同じアクションで残る
   const onNote = log.resourceType === RESOURCE_TYPES.NOTE
@@ -170,6 +254,19 @@ function formatPermissions(value: unknown): string {
   return typeof freeText === 'string' && freeText !== '' ? freeText : '変更あり'
 }
 
+type SyncTarget = { status?: unknown; vaultName?: unknown; itemTitle?: unknown }
+
+const syncTargets = (value: unknown) => (Array.isArray(value) ? (value as SyncTarget[]) : [])
+
+function formatSyncTargets(value: unknown): string {
+  return joinNames(syncTargets(value).map(({ vaultName, itemTitle }) => `${vaultName} / ${itemTitle}`))
+}
+
+function joinNames(names: string[], total = names.length): string {
+  const shown = names.slice(0, MAX_REFERENCE_NAMES).join('、')
+  return total > MAX_REFERENCE_NAMES ? `${shown} ほか ${total - MAX_REFERENCE_NAMES} 件` : shown
+}
+
 /** 1 つの項目に並べる名前の上限。ノートへの一括追加では ID が数百件になりうる */
 const MAX_REFERENCE_NAMES = 5
 
@@ -177,9 +274,14 @@ function formatReference(value: unknown, references: Record<string, string>): st
   const ids = Array.isArray(value) ? value : [value]
   const names = ids
     .slice(0, MAX_REFERENCE_NAMES)
-    .map((id) => (Object.hasOwn(references, String(id)) ? references[String(id)] : '（削除済み）'))
-    .join('、')
-  return ids.length > MAX_REFERENCE_NAMES ? `${names} ほか ${ids.length - MAX_REFERENCE_NAMES} 件` : names
+    .map((id) => (Object.hasOwn(references, String(id)) ? references[String(id)]! : '（削除済み）'))
+  return joinNames(names, ids.length)
+}
+
+/** 接続設定は config の中に記録される。項目ごとに比べられるよう、外の項目と同じ階層に並べる */
+function valuesOf(log: AuditLogEntry, values: Record<string, unknown> | null): Record<string, unknown> {
+  if (log.resourceType !== RESOURCE_TYPES.INTEGRATION) return values ?? {}
+  return { ...values, ...(values?.['config'] as Record<string, unknown> | null | undefined) }
 }
 
 export type AuditChange = { label: string; value: string }
@@ -189,24 +291,24 @@ export type AuditChange = { label: string; value: string }
  * 変更後がない操作では変更前の値を出す。値が変わっていない項目は出さない
  */
 export function auditChanges(log: AuditLogEntry): AuditChange[] {
-  const before = log.before ?? {}
+  const before = valuesOf(log, log.before)
   const hasAfter = log.after !== null && Object.keys(log.after).length > 0
-  const source = hasAfter ? log.after! : before
+  const source = hasAfter ? valuesOf(log, log.after) : before
   const labelOf = (key: string, field: FieldDefinition) =>
     (log.resourceType === RESOURCE_TYPES.NOTE ? NOTE_FIELD_LABELS[key] : undefined) ?? field.label
   const redundant = REDUNDANT_FIELDS[log.action] ?? []
 
-  // 保存された JSON はキーの順序を保たないため、FIELDS に書いた順で並べる
-  return Object.entries(FIELDS).flatMap(([key, field]) => {
+  // 保存された JSON はキーの順序を保たないため、項目の定義に書いた順で並べる
+  return Object.entries(fieldsOf(log.resourceType)).flatMap(([key, field]) => {
     if (!Object.hasOwn(source, key) || redundant.includes(key)) return []
     const value = source[key]
 
     if (hasAfter) {
       const previous = before[key]
-      if (isEmpty(value) && isEmpty(previous)) return []
+      if (isEmpty(value) && isEmpty(previous) && !(field.empty && previous === undefined)) return []
       if (JSON.stringify(previous) === JSON.stringify(value)) return []
     }
-    if (isEmpty(value)) return hasAfter ? [{ label: labelOf(key, field), value: '未設定' }] : []
+    if (isEmpty(value)) return hasAfter ? [{ label: labelOf(key, field), value: field.empty ?? '未設定' }] : []
 
     const text = field.reference
       ? formatReference(value, log.references ?? {})
@@ -217,11 +319,12 @@ export function auditChanges(log: AuditLogEntry): AuditChange[] {
 
 /** before / after に含まれる ID のうち、画面に名前を出すものを種類ごとに集める（サーバー側で表示名を引くため） */
 export function collectAuditReferences(
-  log: Pick<AuditLogEntry, 'before' | 'after'>,
+  log: Pick<AuditLogEntry, 'before' | 'after'> & { resourceType?: string },
 ): { kind: AuditReferenceKind; id: string }[] {
+  const fields = fieldsOf(log.resourceType)
   return [log.before, log.after].flatMap((values) =>
     Object.entries(values ?? {}).flatMap(([key, value]) => {
-      const kind = Object.hasOwn(FIELDS, key) ? FIELDS[key]!.reference : undefined
+      const kind = Object.hasOwn(fields, key) ? fields[key]!.reference : undefined
       if (!kind) return []
       return (Array.isArray(value) ? value.slice(0, MAX_REFERENCE_NAMES) : [value])
         .filter((id): id is string => typeof id === 'string' && id !== '')
