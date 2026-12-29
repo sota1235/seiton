@@ -62,6 +62,7 @@ test.describe('Content-Security-Policy', () => {
       '/inbox',
       '/inventory',
       '/integrations',
+      '/integrations/issues',
       '/integrations/history',
       // 以前は、ブラウザ向けに同梱された Node.js の代替実装が、読み込み時に eval を試していた
       // （入り込まないことは src/lib/client-bundle.test.ts が検査する）
