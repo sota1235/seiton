@@ -487,3 +487,44 @@ Credential の作成・更新で受け取る `permissions` は、`{ source, summ
 `additionalLocationIds` は、`locationId` と一緒に紐付ける同じ識別子の Location。空配列なら `locationId` だけに、省略すると同じ識別子のすべてに紐付ける。識別子が違う・ほかの組織・アーカイブ済み・すでに紐付いている ID は無視する。`locationId` がすでに紐付いていれば 409（`ALREADY_LINKED`）。
 
 `noteId` は任意。指定された場合、作成された Credential を該当ノートに追加する（`note_credentials`）。
+
+---
+
+## 4. レスポンスヘッダー
+
+すべてのレスポンス（ページ・API・静的ファイル・リダイレクト）に、`apps/web/next.config.ts` の `headers()` で次のヘッダーを付ける。セキュリティ関連の値は `apps/web/src/lib/security-headers.ts` で組み立てる。そう決めた理由と採用しなかった案は [ADR 041](../adr/041-security-response-headers.md)。
+
+| ヘッダー | 値 | 目的 |
+| --- | --- | --- |
+| `X-Robots-Tag` | `noindex, nofollow` | 検索エンジンにインデックスさせない |
+| `Content-Security-Policy` | 下記 | 読み込めるリソースと、埋め込み・フォームの送信先を制限する |
+| `X-Frame-Options` | `DENY` | 他サイトの iframe に埋め込ませない（`frame-ancestors` に対応していないブラウザ向け） |
+| `X-Content-Type-Options` | `nosniff` | `Content-Type` と違う種類として解釈させない |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | 外部サイトへはオリジンだけを送る |
+| `Strict-Transport-Security` | `max-age=31536000` | 以後 1 年間は HTTPS でだけ接続させる |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | 使っていないブラウザの機能を無効にする |
+
+`X-Powered-By` は出さない（`poweredByHeader: false`）。
+
+### 4.1 Content-Security-Policy
+
+```
+default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;
+font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self';
+form-action 'self' https://accounts.google.com; frame-ancestors 'none'
+```
+
+- 画面は、外部のスクリプト・スタイル・フォント・画像・iframe を読み込まない。そのため、読み込み元を `'self'` に限っている。**外部のリソースを使う機能を足すときは、ポリシーで読み込み元を許可すること**（許可しないと、ブラウザが黙って遮断する）
+- `script-src` の `'unsafe-inline'` は外していない。Next.js はページのデータをインラインスクリプトで埋め込む。外すには nonce が要り、nonce を使うとすべてのページをリクエストごとに描画することになる（`/docs` は静的に生成している）。そのため、**インラインスクリプトの実行は防げない**。防げるのは、外部のスクリプトの読み込みと、外部への通信・画像の読み込み・フォームの送信
+- `'unsafe-eval'` は、開発時（`next dev`）だけ許可する。本番で eval を使うコードを読み込むと、違反になる
+- `form-action` に Google のサインイン画面を含めている。ログインのボタン（Server Action のフォーム）を JavaScript の読み込み前に押すと、応答が Google へのリダイレクトになる。`form-action` はリダイレクト先にも適用されるため、`'self'` だけではサインインできない
+- `Strict-Transport-Security` に `includeSubDomains` は付けていない。配信するホストのサブドメインすべてに HTTPS を強制するため、どのドメインで配信するかを知らないアプリ側では決められない。HTTP の応答に付いたこのヘッダーはブラウザが無視するため、ローカル開発（`http://localhost`）には影響しない
+
+### 4.2 ブラウザに配信するコード
+
+本番のポリシーは eval を許可しない。eval を試すコードがブラウザに入ると、画面は動いても違反として記録され、本当の違反と見分けられなくなる。次の 2 つで防ぐ。
+
+- **クライアントコンポーネントから、Node.js の組み込みモジュール（`node:crypto` など）へ辿れないようにする。** 1 か所でも辿れると、バンドラがブラウザ用の代替実装を同梱し、それが読み込み時に eval を試す。`apps/web/src/lib/client-bundle.test.ts` が検査する。落ちたら、クライアントが使う定数や型を、依存のないモジュールへ分ける（例: `integration-limits.ts`）
+- **Zod は、eval を試さない設定（jitless）で動かす。** `apps/web/src/instrumentation-client.ts` で、画面のコードより先に設定する。サーバーには影響しない
+
+画面で違反が起きないことは、`apps/web/e2e/security-headers.spec.ts` が確かめる。

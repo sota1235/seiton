@@ -207,6 +207,7 @@ pnpm lint:docs:fix    # 自動修正できるものを修正
 - **NHI の値は DB に保存しない** — `identifier_hint`（末尾4文字等）のみ保存。web の API は、ボディにキーの値が紛れていれば拒否する（`docs/specs/spec-web.md` §3）
 - **マルチテナント** — 全クエリに `organization_id` を付与して論理分離
 - **スキャンの取得失敗と 0 件を区別する** — 見つからなかった Location はアーカイブされるため、取得の失敗を空の配列で返さない。失敗した範囲はアーカイブの対象から外し、統合テストで確かめる（`docs/guides/testing.md`）
+- **web は外部のリソースを読み込まない** — Content-Security-Policy で、スクリプト・画像・フォント・通信先を自分自身に限っている。外部のリソースを使う機能を足すときは `apps/web/src/lib/security-headers.ts` で読み込み元を許可する。本番では eval も使えない（`docs/specs/spec-web.md` §4）
 - **Slack App は HTTP モード** — Socket Mode は使用しない（Cloud Run スケールアウト対応のため）
 - **サービス間認証** — slack-app → web は Google-signed ID Token で認証
 - **スキーマ** — 詳細は `docs/specs/spec-database.md` を参照

@@ -15,13 +15,18 @@ test.describe('全ページ共通のレスポンスヘッダー', () => {
     )
   })
 
-  test('ログイン前の画面と API に、埋め込み防止などのセキュリティヘッダーが付与される', async ({ request }) => {
-    for (const path of ['/login', '/api/health']) {
-      const headers = (await request.get(path)).headers()
-      expect(headers['content-security-policy']).toBe("frame-ancestors 'none'")
-      expect(headers['x-frame-options']).toBe('DENY')
-      expect(headers['x-content-type-options']).toBe('nosniff')
-      expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin')
+  test('ログイン前の画面・API・ログイン画面へのリダイレクトに、セキュリティヘッダーが付与される', async ({ request }) => {
+    for (const path of ['/login', '/api/health', '/inbox']) {
+      const headers = (await request.get(path, { maxRedirects: 0 })).headers()
+      // ポリシーの中身は src/lib/security-headers.test.ts で確かめる
+      expect(headers['content-security-policy'], path).toContain("default-src 'self'")
+      expect(headers['content-security-policy'], path).toContain("frame-ancestors 'none'")
+      expect(headers['x-frame-options'], path).toBe('DENY')
+      expect(headers['x-content-type-options'], path).toBe('nosniff')
+      expect(headers['referrer-policy'], path).toBe('strict-origin-when-cross-origin')
+      expect(headers['strict-transport-security'], path).toBe('max-age=31536000')
+      expect(headers['permissions-policy'], path).toBe('camera=(), microphone=(), geolocation=()')
+      expect(headers['x-powered-by'], path).toBeUndefined()
     }
   })
 

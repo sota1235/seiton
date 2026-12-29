@@ -550,7 +550,7 @@ archived ノートは解決対象から除外する。
 
 **Slack など他サービスへ転送する場合の注意**: `body` は Markdown ソースであり、HTML としてサニタイズ済みの文字列ではない。web 以外の経路（Slack メッセージ等）でメモを表示する場合は、その出力先の仕様に沿って改めてエスケープすること。
 
-**今後の検討事項**: 現状 web アプリに CSP（Content-Security-Policy）ヘッダは設定していない。万一の描画経路の穴を塞ぐ最後の砦として、`script-src` を絞った CSP の導入を別途検討する（Next.js の inline script に nonce を配る必要があり、本仕様の範囲外）。
+**CSP との関係**: web は Content-Security-Policy を返す（[spec-web.md §4](spec-web.md)）。外部のスクリプトの読み込みと、外部への通信・画像の読み込み・フォームの送信は、ブラウザが止める。ただし `script-src` に `'unsafe-inline'` を残しているため、**描画の経路に穴があった場合のインラインスクリプトの実行は防げない**。上の対策を緩めないこと。インラインスクリプトまで止めるには nonce が要る。採用していない理由は [ADR 041](../adr/041-security-response-headers.md)。
 
 #### テスト
 

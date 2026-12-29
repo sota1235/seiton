@@ -19,6 +19,7 @@ import {
   normalizeOnePasswordSyncTag,
   OWNER_LABEL_KEY_MAX_LENGTH,
 } from '@seiton/shared'
+import { INTEGRATION_DISPLAY_NAME_MAX } from './integration-limits'
 
 /** Google Cloud のプロジェクト ID の最大長（GCP の仕様は 6〜30 文字） */
 export const GCP_PROJECT_ID_MAX_LENGTH = 30
@@ -37,9 +38,6 @@ export const issueRepositorySchema = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*\/(?!\.{1,2}$)[A-Za-z0-9._-]+$/)
 
 export const ISSUE_REPOSITORY_ERROR_MESSAGE = 'リポジトリは「owner/repo」の形で入力してください。'
-
-/** integrations.display_name のカラム長と一致させること */
-export const INTEGRATION_DISPLAY_NAME_MAX = 200
 
 /** インテグレーション表示名スキーマ（前後の空白は落とす） */
 export const integrationDisplayNameSchema = z

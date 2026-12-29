@@ -12,6 +12,7 @@
 
 **直近の完了**
 
+- すべてのレスポンスに付けるセキュリティヘッダー（CSP・HSTS・Permissions-Policy。[ADR 041](adr/041-security-response-headers.md)）。インラインスクリプトの禁止（nonce）は入れていない。インテグレーション詳細に配信していた Node.js の代替実装（約 430 KB）も止めた
 - スキャン 1 件の時間の上限（25 分）と、打ち切ったあとの scanner の再起動（[ADR 040](adr/040-scan-job-time-limit.md)）。外部 API へのリクエスト 1 回は 30 秒まで。実際の Cloud Run での再起動は未確認
 - CLI 0.2.0 の npm への公開（2026-12-29）と、リリース PR・タグ付けの自動化（[ADR 039](adr/039-release-tags-per-product.md)）。tagpr によるリリース PR の作成は、次に CLI に関わる変更をマージしたときに初めて動く
 - API トークンごとのレート制限と、CLI・MCP の自動の待機（[ADR 038](adr/038-api-token-rate-limit.md)）

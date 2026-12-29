@@ -80,7 +80,7 @@ gh attestation verify oci://ghcr.io/sota1235/seiton/web:sha-<コミット SHA 40
 
 **web・slack-app**
 
-- HTTPS で公開する
+- HTTPS で公開する。web は `Strict-Transport-Security`（1 年）を返す。HTTPS で一度開いたブラウザは、同じホスト名に以後 HTTP で接続しない。ポートは区別されないため、同じホスト名の別のポートで HTTP のサービスを動かしているなら、ホスト名を分ける
 - 待ち受けるポートは、web が 3000、slack-app が 3001。`PORT` で変えられる
 - ヘルスチェックのパスは、web が `/api/health`、slack-app が `/health`。どちらも DB への接続は確かめない
 
