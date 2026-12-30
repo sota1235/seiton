@@ -3,17 +3,19 @@
 import { useRouter } from 'next/navigation'
 import NextLink from 'next/link'
 import { useState } from 'react'
-import { AWS_ALL_REGIONS, ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl, supportsOwnerLabels, type OwnerLabelKeys } from '@seiton/shared'
+import { AWS_ALL_REGIONS, ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl, formatIssueLabels, supportsOwnerLabels, type OwnerLabelKeys } from '@seiton/shared'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { ExternalLink } from '@/components/external-link'
 import { Button } from '@/components/ui/button'
 import { Section } from '@/components/ui/section'
+import { ISSUE_RULE_DEFAULT_LABEL } from '@/lib/issue-rules'
 import type { IntegrationInfoBundle } from '../../integration-info'
 import { integrationsPathOf } from '../../integrations-path'
 import { gcpAuthMethodLabel, usesStoredCredential } from '../../integration-summary'
 import { AWSConfigDialog } from '../../components/aws-config-dialog'
 import { CredentialDialog } from '../../components/credential-dialog'
+import { IssueLabelsDialog, type IssueRuleView } from '../../components/issue-labels-dialog'
 import { IssueRepositoryDialog } from '../../components/issue-repository-dialog'
 import { OwnerLabelsDialog } from '../../components/owner-labels-dialog'
 import { RenameIntegrationDialog } from '../../components/rename-integration-dialog'
@@ -36,6 +38,7 @@ export function IntegrationOverview({
   integration,
   info,
   ownerLabelKeys,
+  issueRules = [],
   awsExternalId,
   hasCredential,
   anthropicKeylessEnabled = false,
@@ -47,6 +50,8 @@ export function IntegrationOverview({
   info: IntegrationInfoBundle
   /** オーナーチームと管理者を読み取るラベルのキー */
   ownerLabelKeys: OwnerLabelKeys
+  /** 作成する Issue に付けるラベルの設定（GitHub Issues のみ） */
+  issueRules?: IssueRuleView[]
   /** AWS のロールの信頼ポリシーに設定してもらう ExternalId */
   awsExternalId: string
   hasCredential: boolean
@@ -62,6 +67,7 @@ export function IntegrationOverview({
   const [showCredentialDialog, setShowCredentialDialog] = useState(false)
   const [showAWSConfigDialog, setShowAWSConfigDialog] = useState(false)
   const [showRepositoryDialog, setShowRepositoryDialog] = useState(false)
+  const [showIssueLabelsDialog, setShowIssueLabelsDialog] = useState(false)
   const [showOwnerLabelsDialog, setShowOwnerLabelsDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -295,6 +301,30 @@ export function IntegrationOverview({
         )}
       </Section>
 
+      {isIssueIntegration && (
+        <Section
+          title="Issue のラベル"
+          data-testid="issue-labels-section"
+          actions={canEdit && <RowButton onClick={() => setShowIssueLabelsDialog(true)}>変更する</RowButton>}
+        >
+          {issueRules.length > 0 ? (
+            <dl className="-mx-5 -mb-5 divide-y border-t">
+              {issueRules.map(({ team, labels }) => (
+                <Row key={team?.id ?? 'default'} label={team?.name ?? ISSUE_RULE_DEFAULT_LABEL}>
+                  <Mono>{formatIssueLabels(labels)}</Mono>
+                </Row>
+              ))}
+            </dl>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {canEdit
+                ? '作成する Issue に、オーナーチームごとのラベルを付けられます。'
+                : '作成する Issue にラベルを付けません。'}
+            </p>
+          )}
+        </Section>
+      )}
+
       {canDelete && !isDisconnected && (
         <Section
           title="切断"
@@ -364,6 +394,16 @@ export function IntegrationOverview({
         />
       )}
 
+      {isIssueIntegration && (
+        <IssueLabelsDialog
+          open={showIssueLabelsDialog}
+          onClose={() => setShowIssueLabelsDialog(false)}
+          integrationId={integration.id}
+          currentRules={issueRules}
+          onSaved={() => router.refresh()}
+        />
+      )}
+
       <OwnerLabelsDialog
         open={showOwnerLabelsDialog}
         onClose={() => setShowOwnerLabelsDialog(false)}
@@ -400,7 +440,7 @@ function Row({
       className="grid min-h-12 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-5 py-2 text-sm sm:grid-cols-[9rem_1fr_auto]"
       data-testid="integration-setting-row"
     >
-      <dt className="col-span-2 text-muted-foreground sm:col-span-1">{label}</dt>
+      <dt className="col-span-2 min-w-0 text-muted-foreground [overflow-wrap:anywhere] sm:col-span-1">{label}</dt>
       <dd className="min-w-0 [overflow-wrap:anywhere]">
         {children ?? <span className="text-muted-foreground">—</span>}
       </dd>

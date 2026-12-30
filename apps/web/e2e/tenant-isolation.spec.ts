@@ -134,6 +134,7 @@ test.describe('ほかの組織のデータ', () => {
       ['POST', `${integration}/scan`],
       ['PUT', `${integration}/credential`, { type: 'github', method: 'private_key', appId: '1', privateKey: 'x', installationId: 1 }],
       ['DELETE', `${integration}/credential`],
+      ['PUT', `${integration}/issue-rules`, { rules: [] }],
       ['DELETE', integration],
       ['GET', team],
       ['PATCH', team, { name: 'x' }],

@@ -215,7 +215,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 - タブ: **概要**（`/integrations/:id`）・**スキャン履歴**（`/integrations/:id/scan-logs`。`integration:view_scan_logs` のみ）・**変更履歴**（`/integrations/:id/history`。`integration:view_history` のみ）
 - 概要タブ「接続設定」: 表示名（**変更する**）・認証情報（**更新する** / **設定する**、「インベントリで見る」リンク）・種別ごとの接続先情報（GitHub: App ID / Installation ID、Google Cloud: 認証方式 / Organization / Project ID / Service Account、Cloudflare: Account ID、AWS: IAM ロール ARN / リージョン（**編集する**）、1Password: 同期タグ / アカウント URL）
 - 概要タブ「切断」: 切断の説明とキー失効手順への導線、**切断する** ボタン（`integration:delete`）。日常操作から離して置く
-- スキャンしない種別（`github_issues`）では、スキャンの操作・最終スキャン・スキャン履歴のタブを出さない。接続設定に作成先のリポジトリ（**変更する**）を出す。接続は 1 組織に 1 つなので、接続済みなら「利用可能なインテグレーション」に出さない（[spec-issue-tracker.md](spec-issue-tracker.md)）
+- スキャンしない種別（`github_issues`）では、スキャンの操作・最終スキャン・スキャン履歴のタブを出さない。接続設定に作成先のリポジトリ（**変更する**）を、「Issue のラベル」にオーナーチームごとのラベル（**変更する**）を出す。接続は 1 組織に 1 つなので、接続済みなら「利用可能なインテグレーション」に出さない（[spec-issue-tracker.md](spec-issue-tracker.md)）
 - 切断済み（disconnected）の接続は一覧に出ないが、詳細ページは参照できる（操作は出さず、スキャン履歴を接続の記録として確認できる）
 
 **変更履歴**（`integration:view_history`。admin のみ）
@@ -435,6 +435,7 @@ Credential の作成・更新で受け取る `permissions` は、`{ source, summ
 | `GET` | `/api/integrations/:id/credential` | 認証情報の**設定有無のみ**を返す（`{ hasCredential: boolean }`。復号値は返さない） |
 | `PUT` | `/api/integrations/:id/credential` | 認証情報の上書き（全置換。`integration:update`） |
 | `DELETE` | `/api/integrations/:id/credential` | 認証情報の削除（`integration:update`） |
+| `PUT` | `/api/integrations/:id/issue-rules` | 作成する Issue のラベルの設定を置き換える（`integration:update`。body: `{ rules: { teamId: string \| null, labels: string[] }[] }`。`teamId` が `null` の行は、どのチームの設定も当てはまらないとき） |
 | `POST` | `/api/integrations/:id/scan` | 手動スキャンのトリガー（スキャンしない種別は 400。キューに入れて 202 を返す。`trigger: 'manual'` と実行ユーザーを scan_logs に記録） |
 | `GET` | `/api/integrations/history` | すべての接続の変更履歴（`integration:view_history`。クエリ: `page` / `limit`） |
 | `GET` | `/api/integrations/:id/history` | 接続の変更履歴（`integration:view_history`。クエリ: `page` / `limit`） |

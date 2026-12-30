@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
-import { db, identityCredentials } from '@seiton/db'
-import { awsExternalIdForOrganization, hasPermission, ownerLabelKeysFromConfig } from '@seiton/shared'
+import { db, identityCredentials, listIssueRules } from '@seiton/db'
+import { ISSUE_INTEGRATION_TYPE, awsExternalIdForOrganization, hasPermission, ownerLabelKeysFromConfig } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { isKeylessAnthropicEnabled } from '@/lib/gcp-tenant-provisioning'
 import { extractIntegrationInfo } from '../integration-info'
@@ -18,7 +18,7 @@ export default async function IntegrationOverviewPage({
 
   const info = extractIntegrationInfo(integration.type, integration.config as Record<string, unknown>)
 
-  const [hasDbCredential, managedCredential] = await Promise.all([
+  const [hasDbCredential, managedCredential, issueRules] = await Promise.all([
     // キーを預からない種別（AWS）では credentials DB を引かない（一覧ページと同じ扱い）
     usesStoredCredential(integration.type)
       ? hasCredential(integration.id, organizationId)
@@ -31,6 +31,9 @@ export default async function IntegrationOverviewPage({
         eq(identityCredentials.managedIntegrationId, integration.id),
       ),
     }),
+    integration.type === ISSUE_INTEGRATION_TYPE
+      ? listIssueRules({ organizationId, integrationId: integration.id })
+      : Promise.resolve([]),
   ])
 
   return (
@@ -44,6 +47,7 @@ export default async function IntegrationOverviewPage({
       }}
       info={info}
       ownerLabelKeys={ownerLabelKeysFromConfig(integration.config)}
+      issueRules={issueRules}
       awsExternalId={awsExternalIdForOrganization(organizationId)}
       hasCredential={hasDbCredential}
       anthropicKeylessEnabled={isKeylessAnthropicEnabled()}

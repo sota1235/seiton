@@ -1,7 +1,9 @@
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db/constants'
+import { formatIssueLabels } from '@seiton/shared'
 import { NOTE_CATEGORY_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { LEAK_DISMISSAL_REASON_LABELS } from '@/lib/leak'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
+import { ISSUE_RULE_DEFAULT_LABEL } from '@/lib/issue-rules'
 import { formatDate } from '@/lib/utils'
 
 export type AuditLogEntry = {
@@ -109,6 +111,7 @@ const INTEGRATION_FIELDS: Record<string, FieldDefinition> = {
   appId: { label: 'App ID' },
   installationId: { label: 'Installation ID' },
   issueRepository: { label: 'リポジトリ' },
+  issueRules: { label: 'Issue のラベル', format: formatIssueRules },
   gcpAuthMethod: { label: '認証方式', format: optionLabel(AUTH_METHOD_OPTIONS) },
   anthropicAuthMethod: { label: '認証方式', format: optionLabel(AUTH_METHOD_OPTIONS) },
   gcpOrganizationId: { label: 'Organization' },
@@ -258,6 +261,15 @@ const syncTargets = (value: unknown) => (Array.isArray(value) ? (value as SyncTa
 
 function formatSyncTargets(value: unknown): string {
   return joinNames(syncTargets(value).map(({ vaultName, itemTitle }) => `${vaultName} / ${itemTitle}`))
+}
+
+type IssueRuleRecord = { team?: unknown; labels?: unknown }
+
+function formatIssueRules(value: unknown): string {
+  const rules = Array.isArray(value) ? (value as IssueRuleRecord[]) : []
+  return joinNames(rules.map(({ team, labels }) =>
+    `${typeof team === 'string' ? team : ISSUE_RULE_DEFAULT_LABEL}: ${Array.isArray(labels) ? formatIssueLabels(labels) : ''}`,
+  ))
 }
 
 function joinNames(names: string[], total = names.length): string {

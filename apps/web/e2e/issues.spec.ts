@@ -4,6 +4,7 @@ import {
   clearIssueIntegration,
   createCredential,
   createServiceFixture,
+  createTeam,
   seedCredentialIssuerState,
   seedIssueIntegration,
   seedIssueLink,
@@ -406,5 +407,42 @@ test.describe('GitHub Issues', () => {
     await dialog.getByRole('button', { name: '保存する' }).click()
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('link', { name: nextRepository })).toBeVisible()
+  })
+
+  test('オーナーチームごとのラベルを設定し、変更履歴で確認できる', async ({ page, request }) => {
+    const teamName = uniqueName('label-team')
+    await createTeam(request, teamName)
+    const { integrationId } = await seedIssueIntegration(uniqueName('GitHub Issues'), REPOSITORY)
+
+    await page.goto(`/integrations/${integrationId}`)
+    const section = page.getByTestId('issue-labels-section')
+    await section.getByRole('button', { name: '変更する' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'チームを追加' }).click()
+    await dialog.getByLabel('オーナーチーム', { exact: true }).selectOption({ label: teamName })
+    const labels = dialog.getByLabel('ラベル', { exact: true })
+    await labels.fill('a'.repeat(51))
+    await dialog.getByLabel('それ以外').fill('triage')
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog.getByText('ラベルは 50 文字以内で入力してください')).toBeVisible()
+
+    await labels.fill('security、 team:platform')
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog).toBeHidden()
+    const teamRow = section.getByTestId('integration-setting-row').filter({ hasText: teamName })
+    await expect(teamRow).toContainText('security, team:platform')
+    await expect(section.getByTestId('integration-setting-row').filter({ hasText: 'それ以外' })).toContainText('triage')
+
+    // 保存した内容から編集を始め、チームの設定だけを消せる
+    await section.getByRole('button', { name: '変更する' }).click()
+    await expect(labels).toHaveValue('security, team:platform')
+    await dialog.getByRole('button', { name: `${teamName} の設定を削除` }).click()
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(teamRow).toBeHidden()
+    await expect(section).toContainText('triage')
+
+    await page.getByRole('link', { name: '変更履歴' }).click()
+    await expect(page.getByText(`${teamName}: security, team:platform、それ以外: triage`)).toBeVisible()
   })
 })

@@ -177,6 +177,10 @@ export const GitHubIssues: Story = {
     info: bundle({
       gitHubIssuesInfo: { appId: '123456', installationId: '78901234', repository: 'my-org/security-tasks' },
     }),
+    issueRules: [
+      { team: { id: 'team_1', name: 'Platform' }, labels: ['security', 'team:platform'] },
+      { team: null, labels: ['security', 'needs-triage'] },
+    ],
   },
 }
 
@@ -189,5 +193,6 @@ export const GitHubIssuesSyncError: Story = {
       displayName: 'GitHub Issues',
       lastError: 'この Installation ID の GitHub App が見つかりません',
     },
+    issueRules: [],
   },
 }
