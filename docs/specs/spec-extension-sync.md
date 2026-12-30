@@ -21,6 +21,7 @@ Notion My integrations ←注入─ background (scripting API)
 ```
 
 - 拡張は WXT（MV3）。常駐 content script なし。`activeTab` + ユーザー起点の `chrome.scripting.executeScript` 注入のみ
+- 対象のページ（アダプタの `listPages`）を開いている間は、ツールバーのアイコンを変える。`chrome.declarativeContent` のルールで Chrome が判定するため、SaaS への host_permissions は要らず、拡張はページの URL も内容も読まない。分かるのは対象のページかどうかだけで、未同期かどうかは示さない
 - SaaS ごとの処理は `apps/extension/src/adapters/` のサイトアダプタに隔離。追加 = 1ディレクトリ + registry 1行
 
 ## 3. セキュリティ
@@ -124,6 +125,7 @@ UNIQUE (organization_id, service_id, source, external_id)。
 
 ## 6. 今後のフェーズ
 
+- ページ右上での同期の案内（利用者がオンにしたときだけ。SaaS への権限を実行時に要求する）
 - Phase B: 2つ目のアダプタ（汎用性検証）、パース失敗テレメトリ、CI での zip 生成
 - Phase C: `disappeared_at` の Inbox タスク化（`sync_disappeared`）、location 同期（`resolveLocationType` + manual location セマンティクス再利用）
 - Phase D: Chrome Web Store 限定公開 / enterprise 配布、必要なら PAT 認証への移行
