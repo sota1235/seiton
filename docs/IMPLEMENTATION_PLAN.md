@@ -12,7 +12,8 @@
 
 **直近の完了**
 
-- Chrome 拡張の、対象のページでのアイコンの切り替えと同期の案内（[ADR 042](adr/042-opt-in-sync-prompt.md)）。実際の Notion では未確認
+- Chrome 拡張の、対象のページでのアイコンの切り替えと同期の案内（[ADR 043](adr/043-opt-in-sync-prompt.md)）。実際の Notion では未確認
+- Chrome 拡張を web の画面から配り、古い拡張に更新を案内する（[ADR 042](adr/042-extension-zip-from-web.md)）。Docker イメージに同梱した状態は未確認
 - 作成する Issue のラベルを、オーナーチームごとにそのチームのメンバーが決める設定（[ADR 041](adr/041-issue-rules-per-owner-team.md)）
 - 漏洩したキーと台帳の突合（[spec-leak-matching.md](specs/spec-leak-matching.md)）。gitleaks と TruffleHog の結果の取り込み、CI 用のスコープ `leak_import`、Slack 通知。実際のキーと Slack では未確認
 - CLI 0.3.0 の npm への公開（2026-12-30）。リリース PR の作成と、マージ後の仮置きは自動で進む（[ADR 039](adr/039-release-tags-per-product.md)）

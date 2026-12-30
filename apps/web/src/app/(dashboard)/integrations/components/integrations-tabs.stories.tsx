@@ -14,3 +14,5 @@ type Story = StoryObj<typeof meta>
 export const Scan: Story = {}
 
 export const Issues: Story = { args: { current: 'issues' } }
+
+export const Extension: Story = { args: { current: 'extension' } }

@@ -10,6 +10,8 @@ export type SessionInfo = {
   user: { id: string; name: string | null; email: string }
   organization: { id: string; name: string }
   role: 'admin' | 'member'
+  /** 接続先で配布している拡張のバージョン。拡張を同梱していなければ null、古いサーバーなら省略される */
+  latestExtensionVersion?: string | null
 }
 
 export class ApiError extends Error {

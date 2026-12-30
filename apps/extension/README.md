@@ -29,7 +29,7 @@ API による自動スキャンが困難な SaaS（例: Notion）の管理画面
 3. `src/adapters/registry.ts` に1行追加
 4. 対象サービスがプリセットにない場合は `packages/db/src/seeds/service-presets-catalog.ts` に追加
 
-セレクタを変更したら `version` を bump し、日付付きの新 fixture を追加して旧 fixture は回帰テストとして残す。
+セレクタを変更したらアダプタの `version` と `package.json` の `version` を上げ、日付付きの新 fixture を追加して旧 fixture は回帰テストとして残す。
 
 Notion の現行一覧ページ（`app.notion.com/developers/connections`）はテーブル構造で、行に ID もマスク済みシークレットも出ない。そのため externalId は「ワークスペース/名前」、identifierHint は null になる（`docs/specs/spec-extension-sync.md` §5.3）。
 
@@ -52,9 +52,18 @@ popup の「同期の案内を表示する」かオプションページでオ�
 ```bash
 pnpm --filter @seiton/extension run dev:chrome   # HMR 付き開発（Chrome が起動する）
 pnpm --filter @seiton/extension run build        # .output/chrome-mv3/ に本番ビルド
-pnpm --filter @seiton/extension run zip          # 配布用 zip
+pnpm --filter @seiton/extension run zip          # 手元で確かめるための zip
+pnpm extension:package                           # web の画面から配る zip を apps/web/public/extension/ に作る
 pnpm --filter @seiton/extension run test         # Vitest（アダプタは fixture ベース）
 ```
+
+## 配布
+
+利用者は web の Integrations の「Chrome 拡張」タブからダウンロードする。zip は web の Docker イメージのビルドで作られる（`docs/specs/spec-extension-sync.md` §6）。
+
+**拡張の動作を変えたら、`package.json` の `version` を上げること。** popup は、接続先が配っているバージョンより古いときに更新の案内を出すため、上げないと利用者に届かない。
+
+## ビルドの設定
 
 環境変数なしでビルドした拡張は、環境変数なしの seiton にそのまま接続できる。接続先の URL だけは、オプションページで利用者が入力する。
 

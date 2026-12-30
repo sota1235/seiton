@@ -28,6 +28,9 @@ export const EXTENSION_CLIENT_HEADER_VALUE = 'extension'
  */
 export const DEFAULT_EXTENSION_ID = 'ooekohaokclpmkoofgilidblkdekfceb'
 
+/** 拡張をダウンロードする web の画面。拡張の更新の案内からも開く */
+export const EXTENSION_DOWNLOAD_PAGE_PATH = '/integrations/extension'
+
 /**
  * 権限の表示文言に混ざってはならない、シークレットらしい文字列。
  * 権限名は短い単語の並びなので、英数字と記号が 20 文字以上続くものを拒否する

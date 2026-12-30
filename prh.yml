@@ -225,6 +225,10 @@ rules:
     patterns:
       - Issue連携
       - イシュー連携
+  - expected: Chrome 拡張
+    patterns:
+      - Chrome拡張
+      - クローム拡張
   # integration-tabs.tsx のタブ名・scan-logs ページのタイトル
   - expected: スキャン履歴
     patterns:
