@@ -13,7 +13,7 @@ export function ReplacementInProgressSection({ replaces, serviceName }: Replacem
       <h3 className="mb-1 font-semibold text-info">古いキーから切り替え中</h3>
       <p className="[overflow-wrap:anywhere]">
         設置先のキーをこのキーに差し替えたら、古いキー「
-        <Link href={`/inventory/credentials/${replaces.id}`} className="text-link hover:underline">
+        <Link href={`/inventory/credentials/${replaces.id}`} className="text-link underline underline-offset-2 hover:text-foreground">
           {replaces.name ?? '名前未設定'}
         </Link>
         」を {serviceName} で失効させてください。

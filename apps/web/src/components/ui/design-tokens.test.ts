@@ -34,6 +34,10 @@ describe('色のトークン', () => {
     ['muted-foreground', 'muted'],
     ['primary-foreground', 'primary'],
     ['link', 'background'],
+    ['foreground', 'page'],
+    ['muted-foreground', 'page'],
+    ['link', 'page'],
+    ['sidebar-foreground', 'sidebar'],
     ['danger', 'background'],
     ['danger', 'danger-subtle'],
     ['danger-foreground', 'danger'],
@@ -42,5 +46,13 @@ describe('色のトークン', () => {
     ['info', 'info-subtle'],
   ])('%s は %s の上で読める（WCAG AA の 4.5:1 以上）', (text, background) => {
     expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each([
+    ['input', 'page'],
+    ['input', 'background'],
+    ['sidebar-accent', 'sidebar'],
+  ])('%s は %s の上で見分けられる（WCAG AA の 3:1 以上）', (part, background) => {
+    expect(contrast(part, background)).toBeGreaterThanOrEqual(3)
   })
 })

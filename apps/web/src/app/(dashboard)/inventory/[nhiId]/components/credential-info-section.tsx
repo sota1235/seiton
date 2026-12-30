@@ -93,7 +93,7 @@ function DeadlineBadge({ state, passedLabel }: { state: DeadlineState; passedLab
 function ReplacementLink({ credential }: { credential: ReplacementCredential }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <NextLink href={`/inventory/credentials/${credential.id}`} className="text-link hover:underline">
+      <NextLink href={`/inventory/credentials/${credential.id}`} className="text-link underline underline-offset-2 hover:text-foreground">
         {credential.name ?? '名前未設定'}
       </NextLink>
       {credential.identifierHint && (

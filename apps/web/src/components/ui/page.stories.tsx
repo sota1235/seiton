@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { Plus } from 'lucide-react'
+import { BrandIcon } from '@/components/icons/brand-icon'
 import { Button } from './button'
 import { Page, PageHeader } from './page'
 
@@ -37,6 +38,16 @@ export const TitleOnly: Story = {
   render: () => (
     <Page>
       <PageHeader title="Integrations" />
+      <p className="text-sm">ページの中身</p>
+    </Page>
+  ),
+}
+
+/** Task が残っているとき */
+export const WithImage: Story = {
+  render: () => (
+    <Page>
+      <PageHeader title="Task" image={<BrandIcon variant="messy" size={56} className="sm:-my-3" />} />
       <p className="text-sm">ページの中身</p>
     </Page>
   ),

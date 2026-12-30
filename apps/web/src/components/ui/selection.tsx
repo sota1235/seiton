@@ -55,7 +55,7 @@ export function SelectionBar({ selectedCount, selectableCount, disabled, onToggl
     <div
       role="group"
       aria-label="まとめて操作"
-      className="sticky top-0 z-20 flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 bg-background px-4 py-2 text-sm"
+      className="sticky top-0 z-20 flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 bg-page px-4 py-2 text-sm"
     >
       <label className="flex items-center gap-3">
         <input

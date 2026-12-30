@@ -54,5 +54,6 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
 }
 
 export const config = {
-  matcher: ['/((?!api/auth|api/health|_next/static|_next/image|favicon.ico).*)'],
+  // アイコンは、ログイン前の画面と公開しているドキュメントでも読み込む
+  matcher: ['/((?!api/auth|api/health|_next/static|_next/image|favicon.ico|icon\\.svg$|apple-icon\\.png$).*)'],
 }

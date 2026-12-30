@@ -57,12 +57,12 @@ const REMARK_REHYPE_OPTIONS: Options['remarkRehypeOptions'] = {
 type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
 
 const HEADING_STYLE: Record<HeadingLevel, { tag: 'h4' | 'h5' | 'h6'; className: string }> = {
-  1: { tag: 'h4', className: 'text-base font-semibold text-gray-900 mt-4 mb-2 first:mt-0' },
-  2: { tag: 'h4', className: 'text-sm font-semibold text-gray-900 mt-4 mb-2 first:mt-0' },
-  3: { tag: 'h5', className: 'text-sm font-semibold text-gray-800 mt-3 mb-1.5 first:mt-0' },
-  4: { tag: 'h6', className: 'text-sm font-medium text-gray-800 mt-3 mb-1.5 first:mt-0' },
-  5: { tag: 'h6', className: 'text-xs font-semibold text-gray-700 mt-3 mb-1 first:mt-0' },
-  6: { tag: 'h6', className: 'text-xs font-medium text-gray-600 mt-3 mb-1 first:mt-0' },
+  1: { tag: 'h4', className: 'text-base font-semibold text-foreground mt-4 mb-2 first:mt-0' },
+  2: { tag: 'h4', className: 'text-sm font-semibold text-foreground mt-4 mb-2 first:mt-0' },
+  3: { tag: 'h5', className: 'text-sm font-semibold text-foreground mt-3 mb-1.5 first:mt-0' },
+  4: { tag: 'h6', className: 'text-sm font-medium text-foreground mt-3 mb-1.5 first:mt-0' },
+  5: { tag: 'h6', className: 'text-xs font-semibold text-foreground mt-3 mb-1 first:mt-0' },
+  6: { tag: 'h6', className: 'text-xs font-medium text-muted-foreground mt-3 mb-1 first:mt-0' },
 }
 
 function heading(level: HeadingLevel) {
@@ -76,11 +76,11 @@ function MarkdownLink({ href, children }: ComponentPropsWithoutRef<'a'>) {
   const safeHref = typeof href === 'string' ? sanitizeMarkdownUrl(href) : null
 
   // 許可されないスキーム（javascript: 等）はリンクにせず、文言だけを残す
-  if (!safeHref) return <span className="text-gray-700">{children}</span>
+  if (!safeHref) return <span className="text-foreground">{children}</span>
 
   if (!isExternalMarkdownUrl(safeHref)) {
     return (
-      <a href={safeHref} className="text-blue-600 underline underline-offset-2 hover:text-blue-800 break-all">
+      <a href={safeHref} className="text-link underline underline-offset-2 hover:text-foreground break-all">
         {children}
       </a>
     )
@@ -94,7 +94,7 @@ function MarkdownLink({ href, children }: ComponentPropsWithoutRef<'a'>) {
       // noreferrer: 社内 URL やノート ID を Referer で外部へ漏らさない
       // nofollow: 外部サイトのランキング操作に悪用されないようにする
       rel="noopener noreferrer nofollow"
-      className="text-blue-600 underline underline-offset-2 hover:text-blue-800 break-all"
+      className="text-link underline underline-offset-2 hover:text-foreground break-all"
     >
       {children}
     </a>
@@ -108,42 +108,42 @@ const COMPONENTS: Components = {
   h4: heading(4),
   h5: heading(5),
   h6: heading(6),
-  p: ({ children }) => <p className="text-sm text-gray-700 leading-relaxed my-2 first:mt-0 last:mb-0">{children}</p>,
+  p: ({ children }) => <p className="text-sm text-foreground leading-relaxed my-2 first:mt-0 last:mb-0">{children}</p>,
   a: MarkdownLink,
-  strong: ({ children }) => <strong className="font-semibold text-gray-900">{children}</strong>,
+  strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
   em: ({ children }) => <em className="italic">{children}</em>,
-  del: ({ children }) => <del className="line-through text-gray-500">{children}</del>,
-  ul: ({ children }) => <ul className="list-disc pl-5 my-2 space-y-1 text-sm text-gray-700">{children}</ul>,
-  ol: ({ children }) => <ol className="list-decimal pl-5 my-2 space-y-1 text-sm text-gray-700">{children}</ol>,
-  li: ({ children }) => <li className="leading-relaxed marker:text-gray-400">{children}</li>,
+  del: ({ children }) => <del className="line-through text-muted-foreground">{children}</del>,
+  ul: ({ children }) => <ul className="list-disc pl-5 my-2 space-y-1 text-sm text-foreground">{children}</ul>,
+  ol: ({ children }) => <ol className="list-decimal pl-5 my-2 space-y-1 text-sm text-foreground">{children}</ol>,
+  li: ({ children }) => <li className="leading-relaxed marker:text-muted-foreground">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-gray-200 pl-3 my-2 text-sm text-gray-500">{children}</blockquote>
+    <blockquote className="border-l-2 pl-3 my-2 text-sm text-muted-foreground">{children}</blockquote>
   ),
-  hr: () => <hr className="my-4 border-gray-200" />,
+  hr: () => <hr className="my-4" />,
   // pre 直下の code は装飾を打ち消し、コードブロックとして見せる
   pre: ({ children }) => (
-    <pre className="my-2 p-3 rounded-md bg-gray-50 border border-gray-200 overflow-x-auto text-xs font-mono text-gray-800 [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-inherit">
+    <pre className="my-2 p-3 rounded-md bg-muted border overflow-x-auto text-xs font-mono text-foreground [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-inherit">
       {children}
     </pre>
   ),
   code: ({ children }) => (
-    <code className="px-1 py-0.5 rounded bg-gray-100 text-xs font-mono text-gray-800">{children}</code>
+    <code className="px-1 py-0.5 rounded bg-muted text-xs font-mono text-foreground">{children}</code>
   ),
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto">
-      <table className="min-w-full text-sm border border-gray-200">{children}</table>
+      <table className="min-w-full text-sm border">{children}</table>
     </div>
   ),
-  thead: ({ children }) => <thead className="bg-gray-50">{children}</thead>,
-  tr: ({ children }) => <tr className="border-b border-gray-200 last:border-b-0">{children}</tr>,
-  th: ({ children }) => <th className="px-3 py-1.5 text-left font-semibold text-gray-700">{children}</th>,
-  td: ({ children }) => <td className="px-3 py-1.5 text-gray-700 align-top">{children}</td>,
+  thead: ({ children }) => <thead className="bg-muted">{children}</thead>,
+  tr: ({ children }) => <tr className="border-b last:border-b-0">{children}</tr>,
+  th: ({ children }) => <th className="px-3 py-1.5 text-left font-semibold text-foreground">{children}</th>,
+  td: ({ children }) => <td className="px-3 py-1.5 text-foreground align-top">{children}</td>,
   // タスクリストのチェックボックス。渡された属性は使わず、常に読み取り専用で描画する
   input: ({ checked }) => (
     <input type="checkbox" checked={checked === true} readOnly disabled className="mr-1.5 align-middle" />
   ),
   // 画像は描画しない（外部ホストへのリクエストで閲覧者の IP / UA が漏れるため）
-  img: ({ alt }) => <span className="text-xs text-gray-400">[画像は表示されません{alt ? `: ${alt}` : ''}]</span>,
+  img: ({ alt }) => <span className="text-xs text-muted-foreground">[画像は表示されません{alt ? `: ${alt}` : ''}]</span>,
 }
 
 export type MarkdownContentProps = {

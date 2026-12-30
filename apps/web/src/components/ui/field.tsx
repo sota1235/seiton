@@ -3,7 +3,7 @@ import { ChevronDown, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const CONTROL_CLASS = cn(
-  'w-full rounded-md border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground/85',
+  'w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground',
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
   'disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground aria-[invalid=true]:border-danger',
 )

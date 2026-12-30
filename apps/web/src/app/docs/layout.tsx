@@ -23,13 +23,13 @@ export const metadata: Metadata = {
 
 export default function DocsLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b">
+    <div className="min-h-screen bg-page">
+      <header className="bg-background border-b">
         <div className="max-w-3xl lg:max-w-6xl mx-auto px-4 py-3 flex items-baseline gap-3 sm:px-6">
-          <Link href="/" className="text-lg font-bold tracking-tight text-gray-900">
+          <Link href="/" className="text-lg font-bold tracking-tight text-foreground">
             seiton
           </Link>
-          <Link href="/docs" className="text-sm text-gray-500 hover:text-gray-700">
+          <Link href="/docs" className="text-sm text-muted-foreground hover:text-foreground">
             ドキュメント
           </Link>
         </div>

@@ -1,4 +1,5 @@
 import { ErrorBanner } from '@/components/error-banner'
+import { BrandIcon } from '@/components/icons/brand-icon'
 import { Button } from '@/components/ui/button'
 import { signIn } from '@/lib/auth'
 import { loginRedirectTarget } from '@/lib/login-redirect'
@@ -20,9 +21,10 @@ export default async function LoginPage({
   const message = errorMessage(error)
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted">
+    <div className="min-h-screen flex items-center justify-center bg-page">
       <div className="max-w-sm w-full space-y-8 p-8">
         <div className="text-center">
+          <BrandIcon size={112} className="mx-auto mb-6" />
           <h1 className="text-4xl font-bold tracking-tight">seiton</h1>
           <p className="mt-3 text-sm text-muted-foreground">
             Non-Human Identity ライフサイクル管理プラットフォーム

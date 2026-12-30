@@ -6,7 +6,13 @@ import { usePathname } from 'next/navigation'
 import {
   Inbox, Package, Plug, LogOut, Users, UserRound, Settings, NotebookText, Menu, X, type LucideIcon,
 } from 'lucide-react'
+import { BrandIcon } from '@/components/icons/brand-icon'
+import { Button, IconButton } from '@/components/ui/button'
 import { isActiveNavPath } from '@/lib/nav'
+
+/** 黒地の上のボタン。共通のボタンの色は白地用なので、文字・ホバー・フォーカスの枠を上書きする */
+const ON_SIDEBAR_CLASS =
+  'text-sidebar-foreground/80 hover:bg-sidebar-foreground/[0.16] hover:text-sidebar-foreground focus-visible:outline-sidebar-foreground'
 
 type NavItem = {
   href: string
@@ -42,6 +48,15 @@ function DemoBanner() {
   )
 }
 
+function Brand() {
+  return (
+    <h1 className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
+      <BrandIcon size={32} />
+      seiton
+    </h1>
+  )
+}
+
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname()
 
@@ -55,11 +70,11 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
             href={href}
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
-            className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
-              active ? 'bg-gray-200 text-gray-900 font-medium' : 'text-gray-700 hover:bg-gray-200'
+            className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sidebar-foreground ${
+              active ? 'bg-sidebar-foreground/[0.16] font-bold' : 'hover:bg-sidebar-foreground/[0.16]'
             }`}
           >
-            <Icon className="w-4 h-4 shrink-0" />
+            <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-sidebar-accent' : ''}`} />
             {label}
           </Link>
         )
@@ -71,13 +86,14 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 function SignOutButton({ signOutAction }: { signOutAction: () => Promise<void> }) {
   return (
     <form action={signOutAction}>
-      <button
+      <Button
         type="submit"
-        className="flex items-center gap-3 w-full px-3 py-2 rounded-md text-sm text-gray-500 hover:bg-gray-200 transition-colors"
+        variant="ghost"
+        icon={<LogOut />}
+        className={`w-full justify-start gap-3 px-3 font-normal ${ON_SIDEBAR_CLASS}`}
       >
-        <LogOut className="w-4 h-4 shrink-0" />
         サインアウト
-      </button>
+      </Button>
     </form>
   )
 }
@@ -86,17 +102,16 @@ export function DashboardShell({ email, signOutAction, isDemo = false, children 
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <div className="flex flex-col md:flex-row h-dvh bg-background">
+    <div className="flex flex-col md:flex-row h-dvh bg-page">
       {/* モバイル: 上部ヘッダー + ハンバーガーメニュー */}
-      <header className="md:hidden flex items-center justify-between px-4 py-3 border-b bg-gray-50 shrink-0">
-        <h1 className="text-lg font-bold tracking-tight">seiton</h1>
-        <button
+      <header className="md:hidden flex items-center justify-between px-4 py-3 bg-sidebar text-sidebar-foreground shrink-0">
+        <Brand />
+        <IconButton
+          label="メニューを開く"
+          icon={<Menu />}
           onClick={() => setMenuOpen(true)}
-          aria-label="メニューを開く"
-          className="p-2 -mr-2 rounded-md text-gray-600 hover:bg-gray-200 transition-colors"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
+          className={`-mr-2 h-9 w-9 [&>svg]:h-5 [&>svg]:w-5 ${ON_SIDEBAR_CLASS}`}
+        />
       </header>
 
       {menuOpen && (
@@ -104,25 +119,24 @@ export function DashboardShell({ email, signOutAction, isDemo = false, children 
           <button
             aria-label="メニューを閉じる"
             onClick={() => setMenuOpen(false)}
-            className="absolute inset-0 bg-black/30 w-full h-full"
+            className="absolute inset-0 bg-foreground/30 w-full h-full"
           />
-          <div className="absolute inset-y-0 right-0 w-64 max-w-[80vw] bg-gray-50 border-l shadow-xl flex flex-col">
-            <div className="flex items-center justify-between px-4 py-3 border-b">
+          <div className="absolute inset-y-0 right-0 w-64 max-w-[80vw] bg-sidebar text-sidebar-foreground shadow-xl flex flex-col">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-sidebar-foreground/[0.16]">
               <div className="min-w-0">
-                <h1 className="text-base font-bold tracking-tight">seiton</h1>
-                <p className="text-xs text-muted-foreground truncate">{email}</p>
+                <Brand />
+                <p className="mt-1 text-xs text-sidebar-foreground/80 truncate">{email}</p>
               </div>
-              <button
+              <IconButton
+                label="メニューを閉じる"
+                icon={<X />}
                 onClick={() => setMenuOpen(false)}
-                aria-label="メニューを閉じる"
-                className="p-2 -mr-2 rounded-md text-gray-600 hover:bg-gray-200 transition-colors shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
+                className={`-mr-2 h-9 w-9 [&>svg]:h-5 [&>svg]:w-5 ${ON_SIDEBAR_CLASS}`}
+              />
             </div>
             <NavLinks onNavigate={() => setMenuOpen(false)} />
             {!isDemo && (
-              <div className="px-3 py-4 border-t">
+              <div className="px-3 py-4 border-t border-sidebar-foreground/[0.16]">
                 <SignOutButton signOutAction={signOutAction} />
               </div>
             )}
@@ -131,14 +145,14 @@ export function DashboardShell({ email, signOutAction, isDemo = false, children 
       )}
 
       {/* デスクトップ: 従来のサイドバー */}
-      <aside className="hidden md:flex w-56 flex-col border-r bg-gray-50 shrink-0">
-        <div className="px-6 py-5 border-b">
-          <h1 className="text-lg font-bold tracking-tight">seiton</h1>
-          <p className="text-xs text-muted-foreground mt-0.5 truncate">{email}</p>
+      <aside className="hidden md:flex w-56 flex-col bg-sidebar text-sidebar-foreground shrink-0">
+        <div className="px-6 py-5 border-b border-sidebar-foreground/[0.16]">
+          <Brand />
+          <p className="mt-1.5 text-xs text-sidebar-foreground/80 truncate">{email}</p>
         </div>
         <NavLinks />
         {!isDemo && (
-          <div className="px-3 py-4 border-t">
+          <div className="px-3 py-4 border-t border-sidebar-foreground/[0.16]">
             <SignOutButton signOutAction={signOutAction} />
           </div>
         )}

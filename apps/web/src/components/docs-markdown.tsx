@@ -31,7 +31,7 @@ function MarkdownAnchor({ href, children }: ComponentPropsWithoutRef<'a'>) {
       {...(isInPageAnchor
         ? {}
         : { target: '_blank', rel: isExternal ? 'noopener noreferrer' : 'noopener' })}
-      className="text-blue-600 underline underline-offset-2 hover:text-blue-800 break-all"
+      className="text-link underline underline-offset-2 hover:text-foreground break-all"
     >
       {children}
     </a>
@@ -45,46 +45,46 @@ function heading(Tag: 'h1' | 'h2' | 'h3' | 'h4', className: string) {
 }
 
 const COMPONENTS: Components = {
-  h1: heading('h1', 'text-2xl font-bold text-gray-900 mt-2 mb-4 first:mt-0'),
-  h2: heading('h2', 'text-lg font-semibold text-gray-900 mt-8 mb-3 pb-1 border-b border-gray-200 first:mt-0'),
-  h3: heading('h3', 'text-base font-semibold text-gray-900 mt-6 mb-2 first:mt-0'),
-  h4: heading('h4', 'text-sm font-semibold text-gray-800 mt-4 mb-2 first:mt-0'),
-  p: ({ children }) => <p className="text-sm text-gray-700 leading-relaxed my-3">{children}</p>,
+  h1: heading('h1', 'text-2xl font-bold text-foreground mt-2 mb-4 first:mt-0'),
+  h2: heading('h2', 'text-lg font-semibold text-foreground mt-8 mb-3 pb-1 border-b first:mt-0'),
+  h3: heading('h3', 'text-base font-semibold text-foreground mt-6 mb-2 first:mt-0'),
+  h4: heading('h4', 'text-sm font-semibold text-foreground mt-4 mb-2 first:mt-0'),
+  p: ({ children }) => <p className="text-sm text-foreground leading-relaxed my-3">{children}</p>,
   a: MarkdownAnchor,
-  strong: ({ children }) => <strong className="font-semibold text-gray-900">{children}</strong>,
-  ul: ({ children }) => <ul className="list-disc pl-5 my-3 space-y-1.5 text-sm text-gray-700">{children}</ul>,
-  ol: ({ children }) => <ol className="list-decimal pl-5 my-3 space-y-1.5 text-sm text-gray-700">{children}</ol>,
-  li: ({ children }) => <li className="leading-relaxed marker:text-gray-400">{children}</li>,
+  strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
+  ul: ({ children }) => <ul className="list-disc pl-5 my-3 space-y-1.5 text-sm text-foreground">{children}</ul>,
+  ol: ({ children }) => <ol className="list-decimal pl-5 my-3 space-y-1.5 text-sm text-foreground">{children}</ol>,
+  li: ({ children }) => <li className="leading-relaxed marker:text-muted-foreground">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-blue-200 bg-blue-50/50 rounded-r-md pl-4 pr-3 py-1 my-3 text-sm text-gray-600 [&>p]:my-2">
+    <blockquote className="border-l-2 border-border bg-muted/50 rounded-r-md pl-4 pr-3 py-1 my-3 text-sm text-muted-foreground [&>p]:my-2">
       {children}
     </blockquote>
   ),
-  hr: () => <hr className="my-6 border-gray-200" />,
+  hr: () => <hr className="my-6" />,
   pre: ({ children }) => (
-    <pre className="my-3 p-3 rounded-md bg-gray-50 border border-gray-200 overflow-x-auto text-xs font-mono text-gray-800 [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-inherit">
+    <pre className="my-3 p-3 rounded-md bg-muted border overflow-x-auto text-xs font-mono text-foreground [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-inherit">
       {children}
     </pre>
   ),
   code: ({ children }) => (
-    <code className="px-1 py-0.5 rounded bg-gray-100 text-xs font-mono text-gray-800">{children}</code>
+    <code className="px-1 py-0.5 rounded bg-muted text-xs font-mono text-foreground">{children}</code>
   ),
   // 狭い画面では記事の左右パディング分だけ外側へはみ出させ（-mx / px で相殺）、
   // スクロール領域を画面幅いっぱいに広げる。テーブル自体には最小幅を与え、
   // 列が潰れて折り返す代わりに横スクロールで読ませる
   table: ({ children }) => (
     <div className="my-4 -mx-5 px-5 overflow-x-auto sm:mx-0 sm:px-0">
-      <table className="min-w-[34rem] w-full text-sm border border-gray-200">{children}</table>
+      <table className="min-w-[34rem] w-full text-sm border">{children}</table>
     </div>
   ),
-  thead: ({ children }) => <thead className="bg-gray-50">{children}</thead>,
-  tr: ({ children }) => <tr className="border-b border-gray-200 last:border-b-0">{children}</tr>,
-  th: ({ children }) => <th className="px-3 py-1.5 text-left font-semibold text-gray-700">{children}</th>,
-  td: ({ children }) => <td className="px-3 py-1.5 text-gray-700 align-top">{children}</td>,
+  thead: ({ children }) => <thead className="bg-muted">{children}</thead>,
+  tr: ({ children }) => <tr className="border-b last:border-b-0">{children}</tr>,
+  th: ({ children }) => <th className="px-3 py-1.5 text-left font-semibold text-foreground">{children}</th>,
+  td: ({ children }) => <td className="px-3 py-1.5 text-foreground align-top">{children}</td>,
   // スクリーンショットは public/docs/ 配下の同一オリジン静的ファイルを想定。
   // 寸法が画像ごとに異なり next/image の width/height 指定が運用負荷になるため <img> を使う
   // eslint-disable-next-line @next/next/no-img-element
-  img: ({ src, alt }) => <img src={src} alt={alt ?? ''} className="my-3 max-w-full rounded-md border border-gray-200" />,
+  img: ({ src, alt }) => <img src={src} alt={alt ?? ''} className="my-3 max-w-full rounded-md border" />,
 }
 
 export type DocsMarkdownProps = {
