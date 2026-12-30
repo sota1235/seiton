@@ -214,7 +214,7 @@ test.describe('Inventory', () => {
   test('スキャナが検出した Location にも名前を付けられ、名前でも識別子でも検索できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const identifier = uniqueName('loc')
-    const name = uniqueName('本番デプロイ用')
+    const name = uniqueName('本番デプロイ用の AWS キー')
     const location = await createLocation(request, fixture, identifier)
     const { integrationId } = await seedIntegrationOnly(uniqueName('int'))
     await assignLocationToIntegration(location.id, integrationId)
@@ -234,7 +234,8 @@ test.describe('Inventory', () => {
 
     await page.goto('/inventory')
     const search = page.getByPlaceholder('名前か識別子で検索...')
-    for (const keyword of [name, identifier]) {
+    // 大文字と小文字は区別しない
+    for (const keyword of [name, name.toLowerCase(), identifier]) {
       await search.fill(keyword)
       await expect(page.getByRole('row')).toHaveCount(2)
       await expect(page.getByRole('row').filter({ hasText: identifier }).getByRole('link', { name })).toBeVisible()

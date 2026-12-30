@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { and, eq, isNull, isNotNull, like, desc, asc, inArray } from 'drizzle-orm'
+import { and, eq, isNull, isNotNull, ilike, desc, asc, inArray } from 'drizzle-orm'
 import { union } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { db, identityLocations, createManualLocation } from '@seiton/db'
@@ -50,7 +50,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
       db
         .select({ id: identityLocations.id })
         .from(identityLocations)
-        .where(and(eq(identityLocations.organizationId, organizationId), like(column, pattern)))
+        .where(and(eq(identityLocations.organizationId, organizationId), ilike(column, pattern)))
     conditions.push(
       inArray(
         identityLocations.id,
