@@ -24,7 +24,7 @@ export type LeakDismissalReason = (typeof LEAK_DISMISSAL_REASONS)[number]
 export const LEAK_DISMISSAL_NOTE_MAX_LENGTH = 500
 
 /** 検出したツール */
-export const LEAK_SOURCES = ['gitleaks'] as const
+export const LEAK_SOURCES = ['gitleaks', 'trufflehog'] as const
 export type LeakSource = (typeof LEAK_SOURCES)[number]
 
 /** 1 回の取り込みで送れる件数 */

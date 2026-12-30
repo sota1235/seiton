@@ -254,7 +254,7 @@ test.describe('seiton CLI', () => {
     }
   })
 
-  test('gitleaks のレポートから、漏洩したキーの場所を取り込める', async ({ page, request }) => {
+  test('gitleaks と TruffleHog のレポートから、漏洩したキーの場所を取り込める', async ({ page, request }) => {
     const service = await createServiceFixture(request)
     const newKeyId = () => `AKIA${randomBytes(8).toString('hex').toUpperCase()}`
     const [known, unknown] = [newKeyId(), newKeyId()]
@@ -281,6 +281,16 @@ test.describe('seiton CLI', () => {
     expect(await runJson(...command)).toMatchObject({ created: 2, updated: 0, keys })
     // 送り直しても増えない
     expect(await runJson(...command)).toMatchObject({ created: 0, updated: 2, keys })
+
+    // 別のツールで見つけても、同じ場所は重複しない
+    const trufflehogReport = [known, unknown].map((Redacted, index) =>
+      JSON.stringify({
+        SourceMetadata: { Data: { Git: { commit: Commit, file: 'app.env', line: index + 1 } } },
+        DetectorName: 'AWS', Redacted, ExtraData: null,
+      }),
+    )
+    await writeFile(path.join(configDir, 'report.jsonl'), trufflehogReport.join('\n'))
+    expect(await runJson('leak', 'import', 'report.jsonl', ...command.slice(3))).toMatchObject({ created: 0, updated: 2, keys })
 
     // CI では、取り込みだけができるトークンを環境変数で渡す
     await page.goto('/settings/api-tokens')
