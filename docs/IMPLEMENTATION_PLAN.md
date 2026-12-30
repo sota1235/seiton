@@ -13,7 +13,8 @@
 **直近の完了**
 
 - 作成する Issue のラベルを、オーナーチームごとにそのチームのメンバーが決める設定（[ADR 041](adr/041-issue-rules-per-owner-team.md)）
-- CLI 0.2.0 の npm への公開（2026-12-29）と、リリース PR・タグ付けの自動化（[ADR 039](adr/039-release-tags-per-product.md)）。tagpr によるリリース PR の作成は、次に CLI に関わる変更をマージしたときに初めて動く
+- 漏洩したキーと台帳の突合（[spec-leak-matching.md](specs/spec-leak-matching.md)）。gitleaks と TruffleHog の結果の取り込み、CI 用のスコープ `leak_import`、Slack 通知。実際のキーと Slack では未確認
+- CLI 0.3.0 の npm への公開（2026-12-30）。リリース PR の作成と、マージ後の仮置きは自動で進む（[ADR 039](adr/039-release-tags-per-product.md)）
 - API トークンごとのレート制限と、CLI・MCP の自動の待機（[ADR 038](adr/038-api-token-rate-limit.md)）
 - 期限が近い・過ぎた Credential を、その管理者に Slack の DM で送る（[ADR 037](adr/037-deadline-dm-to-admins.md)）。既定では送らない
 - 未紐付けの Location の情報の入力を、Slack の DM で依頼する（[ADR 036](adr/036-input-requests-by-dm.md)）。1 人が送れるのは 1 時間に 30 件まで。実際の Slack では未確認
@@ -36,8 +37,9 @@
 2. Phase 15（外部の Issue との連携）
    - 実際の GitHub App と非公開リポジトリで、接続・作成・照合・同期を確かめる。照合は、作成した Issue に `performed_via_github_app` が入ることが前提。リポジトリにないラベルを指定したときに GitHub が自動で作るかも、公式の仕様に書かれていないため確かめる。自動テストは GitHub の応答を置き換えている
 3. Phase 16（漏洩したキーの突合）
+   - staging にデプロイし、実際の AWS / Google Cloud のキーで、gitleaks と TruffleHog の結果を突合できるか確かめる
    - 実際の Slack で、漏洩の通知を確かめる
-   - CLI の次の版を公開する。公開済みの 0.2.0 は TruffleHog の結果を読めない
+   - 利用者向けドキュメントの GitHub Actions の設定例を動かす
 
 ## フェーズの状態
 
@@ -58,7 +60,7 @@
 | 11 | ノートによる束ね管理 | 画面と API は完了。Slack 連携は未着手 |
 | 12 | Location のサービス / タイプ・Manual インテグレーション廃止 | 完了 |
 | 13 | サービス定義の Credential / Location 統合 | 完了 |
-| 14 | seiton CLI | 14-1 と 14-3（MCP サーバー）まで実装済み。npm に 0.2.0 を公開済み |
+| 14 | seiton CLI | 14-1 と 14-3（MCP サーバー）まで実装済み。npm に 0.3.0 を公開済み |
 | 15 | 外部の Issue との連携 | GitHub Issues との接続・作成・同期まで実装済み。Jira は未着手（[spec-issue-tracker.md](specs/spec-issue-tracker.md)） |
 | 16 | 漏洩したキーと台帳の突合 | 無効化されたキーの状態の保存、gitleaks と TruffleHog の結果の取り込み（CLI・API）、画面と「対応不要にする」、CI 用のスコープ `leak_import`、Slack 通知（[ADR 040](adr/040-leak-notification-on-drain.md)）まで完了（[spec-leak-matching.md](specs/spec-leak-matching.md)） |
 
@@ -102,7 +104,7 @@ Cloudflare・1Password・Anthropic・OpenAI・Devin のスキャンは、フェ�
 - 14-2: ブラウザログインは 14-1 に統合した（以降の番号は変えない）
 - 14-3: MCP サーバー
   - [x] `seiton mcp`（stdio）とユーザードキュメント（`cli/agents.md`）
-  - [x] 0.2.0 の公開（2026-12-29）
+  - [x] 0.2.0（2026-12-29）と 0.3.0（2026-12-30）の公開
   - [ ] 実際の MCP クライアント（Claude Code など）での動作確認
 - 14-4: 運用機能
   - [x] ブラウザログインを短命なアクセストークン + リフレッシュトークンにする（[ADR 029](adr/029-cli-refresh-tokens.md)）
