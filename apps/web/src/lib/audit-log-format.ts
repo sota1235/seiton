@@ -1,4 +1,5 @@
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '@seiton/db/constants'
+import { formatIssueLabels } from '@seiton/shared'
 import { NOTE_CATEGORY_OPTIONS, SENSITIVITY_OPTIONS } from '@/lib/constants'
 import { LEAK_DISMISSAL_REASON_LABELS } from '@/lib/leak'
 import { INTEGRATION_TYPE_LABELS } from '@/lib/integration-types'
@@ -109,6 +110,10 @@ const INTEGRATION_FIELDS: Record<string, FieldDefinition> = {
   appId: { label: 'App ID' },
   installationId: { label: 'Installation ID' },
   issueRepository: { label: 'リポジトリ' },
+  defaultIssueLabels: {
+    label: '既定のラベル',
+    format: (value) => (Array.isArray(value) ? formatIssueLabels(value) : String(value)),
+  },
   gcpAuthMethod: { label: '認証方式', format: optionLabel(AUTH_METHOD_OPTIONS) },
   anthropicAuthMethod: { label: '認証方式', format: optionLabel(AUTH_METHOD_OPTIONS) },
   gcpOrganizationId: { label: 'Organization' },

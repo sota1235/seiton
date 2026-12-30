@@ -2,27 +2,15 @@ import { and, eq } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
 import type { UserRole } from '@seiton/shared'
 import { db } from '../index'
-import { teamMembers } from '../schema/team-members'
 import { teamSlackChannels } from '../schema/team-slack-channels'
 import { teams } from '../schema/teams'
 import { createAuditLog } from '../audit-log-helper'
 import type { HumanActor } from '../actor'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
-import { TeamServiceError, findOwnedTeam } from './team-service'
+import { TeamServiceError, canManageTeam, findOwnedTeam, type TeamRequester } from './team-service'
 
 /** 1 チームに設定できる通知チャンネルの数 */
 export const TEAM_SLACK_CHANNEL_MAX = 10
-
-type TeamRequester = { teamId: string; organizationId: string; userId: string; role: UserRole }
-
-async function canManage({ teamId, userId, role }: TeamRequester): Promise<boolean> {
-  if (role === 'admin') return true
-  const member = await db.query.teamMembers.findFirst({
-    columns: { id: true },
-    where: and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)),
-  })
-  return member !== undefined
-}
 
 /**
  * 通知チャンネルを変更できるのは、org admin とそのチームのメンバー。
@@ -30,7 +18,7 @@ async function canManage({ teamId, userId, role }: TeamRequester): Promise<boole
  */
 export async function assertTeamNotificationsManageable(requester: TeamRequester): Promise<void> {
   await findOwnedTeam(requester.teamId, requester.organizationId)
-  if (!(await canManage(requester))) {
+  if (!(await canManageTeam(requester))) {
     throw new TeamServiceError('このチームの通知チャンネルを変更する権限がありません', 'FORBIDDEN')
   }
 }
@@ -45,7 +33,7 @@ export async function getTeamSlackChannels(
       .from(teamSlackChannels)
       .where(eq(teamSlackChannels.teamId, requester.teamId))
       .orderBy(teamSlackChannels.createdAt, teamSlackChannels.id),
-    canManage(requester),
+    canManageTeam(requester),
   ])
   return { channelIds: rows.map((row) => row.channelId), canManage: manageable }
 }

@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { createId } from '@paralleldrive/cuid2'
+import type { UserRole } from '@seiton/shared'
 import { db } from '../index'
 import { teams } from '../schema/teams'
 import { teamMembers } from '../schema/team-members'
@@ -39,6 +40,18 @@ export async function findOwnedTeam(teamId: string, organizationId: string) {
     throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
   }
   return team
+}
+
+export type TeamRequester = { teamId: string; organizationId: string; userId: string; role: UserRole }
+
+/** チームに任せている設定を変更できるか。org admin とそのチームのメンバーができる */
+export async function canManageTeam({ teamId, userId, role }: TeamRequester): Promise<boolean> {
+  if (role === 'admin') return true
+  const member = await db.query.teamMembers.findFirst({
+    columns: { id: true },
+    where: and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)),
+  })
+  return member !== undefined
 }
 
 export type CreateTeamParams = {

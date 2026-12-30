@@ -171,7 +171,8 @@ function toGitHubIssue(fullName: string, issue: { number: number; node_id: strin
 
 export async function createGitHubIssue(
   repository: IssueRepository,
-  content: { title: string; body: string },
+  /** labels はリポジトリにないものも指定できる。書き込みの権限がないと、GitHub は何も言わずに捨てる */
+  content: { title: string; body: string; labels: string[] },
 ): Promise<GitHubIssue> {
   const { owner, repo } = repositoryParams(repository.fullName)
   try {

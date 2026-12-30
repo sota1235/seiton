@@ -369,8 +369,15 @@
     {
       "idx": 52,
       "version": "7",
-      "when": 1798593743057,
-      "tag": "0052_credential_sync_records",
+      "when": 1798592758657,
+      "tag": "0052_issue_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798594787617,
+      "tag": "0053_credential_sync_records",
       "breakpoints": true
     }
   ]

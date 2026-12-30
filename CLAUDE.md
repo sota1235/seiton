@@ -136,6 +136,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 |---|---|
 | `integrations/components/credential-forms.tsx`（GitHub フォーム） | `integrations/github.md` |
 | `integrations/components/credential-forms.tsx`（GitHub フォーム。GitHub Issues と共用）・`integrations/components/issue-repository-dialog.tsx`・`integrations/components/integrations-tabs.tsx`（タブ名）・`inbox/components/task-row.tsx`・`inbox/create-issue-action.ts`（Issue の作成）・`inbox/components/unlink-issue-dialog.tsx`・`packages/github-issues/src/index.ts`（要求する権限・リポジトリの条件）・`apps/web/src/lib/issue-content.ts`（Issue に書く内容）・`jobs/scanner/src/issue-sync.ts`（同期の動作） | `integrations/github-issues.md` |
+| `apps/web/src/components/issue-labels-dialog.tsx`・`teams/[teamId]/components/team-issue-labels*.tsx`・`packages/db/src/services/issue-rule-service.ts`（ラベルの決まり方）・`packages/shared/src/issue-labels.ts`（接続先ごとの条件） | `integrations/issue-labels.md` |
 | `integrations/components/credential-forms.tsx`（GCP フォーム） | `integrations/google-cloud.md` |
 | `integrations/components/credential-forms.tsx`（Cloudflare フォーム） | `integrations/cloudflare.md` |
 | `integrations/components/credential-forms.tsx`（AWS フォーム） | `integrations/aws.md` |

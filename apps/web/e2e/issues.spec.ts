@@ -1,9 +1,11 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { E2E_LOGIN_MEMBER_USER, MEMBER_STORAGE_STATE_PATH } from './env'
 import {
   clearIssueIntegration,
   createCredential,
   createServiceFixture,
+  createTeam,
   seedCredentialIssuerState,
   seedIssueIntegration,
   seedIssueLink,
@@ -406,5 +408,68 @@ test.describe('GitHub Issues', () => {
     await dialog.getByRole('button', { name: '保存する' }).click()
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('link', { name: nextRepository })).toBeVisible()
+  })
+
+  test('チームのメンバーは、自分のチームの Issue のラベルだけを変更できる', async ({ browser, request }) => {
+    const mine = await createTeam(request, uniqueName('label-team'))
+    const other = await createTeam(request, uniqueName('label-team'))
+    expect((await request.post(`/api/teams/${mine.id}/members`, { data: { userId: E2E_LOGIN_MEMBER_USER.id } })).ok()).toBe(true)
+    expect((await request.put(`/api/teams/${other.id}/issue-labels`, { data: { integrationType: 'github_issues', labels: ['team:other'] } })).ok()).toBe(true)
+    await seedIssueIntegration(uniqueName('GitHub Issues'), REPOSITORY)
+
+    const context = await browser.newContext({ storageState: MEMBER_STORAGE_STATE_PATH })
+    const page = await context.newPage()
+    const section = page.getByTestId('team-issue-labels-section')
+
+    await page.goto(`/teams/${other.id}`)
+    await expect(section.getByText('team:other')).toBeVisible()
+    await expect(section.getByRole('button')).toHaveCount(0)
+    const denied = await context.request.put(`/api/teams/${other.id}/issue-labels`, {
+      data: { integrationType: 'github_issues', labels: [] },
+    })
+    expect(denied.status()).toBe(403)
+
+    await page.goto(`/teams/${mine.id}`)
+    await expect(section.getByText('未設定')).toBeVisible()
+    await section.getByRole('button', { name: 'GitHub Issues のラベルを変更する' }).click()
+    const dialog = page.getByRole('dialog')
+    const input = dialog.getByRole('textbox', { name: 'ラベル' })
+    await input.fill('a'.repeat(51))
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog.getByText('ラベルは 50 文字以内で入力してください')).toBeVisible()
+
+    await input.fill('security、 team:platform')
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog).toBeHidden()
+    await page.reload()
+    await expect(section.getByText('security, team:platform')).toBeVisible()
+    await context.close()
+  })
+
+  test('Issue 用の接続がなければ、チームの画面に Issue のラベルを出さない', async ({ page, request }) => {
+    await clearIssueIntegration()
+    const team = await createTeam(request, uniqueName('label-team'))
+    const loaded = page.waitForResponse(`**/api/teams/${team.id}/issue-labels`)
+    await page.goto(`/teams/${team.id}`)
+    expect(await (await loaded).json()).toMatchObject({ integrations: [] })
+    await expect(page.getByTestId('team-slack-channels-section')).toBeVisible()
+    await expect(page.getByTestId('team-issue-labels-section')).toBeHidden()
+  })
+
+  test('既定のラベルを変更し、変更履歴で確認できる', async ({ page }) => {
+    const { integrationId } = await seedIssueIntegration(uniqueName('GitHub Issues'), REPOSITORY)
+    const label = uniqueName('triage')
+
+    await page.goto(`/integrations/${integrationId}`)
+    const row = page.getByTestId('integration-setting-row').filter({ hasText: '既定のラベル' })
+    await row.getByRole('button', { name: '変更する' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('既定のラベル').fill(`security, ${label}`)
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(row).toContainText(`security, ${label}`)
+
+    await page.getByRole('link', { name: '変更履歴' }).click()
+    await expect(page.getByText(`security, ${label}`)).toBeVisible()
   })
 })

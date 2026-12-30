@@ -142,7 +142,7 @@ describe('openIssueRepository', () => {
 })
 
 describe('createGitHubIssue', () => {
-  const content = { title: 'T', body: 'B' }
+  const content = { title: 'T', body: 'B', labels: ['security'] }
 
   it('Issue を作り、URL は応答の値を使わず組み立てる', async () => {
     const opened = await openIssueRepository(credential, 'my-org/tasks')

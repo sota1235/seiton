@@ -162,6 +162,14 @@ describe('接続の変更履歴', () => {
       .toEqual([{ label: 'リージョン', value: 'us-east-1, eu-west-1' }])
   })
 
+  it('Issue の既定のラベルを並べ、空にしたら未設定と示す', () => {
+    const change = (before: string[], after: string[]) => auditChanges(integrationEntry({
+      before: { config: { defaultIssueLabels: before } }, after: { config: { defaultIssueLabels: after } },
+    }))
+    expect(change([], ['security', 'triage'])).toEqual([{ label: '既定のラベル', value: 'security, triage' }])
+    expect(change(['security'], [])).toEqual([{ label: '既定のラベル', value: '未設定' }])
+  })
+
   it('Devin の組織が空なら、未設定ではなく Enterprise 全体と示す', () => {
     const expected = [{ label: 'スキャン範囲', value: 'Enterprise 全体' }]
     expect(auditChanges(integrationEntry({ after: { config: { devinOrganizationId: null } } }))).toEqual(expected)

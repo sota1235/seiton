@@ -31,6 +31,7 @@ import {
   identityCredentials,
   identityLocations,
   integrations,
+  issueRules,
   linkLocationToCredential,
   listNotes,
   listOnePasswordSyncTargets,
@@ -52,6 +53,8 @@ import {
   restoreManualLocation,
   services,
   setCredentialPlannedAction,
+  saveDefaultIssueLabels,
+  saveTeamIssueLabels,
   syncTeamsFromGitHub,
   teamBelongsToOrg,
   teams,
@@ -90,6 +93,7 @@ async function setupOrg() {
     locationId: createId(),
     archivedLocationId: createId(),
     integrationId: createId(),
+    issueIntegrationId: createId(),
     syncTargetId: createId(),
     noteId: createId(),
     templateId: createId(),
@@ -109,9 +113,10 @@ async function setupOrg() {
     { id: ids.locationId, organizationId, serviceId, typeId, identifier: SHARED_IDENTIFIER, path: '' },
     { id: ids.archivedLocationId, organizationId, serviceId, typeId, identifier: SHARED_IDENTIFIER, path: '', archivedAt: new Date() },
   ])
-  await db.insert(integrations).values({
-    id: integrationId, organizationId, type: 'onepassword', displayName: '1Password', config: {},
-  })
+  await db.insert(integrations).values([
+    { id: integrationId, organizationId, type: 'onepassword', displayName: '1Password', config: {} },
+    { id: ids.issueIntegrationId, organizationId, type: 'github_issues', displayName: 'GitHub Issues', config: {} },
+  ])
   await db.insert(onepasswordSyncTargets).values({
     id: ids.syncTargetId, organizationId, integrationId, vaultId: 'v', itemId: 'i', vaultName: 'Vault', itemTitle: 'Item',
   })
@@ -133,6 +138,7 @@ async function snapshot({ organizationId: org, serviceId }: Org) {
     db.select().from(notes).where(eq(notes.organizationId, org)),
     db.select().from(noteTemplates).where(eq(noteTemplates.organizationId, org)),
     db.select().from(integrations).where(eq(integrations.organizationId, org)),
+    db.select().from(issueRules).where(eq(issueRules.organizationId, org)),
     db.select().from(onepasswordSyncTargets).where(eq(onepasswordSyncTargets.organizationId, org)),
     db.select().from(auditLogs).where(eq(auditLogs.organizationId, org)),
   ])
@@ -185,6 +191,8 @@ describe('組織の分離（実 DB）', () => {
       ['updateOnePasswordSyncTargetStatuses（接続）', () => updateOnePasswordSyncTargetStatuses({ ...base(), integrationId: other.integrationId, updates: [{ id: other.syncTargetId, status: 'approved' }] })],
       ['updateOnePasswordSyncTargetStatuses（対象）', () => updateOnePasswordSyncTargetStatuses({ ...base(), integrationId: own.integrationId, updates: [{ id: other.syncTargetId, status: 'approved' }] })],
       ['deleteOnePasswordSyncTarget', () => deleteOnePasswordSyncTarget({ ...base(), integrationId: own.integrationId, targetId: other.syncTargetId })],
+      ['saveDefaultIssueLabels', () => saveDefaultIssueLabels({ ...base(), integrationId: other.issueIntegrationId, labels: ['x'] })],
+      ['saveTeamIssueLabels', () => saveTeamIssueLabels({ ...base(), teamId: other.teamId, role: 'admin', integrationType: 'github_issues', labels: ['x'] })],
       ['updateTeam', () => updateTeam({ ...base(), teamId: other.teamId, updates: { name: 'x' } })],
       ['deleteTeam', () => deleteTeam({ ...base(), teamId: other.teamId })],
       ['addTeamMember', () => addTeamMember({ ...base(), teamId: other.teamId, userId: own.userId })],

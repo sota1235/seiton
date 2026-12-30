@@ -11,6 +11,7 @@ export type Action =
   | 'view_history'
   | 'manage_members'
   | 'manage_notifications'
+  | 'manage_issue_labels'
   | 'manage_links'
   | 'manage_admins'
   | 'manage_roles'
@@ -34,6 +35,7 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
     'team:delete',
     'team:manage_members',
     'team:manage_notifications',
+    'team:manage_issue_labels',
     'inventory:create',
     'inventory:update',
     'inventory:delete',
@@ -55,10 +57,11 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionKey>> = {
   // note の変更系は member にも開放するが、「どのノートを変更できるか」は
   // サービス層のリソースレベルチェック（ノート管理者 or org admin）で絞る。
   // note:delete のみ org admin 限定（member はアーカイブで代替）
-  // team:manage_notifications も同じで、変更できるのは自分が所属するチームだけ
-  //（team-slack-channel-service.ts の assertTeamNotificationsManageable）
+  // team:manage_notifications と team:manage_issue_labels も同じで、変更できるのは自分が所属するチームだけ
+  //（team-service.ts の canManageTeam）
   member: new Set<PermissionKey>([
     'team:manage_notifications',
+    'team:manage_issue_labels',
     'inventory:create',
     'inventory:update',
     'inventory:delete',
