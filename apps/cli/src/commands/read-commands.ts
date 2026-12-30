@@ -88,7 +88,7 @@ export const READ_COMMANDS: readonly CommandDefinition[] = [
         query: 'linkStatus',
         choices: ['linked', 'unlinked'],
       },
-      { flags: '--search <text>', description: 'filter by identifier (partial match)', query: 'search' },
+      { flags: '--search <text>', description: 'filter by name or identifier (partial match)', query: 'search' },
       {
         flags: '--sort <field>',
         description: 'sort field',
@@ -103,6 +103,7 @@ export const READ_COMMANDS: readonly CommandDefinition[] = [
         ['ID', 'id'],
         ['SERVICE', 'service.name'],
         ['TYPE', 'type.name'],
+        ['NAME', 'name'],
         ['IDENTIFIER', 'identifier'],
         ['LINKED', 'isLinked'],
         ['LAST SEEN', 'lastSeenAt'],

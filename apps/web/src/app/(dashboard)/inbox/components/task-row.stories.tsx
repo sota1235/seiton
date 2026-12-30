@@ -56,6 +56,7 @@ export const Unlinked: Story = {
     task: {
       taskType: 'unlinked',
       locationId: 'loc-1',
+      locationName: null,
       identifier: 'ghp_xxxx****abcd',
       serviceName: 'GitHub',
       typeName: 'Repository',
@@ -67,6 +68,7 @@ export const Unlinked: Story = {
 
 const requestedTo = {
   locationId: 'loc-1',
+  locationName: null,
   requestedToName: '鈴木 太郎',
   requestedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
 }
@@ -187,6 +189,7 @@ export const UnlinkedLongIdentifier: Story = {
     task: {
       taskType: 'unlinked',
       locationId: 'loc-2',
+      locationName: null,
       identifier: 'ghp_this_is_a_very_long_identifier_that_should_be_truncated_in_the_ui',
       serviceName: 'GitHub',
       typeName: 'Repository Secret',

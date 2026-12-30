@@ -85,6 +85,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
     .filter((link) => link.location)
     .map((link) => ({
       id: link.location.id,
+      name: link.location.name,
       identifier: link.location.identifier,
       serviceName: link.location.service.name,
       path: link.location.path,

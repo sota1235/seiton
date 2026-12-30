@@ -23,6 +23,7 @@ const now = new Date()
 const sampleItems: LocationItem[] = [
   {
     id: 'loc-1',
+    name: '本番デプロイ用の AWS キー',
     identifier: 'ghp_****abcd',
     service: { id: 'lsvc-gh', name: 'GitHub' },
     type: { id: 'ltype-1', name: 'Repository Secret' },
@@ -36,6 +37,7 @@ const sampleItems: LocationItem[] = [
   },
   {
     id: 'loc-2',
+    name: null,
     identifier: 'AKIA****WXYZ',
     service: { id: 'lsvc-aws', name: 'AWS' },
     type: { id: 'ltype-2', name: 'IAM Access Key' },
@@ -49,6 +51,7 @@ const sampleItems: LocationItem[] = [
   },
   {
     id: 'loc-3',
+    name: null,
     identifier: 'sa-prod@project.iam',
     service: { id: 'lsvc-gcp', name: 'Google Cloud' },
     type: { id: 'ltype-3', name: 'Service Account Key' },
@@ -102,6 +105,7 @@ export const LongPaths: Story = {
       },
       {
         ...sampleItems[1] as LocationItem,
+        name: null,
         identifier: 'AKIA_VERY_LONG_ACCESS_KEY_IDENTIFIER_WXYZ',
         path: 'iam/users/very-long-deploy-user-name-for-production/access-keys',
       },

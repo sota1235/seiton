@@ -55,11 +55,13 @@ const NAME_LOADERS: Record<
       .from(locationTypes)
       .innerJoin(services, eq(locationTypes.serviceId, services.id))
       .where(and(eq(services.organizationId, organizationId), inArray(locationTypes.id, ids))),
-  location: (organizationId, ids) =>
-    db
-      .select({ id: identityLocations.id, name: identityLocations.identifier })
+  location: async (organizationId, ids) => {
+    const rows = await db
+      .select({ id: identityLocations.id, name: identityLocations.name, identifier: identityLocations.identifier })
       .from(identityLocations)
-      .where(and(eq(identityLocations.organizationId, organizationId), inArray(identityLocations.id, ids))),
+      .where(and(eq(identityLocations.organizationId, organizationId), inArray(identityLocations.id, ids)))
+    return rows.map((row) => ({ id: row.id, name: row.name ?? row.identifier }))
+  },
   integration: (organizationId, ids) =>
     db
       .select({ id: integrations.id, name: integrations.displayName })

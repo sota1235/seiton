@@ -59,7 +59,7 @@ vi.mock('./tenant-validation', () => ({ teamBelongsToOrg: vi.fn().mockResolvedVa
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: vi.fn().mockReturnValue('generated-id') }))
 
-import { updateManualLocation, deleteManualLocation } from './credential-service'
+import { updateLocation, deleteManualLocation } from './credential-service'
 
 const MANUAL_LOCATION = {
   id: 'loc-1',
@@ -101,10 +101,10 @@ describe('手動 Location の書き込みは organization_id でスコープす�
     )
   })
 
-  it('updateManualLocation の UPDATE が organization_id を含む', async () => {
+  it('updateLocation の UPDATE が organization_id を含む', async () => {
     mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION).mockResolvedValueOnce(undefined)
 
-    await updateManualLocation({
+    await updateLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'new-key' },

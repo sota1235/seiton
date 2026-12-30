@@ -3,7 +3,7 @@ import { type NextRequest } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
-  updateManualLocation: vi.fn(),
+  updateLocation: vi.fn(),
   deleteManualLocation: vi.fn(),
   findFirstUser: vi.fn(),
 }))
@@ -18,7 +18,7 @@ vi.mock('@seiton/db', () => ({
   },
   organizations: { id: 'id' },
   users: { id: 'id' },
-  updateManualLocation: mocks.updateManualLocation,
+  updateLocation: mocks.updateLocation,
   deleteManualLocation: mocks.deleteManualLocation,
   CredentialServiceError: class CredentialServiceError extends Error {
     constructor(message: string, public readonly code: string) {
@@ -62,7 +62,7 @@ describe('PATCH /api/inventory/locations/[locationId]', () => {
     vi.clearAllMocks()
     mocks.auth.mockResolvedValue(AUTHED_SESSION)
     mocks.findFirstUser.mockResolvedValue({ role: 'admin' })
-    mocks.updateManualLocation.mockResolvedValue({ id: 'loc-1', identifier: 'new-key' })
+    mocks.updateLocation.mockResolvedValue({ id: 'loc-1', identifier: 'new-key' })
   })
 
   // admin / member はいずれも inventory:update を持つため、権限のないロールで
@@ -73,14 +73,24 @@ describe('PATCH /api/inventory/locations/[locationId]', () => {
     const res = await PATCH(patchRequest({ identifier: 'new-key' }), mockCtx)
 
     expect(res.status).toBe(403)
-    expect(mocks.updateManualLocation).not.toHaveBeenCalled()
+    expect(mocks.updateLocation).not.toHaveBeenCalled()
   })
 
   it('更新項目が空の場合 400 を返す', async () => {
     const res = await PATCH(patchRequest({}), mockCtx)
 
     expect(res.status).toBe(400)
-    expect(mocks.updateManualLocation).not.toHaveBeenCalled()
+    expect(mocks.updateLocation).not.toHaveBeenCalled()
+  })
+
+  it('名前は前後の空白を除いて渡し、空なら名前なし（null）にする', async () => {
+    await PATCH(patchRequest({ name: ' 本番デプロイ用 ' }), mockCtx)
+    await PATCH(patchRequest({ name: '  ' }), mockCtx)
+
+    expect(mocks.updateLocation.mock.calls.map(([params]) => params.updates)).toEqual([
+      { name: '本番デプロイ用' },
+      { name: null },
+    ])
   })
 
   it('識別子が長すぎる場合 400 を返す', async () => {
@@ -98,7 +108,7 @@ describe('PATCH /api/inventory/locations/[locationId]', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.location.identifier).toBe('new-key')
-    expect(mocks.updateManualLocation).toHaveBeenCalledWith(
+    expect(mocks.updateLocation).toHaveBeenCalledWith(
       expect.objectContaining({
         locationId: 'loc-1',
         organizationId: 'org-1',
@@ -112,13 +122,13 @@ describe('PATCH /api/inventory/locations/[locationId]', () => {
     const res = await PATCH(patchRequest({ note: null }), mockCtx)
 
     expect(res.status).toBe(200)
-    expect(mocks.updateManualLocation).toHaveBeenCalledWith(
+    expect(mocks.updateLocation).toHaveBeenCalledWith(
       expect.objectContaining({ updates: { note: null } }),
     )
   })
 
   it('存在しない場合 404 を返す', async () => {
-    mocks.updateManualLocation.mockRejectedValue(
+    mocks.updateLocation.mockRejectedValue(
       new CredentialServiceError('Location not found', 'NOT_FOUND'),
     )
 
@@ -128,7 +138,7 @@ describe('PATCH /api/inventory/locations/[locationId]', () => {
   })
 
   it('識別子が重複する場合 409 を返す', async () => {
-    mocks.updateManualLocation.mockRejectedValue(
+    mocks.updateLocation.mockRejectedValue(
       new CredentialServiceError('同じ識別子の location が既に存在します', 'DUPLICATE'),
     )
 
@@ -138,8 +148,8 @@ describe('PATCH /api/inventory/locations/[locationId]', () => {
   })
 
   it('スキャナ由来の Location の場合 400 を返す', async () => {
-    mocks.updateManualLocation.mockRejectedValue(
-      new CredentialServiceError('スキャナが検出した Location は編集・削除できません', 'SCANNER_MANAGED'),
+    mocks.updateLocation.mockRejectedValue(
+      new CredentialServiceError('スキャナが検出した Location で変更できるのは名前だけです', 'SCANNER_MANAGED'),
     )
 
     const res = await PATCH(patchRequest({ identifier: 'new-key' }), mockCtx)
@@ -192,7 +202,7 @@ describe('DELETE /api/inventory/locations/[locationId]', () => {
 
   it('スキャナ由来の Location の場合 400 を返す', async () => {
     mocks.deleteManualLocation.mockRejectedValue(
-      new CredentialServiceError('スキャナが検出した Location は編集・削除できません', 'SCANNER_MANAGED'),
+      new CredentialServiceError('スキャナが検出した Location はアーカイブできません', 'SCANNER_MANAGED'),
     )
 
     const res = await DELETE(makeRequest({ method: 'DELETE' }), mockCtx)

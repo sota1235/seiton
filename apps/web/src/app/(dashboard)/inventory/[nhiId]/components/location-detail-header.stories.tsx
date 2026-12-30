@@ -6,7 +6,7 @@ const meta = {
   component: LocationDetailHeader,
   tags: ['autodocs'],
   args: {
-    identifier: 'ghp_****abcd',
+    title: 'ghp_****abcd',
     isLinked: true,
     isManual: true,
     onEdit: () => {},
@@ -32,7 +32,7 @@ export const Unlinked: Story = {
   },
 }
 
-/** スキャナ由来の Location は編集・削除できないためボタンが無効化される */
+/** スキャナ由来の Location はアーカイブできないためボタンが無効化される。名前を付けられるよう、編集はできる */
 export const ScannerManaged: Story = {
   args: {
     isManual: false,

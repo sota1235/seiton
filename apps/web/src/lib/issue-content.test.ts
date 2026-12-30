@@ -15,6 +15,7 @@ const expired: IssueTask = {
 const unlinked: IssueTask = {
   taskType: 'unlinked',
   locationId: 'loc-1',
+  locationName: null,
   identifier: 'DEPLOY_TOKEN',
   serviceName: 'GitHub',
   typeName: 'Repository',
@@ -51,6 +52,13 @@ describe('buildIssueContent', () => {
     expect(body).toContain('- 有効期限切れ（有効期限: 2026/06/15）')
     expect(body).toContain('(https://seiton.example.com/inventory/credentials/cred-1)')
     expect(body.endsWith(issueMarker('link-1'))).toBe(true)
+  })
+
+  it('名前を付けた Location は、設置先で探せるよう識別子も載せる', () => {
+    const named = build([{ ...unlinked, locationName: '本番デプロイ用' }], 'location')
+    expect(named.title).toBe('[seiton] 本番デプロイ用 の対応')
+    expect(named.body).toContain('- Location: `本番デプロイ用`\n- 識別子: `DEPLOY_TOKEN`')
+    expect(build([unlinked], 'location').body).not.toContain('識別子')
   })
 
   it('identifier_hint は載せない', () => {

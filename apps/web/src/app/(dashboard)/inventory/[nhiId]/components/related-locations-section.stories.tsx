@@ -23,6 +23,7 @@ const now = new Date()
 const sampleLocations: RelatedLocation[] = [
   {
     id: 'loc-2',
+    name: null,
     identifier: 'ghp_****abcd',
     serviceName: 'GitHub',
     path: 'my-org/frontend/.github/workflows/ci.yml',
@@ -30,6 +31,7 @@ const sampleLocations: RelatedLocation[] = [
   },
   {
     id: 'loc-3',
+    name: null,
     identifier: 'ghp_****abcd',
     serviceName: 'GitHub',
     path: 'my-org/backend/.github/workflows/deploy.yml',

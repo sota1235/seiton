@@ -65,6 +65,7 @@ export const GET = withInternalAuth({ params: paramsSchema }, async ({ organizat
   return NextResponse.json({
     location: {
       id: location.id,
+      name: location.name,
       identifier: location.identifier,
       serviceName: location.service.name,
       typeName: location.type.name,

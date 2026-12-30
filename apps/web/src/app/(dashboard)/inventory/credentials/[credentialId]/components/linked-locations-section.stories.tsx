@@ -23,6 +23,7 @@ const now = new Date()
 const sampleLocations: LinkedLocation[] = [
   {
     id: 'loc-1',
+    name: null,
     identifier: 'ghp_****abcd',
     serviceName: 'GitHub',
     path: 'my-org/frontend/.github/workflows/ci.yml',
@@ -30,6 +31,7 @@ const sampleLocations: LinkedLocation[] = [
   },
   {
     id: 'loc-2',
+    name: null,
     identifier: 'ghp_****abcd',
     serviceName: 'GitHub',
     path: 'my-org/backend/.github/workflows/deploy.yml',
@@ -37,6 +39,7 @@ const sampleLocations: LinkedLocation[] = [
   },
   {
     id: 'loc-3',
+    name: null,
     identifier: 'AKIA****WXYZ',
     serviceName: 'AWS',
     path: 'my-org/infra/terraform/main.tf',
@@ -60,6 +63,7 @@ export const LongIdentifier: Story = {
     locations: [
       {
         id: 'loc-long-1',
+        name: null,
         identifier:
           'ghs_veryLongServiceAccountTokenIdentifier1234567890abcdefghijklmnopqrstuvwxyz',
         serviceName: 'GitHub',
@@ -68,6 +72,7 @@ export const LongIdentifier: Story = {
       },
       {
         id: 'loc-long-2',
+        name: null,
         identifier:
           'projects/my-gcp-project-production/serviceAccounts/my-very-long-service-account-name@my-gcp-project-production.iam.gserviceaccount.com',
         serviceName: 'Google Cloud',
@@ -76,6 +81,7 @@ export const LongIdentifier: Story = {
       },
       {
         id: 'loc-short',
+        name: null,
         identifier: 'AKIA****WXYZ',
         serviceName: 'AWS',
         path: 'my-org/backend/config.yml',
@@ -107,6 +113,7 @@ export const MobileWidth: Story = {
     locations: [
       {
         id: 'loc-mobile-1',
+        name: null,
         identifier: 'github_repo_secret:sota1235/sota1235-mf-daily-report/API_TOKEN',
         serviceName: 'GitHub',
         path: 'sota1235/sota1235-mf-daily-report',
@@ -114,6 +121,7 @@ export const MobileWidth: Story = {
       },
       {
         id: 'loc-mobile-2',
+        name: null,
         identifier: 'AKIA****WXYZ',
         serviceName: 'AWS',
         path: 'my-org/backend/config.yml',

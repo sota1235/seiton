@@ -22,6 +22,7 @@ const now = new Date()
 
 const baseLocation: LocationInfo = {
   id: 'loc-1',
+  name: null,
   identifier: 'ghp_****abcd',
   service: { id: 'lsvc-gh', name: 'GitHub' },
   type: { id: 'ltype-1', name: 'Repository Secret' },
@@ -50,6 +51,7 @@ export const LongIdentifier: Story = {
   args: {
     location: {
       ...baseLocation,
+      name: null,
       identifier: 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
     },
   },
@@ -60,6 +62,7 @@ export const ManualWithNote: Story = {
   args: {
     location: {
       ...baseLocation,
+      name: null,
       identifier: '社内 Vault / deploy-key',
       path: '',
       configUrl: null,
@@ -75,6 +78,7 @@ export const AWS: Story = {
   args: {
     location: {
       ...baseLocation,
+      name: null,
       identifier: 'AKIA****WXYZ',
       service: { id: 'lsvc-aws', name: 'AWS' },
       type: { id: 'ltype-2', name: 'IAM Access Key' },
@@ -91,6 +95,7 @@ export const ArchivedByDisabledApi: Story = {
   args: {
     location: {
       ...baseLocation,
+      name: null,
       identifier: 'gcp_secret_manager:my-project/stripe-key',
       service: { id: 'lsvc-gcp', name: 'Google Cloud' },
       type: { id: 'ltype-3', name: 'Secret Manager' },

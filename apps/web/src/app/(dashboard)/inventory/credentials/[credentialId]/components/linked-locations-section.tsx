@@ -11,6 +11,8 @@ import { ManagedBadge } from '@/components/managed-badge'
 
 export type LinkedLocation = {
   id: string
+  /** 任意の表示名。未設定なら識別子を名前の代わりに出す */
+  name: string | null
   identifier: string
   serviceName: string
   path: string
@@ -54,7 +56,7 @@ export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: L
               key={loc.id}
               href={`/inventory/${loc.id}`}
               icon={<ServiceIcon serviceName={loc.serviceName} className="h-5 w-5 shrink-0" />}
-              title={loc.identifier}
+              title={loc.name ?? loc.identifier}
               badge={
                 (loc.isManaged || loc.archivedAt) && (
                   <>
@@ -66,6 +68,7 @@ export function LinkedLocationsSection({ locations, onAddLocation, onUnlink }: L
               description={
                 <span className="whitespace-normal [overflow-wrap:anywhere]">
                   {loc.path ? `${loc.serviceName} / ${loc.path}` : loc.serviceName}
+                  {loc.name && <span className="ml-2">{loc.identifier}</span>}
                 </span>
               }
               meta={`最終スキャン: ${formatDate(loc.lastSeenAt)}`}

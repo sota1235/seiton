@@ -306,3 +306,25 @@ describe('一部の単位で取得に失敗したときの消失判定（実 DB�
     expect(rows.map((row) => row.issuerMissingSince)).toEqual([null, null])
   })
 })
+
+describe('upsertScannedLocation（実 DB）', () => {
+  it('人が付けた Location の名前は、次のスキャンでも残る', async () => {
+    const fixture = await createFixture()
+    const id = await insertLocation(fixture, 'repo:org/app:NAMED')
+    await db.update(identityLocations).set({ name: '本番デプロイ用' }).where(eq(identityLocations.id, id))
+
+    const result = await db.transaction((tx) => upsertScannedLocation(tx, {
+      organizationId: fixture.organizationId,
+      integrationId: fixture.integrationId,
+      type: { serviceId: fixture.serviceId, typeId: fixture.typeId },
+      identifier: 'repo:org/app:NAMED',
+      path: 'org/app',
+      configUrl: null,
+      rawMetadata: {},
+    }))
+
+    expect(result).toBe('updated')
+    const row = await db.query.identityLocations.findFirst({ where: eq(identityLocations.id, id) })
+    expect(row?.name).toBe('本番デプロイ用')
+  })
+})

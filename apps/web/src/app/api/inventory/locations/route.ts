@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { and, eq, isNull, isNotNull, like, desc, asc } from 'drizzle-orm'
+import { and, eq, isNull, isNotNull, ilike, desc, asc, inArray } from 'drizzle-orm'
+import { union } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { db, identityLocations, createManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
@@ -45,7 +46,17 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   if (search) {
     // LIKE のメタ文字（% _ \）をエスケープし、部分一致として扱う
     const pattern = `%${search.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`
-    conditions.push(like(identityLocations.identifier, pattern))
+    const idsMatching = (column: typeof identityLocations.name | typeof identityLocations.identifier) =>
+      db
+        .select({ id: identityLocations.id })
+        .from(identityLocations)
+        .where(and(eq(identityLocations.organizationId, organizationId), ilike(column, pattern)))
+    conditions.push(
+      inArray(
+        identityLocations.id,
+        union(idsMatching(identityLocations.name), idsMatching(identityLocations.identifier)),
+      ),
+    )
   }
 
   const sortColumn = sort === 'identifier'
@@ -86,6 +97,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
 
       return {
         id: loc.id,
+        name: loc.name,
         identifier: loc.identifier,
         service: { id: loc.service.id, name: loc.service.name },
         type: { id: loc.type.id, name: loc.type.name },
@@ -123,6 +135,7 @@ export const POST = withAuth(
   async ({ organizationId, userId, actor, body }) => {
     const location = await createManualLocation({
       organizationId,
+      name: body.name,
       identifier: body.identifier,
       serviceId: body.serviceId,
       typeId: body.typeId,

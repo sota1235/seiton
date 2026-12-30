@@ -17,6 +17,7 @@ type Tab = 'existing' | 'manual'
 
 type UnlinkedLocation = {
   id: string
+  name: string | null
   identifier: string
   service: { id: string; name: string }
   type: { id: string; name: string }
@@ -83,8 +84,9 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
     setIsSubmitting(true)
     setSubmitError(null)
     try {
-      const { identifier, serviceId, typeId, note, adminUserIds } = manualForm.values
+      const { name, identifier, serviceId, typeId, note, adminUserIds } = manualForm.values
       const body: Record<string, unknown> = { identifier, serviceId, typeId }
+      if (name.trim()) body.name = name
       if (note) body.note = note
       // 未確定（ユーザー一覧の取得前・取得失敗）のときは送らず、作成者を管理者にする
       if (adminUserIds) body.adminUserIds = adminUserIds
@@ -135,7 +137,7 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
             typeFilter={{ param: 'typeId', label: 'タイプ', services: manualForm.fields.services }}
             filters={filters}
             onFiltersChange={setFilters}
-            searchPlaceholder="識別子で検索..."
+            searchPlaceholder="名前か識別子で検索..."
             itemLabel="Location"
             emptyMessage="未リンクの Location がありません。"
             disabled={isSubmitting}
@@ -143,7 +145,10 @@ export function AddLocationDialog({ open, onClose, credentialId, onLinked }: Add
             renderItem={(loc) => (
               <>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-                  <span className="text-sm [overflow-wrap:anywhere]">{loc.identifier}</span>
+                  <span className="text-sm [overflow-wrap:anywhere]">{loc.name ?? loc.identifier}</span>
+                  {loc.name && (
+                    <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{loc.identifier}</span>
+                  )}
                   <span className="text-xs text-muted-foreground shrink-0">{loc.service.name}</span>
                   <span className="text-xs text-muted-foreground">{loc.type.name}</span>
                 </div>

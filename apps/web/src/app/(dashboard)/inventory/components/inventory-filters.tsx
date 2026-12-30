@@ -50,7 +50,7 @@ export function InventoryFilters({
     return (
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput
-          placeholder="識別子で検索..."
+          placeholder="名前か識別子で検索..."
           value={locationFilters.search}
           onChange={(e) => update({ search: e.target.value })}
           className={SEARCH_CLASS}

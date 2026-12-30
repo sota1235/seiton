@@ -20,6 +20,7 @@ export const POST = withAuth(
     const location = await createManualLocationForCredential({
       organizationId,
       credentialId: params.credentialId,
+      name: body.name,
       identifier: body.identifier,
       serviceId: body.serviceId,
       typeId: body.typeId,
