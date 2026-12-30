@@ -178,6 +178,18 @@ function toLastUsedAt(lastUsedOn: string | undefined): Date | null {
   return lastUsedOn ? new Date(`${lastUsedOn}T00:00:00Z`) : null
 }
 
+/**
+ * 設定ページの URL を置き換えるか。一覧ページの URL しか分からない同期で、
+ * 詳細ページから登録したリンク（一覧の URL の下の階層）を一覧に戻さない
+ */
+function configUrlChanged(next: string | null, current: string | null): boolean {
+  if (next === null || next === current) return false
+  if (current === null || !URL.canParse(current) || !URL.canParse(next)) return true
+  const [from, to] = [new URL(current), new URL(next)]
+  return from.origin !== to.origin || !from.pathname.startsWith(`${to.pathname.replace(/\/+$/, '')}/`)
+    || from.pathname.replace(/\/+$/, '') === to.pathname.replace(/\/+$/, '')
+}
+
 /** 同期済み credential の機械管理フィールド差分。人が編集する purpose 等は対象外 */
 function diffMachineFields(
   candidate: SyncCandidate,
@@ -193,7 +205,7 @@ function diffMachineFields(
   if (candidate.identifierHint !== null && candidate.identifierHint !== credential.identifierHint) {
     changed.push('identifierHint')
   }
-  if (candidate.configUrl !== null && candidate.configUrl !== credential.configUrl) {
+  if (configUrlChanged(candidate.configUrl, credential.configUrl)) {
     changed.push('configUrl')
   }
   if (permissionsChanged(candidate.capabilities, credential.permissions)) {
@@ -485,7 +497,7 @@ export async function applyCredentialSync(
             : null,
           after: {
             identifierHint: candidate.identifierHint,
-            configUrl: candidate.configUrl,
+            configUrl: credential && !changedFields.includes('configUrl') ? credential.configUrl : candidate.configUrl,
             displayName: candidate.displayName,
             ...(changedFields.includes('permissions') ? { permissions: toPermissions(candidate.capabilities!) } : {}),
             changedFields,

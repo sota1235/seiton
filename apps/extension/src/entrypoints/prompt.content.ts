@@ -1,5 +1,5 @@
 import { defineContentScript } from 'wxt/utils/define-content-script'
-import { findAdapter } from '../adapters/registry'
+import { findListAdapter } from '../adapters/registry'
 import type { HidePromptMessage, PromptAction, PromptActionMessage } from '../lib/messages'
 import { mountPromptCard } from '../lib/prompt-card'
 
@@ -12,7 +12,7 @@ export default defineContentScript({
   registration: 'runtime',
   matches: [],
   main() {
-    const adapter = findAdapter(location.href)
+    const adapter = findListAdapter(location.href)
     // 同じページで読み込み完了が何度も届くことがあるため、出ているものはそのままにする
     if (shared.__seitonPrompt?.adapterId === adapter?.id) return
     shared.__seitonPrompt?.dispose()

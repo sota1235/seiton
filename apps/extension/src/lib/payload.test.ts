@@ -127,4 +127,11 @@ describe('buildSyncPayload', () => {
 
     expect(() => buildSyncPayload(scan, 'user-1')).toThrow(/（candidates\.0\.configUrl）$/)
   })
+
+  it('詳細ページのスキャンでは消失を判定しない（読み取れない行がなくても partial にする）', () => {
+    const detail = { ...SCAN, adapter: { ...SCAN.adapter, id: 'notion-connection' } }
+
+    expect(buildSyncPayload(detail, 'user-1').partial).toBe(true)
+    expect(buildSyncPayload(SCAN, 'user-1').partial).toBeUndefined()
+  })
 })

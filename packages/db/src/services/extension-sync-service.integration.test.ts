@@ -96,6 +96,39 @@ describe('拡張の同期（実 DB）', () => {
     expect(await disappearedAt('B')).toBeNull()
   })
 
+  describe('設定ページのリンク', () => {
+    const LIST = 'https://app.example.com/connections'
+    const configUrl = async () =>
+      (await db.select().from(identityCredentials).where(eq(identityCredentials.organizationId, organizationId)))[0]!.configUrl
+    const syncWith = async (url: string) => {
+      const scan = { ...params(['A'], { partial: true }), candidates: [{ ...candidate('A'), configUrl: url }] }
+      const { items } = await previewCredentialSync(scan)
+      await applyCredentialSync({
+        ...scan, actor: { actorType: 'user', actorId: userId }, adapterVersion: 1, approvedExternalIds: ['Workspace/A'],
+      })
+      return items[0]!.changedFields
+    }
+
+    it('詳細ページのリンクに置き換え、一覧を同期しても戻さない', async () => {
+      await syncWith(`${LIST}?spaceId=1`)
+      expect(await syncWith(`${LIST}/id-1?spaceId=1`)).toEqual(['configUrl'])
+
+      expect(await syncWith(`${LIST}?spaceId=1`)).toEqual([])
+      expect(await configUrl()).toBe(`${LIST}/id-1?spaceId=1`)
+    })
+
+    it.each([
+      ['作り直して ID が変わった', `${LIST}/id-1`, `${LIST}/id-2`],
+      ['ID の前方が同じ', `${LIST}/id-10`, `${LIST}/id-1`],
+      ['クエリだけが違う', `${LIST}/?spaceId=1`, `${LIST}/?spaceId=2`],
+      ['別のサイト', 'https://other.example.com/connections/id-1', LIST],
+    ])('%s ときは置き換える', async (_, before, after) => {
+      await syncWith(before)
+      expect(await syncWith(after)).toEqual(['configUrl'])
+      expect(await configUrl()).toBe(after)
+    })
+  })
+
   describe('ヒントが出ない候補の重複の疑い', () => {
     const dispositionOf = async (source: string) => (await preview(['A'], { source })).items[0]!.disposition
 
