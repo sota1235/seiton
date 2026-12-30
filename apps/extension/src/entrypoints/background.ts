@@ -1,5 +1,5 @@
 import { defineBackground } from 'wxt/utils/define-background'
-import { findAdapter } from '../adapters/registry'
+import { adapters, findAdapter } from '../adapters/registry'
 import { ApiError, SeitonApiClient } from '../lib/api-client'
 import { getBaseUrl } from '../lib/config'
 import { runDiagnostics } from '../lib/diagnostics'
@@ -9,6 +9,7 @@ import {
   type BackgroundResponse,
   type ScanSuccess,
 } from '../lib/messages'
+import { registerTargetPageIcon } from '../lib/target-page-icon'
 
 const EXTRACTION_TIMEOUT_MS = 10_000
 
@@ -108,6 +109,13 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
 }
 
 export default defineBackground(() => {
+  // インストール時と更新時に登録し直す（対象ページはアダプタの追加で変わる）
+  chrome.runtime.onInstalled.addListener(() => {
+    void registerTargetPageIcon(adapters).catch((err: unknown) => {
+      console.error('対象ページのアイコンを登録できませんでした', err)
+    })
+  })
+
   chrome.runtime.onMessage.addListener(
     (message: unknown, _sender, sendResponse: (response: BackgroundResponse<unknown>) => void) => {
       const type = (message as { type?: unknown } | null)?.type

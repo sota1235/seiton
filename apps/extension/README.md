@@ -4,7 +4,7 @@ API による自動スキャンが困難な SaaS（例: Notion）の管理画面
 
 ## 仕組み
 
-1. 管理者が対象 SaaS の管理画面（Notion の Connections `https://app.notion.com/developers/connections`、個人用アクセストークン `https://app.notion.com/developers/tokens`、旧 My integrations）を開き、拡張 popup の「このページをスキャン」を押す
+1. 管理者が対象 SaaS の管理画面（Notion の Connections `https://app.notion.com/developers/connections`、個人用アクセストークン `https://app.notion.com/developers/tokens`、旧 My integrations）を開き、拡張 popup の「このページをスキャン」を押す。対象のページではツールバーのアイコンが灰色の枠から緑の塗りに変わる
 2. background が extractor content script をそのタブにオンデマンド注入し、サイトアダプタが DOM から候補（表示名・外部 ID・マスクヒント）を抽出する
 3. popup が `POST /api/extension/sync/preview` の差分（新規 / 更新 / 変更なし / 重複疑い / 消失）を表示し、ユーザーが同期対象を承認する
 4. 承認された候補のみ `POST /api/extension/sync/apply` で書き込まれる
@@ -32,6 +32,12 @@ API による自動スキャンが困難な SaaS（例: Notion）の管理画面
 セレクタを変更したらアダプタの `version` と `package.json` の `version` を上げ、日付付きの新 fixture を追加して旧 fixture は回帰テストとして残す。
 
 Notion の現行一覧ページ（`app.notion.com/developers/connections`）はテーブル構造で、行に ID もマスク済みシークレットも出ない。そのため externalId は「ワークスペース/名前」、identifierHint は null になる（`docs/specs/spec-extension-sync.md` §5.3）。
+
+## アイコン
+
+対象のページ（アダプタの `listPages`）でのアイコンの切り替えは、`chrome.declarativeContent` のルールで行う（`src/lib/target-page-icon.ts`）。判定は Chrome が行い、拡張はページの URL も内容も読まない。アダプタを追加すれば自動で対象になる。
+
+元の画像は `assets/*.svg`。変更したら `public/icon/`（16 / 32 / 48 / 128px）と `public/icon-target/`（16 / 32px）の PNG を書き出し直す。
 
 ## 開発
 
@@ -73,4 +79,4 @@ pnpm --filter @seiton/extension run test         # Vitest（アダプタは fixt
 1. `pnpm --filter @seiton/extension run build`
 2. `chrome://extensions` → デベロッパーモード → 「パッケージ化されていない拡張機能を読み込む」→ `.output/chrome-mv3/` を選択し、拡張 ID が `ooekohaokclpmkoofgilidblkdekfceb` であることを確認する
 3. 拡張のオプションページで接続先を staging の URL に変更して保存し、アクセス許可ダイアログを許可する
-4. seiton にログイン → Settings で Notion プリセットを有効化 → Notion の Connections（`app.notion.com/developers/connections`）を開き popup からスキャン → プレビュー → 同期 → seiton の Inventory に反映されることを確認
+4. seiton にログイン → Settings で Notion プリセットを有効化 → Notion の Connections（`app.notion.com/developers/connections`）を開き、アイコンが緑に変わることを確認 → popup からスキャン → プレビュー → 同期 → seiton の Inventory に反映されることを確認
