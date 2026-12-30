@@ -13,6 +13,7 @@ import { Page, PageHeader } from '@/components/ui/page'
 import { Section, SectionCount } from '@/components/ui/section'
 import { mutateOrAlert } from '@/lib/api-error'
 import { TeamEditForm } from './components/team-edit-form'
+import { TeamIssueLabelsSection } from './components/team-issue-labels-section'
 import { TeamMemberList } from './components/team-member-list'
 import { TeamSlackChannelsSection } from './components/team-slack-channels-section'
 import { AddMemberDialog } from './components/add-member-dialog'
@@ -236,6 +237,8 @@ export default function TeamDetailPage() {
         </Section>
 
         <TeamSlackChannelsSection teamId={team.id} />
+
+        <TeamIssueLabelsSection teamId={team.id} />
       </div>
 
       <AddMemberDialog

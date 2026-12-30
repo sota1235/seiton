@@ -1,0 +1,93 @@
+'use client'
+
+import { useState } from 'react'
+import { formatIssueLabels, issueLabelsError, parseIssueLabels } from '@seiton/shared'
+import { apiErrorMessage } from '@/lib/api-error'
+import { Dialog } from './dialog'
+import { ErrorBanner } from './error-banner'
+import { FormFooter } from './form-footer'
+import { TextField } from './ui/field'
+
+/** 作成する Issue に付けるラベルを変えるダイアログ。チームの画面と、GitHub Issues の接続の画面で使う */
+export function IssueLabelsDialog({
+  open,
+  onClose,
+  title,
+  label,
+  saveUrl,
+  currentLabels,
+  onSaved,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  label: string
+  /** ラベルを PUT で保存する API */
+  saveUrl: string
+  currentLabels: string[]
+  onSaved: (labels: string[]) => void
+  /** どの Issue に付くかの説明 */
+  children: React.ReactNode
+}) {
+  const [value, setValue] = useState(formatIssueLabels(currentLabels))
+  const [isSaving, setIsSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // 開くたびに現在の値へ戻す（編集途中で閉じた内容を持ち越さない）
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      setValue(formatIssueLabels(currentLabels))
+      setError(null)
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    const labels = parseIssueLabels(value)
+    const invalid = issueLabelsError(labels)
+    if (invalid) {
+      setError(invalid)
+      return
+    }
+    setIsSaving(true)
+    setError(null)
+    try {
+      const res = await fetch(saveUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ labels }),
+      })
+      if (!res.ok) {
+        setError(await apiErrorMessage(res, '保存に失敗しました'))
+        return
+      }
+      onSaved(labels)
+      onClose()
+    } catch {
+      setError('保存に失敗しました')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} title={title} className="max-w-lg p-0">
+      <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <p className="text-sm text-muted-foreground">{children}</p>
+        <TextField
+          label={label}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="security, team:platform"
+          className="font-mono"
+          hint="複数のラベルは「,」で区切ります。作成済みの Issue は変わりません。"
+        />
+        {error && <ErrorBanner message={error} />}
+        <FormFooter onCancel={onClose} submitLabel="保存する" busyLabel="保存中..." isSubmitting={isSaving} />
+      </form>
+    </Dialog>
+  )
+}

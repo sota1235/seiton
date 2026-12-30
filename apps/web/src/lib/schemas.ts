@@ -7,10 +7,18 @@ import {
   PERMISSION_DETAILS_MAX_DEPTH,
   PERMISSION_DETAILS_MAX_LENGTH,
   isPermissionDetailsWithinLimits,
+  issueLabelsError,
+  uniqueIssueLabels,
 } from '@seiton/shared'
 
 /** CUID2 ID スキーマ（全リソースの ID 共通） */
 export const idSchema = z.string().min(1).max(36)
+
+/** Issue に付けるラベル。空の配列は、設定を消す */
+export const issueLabelsSchema = z
+  .array(z.string())
+  .refine((labels) => issueLabelsError(labels) === null)
+  .transform(uniqueIssueLabels)
 
 /** 再利用可能な userId スキーマ */
 export const userIdSchema = idSchema

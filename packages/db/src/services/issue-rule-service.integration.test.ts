@@ -7,23 +7,25 @@ import {
   db,
   deleteTeam,
   disconnectIntegration,
+  getDefaultIssueLabels,
   getIssueLabelsForSubject,
+  getTeamIssueLabels,
   identityCredentials,
   identityLocations,
   integrations,
-  listIssueRules,
   locationTypes,
   noteCredentials,
   notes,
   organizations,
-  saveIssueRules,
+  saveDefaultIssueLabels,
+  saveTeamIssueLabels,
   services,
+  teamMembers,
   teams,
   users,
-  type IssueRuleInput,
 } from '../index'
 
-/** 一意制約・チームの削除・ノートからの引き継ぎが要なので、実 DB で確かめる */
+/** チームへの所属・チームの削除・ノートからの引き継ぎが要なので、実 DB で確かめる */
 
 async function setupOrg() {
   const ids = {
@@ -64,84 +66,80 @@ describe('issue-rule-service（実 DB）', () => {
     org = await setupOrg()
   })
 
-  const save = (rules: IssueRuleInput[], overrides: Partial<Parameters<typeof saveIssueRules>[0]> = {}) =>
-    saveIssueRules({
-      organizationId: org.organizationId, integrationId: org.integrationId, actor: org.actor, rules, ...overrides,
+  const saveTeam = (teamId: string, labels: string[], overrides: Partial<Parameters<typeof saveTeamIssueLabels>[0]> = {}) =>
+    saveTeamIssueLabels({ organizationId: org.organizationId, teamId, role: 'admin', labels, actor: org.actor, ...overrides })
+  const saveDefault = (labels: string[], overrides: Partial<Parameters<typeof saveDefaultIssueLabels>[0]> = {}) =>
+    saveDefaultIssueLabels({
+      organizationId: org.organizationId, integrationId: org.integrationId, labels, actor: org.actor, ...overrides,
     })
-  const list = (target: Org = org) => listIssueRules(target)
+  const getTeam = (teamId: string, role: 'admin' | 'member' = 'admin') =>
+    getTeamIssueLabels({ organizationId: org.organizationId, teamId, role, userId: org.userId })
   const labelsOf = (type: 'credential' | 'location') =>
-    getIssueLabelsForSubject({
-      organizationId: org.organizationId,
-      integrationId: org.integrationId,
-      subject: { type, id: type === 'credential' ? org.credentialId : org.locationId },
-    })
-  const audits = () =>
+    getIssueLabelsForSubject(org.organizationId, { type, id: type === 'credential' ? org.credentialId : org.locationId })
+  const audits = (resourceId: string) =>
     db.select().from(auditLogs).where(and(
       eq(auditLogs.organizationId, org.organizationId),
-      eq(auditLogs.resourceId, org.integrationId),
+      eq(auditLogs.resourceId, resourceId),
     ))
-  const standardRules = (): IssueRuleInput[] => [
-    { teamId: null, labels: ['triage'] },
-    { teamId: org.platformId, labels: ['security', 'team:platform'] },
-    { teamId: org.dataId, labels: ['Security', 'team:data'] },
-  ]
+  const disconnect = () => disconnectIntegration({ ...org, deleteAssociatedData: false, deleteCredential: async () => {} })
+  const setStandardLabels = async () => {
+    await saveDefault(['triage'])
+    await saveTeam(org.platformId, ['security', 'team:platform'])
+    await saveTeam(org.dataId, ['Security', 'team:data'])
+  }
 
-  it('まとめて置き換え、変わったときだけ前後の内容を接続の監査ログに残す', async () => {
-    await save(standardRules())
-    expect(await list()).toEqual([
-      { team: { id: org.dataId, name: 'Data' }, labels: ['Security', 'team:data'] },
-      { team: { id: org.platformId, name: 'Platform' }, labels: ['security', 'team:platform'] },
-      { team: null, labels: ['triage'] },
+  it('チームごとに置き換え、変わったときだけ監査ログに残す', async () => {
+    await setStandardLabels()
+    await saveTeam(org.platformId, ['security', 'team:platform'])
+    expect(await audits(org.platformId)).toHaveLength(1)
+
+    await saveTeam(org.platformId, [])
+    expect((await getTeam(org.platformId)).labels).toEqual([])
+    expect((await getTeam(org.dataId)).labels).toEqual(['Security', 'team:data'])
+    expect(await getDefaultIssueLabels(org.organizationId)).toEqual(['triage'])
+    expect((await audits(org.platformId)).filter((log) => log.before !== null)).toContainEqual(expect.objectContaining({
+      action: 'team.issue_labels_update',
+      before: { issueLabels: ['security', 'team:platform'] },
+      after: { issueLabels: [] },
+    }))
+    expect(await audits(org.integrationId)).toMatchObject([
+      { action: 'integration.config_update', after: { config: { defaultIssueLabels: ['triage'] } } },
     ])
-
-    await save(standardRules())
-    expect(await audits()).toHaveLength(1)
-
-    await save([{ teamId: null, labels: ['triage'] }])
-    expect(await list()).toEqual([{ team: null, labels: ['triage'] }])
-    const logs = await audits()
-    expect(logs).toHaveLength(2)
-    expect(logs.find((log) => (log.after as { config: { issueRules: unknown[] } }).config.issueRules.length === 1)).toMatchObject({
-      action: 'integration.config_update',
-      before: { config: { issueRules: [{ team: 'Data' }, { team: 'Platform' }, { team: null }] } },
-      after: { config: { issueRules: [{ team: null, labels: ['triage'] }] } },
-    })
   })
 
-  it('ほかの組織のチームが混ざっていれば、何も変えない', async () => {
-    const other = await setupOrg()
-    await save(standardRules())
-    const before = await list()
-    await expect(save([{ teamId: org.platformId, labels: ['x'] }, { teamId: other.platformId, labels: ['x'] }]))
-      .rejects.toMatchObject({ code: 'NOT_FOUND' })
-    expect(await list()).toEqual(before)
+  it('admin でなければ、所属するチームのラベルだけを変えられる', async () => {
+    await db.insert(teamMembers).values({ id: createId(), teamId: org.platformId, userId: org.userId })
+    await saveTeam(org.platformId, ['mine'], { role: 'member' })
+    expect(await getTeam(org.platformId, 'member')).toEqual({ labels: ['mine'], canManage: true, isConnected: true })
+
+    await expect(saveTeam(org.dataId, ['x'], { role: 'member' })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(await getTeam(org.dataId, 'member')).toEqual({ labels: [], canManage: false, isConnected: true })
   })
 
-  it('ほかの組織の接続と、切断した接続には保存できない', async () => {
+  it('ほかの組織のチームと接続は、読むことも変えることもできない', async () => {
     const other = await setupOrg()
-    const rules = [{ teamId: null, labels: ['x'] }]
-    await expect(save(rules, { integrationId: other.integrationId })).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    expect(await list(other)).toEqual([])
+    await expect(saveTeam(other.platformId, ['x'])).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(getTeam(other.platformId)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(saveDefault(['x'], { integrationId: other.integrationId })).rejects.toMatchObject({ code: 'NOT_FOUND' })
 
-    await disconnectIntegration({ ...org, deleteAssociatedData: false, deleteCredential: async () => {} })
-    await expect(save(rules)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await saveDefault(['triage'])
+    expect(await getDefaultIssueLabels(other.organizationId)).toEqual([])
   })
 
-  it('ほかの組織の設定は読めない', async () => {
-    const other = await setupOrg()
-    await save([{ teamId: null, labels: ['triage'] }])
-    const scope = { organizationId: other.organizationId, integrationId: org.integrationId }
-    expect(await listIssueRules(scope)).toEqual([])
-    expect(await getIssueLabelsForSubject({ ...scope, subject: { type: 'location', id: org.locationId } })).toEqual([])
+  it('切断すると既定のラベルを変えられなくなるが、設定は残る', async () => {
+    await setStandardLabels()
+    await disconnect()
+    await expect(saveDefault(['x'])).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(await getTeam(org.platformId)).toMatchObject({ labels: ['security', 'team:platform'], isConnected: false })
+    expect(await getDefaultIssueLabels(org.organizationId)).toEqual(['triage'])
   })
 
   it('チームを削除すると、その設定だけがなくなる', async () => {
-    await save(standardRules())
+    await setStandardLabels()
+    await db.update(identityLocations).set({ ownerTeamId: org.platformId }).where(eq(identityLocations.id, org.locationId))
     await deleteTeam({ organizationId: org.organizationId, teamId: org.platformId, actor: org.actor })
-    expect(await list()).toEqual([
-      { team: { id: org.dataId, name: 'Data' }, labels: ['Security', 'team:data'] },
-      { team: null, labels: ['triage'] },
-    ])
+    expect(await labelsOf('location')).toEqual(['triage'])
+    expect((await getTeam(org.dataId)).labels).toEqual(['Security', 'team:data'])
   })
 
   describe('対象に付けるラベル', () => {
@@ -149,24 +147,22 @@ describe('issue-rule-service（実 DB）', () => {
       expect(await labelsOf('credential')).toEqual([])
     })
 
-    it.each(['credential', 'location'] as const)('%s のオーナーチームの設定を使い、なければ残りの設定を使う', async (type) => {
+    it.each(['credential', 'location'] as const)('%s のオーナーチームのラベルを使い、なければ既定のラベルを使う', async (type) => {
       const table = type === 'credential' ? identityCredentials : identityLocations
       const id = type === 'credential' ? org.credentialId : org.locationId
-      const setTeam = (ownerTeamId: string) => db.update(table).set({ ownerTeamId }).where(eq(table.id, id))
 
-      await save(standardRules())
+      await setStandardLabels()
       expect(await labelsOf(type)).toEqual(['triage'])
 
-      await setTeam(org.platformId)
+      await db.update(table).set({ ownerTeamId: org.platformId }).where(eq(table.id, id))
       expect(await labelsOf(type)).toEqual(['security', 'team:platform'])
 
-      // 設定のないチーム
-      await save([{ teamId: null, labels: ['triage'] }, { teamId: org.dataId, labels: ['team:data'] }])
+      await saveTeam(org.platformId, [])
       expect(await labelsOf(type)).toEqual(['triage'])
     })
 
     it('ノートから複数のチームを引き継いでいれば、すべてのラベルを重複なく付ける', async () => {
-      await save(standardRules())
+      await setStandardLabels()
       for (const ownerTeamId of [org.platformId, org.dataId]) {
         const noteId = createId()
         await db.insert(notes).values({ id: noteId, organizationId: org.organizationId, title: noteId, ownerTeamId })

@@ -529,12 +529,12 @@ CREATE TABLE issue_links (
 
 ```sql
 CREATE TABLE issue_rules (
-  id              VARCHAR(36) PRIMARY KEY,
-  organization_id VARCHAR(36) NOT NULL REFERENCES organizations(id),
-  integration_id  VARCHAR(36) NOT NULL REFERENCES integrations(id) ON DELETE CASCADE,
-  owner_team_id   VARCHAR(36) REFERENCES teams(id) ON DELETE CASCADE,  -- NULL = どのチームの設定も当てはまらないとき
-  labels          VARCHAR(50)[] NOT NULL,
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id               VARCHAR(36) PRIMARY KEY,
+  organization_id  VARCHAR(36) NOT NULL REFERENCES organizations(id),
+  integration_type VARCHAR(50) NOT NULL,
+  owner_team_id    VARCHAR(36) REFERENCES teams(id) ON DELETE CASCADE,  -- NULL = オーナーチームの設定がないとき
+  labels           VARCHAR(50)[] NOT NULL,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
 
@@ -577,9 +577,8 @@ CREATE UNIQUE INDEX issue_links_active_credential_unique ON issue_links(credenti
 CREATE UNIQUE INDEX issue_links_active_location_unique ON issue_links(location_id) WHERE ended_at IS NULL;
 CREATE INDEX idx_issue_links_organization ON issue_links(organization_id);
 CREATE INDEX idx_issue_links_integration ON issue_links(integration_id);
-CREATE UNIQUE INDEX issue_rules_team_unique ON issue_rules(integration_id, owner_team_id);
-CREATE UNIQUE INDEX issue_rules_default_unique ON issue_rules(integration_id) WHERE owner_team_id IS NULL;
-CREATE INDEX idx_issue_rules_organization ON issue_rules(organization_id);
+CREATE UNIQUE INDEX issue_rules_team_unique ON issue_rules(organization_id, integration_type, owner_team_id);
+CREATE UNIQUE INDEX issue_rules_default_unique ON issue_rules(organization_id, integration_type) WHERE owner_team_id IS NULL;
 CREATE INDEX idx_issue_rules_owner_team ON issue_rules(owner_team_id);
 -- Issue 用の接続は 1 組織に 1 つ
 CREATE UNIQUE INDEX integrations_active_github_issues_unique ON integrations(organization_id)

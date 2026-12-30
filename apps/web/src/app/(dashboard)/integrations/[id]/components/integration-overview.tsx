@@ -7,15 +7,14 @@ import { AWS_ALL_REGIONS, ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl, format
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { ExternalLink } from '@/components/external-link'
+import { IssueLabelsDialog } from '@/components/issue-labels-dialog'
 import { Button } from '@/components/ui/button'
 import { Section } from '@/components/ui/section'
-import { ISSUE_RULE_DEFAULT_LABEL } from '@/lib/issue-rules'
 import type { IntegrationInfoBundle } from '../../integration-info'
 import { integrationsPathOf } from '../../integrations-path'
 import { gcpAuthMethodLabel, usesStoredCredential } from '../../integration-summary'
 import { AWSConfigDialog } from '../../components/aws-config-dialog'
 import { CredentialDialog } from '../../components/credential-dialog'
-import { IssueLabelsDialog, type IssueRuleView } from '../../components/issue-labels-dialog'
 import { IssueRepositoryDialog } from '../../components/issue-repository-dialog'
 import { OwnerLabelsDialog } from '../../components/owner-labels-dialog'
 import { RenameIntegrationDialog } from '../../components/rename-integration-dialog'
@@ -38,7 +37,7 @@ export function IntegrationOverview({
   integration,
   info,
   ownerLabelKeys,
-  issueRules = [],
+  defaultIssueLabels = [],
   awsExternalId,
   hasCredential,
   anthropicKeylessEnabled = false,
@@ -50,8 +49,8 @@ export function IntegrationOverview({
   info: IntegrationInfoBundle
   /** オーナーチームと管理者を読み取るラベルのキー */
   ownerLabelKeys: OwnerLabelKeys
-  /** 作成する Issue に付けるラベルの設定（GitHub Issues のみ） */
-  issueRules?: IssueRuleView[]
+  /** オーナーチームの設定がないときに付ける Issue のラベル（GitHub Issues のみ） */
+  defaultIssueLabels?: string[]
   /** AWS のロールの信頼ポリシーに設定してもらう ExternalId */
   awsExternalId: string
   hasCredential: boolean
@@ -275,6 +274,12 @@ export function IntegrationOverview({
                   </ExternalLink>
                 )}
               </Row>
+              <Row
+                label="既定のラベル"
+                action={canEdit && <RowButton onClick={() => setShowIssueLabelsDialog(true)}>変更する</RowButton>}
+              >
+                {defaultIssueLabels.length > 0 ? <Mono>{formatIssueLabels(defaultIssueLabels)}</Mono> : null}
+              </Row>
               <Row label="App ID">{gitHubIssuesInfo.appId && <Mono>{gitHubIssuesInfo.appId}</Mono>}</Row>
               <Row label="Installation ID">
                 {gitHubIssuesInfo.installationId && <Mono>{gitHubIssuesInfo.installationId}</Mono>}
@@ -300,30 +305,6 @@ export function IntegrationOverview({
           </p>
         )}
       </Section>
-
-      {isIssueIntegration && (
-        <Section
-          title="Issue のラベル"
-          data-testid="issue-labels-section"
-          actions={canEdit && <RowButton onClick={() => setShowIssueLabelsDialog(true)}>変更する</RowButton>}
-        >
-          {issueRules.length > 0 ? (
-            <dl className="-mx-5 -mb-5 divide-y border-t">
-              {issueRules.map(({ team, labels }) => (
-                <Row key={team?.id ?? 'default'} label={team?.name ?? ISSUE_RULE_DEFAULT_LABEL}>
-                  <Mono>{formatIssueLabels(labels)}</Mono>
-                </Row>
-              ))}
-            </dl>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {canEdit
-                ? '作成する Issue に、オーナーチームごとのラベルを付けられます。'
-                : '作成する Issue にラベルを付けません。'}
-            </p>
-          )}
-        </Section>
-      )}
 
       {canDelete && !isDisconnected && (
         <Section
@@ -398,10 +379,14 @@ export function IntegrationOverview({
         <IssueLabelsDialog
           open={showIssueLabelsDialog}
           onClose={() => setShowIssueLabelsDialog(false)}
-          integrationId={integration.id}
-          currentRules={issueRules}
+          title="既定のラベルを変更"
+          label="既定のラベル"
+          saveUrl={`/api/integrations/${integration.id}/issue-labels`}
+          currentLabels={defaultIssueLabels}
           onSaved={() => router.refresh()}
-        />
+        >
+          オーナーチームがないか、そのチームにラベルが設定されていないときに付けます。チームごとのラベルは、Teams の各チームの画面で設定します。
+        </IssueLabelsDialog>
       )}
 
       <OwnerLabelsDialog
@@ -440,7 +425,7 @@ function Row({
       className="grid min-h-12 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-5 py-2 text-sm sm:grid-cols-[9rem_1fr_auto]"
       data-testid="integration-setting-row"
     >
-      <dt className="col-span-2 min-w-0 text-muted-foreground [overflow-wrap:anywhere] sm:col-span-1">{label}</dt>
+      <dt className="col-span-2 text-muted-foreground sm:col-span-1">{label}</dt>
       <dd className="min-w-0 [overflow-wrap:anywhere]">
         {children ?? <span className="text-muted-foreground">—</span>}
       </dd>

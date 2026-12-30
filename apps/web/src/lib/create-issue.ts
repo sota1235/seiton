@@ -86,7 +86,7 @@ export async function createIssueForSubject(params: {
     throw new CreateIssueError('対応が必要なタスクはもうありません。画面を読み込み直してください')
   }
 
-  const labels = await getIssueLabelsForSubject({ organizationId, integrationId: integration.id, subject })
+  const labels = await getIssueLabelsForSubject(organizationId, subject)
   const repository = await openIssueRepository(credential, repositoryName)
   const { id: linkId } = await beginIssueLink({
     organizationId,

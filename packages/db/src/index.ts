@@ -365,8 +365,13 @@ export {
   unlinkIssue,
 } from './services/issue-link-service'
 export type { IssueLink, IssueLinkSummary, IssueSubject, IssueTask } from './services/issue-link-service'
-export { getIssueLabelsForSubject, listIssueRules, saveIssueRules } from './services/issue-rule-service'
-export type { IssueRule, IssueRuleInput } from './services/issue-rule-service'
+export {
+  getDefaultIssueLabels,
+  getIssueLabelsForSubject,
+  getTeamIssueLabels,
+  saveDefaultIssueLabels,
+  saveTeamIssueLabels,
+} from './services/issue-rule-service'
 export {
   cancelLeakDismissal,
   dismissLeak,

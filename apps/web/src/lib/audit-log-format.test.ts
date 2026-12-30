@@ -162,16 +162,12 @@ describe('接続の変更履歴', () => {
       .toEqual([{ label: 'リージョン', value: 'us-east-1, eu-west-1' }])
   })
 
-  it('Issue のラベルは、チームごとに並べる', () => {
-    const rules = [{ team: 'Platform', labels: ['security', 'team:platform'] }, { team: null, labels: ['security'] }]
-    expect(auditChanges(integrationEntry({
-      before: { config: { issueRules: [] } }, after: { config: { issueRules: rules } },
-    }))).toEqual([
-      { label: 'Issue のラベル', value: 'Platform: security, team:platform、それ以外: security' },
-    ])
-    expect(auditChanges(integrationEntry({
-      before: { config: { issueRules: rules } }, after: { config: { issueRules: [] } },
-    }))).toEqual([{ label: 'Issue のラベル', value: '未設定' }])
+  it('Issue の既定のラベルを並べ、空にしたら未設定と示す', () => {
+    const change = (before: string[], after: string[]) => auditChanges(integrationEntry({
+      before: { config: { defaultIssueLabels: before } }, after: { config: { defaultIssueLabels: after } },
+    }))
+    expect(change([], ['security', 'triage'])).toEqual([{ label: '既定のラベル', value: 'security, triage' }])
+    expect(change(['security'], [])).toEqual([{ label: '既定のラベル', value: '未設定' }])
   })
 
   it('Devin の組織が空なら、未設定ではなく Enterprise 全体と示す', () => {

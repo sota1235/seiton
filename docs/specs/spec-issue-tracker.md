@@ -76,18 +76,18 @@ Task 画面の要対応タスクから外部の Issue を作り、状態を同�
 
 ### `issue_rules`
 
-作成する Issue の設定を、対象のオーナーチームごとに決める表。接続ごとに持つ（[ADR 041](../adr/041-issue-rules-per-owner-team.md)）。
+作成する Issue の設定を、対象のオーナーチームごとに決める表（[ADR 041](../adr/041-issue-rules-per-owner-team.md)）。
 
 | 列 | 型 | 説明 |
 |---|---|---|
 | `id` | varchar(36) | 主キー |
 | `organization_id` | varchar(36) | 組織 |
-| `integration_id` | varchar(36) | Issue 用の接続。接続の行を削除したら一緒に消す |
-| `owner_team_id` | varchar(36) | オーナーチーム。NULL は、どのチームの設定も当てはまらないときの設定。チームを削除したら行ごと消す（NULL に変えると、残りの対象すべてに効いてしまう） |
-| `labels` | varchar(50)[] | 付けるラベル。1 行に 1〜10 個 |
+| `integration_type` | varchar(50) | Issue 用の接続の種別（`github_issues`）。接続の行には紐付けず、切断してつなぎ直しても設定を残す |
+| `owner_team_id` | varchar(36) | オーナーチーム。NULL は、オーナーチームの設定がないときの設定（画面の「既定のラベル」）。チームを削除したら行ごと消す（NULL に変えると、残りの対象すべてに効いてしまう） |
+| `labels` | varchar(50)[] | 付けるラベル。1 行に 1〜10 個。空にしたら行を消す |
 | `created_at` | timestamptz | |
 
-1 つの接続に、同じチームの行は 1 つまで。NULL の行も 1 つまで（部分一意インデックス）。
+組織と種別ごとに、同じチームの行は 1 つまで。NULL の行も 1 つまで（部分一意インデックス）。
 
 リポジトリや担当者もチームごとに変えたくなったら、この表に列を足す。
 
@@ -175,7 +175,8 @@ scanner に `POST /sync/issues` を足し、Cloud Scheduler から 5 分ごと�
 
 | 操作 | できる人 |
 |---|---|
-| Issue 用の接続の追加・変更・切断、ラベルの設定 | admin（`integration:*`） |
+| Issue 用の接続の追加・変更・切断、既定のラベルの設定 | admin（`integration:*`） |
+| チームのラベルの設定 | admin と、そのチームのメンバー（`team:manage_issue_labels` は全員が持ち、所属はサービス層で確かめる） |
 | Issue の作成、紐付けの解除 | `inventory:update` を持つ人 |
 
 - Issue の作成と紐付けの解除は、画面からだけできる。API トークンでは呼べない。組織の外に書き込む操作のため
@@ -183,7 +184,8 @@ scanner に `POST /sync/issues` を足し、Cloud Scheduler から 5 分ごと�
 - Task の行に「Issue を作成」のボタンを置く。紐付けがあれば、代わりに Issue の番号と担当者を出す
 - Issue が閉じていて未解消のときは、次のスキャンで確認されることを添える。開いているのが普通なので、開いていることは出さない
 - 接続の画面に、同期に失敗した理由を出す
-- ラベルの設定は、接続の画面からまとめて保存する（`PUT /api/integrations/:id/issue-rules`）。前後の内容を、接続の監査ログにチームの名前で残す
+- チームのラベルは、チームの画面で設定する（`PUT /api/teams/:teamId/issue-labels`）。Issue 用の接続がなければ項目を出さない。変更はチームの監査ログに残す
+- 既定のラベルは、接続の画面で設定する（`PUT /api/integrations/:id/issue-labels`）。変更は接続の監査ログに残す
 - 切断すると同期中の紐付けを終える（§3）。GitHub の Issue はそのまま残る
 
 ## 9. 実装の手順
