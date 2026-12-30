@@ -15,6 +15,7 @@ import type {
 } from '../../lib/messages'
 import { buildSyncPayload } from '../../lib/payload'
 import { formatDiagnostics } from '../../lib/diagnostics'
+import { isUpToDate } from '../../lib/preview-state'
 import { promptOrigins } from '../../lib/sync-prompt'
 import { isOlderVersion } from '../../lib/version'
 import type { SyncPayload } from '../../schemas/sync-payload'
@@ -53,6 +54,7 @@ const styles = {
     color: '#fff',
     cursor: 'pointer',
   },
+  buttonDisabled: { opacity: 0.4, cursor: 'not-allowed' },
   table: { width: '100%', borderCollapse: 'collapse' as const },
   cell: { padding: '4px 6px', borderBottom: '1px solid #e5e7eb', textAlign: 'left' as const },
 } as const
@@ -319,6 +321,8 @@ export function App() {
   const latestVersion = session?.latestExtensionVersion ?? null
   const updateAvailable = latestVersion !== null && isOlderVersion(currentVersion, latestVersion)
 
+  const applyDisabled = busy || (selected.size === 0 && preview?.disappeared.length === 0)
+
   const candidateByExternalId = new Map(
     scan?.extraction.ok ? scan.extraction.credentials.map((c) => [c.externalId, c]) : [],
   )
@@ -459,19 +463,30 @@ export function App() {
             </div>
           )}
 
-          <div style={{ marginTop: 8 }}>
-            <button
-              style={styles.button}
-              onClick={() => void handleApply()}
-              disabled={busy || (selected.size === 0 && preview.disappeared.length === 0)}
-            >
-              {busy
-                ? '同期中…'
-                : selected.size === 0 && preview.disappeared.length > 0
-                  ? `なくなった ${preview.disappeared.length} 件を seiton に記録`
-                  : `${selected.size} 件を seiton に同期`}
-            </button>
-          </div>
+          {isUpToDate(preview) ? (
+            <div style={{ marginTop: 8 }}>
+              <p role="status">
+                {payload?.partial ? '読み取れたキーに変更はありません。' : '同期状態は最新です。'}
+              </p>
+              <button style={styles.button} onClick={() => window.close()}>
+                閉じる
+              </button>
+            </div>
+          ) : (
+            <div style={{ marginTop: 8 }}>
+              <button
+                style={applyDisabled ? { ...styles.button, ...styles.buttonDisabled } : styles.button}
+                onClick={() => void handleApply()}
+                disabled={applyDisabled}
+              >
+                {busy
+                  ? '同期中…'
+                  : selected.size === 0 && preview.disappeared.length > 0
+                    ? `なくなった ${preview.disappeared.length} 件を seiton に記録`
+                    : `${selected.size} 件を seiton に同期`}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
