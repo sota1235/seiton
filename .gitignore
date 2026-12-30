@@ -46,6 +46,14 @@ storybook-static/
 # Docker volumes
 postgres_data/
 
+# WXT (Chrome 拡張)
+.wxt/
+.output/
+
 # Google Cloud サービスアカウントキー（診断スクリプト用にローカルへ置くもの）
 *-key.json
 service-account*.json
+
+# ローカルツールの作業ディレクトリ
+.playwright-mcp/
+.code-improver/

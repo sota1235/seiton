@@ -19,7 +19,8 @@ seiton/
 ├── apps/
 │   ├── web/          # Next.js 16 (App Router) + Tailwind CSS
 │   ├── slack-app/    # Slack Bolt for Node.js (HTTP モード)
-│   └── cli/          # seiton CLI（`/api/*` の HTTP クライアント。使い方は apps/cli/README.md）
+│   ├── cli/          # seiton CLI（`/api/*` の HTTP クライアント。使い方は apps/cli/README.md）
+│   └── extension/    # Chrome 拡張 (WXT / MV3)。SaaS 管理画面からの半自動同期
 ├── packages/
 │   ├── db/           # Drizzle ORM スキーマ・サービス層（全サービス共通）
 │   ├── credentials-db/ # インテグレーション認証情報を暗号化保存する分離 DB
@@ -38,6 +39,7 @@ seiton/
 |---|---|
 | `web` | Web UI + Internal API の提供 |
 | `slack-app` | Slack との双方向通信。受信イベントを web の Internal API に委譲 |
+| `extension` | API スキャン不可の SaaS（Notion 等）の管理画面から credential を半自動同期。web の `/api/extension/*` を利用 |
 | `scanner-job` | 外部サービス（GitHub / Google Cloud / AWS / Cloudflare / 1Password / Anthropic / OpenAI / Devin）を横断スキャンし `identity_credentials` / `identity_locations` に保存。PostgreSQL キュー（pg-boss）を**呼び出し駆動でドレイン**する（常駐ポーリングはしない）。Cloud Scheduler が `POST /drain`（2 分毎）と `POST /enqueue/daily`（毎日 2:00 JST）を叩いて駆動し、期限の Slack 通知（`POST /notify/daily`、毎日 9:00 JST）と外部の Issue との同期（`POST /sync/issues`、5 分毎）も担う。漏洩の Slack 通知は `/drain` のたびに送る。待機中は min=0 に縮小する（`docs/specs/spec-scan-async-execution.md` §7） |
 
 ## 技術スタック

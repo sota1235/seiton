@@ -21,6 +21,7 @@ import { noteAdmins } from './note-admins'
 import { scanLogs } from './scan-logs'
 import { scanLogEntries } from './scan-log-entries'
 import { apiTokens } from './api-tokens'
+import { credentialSyncRecords } from './credential-sync-records'
 
 export const identityLocationsRelations = relations(identityLocations, ({ many, one }) => ({
   nhiLinks: many(nhiLinks),
@@ -53,6 +54,7 @@ export const identityCredentialsRelations = relations(identityCredentials, ({ ma
   nhiLinks: many(nhiLinks),
   admins: many(credentialAdmins),
   noteCredentials: many(noteCredentials),
+  syncRecords: many(credentialSyncRecords),
   ownerTeam: one(teams, {
     fields: [identityCredentials.ownerTeamId],
     references: [teams.id],
@@ -233,6 +235,17 @@ export const credentialKeyTypesRelations = relations(credentialKeyTypes, ({ many
   preset: one(credentialKeyTypePresets, {
     fields: [credentialKeyTypes.presetId],
     references: [credentialKeyTypePresets.id],
+  }),
+}))
+
+export const credentialSyncRecordsRelations = relations(credentialSyncRecords, ({ one }) => ({
+  credential: one(identityCredentials, {
+    fields: [credentialSyncRecords.credentialId],
+    references: [identityCredentials.id],
+  }),
+  service: one(services, {
+    fields: [credentialSyncRecords.serviceId],
+    references: [services.id],
   }),
 }))
 

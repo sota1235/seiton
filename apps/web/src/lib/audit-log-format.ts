@@ -162,6 +162,8 @@ const ACTION_LABELS: Record<string, string> = {
   // CREDENTIAL_PLANNED_ACTION_UPDATE は after の内容で auditActionLabel が出し分ける
   // CREDENTIAL_REPLACE も、どちらのキーの履歴かで auditActionLabel が出し分ける
   [AUDIT_ACTIONS.CREDENTIAL_REPLACE_UNDO]: 'キーの入れ替えの記録を取り消し',
+  [AUDIT_ACTIONS.EXTENSION_SYNC_CREATE]: 'Chrome 拡張から Credential を登録',
+  [AUDIT_ACTIONS.EXTENSION_SYNC_UPDATE]: 'Chrome 拡張から Credential を更新',
   [AUDIT_ACTIONS.CREDENTIAL_ADMIN_ADD]: '管理者を追加',
   [AUDIT_ACTIONS.CREDENTIAL_ADMIN_REMOVE]: '管理者を削除',
   [AUDIT_ACTIONS.NHI_LINK_CREATE]: 'Location を紐付け',

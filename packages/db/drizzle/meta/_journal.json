@@ -379,6 +379,13 @@
       "when": 1798594225603,
       "tag": "0053_location_name",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798596859123,
+      "tag": "0054_credential_sync_records",
+      "breakpoints": true
     }
   ]
 }

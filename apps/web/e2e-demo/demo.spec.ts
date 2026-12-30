@@ -105,3 +105,17 @@ test('幅 375px でも横にはみ出さない', async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 })
+
+test('Chrome 拡張用の API からも変更できない', async ({ request }) => {
+  const res = await request.post('/api/extension/sync/apply', {
+    headers: {
+      'x-seiton-client': 'extension',
+      // @seiton/shared の DEFAULT_EXTENSION_ID
+      Origin: 'chrome-extension://ooekohaokclpmkoofgilidblkdekfceb',
+    },
+    data: {},
+  })
+
+  expect(res.status()).toBe(403)
+  expect(await res.json()).toMatchObject({ code: 'DEMO_READ_ONLY' })
+})

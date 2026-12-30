@@ -67,6 +67,9 @@ const TOKEN_WRITABLE = [
   'POST notes/[noteId]/credentials',
 ]
 
+/** 拡張用ルートの Origin 検査を通し、その先のトークン判定まで到達させる */
+const EXTENSION_ORIGIN = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop'
+
 type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
 type RouteEntry = { route: string; method: (typeof METHODS)[number]; handler: Handler }
 
@@ -85,7 +88,12 @@ for (const file of fs.readdirSync(API_DIR, { recursive: true, encoding: 'utf8' }
 async function callWithToken({ route, method, handler }: RouteEntry) {
   const req = new Request(`http://localhost/api/${route}`, {
     method,
-    headers: { Authorization: `Bearer seiton_pat_${'a'.repeat(43)}` },
+    headers: {
+      Authorization: `Bearer seiton_pat_${'a'.repeat(43)}`,
+      Origin: EXTENSION_ORIGIN,
+      'x-seiton-client': 'extension',
+      'Content-Type': 'application/json',
+    },
   }) as unknown as NextRequest
   const res = await handler(req, { params: Promise.resolve({}) })
   return { status: res.status, code: ((await res.json()) as { code?: string }).code }
@@ -95,6 +103,7 @@ describe('API トークンによるルートへのアクセス', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubEnv('INTERNAL_API_SECRET', 'x'.repeat(32))
+    vi.stubEnv('EXTENSION_ALLOWED_ORIGINS', EXTENSION_ORIGIN)
   })
 
   it.each(routes)('$method $route は無効なトークンを 401 で拒否する', async (entry) => {

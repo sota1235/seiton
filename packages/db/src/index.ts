@@ -257,6 +257,15 @@ export type {
   RecordTenantServiceAccountParams,
 } from './services/gcp-tenant-service-account-service'
 export {
+  previewCredentialSync,
+  applyCredentialSync,
+  ExtensionSyncError,
+} from './services/extension-sync-service'
+export type {
+  PreviewCredentialSyncParams,
+  ApplyCredentialSyncParams,
+} from './services/extension-sync-service'
+export {
   issuerPresentSql,
   issuerAliveSql,
   upcomingRotationDueAtSql,

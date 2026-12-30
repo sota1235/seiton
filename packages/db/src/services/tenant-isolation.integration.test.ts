@@ -7,12 +7,14 @@ import {
   addNoteAdmin,
   addNoteCredentials,
   addTeamMember,
+  applyCredentialSync,
   archiveCredential,
   auditLogs,
   createCredential,
   createManualLocation,
   createNote,
   credentialKeyTypes,
+  credentialSyncRecords,
   db,
   deleteCustomKeyType,
   deleteCustomLocationType,
@@ -40,6 +42,7 @@ import {
   onepasswordSyncTargets,
   organizations,
   performEnrichment,
+  previewCredentialSync,
   recordIntegrationCredentialUpdate,
   removeCredentialAdmin,
   removeLocationAdmin,
@@ -308,6 +311,32 @@ describe('組織の分離（実 DB）', () => {
     expect(result).toMatchObject({ skippedTeams: [existing], createdTeams: [{ name: onlyInOther }] })
     const created = await db.select().from(teams).where(eq(teams.id, result.createdTeams[0]!.id))
     expect(created).toMatchObject([{ organizationId: own.organizationId, name: onlyInOther }])
+  })
+
+  it('拡張の同期は、ほかの組織に同じ source と ID の記録があっても、自分の組織の分だけを読み書きする', async () => {
+    const candidate = {
+      externalId: 'Workspace/Bot', displayName: 'Bot', keyTypeName: 'API Key', identifierHint: 'ab12', configUrl: null,
+    }
+    const input = (org: Org, candidates = [candidate]) => ({
+      organizationId: org.organizationId, servicePresetName: 'Svc', source: 'itest', candidates,
+    })
+    const sync = (org: Org, candidates = [candidate]) =>
+      applyCredentialSync({
+        ...input(org, candidates), actor: org.actor, adapterVersion: 1, approvedExternalIds: candidates.map((c) => c.externalId),
+      })
+    const records = (org: Org) =>
+      db.select().from(credentialSyncRecords).where(eq(credentialSyncRecords.organizationId, org.organizationId))
+
+    await sync(other)
+    const before = [await snapshot(other), await records(other)]
+
+    // ほかの組織の Credential は、同期済みとも重複の疑いとも見なさない
+    expect((await previewCredentialSync(input(own))).items).toMatchObject([{ disposition: 'create', existingCredentialId: null }])
+    expect(await sync(own)).toMatchObject({ created: 1 })
+    // 自分の組織のページから消えても、ほかの組織の記録は「消失」にしない
+    expect(await sync(own, [])).toMatchObject({ disappeared: 1 })
+
+    expect([await snapshot(other), await records(other)]).toEqual(before)
   })
 
   it('同じキーの Location タイプは、自分の組織の有効なサービスのものだけを返す', async () => {

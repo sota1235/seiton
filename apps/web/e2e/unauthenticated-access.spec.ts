@@ -24,6 +24,13 @@ const PUBLIC_ROUTES = [
 ]
 /** 入口は通すが、共有シークレットがなければ API が 401 を返す */
 const INTERNAL_API_PREFIX = '/api/internal/'
+/** Chrome 拡張用。ログイン画面へは送らず、API が 401 を返す（拡張は転送を認証切れと見分けられない） */
+const EXTENSION_API_PREFIX = '/api/extension/'
+/** @seiton/shared の DEFAULT_EXTENSION_ID（Playwright は同パッケージを実行時に読み込めない） */
+const EXTENSION_HEADERS = {
+  'x-seiton-client': 'extension',
+  Origin: 'chrome-extension://ooekohaokclpmkoofgilidblkdekfceb',
+}
 
 const routes = fs
   .readdirSync(APP_DIR, { recursive: true, encoding: 'utf8' })
@@ -37,6 +44,7 @@ const routes = fs
 
 const toUrl = (route: string) => route.replace(/\[[^\]]+\]/g, 'x')
 const isInternalApi = (route: string) => route.startsWith(INTERNAL_API_PREFIX)
+const isExtensionApi = (route: string) => route.startsWith(EXTENSION_API_PREFIX)
 /** Internal API が公開しているメソッド。GET で決め打ちすると、POST だけの API は 405 になり認証を確かめられない */
 const exportedMethods = (route: string) => {
   const source = fs.readFileSync(path.join(APP_DIR, route, 'route.ts'), 'utf8')
@@ -44,7 +52,7 @@ const exportedMethods = (route: string) => {
 }
 const isApi = (route: string) => route.startsWith('/api/')
 
-const protectedRoutes = routes.filter((route) => !PUBLIC_ROUTES.includes(route) && !isInternalApi(route))
+const protectedRoutes = routes.filter((route) => !PUBLIC_ROUTES.includes(route) && !isInternalApi(route) && !isExtensionApi(route))
 const protectedPages = protectedRoutes.filter((route) => !isApi(route))
 
 test.describe('未ログインでのアクセス', () => {
@@ -72,6 +80,22 @@ test.describe('未ログインでのアクセス', () => {
       expect(methods).not.toEqual([])
       for (const method of methods) {
         const res = await request.fetch(toUrl(route), { method, maxRedirects: 0 })
+
+        expect(res.status(), method).toBe(401)
+      }
+    })
+  }
+
+  for (const route of routes.filter(isExtensionApi)) {
+    test(`${route} は拡張からの呼び出しでも、ログインしていなければ何も返さない`, async ({ request }) => {
+      const methods = exportedMethods(route)
+      expect(methods).not.toEqual([])
+      for (const method of methods) {
+        const res = await request.fetch(toUrl(route), {
+          method,
+          maxRedirects: 0,
+          headers: { ...EXTENSION_HEADERS, 'Content-Type': 'application/json' },
+        })
 
         expect(res.status(), method).toBe(401)
       }

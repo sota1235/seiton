@@ -50,6 +50,7 @@
 | [spec-unified-service.md](specs/spec-unified-service.md) | サービス定義の Credential / Location 統合 |
 | [spec-location-service-type.md](specs/spec-location-service-type.md) | Location のサービス / タイプ・Manual インテグレーション廃止 |
 | [spec-credential-service-keytype.md](specs/spec-credential-service-keytype.md) | Credential へのサービス + キータイプ設定（当初の設計。今の仕様は spec-unified-service.md） |
+| [spec-extension-sync.md](specs/spec-extension-sync.md) | Chrome 拡張による SaaS credential 半自動同期（Notion 等、API スキャン不可の SaaS 向け） |
 
 ### インテグレーション
 

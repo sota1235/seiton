@@ -45,8 +45,12 @@ function demoProxy(req: NextRequest): NextResponse {
 }
 
 export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  // matcher で除外するとデモの書き込み拒否も素通りするため、除外せずにここで分ける
+  if (isDemoMode()) return demoProxy(req)
+  // Chrome 拡張用の API。/login へ転送せず、withExtensionAuth が JSON の 401 を返す
+  if (req.nextUrl.pathname.startsWith('/api/extension/')) return NextResponse.next()
   // authProxy の型は Route Handler としての呼び出しも兼ねるため、第 2 引数の型だけ合わせる
-  return isDemoMode() ? demoProxy(req) : authProxy(req, event as never)
+  return authProxy(req, event as never)
 }
 
 export const config = {

@@ -190,6 +190,30 @@ const CREATION_ENDPOINTS: CreationEndpoint[] = [
       return getAdmins(request, `/api/inventory/credentials/${credential.id}`)
     },
   },
+  {
+    name: 'POST /api/extension/sync/apply（Chrome 拡張の同期）',
+    createWithoutAdmins: async (request, fixture) => {
+      // @seiton/shared の DEFAULT_EXTENSION_ID（Playwright は同パッケージを実行時に読み込めない）
+      const headers = { 'x-seiton-client': 'extension', Origin: 'chrome-extension://ooekohaokclpmkoofgilidblkdekfceb' }
+      const externalId = uniqueName('ext')
+      const payload = {
+        source: 'e2e',
+        adapterVersion: 1,
+        servicePresetName: fixture.serviceName,
+        candidates: [
+          { externalId, displayName: externalId, keyTypeName: fixture.keyTypeName, identifierHint: null, configUrl: null },
+        ],
+      }
+      const res = await request.post('/api/extension/sync/apply', {
+        headers,
+        data: { ...payload, approvedExternalIds: [externalId] },
+      })
+      expect(res.status()).toBe(200)
+      const preview = await request.post('/api/extension/sync/preview', { headers, data: payload })
+      const { items } = await preview.json()
+      return getAdmins(request, `/api/inventory/credentials/${items[0].existingCredentialId}`)
+    },
+  },
 ]
 
 test.describe('作成 API の管理者の既定値', () => {
