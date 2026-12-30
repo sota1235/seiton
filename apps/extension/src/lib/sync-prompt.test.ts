@@ -18,6 +18,7 @@ function memoryStorage(): StorageArea {
   return {
     get: async (key) => (key === null ? { ...data } : key in data ? { [key]: data[key] } : {}),
     set: async (items) => void Object.assign(data, items),
+    remove: async (keys) => keys.forEach((key) => delete data[key]),
   }
 }
 
@@ -73,6 +74,25 @@ describe('PromptStore', () => {
     expect(await new PromptStore(storage, 'https://b.example.com').get('notion')).toEqual({})
     await store.rememberUser('user-2')
     expect(await store.get('notion')).toEqual({})
+  })
+
+  it('ユーザーが分かる前に選んだ「表示しない」を、分かった後の最初のユーザーに引き継ぐ', async () => {
+    const store = new PromptStore(storage, 'https://a.example.com')
+    await store.update('notion', { hidden: true })
+
+    await store.rememberUser('user-1')
+    expect(await store.get('notion')).toEqual({ hidden: true })
+    await store.rememberUser('user-2')
+    expect(await store.get('notion')).toEqual({})
+  })
+
+  it('接続先を切り替えて戻しても、記録を見失わない', async () => {
+    const a = new PromptStore(storage, 'https://a.example.com')
+    await a.rememberUser('user-1')
+    await a.update('notion', { hidden: true })
+    await new PromptStore(storage, 'https://b.example.com').rememberUser('user-9')
+
+    expect(await a.get('notion')).toEqual({ hidden: true })
   })
 
   it('案内をオフにすると、対象のサービスの「閉じる」と「表示しない」だけを忘れる', async () => {

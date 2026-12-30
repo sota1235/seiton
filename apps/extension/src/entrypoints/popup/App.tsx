@@ -3,7 +3,7 @@ import { adapters, findAdapter } from '../../adapters/registry'
 import { EXTENSION_DOWNLOAD_PAGE_PATH, type SyncApplyResult, type SyncPreviewResult } from '@seiton/shared'
 import type { SessionInfo } from '../../lib/api-client'
 import { getBaseUrl } from '../../lib/config'
-import { hasHostPermission, requestHostPermission } from '../../lib/permissions'
+import { hasHostPermission, requestHostPermission, requestPromptAccess } from '../../lib/permissions'
 import type {
   ApplyResponse,
   BackgroundRequest,
@@ -172,7 +172,7 @@ export function App() {
   }, [serviceOrigins])
   const handleEnablePrompt = useCallback(async () => {
     try {
-      setPromptEnabled(await chrome.permissions.request({ origins: serviceOrigins }))
+      setPromptEnabled(await requestPromptAccess(serviceOrigins))
     } catch (err) {
       setError(`アクセス許可を要求できませんでした: ${err instanceof Error ? err.message : String(err)}`)
     }

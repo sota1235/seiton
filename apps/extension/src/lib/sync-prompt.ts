@@ -8,7 +8,7 @@ export const REMIND_AFTER_MS = 30 * DAY_MS
 export const SNOOZE_MS = 7 * DAY_MS
 
 const RECORD_PREFIX = 'syncPrompt:'
-const USER_KEY = 'syncPromptUser'
+const USER_PREFIX = 'syncPromptUser:'
 
 export type PromptRecord = {
   /** 最後に同期したか、同期するものがないことを確かめた時刻 */
@@ -22,6 +22,7 @@ export type PromptRecord = {
 export type StorageArea = {
   get(keys: string | null): Promise<Record<string, unknown>>
   set(items: Record<string, unknown>): Promise<void>
+  remove(keys: string[]): Promise<void>
 }
 
 export function isPromptDue(record: PromptRecord, now: number): boolean {
@@ -54,16 +55,24 @@ export class PromptStore {
     private readonly baseUrl: string,
   ) {}
 
+  private prefix(userId: string): string {
+    return `${RECORD_PREFIX}${this.baseUrl}|${userId}|`
+  }
+
   private async key(adapterId: string): Promise<string> {
-    const user = (await this.storage.get(USER_KEY))[USER_KEY] as { baseUrl: string; id: string } | undefined
-    // popup を一度も開いていなければユーザーが分からない。その間の記録は、分かった後には引き継がない
-    const userId = user?.baseUrl === this.baseUrl ? user.id : ''
-    return `${RECORD_PREFIX}${this.baseUrl}|${userId}|${adapterId}`
+    const userKey = `${USER_PREFIX}${this.baseUrl}`
+    // この接続先で popup を一度も開いていなければ、ユーザーが分からない
+    const userId = ((await this.storage.get(userKey))[userKey] as string | undefined) ?? ''
+    return this.prefix(userId) + adapterId
   }
 
   /** 案内を出すたびに seiton へ問い合わせないよう、popup で確かめたユーザーを覚えておく */
   async rememberUser(id: string): Promise<void> {
-    await this.storage.set({ [USER_KEY]: { baseUrl: this.baseUrl, id } })
+    // ユーザーが分かる前に選んだ「表示しない」などを引き継ぐ
+    const anonymous = Object.entries(await this.storage.get(null)).filter(([key]) => key.startsWith(this.prefix('')))
+    const moved = anonymous.map(([key, value]) => [this.prefix(id) + key.slice(this.prefix('').length), value])
+    await this.storage.set({ [`${USER_PREFIX}${this.baseUrl}`]: id, ...Object.fromEntries(moved) })
+    if (anonymous.length > 0) await this.storage.remove(anonymous.map(([key]) => key))
   }
 
   async get(adapterId: string): Promise<PromptRecord> {

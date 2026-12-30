@@ -3,6 +3,7 @@ import { adapters, findAdapter } from '../adapters/registry'
 import { ApiError, SeitonApiClient } from '../lib/api-client'
 import { getBaseUrl } from '../lib/config'
 import { runDiagnostics } from '../lib/diagnostics'
+import { releaseCookiesPermission } from '../lib/permissions'
 import {
   isExtractionResultMessage,
   isFromExtensionPage,
@@ -11,7 +12,8 @@ import {
   type BackgroundResponse,
   type ScanSuccess,
 } from '../lib/messages'
-import { handlePermissionsRemoved, handlePromptAction, openPromptStore, updatePrompt } from '../lib/prompt-controller'
+import type { SyncPayload } from '../schemas/sync-payload'
+import { handlePermissionsRemoved, handlePromptAction, hidePrompts, openPromptStore, updatePrompt } from '../lib/prompt-controller'
 import { isNothingToSync } from '../lib/sync-prompt'
 import { registerTargetPageIcon } from '../lib/target-page-icon'
 
@@ -72,9 +74,13 @@ async function scanTab(tabId: number): Promise<ScanSuccess> {
   return resultPromise
 }
 
-async function recordConfirmed(adapterId: string): Promise<void> {
+async function recordConfirmed({ adapterId, payload }: { adapterId: string; payload: SyncPayload }): Promise<void> {
+  // 読み取れなかった行に未同期のキーがあるかもしれないため、確認したことにしない
+  if (payload.partial) return
   await (await openPromptStore()).update(adapterId, { confirmedAt: Date.now() })
+  await hidePrompts([adapterId])
 }
+
 
 async function handleRequest(request: BackgroundRequest): Promise<BackgroundResponse<unknown>> {
   try {
@@ -92,13 +98,13 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
         const client = await makeClient()
         const preview = await client.previewSync(request.payload)
         // 差分がなければ同期ボタンを押せないため、確かめた時点で済んだことにする
-        if (isNothingToSync(preview)) await recordConfirmed(request.adapterId)
+        if (isNothingToSync(preview)) await recordConfirmed(request)
         return { ok: true, data: preview }
       }
       case 'seiton:apply': {
         const client = await makeClient()
         const applied = await client.applySync(request.payload)
-        await recordConfirmed(request.adapterId)
+        await recordConfirmed(request)
         return { ok: true, data: applied }
       }
       case 'seiton:diagnose': {
@@ -117,7 +123,7 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
           },
           extensionVersion: chrome.runtime.getManifest().version,
           extensionOrigin: new URL(chrome.runtime.getURL('/')).origin,
-        }).finally(() => chrome.permissions.remove({ permissions: ['cookies'] }).catch(() => false))
+        }).finally(() => releaseCookiesPermission())
         return { ok: true, data: report }
       }
     }
@@ -132,7 +138,14 @@ export default defineBackground(() => {
     void registerTargetPageIcon(adapters).catch((err: unknown) => {
       console.error('対象ページのアイコンを登録できませんでした', err)
     })
+    // cookies が必須だったバージョン（0.0.8 以前）から更新すると、任意に変えても許可が残る
+    void releaseCookiesPermission()
   })
+  // 診断の途中で中断され、返せなかった場合に備える
+  chrome.runtime.onStartup.addListener(() => void releaseCookiesPermission())
+
+  // SaaS のページに注入したスクリプトから、接続先などの保存内容に触れられないようにする
+  void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
 
   // ページ内遷移（SPA）でも、読み込みが終わると complete が届く
   chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {

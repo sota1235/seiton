@@ -40,8 +40,8 @@ export type ExtractionResultMessage = {
 export type PromptAction = 'open' | 'snooze' | 'hide'
 export type PromptActionMessage = { type: 'seiton:prompt-action'; action: PromptAction }
 
-/** background が案内カードを消すときに送る */
-export const HIDE_PROMPT_MESSAGE = 'seiton:hide-prompt'
+/** background が案内カードを消すときに送る。adapterIds があれば、そのページのカードだけを消す */
+export type HidePromptMessage = { type: 'seiton:hide-prompt'; adapterIds?: string[] }
 
 export function isPromptActionMessage(message: unknown): message is PromptActionMessage {
   const { type, action } = (message ?? {}) as { type?: unknown; action?: unknown }

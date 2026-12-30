@@ -1,6 +1,6 @@
 import { defineContentScript } from 'wxt/utils/define-content-script'
 import { findAdapter } from '../adapters/registry'
-import { HIDE_PROMPT_MESSAGE, type PromptAction, type PromptActionMessage } from '../lib/messages'
+import type { HidePromptMessage, PromptAction, PromptActionMessage } from '../lib/messages'
 import { mountPromptCard } from '../lib/prompt-card'
 
 type Shown = { adapterId: string; dispose: () => void }
@@ -19,7 +19,8 @@ export default defineContentScript({
     if (!adapter) return
 
     const onMessage = (message: unknown) => {
-      if ((message as { type?: unknown } | null)?.type === HIDE_PROMPT_MESSAGE) dispose()
+      const { type, adapterIds } = message as HidePromptMessage
+      if (type === 'seiton:hide-prompt' && (adapterIds?.includes(adapter.id) ?? true)) dispose()
     }
     const onAction = async (action: PromptAction) => {
       if (action !== 'open') dispose()

@@ -6,10 +6,11 @@ import { originPatternFor } from './origin'
 export type PermissionsApi = {
   contains(permissions: { origins: string[] }): Promise<boolean>
   request(permissions: { origins: string[] }): Promise<boolean>
+  remove(permissions: { permissions: string[] }): Promise<boolean>
 }
 
 function defaultApi(): PermissionsApi {
-  return chrome.permissions
+  return chrome.permissions as PermissionsApi
 }
 
 /** 接続先 Origin への host permission が付与済みか */
@@ -32,4 +33,18 @@ export async function requestHostPermission(
   api: PermissionsApi = defaultApi(),
 ): Promise<boolean> {
   return api.request({ origins: [originPatternFor(baseUrl)] })
+}
+
+/** 接続診断のために得た cookies 権限を返す */
+export async function releaseCookiesPermission(api: PermissionsApi = defaultApi()): Promise<boolean> {
+  return api.remove({ permissions: ['cookies'] }).catch(() => false)
+}
+
+/**
+ * 同期の案内のために、SaaS への権限を要求する。先に cookies 権限を返し、SaaS の Cookie を読める状態を作らない。
+ * 更新後も Chrome が古い Service Worker を動かし続け、更新時の後始末が働かないことがあるため、ここでも行う
+ */
+export async function requestPromptAccess(origins: string[], api: PermissionsApi = defaultApi()): Promise<boolean> {
+  await releaseCookiesPermission(api)
+  return api.request({ origins })
 }

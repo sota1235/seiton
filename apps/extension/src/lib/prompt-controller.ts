@@ -1,10 +1,21 @@
 import { adapters, findAdapter } from '../adapters/registry'
 import { getBaseUrl } from './config'
-import { HIDE_PROMPT_MESSAGE, type PromptAction } from './messages'
+import type { HidePromptMessage, PromptAction } from './messages'
 import { forgetDismissals, isPromptDue, promptOrigins, PromptStore, SNOOZE_MS } from './sync-prompt'
 
 export async function openPromptStore(): Promise<PromptStore> {
   return new PromptStore(chrome.storage.local, await getBaseUrl())
+}
+
+async function sendHide(tabId: number, message: HidePromptMessage): Promise<void> {
+  // カードを出していないページには受け手がいない
+  await chrome.tabs.sendMessage(tabId, message).catch(() => undefined)
+}
+
+/** 同期した、閉じた、オフにしたなどで要らなくなったカードを、すべてのタブから消す */
+export async function hidePrompts(adapterIds: string[]): Promise<void> {
+  const tabs = await chrome.tabs.query({})
+  await Promise.all(tabs.map((tab) => tab.id !== undefined && sendHide(tab.id, { type: 'seiton:hide-prompt', adapterIds })))
 }
 
 /** タブの読み込みとページ内遷移のたびに、案内を出すか消すかを決める */
@@ -20,8 +31,7 @@ export async function updatePrompt(tabId: number, url: string | undefined): Prom
   if (adapter && isPromptDue(await (await openPromptStore()).get(adapter.id), Date.now())) {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['content-scripts/prompt.js'] })
   } else {
-    // カードを出していないページには受け手がいない
-    await chrome.tabs.sendMessage(tabId, { type: HIDE_PROMPT_MESSAGE }).catch(() => undefined)
+    await sendHide(tabId, { type: 'seiton:hide-prompt' })
   }
 }
 
@@ -37,6 +47,7 @@ export async function handlePromptAction(action: PromptAction, tab: chrome.tabs.
     adapter.id,
     action === 'hide' ? { hidden: true } : { snoozedUntil: Date.now() + SNOOZE_MS },
   )
+  await hidePrompts([adapter.id])
   return false
 }
 
@@ -44,5 +55,6 @@ export async function handlePromptAction(action: PromptAction, tab: chrome.tabs.
 export async function handlePermissionsRemoved(origins: string[]): Promise<void> {
   const removed = adapters.filter((adapter) => promptOrigins([adapter]).some((origin) => origins.includes(origin)))
   if (removed.length === 0) return
-  await forgetDismissals(chrome.storage.local, removed.map((adapter) => adapter.id))
+  const adapterIds = removed.map((adapter) => adapter.id)
+  await Promise.all([forgetDismissals(chrome.storage.local, adapterIds), hidePrompts(adapterIds)])
 }

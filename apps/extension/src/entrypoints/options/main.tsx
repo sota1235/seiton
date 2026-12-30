@@ -4,7 +4,7 @@ import { getBaseUrl, setBaseUrl } from '../../lib/config'
 import { InvalidBaseUrlError } from '../../lib/origin'
 import { adapters } from '../../adapters/registry'
 import { promptOrigins } from '../../lib/sync-prompt'
-import { hasHostPermission, requestHostPermission } from '../../lib/permissions'
+import { hasHostPermission, requestHostPermission, requestPromptAccess } from '../../lib/permissions'
 
 type PermissionState = 'unknown' | 'granted' | 'missing'
 
@@ -21,7 +21,7 @@ function PromptToggle({ serviceName }: { serviceName: string }) {
   const toggle = async (next: boolean) => {
     setError(null)
     try {
-      if (next) await chrome.permissions.request({ origins })
+      if (next) await requestPromptAccess(origins)
       else await chrome.permissions.remove({ origins })
     } catch (err) {
       setError(`変更できませんでした: ${err instanceof Error ? err.message : String(err)}`)
