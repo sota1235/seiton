@@ -83,7 +83,19 @@ describe('createIssueForSubject', () => {
 
   it('作成中に切断されたら、紐付いたことにせず理由を伝える', async () => {
     mocks.completeIssueLink.mockResolvedValue({ externalId: '12', endedAt: NOW })
-    await expect(create()).rejects.toThrow('Issue #12 は作成されましたが')
+    await expect(create()).rejects.toMatchObject({
+      message: expect.stringContaining('Issue #12 は作成されましたが'),
+      code: 'NOT_CONNECTED',
+    })
+  })
+
+  it.each([
+    ['接続', () => mocks.findIssueIntegration.mockResolvedValue(undefined)],
+    ['認証情報', () => mocks.readGitHubIssuesCredential.mockResolvedValue(null)],
+  ])('%sがなければ、接続全体の問題として伝える', async (_, arrange) => {
+    arrange()
+    await expect(create()).rejects.toMatchObject({ code: 'NOT_CONNECTED' })
+    expect(mocks.beginIssueLink).not.toHaveBeenCalled()
   })
 
   it('すでに紐付いていれば、作らずにその Issue を返す', async () => {

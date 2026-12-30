@@ -2,27 +2,44 @@ import { useEffect, useRef, useState } from 'react'
 import { applicableTargets, type BulkAction } from '@/lib/bulk-action'
 import { runInOrder, type RunResult } from '@/lib/run-in-order'
 
-type RowError = { rowKey: string; targetKey: string; message: string }
+type RowError = { actionId: string; rowKey: string; targetKey: string; message: string }
 
-/** 一覧からの操作を実行し、進み具合と失敗を持つ。1 件ずつの操作と、選んだものをまとめて処理する操作で共用する */
+/** isAbandoned は、一覧が切り替わって結果を出す場所がなくなったもの */
+type Run = { isStopped: boolean; isAbandoned: boolean }
+
+/**
+ * 一覧からの操作を実行し、進み具合と失敗を持つ。1 件ずつの操作と、選んだものをまとめて処理する操作で共用する。
+ * scope は一覧の表示条件。変わったら、見えないところで続けないように止め、前の一覧の結果を消す
+ */
 export function useBulkActions<T extends { key: string }>(options: {
+  scope: string
   /** まとめて処理して成功した対象。選択から外すのに使う */
   onBulkDone: (target: T) => void
 }) {
+  const { scope } = options
   const [busy, setBusy] = useState<string[]>([])
   const [errors, setErrors] = useState<RowError[]>([])
   const [progress, setProgress] = useState<{ label: string; finished: number; total: number } | null>(null)
   const [summaryError, setSummaryError] = useState<string | null>(null)
   const [isStopping, setIsStopping] = useState(false)
-  const stoppedRef = useRef(false)
+  const runRef = useRef<Run | null>(null)
 
-  // 画面を離れたら、見えないところで続けない
-  useEffect(() => {
-    stoppedRef.current = false
-    return () => {
-      stoppedRef.current = true
-    }
-  }, [])
+  const [currentScope, setCurrentScope] = useState(scope)
+  if (scope !== currentScope) {
+    setCurrentScope(scope)
+    setErrors([])
+    setProgress(null)
+    setSummaryError(null)
+  }
+
+  // 一覧を切り替えたときと、画面を離れたときに止める
+  useEffect(
+    () => () => {
+      if (runRef.current) Object.assign(runRef.current, { isStopped: true, isAbandoned: true })
+      runRef.current = null
+    },
+    [scope],
+  )
 
   async function execute(action: BulkAction<T>, target: T, rowKey: string): Promise<RunResult> {
     const busyKey = `${action.id}:${target.key}`
@@ -31,7 +48,7 @@ export function useBulkActions<T extends { key: string }>(options: {
     setErrors((prev) => prev.filter((error) => error.targetKey !== target.key))
     const result = await action.run(target)
     if (result.status !== 'done') {
-      setErrors((prev) => [...prev, { rowKey, targetKey: target.key, message: result.message }])
+      setErrors((prev) => [...prev, { actionId: action.id, rowKey, targetKey: target.key, message: result.message }])
     }
     setBusy((keys) => keys.filter((key) => key !== busyKey))
     return result.status
@@ -39,9 +56,11 @@ export function useBulkActions<T extends { key: string }>(options: {
 
   async function runAll(action: BulkAction<T>, selected: readonly T[]) {
     const targets = applicableTargets(action, selected)
-    const showProgress = (finished: number) =>
-      setProgress({ label: action.runningLabel, finished, total: targets.length })
-    stoppedRef.current = false
+    const run: Run = { isStopped: false, isAbandoned: false }
+    runRef.current = run
+    const showProgress = (finished: number) => {
+      if (!run.isAbandoned) setProgress({ label: action.runningLabel, finished, total: targets.length })
+    }
     setIsStopping(false)
     setSummaryError(null)
     showProgress(0)
@@ -52,8 +71,9 @@ export function useBulkActions<T extends { key: string }>(options: {
         if (result === 'done') options.onBulkDone(target)
         return result
       },
-      { intervalMs: action.intervalMs, isStopped: () => stoppedRef.current, onProgress: showProgress },
+      { intervalMs: action.intervalMs, isStopped: () => run.isStopped, onProgress: showProgress },
     )
+    if (run.isAbandoned) return
     setProgress(null)
     if (failed > 0) {
       const reason = `${action.failedMessage(failed)}。理由は一覧の行に表示しています`
@@ -62,9 +82,16 @@ export function useBulkActions<T extends { key: string }>(options: {
   }
 
   return {
+    /** どれかを処理している間。同じ対象を二重に処理しないよう、別の操作を始めさせない */
+    hasBusy: busy.length > 0,
     isBusy: (action: BulkAction<T>, target: T) => busy.includes(`${action.id}:${target.key}`),
-    /** その行の操作が失敗した理由 */
-    errorOf: (rowKey: string) => errors.find((error) => error.rowKey === rowKey)?.message ?? null,
+    /** その行の操作が失敗した理由。ほかの経路で済んで、操作の対象でなくなっていれば出さない */
+    errorOf: (actions: readonly BulkAction<T>[], target: T, rowKey: string) =>
+      errors.find(
+        (error) =>
+          error.rowKey === rowKey &&
+          actions.some((action) => action.id === error.actionId && action.rowKeyOf(target) !== null),
+      )?.message ?? null,
     /** まとめて処理している間だけ入る */
     progress,
     summaryError,
@@ -76,9 +103,8 @@ export function useBulkActions<T extends { key: string }>(options: {
     },
     runAll,
     stop: () => {
-      stoppedRef.current = true
+      if (runRef.current) runRef.current.isStopped = true
       setIsStopping(true)
     },
-    clearSummaryError: () => setSummaryError(null),
   }
 }

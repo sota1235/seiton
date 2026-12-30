@@ -28,6 +28,7 @@ const meta = {
     actions: [createIssue],
     progress: null,
     isStopping: false,
+    isBusy: false,
     summaryError: null,
     onToggleAll: () => {},
     onRun: () => {},

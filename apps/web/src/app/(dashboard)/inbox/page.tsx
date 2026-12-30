@@ -75,8 +75,9 @@ export default function InboxPage() {
     () => Object.fromEntries(TASK_TAB_VALUES.map((value) => [value, 0])) as Counts,
   )
   const [issueLinks, setIssueLinks] = useState<IssueLinkSummary[]>([])
-  const selection = useSelection()
-  const bulk = useBulkActions<TaskTarget>({ onBulkDone: ({ key }) => selection.toggle(key, false) })
+  const scope = toInboxQuery(view)
+  const selection = useSelection(scope)
+  const bulk = useBulkActions<TaskTarget>({ scope, onBulkDone: ({ key }) => selection.toggle(key, false) })
   const [hasDismissedLeaks, setHasDismissedLeaks] = useState(false)
   const [canManageIssues, setCanManageIssues] = useState(false)
   const [inputRequests, setInputRequests] = useState<InputRequestItem[]>([])
@@ -91,8 +92,6 @@ export default function InboxPage() {
   function changeView(patch: Partial<InboxView>) {
     // 切り替えた直後に、前の条件の一覧を新しい条件の内容として見せない
     setLoading(true)
-    selection.clear()
-    bulk.clearSummaryError()
     updateView({ page: 1, ...patch })
   }
 
@@ -242,6 +241,7 @@ export default function InboxPage() {
               actions={actions}
               progress={progress}
               isStopping={bulk.isStopping}
+              isBusy={bulk.hasBusy}
               summaryError={bulk.summaryError}
               onToggleAll={(selectAll) => selection.replace(selectAll ? targetByKey.keys() : [])}
               onRun={bulk.runAll}
@@ -262,7 +262,8 @@ export default function InboxPage() {
                   onRequestInput={setRequestInputTarget}
                   canManageIssues={canManageIssues}
                   isCreatingIssue={target !== null && bulk.isBusy(issueAction, target)}
-                  actionError={bulk.errorOf(taskRowKey(task))}
+                  isCreateDisabled={isRunning}
+                  actionError={target && bulk.errorOf(actions, target, taskRowKey(task))}
                   onCreateIssue={() => target && bulk.runOne(issueAction, target, taskRowKey(task))}
                   selection={selectionOf(task)}
                   onUnlink={(link, title) => setUnlinkTarget({ link, title })}

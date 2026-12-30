@@ -304,6 +304,8 @@ export type TaskRowProps = {
   canManageIssues?: boolean
   /** 同じ対象の行のどれかで Issue を作成中か */
   isCreatingIssue?: boolean
+  /** まとめて処理している間など、Issue の作成を始めさせないときに渡す */
+  isCreateDisabled?: boolean
   /** この行の操作が失敗した理由 */
   actionError?: string | null
   onCreateIssue?: () => void
@@ -327,6 +329,7 @@ export function TaskRow({
   onRequestInput,
   canManageIssues = false,
   isCreatingIssue = false,
+  isCreateDisabled = false,
   actionError = null,
   onCreateIssue,
   selection,
@@ -386,7 +389,13 @@ export function TaskRow({
               </>
             ) : (
               canCreateIssue && (
-                <Button size="sm" busy={isCreatingIssue} busyLabel="作成中..." onClick={() => onCreateIssue?.()}>
+                <Button
+                  size="sm"
+                  busy={isCreatingIssue}
+                  busyLabel="作成中..."
+                  disabled={isCreateDisabled}
+                  onClick={() => onCreateIssue?.()}
+                >
                   Issue を作成
                 </Button>
               )

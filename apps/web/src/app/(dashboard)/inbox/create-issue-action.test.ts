@@ -44,6 +44,7 @@ describe('createIssueAction', () => {
   })
 
   it.each([
+    [400, 'halt'],
     [404, 'failed'],
     [409, 'failed'],
     [429, 'halt'],

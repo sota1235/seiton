@@ -237,6 +237,57 @@ test.describe('GitHub Issues', () => {
     expect(requestCount).toBe(1)
   })
 
+  test('まとめて作成している間は行から作成できず、一覧が切り替わると残りを作らない', async ({ page, request }) => {
+    const { integrationId } = await seedIssueIntegration(uniqueName('GitHub-Issues'), REPOSITORY)
+    const fixture = await createServiceFixture(request)
+    const prefix = uniqueName('leave')
+    const ids: string[] = []
+    for (const suffix of ['a', 'b']) {
+      const credential = await createCredential(request, fixture, { name: `${prefix}-${suffix}` })
+      const plan = await request.post(`/api/inventory/credentials/${credential.id}/planned-action`, {
+        data: { plannedAction: 'revoke' },
+      })
+      expect(plan.ok()).toBe(true)
+      ids.push(credential.id)
+    }
+    const requested: string[] = []
+    const reason = '作成できたか確認しています'
+    let respond = () => {}
+    const held = new Promise<void>((resolve) => {
+      respond = resolve
+    })
+    await page.route('**/api/issue-links', async (route) => {
+      requested.push((route.request().postDataJSON() as { subjectId: string }).subjectId)
+      await held
+      await route.fulfill({ status: 409, json: { error: reason } })
+    })
+
+    await showOnlyTasks(page, prefix)
+    await page.goto('/inbox?tab=revoke_pending')
+    await page.getByRole('checkbox', { name: 'このページをすべて選択' }).click()
+    await page.getByRole('button', { name: '2 件の Issue を作成' }).click()
+    await expect(page.getByText('0 / 2')).toBeVisible()
+    await expect(page.getByRole('listitem').getByRole('button', { name: 'Issue を作成' })).toBeDisabled()
+
+    // サイドバーからは、画面を離れずに一覧だけが切り替わる
+    await page.getByRole('link', { name: 'Task', exact: true }).click()
+    await expect(page).not.toHaveURL(/revoke_pending/)
+    await expect(page.getByText('0 / 2')).toBeHidden()
+    await expect(page.getByRole('checkbox', { name: 'このページをすべて選択' })).toBeEnabled()
+    await expect(page.getByText('件を選択中')).toBeHidden()
+    respond()
+    await expect(page.getByText(reason)).toBeVisible()
+    await expect(page.getByRole('button', { name: '作成中...' })).toBeHidden()
+    expect(requested).toHaveLength(1)
+
+    // 後から同期で Issue が見つかれば、前の失敗は出さない
+    await seedIssueLink({ integrationId, credentialId: requested[0]!, repository: REPOSITORY, number: '71' })
+    expect(ids).toContain(requested[0])
+    await page.getByRole('button', { name: /^廃止予定/ }).click()
+    await expect(page.getByRole('link', { name: 'Issue #71' })).toBeVisible()
+    await expect(page.getByText(reason)).toBeHidden()
+  })
+
   test('同期した Issue の状態と、同期できない理由を表示する', async ({ page, request }) => {
     const { integrationId } = await seedIssueIntegration(uniqueName('GitHub-Issues'), REPOSITORY)
     const fixture = await createServiceFixture(request)

@@ -12,6 +12,8 @@ export type BulkActionBarProps<T> = {
   actions: readonly BulkAction<T>[]
   progress: { label: string; finished: number; total: number } | null
   isStopping: boolean
+  /** 行からの操作を処理している間は、まとめて始められないようにする */
+  isBusy: boolean
   summaryError: string | null
   onToggleAll: (selectAll: boolean) => void
   onRun: (action: BulkAction<T>, selected: readonly T[]) => void
@@ -25,6 +27,7 @@ export function BulkActionBar<T>({
   actions,
   progress,
   isStopping,
+  isBusy,
   summaryError,
   onToggleAll,
   onRun,
@@ -56,6 +59,7 @@ export function BulkActionBar<T>({
             <Button
               key={action.id}
               size="sm"
+              disabled={isBusy}
               variant={index === 0 ? 'primary' : 'secondary'}
               onClick={() => onRun(action, selected)}
             >

@@ -22,6 +22,7 @@ const render = (selected: string[], progress: React.ComponentProps<typeof BulkAc
       actions={actions}
       progress={progress}
       isStopping={false}
+      isBusy={false}
       summaryError={null}
       onToggleAll={() => {}}
       onRun={() => {}}
