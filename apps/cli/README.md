@@ -59,8 +59,8 @@ gitleaks や TruffleHog が見つけた漏洩キー（AWS の IAM アクセス�
 gitleaks git --redact --report-format json --report-path report.json
 seiton leak import report.json   # --dry-run で送る内容を確認できる
 
-# TruffleHog（3.90.4 以降）。出力にキーの値が入るため、ファイルに残さず直接渡す
-trufflehog git file://. --json --no-verification | seiton leak import -
+# TruffleHog（3.90.9 以降）。出力にキーの値が入るため、ファイルに残さず直接渡す
+trufflehog git file://. --json --no-verification --fail-on-scan-errors | seiton leak import -
 ```
 
 浅いクローンや、読めないコミットがあるときは、読めた分だけを送り、exit code 1 で終わります。

@@ -9,6 +9,9 @@ import { isCommitHash, ReportCollector, type ExtractedKey, type ResolvedReport, 
  * ID は値と別の項目に入っているため、値の項目（Raw / RawV2 / SecretParts）は読まない
  */
 
+/** `trufflehog git` は、git add しただけの変更も調べ、コミットの代わりにこの値を入れる */
+const STAGED = 'Staged'
+
 const findingSchema = z.object({
   DetectorName: z.string(),
   Redacted: z.string(),
@@ -41,9 +44,8 @@ function parseLine(line: string): TrufflehogFinding {
   }
   const { DetectorName, Redacted, ExtraData, SourceMetadata } = finding.data
   const git = SourceMetadata.Data.Git
-  // --staged などでは、コミットの代わりに "Staged" が入る
-  if (!git || !isCommitHash(git.commit)) {
-    throw usageError('The report has findings without a commit. Use `trufflehog git file://.` on committed files.')
+  if (!git || (git.commit !== STAGED && !isCommitHash(git.commit))) {
+    throw usageError('The report has findings without a commit. Use `trufflehog git file://.`.')
   }
   return {
     detector: DetectorName,
@@ -71,6 +73,10 @@ export async function resolveTrufflehogFindings(cwd: string, report: TrufflehogF
     const { detector, path, commit } = finding
     if (!Object.hasOwn(EXTRACTORS, detector)) {
       collector.addUnsupported(detector)
+      continue
+    }
+    if (commit === STAGED) {
+      collector.add(detector, finding, 'not_committed')
       continue
     }
     // 別のリポジトリのレポートを、このリポジトリの漏洩として送らないために確かめる

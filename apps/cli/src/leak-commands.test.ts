@@ -205,6 +205,7 @@ describe('seiton leak import', () => {
 
   it.each<[string, unknown, RegExp]>([
     ['JSON でない', 'SECRETVALUE', /not valid JSON/],
+    ['空の', '\n', /report is empty/],
     ['別の形式', [{ Raw: 'SECRETVALUE' }], /not a gitleaks JSON report/],
     ['gitleaks dir の結果', [{ RuleID: 'private-key', File: 'a', StartLine: 1, EndLine: 1, Commit: '' }], /gitleaks git/],
     ['オプションに見えるコミット', [{ RuleID: 'private-key', File: 'a', StartLine: 1, EndLine: 1, Commit: '--help' }], /gitleaks git/],
@@ -254,6 +255,7 @@ describe('seiton leak import', () => {
           trufflehog(cli.commit, 'AWSSessionKey', { file: 'tmp', line: 1 }, { Redacted: TEMPORARY_ID }),
           trufflehog(cli.commit, 'GCP', { file: 'old.json', line: 5 }, { Redacted: 'a@example.com', ExtraData: { project: 'p' } }),
           trufflehog(cli.commit, 'AWS', {}, { Redacted: AWS_ID }),
+          trufflehog('Staged', 'AWS', { file: 'new.env', line: 1 }, { Redacted: AWS_ID }),
         ),
       )
 
@@ -263,6 +265,7 @@ describe('seiton leak import', () => {
         { reason: 'temporary_credential', rule: 'AWSSessionKey', path: 'tmp' },
         { reason: 'no_key_id', rule: 'GCP', path: 'old.json', line: 5 },
         { reason: 'not_in_file', rule: 'AWS', path: '' },
+        { reason: 'not_committed', rule: 'AWS', path: 'new.env' },
       ])
       expect(result.stdout).not.toContain('SECRETVALUE')
     })
@@ -275,9 +278,10 @@ describe('seiton leak import', () => {
       expect(JSON.parse(result.stdout).skipped).toMatchObject([{ reason: 'commit_not_found' }])
     })
 
-    it('空のレポートは漏洩なしとして扱い、スキャナの失敗でないか注意を促す', async () => {
+    it('標準入力が空なら漏洩なしとして扱い、スキャナの失敗でないか注意を促す', async () => {
       const cli = setup({ a: 'a' })
-      const result = await cli.importReport('')
+      cli.deps.readStdin = async () => ''
+      const result = await cli.run('leak', 'import', '-')
       expect(result.exitCode).toBe(0)
       expect(result.stderr).toContain('The report is empty')
       expect(cli.fetchMock).not.toHaveBeenCalled()
@@ -285,7 +289,7 @@ describe('seiton leak import', () => {
 
     it.each<[string, unknown, RegExp]>([
       ['ログが混ざった', { level: 'info-0', msg: 'SECRETVALUE' }, /only its standard output/],
-      ['コミット前の変更の', trufflehog('Staged', 'AWS', { file: 'a' }), /trufflehog git/],
+      ['コミットのない', trufflehog('--help', 'AWS', { file: 'a' }), /trufflehog git/],
       ['filesystem の', { ...trufflehog('', 'AWS', {}), SourceMetadata: { Data: { Filesystem: { file: 'a' } } } }, /trufflehog git/],
     ])('%sレポートは、中身を出さずに拒否する', async (_name, line, message) => {
       const result = await setup({ a: 'a' }).importReport(jsonLines(line))

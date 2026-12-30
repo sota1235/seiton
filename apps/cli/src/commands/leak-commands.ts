@@ -53,7 +53,7 @@ export const LEAK_COMMANDS: readonly CommandDefinition[] = [
 
 async function importLeaks(ctx: CliContext, params: Record<string, string>, local: LocalValues): Promise<void> {
   const cwd = ctx.deps.cwd()
-  const { source, resolve } = parseReport(ctx, await readReport(ctx, cwd, params['report'] ?? ''))
+  const { source, resolve } = await readReport(ctx, cwd, params['report'] ?? '')
   if (!(await isGitRepository(cwd))) throw usageError('Run this command in the git repository that was scanned.')
 
   const { findings: found, skipped, unsupportedRules } = await resolve(cwd)
@@ -94,24 +94,31 @@ async function importLeaks(ctx: CliContext, params: Record<string, string>, loca
 type ParsedReport = { source: LeakSource; resolve: (cwd: string) => Promise<ResolvedReport> }
 
 /** gitleaks は 1 つの配列、TruffleHog は 1 行に 1 件のオブジェクトを出力する */
-function parseReport(ctx: CliContext, text: string): ParsedReport {
+function parseReport(text: string): ParsedReport {
   if (text.trimStart().startsWith('[')) {
     const report = parseGitleaksReport(text)
     return { source: 'gitleaks', resolve: (cwd) => resolveGitleaksFindings(cwd, report) }
   }
   const report = parseTrufflehogReport(text)
-  // TruffleHog は何も見つからなければ何も出力しない。途中で失敗したときも同じになるため、気づけるようにする
-  if (report.length === 0) ctx.warn('The report is empty. If the scanner failed, fix it and run this command again.')
   return { source: 'trufflehog', resolve: (cwd) => resolveTrufflehogFindings(cwd, report) }
 }
 
-async function readReport(ctx: CliContext, cwd: string, file: string): Promise<string> {
-  if (file === '-') return ctx.deps.readStdin()
+async function readReport(ctx: CliContext, cwd: string, file: string): Promise<ParsedReport> {
+  if (file === '-') {
+    const text = await ctx.deps.readStdin()
+    // TruffleHog は何も見つからなければ何も出力しない。失敗したときも同じになるため、気づけるようにする
+    if (text.trim() === '') ctx.warn('The report is empty. If the scanner failed, fix it and run this command again.')
+    return parseReport(text)
+  }
+  let text: string
   try {
-    return await readFile(path.resolve(cwd, file), 'utf8')
+    text = await readFile(path.resolve(cwd, file), 'utf8')
   } catch (err) {
     throw usageError(`Cannot read the report (${(err as NodeJS.ErrnoException).code ?? 'unknown error'}).`)
   }
+  // 途中で失敗した gitleaks のレポートを、漏洩なしとして扱わない
+  if (text.trim() === '') throw usageError('The report is empty. Check that the scanner succeeded. Pipe trufflehog into this command with -.')
+  return parseReport(text)
 }
 
 async function send(ctx: CliContext, source: LeakSource, findings: LeakFindingInput[]) {

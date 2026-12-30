@@ -13,6 +13,8 @@ export type SkipReason =
   | 'no_key_id'
   /** コミットメッセージなど、ファイル以外の場所にある */
   | 'not_in_file'
+  /** まだコミットしていない変更（git add しただけ）にある */
+  | 'not_committed'
 
 /** 見つかった場所。line はファイル名だけで判定するルールでは 0 になる */
 type Place = { path: string; line: number; commit: string }

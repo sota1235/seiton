@@ -95,15 +95,16 @@ gitleaks git --redact --report-format json --report-path report.json
 seiton leak import report.json
 ```
 
-TruffleHog（3.90.4 以降）の場合:
+TruffleHog（3.90.9 以降）の場合:
 
 ```bash
-trufflehog git file://. --json --no-verification | seiton leak import -
+trufflehog git file://. --json --no-verification --fail-on-scan-errors | seiton leak import -
 ```
 
 - CLI 0.2.0 以前では使えません。`npm install -g @sota1235/seiton-cli@latest` で更新してください
 - TruffleHog の出力には**キーの値がそのまま含まれます**。ファイルに保存せず、上のように直接渡してください
 - `--no-verification` を付けないと、TruffleHog は見つけたキーを使って発行元に接続し、有効かどうかを確かめます。キーの最終使用日時が変わるため、付けることをおすすめします
+- `--fail-on-scan-errors` を付けないと、履歴の一部を調べられなくても、TruffleHog は成功として終わります
 - AWS のキーは、アクセスキー ID とシークレットアクセスキーが近くにあるときだけ見つかります。Google Cloud のキーは、JSON 形式のものだけが対象です
 - base64 の中で見つかったキーは、行番号が実際とずれることがあります
 
@@ -114,7 +115,7 @@ seiton に送るのは、キーの ID と見つかった場所（リポジトリ
 | `created` / `updated` | 新しく見つかった場所の数と、取り込み済みの場所の数 |
 | `keys.inInventory` | seiton に登録されているキーの数 |
 | `keys.notInInventory` | seiton に登録されていないキーの数 |
-| `skipped` | 取り込めなかったものの場所と理由。ID が分からない秘密鍵（`no_key_id`）や、AWS の一時的な認証情報（`temporary_credential`）、コミットメッセージなどファイル以外で見つかったもの（`not_in_file`）など |
+| `skipped` | 取り込めなかったものの場所と理由。ID が分からない秘密鍵（`no_key_id`）や、AWS の一時的な認証情報（`temporary_credential`）、コミットメッセージなどファイル以外で見つかったもの（`not_in_file`）、まだコミットしていない変更（`not_committed`）など |
 | `unsupportedRules` | 対象外の種類のキーが見つかった件数 |
 
 - 履歴の一部しかないクローンでは、調べられなかった履歴があるため、失敗として終了します。`git fetch --unshallow` で履歴をすべて取得してから、スキャンからやり直してください
@@ -147,7 +148,7 @@ GitHub Actions で gitleaks を使う例です。gitleaks は、事前にイン�
 TruffleHog を使う場合は、2 つの `run` を次のものに置き換えます。`shell: bash` を付けないと、TruffleHog が失敗しても成功として終わります。
 
 ```yaml
-- run: trufflehog git file://. --json --no-verification | npx --yes @sota1235/seiton-cli leak import -
+- run: trufflehog git file://. --json --no-verification --fail-on-scan-errors | npx --yes @sota1235/seiton-cli leak import -
   shell: bash
   env:
     SEITON_BASE_URL: https://<seiton の URL>

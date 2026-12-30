@@ -29,7 +29,7 @@ gitleaks などのシークレットスキャナの結果を台帳と突き合�
 gitleaks git --redact --report-format json --report-path report.json
 seiton leak import report.json
 
-trufflehog git file://. --json --no-verification | seiton leak import -
+trufflehog git file://. --json --no-verification --fail-on-scan-errors | seiton leak import -
 ```
 
 形式はレポートの中身から見分ける（配列なら gitleaks、1 行に 1 件のオブジェクトなら TruffleHog）。
@@ -58,10 +58,12 @@ ID が値と別の項目に入っているため、レポートから直接取�
 
 - 値を伏せるオプションがないため、ファイルに残さず標準入力で渡す手順を案内する
 - 既定では見つけたキーで発行元に接続して有効かどうかを確かめ、最終使用日時を変えてしまう。`--no-verification` を付ける手順を案内する
+- 既定では、履歴の一部を調べられなくても成功として終わる。`--fail-on-scan-errors`（3.90.9 以降）を付ける手順を案内する
 - 別のリポジトリの結果を取り違えないよう、コミットが手元のクローンにあることを確かめる
-- `trufflehog git` の結果だけを受け付ける。`filesystem` やコミット前の変更（`--staged`）はコミットを持たない
+- `trufflehog git` の結果だけを受け付ける。`filesystem` などの結果はコミットを持たない
+- `git add` しただけの変更も既定で報告される（コミットが `Staged` になる）。履歴の分の取り込みを止めないよう、送らずに `not_committed` として表示する
 - コミットメッセージなど、ファイル以外で見つかったものは送らず、`not_in_file` として表示する
-- 何も見つからなければ出力は空になる。スキャンの失敗と区別できないため、警告を出したうえで成功とする
+- 何も見つからなければ出力は空になる。スキャンの失敗と区別できないため、標準入力のときだけ、警告を出したうえで成功とする。空のファイルは、gitleaks の失敗の可能性があるため拒否する
 - 行番号は TruffleHog の値をそのまま使う。base64 の中で見つかったものは、実際の行とずれることがある
 
 ### 共通
