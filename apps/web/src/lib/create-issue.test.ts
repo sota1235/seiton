@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   findIssueIntegration: vi.fn(),
   findActiveIssueLink: vi.fn(),
   getIssueTasksForSubject: vi.fn(),
+  getIssueLabelsForSubject: vi.fn(),
   beginIssueLink: vi.fn(),
   completeIssueLink: vi.fn(),
   discardCreatingIssueLink: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock('@seiton/db', () => ({
   findIssueIntegration: mocks.findIssueIntegration,
   findActiveIssueLink: mocks.findActiveIssueLink,
   getIssueTasksForSubject: mocks.getIssueTasksForSubject,
+  getIssueLabelsForSubject: mocks.getIssueLabelsForSubject,
   beginIssueLink: mocks.beginIssueLink,
   completeIssueLink: mocks.completeIssueLink,
   discardCreatingIssueLink: mocks.discardCreatingIssueLink,
@@ -61,6 +63,7 @@ beforeEach(() => {
   mocks.getIssueTasksForSubject.mockResolvedValue([
     { taskType: 'revoke_pending', credentialId: 'cred-1', credentialName: 'n', serviceName: 's', keyTypeName: 'k' },
   ])
+  mocks.getIssueLabelsForSubject.mockResolvedValue(['security'])
   mocks.openIssueRepository.mockResolvedValue({ fullName: 'my-org/tasks' })
   mocks.beginIssueLink.mockResolvedValue({ id: 'new-link' })
   mocks.createGitHubIssue.mockResolvedValue(issue)
@@ -78,6 +81,7 @@ describe('createIssueForSubject', () => {
       mocks.createGitHubIssue.mock.invocationCallOrder[0]!,
     )
     expect(mocks.createGitHubIssue.mock.calls[0]?.[1].body).toContain('seiton-issue-link:new-link')
+    expect(mocks.createGitHubIssue.mock.calls[0]?.[1].labels).toEqual(['security'])
     expect(mocks.completeIssueLink).toHaveBeenCalledWith(expect.objectContaining({ linkId: 'new-link', issue }))
   })
 

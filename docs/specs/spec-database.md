@@ -34,6 +34,7 @@ ORM: Drizzle ORM / DB: PostgreSQL 16
 | `onepassword_sync_targets` | 1Password の同期対象と承認状態（`docs/specs/spec-integration-1password.md`） |
 | `input_requests` | 未紐付けの Location の情報を、Slack で誰に依頼しているか（`docs/specs/spec-slack-app.md` §3） |
 | `issue_links` | 要対応の対象と外部の Issue の紐付け（`docs/specs/spec-issue-tracker.md`） |
+| `issue_rules` | 作成する Issue の設定。オーナーチームごとに持つ（`docs/specs/spec-issue-tracker.md`） |
 | `leak_findings` | 漏洩したキーが見つかった場所（`docs/specs/spec-leak-matching.md`） |
 | `leak_dismissals` | 漏洩したキーを「対応不要」にした記録（同上） |
 | `api_tokens` | CLI などが使う API トークン（`docs/specs/spec-cli.md`） |
@@ -522,6 +523,21 @@ CREATE TABLE issue_links (
 );
 ```
 
+### issue_rules
+
+作成する Issue の設定。列の意味は `docs/specs/spec-issue-tracker.md` §4 を参照。
+
+```sql
+CREATE TABLE issue_rules (
+  id               VARCHAR(36) PRIMARY KEY,
+  organization_id  VARCHAR(36) NOT NULL REFERENCES organizations(id),
+  integration_type VARCHAR(50) NOT NULL,
+  owner_team_id    VARCHAR(36) REFERENCES teams(id) ON DELETE CASCADE,  -- NULL = オーナーチームの設定がないとき
+  labels           VARCHAR(255)[] NOT NULL,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
 ---
 
 ### input_requests
@@ -561,6 +577,9 @@ CREATE UNIQUE INDEX issue_links_active_credential_unique ON issue_links(credenti
 CREATE UNIQUE INDEX issue_links_active_location_unique ON issue_links(location_id) WHERE ended_at IS NULL;
 CREATE INDEX idx_issue_links_organization ON issue_links(organization_id);
 CREATE INDEX idx_issue_links_integration ON issue_links(integration_id);
+CREATE UNIQUE INDEX issue_rules_team_unique ON issue_rules(organization_id, integration_type, owner_team_id);
+CREATE UNIQUE INDEX issue_rules_default_unique ON issue_rules(organization_id, integration_type) WHERE owner_team_id IS NULL;
+CREATE INDEX idx_issue_rules_owner_team ON issue_rules(owner_team_id);
 -- Issue 用の接続は 1 組織に 1 つ
 CREATE UNIQUE INDEX integrations_active_github_issues_unique ON integrations(organization_id)
   WHERE type = 'github_issues' AND status <> 'disconnected';
