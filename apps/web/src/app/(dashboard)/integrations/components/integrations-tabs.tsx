@@ -2,11 +2,12 @@
 
 import NextLink from 'next/link'
 import { TabNav, tabClass } from '@/components/ui/tabs'
-import { ISSUE_INTEGRATIONS_PATH, SCAN_INTEGRATIONS_PATH } from '../integrations-path'
+import { EXTENSION_PATH, ISSUE_INTEGRATIONS_PATH, SCAN_INTEGRATIONS_PATH } from '../integrations-path'
 
 const TABS = [
   { value: 'scan', href: SCAN_INTEGRATIONS_PATH, label: 'スキャン対象' },
   { value: 'issues', href: ISSUE_INTEGRATIONS_PATH, label: 'Issue 連携' },
+  { value: 'extension', href: EXTENSION_PATH, label: 'Chrome 拡張' },
 ] as const
 
 export type IntegrationsTab = (typeof TABS)[number]['value']

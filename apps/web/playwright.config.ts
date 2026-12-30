@@ -21,13 +21,15 @@ const chromiumExecutablePath = process.env['E2E_CHROMIUM_PATH']
 // ローカルは編集をすぐ反映できる next dev を既定とし、E2E_SERVER_MODE=start で CI と同じ構成にできる
 // （その場合は事前に pnpm --filter @seiton/web build が必要）
 const serverMode = process.env['E2E_SERVER_MODE'] ?? (process.env['CI'] ? 'start' : 'dev')
-const webServerCommand =
+const serverCommand =
   serverMode === 'start'
     ? // keep-alive の待ち時間を Node の既定（5 秒）から延ばす。クライアント（Playwright）側の
       // アイドル接続の破棄とサーバー側の切断が同時に起きると、再利用した接続へのリクエストが
       // ECONNRESET で失敗するため、サーバー側が先に切断しないようにする
       `pnpm start --port ${E2E_PORT} --keepAliveTimeout 70000`
     : `pnpm dev --port ${E2E_PORT}`
+// 画面から配る拡張の zip はリポジトリに含めないため、起動の前に作る（next start は起動時にしか public を読まない）
+const webServerCommand = `pnpm --filter @seiton/extension run package:web && ${serverCommand}`
 
 export default defineConfig({
   testDir: './e2e',

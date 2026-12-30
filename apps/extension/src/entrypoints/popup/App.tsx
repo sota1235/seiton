@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
-import type { SyncApplyResult, SyncPreviewResult } from '@seiton/shared'
+import { EXTENSION_DOWNLOAD_PAGE_PATH, type SyncApplyResult, type SyncPreviewResult } from '@seiton/shared'
 import { findAdapter } from '../../adapters/registry'
 import type { SessionInfo } from '../../lib/api-client'
 import { getBaseUrl } from '../../lib/config'
@@ -15,6 +15,7 @@ import type {
 } from '../../lib/messages'
 import { buildSyncPayload } from '../../lib/payload'
 import { formatDiagnostics } from '../../lib/diagnostics'
+import { isOlderVersion } from '../../lib/version'
 import type { SyncPayload } from '../../schemas/sync-payload'
 
 function send<T>(request: BackgroundRequest): Promise<BackgroundResponse<T>> {
@@ -288,6 +289,10 @@ export function App() {
     )
   }
 
+  const currentVersion = chrome.runtime.getManifest().version
+  const latestVersion = session?.latestExtensionVersion ?? null
+  const updateAvailable = latestVersion !== null && isOlderVersion(currentVersion, latestVersion)
+
   const candidateByExternalId = new Map(
     scan?.extraction.ok ? scan.extraction.credentials.map((c) => [c.externalId, c]) : [],
   )
@@ -300,6 +305,20 @@ export function App() {
           {session ? `${session.organization.name} / ${session.user.email}` : ''}
         </span>
       </div>
+
+      {updateAvailable && (
+        <div role="status" style={{ ...styles.section, ...styles.warning }}>
+          新しいバージョン {latestVersion} があります（使用中: {currentVersion}）。古いままだと、正しく同期できないことがあります。
+          <div style={{ marginTop: 8 }}>
+            <button
+              style={styles.button}
+              onClick={() => void chrome.tabs.create({ url: `${baseUrl}${EXTENSION_DOWNLOAD_PAGE_PATH}` })}
+            >
+              ダウンロード画面を開く
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && <div style={{ ...styles.section, ...styles.error }}>{error}</div>}
 

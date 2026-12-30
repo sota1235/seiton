@@ -16,6 +16,19 @@ COPY apps/web/package.json ./apps/web/
 # pnpm 12 は未指定だと lockfile 上の全 importer の package.json を要求して失敗する
 RUN pnpm install --frozen-lockfile --filter @seiton/web...
 
+# --- Chrome 拡張 ---
+# 画面から配る zip を作る。web と同じコミットから作り、API と拡張のバージョンをそろえる
+FROM base AS extension
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY packages/shared/package.json ./packages/shared/
+COPY apps/extension/package.json ./apps/extension/
+RUN pnpm install --frozen-lockfile --filter @seiton/extension...
+COPY tsconfig.base.json ./
+COPY packages/shared/ ./packages/shared/
+COPY apps/extension/ ./apps/extension/
+RUN pnpm --filter @seiton/extension run package:web
+
 # --- Builder ---
 FROM base AS builder
 WORKDIR /app
@@ -57,6 +70,7 @@ RUN addgroup --system --gid 1001 nodejs && \
 COPY --from=builder /app/apps/web/.next/standalone ./
 COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder /app/apps/web/public ./apps/web/public
+COPY --from=extension /app/apps/web/public/extension ./apps/web/public/extension
 
 USER nextjs
 EXPOSE 3000
