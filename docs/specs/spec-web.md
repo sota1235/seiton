@@ -338,7 +338,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
-| `GET` | `/api/inventory/locations` | Location 一覧（クエリ: `status` / `serviceId` / `typeId` / `linkStatus` / `search` / `sort` / `order` / `page` / `limit`）。ページの扱いは Credential 一覧と同じ |
+| `GET` | `/api/inventory/locations` | Location 一覧（クエリ: `status` / `serviceId` / `typeId` / `linkStatus` / `search` / `sort` / `order` / `page` / `limit`）。既定は登録の新しい順（`sort=lastSeenAt` はスキャンのたびに順序が変わる）。ページの扱いは Credential 一覧と同じ |
 | `POST` | `/api/inventory/locations` | 手動 Location の作成（`inventory:create`） |
 | `PATCH` | `/api/inventory/locations/:locationId` | Location の更新（名前・識別子・サービス・タイプ・Note、`inventory:update`）。スキャナ由来で名前以外を送ると 400 |
 | `DELETE` | `/api/inventory/locations/:locationId` | 手動 Location の削除（soft-delete + 紐付け解除、`inventory:delete`）。スキャナ由来は 400 |

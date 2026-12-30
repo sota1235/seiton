@@ -7,6 +7,7 @@ import {
   createNote,
   createServiceFixture,
   createTeam,
+  markLocationSeen,
   seedIntegrationOnly,
   uniqueName,
   type ServiceFixture,
@@ -834,6 +835,21 @@ test.describe('Inventory', () => {
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('link', { name: identifier })).toBeVisible()
     await expect(page).not.toHaveURL(/page=/)
+  })
+
+  test('Location の一覧は登録の新しい順に並び、再スキャンされても順序が変わらない', async ({ request }) => {
+    const fixture = await createServiceFixture(request)
+    const older = await createLocation(request, fixture, uniqueName('loc'))
+    const newer = await createLocation(request, fixture, uniqueName('loc'))
+    await markLocationSeen(older.id)
+
+    const ids = async (query: string) => {
+      const res = await request.get(`/api/inventory/locations?serviceId=${fixture.serviceId}&page=1${query}`)
+      return (await res.json()).items.map((item: { id: string }) => item.id)
+    }
+    expect(await ids('')).toEqual([newer.id, older.id])
+    // 最終スキャンの順では入れ替わる（再スキャンを再現できていることの確認）
+    expect(await ids('&sort=lastSeenAt')).toEqual([older.id, newer.id])
   })
 
   test('Location の一覧 API は、紐付けの状態で絞り込んだ件数でページを分ける', async ({ request }) => {

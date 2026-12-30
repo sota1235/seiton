@@ -71,11 +71,12 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     )
   }
 
+  // lastSeenAt はスキャンのたびに変わり、ページをめくる間に行が抜けたり重複したりするため、既定にしない
   const sortColumn = sort === 'identifier'
     ? identityLocations.identifier
-    : sort === 'firstDetectedAt'
-      ? identityLocations.firstDetectedAt
-      : identityLocations.lastSeenAt
+    : sort === 'lastSeenAt'
+      ? identityLocations.lastSeenAt
+      : identityLocations.firstDetectedAt
   const orderFn = order === 'asc' ? asc : desc
 
   const where = and(...conditions)
@@ -84,7 +85,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
     (range) =>
       db.query.identityLocations.findMany({
         where,
-        // 同じスキャンで見つけた行は日時が並ぶため、id も使ってページの境目を一定にする
+        // 日時が同じ行もあるため、id も使ってページの境目を一定にする
         orderBy: [orderFn(sortColumn), orderFn(identityLocations.id)],
         ...range,
         with: {
