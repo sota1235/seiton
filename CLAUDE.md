@@ -71,6 +71,9 @@ pnpm credentials-db:migrate
 # DB シード（サービスプリセット登録）
 pnpm db:seed
 
+# 画面から配る Chrome 拡張の zip を作る（任意。なければ画面に「配布していません」と出る）
+pnpm extension:package
+
 # 全サービス開発サーバー起動
 pnpm dev
 
@@ -148,6 +151,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `integrations/[id]/components/delete-integration-dialog.tsx`（切断ダイアログ）・`integration-overview.tsx`（切断セクション） | `integrations/disconnect.md` |
 | `integrations/components/integration-list.tsx`（一覧の行）・`integrations/[id]/components/integration-header.tsx`（詳細ヘッダー） | `integrations/github.md` ほか各サービスの「接続後」の手順・`integrations/scan-logs.md` |
 | `integrations/components/owner-labels-dialog.tsx`・`jobs/scanner/src/location-owners.ts`（スキャン履歴に残す内容）・`packages/shared/src/owner-labels.ts`（ラベルの照合）・`packages/db/src/services/location-owner-service.ts`（管理者の追加・削除）・`inventory/components/admin-list-section.tsx`（ラベルから設定した管理者の表示） | `integrations/owner-labels.md` |
+| `integrations/components/extension-download-section.tsx`・`apps/extension/src/entrypoints/**/*.tsx`（拡張の画面・更新の案内）・`apps/extension/src/adapters/registry.ts`（対応するページ） | `integrations/chrome-extension.md` |
 | `integrations/components/aws-config-dialog.tsx`（接続設定の編集） | `integrations/aws.md` |
 | `packages/db/src/services/managed-inventory-service.ts`（切断時のデータ処理） | `integrations/disconnect.md` |
 | `jobs/scanner/src/github*.ts`（スキャン対象・呼び出す API） | `integrations/github.md` |

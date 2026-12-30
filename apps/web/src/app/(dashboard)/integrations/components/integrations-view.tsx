@@ -21,7 +21,7 @@ import { extractIntegrationInfo } from '../integration-info'
 import { buildIntegrationSummary, usesStoredCredential } from '../integration-summary'
 
 /** 接続の一覧。スキャンする接続と Issue 用の接続は用途が違うため、タブ（ルート）を分ける */
-export async function IntegrationsView({ tab }: { tab: IntegrationsTab }) {
+export async function IntegrationsView({ tab }: { tab: Exclude<IntegrationsTab, 'extension'> }) {
   const session = await auth()
   if (!session?.user?.organizationId || !session.user.id) redirect('/login')
 

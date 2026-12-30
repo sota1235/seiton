@@ -17,6 +17,9 @@ apps/web/e2e/.auth
 **/node_modules
 **/.next
 **/dist
+**/.wxt
+**/.output
+apps/web/public/extension
 **/coverage
 **/storybook-static
 **/*.tsbuildinfo

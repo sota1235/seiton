@@ -49,6 +49,8 @@ postgres_data/
 # WXT (Chrome 拡張)
 .wxt/
 .output/
+# web から配信する zip（pnpm extension:package が作る）
+apps/web/public/extension/
 
 # Google Cloud サービスアカウントキー（診断スクリプト用にローカルへ置くもの）
 *-key.json

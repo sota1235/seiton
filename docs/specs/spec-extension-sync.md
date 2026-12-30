@@ -58,7 +58,7 @@ Notion My integrations ←注入─ background (scripting API)
 
 | ルート | 内容 |
 |---|---|
-| `GET /api/extension/session` | whoami（user / organization / role）。popup のログイン状態表示用 |
+| `GET /api/extension/session` | whoami（user / organization / role）と、配布している拡張のバージョン（`latestExtensionVersion`。同梱していなければ null）。popup のログイン状態と更新の案内の表示用 |
 | `POST /api/extension/sync/preview` | 読み取り専用の差分計算。候補ごとの disposition（`create` / `update` / `unchanged` / `possible_duplicate`）と、一覧から消えた `disappeared` を返す（消失を記録済みのものは含めない） |
 | `POST /api/extension/sync/apply` | 承認済み `approvedExternalIds` の内容を書き込む。既知のキーの存在と消失は、承認の有無に関わらず記録する |
 
@@ -123,9 +123,20 @@ UNIQUE (organization_id, service_id, source, external_id)。
 - 自分のトークンしか表示されないページのため、`source` を `notion-pat:<seiton の user ID>` にして利用者ごとに分ける。分けないと、別の人の同名トークンと混同し、別の人のトークンを「消失」と判定してしまう
 - ID がないため `externalId` は「ワークスペース/名前@作成日」。作成日を含めるのは、入れ替え中に並ぶ同名のトークンを取り違えないため。それでも同じなら 2 件目以降に `#2` のような番号を付ける
 
-## 6. 今後のフェーズ
+## 6. 配布と更新
+
+web の Integrations の「Chrome 拡張」タブ（`/integrations/extension`）から zip を配る。理由は [ADR 042](../adr/042-extension-zip-from-web.md)、利用者向けの手順は `apps/web/content/docs/integrations/chrome-extension.md`。
+
+- `pnpm extension:package`（`apps/extension/scripts/package-for-web.mjs`）が、`apps/web/public/extension/` に `seiton-sync.zip` と `version.json` を作る。リポジトリには含めない。web の Docker イメージのビルドと、E2E のサーバーの起動時に実行する
+- `version.json` は zip に入れた manifest から作り、画面と API はこれを読む。ファイルがなければ「配布していない」と表示する
+- 配る zip には、接続先の権限（`host_permissions`）を入れない
+- zip のダウンロードにはログインが要る（`proxy.ts` が `public/` にも効くため）。デモモードを除く
+- popup は、`latestExtensionVersion` が自分の manifest の `version` より新しいときだけ案内を出す。自分のほうが新しい、または項目がない（古いサーバー）ときは出さない
+- 拡張に変更を入れたら `apps/extension/package.json` の `version` を上げる。上げないと案内が出ない
+
+## 7. 今後のフェーズ
 
 - ページ右上での同期の案内（利用者がオンにしたときだけ。SaaS への権限を実行時に要求する）
-- Phase B: 2つ目のアダプタ（汎用性検証）、パース失敗テレメトリ、CI での zip 生成
+- Phase B: 2つ目のアダプタ（汎用性検証）、パース失敗テレメトリ
 - Phase C: `disappeared_at` の Inbox タスク化（`sync_disappeared`）、location 同期（`resolveLocationType` + manual location セマンティクス再利用）
 - Phase D: Chrome Web Store 限定公開 / enterprise 配布、必要なら PAT 認証への移行
