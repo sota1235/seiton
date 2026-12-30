@@ -1,0 +1,278 @@
+# Changelog
+
+## [v0.3.0](https://github.com/sota1235/seiton/compare/apps/cli/v0.2.0...apps/cli/v0.3.0) - 2026-12-30
+
+### Changes
+- feat: 漏洩したキーの取り込みだけができる API トークンのスコープを追加する by @sota1235 in https://github.com/sota1235/seiton/pull/339
+- feat: TruffleHog の結果からも漏洩したキーを取り込めるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/344
+
+## [v0.2.0](https://github.com/sota1235/seiton/commits/apps/cli/v0.2.0) - 2026-12-29
+
+- Phase 2: インテグレーション管理API・画面を実装 by @sota1235 in https://github.com/sota1235/seiton/pull/1
+- add: Phase 2 scanner-job と /integrations スキャン実行機能を実装 by @sota1235 in https://github.com/sota1235/seiton/pull/2
+- Feature/phase2 integrations by @sota1235 in https://github.com/sota1235/seiton/pull/3
+- docs: IMPLEMENTATION_PLANの現在地をPhase 2完了状態に更新 by @sota1235 in https://github.com/sota1235/seiton/pull/4
+- chore: oxlintをモノレポ全体に導入 by @sota1235 in https://github.com/sota1235/seiton/pull/5
+- test: 単体テストの導入とCI整備 by @sota1235 in https://github.com/sota1235/seiton/pull/6
+- GitHub連携を環境変数ベースに移行 by @sota1235 in https://github.com/sota1235/seiton/pull/8
+- Storybook 9 導入と既存コンポーネントのストーリー作成 by @sota1235 in https://github.com/sota1235/seiton/pull/10
+- feat: Phase 3 - Inbox・リスク評価の実装 by @sota1235 in https://github.com/sota1235/seiton/pull/9
+- Phase 4: インベントリ・アイデンティティ詳細の実装 by @sota1235 in https://github.com/sota1235/seiton/pull/11
+- Phase 5: Slack App・JIT Enrichment 実装 by @sota1235 in https://github.com/sota1235/seiton/pull/12
+- drizzle-erd による ER 図生成環境を追加 by @sota1235 in https://github.com/sota1235/seiton/pull/16
+- audit log の action・resourceType を定数化 by @sota1235 in https://github.com/sota1235/seiton/pull/18
+- チーム管理機能の実装 by @sota1235 in https://github.com/sota1235/seiton/pull/19
+- Substance CRUD・詳細ページ実装 by @sota1235 in https://github.com/sota1235/seiton/pull/17
+- fix: dev サーバーの ESM 互換性エラーとマイグレーション不足を修正 by @sota1235 in https://github.com/sota1235/seiton/pull/20
+- GitHub スキャナーに Deploy Key 読み出し機能を追加 by @sota1235 in https://github.com/sota1235/seiton/pull/22
+- add: Location / Substance に管理者（多対多）機能を追加 by @sota1235 in https://github.com/sota1235/seiton/pull/23
+- add: DB カラム上限の設定と Zod スキーマへの制約追加 by @sota1235 in https://github.com/sota1235/seiton/pull/26
+- Inventory ページに Substance 手動追加機能を実装 by @sota1235 in https://github.com/sota1235/seiton/pull/21
+- refactor: ダイアログをネイティブ HTML dialog 要素に変更 by @sota1235 in https://github.com/sota1235/seiton/pull/28
+- fix: withAuth に organizationId の DB 存在チェックを追加 by @sota1235 in https://github.com/sota1235/seiton/pull/29
+- add: Substance 詳細ページに Location 手動紐付け・解除機能を実装 by @sota1235 in https://github.com/sota1235/seiton/pull/27
+- fix: AdminListSection のデザインを他セクションと統一 by @sota1235 in https://github.com/sota1235/seiton/pull/30
+- fix: 管理者追加ダイアログでユーザー一覧が表示されない不具合を修正 by @sota1235 in https://github.com/sota1235/seiton/pull/31
+- ユーザー一覧ページを追加 by @sota1235 in https://github.com/sota1235/seiton/pull/32
+- 検索可能なコンボボックスUIの導入と共有コンポーネント化 by @sota1235 in https://github.com/sota1235/seiton/pull/40
+- Location ページの Substance 情報に詳細ページへのリンクを追加 by @sota1235 in https://github.com/sota1235/seiton/pull/41
+- fix: Location詳細ページで識別子が長い場合にバッジが潰れる問題を修正 by @sota1235 in https://github.com/sota1235/seiton/pull/42
+- refactor: Deploy Key を Substance として扱うリファクタリング by @sota1235 in https://github.com/sota1235/seiton/pull/45
+- fix: GitHub Scannerのページネーション追加とエラーハンドリング改善 by @sota1235 in https://github.com/sota1235/seiton/pull/44
+- refactor: 「リスク」概念を廃止し「タスク」（動的導出）方式に変更 by @sota1235 in https://github.com/sota1235/seiton/pull/48
+- add: Inventoryページのタブにパーマリンク対応 by @sota1235 in https://github.com/sota1235/seiton/pull/47
+- Location 詳細ページの Substance 登録をダイアログ化 by @sota1235 in https://github.com/sota1235/seiton/pull/46
+- add: Substance の最終ローテーション日を手動編集可能にする by @sota1235 in https://github.com/sota1235/seiton/pull/50
+- fix: Substance詳細ページで長い識別子の表示崩れを修正 by @sota1235 in https://github.com/sota1235/seiton/pull/49
+- add: Substance一覧テーブルに紐付けステータス列を追加 by @sota1235 in https://github.com/sota1235/seiton/pull/51
+- add: タスクページに My Task フィルタボタンを追加 by @sota1235 in https://github.com/sota1235/seiton/pull/52
+- add: Location詳細ページの変更履歴を5件制限にし「もっと見る」リンクを追加 by @sota1235 in https://github.com/sota1235/seiton/pull/53
+- タスクページのUI表記を英語に統一 by @sota1235 in https://github.com/sota1235/seiton/pull/58
+- Permission ベースの認可基盤（RBAC）を実装 by @sota1235 in https://github.com/sota1235/seiton/pull/14
+- add: 認可基盤（RBAC）とユーザーロール管理機能を実装 by @sota1235 in https://github.com/sota1235/seiton/pull/60
+- refactor: Substance を Credential にリネーム by @sota1235 in https://github.com/sota1235/seiton/pull/62
+- feat: GitHubからチームを同期する仕組みを実装 (#59) by @sota1235 in https://github.com/sota1235/seiton/pull/61
+- add: GCP Scanner（Secret Manager + Service Account Keys）を実装 by @sota1235 in https://github.com/sota1235/seiton/pull/65
+- add: Credential にサービス・キータイプの階層構造を導入 by @sota1235 in https://github.com/sota1235/seiton/pull/70
+- refactor: GCP の表記を Google Cloud に統一 by @sota1235 in https://github.com/sota1235/seiton/pull/71
+- add: identity_credentials に configUrl カラムを追加し、スキャナーで設定ページ URL を保存する by @sota1235 in https://github.com/sota1235/seiton/pull/74
+- Integration 認証情報の DB 格納移行（暗号化対応） by @sota1235 in https://github.com/sota1235/seiton/pull/75
+- refactor: GitHub スキャン時に deploy key の Location・Link 作成を廃止 by @sota1235 in https://github.com/sota1235/seiton/pull/76
+- modify: Location と Credential の紐付けで N:N を許容する by @sota1235 in https://github.com/sota1235/seiton/pull/80
+- build(deps): Bump next from 16.1.6 to 16.2.3 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/79
+- build(deps): Bump drizzle-orm from 0.36.4 to 0.45.2 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/78
+- build(deps-dev): Bump vite from 6.4.1 to 6.4.2 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/77
+- build(deps): Bump next from 16.2.3 to 16.2.6 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/81
+- docs: 競合・類似プロダクト調査レポートを追加 by @sota1235 in https://github.com/sota1235/seiton/pull/88
+- build(deps-dev): Bump postcss from 8.5.6 to 8.5.10 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/82
+- build(deps): Bump ws from 8.19.0 to 8.20.1 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/83
+- build(deps): Bump axios from 1.13.6 to 1.16.1 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/84
+- build(deps): Bump protobufjs from 7.5.4 to 7.6.0 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/85
+- build(deps): Bump @tootallnate/once from 2.0.0 to 2.0.1 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/86
+- build(deps-dev): Bump vitest from 4.0.18 to 4.1.0 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/87
+- build(deps-dev): Bump vite from 6.4.2 to 6.4.3 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/89
+- build(deps): Bump vite from 7.3.1 to 8.0.16 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/90
+- build(deps): Bump next-auth from 5.0.0-beta.30 to 5.0.0-beta.32 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/91
+- build(deps): Bump next from 16.2.6 to 16.2.11 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/93
+- build(deps-dev): Bump postcss from 8.5.15 to 8.5.18 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/92
+- add: 任意ブランチをstaging環境に手動デプロイする仕組みを追加 by @sota1235 in https://github.com/sota1235/seiton/pull/95
+- fix: Next.jsのworkspace root推論エラーを修正 by @sota1235 in https://github.com/sota1235/seiton/pull/96
+- fix: apps/web Dockerイメージビルドの複数の不備を修正 by @sota1235 in https://github.com/sota1235/seiton/pull/97
+- chore: CI環境で検知されたtrust downgrade警告4件を個別除外 by @sota1235 in https://github.com/sota1235/seiton/pull/98
+- fix: jobs/*のDockerfileでpnpmバージョンを固定 by @sota1235 in https://github.com/sota1235/seiton/pull/99
+- fix: Cloud SQLのUnix socket接続でpostgresパッケージがDATABASE_URLを解釈できない問題を修正 by @sota1235 in https://github.com/sota1235/seiton/pull/100
+- docs: Phase 10-Aの進捗状況を実態に合わせて更新 by @sota1235 in https://github.com/sota1235/seiton/pull/101
+- build(deps): Bump postcss from 8.4.31 to 8.5.26 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/94
+- test(web): 未テストの API ルートにテストを追加しカバレッジ設定を統一する by @sota1235 in https://github.com/sota1235/seiton/pull/119
+- fix(web): Google OAuth ログインで email_verified を検証する by @sota1235 in https://github.com/sota1235/seiton/pull/113
+- fix(web): Internal API のシークレット比較をタイミングセーフにする by @sota1235 in https://github.com/sota1235/seiton/pull/111
+- fix(slack-app): ack 後の例外を握りつぶさずユーザーに通知する by @sota1235 in https://github.com/sota1235/seiton/pull/117
+- fix(web): main の CI が落ちている問題を修正する by @sota1235 in https://github.com/sota1235/seiton/pull/120
+- fix(web): credential 管理者 API に認可チェックを追加する by @sota1235 in https://github.com/sota1235/seiton/pull/114
+- fix(db): 他組織の user / team を参照できるテナント境界の穴を塞ぐ by @sota1235 in https://github.com/sota1235/seiton/pull/112
+- fix(db): 監査ログの書き込みをトランザクション内で行う by @sota1235 in https://github.com/sota1235/seiton/pull/118
+- fix: Slack「担当者に転送」が呼ぶ /api/internal/send-dm を実装する by @sota1235 in https://github.com/sota1235/seiton/pull/115
+- fix: 権限欄の入力を permissions jsonb の形に変換して送る by @sota1235 in https://github.com/sota1235/seiton/pull/116
+- docs: ノート（Note）による Credential / Location の束ね管理仕様を策定 by @sota1235 in https://github.com/sota1235/seiton/pull/121
+- feat: Location サービス / タイプの導入とサービス定義の Credential / Location 統合（Phase 12 + 13） by @sota1235 in https://github.com/sota1235/seiton/pull/122
+- fix: プリセットサービスのキータイプを backfill しロケーションとの混在を解消 by @sota1235 in https://github.com/sota1235/seiton/pull/124
+- タスクに Note 未紐付け Credential の紐付け・新規作成を促すタスクを追加 by @sota1235 in https://github.com/sota1235/seiton/pull/123
+- ci: staging デプロイで scanner / slack-app イメージも一括デプロイする by @sota1235 in https://github.com/sota1235/seiton/pull/125
+- slack-app: webへのリクエストにIAP通過用のGoogle-signed ID Tokenを付与 by @sota1235 in https://github.com/sota1235/seiton/pull/126
+- ci: staging ヘルスチェックに slack-app を追加し診断ログを強化する by @sota1235 in https://github.com/sota1235/seiton/pull/127
+- slack-app: IAP通過用トークンをself-signed JWT方式に変更 by @sota1235 in https://github.com/sota1235/seiton/pull/128
+- fix: IAPのself-signed JWTのaudienceをリクエストの完全なURL（パス込み）にする by @sota1235 in https://github.com/sota1235/seiton/pull/129
+- プリセットサービスの追加（Cloudflare / Claude / 1Password / Notion）と migration job でのシード実行 by @sota1235 in https://github.com/sota1235/seiton/pull/130
+- test: apps/web に Playwright による E2E テストを導入 by @sota1235 in https://github.com/sota1235/seiton/pull/131
+- feat: 1Password プリセットのロケーション対応と Location 詳細の編集・削除 by @sota1235 in https://github.com/sota1235/seiton/pull/132
+- fix(shared): admin に integration:update 権限を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/133
+- feat(integrations): 名称変更と認証情報の上書きに対応する by @sota1235 in https://github.com/sota1235/seiton/pull/134
+- fix(web): モバイル表示の崩れを修正 by @sota1235 in https://github.com/sota1235/seiton/pull/135
+- feat(web): ノートのメモを Markdown で記入・描画できるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/136
+- Location / Credential の作成時に管理者を設定できるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/137
+- feat: Location 詳細から実態（外部サービスの設定ページ）へ飛べるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/139
+- モーダルダイアログの定型を Dialog コンポーネントに集約する by @sota1235 in https://github.com/sota1235/seiton/pull/138
+- インテグレーション認証情報のセルフインベントリ（自動管理） by @sota1235 in https://github.com/sota1235/seiton/pull/140
+- feat: ユーザー向けドキュメントを /docs で配信し、セットアップ画面から導線を張る by @sota1235 in https://github.com/sota1235/seiton/pull/141
+- Google Cloud スキャンが 0 件で完了する問題の修正と診断スクリプトの追加 by @sota1235 in https://github.com/sota1235/seiton/pull/143
+- AWS スキャナー機能を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/142
+- Cloudflare インテグレーションを追加（Workers Secrets / Account API Token の自動スキャン） by @sota1235 in https://github.com/sota1235/seiton/pull/150
+- スキャン実行ログの閲覧機能を実装する by @sota1235 in https://github.com/sota1235/seiton/pull/151
+- feat(web): ユーザー向けドキュメントに目次サイドバーを追加 by @sota1235 in https://github.com/sota1235/seiton/pull/152
+- スキャンの非同期実行・定期実行を PostgreSQL キュー（pg-boss）で実装する by @sota1235 in https://github.com/sota1235/seiton/pull/153
+- chore(ci): GitHub Actions の実行時間を削減する by @sota1235 in https://github.com/sota1235/seiton/pull/156
+- 1Password インテグレーション（タグ発見 + 承認制の選択的アイテム同期） by @sota1235 in https://github.com/sota1235/seiton/pull/155
+- feat: Google Cloud キーレス連携（impersonation）— 認証基盤と接続 UI（Phase K1 + K2） by @sota1235 in https://github.com/sota1235/seiton/pull/154
+- IAM アクセスキーの最終使用日を取得する by @sota1235 in https://github.com/sota1235/seiton/pull/149
+- chore: next-env.d.ts を追跡対象から外し .gitignore を整理 by @sota1235 in https://github.com/sota1235/seiton/pull/161
+- feat: インテグレーション / サービスのアイコンを各画面に表示する by @sota1235 in https://github.com/sota1235/seiton/pull/163
+- feat: 自動検出 Credential の「存在」を同期し、発行元に存在する間はアーカイブを拒否する by @sota1235 in https://github.com/sota1235/seiton/pull/165
+- feat: Credential / Location のライフサイクルを 2 状態 + 導出モデルに再編する by @sota1235 in https://github.com/sota1235/seiton/pull/164
+- feat: Claude インテグレーション（Admin API による API キーの列挙と発行元ステータス同期） by @sota1235 in https://github.com/sota1235/seiton/pull/166
+- feat(web): インテグレーション一覧を行形式にし、操作を詳細ページへ移す by @sota1235 in https://github.com/sota1235/seiton/pull/169
+- refactor(scanner): 常駐worker を呼び出し駆動ドレインに変更しコストを削減する by @sota1235 in https://github.com/sota1235/seiton/pull/167
+- chore(deps-dev): Bump vitest from 4.1.0 to 4.1.11 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/170
+- chore(deps): Bump next from 16.2.11 to 16.3.3 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/171
+- docs: README を現状に合わせて更新し、docs/README.md に一覧を集約 by @sota1235 in https://github.com/sota1235/seiton/pull/172
+- fix: Google Cloud アイコンの表示崩れを修正 by @sota1235 in https://github.com/sota1235/seiton/pull/176
+- feat: Credential に任意の名前を付けて一覧で見分けられるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/177
+- chore(deps): Bump image-size from 2.0.2 to 2.0.4 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/174
+- 全ページに noindex を設定して検索エンジンにインデックスさせない by @sota1235 in https://github.com/sota1235/seiton/pull/178
+- pnpm を 12.8.1 に、Node.js を LTS（24）に揃える by @sota1235 in https://github.com/sota1235/seiton/pull/180
+- chore(deps): Bump axios from 1.13.6 to 1.20.0 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/184
+- chore(deps): Bump @grpc/grpc-js from 1.14.3 to 1.14.5 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/183
+- docs: CLAUDE.md の現状と食い違う記述を修正する by @sota1235 in https://github.com/sota1235/seiton/pull/179
+- chore(deps): Bump fast-uri from 3.1.5 to 3.1.8 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/182
+- seiton-deployer 向けの Octo STS 信頼ポリシーを追加する by @sota1235 in https://github.com/sota1235/seiton/pull/185
+- Octo STS 信頼ポリシーの subject 修正と、無関係な変更での CI スキップ by @sota1235 in https://github.com/sota1235/seiton/pull/186
+- pnpm 12 で web イメージのビルドが失敗する問題を修正する by @sota1235 in https://github.com/sota1235/seiton/pull/187
+- staging デプロイを seiton-deployer に移管し、本リポジトリのワークフローを削除する by @sota1235 in https://github.com/sota1235/seiton/pull/188
+- E2E を安定化する（一覧・ノート詳細の取得競合の修正と、CI の本番ビルド化） by @sota1235 in https://github.com/sota1235/seiton/pull/189
+- fix: GitHub チーム同期ダイアログの見出しに式がそのまま表示される問題を修正 by @sota1235 in https://github.com/sota1235/seiton/pull/190
+- remove: 参照されていないコード・ルート・依存関係を削除 by @sota1235 in https://github.com/sota1235/seiton/pull/191
+- refactor: Route Handler の定型処理を withAuth のオプションに集約する by @sota1235 in https://github.com/sota1235/seiton/pull/192
+- refactor: ダイアログ・フォーム・一覧で繰り返していた UI の定型を共通部品にまとめる by @sota1235 in https://github.com/sota1235/seiton/pull/193
+- refactor: Inbox のタスクカードとタスク取得クエリの重複をまとめる by @sota1235 in https://github.com/sota1235/seiton/pull/194
+- refactor: ほぼ同一だった管理者 API・変更履歴・手動 Location フォームを共通化する by @sota1235 in https://github.com/sota1235/seiton/pull/196
+- refactor: db サービス層の操作者の型と「取得して無ければ NOT_FOUND」をまとめる by @sota1235 in https://github.com/sota1235/seiton/pull/197
+- refactor: scanner の結果型・インテグレーション読み込み・Location upsert を共通化する by @sota1235 in https://github.com/sota1235/seiton/pull/198
+- chore(deps): next を 16.5.0 に更新 by @sota1235 in https://github.com/sota1235/seiton/pull/199
+- workflowの静的検査をactionlintからjactionlintに変える by @sota1235 in https://github.com/sota1235/seiton/pull/209
+- GHCRにイメージを公開するworkflowを追加する by @sota1235 in https://github.com/sota1235/seiton/pull/208
+- public化の準備をする by @sota1235 in https://github.com/sota1235/seiton/pull/217
+- 実装計画にGHCRへのイメージ公開を追記する by @sota1235 in https://github.com/sota1235/seiton/pull/218
+- chore(deps-dev): Bump vite from 6.4.3 to 6.4.6 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/222
+- chore(deps): Bump form-data from 4.0.5 to 4.0.7 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/221
+- chore(deps): Bump flatted from 3.3.3 to 3.6.1 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/220
+- chore(deps): Bump ajv from 6.12.6 to 6.15.0 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/219
+- chore(deps): Bump nanoid from 3.3.17 to 3.3.20 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/216
+- chore(deps): Bump @humanfs/node from 0.16.7 to 0.16.8 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/214
+- chore(deps): Bump proxy-addr from 2.0.7 to 2.0.8 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/213
+- chore(deps): Bump source-map-js from 1.2.1 to 1.3.0 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/212
+- chore(deps): Bump body-parser from 2.2.2 to 2.4.0 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/211
+- chore(deps): Bump postcss-selector-parser from 6.1.2 to 6.1.6 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/205
+- chore(deps): Bump protobufjs from 7.6.0 to 7.6.6 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/204
+- chore(deps): Bump ws from 8.20.1 to 8.23.2 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/203
+- chore(deps): Bump fast-uri from 3.1.8 to 3.1.9 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/202
+- chore(deps): Bump cross-spawn from 7.0.6 to 7.1.2 by @dependabot[bot] in https://github.com/sota1235/seiton/pull/200
+- docs: Claude Codeのルールと権限設定を実物に合わせる by @sota1235 in https://github.com/sota1235/seiton/pull/225
+- fix: GCPサービスアカウントキーのtypeを検証し、必要な項目だけを使う by @sota1235 in https://github.com/sota1235/seiton/pull/227
+- fix: インテグレーションの切断前に自組織の接続か確かめる by @sota1235 in https://github.com/sota1235/seiton/pull/228
+- add: AWS連携でExternalIdを渡し、画面に表示する by @sota1235 in https://github.com/sota1235/seiton/pull/230
+- refactor(audit): 監査ログの操作者を Actor 判別共用体に統一し api_token_id 列を追加 by @sota1235 in https://github.com/sota1235/seiton/pull/231
+- feat: API トークン（PAT）で API を呼び出せるようにする（Phase 14-1 サーバー側） by @sota1235 in https://github.com/sota1235/seiton/pull/233
+- fix: slack-app からの Internal API 呼び出しが /login へリダイレクトされるのを直す by @sota1235 in https://github.com/sota1235/seiton/pull/234
+- feat: CLI のブラウザログインを承認できるようにする（Phase 14-1 サーバー側） by @sota1235 in https://github.com/sota1235/seiton/pull/235
+- feat(cli): ログインと参照系コマンドを備えた seiton CLI を追加 by @sota1235 in https://github.com/sota1235/seiton/pull/236
+- feat(cli): 登録・更新コマンドと schema / agent-guide を追加 by @sota1235 in https://github.com/sota1235/seiton/pull/237
+- feat(cli): npm への公開ワークフローと利用者向けドキュメントを追加 by @sota1235 in https://github.com/sota1235/seiton/pull/238
+- feat(cli): IAP の通過設定をブラウザでの承認時に自動で受け取る by @sota1235 in https://github.com/sota1235/seiton/pull/239
+- docs: ローカル AI エージェント向け CLI の仕様書と実装計画（Phase 14）を追加 by @sota1235 in https://github.com/sota1235/seiton/pull/173
+- docs: 設計上の決定を記録する ADR を導入する by @sota1235 in https://github.com/sota1235/seiton/pull/240
+- docs: 仕様書と手順書を分け、実装とずれた記述を直す by @sota1235 in https://github.com/sota1235/seiton/pull/241
+- docs: リスク評価とポリシーを廃止した経緯を ADR に残す by @sota1235 in https://github.com/sota1235/seiton/pull/242
+- fix(cli): 公開前の確認でビルドを必ず実行し、初回公開の手順を直す by @sota1235 in https://github.com/sota1235/seiton/pull/243
+- Inventory の絞り込みを URL に残し、プリセットに Sentry とアイコンを追加する by @sota1235 in https://github.com/sota1235/seiton/pull/245
+- feat: プリセットサービスに Datadog を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/246
+- docs: Anthropic 連携のキーレス化の設計書と ADR を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/247
+- Inventory をサービスのタイプでも絞り込めるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/248
+- プリセットサービスに LaunchDarkly / Zendesk / Braze / Netlify / Elastic Cloud を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/249
+- 紐付ける Credential / Location をサービスとタイプで絞り込めるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/250
+- ノートに追加する Credential をサービスとキータイプで絞り込めるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/251
+- Secret Manager API が無効なだけで Google Cloud のスキャン全体が失敗しないようにする by @sota1235 in https://github.com/sota1235/seiton/pull/252
+- Secret Manager API が無効になったプロジェクトの Location をアーカイブし、中身の掃除を案内する by @sota1235 in https://github.com/sota1235/seiton/pull/254
+- 1 つのプロジェクトの取得失敗で、Google Cloud のキーの消失検知が全体で止まらないようにする by @sota1235 in https://github.com/sota1235/seiton/pull/255
+- 期限が近い・有効期限が切れた Credential を Inbox に出す by @sota1235 in https://github.com/sota1235/seiton/pull/256
+- 期限が近い・過ぎた Credential を 1 日 1 回 Slack に通知する by @sota1235 in https://github.com/sota1235/seiton/pull/257
+- Slack 通知のチャンネルを検索して選べるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/258
+- チームごとに Slack の通知チャンネルを設定できるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/259
+- 社外と共有している Slack チャンネルを除外し、通知チャンネルのレビュー指摘を直す by @sota1235 in https://github.com/sota1235/seiton/pull/260
+- Cloudflare の Account API Token の最終使用日時を取り込む by @sota1235 in https://github.com/sota1235/seiton/pull/262
+- feat(web): 一覧と変更履歴を名前で読めるようにし、取得失敗を明示する by @sota1235 in https://github.com/sota1235/seiton/pull/263
+- feat(web): デザインシステムの土台を作り、新しい違反を lint で止める by @sota1235 in https://github.com/sota1235/seiton/pull/264
+- Task と Inventory の一覧を、名前と状態が先に目に入る形にする by @sota1235 in https://github.com/sota1235/seiton/pull/265
+- Credential と Location の詳細画面を、共通の部品で読みやすくする by @sota1235 in https://github.com/sota1235/seiton/pull/266
+- Notes・Teams・Users の画面を、共通の部品にそろえる by @sota1235 in https://github.com/sota1235/seiton/pull/267
+- Integrations・スキャン履歴・Settings の画面を、共通の部品にそろえる by @sota1235 in https://github.com/sota1235/seiton/pull/268
+- Settings をサービス・API トークン・組織の 3 つのタブに分ける by @sota1235 in https://github.com/sota1235/seiton/pull/269
+- feat: プリセットサービスに Atlassian を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/270
+- 要対応タスクの導出を packages/db に移し、外部の Issue との連携の仕様を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/271
+- feat: OpenAI インテグレーションを追加する by @sota1235 in https://github.com/sota1235/seiton/pull/272
+- chore(deps): 脆弱性の修正を含む間接依存 7 つをまとめて更新する by @sota1235 in https://github.com/sota1235/seiton/pull/273
+- feat: Devin インテグレーションを追加する by @sota1235 in https://github.com/sota1235/seiton/pull/274
+- chore(deps): 残りの脆弱性を直し、pnpm を 12.30.1 に上げる by @sota1235 in https://github.com/sota1235/seiton/pull/275
+- feat: プリセットサービスに Box を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/276
+- 管理者同士が同時に降格し合っても、管理者が 0 人にならないようにする by @sota1235 in https://github.com/sota1235/seiton/pull/278
+- feat: プリセットサービスに App Store Connect を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/277
+- feat: プリセットサービスに SendGrid を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/280
+- feat: Task 画面から GitHub の Issue を作れるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/279
+- feat: プリセットサービスに PagerDuty を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/283
+- feat: プリセットサービスに Apple Developer を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/282
+- feat: AWS と Google Cloud の無効化されたキーの状態を保存し、漏洩キーの突合の設計を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/284
+- feat: 組織を作れる人を環境変数で指定し、参加できるドメインを画面で選べるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/281
+- feat: ユーザーを招待できるようにし、組織への参加のしかたを設定で選べるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/287
+- feat: GitHub の Issue と状態を双方向に同期する by @sota1235 in https://github.com/sota1235/seiton/pull/285
+- feat: ユーザーを組織から外せるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/288
+- feat: gitleaks が見つけた漏洩キーの場所を取り込めるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/289
+- feat: AWS の 1 つの接続で複数リージョンをスキャンできるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/291
+- feat: プリセットサービスを点検する skill を追加し、6 サービスを更新する by @sota1235 in https://github.com/sota1235/seiton/pull/286
+- feat: seiton CLI を MCP サーバーとして使えるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/293
+- feat: 漏洩したキーを Task 画面に出し、対応不要にできるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/292
+- feat: アカウントなしで見られる読み取り専用のデモを追加する by @sota1235 in https://github.com/sota1235/seiton/pull/294
+- feat: CLI と MCP で、文章に紛れたキーの値を送信前に拒否する by @sota1235 in https://github.com/sota1235/seiton/pull/295
+- feat: 画面と API でも、文章に紛れたキーの値を保存前に拒否する by @sota1235 in https://github.com/sota1235/seiton/pull/296
+- docs: 公開デモの手順書を、公開後の内容に直す by @sota1235 in https://github.com/sota1235/seiton/pull/297
+- feat: CLI のログアウトと再ログインで、不要になったトークンを失効する by @sota1235 in https://github.com/sota1235/seiton/pull/299
+- feat: CLI のログインを、短命なアクセストークンとリフレッシュトークンにする by @sota1235 in https://github.com/sota1235/seiton/pull/300
+- feat: ログインと入口の判定を Lean で証明し、未ログインで全ページを開けないことを検査する by @sota1235 in https://github.com/sota1235/seiton/pull/298
+- feat: Anthropic にキーレスで接続できるようにする（既定では無効） by @sota1235 in https://github.com/sota1235/seiton/pull/301
+- feat: 接続先のラベルから Location のオーナーチームと管理者を設定する by @sota1235 in https://github.com/sota1235/seiton/pull/303
+- ci: E2E ジョブの準備を並列にし、並列数を runner に合わせる by @sota1235 in https://github.com/sota1235/seiton/pull/302
+- fix: ロールの変更を再ログインなしで画面に反映し、.dockerignore を追加する by @sota1235 in https://github.com/sota1235/seiton/pull/304
+- fix: セキュリティレビューの残り 5 件に対応する by @sota1235 in https://github.com/sota1235/seiton/pull/308
+- fix: 取得に失敗したシークレットをアーカイブしないようにし、組織の分離のテストを足す by @sota1235 in https://github.com/sota1235/seiton/pull/309
+- test: 組織の分離の確認漏れを機械的に防ぎ、テストの決まりを文書にする by @sota1235 in https://github.com/sota1235/seiton/pull/310
+- docs: Slack ワークスペースを組織間で共有する前提を ADR に残す by @sota1235 in https://github.com/sota1235/seiton/pull/311
+- fix: Slack の登録でチェックした Location だけを紐付け、Credential の編集で空にした項目を消す by @sota1235 in https://github.com/sota1235/seiton/pull/312
+- fix: 同じ識別子の Location が多くても、Slack の登録画面を開けるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/313
+- fix: キーの値の検出が長い入力で止まらないようにし、ExternalId の条件がない AWS のロールはスキャンしない by @sota1235 in https://github.com/sota1235/seiton/pull/314
+- feat: 古いキーの情報を新しいキーに引き継げるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/315
+- fix: 変更と変更履歴を同じトランザクションで記録する by @sota1235 in https://github.com/sota1235/seiton/pull/316
+- test: スキャンの取得失敗で台帳から消えないことを、残りの 4 連携でも実 DB で確かめる by @sota1235 in https://github.com/sota1235/seiton/pull/317
+- fix: JSON として読めないボディに 500 ではなく 400 を返す by @sota1235 in https://github.com/sota1235/seiton/pull/318
+- feat: Slack で操作した人を seiton のメンバーに対応付ける by @sota1235 in https://github.com/sota1235/seiton/pull/319
+- fix: キー名に入った値と大きすぎる permissions.details を拒否し、ExternalId を確かめていない AWS の接続を調べられるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/320
+- feat: 未紐付けの Location の情報の入力を Slack の DM で依頼する by @sota1235 in https://github.com/sota1235/seiton/pull/321
+- fix: 再試行待ちと手動のスキャンが重なっても、同じ接続のスキャンを並走させない by @sota1235 in https://github.com/sota1235/seiton/pull/322
+- fix: 50 文字を超える名前の GitHub チームを選ぶと、同期全体が失敗するのを直す by @sota1235 in https://github.com/sota1235/seiton/pull/323
+- feat: 期限が近い・過ぎた Credential を管理者に Slack の DM で送る by @sota1235 in https://github.com/sota1235/seiton/pull/324
+- fix: 21 件目以降のスキャン履歴を読み込めないのを直し、E2E のなかった画面操作をテストする by @sota1235 in https://github.com/sota1235/seiton/pull/325
+- refactor: 接続の作成と切断の DB 更新をサービス層へ移す by @sota1235 in https://github.com/sota1235/seiton/pull/326
+- feat: API トークンごとに呼び出しの回数を制限する by @sota1235 in https://github.com/sota1235/seiton/pull/327
+- feat: 接続の作成と切断を変更履歴に残す by @sota1235 in https://github.com/sota1235/seiton/pull/328
+- feat: 入力の依頼で、1 人が 1 時間に送れる DM を 30 件までにする by @sota1235 in https://github.com/sota1235/seiton/pull/329
+- fix: 切断後に預かった鍵が残るのを防ぎ、GitHub の App ID を数字に限る by @sota1235 in https://github.com/sota1235/seiton/pull/330
+- feat: 接続の変更履歴を画面で確認できるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/332
+- perf: タスク一覧を 50 件ずつ取得して表示する by @sota1235 in https://github.com/sota1235/seiton/pull/333
+- docs: セルフホスティングのガイドを追加する（Google Cloud） by @sota1235 in https://github.com/sota1235/seiton/pull/331
+- ci: CLI のリリース PR とタグ付けを tagpr で自動化する by @sota1235 in https://github.com/sota1235/seiton/pull/334
