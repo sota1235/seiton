@@ -184,7 +184,7 @@ scanner に `POST /sync/issues` を足し、Cloud Scheduler から 5 分ごと�
 - Task の行に「Issue を作成」のボタンを置く。紐付けがあれば、代わりに Issue の番号と担当者を出す
 - Issue が閉じていて未解消のときは、次のスキャンで確認されることを添える。開いているのが普通なので、開いていることは出さない
 - 接続の画面に、同期に失敗した理由を出す
-- チームのラベルは、チームの画面で設定する（`PUT /api/teams/:teamId/issue-labels`）。接続中の種別ごとに 1 行で並べ、Issue 用の接続がなければ項目を出さない。変更はチームの監査ログに残す
+- チームのラベルは、チームの画面で設定する（`PUT /api/teams/:teamId/issue-labels`）。接続中の種別ごとに、Issue の作成先（`destination`。GitHub ではリポジトリ）とラベルを並べ、Issue 用の接続がなければ項目を出さない。変更はチームの監査ログに残す
 - 既定のラベルは、接続の画面で設定する（`PUT /api/integrations/:id/issue-labels`）。変更は接続の監査ログに残す
 - 切断すると同期中の紐付けを終える（§3）。GitHub の Issue はそのまま残る
 

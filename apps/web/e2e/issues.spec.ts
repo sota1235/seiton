@@ -430,9 +430,10 @@ test.describe('GitHub Issues', () => {
     expect(denied.status()).toBe(403)
 
     await page.goto(`/teams/${mine.id}`)
-    await expect(section.getByText('未設定')).toBeVisible()
-    await section.getByRole('button', { name: 'GitHub Issues のラベルを変更する' }).click()
+    await expect(section.getByRole('link', { name: REPOSITORY })).toBeVisible()
+    await section.getByRole('button', { name: 'GitHub Issues のラベルを変更' }).click()
     const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText(REPOSITORY)).toBeVisible()
     const input = dialog.getByRole('textbox', { name: 'ラベル' })
     await input.fill('a'.repeat(51))
     await dialog.getByRole('button', { name: '保存する' }).click()
