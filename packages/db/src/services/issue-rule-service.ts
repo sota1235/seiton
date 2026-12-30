@@ -3,8 +3,10 @@ import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import {
   ISSUE_INTEGRATION_TYPES,
   isIssueIntegrationType,
+  issueDestinationOf,
   issueLabelsError,
   uniqueIssueLabels,
+  type IssueDestination,
   type IssueIntegrationType,
 } from '@seiton/shared'
 import { db } from '../index'
@@ -60,7 +62,15 @@ async function replaceLabels(tx: Tx, key: RuleKey, labels: string[]): Promise<st
   return before
 }
 
-export type TeamIssueLabels = { integrationType: IssueIntegrationType; labels: string[] }
+export type TeamIssueLabels = {
+  integrationType: IssueIntegrationType
+  /** Issue を作る先。接続ごとに 1 つで、チームでは変えられない */
+  destination: IssueDestination | null
+  labels: string[]
+}
+
+const hasIssueIntegrationType = <T extends { type: string }>(row: T): row is T & { type: IssueIntegrationType } =>
+  isIssueIntegrationType(row.type)
 
 export async function getTeamIssueLabels(requester: TeamRequester): Promise<{
   canManage: boolean
@@ -71,20 +81,21 @@ export async function getTeamIssueLabels(requester: TeamRequester): Promise<{
   const { organizationId, teamId } = requester
   const [connected, canManage] = await Promise.all([
     db
-      .selectDistinct({ type: integrations.type })
+      .select({ type: integrations.type, config: integrations.config })
       .from(integrations)
       .where(and(
         eq(integrations.organizationId, organizationId),
         inArray(integrations.type, [...ISSUE_INTEGRATION_TYPES]),
         ne(integrations.status, 'disconnected'),
-      )),
+      ))
+      .orderBy(integrations.type),
     canManageTeam(requester),
   ])
-  const types = ISSUE_INTEGRATION_TYPES.filter((type) => connected.some((row) => row.type === type))
   return {
     canManage,
-    integrations: await Promise.all(types.map(async (integrationType) => ({
+    integrations: await Promise.all(connected.filter(hasIssueIntegrationType).map(async ({ type: integrationType, config }) => ({
       integrationType,
+      destination: issueDestinationOf(integrationType, config),
       labels: await readLabels({ organizationId, integrationType, teamId }),
     }))),
   }

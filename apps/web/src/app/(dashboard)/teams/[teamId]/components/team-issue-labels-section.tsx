@@ -42,18 +42,18 @@ export function TeamIssueLabelsSection({ teamId }: { teamId: string }) {
         <TeamIssueLabels
           items={loaded.integrations}
           canManage={loaded.canManage}
-          onSave={(item) =>
+          onSave={(value) =>
             fetch(apiPath, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(item),
+              body: JSON.stringify(value),
             })
           }
           onSaved={(saved) =>
             setLoaded({
               ...loaded,
               integrations: loaded.integrations.map((item) =>
-                item.integrationType === saved.integrationType ? saved : item,
+                item.integrationType === saved.integrationType ? { ...item, ...saved } : item,
               ),
             })
           }

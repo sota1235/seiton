@@ -6,7 +6,7 @@ const meta = {
   component: TeamIssueLabels,
   tags: ['autodocs'],
   args: {
-    items: [{ integrationType: 'github_issues', labels: ['security', 'team:platform'] }],
+    items: [{ integrationType: 'github_issues', destination: { name: 'my-org/security-tasks', url: 'https://github.com/my-org/security-tasks' }, labels: ['security', 'team:platform'] }],
     canManage: true,
     onSave: async () => Response.json({}),
     onSaved: () => {},
@@ -18,6 +18,6 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
-export const Empty: Story = { args: { items: [{ integrationType: 'github_issues', labels: [] }] } }
+export const Empty: Story = { args: { items: [{ integrationType: 'github_issues', destination: null, labels: [] }] } }
 
 export const ReadOnly: Story = { args: { canManage: false } }

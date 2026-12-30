@@ -318,7 +318,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | `POST` | `/api/teams/:teamId/slack-channels` | 通知チャンネルの追加（body: `{ channelId }`）。admin とチームのメンバーのみ・セッション専用 |
 | `DELETE` | `/api/teams/:teamId/slack-channels/:channelId` | 通知チャンネルの削除。admin とチームのメンバーのみ・セッション専用 |
 | `GET` | `/api/teams/:teamId/slack-channel-options` | 追加できる Slack チャンネル（`?refresh=true` で取り直す）。admin とチームのメンバーのみ・セッション専用 |
-| `GET` | `/api/teams/:teamId/issue-labels` | 接続中の Issue 連携の種別ごとの、チームのラベル（`integrations`）と、呼び出し元が変更できるか（`canManage`） |
+| `GET` | `/api/teams/:teamId/issue-labels` | 接続中の Issue 連携の種別ごとの、Issue の作成先とチームのラベル（`integrations`）と、呼び出し元が変更できるか（`canManage`） |
 | `PUT` | `/api/teams/:teamId/issue-labels` | 1 つの種別について、チームのラベルを置き換える（body: `{ integrationType, labels: string[] }`）。admin とチームのメンバーのみ・セッション専用 |
 | `POST` | `/api/cli/auth/authorize` | CLI のブラウザログインの承認（body: `{ name, scope, expiresInDays, codeChallenge }`）。一度きりのコードを返す。セッション専用 |
 | `POST` | `/api/cli/auth/exchange` | コードを API トークンに交換（body: `{ code, codeVerifier }`）。セッション不要で、コードと PKCE で認証する。無効なら 400（`code`: `INVALID_CODE`）、有効なトークンの上限に達していれば 409 |
