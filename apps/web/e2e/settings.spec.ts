@@ -167,11 +167,15 @@ test.describe('サービス設定', () => {
     })
   })
 
-  test('プリセットサービスの一覧が表示される', async ({ page }) => {
+  test('有効にする権限がなければ、有効なサービスだけを表示する', async ({ browser }) => {
+    const member = await browser.newContext({ storageState: MEMBER_STORAGE_STATE_PATH })
+    const page = await member.newPage()
     await page.goto('/settings/services')
 
-    await expect(page.getByText('プリセットサービス')).toBeVisible()
-    await expect(page.getByText('GitHub', { exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: '有効なサービス' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'プリセットから追加' })).toBeHidden()
+    await expect(page.getByRole('button', { name: 'カスタムサービスを追加' })).toBeHidden()
+    await member.close()
   })
 
   test('カスタムサービスを作成し、タイプを追加してから削除できる', async ({ page }) => {
@@ -179,14 +183,17 @@ test.describe('サービス設定', () => {
     await page.goto('/settings/services')
 
     // カスタムサービスを作成
-    await page.getByRole('button', { name: 'サービスを追加' }).click()
+    await page.getByRole('button', { name: 'カスタムサービスを追加' }).click()
     const addDialog = page.getByRole('dialog')
     await expect(addDialog.getByText('カスタムサービスを追加')).toBeVisible()
     await addDialog.getByPlaceholder('例: Stripe').fill(serviceName)
     await addDialog.getByRole('button', { name: '追加する' }).click()
 
-    const serviceRow = page.getByTestId('service-row').filter({ hasText: serviceName })
-    await expect(serviceRow).toBeVisible()
+    const serviceRow = page
+      .getByRole('region', { name: '有効なサービス' })
+      .getByTestId('service-row')
+      .filter({ hasText: serviceName })
+    await expect(serviceRow.getByText('カスタム', { exact: true })).toBeVisible()
 
     // 管理ダイアログでキータイプ・ロケーションタイプを追加
     await serviceRow.getByRole('button', { name: 'タイプを管理する' }).click()
@@ -220,11 +227,26 @@ test.describe('サービス設定', () => {
     const typeName = uniqueName('Token')
 
     await page.goto('/settings/services')
-    const row = page
-      .getByTestId('service-row')
-      .filter({ has: page.getByText(presetName, { exact: true }) })
-    await row.getByRole('button', { name: '有効化する' }).click()
-    await row.getByRole('button', { name: 'タイプを管理する' }).click()
+    const rowIn = (section: string) =>
+      page
+        .getByRole('region', { name: section })
+        .getByTestId('service-row')
+        .filter({ has: page.getByText(presetName, { exact: true }) })
+    const activeRow = rowIn('有効なサービス')
+    const addableRow = rowIn('プリセットから追加')
+    await expect(addableRow).toBeVisible()
+    await expect(activeRow).toBeHidden()
+
+    // 押した行はその場に残って結果を示し、有効なサービスにも加わる
+    await addableRow.getByRole('button', { name: '有効化する' }).click()
+    await expect(addableRow.getByRole('status')).toHaveText('有効にしました')
+    await expect(activeRow).toBeVisible()
+    // 開き直すと、有効なサービスだけに出る
+    await page.reload()
+    await expect(activeRow).toBeVisible()
+    await expect(addableRow).toBeHidden()
+
+    await activeRow.getByRole('button', { name: 'タイプを管理する' }).click()
 
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('キータイプ名').fill(typeName)
@@ -237,7 +259,8 @@ test.describe('サービス設定', () => {
 
     await dialog.getByRole('button', { name: 'サービスを無効化する' }).click()
     await expect(dialog).toBeHidden()
-    await expect(row.getByRole('button', { name: '有効化する' })).toBeVisible()
+    await expect(addableRow.getByRole('button', { name: '有効化する' })).toBeVisible()
+    await expect(activeRow).toBeHidden()
   })
 
   test('使用中のタイプとサービスは削除できず、理由を表示する', async ({ page, request }) => {
