@@ -9,7 +9,7 @@ API による自動スキャンが困難な SaaS（例: Notion）の管理画面
 3. popup が `POST /api/extension/sync/preview` の差分（新規 / 更新 / 変更なし / 重複疑い / 消失）を表示し、ユーザーが同期対象を承認する
 4. 承認された候補のみ `POST /api/extension/sync/apply` で書き込まれる
 
-常駐 content script は持たない（`activeTab` + ユーザー起点の注入のみ）。認証は seiton の NextAuth セッション Cookie に相乗りし、サーバー側は Origin allowlist（既定はこの拡張の固定 ID のみ。`EXTENSION_ALLOWED_ORIGINS` で置き換え可）+ カスタムヘッダで CSRF を防ぐ。seiton の接続先はオプションページで実行時に切り替えられる（`optional_host_permissions`、後述）。
+常駐 content script は持たない。ページの読み取りは `activeTab` + ユーザー起点の注入のみで行う。認証は seiton の NextAuth セッション Cookie に相乗りし、サーバー側は Origin allowlist（既定はこの拡張の固定 ID のみ。`EXTENSION_ALLOWED_ORIGINS` で置き換え可）+ カスタムヘッダで CSRF を防ぐ。seiton の接続先はオプションページで実行時に切り替えられる（`optional_host_permissions`、後述）。
 
 ## セキュリティ契約（最重要）
 
@@ -38,6 +38,14 @@ Notion の現行一覧ページ（`app.notion.com/developers/connections`）は�
 対象のページ（アダプタの `listPages`）でのアイコンの切り替えは、`chrome.declarativeContent` のルールで行う（`src/lib/target-page-icon.ts`）。判定は Chrome が行い、拡張はページの URL も内容も読まない。アダプタを追加すれば自動で対象になる。
 
 元の画像は `assets/*.svg`。変更したら `public/icon/`（16 / 32 / 48 / 128px）と `public/icon-target/`（16 / 32px）の PNG を書き出し直す。
+
+## 同期の案内
+
+popup の「同期の案内を表示する」かオプションページでオンにすると、対象のページの右上にカードが出る（既定はオフ）。オンにするときに SaaS への権限を要求する。出す条件とセキュリティ上の決まりは `docs/specs/spec-extension-sync.md` §2.1・§3.3 を参照。
+
+- `src/lib/prompt-controller.ts` — 出すか消すかの判断（background）
+- `src/lib/sync-prompt.ts` — 出す時期の判定と記録
+- `src/entrypoints/prompt.content.ts` / `src/lib/prompt-card.ts` — ページに注入するカード
 
 ## 開発
 
@@ -80,3 +88,4 @@ pnpm --filter @seiton/extension run test         # Vitest（アダプタは fixt
 2. `chrome://extensions` → デベロッパーモード → 「パッケージ化されていない拡張機能を読み込む」→ `.output/chrome-mv3/` を選択し、拡張 ID が `ooekohaokclpmkoofgilidblkdekfceb` であることを確認する
 3. 拡張のオプションページで接続先を staging の URL に変更して保存し、アクセス許可ダイアログを許可する
 4. seiton にログイン → Settings で Notion プリセットを有効化 → Notion の Connections（`app.notion.com/developers/connections`）を開き、アイコンが緑に変わることを確認 → popup からスキャン → プレビュー → 同期 → seiton の Inventory に反映されることを確認
+5. オプションページで Notion の案内をオンにする → 同期していないほうの一覧ページを開き、右上にカードが出ることと、「同期を確認」で popup が開くことを確認する

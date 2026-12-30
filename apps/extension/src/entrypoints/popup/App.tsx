@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { adapters, findAdapter } from '../../adapters/registry'
 import { EXTENSION_DOWNLOAD_PAGE_PATH, type SyncApplyResult, type SyncPreviewResult } from '@seiton/shared'
-import { findAdapter } from '../../adapters/registry'
 import type { SessionInfo } from '../../lib/api-client'
 import { getBaseUrl } from '../../lib/config'
-import { hasHostPermission, requestHostPermission } from '../../lib/permissions'
+import { hasHostPermission, requestHostPermission, requestPromptAccess } from '../../lib/permissions'
 import type {
   ApplyResponse,
   BackgroundRequest,
@@ -15,6 +15,7 @@ import type {
 } from '../../lib/messages'
 import { buildSyncPayload } from '../../lib/payload'
 import { formatDiagnostics } from '../../lib/diagnostics'
+import { promptOrigins } from '../../lib/sync-prompt'
 import { isOlderVersion } from '../../lib/version'
 import type { SyncPayload } from '../../schemas/sync-payload'
 
@@ -130,6 +131,8 @@ export function App() {
   const [diagnostics, setDiagnostics] = useState<string | null>(null)
   const handleDiagnose = useCallback(async () => {
     setDiagnostics('診断中…')
+    // 任意の権限はユーザー操作の中でしか要求できない。断られても Cookie 以外は診断できる
+    await chrome.permissions.request({ permissions: ['cookies'] }).catch(() => false)
     const res: DiagnoseResponse = await send({ type: 'seiton:diagnose' })
     setDiagnostics(res.ok ? formatDiagnostics(res.data) : `診断に失敗しました: ${res.error.message}`)
   }, [])
@@ -157,6 +160,24 @@ export function App() {
 
   const adapter = useMemo(() => (tabInfo ? findAdapter(tabInfo.url) : null), [tabInfo])
 
+  // 案内がオンかどうかは、SaaS への権限があるかで決まる
+  const serviceOrigins = useMemo(
+    () => promptOrigins(adapters.filter((a) => a.servicePresetName === adapter?.servicePresetName)),
+    [adapter],
+  )
+  const [promptEnabled, setPromptEnabled] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (serviceOrigins.length === 0) return
+    void chrome.permissions.contains({ origins: serviceOrigins }).then(setPromptEnabled)
+  }, [serviceOrigins])
+  const handleEnablePrompt = useCallback(async () => {
+    try {
+      setPromptEnabled(await requestPromptAccess(serviceOrigins))
+    } catch (err) {
+      setError(`アクセス許可を要求できませんでした: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }, [serviceOrigins])
+
   const handleScan = useCallback(async () => {
     if (!tabInfo || !session) return
     setBusy(true)
@@ -173,7 +194,11 @@ export function App() {
 
       const built = buildSyncPayload(scanRes.data, session.user.id)
       setPayload(built)
-      const previewRes = await send<SyncPreviewResult>({ type: 'seiton:preview', payload: built })
+      const previewRes = await send<SyncPreviewResult>({
+        type: 'seiton:preview',
+        adapterId: scanRes.data.adapter.id,
+        payload: built,
+      })
       if (!previewRes.ok) {
         setError(previewRes.error.message)
         return
@@ -195,12 +220,13 @@ export function App() {
   }, [tabInfo, session])
 
   const handleApply = useCallback(async () => {
-    if (!payload) return
+    if (!payload || !scan) return
     setBusy(true)
     setError(null)
     try {
       const res: ApplyResponse = await send({
         type: 'seiton:apply',
+        adapterId: scan.adapter.id,
         payload: { ...payload, approvedExternalIds: [...selected] },
       })
       if (!res.ok) {
@@ -216,7 +242,7 @@ export function App() {
     } finally {
       setBusy(false)
     }
-  }, [payload, selected])
+  }, [payload, scan, selected])
 
   const toggle = useCallback((externalId: string) => {
     setSelected((prev) => {
@@ -347,6 +373,20 @@ export function App() {
           <button style={styles.button} onClick={() => void handleScan()} disabled={busy}>
             {busy ? 'スキャン中…' : 'このページをスキャン'}
           </button>
+        </div>
+      )}
+
+      {adapter && !preview && promptEnabled === false && (
+        <div style={styles.section}>
+          <button
+            style={{ ...styles.button, background: '#fff', color: '#111827' }}
+            onClick={() => void handleEnablePrompt()}
+          >
+            同期の案内を表示する
+          </button>
+          <p style={styles.muted}>
+            {adapter.servicePresetName} の対象のページを開いたとき、最後の確認から 30 日たっていれば右上でお知らせします。{adapter.servicePresetName} へのアクセス許可を Chrome が確認します。
+          </p>
         </div>
       )}
 

@@ -1,6 +1,9 @@
 import { EXTENSION_CLIENT_HEADER, EXTENSION_CLIENT_HEADER_VALUE } from '@seiton/shared'
 import { originPatternFor } from './origin'
 
+/** 応答しない接続先を待つ間に Service Worker が止められると、結果を返せず cookies 権限も返せない */
+const PROBE_TIMEOUT_MS = 10_000
+
 /**
  * 接続トラブルの切り分け用レポート。popup からコピーして共有できるテキストを作る。
  * Cookie は名前と属性だけを扱い、値は絶対に読まない・載せない
@@ -58,7 +61,11 @@ export function summarizeCookies(cookies: chrome.cookies.Cookie[], nowMs: number
 
 async function probe(fetchFn: typeof fetch, url: string, init: RequestInit): Promise<ProbeResult> {
   try {
-    const res = await fetchFn(url, { ...init, redirect: 'manual' })
+    const res = await fetchFn(url, {
+      ...init,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    })
     let bodySnippet: string | null = null
     const contentType = res.type === 'opaqueredirect' ? null : res.headers.get('content-type')
     // 成功した応答（session）には氏名とメールアドレスが入るため、本文を載せるのはエラーのときだけにする
