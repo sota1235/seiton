@@ -2,9 +2,44 @@ import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { getBaseUrl, setBaseUrl } from '../../lib/config'
 import { InvalidBaseUrlError } from '../../lib/origin'
+import { adapters } from '../../adapters/registry'
+import { promptOrigins } from '../../lib/sync-prompt'
 import { hasHostPermission, requestHostPermission } from '../../lib/permissions'
 
 type PermissionState = 'unknown' | 'granted' | 'missing'
+
+/** 同期の案内のオン・オフ。状態は SaaS への権限の有無そのもので、別には保存しない */
+function PromptToggle({ serviceName }: { serviceName: string }) {
+  const origins = promptOrigins(adapters.filter((a) => a.servicePresetName === serviceName))
+  const [enabled, setEnabled] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    void chrome.permissions.contains({ origins }).then(setEnabled)
+  }, [serviceName])
+
+  const toggle = async (next: boolean) => {
+    setError(null)
+    try {
+      if (next) await chrome.permissions.request({ origins })
+      else await chrome.permissions.remove({ origins })
+    } catch (err) {
+      setError(`変更できませんでした: ${err instanceof Error ? err.message : String(err)}`)
+    }
+    setEnabled(await chrome.permissions.contains({ origins }))
+  }
+
+  return (
+    <div>
+      <label>
+        <input type="checkbox" checked={enabled} onChange={(e) => void toggle(e.target.checked)} /> {serviceName}
+      </label>
+      {error && <p style={{ color: '#b91c1c', fontSize: 13 }}>{error}</p>}
+    </div>
+  )
+}
+
+const serviceNames = [...new Set(adapters.map((adapter) => adapter.servicePresetName))]
 
 function Options() {
   const [value, setValue] = useState('')
@@ -106,6 +141,13 @@ function Options() {
           {message.text}
         </p>
       )}
+      <h2 style={{ fontSize: 15, marginTop: 24 }}>同期の案内</h2>
+      <p style={{ color: '#6b7280', fontSize: 12 }}>
+        オンにしたサービスでは、同期の対象のページを開いたときに、最後の確認から 30 日たっていれば右上でお知らせします。オンにするとき、そのサービスへのアクセス許可を Chrome が確認します。「閉じる」や「このページでは表示しない」を取り消すには、オフにしてからオンに戻してください。
+      </p>
+      {serviceNames.map((name) => (
+        <PromptToggle key={name} serviceName={name} />
+      ))}
     </div>
   )
 }

@@ -10,8 +10,8 @@ import type { SyncApplyPayload, SyncPayload } from '../schemas/sync-payload'
 export type BackgroundRequest =
   | { type: 'seiton:session' }
   | { type: 'seiton:scan'; tabId: number }
-  | { type: 'seiton:preview'; payload: SyncPayload }
-  | { type: 'seiton:apply'; payload: SyncApplyPayload }
+  | { type: 'seiton:preview'; adapterId: string; payload: SyncPayload }
+  | { type: 'seiton:apply'; adapterId: string; payload: SyncApplyPayload }
   | { type: 'seiton:diagnose' }
 
 export type ScanSuccess = {
@@ -36,10 +36,27 @@ export type ExtractionResultMessage = {
   url: string
 }
 
+/** 案内カード（content script）のボタン。open: popup を開く / snooze: しばらく出さない / hide: ずっと出さない */
+export type PromptAction = 'open' | 'snooze' | 'hide'
+export type PromptActionMessage = { type: 'seiton:prompt-action'; action: PromptAction }
+
+/** background が案内カードを消すときに送る */
+export const HIDE_PROMPT_MESSAGE = 'seiton:hide-prompt'
+
+export function isPromptActionMessage(message: unknown): message is PromptActionMessage {
+  const { type, action } = (message ?? {}) as { type?: unknown; action?: unknown }
+  return type === 'seiton:prompt-action' && (action === 'open' || action === 'snooze' || action === 'hide')
+}
+
 export function isExtractionResultMessage(message: unknown): message is ExtractionResultMessage {
   return (
     typeof message === 'object' &&
     message !== null &&
     (message as { type?: unknown }).type === 'seiton:extraction-result'
   )
+}
+
+/** 拡張自身の画面（popup など）からのメッセージか。ページに注入した content script は含まない */
+export function isFromExtensionPage(sender: { id?: string; url?: string }, extensionId: string): boolean {
+  return sender.id === extensionId && (sender.url?.startsWith(`chrome-extension://${extensionId}/`) ?? false)
 }

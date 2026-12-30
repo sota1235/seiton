@@ -1,0 +1,48 @@
+import { adapters, findAdapter } from '../adapters/registry'
+import { getBaseUrl } from './config'
+import { HIDE_PROMPT_MESSAGE, type PromptAction } from './messages'
+import { forgetDismissals, isPromptDue, promptOrigins, PromptStore, SNOOZE_MS } from './sync-prompt'
+
+export async function openPromptStore(): Promise<PromptStore> {
+  return new PromptStore(chrome.storage.local, await getBaseUrl())
+}
+
+/** タブの読み込みとページ内遷移のたびに、案内を出すか消すかを決める */
+export async function updatePrompt(tabId: number, url: string | undefined): Promise<void> {
+  // 案内をオンにしていないサイトの URL は、Chrome が拡張に渡さない
+  if (!url || !URL.canParse(url)) return
+  const origin = `${new URL(url).origin}/*`
+  if (!promptOrigins(adapters).includes(origin)) return
+  // popup を開いたタブは、案内がオフでも activeTab で URL が見えるため、オンかどうかは別に確かめる
+  if (!(await chrome.permissions.contains({ origins: [origin] }))) return
+
+  const adapter = findAdapter(url)
+  if (adapter && isPromptDue(await (await openPromptStore()).get(adapter.id), Date.now())) {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['content-scripts/prompt.js'] })
+  } else {
+    // カードを出していないページには受け手がいない
+    await chrome.tabs.sendMessage(tabId, { type: HIDE_PROMPT_MESSAGE }).catch(() => undefined)
+  }
+}
+
+/** カードのボタンの処理。popup を開けたときだけ true を返す */
+export async function handlePromptAction(action: PromptAction, tab: chrome.tabs.Tab | undefined): Promise<boolean> {
+  const adapter = tab?.url ? findAdapter(tab.url) : null
+  if (!tab || !adapter) return false
+  if (action === 'open') {
+    await chrome.action.openPopup({ windowId: tab.windowId })
+    return true
+  }
+  await (await openPromptStore()).update(
+    adapter.id,
+    action === 'hide' ? { hidden: true } : { snoozedUntil: Date.now() + SNOOZE_MS },
+  )
+  return false
+}
+
+/** オプションページだけでなく、Chrome の設定から権限を外したときにも呼ばれる */
+export async function handlePermissionsRemoved(origins: string[]): Promise<void> {
+  const removed = adapters.filter((adapter) => promptOrigins([adapter]).some((origin) => origins.includes(origin)))
+  if (removed.length === 0) return
+  await forgetDismissals(chrome.storage.local, removed.map((adapter) => adapter.id))
+}

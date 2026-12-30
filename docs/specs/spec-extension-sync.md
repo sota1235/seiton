@@ -20,9 +20,20 @@ Notion My integrations ←注入─ background (scripting API)
                                                         identity_credentials / credential_sync_records
 ```
 
-- 拡張は WXT（MV3）。常駐 content script なし。`activeTab` + ユーザー起点の `chrome.scripting.executeScript` 注入のみ
+- 拡張は WXT（MV3）。常駐 content script なし。ページの読み取りは `activeTab` + ユーザー起点の `chrome.scripting.executeScript` 注入のみ。例外は、利用者がオンにした同期の案内（§2.1）
 - 対象のページ（アダプタの `listPages`）を開いている間は、ツールバーのアイコンを変える。`chrome.declarativeContent` のルールで Chrome が判定するため、SaaS への host_permissions は要らず、拡張はページの URL も内容も読まない。分かるのは対象のページかどうかだけで、未同期かどうかは示さない
 - SaaS ごとの処理は `apps/extension/src/adapters/` のサイトアダプタに隔離。追加 = 1ディレクトリ + registry 1行
+
+### 2.1 同期の案内
+
+利用者がサービスごとにオンにすると、対象のページの右上に、同期を促すカードを出す。既定はオフ。決めた理由は [ADR 042](../adr/042-opt-in-sync-prompt.md)。
+
+- オンにするのは popup かオプションページ。サービスの一覧ページの Origin への権限を要求し、権限の有無をそのままオン・オフとして扱う。オフにすると権限も返す
+- background が `tabs.onUpdated` で読み込みとページ内遷移を検知し、出す時期ならカードを注入する。対象外のページに移ったら消す
+- 出す時期は、一度も確認していないか、最後の確認から 30 日たったとき。「確認」は、同期したとき、またはプレビューに新規・更新・消失が 1 件もなかったとき（重複疑いは残っていてもよい）
+- 「閉じる」で 7 日間、「このページでは表示しない」でずっと出さない。どちらも、案内をオフにすると取り消される
+- 記録は `chrome.storage.local` に、接続先・ユーザー・アダプタごとに置く。seiton には送らない
+- カードは popup を開くだけで、開けなければツールバーのアイコンを押すよう伝える
 
 ## 3. セキュリティ
 
@@ -51,6 +62,12 @@ Notion My integrations ←注入─ background (scripting API)
 - 個人用のページの `source`（`notion-pat:<user ID>`）は、ログイン中のユーザーのものでなければ 403（`SOURCE_USER_MISMATCH`）で拒否する
 - `configUrl` は画面のリンクになるため、https だけを受け付ける
 - RBAC: apply は `inventory:create`（admin / member とも保持）
+
+### 3.3 SaaS のページに出すカード
+
+- カードはページ側のスクリプトから触れられる場所にある。同期の操作を置かず、組織名や件数も出さない。closed の Shadow DOM に描き、ページが作り出したクリック（`isTrusted` が false）には反応しない
+- background は、seiton の API を呼ぶ要求を拡張自身の画面からだけ受け付ける。content script になりすまされても、承認なしに同期されない
+- `cookies` は任意の権限で、接続診断の直前に得て、終わったら返す
 
 ## 4. API
 
@@ -125,7 +142,6 @@ UNIQUE (organization_id, service_id, source, external_id)。
 
 ## 6. 今後のフェーズ
 
-- ページ右上での同期の案内（利用者がオンにしたときだけ。SaaS への権限を実行時に要求する）
 - Phase B: 2つ目のアダプタ（汎用性検証）、パース失敗テレメトリ、CI での zip 生成
 - Phase C: `disappeared_at` の Inbox タスク化（`sync_disappeared`）、location 同期（`resolveLocationType` + manual location セマンティクス再利用）
 - Phase D: Chrome Web Store 限定公開 / enterprise 配布、必要なら PAT 認証への移行
