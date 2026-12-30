@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.3.1](https://github.com/sota1235/seiton/compare/apps/cli/v0.3.0...apps/cli/v0.3.1) - 2026-12-30
+
+### Changes
+- feat: Location に任意の名前を付けられるようにする by @sota1235 in https://github.com/sota1235/seiton/pull/347
+- feat: Chrome 拡張による SaaS credential 半自動同期（Phase A: Notion） by @sota1235 in https://github.com/sota1235/seiton/pull/162
+- feat: Location と Credential の一覧をページに分ける by @sota1235 in https://github.com/sota1235/seiton/pull/359
+
 ## [v0.3.0](https://github.com/sota1235/seiton/compare/apps/cli/v0.2.0...apps/cli/v0.3.0) - 2026-12-30
 
 ### Changes
