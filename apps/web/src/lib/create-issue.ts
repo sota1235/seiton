@@ -4,12 +4,14 @@ import {
   discardCreatingIssueLink,
   findActiveIssueLink,
   findIssueIntegration,
+  getIssueLabelsForSubject,
   getIssueTasksForSubject,
   toIssueLinkSummary,
   type HumanActor,
   type IssueLinkSummary,
   type IssueSubject,
 } from '@seiton/db'
+import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import type { GitHubIssuesCredentialPayload } from '@seiton/credentials-db'
 import { readGitHubIssuesCredential } from '@seiton/credentials-db/reader'
 import {
@@ -85,6 +87,11 @@ export async function createIssueForSubject(params: {
     throw new CreateIssueError('対応が必要なタスクはもうありません。画面を読み込み直してください')
   }
 
+  const labels = await getIssueLabelsForSubject({
+    organizationId,
+    integrationType: ISSUE_INTEGRATION_TYPE,
+    subject,
+  })
   const repository = await openIssueRepository(credential, repositoryName)
   const { id: linkId } = await beginIssueLink({
     organizationId,
@@ -96,7 +103,7 @@ export async function createIssueForSubject(params: {
 
   let issue: GitHubIssue
   try {
-    issue = await createGitHubIssue(repository, buildIssueContent({ linkId, subject, tasks, webUrl }))
+    issue = await createGitHubIssue(repository, { ...buildIssueContent({ linkId, subject, tasks, webUrl }), labels })
   } catch (err) {
     // 作られていないと分かったときだけ消す。分からなければ残し、次に押されたときに調べる
     if (err instanceof GitHubIssuesError && err.code === 'REJECTED') {

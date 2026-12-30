@@ -366,6 +366,14 @@ export {
 } from './services/issue-link-service'
 export type { IssueLink, IssueLinkSummary, IssueSubject, IssueTask } from './services/issue-link-service'
 export {
+  getDefaultIssueLabels,
+  getIssueLabelsForSubject,
+  getTeamIssueLabels,
+  saveDefaultIssueLabels,
+  saveTeamIssueLabels,
+} from './services/issue-rule-service'
+export type { TeamIssueLabels } from './services/issue-rule-service'
+export {
   cancelLeakDismissal,
   dismissLeak,
   findLeakKeyType,
