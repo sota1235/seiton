@@ -1,11 +1,13 @@
+import { parsePageParam } from '@/lib/page-param'
 import type { InventoryTab } from './components/inventory-tabs'
 import type { CredentialFilters, LocationFilters } from './components/inventory-filters'
 
-/** 一覧の表示状態（開いているタブと、タブごとの絞り込み） */
+/** 一覧の表示状態（開いているタブ、タブごとの絞り込み、開いているタブのページ） */
 export type InventoryView = {
   tab: InventoryTab
   locationFilters: LocationFilters
   credentialFilters: CredentialFilters
+  page: number
 }
 
 // 一覧 API の入力上限（検索 200 文字・ID 36 文字）に合わせる。超えた値を送ると 400 になり一覧が出ない
@@ -46,6 +48,7 @@ export function parseInventoryView(params: Pick<URLSearchParams, 'get'>): Invent
         ? { ...common, linkStatus: oneOf(params.get('linkStatus'), LINK_STATUSES) }
         : { ...empty, linkStatus: '' },
     credentialFilters: tab === 'credentials' ? common : empty,
+    page: parsePageParam(params.get('page')),
   }
 }
 
@@ -56,5 +59,6 @@ export function toInventoryQuery(view: InventoryView): string {
   for (const [key, value] of Object.entries(filters)) {
     if (value) params.set(key, value)
   }
+  if (view.page > 1) params.set('page', String(view.page))
   return params.toString()
 }

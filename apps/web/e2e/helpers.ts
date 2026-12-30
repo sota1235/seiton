@@ -334,6 +334,19 @@ export async function assignLocationToIntegration(
   })
 }
 
+/** 再スキャンで見つかったときのように、Location の最終スキャンの日時だけを進める（進めるのはスキャナだけ） */
+export async function markLocationSeen(locationId: string): Promise<void> {
+  process.env['DATABASE_URL'] ??= E2E_DATABASE_URL
+  const { identityLocations } = await import('@seiton/db')
+
+  await withDirectDb(async (db) => {
+    await db
+      .update(identityLocations)
+      .set({ lastSeenAt: new Date(Date.now() + 60_000) })
+      .where(eq(identityLocations.id, locationId))
+  })
+}
+
 /** 接続先のラベルから、オーナーチームと管理者が設定された Location にする（書けるのはスキャナだけ） */
 export async function seedLocationOwnersFromLabels(
   locationId: string,

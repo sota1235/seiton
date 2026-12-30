@@ -9,6 +9,8 @@ describe('参照系コマンドのリクエスト', () => {
       'credential list --status all --service svc-1 --search a&b --order asc',
       '/api/inventory/credentials?status=all&serviceId=svc-1&search=a%26b&order=asc',
     ],
+    ['credential list --page 2 --limit 50', '/api/inventory/credentials?page=2&limit=50'],
+    ['location list --page 2 --limit 50', '/api/inventory/locations?page=2&limit=50'],
     ['credential get c-1', '/api/inventory/credentials/c-1'],
     ['credential history c-1 --page 2 --limit 50', '/api/inventory/credentials/c-1/history?page=2&limit=50'],
     [
@@ -128,6 +130,7 @@ describe('出力形式', () => {
     ['credential history c-1', { logs: [], pagination: { page: 1, totalPages: 2 } }, 'Page 1 of 2. Use --page 2 for more.'],
     ['integration scan-logs i-1', { items: [], nextCursor: 'abc' }, 'More results are available. Use --cursor abc'],
     ['integration scan-logs i-1', { items: [], nextCursor: null }, ''],
+    ['location list', { items: [], pagination: { page: 1, totalPages: 2 } }, 'Page 1 of 2. Use --page 2 for more.'],
     ['credential list', { items: [], hasMore: true }, 'Not all results are shown. Narrow them down with filters such as --search.'],
     ['credential list', { items: [], hasMore: false }, ''],
     ['team list', { items: [] }, ''],

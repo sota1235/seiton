@@ -306,7 +306,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 
 | コマンド | 対応 API |
 |---|---|
-| `credential list [--status active\|archived\|all] [--service <id>] [--search] [--hint <末尾4文字>] [--order]` | `GET /api/inventory/credentials` |
+| `credential list [--status active\|archived\|all] [--service <id>] [--search] [--hint <末尾4文字>] [--order] [--page <n>] [--limit <n>]` | `GET /api/inventory/credentials` |
 | `credential get <id>` | `GET /api/inventory/credentials/:id` |
 | `credential create --service <id> --key-type <id> --hint <末尾4文字> [--name] [--purpose] [--permissions] [--owner-team <id>] [--sensitivity] [--rotation-days] [--admin <userId>...] [--if-not-exists]` | `POST /api/inventory/credentials` |
 | `credential update <id> [--name] [--purpose] [--permissions] [--sensitivity] [--rotation-days] [--last-rotated-at <ISO8601\|now>] [--owner-team <id>\|none]` | `PATCH /api/inventory/credentials/:id` |
@@ -319,13 +319,13 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 
 `--if-not-exists` は `--hint` を必須とし、一覧 API を `serviceId` と `identifierHint` で絞り、結果からキータイプも一致する active な行を探し、あれば作成せずそれを返す（`created: false` を付ける）。`identifierHint` での絞り込みに対応していない古いサーバーは全件を返すため、CLI 側でも `identifierHint` を照合する。行に `identifierHint` を含まない古いサーバーでは、重複を作らないようエラーにする。
 
-一覧 API が返すのは新しい順に 1000 件まで。続きがあるときはレスポンスの `hasMore` が `true` になり、CLI は表と ndjson のときに絞り込みを案内する（stderr）。
+Credential と Location の一覧 API は、`page` か `limit` を指定するとそのページ（既定 20 件、最大 100 件）と `pagination` を返す。どちらも指定しなければ 1000 件まで返し、続きがあるときは `hasMore` が `true` になる。CLI は表と ndjson のときに、次のページか絞り込みを案内する（stderr）。
 
 #### Location / Link
 
 | コマンド | 対応 API |
 |---|---|
-| `location list [--service <id>] [--link-status linked\|unlinked] [--status] [--search <s>] [--sort] [--order]` | `GET /api/inventory/locations` |
+| `location list [--service <id>] [--link-status linked\|unlinked] [--status] [--search <s>] [--sort] [--order] [--page <n>] [--limit <n>]` | `GET /api/inventory/locations` |
 | `location get <id>` | `GET /api/inventory/:nhiId` |
 | `location create --identifier <s> --service <id> --type <id> [--name] [--note] [--admin ...]` | `POST /api/inventory/locations` |
 | `location update <id> [--name] [--identifier] [--service] [--type] [--note]` | `PATCH /api/inventory/locations/:id`（スキャナ由来は `--name` のみ。ほかの項目は API が 400） |

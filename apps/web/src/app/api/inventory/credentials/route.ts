@@ -4,10 +4,8 @@ import { z } from 'zod'
 import { db, identityCredentials, createCredential } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { credentialErrorResponse } from '@/lib/credential-errors'
+import { fetchListPage, parseOptionalPageQuery } from '@/lib/pagination'
 import { idSchema, identifierHintSchema, createCredentialBodySchema } from '@/lib/schemas'
-
-/** 1 回に返す件数の上限。超えた分は返さず、hasMore で知らせる */
-const MAX_ITEMS = 1000
 
 const querySchema = z.object({
   status: z.enum(['active', 'archived', 'all']).optional(),
@@ -27,6 +25,8 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
+  const pageQuery = parseOptionalPageQuery(req)
+  if (pageQuery instanceof NextResponse) return pageQuery
 
   const { status, order, serviceId, keyTypeId, search, identifierHint, successorFor } = parsed.data
 
@@ -80,22 +80,28 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   const sortColumn = identityCredentials.createdAt
   const orderFn = order === 'asc' ? asc : desc
 
-  const rows = await db.query.identityCredentials.findMany({
-    where: and(...conditions),
-    // スキャンで登録した行は作成日時が並ぶため、id も使って上限で切る位置を一定にする
-    orderBy: [orderFn(sortColumn), orderFn(identityCredentials.id)],
-    limit: MAX_ITEMS + 1,
-    with: {
-      // アーカイブ済み Location へのリンクは保持されるため、設置先の数は稼働中の Location だけを数える
-      nhiLinks: { with: { location: { columns: { archivedAt: true } } } },
-      ownerTeam: true,
-      service: true,
-      keyType: true,
-      managedIntegration: { columns: { id: true, displayName: true } },
-    },
-  })
+  const where = and(...conditions)
+  const { rows, pageInfo } = await fetchListPage(
+    pageQuery,
+    (range) =>
+      db.query.identityCredentials.findMany({
+        where,
+        // スキャンで登録した行は作成日時が並ぶため、id も使ってページの境目を一定にする
+        orderBy: [orderFn(sortColumn), orderFn(identityCredentials.id)],
+        ...range,
+        with: {
+          // アーカイブ済み Location へのリンクは保持されるため、設置先の数は稼働中の Location だけを数える
+          nhiLinks: { with: { location: { columns: { archivedAt: true } } } },
+          ownerTeam: true,
+          service: true,
+          keyType: true,
+          managedIntegration: { columns: { id: true, displayName: true } },
+        },
+      }),
+    () => db.$count(identityCredentials, where),
+  )
 
-  const items = rows.slice(0, MAX_ITEMS).map((cred) => ({
+  const items = rows.map((cred) => ({
     id: cred.id,
     service: { id: cred.service.id, name: cred.service.name, iconUrl: cred.service.iconUrl },
     keyType: { id: cred.keyType.id, name: cred.keyType.name },
@@ -119,7 +125,7 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
       : null,
   }))
 
-  return NextResponse.json({ items, hasMore: rows.length > MAX_ITEMS })
+  return NextResponse.json({ items, ...pageInfo })
 })
 
 export const POST = withAuth(
