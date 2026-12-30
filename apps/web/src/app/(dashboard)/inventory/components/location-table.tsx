@@ -8,6 +8,8 @@ import { formatDate } from '@/lib/utils'
 
 export type LocationItem = {
   id: string
+  /** 任意の表示名。未設定なら識別子を名前の代わりに出す */
+  name: string | null
   identifier: string
   service: { id: string; name: string }
   type: { id: string; name: string }
@@ -35,7 +37,7 @@ export function LocationTable({ items }: LocationTableProps) {
   return (
     <Table className="min-w-[900px]">
       <TableHead>
-        <Th>識別子</Th>
+        <Th>名前</Th>
         <Th>Credential</Th>
         <Th>サービス</Th>
         <Th>タイプ</Th>
@@ -47,9 +49,10 @@ export function LocationTable({ items }: LocationTableProps) {
           <TableRow key={item.id}>
             <Td>
               <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                <RowLink href={`/inventory/${item.id}`}>{item.identifier}</RowLink>
+                <RowLink href={`/inventory/${item.id}`}>{item.name ?? item.identifier}</RowLink>
                 {item.archivedAt && <Badge>アーカイブ済み</Badge>}
               </span>
+              {item.name && <span className="block text-xs [overflow-wrap:anywhere]">{item.identifier}</span>}
             </Td>
             <Td>
               <LinkedCredential item={item} />

@@ -134,7 +134,7 @@
 
 > 手動 Location = `integration_id IS NULL AND managed_integration_id IS NULL`
 
-影響箇所: `updateManualLocation` / `deleteManualLocation` の対象判定、手動 Location 一意性インデックスの partial 条件（`identity_locations_manual_service_identifier_unique` に `AND managed_integration_id IS NULL` を追加）、UI の編集可否判定。
+影響箇所: `updateLocation` / `deleteManualLocation` の対象判定、手動 Location 一意性インデックスの partial 条件（`identity_locations_manual_service_identifier_unique` に `AND managed_integration_id IS NULL` を追加）、UI の編集可否判定。
 
 ### 4.4 マイグレーション
 

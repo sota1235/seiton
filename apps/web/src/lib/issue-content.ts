@@ -67,15 +67,20 @@ function taskDeadlines(task: IssueTask): string[] {
   }
 }
 
-/** 対象の名前と、サービス・種別。名前のない Credential は、サービスと種別を名前の代わりにする */
-function describeSubject(task: IssueTask): { name: string | null; type: string } {
+/** 対象の名前と、サービス・種別。名前のない Credential は、サービスと種別を名前の代わりにする。
+ * 名前を付けた Location は、設置先で探せるよう識別子も返す */
+function describeSubject(task: IssueTask): { name: string | null; type: string; identifier?: string | null } {
   if ('entity' in task) {
     return task.detail === null
       ? { name: null, type: task.displayName }
-      : { name: task.displayName, type: task.detail }
+      : { name: task.displayName, type: task.detail, identifier: task.identifier }
   }
   if ('locationId' in task) {
-    return { name: task.identifier, type: `${task.serviceName} / ${task.typeName}` }
+    return {
+      name: task.locationName ?? task.identifier,
+      type: `${task.serviceName} / ${task.typeName}`,
+      identifier: task.locationName === null ? null : task.identifier,
+    }
   }
   return { name: task.credentialName, type: `${task.serviceName} / ${task.keyTypeName}` }
 }
@@ -91,7 +96,7 @@ export function buildIssueContent(params: {
   const { linkId, subject, tasks, webUrl } = params
   // 切断済み連携由来のタスクは種別の表記が粗いことがあるため、ほかのタスクがあればそちらから名前を取る
   const source = tasks.find((task) => task.taskType !== 'integration_disconnected') ?? tasks[0]!
-  const { name, type } = describeSubject(source)
+  const { name, type, identifier } = describeSubject(source)
   const subjectLabel = subject.type === 'credential' ? 'Credential' : 'Location'
   const path = subject.type === 'credential' ? `/inventory/credentials/${subject.id}` : `/inventory/${subject.id}`
 
@@ -99,6 +104,7 @@ export function buildIssueContent(params: {
     'seiton で対応が必要と判定されました。',
     '',
     ...(name === null ? [] : [`- ${subjectLabel}: ${inlineCode(name)}`]),
+    ...(identifier ? [`- 識別子: ${inlineCode(identifier)}`] : []),
     `- サービスと種別: ${inlineCode(type)}`,
     '',
     '**対応が必要な理由**',

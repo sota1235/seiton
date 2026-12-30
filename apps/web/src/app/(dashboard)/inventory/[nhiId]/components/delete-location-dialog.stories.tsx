@@ -7,7 +7,7 @@ const meta = {
   tags: ['autodocs'],
   args: {
     open: true,
-    identifier: 'ghp_****abcd',
+    locationName: 'ghp_****abcd',
     isDeleting: false,
     onConfirm: () => {},
     onCancel: () => {},
@@ -35,7 +35,7 @@ export const Deleting: Story = {
 /** 削除に失敗した場合はダイアログを閉じず理由を表示する */
 export const WithError: Story = {
   args: {
-    error: '削除に失敗しました: スキャナが検出した Location は編集・削除できません',
+    error: 'アーカイブに失敗しました: スキャナが検出した Location はアーカイブできません',
   },
 }
 

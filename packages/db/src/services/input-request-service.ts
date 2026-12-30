@@ -33,6 +33,8 @@ export class InputRequestError extends Error {
 /** 依頼の DM に載せる内容 */
 export type InputRequestMessage = {
   locationId: string
+  /** 任意の表示名。未設定なら null */
+  locationName: string | null
   identifier: string
   path: string
   serviceName: string
@@ -70,6 +72,7 @@ export async function listInputRequests(organizationId: string): Promise<InputRe
 async function lockUnlinkedLocation(tx: Tx, organizationId: string, locationId: string) {
   const [location] = await tx
     .select({
+      locationName: identityLocations.name,
       identifier: identityLocations.identifier,
       path: identityLocations.path,
       serviceName: services.name,

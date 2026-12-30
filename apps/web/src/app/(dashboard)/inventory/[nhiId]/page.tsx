@@ -108,10 +108,14 @@ export default function InventoryDetailPage() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          identifier: formData.identifier,
-          serviceId: formData.serviceId,
-          typeId: formData.typeId,
-          note: formData.note ? formData.note : null,
+          name: formData.name,
+          // スキャナ由来の Location は、名前以外を送ると拒否される
+          ...(data?.location.isManual && {
+            identifier: formData.identifier,
+            serviceId: formData.serviceId,
+            typeId: formData.typeId,
+            note: formData.note ? formData.note : null,
+          }),
         }),
       })
       if (!res.ok) {
@@ -227,7 +231,7 @@ export default function InventoryDetailPage() {
       <InventoryBackLink fallbackTab="locations" />
 
       <LocationDetailHeader
-        identifier={data.location.identifier}
+        title={data.location.name ?? data.location.identifier}
         isLinked={data.credentials.length > 0}
         isManual={data.location.isManual}
         isArchived={data.location.archivedAt !== null}
@@ -249,7 +253,9 @@ export default function InventoryDetailPage() {
       <div className="space-y-6">
         {showEditForm ? (
           <LocationEditForm
+            nameOnly={!data.location.isManual}
             initialData={{
+              name: data.location.name ?? '',
               identifier: data.location.identifier,
               serviceId: data.location.service.id,
               typeId: data.location.type.id,
@@ -284,7 +290,7 @@ export default function InventoryDetailPage() {
 
       <DeleteLocationDialog
         open={showDeleteDialog}
-        identifier={data.location.identifier}
+        locationName={data.location.name ?? data.location.identifier}
         isDeleting={isDeleting}
         error={deleteError}
         onConfirm={handleDelete}

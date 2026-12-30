@@ -590,6 +590,8 @@ export async function unlinkLocationFromCredential(params: UnlinkLocationFromCre
 export type CreateManualLocationParams = {
   actor: NonSystemActor
   organizationId: string
+  /** 一覧で見分けるための任意の表示名。空なら名前なし */
+  name?: string
   identifier: string
   serviceId: string
   typeId: string
@@ -637,6 +639,7 @@ async function insertManualLocationInTx(
       integrationId: null,
       serviceId: params.serviceId,
       typeId: params.typeId,
+      name: params.name || null,
       identifier: params.identifier,
       path: '',
       note: params.note ?? null,
@@ -656,6 +659,7 @@ async function insertManualLocationInTx(
     resourceType: RESOURCE_TYPES.IDENTITY_LOCATION,
     resourceId: locationId,
     after: {
+      ...(params.name && { name: params.name }),
       identifier: params.identifier,
       serviceId: params.serviceId,
       typeId: params.typeId,
@@ -743,11 +747,13 @@ export async function createManualLocationForCredential(params: CreateManualLoca
   }
 }
 
-export type UpdateManualLocationParams = {
+export type UpdateLocationParams = {
   actor: NonSystemActor
   locationId: string
   organizationId: string
   updates: {
+    /** null で名前を消す */
+    name?: string | null
     identifier?: string
     serviceId?: string
     typeId?: string
@@ -762,13 +768,9 @@ export type DeleteManualLocationParams = {
 }
 
 /**
- * 手動 Location（integration_id IS NULL かつ managed_integration_id IS NULL）のみを取得する。
- * スキャナ由来の Location は次回スキャンの upsert で識別子・archived_at が
- * 元に戻るため、手動での編集・削除の対象外とする。
- * セルフインベントリの管理 Location はインテグレーション切断時に自動解消されるため、
- * 接続中の編集・削除はロックする（spec-integration-credential-self-management.md §5.3）
+ * アーカイブ済みでない Location を取得する
  */
-async function findEditableManualLocation(locationId: string, organizationId: string) {
+async function findActiveLocation(locationId: string, organizationId: string) {
   const existing = await db.query.identityLocations.findFirst({
     where: and(
       eq(identityLocations.id, locationId),
@@ -776,19 +778,28 @@ async function findEditableManualLocation(locationId: string, organizationId: st
       isNull(identityLocations.archivedAt),
     ),
   })
-
   if (!existing) {
     throw new CredentialServiceError('Location not found', 'NOT_FOUND')
   }
-  if (await isOwnedByConnectedScanner(existing.integrationId)) {
-    throw new CredentialServiceError(
-      'スキャナが検出した Location は編集・削除できません',
-      'SCANNER_MANAGED',
-    )
-  }
-  await assertNotManagedByIntegration(existing.managedIntegrationId, 'この Location を編集・削除')
-
   return existing
+}
+
+/**
+ * 手動 Location（integration_id IS NULL かつ managed_integration_id IS NULL）だけに許す操作かを確かめる。
+ * スキャナ由来の Location は次回スキャンの upsert で識別子・archived_at が
+ * 元に戻るため、手動での編集・削除の対象外とする。
+ * セルフインベントリの管理 Location はインテグレーション切断時に自動解消されるため、
+ * 接続中の編集・削除はロックする（spec-integration-credential-self-management.md §5.3）
+ */
+async function assertManualLocation(
+  existing: { integrationId: string | null; managedIntegrationId: string | null },
+  scannerManagedMessage: string,
+  managedOperation: string,
+) {
+  if (await isOwnedByConnectedScanner(existing.integrationId)) {
+    throw new CredentialServiceError(scannerManagedMessage, 'SCANNER_MANAGED')
+  }
+  await assertNotManagedByIntegration(existing.managedIntegrationId, managedOperation)
 }
 
 /**
@@ -806,8 +817,20 @@ async function isOwnedByConnectedScanner(integrationId: string | null): Promise<
   return integration?.status !== 'disconnected'
 }
 
-export async function updateManualLocation(params: UpdateManualLocationParams) {
-  const existing = await findEditableManualLocation(params.locationId, params.organizationId)
+/**
+ * Location を更新する。名前はスキャナが書き込まないため、どの Location でも変更できる。
+ * ほかの項目は手動 Location だけが対象
+ */
+export async function updateLocation(params: UpdateLocationParams) {
+  const existing = await findActiveLocation(params.locationId, params.organizationId)
+  const { name: _name, ...manualOnlyUpdates } = params.updates
+  if (Object.values(manualOnlyUpdates).some((value) => value !== undefined)) {
+    await assertManualLocation(
+      existing,
+      'スキャナが検出した Location で変更できるのは名前だけです',
+      'この Location の名前以外を変更',
+    )
+  }
 
   const nextServiceId = params.updates.serviceId ?? existing.serviceId
   const nextTypeId = params.updates.typeId ?? existing.typeId
@@ -896,7 +919,12 @@ export async function updateManualLocation(params: UpdateManualLocationParams) {
  * 同一トランザクションで nhi_links も削除する
  */
 export async function deleteManualLocation(params: DeleteManualLocationParams) {
-  const existing = await findEditableManualLocation(params.locationId, params.organizationId)
+  const existing = await findActiveLocation(params.locationId, params.organizationId)
+  await assertManualLocation(
+    existing,
+    'スキャナが検出した Location はアーカイブできません',
+    'この Location をアーカイブ',
+  )
 
   const now = new Date()
 

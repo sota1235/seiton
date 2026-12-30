@@ -25,6 +25,14 @@ function locationOptionText(path: string, serviceName: string): string {
   return `${path.slice(0, room - 1 - tail)}…${path.slice(-tail)}${suffix}`
 }
 
+/** 名前を付けた Location は、設置先と見比べられるよう識別子も添える */
+function locationTitle({ name, identifier }: LocationDetail['location']): string {
+  // 名前は自由入力なので、コードの区切りを壊したりリンクとして解釈されたりしないようにする
+  const code = (text: string) =>
+    `\`${text.replaceAll('`', "'").replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}\``
+  return name ? `${code(name)}（${code(identifier)}）` : code(identifier)
+}
+
 export function buildEnrichmentModal(
   locationDetail: LocationDetail,
   privateMetadata: string,
@@ -42,7 +50,7 @@ export function buildEnrichmentModal(
       type: 'section',
       text: {
         type: 'mrkdwn',
-        text: `*対象:* \`${locationDetail.location.identifier}\`\n*パス:* \`${locationDetail.location.path}\`\n*サービス:* ${locationDetail.location.serviceName}`,
+        text: `*対象:* ${locationTitle(locationDetail.location)}\n*パス:* \`${locationDetail.location.path}\`\n*サービス:* ${locationDetail.location.serviceName}`,
       },
     },
     {

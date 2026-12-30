@@ -4,7 +4,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 
 export type UnlinkConfirmDialogProps = {
   open: boolean
-  locationIdentifier: string
+  locationName: string
   isUnlinking: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -12,7 +12,7 @@ export type UnlinkConfirmDialogProps = {
 
 export function UnlinkConfirmDialog({
   open,
-  locationIdentifier,
+  locationName,
   isUnlinking,
   onConfirm,
   onCancel,
@@ -28,7 +28,7 @@ export function UnlinkConfirmDialog({
       onCancel={onCancel}
     >
       <p className="text-sm text-muted-foreground mb-6 break-all">
-        <span className="font-medium text-foreground">{locationIdentifier}</span> との紐付けを解除します。
+        <span className="font-medium text-foreground">{locationName}</span> との紐付けを解除します。
       </p>
     </ConfirmDialog>
   )

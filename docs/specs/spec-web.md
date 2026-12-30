@@ -95,7 +95,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 
 | カラム | 内容 |
 | --- | --- |
-| Secret 名 | GitHub Actions Secret 名、Google Cloud Secret Manager 名、など |
+| 名前 | 人が付けた名前。下に識別子（GitHub Actions Secret 名、Google Cloud Secret Manager 名など）を添える。名前がなければ識別子だけを出す |
 | インテグレーション | GitHub / Google Cloud / AWS |
 | プロジェクト/リポジトリ | 所属するリポジトリ名、Google Cloud プロジェクト名など |
 | Credential | 紐付いている Credential の名前（複数なら 1 件目と残りの件数）。稼働中のものを優先し、なければ「未紐付け」 |
@@ -115,7 +115,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 | 最終ローテーション | 最後にローテーションされた日時 |
 
 **共通機能**
-- フリーワード検索（Secret 名・サービス名・リポジトリ名）
+- フリーワード検索（名前・Secret 名・サービス名・リポジトリ名）
 - フィルタ: サービス / タイプ（サービスを選ぶと指定できる） / 紐付け状態（Location のみ） / 稼働中・アーカイブ
 - ソート: 最終スキャン日時 / 名前
 
@@ -128,7 +128,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 
 **見出し**
 - Credential は名前を出す。名前がなければ「サービス / キータイプ」にする
-- Location は識別子を出す
+- Location は名前を出す。名前がなければ識別子にする。名前があるときは、識別子を Location 情報に出す
 - バッジは、対応が必要な状態とアーカイブ済みのときだけ付ける。稼働中・紐付け済みには付けない
 - 操作は「編集する」「アーカイブする」（Credential は「廃止予定にする」も）。アーカイブ済みのときは「復元する」
 
@@ -152,11 +152,12 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 - 保存などの操作に失敗したときは、理由を表示し、入力を残す
 
 **Location の編集・アーカイブ**
-- **手動で登録した Location（`integration_id IS NULL`）と、切断済みのインテグレーションが検出した Location だけ操作できる**。接続中のインテグレーションが検出した Location は次回のスキャンで元に戻り、seiton が管理する Location は切断時に自動で解消されるため、ボタンを無効にする（API も 400 で拒否する）
+- **名前は、アーカイブ済みでないすべての Location で変更できる**。スキャナは名前を書き込まないため、次のスキャンでも残る。ほかの項目とアーカイブは次のとおり
+- **手動で登録した Location（`integration_id IS NULL`）と、切断済みのインテグレーションが検出した Location だけ操作できる**。接続中のインテグレーションが検出した Location は次回のスキャンで元に戻り、seiton が管理する Location は切断時に自動で解消されるため、編集フォームには名前だけを出し、アーカイブのボタンを無効にする（API も 400 で拒否する）
 - アーカイブしても Credential との紐付けは残り、あとから復元できる（`docs/specs/spec-inventory-lifecycle.md`）
 
 **紐付ける対象の検索**
-- 「Credential を登録」「Location を追加」のダイアログでは、既存の候補を名前（識別子）・サービス・タイプで絞り込んで選ぶ。タイプはサービスを選ぶと指定できる
+- 「Credential を登録」「Location を追加」のダイアログでは、既存の候補を名前（Location は識別子でも）・サービス・タイプで絞り込んで選ぶ。タイプはサービスを選ぶと指定できる
 - Location の候補は未紐付けのものだけを出す
 
 **ローテーション周期の設定**
@@ -339,7 +340,7 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 | --- | --- | --- |
 | `GET` | `/api/inventory/locations` | Location 一覧（クエリ: integration/status） |
 | `POST` | `/api/inventory/locations` | 手動 Location の作成（`inventory:create`） |
-| `PATCH` | `/api/inventory/locations/:locationId` | 手動 Location の更新（識別子・サービス・タイプ・Note、`inventory:update`）。スキャナ由来は 400 |
+| `PATCH` | `/api/inventory/locations/:locationId` | Location の更新（名前・識別子・サービス・タイプ・Note、`inventory:update`）。スキャナ由来で名前以外を送ると 400 |
 | `DELETE` | `/api/inventory/locations/:locationId` | 手動 Location の削除（soft-delete + 紐付け解除、`inventory:delete`）。スキャナ由来は 400 |
 | `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: `status` / `serviceId` / `keyTypeId` / `search` / `identifierHint` / `successorFor` / `order`）。`successorFor` を指定すると、そのキーの入れ替え先にできるものだけを返す。最大 1000 件で、続きがあれば `hasMore: true` |
 | `POST` | `/api/inventory/credentials` | Credential を作成（`inventory:create`） |

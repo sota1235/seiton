@@ -114,6 +114,7 @@ export default function InventoryPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          name: data.name.trim() || undefined,
           identifier: data.identifier,
           serviceId: data.serviceId,
           typeId: data.typeId,

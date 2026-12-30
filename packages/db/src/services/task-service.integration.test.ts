@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createId } from '@paralleldrive/cuid2'
+import { eq } from 'drizzle-orm'
 import {
   countArchivedButPresentTasks,
   countDeadKeyDeployedTasks,
@@ -192,5 +193,16 @@ describe('タスクの一覧の取得（実 DB）', () => {
     const ordered = (await getExpiringSoonTasks(own.organizationId)).map(idOf)
     expect(ordered.slice(0, COPIES).sort()).toEqual([...soonest].sort())
     expect(ordered.slice(-COPIES).sort()).toEqual([...latest].sort())
+  })
+
+  it('切断済み連携由来の Location は、名前があれば名前で示し、識別子を別に返す', async () => {
+    const own = await setupOrg()
+    const isLocation = (task: { entity: string }) => task.entity === 'location'
+    const unnamed = (await getIntegrationDisconnectedTasks(own.organizationId)).filter(isLocation)
+    expect(unnamed[0]).toMatchObject({ displayName: unnamed[0]!.entityId, identifier: null })
+
+    await db.update(identityLocations).set({ name: '本番用' }).where(eq(identityLocations.organizationId, own.organizationId))
+    const named = (await getIntegrationDisconnectedTasks(own.organizationId)).filter(isLocation)
+    expect(named[0]).toMatchObject({ displayName: '本番用', identifier: named[0]!.entityId })
   })
 })

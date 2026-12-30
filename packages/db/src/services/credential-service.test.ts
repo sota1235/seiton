@@ -58,7 +58,7 @@ vi.mock('./tenant-validation', () => ({
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
-import { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, restoreManualLocation, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
+import { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, restoreManualLocation, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateLocation, deleteManualLocation, CredentialServiceError } from './credential-service'
 import { ServiceConfigError } from './service-config-service'
 
 beforeEach(() => {
@@ -1144,7 +1144,7 @@ describe('ownerTeamId のテナント境界', () => {
   })
 })
 
-describe('updateManualLocation', () => {
+describe('updateLocation', () => {
   const MANUAL_LOCATION = {
     id: 'loc-1',
     organizationId: 'org-1',
@@ -1173,7 +1173,7 @@ describe('updateManualLocation', () => {
       .mockResolvedValueOnce(MANUAL_LOCATION)
       .mockResolvedValueOnce(undefined)
 
-    const result = await updateManualLocation({
+    const result = await updateLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'new-key', typeId: 'ltype-2', note: 'メモ' },
@@ -1200,7 +1200,7 @@ describe('updateManualLocation', () => {
   it('変更が無い場合は UPDATE も監査ログも行わない', async () => {
     mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
 
-    const result = await updateManualLocation({
+    const result = await updateLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'old-key', serviceId: 'lsvc-1', typeId: 'ltype-1', note: null },
@@ -1217,7 +1217,7 @@ describe('updateManualLocation', () => {
   it('Location が存在しない場合 NOT_FOUND を投げる', async () => {
     mocks.findFirstLocations.mockResolvedValueOnce(undefined)
 
-    await expect(updateManualLocation({
+    await expect(updateLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'new-key' },
@@ -1230,7 +1230,7 @@ describe('updateManualLocation', () => {
   it('スキャナ由来の Location は SCANNER_MANAGED を投げる', async () => {
     mocks.findFirstLocations.mockResolvedValueOnce({ ...MANUAL_LOCATION, integrationId: 'int-1' })
 
-    await expect(updateManualLocation({
+    await expect(updateLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'new-key' },
@@ -1241,12 +1241,45 @@ describe('updateManualLocation', () => {
     expect(mocks.createAuditLog).not.toHaveBeenCalled()
   })
 
+  it('スキャナ由来・システム管理の Location でも、名前だけなら変更できる', async () => {
+    for (const owner of [{ integrationId: 'int-1' }, { managedIntegrationId: 'int-1' }]) {
+      mocks.updateSet.mockClear()
+      mocks.findFirstLocations.mockResolvedValueOnce({ ...MANUAL_LOCATION, name: null, ...owner })
+
+      await updateLocation({
+        locationId: 'loc-1',
+        organizationId: 'org-1',
+        updates: { name: '本番デプロイ用' },
+        actor: { actorType: 'user', actorId: 'user-1' },
+      })
+
+      expect(mocks.updateSet).toHaveBeenCalledWith({ name: '本番デプロイ用', updatedAt: expect.any(Date) })
+      expect(mocks.createAuditLog).toHaveBeenLastCalledWith(
+        expect.objectContaining({ before: { name: null }, after: { name: '本番デプロイ用' } }),
+        expect.anything(),
+      )
+    }
+  })
+
+  it('スキャナ由来の Location は、名前と一緒でもほかの項目を変更できない', async () => {
+    mocks.findFirstLocations.mockResolvedValueOnce({ ...MANUAL_LOCATION, integrationId: 'int-1' })
+
+    await expect(updateLocation({
+      locationId: 'loc-1',
+      organizationId: 'org-1',
+      updates: { name: '本番デプロイ用', note: 'メモ' },
+      actor: { actorType: 'user', actorId: 'user-1' },
+    })).rejects.toMatchObject({ code: 'SCANNER_MANAGED' })
+
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
   it('同じサービスに同一識別子が存在する場合 DUPLICATE を投げる', async () => {
     mocks.findFirstLocations
       .mockResolvedValueOnce(MANUAL_LOCATION)
       .mockResolvedValueOnce({ id: 'loc-2' })
 
-    await expect(updateManualLocation({
+    await expect(updateLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { identifier: 'new-key' },
@@ -1259,7 +1292,7 @@ describe('updateManualLocation', () => {
   it('識別子・サービスが変わらない場合は重複チェックを行わない', async () => {
     mocks.findFirstLocations.mockResolvedValueOnce(MANUAL_LOCATION)
 
-    await updateManualLocation({
+    await updateLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { note: 'メモだけ更新' },
@@ -1275,7 +1308,7 @@ describe('updateManualLocation', () => {
       new ServiceConfigError('Service not found or does not belong to this organization', 'TENANT_MISMATCH'),
     )
 
-    await expect(updateManualLocation({
+    await expect(updateLocation({
       locationId: 'loc-1',
       organizationId: 'org-1',
       updates: { serviceId: 'lsvc-other-org', typeId: 'ltype-other-org' },

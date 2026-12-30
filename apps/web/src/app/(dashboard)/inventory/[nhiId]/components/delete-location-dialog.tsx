@@ -4,7 +4,8 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 
 export type DeleteLocationDialogProps = {
   open: boolean
-  identifier: string
+  /** 付けた名前か、なければ識別子 */
+  locationName: string
   isDeleting: boolean
   /** 削除に失敗した場合のメッセージ。指定するとダイアログ内に表示する */
   error?: string | null
@@ -14,7 +15,7 @@ export type DeleteLocationDialogProps = {
 
 export function DeleteLocationDialog({
   open,
-  identifier,
+  locationName,
   isDeleting,
   error,
   onConfirm,
@@ -32,7 +33,7 @@ export function DeleteLocationDialog({
       onCancel={onCancel}
     >
       <p className="text-sm text-muted-foreground mb-1">
-        <span className="font-mono font-medium text-foreground break-all">{identifier}</span> をアーカイブします。
+        <span className="font-medium text-foreground break-all">{locationName}</span> をアーカイブします。
       </p>
       <p className="text-sm text-muted-foreground mb-6">
         アーカイブすると一覧のデフォルト表示から外れます。Credential との紐付けは保持され、あとから復元できます。

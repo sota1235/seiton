@@ -17,6 +17,8 @@ export const identityLocations = pgTable('identity_locations', {
   managedIntegrationId: varchar('managed_integration_id', { length: 36 }).references(() => integrations.id),
   serviceId: varchar('service_id', { length: 36 }).notNull().references(() => services.id),
   typeId: varchar('type_id', { length: 36 }).notNull().references(() => locationTypes.id),
+  // 人が付ける任意の表示名。スキャナは書き込まない。未設定なら画面では identifier を代わりに出す
+  name: varchar('name', { length: 200 }),
   identifier: varchar('identifier', { length: 500 }).notNull(),
   path: varchar('path', { length: 2048 }).notNull(),
   // 外部サービス側の設定ページ URL。スキャナがタイプと path から組み立てる（手動 Location は NULL）

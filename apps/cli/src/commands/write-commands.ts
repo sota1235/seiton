@@ -89,6 +89,7 @@ const ADMINS: OptionDefinition = {
 const USER: OptionDefinition = { flags: '--user <id>', description: 'user id', body: 'userId', required: true }
 
 const MANUAL_LOCATION: readonly OptionDefinition[] = [
+  { flags: '--name <text>', description: 'display name of the location', body: 'name' },
   {
     flags: '--identifier <text>',
     description: 'where the credential is, for example owner/repo:SECRET_NAME',
@@ -332,7 +333,7 @@ export const WRITE_COMMANDS: readonly CommandDefinition[] = [
   },
   {
     name: ['location', 'update'],
-    description: 'Update a manually registered location',
+    description: 'Update a location (only --name can be changed if the location was found by a scan)',
     args: ['id'],
     method: 'PATCH',
     path: '/api/inventory/locations/:id',
