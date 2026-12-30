@@ -14,7 +14,7 @@ import {
 } from '../lib/messages'
 import type { SyncPayload } from '../schemas/sync-payload'
 import { handlePermissionsRemoved, handlePromptAction, hidePrompts, openPromptStore, updatePrompt } from '../lib/prompt-controller'
-import { isNothingToSync } from '../lib/sync-prompt'
+import { isNothingToSync, SNOOZE_MS, type PromptRecord } from '../lib/sync-prompt'
 import { registerTargetPageIcon } from '../lib/target-page-icon'
 
 const EXTRACTION_TIMEOUT_MS = 10_000
@@ -74,11 +74,20 @@ async function scanTab(tabId: number): Promise<ScanSuccess> {
   return resultPromise
 }
 
-async function recordConfirmed({ adapterId, payload }: { adapterId: string; payload: SyncPayload }): Promise<void> {
+/**
+ * 案内の記録を更新し、要らなくなったカードを消す。案内は補助なので、失敗しても待たせても、
+ * 同期の結果を popup に返すのを妨げない（凍結されたタブは、メッセージにいつまでも応答しないことがある）
+ */
+function updatePromptRecord(adapterId: string, patch: PromptRecord): void {
+  void (async () => {
+    await (await openPromptStore()).update(adapterId, patch)
+    await hidePrompts([adapterId])
+  })().catch((err: unknown) => console.error('同期の案内の記録を更新できませんでした', err))
+}
+
+function recordConfirmed({ adapterId, payload }: { adapterId: string; payload: SyncPayload }): void {
   // 読み取れなかった行に未同期のキーがあるかもしれないため、確認したことにしない
-  if (payload.partial) return
-  await (await openPromptStore()).update(adapterId, { confirmedAt: Date.now() })
-  await hidePrompts([adapterId])
+  if (!payload.partial) updatePromptRecord(adapterId, { confirmedAt: Date.now() })
 }
 
 
@@ -88,23 +97,30 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
       case 'seiton:session': {
         const client = await makeClient()
         const session = await client.getSession()
-        await (await openPromptStore()).rememberUser(session.user.id)
+        await openPromptStore()
+          .then((store) => store.rememberUser(session.user.id))
+          .catch((err: unknown) => console.error('ユーザーを記録できませんでした', err))
         return { ok: true, data: session }
       }
       case 'seiton:scan': {
-        return { ok: true, data: await scanTab(request.tabId) }
+        const scan = await scanTab(request.tabId)
+        // キーが 1 件もないページもここに来る。何度開いても同じ結果なので、しばらく案内を出さない
+        if (!scan.extraction.ok && scan.extraction.error === 'PARSE_FAILED') {
+          updatePromptRecord(scan.adapter.id, { snoozedUntil: Date.now() + SNOOZE_MS })
+        }
+        return { ok: true, data: scan }
       }
       case 'seiton:preview': {
         const client = await makeClient()
         const preview = await client.previewSync(request.payload)
         // 差分がなければ同期ボタンを押せないため、確かめた時点で済んだことにする
-        if (isNothingToSync(preview)) await recordConfirmed(request)
+        if (isNothingToSync(preview)) recordConfirmed(request)
         return { ok: true, data: preview }
       }
       case 'seiton:apply': {
         const client = await makeClient()
         const applied = await client.applySync(request.payload)
-        await recordConfirmed(request)
+        recordConfirmed(request)
         return { ok: true, data: applied }
       }
       case 'seiton:diagnose': {
