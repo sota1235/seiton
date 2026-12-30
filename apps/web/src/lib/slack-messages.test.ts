@@ -3,6 +3,7 @@ import { buildInputRequestBlocks, inputRequestFallbackText } from './slack-messa
 
 const message = {
   locationId: 'loc-1',
+  locationName: null,
   identifier: 'STRIPE_KEY',
   path: 'org/repo',
   serviceName: 'GitHub',
@@ -27,6 +28,14 @@ describe('buildInputRequestBlocks', () => {
     expect(text).not.toMatch(/<!channel>|<https:\/\/evil|<@U1>/)
     expect(text).toContain("`'&lt;!channel&gt;`")
     expect(inputRequestFallbackText(hostile)).not.toContain('<')
+  })
+
+  it('名前を付けた Location は、名前と識別子の両方を載せる', () => {
+    const named = { ...message, locationName: '決済 <本番>' }
+    const text = JSON.stringify(buildInputRequestBlocks(named, 'https://seiton.example.com'))
+    expect(text).toContain('*名前*\\n`決済 &lt;本番&gt;`')
+    expect(text).toContain('*識別子*\\n`STRIPE_KEY`')
+    expect(inputRequestFallbackText(named)).toContain('決済')
   })
 
   it('長いパスでも Slack の上限に収まる', () => {

@@ -19,13 +19,13 @@ export function mrkdwnCode(text: string): string {
 }
 
 /** 通知や一覧に出る 1 行。ブロックを表示できない場所で使われる */
-export function inputRequestFallbackText({ requesterName, identifier }: InputRequestMessage): string {
-  return `${escapeMrkdwn(requesterName)} さんから、${mrkdwnCode(identifier)} の情報の入力を依頼されました`
+export function inputRequestFallbackText({ requesterName, locationName, identifier }: InputRequestMessage): string {
+  return `${escapeMrkdwn(requesterName)} さんから、${mrkdwnCode(locationName ?? identifier)} の情報の入力を依頼されました`
 }
 
 /** 未紐付けの Location の情報の入力を依頼する DM */
 export function buildInputRequestBlocks(message: InputRequestMessage, webUrl: string): KnownBlock[] {
-  const { locationId, identifier, path, serviceName, typeName, requesterName } = message
+  const { locationId, locationName, identifier, path, serviceName, typeName, requesterName } = message
   const value = JSON.stringify({ locationId })
   const button = (text: string, actionId: string) => ({
     type: 'button' as const,
@@ -45,7 +45,8 @@ export function buildInputRequestBlocks(message: InputRequestMessage, webUrl: st
     {
       type: 'section',
       fields: [
-        { type: 'mrkdwn', text: `*名前*\n${mrkdwnCode(identifier)}` },
+        { type: 'mrkdwn', text: `*名前*\n${mrkdwnCode(locationName ?? identifier)}` },
+        ...(locationName ? [{ type: 'mrkdwn' as const, text: `*識別子*\n${mrkdwnCode(identifier)}` }] : []),
         { type: 'mrkdwn', text: `*設置先*\n${escapeMrkdwn(truncate(`${serviceName} ${typeName}`))}` },
         ...(path ? [{ type: 'mrkdwn' as const, text: `*パス*\n${mrkdwnCode(path)}` }] : []),
       ],

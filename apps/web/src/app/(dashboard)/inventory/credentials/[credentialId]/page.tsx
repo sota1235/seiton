@@ -68,7 +68,7 @@ export default function CredentialDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [archiveError, setArchiveError] = useState<string | null>(null)
   const [showAddLocationDialog, setShowAddLocationDialog] = useState(false)
-  const [unlinkTarget, setUnlinkTarget] = useState<{ id: string; identifier: string } | null>(null)
+  const [unlinkTarget, setUnlinkTarget] = useState<{ id: string; name: string } | null>(null)
   const [isUnlinking, setIsUnlinking] = useState(false)
   const [plannedActionDialogMode, setPlannedActionDialogMode] = useState<'declare' | 'edit' | null>(null)
   const [showCancelPlannedActionDialog, setShowCancelPlannedActionDialog] = useState(false)
@@ -159,7 +159,7 @@ export default function CredentialDetailPage() {
   function handleUnlinkRequest(locationId: string) {
     const location = data?.linkedLocations.find((loc) => loc.id === locationId)
     if (location) {
-      setUnlinkTarget({ id: location.id, identifier: location.identifier })
+      setUnlinkTarget({ id: location.id, name: location.name ?? location.identifier })
     }
   }
 
@@ -463,7 +463,7 @@ export default function CredentialDetailPage() {
 
       <UnlinkConfirmDialog
         open={unlinkTarget !== null}
-        locationIdentifier={unlinkTarget?.identifier ?? ''}
+        locationName={unlinkTarget?.name ?? ''}
         isUnlinking={isUnlinking}
         onConfirm={handleUnlinkConfirm}
         onCancel={() => setUnlinkTarget(null)}

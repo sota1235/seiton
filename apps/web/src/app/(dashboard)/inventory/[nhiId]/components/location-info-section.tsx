@@ -9,6 +9,8 @@ import { ServiceIcon } from '@/components/icons'
 
 export type LocationInfo = {
   id: string
+  /** 任意の表示名。未設定なら識別子を名前の代わりに出す */
+  name: string | null
   identifier: string
   service: { id: string; name: string }
   type: { id: string; name: string }
@@ -25,7 +27,7 @@ export type LocationInfo = {
   integrationName: string | null
   /** 接続中インテグレーションの管理 Location（セルフインベントリ）の場合の表示情報 */
   managedIntegration?: { id: string; displayName: string } | null
-  /** 手動作成の Location（スキャナ由来・システム管理のいずれでもない） */
+  /** 名前以外の編集とアーカイブができるか（スキャナ由来・システム管理のいずれでもない） */
   isManual: boolean
   /** アーカイブ済みの場合の時刻（null = 稼働中） */
   archivedAt?: string | null
@@ -46,6 +48,12 @@ export function LocationInfoSection({ location }: LocationInfoSectionProps) {
         </p>
       )}
       <DescriptionList>
+        {/* 名前がなければ、識別子は見出しに出ている */}
+        {location.name && (
+          <DescriptionItem term="識別子" className="[overflow-wrap:anywhere]">
+            {location.identifier}
+          </DescriptionItem>
+        )}
         <DescriptionItem term="サービス">
           <span className="inline-flex items-center gap-1.5">
             <ServiceIcon serviceName={location.service.name} />

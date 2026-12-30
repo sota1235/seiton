@@ -40,7 +40,7 @@ const CREATION_FLOWS: CreationFlow[] = [
       await expectSelfSelectedAsAdmin(page)
       await dialog.getByRole('button', { name: '追加する' }).click()
 
-      await page.getByPlaceholder('識別子で検索...').fill(identifier)
+      await page.getByPlaceholder('名前か識別子で検索...').fill(identifier)
       await page.getByRole('link', { name: identifier }).click()
     },
   },
@@ -261,7 +261,7 @@ test.describe('作成時の管理者', () => {
     await dialog.getByRole('button', { name: '追加する' }).click()
 
     await page.unroute(usersApi)
-    await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await page.getByPlaceholder('名前か識別子で検索...').fill(identifier)
     await page.getByRole('link', { name: identifier }).click()
 
     await expect(

@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { E2E_ADMIN_USER, E2E_MEMBER_USER } from './env'
 import {
+  assignLocationToIntegration,
   createCredential,
   createLocation,
   createNote,
   createServiceFixture,
   createTeam,
+  seedIntegrationOnly,
   uniqueName,
 } from './helpers'
 
@@ -209,6 +211,36 @@ test.describe('Inventory', () => {
     await expect(page.getByText(note).first()).toBeVisible()
   })
 
+  test('スキャナが検出した Location にも名前を付けられ、名前でも識別子でも検索できる', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    const identifier = uniqueName('loc')
+    const name = uniqueName('本番デプロイ用')
+    const location = await createLocation(request, fixture, identifier)
+    const { integrationId } = await seedIntegrationOnly(uniqueName('int'))
+    await assignLocationToIntegration(location.id, integrationId)
+
+    await page.goto(`/inventory/${location.id}`)
+    await expect(page.getByRole('heading', { name: identifier })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'アーカイブする' })).toBeDisabled()
+    await page.getByRole('button', { name: '編集する' }).click()
+    // 次のスキャンで元に戻る項目は編集させない
+    await expect(page.getByLabel('識別子')).toBeHidden()
+    await page.getByLabel('名前', { exact: true }).fill(name)
+    await page.getByRole('button', { name: '保存する' }).click()
+
+    await expect(page.getByRole('heading', { name })).toBeVisible()
+    await expect(page.getByRole('definition').filter({ hasText: identifier })).toBeVisible()
+    await expect(page.getByTestId('audit-log-row').filter({ hasText: 'Location を更新' })).toContainText(`名前: ${name}`)
+
+    await page.goto('/inventory')
+    const search = page.getByPlaceholder('名前か識別子で検索...')
+    for (const keyword of [name, identifier]) {
+      await search.fill(keyword)
+      await expect(page.getByRole('row')).toHaveCount(2)
+      await expect(page.getByRole('row').filter({ hasText: identifier }).getByRole('link', { name })).toBeVisible()
+    }
+  })
+
   test('Location をアーカイブして復元できる', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const location = await createLocation(request, fixture, uniqueName('loc'))
@@ -227,7 +259,7 @@ test.describe('Inventory', () => {
   test('Location の編集失敗時は API が返した理由を表示する', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
     const location = await createLocation(request, fixture, uniqueName('loc'))
-    const apiReason = 'スキャナが検出した Location は編集・削除できません'
+    const apiReason = 'スキャナが検出した Location で変更できるのは名前だけです'
 
     // 理由を捨てて一律「重複」と表示すると、ユーザーは原因を特定できない
     await page.route(`**/api/inventory/locations/${location.id}`, (route) =>
@@ -282,7 +314,7 @@ test.describe('Inventory', () => {
 
     // 一覧のデフォルト（稼働中のみ）には出ない
     await page.goto('/inventory')
-    await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await page.getByPlaceholder('名前か識別子で検索...').fill(identifier)
     await expect(page.getByText('Location が見つかりませんでした。')).toBeVisible()
     await expect(page.getByText(identifier)).toBeHidden()
 
@@ -320,7 +352,7 @@ test.describe('Inventory', () => {
     })
 
     await page.goto('/inventory')
-    await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await page.getByPlaceholder('名前か識別子で検索...').fill(identifier)
     await page.getByLabel('ステータス').selectOption('archived')
     await expect(page.getByRole('link', { name: identifier })).toBeVisible()
 
@@ -371,7 +403,7 @@ test.describe('Inventory', () => {
 
     // サイドバーからは初期表示に戻る
     await page.getByRole('link', { name: 'Inventory', exact: true }).click()
-    await expect(page.getByPlaceholder('識別子で検索...')).toHaveValue('')
+    await expect(page.getByPlaceholder('名前か識別子で検索...')).toHaveValue('')
   })
 
   test('Location 一覧の絞り込みは、詳細画面から戻っても保たれる', async ({ page, request }) => {
@@ -380,7 +412,7 @@ test.describe('Inventory', () => {
     await createLocation(request, fixture, identifier)
 
     await page.goto('/inventory')
-    const search = page.getByPlaceholder('識別子で検索...')
+    const search = page.getByPlaceholder('名前か識別子で検索...')
     await search.fill(identifier)
     await page.getByLabel('紐付け状態').selectOption('unlinked')
     await page.getByRole('link', { name: identifier }).click()
@@ -972,7 +1004,7 @@ test.describe('Inventory', () => {
     await expect(input).toBeHidden()
     await dialog.getByRole('button', { name: '追加する' }).click()
 
-    await page.getByPlaceholder('識別子で検索...').fill(identifier)
+    await page.getByPlaceholder('名前か識別子で検索...').fill(identifier)
     await expect(page.getByRole('row').filter({ hasText: identifier })).toContainText(typeName)
   })
 })

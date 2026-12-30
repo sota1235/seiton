@@ -313,7 +313,7 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 | `credential archive <id> --yes` | `DELETE /api/inventory/credentials/:id`（アーカイブ） |
 | `credential restore <id>` | `POST /api/inventory/credentials/:id/restore` |
 | `credential plan-revoke <id> [--note] --yes` / `credential plan-revoke <id> --clear --yes` | `POST /api/inventory/credentials/:id/planned-action` |
-| `credential add-location <id> --identifier <s> --service <id> --type <id> [--note] [--admin <userId>...]` | `POST /api/inventory/credentials/:id/manual-locations` |
+| `credential add-location <id> --identifier <s> --service <id> --type <id> [--name] [--note] [--admin <userId>...]` | `POST /api/inventory/credentials/:id/manual-locations` |
 | `credential history <id>` | `GET /api/inventory/credentials/:id/history` |
 | `credential admins add <id> --user <userId>` / `credential admins remove <id> --user <userId> --yes` | `POST` / `DELETE /api/inventory/credentials/:id/admins` |
 
@@ -327,8 +327,8 @@ Device Authorization Grant（コード表示 + ポーリング）との比較は
 |---|---|
 | `location list [--service <id>] [--link-status linked\|unlinked] [--status] [--search <s>] [--sort] [--order]` | `GET /api/inventory/locations` |
 | `location get <id>` | `GET /api/inventory/:nhiId` |
-| `location create --identifier <s> --service <id> --type <id> [--note] [--admin ...]` | `POST /api/inventory/locations` |
-| `location update <id> [--identifier] [--service] [--type] [--note]` | `PATCH /api/inventory/locations/:id`（手動 Location のみ。スキャナ由来は API が 400） |
+| `location create --identifier <s> --service <id> --type <id> [--name] [--note] [--admin ...]` | `POST /api/inventory/locations` |
+| `location update <id> [--name] [--identifier] [--service] [--type] [--note]` | `PATCH /api/inventory/locations/:id`（スキャナ由来は `--name` のみ。ほかの項目は API が 400） |
 | `location archive <id> --yes` / `location restore <id>` | `DELETE` / `POST .../restore` |
 | `location history <id>` | `GET /api/inventory/:nhiId/history` |
 | `link create --credential <id> --location <id>` | `POST /api/inventory/credentials/:id/links` |

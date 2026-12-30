@@ -153,6 +153,7 @@ CREATE TABLE identity_locations (
   managed_integration_id TEXT UNIQUE REFERENCES integrations(id),
   service_id      TEXT NOT NULL REFERENCES services(id),
   type_id         TEXT NOT NULL REFERENCES location_types(id),
+  name            VARCHAR(200),            -- 人が付ける任意の表示名。スキャナは書き込まない。NULL なら画面では identifier を出す
   identifier      TEXT NOT NULL,           -- Secret 名、キー ID など
   path            TEXT NOT NULL,           -- 例: "my-org/api-server", "my-project/db-password"
   config_url      TEXT,                    -- 実態（外部サービス側の設定ページ）の URL。スキャナがタイプと path から組み立てる

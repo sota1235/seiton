@@ -34,6 +34,8 @@ import type { LeakedTask } from './leak-task-service'
 export type UnlinkedTask = {
   taskType: 'unlinked'
   locationId: string
+  /** 任意の表示名。未設定なら null */
+  locationName: string | null
   identifier: string
   serviceName: string
   typeName: string
@@ -160,6 +162,7 @@ export const getUnlinkedTasks: GetTasks<UnlinkedTask> = async (organizationId, u
   const query = db
     .select({
       locationId: identityLocations.id,
+      locationName: identityLocations.name,
       identifier: identityLocations.identifier,
       serviceName: services.name,
       typeName: locationTypes.name,
@@ -396,6 +399,8 @@ export type LinksAllDeadTask = {
 export type DeadKeyDeployedTask = {
   taskType: 'dead_key_deployed'
   locationId: string
+  /** 任意の表示名。未設定なら null */
+  locationName: string | null
   identifier: string
   serviceName: string
   typeName: string
@@ -607,6 +612,7 @@ export const getDeadKeyDeployedTasks: GetTasks<DeadKeyDeployedTask> = async (org
   const query = db
     .select({
       locationId: identityLocations.id,
+      locationName: identityLocations.name,
       identifier: identityLocations.identifier,
       serviceName: services.name,
       typeName: locationTypes.name,
@@ -640,6 +646,8 @@ export type IntegrationDisconnectedTask = {
   displayName: string
   /** displayName を補う、サービスと種別。displayName がすでに同じ内容のときは null */
   detail: string | null
+  /** 名前を付けた Location の識別子。displayName が識別子のときと、Credential では null */
+  identifier: string | null
   serviceName: string
   integrationName: string
 }
@@ -696,7 +704,8 @@ export const getIntegrationDisconnectedTasks: GetTasks<IntegrationDisconnectedTa
     db
       .select({
         entityId: identityLocations.id,
-        displayName: identityLocations.identifier,
+        locationName: identityLocations.name,
+        identifier: identityLocations.identifier,
         serviceName: services.name,
         integrationName: integrations.displayName,
       })
@@ -737,10 +746,12 @@ export const getIntegrationDisconnectedTasks: GetTasks<IntegrationDisconnectedTa
   ])
 
   return [
-    ...locationRows.map((row) => ({
+    ...locationRows.map(({ locationName, identifier, ...row }) => ({
       taskType: 'integration_disconnected' as const,
       entity: 'location' as const,
       ...row,
+      displayName: locationName ?? identifier,
+      identifier: locationName === null ? null : identifier,
       detail: row.serviceName,
     })),
     ...credentialRows.map(({ credentialId, credentialName, keyTypeName, ...row }) => {
@@ -751,6 +762,7 @@ export const getIntegrationDisconnectedTasks: GetTasks<IntegrationDisconnectedTa
         entityId: credentialId,
         displayName: credentialName ?? typeLabel,
         detail: credentialName ? typeLabel : null,
+        identifier: null,
         ...row,
       }
     }),

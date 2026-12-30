@@ -1,6 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
+import { LOCATION_NAME_MAX_LENGTH } from '@seiton/shared'
 import { usePermission } from '@/components/auth/permission-provider'
 import { Field, Input, Textarea } from '@/components/ui/field'
 import { ServiceTypeSelect } from '@/components/service-type-select'
@@ -9,6 +10,7 @@ import { useAdminSelection } from '@/hooks/use-organization-users'
 import { AdminSelectField } from './admin-select-field'
 
 export type ManualLocationFormData = {
+  name: string
   identifier: string
   serviceId: string
   typeId: string
@@ -23,6 +25,7 @@ export type ManualLocationFormData = {
  * サービス / タイプの選択肢と管理者候補は `open` に連動して取得する。
  */
 export function useManualLocationForm(open: boolean) {
+  const [name, setName] = useState('')
   const [identifier, setIdentifier] = useState('')
   const [serviceId, setServiceId] = useState('')
   const [typeId, setTypeId] = useState('')
@@ -31,6 +34,7 @@ export function useManualLocationForm(open: boolean) {
   const admins = useAdminSelection(open)
 
   const values: ManualLocationFormData = {
+    name,
     identifier,
     serviceId,
     typeId,
@@ -44,12 +48,15 @@ export function useManualLocationForm(open: boolean) {
     isComplete: identifier.trim() !== '' && serviceId !== '' && typeId !== '',
     /** 入力欄を空に戻す（管理者の選択は保持する） */
     reset() {
+      setName('')
       setIdentifier('')
       setServiceId('')
       setTypeId('')
       setNote('')
     },
     fields: {
+      name,
+      setName,
       identifier,
       setIdentifier,
       serviceId,
@@ -69,7 +76,7 @@ export function useManualLocationForm(open: boolean) {
 
 export type ManualLocationForm = ReturnType<typeof useManualLocationForm>
 
-/** Location 手動登録の入力欄（識別子・サービス / タイプ・Note・管理者） */
+/** Location 手動登録の入力欄（名前・識別子・サービス / タイプ・Note・管理者） */
 export function ManualLocationFields({ form }: { form: ManualLocationForm }) {
   const formId = useId()
   const { can } = usePermission()
@@ -77,6 +84,17 @@ export function ManualLocationFields({ form }: { form: ManualLocationForm }) {
 
   return (
     <>
+      <Field htmlFor={`${formId}-name`} label="名前">
+        <Input
+          id={`${formId}-name`}
+          type="text"
+          maxLength={LOCATION_NAME_MAX_LENGTH}
+          value={f.name}
+          onChange={(e) => f.setName(e.target.value)}
+          placeholder="例: 本番デプロイ用の AWS キー"
+        />
+      </Field>
+
       <Field htmlFor={`${formId}-identifier`} label="識別子" required>
         <Input
           id={`${formId}-identifier`}

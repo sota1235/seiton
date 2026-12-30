@@ -4,6 +4,8 @@ import type { ManualPermissions } from '@seiton/shared'
 export type LocationDetail = {
   location: {
     id: string
+    /** 任意の表示名。未設定なら null */
+    name: string | null
     identifier: string
     serviceName: string
     typeName: string

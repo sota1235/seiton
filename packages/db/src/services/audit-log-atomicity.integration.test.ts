@@ -20,7 +20,7 @@ import {
   services,
   unlinkLocationFromCredential,
   updateCredential,
-  updateManualLocation,
+  updateLocation,
   users,
 } from '../index'
 
@@ -86,7 +86,7 @@ describe('変更と変更履歴は、両方残るか、どちらも残らない'
     ['Credential の更新', (by) => updateCredential({ actor: by, organizationId, credentialId, updates: { purpose: 'after' } })],
     ['Location の紐付け', (by) => linkLocationToCredential({ actor: by, organizationId, credentialId, locationId: otherLocationId })],
     ['Location の紐付けの解除', (by) => unlinkLocationFromCredential({ actor: by, organizationId, credentialId, locationId: linkedLocationId })],
-    ['Location の更新', (by) => updateManualLocation({ actor: by, organizationId, locationId: linkedLocationId, updates: { note: 'after' } })],
+    ['Location の更新', (by) => updateLocation({ actor: by, organizationId, locationId: linkedLocationId, updates: { note: 'after' } })],
     ['Credential の管理者の追加', (by) => addCredentialAdmin({ actor: by, organizationId, credentialId, userId: newAdminId })],
     ['Credential の管理者の削除', (by) => removeCredentialAdmin({ actor: by, organizationId, credentialId, userId })],
     ['Location の管理者の追加', (by) => addLocationAdmin({ actor: by, organizationId, locationId: linkedLocationId, userId: newAdminId })],

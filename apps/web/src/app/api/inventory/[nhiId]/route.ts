@@ -67,7 +67,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
 
   const relatedLocations = new Map<
     string,
-    { id: string; identifier: string; serviceName: string; path: string; lastSeenAt: Date }
+    { id: string; name: string | null; identifier: string; serviceName: string; path: string; lastSeenAt: Date }
   >()
   if (credentials.length > 0) {
     const links = await db.query.nhiLinks.findMany({
@@ -81,6 +81,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       if (!related || related.id === nhiId) continue
       relatedLocations.set(related.id, {
         id: related.id,
+        name: related.name,
         identifier: related.identifier,
         serviceName: related.service.name,
         path: related.path,
@@ -92,6 +93,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
   return NextResponse.json({
     location: {
       id: location.id,
+      name: location.name,
       identifier: location.identifier,
       service: { id: location.service.id, name: location.service.name },
       type: { id: location.type.id, name: location.type.name },
@@ -108,7 +110,7 @@ export const GET = withAuth({ params: paramsSchema }, async ({ organizationId, p
       managedIntegration: location.managedIntegration
         ? { id: location.managedIntegration.id, displayName: location.managedIntegration.displayName }
         : null,
-      // 手動作成の Location と、切断済みインテグレーション由来の Location を編集・アーカイブできる
+      // 名前以外の編集とアーカイブができるか。手動作成の Location と、切断済みインテグレーション由来の Location が対象
       // （接続中のスキャナ由来は次回スキャンで復元されるため不可。切断済みはスキャナが動かないため
       // 人間の判断に委ねる。システム管理の Location は切断時に自動解消される）
       isManual:

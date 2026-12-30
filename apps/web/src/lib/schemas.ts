@@ -4,6 +4,7 @@ import {
   API_TOKEN_NAME_MAX_LENGTH,
   API_TOKEN_SCOPES,
   CREDENTIAL_NAME_MAX_LENGTH,
+  LOCATION_NAME_MAX_LENGTH,
   PERMISSION_DETAILS_MAX_DEPTH,
   PERMISSION_DETAILS_MAX_LENGTH,
   isPermissionDetailsWithinLimits,
@@ -54,6 +55,9 @@ export const lastRotatedAtSchema = z.string().datetime().pipe(z.coerce.date())
 /** 識別子ヒントスキーマ */
 export const identifierHintSchema = z.string().max(50)
 
+/** Location の名前スキーマ */
+export const locationNameSchema = z.string().trim().max(LOCATION_NAME_MAX_LENGTH)
+
 /** Location 識別子スキーマ */
 export const locationIdentifierSchema = z.string().min(1).max(500)
 
@@ -101,6 +105,7 @@ export const credentialInputSchema = z.object({
 
 /** 手動 Location 作成時の入力。Inventory 一覧からの作成と Credential 詳細からの作成で共通 */
 export const manualLocationInputSchema = z.object({
+  name: locationNameSchema.optional(),
   identifier: locationIdentifierSchema,
   serviceId: idSchema,
   typeId: idSchema,

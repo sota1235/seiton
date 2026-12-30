@@ -5,14 +5,15 @@ import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page'
 import { ManagedBadge } from '@/components/managed-badge'
 
-const SCANNER_MANAGED_HINT = 'スキャナが検出した Location は編集・削除できません'
+const SCANNER_MANAGED_HINT = 'スキャナが検出した Location はアーカイブできません'
 const MANAGED_HINT =
   'インテグレーション接続中は seiton が自動管理しています。切断すると自動的に解消されます'
 
 export type LocationDetailHeaderProps = {
-  identifier: string
+  /** 見出し。付けた名前か、なければ識別子 */
+  title: string
   isLinked: boolean
-  /** 手動作成の Location のみ編集・アーカイブできる */
+  /** 手動作成の Location のみアーカイブできる。編集はどの Location でもできる（名前を付けるため） */
   isManual: boolean
   /** アーカイブ済みか（復元ボタンの出し分け） */
   isArchived?: boolean
@@ -24,7 +25,7 @@ export type LocationDetailHeaderProps = {
 }
 
 export function LocationDetailHeader({
-  identifier,
+  title,
   isLinked,
   isManual,
   isArchived = false,
@@ -37,7 +38,7 @@ export function LocationDetailHeader({
 
   return (
     <PageHeader
-      title={identifier}
+      title={title}
       badges={
         <>
           {isArchived ? <Badge>アーカイブ済み</Badge> : !isLinked && <Badge tone="warning">未紐付け</Badge>}
@@ -55,9 +56,7 @@ export function LocationDetailHeader({
           </Button>
         ) : (
           <>
-            <Button onClick={onEdit} disabled={!isManual} title={isManual ? undefined : disabledHint}>
-              編集する
-            </Button>
+            <Button onClick={onEdit}>編集する</Button>
             <Button variant="danger" onClick={onDelete} disabled={!isManual} title={isManual ? undefined : disabledHint}>
               アーカイブする
             </Button>

@@ -29,6 +29,7 @@ const meta = {
   tags: ['autodocs'],
   args: {
     initialData: {
+      name: '',
       identifier: 'ghp_****abcd',
       serviceId: 'lsvc-1',
       typeId: 'ltype-1',
@@ -75,6 +76,13 @@ export const Default: Story = {}
 export const Submitting: Story = {
   args: {
     isSubmitting: true,
+  },
+}
+
+/** スキャナ由来の Location は、名前だけを編集できる */
+export const NameOnly: Story = {
+  args: {
+    nameOnly: true,
   },
 }
 

@@ -35,7 +35,7 @@ export { declineInputRequest, listInputRequests, sendInputRequest, InputRequestE
 export type { InputRequestMessage, InputRequestSummary } from './services/input-request-service'
 export { performEnrichment, EnrichmentError } from './services/enrichment-service'
 export type { EnrichmentParams, EnrichmentResult } from './services/enrichment-service'
-export { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateManualLocation, deleteManualLocation, restoreManualLocation, CredentialServiceError } from './services/credential-service'
+export { createCredential, updateCredential, archiveCredential, restoreCredential, setCredentialPlannedAction, linkLocationToCredential, unlinkLocationFromCredential, createManualLocation, createManualLocationForCredential, updateLocation, deleteManualLocation, restoreManualLocation, CredentialServiceError } from './services/credential-service'
 export {
   syncManagedInventory,
   releaseManagedInventory,
@@ -48,7 +48,7 @@ export type {
   SyncManagedInventoryResult,
   ReleaseManagedInventoryParams,
 } from './services/managed-inventory-service'
-export type { CreateCredentialParams, UpdateCredentialParams, ArchiveCredentialParams, RestoreCredentialParams, SetCredentialPlannedActionParams, LinkLocationToCredentialParams, UnlinkLocationFromCredentialParams, CreateManualLocationParams, CreateManualLocationForCredentialParams, UpdateManualLocationParams, DeleteManualLocationParams } from './services/credential-service'
+export type { CreateCredentialParams, UpdateCredentialParams, ArchiveCredentialParams, RestoreCredentialParams, SetCredentialPlannedActionParams, LinkLocationToCredentialParams, UnlinkLocationFromCredentialParams, CreateManualLocationParams, CreateManualLocationForCredentialParams, UpdateLocationParams, DeleteManualLocationParams } from './services/credential-service'
 export {
   createTeam,
   updateTeam,

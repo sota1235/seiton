@@ -7,10 +7,10 @@ const MAX_CHECKBOXES = 10
 const MAX_SELECT_OPTIONS = 100
 const MAX_OPTION_TEXT = 75
 
-function buildAdditional(paths: string[], serviceName = 'GitHub') {
+function buildAdditional(paths: string[], serviceName = 'GitHub', name: string | null = null) {
   const detail: LocationDetail = {
     location: {
-      id: 'loc-1', identifier: 'STRIPE_KEY', serviceName: 'GitHub', typeName: 'Actions Secret',
+      id: 'loc-1', name, identifier: 'STRIPE_KEY', serviceName: 'GitHub', typeName: 'Actions Secret',
       path: 'org/repo', setterEmail: null, integrationName: null,
     },
     credential: null,
@@ -62,5 +62,12 @@ describe('buildEnrichmentModal の、一緒に紐付ける Location', () => {
 
     const both = buildAdditional(['x'.repeat(100)], 'サービス'.repeat(25)).element!.options[0]!.text.text
     expect(both.length).toBe(MAX_OPTION_TEXT)
+  })
+})
+
+describe('buildEnrichmentModal の対象の表示', () => {
+  it('名前があれば識別子と並べ、名前に含まれる記号をメンションとして解釈させない', () => {
+    expect(buildAdditional([], 'GitHub', '決済 <!channel>').texts).toContain('*対象:* `決済 &lt;!channel&gt;`（`STRIPE_KEY`）')
+    expect(buildAdditional([]).texts).toContain('*対象:* `STRIPE_KEY`\\n')
   })
 })

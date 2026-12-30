@@ -110,6 +110,26 @@ function credentialContent(
   }
 }
 
+/** Location は名前で示す。名前がなければ識別子で代え、あれば識別子を補足に回す */
+function locationContent(
+  task: Extract<TaskItem, { locationId: string }>,
+): Pick<TaskRowContent, 'href' | 'serviceName' | 'title' | 'description'> {
+  const place = `${task.serviceName} / ${task.path || task.typeName}`
+  return {
+    href: locationHref(task.locationId),
+    serviceName: task.serviceName,
+    title: task.locationName ?? task.identifier,
+    description: task.locationName ? (
+      <>
+        <span className="mr-2">{place}</span>
+        {task.identifier}
+      </>
+    ) : (
+      place
+    ),
+  }
+}
+
 type LeakedTaskItem = Extract<TaskItem, { taskType: 'leaked' }>
 
 function leakedContent(task: LeakedTaskItem): TaskRowContent {
@@ -169,10 +189,7 @@ function taskContent(task: TaskItem): TaskRowContent {
       return leakedContent(task)
     case 'unlinked':
       return {
-        href: locationHref(task.locationId),
-        serviceName: task.serviceName,
-        title: task.identifier,
-        description: `${task.serviceName} / ${task.path || task.typeName}`,
+        ...locationContent(task),
         meta: `検出: ${formatRelativeTime(task.firstDetectedAt)}`,
       }
     case 'note_unattached':
@@ -216,7 +233,12 @@ function taskContent(task: TaskItem): TaskRowContent {
         href: task.entity === 'location' ? locationHref(task.entityId) : credentialHref(task.entityId),
         serviceName: task.serviceName,
         title: task.displayName,
-        description: task.detail,
+        description: (task.detail || task.identifier) && (
+          <>
+            {task.detail}
+            {task.identifier && <span className="ml-2">{task.identifier}</span>}
+          </>
+        ),
         meta: `連携: ${task.integrationName}`,
         guidance: '再接続するか、不要ならアーカイブしてください',
       }
@@ -228,10 +250,7 @@ function taskContent(task: TaskItem): TaskRowContent {
       }
     case 'dead_key_deployed':
       return {
-        href: locationHref(task.locationId),
-        serviceName: task.serviceName,
-        title: task.identifier,
-        description: `${task.serviceName} / ${task.path || task.typeName}`,
+        ...locationContent(task),
         guidance: '設置されている鍵は、すべて失効・アーカイブ済みです。設置先から取り除いてください',
       }
     case 'expiring_soon':
