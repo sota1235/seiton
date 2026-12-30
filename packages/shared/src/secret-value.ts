@@ -10,6 +10,9 @@ const SECRET_PATTERNS = [
   /(?<![A-Za-z0-9])glpat-[\w-]{20}/g,
   /(?<![A-Za-z0-9])xox[a-z]-[\w-]{20}/g,
   /(?<![A-Za-z0-9])npm_[A-Za-z0-9]{30}/g,
+  // Notion。secret_ は 2024 年 9 月より前に発行されたもの。一般的な語なので、実際の長さに近い連続だけを見る
+  /(?<![A-Za-z0-9])ntn_[A-Za-z0-9]{30}/g,
+  /(?<![A-Za-z0-9])secret_[A-Za-z0-9]{40}/g,
   /(?<![A-Za-z0-9])AIza[\w-]{35}/g,
   /(?<![A-Za-z0-9])ops_eyJ[\w-]{20}/g,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,

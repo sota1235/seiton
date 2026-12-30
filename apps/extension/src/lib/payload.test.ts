@@ -100,4 +100,31 @@ describe('buildSyncPayload', () => {
     // users.id は最大 36 文字。DB の source（50 文字）に収まること
     expect(buildSyncPayload(scan, 'x'.repeat(36)).source).toHaveLength(47)
   })
+
+  it('読み取れなかった行があれば partial を付ける（消失を判定させない）', () => {
+    if (!SCAN.extraction.ok) throw new Error('unreachable')
+    const scan: ScanSuccess = { ...SCAN, extraction: { ...SCAN.extraction, warnings: ['Skipped a row'] } }
+
+    expect(buildSyncPayload(scan, 'user-1').partial).toBe(true)
+    expect(buildSyncPayload(SCAN, 'user-1')).not.toHaveProperty('partial')
+  })
+
+  it('抽出結果が source を指定していれば、アダプタの id より優先する', () => {
+    if (!SCAN.extraction.ok) throw new Error('unreachable')
+    const scan: ScanSuccess = { ...SCAN, extraction: { ...SCAN.extraction, source: 'notion-links' } }
+
+    expect(buildSyncPayload(scan, 'user-1').source).toBe('notion-links')
+  })
+
+  it('権限の説明が長い文でも送れる', () => {
+    const text = 'Read content, update content, insert content, read comments, insert comments, read user information including email addresses'
+
+    expect(buildSyncPayload(withCredential({ capabilities: [text] }), 'user-1').candidates[0]!.capabilities).toEqual([text])
+  })
+
+  it('https 以外の設定ページの URL を、値を含まないメッセージで弾く', () => {
+    const scan = withCredential({ configUrl: 'javascript:alert(1)' })
+
+    expect(() => buildSyncPayload(scan, 'user-1')).toThrow(/（candidates\.0\.configUrl）$/)
+  })
 })

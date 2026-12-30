@@ -80,4 +80,14 @@ describe('runDiagnostics', () => {
     expect(text).toContain('GET /api/health (no cookies): type=basic status=403 iap=true')
     expect(text).toContain('GET /api/extension/session (with cookies): type=opaqueredirect status=0 iap=false')
   })
+
+  it('成功した応答の本文（氏名・メールアドレスを含む）は載せず、エラーの本文だけを載せる', async () => {
+    const json = (body: unknown, status: number) =>
+      new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    const ok = deps({ fetchFn: vi.fn().mockImplementation(async () => json({ user: { email: 'alice@example.com' } }, 200)) })
+    const failed = deps({ fetchFn: vi.fn().mockImplementation(async () => json({ code: 'ORIGIN_NOT_ALLOWED' }, 403)) })
+
+    expect(formatDiagnostics(await runDiagnostics('https://seiton.example.com', ok))).not.toContain('alice@example.com')
+    expect(formatDiagnostics(await runDiagnostics('https://seiton.example.com', failed))).toContain('ORIGIN_NOT_ALLOWED')
+  })
 })

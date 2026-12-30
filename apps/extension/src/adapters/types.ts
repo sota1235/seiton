@@ -28,8 +28,10 @@ export type ExtractionResult =
   | {
       ok: true
       credentials: CredentialCandidate[]
-      /** 一部のカードだけパースに失敗した場合の警告（全体は成功扱い） */
+      /** 一部のカードだけパースに失敗した場合の警告（全体は成功扱い）。1 件でもあれば消失を判定しない */
       warnings: string[]
+      /** 同じアダプタでも ID の作り方が違うページは、ここで source を分ける。省略時はアダプタの id */
+      source?: string
     }
   | {
       ok: false
@@ -54,8 +56,11 @@ export interface SiteAdapter {
   version: number
   /** seiton のサービスプリセット名（services.name と一致させる） */
   servicePresetName: string
-  /** このアダプタが対応するページの URL パターン（前方一致で判定） */
-  urlPrefixes: string[]
+  /**
+   * 対応する一覧ページの URL（クエリと hash を除いた完全一致）。
+   * 一覧にないキーを「消失」とみなすため、1 件だけを表示する詳細ページを含めないこと
+   */
+  listPages: string[]
   /**
    * ログイン中の本人の分しか一覧に出ないページか。true なら source を seiton のユーザーごとに分け、
    * 他の人の同名のキーとの混同や、他の人のキーを「消失」と誤判定することを防ぐ

@@ -47,6 +47,8 @@ Notion My integrations ←注入─ background (scripting API)
 - `apps/web/src/proxy.ts` は `/api/extension/` をログイン画面へ転送せずに通す（401 を JSON で返すため）。デモモードの書き込み拒否は先に適用する
 - キーの値とみられる文字列が入ったボディは、ほかの API と同じく `secretInputResponse` で拒否する
 - API トークン（CLI）では呼べない（`sessionOnly`）
+- 個人用のページの `source`（`notion-pat:<user ID>`）は、ログイン中のユーザーのものでなければ 403（`SOURCE_USER_MISMATCH`）で拒否する
+- `configUrl` は画面のリンクになるため、https だけを受け付ける
 - RBAC: apply は `inventory:create`（admin / member とも保持）
 
 ## 4. API
@@ -56,8 +58,8 @@ Notion My integrations ←注入─ background (scripting API)
 | ルート | 内容 |
 |---|---|
 | `GET /api/extension/session` | whoami（user / organization / role）。popup のログイン状態表示用 |
-| `POST /api/extension/sync/preview` | 読み取り専用の差分計算。候補ごとの disposition（`create` / `update` / `unchanged` / `possible_duplicate`）と、前回同期に存在したが今回消えた `disappeared` を返す |
-| `POST /api/extension/sync/apply` | 承認済み `approvedExternalIds` のみ書き込み |
+| `POST /api/extension/sync/preview` | 読み取り専用の差分計算。候補ごとの disposition（`create` / `update` / `unchanged` / `possible_duplicate`）と、一覧から消えた `disappeared` を返す（消失を記録済みのものは含めない） |
+| `POST /api/extension/sync/apply` | 承認済み `approvedExternalIds` の内容を書き込む。既知のキーの存在と消失は、承認の有無に関わらず記録する |
 
 ペイロード上限は `EXTENSION_SYNC_LIMITS`（`packages/shared/src/extension-sync.ts`）で拡張・サーバー間共有。
 
@@ -86,24 +88,29 @@ UNIQUE (organization_id, service_id, source, external_id)。
 
 ### 5.2 同期セマンティクス（`packages/db/src/services/extension-sync-service.ts`、1トランザクション）
 
-- sync record なし → `identity_credentials` INSERT（`name` と `purpose` の初期値 = 表示名、`enrichment_source: 'extension'`）+ sync record INSERT + 監査ログ `extension_sync.create`
+- sync record なし → `identity_credentials` INSERT（`name` と `purpose` の初期値 = 表示名、`enrichment_source: 'extension'`）+ 同期した人を管理者に登録 + sync record INSERT + 監査ログ `extension_sync.create`
 - sync record あり → 機械管理フィールド（`identifier_hint` / `config_url` / `permissions` / `last_used_at`）のみ更新。人が編集する `name` / `purpose` / owner / `sensitivity_level` は**上書きしない**。監査ログ `extension_sync.update`
 - `permissions` は `source: 'scanner'` の形で保存し、人が書いた権限（`source: 'manual'`）は上書きしない。`last_used_at` は前に進んだときだけ更新する。どちらも画面から読めなければ既存の値を残す
 - 権限にシークレットらしい文字列（英数字と記号の 20 文字以上の連続）があれば、拡張とサーバーの両方で拒否する
 - 全件スキャンに含まれない既知レコード → `disappeared_at` 記録のみ（**自動 revoke しない**）。監査ログ `extension_sync.disappeared`
-- 手動登録済み credential との重複疑い（同一サービス・keyType・hint）は preview の `possible_duplicate` として警告し人が判断
+- 読み取れない行があったスキャン（`partial: true`）では、消失を判定しない。読めなかっただけのキーを消失と誤るため
+- 消失したキーが再び見つかれば `disappeared_at` を消し、preview では差分（`reappeared`）として示す
+- 手動登録済み credential との重複疑い（同一サービス・keyType で hint が同じもの。hint が画面に出ない候補は名前が同じもの）は preview の `possible_duplicate` として警告し人が判断
 
 ## 5.3 Notion アダプタの制約（実ページ確認結果、2026-09）
 
 現行の一覧ページ `https://app.notion.com/developers/connections` は `<table>`（列: コネクト / インストール可能なワークスペース / 認証の種類 / オーナー / 作成済み）で、**行ごとのリンクや ID が DOM に存在せず、シークレットのマスク表示も一覧には出ない**。このため:
 
-- `externalId` は「ワークスペース/名前」の合成キー。名前を変更すると別キー扱い（新規 + 消失）になり、プレビューで人が判断する
+- `externalId` は「ワークスペース/名前」の合成キー。名前を変更すると別キー扱い（新規 + 消失）になり、プレビューで人が判断する。同名のものは 2 件目以降に `#2` のような番号を付ける。並び順で決まるため、同名の片方を消すと取り違えることがある（作成日は「3日前」のように表示が変わるため使えない）
 - `identifierHint` は null（一覧からは取れない）。`configUrl` は一覧ページの URL
 - `keyTypeName` は「認証の種類」列の表示から決める（OAuth 系の文言なら `OAuth Access Token`、それ以外は `Internal Integration Secret`）
 - 列見出しはロケール依存のため列の位置で扱う
 
 安定 ID とヒントが必要になった場合の改善案: 詳細ページ（`/developers/connections/<id>`、URL に ID・マスク済みシークレットあり）用アダプタを追加し、同期レコードを ID ベースに引き上げる。
 
+- 旧ページ（`www.notion.so/my-integrations`）は `externalId` が UUID で作り方が違うため、`source` を `notion-links` に分ける
+- 1 件だけを表示する詳細ページは対象にしない（一覧にないキーを消失とみなすため）
+- アイコンと名前は、文字数ではなく位置で見分ける（1 文字の名前や、複数の符号位置からなる絵文字があるため）
 - 権限は名前の下の説明文から読む。一覧には更新日も最終使用日も出ない（作成日のみ）
 
 ### 個人用アクセストークン（`https://app.notion.com/developers/tokens`、2026-12 に確認）
@@ -113,7 +120,7 @@ UNIQUE (organization_id, service_id, source, external_id)。
 - 「機能」を権限、「最終使用日」を `last_used_at` に同期する。キータイプは `Personal Access Token`
 - 日付は日本語・英語の表示だけを解釈し、読めなければ同期しない
 - 自分のトークンしか表示されないページのため、`source` を `notion-pat:<seiton の user ID>` にして利用者ごとに分ける。分けないと、別の人の同名トークンと混同し、別の人のトークンを「消失」と判定してしまう
-- ID がないため `externalId` は「ワークスペース/名前」。同名のトークンは 2 件目以降に `#2` のような番号を付ける
+- ID がないため `externalId` は「ワークスペース/名前@作成日」。作成日を含めるのは、入れ替え中に並ぶ同名のトークンを取り違えないため。それでも同じなら 2 件目以降に `#2` のような番号を付ける
 
 ## 6. 今後のフェーズ
 

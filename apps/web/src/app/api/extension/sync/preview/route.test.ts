@@ -137,4 +137,29 @@ describe('POST /api/extension/sync/preview', () => {
 
     expect(res.status).toBe(403)
   })
+
+  it('ほかのユーザーの個人用ページの source は 403 で拒否する', async () => {
+    const own = await POST(makeRequest({ ...VALID_BODY, source: 'notion-pat:user-1' }), mockCtx)
+    expect(own.status).toBe(200)
+    mocks.previewCredentialSync.mockClear()
+
+    const res = await POST(makeRequest({ ...VALID_BODY, source: 'notion-pat:user-2' }), mockCtx)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ code: 'SOURCE_USER_MISMATCH' })
+    expect(mocks.previewCredentialSync).not.toHaveBeenCalled()
+  })
+
+  it('https 以外の configUrl は 400 を返す', async () => {
+    const candidates = [{ ...VALID_BODY.candidates[0], configUrl: 'javascript:alert(1)' }]
+    const res = await POST(makeRequest({ ...VALID_BODY, candidates }), mockCtx)
+
+    expect(res.status).toBe(400)
+    expect(mocks.previewCredentialSync).not.toHaveBeenCalled()
+  })
+
+  it('読み取れない行があったことを、サービス層に伝える', async () => {
+    await POST(makeRequest({ ...VALID_BODY, partial: true }), mockCtx)
+
+    expect(mocks.previewCredentialSync).toHaveBeenCalledWith(expect.objectContaining({ partial: true }))
+  })
 })

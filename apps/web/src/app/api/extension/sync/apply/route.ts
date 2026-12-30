@@ -6,6 +6,7 @@ import { readJsonBody } from '@/lib/api-route'
 import { secretInputResponse } from '@/lib/secret-input'
 import { extensionSyncErrorResponse } from '../errors'
 import { syncApplySchema } from '../schemas'
+import { foreignSourceResponse } from '../source'
 
 /** ユーザーが承認した同期候補を書き込む */
 export const POST = withExtensionAuth(async (req, _ctx, authCtx) => {
@@ -21,6 +22,8 @@ export const POST = withExtensionAuth(async (req, _ctx, authCtx) => {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
+  const foreignSource = foreignSourceResponse(parsed.data.source, authCtx.userId)
+  if (foreignSource) return foreignSource
 
   try {
     const result = await applyCredentialSync({
@@ -31,6 +34,7 @@ export const POST = withExtensionAuth(async (req, _ctx, authCtx) => {
       adapterVersion: parsed.data.adapterVersion,
       candidates: parsed.data.candidates,
       approvedExternalIds: parsed.data.approvedExternalIds,
+      partial: parsed.data.partial,
     })
     return NextResponse.json({ result })
   } catch (err) {

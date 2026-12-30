@@ -61,7 +61,8 @@ async function probe(fetchFn: typeof fetch, url: string, init: RequestInit): Pro
     const res = await fetchFn(url, { ...init, redirect: 'manual' })
     let bodySnippet: string | null = null
     const contentType = res.type === 'opaqueredirect' ? null : res.headers.get('content-type')
-    if (res.type !== 'opaqueredirect' && contentType && /json|text/.test(contentType)) {
+    // 成功した応答（session）には氏名とメールアドレスが入るため、本文を載せるのはエラーのときだけにする
+    if (res.type !== 'opaqueredirect' && res.status >= 400 && contentType && /json|text/.test(contentType)) {
       try {
         // シークレットが含まれることはない想定だが、念のため先頭 200 文字に限定する
         bodySnippet = (await res.text()).slice(0, 200)

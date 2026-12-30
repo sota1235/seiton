@@ -34,6 +34,7 @@ const FIELD_LABELS: Record<string, string> = {
   permissions: '権限',
   lastUsedAt: '最終使用日時',
   displayName: '表示名',
+  reappeared: '再び検出',
 }
 
 const styles = {
@@ -185,6 +186,8 @@ export function App() {
             .map((item) => item.externalId),
         ),
       )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
     }
@@ -207,6 +210,8 @@ export function App() {
       setPreview(null)
       setScan(null)
       setPayload(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
     }
@@ -337,7 +342,8 @@ export function App() {
 
       {scan?.extraction.ok && scan.extraction.warnings.length > 0 && (
         <div style={{ ...styles.section, ...styles.warning }}>
-          一部のカードを解析できませんでした（{scan.extraction.warnings.length} 件）
+          一部のカードを解析できませんでした（{scan.extraction.warnings.length} 件）。
+          なくなったキーの確認は行いません。
         </div>
       )}
 
@@ -398,9 +404,13 @@ export function App() {
             <button
               style={styles.button}
               onClick={() => void handleApply()}
-              disabled={busy || selected.size === 0}
+              disabled={busy || (selected.size === 0 && preview.disappeared.length === 0)}
             >
-              {busy ? '同期中…' : `${selected.size} 件を seiton に同期`}
+              {busy
+                ? '同期中…'
+                : selected.size === 0 && preview.disappeared.length > 0
+                  ? `なくなった ${preview.disappeared.length} 件を seiton に記録`
+                  : `${selected.size} 件を seiton に同期`}
             </button>
           </div>
         </div>

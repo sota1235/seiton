@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   createAuditLog: vi.fn().mockResolvedValue(undefined),
   createId: vi.fn(),
+  insertCredentialAdminsInTx: vi.fn(),
 }))
 
 vi.mock('../index', () => ({
@@ -31,6 +32,7 @@ vi.mock('../schema/identity-credentials', () => ({
     organizationId: 'identity_credentials.organization_id',
     serviceId: 'identity_credentials.service_id',
     identifierHint: 'identity_credentials.identifier_hint',
+    name: 'identity_credentials.name',
   },
 }))
 vi.mock('../schema/credential-sync-records', () => ({
@@ -39,6 +41,7 @@ vi.mock('../schema/credential-sync-records', () => ({
     organizationId: 'credential_sync_records.organization_id',
     serviceId: 'credential_sync_records.service_id',
     source: 'credential_sync_records.source',
+    credentialId: 'credential_sync_records.credential_id',
   },
 }))
 vi.mock('../schema/services', () => ({
@@ -48,6 +51,7 @@ vi.mock('../schema/services', () => ({
     isActive: 'services.is_active',
   },
 }))
+vi.mock('./credential-service', () => ({ insertCredentialAdminsInTx: mocks.insertCredentialAdminsInTx }))
 vi.mock('../audit-log-helper', () => ({ createAuditLog: mocks.createAuditLog }))
 vi.mock('@paralleldrive/cuid2', () => ({ createId: mocks.createId }))
 
@@ -269,6 +273,7 @@ describe('applyCredentialSync', () => {
 
     expect(result).toEqual({ created: 1, updated: 0, unchanged: 0, disappeared: 0 })
     expect(tx.insert).toHaveBeenCalledTimes(2)
+    expect(mocks.insertCredentialAdminsInTx).toHaveBeenCalledWith(tx, expect.objectContaining({ adminUserIds: ['user-1'] }))
     expect(insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: 'org-1',

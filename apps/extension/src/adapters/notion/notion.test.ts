@@ -41,6 +41,8 @@ describe('notionAdapter', () => {
       identifierHint: null,
     })
     expect(result.warnings).toEqual([])
+    // 現行のページとは ID の作り方が違うため、source を分ける
+    expect(result.source).toBe('notion-links')
   })
 
   it('現行の Connections ページ（テーブル構造）から抽出する', () => {
@@ -74,6 +76,37 @@ describe('notionAdapter', () => {
       metadata: { owner: 'Bob' },
     })
     expect(result.warnings).toEqual([])
+  })
+
+  it('1 文字の名前や、複数の符号位置からなる絵文字アイコンがあっても、名前を正しく読む', () => {
+    loadFixture('developers-connections-v1.html', 'https://app.notion.com/developers/connections')
+    // 1 行目は頭文字のアイコン、2 行目は画像のアイコン
+    document.body.innerHTML = document.body.innerHTML
+      .replace('CI Deploy Bot', 'A')
+      .replace('Public Sync App', 'B')
+      .replace('🏠', '⚙️')
+      .replace('Another Workspace', '社')
+
+    const result = notionAdapter.extract(document)
+
+    expect(result.ok && result.credentials).toMatchObject([
+      { externalId: 'Example Workspace/A', displayName: 'A', capabilities: ['コンテンツを読み取る、更新、挿入、ユーザー情報を読み取る'] },
+      { externalId: '社/B', displayName: 'B', capabilities: ['コンテンツを読み取る'], metadata: { owner: 'Bob' } },
+    ])
+  })
+
+  it('同じワークスペースに同名のインテグレーションがあれば、番号で区別してすべて抽出する', () => {
+    loadFixture('developers-connections-v1.html', 'https://app.notion.com/developers/connections')
+    const row = document.querySelector('tbody tr')!
+    row.after(row.cloneNode(true))
+
+    const result = notionAdapter.extract(document)
+
+    expect(result.ok && result.credentials.map((c) => c.externalId)).toEqual([
+      'Example Workspace/CI Deploy Bot',
+      'Example Workspace/CI Deploy Bot#2',
+      'Another Workspace/Public Sync App',
+    ])
   })
 
   it('テーブルの行が壊れていても他の行は抽出する', () => {

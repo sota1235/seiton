@@ -1,6 +1,6 @@
 import { sanitizeHint } from '../../lib/sanitize'
 import type { CredentialCandidate, ExtractionResult, SiteAdapter } from '../types'
-import { labelTexts, pageUrlWithoutHash, textNodes } from './dom'
+import { createIdNumbering, pageUrlWithoutHash, textNodes, textsWithoutIcon } from './dom'
 
 // Notion のインテグレーション一覧ページのアダプタ。
 //
@@ -11,13 +11,14 @@ import { labelTexts, pageUrlWithoutHash, textNodes } from './dom'
 //   → externalId は「ワークスペース/名前」の合成キー、identifierHint は null になる。
 //     名前を変更すると別キー扱い（新規 + 消失）になる点はプレビューで人が判断する
 // 旧: https://www.notion.so/my-integrations（カードが /my-integrations/internal/<uuid> へリンク）
-//   こちらはリンクベースで抽出する（移行期の後方互換）
+//   こちらはリンクベースで抽出する（移行期の後方互換）。externalId が UUID で現行のページと異なるため、
+//   source を分ける。分けないと、ページを変えて同期したときに全件が「新規 + 消失」になる
 //
 // セレクタは表示文言に依存しない構造（table 列順・href）を優先する（Notion UI はローカライズされるため）
 
-const INTEGRATION_LINK_PATHS = ['/my-integrations/internal/', '/developers/connections/'] as const
-const INTEGRATION_LINK_SELECTOR = INTEGRATION_LINK_PATHS.map((p) => `a[href*="${p}"]`).join(', ')
-const INTEGRATION_ID_PATTERN = /\/(?:my-integrations\/internal|developers\/connections)\/([^/?#]+)/
+const LINKS_SOURCE = 'notion-links'
+const INTEGRATION_LINK_SELECTOR = 'a[href*="/my-integrations/internal/"]'
+const INTEGRATION_ID_PATTERN = /\/my-integrations\/internal\/([^/?#]+)/
 
 // 一覧テーブルの列順（ヘッダ文言はロケール依存のため位置で扱う）
 const COLUMN = { NAME: 0, WORKSPACE: 1, AUTH_TYPE: 2, OWNER: 3 } as const
@@ -61,7 +62,7 @@ function extractFromTable(doc: Document): ExtractionResult | null {
   if (!table) return null
 
   const warnings: string[] = []
-  const seen = new Set<string>()
+  const numbered = createIdNumbering()
   const credentials: CredentialCandidate[] = []
   const configUrl = pageUrlWithoutHash(doc)
 
@@ -72,20 +73,18 @@ function extractFromTable(doc: Document): ExtractionResult | null {
       continue
     }
 
-    const [displayName, ...capabilityTexts] = labelTexts(cells[COLUMN.NAME]!)
+    const [displayName, ...capabilityTexts] = textsWithoutIcon(cells[COLUMN.NAME]!)
     if (!displayName) {
       warnings.push('Skipped a row without a name')
       continue
     }
-    const workspace = labelTexts(cells[COLUMN.WORKSPACE]!)[0] ?? ''
+    const workspace = textsWithoutIcon(cells[COLUMN.WORKSPACE]!)[0] ?? ''
     const authType = textNodes(cells[COLUMN.AUTH_TYPE]!).join(' ')
     const ownerCell = cells[COLUMN.OWNER]
-    const owner = ownerCell ? labelTexts(ownerCell)[0] ?? '' : ''
+    const owner = ownerCell ? textsWithoutIcon(ownerCell)[0] ?? '' : ''
 
-    // DOM に ID がないため、ワークスペースと名前の組で一意化する
-    const externalId = `${workspace}/${displayName}`.slice(0, 200)
-    if (seen.has(externalId)) continue
-    seen.add(externalId)
+    // DOM に ID がないため、ワークスペースと名前の組で区別する。作成日は「3日前」のように表示が変わるため使えない
+    const externalId = numbered(`${workspace}/${displayName}`.slice(0, 190))
 
     credentials.push({
       externalId,
@@ -156,14 +155,14 @@ function extractFromLinks(doc: Document): ExtractionResult | null {
       detail: `Found ${links.length} integration links but could not parse any card`,
     }
   }
-  return { ok: true, credentials, warnings }
+  return { ok: true, credentials, warnings, source: LINKS_SOURCE }
 }
 
 export const notionAdapter: SiteAdapter = {
   id: 'notion',
-  version: 4,
+  version: 5,
   servicePresetName: 'Notion',
-  urlPrefixes: [
+  listPages: [
     'https://app.notion.com/developers/connections',
     'https://www.notion.so/developers/connections',
     'https://www.notion.so/my-integrations',

@@ -1,4 +1,4 @@
-import type { SyncCandidate } from '@seiton/shared'
+import { EXTENSION_SYNC_LIMITS, type SyncCandidate } from '@seiton/shared'
 import type { ScanSuccess } from './messages'
 import { findAdapterById } from '../adapters/registry'
 import { syncPayloadSchema, type SyncPayload } from '../schemas/sync-payload'
@@ -22,10 +22,22 @@ export function buildSyncPayload(scan: ScanSuccess, userId: string): SyncPayload
     ...(c.lastUsedOn ? { lastUsedOn: c.lastUsedOn } : {}),
   }))
 
-  return syncPayloadSchema.parse({
-    source: findAdapterById(scan.adapter.id)?.personal ? `${scan.adapter.id}:${userId}` : scan.adapter.id,
+  if (candidates.length > EXTENSION_SYNC_LIMITS.MAX_CANDIDATES) {
+    throw new Error(`一度に同期できるのは ${EXTENSION_SYNC_LIMITS.MAX_CANDIDATES} 件までです（このページは ${candidates.length} 件）`)
+  }
+
+  const source = scan.extraction.source ?? scan.adapter.id
+  const parsed = syncPayloadSchema.safeParse({
+    source: findAdapterById(scan.adapter.id)?.personal ? `${source}:${userId}` : source,
     adapterVersion: scan.adapter.version,
     servicePresetName: scan.adapter.servicePresetName,
     candidates,
+    ...(scan.extraction.warnings.length > 0 ? { partial: true } : {}),
   })
+  if (!parsed.success) {
+    // 値はシークレットの可能性があるため、項目の場所だけを示す
+    const path = parsed.error.issues[0]?.path.join('.') ?? ''
+    throw new Error(`ページから読み取った内容が想定と違うため、送信しませんでした（${path}）`)
+  }
+  return parsed.data
 }

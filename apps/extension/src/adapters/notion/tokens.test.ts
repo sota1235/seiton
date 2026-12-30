@@ -25,7 +25,7 @@ describe('notionTokensAdapter', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.credentials[0]).toEqual({
-      externalId: 'Example Workspace/テスト',
+      externalId: 'Example Workspace/テスト@2026-12-27',
       displayName: 'テスト',
       keyTypeName: 'Personal Access Token',
       identifierHint: null,
@@ -33,17 +33,27 @@ describe('notionTokensAdapter', () => {
       capabilities: ['Notion API', 'ワーカー'],
       metadata: { workspace: 'Example Workspace', status: '有効', created: '2026年12月27日' },
     })
-    expect(result.credentials[1]).toMatchObject({ externalId: 'Example Workspace/CI', lastUsedOn: '2026-12-20' })
+    expect(result.credentials[1]).toMatchObject({ externalId: 'Example Workspace/CI@2026-12-27', lastUsedOn: '2026-12-20' })
     expect(result.warnings).toEqual([])
   })
 
-  it('同名のトークンを 1 件にまとめず、番号で区別する', () => {
+  it('入れ替え中の同名のトークンは、片方がなくなっても ID が変わらない', () => {
+    const doc = loadFixture()
+    const [, oldRow, newRow] = Array.from(doc.querySelectorAll('tbody tr'))
+    newRow!.querySelectorAll('td')[4]!.textContent = '2026年12月29日'
+    oldRow!.remove()
+
+    const result = notionTokensAdapter.extract(doc)
+    expect(result.ok && result.credentials[1]!.externalId).toBe('Example Workspace/CI@2026-12-29')
+  })
+
+  it('名前と作成日が同じトークンも 1 件にまとめず、番号で区別する', () => {
     const result = notionTokensAdapter.extract(loadFixture())
 
     expect(result.ok && result.credentials.map((c) => c.externalId)).toEqual([
-      'Example Workspace/テスト',
-      'Example Workspace/CI',
-      'Example Workspace/CI#2',
+      'Example Workspace/テスト@2026-12-27',
+      'Example Workspace/CI@2026-12-27',
+      'Example Workspace/CI@2026-12-27#2',
     ])
   })
 

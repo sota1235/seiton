@@ -14,6 +14,7 @@ import { services } from '../schema/services'
 import type { HumanActor } from '../actor'
 import { createAuditLog } from '../audit-log-helper'
 import { AUDIT_ACTIONS, RESOURCE_TYPES } from '../audit-log-constants'
+import { insertCredentialAdminsInTx } from './credential-service'
 import { isUniqueViolation } from './db-errors'
 
 export type PreviewCredentialSyncParams = {
@@ -21,6 +22,8 @@ export type PreviewCredentialSyncParams = {
   servicePresetName: string
   source: string
   candidates: SyncCandidate[]
+  /** 読み取れなかった行がある。true なら、候補にないキーを「消失」と判定しない */
+  partial?: boolean | undefined
 }
 
 export type ApplyCredentialSyncParams = PreviewCredentialSyncParams & {
@@ -133,6 +136,26 @@ async function loadSyncRecords(
   })
 }
 
+/**
+ * 候補と名前が同じ credential のうち、同じ種類のページから同期済みのもの。
+ * 個人用のページは利用者ごとに source が分かれる（`notion-pat:<userId>`）ため、`:` より前で比べる。
+ * ほかの人の同名のトークンも、入れ替えのために作った同名のトークンも、別のキーであって重複ではない
+ */
+async function findCredentialsSyncedFromSamePage(
+  params: PreviewCredentialSyncParams,
+  credentialIds: string[],
+): Promise<string[]> {
+  if (credentialIds.length === 0) return []
+  const records = await db.query.credentialSyncRecords.findMany({
+    where: and(
+      eq(credentialSyncRecords.organizationId, params.organizationId),
+      inArray(credentialSyncRecords.credentialId, credentialIds),
+    ),
+  })
+  const pageOf = (source: string) => source.split(':')[0]
+  return records.filter((r) => pageOf(r.source) === pageOf(params.source)).map((r) => r.credentialId)
+}
+
 /** permissions に記録する形。画面の表示に合わせ、スキャナが取得した権限と同じ構造にする */
 function toPermissions(capabilities: string[]) {
   return {
@@ -184,6 +207,9 @@ function diffMachineFields(
   if (candidate.displayName !== record.displayName) {
     changed.push('displayName')
   }
+  if (record.disappearedAt !== null) {
+    changed.push('reappeared')
+  }
   return changed
 }
 
@@ -214,9 +240,9 @@ export async function previewCredentialSync(
     : []
   const credentialById = new Map(linkedCredentials.map((c) => [c.id, c]))
 
-  // 手動登録済み credential との重複疑いヒューリスティック:
-  // 同一サービス・同一 keyType・同一 identifier_hint の未同期 credential を警告する。
-  // hint は衝突し得るため正本にはせず、あくまで人が判断するための警告に留める
+  // 登録済み credential との重複疑いヒューリスティック:
+  // 同一サービス・同一 keyType で identifier_hint が同じもの、hint が画面に出ない候補は名前が同じものを警告する。
+  // どちらも衝突し得るため正本にはせず、あくまで人が判断するための警告に留める
   const newCandidateHints = params.candidates
     .filter((c) => !recordByExternalId.has(c.externalId) && c.identifierHint !== null)
     .map((c) => c.identifierHint as string)
@@ -229,7 +255,22 @@ export async function previewCredentialSync(
         ),
       })
     : []
-  const syncedCredentialIds = new Set(linkedCredentialIds)
+  const newCandidateNames = params.candidates
+    .filter((c) => !recordByExternalId.has(c.externalId) && c.identifierHint === null)
+    .flatMap((c) => toCredentialName(c.displayName) ?? [])
+  const nameMatches = newCandidateNames.length
+    ? await db.query.identityCredentials.findMany({
+        where: and(
+          eq(identityCredentials.organizationId, params.organizationId),
+          eq(identityCredentials.serviceId, service.id),
+          inArray(identityCredentials.name, newCandidateNames),
+        ),
+      })
+    : []
+  const syncedCredentialIds = new Set([
+    ...linkedCredentialIds,
+    ...(await findCredentialsSyncedFromSamePage(params, nameMatches.map((c) => c.id))),
+  ])
 
   const items: SyncPreviewItem[] = params.candidates.map((candidate) => {
     const record = recordByExternalId.get(candidate.externalId)
@@ -246,12 +287,12 @@ export async function previewCredentialSync(
     }
 
     const keyTypeId = keyTypeIdByName.get(candidate.keyTypeName)
-    const duplicate = hintMatches.find(
-      (c) =>
-        !syncedCredentialIds.has(c.id) &&
-        c.keyTypeId === keyTypeId &&
-        c.identifierHint === candidate.identifierHint,
-    )
+    const isCandidateForMatch = (c: { id: string; keyTypeId: string }) =>
+      !syncedCredentialIds.has(c.id) && c.keyTypeId === keyTypeId
+    const duplicate =
+      candidate.identifierHint === null
+        ? nameMatches.find((c) => isCandidateForMatch(c) && c.name === toCredentialName(candidate.displayName))
+        : hintMatches.find((c) => isCandidateForMatch(c) && c.identifierHint === candidate.identifierHint)
     if (duplicate) {
       return {
         externalId: candidate.externalId,
@@ -270,8 +311,9 @@ export async function previewCredentialSync(
   })
 
   const candidateExternalIds = new Set(params.candidates.map((c) => c.externalId))
-  const disappeared = records
-    .filter((r) => !candidateExternalIds.has(r.externalId))
+  // 記録済みの消失は出さない（出し続けると、新しい消失に気づけない）
+  const disappeared = (params.partial ? [] : records)
+    .filter((r) => !candidateExternalIds.has(r.externalId) && r.disappearedAt === null)
     .map((r) => ({
       externalId: r.externalId,
       credentialId: r.credentialId,
@@ -287,8 +329,9 @@ export async function previewCredentialSync(
  * - sync record がある候補: 機械管理フィールド（identifier_hint / config_url / permissions /
  *   last_used_at）のみ更新。
  *   人が編集した purpose / owner / sensitivity_level は上書きしない
+ * - 承認の有無に関わらず、候補にある既知レコード: まだ存在する事実（last_seen_at）を記録し、消失を取り消す
  * - 今回の全件スキャンに含まれない既知レコード: disappeared_at を記録するのみ
- *   （自動 revoke はしない。人のレビューに委ねる）
+ *   （自動 revoke はしない。人のレビューに委ねる）。読み取れない行があったスキャンでは判定しない
  */
 export async function applyCredentialSync(
   params: ApplyCredentialSyncParams,
@@ -314,15 +357,19 @@ export async function applyCredentialSync(
     : []
   const credentialById = new Map(linkedCredentials.map((c) => [c.id, c]))
 
+  const ownRecord = (record: SyncRecordRow) =>
+    and(eq(credentialSyncRecords.id, record.id), eq(credentialSyncRecords.organizationId, params.organizationId))
   const now = new Date()
   const result: SyncApplyResult = { created: 0, updated: 0, unchanged: 0, disappeared: 0 }
 
   try {
     await db.transaction(async (tx) => {
-      for (const candidate of approvedCandidates) {
+      for (const candidate of params.candidates) {
+        const approved = approvedSet.has(candidate.externalId)
         const record = recordByExternalId.get(candidate.externalId)
 
         if (!record) {
+          if (!approved) continue
           const credentialId = createId()
           await tx.insert(identityCredentials).values({
             id: credentialId,
@@ -365,8 +412,17 @@ export async function applyCredentialSync(
               externalId: candidate.externalId,
               displayName: candidate.displayName,
               keyTypeName: candidate.keyTypeName,
+              adminUserIds: [params.actor.actorId],
             },
           }, tx)
+
+          // ほかの作成経路と同じく、登録した人を管理者にする（docs/specs/spec-web.md「作成時の管理者指定」）
+          await insertCredentialAdminsInTx(tx, {
+            organizationId: params.organizationId,
+            credentialId,
+            adminUserIds: [params.actor.actorId],
+            actor: params.actor,
+          })
 
           result.created += 1
           continue
@@ -375,17 +431,17 @@ export async function applyCredentialSync(
         const credential = credentialById.get(record.credentialId)
         const changedFields = credential ? diffMachineFields(candidate, credential, record) : []
 
-        if (changedFields.length === 0) {
-          // 変更なしでも「まだ SaaS 側に存在する」事実は記録する
+        if (changedFields.length === 0 || !approved) {
+          // 変更なし・未承認でも「まだ SaaS 側に存在する」事実は記録する
           await tx
             .update(credentialSyncRecords)
             .set({ lastSeenAt: now, disappearedAt: null, adapterVersion: params.adapterVersion, updatedAt: now })
-            .where(eq(credentialSyncRecords.id, record.id))
-          result.unchanged += 1
+            .where(ownRecord(record))
+          if (changedFields.length === 0) result.unchanged += 1
           continue
         }
 
-        if (changedFields.some((field) => field !== 'displayName')) {
+        if (changedFields.some((field) => field !== 'displayName' && field !== 'reappeared')) {
           const updates: Partial<typeof identityCredentials.$inferInsert> = { updatedAt: now }
           if (changedFields.includes('identifierHint')) updates.identifierHint = candidate.identifierHint
           if (changedFields.includes('configUrl')) updates.configUrl = candidate.configUrl
@@ -411,7 +467,7 @@ export async function applyCredentialSync(
             disappearedAt: null,
             updatedAt: now,
           })
-          .where(eq(credentialSyncRecords.id, record.id))
+          .where(ownRecord(record))
 
         await createAuditLog({
           organizationId: params.organizationId,
@@ -442,14 +498,14 @@ export async function applyCredentialSync(
       // 全件スキャンに含まれない既知レコード → disappeared_at を記録
       // （candidates はページ全体の抽出結果なので、承認有無に関わらず存在確認として使える）
       const candidateExternalIds = new Set(params.candidates.map((c) => c.externalId))
-      for (const record of records) {
+      for (const record of params.partial ? [] : records) {
         if (candidateExternalIds.has(record.externalId)) continue
         if (record.disappearedAt !== null) continue
 
         await tx
           .update(credentialSyncRecords)
           .set({ disappearedAt: now, updatedAt: now })
-          .where(eq(credentialSyncRecords.id, record.id))
+          .where(ownRecord(record))
 
         await createAuditLog({
           organizationId: params.organizationId,

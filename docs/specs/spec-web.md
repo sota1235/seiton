@@ -355,6 +355,7 @@ Location / Credential を作成するすべての API（`POST /api/inventory/loc
 
 - **未指定の場合は作成者自身が管理者になる**（管理者不在のリソースを作らないための既定値）。明示的に `[]` を渡した場合のみ管理者なしで作成される
 - 作成 UI（Location 追加ダイアログ / Credential 追加ダイアログ）はログイン中のユーザーを初期値として表示し、他のメンバーを追加・削除できる。ユーザー一覧（`GET /api/users`）の取得前・取得失敗時は `adminUserIds` を送らず、サーバー側の既定値に委ねる（管理者不在で作成されるのを防ぐため、UI 側で `[]` にフォールバックしてはならない）
+- Chrome 拡張の同期（`POST /api/extension/sync/apply`）は `adminUserIds` を受け取らず、常に同期した人を管理者にする
 - Slack 経由の Enrichment（`POST /api/internal/enrichment`）では、回答した人が管理者になる。メンバーに解決できない人は登録できない
 - 他組織のユーザーを指定した場合は 400（`INVALID_ADMIN`）を返す
 - 本体レコードと管理者は同一トランザクションで登録し、監査ログの `after.adminUserIds` に記録する

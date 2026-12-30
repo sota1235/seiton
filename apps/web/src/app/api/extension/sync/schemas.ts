@@ -16,7 +16,13 @@ export const syncCandidateSchema = z
     displayName: z.string().min(1).max(EXTENSION_SYNC_LIMITS.DISPLAY_NAME),
     keyTypeName: z.string().min(1).max(EXTENSION_SYNC_LIMITS.KEY_TYPE_NAME),
     identifierHint: identifierHintSchema.nullable(),
-    configUrl: z.string().url().max(EXTENSION_SYNC_LIMITS.CONFIG_URL).nullable(),
+    // 画面のリンクになるため、javascript: などを弾いて https だけを通す
+    configUrl: z
+      .string()
+      .url()
+      .max(EXTENSION_SYNC_LIMITS.CONFIG_URL)
+      .refine((url) => URL.canParse(url) && new URL(url).protocol === 'https:', 'configUrl must be https')
+      .nullable(),
     capabilities: z
       .array(
         z
@@ -37,6 +43,8 @@ export const syncPreviewSchema = z
     adapterVersion: z.number().int().positive(),
     servicePresetName: z.string().min(1).max(EXTENSION_SYNC_LIMITS.SERVICE_PRESET_NAME),
     candidates: z.array(syncCandidateSchema).max(EXTENSION_SYNC_LIMITS.MAX_CANDIDATES),
+    /** 読み取れなかった行がある。true なら、一覧にないキーを「消失」と判定しない */
+    partial: z.boolean().optional(),
   })
   .strict()
 
