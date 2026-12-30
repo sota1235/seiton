@@ -25,7 +25,11 @@ import { buildIssueContent } from './issue-content'
 import { getWebUrl } from './web-url'
 
 export class CreateIssueError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** NOT_CONNECTED は接続全体の問題で、ほかの対象でも失敗する */
+    public readonly code: 'NOT_CREATABLE' | 'NOT_CONNECTED' = 'NOT_CREATABLE',
+  ) {
     super(message)
     this.name = 'CreateIssueError'
   }
@@ -46,11 +50,11 @@ export async function createIssueForSubject(params: {
   const webUrl = getWebUrl()
 
   const integration = await findIssueIntegration(organizationId)
-  if (!integration) throw new CreateIssueError('GitHub Issues が接続されていません')
+  if (!integration) throw new CreateIssueError('GitHub Issues が接続されていません', 'NOT_CONNECTED')
   const credential = await readGitHubIssuesCredential(integration.id, organizationId)
   const repositoryName = (integration.config as Record<string, unknown>)['issueRepository']
   if (!credential || typeof repositoryName !== 'string') {
-    throw new CreateIssueError('GitHub Issues の認証情報が設定されていません')
+    throw new CreateIssueError('GitHub Issues の認証情報が設定されていません', 'NOT_CONNECTED')
   }
 
   const save = async (linkId: string, issue: GitHubIssue): Promise<IssueLinkSummary> => {
@@ -59,6 +63,7 @@ export async function createIssueForSubject(params: {
     if (link?.endedAt) {
       throw new CreateIssueError(
         `Issue #${issue.number} は作成されましたが、その間に GitHub Issues が切断されたため紐付けられませんでした`,
+        'NOT_CONNECTED',
       )
     }
     const summary = link && toIssueLinkSummary(link)

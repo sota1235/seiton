@@ -12,7 +12,11 @@ const mocks = vi.hoisted(() => {
     userFindFirst: vi.fn(),
     unlinkIssue: vi.fn(),
     createIssueForSubject: vi.fn(),
-    CreateIssueError: class extends Error {},
+    CreateIssueError: class extends Error {
+      constructor(message: string, public readonly code = 'NOT_CREATABLE') {
+        super(message)
+      }
+    },
     IssueLinkError,
   }
 })
@@ -86,6 +90,9 @@ describe('POST /api/issue-links', () => {
     ['作れたか分からない', new GitHubIssuesError('理由', 'UNKNOWN_RESULT'), 502],
     ['作れる状態ではない', new mocks.CreateIssueError('理由'), 409],
     ['すでにある', new mocks.IssueLinkError('理由', 'ALREADY_LINKED'), 409],
+    // まとめて作成するときに残りを止められるよう、対象だけの問題（404・409）と分ける
+    ['接続していない', new mocks.CreateIssueError('理由', 'NOT_CONNECTED'), 400],
+    ['作る間に切断された', new mocks.IssueLinkError('理由', 'NOT_CONNECTED'), 400],
     ['対象がない', new mocks.IssueLinkError('理由', 'NOT_FOUND'), 404],
   ])('%sときは理由を返す', async (_, err, status) => {
     mocks.createIssueForSubject.mockRejectedValue(err)

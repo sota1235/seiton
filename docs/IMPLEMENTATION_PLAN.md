@@ -33,7 +33,7 @@
    - macOS / Windows のキーチェーン保管とブラウザ起動を実機で確かめる
    - 実際の MCP クライアント（Claude Code など）から `seiton mcp` を使う
 2. Phase 15（外部の Issue との連携）
-   - Task の一括処理（最初は Issue の作成）と、管理チームごとに Issue のラベルを決めるルール
+   - 管理チームごとに Issue のラベルを決めるルール
    - 実際の GitHub App と非公開リポジトリで、接続・作成・照合・同期を確かめる。照合は、作成した Issue に `performed_via_github_app` が入ることが前提。自動テストは GitHub の応答を置き換えている
 3. Phase 16（漏洩したキーの突合）
    - 実際の Slack で、漏洩の通知を確かめる

@@ -236,6 +236,15 @@ export const CanCreateIssue: Story = {
   args: { ...RotationDue.args, canManageIssues: true },
 }
 
+/** まとめて操作できる一覧で、選んだ行 */
+export const Selected: Story = {
+  args: { ...CanCreateIssue.args, selection: { checked: true, disabled: false, onChange: () => {} } },
+}
+
+export const IssueFailed: Story = {
+  args: { ...Selected.args, actionError: 'GitHub に接続できませんでした' },
+}
+
 export const WithIssue: Story = {
   args: {
     ...RotationDue.args,
