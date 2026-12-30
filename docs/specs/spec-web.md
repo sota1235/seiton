@@ -338,11 +338,11 @@ Next.js の Route Handler（`/api/*`）として実装。Web UI からの利用�
 
 | メソッド | パス | 概要 |
 | --- | --- | --- |
-| `GET` | `/api/inventory/locations` | Location 一覧（クエリ: integration/status） |
+| `GET` | `/api/inventory/locations` | Location 一覧（クエリ: `status` / `serviceId` / `typeId` / `linkStatus` / `search` / `sort` / `order` / `page` / `limit`）。ページの扱いは Credential 一覧と同じ |
 | `POST` | `/api/inventory/locations` | 手動 Location の作成（`inventory:create`） |
 | `PATCH` | `/api/inventory/locations/:locationId` | Location の更新（名前・識別子・サービス・タイプ・Note、`inventory:update`）。スキャナ由来で名前以外を送ると 400 |
 | `DELETE` | `/api/inventory/locations/:locationId` | 手動 Location の削除（soft-delete + 紐付け解除、`inventory:delete`）。スキャナ由来は 400 |
-| `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: `status` / `serviceId` / `keyTypeId` / `search` / `identifierHint` / `successorFor` / `order`）。`successorFor` を指定すると、そのキーの入れ替え先にできるものだけを返す。最大 1000 件で、続きがあれば `hasMore: true` |
+| `GET` | `/api/inventory/credentials` | Credential 一覧（クエリ: `status` / `serviceId` / `keyTypeId` / `search` / `identifierHint` / `successorFor` / `order` / `page` / `limit`）。`successorFor` を指定すると、そのキーの入れ替え先にできるものだけを返す。`page` か `limit` を指定すると 1 ページ分（既定 20 件、最大 100 件）と `pagination` を返す。どちらもなければ最大 1000 件で、続きがあれば `hasMore: true` |
 | `POST` | `/api/inventory/credentials` | Credential を作成（`inventory:create`） |
 | `GET` | `/api/inventory/credentials/:credentialId/replacement` | 新しいキーに引き継ぐ内容の確認（クエリ: `successorId`。省略すると新しく登録する場合の内容、`inventory:update`） |
 | `POST` | `/api/inventory/credentials/:credentialId/replacement` | 古いキー（`:credentialId`）の情報を新しいキーに引き継ぐ（`inventory:update`。新しいキーを同時に登録するなら `inventory:create` も） |

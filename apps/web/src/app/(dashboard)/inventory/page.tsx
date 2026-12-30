@@ -3,10 +3,10 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { Plus } from 'lucide-react'
 import { LoadError } from '@/components/load-error'
-import { ListLimitNotice } from '@/components/list-limit-notice'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { Button } from '@/components/ui/button'
 import { Page, PageHeader } from '@/components/ui/page'
+import { Pagination, type PaginationProps } from '@/components/ui/pagination'
 import { useListView } from '@/hooks/use-list-view'
 import { useCredentialServiceOptions, useLocationOptions } from '@/hooks/use-service-options'
 import { apiErrorMessage, type SubmitResult } from '@/lib/api-error'
@@ -23,18 +23,20 @@ import type { CreateLocationFormData } from './components/create-location-dialog
 import type { LocationItem } from './components/location-table'
 import type { CredentialItem } from './components/credential-table'
 
+const PER_PAGE = 50
+
 export default function InventoryPage() {
   const [view, updateView] = useListView({
     path: '/inventory',
     parse: parseInventoryView,
     toQuery: toInventoryQuery,
   })
-  const { tab: activeTab, locationFilters, credentialFilters } = view
+  const { tab: activeTab, locationFilters, credentialFilters, page } = view
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [locationItems, setLocationItems] = useState<LocationItem[]>([])
   const [credentialItems, setCredentialItems] = useState<CredentialItem[]>([])
-  const [hasMoreCredentials, setHasMoreCredentials] = useState(false)
+  const [pageInfo, setPageInfo] = useState<Pick<PaginationProps, 'totalPages' | 'totalCount'>>({ totalPages: 0, totalCount: 0 })
   const { services: locationServices } = useLocationOptions(activeTab === 'locations')
   const { services: credentialServices } = useCredentialServiceOptions(activeTab === 'credentials')
 
@@ -46,12 +48,27 @@ export default function InventoryPage() {
   // （応答が前後すると古い検索条件の結果で一覧が上書きされる）
   // タブをまたいでも読み込み状態は 1 つなので、連番もタブで共有する
   const requestSeq = useRef(0)
+
+  /** 取得したページの情報を反映する。アーカイブなどで件数が減り、開いていたページがなくなったら、最後のページを開いて false を返す */
+  const applyPageInfo = useCallback(
+    (pagination: { totalPages: number; totalCount: number }) => {
+      const lastPage = Math.max(1, pagination.totalPages)
+      if (page > lastPage) {
+        updateView({ page: lastPage })
+        return false
+      }
+      setPageInfo({ totalPages: pagination.totalPages, totalCount: pagination.totalCount })
+      return true
+    },
+    [page, updateView],
+  )
+
   const fetchLocations = useCallback(async () => {
     const seq = ++requestSeq.current
     setLoading(true)
     setLoadFailed(false)
     try {
-      const params = new URLSearchParams()
+      const params = new URLSearchParams({ page: String(page), limit: String(PER_PAGE) })
       if (locationFilters.search) params.set('search', locationFilters.search)
       if (locationFilters.serviceId) params.set('serviceId', locationFilters.serviceId)
       if (locationFilters.typeId) params.set('typeId', locationFilters.typeId)
@@ -62,6 +79,7 @@ export default function InventoryPage() {
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       if (seq !== requestSeq.current) return
+      if (!applyPageInfo(data.pagination)) return
       setLocationItems(data.items)
     } catch (err) {
       console.error(err)
@@ -69,14 +87,14 @@ export default function InventoryPage() {
     } finally {
       if (seq === requestSeq.current) setLoading(false)
     }
-  }, [locationFilters])
+  }, [locationFilters, page, applyPageInfo])
 
   const fetchCredentials = useCallback(async () => {
     const seq = ++requestSeq.current
     setLoading(true)
     setLoadFailed(false)
     try {
-      const params = new URLSearchParams()
+      const params = new URLSearchParams({ page: String(page), limit: String(PER_PAGE) })
       if (credentialFilters.search) params.set('search', credentialFilters.search)
       if (credentialFilters.serviceId) params.set('serviceId', credentialFilters.serviceId)
       if (credentialFilters.typeId) params.set('keyTypeId', credentialFilters.typeId)
@@ -86,22 +104,29 @@ export default function InventoryPage() {
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
       if (seq !== requestSeq.current) return
+      if (!applyPageInfo(data.pagination)) return
       setCredentialItems(data.items)
-      setHasMoreCredentials(data.hasMore === true)
     } catch (err) {
       console.error(err)
       if (seq === requestSeq.current) setLoadFailed(true)
     } finally {
       if (seq === requestSeq.current) setLoading(false)
     }
-  }, [credentialFilters])
+  }, [credentialFilters, page, applyPageInfo])
+
+  /** 追加したものは先頭に並ぶため、1 ページ目を開いて取得し直す */
+  function showFirstPage() {
+    if (page !== 1) updateView({ page: 1 })
+    else if (activeTab === 'locations') fetchLocations()
+    else fetchCredentials()
+  }
 
   async function handleCreateCredential(data: CreateCredentialFormData): Promise<SubmitResult> {
     setIsSubmitting(true)
     const result = await requestCreateCredential(data)
     if (result.ok) {
       setCreateDialogOpen(false)
-      fetchCredentials()
+      showFirstPage()
     }
     setIsSubmitting(false)
     return result
@@ -127,7 +152,7 @@ export default function InventoryPage() {
         return { ok: false, error: await apiErrorMessage(res, '追加に失敗しました。') }
       }
       setCreateLocationDialogOpen(false)
-      fetchLocations()
+      showFirstPage()
       return { ok: true }
     } catch (err) {
       console.error(err)
@@ -164,7 +189,7 @@ export default function InventoryPage() {
 
       <InventoryTabs
         activeTab={activeTab}
-        onTabChange={(tab) => updateView({ tab })}
+        onTabChange={(tab) => updateView({ tab, page: 1 })}
       />
 
       <div className="mt-4 mb-4">
@@ -172,8 +197,8 @@ export default function InventoryPage() {
           tab={activeTab}
           locationFilters={locationFilters}
           credentialFilters={credentialFilters}
-          onLocationFilterChange={(filters) => updateView({ locationFilters: filters })}
-          onCredentialFilterChange={(filters) => updateView({ credentialFilters: filters })}
+          onLocationFilterChange={(filters) => updateView({ locationFilters: filters, page: 1 })}
+          onCredentialFilterChange={(filters) => updateView({ credentialFilters: filters, page: 1 })}
           services={activeTab === 'locations' ? locationServices : credentialServices}
         />
       </div>
@@ -182,12 +207,14 @@ export default function InventoryPage() {
         <LoadingIndicator />
       ) : loadFailed ? (
         <LoadError onRetry={activeTab === 'locations' ? fetchLocations : fetchCredentials} />
-      ) : activeTab === 'locations' ? (
-        <LocationTable items={locationItems} />
       ) : (
         <>
-          {hasMoreCredentials && <ListLimitNotice count={credentialItems.length} className="mb-3" />}
-          <CredentialTable items={credentialItems} />
+          {activeTab === 'locations' ? (
+            <LocationTable items={locationItems} />
+          ) : (
+            <CredentialTable items={credentialItems} />
+          )}
+          <Pagination page={page} {...pageInfo} onChange={(next) => updateView({ page: next })} />
         </>
       )}
 

@@ -4,6 +4,7 @@ import { type NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   findMany: vi.fn(),
+  count: vi.fn(),
   createCredential: vi.fn(),
   ilike: vi.fn(),
 }))
@@ -17,6 +18,7 @@ vi.mock('drizzle-orm', async (importOriginal) => {
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
 vi.mock('@seiton/db', () => ({
   db: {
+    $count: mocks.count,
     query: {
       identityCredentials: { findMany: mocks.findMany },
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
@@ -80,18 +82,12 @@ describe('GET /api/inventory/credentials', () => {
     expect(body).toEqual({ items: [], hasMore: false })
   })
 
-  it('上限の 1000 件で切り、続きがあることを知らせる', async () => {
-    const row = (_: unknown, i: number) => ({ id: `cred-${i}`, nhiLinks: [], service: {}, keyType: {} })
-    mocks.findMany.mockResolvedValueOnce(Array.from({ length: 1001 }, row))
-    const over = await (await GET(makeRequest('http://localhost/api/inventory/credentials'), mockCtx)).json()
-    expect(over.items).toHaveLength(1000)
-    expect(over.hasMore).toBe(true)
-    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ limit: 1001 }))
+  it('page を指定すると、そのページと総件数を返す', async () => {
+    mocks.count.mockResolvedValue(51)
+    const res = await GET(makeRequest('http://localhost/api/inventory/credentials?page=2&limit=50'), mockCtx)
 
-    mocks.findMany.mockResolvedValueOnce(Array.from({ length: 1000 }, row))
-    const exact = await (await GET(makeRequest('http://localhost/api/inventory/credentials'), mockCtx)).json()
-    expect(exact.items).toHaveLength(1000)
-    expect(exact.hasMore).toBe(false)
+    expect(await res.json()).toEqual({ items: [], pagination: { page: 2, limit: 50, totalCount: 51, totalPages: 2 } })
+    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ limit: 50, offset: 50 }))
   })
 
   it('Credential 一覧を設置場所数（アーカイブ済み Location を除く）付きで返す', async () => {

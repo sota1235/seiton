@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
-import { and, eq, isNull, isNotNull, ilike, desc, asc, inArray } from 'drizzle-orm'
+import { and, eq, isNull, isNotNull, ilike, desc, asc, inArray, notInArray } from 'drizzle-orm'
 import { union } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
-import { db, identityLocations, createManualLocation } from '@seiton/db'
+import { db, identityLocations, nhiLinks, createManualLocation } from '@seiton/db'
 import { withAuth } from '@/lib/api-auth'
 import { credentialErrorResponse } from '@/lib/credential-errors'
+import { fetchListPage, parseOptionalPageQuery } from '@/lib/pagination'
 import { idSchema, createManualLocationBodySchema } from '@/lib/schemas'
 
 const querySchema = z.object({
@@ -24,6 +25,8 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
+  const pageQuery = parseOptionalPageQuery(req)
+  if (pageQuery instanceof NextResponse) return pageQuery
 
   const { serviceId, typeId, linkStatus, status, search, sort, order } = parsed.data
 
@@ -41,6 +44,15 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
 
   if (typeId) {
     conditions.push(eq(identityLocations.typeId, typeId))
+  }
+
+  if (linkStatus) {
+    const linkedIds = db
+      .select({ id: nhiLinks.locationId })
+      .from(nhiLinks)
+      .innerJoin(identityLocations, eq(nhiLinks.locationId, identityLocations.id))
+      .where(eq(identityLocations.organizationId, organizationId))
+    conditions.push((linkStatus === 'linked' ? inArray : notInArray)(identityLocations.id, linkedIds))
   }
 
   if (search) {
@@ -66,63 +78,65 @@ export const GET = withAuth(async (req, _ctx, { organizationId }) => {
       : identityLocations.lastSeenAt
   const orderFn = order === 'asc' ? asc : desc
 
-  const locations = await db.query.identityLocations.findMany({
-    where: and(...conditions),
-    orderBy: [orderFn(sortColumn)],
-    with: {
-      nhiLinks: {
-        orderBy: (link, { asc }) => [asc(link.createdAt), asc(link.id)],
+  const where = and(...conditions)
+  const { rows: locations, pageInfo } = await fetchListPage(
+    pageQuery,
+    (range) =>
+      db.query.identityLocations.findMany({
+        where,
+        // 同じスキャンで見つけた行は日時が並ぶため、id も使ってページの境目を一定にする
+        orderBy: [orderFn(sortColumn), orderFn(identityLocations.id)],
+        ...range,
         with: {
-          credential: {
+          nhiLinks: {
+            orderBy: (link, { asc }) => [asc(link.createdAt), asc(link.id)],
             with: {
-              service: { columns: { name: true } },
-              keyType: { columns: { name: true } },
+              credential: {
+                with: {
+                  service: { columns: { name: true } },
+                  keyType: { columns: { name: true } },
+                },
+              },
             },
           },
+          integration: true,
+          service: true,
+          type: true,
+          managedIntegration: { columns: { id: true, displayName: true } },
         },
-      },
-      integration: true,
-      service: true,
-      type: true,
-      managedIntegration: { columns: { id: true, displayName: true } },
-    },
+      }),
+    () => db.$count(identityLocations, where),
+  )
+
+  const items = locations.map((loc) => {
+    const isLinked = loc.nhiLinks.length > 0
+    // アーカイブしても紐付けは残るため、稼働中の Credential があればそちらを代表にする
+    const credentials = loc.nhiLinks.map((link) => link.credential)
+    const credential = credentials.find((c) => c.status !== 'archived') ?? credentials[0]
+
+    return {
+      id: loc.id,
+      name: loc.name,
+      identifier: loc.identifier,
+      service: { id: loc.service.id, name: loc.service.name },
+      type: { id: loc.type.id, name: loc.type.name },
+      path: loc.path,
+      integrationName: loc.integration?.displayName ?? null,
+      managedIntegration: loc.managedIntegration
+        ? { id: loc.managedIntegration.id, displayName: loc.managedIntegration.displayName }
+        : null,
+      isLinked,
+      credentialName: credential
+        ? credential.name ?? `${credential.service.name} / ${credential.keyType.name}`
+        : null,
+      credentialCount: loc.nhiLinks.length,
+      archivedAt: loc.archivedAt,
+      lastSeenAt: loc.lastSeenAt,
+      firstDetectedAt: loc.firstDetectedAt,
+    }
   })
 
-  const items = locations
-    .map((loc) => {
-      const isLinked = loc.nhiLinks.length > 0
-      // アーカイブしても紐付けは残るため、稼働中の Credential があればそちらを代表にする
-      const credentials = loc.nhiLinks.map((link) => link.credential)
-      const credential = credentials.find((c) => c.status !== 'archived') ?? credentials[0]
-
-      return {
-        id: loc.id,
-        name: loc.name,
-        identifier: loc.identifier,
-        service: { id: loc.service.id, name: loc.service.name },
-        type: { id: loc.type.id, name: loc.type.name },
-        path: loc.path,
-        integrationName: loc.integration?.displayName ?? null,
-        managedIntegration: loc.managedIntegration
-          ? { id: loc.managedIntegration.id, displayName: loc.managedIntegration.displayName }
-          : null,
-        isLinked,
-        credentialName: credential
-          ? credential.name ?? `${credential.service.name} / ${credential.keyType.name}`
-          : null,
-        credentialCount: loc.nhiLinks.length,
-        archivedAt: loc.archivedAt,
-        lastSeenAt: loc.lastSeenAt,
-        firstDetectedAt: loc.firstDetectedAt,
-      }
-    })
-    .filter((item) => {
-      if (linkStatus === 'linked' && !item.isLinked) return false
-      if (linkStatus === 'unlinked' && item.isLinked) return false
-      return true
-    })
-
-  return NextResponse.json({ items })
+  return NextResponse.json({ items, ...pageInfo })
 })
 
 export const POST = withAuth(
