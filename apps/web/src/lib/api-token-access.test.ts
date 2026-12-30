@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NextRequest } from 'next/server'
+import type { ApiTokenScope } from '@seiton/shared'
 
 const mocks = vi.hoisted(() => {
   // 実際の @seiton/db を読み込むため、import 時の検証を通す（接続はしない）
@@ -112,14 +113,30 @@ describe('API トークンによるルートへのアクセス', () => {
     expect((await callWithToken(entry)).status).toBe(401)
   })
 
-  it('write スコープのトークンで呼べる変更系ルートは、許可した一覧と一致する', async () => {
+  const mockScope = (scope: ApiTokenScope) =>
     mocks.authenticateApiToken.mockResolvedValue({
       ok: true,
       token: {
-        id: 'tok-1', organizationId: 'org-1', userId: 'user-1', name: 'laptop', scope: 'write',
-        expiresAt: new Date(),
+        // 回数の上限はトークンごとに数えるため、テスト同士で分け合わないようにする
+        id: `tok-${scope}`, organizationId: 'org-1', userId: 'user-1', name: 'laptop', scope, expiresAt: new Date(),
       },
     })
+
+  it('leak_import スコープのトークンで呼べるのは、読み取りも含めて取り込みだけ', async () => {
+    mockScope('leak_import')
+
+    const callable: string[] = []
+    for (const entry of routes) {
+      if (entry.route.startsWith('internal/')) continue
+      const { code } = await callWithToken(entry)
+      if (code !== 'TOKEN_NOT_ALLOWED' && code !== 'TOKEN_SCOPE') callable.push(`${entry.method} ${entry.route}`)
+    }
+
+    expect(callable).toEqual(['POST leaks/import'])
+  })
+
+  it('write スコープのトークンで呼べる変更系ルートは、許可した一覧と一致する', async () => {
+    mockScope('write')
 
     const writable: string[] = []
     for (const entry of routes) {

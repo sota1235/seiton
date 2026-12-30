@@ -53,11 +53,14 @@ seiton integration scan <id> --wait
 
 `integration scan --wait` は、スキャンが失敗または中断したときに exit code 1 で終わります。一部だけ失敗したとき（`partial`）は 0 で終わるため、必要なら出力の `status` を確認してください。
 
-gitleaks が見つけた漏洩キー（AWS の IAM アクセスキーと Google Cloud のサービスアカウントキー）を台帳と突き合わせるには、調べたリポジトリの中で次を実行します。送るのはキーの ID と場所だけで、値は送りません。
+gitleaks や TruffleHog が見つけた漏洩キー（AWS の IAM アクセスキーと Google Cloud のサービスアカウントキー）を台帳と突き合わせるには、調べたリポジトリの中で次を実行します。送るのはキーの ID と場所だけで、値は送りません。
 
 ```bash
 gitleaks git --redact --report-format json --report-path report.json
 seiton leak import report.json   # --dry-run で送る内容を確認できる
+
+# TruffleHog（3.90.9 以降）。出力にキーの値が入るため、ファイルに残さず直接渡す
+trufflehog git file://. --json --no-verification --fail-on-scan-errors | seiton leak import -
 ```
 
 浅いクローンや、読めないコミットがあるときは、読めた分だけを送り、exit code 1 で終わります。

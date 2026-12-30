@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@seiton/db', () => mocks)
 
-import { buildDeadlineMessage, dmDigest, notifyDeadlines, resolveWebUrl } from './deadline-notification'
+import { buildDeadlineMessage, dmDigest, notifyDeadlines } from './deadline-notification'
 
 const item = (overrides = {}) => ({
   credentialId: 'cred-1',
@@ -61,18 +61,6 @@ describe('buildDeadlineMessage', () => {
     const body = JSON.stringify(buildDeadlineMessage(deadlines({ expired: { total: 1, items: [item()] } }), null))
     expect(body).toContain('deploy（Cloudflare / Account API Token）')
     expect(body).not.toContain('|')
-  })
-})
-
-describe('resolveWebUrl', () => {
-  it.each([
-    ['https://seiton.example.com/api/auth', 'https://seiton.example.com'],
-    ['http://localhost:3000', 'http://localhost:3000'],
-    ['javascript:alert(1)', null],
-    ['invalid', null],
-    [undefined, null],
-  ])('%s → %s', (value, expected) => {
-    expect(resolveWebUrl(value)).toBe(expected)
   })
 })
 

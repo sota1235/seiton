@@ -384,6 +384,8 @@ export {
   LeakError,
 } from './services/leak-task-service'
 export type { LeakDetail, LeakedTask, LeakState } from './services/leak-task-service'
+export { listPendingLeaks, loadLeaksToNotify, markLeaksNotified } from './services/leak-notification-service'
+export type { LeakToNotify, PendingLeaks } from './services/leak-notification-service'
 export { importLeakFindings } from './services/leak-service'
 export type { ImportLeakFindingsParams, ImportLeakFindingsResult } from './services/leak-service'
 export { loadOwnerDirectoryInTx, syncLocationOwnersInTx } from './services/location-owner-service'

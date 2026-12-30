@@ -1,6 +1,6 @@
 {
   "name": "@sota1235/seiton-cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Command line client for seiton, the inventory of non-human identities",
   "keywords": [
     "api-key",

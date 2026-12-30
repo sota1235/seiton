@@ -45,18 +45,18 @@ const availableIntegrations: { type: IntegrationType; description: string }[] = 
   },
   {
     type: ISSUE_INTEGRATION_TYPE,
-    description: 'Task の要対応から Issue を作成（スキャンはしない）',
+    description: 'Task の要対応から Issue を作成',
   },
 ]
 
 export function AvailableIntegrationsSection({
   awsExternalId,
-  hasIssueIntegration = false,
+  types,
   anthropicKeylessEnabled = false,
 }: {
   awsExternalId: string
-  /** Issue 用の接続は 1 組織に 1 つのため、接続済みなら候補に出さない */
-  hasIssueIntegration?: boolean
+  /** 候補に出す種別 */
+  types: readonly IntegrationType[]
   anthropicKeylessEnabled?: boolean
 }) {
   const router = useRouter()
@@ -65,7 +65,7 @@ export function AvailableIntegrationsSection({
   return (
     <Section title="利用可能なインテグレーション" className="mt-8">
       <ul className="-mx-5 -mb-5 divide-y border-t">
-        {availableIntegrations.filter(({ type }) => type !== ISSUE_INTEGRATION_TYPE || !hasIssueIntegration).map((integration) => (
+        {availableIntegrations.filter(({ type }) => types.includes(type)).map((integration) => (
           <li
             key={integration.type}
             data-testid="available-integration"
