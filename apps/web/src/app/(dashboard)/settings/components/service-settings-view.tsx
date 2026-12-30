@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Plus } from 'lucide-react'
+import { Box, Plus } from 'lucide-react'
 import { ServiceIcon } from '@/components/icons'
 import { usePermission } from '@/components/auth/permission-provider'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Section } from '@/components/ui/section'
 import { apiErrorMessage } from '@/lib/api-error'
@@ -46,21 +47,49 @@ type PresetItem = {
 /** サービス 1 件の行。右端に、有効化か管理のボタンを置く */
 function ServiceRow({
   service,
+  isCustom = false,
+  status,
   children,
 }: {
   service: { name: string; keyTypes: TypeInfo[]; locationTypes: TypeInfo[] }
+  isCustom?: boolean
+  /** 直前の操作の結果。渡すと、タイプの件数の代わりに出す */
+  status?: string
   children: React.ReactNode
 }) {
+  const typeCounts = [
+    { label: 'キータイプ', count: service.keyTypes.length },
+    { label: 'ロケーションタイプ', count: service.locationTypes.length },
+  ].filter(({ count }) => count > 0)
+
   return (
     <li data-testid="service-row" className="flex min-h-14 items-center justify-between gap-3 px-5 py-2">
       <div className="flex min-w-0 items-center gap-3">
-        <ServiceIcon serviceName={service.name} />
+        {isCustom ? (
+          <Box className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        ) : (
+          <ServiceIcon serviceName={service.name} />
+        )}
         <div className="min-w-0">
-          <p className="text-sm font-medium [overflow-wrap:anywhere]">{service.name}</p>
-          <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-            <span>キータイプ {service.keyTypes.length} 件</span>
-            <span>ロケーションタイプ {service.locationTypes.length} 件</span>
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="text-sm font-medium [overflow-wrap:anywhere]">{service.name}</p>
+            {isCustom && <Badge>カスタム</Badge>}
+          </div>
+          {status ? (
+            <p role="status" className="text-xs text-success">
+              {status}
+            </p>
+          ) : (
+            <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+              {typeCounts.length === 0
+                ? 'タイプ 0 件'
+                : typeCounts.map(({ label, count }) => (
+                    <span key={label}>
+                      {label} {count} 件
+                    </span>
+                  ))}
+            </p>
+          )}
         </div>
       </div>
       {children}
@@ -77,6 +106,8 @@ export function ServiceSettingsView() {
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [activating, setActivating] = useState<string | null>(null)
+  // この画面で有効にしたプリセット。押した行が消えて見失わないよう、開き直すまで元の一覧にも残す
+  const [justActivatedIds, setJustActivatedIds] = useState<ReadonlySet<string>>(new Set())
   const [activateError, setActivateError] = useState<string | null>(null)
 
   const [detailService, setDetailService] = useState<ServiceSettingsService | null>(null)
@@ -127,8 +158,12 @@ export function ServiceSettingsView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ presetId }),
       })
-      if (res.ok) await fetchData()
-      else setActivateError(await apiErrorMessage(res, ACTIVATE_ERROR))
+      if (res.ok) {
+        setJustActivatedIds((prev) => new Set(prev).add(presetId))
+        await fetchData()
+      } else {
+        setActivateError(await apiErrorMessage(res, ACTIVATE_ERROR))
+      }
     } catch (err) {
       console.error(err)
       setActivateError(ACTIVATE_ERROR)
@@ -137,13 +172,20 @@ export function ServiceSettingsView() {
     }
   }
 
-  function handleManage(serviceId: string) {
-    const svc = services.find((s) => s.id === serviceId)
-    if (svc) setDetailService(svc)
-  }
+  const manageButton = (service: ServiceSettingsService) => (
+    <Button size="sm" onClick={() => setDetailService(service)}>
+      {canManage ? 'タイプを管理する' : 'タイプを見る'}
+    </Button>
+  )
 
-  const manageLabel = canManage ? 'タイプを管理する' : 'タイプを見る'
-  const customServices = services.filter((s) => !s.isPreset)
+  const findPresetService = (preset: PresetItem) => services.find((s) => s.isPreset && s.name === preset.name)
+  // プリセットは定義の順、カスタムはその後に名前の順で並べる
+  const activeServices = [
+    ...presets.flatMap((preset) => findPresetService(preset) ?? []),
+    ...services.filter((s) => !s.isPreset).sort((a, b) => a.name.localeCompare(b.name, 'ja')),
+  ]
+  // 有効にできない人には、操作できない一覧を出さない
+  const addablePresets = canManage ? presets.filter((p) => !p.isActivated || justActivatedIds.has(p.id)) : []
 
   if (loading) return <LoadingIndicator />
   // 一度表示したあとの再取得に失敗したときは、開いているダイアログごと消さないよう一覧を残す
@@ -155,63 +197,57 @@ export function ServiceSettingsView() {
     <>
       {loadFailed && <ErrorBanner message="サービスの一覧を更新できませんでした。ページを再読み込みしてください。" />}
 
-      <Section title="プリセットサービス">
-        <DocsLink slug="settings/services" label="サービス設定の考え方を見る" className="mb-4" />
-        {activateError && <ErrorBanner message={activateError} className="mb-4" />}
-        <ul className="-mx-5 -mb-5 divide-y border-t">
-          {presets.map((preset) => (
-            <ServiceRow key={preset.id} service={preset}>
-              {preset.isActivated ? (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const svc = services.find((s) => s.isPreset && s.name === preset.name)
-                    if (svc) handleManage(svc.id)
-                  }}
-                >
-                  {manageLabel}
-                </Button>
-              ) : canManage ? (
-                <Button
-                  size="sm"
-                  onClick={() => handleActivate(preset.id)}
-                  busy={activating === preset.id}
-                  busyLabel="有効化中..."
-                >
-                  有効化する
-                </Button>
-              ) : (
-                <span className="shrink-0 text-xs text-muted-foreground">無効</span>
-              )}
-            </ServiceRow>
-          ))}
-        </ul>
-      </Section>
-
       <Section
-        title="カスタムサービス"
+        title="有効なサービス"
+        aria-label="有効なサービス"
         actions={
           canManage && (
             <Button size="sm" icon={<Plus />} onClick={() => setShowAddDialog(true)}>
-              サービスを追加
+              カスタムサービスを追加
             </Button>
           )
         }
       >
-        {customServices.length === 0 ? (
-          <p className="text-sm text-muted-foreground">カスタムサービスはまだ追加されていません。</p>
+        <DocsLink slug="settings/services" label="サービス設定の考え方を見る" className="mb-4" />
+        {activeServices.length === 0 ? (
+          <p className="text-sm text-muted-foreground">有効なサービスはまだありません。</p>
         ) : (
           <ul className="-mx-5 -mb-5 divide-y border-t">
-            {customServices.map((svc) => (
-              <ServiceRow key={svc.id} service={svc}>
-                <Button size="sm" onClick={() => handleManage(svc.id)}>
-                  {manageLabel}
-                </Button>
+            {activeServices.map((service) => (
+              <ServiceRow key={service.id} service={service} isCustom={!service.isPreset}>
+                {manageButton(service)}
               </ServiceRow>
             ))}
           </ul>
         )}
       </Section>
+
+      {addablePresets.length > 0 && (
+        <Section title="プリセットから追加" aria-label="プリセットから追加">
+          {activateError && <ErrorBanner message={activateError} className="mb-4" />}
+          <ul className="-mx-5 -mb-5 divide-y border-t">
+            {addablePresets.map((preset) => {
+              const activated = preset.isActivated ? findPresetService(preset) : undefined
+              return (
+                <ServiceRow key={preset.id} service={preset} status={activated && '有効にしました'}>
+                  {activated ? (
+                    manageButton(activated)
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={() => handleActivate(preset.id)}
+                      busy={activating === preset.id}
+                      busyLabel="有効化中..."
+                    >
+                      有効化する
+                    </Button>
+                  )}
+                </ServiceRow>
+              )
+            })}
+          </ul>
+        </Section>
+      )}
 
       <ServiceDetailDialog
         service={detailService}
