@@ -84,14 +84,28 @@ seiton link create --credential <Credential の ID> --location <Location の ID>
 
 ## 漏洩したキーを取り込む
 
-[gitleaks](https://github.com/gitleaks/gitleaks) が Git の履歴から見つけたキーを、seiton に登録済みの Credential と突き合わせます。対象は AWS の IAM アクセスキーと、Google Cloud のサービスアカウントキーです。ログインするときに、スコープは **読み取りと書き込み** を選んでください。
+[gitleaks](https://github.com/gitleaks/gitleaks) または [TruffleHog](https://github.com/trufflesecurity/trufflehog) が Git の履歴から見つけたキーを、seiton に登録済みの Credential と突き合わせます。対象は AWS の IAM アクセスキーと、Google Cloud のサービスアカウントキーです。ログインするときに、スコープは **読み取りと書き込み** を選んでください。
 
-調べるリポジトリの中で、次のコマンドを実行します。
+調べるリポジトリの一番上のディレクトリで、使っているツールのコマンドを実行します。
+
+gitleaks の場合:
 
 ```bash
 gitleaks git --redact --report-format json --report-path report.json
 seiton leak import report.json
 ```
+
+TruffleHog（3.90.4 以降）の場合:
+
+```bash
+trufflehog git file://. --json --no-verification | seiton leak import -
+```
+
+- CLI 0.2.0 以前では使えません。`npm install -g @sota1235/seiton-cli@latest` で更新してください
+- TruffleHog の出力には**キーの値がそのまま含まれます**。ファイルに保存せず、上のように直接渡してください
+- `--no-verification` を付けないと、TruffleHog は見つけたキーを使って発行元に接続し、有効かどうかを確かめます。キーの最終使用日時が変わるため、付けることをおすすめします
+- AWS のキーは、アクセスキー ID とシークレットアクセスキーが近くにあるときだけ見つかります。Google Cloud のキーは、JSON 形式のものだけが対象です
+- base64 の中で見つかったキーは、行番号が実際とずれることがあります
 
 seiton に送るのは、キーの ID と見つかった場所（リポジトリとそのホスト・パス・行番号・コミット）だけです。**キーの値は送りません。** 送る内容は `--dry-run` で確認できます。
 
@@ -100,10 +114,10 @@ seiton に送るのは、キーの ID と見つかった場所（リポジトリ
 | `created` / `updated` | 新しく見つかった場所の数と、取り込み済みの場所の数 |
 | `keys.inInventory` | seiton に登録されているキーの数 |
 | `keys.notInInventory` | seiton に登録されていないキーの数 |
-| `skipped` | 取り込めなかったものの場所と理由。ID が分からない秘密鍵（`no_key_id`）や、AWS の一時的な認証情報（`temporary_credential`）など |
+| `skipped` | 取り込めなかったものの場所と理由。ID が分からない秘密鍵（`no_key_id`）や、AWS の一時的な認証情報（`temporary_credential`）、コミットメッセージなどファイル以外で見つかったもの（`not_in_file`）など |
 | `unsupportedRules` | 対象外の種類のキーが見つかった件数 |
 
-- 履歴の一部しかないクローンでは、調べられなかった履歴があるため、失敗として終了します。`git fetch --unshallow` で履歴をすべて取得してから、gitleaks からやり直してください
+- 履歴の一部しかないクローンでは、調べられなかった履歴があるため、失敗として終了します。`git fetch --unshallow` で履歴をすべて取得してから、スキャンからやり直してください
 - リポジトリの名前は `origin` の URL から求めます。求められないときは `--repository <owner/repo>` で指定します
 
 取り込んだキーは **Task** 画面の「漏洩」に表示されます。見かたと対応のしかたは [漏洩したキーに対応する](/docs/inventory/leaked-keys) を参照してください。
@@ -114,9 +128,9 @@ CI には、取り込みだけができるトークンを置きます。
 
 1. **Settings** 画面の **API トークン** タブで、スコープに **漏洩したキーの取り込みのみ** を選んで [トークンを発行](/docs/settings/api-tokens) します。このトークンでは、台帳を見ることも変更することもできません
 2. CI のシークレットに `SEITON_TOKEN` という名前で登録します
-3. 履歴をすべて取得し、gitleaks と `seiton leak import` を続けて実行します
+3. 履歴をすべて取得し、スキャンと `seiton leak import` を続けて実行します
 
-GitHub Actions の例です。gitleaks は、事前にインストールしておいてください。
+GitHub Actions で gitleaks を使う例です。gitleaks は、事前にインストールしておいてください。
 
 ```yaml
 - uses: actions/checkout@v4
@@ -130,8 +144,18 @@ GitHub Actions の例です。gitleaks は、事前にインストールして�
     SEITON_TOKEN: ${{ secrets.SEITON_TOKEN }}
 ```
 
+TruffleHog を使う場合は、2 つの `run` を次のものに置き換えます。`shell: bash` を付けないと、TruffleHog が失敗しても成功として終わります。
+
+```yaml
+- run: trufflehog git file://. --json --no-verification | npx --yes @sota1235/seiton-cli leak import -
+  shell: bash
+  env:
+    SEITON_BASE_URL: https://<seiton の URL>
+    SEITON_TOKEN: ${{ secrets.SEITON_TOKEN }}
+```
+
 - このトークンでは、キーが台帳にあるかどうかは分かりません。出力に `keys` は含まれず、CLI 0.2.0 では常に 0 件と表示されます。**Task** 画面で確認してください
-- `--exit-code 0` を付けないと、キーが見つかったときに gitleaks が失敗として終了し、取り込みまで進みません
+- gitleaks に `--exit-code 0` を付けないと、キーが見つかったときに失敗として終了し、取り込みまで進みません
 - 同じキーを何度取り込んでも、見つかった場所は重複しません
 - トークンは発行した人のものとして動きます。有効期限が切れる前や、その人が組織を離れる前に、新しいトークンに差し替えてください
 - seiton が Identity-Aware Proxy の内側にある場合は、トークンだけでは接続できません。seiton の管理者に確認してください

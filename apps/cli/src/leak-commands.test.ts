@@ -215,6 +215,86 @@ describe('seiton leak import', () => {
     expect(result.stderr).not.toContain('SECRETVALUE')
   })
 
+  describe('TruffleHog', () => {
+    const jsonLines = (...findings: unknown[]) => findings.map((finding) => `${JSON.stringify(finding)}\n`).join('')
+    const trufflehog = (commit: string, DetectorName: string, place: { file?: string; line?: number; commit?: string }, over = {}) => ({
+      SourceMetadata: { Data: { Git: { commit, repository: 'file:///repo', email: 'a <a@example.com>', ...place } } },
+      DetectorName, Verified: false, Raw: 'SECRETVALUE', RawV2: 'SECRETVALUE', Redacted: '', ExtraData: null,
+      SecretParts: { key: 'SECRETVALUE' }, ...over,
+    })
+
+    it('値の項目を使わずに、ID と場所を送る', async () => {
+      const cli = setup({ a: 'a' })
+      const aws = trufflehog(cli.commit, 'AWS', { file: '設定.env', line: 2 }, { Redacted: AWS_ID })
+      const result = await cli.importReport(
+        jsonLines(
+          aws,
+          aws,
+          trufflehog(cli.commit, 'GCP', { file: 'sa.json' }, { Redacted: 'a@example.com', ExtraData: { private_key_id: GCP_ID } }),
+          trufflehog(cli.commit, 'Github', { file: 'a', line: 1 }),
+        ),
+      )
+
+      expect(result.exitCode, result.stderr).toBe(0)
+      const common = { repository: 'owner/repo', repositoryHost: 'github.com', commitSha: cli.commit }
+      expect(cli.request().body).toEqual({
+        source: 'trufflehog',
+        findings: [
+          { ...common, kind: 'aws_access_key', identifier: AWS_ID, path: '設定.env', line: 2 },
+          { ...common, kind: 'gcp_service_account_key', identifier: GCP_ID, path: 'sa.json', line: 1 },
+        ],
+      })
+      expect(JSON.parse(result.stdout)).toMatchObject({ created: 2, skipped: [], unsupportedRules: { Github: 1 } })
+    })
+
+    it('送れないものは、理由と場所だけを出す', async () => {
+      const cli = setup({ a: 'a' })
+      const result = await cli.importReport(
+        jsonLines(
+          trufflehog(cli.commit, 'AWSSessionKey', { file: 'tmp', line: 1 }, { Redacted: TEMPORARY_ID }),
+          trufflehog(cli.commit, 'GCP', { file: 'old.json', line: 5 }, { Redacted: 'a@example.com', ExtraData: { project: 'p' } }),
+          trufflehog(cli.commit, 'AWS', {}, { Redacted: AWS_ID }),
+        ),
+      )
+
+      expect(result.exitCode, result.stderr).toBe(0)
+      expect(cli.fetchMock).not.toHaveBeenCalled()
+      expect(JSON.parse(result.stdout).skipped).toMatchObject([
+        { reason: 'temporary_credential', rule: 'AWSSessionKey', path: 'tmp' },
+        { reason: 'no_key_id', rule: 'GCP', path: 'old.json', line: 5 },
+        { reason: 'not_in_file', rule: 'AWS', path: '' },
+      ])
+      expect(result.stdout).not.toContain('SECRETVALUE')
+    })
+
+    it('別のリポジトリのレポートは送らず、失敗として終了する', async () => {
+      const cli = setup({ a: 'a' })
+      const result = await cli.importReport(jsonLines(trufflehog('f'.repeat(40), 'AWS', { file: 'a', line: 1 }, { Redacted: AWS_ID })))
+      expect(result.exitCode).toBe(1)
+      expect(cli.fetchMock).not.toHaveBeenCalled()
+      expect(JSON.parse(result.stdout).skipped).toMatchObject([{ reason: 'commit_not_found' }])
+    })
+
+    it('空のレポートは漏洩なしとして扱い、スキャナの失敗でないか注意を促す', async () => {
+      const cli = setup({ a: 'a' })
+      const result = await cli.importReport('')
+      expect(result.exitCode).toBe(0)
+      expect(result.stderr).toContain('The report is empty')
+      expect(cli.fetchMock).not.toHaveBeenCalled()
+    })
+
+    it.each<[string, unknown, RegExp]>([
+      ['ログが混ざった', { level: 'info-0', msg: 'SECRETVALUE' }, /only its standard output/],
+      ['コミット前の変更の', trufflehog('Staged', 'AWS', { file: 'a' }), /trufflehog git/],
+      ['filesystem の', { ...trufflehog('', 'AWS', {}), SourceMetadata: { Data: { Filesystem: { file: 'a' } } } }, /trufflehog git/],
+    ])('%sレポートは、中身を出さずに拒否する', async (_name, line, message) => {
+      const result = await setup({ a: 'a' }).importReport(jsonLines(line))
+      expect(result.exitCode).toBe(2)
+      expect(result.stderr).toMatch(message)
+      expect(result.stderr).not.toContain('SECRETVALUE')
+    })
+  })
+
   it('リポジトリ名が分からなければ --repository を求める', async () => {
     const cli = setup({ a: AWS_ID }, '')
     const report = [cli.finding('aws-access-token', 'a', 1)]
