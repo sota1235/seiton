@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import NextLink from 'next/link'
 import { useState } from 'react'
-import { AWS_ALL_REGIONS, ISSUE_INTEGRATION_TYPE, cloudflareDashboardUrl, formatIssueLabels, supportsOwnerLabels, type OwnerLabelKeys } from '@seiton/shared'
+import { AWS_ALL_REGIONS, cloudflareDashboardUrl, formatIssueLabels, isIssueIntegrationType, supportsOwnerLabels, type OwnerLabelKeys } from '@seiton/shared'
 import { DocsLink } from '@/components/docs-link'
 import { ErrorBanner } from '@/components/error-banner'
 import { ExternalLink } from '@/components/external-link'
@@ -49,7 +49,7 @@ export function IntegrationOverview({
   info: IntegrationInfoBundle
   /** オーナーチームと管理者を読み取るラベルのキー */
   ownerLabelKeys: OwnerLabelKeys
-  /** オーナーチームの設定がないときに付ける Issue のラベル（GitHub Issues のみ） */
+  /** オーナーチームの設定がないときに付ける Issue のラベル（Issue 連携のみ） */
   defaultIssueLabels?: string[]
   /** AWS のロールの信頼ポリシーに設定してもらう ExternalId */
   awsExternalId: string
@@ -76,7 +76,7 @@ export function IntegrationOverview({
 
   const isDisconnected = integration.status === 'disconnected'
   const storesCredential = usesStoredCredential(integration.type)
-  const isIssueIntegration = integration.type === ISSUE_INTEGRATION_TYPE
+  const isIssueIntegration = isIssueIntegrationType(integration.type)
   const canEdit = canUpdate && !isDisconnected
 
   async function handleDelete(deleteAssociatedData: boolean) {
@@ -274,17 +274,20 @@ export function IntegrationOverview({
                   </ExternalLink>
                 )}
               </Row>
-              <Row
-                label="既定のラベル"
-                action={canEdit && <RowButton onClick={() => setShowIssueLabelsDialog(true)}>変更する</RowButton>}
-              >
-                {defaultIssueLabels.length > 0 ? <Mono>{formatIssueLabels(defaultIssueLabels)}</Mono> : null}
-              </Row>
               <Row label="App ID">{gitHubIssuesInfo.appId && <Mono>{gitHubIssuesInfo.appId}</Mono>}</Row>
               <Row label="Installation ID">
                 {gitHubIssuesInfo.installationId && <Mono>{gitHubIssuesInfo.installationId}</Mono>}
               </Row>
             </>
+          )}
+
+          {isIssueIntegration && (
+            <Row
+              label="既定のラベル"
+              action={canEdit && <RowButton onClick={() => setShowIssueLabelsDialog(true)}>変更する</RowButton>}
+            >
+              {defaultIssueLabels.length > 0 ? <Mono>{formatIssueLabels(defaultIssueLabels)}</Mono> : null}
+            </Row>
           )}
 
           {supportsOwnerLabels(integration.type) && (
@@ -375,14 +378,21 @@ export function IntegrationOverview({
         />
       )}
 
-      {isIssueIntegration && (
+      {isIssueIntegrationType(integration.type) && (
         <IssueLabelsDialog
           open={showIssueLabelsDialog}
           onClose={() => setShowIssueLabelsDialog(false)}
           title="既定のラベルを変更"
           label="既定のラベル"
-          saveUrl={`/api/integrations/${integration.id}/issue-labels`}
+          integrationType={integration.type}
           currentLabels={defaultIssueLabels}
+          onSave={(labels) =>
+            fetch(`/api/integrations/${integration.id}/issue-labels`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ labels }),
+            })
+          }
           onSaved={() => router.refresh()}
         >
           オーナーチームがないか、そのチームにラベルが設定されていないときに付けます。チームごとのラベルは、Teams の各チームの画面で設定します。

@@ -20,14 +20,15 @@ vi.mock('@seiton/db', async (importOriginal) => ({
   saveDefaultIssueLabels: mocks.saveDefault,
 }))
 
-import { TeamServiceError } from '@seiton/db'
+import { IssueLinkError, TeamServiceError } from '@seiton/db'
 import { PUT as putDefault } from '../../../integrations/[id]/issue-labels/route'
 import { PUT as putTeam } from './route'
 
-const request = (labels: unknown) =>
-  new Request('http://localhost/', { method: 'PUT', body: JSON.stringify({ labels }) }) as unknown as NextRequest
-const saveTeam = (labels: unknown) => putTeam(request(labels), { params: Promise.resolve({ teamId: 'team-1' }) })
-const saveDefault = (labels: unknown) => putDefault(request(labels), { params: Promise.resolve({ id: 'int-1' }) })
+const request = (body: unknown) =>
+  new Request('http://localhost/', { method: 'PUT', body: JSON.stringify(body) }) as unknown as NextRequest
+const saveTeam = (labels: unknown, integrationType = 'github_issues') =>
+  putTeam(request({ integrationType, labels }), { params: Promise.resolve({ teamId: 'team-1' }) })
+const saveDefault = (labels: unknown) => putDefault(request({ labels }), { params: Promise.resolve({ id: 'int-1' }) })
 const actor = { actorType: 'user', actorId: 'user-1' }
 
 beforeEach(() => {
@@ -40,7 +41,7 @@ describe('Issue のラベルの保存', () => {
   it('チームのラベルは、大文字と小文字だけの違いをまとめ、本人のロールを添えてサービスに渡す', async () => {
     expect((await saveTeam(['security', 'Security', 'team:platform'])).status).toBe(200)
     expect(mocks.saveTeam).toHaveBeenCalledWith({
-      teamId: 'team-1', organizationId: 'org-1', role: 'member', labels: ['security', 'team:platform'], actor,
+      teamId: 'team-1', organizationId: 'org-1', role: 'member', integrationType: 'github_issues', labels: ['security', 'team:platform'], actor,
     })
   })
 
@@ -49,9 +50,16 @@ describe('Issue のラベルの保存', () => {
     expect((await saveTeam(['a'])).status).toBe(403)
   })
 
-  it('保存できないラベルは、保存せず 400 を返す', async () => {
-    expect((await saveTeam(['a'.repeat(51)])).status).toBe(400)
+  it('Issue を作る先になれない種別は、保存せず 400 を返す', async () => {
+    expect((await saveTeam(['a'], 'github')).status).toBe(400)
     expect(mocks.saveTeam).not.toHaveBeenCalled()
+  })
+
+  it('保存できないラベルは、理由を付けて 400 を返す', async () => {
+    mocks.saveTeam.mockRejectedValue(new IssueLinkError('長すぎます', 'INVALID_LABELS'))
+    const res = await saveTeam(['a'])
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: '長すぎます' })
   })
 
   it('既定のラベルは、接続を変更できる人だけが変えられる', async () => {

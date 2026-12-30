@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { db, identityCredentials, getDefaultIssueLabels } from '@seiton/db'
-import { ISSUE_INTEGRATION_TYPE, awsExternalIdForOrganization, hasPermission, ownerLabelKeysFromConfig } from '@seiton/shared'
+import { awsExternalIdForOrganization, hasPermission, isIssueIntegrationType, ownerLabelKeysFromConfig } from '@seiton/shared'
 import { hasCredential } from '@seiton/credentials-db/reader'
 import { isKeylessAnthropicEnabled } from '@/lib/gcp-tenant-provisioning'
 import { extractIntegrationInfo } from '../integration-info'
@@ -31,8 +31,8 @@ export default async function IntegrationOverviewPage({
         eq(identityCredentials.managedIntegrationId, integration.id),
       ),
     }),
-    integration.type === ISSUE_INTEGRATION_TYPE
-      ? getDefaultIssueLabels(organizationId)
+    isIssueIntegrationType(integration.type)
+      ? getDefaultIssueLabels(organizationId, integration.type)
       : Promise.resolve([]),
   ])
 

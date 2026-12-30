@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { index, pgTable, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
+import { ISSUE_LABEL_COLUMN_LENGTH } from '@seiton/shared'
 import { organizations } from './organizations'
 import { teams } from './teams'
 
@@ -7,11 +8,12 @@ import { teams } from './teams'
 export const issueRules = pgTable('issue_rules', {
   id: varchar('id', { length: 36 }).primaryKey(),
   organizationId: varchar('organization_id', { length: 36 }).notNull().references(() => organizations.id),
+  // Issue を作る先の種別（IssueIntegrationType）。使うラベルや書式が違うため、種別ごとに分ける。
   // 接続そのものには紐付けない。つなぎ直しても、チームが決めた設定を残すため
   integrationType: varchar('integration_type', { length: 50 }).notNull(),
   // NULL は、オーナーチームの設定がないときの設定。チームを削除したら行ごと消し、NULL には変えない
   ownerTeamId: varchar('owner_team_id', { length: 36 }).references(() => teams.id, { onDelete: 'cascade' }),
-  labels: varchar('labels', { length: 50 }).array().notNull(),
+  labels: varchar('labels', { length: ISSUE_LABEL_COLUMN_LENGTH }).array().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   teamUniq: uniqueIndex('issue_rules_team_unique').on(table.organizationId, table.integrationType, table.ownerTeamId),

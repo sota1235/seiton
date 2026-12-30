@@ -145,7 +145,7 @@ test.describe('ほかの組織のデータ', () => {
       ['DELETE', `${team}/slack-channels/C00000000`],
       ['GET', `${team}/slack-channel-options`],
       ['GET', `${team}/issue-labels`],
-      ['PUT', `${team}/issue-labels`, { labels: [] }],
+      ['PUT', `${team}/issue-labels`, { integrationType: 'github_issues', labels: [] }],
       ['DELETE', team],
       ['GET', note],
       ['GET', `${note}/history`],

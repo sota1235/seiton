@@ -372,6 +372,7 @@ export {
   saveDefaultIssueLabels,
   saveTeamIssueLabels,
 } from './services/issue-rule-service'
+export type { TeamIssueLabels } from './services/issue-rule-service'
 export {
   cancelLeakDismissal,
   dismissLeak,

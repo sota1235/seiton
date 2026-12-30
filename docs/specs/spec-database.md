@@ -533,7 +533,7 @@ CREATE TABLE issue_rules (
   organization_id  VARCHAR(36) NOT NULL REFERENCES organizations(id),
   integration_type VARCHAR(50) NOT NULL,
   owner_team_id    VARCHAR(36) REFERENCES teams(id) ON DELETE CASCADE,  -- NULL = オーナーチームの設定がないとき
-  labels           VARCHAR(50)[] NOT NULL,
+  labels           VARCHAR(255)[] NOT NULL,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```

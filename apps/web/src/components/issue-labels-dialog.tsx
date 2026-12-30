@@ -1,20 +1,21 @@
 'use client'
 
 import { useState } from 'react'
-import { formatIssueLabels, issueLabelsError, parseIssueLabels } from '@seiton/shared'
+import { formatIssueLabels, issueLabelsError, parseIssueLabels, type IssueIntegrationType } from '@seiton/shared'
 import { apiErrorMessage } from '@/lib/api-error'
 import { Dialog } from './dialog'
 import { ErrorBanner } from './error-banner'
 import { FormFooter } from './form-footer'
 import { TextField } from './ui/field'
 
-/** 作成する Issue に付けるラベルを変えるダイアログ。チームの画面と、GitHub Issues の接続の画面で使う */
+/** 作成する Issue に付けるラベルを変えるダイアログ。チームの画面と、Issue 連携の接続の画面で使う */
 export function IssueLabelsDialog({
   open,
   onClose,
   title,
   label,
-  saveUrl,
+  integrationType,
+  onSave,
   currentLabels,
   onSaved,
   children,
@@ -23,8 +24,10 @@ export function IssueLabelsDialog({
   onClose: () => void
   title: string
   label: string
-  /** ラベルを PUT で保存する API */
-  saveUrl: string
+  /** Issue を作る先。付けられるラベルの制限が違う */
+  integrationType: IssueIntegrationType
+  /** 保存する API を呼ぶ */
+  onSave: (labels: string[]) => Promise<Response>
   currentLabels: string[]
   onSaved: (labels: string[]) => void
   /** どの Issue に付くかの説明 */
@@ -47,7 +50,7 @@ export function IssueLabelsDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const labels = parseIssueLabels(value)
-    const invalid = issueLabelsError(labels)
+    const invalid = issueLabelsError(integrationType, labels)
     if (invalid) {
       setError(invalid)
       return
@@ -55,11 +58,7 @@ export function IssueLabelsDialog({
     setIsSaving(true)
     setError(null)
     try {
-      const res = await fetch(saveUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ labels }),
-      })
+      const res = await onSave(labels)
       if (!res.ok) {
         setError(await apiErrorMessage(res, '保存に失敗しました'))
         return

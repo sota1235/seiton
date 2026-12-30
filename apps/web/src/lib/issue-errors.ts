@@ -9,7 +9,7 @@ import { GitHubIssuesError } from '@seiton/github-issues'
  */
 export function issueErrorResponse(err: unknown): NextResponse | null {
   if (err instanceof IssueLinkError) {
-    const status = { NOT_FOUND: 404, ALREADY_LINKED: 409, NOT_CONNECTED: 400 }[err.code]
+    const status = { NOT_FOUND: 404, ALREADY_LINKED: 409, NOT_CONNECTED: 400, INVALID_LABELS: 400 }[err.code]
     return NextResponse.json({ error: err.message }, { status })
   }
   if (err instanceof CreateIssueError) {

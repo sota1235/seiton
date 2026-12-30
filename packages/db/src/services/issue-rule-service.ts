@@ -1,6 +1,12 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
-import { ISSUE_INTEGRATION_TYPE, uniqueIssueLabels } from '@seiton/shared'
+import {
+  ISSUE_INTEGRATION_TYPES,
+  isIssueIntegrationType,
+  issueLabelsError,
+  uniqueIssueLabels,
+  type IssueIntegrationType,
+} from '@seiton/shared'
 import { db } from '../index'
 import type { HumanActor } from '../actor'
 import { createAuditLog } from '../audit-log-helper'
@@ -9,7 +15,7 @@ import { identityLocations } from '../schema/identity-locations'
 import { integrations } from '../schema/integrations'
 import { issueRules } from '../schema/issue-rules'
 import { teams } from '../schema/teams'
-import { IssueLinkError, findIssueIntegration, type IssueSubject } from './issue-link-service'
+import { IssueLinkError, type IssueSubject } from './issue-link-service'
 import { resolveEffectiveMetadataForCredential } from './note-service'
 import { TeamServiceError, canManageTeam, findOwnedTeam, type TeamRequester } from './team-service'
 
@@ -21,65 +27,76 @@ import { TeamServiceError, canManageTeam, findOwnedTeam, type TeamRequester } fr
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 /** teamId の null は、オーナーチームの設定がないときの設定 */
-const ruleOf = (organizationId: string, teamId: string | null) =>
+type RuleKey = { organizationId: string; integrationType: IssueIntegrationType; teamId: string | null }
+
+const ruleOf = ({ organizationId, integrationType, teamId }: RuleKey) =>
   and(
     eq(issueRules.organizationId, organizationId),
-    eq(issueRules.integrationType, ISSUE_INTEGRATION_TYPE),
+    eq(issueRules.integrationType, integrationType),
     teamId === null ? isNull(issueRules.ownerTeamId) : eq(issueRules.ownerTeamId, teamId),
   )
 
-async function readLabels(
-  organizationId: string,
-  teamId: string | null,
-  executor: Pick<typeof db, 'select'> = db,
-): Promise<string[]> {
-  const [rule] = await executor.select({ labels: issueRules.labels }).from(issueRules).where(ruleOf(organizationId, teamId))
+async function readLabels(key: RuleKey, executor: Pick<typeof db, 'select'> = db): Promise<string[]> {
+  const [rule] = await executor.select({ labels: issueRules.labels }).from(issueRules).where(ruleOf(key))
   return rule?.labels ?? []
 }
 
 /** ラベルを置き換え、変える前の値を返す。変わらなければ null。呼び出し元が、同時に保存されないよう行をロックしておくこと */
-async function replaceLabels(
-  tx: Tx,
-  organizationId: string,
-  teamId: string | null,
-  labels: string[],
-): Promise<string[] | null> {
-  const before = await readLabels(organizationId, teamId, tx)
+async function replaceLabels(tx: Tx, key: RuleKey, labels: string[]): Promise<string[] | null> {
+  const invalid = issueLabelsError(key.integrationType, labels)
+  if (invalid) throw new IssueLinkError(invalid, 'INVALID_LABELS')
+  const before = await readLabels(key, tx)
   if (JSON.stringify(before) === JSON.stringify(labels)) return null
-  await tx.delete(issueRules).where(ruleOf(organizationId, teamId))
+  await tx.delete(issueRules).where(ruleOf(key))
   if (labels.length > 0) {
     await tx.insert(issueRules).values({
       id: createId(),
-      organizationId,
-      integrationType: ISSUE_INTEGRATION_TYPE,
-      ownerTeamId: teamId,
+      organizationId: key.organizationId,
+      integrationType: key.integrationType,
+      ownerTeamId: key.teamId,
       labels,
     })
   }
   return before
 }
 
+export type TeamIssueLabels = { integrationType: IssueIntegrationType; labels: string[] }
+
 export async function getTeamIssueLabels(requester: TeamRequester): Promise<{
-  labels: string[]
   canManage: boolean
-  /** Issue 用の接続があるか。なければ、設定しても使われない */
-  isConnected: boolean
+  /** 接続中の種別ごとのラベル。接続のない種別は、設定しても使われないため返さない */
+  integrations: TeamIssueLabels[]
 }> {
   await findOwnedTeam(requester.teamId, requester.organizationId)
-  const [labels, canManage, integration] = await Promise.all([
-    readLabels(requester.organizationId, requester.teamId),
+  const { organizationId, teamId } = requester
+  const [connected, canManage] = await Promise.all([
+    db
+      .selectDistinct({ type: integrations.type })
+      .from(integrations)
+      .where(and(
+        eq(integrations.organizationId, organizationId),
+        inArray(integrations.type, [...ISSUE_INTEGRATION_TYPES]),
+        ne(integrations.status, 'disconnected'),
+      )),
     canManageTeam(requester),
-    findIssueIntegration(requester.organizationId),
   ])
-  return { labels, canManage, isConnected: integration !== undefined }
+  const types = ISSUE_INTEGRATION_TYPES.filter((type) => connected.some((row) => row.type === type))
+  return {
+    canManage,
+    integrations: await Promise.all(types.map(async (integrationType) => ({
+      integrationType,
+      labels: await readLabels({ organizationId, integrationType, teamId }),
+    }))),
+  }
 }
 
 /** 変更できるのは、org admin とそのチームのメンバー */
 export async function saveTeamIssueLabels(params: Omit<TeamRequester, 'userId'> & {
+  integrationType: IssueIntegrationType
   labels: string[]
   actor: HumanActor
 }): Promise<void> {
-  const { organizationId, teamId, role, labels, actor } = params
+  const { organizationId, teamId, role, integrationType, labels, actor } = params
   await findOwnedTeam(teamId, organizationId)
   if (!(await canManageTeam({ organizationId, teamId, role, userId: actor.actorId }))) {
     throw new TeamServiceError('このチームの Issue のラベルを変更する権限がありません', 'FORBIDDEN')
@@ -93,7 +110,7 @@ export async function saveTeamIssueLabels(params: Omit<TeamRequester, 'userId'> 
       .for('update')
     if (!team) throw new TeamServiceError('チームが見つかりません', 'NOT_FOUND')
 
-    const before = await replaceLabels(tx, organizationId, teamId, labels)
+    const before = await replaceLabels(tx, { organizationId, integrationType, teamId }, labels)
     if (before === null) return
     await createAuditLog(
       {
@@ -102,8 +119,8 @@ export async function saveTeamIssueLabels(params: Omit<TeamRequester, 'userId'> 
         action: AUDIT_ACTIONS.TEAM_ISSUE_LABELS_UPDATE,
         resourceType: RESOURCE_TYPES.TEAM,
         resourceId: teamId,
-        before: { issueLabels: before },
-        after: { issueLabels: labels },
+        before: { integrationType, issueLabels: before },
+        after: { integrationType, issueLabels: labels },
       },
       tx,
     )
@@ -111,8 +128,8 @@ export async function saveTeamIssueLabels(params: Omit<TeamRequester, 'userId'> 
 }
 
 /** オーナーチームがないか、チームにラベルが設定されていないときに付けるラベル */
-export function getDefaultIssueLabels(organizationId: string): Promise<string[]> {
-  return readLabels(organizationId, null)
+export function getDefaultIssueLabels(organizationId: string, integrationType: IssueIntegrationType): Promise<string[]> {
+  return readLabels({ organizationId, integrationType, teamId: null })
 }
 
 export async function saveDefaultIssueLabels(params: {
@@ -124,18 +141,19 @@ export async function saveDefaultIssueLabels(params: {
   const { organizationId, integrationId, labels, actor } = params
   await db.transaction(async (tx) => {
     const [integration] = await tx
-      .select({ id: integrations.id })
+      .select({ type: integrations.type })
       .from(integrations)
       .where(and(
         eq(integrations.id, integrationId),
         eq(integrations.organizationId, organizationId),
-        eq(integrations.type, ISSUE_INTEGRATION_TYPE),
         ne(integrations.status, 'disconnected'),
       ))
       .for('update')
-    if (!integration) throw new IssueLinkError('GitHub Issues の接続が見つかりません', 'NOT_FOUND')
+    if (!integration || !isIssueIntegrationType(integration.type)) {
+      throw new IssueLinkError('Issue 連携の接続が見つかりません', 'NOT_FOUND')
+    }
 
-    const before = await replaceLabels(tx, organizationId, null, labels)
+    const before = await replaceLabels(tx, { organizationId, integrationType: integration.type, teamId: null }, labels)
     if (before === null) return
     await createAuditLog(
       {
@@ -165,7 +183,12 @@ async function ownerTeamIdsOf(organizationId: string, subject: IssueSubject): Pr
 }
 
 /** 対象から作る Issue に付けるラベル */
-export async function getIssueLabelsForSubject(organizationId: string, subject: IssueSubject): Promise<string[]> {
+export async function getIssueLabelsForSubject(params: {
+  organizationId: string
+  integrationType: IssueIntegrationType
+  subject: IssueSubject
+}): Promise<string[]> {
+  const { organizationId, integrationType, subject } = params
   const teamIds = await ownerTeamIdsOf(organizationId, subject)
   const matched = teamIds.length === 0 ? [] : await db
     .select({ labels: issueRules.labels })
@@ -173,10 +196,10 @@ export async function getIssueLabelsForSubject(organizationId: string, subject: 
     .innerJoin(teams, eq(issueRules.ownerTeamId, teams.id))
     .where(and(
       eq(issueRules.organizationId, organizationId),
-      eq(issueRules.integrationType, ISSUE_INTEGRATION_TYPE),
+      eq(issueRules.integrationType, integrationType),
       inArray(issueRules.ownerTeamId, teamIds),
     ))
     .orderBy(teams.name)
-  if (matched.length === 0) return getDefaultIssueLabels(organizationId)
+  if (matched.length === 0) return getDefaultIssueLabels(organizationId, integrationType)
   return uniqueIssueLabels(matched.flatMap(({ labels }) => labels))
 }

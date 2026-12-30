@@ -34,7 +34,7 @@ import {
 export class IssueLinkError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NOT_FOUND' | 'NOT_CONNECTED' | 'ALREADY_LINKED',
+    public readonly code: 'NOT_FOUND' | 'NOT_CONNECTED' | 'ALREADY_LINKED' | 'INVALID_LABELS',
   ) {
     super(message)
     this.name = 'IssueLinkError'

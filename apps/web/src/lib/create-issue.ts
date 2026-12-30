@@ -11,6 +11,7 @@ import {
   type IssueLinkSummary,
   type IssueSubject,
 } from '@seiton/db'
+import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import type { GitHubIssuesCredentialPayload } from '@seiton/credentials-db'
 import { readGitHubIssuesCredential } from '@seiton/credentials-db/reader'
 import {
@@ -86,7 +87,11 @@ export async function createIssueForSubject(params: {
     throw new CreateIssueError('対応が必要なタスクはもうありません。画面を読み込み直してください')
   }
 
-  const labels = await getIssueLabelsForSubject(organizationId, subject)
+  const labels = await getIssueLabelsForSubject({
+    organizationId,
+    integrationType: ISSUE_INTEGRATION_TYPE,
+    subject,
+  })
   const repository = await openIssueRepository(credential, repositoryName)
   const { id: linkId } = await beginIssueLink({
     organizationId,

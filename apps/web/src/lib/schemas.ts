@@ -4,20 +4,20 @@ import {
   API_TOKEN_NAME_MAX_LENGTH,
   API_TOKEN_SCOPES,
   CREDENTIAL_NAME_MAX_LENGTH,
+  ISSUE_LABEL_COLUMN_LENGTH,
   PERMISSION_DETAILS_MAX_DEPTH,
   PERMISSION_DETAILS_MAX_LENGTH,
   isPermissionDetailsWithinLimits,
-  issueLabelsError,
   uniqueIssueLabels,
 } from '@seiton/shared'
 
 /** CUID2 ID スキーマ（全リソースの ID 共通） */
 export const idSchema = z.string().min(1).max(36)
 
-/** Issue に付けるラベル。空の配列は、設定を消す */
+/** Issue に付けるラベル。空の配列は、設定を消す。作る先ごとの長さや文字の制限は、サービス層で確かめる */
 export const issueLabelsSchema = z
-  .array(z.string())
-  .refine((labels) => issueLabelsError(labels) === null)
+  .array(z.string().max(ISSUE_LABEL_COLUMN_LENGTH))
+  .max(100)
   .transform(uniqueIssueLabels)
 
 /** 再利用可能な userId スキーマ */

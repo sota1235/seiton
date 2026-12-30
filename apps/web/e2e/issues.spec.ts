@@ -414,7 +414,7 @@ test.describe('GitHub Issues', () => {
     const mine = await createTeam(request, uniqueName('label-team'))
     const other = await createTeam(request, uniqueName('label-team'))
     expect((await request.post(`/api/teams/${mine.id}/members`, { data: { userId: E2E_LOGIN_MEMBER_USER.id } })).ok()).toBe(true)
-    expect((await request.put(`/api/teams/${other.id}/issue-labels`, { data: { labels: ['team:other'] } })).ok()).toBe(true)
+    expect((await request.put(`/api/teams/${other.id}/issue-labels`, { data: { integrationType: 'github_issues', labels: ['team:other'] } })).ok()).toBe(true)
     await seedIssueIntegration(uniqueName('GitHub Issues'), REPOSITORY)
 
     const context = await browser.newContext({ storageState: MEMBER_STORAGE_STATE_PATH })
@@ -424,14 +424,16 @@ test.describe('GitHub Issues', () => {
     await page.goto(`/teams/${other.id}`)
     await expect(section.getByText('team:other')).toBeVisible()
     await expect(section.getByRole('button')).toHaveCount(0)
-    const denied = await context.request.put(`/api/teams/${other.id}/issue-labels`, { data: { labels: [] } })
+    const denied = await context.request.put(`/api/teams/${other.id}/issue-labels`, {
+      data: { integrationType: 'github_issues', labels: [] },
+    })
     expect(denied.status()).toBe(403)
 
     await page.goto(`/teams/${mine.id}`)
-    await expect(section.getByText('Issue のラベルは設定されていません。')).toBeVisible()
-    await section.getByRole('button', { name: '変更する' }).click()
+    await expect(section.getByText('未設定')).toBeVisible()
+    await section.getByRole('button', { name: 'GitHub Issues のラベルを変更する' }).click()
     const dialog = page.getByRole('dialog')
-    const input = dialog.getByLabel('Issue のラベル')
+    const input = dialog.getByRole('textbox', { name: 'ラベル' })
     await input.fill('a'.repeat(51))
     await dialog.getByRole('button', { name: '保存する' }).click()
     await expect(dialog.getByText('ラベルは 50 文字以内で入力してください')).toBeVisible()
@@ -449,7 +451,7 @@ test.describe('GitHub Issues', () => {
     const team = await createTeam(request, uniqueName('label-team'))
     const loaded = page.waitForResponse(`**/api/teams/${team.id}/issue-labels`)
     await page.goto(`/teams/${team.id}`)
-    expect(await (await loaded).json()).toMatchObject({ isConnected: false })
+    expect(await (await loaded).json()).toMatchObject({ integrations: [] })
     await expect(page.getByTestId('team-slack-channels-section')).toBeVisible()
     await expect(page.getByTestId('team-issue-labels-section')).toBeHidden()
   })

@@ -2538,7 +2538,7 @@
 <polygon fill="#e7e2dd" stroke="transparent" points="1252.99,-13115.14 1252.99,-13175.14 1860.99,-13175.14 1860.99,-13115.14 1252.99,-13115.14"/>
 <polygon fill="none" stroke="#29235c" points="1252.99,-13115.14 1252.99,-13175.14 1860.99,-13175.14 1860.99,-13115.14 1252.99,-13115.14"/>
 <text text-anchor="start" x="1263.99" y="-13135.34" font-family="Helvetica,sans-Serif" font-size="32.00" fill="#29235c">labels &#160;&#160;&#160;</text>
-<text text-anchor="start" x="1629.55" y="-13136.34" font-family="Helvetica,sans-Serif" font-style="italic" font-size="32.00" fill="#29235c">varchar(50)[]</text>
+<text text-anchor="start" x="1611.77" y="-13136.34" font-family="Helvetica,sans-Serif" font-style="italic" font-size="32.00" fill="#29235c">varchar(255)[]</text>
 <text text-anchor="start" x="1810.9" y="-13136.34" font-family="Helvetica,sans-Serif" font-size="32.00" fill="#29235c"> </text>
 <text text-anchor="start" x="1819.79" y="-13136.34" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="32.00" fill="#29235c">(!)</text>
 <polygon fill="#e7e2dd" stroke="transparent" points="1252.99,-13055.14 1252.99,-13115.14 1860.99,-13115.14 1860.99,-13055.14 1252.99,-13055.14"/>
