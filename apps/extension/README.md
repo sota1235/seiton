@@ -31,11 +31,11 @@ API による自動スキャンが困難な SaaS（例: Notion）の管理画面
 
 セレクタを変更したらアダプタの `version` と `package.json` の `version` を上げ、日付付きの新 fixture を追加して旧 fixture は回帰テストとして残す。
 
-Notion の現行一覧ページ（`app.notion.com/developers/connections`）はテーブル構造で、行に ID もマスク済みシークレットも出ない。そのため externalId は「ワークスペース/名前」、identifierHint は null になる（`docs/specs/spec-extension-sync.md` §5.3）。
+Notion の現行一覧ページ（`app.notion.com/developers/connections`）はテーブル構造で、行に ID もマスク済みシークレットも出ない。そのため externalId は「ワークスペース/名前」、identifierHint は null になる（`docs/specs/spec-extension-sync.md` §5.3）。1 件だけを表示する詳細ページは `detailPages` に書く。消失を判定せず、同期済みのキーの更新だけに使う。
 
 ## アイコン
 
-対象のページ（アダプタの `listPages`）でのアイコンの切り替えは、`chrome.declarativeContent` のルールで行う（`src/lib/target-page-icon.ts`）。判定は Chrome が行い、拡張はページの URL も内容も読まない。アダプタを追加すれば自動で対象になる。
+対象のページ（アダプタの `listPages` と `detailPages`）でのアイコンの切り替えは、`chrome.declarativeContent` のルールで行う（`src/lib/target-page-icon.ts`）。判定は Chrome が行い、拡張はページの URL も内容も読まない。アダプタを追加すれば自動で対象になる。
 
 元の画像は `assets/*.svg`。変更したら `public/icon/`（16 / 32 / 48 / 128px）と `public/icon-target/`（16 / 32px）の PNG を書き出し直す。
 

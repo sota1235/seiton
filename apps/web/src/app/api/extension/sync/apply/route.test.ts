@@ -138,8 +138,8 @@ describe('POST /api/extension/sync/apply', () => {
   })
 
   it('読み取れない行があったことを、サービス層に伝える', async () => {
-    await POST(makeRequest({ ...VALID_BODY, partial: true }), mockCtx)
+    await POST(makeRequest({ ...VALID_BODY, partial: true, detailPage: true }), mockCtx)
 
-    expect(mocks.applyCredentialSync).toHaveBeenCalledWith(expect.objectContaining({ partial: true }))
+    expect(mocks.applyCredentialSync).toHaveBeenCalledWith(expect.objectContaining({ partial: true, detailPage: true }))
   })
 })

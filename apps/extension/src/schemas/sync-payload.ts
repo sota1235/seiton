@@ -44,6 +44,8 @@ export const syncPayloadSchema = z
     candidates: z.array(syncCandidateSchema).max(EXTENSION_SYNC_LIMITS.MAX_CANDIDATES),
     /** 読み取れなかった行がある。true なら、一覧にないキーを「消失」と判定しない */
     partial: z.boolean().optional(),
+    /** 1 件だけを表示する詳細ページから読み取った。true なら、同期済みのキーの更新だけを受け付ける */
+    detailPage: z.boolean().optional(),
   })
   .strict()
 

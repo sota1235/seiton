@@ -26,13 +26,16 @@ export function buildSyncPayload(scan: ScanSuccess, userId: string): SyncPayload
     throw new Error(`一度に同期できるのは ${EXTENSION_SYNC_LIMITS.MAX_CANDIDATES} 件までです（このページは ${candidates.length} 件）`)
   }
 
+  const adapter = findAdapterById(scan.adapter.id)
   const source = scan.extraction.source ?? scan.adapter.id
   const parsed = syncPayloadSchema.safeParse({
-    source: findAdapterById(scan.adapter.id)?.personal ? `${source}:${userId}` : source,
+    source: adapter?.personal ? `${source}:${userId}` : source,
     adapterVersion: scan.adapter.version,
     servicePresetName: scan.adapter.servicePresetName,
     candidates,
-    ...(scan.extraction.warnings.length > 0 ? { partial: true } : {}),
+    // 詳細ページには 1 件しか出ないため、ほかのキーがなくなったとは判定できない
+    ...(scan.extraction.warnings.length > 0 || adapter?.detailPages ? { partial: true } : {}),
+    ...(adapter?.detailPages ? { detailPage: true } : {}),
   })
   if (!parsed.success) {
     // 値はシークレットの可能性があるため、項目の場所だけを示す

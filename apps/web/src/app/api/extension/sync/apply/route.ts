@@ -35,6 +35,7 @@ export const POST = withExtensionAuth(async (req, _ctx, authCtx) => {
       candidates: parsed.data.candidates,
       approvedExternalIds: parsed.data.approvedExternalIds,
       partial: parsed.data.partial,
+      detailPage: parsed.data.detailPage,
     })
     return NextResponse.json({ result })
   } catch (err) {

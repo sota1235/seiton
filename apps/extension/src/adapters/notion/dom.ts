@@ -60,6 +60,11 @@ export function createIdNumbering(): (baseId: string) => string {
   }
 }
 
+/** 開発者向けのページは 2 つのホストで開ける。どちらで開いても同じ URL にし、同期のたびの差分を防ぐ */
+export function canonicalDeveloperUrl(url: string): string {
+  return url.replace(/^https:\/\/www\.notion\.so\/developers\//, 'https://app.notion.com/developers/')
+}
+
 export function pageUrlWithoutHash(doc: Document): string | null {
   const href = doc.location?.href
   if (!href || !href.startsWith('http')) return null

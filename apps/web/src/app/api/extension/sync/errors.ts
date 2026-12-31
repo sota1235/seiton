@@ -9,6 +9,8 @@ export function extensionSyncErrorResponse(err: ExtensionSyncError): NextRespons
     HINT_REJECTED: 422,
     BATCH_TOO_LARGE: 413,
     DUPLICATE: 409,
+    NOT_SYNCED: 409,
+    AMBIGUOUS: 409,
   }[err.code]
 
   return NextResponse.json({ error: err.message, code: err.code }, { status })

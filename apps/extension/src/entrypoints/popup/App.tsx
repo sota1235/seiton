@@ -400,6 +400,7 @@ export function App() {
           {scan.extraction.error === 'PARSE_FAILED' &&
             'ページを解析できませんでした。レイアウトが変わった可能性があります。拡張の更新を確認してください。'}
           {scan.extraction.error === 'UNSUPPORTED_VIEW' && 'このビューには対応していません。'}
+          {scan.extraction.hint && <div>{scan.extraction.hint}</div>}
         </div>
       )}
 

@@ -37,6 +37,8 @@ export type ExtractionResult =
       ok: false
       error: 'PARSE_FAILED' | 'NOT_LOGGED_IN' | 'UNSUPPORTED_VIEW'
       detail: string
+      /** 利用者が次に試すこと。popup に表示する */
+      hint?: string
     }
 
 /**
@@ -58,9 +60,14 @@ export interface SiteAdapter {
   servicePresetName: string
   /**
    * 対応する一覧ページの URL（クエリと hash を除いた完全一致）。
-   * 一覧にないキーを「消失」とみなすため、1 件だけを表示する詳細ページを含めないこと
+   * 一覧にないキーを「消失」とみなすため、1 件だけを表示する詳細ページは detailPages に書くこと
    */
   listPages: string[]
+  /**
+   * 1 件だけを表示する詳細ページの、ID を除いた URL。`<URL>/<ID>` に一致する。
+   * 書いたアダプタでは消失を判定せず、同期済みのキーの更新だけを行う
+   */
+  detailPages?: string[]
   /**
    * ログイン中の本人の分しか一覧に出ないページか。true なら source を seiton のユーザーごとに分け、
    * 他の人の同名のキーとの混同や、他の人のキーを「消失」と誤判定することを防ぐ
