@@ -24,6 +24,8 @@ export type PreviewCredentialSyncParams = {
   candidates: SyncCandidate[]
   /** 読み取れなかった行がある。true なら、候補にないキーを「消失」と判定しない */
   partial?: boolean | undefined
+  /** 1 件だけを表示する詳細ページから読み取った。同期済みのキーの更新だけを受け付ける */
+  detailPage?: boolean | undefined
 }
 
 export type ApplyCredentialSyncParams = PreviewCredentialSyncParams & {
@@ -40,7 +42,9 @@ export class ExtensionSyncError extends Error {
       | 'KEY_TYPE_NOT_FOUND'
       | 'HINT_REJECTED'
       | 'BATCH_TOO_LARGE'
-      | 'DUPLICATE',
+      | 'DUPLICATE'
+      | 'NOT_SYNCED'
+      | 'AMBIGUOUS',
   ) {
     super(message)
     this.name = 'ExtensionSyncError'
@@ -137,6 +141,32 @@ async function loadSyncRecords(
 }
 
 /**
+ * 詳細ページの候補が、同期済みのキー 1 件に決まるかを確かめる。同名のキーは一覧の並び順で
+ * `#2` のような番号が付くが、詳細ページからはどれか分からず、別のキーにリンクを付けてしまう
+ */
+function assertDetailPageTarget(params: PreviewCredentialSyncParams, records: SyncRecordRow[]): void {
+  if (!params.detailPage) return
+  for (const { externalId, displayName } of params.candidates) {
+    if (!records.some((r) => r.externalId === externalId)) {
+      throw new ExtensionSyncError(
+        `「${displayName}」はまだ同期されていません。先に一覧のページをスキャンして同期してください。`,
+        'NOT_SYNCED',
+      )
+    }
+    const hasSameName = records.some(
+      (r) => r.disappearedAt === null && r.externalId.startsWith(`${externalId}#`)
+        && /^\d+$/.test(r.externalId.slice(externalId.length + 1)),
+    )
+    if (hasSameName) {
+      throw new ExtensionSyncError(
+        `「${displayName}」という名前のキーが複数あり、どれか区別できません。名前を分けてから、一覧のページを同期し直してください。`,
+        'AMBIGUOUS',
+      )
+    }
+  }
+}
+
+/**
  * 候補と名前が同じ credential のうち、同じ種類のページから同期済みのもの。
  * 個人用のページは利用者ごとに source が分かれる（`notion-pat:<userId>`）ため、`:` より前で比べる。
  * ほかの人の同名のトークンも、入れ替えのために作った同名のトークンも、別のキーであって重複ではない
@@ -180,10 +210,12 @@ function toLastUsedAt(lastUsedOn: string | undefined): Date | null {
 
 /**
  * 設定ページの URL を置き換えるか。一覧ページの URL しか分からない同期で、
- * 詳細ページから登録したリンク（一覧の URL の下の階層）を一覧に戻さない
+ * 詳細ページから登録したリンク（一覧の URL の下の階層）を一覧に戻さない。
+ * ただし、一度消えたキーは同じ名前で作り直されたものかもしれず、前のリンクは使えない
  */
-function configUrlChanged(next: string | null, current: string | null): boolean {
+function configUrlChanged(next: string | null, current: string | null, reappeared: boolean): boolean {
   if (next === null || next === current) return false
+  if (reappeared) return true
   if (current === null || !URL.canParse(current) || !URL.canParse(next)) return true
   const [from, to] = [new URL(current), new URL(next)]
   return from.origin !== to.origin || !from.pathname.startsWith(`${to.pathname.replace(/\/+$/, '')}/`)
@@ -205,7 +237,7 @@ function diffMachineFields(
   if (candidate.identifierHint !== null && candidate.identifierHint !== credential.identifierHint) {
     changed.push('identifierHint')
   }
-  if (configUrlChanged(candidate.configUrl, credential.configUrl)) {
+  if (configUrlChanged(candidate.configUrl, credential.configUrl, record.disappearedAt !== null)) {
     changed.push('configUrl')
   }
   if (permissionsChanged(candidate.capabilities, credential.permissions)) {
@@ -239,6 +271,7 @@ export async function previewCredentialSync(
   const service = await resolveActiveService(params.organizationId, params.servicePresetName)
   const keyTypeIdByName = resolveKeyTypeIds(service, params.candidates)
   const records = await loadSyncRecords(params.organizationId, service.id, params.source)
+  assertDetailPageTarget(params, records)
   const recordByExternalId = new Map(records.map((r) => [r.externalId, r]))
 
   const linkedCredentialIds = records.map((r) => r.credentialId)
@@ -356,6 +389,7 @@ export async function applyCredentialSync(
   const approvedCandidates = params.candidates.filter((c) => approvedSet.has(c.externalId))
   const keyTypeIdByName = resolveKeyTypeIds(service, approvedCandidates)
   const records = await loadSyncRecords(params.organizationId, service.id, params.source)
+  assertDetailPageTarget(params, records)
   const recordByExternalId = new Map(records.map((r) => [r.externalId, r]))
 
   const linkedCredentialIds = records.map((r) => r.credentialId)

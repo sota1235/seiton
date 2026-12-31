@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SyncPreviewItem, SyncPreviewResult } from '@seiton/shared'
-import { hasUnsynced, isUpToDate } from './preview-state'
+import { isUpToDate } from './preview-state'
 
 const preview = (
   dispositions: SyncPreviewItem['disposition'][],
@@ -26,16 +26,5 @@ describe('isUpToDate', () => {
 
   it('なくなったキーがあれば、記録できるので最新ではない', () => {
     expect(isUpToDate(preview(['unchanged'], [{ externalId: 'ws/x', credentialId: 'c', displayName: 'x' }]))).toBe(false)
-  })
-})
-
-describe('hasUnsynced', () => {
-  it.each([
-    ['create', true],
-    ['possible_duplicate', true],
-    ['update', false],
-    ['unchanged', false],
-  ] as const)('%s なら %s', (disposition, expected) => {
-    expect(hasUnsynced(preview([disposition]))).toBe(expected)
   })
 })

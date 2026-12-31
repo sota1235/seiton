@@ -84,7 +84,7 @@ Notion My integrations ←注入─ background (scripting API)
 
 ペイロード上限は `EXTENSION_SYNC_LIMITS`（`packages/shared/src/extension-sync.ts`）で拡張・サーバー間共有。
 
-エラーコード → HTTP: `SERVICE_NOT_ACTIVATED`/`DUPLICATE` → 409、`KEY_TYPE_NOT_FOUND`/`HINT_REJECTED` → 422、`BATCH_TOO_LARGE` → 413。
+エラーコード → HTTP: `SERVICE_NOT_ACTIVATED`/`DUPLICATE`/`NOT_SYNCED`/`AMBIGUOUS` → 409、`KEY_TYPE_NOT_FOUND`/`HINT_REJECTED` → 422、`BATCH_TOO_LARGE` → 413。
 
 ## 5. データモデル
 
@@ -131,9 +131,10 @@ UNIQUE (organization_id, service_id, source, external_id)。
 
 一覧からは詳細ページの URL が分からないため、詳細ページをスキャンしたときに `configUrl` をその URL に置き換える（`notion-connection` アダプタ）。
 
-- 名前（`h1`）とワークスペースから一覧と同じ `externalId` を作り、`source` も `notion` にする。同名のものが複数あると、どれか区別できず 1 件目に付く
-- 1 件しか出ないため、常に `partial: true` で送り、消失を判定しない。同期済みのキーの更新だけに使い、未同期なら先に一覧を同期するよう popup で案内する（OAuth かどうかと、同名の番号が分からないため）
-- 今の `configUrl` が同期で得た URL の下の階層なら、置き換えない。一覧を同期するたびにリンクが一覧へ戻るのを防ぐ
+- 名前（`h1`）とワークスペースから一覧と同じ `externalId` を作り、`source` も `notion` にする。ホストは `app.notion.com` にそろえる
+- 1 件しか出ないため、常に `partial: true` で送り、消失を判定しない
+- `detailPage: true` も送る。サーバーは同期済みのキーの更新だけを受け付け、未同期なら `NOT_SYNCED`、同名のものが複数あってどれか区別できなければ `AMBIGUOUS` で拒否する
+- 今の `configUrl` が同期で得た URL の下の階層なら、置き換えない。一覧を同期するたびにリンクが一覧へ戻るのを防ぐ。消失を記録したキーが再び見つかったときは、同じ名前で作り直されたものかもしれないため置き換える
 - API トークンも表示されるページなので、ワークスペースの欄だけを位置と並び順で確かめて読む。権限は一覧と文言が違い、交互に差分になるため読まない
 - 同期の案内（§2.1）は出さない。更新日と最終使用日は、このページにも出ない
 

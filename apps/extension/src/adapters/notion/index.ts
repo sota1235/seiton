@@ -1,6 +1,6 @@
 import { sanitizeHint } from '../../lib/sanitize'
 import type { CredentialCandidate, ExtractionResult, SiteAdapter } from '../types'
-import { createIdNumbering, pageUrlWithoutHash, textNodes, textsWithoutIcon } from './dom'
+import { canonicalDeveloperUrl, createIdNumbering, pageUrlWithoutHash, textNodes, textsWithoutIcon } from './dom'
 
 // Notion のインテグレーション一覧ページのアダプタ。
 //
@@ -70,7 +70,8 @@ function extractFromTable(doc: Document): ExtractionResult | null {
   const warnings: string[] = []
   const numbered = createIdNumbering()
   const credentials: CredentialCandidate[] = []
-  const configUrl = pageUrlWithoutHash(doc)
+  const pageUrl = pageUrlWithoutHash(doc)
+  const configUrl = pageUrl && canonicalDeveloperUrl(pageUrl)
 
   for (const row of Array.from(table.querySelectorAll('tbody tr'))) {
     const cells = Array.from(row.querySelectorAll('td'))
@@ -166,7 +167,7 @@ function extractFromLinks(doc: Document): ExtractionResult | null {
 
 export const notionAdapter: SiteAdapter = {
   id: NOTION_SOURCE,
-  version: 5,
+  version: 6,
   servicePresetName: 'Notion',
   listPages: [
     'https://app.notion.com/developers/connections',

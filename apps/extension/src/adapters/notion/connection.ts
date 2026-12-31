@@ -1,6 +1,6 @@
 import { containsSecretValue } from '@seiton/shared'
 import type { ExtractionResult, SiteAdapter } from '../types'
-import { textNodes } from './dom'
+import { canonicalDeveloperUrl, textNodes } from './dom'
 import { connectionExternalId, KEY_TYPE_INTERNAL, NOTION_SOURCE } from './index'
 
 // Notion のコネクトの詳細ページ（app.notion.com/developers/connections/<ID>。2026-12 に実ページで確認）
@@ -19,7 +19,7 @@ function detailUrl(doc: Document): string {
   const url = new URL(pathname.replace(/\/+$/, ''), origin)
   const spaceId = searchParams.get('spaceId')
   if (spaceId) url.searchParams.set('spaceId', spaceId)
-  return url.toString()
+  return canonicalDeveloperUrl(url.toString())
 }
 
 /**
@@ -40,19 +40,28 @@ function readWorkspace(field: Element | null | undefined): string | null {
 }
 
 function extract(doc: Document): ExtractionResult {
-  if (doc.querySelector('input[type="email"], input[type="password"]')) {
-    return { ok: false, error: 'NOT_LOGGED_IN', detail: 'Notion login form detected' }
-  }
   const heading = doc.querySelector('h1')
-  const displayName = heading ? textNodes(heading).join(' ') : ''
+  // 一覧も名前の最初のテキストを使う。違うと別のキーになる
+  const displayName = heading ? textNodes(heading)[0] : undefined
   const [nameField, workspaceField] = Array.from(doc.querySelectorAll('label')).map((label) => label.nextElementSibling)
-  const workspace = readWorkspace(workspaceField)
-  if (!displayName || !nameField?.querySelector('input') || !workspace) {
+  if (!displayName || !nameField?.querySelector('input')) {
+    if (doc.querySelector('input[type="email"], input[type="password"]')) {
+      return { ok: false, error: 'NOT_LOGGED_IN', detail: 'Notion login form detected' }
+    }
     return {
       ok: false,
       error: 'PARSE_FAILED',
-      detail: 'Connection name or workspace field not found',
+      detail: 'Connection name field not found',
       hint: 'コネクトの詳細ページでは、「設定」タブを開いてからスキャンしてください。',
+    }
+  }
+  const workspace = readWorkspace(workspaceField)
+  if (!workspace) {
+    return {
+      ok: false,
+      error: 'PARSE_FAILED',
+      detail: 'Workspace field not found',
+      hint: 'ワークスペースを読み取れないため、このコネクトの詳細ページには対応していません。',
     }
   }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
-import { adapters, findAdapter, findAdapterById } from '../../adapters/registry'
+import { adapters, findAdapter } from '../../adapters/registry'
 import { EXTENSION_DOWNLOAD_PAGE_PATH, type SyncApplyResult, type SyncPreviewResult } from '@seiton/shared'
 import type { SessionInfo } from '../../lib/api-client'
 import { getBaseUrl } from '../../lib/config'
@@ -15,7 +15,7 @@ import type {
 } from '../../lib/messages'
 import { buildSyncPayload } from '../../lib/payload'
 import { formatDiagnostics } from '../../lib/diagnostics'
-import { hasUnsynced, isUpToDate } from '../../lib/preview-state'
+import { isUpToDate } from '../../lib/preview-state'
 import { promptOrigins } from '../../lib/sync-prompt'
 import { isOlderVersion } from '../../lib/version'
 import type { SyncPayload } from '../../schemas/sync-payload'
@@ -203,10 +203,6 @@ export function App() {
       })
       if (!previewRes.ok) {
         setError(previewRes.error.message)
-        return
-      }
-      if (findAdapterById(scanRes.data.adapter.id)?.detailPages && hasUnsynced(previewRes.data)) {
-        setError('このキーはまだ同期されていません。先に一覧のページをスキャンして同期してください。')
         return
       }
       setPreview(previewRes.data)

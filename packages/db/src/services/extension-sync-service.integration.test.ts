@@ -96,6 +96,34 @@ describe('拡張の同期（実 DB）', () => {
     expect(await disappearedAt('B')).toBeNull()
   })
 
+  describe('詳細ページからの同期', () => {
+    const detail = (name: string) => ({ ...params([name], { partial: true }), detailPage: true })
+    const applyDetail = (name: string) =>
+      applyCredentialSync({
+        ...detail(name), actor: { actorType: 'user', actorId: userId }, adapterVersion: 1,
+        approvedExternalIds: [`Workspace/${name}`],
+      })
+
+    it('同期済みで名前が 1 つだけなら受け付ける（番号ではない # は同名とみなさない）', async () => {
+      await apply(['A', 'A#x', 'AB#2'])
+      expect((await previewCredentialSync(detail('A'))).items).toMatchObject([{ disposition: 'unchanged' }])
+    })
+
+    it('未同期のキーを新しく登録しない', async () => {
+      await expect(previewCredentialSync(detail('A'))).rejects.toMatchObject({ code: 'NOT_SYNCED' })
+      await expect(applyDetail('A')).rejects.toMatchObject({ code: 'NOT_SYNCED' })
+    })
+
+    it('同名のキーがあれば拒否し、片方がなくなれば受け付ける', async () => {
+      await apply(['A', 'A#2'])
+      await expect(previewCredentialSync(detail('A'))).rejects.toMatchObject({ code: 'AMBIGUOUS' })
+      await expect(applyDetail('A')).rejects.toMatchObject({ code: 'AMBIGUOUS' })
+
+      await apply(['A'])
+      expect(await applyDetail('A')).toMatchObject({ unchanged: 1 })
+    })
+  })
+
   describe('設定ページのリンク', () => {
     const LIST = 'https://app.example.com/connections'
     const configUrl = async () =>
@@ -115,6 +143,14 @@ describe('拡張の同期（実 DB）', () => {
 
       expect(await syncWith(`${LIST}?spaceId=1`)).toEqual([])
       expect(await configUrl()).toBe(`${LIST}/id-1?spaceId=1`)
+    })
+
+    it('消えたあとに同じ名前で見つかったキーは、作り直されたものかもしれないので一覧に戻す', async () => {
+      await syncWith(`${LIST}/id-1`)
+      await apply(['B'], { approved: [] })
+
+      expect(await syncWith(LIST)).toEqual(['configUrl', 'reappeared'])
+      expect(await configUrl()).toBe(LIST)
     })
 
     it.each([

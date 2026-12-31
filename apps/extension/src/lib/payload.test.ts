@@ -131,7 +131,8 @@ describe('buildSyncPayload', () => {
   it('詳細ページのスキャンでは消失を判定しない（読み取れない行がなくても partial にする）', () => {
     const detail = { ...SCAN, adapter: { ...SCAN.adapter, id: 'notion-connection' } }
 
-    expect(buildSyncPayload(detail, 'user-1').partial).toBe(true)
-    expect(buildSyncPayload(SCAN, 'user-1').partial).toBeUndefined()
+    expect(buildSyncPayload(detail, 'user-1')).toMatchObject({ partial: true, detailPage: true })
+    expect(buildSyncPayload(SCAN, 'user-1')).not.toHaveProperty('partial')
+    expect(buildSyncPayload(SCAN, 'user-1')).not.toHaveProperty('detailPage')
   })
 })

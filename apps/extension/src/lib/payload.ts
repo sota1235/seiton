@@ -35,6 +35,7 @@ export function buildSyncPayload(scan: ScanSuccess, userId: string): SyncPayload
     candidates,
     // 詳細ページには 1 件しか出ないため、ほかのキーがなくなったとは判定できない
     ...(scan.extraction.warnings.length > 0 || adapter?.detailPages ? { partial: true } : {}),
+    ...(adapter?.detailPages ? { detailPage: true } : {}),
   })
   if (!parsed.success) {
     // 値はシークレットの可能性があるため、項目の場所だけを示す

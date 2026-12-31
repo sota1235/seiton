@@ -54,6 +54,27 @@ describe('notionConnectionAdapter', () => {
     expect(result).toMatchObject({ credentials: [{ configUrl: `${PAGE_URL}?spaceId=space-1` }] })
   })
 
+  it('www.notion.so で開いても、一覧・詳細とも app.notion.com の URL にする', () => {
+    const www = 'https://www.notion.so/developers/connections'
+    expect(notionConnectionAdapter.extract(load(FIXTURE, `${www}/id-1`))).toMatchObject({
+      credentials: [{ configUrl: 'https://app.notion.com/developers/connections/id-1' }],
+    })
+    const list = notionAdapter.extract(load('developers-connections-v1.html', `${www}?spaceId=1`))
+    expect(list.ok && list.credentials[0]!.configUrl).toBe('https://app.notion.com/developers/connections?spaceId=1')
+  })
+
+  it('設定の中にメールアドレスの入力欄があっても、ログインページとみなさない', () => {
+    const doc = load(FIXTURE)
+    doc.querySelector('section')!.insertAdjacentHTML('beforeend', '<input type="email">')
+    expect(notionConnectionAdapter.extract(doc)).toMatchObject({ ok: true })
+  })
+
+  it('名前が複数のテキストに分かれていても、一覧と同じく最初のものを使う', () => {
+    const doc = load(FIXTURE)
+    doc.querySelector('h1')!.innerHTML = '<span>Deploy</span><span>Bot</span>'
+    expect(notionConnectionAdapter.extract(doc)).toMatchObject({ credentials: [{ externalId: 'Acme Inc/Deploy' }] })
+  })
+
   it('表示中のトークンも、入力欄の値も出力に含めない', () => {
     const output = JSON.stringify(notionConnectionAdapter.extract(load(FIXTURE)))
     expect(output).not.toContain('ntn_')
@@ -68,7 +89,7 @@ describe('notionConnectionAdapter', () => {
 
     const result = notionConnectionAdapter.extract(doc)
 
-    expect(result).toMatchObject({ ok: false, error: 'PARSE_FAILED', hint: expect.stringContaining('「設定」タブ') })
+    expect(result).toMatchObject({ ok: false, error: 'PARSE_FAILED', hint: expect.stringContaining('ワークスペース') })
     expect(JSON.stringify(result)).not.toContain('ntn_')
   })
 
