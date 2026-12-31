@@ -32,6 +32,8 @@ describe('色のトークン', () => {
     ['foreground', 'muted'],
     ['muted-foreground', 'background'],
     ['muted-foreground', 'muted'],
+    ['foreground', 'border'],
+    ['muted-foreground', 'border'],
     ['primary-foreground', 'primary'],
     ['link', 'background'],
     ['danger', 'background'],

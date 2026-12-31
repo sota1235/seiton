@@ -22,6 +22,14 @@ test.describe('ダッシュボードシェル', () => {
     await expect(page.getByText(E2E_ADMIN_USER.email).first()).toBeVisible()
   })
 
+  test('サイドバーの項目が「組織」と「管理」に分かれている', async ({ page }) => {
+    await page.goto('/inbox')
+
+    const nav = page.getByRole('navigation')
+    await expect(nav.getByRole('group', { name: '組織' }).getByRole('link')).toHaveText(['Teams', 'Users'])
+    await expect(nav.getByRole('group', { name: '管理' }).getByRole('link')).toHaveText(['Integrations', 'Settings'])
+  })
+
   test('サイドバーから Inventory に遷移できる', async ({ page }) => {
     await page.goto('/inbox')
     await page.getByRole('link', { name: 'Inventory', exact: true }).click()

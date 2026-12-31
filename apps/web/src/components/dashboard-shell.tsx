@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
@@ -16,14 +16,36 @@ type NavItem = {
   icon: LucideIcon
 }
 
-const navItems: NavItem[] = [
-  { href: '/inbox', label: 'Task', icon: Inbox },
-  { href: '/inventory', label: 'Inventory', icon: Package },
-  { href: '/notes', label: 'Notes', icon: NotebookText },
-  { href: '/teams', label: 'Teams', icon: Users },
-  { href: '/users', label: 'Users', icon: UserRound },
-  { href: '/integrations', label: 'Integrations', icon: Plug },
-  { href: '/settings/services', activePath: '/settings', label: 'Settings', icon: Settings },
+type NavGroup = {
+  /** 見出し。先頭の主機能のグループには付けない */
+  label?: string
+  items: NavItem[]
+}
+
+// 「管理」を「管理者」としない。member も閲覧や API トークンの発行に使い、
+// 「管理者」はロール名と Credential などの管理者を指す言葉として使っているため
+const navGroups: NavGroup[] = [
+  {
+    items: [
+      { href: '/inbox', label: 'Task', icon: Inbox },
+      { href: '/inventory', label: 'Inventory', icon: Package },
+      { href: '/notes', label: 'Notes', icon: NotebookText },
+    ],
+  },
+  {
+    label: '組織',
+    items: [
+      { href: '/teams', label: 'Teams', icon: Users },
+      { href: '/users', label: 'Users', icon: UserRound },
+    ],
+  },
+  {
+    label: '管理',
+    items: [
+      { href: '/integrations', label: 'Integrations', icon: Plug },
+      { href: '/settings/services', activePath: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ]
 
 export type DashboardShellProps = {
@@ -42,26 +64,43 @@ function DemoBanner() {
   )
 }
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = usePathname()
+function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+  const { href, activePath = href, label, icon: Icon } = item
+  const active = isActiveNavPath(usePathname(), activePath)
 
   return (
-    <nav className="flex-1 px-3 py-4 space-y-1">
-      {navItems.map(({ href, activePath = href, label, icon: Icon }) => {
-        const active = isActiveNavPath(pathname, activePath)
+    <Link
+      href={href}
+      onClick={onNavigate}
+      aria-current={active ? 'page' : undefined}
+      className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
+        active ? 'bg-border text-foreground font-medium' : 'text-muted-foreground hover:bg-border'
+      }`}
+    >
+      <Icon className="w-4 h-4 shrink-0" />
+      {label}
+    </Link>
+  )
+}
+
+function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const id = useId()
+
+  return (
+    <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      {navGroups.map(({ label, items }, index) => {
+        const labelId = label ? `${id}-${index}` : undefined
         return (
-          <Link
-            key={href}
-            href={href}
-            onClick={onNavigate}
-            aria-current={active ? 'page' : undefined}
-            className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
-              active ? 'bg-gray-200 text-gray-900 font-medium' : 'text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            <Icon className="w-4 h-4 shrink-0" />
-            {label}
-          </Link>
+          <div key={label ?? 'main'} role={label ? 'group' : undefined} aria-labelledby={labelId} className="space-y-1">
+            {label && (
+              <p id={labelId} className="px-3 text-xs text-muted-foreground">
+                {label}
+              </p>
+            )}
+            {items.map((item) => (
+              <NavLink key={item.href} item={item} onNavigate={onNavigate} />
+            ))}
+          </div>
         )
       })}
     </nav>

@@ -47,7 +47,8 @@ async function setupOrg() {
     { id: ids.dataId, organizationId, name: 'Data' },
   ])
   await db.insert(integrations).values({
-    id: ids.integrationId, organizationId, type: 'github_issues', displayName: 'GitHub Issues', config: {},
+    id: ids.integrationId, organizationId, type: 'github_issues', displayName: 'GitHub Issues',
+    config: { issueRepository: 'my-org/tasks' },
   })
   await db.insert(services).values({ id: serviceId, organizationId, name: 'Svc' })
   await db.insert(credentialKeyTypes).values({ id: keyTypeId, serviceId, name: 'API Key' })
@@ -62,6 +63,7 @@ async function setupOrg() {
 type Org = Awaited<ReturnType<typeof setupOrg>>
 
 const integrationType = 'github_issues'
+const connection = { integrationType, destination: { name: 'my-org/tasks', url: 'https://github.com/my-org/tasks' } }
 
 describe('issue-rule-service（実 DB）', () => {
   let org: Org
@@ -101,8 +103,8 @@ describe('issue-rule-service（実 DB）', () => {
     expect(await audits(org.platformId)).toHaveLength(1)
 
     await saveTeam(org.platformId, [])
-    expect((await getTeam(org.platformId)).integrations).toEqual([{ integrationType, labels: [] }])
-    expect((await getTeam(org.dataId)).integrations).toEqual([{ integrationType, labels: ['Security', 'team:data'] }])
+    expect((await getTeam(org.platformId)).integrations).toEqual([{ ...connection, labels: [] }])
+    expect((await getTeam(org.dataId)).integrations).toEqual([{ ...connection, labels: ['Security', 'team:data'] }])
     expect(await getDefaultIssueLabels(org.organizationId, integrationType)).toEqual(['triage'])
     expect((await audits(org.platformId)).filter((log) => log.before !== null)).toContainEqual(expect.objectContaining({
       action: 'team.issue_labels_update',
@@ -117,10 +119,10 @@ describe('issue-rule-service（実 DB）', () => {
   it('admin でなければ、所属するチームのラベルだけを変えられる', async () => {
     await db.insert(teamMembers).values({ id: createId(), teamId: org.platformId, userId: org.userId })
     await saveTeam(org.platformId, ['mine'], { role: 'member' })
-    expect(await getTeam(org.platformId, 'member')).toEqual({ canManage: true, integrations: [{ integrationType, labels: ['mine'] }] })
+    expect(await getTeam(org.platformId, 'member')).toEqual({ canManage: true, integrations: [{ ...connection, labels: ['mine'] }] })
 
     await expect(saveTeam(org.dataId, ['x'], { role: 'member' })).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    expect(await getTeam(org.dataId, 'member')).toEqual({ canManage: false, integrations: [{ integrationType, labels: [] }] })
+    expect(await getTeam(org.dataId, 'member')).toEqual({ canManage: false, integrations: [{ ...connection, labels: [] }] })
   })
 
   it('ほかの組織のチームと接続は、読むことも変えることもできない', async () => {
@@ -171,7 +173,7 @@ describe('issue-rule-service（実 DB）', () => {
     await db.update(identityLocations).set({ ownerTeamId: org.platformId }).where(eq(identityLocations.id, org.locationId))
     await deleteTeam({ organizationId: org.organizationId, teamId: org.platformId, actor: org.actor })
     expect(await labelsOf('location')).toEqual(['triage'])
-    expect((await getTeam(org.dataId)).integrations).toEqual([{ integrationType, labels: ['Security', 'team:data'] }])
+    expect((await getTeam(org.dataId)).integrations).toEqual([{ ...connection, labels: ['Security', 'team:data'] }])
   })
 
   describe('対象に付けるラベル', () => {
