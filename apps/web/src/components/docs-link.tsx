@@ -19,7 +19,7 @@ export function DocsLink({ slug, label, className = '' }: DocsLinkProps) {
       href={`/docs/${slug}`}
       target="_blank"
       rel="noopener"
-      className={`inline-flex items-center gap-1 text-xs text-link hover:underline underline-offset-2 ${className}`}
+      className={`inline-flex items-center gap-1 text-xs text-link underline underline-offset-2 hover:text-foreground ${className}`}
     >
       <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
       {label}

@@ -28,7 +28,7 @@ export default async function CliAuthorizePage({
   ])
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-muted p-4">
+    <main className="min-h-screen flex items-center justify-center bg-page p-4">
       <div className="w-full max-w-md bg-background border rounded-lg shadow-sm p-6">
         <h1 className="text-lg font-semibold text-foreground mb-2">CLI のログインを承認</h1>
         {!user || !organization ? (

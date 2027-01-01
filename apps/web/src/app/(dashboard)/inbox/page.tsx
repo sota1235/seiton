@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { EmptyState } from '@/components/empty-state'
+import { BrandIcon } from '@/components/icons/brand-icon'
 import { LoadError } from '@/components/load-error'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { BulkActionBar } from '@/components/bulk-action-bar'
@@ -195,6 +196,7 @@ export default function InboxPage() {
     <Page>
       <PageHeader
         title="Task"
+        image={!loading && !loadFailed && tasks.length > 0 && <BrandIcon variant="messy" size={56} className="sm:-my-3" />}
         actions={
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -231,7 +233,7 @@ export default function InboxPage() {
       ) : loadFailed ? (
         <LoadError onRetry={() => setRetryCount((count) => count + 1)} />
       ) : tasks.length === 0 ? (
-        <EmptyState message="対応が必要なタスクはありません。" />
+        <EmptyState message="対応が必要なタスクはありません。" image={<BrandIcon variant="tidy" size={144} />} />
       ) : (
         <>
           {isSelectable && (

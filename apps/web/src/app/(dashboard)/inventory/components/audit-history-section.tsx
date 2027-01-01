@@ -33,7 +33,7 @@ export function AuditLogList({ logs, showIntegration }: { logs: AuditLogEntry[];
               {showIntegration && log.integration && (
                 <div className="text-sm [overflow-wrap:anywhere]">
                   {log.integration.exists ? (
-                    <NextLink href={`/integrations/${log.integration.id}`} className="text-link hover:underline">
+                    <NextLink href={`/integrations/${log.integration.id}`} className="text-link underline underline-offset-2 hover:text-foreground">
                       {log.integration.name}
                     </NextLink>
                   ) : (
@@ -74,7 +74,7 @@ export function AuditHistorySection({ logs, moreHref }: AuditHistorySectionProps
     <Section title="変更履歴">
       <AuditLogList logs={logs} />
       {moreHref && (
-        <NextLink href={moreHref} className="mt-4 inline-block text-sm text-link hover:underline">
+        <NextLink href={moreHref} className="mt-4 inline-block text-sm text-link underline underline-offset-2 hover:text-foreground">
           すべての変更履歴を見る
         </NextLink>
       )}

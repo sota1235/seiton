@@ -22,7 +22,7 @@ export function BackLink({ path, fallbackQuery = '', children }: BackLinkProps) 
   return (
     <NextLink
       href={query ? `${path}?${query}` : path}
-      className="mb-4 inline-flex items-center gap-1 text-sm text-link hover:underline"
+      className="mb-4 inline-flex items-center gap-1 text-sm text-link underline underline-offset-2 hover:text-foreground"
     >
       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
       {children}

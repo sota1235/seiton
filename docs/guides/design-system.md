@@ -33,6 +33,7 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 | `BulkActionBar` | `SelectionBar` に、選んだものへの操作・進み具合・中止を載せたもの。`useSelection`・`useBulkActions`（`hooks/`）と組み合わせる |
 | `BackLink` | 詳細ページから一覧へ戻るリンク。最後に見ていた絞り込みのまま戻る |
 | `ExternalLink` | 外部サービスのページを新しいタブで開くリンク |
+| `BrandIcon`（`icons/`） | seiton のアイコン。ロゴ・ログイン（`sorting`）、Task が残っている（`messy`）、Task が 0 件（`tidy`）。単色で小さく見せる場所は `SeitonIcon` |
 
 同じ見た目を 2 か所以上で使うなら、`className` を写さずに部品にする。部品を足したり変えたりしたら、ストーリーとこの表も更新する。
 
@@ -40,13 +41,21 @@ web アプリ（`apps/web`）の画面をそろえるための、部品・色・
 
 色は役割の名前で指定する。`text-gray-500` や `bg-white` のような色そのものの名前は使わない。
 
+画面は白・黒・グレーだけで組む。飾りの赤は、アイコンの本と、サイドバーで選択中の項目のアイコンだけに使う。それ以外の赤は `danger` だけにする。
+
 | トークン | 役割 |
 |---|---|
 | `foreground` | 本文・対象の名前 |
-| `muted-foreground` | 補足の文字。これより薄い文字は使わない（入力欄の例だけは、入力済みと見分けるため `Input` などの中で少し薄くしている） |
-| `background` / `muted` / `border` | 背景・区切りの背景・枠 |
-| `primary` | 主ボタン |
-| `link` | 文中のリンク |
+| `muted-foreground` | 補足の文字と、入力欄の例。これより薄い文字は使わない |
+| `page` | ページの背景 |
+| `background` | カード・表・入力欄・副ボタンの背景 |
+| `muted` | 表の見出し・件数・ホバーの背景 |
+| `border` | 区切り・カードの枠 |
+| `input` | 入力欄・選択欄の枠。`border` では薄く、欄の範囲が分かりにくい |
+| `primary` | 主ボタン・選択中のタブの線 |
+| `link` | リンク。本文と色の差が小さいので、必ず下線を付ける |
+| `sidebar` / `sidebar-foreground` | サイドバーとスマホのヘッダーの背景・その上の文字。補足の文字は `sidebar-foreground/80`、選択中の背景と区切り線は `sidebar-foreground/[0.16]` |
+| `sidebar-accent` | サイドバーで選択中の項目のアイコン |
 | `danger` | 失敗・期限切れ・取り消せない操作 |
 | `warning` | 対応が必要な状態 |
 | `info` | 進行中 |

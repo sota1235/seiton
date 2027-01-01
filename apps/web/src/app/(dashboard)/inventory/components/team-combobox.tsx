@@ -65,7 +65,7 @@ export function TeamCombobox({ id, teams, selectedTeamId, onSelect, error }: Tea
         }}
       >
         <div
-          className="flex h-9 items-center border rounded-md bg-background cursor-text focus-within:outline focus-within:outline-2 focus-within:outline-primary"
+          className="flex h-9 items-center border border-input rounded-md bg-background cursor-text focus-within:outline focus-within:outline-2 focus-within:outline-primary"
           onClick={() => {
             setDropdownOpen(true)
             searchInputRef.current?.focus()
@@ -81,7 +81,7 @@ export function TeamCombobox({ id, teams, selectedTeamId, onSelect, error }: Tea
               setDropdownOpen(true)
             }}
             onFocus={() => setDropdownOpen(true)}
-            className="min-w-0 flex-1 text-sm px-3 py-1.5 bg-transparent outline-none placeholder:text-muted-foreground/85"
+            className="min-w-0 flex-1 text-sm px-3 py-1.5 bg-transparent outline-none placeholder:text-muted-foreground"
             placeholder={selectedTeam && !dropdownOpen ? '' : (selectedTeam ? selectedTeam.name : 'チームを検索...')}
           />
           <button

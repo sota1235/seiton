@@ -34,7 +34,7 @@ export function InlineCodeText({ text, className }: InlineCodeTextProps) {
         segment.code ? (
           <code
             key={index}
-            className="font-mono text-[0.9em] bg-gray-100 border border-gray-200 rounded px-1 py-px"
+            className="font-mono text-[0.9em] bg-muted border rounded px-1 py-px"
           >
             {segment.text}
           </code>

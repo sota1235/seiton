@@ -20,6 +20,18 @@ test.describe('未認証', () => {
     await expect(page.getByRole('button', { name: 'Google でサインイン' })).toBeVisible()
   })
 
+  test('ファビコンは、ログインしていなくても読み込める', async ({ page, request }) => {
+    await page.goto('/login')
+
+    for (const rel of ['icon', 'apple-touch-icon']) {
+      const href = await page.locator(`link[rel="${rel}"]`).getAttribute('href')
+      const res = await request.get(href!, { maxRedirects: 0 })
+
+      expect(res.status(), rel).toBe(200)
+      expect(res.headers()['content-type'], rel).toMatch(/^image\//)
+    }
+  })
+
   test('Internal API は、シークレットがあればセッションなしで届き、操作した人を求める', async ({ request }) => {
     const res = await request.get('/api/internal/teams', {
       maxRedirects: 0,

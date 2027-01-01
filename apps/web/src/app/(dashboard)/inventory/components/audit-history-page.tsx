@@ -27,7 +27,7 @@ export function AuditHistoryPage({ apiPath, backHref, backLabel, showIntegration
     <Page>
       <NextLink
         href={backHref}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-link hover:underline"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-link underline underline-offset-2 hover:text-foreground"
       >
         <ArrowLeft className="w-4 h-4" />
         {backLabel}

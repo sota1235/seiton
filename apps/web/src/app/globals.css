@@ -6,14 +6,20 @@
   /* 色は役割の名前で定義する。使い分けは docs/guides/design-system.md を参照。
      文字と背景の組み合わせのコントラスト比は design-tokens.test.ts で検査している */
   :root {
+    --page: 0 0% 94.5%;
     --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.3 19.3% 34.5%;
-    --border: 214.3 31.8% 91.4%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --link: 221.2 83.2% 53.3%;
+    --foreground: 0 0% 4.3%;
+    --muted: 0 0% 89%;
+    --muted-foreground: 0 0% 36.1%;
+    --border: 0 0% 82%;
+    --input: 0 0% 52%;
+    --primary: 0 0% 10.2%;
+    --primary-foreground: 0 0% 100%;
+    --link: 0 0% 20%;
+
+    --sidebar: 0 0% 6.7%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-accent: 4 100% 67.5%;
 
     --danger: 0 73.7% 41.8%;
     --danger-foreground: 0 0% 100%;

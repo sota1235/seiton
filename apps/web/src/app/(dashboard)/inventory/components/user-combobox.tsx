@@ -89,7 +89,7 @@ export function UserCombobox(props: UserComboboxProps) {
     <div>
       <div ref={dropdownRef} className="relative">
         <div
-          className="flex h-9 items-center border rounded-md bg-background cursor-text focus-within:outline focus-within:outline-2 focus-within:outline-primary"
+          className="flex h-9 items-center border border-input rounded-md bg-background cursor-text focus-within:outline focus-within:outline-2 focus-within:outline-primary"
           onClick={() => {
             setDropdownOpen(true)
             searchInputRef.current?.focus()
@@ -109,7 +109,7 @@ export function UserCombobox(props: UserComboboxProps) {
               }
             }}
             onFocus={() => setDropdownOpen(true)}
-            className="min-w-0 flex-1 text-sm px-3 py-1.5 bg-transparent outline-none placeholder:text-muted-foreground/85"
+            className="min-w-0 flex-1 text-sm px-3 py-1.5 bg-transparent outline-none placeholder:text-muted-foreground"
             placeholder={selectedUser && !dropdownOpen ? '' : (selectedUser ? `${selectedUser.name} (${selectedUser.email})` : 'ユーザーを検索...')}
           />
           <button

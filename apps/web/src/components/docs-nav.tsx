@@ -17,7 +17,7 @@ export function DocsNav({ sections }: { sections: DocsNavSection[] }) {
     <nav aria-label="ドキュメント目次" className="space-y-6">
       {sections.map((section) => (
         <div key={section.title}>
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
             {section.title}
           </p>
           <ul className="mt-2 space-y-1">
@@ -30,8 +30,8 @@ export function DocsNav({ sections }: { sections: DocsNavSection[] }) {
                     aria-current={active ? 'page' : undefined}
                     className={`block rounded-md px-2 py-1.5 text-sm ${
                       active
-                        ? 'bg-gray-200/70 font-medium text-gray-900'
-                        : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                        ? 'bg-muted font-medium text-foreground'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                     }`}
                   >
                     {item.label}

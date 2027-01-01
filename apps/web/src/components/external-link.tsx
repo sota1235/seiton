@@ -7,7 +7,7 @@ export function ExternalLink({ className, children, ...props }: React.ComponentP
     <a
       target="_blank"
       rel="noopener noreferrer"
-      className={cn('inline-flex items-center gap-1 text-link hover:underline', className)}
+      className={cn('inline-flex items-center gap-1 text-link underline underline-offset-2 hover:text-foreground', className)}
       {...props}
     >
       {children}

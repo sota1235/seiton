@@ -14,11 +14,18 @@ const config: Config = {
     extend: {
       colors: {
         border: token('border'),
+        input: token('input'),
+        page: token('page'),
         background: token('background'),
         foreground: token('foreground'),
         link: token('link'),
         primary: { DEFAULT: token('primary'), foreground: token('primary-foreground') },
         muted: { DEFAULT: token('muted'), foreground: token('muted-foreground') },
+        sidebar: {
+          DEFAULT: token('sidebar'),
+          foreground: token('sidebar-foreground'),
+          accent: token('sidebar-accent'),
+        },
         danger: {
           DEFAULT: token('danger'),
           foreground: token('danger-foreground'),

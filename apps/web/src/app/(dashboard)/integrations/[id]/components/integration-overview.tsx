@@ -148,7 +148,7 @@ export function IntegrationOverview({
               <span className="text-warning">未設定</span>
             )}
             {managedCredentialId && (
-              <NextLink href={`/inventory/credentials/${managedCredentialId}`} className="ml-3 text-link hover:underline">
+              <NextLink href={`/inventory/credentials/${managedCredentialId}`} className="ml-3 text-link underline underline-offset-2 hover:text-foreground">
                 インベントリで見る
               </NextLink>
             )}

@@ -14,44 +14,9 @@
       "count": 4
     }
   },
-  "src/app/docs/[...slug]/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/app/docs/layout.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/app/docs/page.tsx": {
-    "no-restricted-syntax": {
-      "count": 7
-    }
-  },
   "src/components/dashboard-shell.tsx": {
     "no-restricted-syntax": {
-      "count": 11
-    }
-  },
-  "src/components/docs-markdown.tsx": {
-    "no-restricted-syntax": {
-      "count": 20
-    }
-  },
-  "src/components/docs-nav.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/components/inline-code-text.tsx": {
-    "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "src/components/markdown-content.tsx": {
-    "no-restricted-syntax": {
-      "count": 25
     }
   }
 }
