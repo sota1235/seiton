@@ -13,12 +13,14 @@ import {
   deleteCredential,
   extractPublicIntegrationConfig,
 } from '@seiton/credentials-db'
+import { connectOnePassword } from '@seiton/onepassword'
 import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
 import { withAuth } from '@/lib/api-auth'
 import { idSchema } from '@/lib/schemas'
 import { credentialSchema } from '@/lib/integration-schemas'
 import { issueErrorResponse } from '@/lib/issue-errors'
+import { onepasswordErrorResponse } from '@/lib/onepassword-errors'
 import { verifyIssueIntegration } from '@/lib/issue-integration'
 import { disableTenantServiceAccountIfUnused } from '@/lib/gcp-tenant-provisioning'
 import {
@@ -43,7 +45,7 @@ export const PUT = withAuth(
     params: paramsSchema,
     body: credentialSchema,
     secretFields: 'all',
-    mapError: issueErrorResponse,
+    mapError: (err) => issueErrorResponse(err) ?? onepasswordErrorResponse(err),
   },
   async ({ organizationId, actor, params, body }) => {
     const { id } = params
@@ -81,6 +83,9 @@ export const PUT = withAuth(
         return NextResponse.json({ error: checked.error }, { status: 400 })
       }
     }
+
+    // 無効なトークンで、使えているトークンを上書きしない
+    if (payload.type === 'onepassword') await connectOnePassword(payload.serviceAccountToken)
 
     await storeCredential({
       integrationId: id,

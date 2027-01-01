@@ -636,6 +636,7 @@ export async function seedOnePasswordIntegration(
         displayName,
         config: { onepasswordSyncTag: 'seiton' },
       })
+      if (targets.length === 0) return
       await tx.insert(onepasswordSyncTargets).values(
         targets.map((target, i) => ({
           id: uniqueName(`e2e-target-${i}`),

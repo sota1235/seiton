@@ -23,6 +23,7 @@
     "@seiton/credentials-db": "workspace:*",
     "@seiton/db": "workspace:*",
     "@seiton/github-issues": "workspace:*",
+    "@seiton/onepassword": "workspace:*",
     "@seiton/queue": "workspace:*",
     "@seiton/shared": "workspace:*",
     "@slack/web-api": "^7.14.1",

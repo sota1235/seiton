@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { seedIntegrationOnly, simulateScanCompletion, uniqueName } from './helpers'
+import { seedIntegrationOnly, seedOnePasswordIntegration, simulateScanCompletion, uniqueName } from './helpers'
 import { E2E_ADMIN_USER, E2E_GCP_TENANT_SERVICE_ACCOUNT, E2E_ORG } from './env'
 
 // GitHub からダウンロードできる .pem と同じ PKCS#1 形式のテスト用鍵
@@ -334,11 +334,11 @@ test.describe('インテグレーション', () => {
     await disconnectFromDetail(page, displayName)
   })
 
-  test('1Password インテグレーションを接続・切断できる', async ({ page }) => {
+  test('1Password の接続設定を表示し、切断できる', async ({ page }) => {
     const displayName = uniqueName('1Password-E2E')
 
+    await seedOnePasswordIntegration(displayName, [])
     await page.goto('/integrations')
-    await connectOnePasswordIntegration(page, displayName)
 
     // 同期タグ（未入力なら既定値 seiton）が一覧の要約と詳細の接続設定に出る
     await expect(integrationRow(page, displayName)).toContainText('同期タグ seiton')
@@ -351,11 +351,41 @@ test.describe('インテグレーション', () => {
     await disconnectFromDetail(page, displayName)
   })
 
+  // 有効なトークンでの接続は 1Password と通信するため、API の単体テストで確かめる。
+  // 中身を読めないトークンは通信せずに拒否される
+  test('1Password に接続できないトークンは、理由を表示して保存しない', async ({ page }) => {
+    const brokenToken = `ops_${'A'.repeat(40)}`
+    const reason = 'Service Account トークンが無効なため、1Password に接続できません'
+    const newName = uniqueName('1Password-E2E-Invalid')
+    const existingName = uniqueName('1Password-E2E-Update')
+    await seedOnePasswordIntegration(existingName, [])
+
+    await page.goto('/integrations')
+    await openOnePasswordConnectDialog(page)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('1Password', { exact: true }).fill(newName)
+    await dialog.getByPlaceholder('ops_...').fill(brokenToken)
+    await dialog.getByRole('button', { name: '接続する' }).click()
+    await expect(dialog.getByText(reason, { exact: false })).toBeVisible()
+
+    await page.goto('/integrations')
+    await expect(integrationRow(page, existingName)).toBeVisible()
+    await expect(integrationRow(page, newName)).toBeHidden()
+
+    await openIntegrationDetail(page, existingName)
+    await settingRow(page, '認証情報').getByRole('button', { name: '設定する' }).click()
+    await dialog.getByPlaceholder('ops_...').fill(brokenToken)
+    await dialog.getByRole('button', { name: '保存する' }).click()
+    await expect(dialog.getByText(reason, { exact: false })).toBeVisible()
+    await page.reload()
+    await expect(settingRow(page, '認証情報')).toContainText('未設定')
+  })
+
   test('1Password の同期対象管理ダイアログで接続設定を変更できる', async ({ page }) => {
     const displayName = uniqueName('1Password-E2E-Config')
 
+    await seedOnePasswordIntegration(displayName, [])
     await page.goto('/integrations')
-    await connectOnePasswordIntegration(page, displayName)
 
     await openIntegrationDetail(page, displayName)
     await page.getByRole('button', { name: '同期対象を管理する' }).click()
@@ -381,8 +411,8 @@ test.describe('インテグレーション', () => {
   test('オーナーチームと管理者を読み取るラベルを設定し、空にして解除できる', async ({ page }) => {
     const displayName = uniqueName('1Password-E2E-Labels')
 
+    await seedOnePasswordIntegration(displayName, [])
     await page.goto('/integrations')
-    await connectOnePasswordIntegration(page, displayName)
     await openIntegrationDetail(page, displayName)
 
     const teamRow = settingRow(page, 'チームのラベル')
@@ -1013,21 +1043,6 @@ async function openDevinConnectDialog(page: Page) {
     .click()
 
   await expect(page.getByRole('dialog').getByText('Devin を接続')).toBeVisible()
-}
-
-async function connectOnePasswordIntegration(page: Page, displayName: string) {
-  await openOnePasswordConnectDialog(page)
-
-  const dialog = page.getByRole('dialog')
-  await dialog.getByPlaceholder('1Password', { exact: true }).fill(displayName)
-  // インテグレーション作成時は外部 API を呼ばないため、形式が正しいトークンであればよい
-  await dialog.getByPlaceholder('ops_...').fill(`ops_${'A'.repeat(40)}`)
-  await dialog.getByRole('button', { name: '接続する' }).click()
-
-  const row = integrationRow(page, displayName)
-  await expect(row).toBeVisible()
-  // 認証情報が credentials DB に保存されたこと（未設定の警告が出ないこと）まで確認する
-  await expect(row).not.toContainText('認証情報未設定')
 }
 
 async function openOnePasswordConnectDialog(page: Page) {

@@ -11,6 +11,7 @@ COPY packages/shared/package.json ./packages/shared/
 COPY packages/credentials-db/package.json ./packages/credentials-db/
 COPY packages/queue/package.json ./packages/queue/
 COPY packages/github-issues/package.json ./packages/github-issues/
+COPY packages/onepassword/package.json ./packages/onepassword/
 COPY apps/web/package.json ./apps/web/
 # 一部の package.json しかコピーしていないため、--filter で対象を絞る。
 # pnpm 12 は未指定だと lockfile 上の全 importer の package.json を要求して失敗する
@@ -38,6 +39,7 @@ COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_module
 COPY --from=deps /app/packages/credentials-db/node_modules ./packages/credentials-db/node_modules
 COPY --from=deps /app/packages/queue/node_modules ./packages/queue/node_modules
 COPY --from=deps /app/packages/github-issues/node_modules ./packages/github-issues/node_modules
+COPY --from=deps /app/packages/onepassword/node_modules ./packages/onepassword/node_modules
 COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
 COPY tsconfig.base.json ./
 COPY packages/ ./packages/
