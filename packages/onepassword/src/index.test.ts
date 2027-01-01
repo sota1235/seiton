@@ -51,10 +51,10 @@ describe('connectOnePassword', () => {
   it.each([
     ['authentication error: secret key from lookup response did not match local sk', 'INVALID_TOKEN'],
     ['authentication error: you are not authenticated', 'INVALID_TOKEN'],
-    ["authentication error: you don't have the right permissions to access this resource", 'INVALID_TOKEN'],
     ['invalid service account token, please make sure you provide a valid service account token', 'INVALID_TOKEN'],
     ['authentication error: rate limit exceeded', 'RATE_LIMITED'],
     // トークンは有効かもしれないため、再発行を促さない
+    ["authentication error: you don't have the right permissions to access this resource", 'UNAVAILABLE'],
     ['authentication error: internal server error', 'UNAVAILABLE'],
     ['authentication error: request library compatibility issue: error sending request', 'UNAVAILABLE'],
   ])('「%s」を %s として扱い、元のエラーを残す', async (message, code) => {

@@ -28,7 +28,8 @@ export class OnePasswordConnectionError extends Error {
 
 /**
  * トークンが原因と言い切れる SDK のエラー。SDK は型で区別できるエラーを返さないため、文言で見分ける。
- * 「authentication error:」は通信の失敗や 5xx にも付くため、判定に使わない
+ * 「authentication error:」は通信の失敗や 5xx にも付くため、判定に使わない。
+ * 403 も、接続元の制限など、トークン以外が原因のことがあるため含めない
  */
 const INVALID_TOKEN_PATTERNS = [
   /invalid service account token/i,
@@ -37,7 +38,6 @@ const INVALID_TOKEN_PATTERNS = [
   /secret key from lookup response did not match/i,
   /invalid user auth parameters within token/i,
   /you are not authenticated/i,
-  /you don't have the right permissions/i,
 ]
 
 function classify(err: unknown): OnePasswordConnectionErrorCode {
