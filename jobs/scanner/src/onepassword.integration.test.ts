@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { and, eq, isNotNull } from 'drizzle-orm'
-import { db, onepasswordSyncTargets } from '@seiton/db'
+import { db, identityLocations, onepasswordSyncTargets } from '@seiton/db'
 import { createIntegrationFixture, locationPaths, type IntegrationFixture } from './integration-test-fixture'
 import { createScanLogCollector } from './scan-log-collector'
 
@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   vaults: {} as Record<string, string[]>,
   failVaultList: false,
   failVaults: new Set<string>(),
+  /** アイテムの ID -> 変更後のタイトル */
+  titles: {} as Record<string, string>,
 }))
 
 vi.mock('@seiton/credentials-db/reader', () => ({
@@ -34,7 +36,7 @@ vi.mock('@1password/sdk', () => ({
     items: {
       list: async (vaultId: string) => {
         if (state.failVaults.has(vaultId)) throw new Error('rate limited (itest)')
-        return (state.vaults[vaultId] ?? []).map((id) => ({ id, title: id, vaultId, tags: ['seiton'] }))
+        return (state.vaults[vaultId] ?? []).map((id) => ({ id, title: state.titles[id] ?? id, vaultId, tags: ['seiton'] }))
       },
     },
   }),
@@ -54,6 +56,12 @@ async function missingItems({ integrationId }: IntegrationFixture): Promise<stri
   return rows.map((row) => row.itemId)
 }
 
+/** Location の識別子 -> 名前 */
+async function locationNames({ integrationId }: IntegrationFixture): Promise<Record<string, string | null>> {
+  const rows = await db.query.identityLocations.findMany({ where: eq(identityLocations.integrationId, integrationId) })
+  return Object.fromEntries(rows.map((row) => [row.identifier, row.name]))
+}
+
 describe('scanOnePasswordIntegration（実 DB）', () => {
   let fixture: IntegrationFixture
 
@@ -61,6 +69,7 @@ describe('scanOnePasswordIntegration（実 DB）', () => {
     state.vaults = { infra: ['infra-1', 'infra-2'], web: ['web-1', 'web-2'] }
     state.failVaultList = false
     state.failVaults.clear()
+    state.titles = {}
 
     fixture = await createIntegrationFixture('onepassword')
     // 1 回目のスキャンで候補になったアイテムを承認すると、次のスキャンで Location になる
@@ -88,6 +97,27 @@ describe('scanOnePasswordIntegration（実 DB）', () => {
     await scan(fixture)
     expect((await locationPaths(fixture)).archived).toEqual(['infra/infra-2', 'web/web-2'])
     expect(await missingItems(fixture)).toEqual(['infra-2', 'web-2'])
+  })
+
+  it('名前を 1Password に合わせ、人が付けた名前は残す', async () => {
+    const setName = (itemId: string, vaultId: string, name: string | null) =>
+      db.update(identityLocations).set({ name }).where(and(
+        eq(identityLocations.integrationId, fixture.integrationId),
+        eq(identityLocations.identifier, `onepassword_vault_item:${vaultId}:${itemId}`),
+      ))
+    await setName('infra-2', 'infra', '本番デプロイ用')
+    // 名前を入れるようになる前に作られた行
+    await setName('web-1', 'web', null)
+    state.titles = { 'infra-1': 'Renamed', 'infra-2': 'Renamed 2' }
+
+    await scan(fixture)
+
+    expect(await locationNames(fixture)).toEqual({
+      'onepassword_vault_item:infra:infra-1': 'Vault Item: infra / Renamed',
+      'onepassword_vault_item:infra:infra-2': '本番デプロイ用',
+      'onepassword_vault_item:web:web-1': 'Vault Item: web / web-1',
+      'onepassword_vault_item:web:web-2': 'Vault Item: web / web-2',
+    })
   })
 
   it('Vault が見えなくなっても、権限を外されただけかもしれないため Location を残す', async () => {

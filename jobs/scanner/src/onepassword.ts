@@ -19,6 +19,7 @@ import {
   ownerLabelKeysFromConfig,
   ownerLabelsFromTags,
 } from '@seiton/shared'
+import { onepasswordAccountUrlFromToken } from '@seiton/shared/onepassword-service-account-token'
 import {
   type OnePasswordClient,
   type OnePasswordItem,
@@ -26,12 +27,14 @@ import {
   fetchOnePasswordVaults,
   fetchOnePasswordVaultItems,
 } from './onepassword-fetch'
+import { buildLocationName, withGeneratedName } from './location-name'
 import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import { mapWithConcurrency } from './concurrency'
 import type { ScanLogCollector } from './scan-log-collector'
 import { logScannerError } from './scanner-error'
 import {
   escapeLikePattern,
+  keepHumanName,
   softDeleteMissingLocations,
   loadIntegrationOfType,
   SYSTEM_ACTOR,
@@ -125,10 +128,11 @@ export async function scanOnePasswordIntegration(
     (typeof config['onepasswordSyncTag'] === 'string'
       ? normalizeOnePasswordSyncTag(config['onepasswordSyncTag'])
       : null) ?? ONEPASSWORD_DEFAULT_SYNC_TAG
+  // アカウント URL が未設定でも、アイテムへのリンクを作れるようトークンから補う
   const accountUrl =
-    typeof config['onepasswordAccountUrl'] === 'string'
+    (typeof config['onepasswordAccountUrl'] === 'string'
       ? normalizeOnePasswordAccountUrl(config['onepasswordAccountUrl'])
-      : null
+      : null) ?? onepasswordAccountUrlFromToken(dbCred.serviceAccountToken)
 
   // 1Password プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
   await autoActivateForIntegration(organizationId, 'onepassword', SYSTEM_ACTOR)
@@ -287,11 +291,12 @@ export async function scanOnePasswordIntegration(
         const identifier = `onepassword_vault_item:${item.vaultId}:${item.itemId}`
         const vaultName = resolveVaultName(item)
         const path = `${vaultName}/${truncateName(item.title)}`
-        // アカウント URL は任意設定のため、未設定なら null（リンクなし）
+        // 設定からもトークンからもアカウント URL が分からなければ null（リンクなし）
         const configUrl = accountUrl
           ? onepasswordVaultItemUrl(accountUrl, item.vaultId, item.itemId)
           : null
-        const rawMetadata = {
+        const name = buildLocationName(LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM, [vaultName], item.title.trim() || item.itemId)
+        const rawMetadata = withGeneratedName({
           vaultId: item.vaultId,
           itemId: item.itemId,
           category: item.category,
@@ -299,7 +304,7 @@ export async function scanOnePasswordIntegration(
           websites: item.websites,
           itemCreatedAt: item.createdAt,
           itemUpdatedAt: item.updatedAt,
-        }
+        }, name)
 
         const existing = existingByIdentifier.get(identifier)
         if (!existing) {
@@ -312,6 +317,7 @@ export async function scanOnePasswordIntegration(
             identifier,
             path,
             configUrl,
+            name,
             rawMetadata,
             firstDetectedAt: now,
             lastSeenAt: now,
@@ -325,6 +331,7 @@ export async function scanOnePasswordIntegration(
               lastSeenAt: now,
               path,
               configUrl,
+              name: keepHumanName(name),
               rawMetadata,
               archivedAt: null,
               updatedAt: now,

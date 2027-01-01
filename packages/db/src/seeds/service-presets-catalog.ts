@@ -1,4 +1,4 @@
-import { LOCATION_TYPE_KEYS } from '../location-type-keys'
+import { LOCATION_TYPE_KEYS, LOCATION_TYPE_NAMES } from '../location-type-keys'
 
 export type PresetKeyTypeDefinition = {
   name: string
@@ -62,10 +62,10 @@ export const PRESET_SERVICES: PresetDefinition[] = [
       },
     ],
     locationTypes: [
-      { name: 'Repository Secret', key: LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, displayOrder: 0 },
-      { name: 'Organization Secret', key: LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET, displayOrder: 1 },
-      { name: 'Environment Secret', key: LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET, displayOrder: 2 },
-      { name: 'Repository', key: LOCATION_TYPE_KEYS.GITHUB_REPO, displayOrder: 3 },
+      { name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET], key: LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET, displayOrder: 0 },
+      { name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET], key: LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET, displayOrder: 1 },
+      { name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET], key: LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET, displayOrder: 2 },
+      { name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.GITHUB_REPO], key: LOCATION_TYPE_KEYS.GITHUB_REPO, displayOrder: 3 },
     ],
   },
   {
@@ -89,7 +89,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
       },
     ],
     locationTypes: [
-      { name: 'Secret Manager', key: LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, displayOrder: 0 },
+      { name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER], key: LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, displayOrder: 0 },
     ],
   },
   {
@@ -107,7 +107,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
       },
     ],
     locationTypes: [
-      { name: 'Secrets Manager', key: LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, displayOrder: 0 },
+      { name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER], key: LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, displayOrder: 0 },
     ],
   },
   {
@@ -260,9 +260,9 @@ export const PRESET_SERVICES: PresetDefinition[] = [
       },
     ],
     locationTypes: [
-      { name: 'Workers Secret', key: LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET, displayOrder: 0 },
-      { name: 'Secrets Store', key: LOCATION_TYPE_KEYS.CLOUDFLARE_SECRETS_STORE, displayOrder: 1 },
-      { name: 'Pages Secret', key: LOCATION_TYPE_KEYS.CLOUDFLARE_PAGES_SECRET, displayOrder: 2 },
+      { name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET], key: LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET, displayOrder: 0 },
+      { name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.CLOUDFLARE_SECRETS_STORE], key: LOCATION_TYPE_KEYS.CLOUDFLARE_SECRETS_STORE, displayOrder: 1 },
+      { name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.CLOUDFLARE_PAGES_SECRET], key: LOCATION_TYPE_KEYS.CLOUDFLARE_PAGES_SECRET, displayOrder: 2 },
     ],
   },
   {
@@ -357,7 +357,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     // アイテムのカテゴリ（API Credential / Secure Note / Document 等）は区別せず
     // Vault Item 1 種に集約し、詳細は Location 名・メモ側で表現する
     locationTypes: [
-      { name: 'Vault Item', key: LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM, displayOrder: 0 },
+      { name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM], key: LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM, displayOrder: 0 },
     ],
   },
   {
@@ -707,7 +707,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
           'Devin の Settings → API Keys（app.devin.ai/settings/api-keys）から対象のキーを失効する。apk_ で始まる旧形式のキーは非推奨のため、使い続ける場合は service user のキーへ移行する。',
       },
     ],
-    locationTypes: [{ name: 'Secret', key: LOCATION_TYPE_KEYS.DEVIN_SECRET, displayOrder: 0 }],
+    locationTypes: [{ name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.DEVIN_SECRET], key: LOCATION_TYPE_KEYS.DEVIN_SECRET, displayOrder: 0 }],
   },
   {
     name: 'Box',
@@ -953,7 +953,7 @@ export const PRESET_SERVICES: PresetDefinition[] = [
     keyTypes: [],
     locationTypes: [
       {
-        name: 'Integration Credential Store',
+        name: LOCATION_TYPE_NAMES[LOCATION_TYPE_KEYS.SEITON_INTEGRATION_CREDENTIAL_STORE],
         key: LOCATION_TYPE_KEYS.SEITON_INTEGRATION_CREDENTIAL_STORE,
         displayOrder: 0,
       },

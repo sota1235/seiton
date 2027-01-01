@@ -35,6 +35,7 @@
 
 Google Cloud（Secret Manager のラベルとアノテーション）、AWS（Secrets Manager のタグ）、1Password（アイテムのタグ）では、`integrations.config` の `teamLabelKey` / `adminLabelKey` で指定したキーの値から、Location のオーナーチームと管理者を設定する。どちらも未設定なら何もしない。設定画面の初期値は `seiton-team` / `seiton-owner`。
 
+- 登録・更新のときに、読みやすい名前も入れる（`jobs/scanner/src/location-name.ts`。[ADR 044](../adr/044-generated-location-names.md)）
 - Location の登録・更新の後、同じトランザクションで `applyOwnerLabels`（`jobs/scanner/src/location-owners.ts`）を呼ぶ。今回見つかった Location だけを対象にする
 - 照合の規則と、人が追加した管理者との関係は [ADR 031](../adr/031-owners-from-labels.md)
 - 照合できない値は info としてスキャン履歴に残す（`partial` にはしない）

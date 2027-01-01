@@ -7,6 +7,8 @@ import { logScannerError } from './scanner-error'
 export type DiscoveredSecret = {
   name: string
   path: string
+  /** 名前に出す置き場所（Organization、またはリポジトリと環境） */
+  places: string[]
   locationType:
     | typeof LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET
     | typeof LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET
@@ -44,6 +46,7 @@ export async function fetchOrgSecrets(
         results.push({
           name: secret.name,
           path: orgName,
+          places: [orgName],
           locationType: LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET,
           rawMetadata: {
             name: secret.name,
@@ -88,6 +91,7 @@ export async function fetchRepoSecrets(
         results.push({
           name: secret.name,
           path: `${orgName}/${repo.name}`,
+          places: [`${orgName}/${repo.name}`],
           locationType: LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET,
           rawMetadata: {
             name: secret.name,
@@ -157,6 +161,7 @@ export async function fetchEnvSecrets(
           secrets.push({
             name: secret.name,
             path: `${orgName}/${repo.name}/${env.name}`,
+            places: [`${orgName}/${repo.name}`, env.name],
             locationType: LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET,
             rawMetadata: {
               name: secret.name,

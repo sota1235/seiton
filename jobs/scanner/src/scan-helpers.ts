@@ -4,6 +4,7 @@ import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm
 import { identityCredentials, identityLocations, integrations } from '@seiton/db'
 import type { Actor, db as Db } from '@seiton/db'
 import type { LocationArchivedReason, OwnerLabel, ScanSummaryItem } from '@seiton/shared'
+import { GENERATED_NAME_KEY, withGeneratedName } from './location-name'
 
 type Tx = Parameters<Parameters<(typeof Db)['transaction']>[0]>[0]
 
@@ -61,6 +62,21 @@ export function toOwnerLabels(source: Record<string, string>): OwnerLabel[] {
 }
 
 /**
+ * 既存の Location の UPDATE で name に入れる値。未設定か、前回付けた名前のままなら新しい名前にし、
+ * 人が付けた名前は残す。
+ *
+ * スキャン中に人が保存した名前を消さないよう、先に読んだ行ではなく更新時の行で判定する
+ * （SET の中の raw_metadata は更新前の値を指す）
+ */
+export function keepHumanName(name: string): SQL {
+  return sql`CASE
+    WHEN ${identityLocations.name} IS NULL THEN ${name}
+    WHEN ${identityLocations.name} = ${identityLocations.rawMetadata}->>'${sql.raw(GENERATED_NAME_KEY)}' THEN ${name}
+    ELSE ${identityLocations.name}
+  END`
+}
+
+/**
  * スキャンで検出した Location を登録する。既存（同じインテグレーション・タイプ・識別子）なら
  * 最終検出日時と付帯情報を更新し、アーカイブ済みなら復活させる。
  *
@@ -74,6 +90,8 @@ export async function upsertScannedLocation(
     integrationId: string
     type: { serviceId: string; typeId: string }
     identifier: string
+    /** buildLocationName の値。人が付けた名前があれば使わない */
+    name: string
     path: string
     configUrl: string | null
     rawMetadata: Record<string, unknown>
@@ -90,6 +108,8 @@ export async function upsertScannedLocation(
     ),
   })
 
+  const rawMetadata = withGeneratedName(params.rawMetadata, params.name)
+
   if (!existing) {
     await tx.insert(identityLocations).values({
       id: createId(),
@@ -100,7 +120,8 @@ export async function upsertScannedLocation(
       identifier: params.identifier,
       path: params.path,
       configUrl: params.configUrl,
-      rawMetadata: params.rawMetadata,
+      name: params.name,
+      rawMetadata,
       ...setter,
       firstDetectedAt: new Date(),
       lastSeenAt: new Date(),
@@ -113,7 +134,8 @@ export async function upsertScannedLocation(
     .set({
       lastSeenAt: new Date(),
       configUrl: params.configUrl,
-      rawMetadata: params.rawMetadata,
+      name: keepHumanName(params.name),
+      rawMetadata,
       ...setter,
       archivedAt: null,
       archivedReason: null,

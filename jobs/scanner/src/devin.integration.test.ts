@@ -116,6 +116,13 @@ async function locations(fixture: Fixture) {
   return Object.fromEntries(rows.map((row) => [row.path, row.archivedAt !== null]))
 }
 
+async function locationNames(fixture: Fixture) {
+  const rows = await db.query.identityLocations.findMany({
+    where: eq(identityLocations.integrationId, fixture.integrationId),
+  })
+  return rows.map((row) => row.name).sort()
+}
+
 beforeEach(() => {
   Object.assign(state, { scope: null, secrets: { 'org-0': [] }, serviceUsers: [], failServiceUsers: false, keys: {}, self: null })
 })
@@ -135,6 +142,8 @@ describe('scanDevinIntegration', () => {
     state.secrets = { 'org-1': ['A'] }
     expect((await scan(fixture)).result).toMatchObject({ updated: 1, deleted: 1 })
     expect(await locations(fixture)).toEqual({ 'org-1/A': false, 'org-1/B': true })
+    // 組織名は取得していない
+    expect(await locationNames(fixture)).toEqual(['Secret: A', 'Secret: B'])
     expect((await credentials(fixture)).size).toBe(0)
   })
 
@@ -265,6 +274,7 @@ describe('scanDevinIntegration', () => {
     state.secrets = { 'org-1': ['A=B'] }
     expect((await scan(fixture)).result).toMatchObject({ created: 0, updated: 1, deleted: 0 })
     expect(await locations(fixture)).toEqual({ 'org-1/B': false })
+    expect(await locationNames(fixture)).toEqual(['Secret: name-org-1 / B'])
   })
 
   it('組織が 1 つも見えなければ、既存の Location を残して一部失敗にする', async () => {

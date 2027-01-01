@@ -158,7 +158,7 @@ POST /api/integrations        棚卸ししたいアイテムに           全 Va
 | キー | 型 | 説明 |
 |---|---|---|
 | `onepasswordSyncTag` | string / 既定 `seiton` | 同期候補の発見に使うタグ名（§4.3）。上限 `.max(100)` |
-| `onepasswordAccountUrl` | string / 省略可 | 1Password Web アプリの URL（例: `https://my.1password.com`）。Location の `config_url` 生成にのみ使用（§5.5）。未設定なら `config_url` は null。上限 `.max(2048)` |
+| `onepasswordAccountUrl` | string / 省略可 | 1Password Web アプリの URL（例: `https://my.1password.com`）。Location の `config_url` 生成にのみ使用（§5.5）。未設定ならトークンのサインインアドレスを使う。上限 `.max(2048)` |
 
 `PUBLIC_INTEGRATION_CONFIG_KEYS`（`packages/credentials-db/src/public-config.ts`）と `integrationConfigSchema`（`apps/web/src/lib/integration-schemas.ts`）の両方に上記 2 キーを追加する（両者の同期はテストで担保済みの既存機構に乗る）。
 
@@ -235,8 +235,9 @@ export const onepasswordSyncTargets = pgTable('onepassword_sync_targets', {
 | `serviceId` / `typeId` | `resolveLocationType(orgId, 'onepassword_vault_item')` で解決 |
 | `identifier` | `onepassword_vault_item:{vaultId}:{itemId}`（UUID ベースで安定。リネームに影響されない） |
 | `path` | `{vaultName}/{itemTitle}`（表示用。スキャンごとに最新化） |
-| `configUrl` | `{onepasswordAccountUrl}/vaults/{vaultId}/allitems/{itemId}`。`onepasswordAccountUrl` 未設定なら null |
-| `rawMetadata` | `{ vaultId, itemId, category, tags, websites, itemCreatedAt, itemUpdatedAt }`（`ItemOverview` の非秘密メタデータのみ） |
+| `name` | `Vault Item: {vaultName} / {itemTitle}`。スキャンごとに最新化し、人が変えた名前は上書きしない（[ADR 044](../adr/044-generated-location-names.md)） |
+| `configUrl` | `{アカウント URL}/vaults/{vaultId}/allitems/{itemId}`。アカウント URL は `onepasswordAccountUrl`、未設定ならトークンに含まれる `signInAddress` から求める（[トークンの形式](https://developer.1password.com/docs/service-accounts/security/)）。どちらからも分からなければ null |
+| `rawMetadata` | `{ vaultId, itemId, category, tags, websites, itemCreatedAt, itemUpdatedAt, generatedName }`（`ItemOverview` の非秘密メタデータのみ） |
 
 ### 5.6 マイグレーション
 
@@ -297,7 +298,7 @@ Service Account Token は seiton が預かる秘密情報であるため、`spec
      vaultName / itemTitle キャッシュを最新化
    【Location の upsert（approved のみ）】
    - approved かつ検出されたアイテムを (integrationId, typeId, identifier) で upsert
-     INSERT → created++ / UPDATE → { lastSeenAt, path, configUrl, rawMetadata, deletedAt: null }
+     INSERT → created++ / UPDATE → { lastSeenAt, name（人が変えていなければ）, path, configUrl, rawMetadata, deletedAt: null }
      （typeId 解決の成否によらず、検出された approved の identifier は seenIdentifiers に積む）
    - softDeleteMissingLocations(tx, { integrationId, seenIdentifiers, excludeConditions })
 8. credentialsCreated = 0（§6.4）
@@ -443,7 +444,7 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | 8 | スキャンでの Credential 生成 | しない（Location のみ） | アイテムがどのサービスのキーかをメタデータから確実に判定できない。誤登録の恒久化を避け、紐付けはユーザーのエンリッチメントに委ねる |
 | 9 | 預かりトークンの `identifier_hint` | SHA-256 フィンガープリント（44 文字） | トークン ID をオフライン導出できない（Cloudflare と同方式）。スキャナが Service Account を列挙する経路がないため自己除外ロジックは不要 |
 | 10 | シークレット値の取り扱い | `items.get()` を一切呼ばない | `items.list()` はメタデータのみ返す（tags を含む）。値がプロセスに載る経路を作らない |
-| 11 | `config_url` | アカウント URL の任意入力から生成 | SDK からアカウント URL を取得する確実な手段がないため。未入力なら null（既存の `buildLocationConfigUrl` は null 許容） |
+| 11 | `config_url` | アカウント URL の任意入力から生成し、未入力ならトークンの `signInAddress` で補う | SDK にはアカウント URL を取得する手段がないため。トークンからも読み取れなければ null（既存の `buildLocationConfigUrl` は null 許容） |
 | 12 | Vault アクセス範囲の変更 | トークン再発行（既存ローテーション API） | Service Account の権限は発行後変更できないという 1Password 側の仕様 |
 | 13 | 候補発見の live API | 設けない（スキャンに相乗り） | 候補・承認 UI は DB のみ参照とし、Web リクエスト起因のレート消費とエンドポイントの重複を避ける。手動スキャンは既存エンドポイントで可能 |
 | 14 | Events API 連携 | 将来検討 | アイテム利用状況は未使用 NHI 検出に有用だが、別トークン・別スコープの独立した機能であり本仕様の範囲外 |

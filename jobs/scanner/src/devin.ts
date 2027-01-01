@@ -24,6 +24,7 @@ import {
   fetchServiceUsers,
 } from './devin-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
+import { buildLocationName } from './location-name'
 import { classifyScannerError, logScannerError } from './scanner-error'
 import {
   escapeLikePattern,
@@ -302,7 +303,6 @@ export async function scanDevinIntegration(
     const seenIdentifiers: string[] = []
     for (const secret of secrets) {
       const name = secret.name ?? secret.secretId
-      // 画面では identifier が Location の名前になるため、名前を入れる。
       // 同じ組織に同名のシークレットを作れるので、ID も付けて一意にする
       const identifier = `devin_secret:${secret.organizationId}:${name.slice(0, SECRET_NAME_IN_IDENTIFIER_MAX)}:${secret.secretId}`
       // タイプを解決できなかった場合も含め、既存の Location を誤ってアーカイブしない
@@ -310,6 +310,9 @@ export async function scanDevinIntegration(
       if (!secretType) continue
 
       const path = `${secret.organizationId}/${name}`
+      const organizationName = organizations.find((o) => o.organizationId === secret.organizationId)?.name ?? null
+      // 組織を 1 つ指定した接続では組織名が分からず、ID を出しても見分ける役に立たないので省く
+      const organizationLabel = organizationName ?? (devinOrganizationId === null ? secret.organizationId : null)
       const known = locationBySecret.get(`${secret.organizationId}/${secret.secretId}`)
       if (known && known.identifier !== identifier) {
         await tx.update(identityLocations).set({ identifier, path }).where(eq(identityLocations.id, known.id))
@@ -319,12 +322,13 @@ export async function scanDevinIntegration(
         integrationId,
         type: secretType,
         identifier,
+        name: buildLocationName(LOCATION_TYPE_KEYS.DEVIN_SECRET, [organizationLabel], name),
         path,
         configUrl: buildLocationConfigUrl(LOCATION_TYPE_KEYS.DEVIN_SECRET, path),
         rawMetadata: {
           ...secret.rawMetadata,
           organizationId: secret.organizationId,
-          organizationName: organizations.find((o) => o.organizationId === secret.organizationId)?.name ?? null,
+          organizationName,
         },
       })
       result[outcome]++

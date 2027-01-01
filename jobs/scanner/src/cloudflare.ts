@@ -12,6 +12,7 @@ import {
   fetchWorkersScriptSecrets,
 } from './cloudflare-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
+import { buildLocationName } from './location-name'
 import { logScannerError } from './scanner-error'
 import {
   escapeLikePattern,
@@ -168,6 +169,7 @@ export async function scanCloudflareIntegration(
         integrationId,
         type: workersSecretType,
         identifier,
+        name: buildLocationName(LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET, [secret.scriptName], secret.secretName),
         path,
         configUrl,
         rawMetadata: secret.rawMetadata,

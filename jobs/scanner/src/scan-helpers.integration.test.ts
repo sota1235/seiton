@@ -219,6 +219,7 @@ describe('API が無効化された Location のアーカイブ（実 DB）', ()
         integrationId: fixture.integrationId,
         type: { serviceId: fixture.serviceId, typeId: fixture.typeId },
         identifier: 'gcp_secret_manager:my-app:KEY',
+        name: 'Secret Manager: my-app / KEY',
         path: 'my-app/KEY',
         configUrl: null,
         rawMetadata: {},
@@ -308,23 +309,29 @@ describe('一部の単位で取得に失敗したときの消失判定（実 DB�
 })
 
 describe('upsertScannedLocation（実 DB）', () => {
-  it('人が付けた Location の名前は、次のスキャンでも残る', async () => {
+  it.each([
+    ['未設定なら自動の名前にする', { name: null, rawMetadata: null }, 'new'],
+    ['前回の自動の名前のままなら新しくする', { name: 'old', rawMetadata: { generatedName: 'old' } }, 'new'],
+    ['人が変えた名前は残す', { name: '本番用', rawMetadata: { generatedName: 'old' } }, '本番用'],
+    ['自動の名前が付く前に人が付けた名前も残す', { name: '本番用', rawMetadata: {} }, '本番用'],
+  ])('名前が%s', async (_label, before, expected) => {
     const fixture = await createFixture()
     const id = await insertLocation(fixture, 'repo:org/app:NAMED')
-    await db.update(identityLocations).set({ name: '本番デプロイ用' }).where(eq(identityLocations.id, id))
+    await db.update(identityLocations).set(before).where(eq(identityLocations.id, id))
 
     const result = await db.transaction((tx) => upsertScannedLocation(tx, {
       organizationId: fixture.organizationId,
       integrationId: fixture.integrationId,
       type: { serviceId: fixture.serviceId, typeId: fixture.typeId },
       identifier: 'repo:org/app:NAMED',
+      name: 'new',
       path: 'org/app',
       configUrl: null,
-      rawMetadata: {},
+      rawMetadata: { a: 1 },
     }))
 
     expect(result).toBe('updated')
     const row = await db.query.identityLocations.findFirst({ where: eq(identityLocations.id, id) })
-    expect(row?.name).toBe('本番デプロイ用')
+    expect(row).toMatchObject({ name: expected, rawMetadata: { a: 1, generatedName: 'new' } })
   })
 })

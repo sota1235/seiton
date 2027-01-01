@@ -24,3 +24,19 @@ export const LOCATION_TYPE_KEYS = {
 } as const
 
 export type LocationTypeKey = (typeof LOCATION_TYPE_KEYS)[keyof typeof LOCATION_TYPE_KEYS]
+
+/** タイプの表示名。seed と、スキャナが付ける Location の名前の両方で使う */
+export const LOCATION_TYPE_NAMES: Record<LocationTypeKey, string> = {
+  [LOCATION_TYPE_KEYS.GITHUB_REPO_SECRET]: 'Repository Secret',
+  [LOCATION_TYPE_KEYS.GITHUB_ORG_SECRET]: 'Organization Secret',
+  [LOCATION_TYPE_KEYS.GITHUB_ENV_SECRET]: 'Environment Secret',
+  [LOCATION_TYPE_KEYS.GITHUB_REPO]: 'Repository',
+  [LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER]: 'Secret Manager',
+  [LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER]: 'Secrets Manager',
+  [LOCATION_TYPE_KEYS.CLOUDFLARE_WORKERS_SECRET]: 'Workers Secret',
+  [LOCATION_TYPE_KEYS.CLOUDFLARE_SECRETS_STORE]: 'Secrets Store',
+  [LOCATION_TYPE_KEYS.CLOUDFLARE_PAGES_SECRET]: 'Pages Secret',
+  [LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM]: 'Vault Item',
+  [LOCATION_TYPE_KEYS.DEVIN_SECRET]: 'Secret',
+  [LOCATION_TYPE_KEYS.SEITON_INTEGRATION_CREDENTIAL_STORE]: 'Integration Credential Store',
+}

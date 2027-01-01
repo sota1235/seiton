@@ -176,6 +176,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `inventory/components/credential-table.tsx`（一覧の名前列・検索）・`inventory/credentials/[credentialId]/components/credential-edit-form.tsx`（名前の編集） | `inventory/manual-registration.md`（Credential の名前） |
 | `inventory/components/location-table.tsx`（一覧の名前列・検索）・`inventory/[nhiId]/components/location-edit-form.tsx`（名前の編集） | `inventory/manual-registration.md`（Location の名前） |
 | `jobs/scanner/src/*.ts` / `packages/db/src/services/managed-inventory-service.ts`（Credential 名の自動生成規則） | `inventory/manual-registration.md`（自動検出された Credential の名前） |
+| `jobs/scanner/src/location-name.ts` ほか各スキャナ（Location 名の自動生成規則） | `inventory/manual-registration.md`（自動検出された Location の名前）・`integrations/1password.md` |
 | `integrations/history/page.tsx`・`integrations/[id]/history/page.tsx`・`apps/web/src/lib/audit-log-format.ts`（接続の履歴に出す操作名と項目） | `integrations/change-history.md` |
 | `integrations/[id]/scan-logs/**`（スキャン履歴ページ・一覧/詳細 UI） | `integrations/scan-logs.md` |
 | `jobs/scanner/src/scan-log-collector.ts` / `packages/db/src/services/scan-log-service.ts`（ステータス・保持期間） | `integrations/scan-logs.md` |

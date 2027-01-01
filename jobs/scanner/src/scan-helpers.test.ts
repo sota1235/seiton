@@ -50,7 +50,7 @@ describe('softDeleteMissingLocations', () => {
   })
 
   it('archivedAt / updatedAt を設定して削除件数を返す', async () => {
-    mocks.txReturningMock.mockResolvedValue([{ id: 'loc-1' }, { id: 'loc-2' }])
+    mocks.txReturningMock.mockResolvedValue([{ id: 'loc-1', name: null, rawMetadata: null }, { id: 'loc-2' }])
 
     const deleted = await softDeleteMissingLocations(tx, {
       integrationId: 'int-1',
@@ -67,7 +67,7 @@ describe('softDeleteMissingLocations', () => {
   })
 
   it('seenIdentifiers が空でも UPDATE を実行する（全件検出されなかった扱い）', async () => {
-    mocks.txReturningMock.mockResolvedValue([{ id: 'loc-1' }])
+    mocks.txReturningMock.mockResolvedValue([{ id: 'loc-1', name: null, rawMetadata: null }])
 
     const deleted = await softDeleteMissingLocations(tx, {
       integrationId: 'int-1',
@@ -274,6 +274,7 @@ describe('upsertScannedLocation', () => {
     integrationId: 'int-1',
     type: { serviceId: 'svc-1', typeId: 'type-1' },
     identifier: 'gcp_secret_manager:proj/secret',
+    name: 'Secret Manager: proj / secret',
     path: 'proj/secret',
     configUrl: 'https://console.example.com/proj/secret',
     rawMetadata: { labels: {} },
@@ -294,17 +295,18 @@ describe('upsertScannedLocation', () => {
         identifier: base.identifier,
         path: 'proj/secret',
         configUrl: base.configUrl,
-        rawMetadata: base.rawMetadata,
+        name: base.name,
+        rawMetadata: { labels: {}, generatedName: base.name },
       }),
     )
   })
 
   it('既存なら最終検出日時と付帯情報を更新し、アーカイブを解除して updated を返す', async () => {
-    findFirst.mockResolvedValue({ id: 'loc-1' })
+    findFirst.mockResolvedValue({ id: 'loc-1', name: null, rawMetadata: null })
 
     await expect(upsertScannedLocation(tx, base)).resolves.toBe('updated')
     expect(updateSet).toHaveBeenCalledWith(
-      expect.objectContaining({ configUrl: base.configUrl, rawMetadata: base.rawMetadata, archivedAt: null }),
+      expect.objectContaining({ configUrl: base.configUrl, rawMetadata: { labels: {}, generatedName: base.name }, archivedAt: null }),
     )
   })
 
@@ -313,7 +315,7 @@ describe('upsertScannedLocation', () => {
     await upsertScannedLocation(tx, base)
     expect(insertValues.mock.calls[0]![0]).not.toHaveProperty('setterEmail')
 
-    findFirst.mockResolvedValue({ id: 'loc-1' })
+    findFirst.mockResolvedValue({ id: 'loc-1', name: null, rawMetadata: null })
     await upsertScannedLocation(tx, base)
     expect(updateSet.mock.calls[0]![0]).not.toHaveProperty('setterEmail')
   })
@@ -323,7 +325,7 @@ describe('upsertScannedLocation', () => {
     await upsertScannedLocation(tx, { ...base, setterEmail: 'a@example.com' })
     expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({ setterEmail: 'a@example.com' }))
 
-    findFirst.mockResolvedValue({ id: 'loc-1' })
+    findFirst.mockResolvedValue({ id: 'loc-1', name: null, rawMetadata: null })
     await upsertScannedLocation(tx, { ...base, setterEmail: null })
     expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ setterEmail: null }))
   })

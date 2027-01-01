@@ -17,6 +17,7 @@ import {
   fetchAPIKeys,
 } from './gcp-fetch'
 import { buildLocationConfigUrl } from './location-config-url'
+import { buildLocationName } from './location-name'
 import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import {
   clearLocationArchivedReason,
@@ -298,6 +299,7 @@ export async function scanGCPIntegration(
         integrationId,
         type: secretManagerType,
         identifier,
+        name: buildLocationName(LOCATION_TYPE_KEYS.GCP_SECRET_MANAGER, [secret.projectId], secret.name),
         path,
         configUrl,
         rawMetadata: secret.rawMetadata,
