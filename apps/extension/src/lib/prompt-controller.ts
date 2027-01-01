@@ -1,4 +1,4 @@
-import { adapters, findAdapter } from '../adapters/registry'
+import { adapters, findListAdapter } from '../adapters/registry'
 import { getBaseUrl } from './config'
 import type { HidePromptMessage, PromptAction } from './messages'
 import { forgetDismissals, isPromptDue, promptOrigins, PromptStore, SNOOZE_MS } from './sync-prompt'
@@ -27,7 +27,7 @@ export async function updatePrompt(tabId: number, url: string | undefined): Prom
   // popup を開いたタブは、案内がオフでも activeTab で URL が見えるため、オンかどうかは別に確かめる
   if (!(await chrome.permissions.contains({ origins: [origin] }))) return
 
-  const adapter = findAdapter(url)
+  const adapter = findListAdapter(url)
   if (adapter && isPromptDue(await (await openPromptStore()).get(adapter.id), Date.now())) {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['content-scripts/prompt.js'] })
   } else {
@@ -37,7 +37,7 @@ export async function updatePrompt(tabId: number, url: string | undefined): Prom
 
 /** カードのボタンの処理。popup を開けたときだけ true を返す */
 export async function handlePromptAction(action: PromptAction, tab: chrome.tabs.Tab | undefined): Promise<boolean> {
-  const adapter = tab?.url ? findAdapter(tab.url) : null
+  const adapter = tab?.url ? findListAdapter(tab.url) : null
   if (!tab || !adapter) return false
   if (action === 'open') {
     await chrome.action.openPopup({ windowId: tab.windowId })

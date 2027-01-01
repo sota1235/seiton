@@ -2,12 +2,27 @@ import type { SiteAdapter } from '../adapters/types'
 
 const ICON_SIZES = [16, 32] as const
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 /**
  * 一覧ページの URL を、declarativeContent の originAndPathMatches（RE2）に変換する。
  * クエリと hash は Chrome が除いてから比べる。popup の判定（findAdapter）と同じく末尾のスラッシュを無視する
  */
-export function listPagePattern(page: string): string {
-  return `^${page.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/*$`
+function listPagePattern(page: string): string {
+  return `^${escapeRegExp(page)}/*$`
+}
+
+function detailPagePattern(page: string): string {
+  return `^${escapeRegExp(page)}/[^/]+/*$`
+}
+
+export function targetPagePatterns(adapters: SiteAdapter[]): string[] {
+  return adapters.flatMap((adapter) => [
+    ...adapter.listPages.map(listPagePattern),
+    ...(adapter.detailPages ?? []).map(detailPagePattern),
+  ])
 }
 
 async function loadIcon(size: number): Promise<ImageData> {
@@ -35,9 +50,9 @@ export async function registerTargetPageIcon(adapters: SiteAdapter[]): Promise<v
     onPageChanged.addRules(
       [
         {
-          conditions: adapters
-            .flatMap((adapter) => adapter.listPages)
-            .map((page) => new PageStateMatcher({ pageUrl: { originAndPathMatches: listPagePattern(page) } })),
+          conditions: targetPagePatterns(adapters).map(
+            (pattern) => new PageStateMatcher({ pageUrl: { originAndPathMatches: pattern } }),
+          ),
           actions: [new SetIcon({ imageData: Object.fromEntries(icons) })],
         },
       ],

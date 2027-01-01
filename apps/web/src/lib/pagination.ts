@@ -3,6 +3,9 @@ import { z } from 'zod'
 
 const DEFAULT_PAGE_SIZE = 20
 
+/** ページの指定がないときに一覧 API が返す件数の上限。超えた分は返さず、hasMore で知らせる */
+export const MAX_UNPAGED_ITEMS = 1000
+
 const paginationQuerySchema = z.object({
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
@@ -27,6 +30,32 @@ export function parsePageQuery(req: NextRequest): PageQuery | NextResponse {
 /** レスポンスに含めるページ情報 */
 export function paginationOf({ page, limit }: PageQuery, totalCount: number): Pagination {
   return { page, limit, totalCount, totalPages: Math.ceil(totalCount / limit) }
+}
+
+/** page / limit のどちらも指定がなければ null。ページの指定が任意の一覧 API で使う */
+export function parseOptionalPageQuery(req: NextRequest): PageQuery | null | NextResponse {
+  const { searchParams } = new URL(req.url)
+  return searchParams.has('page') || searchParams.has('limit') ? parsePageQuery(req) : null
+}
+
+/**
+ * ページの指定が任意の一覧を取得する。指定があればその 1 ページと pagination を、
+ * なければ上限までの行と hasMore を返す（候補の選択や、ページを指定しない CLI のため）
+ */
+export async function fetchListPage<T>(
+  query: PageQuery | null,
+  findRows: (range: { limit: number; offset: number }) => Promise<T[]>,
+  countRows: () => Promise<number>,
+): Promise<{ rows: T[]; pageInfo: { pagination: Pagination } | { hasMore: boolean } }> {
+  if (!query) {
+    const rows = await findRows({ limit: MAX_UNPAGED_ITEMS + 1, offset: 0 })
+    return { rows: rows.slice(0, MAX_UNPAGED_ITEMS), pageInfo: { hasMore: rows.length > MAX_UNPAGED_ITEMS } }
+  }
+  const [rows, totalCount] = await Promise.all([
+    findRows({ limit: query.limit, offset: (query.page - 1) * query.limit }),
+    countRows(),
+  ])
+  return { rows, pageInfo: { pagination: paginationOf(query, totalCount) } }
 }
 
 /** 取得済みの全件から 1 ページ分を切り出す（複数クエリの結果を結合した一覧向け） */

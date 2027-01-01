@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type APIRequestContext } from '@playwright/test'
 import { E2E_ADMIN_USER, E2E_MEMBER_USER } from './env'
 import {
   assignLocationToIntegration,
@@ -7,8 +7,10 @@ import {
   createNote,
   createServiceFixture,
   createTeam,
+  markLocationSeen,
   seedIntegrationOnly,
   uniqueName,
+  type ServiceFixture,
 } from './helpers'
 
 test.describe('Inventory', () => {
@@ -725,7 +727,7 @@ test.describe('Inventory', () => {
   test('一覧を取得できないときは、空の一覧ではなくエラーを表示し、再読み込みで復帰できる', async ({ page }) => {
     let failing = true
     await page.route('**/api/inventory/credentials?*', (route) =>
-      failing ? route.fulfill({ status: 500, json: { error: 'error' } }) : route.fulfill({ json: { items: [] } }),
+      failing ? route.fulfill({ status: 500, json: { error: 'error' } }) : route.fulfill({ json: { items: [], pagination: { page: 1, limit: 50, totalCount: 0, totalPages: 0 } } }),
     )
     await page.goto('/inventory?tab=credentials')
     await expect(page.getByText('読み込みに失敗しました。')).toBeVisible()
@@ -747,23 +749,132 @@ test.describe('Inventory', () => {
     expect(body.hasMore).toBe(false)
   })
 
-  test('一覧が件数の上限で切れているときは、検索や絞り込みを案内する', async ({ page, request }) => {
+  test('候補が件数の上限で切れているときは、検索や絞り込みを案内する', async ({ page, request }) => {
     const fixture = await createServiceFixture(request)
-    const name = uniqueName('cred')
-    await createCredential(request, fixture, { name })
+    const credential = await createCredential(request, fixture)
+    const identifier = uniqueName('loc')
+    await createLocation(request, fixture, identifier)
     let hasMore = true
-    await page.route('**/api/inventory/credentials?*', async (route) => {
+    await page.route('**/api/inventory/locations?*', async (route) => {
       const response = await route.fetch()
       await route.fulfill({ response, json: { ...(await response.json()), hasMore } })
     })
 
-    await page.goto('/inventory?tab=credentials')
-    await expect(page.getByText(/件まで表示しています。見つからないときは、検索や絞り込みを使ってください。/)).toBeVisible()
+    await page.goto(`/inventory/credentials/${credential.id}`)
+    await page.getByRole('button', { name: 'Location を追加' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText(/件まで表示しています。見つからないときは、検索や絞り込みを使ってください。/)).toBeVisible()
 
     hasMore = false
-    await page.getByRole('textbox', { name: /検索/ }).fill(name)
-    await expect(page.getByRole('link', { name })).toBeVisible()
-    await expect(page.getByText(/件まで表示しています。/)).toBeHidden()
+    await dialog.getByPlaceholder('名前か識別子で検索...').fill(identifier)
+    await expect(dialog.getByText(identifier)).toBeVisible()
+    await expect(dialog.getByText(/件まで表示しています。/)).toBeHidden()
+  })
+
+  for (const { kind, tab, create } of [
+    { kind: 'Location', tab: 'locations', create: createLocation },
+    {
+      kind: 'Credential',
+      tab: 'credentials',
+      create: (request: APIRequestContext, fixture: ServiceFixture, name: string) =>
+        createCredential(request, fixture, { name }),
+    },
+  ]) {
+    test(`${kind} の一覧はページに分かれ、詳細から戻っても同じページを開く`, async ({ page, request }) => {
+      const fixture = await createServiceFixture(request)
+      const label = uniqueName('paging')
+      // 1 ページは 50 件なので、51 件のうち 1 件が 2 ページ目へ回る
+      await Promise.all(
+        Array.from({ length: 51 }, (_, i) => create(request, fixture, `${label}-${i}`)),
+      )
+      const links = page.getByRole('link', { name: label })
+      const pager = page.getByRole('navigation', { name: 'ページ送り' })
+
+      await page.goto(`/inventory?tab=${tab}&search=${label}`)
+      await expect(links).toHaveCount(50)
+      await expect(pager).toContainText('1 / 2 ページ（全 51 件）')
+      const firstPage = await links.allTextContents()
+
+      await pager.getByRole('button', { name: '次へ' }).click()
+      await expect(links).toHaveCount(1)
+      await expect(page).toHaveURL(/page=2/)
+      const last = (await links.allTextContents())[0]!
+      expect(firstPage).not.toContain(last)
+
+      await links.click()
+      await expect(page.getByRole('heading', { name: last })).toBeVisible()
+      await page.goBack()
+      await expect(pager).toContainText('2 / 2 ページ')
+      await expect(links).toHaveText([last])
+
+      // 条件を変えたら、2 ページ目がある条件でも 1 ページ目に戻る
+      await page.getByLabel('ステータス').selectOption('all')
+      await expect(pager).toContainText('1 / 2 ページ')
+      await expect(page).not.toHaveURL(/page=/)
+
+      // なくなったページを開いたら、空の一覧ではなく最後のページを出す
+      await page.goto(`/inventory?tab=${tab}&search=${label}&page=9`)
+      await expect(pager).toContainText('2 / 2 ページ')
+      await expect(links).toHaveText([last])
+    })
+  }
+
+  test('2 ページ目で追加すると、1 ページ目に戻って追加したものを表示する', async ({ page, request }) => {
+    const fixture = await createServiceFixture(request)
+    await Promise.all(Array.from({ length: 51 }, () => createLocation(request, fixture, uniqueName('loc'))))
+    const identifier = uniqueName('added')
+
+    await page.goto(`/inventory?serviceId=${fixture.serviceId}&page=2`)
+    await expect(page.getByRole('navigation', { name: 'ページ送り' })).toContainText('2 / 2 ページ')
+    await page.getByRole('button', { name: 'Location を追加' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('例: ghp_****abcd').fill(identifier)
+    await dialog.getByLabel('サービス').selectOption({ label: fixture.serviceName })
+    await dialog.getByLabel('タイプ').selectOption({ label: fixture.locationTypeName })
+    await dialog.getByRole('button', { name: '追加する' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('link', { name: identifier })).toBeVisible()
+    await expect(page).not.toHaveURL(/page=/)
+  })
+
+  test('Location の一覧は登録の新しい順に並び、再スキャンされても順序が変わらない', async ({ request }) => {
+    const fixture = await createServiceFixture(request)
+    const older = await createLocation(request, fixture, uniqueName('loc'))
+    const newer = await createLocation(request, fixture, uniqueName('loc'))
+    await markLocationSeen(older.id)
+
+    const ids = async (query: string) => {
+      const res = await request.get(`/api/inventory/locations?serviceId=${fixture.serviceId}&page=1${query}`)
+      return (await res.json()).items.map((item: { id: string }) => item.id)
+    }
+    expect(await ids('')).toEqual([newer.id, older.id])
+    // 最終スキャンの順では入れ替わる（再スキャンを再現できていることの確認）
+    expect(await ids('&sort=lastSeenAt')).toEqual([older.id, newer.id])
+  })
+
+  test('Location の一覧 API は、紐付けの状態で絞り込んだ件数でページを分ける', async ({ request }) => {
+    const fixture = await createServiceFixture(request)
+    const credential = await createCredential(request, fixture)
+    const [linked, ...unlinked] = await Promise.all(
+      Array.from({ length: 4 }, () => createLocation(request, fixture, uniqueName('loc'))),
+    )
+    const link = await request.post(`/api/inventory/credentials/${credential.id}/links`, { data: { locationId: linked!.id } })
+    expect(link.ok(), await link.text()).toBe(true)
+
+    const list = async (query: string) => {
+      const res = await request.get(`/api/inventory/locations?serviceId=${fixture.serviceId}&${query}`)
+      const body = await res.json()
+      return { ids: body.items.map((item: { id: string }) => item.id) as string[], pagination: body.pagination }
+    }
+    const linkedPage = await list('linkStatus=linked&limit=2')
+    expect(linkedPage.ids).toEqual([linked!.id])
+    expect(linkedPage.pagination).toEqual({ page: 1, limit: 2, totalCount: 1, totalPages: 1 })
+
+    const first = await list('linkStatus=unlinked&limit=2')
+    const second = await list('linkStatus=unlinked&limit=2&page=2')
+    expect(first.pagination).toEqual({ page: 1, limit: 2, totalCount: 3, totalPages: 2 })
+    expect(first.ids).toHaveLength(2)
+    expect([...first.ids, ...second.ids].sort()).toEqual(unlinked.map((l) => l.id).sort())
   })
 
   test('切り替える前のタブの取得が後から失敗しても、表示中の一覧はエラーにならない', async ({ page, request }) => {

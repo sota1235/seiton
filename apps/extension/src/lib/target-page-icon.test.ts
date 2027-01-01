@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { adapters, findAdapter } from '../adapters/registry'
-import { listPagePattern } from './target-page-icon'
+import { targetPagePatterns } from './target-page-icon'
 
-const patterns = adapters.flatMap((adapter) => adapter.listPages).map((page) => new RegExp(listPagePattern(page)))
+const patterns = targetPagePatterns(adapters).map((pattern) => new RegExp(pattern))
 
-describe('listPagePattern', () => {
+describe('targetPagePatterns', () => {
   // アイコンが変わるのに popup が「対応していない」と表示する（またはその逆の）ページを作らない
   it.each([
     ['https://app.notion.com/developers/connections', true],
     ['https://app.notion.com/developers/tokens/', true],
     ['https://www.notion.so/my-integrations//', true],
-    ['https://app.notion.com/developers/connections/abc', false],
+    ['https://app.notion.com/developers/connections/abc', true],
+    ['https://app.notion.com/developers/connections/abc/', true],
+    ['https://app.notion.com/developers/connections/abc/edit', false],
+    ['https://app.notion.com/developers/tokens/abc', false],
     ['https://www.notion.so/my-integrations/internal/abc', false],
     ['https://app.notion.com/developers', false],
     ['https://appXnotion.com/developers/tokens', false],

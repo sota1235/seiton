@@ -21,7 +21,7 @@ Notion My integrations ←注入─ background (scripting API)
 ```
 
 - 拡張は WXT（MV3）。常駐 content script なし。ページの読み取りは `activeTab` + ユーザー起点の `chrome.scripting.executeScript` 注入のみ。例外は、利用者がオンにした同期の案内（§2.1）
-- 対象のページ（アダプタの `listPages`）を開いている間は、ツールバーのアイコンを変える。`chrome.declarativeContent` のルールで Chrome が判定するため、SaaS への host_permissions は要らず、拡張はページの URL も内容も読まない。分かるのは対象のページかどうかだけで、未同期かどうかは示さない
+- 対象のページ（アダプタの `listPages` と `detailPages`）を開いている間は、ツールバーのアイコンを変える。`chrome.declarativeContent` のルールで Chrome が判定するため、SaaS への host_permissions は要らず、拡張はページの URL も内容も読まない。分かるのは対象のページかどうかだけで、未同期かどうかは示さない
 - SaaS ごとの処理は `apps/extension/src/adapters/` のサイトアダプタに隔離。追加 = 1ディレクトリ + registry 1行
 
 ### 2.1 同期の案内
@@ -84,7 +84,7 @@ Notion My integrations ←注入─ background (scripting API)
 
 ペイロード上限は `EXTENSION_SYNC_LIMITS`（`packages/shared/src/extension-sync.ts`）で拡張・サーバー間共有。
 
-エラーコード → HTTP: `SERVICE_NOT_ACTIVATED`/`DUPLICATE` → 409、`KEY_TYPE_NOT_FOUND`/`HINT_REJECTED` → 422、`BATCH_TOO_LARGE` → 413。
+エラーコード → HTTP: `SERVICE_NOT_ACTIVATED`/`DUPLICATE`/`NOT_SYNCED`/`AMBIGUOUS` → 409、`KEY_TYPE_NOT_FOUND`/`HINT_REJECTED` → 422、`BATCH_TOO_LARGE` → 413。
 
 ## 5. データモデル
 
@@ -123,14 +123,23 @@ UNIQUE (organization_id, service_id, source, external_id)。
 現行の一覧ページ `https://app.notion.com/developers/connections` は `<table>`（列: コネクト / インストール可能なワークスペース / 認証の種類 / オーナー / 作成済み）で、**行ごとのリンクや ID が DOM に存在せず、シークレットのマスク表示も一覧には出ない**。このため:
 
 - `externalId` は「ワークスペース/名前」の合成キー。名前を変更すると別キー扱い（新規 + 消失）になり、プレビューで人が判断する。同名のものは 2 件目以降に `#2` のような番号を付ける。並び順で決まるため、同名の片方を消すと取り違えることがある（作成日は「3日前」のように表示が変わるため使えない）
-- `identifierHint` は null（一覧からは取れない）。`configUrl` は一覧ページの URL
+- `identifierHint` は null（一覧からは取れない）。`configUrl` は一覧ページの URL（詳細ページをスキャンすると置き換わる。後述）
 - `keyTypeName` は「認証の種類」列の表示から決める（OAuth 系の文言なら `OAuth Access Token`、それ以外は `Internal Integration Secret`）
 - 列見出しはロケール依存のため列の位置で扱う
 
-安定 ID とヒントが必要になった場合の改善案: 詳細ページ（`/developers/connections/<id>`、URL に ID・マスク済みシークレットあり）用アダプタを追加し、同期レコードを ID ベースに引き上げる。
+#### 詳細ページ（`/developers/connections/<ID>`。2026-12 に実ページで確認）
+
+一覧からは詳細ページの URL が分からないため、詳細ページをスキャンしたときに `configUrl` をその URL に置き換える（`notion-connection` アダプタ）。
+
+- 名前（`h1`）とワークスペースから一覧と同じ `externalId` を作り、`source` も `notion` にする。ホストは `app.notion.com` にそろえる
+- 1 件しか出ないため、常に `partial: true` で送り、消失を判定しない
+- `detailPage: true` も送る。サーバーは同期済みのキーの更新だけを受け付け、未同期なら `NOT_SYNCED`、同名のものが複数あってどれか区別できなければ `AMBIGUOUS` で拒否する
+- 今の `configUrl` が同期で得た URL の下の階層なら、置き換えない。一覧を同期するたびにリンクが一覧へ戻るのを防ぐ。消失を記録したキーが再び見つかったときは、同じ名前で作り直されたものかもしれないため置き換える
+- API トークンも表示されるページなので、ワークスペースの欄だけを位置と並び順で確かめて読む。権限は一覧と文言が違い、交互に差分になるため読まない
+- 同期の案内（§2.1）は出さない。更新日と最終使用日は、このページにも出ない
 
 - 旧ページ（`www.notion.so/my-integrations`）は `externalId` が UUID で作り方が違うため、`source` を `notion-links` に分ける
-- 1 件だけを表示する詳細ページは対象にしない（一覧にないキーを消失とみなすため）
+- 旧ページの詳細ページは対象にしない（一覧にリンクがあるため）
 - アイコンと名前は、文字数ではなく位置で見分ける（1 文字の名前や、複数の符号位置からなる絵文字があるため）
 - 権限は名前の下の説明文から読む。一覧には更新日も最終使用日も出ない（作成日のみ）
 

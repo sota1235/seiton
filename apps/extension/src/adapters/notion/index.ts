@@ -1,6 +1,6 @@
 import { sanitizeHint } from '../../lib/sanitize'
 import type { CredentialCandidate, ExtractionResult, SiteAdapter } from '../types'
-import { createIdNumbering, pageUrlWithoutHash, textNodes, textsWithoutIcon } from './dom'
+import { canonicalDeveloperUrl, createIdNumbering, pageUrlWithoutHash, textNodes, textsWithoutIcon } from './dom'
 
 // Notion のインテグレーション一覧ページのアダプタ。
 //
@@ -16,6 +16,7 @@ import { createIdNumbering, pageUrlWithoutHash, textNodes, textsWithoutIcon } fr
 //
 // セレクタは表示文言に依存しない構造（table 列順・href）を優先する（Notion UI はローカライズされるため）
 
+export const NOTION_SOURCE = 'notion'
 const LINKS_SOURCE = 'notion-links'
 const INTEGRATION_LINK_SELECTOR = 'a[href*="/my-integrations/internal/"]'
 const INTEGRATION_ID_PATTERN = /\/my-integrations\/internal\/([^/?#]+)/
@@ -24,7 +25,7 @@ const INTEGRATION_ID_PATTERN = /\/my-integrations\/internal\/([^/?#]+)/
 const COLUMN = { NAME: 0, WORKSPACE: 1, AUTH_TYPE: 2, OWNER: 3 } as const
 const MIN_COLUMNS = 3
 
-const KEY_TYPE_INTERNAL = 'Internal Integration Secret'
+export const KEY_TYPE_INTERNAL = 'Internal Integration Secret'
 const KEY_TYPE_OAUTH = 'OAuth Access Token'
 
 // シークレットのマスク表示（例: "secret_…3kfa" / "ntn_••••abcd"）だけを拾うための
@@ -40,6 +41,11 @@ function keyTypeNameFor(authTypeText: string): string {
 function pageOrigin(doc: Document): string {
   const origin = doc.location?.origin
   return origin && origin !== 'null' && origin.startsWith('http') ? origin : 'https://www.notion.so'
+}
+
+/** 一覧にも詳細ページにも出る情報から作る ID。両方のページで同じ値になるようにする */
+export function connectionExternalId(workspace: string, name: string): string {
+  return `${workspace}/${name}`.slice(0, 190)
 }
 
 function extractMaskedHint(card: Element): ReturnType<typeof sanitizeHint> {
@@ -64,7 +70,8 @@ function extractFromTable(doc: Document): ExtractionResult | null {
   const warnings: string[] = []
   const numbered = createIdNumbering()
   const credentials: CredentialCandidate[] = []
-  const configUrl = pageUrlWithoutHash(doc)
+  const pageUrl = pageUrlWithoutHash(doc)
+  const configUrl = pageUrl && canonicalDeveloperUrl(pageUrl)
 
   for (const row of Array.from(table.querySelectorAll('tbody tr'))) {
     const cells = Array.from(row.querySelectorAll('td'))
@@ -84,7 +91,7 @@ function extractFromTable(doc: Document): ExtractionResult | null {
     const owner = ownerCell ? textsWithoutIcon(ownerCell)[0] ?? '' : ''
 
     // DOM に ID がないため、ワークスペースと名前の組で区別する。作成日は「3日前」のように表示が変わるため使えない
-    const externalId = numbered(`${workspace}/${displayName}`.slice(0, 190))
+    const externalId = numbered(connectionExternalId(workspace, displayName))
 
     credentials.push({
       externalId,
@@ -159,8 +166,8 @@ function extractFromLinks(doc: Document): ExtractionResult | null {
 }
 
 export const notionAdapter: SiteAdapter = {
-  id: 'notion',
-  version: 5,
+  id: NOTION_SOURCE,
+  version: 6,
   servicePresetName: 'Notion',
   listPages: [
     'https://app.notion.com/developers/connections',

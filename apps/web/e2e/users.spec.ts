@@ -125,7 +125,7 @@ test.describe('ユーザー管理', () => {
     test('招待の操作を表示しない', async ({ page }) => {
       await page.goto('/users')
       await expect(page.getByRole('cell', { name: E2E_MEMBER_USER.email })).toBeVisible()
-      await expect(page.getByRole('button')).toHaveText(['サインアウト'])
+      await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
     })
   })
 })

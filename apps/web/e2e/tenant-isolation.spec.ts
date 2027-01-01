@@ -56,6 +56,7 @@ test.describe('ほかの組織のデータ', () => {
     const lists: { url: string; own?: string; other: string }[] = [
       { url: `/api/inventory/credentials?status=all&search=${label}`, own: credential.id, other: other.credentialId },
       { url: `/api/inventory/locations?status=all&search=${label}`, own: location.id, other: other.locationId },
+      { url: `/api/inventory/locations?status=all&linkStatus=unlinked&search=${label}`, own: location.id, other: other.locationId },
       { url: `/api/notes?status=all&q=${label}`, own: note.id, other: other.noteId },
       { url: '/api/teams', own: team.id, other: other.teamId },
       { url: '/api/tasks?type=note_unattached&limit=100', own: credential.id, other: other.credentialId },

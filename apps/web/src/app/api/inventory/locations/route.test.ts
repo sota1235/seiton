@@ -4,12 +4,14 @@ import { type NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   findMany: vi.fn(),
+  count: vi.fn(),
   createManualLocation: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ auth: mocks.auth }))
 vi.mock('@seiton/db', () => ({
   db: {
+    $count: mocks.count,
     query: {
       identityLocations: { findMany: mocks.findMany },
       organizations: { findFirst: vi.fn().mockResolvedValue({ id: 'org-1' }) },
@@ -69,7 +71,7 @@ describe('GET /api/inventory/locations', () => {
 
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body).toEqual({ items: [] })
+    expect(body).toEqual({ items: [], hasMore: false })
   })
 
   it('Location 一覧をリンク状態付きで返す', async () => {
@@ -100,13 +102,24 @@ describe('GET /api/inventory/locations', () => {
         integration: null,
         nhiLinks: [],
       },
+      {
+        id: 'loc-3',
+        identifier: 'STRIPE_KEY',
+        service: { id: 'lsvc-gh', name: 'GitHub' },
+        type: { id: 'ltype-1', name: 'Repository Secret' },
+        path: 'org/repo',
+        lastSeenAt: '2024-01-03T00:00:00Z',
+        firstDetectedAt: '2024-01-03T00:00:00Z',
+        integration: null,
+        nhiLinks: [{ credential: { name: null, service: { name: 'Stripe' }, keyType: { name: 'API Key' } } }],
+      },
     ])
 
     const res = await GET(makeRequest('http://localhost/api/inventory/locations'), mockCtx)
 
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body.items).toHaveLength(2)
+    expect(body.items).toHaveLength(3)
     expect(body.items[0].isLinked).toBe(true)
     expect(body.items[0].credentialName).toBe('CI Key')
     expect(body.items[0].credentialCount).toBe(3)
@@ -116,80 +129,22 @@ describe('GET /api/inventory/locations', () => {
     expect(body.items[1].credentialName).toBe(null)
     expect(body.items[1].credentialCount).toBe(0)
     expect(body.items[1].integrationName).toBe(null)
-  })
-
-  it('linkStatus=linked でフィルタできる', async () => {
-    mocks.findMany.mockResolvedValue([
-      {
-        id: 'loc-1',
-        identifier: 'ghp_****abcd',
-        service: { id: 'lsvc-gh', name: 'GitHub' },
-        type: { id: 'ltype-1', name: 'Repository Secret' },
-        path: 'org/repo',
-        lastSeenAt: '2024-01-01T00:00:00Z',
-        firstDetectedAt: '2024-01-01T00:00:00Z',
-        integration: { displayName: 'GitHub' },
-        nhiLinks: [{ credential: { name: null, service: { name: 'GitHub' }, keyType: { name: 'Deploy Key' } } }],
-      },
-      {
-        id: 'loc-2',
-        identifier: 'AKIA****WXYZ',
-        service: { id: 'lsvc-aws', name: 'AWS' },
-        type: { id: 'ltype-2', name: 'IAM Access Key' },
-        path: 'iam/user',
-        lastSeenAt: '2024-01-02T00:00:00Z',
-        firstDetectedAt: '2024-01-02T00:00:00Z',
-        integration: { displayName: 'AWS' },
-        nhiLinks: [],
-      },
-    ])
-
-    const res = await GET(
-      makeRequest('http://localhost/api/inventory/locations?linkStatus=linked'),
-      mockCtx,
-    )
-
-    const body = await res.json()
-    expect(body.items).toHaveLength(1)
-    expect(body.items[0].id).toBe('loc-1')
     // 名前がない Credential は、サービスとキータイプで代える
-    expect(body.items[0].credentialName).toBe('GitHub / Deploy Key')
+    expect(body.items[2].credentialName).toBe('Stripe / API Key')
   })
 
-  it('linkStatus=unlinked でフィルタできる', async () => {
-    mocks.findMany.mockResolvedValue([
-      {
-        id: 'loc-1',
-        identifier: 'ghp_****abcd',
-        service: { id: 'lsvc-gh', name: 'GitHub' },
-        type: { id: 'ltype-1', name: 'Repository Secret' },
-        path: 'org/repo',
-        lastSeenAt: '2024-01-01T00:00:00Z',
-        firstDetectedAt: '2024-01-01T00:00:00Z',
-        integration: { displayName: 'GitHub' },
-        nhiLinks: [{ credential: { name: null, service: { name: 'GitHub' }, keyType: { name: 'Deploy Key' } } }],
-      },
-      {
-        id: 'loc-2',
-        identifier: 'AKIA****WXYZ',
-        service: { id: 'lsvc-aws', name: 'AWS' },
-        type: { id: 'ltype-2', name: 'IAM Access Key' },
-        path: 'iam/user',
-        lastSeenAt: '2024-01-02T00:00:00Z',
-        firstDetectedAt: '2024-01-02T00:00:00Z',
-        integration: { displayName: 'AWS' },
-        nhiLinks: [],
-      },
-    ])
+  it('page を指定すると、そのページと総件数を返す', async () => {
+    mocks.count.mockResolvedValue(51)
+    const res = await GET(makeRequest('http://localhost/api/inventory/locations?page=2&limit=50'), mockCtx)
 
-    const res = await GET(
-      makeRequest('http://localhost/api/inventory/locations?linkStatus=unlinked'),
-      mockCtx,
-    )
+    expect(await res.json()).toEqual({ items: [], pagination: { page: 2, limit: 50, totalCount: 51, totalPages: 2 } })
+    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ limit: 50, offset: 50 }))
+  })
 
-    const body = await res.json()
-    expect(body.items).toHaveLength(1)
-    expect(body.items[0].id).toBe('loc-2')
+  it('page が不正な場合 400 を返す', async () => {
+    const res = await GET(makeRequest('http://localhost/api/inventory/locations?page=0'), mockCtx)
+    expect(res.status).toBe(400)
+    expect(mocks.findMany).not.toHaveBeenCalled()
   })
 
   it('typeId が ID の上限を超える場合 400 を返す', async () => {

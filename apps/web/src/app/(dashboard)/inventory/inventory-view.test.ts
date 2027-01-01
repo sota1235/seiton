@@ -9,6 +9,7 @@ describe('parseInventoryView', () => {
       tab: 'locations',
       locationFilters: { search: '', serviceId: '', typeId: '', linkStatus: '', status: '' },
       credentialFilters: { search: '', serviceId: '', typeId: '', status: '' },
+      page: 1,
     })
   })
 
@@ -45,10 +46,11 @@ describe('toInventoryQuery', () => {
   it('未指定の絞り込みは含めない', () => {
     expect(toInventoryQuery(parse('tab=credentials&status=archived'))).toBe('tab=credentials&status=archived')
     expect(toInventoryQuery(parse(''))).toBe('tab=locations')
+    expect(toInventoryQuery(parse('page=1'))).toBe('tab=locations')
   })
 
   it.each([
-    'tab=locations&search=a%26b+c&serviceId=svc1&typeId=type1&linkStatus=unlinked&status=all',
+    'tab=locations&search=a%26b+c&serviceId=svc1&typeId=type1&linkStatus=unlinked&status=all&page=3',
     'tab=credentials&search=%E6%9C%AC%E7%95%AA&serviceId=svc1&typeId=type1&status=archived',
   ])('クエリにして読み戻すと同じ状態になる: %s', (query) => {
     const view = parse(query)
