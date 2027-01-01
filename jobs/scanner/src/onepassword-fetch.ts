@@ -6,6 +6,8 @@
  * メタデータだけを返す。items.get()（シークレット値を含む）は一切呼ばない。
  */
 
+import { connectOnePassword } from '@seiton/onepassword'
+
 export type OnePasswordVault = {
   vaultId: string
   vaultName: string
@@ -52,17 +54,8 @@ export type OnePasswordClient = {
  * Service Account トークンで認証した SDK クライアントを作成する。
  * トークン失効・ネットワーク不通はここで throw し、スキャン全体を失敗させる
  */
-export async function createOnePasswordClient(
-  serviceAccountToken: string,
-): Promise<OnePasswordClient> {
-  // SDK は WASM コアを含むため、スキャナの起動（CLI ヘルプ等）を重くしないよう遅延 import する
-  const { createClient } = await import('@1password/sdk')
-  const client = await createClient({
-    auth: serviceAccountToken,
-    integrationName: 'seiton',
-    integrationVersion: '1.0.0',
-  })
-  return client as unknown as OnePasswordClient
+export async function createOnePasswordClient(serviceAccountToken: string): Promise<OnePasswordClient> {
+  return (await connectOnePassword(serviceAccountToken)) as unknown as OnePasswordClient
 }
 
 /**

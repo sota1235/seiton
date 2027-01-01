@@ -11,6 +11,7 @@ import {
   findIssueIntegration,
   isUniqueViolation,
 } from '@seiton/db'
+import { connectOnePassword } from '@seiton/onepassword'
 import { ISSUE_INTEGRATION_TYPE } from '@seiton/shared'
 import { storeCredential, extractPublicIntegrationConfig, type CredentialPayload } from '@seiton/credentials-db'
 import { resolveAndNormalizeCredentialInput } from '@/lib/gcp-credential-input'
@@ -24,6 +25,7 @@ import {
   normalizeOnePasswordIntegrationConfig,
 } from '@/lib/integration-schemas'
 import { issueErrorResponse } from '@/lib/issue-errors'
+import { onepasswordErrorResponse } from '@/lib/onepassword-errors'
 import { verifyIssueIntegration } from '@/lib/issue-integration'
 import { syncManagedInventoryForIntegration } from '@/lib/managed-inventory'
 
@@ -57,6 +59,7 @@ export const POST = withAuth(
     secretFields: ['credential'],
     mapError: (err) =>
       issueErrorResponse(err) ??
+      onepasswordErrorResponse(err) ??
       // 種別ごとの一意制約は Issue 用の接続にだけある。事前の確認をすり抜けた同時の接続がここに来る
       (isUniqueViolation(err) ? issueAlreadyConnectedResponse() : null),
   },
@@ -121,6 +124,9 @@ export const POST = withAuth(
       }
       config = { issueRepository: checked.repository }
     }
+
+    // 無効なトークンを保存して、スキャンが失敗するまで気づけないことを防ぐ
+    if (credential?.type === 'onepassword') await connectOnePassword(credential.serviceAccountToken)
 
     // Anthropic の config は認証情報からだけ決める。入力を受け取ると、認証情報のない接続を
     // キーレスに見せかけられ、テナント SA を使う接続として数えてしまう

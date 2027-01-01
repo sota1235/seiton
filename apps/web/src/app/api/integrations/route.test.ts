@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   autoActivateForIntegration: vi.fn(),
   findIssueIntegration: vi.fn(),
   verifyIssueIntegration: vi.fn(),
+  connectOnePassword: vi.fn(),
   storeCredential: vi.fn(),
 }))
 
@@ -39,6 +40,10 @@ vi.mock('@seiton/db', () => ({
   syncManagedInventory: vi.fn(),
 }))
 vi.mock('@/lib/issue-integration', () => ({ verifyIssueIntegration: mocks.verifyIssueIntegration }))
+vi.mock('@seiton/onepassword', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@seiton/onepassword')>()),
+  connectOnePassword: mocks.connectOnePassword,
+}))
 vi.mock('@seiton/credentials-db', async () => ({
   ...(await vi.importActual<object>('@seiton/credentials-db/public-config')),
   storeCredential: mocks.storeCredential,
@@ -46,6 +51,7 @@ vi.mock('@seiton/credentials-db', async () => ({
 
 import { generateKeyPairSync } from 'node:crypto'
 import { GitHubIssuesError } from '@seiton/github-issues'
+import { OnePasswordConnectionError } from '@seiton/onepassword'
 import { ServiceConfigError } from '@seiton/db'
 import { GET, POST } from './route'
 
@@ -312,5 +318,52 @@ describe('POST /api/integrations（GitHub Issues）', () => {
     expect(mocks.discardCreatedIntegration).toHaveBeenCalledWith({
       integrationId: 'test-id', organizationId: 'org-1', actor: { actorType: 'user', actorId: 'user-1' },
     })
+  })
+})
+
+describe('POST /api/integrations（1Password）', () => {
+  const serviceAccountToken = `ops_${'A'.repeat(40)}`
+
+  const post = () =>
+    POST(
+      makeRequest('http://localhost/api/integrations', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'onepassword',
+          displayName: '1Password',
+          config: {},
+          credential: { type: 'onepassword', serviceAccountToken },
+        }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      mockCtx,
+    )
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.userFindFirst.mockResolvedValue({ role: 'admin' })
+    mocks.auth.mockResolvedValue(ADMIN_SESSION)
+    mocks.connectOnePassword.mockResolvedValue({})
+    mocks.createIntegration.mockResolvedValue({ id: 'test-id', displayName: '1Password' })
+  })
+
+  it('1Password に接続できるトークンを保存する', async () => {
+    expect((await post()).status).toBe(201)
+    expect(mocks.connectOnePassword).toHaveBeenCalledWith(serviceAccountToken)
+    expect(mocks.storeCredential).toHaveBeenCalledWith(expect.objectContaining({ integrationType: 'onepassword' }))
+  })
+
+  it.each([
+    ['INVALID_TOKEN', 400],
+    ['UNAVAILABLE', 502],
+  ] as const)('接続できなければ（%s）%d で理由を返し、何も保存しない', async (code, status) => {
+    const error = new OnePasswordConnectionError(code)
+    mocks.connectOnePassword.mockRejectedValue(error)
+    const res = await post()
+    expect(res.status).toBe(status)
+    expect(await res.json()).toEqual({ error: error.message })
+    expect(mocks.autoActivateForIntegration).not.toHaveBeenCalled()
+    expect(mocks.createIntegration).not.toHaveBeenCalled()
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
 })

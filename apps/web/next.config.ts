@@ -2,9 +2,9 @@ import path from 'node:path'
 import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@seiton/db', '@seiton/shared', '@seiton/queue', '@seiton/github-issues'],
-  // pg-boss は動的 require を含むためバンドルせず外部依存のまま読み込む
-  serverExternalPackages: ['pg-boss'],
+  transpilePackages: ['@seiton/db', '@seiton/shared', '@seiton/queue', '@seiton/github-issues', '@seiton/onepassword'],
+  // pg-boss は動的 require を含み、1Password の SDK は WASM をファイルから読むため、バンドルせず外部依存のまま読み込む
+  serverExternalPackages: ['pg-boss', '@1password/sdk'],
   output: 'standalone',
   // pnpm workspace のルート推論が Docker ビルドコンテキスト（一部パッケージのみコピー）で失敗するため明示指定
   turbopack: {

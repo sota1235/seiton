@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   findTenantServiceAccount: vi.fn().mockResolvedValue(null),
   auth: vi.fn(),
   verifyIssueIntegration: vi.fn(),
+  connectOnePassword: vi.fn(),
   userFindFirst: vi.fn(),
   integrationFindFirst: vi.fn(),
   storeCredential: vi.fn(),
@@ -34,8 +35,13 @@ vi.mock('@seiton/db', () => ({
   syncManagedInventory: mocks.syncManagedInventory,
   releaseManagedInventory: mocks.releaseManagedInventory,
   findTenantServiceAccount: mocks.findTenantServiceAccount,
+  IssueLinkError: class extends Error {},
 }))
 vi.mock('@/lib/issue-integration', () => ({ verifyIssueIntegration: mocks.verifyIssueIntegration }))
+vi.mock('@seiton/onepassword', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@seiton/onepassword')>()),
+  connectOnePassword: mocks.connectOnePassword,
+}))
 vi.mock('@/lib/gcp-tenant-provisioning', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/gcp-tenant-provisioning')>()),
   disableTenantServiceAccountIfUnused: mocks.disableTenantServiceAccountIfUnused,
@@ -58,6 +64,7 @@ vi.mock('@seiton/credentials-db', async () => {
   }
 })
 
+import { OnePasswordConnectionError } from '@seiton/onepassword'
 import { PUT, DELETE } from './route'
 
 const ADMIN_SESSION = { user: { id: 'user-1', organizationId: 'org-1', role: 'admin' } }
@@ -385,6 +392,30 @@ describe('PUT /api/integrations/[id]/credential（GitHub Issues）', () => {
   it('使えなければ 400 を返し、保存済みの認証情報を残す', async () => {
     mocks.verifyIssueIntegration.mockResolvedValue({ ok: false, error: '使えません' })
     expect((await PUT(makePutRequest(body()), mockCtx)).status).toBe(400)
+    expect(mocks.storeCredential).not.toHaveBeenCalled()
+  })
+})
+
+describe('PUT /api/integrations/[id]/credential（1Password）', () => {
+  const body = { type: 'onepassword', serviceAccountToken: `ops_${'A'.repeat(40)}` }
+
+  beforeEach(() => {
+    mocks.integrationFindFirst.mockResolvedValue({ id: 'int-1', type: 'onepassword', displayName: '1Password', config: {} })
+  })
+
+  it('1Password に接続できるトークンで上書きする', async () => {
+    mocks.connectOnePassword.mockResolvedValue({})
+    expect((await PUT(makeRequest('PUT', body), mockCtx)).status).toBe(200)
+    expect(mocks.connectOnePassword).toHaveBeenCalledWith(body.serviceAccountToken)
+    expect(mocks.storeCredential).toHaveBeenCalled()
+  })
+
+  it('接続できなければ 400 で理由を返し、保存済みのトークンを残す', async () => {
+    const error = new OnePasswordConnectionError('INVALID_TOKEN')
+    mocks.connectOnePassword.mockRejectedValue(error)
+    const res = await PUT(makeRequest('PUT', body), mockCtx)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: error.message })
     expect(mocks.storeCredential).not.toHaveBeenCalled()
   })
 })
