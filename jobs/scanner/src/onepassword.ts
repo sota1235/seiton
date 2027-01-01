@@ -27,13 +27,14 @@ import {
   fetchOnePasswordVaults,
   fetchOnePasswordVaultItems,
 } from './onepassword-fetch'
-import { buildLocationName, keepHumanName, withGeneratedName } from './location-name'
+import { buildLocationName, withGeneratedName } from './location-name'
 import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import { mapWithConcurrency } from './concurrency'
 import type { ScanLogCollector } from './scan-log-collector'
 import { logScannerError } from './scanner-error'
 import {
   escapeLikePattern,
+  keepHumanName,
   softDeleteMissingLocations,
   loadIntegrationOfType,
   SYSTEM_ACTOR,

@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm
 import { identityCredentials, identityLocations, integrations } from '@seiton/db'
 import type { Actor, db as Db } from '@seiton/db'
 import type { LocationArchivedReason, OwnerLabel, ScanSummaryItem } from '@seiton/shared'
-import { keepHumanName, withGeneratedName } from './location-name'
+import { GENERATED_NAME_KEY, withGeneratedName } from './location-name'
 
 type Tx = Parameters<Parameters<(typeof Db)['transaction']>[0]>[0]
 
@@ -59,6 +59,21 @@ export function extractSetterEmail(tags: Record<string, string> | null | undefin
 /** キーと値の組になったラベルを、照合に使う並びにする */
 export function toOwnerLabels(source: Record<string, string>): OwnerLabel[] {
   return Object.entries(source).map(([key, value]) => ({ key, value }))
+}
+
+/**
+ * 既存の Location の UPDATE で name に入れる値。未設定か、前回付けた名前のままなら新しい名前にし、
+ * 人が付けた名前は残す。
+ *
+ * スキャン中に人が保存した名前を消さないよう、先に読んだ行ではなく更新時の行で判定する
+ * （SET の中の raw_metadata は更新前の値を指す）
+ */
+export function keepHumanName(name: string): SQL {
+  return sql`CASE
+    WHEN ${identityLocations.name} IS NULL THEN ${name}
+    WHEN ${identityLocations.name} = ${identityLocations.rawMetadata}->>'${sql.raw(GENERATED_NAME_KEY)}' THEN ${name}
+    ELSE ${identityLocations.name}
+  END`
 }
 
 /**
