@@ -27,7 +27,7 @@ import {
   fetchOnePasswordVaults,
   fetchOnePasswordVaultItems,
 } from './onepassword-fetch'
-import { buildLocationName, scannedLocationName } from './location-name'
+import { buildLocationName, keepHumanName, withGeneratedName } from './location-name'
 import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import { mapWithConcurrency } from './concurrency'
 import type { ScanLogCollector } from './scan-log-collector'
@@ -294,7 +294,8 @@ export async function scanOnePasswordIntegration(
         const configUrl = accountUrl
           ? onepasswordVaultItemUrl(accountUrl, item.vaultId, item.itemId)
           : null
-        const rawMetadata = {
+        const name = buildLocationName(LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM, [vaultName], item.title.trim() || item.itemId)
+        const rawMetadata = withGeneratedName({
           vaultId: item.vaultId,
           itemId: item.itemId,
           category: item.category,
@@ -302,14 +303,9 @@ export async function scanOnePasswordIntegration(
           websites: item.websites,
           itemCreatedAt: item.createdAt,
           itemUpdatedAt: item.updatedAt,
-        }
+        }, name)
 
         const existing = existingByIdentifier.get(identifier)
-        const named = scannedLocationName(
-          existing ?? null,
-          buildLocationName(LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM, [vaultName], item.title.trim() || item.itemId),
-          rawMetadata,
-        )
         if (!existing) {
           newLocationRows.push({
             id: createId(),
@@ -320,7 +316,8 @@ export async function scanOnePasswordIntegration(
             identifier,
             path,
             configUrl,
-            ...named,
+            name,
+            rawMetadata,
             firstDetectedAt: now,
             lastSeenAt: now,
           })
@@ -333,7 +330,8 @@ export async function scanOnePasswordIntegration(
               lastSeenAt: now,
               path,
               configUrl,
-              ...named,
+              name: keepHumanName(name),
+              rawMetadata,
               archivedAt: null,
               updatedAt: now,
             })

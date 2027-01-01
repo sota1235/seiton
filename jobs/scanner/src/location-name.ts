@@ -1,14 +1,15 @@
-// DB 接続の副作用を避けるためサブパスから import する（この層は DB に触れない）
+import { sql, type SQL } from 'drizzle-orm'
+import { identityLocations } from '@seiton/db'
 import { LOCATION_TYPE_NAMES, type LocationTypeKey } from '@seiton/db/location-type-keys'
 import { LOCATION_NAME_MAX_LENGTH } from '@seiton/shared'
 
 /** raw_metadata のうち、スキャナが付けた名前を覚えておくキー */
 const GENERATED_NAME_KEY = 'generatedName'
 
-/** varchar の上限は文字単位なので、サロゲートペアの途中で切らない */
+/** 画面の入力欄と同じく UTF-16 の長さで数える。サロゲートペアの途中では切らない */
 function truncate(value: string, max: number): string {
-  const chars = [...value]
-  return chars.length <= max ? value : `${chars.slice(0, max - 1).join('')}…`
+  if (value.length <= max) return value
+  return `${value.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
 }
 
 /**
@@ -28,26 +29,27 @@ export function buildLocationName(
   if (place === '') return truncate(prefix + secret, LOCATION_NAME_MAX_LENGTH)
 
   const suffix = ` / ${secret}`
-  const room = LOCATION_NAME_MAX_LENGTH - [...prefix].length - [...suffix].length
+  const room = LOCATION_NAME_MAX_LENGTH - prefix.length - suffix.length
   if (room < 1) return truncate(prefix + secret, LOCATION_NAME_MAX_LENGTH)
   return prefix + truncate(place, room) + suffix
 }
 
+/** 付けた名前を raw_metadata に残す。次のスキャンで、人が名前を変えたかを見分けるために使う */
+export function withGeneratedName(rawMetadata: Record<string, unknown>, name: string): Record<string, unknown> {
+  return { ...rawMetadata, [GENERATED_NAME_KEY]: name }
+}
+
 /**
- * 名前に関する書き込みの値。人が付けた名前は上書きしない。
+ * 既存の Location の UPDATE で name に入れる値。未設定か、前回付けた名前のままなら新しい名前にし、
+ * 人が付けた名前は残す。
  *
- * 付けた名前を raw_metadata に残し、今の名前がそれと同じ（人が変えていない）か未設定のときだけ
- * 新しい名前にする。これで接続先での改名に追随できる。
+ * スキャン中に人が保存した名前を消さないよう、先に読んだ行ではなく更新時の行で判定する
+ * （SET の中の raw_metadata は更新前の値を指す）
  */
-export function scannedLocationName(
-  existing: { name: string | null; rawMetadata: unknown } | null,
-  name: string,
-  rawMetadata: Record<string, unknown>,
-): { name?: string; rawMetadata: Record<string, unknown> } {
-  const previous = (existing?.rawMetadata as Record<string, unknown> | null | undefined)?.[GENERATED_NAME_KEY]
-  const namedByHuman = existing !== null && existing.name !== null && existing.name !== previous
-  return {
-    ...(namedByHuman ? {} : { name }),
-    rawMetadata: { ...rawMetadata, [GENERATED_NAME_KEY]: name },
-  }
+export function keepHumanName(name: string): SQL {
+  return sql`CASE
+    WHEN ${identityLocations.name} IS NULL THEN ${name}
+    WHEN ${identityLocations.name} = ${identityLocations.rawMetadata}->>'${sql.raw(GENERATED_NAME_KEY)}' THEN ${name}
+    ELSE ${identityLocations.name}
+  END`
 }
