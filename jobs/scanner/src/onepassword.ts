@@ -11,7 +11,6 @@ import {
 } from '@seiton/db'
 import { readOnePasswordCredential } from '@seiton/credentials-db/reader'
 import {
-  LOCATION_NAME_MAX_LENGTH,
   ONEPASSWORD_DEFAULT_SYNC_TAG,
   normalizeOnePasswordAccountUrl,
   normalizeOnePasswordSyncTag,
@@ -28,6 +27,7 @@ import {
   fetchOnePasswordVaults,
   fetchOnePasswordVaultItems,
 } from './onepassword-fetch'
+import { buildLocationName, scannedLocationName } from './location-name'
 import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import { mapWithConcurrency } from './concurrency'
 import type { ScanLogCollector } from './scan-log-collector'
@@ -63,15 +63,6 @@ type ScanResult = BaseScanResult & { credentialsCreated: number }
 /** varchar(200) の表示用キャッシュに収める（1Password 側の名称は上限が長い） */
 function truncateName(value: string): string {
   return value.slice(0, 200)
-}
-
-/**
- * Location の名前の既定値。識別子は ID の羅列で見分けられないため、パスを名前にする。
- * 人が編集した名前と比べるので、画面からの入力と同じく前後の空白を落とす。
- * varchar の上限は文字単位なので、サロゲートペアの途中で切らない
- */
-function defaultLocationName(path: string): string {
-  return [...path.trim()].slice(0, LOCATION_NAME_MAX_LENGTH).join('').trim()
 }
 
 /** エラーメッセージ用の ID 列挙。varchar(2000) の scan_logs / lastError に収まるよう切り詰める */
@@ -314,6 +305,11 @@ export async function scanOnePasswordIntegration(
         }
 
         const existing = existingByIdentifier.get(identifier)
+        const named = scannedLocationName(
+          existing ?? null,
+          buildLocationName(LOCATION_TYPE_KEYS.ONEPASSWORD_VAULT_ITEM, [vaultName], item.title.trim() || item.itemId),
+          rawMetadata,
+        )
         if (!existing) {
           newLocationRows.push({
             id: createId(),
@@ -321,27 +317,23 @@ export async function scanOnePasswordIntegration(
             integrationId,
             serviceId: vaultItemType.serviceId,
             typeId: vaultItemType.typeId,
-            name: defaultLocationName(path),
             identifier,
             path,
             configUrl,
-            rawMetadata,
+            ...named,
             firstDetectedAt: now,
             lastSeenAt: now,
           })
           result.created++
         } else {
           // タイトル・タグは 1Password 側で変わり得るため、既存レコードもスキャンのたびに上書きする
-          // 名前は人も編集できる。前回のパスのままなら追随させ、変えられていれば残す
-          const isDefaultName = existing.name === null || existing.name === defaultLocationName(existing.path)
           await tx
             .update(identityLocations)
             .set({
               lastSeenAt: now,
-              ...(isDefaultName ? { name: defaultLocationName(path) } : {}),
               path,
               configUrl,
-              rawMetadata,
+              ...named,
               archivedAt: null,
               updatedAt: now,
             })

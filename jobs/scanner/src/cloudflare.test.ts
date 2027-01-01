@@ -270,6 +270,7 @@ describe('scanCloudflareIntegration', () => {
         serviceId: 'svc-1',
         typeId: 'type-1',
         identifier: `cloudflare_workers_secret:${ACCOUNT_ID}:my-worker:API_KEY`,
+        name: 'Workers Secret: my-worker / API_KEY',
         path: `${ACCOUNT_ID}/my-worker/API_KEY`,
         configUrl: `https://dash.cloudflare.com/${ACCOUNT_ID}/workers/services/view/my-worker/production/settings`,
       }),

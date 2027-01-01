@@ -276,14 +276,14 @@ describe('scanOnePasswordIntegration', () => {
     expect(result.created).toBe(1)
     expect(locationInserts()).toHaveLength(1)
     expect(locationInserts()[0]!).toMatchObject({
-      name: 'Infra/Stripe API Key',
+      name: 'Vault Item: Infra / Stripe API Key',
       identifier: 'onepassword_vault_item:vault-1:item-1',
       path: 'Infra/Stripe API Key',
       configUrl: 'https://my.1password.com/vaults/vault-1/allitems/item-1',
     })
     // rawMetadata にシークレット値に相当するフィールドが含まれないこと
     expect(Object.keys(locationInserts()[0]!['rawMetadata'] as object).sort()).toEqual(
-      ['category', 'itemCreatedAt', 'itemUpdatedAt', 'itemId', 'tags', 'vaultId', 'websites'].sort(),
+      ['category', 'generatedName', 'itemCreatedAt', 'itemUpdatedAt', 'itemId', 'tags', 'vaultId', 'websites'].sort(),
     )
   })
 
@@ -321,7 +321,7 @@ describe('scanOnePasswordIntegration', () => {
   it('既存の Location は 1 クエリのプリロードで照合し、insert ではなく更新する', async () => {
     mocks.txSyncTargetsFindManyMock.mockResolvedValue([syncTarget({ status: 'approved' })])
     mocks.txLocationsFindManyMock.mockResolvedValue([
-      { id: 'loc-1', name: null, path: 'Infra/Stripe API Key', identifier: 'onepassword_vault_item:vault-1:item-1' },
+      { id: 'loc-1', name: null, rawMetadata: null, identifier: 'onepassword_vault_item:vault-1:item-1' },
     ])
 
     const result = await scanOnePasswordIntegration('int-1', 'org-1', collector)

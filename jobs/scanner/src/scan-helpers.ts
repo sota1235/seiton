@@ -4,6 +4,7 @@ import { and, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm
 import { identityCredentials, identityLocations, integrations } from '@seiton/db'
 import type { Actor, db as Db } from '@seiton/db'
 import type { LocationArchivedReason, OwnerLabel, ScanSummaryItem } from '@seiton/shared'
+import { scannedLocationName } from './location-name'
 
 type Tx = Parameters<Parameters<(typeof Db)['transaction']>[0]>[0]
 
@@ -74,6 +75,8 @@ export async function upsertScannedLocation(
     integrationId: string
     type: { serviceId: string; typeId: string }
     identifier: string
+    /** buildLocationName の値。人が付けた名前があれば使わない */
+    name: string
     path: string
     configUrl: string | null
     rawMetadata: Record<string, unknown>
@@ -90,6 +93,8 @@ export async function upsertScannedLocation(
     ),
   })
 
+  const named = scannedLocationName(existing ?? null, params.name, params.rawMetadata)
+
   if (!existing) {
     await tx.insert(identityLocations).values({
       id: createId(),
@@ -100,7 +105,7 @@ export async function upsertScannedLocation(
       identifier: params.identifier,
       path: params.path,
       configUrl: params.configUrl,
-      rawMetadata: params.rawMetadata,
+      ...named,
       ...setter,
       firstDetectedAt: new Date(),
       lastSeenAt: new Date(),
@@ -113,7 +118,7 @@ export async function upsertScannedLocation(
     .set({
       lastSeenAt: new Date(),
       configUrl: params.configUrl,
-      rawMetadata: params.rawMetadata,
+      ...named,
       ...setter,
       archivedAt: null,
       archivedReason: null,

@@ -18,7 +18,7 @@ export const identityLocations = pgTable('identity_locations', {
   serviceId: varchar('service_id', { length: 36 }).notNull().references(() => services.id),
   typeId: varchar('type_id', { length: 36 }).notNull().references(() => locationTypes.id),
   // 人が付ける任意の表示名。未設定なら画面では identifier を代わりに出す。
-  // スキャナが書き込むのは 1Password だけで、人が付けた名前は上書きしない（spec-integration-1password.md §5.5）
+  // スキャナも読みやすい名前を入れるが、人が付けた名前は上書きしない（ADR 044）
   name: varchar('name', { length: 200 }),
   identifier: varchar('identifier', { length: 500 }).notNull(),
   path: varchar('path', { length: 2048 }).notNull(),

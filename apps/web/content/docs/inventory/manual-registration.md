@@ -69,11 +69,29 @@ Credential の詳細画面で **編集する** を押し、**名前** を書き�
 
 識別子だけでは何のためのものか分かりにくい Location には、名前を付けられます。名前を付けると、一覧や **Task** 画面などで識別子の代わりに表示され、識別子は補足として添えられます。一覧上部の検索欄（名前か識別子で検索）では、どちらの一部でも絞り込めます。
 
-Location の詳細画面で **編集する** を押し、**名前** を書き換えて **保存する** を押します。名前を空にして保存すると、識別子の表示に戻ります。1Password で検出された Location には、自動で名前が付きます（[1Password インテグレーションのセットアップ](/docs/integrations/1password)）。
+Location の詳細画面で **編集する** を押し、**名前** を書き換えて **保存する** を押します。手動で追加した Location の名前を空にして保存すると、識別子の表示に戻ります。
 
-- インテグレーションのスキャンで検出された Location にも名前を付けられます。付けた名前は、次のスキャン後もそのまま残ります。接続中のインテグレーションが検出した Location で変更できるのは、名前だけです
+- インテグレーションのスキャンで検出された Location の名前も変更できます。変更した名前は、次のスキャン後もそのまま残ります。接続中のインテグレーションが検出した Location で変更できるのは、名前だけです
 - 名前は管理者（admin）だけでなく、メンバー（member）権限のユーザーも変更できます
 - 変更は詳細画面の **変更履歴** に「Location を更新」として記録されます
+
+### 自動検出された Location の名前
+
+インテグレーションのスキャンで検出された Location には、`タイプ: 置き場所 / シークレット名` という名前が自動で付きます。
+
+| 検出元 | 自動で付く名前の例 |
+| --- | --- |
+| GitHub | `Repository Secret: my-org/api / AWS_KEY`、`Organization Secret: my-org / NPM_TOKEN`、`Environment Secret: my-org/api / production / STRIPE_KEY` |
+| Google Cloud | `Secret Manager: my-project / db-password`（置き場所はプロジェクト ID） |
+| AWS | `Secrets Manager: ap-northeast-1 / prod/db-password`（置き場所はリージョン） |
+| Cloudflare | `Workers Secret: image-resizer / PURGE_TOKEN`（置き場所は Worker の名前） |
+| 1Password | `Vault Item: Infra / Stripe API Key`（置き場所は Vault の名前） |
+| Devin | `Secret: Platform / GITHUB_TOKEN`（置き場所は組織の名前。組織を 1 つ指定した接続では `Secret: GITHUB_TOKEN`） |
+
+- まだ名前のない Location には、次のスキャンで名前が付きます
+- 1Password と Devin で元の名前を変えると、次のスキャンで Location の名前も変わります
+- 自分で変更した名前は、スキャンで上書きされません。空にして保存すると、次のスキャンで自動の名前に戻ります
+- 200 文字を超えるときは、置き場所を省略します
 
 キーを新しいものに替えたときは、[キーを入れ替える](/docs/inventory/replace-key) の手順で、設置先や管理者を引き継げます。
 

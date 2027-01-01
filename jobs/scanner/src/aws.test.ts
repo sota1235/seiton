@@ -385,6 +385,7 @@ describe('scanAWSIntegration', () => {
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({
         identifier: 'aws_secrets_manager:ap-northeast-1:prod/db-password',
+        name: 'Secrets Manager: ap-northeast-1 / prod/db-password',
         path: 'ap-northeast-1/prod/db-password',
         configUrl:
           'https://ap-northeast-1.console.aws.amazon.com/secretsmanager/secret?name=prod%2Fdb-password&region=ap-northeast-1',

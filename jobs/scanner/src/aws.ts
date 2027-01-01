@@ -45,6 +45,7 @@ import {
   toOwnerLabels,
 } from './scan-helpers'
 import { buildLocationConfigUrl } from './location-config-url'
+import { buildLocationName } from './location-name'
 import { applyOwnerLabels, loadOwnerDirectory } from './location-owners'
 import type { ScanLogCollector } from './scan-log-collector'
 
@@ -369,6 +370,7 @@ export async function scanAWSIntegration(
         integrationId,
         type: secretsManagerType,
         identifier,
+        name: buildLocationName(LOCATION_TYPE_KEYS.AWS_SECRETS_MANAGER, [secret.region], secret.name),
         path,
         configUrl,
         rawMetadata: secret.rawMetadata,

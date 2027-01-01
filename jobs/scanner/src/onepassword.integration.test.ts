@@ -97,7 +97,7 @@ describe('scanOnePasswordIntegration（実 DB）', () => {
     expect(await missingItems(fixture)).toEqual(['infra-2', 'web-2'])
   })
 
-  it('名前をパスに合わせ、人が付けた名前は残す', async () => {
+  it('名前を 1Password に合わせ、人が付けた名前は残す', async () => {
     const setName = (itemId: string, vaultId: string, name: string | null) =>
       db.update(identityLocations).set({ name }).where(and(
         eq(identityLocations.integrationId, fixture.integrationId),
@@ -111,10 +111,10 @@ describe('scanOnePasswordIntegration（実 DB）', () => {
     await scan(fixture)
 
     expect(await locationNames(fixture)).toEqual({
-      'onepassword_vault_item:infra:infra-1': 'infra/Renamed',
+      'onepassword_vault_item:infra:infra-1': 'Vault Item: infra / Renamed',
       'onepassword_vault_item:infra:infra-2': '本番デプロイ用',
-      'onepassword_vault_item:web:web-1': 'web/web-1',
-      'onepassword_vault_item:web:web-2': 'web/web-2',
+      'onepassword_vault_item:web:web-1': 'Vault Item: web / web-1',
+      'onepassword_vault_item:web:web-2': 'Vault Item: web / web-2',
     })
   })
 

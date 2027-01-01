@@ -19,6 +19,7 @@ import {
 } from './github-fetch'
 import { logScannerError } from './scanner-error'
 import { buildLocationConfigUrl } from './location-config-url'
+import { buildLocationName } from './location-name'
 import type { ScanLogCollector } from './scan-log-collector'
 import {
   escapeLikePattern,
@@ -214,6 +215,7 @@ export async function scanGitHubIntegration(
         integrationId,
         type: resolvedType,
         identifier,
+        name: buildLocationName(secret.locationType, secret.places, secret.name),
         path: secret.path,
         configUrl,
         rawMetadata: secret.rawMetadata,

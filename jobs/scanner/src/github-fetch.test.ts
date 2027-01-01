@@ -31,6 +31,7 @@ describe('fetchOrgSecrets', () => {
     expect(result?.[0]).toMatchObject({
       name: 'MY_SECRET',
       path: 'my-org',
+      places: ['my-org'],
       locationType: 'github_org_secret',
       rawMetadata: expect.objectContaining({ name: 'MY_SECRET', visibility: 'all' }),
     })
@@ -81,6 +82,7 @@ describe('fetchRepoSecrets', () => {
     expect(result[0]).toMatchObject({
       name: 'REPO_TOKEN',
       path: 'my-org/my-repo',
+      places: ['my-org/my-repo'],
       locationType: 'github_repo_secret',
     })
   })
@@ -133,6 +135,7 @@ describe('fetchEnvSecrets', () => {
     expect(result[0]).toMatchObject({
       name: 'PROD_SECRET',
       path: 'my-org/my-repo/production',
+      places: ['my-org/my-repo', 'production'],
       locationType: 'github_env_secret',
       rawMetadata: expect.objectContaining({ environment: 'production' }),
     })

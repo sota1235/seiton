@@ -598,6 +598,7 @@ describe('scanGCPIntegration', () => {
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        name: 'Secret Manager: test-project / NEW_SECRET',
         path: 'test-project/NEW_SECRET',
         configUrl:
           'https://console.cloud.google.com/security/secret-manager/secret/NEW_SECRET/versions?project=test-project',

@@ -224,9 +224,9 @@ export const onepasswordSyncTargets = pgTable('onepassword_sync_targets', {
 | `serviceId` / `typeId` | `resolveLocationType(orgId, 'onepassword_vault_item')` で解決 |
 | `identifier` | `onepassword_vault_item:{vaultId}:{itemId}`（UUID ベースで安定。リネームに影響されない） |
 | `path` | `{vaultName}/{itemTitle}`（表示用。スキャンごとに最新化） |
-| `name` | `path` と同じ値（200 文字まで）。識別子は ID の羅列で一覧から見分けられないため。未設定か、前回の `path` のままならスキャンごとに最新化し、人が変えた名前は上書きしない |
+| `name` | `Vault Item: {vaultName} / {itemTitle}`。スキャンごとに最新化し、人が変えた名前は上書きしない（[ADR 044](../adr/044-generated-location-names.md)） |
 | `configUrl` | `{アカウント URL}/vaults/{vaultId}/allitems/{itemId}`。アカウント URL は `onepasswordAccountUrl`、未設定ならトークンに含まれる `signInAddress` から求める（[トークンの形式](https://developer.1password.com/docs/service-accounts/security/)）。どちらからも分からなければ null |
-| `rawMetadata` | `{ vaultId, itemId, category, tags, websites, itemCreatedAt, itemUpdatedAt }`（`ItemOverview` の非秘密メタデータのみ） |
+| `rawMetadata` | `{ vaultId, itemId, category, tags, websites, itemCreatedAt, itemUpdatedAt, generatedName }`（`ItemOverview` の非秘密メタデータのみ） |
 
 ### 5.6 マイグレーション
 

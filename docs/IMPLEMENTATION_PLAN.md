@@ -8,10 +8,11 @@
 
 ## 現在地・引き継ぎメモ
 
-最終更新: 2026-12-30
+最終更新: 2027-01-01
 
 **直近の完了**
 
+- 検出した Location に読みやすい名前を自動で付ける（[ADR 044](adr/044-generated-location-names.md)）。1Password のアイテムへのリンクを、アカウント URL が未設定でも作る。実際の 1Password では未確認
 - Chrome 拡張の、対象のページでのアイコンの切り替えと同期の案内（[ADR 043](adr/043-opt-in-sync-prompt.md)）。実際の Notion では未確認
 - Notion のコネクトの詳細ページをスキャンし、設定ページのリンクを詳細ページにする（[仕様 §5.3](specs/spec-extension-sync.md)）。実際の Notion では未確認
 - Chrome 拡張を web の画面から配り、古い拡張に更新を案内する（[ADR 042](adr/042-extension-zip-from-web.md)）。Docker イメージに同梱した状態は未確認

@@ -52,9 +52,9 @@ seiton は Service Account トークンで 1Password アカウントに接続し
 
 ## Location の名前とリンク
 
-同期した Location の名前は、**パス**（Vault 名/アイテム名）と同じになります。1Password で Vault やアイテムの名前を変えると、次回のスキャンで Location の名前も変わります。
+同期した Location には、`Vault Item: Vault 名 / アイテム名` という名前が自動で付きます。1Password で Vault やアイテムの名前を変えると、次回のスキャンで Location の名前も変わります。
 
-[Location の名前](/docs/inventory/manual-registration)は seiton で変更できます。変更した名前は、スキャン後もそのまま残ります。名前を空にして保存すると、次回のスキャンでパスと同じ名前に戻ります。
+[Location の名前](/docs/inventory/manual-registration)は seiton で変更できます。変更した名前は、スキャン後もそのまま残ります。名前を空にして保存すると、次回のスキャンで自動の名前に戻ります。
 
 Location の詳細画面では、次の項目も確認できます。
 

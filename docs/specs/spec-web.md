@@ -95,7 +95,7 @@ Google OAuth のみでサインインする。どの組織に入るかはメー�
 
 | カラム | 内容 |
 | --- | --- |
-| 名前 | 人が付けた名前。1Password で検出したものは、付けるまでパスを名前にする。下に識別子（GitHub Actions Secret 名、Google Cloud Secret Manager 名など）を添える。名前がなければ識別子だけを出す |
+| 名前 | 人が付けた名前。スキャンで検出したものは、人が付けるまで自動の名前（[ADR 044](../adr/044-generated-location-names.md)）。下に識別子（GitHub Actions Secret 名、Google Cloud Secret Manager 名など）を添える。名前がなければ識別子だけを出す |
 | インテグレーション | GitHub / Google Cloud / AWS |
 | プロジェクト/リポジトリ | 所属するリポジトリ名、Google Cloud プロジェクト名など |
 | Credential | 紐付いている Credential の名前（複数なら 1 件目と残りの件数）。稼働中のものを優先し、なければ「未紐付け」 |

@@ -281,6 +281,7 @@ describe('scanGitHubIntegration', () => {
     expect(mocks.txInsertMock).toHaveBeenCalledTimes(1)
     expect(mocks.txValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        name: 'Organization Secret: test-org / NEW_SECRET',
         path: 'test-org',
         configUrl: 'https://github.com/organizations/test-org/settings/secrets/actions',
       }),
