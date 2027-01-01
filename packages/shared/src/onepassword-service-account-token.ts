@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { normalizeOnePasswordAccountUrl } from './onepassword'
 
 // NOTE: このモジュールは node:crypto に依存するため、クライアントからも import される
 // バレル（index.ts）には含めず、`@seiton/shared/onepassword-service-account-token` として
@@ -71,4 +72,24 @@ export function onepasswordServiceAccountTokenFingerprint(input: string): string
   const normalized = normalizeOnePasswordServiceAccountToken(input)
   if (!normalized) return null
   return createHash('sha256').update(normalized).digest('base64')
+}
+
+/**
+ * トークンに含まれるサインインアドレスから、1Password Web アプリのアカウント URL を求める。
+ *
+ * トークンは `ops_` に続けて、`signInAddress` などを持つ JSON を base64 にしたもの
+ * （https://developer.1password.com/docs/service-accounts/security/）。
+ * 形式が変わって読み取れなくなっても接続やスキャンを止めないよう、読めなければ null を返す。
+ */
+export function onepasswordAccountUrlFromToken(input: string): string | null {
+  const token = normalizeOnePasswordServiceAccountToken(input)
+  if (!token) return null
+  try {
+    // Node.js の base64 は url-safe の文字も受け付ける
+    const payload: unknown = JSON.parse(Buffer.from(token.slice('ops_'.length), 'base64').toString('utf8'))
+    if (typeof payload !== 'object' || payload === null || !('signInAddress' in payload)) return null
+    return typeof payload.signInAddress === 'string' ? normalizeOnePasswordAccountUrl(payload.signInAddress) : null
+  } catch {
+    return null
+  }
 }

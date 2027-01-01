@@ -276,6 +276,7 @@ describe('scanOnePasswordIntegration', () => {
     expect(result.created).toBe(1)
     expect(locationInserts()).toHaveLength(1)
     expect(locationInserts()[0]!).toMatchObject({
+      name: 'Infra/Stripe API Key',
       identifier: 'onepassword_vault_item:vault-1:item-1',
       path: 'Infra/Stripe API Key',
       configUrl: 'https://my.1password.com/vaults/vault-1/allitems/item-1',
@@ -284,6 +285,17 @@ describe('scanOnePasswordIntegration', () => {
     expect(Object.keys(locationInserts()[0]!['rawMetadata'] as object).sort()).toEqual(
       ['category', 'itemCreatedAt', 'itemUpdatedAt', 'itemId', 'tags', 'vaultId', 'websites'].sort(),
     )
+  })
+
+  it('アカウント URL が未設定なら、トークンのサインインアドレスからリンクを作る', async () => {
+    mocks.integrationsFindFirstMock.mockResolvedValue({ id: 'int-1', type: 'onepassword', displayName: '1Password', config: {} })
+    const payload = Buffer.from(JSON.stringify({ signInAddress: 'example.1password.com' })).toString('base64')
+    mocks.readOnePasswordCredentialMock.mockResolvedValue({ type: 'onepassword', serviceAccountToken: `ops_${payload}` })
+    mocks.txSyncTargetsFindManyMock.mockResolvedValue([syncTarget({ status: 'approved' })])
+
+    await scanOnePasswordIntegration('int-1', 'org-1', collector)
+
+    expect(locationInserts()[0]!['configUrl']).toBe('https://example.1password.com/vaults/vault-1/allitems/item-1')
   })
 
   it('承認済みのアイテムのタグを、キーと値に分けてオーナーの照合に渡す', async () => {
@@ -309,7 +321,7 @@ describe('scanOnePasswordIntegration', () => {
   it('既存の Location は 1 クエリのプリロードで照合し、insert ではなく更新する', async () => {
     mocks.txSyncTargetsFindManyMock.mockResolvedValue([syncTarget({ status: 'approved' })])
     mocks.txLocationsFindManyMock.mockResolvedValue([
-      { id: 'loc-1', identifier: 'onepassword_vault_item:vault-1:item-1' },
+      { id: 'loc-1', name: null, path: 'Infra/Stripe API Key', identifier: 'onepassword_vault_item:vault-1:item-1' },
     ])
 
     const result = await scanOnePasswordIntegration('int-1', 'org-1', collector)

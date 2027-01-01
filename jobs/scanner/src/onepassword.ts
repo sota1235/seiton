@@ -11,6 +11,7 @@ import {
 } from '@seiton/db'
 import { readOnePasswordCredential } from '@seiton/credentials-db/reader'
 import {
+  LOCATION_NAME_MAX_LENGTH,
   ONEPASSWORD_DEFAULT_SYNC_TAG,
   normalizeOnePasswordAccountUrl,
   normalizeOnePasswordSyncTag,
@@ -19,6 +20,7 @@ import {
   ownerLabelKeysFromConfig,
   ownerLabelsFromTags,
 } from '@seiton/shared'
+import { onepasswordAccountUrlFromToken } from '@seiton/shared/onepassword-service-account-token'
 import {
   type OnePasswordClient,
   type OnePasswordItem,
@@ -61,6 +63,15 @@ type ScanResult = BaseScanResult & { credentialsCreated: number }
 /** varchar(200) の表示用キャッシュに収める（1Password 側の名称は上限が長い） */
 function truncateName(value: string): string {
   return value.slice(0, 200)
+}
+
+/**
+ * Location の名前の既定値。識別子は ID の羅列で見分けられないため、パスを名前にする。
+ * 人が編集した名前と比べるので、画面からの入力と同じく前後の空白を落とす。
+ * varchar の上限は文字単位なので、サロゲートペアの途中で切らない
+ */
+function defaultLocationName(path: string): string {
+  return [...path.trim()].slice(0, LOCATION_NAME_MAX_LENGTH).join('').trim()
 }
 
 /** エラーメッセージ用の ID 列挙。varchar(2000) の scan_logs / lastError に収まるよう切り詰める */
@@ -125,10 +136,11 @@ export async function scanOnePasswordIntegration(
     (typeof config['onepasswordSyncTag'] === 'string'
       ? normalizeOnePasswordSyncTag(config['onepasswordSyncTag'])
       : null) ?? ONEPASSWORD_DEFAULT_SYNC_TAG
+  // アカウント URL が未設定でも、アイテムへのリンクを作れるようトークンから補う
   const accountUrl =
-    typeof config['onepasswordAccountUrl'] === 'string'
+    (typeof config['onepasswordAccountUrl'] === 'string'
       ? normalizeOnePasswordAccountUrl(config['onepasswordAccountUrl'])
-      : null
+      : null) ?? onepasswordAccountUrlFromToken(dbCred.serviceAccountToken)
 
   // 1Password プリセットサービスを自動有効化（未有効化 or 無効化済みの場合）
   await autoActivateForIntegration(organizationId, 'onepassword', SYSTEM_ACTOR)
@@ -287,7 +299,7 @@ export async function scanOnePasswordIntegration(
         const identifier = `onepassword_vault_item:${item.vaultId}:${item.itemId}`
         const vaultName = resolveVaultName(item)
         const path = `${vaultName}/${truncateName(item.title)}`
-        // アカウント URL は任意設定のため、未設定なら null（リンクなし）
+        // 設定からもトークンからもアカウント URL が分からなければ null（リンクなし）
         const configUrl = accountUrl
           ? onepasswordVaultItemUrl(accountUrl, item.vaultId, item.itemId)
           : null
@@ -309,6 +321,7 @@ export async function scanOnePasswordIntegration(
             integrationId,
             serviceId: vaultItemType.serviceId,
             typeId: vaultItemType.typeId,
+            name: defaultLocationName(path),
             identifier,
             path,
             configUrl,
@@ -319,10 +332,13 @@ export async function scanOnePasswordIntegration(
           result.created++
         } else {
           // タイトル・タグは 1Password 側で変わり得るため、既存レコードもスキャンのたびに上書きする
+          // 名前は人も編集できる。前回のパスのままなら追随させ、変えられていれば残す
+          const isDefaultName = existing.name === null || existing.name === defaultLocationName(existing.path)
           await tx
             .update(identityLocations)
             .set({
               lastSeenAt: now,
+              ...(isDefaultName ? { name: defaultLocationName(path) } : {}),
               path,
               configUrl,
               rawMetadata,
