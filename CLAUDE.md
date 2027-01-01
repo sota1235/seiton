@@ -25,6 +25,7 @@ seiton/
 │   ├── db/           # Drizzle ORM スキーマ・サービス層（全サービス共通）
 │   ├── credentials-db/ # インテグレーション認証情報を暗号化保存する分離 DB
 │   ├── github-issues/ # Issue 用の GitHub API クライアント（web と scanner で共用）
+│   ├── onepassword/  # 1Password への接続とエラーの文言（web と scanner で共用）
 │   ├── queue/        # スキャンキュー（pg-boss / PostgreSQL）
 │   └── shared/       # 共通型定義・ユーティリティ
 ├── formal/           # 破られてはいけない判定の形式検証（Lean）
@@ -158,7 +159,7 @@ gh run list -R sota1235/seiton-deployer --workflow=deploy-staging.yml
 | `jobs/scanner/src/gcp*.ts`（スキャン対象・呼び出す API） | `integrations/google-cloud.md` |
 | `jobs/scanner/src/cloudflare*.ts`（スキャン対象・呼び出す API） | `integrations/cloudflare.md` |
 | `jobs/scanner/src/aws*.ts`（スキャン対象・必要な IAM 権限） | `integrations/aws.md` |
-| `jobs/scanner/src/onepassword*.ts`（スキャン対象・同期候補の検出挙動） | `integrations/1password.md` |
+| `jobs/scanner/src/onepassword*.ts`（スキャン対象・同期候補の検出挙動）・`packages/onepassword/src/index.ts`（接続のエラーの文言） | `integrations/1password.md` |
 | `jobs/scanner/src/anthropic*.ts`（スキャン対象・呼び出す API・状態同期） | `integrations/anthropic.md` |
 | `jobs/scanner/src/openai*.ts`（スキャン対象・呼び出す API・状態同期） | `integrations/openai.md` |
 | `jobs/scanner/src/devin*.ts`（スキャン対象・呼び出す API・必要な権限・状態同期） | `integrations/devin.md` |

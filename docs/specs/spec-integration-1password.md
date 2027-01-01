@@ -1,7 +1,7 @@
 # 仕様書: 1Password インテグレーション（選択的アイテム同期）
 
 > ステータス: 実装済み（マイグレーション: `0023_onepassword_sync_targets.sql`）— 論点は §13 参照
-> 最終更新: 2026-08-22
+> 最終更新: 2027-01-01
 
 ## 1. 背景と目的
 
@@ -176,7 +176,18 @@ export type OnePasswordCredentialPayload = {
 - トークンの形式検証・正規化は `packages/shared/src/onepassword-service-account-token.ts` を新設し、`cloudflare-api-token.ts` の構成を踏襲する（`MAX_LENGTH`、エラーコード union と日本語メッセージの単一ソース、`normalizeOnePasswordServiceAccountTokenDetailed()`、SHA-256 フィンガープリント関数）
   - 形式: プレフィックス `ops_` + base64url。`MAX_LENGTH = 4096`（実測 1KB 程度の 2〜3 倍）
   - `node:crypto` 依存のため client 向け barrel（`index.ts`）から re-export しない（サブパス import）
-- 接続時の疎通確認は行わない（既存インテグレーションと同様、形式チェックのみ）。トークン不正は初回スキャンで顕在化する
+- 接続時（`POST /api/integrations`）と認証情報の更新時（`PUT /api/integrations/:id/credential`）は、保存する前にトークンで 1Password に接続できることを確かめる。失敗したら何も保存しない
+  - 接続は `packages/onepassword` の `connectOnePassword()` に集約し、web と scanner で共用する。SDK は `createClient()` の中で認証の通信をするため、成功すればトークンは有効である。Vault は読まず、15 秒で打ち切る
+  - 失敗は `OnePasswordConnectionError` の 3 種類に分け、日本語の文言を画面とスキャン履歴に出す。SDK の元のエラーは `cause` に残し、サーバーのログにだけ出す
+
+    | code | 意味 | HTTP |
+    |---|---|---|
+    | `INVALID_TOKEN` | トークンが原因と言い切れるもの（再発行・取り消し・値の欠け） | 400 |
+    | `RATE_LIMITED` | 回数制限 | 502 |
+    | `UNAVAILABLE` | 通信の失敗・1Password の障害・判別できないもの | 502 |
+
+  - SDK は通信の失敗にも `authentication error:` を付けるため、この接頭辞ではトークンの無効を判定しない
+  - **トークン内の `signInAddress` が 1Password のドメイン（`*.1password.com` / `.ca` / `.eu`）でなければ、通信せずに `INVALID_TOKEN` とする**。SDK は接続先を検証しないため、細工したトークンで内部のアドレスに接続させられる（SSRF）
 
 ### 5.4 新テーブル `onepassword_sync_targets`
 
@@ -247,9 +258,10 @@ export const onepasswordSyncTargets = pgTable('onepassword_sync_targets', {
 
 1. Zod パース（`onepasswordCredentialSchema` を `credentialSchema` union に追加）
 2. `normalizeCredentialInput` でトークン形式検証
-3. `integrations` INSERT + `storeCredential`（AES-256-GCM）
+3. `connectOnePassword` で接続を確認（§5.3）
 4. `autoActivateForIntegration(orgId, 'onepassword')`
-5. `syncManagedInventoryForIntegration(...)` — §6.2
+5. `integrations` INSERT + `storeCredential`（AES-256-GCM）
+6. `syncManagedInventoryForIntegration(...)` — §6.2
 
 接続直後は候補が 0 件のため、完了画面で「1Password 側で対象アイテムに同期タグ（`seiton`）を付け、スキャン後に候補を承認してください」という導線を表示する（§8.1）。
 
@@ -308,7 +320,7 @@ Service Account Token は seiton が預かる秘密情報であるため、`spec
 |---|---|
 | `onepassword_sync_targets` のロード失敗 / `vaults.list()` 失敗 | throw（分母が定まらない） |
 | ある Vault の `items.list()` 失敗（権限剥奪・レート超過・404 等） | `logScannerError` で warn し、`notLike('onepassword_vault_item:{vaultId}:%')`（`escapeLikePattern` 適用）を `excludeConditions` に積んで soft-delete から除外。その Vault の行は `lastSeenAt` / `lastTaggedAt` を更新しない（未検出扱いにもしない）。**全 Vault が失敗した場合のみ throw** |
-| SDK クライアント初期化失敗（トークン失効等） | throw（scan_logs に failed + lastError） |
+| SDK クライアント初期化失敗（トークン失効等） | throw（scan_logs に failed + lastError。文言は §5.3） |
 
 Vault 単位の失敗は「アクセスできなくなった」だけで「アイテムが消えた」ではないため、削除扱いにしない。トークン再発行で Vault が減った場合、その Vault は `items.list()` がエラーになり続けるが上記により Location は残る。意図的に対象から外す場合は seiton 側で同期解除する（→ 次回スキャンで削除済み化）。
 
@@ -411,9 +423,10 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | 種別 | 対象 |
 |---|---|
 | 単体（shared） | `onepassword-service-account-token.ts`: 正常形式・プレフィックス不正・長さ超過・フィンガープリント安定性 |
+| 単体（onepassword） | `connectOnePassword`: 接続先のドメインの検証、SDK のエラーの分類、タイムアウト |
 | 単体（scanner） | `onepassword.ts`: fetch 層（SDK）を `vi.mock` + `vi.hoisted` でモックし、①タグ照合（大文字小文字）②候補の新規登録 ③approved のみ Location upsert ④タグ外れで Location が消えないこと ⑤アイテム消失で soft-delete されること ⑥dismissed の identifier が seenIdentifiers に入らないこと ⑦Vault 単位失敗時の `excludeConditions` と lastSeenAt 非更新 ⑧全 Vault 失敗時 throw ⑨候補上限超過時の警告、を検証 |
 | 単体（db services） | 状態遷移の許可判定（不正遷移の拒否）・一括更新トランザクション・上限バリデーション |
-| E2E（apps/web） | 接続 → 切断、不正トークンの拒否（形式エラー表示 + 未作成の確認）、同期対象管理ダイアログの空状態表示と接続設定（同期タグ）の変更。1Password への外部呼び出しは発生しない（接続時は形式検証のみ、sync-targets API は DB のみ参照）。候補行はスキャナだけが生成するため、DB へ直接投入し、承認・却下・候補に戻す・同期解除・行の削除を画面から操作して、一覧と案内が変わることを確かめる（`onepassword-sync-targets.spec.ts`）。Location への反映はスキャンを要するため、サービス層と scanner の統合テストで担保する |
+| E2E（apps/web） | 切断、接続できないトークンの拒否（理由の表示 + 保存されないことの確認）、同期対象管理ダイアログの空状態表示と接続設定（同期タグ）の変更。1Password への外部呼び出しは発生させない（接続済みの状態は DB へ直接投入し、拒否の確認には通信前に弾かれるトークンを使う。sync-targets API は DB のみ参照）。有効なトークンでの接続は、web の API の単体テストで SDK をモックして確かめる。候補行はスキャナだけが生成するため、DB へ直接投入し、承認・却下・候補に戻す・同期解除・行の削除を画面から操作して、一覧と案内が変わることを確かめる（`onepassword-sync-targets.spec.ts`）。Location への反映はスキャンを要するため、サービス層と scanner の統合テストで担保する |
 
 ---
 
@@ -435,6 +448,7 @@ Vault 単位の失敗は「アクセスできなくなった」だけで「ア�
 | 12 | Vault アクセス範囲の変更 | トークン再発行（既存ローテーション API） | Service Account の権限は発行後変更できないという 1Password 側の仕様 |
 | 13 | 候補発見の live API | 設けない（スキャンに相乗り） | 候補・承認 UI は DB のみ参照とし、Web リクエスト起因のレート消費とエンドポイントの重複を避ける。手動スキャンは既存エンドポイントで可能 |
 | 14 | Events API 連携 | 将来検討 | アイテム利用状況は未使用 NHI 検出に有用だが、別トークン・別スコープの独立した機能であり本仕様の範囲外 |
+| 15 | 接続時の確認 | 保存前に 1Password へ接続して確かめる（当初の「形式チェックのみ」から変更） | 無効なトークンが、スキャンの失敗まで気づかれなかった。通信できないときも保存しない |
 
 ### 未解決論点（実装前に確認）
 

@@ -20,7 +20,9 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('@seiton/credentials-db/reader', () => ({
-  readOnePasswordCredential: async () => ({ serviceAccountToken: 'itest-token' }),
+  readOnePasswordCredential: async () => ({
+    serviceAccountToken: `ops_${Buffer.from(JSON.stringify({ signInAddress: 'itest.1password.com' })).toString('base64url')}`,
+  }),
 }))
 
 vi.mock('@1password/sdk', () => ({

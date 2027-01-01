@@ -10,6 +10,7 @@ COPY packages/credentials-db/package.json ./packages/credentials-db/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/queue/package.json ./packages/queue/
 COPY packages/github-issues/package.json ./packages/github-issues/
+COPY packages/onepassword/package.json ./packages/onepassword/
 COPY jobs/scanner/package.json ./jobs/scanner/
 RUN pnpm install --frozen-lockfile --filter @seiton/scanner...
 
@@ -22,6 +23,7 @@ COPY --from=deps /app/packages/db/node_modules ./packages/db/node_modules
 COPY --from=deps /app/packages/credentials-db/node_modules ./packages/credentials-db/node_modules
 COPY --from=deps /app/packages/queue/node_modules ./packages/queue/node_modules
 COPY --from=deps /app/packages/github-issues/node_modules ./packages/github-issues/node_modules
+COPY --from=deps /app/packages/onepassword/node_modules ./packages/onepassword/node_modules
 COPY --from=deps /app/jobs/scanner/node_modules ./jobs/scanner/node_modules
 
 # tsconfig: jobs/scanner/node_modules/@seiton/db 等のシンボリックリンクを辿るため各 tsconfig.json も必要
@@ -36,7 +38,9 @@ COPY packages/credentials-db/package.json packages/credentials-db/tsconfig.json 
 COPY packages/queue/src ./packages/queue/src
 COPY packages/queue/package.json packages/queue/tsconfig.json ./packages/queue/
 COPY packages/github-issues/src ./packages/github-issues/src
+COPY packages/onepassword/src ./packages/onepassword/src
 COPY packages/github-issues/package.json packages/github-issues/tsconfig.json ./packages/github-issues/
+COPY packages/onepassword/package.json packages/onepassword/tsconfig.json ./packages/onepassword/
 COPY jobs/scanner/src ./jobs/scanner/src
 COPY jobs/scanner/package.json jobs/scanner/tsconfig.json ./jobs/scanner/
 
